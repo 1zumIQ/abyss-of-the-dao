@@ -4,8 +4,9 @@ import { z } from 'zod';
 import {
   assetIdSchema,
   blobIdSchema,
+  displayLabelSchema,
   entryIdSchema,
-  labelSchema,
+  packageTitleSchema,
   sha256Schema,
 } from './primitives';
 
@@ -27,7 +28,7 @@ export const dlcPackageSchemaV1 = z.strictObject({
   id: z.string().regex(/^dlc:daoyuan\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/),
   name: z.string().regex(/^daoyuan\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/),
   version: packageVersionSchema,
-  displayName: labelSchema,
+  displayName: packageTitleSchema,
 });
 
 export const modPackageSchemaV1 = z.strictObject({
@@ -39,7 +40,7 @@ export const modPackageSchemaV1 = z.strictObject({
     /^pub_v[1-9]\d*_[0-9a-f]{32}\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/,
   ),
   version: packageVersionSchema,
-  displayName: labelSchema,
+  displayName: packageTitleSchema,
   publisherId: publisherIdSchema,
 });
 
@@ -99,7 +100,7 @@ export const assetPathSchemaV1 = z.string()
   .regex(/^assets\/(?:[a-z0-9][a-z0-9_-]{0,63}\/)*[a-z0-9][a-z0-9_-]{0,63}\.webp$/);
 
 export const assetIndexSchemaV1 = z.strictObject({
-  label: labelSchema,
+  label: displayLabelSchema,
   path: assetPathSchemaV1,
   blobId: blobIdSchema,
 });

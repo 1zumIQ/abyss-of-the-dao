@@ -8,6 +8,7 @@ import {
   type WorkshopAuthoringErrorCode,
 } from '@/modules/authoring/domain';
 import { WorkshopIdentityError } from '@/modules/identity/domain';
+import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   workshopApiJsonErrorCodeSchema,
@@ -65,6 +66,10 @@ const authoringMessages: Readonly<Record<WorkshopAuthoringErrorCode, string>> = 
   ENTRY_CONVERSION_INVALID: 'The Workshop entry cannot use the requested representation',
   ENTRY_ORDER_INVALID: 'The Workshop entry ordering is invalid',
   PORTRAIT_VARIANT_NOT_FOUND: 'The requested portrait variant does not exist',
+  RELATION_TARGET_UNAVAILABLE: 'A requested Workshop relation target is unavailable',
+  STYLE_NOT_FOUND: 'The requested Workshop style does not exist',
+  STYLE_PATH_CONFLICT: 'The requested Workshop style path is already in use',
+  STYLE_ORDER_INVALID: 'The Workshop style ordering is invalid',
   ASSET_NOT_FOUND: 'The requested Workshop draft asset does not exist',
   ASSET_PATH_CONFLICT: 'The requested Workshop draft asset path is already in use',
   ASSET_REFERENCE_PARSE_FAILED: 'The Workshop draft asset references could not be updated safely',
@@ -89,6 +94,10 @@ const authoringStatuses: Readonly<Record<WorkshopAuthoringErrorCode, number>> = 
   ENTRY_CONVERSION_INVALID: 422,
   ENTRY_ORDER_INVALID: 422,
   PORTRAIT_VARIANT_NOT_FOUND: 404,
+  RELATION_TARGET_UNAVAILABLE: 422,
+  STYLE_NOT_FOUND: 404,
+  STYLE_PATH_CONFLICT: 409,
+  STYLE_ORDER_INVALID: 422,
   ASSET_NOT_FOUND: 404,
   ASSET_PATH_CONFLICT: 409,
   ASSET_REFERENCE_PARSE_FAILED: 422,
@@ -122,10 +131,10 @@ export function workshopDraftAssetError(
   const message = workshopAuthoringErrorCodeSchema.safeParse(code).success
     ? authoringMessages[code as WorkshopAuthoringErrorCode]
     : transportMessages[code as keyof typeof transportMessages];
-  return Response.json(workshopDraftAssetHttpErrorSchemaV1.parse({
+  return workshopBrowserJsonResponse(workshopDraftAssetHttpErrorSchemaV1, {
     schemaVersion: WORKSHOP_DRAFT_ASSET_HTTP_SCHEMA_VERSION,
     data: { code, message },
-  }), {
+  }, {
     status,
     headers: WORKSHOP_API_NO_STORE_HEADERS,
   });

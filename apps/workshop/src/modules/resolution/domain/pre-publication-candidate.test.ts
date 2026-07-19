@@ -61,8 +61,77 @@ describe('pre-publication package resolution', () => {
     expect(result).toEqual({
       resolvable: true,
       compatibleCoreVersions: ['5.2.0'],
-      attempts: [{ coreVersion: '5.2.0', status: 'resolved' }],
+      attempts: [{
+        coreVersion: '5.2.0',
+        status: 'resolved',
+        loadOrder: [
+          { kind: 'component', id: 'daoyuan.core' },
+          { kind: 'package', id: candidateId },
+        ],
+        dependencyDeclarations: [{
+          declaredById: candidateId,
+          targetId: 'daoyuan.core',
+          range: '^5.2.0',
+        }],
+        dependencyPath: [{
+          declaredById: candidateId,
+          targetId: 'daoyuan.core',
+          range: '^5.2.0',
+        }],
+      }],
     });
+  });
+
+  it('returns the selected graph and a deterministic transitive path to core', () => {
+    const snapshot = catalog([{
+      availability: 'available',
+      id: dependencyId,
+      type: 'dlc',
+      releases: [{
+        version: '1.2.0',
+        artifactSha256: 'b'.repeat(64),
+        blobIds: [`sha256:${'d'.repeat(64)}`],
+        dependencies: { 'daoyuan.core': '^5.2.0' },
+        conflicts: {},
+        entries: [],
+      }],
+    }]);
+
+    const result = resolvePrePublicationCandidate(
+      candidate({ [dependencyId]: '^1.0.0' }),
+      snapshot,
+    );
+    const attempt = result.attempts[0];
+
+    expect(attempt).toEqual({
+      coreVersion: '5.2.0',
+      status: 'resolved',
+      loadOrder: [
+        { kind: 'component', id: 'daoyuan.core' },
+        { kind: 'package', id: dependencyId },
+        { kind: 'package', id: candidateId },
+      ],
+      dependencyDeclarations: [{
+        declaredById: dependencyId,
+        targetId: 'daoyuan.core',
+        range: '^5.2.0',
+      }, {
+        declaredById: candidateId,
+        targetId: dependencyId,
+        range: '^1.0.0',
+      }],
+      dependencyPath: [{
+        declaredById: candidateId,
+        targetId: dependencyId,
+        range: '^1.0.0',
+      }, {
+        declaredById: dependencyId,
+        targetId: 'daoyuan.core',
+        range: '^5.2.0',
+      }],
+    });
+    expect(attempt).not.toHaveProperty('artifactSha256');
+    expect(JSON.stringify(attempt)).not.toContain('sha256:');
   });
 
   it('replaces all older releases of the same package during validation', () => {

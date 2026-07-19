@@ -37,6 +37,7 @@ import type {
   PublicationCleanupClaim,
   WorkshopPublicationCleanupRuntimePersistence,
 } from './cleanup-service';
+import { decodePersistedPublicationFailure } from './canonical';
 
 type CleanupBatchRow = typeof workshopBlobCleanupBatches.$inferSelect;
 type CleanupItemRow = typeof workshopBlobCleanupItems.$inferSelect;
@@ -56,6 +57,18 @@ function failureEnvelope(failure: PublicationFailureV1) {
     publicationFailureDataSchemaV1.parse(failure),
   );
   return Object.freeze({ envelope, hash: canonicalHash(envelope) });
+}
+
+function decodeFailureEnvelope(
+  envelope: unknown | null,
+  expectedHash: string | null,
+) {
+  if ((envelope === null) !== (expectedHash === null)) {
+    throw new TypeError('Publication cleanup failure identity is incomplete');
+  }
+  return envelope === null
+    ? null
+    : decodePersistedPublicationFailure(envelope, expectedHash!);
 }
 
 function safeFailure(
@@ -138,9 +151,7 @@ function mapItem(row: CleanupItemRow): BlobCleanupItemDataV1 {
     createdAt: iso(row.createdAt),
     updatedAt: iso(row.updatedAt),
   };
-  const failure = row.failureEnvelope === null
-    ? null
-    : publicationFailureCodec.decode(row.failureEnvelope);
+  const failure = decodeFailureEnvelope(row.failureEnvelope, row.failureHash);
   return blobCleanupItemDataSchemaV1.parse({
     ...common,
     status: row.status,
@@ -285,6 +296,17 @@ WorkshopPublicationCleanupRuntimePersistence<WorkshopDatabaseTransaction> {
 
       const claims: PublicationCleanupClaim[] = [];
       for (const batch of batches) {
+        if (batch.status === 'failed') {
+          try {
+            const persistedFailure = decodeFailureEnvelope(
+              batch.failureEnvelope,
+              batch.failureHash,
+            );
+            if (persistedFailure?.data.retryable !== true) continue;
+          } catch {
+            continue;
+          }
+        }
         const claimTimestamp = new Date(Math.max(
           claimedAt.getTime(),
           batch.updatedAt.getTime() + 1,

@@ -40,11 +40,11 @@ const maintenanceErrorCodeSchema = z.enum([
 
 const maintenanceErrorSchemaV1 = createEnvelopeSchema(
   1,
-  z.strictObject({
+  z.object({
     code: maintenanceErrorCodeSchema,
     message: z.string().min(1).max(256),
   }),
-).strict();
+);
 
 export type WorkshopAssetMaintenanceHandlerDependencies = Readonly<{
   environment: Readonly<Record<string, string | undefined>>;

@@ -2,6 +2,7 @@ import 'server-only';
 
 import { createHash } from 'node:crypto';
 
+import { WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES } from '@/modules/assets/domain';
 import { WorkshopReviewError } from '@/modules/review/domain';
 import {
   readWorkshopBlobWithinLimit,
@@ -10,17 +11,47 @@ import {
 
 import type { ReviewAssetPreviewPort } from './persistence';
 
+function integrityFailure(message: string): WorkshopReviewError {
+  return new WorkshopReviewError('REVIEW_DATA_INTEGRITY_FAILED', message);
+}
+
+/** Streams views over the one verified buffer without another full-byte copy. */
+function streamVerifiedBytes(
+  bytes: Uint8Array,
+): ReadableStream<Uint8Array> {
+  const chunkSize = 64 * 1024;
+  let offset = 0;
+
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (offset >= bytes.byteLength) {
+        controller.close();
+        return;
+      }
+      const nextOffset = Math.min(offset + chunkSize, bytes.byteLength);
+      controller.enqueue(bytes.subarray(offset, nextOffset));
+      offset = nextOffset;
+    },
+  }, { highWaterMark: 0 });
+}
+
 /**
- * Opens only server-resolved immutable sources, buffers within the frozen byte
- * budget, and verifies the actual bytes before anything reaches an HTTP adapter.
+ * Opens only server-resolved immutable sources. Provider metadata, byte length,
+ * and SHA-256 are verified before any response stream is returned. Inherited
+ * public assets intentionally use the same path instead of redirecting to an
+ * object whose frozen content identity has not been proven in this request.
  */
 export function createWorkshopReviewAssetPreviewPort(
   blobPlatform: WorkshopBlobPlatformPort,
 ): ReviewAssetPreviewPort {
   return Object.freeze({
-    async read(source) {
+    async open(source, options) {
       if (
         source.environment !== blobPlatform.environment
+        || source.blobId !== `sha256:${source.sha256}`
+        || !Number.isSafeInteger(source.byteLength)
+        || source.byteLength <= 0
+        || source.byteLength > WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES
       ) {
         throw new WorkshopReviewError(
           'REVIEW_DATA_INTEGRITY_FAILED',
@@ -30,7 +61,7 @@ export function createWorkshopReviewAssetPreviewPort(
       const store = source.access === 'private'
         ? blobPlatform.privateStore
         : blobPlatform.publicStore;
-      const blob = await store.get(source.pathname);
+      const blob = await store.get(source.pathname, options);
       if (!blob) {
         throw new WorkshopReviewError(
           'REVIEW_INFRASTRUCTURE_FAILED',
@@ -55,15 +86,16 @@ export function createWorkshopReviewAssetPreviewPort(
       }
       const bytes = await readWorkshopBlobWithinLimit(blob, source.byteLength);
       if (createHash('sha256').update(bytes).digest('hex') !== source.sha256) {
-        throw new WorkshopReviewError(
-          'REVIEW_DATA_INTEGRITY_FAILED',
+        throw integrityFailure(
           'The Workshop review asset bytes do not match their frozen identity',
         );
       }
       return Object.freeze({
-        bytes,
-        contentType: source.mimeType,
-        etag: source.etag,
+        stream: streamVerifiedBytes(bytes),
+        metadata: Object.freeze({
+          size: source.byteLength,
+          contentType: source.mimeType,
+        }),
       });
     },
   });

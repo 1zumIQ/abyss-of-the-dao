@@ -90,6 +90,11 @@ export const workshopPackages = pgTable('workshop_packages', {
   index('workshop_packages_public_catalog_idx')
     .on(table.type, table.firstPublishedAt)
     .where(sql`${table.deletedAt} is null and ${table.firstPublishedAt} is not null`),
+  index('workshop_packages_public_mod_publisher_idx')
+    .on(table.publisherId, table.packageId)
+    .where(sql`${table.type} = 'mod'
+      and ${table.deletedAt} is null
+      and ${table.firstPublishedAt} is not null`),
 ]);
 
 export const workshopPackageEntryIdentities = pgTable('workshop_package_entry_identities', {

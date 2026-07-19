@@ -6,6 +6,7 @@ import { WORKSHOP_API_JSON_MAX_BYTES } from '@/app/workshop/api/_lib/http';
 import {
   WORKSHOP_ASSET_JSON_MAX_BYTES,
   parseWorkshopAssetJson,
+  workshopAssetHttpErrorSchemaV1,
 } from './http';
 
 describe('Workshop asset HTTP compatibility', () => {
@@ -25,5 +26,24 @@ describe('Workshop asset HTTP compatibility', () => {
       code: 'UNSUPPORTED_MEDIA_TYPE',
       status: 415,
     });
+  });
+
+  it('strips additive error fields and rejects future schema versions', () => {
+    expect(workshopAssetHttpErrorSchemaV1.parse({
+      schemaVersion: 1,
+      additiveEnvelopeField: true,
+      data: {
+        code: 'INVALID_REQUEST',
+        message: 'Invalid',
+        internalPathname: '/private',
+      },
+    })).toEqual({
+      schemaVersion: 1,
+      data: { code: 'INVALID_REQUEST', message: 'Invalid' },
+    });
+    expect(workshopAssetHttpErrorSchemaV1.safeParse({
+      schemaVersion: 2,
+      data: { code: 'INVALID_REQUEST', message: 'Invalid' },
+    }).success).toBe(false);
   });
 });

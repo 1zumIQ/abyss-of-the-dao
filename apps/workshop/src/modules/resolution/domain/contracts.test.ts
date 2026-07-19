@@ -1,16 +1,21 @@
 import { describe, expect, it } from '@jest/globals';
+import { cardComponentIdSchema } from '@daoyuan/catalog-data/workshop-card-manifests';
 
 import {
   ResolverVersion,
+  cardComponentIdSchemaV1,
   resolverIssueCodeSchemaV1,
   resolverIssueSchemaV1,
   resolverRequestCodec,
   resolverRequestDataSchemaV1,
+  resolvedResponseDataSchemaV1,
   resolverResponseCodec,
   resolverResponseDataSchemaV1,
+  selectableCardComponentIdSchemaV1,
   trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV1,
   type ResolverRequestDataV1,
+  type ResolvedResponseDataV1,
   type ResolverResponseDataV1,
   type TrustedCatalogSnapshotDataV1,
 } from './contracts';
@@ -115,7 +120,7 @@ const noCompatibleReleaseIssue = {
   packageId,
 };
 
-function createResolvedResponse(): ResolverResponseDataV1 {
+function createResolvedResponse(): ResolvedResponseDataV1 {
   return {
     status: 'resolved',
     resolverVersion: ResolverVersion,
@@ -124,12 +129,20 @@ function createResolvedResponse(): ResolverResponseDataV1 {
       version: '5.2.0',
       cardManifestHash,
     },
-    components: [{
-      id: 'daoyuan.worldbook.core',
-      required: false,
-      enabled: true,
-      effectiveVersion: '5.2.0',
-    }],
+    components: [
+      {
+        id: 'daoyuan.core',
+        required: true,
+        enabled: true,
+        effectiveVersion: '5.2.0',
+      },
+      {
+        id: 'daoyuan.worldbook.core',
+        required: false,
+        enabled: true,
+        effectiveVersion: '5.2.0',
+      },
+    ],
     packages: [{
       id: packageId,
       type: 'mod',
@@ -159,7 +172,47 @@ function createResolvedResponse(): ResolverResponseDataV1 {
   };
 }
 
+function createDisabledResolvedResponse(): ResolvedResponseDataV1 {
+  const response = createResolvedResponse();
+  const selectedPackage = response.packages[0];
+
+  return {
+    ...response,
+    components: response.components.map((component) => (
+      component.id === 'daoyuan.worldbook.core'
+        ? { ...component, enabled: false }
+        : component
+    )),
+    packages: [],
+    disabledPackages: [{
+      id: selectedPackage.id,
+      type: selectedPackage.type,
+      version: selectedPackage.version,
+      artifactSha256: selectedPackage.artifactSha256,
+      blobIds: selectedPackage.blobIds,
+    }],
+    entryStates: [{
+      owner: { kind: 'component', id: 'daoyuan.worldbook.core' },
+      entryId: builtinEntryId,
+      kind: 'worldbook',
+      enabled: false,
+    }, {
+      ...response.entryStates[0],
+      enabled: false,
+    }],
+    loadOrder: [{ kind: 'component', id: 'daoyuan.core' }],
+  };
+}
+
 describe('resolver request contract', () => {
+  it('reuses the shared extensible CardComponent ID contract', () => {
+    expect(cardComponentIdSchemaV1).toBe(cardComponentIdSchema);
+    expect(cardComponentIdSchemaV1.safeParse('daoyuan.future.component').success).toBe(true);
+    expect(selectableCardComponentIdSchemaV1.safeParse('daoyuan.future.component').success)
+      .toBe(true);
+    expect(selectableCardComponentIdSchemaV1.safeParse('daoyuan.core').success).toBe(false);
+  });
+
   it('round-trips the current envelope and strips same-version additive fields', () => {
     const request = createRequest();
     expect(resolverRequestCodec.decodeJson(resolverRequestCodec.encodeJson(request))).toEqual({
@@ -307,12 +360,12 @@ describe('trusted resolver catalog contract', () => {
     )).toEqual({ schemaVersion: 1, data: catalog });
   });
 
-  it('strips additive envelope fields but rejects additive trusted data', () => {
+  it('strips additive envelope/data fields but rejects nested trusted extensions', () => {
     const catalog = createCatalog();
     expect(trustedCatalogSnapshotCodec.decode({
       schemaVersion: 1,
       unexpected: true,
-      data: catalog,
+      data: { ...catalog, extension: true },
     })).toEqual({ schemaVersion: 1, data: catalog });
     expect(trustedCatalogSnapshotDataSchemaV1.safeParse({
       ...catalog,
@@ -455,6 +508,92 @@ describe('resolver response contract', () => {
     expect(resolverResponseCodec.safeDecode({
       schemaVersion: 2,
       data: response,
+    }).success).toBe(false);
+  });
+
+  it('requires an enabled required core and core-matched component versions', () => {
+    const response = createResolvedResponse();
+    const [core, component] = response.components;
+
+    expect(resolvedResponseDataSchemaV1.safeParse({
+      ...response,
+      components: [component],
+    }).success).toBe(false);
+    expect(resolvedResponseDataSchemaV1.safeParse({
+      ...response,
+      components: [{ ...core, required: false }, component],
+    }).success).toBe(false);
+    expect(resolvedResponseDataSchemaV1.safeParse({
+      ...response,
+      components: [{ ...core, enabled: false }, component],
+    }).success).toBe(false);
+    expect(resolvedResponseDataSchemaV1.safeParse({
+      ...response,
+      components: [core, { ...component, effectiveVersion: '5.3.0' }],
+    }).success).toBe(false);
+  });
+
+  it('requires load order to cover exactly enabled components and active packages', () => {
+    const response = createResolvedResponse();
+
+    expect(resolvedResponseDataSchemaV1.safeParse({
+      ...response,
+      loadOrder: response.loadOrder.filter(({ id }) => id !== packageId),
+    }).success).toBe(false);
+    expect(resolvedResponseDataSchemaV1.safeParse({
+      ...response,
+      loadOrder: [
+        ...response.loadOrder,
+        { kind: 'component', id: 'daoyuan.regex.core' },
+      ],
+    }).success).toBe(false);
+
+    const disabled = createDisabledResolvedResponse();
+    expect(resolvedResponseDataSchemaV1.safeParse({
+      ...disabled,
+      loadOrder: [
+        ...disabled.loadOrder,
+        { kind: 'component', id: 'daoyuan.worldbook.core' },
+      ],
+    }).success).toBe(false);
+    expect(resolvedResponseDataSchemaV1.safeParse({
+      ...disabled,
+      loadOrder: [
+        ...disabled.loadOrder,
+        { kind: 'package', id: packageId },
+      ],
+    }).success).toBe(false);
+  });
+
+  it('accepts disabled projections but rejects orphaned and enabled disabled-owner entries', () => {
+    const disabled = createDisabledResolvedResponse();
+    expect(resolvedResponseDataSchemaV1.safeParse(disabled).success).toBe(true);
+
+    expect(resolvedResponseDataSchemaV1.safeParse({
+      ...disabled,
+      entryStates: [{
+        ...disabled.entryStates[0],
+        owner: { kind: 'component', id: 'daoyuan.regex.core' },
+      }],
+    }).success).toBe(false);
+    expect(resolvedResponseDataSchemaV1.safeParse({
+      ...disabled,
+      entryStates: [{
+        ...disabled.entryStates[1],
+        owner: { kind: 'package', id: 'dlc:daoyuan.orphan' },
+      }],
+    }).success).toBe(false);
+    expect(resolvedResponseDataSchemaV1.safeParse({
+      ...disabled,
+      entryStates: disabled.entryStates.map((entry) => (
+        entry.owner.kind === 'component' ? { ...entry, enabled: true } : entry
+      )),
+    }).success).toBe(false);
+    expect(resolvedResponseDataSchemaV1.safeParse({
+      ...disabled,
+      entryStates: disabled.entryStates.map((entry) => (
+        entry.owner.kind === 'package' ? { ...entry, enabled: true } : entry
+      )),
     }).success).toBe(false);
   });
 

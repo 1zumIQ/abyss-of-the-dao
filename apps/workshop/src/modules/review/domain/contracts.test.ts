@@ -60,7 +60,7 @@ const lineage = {
 };
 
 describe('Workshop review V1 contracts', () => {
-  it('keeps approve, reject, queue, and claim commands strict and versioned', () => {
+  it('normalizes same-version commands and rejects future versions', () => {
     expect(approveSubmissionCommandSchemaV1.safeParse({
       schemaVersion: 1,
       data: {
@@ -84,7 +84,8 @@ describe('Workshop review V1 contracts', () => {
     }).success).toBe(true);
     expect(listReviewQueueQuerySchemaV1.parse({
       schemaVersion: 1,
-      data: {},
+      extension: true,
+      data: { extension: true },
     }).data).toEqual({ packageType: 'all', cursor: null, limit: 30 });
     expect(acquireReviewClaimCommandSchemaV1.safeParse({
       schemaVersion: 2,
@@ -108,15 +109,23 @@ describe('Workshop review V1 contracts', () => {
       schemaVersion: 2,
       data: { submissionId: ids.submissionId },
     }).success).toBe(false);
-    expect(approveSubmissionCommandSchemaV1.safeParse({
+    expect(approveSubmissionCommandSchemaV1.parse({
       schemaVersion: 1,
+      envelopeExtension: true,
       data: {
         submissionId: ids.submissionId,
         expectedSnapshotHash: hash,
         note: null,
         future: true,
       },
-    }).success).toBe(false);
+    })).toEqual({
+      schemaVersion: 1,
+      data: {
+        submissionId: ids.submissionId,
+        expectedSnapshotHash: hash,
+        note: null,
+      },
+    });
   });
 
   it('round-trips discriminated decisions and fails closed on future envelopes', () => {
@@ -136,14 +145,20 @@ describe('Workshop review V1 contracts', () => {
       schemaVersion: 2,
       data: approved.data,
     }).success).toBe(false);
-    expect(reviewDecisionDetailsCodec.safeDecode({
+    expect(reviewDecisionDetailsCodec.decode({
       schemaVersion: 1,
+      extension: true,
       data: { outcome: 'approved', reason: 'wrong branch', note: null },
-    }).success).toBe(false);
+    })).toEqual(approved);
   });
 
   it('uses the shared review feedback contract and rejects duplicate feedback IDs', () => {
     expect(reviewFeedbackCodec.decode(reviewFeedbackCodec.encode(feedback)).data).toEqual(feedback);
+    expect(reviewFeedbackCodec.decode({
+      schemaVersion: 1,
+      extension: true,
+      data: { ...feedback, extension: true },
+    })).toEqual(reviewFeedbackCodec.encode(feedback));
     expect(reviewDecisionDetailsCodec.safeDecode({
       schemaVersion: 1,
       data: {
@@ -162,6 +177,11 @@ describe('Workshop review V1 contracts', () => {
     });
 
     expect(releasePublicationInputCodec.decode(encoded)).toEqual(encoded);
+    expect(releasePublicationInputCodec.decode({
+      ...encoded,
+      extension: true,
+      data: { ...encoded.data, extension: true },
+    })).toEqual(encoded);
     expect(releasePublicationInputCodec.safeDecode({
       schemaVersion: 2,
       data: encoded.data,
@@ -215,7 +235,7 @@ describe('Workshop review V1 contracts', () => {
     }).success).toBe(false);
   });
 
-  it('persists every advisory claim audit action through one strict codec', () => {
+  it('persists every advisory claim audit action through one migratable codec', () => {
     for (const [index, action] of (
       ['acquire', 'renew', 'takeover', 'release'] as const
     ).entries()) {
@@ -238,8 +258,9 @@ describe('Workshop review V1 contracts', () => {
         reviewerProfileId: ids.profileId,
       },
     }).success).toBe(false);
-    expect(reviewClaimAuditCodec.safeDecode({
+    expect(reviewClaimAuditCodec.decode({
       schemaVersion: 1,
+      extension: true,
       data: {
         action: 'acquire',
         submissionId: ids.submissionId,
@@ -248,6 +269,15 @@ describe('Workshop review V1 contracts', () => {
         reviewerProfileId: ids.profileId,
         future: true,
       },
-    }).success).toBe(false);
+    })).toEqual({
+      schemaVersion: 1,
+      data: {
+        action: 'acquire',
+        submissionId: ids.submissionId,
+        claimId: ids.claimId,
+        generation: 1,
+        reviewerProfileId: ids.profileId,
+      },
+    });
   });
 });

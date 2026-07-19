@@ -13,6 +13,7 @@ import {
   cardManifestCodec,
   canonicalizeJson,
   managedEntryDefinitionSchemaV1,
+  validateCardManifestCatalogIntegrity,
   type CardComponentV1,
   type CardManifestEnvelopeV1,
   type CardSourceDescriptorV1,
@@ -122,7 +123,9 @@ export class CardManifestSourceCoverageError extends Error {
   }
 }
 
-function compactSourceRecordHash(sourceRecord: Readonly<Record<string, unknown>>): string {
+export function computeCardSourceRecordHash(
+  sourceRecord: Readonly<Record<string, unknown>>,
+): string {
   let canonicalRecord: string | undefined;
   try {
     canonicalRecord = canonicalizeJson(sourceRecord);
@@ -224,7 +227,7 @@ function resolveSourcePlan(
 
       const sourceBinding = {
         ...sourceLocator,
-        contentHash: compactSourceRecordHash(sourceEntry),
+        contentHash: computeCardSourceRecordHash(sourceEntry),
       };
       managedEntries.push({
         sourceIndex,
@@ -260,7 +263,7 @@ function resolveSourcePlan(
           defaultEnabled: !sourceEntry.disabled,
           sourceBinding: {
             ...sourceLocator,
-            contentHash: compactSourceRecordHash(sourceEntry),
+            contentHash: computeCardSourceRecordHash(sourceEntry),
           },
         }),
       });
@@ -311,7 +314,7 @@ function resolveSourcePlan(
     source: {
       catalogVersion,
       cardName: source.data.name,
-      contentHash: compactSourceRecordHash(source),
+      contentHash: computeCardSourceRecordHash(source),
     },
     coverage: {
       sourceWorldbookCount: source.data.character_book.entries.length,
@@ -347,10 +350,12 @@ export function buildCardManifestFromSource(
     throw new CardManifestSourceCoverageError(resolved.coverage);
   }
 
-  return cardManifestCodec.encode({
+  const manifest = cardManifestCodec.encode({
     coreVersion: resolved.coreVersion,
     source: resolved.source,
     components: [...resolved.components],
     entries: [...resolved.entries],
   });
+  validateCardManifestCatalogIntegrity(manifest.data);
+  return manifest;
 }

@@ -52,6 +52,11 @@ describe('Workshop identity and RBAC contracts', () => {
       subjectProfileId: profileId,
     };
     expect(workshopSecurityAuditCodec.encode(data)).toEqual({ schemaVersion: 1, data });
+    expect(workshopSecurityAuditCodec.decode({
+      schemaVersion: 1,
+      extension: true,
+      data: { ...data, extension: true },
+    })).toEqual({ schemaVersion: 1, data });
     expect(workshopSecurityAuditCodec.safeDecode({ schemaVersion: 2, data }).success).toBe(false);
   });
 });

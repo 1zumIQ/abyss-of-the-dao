@@ -13,14 +13,14 @@ import {
 
 export const WORKSHOP_SECURITY_AUDIT_SCHEMA_VERSION = 1 as const;
 
-const roleAuditDataSchema = z.strictObject({
+const roleAuditDataSchema = z.object({
   action: z.enum(['role_granted', 'role_revoked', 'bootstrap_admin']),
   role: workshopRoleSchema,
   roleGrantId: workshopRoleGrantIdSchema,
   subjectProfileId: workshopProfileIdSchema,
 });
 
-const statusAuditDataSchema = z.strictObject({
+const statusAuditDataSchema = z.object({
   action: z.literal('profile_status_changed'),
   previousStatus: workshopProfileStatusSchema,
   nextStatus: workshopProfileStatusSchema,

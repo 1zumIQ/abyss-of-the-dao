@@ -1,0 +1,70 @@
+import { describe, expect, it } from '@jest/globals';
+
+import {
+  createUnprovisionedAuthoringDashboard,
+  workshopAuthoringDashboardSchemaV1,
+} from './dashboard';
+
+describe('unprovisioned authoring dashboard', () => {
+  it('strips same-version transport additions while keeping nested permissions strict', () => {
+    const dashboard = createUnprovisionedAuthoringDashboard();
+
+    expect(workshopAuthoringDashboardSchemaV1.parse({
+      ...dashboard,
+      sameVersionAddition: true,
+    })).toEqual(dashboard);
+    expect(workshopAuthoringDashboardSchemaV1.safeParse({
+      ...dashboard,
+      permissions: {
+        ...dashboard.permissions,
+        sameVersionAddition: true,
+      },
+    }).success).toBe(false);
+  });
+
+  it('allows the first MOD mutation without pretending a profile already exists', () => {
+    const dashboard = createUnprovisionedAuthoringDashboard();
+
+    expect(workshopAuthoringDashboardSchemaV1.parse(dashboard)).toEqual(dashboard);
+    expect(dashboard).toMatchObject({
+      permissions: { canCreateMod: true, canCreateDlc: false },
+      usage: { mutableDraftBytes: 0, privateBlobUsedBytes: 0 },
+      packages: [],
+    });
+  });
+
+  it('requires the minimal creator audit identity only on DLC cards', () => {
+    const basePackage = {
+      packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac39003',
+      packageId: 'dlc:daoyuan.official',
+      packageType: 'dlc' as const,
+      createdByProfileId: '019b1022-8a8e-7a86-96e8-3d458ac39002',
+      slug: 'official',
+      displayName: 'Official',
+      stage: 'draft' as const,
+      version: '1.0.0',
+      isReadOnly: false,
+      removedAt: null,
+      latestRelease: null,
+      actions: [],
+      lastChangedAt: '2026-07-19T01:00:00.000Z',
+    };
+
+    expect(workshopAuthoringDashboardSchemaV1.safeParse({
+      ...createUnprovisionedAuthoringDashboard(),
+      packages: [basePackage],
+    }).success).toBe(true);
+    expect(workshopAuthoringDashboardSchemaV1.safeParse({
+      ...createUnprovisionedAuthoringDashboard(),
+      packages: [{ ...basePackage, createdByProfileId: null }],
+    }).success).toBe(false);
+    expect(workshopAuthoringDashboardSchemaV1.safeParse({
+      ...createUnprovisionedAuthoringDashboard(),
+      packages: [{
+        ...basePackage,
+        packageId: 'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.official',
+        packageType: 'mod',
+      }],
+    }).success).toBe(false);
+  });
+});

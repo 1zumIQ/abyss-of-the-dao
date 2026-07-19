@@ -216,7 +216,7 @@ export const reviewDiffSummarySchemaV1 = z.strictObject({
   textFileChanges: z.number().int().nonnegative().safe(),
 });
 
-export const reviewDiffDataSchemaV1 = z.strictObject({
+export const reviewDiffDataSchemaV1 = z.object({
   isInitialRelease: z.boolean(),
   baselinePackage: packageIdentitySchemaV1.nullable(),
   currentPackage: packageIdentitySchemaV1,
@@ -256,7 +256,7 @@ export const reviewDiffDataSchemaV1 = z.strictObject({
 export const reviewDiffResponseSchemaV1 = createEnvelopeSchema(
   ReviewDiffSchemaVersion,
   reviewDiffDataSchemaV1,
-).strict();
+);
 
 export type ReviewJsonValueChangeV1 = z.infer<typeof reviewJsonValueChangeSchemaV1>;
 export type ReviewTextDiffPartV1 = z.infer<typeof reviewTextDiffPartSchemaV1>;

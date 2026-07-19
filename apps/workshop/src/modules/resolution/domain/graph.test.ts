@@ -3,6 +3,7 @@ import { describe, expect, it } from '@jest/globals';
 import {
   analyzeSelectedDependencyGraph,
   compareSelectedResolutionNodes,
+  findSelectedDependencyPathToCore,
   type ResolutionNodeKind,
   type SelectedResolutionNode,
 } from './graph';
@@ -52,7 +53,7 @@ describe('selected dependency graph', () => {
     const componentId = 'daoyuan.worldbook.core';
     const dlcId = 'dlc:daoyuan.winter';
     const modId = `mod:pub_v1_${'b'.repeat(32)}.snow`;
-    const analysis = analyzeSelectedDependencyGraph([
+    const nodes = [
       selectedNode(modId, 'mod', {
         [componentId]: '^5.2.0',
         [dlcId]: '^1.0.0',
@@ -60,9 +61,24 @@ describe('selected dependency graph', () => {
       selectedNode(dlcId, 'dlc', { [CORE_ID]: '^5.2.0' }),
       selectedNode(componentId, 'component', { [CORE_ID]: '^5.2.0' }),
       selectedNode(CORE_ID, 'component'),
-    ]);
+    ];
+    const analysis = analyzeSelectedDependencyGraph(nodes);
 
     expect(analysis.loadOrder).toEqual([CORE_ID, componentId, dlcId, modId]);
+    expect(findSelectedDependencyPathToCore(nodes, modId)).toEqual([
+      {
+        dependentId: modId,
+        dependentVersion: '5.2.0',
+        dependencyId: componentId,
+        range: '^5.2.0',
+      },
+      {
+        dependentId: componentId,
+        dependentVersion: '5.2.0',
+        dependencyId: CORE_ID,
+        range: '^5.2.0',
+      },
+    ]);
   });
 
   it('is independent of node and dependency insertion order', () => {

@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import {
   assetIdSchema,
-  labelSchema,
+  displayLabelSchema,
+  displayTextSchema,
   normalizedTextSchema,
   variantIdSchema,
 } from './primitives';
@@ -43,8 +44,8 @@ export const worldbookExtensionsSchemaV1 = z.strictObject({
   useProbability: z.boolean(),
   depth: z.number().int().min(0).max(9_999),
   selectiveLogic: z.number().int().min(0).max(3),
-  outlet_name: normalizedTextSchema,
-  group: normalizedTextSchema,
+  outlet_name: displayTextSchema,
+  group: displayTextSchema,
   group_override: z.boolean(),
   group_weight: z.number().int().min(1).max(999_999),
   prevent_recursion: z.boolean(),
@@ -56,7 +57,7 @@ export const worldbookExtensionsSchemaV1 = z.strictObject({
   match_whole_words: z.boolean().nullable(),
   use_group_scoring: z.boolean(),
   case_sensitive: z.boolean().nullable(),
-  automation_id: normalizedTextSchema,
+  automation_id: displayTextSchema,
   role: z.number().int().min(0).max(2),
   vectorized: z.boolean(),
   sticky: timedEffectSchemaV1,
@@ -76,7 +77,7 @@ export const worldbookEntrySchemaV1 = z.strictObject({
   id: z.number().int().nonnegative(),
   keys: z.array(normalizedTextSchema),
   secondary_keys: z.array(normalizedTextSchema),
-  comment: normalizedTextSchema,
+  comment: displayTextSchema,
   content: normalizedTextSchema,
   constant: z.boolean(),
   selective: z.boolean(),
@@ -125,7 +126,7 @@ const lowercaseUuidV4Schema = z.uuidv4().refine(
 
 export const regexEntrySchemaV1 = z.strictObject({
   id: lowercaseUuidV4Schema,
-  scriptName: labelSchema,
+  scriptName: displayLabelSchema,
   disabled: z.boolean(),
   runOnEdit: z.boolean(),
   findRegex: normalizedTextSchema.min(1),
@@ -149,12 +150,12 @@ export const regexEntrySchemaV1 = z.strictObject({
 
 export const portraitVariantSchemaV1 = z.strictObject({
   id: variantIdSchema,
-  label: labelSchema,
+  label: displayLabelSchema,
   image: assetIdSchema,
 });
 
 export const characterEntrySchemaV1 = z.strictObject({
-  displayName: labelSchema,
+  displayName: displayLabelSchema,
   worldbook: worldbookEntrySchemaV1,
   portrait: assetIdSchema.optional(),
   portraitVariants: z.array(portraitVariantSchemaV1).superRefine((variants, context) => {

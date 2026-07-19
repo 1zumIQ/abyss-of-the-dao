@@ -7,6 +7,7 @@ import {
   attachNormalizedImageCommandSchemaV1,
   beginImageUploadCommandSchemaV1,
   begunImageUploadSchemaV1,
+  getDraftAssetPreviewCommandSchemaV1,
   getPrivateImagePreviewCommandSchemaV1,
   normalizeImageUploadCommandSchemaV1,
   normalizedImageUploadSchemaV1,
@@ -34,9 +35,11 @@ import {
   buildPrivateImageBlobPathname,
   buildQuarantineBlobPathname,
   readWorkshopBlobWithinLimit,
+  type ServerOwnedBlobPathname,
   type WorkshopBlobOperationOptions,
   type WorkshopBlobPlatformPort,
   type WorkshopBlobReadOptions,
+  type WorkshopBlobStorePort,
   type WorkshopClientUploadPolicy,
 } from '@/platform/blob';
 import pMapImport from 'p-map';
@@ -47,6 +50,7 @@ import {
   type NormalizedWorkshopImage,
 } from './image-normalizer';
 import type {
+  DraftAssetPreviewDescriptor,
   NormalizeImageClaim,
   PersistedPrivateImageObject,
   PrivateImagePreviewDescriptor,
@@ -135,6 +139,84 @@ export type WorkshopImagePreviewRead = Readonly<{
   }>;
 }>;
 
+type ImagePreviewDescriptor = Readonly<{
+  pathname: ServerOwnedBlobPathname;
+  blobId: string;
+  sha256: string;
+  mimeType: 'image/webp';
+  byteLength: number;
+  etag: string;
+}>;
+
+type ImagePreviewFailureCode = 'PRIVATE_IMAGE_NOT_AVAILABLE' | 'ASSET_NOT_FOUND';
+
+/** Streams views over the one verified buffer without another full-byte copy. */
+function streamVerifiedImageBytes(bytes: Uint8Array): ReadableStream<Uint8Array> {
+  const chunkSize = 64 * 1024;
+  let offset = 0;
+
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (offset >= bytes.byteLength) {
+        controller.close();
+        return;
+      }
+      const nextOffset = Math.min(offset + chunkSize, bytes.byteLength);
+      controller.enqueue(bytes.subarray(offset, nextOffset));
+      offset = nextOffset;
+    },
+  }, { highWaterMark: 0 });
+}
+
+function previewFailure(
+  code: ImagePreviewFailureCode,
+  message: string,
+): WorkshopImageError {
+  return new WorkshopImageError(code, message);
+}
+
+async function openVerifiedImagePreview(
+  store: WorkshopBlobStorePort,
+  descriptor: ImagePreviewDescriptor,
+  failureCode: ImagePreviewFailureCode,
+  operationOptions?: WorkshopBlobOperationOptions,
+): Promise<WorkshopImagePreviewRead> {
+  const unavailableMessage = failureCode === 'ASSET_NOT_FOUND'
+    ? 'The requested Workshop asset is not available'
+    : 'The requested private image is not available';
+  if (
+    descriptor.mimeType !== WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE
+    || !/^[0-9a-f]{64}$/u.test(descriptor.sha256)
+    || descriptor.blobId !== `sha256:${descriptor.sha256}`
+    || !Number.isSafeInteger(descriptor.byteLength)
+    || descriptor.byteLength <= 0
+    || descriptor.byteLength > WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES
+  ) {
+    throw previewFailure(failureCode, unavailableMessage);
+  }
+
+  const image = await store.get(descriptor.pathname, operationOptions);
+  if (!image) throw previewFailure(failureCode, unavailableMessage);
+  if (
+    image.metadata.pathname !== descriptor.pathname
+    || image.metadata.contentType !== descriptor.mimeType
+    || image.metadata.size !== descriptor.byteLength
+    || image.metadata.etag !== descriptor.etag
+  ) {
+    await image.stream.cancel();
+    throw previewFailure(failureCode, unavailableMessage);
+  }
+
+  const bytes = await readWorkshopBlobWithinLimit(image, descriptor.byteLength);
+  if (createHash('sha256').update(bytes).digest('hex') !== descriptor.sha256) {
+    throw previewFailure(failureCode, unavailableMessage);
+  }
+  return Object.freeze({
+    stream: streamVerifiedImageBytes(bytes),
+    metadata: Object.freeze({ size: descriptor.byteLength, etag: descriptor.etag }),
+  });
+}
+
 export type WorkshopImageAssetService<Transaction> = Readonly<{
   beginUpload: (
     actor: WorkshopActor,
@@ -168,8 +250,17 @@ export type WorkshopImageAssetService<Transaction> = Readonly<{
     transaction: Transaction,
     command: unknown,
   ) => Promise<PrivateImagePreviewDescriptor>;
+  getDraftAssetPreviewDescriptor: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<DraftAssetPreviewDescriptor>;
   openPreview: (
     descriptor: PrivateImagePreviewDescriptor,
+    options?: WorkshopBlobOperationOptions,
+  ) => Promise<WorkshopImagePreviewRead>;
+  openDraftAssetPreview: (
+    descriptor: DraftAssetPreviewDescriptor,
     options?: WorkshopBlobOperationOptions,
   ) => Promise<WorkshopImagePreviewRead>;
   runExpiryBatch: (limit?: number) => Promise<WorkshopImageMaintenanceBatchResult>;
@@ -747,33 +838,35 @@ export function createWorkshopImageAssetService<Transaction>(
       }));
     },
 
+    async getDraftAssetPreviewDescriptor(actor, transaction, rawCommand) {
+      const command = getDraftAssetPreviewCommandSchemaV1.parse(rawCommand);
+      return unwrap(await persistence.getDraftAssetPreviewDescriptor(transaction, {
+        actor,
+        environment: blobPlatform.environment,
+        draftId: command.data.draftId,
+        assetId: command.data.assetId,
+      }));
+    },
+
     async openPreview(descriptor, operationOptions) {
-      const image = await blobPlatform.privateStore.get(
-        descriptor.pathname,
+      return openVerifiedImagePreview(
+        blobPlatform.privateStore,
+        descriptor,
+        'PRIVATE_IMAGE_NOT_AVAILABLE',
         operationOptions,
       );
-      if (!image) {
-        throw new WorkshopImageError(
-          'PRIVATE_IMAGE_NOT_AVAILABLE',
-          'The requested private image bytes are not available',
-        );
-      }
-      if (
-        image.metadata.pathname !== descriptor.pathname
-        || image.metadata.contentType !== descriptor.mimeType
-        || image.metadata.size !== descriptor.byteLength
-        || image.metadata.etag !== descriptor.etag
-      ) {
-        await image.stream.cancel();
-        throw new WorkshopImageError(
-          'PRIVATE_IMAGE_NOT_AVAILABLE',
-          'The requested private image metadata is inconsistent',
-        );
-      }
-      return Object.freeze({
-        stream: image.stream,
-        metadata: Object.freeze({ size: descriptor.byteLength, etag: descriptor.etag }),
-      });
+    },
+
+    async openDraftAssetPreview(descriptor, operationOptions) {
+      const store = descriptor.store === 'private'
+        ? blobPlatform.privateStore
+        : blobPlatform.publicStore;
+      return openVerifiedImagePreview(
+        store,
+        descriptor,
+        'ASSET_NOT_FOUND',
+        operationOptions,
+      );
     },
 
     async runExpiryBatch(limit = MAINTENANCE_BATCH_MAX) {

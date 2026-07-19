@@ -24,7 +24,7 @@ import {
   workshopPackages,
 } from './packages';
 import { workshopPublisherProfiles } from './profiles';
-import { uuidV7Check } from './shared';
+import { jsSafePositiveIntegerCheck, uuidV7Check } from './shared';
 
 // These are PostgreSQL invariants and intentionally stay local to the schema
 // boundary. The generated migration freezes the same V1 literals permanently.
@@ -214,7 +214,7 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
         or ${table.attachmentFingerprint} ~ '^[0-9a-f]{64}$')
       and (${table.attachedAssetId} is null or ${uuidV7Check(table.attachedAssetId)})
       and (${table.attachedDraftRevision} is null
-        or ${table.attachedDraftRevision} > 0)`,
+        or ${jsSafePositiveIntegerCheck(table.attachedDraftRevision)})`,
   ),
   check(
     'workshop_upload_intents_state_metadata',

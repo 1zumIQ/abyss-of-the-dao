@@ -90,6 +90,55 @@ describe('Workshop shared HTTP request parsing', () => {
     expect(pullCount).toBe((WORKSHOP_API_JSON_MAX_BYTES / chunkByteLength) + 1);
   });
 
+  it('supports a route-specific byte limit without changing the default limit', async () => {
+    const maxBytes = 32;
+    const exactBody = JSON.stringify({ value: 'x'.repeat(20) });
+    expect(new TextEncoder().encode(exactBody)).toHaveLength(maxBytes);
+
+    await expect(parseWorkshopJson(
+      jsonRequest(exactBody),
+      bodySchema,
+      { maxBytes },
+    )).resolves.toEqual({ ok: true, value: { value: 'x'.repeat(20) } });
+
+    const contentLengthRejected = jsonRequest(exactBody, {
+      'Content-Length': String(maxBytes + 1),
+    });
+    await expect(parseWorkshopJson(
+      contentLengthRejected,
+      bodySchema,
+      { maxBytes },
+    )).resolves.toEqual({
+      ok: false,
+      code: 'PAYLOAD_TOO_LARGE',
+      status: 413,
+    });
+    expect(contentLengthRejected.bodyUsed).toBe(false);
+
+    await expect(parseWorkshopJson(
+      jsonRequest(`${exactBody} `),
+      bodySchema,
+      { maxBytes },
+    )).resolves.toEqual({
+      ok: false,
+      code: 'PAYLOAD_TOO_LARGE',
+      status: 413,
+    });
+
+    await expect(parseWorkshopJson(
+      jsonRequest(JSON.stringify({ value: 'valid' })),
+      bodySchema,
+    )).resolves.toEqual({ ok: true, value: { value: 'valid' } });
+  });
+
+  it('rejects invalid route-specific byte limits before reading the body', async () => {
+    const request = jsonRequest(JSON.stringify({ value: 'valid' }));
+
+    await expect(parseWorkshopJson(request, bodySchema, { maxBytes: 0 }))
+      .rejects.toThrow(TypeError);
+    expect(request.bodyUsed).toBe(false);
+  });
+
   it('rejects every query parameter, including an empty-valued key', () => {
     expect(hasNoQueryParameters(
       new Request('https://daoyuan.example/workshop/api/example'),

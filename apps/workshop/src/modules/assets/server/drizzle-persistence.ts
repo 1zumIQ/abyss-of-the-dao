@@ -9,6 +9,9 @@ import {
   workshopSourceImageMediaTypeSchema,
   type WorkshopImageErrorCode,
 } from '@/modules/assets/domain';
+import {
+  decodeAuthoringDraftFromStorage,
+} from '@/modules/content/server';
 import { applyDraftUpdate } from '@/modules/authoring/server';
 import {
   hasWorkshopCapability,
@@ -21,6 +24,7 @@ import {
   workshopDraftPrivateImageReferences,
   workshopImageUploadIntents,
   workshopPackageVersionWorkflows,
+  workshopPackageReleaseAssets,
   workshopPackages,
   workshopPrivateImageObjects,
   workshopProfileUsage,
@@ -43,6 +47,7 @@ import type {
   AttachImageRecord,
   BeginImageUploadRecord,
   ClaimExpiredUploadsRecord,
+  DraftAssetPreviewDescriptor,
   ExpiredUploadCleanup,
   NormalizeImageClaim,
   PersistedPrivateImageObject,
@@ -1358,12 +1363,133 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
       return success(Object.freeze({
         privateObjectId: visible.object.privateObjectId,
         pathname: asServerOwnedPathname(visible.object.pathname),
+        blobId: visible.object.blobId,
+        sha256: visible.object.sha256,
         mimeType: 'image/webp' as const,
         width: visible.object.width,
         height: visible.object.height,
         byteLength: visible.object.byteLength,
         etag: visible.object.etag,
       } satisfies PrivateImagePreviewDescriptor));
+    },
+
+    async getDraftAssetPreviewDescriptor(transaction, record) {
+      const [draftRow] = await transaction.select({
+        packageRecordId: workshopPackages.packageRecordId,
+        packageType: workshopPackages.type,
+        ownerProfileId: workshopPackages.ownerProfileId,
+        contentEnvelope: workshopAuthoringDrafts.contentEnvelope,
+        contentHash: workshopAuthoringDrafts.contentHash,
+        payloadBytes: workshopAuthoringDrafts.payloadBytes,
+      }).from(workshopAuthoringDrafts).innerJoin(
+        workshopPackageVersionWorkflows,
+        eq(
+          workshopPackageVersionWorkflows.workItemId,
+          workshopAuthoringDrafts.workItemId,
+        ),
+      ).innerJoin(
+        workshopPackages,
+        eq(
+          workshopPackages.packageRecordId,
+          workshopPackageVersionWorkflows.packageRecordId,
+        ),
+      ).where(and(
+        eq(workshopAuthoringDrafts.draftId, record.draftId),
+        isNull(workshopPackages.deletedAt),
+      )).limit(1);
+      if (
+        !draftRow
+        || !canAccessPackage(record.actor, draftRow.packageType, draftRow.ownerProfileId)
+      ) {
+        return failure('ASSET_NOT_FOUND');
+      }
+
+      const draft = decodeAuthoringDraftFromStorage(draftRow.contentEnvelope, {
+        contentHash: draftRow.contentHash,
+        payloadBytes: draftRow.payloadBytes,
+      }).data;
+      const draftAsset = draft.assets[record.assetId];
+      if (!draftAsset) return failure('ASSET_NOT_FOUND');
+      const assetRecordId = record.assetId.slice('asset_'.length);
+
+      if (draftAsset.source.kind === 'draft_private') {
+        const [visible] = await transaction.select({
+          privateObjectId: workshopDraftPrivateImageReferences.privateObjectId,
+          packageRecordId: workshopDraftPrivateImageReferences.packageRecordId,
+          object: workshopPrivateImageObjects,
+        }).from(workshopDraftPrivateImageReferences).innerJoin(
+          workshopPrivateImageObjects,
+          eq(
+            workshopPrivateImageObjects.privateObjectId,
+            workshopDraftPrivateImageReferences.privateObjectId,
+          ),
+        ).where(and(
+          eq(workshopDraftPrivateImageReferences.draftId, record.draftId),
+          eq(workshopDraftPrivateImageReferences.assetId, assetRecordId),
+          eq(
+            workshopDraftPrivateImageReferences.packageRecordId,
+            draftRow.packageRecordId,
+          ),
+          eq(
+            workshopDraftPrivateImageReferences.privateObjectId,
+            draftAsset.source.privateObjectId,
+          ),
+          eq(workshopPrivateImageObjects.environment, record.environment),
+          eq(workshopPrivateImageObjects.state, 'active'),
+          isNull(workshopPrivateImageObjects.quotaReleasedAt),
+        )).limit(1);
+        if (
+          !visible
+          || visible.object.blobId !== draftAsset.blobId
+          || visible.object.etag === null
+        ) {
+          return failure('ASSET_NOT_FOUND');
+        }
+        return success(Object.freeze({
+          store: 'private' as const,
+          pathname: asServerOwnedPathname(visible.object.pathname),
+          blobId: visible.object.blobId,
+          sha256: visible.object.sha256,
+          mimeType: 'image/webp' as const,
+          width: visible.object.width,
+          height: visible.object.height,
+          byteLength: visible.object.byteLength,
+          etag: visible.object.etag,
+        } satisfies DraftAssetPreviewDescriptor));
+      }
+
+      const [releaseAsset] = await transaction.select({
+        pathname: workshopPackageReleaseAssets.pathname,
+        blobId: workshopPackageReleaseAssets.blobId,
+        sha256: workshopPackageReleaseAssets.sha256,
+        mimeType: workshopPackageReleaseAssets.mimeType,
+        width: workshopPackageReleaseAssets.width,
+        height: workshopPackageReleaseAssets.height,
+        byteLength: workshopPackageReleaseAssets.byteLength,
+        etag: workshopPackageReleaseAssets.etag,
+      }).from(workshopPackageReleaseAssets).where(and(
+        eq(workshopPackageReleaseAssets.releaseId, draftAsset.source.releaseId),
+        eq(workshopPackageReleaseAssets.packageRecordId, draftRow.packageRecordId),
+        eq(workshopPackageReleaseAssets.assetId, assetRecordId),
+      )).limit(1);
+      if (
+        !releaseAsset
+        || releaseAsset.blobId !== draftAsset.blobId
+        || releaseAsset.mimeType !== 'image/webp'
+      ) {
+        return failure('ASSET_NOT_FOUND');
+      }
+      return success(Object.freeze({
+        store: 'public' as const,
+        pathname: asServerOwnedPathname(releaseAsset.pathname),
+        blobId: releaseAsset.blobId,
+        sha256: releaseAsset.sha256,
+        mimeType: 'image/webp' as const,
+        width: releaseAsset.width,
+        height: releaseAsset.height,
+        byteLength: releaseAsset.byteLength,
+        etag: releaseAsset.etag,
+      } satisfies DraftAssetPreviewDescriptor));
     },
 
     async claimExpiredUploads(transaction, record) {

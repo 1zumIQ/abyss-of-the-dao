@@ -165,7 +165,15 @@ function catalog(cardManifestHash: string) {
 const validationCatalog = catalog(`sha256:${'a'.repeat(64)}`);
 const approvalCatalog = catalog(`sha256:${'b'.repeat(64)}`);
 const validationCatalogEnvelope = trustedCatalogSnapshotCodec.encode(validationCatalog);
-const approvalCatalogEnvelope = trustedCatalogSnapshotCodec.encode(approvalCatalog);
+const normalizedApprovalCatalogEnvelope = trustedCatalogSnapshotCodec.encode(approvalCatalog);
+const approvalCatalogEnvelope = {
+  ...normalizedApprovalCatalogEnvelope,
+  additiveRoot: 'preserved-catalog-root',
+  data: {
+    ...normalizedApprovalCatalogEnvelope.data,
+    additiveData: { capability: 'future-catalog-reader' },
+  },
+};
 const snapshotData = validationSnapshotDataSchemaV1.parse({
   packageRecordId: ids.packageRecord,
   packageId,
@@ -184,7 +192,15 @@ const snapshotEnvelope = validationSnapshotCodec.encode(snapshotData);
 const snapshotHash = canonicalHash(snapshotEnvelope);
 const projectedContent = projectValidationSnapshotToSubmissionContent(snapshotData);
 if (!projectedContent.success) throw new TypeError('Publication fixture content is invalid');
-const submissionEnvelope = submissionContentCodec.encode(projectedContent.data);
+const normalizedSubmissionEnvelope = submissionContentCodec.encode(projectedContent.data);
+const submissionEnvelope = {
+  ...normalizedSubmissionEnvelope,
+  additiveRoot: 'preserved-content-root',
+  data: {
+    ...normalizedSubmissionEnvelope.data,
+    additiveData: { capability: 'future-content-reader' },
+  },
+};
 const contentHash = canonicalHash(submissionEnvelope);
 const sourceLineage = {
   releasePublicationId: ids.publication,
@@ -217,7 +233,16 @@ const buildPlan = frozenPublicationPlanDataSchemaV2.parse({
   approvalCatalogHash: canonicalHash(approvalCatalogEnvelope),
   frozenAt: '2026-07-19T00:00:00.000Z',
 });
-const buildPlanEnvelope = publicationBuildPlanCodec.encode(buildPlan);
+const normalizedBuildPlanEnvelope = publicationBuildPlanCodec.encode(buildPlan);
+const buildPlanEnvelope = {
+  ...normalizedBuildPlanEnvelope,
+  additiveRoot: 'preserved-plan-root',
+  data: {
+    ...normalizedBuildPlanEnvelope.data,
+    approvalCatalog: approvalCatalogEnvelope,
+    additiveData: { capability: 'future-plan-reader' },
+  },
+};
 const buildPlanHash = canonicalHash(buildPlanEnvelope);
 const decisionEnvelope = reviewDecisionDetailsCodec.encode({
   outcome: 'approved',
@@ -519,6 +544,41 @@ describe('Drizzle Workshop publication runtime', () => {
       artifactSha256: expect.stringMatching(/^[0-9a-f]{64}$/u),
       byteLength: expect.any(Number),
     });
+    const storedBuild = await testDatabase.database.query<{
+      build_envelope: {
+        schemaVersion: number;
+        data: Record<string, unknown>;
+      };
+    }>(`
+      select build_envelope
+      from workshop_publication_builds
+      where release_publication_id = $1
+    `, [ids.publication]);
+    const originalBuildEnvelope = storedBuild.rows[0]?.build_envelope;
+    expect(originalBuildEnvelope).toBeDefined();
+    if (!originalBuildEnvelope) throw new TypeError('Publication build fixture was not frozen');
+    const extendedBuildEnvelope = {
+      ...originalBuildEnvelope,
+      additiveRoot: 'preserved-build-root',
+      data: {
+        ...originalBuildEnvelope.data,
+        additiveData: { capability: 'future-build-reader' },
+      },
+    };
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.query(`
+        update workshop_publication_builds
+        set build_envelope = $1::jsonb, build_hash = $2
+        where release_publication_id = $3
+      `, [
+        JSON.stringify(extendedBuildEnvelope),
+        canonicalHash(extendedBuildEnvelope),
+        ids.publication,
+      ]);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
     await expect(services.stepService.finalizePublication(fence)).resolves.toEqual({
       releaseId: ids.plannedRelease,
       changed: true,
@@ -534,13 +594,29 @@ describe('Drizzle Workshop publication runtime', () => {
       finished_at: Date;
       approval_catalog_hash: string;
       validation_catalog_hash: string;
+      release_plan_additive_root: string;
+      build_plan_additive_root: string;
+      build_catalog_additive_root: string;
+      release_build_additive_root: string;
+      release_build_additive_data: string;
+      release_build_hash: string;
+      persisted_build_hash: string;
     }>(`
       select publication.status publication_status,
         attempt.status attempt_status, workflow.status workflow_status,
         release.published_at, package.first_published_at,
         workflow.completed_at, attempt.finished_at,
         publication.input_envelope #>> '{data,approvalCatalogHash}' approval_catalog_hash,
-        snapshot.content_envelope #>> '{data,catalogHash}' validation_catalog_hash
+        snapshot.content_envelope #>> '{data,catalogHash}' validation_catalog_hash,
+        release.build_plan_envelope #>> '{additiveRoot}' release_plan_additive_root,
+        release.build_envelope #>> '{data,buildPlan,additiveRoot}' build_plan_additive_root,
+        release.build_envelope #>>
+          '{data,buildPlan,data,approvalCatalog,additiveRoot}' build_catalog_additive_root,
+        release.build_envelope #>> '{additiveRoot}' release_build_additive_root,
+        release.build_envelope #>>
+          '{data,additiveData,capability}' release_build_additive_data,
+        release.build_hash release_build_hash,
+        build.build_hash persisted_build_hash
       from workshop_release_publications publication
       inner join workshop_publication_attempts attempt
         on attempt.attempt_id = publication.active_attempt_id
@@ -551,6 +627,8 @@ describe('Drizzle Workshop publication runtime', () => {
         on workflow.work_item_id = publication.work_item_id
       inner join workshop_package_releases release
         on release.release_publication_id = publication.release_publication_id
+      inner join workshop_publication_builds build
+        on build.release_publication_id = publication.release_publication_id
       inner join workshop_packages package
         on package.package_record_id = publication.package_record_id
       inner join workshop_validation_snapshots snapshot
@@ -564,7 +642,13 @@ describe('Drizzle Workshop publication runtime', () => {
       workflow_status: 'published',
       approval_catalog_hash: canonicalHash(approvalCatalogEnvelope),
       validation_catalog_hash: canonicalHash(validationCatalogEnvelope),
+      release_plan_additive_root: 'preserved-plan-root',
+      build_plan_additive_root: 'preserved-plan-root',
+      build_catalog_additive_root: 'preserved-catalog-root',
+      release_build_additive_root: 'preserved-build-root',
+      release_build_additive_data: 'future-build-reader',
     });
+    expect(published?.release_build_hash).toBe(published?.persisted_build_hash);
     expect(published?.approval_catalog_hash).not.toBe(published?.validation_catalog_hash);
     expect(published?.first_published_at).toEqual(published?.published_at);
     expect(published?.completed_at).toEqual(published?.published_at);

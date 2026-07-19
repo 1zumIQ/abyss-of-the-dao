@@ -1,9 +1,7 @@
 import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import {
-  authoringDraftEnvelopeSchemaV1,
-} from '@/modules/content/domain';
+import { decodeAuthoringDraftFromStorage } from '@/modules/content/server';
 import {
   hasWorkshopCapability,
   type WorkshopActor,
@@ -13,7 +11,6 @@ import { compareBinaryText } from '@/modules/resolution/domain';
 import {
   submissionContentCodec,
   submittedVersionSchemaV1,
-  validationExecutionReportCodec,
   validationRulesetDescriptorCodec,
   validationSnapshotDataSchemaV1,
   type SubmittedVersionV1,
@@ -52,8 +49,8 @@ import {
 } from 'drizzle-orm';
 
 import {
+  decodeValidationExecutionReport,
   decodeValidationSnapshot,
-  encodeSubmissionContent,
   encodeValidationExecutionReport,
   encodeValidationSnapshot,
   sha256CanonicalJson,
@@ -84,10 +81,6 @@ const failure = <Value = never>(
 
 function success<Value>(value: Value): ValidationPersistenceResult<Value> {
   return { ok: true, value };
-}
-
-function canonicalPayloadBytes(canonicalJson: string): number {
-  return new TextEncoder().encode(canonicalJson).byteLength;
 }
 
 function canSubmitPackage(
@@ -199,6 +192,7 @@ async function decodePersistedRun(
 ): Promise<PersistedValidationRunRead | null> {
   const [lineage] = await transaction.select({
     snapshotEnvelope: workshopValidationSnapshots.contentEnvelope,
+    snapshotPayloadBytes: workshopValidationSnapshots.payloadBytes,
     currentRevision: workshopAuthoringDrafts.revision,
     currentWorkflowStatus: workshopPackageVersionWorkflows.status,
     draftFrozenAt: workshopAuthoringDrafts.frozenAt,
@@ -217,17 +211,18 @@ async function decodePersistedRun(
   try {
     const snapshot = decodeValidationSnapshot(
       lineage.snapshotEnvelope,
-      run.snapshotHash,
+      {
+        snapshotHash: run.snapshotHash,
+        payloadBytes: lineage.snapshotPayloadBytes,
+      },
     ).envelope.data;
     let report: ValidationExecutionReportDataV1 | null = null;
     if (run.reportEnvelope !== null) {
-      report = validationExecutionReportCodec.decode(run.reportEnvelope).data;
-      if (
-        run.reportHash === null
-        || encodeValidationExecutionReport(report).reportHash !== run.reportHash
-      ) {
-        return null;
-      }
+      if (run.reportHash === null) return null;
+      report = decodeValidationExecutionReport(
+        run.reportEnvelope,
+        run.reportHash,
+      ).envelope.data;
     }
     return Object.freeze({
       validationRunId: run.validationRunId,
@@ -272,14 +267,18 @@ function verifyEncodedSubmissionContent(
   encoded: EncodedSubmissionContent;
 }> | null {
   try {
+    const persistedIdentity = sha256CanonicalJson(encoded.envelope);
+    if (
+      persistedIdentity.sha256 !== encoded.contentHash
+      || new TextEncoder().encode(persistedIdentity.canonicalJson).byteLength
+        !== encoded.payloadBytes
+    ) {
+      return null;
+    }
     const content = submissionContentCodec.decode(encoded.envelope).data;
-    const canonical = encodeSubmissionContent(content);
     const assetIds = Object.keys(content.assets).sort(compareBinaryText);
     if (
-      canonical.contentHash !== encoded.contentHash
-      || canonical.payloadBytes !== encoded.payloadBytes
-      || !exactCanonicalValue(canonical.envelope, encoded.envelope)
-      || assetIds.length !== encoded.assetIds.length
+      assetIds.length !== encoded.assetIds.length
       || assetIds.some((assetId, index) => assetId !== encoded.assetIds[index])
     ) {
       return null;
@@ -330,6 +329,7 @@ async function projectSubmittedVersion(
 ): Promise<SubmittedVersionV1 | null> {
   const [snapshot] = await transaction.select({
     contentEnvelope: workshopValidationSnapshots.contentEnvelope,
+    payloadBytes: workshopValidationSnapshots.payloadBytes,
   }).from(workshopValidationSnapshots).where(eq(
     workshopValidationSnapshots.snapshotId,
     row.snapshotId,
@@ -338,7 +338,10 @@ async function projectSubmittedVersion(
   try {
     const snapshotData = decodeValidationSnapshot(
       snapshot.contentEnvelope,
-      row.snapshotHash,
+      {
+        snapshotHash: row.snapshotHash,
+        payloadBytes: snapshot.payloadBytes,
+      },
     ).envelope.data;
     return submittedVersionSchemaV1.parse({
       submissionId: row.submissionId,
@@ -464,15 +467,13 @@ export function createDrizzleWorkshopValidationPersistence(
       if (draft.revision !== record.expectedRevision) {
         return failure('DRAFT_REVISION_CONFLICT');
       }
-      const parsedDraft = authoringDraftEnvelopeSchemaV1.safeParse(
-        draft.contentEnvelope,
-      );
-      if (!parsedDraft.success) return failure('SOURCE_BINDING_INVALID');
-      const encodedDraft = sha256CanonicalJson(parsedDraft.data);
-      if (
-        encodedDraft.sha256 !== draft.contentHash
-        || canonicalPayloadBytes(encodedDraft.canonicalJson) !== draft.payloadBytes
-      ) {
+      let decodedDraft: ReturnType<typeof decodeAuthoringDraftFromStorage>;
+      try {
+        decodedDraft = decodeAuthoringDraftFromStorage(draft.contentEnvelope, {
+          contentHash: draft.contentHash,
+          payloadBytes: draft.payloadBytes,
+        });
+      } catch {
         return failure('SOURCE_BINDING_INVALID');
       }
 
@@ -487,7 +488,7 @@ export function createDrizzleWorkshopValidationPersistence(
             packageId: packageRow.packageId,
             packageType: packageRow.packageType,
             blobEnvironment: options.blobEnvironment,
-            draftAssets: parsedDraft.data.data.assets,
+            draftAssets: decodedDraft.data.assets,
           },
         );
         if (!inherited) return failure('SOURCE_BINDING_INVALID');
@@ -522,7 +523,7 @@ export function createDrizzleWorkshopValidationPersistence(
         record.draftId,
       )).orderBy(asc(workshopDraftPrivateImageReferences.assetId));
 
-      const draftAssets = parsedDraft.data.data.assets;
+      const draftAssets = decodedDraft.data.assets;
       const assetSources: Record<string, ValidationAssetSourceV1> = {
         ...inheritedAssetSources,
       };
@@ -576,14 +577,14 @@ export function createDrizzleWorkshopValidationPersistence(
         revision: draft.revision,
         sourceDraftHash: draft.contentHash,
         baseRelease,
-        draft: parsedDraft.data,
+        draft: decodedDraft.envelope,
         assetSources,
         catalogHash: record.catalog.catalogHash,
         trustedCatalog: record.catalog.envelope,
       });
       if (!snapshotParse.success) return failure('SOURCE_BINDING_INVALID');
       const encodedSnapshot = encodeValidationSnapshot(snapshotParse.data);
-      const snapshotPayloadBytes = canonicalPayloadBytes(encodedSnapshot.canonicalJson);
+      const snapshotPayloadBytes = encodedSnapshot.payloadBytes;
 
       const [existingSnapshot] = await transaction.select({
         snapshotId: workshopValidationSnapshots.snapshotId,
@@ -660,6 +661,7 @@ export function createDrizzleWorkshopValidationPersistence(
 
       const [snapshotRow] = await transaction.select({
         contentEnvelope: workshopValidationSnapshots.contentEnvelope,
+        payloadBytes: workshopValidationSnapshots.payloadBytes,
       }).from(workshopValidationSnapshots).where(eq(
         workshopValidationSnapshots.snapshotId,
         run.snapshotId,
@@ -669,7 +671,10 @@ export function createDrizzleWorkshopValidationPersistence(
       try {
         snapshot = decodeValidationSnapshot(
           snapshotRow.contentEnvelope,
-          run.snapshotHash,
+          {
+            snapshotHash: run.snapshotHash,
+            payloadBytes: snapshotRow.payloadBytes,
+          },
         ).envelope.data;
       } catch {
         return failure('VALIDATION_INFRASTRUCTURE_FAILED');
@@ -969,6 +974,7 @@ export function createDrizzleWorkshopValidationPersistence(
       const candidates = await transaction.select({
         run: workshopValidationRuns,
         snapshotEnvelope: workshopValidationSnapshots.contentEnvelope,
+        snapshotPayloadBytes: workshopValidationSnapshots.payloadBytes,
       }).from(workshopValidationRuns).innerJoin(
         workshopValidationSnapshots,
         eq(
@@ -990,7 +996,10 @@ export function createDrizzleWorkshopValidationPersistence(
         try {
           snapshot = decodeValidationSnapshot(
             candidateRow.snapshotEnvelope,
-            run.snapshotHash,
+            {
+              snapshotHash: run.snapshotHash,
+              payloadBytes: candidateRow.snapshotPayloadBytes,
+            },
           ).envelope.data;
         } catch {
           return failure('VALIDATION_INFRASTRUCTURE_FAILED');
@@ -1007,13 +1016,13 @@ export function createDrizzleWorkshopValidationPersistence(
         }
         let report: ValidationExecutionReportDataV1;
         try {
-          report = validationExecutionReportCodec.decode(run.reportEnvelope).data;
-          if (
-            run.reportHash === null
-            || encodeValidationExecutionReport(report).reportHash !== run.reportHash
-          ) {
+          if (run.reportHash === null) {
             return failure('VALIDATION_INFRASTRUCTURE_FAILED');
           }
+          report = decodeValidationExecutionReport(
+            run.reportEnvelope,
+            run.reportHash,
+          ).envelope.data;
         } catch {
           return failure('VALIDATION_INFRASTRUCTURE_FAILED');
         }
@@ -1031,11 +1040,18 @@ export function createDrizzleWorkshopValidationPersistence(
         const contentEnvelope = run.submissionCandidateEnvelope;
         let decodedContent: ReturnType<typeof submissionContentCodec.decode>['data'];
         try {
+          const persistedIdentity = sha256CanonicalJson(contentEnvelope);
+          if (
+            persistedIdentity.sha256 !== run.submissionContentHash
+            || new TextEncoder().encode(persistedIdentity.canonicalJson).byteLength
+              !== run.submissionPayloadBytes
+          ) {
+            return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+          }
           decodedContent = submissionContentCodec.decode(contentEnvelope).data;
         } catch {
           return failure('VALIDATION_INFRASTRUCTURE_FAILED');
         }
-        const encodedContent = encodeSubmissionContent(decodedContent);
         const content: EncodedSubmissionContent = Object.freeze({
           envelope: contentEnvelope,
           contentHash: run.submissionContentHash,
@@ -1045,12 +1061,6 @@ export function createDrizzleWorkshopValidationPersistence(
           ),
         });
         if (!verifyEncodedSubmissionContent(content)) {
-          return failure('VALIDATION_INFRASTRUCTURE_FAILED');
-        }
-        if (
-          encodedContent.contentHash !== content.contentHash
-          || encodedContent.payloadBytes !== content.payloadBytes
-        ) {
           return failure('VALIDATION_INFRASTRUCTURE_FAILED');
         }
         const value: ValidationSubmissionCandidate = Object.freeze({

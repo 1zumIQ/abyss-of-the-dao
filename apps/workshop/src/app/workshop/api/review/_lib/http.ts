@@ -13,6 +13,7 @@ import {
 } from '@/app/workshop/api/_lib/http';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
+import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 
 export const WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION =
   WorkshopReviewProtocolSchemaVersion;
@@ -34,11 +35,11 @@ const workshopReviewHttpErrorCodeSchema = z.union([
 
 export const workshopReviewHttpErrorSchemaV1 = createEnvelopeSchema(
   WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION,
-  z.strictObject({
+  z.object({
     code: workshopReviewHttpErrorCodeSchema,
     message: z.string().min(1).max(256),
   }),
-).strict();
+);
 
 export type WorkshopReviewHttpErrorCode = z.infer<
   typeof workshopReviewHttpErrorCodeSchema
@@ -109,6 +110,10 @@ const reviewErrors: Readonly<Record<WorkshopReviewErrorCode, ErrorMapping>> =
       message: 'The Workshop submission dependencies are no longer publishable',
       status: 422,
     },
+    REVIEW_FEEDBACK_LOCATOR_INVALID: {
+      message: 'The Workshop review feedback does not target submitted content',
+      status: 422,
+    },
     REVIEW_REVISION_CONFLICT: {
       message: 'A revision already exists for this Workshop submission',
       status: 409,
@@ -140,13 +145,13 @@ export function workshopReviewHttpError(
   )[code]
     ?? transportErrors[code as keyof typeof transportErrors]
     ?? transportErrors.SERVICE_UNAVAILABLE;
-  return Response.json(workshopReviewHttpErrorSchemaV1.parse({
+  return workshopBrowserJsonResponse(workshopReviewHttpErrorSchemaV1, {
     schemaVersion: WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION,
     data: {
       code,
       message: mapping.message,
     },
-  }), {
+  }, {
     status: status ?? mapping.status,
     headers: WORKSHOP_REVIEW_NO_STORE_HEADERS,
   });

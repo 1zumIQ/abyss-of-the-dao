@@ -93,12 +93,34 @@ export type PublicationResolvedAssetSource = Readonly<{
   metadata: NormalizedPrivateImageMetadataV1;
 }>;
 
-/** Frozen DB data required to seal the complete object inventory. */
-export type PublicationPlanningRead = Readonly<{
-  buildPlan: FrozenPublicationPlanV2;
-  buildPlanHash: string;
-  submissionContent: SubmissionContentDataV1;
+/**
+ * A persisted envelope whose canonical identity was checked against the
+ * original wire before its normalized domain value was decoded.
+ *
+ * Keep the wire and its stored identity together: normalized values are for
+ * business decisions, while immutable publication lineage must retain the
+ * exact verified wire (including same-version additive fields).
+ */
+export type VerifiedPublicationEnvelope<Data> = Readonly<{
+  data: Data;
+  envelope: unknown;
+  hash: string;
+}>;
+
+export type VerifiedSizedPublicationEnvelope<Data> = Readonly<
+  VerifiedPublicationEnvelope<Data> & {
+    payloadBytes: number;
+  }
+>;
+
+type PublicationFrozenInputsRead = Readonly<{
+  buildPlan: VerifiedPublicationEnvelope<FrozenPublicationPlanV2>;
+  submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentDataV1>;
   trustedCatalog: TrustedCatalogSnapshotDataV1;
+}>;
+
+/** Frozen DB data required to seal the complete object inventory. */
+export type PublicationPlanningRead = Readonly<PublicationFrozenInputsRead & {
   assets: readonly PublicationResolvedAssetSource[];
 }>;
 
@@ -128,17 +150,13 @@ export type PublicationVerifiedAsset = Readonly<{
   source: PublicationResolvedAssetSource;
 }>;
 
-export type PublicationArtifactBuildRead = Readonly<{
-  buildPlan: FrozenPublicationPlanV2;
-  buildPlanHash: string;
+export type PublicationArtifactBuildRead = Readonly<PublicationFrozenInputsRead & {
   objectInventoryHash: string;
-  submissionContent: SubmissionContentDataV1;
-  trustedCatalog: TrustedCatalogSnapshotDataV1;
   assets: readonly PublicationVerifiedAsset[];
   artifact: PublicationObjectLedgerDataV1 & Readonly<{
     object: Extract<PublicationObjectDescriptorV1, { kind: 'artifact' }>;
   }>;
-  existingBuild: PublicationBuildDataV1 | null;
+  existingBuild: VerifiedPublicationEnvelope<PublicationBuildDataV1> | null;
 }>;
 
 export type PublicationObjectWriteRecord = Readonly<{
@@ -157,7 +175,7 @@ export type PublicationObjectVerificationRecord = Readonly<{
 
 export type FreezePublicationBuildRecord = Readonly<{
   fence: PublicationFence;
-  build: PublicationBuildDataV1;
+  build: VerifiedPublicationEnvelope<PublicationBuildDataV1>;
   artifactObject: Extract<PublicationObjectDescriptorV1, { kind: 'artifact' }> & Readonly<{
     sha256: string;
     byteLength: number;
@@ -165,7 +183,7 @@ export type FreezePublicationBuildRecord = Readonly<{
 }>;
 
 export type FrozenPublicationBuildResult = Readonly<{
-  build: PublicationBuildDataV1;
+  build: VerifiedPublicationEnvelope<PublicationBuildDataV1>;
   artifact: PublicationObjectLedgerDataV1 & Readonly<{
     object: Extract<PublicationObjectDescriptorV1, { kind: 'artifact' }> & Readonly<{
       sha256: string;
@@ -175,8 +193,8 @@ export type FrozenPublicationBuildResult = Readonly<{
 }>;
 
 export type PublicationFinalizationRead = Readonly<{
-  build: PublicationBuildDataV1;
-  submissionContent: SubmissionContentDataV1;
+  build: VerifiedPublicationEnvelope<PublicationBuildDataV1>;
+  submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentDataV1>;
   artifact: VerifiedPublicationObjectLedgerDataV1 & Readonly<{
     object: Extract<PublicationObjectDescriptorV1, { kind: 'artifact' }> & Readonly<{
       sha256: string;

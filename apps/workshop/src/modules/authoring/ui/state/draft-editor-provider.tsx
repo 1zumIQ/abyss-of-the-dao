@@ -1,0 +1,486 @@
+'use client';
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type PropsWithChildren,
+} from 'react';
+
+import {
+  DraftMutationCoordinator,
+  type DraftCoordinatorSnapshot,
+  type DraftSectionAdapter,
+  type DraftSectionRead,
+  type DraftSectionSnapshot,
+  type DraftStructuralMutationResult,
+} from './draft-mutation-coordinator';
+import {
+  draftHistoryMarker,
+  draftHistoryMarkersEqual,
+  draftHistoryTraversalDelta,
+  draftNavigationBlockReason,
+  draftNavigationFlushSectionIds,
+  draftTraverseNavigationTarget,
+  installWorkshopHistoryTracker,
+  navigationConfirmCopy,
+  type DraftHistoryMarker,
+} from './navigation-guard';
+
+type BrowserNavigateEvent = Event & Readonly<{
+  navigationType: string;
+  canIntercept: boolean;
+  destination: Readonly<{
+    sameDocument: boolean;
+    key: string;
+    index: number;
+  }>;
+  info: unknown;
+}>;
+
+type BrowserNavigationResult = Readonly<{
+  committed: Promise<unknown>;
+  finished: Promise<unknown>;
+}>;
+
+type BrowserNavigation = EventTarget & Readonly<{
+  traverseTo: (
+    key: string,
+    options?: Readonly<{ info?: unknown }>,
+  ) => BrowserNavigationResult;
+}>;
+
+function browserNavigation(browser: Window): BrowserNavigation | null {
+  const candidate = (browser as unknown as { navigation?: unknown }).navigation;
+  if (
+    !candidate
+    || typeof candidate !== 'object'
+    || typeof (candidate as Partial<BrowserNavigation>).traverseTo !== 'function'
+    || typeof (candidate as Partial<BrowserNavigation>).addEventListener !== 'function'
+  ) return null;
+  return candidate as BrowserNavigation;
+}
+
+function waitForCanceledNavigationToSettle(browser: Window): Promise<void> {
+  return new Promise((resolve) => browser.setTimeout(resolve, 0));
+}
+
+type DraftEditorContextValue = Readonly<{
+  coordinator: DraftMutationCoordinator;
+  shouldDiscardOnUnmount: () => boolean;
+}>;
+
+const DraftEditorContext = createContext<DraftEditorContextValue | null>(null);
+
+export interface DraftEditorProviderProps extends PropsWithChildren {
+  draftId: string;
+  revision: number;
+}
+
+export function DraftEditorProvider({
+  children,
+  draftId,
+  revision,
+}: DraftEditorProviderProps) {
+  const [coordinator] = useState(() => new DraftMutationCoordinator({ draftId, revision }));
+  const discardOnUnmount = useRef(false);
+  const bypassNavigationGuard = useRef(false);
+  const navigationPending = useRef(false);
+  const shouldDiscardOnUnmount = useCallback(() => discardOnUnmount.current, []);
+  const contextValue = useMemo(() => ({
+    coordinator,
+    shouldDiscardOnUnmount,
+  }), [coordinator, shouldDiscardOnUnmount]);
+
+  useEffect(() => {
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (!coordinator.shouldWarnBeforeUnload()) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', beforeUnload);
+    return () => window.removeEventListener('beforeunload', beforeUnload);
+  }, [coordinator]);
+
+  useEffect(() => {
+    let active = true;
+    const prepareTraversal = async (
+      reason: 'dirty' | 'saving' | 'conflict',
+    ): Promise<'continue' | 'discard' | null> => {
+      if (reason === 'conflict') {
+        return window.confirm(navigationConfirmCopy(reason)) ? 'discard' : null;
+      }
+      try {
+        const sectionIds = draftNavigationFlushSectionIds(coordinator.getSnapshot());
+        for (const sectionId of sectionIds) await coordinator.flush(sectionId);
+        return draftNavigationBlockReason(coordinator.getSnapshot()) === null
+          ? 'continue'
+          : null;
+      } catch {
+        // The coordinator retains the local value and publishes the failure state.
+        return null;
+      }
+    };
+
+    const navigation = browserNavigation(window);
+    if (navigation) {
+      const bypassToken = {};
+      const navigate = (rawEvent: Event) => {
+        const event = rawEvent as BrowserNavigateEvent;
+        const target = draftTraverseNavigationTarget(event);
+        if (!target || event.info === bypassToken) return;
+        if (navigationPending.current) {
+          event.preventDefault();
+          return;
+        }
+        const reason = draftNavigationBlockReason(coordinator.getSnapshot());
+        if (!reason) return;
+
+        // Cancel before the browser changes entries. The stable destination key
+        // makes Back, Forward, and history.go(n) equivalent and replayable.
+        event.preventDefault();
+        navigationPending.current = true;
+        void (async () => {
+          const decision = await prepareTraversal(reason);
+          if (!decision || !active) return;
+          const discard = decision === 'discard';
+          if (discard) discardOnUnmount.current = true;
+          try {
+            // Chromium rejects traverseTo(destination.key) while the canceled
+            // navigate dispatch is still settling, even though the key remains
+            // in navigation.entries(). Replay from the next task instead.
+            await waitForCanceledNavigationToSettle(window);
+            if (!active) return;
+            const result = navigation.traverseTo(target.key, { info: bypassToken });
+            await result.committed;
+            void result.finished.catch(() => undefined);
+          } catch {
+            if (discard) discardOnUnmount.current = false;
+          }
+        })().finally(() => {
+          navigationPending.current = false;
+        });
+      };
+
+      navigation.addEventListener('navigate', navigate);
+      return () => {
+        active = false;
+        navigation.removeEventListener('navigate', navigate);
+      };
+    }
+
+    // The persistent /workshop shell installs this before any dashboard/create
+    // navigation. Calling again keeps direct component rendering defensive.
+    const tracker = installWorkshopHistoryTracker(window);
+    const history = window.history;
+    let currentMarker = tracker.current ?? draftHistoryMarker(history.state);
+    let reboundTarget: DraftHistoryMarker | null = null;
+    type PendingTraversal = {
+      target: DraftHistoryMarker;
+      resolve: () => void;
+      reject: () => void;
+    };
+    let restoring: PendingTraversal | null = null;
+    let replaying: PendingTraversal | null = null;
+
+    const setCurrentMarker = (marker: DraftHistoryMarker | null) => {
+      currentMarker = marker;
+      tracker.current = marker;
+    };
+
+    const redirectToMarker = (
+      event: PopStateEvent,
+      from: DraftHistoryMarker | null,
+      target: DraftHistoryMarker,
+    ): boolean => {
+      const correction = draftHistoryTraversalDelta(from, target);
+      if (correction === null) return false;
+      event.stopImmediatePropagation();
+      if (correction !== 0) history.go(correction);
+      return true;
+    };
+
+    const popState = (event: PopStateEvent) => {
+      const destination = draftHistoryMarker(event.state);
+
+      if (replaying) {
+        if (draftHistoryMarkersEqual(destination, replaying.target)) {
+          const { resolve } = replaying;
+          replaying = null;
+          setCurrentMarker(destination);
+          resolve();
+          return;
+        }
+        if (redirectToMarker(event, destination, replaying.target)) return;
+        const { reject } = replaying;
+        replaying = null;
+        setCurrentMarker(destination);
+        reject();
+        return;
+      }
+
+      if (restoring) {
+        if (draftHistoryMarkersEqual(destination, restoring.target)) {
+          event.stopImmediatePropagation();
+          const { resolve } = restoring;
+          restoring = null;
+          setCurrentMarker(destination);
+          resolve();
+          return;
+        }
+        if (redirectToMarker(event, destination, restoring.target)) return;
+        const { reject } = restoring;
+        restoring = null;
+        setCurrentMarker(destination);
+        reject();
+        return;
+      }
+
+      if (reboundTarget) {
+        if (draftHistoryMarkersEqual(destination, reboundTarget)) {
+          event.stopImmediatePropagation();
+          setCurrentMarker(destination);
+          reboundTarget = null;
+          return;
+        }
+        if (redirectToMarker(event, destination, reboundTarget)) return;
+        reboundTarget = null;
+        setCurrentMarker(destination);
+        return;
+      }
+
+      const delta = draftHistoryTraversalDelta(currentMarker, destination);
+      if (delta === null || delta === 0) {
+        // popstate is post-commit. Without two markers from the same tracked
+        // segment, direction is unknowable; never fabricate a delta. Ordinary
+        // Workshop SPA entries are marked by the persistent shell; genuinely
+        // unknown same-document traversals must remain native to avoid URL/UI drift.
+        setCurrentMarker(destination);
+        return;
+      }
+
+      if (navigationPending.current) {
+        event.stopImmediatePropagation();
+        reboundTarget = currentMarker;
+        history.go(-delta);
+        return;
+      }
+
+      const reason = draftNavigationBlockReason(coordinator.getSnapshot());
+      if (!reason) {
+        setCurrentMarker(destination);
+        return;
+      }
+
+      event.stopImmediatePropagation();
+      navigationPending.current = true;
+      const origin = currentMarker!;
+      const intendedDestination = destination!;
+      const restored = new Promise<void>((resolve, reject) => {
+        restoring = { target: origin, resolve, reject: () => reject(new Error('restore failed')) };
+      });
+      history.go(-delta);
+
+      let discard = false;
+      void (async () => {
+        await restored;
+        const decision = await prepareTraversal(reason);
+        if (!decision || !active) return;
+        discard = decision === 'discard';
+        if (discard) discardOnUnmount.current = true;
+        const replayed = new Promise<void>((resolve, reject) => {
+          replaying = {
+            target: intendedDestination,
+            resolve,
+            reject: () => reject(new Error('replay failed')),
+          };
+        });
+        history.go(delta);
+        await replayed;
+      })().catch(() => {
+        if (discard) discardOnUnmount.current = false;
+      }).finally(() => {
+        navigationPending.current = false;
+      });
+    };
+
+    window.addEventListener('popstate', popState, true);
+    return () => {
+      active = false;
+      window.removeEventListener('popstate', popState, true);
+      restoring?.reject();
+      replaying?.reject();
+      restoring = null;
+      replaying = null;
+    };
+  }, [coordinator]);
+
+  useEffect(() => {
+    const replayNavigation = (anchor: HTMLAnchorElement, discard: boolean) => {
+      if (discard) discardOnUnmount.current = true;
+      bypassNavigationGuard.current = true;
+      anchor.click();
+      // A detached anchor does not pass through the document capture listener.
+      if (bypassNavigationGuard.current) bypassNavigationGuard.current = false;
+    };
+
+    const saveThenReplay = async (anchor: HTMLAnchorElement) => {
+      navigationPending.current = true;
+      try {
+        const sectionIds = draftNavigationFlushSectionIds(coordinator.getSnapshot());
+        for (const sectionId of sectionIds) await coordinator.flush(sectionId);
+        if (draftNavigationBlockReason(coordinator.getSnapshot()) !== null) return;
+        navigationPending.current = false;
+        replayNavigation(anchor, false);
+      } catch {
+        // The coordinator retains local values and owns the visible save/conflict message.
+      } finally {
+        navigationPending.current = false;
+      }
+    };
+
+    const guardInternalNavigation = (event: MouseEvent) => {
+      if (
+        event.defaultPrevented
+        || event.button !== 0
+        || event.metaKey
+        || event.ctrlKey
+        || event.shiftKey
+        || event.altKey
+      ) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const anchor = target.closest('a[href]');
+      if (
+        !(anchor instanceof HTMLAnchorElement)
+        || anchor.target === '_blank'
+        || anchor.hasAttribute('download')
+      ) return;
+      const destination = new URL(anchor.href, window.location.href);
+      if (destination.origin !== window.location.origin) return;
+      const current = new URL(window.location.href);
+      if (
+        destination.pathname === current.pathname
+        && destination.search === current.search
+      ) return;
+      if (bypassNavigationGuard.current) {
+        bypassNavigationGuard.current = false;
+        return;
+      }
+      if (navigationPending.current) {
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        return;
+      }
+      const reason = draftNavigationBlockReason(coordinator.getSnapshot());
+      if (!reason) return;
+
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      if (reason !== 'conflict') {
+        void saveThenReplay(anchor);
+        return;
+      }
+      if (!window.confirm(navigationConfirmCopy(reason))) return;
+      replayNavigation(anchor, true);
+    };
+    document.addEventListener('click', guardInternalNavigation, true);
+    return () => document.removeEventListener('click', guardInternalNavigation, true);
+  }, [coordinator]);
+
+  return (
+    <DraftEditorContext.Provider value={contextValue}>
+      {children}
+    </DraftEditorContext.Provider>
+  );
+}
+
+export function useDraftCoordinator(): DraftMutationCoordinator {
+  const context = useContext(DraftEditorContext);
+  if (!context) {
+    throw new Error('useDraftCoordinator must be used within DraftEditorProvider');
+  }
+  return context.coordinator;
+}
+
+export function useDraftCoordinatorSnapshot(): DraftCoordinatorSnapshot {
+  const coordinator = useDraftCoordinator();
+  return useSyncExternalStore(
+    coordinator.subscribe,
+    coordinator.getSnapshot,
+    coordinator.getSnapshot,
+  );
+}
+
+export type DraftSectionController<Value> = Readonly<{
+  snapshot: DraftSectionSnapshot<Value>;
+  update: (value: Value) => void;
+  flush: () => Promise<void>;
+  reconcile: () => Promise<DraftSectionRead<Value>>;
+  structural: (
+    mutate: (expectedRevision: number) => Promise<DraftStructuralMutationResult>,
+    reloadSectionIds?: readonly string[],
+  ) => Promise<void>;
+}>;
+
+export function useDraftSection<Value>(
+  sectionId: string,
+  initial: DraftSectionRead<Value>,
+  adapter: DraftSectionAdapter<Value>,
+): DraftSectionController<Value> {
+  const context = useContext(DraftEditorContext);
+  if (!context) {
+    throw new Error('useDraftSection must be used within DraftEditorProvider');
+  }
+  const { coordinator, shouldDiscardOnUnmount } = context;
+  const [firstRead] = useState(initial);
+  const [stableAdapter] = useState(adapter);
+  useEffect(() => {
+    coordinator.register(sectionId, firstRead, stableAdapter);
+    return () => {
+      const section = coordinator.getSnapshot().sections[sectionId];
+      if (
+        !shouldDiscardOnUnmount()
+        &&
+        !coordinator.getSnapshot().blocked
+        && section
+        && section.generation !== section.savedGeneration
+      ) {
+        void coordinator.flush(sectionId).catch(() => undefined);
+      }
+      coordinator.unregister(sectionId);
+    };
+  }, [coordinator, firstRead, sectionId, shouldDiscardOnUnmount, stableAdapter]);
+
+  const store = useSyncExternalStore(
+    coordinator.subscribe,
+    coordinator.getSnapshot,
+    coordinator.getSnapshot,
+  );
+  const snapshot = (store.sections[sectionId] as DraftSectionSnapshot<Value> | undefined) ?? {
+    value: firstRead.value,
+    generation: 0,
+    savedGeneration: 0,
+    state: 'clean',
+    message: null,
+  };
+
+  return {
+    snapshot,
+    update: (value) => coordinator.update(sectionId, value),
+    flush: () => coordinator.flush(sectionId),
+    reconcile: () => coordinator.reconcile<Value>(sectionId),
+    structural: (mutate, reloadSectionIds) => coordinator.structural(
+      sectionId,
+      mutate,
+      reloadSectionIds,
+    ),
+  };
+}

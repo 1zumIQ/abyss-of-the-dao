@@ -107,3 +107,21 @@ export function createWorkshopRbacService(
     },
   });
 }
+
+/** Deployment tooling exposes only the one-time bootstrap capability. */
+export function createWorkshopAdminBootstrapService(
+  persistence: Pick<WorkshopRbacPersistence, 'bootstrapAdmin'>,
+  generateId: WorkshopRbacIdGenerator = uuidV7,
+  now: WorkshopRbacClock = () => new Date(),
+) {
+  const bootstrapAdmin = async (input: unknown): Promise<WorkshopBootstrapAdminResult> => {
+    const parsed = bootstrapAdminInputSchema.parse(input);
+    const ids = createIds(generateId);
+    return unwrapRbacResult(await persistence.bootstrapAdmin({
+      ...parsed,
+      ...ids,
+      occurredAt: now(),
+    }));
+  };
+  return Object.freeze({ bootstrapAdmin });
+}

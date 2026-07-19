@@ -1,5 +1,9 @@
 import 'server-only';
 
+import type {
+  ContentDiffBaselineAddress,
+  ContentDiffBaselinePort,
+} from '@/modules/content-diff/server';
 import type { ReviewFeedbackV1 } from '@/modules/content/domain';
 import type { WorkshopActor, WorkshopRole } from '@/modules/identity/domain';
 import type {
@@ -14,6 +18,7 @@ import type {
 import type {
   SubmissionContentDataV1,
   ValidationExecutionReportDataV1,
+  ValidationSnapshotDataV1,
 } from '@/modules/validation/domain';
 import type { FrozenPublicationPlanV2 } from '@/modules/publication/domain';
 import type { ServerOwnedBlobPathname } from '@/platform/blob';
@@ -38,6 +43,7 @@ export type ReviewSubmissionRead = Readonly<{
   workflowStatus: string;
   contentEnvelope: Readonly<{ schemaVersion: 1; data: SubmissionContentDataV1 }>;
   content: SubmissionContentDataV1;
+  validationSnapshot: ValidationSnapshotDataV1;
   validationReportEnvelope: Readonly<{
     schemaVersion: 1;
     data: ValidationExecutionReportDataV1 & Readonly<{
@@ -137,27 +143,23 @@ export type ReviewSubmissionAssetRead = Readonly<{
   source: ReviewAssetStorageSource;
 }>;
 
-export type ReviewBaselineAddress = Readonly<{
-  packageRecordId: string;
-  baseReleaseId: string;
-}>;
+export type ReviewBaselineAddress = ContentDiffBaselineAddress;
+export type ReviewBaselinePort<Transaction> = ContentDiffBaselinePort<Transaction>;
 
-export type ReviewBaselinePort<Transaction> = Readonly<{
-  readBaseline: (
-    transaction: Transaction,
-    address: ReviewBaselineAddress,
-  ) => Promise<SubmissionContentDataV1 | null>;
-}>;
-
-export type ReviewAssetPreviewBytes = Readonly<{
-  bytes: Uint8Array;
-  contentType: 'image/webp';
-  etag: string;
+export type ReviewAssetPreviewStream = Readonly<{
+  stream: ReadableStream<Uint8Array>;
+  metadata: Readonly<{
+    size: number;
+    contentType: 'image/webp';
+  }>;
 }>;
 
 /** Storage adapter only; authorization and immutable source binding stay in review. */
 export type ReviewAssetPreviewPort = Readonly<{
-  read: (source: ReviewAssetStorageSource) => Promise<ReviewAssetPreviewBytes>;
+  open: (
+    source: ReviewAssetStorageSource,
+    options?: Readonly<{ signal?: AbortSignal }>,
+  ) => Promise<ReviewAssetPreviewStream>;
 }>;
 
 export interface WorkshopReviewPersistence<Transaction> {

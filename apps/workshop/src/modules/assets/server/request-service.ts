@@ -92,6 +92,12 @@ export type WorkshopImageAssetRequestService = Readonly<{
     command: unknown,
     environment?: Readonly<Record<string, string | undefined>>,
   ) => Promise<WorkshopImagePreviewRead>;
+  /** Resolves both private and inherited release assets without exposing storage identity. */
+  getDraftAssetPreview: (
+    request: Request,
+    command: unknown,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<WorkshopImagePreviewRead>;
 }>;
 
 function asUploadIntentId(value: string | null): string {
@@ -219,6 +225,25 @@ export function createWorkshopImageAssetRequestService<Transaction>(
         );
       }
       return assets.openPreview(outcome.result, { signal: request.signal });
+    },
+
+    async getDraftAssetPreview(request, command, environment) {
+      const outcome = await requestIdentity.withExistingActor(
+        request,
+        (actor, transaction) => assets.getDraftAssetPreviewDescriptor(
+          actor,
+          transaction,
+          command,
+        ),
+        environment,
+      );
+      if (!outcome) {
+        throw new WorkshopImageError(
+          'ASSET_NOT_FOUND',
+          'The requested Workshop asset does not exist',
+        );
+      }
+      return assets.openDraftAssetPreview(outcome.result, { signal: request.signal });
     },
   });
 }

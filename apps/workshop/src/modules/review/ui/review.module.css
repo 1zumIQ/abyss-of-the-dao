@@ -1,0 +1,235 @@
+.cReviewPage {
+  width: min(100%, 76rem);
+  margin-inline: auto;
+  padding: clamp(1rem, 3vw, 2.5rem);
+}
+
+.cReviewStack {
+  display: grid;
+  gap: 1rem;
+}
+
+.cReviewHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.cReviewEyebrow {
+  margin: 0 0 0.35rem;
+  color: var(--gold-bright);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.cReviewTitle {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: clamp(1.75rem, 5vw, 3rem);
+  line-height: 1.05;
+  text-wrap: balance;
+}
+
+.cReviewLead {
+  max-width: 52rem;
+  margin: 0.65rem 0 0;
+  color: var(--text-muted);
+  line-height: 1.7;
+}
+
+.cReviewContextNav {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+}
+
+.cReviewPanel {
+  border: 0.0625rem solid var(--line);
+  border-radius: clamp(0.75rem, 2vw, 1rem);
+  background: linear-gradient(145deg, var(--panel), var(--panel-soft));
+  box-shadow: var(--shadow);
+  padding: clamp(1rem, 3vw, 1.5rem);
+}
+
+.cReviewPanelTitle {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.cReviewMuted {
+  color: var(--text-muted);
+}
+
+.cReviewFilters {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.cReviewFilter {
+  display: inline-flex;
+  min-height: 2rem;
+  align-items: center;
+  border: 0.0625rem solid var(--line);
+  border-radius: 999rem;
+  padding-inline: 0.8rem;
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.cReviewFilter:hover,
+.cReviewFilter:focus-visible,
+.cReviewFilterActive {
+  border-color: var(--line-strong);
+  background: var(--accent);
+  color: var(--text);
+}
+
+.cReviewQueue {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cReviewQueueItem {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1rem;
+  align-items: center;
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.8rem;
+  padding: 1rem;
+  background: color-mix(in oklch, var(--panel-strong), transparent 16%);
+}
+
+.cReviewQueueTitle {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.cReviewMeta {
+  display: flex;
+  gap: 0.5rem 0.9rem;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 0.55rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.cReviewMono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+.cReviewLink {
+  color: var(--gold-bright);
+  font-weight: 650;
+  text-underline-offset: 0.2em;
+}
+
+.cReviewPagination {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 1rem;
+}
+
+.cReviewEmpty {
+  display: grid;
+  min-height: 12rem;
+  place-items: center;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.cReviewActionGrid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.cReviewForm {
+  display: grid;
+  gap: 1rem;
+}
+
+.cReviewFormActions {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.cReviewFullWidth {
+  width: 100%;
+}
+
+.cReviewFeedbackList {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cReviewFeedbackItem {
+  display: grid;
+  gap: 0.75rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.75rem;
+  padding: 0.9rem;
+}
+
+.cReviewFieldGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.cReviewNotice {
+  border-left: 0.2rem solid var(--gold);
+  border-radius: 0.4rem;
+  background: var(--accent);
+  padding: 0.8rem 1rem;
+  color: var(--text);
+  line-height: 1.6;
+}
+
+.cReviewError {
+  color: var(--red);
+  font-size: 0.88rem;
+}
+
+.cReviewSuccess {
+  color: var(--jade);
+  font-size: 0.88rem;
+}
+
+.cReviewVisuallyHidden {
+  position: absolute;
+  width: 0.0625rem;
+  height: 0.0625rem;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 42rem) {
+  .cReviewQueueItem,
+  .cReviewActionGrid,
+  .cReviewFieldGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cReviewQueueItem {
+    align-items: start;
+  }
+}

@@ -22,6 +22,10 @@ const reviewClaimLineageMigrationName =
 const publicationMigrationNames = [
   '20260719025902_workshop_durable_publication.sql',
 ] as const;
+const finalDeliveryMigrationName = '20260719081820_workshop_v1_delivery.sql';
+const finalIntegrityMigrationName = '20260719091938_workshop_v1_integrity.sql';
+const rulesetEnvelopeCompatibilityMigrationName =
+  '20260719105800_workshop_ruleset_envelope_compatibility.sql';
 
 async function applyMigration(database: PGlite, migrationName: string): Promise<void> {
   const migration = await readFile(resolve(migrationDirectory, migrationName), 'utf8');
@@ -540,6 +544,9 @@ describe('Workshop managed image migration upgrade', () => {
       for (const migrationName of publicationMigrationNames) {
         await applyMigration(database, migrationName);
       }
+      await applyMigration(database, finalDeliveryMigrationName);
+      await applyMigration(database, finalIntegrityMigrationName);
+      await applyMigration(database, rulesetEnvelopeCompatibilityMigrationName);
 
       const reviewTables = await database.query<{ table_name: string }>(`
         select table_name
@@ -628,6 +635,237 @@ describe('Workshop managed image migration upgrade', () => {
         execution_schema_version: null,
         planned_release_id: null,
         input_schema_version: 1,
+      }]);
+
+      const upgradedProfile = await database.query<{ security_revision: number }>(`
+        select security_revision
+        from workshop_publisher_profiles
+        where profile_id = $1
+      `, [profileId]);
+      expect(upgradedProfile.rows).toEqual([{ security_revision: 0 }]);
+      await expect(database.exec(`
+        update workshop_publisher_profiles
+        set security_revision = -1
+        where profile_id = '${profileId}'
+      `)).rejects.toThrow('workshop_publisher_profiles_security_revision_range');
+      await expect(database.exec(`
+        update workshop_publisher_profiles
+        set security_revision = 9007199254740992
+        where profile_id = '${profileId}'
+      `)).rejects.toThrow('workshop_publisher_profiles_security_revision_range');
+
+      const configurationId = '01890d57-02d8-7cc1-98a1-123456789afa';
+      await database.query(`
+        insert into workshop_configurations (
+          configuration_id, owner_profile_id, core_version, card_manifest_hash,
+          root_intent_envelope, root_intent_hash, root_intent_bytes,
+          last_valid_closure_envelope, closure_hash, closure_bytes, catalog_hash,
+          enabled_component_count, active_package_count
+        ) values (
+          $1, $2, '5.2.0', $3,
+          '{"schemaVersion":1,"data":{"cardDataName":"《道渊》v5.2.0"}}'::jsonb,
+          $4, 65,
+          '{"schemaVersion":1,"data":{"status":"resolved"}}'::jsonb,
+          $5, 48, $6, 1, 0
+        )
+      `, [
+        configurationId,
+        profileId,
+        `sha256:${'1'.repeat(64)}`,
+        '2'.repeat(64),
+        '3'.repeat(64),
+        '4'.repeat(64),
+      ]);
+      const configuration = await database.query<{
+        configuration_id: string;
+        revision: number;
+      }>(`
+        select configuration_id, revision
+        from workshop_configurations
+        where configuration_id = $1
+      `, [configurationId]);
+      expect(configuration.rows).toEqual([{ configuration_id: configurationId, revision: 0 }]);
+
+      const registryIndexes = await database.query<{
+        indexname: string;
+        indexdef: string;
+      }>(`
+        select indexname, indexdef
+        from pg_indexes
+        where indexname in (
+          'workshop_packages_public_mod_publisher_idx',
+          'workshop_package_releases_package_published_idx',
+          'workshop_package_releases_catalog_idx'
+        )
+        order by indexname
+      `);
+      expect(registryIndexes.rows).toHaveLength(3);
+      const indexByName = new Map(registryIndexes.rows.map((index) => [
+        index.indexname,
+        index.indexdef,
+      ]));
+      expect(indexByName.get('workshop_packages_public_mod_publisher_idx')).toMatch(
+        /\(publisher_id, package_id\).*type.*mod.*deleted_at.*IS NULL.*first_published_at.*IS NOT NULL/iu,
+      );
+      expect(indexByName.get('workshop_package_releases_package_published_idx')).toMatch(
+        /\(package_record_id, published_at DESC NULLS LAST, release_id DESC NULLS LAST\)/u,
+      );
+      expect(indexByName.get('workshop_package_releases_catalog_idx')).toMatch(
+        /\(published_at DESC NULLS LAST, package_id\)/u,
+      );
+    } finally {
+      await database.close();
+    }
+  }, 30_000);
+});
+
+describe('Workshop V1 integrity migration', () => {
+  it('backfills the immutable public summary exactly and fails closed on invalid history', async () => {
+    const database = new PGlite();
+    const releaseId = '01890d57-02d8-7cc1-98a1-123456789b01';
+    const packageRecordId = '01890d57-02d8-7cc1-98a1-123456789b02';
+    const submissionId = '01890d57-02d8-7cc1-98a1-123456789b03';
+    const version = '1.0.0';
+    const sourceContentHash = '1'.repeat(64);
+    const snapshotHash = '2'.repeat(64);
+    const snapshotEnvelope = (summary: string) => JSON.stringify({
+      schemaVersion: 1,
+      data: {
+        releaseId,
+        packageRecordId,
+        packageId: 'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.legacy',
+        version,
+        sourceSubmissionId: submissionId,
+        sourceContentHash,
+        environment: 'preview',
+        content: {
+          schemaVersion: 1,
+          data: {
+            package: { displayName: 'Legacy release' },
+            summary,
+          },
+        },
+      },
+    });
+    const preIntegrityMigrations = [
+      ...preManagedImageMigrationNames,
+      managedImageMigrationName,
+      validationMigrationName,
+      reviewMigrationName,
+      reviewClaimLineageMigrationName,
+      ...publicationMigrationNames,
+      finalDeliveryMigrationName,
+    ] as const;
+
+    try {
+      for (const migrationName of preIntegrityMigrations) {
+        await applyMigration(database, migrationName);
+      }
+
+      await database.exec('set session_replication_role = replica');
+      try {
+        await database.query(`
+          insert into workshop_package_releases (
+            release_id, release_publication_id, build_id, approval_decision_id,
+            submission_id, package_record_id, work_item_id, snapshot_id,
+            snapshot_hash, validation_run_id, ruleset_version,
+            ruleset_manifest_hash, report_hash, content_hash, package_id, version,
+            environment, build_plan_envelope, build_plan_hash, build_envelope,
+            build_hash, build_profile_hash, authoring_snapshot_hash,
+            manifest_envelope, manifest_hash, manifest_byte_length,
+            signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
+            artifact_store_identity, artifact_pathname, artifact_url,
+            artifact_download_url, artifact_etag, artifact_sha256,
+            artifact_byte_length, artifact_content_type
+          ) values (
+            $1, '01890d57-02d8-7cc1-98a1-123456789b04',
+            '01890d57-02d8-7cc1-98a1-123456789b05',
+            '01890d57-02d8-7cc1-98a1-123456789b06', $2, $3,
+            '01890d57-02d8-7cc1-98a1-123456789b07',
+            '01890d57-02d8-7cc1-98a1-123456789b08', $4,
+            '01890d57-02d8-7cc1-98a1-123456789b09', 'workshop-v1',
+            $5, $6, $7, 'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.legacy', $8,
+            'preview', '{"schemaVersion":2,"data":{"configuration":"configured"}}'::jsonb,
+            $9, '{"schemaVersion":1,"data":{}}'::jsonb, $10, $11, $12,
+            '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
+            $13, 1, 'Ed25519', 'preview-key', 'preview',
+            '01890d57-02d8-7cc1-98a1-123456789b10',
+            'workshop-preview-blob-public', $14, $15, $16, 'artifact-etag',
+            $17, 1, 'application/vnd.daoyuan.dymod+zip'
+          )
+        `, [
+          releaseId,
+          submissionId,
+          packageRecordId,
+          '3'.repeat(64),
+          '4'.repeat(64),
+          '5'.repeat(64),
+          sourceContentHash,
+          version,
+          '6'.repeat(64),
+          '7'.repeat(64),
+          '8'.repeat(64),
+          snapshotHash,
+          '9'.repeat(64),
+          `packages/${packageRecordId}/releases/${version}/artifact.dymod`,
+          'https://public.example/artifact.dymod',
+          'https://public.example/artifact.dymod?download=1',
+          'a'.repeat(64),
+        ]);
+        await database.query(`
+          insert into workshop_package_release_authoring_snapshots (
+            release_id, package_record_id, source_submission_id,
+            source_content_hash, snapshot_envelope, snapshot_hash
+          ) values ($1, $2, $3, $4, $5::jsonb, $6)
+        `, [
+          releaseId,
+          packageRecordId,
+          submissionId,
+          sourceContentHash,
+          snapshotEnvelope(' Invalid historical summary'),
+          snapshotHash,
+        ]);
+      } finally {
+        await database.exec('set session_replication_role = origin');
+      }
+
+      await database.exec('begin');
+      await expect(applyMigration(database, finalIntegrityMigrationName)).rejects.toThrow(
+        'Workshop package release public summary cannot be backfilled exactly',
+      );
+      await database.exec('rollback');
+
+      await database.exec('set session_replication_role = replica');
+      try {
+        await database.query(`
+          update workshop_package_release_authoring_snapshots
+          set snapshot_envelope = $2::jsonb
+          where release_id = $1
+        `, [releaseId, snapshotEnvelope('Backfilled historical summary')]);
+      } finally {
+        await database.exec('set session_replication_role = origin');
+      }
+
+      await database.exec('begin');
+      try {
+        await applyMigration(database, finalIntegrityMigrationName);
+        await database.exec('commit');
+      } catch (error) {
+        await database.exec('rollback');
+        throw error;
+      }
+
+      const projection = await database.query<{
+        display_name: string;
+        summary: string;
+      }>(`
+        select display_name, summary
+        from workshop_package_releases
+        where release_id = $1
+      `, [releaseId]);
+      expect(projection.rows).toEqual([{
+        display_name: 'Legacy release',
+        summary: 'Backfilled historical summary',
       }]);
     } finally {
       await database.close();

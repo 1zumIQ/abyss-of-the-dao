@@ -8,6 +8,7 @@ import {
   workshopApiJsonErrorCodeSchema,
 } from '@/app/workshop/api/_lib/http';
 import { WorkshopIdentityError } from '@/modules/identity/domain';
+import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 
 import { WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION } from './contracts';
 
@@ -69,10 +70,10 @@ export function workshopPublicationHttpError(
   status?: number,
 ): Response {
   const [message, defaultStatus] = errorMappings[code];
-  return Response.json(workshopPublicationHttpErrorSchemaV1.parse({
+  return workshopBrowserJsonResponse(workshopPublicationHttpErrorSchemaV1, {
     schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
     data: { code, message },
-  }), {
+  }, {
     status: status ?? defaultStatus,
     headers: WORKSHOP_PUBLICATION_NO_STORE_HEADERS,
   });

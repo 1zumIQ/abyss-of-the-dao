@@ -1,5 +1,4 @@
 import { describe, expect, it, jest } from '@jest/globals';
-import { createHash } from 'node:crypto';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
 import {
@@ -137,6 +136,7 @@ function submissionRead(options: Readonly<{
     workflowStatus: options.decision ? options.decision.outcome : 'awaiting_review',
     contentEnvelope: submissionContentCodec.encode(packageContent),
     content: packageContent,
+    validationSnapshot: snapshot,
     validationReportEnvelope: {
       schemaVersion: 1,
       data: report,
@@ -236,6 +236,10 @@ function service(
   options: Readonly<{
     catalog?: ReturnType<typeof frozenCatalog>;
     generatedIds?: readonly string[];
+    currentRuleset?: Readonly<{
+      rulesetVersion: string;
+      manifestHash: string;
+    }>;
   }> = {},
 ) {
   const generated = [...(options.generatedIds ?? [
@@ -250,10 +254,9 @@ function service(
     baseline: { readBaseline: async () => null },
     catalog: { readCurrent: async () => options.catalog ?? frozenCatalog() },
     assetPreview: {
-      read: async (source) => ({
-        bytes: new TextEncoder().encode('test'),
-        contentType: source.mimeType,
-        etag: 'preview-etag',
+      open: async (source) => ({
+        stream: new Blob(['test']).stream(),
+        metadata: { size: 4, contentType: source.mimeType },
       }),
     },
     createRejectedRevisionDraft: async () => ({
@@ -268,6 +271,10 @@ function service(
       publicOrigin: 'https://workshop-preview.public.blob.example.test',
       buildProfile: PUBLICATION_BUILD_PROFILE_V1,
     }),
+    currentRuleset: options.currentRuleset ?? {
+      rulesetVersion: report.rulesetVersion,
+      manifestHash: report.rulesetManifestHash,
+    },
     generateId: () => generated.shift() ?? ids.audit,
     now: () => '2026-07-19T00:00:30.000Z',
   });
@@ -332,7 +339,29 @@ describe('Workshop review service authorization', () => {
       readSubmission: async () => ({ ok: true, value: dlc }),
     }));
     await expect(dlcReview.getSubmission(moderator, null, ids.submission))
-      .rejects.toMatchObject({ code: 'REVIEW_FORBIDDEN' });
+      .rejects.toMatchObject({ code: 'SUBMISSION_NOT_FOUND' });
+  });
+
+  it('conceals a DLC submission from a MOD-only reviewer across resource reads', async () => {
+    const moderator = actor(['moderator']);
+    const dlc = submissionRead({ packageType: 'dlc' });
+    const readSubmissionAsset = jest.fn<
+      WorkshopReviewPersistence<null>['readSubmissionAsset']
+    >(async () => ({ ok: false, code: 'SUBMISSION_NOT_FOUND' }));
+    const review = service(persistenceMock({
+      readSubmission: async () => ({ ok: true, value: dlc }),
+      readSubmissionAsset,
+    }));
+
+    await expect(review.getSubmission(moderator, null, ids.submission))
+      .rejects.toMatchObject({ code: 'SUBMISSION_NOT_FOUND' });
+    await expect(review.getDiff(moderator, null, ids.submission))
+      .rejects.toMatchObject({ code: 'SUBMISSION_NOT_FOUND' });
+    await expect(review.prepareAssetPreview(moderator, null, {
+      submissionId: ids.submission,
+      assetId: 'asset_019b1022-8a8e-7a86-96e8-3d458ac3700e',
+    })).rejects.toMatchObject({ code: 'SUBMISSION_NOT_FOUND' });
+    expect(readSubmissionAsset).not.toHaveBeenCalled();
   });
 
   it('lets an active MOD owner read the frozen rejection reason without review access', async () => {
@@ -375,6 +404,56 @@ describe('Workshop review service authorization', () => {
 });
 
 describe('Workshop review decision idempotency and current facts', () => {
+  it('shows frozen resolution evidence and reports current fact drift without invalidating it', async () => {
+    const currentCatalogData = trustedCatalogSnapshotDataSchemaV1.parse({
+      ...createValidTrustedCatalog(),
+      cardManifests: createValidTrustedCatalog().cardManifests.map((manifest) => ({
+        ...manifest,
+        coreVersion: '6.0.0',
+        cardManifestHash: `sha256:${'d'.repeat(64)}`,
+      })),
+    });
+    const currentCatalog = frozenCatalog(currentCatalogData);
+    expect(currentCatalog.catalogHash).not.toBe(report.catalogHash);
+    const review = service(persistenceMock({
+      readSubmission: async () => ({ ok: true, value: submissionRead() }),
+    }), {
+      catalog: currentCatalog,
+      currentRuleset: {
+        rulesetVersion: 'review-tests-v2',
+        manifestHash: 'e'.repeat(64),
+      },
+    });
+
+    const detail = await review.getSubmission(
+      actor(['moderator']),
+      null,
+      ids.submission,
+    );
+
+    expect(detail.resolutionEvidence).toMatchObject({
+      resolvable: true,
+      compatibleCoreVersions: ['5.2.0'],
+      attempts: [{
+        coreVersion: '5.2.0',
+        status: 'resolved',
+        loadOrder: [
+          { kind: 'component', id: 'daoyuan.core' },
+          { kind: 'package', id: content.package.id },
+        ],
+        dependencyPath: [{
+          declaredById: content.package.id,
+          targetId: 'daoyuan.core',
+          range: '^5.2.0',
+        }],
+      }],
+    });
+    expect(detail.validationEvidence).toEqual({
+      isStale: true,
+      staleReasons: ['ruleset_changed', 'catalog_changed'],
+    });
+  });
+
   it('accepts harmless catalog drift and freezes exact current catalog B', async () => {
     const target = submissionRead({ baseReleaseId: ids.baseRelease });
     const persistDecision = jest.fn<
@@ -499,6 +578,63 @@ describe('Workshop review decision idempotency and current facts', () => {
     expect(persistDecision).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['primary', {
+      area: 'entries' as const,
+      target: {
+        kind: 'entry' as const,
+        entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789aa1',
+      },
+    }, []],
+    ['related', {
+      area: 'package' as const,
+      target: { kind: 'package' as const },
+      pointer: '/summary',
+    }, [{
+      area: 'relations' as const,
+      target: {
+        kind: 'relation' as const,
+        relation: 'dependency' as const,
+        targetId: 'dlc:daoyuan.missing',
+      },
+    }]],
+  ])('rejects an unresolved %s feedback locator before persistence', async (
+    _name,
+    locator,
+    relatedLocators,
+  ) => {
+    const target = submissionRead();
+    const persistDecision = jest.fn<
+      WorkshopReviewPersistence<null>['persistDecision']
+    >(async () => { throw new Error('Unexpected decision persistence'); });
+    const review = service(persistenceMock({
+      lockDecisionTarget: async () => ({
+        ok: true,
+        value: {
+          ...target,
+          reviewerProfileId: ids.reviewer,
+          reviewerEffectiveRole: 'moderator',
+        },
+      }),
+      persistDecision,
+    }));
+
+    await expect(review.rejectSubmission(actor(['moderator']), null, {
+      schemaVersion: 1,
+      data: {
+        submissionId: ids.submission,
+        expectedSnapshotHash: report.snapshotHash,
+        reason: 'Please revise this submission.',
+        feedback: [{
+          message: 'This location should resolve against the frozen submission.',
+          locator,
+          relatedLocators,
+        }],
+      },
+    })).rejects.toMatchObject({ code: 'REVIEW_FEEDBACK_LOCATOR_INVALID' });
+    expect(persistDecision).not.toHaveBeenCalled();
+  });
+
   it('blocks approval when the exact version has entered the current catalog', async () => {
     const current = trustedCatalogSnapshotDataSchemaV1.parse({
       ...createValidTrustedCatalog(),
@@ -593,9 +729,9 @@ describe('Workshop review claims, integrity, and previews', () => {
       .rejects.toMatchObject({ code: 'REVIEW_DATA_INTEGRITY_FAILED' });
   });
 
-  it('verifies preview bytes again after reviewer authorization', async () => {
-    const bytes = new TextEncoder().encode('safe-preview');
-    const sha256 = createHash('sha256').update(bytes).digest('hex');
+  it('preserves an 8 MiB verified stream after reviewer authorization without copying it', async () => {
+    const byteLength = 8 * 1024 * 1024;
+    const sha256 = 'a'.repeat(64);
     const pathname = buildReleaseImageBlobPathname({
       packageRecordId: validationTestIds.packageRecordId,
       version: content.package.version,
@@ -625,7 +761,7 @@ describe('Workshop review claims, integrity, and previews', () => {
               blobId: `sha256:${sha256}`,
               sha256,
               mimeType: 'image/webp',
-              byteLength: bytes.byteLength,
+              byteLength,
               width: 1,
               height: 1,
             },
@@ -635,7 +771,10 @@ describe('Workshop review claims, integrity, and previews', () => {
       baseline: { readBaseline: async () => null },
       catalog: { readCurrent: async () => frozenCatalog() },
       assetPreview: {
-        read: async () => ({ bytes, contentType: 'image/webp', etag: 'verified-etag' }),
+        open: async () => ({
+          stream,
+          metadata: { size: byteLength, contentType: 'image/webp' },
+        }),
       },
       createRejectedRevisionDraft: async () => ({
         ok: false,
@@ -649,14 +788,31 @@ describe('Workshop review claims, integrity, and previews', () => {
         publicOrigin: 'https://workshop-preview.public.blob.example.test',
         buildProfile: PUBLICATION_BUILD_PROFILE_V1,
       }),
+      currentRuleset: {
+        rulesetVersion: report.rulesetVersion,
+        manifestHash: report.rulesetManifestHash,
+      },
     });
+    let pullCount = 0;
+    const chunk = new Uint8Array(64 * 1024);
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pullCount += 1;
+        controller.enqueue(chunk);
+      },
+    }, { highWaterMark: 0 });
     const descriptor = await review.prepareAssetPreview(
       actor(['moderator']),
       null,
       { submissionId: ids.submission, assetId: validationTestIds.assetId },
     );
-    await expect(review.openAssetPreview(descriptor)).resolves.toMatchObject({
-      metadata: { size: bytes.byteLength, etag: 'verified-etag' },
+    const preview = await review.openAssetPreview(descriptor);
+    expect(preview).toEqual({
+      stream,
+      metadata: { size: byteLength, contentType: 'image/webp' },
     });
+    expect(preview.stream).toBe(stream);
+    expect(pullCount).toBe(0);
+    await preview.stream.cancel();
   });
 });

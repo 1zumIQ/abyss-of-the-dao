@@ -6,6 +6,11 @@ import {
   submissionContentEnvelopeSchemaV1,
   validationExecutionReportDataSchemaV1,
 } from '@/modules/validation/domain';
+import {
+  WORKSHOP_DISPLAY_LABEL_MAX_LENGTH,
+  WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH,
+  WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
+} from '@/modules/content/domain';
 
 import { activeWorkshopValidationRuleset } from './active-ruleset';
 import { encodeValidationSnapshot } from './canonical';
@@ -122,16 +127,62 @@ describe('validation snapshot submission normalization', () => {
     ]));
   });
 
-  it('keeps the persisted submission envelope strict and versioned', () => {
+  it('strips same-version additions and rejects future submission versions', () => {
     const result = projectValidationSnapshotToSubmissionContent(
       createValidValidationSnapshot(),
     );
     if (!result.success) throw new Error('Expected valid projection');
-    expect(submissionContentEnvelopeSchemaV1.safeParse({
+    expect(submissionContentEnvelopeSchemaV1.parse({
       schemaVersion: 1,
       data: result.data,
       future: true,
+    })).toEqual({ schemaVersion: 1, data: result.data });
+    expect(submissionContentEnvelopeSchemaV1.safeParse({
+      schemaVersion: 2,
+      data: result.data,
     }).success).toBe(false);
+  });
+
+  it('keeps immutable submission display fields within every public consumer bound', () => {
+    const projected = projectValidationSnapshotToSubmissionContent(
+      createValidValidationSnapshot(),
+    );
+    if (!projected.success) throw new Error('Expected valid projection');
+    const data = projected.data;
+    const firstAssetId = Object.keys(data.assets)[0];
+
+    expect(submissionContentEnvelopeSchemaV1.safeParse({
+      schemaVersion: 1,
+      data: {
+        ...data,
+        package: {
+          ...data.package,
+          displayName: 'x'.repeat(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH + 1),
+        },
+      },
+    }).success).toBe(false);
+    expect(submissionContentEnvelopeSchemaV1.safeParse({
+      schemaVersion: 1,
+      data: {
+        ...data,
+        summary: 'x'.repeat(WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH + 1),
+      },
+    }).success).toBe(false);
+    if (firstAssetId) {
+      expect(submissionContentEnvelopeSchemaV1.safeParse({
+        schemaVersion: 1,
+        data: {
+          ...data,
+          assets: {
+            ...data.assets,
+            [firstAssetId]: {
+              ...data.assets[firstAssetId],
+              label: 'x'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH + 1),
+            },
+          },
+        },
+      }).success).toBe(false);
+    }
   });
 
   it('projects and canonically encodes a passing run exactly once', async () => {

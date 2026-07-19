@@ -43,7 +43,7 @@ export const publicationArtifactIdentitySchemaV1 = z.strictObject({
   byteLength: z.number().int().positive().max(DYMOD_MAX_ARTIFACT_BYTES).safe(),
 });
 
-export const publicationBuildDataSchemaV1 = z.strictObject({
+export const publicationBuildDataSchemaV1 = z.object({
   buildId: publicationBuildIdSchema,
   releasePublicationId: releasePublicationIdSchema,
   attemptId: publicationAttemptIdSchema,
@@ -121,7 +121,7 @@ export const publicationBuildDataSchemaV1 = z.strictObject({
 export const publicationBuildEnvelopeSchemaV1 = createEnvelopeSchema(
   PublicationBuildSchemaVersion,
   publicationBuildDataSchemaV1,
-).strict();
+);
 
 export const publicationBuildCodec = createVersionedEnvelopeCodec({
   schemaVersion: PublicationBuildSchemaVersion,

@@ -1,5 +1,8 @@
 import {
+  CARD_COMPONENT_DESCRIPTION_MAX_LENGTH,
+  CARD_COMPONENT_DISPLAY_NAME_MAX_LENGTH,
   CARD_MANIFEST_SCHEMA_VERSION,
+  CARD_SOURCE_NAME_MAX_LENGTH,
   cardManifestCodec,
   cardComponentIdSchema,
   cardSourceDescriptorSchemaV1,
@@ -11,12 +14,20 @@ import {
 import { V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE } from './testing/v52-partial-manifest.fixture';
 
 describe('CardManifest V1 contracts', () => {
-  it('encodes and decodes only the current versioned envelope', () => {
+  it('strips same-version envelope additions and rejects future versions', () => {
     const decoded = cardManifestCodec.decode(V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE);
 
     expect(decoded.schemaVersion).toBe(CARD_MANIFEST_SCHEMA_VERSION);
     expect(decoded.data.coreVersion).toBe('5.2.0');
     expect(cardManifestCodec.encode(decoded.data)).toEqual(decoded);
+    expect(cardManifestCodec.decode({
+      ...V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,
+      extension: true,
+      data: {
+        ...V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data,
+        extension: true,
+      },
+    })).toEqual(decoded);
     expect(cardManifestCodec.safeDecode({
       schemaVersion: CARD_MANIFEST_SCHEMA_VERSION + 1,
       data: decoded.data,
@@ -65,6 +76,47 @@ describe('CardManifest V1 contracts', () => {
     expect(worldbookSourceBindingSchemaV1.safeParse({
       ...binding,
       sourceName: 'lone low \uDC00',
+    }).success).toBe(false);
+  });
+
+  it('bounds every CardManifest value consumed by configuration presentation', () => {
+    const manifest = V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data;
+    const component = manifest.components[0]!;
+    const entry = manifest.entries[0]!;
+
+    expect(cardManifestCodec.safeDecode({
+      schemaVersion: 1,
+      data: {
+        ...manifest,
+        components: [{
+          ...component,
+          displayName: 'x'.repeat(CARD_COMPONENT_DISPLAY_NAME_MAX_LENGTH + 1),
+        }, ...manifest.components.slice(1)],
+      },
+    }).success).toBe(false);
+    expect(cardManifestCodec.safeDecode({
+      schemaVersion: 1,
+      data: {
+        ...manifest,
+        components: [{
+          ...component,
+          description: 'x'.repeat(CARD_COMPONENT_DESCRIPTION_MAX_LENGTH + 1),
+        }, ...manifest.components.slice(1)],
+      },
+    }).success).toBe(false);
+    expect(managedEntryDefinitionSchemaV1.safeParse({
+      ...entry,
+      sourceBinding: {
+        ...entry.sourceBinding,
+        sourceName: 'x'.repeat(CARD_SOURCE_NAME_MAX_LENGTH),
+      },
+    }).success).toBe(true);
+    expect(managedEntryDefinitionSchemaV1.safeParse({
+      ...entry,
+      sourceBinding: {
+        ...entry.sourceBinding,
+        sourceName: 'x'.repeat(CARD_SOURCE_NAME_MAX_LENGTH + 1),
+      },
     }).success).toBe(false);
   });
 
@@ -190,7 +242,7 @@ describe('CardManifest V1 contracts', () => {
     }).success).toBe(false);
   });
 
-  it('requires a dependency-free root and defers package paths to the resolver', () => {
+  it('requires a dependency-free root and leaves graph completeness to the catalog', () => {
     const manifest = V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data;
     const rootWithDependency = {
       ...manifest,
@@ -234,7 +286,7 @@ describe('CardManifest V1 contracts', () => {
     expect(cardManifestCodec.safeDecode({
       schemaVersion: 1,
       data: deadInternalComponent,
-    }).success).toBe(false);
+    }).success).toBe(true);
   });
 
   it('requires stable IDs to use NFC normalization', () => {

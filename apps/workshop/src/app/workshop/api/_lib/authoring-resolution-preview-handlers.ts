@@ -1,0 +1,75 @@
+import 'server-only';
+
+import {
+  workshopDraftIdSchema,
+  workshopDraftResolutionPreviewSchemaV1,
+} from '@/modules/authoring/domain';
+import {
+  WorkshopDraftResolutionPreviewError,
+  type WorkshopDraftResolutionPreviewRequestService,
+} from '@/modules/authoring/server';
+import { z } from 'zod';
+
+import {
+  workshopAuthoringDataResponse,
+  workshopAuthoringHttpError,
+} from './authoring-http';
+import { hasNoQueryParameters, hasNoRequestBody } from './http';
+
+type DynamicParameters = Readonly<Record<string, string | readonly string[]>>;
+
+const parametersSchema = z.strictObject({ draftId: workshopDraftIdSchema });
+
+export type WorkshopAuthoringResolutionPreviewHandlerDependencies = Readonly<{
+  getRequestService: () => WorkshopDraftResolutionPreviewRequestService;
+  environment: Readonly<Record<string, string | undefined>>;
+}>;
+
+export function createWorkshopAuthoringResolutionPreviewHttpHandlers(
+  dependencies: WorkshopAuthoringResolutionPreviewHandlerDependencies,
+) {
+  async function getResolutionPreview(
+    request: Request,
+    params: Promise<DynamicParameters>,
+  ): Promise<Response> {
+    if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+      return workshopAuthoringHttpError('NOT_FOUND', 404);
+    }
+    if (
+      request.method !== 'GET'
+      || !hasNoQueryParameters(request)
+      || !hasNoRequestBody(request)
+    ) {
+      return workshopAuthoringHttpError('INVALID_REQUEST', 400);
+    }
+
+    let rawParameters: DynamicParameters;
+    try {
+      rawParameters = await params;
+    } catch {
+      return workshopAuthoringHttpError('NOT_FOUND', 404);
+    }
+    const parsed = parametersSchema.safeParse(rawParameters);
+    if (!parsed.success) return workshopAuthoringHttpError('NOT_FOUND', 404);
+
+    try {
+      const result = await dependencies.getRequestService().getResolutionPreview(
+        request,
+        parsed.data.draftId,
+        dependencies.environment,
+      );
+      return result === null
+        ? workshopAuthoringHttpError('NOT_FOUND', 404)
+        : workshopAuthoringDataResponse(
+            workshopDraftResolutionPreviewSchemaV1,
+            result,
+          );
+    } catch (error) {
+      return error instanceof WorkshopDraftResolutionPreviewError
+        ? workshopAuthoringHttpError('DRAFT_RESOLUTION_PREVIEW_UNAVAILABLE', 422)
+        : workshopAuthoringHttpError('SERVICE_UNAVAILABLE', 503);
+    }
+  }
+
+  return Object.freeze({ getResolutionPreview });
+}

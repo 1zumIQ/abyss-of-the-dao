@@ -11,6 +11,10 @@ import {
   type AuthoringDraftDataV1,
 } from '@/modules/content/domain';
 import {
+  decodeAuthoringDraftFromStorage,
+  encodeAuthoringDraftForStorage,
+} from '@/modules/content/server';
+import {
   hasWorkshopCapability,
   type WorkshopActor,
 } from '@/modules/identity/domain';
@@ -31,10 +35,6 @@ import {
   isNull,
 } from 'drizzle-orm';
 
-import {
-  decodeAuthoringDraftFromStorage,
-  encodeAuthoringDraftForStorage,
-} from './draft-storage';
 import type {
   AuthoringDraftIdentityDelta,
   MutatedAuthoringDraft,

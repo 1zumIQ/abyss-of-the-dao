@@ -31,7 +31,12 @@ import {
 } from './packages';
 import { workshopPublisherProfiles } from './profiles';
 import { registerWorkshopSubmissionLineageReference } from './references';
-import { uuidV7Check, versionedObjectEnvelopeCheck } from './shared';
+import {
+  jsSafeNonnegativeIntegerCheck,
+  jsSafePositiveIntegerCheck,
+  uuidV7Check,
+  versionedObjectEnvelopeCheck,
+} from './shared';
 
 export const workshopValidationRulesets = pgTable('workshop_validation_rulesets', {
   rulesetVersion: text('ruleset_version').primaryKey(),
@@ -162,7 +167,10 @@ export const workshopValidationSnapshots = pgTable('workshop_validation_snapshot
     .defaultNow(),
 }, (table): PgTableExtraConfigValue[] => [
   check('workshop_validation_snapshots_id_v7', uuidV7Check(table.snapshotId)),
-  check('workshop_validation_snapshots_revision', sql`${table.revision} >= 0`),
+  check(
+    'workshop_validation_snapshots_revision',
+    jsSafeNonnegativeIntegerCheck(table.revision),
+  ),
   check(
     'workshop_validation_snapshots_source_hash_format',
     sql`${table.sourceDraftHash} ~ '^[0-9a-f]{64}$'`,
@@ -186,7 +194,10 @@ export const workshopValidationSnapshots = pgTable('workshop_validation_snapshot
       and jsonb_typeof(${table.contentEnvelope} #> '{data,assetSources}') = 'object'
     ) is true`,
   ),
-  check('workshop_validation_snapshots_payload_bytes', sql`${table.payloadBytes} > 0`),
+  check(
+    'workshop_validation_snapshots_payload_bytes',
+    jsSafePositiveIntegerCheck(table.payloadBytes),
+  ),
   foreignKey({
     name: 'workshop_validation_snapshots_package_fk',
     columns: [table.packageRecordId],
@@ -265,7 +276,10 @@ export const workshopValidationRuns = pgTable('workshop_validation_runs', {
     'workshop_validation_runs_claim_token_v7',
     sql`${table.claimToken} is null or ${uuidV7Check(table.claimToken)}`,
   ),
-  check('workshop_validation_runs_revision', sql`${table.revision} >= 0`),
+  check(
+    'workshop_validation_runs_revision',
+    jsSafeNonnegativeIntegerCheck(table.revision),
+  ),
   check(
     'workshop_validation_runs_snapshot_hash_format',
     sql`${table.snapshotHash} ~ '^[0-9a-f]{64}$'`,
@@ -315,7 +329,7 @@ export const workshopValidationRuns = pgTable('workshop_validation_runs', {
       and (${table.submissionContentHash} is null
         or ${table.submissionContentHash} ~ '^[0-9a-f]{64}$')
       and (${table.submissionPayloadBytes} is null
-        or ${table.submissionPayloadBytes} > 0)
+        or ${jsSafePositiveIntegerCheck(table.submissionPayloadBytes)})
       and (${table.submissionCandidateEnvelope} is null or (
         ${versionedObjectEnvelopeCheck(table.submissionCandidateEnvelope)}
       ))`,
@@ -474,7 +488,10 @@ export const workshopSubmissions = pgTable('workshop_submissions', {
     .defaultNow(),
 }, (table): PgTableExtraConfigValue[] => [
   check('workshop_submissions_id_v7', uuidV7Check(table.submissionId)),
-  check('workshop_submissions_revision', sql`${table.revision} >= 0`),
+  check(
+    'workshop_submissions_revision',
+    jsSafeNonnegativeIntegerCheck(table.revision),
+  ),
   check(
     'workshop_submissions_snapshot_hash_format',
     sql`${table.snapshotHash} ~ '^[0-9a-f]{64}$'`,
@@ -489,7 +506,10 @@ export const workshopSubmissions = pgTable('workshop_submissions', {
     'workshop_submissions_content_envelope',
     versionedObjectEnvelopeCheck(table.contentEnvelope),
   ),
-  check('workshop_submissions_payload_bytes', sql`${table.payloadBytes} > 0`),
+  check(
+    'workshop_submissions_payload_bytes',
+    jsSafePositiveIntegerCheck(table.payloadBytes),
+  ),
   check(
     'workshop_submissions_version_format',
     sql`${table.version} ~ '^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$'`,

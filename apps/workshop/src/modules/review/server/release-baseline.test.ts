@@ -100,12 +100,35 @@ describe('PackageRelease-backed review baseline', () => {
     })).resolves.toBeNull();
   });
 
+  it('accepts same-version additions only when the raw envelope hash matches', async () => {
+    const baseline = createDrizzleWorkshopReviewBaselinePort();
+    const additiveEnvelope = {
+      ...snapshotEnvelope,
+      data: { ...snapshotEnvelope.data, addedDataField: true },
+      addedRootField: true,
+    };
+
+    await expect(baseline.readBaseline(transactionReturning(row(additiveEnvelope)), {
+      packageRecordId: reviewTestIds.packageRecordId,
+      baseReleaseId: releaseId,
+    })).resolves.toEqual(content);
+
+    await expect(baseline.readBaseline(transactionReturning({
+      ...row(additiveEnvelope),
+      snapshotHash: hashPersistedReviewEnvelope(snapshotEnvelope),
+    }), {
+      packageRecordId: reviewTestIds.packageRecordId,
+      baseReleaseId: releaseId,
+    })).resolves.toBeNull();
+  });
+
   it('fails closed on a future or hash-poisoned authoring snapshot', async () => {
     const baseline = createDrizzleWorkshopReviewBaselinePort();
     const futureEnvelope = {
       ...snapshotEnvelope,
-      data: { ...snapshotEnvelope.data, futureField: true },
+      schemaVersion: snapshotEnvelope.schemaVersion + 1,
     };
+
     await expect(baseline.readBaseline(transactionReturning(row(futureEnvelope)), {
       packageRecordId: reviewTestIds.packageRecordId,
       baseReleaseId: releaseId,

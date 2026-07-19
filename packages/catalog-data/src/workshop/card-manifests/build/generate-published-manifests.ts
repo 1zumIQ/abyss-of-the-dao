@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { catalogDataPath } from '@daoyuan/catalog-data/paths';
 import type { CardManifestEnvelopeV1 } from '@daoyuan/catalog-data/workshop-card-manifests';
 
+import { buildCardManifestPresentationFromSource } from './presentation-builder';
 import { buildCardManifestFromSource } from './source-builder';
 import {
   createReviewedCardManifestSourcePlan,
@@ -21,13 +22,20 @@ export const PUBLISHED_CARD_MANIFEST_CATALOG_VERSIONS = [
 const OUTPUT_DIRECTORY = fileURLToPath(
   new URL('../published-manifests', import.meta.url),
 );
+const PRESENTATION_OUTPUT_DIRECTORY = fileURLToPath(
+  new URL('../published-presentations', import.meta.url),
+);
 
 function sourcePath(catalogVersion: CatalogVersionKey): string {
   return catalogDataPath(`data/catalog/versions/${catalogVersion}/source.json`);
 }
 
-function outputPath(catalogVersion: CatalogVersionKey): string {
+function manifestOutputPath(catalogVersion: CatalogVersionKey): string {
   return path.join(OUTPUT_DIRECTORY, `${catalogVersion}.ts`);
+}
+
+function presentationOutputPath(catalogVersion: CatalogVersionKey): string {
+  return path.join(PRESENTATION_OUTPUT_DIRECTORY, `${catalogVersion}.ts`);
 }
 
 function readSource(catalogVersion: CatalogVersionKey): unknown {
@@ -56,26 +64,66 @@ export function renderPublishedCardManifestModule(
   ].join('\n');
 }
 
+export function renderPublishedCardManifestPresentationModule(
+  catalogVersion: CatalogVersionKey,
+): string {
+  const source = readSource(catalogVersion);
+  const plan = createReviewedCardManifestSourcePlan(source, catalogVersion);
+  const manifest = buildCardManifestFromSource(source, plan);
+  const presentation = buildCardManifestPresentationFromSource(source, manifest);
+  return [
+    '/* This file is generated from an immutable CardManifest and source.json. */',
+    '/* Run the catalog-data CardManifest generator; do not edit this projection. */',
+    `const presentation: unknown = ${JSON.stringify(presentation, null, 2)};`,
+    '',
+    'export default presentation;',
+    '',
+  ].join('\n');
+}
+
 export function writePublishedCardManifestModules(): void {
   fs.mkdirSync(OUTPUT_DIRECTORY, { recursive: true });
+  fs.mkdirSync(PRESENTATION_OUTPUT_DIRECTORY, { recursive: true });
   for (const catalogVersion of PUBLISHED_CARD_MANIFEST_CATALOG_VERSIONS) {
     fs.writeFileSync(
-      outputPath(catalogVersion),
+      manifestOutputPath(catalogVersion),
       renderPublishedCardManifestModule(catalogVersion),
+      'utf8',
+    );
+    fs.writeFileSync(
+      presentationOutputPath(catalogVersion),
+      renderPublishedCardManifestPresentationModule(catalogVersion),
       'utf8',
     );
   }
 }
 
 export function assertPublishedCardManifestModulesCurrent(): void {
-  const staleVersions = PUBLISHED_CARD_MANIFEST_CATALOG_VERSIONS.filter((catalogVersion) => {
-    const targetPath = outputPath(catalogVersion);
-    return !fs.existsSync(targetPath)
-      || fs.readFileSync(targetPath, 'utf8') !== renderPublishedCardManifestModule(catalogVersion);
-  });
-  if (staleVersions.length > 0) {
+  const staleArtifacts = PUBLISHED_CARD_MANIFEST_CATALOG_VERSIONS.flatMap(
+    (catalogVersion) => {
+      const expectedArtifacts = [
+        [
+          `manifest:${catalogVersion}`,
+          manifestOutputPath(catalogVersion),
+          renderPublishedCardManifestModule(catalogVersion),
+        ],
+        [
+          `presentation:${catalogVersion}`,
+          presentationOutputPath(catalogVersion),
+          renderPublishedCardManifestPresentationModule(catalogVersion),
+        ],
+      ] as const;
+      return expectedArtifacts
+        .filter(([, targetPath, expected]) => (
+          !fs.existsSync(targetPath)
+          || fs.readFileSync(targetPath, 'utf8') !== expected
+        ))
+        .map(([label]) => label);
+    },
+  );
+  if (staleArtifacts.length > 0) {
     throw new Error(
-      `Published CardManifest modules are stale: ${staleVersions.join(', ')}`,
+      `Published CardManifest modules are stale: ${staleArtifacts.join(', ')}`,
     );
   }
 }

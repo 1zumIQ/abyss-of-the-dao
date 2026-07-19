@@ -54,11 +54,11 @@ export const PackageReleaseAuthoringSnapshotSchemaVersion = 1 as const;
 export const PackageReleaseSchemaVersion = 1 as const;
 
 /**
- * Strict published authoring source. It keeps relative README/CSS paths and
- * stable IDs, but every asset is rebound to this immutable release so a later
- * Draft can inherit it without parsing compiled public output.
+ * Versioned published authoring source. It keeps relative README/CSS paths and
+ * stable IDs, while nested asset identities remain exact and every asset is
+ * rebound to this immutable release for later Draft inheritance.
  */
-export const packageReleaseAuthoringSnapshotDataSchemaV1 = z.strictObject({
+export const packageReleaseAuthoringSnapshotDataSchemaV1 = z.object({
   releaseId: packageReleaseIdSchema,
   packageRecordId: z.uuidv7(),
   packageId: publicationPackageIdSchema,
@@ -105,7 +105,7 @@ export const packageReleaseAuthoringSnapshotDataSchemaV1 = z.strictObject({
 export const packageReleaseAuthoringSnapshotEnvelopeSchemaV1 = createEnvelopeSchema(
   PackageReleaseAuthoringSnapshotSchemaVersion,
   packageReleaseAuthoringSnapshotDataSchemaV1,
-).strict();
+);
 
 export const packageReleaseAuthoringSnapshotCodec = createVersionedEnvelopeCodec({
   schemaVersion: PackageReleaseAuthoringSnapshotSchemaVersion,
@@ -238,7 +238,7 @@ function expectedEntryOrdinal(
     : ordering.worldbookOrder.indexOf(entryId);
 }
 
-export const packageReleaseDataSchemaV1 = z.strictObject({
+export const packageReleaseDataSchemaV1 = z.object({
   releaseId: packageReleaseIdSchema,
   releasePublicationId: releasePublicationIdSchema,
   sourceLineage: publicationSourceLineageSchemaV2,
@@ -511,7 +511,7 @@ export const packageReleaseDataSchemaV1 = z.strictObject({
 export const packageReleaseEnvelopeSchemaV1 = createEnvelopeSchema(
   PackageReleaseSchemaVersion,
   packageReleaseDataSchemaV1,
-).strict();
+);
 
 export const packageReleaseCodec = createVersionedEnvelopeCodec({
   schemaVersion: PackageReleaseSchemaVersion,

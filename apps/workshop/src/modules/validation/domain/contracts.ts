@@ -19,7 +19,7 @@ import {
   validationFindingSchemaV1,
   validationLocatorSchemaV1,
 } from '@/modules/content/domain';
-import { trustedCatalogSnapshotDataSchemaV1 } from '@/modules/resolution/domain';
+import { trustedCatalogSnapshotEnvelopeSchemaV1 } from '@/modules/resolution/domain';
 
 export const ValidationSnapshotSchemaVersion = 1 as const;
 export const ValidationRulesetManifestSchemaVersion = 1 as const;
@@ -86,7 +86,7 @@ const packageIdSchemaV1 = z.union([
   modPackageSchemaV1.shape.id,
 ]);
 
-export const validationSnapshotDataSchemaV1 = z.strictObject({
+export const validationSnapshotDataSchemaV1 = z.object({
   packageRecordId: z.uuidv7(),
   packageId: packageIdSchemaV1,
   packageType: z.enum(['dlc', 'mod']),
@@ -101,10 +101,7 @@ export const validationSnapshotDataSchemaV1 = z.strictObject({
   draft: authoringDraftEnvelopeSchemaV1,
   assetSources: z.record(assetIdSchema, validationAssetSourceSchemaV1),
   catalogHash: sha256Schema,
-  trustedCatalog: z.strictObject({
-    schemaVersion: z.literal(1),
-    data: trustedCatalogSnapshotDataSchemaV1,
-  }),
+  trustedCatalog: trustedCatalogSnapshotEnvelopeSchemaV1,
 }).superRefine((snapshot, context) => {
   if (!snapshot.packageId.startsWith(`${snapshot.packageType}:`)) {
     context.addIssue({
@@ -183,7 +180,7 @@ export const validationSnapshotDataSchemaV1 = z.strictObject({
 export const validationSnapshotEnvelopeSchemaV1 = createEnvelopeSchema(
   ValidationSnapshotSchemaVersion,
   validationSnapshotDataSchemaV1,
-).strict();
+);
 
 export const validationSnapshotCodec = createVersionedEnvelopeCodec({
   schemaVersion: ValidationSnapshotSchemaVersion,
@@ -224,7 +221,7 @@ const validationRulesetRulesSchemaV1 = z.array(validationRuleDescriptorSchemaV1)
     });
   });
 
-export const validationRulesetManifestDataSchemaV1 = z.strictObject({
+export const validationRulesetManifestDataSchemaV1 = z.object({
   rulesetVersion: validationRulesetVersionSchema,
   rules: validationRulesetRulesSchemaV1,
 });
@@ -232,7 +229,7 @@ export const validationRulesetManifestDataSchemaV1 = z.strictObject({
 export const validationRulesetManifestEnvelopeSchemaV1 = createEnvelopeSchema(
   ValidationRulesetManifestSchemaVersion,
   validationRulesetManifestDataSchemaV1,
-).strict();
+);
 
 export const validationRulesetManifestCodec = createVersionedEnvelopeCodec({
   schemaVersion: ValidationRulesetManifestSchemaVersion,
@@ -241,7 +238,7 @@ export const validationRulesetManifestCodec = createVersionedEnvelopeCodec({
   migrate: (persisted) => persisted.data,
 });
 
-export const validationRulesetDescriptorSchemaV1 = z.strictObject({
+export const validationRulesetDescriptorSchemaV1 = z.object({
   rulesetVersion: validationRulesetVersionSchema,
   manifestHash: sha256Schema,
   rules: validationRulesetRulesSchemaV1,
@@ -250,7 +247,7 @@ export const validationRulesetDescriptorSchemaV1 = z.strictObject({
 export const validationRulesetDescriptorEnvelopeSchemaV1 = createEnvelopeSchema(
   ValidationRulesetDescriptorSchemaVersion,
   validationRulesetDescriptorSchemaV1,
-).strict();
+);
 
 export const validationRulesetDescriptorCodec = createVersionedEnvelopeCodec({
   schemaVersion: ValidationRulesetDescriptorSchemaVersion,
@@ -268,7 +265,7 @@ export const validationRuleFindingSchemaV1 = z.strictObject({
 
 export const WorkshopValidationProtocolSchemaVersion = 1 as const;
 
-const draftValidationAddressSchemaV1 = z.strictObject({
+const draftValidationAddressSchemaV1 = z.object({
   draftId: z.uuidv7(),
   expectedRevision: z.number().int().nonnegative().safe(),
 });
@@ -276,21 +273,21 @@ const draftValidationAddressSchemaV1 = z.strictObject({
 export const validateDraftCommandSchemaV1 = createEnvelopeSchema(
   WorkshopValidationProtocolSchemaVersion,
   draftValidationAddressSchemaV1,
-).strict();
+);
 
 export const submitDraftCommandSchemaV1 = createEnvelopeSchema(
   WorkshopValidationProtocolSchemaVersion,
   draftValidationAddressSchemaV1,
-).strict();
+);
 
-const validationRunAddressSchemaV1 = z.strictObject({
+const validationRunAddressSchemaV1 = z.object({
   validationRunId: validationRunIdSchema,
 });
 
 export const getValidationRunCommandSchemaV1 = createEnvelopeSchema(
   WorkshopValidationProtocolSchemaVersion,
   validationRunAddressSchemaV1,
-).strict();
+);
 
 export const validationRunStatusSchemaV1 = z.enum([
   'queued',
@@ -348,7 +345,7 @@ const validationExecutionReportBaseShape = {
   rulesetManifestHash: sha256Schema,
 } as const;
 
-export const completedValidationExecutionReportSchemaV1 = z.strictObject({
+export const completedValidationExecutionReportSchemaV1 = z.object({
   ...validationExecutionReportBaseShape,
   status: z.literal('completed'),
   findings: z.array(validationFindingSchemaV1).max(MAX_VALIDATION_REPORT_FINDINGS),
@@ -377,7 +374,7 @@ export const completedValidationExecutionReportSchemaV1 = z.strictObject({
   }
 });
 
-export const failedValidationExecutionReportSchemaV1 = z.strictObject({
+export const failedValidationExecutionReportSchemaV1 = z.object({
   ...validationExecutionReportBaseShape,
   status: z.literal('failed'),
   failure: validationInfrastructureFailureSchemaV1,
@@ -391,7 +388,7 @@ export const validationExecutionReportDataSchemaV1 = z.union([
 export const validationExecutionReportEnvelopeSchemaV1 = createEnvelopeSchema(
   ValidationExecutionReportSchemaVersion,
   validationExecutionReportDataSchemaV1,
-).strict();
+);
 
 export const validationExecutionReportCodec = createVersionedEnvelopeCodec({
   schemaVersion: ValidationExecutionReportSchemaVersion,
@@ -414,20 +411,20 @@ const validationRunReadIdentityShape = {
 } as const;
 
 export const validationRunReadModelSchemaV1 = z.discriminatedUnion('status', [
-  z.strictObject({
+  z.object({
     ...validationRunReadIdentityShape,
     status: z.literal('queued'),
     queuedAt: z.iso.datetime({ offset: true }),
     canSubmit: z.literal(false),
   }),
-  z.strictObject({
+  z.object({
     ...validationRunReadIdentityShape,
     status: z.literal('running'),
     queuedAt: z.iso.datetime({ offset: true }),
     startedAt: z.iso.datetime({ offset: true }),
     canSubmit: z.literal(false),
   }),
-  z.strictObject({
+  z.object({
     ...validationRunReadIdentityShape,
     status: z.literal('completed'),
     queuedAt: z.iso.datetime({ offset: true }),
@@ -436,7 +433,7 @@ export const validationRunReadModelSchemaV1 = z.discriminatedUnion('status', [
     report: completedValidationExecutionReportSchemaV1,
     canSubmit: z.boolean(),
   }),
-  z.strictObject({
+  z.object({
     ...validationRunReadIdentityShape,
     status: z.literal('failed'),
     queuedAt: z.iso.datetime({ offset: true }),
@@ -484,7 +481,7 @@ export const validationRunReadModelSchemaV1 = z.discriminatedUnion('status', [
 export const validationRunResponseSchemaV1 = createEnvelopeSchema(
   WorkshopValidationProtocolSchemaVersion,
   validationRunReadModelSchemaV1,
-).strict();
+);
 
 export const submittedVersionSchemaV1 = z.strictObject({
   submissionId: z.uuidv7(),
@@ -537,7 +534,7 @@ export const pendingValidationRunReadModelSchemaV1 =
   );
 
 export const submitDraftOutcomeSchemaV1 = z.discriminatedUnion('outcome', [
-  z.strictObject({
+  z.object({
     outcome: z.literal('submitted'),
     submission: submittedVersionSchemaV1,
     report: passingValidationExecutionReportSchemaV1,
@@ -557,15 +554,15 @@ export const submitDraftOutcomeSchemaV1 = z.discriminatedUnion('outcome', [
       });
     }
   }),
-  z.strictObject({
+  z.object({
     outcome: z.literal('validation_blocked'),
     report: blockedValidationExecutionReportSchemaV1,
   }),
-  z.strictObject({
+  z.object({
     outcome: z.literal('validation_failed'),
     report: failedValidationExecutionReportSchemaV1,
   }),
-  z.strictObject({
+  z.object({
     outcome: z.literal('validation_pending'),
     run: pendingValidationRunReadModelSchemaV1,
   }),
@@ -574,7 +571,7 @@ export const submitDraftOutcomeSchemaV1 = z.discriminatedUnion('outcome', [
 export const submitDraftResponseSchemaV1 = createEnvelopeSchema(
   WorkshopValidationProtocolSchemaVersion,
   submitDraftOutcomeSchemaV1,
-).strict();
+);
 
 export const workshopValidationErrorCodeSchema = z.enum([
   'DRAFT_NOT_FOUND',

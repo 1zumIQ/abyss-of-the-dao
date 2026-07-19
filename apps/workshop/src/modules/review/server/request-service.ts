@@ -5,23 +5,44 @@ import {
   commitWorkshopProfileMutation,
   type WorkshopRequestIdentity,
 } from '@/modules/identity/server';
-import type {
-  AcquireReviewClaimCommandV1,
-  ApproveSubmissionCommandV1,
-  CreateRejectedRevisionCommandV1,
-  GetReviewAssetPreviewCommandV1,
-  GetReviewSubmissionCommandV1,
-  ListReviewQueueQueryV1,
-  RejectedRevisionReadModelV1,
-  RejectSubmissionCommandV1,
-  ReleaseReviewClaimCommandV1,
-  ReviewClaimReadModelV1,
-  ReviewDecisionReadModelV1,
-  ReviewDiffDataV1,
-  ReviewQueueReadModelV1,
-  ReviewSubmissionDetailReadModelV1,
-  SubmissionRejectionReadModelV1,
+import {
+  acquireReviewClaimCommandSchemaV1,
+  approveSubmissionCommandSchemaV1,
+  createRejectedRevisionCommandSchemaV1,
+  rejectSubmissionCommandSchemaV1,
+  reviewSubmissionEntryRawTransportSchemaV1,
+  WorkshopReviewError,
+  type AcquireReviewClaimTransportCommandV1,
+  type AuthorRejectedRevisionTransportV1,
+  type AuthorSubmissionRejectionTransportV1,
+  type CreateAuthorRejectedRevisionCommandV1,
+  type GetReviewAssetPreviewCommandV1,
+  type GetReviewSubmissionCommandV1,
+  type ListReviewQueueQueryV1,
+  type ReviewDecisionTransportCommandV1,
+  type ReleaseReviewClaimCommandV1,
+  type ReviewClaimTransportV1,
+  type ReviewDecisionTransportV1,
+  type ReviewDiffMetadataTransportV1,
+  type ReviewQueueTransportV1,
+  type ReviewSubmissionDetailTransportV1,
+  type ReviewSubmissionEntryRawTransportV1,
+  type ReviewSubmissionSectionQueryV1,
+  type ReviewSubmissionSectionTransportV1,
 } from '@/modules/review/domain';
+
+import {
+  authorRejectionCasTokenMatches,
+  projectAuthorRejectedRevisionTransport,
+  projectAuthorSubmissionRejectionTransport,
+  projectReviewClaimTransport,
+  projectReviewDecisionTransport,
+  projectReviewDiffMetadataTransport,
+  projectReviewQueueTransport,
+  projectReviewSubmissionDetailTransport,
+  projectReviewSubmissionSectionTransport,
+  reviewMutationTokenMatches,
+} from './transport';
 
 import type {
   ReviewSubmissionAssetRead,
@@ -47,20 +68,43 @@ export type WorkshopReviewRequestService = Readonly<{
     request: Request,
     query: ListReviewQueueQueryV1,
     environment?: WorkshopEnvironment,
-  ) => Promise<ReviewQueueReadModelV1>;
+  ) => Promise<ReviewQueueTransportV1>;
   getSubmission: (
     request: Request,
     command: GetReviewSubmissionCommandV1,
     environment?: WorkshopEnvironment,
-  ) => Promise<ReviewSubmissionDetailReadModelV1>;
+  ) => Promise<ReviewSubmissionDetailTransportV1>;
+  getSubmissionSection: (
+    request: Request,
+    command: GetReviewSubmissionCommandV1,
+    query: ReviewSubmissionSectionQueryV1,
+    environment?: WorkshopEnvironment,
+  ) => Promise<ReviewSubmissionSectionTransportV1>;
+  getSubmissionReadme: (
+    request: Request,
+    command: GetReviewSubmissionCommandV1,
+    environment?: WorkshopEnvironment,
+  ) => Promise<string | null>;
+  getSubmissionEntry: (
+    request: Request,
+    command: GetReviewSubmissionCommandV1,
+    entryId: string,
+    environment?: WorkshopEnvironment,
+  ) => Promise<ReviewSubmissionEntryRawTransportV1>;
+  getSubmissionStyle: (
+    request: Request,
+    command: GetReviewSubmissionCommandV1,
+    path: string,
+    environment?: WorkshopEnvironment,
+  ) => Promise<string>;
   acquireClaim: (
     request: Request,
-    command: AcquireReviewClaimCommandV1,
+    command: AcquireReviewClaimTransportCommandV1,
     environment?: WorkshopEnvironment,
   ) => Promise<Readonly<{
     value: Readonly<{
       submissionId: string;
-      advisoryClaim: ReviewClaimReadModelV1 | null;
+      advisoryClaim: ReviewClaimTransportV1;
     }>;
     changed: boolean;
   }>>;
@@ -71,30 +115,33 @@ export type WorkshopReviewRequestService = Readonly<{
   ) => Promise<Readonly<{
     value: Readonly<{
       submissionId: string;
-      advisoryClaim: ReviewClaimReadModelV1 | null;
+      advisoryClaim: ReviewClaimTransportV1;
     }>;
     changed: boolean;
   }>>;
   decide: (
     request: Request,
-    command: ApproveSubmissionCommandV1 | RejectSubmissionCommandV1,
+    command: ReviewDecisionTransportCommandV1,
     environment?: WorkshopEnvironment,
-  ) => Promise<Readonly<{ value: ReviewDecisionReadModelV1; changed: boolean }>>;
+  ) => Promise<Readonly<{ value: ReviewDecisionTransportV1; changed: boolean }>>;
   getDiff: (
     request: Request,
     command: GetReviewSubmissionCommandV1,
     environment?: WorkshopEnvironment,
-  ) => Promise<ReviewDiffDataV1>;
+  ) => Promise<ReviewDiffMetadataTransportV1>;
   getRejection: (
     request: Request,
     command: GetReviewSubmissionCommandV1,
     environment?: WorkshopEnvironment,
-  ) => Promise<SubmissionRejectionReadModelV1>;
+  ) => Promise<AuthorSubmissionRejectionTransportV1>;
   createRejectedRevision: (
     request: Request,
-    command: CreateRejectedRevisionCommandV1,
+    command: CreateAuthorRejectedRevisionCommandV1,
     environment?: WorkshopEnvironment,
-  ) => Promise<Readonly<{ value: RejectedRevisionReadModelV1; changed: boolean }>>;
+  ) => Promise<Readonly<{
+    value: AuthorRejectedRevisionTransportV1;
+    changed: boolean;
+  }>>;
   getAssetPreview: (
     request: Request,
     command: GetReviewAssetPreviewCommandV1,
@@ -152,7 +199,10 @@ export function createWorkshopReviewRequestService<Transaction>(
     listQueue(request, query, environment) {
       return read(
         request,
-        (actor, transaction) => review.listQueue(actor, transaction, query),
+        async (actor, transaction) => projectReviewQueueTransport(
+          await review.listQueue(actor, transaction, query),
+          actor,
+        ),
         environment,
       );
     },
@@ -160,11 +210,85 @@ export function createWorkshopReviewRequestService<Transaction>(
     getSubmission(request, command, environment) {
       return read(
         request,
-        (actor, transaction) => review.getSubmission(
-          actor,
-          transaction,
-          command.data.submissionId,
+        async (actor, transaction) => projectReviewSubmissionDetailTransport(
+          await review.getSubmission(
+            actor,
+            transaction,
+            command.data.submissionId,
+          ),
+          actor.profileId,
         ),
+        environment,
+      );
+    },
+
+    getSubmissionSection(request, command, query, environment) {
+      return read(
+        request,
+        async (actor, transaction) => projectReviewSubmissionSectionTransport(
+          await review.getSubmission(
+            actor,
+            transaction,
+            command.data.submissionId,
+          ),
+          query,
+        ),
+        environment,
+      );
+    },
+
+    getSubmissionReadme(request, command, environment) {
+      return read(
+        request,
+        async (actor, transaction) => (
+          await review.getSubmission(
+            actor,
+            transaction,
+            command.data.submissionId,
+          )
+        ).content.data.readme,
+        environment,
+      );
+    },
+
+    getSubmissionEntry(request, command, entryId, environment) {
+      return read(
+        request,
+        async (actor, transaction) => {
+          const detail = await review.getSubmission(
+            actor,
+            transaction,
+            command.data.submissionId,
+          );
+          const entry = detail.content.data.entries[entryId];
+          if (!entry) {
+            throw new WorkshopReviewError('SUBMISSION_NOT_FOUND', 'Review entry not found');
+          }
+          return reviewSubmissionEntryRawTransportSchemaV1.parse({
+            entryId,
+            type: entry.type,
+            content: entry.content,
+          });
+        },
+        environment,
+      );
+    },
+
+    getSubmissionStyle(request, command, path, environment) {
+      return read(
+        request,
+        async (actor, transaction) => {
+          const detail = await review.getSubmission(
+            actor,
+            transaction,
+            command.data.submissionId,
+          );
+          const source = detail.content.data.styles[path];
+          if (source === undefined) {
+            throw new WorkshopReviewError('SUBMISSION_NOT_FOUND', 'Review style not found');
+          }
+          return source;
+        },
         environment,
       );
     },
@@ -172,37 +296,107 @@ export function createWorkshopReviewRequestService<Transaction>(
     async acquireClaim(request, command, environment) {
       const result = await mutate(
         request,
-        (actor, transaction) => review.acquireClaim(actor, transaction, command),
+        async (actor, transaction) => {
+          const detail = await review.getSubmission(
+            actor,
+            transaction,
+            command.data.submissionId,
+          );
+          if (!reviewMutationTokenMatches(detail.submission, command.data.mutationToken)) {
+            throw new WorkshopReviewError(
+              'SUBMISSION_SNAPSHOT_CONFLICT',
+              'The reviewer mutation token is stale',
+            );
+          }
+          const mutation = await review.acquireClaim(
+            actor,
+            transaction,
+            acquireReviewClaimCommandSchemaV1.parse({
+              schemaVersion: command.schemaVersion,
+              data: {
+                submissionId: command.data.submissionId,
+                expectedSnapshotHash: detail.submission.snapshotHash,
+              },
+            }),
+          );
+          return Object.freeze({
+            mutation,
+            advisoryClaim: projectReviewClaimTransport(
+              mutation.advisoryClaim,
+              actor.profileId,
+            ),
+          });
+        },
         environment,
       );
       return Object.freeze({
         value: Object.freeze({
-          submissionId: result.submissionId,
+          submissionId: result.mutation.submissionId,
           advisoryClaim: result.advisoryClaim,
         }),
-        changed: result.changed,
+        changed: result.mutation.changed,
       });
     },
 
     async releaseClaim(request, command, environment) {
       const result = await mutate(
         request,
-        (actor, transaction) => review.releaseClaim(actor, transaction, command),
+        async (actor, transaction) => {
+          const mutation = await review.releaseClaim(actor, transaction, command);
+          return Object.freeze({
+            mutation,
+            advisoryClaim: projectReviewClaimTransport(
+              mutation.advisoryClaim,
+              actor.profileId,
+            ),
+          });
+        },
         environment,
       );
       return Object.freeze({
         value: Object.freeze({
-          submissionId: result.submissionId,
+          submissionId: result.mutation.submissionId,
           advisoryClaim: result.advisoryClaim,
         }),
-        changed: result.changed,
+        changed: result.mutation.changed,
       });
     },
 
     async decide(request, command, environment) {
       const result = await mutate(
         request,
-        (actor, transaction) => review.decide(actor, transaction, command),
+        async (actor, transaction) => {
+          const detail = await review.getSubmission(
+            actor,
+            transaction,
+            command.data.submissionId,
+          );
+          if (!reviewMutationTokenMatches(detail.submission, command.data.mutationToken)) {
+            throw new WorkshopReviewError(
+              'SUBMISSION_SNAPSHOT_CONFLICT',
+              'The reviewer mutation token is stale',
+            );
+          }
+          const internalCommand = 'reason' in command.data
+            ? rejectSubmissionCommandSchemaV1.parse({
+                schemaVersion: command.schemaVersion,
+                data: {
+                  submissionId: command.data.submissionId,
+                  expectedSnapshotHash: detail.submission.snapshotHash,
+                  reason: command.data.reason,
+                  feedback: command.data.feedback,
+                },
+              })
+            : approveSubmissionCommandSchemaV1.parse({
+                schemaVersion: command.schemaVersion,
+                data: {
+                  submissionId: command.data.submissionId,
+                  expectedSnapshotHash: detail.submission.snapshotHash,
+                  note: command.data.note,
+                },
+              });
+          return review.decide(actor, transaction, internalCommand);
+        },
         environment,
       );
       if (
@@ -218,16 +412,21 @@ export function createWorkshopReviewRequestService<Transaction>(
           // failure and the explicit reviewer retry endpoint owns recovery.
         }
       }
-      return Object.freeze({ value: result.decision, changed: result.changed });
+      return Object.freeze({
+        value: projectReviewDecisionTransport(result.decision),
+        changed: result.changed,
+      });
     },
 
     getDiff(request, command, environment) {
       return read(
         request,
-        (actor, transaction) => review.getDiff(
-          actor,
-          transaction,
-          command.data.submissionId,
+        async (actor, transaction) => projectReviewDiffMetadataTransport(
+          await review.getDiff(
+            actor,
+            transaction,
+            command.data.submissionId,
+          ),
         ),
         environment,
       );
@@ -236,10 +435,12 @@ export function createWorkshopReviewRequestService<Transaction>(
     getRejection(request, command, environment) {
       return read(
         request,
-        (actor, transaction) => review.getRejection(
-          actor,
-          transaction,
-          command.data.submissionId,
+        async (actor, transaction) => projectAuthorSubmissionRejectionTransport(
+          await review.getRejection(
+            actor,
+            transaction,
+            command.data.submissionId,
+          ),
         ),
         environment,
       );
@@ -248,11 +449,37 @@ export function createWorkshopReviewRequestService<Transaction>(
     createRejectedRevision(request, command, environment) {
       return mutate(
         request,
-        (actor, transaction) => review.createRejectedRevision(
-          actor,
-          transaction,
-          command,
-        ),
+        async (actor, transaction) => {
+          const rejection = await review.getRejection(
+            actor,
+            transaction,
+            command.data.submissionId,
+          );
+          if (!authorRejectionCasTokenMatches(
+            rejection,
+            command.data.revisionCasToken,
+          )) {
+            throw new WorkshopReviewError(
+              'REVIEW_REVISION_CONFLICT',
+              'The author rejection CAS token is stale',
+            );
+          }
+          const result = await review.createRejectedRevision(
+            actor,
+            transaction,
+            createRejectedRevisionCommandSchemaV1.parse({
+              schemaVersion: command.schemaVersion,
+              data: {
+                submissionId: command.data.submissionId,
+                expectedSnapshotHash: rejection.snapshotHash,
+              },
+            }),
+          );
+          return {
+            value: projectAuthorRejectedRevisionTransport(result.value),
+            changed: result.changed,
+          };
+        },
         environment,
       );
     },
@@ -263,7 +490,7 @@ export function createWorkshopReviewRequestService<Transaction>(
         (actor, transaction) => review.prepareAssetPreview(actor, transaction, command.data),
         environment,
       );
-      return review.openAssetPreview(asset);
+      return review.openAssetPreview(asset, { signal: request.signal });
     },
   });
 }

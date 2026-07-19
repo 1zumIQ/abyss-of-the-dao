@@ -259,6 +259,20 @@ describe('active Workshop V1 validation rules', () => {
     ]);
   });
 
+  it('locates bounded-analysis truncation at the source that exceeded the limit', async () => {
+    const css = Array.from(
+      { length: 2_100 },
+      (_, index) => `.image-${index}{background:url("https://evil.example/${index}.webp")}`,
+    ).join('\n');
+    const draft = draftWithAssets([], css);
+    const snapshot = createValidValidationSnapshot({ draft });
+
+    const findings = await resourceReferencesRule.evaluate(snapshot);
+
+    expect(findings.find(({ code }) => code === 'resource_findings_truncated')?.locator)
+      .toMatchObject({ area: 'styles', target: { kind: 'file', path: 'assets/theme.css' } });
+  });
+
   it('enforces 100 referenced images and 100 MiB distinct Blob limits', async () => {
     const paths = Array.from({ length: 101 }, (_, index) => `assets/image_${index + 1}.webp`);
     const css = paths.map((path) => `.i${path.length} { background: url("./${path.slice('assets/'.length)}"); }`)

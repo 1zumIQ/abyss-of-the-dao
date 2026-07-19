@@ -257,7 +257,11 @@ describe('Workshop publication request service', () => {
       request,
       { releasePublicationId: ids.publication },
       {},
-    )).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    )).rejects.toMatchObject({ code: 'PUBLICATION_NOT_FOUND' });
+    await expect(moderator.retryPublication(request, {
+      releasePublicationId: ids.publication,
+      clientRequestId: ids.clientRequest,
+    }, {})).rejects.toMatchObject({ code: 'PUBLICATION_NOT_FOUND' });
     await expect(admin.getPublicationStatus(
       request,
       { releasePublicationId: ids.publication },

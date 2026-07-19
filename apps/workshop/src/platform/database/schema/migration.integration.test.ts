@@ -155,6 +155,42 @@ describe('Workshop PostgreSQL foundation', () => {
     `)).rejects.toThrow('Frozen Workshop drafts are immutable');
   });
 
+  it('rejects authoring number-mode bigints outside the JavaScript integer boundary', async () => {
+    await database.exec('set session_replication_role = replica');
+    try {
+      await database.exec(`
+        update workshop_authoring_drafts
+        set revision = 9007199254740991,
+            payload_bytes = 9007199254740991
+        where draft_id = '${draftId}'
+      `);
+      const safeBoundary = await database.query<{
+        payload_bytes: number;
+        revision: number;
+      }>(`
+        select payload_bytes, revision
+        from workshop_authoring_drafts
+        where draft_id = '${draftId}'
+      `);
+      expect(safeBoundary.rows).toEqual([{
+        payload_bytes: Number.MAX_SAFE_INTEGER,
+        revision: Number.MAX_SAFE_INTEGER,
+      }]);
+      await expect(database.exec(`
+        update workshop_authoring_drafts
+        set revision = 9007199254740992
+        where draft_id = '${draftId}'
+      `)).rejects.toThrow('workshop_authoring_drafts_revision_nonnegative');
+      await expect(database.exec(`
+        update workshop_authoring_drafts
+        set payload_bytes = 9007199254740992
+        where draft_id = '${draftId}'
+      `)).rejects.toThrow('workshop_authoring_drafts_payload_bytes_nonnegative');
+    } finally {
+      await database.exec('set session_replication_role = origin');
+    }
+  });
+
   it('keeps security audit events append-only', async () => {
     const eventId = '01890d57-02d8-7cc1-98a1-123456789ac4';
     await database.exec(`

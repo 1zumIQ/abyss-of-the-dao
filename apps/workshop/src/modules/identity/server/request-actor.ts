@@ -52,6 +52,14 @@ const readPrimarySession: WorkshopVerifiedSessionReader = (request, environment)
   readVerifiedAuthSession(request, environment, { sources: AUTH_SESSION_PRIMARY_ONLY })
 );
 
+/** Checks only the verified primary DaoYuan session and never provisions a Workshop profile. */
+export async function hasWorkshopPrimarySession(
+  request: Request,
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+): Promise<boolean> {
+  return Boolean(await readPrimarySession(request, environment));
+}
+
 function readVerifiedCompositionConfig(
   environment: Readonly<Record<string, string | undefined>>,
 ): WorkshopIdentityKeyConfig {

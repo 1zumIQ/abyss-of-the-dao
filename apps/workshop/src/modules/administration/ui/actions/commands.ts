@@ -1,0 +1,131 @@
+import { z } from 'zod';
+
+import {
+  WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
+  grantWorkshopPublisherRoleCommandSchemaV1,
+  revokeWorkshopPublisherRoleCommandSchemaV1,
+  setWorkshopPublisherStatusCommandSchemaV1,
+  type WorkshopPublisherDetailReadModelV1,
+} from '@/modules/identity/domain';
+import {
+  WorkshopModerationProtocolSchemaVersion,
+  restoreWorkshopPackageCommandSchemaV1,
+  softDeleteWorkshopPackageCommandSchemaV1,
+} from '@/modules/moderation/domain';
+
+export const publisherAdministrationOperationSchema = z.enum([
+  'status:ban',
+  'status:unban',
+  'role:grant:moderator',
+  'role:revoke:moderator',
+  'role:grant:admin',
+  'role:revoke:admin',
+]);
+
+export type PublisherAdministrationOperation = z.infer<
+  typeof publisherAdministrationOperationSchema
+>;
+
+export function canonicalizeAdministrationReason(value: string): string {
+  return value.replaceAll('\r\n', '\n').replaceAll('\r', '\n').normalize('NFC').trim();
+}
+
+export function buildPublisherAdministrationMutation(input: Readonly<{
+  mutationId: string;
+  operation: PublisherAdministrationOperation;
+  publisher: Pick<
+    WorkshopPublisherDetailReadModelV1,
+    'publisherId' | 'roles' | 'securityRevision' | 'status'
+  >;
+  reason: string;
+}>) {
+  const { mutationId, operation, publisher, reason } = input;
+  if (operation.startsWith('status:')) {
+    const status = operation === 'status:ban' ? 'banned' : 'active';
+    return Object.freeze({
+      pathname: `/workshop/api/admin/publishers/${encodeURIComponent(publisher.publisherId)}/status`,
+      method: 'PUT' as const,
+      body: setWorkshopPublisherStatusCommandSchemaV1.parse({
+        schemaVersion: WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
+        data: {
+          mutationId,
+          publisherId: publisher.publisherId,
+          expectedSecurityRevision: publisher.securityRevision,
+          expectedStatus: publisher.status,
+          status,
+          reason,
+        },
+      }),
+    });
+  }
+
+  const [, action, role] = operation.split(':') as [
+    'role',
+    'grant' | 'revoke',
+    'admin' | 'moderator',
+  ];
+  const base = {
+    mutationId,
+    publisherId: publisher.publisherId,
+    expectedSecurityRevision: publisher.securityRevision,
+    reason,
+    role,
+  };
+  if (action === 'grant') {
+    return Object.freeze({
+      pathname: `/workshop/api/admin/roles/${encodeURIComponent(publisher.publisherId)}/${role}`,
+      method: 'PUT' as const,
+      body: grantWorkshopPublisherRoleCommandSchemaV1.parse({
+        schemaVersion: WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
+        data: { ...base, action, expectedAssigned: false },
+      }),
+    });
+  }
+  return Object.freeze({
+    pathname: `/workshop/api/admin/roles/${encodeURIComponent(publisher.publisherId)}/${role}`,
+    method: 'DELETE' as const,
+    body: revokeWorkshopPublisherRoleCommandSchemaV1.parse({
+      schemaVersion: WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
+      data: { ...base, action, expectedAssigned: true },
+    }),
+  });
+}
+
+export function buildPackageModerationMutation(input: Readonly<{
+  action: 'restore' | 'soft-delete';
+  deletedAt: string | null;
+  expectedUpdatedAt: string;
+  packageRecordId: string;
+  reason: string;
+}>) {
+  const base = {
+    packageRecordId: input.packageRecordId,
+    expectedDeletedAt: input.deletedAt,
+    expectedUpdatedAt: input.expectedUpdatedAt,
+    reason: input.reason,
+  };
+  if (input.action === 'soft-delete') {
+    if (input.deletedAt !== null) {
+      throw new TypeError('A deleted Workshop package cannot be soft-deleted again');
+    }
+    return Object.freeze({
+      pathname: `/workshop/api/admin/packages/${encodeURIComponent(input.packageRecordId)}`,
+      method: 'DELETE' as const,
+      body: softDeleteWorkshopPackageCommandSchemaV1.parse({
+        schemaVersion: WorkshopModerationProtocolSchemaVersion,
+        data: base,
+      }),
+    });
+  }
+  if (input.deletedAt === null) {
+    throw new TypeError('An active Workshop package cannot be restored');
+  }
+  return Object.freeze({
+    pathname: `/workshop/api/admin/packages/${encodeURIComponent(input.packageRecordId)}/restore`,
+    method: 'POST' as const,
+    body: restoreWorkshopPackageCommandSchemaV1.parse({
+      schemaVersion: WorkshopModerationProtocolSchemaVersion,
+      data: base,
+    }),
+  });
+}

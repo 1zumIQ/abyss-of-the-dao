@@ -29,19 +29,26 @@ import {
 } from '@/modules/resolution/domain';
 import {
   submissionContentCodec,
-  submissionContentDataSchemaV1,
   type SubmissionContentDataV1,
 } from '@/modules/validation/domain';
 
 import {
-  frozenPublicationPlanDataSchemaV2,
   publicationEtagSchema,
   publicationObjectDownloadUrlSchema,
   publicationObjectPathnameSchema,
   publicationObjectUrlSchema,
+  requireExecutablePublicationBuildPlan,
   releaseAssetPathname,
   type FrozenPublicationPlanV2,
 } from '@/modules/publication/domain';
+import {
+  decodePersistedPublicationBuildPlan,
+  publicationCanonicalIdentity,
+} from './canonical';
+import type {
+  VerifiedPublicationEnvelope,
+  VerifiedSizedPublicationEnvelope,
+} from './persistence';
 
 const utf8Encoder = new TextEncoder();
 
@@ -71,8 +78,8 @@ export type VerifiedPublicationAssetV1 = z.infer<
 >;
 
 export type BuildPublicationArtifactInput = Readonly<{
-  buildPlan: FrozenPublicationPlanV2;
-  submissionContent: SubmissionContentDataV1;
+  buildPlan: VerifiedPublicationEnvelope<FrozenPublicationPlanV2>;
+  submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentDataV1>;
   trustedCatalog: TrustedCatalogSnapshotDataV1;
   assets: readonly VerifiedPublicationAssetV1[];
   verificationContext: DymodArchiveVerificationContext;
@@ -136,16 +143,33 @@ function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
   verificationContext: DymodArchiveVerificationContext;
 }> {
   try {
-    const buildPlan = frozenPublicationPlanDataSchemaV2.parse(input.buildPlan);
-    const submissionContent = submissionContentDataSchemaV1.parse(input.submissionContent);
+    const buildPlan = requireExecutablePublicationBuildPlan(
+      decodePersistedPublicationBuildPlan(
+        input.buildPlan.envelope,
+        input.buildPlan.hash,
+      ).data,
+    );
+    const contentIdentity = publicationCanonicalIdentity(
+      input.submissionContent.envelope,
+    );
+    if (
+      contentIdentity.sha256 !== input.submissionContent.hash
+      || contentIdentity.payloadBytes !== input.submissionContent.payloadBytes
+    ) {
+      throw new PublicationArtifactInputError();
+    }
+    const submissionContent = submissionContentCodec.decode(
+      input.submissionContent.envelope,
+    ).data;
     const trustedCatalog = trustedCatalogSnapshotDataSchemaV1.parse(input.trustedCatalog);
     const verificationContext = dymodArchiveVerificationContextSchemaV1.parse(
       input.verificationContext,
     );
     const assets = z.array(verifiedPublicationAssetSchemaV1).parse(input.assets);
     const lineage = buildPlan.sourceLineage;
-    const encodedContent = submissionContentCodec.encode(submissionContent);
-    const encodedCatalog = trustedCatalogSnapshotCodec.encode(trustedCatalog);
+    const approvalCatalog = trustedCatalogSnapshotCodec.decode(
+      buildPlan.approvalCatalog,
+    ).data;
     if (
       lineage.packageId !== submissionContent.package.id
       || lineage.version !== submissionContent.package.version
@@ -153,13 +177,8 @@ function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
       || verificationContext.publicBlobOrigin !== buildPlan.publicOrigin
       || requireCanonicalJson(verificationContext.expectedPackage)
         !== requireCanonicalJson(submissionContent.package)
-      || !sameHash(sha256(requireCanonicalJson(encodedContent)), lineage.contentHash)
-      || !sameHash(
-        sha256(requireCanonicalJson(buildPlan.approvalCatalog)),
-        buildPlan.approvalCatalogHash,
-      )
-      || requireCanonicalJson(encodedCatalog)
-        !== requireCanonicalJson(buildPlan.approvalCatalog)
+      || input.submissionContent.hash !== lineage.contentHash
+      || requireCanonicalJson(trustedCatalog) !== requireCanonicalJson(approvalCatalog)
       || requireCanonicalJson(verificationContext.trustedCatalog)
         !== requireCanonicalJson(trustedCatalog)
     ) {

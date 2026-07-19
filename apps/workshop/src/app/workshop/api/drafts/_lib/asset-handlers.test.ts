@@ -16,7 +16,11 @@ const otherDraftId = '01890d57-02d8-7cc1-98a1-123456789abd';
 const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789abe';
 const otherAssetId = 'asset_01890d57-02d8-7cc1-98a1-123456789abf';
 const pathname = `/workshop/api/drafts/${draftId}/assets/${assetId}`;
-const environment = Object.freeze({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' });
+const origin = 'https://daoyuan.example';
+const environment = Object.freeze({
+  DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+  PUBLIC_SITE_ORIGIN: origin,
+});
 
 const renamed: RenamedDraftAsset = {
   draftId,
@@ -40,9 +44,12 @@ function requestWith(
   body: unknown,
   targetPathname = pathname,
 ): Request {
-  return new Request(`https://daoyuan.example${targetPathname}`, {
+  return new Request(`${origin}${targetPathname}`, {
     method,
-    headers: { 'Content-Type': 'application/json; charset=utf-8' },
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      Origin: origin,
+    },
     body: JSON.stringify(body),
   });
 }
@@ -66,6 +73,13 @@ function serviceWith(
     getDraft: unused,
     listPackages: unused,
     saveDraft: unused,
+    updateBasic: unused,
+    updateRelations: unused,
+    updateReadme: unused,
+    createStyle: unused,
+    updateStyle: unused,
+    deleteStyle: unused,
+    reorderStyles: unused,
     createEntry: unused,
     updateEntry: unused,
     convertEntry: unused,
@@ -80,8 +94,16 @@ function serviceWith(
   };
 }
 
+async function expectExactJsonResponse(response: Response, value: unknown): Promise<void> {
+  const json = JSON.stringify(value);
+  expect(response.headers.get('content-type')).toBe('application/json; charset=utf-8');
+  expect(response.headers.get('content-length'))
+    .toBe(String(new TextEncoder().encode(json).byteLength));
+  await expect(response.text()).resolves.toBe(json);
+}
+
 describe('Workshop draft asset HTTP handlers', () => {
-  it('fails closed before parsing the request or resolving the authoring service', async () => {
+  it('checks the exact zone flag before the browser mutation boundary', async () => {
     const getRequestService = jest.fn<() => WorkshopAuthoringRequestService>();
     const handlers = createWorkshopDraftAssetHttpHandlers({
       getRequestService,
@@ -95,11 +117,86 @@ describe('Workshop draft asset HTTP handlers', () => {
 
     expect(response.status).toBe(404);
     expect(getRequestService).not.toHaveBeenCalled();
-    await expect(response.json()).resolves.toEqual({
+    await expectExactJsonResponse(response, {
       schemaVersion: 1,
       data: {
         code: 'NOT_FOUND',
         message: 'The requested Workshop draft asset endpoint does not exist',
+      },
+    });
+  });
+
+  it('maps invalid origin configuration to 503 before reading request input or services', async () => {
+    const getRequestService = jest.fn<() => WorkshopAuthoringRequestService>();
+    const readParams = jest.fn();
+    const handlers = createWorkshopDraftAssetHttpHandlers({
+      getRequestService,
+      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
+    });
+    const request = new Request(`${origin}${pathname}?unexpected=1`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: origin,
+      },
+      body: '{',
+    });
+
+    const response = await handlers.renameAsset(
+      request,
+      { then: readParams } as unknown as Promise<Readonly<Record<string, string>>>,
+    );
+
+    expect(response.status).toBe(503);
+    expect(request.bodyUsed).toBe(false);
+    expect(readParams).not.toHaveBeenCalled();
+    expect(getRequestService).not.toHaveBeenCalled();
+    await expect(response.json()).resolves.toEqual({
+      schemaVersion: 1,
+      data: {
+        code: 'SERVICE_UNAVAILABLE',
+        message: 'The Workshop draft asset service is temporarily unavailable',
+      },
+    });
+  });
+
+  it.each([
+    ['missing Origin', {}],
+    ['foreign Origin', { Origin: 'https://foreign.example' }],
+    ['cross-site fetch metadata', {
+      Origin: origin,
+      'Sec-Fetch-Site': 'cross-site',
+    }],
+  ] as const)('rejects %s with 403 before params, query, body, or services', async (_label, headers) => {
+    const getRequestService = jest.fn<() => WorkshopAuthoringRequestService>();
+    const readParams = jest.fn();
+    const handlers = createWorkshopDraftAssetHttpHandlers({
+      getRequestService,
+      environment,
+    });
+    const request = new Request(`${origin}${pathname}?unexpected=1`, {
+      method: 'DELETE',
+      headers: {
+        'Content-Type': 'application/json',
+        ...headers,
+      },
+      body: '{',
+    });
+
+    const response = await handlers.deleteAsset(
+      request,
+      { then: readParams } as unknown as Promise<Readonly<Record<string, string>>>,
+    );
+
+    expect(response.status).toBe(403);
+    expect(request.bodyUsed).toBe(false);
+    expect(readParams).not.toHaveBeenCalled();
+    expect(getRequestService).not.toHaveBeenCalled();
+    await expect(response.json()).resolves.toEqual({
+      schemaVersion: 1,
+      data: {
+        code: 'FORBIDDEN',
+        message: 'The Workshop draft asset operation is not permitted',
       },
     });
   });
@@ -128,7 +225,7 @@ describe('Workshop draft asset HTTP handlers', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
-    await expect(response.json()).resolves.toEqual({
+    await expectExactJsonResponse(response, {
       schemaVersion: 1,
       data: renamed,
     });

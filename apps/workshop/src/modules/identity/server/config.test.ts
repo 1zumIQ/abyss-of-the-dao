@@ -43,6 +43,30 @@ describe('Workshop identity key config', () => {
     expect(config).not.toHaveProperty('sessionSecret');
   });
 
+  it('strips same-version root and data additions from HMAC config envelopes', () => {
+    const keyring = JSON.parse(validEnvironment()[
+      WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.discordSubjectKeyring
+    ] ?? '') as { data: Record<string, unknown> };
+    const publisher = JSON.parse(validEnvironment()[
+      WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.publisherKey
+    ] ?? '') as { data: Record<string, unknown> };
+    const config = readWorkshopIdentityKeyConfig(validEnvironment({
+      [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.discordSubjectKeyring]: JSON.stringify({
+        ...keyring,
+        rootAddition: true,
+        data: { ...keyring.data, dataAddition: true },
+      }),
+      [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.publisherKey]: JSON.stringify({
+        ...publisher,
+        rootAddition: true,
+        data: { ...publisher.data, dataAddition: true },
+      }),
+    }));
+
+    expect(config.discordSubjectLookup.active).toMatchObject({ keyVersion: 2 });
+    expect(config.publisher).toMatchObject({ keyVersion: 3 });
+  });
+
   it('fails closed for future schema versions and reports only variable names', () => {
     const secretMarker = 'future-secret-must-not-leak';
     const environment = validEnvironment({
@@ -59,6 +83,15 @@ describe('Workshop identity key config', () => {
     expect(parseWorkshopIdentityKeyConfigSchema(environment)).toEqual({
       config: null,
       invalidVariables: [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.discordSubjectKeyring],
+    });
+    expect(parseWorkshopIdentityKeyConfigSchema(validEnvironment({
+      [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.publisherKey]: JSON.stringify({
+        schemaVersion: 2,
+        data: { keyVersion: 3, key: publisherSecret },
+      }),
+    }))).toEqual({
+      config: null,
+      invalidVariables: [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.publisherKey],
     });
 
     try {

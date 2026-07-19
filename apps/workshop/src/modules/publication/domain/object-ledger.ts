@@ -100,21 +100,21 @@ const publicationObjectIdentityShapeV1 = {
 } as const;
 
 export const publicationObjectLedgerDataSchemaV1 = z.discriminatedUnion('status', [
-  z.strictObject({
+  z.object({
     ...publicationObjectIdentityShapeV1,
     status: z.literal('planned'),
     destination: z.null(),
     writtenAt: z.null(),
     verifiedAt: z.null(),
   }),
-  z.strictObject({
+  z.object({
     ...publicationObjectIdentityShapeV1,
     status: z.literal('written'),
     destination: publicationObjectDestinationSchemaV1,
     writtenAt: z.iso.datetime({ offset: true }),
     verifiedAt: z.null(),
   }),
-  z.strictObject({
+  z.object({
     ...publicationObjectIdentityShapeV1,
     status: z.literal('verified'),
     destination: publicationObjectDestinationSchemaV1,
@@ -213,7 +213,7 @@ export const publicationObjectLedgerDataSchemaV1 = z.discriminatedUnion('status'
 export const publicationObjectLedgerEnvelopeSchemaV1 = createEnvelopeSchema(
   PublicationObjectLedgerSchemaVersion,
   publicationObjectLedgerDataSchemaV1,
-).strict();
+);
 
 export const publicationObjectLedgerCodec = createVersionedEnvelopeCodec({
   schemaVersion: PublicationObjectLedgerSchemaVersion,

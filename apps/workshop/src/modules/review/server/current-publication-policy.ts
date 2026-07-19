@@ -11,8 +11,12 @@ import type {
   FrozenWorkshopValidationCatalog,
 } from '@/modules/validation/server';
 
-function projectCurrentCandidate(content: SubmissionContentDataV1) {
-  return prePublicationPackageCandidateSchemaV1.parse({
+export function resolveSubmissionPublicationCandidate(
+  content: SubmissionContentDataV1,
+  catalog: FrozenWorkshopValidationCatalog['envelope']['data'],
+) {
+  const currentCatalog = trustedCatalogSnapshotDataSchemaV1.parse(catalog);
+  const candidate = prePublicationPackageCandidateSchemaV1.parse({
     id: content.package.id,
     type: content.package.type,
     version: content.package.version,
@@ -28,6 +32,7 @@ function projectCurrentCandidate(content: SubmissionContentDataV1) {
           : entry.content.enabled,
     })),
   });
+  return resolvePrePublicationCandidate(candidate, currentCatalog);
 }
 
 /**
@@ -45,10 +50,7 @@ export function isSubmissionCurrentlyPublishable(
     if (currentPackage?.releases.some(({ version }) => version === content.package.version)) {
       return false;
     }
-    return resolvePrePublicationCandidate(
-      projectCurrentCandidate(content),
-      currentCatalog,
-    ).resolvable;
+    return resolveSubmissionPublicationCandidate(content, currentCatalog).resolvable;
   } catch {
     return false;
   }

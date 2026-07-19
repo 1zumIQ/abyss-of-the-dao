@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
@@ -7,6 +8,7 @@ import {
   attachedNormalizedImageSchemaV1,
   beginImageUploadCommandSchemaV1,
   begunImageUploadSchemaV1,
+  getDraftAssetPreviewCommandSchemaV1,
   getPrivateImagePreviewCommandSchemaV1,
   normalizeImageUploadCommandSchemaV1,
   normalizedImageUploadSchemaV1,
@@ -14,6 +16,9 @@ import {
   workshopPrivateImageObjectIdSchema,
 } from '@/modules/assets/domain';
 import type { WorkshopImageAssetRequestService } from '@/modules/assets/server';
+import { assetIdSchema } from '@/modules/content/domain';
+import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { hasNoRequestBody } from '@/app/workshop/api/_lib/http';
 import { z } from 'zod';
 
 import {
@@ -92,6 +97,10 @@ const uploadIntentParametersSchema = z.strictObject({
 const privateObjectParametersSchema = z.strictObject({
   privateObjectId: workshopPrivateImageObjectIdSchema,
 });
+const draftAssetParametersSchema = z.strictObject({
+  draftId: z.uuidv7(),
+  assetId: assetIdSchema,
+});
 
 const PRIVATE_PREVIEW_HEADERS = Object.freeze({
   ...WORKSHOP_ASSET_NO_STORE_HEADERS,
@@ -142,9 +151,22 @@ export function createWorkshopAssetHttpHandlers(
       : workshopAssetError('NOT_FOUND', 404);
   }
 
+  function guardBrowserMutation(request: Request): Response | null {
+    const result = evaluateWorkshopBrowserMutation(
+      request,
+      dependencies.environment,
+    );
+    if (result.ok) return null;
+    return result.reason === 'CONFIGURATION_INVALID'
+      ? workshopAssetError('SERVICE_UNAVAILABLE', 503)
+      : workshopAssetError('FORBIDDEN', 403);
+  }
+
   async function beginUpload(request: Request): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
+    const denied = guardBrowserMutation(request);
+    if (denied) return denied;
     const parsed = await readCommand(request, beginImageUploadCommandSchemaV1);
     if (!parsed.ok) return parsed.response;
     try {
@@ -153,7 +175,7 @@ export function createWorkshopAssetHttpHandlers(
         parsed.command,
         dependencies.environment,
       );
-      return Response.json(begunImageUploadSchemaV1.parse(result), {
+      return workshopBrowserJsonResponse(begunImageUploadSchemaV1, result, {
         status: 201,
         headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
       });
@@ -176,7 +198,7 @@ export function createWorkshopAssetHttpHandlers(
         body.value,
         dependencies.environment,
       );
-      return Response.json(clientUploadResultSchema.parse(result), {
+      return workshopBrowserJsonResponse(clientUploadResultSchema, result, {
         headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
       });
     } catch (error) {
@@ -190,6 +212,8 @@ export function createWorkshopAssetHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
+    const denied = guardBrowserMutation(request);
+    if (denied) return denied;
     const parameters = await readParameters(
       params,
       uploadIntentParametersSchema,
@@ -207,7 +231,7 @@ export function createWorkshopAssetHttpHandlers(
         parsed.command,
         dependencies.environment,
       );
-      return Response.json(normalizedImageUploadSchemaV1.parse(result), {
+      return workshopBrowserJsonResponse(normalizedImageUploadSchemaV1, result, {
         headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
       });
     } catch (error) {
@@ -221,6 +245,8 @@ export function createWorkshopAssetHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
+    const denied = guardBrowserMutation(request);
+    if (denied) return denied;
     const parameters = await readParameters(
       params,
       uploadIntentParametersSchema,
@@ -238,7 +264,7 @@ export function createWorkshopAssetHttpHandlers(
         parsed.command,
         dependencies.environment,
       );
-      return Response.json(attachedNormalizedImageSchemaV1.parse(result), {
+      return workshopBrowserJsonResponse(attachedNormalizedImageSchemaV1, result, {
         headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
       });
     } catch (error) {
@@ -293,11 +319,59 @@ export function createWorkshopAssetHttpHandlers(
     }
   }
 
+  async function getDraftAssetPreview(
+    request: Request,
+    params: Promise<DynamicParameter>,
+  ): Promise<Response> {
+    const unavailable = disabled();
+    if (unavailable) return unavailable;
+    if (
+      request.method !== 'GET'
+      || !hasNoQueryParameters(request)
+      || !hasNoRequestBody(request)
+    ) {
+      return workshopAssetError('INVALID_REQUEST', 400);
+    }
+    const parameters = await readParameters(params, draftAssetParametersSchema);
+    if (!parameters) return workshopAssetError('NOT_FOUND', 404);
+    const command = getDraftAssetPreviewCommandSchemaV1.parse({
+      schemaVersion: 1,
+      data: parameters,
+    });
+    try {
+      const rawPreview = await dependencies.getRequestService().getDraftAssetPreview(
+        request,
+        command,
+        dependencies.environment,
+      );
+      const parsedPreview = privatePreviewReadSchema.safeParse(rawPreview);
+      if (!parsedPreview.success) {
+        const parsedStream = privatePreviewStreamSchema.safeParse(rawPreview);
+        if (parsedStream.success) {
+          await parsedStream.data.stream.cancel().catch(() => undefined);
+        }
+        throw parsedPreview.error;
+      }
+      const preview = parsedPreview.data;
+      return new Response(preview.stream, {
+        headers: {
+          ...PRIVATE_PREVIEW_HEADERS,
+          'Content-Type': WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+          'Content-Length': String(preview.metadata.size),
+          ETag: `"${preview.metadata.etag}"`,
+        },
+      });
+    } catch (error) {
+      return mapWorkshopAssetError(error);
+    }
+  }
+
   return Object.freeze({
     beginUpload,
     handleUpload,
     normalizeUpload,
     attachImage,
+    getDraftAssetPreview,
     getPrivatePreview,
   });
 }

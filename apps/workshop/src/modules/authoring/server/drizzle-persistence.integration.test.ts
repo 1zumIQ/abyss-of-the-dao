@@ -29,7 +29,7 @@ import {
 
 import { createDrizzleAuthoringPersistence } from './drizzle-persistence';
 import { applyDraftUpdate } from './drizzle-draft-write';
-import { encodeAuthoringDraftForStorage } from './draft-storage';
+import { encodeAuthoringDraftForStorage } from '@/modules/content/server';
 import type {
   MutateAuthoringDraftRecord,
   MutateDraftAssetRecord,
@@ -378,6 +378,10 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
   const contentHash = '4'.repeat(64);
   const objectInventoryHash = '6'.repeat(64);
   const packageId = `mod:${publisherId}.snow`;
+  const approvalCatalog = {
+    schemaVersion: 1 as const,
+    data: { cardManifests: [], packages: [] },
+  };
   const publicationInput = publicationBuildPlanCodec.encode({
     configuration: 'configured',
     plannedReleaseId,
@@ -404,11 +408,8 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
     buildProfile: PUBLICATION_BUILD_PROFILE_V1,
     publicStoreIdentity: 'workshop-preview-blob-public',
     publicOrigin: 'https://public.example',
-    approvalCatalog: {
-      schemaVersion: 1,
-      data: { cardManifests: [], packages: [] },
-    },
-    approvalCatalogHash: '9'.repeat(64),
+    approvalCatalog,
+    approvalCatalogHash: canonicalHash(approvalCatalog),
     frozenAt: '2026-07-19T00:00:00.000Z',
   });
   const buildPlanHash = canonicalHash(publicationInput);

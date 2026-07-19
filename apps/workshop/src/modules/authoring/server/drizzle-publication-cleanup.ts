@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
-import { publicationBuildPlanCodec } from '@/modules/publication/domain';
+import { decodePersistedPublicationBuildPlan } from '@/modules/publication/server';
 import {
   workshopBlobCleanupBatches,
   workshopBlobCleanupItems,
@@ -117,7 +117,10 @@ export async function lockPublicationCleanupHandoff(
     if (canonicalHash(publication.inputEnvelope) !== publication.inputHash) {
       throw new Error('Publication cleanup source failed its frozen build-plan hash');
     }
-    const plan = publicationBuildPlanCodec.decode(publication.inputEnvelope).data;
+    const plan = decodePersistedPublicationBuildPlan(
+      publication.inputEnvelope,
+      publication.inputHash,
+    ).data;
     if (plan.configuration !== 'configured') {
       throw new Error('Publication cleanup source has no configured environment');
     }

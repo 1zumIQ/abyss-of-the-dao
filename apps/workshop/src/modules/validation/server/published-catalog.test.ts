@@ -27,7 +27,7 @@ function packageFixture(
 
 describe('published Workshop validation catalog', () => {
   it('projects every reviewed CardManifest with exact entry ownership', async () => {
-    const catalog = await createPublishedWorkshopValidationCatalogPort()
+    const catalog = await createPublishedWorkshopValidationCatalogPort(async () => [])
       .readCurrent(undefined);
 
     expect(catalog.envelope.data.cardManifests.map(({ coreVersion }) => coreVersion))

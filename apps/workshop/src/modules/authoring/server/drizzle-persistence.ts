@@ -18,6 +18,10 @@ import {
   type AuthoringDraftDataV1,
 } from '@/modules/content/domain';
 import {
+  decodeAuthoringDraftFromStorage,
+  encodeAuthoringDraftForStorage,
+} from '@/modules/content/server';
+import {
   hasWorkshopCapability,
   type WorkshopActor,
 } from '@/modules/identity/domain';
@@ -57,10 +61,6 @@ import {
 import semver from 'semver';
 import { v7 as uuidV7 } from 'uuid';
 
-import {
-  decodeAuthoringDraftFromStorage,
-  encodeAuthoringDraftForStorage,
-} from './draft-storage';
 import { applyDraftUpdate } from './drizzle-draft-write';
 import { lockWorkshopPackageUsage } from './drizzle-package-usage-lock';
 import {

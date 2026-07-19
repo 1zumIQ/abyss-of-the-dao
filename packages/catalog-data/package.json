@@ -28,6 +28,7 @@
     "test:provider": "DAOYUAN_TEST_OPENAI_PROVIDER=1 pnpm test --runInBand --runTestsByPath src/terms/generate-term-summaries.provider.test.ts"
   },
   "dependencies": {
+    "@dagrejs/graphlib": "catalog:",
     "@daoyuan/catalog": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "cli-progress": "catalog:",

@@ -8,9 +8,8 @@ import {
   type WorkshopRole,
 } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
-import {
-  publicationBuildPlanReadCodec,
-} from '@/modules/publication/domain';
+import { publicationBuildPlanReadCodec } from '@/modules/publication/domain';
+import { decodePersistedPublicationBuildPlan } from '@/modules/publication/server';
 import {
   REVIEW_CLAIM_LEASE_MILLISECONDS,
   reviewClaimAuditCodec,
@@ -31,6 +30,10 @@ import {
   validationExecutionReportCodec,
 } from '@/modules/validation/domain';
 import {
+  decodeValidationExecutionReport,
+  decodeValidationSnapshot,
+} from '@/modules/validation/server';
+import {
   workshopPackageAuditEvents,
   workshopPackageReleaseAssets,
   workshopPackageReleases,
@@ -47,6 +50,7 @@ import {
   workshopSubmissionReviewClaims,
   workshopSubmissions,
   workshopValidationRuns,
+  workshopValidationSnapshots,
 } from '@/platform/database/schema';
 import { buildPrivateImageBlobPathname } from '@/platform/blob';
 import {
@@ -134,7 +138,7 @@ async function lockCurrentReviewer(
   });
   if (!parsed.success) return failure('REVIEW_DATA_INTEGRITY_FAILED');
   const effectiveRole = reviewerRoleFor(parsed.data, packageType);
-  if (effectiveRole === null) return failure('REVIEW_FORBIDDEN');
+  if (effectiveRole === null) return failure('SUBMISSION_NOT_FOUND');
   return success(Object.freeze({ actor: parsed.data, effectiveRole }));
 }
 
@@ -227,7 +231,7 @@ async function lockSubmissionContext(
     return failure('SUBMISSION_NOT_FOUND');
   }
   const effectiveRole = reviewerRoleFor(reviewer.value.actor, packageRow.packageType);
-  if (effectiveRole === null) return failure('REVIEW_FORBIDDEN');
+  if (effectiveRole === null) return failure('SUBMISSION_NOT_FOUND');
 
   const [workflow] = await transaction.select({
     status: workshopPackageVersionWorkflows.status,
@@ -449,13 +453,14 @@ async function readDecision(
     ) {
       return undefined;
     }
-    const input = publicationBuildPlanReadCodec.decode(publication.inputEnvelope).data;
+    const input = decodePersistedPublicationBuildPlan(
+      publication.inputEnvelope,
+      publication.inputHash,
+    ).data;
     if (input.configuration === 'configured' ? (
       publication.executionSchemaVersion !== 2
       || publication.plannedReleaseId !== input.plannedReleaseId
       || input.sourceLineage.baseReleaseId !== baseReleaseId
-      || hashPersistedReviewEnvelope(input.approvalCatalog)
-        !== input.approvalCatalogHash
     ) : (
       publication.executionSchemaVersion !== null
       || publication.plannedReleaseId !== null
@@ -560,11 +565,13 @@ async function projectSubmissionRead(
       !run?.reportEnvelope
       || run.reportHash !== row.reportHash
       || run.status !== 'completed'
-      || hashPersistedReviewEnvelope(run.reportEnvelope) !== row.reportHash
     ) {
       return null;
     }
-    const report = validationExecutionReportCodec.decode(run.reportEnvelope).data;
+    const report = decodeValidationExecutionReport(
+      run.reportEnvelope,
+      row.reportHash,
+    ).envelope.data;
     if (
       report.status !== 'completed'
       || report.summary.gate !== 'passed'
@@ -573,6 +580,34 @@ async function projectSubmissionRead(
       || report.snapshotHash !== row.snapshotHash
       || report.rulesetVersion !== row.rulesetVersion
       || report.rulesetManifestHash !== row.rulesetManifestHash
+    ) {
+      return null;
+    }
+    const [snapshotRow] = await transaction.select({
+      contentEnvelope: workshopValidationSnapshots.contentEnvelope,
+      snapshotHash: workshopValidationSnapshots.snapshotHash,
+      payloadBytes: workshopValidationSnapshots.payloadBytes,
+    }).from(workshopValidationSnapshots).where(eq(
+      workshopValidationSnapshots.snapshotId,
+      row.snapshotId,
+    ));
+    if (!snapshotRow || snapshotRow.snapshotHash !== row.snapshotHash) return null;
+    const validationSnapshot = decodeValidationSnapshot(
+      snapshotRow.contentEnvelope,
+      {
+        snapshotHash: row.snapshotHash,
+        payloadBytes: snapshotRow.payloadBytes,
+      },
+    ).envelope.data;
+    if (
+      validationSnapshot.packageRecordId !== row.packageRecordId
+      || validationSnapshot.workItemId !== row.workItemId
+      || validationSnapshot.packageId !== row.packageId
+      || validationSnapshot.packageType !== context.packageType
+      || validationSnapshot.draftId !== report.draftId
+      || validationSnapshot.revision !== report.revision
+      || validationSnapshot.sourceDraftHash !== report.sourceDraftHash
+      || validationSnapshot.catalogHash !== report.catalogHash
     ) {
       return null;
     }
@@ -605,6 +640,7 @@ async function projectSubmissionRead(
       workflowStatus: context.workflowStatus,
       contentEnvelope,
       content,
+      validationSnapshot,
       validationReportEnvelope,
       decision,
     });
@@ -1228,8 +1264,9 @@ async function readSubmissionAsset(
       ) {
         return failure('REVIEW_DATA_INTEGRITY_FAILED');
       }
-      const buildPlan = publicationBuildPlanReadCodec.decode(
+      const buildPlan = decodePersistedPublicationBuildPlan(
         releaseAsset.buildPlanEnvelope,
+        releaseAsset.buildPlanHash,
       ).data;
       if (
         buildPlan.configuration !== 'configured'
@@ -1238,8 +1275,6 @@ async function readSubmissionAsset(
           !== context.submission.packageRecordId
         || buildPlan.environment !== releaseAsset.environment
         || buildPlan.publicStoreIdentity !== releaseAsset.storeIdentity
-        || hashPersistedReviewEnvelope(buildPlan.approvalCatalog)
-          !== buildPlan.approvalCatalogHash
       ) {
         return failure('REVIEW_DATA_INTEGRITY_FAILED');
       }

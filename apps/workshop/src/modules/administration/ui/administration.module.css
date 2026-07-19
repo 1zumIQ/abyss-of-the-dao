@@ -1,0 +1,410 @@
+.cAdministrationPage {
+  width: min(100%, 76rem);
+  margin-inline: auto;
+  padding: clamp(1rem, 3vw, 2.5rem);
+}
+
+.cAdministrationHero {
+  padding-block: clamp(1rem, 3vw, 2rem);
+}
+
+.cAdministrationHero h1,
+.cAdministrationAccessTitle {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: clamp(2rem, 6vw, 3.75rem);
+  line-height: 1.05;
+  text-wrap: balance;
+}
+
+.cAdministrationHero > p:not(.cAdministrationEyebrow) {
+  max-width: 52rem;
+  margin: 0.8rem 0 0;
+  color: var(--text-muted);
+  line-height: 1.75;
+}
+
+.cAdministrationEyebrow {
+  margin: 0 0 0.4rem;
+  color: var(--gold-bright);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.cAdministrationNav,
+.cAdministrationBadges,
+.cAdministrationFormFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.cAdministrationNav {
+  margin-top: 1.25rem;
+}
+
+.cAdministrationNav a {
+  min-height: 2rem;
+  padding: 0.4rem 0.8rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: 999rem;
+  color: var(--text-muted);
+}
+
+.cAdministrationNav a:hover,
+.cAdministrationNav a:focus-visible {
+  border-color: var(--line-strong);
+  color: var(--text);
+  background: var(--accent);
+}
+
+.cAdministrationStack,
+.cAdministrationForm {
+  display: grid;
+  gap: 1rem;
+}
+
+.cAdministrationPanel {
+  min-width: 0;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 0.0625rem solid var(--line);
+  border-radius: clamp(0.75rem, 2vw, 1rem);
+  background: linear-gradient(145deg, var(--panel), var(--panel-soft));
+  box-shadow: var(--shadow);
+}
+
+.cAdministrationPanelHeader,
+.cPublisherDetailHeader,
+.cPackageGovernanceHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.cAdministrationPanelHeader h2,
+.cPublisherDetailHeader h2,
+.cPackageGovernanceHeader h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.cAdministrationPanelHeader p,
+.cPackageGovernanceHeader p {
+  margin: 0.35rem 0 0;
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+
+.cAdministrationFilters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.65rem;
+}
+
+.cAdministrationFilters label {
+  display: grid;
+  gap: 0.35rem;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.cAdministrationFilters [data-slot="native-select-wrapper"],
+.cAdministrationSelect {
+  width: 100%;
+}
+
+.cPublisherList,
+.cPackageGovernanceList,
+.cReleaseList,
+.cAuditList,
+.cManifestRelations ul,
+.cManifestEntries {
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cPublisherList,
+.cPackageGovernanceList,
+.cAuditList,
+.cManifestEntries {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.cPublisherList > li,
+.cPackageGovernanceList > li,
+.cAuditList > li,
+.cManifestEntries > li {
+  min-width: 0;
+  padding: 1rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.8rem;
+  background: color-mix(in oklch, var(--panel-strong), transparent 16%);
+}
+
+.cPublisherIdentity {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.cPublisherIdentity h3,
+.cPublisherIdentity p {
+  margin: 0;
+}
+
+.cPublisherIdentity p {
+  margin-top: 0.25rem;
+  color: var(--text-muted);
+}
+
+.cPublisherFacts,
+.cPublisherFactsLarge {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.cPublisherFacts {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.cPublisherFactsLarge {
+  margin: 1.25rem 0 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.cPublisherFacts div,
+.cPublisherFactsLarge div {
+  min-width: 0;
+}
+
+.cPublisherFacts dt,
+.cPublisherFactsLarge dt {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+}
+
+.cPublisherFacts dd,
+.cPublisherFactsLarge dd {
+  margin: 0.2rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.cAdministrationCode,
+.cManifestHashes dd,
+.cManifestEntries code,
+.cManifestComponents code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+.cAdministrationCode {
+  color: var(--text-muted);
+  font-size: 0.74rem;
+}
+
+.cAdministrationTextLink {
+  color: var(--gold-bright);
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.cAdministrationPagination {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 1rem;
+}
+
+.cAdministrationEmpty {
+  display: grid;
+  min-height: 10rem;
+  place-items: center;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.cAdministrationEmptyCompact,
+.cAdministrationMuted {
+  color: var(--text-muted);
+}
+
+.cAdministrationAuditGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.cReleaseList {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.cReleaseList li,
+.cAuditList li > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.cAuditList p {
+  margin: 0.55rem 0 0;
+  line-height: 1.6;
+}
+
+.cPackageModeration {
+  margin-top: 1rem;
+  border-top: 0.0625rem solid var(--line);
+  padding-top: 0.8rem;
+}
+
+.cPackageModeration summary,
+.cManifestComponents summary {
+  cursor: pointer;
+  color: var(--gold-bright);
+  font-weight: 650;
+}
+
+.cPackageModeration form {
+  margin-top: 0.8rem;
+}
+
+.cAdministrationError,
+.cAdministrationSuccess {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.cAdministrationError { color: var(--red); }
+.cAdministrationSuccess { color: var(--jade); }
+
+.cAdministrationNotice {
+  margin: 1rem 0 0;
+  padding: 0.85rem 1rem;
+  border-left: 0.2rem solid var(--gold);
+  border-radius: 0.4rem;
+  color: var(--text-muted);
+  background: var(--accent);
+  line-height: 1.7;
+}
+
+.cManifestVersions {
+  display: grid;
+  margin-top: 1rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.cManifestVersions a {
+  display: grid;
+  min-width: 0;
+  gap: 0.3rem;
+  padding: 0.8rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.7rem;
+}
+
+.cManifestVersions a[aria-current="page"] {
+  border-color: var(--gold);
+  background: var(--accent);
+}
+
+.cManifestVersions span {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.cManifestHashes {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1rem 0 0;
+}
+
+.cManifestHashes dt {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.cManifestHashes dd {
+  margin: 0.25rem 0 0;
+}
+
+.cManifestComponents {
+  display: grid;
+  gap: 0.7rem;
+  margin-top: 1rem;
+}
+
+.cManifestComponents > details {
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.75rem;
+}
+
+.cManifestComponents summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem;
+}
+
+.cManifestComponents summary span:first-child {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.cManifestComponentBody {
+  padding: 0 1rem 1rem;
+}
+
+.cManifestRelations {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.cManifestRelations h3 { margin-bottom: 0.35rem; }
+.cManifestRelations p,
+.cManifestRelations ul { color: var(--text-muted); }
+.cManifestRelations li { overflow-wrap: anywhere; }
+
+.cManifestEntries > li > div {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.cManifestEntries p {
+  color: var(--text-muted);
+}
+
+@media (max-width: 48rem) {
+  .cPublisherFacts,
+  .cPublisherFactsLarge,
+  .cAdministrationAuditGrid,
+  .cManifestVersions,
+  .cManifestRelations {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cPublisherIdentity,
+  .cReleaseList li,
+  .cAuditList li > div {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .cAdministrationFilters,
+  .cAdministrationFilters label {
+    width: 100%;
+  }
+}

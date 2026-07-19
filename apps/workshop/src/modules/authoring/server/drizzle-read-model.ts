@@ -1,0 +1,1836 @@
+import 'server-only';
+
+import {
+  WORKSHOP_EDITOR_BASIC_MAX_BYTES,
+  WORKSHOP_EDITOR_ENTRY_MAX_BYTES,
+  WORKSHOP_EDITOR_README_MAX_BYTES,
+  WORKSHOP_EDITOR_RELATIONS_MAX_BYTES,
+  WORKSHOP_EDITOR_STYLE_MAX_BYTES,
+  WORKSHOP_EDITOR_VALIDATION_FINDINGS_PAGE_SIZE,
+  WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES,
+  workshopAuthoringAssetsReadModelSchemaV1,
+  workshopAuthoringDashboardSchemaV1,
+  workshopAuthoringEditorBasicSchemaV1,
+  workshopAuthoringEditorReadModelSchemaV1,
+  workshopAuthoringEditorRelationsSchemaV1,
+  workshopAuthoringEntryListSchemaV1,
+  workshopAuthoringEntryReadModelSchemaV1,
+  workshopAuthoringReadmeReadModelSchemaV1,
+  workshopAuthoringStyleListSchemaV1,
+  workshopAuthoringStyleReadModelSchemaV1,
+  workshopAuthoringValidationFindingsPageSchemaV1,
+  type WorkshopAuthoringAssetDescriptorV1,
+  type WorkshopAuthoringDashboardActionV1,
+  type WorkshopAuthoringDashboardPackageV1,
+  type WorkshopAuthoringDashboardStageV1,
+  type WorkshopAuthoringValidationReadModelV1,
+} from '@/modules/authoring/domain';
+import { WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES } from '@/modules/assets/domain';
+import {
+  draftStylePathSchemaV1,
+  entryIdSchema,
+  type AuthoringDraftDataV1,
+  type DraftEntryV1,
+} from '@/modules/content/domain';
+import {
+  hasWorkshopCapability,
+  type WorkshopActor,
+} from '@/modules/identity/domain';
+import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import {
+  publicationFailureCodec,
+} from '@/modules/publication/domain';
+import { reviewDecisionDetailsCodec } from '@/modules/review/domain';
+import type { ValidationExecutionReportDataV1 } from '@/modules/validation/domain';
+import {
+  activeWorkshopValidationRuleset,
+  createDrizzleWorkshopValidationCatalogPort,
+  decodeValidationExecutionReport,
+  decodeValidationSnapshot,
+  sha256CanonicalJson,
+  type WorkshopValidationCatalogPort,
+} from '@/modules/validation/server';
+import {
+  workshopAuthoringDrafts,
+  workshopDraftPrivateImageReferences,
+  workshopPackageReleaseAssets,
+  workshopPackageReleases,
+  workshopPackages,
+  workshopPackageVersionWorkflows,
+  workshopPrivateImageObjects,
+  workshopProfileUsage,
+  workshopPublicationAttempts,
+  workshopReleasePublications,
+  workshopReviewDecisions,
+  workshopSubmissionPrivateImageReferences,
+  workshopSubmissions,
+  workshopValidationRuns,
+  workshopValidationSnapshots,
+} from '@/platform/database/schema';
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
+
+import { decodeAuthoringDraftFromStorage } from '@/modules/content/server';
+import {
+  assertWorkshopBrowserJsonSize,
+  WorkshopBrowserJsonResponseTooLargeError,
+} from '@/platform/browser-json';
+import {
+  WORKSHOP_AUTHORING_READ_RESPONSE_MAX_BYTES,
+  WorkshopAuthoringReadModelError,
+  type WorkshopAuthoringReadModel,
+} from './read-model';
+
+type PackageType = 'dlc' | 'mod';
+type WorkItemStatus =
+  | 'draft'
+  | 'submitted'
+  | 'awaiting_review'
+  | 'rejected'
+  | 'approved'
+  | 'publishing'
+  | 'publish_failed'
+  | 'published';
+
+type DraftContextRow = Readonly<{
+  packageRecordId: string;
+  packageId: string | null;
+  packageType: PackageType;
+  slug: string;
+  ownerProfileId: string | null;
+  firstPublishedAt: Date | null;
+  deletedAt: Date | null;
+  workItemId: string;
+  workflowStatus: WorkItemStatus;
+  baseReleaseId: string | null;
+  revisedFromSubmissionId: string | null;
+  workflowCompletedAt: Date | null;
+  activeWorkItemId: string | null;
+  draftId: string;
+  revision: number;
+  contentEnvelope: unknown;
+  contentHash: string;
+  payloadBytes: number;
+  frozenAt: Date | null;
+  draftUpdatedAt: Date;
+  baseReleaseVersion: string | null;
+  baseReleasePublishedAt: Date | null;
+  latestReleaseId: string | null;
+  latestReleaseVersion: string | null;
+  latestReleasePublishedAt: Date | null;
+  workItemReleaseId: string | null;
+  submissionId: string | null;
+  submissionDraftId: string | null;
+  submissionRevision: number | null;
+  submissionSnapshotId: string | null;
+  submissionSnapshotHash: string | null;
+  submissionValidationRunId: string | null;
+  submissionRulesetVersion: string | null;
+  submissionRulesetManifestHash: string | null;
+  submissionReportHash: string | null;
+  submissionVersion: string | null;
+  submittedAt: Date | null;
+}>;
+
+type EditorEvidenceRow = Readonly<{
+  validationRunId: string | null;
+  validationSnapshotId: string | null;
+  validationRevision: number | null;
+  validationRulesetVersion: string | null;
+  validationRulesetManifestHash: string | null;
+  validationSnapshotHash: string | null;
+  validationStatus: 'queued' | 'running' | 'completed' | 'failed' | null;
+  validationReportEnvelope: unknown;
+  validationReportHash: string | null;
+  validationErrorCount: number | null;
+  validationWarningCount: number | null;
+  validationInfoCount: number | null;
+  validationCreatedAt: Date | null;
+  validationStartedAt: Date | null;
+  validationCompletedAt: Date | null;
+  snapshotEnvelope: unknown;
+  persistedSnapshotHash: string | null;
+  persistedSnapshotSourceDraftHash: string | null;
+  snapshotPayloadBytes: number | null;
+  decisionId: string | null;
+  decisionOutcome: 'approved' | 'rejected' | null;
+  decisionDetailsEnvelope: unknown;
+  decisionDetailsHash: string | null;
+  decidedAt: Date | null;
+  revisedSubmissionId: string | null;
+  revisedDecisionId: string | null;
+  revisedDecisionOutcome: 'approved' | 'rejected' | null;
+  revisedDecisionDetailsEnvelope: unknown;
+  revisedDecisionDetailsHash: string | null;
+  revisedDecidedAt: Date | null;
+  releasePublicationId: string | null;
+  publicationVersion: string | null;
+  publicationStatus: 'pending' | 'running' | 'failed' | 'succeeded' | null;
+  publicationCreatedAt: Date | null;
+  publicationUpdatedAt: Date | null;
+  attemptStatus: 'pending' | 'running' | 'failed' | 'succeeded' | null;
+  attemptFailureEnvelope: unknown;
+  attemptFailureHash: string | null;
+}>;
+
+type EditorContextRow = DraftContextRow & EditorEvidenceRow;
+
+type DashboardRow = Readonly<{
+  packageRecordId: string;
+  packageId: string | null;
+  packageType: PackageType;
+  createdByProfileId: string;
+  slug: string;
+  ownerProfileId: string | null;
+  firstPublishedAt: Date | null;
+  deletedAt: Date | null;
+  packageCreatedAt: Date;
+  packageUpdatedAt: Date;
+  workItemId: string | null;
+  workflowStatus: WorkItemStatus | null;
+  workflowUpdatedAt: Date | null;
+  workflowCompletedAt: Date | null;
+  draftId: string | null;
+  revision: number | null;
+  contentEnvelope: unknown;
+  contentHash: string | null;
+  payloadBytes: number | null;
+  frozenAt: Date | null;
+  draftUpdatedAt: Date | null;
+  validationRunId: string | null;
+  validationRevision: number | null;
+  validationStatus: 'queued' | 'running' | 'completed' | 'failed' | null;
+  validationCreatedAt: Date | null;
+  validationStartedAt: Date | null;
+  validationCompletedAt: Date | null;
+  validationUpdatedAt: Date | null;
+  submissionId: string | null;
+  submissionVersion: string | null;
+  submittedAt: Date | null;
+  decisionOutcome: 'approved' | 'rejected' | null;
+  decidedAt: Date | null;
+  releasePublicationId: string | null;
+  publicationUpdatedAt: Date | null;
+  workItemReleaseId: string | null;
+  latestReleaseId: string | null;
+  latestReleaseVersion: string | null;
+  latestReleasePublishedAt: Date | null;
+}>;
+
+type LoadedDraftContext = Readonly<{
+  actor: WorkshopActor;
+  row: DraftContextRow;
+  draft: AuthoringDraftDataV1;
+}>;
+
+type LoadedEditorContext = Readonly<{
+  actor: WorkshopActor;
+  row: EditorContextRow;
+  draft: AuthoringDraftDataV1;
+  validation: Readonly<{
+    model: WorkshopAuthoringValidationReadModelV1;
+    report: ValidationExecutionReportDataV1 | null;
+  }> | null;
+}>;
+
+function integrityFailure(message: string): never {
+  throw new WorkshopAuthoringReadModelError(
+    'AUTHORING_READ_MODEL_INTEGRITY_FAILED',
+    message,
+  );
+}
+
+function requireSectionBytes(section: string, value: unknown, limit: number): number {
+  const byteLength = Buffer.byteLength(requireCanonicalJson(value), 'utf8');
+  if (byteLength > limit) {
+    throw new WorkshopAuthoringReadModelError(
+      'AUTHORING_SECTION_TOO_LARGE',
+      `Workshop editor ${section} exceeds its safe response limit`,
+    );
+  }
+  return byteLength;
+}
+
+function requireTextBytes(section: string, value: string, limit: number): number {
+  const byteLength = Buffer.byteLength(value, 'utf8');
+  if (byteLength > limit) {
+    throw new WorkshopAuthoringReadModelError(
+      'AUTHORING_SECTION_TOO_LARGE',
+      `Workshop editor ${section} exceeds its safe response limit`,
+    );
+  }
+  return byteLength;
+}
+
+function boundedResponse<Result>(section: string, result: Result): Result {
+  try {
+    assertWorkshopBrowserJsonSize(
+      { schemaVersion: 1, data: result },
+      WORKSHOP_AUTHORING_READ_RESPONSE_MAX_BYTES,
+    );
+  } catch (error) {
+    if (!(error instanceof WorkshopBrowserJsonResponseTooLargeError)) throw error;
+    throw new WorkshopAuthoringReadModelError(
+      'AUTHORING_SECTION_TOO_LARGE',
+      `Workshop editor ${section} response exceeds its safe response limit`,
+    );
+  }
+  return result;
+}
+
+function canReadPackage(
+  actor: WorkshopActor,
+  packageType: PackageType,
+  ownerProfileId: string | null,
+): boolean {
+  if (packageType === 'dlc') return hasWorkshopCapability(actor, 'manage_dlc');
+  return ownerProfileId === actor.profileId;
+}
+
+function canMutatePackage(actor: WorkshopActor, packageType: PackageType): boolean {
+  return hasWorkshopCapability(
+    actor,
+    packageType === 'dlc' ? 'manage_dlc' : 'edit_owned_mod',
+  );
+}
+
+function packageAccessCondition(actor: WorkshopActor): SQL {
+  const ownedMod = sql`${workshopPackages.type} = 'mod'
+    and ${workshopPackages.ownerProfileId} = ${actor.profileId}`;
+  if (hasWorkshopCapability(actor, 'manage_dlc')) {
+    return sql`((${ownedMod}) or ${workshopPackages.type} = 'dlc')`;
+  }
+  return ownedMod;
+}
+
+function latestWorkflowSubquery(transaction: WorkshopDatabaseTransaction) {
+  return transaction.select({
+    workItemId: workshopPackageVersionWorkflows.workItemId,
+    packageRecordId: workshopPackageVersionWorkflows.packageRecordId,
+    status: workshopPackageVersionWorkflows.status,
+    baseReleaseId: workshopPackageVersionWorkflows.baseReleaseId,
+    completedAt: workshopPackageVersionWorkflows.completedAt,
+    createdAt: workshopPackageVersionWorkflows.createdAt,
+    updatedAt: workshopPackageVersionWorkflows.updatedAt,
+    selectionRank: sql<number>`row_number() over (
+      partition by ${workshopPackageVersionWorkflows.packageRecordId}
+      order by
+        case when ${workshopPackageVersionWorkflows.completedAt} is null then 0 else 1 end,
+        ${workshopPackageVersionWorkflows.createdAt} desc,
+        ${workshopPackageVersionWorkflows.workItemId} desc
+    )`.as('workflow_selection_rank'),
+  }).from(workshopPackageVersionWorkflows).as('authoring_selected_workflows');
+}
+
+function latestValidationSubquery(transaction: WorkshopDatabaseTransaction) {
+  return transaction.select({
+    validationRunId: workshopValidationRuns.validationRunId,
+    snapshotId: workshopValidationRuns.snapshotId,
+    draftId: workshopValidationRuns.draftId,
+    revision: workshopValidationRuns.revision,
+    rulesetVersion: workshopValidationRuns.rulesetVersion,
+    rulesetManifestHash: workshopValidationRuns.rulesetManifestHash,
+    snapshotHash: workshopValidationRuns.snapshotHash,
+    status: workshopValidationRuns.status,
+    reportEnvelope: workshopValidationRuns.reportEnvelope,
+    reportHash: workshopValidationRuns.reportHash,
+    errorCount: workshopValidationRuns.errorCount,
+    warningCount: workshopValidationRuns.warningCount,
+    infoCount: workshopValidationRuns.infoCount,
+    createdAt: workshopValidationRuns.createdAt,
+    startedAt: workshopValidationRuns.startedAt,
+    completedAt: workshopValidationRuns.completedAt,
+    updatedAt: workshopValidationRuns.updatedAt,
+    selectionRank: sql<number>`row_number() over (
+      partition by ${workshopValidationRuns.draftId}
+      order by ${workshopValidationRuns.createdAt} desc,
+        ${workshopValidationRuns.validationRunId} desc
+    )`.as('validation_selection_rank'),
+  }).from(workshopValidationRuns).as('authoring_latest_validation_runs');
+}
+
+function latestReleaseSubquery(transaction: WorkshopDatabaseTransaction) {
+  return transaction.select({
+    releaseId: workshopPackageReleases.releaseId,
+    packageRecordId: workshopPackageReleases.packageRecordId,
+    version: workshopPackageReleases.version,
+    publishedAt: workshopPackageReleases.publishedAt,
+    semverRank: sql<number>`row_number() over (
+      partition by ${workshopPackageReleases.packageRecordId}
+      order by
+        split_part(${workshopPackageReleases.version}, '.', 1)::numeric desc,
+        split_part(${workshopPackageReleases.version}, '.', 2)::numeric desc,
+        split_part(${workshopPackageReleases.version}, '.', 3)::numeric desc
+    )`.as('semver_rank'),
+  }).from(workshopPackageReleases).as('authoring_latest_releases');
+}
+
+function latestAttemptSubquery(transaction: WorkshopDatabaseTransaction) {
+  return transaction.select({
+    releasePublicationId: workshopPublicationAttempts.releasePublicationId,
+    status: workshopPublicationAttempts.status,
+    failureEnvelope: workshopPublicationAttempts.failureEnvelope,
+    failureHash: workshopPublicationAttempts.failureHash,
+    selectionRank: sql<number>`row_number() over (
+      partition by ${workshopPublicationAttempts.releasePublicationId}
+      order by ${workshopPublicationAttempts.createdAt} desc,
+        ${workshopPublicationAttempts.attemptId} desc
+    )`.as('attempt_selection_rank'),
+  }).from(workshopPublicationAttempts).as('authoring_latest_publication_attempts');
+}
+
+function decodeDraft(row: Readonly<{
+  contentEnvelope: unknown;
+  contentHash: string;
+  payloadBytes: number;
+}>): AuthoringDraftDataV1 {
+  try {
+    return decodeAuthoringDraftFromStorage(row.contentEnvelope, {
+      contentHash: row.contentHash,
+      payloadBytes: row.payloadBytes,
+    }).data;
+  } catch {
+    return integrityFailure('The persisted Workshop Draft is not canonical and current-readable');
+  }
+}
+
+function releaseDescriptor(
+  releaseId: string | null,
+  version: string | null,
+  publishedAt: Date | null,
+) {
+  if (releaseId === null && version === null && publishedAt === null) return null;
+  if (!releaseId || !version || !publishedAt) {
+    return integrityFailure('Workshop release descriptor lineage is incomplete');
+  }
+  return { releaseId, version, publishedAt: publishedAt.toISOString() };
+}
+
+function maximumTimestamp(...values: readonly (Date | null | undefined)[]): string {
+  const dates = values.filter((value): value is Date => value instanceof Date);
+  if (dates.length === 0) return integrityFailure('Workshop read model has no change timestamp');
+  return new Date(Math.max(...dates.map((value) => value.getTime()))).toISOString();
+}
+
+function assertDraftFreezeByWorkflow(
+  workflowStatus: WorkItemStatus,
+  frozenAt: Date | null,
+): void {
+  if ((workflowStatus === 'draft') !== (frozenAt === null)) {
+    return integrityFailure('Workshop Draft freeze state does not match its workflow');
+  }
+}
+
+type CurrentValidationIdentity = Readonly<{
+  rulesetVersion: string;
+  rulesetManifestHash: string;
+  catalogHash: string;
+}>;
+
+function decodeValidation(
+  row: EditorContextRow,
+  draft: AuthoringDraftDataV1,
+  current: CurrentValidationIdentity | null,
+): LoadedEditorContext['validation'] {
+  if (row.validationRunId === null) return null;
+  const purpose = row.workflowStatus === 'draft' ? 'draft_gate' : 'submission_evidence';
+  if (purpose === 'draft_gate' && !current) {
+    return integrityFailure('Current Workshop validation identity is missing');
+  }
+  if (
+    !row.validationSnapshotId
+    || row.validationRevision === null
+    || !row.validationRulesetVersion
+    || !row.validationRulesetManifestHash
+    || !row.validationSnapshotHash
+    || !row.validationStatus
+    || !row.validationCreatedAt
+    || !row.persistedSnapshotHash
+    || !row.persistedSnapshotSourceDraftHash
+    || row.snapshotPayloadBytes === null
+  ) {
+    return integrityFailure('Workshop validation identity is incomplete');
+  }
+
+  let snapshot;
+  try {
+    snapshot = decodeValidationSnapshot(row.snapshotEnvelope, {
+      snapshotHash: row.persistedSnapshotHash,
+      payloadBytes: row.snapshotPayloadBytes,
+    }).envelope.data;
+  } catch {
+    return integrityFailure('Workshop validation snapshot is not canonical and current-readable');
+  }
+  if (
+    row.persistedSnapshotHash !== row.validationSnapshotHash
+    || snapshot.packageRecordId !== row.packageRecordId
+    || snapshot.packageId !== row.packageId
+    || snapshot.packageType !== row.packageType
+    || snapshot.workItemId !== row.workItemId
+    || snapshot.draftId !== row.draftId
+    || snapshot.revision !== row.validationRevision
+    || snapshot.sourceDraftHash !== row.persistedSnapshotSourceDraftHash
+    || snapshot.revision > row.revision
+    || (
+      snapshot.revision === row.revision
+      && snapshot.sourceDraftHash !== row.contentHash
+    )
+    || snapshot.baseRelease?.releaseId !== (row.baseReleaseId ?? undefined)
+    || snapshot.baseRelease?.version !== (row.baseReleaseVersion ?? undefined)
+  ) {
+    return integrityFailure('Workshop validation snapshot does not match its relational lineage');
+  }
+
+  const staleReasons: Array<
+    'revision_changed' | 'ruleset_changed' | 'catalog_changed' | 'workflow_not_editable'
+  > = [];
+  if (purpose === 'draft_gate') {
+    if (!current) return integrityFailure('Current Workshop validation identity is missing');
+    if (row.validationRevision !== row.revision) staleReasons.push('revision_changed');
+    if (
+      row.validationRulesetVersion !== current.rulesetVersion
+      || row.validationRulesetManifestHash !== current.rulesetManifestHash
+    ) {
+      staleReasons.push('ruleset_changed');
+    }
+    if (snapshot.catalogHash !== current.catalogHash) staleReasons.push('catalog_changed');
+    if (row.deletedAt !== null) staleReasons.push('workflow_not_editable');
+  }
+  const isStale = staleReasons.length > 0;
+  const identity = {
+    purpose,
+    validationRunId: row.validationRunId,
+    revision: row.validationRevision,
+    rulesetVersion: row.validationRulesetVersion,
+    matchesDraftRevision: row.validationRevision === row.revision,
+    staleReasons,
+    isStale,
+    queuedAt: row.validationCreatedAt.toISOString(),
+  } as const;
+
+  if (purpose === 'submission_evidence' && row.validationStatus !== 'completed') {
+    return integrityFailure('Workshop submission is not bound to a completed validation report');
+  }
+
+  if (row.validationStatus === 'queued') {
+    if (row.validationReportEnvelope !== null || row.validationStartedAt !== null) {
+      return integrityFailure('Queued Workshop validation carries terminal data');
+    }
+    return { model: { ...identity, status: 'queued', canSubmit: false }, report: null };
+  }
+  if (!row.validationStartedAt) {
+    return integrityFailure('Started Workshop validation has no start timestamp');
+  }
+  if (row.validationStatus === 'running') {
+    if (row.validationReportEnvelope !== null || row.validationCompletedAt !== null) {
+      return integrityFailure('Running Workshop validation carries terminal data');
+    }
+    return {
+      model: {
+        ...identity,
+        status: 'running',
+        startedAt: row.validationStartedAt.toISOString(),
+        canSubmit: false,
+      },
+      report: null,
+    };
+  }
+  if (
+    row.validationReportEnvelope === null
+    || !row.validationReportHash
+    || !row.validationCompletedAt
+  ) {
+    return integrityFailure('Terminal Workshop validation report is incomplete');
+  }
+
+  let report: ValidationExecutionReportDataV1;
+  try {
+    report = decodeValidationExecutionReport(
+      row.validationReportEnvelope,
+      row.validationReportHash,
+    ).envelope.data;
+  } catch (error) {
+    if (error instanceof WorkshopAuthoringReadModelError) throw error;
+    return integrityFailure('Workshop validation report is not current-readable');
+  }
+  if (
+    report.status !== row.validationStatus
+    || report.validationRunId !== row.validationRunId
+    || report.snapshotId !== row.validationSnapshotId
+    || report.draftId !== row.draftId
+    || report.revision !== row.validationRevision
+    || report.snapshotHash !== row.validationSnapshotHash
+    || report.rulesetVersion !== row.validationRulesetVersion
+    || report.rulesetManifestHash !== row.validationRulesetManifestHash
+    || report.sourceDraftHash !== snapshot.sourceDraftHash
+    || report.catalogHash !== snapshot.catalogHash
+  ) {
+    return integrityFailure('Workshop validation report does not match its run lineage');
+  }
+
+  if (report.status === 'failed') {
+    return {
+      model: {
+        ...identity,
+        status: 'failed',
+        startedAt: row.validationStartedAt.toISOString(),
+        failedAt: row.validationCompletedAt.toISOString(),
+        failure: report.failure,
+        canSubmit: false,
+      },
+      report,
+    };
+  }
+  if (
+    row.validationErrorCount !== report.summary.errorCount
+    || row.validationWarningCount !== report.summary.warningCount
+    || row.validationInfoCount !== report.summary.infoCount
+  ) {
+    return integrityFailure('Workshop validation finding counts do not match the report');
+  }
+  if (purpose === 'submission_evidence' && report.summary.gate !== 'passed') {
+    return integrityFailure('Workshop submission is not bound to a passing validation report');
+  }
+  // Keeping the decoded Draft live here makes the integrity dependency explicit:
+  // no report reaches a browser unless the source Draft also decoded successfully.
+  void draft;
+  return {
+    model: {
+      ...identity,
+      status: 'completed',
+      startedAt: row.validationStartedAt.toISOString(),
+      completedAt: row.validationCompletedAt.toISOString(),
+      summary: report.summary,
+      canSubmit: purpose === 'draft_gate' && report.summary.gate === 'passed' && !isStale,
+    },
+    report,
+  };
+}
+
+type RejectionEvidence = Readonly<{
+  submissionId: string | null;
+  decisionId: string | null;
+  outcome: 'approved' | 'rejected' | null;
+  detailsEnvelope: unknown;
+  detailsHash: string | null;
+  decidedAt: Date | null;
+}>;
+
+function decodeRejection(evidence: RejectionEvidence) {
+  if (
+    !evidence.submissionId
+    || !evidence.decisionId
+    || evidence.outcome !== 'rejected'
+    || evidence.detailsEnvelope === null
+    || !evidence.detailsHash
+    || !evidence.decidedAt
+  ) {
+    return integrityFailure('Workshop rejection lineage is incomplete');
+  }
+  try {
+    if (
+      sha256CanonicalJson(evidence.detailsEnvelope).sha256
+      !== evidence.detailsHash
+    ) {
+      return integrityFailure('Workshop review decision hash does not match');
+    }
+    const details = reviewDecisionDetailsCodec.decode(evidence.detailsEnvelope).data;
+    if (details.outcome !== 'rejected') {
+      return integrityFailure('Workshop rejection details do not match the decision');
+    }
+    return {
+      reason: details.reason,
+      feedback: details.feedback,
+    };
+  } catch (error) {
+    if (error instanceof WorkshopAuthoringReadModelError) throw error;
+    return integrityFailure('Workshop review decision is not current-readable');
+  }
+}
+
+function projectRejection(row: EditorContextRow) {
+  if (row.revisedFromSubmissionId) {
+    if (row.revisedSubmissionId !== row.revisedFromSubmissionId) {
+      return integrityFailure('Workshop revision source submission is missing');
+    }
+    return decodeRejection({
+      submissionId: row.revisedSubmissionId,
+      decisionId: row.revisedDecisionId,
+      outcome: row.revisedDecisionOutcome,
+      detailsEnvelope: row.revisedDecisionDetailsEnvelope,
+      detailsHash: row.revisedDecisionDetailsHash,
+      decidedAt: row.revisedDecidedAt,
+    });
+  }
+  if (row.decisionId === null && row.decisionOutcome === null) return null;
+  if (row.decisionOutcome !== 'rejected') return null;
+  return decodeRejection({
+    submissionId: row.submissionId,
+    decisionId: row.decisionId,
+    outcome: row.decisionOutcome,
+    detailsEnvelope: row.decisionDetailsEnvelope,
+    detailsHash: row.decisionDetailsHash,
+    decidedAt: row.decidedAt,
+  });
+}
+
+function projectPublication(row: EditorContextRow) {
+  if (row.releasePublicationId === null) return null;
+  if (
+    !row.publicationVersion
+    || !row.publicationStatus
+    || !row.publicationCreatedAt
+    || !row.publicationUpdatedAt
+  ) {
+    return integrityFailure('Workshop publication lineage is incomplete');
+  }
+  let failure = null;
+  if (row.publicationStatus === 'failed') {
+    if (
+      row.attemptStatus !== 'failed'
+      || row.attemptFailureEnvelope === null
+      || !row.attemptFailureHash
+    ) {
+      return integrityFailure('Failed Workshop publication has no safe failure record');
+    }
+    try {
+      if (
+        sha256CanonicalJson(row.attemptFailureEnvelope).sha256
+        !== row.attemptFailureHash
+      ) {
+        return integrityFailure('Workshop publication failure hash does not match');
+      }
+      failure = publicationFailureCodec.decode(row.attemptFailureEnvelope).data;
+    } catch (error) {
+      if (error instanceof WorkshopAuthoringReadModelError) throw error;
+      return integrityFailure('Workshop publication failure is not current-readable');
+    }
+  } else if (row.attemptFailureEnvelope !== null || row.attemptFailureHash !== null) {
+    return integrityFailure('Active Workshop publication exposes a stale failure');
+  }
+  return {
+    releasePublicationId: row.releasePublicationId,
+    version: row.publicationVersion,
+    status: row.publicationStatus,
+    failure,
+    createdAt: row.publicationCreatedAt.toISOString(),
+    updatedAt: row.publicationUpdatedAt.toISOString(),
+  };
+}
+
+function assertApprovedDecision(row: EditorContextRow): void {
+  if (
+    !row.submissionId
+    || !row.decisionId
+    || row.decisionOutcome !== 'approved'
+    || row.decisionDetailsEnvelope === null
+    || !row.decisionDetailsHash
+    || !row.decidedAt
+  ) {
+    return integrityFailure('Approved Workshop decision lineage is incomplete');
+  }
+  try {
+    if (
+      sha256CanonicalJson(row.decisionDetailsEnvelope).sha256
+      !== row.decisionDetailsHash
+      || reviewDecisionDetailsCodec.decode(row.decisionDetailsEnvelope).data.outcome
+        !== 'approved'
+    ) {
+      return integrityFailure('Approved Workshop decision details do not match');
+    }
+  } catch (error) {
+    if (error instanceof WorkshopAuthoringReadModelError) throw error;
+    return integrityFailure('Approved Workshop decision is not current-readable');
+  }
+}
+
+function assertEditorLineageByStatus(row: EditorContextRow): void {
+  const hasSubmission = row.submissionId !== null;
+  const hasDecision = row.decisionId !== null || row.decisionOutcome !== null;
+  const hasPublication = row.releasePublicationId !== null;
+
+  if (row.workflowStatus === 'draft') {
+    if (hasSubmission || hasDecision || hasPublication) {
+      return integrityFailure('Editable Workshop workflow carries terminal evidence');
+    }
+    return;
+  }
+  if (!hasSubmission) {
+    return integrityFailure('Non-draft Workshop workflow has no submission');
+  }
+  if (
+    row.workflowStatus === 'submitted'
+    || row.workflowStatus === 'awaiting_review'
+  ) {
+    if (hasDecision || hasPublication) {
+      return integrityFailure('Pending Workshop review carries a decision');
+    }
+    return;
+  }
+  if (row.workflowStatus === 'rejected') {
+    if (row.decisionOutcome !== 'rejected' || hasPublication) {
+      return integrityFailure('Rejected Workshop workflow lineage is inconsistent');
+    }
+    void projectRejection(row);
+    return;
+  }
+
+  assertApprovedDecision(row);
+  const expectedPublicationStatus = {
+    approved: 'pending',
+    publishing: 'running',
+    publish_failed: 'failed',
+    published: 'succeeded',
+  }[row.workflowStatus];
+  if (!hasPublication || row.publicationStatus !== expectedPublicationStatus) {
+    return integrityFailure('Approved Workshop publication state is inconsistent');
+  }
+}
+
+async function loadDraftContext(
+  transaction: WorkshopDatabaseTransaction,
+  actor: WorkshopActor,
+  draftId: string,
+): Promise<LoadedDraftContext | null> {
+  const activeWorkflow = alias(
+    workshopPackageVersionWorkflows,
+    'authoring_active_workflow',
+  );
+  const baseRelease = alias(workshopPackageReleases, 'authoring_base_release');
+  const workItemRelease = alias(workshopPackageReleases, 'authoring_work_item_release');
+  const latestRelease = latestReleaseSubquery(transaction);
+
+  const [row] = await transaction.select({
+    packageRecordId: workshopPackages.packageRecordId,
+    packageId: workshopPackages.packageId,
+    packageType: workshopPackages.type,
+    slug: workshopPackages.slug,
+    ownerProfileId: workshopPackages.ownerProfileId,
+    firstPublishedAt: workshopPackages.firstPublishedAt,
+    deletedAt: workshopPackages.deletedAt,
+    workItemId: workshopPackageVersionWorkflows.workItemId,
+    workflowStatus: workshopPackageVersionWorkflows.status,
+    baseReleaseId: workshopPackageVersionWorkflows.baseReleaseId,
+    revisedFromSubmissionId: workshopPackageVersionWorkflows.revisedFromSubmissionId,
+    workflowCompletedAt: workshopPackageVersionWorkflows.completedAt,
+    activeWorkItemId: activeWorkflow.workItemId,
+    draftId: workshopAuthoringDrafts.draftId,
+    revision: workshopAuthoringDrafts.revision,
+    contentEnvelope: workshopAuthoringDrafts.contentEnvelope,
+    contentHash: workshopAuthoringDrafts.contentHash,
+    payloadBytes: workshopAuthoringDrafts.payloadBytes,
+    frozenAt: workshopAuthoringDrafts.frozenAt,
+    draftUpdatedAt: workshopAuthoringDrafts.updatedAt,
+    baseReleaseVersion: baseRelease.version,
+    baseReleasePublishedAt: baseRelease.publishedAt,
+    latestReleaseId: latestRelease.releaseId,
+    latestReleaseVersion: latestRelease.version,
+    latestReleasePublishedAt: latestRelease.publishedAt,
+    workItemReleaseId: workItemRelease.releaseId,
+    submissionId: workshopSubmissions.submissionId,
+    submissionDraftId: workshopSubmissions.draftId,
+    submissionRevision: workshopSubmissions.revision,
+    submissionSnapshotId: workshopSubmissions.snapshotId,
+    submissionSnapshotHash: workshopSubmissions.snapshotHash,
+    submissionValidationRunId: workshopSubmissions.validationRunId,
+    submissionRulesetVersion: workshopSubmissions.rulesetVersion,
+    submissionRulesetManifestHash: workshopSubmissions.rulesetManifestHash,
+    submissionReportHash: workshopSubmissions.reportHash,
+    submissionVersion: workshopSubmissions.version,
+    submittedAt: workshopSubmissions.submittedAt,
+  }).from(workshopAuthoringDrafts).innerJoin(
+    workshopPackageVersionWorkflows,
+    eq(
+      workshopPackageVersionWorkflows.workItemId,
+      workshopAuthoringDrafts.workItemId,
+    ),
+  ).innerJoin(
+    workshopPackages,
+    eq(
+      workshopPackages.packageRecordId,
+      workshopPackageVersionWorkflows.packageRecordId,
+    ),
+  ).leftJoin(
+    activeWorkflow,
+    and(
+      eq(activeWorkflow.packageRecordId, workshopPackages.packageRecordId),
+      isNull(activeWorkflow.completedAt),
+    ),
+  ).leftJoin(
+    baseRelease,
+    and(
+      eq(baseRelease.packageRecordId, workshopPackages.packageRecordId),
+      eq(baseRelease.releaseId, workshopPackageVersionWorkflows.baseReleaseId),
+    ),
+  ).leftJoin(
+    latestRelease,
+    and(
+      eq(latestRelease.packageRecordId, workshopPackages.packageRecordId),
+      eq(latestRelease.semverRank, 1),
+    ),
+  ).leftJoin(
+    workItemRelease,
+    and(
+      eq(workItemRelease.packageRecordId, workshopPackages.packageRecordId),
+      eq(workItemRelease.workItemId, workshopPackageVersionWorkflows.workItemId),
+    ),
+  ).leftJoin(
+    workshopSubmissions,
+    eq(workshopSubmissions.workItemId, workshopPackageVersionWorkflows.workItemId),
+  ).where(and(
+    eq(workshopAuthoringDrafts.draftId, draftId),
+    packageAccessCondition(actor),
+  )).limit(1);
+
+  if (!row) return null;
+  const typedRow = row as DraftContextRow;
+  if (
+    !typedRow.packageId
+    || !canReadPackage(
+      actor,
+      typedRow.packageType,
+      typedRow.ownerProfileId,
+    )
+  ) {
+    return null;
+  }
+  if (
+    typedRow.baseReleaseId !== null
+    && (!typedRow.baseReleaseVersion || !typedRow.baseReleasePublishedAt)
+  ) {
+    return integrityFailure('Workshop Draft base release is missing');
+  }
+  assertDraftFreezeByWorkflow(typedRow.workflowStatus, typedRow.frozenAt);
+  if (
+    typedRow.workflowStatus === 'published'
+    && typedRow.workItemReleaseId === null
+  ) {
+    return integrityFailure('Published Workshop workflow has no release');
+  }
+  if (
+    typedRow.workflowStatus !== 'published'
+    && typedRow.workItemReleaseId !== null
+  ) {
+    return integrityFailure('Non-published Workshop workflow has a release');
+  }
+  const draft = decodeDraft(typedRow);
+  return {
+    actor,
+    row: typedRow,
+    draft,
+  };
+}
+
+async function loadEditorEvidence(
+  transaction: WorkshopDatabaseTransaction,
+  context: LoadedDraftContext,
+): Promise<EditorEvidenceRow> {
+  const revisedSubmission = alias(workshopSubmissions, 'authoring_revised_submission');
+  const revisedDecision = alias(workshopReviewDecisions, 'authoring_revised_decision');
+  const latestValidation = latestValidationSubquery(transaction);
+  const latestAttempt = latestAttemptSubquery(transaction);
+
+  const [row] = await transaction.select({
+    validationRunId: latestValidation.validationRunId,
+    validationSnapshotId: latestValidation.snapshotId,
+    validationRevision: latestValidation.revision,
+    validationRulesetVersion: latestValidation.rulesetVersion,
+    validationRulesetManifestHash: latestValidation.rulesetManifestHash,
+    validationSnapshotHash: latestValidation.snapshotHash,
+    validationStatus: latestValidation.status,
+    validationReportEnvelope: latestValidation.reportEnvelope,
+    validationReportHash: latestValidation.reportHash,
+    validationErrorCount: latestValidation.errorCount,
+    validationWarningCount: latestValidation.warningCount,
+    validationInfoCount: latestValidation.infoCount,
+    validationCreatedAt: latestValidation.createdAt,
+    validationStartedAt: latestValidation.startedAt,
+    validationCompletedAt: latestValidation.completedAt,
+    snapshotEnvelope: workshopValidationSnapshots.contentEnvelope,
+    persistedSnapshotHash: workshopValidationSnapshots.snapshotHash,
+    persistedSnapshotSourceDraftHash: workshopValidationSnapshots.sourceDraftHash,
+    snapshotPayloadBytes: workshopValidationSnapshots.payloadBytes,
+    decisionId: workshopReviewDecisions.decisionId,
+    decisionOutcome: workshopReviewDecisions.outcome,
+    decisionDetailsEnvelope: workshopReviewDecisions.detailsEnvelope,
+    decisionDetailsHash: workshopReviewDecisions.detailsHash,
+    decidedAt: workshopReviewDecisions.decidedAt,
+    revisedSubmissionId: revisedSubmission.submissionId,
+    revisedDecisionId: revisedDecision.decisionId,
+    revisedDecisionOutcome: revisedDecision.outcome,
+    revisedDecisionDetailsEnvelope: revisedDecision.detailsEnvelope,
+    revisedDecisionDetailsHash: revisedDecision.detailsHash,
+    revisedDecidedAt: revisedDecision.decidedAt,
+    releasePublicationId: workshopReleasePublications.releasePublicationId,
+    publicationVersion: workshopReleasePublications.version,
+    publicationStatus: workshopReleasePublications.status,
+    publicationCreatedAt: workshopReleasePublications.createdAt,
+    publicationUpdatedAt: workshopReleasePublications.updatedAt,
+    attemptStatus: latestAttempt.status,
+    attemptFailureEnvelope: latestAttempt.failureEnvelope,
+    attemptFailureHash: latestAttempt.failureHash,
+  }).from(workshopAuthoringDrafts).innerJoin(
+    workshopPackageVersionWorkflows,
+    eq(
+      workshopPackageVersionWorkflows.workItemId,
+      workshopAuthoringDrafts.workItemId,
+    ),
+  ).leftJoin(
+    latestValidation,
+    context.row.submissionValidationRunId
+      ? eq(latestValidation.validationRunId, context.row.submissionValidationRunId)
+      : and(
+          eq(latestValidation.draftId, workshopAuthoringDrafts.draftId),
+          eq(latestValidation.selectionRank, 1),
+        ),
+  ).leftJoin(
+    workshopValidationSnapshots,
+    eq(workshopValidationSnapshots.snapshotId, latestValidation.snapshotId),
+  ).leftJoin(
+    workshopSubmissions,
+    eq(workshopSubmissions.workItemId, workshopPackageVersionWorkflows.workItemId),
+  ).leftJoin(
+    workshopReviewDecisions,
+    eq(workshopReviewDecisions.submissionId, workshopSubmissions.submissionId),
+  ).leftJoin(
+    revisedSubmission,
+    eq(
+      revisedSubmission.submissionId,
+      workshopPackageVersionWorkflows.revisedFromSubmissionId,
+    ),
+  ).leftJoin(
+    revisedDecision,
+    eq(revisedDecision.submissionId, revisedSubmission.submissionId),
+  ).leftJoin(
+    workshopReleasePublications,
+    eq(workshopReleasePublications.submissionId, workshopSubmissions.submissionId),
+  ).leftJoin(
+    latestAttempt,
+    and(
+      eq(
+        latestAttempt.releasePublicationId,
+        workshopReleasePublications.releasePublicationId,
+      ),
+      eq(latestAttempt.selectionRank, 1),
+    ),
+  ).where(and(
+    eq(workshopAuthoringDrafts.draftId, context.row.draftId),
+    eq(workshopPackageVersionWorkflows.workItemId, context.row.workItemId),
+  )).limit(1);
+
+  if (!row) return integrityFailure('Workshop editor evidence source is missing');
+  return row as EditorEvidenceRow;
+}
+
+async function loadEditorContext(
+  transaction: WorkshopDatabaseTransaction,
+  actor: WorkshopActor,
+  draftId: string,
+  validationCatalog: WorkshopValidationCatalogPort<WorkshopDatabaseTransaction>,
+): Promise<LoadedEditorContext | null> {
+  const context = await loadDraftContext(transaction, actor, draftId);
+  if (!context) return null;
+  const evidence = await loadEditorEvidence(transaction, context);
+  const row: EditorContextRow = { ...context.row, ...evidence };
+  assertEditorLineageByStatus(row);
+  if (
+    row.submissionId !== null
+    && (
+      row.validationRunId !== row.submissionValidationRunId
+      || row.validationSnapshotId !== row.submissionSnapshotId
+      || row.validationRevision !== row.submissionRevision
+      || row.validationSnapshotHash !== row.submissionSnapshotHash
+      || row.validationRulesetVersion !== row.submissionRulesetVersion
+      || row.validationRulesetManifestHash !== row.submissionRulesetManifestHash
+      || row.validationReportHash !== row.submissionReportHash
+      || row.submissionDraftId !== row.draftId
+      || row.submissionRevision !== row.revision
+    )
+  ) {
+    return integrityFailure('Workshop submission validation evidence does not match its bound run');
+  }
+  const currentValidation = row.workflowStatus === 'draft' && row.validationRunId
+    ? {
+        rulesetVersion: activeWorkshopValidationRuleset.descriptor.rulesetVersion,
+        rulesetManifestHash: activeWorkshopValidationRuleset.descriptor.manifestHash,
+        catalogHash: (await validationCatalog.readCurrent(transaction)).catalogHash,
+      }
+    : null;
+  return {
+    ...context,
+    row,
+    validation: decodeValidation(row, context.draft, currentValidation),
+  };
+}
+
+function dashboardStage(row: DashboardRow): WorkshopAuthoringDashboardStageV1 {
+  if (row.deletedAt) return 'removed';
+  if (!row.workflowStatus) {
+    return integrityFailure('Workshop package has no version workflow');
+  }
+  if (
+    row.workflowStatus === 'draft'
+    && row.validationRunId
+    && row.validationRevision === row.revision
+    && (row.validationStatus === 'queued' || row.validationStatus === 'running')
+  ) {
+    return 'validating';
+  }
+  return row.workflowStatus;
+}
+
+function dashboardActions(
+  row: DashboardRow,
+  stage: WorkshopAuthoringDashboardStageV1,
+  canMutate: boolean,
+): readonly WorkshopAuthoringDashboardActionV1[] {
+  if (stage === 'removed') {
+    return [];
+  }
+  if (stage === 'draft') {
+    if (!row.draftId) return integrityFailure('Editable Workshop package has no Draft');
+    if (canMutate) return [{ kind: 'edit', draftId: row.draftId }];
+    return row.latestReleaseId ? [{ kind: 'release', releaseId: row.latestReleaseId }] : [];
+  }
+  if (stage === 'validating') {
+    if (!row.validationRunId || !row.draftId) {
+      return integrityFailure('Validating Workshop package has no action target');
+    }
+    return canMutate
+      ? [
+          {
+            kind: 'validation',
+            draftId: row.draftId,
+            validationRunId: row.validationRunId,
+          },
+          { kind: 'edit', draftId: row.draftId },
+        ]
+      : [{
+          kind: 'validation',
+          draftId: row.draftId,
+          validationRunId: row.validationRunId,
+        }];
+  }
+  if (stage === 'submitted' || stage === 'awaiting_review') {
+    if (!row.submissionId || !row.draftId) {
+      return integrityFailure('Submitted Workshop package has no action target');
+    }
+    return [{ kind: 'review', draftId: row.draftId, submissionId: row.submissionId }];
+  }
+  if (stage === 'rejected') {
+    if (!row.submissionId || row.decisionOutcome !== 'rejected') {
+      return integrityFailure('Rejected Workshop package has no rejection');
+    }
+    if (canMutate) return [{ kind: 'revise', submissionId: row.submissionId }];
+    if (!row.draftId) return integrityFailure('Rejected Workshop package has no Draft');
+    return [{
+      kind: 'review',
+      draftId: row.draftId,
+      submissionId: row.submissionId,
+    }];
+  }
+  if (stage === 'approved' || stage === 'publishing' || stage === 'publish_failed') {
+    if (!row.releasePublicationId || !row.draftId) {
+      return integrityFailure('Approved Workshop package has no publication');
+    }
+    return [{
+      kind: 'publication',
+      draftId: row.draftId,
+      releasePublicationId: row.releasePublicationId,
+    }];
+  }
+  if (!row.latestReleaseId) {
+    return integrityFailure('Published Workshop package has no release');
+  }
+  return canMutate
+    ? [
+        { kind: 'release', releaseId: row.latestReleaseId },
+        { kind: 'next_version', packageRecordId: row.packageRecordId },
+      ]
+    : [{ kind: 'release', releaseId: row.latestReleaseId }];
+}
+
+function projectDashboardPackage(
+  row: DashboardRow,
+  actor: WorkshopActor,
+): WorkshopAuthoringDashboardPackageV1 {
+  if (
+    !row.packageId
+    || !row.workItemId
+    || !row.workflowStatus
+    || !row.draftId
+    || row.revision === null
+    || !row.contentHash
+    || row.payloadBytes === null
+    || !row.draftUpdatedAt
+  ) {
+    return integrityFailure('Workshop package card lineage is incomplete');
+  }
+  const draft = decodeDraft({
+    contentEnvelope: row.contentEnvelope,
+    contentHash: row.contentHash,
+    payloadBytes: row.payloadBytes,
+  });
+  assertDraftFreezeByWorkflow(row.workflowStatus, row.frozenAt);
+  const stage = dashboardStage(row);
+  const latestRelease = releaseDescriptor(
+    row.latestReleaseId,
+    row.latestReleaseVersion,
+    row.latestReleasePublishedAt,
+  );
+  if ((row.firstPublishedAt === null) !== (latestRelease === null)) {
+    return integrityFailure('Workshop package publication marker does not match its releases');
+  }
+  if (row.deletedAt !== null && latestRelease === null) {
+    return integrityFailure('Removed Workshop package has no published release');
+  }
+  if (
+    (row.workflowStatus === 'published')
+    !== (row.workItemReleaseId !== null)
+  ) {
+    return integrityFailure('Workshop package workflow release lineage is inconsistent');
+  }
+  if (
+    row.workflowStatus === 'published'
+    && row.workItemReleaseId !== row.latestReleaseId
+  ) {
+    return integrityFailure('Published Workshop package card release lineage is incomplete');
+  }
+  const canMutate = canMutatePackage(actor, row.packageType);
+  return {
+    packageRecordId: row.packageRecordId,
+    packageId: row.packageId,
+    packageType: row.packageType,
+    createdByProfileId: row.packageType === 'dlc' ? row.createdByProfileId : null,
+    slug: row.slug,
+    displayName: draft.displayName,
+    stage,
+    version: draft.version || row.submissionVersion || latestRelease?.version || null,
+    isReadOnly: !canMutate || (stage !== 'draft' && stage !== 'validating'),
+    removedAt: row.deletedAt?.toISOString() ?? null,
+    latestRelease,
+    actions: [...dashboardActions(row, stage, canMutate)],
+    lastChangedAt: maximumTimestamp(
+      row.packageCreatedAt,
+      row.packageUpdatedAt,
+      row.workflowUpdatedAt,
+      row.workflowCompletedAt,
+      row.draftUpdatedAt,
+      row.validationCreatedAt,
+      row.validationStartedAt,
+      row.validationCompletedAt,
+      row.validationUpdatedAt,
+      row.submittedAt,
+      row.decidedAt,
+      row.publicationUpdatedAt,
+      row.latestReleasePublishedAt,
+      row.deletedAt,
+    ),
+  };
+}
+
+async function readDashboard(
+  transaction: WorkshopDatabaseTransaction,
+  actor: WorkshopActor,
+) {
+  const selectedWorkflow = latestWorkflowSubquery(transaction);
+  const latestValidation = latestValidationSubquery(transaction);
+  const latestRelease = latestReleaseSubquery(transaction);
+  const workItemRelease = alias(
+    workshopPackageReleases,
+    'authoring_dashboard_work_item_release',
+  );
+
+  const [[usage], rows] = await Promise.all([
+    transaction.select({
+      mutableDraftBytes: workshopProfileUsage.mutableDraftBytes,
+      privateBlobBytes: workshopProfileUsage.privateBlobBytes,
+      privateBlobReservedBytes: workshopProfileUsage.privateBlobReservedBytes,
+    }).from(workshopProfileUsage).where(eq(
+      workshopProfileUsage.profileId,
+      actor.profileId,
+    )).limit(1),
+    transaction.select({
+      packageRecordId: workshopPackages.packageRecordId,
+      packageId: workshopPackages.packageId,
+      packageType: workshopPackages.type,
+      createdByProfileId: workshopPackages.createdByProfileId,
+      slug: workshopPackages.slug,
+      ownerProfileId: workshopPackages.ownerProfileId,
+      firstPublishedAt: workshopPackages.firstPublishedAt,
+      deletedAt: workshopPackages.deletedAt,
+      packageCreatedAt: workshopPackages.createdAt,
+      packageUpdatedAt: workshopPackages.updatedAt,
+      workItemId: selectedWorkflow.workItemId,
+      workflowStatus: selectedWorkflow.status,
+      workflowUpdatedAt: selectedWorkflow.updatedAt,
+      workflowCompletedAt: selectedWorkflow.completedAt,
+      draftId: workshopAuthoringDrafts.draftId,
+      revision: workshopAuthoringDrafts.revision,
+      contentEnvelope: workshopAuthoringDrafts.contentEnvelope,
+      contentHash: workshopAuthoringDrafts.contentHash,
+      payloadBytes: workshopAuthoringDrafts.payloadBytes,
+      frozenAt: workshopAuthoringDrafts.frozenAt,
+      draftUpdatedAt: workshopAuthoringDrafts.updatedAt,
+      validationRunId: latestValidation.validationRunId,
+      validationRevision: latestValidation.revision,
+      validationStatus: latestValidation.status,
+      validationCreatedAt: latestValidation.createdAt,
+      validationStartedAt: latestValidation.startedAt,
+      validationCompletedAt: latestValidation.completedAt,
+      validationUpdatedAt: latestValidation.updatedAt,
+      submissionId: workshopSubmissions.submissionId,
+      submissionVersion: workshopSubmissions.version,
+      submittedAt: workshopSubmissions.submittedAt,
+      decisionOutcome: workshopReviewDecisions.outcome,
+      decidedAt: workshopReviewDecisions.decidedAt,
+      releasePublicationId: workshopReleasePublications.releasePublicationId,
+      publicationUpdatedAt: workshopReleasePublications.updatedAt,
+      workItemReleaseId: workItemRelease.releaseId,
+      latestReleaseId: latestRelease.releaseId,
+      latestReleaseVersion: latestRelease.version,
+      latestReleasePublishedAt: latestRelease.publishedAt,
+    }).from(workshopPackages).leftJoin(
+      selectedWorkflow,
+      and(
+        eq(selectedWorkflow.packageRecordId, workshopPackages.packageRecordId),
+        eq(selectedWorkflow.selectionRank, 1),
+      ),
+    ).leftJoin(
+      workshopAuthoringDrafts,
+      eq(workshopAuthoringDrafts.workItemId, selectedWorkflow.workItemId),
+    ).leftJoin(
+      latestValidation,
+      and(
+        eq(latestValidation.draftId, workshopAuthoringDrafts.draftId),
+        eq(latestValidation.selectionRank, 1),
+      ),
+    ).leftJoin(
+      workshopSubmissions,
+      eq(workshopSubmissions.workItemId, selectedWorkflow.workItemId),
+    ).leftJoin(
+      workshopReviewDecisions,
+      eq(workshopReviewDecisions.submissionId, workshopSubmissions.submissionId),
+    ).leftJoin(
+      workshopReleasePublications,
+      eq(workshopReleasePublications.submissionId, workshopSubmissions.submissionId),
+    ).leftJoin(
+      workItemRelease,
+      and(
+        eq(workItemRelease.packageRecordId, workshopPackages.packageRecordId),
+        eq(workItemRelease.workItemId, selectedWorkflow.workItemId),
+      ),
+    ).leftJoin(
+      latestRelease,
+      and(
+        eq(latestRelease.packageRecordId, workshopPackages.packageRecordId),
+        eq(latestRelease.semverRank, 1),
+      ),
+    ).where(packageAccessCondition(actor)).orderBy(
+      desc(workshopPackages.updatedAt),
+      asc(workshopPackages.packageId),
+    ),
+  ]);
+
+  if (!usage) return integrityFailure('Workshop profile usage ledger is missing');
+  const typedRows = rows as readonly DashboardRow[];
+  const packages = typedRows.map((row) => projectDashboardPackage(row, actor)).sort((left, right) => (
+    right.lastChangedAt.localeCompare(left.lastChangedAt)
+      || left.packageId.localeCompare(right.packageId)
+  ));
+  const privateBlobUsedBytes = usage.privateBlobBytes + usage.privateBlobReservedBytes;
+  return boundedResponse('Dashboard', workshopAuthoringDashboardSchemaV1.parse({
+    permissions: {
+      canCreateMod: hasWorkshopCapability(actor, 'create_mod'),
+      canCreateDlc: hasWorkshopCapability(actor, 'manage_dlc'),
+    },
+    usage: {
+      mutableDraftBytes: usage.mutableDraftBytes,
+      mutableDraftQuotaBytes: WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES,
+      privateBlobBytes: usage.privateBlobBytes,
+      privateBlobReservedBytes: usage.privateBlobReservedBytes,
+      privateBlobUsedBytes,
+      privateBlobQuotaBytes: WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
+    },
+    counts: {
+      ownedModCount: typedRows.filter(({ packageType }) => packageType === 'mod').length,
+      manageableDlcCount: typedRows.filter(({ packageType }) => packageType === 'dlc').length,
+      mutableDraftCount: typedRows.filter((row) => (
+        row.deletedAt === null
+        && row.workflowStatus === 'draft'
+        && row.frozenAt === null
+      )).length,
+      pendingReviewCount: typedRows.filter(({ workflowStatus, deletedAt }) => (
+        deletedAt === null
+        && (workflowStatus === 'submitted' || workflowStatus === 'awaiting_review')
+      )).length,
+      publishedPackageCount: typedRows.filter(({ firstPublishedAt }) => (
+        firstPublishedAt !== null
+      )).length,
+    },
+    packages,
+  }));
+}
+
+function editorPermissions(context: LoadedDraftContext) {
+  const { actor, row } = context;
+  const removed = row.deletedAt !== null;
+  const canMutate = canMutatePackage(actor, row.packageType);
+  const editable = !removed
+    && row.workflowStatus === 'draft'
+    && row.frozenAt === null
+    && canMutate;
+  return {
+    canEdit: editable,
+    canValidate: editable,
+    canSubmit: editable && hasWorkshopCapability(
+      actor,
+      row.packageType === 'dlc' ? 'manage_dlc' : 'submit_owned_mod',
+    ),
+    canDeletePackage: canMutate && !removed && row.firstPublishedAt === null,
+    canCreateRejectedRevision: !removed
+      && canMutate
+      && row.workflowStatus === 'rejected'
+      && row.activeWorkItemId === null,
+    canCreateNextVersion: !removed
+      && canMutate
+      && context.row.latestReleaseId !== null
+      && row.activeWorkItemId === null,
+    canViewPrivateAssets: true,
+  };
+}
+
+function submissionDescriptor(row: EditorContextRow) {
+  if (row.submissionId === null) return null;
+  if (!row.submissionVersion || !row.submittedAt) {
+    return integrityFailure('Workshop submission descriptor is incomplete');
+  }
+  return {
+    submissionId: row.submissionId,
+    version: row.submissionVersion,
+    submittedAt: row.submittedAt.toISOString(),
+  };
+}
+
+function readEditorShell(context: LoadedEditorContext) {
+  const { row, draft } = context;
+  if (!row.packageId) return integrityFailure('Workshop package ID is missing');
+  return boundedResponse('editor shell', workshopAuthoringEditorReadModelSchemaV1.parse({
+    package: {
+      packageRecordId: row.packageRecordId,
+      packageId: row.packageId,
+      packageType: row.packageType,
+      slug: row.slug,
+      removedAt: row.deletedAt?.toISOString() ?? null,
+    },
+    workflowStatus: row.workflowStatus,
+    draft: {
+      draftId: row.draftId,
+      revision: row.revision,
+      frozen: row.frozenAt !== null,
+      updatedAt: row.draftUpdatedAt.toISOString(),
+    },
+    contentSummary: {
+      dependencyCount: Object.keys(draft.dependencies).length,
+      conflictCount: Object.keys(draft.conflicts).length,
+      entryCount: Object.keys(draft.entries).length,
+      assetCount: Object.keys(draft.assets).length,
+      styleCount: Object.keys(draft.styles).length,
+      hasReadme: draft.readme !== null,
+    },
+    baseRelease: releaseDescriptor(
+      row.baseReleaseId,
+      row.baseReleaseVersion,
+      row.baseReleasePublishedAt,
+    ),
+    latestRelease: releaseDescriptor(
+      row.latestReleaseId,
+      row.latestReleaseVersion,
+      row.latestReleasePublishedAt,
+    ),
+    validation: context.validation?.model ?? null,
+    submission: submissionDescriptor(row),
+    rejection: projectRejection(row),
+    publication: projectPublication(row),
+    permissions: editorPermissions(context),
+  }));
+}
+
+function entryLabel(entry: DraftEntryV1): string {
+  const label = entry.type === 'character'
+    ? entry.content.displayName
+    : entry.type === 'regex'
+      ? entry.content.scriptName
+      : entry.content.comment || entry.content.keys[0] || 'Untitled Worldbook';
+  return Array.from(label).slice(0, 120).join('');
+}
+
+function orderedEntries(draft: AuthoringDraftDataV1) {
+  return [
+    ...draft.ordering.worldbookOrder,
+    ...draft.ordering.regexOrder,
+  ].map((entryId, order) => {
+    const entry = draft.entries[entryId];
+    if (!entry) return integrityFailure('Workshop Draft ordering references a missing entry');
+    return { entryId, type: entry.type, label: entryLabel(entry), order };
+  });
+}
+
+async function loadContextSection(
+  transaction: WorkshopDatabaseTransaction,
+  actor: WorkshopActor,
+  draftId: string,
+) {
+  return loadDraftContext(transaction, actor, draftId);
+}
+
+async function loadAssetDescriptors(
+  transaction: WorkshopDatabaseTransaction,
+  context: LoadedDraftContext,
+): Promise<readonly WorkshopAuthoringAssetDescriptorV1[]> {
+  const { row, draft } = context;
+  const assets = Object.entries(draft.assets);
+  if (assets.length === 0) return [];
+
+  const privateObjectIds = assets.flatMap(([, asset]) => (
+    asset.source.kind === 'draft_private' ? [asset.source.privateObjectId] : []
+  ));
+  const assetUuids = assets.map(([assetId]) => assetId.slice('asset_'.length));
+  const releaseIds = new Set<string>();
+  if (row.workItemReleaseId) releaseIds.add(row.workItemReleaseId);
+  assets.forEach(([, asset]) => {
+    if (asset.source.kind === 'inherited_release') releaseIds.add(asset.source.releaseId);
+  });
+
+  const privateRows = privateObjectIds.length === 0 ? [] : await transaction.select({
+    privateObjectId: workshopPrivateImageObjects.privateObjectId,
+    packageRecordId: workshopPrivateImageObjects.packageRecordId,
+    state: workshopPrivateImageObjects.state,
+    blobId: workshopPrivateImageObjects.blobId,
+    mimeType: workshopPrivateImageObjects.mimeType,
+    width: workshopPrivateImageObjects.width,
+    height: workshopPrivateImageObjects.height,
+    byteLength: workshopPrivateImageObjects.byteLength,
+    draftAssetId: workshopDraftPrivateImageReferences.assetId,
+    submissionAssetId: workshopSubmissionPrivateImageReferences.assetId,
+  }).from(workshopPrivateImageObjects).leftJoin(
+    workshopDraftPrivateImageReferences,
+    and(
+      eq(
+        workshopDraftPrivateImageReferences.privateObjectId,
+        workshopPrivateImageObjects.privateObjectId,
+      ),
+      eq(workshopDraftPrivateImageReferences.draftId, row.draftId),
+    ),
+  ).leftJoin(
+    workshopSubmissionPrivateImageReferences,
+    and(
+      eq(
+        workshopSubmissionPrivateImageReferences.privateObjectId,
+        workshopPrivateImageObjects.privateObjectId,
+      ),
+      row.submissionId
+        ? eq(workshopSubmissionPrivateImageReferences.submissionId, row.submissionId)
+        : sql`false`,
+    ),
+  ).where(inArray(workshopPrivateImageObjects.privateObjectId, privateObjectIds));
+
+  const releaseRows = releaseIds.size === 0 ? [] : await transaction.select({
+    releaseId: workshopPackageReleaseAssets.releaseId,
+    packageRecordId: workshopPackageReleaseAssets.packageRecordId,
+    assetId: workshopPackageReleaseAssets.assetId,
+    label: workshopPackageReleaseAssets.label,
+    virtualPath: workshopPackageReleaseAssets.virtualPath,
+    blobId: workshopPackageReleaseAssets.blobId,
+    mimeType: workshopPackageReleaseAssets.mimeType,
+    width: workshopPackageReleaseAssets.width,
+    height: workshopPackageReleaseAssets.height,
+    byteLength: workshopPackageReleaseAssets.byteLength,
+  }).from(workshopPackageReleaseAssets).where(and(
+    inArray(workshopPackageReleaseAssets.releaseId, [...releaseIds]),
+    inArray(workshopPackageReleaseAssets.assetId, assetUuids),
+  ));
+
+  const privateById = new Map(privateRows.map((candidate) => [
+    candidate.privateObjectId,
+    candidate,
+  ]));
+  const releaseByAddress = new Map(releaseRows.map((candidate) => [
+    `${candidate.releaseId}:${candidate.assetId}`,
+    candidate,
+  ]));
+
+  return assets.map(([assetId, asset]) => {
+    const assetUuid = assetId.slice('asset_'.length);
+    const published = row.workItemReleaseId
+      ? releaseByAddress.get(`${row.workItemReleaseId}:${assetUuid}`)
+      : undefined;
+    if (published) {
+      if (
+        row.workflowStatus !== 'published'
+        || published.packageRecordId !== row.packageRecordId
+        || published.label !== asset.label
+        || published.virtualPath !== asset.path
+        || published.blobId !== asset.blobId
+        || published.mimeType !== 'image/webp'
+      ) {
+        return integrityFailure('Published Workshop asset does not match its Draft identity');
+      }
+      return {
+        assetId,
+        label: asset.label,
+        path: asset.path,
+        source: 'published_release' as const,
+        mimeType: 'image/webp' as const,
+        width: published.width,
+        height: published.height,
+        byteLength: published.byteLength,
+        previewTarget: {
+          kind: 'draft_asset' as const,
+          draftId: row.draftId,
+          assetId,
+        },
+      };
+    }
+
+    if (asset.source.kind === 'inherited_release') {
+      const inherited = releaseByAddress.get(`${asset.source.releaseId}:${assetUuid}`);
+      if (
+        asset.source.releaseId !== row.baseReleaseId
+        || !inherited
+        || inherited.packageRecordId !== row.packageRecordId
+        || inherited.blobId !== asset.blobId
+        || inherited.mimeType !== 'image/webp'
+      ) {
+        return integrityFailure('Inherited Workshop asset does not match its release source');
+      }
+      return {
+        assetId,
+        label: asset.label,
+        path: asset.path,
+        source: 'inherited_release' as const,
+        mimeType: 'image/webp' as const,
+        width: inherited.width,
+        height: inherited.height,
+        byteLength: inherited.byteLength,
+        previewTarget: {
+          kind: 'draft_asset' as const,
+          draftId: row.draftId,
+          assetId,
+        },
+      };
+    }
+
+    const privateObject = privateById.get(asset.source.privateObjectId);
+    if (
+      !privateObject
+      || privateObject.packageRecordId !== row.packageRecordId
+      || privateObject.state !== 'active'
+      || privateObject.blobId !== asset.blobId
+      || privateObject.mimeType !== 'image/webp'
+      || (
+        privateObject.draftAssetId !== assetUuid
+        && privateObject.submissionAssetId !== assetUuid
+      )
+    ) {
+      return integrityFailure('Private Workshop asset does not match its persisted reference');
+    }
+    return {
+      assetId,
+      label: asset.label,
+      path: asset.path,
+      source: 'draft_private' as const,
+      mimeType: 'image/webp' as const,
+      width: privateObject.width,
+      height: privateObject.height,
+      byteLength: privateObject.byteLength,
+      previewTarget: { kind: 'draft_asset' as const, draftId: row.draftId, assetId },
+    };
+  }).sort((left, right) => left.path.localeCompare(right.path));
+}
+
+export type CreateDrizzleWorkshopAuthoringReadModelOptions = Readonly<{
+  validationCatalog?: WorkshopValidationCatalogPort<WorkshopDatabaseTransaction>;
+}>;
+
+export function createDrizzleWorkshopAuthoringReadModel(
+  options: CreateDrizzleWorkshopAuthoringReadModelOptions = {},
+):
+WorkshopAuthoringReadModel<WorkshopDatabaseTransaction> {
+  const validationCatalog = options.validationCatalog
+    ?? createDrizzleWorkshopValidationCatalogPort();
+  const readModel: WorkshopAuthoringReadModel<WorkshopDatabaseTransaction> = {
+    readDashboard,
+
+    async readEditorShell(transaction, actor, draftId) {
+      const context = await loadEditorContext(
+        transaction,
+        actor,
+        draftId,
+        validationCatalog,
+      );
+      return context ? readEditorShell(context) : null;
+    },
+
+    async readEditorBasic(transaction, actor, draftId) {
+      const context = await loadContextSection(transaction, actor, draftId);
+      if (!context) return null;
+      const basic = {
+        version: context.draft.version,
+        displayName: context.draft.displayName,
+        summary: context.draft.summary,
+      };
+      requireSectionBytes('basic information', basic, WORKSHOP_EDITOR_BASIC_MAX_BYTES);
+      return boundedResponse('basic information', workshopAuthoringEditorBasicSchemaV1.parse({
+        draftId: context.row.draftId,
+        revision: context.row.revision,
+        ...basic,
+        updatedAt: context.row.draftUpdatedAt.toISOString(),
+      }));
+    },
+
+    async readEditorRelations(transaction, actor, draftId) {
+      const context = await loadContextSection(transaction, actor, draftId);
+      if (!context) return null;
+      const relations = {
+        dependencies: context.draft.dependencies,
+        conflicts: context.draft.conflicts,
+      };
+      requireSectionBytes('relations', relations, WORKSHOP_EDITOR_RELATIONS_MAX_BYTES);
+      return boundedResponse('relations', workshopAuthoringEditorRelationsSchemaV1.parse({
+        draftId: context.row.draftId,
+        revision: context.row.revision,
+        ...relations,
+      }));
+    },
+
+    async readEntryList(transaction, actor, draftId) {
+      const context = await loadContextSection(transaction, actor, draftId);
+      if (!context) return null;
+      return boundedResponse('entry list', workshopAuthoringEntryListSchemaV1.parse({
+        draftId: context.row.draftId,
+        revision: context.row.revision,
+        entries: orderedEntries(context.draft),
+      }));
+    },
+
+    async readEntry(transaction, actor, address) {
+      const entryId = entryIdSchema.parse(address.entryId);
+      const context = await loadContextSection(transaction, actor, address.draftId);
+      if (!context) return null;
+      const entry = context.draft.entries[entryId];
+      if (!entry) return null;
+      requireSectionBytes('entry', entry, WORKSHOP_EDITOR_ENTRY_MAX_BYTES);
+      return boundedResponse('entry', workshopAuthoringEntryReadModelSchemaV1.parse({
+        draftId: context.row.draftId,
+        revision: context.row.revision,
+        entryId,
+        entry,
+      }));
+    },
+
+    async readReadme(transaction, actor, draftId) {
+      const context = await loadContextSection(transaction, actor, draftId);
+      if (!context) return null;
+      const byteLength = context.draft.readme === null
+        ? 0
+        : requireTextBytes(
+            'README',
+            context.draft.readme,
+            WORKSHOP_EDITOR_README_MAX_BYTES,
+          );
+      return boundedResponse('README', workshopAuthoringReadmeReadModelSchemaV1.parse({
+        draftId: context.row.draftId,
+        revision: context.row.revision,
+        readme: context.draft.readme,
+        byteLength,
+      }));
+    },
+
+    async readStyleList(transaction, actor, draftId) {
+      const context = await loadContextSection(transaction, actor, draftId);
+      if (!context) return null;
+      return boundedResponse('style list', workshopAuthoringStyleListSchemaV1.parse({
+        draftId: context.row.draftId,
+        revision: context.row.revision,
+        styles: context.draft.ordering.styleOrder.map((path, order) => {
+          const content = context.draft.styles[path];
+          if (content === undefined) {
+            return integrityFailure('Workshop style ordering references a missing file');
+          }
+          return { path, order, byteLength: Buffer.byteLength(content, 'utf8') };
+        }),
+      }));
+    },
+
+    async readStyle(transaction, actor, address) {
+      const path = draftStylePathSchemaV1.parse(address.path);
+      const context = await loadContextSection(transaction, actor, address.draftId);
+      if (!context) return null;
+      const content = context.draft.styles[path];
+      if (content === undefined) return null;
+      const byteLength = requireTextBytes(
+        'CSS file',
+        content,
+        WORKSHOP_EDITOR_STYLE_MAX_BYTES,
+      );
+      return boundedResponse('CSS file', workshopAuthoringStyleReadModelSchemaV1.parse({
+        draftId: context.row.draftId,
+        revision: context.row.revision,
+        path,
+        content,
+        byteLength,
+      }));
+    },
+
+    async readAssets(transaction, actor, draftId) {
+      const context = await loadContextSection(transaction, actor, draftId);
+      if (!context) return null;
+      return boundedResponse('assets', workshopAuthoringAssetsReadModelSchemaV1.parse({
+        draftId: context.row.draftId,
+        revision: context.row.revision,
+        assets: await loadAssetDescriptors(transaction, context),
+      }));
+    },
+
+    async readValidationFindings(transaction, actor, address) {
+      if (!Number.isSafeInteger(address.offset) || address.offset < 0) return null;
+      const context = await loadEditorContext(
+        transaction,
+        actor,
+        address.draftId,
+        validationCatalog,
+      );
+      if (!context) return null;
+      const report = context.validation?.report;
+      if (!report || report.status !== 'completed') return null;
+      const findings = report.findings.slice(
+        address.offset,
+        address.offset + WORKSHOP_EDITOR_VALIDATION_FINDINGS_PAGE_SIZE,
+      );
+      const nextOffset = address.offset + findings.length < report.findings.length
+        ? address.offset + findings.length
+        : null;
+      return boundedResponse(
+        'validation findings',
+        workshopAuthoringValidationFindingsPageSchemaV1.parse({
+          validationRunId: report.validationRunId,
+          findings,
+          total: report.findings.length,
+          nextOffset,
+        }),
+      );
+    },
+  };
+  return Object.freeze(readModel);
+}

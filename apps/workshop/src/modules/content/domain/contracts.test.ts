@@ -17,6 +17,11 @@ import {
   validationLocatorSchemaV1,
   validationReportCodec,
 } from './validation';
+import {
+  WORKSHOP_DISPLAY_LABEL_MAX_LENGTH,
+  WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH,
+  WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
+} from './primitives';
 
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 const runId = '01890d57-02d8-7cc1-98a1-123456789abc';
@@ -136,7 +141,7 @@ function createManifest(): DymodManifestV1 {
 }
 
 describe('authoring draft codec', () => {
-  it('keeps incomplete author input inside a strict versioned structure', () => {
+  it('keeps incomplete author input inside a versioned structure', () => {
     const draft = createDraft();
     expect(authoringDraftCodec.encode(draft)).toEqual({ schemaVersion: 1, data: draft });
     expect(authoringDraftCodec.decodeJson(authoringDraftCodec.encodeJson(draft))).toEqual({
@@ -145,15 +150,22 @@ describe('authoring draft codec', () => {
     });
   });
 
-  it('rejects additive fields and unknown future versions', () => {
-    expect(authoringDraftDataSchemaV1.safeParse({
+  it('strips same-version additions and rejects unknown future versions', () => {
+    expect(authoringDraftDataSchemaV1.parse({
       ...createDraft(),
       arbitrary: true,
-    }).success).toBe(false);
-    expect(authoringDraftCodec.safeDecode({
+    })).toEqual(createDraft());
+    expect(authoringDraftCodec.decode({
       ...authoringDraftCodec.encode(createDraft()),
       arbitrary: true,
-    }).success).toBe(false);
+      data: {
+        ...createDraft(),
+        additiveDataField: true,
+      },
+    })).toEqual({
+      schemaVersion: 1,
+      data: createDraft(),
+    });
     expect(authoringDraftCodec.safeDecode({
       schemaVersion: 2,
       data: createDraft(),
@@ -237,6 +249,51 @@ describe('authoring draft codec', () => {
     expect(authoringDraftDataSchemaV1.safeParse(draft).success).toBe(true);
   });
 
+  it('bounds unfinished display fields without changing additive V1 decoding', () => {
+    const boundary = {
+      ...createDraft(),
+      displayName: 't'.repeat(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH),
+      summary: 's'.repeat(WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH),
+      entries: {
+        [entryId]: {
+          ...createDraft().entries[entryId],
+          content: {
+            ...createWorldbookEntry(),
+            comment: 'c'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH),
+          },
+        },
+      },
+      additiveDataField: true,
+    };
+    const parsed = authoringDraftDataSchemaV1.parse(boundary);
+    expect(parsed).not.toHaveProperty('additiveDataField');
+    expect(parsed).toMatchObject({
+      displayName: boundary.displayName,
+      summary: boundary.summary,
+      entries: boundary.entries,
+    });
+    expect(authoringDraftDataSchemaV1.safeParse({
+      ...boundary,
+      displayName: 't'.repeat(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH + 1),
+    }).success).toBe(false);
+    expect(authoringDraftDataSchemaV1.safeParse({
+      ...boundary,
+      summary: 's'.repeat(WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH + 1),
+    }).success).toBe(false);
+    expect(authoringDraftDataSchemaV1.safeParse({
+      ...boundary,
+      entries: {
+        [entryId]: {
+          ...boundary.entries[entryId],
+          content: {
+            ...boundary.entries[entryId].content,
+            comment: 'c'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH + 1),
+          },
+        },
+      },
+    }).success).toBe(false);
+  });
+
   it('requires exact content ordering and resolvable stable references', () => {
     expect(authoringDraftDataSchemaV1.safeParse({
       ...createDraft(),
@@ -289,6 +346,33 @@ describe('Dymod V1 manifest contracts', () => {
         validationFindingSchemaV1.safeParse(finding).success
       ))).toBe(true);
     }
+  });
+
+  it('bounds release display fields before artifact construction', () => {
+    const manifest = createManifest();
+    expect(dymodManifestSchemaV1.safeParse({
+      ...manifest,
+      payload: {
+        ...manifest.payload,
+        package: {
+          ...manifest.payload.package,
+          displayName: 't'.repeat(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH + 1),
+        },
+      },
+    }).success).toBe(false);
+    expect(dymodManifestSchemaV1.safeParse({
+      ...manifest,
+      payload: {
+        ...manifest.payload,
+        assets: {
+          'asset_01890d57-02d8-7cc1-98a1-123456789abc': {
+            label: 'a'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH + 1),
+            path: 'assets/snow.webp',
+            blobId: `sha256:${'d'.repeat(64)}`,
+          },
+        },
+      },
+    }).success).toBe(false);
   });
 
   it('reports cross-field identity, default, ordering, and path mismatches together', () => {
@@ -394,6 +478,11 @@ describe('validation report contracts', () => {
       findings: [finding],
     };
     expect(validationReportCodec.decode(validationReportCodec.encode(report)).data).toEqual(report);
+    expect(validationReportCodec.decode({
+      ...validationReportCodec.encode(report),
+      extension: true,
+      data: { ...report, extension: true },
+    })).toEqual(validationReportCodec.encode(report));
     expect(validationReportCodec.safeDecode({
       schemaVersion: 2,
       data: report,

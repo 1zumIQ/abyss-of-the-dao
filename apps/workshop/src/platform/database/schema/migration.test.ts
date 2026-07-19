@@ -12,6 +12,17 @@ const migrations = readdirSync(migrationDirectory)
 const migrationSql = migrations
   .map((name) => readFileSync(resolve(migrationDirectory, name), 'utf8'))
   .join('\n');
+const integrityMigrationSql = readFileSync(
+  resolve(migrationDirectory, '20260719091938_workshop_v1_integrity.sql'),
+  'utf8',
+);
+const rulesetCompatibilityMigrationSql = readFileSync(
+  resolve(
+    migrationDirectory,
+    '20260719105800_workshop_ruleset_envelope_compatibility.sql',
+  ),
+  'utf8',
+);
 
 describe('Workshop database migration', () => {
   it('keeps a timestamped forward-only migration history', () => {
@@ -83,6 +94,47 @@ describe('Workshop database migration', () => {
       /workshop_review_decisions_audit_fk[^\n]+DEFERRABLE/u,
     );
     expect(migrationSql).toContain('workshop_package_version_workflows_guard_delete');
+    expect(migrationSql).toContain('workshop_configurations');
+    expect(migrationSql).toContain('workshop_configurations_revision_range');
+    expect(migrationSql).toContain('workshop_configurations_last_valid_closure_envelope');
+    expect(migrationSql).toContain('workshop_configurations_updated_after_created');
+    expect(migrationSql).toContain('workshop_publisher_profiles_security_revision_range');
+    expect(migrationSql).toContain(
+      'Workshop package release public summary cannot be backfilled exactly',
+    );
+    expect(migrationSql).toContain('workshop_package_releases_public_summary');
+    expect(migrationSql).toContain(
+      'workshop_release_publication_objects_generation_range',
+    );
+    expect(migrationSql).toContain(
+      '"workshop_authoring_drafts"."revision" between 0 and 9007199254740991',
+    );
+    expect(migrationSql).toContain(
+      '"workshop_validation_snapshots"."revision" between 0 and 9007199254740991',
+    );
+    expect(migrationSql).toContain(
+      '"workshop_publication_attempts"."generation" between 1 and 9007199254740991',
+    );
+    expect(integrityMigrationSql).toContain(
+      "draft_row.content_envelope @> (NEW.content_envelope #> '{data,draft}')",
+    );
+    expect(rulesetCompatibilityMigrationSql).toContain(
+      'CREATE OR REPLACE FUNCTION "workshop_guard_validation_ruleset"',
+    );
+    expect(rulesetCompatibilityMigrationSql).not.toContain(
+      "NEW.descriptor_envelope - ARRAY['schemaVersion', 'data']",
+    );
+    expect(rulesetCompatibilityMigrationSql).not.toMatch(
+      /\(NEW\.descriptor_envelope -> 'data'\)\s*-\s*ARRAY\['rulesetVersion', 'manifestHash', 'rules'\]/u,
+    );
+    expect(rulesetCompatibilityMigrationSql).toContain('item.value - ARRAY[');
+    expect(migrationSql).toContain('workshop_packages_public_mod_publisher_idx');
+    expect(migrationSql).toContain(
+      '"package_record_id","published_at" DESC NULLS LAST,"release_id" DESC NULLS LAST',
+    );
+    expect(migrationSql).toContain(
+      '"published_at" DESC NULLS LAST,"package_id"',
+    );
   });
 
   it('keeps mutable draft quota and identity invariants in PostgreSQL', () => {
