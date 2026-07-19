@@ -4,9 +4,11 @@
 >
 > 决策日期：2026-07-16
 >
+> 最近更新：2026-07-19
+>
 > 适用范围：Wiki、Workshop、Scripts、Catalog、Catalog Data、Auth、Redis、Widget、测试、tooling 与部署
 >
-> 决策依据：[`2026-07-16-monorepo-turborepo-multi-zone.md`](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md)
+> 决策依据：[`2026-07-16-monorepo-turborepo-multi-zone.md`](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md)、[`2026-07-19-vitest-and-workflow-testing.md`](../decisions/2026-07-19-vitest-and-workflow-testing.md)
 >
 > 被取代的单包决策：[`2026-07-15-modular-monolith.md`](../decisions/2026-07-15-modular-monolith.md)
 
@@ -211,8 +213,7 @@ X-Daoyuan-Zone: wiki | workshop | scripts
 ```text
 @daoyuan/config/eslint/next
 @daoyuan/config/postcss
-@daoyuan/config/testing/environment
-@daoyuan/config/testing/jest-setup
+@daoyuan/config/testing/vitest-setup
 @daoyuan/config/tsconfig/base.json
 @daoyuan/config/tsconfig/next.json
 ```
@@ -371,6 +372,9 @@ pnpm dev:wiki        # Wiki 3000
 pnpm dev:workshop    # Workshop 3001
 pnpm dev:scripts     # Scripts 3002
 pnpm build           # 完整仓库
+pnpm test            # Turbo：各 workspace unit/integration + Workshop Workflow
+pnpm test:workflow   # 只执行 Workshop Local World integration suite
+pnpm test:e2e        # Playwright browser E2E
 pnpm check           # typecheck + lint + test + 模块边界
 pnpm check:affected  # Husky：根级检查 + affected workspace + 全图模块边界
 ```
@@ -379,9 +383,9 @@ pnpm check:affected  # Husky：根级检查 + affected workspace + 全图模块�
 
 `e2e/`、`playwright.config.ts`、根 `eslint.config.mjs` 与 `tooling/dev` 组成根级 verification unit，不伪装成可部署 workspace；`check:root` 负责其 TypeScript 与 ESLint，根 `typecheck`、`lint`、`check` 和 `check:affected` 都必须包含它。
 
-Husky `pre-commit` 只调用 `check:affected`。该命令对 workspace 的 typecheck/lint/test 使用 Turbo affected 集合，但模块边界始终扫描完整生产图，因此 `client-runtime-poisoning`、`file-cycle` 等 runtime 级规则不会被增量过滤漏掉。ESLint `daoyuan-boundaries/path-imports` 只提供逐文件路径反馈，不能替代完整图验证。生产 TypeScript、根 E2E 与工程脚本使用 type-aware strict 规则；对生产 tsconfig 排除测试的 workspace 必须通过 `tsconfig.test.json` 将测试源码纳入同一 `typecheck` 任务，不得只依赖 Jest 转译。
+Husky `pre-commit` 只调用 `check:affected`。该命令对 workspace 的 typecheck/lint/test 使用 Turbo affected 集合，但模块边界始终扫描完整生产图，因此 `client-runtime-poisoning`、`file-cycle` 等 runtime 级规则不会被增量过滤漏掉。ESLint `daoyuan-boundaries/path-imports` 只提供逐文件路径反馈，不能替代完整图验证。生产 TypeScript、根 E2E 与工程脚本使用 type-aware strict 规则；对生产 tsconfig 排除测试的 workspace 必须通过 `tsconfig.test.json` 将测试源码纳入同一 `typecheck` 任务，不得只依赖 Vitest 执行期转译。
 
-正常可缓存：build、build:data、build:script、typecheck、lint、test、纯 validation。
+正常可缓存：build、build:data、build:script、typecheck、lint、test、无外部副作用的 Local World Workflow test、纯 validation。
 
 禁止缓存：dev、release、publish、外部同步、migration、真实 Redis provider test。
 
@@ -403,7 +407,13 @@ Build Command 通过根 Turbo filter 构建目标 app 及 workspace 依赖。使
 
 ## 12. Tests 与边界
 
-Unit/integration tests 按 workspace 所有权 colocate。Jest 保持不变。
+普通 unit/integration tests 使用 Vitest，按 workspace 所有权 colocate，由各 workspace 的 `vitest.config.ts` 组合 environment、alias、include 与 pool。`@daoyuan/config` 只提供共享 `vitest-setup`；app-specific 测试配置不得下沉到共享 package。测试显式从 `vitest` 导入 API，不使用全局注入；DOM matcher 使用 `@testing-library/jest-dom/vitest` 并显式 cleanup。生产 tsconfig 排除测试时，必须由 `tsconfig.test.json` 纳入同一 workspace 的 `typecheck`。
+
+Workshop publication Workflow 使用独立的 `vitest.workflow.config.ts` 和 `*.workflow.integration.test.ts`。该套件通过 `@workflow/vitest` 实际编译 `use workflow` 与六个 `use step` functions，并在隔离 Local World 中执行；只允许 mock `WorkshopPublicationWorkflowStepService` 业务端口，不得 mock Workflow runtime、workflow function 或 step module。成功、terminal claim、自动 retry、retry exhausted/safe failure 与非法 durable input 是最低场景矩阵。现有 PGlite、Blob、publication service、dispatcher 与 step execution tests 继续作为普通 Vitest tests，不能移入 Workflow runtime。
+
+Workshop 的 `test` 顺序聚合 `test:unit` 与 `test:workflow`，因此根 `pnpm test` 和 `pnpm check` 覆盖本地 Workflow integration；根 `test:workflow` 仅用于单独转发和调试。Local World 不访问真实 Vercel、Redis 或 Blob，可以随 Workshop `test` 缓存；真实 provider tests 继续显式执行且禁止缓存。本决策不增加 Vercel Preview/Vercel World canary、远程部署或 branch-protection 门禁，也不设置全局 coverage threshold。
+
+Async Server Component 若能先 `await` 并断言已解析 JSX，继续使用 Vitest。依赖 `headers()`、`notFound()`、`redirect()`、parallel/intercepting routes 或真实 navigation history 的行为，优先把纯 resolver/composition 从 route adapter 提取；只有无法忠实脱离 Next runtime 验证时才增加 Playwright。测试迁移不得改变 URL、route ownership、modal/history、Auth、cache、DOM/CSS 或其他生产行为。
 
 Playwright：
 
