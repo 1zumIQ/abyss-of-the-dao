@@ -109,11 +109,15 @@ function request(
   enabledComponentIds: ResolverRequestDataV1['enabledComponentIds'] = [],
   entryPolicies?: ResolverRequestDataV1['entryPolicies'],
   disabledPackages: ResolverRequestDataV1['disabledPackages'] = [],
+  candidateSelections: ResolverRequestDataV1['candidateSelections'] = [],
+  disabledComponentIds: ResolverRequestDataV1['disabledComponentIds'] = [],
 ): ResolverRequestDataV1 {
   return {
     cardDataName: '《道渊》v5.2',
     enabledComponentIds,
+    disabledComponentIds,
     packages,
+    candidateSelections,
     disabledPackages,
     entryPolicies: entryPolicies ?? [
       ...enabledComponentIds.map((ownerId) => ({
@@ -351,7 +355,60 @@ describe('Workshop dependency solver', () => {
     ]);
   });
 
-  it('resets automatic dependency entries and rejects stale state for that owner', () => {
+  it('uses candidate selections only for dependency candidates and ignores orphan selections', () => {
+    const catalog = snapshot([
+      availablePackage(alphaId, 'mod', [
+        release('1.0.0', { [sharedId]: '^1.0.0' }),
+      ]),
+      availablePackage(betaId, 'mod', [
+        release('1.0.0', { 'daoyuan.core': '^5.2.0' }),
+      ]),
+      availablePackage(sharedId, 'dlc', [
+        release('1.0.0', { 'daoyuan.core': '^5.2.0' }),
+        release('1.1.0', { 'daoyuan.core': '^5.2.0' }),
+      ]),
+    ]);
+    const roots = [{ id: alphaId, selection: { kind: 'solve' as const } }];
+    const baseline = expectResolved(solve(request(roots), catalog));
+    const withOrphanSelection = expectResolved(solve(request(
+      roots,
+      [],
+      undefined,
+      [],
+      [{
+        id: betaId,
+        selection: {
+          kind: 'pin',
+          version: '1.0.0',
+          artifactSha256: artifact('1'),
+        },
+      }],
+    ), catalog));
+    const constrained = expectResolved(solve(request(
+      roots,
+      [],
+      undefined,
+      [],
+      [{
+        id: sharedId,
+        selection: {
+          kind: 'pin',
+          version: '1.0.0',
+          artifactSha256: artifact('1'),
+        },
+      }],
+    ), catalog));
+
+    expect(withOrphanSelection).toEqual(baseline);
+    expect(withOrphanSelection.packages.some(({ id }) => id === betaId)).toBe(false);
+    expect(constrained.packages.find(({ id }) => id === sharedId)).toMatchObject({
+      version: '1.0.0',
+      artifactSha256: artifact('1'),
+      selection: { kind: 'pinned' },
+    });
+  });
+
+  it('defaults new dependency entries and preserves declared state for a final dependency', () => {
     const catalog = snapshot([
       availablePackage(alphaId, 'mod', [
         release('1.0.0', { [sharedId]: '^1.0.0' }),
@@ -377,7 +434,7 @@ describe('Workshop dependency solver', () => {
       }),
     ]));
 
-    const stale = expectFailed(solve(request(
+    const preserved = expectResolved(solve(request(
       [{ id: alphaId, selection: { kind: 'solve' } }],
       [],
       [{
@@ -396,10 +453,36 @@ describe('Workshop dependency solver', () => {
         },
       }],
     ), catalog));
-    expect(stale.issues).toEqual(expect.arrayContaining([
+    expect(preserved.entryStates).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        owner: { kind: 'package', id: sharedId },
+        entryId: newAlphaEntryId,
+        enabled: false,
+      }),
+    ]));
+  });
+
+  it('rejects an entry policy whose owner is outside the final dependency graph', () => {
+    const response = expectFailed(solve(request(
+      [{ id: alphaId, selection: { kind: 'solve' } }],
+      [],
+      [{
+        ownerId: alphaId,
+        policy: { kind: 'reset-to-defaults' },
+      }, {
+        ownerId: betaId,
+        policy: { kind: 'reset-to-defaults' },
+      }],
+    ), snapshot([
+      availablePackage(alphaId, 'mod', [
+        release('1.0.0', { 'daoyuan.core': '^5.2.0' }),
+      ]),
+    ])));
+
+    expect(response.issues).toEqual(expect.arrayContaining([
       expect.objectContaining({
         code: 'ENTRY_STATE_MISMATCH',
-        ownerId: sharedId,
+        ownerId: betaId,
         reason: 'unexpected_policy',
       }),
     ]));
@@ -708,6 +791,55 @@ describe('Workshop dependency solver', () => {
         reason: 'disabled_dependency_required',
       }),
     ]));
+  });
+
+  it('fails instead of silently re-enabling an explicitly disabled CardComponent', () => {
+    const response = expectFailed(solve(request(
+      [{ id: alphaId, selection: { kind: 'solve' } }],
+      [],
+      undefined,
+      [],
+      [],
+      [componentId],
+    ), snapshot([
+      availablePackage(alphaId, 'mod', [
+        release('1.0.0', { [componentId]: '^5.2.0' }),
+      ]),
+    ])));
+
+    expect(response.issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        code: 'ENTRY_STATE_MISMATCH',
+        ownerId: componentId,
+        reason: 'disabled_dependency_required',
+        dependencyPath: [expect.objectContaining({
+          declaredById: alphaId,
+          targetId: componentId,
+        })],
+      }),
+    ]));
+  });
+
+  it('fails before initial expansion when a manifest-required component is disabled', () => {
+    const requiredComponent = { ...optionalComponent(), required: true };
+    const response = expectFailed(solve(request(
+      [],
+      [],
+      undefined,
+      [],
+      [],
+      [componentId],
+    ), snapshot([], [coreComponent(), requiredComponent])));
+
+    expect(response.issues).toEqual([
+      expect.objectContaining({
+        code: 'ENTRY_STATE_MISMATCH',
+        ownerId: componentId,
+        reason: 'disabled_dependency_required',
+        decisionTrail: [],
+        dependencyPath: [],
+      }),
+    ]);
   });
 
   it('preserves only a complete snapshot of the exact selected source', () => {
