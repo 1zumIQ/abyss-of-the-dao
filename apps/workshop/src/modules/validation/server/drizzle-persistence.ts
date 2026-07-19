@@ -14,6 +14,7 @@ import {
   submissionContentCodec,
   submittedVersionSchemaV1,
   validationExecutionReportCodec,
+  validationRulesetDescriptorCodec,
   validationSnapshotDataSchemaV1,
   type SubmittedVersionV1,
   type ValidationAssetSourceV1,
@@ -112,17 +113,11 @@ function matchesRulesetEnvelope(
   persisted: unknown,
   registry: ValidationRulesetRegistry,
 ): boolean {
-  if (
-    typeof persisted !== 'object'
-    || persisted === null
-    || Array.isArray(persisted)
-  ) {
+  const decoded = validationRulesetDescriptorCodec.safeDecode(persisted);
+  if (!decoded.success) {
     return false;
   }
-  const record = persisted as Record<string, unknown>;
-  const schemaVersion = record.schemaVersion;
-  const data = record.data;
-  return schemaVersion === 1 && exactCanonicalValue(data, registry.descriptor);
+  return exactCanonicalValue(decoded.data.data, registry.descriptor);
 }
 
 async function installSealedRuleset(
@@ -152,7 +147,7 @@ async function installSealedRuleset(
     if (persistedRule?.definitionHash !== definitionHash) return false;
   }
 
-  const descriptorEnvelope = { schemaVersion: 1 as const, data: descriptor };
+  const descriptorEnvelope = validationRulesetDescriptorCodec.encode(descriptor);
   await transaction.insert(workshopValidationRulesets).values({
     rulesetVersion: descriptor.rulesetVersion,
     manifestHash: descriptor.manifestHash,

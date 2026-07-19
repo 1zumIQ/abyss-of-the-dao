@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES } from '@/modules/assets/domain';
 import {
   WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES,
-  projectRejectedSubmissionToAuthoringDraft,
+  projectSubmissionContentDataToAuthoringDraft,
 } from '@/modules/authoring/domain';
 import {
   hasWorkshopCapability,
@@ -13,7 +13,8 @@ import {
 } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
-  submissionContentEnvelopeSchemaV1,
+  submissionContentCodec,
+  type SubmissionContentDataV1,
 } from '@/modules/validation/domain';
 import {
   workshopAuthoringDrafts,
@@ -159,7 +160,7 @@ function exactIdentityRows(
 function exactPrivateSource(
   source: PrivateSubmissionSource,
   expected: Extract<
-    ReturnType<typeof submissionContentEnvelopeSchemaV1.parse>['data']['assets'][string]['source'],
+    SubmissionContentDataV1['assets'][string]['source'],
     { kind: 'draft_private' }
   >,
   packageRecordId: string,
@@ -296,16 +297,19 @@ async function createDraftFromRejectedSubmissionInSavepoint(
     return failure('SUBMISSION_SNAPSHOT_CONFLICT');
   }
 
-  const parsedContent = submissionContentEnvelopeSchemaV1.safeParse(
-    submission.contentEnvelope,
-  );
-  if (!parsedContent.success) return failure('SUBMISSION_DATA_INVALID');
-  const encodedSubmission = hashEnvelope(parsedContent.data);
-  const submittedPackage = parsedContent.data.data.package;
+  const persistedIdentity = hashEnvelope(submission.contentEnvelope);
   if (
-    encodedSubmission.contentHash !== submission.contentHash
-    || encodedSubmission.payloadBytes !== submission.payloadBytes
-    || submittedPackage.id !== submission.packageId
+    persistedIdentity.contentHash !== submission.contentHash
+    || persistedIdentity.payloadBytes !== submission.payloadBytes
+  ) {
+    return failure('SUBMISSION_DATA_INVALID');
+  }
+  const decodedContent = submissionContentCodec.safeDecode(submission.contentEnvelope);
+  if (!decodedContent.success) return failure('SUBMISSION_DATA_INVALID');
+  const content = decodedContent.data.data;
+  const submittedPackage = content.package;
+  if (
+    submittedPackage.id !== submission.packageId
     || submittedPackage.version !== submission.version
     || submittedPackage.type !== lockedPackage.packageType
     || lockedPackage.packageId !== submission.packageId
@@ -323,7 +327,7 @@ async function createDraftFromRejectedSubmissionInSavepoint(
     return failure('SUBMISSION_DATA_INVALID');
   }
 
-  const inheritedSources = Object.values(parsedContent.data.data.assets)
+  const inheritedSources = Object.values(content.assets)
     .map(({ source }) => source)
     .filter((source) => source.kind === 'inherited_release');
   if (
@@ -335,7 +339,7 @@ async function createDraftFromRejectedSubmissionInSavepoint(
 
   let projectedDraft;
   try {
-    projectedDraft = projectRejectedSubmissionToAuthoringDraft(parsedContent.data);
+    projectedDraft = projectSubmissionContentDataToAuthoringDraft(content);
   } catch {
     return failure('SUBMISSION_DATA_INVALID');
   }
@@ -402,7 +406,7 @@ async function createDraftFromRejectedSubmissionInSavepoint(
     }, false);
   }
 
-  const privateAssets = Object.entries(parsedContent.data.data.assets)
+  const privateAssets = Object.entries(content.assets)
     .filter((entry): entry is [
       string,
       typeof entry[1] & { source: Extract<typeof entry[1]['source'], {

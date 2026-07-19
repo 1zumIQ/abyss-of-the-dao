@@ -1,5 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 
+import { validationRulesetDescriptorCodec } from '@/modules/validation/domain';
+
 import { activeWorkshopValidationRuleset } from './active-ruleset';
 import {
   ValidationCanonicalError,
@@ -55,6 +57,20 @@ describe('validation canonical identities and code registry', () => {
     const encoded = encodeValidationSnapshot(snapshot);
     expect(() => decodeValidationSnapshot(encoded.envelope, '0'.repeat(64)))
       .toThrow(ValidationCanonicalError);
+
+    const poisonedEnvelope = {
+      ...encoded.envelope,
+      data: {
+        ...encoded.envelope.data,
+        sourceDraftHash: '0'.repeat(64),
+      },
+    };
+    expect(() => decodeValidationSnapshot(poisonedEnvelope, encoded.snapshotHash))
+      .toThrow(expect.objectContaining({ code: 'SNAPSHOT_HASH_MISMATCH' }));
+    expect(() => decodeValidationSnapshot(
+      poisonedEnvelope,
+      sha256CanonicalJson(poisonedEnvelope).sha256,
+    )).toThrow(expect.objectContaining({ code: 'SOURCE_DRAFT_HASH_MISMATCH' }));
   });
 
   it('deep-freezes the canonical snapshot envelope before returning its hash', () => {
@@ -166,6 +182,12 @@ describe('validation canonical identities and code registry', () => {
     });
     expect(descriptor.manifestHash).toMatch(/^[0-9a-f]{64}$/u);
     expect(descriptor.rules[0]?.definitionHash).toBe('a'.repeat(64));
+    const envelope = validationRulesetDescriptorCodec.encode(descriptor);
+    expect(validationRulesetDescriptorCodec.decode(envelope).data).toEqual(descriptor);
+    expect(validationRulesetDescriptorCodec.safeDecode({
+      ...envelope,
+      schemaVersion: 2,
+    }).success).toBe(false);
   });
 
   it('fails closed when an executable definition drifts from its descriptor', () => {

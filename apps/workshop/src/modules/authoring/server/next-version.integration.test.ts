@@ -450,12 +450,14 @@ describe('Workshop next-version Draft persistence', () => {
     const workflow = await database.query<{
       base_release_id: string;
       content_envelope: unknown;
+      content_hash: string;
       payload_bytes: bigint;
       mutable_draft_bytes: bigint;
       private_blob_bytes: bigint;
       private_blob_reserved_bytes: bigint;
     }>(`
-      select workflow.base_release_id, draft.content_envelope, draft.payload_bytes,
+      select workflow.base_release_id, draft.content_envelope, draft.content_hash,
+        draft.payload_bytes,
         usage.mutable_draft_bytes, usage.private_blob_bytes, usage.private_blob_reserved_bytes
       from workshop_package_version_workflows workflow
       join workshop_authoring_drafts draft on draft.work_item_id = workflow.work_item_id
@@ -464,7 +466,10 @@ describe('Workshop next-version Draft persistence', () => {
     `, [ids.workItem, ids.owner], { rowMode: 'object' });
     const row = workflow.rows[0];
     if (!row) throw new Error('Expected next-version Draft row');
-    const draft = decodeAuthoringDraftFromStorage(row.content_envelope).data;
+    const draft = decodeAuthoringDraftFromStorage(row.content_envelope, {
+      contentHash: row.content_hash,
+      payloadBytes: Number(row.payload_bytes),
+    }).data;
     expect(row.base_release_id).toBe(ids.latestRelease);
     expect(draft).toMatchObject({
       version: '10.0.0',

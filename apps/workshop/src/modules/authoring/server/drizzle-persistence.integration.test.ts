@@ -1591,6 +1591,31 @@ describe('Drizzle Workshop authoring persistence', () => {
     ))).resolves.toMatchObject({ packageId: before.packageId });
   });
 
+  it('refuses to reclaim quota from a Draft with poisoned persistence identity', async () => {
+    await createInitialDraft();
+    await database.exec('set session_replication_role = replica');
+    try {
+      await database.query(`
+        update workshop_authoring_drafts
+        set payload_bytes = payload_bytes + 1
+        where draft_id = $1
+      `, [draftId]);
+    } finally {
+      await database.exec('set session_replication_role = origin');
+    }
+
+    await expect(inTransaction((transaction) => service.deleteUnpublishedPackage(
+      actor,
+      transaction,
+      { schemaVersion: 1, data: { packageRecordId } },
+    ))).rejects.toMatchObject({ code: 'DRAFT_DATA_INVALID' });
+    await expect(database.query(
+      'select package_record_id from workshop_packages where package_record_id = $1',
+      [packageRecordId],
+      { rowMode: 'object' },
+    )).resolves.toMatchObject({ rows: [{ package_record_id: packageRecordId }] });
+  });
+
   it('hands off the complete public object and Workflow run ledger before hard deletion', async () => {
     await createInitialDraft();
     const {

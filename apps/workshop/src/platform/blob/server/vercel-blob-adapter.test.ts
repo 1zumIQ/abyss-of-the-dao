@@ -188,6 +188,41 @@ describe('Vercel Blob adapter', () => {
     await expect(platform.privateStore.head(pathname)).rejects.toBe(unavailable);
   });
 
+  it('fails closed on malformed SDK responses before mapping provider data', async () => {
+    const mocks = operationMocks();
+    const platform = createVercelBlobPlatform(config, mocks.operations);
+
+    mocks.head.mockImplementationOnce(async () => ({ ...headResult, size: -1 }));
+    await expect(platform.privateStore.head(pathname)).rejects.toMatchObject({
+      code: 'WORKSHOP_BLOB_PROTOCOL_INVALID',
+      boundary: 'provider',
+    });
+
+    const cancel = jest.fn<(reason?: unknown) => Promise<void>>(async () => undefined);
+    mocks.get.mockImplementationOnce(async () => ({
+      ...successfulGet(),
+      stream: new ReadableStream<Uint8Array>({ cancel }),
+      blob: { ...headResult, size: -1 },
+    }) as never);
+    await expect(platform.privateStore.get(pathname)).rejects.toMatchObject({
+      code: 'WORKSHOP_BLOB_PROTOCOL_INVALID',
+      boundary: 'provider',
+    });
+    expect(cancel).toHaveBeenCalledWith(expect.objectContaining({ boundary: 'provider' }));
+
+    mocks.put.mockImplementationOnce(async () => ({ ...writeResult, etag: '' }));
+    await expect(platform.privateStore.put({
+      pathname,
+      body: Buffer.from([1]),
+      contentType: 'image/webp',
+      cacheControlMaxAge: 60,
+      maximumSizeInBytes: 1,
+    })).rejects.toMatchObject({
+      code: 'WORKSHOP_BLOB_PROTOCOL_INVALID',
+      boundary: 'provider',
+    });
+  });
+
   it('forwards caller cancellation through a bounded SDK signal', async () => {
     const mocks = operationMocks();
     let forwardedSignal: AbortSignal | undefined;

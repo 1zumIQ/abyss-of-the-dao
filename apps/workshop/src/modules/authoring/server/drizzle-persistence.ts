@@ -115,7 +115,10 @@ function canAccessPackage(
 function decodeDraftRow(row: AuthoringDraftRow): LoadedAuthoringDraft | null {
   try {
     if (!row.packageId) return null;
-    const decoded = decodeAuthoringDraftFromStorage(row.contentEnvelope);
+    const decoded = decodeAuthoringDraftFromStorage(row.contentEnvelope, {
+      contentHash: row.contentHash,
+      payloadBytes: row.payloadBytes,
+    });
     return loadedAuthoringDraftSchemaV1.parse({
       packageRecordId: row.packageRecordId,
       packageId: row.packageId,
@@ -765,7 +768,11 @@ export function createDrizzleAuthoringPersistence(
       if (lookup.packageType === 'mod' && !usage) return failure('PROFILE_USAGE_NOT_FOUND');
 
       const mutableDrafts = await transaction
-        .select({ payloadBytes: workshopAuthoringDrafts.payloadBytes })
+        .select({
+          contentEnvelope: workshopAuthoringDrafts.contentEnvelope,
+          contentHash: workshopAuthoringDrafts.contentHash,
+          payloadBytes: workshopAuthoringDrafts.payloadBytes,
+        })
         .from(workshopAuthoringDrafts)
         .innerJoin(
           workshopPackageVersionWorkflows,
@@ -776,10 +783,18 @@ export function createDrizzleAuthoringPersistence(
           isNull(workshopAuthoringDrafts.frozenAt),
         ))
         .for('update');
-      const reclaimedDraftBytes = mutableDrafts.reduce<number>(
-        (total, draft) => total + draft.payloadBytes,
-        0,
-      );
+      let reclaimedDraftBytes = 0;
+      try {
+        for (const draft of mutableDrafts) {
+          decodeAuthoringDraftFromStorage(draft.contentEnvelope, {
+            contentHash: draft.contentHash,
+            payloadBytes: draft.payloadBytes,
+          });
+          reclaimedDraftBytes += draft.payloadBytes;
+        }
+      } catch {
+        return failure('DRAFT_DATA_INVALID');
+      }
       if (lookup.packageType === 'mod' && usage) {
         const nextMutableDraftBytes = usage.mutableDraftBytes - reclaimedDraftBytes;
         if (nextMutableDraftBytes < 0) return failure('PROFILE_USAGE_NOT_FOUND');

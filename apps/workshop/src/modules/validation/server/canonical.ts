@@ -81,12 +81,15 @@ export function decodeValidationSnapshot(
   persisted: unknown,
   expectedSnapshotHash: string,
 ): EncodedValidationSnapshot {
-  const decoded = validationSnapshotCodec.decode(persisted);
-  const encoded = encodeValidationSnapshot(decoded.data);
-  if (!equalHash(encoded.snapshotHash, expectedSnapshotHash)) {
+  // The database hash identifies the historical wire envelope, not the
+  // codec's normalized current-version projection. Check it before parsing,
+  // field stripping, or a future migration can change the verified bytes.
+  const persistedIdentity = sha256CanonicalJson(persisted);
+  if (!equalHash(persistedIdentity.sha256, expectedSnapshotHash)) {
     throw new ValidationCanonicalError('SNAPSHOT_HASH_MISMATCH');
   }
-  return encoded;
+  const decoded = validationSnapshotCodec.decode(persisted);
+  return encodeValidationSnapshot(decoded.data);
 }
 
 export function createValidationRulesetDescriptor(
