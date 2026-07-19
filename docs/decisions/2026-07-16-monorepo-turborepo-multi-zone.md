@@ -7,6 +7,8 @@
 > 稳定规范：[`../architecture/project-structure.md`](../architecture/project-structure.md)
 >
 > 取代：[`2026-07-15-modular-monolith.md`](./2026-07-15-modular-monolith.md) 中的“保持单 package”决策
+>
+> 测试框架决策被取代：[`2026-07-19-vitest-and-workflow-testing.md`](./2026-07-19-vitest-and-workflow-testing.md) 仅取代第 13 节中“测试框架保持 Jest”的决策
 
 ## Context
 
