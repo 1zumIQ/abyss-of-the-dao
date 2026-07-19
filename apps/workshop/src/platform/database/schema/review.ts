@@ -13,13 +13,10 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { workshopPackageAuditEvents } from './audit';
-import { workshopPackageVersionWorkflows } from './authoring';
 import {
-  workshopReleasePublicationStatus,
   workshopReviewDecisionOutcome,
   workshopRole,
 } from './enums';
-import { workshopPackages } from './packages';
 import { workshopPublisherProfiles } from './profiles';
 import { uuidV7Check, versionedObjectEnvelopeCheck } from './shared';
 import { workshopSubmissions } from './validation';
@@ -259,135 +256,4 @@ export const workshopReviewFeedback = pgTable('workshop_review_feedback', {
   }).onDelete('cascade'),
   unique('workshop_review_feedback_decision_ordinal_unique')
     .on(table.reviewDecisionId, table.ordinal),
-]);
-
-export const workshopReleasePublications = pgTable('workshop_release_publications', {
-  releasePublicationId: uuid('release_publication_id').primaryKey(),
-  approvalDecisionId: uuid('approval_decision_id').notNull(),
-  decisionOutcome: workshopReviewDecisionOutcome('decision_outcome')
-    .notNull()
-    .default('approved'),
-  submissionId: uuid('submission_id').notNull(),
-  packageRecordId: uuid('package_record_id').notNull(),
-  workItemId: uuid('work_item_id').notNull(),
-  snapshotId: uuid('snapshot_id').notNull(),
-  snapshotHash: text('snapshot_hash').notNull(),
-  validationRunId: uuid('validation_run_id').notNull(),
-  rulesetVersion: text('ruleset_version').notNull(),
-  rulesetManifestHash: text('ruleset_manifest_hash').notNull(),
-  reportHash: text('report_hash').notNull(),
-  contentHash: text('content_hash').notNull(),
-  packageId: text('package_id').notNull(),
-  version: text('version').notNull(),
-  status: workshopReleasePublicationStatus('status').notNull().default('pending'),
-  inputEnvelope: jsonb('input_envelope').notNull().$type<unknown>(),
-  inputHash: text('input_hash').notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' })
-    .notNull()
-    .defaultNow(),
-  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' })
-    .notNull()
-    .defaultNow(),
-}, (table) => [
-  check(
-    'workshop_release_publications_id_v7',
-    uuidV7Check(table.releasePublicationId),
-  ),
-  check(
-    'workshop_release_publications_approved_only',
-    sql`${table.decisionOutcome} = 'approved'`,
-  ),
-  check(
-    'workshop_release_publications_hashes_format',
-    sql`${table.snapshotHash} ~ '^[0-9a-f]{64}$'
-      and ${table.rulesetManifestHash} ~ '^[0-9a-f]{64}$'
-      and ${table.reportHash} ~ '^[0-9a-f]{64}$'
-      and ${table.contentHash} ~ '^[0-9a-f]{64}$'
-      and ${table.inputHash} ~ '^[0-9a-f]{64}$'`,
-  ),
-  check(
-    'workshop_release_publications_input_envelope',
-    sql`(
-      ${versionedObjectEnvelopeCheck(table.inputEnvelope)}
-      and ${table.inputEnvelope} ->> 'schemaVersion' = '1'
-      and ${table.inputEnvelope} #>> '{data,releasePublicationId}'
-        = ${table.releasePublicationId}::text
-      and ${table.inputEnvelope} #>> '{data,approvalDecisionId}'
-        = ${table.approvalDecisionId}::text
-      and ${table.inputEnvelope} #>> '{data,submissionId}' = ${table.submissionId}::text
-      and ${table.inputEnvelope} #>> '{data,packageRecordId}'
-        = ${table.packageRecordId}::text
-      and ${table.inputEnvelope} #>> '{data,workItemId}' = ${table.workItemId}::text
-      and ${table.inputEnvelope} #>> '{data,snapshotId}' = ${table.snapshotId}::text
-      and ${table.inputEnvelope} #>> '{data,snapshotHash}' = ${table.snapshotHash}
-      and ${table.inputEnvelope} #>> '{data,validationRunId}'
-        = ${table.validationRunId}::text
-      and ${table.inputEnvelope} #>> '{data,rulesetVersion}' = ${table.rulesetVersion}
-      and ${table.inputEnvelope} #>> '{data,rulesetManifestHash}'
-        = ${table.rulesetManifestHash}
-      and ${table.inputEnvelope} #>> '{data,reportHash}' = ${table.reportHash}
-      and ${table.inputEnvelope} #>> '{data,contentHash}' = ${table.contentHash}
-      and ${table.inputEnvelope} #>> '{data,packageId}' = ${table.packageId}
-      and ${table.inputEnvelope} #>> '{data,version}' = ${table.version}
-    ) is true`,
-  ),
-  check(
-    'workshop_release_publications_version_format',
-    sql`${table.version} ~ '^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$'`,
-  ),
-  foreignKey({
-    name: 'workshop_release_publications_approved_decision_fk',
-    columns: [
-      table.approvalDecisionId,
-      table.decisionOutcome,
-      table.submissionId,
-      table.packageRecordId,
-      table.workItemId,
-      table.snapshotId,
-      table.snapshotHash,
-      table.validationRunId,
-      table.rulesetVersion,
-      table.rulesetManifestHash,
-      table.reportHash,
-      table.contentHash,
-      table.packageId,
-      table.version,
-    ],
-    foreignColumns: [
-      workshopReviewDecisions.decisionId,
-      workshopReviewDecisions.outcome,
-      workshopReviewDecisions.submissionId,
-      workshopReviewDecisions.packageRecordId,
-      workshopReviewDecisions.workItemId,
-      workshopReviewDecisions.snapshotId,
-      workshopReviewDecisions.snapshotHash,
-      workshopReviewDecisions.validationRunId,
-      workshopReviewDecisions.rulesetVersion,
-      workshopReviewDecisions.rulesetManifestHash,
-      workshopReviewDecisions.reportHash,
-      workshopReviewDecisions.contentHash,
-      workshopReviewDecisions.packageId,
-      workshopReviewDecisions.version,
-    ],
-  }).onDelete('cascade'),
-  foreignKey({
-    name: 'workshop_release_publications_package_fk',
-    columns: [table.packageRecordId, table.packageId],
-    foreignColumns: [workshopPackages.packageRecordId, workshopPackages.packageId],
-  }).onDelete('cascade'),
-  foreignKey({
-    name: 'workshop_release_publications_workflow_fk',
-    columns: [table.packageRecordId, table.workItemId],
-    foreignColumns: [
-      workshopPackageVersionWorkflows.packageRecordId,
-      workshopPackageVersionWorkflows.workItemId,
-    ],
-  }).onDelete('cascade'),
-  unique('workshop_release_publications_decision_unique').on(table.approvalDecisionId),
-  unique('workshop_release_publications_submission_unique').on(table.submissionId),
-  unique('workshop_release_publications_work_item_unique').on(table.workItemId),
-  unique('workshop_release_publications_package_version_unique')
-    .on(table.packageRecordId, table.version),
-  index('workshop_release_publications_status_created_idx')
-    .on(table.status, table.createdAt),
 ]);

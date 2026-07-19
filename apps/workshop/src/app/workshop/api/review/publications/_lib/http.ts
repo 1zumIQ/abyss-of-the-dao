@@ -1,0 +1,107 @@
+import 'server-only';
+
+import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
+import { z } from 'zod';
+
+import {
+  WORKSHOP_API_NO_STORE_HEADERS,
+  workshopApiJsonErrorCodeSchema,
+} from '@/app/workshop/api/_lib/http';
+import { WorkshopIdentityError } from '@/modules/identity/domain';
+
+import { WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION } from './contracts';
+
+const workshopPublicationTransportErrorCodeSchema = z.union([
+  workshopApiJsonErrorCodeSchema,
+  z.enum([
+    'AUTHENTICATION_REQUIRED',
+    'FORBIDDEN',
+    'NOT_FOUND',
+    'PUBLICATION_NOT_RETRYABLE',
+    'PUBLICATION_CONFLICT',
+    'SERVICE_UNAVAILABLE',
+  ]),
+]);
+
+const mappedPublicationServiceErrorCodeSchema = z.enum([
+  'PUBLICATION_NOT_FOUND',
+  'PUBLICATION_STATE_CONFLICT',
+  'PUBLICATION_FENCE_LOST',
+]);
+
+export const workshopPublicationHttpErrorSchemaV1 = createEnvelopeSchema(
+  WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
+  z.object({
+    code: workshopPublicationTransportErrorCodeSchema,
+    message: z.string().min(1).max(256),
+  }),
+);
+
+export type WorkshopPublicationHttpErrorCode = z.infer<
+  typeof workshopPublicationTransportErrorCodeSchema
+>;
+
+const errorMappings = Object.freeze({
+  INVALID_REQUEST: ['The Workshop publication request is invalid', 400],
+  PAYLOAD_TOO_LARGE: ['The Workshop publication request is too large', 413],
+  UNSUPPORTED_MEDIA_TYPE: [
+    'The Workshop publication request media type is not supported',
+    415,
+  ],
+  AUTHENTICATION_REQUIRED: ['A verified Discord session is required', 401],
+  FORBIDDEN: ['The Workshop publication operation is not permitted', 403],
+  NOT_FOUND: ['The requested Workshop publication does not exist', 404],
+  PUBLICATION_NOT_RETRYABLE: ['The Workshop publication cannot be retried', 409],
+  PUBLICATION_CONFLICT: ['The Workshop publication state has changed', 409],
+  SERVICE_UNAVAILABLE: [
+    'The Workshop publication service is temporarily unavailable',
+    503,
+  ],
+} as const satisfies Readonly<Record<
+  WorkshopPublicationHttpErrorCode,
+  readonly [message: string, status: number]
+>>);
+
+export const WORKSHOP_PUBLICATION_NO_STORE_HEADERS = WORKSHOP_API_NO_STORE_HEADERS;
+
+export function workshopPublicationHttpError(
+  code: WorkshopPublicationHttpErrorCode,
+  status?: number,
+): Response {
+  const [message, defaultStatus] = errorMappings[code];
+  return Response.json(workshopPublicationHttpErrorSchemaV1.parse({
+    schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
+    data: { code, message },
+  }), {
+    status: status ?? defaultStatus,
+    headers: WORKSHOP_PUBLICATION_NO_STORE_HEADERS,
+  });
+}
+
+export function mapWorkshopPublicationHttpError(error: unknown): Response {
+  if (error instanceof WorkshopIdentityError) {
+    if (error.code === 'AUTHENTICATION_REQUIRED') {
+      return workshopPublicationHttpError('AUTHENTICATION_REQUIRED');
+    }
+    if (error.code === 'PROFILE_BANNED' || error.code === 'FORBIDDEN') {
+      return workshopPublicationHttpError('FORBIDDEN');
+    }
+  }
+  const serviceCode = mappedPublicationServiceErrorCodeSchema.safeParse(
+    typeof error === 'object' && error !== null && 'code' in error
+      ? error.code
+      : null,
+  );
+  if (serviceCode.success) {
+    if (serviceCode.data === 'PUBLICATION_NOT_FOUND') {
+      return workshopPublicationHttpError('NOT_FOUND');
+    }
+    if (serviceCode.data === 'PUBLICATION_STATE_CONFLICT') {
+      return workshopPublicationHttpError('PUBLICATION_NOT_RETRYABLE');
+    }
+    if (serviceCode.data === 'PUBLICATION_FENCE_LOST') {
+      return workshopPublicationHttpError('PUBLICATION_CONFLICT');
+    }
+  }
+  return workshopPublicationHttpError('SERVICE_UNAVAILABLE');
+}

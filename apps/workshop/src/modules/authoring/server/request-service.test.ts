@@ -65,6 +65,7 @@ function serviceWith(
   return {
     createMod: unused,
     createDlc: unused,
+    createNextVersionDraft: unused,
     getDraft: unused,
     listPackages: unused,
     saveDraft: unused,
@@ -131,6 +132,29 @@ describe('Workshop authoring request service', () => {
       revision: 0,
     });
     expect(createMod).toHaveBeenCalledWith(actor, transaction, command);
+  });
+
+  it('creates next-version Drafts inside the identity mutation transaction', async () => {
+    const createNextVersionDraft = jest.fn<
+      WorkshopAuthoringService<typeof transaction>['createNextVersionDraft']
+    >(async () => ({
+      packageRecordId: actor.profileId,
+      packageId: `mod:${actor.publisherId}.snow`,
+      workItemId: '01890d57-02d8-7cc1-98a1-123456789abe',
+      draftId,
+      revision: 0,
+      baseReleaseId: '01890d57-02d8-7cc1-98a1-123456789ab9',
+      baseVersion: '1.2.3',
+    }));
+    const authoring = createWorkshopAuthoringRequestService(
+      requestIdentityWith(),
+      serviceWith({ createNextVersionDraft }),
+    );
+    const command = { schemaVersion: 1, data: { packageRecordId: actor.profileId } };
+
+    await expect(authoring.createNextVersionDraft(request, command, environment)).resolves
+      .toMatchObject({ baseVersion: '1.2.3' });
+    expect(createNextVersionDraft).toHaveBeenCalledWith(actor, transaction, command);
   });
 
   it('keeps authorized reads in the existing-profile transaction', async () => {

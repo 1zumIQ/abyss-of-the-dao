@@ -307,7 +307,9 @@ function assertDependencyClosure(
     ['dependency', manifest.payload.dependencies],
     ['conflict', manifest.payload.conflicts],
   ] as const) {
-    const unknownTarget = Object.keys(targets).find((targetId) => !knownTargets.has(targetId));
+    const unknownTarget = Object.keys(targets)
+      .filter((targetId) => !knownTargets.has(targetId))
+      .sort(compareDymodUtf8Paths)[0];
     if (unknownTarget !== undefined) {
       throw new DymodArchiveError(
         'DEPENDENCY_CLOSURE_INVALID',

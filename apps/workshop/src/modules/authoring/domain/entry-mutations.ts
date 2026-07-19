@@ -21,7 +21,7 @@ import {
 
 export const draftEntryTypeSchemaV1 = z.enum(['worldbook', 'character', 'regex']);
 
-const draftMutationAddressSchemaV1 = z.strictObject({
+const draftMutationAddressSchemaV1 = z.object({
   draftId: workshopDraftIdSchema,
   expectedRevision: z.number().int().nonnegative().safe(),
 });
@@ -32,7 +32,7 @@ export const createDraftEntryCommandSchemaV1 = createEnvelopeSchema(
     type: draftEntryTypeSchemaV1,
     label: labelSchema,
   }),
-).strict();
+);
 
 export const updateDraftEntryCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
@@ -40,15 +40,15 @@ export const updateDraftEntryCommandSchemaV1 = createEnvelopeSchema(
     entryId: entryIdSchema,
     entry: draftEntrySchemaV1,
   }),
-).strict();
+);
 
 const convertDraftEntryDataSchemaV1 = z.discriminatedUnion('targetType', [
-  z.strictObject({
+  z.object({
     ...draftMutationAddressSchemaV1.shape,
     entryId: entryIdSchema,
     targetType: z.literal('worldbook'),
   }),
-  z.strictObject({
+  z.object({
     ...draftMutationAddressSchemaV1.shape,
     entryId: entryIdSchema,
     targetType: z.literal('character'),
@@ -59,12 +59,12 @@ const convertDraftEntryDataSchemaV1 = z.discriminatedUnion('targetType', [
 export const convertDraftEntryCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
   convertDraftEntryDataSchemaV1,
-).strict();
+);
 
 export const deleteDraftEntryCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
   draftMutationAddressSchemaV1.extend({ entryId: entryIdSchema }),
-).strict();
+);
 
 export const reorderDraftEntriesCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
@@ -72,7 +72,7 @@ export const reorderDraftEntriesCommandSchemaV1 = createEnvelopeSchema(
     worldbookOrder: z.array(entryIdSchema),
     regexOrder: z.array(entryIdSchema),
   }),
-).strict();
+);
 
 export const createPortraitVariantCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
@@ -80,7 +80,7 @@ export const createPortraitVariantCommandSchemaV1 = createEnvelopeSchema(
     entryId: entryIdSchema,
     label: labelSchema,
   }),
-).strict();
+);
 
 export const deletePortraitVariantCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
@@ -88,16 +88,16 @@ export const deletePortraitVariantCommandSchemaV1 = createEnvelopeSchema(
     entryId: entryIdSchema,
     variantId: variantIdSchema,
   }),
-).strict();
+);
 
 export const createdDraftEntrySchemaV1 = savedAuthoringDraftSchemaV1.extend({
   entryId: entryIdSchema,
-}).strict();
+});
 
 export const createdPortraitVariantSchemaV1 = savedAuthoringDraftSchemaV1.extend({
   entryId: entryIdSchema,
   variantId: variantIdSchema,
-}).strict();
+});
 
 export type CreateDraftEntryCommandV1 = z.infer<typeof createDraftEntryCommandSchemaV1>;
 export type UpdateDraftEntryCommandV1 = z.infer<typeof updateDraftEntryCommandSchemaV1>;

@@ -4,7 +4,7 @@ import type { ServerOwnedBlobPathname } from './pathnames';
 
 export type WorkshopBlobAccess = 'public' | 'private';
 
-export type WorkshopBlobMetadata = Readonly<{
+type WorkshopBlobMetadataBase = Readonly<{
   pathname: string;
   /** Server-only recovery metadata; preview responses must explicitly omit it. */
   url: string;
@@ -16,9 +16,20 @@ export type WorkshopBlobMetadata = Readonly<{
   uploadedAt: Date;
 }>;
 
-export type WorkshopBlobRead = Readonly<{
+export type WorkshopBlobMetadata<
+  Access extends WorkshopBlobAccess = WorkshopBlobAccess,
+> = Access extends 'public'
+  ? WorkshopBlobMetadataBase & Readonly<{
+      /** Canonical provider download URL for immutable public release artifacts. */
+      downloadUrl: string;
+    }>
+  : WorkshopBlobMetadataBase & Readonly<{ downloadUrl?: never }>;
+
+export type WorkshopBlobRead<
+  Access extends WorkshopBlobAccess = WorkshopBlobAccess,
+> = Readonly<{
   stream: ReadableStream<Uint8Array>;
-  metadata: WorkshopBlobMetadata;
+  metadata: WorkshopBlobMetadata<Access>;
 }>;
 
 export type WorkshopBlobWrite = Readonly<{
@@ -53,6 +64,11 @@ export type WorkshopBlobOperationOptions = Readonly<{
   signal?: AbortSignal;
 }>;
 
+export type WorkshopBlobDeleteOptions = WorkshopBlobOperationOptions & Readonly<{
+  /** Delete only the exact object version that was read and verified. */
+  ifMatch?: string;
+}>;
+
 export type WorkshopBlobReadOptions = WorkshopBlobOperationOptions & Readonly<{
   /** Optional server-side body budget; previews intentionally omit this. */
   bodyTimeoutMs?: number;
@@ -67,15 +83,15 @@ export type WorkshopBlobStorePort<Access extends WorkshopBlobAccess = WorkshopBl
   get: (
     pathname: ServerOwnedBlobPathname,
     options?: WorkshopBlobReadOptions,
-  ) => Promise<WorkshopBlobRead | null>;
+  ) => Promise<WorkshopBlobRead<Access> | null>;
   head: (
     pathname: ServerOwnedBlobPathname,
     options?: WorkshopBlobOperationOptions,
-  ) => Promise<WorkshopBlobMetadata | null>;
+  ) => Promise<WorkshopBlobMetadata<Access> | null>;
   put: (input: PutWorkshopBlobInput) => Promise<WorkshopBlobWriteResult<Access>>;
   delete: (
     pathname: ServerOwnedBlobPathname,
-    options?: WorkshopBlobOperationOptions,
+    options?: WorkshopBlobDeleteOptions,
   ) => Promise<void>;
 }>;
 

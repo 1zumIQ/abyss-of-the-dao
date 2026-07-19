@@ -15,6 +15,7 @@ import type {
   SubmissionContentDataV1,
   ValidationExecutionReportDataV1,
 } from '@/modules/validation/domain';
+import type { FrozenPublicationPlanV2 } from '@/modules/publication/domain';
 import type { ServerOwnedBlobPathname } from '@/platform/blob';
 
 export type ReviewPersistenceFailure = Readonly<{
@@ -84,7 +85,13 @@ export type PersistReviewDecisionRecord = Readonly<{
   target: LockedReviewDecisionTarget;
   decisionId: string;
   auditEventId: string;
-  releasePublicationId: string | null;
+  publication: Readonly<{
+    releasePublicationId: string;
+    initialAttemptId: string;
+    buildPlan: FrozenPublicationPlanV2;
+    buildPlanEnvelope: unknown;
+    buildPlanHash: string;
+  }> | null;
   details: ReviewDecisionDetailsDataV1;
   detailsEnvelope: unknown;
   detailsHash: string;
@@ -116,9 +123,11 @@ export type ReviewAssetStorageSource = Readonly<{
       releaseId: string;
       assetId: string;
       access: 'public';
-      /** M12's immutable release adapter resolves the public pathname. */
-      pathname: ServerOwnedBlobPathname | null;
-      etag: string | null;
+      storeIdentity: 'workshop-blob-public' | 'workshop-preview-blob-public';
+      pathname: ServerOwnedBlobPathname;
+      url: string;
+      downloadUrl: string;
+      etag: string;
     }>
 );
 
@@ -183,13 +192,4 @@ export interface WorkshopReviewPersistence<Transaction> {
     transaction: Transaction,
     record: PersistReviewDecisionRecord,
   ): Promise<ReviewPersistenceResult<ReviewDecisionReadModelV1>>;
-}
-
-export function createInitialReleaseReviewBaselinePort<Transaction>():
-ReviewBaselinePort<Transaction> {
-  return Object.freeze({
-    async readBaseline() {
-      return null;
-    },
-  });
 }

@@ -7,12 +7,15 @@ import { z } from 'zod';
 import {
   assetIdSchema,
   assetPathSchemaV1,
+  authoringDraftEnvelopeSchemaV1,
   blobIdSchema,
   characterEntrySchemaV1,
+  dlcPackageSchemaV1,
   draftStylePathSchemaV1,
   entryIdSchema,
   labelSchema,
   normalizedTextSchema,
+  modPackageSchemaV1,
   packageIdentitySchemaV1,
   regexEntrySchemaV1,
   semverRangeSchema,
@@ -47,6 +50,85 @@ const submissionAssetSchemaV1 = z.strictObject({
   path: assetPathSchemaV1,
   blobId: blobIdSchema,
   source: validationAssetSourceSchemaV1,
+});
+
+const packageIdSchemaV1 = z.union([
+  dlcPackageSchemaV1.shape.id,
+  modPackageSchemaV1.shape.id,
+]);
+
+/**
+ * Minimal immutable source shared by validation snapshots and PackageRelease
+ * authoring snapshots. Keeping this projection boundary versioned prevents
+ * release diff reconstruction from copying normalization rules.
+ */
+export const submissionProjectionSourceSchemaV1 = z.strictObject({
+  packageId: packageIdSchemaV1,
+  packageType: z.enum(['dlc', 'mod']),
+  baseReleaseId: z.uuidv7().nullable(),
+  draft: authoringDraftEnvelopeSchemaV1,
+  assetSources: z.record(assetIdSchema, validationAssetSourceSchemaV1),
+}).superRefine((source, context) => {
+  if (!source.packageId.startsWith(`${source.packageType}:`)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['packageType'],
+      message: 'Package type must match the package ID namespace',
+    });
+  }
+
+  const draftAssetIds = Object.keys(source.draft.data.assets);
+  const sourceAssetIds = Object.keys(source.assetSources);
+  const draftAssetIdSet = new Set(draftAssetIds);
+  if (
+    draftAssetIds.length !== sourceAssetIds.length
+    || sourceAssetIds.some((assetId) => !draftAssetIdSet.has(assetId))
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['assetSources'],
+      message: 'Asset sources must exactly cover the authoring Draft',
+    });
+  }
+
+  for (const [assetId, asset] of Object.entries(source.draft.data.assets)) {
+    const frozen = source.assetSources[assetId];
+    if (!frozen) continue;
+    if (frozen.blobId !== asset.blobId || frozen.kind !== asset.source.kind) {
+      context.addIssue({
+        code: 'custom',
+        path: ['assetSources', assetId],
+        message: 'Asset source must match the authoring Draft binding',
+      });
+    }
+    if (
+      frozen.kind === 'draft_private'
+      && asset.source.kind === 'draft_private'
+      && frozen.privateObjectId !== asset.source.privateObjectId
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['assetSources', assetId, 'privateObjectId'],
+        message: 'Private asset identity must match the authoring Draft binding',
+      });
+    }
+    if (
+      frozen.kind === 'inherited_release'
+      && asset.source.kind === 'inherited_release'
+      && (
+        frozen.releaseId !== asset.source.releaseId
+        || frozen.assetId !== asset.source.assetId
+        || frozen.assetId !== assetId
+        || source.baseReleaseId !== frozen.releaseId
+      )
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['assetSources', assetId],
+        message: 'Inherited asset identity must match the authoring release binding',
+      });
+    }
+  }
 });
 
 export const submissionContentDataSchemaV1 = z.strictObject({
@@ -157,21 +239,23 @@ function normalizeEntry(entry: DraftEntryV1): unknown {
   };
 }
 
-function packageIdentity(snapshot: ValidationSnapshotDataV1): unknown {
-  const { draft } = snapshot;
-  if (snapshot.packageType === 'dlc') {
+type SubmissionProjectionSourceV1 = z.infer<typeof submissionProjectionSourceSchemaV1>;
+
+function packageIdentity(source: SubmissionProjectionSourceV1): unknown {
+  const { draft } = source;
+  if (source.packageType === 'dlc') {
     return {
       type: 'dlc',
-      id: snapshot.packageId,
-      name: snapshot.packageId.slice('dlc:'.length),
+      id: source.packageId,
+      name: source.packageId.slice('dlc:'.length),
       version: draft.data.version,
       displayName: draft.data.displayName,
     };
   }
-  const name = snapshot.packageId.slice('mod:'.length);
+  const name = source.packageId.slice('mod:'.length);
   return {
     type: 'mod',
-    id: snapshot.packageId,
+    id: source.packageId,
     name,
     version: draft.data.version,
     displayName: draft.data.displayName,
@@ -188,17 +272,23 @@ export type SubmissionContentProjection =
   | Readonly<{ success: true; data: SubmissionContentDataV1 }>
   | Readonly<{ success: false; issues: readonly SubmissionProjectionIssue[] }>;
 
-/**
- * Purely normalizes the authoring-friendly Draft into the strict immutable
- * submission shape. It never mutates the snapshot and reports every invalid
- * field so the ruleset can attach stable locators instead of failing fast.
- */
-export function projectValidationSnapshotToSubmissionContent(
-  snapshot: ValidationSnapshotDataV1,
+export function projectAuthoringDraftToSubmissionContent(
+  rawSource: z.input<typeof submissionProjectionSourceSchemaV1>,
 ): SubmissionContentProjection {
-  const { data: draft } = snapshot.draft;
+  const parsedSource = submissionProjectionSourceSchemaV1.safeParse(rawSource);
+  if (!parsedSource.success) {
+    return Object.freeze({
+      success: false,
+      issues: parsedSource.error.issues.map((issue) => Object.freeze({
+        path: [...issue.path],
+        message: issue.message,
+      })),
+    });
+  }
+  const source = parsedSource.data;
+  const { data: draft } = source.draft;
   const candidate = {
-    package: packageIdentity(snapshot),
+    package: packageIdentity(source),
     summary: draft.summary,
     dependencies: { ...draft.dependencies },
     conflicts: { ...draft.conflicts },
@@ -217,7 +307,7 @@ export function projectValidationSnapshotToSubmissionContent(
         label: asset.label,
         path: asset.path,
         blobId: asset.blobId,
-        source: snapshot.assetSources[assetId],
+        source: source.assetSources[assetId],
       }]
     ))),
   };
@@ -231,6 +321,23 @@ export function projectValidationSnapshotToSubmissionContent(
       path: [...issue.path],
       message: issue.message,
     })),
+  });
+}
+
+/**
+ * Purely normalizes the authoring-friendly Draft into the strict immutable
+ * submission shape. It never mutates the snapshot and reports every invalid
+ * field so the ruleset can attach stable locators instead of failing fast.
+ */
+export function projectValidationSnapshotToSubmissionContent(
+  snapshot: ValidationSnapshotDataV1,
+): SubmissionContentProjection {
+  return projectAuthoringDraftToSubmissionContent({
+    packageId: snapshot.packageId,
+    packageType: snapshot.packageType,
+    baseReleaseId: snapshot.baseRelease?.releaseId ?? null,
+    draft: snapshot.draft,
+    assetSources: snapshot.assetSources,
   });
 }
 

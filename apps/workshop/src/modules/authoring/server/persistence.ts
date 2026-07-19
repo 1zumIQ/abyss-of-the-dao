@@ -2,6 +2,7 @@ import 'server-only';
 
 import type {
   AuthoringPackageListItem,
+  CreatedNextVersionDraft,
   CreatedPackageDraft,
   DeletedDraftAsset,
   DeletedUnpublishedPackage,
@@ -35,6 +36,13 @@ export type CreatePackageDraftRecord = Readonly<{
   workItemId: string;
   draftId: string;
   encodedDraft: EncodedAuthoringDraft;
+}>;
+
+export type CreateNextVersionDraftRecord = Readonly<{
+  actor: WorkshopActor;
+  packageRecordId: string;
+  workItemId: string;
+  draftId: string;
 }>;
 
 export type GetAuthoringDraftRecord = Readonly<{
@@ -83,6 +91,8 @@ export type MutatedAuthoringDraft<Result> = Readonly<{
 export type DeleteUnpublishedPackageRecord = Readonly<{
   actor: WorkshopActor;
   packageRecordId: string;
+  cleanupBatchId: string;
+  requestedAt: string;
 }>;
 
 export type PreparedDraftAssetReferenceRewrite = Readonly<{
@@ -105,6 +115,10 @@ export interface WorkshopAuthoringPersistence<Transaction> {
     transaction: Transaction,
     record: CreatePackageDraftRecord,
   ): Promise<PersistenceResult<CreatedPackageDraft>>;
+  createNextVersionDraft(
+    transaction: Transaction,
+    record: CreateNextVersionDraftRecord,
+  ): Promise<PersistenceResult<CreatedNextVersionDraft>>;
   getDraft(
     transaction: Transaction,
     record: GetAuthoringDraftRecord,

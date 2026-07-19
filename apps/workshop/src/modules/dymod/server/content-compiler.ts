@@ -21,12 +21,16 @@ import {
   transformMarkdownResourceReferences,
 } from '@/modules/content/server';
 import {
+  DYMOD_CONTENT_COMPILER_PROFILE_V1,
   DYMOD_MAX_ARCHIVE_ENTRIES,
   DYMOD_MAX_CSS_FILE_BYTES,
   DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
   DYMOD_MAX_PAYLOAD_FILE_BYTES,
   DYMOD_MAX_README_BYTES,
+  DymodContentCompilerProfileSchemaVersion,
+  dymodContentCompilerProfileSchemaV1,
   manifestPayloadSchemaV1,
+  type DymodContentCompilerProfileV1,
 } from '@/modules/dymod/domain';
 import { compareBinaryText } from '@/modules/resolution/domain';
 import {
@@ -49,6 +53,11 @@ export type CompileDymodContentInput = z.input<
   typeof compileDymodContentInputSchema
 >;
 
+export type CompileDymodContentOptions = Readonly<{
+  /** Frozen by ReleasePublication and reused unchanged by every retry. */
+  profile?: DymodContentCompilerProfileV1;
+}>;
+
 export type DymodManifestPayloadSourceV1 = Omit<
   z.infer<typeof manifestPayloadSchemaV1>,
   'files'
@@ -66,6 +75,7 @@ export type CompiledDymodContent = Readonly<{
 
 export const dymodContentCompilerErrorCodeSchema = z.enum([
   'INPUT_INVALID',
+  'CONTENT_COMPILER_PROFILE_UNSUPPORTED',
   'ORDERING_INVALID',
   'ASSET_CLOSURE_INVALID',
   'PUBLIC_BLOB_CLOSURE_INVALID',
@@ -82,6 +92,7 @@ export type DymodContentCompilerErrorCode = z.infer<
 
 const ERROR_MESSAGES = {
   INPUT_INVALID: 'Dymod content compiler input is invalid',
+  CONTENT_COMPILER_PROFILE_UNSUPPORTED: 'Dymod content compiler profile is unsupported',
   ORDERING_INVALID: 'Dymod content ordering is invalid',
   ASSET_CLOSURE_INVALID: 'Dymod asset references are not closed',
   PUBLIC_BLOB_CLOSURE_INVALID: 'Dymod public Blob metadata is not closed',
@@ -370,7 +381,7 @@ function assertFileLimits(files: readonly CompiledDymodContentFile[]): void {
  * signer/archive builder. It performs no database, Blob, Workflow, hashing,
  * signing, or ZIP work.
  */
-export function compileDymodContent(rawInput: CompileDymodContentInput): CompiledDymodContent {
+function compileDymodContentV1(rawInput: CompileDymodContentInput): CompiledDymodContent {
   const parsed = compileDymodContentInputSchema.safeParse(rawInput);
   if (!parsed.success) {
     throw new DymodContentCompilerError('INPUT_INVALID', { cause: parsed.error });
@@ -454,4 +465,35 @@ export function compileDymodContent(rawInput: CompileDymodContentInput): Compile
     manifestPayloadSource: Object.freeze(manifestPayloadSource),
     files: Object.freeze(files),
   });
+}
+
+function resolveContentCompilerProfile(
+  profile: unknown,
+): DymodContentCompilerProfileV1 {
+  const parsed = dymodContentCompilerProfileSchemaV1.safeParse(profile);
+  if (!parsed.success) {
+    throw new DymodContentCompilerError(
+      'CONTENT_COMPILER_PROFILE_UNSUPPORTED',
+      { cause: parsed.error },
+    );
+  }
+  return parsed.data;
+}
+
+/**
+ * Dispatches through the exact compiler profile frozen by ReleasePublication.
+ * The default preserves direct M11 callers while M12 passes its persisted
+ * profile explicitly. Future profiles must retain their corresponding branch.
+ */
+export function compileDymodContent(
+  rawInput: CompileDymodContentInput,
+  options: CompileDymodContentOptions = {},
+): CompiledDymodContent {
+  const profile = resolveContentCompilerProfile(
+    options.profile ?? DYMOD_CONTENT_COMPILER_PROFILE_V1,
+  );
+  switch (profile.schemaVersion) {
+    case DymodContentCompilerProfileSchemaVersion:
+      return compileDymodContentV1(rawInput);
+  }
 }

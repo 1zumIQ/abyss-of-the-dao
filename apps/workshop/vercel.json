@@ -7,6 +7,10 @@
     {
       "path": "/workshop/api/internal/maintenance/assets",
       "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/workshop/api/internal/maintenance/publication-cleanup",
+      "schedule": "*/15 * * * *"
     }
   ],
   "git": {

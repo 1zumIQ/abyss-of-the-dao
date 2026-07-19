@@ -1,0 +1,181 @@
+import 'server-only';
+
+import type { DraftAssetV1 } from '@/modules/content/domain';
+import { packageReleaseAuthoringSnapshotCodec } from '@/modules/publication/domain';
+import type { ValidationAssetSourceV1 } from '@/modules/validation/domain';
+
+import { sha256CanonicalJson } from './canonical';
+
+export type ValidationBaseReleaseRow = Readonly<{
+  releaseId: string;
+  submissionId: string;
+  packageRecordId: string;
+  packageId: string;
+  version: string;
+  environment: 'preview' | 'production';
+  contentHash: string;
+  authoringSnapshotHash: string;
+}>;
+
+export type ValidationBaseReleaseSnapshotRow = Readonly<{
+  releaseId: string;
+  packageRecordId: string;
+  sourceSubmissionId: string;
+  sourceContentHash: string;
+  snapshotEnvelope: unknown;
+  snapshotHash: string;
+}>;
+
+export type ValidationBaseReleaseAssetRow = Readonly<{
+  assetId: string;
+  label: string;
+  virtualPath: string;
+  blobId: string;
+  sha256: string;
+  normalizerVersion: string;
+  mimeType: string;
+  width: number;
+  height: number;
+  byteLength: number;
+}>;
+
+export type InheritedReleaseValidationProjection = Readonly<{
+  baseRelease: Readonly<{
+    releaseId: string;
+    version: string;
+  }>;
+  assetSources: Readonly<Record<string, ValidationAssetSourceV1>>;
+}>;
+
+function sameReleasedAsset(
+  assetId: string,
+  release: ValidationBaseReleaseRow,
+  snapshotAsset: ReturnType<
+    typeof packageReleaseAuthoringSnapshotCodec.decode
+  >['data']['content']['data']['assets'][string],
+  row: ValidationBaseReleaseAssetRow,
+): boolean {
+  const source = snapshotAsset.source;
+  return source.kind === 'inherited_release'
+    && source.environment === release.environment
+    && source.releaseId === release.releaseId
+    && source.assetId === assetId
+    && source.blobId === row.blobId
+    && source.sha256 === row.sha256
+    && source.normalizerVersion === row.normalizerVersion
+    && source.mimeType === row.mimeType
+    && source.width === row.width
+    && source.height === row.height
+    && source.byteLength === row.byteLength
+    && snapshotAsset.label === row.label
+    && snapshotAsset.path === row.virtualPath
+    && snapshotAsset.blobId === row.blobId;
+}
+
+/**
+ * Freezes public inherited bytes for validation without trusting the mutable
+ * Draft or a denormalized release row in isolation. The immutable outer
+ * authoring snapshot and relational PackageRelease asset facts must describe
+ * exactly the same release before any evidence is projected.
+ */
+export function projectInheritedReleaseValidationSources(input: Readonly<{
+  packageRecordId: string;
+  packageId: string;
+  packageType: 'dlc' | 'mod';
+  blobEnvironment: 'preview' | 'production';
+  draftAssets: Readonly<Record<string, DraftAssetV1>>;
+  release: ValidationBaseReleaseRow;
+  snapshot: ValidationBaseReleaseSnapshotRow;
+  releaseAssets: readonly ValidationBaseReleaseAssetRow[];
+}>): InheritedReleaseValidationProjection | null {
+  const {
+    packageRecordId,
+    packageId,
+    packageType,
+    blobEnvironment,
+    draftAssets,
+    release,
+    snapshot,
+    releaseAssets,
+  } = input;
+
+  try {
+    if (
+      release.packageRecordId !== packageRecordId
+      || release.packageId !== packageId
+      || release.environment !== blobEnvironment
+      || snapshot.releaseId !== release.releaseId
+      || snapshot.packageRecordId !== packageRecordId
+      || snapshot.sourceSubmissionId !== release.submissionId
+      || snapshot.sourceContentHash !== release.contentHash
+      || snapshot.snapshotHash !== release.authoringSnapshotHash
+      || sha256CanonicalJson(snapshot.snapshotEnvelope).sha256 !== snapshot.snapshotHash
+    ) {
+      return null;
+    }
+
+    const decoded = packageReleaseAuthoringSnapshotCodec.decode(
+      snapshot.snapshotEnvelope,
+    ).data;
+    if (
+      decoded.releaseId !== release.releaseId
+      || decoded.packageRecordId !== packageRecordId
+      || decoded.packageId !== packageId
+      || decoded.version !== release.version
+      || decoded.sourceSubmissionId !== release.submissionId
+      || decoded.sourceContentHash !== release.contentHash
+      || decoded.environment !== release.environment
+      || decoded.content.data.package.id !== packageId
+      || decoded.content.data.package.type !== packageType
+      || decoded.content.data.package.version !== release.version
+    ) {
+      return null;
+    }
+
+    const releasedAssets = new Map<string, ValidationBaseReleaseAssetRow>();
+    for (const row of releaseAssets) {
+      const assetId = `asset_${row.assetId}`;
+      if (releasedAssets.has(assetId)) return null;
+      releasedAssets.set(assetId, row);
+    }
+    const snapshotAssets = decoded.content.data.assets;
+    if (releasedAssets.size !== Object.keys(snapshotAssets).length) return null;
+
+    const verifiedSources = new Map<string, ValidationAssetSourceV1>();
+    for (const [assetId, snapshotAsset] of Object.entries(snapshotAssets)) {
+      const row = releasedAssets.get(assetId);
+      if (!row || !sameReleasedAsset(assetId, release, snapshotAsset, row)) {
+        return null;
+      }
+      verifiedSources.set(assetId, snapshotAsset.source);
+    }
+
+    const inheritedSources: Record<string, ValidationAssetSourceV1> = {};
+    for (const [assetId, draftAsset] of Object.entries(draftAssets)) {
+      const source = draftAsset.source;
+      if (source.kind !== 'inherited_release') continue;
+      const verified = verifiedSources.get(assetId);
+      if (
+        !verified
+        || verified.kind !== 'inherited_release'
+        || source.releaseId !== release.releaseId
+        || source.assetId !== assetId
+        || source.blobId !== verified.blobId
+        || draftAsset.blobId !== verified.blobId
+      ) {
+        return null;
+      }
+      inheritedSources[assetId] = verified;
+    }
+
+    return Object.freeze({
+      baseRelease: Object.freeze({
+        releaseId: release.releaseId,
+        version: release.version,
+      }),
+      assetSources: Object.freeze(inheritedSources),
+    });
+  } catch {
+    return null;
+  }
+}

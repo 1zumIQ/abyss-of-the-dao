@@ -6,6 +6,7 @@ import {
   WorkshopAuthoringError,
   type AuthoringPackageListItem,
   type CreatedDraftEntry,
+  type CreatedNextVersionDraft,
   type CreatedPackageDraft,
   type CreatedPortraitVariant,
   type DeletedDraftAsset,
@@ -44,6 +45,11 @@ export type WorkshopAuthoringRequestService = Readonly<{
     command: unknown,
     environment?: Readonly<Record<string, string | undefined>>,
   ) => Promise<CreatedPackageDraft>;
+  createNextVersionDraft: (
+    request: Request,
+    command: unknown,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<CreatedNextVersionDraft>;
   getDraft: (
     request: Request,
     command: unknown,
@@ -240,6 +246,17 @@ export function createWorkshopAuthoringRequestService<Transaction>(
       environment,
       async (actor, transaction) => commitWorkshopProfileMutation(
         await authoring.createDlc(actor, transaction, command),
+      ),
+    ),
+    createNextVersionDraft: (
+      request,
+      command,
+      environment,
+    ) => withMutation<CreatedNextVersionDraft>(
+      request,
+      environment,
+      async (actor, transaction) => commitWorkshopProfileMutation(
+        await authoring.createNextVersionDraft(actor, transaction, command),
       ),
     ),
 

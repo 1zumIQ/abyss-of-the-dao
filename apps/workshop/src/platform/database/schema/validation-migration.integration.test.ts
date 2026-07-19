@@ -50,6 +50,9 @@ const rulesetVersion = 'workshop-v1';
 const ruleDefinitionHash = 'd'.repeat(64);
 const catalogHashFallback = 'b'.repeat(64);
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ad5';
+const inheritedAssetId = `asset_${assetId}`;
+const inheritedAssetSha256 = 'e'.repeat(64);
+const inheritedAssetBlobId = `sha256:${inheritedAssetSha256}`;
 
 function createValidValidationDraft(): AuthoringDraftDataV1 {
   return authoringDraftDataSchemaV1.parse({
@@ -205,6 +208,138 @@ function createSnapshot(
   });
   const encoded = encodeValidationSnapshot(data);
   return { ...encoded, data, snapshotId: id } as EncodedSnapshot & { snapshotId: string };
+}
+
+async function installInheritedReleaseDraft(): Promise<ValidationAssetSourceV1> {
+  currentDraft = authoringDraftDataSchemaV1.parse({
+    ...createValidValidationDraft(),
+    version: '1.0.1',
+    readme: '![Snow](assets/snow.webp)\n',
+    assets: {
+      [inheritedAssetId]: {
+        label: 'Snow',
+        path: 'assets/snow.webp',
+        blobId: inheritedAssetBlobId,
+        source: {
+          kind: 'inherited_release',
+          releaseId: inheritedReleaseId,
+          assetId: inheritedAssetId,
+          blobId: inheritedAssetBlobId,
+        },
+      },
+    },
+  });
+  const encodedDraft = encodeCurrentDraft(currentDraft);
+  currentDraftEnvelope = encodedDraft.envelope;
+  currentDraftHash = encodedDraft.hash;
+
+  await database.exec('set session_replication_role = replica');
+  try {
+    await database.query(`
+      insert into workshop_package_releases (
+        release_id, release_publication_id, build_id, approval_decision_id, submission_id,
+        package_record_id, work_item_id, snapshot_id, snapshot_hash, validation_run_id,
+        ruleset_version, ruleset_manifest_hash, report_hash, content_hash, package_id,
+        version, environment, build_plan_envelope, build_plan_hash, build_envelope,
+        build_hash, build_profile_hash, authoring_snapshot_hash, manifest_envelope,
+        manifest_hash, manifest_byte_length, signature_algorithm, signing_key_id,
+        trust_domain, artifact_object_id, artifact_store_identity, artifact_pathname,
+        artifact_url, artifact_download_url, artifact_etag, artifact_sha256,
+        artifact_byte_length, artifact_content_type, published_at
+      ) values (
+        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'rules-v1', $11, $12, $13,
+        $14, '1.0.0', 'preview',
+        '{"schemaVersion":2,"data":{"configuration":"configured"}}'::jsonb,
+        $15, '{"schemaVersion":1,"data":{}}'::jsonb, $16, $17, $18,
+        '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb, $19, 1,
+        'Ed25519', 'preview-key', 'preview', $20, 'workshop-preview-blob-public',
+        $21, 'https://public.example/artifact',
+        'https://public.example/artifact?download=1', 'artifact-etag', $22, 1,
+        'application/vnd.daoyuan.dymod+zip', statement_timestamp()
+      )
+    `, [
+      inheritedReleaseId,
+      '01890d57-02d8-7cc1-98a1-123456789ae0',
+      '01890d57-02d8-7cc1-98a1-123456789ae1',
+      '01890d57-02d8-7cc1-98a1-123456789ae2',
+      submissionId,
+      packageRecordId,
+      '01890d57-02d8-7cc1-98a1-123456789ae3',
+      '01890d57-02d8-7cc1-98a1-123456789ae4',
+      '1'.repeat(64),
+      '01890d57-02d8-7cc1-98a1-123456789ae5',
+      '2'.repeat(64),
+      '3'.repeat(64),
+      '4'.repeat(64),
+      packageId,
+      '5'.repeat(64),
+      '6'.repeat(64),
+      '7'.repeat(64),
+      '8'.repeat(64),
+      '9'.repeat(64),
+      '01890d57-02d8-7cc1-98a1-123456789ae6',
+      `packages/${packageRecordId}/releases/1.0.0/artifact.dymod`,
+      'a'.repeat(64),
+    ]);
+    await database.query(`
+      insert into workshop_package_asset_identities (asset_id, package_record_id)
+      values ($1, $2)
+    `, [assetId, packageRecordId]);
+    await database.query(`
+      insert into workshop_package_release_assets (
+        release_id, package_record_id, asset_id, object_id, label, virtual_path,
+        blob_id, sha256, normalizer_version, mime_type, width, height, byte_length,
+        store_identity, pathname, url, download_url, etag
+      ) values (
+        $1, $2, $3, $4, 'Snow', 'assets/snow.webp', $5, $6,
+        'sharp-static-webp-v1', 'image/webp', 64, 64, 4096,
+        'workshop-preview-blob-public', $7, 'https://public.example/snow.webp',
+        'https://public.example/snow.webp?download=1', 'snow-etag'
+      )
+    `, [
+      inheritedReleaseId,
+      packageRecordId,
+      assetId,
+      '01890d57-02d8-7cc1-98a1-123456789ae7',
+      inheritedAssetBlobId,
+      inheritedAssetSha256,
+      `packages/${packageRecordId}/releases/1.0.0/assets/${inheritedAssetSha256}.webp`,
+    ]);
+    await database.query(`
+      update workshop_package_version_workflows
+      set base_release_id = $1
+      where work_item_id = $2
+    `, [inheritedReleaseId, workItemId]);
+    await database.query(`
+      update workshop_authoring_drafts
+      set content_envelope = $2::jsonb, content_hash = $3, payload_bytes = $4
+      where draft_id = $1
+    `, [
+      draftId,
+      JSON.stringify(currentDraftEnvelope),
+      currentDraftHash,
+      encodedDraft.payloadBytes,
+    ]);
+    await database.query(`
+      update workshop_profile_usage set mutable_draft_bytes = $2 where profile_id = $1
+    `, [profileId, encodedDraft.payloadBytes]);
+  } finally {
+    await database.exec('set session_replication_role = origin');
+  }
+
+  return {
+    kind: 'inherited_release',
+    environment: 'preview',
+    releaseId: inheritedReleaseId,
+    assetId: inheritedAssetId,
+    blobId: inheritedAssetBlobId,
+    sha256: inheritedAssetSha256,
+    mimeType: 'image/webp',
+    normalizerVersion: 'sharp-static-webp-v1',
+    width: 64,
+    height: 64,
+    byteLength: 4096,
+  };
 }
 
 async function insertSnapshot(
@@ -601,7 +736,7 @@ describe('Workshop validation and submission migration', () => {
       version: '1.0.0',
     });
     await expect(insertSnapshot(inherited, inheritedSnapshotId)).rejects.toThrow(
-      'Inherited release validation is unavailable',
+      'First-release validation cannot inherit release assets',
     );
 
     await insertQueuedRun(validationRunId, encoded, manifestHash);
@@ -692,6 +827,34 @@ describe('Workshop validation and submission migration', () => {
     await expect(database.query(`
       delete from workshop_validation_snapshots where snapshot_id = $1
     `, [snapshotId])).rejects.toThrow('Workshop validation snapshots are immutable');
+  });
+
+  it('accepts exact inherited evidence only for a same-package base release', async () => {
+    const inheritedSource = await installInheritedReleaseDraft();
+    const inherited = createSnapshot(
+      inheritedSnapshotId,
+      0,
+      { [inheritedAssetId]: inheritedSource },
+      { releaseId: inheritedReleaseId, version: '1.0.0' },
+    );
+
+    await expect(insertSnapshot(inherited, inheritedSnapshotId)).resolves.toBeUndefined();
+    await expect(database.query(`
+      select content_envelope #>> '{data,baseRelease,releaseId}' as release_id,
+        content_envelope #>> $2::text[] as asset_release_id,
+        content_envelope #>> $3::text[] as asset_blob_id
+      from workshop_validation_snapshots where snapshot_id = $1
+    `, [
+      inheritedSnapshotId,
+      ['data', 'assetSources', inheritedAssetId, 'releaseId'],
+      ['data', 'assetSources', inheritedAssetId, 'blobId'],
+    ])).resolves.toMatchObject({
+      rows: [{
+        release_id: inheritedReleaseId,
+        asset_release_id: inheritedReleaseId,
+        asset_blob_id: inheritedAssetBlobId,
+      }],
+    });
   });
 
   it('retries infrastructure failures as a new immutable run', async () => {

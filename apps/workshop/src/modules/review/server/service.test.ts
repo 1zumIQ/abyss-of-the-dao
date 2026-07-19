@@ -3,6 +3,10 @@ import { createHash } from 'node:crypto';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
 import {
+  PUBLICATION_BUILD_PROFILE_V1,
+} from '@/modules/publication/domain';
+import { buildReleaseImageBlobPathname } from '@/platform/blob';
+import {
   reviewDecisionReadModelSchemaV1,
   type ReviewDecisionReadModelV1,
 } from '@/modules/review/domain';
@@ -29,6 +33,7 @@ import type {
   ReviewSubmissionRead,
   WorkshopReviewPersistence,
 } from './persistence';
+import { createWorkshopApprovalPublicationPlanFactory } from './approval-publication';
 import { createWorkshopReviewService } from './service';
 
 const ids = {
@@ -42,6 +47,9 @@ const ids = {
   audit: '019b1022-8a8e-7a86-96e8-3d458ac37008',
   workItem: '019b1022-8a8e-7a86-96e8-3d458ac37009',
   draft: '019b1022-8a8e-7a86-96e8-3d458ac3700a',
+  plannedRelease: '019b1022-8a8e-7a86-96e8-3d458ac3700b',
+  attempt: '019b1022-8a8e-7a86-96e8-3d458ac3700c',
+  baseRelease: '019b1022-8a8e-7a86-96e8-3d458ac3700d',
 } as const;
 
 function actor(
@@ -85,6 +93,7 @@ function submissionRead(options: Readonly<{
   packageType?: 'dlc' | 'mod';
   ownerProfileId?: string | null;
   decision?: ReviewDecisionReadModelV1 | null;
+  baseReleaseId?: string | null;
 }> = {}): ReviewSubmissionRead {
   const packageType = options.packageType ?? 'mod';
   const packageId = packageType === 'mod'
@@ -124,7 +133,7 @@ function submissionRead(options: Readonly<{
       submittedAt: '2026-07-19T00:00:00.000Z',
       advisoryClaim: null,
     },
-    baseReleaseId: null,
+    baseReleaseId: options.baseReleaseId ?? null,
     workflowStatus: options.decision ? options.decision.outcome : 'awaiting_review',
     contentEnvelope: submissionContentCodec.encode(packageContent),
     content: packageContent,
@@ -230,10 +239,11 @@ function service(
   }> = {},
 ) {
   const generated = [...(options.generatedIds ?? [
-    ids.feedback,
     ids.decision,
     ids.audit,
     ids.publication,
+    ids.plannedRelease,
+    ids.attempt,
   ])];
   return createWorkshopReviewService({
     persistence,
@@ -250,7 +260,16 @@ function service(
       ok: false,
       code: 'REJECTED_REVISION_CONFLICT',
     }),
+    approvalPublicationPlan: createWorkshopApprovalPublicationPlanFactory({
+      environment: 'preview',
+      trustDomain: 'preview',
+      activeKeyId: 'workshop-preview-review-tests-v1',
+      publicStoreIdentity: 'workshop-preview-blob-public',
+      publicOrigin: 'https://workshop-preview.public.blob.example.test',
+      buildProfile: PUBLICATION_BUILD_PROFILE_V1,
+    }),
     generateId: () => generated.shift() ?? ids.audit,
+    now: () => '2026-07-19T00:00:30.000Z',
   });
 }
 
@@ -356,6 +375,83 @@ describe('Workshop review service authorization', () => {
 });
 
 describe('Workshop review decision idempotency and current facts', () => {
+  it('accepts harmless catalog drift and freezes exact current catalog B', async () => {
+    const target = submissionRead({ baseReleaseId: ids.baseRelease });
+    const persistDecision = jest.fn<
+      WorkshopReviewPersistence<null>['persistDecision']
+    >(async () => ({
+      ok: true as const,
+      value: approvedDecision(target),
+    }));
+    const validationCatalog = createValidTrustedCatalog();
+    const currentCatalog = trustedCatalogSnapshotDataSchemaV1.parse({
+      ...validationCatalog,
+      cardManifests: validationCatalog.cardManifests.map((manifest) => ({
+        ...manifest,
+        cardManifestHash: `sha256:${'d'.repeat(64)}`,
+      })),
+    });
+    const catalog = frozenCatalog(currentCatalog);
+    expect(catalog.catalogHash).not.toBe(snapshot.catalogHash);
+    const review = service(persistenceMock({
+      lockDecisionTarget: async () => ({
+        ok: true,
+        value: {
+          ...target,
+          reviewerProfileId: ids.reviewer,
+          reviewerEffectiveRole: 'moderator',
+        },
+      }),
+      persistDecision,
+    }), {
+      catalog,
+      generatedIds: [
+        ids.decision,
+        ids.audit,
+        ids.publication,
+        ids.plannedRelease,
+        ids.attempt,
+      ],
+    });
+
+    await review.approveSubmission(actor(['moderator']), null, {
+      schemaVersion: 1,
+      data: {
+        submissionId: ids.submission,
+        expectedSnapshotHash: report.snapshotHash,
+        note: null,
+      },
+    });
+
+    expect(persistDecision).toHaveBeenCalledWith(null, expect.objectContaining({
+      decisionId: ids.decision,
+      auditEventId: ids.audit,
+      publication: expect.objectContaining({
+        releasePublicationId: ids.publication,
+        initialAttemptId: ids.attempt,
+        buildPlan: {
+          configuration: 'configured',
+          plannedReleaseId: ids.plannedRelease,
+          sourceLineage: expect.objectContaining({
+            releasePublicationId: ids.publication,
+            approvalDecisionId: ids.decision,
+            baseReleaseId: ids.baseRelease,
+            contentHash: target.queueItem.contentHash,
+          }),
+          environment: 'preview',
+          trustDomain: 'preview',
+          keyId: 'workshop-preview-review-tests-v1',
+          buildProfile: PUBLICATION_BUILD_PROFILE_V1,
+          publicStoreIdentity: 'workshop-preview-blob-public',
+          publicOrigin: 'https://workshop-preview.public.blob.example.test',
+          approvalCatalog: catalog.envelope,
+          approvalCatalogHash: catalog.catalogHash,
+          frozenAt: '2026-07-19T00:00:30.000Z',
+        },
+      }),
+    }));
+  });
+
   it('replays an exact rejection and conflicts on changed or opposite commands', async () => {
     const existing = rejectedDecision();
     const target = submissionRead({ decision: existing });
@@ -500,6 +596,12 @@ describe('Workshop review claims, integrity, and previews', () => {
   it('verifies preview bytes again after reviewer authorization', async () => {
     const bytes = new TextEncoder().encode('safe-preview');
     const sha256 = createHash('sha256').update(bytes).digest('hex');
+    const pathname = buildReleaseImageBlobPathname({
+      packageRecordId: validationTestIds.packageRecordId,
+      version: content.package.version,
+      sha256,
+    });
+    const url = `https://workshop-preview.public.blob.example.test/${pathname}`;
     const submission = submissionRead();
     const review = createWorkshopReviewService({
       persistence: persistenceMock({
@@ -515,8 +617,11 @@ describe('Workshop review claims, integrity, and previews', () => {
               releaseId: ids.publication,
               assetId: validationTestIds.assetId,
               access: 'public',
-              pathname: null,
-              etag: null,
+              storeIdentity: 'workshop-preview-blob-public',
+              pathname,
+              url,
+              downloadUrl: `${url}?download=1`,
+              etag: 'verified-etag',
               blobId: `sha256:${sha256}`,
               sha256,
               mimeType: 'image/webp',
@@ -535,6 +640,14 @@ describe('Workshop review claims, integrity, and previews', () => {
       createRejectedRevisionDraft: async () => ({
         ok: false,
         code: 'REJECTED_REVISION_CONFLICT',
+      }),
+      approvalPublicationPlan: createWorkshopApprovalPublicationPlanFactory({
+        environment: 'preview',
+        trustDomain: 'preview',
+        activeKeyId: 'workshop-preview-review-tests-v1',
+        publicStoreIdentity: 'workshop-preview-blob-public',
+        publicOrigin: 'https://workshop-preview.public.blob.example.test',
+        buildProfile: PUBLICATION_BUILD_PROFILE_V1,
       }),
     });
     const descriptor = await review.prepareAssetPreview(

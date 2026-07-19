@@ -48,6 +48,7 @@
     "unified": "catalog:",
     "unist-util-visit": "catalog:",
     "uuid": "catalog:",
+    "workflow": "catalog:",
     "ws": "catalog:",
     "zod": "catalog:"
   },

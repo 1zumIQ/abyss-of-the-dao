@@ -21,8 +21,6 @@ export function createWorkshopReviewAssetPreviewPort(
     async read(source) {
       if (
         source.environment !== blobPlatform.environment
-        || source.pathname === null
-        || source.etag === null
       ) {
         throw new WorkshopReviewError(
           'REVIEW_DATA_INTEGRITY_FAILED',
@@ -44,6 +42,10 @@ export function createWorkshopReviewAssetPreviewPort(
         || blob.metadata.contentType !== source.mimeType
         || blob.metadata.size !== source.byteLength
         || blob.metadata.etag !== source.etag
+        || (source.access === 'public' && (
+          blob.metadata.url !== source.url
+          || blob.metadata.downloadUrl !== source.downloadUrl
+        ))
       ) {
         await blob.stream.cancel();
         throw new WorkshopReviewError(

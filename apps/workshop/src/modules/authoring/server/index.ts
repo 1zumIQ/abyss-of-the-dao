@@ -27,6 +27,7 @@ export {
 export type {
   AuthoringDraftIdentityDelta,
   AuthoringDraftMutation,
+  CreateNextVersionDraftRecord,
   CreatePackageDraftRecord,
   DeleteUnpublishedPackageRecord,
   GetAuthoringDraftRecord,
@@ -47,6 +48,7 @@ export {
 } from './request-service';
 export {
   createWorkshopAuthoringService,
+  type WorkshopClock,
   type WorkshopAuthoringService,
   type WorkshopIdGenerator,
 } from './service';

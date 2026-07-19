@@ -8,6 +8,7 @@ import {
   listReviewQueueQuerySchemaV1,
   rejectSubmissionCommandSchemaV1,
   releasePublicationInputCodec,
+  releasePublicationStatusSchema,
   reviewClaimAuditCodec,
   reviewDecisionDetailsCodec,
   reviewFeedbackCodec,
@@ -165,6 +166,16 @@ describe('Workshop review V1 contracts', () => {
       schemaVersion: 2,
       data: encoded.data,
     }).success).toBe(false);
+  });
+
+  it('exports the complete release publication lifecycle as one strict status schema', () => {
+    expect(releasePublicationStatusSchema.options).toEqual([
+      'pending',
+      'running',
+      'failed',
+      'succeeded',
+    ]);
+    expect(releasePublicationStatusSchema.safeParse('cancelled').success).toBe(false);
   });
 
   it('allows ownerless DLC queue items and keeps claim state advisory', () => {

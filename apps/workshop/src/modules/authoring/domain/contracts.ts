@@ -2,6 +2,7 @@ import {
   AuthoringDraftSchemaVersion,
   authoringDraftDataSchemaV1,
   labelSchema,
+  packageVersionSchema,
 } from '@/modules/content/domain';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
@@ -28,7 +29,7 @@ export const workshopPackageSlugSchema = z.string()
   .max(WORKSHOP_PACKAGE_SLUG_MAX_LENGTH)
   .regex(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/);
 
-const initialPackageDraftDataSchemaV1 = z.strictObject({
+const initialPackageDraftDataSchemaV1 = z.object({
   displayName: labelSchema,
   slug: workshopPackageSlugSchema,
 });
@@ -36,33 +37,38 @@ const initialPackageDraftDataSchemaV1 = z.strictObject({
 export const createPackageDraftCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
   initialPackageDraftDataSchemaV1,
-).strict();
+);
 
 export const getAuthoringDraftCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
-  z.strictObject({ draftId: workshopDraftIdSchema }),
-).strict();
+  z.object({ draftId: workshopDraftIdSchema }),
+);
 
 export const listAuthoringPackagesCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
-  z.strictObject({}),
-).strict();
+  z.object({}),
+);
 
 export const saveAuthoringDraftCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
-  z.strictObject({
+  z.object({
     draftId: workshopDraftIdSchema,
     expectedRevision: z.number().int().nonnegative().safe(),
     draft: authoringDraftDataSchemaV1,
   }),
-).strict();
+);
 
 export const deleteUnpublishedPackageCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
-  z.strictObject({ packageRecordId: workshopPackageRecordIdSchema }),
-).strict();
+  z.object({ packageRecordId: workshopPackageRecordIdSchema }),
+);
 
-export const createdPackageDraftSchemaV1 = z.strictObject({
+export const createNextVersionDraftCommandSchemaV1 = createEnvelopeSchema(
+  WorkshopAuthoringCommandSchemaVersion,
+  z.object({ packageRecordId: workshopPackageRecordIdSchema }),
+);
+
+export const createdPackageDraftSchemaV1 = z.object({
   packageRecordId: workshopPackageRecordIdSchema,
   packageId: z.string().min(1),
   workItemId: workshopWorkItemIdSchema,
@@ -70,14 +76,19 @@ export const createdPackageDraftSchemaV1 = z.strictObject({
   revision: z.literal(0),
 });
 
-export const savedAuthoringDraftSchemaV1 = z.strictObject({
+export const createdNextVersionDraftSchemaV1 = createdPackageDraftSchemaV1.extend({
+  baseReleaseId: z.uuidv7(),
+  baseVersion: packageVersionSchema,
+});
+
+export const savedAuthoringDraftSchemaV1 = z.object({
   draftId: workshopDraftIdSchema,
   revision: z.number().int().nonnegative().safe(),
   changed: z.boolean(),
   payloadBytes: z.number().int().nonnegative().safe(),
 });
 
-export const loadedAuthoringDraftSchemaV1 = z.strictObject({
+export const loadedAuthoringDraftSchemaV1 = z.object({
   packageRecordId: workshopPackageRecordIdSchema,
   packageId: z.string().min(1),
   packageType: workshopPackageTypeSchema,
@@ -107,10 +118,11 @@ export const authoringPackageListItemSchemaV1 = loadedAuthoringDraftSchemaV1.pic
   displayName: z.string(),
 });
 
-export const deletedUnpublishedPackageSchemaV1 = z.strictObject({
+export const deletedUnpublishedPackageSchemaV1 = z.object({
   packageRecordId: workshopPackageRecordIdSchema,
   releasedSlug: z.boolean(),
   reclaimedDraftBytes: z.number().int().nonnegative().safe(),
+  cleanupBatchIds: z.array(z.uuidv7()),
 });
 
 export type CreatePackageDraftCommandV1 = z.infer<
@@ -124,7 +136,11 @@ export type SaveAuthoringDraftCommandV1 = z.infer<typeof saveAuthoringDraftComma
 export type DeleteUnpublishedPackageCommandV1 = z.infer<
   typeof deleteUnpublishedPackageCommandSchemaV1
 >;
+export type CreateNextVersionDraftCommandV1 = z.infer<
+  typeof createNextVersionDraftCommandSchemaV1
+>;
 export type CreatedPackageDraft = z.infer<typeof createdPackageDraftSchemaV1>;
+export type CreatedNextVersionDraft = z.infer<typeof createdNextVersionDraftSchemaV1>;
 export type SavedAuthoringDraft = z.infer<typeof savedAuthoringDraftSchemaV1>;
 export type LoadedAuthoringDraft = z.infer<typeof loadedAuthoringDraftSchemaV1>;
 export type AuthoringPackageListItem = z.infer<typeof authoringPackageListItemSchemaV1>;
@@ -146,6 +162,9 @@ export const workshopAuthoringErrorCodeSchema = z.enum([
   'ASSET_REFERENCE_PARSE_FAILED',
   'MUTABLE_DRAFT_QUOTA_EXCEEDED',
   'PACKAGE_NOT_FOUND',
+  'PACKAGE_RELEASE_NOT_FOUND',
+  'PACKAGE_RELEASE_DATA_INVALID',
+  'PACKAGE_WORKFLOW_ACTIVE',
   'PACKAGE_ALREADY_PUBLISHED',
   'PACKAGE_SLUG_CONFLICT',
   'PROFILE_USAGE_NOT_FOUND',

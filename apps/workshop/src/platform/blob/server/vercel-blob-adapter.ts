@@ -22,6 +22,7 @@ import {
   type PutWorkshopBlobInput,
   type ServerOwnedBlobPathname,
   type WorkshopBlobAccess,
+  type WorkshopBlobDeleteOptions,
   type WorkshopBlobMetadata,
   type WorkshopBlobOperationOptions,
   type WorkshopBlobPlatformPort,
@@ -212,8 +213,11 @@ function raceWithAbort<Result>(operation: Promise<Result>, signal: AbortSignal):
   });
 }
 
-function mapHeadMetadata(result: HeadBlobResult): WorkshopBlobMetadata {
-  return Object.freeze({
+function mapHeadMetadata<Access extends WorkshopBlobAccess>(
+  result: HeadBlobResult,
+  access: Access,
+): WorkshopBlobMetadata<Access> {
+  const common = Object.freeze({
     pathname: result.pathname,
     url: result.url,
     contentType: result.contentType,
@@ -223,25 +227,24 @@ function mapHeadMetadata(result: HeadBlobResult): WorkshopBlobMetadata {
     size: result.size,
     uploadedAt: result.uploadedAt,
   });
+  return (access === 'public'
+    ? Object.freeze({ ...common, downloadUrl: result.downloadUrl })
+    : common) as WorkshopBlobMetadata<Access>;
 }
 
-function mapGetResult(
+function mapGetResult<Access extends WorkshopBlobAccess>(
   result: GetBlobResult,
+  access: Access,
   stream?: ReadableStream<Uint8Array>,
-): WorkshopBlobRead | null {
+): WorkshopBlobRead<Access> | null {
   if (result.statusCode !== 200) return null;
+  const metadata = mapHeadMetadata({
+    ...result.blob,
+    cacheControl: result.blob.cacheControl,
+  }, access);
   return Object.freeze({
     stream: stream ?? result.stream,
-    metadata: Object.freeze({
-      pathname: result.blob.pathname,
-      url: result.blob.url,
-      contentType: result.blob.contentType,
-      contentDisposition: result.blob.contentDisposition,
-      cacheControl: result.blob.cacheControl,
-      etag: result.blob.etag,
-      size: result.blob.size,
-      uploadedAt: result.blob.uploadedAt,
-    }),
+    metadata,
   });
 }
 
@@ -374,6 +377,7 @@ function createStore<Access extends WorkshopBlobAccess>(
         bounded.dispose();
         return mapGetResult(
           result,
+          access,
           monitorBlobStream(
             result.stream,
             result.blob.size,
@@ -392,7 +396,7 @@ function createStore<Access extends WorkshopBlobAccess>(
           return mapHeadMetadata(await operations.head(pathname, {
             token,
             abortSignal: signal,
-          }));
+          }), access);
         } catch (error) {
           if (error instanceof BlobNotFoundError) return null;
           throw error;
@@ -414,9 +418,13 @@ function createStore<Access extends WorkshopBlobAccess>(
         access,
       ));
     },
-    async delete(pathname: ServerOwnedBlobPathname, options?: WorkshopBlobOperationOptions) {
+    async delete(pathname: ServerOwnedBlobPathname, options?: WorkshopBlobDeleteOptions) {
       await runBounded([options?.signal], async (signal) => {
-        await operations.del(pathname, { token, abortSignal: signal });
+        await operations.del(pathname, {
+          token,
+          abortSignal: signal,
+          ifMatch: options?.ifMatch,
+        });
       });
     },
   });

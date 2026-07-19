@@ -115,6 +115,13 @@ assetPrefix = /workshop-static
 DAOYUAN_WORKSHOP_ZONE_ENABLED = true | false
 ```
 
+启用的 Workshop 构建使用 Workflow SDK，并在 Workshop Project 的 upstream 内生成
+`/.well-known/workflow/**` 框架内部路由。该路径不是用户可见的 Multi-Zone 所有权，Wiki 不为它注册 rewrite，业务代码也不得在该前缀下增加公开 API。`next.config.mjs` 只有在
+`DAOYUAN_WORKSHOP_ZONE_ENABLED` 严格等于 `true` 时才应用 `withWorkflow()`；关闭的构建不生成该内部入口，从而保持 direct origin fail closed。生成目录
+`src/app/.well-known/workflow/**` 属于构建产物，必须进入 Turbo build cache，但不得提交 Git；关闭构建必须先移除缓存恢复或上一次启用构建留下的该目录，不能让陈旧框架路由绕过开关。
+
+发布 runtime 额外读取 `DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN` 作为当前环境 public Blob Store 的信任边界。Production 与 Preview 使用同名变量但注入各自不同的值，本地开发只使用 Preview 值；该值必须是没有 path、query、fragment 或尾部 `/` 的 canonical HTTPS origin。runtime 不能从 Blob token、Store ID 或对象返回 URL 猜测 origin，也不能跨环境回退。
+
 Workshop 不拥有 Discord OAuth routes，不争用 Wiki 的 `/api/**`。服务端通过共享 principal verifier 本地验证主域名的 primary session cookie，不通过 HTTP 回调 Wiki Auth API，也不接受 embed cookie 作为 Workshop 身份来源。
 
 直接 Workshop origin 不共享 Wiki 的 `__Host-` cookie，且不得为调试降低该属性。带鉴权验证必须通过 Wiki 用户入口 `/workshop/**`。

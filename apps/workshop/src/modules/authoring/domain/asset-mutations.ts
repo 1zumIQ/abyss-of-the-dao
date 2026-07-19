@@ -15,7 +15,7 @@ import {
   workshopDraftIdSchema,
 } from './contracts';
 
-const draftAssetMutationAddressSchemaV1 = z.strictObject({
+const draftAssetMutationAddressSchemaV1 = z.object({
   draftId: workshopDraftIdSchema,
   assetId: assetIdSchema,
   expectedRevision: z.number().int().nonnegative().safe(),
@@ -24,21 +24,21 @@ const draftAssetMutationAddressSchemaV1 = z.strictObject({
 export const renameDraftAssetCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
   draftAssetMutationAddressSchemaV1.extend({ path: assetPathSchemaV1 }),
-).strict();
+);
 
 export const deleteDraftAssetCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
   draftAssetMutationAddressSchemaV1,
-).strict();
+);
 
 export const renamedDraftAssetSchemaV1 = savedAuthoringDraftSchemaV1.extend({
   assetId: assetIdSchema,
   path: assetPathSchemaV1,
-}).strict();
+});
 
 export const deletedDraftAssetSchemaV1 = savedAuthoringDraftSchemaV1.extend({
   assetId: assetIdSchema,
-}).strict();
+});
 
 export type RenameDraftAssetCommandV1 = z.infer<typeof renameDraftAssetCommandSchemaV1>;
 export type DeleteDraftAssetCommandV1 = z.infer<typeof deleteDraftAssetCommandSchemaV1>;

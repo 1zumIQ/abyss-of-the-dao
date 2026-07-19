@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 
 import {
+  projectAuthoringDraftToSubmissionContent,
   projectValidationSnapshotToSubmissionContent,
   submissionContentEnvelopeSchemaV1,
   validationExecutionReportDataSchemaV1,
@@ -17,6 +18,27 @@ import {
 } from './test-fixtures';
 
 describe('validation snapshot submission normalization', () => {
+  it('shares one strict projection with PackageRelease authoring snapshots', () => {
+    const snapshot = createValidValidationSnapshot();
+
+    expect(projectAuthoringDraftToSubmissionContent({
+      packageId: snapshot.packageId,
+      packageType: snapshot.packageType,
+      baseReleaseId: snapshot.baseRelease?.releaseId ?? null,
+      draft: snapshot.draft,
+      assetSources: snapshot.assetSources,
+    })).toEqual(projectValidationSnapshotToSubmissionContent(snapshot));
+
+    expect(projectAuthoringDraftToSubmissionContent({
+      packageId: snapshot.packageId,
+      packageType: snapshot.packageType,
+      baseReleaseId: snapshot.baseRelease?.releaseId ?? null,
+      draft: snapshot.draft,
+      assetSources: snapshot.assetSources,
+      future: true,
+    } as never)).toMatchObject({ success: false });
+  });
+
   it('normalizes authoring numeric strings and recursion 0/1 without mutating the snapshot', () => {
     const draft = createValidValidationDraft();
     const entry = draft.entries[validationTestIds.entryId];

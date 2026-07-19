@@ -1,0 +1,915 @@
+import { createHash } from 'node:crypto';
+
+import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
+
+import { WorkshopAuthoringError } from '@/modules/authoring/domain';
+import { WORKSHOP_RAW_IMAGE_MAX_BYTES } from '@/modules/assets/domain';
+import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import { packageReleaseAuthoringSnapshotCodec } from '@/modules/publication/domain';
+import { submissionContentCodec } from '@/modules/validation/domain';
+import {
+  activeWorkshopValidationRuleset,
+  createDrizzleWorkshopValidationPersistence,
+  createStaticWorkshopValidationCatalogPort,
+  createWorkshopValidationService,
+} from '@/modules/validation/server';
+import { workshopDraftPrivateImageReferences } from '@/platform/database/schema';
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import {
+  createWorkshopPGliteTestDatabase,
+  type WorkshopPGliteTestDatabase,
+} from '#test/pglite-database';
+
+import { createDrizzleAuthoringPersistence } from './drizzle-persistence';
+import { decodeAuthoringDraftFromStorage } from './draft-storage';
+import { createWorkshopAuthoringService } from './service';
+
+const ids = {
+  owner: '019b1022-8a8e-7a86-96e8-3d458ac38001',
+  other: '019b1022-8a8e-7a86-96e8-3d458ac38002',
+  packageRecord: '019b1022-8a8e-7a86-96e8-3d458ac38003',
+  olderRelease: '019b1022-8a8e-7a86-96e8-3d458ac38004',
+  latestRelease: '019b1022-8a8e-7a86-96e8-3d458ac38005',
+  olderSubmission: '019b1022-8a8e-7a86-96e8-3d458ac38006',
+  latestSubmission: '019b1022-8a8e-7a86-96e8-3d458ac38007',
+  entry: '019b1022-8a8e-7a86-96e8-3d458ac38008',
+  asset: '019b1022-8a8e-7a86-96e8-3d458ac38009',
+  workItem: '019b1022-8a8e-7a86-96e8-3d458ac3800a',
+  draft: '019b1022-8a8e-7a86-96e8-3d458ac3800b',
+  activeWorkItem: '019b1022-8a8e-7a86-96e8-3d458ac3800c',
+  validationSnapshot: '019b1022-8a8e-7a86-96e8-3d458ac3800d',
+  validationRun: '019b1022-8a8e-7a86-96e8-3d458ac3800e',
+  validationClaim: '019b1022-8a8e-7a86-96e8-3d458ac3800f',
+  nextSubmission: '019b1022-8a8e-7a86-96e8-3d458ac38010',
+  privateAsset: '019b1022-8a8e-7a86-96e8-3d458ac38011',
+  privateObject: '019b1022-8a8e-7a86-96e8-3d458ac38012',
+  uploadIntent: '019b1022-8a8e-7a86-96e8-3d458ac38013',
+  clientRequest: '019b1022-8a8e-7a86-96e8-3d458ac38014',
+} as const;
+
+const publisherId = `pub_v1_${'a'.repeat(32)}`;
+const otherPublisherId = `pub_v1_${'b'.repeat(32)}`;
+const packageId = `mod:${publisherId}.snow`;
+const entryId = `entry_${ids.entry}`;
+const assetId = `asset_${ids.asset}`;
+const assetSha256 = 'e'.repeat(64);
+const assetBlobId = `sha256:${assetSha256}`;
+const privateAssetId = `asset_${ids.privateAsset}`;
+const privateAssetSha256 = 'd'.repeat(64);
+const privateAssetBlobId = `sha256:${privateAssetSha256}`;
+const owner: WorkshopActor = {
+  profileId: ids.owner,
+  publisherId,
+  status: 'active',
+  roles: [],
+};
+const other: WorkshopActor = {
+  profileId: ids.other,
+  publisherId: otherPublisherId,
+  status: 'active',
+  roles: [],
+};
+
+type SeededRelease = Readonly<{
+  releaseId: string;
+  submissionId: string;
+  version: string;
+  snapshotEnvelope: unknown;
+  snapshotHash: string;
+  sourceContentHash: string;
+}>;
+
+let testDatabase: WorkshopPGliteTestDatabase;
+let database: WorkshopPGliteTestDatabase['database'];
+
+function sha256(value: unknown): string {
+  return createHash('sha256').update(requireCanonicalJson(value), 'utf8').digest('hex');
+}
+
+function createRelease(
+  releaseId: string,
+  submissionId: string,
+  version: string,
+  includeAsset: boolean,
+): SeededRelease {
+  const content = submissionContentCodec.encode({
+    package: {
+      type: 'mod',
+      id: packageId,
+      name: `${publisherId}.snow`,
+      version,
+      displayName: 'Snow Workshop',
+      publisherId,
+    },
+    summary: `Release ${version}`,
+    dependencies: { 'daoyuan.core': '^5.2.0' },
+    conflicts: {},
+    entries: {
+      [entryId]: {
+        type: 'regex',
+        content: {
+          id: '123e4567-e89b-42d3-a456-426614174000',
+          scriptName: 'Normalize snow',
+          disabled: false,
+          runOnEdit: true,
+          findRegex: '\\bsnow\\b',
+          trimStrings: [' '],
+          replaceString: 'snowfall',
+          placement: [1, 3, 6],
+          substituteRegex: 2,
+          minDepth: -1,
+          maxDepth: 50,
+          markdownOnly: false,
+          promptOnly: true,
+        },
+      },
+    },
+    ordering: {
+      worldbookOrder: [],
+      regexOrder: [entryId],
+      styleOrder: includeAsset ? ['assets/theme.css'] : [],
+    },
+    readme: includeAsset ? '![Snow](./assets/snow.webp)\n' : null,
+    styles: includeAsset
+      ? { 'assets/theme.css': '.snow { background: url("./snow.webp"); }\n' }
+      : {},
+    assets: includeAsset
+      ? {
+          [assetId]: {
+            label: 'Snow portrait',
+            path: 'assets/snow.webp',
+            blobId: assetBlobId,
+            source: {
+              kind: 'inherited_release',
+              environment: 'preview',
+              releaseId,
+              assetId,
+              normalizerVersion: 'sharp-static-webp-v1',
+              blobId: assetBlobId,
+              sha256: assetSha256,
+              mimeType: 'image/webp',
+              width: 640,
+              height: 960,
+              byteLength: 12_345,
+            },
+          },
+        }
+      : {},
+  });
+  const sourceContentHash = sha256(content);
+  const snapshotEnvelope = packageReleaseAuthoringSnapshotCodec.encode({
+    releaseId,
+    packageRecordId: ids.packageRecord,
+    packageId,
+    version,
+    sourceSubmissionId: submissionId,
+    sourceContentHash,
+    environment: 'preview',
+    content,
+  });
+  return {
+    releaseId,
+    submissionId,
+    version,
+    snapshotEnvelope,
+    snapshotHash: sha256(snapshotEnvelope),
+    sourceContentHash,
+  };
+}
+
+async function seedRelease(release: SeededRelease, includeAsset: boolean): Promise<void> {
+  const suffix = release.releaseId.slice(-2);
+  const hash = (character: string) => character.repeat(64);
+  await database.query(`
+    insert into workshop_package_releases (
+      release_id, release_publication_id, build_id, approval_decision_id, submission_id,
+      package_record_id, work_item_id, snapshot_id, snapshot_hash, validation_run_id,
+      ruleset_version, ruleset_manifest_hash, report_hash, content_hash, package_id, version,
+      environment, build_plan_envelope, build_plan_hash, build_envelope, build_hash,
+      build_profile_hash, authoring_snapshot_hash, manifest_envelope, manifest_hash,
+      manifest_byte_length, signature_algorithm, signing_key_id, trust_domain,
+      artifact_object_id, artifact_store_identity, artifact_pathname, artifact_url,
+      artifact_download_url, artifact_etag, artifact_sha256, artifact_byte_length,
+      artifact_content_type, published_at
+    ) values (
+      $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+      'rules-v1', $11, $12, $13, $14, $15,
+      'preview', '{"schemaVersion":2,"data":{"configuration":"configured"}}'::jsonb,
+      $16, '{"schemaVersion":1,"data":{}}'::jsonb, $17, $18, $19,
+      '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb, $20, 1,
+      'Ed25519', 'preview-key', 'preview', $21, 'workshop-preview-blob-public',
+      $22, 'https://public.example/artifact', 'https://public.example/artifact?download=1',
+      'artifact-etag', $23, 1, 'application/vnd.daoyuan.dymod+zip', $24
+    )
+  `, [
+    release.releaseId,
+    `019b1022-8a8e-7a86-96e8-3d458ac381${suffix}`,
+    `019b1022-8a8e-7a86-96e8-3d458ac382${suffix}`,
+    `019b1022-8a8e-7a86-96e8-3d458ac383${suffix}`,
+    release.submissionId,
+    ids.packageRecord,
+    `019b1022-8a8e-7a86-96e8-3d458ac384${suffix}`,
+    `019b1022-8a8e-7a86-96e8-3d458ac385${suffix}`,
+    hash('1'),
+    `019b1022-8a8e-7a86-96e8-3d458ac386${suffix}`,
+    hash('2'),
+    hash('3'),
+    release.sourceContentHash,
+    packageId,
+    release.version,
+    hash('4'),
+    hash('5'),
+    hash('6'),
+    release.snapshotHash,
+    hash('7'),
+    `019b1022-8a8e-7a86-96e8-3d458ac387${suffix}`,
+    `packages/${ids.packageRecord}/releases/${release.version}/artifact.dymod`,
+    hash('8'),
+    release.version === '10.0.0' ? '2026-07-19T00:00:00Z' : '2026-07-20T00:00:00Z',
+  ]);
+  await database.query(`
+    insert into workshop_package_release_authoring_snapshots (
+      release_id, package_record_id, source_submission_id, source_content_hash,
+      snapshot_envelope, snapshot_hash
+    ) values ($1, $2, $3, $4, $5::jsonb, $6)
+  `, [
+    release.releaseId,
+    ids.packageRecord,
+    release.submissionId,
+    release.sourceContentHash,
+    JSON.stringify(release.snapshotEnvelope),
+    release.snapshotHash,
+  ]);
+  if (includeAsset) {
+    await database.query(`
+      insert into workshop_package_release_assets (
+        release_id, package_record_id, asset_id, object_id, label, virtual_path,
+        blob_id, sha256, normalizer_version, mime_type, width, height, byte_length,
+        store_identity, pathname, url, download_url, etag
+      ) values (
+        $1, $2, $3, $4, 'Snow portrait', 'assets/snow.webp', $5, $6,
+        'sharp-static-webp-v1', 'image/webp', 640, 960, 12345,
+        'workshop-preview-blob-public', $7,
+        'https://public.example/snow.webp',
+        'https://public.example/snow.webp?download=1', 'snow-etag'
+      )
+    `, [
+      release.releaseId,
+      ids.packageRecord,
+      ids.asset,
+      '019b1022-8a8e-7a86-96e8-3d458ac38805',
+      assetBlobId,
+      assetSha256,
+      `packages/${ids.packageRecord}/releases/${release.version}/assets/${assetSha256}.webp`,
+    ]);
+  }
+}
+
+async function seedPublishedPackage(): Promise<void> {
+  const older = createRelease(ids.olderRelease, ids.olderSubmission, '2.0.0', false);
+  const latest = createRelease(ids.latestRelease, ids.latestSubmission, '10.0.0', true);
+  await database.exec('set session_replication_role = replica');
+  try {
+    await database.query(`
+      insert into workshop_publisher_profiles (
+        profile_id, discord_subject_key, publisher_id,
+        last_known_username, last_known_display_name
+      ) values
+        ($1, $2, $3, 'owner', 'Owner'),
+        ($4, $5, $6, 'other', 'Other')
+    `, [
+      ids.owner,
+      `dsk_v1_${'a'.repeat(64)}`,
+      publisherId,
+      ids.other,
+      `dsk_v1_${'b'.repeat(64)}`,
+      otherPublisherId,
+    ]);
+    await database.query(
+      'insert into workshop_profile_usage (profile_id) values ($1), ($2)',
+      [ids.owner, ids.other],
+    );
+    await database.query(`
+      insert into workshop_packages (
+        package_record_id, type, slug, owner_profile_id, publisher_id,
+        created_by_profile_id, first_published_at
+      ) values ($1, 'mod', 'snow', $2, $3, $2, '2026-07-18T00:00:00Z')
+    `, [ids.packageRecord, ids.owner, publisherId]);
+    await database.query(`
+      insert into workshop_package_entry_identities (entry_id, package_record_id)
+      values ($1, $2)
+    `, [ids.entry, ids.packageRecord]);
+    await database.query(`
+      insert into workshop_package_asset_identities (asset_id, package_record_id)
+      values ($1, $2)
+    `, [ids.asset, ids.packageRecord]);
+    await seedRelease(older, false);
+    await seedRelease(latest, true);
+  } finally {
+    await database.exec('set session_replication_role = origin');
+  }
+}
+
+async function seedActivePrivateImage(): Promise<void> {
+  await database.exec('set session_replication_role = replica');
+  try {
+    await database.query(`
+      update workshop_profile_usage
+      set private_blob_reserved_bytes = private_blob_reserved_bytes + $1,
+          private_blob_bytes = private_blob_bytes + 4096
+      where profile_id = $2
+    `, [WORKSHOP_RAW_IMAGE_MAX_BYTES, ids.owner]);
+    await database.query(`
+      insert into workshop_image_upload_intents (
+        upload_intent_id, client_request_id, owner_profile_id, package_record_id,
+        draft_id, environment, state, quarantine_pathname, declared_byte_length,
+        uploaded_byte_length, reserved_bytes, uploaded_content_type, uploaded_etag,
+        private_object_id, upload_token_expires_at, expires_at, uploaded_at,
+        ready_at, cleanup_next_attempt_at, raw_reconcile_until_at, created_at,
+        updated_at
+      ) values (
+        $1, $2, $3, $4, $5, 'preview', 'ready', $6, 4096, 4096, $7,
+        'image/png', 'private-upload-etag', $8,
+        statement_timestamp() + interval '5 minutes',
+        statement_timestamp() + interval '24 hours', statement_timestamp(),
+        statement_timestamp(), statement_timestamp() + interval '8 minutes',
+        statement_timestamp() + interval '24 hours', statement_timestamp(),
+        statement_timestamp()
+      )
+    `, [
+      ids.uploadIntent,
+      ids.clientRequest,
+      ids.owner,
+      ids.packageRecord,
+      ids.draft,
+      `quarantine/${ids.uploadIntent}/source`,
+      WORKSHOP_RAW_IMAGE_MAX_BYTES,
+      ids.privateObject,
+    ]);
+    await database.query(`
+      insert into workshop_private_image_objects (
+        private_object_id, source_upload_intent_id, owner_profile_id,
+        package_record_id, environment, state, pathname, blob_url, blob_id,
+        sha256, mime_type, normalizer_version, width, height, byte_length,
+        etag, unreferenced_at
+      ) values (
+        $1, $2, $3, $4, 'preview', 'active', $5,
+        'https://private.example/mixed.webp', $6, $7, 'image/webp',
+        'sharp-static-webp-v1', 128, 128, 4096, 'private-etag',
+        statement_timestamp()
+      )
+    `, [
+      ids.privateObject,
+      ids.uploadIntent,
+      ids.owner,
+      ids.packageRecord,
+      `packages/${ids.packageRecord}/drafts/${ids.draft}/assets/${ids.privateObject}/${privateAssetSha256}.webp`,
+      privateAssetBlobId,
+      privateAssetSha256,
+    ]);
+  } finally {
+    await database.exec('set session_replication_role = origin');
+  }
+}
+
+function inTransaction<Result>(
+  operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
+): Promise<Result> {
+  return testDatabase.execute((workshopDatabase) => workshopDatabase.transaction(operation));
+}
+
+function createTestValidationService(
+  blobEnvironment: 'preview' | 'production' = 'preview',
+) {
+  const catalog = createStaticWorkshopValidationCatalogPort<
+    WorkshopDatabaseTransaction
+  >({
+    cardManifests: [{
+      coreVersion: '5.2.0',
+      cardManifestHash: `sha256:${'c'.repeat(64)}`,
+      components: [{
+        id: 'daoyuan.core',
+        required: true,
+        dependencies: {},
+        conflicts: {},
+        entries: [],
+      }],
+    }],
+    packages: [],
+  });
+  const generatedIds = [
+    ids.validationSnapshot,
+    ids.validationRun,
+    ids.validationClaim,
+    ids.nextSubmission,
+  ][Symbol.iterator]();
+  return createWorkshopValidationService({
+    persistence: createDrizzleWorkshopValidationPersistence({
+      blobEnvironment,
+    }),
+    catalog,
+    registry: activeWorkshopValidationRuleset,
+    runTransaction: inTransaction,
+    generateId: () => generatedIds.next().value!,
+  });
+}
+
+beforeEach(async () => {
+  testDatabase = await createWorkshopPGliteTestDatabase();
+  database = testDatabase.database;
+  await seedPublishedPackage();
+});
+
+afterEach(async () => {
+  await testDatabase?.close();
+});
+
+describe('Workshop next-version Draft persistence', () => {
+  it('clones the highest SemVer release with stable IDs and inherited public assets', async () => {
+    const generatedIds = [ids.workItem, ids.draft][Symbol.iterator]();
+    const service = createWorkshopAuthoringService(
+      createDrizzleAuthoringPersistence(),
+      () => generatedIds.next().value!,
+    );
+
+    await expect(inTransaction((transaction) => service.createNextVersionDraft(
+      owner,
+      transaction,
+      { schemaVersion: 1, data: { packageRecordId: ids.packageRecord } },
+    ))).resolves.toEqual({
+      packageRecordId: ids.packageRecord,
+      packageId,
+      workItemId: ids.workItem,
+      draftId: ids.draft,
+      revision: 0,
+      baseReleaseId: ids.latestRelease,
+      baseVersion: '10.0.0',
+    });
+
+    const workflow = await database.query<{
+      base_release_id: string;
+      content_envelope: unknown;
+      payload_bytes: bigint;
+      mutable_draft_bytes: bigint;
+      private_blob_bytes: bigint;
+      private_blob_reserved_bytes: bigint;
+    }>(`
+      select workflow.base_release_id, draft.content_envelope, draft.payload_bytes,
+        usage.mutable_draft_bytes, usage.private_blob_bytes, usage.private_blob_reserved_bytes
+      from workshop_package_version_workflows workflow
+      join workshop_authoring_drafts draft on draft.work_item_id = workflow.work_item_id
+      join workshop_profile_usage usage on usage.profile_id = $2
+      where workflow.work_item_id = $1
+    `, [ids.workItem, ids.owner], { rowMode: 'object' });
+    const row = workflow.rows[0];
+    if (!row) throw new Error('Expected next-version Draft row');
+    const draft = decodeAuthoringDraftFromStorage(row.content_envelope).data;
+    expect(row.base_release_id).toBe(ids.latestRelease);
+    expect(draft).toMatchObject({
+      version: '10.0.0',
+      summary: 'Release 10.0.0',
+      ordering: { regexOrder: [entryId], styleOrder: ['assets/theme.css'] },
+      entries: { [entryId]: { type: 'regex' } },
+      assets: {
+        [assetId]: {
+          label: 'Snow portrait',
+          path: 'assets/snow.webp',
+          blobId: assetBlobId,
+          source: {
+            kind: 'inherited_release',
+            releaseId: ids.latestRelease,
+            assetId,
+            blobId: assetBlobId,
+          },
+        },
+      },
+    });
+    expect(Number(row.mutable_draft_bytes)).toBe(Number(row.payload_bytes));
+    expect(Number(row.private_blob_bytes)).toBe(0);
+    expect(Number(row.private_blob_reserved_bytes)).toBe(0);
+    await expect(database.query(
+      'select 1 from workshop_draft_private_image_references where draft_id = $1',
+      [ids.draft],
+    )).resolves.toMatchObject({ rows: [] });
+    await expect(database.query(
+      'select 1 from workshop_private_image_objects where package_record_id = $1',
+      [ids.packageRecord],
+    )).resolves.toMatchObject({ rows: [] });
+  });
+
+  it('validates and submits the inherited next version without private Blob references', async () => {
+    const authoringIds = [ids.workItem, ids.draft][Symbol.iterator]();
+    const authoring = createWorkshopAuthoringService(
+      createDrizzleAuthoringPersistence(),
+      () => authoringIds.next().value!,
+    );
+    await inTransaction((transaction) => authoring.createNextVersionDraft(
+      owner,
+      transaction,
+      { schemaVersion: 1, data: { packageRecordId: ids.packageRecord } },
+    ));
+    const loaded = await inTransaction((transaction) => authoring.getDraft(
+      owner,
+      transaction,
+      { schemaVersion: 1, data: { draftId: ids.draft } },
+    ));
+    await expect(inTransaction((transaction) => authoring.saveDraft(
+      owner,
+      transaction,
+      {
+        schemaVersion: 1,
+        data: {
+          draftId: ids.draft,
+          expectedRevision: 0,
+          draft: { ...loaded.draft, version: '10.0.1' },
+        },
+      },
+    ))).resolves.toMatchObject({ revision: 1, changed: true });
+    await expect(inTransaction((transaction) => authoring.renameAsset(
+      owner,
+      transaction,
+      {
+        schemaVersion: 1,
+        data: {
+          draftId: ids.draft,
+          assetId,
+          expectedRevision: 1,
+          path: 'assets/renamed.webp',
+        },
+      },
+      {
+        sourcePath: 'assets/snow.webp',
+        readme: '![Snow](./assets/renamed.webp)\n',
+        styles: {
+          'assets/theme.css': '.snow { background: url("./renamed.webp"); }\n',
+        },
+      },
+    ))).resolves.toMatchObject({
+      revision: 2,
+      changed: true,
+      path: 'assets/renamed.webp',
+    });
+
+    const validation = createTestValidationService();
+    const prepared = await inTransaction((transaction) => (
+      validation.prepareValidationRun(owner, transaction, {
+        schemaVersion: 1,
+        data: { draftId: ids.draft, expectedRevision: 2 },
+      })
+    ));
+    expect(prepared).toEqual({ validationRunId: ids.validationRun });
+    await expect(validation.executeValidationRun(prepared.validationRunId)).resolves
+      .toMatchObject({ status: 'completed', canSubmit: true });
+    await expect(inTransaction((transaction) => (
+      validation.promoteValidatedSubmission(owner, transaction, {
+        schemaVersion: 1,
+        data: { draftId: ids.draft, expectedRevision: 2 },
+      })
+    ))).resolves.toMatchObject({
+      outcome: 'submitted',
+      submission: {
+        submissionId: ids.nextSubmission,
+        version: '10.0.1',
+        workItemStatus: 'awaiting_review',
+      },
+    });
+
+    const state = await database.query<{
+      base_release_id: string;
+      inherited_release_id: string;
+      inherited_asset_id: string;
+      submitted_asset_path: string;
+      private_snapshot_sources: number;
+      private_submission_sources: number;
+    }>(`
+      select
+        snapshot.content_envelope #>> '{data,baseRelease,releaseId}' as base_release_id,
+        snapshot.content_envelope #>> '{data,assetSources,${assetId},releaseId}'
+          as inherited_release_id,
+        snapshot.content_envelope #>> '{data,assetSources,${assetId},assetId}'
+          as inherited_asset_id,
+        submission.content_envelope #>> '{data,assets,${assetId},path}'
+          as submitted_asset_path,
+        (select count(*)::int from workshop_validation_snapshot_private_image_sources)
+          as private_snapshot_sources,
+        (select count(*)::int from workshop_submission_private_image_references)
+          as private_submission_sources
+      from workshop_validation_snapshots snapshot
+      join workshop_submissions submission on submission.snapshot_id = snapshot.snapshot_id
+      where snapshot.snapshot_id = $1
+    `, [ids.validationSnapshot], { rowMode: 'object' });
+    expect(state.rows).toEqual([{
+      base_release_id: ids.latestRelease,
+      inherited_release_id: ids.latestRelease,
+      inherited_asset_id: assetId,
+      submitted_asset_path: 'assets/renamed.webp',
+      private_snapshot_sources: 0,
+      private_submission_sources: 0,
+    }]);
+  });
+
+  it('validates and submits mixed inherited and private next-version assets', async () => {
+    const authoringIds = [ids.workItem, ids.draft][Symbol.iterator]();
+    const authoringPersistence = createDrizzleAuthoringPersistence();
+    const authoring = createWorkshopAuthoringService(
+      authoringPersistence,
+      () => authoringIds.next().value!,
+    );
+    await inTransaction((transaction) => authoring.createNextVersionDraft(
+      owner,
+      transaction,
+      { schemaVersion: 1, data: { packageRecordId: ids.packageRecord } },
+    ));
+    await seedActivePrivateImage();
+    const mixedDraft = await inTransaction(async (transaction) => {
+      const mutation = await authoringPersistence.mutateDraft(transaction, {
+        actor: owner,
+        draftId: ids.draft,
+        expectedRevision: 0,
+        reduce: (currentDraft) => ({
+          draft: {
+            ...currentDraft,
+            version: '10.0.1',
+            readme: `${currentDraft.readme ?? ''}\n![Private](./assets/mixed.webp)\n`,
+            assets: {
+              ...currentDraft.assets,
+              [privateAssetId]: {
+                label: 'Private addition',
+                path: 'assets/mixed.webp',
+                blobId: privateAssetBlobId,
+                source: {
+                  kind: 'draft_private',
+                  privateObjectId: ids.privateObject,
+                  blobId: privateAssetBlobId,
+                },
+              },
+            },
+          },
+          identityDelta: {
+            createdEntryIds: [],
+            deletedEntryIds: [],
+            createdAssetIds: [privateAssetId],
+            deletedAssetIds: [],
+          },
+          result: null,
+        }),
+      });
+      if (!mutation.ok) throw new Error(`Mixed Draft mutation failed: ${mutation.code}`);
+      await transaction.insert(workshopDraftPrivateImageReferences).values({
+        draftId: ids.draft,
+        assetId: ids.privateAsset,
+        privateObjectId: ids.privateObject,
+        packageRecordId: ids.packageRecord,
+      });
+      return mutation.value.savedDraft;
+    });
+    expect(mixedDraft).toMatchObject({ revision: 1, changed: true });
+
+    const validation = createTestValidationService();
+    const prepared = await inTransaction((transaction) => (
+      validation.prepareValidationRun(owner, transaction, {
+        schemaVersion: 1,
+        data: { draftId: ids.draft, expectedRevision: 1 },
+      })
+    ));
+    await expect(validation.executeValidationRun(prepared.validationRunId)).resolves
+      .toMatchObject({ status: 'completed', canSubmit: true });
+    await expect(inTransaction((transaction) => (
+      validation.promoteValidatedSubmission(owner, transaction, {
+        schemaVersion: 1,
+        data: { draftId: ids.draft, expectedRevision: 1 },
+      })
+    ))).resolves.toMatchObject({
+      outcome: 'submitted',
+      submission: { version: '10.0.1', workItemStatus: 'awaiting_review' },
+    });
+
+    const state = await database.query<{
+      inherited_assets: number;
+      private_assets: number;
+      private_snapshot_sources: number;
+      private_submission_sources: number;
+    }>(`
+      select
+        count(*) filter (
+          where asset.value #>> '{source,kind}' = 'inherited_release'
+        )::int as inherited_assets,
+        count(*) filter (
+          where asset.value #>> '{source,kind}' = 'draft_private'
+        )::int as private_assets,
+        (select count(*)::int from workshop_validation_snapshot_private_image_sources)
+          as private_snapshot_sources,
+        (select count(*)::int from workshop_submission_private_image_references)
+          as private_submission_sources
+      from workshop_submissions submission,
+        lateral jsonb_each(submission.content_envelope #> '{data,assets}') asset
+      where submission.submission_id = $1
+    `, [ids.nextSubmission], { rowMode: 'object' });
+    expect(state.rows).toEqual([{
+      inherited_assets: 1,
+      private_assets: 1,
+      private_snapshot_sources: 1,
+      private_submission_sources: 1,
+    }]);
+  });
+
+  it.each([
+    'wrong_base_release',
+    'poisoned_release_asset',
+    'wrong_environment',
+  ] as const)('rejects %s before inherited validation evidence is frozen', async (failure) => {
+    const authoringIds = [ids.workItem, ids.draft][Symbol.iterator]();
+    const authoring = createWorkshopAuthoringService(
+      createDrizzleAuthoringPersistence(),
+      () => authoringIds.next().value!,
+    );
+    await inTransaction((transaction) => authoring.createNextVersionDraft(
+      owner,
+      transaction,
+      { schemaVersion: 1, data: { packageRecordId: ids.packageRecord } },
+    ));
+    const loaded = await inTransaction((transaction) => authoring.getDraft(
+      owner,
+      transaction,
+      { schemaVersion: 1, data: { draftId: ids.draft } },
+    ));
+    await inTransaction((transaction) => authoring.saveDraft(owner, transaction, {
+      schemaVersion: 1,
+      data: {
+        draftId: ids.draft,
+        expectedRevision: 0,
+        draft: { ...loaded.draft, version: '10.0.1' },
+      },
+    }));
+
+    if (failure !== 'wrong_environment') {
+      await database.exec('set session_replication_role = replica');
+      try {
+        if (failure === 'wrong_base_release') {
+          await database.query(`
+            update workshop_package_version_workflows
+            set base_release_id = $1
+            where work_item_id = $2
+          `, [ids.olderRelease, ids.workItem]);
+        } else {
+          await database.query(`
+            update workshop_package_release_assets
+            set byte_length = byte_length + 1
+            where release_id = $1 and asset_id = $2
+          `, [ids.latestRelease, ids.asset]);
+        }
+      } finally {
+        await database.exec('set session_replication_role = origin');
+      }
+    }
+
+    const validation = createTestValidationService(
+      failure === 'wrong_environment' ? 'production' : 'preview',
+    );
+    await expect(inTransaction((transaction) => (
+      validation.prepareValidationRun(owner, transaction, {
+        schemaVersion: 1,
+        data: { draftId: ids.draft, expectedRevision: 1 },
+      })
+    ))).rejects.toMatchObject({ code: 'SOURCE_BINDING_INVALID' });
+    await expect(database.query(
+      'select 1 from workshop_validation_snapshots',
+    )).resolves.toMatchObject({ rows: [] });
+  });
+
+  it.each(['blob_identity', 'dimensions'] as const)(
+    'rechecks inherited %s after validation and before submission promotion',
+    async (tampering) => {
+      const authoringIds = [ids.workItem, ids.draft][Symbol.iterator]();
+      const authoring = createWorkshopAuthoringService(
+        createDrizzleAuthoringPersistence(),
+        () => authoringIds.next().value!,
+      );
+      await inTransaction((transaction) => authoring.createNextVersionDraft(
+        owner,
+        transaction,
+        { schemaVersion: 1, data: { packageRecordId: ids.packageRecord } },
+      ));
+      const loaded = await inTransaction((transaction) => authoring.getDraft(
+        owner,
+        transaction,
+        { schemaVersion: 1, data: { draftId: ids.draft } },
+      ));
+      await inTransaction((transaction) => authoring.saveDraft(owner, transaction, {
+        schemaVersion: 1,
+        data: {
+          draftId: ids.draft,
+          expectedRevision: 0,
+          draft: { ...loaded.draft, version: '10.0.1' },
+        },
+      }));
+
+      const validation = createTestValidationService();
+      const prepared = await inTransaction((transaction) => (
+        validation.prepareValidationRun(owner, transaction, {
+          schemaVersion: 1,
+          data: { draftId: ids.draft, expectedRevision: 1 },
+        })
+      ));
+      await expect(validation.executeValidationRun(prepared.validationRunId)).resolves
+        .toMatchObject({ status: 'completed', canSubmit: true });
+
+      await database.exec('set session_replication_role = replica');
+      try {
+        if (tampering === 'blob_identity') {
+          const poisonedSha256 = 'a'.repeat(64);
+          await database.query(`
+            update workshop_package_release_assets
+            set sha256 = $1, blob_id = $2
+            where release_id = $3 and asset_id = $4
+          `, [
+            poisonedSha256,
+            `sha256:${poisonedSha256}`,
+            ids.latestRelease,
+            ids.asset,
+          ]);
+        } else {
+          await database.query(`
+            update workshop_package_release_assets
+            set width = width + 1
+            where release_id = $1 and asset_id = $2
+          `, [ids.latestRelease, ids.asset]);
+        }
+      } finally {
+        await database.exec('set session_replication_role = origin');
+      }
+
+      await expect(inTransaction((transaction) => (
+        validation.promoteValidatedSubmission(owner, transaction, {
+          schemaVersion: 1,
+          data: { draftId: ids.draft, expectedRevision: 1 },
+        })
+      ))).rejects.toMatchObject({ code: 'SOURCE_BINDING_INVALID' });
+      await expect(database.query('select 1 from workshop_submissions')).resolves
+        .toMatchObject({ rows: [] });
+    },
+  );
+
+  it('conceals another publisher package and rejects an active workflow', async () => {
+    const persistence = createDrizzleAuthoringPersistence();
+    await expect(inTransaction((transaction) => persistence.createNextVersionDraft(
+      transaction,
+      {
+        actor: other,
+        packageRecordId: ids.packageRecord,
+        workItemId: ids.workItem,
+        draftId: ids.draft,
+      },
+    ))).resolves.toEqual({ ok: false, code: 'PACKAGE_NOT_FOUND' });
+
+    await database.query(`
+      insert into workshop_package_version_workflows (
+        work_item_id, package_record_id, status, created_by_profile_id
+      ) values ($1, $2, 'draft', $3)
+    `, [ids.activeWorkItem, ids.packageRecord, ids.owner]);
+    const service = createWorkshopAuthoringService(
+      persistence,
+      () => ids.workItem,
+    );
+    await expect(inTransaction((transaction) => service.createNextVersionDraft(
+      owner,
+      transaction,
+      { schemaVersion: 1, data: { packageRecordId: ids.packageRecord } },
+    ))).rejects.toMatchObject({
+      code: 'PACKAGE_WORKFLOW_ACTIVE',
+    } satisfies Partial<WorkshopAuthoringError>);
+  });
+
+  it('fails closed when the latest release snapshot hash no longer matches its envelope', async () => {
+    await database.exec('set session_replication_role = replica');
+    try {
+      await database.query(`
+        update workshop_package_release_authoring_snapshots
+        set snapshot_envelope = jsonb_set(
+          snapshot_envelope,
+          '{data,content,data,summary}',
+          '"poisoned"'::jsonb
+        )
+        where release_id = $1
+      `, [ids.latestRelease]);
+    } finally {
+      await database.exec('set session_replication_role = origin');
+    }
+    const generatedIds = [ids.workItem, ids.draft][Symbol.iterator]();
+    const service = createWorkshopAuthoringService(
+      createDrizzleAuthoringPersistence(),
+      () => generatedIds.next().value!,
+    );
+    await expect(inTransaction((transaction) => service.createNextVersionDraft(
+      owner,
+      transaction,
+      { schemaVersion: 1, data: { packageRecordId: ids.packageRecord } },
+    ))).rejects.toMatchObject({
+      code: 'PACKAGE_RELEASE_DATA_INVALID',
+    } satisfies Partial<WorkshopAuthoringError>);
+    await expect(database.query(
+      'select 1 from workshop_package_version_workflows',
+    )).resolves.toMatchObject({ rows: [] });
+  });
+});

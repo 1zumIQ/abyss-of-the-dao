@@ -4,10 +4,7 @@ import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { assetIdSchema, reviewFeedbackSchemaV1 } from '@/modules/content/domain';
-import {
-  hasWorkshopCapability,
-  type WorkshopActor,
-} from '@/modules/identity/domain';
+import type { WorkshopActor } from '@/modules/identity/domain';
 import {
   acquireReviewClaimCommandSchemaV1,
   approveSubmissionCommandSchemaV1,
@@ -15,6 +12,7 @@ import {
   listReviewQueueQuerySchemaV1,
   rejectedRevisionReadModelSchemaV1,
   rejectSubmissionCommandSchemaV1,
+  requirePublicationRetryCapability,
   releaseReviewClaimCommandSchemaV1,
   reviewSubmissionDetailReadModelSchemaV1,
   reviewSubmissionIdSchema,
@@ -36,6 +34,7 @@ import {
 } from '@/modules/review/domain';
 import { submissionContentDataSchemaV1 } from '@/modules/validation/domain';
 import type {
+  FrozenWorkshopValidationCatalog,
   WorkshopValidationCatalogPort,
 } from '@/modules/validation/server';
 import { v7 as uuidV7 } from 'uuid';
@@ -43,10 +42,14 @@ import { v7 as uuidV7 } from 'uuid';
 import {
   encodeReviewDecisionDetails,
   encodeReviewFeedback,
+  encodePublicationBuildPlan,
   hashPersistedReviewEnvelope,
 } from './canonical';
 import { isSubmissionCurrentlyPublishable } from './current-publication-policy';
 import { createReviewDiff } from './diff-engine';
+import type {
+  WorkshopApprovalPublicationPlanFactory,
+} from './approval-publication';
 import type {
   ReviewAssetPreviewPort,
   ReviewBaselinePort,
@@ -83,16 +86,23 @@ function canonicalEqual(left: unknown, right: unknown): boolean {
   }
 }
 
+function canReviewPackageType(actor: WorkshopActor, packageType: 'dlc' | 'mod'): boolean {
+  try {
+    requirePublicationRetryCapability(actor, packageType);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function allowedReviewPackageTypes(actor: WorkshopActor): readonly ('dlc' | 'mod')[] {
-  if (actor.status !== 'active') return [];
-  if (hasWorkshopCapability(actor, 'manage_dlc')) return ['dlc', 'mod'];
-  return hasWorkshopCapability(actor, 'review_mod') ? ['mod'] : [];
+  return (['dlc', 'mod'] as const).filter((packageType) => (
+    canReviewPackageType(actor, packageType)
+  ));
 }
 
 function canReviewSubmission(actor: WorkshopActor, submission: ReviewSubmissionRead): boolean {
-  return submission.queueItem.packageType === 'dlc'
-    ? hasWorkshopCapability(actor, 'manage_dlc')
-    : hasWorkshopCapability(actor, 'review_mod');
+  return canReviewPackageType(actor, submission.queueItem.packageType);
 }
 
 function canReadSubmissionDiff(actor: WorkshopActor, submission: ReviewSubmissionRead): boolean {
@@ -267,13 +277,16 @@ export type CreateWorkshopReviewServiceOptions<Transaction> = Readonly<{
   catalog: WorkshopValidationCatalogPort<Transaction>;
   assetPreview: ReviewAssetPreviewPort;
   createRejectedRevisionDraft: CreateRejectedRevisionDraftPort<Transaction>;
+  approvalPublicationPlan: WorkshopApprovalPublicationPlanFactory;
   generateId?: WorkshopReviewIdGenerator;
+  now?: () => string;
 }>;
 
 export function createWorkshopReviewService<Transaction>(
   options: CreateWorkshopReviewServiceOptions<Transaction>,
 ): WorkshopReviewService<Transaction> {
   const generateId = options.generateId ?? uuidV7;
+  const now = options.now ?? (() => new Date().toISOString());
 
   async function readSubmission(
     transaction: Transaction,
@@ -304,6 +317,7 @@ export function createWorkshopReviewService<Transaction>(
     }
 
     const approved = 'note' in command.data;
+    let approvalCatalog: FrozenWorkshopValidationCatalog | null = null;
     if (approved) {
       const catalog = await options.catalog.readCurrent(transaction);
       if (
@@ -315,6 +329,7 @@ export function createWorkshopReviewService<Transaction>(
           failureMessages.REVIEW_DEPENDENCY_INVALID,
         );
       }
+      approvalCatalog = catalog;
     }
 
     let feedback: ReturnType<typeof reviewFeedbackSchemaV1.parse>[];
@@ -346,11 +361,52 @@ export function createWorkshopReviewService<Transaction>(
         hash: encoded.sha256,
       });
     });
+    const decisionId = generateId();
+    const auditEventId = generateId();
+    const publication = approved && approvalCatalog !== null
+      ? (() => {
+          const releasePublicationId = generateId();
+          const plannedReleaseId = generateId();
+          const initialAttemptId = generateId();
+          const lineage = target.queueItem;
+          const buildPlan = options.approvalPublicationPlan.createPlan({
+            plannedReleaseId,
+            sourceLineage: {
+              releasePublicationId,
+              approvalDecisionId: decisionId,
+              submissionId: lineage.submissionId,
+              packageRecordId: lineage.packageRecordId,
+              workItemId: lineage.workItemId,
+              snapshotId: lineage.snapshotId,
+              snapshotHash: lineage.snapshotHash,
+              validationRunId: lineage.validationRunId,
+              rulesetVersion: lineage.rulesetVersion,
+              rulesetManifestHash: lineage.rulesetManifestHash,
+              reportHash: lineage.reportHash,
+              contentHash: lineage.contentHash,
+              packageId: lineage.packageId,
+              version: lineage.version,
+              baseReleaseId: target.baseReleaseId,
+            },
+            approvalCatalog: approvalCatalog.envelope,
+            approvalCatalogHash: approvalCatalog.catalogHash,
+            frozenAt: now(),
+          });
+          const encodedBuildPlan = encodePublicationBuildPlan(buildPlan);
+          return Object.freeze({
+            releasePublicationId,
+            initialAttemptId,
+            buildPlan,
+            buildPlanEnvelope: encodedBuildPlan.envelope,
+            buildPlanHash: encodedBuildPlan.sha256,
+          });
+        })()
+      : null;
     const decision = unwrap(await options.persistence.persistDecision(transaction, {
       target,
-      decisionId: generateId(),
-      auditEventId: generateId(),
-      releasePublicationId: approved ? generateId() : null,
+      decisionId,
+      auditEventId,
+      publication,
       details,
       detailsEnvelope: encodedDetails.envelope,
       detailsHash: encodedDetails.sha256,

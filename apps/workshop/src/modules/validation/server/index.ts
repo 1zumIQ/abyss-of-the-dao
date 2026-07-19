@@ -6,6 +6,8 @@ export type {
   FrozenWorkshopValidationCatalog,
   WorkshopValidationCatalogPort,
 } from './catalog';
+export { createStaticWorkshopValidationCatalogPort } from './catalog';
+export { createDrizzleWorkshopValidationPersistence } from './drizzle-persistence';
 export {
   createPublishedWorkshopValidationCatalogPort,
   type WorkshopTrustedPackageCatalogLoader,
@@ -14,5 +16,9 @@ export * from './registry';
 export * from './request-service';
 export * from './runner';
 export * from './runtime';
+export {
+  createWorkshopValidationService,
+  type WorkshopValidationService,
+} from './service';
 export * from './submission-projection';
 export * from './types';

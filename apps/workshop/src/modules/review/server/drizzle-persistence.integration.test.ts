@@ -4,10 +4,13 @@ import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import { reviewFeedbackSchemaV1 } from '@/modules/content/domain';
+import { releasePublicationInputCodec } from '@/modules/review/domain';
+import { PUBLICATION_BUILD_PROFILE_V1 } from '@/modules/publication/domain';
 import {
   projectValidationSnapshotToSubmissionContent,
 } from '@/modules/validation/domain';
 import {
+  createStaticWorkshopValidationCatalogPort,
   encodeSubmissionContent,
   encodeValidationExecutionReport,
 } from '@/modules/validation/server';
@@ -20,10 +23,14 @@ import {
 } from '#test/pglite-database';
 
 import {
+  encodePublicationBuildPlan,
   encodeReviewDecisionDetails,
   encodeReviewFeedback,
+  hashPersistedReviewEnvelope,
 } from './canonical';
+import { createWorkshopApprovalPublicationPlanFactory } from './approval-publication';
 import { createDrizzleWorkshopReviewPersistence } from './drizzle-persistence';
+import { createWorkshopLegacyPublicationRetryConfiguration } from './legacy-publication';
 
 const ids = {
   owner: '019b1022-8a8e-7a86-96e8-3d458ac37201',
@@ -44,6 +51,8 @@ const ids = {
   decisionAudit: '019b1022-8a8e-7a86-96e8-3d458ac37210',
   publication: '019b1022-8a8e-7a86-96e8-3d458ac37211',
   feedback: '019b1022-8a8e-7a86-96e8-3d458ac37212',
+  plannedRelease: '019b1022-8a8e-7a86-96e8-3d458ac37213',
+  initialAttempt: '019b1022-8a8e-7a86-96e8-3d458ac37214',
 } as const;
 
 const ownerPublisherId = `pub_v1_${'a'.repeat(32)}`;
@@ -80,7 +89,7 @@ const report = {
   revision: 0,
   sourceDraftHash: 'c'.repeat(64),
   snapshotHash,
-  catalogHash: 'd'.repeat(64),
+  catalogHash: snapshot.catalogHash,
   rulesetVersion,
   rulesetManifestHash,
   status: 'completed' as const,
@@ -93,6 +102,14 @@ const report = {
   },
 };
 const encodedReport = encodeValidationExecutionReport(report);
+const approvalPublicationPlan = createWorkshopApprovalPublicationPlanFactory({
+  environment: 'preview',
+  trustDomain: 'preview',
+  activeKeyId: 'workshop-preview-review-integration-v1',
+  publicStoreIdentity: 'workshop-preview-blob-public',
+  publicOrigin: 'https://workshop-preview.public.blob.example.test',
+  buildProfile: PUBLICATION_BUILD_PROFILE_V1,
+});
 
 let testDatabase: WorkshopPGliteTestDatabase;
 let database: PGlite;
@@ -226,11 +243,42 @@ async function persistApproval() {
     if (!locked.ok) throw new Error(locked.code);
     const details = { outcome: 'approved' as const, note: 'Reviewed.' };
     const encoded = encodeReviewDecisionDetails(details);
+    const lineage = locked.value.queueItem;
+    const buildPlan = approvalPublicationPlan.createPlan({
+      plannedReleaseId: ids.plannedRelease,
+      sourceLineage: {
+        releasePublicationId: ids.publication,
+        approvalDecisionId: ids.decision,
+        submissionId: lineage.submissionId,
+        packageRecordId: lineage.packageRecordId,
+        workItemId: lineage.workItemId,
+        snapshotId: lineage.snapshotId,
+        snapshotHash: lineage.snapshotHash,
+        validationRunId: lineage.validationRunId,
+        rulesetVersion: lineage.rulesetVersion,
+        rulesetManifestHash: lineage.rulesetManifestHash,
+        reportHash: lineage.reportHash,
+        contentHash: lineage.contentHash,
+        packageId: lineage.packageId,
+        version: lineage.version,
+        baseReleaseId: locked.value.baseReleaseId,
+      },
+      approvalCatalog: snapshot.trustedCatalog,
+      approvalCatalogHash: report.catalogHash,
+      frozenAt: '2026-07-19T00:00:30.000Z',
+    });
+    const encodedBuildPlan = encodePublicationBuildPlan(buildPlan);
     return persistence.persistDecision(transaction, {
       target: locked.value,
       decisionId: ids.decision,
       auditEventId: ids.decisionAudit,
-      releasePublicationId: ids.publication,
+      publication: {
+        releasePublicationId: ids.publication,
+        initialAttemptId: ids.initialAttempt,
+        buildPlan,
+        buildPlanEnvelope: encodedBuildPlan.envelope,
+        buildPlanHash: encodedBuildPlan.sha256,
+      },
       details,
       detailsEnvelope: encoded.envelope,
       detailsHash: encoded.sha256,
@@ -245,6 +293,52 @@ async function setApprovedPublicationState(
 ): Promise<void> {
   await database.exec('set session_replication_role = replica');
   try {
+    if (publicationStatus === 'pending') {
+      await database.query(`
+        update workshop_publication_attempts
+        set status = 'pending', workflow_run_id = null, generation = null,
+          lease_acquired_at = null, lease_renewed_at = null,
+          lease_expires_at = null, failure_envelope = null, failure_hash = null,
+          started_at = null, finished_at = null, updated_at = statement_timestamp()
+        where attempt_id = $1
+      `, [ids.initialAttempt]);
+    } else if (publicationStatus === 'failed') {
+      await database.query(`
+        update workshop_publication_attempts
+        set status = 'failed', workflow_run_id = null, generation = null,
+          lease_acquired_at = null, lease_renewed_at = null,
+          lease_expires_at = null, started_at = null,
+          failure_envelope = $1::jsonb, failure_hash = $2,
+          finished_at = statement_timestamp(), updated_at = statement_timestamp()
+        where attempt_id = $3
+      `, [
+        JSON.stringify({
+          schemaVersion: 1,
+          data: {
+            code: 'TEST_FAILURE',
+            classification: 'infrastructure',
+            retryable: true,
+            safeMessage: 'Publication test failure',
+          },
+        }),
+        'f'.repeat(64),
+        ids.initialAttempt,
+      ]);
+    } else {
+      await database.query(`
+        update workshop_publication_attempts
+        set status = $1::workshop_publication_attempt_status,
+          workflow_run_id = 'review-integration-run-v1', generation = 1,
+          lease_acquired_at = statement_timestamp(),
+          lease_renewed_at = statement_timestamp(),
+          lease_expires_at = statement_timestamp() + interval '5 minutes',
+          failure_envelope = null, failure_hash = null,
+          started_at = statement_timestamp(),
+          finished_at = case when $1 = 'succeeded' then statement_timestamp() else null end,
+          updated_at = statement_timestamp()
+        where attempt_id = $2
+      `, [publicationStatus, ids.initialAttempt]);
+    }
     await database.query(`
       update workshop_package_version_workflows
       set status = $1::workshop_work_item_status,
@@ -256,9 +350,22 @@ async function setApprovedPublicationState(
     `, [workflowStatus, ids.workItem]);
     await database.query(`
       update workshop_release_publications
-      set status = $1::workshop_release_publication_status
+      set status = $1::workshop_release_publication_status,
+        lease_generation = case when $1 in ('running', 'succeeded') then 1 else 0 end,
+        active_attempt_id = case when $1 = 'running' then $3::uuid else null end,
+        active_workflow_run_id = case when $1 = 'running'
+          then 'review-integration-run-v1' else null end,
+        lease_acquired_at = case when $1 = 'running' then statement_timestamp() else null end,
+        lease_renewed_at = case when $1 = 'running' then statement_timestamp() else null end,
+        lease_expires_at = case when $1 = 'running'
+          then statement_timestamp() + interval '5 minutes' else null end,
+        object_plan_count = case when $1 = 'succeeded' then 1 else null end,
+        object_plan_hash = case when $1 = 'succeeded' then $4 else null end,
+        object_plan_sealed_at = case when $1 = 'succeeded'
+          then statement_timestamp() else null end,
+        updated_at = statement_timestamp()
       where release_publication_id = $2
-    `, [publicationStatus, ids.publication]);
+    `, [publicationStatus, ids.publication, ids.initialAttempt, 'e'.repeat(64)]);
   } finally {
     await database.exec('set session_replication_role = origin');
   }
@@ -450,10 +557,13 @@ describe('Drizzle Workshop review persistence', () => {
     const state = await database.query<{
       status: string;
       publication_count: number;
+      initial_attempt_count: number;
       audit_count: number;
     }>(`
       select workflow.status,
         (select count(*)::int from workshop_release_publications) publication_count,
+        (select count(*)::int from workshop_publication_attempts
+          where reason = 'initial' and status = 'pending') initial_attempt_count,
         (select count(*)::int from workshop_package_audit_events
           where event_type = 'submission_review_approved') audit_count
       from workshop_package_version_workflows workflow
@@ -462,7 +572,54 @@ describe('Drizzle Workshop review persistence', () => {
     expect(state.rows).toEqual([{
       status: 'approved',
       publication_count: 1,
+      initial_attempt_count: 1,
       audit_count: 1,
+    }]);
+    const publication = await database.query<{
+      execution_schema_version: number;
+      planned_release_id: string;
+      schema_version: number;
+      configuration: string;
+      approval_catalog_schema_version: number;
+      approval_card_manifest_hash: string;
+      base_release_id: string | null;
+      attempt_id: string;
+      attempt_status: string;
+      workflow_run_id: string | null;
+      generation: number | null;
+    }>(`
+      select publication.execution_schema_version,
+        publication.planned_release_id,
+        (publication.input_envelope ->> 'schemaVersion')::int schema_version,
+        publication.input_envelope #>> '{data,configuration}' configuration,
+        (publication.input_envelope #>> '{data,approvalCatalog,schemaVersion}')::int
+          approval_catalog_schema_version,
+        publication.input_envelope
+          #>> '{data,approvalCatalog,data,cardManifests,0,cardManifestHash}'
+          approval_card_manifest_hash,
+        publication.input_envelope #>> '{data,sourceLineage,baseReleaseId}' base_release_id,
+        attempt.attempt_id,
+        attempt.status attempt_status,
+        attempt.workflow_run_id,
+        attempt.generation
+      from workshop_release_publications publication
+      inner join workshop_publication_attempts attempt
+        on attempt.release_publication_id = publication.release_publication_id
+      where publication.release_publication_id = $1
+    `, [ids.publication]);
+    expect(publication.rows).toEqual([{
+      execution_schema_version: 2,
+      planned_release_id: ids.plannedRelease,
+      schema_version: 2,
+      configuration: 'configured',
+      approval_catalog_schema_version: 1,
+      approval_card_manifest_hash: snapshot.trustedCatalog.data.cardManifests[0]
+        ?.cardManifestHash,
+      base_release_id: null,
+      attempt_id: ids.initialAttempt,
+      attempt_status: 'pending',
+      workflow_run_id: null,
+      generation: null,
     }]);
   });
 
@@ -497,6 +654,132 @@ describe('Drizzle Workshop review persistence', () => {
     ))).resolves.toEqual({ ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED' });
   });
 
+  it('lazily configures an M10 approval into one dispatchable attempt', async () => {
+    await expect(persistApproval()).resolves.toMatchObject({ ok: true });
+    const legacyEnvelope = releasePublicationInputCodec.encode({
+      releasePublicationId: ids.publication,
+      approvalDecisionId: ids.decision,
+      submissionId: ids.submission,
+      packageRecordId: ids.packageRecord,
+      workItemId: ids.workItem,
+      snapshotId: ids.snapshot,
+      snapshotHash,
+      validationRunId: ids.run,
+      rulesetVersion,
+      rulesetManifestHash,
+      reportHash: encodedReport.reportHash,
+      contentHash: encodedContent.contentHash,
+      packageId,
+      version: content.package.version,
+    });
+    await database.exec('set session_replication_role = replica');
+    try {
+      await database.query(
+        'delete from workshop_publication_attempts where release_publication_id = $1',
+        [ids.publication],
+      );
+      await database.query(`
+        update workshop_release_publications
+        set execution_schema_version = null, planned_release_id = null,
+          input_envelope = $1::jsonb, input_hash = $2,
+          updated_at = statement_timestamp()
+        where release_publication_id = $3
+      `, [
+        JSON.stringify(legacyEnvelope),
+        hashPersistedReviewEnvelope(legacyEnvelope),
+        ids.publication,
+      ]);
+    } finally {
+      await database.exec('set session_replication_role = origin');
+    }
+
+    const persistence = createDrizzleWorkshopReviewPersistence();
+    await expect(inTransaction((transaction) => persistence.readSubmission(
+      transaction,
+      ids.submission,
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: {
+        decision: {
+          outcome: 'approved',
+          releasePublication: {
+            releasePublicationId: ids.publication,
+            status: 'pending',
+          },
+        },
+      },
+    });
+
+    const recovery = createWorkshopLegacyPublicationRetryConfiguration({
+      catalog: createStaticWorkshopValidationCatalogPort(
+        snapshot.trustedCatalog.data,
+      ),
+      approvalPublicationPlan,
+      generatePlannedReleaseId: () => ids.plannedRelease,
+      now: () => '2026-07-19T00:02:00.000Z',
+    });
+    const first = await inTransaction((transaction) => recovery.configureForRetry({
+      actor: reviewer,
+      transaction,
+      releasePublicationId: ids.publication,
+      clientRequestId: ids.initialAttempt,
+    }));
+    expect(first).toEqual({
+      status: 'handled',
+      changed: true,
+      preparation: { status: 'ready' },
+    });
+    const replay = await inTransaction((transaction) => recovery.configureForRetry({
+      actor: reviewer,
+      transaction,
+      releasePublicationId: ids.publication,
+      clientRequestId: ids.initialAttempt,
+    }));
+    expect(replay).toEqual({
+      status: 'handled',
+      changed: false,
+      preparation: { status: 'ready' },
+    });
+
+    const configured = await database.query<{
+      execution_schema_version: number;
+      planned_release_id: string;
+      configuration: string;
+      frozen_at: string;
+      approval_catalog_hash: string;
+      attempt_id: string;
+      attempt_reason: string;
+      attempt_status: string;
+      attempt_count: number;
+    }>(`
+      select publication.execution_schema_version,
+        publication.planned_release_id,
+        publication.input_envelope #>> '{data,configuration}' configuration,
+        publication.input_envelope #>> '{data,frozenAt}' frozen_at,
+        publication.input_envelope #>> '{data,approvalCatalogHash}' approval_catalog_hash,
+        attempt.attempt_id,
+        attempt.reason attempt_reason,
+        attempt.status attempt_status,
+        (select count(*)::int from workshop_publication_attempts
+          where release_publication_id = publication.release_publication_id) attempt_count
+      from workshop_release_publications publication
+      join workshop_publication_attempts attempt
+        on attempt.release_publication_id = publication.release_publication_id
+      where publication.release_publication_id = $1
+    `, [ids.publication]);
+    expect(configured.rows).toEqual([{
+      execution_schema_version: 2,
+      planned_release_id: ids.plannedRelease,
+      configuration: 'configured',
+      frozen_at: '2026-07-19T00:02:00.000Z',
+      approval_catalog_hash: snapshot.catalogHash,
+      attempt_id: ids.initialAttempt,
+      attempt_reason: 'initial',
+      attempt_status: 'pending',
+      attempt_count: 1,
+    }]);
+  });
+
   it('atomically persists rejection feedback without a publication', async () => {
     const persistence = createDrizzleWorkshopReviewPersistence();
     const decision = await inTransaction(async (transaction) => {
@@ -525,7 +808,7 @@ describe('Drizzle Workshop review persistence', () => {
         target: locked.value,
         decisionId: ids.decision,
         auditEventId: ids.decisionAudit,
-        releasePublicationId: null,
+        publication: null,
         details,
         detailsEnvelope: encoded.envelope,
         detailsHash: encoded.sha256,

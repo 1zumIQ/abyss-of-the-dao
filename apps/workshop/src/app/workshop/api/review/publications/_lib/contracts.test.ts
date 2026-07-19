@@ -1,0 +1,180 @@
+import { describe, expect, it } from '@jest/globals';
+
+import {
+  WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
+  retryWorkshopPublicationCommandSchemaV1,
+  workshopPublicationStatusResponseSchemaV1,
+} from './contracts';
+
+const ids = Object.freeze({
+  publication: '01890d57-02d8-7cc1-98a1-123456789a01',
+  attempt: '01890d57-02d8-7cc1-98a1-123456789a02',
+  profile: '01890d57-02d8-7cc1-98a1-123456789a03',
+  clientRequest: '01890d57-02d8-7cc1-98a1-123456789a04',
+});
+
+function pendingStatus() {
+  return {
+    schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
+    data: {
+      releasePublicationId: ids.publication,
+      packageId: 'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example',
+      version: '1.0.0',
+      status: 'pending',
+      canRetry: true,
+      releaseId: null,
+      attemptCount: 1,
+      attempts: [{
+        attemptId: ids.attempt,
+        reason: 'initial',
+        initiatedByProfileId: ids.profile,
+        status: 'pending',
+        createdAt: '2026-07-19T01:00:00.000Z',
+        startedAt: null,
+        finishedAt: null,
+        failure: null,
+      }],
+      createdAt: '2026-07-19T01:00:00.000Z',
+      updatedAt: '2026-07-19T01:00:00.000Z',
+    },
+  } as const;
+}
+
+describe('Workshop publication HTTP contracts', () => {
+  it('strips additive fields from the bounded reviewer projection', () => {
+    expect(workshopPublicationStatusResponseSchemaV1.parse(pendingStatus()))
+      .toEqual(pendingStatus());
+    expect(workshopPublicationStatusResponseSchemaV1.parse({
+      ...pendingStatus(),
+      additiveEnvelopeField: true,
+      data: {
+        ...pendingStatus().data,
+        leaseGeneration: 1,
+        pathname: 'packages/private/release/artifact.dymod',
+        attempts: [{
+          ...pendingStatus().data.attempts[0],
+          workflowRunId: 'private-workflow-run-id',
+        }],
+      },
+    })).toEqual(pendingStatus());
+  });
+
+  it('strips additive fields from nested failure projections', () => {
+    const attempt = pendingStatus().data.attempts[0];
+    const failed = {
+      ...pendingStatus(),
+      data: {
+        ...pendingStatus().data,
+        status: 'failed',
+        attempts: [{
+          ...attempt,
+          status: 'failed',
+          finishedAt: attempt.createdAt,
+          failure: {
+            code: 'PUBLICATION_BUILD_FAILED',
+            classification: 'artifact_build',
+            retryable: false,
+            safeMessage: 'The artifact build failed',
+          },
+        }],
+      },
+    } as const;
+
+    expect(workshopPublicationStatusResponseSchemaV1.parse({
+      ...failed,
+      data: {
+        ...failed.data,
+        attempts: [{
+          ...failed.data.attempts[0],
+          failure: {
+            ...failed.data.attempts[0].failure,
+            privatePathname: 'packages/private/artifact.dymod',
+          },
+        }],
+      },
+    })).toEqual(failed);
+  });
+
+  it('enforces terminal release identity and retry state invariants', () => {
+    expect(workshopPublicationStatusResponseSchemaV1.parse({
+      ...pendingStatus(),
+      data: {
+        ...pendingStatus().data,
+        status: 'running',
+        canRetry: true,
+      },
+    }).data.canRetry).toBe(true);
+    expect(workshopPublicationStatusResponseSchemaV1.safeParse({
+      ...pendingStatus(),
+      data: {
+        ...pendingStatus().data,
+        status: 'succeeded',
+        canRetry: false,
+        releaseId: null,
+      },
+    }).success).toBe(false);
+    expect(workshopPublicationStatusResponseSchemaV1.safeParse({
+      ...pendingStatus(),
+      data: {
+        ...pendingStatus().data,
+        status: 'succeeded',
+        canRetry: true,
+        releaseId: ids.attempt,
+      },
+    }).success).toBe(false);
+    expect(workshopPublicationStatusResponseSchemaV1.safeParse({
+      ...pendingStatus(),
+      data: {
+        ...pendingStatus().data,
+        canRetry: false,
+      },
+    }).success).toBe(false);
+  });
+
+  it('requires canonical unique attempt summaries and rejects future envelopes', () => {
+    const duplicateAttempt = pendingStatus().data.attempts[0];
+    expect(workshopPublicationStatusResponseSchemaV1.safeParse({
+      ...pendingStatus(),
+      data: {
+        ...pendingStatus().data,
+        attemptCount: 2,
+        attempts: [duplicateAttempt, duplicateAttempt],
+      },
+    }).success).toBe(false);
+    expect(workshopPublicationStatusResponseSchemaV1.safeParse({
+      ...pendingStatus(),
+      schemaVersion: 99,
+    }).success).toBe(false);
+  });
+
+  it('binds a manual retry to a versioned UUIDv7 idempotency command', () => {
+    expect(retryWorkshopPublicationCommandSchemaV1.parse({
+      schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
+      data: {
+        releasePublicationId: ids.publication,
+        clientRequestId: ids.clientRequest,
+      },
+    })).toEqual({
+      schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
+      data: {
+        releasePublicationId: ids.publication,
+        clientRequestId: ids.clientRequest,
+      },
+    });
+    expect(retryWorkshopPublicationCommandSchemaV1.parse({
+      schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
+      additiveEnvelopeField: true,
+      data: {
+        releasePublicationId: ids.publication,
+        clientRequestId: ids.clientRequest,
+        force: true,
+      },
+    })).toEqual({
+      schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
+      data: {
+        releasePublicationId: ids.publication,
+        clientRequestId: ids.clientRequest,
+      },
+    });
+  });
+});

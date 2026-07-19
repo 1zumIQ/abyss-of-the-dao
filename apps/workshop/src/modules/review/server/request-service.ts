@@ -33,6 +33,15 @@ import type {
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
+/**
+ * Post-commit publication dispatch boundary. The implementation owns attempt
+ * registration/start persistence and must never be invoked from the approval
+ * database transaction.
+ */
+export type WorkshopApprovalPublicationDispatcher = Readonly<{
+  dispatchRegisteredAttempt: (releasePublicationId: string) => Promise<void>;
+}>;
+
 export type WorkshopReviewRequestService = Readonly<{
   listQueue: (
     request: Request,
@@ -103,6 +112,7 @@ function authenticationRequired(): WorkshopIdentityError {
 export function createWorkshopReviewRequestService<Transaction>(
   identity: WorkshopRequestIdentity<Transaction>,
   review: WorkshopReviewService<Transaction>,
+  approvalDispatcher: WorkshopApprovalPublicationDispatcher,
 ): WorkshopReviewRequestService {
   async function read<Result>(
     request: Request,
@@ -195,6 +205,19 @@ export function createWorkshopReviewRequestService<Transaction>(
         (actor, transaction) => review.decide(actor, transaction, command),
         environment,
       );
+      if (
+        result.changed
+        && result.decision.outcome === 'approved'
+      ) {
+        try {
+          await approvalDispatcher.dispatchRegisteredAttempt(
+            result.decision.releasePublication.releasePublicationId,
+          );
+        } catch {
+          // Approval is already committed. The dispatcher persists a safe start
+          // failure and the explicit reviewer retry endpoint owns recovery.
+        }
+      }
       return Object.freeze({ value: result.decision, changed: result.changed });
     },
 

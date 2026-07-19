@@ -670,17 +670,19 @@ describe('Workshop review decision migration', () => {
       update workshop_release_publications set input_hash = $2
       where release_publication_id = $1
     `, [releasePublicationId, '4'.repeat(64)])).rejects.toThrow(
-      'frozen input are immutable',
+      'identity and frozen build plan are immutable',
     );
     await expect(database.query(`
       delete from workshop_release_publications where release_publication_id = $1
-    `, [releasePublicationId])).rejects.toThrow('release publications are immutable');
+    `, [releasePublicationId])).rejects.toThrow(
+      'release publications can only be deleted with an unpublished package root',
+    );
     await expect(database.query(`
       delete from workshop_package_audit_events where event_id = $1
     `, [auditEventId])).rejects.toThrow('review decisions are immutable');
   });
 
-  it('enforces idempotency keys and the release status state machine', async () => {
+  it('enforces idempotency keys and keeps legacy publications non-executable', async () => {
     await approveSubmission();
     await expect(database.query(`
       insert into workshop_review_decisions
@@ -693,21 +695,25 @@ describe('Workshop review decision migration', () => {
       from workshop_review_decisions where decision_id = $1
     `, [decisionId])).rejects.toThrow('workshop_review_decisions_submission_unique');
 
-    await database.query(`
+    const legacyPublication = await database.query<{
+      execution_schema_version: number | null;
+      planned_release_id: string | null;
+    }>(`
+      select execution_schema_version, planned_release_id
+      from workshop_release_publications
+      where release_publication_id = $1
+    `, [releasePublicationId]);
+    expect(legacyPublication.rows).toEqual([{
+      execution_schema_version: null,
+      planned_release_id: null,
+    }]);
+    await expect(database.query(`
       update workshop_release_publications
       set status = 'running', updated_at = statement_timestamp() + interval '1 millisecond'
       where release_publication_id = $1
-    `, [releasePublicationId]);
-    await database.query(`
-      update workshop_release_publications
-      set status = 'failed', updated_at = updated_at + interval '1 millisecond'
-      where release_publication_id = $1
-    `, [releasePublicationId]);
-    await expect(database.query(`
-      update workshop_release_publications
-      set status = 'succeeded', updated_at = updated_at + interval '1 millisecond'
-      where release_publication_id = $1
-    `, [releasePublicationId])).rejects.toThrow('state transition');
+    `, [releasePublicationId])).rejects.toThrow(
+      'Legacy unconfigured Workshop publications cannot execute',
+    );
   });
 
   it('supports advisory claim renewal, expired takeover, and release', async () => {
@@ -938,7 +944,7 @@ describe('Workshop review decision migration', () => {
       mismatchedBaseReleaseId,
       submissionId,
       ownerProfileId,
-    ])).rejects.toThrow('workshop_package_version_workflows_release_lineage_closed');
+    ])).rejects.toThrow('workshop_package_version_workflows_base_release_fk');
   });
 
   it('preserves immutable review facts while allowing package-root cascade deletion', async () => {

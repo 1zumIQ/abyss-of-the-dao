@@ -4,12 +4,14 @@ import {
   createBlankAuthoringDraft,
   convertDraftEntry,
   convertDraftEntryCommandSchemaV1,
+  createNextVersionDraftCommandSchemaV1,
   createDraftEntry,
   createDraftEntryCommandSchemaV1,
   createPackageDraftCommandSchemaV1,
   createPortraitVariant,
   createPortraitVariantCommandSchemaV1,
   createdDraftEntrySchemaV1,
+  createdNextVersionDraftSchemaV1,
   createdPortraitVariantSchemaV1,
   deleteDraftAssetCommandSchemaV1,
   deleteDraftEntry,
@@ -33,6 +35,7 @@ import {
   WorkshopAuthoringError,
   type AuthoringPackageListItem,
   type CreatedDraftEntry,
+  type CreatedNextVersionDraft,
   type CreatedPackageDraft,
   type CreatedPortraitVariant,
   type DeletedDraftAsset,
@@ -43,6 +46,7 @@ import {
   type WorkshopAuthoringErrorCode,
 } from '@/modules/authoring/domain';
 import {
+  hasWorkshopCapability,
   requireWorkshopCapability,
   type WorkshopActor,
 } from '@/modules/identity/domain';
@@ -56,6 +60,7 @@ import type {
 } from './persistence';
 
 export type WorkshopIdGenerator = () => string;
+export type WorkshopClock = () => Date;
 
 const failureMessages: Readonly<Record<WorkshopAuthoringErrorCode, string>> = {
   DRAFT_NOT_FOUND: 'The requested Workshop draft does not exist',
@@ -73,6 +78,9 @@ const failureMessages: Readonly<Record<WorkshopAuthoringErrorCode, string>> = {
   ASSET_REFERENCE_PARSE_FAILED: 'The Workshop asset references could not be parsed safely',
   MUTABLE_DRAFT_QUOTA_EXCEEDED: 'The publisher mutable draft quota would be exceeded',
   PACKAGE_NOT_FOUND: 'The requested Workshop package does not exist',
+  PACKAGE_RELEASE_NOT_FOUND: 'The Workshop package has no published release',
+  PACKAGE_RELEASE_DATA_INVALID: 'The latest Workshop release is invalid',
+  PACKAGE_WORKFLOW_ACTIVE: 'The Workshop package already has an active version workflow',
   PACKAGE_ALREADY_PUBLISHED: 'A published Workshop package cannot be permanently deleted',
   PACKAGE_SLUG_CONFLICT: 'The Workshop package slug is already in use',
   PROFILE_USAGE_NOT_FOUND: 'The Workshop publisher usage record does not exist',
@@ -81,6 +89,17 @@ const failureMessages: Readonly<Record<WorkshopAuthoringErrorCode, string>> = {
 function unwrapPersistenceResult<Value>(result: PersistenceResult<Value>): Value {
   if (result.ok) return result.value;
   throw new WorkshopAuthoringError(result.code, failureMessages[result.code]);
+}
+
+function requirePackageAuthoringCapability(actor: WorkshopActor): void {
+  if (
+    hasWorkshopCapability(actor, 'edit_owned_mod')
+    || hasWorkshopCapability(actor, 'manage_dlc')
+  ) {
+    return;
+  }
+  // Preserve the identity domain's stable banned/forbidden error mapping.
+  requireWorkshopCapability(actor, 'edit_owned_mod');
 }
 
 export type WorkshopAuthoringService<Transaction> = Readonly<{
@@ -94,6 +113,11 @@ export type WorkshopAuthoringService<Transaction> = Readonly<{
     transaction: Transaction,
     command: unknown,
   ) => Promise<CreatedPackageDraft>;
+  createNextVersionDraft: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<CreatedNextVersionDraft>;
   getDraft: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -167,6 +191,7 @@ export function createWorkshopAuthoringService<Transaction>(
   persistence: WorkshopAuthoringPersistence<Transaction>,
   generateId: WorkshopIdGenerator = uuidV7,
   generateRegexId: WorkshopIdGenerator = uuidV4,
+  now: WorkshopClock = () => new Date(),
 ): WorkshopAuthoringService<Transaction> {
   const identities = Object.freeze({
     entryId: () => `entry_${generateId()}`,
@@ -200,6 +225,21 @@ export function createWorkshopAuthoringService<Transaction>(
     createDlc: (actor, transaction, command) => (
       createPackageDraft('dlc', actor, transaction, command)
     ),
+
+    async createNextVersionDraft(actor, transaction, rawCommand) {
+      requirePackageAuthoringCapability(actor);
+      const command = createNextVersionDraftCommandSchemaV1.parse(rawCommand);
+      const created = unwrapPersistenceResult(await persistence.createNextVersionDraft(
+        transaction,
+        {
+          actor,
+          packageRecordId: command.data.packageRecordId,
+          workItemId: workshopWorkItemIdSchema.parse(generateId()),
+          draftId: workshopDraftIdSchema.parse(generateId()),
+        },
+      ));
+      return createdNextVersionDraftSchemaV1.parse(created);
+    },
 
     async getDraft(actor, transaction, rawCommand) {
       const command = getAuthoringDraftCommandSchemaV1.parse(rawCommand);
@@ -389,6 +429,8 @@ export function createWorkshopAuthoringService<Transaction>(
       return unwrapPersistenceResult(await persistence.deleteUnpublishedPackage(transaction, {
         actor,
         packageRecordId: command.data.packageRecordId,
+        cleanupBatchId: workshopPackageRecordIdSchema.parse(generateId()),
+        requestedAt: now().toISOString(),
       }));
     },
   });
