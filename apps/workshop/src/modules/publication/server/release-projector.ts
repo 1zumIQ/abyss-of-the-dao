@@ -37,7 +37,7 @@ function sha256Canonical(value: unknown): string {
 function projectRelations(
   read: PublicationFinalizationRead,
 ): readonly PackageReleaseRelationV1[] {
-  const manifest = read.build.signedManifest.manifest;
+  const manifest = read.build.data.signedManifest.manifest;
   const relations: PackageReleaseRelationV1[] = [];
   const add = (
     relationKind: 'dependency' | 'conflict',
@@ -81,7 +81,7 @@ function projectRelations(
 function projectEntries(
   read: PublicationFinalizationRead,
 ): readonly PackageReleaseEntryV1[] {
-  const manifest = read.build.signedManifest.manifest;
+  const manifest = read.build.data.signedManifest.manifest;
   const files = new Map(manifest.payload.files.map((file) => [file.path, file]));
   const entries = Object.entries(manifest.payload.entries).map(([entryId, entry]) => {
     const file = files.get(entry.path);
@@ -117,7 +117,7 @@ export function projectPackageRelease(
   publishedAt: string,
 ): PackageReleaseDataV1 {
   try {
-    const build = read.build;
+    const build = read.build.data;
     const plan = build.buildPlan.data;
     const lineage = plan.sourceLineage;
     const artifactDestination = read.artifact.destination;
@@ -140,11 +140,11 @@ export function projectPackageRelease(
         releaseId: plan.plannedReleaseId,
         sourceLineage: lineage,
         environment: plan.environment,
-        submissionContent: read.submissionContent,
+        submissionContent: read.submissionContent.data,
         releaseAssets,
       }),
     );
-    const manifestAssets = read.submissionContent.assets;
+    const manifestAssets = read.submissionContent.data.assets;
     const assets = [...read.assets].sort((left, right) => (
       left.object.assetId < right.object.assetId ? -1 : 1
     )).map((ledger) => {

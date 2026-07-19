@@ -7,6 +7,7 @@ export {
   type NormalizeWorkshopImageInput,
 } from './image-normalizer';
 export type {
+  DraftAssetPreviewDescriptor,
   NormalizeImageClaim,
   PrivateImagePreviewDescriptor,
   ReadyImageClaim,

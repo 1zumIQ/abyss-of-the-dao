@@ -7,6 +7,8 @@ import {
 } from '@/modules/authoring/domain';
 import type { WorkshopAuthoringRequestService } from '@/modules/authoring/server';
 import { assetIdSchema } from '@/modules/content/domain';
+import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   hasNoQueryParameters,
@@ -60,12 +62,25 @@ export function createWorkshopDraftAssetHttpHandlers(
       : workshopDraftAssetError('NOT_FOUND', 404);
   }
 
+  function assertMutationBoundary(request: Request): Response | null {
+    const result = evaluateWorkshopBrowserMutation(
+      request,
+      dependencies.environment,
+    );
+    if (result.ok) return null;
+    return result.reason === 'CONFIGURATION_INVALID'
+      ? workshopDraftAssetError('SERVICE_UNAVAILABLE', 503)
+      : workshopDraftAssetError('FORBIDDEN', 403);
+  }
+
   async function renameAsset(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
+    const denied = assertMutationBoundary(request);
+    if (denied) return denied;
     const parameters = await readParameters(params);
     if (!parameters) return workshopDraftAssetError('NOT_FOUND', 404);
     if (!hasNoQueryParameters(request)) {
@@ -85,10 +100,10 @@ export function createWorkshopDraftAssetHttpHandlers(
         body.value,
         dependencies.environment,
       );
-      return Response.json(workshopRenamedDraftAssetHttpResponseSchemaV1.parse({
+      return workshopBrowserJsonResponse(workshopRenamedDraftAssetHttpResponseSchemaV1, {
         schemaVersion: WORKSHOP_DRAFT_ASSET_HTTP_SCHEMA_VERSION,
         data: result,
-      }), {
+      }, {
         headers: WORKSHOP_API_NO_STORE_HEADERS,
       });
     } catch (error) {
@@ -102,6 +117,8 @@ export function createWorkshopDraftAssetHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
+    const denied = assertMutationBoundary(request);
+    if (denied) return denied;
     const parameters = await readParameters(params);
     if (!parameters) return workshopDraftAssetError('NOT_FOUND', 404);
     if (!hasNoQueryParameters(request)) {
@@ -121,10 +138,10 @@ export function createWorkshopDraftAssetHttpHandlers(
         body.value,
         dependencies.environment,
       );
-      return Response.json(workshopDeletedDraftAssetHttpResponseSchemaV1.parse({
+      return workshopBrowserJsonResponse(workshopDeletedDraftAssetHttpResponseSchemaV1, {
         schemaVersion: WORKSHOP_DRAFT_ASSET_HTTP_SCHEMA_VERSION,
         data: result,
-      }), {
+      }, {
         headers: WORKSHOP_API_NO_STORE_HEADERS,
       });
     } catch (error) {

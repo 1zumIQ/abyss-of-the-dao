@@ -10,14 +10,14 @@ import {
 import { v7 as uuidV7 } from 'uuid';
 
 import {
-  requireWorkshopCapability,
+  hasWorkshopCapability,
   type WorkshopActor,
 } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   publicationAttemptIdSchema,
-  publicationBuildPlanReadCodec,
 } from '@/modules/publication/domain';
+import { decodePersistedPublicationBuildPlan } from '@/modules/publication/server';
 import { releasePublicationIdSchema } from '@/modules/review/domain';
 import { submissionContentCodec } from '@/modules/validation/domain';
 import type {
@@ -142,10 +142,14 @@ export function createWorkshopLegacyPublicationRetryConfiguration(
         );
       }
 
-      requireWorkshopCapability(
-        rawRecord.actor,
-        identity.packageId.startsWith('dlc:') ? 'manage_dlc' : 'review_mod',
-      );
+      const capability = identity.packageId.startsWith('dlc:')
+        ? 'manage_dlc'
+        : 'review_mod';
+      if (!hasWorkshopCapability(rawRecord.actor, capability)) {
+        throw new WorkshopLegacyPublicationConfigurationError(
+          'PUBLICATION_NOT_FOUND',
+        );
+      }
 
       const [packageRow] = await rawRecord.transaction.select({
         packageRecordId: workshopPackages.packageRecordId,
@@ -177,8 +181,9 @@ export function createWorkshopLegacyPublicationRetryConfiguration(
 
       let plan;
       try {
-        plan = publicationBuildPlanReadCodec.decode(
+        plan = decodePersistedPublicationBuildPlan(
           publication.inputEnvelope,
+          publication.inputHash,
         ).data;
       } catch {
         conflict();

@@ -39,12 +39,12 @@ export const workshopAssetMaintenanceExecutionSchemaV1 = z.strictObject({
 
 export const workshopAssetMaintenanceSummarySchemaV1 = createEnvelopeSchema(
   1,
-  z.strictObject({
+  z.object({
     environment: workshopMaintenanceEnvironmentSchema,
     local: workshopAssetMaintenanceExecutionSchemaV1,
     relayedPreview: workshopAssetMaintenanceExecutionSchemaV1.nullable(),
   }),
-).strict();
+);
 
 export type WorkshopAssetMaintenanceBatchSummary = z.infer<
   typeof workshopAssetMaintenanceBatchSummarySchemaV1

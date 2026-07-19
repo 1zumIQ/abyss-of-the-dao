@@ -215,6 +215,59 @@ afterEach(async () => {
 });
 
 describe('Drizzle Workshop validation persistence', () => {
+  it('verifies Draft wire integrity before freezing its migrated current projection', async () => {
+    const extendedEnvelope = {
+      ...authoringDraftCodec.encode(createValidValidationDraft()),
+      envelopeExtension: true,
+      data: {
+        ...createValidValidationDraft(),
+        dataExtension: true,
+      },
+    };
+    const encoded = sha256CanonicalJson(extendedEnvelope);
+    const payloadBytes = new TextEncoder().encode(encoded.canonicalJson).byteLength;
+    await testDatabase.database.exec(`
+      alter table workshop_authoring_drafts
+        disable trigger workshop_authoring_drafts_guard_update;
+    `);
+    await inTransaction((transaction) => transaction.update(workshopAuthoringDrafts).set({
+      contentEnvelope: extendedEnvelope,
+      contentHash: encoded.sha256,
+      payloadBytes: payloadBytes + 1,
+    }).where(eq(workshopAuthoringDrafts.draftId, validationTestIds.draftId)));
+    await testDatabase.database.exec(`
+      alter table workshop_authoring_drafts
+        enable trigger workshop_authoring_drafts_guard_update;
+    `);
+
+    await expect(prepareOwnerRun()).resolves.toEqual({
+      ok: false,
+      code: 'SOURCE_BINDING_INVALID',
+    });
+
+    await testDatabase.database.exec(`
+      alter table workshop_authoring_drafts
+        disable trigger workshop_authoring_drafts_guard_update;
+    `);
+    await inTransaction((transaction) => transaction.update(workshopAuthoringDrafts).set({
+      payloadBytes,
+    }).where(eq(workshopAuthoringDrafts.draftId, validationTestIds.draftId)));
+    await testDatabase.database.exec(`
+      alter table workshop_authoring_drafts
+        enable trigger workshop_authoring_drafts_guard_update;
+    `);
+    await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
+
+    const claimed = await claimOwnerRun();
+    if (!claimed.ok || claimed.value.kind !== 'claimed') {
+      throw new Error('Expected claimed validation run');
+    }
+    expect(claimed.value.value.snapshot.sourceDraftHash).toBe(encoded.sha256);
+    expect(claimed.value.value.snapshot.draft).toEqual(
+      authoringDraftCodec.encode(createValidValidationDraft()),
+    );
+  });
+
   it('fences claims and promotes the frozen terminal candidate exactly once', async () => {
     const catalogPort = createStaticWorkshopValidationCatalogPort<
       WorkshopDatabaseTransaction

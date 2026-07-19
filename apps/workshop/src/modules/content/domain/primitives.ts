@@ -15,6 +15,38 @@ export const labelSchema = normalizedTextSchema
     message: 'Label must not have surrounding whitespace',
   });
 
+/**
+ * Display text crosses authoring, release, Registry, and configuration
+ * projections. These limits belong to the content contract so every boundary
+ * accepts the same set instead of independently truncating or rejecting a
+ * release that was already valid.
+ */
+export const WORKSHOP_PACKAGE_TITLE_MAX_LENGTH = 120;
+export const WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH = 120;
+export const WORKSHOP_DISPLAY_LABEL_MAX_LENGTH = 256;
+export const WORKSHOP_DESCRIPTION_MAX_LENGTH = 1_024;
+
+export const displayTextSchema = normalizedTextSchema
+  .max(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH);
+
+export const displayLabelSchema = labelSchema
+  .max(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH);
+
+export const packageTitleInputSchema = normalizedTextSchema
+  .max(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH);
+
+export const packageTitleSchema = labelSchema
+  .max(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH);
+
+export const packageSummaryInputSchema = normalizedTextSchema
+  .max(WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH);
+
+export const packageSummarySchema = labelSchema
+  .max(WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH);
+
+export const descriptionTextSchema = normalizedTextSchema
+  .max(WORKSHOP_DESCRIPTION_MAX_LENGTH);
+
 export const blobIdSchema = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 export const sha256Schema = z.string().regex(/^[0-9a-f]{64}$/);
 

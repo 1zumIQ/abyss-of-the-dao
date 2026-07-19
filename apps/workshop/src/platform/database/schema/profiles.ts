@@ -13,7 +13,11 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { workshopProfileStatus, workshopRole, workshopRoleGrantSource } from './enums';
-import { uuidV7Check, versionedObjectEnvelopeCheck } from './shared';
+import {
+  jsSafeNonnegativeIntegerCheck,
+  uuidV7Check,
+  versionedObjectEnvelopeCheck,
+} from './shared';
 
 export const workshopPublisherProfiles = pgTable('workshop_publisher_profiles', {
   profileId: uuid('profile_id').primaryKey(),
@@ -23,6 +27,7 @@ export const workshopPublisherProfiles = pgTable('workshop_publisher_profiles', 
   lastKnownDisplayName: text('last_known_display_name').notNull(),
   lastKnownAvatarHash: text('last_known_avatar_hash'),
   status: workshopProfileStatus('status').notNull().default('active'),
+  securityRevision: bigint('security_revision', { mode: 'number' }).notNull().default(0),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
   lastSeenAt: timestamp('last_seen_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
@@ -35,6 +40,10 @@ export const workshopPublisherProfiles = pgTable('workshop_publisher_profiles', 
   check(
     'workshop_publisher_profiles_publisher_id_format',
     sql`${table.publisherId} ~ '^pub_v[1-9][0-9]*_[0-9a-f]{32}$'`,
+  ),
+  check(
+    'workshop_publisher_profiles_security_revision_range',
+    jsSafeNonnegativeIntegerCheck(table.securityRevision),
   ),
   unique('workshop_publisher_profiles_discord_subject_key_unique')
     .on(table.discordSubjectKey),

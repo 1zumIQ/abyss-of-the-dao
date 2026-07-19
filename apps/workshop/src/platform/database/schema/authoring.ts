@@ -21,7 +21,11 @@ import {
   getWorkshopPackageReleaseReference,
   getWorkshopSubmissionLineageReference,
 } from './references';
-import { uuidV7Check, versionedObjectEnvelopeCheck } from './shared';
+import {
+  jsSafeNonnegativeIntegerCheck,
+  uuidV7Check,
+  versionedObjectEnvelopeCheck,
+} from './shared';
 
 export const workshopPackageVersionWorkflows = pgTable('workshop_package_version_workflows', {
   workItemId: uuid('work_item_id').primaryKey(),
@@ -112,7 +116,10 @@ export const workshopAuthoringDrafts = pgTable('workshop_authoring_drafts', {
   frozenAt: timestamp('frozen_at', { withTimezone: true, mode: 'date' }),
 }, (table) => [
   check('workshop_authoring_drafts_draft_id_v7', uuidV7Check(table.draftId)),
-  check('workshop_authoring_drafts_revision_nonnegative', sql`${table.revision} >= 0`),
+  check(
+    'workshop_authoring_drafts_revision_nonnegative',
+    jsSafeNonnegativeIntegerCheck(table.revision),
+  ),
   check(
     'workshop_authoring_drafts_content_envelope',
     versionedObjectEnvelopeCheck(table.contentEnvelope),
@@ -123,7 +130,7 @@ export const workshopAuthoringDrafts = pgTable('workshop_authoring_drafts', {
   ),
   check(
     'workshop_authoring_drafts_payload_bytes_nonnegative',
-    sql`${table.payloadBytes} >= 0`,
+    jsSafeNonnegativeIntegerCheck(table.payloadBytes),
   ),
   uniqueIndex('workshop_authoring_drafts_work_item_unique').on(table.workItemId),
   unique('workshop_authoring_drafts_draft_work_item_unique')

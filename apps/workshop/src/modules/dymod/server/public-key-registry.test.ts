@@ -1,0 +1,172 @@
+import { describe, expect, it } from '@jest/globals';
+import { createHash } from 'node:crypto';
+
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+
+import {
+  WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES,
+  WorkshopDymodKeyConfigurationError,
+} from './key-environment';
+import {
+  readDymodPublicKeyRegistry,
+  readDymodPublicKeyRegistryDocument,
+} from './public-key-registry';
+
+const rfc8032PublicKey = Buffer.from(
+  'd75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a',
+  'hex',
+).toString('base64url');
+
+function registryJson(
+  data: Readonly<Record<string, unknown>> = {
+    trustDomain: 'preview',
+    keys: {
+      'preview-rfc8032-v1': {
+        algorithm: 'Ed25519',
+        format: 'raw',
+        encoding: 'base64url',
+        value: rfc8032PublicKey,
+      },
+    },
+  },
+): string {
+  return JSON.stringify({ schemaVersion: 1, data });
+}
+
+function environment(
+  registry: string | null = registryJson(),
+  vercelEnvironment = 'preview',
+): Readonly<Record<string, string | undefined>> {
+  return {
+    VERCEL_ENV: vercelEnvironment,
+    [WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES.trustedPublicKeyRegistry]:
+      registry ?? undefined,
+  };
+}
+
+describe('Workshop public .dymod key registry reader', () => {
+  it('normalizes through the current codec and emits RFC 8785 bytes with a strong SHA-256 ETag', () => {
+    const document = readDymodPublicKeyRegistryDocument(environment(registryJson({
+      keys: {
+        'preview-z-key': {
+          algorithm: 'Ed25519',
+          format: 'raw',
+          encoding: 'base64url',
+          value: rfc8032PublicKey,
+        },
+      },
+      trustDomain: 'preview',
+    })));
+
+    expect(document.envelope).toEqual({
+      schemaVersion: 1,
+      data: {
+        trustDomain: 'preview',
+        keys: {
+          'preview-z-key': {
+            algorithm: 'Ed25519',
+            format: 'raw',
+            encoding: 'base64url',
+            value: rfc8032PublicKey,
+          },
+        },
+      },
+    });
+    expect(document.canonicalJson).toBe(requireCanonicalJson(document.envelope));
+    expect(Buffer.from(document.bytes).toString('utf8')).toBe(document.canonicalJson);
+    expect(document.sha256).toBe(
+      createHash('sha256').update(document.bytes).digest('hex'),
+    );
+    expect(document.etag).toBe(`"${document.sha256}"`);
+    expect(document.etag.startsWith('W/')).toBe(false);
+  });
+
+  it('reads only the deployment domain and public registry environment variables', () => {
+    const accessed = new Set<PropertyKey>();
+    const source = environment();
+    const guardedEnvironment = new Proxy(source, {
+      get(target, property, receiver) {
+        accessed.add(property);
+        if (property === WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES.signingKeyring) {
+          throw new Error('private signing keyring must not be read');
+        }
+        return Reflect.get(target, property, receiver) as string | undefined;
+      },
+      ownKeys() {
+        throw new Error('the public reader must not enumerate the environment');
+      },
+    });
+
+    expect(readDymodPublicKeyRegistry(guardedEnvironment).data.trustDomain)
+      .toBe('preview');
+    expect([...accessed]).toEqual([
+      'VERCEL_ENV',
+      WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES.trustedPublicKeyRegistry,
+    ]);
+  });
+
+  it.each([
+    ['missing registry', null],
+    ['empty registry', registryJson({ trustDomain: 'preview', keys: {} })],
+    ['trust-domain mismatch', registryJson({
+      trustDomain: 'production',
+      keys: {
+        'production-v1': {
+          algorithm: 'Ed25519',
+          format: 'raw',
+          encoding: 'base64url',
+          value: rfc8032PublicKey,
+        },
+      },
+    })],
+    ['duplicate public material', registryJson({
+      trustDomain: 'preview',
+      keys: {
+        'preview-v1': {
+          algorithm: 'Ed25519',
+          format: 'raw',
+          encoding: 'base64url',
+          value: rfc8032PublicKey,
+        },
+        'preview-v1-alias': {
+          algorithm: 'Ed25519',
+          format: 'raw',
+          encoding: 'base64url',
+          value: rfc8032PublicKey,
+        },
+      },
+    })],
+    ['unknown cryptographic field', registryJson({
+      trustDomain: 'preview',
+      keys: {
+        'preview-v1': {
+          algorithm: 'Ed25519',
+          format: 'raw',
+          encoding: 'base64url',
+          value: rfc8032PublicKey,
+          use: 'verify',
+        },
+      },
+    })],
+  ])('fails closed for %s', (_label, registry) => {
+    expect(() => readDymodPublicKeyRegistry(environment(registry))).toThrow(
+      expect.objectContaining({
+        code: 'WORKSHOP_DYMOD_KEY_CONFIGURATION_INVALID',
+        variableName: WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES
+          .trustedPublicKeyRegistry,
+      }),
+    );
+  });
+
+  it('attributes an invalid deployment environment without exposing registry bytes', () => {
+    const marker = 'public-registry-marker-that-must-not-leak';
+    try {
+      readDymodPublicKeyRegistry(environment(marker, 'staging'));
+      throw new Error('Expected public registry configuration to fail');
+    } catch (error) {
+      expect(error).toBeInstanceOf(WorkshopDymodKeyConfigurationError);
+      expect(error).toMatchObject({ variableName: 'VERCEL_ENV' });
+      expect(String(error)).not.toContain(marker);
+    }
+  });
+});

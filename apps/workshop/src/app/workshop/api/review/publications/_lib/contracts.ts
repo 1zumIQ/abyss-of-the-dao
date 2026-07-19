@@ -21,7 +21,6 @@ const workshopPublicationFailureSchemaV1 = z.object({
 const publicationAttemptIdentityShapeV1 = {
   attemptId: publicationAttemptIdSchema,
   reason: publicationAttemptReasonSchema,
-  initiatedByProfileId: z.uuidv7(),
   createdAt: z.iso.datetime({ offset: true }),
 } as const;
 

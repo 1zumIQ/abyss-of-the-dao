@@ -27,7 +27,6 @@ function pendingStatus() {
       attempts: [{
         attemptId: ids.attempt,
         reason: 'initial',
-        initiatedByProfileId: ids.profile,
         status: 'pending',
         createdAt: '2026-07-19T01:00:00.000Z',
         startedAt: null,
@@ -53,6 +52,7 @@ describe('Workshop publication HTTP contracts', () => {
         pathname: 'packages/private/release/artifact.dymod',
         attempts: [{
           ...pendingStatus().data.attempts[0],
+          initiatedByProfileId: ids.profile,
           workflowRunId: 'private-workflow-run-id',
         }],
       },

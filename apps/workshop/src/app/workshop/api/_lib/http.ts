@@ -11,6 +11,10 @@ export const WORKSHOP_API_NO_STORE_HEADERS = Object.freeze({
 
 export const WORKSHOP_API_JSON_MAX_BYTES = 64 * 1024;
 
+export type WorkshopJsonParseOptions = Readonly<{
+  maxBytes?: number;
+}>;
+
 export const workshopApiJsonErrorCodeSchema = z.enum([
   'INVALID_REQUEST',
   'PAYLOAD_TOO_LARGE',
@@ -46,19 +50,22 @@ function hasSupportedJsonContentType(value: string | null): boolean {
   return true;
 }
 
-function contentLengthExceedsLimit(value: string | null): boolean {
+function contentLengthExceedsLimit(value: string | null, maxBytes: number): boolean {
   if (!value || !/^\d+$/u.test(value.trim())) return false;
   try {
-    return BigInt(value.trim()) > BigInt(WORKSHOP_API_JSON_MAX_BYTES);
+    return BigInt(value.trim()) > BigInt(maxBytes);
   } catch {
     return false;
   }
 }
 
-async function readBoundedBody(request: Request): Promise<Uint8Array | null | 'too-large'> {
+async function readBoundedBody(
+  request: Request,
+  maxBytes: number,
+): Promise<Uint8Array | null | 'too-large'> {
   if (!request.body) return null;
   const reader = request.body.getReader();
-  const bytes = new Uint8Array(WORKSHOP_API_JSON_MAX_BYTES + 1);
+  const bytes = new Uint8Array(maxBytes + 1);
   let byteLength = 0;
   try {
     for (;;) {
@@ -68,7 +75,7 @@ async function readBoundedBody(request: Request): Promise<Uint8Array | null | 't
       const copiedLength = Math.min(value.byteLength, bytes.byteLength - byteLength);
       bytes.set(value.subarray(0, copiedLength), byteLength);
       byteLength += copiedLength;
-      if (byteLength > WORKSHOP_API_JSON_MAX_BYTES) {
+      if (byteLength > maxBytes) {
         await reader.cancel().catch(() => undefined);
         return 'too-large';
       }
@@ -83,7 +90,12 @@ async function readBoundedBody(request: Request): Promise<Uint8Array | null | 't
 export async function parseWorkshopJson<Value>(
   request: Request,
   schema: z.ZodType<Value>,
+  options: WorkshopJsonParseOptions = {},
 ): Promise<ParsedWorkshopJson<Value>> {
+  const maxBytes = options.maxBytes ?? WORKSHOP_API_JSON_MAX_BYTES;
+  if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) {
+    throw new TypeError('Workshop JSON byte limit must be a positive safe integer');
+  }
   const contentEncoding = request.headers.get('content-encoding');
   if (contentEncoding !== null && contentEncoding.trim().toLowerCase() !== 'identity') {
     return { ok: false, code: 'UNSUPPORTED_MEDIA_TYPE', status: 415 };
@@ -91,13 +103,13 @@ export async function parseWorkshopJson<Value>(
   if (!hasSupportedJsonContentType(request.headers.get('content-type'))) {
     return { ok: false, code: 'UNSUPPORTED_MEDIA_TYPE', status: 415 };
   }
-  if (contentLengthExceedsLimit(request.headers.get('content-length'))) {
+  if (contentLengthExceedsLimit(request.headers.get('content-length'), maxBytes)) {
     return { ok: false, code: 'PAYLOAD_TOO_LARGE', status: 413 };
   }
 
   let body: Uint8Array | null | 'too-large';
   try {
-    body = await readBoundedBody(request);
+    body = await readBoundedBody(request, maxBytes);
   } catch {
     return { ok: false, code: 'INVALID_REQUEST', status: 400 };
   }
@@ -127,4 +139,10 @@ export function hasNoQueryParameters(request: Request): boolean {
   return emptyQueryParametersSchema.safeParse(
     Array.from(new URL(request.url).searchParams.entries()),
   ).success;
+}
+
+export function hasNoRequestBody(request: Request): boolean {
+  if (request.body !== null || request.headers.has('transfer-encoding')) return false;
+  const contentLength = request.headers.get('content-length');
+  return contentLength === null || /^\s*0\s*$/u.test(contentLength);
 }

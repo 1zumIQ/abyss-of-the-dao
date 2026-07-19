@@ -28,9 +28,6 @@ import {
   publicationAttemptDataSchemaV1,
   publicationAttemptLeaseExpiredFailureV1,
   publicationAttemptSupersededFailureV1,
-  publicationBuildCodec,
-  publicationBuildPlanCodec,
-  publicationBuildPlanReadCodec,
   publicationFailureCodec,
   publicationObjectLedgerDataSchemaV1,
   publicationObjectPathnameSchema,
@@ -44,10 +41,10 @@ import {
 } from '@/modules/publication/domain';
 import {
   submissionContentCodec,
-  validationSnapshotCodec,
   type ValidationSnapshotDataV1,
 } from '@/modules/validation/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import { decodeValidationSnapshot } from '@/modules/validation/server';
 import {
   workshopPackageReleaseAssets,
   workshopPackageReleaseAuthoringSnapshots,
@@ -89,8 +86,15 @@ import type {
   RecordPublicationFailureRecord,
   RegisterManualPublicationRetryRecord,
   RegisterManualPublicationRetryResult,
+  VerifiedPublicationEnvelope,
   WorkshopPublicationPersistence,
 } from './persistence';
+import {
+  decodePersistedPublicationBuild,
+  decodePersistedPublicationBuildPlan,
+  decodePersistedPublicationFailure,
+  publicationCanonicalIdentity,
+} from './canonical';
 
 const STATUS_ATTEMPT_LIMIT = 100;
 
@@ -138,15 +142,12 @@ type PublicationRow = typeof workshopReleasePublications.$inferSelect;
 type AttemptRow = typeof workshopPublicationAttempts.$inferSelect;
 type ObjectRow = typeof workshopReleasePublicationObjects.$inferSelect;
 
-function decodePlan(row: PublicationRow) {
-  if (
-    row.executionSchemaVersion !== 2
-    || row.inputHash !== canonicalHash(row.inputEnvelope)
-  ) {
+function decodePlanEnvelope(row: PublicationRow): PublicationPlanningRead['buildPlan'] {
+  if (row.executionSchemaVersion !== 2) {
     throw new TypeError('Publication build plan relational identity is invalid');
   }
   const plan = requireExecutablePublicationBuildPlan(
-    publicationBuildPlanCodec.decode(row.inputEnvelope).data,
+    decodePersistedPublicationBuildPlan(row.inputEnvelope, row.inputHash).data,
   );
   if (
     row.plannedReleaseId !== plan.plannedReleaseId
@@ -157,7 +158,15 @@ function decodePlan(row: PublicationRow) {
   ) {
     throw new TypeError('Publication build plan lineage is invalid');
   }
-  return plan;
+  return Object.freeze({
+    data: plan,
+    envelope: row.inputEnvelope,
+    hash: row.inputHash,
+  });
+}
+
+function decodePlan(row: PublicationRow) {
+  return decodePlanEnvelope(row).data;
 }
 
 function mapAttempt(row: AttemptRow): PublicationAttemptDataV1 {
@@ -177,15 +186,14 @@ function mapAttempt(row: AttemptRow): PublicationAttemptDataV1 {
         expiresAt: iso(row.leaseExpiresAt!),
       })
     : null;
-  const failureEnvelope = row.failureEnvelope === null
-    ? null
-    : publicationFailureCodec.decode(row.failureEnvelope);
   if (
     (row.failureEnvelope === null) !== (row.failureHash === null)
-    || (row.failureEnvelope !== null && row.failureHash !== canonicalHash(row.failureEnvelope))
   ) {
     throw new TypeError('Publication attempt failure identity is invalid');
   }
+  const failureEnvelope = row.failureEnvelope === null
+    ? null
+    : decodePersistedPublicationFailure(row.failureEnvelope, row.failureHash!);
   return publicationAttemptDataSchemaV1.parse({
     attemptId: row.attemptId,
     releasePublicationId: row.releasePublicationId,
@@ -336,10 +344,10 @@ async function readStatus(
   if (!publication) return failure('not_found');
 
   try {
-    if (publication.inputHash !== canonicalHash(publication.inputEnvelope)) {
-      return failure('data_integrity');
-    }
-    const plan = publicationBuildPlanReadCodec.decode(publication.inputEnvelope).data;
+    const plan = decodePersistedPublicationBuildPlan(
+      publication.inputEnvelope,
+      publication.inputHash,
+    ).data;
     if (plan.configuration === 'legacy_unconfigured') {
       return success(Object.freeze({
         releasePublicationId,
@@ -939,7 +947,7 @@ async function readPlanning(
     return failure('fence_lost');
   }
   try {
-    const buildPlan = decodePlan(publication);
+    const buildPlan = decodePlanEnvelope(publication);
     const [[submission], [snapshot]] = await Promise.all([
       transaction.select().from(workshopSubmissions).where(eq(
         workshopSubmissions.submissionId,
@@ -953,19 +961,26 @@ async function readPlanning(
     if (
       !submission
       || !snapshot
-      || submission.contentHash !== canonicalHash(submission.contentEnvelope)
-      || snapshot.snapshotHash !== canonicalHash(snapshot.contentEnvelope)
       || submission.contentHash !== publication.contentHash
       || snapshot.snapshotHash !== publication.snapshotHash
+    ) return failure('data_integrity');
+    const submissionIdentity = publicationCanonicalIdentity(submission.contentEnvelope);
+    if (
+      submission.contentHash !== submissionIdentity.sha256
+      || submission.payloadBytes !== submissionIdentity.payloadBytes
     ) return failure('data_integrity');
     const submissionContent = submissionContentCodec.decode(
       submission.contentEnvelope,
     ).data;
-    const validationSnapshot = validationSnapshotCodec.decode(
+    const validationSnapshot = decodeValidationSnapshot(
       snapshot.contentEnvelope,
-    ).data;
+      {
+        snapshotHash: snapshot.snapshotHash,
+        payloadBytes: snapshot.payloadBytes,
+      },
+    ).envelope.data;
     const approvalCatalog = trustedCatalogSnapshotCodec.decode(
-      buildPlan.approvalCatalog,
+      buildPlan.data.approvalCatalog,
     ).data;
     if (
       submissionContent.package.id !== publication.packageId
@@ -973,10 +988,6 @@ async function readPlanning(
       || validationSnapshot.packageRecordId !== publication.packageRecordId
       || validationSnapshot.packageId !== publication.packageId
       || validationSnapshot.workItemId !== publication.workItemId
-      || canonicalHash(validationSnapshot.trustedCatalog)
-        !== validationSnapshot.catalogHash
-      || canonicalHash(buildPlan.approvalCatalog)
-        !== buildPlan.approvalCatalogHash
     ) return failure('data_integrity');
 
     const assetIds = Object.keys(submissionContent.assets).sort();
@@ -990,8 +1001,12 @@ async function readPlanning(
     }
     return success(Object.freeze({
       buildPlan,
-      buildPlanHash: publication.inputHash,
-      submissionContent,
+      submissionContent: Object.freeze({
+        data: submissionContent,
+        envelope: submission.contentEnvelope,
+        hash: submission.contentHash,
+        payloadBytes: submission.payloadBytes,
+      }),
       trustedCatalog: approvalCatalog,
       assets: Object.freeze(assets),
     }));
@@ -1315,11 +1330,10 @@ async function recordObjectVerified(
   }
 }
 
-function decodeBuild(row: typeof workshopPublicationBuilds.$inferSelect): PublicationBuildDataV1 {
-  if (row.buildHash !== canonicalHash(row.buildEnvelope)) {
-    throw new TypeError('Publication build hash is invalid');
-  }
-  const build = publicationBuildCodec.decode(row.buildEnvelope).data;
+function decodeBuildEnvelope(
+  row: typeof workshopPublicationBuilds.$inferSelect,
+): VerifiedPublicationEnvelope<PublicationBuildDataV1> {
+  const build = decodePersistedPublicationBuild(row.buildEnvelope, row.buildHash).data;
   if (
     build.buildId !== row.buildId
     || build.releasePublicationId !== row.releasePublicationId
@@ -1331,7 +1345,11 @@ function decodeBuild(row: typeof workshopPublicationBuilds.$inferSelect): Public
     || build.objectInventoryHash !== row.objectInventoryHash
     || build.builtAt !== iso(row.builtAt)
   ) throw new TypeError('Publication build relational identity is invalid');
-  return build;
+  return Object.freeze({
+    data: build,
+    envelope: row.buildEnvelope,
+    hash: row.buildHash,
+  });
 }
 
 async function readArtifactBuild(
@@ -1374,13 +1392,13 @@ async function readArtifactBuild(
       }
       return Object.freeze({ ledger, source });
     });
-    const existingBuild = buildRow ? decodeBuild(buildRow) : null;
+    const existingBuild = buildRow ? decodeBuildEnvelope(buildRow) : null;
     if (existingBuild && (
-      existingBuild.releasePublicationId !== fence.releasePublicationId
-      || existingBuild.buildPlanHash !== publication.value.inputHash
-      || existingBuild.objectInventoryHash !== publication.value.objectPlanHash
-      || existingBuild.artifactObjectId !== artifact.objectId
-      || existingBuild.buildPlan.data.plannedReleaseId
+      existingBuild.data.releasePublicationId !== fence.releasePublicationId
+      || existingBuild.data.buildPlanHash !== publication.value.inputHash
+      || existingBuild.data.objectInventoryHash !== publication.value.objectPlanHash
+      || existingBuild.data.artifactObjectId !== artifact.objectId
+      || existingBuild.data.buildPlan.data.plannedReleaseId
         !== publication.value.plannedReleaseId
     )) return failure('data_integrity');
     return success(Object.freeze({
@@ -1404,7 +1422,7 @@ async function freezeBuild(
   const artifactRow = await lockObject(
     transaction,
     record.fence,
-    record.build.artifactObjectId,
+    record.build.data.artifactObjectId,
   );
   if (!artifactRow || artifactRow.kind !== 'artifact') return failure('not_found');
   const [existingRow] = await transaction.select().from(workshopPublicationBuilds).where(eq(
@@ -1412,21 +1430,26 @@ async function freezeBuild(
     record.fence.releasePublicationId,
   )).for('update');
   try {
+    const build = decodePersistedPublicationBuild(
+      record.build.envelope,
+      record.build.hash,
+    ).data;
+    if (!canonicalEqual(build, record.build.data)) return failure('data_integrity');
     if (existingRow) {
-      const existingBuild = decodeBuild(existingRow);
+      const existingBuild = decodeBuildEnvelope(existingRow);
       const artifact = mapObject(artifactRow);
       const replayCandidate = {
-        ...record.build,
-        buildId: existingBuild.buildId,
-        builtAt: existingBuild.builtAt,
+        ...build,
+        buildId: existingBuild.data.buildId,
+        builtAt: existingBuild.data.builtAt,
       };
       if (
-        !canonicalEqual(existingBuild, replayCandidate)
-        || record.artifactObject.sha256 !== existingBuild.artifact.sha256
-        || record.artifactObject.byteLength !== existingBuild.artifact.byteLength
+        !canonicalEqual(existingBuild.data, replayCandidate)
+        || record.artifactObject.sha256 !== existingBuild.data.artifact.sha256
+        || record.artifactObject.byteLength !== existingBuild.data.artifact.byteLength
         || artifact.object.kind !== 'artifact'
-        || artifact.object.sha256 !== existingBuild.artifact.sha256
-        || artifact.object.byteLength !== existingBuild.artifact.byteLength
+        || artifact.object.sha256 !== existingBuild.data.artifact.sha256
+        || artifact.object.byteLength !== existingBuild.data.artifact.byteLength
       ) return failure('object_conflict');
       return success(Object.freeze({
         build: existingBuild,
@@ -1434,21 +1457,19 @@ async function freezeBuild(
       }));
     }
     if (
-      record.build.releasePublicationId !== record.fence.releasePublicationId
-      || record.build.attemptId !== record.fence.attemptId
-      || record.build.generation !== record.fence.generation
-      || record.build.buildPlanHash !== publication.value.inputHash
-      || record.build.objectInventoryHash !== publication.value.objectPlanHash
-      || record.build.buildPlan.data.plannedReleaseId !== publication.value.plannedReleaseId
-      || record.build.artifact.sha256 !== record.artifactObject.sha256
-      || record.build.artifact.byteLength !== record.artifactObject.byteLength
+      build.releasePublicationId !== record.fence.releasePublicationId
+      || build.attemptId !== record.fence.attemptId
+      || build.generation !== record.fence.generation
+      || build.buildPlanHash !== publication.value.inputHash
+      || build.objectInventoryHash !== publication.value.objectPlanHash
+      || build.buildPlan.data.plannedReleaseId !== publication.value.plannedReleaseId
+      || build.artifact.sha256 !== record.artifactObject.sha256
+      || build.artifact.byteLength !== record.artifactObject.byteLength
       || artifactRow.status !== 'planned'
       || (artifactRow.sha256 !== null && artifactRow.sha256 !== record.artifactObject.sha256)
       || (artifactRow.byteLength !== null
         && artifactRow.byteLength !== record.artifactObject.byteLength)
     ) return failure('object_conflict');
-    const envelope = publicationBuildCodec.encode(record.build);
-    const buildHash = canonicalHash(envelope);
     const [frozenArtifactRow] = await transaction.update(
       workshopReleasePublicationObjects,
     ).set({
@@ -1468,20 +1489,20 @@ async function freezeBuild(
       throw new Error('Workshop publication artifact identity freeze lost its locked row');
     }
     await transaction.insert(workshopPublicationBuilds).values({
-      buildId: record.build.buildId,
-      releasePublicationId: record.build.releasePublicationId,
-      plannedReleaseId: record.build.buildPlan.data.plannedReleaseId,
-      attemptId: record.build.attemptId,
-      generation: record.build.generation,
+      buildId: build.buildId,
+      releasePublicationId: build.releasePublicationId,
+      plannedReleaseId: build.buildPlan.data.plannedReleaseId,
+      attemptId: build.attemptId,
+      generation: build.generation,
       workflowRunId: record.fence.workflowRunId,
-      artifactObjectId: record.build.artifactObjectId,
-      buildPlanHash: record.build.buildPlanHash,
-      buildProfileHash: record.build.buildProfileHash,
-      objectInventoryHash: record.build.objectInventoryHash,
-      buildEnvelope: envelope,
-      buildHash,
-      builtAt: new Date(record.build.builtAt),
-      createdAt: new Date(record.build.builtAt),
+      artifactObjectId: build.artifactObjectId,
+      buildPlanHash: build.buildPlanHash,
+      buildProfileHash: build.buildProfileHash,
+      objectInventoryHash: build.objectInventoryHash,
+      buildEnvelope: record.build.envelope,
+      buildHash: record.build.hash,
+      builtAt: new Date(build.builtAt),
+      createdAt: new Date(build.builtAt),
     });
     return success(Object.freeze({
       build: record.build,
@@ -1535,14 +1556,21 @@ async function readFinalization(
         fence.releasePublicationId,
       )).orderBy(asc(workshopReleasePublicationObjects.ordinal)),
     ]);
+    if (!buildRow || !submission || submission.contentHash !== publication.contentHash) {
+      return failure('data_integrity');
+    }
+    const submissionIdentity = publicationCanonicalIdentity(submission.contentEnvelope);
     if (
-      !buildRow
-      || !submission
-      || submission.contentHash !== canonicalHash(submission.contentEnvelope)
-      || submission.contentHash !== publication.contentHash
+      submission.contentHash !== submissionIdentity.sha256
+      || submission.payloadBytes !== submissionIdentity.payloadBytes
     ) return failure('data_integrity');
-    const build = decodeBuild(buildRow);
-    const submissionContent = submissionContentCodec.decode(submission.contentEnvelope).data;
+    const build = decodeBuildEnvelope(buildRow);
+    const submissionContent = Object.freeze({
+      data: submissionContentCodec.decode(submission.contentEnvelope).data,
+      envelope: submission.contentEnvelope,
+      hash: submission.contentHash,
+      payloadBytes: submission.payloadBytes,
+    });
     const ledgers = objectRows.map(mapObject);
     const artifact = ledgers.find((ledger) => ledger.object.kind === 'artifact');
     const assets = ledgers.filter((ledger): ledger is PublicationFinalizationRead['assets'][number] => (
@@ -1552,20 +1580,20 @@ async function readFinalization(
       !artifact
       || artifact.status !== 'verified'
       || artifact.object.kind !== 'artifact'
-      || artifact.object.sha256 !== build.artifact.sha256
-      || artifact.object.byteLength !== build.artifact.byteLength
-      || artifact.objectId !== build.artifactObjectId
-      || assets.length !== build.assetObjectIds.length
-      || assets.some(({ objectId }) => !build.assetObjectIds.includes(objectId))
+      || artifact.object.sha256 !== build.data.artifact.sha256
+      || artifact.object.byteLength !== build.data.artifact.byteLength
+      || artifact.objectId !== build.data.artifactObjectId
+      || assets.length !== build.data.assetObjectIds.length
+      || assets.some(({ objectId }) => !build.data.assetObjectIds.includes(objectId))
       || ledgers.some(({ status }) => status !== 'verified')
-      || build.buildPlanHash !== publication.inputHash
-      || build.objectInventoryHash !== publication.objectPlanHash
-      || build.buildPlan.data.plannedReleaseId !== plan.plannedReleaseId
+      || build.data.buildPlanHash !== publication.inputHash
+      || build.data.objectInventoryHash !== publication.objectPlanHash
+      || build.data.buildPlan.data.plannedReleaseId !== plan.plannedReleaseId
     ) return failure('state_conflict');
 
     const relationTargetIds = [...new Set([
-      ...Object.keys(build.signedManifest.manifest.payload.dependencies),
-      ...Object.keys(build.signedManifest.manifest.payload.conflicts),
+      ...Object.keys(build.data.signedManifest.manifest.payload.dependencies),
+      ...Object.keys(build.data.signedManifest.manifest.payload.conflicts),
     ].filter((targetId) => !cardComponentIdSchemaV1.safeParse(targetId).success))].sort();
     const targetRows = relationTargetIds.length === 0
       ? []
@@ -1602,17 +1630,21 @@ async function readFinalization(
 function sameReleaseReplay(
   row: typeof workshopPackageReleases.$inferSelect,
   release: PackageReleaseDataV1,
+  build: VerifiedPublicationEnvelope<PublicationBuildDataV1>,
+  authoringSnapshotHash: string,
 ): boolean {
-  const build = release.build.data;
+  const content = release.authoringSnapshot.data.content.data;
   return row.releaseId === release.releaseId
     && row.releasePublicationId === release.releasePublicationId
-    && row.buildId === build.buildId
+    && row.buildId === build.data.buildId
     && row.packageRecordId === release.sourceLineage.packageRecordId
     && row.packageId === release.sourceLineage.packageId
     && row.version === release.sourceLineage.version
-    && row.buildHash === canonicalHash(release.build)
-    && row.authoringSnapshotHash === release.authoringSnapshotHash
-    && row.manifestHash === build.signedManifest.sha256
+    && row.displayName === content.package.displayName
+    && row.summary === content.summary
+    && row.buildHash === build.hash
+    && row.authoringSnapshotHash === authoringSnapshotHash
+    && row.manifestHash === build.data.signedManifest.sha256
     && row.artifactObjectId === release.artifact.objectId
     && row.artifactSha256 === release.artifact.sha256
     && row.artifactByteLength === release.artifact.byteLength;
@@ -1623,7 +1655,7 @@ async function lockFinalization(
   fence: PublicationFence,
   read: PublicationFinalizationRead,
 ): Promise<PublicationPersistenceResult<PublicationFinalizationLock>> {
-  const lineage = read.build.buildPlan.data.sourceLineage;
+  const lineage = read.build.data.buildPlan.data.sourceLineage;
   const targetEntries = Object.entries(read.relationPackageRecords);
   const packageRecordIds = [...new Set([
     lineage.packageRecordId,
@@ -1721,8 +1753,30 @@ async function finalize(
     workshopPackageReleases.releasePublicationId,
     record.fence.releasePublicationId,
   )).for('update');
+  const [persistedBuildRow] = await transaction.select().from(
+    workshopPublicationBuilds,
+  ).where(eq(
+    workshopPublicationBuilds.releasePublicationId,
+    record.fence.releasePublicationId,
+  )).for('update');
+  let persistedBuild: VerifiedPublicationEnvelope<PublicationBuildDataV1>;
+  try {
+    if (!persistedBuildRow) return failure('data_integrity');
+    persistedBuild = decodeBuildEnvelope(persistedBuildRow);
+    if (
+      !canonicalEqual(persistedBuild.data, release.build.data)
+      || persistedBuild.data.buildPlanHash !== publication.inputHash
+    ) return failure('data_integrity');
+  } catch {
+    return failure('data_integrity');
+  }
   if (existing) {
-    return sameReleaseReplay(existing, release)
+    return sameReleaseReplay(
+      existing,
+      release,
+      persistedBuild,
+      release.authoringSnapshotHash,
+    )
       ? success(Object.freeze({ releaseId: existing.releaseId, changed: false }))
       : failure('data_integrity');
   }
@@ -1740,13 +1794,7 @@ async function finalize(
 
   const build = release.build.data;
   const lineage = release.sourceLineage;
-  const [persistedBuild] = await transaction.select().from(workshopPublicationBuilds).where(eq(
-    workshopPublicationBuilds.releasePublicationId,
-    record.fence.releasePublicationId,
-  )).for('update');
-  if (!persistedBuild || !canonicalEqual(decodeBuild(persistedBuild), build)) {
-    return failure('data_integrity');
-  }
+  const content = release.authoringSnapshot.data.content.data;
   const manifest = build.signedManifest;
   await transaction.insert(workshopPackageReleases).values({
     releaseId: release.releaseId,
@@ -1765,12 +1813,14 @@ async function finalize(
     contentHash: lineage.contentHash,
     packageId: lineage.packageId,
     version: lineage.version,
+    displayName: content.package.displayName,
+    summary: content.summary,
     baseReleaseId: lineage.baseReleaseId,
     environment: release.environment,
-    buildPlanEnvelope: build.buildPlan,
-    buildPlanHash: build.buildPlanHash,
-    buildEnvelope: release.build,
-    buildHash: canonicalHash(release.build),
+    buildPlanEnvelope: publication.inputEnvelope,
+    buildPlanHash: publication.inputHash,
+    buildEnvelope: persistedBuild.envelope,
+    buildHash: persistedBuild.hash,
     buildProfileHash: build.buildProfileHash,
     authoringSnapshotHash: release.authoringSnapshotHash,
     manifestEnvelope: manifest.manifest,

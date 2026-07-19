@@ -13,25 +13,32 @@ import {
   getWorkshopPublicationWorkflowStepService,
 } from '@/modules/publication/server';
 import {
-  publicationFailureSchemaV1,
+  publicationWorkflowArtifactStepOutputCodec,
   publicationWorkflowArtifactResultSchema,
+  publicationWorkflowAssetStepOutputCodec,
   publicationWorkflowAssetResultSchema,
+  publicationWorkflowClaimedStepInputCodec,
+  publicationWorkflowClaimStepOutputCodec,
   publicationWorkflowClaimResultSchema,
+  publicationWorkflowFailureRecordStepResultCodec,
+  publicationWorkflowFailureStepInputCodec,
+  publicationWorkflowFinalizeStepOutputCodec,
   publicationWorkflowFinalizeResultSchema,
-  publicationWorkflowInputDataSchemaV1,
   publicationWorkflowInputCodec,
+  publicationWorkflowPlanStepOutputCodec,
   publicationWorkflowPlanResultSchema,
   publicationWorkflowRunIdSchema,
-  type PublicationWorkflowArtifactResult,
-  type PublicationWorkflowAssetResult,
-  type PublicationWorkflowClaimResult,
+  type PublicationWorkflowArtifactStepOutputEnvelopeV1,
+  type PublicationWorkflowAssetStepOutputEnvelopeV1,
+  type PublicationWorkflowClaimedStepInputDataV1,
+  type PublicationWorkflowClaimStepOutputEnvelopeV1,
+  type PublicationWorkflowFailureRecordStepResultEnvelopeV1,
   type PublicationWorkflowFailureAddress,
   type PublicationWorkflowFailurePhase,
-  type PublicationWorkflowFinalizeResult,
+  type PublicationWorkflowFinalizeStepOutputEnvelopeV1,
   type PublicationWorkflowFence,
   type PublicationWorkflowInputDataV1,
-  type PublicationWorkflowInputEnvelopeV1,
-  type PublicationWorkflowPlanResult,
+  type PublicationWorkflowPlanStepOutputEnvelopeV1,
   type PublicationWorkflowStepOutcome,
   type WorkshopPublicationWorkflowStepService,
 } from '@/modules/publication/domain';
@@ -58,12 +65,27 @@ function safeStepLog(
   });
 }
 
-function parseAddress(input: PublicationWorkflowInputDataV1): PublicationWorkflowInputDataV1 {
-  const parsed = publicationWorkflowInputDataSchemaV1.safeParse(input);
-  if (!parsed.success) {
-    throw new FatalError('Publication Workflow address is invalid');
+function parseWorkflowInput(rawArguments: readonly unknown[]): PublicationWorkflowInputDataV1 {
+  const parsed = rawArguments.length === 1
+    ? publicationWorkflowInputCodec.safeDecode(rawArguments[0])
+    : null;
+  if (parsed === null || !parsed.success) {
+    throw new FatalError('Publication Workflow input is invalid');
   }
-  return parsed.data;
+  return parsed.data.data;
+}
+
+function parseClaimedStepInput(
+  rawArguments: readonly unknown[],
+): PublicationWorkflowClaimedStepInputDataV1 {
+  const persisted = rawArguments.length === 1
+    ? rawArguments[0]
+    : rawArguments;
+  const parsed = publicationWorkflowClaimedStepInputCodec.safeDecode(persisted);
+  if (!parsed.success) {
+    throw new FatalError('Publication Workflow claimed step input is invalid');
+  }
+  return parsed.data.data;
 }
 
 function parseWorkflowRunId(value: string): string {
@@ -75,12 +97,12 @@ function parseWorkflowRunId(value: string): string {
 }
 
 function fence(
-  input: PublicationWorkflowInputDataV1,
-  generation: number,
+  input: PublicationWorkflowClaimedStepInputDataV1,
   runId: string,
 ): PublicationWorkflowFence {
+  const { generation, ...address } = input;
   return Object.freeze({
-    ...parseAddress(input),
+    ...address,
     generation,
     workflowRunId: runId,
   });
@@ -128,20 +150,16 @@ async function executeOperation<Value>(
 }
 
 export async function registerPublicationAttemptStep(
-  envelope: PublicationWorkflowInputEnvelopeV1,
-): Promise<PublicationWorkflowStepOutcome<PublicationWorkflowClaimResult>> {
+  ...rawArguments: unknown[]
+): Promise<PublicationWorkflowClaimStepOutputEnvelopeV1> {
   'use step';
 
-  const decoded = publicationWorkflowInputCodec.safeDecode(envelope);
-  if (!decoded.success) {
-    throw new FatalError('Publication Workflow input is invalid');
-  }
-  const address = decoded.data.data;
+  const address = parseWorkflowInput(rawArguments);
   const runId = parseWorkflowRunId(
     getWorkflowMetadata().workflowRunId,
   );
   const service = getWorkshopPublicationWorkflowStepService();
-  return executeOperation(
+  const outcome = await executeOperation(
     service,
     'register_attempt',
     address,
@@ -150,22 +168,23 @@ export async function registerPublicationAttemptStep(
     publicationWorkflowClaimResultSchema,
     () => service.registerAndClaimAttempt({ ...address, workflowRunId: runId }),
   );
+  return publicationWorkflowClaimStepOutputCodec.encode(outcome);
 }
 registerPublicationAttemptStep.maxRetries = PUBLICATION_WORKFLOW_STEP_MAX_RETRIES;
 
 export async function planPublicationObjectsStep(
-  input: PublicationWorkflowInputDataV1,
-  generation: number,
-): Promise<PublicationWorkflowStepOutcome<PublicationWorkflowPlanResult>> {
+  ...rawArguments: unknown[]
+): Promise<PublicationWorkflowPlanStepOutputEnvelopeV1> {
   'use step';
 
-  const address = parseAddress(input);
+  const claimedInput = parseClaimedStepInput(rawArguments);
+  const address = claimedInput;
   const runId = parseWorkflowRunId(
     getWorkflowMetadata().workflowRunId,
   );
-  const executionFence = fence(address, generation, runId);
+  const executionFence = fence(claimedInput, runId);
   const service = getWorkshopPublicationWorkflowStepService();
-  return executeOperation(
+  const outcome = await executeOperation(
     service,
     'plan_objects',
     address,
@@ -174,22 +193,23 @@ export async function planPublicationObjectsStep(
     publicationWorkflowPlanResultSchema,
     () => service.planObjects(executionFence),
   );
+  return publicationWorkflowPlanStepOutputCodec.encode(outcome);
 }
 planPublicationObjectsStep.maxRetries = PUBLICATION_WORKFLOW_STEP_MAX_RETRIES;
 
 export async function publishPublicationAssetsStep(
-  input: PublicationWorkflowInputDataV1,
-  generation: number,
-): Promise<PublicationWorkflowStepOutcome<PublicationWorkflowAssetResult>> {
+  ...rawArguments: unknown[]
+): Promise<PublicationWorkflowAssetStepOutputEnvelopeV1> {
   'use step';
 
-  const address = parseAddress(input);
+  const claimedInput = parseClaimedStepInput(rawArguments);
+  const address = claimedInput;
   const runId = parseWorkflowRunId(
     getWorkflowMetadata().workflowRunId,
   );
-  const executionFence = fence(address, generation, runId);
+  const executionFence = fence(claimedInput, runId);
   const service = getWorkshopPublicationWorkflowStepService();
-  return executeOperation(
+  const outcome = await executeOperation(
     service,
     'publish_assets',
     address,
@@ -198,22 +218,23 @@ export async function publishPublicationAssetsStep(
     publicationWorkflowAssetResultSchema,
     () => service.publishAssets(executionFence),
   );
+  return publicationWorkflowAssetStepOutputCodec.encode(outcome);
 }
 publishPublicationAssetsStep.maxRetries = PUBLICATION_WORKFLOW_STEP_MAX_RETRIES;
 
 export async function buildPublicationArtifactStep(
-  input: PublicationWorkflowInputDataV1,
-  generation: number,
-): Promise<PublicationWorkflowStepOutcome<PublicationWorkflowArtifactResult>> {
+  ...rawArguments: unknown[]
+): Promise<PublicationWorkflowArtifactStepOutputEnvelopeV1> {
   'use step';
 
-  const address = parseAddress(input);
+  const claimedInput = parseClaimedStepInput(rawArguments);
+  const address = claimedInput;
   const runId = parseWorkflowRunId(
     getWorkflowMetadata().workflowRunId,
   );
-  const executionFence = fence(address, generation, runId);
+  const executionFence = fence(claimedInput, runId);
   const service = getWorkshopPublicationWorkflowStepService();
-  return executeOperation(
+  const outcome = await executeOperation(
     service,
     'build_artifact',
     address,
@@ -222,22 +243,23 @@ export async function buildPublicationArtifactStep(
     publicationWorkflowArtifactResultSchema,
     () => service.buildAndPublishArtifact(executionFence),
   );
+  return publicationWorkflowArtifactStepOutputCodec.encode(outcome);
 }
 buildPublicationArtifactStep.maxRetries = PUBLICATION_WORKFLOW_STEP_MAX_RETRIES;
 
 export async function finalizePublicationStep(
-  input: PublicationWorkflowInputDataV1,
-  generation: number,
-): Promise<PublicationWorkflowStepOutcome<PublicationWorkflowFinalizeResult>> {
+  ...rawArguments: unknown[]
+): Promise<PublicationWorkflowFinalizeStepOutputEnvelopeV1> {
   'use step';
 
-  const address = parseAddress(input);
+  const claimedInput = parseClaimedStepInput(rawArguments);
+  const address = claimedInput;
   const runId = parseWorkflowRunId(
     getWorkflowMetadata().workflowRunId,
   );
-  const executionFence = fence(address, generation, runId);
+  const executionFence = fence(claimedInput, runId);
   const service = getWorkshopPublicationWorkflowStepService();
-  return executeOperation(
+  const outcome = await executeOperation(
     service,
     'finalize_publication',
     address,
@@ -246,25 +268,30 @@ export async function finalizePublicationStep(
     publicationWorkflowFinalizeResultSchema,
     () => service.finalizePublication(executionFence),
   );
+  return publicationWorkflowFinalizeStepOutputCodec.encode(outcome);
 }
 finalizePublicationStep.maxRetries = PUBLICATION_WORKFLOW_STEP_MAX_RETRIES;
 
 export async function recordPublicationExecutionFailureStep(
-  input: PublicationWorkflowInputDataV1,
-  generation: number | null,
-  failure: unknown,
-): Promise<void> {
+  ...rawArguments: unknown[]
+): Promise<PublicationWorkflowFailureRecordStepResultEnvelopeV1> {
   'use step';
 
-  const address = parseAddress(input);
+  const persisted = rawArguments.length === 1
+    ? rawArguments[0]
+    : rawArguments;
+  const parsed = publicationWorkflowFailureStepInputCodec.safeDecode(persisted);
+  if (!parsed.success) {
+    throw new FatalError('Publication Workflow failure record is invalid');
+  }
+  const {
+    generation,
+    failure,
+    ...address
+  } = parsed.data.data;
   const runId = parseWorkflowRunId(
     getWorkflowMetadata().workflowRunId,
   );
-  const parsedFailureResult = publicationFailureSchemaV1.safeParse(failure);
-  if (!parsedFailureResult.success) {
-    throw new FatalError('Publication Workflow failure record is invalid');
-  }
-  const parsedFailure = parsedFailureResult.data;
   const failureAddress: PublicationWorkflowFailureAddress = Object.freeze({
     ...address,
     generation,
@@ -276,12 +303,12 @@ export async function recordPublicationExecutionFailureStep(
     address,
     runId,
     generation,
-    parsedFailure.code,
+    failure.code,
   );
   try {
     await getWorkshopPublicationWorkflowStepService().recordExecutionFailure({
       address: failureAddress,
-      failure: parsedFailure,
+      failure,
     });
   } catch (error) {
     if (error instanceof WorkshopPublicationError && !error.failure.retryable) {
@@ -297,7 +324,8 @@ export async function recordPublicationExecutionFailureStep(
     address,
     runId,
     generation,
-    parsedFailure.code,
+    failure.code,
   );
+  return publicationWorkflowFailureRecordStepResultCodec.encode({ recorded: true });
 }
 recordPublicationExecutionFailureStep.maxRetries = PUBLICATION_WORKFLOW_STEP_MAX_RETRIES;

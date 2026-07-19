@@ -6,7 +6,10 @@ import * as revisionRoute from '../../submissions/[submissionId]/revisions/route
 import * as previewRoute from '../submissions/[submissionId]/assets/[assetId]/preview/route';
 import * as claimRoute from '../submissions/[submissionId]/claim/route';
 import * as decisionRoute from '../submissions/[submissionId]/decisions/route';
+import * as entryRoute from '../submissions/[submissionId]/entries/[entryId]/route';
+import * as readmeRoute from '../submissions/[submissionId]/readme/route';
 import * as detailRoute from '../submissions/[submissionId]/route';
+import * as styleRoute from '../submissions/[submissionId]/styles/[...stylePath]/route';
 import * as queueRoute from '../submissions/route';
 
 describe('Workshop review Route Handler wiring', () => {
@@ -33,5 +36,17 @@ describe('Workshop review Route Handler wiring', () => {
     expect('POST' in queueRoute).toBe(false);
     expect('DELETE' in decisionRoute).toBe(false);
     expect('POST' in previewRoute).toBe(false);
+  });
+
+  it.each([
+    ['README source', readmeRoute],
+    ['entry source', entryRoute],
+    ['style source', styleRoute],
+  ] as const)('exposes exact GET and HEAD handlers for %s', (_name, route) => {
+    expect(route.runtime).toBe('nodejs');
+    expect(route.dynamic).toBe('force-dynamic');
+    expect(route.GET).toEqual(expect.any(Function));
+    expect(route.HEAD).toEqual(expect.any(Function));
+    expect('POST' in route).toBe(false);
   });
 });

@@ -1,7 +1,5 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { assetIdSchema, reviewFeedbackSchemaV1 } from '@/modules/content/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
@@ -45,13 +43,18 @@ import {
   encodePublicationBuildPlan,
   hashPersistedReviewEnvelope,
 } from './canonical';
-import { isSubmissionCurrentlyPublishable } from './current-publication-policy';
+import {
+  isSubmissionCurrentlyPublishable,
+  resolveSubmissionPublicationCandidate,
+} from './current-publication-policy';
 import { createReviewDiff } from './diff-engine';
+import { resolveReviewFeedbackLocator } from './feedback-locator';
 import type {
   WorkshopApprovalPublicationPlanFactory,
 } from './approval-publication';
 import type {
   ReviewAssetPreviewPort,
+  ReviewAssetPreviewStream,
   ReviewBaselinePort,
   ReviewClaimMutation,
   ReviewPersistenceResult,
@@ -68,6 +71,7 @@ const failureMessages: Readonly<Record<WorkshopReviewErrorCode, string>> = {
   REVIEW_FORBIDDEN: 'The Workshop reviewer does not have the required permission',
   REVIEW_CLAIM_CONFLICT: 'The Workshop review claim is owned by another lease',
   REVIEW_DEPENDENCY_INVALID: 'The Workshop submission is no longer publishable',
+  REVIEW_FEEDBACK_LOCATOR_INVALID: 'The Workshop review feedback locator is invalid',
   REVIEW_REVISION_CONFLICT: 'The rejected Workshop revision conflicts with current state',
   REVIEW_DATA_INTEGRITY_FAILED: 'Persisted Workshop review data is inconsistent',
   REVIEW_INFRASTRUCTURE_FAILED: 'Workshop review could not complete',
@@ -122,9 +126,15 @@ function canReadSubmissionRejection(
     || canReviewSubmission(actor, submission);
 }
 
-function requireReviewAccess(actor: WorkshopActor, submission: ReviewSubmissionRead): void {
+function requireVisibleReviewAccess(
+  actor: WorkshopActor,
+  submission: ReviewSubmissionRead,
+): void {
   if (!canReviewSubmission(actor, submission)) {
-    throw new WorkshopReviewError('REVIEW_FORBIDDEN', failureMessages.REVIEW_FORBIDDEN);
+    throw new WorkshopReviewError(
+      'SUBMISSION_NOT_FOUND',
+      failureMessages.SUBMISSION_NOT_FOUND,
+    );
   }
 }
 
@@ -174,14 +184,7 @@ export type ReviewDecisionMutation = Readonly<{
   changed: boolean;
 }>;
 
-export type ReviewAssetPreviewRead = Readonly<{
-  bytes: Uint8Array<ArrayBuffer>;
-  metadata: Readonly<{
-    size: number;
-    etag: string;
-    contentType: 'image/webp';
-  }>;
-}>;
+export type ReviewAssetPreviewRead = ReviewAssetPreviewStream;
 
 export type WorkshopReviewIdGenerator = () => string;
 
@@ -268,6 +271,7 @@ export type WorkshopReviewService<Transaction> = Readonly<{
   ) => Promise<ReviewSubmissionAssetRead>;
   openAssetPreview: (
     asset: ReviewSubmissionAssetRead,
+    options?: Readonly<{ signal?: AbortSignal }>,
   ) => Promise<ReviewAssetPreviewRead>;
 }>;
 
@@ -278,6 +282,10 @@ export type CreateWorkshopReviewServiceOptions<Transaction> = Readonly<{
   assetPreview: ReviewAssetPreviewPort;
   createRejectedRevisionDraft: CreateRejectedRevisionDraftPort<Transaction>;
   approvalPublicationPlan: WorkshopApprovalPublicationPlanFactory;
+  currentRuleset: Readonly<{
+    rulesetVersion: string;
+    manifestHash: string;
+  }>;
   generateId?: WorkshopReviewIdGenerator;
   now?: () => string;
 }>;
@@ -338,6 +346,18 @@ export function createWorkshopReviewService<Transaction>(
       feedback = [];
       details = { outcome: 'approved', note: command.data.note };
     } else {
+      const locators = command.data.feedback.flatMap((item) => [
+        item.locator,
+        ...item.relatedLocators,
+      ]);
+      if (locators.some((locator) => (
+        !resolveReviewFeedbackLocator(target.content, locator).ok
+      ))) {
+        throw new WorkshopReviewError(
+          'REVIEW_FEEDBACK_LOCATOR_INVALID',
+          failureMessages.REVIEW_FEEDBACK_LOCATOR_INVALID,
+        );
+      }
       feedback = command.data.feedback.map((input) => reviewFeedbackSchemaV1.parse({
         source: 'review',
         feedbackId: generateId(),
@@ -423,7 +443,7 @@ export function createWorkshopReviewService<Transaction>(
     const submissionId = reviewSubmissionIdSchema.parse(rawInput.submissionId);
     const assetId = assetIdSchema.parse(rawInput.assetId);
     const submission = await readSubmission(transaction, submissionId);
-    requireReviewAccess(actor, submission);
+    requireVisibleReviewAccess(actor, submission);
     return unwrap(await options.persistence.readSubmissionAsset(
       transaction,
       submissionId,
@@ -433,28 +453,9 @@ export function createWorkshopReviewService<Transaction>(
 
   async function openAssetPreview(
     asset: ReviewSubmissionAssetRead,
+    operationOptions?: Readonly<{ signal?: AbortSignal }>,
   ): Promise<ReviewAssetPreviewRead> {
-    const preview = await options.assetPreview.read(asset.source);
-    const bytes = new Uint8Array(preview.bytes.byteLength);
-    bytes.set(preview.bytes);
-    if (
-      preview.contentType !== asset.source.mimeType
-      || bytes.byteLength !== asset.source.byteLength
-      || createHash('sha256').update(bytes).digest('hex') !== asset.source.sha256
-    ) {
-      throw new WorkshopReviewError(
-        'REVIEW_DATA_INTEGRITY_FAILED',
-        failureMessages.REVIEW_DATA_INTEGRITY_FAILED,
-      );
-    }
-    return Object.freeze({
-      bytes,
-      metadata: Object.freeze({
-        size: bytes.byteLength,
-        etag: preview.etag,
-        contentType: preview.contentType,
-      }),
-    });
+    return options.assetPreview.open(asset.source, operationOptions);
   }
 
   return Object.freeze({
@@ -472,20 +473,60 @@ export function createWorkshopReviewService<Transaction>(
 
     async getSubmission(actor, transaction, submissionId) {
       const submission = await readSubmission(transaction, submissionId);
-      requireReviewAccess(actor, submission);
+      requireVisibleReviewAccess(actor, submission);
+      const currentCatalog = await options.catalog.readCurrent(transaction);
+      if (
+        hashPersistedReviewEnvelope(currentCatalog.envelope) !== currentCatalog.catalogHash
+      ) {
+        throw new WorkshopReviewError(
+          'REVIEW_DATA_INTEGRITY_FAILED',
+          failureMessages.REVIEW_DATA_INTEGRITY_FAILED,
+        );
+      }
+      let resolutionEvidence;
+      try {
+        resolutionEvidence = resolveSubmissionPublicationCandidate(
+          submission.content,
+          submission.validationSnapshot.trustedCatalog.data,
+        );
+      } catch {
+        throw new WorkshopReviewError(
+          'REVIEW_DATA_INTEGRITY_FAILED',
+          failureMessages.REVIEW_DATA_INTEGRITY_FAILED,
+        );
+      }
+      const report = submission.validationReportEnvelope.data;
+      const staleReasons: Array<'ruleset_changed' | 'catalog_changed'> = [];
+      if (
+        report.rulesetVersion !== options.currentRuleset.rulesetVersion
+        || report.rulesetManifestHash !== options.currentRuleset.manifestHash
+      ) {
+        staleReasons.push('ruleset_changed');
+      }
+      if (report.catalogHash !== currentCatalog.catalogHash) {
+        staleReasons.push('catalog_changed');
+      }
       return reviewSubmissionDetailReadModelSchemaV1.parse({
         submission: submission.queueItem,
         content: submission.contentEnvelope,
         validationReport: submission.validationReportEnvelope,
         decision: submission.decision,
         diff: await readDiff(transaction, submission, options.baseline),
+        resolutionEvidence,
+        validationEvidence: {
+          isStale: staleReasons.length > 0,
+          staleReasons,
+        },
       });
     },
 
     async getDiff(actor, transaction, submissionId) {
       const submission = await readSubmission(transaction, submissionId);
       if (!canReadSubmissionDiff(actor, submission)) {
-        throw new WorkshopReviewError('REVIEW_FORBIDDEN', failureMessages.REVIEW_FORBIDDEN);
+        throw new WorkshopReviewError(
+          'SUBMISSION_NOT_FOUND',
+          failureMessages.SUBMISSION_NOT_FOUND,
+        );
       }
       return readDiff(transaction, submission, options.baseline);
     },
@@ -550,9 +591,9 @@ export function createWorkshopReviewService<Transaction>(
     },
 
     async decide(actor, transaction, rawCommand) {
-      const approved = approveSubmissionCommandSchemaV1.safeParse(rawCommand);
-      if (approved.success) return decide(actor, transaction, approved.data);
-      return decide(actor, transaction, rejectSubmissionCommandSchemaV1.parse(rawCommand));
+      const rejected = rejectSubmissionCommandSchemaV1.safeParse(rawCommand);
+      if (rejected.success) return decide(actor, transaction, rejected.data);
+      return decide(actor, transaction, approveSubmissionCommandSchemaV1.parse(rawCommand));
     },
 
     async approveSubmission(actor, transaction, rawCommand) {
@@ -593,7 +634,10 @@ export function createWorkshopReviewService<Transaction>(
           );
         }
         if (code === 'REJECTED_REVISION_FORBIDDEN') {
-          throw new WorkshopReviewError('REVIEW_FORBIDDEN', failureMessages.REVIEW_FORBIDDEN);
+          throw new WorkshopReviewError(
+            'SUBMISSION_NOT_FOUND',
+            failureMessages.SUBMISSION_NOT_FOUND,
+          );
         }
         if (
           code === 'SUBMISSION_NOT_REJECTED'

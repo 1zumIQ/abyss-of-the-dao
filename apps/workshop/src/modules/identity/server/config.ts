@@ -3,6 +3,7 @@ import 'server-only';
 import { createSecretKey, type KeyObject } from 'node:crypto';
 
 import {
+  createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
@@ -66,12 +67,15 @@ const canonicalSecretSchema = z.string().superRefine((value, context) => {
   }
 });
 
-const serializedHmacKeySchema = z.strictObject({
+const serializedHmacKeyShape = {
   keyVersion: keyVersionSchema,
   key: canonicalSecretSchema,
-});
+} as const;
 
-const discordSubjectKeyringDataSchema = z.strictObject({
+const serializedHmacKeySchema = z.strictObject(serializedHmacKeyShape);
+const publisherKeyDataSchema = z.object(serializedHmacKeyShape);
+
+const discordSubjectKeyringDataSchema = z.object({
   active: serializedHmacKeySchema,
   retained: z.array(serializedHmacKeySchema),
 }).superRefine((keyring, context) => {
@@ -103,27 +107,27 @@ const discordSubjectKeyringDataSchema = z.strictObject({
   });
 });
 
-const strictDiscordSubjectKeyringEnvelopeSchema = z.strictObject({
-  schemaVersion: z.literal(WORKSHOP_IDENTITY_KEY_CONFIG_SCHEMA_VERSION),
-  data: discordSubjectKeyringDataSchema,
-});
+const discordSubjectKeyringEnvelopeSchema = createEnvelopeSchema(
+  WORKSHOP_IDENTITY_KEY_CONFIG_SCHEMA_VERSION,
+  discordSubjectKeyringDataSchema,
+);
 
-const strictPublisherKeyEnvelopeSchema = z.strictObject({
-  schemaVersion: z.literal(WORKSHOP_IDENTITY_KEY_CONFIG_SCHEMA_VERSION),
-  data: serializedHmacKeySchema,
-});
+const publisherKeyEnvelopeSchema = createEnvelopeSchema(
+  WORKSHOP_IDENTITY_KEY_CONFIG_SCHEMA_VERSION,
+  publisherKeyDataSchema,
+);
 
 const discordSubjectKeyringCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_IDENTITY_KEY_CONFIG_SCHEMA_VERSION,
   dataSchema: discordSubjectKeyringDataSchema,
-  persistedSchema: strictDiscordSubjectKeyringEnvelopeSchema,
+  persistedSchema: discordSubjectKeyringEnvelopeSchema,
   migrate: (persisted) => persisted.data,
 });
 
 const publisherKeyCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_IDENTITY_KEY_CONFIG_SCHEMA_VERSION,
-  dataSchema: serializedHmacKeySchema,
-  persistedSchema: strictPublisherKeyEnvelopeSchema,
+  dataSchema: publisherKeyDataSchema,
+  persistedSchema: publisherKeyEnvelopeSchema,
   migrate: (persisted) => persisted.data,
 });
 

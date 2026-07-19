@@ -2,6 +2,7 @@ import 'server-only';
 
 export * from './artifact-builder';
 export * from './authoring-snapshot';
+export * from './canonical';
 export * from './cleanup-service';
 export * from './drizzle-cleanup-persistence';
 export * from './drizzle-persistence';

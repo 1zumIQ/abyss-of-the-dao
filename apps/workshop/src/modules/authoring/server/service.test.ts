@@ -336,6 +336,77 @@ describe('Workshop authoring service', () => {
     });
   });
 
+  it('applies section-scoped CAS mutations through the shared Draft transaction', async () => {
+    const service = createWorkshopAuthoringService(persistenceWith());
+
+    await expect(service.updateBasic(actor, transaction, {
+      schemaVersion: 1,
+      data: {
+        draftId: ids[2],
+        expectedRevision: 3,
+        version: '1.1.0',
+        displayName: 'Snowfall',
+        summary: 'Summary',
+      },
+    })).resolves.toMatchObject({ draftId: ids[2], revision: 4 });
+    await expect(service.updateReadme(actor, transaction, {
+      schemaVersion: 1,
+      data: { draftId: ids[2], expectedRevision: 4, readme: '# Snow\n' },
+    })).resolves.toMatchObject({ revision: 5 });
+    await expect(service.createStyle(actor, transaction, {
+      schemaVersion: 1,
+      data: {
+        draftId: ids[2],
+        expectedRevision: 5,
+        path: 'assets/theme.css',
+        content: ':root {}',
+      },
+    })).resolves.toMatchObject({ revision: 6 });
+
+  });
+
+  it('validates first relation targets through the trusted catalog before Draft mutation', async () => {
+    const targetCalls: string[][] = [];
+    const service = createWorkshopAuthoringService(
+      persistenceWith(),
+      undefined,
+      undefined,
+      undefined,
+      {
+        async areAvailableTargets(_transaction, targetIds) {
+          targetCalls.push([...targetIds]);
+          return true;
+        },
+      },
+    );
+    const command = {
+      schemaVersion: 1,
+      data: {
+        draftId: ids[2],
+        expectedRevision: 0,
+        dependencies: { 'dlc:daoyuan.snow': '^1.0.0' },
+        conflicts: { 'mod:pub_v1_0123456789abcdef0123456789abcdef.storm': '*' },
+      },
+    };
+
+    await expect(service.updateRelations(actor, transaction, command)).resolves
+      .toMatchObject({ revision: 1 });
+    expect(targetCalls).toEqual([[
+      'dlc:daoyuan.snow',
+      'mod:pub_v1_0123456789abcdef0123456789abcdef.storm',
+    ]]);
+
+    const unavailable = createWorkshopAuthoringService(
+      persistenceWith(),
+      undefined,
+      undefined,
+      undefined,
+      { areAvailableTargets: async () => false },
+    );
+    await expect(unavailable.updateRelations(actor, transaction, command)).rejects
+      .toMatchObject({ code: 'RELATION_TARGET_UNAVAILABLE' });
+  });
+
   it('binds prepared asset references and the current actor to one persistence mutation', async () => {
     const assetId = `asset_${ids[0]}`;
     const references = {

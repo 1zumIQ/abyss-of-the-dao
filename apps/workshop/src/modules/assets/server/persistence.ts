@@ -179,6 +179,8 @@ export type AttachedImage = Readonly<{
 export type PrivateImagePreviewDescriptor = Readonly<{
   privateObjectId: string;
   pathname: ServerOwnedBlobPathname;
+  blobId: string;
+  sha256: string;
   mimeType: 'image/webp';
   width: number;
   height: number;
@@ -190,6 +192,25 @@ export type GetPrivateImagePreviewRecord = Readonly<{
   actor: WorkshopActor;
   environment: 'preview' | 'production';
   privateObjectId: string;
+}>;
+
+export type DraftAssetPreviewDescriptor = Readonly<{
+  store: 'private' | 'public';
+  pathname: ServerOwnedBlobPathname;
+  blobId: string;
+  sha256: string;
+  mimeType: 'image/webp';
+  width: number;
+  height: number;
+  byteLength: number;
+  etag: string;
+}>;
+
+export type GetDraftAssetPreviewRecord = Readonly<{
+  actor: WorkshopActor;
+  environment: 'preview' | 'production';
+  draftId: string;
+  assetId: string;
 }>;
 
 export type ExpiredUploadCleanup = Readonly<{
@@ -309,6 +330,10 @@ export interface WorkshopImageAssetPersistence<Transaction> {
     transaction: Transaction,
     record: GetPrivateImagePreviewRecord,
   ): Promise<WorkshopImagePersistenceResult<PrivateImagePreviewDescriptor>>;
+  getDraftAssetPreviewDescriptor(
+    transaction: Transaction,
+    record: GetDraftAssetPreviewRecord,
+  ): Promise<WorkshopImagePersistenceResult<DraftAssetPreviewDescriptor>>;
   claimExpiredUploads(
     transaction: Transaction,
     record: ClaimExpiredUploadsRecord,

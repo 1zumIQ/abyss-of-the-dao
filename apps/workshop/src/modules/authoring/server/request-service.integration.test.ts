@@ -1,4 +1,5 @@
 import { WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES } from '@/modules/identity/server';
+import { WORKSHOP_PACKAGE_TITLE_MAX_LENGTH } from '@/modules/content/domain';
 import {
   createDrizzleProfilePersistence,
   createWorkshopIdentityService,
@@ -108,15 +109,18 @@ describe('authenticated Workshop authoring transaction composition', () => {
     await expect(tableCount('workshop_authoring_drafts')).resolves.toBe(1);
   });
 
-  it('rolls identity creation back when the first Draft exceeds quota', async () => {
+  it('rejects an oversized title before creating a Workshop identity', async () => {
     await expect(createRequestService().createMod(
       await createRequest(),
       {
         schemaVersion: 1,
-        data: { displayName: 'x'.repeat(8 * 1024 * 1024), slug: 'snow' },
+        data: {
+          displayName: 'x'.repeat(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH + 1),
+          slug: 'snow',
+        },
       },
       environment(),
-    )).rejects.toMatchObject({ code: 'MUTABLE_DRAFT_QUOTA_EXCEEDED' });
+    )).rejects.toMatchObject({ name: 'ZodError' });
 
     await expect(tableCount('workshop_publisher_profiles')).resolves.toBe(0);
     await expect(tableCount('workshop_profile_usage')).resolves.toBe(0);

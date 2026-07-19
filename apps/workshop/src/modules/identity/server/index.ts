@@ -49,28 +49,46 @@ export {
 } from './profile-service';
 export {
   createWorkshopRequestIdentity,
+  hasWorkshopPrimarySession,
   type WorkshopRequestIdentity,
 } from './request-actor';
 export {
   workshopIdentityService,
   workshopRequestIdentity,
 } from './runtime';
-export { createDrizzleWorkshopRbacPersistence } from './drizzle-rbac-persistence';
+export {
+  createDrizzleWorkshopAdminBootstrapPersistence,
+} from './drizzle-rbac-persistence';
 export {
   type WorkshopBootstrapAdminRecord,
   type WorkshopBootstrapAdminResult,
-  type WorkshopGrantRoleRecord,
-  type WorkshopRbacFailure,
-  type WorkshopRbacFailureCode,
-  type WorkshopRbacPersistence,
-  type WorkshopRbacResult,
-  type WorkshopRevokeRoleRecord,
-  type WorkshopRoleMutationResult,
-  type WorkshopStatusMutationRecord,
-  type WorkshopStatusMutationResult,
 } from './rbac-persistence';
 export {
-  createWorkshopRbacService,
+  createWorkshopAdminBootstrapService,
   type WorkshopRbacClock,
   type WorkshopRbacIdGenerator,
 } from './rbac-service';
+export {
+  createDrizzleWorkshopPublisherAdministrationPersistence,
+} from './drizzle-publisher-administration';
+export {
+  type WorkshopPublisherAdministrationAuditReplay,
+  type WorkshopPublisherAdministrationPersistence,
+  type WorkshopPublisherRoleMutationRecord,
+  type WorkshopPublisherStatusMutationRecord,
+} from './publisher-administration-persistence';
+export {
+  createWorkshopPublisherAdministrationService,
+  type WorkshopPublisherAdministrationClock,
+  type WorkshopPublisherAdministrationIdGenerator,
+  type WorkshopPublisherAdministrationService,
+} from './publisher-administration-service';
+export {
+  createWorkshopPublisherAdministrationRequestService,
+  type WorkshopPublisherAdministrationRequestService,
+  type WorkshopPublisherAdministrationTransactionRunner,
+} from './publisher-administration-request-service';
+export {
+  createWorkshopPublisherAdministrationRuntime,
+  getWorkshopPublisherAdministrationRequestService,
+} from './publisher-administration-runtime';

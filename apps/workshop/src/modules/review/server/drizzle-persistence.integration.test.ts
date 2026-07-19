@@ -8,10 +8,12 @@ import { releasePublicationInputCodec } from '@/modules/review/domain';
 import { PUBLICATION_BUILD_PROFILE_V1 } from '@/modules/publication/domain';
 import {
   projectValidationSnapshotToSubmissionContent,
+  validationSnapshotDataSchemaV1,
 } from '@/modules/validation/domain';
 import {
   createStaticWorkshopValidationCatalogPort,
   encodeSubmissionContent,
+  encodeValidationSnapshot,
   encodeValidationExecutionReport,
 } from '@/modules/validation/server';
 import {
@@ -53,14 +55,19 @@ const ids = {
   feedback: '019b1022-8a8e-7a86-96e8-3d458ac37212',
   plannedRelease: '019b1022-8a8e-7a86-96e8-3d458ac37213',
   initialAttempt: '019b1022-8a8e-7a86-96e8-3d458ac37214',
+  releaseBuild: '019b1022-8a8e-7a86-96e8-3d458ac37215',
+  releaseArtifact: '019b1022-8a8e-7a86-96e8-3d458ac37216',
+  releaseAsset: '019b1022-8a8e-7a86-96e8-3d458ac37217',
+  releaseAssetObject: '019b1022-8a8e-7a86-96e8-3d458ac37218',
 } as const;
 
 const ownerPublisherId = `pub_v1_${'a'.repeat(32)}`;
 const reviewerPublisherId = `pub_v1_${'b'.repeat(32)}`;
 const packageId = `mod:${ownerPublisherId}.snow`;
-const snapshotHash = 'a'.repeat(64);
 const rulesetVersion = 'review-adapter-v1';
 const rulesetManifestHash = 'b'.repeat(64);
+const previewPublicOrigin = 'https://workshop-preview.public.blob.example.test';
+const previewPublicStoreIdentity = 'workshop-preview-blob-public';
 
 const reviewer: WorkshopActor = {
   profileId: ids.reviewer,
@@ -69,7 +76,17 @@ const reviewer: WorkshopActor = {
   roles: ['moderator'],
 };
 
-const snapshot = createValidValidationSnapshot();
+const snapshot = validationSnapshotDataSchemaV1.parse({
+  ...createValidValidationSnapshot(),
+  packageRecordId: ids.packageRecord,
+  packageId,
+  workItemId: ids.workItem,
+  draftId: ids.draft,
+  revision: 0,
+  sourceDraftHash: 'c'.repeat(64),
+});
+const encodedSnapshot = encodeValidationSnapshot(snapshot);
+const snapshotHash = encodedSnapshot.snapshotHash;
 const projected = projectValidationSnapshotToSubmissionContent(snapshot);
 if (!projected.success) throw new TypeError('Expected valid submission content');
 const content = {
@@ -106,8 +123,8 @@ const approvalPublicationPlan = createWorkshopApprovalPublicationPlanFactory({
   environment: 'preview',
   trustDomain: 'preview',
   activeKeyId: 'workshop-preview-review-integration-v1',
-  publicStoreIdentity: 'workshop-preview-blob-public',
-  publicOrigin: 'https://workshop-preview.public.blob.example.test',
+  publicStoreIdentity: previewPublicStoreIdentity,
+  publicOrigin: previewPublicOrigin,
   buildProfile: PUBLICATION_BUILD_PROFILE_V1,
 });
 
@@ -152,6 +169,23 @@ async function seedAwaitingSubmission(): Promise<void> {
         work_item_id, package_record_id, status, created_by_profile_id
       ) values ($1, $2, 'awaiting_review', $3)
     `, [ids.workItem, ids.packageRecord, ids.owner]);
+    await database.query(`
+      insert into workshop_validation_snapshots (
+        snapshot_id, package_record_id, work_item_id, draft_id, revision,
+        source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
+        created_by_profile_id
+      ) values ($1, $2, $3, $4, 0, $5, $6, $7::jsonb, $8, $9)
+    `, [
+      ids.snapshot,
+      ids.packageRecord,
+      ids.workItem,
+      ids.draft,
+      snapshot.sourceDraftHash,
+      encodedSnapshot.snapshotHash,
+      JSON.stringify(encodedSnapshot.envelope),
+      encodedSnapshot.payloadBytes,
+      ids.owner,
+    ]);
     await database.query(`
       insert into workshop_validation_runs (
         validation_run_id, snapshot_id, package_record_id, work_item_id,
@@ -285,6 +319,255 @@ async function persistApproval() {
       feedback: [],
     });
   });
+}
+
+async function seedInheritedReleaseAssetWithAdditiveBuildPlan() {
+  const assetId = `asset_${ids.releaseAsset}`;
+  const assetSha256 = 'd'.repeat(64);
+  const assetBlobId = `sha256:${assetSha256}`;
+  const baseVersion = '1.0.0';
+  const draftEnvelope = {
+    ...snapshot.draft,
+    data: {
+      ...snapshot.draft.data,
+      version: '1.0.1',
+      assets: {
+        ...snapshot.draft.data.assets,
+        [assetId]: {
+          label: 'Snow image',
+          path: 'assets/snow.webp',
+          blobId: assetBlobId,
+          source: {
+            kind: 'inherited_release' as const,
+            releaseId: ids.plannedRelease,
+            assetId,
+            blobId: assetBlobId,
+          },
+        },
+      },
+    },
+  };
+  const sourceDraftHash = hashPersistedReviewEnvelope(draftEnvelope);
+  const inheritedSource = {
+    kind: 'inherited_release' as const,
+    environment: 'preview' as const,
+    releaseId: ids.plannedRelease,
+    assetId,
+    blobId: assetBlobId,
+    sha256: assetSha256,
+    mimeType: 'image/webp' as const,
+    normalizerVersion: 'sharp-static-webp-v1' as const,
+    width: 64,
+    height: 64,
+    byteLength: 4_096,
+  };
+  const inheritedSnapshot = validationSnapshotDataSchemaV1.parse({
+    ...snapshot,
+    sourceDraftHash,
+    baseRelease: {
+      releaseId: ids.plannedRelease,
+      version: baseVersion,
+    },
+    draft: draftEnvelope,
+    assetSources: { [assetId]: inheritedSource },
+  });
+  const encodedInheritedSnapshot = encodeValidationSnapshot(inheritedSnapshot);
+  const inheritedProjection = projectValidationSnapshotToSubmissionContent(
+    inheritedSnapshot,
+  );
+  if (!inheritedProjection.success) {
+    throw new TypeError('Expected valid inherited submission content');
+  }
+  const encodedInheritedContent = encodeSubmissionContent(inheritedProjection.data);
+  const inheritedReport = {
+    ...report,
+    sourceDraftHash,
+    snapshotHash: encodedInheritedSnapshot.snapshotHash,
+    catalogHash: inheritedSnapshot.catalogHash,
+  };
+  const encodedInheritedReport = encodeValidationExecutionReport(inheritedReport);
+
+  const releaseBuildPlan = approvalPublicationPlan.createPlan({
+    plannedReleaseId: ids.plannedRelease,
+    sourceLineage: {
+      releasePublicationId: ids.publication,
+      approvalDecisionId: ids.decision,
+      submissionId: ids.submission,
+      packageRecordId: ids.packageRecord,
+      workItemId: ids.workItem,
+      snapshotId: ids.snapshot,
+      snapshotHash: encodedInheritedSnapshot.snapshotHash,
+      validationRunId: ids.run,
+      rulesetVersion,
+      rulesetManifestHash,
+      reportHash: encodedInheritedReport.reportHash,
+      contentHash: encodedInheritedContent.contentHash,
+      packageId,
+      version: baseVersion,
+      baseReleaseId: null,
+    },
+    approvalCatalog: inheritedSnapshot.trustedCatalog,
+    approvalCatalogHash: inheritedSnapshot.catalogHash,
+    frozenAt: '2026-07-18T00:00:00.000Z',
+  });
+  const encodedReleaseBuildPlan = encodePublicationBuildPlan(releaseBuildPlan);
+  const additiveApprovalCatalog = {
+    ...encodedReleaseBuildPlan.envelope.data.approvalCatalog,
+    additiveRoot: 'preserved-on-wire',
+    data: {
+      ...encodedReleaseBuildPlan.envelope.data.approvalCatalog.data,
+      additiveData: { capability: 'future-catalog-reader' },
+    },
+  };
+  const additiveBuildPlanEnvelope = {
+    ...encodedReleaseBuildPlan.envelope,
+    additiveRoot: 'preserved-on-wire',
+    data: {
+      ...encodedReleaseBuildPlan.envelope.data,
+      approvalCatalog: additiveApprovalCatalog,
+      approvalCatalogHash: hashPersistedReviewEnvelope(additiveApprovalCatalog),
+      additiveData: { capability: 'future-plan-reader' },
+    },
+  };
+  const assetPathname = [
+    'packages',
+    ids.packageRecord,
+    'releases',
+    baseVersion,
+    'assets',
+    `${assetSha256}.webp`,
+  ].join('/');
+  const assetUrl = `${previewPublicOrigin}/${assetPathname}`;
+
+  await database.exec('set session_replication_role = replica');
+  try {
+    await database.query(`
+      update workshop_validation_snapshots
+      set source_draft_hash = $1, snapshot_hash = $2,
+        content_envelope = $3::jsonb, payload_bytes = $4
+      where snapshot_id = $5
+    `, [
+      sourceDraftHash,
+      encodedInheritedSnapshot.snapshotHash,
+      JSON.stringify(encodedInheritedSnapshot.envelope),
+      encodedInheritedSnapshot.payloadBytes,
+      ids.snapshot,
+    ]);
+    await database.query(`
+      update workshop_validation_runs
+      set snapshot_hash = $1, report_envelope = $2::jsonb, report_hash = $3,
+        submission_candidate_envelope = $4::jsonb,
+        submission_content_hash = $5, submission_payload_bytes = $6
+      where validation_run_id = $7
+    `, [
+      encodedInheritedSnapshot.snapshotHash,
+      JSON.stringify(encodedInheritedReport.envelope),
+      encodedInheritedReport.reportHash,
+      JSON.stringify(encodedInheritedContent.envelope),
+      encodedInheritedContent.contentHash,
+      encodedInheritedContent.payloadBytes,
+      ids.run,
+    ]);
+    await database.query(`
+      update workshop_submissions
+      set snapshot_hash = $1, report_hash = $2, content_envelope = $3::jsonb,
+        content_hash = $4, payload_bytes = $5, version = '1.0.1'
+      where submission_id = $6
+    `, [
+      encodedInheritedSnapshot.snapshotHash,
+      encodedInheritedReport.reportHash,
+      JSON.stringify(encodedInheritedContent.envelope),
+      encodedInheritedContent.contentHash,
+      encodedInheritedContent.payloadBytes,
+      ids.submission,
+    ]);
+    await database.query(`
+      update workshop_package_version_workflows
+      set base_release_id = $1
+      where work_item_id = $2
+    `, [ids.plannedRelease, ids.workItem]);
+    await database.query(`
+      insert into workshop_package_asset_identities (asset_id, package_record_id)
+      values ($1, $2)
+    `, [ids.releaseAsset, ids.packageRecord]);
+    await database.query(`
+      insert into workshop_package_releases (
+        release_id, release_publication_id, build_id, approval_decision_id,
+        submission_id, package_record_id, work_item_id, snapshot_id, snapshot_hash,
+        validation_run_id, ruleset_version, ruleset_manifest_hash, report_hash,
+        content_hash, package_id, version, display_name, summary, environment,
+        build_plan_envelope, build_plan_hash, build_envelope, build_hash,
+        build_profile_hash, authoring_snapshot_hash, manifest_envelope, manifest_hash,
+        manifest_byte_length, signature_algorithm, signing_key_id, trust_domain,
+        artifact_object_id, artifact_store_identity, artifact_pathname, artifact_url,
+        artifact_download_url, artifact_etag, artifact_sha256, artifact_byte_length,
+        artifact_content_type, published_at
+      ) values (
+        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
+        $16, 'Snow', 'Inherited release fixture.', 'preview', $17::jsonb, $18,
+        '{"schemaVersion":1,"data":{}}'::jsonb, $19, $20, $21,
+        '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb, $22, 1,
+        'Ed25519', 'preview-review-key', 'preview', $23, $24, $25, $26, $27,
+        'artifact-etag', $28, 1, 'application/vnd.daoyuan.dymod+zip',
+        '2026-07-18T00:00:00Z'
+      )
+    `, [
+      ids.plannedRelease,
+      ids.publication,
+      ids.releaseBuild,
+      ids.decision,
+      ids.submission,
+      ids.packageRecord,
+      ids.workItem,
+      ids.snapshot,
+      encodedInheritedSnapshot.snapshotHash,
+      ids.run,
+      rulesetVersion,
+      rulesetManifestHash,
+      encodedInheritedReport.reportHash,
+      encodedInheritedContent.contentHash,
+      packageId,
+      baseVersion,
+      JSON.stringify(additiveBuildPlanEnvelope),
+      hashPersistedReviewEnvelope(additiveBuildPlanEnvelope),
+      '1'.repeat(64),
+      '2'.repeat(64),
+      '3'.repeat(64),
+      '4'.repeat(64),
+      ids.releaseArtifact,
+      previewPublicStoreIdentity,
+      `packages/${ids.packageRecord}/releases/${baseVersion}/artifact.dymod`,
+      `${previewPublicOrigin}/artifact.dymod`,
+      `${previewPublicOrigin}/artifact.dymod?download=1`,
+      '5'.repeat(64),
+    ]);
+    await database.query(`
+      insert into workshop_package_release_assets (
+        release_id, package_record_id, asset_id, object_id, label, virtual_path,
+        blob_id, sha256, normalizer_version, mime_type, width, height, byte_length,
+        store_identity, pathname, url, download_url, etag
+      ) values (
+        $1, $2, $3, $4, 'Snow image', 'assets/snow.webp', $5, $6,
+        'sharp-static-webp-v1', 'image/webp', 64, 64, 4096, $7, $8, $9, $10,
+        'snow-etag'
+      )
+    `, [
+      ids.plannedRelease,
+      ids.packageRecord,
+      ids.releaseAsset,
+      ids.releaseAssetObject,
+      assetBlobId,
+      assetSha256,
+      previewPublicStoreIdentity,
+      assetPathname,
+      assetUrl,
+      `${assetUrl}?download=1`,
+    ]);
+  } finally {
+    await database.exec('set session_replication_role = origin');
+  }
+
+  return { assetId, assetUrl, inheritedSource };
 }
 
 async function setApprovedPublicationState(
@@ -652,6 +935,103 @@ describe('Drizzle Workshop review persistence', () => {
       transaction,
       ids.submission,
     ))).resolves.toEqual({ ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+  });
+
+  it('reads an approved publication with verified additive build-plan wire fields', async () => {
+    await expect(persistApproval()).resolves.toMatchObject({ ok: true });
+    const persisted = await database.query<{ input_envelope: unknown }>(`
+      select input_envelope
+      from workshop_release_publications
+      where release_publication_id = $1
+    `, [ids.publication]);
+    const inputEnvelope = persisted.rows[0]?.input_envelope as {
+      schemaVersion: number;
+      data: Record<string, unknown>;
+    };
+    const approvalCatalog = inputEnvelope.data.approvalCatalog as {
+      schemaVersion: number;
+      data: Record<string, unknown>;
+    };
+    const extendedCatalog = {
+      ...approvalCatalog,
+      additiveRoot: 'preserved-on-wire',
+      data: {
+        ...approvalCatalog.data,
+        additiveData: { capability: 'future-catalog-reader' },
+      },
+    };
+    const extendedInputEnvelope = {
+      ...inputEnvelope,
+      additiveRoot: 'preserved-on-wire',
+      data: {
+        ...inputEnvelope.data,
+        approvalCatalog: extendedCatalog,
+        approvalCatalogHash: hashPersistedReviewEnvelope(extendedCatalog),
+        additiveData: { capability: 'future-plan-reader' },
+      },
+    };
+    await database.exec('set session_replication_role = replica');
+    try {
+      await database.query(`
+        update workshop_release_publications
+        set input_envelope = $1::jsonb, input_hash = $2
+        where release_publication_id = $3
+      `, [
+        JSON.stringify(extendedInputEnvelope),
+        hashPersistedReviewEnvelope(extendedInputEnvelope),
+        ids.publication,
+      ]);
+    } finally {
+      await database.exec('set session_replication_role = origin');
+    }
+
+    const persistence = createDrizzleWorkshopReviewPersistence();
+    await expect(inTransaction((transaction) => persistence.readSubmission(
+      transaction,
+      ids.submission,
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: {
+        decision: {
+          outcome: 'approved',
+          releasePublication: { releasePublicationId: ids.publication },
+        },
+      },
+    });
+  });
+
+  it('reads an inherited asset with verified additive release build-plan wire fields', async () => {
+    const fixture = await seedInheritedReleaseAssetWithAdditiveBuildPlan();
+    const persistence = createDrizzleWorkshopReviewPersistence();
+
+    await expect(inTransaction((transaction) => persistence.readSubmissionAsset(
+      transaction,
+      ids.submission,
+      fixture.assetId,
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: {
+        submissionId: ids.submission,
+        assetId: fixture.assetId,
+        source: {
+          kind: fixture.inheritedSource.kind,
+          environment: fixture.inheritedSource.environment,
+          releaseId: fixture.inheritedSource.releaseId,
+          assetId: fixture.inheritedSource.assetId,
+          blobId: fixture.inheritedSource.blobId,
+          sha256: fixture.inheritedSource.sha256,
+          mimeType: fixture.inheritedSource.mimeType,
+          byteLength: fixture.inheritedSource.byteLength,
+          width: fixture.inheritedSource.width,
+          height: fixture.inheritedSource.height,
+          access: 'public',
+          storeIdentity: previewPublicStoreIdentity,
+          url: fixture.assetUrl,
+          downloadUrl: `${fixture.assetUrl}?download=1`,
+          etag: 'snow-etag',
+        },
+      },
+    });
   });
 
   it('lazily configures an M10 approval into one dispatchable attempt', async () => {

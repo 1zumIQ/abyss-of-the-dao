@@ -7,6 +7,10 @@ import {
   type SubmittedVersionV1,
   type ValidationRunReadModelV1,
 } from '@/modules/validation/domain';
+import {
+  projectWorkshopAuthorSubmitDraftOutcomeTransport,
+  projectWorkshopAuthorValidationRunTransport,
+} from '@/modules/validation/server';
 import { WORKSHOP_API_JSON_MAX_BYTES } from '@/app/workshop/api/_lib/http';
 
 import {
@@ -21,10 +25,14 @@ const snapshotId = '01890d57-02d8-7cc1-98a1-123456789abf';
 const packageRecordId = '01890d57-02d8-7cc1-98a1-123456789ac0';
 const workItemId = '01890d57-02d8-7cc1-98a1-123456789ac1';
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789ac2';
+const publicSiteOrigin = 'https://daoyuan.example';
 const draftValidationPath = `/workshop/api/drafts/${draftId}/validation-runs`;
 const validationRunPath = `/workshop/api/validation-runs/${validationRunId}`;
 const submissionPath = `/workshop/api/drafts/${draftId}/submissions`;
-const environment = Object.freeze({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' });
+const environment = Object.freeze({
+  DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+  PUBLIC_SITE_ORIGIN: publicSiteOrigin,
+});
 
 const queuedRun: ValidationRunReadModelV1 = {
   validationRunId,
@@ -165,10 +173,11 @@ function jsonRequest(
   body: unknown,
   headers: HeadersInit = {},
 ): Request {
-  return new Request(`https://daoyuan.example${pathname}`, {
+  return new Request(`${publicSiteOrigin}${pathname}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
+      Origin: publicSiteOrigin,
       ...headers,
     },
     body: JSON.stringify(body),
@@ -201,15 +210,20 @@ function serviceWith(
   };
 }
 
+const mutationHandlerCases = [
+  ['Draft validation', 'validateDraft', draftValidationPath],
+  ['Draft submission', 'submitDraft', submissionPath],
+] as const;
+
 describe('Workshop validation HTTP handlers', () => {
-  it('fails closed before resolving params, reading a body, or resolving services', async () => {
+  it('checks the exact zone enable flag before the mutation boundary or request input', async () => {
     const getRequestService = jest.fn<() => WorkshopValidationHttpRequestService>();
     const handlers = createWorkshopValidationHttpHandlers({
       getRequestService,
       environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
     });
     const rejectedParams = Promise.reject(new Error('must not be observed'));
-    const request = new Request(`https://daoyuan.example${draftValidationPath}`, {
+    const request = new Request(`${publicSiteOrigin}${draftValidationPath}`, {
       method: 'POST',
     });
 
@@ -228,7 +242,74 @@ describe('Workshop validation HTTP handlers', () => {
     await rejectedParams.catch(() => undefined);
   });
 
-  it('validates a strict versioned Draft command and binds it to the URL', async () => {
+  it.each(mutationHandlerCases)(
+    'maps invalid PUBLIC_SITE_ORIGIN to 503 before %s input or service resolution',
+    async (_name, operation, pathname) => {
+      const getRequestService = jest.fn<() => WorkshopValidationHttpRequestService>();
+      const handlers = createWorkshopValidationHttpHandlers({
+        getRequestService,
+        environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
+      });
+      const rejectedParams = Promise.reject(new Error('must not be observed'));
+      const request = jsonRequest(
+        `${pathname}?unexpected=1`,
+        { malformed: 'must not be read' },
+      );
+
+      const response = await handlers[operation](request, rejectedParams);
+
+      expect(response.status).toBe(503);
+      expect(request.bodyUsed).toBe(false);
+      expect(getRequestService).not.toHaveBeenCalled();
+      await expect(response.json()).resolves.toEqual({
+        schemaVersion: 1,
+        data: {
+          code: 'SERVICE_UNAVAILABLE',
+          message: 'The Workshop validation service is temporarily unavailable',
+        },
+      });
+      await rejectedParams.catch(() => undefined);
+    },
+  );
+
+  it.each([
+    ['a foreign Origin', { Origin: 'https://foreign.example' }],
+    [
+      'cross-site fetch metadata',
+      { Origin: publicSiteOrigin, 'Sec-Fetch-Site': 'cross-site' },
+    ],
+  ] as const)(
+    'maps %s to 403 before mutation params, query, body, or services',
+    async (_name, headers) => {
+      const getRequestService = jest.fn<() => WorkshopValidationHttpRequestService>();
+      const handlers = createWorkshopValidationHttpHandlers({
+        getRequestService,
+        environment,
+      });
+
+      for (const [, operation, pathname] of mutationHandlerCases) {
+        const rejectedParams = Promise.reject(new Error('must not be observed'));
+        const request = jsonRequest(
+          `${pathname}?unexpected=1`,
+          { malformed: 'must not be read' },
+          headers,
+        );
+
+        const response = await handlers[operation](request, rejectedParams);
+
+        expect(response.status).toBe(403);
+        expect(request.bodyUsed).toBe(false);
+        await expect(response.json()).resolves.toMatchObject({
+          schemaVersion: 1,
+          data: { code: 'FORBIDDEN' },
+        });
+        await rejectedParams.catch(() => undefined);
+      }
+      expect(getRequestService).not.toHaveBeenCalled();
+    },
+  );
+
+  it('validates a versioned Draft command and binds it to the URL', async () => {
     const validateDraft = jest.fn<WorkshopValidationHttpRequestService['validateDraft']>(
       async () => queuedRun,
     );
@@ -249,7 +330,7 @@ describe('Workshop validation HTTP handlers', () => {
     expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
     await expect(response.json()).resolves.toEqual({
       schemaVersion: 1,
-      data: queuedRun,
+      data: projectWorkshopAuthorValidationRunTransport(queuedRun),
     });
     expect(validateDraft).toHaveBeenCalledWith(request, command, environment);
 
@@ -264,15 +345,18 @@ describe('Workshop validation HTTP handlers', () => {
     expect(validateDraft).toHaveBeenCalledTimes(1);
   });
 
-  it('resolves strict run params and returns a private no-store read model', async () => {
+  it('does not require browser mutation metadata for a validation run read', async () => {
     const getValidationRun = jest.fn<
       WorkshopValidationHttpRequestService['getValidationRun']
     >(async () => queuedRun);
+    const readEnvironment = Object.freeze({
+      DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+    });
     const handlers = createWorkshopValidationHttpHandlers({
       getRequestService: () => serviceWith({ getValidationRun }),
-      environment,
+      environment: readEnvironment,
     });
-    const request = new Request(`https://daoyuan.example${validationRunPath}`);
+    const request = new Request(`${publicSiteOrigin}${validationRunPath}`);
 
     const response = await handlers.getValidationRun(request, runParameters());
 
@@ -280,7 +364,7 @@ describe('Workshop validation HTTP handlers', () => {
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     await expect(response.json()).resolves.toEqual({
       schemaVersion: 1,
-      data: queuedRun,
+      data: projectWorkshopAuthorValidationRunTransport(queuedRun),
     });
     expect(getValidationRun).toHaveBeenCalledWith(
       request,
@@ -288,7 +372,7 @@ describe('Workshop validation HTTP handlers', () => {
         schemaVersion: 1,
         data: { validationRunId },
       },
-      environment,
+      readEnvironment,
     );
   });
 
@@ -313,13 +397,15 @@ describe('Workshop validation HTTP handlers', () => {
     );
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toMatchObject({
+    const body = await response.json();
+    expect(body).toMatchObject({
       schemaVersion: 1,
       data: {
         status: run.status,
         canSubmit: false,
       },
     });
+    expect(body.data).not.toHaveProperty('findings');
   });
 
   it('creates a submission with 201 and returns an idempotent replay with 200', async () => {
@@ -342,7 +428,7 @@ describe('Workshop validation HTTP handlers', () => {
     expect(created.status).toBe(201);
     await expect(created.json()).resolves.toEqual({
       schemaVersion: 1,
-      data: createdOutcome,
+      data: projectWorkshopAuthorSubmitDraftOutcomeTransport(createdOutcome),
     });
 
     submitDraft.mockResolvedValueOnce({
@@ -383,7 +469,7 @@ describe('Workshop validation HTTP handlers', () => {
       { outcome: 'validation_failed', report: failedRun.report },
       503,
     ],
-  ] as const)('returns the complete %s outcome with %s', async (_name, outcome, status) => {
+  ] as const)('returns the summary-only %s outcome with %s', async (_name, outcome, status) => {
     const submitDraft = jest.fn<WorkshopValidationHttpRequestService['submitDraft']>(
       async () => outcome,
     );
@@ -402,10 +488,12 @@ describe('Workshop validation HTTP handlers', () => {
 
     expect(response.status).toBe(status);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
-    await expect(response.json()).resolves.toEqual({
+    const body = await response.json();
+    expect(body).toEqual({
       schemaVersion: 1,
-      data: outcome,
+      data: projectWorkshopAuthorSubmitDraftOutcomeTransport(outcome),
     });
+    expect(body.data.validation).not.toHaveProperty('findings');
   });
 
   it('returns 202 and the canonical run Location while validation is pending', async () => {
@@ -431,8 +519,50 @@ describe('Workshop validation HTTP handlers', () => {
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     await expect(response.json()).resolves.toEqual({
       schemaVersion: 1,
-      data: outcome,
+      data: projectWorkshopAuthorSubmitDraftOutcomeTransport(outcome),
     });
+  });
+
+  it('never exposes validation snapshot or integrity identities to authors', async () => {
+    const handlers = createWorkshopValidationHttpHandlers({
+      getRequestService: () => serviceWith({
+        validateDraft: async () => passingRun,
+        submitDraft: async () => createdOutcome,
+      }),
+      environment,
+    });
+    const command = {
+      schemaVersion: 1 as const,
+      data: { draftId, expectedRevision: 7 },
+    };
+
+    const runResponse = await handlers.validateDraft(
+      jsonRequest(draftValidationPath, command),
+      draftParameters(),
+    );
+    const submissionResponse = await handlers.submitDraft(
+      jsonRequest(submissionPath, command),
+      draftParameters(),
+    );
+    const serialized = `${await runResponse.text()}${await submissionResponse.text()}`;
+
+    for (const privateField of [
+      'snapshotId',
+      'snapshotHash',
+      'snapshotSha256',
+      'frozenSnapshot',
+      'sourceDraftHash',
+      'catalogHash',
+      'trustedCatalog',
+      'rulesetManifestHash',
+      'reportHash',
+      'contentHash',
+      'findings',
+      'payload',
+      'canonical',
+    ]) {
+      expect(serialized).not.toContain(`\"${privateField}\"`);
+    }
   });
 
   it('rejects params before query, query before body, and malformed path/body input', async () => {
@@ -448,16 +578,18 @@ describe('Workshop validation HTTP handlers', () => {
     });
 
     const invalidParams = await handlers.validateDraft(
-      new Request(`https://daoyuan.example${draftValidationPath}?unexpected=1`, {
+      new Request(`${publicSiteOrigin}${draftValidationPath}?unexpected=1`, {
         method: 'POST',
+        headers: { Origin: publicSiteOrigin },
       }),
       Promise.resolve({ draftId: 'not-a-v7', extra: 'value' }),
     );
     expect(invalidParams.status).toBe(404);
 
     const withQuery = await handlers.validateDraft(
-      new Request(`https://daoyuan.example${draftValidationPath}?unexpected=`, {
+      new Request(`${publicSiteOrigin}${draftValidationPath}?unexpected=`, {
         method: 'POST',
+        headers: { Origin: publicSiteOrigin },
       }),
       draftParameters(),
     );
@@ -485,7 +617,7 @@ describe('Workshop validation HTTP handlers', () => {
     expect(getValidationRun).not.toHaveBeenCalled();
   });
 
-  it('rejects unknown fields, future schemas, invalid UTF-8, media types, and oversized JSON', async () => {
+  it('strips additive fields while rejecting future schemas and invalid transport', async () => {
     const validateDraft = jest.fn<WorkshopValidationHttpRequestService['validateDraft']>(
       async () => queuedRun,
     );
@@ -498,8 +630,12 @@ describe('Workshop validation HTTP handlers', () => {
       data: { draftId, expectedRevision: 7 },
     };
 
-    const unknownField = await handlers.validateDraft(
-      jsonRequest(draftValidationPath, { ...command, unexpected: true }),
+    const additiveField = await handlers.validateDraft(
+      jsonRequest(draftValidationPath, {
+        ...command,
+        unexpected: true,
+        data: { ...command.data, clientClaimedHash: 'untrusted' },
+      }),
       draftParameters(),
     );
     const futureSchema = await handlers.validateDraft(
@@ -528,22 +664,30 @@ describe('Workshop validation HTTP handlers', () => {
       draftParameters(),
     );
     const invalidUtf8 = await handlers.validateDraft(
-      new Request(`https://daoyuan.example${draftValidationPath}`, {
+      new Request(`${publicSiteOrigin}${draftValidationPath}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+        headers: {
+          'Content-Type': 'application/json; charset=utf-8',
+          Origin: publicSiteOrigin,
+        },
         body: new Uint8Array([0x7b, 0xc3, 0x28, 0x7d]),
       }),
       draftParameters(),
     );
 
-    expect(unknownField.status).toBe(400);
+    expect(additiveField.status).toBe(200);
     expect(futureSchema.status).toBe(400);
     expect(wrongMediaType.status).toBe(415);
     expect(compressed.status).toBe(415);
     expect(oversized.status).toBe(413);
     expect(actualOversized.status).toBe(413);
     expect(invalidUtf8.status).toBe(400);
-    expect(validateDraft).not.toHaveBeenCalled();
+    expect(validateDraft).toHaveBeenCalledTimes(1);
+    expect(validateDraft).toHaveBeenCalledWith(
+      expect.any(Request),
+      command,
+      environment,
+    );
   });
 
   it.each([

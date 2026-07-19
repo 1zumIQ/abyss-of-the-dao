@@ -7,6 +7,7 @@ import {
 
 import {
   DYMOD_MAX_RETAINED_PRIVATE_KEYS,
+  dymodSigningKeyringConfigCodec,
   dymodSigningKeyringConfigDataSchemaV1,
   readDymodSigningKeyring,
   readDymodTrustedPublicKeyRegistry,
@@ -72,6 +73,19 @@ function createRawEd25519KeyPair(): Readonly<{ privateSeed: string; publicKey: s
 }
 
 describe('Workshop .dymod signing configuration', () => {
+  it('strips same-version root and data additions from the signing keyring envelope', () => {
+    const serialized = JSON.parse(validEnvironment()[
+      WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES.signingKeyring
+    ] ?? '') as { data: Record<string, unknown> };
+    const decoded = dymodSigningKeyringConfigCodec.decode({
+      ...serialized,
+      rootAddition: true,
+      data: { ...serialized.data, dataAddition: true },
+    });
+
+    expect(decoded).toEqual(serialized);
+  });
+
   it('imports the RFC 8032 Ed25519 test key without retaining its serialized seed', () => {
     const config = readWorkshopDymodSigningConfiguration(validEnvironment());
     const activeSigningKey = config.signingKeys.getActiveSigningKey();

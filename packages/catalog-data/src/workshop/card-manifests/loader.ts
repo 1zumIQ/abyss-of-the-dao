@@ -7,12 +7,23 @@ import {
   type CardManifestDataV1,
   type SourceContentHash,
 } from './contracts';
+import {
+  cardManifestExternalNodeInventorySchemaV1,
+  validateCardManifestCatalogIntegrity,
+  type CardManifestExternalNodeV1,
+} from './catalog-integrity';
 import { computeCardManifestHash } from './hash';
 
 export type PublishedCardManifestSource = () => unknown | Promise<unknown>;
 export type PublishedCardManifestSources = Readonly<
   Record<string, PublishedCardManifestSource>
 >;
+export type PublishedCardManifestExternalNodeInventories = Readonly<
+  Record<string, readonly CardManifestExternalNodeV1[]>
+>;
+export type PublishedCardManifestLoaderOptions = Readonly<{
+  externalNodesByCoreVersion?: PublishedCardManifestExternalNodeInventories;
+}>;
 
 export class UnsupportedCardCoreVersionError extends Error {
   readonly code = 'UNSUPPORTED_CARD_CORE_VERSION' as const;
@@ -58,6 +69,7 @@ function deepFreezeManifest<T>(value: T): T {
  */
 export function createPublishedCardManifestLoader(
   sources: PublishedCardManifestSources,
+  options: PublishedCardManifestLoaderOptions = {},
 ): PublishedCardManifestLoader {
   const sourceEntries = Object.entries(sources);
   const invalidKey = sourceEntries.find(([coreVersion]) => (
@@ -73,6 +85,36 @@ export function createPublishedCardManifestLoader(
   const registry = Object.freeze(
     Object.fromEntries(sourceEntries),
   ) as PublishedCardManifestSources;
+
+  const externalNodeInventoryEntries = Object.entries(
+    options.externalNodesByCoreVersion ?? {},
+  );
+  const sourceCoreVersions = new Set(sourceEntries.map(([coreVersion]) => coreVersion));
+  const invalidInventoryKey = externalNodeInventoryEntries.find(([coreVersion]) => (
+    !cardCoreVersionSchema.safeParse(coreVersion).success
+    || !sourceCoreVersions.has(coreVersion)
+  ));
+  if (invalidInventoryKey) {
+    throw new TypeError(
+      `Invalid CardManifest external-node inventory key: ${invalidInventoryKey[0]}`,
+    );
+  }
+  const parsedInventoryEntries = externalNodeInventoryEntries.map(([
+    coreVersion,
+    inventory,
+  ]) => {
+    const parsed = cardManifestExternalNodeInventorySchemaV1.safeParse(inventory);
+    if (!parsed.success) {
+      throw new TypeError(
+        `Invalid CardManifest external-node inventory for core ${coreVersion}`,
+        { cause: parsed.error },
+      );
+    }
+    return [coreVersion, deepFreezeManifest(parsed.data)] as const;
+  });
+  const externalNodesByCoreVersion = Object.freeze(Object.fromEntries(
+    parsedInventoryEntries,
+  )) as PublishedCardManifestExternalNodeInventories;
 
   const coreVersions = Object.freeze(
     sourceEntries
@@ -113,8 +155,18 @@ export function createPublishedCardManifestLoader(
         });
       }
 
+      let validatedManifest: CardManifestDataV1;
+      try {
+        validatedManifest = validateCardManifestCatalogIntegrity(
+          decoded.data.data,
+          externalNodesByCoreVersion[coreVersion] ?? [],
+        );
+      } catch (error) {
+        throw new InvalidPublishedCardManifestError(coreVersion, { cause: error });
+      }
+
       const cardManifestHash = await computeCardManifestHash(decoded.data);
-      const manifest = deepFreezeManifest(decoded.data.data);
+      const manifest = deepFreezeManifest(validatedManifest);
       return Object.freeze({ cardManifestHash, manifest });
     })();
     snapshotPromises.set(coreVersion, pending);

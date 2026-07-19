@@ -5,8 +5,8 @@ import { resolve } from 'node:path';
 import type * as NextEnv from '@next/env';
 import { publisherIdSchema } from '@/modules/content/domain';
 import {
-  createDrizzleWorkshopRbacPersistence,
-  createWorkshopRbacService,
+  createDrizzleWorkshopAdminBootstrapPersistence,
+  createWorkshopAdminBootstrapService,
 } from '@/modules/identity/server';
 import { z } from 'zod';
 
@@ -44,7 +44,9 @@ export async function bootstrapWorkshopAdmin(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ) {
   const config = readWorkshopBootstrapAdminConfig(environment);
-  const service = createWorkshopRbacService(createDrizzleWorkshopRbacPersistence());
+  const service = createWorkshopAdminBootstrapService(
+    createDrizzleWorkshopAdminBootstrapPersistence(),
+  );
   return service.bootstrapAdmin(config);
 }
 

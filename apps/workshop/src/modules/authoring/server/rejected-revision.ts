@@ -7,6 +7,7 @@ import {
   WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES,
   projectSubmissionContentDataToAuthoringDraft,
 } from '@/modules/authoring/domain';
+import { encodeAuthoringDraftForStorage } from '@/modules/content/server';
 import {
   hasWorkshopCapability,
   type WorkshopActor,
@@ -39,7 +40,6 @@ import {
   sql,
 } from 'drizzle-orm';
 
-import { encodeAuthoringDraftForStorage } from './draft-storage';
 import {
   lockWorkshopPackageUsage,
   type LockedWorkshopPackageUsage,

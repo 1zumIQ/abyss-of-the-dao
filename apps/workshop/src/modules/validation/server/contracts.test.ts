@@ -8,6 +8,7 @@ import {
   validateDraftCommandSchemaV1,
   validationExecutionReportDataSchemaV1,
   validationRunReadModelSchemaV1,
+  validationRunResponseSchemaV1,
   validationSnapshotDataSchemaV1,
 } from '@/modules/validation/domain';
 
@@ -15,11 +16,13 @@ import { encodeValidationSnapshot } from './canonical';
 import { createValidValidationSnapshot, validationTestIds } from './test-fixtures';
 
 describe('validation domain contracts', () => {
-  it('strictly freezes exact Draft, catalog, lineage, and source facts', () => {
+  it('freezes validated Draft, catalog, lineage, and source facts', () => {
     const snapshot = createValidValidationSnapshot();
     expect(validationSnapshotDataSchemaV1.parse(snapshot)).toEqual(snapshot);
-    expect(validationSnapshotDataSchemaV1.safeParse({ ...snapshot, pathname: '/private' }).success)
-      .toBe(false);
+    expect(validationSnapshotDataSchemaV1.parse({
+      ...snapshot,
+      pathname: '/private',
+    })).toEqual(snapshot);
     expect(validationSnapshotDataSchemaV1.safeParse({
       ...snapshot,
       draft: { ...snapshot.draft, schemaVersion: 2 },
@@ -46,28 +49,37 @@ describe('validation domain contracts', () => {
     expect(validationSnapshotDataSchemaV1.safeParse({ ...snapshot, draft }).success).toBe(false);
   });
 
-  it('uses strict versioned validate and submit command envelopes', () => {
+  it('normalizes same-version validate and submit command envelopes', () => {
     const command = {
       schemaVersion: 1,
       data: { draftId: validationTestIds.draftId, expectedRevision: 7 },
     };
     expect(validateDraftCommandSchemaV1.parse(command)).toEqual(command);
     expect(submitDraftCommandSchemaV1.parse(command)).toEqual(command);
+    expect(validateDraftCommandSchemaV1.parse({
+      ...command,
+      envelopeExtension: true,
+      data: { ...command.data, snapshotHash: 'client-claimed' },
+    })).toEqual(command);
     expect(validateDraftCommandSchemaV1.safeParse({
       ...command,
-      data: { ...command.data, snapshotHash: 'client-claimed' },
+      schemaVersion: 2,
     }).success).toBe(false);
   });
 
-  it('uses a strict versioned validation-run read command', () => {
+  it('normalizes a same-version validation-run read command', () => {
     const command = {
       schemaVersion: 1,
       data: { validationRunId: validationTestIds.validationRunId },
     };
     expect(getValidationRunCommandSchemaV1.parse(command)).toEqual(command);
-    expect(getValidationRunCommandSchemaV1.safeParse({
+    expect(getValidationRunCommandSchemaV1.parse({
       ...command,
       data: { ...command.data, draftId: validationTestIds.draftId },
+    })).toEqual(command);
+    expect(getValidationRunCommandSchemaV1.safeParse({
+      ...command,
+      schemaVersion: 2,
     }).success).toBe(false);
   });
 
@@ -92,6 +104,34 @@ describe('validation domain contracts', () => {
       queuedAt: '2026-07-18T00:00:00.000Z',
       canSubmit: false,
     }).success).toBe(true);
+    expect(validationRunResponseSchemaV1.parse({
+      schemaVersion: 1,
+      additiveEnvelopeField: true,
+      data: {
+        ...identity,
+        status: 'queued',
+        queuedAt: '2026-07-18T00:00:00.000Z',
+        canSubmit: false,
+        additiveDataField: true,
+      },
+    })).toEqual({
+      schemaVersion: 1,
+      data: {
+        ...identity,
+        status: 'queued',
+        queuedAt: '2026-07-18T00:00:00.000Z',
+        canSubmit: false,
+      },
+    });
+    expect(validationRunResponseSchemaV1.safeParse({
+      schemaVersion: 2,
+      data: {
+        ...identity,
+        status: 'queued',
+        queuedAt: '2026-07-18T00:00:00.000Z',
+        canSubmit: false,
+      },
+    }).success).toBe(false);
     expect(validationRunReadModelSchemaV1.safeParse({
       ...identity,
       status: 'running',
@@ -281,10 +321,13 @@ describe('validation domain contracts', () => {
         isStale: true,
       },
     }).success).toBe(false);
-    expect(submitDraftOutcomeSchemaV1.safeParse({
+    expect(submitDraftOutcomeSchemaV1.parse({
       outcome: 'validation_failed',
       report: failedReport,
       internalReason: 'postgres',
-    }).success).toBe(false);
+    })).toEqual({
+      outcome: 'validation_failed',
+      report: failedReport,
+    });
   });
 });

@@ -36,7 +36,7 @@ export const BlobCleanupBatchSchemaVersion = 1 as const;
 export const BlobCleanupItemSchemaVersion = 1 as const;
 
 export const blobCleanupWorkflowRunDataSchemaV1 = z.discriminatedUnion('status', [
-  z.strictObject({
+  z.object({
     cleanupBatchId: blobCleanupBatchIdSchema,
     sourceReleasePublicationId: releasePublicationIdSchema,
     workflowRunId: publicationWorkflowRunIdSchema,
@@ -44,7 +44,7 @@ export const blobCleanupWorkflowRunDataSchemaV1 = z.discriminatedUnion('status',
     registeredAt: z.iso.datetime({ offset: true }),
     terminalAt: z.null(),
   }),
-  z.strictObject({
+  z.object({
     cleanupBatchId: blobCleanupBatchIdSchema,
     sourceReleasePublicationId: releasePublicationIdSchema,
     workflowRunId: publicationWorkflowRunIdSchema,
@@ -68,7 +68,7 @@ export const blobCleanupWorkflowRunDataSchemaV1 = z.discriminatedUnion('status',
 export const blobCleanupWorkflowRunEnvelopeSchemaV1 = createEnvelopeSchema(
   BlobCleanupWorkflowRunSchemaVersion,
   blobCleanupWorkflowRunDataSchemaV1,
-).strict();
+);
 
 export const blobCleanupWorkflowRunCodec = createVersionedEnvelopeCodec({
   schemaVersion: BlobCleanupWorkflowRunSchemaVersion,
@@ -110,35 +110,35 @@ const blobCleanupBatchIdentityShapeV1 = {
 } as const;
 
 export const blobCleanupBatchDataSchemaV1 = z.discriminatedUnion('status', [
-  z.strictObject({
+  z.object({
     ...blobCleanupBatchIdentityShapeV1,
     status: z.literal('waiting_for_workflows'),
     startedAt: z.null(),
     finishedAt: z.null(),
     failure: z.null(),
   }),
-  z.strictObject({
+  z.object({
     ...blobCleanupBatchIdentityShapeV1,
     status: z.literal('pending'),
     startedAt: z.null(),
     finishedAt: z.null(),
     failure: z.null(),
   }),
-  z.strictObject({
+  z.object({
     ...blobCleanupBatchIdentityShapeV1,
     status: z.literal('running'),
     startedAt: z.iso.datetime({ offset: true }),
     finishedAt: z.null(),
     failure: z.null(),
   }),
-  z.strictObject({
+  z.object({
     ...blobCleanupBatchIdentityShapeV1,
     status: z.literal('failed'),
     startedAt: z.iso.datetime({ offset: true }),
     finishedAt: z.iso.datetime({ offset: true }),
     failure: publicationFailureEnvelopeSchemaV1,
   }),
-  z.strictObject({
+  z.object({
     ...blobCleanupBatchIdentityShapeV1,
     status: z.literal('succeeded'),
     startedAt: z.iso.datetime({ offset: true }),
@@ -227,7 +227,7 @@ export const blobCleanupBatchDataSchemaV1 = z.discriminatedUnion('status', [
 export const blobCleanupBatchEnvelopeSchemaV1 = createEnvelopeSchema(
   BlobCleanupBatchSchemaVersion,
   blobCleanupBatchDataSchemaV1,
-).strict();
+);
 
 export const blobCleanupBatchCodec = createVersionedEnvelopeCodec({
   schemaVersion: BlobCleanupBatchSchemaVersion,
@@ -264,28 +264,28 @@ const blobCleanupItemIdentityShapeV1 = {
 } as const;
 
 export const blobCleanupItemDataSchemaV1 = z.discriminatedUnion('status', [
-  z.strictObject({
+  z.object({
     ...blobCleanupItemIdentityShapeV1,
     status: z.literal('pending'),
     nextAttemptAt: z.iso.datetime({ offset: true }).nullable(),
     deletedAt: z.null(),
     failure: z.null(),
   }),
-  z.strictObject({
+  z.object({
     ...blobCleanupItemIdentityShapeV1,
     status: z.literal('deleting'),
     nextAttemptAt: z.null(),
     deletedAt: z.null(),
     failure: z.null(),
   }),
-  z.strictObject({
+  z.object({
     ...blobCleanupItemIdentityShapeV1,
     status: z.literal('failed'),
     nextAttemptAt: z.iso.datetime({ offset: true }).nullable(),
     deletedAt: z.null(),
     failure: publicationFailureEnvelopeSchemaV1,
   }),
-  z.strictObject({
+  z.object({
     ...blobCleanupItemIdentityShapeV1,
     status: z.literal('deleted'),
     nextAttemptAt: z.null(),
@@ -385,7 +385,7 @@ export const blobCleanupItemDataSchemaV1 = z.discriminatedUnion('status', [
 export const blobCleanupItemEnvelopeSchemaV1 = createEnvelopeSchema(
   BlobCleanupItemSchemaVersion,
   blobCleanupItemDataSchemaV1,
-).strict();
+);
 
 export const blobCleanupItemCodec = createVersionedEnvelopeCodec({
   schemaVersion: BlobCleanupItemSchemaVersion,

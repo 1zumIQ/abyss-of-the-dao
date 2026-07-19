@@ -1,5 +1,8 @@
 export {
+  CARD_COMPONENT_DESCRIPTION_MAX_LENGTH,
+  CARD_COMPONENT_DISPLAY_NAME_MAX_LENGTH,
   CARD_MANIFEST_SCHEMA_VERSION,
+  CARD_SOURCE_NAME_MAX_LENGTH,
   DAOYUAN_CORE_COMPONENT_ID,
   builtinEntryIdSchema,
   cardComponentIdSchema,
@@ -29,6 +32,13 @@ export {
   type WorldbookSourceBindingV1,
 } from './contracts';
 export {
+  CardManifestCatalogIntegrityError,
+  cardManifestExternalNodeInventorySchemaV1,
+  cardManifestExternalNodeSchemaV1,
+  validateCardManifestCatalogIntegrity,
+  type CardManifestExternalNodeV1,
+} from './catalog-integrity';
+export {
   canonicalizeCardManifest,
   computeCardManifestHash,
 } from './hash';
@@ -38,13 +48,37 @@ export {
   UnsupportedCardCoreVersionError,
   createPublishedCardManifestLoader,
   type PublishedCardManifestLoader,
+  type PublishedCardManifestLoaderOptions,
   type PublishedCardManifestSnapshot,
+  type PublishedCardManifestExternalNodeInventories,
   type PublishedCardManifestSource,
   type PublishedCardManifestSources,
 } from './loader';
 export {
+  CARD_MANIFEST_PRESENTATION_SCHEMA_VERSION,
+  CARD_MANIFEST_SAFE_PREVIEW_LENGTH,
+  builtinEntryPresentationSchemaV1,
+  cardManifestPresentationCodec,
+  cardManifestPresentationDataSchemaV1,
+  cardManifestPresentationEnvelopeSchemaV1,
+  createSafeEntryPreview,
+  deriveBuiltinEntryManagementPath,
+  type BuiltinEntryPresentationV1,
+  type CardManifestPresentationDataV1,
+  type CardManifestPresentationEnvelopeV1,
+} from './presentation';
+export {
+  InvalidPublishedCardManifestPresentationError,
+  createPublishedCardManifestPresentationLoader,
+  type PublishedCardManifestPresentationLoader,
+  type PublishedCardManifestPresentationSnapshot,
+  type PublishedCardManifestPresentationSource,
+  type PublishedCardManifestPresentationSources,
+} from './presentation-loader';
+export {
   isPublishedCardCoreVersion,
   loadPublishedCardManifest,
+  loadPublishedCardManifestPresentationSnapshot,
   loadPublishedCardManifestSnapshot,
   publishedCardCoreVersions,
 } from './published';

@@ -12,11 +12,13 @@ import {
   characterEntrySchemaV1,
   dlcPackageSchemaV1,
   draftStylePathSchemaV1,
+  displayLabelSchema,
   entryIdSchema,
   labelSchema,
   normalizedTextSchema,
   modPackageSchemaV1,
   packageIdentitySchemaV1,
+  packageSummarySchema,
   regexEntrySchemaV1,
   semverRangeSchema,
   worldbookEntrySchemaV1,
@@ -46,7 +48,7 @@ const submissionEntrySchemaV1 = z.discriminatedUnion('type', [
 ]);
 
 const submissionAssetSchemaV1 = z.strictObject({
-  label: labelSchema,
+  label: displayLabelSchema,
   path: assetPathSchemaV1,
   blobId: blobIdSchema,
   source: validationAssetSourceSchemaV1,
@@ -131,9 +133,9 @@ export const submissionProjectionSourceSchemaV1 = z.strictObject({
   }
 });
 
-export const submissionContentDataSchemaV1 = z.strictObject({
+export const submissionContentDataSchemaV1 = z.object({
   package: packageIdentitySchemaV1,
-  summary: labelSchema,
+  summary: packageSummarySchema,
   dependencies: z.record(labelSchema, semverRangeSchema).refine(
     (relations) => Object.keys(relations).length > 0,
     { message: 'A submission must declare at least one dependency' },
@@ -156,7 +158,7 @@ export const submissionContentDataSchemaV1 = z.strictObject({
 export const submissionContentEnvelopeSchemaV1 = createEnvelopeSchema(
   SubmissionContentSchemaVersion,
   submissionContentDataSchemaV1,
-).strict();
+);
 
 export const submissionContentCodec = createVersionedEnvelopeCodec({
   schemaVersion: SubmissionContentSchemaVersion,

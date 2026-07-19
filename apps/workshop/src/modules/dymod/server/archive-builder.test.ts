@@ -4,6 +4,7 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
 } from '@/modules/assets/domain';
+import { WORKSHOP_PACKAGE_TITLE_MAX_LENGTH } from '@/modules/content/domain';
 import { DYMOD_MAX_ENTRY_DOCUMENT_BYTES } from '@/modules/dymod/domain';
 import type { TrustedCatalogSnapshotDataV1 } from '@/modules/resolution/domain';
 
@@ -211,7 +212,7 @@ describe('deterministic Dymod archive builder', () => {
     expect(sign).not.toHaveBeenCalled();
   });
 
-  it('checks the exact manifest byte limit before calling the signer', async () => {
+  it('rejects an oversized manifest title before calling the signer', async () => {
     const fixture = createDymodTestBuild();
     const sign = jest.fn(fixture.options.manifestSigner.sign);
     const invalidInput = {
@@ -220,7 +221,7 @@ describe('deterministic Dymod archive builder', () => {
         ...fixture.input.manifestPayloadSource,
         package: {
           ...fixture.packageIdentity,
-          displayName: 'x'.repeat(2 * 1024 * 1024),
+          displayName: 'x'.repeat(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH + 1),
         },
       },
     };
@@ -228,7 +229,7 @@ describe('deterministic Dymod archive builder', () => {
     await expect(buildDymodArchive(invalidInput, {
       ...fixture.options,
       manifestSigner: { keyId: fixture.options.manifestSigner.keyId, sign },
-    })).rejects.toMatchObject({ code: 'ARCHIVE_ENTRY_LIMIT_EXCEEDED' });
+    })).rejects.toMatchObject({ code: 'MANIFEST_INVALID' });
     expect(sign).not.toHaveBeenCalled();
   });
 

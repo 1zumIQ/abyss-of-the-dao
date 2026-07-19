@@ -63,7 +63,7 @@ export function analyzeSnapshotResourceReferences(
       findings.push(ruleFinding(
         'resource_findings_truncated',
         'Resource validation exceeded the bounded finding limit',
-        readmeLocator(),
+        finding.locator,
       ));
       truncated = true;
       complete = false;

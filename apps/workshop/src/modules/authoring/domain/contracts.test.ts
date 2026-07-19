@@ -1,5 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 
+import { WORKSHOP_PACKAGE_TITLE_MAX_LENGTH } from '@/modules/content/domain';
+
 import { createBlankAuthoringDraft } from './blank-draft';
 import {
   createNextVersionDraftCommandSchemaV1,
@@ -46,6 +48,20 @@ describe('authoring command contracts', () => {
     expect(createPackageDraftCommandSchemaV1.safeParse({
       schemaVersion: 2,
       data: { displayName: 'Snow', slug: 'snow' },
+    }).success).toBe(false);
+    expect(createPackageDraftCommandSchemaV1.safeParse({
+      schemaVersion: 1,
+      data: {
+        displayName: 'x'.repeat(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH),
+        slug: 'snow',
+      },
+    }).success).toBe(true);
+    expect(createPackageDraftCommandSchemaV1.safeParse({
+      schemaVersion: 1,
+      data: {
+        displayName: 'x'.repeat(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH + 1),
+        slug: 'snow',
+      },
     }).success).toBe(false);
   });
 

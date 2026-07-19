@@ -428,9 +428,34 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       transaction,
       { schemaVersion: 1, data: { privateObjectId } },
     ));
+    expect(descriptor).toMatchObject({
+      blobId: `sha256:${descriptor.sha256}`,
+      sha256: expect.stringMatching(/^[0-9a-f]{64}$/u),
+    });
     await expect(service.openPreview(descriptor)).resolves.toMatchObject({
       metadata: { size: Number(ready.rows[0]!.actual) },
     });
+    const draftDescriptor = await inTransaction((transaction) => (
+      service.getDraftAssetPreviewDescriptor(actor, transaction, {
+        schemaVersion: 1,
+        data: { draftId, assetId: `asset_${assetId}` },
+      })
+    ));
+    expect(draftDescriptor).toMatchObject({
+      store: 'private',
+      blobId: descriptor.blobId,
+      sha256: descriptor.sha256,
+      byteLength: Number(ready.rows[0]!.actual),
+    });
+    await expect(service.openDraftAssetPreview(draftDescriptor)).resolves.toMatchObject({
+      metadata: { size: Number(ready.rows[0]!.actual) },
+    });
+    await expect(inTransaction((transaction) => (
+      service.getDraftAssetPreviewDescriptor(otherActor, transaction, {
+        schemaVersion: 1,
+        data: { draftId, assetId: `asset_${assetId}` },
+      })
+    ))).rejects.toMatchObject({ code: 'ASSET_NOT_FOUND' });
     await expect(inTransaction((transaction) => service.getPreviewDescriptor(
       { ...actor, status: 'banned' },
       transaction,

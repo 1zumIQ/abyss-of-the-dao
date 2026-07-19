@@ -8,6 +8,7 @@ import {
 import { WorkshopImageRequestProtocolError } from '@/modules/assets/server';
 import { WorkshopIdentityError } from '@/modules/identity/domain';
 import { WorkshopBlobProtocolError } from '@/platform/blob/server';
+import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import {
   WORKSHOP_API_JSON_MAX_BYTES,
   WORKSHOP_API_NO_STORE_HEADERS,
@@ -38,11 +39,11 @@ const workshopAssetHttpErrorCodeSchema = z.union([
 
 export const workshopAssetHttpErrorSchemaV1 = createEnvelopeSchema(
   WORKSHOP_ASSET_HTTP_SCHEMA_VERSION,
-  z.strictObject({
+  z.object({
     code: workshopAssetHttpErrorCodeSchema,
     message: z.string().min(1).max(256),
   }),
-).strict();
+);
 
 export type WorkshopAssetHttpErrorCode = z.infer<
   typeof workshopAssetHttpErrorCodeSchema
@@ -120,10 +121,10 @@ export function workshopAssetError(
   const message = workshopImageErrorCodeSchema.safeParse(code).success
     ? imageErrorMessages[code as WorkshopImageErrorCode]
     : transportMessages[code as keyof typeof transportMessages];
-  return Response.json(workshopAssetHttpErrorSchemaV1.parse({
+  return workshopBrowserJsonResponse(workshopAssetHttpErrorSchemaV1, {
     schemaVersion: WORKSHOP_ASSET_HTTP_SCHEMA_VERSION,
     data: { code, message },
-  }), {
+  }, {
     status,
     headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
   });

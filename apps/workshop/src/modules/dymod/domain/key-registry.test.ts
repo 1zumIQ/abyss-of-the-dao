@@ -23,23 +23,24 @@ function createRegistry(): DymodPublicKeyRegistryDataV1 {
 }
 
 describe('dymod public key registry contract', () => {
-  it('round-trips a strict versioned trust registry', () => {
+  it('round-trips a versioned trust registry', () => {
     const registry = createRegistry();
     const encoded = dymodPublicKeyRegistryCodec.encode(registry);
     expect(encoded).toEqual({ schemaVersion: 1, data: registry });
     expect(dymodPublicKeyRegistryCodec.decode(encoded)).toEqual(encoded);
   });
 
-  it('rejects future versions, unknown fields, and empty registries', () => {
+  it('strips same-version additions and rejects future versions and empty registries', () => {
     const registry = createRegistry();
     expect(dymodPublicKeyRegistryCodec.safeDecode({
       schemaVersion: 2,
       data: registry,
     }).success).toBe(false);
-    expect(dymodPublicKeyRegistryCodec.safeDecode({
+    expect(dymodPublicKeyRegistryCodec.decode({
       schemaVersion: 1,
       data: { ...registry, arbitrary: true },
-    }).success).toBe(false);
+      arbitraryRoot: true,
+    })).toEqual({ schemaVersion: 1, data: registry });
     expect(dymodPublicKeyRegistryDataSchemaV1.safeParse({
       trustDomain: 'preview',
       keys: {},

@@ -1,5 +1,6 @@
 import {
   isPublishedCardCoreVersion,
+  loadPublishedCardManifestPresentationSnapshot,
   loadPublishedCardManifestSnapshot,
   publishedCardCoreVersions,
 } from '@daoyuan/catalog-data/workshop-card-manifests';
@@ -58,7 +59,10 @@ describe('published built-in CardManifests', () => {
   it.each(Object.entries(EXPECTED_PUBLICATIONS))(
     'loads immutable, full-coverage core %s with a locked manifest hash',
     async (coreVersion, expected) => {
-      const snapshot = await loadPublishedCardManifestSnapshot(coreVersion);
+      const [snapshot, presentationSnapshot] = await Promise.all([
+        loadPublishedCardManifestSnapshot(coreVersion),
+        loadPublishedCardManifestPresentationSnapshot(coreVersion),
+      ]);
       const rebuilt = buildReviewedCardManifestEnvelope(expected.catalogVersion);
 
       expect(snapshot.cardManifestHash).toBe(expected.cardManifestHash);
@@ -71,6 +75,20 @@ describe('published built-in CardManifests', () => {
       expect(snapshot.manifest).toEqual(rebuilt.data);
       expect(Object.isFrozen(snapshot.manifest)).toBe(true);
       expect(Object.isFrozen(snapshot.manifest.entries)).toBe(true);
+      expect(presentationSnapshot.cardManifestHash).toBe(expected.cardManifestHash);
+      expect(presentationSnapshot.presentation).toMatchObject({
+        coreVersion,
+        sourceContentHash: expected.sourceContentHash,
+      });
+      expect(presentationSnapshot.presentation.entries).toHaveLength(expected.entryCount);
+      expect(presentationSnapshot.presentation.entries.every((entry) => (
+        entry.managementPath.length > 0
+        && (entry.safePreview === null || entry.safePreview.length <= 280)
+      ))).toBe(true);
+      expect(presentationSnapshot.presentation.entries.some(
+        ({ safePreview }) => safePreview !== null,
+      )).toBe(true);
+      expect(Object.isFrozen(presentationSnapshot.presentation)).toBe(true);
     },
   );
 });

@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
@@ -11,10 +11,10 @@ import {
 } from '@/platform/blob';
 
 import {
-  frozenPublicationPlanDataSchemaV2,
-  publicationBuildPlanCodec,
+  requireExecutablePublicationBuildPlan,
   type PublicationObjectDescriptorV1,
 } from '@/modules/publication/domain';
+import { decodePersistedPublicationBuildPlan } from './canonical';
 import type {
   PublicationPlannedObjectInput,
   PublicationPlanningRead,
@@ -42,26 +42,19 @@ function sha256Canonical(value: unknown): string {
     .digest('hex');
 }
 
-function sameHash(left: string, right: string): boolean {
-  try {
-    return timingSafeEqual(Buffer.from(left, 'hex'), Buffer.from(right, 'hex'));
-  } catch {
-    return false;
-  }
-}
-
 /** Creates the complete immutable pathname inventory before the first write. */
 export function planPublicationObjects(
   input: PublicationPlanningRead,
   generateId: PublicationIdGenerator,
 ): PlannedPublicationInventory {
   try {
-    const plan = frozenPublicationPlanDataSchemaV2.parse(input.buildPlan);
-    const encodedPlan = publicationBuildPlanCodec.encode(plan);
-    if (!sameHash(sha256Canonical(encodedPlan), input.buildPlanHash)) {
-      throw new PublicationPlanningError();
-    }
-    const content = input.submissionContent;
+    const plan = requireExecutablePublicationBuildPlan(
+      decodePersistedPublicationBuildPlan(
+        input.buildPlan.envelope,
+        input.buildPlan.hash,
+      ).data,
+    );
+    const content = input.submissionContent.data;
     const lineage = plan.sourceLineage;
     if (
       content.package.id !== lineage.packageId
@@ -129,7 +122,7 @@ export function planPublicationObjects(
       objectInventoryHash: sha256Canonical({
         schemaVersion: 1,
         releasePublicationId: lineage.releasePublicationId,
-        buildPlanHash: input.buildPlanHash,
+        buildPlanHash: input.buildPlan.hash,
         objects: objects.map(({ ordinal, pathname, object }) => ({
           ordinal,
           pathname,

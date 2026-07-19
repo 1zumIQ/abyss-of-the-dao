@@ -1,12 +1,17 @@
 import { describe, expect, it, jest } from '@jest/globals';
 
+import { WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES } from '@/modules/assets/domain';
 import { WorkshopIdentityError } from '@/modules/identity/domain';
 import {
   WorkshopReviewError,
-  type ReviewDecisionReadModelV1,
-  type ReviewDiffDataV1,
-  type ReviewQueueReadModelV1,
+  type ReviewDecisionTransportV1,
+  type ReviewDiffMetadataTransportV1,
+  type ReviewQueueTransportV1,
 } from '@/modules/review/domain';
+import {
+  projectAuthorRejectedRevisionTransport,
+  projectAuthorSubmissionRejectionTransport,
+} from '@/modules/review/server';
 import { WORKSHOP_API_JSON_MAX_BYTES } from '@/app/workshop/api/_lib/http';
 
 import {
@@ -29,12 +34,18 @@ const ids = {
   revisionWorkItemId: '01890d57-02d8-7cc1-98a1-123456789a0b',
   draftId: '01890d57-02d8-7cc1-98a1-123456789a0c',
   assetId: 'asset_01890d57-02d8-7cc1-98a1-123456789a0d',
+  entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789a0e',
 };
 const hash = 'a'.repeat(64);
+const mutationToken = `review_cas_v1_${'c'.repeat(43)}`;
 const publisherId = `pub_v1_${'b'.repeat(32)}`;
 const packageName = `${publisherId}.snow`;
 const packageId = `mod:${packageName}`;
-const environment = Object.freeze({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' });
+const publicSiteOrigin = 'https://daoyuan.example';
+const environment = Object.freeze({
+  DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+  PUBLIC_SITE_ORIGIN: publicSiteOrigin,
+});
 const queuePath = '/workshop/api/review/submissions';
 const submissionPath = `${queuePath}/${ids.submissionId}`;
 const claimPath = `${submissionPath}/claim`;
@@ -60,19 +71,31 @@ const lineage = {
 };
 
 const claim = {
-  claimId: ids.claimId,
-  claimedByProfileId: ids.profileId,
-  claimGeneration: 1,
-  claimedAt: '2026-07-19T00:00:00.000Z',
+  claimed: true,
   expiresAt: '2026-07-19T00:05:00.000Z',
+  ownedByViewer: true,
+  releaseToken: {
+    claimId: ids.claimId,
+    claimGeneration: 1,
+  },
 };
 
-const queue: ReviewQueueReadModelV1 = {
+const unclaimed = {
+  claimed: false,
+  expiresAt: null,
+  ownedByViewer: false,
+  releaseToken: null,
+} as const;
+
+const queue: ReviewQueueTransportV1 = {
+  allowedPackageTypes: ['mod', 'dlc'],
   items: [{
-    ...lineage,
+    submissionId: ids.submissionId,
+    packageId,
+    version: '1.0.0',
     packageType: 'mod',
     displayName: 'Snow',
-    ownerProfileId: ids.profileId,
+    owner: { kind: 'community', publisherId },
     submittedAt: '2026-07-19T00:00:00.000Z',
     advisoryClaim: claim,
   }],
@@ -82,7 +105,7 @@ const queue: ReviewQueueReadModelV1 = {
   },
 };
 
-const diff: ReviewDiffDataV1 = {
+const diff: ReviewDiffMetadataTransportV1 = {
   isInitialRelease: true,
   baselinePackage: null,
   currentPackage: {
@@ -93,12 +116,6 @@ const diff: ReviewDiffDataV1 = {
     displayName: 'Snow',
     publisherId,
   },
-  packageChanges: [],
-  relationChanges: [],
-  entryChanges: [],
-  assetChanges: [],
-  readmeChange: null,
-  styleChanges: [],
   summary: {
     packageFieldChanges: 0,
     relationChanges: 0,
@@ -108,12 +125,8 @@ const diff: ReviewDiffDataV1 = {
   },
 };
 
-const decision: ReviewDecisionReadModelV1 = {
-  decisionId: ids.decisionId,
-  ...lineage,
-  reviewerProfileId: ids.profileId,
-  reviewerEffectiveRole: 'moderator',
-  detailsHash: hash,
+const decision: ReviewDecisionTransportV1 = {
+  reviewer: { role: 'moderator', label: '审核员' },
   decidedAt: '2026-07-19T00:10:00.000Z',
   outcome: 'approved',
   note: null,
@@ -145,6 +158,8 @@ function jsonRequest(
     method,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
+      Origin: publicSiteOrigin,
+      'Sec-Fetch-Site': 'same-origin',
       ...headers,
     },
     body: JSON.stringify(body),
@@ -176,6 +191,9 @@ function serviceWith(
   return {
     listQueue: unexpected,
     getSubmission: unexpected,
+    getSubmissionReadme: unexpected,
+    getSubmissionEntry: unexpected,
+    getSubmissionStyle: unexpected,
     acquireClaim: unexpected,
     releaseClaim: unexpected,
     decide: unexpected,
@@ -204,7 +222,7 @@ describe('Workshop review HTTP handlers', () => {
     const rejectedParams = Promise.reject(new Error('must not be observed'));
     const bodyRequest = jsonRequest(claimPath, {
       schemaVersion: 1,
-      data: { submissionId: ids.submissionId, expectedSnapshotHash: hash },
+      data: { submissionId: ids.submissionId, mutationToken },
     });
 
     const response = await handlers.acquireClaim(bodyRequest, rejectedParams);
@@ -213,6 +231,53 @@ describe('Workshop review HTTP handlers', () => {
     expect(bodyRequest.bodyUsed).toBe(false);
     expect(getRequestService).not.toHaveBeenCalled();
     expectPrivateResponse(response);
+    await rejectedParams.catch(() => undefined);
+  });
+
+  it('checks mutation configuration before params, bodies, or lazy services', async () => {
+    const getRequestService = jest.fn<() => WorkshopReviewRouteService>();
+    const handlers = createWorkshopReviewHttpHandlers({
+      getRequestService,
+      environment: {
+        DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+        PUBLIC_SITE_ORIGIN: 'not-an-origin',
+      },
+    });
+    const rejectedParams = Promise.reject(new Error('must not be observed'));
+    const bodyRequest = jsonRequest(claimPath, {
+      schemaVersion: 1,
+      data: { submissionId: ids.submissionId, mutationToken },
+    });
+
+    const response = await handlers.acquireClaim(bodyRequest, rejectedParams);
+
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({
+      data: { code: 'SERVICE_UNAVAILABLE' },
+    });
+    expect(bodyRequest.bodyUsed).toBe(false);
+    expect(getRequestService).not.toHaveBeenCalled();
+    await rejectedParams.catch(() => undefined);
+  });
+
+  it.each([
+    ['cross-origin Origin', { Origin: 'https://other.example' }],
+    ['cross-site fetch metadata', { 'Sec-Fetch-Site': 'cross-site' }],
+  ])('rejects %s before mutation params and body parsing', async (_label, headers) => {
+    const getRequestService = jest.fn<() => WorkshopReviewRouteService>();
+    const handlers = createWorkshopReviewHttpHandlers({ getRequestService, environment });
+    const rejectedParams = Promise.reject(new Error('must not be observed'));
+    const bodyRequest = jsonRequest(claimPath, {
+      schemaVersion: 1,
+      data: { submissionId: ids.submissionId, mutationToken },
+    }, 'POST', headers);
+
+    const response = await handlers.acquireClaim(bodyRequest, rejectedParams);
+
+    expect(response.status).toBe(403);
+    await expect(response.json()).resolves.toMatchObject({ data: { code: 'FORBIDDEN' } });
+    expect(bodyRequest.bodyUsed).toBe(false);
+    expect(getRequestService).not.toHaveBeenCalled();
     await rejectedParams.catch(() => undefined);
   });
 
@@ -237,8 +302,12 @@ describe('Workshop review HTTP handlers', () => {
       },
       environment,
     );
-    await expect(response.json()).resolves.toEqual({ schemaVersion: 1, data: queue });
+    const body = await response.json();
+    expect(body).toEqual({ schemaVersion: 1, data: queue });
+    expect(JSON.stringify(body)).not.toContain('profileId');
     expectPrivateResponse(response);
+    expect(response.headers.get('content-length'))
+      .toBe(String(Buffer.byteLength(JSON.stringify(body), 'utf8')));
   });
 
   it.each([
@@ -306,6 +375,97 @@ describe('Workshop review HTTP handlers', () => {
     expect(getRequestService).not.toHaveBeenCalled();
   });
 
+  it('serves full reviewer sources only through exact no-store raw endpoints', async () => {
+    const readme = `Intro\n\n${'界'.repeat(699_000)}`;
+    const entry = {
+      entryId: ids.entryId,
+      type: 'worldbook' as const,
+      content: { text: '<script>&'.repeat(100_000) },
+    };
+    const style = `/* ${'<>&'.repeat(170_000)} */`;
+    const getSubmissionReadme = jest.fn<
+      WorkshopReviewRouteService['getSubmissionReadme']
+    >(async () => readme);
+    const getSubmissionEntry = jest.fn<
+      WorkshopReviewRouteService['getSubmissionEntry']
+    >(async () => entry);
+    const getSubmissionStyle = jest.fn<
+      WorkshopReviewRouteService['getSubmissionStyle']
+    >(async () => style);
+    const handlers = createWorkshopReviewHttpHandlers({
+      getRequestService: () => serviceWith({
+        getSubmissionReadme,
+        getSubmissionEntry,
+        getSubmissionStyle,
+      }),
+      environment,
+    });
+
+    const readmeResponse = await handlers.getSubmissionReadme(
+      request(`${submissionPath}/readme`),
+      submissionParameters(),
+    );
+    const readmeHead = await handlers.getSubmissionReadme(
+      request(`${submissionPath}/readme`, { method: 'HEAD' }),
+      submissionParameters(),
+    );
+    const entryResponse = await handlers.getSubmissionEntry(
+      request(`${submissionPath}/entries/${ids.entryId}`),
+      Promise.resolve({ submissionId: ids.submissionId, entryId: ids.entryId }),
+    );
+    const entryHead = await handlers.getSubmissionEntry(
+      request(`${submissionPath}/entries/${ids.entryId}`, { method: 'HEAD' }),
+      Promise.resolve({ submissionId: ids.submissionId, entryId: ids.entryId }),
+    );
+    const styleResponse = await handlers.getSubmissionStyle(
+      request(`${submissionPath}/styles/assets/theme.css`),
+      Promise.resolve({
+        submissionId: ids.submissionId,
+        stylePath: ['assets', 'theme.css'],
+      }),
+    );
+    const styleHead = await handlers.getSubmissionStyle(
+      request(`${submissionPath}/styles/assets/theme.css`, { method: 'HEAD' }),
+      Promise.resolve({
+        submissionId: ids.submissionId,
+        stylePath: ['assets', 'theme.css'],
+      }),
+    );
+
+    expect(await readmeResponse.text()).toBe(readme);
+    expect(readmeResponse.headers.get('content-type')).toBe('text/markdown; charset=utf-8');
+    expect(readmeResponse.headers.get('content-length'))
+      .toBe(String(Buffer.byteLength(readme, 'utf8')));
+    expect(await readmeHead.text()).toBe('');
+    expect(readmeHead.headers.get('content-length'))
+      .toBe(String(Buffer.byteLength(readme, 'utf8')));
+
+    const expectedEntry = JSON.stringify({ schemaVersion: 1, data: entry });
+    expect(await entryResponse.text()).toBe(expectedEntry);
+    expect(entryResponse.headers.get('content-length'))
+      .toBe(String(Buffer.byteLength(expectedEntry, 'utf8')));
+    expect(entryResponse.headers.get('content-disposition'))
+      .toBe(`inline; filename="${ids.entryId}.json"`);
+    expect(await entryHead.text()).toBe('');
+    expect(entryHead.headers.get('content-length'))
+      .toBe(String(Buffer.byteLength(expectedEntry, 'utf8')));
+    expect(entryHead.headers.get('content-type'))
+      .toBe('application/json; charset=utf-8');
+    expect(entryHead.headers.get('content-disposition'))
+      .toBe(`inline; filename="${ids.entryId}.json"`);
+
+    expect(await styleResponse.text()).toBe(style);
+    expect(styleResponse.headers.get('content-type')).toBe('text/plain; charset=utf-8');
+    expect(styleResponse.headers.get('content-length'))
+      .toBe(String(Buffer.byteLength(style, 'utf8')));
+    expect(await styleHead.text()).toBe('');
+    expect(styleHead.headers.get('content-length'))
+      .toBe(String(Buffer.byteLength(style, 'utf8')));
+    expectPrivateResponse(readmeResponse);
+    expectPrivateResponse(entryResponse);
+    expectPrivateResponse(styleResponse);
+  });
+
   it.each([true, false])('returns claim acquisition %s with create/replay status', async (changed) => {
     const acquireClaim = jest.fn<WorkshopReviewRouteService['acquireClaim']>(async () => ({
       value: { submissionId: ids.submissionId, advisoryClaim: claim },
@@ -317,7 +477,7 @@ describe('Workshop review HTTP handlers', () => {
     });
     const command = {
       schemaVersion: 1 as const,
-      data: { submissionId: ids.submissionId, expectedSnapshotHash: hash },
+      data: { submissionId: ids.submissionId, mutationToken },
     };
 
     const response = await handlers.acquireClaim(
@@ -331,15 +491,17 @@ describe('Workshop review HTTP handlers', () => {
       command,
       environment,
     );
-    await expect(response.json()).resolves.toEqual({
+    const body = await response.json();
+    expect(body).toEqual({
       schemaVersion: 1,
       data: { submissionId: ids.submissionId, advisoryClaim: claim },
     });
+    expect(JSON.stringify(body)).not.toContain('profileId');
   });
 
   it('releases the exact advisory claim with a bounded versioned DELETE body', async () => {
     const releaseClaim = jest.fn<WorkshopReviewRouteService['releaseClaim']>(async () => ({
-      value: { submissionId: ids.submissionId, advisoryClaim: null },
+      value: { submissionId: ids.submissionId, advisoryClaim: unclaimed },
       changed: true,
     }));
     const handlers = createWorkshopReviewHttpHandlers({
@@ -364,12 +526,52 @@ describe('Workshop review HTTP handlers', () => {
     expect(releaseClaim).toHaveBeenCalledWith(expect.any(Request), command, environment);
   });
 
+  it('rejects a forged release token and preserves a stale-token CAS conflict', async () => {
+    const releaseClaim = jest.fn<WorkshopReviewRouteService['releaseClaim']>(async () => {
+      throw new WorkshopReviewError(
+        'REVIEW_CLAIM_CONFLICT',
+        'private current claim generation',
+      );
+    });
+    const handlers = createWorkshopReviewHttpHandlers({
+      getRequestService: () => serviceWith({ releaseClaim }),
+      environment,
+    });
+    const forged = await handlers.releaseClaim(
+      jsonRequest(claimPath, {
+        schemaVersion: 1,
+        data: {
+          submissionId: ids.submissionId,
+          claimId: 'forged-claim',
+          claimGeneration: 1,
+        },
+      }, 'DELETE'),
+      submissionParameters(),
+    );
+    const stale = await handlers.releaseClaim(
+      jsonRequest(claimPath, {
+        schemaVersion: 1,
+        data: {
+          submissionId: ids.submissionId,
+          claimId: ids.claimId,
+          claimGeneration: 1,
+        },
+      }, 'DELETE'),
+      submissionParameters(),
+    );
+
+    expect(forged.status).toBe(400);
+    expect(stale.status).toBe(409);
+    await expect(stale.text()).resolves.not.toContain('current claim generation');
+    expect(releaseClaim).toHaveBeenCalledTimes(1);
+  });
+
   it('rejects mutation queries, path/body mismatches, media types, encodings, and size', async () => {
     const getRequestService = jest.fn<() => WorkshopReviewRouteService>();
     const handlers = createWorkshopReviewHttpHandlers({ getRequestService, environment });
     const command = {
       schemaVersion: 1 as const,
-      data: { submissionId: ids.otherSubmissionId, expectedSnapshotHash: hash },
+      data: { submissionId: ids.otherSubmissionId, mutationToken },
     };
     const query = await handlers.acquireClaim(
       jsonRequest(`${claimPath}?force=true`, command),
@@ -380,7 +582,14 @@ describe('Workshop review HTTP handlers', () => {
       submissionParameters(),
     );
     const media = await handlers.acquireClaim(
-      request(claimPath, { method: 'POST', body: '{}' }),
+      request(claimPath, {
+        method: 'POST',
+        headers: {
+          Origin: publicSiteOrigin,
+          'Sec-Fetch-Site': 'same-origin',
+        },
+        body: '{}',
+      }),
       submissionParameters(),
     );
     const encoding = await handlers.acquireClaim(
@@ -416,7 +625,7 @@ describe('Workshop review HTTP handlers', () => {
       schemaVersion: 1 as const,
       data: {
         submissionId: ids.submissionId,
-        expectedSnapshotHash: hash,
+        mutationToken,
         note: null,
       },
     };
@@ -428,21 +637,19 @@ describe('Workshop review HTTP handlers', () => {
 
     expect(response.status).toBe(changed ? 201 : 200);
     expect(decide).toHaveBeenCalledWith(expect.any(Request), command, environment);
-    await expect(response.json()).resolves.toEqual({ schemaVersion: 1, data: decision });
+    const body = await response.json();
+    expect(body).toEqual({ schemaVersion: 1, data: decision });
+    expect(JSON.stringify(body)).not.toContain('profileId');
   });
 
-  it('accepts the strict rejection branch and rejects ambiguous decision bodies', async () => {
+  it('normalizes additive decision fields within the selected rejection branch', async () => {
     const decide = jest.fn<WorkshopReviewRouteService['decide']>(async () => ({
       value: {
-        decisionId: ids.decisionId,
-        ...lineage,
-        reviewerProfileId: ids.profileId,
-        reviewerEffectiveRole: 'moderator' as const,
-        detailsHash: hash,
+        reviewer: { role: 'moderator' as const, label: '审核员' as const },
         decidedAt: '2026-07-19T00:10:00.000Z',
         outcome: 'rejected' as const,
         reason: 'Needs revision.',
-        feedback: [],
+        feedbackCount: 0,
       },
       changed: true,
     }));
@@ -454,7 +661,7 @@ describe('Workshop review HTTP handlers', () => {
       schemaVersion: 1 as const,
       data: {
         submissionId: ids.submissionId,
-        expectedSnapshotHash: hash,
+        mutationToken,
         reason: 'Needs revision.',
         feedback: [],
       },
@@ -463,7 +670,7 @@ describe('Workshop review HTTP handlers', () => {
       jsonRequest(decisionPath, rejection),
       submissionParameters(),
     );
-    const ambiguous = await handlers.decide(
+    const additive = await handlers.decide(
       jsonRequest(decisionPath, {
         ...rejection,
         data: { ...rejection.data, note: null },
@@ -472,8 +679,9 @@ describe('Workshop review HTTP handlers', () => {
     );
 
     expect(accepted.status).toBe(201);
-    expect(ambiguous.status).toBe(400);
-    expect(decide).toHaveBeenCalledTimes(1);
+    expect(additive.status).toBe(201);
+    expect(decide).toHaveBeenCalledTimes(2);
+    expect(decide.mock.calls[1]?.[1]).toEqual(rejection);
   });
 
   it('serves the same strict diff projection to an authorized author or reviewer', async () => {
@@ -496,8 +704,9 @@ describe('Workshop review HTTP handlers', () => {
   });
 
   it('returns an owner-safe rejection projection including an empty-feedback reason', async () => {
+    const safeRejection = projectAuthorSubmissionRejectionTransport(rejection);
     const getRejection = jest.fn<WorkshopReviewRouteService['getRejection']>(
-      async () => rejection,
+      async () => safeRejection,
     );
     const handlers = createWorkshopReviewHttpHandlers({
       getRequestService: () => serviceWith({ getRejection }),
@@ -515,10 +724,15 @@ describe('Workshop review HTTP handlers', () => {
       { schemaVersion: 1, data: { submissionId: ids.submissionId } },
       environment,
     );
-    await expect(response.json()).resolves.toEqual({
+    const body = await response.json();
+    expect(body).toEqual({
       schemaVersion: 1,
-      data: rejection,
+      data: safeRejection,
     });
+    const serialized = JSON.stringify(body);
+    expect(serialized).not.toContain('snapshotHash');
+    expect(serialized).not.toContain('packageRecordId');
+    expect(serialized).not.toContain('workItemId');
     expectPrivateResponse(response);
   });
 
@@ -535,14 +749,21 @@ describe('Workshop review HTTP handlers', () => {
     };
     const createRejectedRevision = jest.fn<
       WorkshopReviewRouteService['createRejectedRevision']
-    >(async () => ({ value: revision, changed }));
+    >(async () => ({
+      value: projectAuthorRejectedRevisionTransport(revision),
+      changed,
+    }));
     const handlers = createWorkshopReviewHttpHandlers({
       getRequestService: () => serviceWith({ createRejectedRevision }),
       environment,
     });
     const command = {
       schemaVersion: 1 as const,
-      data: { submissionId: ids.submissionId, expectedSnapshotHash: hash },
+      data: {
+        submissionId: ids.submissionId,
+        revisionCasToken: projectAuthorSubmissionRejectionTransport(rejection)
+          .revisionCasToken,
+      },
     };
 
     const response = await handlers.createRejectedRevision(
@@ -551,15 +772,35 @@ describe('Workshop review HTTP handlers', () => {
     );
 
     expect(response.status).toBe(changed ? 201 : 200);
-    await expect(response.json()).resolves.toEqual({ schemaVersion: 1, data: revision });
+    await expect(response.json()).resolves.toEqual({
+      schemaVersion: 1,
+      data: { draftId: revision.draftId },
+    });
   });
 
-  it('returns only verified preview bytes and security metadata', async () => {
-    const bytes = new Uint8Array([0x52, 0x49, 0x46, 0x46]);
+  it('streams a legal 8 MiB preview without materializing it in the HTTP handler', async () => {
+    const chunk = new Uint8Array(64 * 1024);
+    let remaining = WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
+    let pullCount = 0;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pullCount += 1;
+        if (remaining === 0) {
+          controller.close();
+          return;
+        }
+        const size = Math.min(chunk.byteLength, remaining);
+        controller.enqueue(size === chunk.byteLength ? chunk : chunk.subarray(0, size));
+        remaining -= size;
+      },
+    }, { highWaterMark: 0 });
     const getAssetPreview = jest.fn<WorkshopReviewRouteService['getAssetPreview']>(
       async () => ({
-        bytes,
-        metadata: { size: bytes.byteLength, etag: 'verified-etag', contentType: 'image/webp' },
+        stream,
+        metadata: {
+          size: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+          contentType: 'image/webp',
+        },
       }),
     );
     const handlers = createWorkshopReviewHttpHandlers({
@@ -582,19 +823,36 @@ describe('Workshop review HTTP handlers', () => {
       environment,
     );
     expect(response.headers.get('content-type')).toBe('image/webp');
-    expect(response.headers.get('content-length')).toBe(String(bytes.byteLength));
-    expect(response.headers.get('etag')).toBe('"verified-etag"');
+    expect(response.headers.get('content-length'))
+      .toBe(String(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES));
+    expect(response.headers.get('etag')).toBeNull();
     expect(response.headers.get('content-security-policy')).toBe("default-src 'none'; sandbox");
     expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin');
     expectPrivateResponse(response);
-    await expect(response.arrayBuffer()).resolves.toEqual(bytes.buffer);
+    expect(pullCount).toBe(0);
+    const reader = response.body?.getReader();
+    expect(reader).toBeDefined();
+    const first = await reader?.read();
+    expect(first?.value).toBe(chunk);
+    expect(pullCount).toBe(1);
+    await reader?.cancel();
   });
 
-  it('fails closed when preview metadata does not match bytes', async () => {
+  it('fails closed and cancels a stream with invalid preview metadata', async () => {
+    let canceled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      cancel() {
+        canceled = true;
+      },
+    }, { highWaterMark: 0 });
     const getAssetPreview = jest.fn<WorkshopReviewRouteService['getAssetPreview']>(
       async () => ({
-        bytes: new Uint8Array([1, 2, 3]),
-        metadata: { size: 2, etag: 'private-pathname', contentType: 'image/webp' },
+        stream,
+        metadata: {
+          size: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES + 1,
+          contentType: 'image/webp',
+          privatePathname: 'private-pathname',
+        },
       }),
     );
     const handlers = createWorkshopReviewHttpHandlers({
@@ -610,6 +868,7 @@ describe('Workshop review HTTP handlers', () => {
 
     expect(response.status).toBe(503);
     expect(text).not.toContain('private-pathname');
+    expect(canceled).toBe(true);
     expectPrivateResponse(response);
   });
 
@@ -620,6 +879,7 @@ describe('Workshop review HTTP handlers', () => {
     ['SUBMISSION_SNAPSHOT_CONFLICT', 409],
     ['REVIEW_FORBIDDEN', 403],
     ['REVIEW_DEPENDENCY_INVALID', 422],
+    ['REVIEW_FEEDBACK_LOCATOR_INVALID', 422],
     ['REVIEW_REVISION_CONFLICT', 409],
     ['REVIEW_CLAIM_CONFLICT', 409],
     ['REVIEW_DATA_INTEGRITY_FAILED', 503],
@@ -660,7 +920,7 @@ describe('Workshop review HTTP handlers', () => {
     }).getDiff(request(diffPath), submissionParameters());
     const malformed = await handlerFor(async () => ({
       ...diff,
-      summary: { ...diff.summary, assetChanges: 99 },
+      summary: { ...diff.summary, assetChanges: -1 },
     })).getDiff(request(diffPath), submissionParameters());
 
     expect(unauthenticated.status).toBe(401);
@@ -685,7 +945,7 @@ describe('Workshop review HTTP handlers', () => {
     const response = await handlers.acquireClaim(
       jsonRequest(claimPath, {
         schemaVersion: 1,
-        data: { submissionId: ids.submissionId, expectedSnapshotHash: hash },
+        data: { submissionId: ids.submissionId, mutationToken },
       }),
       submissionParameters(),
     );

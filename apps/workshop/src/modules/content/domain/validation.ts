@@ -143,12 +143,12 @@ const validationReportBaseShape = {
 } as const;
 
 export const validationReportDataSchemaV1 = z.discriminatedUnion('status', [
-  z.strictObject({
+  z.object({
     ...validationReportBaseShape,
     status: z.literal('completed'),
     findings: z.array(validationFindingSchemaV1),
   }),
-  z.strictObject({
+  z.object({
     ...validationReportBaseShape,
     status: z.literal('failed'),
     failure: validationRunFailureSchemaV1,
@@ -158,7 +158,7 @@ export const validationReportDataSchemaV1 = z.discriminatedUnion('status', [
 export const validationReportEnvelopeSchemaV1 = createEnvelopeSchema(
   ValidationReportSchemaVersion,
   validationReportDataSchemaV1,
-).strict();
+);
 
 export const validationReportCodec = createVersionedEnvelopeCodec({
   schemaVersion: ValidationReportSchemaVersion,

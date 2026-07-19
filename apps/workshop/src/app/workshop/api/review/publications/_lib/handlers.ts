@@ -6,13 +6,14 @@ import {
   hasNoQueryParameters,
   parseWorkshopJson,
 } from '@/app/workshop/api/_lib/http';
+import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
+import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 
 import {
   WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
   getWorkshopPublicationStatusCommandSchemaV1,
   retryWorkshopPublicationCommandSchemaV1,
   workshopPublicationRetryMutationSchemaV1,
-  workshopPublicationStatusDataSchemaV1,
   workshopPublicationStatusResponseSchemaV1,
   type GetWorkshopPublicationStatusInputV1,
   type RetryWorkshopPublicationInputV1,
@@ -76,6 +77,19 @@ export function createWorkshopPublicationHttpHandlers(
       : workshopPublicationHttpError('NOT_FOUND');
   }
 
+  function assertMutationBoundary(request: Request): Response | null {
+    const result = evaluateWorkshopBrowserMutation(
+      request,
+      dependencies.environment,
+    );
+    if (result.ok) return null;
+    return workshopPublicationHttpError(
+      result.reason === 'CONFIGURATION_INVALID'
+        ? 'SERVICE_UNAVAILABLE'
+        : 'FORBIDDEN',
+    );
+  }
+
   async function getPublicationStatus(
     request: Request,
     params: Promise<DynamicParameters>,
@@ -93,17 +107,15 @@ export function createWorkshopPublicationHttpHandlers(
     }
 
     try {
-      const status = workshopPublicationStatusDataSchemaV1.parse(
-        await dependencies.getRequestService().getPublicationStatus(
-          request,
-          parameters,
-          dependencies.environment,
-        ),
+      const status = await dependencies.getRequestService().getPublicationStatus(
+        request,
+        parameters,
+        dependencies.environment,
       );
-      return Response.json(workshopPublicationStatusResponseSchemaV1.parse({
+      return workshopBrowserJsonResponse(workshopPublicationStatusResponseSchemaV1, {
         schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
         data: status,
-      }), { headers: WORKSHOP_PUBLICATION_NO_STORE_HEADERS });
+      }, { headers: WORKSHOP_PUBLICATION_NO_STORE_HEADERS });
     } catch (error) {
       return mapWorkshopPublicationHttpError(error);
     }
@@ -115,6 +127,8 @@ export function createWorkshopPublicationHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
+    const denied = assertMutationBoundary(request);
+    if (denied) return denied;
     const parameters = await readPublicationParameters(params);
     if (!parameters) return workshopPublicationHttpError('NOT_FOUND');
     if (request.method !== 'POST' || !hasNoQueryParameters(request)) {
@@ -137,10 +151,10 @@ export function createWorkshopPublicationHttpHandlers(
           dependencies.environment,
         ),
       );
-      return Response.json(workshopPublicationStatusResponseSchemaV1.parse({
+      return workshopBrowserJsonResponse(workshopPublicationStatusResponseSchemaV1, {
         schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
         data: result.value,
-      }), {
+      }, {
         status: result.changed ? 201 : 200,
         headers: WORKSHOP_PUBLICATION_NO_STORE_HEADERS,
       });

@@ -4,14 +4,25 @@ import { z } from 'zod';
 import { hasExplicitPrereleaseComparator } from '@/modules/content/domain';
 
 import {
+  dependencyDeclarationSchemaV1,
   packageIdSchemaV1,
   packageTypeSchemaV1,
+  packageNodeRefSchemaV1,
+  componentNodeRefSchemaV1,
   resolverRequestDataSchemaV1,
+  resolverIssueSchemaV1,
   trustedCatalogSnapshotDataSchemaV1,
   trustedPackageReleaseSchemaV1,
-  type ResolverIssueV1,
+  type ResolvedResponseDataV1,
+  type TrustedCardManifestV1,
   type TrustedCatalogSnapshotDataV1,
 } from './contracts';
+import {
+  analyzeSelectedDependencyGraph,
+  findSelectedDependencyPathToCore,
+  type SelectedDependencyDeclaration,
+  type SelectedResolutionNode,
+} from './graph';
 import { resolveWorkshopConfiguration } from './solver';
 
 const CANDIDATE_ARTIFACT_PLACEHOLDER = '0'.repeat(64);
@@ -95,22 +106,99 @@ export type PrePublicationPackageCandidateV1 = z.infer<
   typeof prePublicationPackageCandidateSchemaV1
 >;
 
-export type PrePublicationCandidateResolutionAttemptV1 =
-  | Readonly<{
-      coreVersion: string;
-      status: 'resolved';
-    }>
-  | Readonly<{
-      coreVersion: string;
-      status: 'failed';
-      issues: readonly ResolverIssueV1[];
-    }>;
+const safeSelectedNodeRefSchemaV1 = z.discriminatedUnion('kind', [
+  componentNodeRefSchemaV1.strict(),
+  packageNodeRefSchemaV1.strict(),
+]);
 
-export type PrePublicationCandidateResolutionV1 = Readonly<{
-  resolvable: boolean;
-  compatibleCoreVersions: readonly string[];
-  attempts: readonly PrePublicationCandidateResolutionAttemptV1[];
-}>;
+const safeDependencyDeclarationSchemaV1 = dependencyDeclarationSchemaV1.strict();
+
+export const prePublicationCandidateResolutionAttemptSchemaV1 = z.discriminatedUnion(
+  'status',
+  [
+    z.strictObject({
+      coreVersion: trustedPackageReleaseSchemaV1.shape.version,
+      status: z.literal('resolved'),
+      loadOrder: z.array(safeSelectedNodeRefSchemaV1).min(2),
+      dependencyDeclarations: z.array(safeDependencyDeclarationSchemaV1).min(1),
+      dependencyPath: z.array(safeDependencyDeclarationSchemaV1).min(1),
+    }),
+    z.strictObject({
+      coreVersion: trustedPackageReleaseSchemaV1.shape.version,
+      status: z.literal('failed'),
+      issues: z.array(resolverIssueSchemaV1).min(1),
+    }),
+  ],
+).superRefine((attempt, context) => {
+  if (attempt.status === 'resolved') {
+    const nodeIds = attempt.loadOrder.map(({ id }) => id);
+    if (new Set(nodeIds).size !== nodeIds.length) {
+      context.addIssue({
+        code: 'custom',
+        path: ['loadOrder'],
+        message: 'Resolved load-order nodes must be unique',
+      });
+    }
+    const nodePositions = new Map(nodeIds.map((id, index) => [id, index]));
+    for (const [index, declaration] of attempt.dependencyDeclarations.entries()) {
+      const declaredByPosition = nodePositions.get(declaration.declaredById);
+      const targetPosition = nodePositions.get(declaration.targetId);
+      if (
+        declaredByPosition === undefined
+        || targetPosition === undefined
+        || targetPosition >= declaredByPosition
+      ) {
+        context.addIssue({
+          code: 'custom',
+          path: ['dependencyDeclarations', index],
+          message: 'Resolved dependency edges must follow the selected load order',
+        });
+      }
+    }
+    for (const [index, declaration] of attempt.dependencyPath.entries()) {
+      const previous = attempt.dependencyPath[index - 1];
+      if (previous && previous.targetId !== declaration.declaredById) {
+        context.addIssue({
+          code: 'custom',
+          path: ['dependencyPath', index],
+          message: 'Resolved dependency path declarations must form one chain',
+        });
+      }
+      if (!attempt.dependencyDeclarations.some((candidate) => (
+        candidate.declaredById === declaration.declaredById
+        && candidate.targetId === declaration.targetId
+        && candidate.range === declaration.range
+      ))) {
+        context.addIssue({
+          code: 'custom',
+          path: ['dependencyPath', index],
+          message: 'Resolved dependency path must use an active dependency edge',
+        });
+      }
+    }
+    if (attempt.dependencyPath.at(-1)?.targetId !== 'daoyuan.core') {
+      context.addIssue({
+        code: 'custom',
+        path: ['dependencyPath'],
+        message: 'Resolved dependency path must terminate at daoyuan.core',
+      });
+    }
+  }
+});
+
+export const prePublicationCandidateResolutionSchemaV1 = z.strictObject({
+  resolvable: z.boolean(),
+  compatibleCoreVersions: z.array(trustedPackageReleaseSchemaV1.shape.version),
+  attempts: z.array(prePublicationCandidateResolutionAttemptSchemaV1).min(1),
+});
+
+export type PrePublicationCandidateResolutionAttemptV1 = z.infer<
+  typeof prePublicationCandidateResolutionAttemptSchemaV1
+>;
+
+export type PrePublicationCandidateResolutionV1 = z.infer<
+  typeof prePublicationCandidateResolutionSchemaV1
+>;
 
 function catalogWithCandidate(
   candidate: PrePublicationPackageCandidateV1,
@@ -134,6 +222,98 @@ function catalogWithCandidate(
         }],
       },
     ],
+  });
+}
+
+function selectedGraphNodes(
+  candidate: PrePublicationPackageCandidateV1,
+  catalog: TrustedCatalogSnapshotDataV1,
+  manifest: TrustedCardManifestV1,
+  response: ResolvedResponseDataV1,
+): readonly SelectedResolutionNode[] {
+  const components = new Map(manifest.components.map((component) => [component.id, component]));
+  const componentNodes = response.components
+    .filter(({ enabled }) => enabled)
+    .map((selected): SelectedResolutionNode => {
+      const component = components.get(selected.id);
+      if (!component || selected.effectiveVersion !== manifest.coreVersion) {
+        throw new TypeError('Resolved CardComponent is absent from its trusted manifest');
+      }
+      return {
+        id: component.id,
+        kind: 'component',
+        version: manifest.coreVersion,
+        dependencies: component.dependencies,
+        conflicts: component.conflicts,
+      };
+    });
+  const packageNodes = response.packages.map((selected): SelectedResolutionNode => {
+    const workshopPackage = catalog.packages.find(({ id }) => id === selected.id);
+    const release = workshopPackage?.releases.find((candidateRelease) => (
+      candidateRelease.version === selected.version
+      && candidateRelease.artifactSha256 === selected.artifactSha256
+    ));
+    if (
+      !workshopPackage
+      || workshopPackage.availability !== 'available'
+      || !release
+      || workshopPackage.type !== selected.type
+    ) {
+      throw new TypeError('Resolved package is absent from the trusted catalog selection');
+    }
+    return {
+      id: workshopPackage.id,
+      kind: workshopPackage.type,
+      version: release.version,
+      dependencies: release.dependencies,
+      conflicts: release.conflicts,
+    };
+  });
+  const nodes = [...componentNodes, ...packageNodes];
+  if (!nodes.some(({ id }) => id === candidate.id)) {
+    throw new TypeError('Resolved graph omitted the pre-publication candidate');
+  }
+  return nodes;
+}
+
+function safeDeclaration(
+  declaration: SelectedDependencyDeclaration,
+) {
+  return safeDependencyDeclarationSchemaV1.parse({
+    declaredById: declaration.dependentId,
+    targetId: declaration.dependencyId,
+    range: declaration.range,
+  });
+}
+
+function resolvedAttempt(
+  candidate: PrePublicationPackageCandidateV1,
+  catalog: TrustedCatalogSnapshotDataV1,
+  manifest: TrustedCardManifestV1,
+  response: ResolvedResponseDataV1,
+): PrePublicationCandidateResolutionAttemptV1 {
+  const nodes = selectedGraphNodes(candidate, catalog, manifest, response);
+  const analysis = analyzeSelectedDependencyGraph(nodes);
+  const dependencyPath = findSelectedDependencyPathToCore(nodes, candidate.id);
+  const analyzedLoadOrder = analysis.loadOrder;
+  const responseLoadOrderIds = response.loadOrder.map(({ id }) => id);
+  if (
+    analyzedLoadOrder === null
+    || dependencyPath === null
+    || analysis.missingDependencies.length > 0
+    || analysis.cycles.length > 0
+    || analysis.unreachableFromCore.length > 0
+    || analyzedLoadOrder.length !== responseLoadOrderIds.length
+    || analyzedLoadOrder.some((id, index) => id !== responseLoadOrderIds[index])
+  ) {
+    throw new TypeError('Resolved response and selected dependency graph disagree');
+  }
+  return prePublicationCandidateResolutionAttemptSchemaV1.parse({
+    coreVersion: manifest.coreVersion,
+    status: 'resolved',
+    loadOrder: response.loadOrder,
+    dependencyDeclarations: analysis.declarations.map(safeDeclaration),
+    dependencyPath: dependencyPath.map(safeDeclaration),
   });
 }
 
@@ -164,7 +344,7 @@ export function resolvePrePublicationCandidate(
       });
       const response = resolveWorkshopConfiguration(request, catalog);
       return response.status === 'resolved'
-        ? { coreVersion: manifest.coreVersion, status: 'resolved' }
+        ? resolvedAttempt(candidate, catalog, manifest, response)
         : {
             coreVersion: manifest.coreVersion,
             status: 'failed',
@@ -175,9 +355,9 @@ export function resolvePrePublicationCandidate(
     attempt.status === 'resolved' ? [attempt.coreVersion] : []
   ));
 
-  return {
+  return prePublicationCandidateResolutionSchemaV1.parse({
     resolvable: compatibleCoreVersions.length > 0,
     compatibleCoreVersions,
     attempts,
-  };
+  });
 }

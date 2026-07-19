@@ -212,6 +212,11 @@ describe('Drizzle Workshop RBAC persistence', () => {
   it('treats banned as a total gate while retaining role history', async () => {
     const { database, service } = await createHarness();
 
+    await service.grantRole({
+      actorProfileId: adminProfileId,
+      targetPublisherId: secondPublisherId,
+      role: 'admin',
+    });
     await expect(service.setProfileStatus({
       actorProfileId: adminProfileId,
       targetPublisherId: adminPublisherId,
@@ -225,8 +230,8 @@ describe('Drizzle Workshop RBAC persistence', () => {
       code: 'PROFILE_BANNED',
     } satisfies Partial<WorkshopIdentityError>);
 
-    expect(await countRows(database, 'workshop_role_grants')).toBe(1);
-    expect(await countRows(database, 'workshop_security_audit_events')).toBe(1);
+    expect(await countRows(database, 'workshop_role_grants')).toBe(2);
+    expect(await countRows(database, 'workshop_security_audit_events')).toBe(2);
   });
 
   it('keeps a target role active while the profile is banned and after restoration', async () => {
@@ -300,6 +305,11 @@ describe('Drizzle Workshop RBAC persistence', () => {
     const { database, service } = await createHarness({ withAdmin: false });
     await expect(service.bootstrapAdmin({ targetPublisherId: adminPublisherId }))
       .resolves.toMatchObject({ targetProfileId: adminProfileId });
+    await service.grantRole({
+      actorProfileId: adminProfileId,
+      targetPublisherId: secondPublisherId,
+      role: 'admin',
+    });
     await service.revokeRole({
       actorProfileId: adminProfileId,
       targetPublisherId: adminPublisherId,

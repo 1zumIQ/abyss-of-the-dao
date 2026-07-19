@@ -15,9 +15,12 @@ import { assetPathSchemaV1 } from './manifest';
 import {
   assetIdSchema,
   blobIdSchema,
+  displayTextSchema,
   entryIdSchema,
   labelSchema,
   normalizedTextSchema,
+  packageSummaryInputSchema,
+  packageTitleInputSchema,
   variantIdSchema,
 } from './primitives';
 
@@ -28,7 +31,7 @@ export const draftRegexEntrySchemaV1 = z.strictObject({
   substituteRegex: z.union([z.number().int(), normalizedTextSchema]),
   minDepth: z.union([z.number().int(), normalizedTextSchema, z.null()]),
   maxDepth: z.union([z.number().int(), normalizedTextSchema, z.null()]),
-  scriptName: normalizedTextSchema,
+  scriptName: displayTextSchema,
   findRegex: normalizedTextSchema,
   placement: z.array(regexPlacementSchemaV1),
 });
@@ -62,6 +65,7 @@ const draftWorldbookExtensionsSchemaV1 = z.strictObject({
 
 export const draftWorldbookEntrySchemaV1 = z.strictObject({
   ...worldbookEntrySchemaV1.shape,
+  comment: displayTextSchema,
   insertion_order: draftIntegerInputSchema,
   position: z.union([z.enum(['before_char', 'after_char']), z.literal('')]),
   extensions: draftWorldbookExtensionsSchemaV1,
@@ -69,13 +73,13 @@ export const draftWorldbookEntrySchemaV1 = z.strictObject({
 
 export const draftPortraitVariantSchemaV1 = z.strictObject({
   id: variantIdSchema,
-  label: normalizedTextSchema,
+  label: displayTextSchema,
   image: assetIdSchema.nullable(),
 });
 
 export const draftCharacterEntrySchemaV1 = z.strictObject({
   ...characterEntrySchemaV1.shape,
-  displayName: normalizedTextSchema,
+  displayName: displayTextSchema,
   worldbook: draftWorldbookEntrySchemaV1,
   portrait: assetIdSchema.nullable(),
   portraitVariants: z.array(draftPortraitVariantSchemaV1),
@@ -127,7 +131,7 @@ export const draftAssetSourceSchemaV1 = z.discriminatedUnion('kind', [
 ]);
 
 export const draftAssetSchemaV1 = z.strictObject({
-  label: normalizedTextSchema,
+  label: displayTextSchema,
   path: assetPathSchemaV1,
   blobId: blobIdSchema,
   source: draftAssetSourceSchemaV1,
@@ -175,10 +179,10 @@ function addUniqueIdentityIssue<Value extends string | number>(
   seen.add(value);
 }
 
-export const authoringDraftDataSchemaV1 = z.strictObject({
+export const authoringDraftDataSchemaV1 = z.object({
   version: normalizedTextSchema,
-  displayName: normalizedTextSchema,
-  summary: normalizedTextSchema,
+  displayName: packageTitleInputSchema,
+  summary: packageSummaryInputSchema,
   dependencies: z.record(labelSchema, normalizedTextSchema),
   conflicts: z.record(labelSchema, normalizedTextSchema),
   entries: z.record(entryIdSchema, draftEntrySchemaV1),
@@ -291,7 +295,7 @@ export const authoringDraftDataSchemaV1 = z.strictObject({
 export const authoringDraftEnvelopeSchemaV1 = createEnvelopeSchema(
   AuthoringDraftSchemaVersion,
   authoringDraftDataSchemaV1,
-).strict();
+);
 
 /**
  * V1 has no historic Workshop data to invent a migration for. The persisted

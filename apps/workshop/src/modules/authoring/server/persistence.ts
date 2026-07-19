@@ -12,9 +12,8 @@ import type {
   WorkshopAuthoringErrorCode,
 } from '@/modules/authoring/domain';
 import type { AuthoringDraftDataV1 } from '@/modules/content/domain';
+import type { EncodedAuthoringDraft } from '@/modules/content/server';
 import type { WorkshopActor } from '@/modules/identity/domain';
-
-import type { EncodedAuthoringDraft } from './draft-storage';
 
 export type PersistenceFailure = Readonly<{
   ok: false;

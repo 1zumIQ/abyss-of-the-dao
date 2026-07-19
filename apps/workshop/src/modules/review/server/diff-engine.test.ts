@@ -146,6 +146,11 @@ describe('Workshop deterministic review diff', () => {
       schemaVersion: 2,
       data: diff,
     }).success).toBe(false);
+    expect(reviewDiffResponseSchemaV1.parse({
+      schemaVersion: 1,
+      extension: true,
+      data: { ...diff, extension: true },
+    })).toEqual({ schemaVersion: 1, data: diff });
   });
 
   it('separates asset rename and content replacement and reports text changes', () => {
@@ -335,6 +340,29 @@ describe('Workshop deterministic review diff', () => {
       validationReport,
       decision: null,
       diff: createReviewDiff({ baseline: null, current: content }),
+      resolutionEvidence: {
+        resolvable: true,
+        compatibleCoreVersions: ['5.2.0'],
+        attempts: [{
+          coreVersion: '5.2.0',
+          status: 'resolved',
+          loadOrder: [
+            { kind: 'component', id: 'daoyuan.core' },
+            { kind: 'package', id: content.package.id },
+          ],
+          dependencyDeclarations: [{
+            declaredById: content.package.id,
+            targetId: 'daoyuan.core',
+            range: '^5.2.0',
+          }],
+          dependencyPath: [{
+            declaredById: content.package.id,
+            targetId: 'daoyuan.core',
+            range: '^5.2.0',
+          }],
+        }],
+      },
+      validationEvidence: { isStale: false, staleReasons: [] },
     });
 
     expect(detail.submission.ownerProfileId).toBeNull();

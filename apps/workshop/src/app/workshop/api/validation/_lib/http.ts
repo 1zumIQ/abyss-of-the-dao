@@ -1,13 +1,14 @@
 import 'server-only';
 
 import {
-  submitDraftResponseSchemaV1,
+  workshopAuthorSubmitDraftTransportResponseSchemaV1,
   WorkshopValidationProtocolSchemaVersion,
   WorkshopValidationError,
   workshopValidationErrorCodeSchema,
   type SubmitDraftOutcomeV1,
   type WorkshopValidationErrorCode,
 } from '@/modules/validation/domain';
+import { projectWorkshopAuthorSubmitDraftOutcomeTransport } from '@/modules/validation/server';
 import { WorkshopIdentityError } from '@/modules/identity/domain';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
@@ -18,6 +19,7 @@ import {
 } from '@/app/workshop/api/_lib/http';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
+import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 
 export const WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION =
   WorkshopValidationProtocolSchemaVersion;
@@ -39,11 +41,11 @@ const workshopValidationHttpErrorCodeSchema = z.union([
 
 export const workshopValidationHttpErrorSchemaV1 = createEnvelopeSchema(
   WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
-  z.strictObject({
+  z.object({
     code: workshopValidationHttpErrorCodeSchema,
     message: z.string().min(1).max(256),
   }),
-).strict();
+);
 
 export type WorkshopValidationHttpErrorCode = z.infer<
   typeof workshopValidationHttpErrorCodeSchema
@@ -143,35 +145,51 @@ export const WORKSHOP_VALIDATION_NO_STORE_HEADERS = WORKSHOP_API_NO_STORE_HEADER
 export function workshopSubmitDraftHttpResponse(
   outcome: SubmitDraftOutcomeV1,
 ): Response {
-  const response = submitDraftResponseSchemaV1.parse({
+  const response = workshopAuthorSubmitDraftTransportResponseSchemaV1.parse({
     schemaVersion: WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
-    data: outcome,
+    data: projectWorkshopAuthorSubmitDraftOutcomeTransport(outcome),
   });
   if (outcome.outcome === 'submitted') {
-    return Response.json(response, {
+    return workshopBrowserJsonResponse(
+      workshopAuthorSubmitDraftTransportResponseSchemaV1,
+      response,
+      {
       status: outcome.submission.changed ? 201 : 200,
       headers: WORKSHOP_VALIDATION_NO_STORE_HEADERS,
-    });
+      },
+    );
   }
   if (outcome.outcome === 'validation_blocked') {
-    return Response.json(response, {
+    return workshopBrowserJsonResponse(
+      workshopAuthorSubmitDraftTransportResponseSchemaV1,
+      response,
+      {
       status: 422,
       headers: WORKSHOP_VALIDATION_NO_STORE_HEADERS,
-    });
+      },
+    );
   }
   if (outcome.outcome === 'validation_failed') {
-    return Response.json(response, {
+    return workshopBrowserJsonResponse(
+      workshopAuthorSubmitDraftTransportResponseSchemaV1,
+      response,
+      {
       status: 503,
       headers: WORKSHOP_VALIDATION_NO_STORE_HEADERS,
-    });
+      },
+    );
   }
-  return Response.json(response, {
+  return workshopBrowserJsonResponse(
+    workshopAuthorSubmitDraftTransportResponseSchemaV1,
+    response,
+    {
     status: 202,
     headers: {
       ...WORKSHOP_VALIDATION_NO_STORE_HEADERS,
       Location: `/workshop/api/validation-runs/${outcome.run.validationRunId}`,
     },
-  });
+    },
+  );
 }
 
 export function workshopValidationHttpError(
@@ -185,13 +203,13 @@ export function workshopValidationHttpError(
   )[code]
     ?? transportErrors[code as keyof typeof transportErrors]
     ?? transportErrors.SERVICE_UNAVAILABLE;
-  return Response.json(workshopValidationHttpErrorSchemaV1.parse({
+  return workshopBrowserJsonResponse(workshopValidationHttpErrorSchemaV1, {
     schemaVersion: WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
     data: {
       code,
       message: mapping.message,
     },
-  }), {
+  }, {
     status: status ?? mapping.status,
     headers: WORKSHOP_VALIDATION_NO_STORE_HEADERS,
   });

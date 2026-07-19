@@ -6,6 +6,7 @@ import { activeWorkshopValidationRuleset } from './active-ruleset';
 import {
   ValidationCanonicalError,
   createValidationRulesetDescriptor,
+  decodeValidationExecutionReport,
   decodeValidationSnapshot,
   encodeSubmissionContent,
   encodeValidationExecutionReport,
@@ -41,22 +42,71 @@ describe('validation canonical identities and code registry', () => {
 
     expect(second.canonicalJson).toBe(first.canonicalJson);
     expect(second.snapshotHash).toBe(first.snapshotHash);
-    expect(decodeValidationSnapshot(first.envelope, first.snapshotHash)).toEqual(first);
+    expect(decodeValidationSnapshot(first.envelope, {
+      snapshotHash: first.snapshotHash,
+      payloadBytes: first.payloadBytes,
+    })).toEqual(first);
+    const extendedEnvelope = {
+      ...first.envelope,
+      envelopeExtension: true,
+      data: { ...first.envelope.data, snapshotExtension: true },
+    };
+    const extendedIdentity = sha256CanonicalJson(extendedEnvelope);
+    expect(decodeValidationSnapshot(extendedEnvelope, {
+      snapshotHash: extendedIdentity.sha256,
+      payloadBytes: new TextEncoder().encode(extendedIdentity.canonicalJson).byteLength,
+    })).toEqual(first);
+
+    const extendedCatalog = {
+      ...first.envelope.data.trustedCatalog,
+      extension: true,
+      data: {
+        ...first.envelope.data.trustedCatalog.data,
+        extension: true,
+      },
+    };
+    const extendedCatalogHash = sha256CanonicalJson(extendedCatalog).sha256;
+    const extendedCatalogSnapshot = {
+      ...first.envelope,
+      data: {
+        ...first.envelope.data,
+        trustedCatalog: extendedCatalog,
+        catalogHash: extendedCatalogHash,
+      },
+    };
+    const extendedCatalogIdentity = sha256CanonicalJson(extendedCatalogSnapshot);
+    const normalized = decodeValidationSnapshot(extendedCatalogSnapshot, {
+      snapshotHash: extendedCatalogIdentity.sha256,
+      payloadBytes: new TextEncoder()
+        .encode(extendedCatalogIdentity.canonicalJson).byteLength,
+    });
+    expect(normalized.envelope.data.trustedCatalog)
+      .toEqual(first.envelope.data.trustedCatalog);
+    expect(normalized.envelope.data.catalogHash).toBe(extendedCatalogHash);
   });
 
-  it('fails closed when Draft, catalog, or snapshot hash identity drifts', () => {
+  it('binds the verified Draft wire identity and fails closed on catalog or snapshot drift', () => {
     const snapshot = createValidValidationSnapshot();
-    expect(() => encodeValidationSnapshot({
+    const differentSourceDraft = encodeValidationSnapshot({
       ...snapshot,
       sourceDraftHash: '0'.repeat(64),
-    })).toThrow(expect.objectContaining({ code: 'SOURCE_DRAFT_HASH_MISMATCH' }));
+    });
+    expect(differentSourceDraft.snapshotHash)
+      .not.toBe(encodeValidationSnapshot(snapshot).snapshotHash);
     expect(() => encodeValidationSnapshot({
       ...snapshot,
       catalogHash: '0'.repeat(64),
     })).toThrow(expect.objectContaining({ code: 'CATALOG_HASH_MISMATCH' }));
     const encoded = encodeValidationSnapshot(snapshot);
-    expect(() => decodeValidationSnapshot(encoded.envelope, '0'.repeat(64)))
+    expect(() => decodeValidationSnapshot(encoded.envelope, {
+      snapshotHash: '0'.repeat(64),
+      payloadBytes: encoded.payloadBytes,
+    }))
       .toThrow(ValidationCanonicalError);
+    expect(() => decodeValidationSnapshot(encoded.envelope, {
+      snapshotHash: encoded.snapshotHash,
+      payloadBytes: encoded.payloadBytes + 1,
+    })).toThrow(expect.objectContaining({ code: 'SNAPSHOT_PAYLOAD_BYTES_MISMATCH' }));
 
     const poisonedEnvelope = {
       ...encoded.envelope,
@@ -65,12 +115,19 @@ describe('validation canonical identities and code registry', () => {
         sourceDraftHash: '0'.repeat(64),
       },
     };
-    expect(() => decodeValidationSnapshot(poisonedEnvelope, encoded.snapshotHash))
+    expect(() => decodeValidationSnapshot(poisonedEnvelope, {
+      snapshotHash: encoded.snapshotHash,
+      payloadBytes: encoded.payloadBytes,
+    }))
       .toThrow(expect.objectContaining({ code: 'SNAPSHOT_HASH_MISMATCH' }));
+    const poisonedIdentity = sha256CanonicalJson(poisonedEnvelope);
     expect(() => decodeValidationSnapshot(
       poisonedEnvelope,
-      sha256CanonicalJson(poisonedEnvelope).sha256,
-    )).toThrow(expect.objectContaining({ code: 'SOURCE_DRAFT_HASH_MISMATCH' }));
+      {
+        snapshotHash: poisonedIdentity.sha256,
+        payloadBytes: new TextEncoder().encode(poisonedIdentity.canonicalJson).byteLength,
+      },
+    )).not.toThrow();
   });
 
   it('deep-freezes the canonical snapshot envelope before returning its hash', () => {
@@ -107,6 +164,23 @@ describe('validation canonical identities and code registry', () => {
     expect(() => { mutableSummary.gate = 'blocked'; }).toThrow();
     expect(sha256CanonicalJson(encodedReport.envelope).sha256)
       .toBe(encodedReport.reportHash);
+    const extendedReportEnvelope = {
+      ...encodedReport.envelope,
+      envelopeExtension: true,
+      data: {
+        ...encodedReport.envelope.data,
+        reportExtension: true,
+      },
+    };
+    const extendedReportHash = sha256CanonicalJson(extendedReportEnvelope).sha256;
+    expect(decodeValidationExecutionReport(
+      extendedReportEnvelope,
+      extendedReportHash,
+    ).envelope).toEqual(encodedReport.envelope);
+    expect(() => decodeValidationExecutionReport(
+      extendedReportEnvelope,
+      encodedReport.reportHash,
+    )).toThrow(expect.objectContaining({ code: 'REPORT_HASH_MISMATCH' }));
 
     const projection = projectValidatedSnapshotToSubmissionContent(snapshot);
     if (!projection.success) throw new Error('Expected valid submission projection');
@@ -184,6 +258,11 @@ describe('validation canonical identities and code registry', () => {
     expect(descriptor.rules[0]?.definitionHash).toBe('a'.repeat(64));
     const envelope = validationRulesetDescriptorCodec.encode(descriptor);
     expect(validationRulesetDescriptorCodec.decode(envelope).data).toEqual(descriptor);
+    expect(validationRulesetDescriptorCodec.decode({
+      ...envelope,
+      envelopeExtension: true,
+      data: { ...envelope.data, descriptorExtension: true },
+    })).toEqual(envelope);
     expect(validationRulesetDescriptorCodec.safeDecode({
       ...envelope,
       schemaVersion: 2,

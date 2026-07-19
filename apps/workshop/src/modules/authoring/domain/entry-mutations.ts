@@ -3,9 +3,9 @@ import { z } from 'zod';
 
 import {
   authoringDraftDataSchemaV1,
+  displayLabelSchema,
   draftEntrySchemaV1,
   entryIdSchema,
-  labelSchema,
   projectDraftEntryPlatformIdentity,
   variantIdSchema,
   type AuthoringDraftDataV1,
@@ -30,7 +30,7 @@ export const createDraftEntryCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
   draftMutationAddressSchemaV1.extend({
     type: draftEntryTypeSchemaV1,
-    label: labelSchema,
+    label: displayLabelSchema,
   }),
 );
 
@@ -52,7 +52,7 @@ const convertDraftEntryDataSchemaV1 = z.discriminatedUnion('targetType', [
     ...draftMutationAddressSchemaV1.shape,
     entryId: entryIdSchema,
     targetType: z.literal('character'),
-    displayName: labelSchema,
+    displayName: displayLabelSchema,
   }),
 ]);
 
@@ -78,7 +78,7 @@ export const createPortraitVariantCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
   draftMutationAddressSchemaV1.extend({
     entryId: entryIdSchema,
-    label: labelSchema,
+    label: displayLabelSchema,
   }),
 );
 

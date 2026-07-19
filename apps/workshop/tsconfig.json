@@ -16,7 +16,8 @@
     "drizzle.production.config.ts",
     "src/**/*.ts",
     "src/**/*.tsx",
-    "tooling/**/*.ts"
+    "tooling/**/*.ts",
+    "tooling/**/*.tsx"
   ],
   "exclude": ["node_modules"]
 }

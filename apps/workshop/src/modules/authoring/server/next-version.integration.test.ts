@@ -22,7 +22,7 @@ import {
 } from '#test/pglite-database';
 
 import { createDrizzleAuthoringPersistence } from './drizzle-persistence';
-import { decodeAuthoringDraftFromStorage } from './draft-storage';
+import { decodeAuthoringDraftFromStorage } from '@/modules/content/server';
 import { createWorkshopAuthoringService } from './service';
 
 const ids = {
@@ -186,7 +186,8 @@ async function seedRelease(release: SeededRelease, includeAsset: boolean): Promi
       release_id, release_publication_id, build_id, approval_decision_id, submission_id,
       package_record_id, work_item_id, snapshot_id, snapshot_hash, validation_run_id,
       ruleset_version, ruleset_manifest_hash, report_hash, content_hash, package_id, version,
-      environment, build_plan_envelope, build_plan_hash, build_envelope, build_hash,
+      display_name, summary, environment, build_plan_envelope, build_plan_hash,
+      build_envelope, build_hash,
       build_profile_hash, authoring_snapshot_hash, manifest_envelope, manifest_hash,
       manifest_byte_length, signature_algorithm, signing_key_id, trust_domain,
       artifact_object_id, artifact_store_identity, artifact_pathname, artifact_url,
@@ -195,7 +196,8 @@ async function seedRelease(release: SeededRelease, includeAsset: boolean): Promi
     ) values (
       $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
       'rules-v1', $11, $12, $13, $14, $15,
-      'preview', '{"schemaVersion":2,"data":{"configuration":"configured"}}'::jsonb,
+      'Snow Workshop', 'Release ' || $15, 'preview',
+      '{"schemaVersion":2,"data":{"configuration":"configured"}}'::jsonb,
       $16, '{"schemaVersion":1,"data":{}}'::jsonb, $17, $18, $19,
       '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb, $20, 1,
       'Ed25519', 'preview-key', 'preview', $21, 'workshop-preview-blob-public',

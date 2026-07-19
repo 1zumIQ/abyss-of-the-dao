@@ -10,10 +10,12 @@ import {
   getWorkshopPublicationRuntime,
   type WorkshopPublicationRuntime,
 } from '@/modules/publication/server';
+import { createDrizzleWorkshopTrustedPackageCatalogReadPort } from '@/modules/resolution/server';
 import {
   createVercelWorkshopPublicationWorkflowDispatcher,
 } from '@/modules/publication/workflow';
 import {
+  activeWorkshopValidationRuleset,
   createPublishedWorkshopValidationCatalogPort,
 } from '@/modules/validation/server';
 import {
@@ -44,10 +46,13 @@ export function createWorkshopReviewRuntime(
   const blobPlatform = createVercelBlobPlatform(
     resolveWorkshopRuntimeBlobConfig(environment),
   );
+  const trustedPackages = createDrizzleWorkshopTrustedPackageCatalogReadPort();
   const review = createWorkshopReviewService<WorkshopDatabaseTransaction>({
     persistence: createDrizzleWorkshopReviewPersistence(),
     baseline: createDrizzleWorkshopReviewBaselinePort(),
-    catalog: createPublishedWorkshopValidationCatalogPort(),
+    catalog: createPublishedWorkshopValidationCatalogPort(
+      trustedPackages.loadTrustedPackages,
+    ),
     assetPreview: createWorkshopReviewAssetPreviewPort(blobPlatform),
     createRejectedRevisionDraft: createDraftFromRejectedSubmission,
     approvalPublicationPlan: Object.freeze({
@@ -57,6 +62,7 @@ export function createWorkshopReviewRuntime(
         ).createPlan(input);
       },
     }),
+    currentRuleset: activeWorkshopValidationRuleset.descriptor,
   });
   return createWorkshopReviewRequestService(workshopRequestIdentity, review, {
     dispatchRegisteredAttempt(releasePublicationId) {

@@ -1,7 +1,8 @@
 import {
   AuthoringDraftSchemaVersion,
   authoringDraftDataSchemaV1,
-  labelSchema,
+  packageTitleInputSchema,
+  packageTitleSchema,
   packageVersionSchema,
 } from '@/modules/content/domain';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
@@ -30,7 +31,7 @@ export const workshopPackageSlugSchema = z.string()
   .regex(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/);
 
 const initialPackageDraftDataSchemaV1 = z.object({
-  displayName: labelSchema,
+  displayName: packageTitleSchema,
   slug: workshopPackageSlugSchema,
 });
 
@@ -115,7 +116,7 @@ export const authoringPackageListItemSchemaV1 = loadedAuthoringDraftSchemaV1.pic
   updatedAt: true,
 }).extend({
   version: z.string(),
-  displayName: z.string(),
+  displayName: packageTitleInputSchema,
 });
 
 export const deletedUnpublishedPackageSchemaV1 = z.object({
@@ -157,6 +158,10 @@ export const workshopAuthoringErrorCodeSchema = z.enum([
   'ENTRY_CONVERSION_INVALID',
   'ENTRY_ORDER_INVALID',
   'PORTRAIT_VARIANT_NOT_FOUND',
+  'RELATION_TARGET_UNAVAILABLE',
+  'STYLE_NOT_FOUND',
+  'STYLE_PATH_CONFLICT',
+  'STYLE_ORDER_INVALID',
   'ASSET_NOT_FOUND',
   'ASSET_PATH_CONFLICT',
   'ASSET_REFERENCE_PARSE_FAILED',

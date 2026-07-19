@@ -65,6 +65,41 @@ export type WorkshopAuthoringRequestService = Readonly<{
     command: unknown,
     environment?: Readonly<Record<string, string | undefined>>,
   ) => Promise<SavedAuthoringDraft>;
+  updateBasic: (
+    request: Request,
+    command: unknown,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<SavedAuthoringDraft>;
+  updateRelations: (
+    request: Request,
+    command: unknown,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<SavedAuthoringDraft>;
+  updateReadme: (
+    request: Request,
+    command: unknown,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<SavedAuthoringDraft>;
+  createStyle: (
+    request: Request,
+    command: unknown,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<SavedAuthoringDraft>;
+  updateStyle: (
+    request: Request,
+    command: unknown,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<SavedAuthoringDraft>;
+  deleteStyle: (
+    request: Request,
+    command: unknown,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<SavedAuthoringDraft>;
+  reorderStyles: (
+    request: Request,
+    command: unknown,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<SavedAuthoringDraft>;
   createEntry: (
     request: Request,
     command: unknown,
@@ -289,6 +324,55 @@ export function createWorkshopAuthoringRequestService<Transaction>(
       environment,
       async (actor, transaction) => commitWorkshopProfileMutation(
         await authoring.saveDraft(actor, transaction, command),
+      ),
+    ),
+    updateBasic: (request, command, environment) => withMutation<SavedAuthoringDraft>(
+      request,
+      environment,
+      async (actor, transaction) => commitWorkshopProfileMutation(
+        await authoring.updateBasic(actor, transaction, command),
+      ),
+    ),
+    updateRelations: (request, command, environment) => withMutation<SavedAuthoringDraft>(
+      request,
+      environment,
+      async (actor, transaction) => commitWorkshopProfileMutation(
+        await authoring.updateRelations(actor, transaction, command),
+      ),
+    ),
+    updateReadme: (request, command, environment) => withMutation<SavedAuthoringDraft>(
+      request,
+      environment,
+      async (actor, transaction) => commitWorkshopProfileMutation(
+        await authoring.updateReadme(actor, transaction, command),
+      ),
+    ),
+    createStyle: (request, command, environment) => withMutation<SavedAuthoringDraft>(
+      request,
+      environment,
+      async (actor, transaction) => commitWorkshopProfileMutation(
+        await authoring.createStyle(actor, transaction, command),
+      ),
+    ),
+    updateStyle: (request, command, environment) => withMutation<SavedAuthoringDraft>(
+      request,
+      environment,
+      async (actor, transaction) => commitWorkshopProfileMutation(
+        await authoring.updateStyle(actor, transaction, command),
+      ),
+    ),
+    deleteStyle: (request, command, environment) => withMutation<SavedAuthoringDraft>(
+      request,
+      environment,
+      async (actor, transaction) => commitWorkshopProfileMutation(
+        await authoring.deleteStyle(actor, transaction, command),
+      ),
+    ),
+    reorderStyles: (request, command, environment) => withMutation<SavedAuthoringDraft>(
+      request,
+      environment,
+      async (actor, transaction) => commitWorkshopProfileMutation(
+        await authoring.reorderStyles(actor, transaction, command),
       ),
     ),
     createEntry: (request, command, environment) => withMutation<CreatedDraftEntry>(

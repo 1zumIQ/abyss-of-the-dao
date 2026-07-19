@@ -14,14 +14,14 @@ import {
   type DymodManifestSigner,
 } from '@/modules/dymod/server';
 import {
-  requireWorkshopCapability,
+  hasWorkshopCapability,
   type WorkshopActor,
 } from '@/modules/identity/domain';
 import {
   PUBLICATION_ARTIFACT_CONTENT_TYPE,
   PUBLICATION_ASSET_CONTENT_TYPE,
+  publicationBuildCodec,
   publicationBuildDataSchemaV1,
-  publicationBuildPlanCodec,
   publicationExecutionFenceSchemaV1,
   publicationWorkflowArtifactResultSchema,
   publicationWorkflowAssetResultSchema,
@@ -35,6 +35,7 @@ import {
   publicationAttemptIdSchema,
   publicationObjectUrl,
   type FrozenPublicationPlanV2,
+  type PublicationBuildDataV1,
   type PublicationWorkflowDispatchPreparation,
   type PublicationWorkflowFailureAddress,
   type PublicationWorkflowFailurePhase,
@@ -71,10 +72,15 @@ import type {
   PublicationPersistenceResult,
   PublicationStatusRead,
   RegisterManualPublicationRetryRecord,
+  VerifiedPublicationEnvelope,
   WorkshopPublicationPersistence,
   WorkshopPublicationTransactionRunner,
 } from './persistence';
 import { projectPackageRelease } from './release-projector';
+import {
+  decodePersistedPublicationBuild,
+  publicationCanonicalIdentity,
+} from './canonical';
 
 const PUBLICATION_CACHE_CONTROL_MAX_AGE = 365 * 24 * 60 * 60;
 
@@ -137,6 +143,26 @@ function sha256Canonical(value: unknown): string {
   return createHash('sha256')
     .update(requireCanonicalJson(value), 'utf8')
     .digest('hex');
+}
+
+function encodePublicationBuildWithVerifiedPlan(
+  data: PublicationBuildDataV1,
+  buildPlanEnvelope: unknown,
+): VerifiedPublicationEnvelope<PublicationBuildDataV1> {
+  const normalizedEnvelope = publicationBuildCodec.encode(data);
+  const envelope = Object.freeze({
+    ...normalizedEnvelope,
+    data: Object.freeze({
+      ...normalizedEnvelope.data,
+      buildPlan: buildPlanEnvelope,
+    }),
+  });
+  const identity = publicationCanonicalIdentity(envelope);
+  return Object.freeze({
+    data: decodePersistedPublicationBuild(envelope, identity.sha256).data,
+    envelope,
+    hash: identity.sha256,
+  });
 }
 
 function failureForPersistenceCode(
@@ -394,7 +420,7 @@ export function createWorkshopPublicationService<Transaction>(
     async buildAndPublishArtifact(rawFence) {
       const fence = publicationExecutionFenceSchemaV1.parse(rawFence);
       const read = await readArtifactBuild(fence);
-      const plan = read.buildPlan;
+      const plan = read.buildPlan.data;
       if (plan.environment !== blobPlatform.environment) {
         throw publicationError('PUBLICATION_CONFIGURATION_INVALID', {
           classification: 'configuration',
@@ -403,7 +429,7 @@ export function createWorkshopPublicationService<Transaction>(
       }
       const signing = crypto.resolve(plan);
       const built = await buildPublicationArtifact({
-        buildPlan: plan,
+        buildPlan: read.buildPlan,
         submissionContent: read.submissionContent,
         trustedCatalog: read.trustedCatalog,
         assets: read.assets.map(({ ledger }) => {
@@ -440,7 +466,7 @@ export function createWorkshopPublicationService<Transaction>(
         }),
         verificationContext: {
           schemaVersion: 1,
-          expectedPackage: read.submissionContent.package,
+          expectedPackage: read.submissionContent.data.package,
           packageRecordId: plan.sourceLineage.packageRecordId,
           publicBlobOrigin: plan.publicOrigin,
           trustedCatalog: read.trustedCatalog,
@@ -457,36 +483,39 @@ export function createWorkshopPublicationService<Transaction>(
             transaction,
             fence,
           ));
-          const builtAt = current.existingBuild?.builtAt
+          const builtAt = current.existingBuild?.data.builtAt
             ?? await persistence.readStatementTimestamp(transaction);
-          const build = publicationBuildDataSchemaV1.parse(current.existingBuild ?? {
-            buildId: generateId(),
-            releasePublicationId: plan.sourceLineage.releasePublicationId,
-            attemptId: fence.attemptId,
-            generation: fence.generation,
-            buildPlan: publicationBuildPlanCodec.encode(plan),
-            buildPlanHash: current.buildPlanHash,
-            buildProfileHash: sha256Canonical(plan.buildProfile),
-            objectInventoryHash: current.objectInventoryHash,
-            artifactObjectId: current.artifact.objectId,
-            assetObjectIds: current.assets.map(({ ledger }) => ledger.objectId).sort(),
-            signedManifest: {
-              manifest: built.manifest,
-              sha256: built.manifestSha256,
-              byteLength: built.manifestByteLength,
-              signature: {
-                algorithm: built.manifest.signature.algorithm,
-                keyId: built.manifest.signature.keyId,
-                trustDomain: plan.trustDomain,
+          const build = current.existingBuild ?? encodePublicationBuildWithVerifiedPlan(
+            publicationBuildDataSchemaV1.parse({
+              buildId: generateId(),
+              releasePublicationId: plan.sourceLineage.releasePublicationId,
+              attemptId: fence.attemptId,
+              generation: fence.generation,
+              buildPlan: current.buildPlan.envelope,
+              buildPlanHash: current.buildPlan.hash,
+              buildProfileHash: sha256Canonical(plan.buildProfile),
+              objectInventoryHash: current.objectInventoryHash,
+              artifactObjectId: current.artifact.objectId,
+              assetObjectIds: current.assets.map(({ ledger }) => ledger.objectId).sort(),
+              signedManifest: {
+                manifest: built.manifest,
+                sha256: built.manifestSha256,
+                byteLength: built.manifestByteLength,
+                signature: {
+                  algorithm: built.manifest.signature.algorithm,
+                  keyId: built.manifest.signature.keyId,
+                  trustDomain: plan.trustDomain,
+                },
               },
-            },
-            artifact: {
-              sha256: built.artifactSha256,
-              byteLength: built.artifactByteLength,
-            },
-            verification: 'hostile_reader_verified',
-            builtAt,
-          });
+              artifact: {
+                sha256: built.artifactSha256,
+                byteLength: built.artifactByteLength,
+              },
+              verification: 'hostile_reader_verified',
+              builtAt,
+            }),
+            current.buildPlan.envelope,
+          );
           return persistence.freezeBuild(transaction, {
             fence,
             build,
@@ -499,10 +528,10 @@ export function createWorkshopPublicationService<Transaction>(
         },
       );
       if (
-        frozen.build.artifact.sha256 !== built.artifactSha256
-        || frozen.build.artifact.byteLength !== built.artifactByteLength
-        || frozen.build.signedManifest.sha256 !== built.manifestSha256
-        || frozen.build.signedManifest.byteLength !== built.manifestByteLength
+        frozen.build.data.artifact.sha256 !== built.artifactSha256
+        || frozen.build.data.artifact.byteLength !== built.artifactByteLength
+        || frozen.build.data.signedManifest.sha256 !== built.manifestSha256
+        || frozen.build.data.signedManifest.byteLength !== built.manifestByteLength
       ) {
         throw publicationError('PUBLICATION_OBJECT_IDENTITY_CONFLICT', {
           classification: 'artifact_build',
@@ -543,7 +572,7 @@ export function createWorkshopPublicationService<Transaction>(
             signatureVerifier: signing.signatureVerifier,
             verificationContext: {
               schemaVersion: 1,
-              expectedPackage: read.submissionContent.package,
+              expectedPackage: read.submissionContent.data.package,
               packageRecordId: plan.sourceLineage.packageRecordId,
               publicBlobOrigin: plan.publicOrigin,
               trustedCatalog: read.trustedCatalog,
@@ -670,10 +699,15 @@ export function createWorkshopPublicationService<Transaction>(
         record.transaction,
         record.releasePublicationId,
       ));
-      requireWorkshopCapability(
-        record.actor,
-        status.packageId.startsWith('dlc:') ? 'manage_dlc' : 'review_mod',
-      );
+      const capability = status.packageId.startsWith('dlc:')
+        ? 'manage_dlc'
+        : 'review_mod';
+      if (!hasWorkshopCapability(record.actor, capability)) {
+        throw publicationError('PUBLICATION_NOT_FOUND', {
+          classification: 'publication_terminated',
+          retryable: false,
+        });
+      }
       const retry: RegisterManualPublicationRetryRecord = {
         releasePublicationId: record.releasePublicationId,
         initiatedByProfileId: record.actor.profileId,

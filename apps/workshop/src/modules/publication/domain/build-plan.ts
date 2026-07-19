@@ -53,7 +53,7 @@ export const publicationSourceLineageSchemaV2 = z.strictObject({
  * Every retry uses this exact plan; runtime configuration may only resolve the
  * named resources and must never replace them with whatever is active later.
  */
-export const frozenPublicationPlanDataSchemaV2 = z.strictObject({
+export const frozenPublicationPlanDataSchemaV2 = z.object({
   configuration: z.literal('configured'),
   plannedReleaseId: packageReleaseIdSchema,
   sourceLineage: publicationSourceLineageSchemaV2,
@@ -84,7 +84,7 @@ export const frozenPublicationPlanDataSchemaV2 = z.strictObject({
 });
 
 /** M10 V1 rows remain readable but are deliberately non-executable. */
-export const legacyUnconfiguredPublicationPlanDataSchemaV2 = z.strictObject({
+export const legacyUnconfiguredPublicationPlanDataSchemaV2 = z.object({
   configuration: z.literal('legacy_unconfigured'),
   sourceLineage: releasePublicationInputDataSchemaV1,
 });
@@ -100,7 +100,7 @@ export const publicationBuildPlanReadDataSchemaV2 = z.discriminatedUnion(
 export const publicationBuildPlanEnvelopeSchemaV2 = createEnvelopeSchema(
   PublicationBuildPlanSchemaVersion,
   frozenPublicationPlanDataSchemaV2,
-).strict();
+);
 
 export const publicationBuildPlanPersistedSchema = z.discriminatedUnion(
   'schemaVersion',

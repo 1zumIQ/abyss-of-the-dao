@@ -29,7 +29,7 @@ export const publicationExecutionFenceSchemaV1 = z.strictObject({
  * A short database lease over one generation and real Workflow run. No random
  * token crosses Workflow steps or enters Workflow's durable event history.
  */
-export const publicationExecutionLeaseDataSchemaV1 = z.strictObject({
+export const publicationExecutionLeaseDataSchemaV1 = z.object({
   ...publicationExecutionFenceSchemaV1.shape,
   acquiredAt: z.iso.datetime({ offset: true }),
   renewedAt: z.iso.datetime({ offset: true }),
@@ -60,7 +60,7 @@ export const publicationExecutionLeaseDataSchemaV1 = z.strictObject({
 export const publicationExecutionLeaseEnvelopeSchemaV1 = createEnvelopeSchema(
   PublicationExecutionLeaseSchemaVersion,
   publicationExecutionLeaseDataSchemaV1,
-).strict();
+);
 
 export const publicationExecutionLeaseCodec = createVersionedEnvelopeCodec({
   schemaVersion: PublicationExecutionLeaseSchemaVersion,
@@ -127,7 +127,7 @@ const publicationAttemptIdentityShapeV1 = {
  * generation, and a manual retry may legitimately become generation 1.
  */
 export const publicationAttemptDataSchemaV1 = z.discriminatedUnion('status', [
-  z.strictObject({
+  z.object({
     ...publicationAttemptIdentityShapeV1,
     status: z.literal('pending'),
     generation: z.null(),
@@ -137,7 +137,7 @@ export const publicationAttemptDataSchemaV1 = z.discriminatedUnion('status', [
     finishedAt: z.null(),
     failure: z.null(),
   }),
-  z.strictObject({
+  z.object({
     ...publicationAttemptIdentityShapeV1,
     status: z.literal('running'),
     generation: z.number().int().positive().safe(),
@@ -147,7 +147,7 @@ export const publicationAttemptDataSchemaV1 = z.discriminatedUnion('status', [
     finishedAt: z.null(),
     failure: z.null(),
   }),
-  z.strictObject({
+  z.object({
     ...publicationAttemptIdentityShapeV1,
     status: z.literal('failed'),
     generation: z.number().int().positive().safe().nullable(),
@@ -157,7 +157,7 @@ export const publicationAttemptDataSchemaV1 = z.discriminatedUnion('status', [
     finishedAt: z.iso.datetime({ offset: true }),
     failure: publicationFailureEnvelopeSchemaV1,
   }),
-  z.strictObject({
+  z.object({
     ...publicationAttemptIdentityShapeV1,
     status: z.literal('succeeded'),
     generation: z.number().int().positive().safe(),
@@ -255,7 +255,7 @@ export const publicationAttemptDataSchemaV1 = z.discriminatedUnion('status', [
 export const publicationAttemptEnvelopeSchemaV1 = createEnvelopeSchema(
   PublicationAttemptSchemaVersion,
   publicationAttemptDataSchemaV1,
-).strict();
+);
 
 export const publicationAttemptCodec = createVersionedEnvelopeCodec({
   schemaVersion: PublicationAttemptSchemaVersion,

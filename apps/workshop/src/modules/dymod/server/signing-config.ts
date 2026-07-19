@@ -15,7 +15,6 @@ import { z } from 'zod';
 
 import {
   dymodKeyIdSchema,
-  dymodPublicKeyRegistryCodec,
   dymodRawPublicKeyValueSchema,
   dymodSignatureAlgorithmSchema,
   dymodTrustDomainSchema,
@@ -24,21 +23,20 @@ import {
   type DymodTrustDomain,
 } from '@/modules/dymod/domain';
 
+import {
+  resolveDymodTrustDomain,
+  WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES,
+  WorkshopDymodKeyConfigurationError,
+} from './key-environment';
+import { readDymodPublicKeyRegistry } from './public-key-registry';
+
+export {
+  WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES,
+  WorkshopDymodKeyConfigurationError,
+} from './key-environment';
+
 export const DymodSigningKeyringConfigSchemaVersion = 1 as const;
 export const DYMOD_MAX_RETAINED_PRIVATE_KEYS = 7;
-
-export const WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES = Object.freeze({
-  signingKeyring: 'DAOYUAN_WORKSHOP_DYMOD_SIGNING_KEYRING',
-  trustedPublicKeyRegistry: 'DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY',
-} as const);
-
-type WorkshopDymodKeyEnvironmentVariable =
-  | 'VERCEL_ENV'
-  | typeof WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES[
-    keyof typeof WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES
-  ];
-
-const vercelEnvironmentSchema = z.enum(['production', 'preview', 'development']).optional();
 
 export const dymodRawPrivateKeySeedSchema = z.string().regex(
   /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/,
@@ -54,7 +52,7 @@ export const dymodSerializedPrivateKeySchemaV1 = z.strictObject({
 });
 
 export const dymodSigningKeyringConfigDataSchemaV1 = withDymodCryptographicJsonPrecondition(
-  z.strictObject({
+  z.object({
     trustDomain: dymodTrustDomainSchema,
     active: dymodSerializedPrivateKeySchemaV1,
     retained: z.array(dymodSerializedPrivateKeySchemaV1)
@@ -82,7 +80,7 @@ export const dymodSigningKeyringConfigSchemaV1 = withDymodCryptographicJsonPreco
   createEnvelopeSchema(
     DymodSigningKeyringConfigSchemaVersion,
     dymodSigningKeyringConfigDataSchemaV1,
-  ).strict(),
+  ),
 );
 
 export const dymodSigningKeyringConfigCodec = createVersionedEnvelopeCodec({
@@ -120,18 +118,6 @@ export type WorkshopDymodSigningConfiguration = Readonly<{
   trustedPublicKeys: DymodTrustedPublicKeyRegistry;
 }>;
 
-export class WorkshopDymodKeyConfigurationError extends Error {
-  readonly code = 'WORKSHOP_DYMOD_KEY_CONFIGURATION_INVALID';
-
-  constructor(
-    readonly trustDomain: DymodTrustDomain,
-    readonly variableName: WorkshopDymodKeyEnvironmentVariable,
-  ) {
-    super(`Workshop ${trustDomain} .dymod key configuration is invalid`);
-    this.name = 'WorkshopDymodKeyConfigurationError';
-  }
-}
-
 export class DymodSigningKeyUnavailableError extends Error {
   readonly code = 'DYMOD_SIGNING_KEY_UNAVAILABLE';
 
@@ -139,19 +125,6 @@ export class DymodSigningKeyUnavailableError extends Error {
     super('Required .dymod private signing key is unavailable');
     this.name = 'DymodSigningKeyUnavailableError';
   }
-}
-
-function resolveTrustDomain(
-  environment: Readonly<Record<string, string | undefined>>,
-): DymodTrustDomain {
-  const parsed = vercelEnvironmentSchema.safeParse(environment.VERCEL_ENV);
-  const trustDomain = parsed.success && parsed.data === 'production'
-    ? 'production'
-    : 'preview';
-  if (!parsed.success) {
-    throw new WorkshopDymodKeyConfigurationError(trustDomain, 'VERCEL_ENV');
-  }
-  return trustDomain;
 }
 
 function createEd25519PublicKey(rawPublicKey: string): KeyObject {
@@ -187,18 +160,12 @@ function materializeTrustedPublicKeys(
 export function readDymodTrustedPublicKeyRegistry(
   environment: Readonly<Record<string, string | undefined>>,
 ): DymodTrustedPublicKeyRegistry {
-  const trustDomain = resolveTrustDomain(environment);
+  const registry = readDymodPublicKeyRegistry(environment);
+  const trustDomain = registry.data.trustDomain;
   const variableName = WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES.trustedPublicKeyRegistry;
-  const raw = environment[variableName];
-  const decoded = typeof raw === 'string'
-    ? dymodPublicKeyRegistryCodec.safeDecodeJson(raw)
-    : null;
-  if (!decoded?.success || decoded.data.data.trustDomain !== trustDomain) {
-    throw new WorkshopDymodKeyConfigurationError(trustDomain, variableName);
-  }
 
   try {
-    return materializeTrustedPublicKeys(decoded.data.data);
+    return materializeTrustedPublicKeys(registry.data);
   } catch {
     throw new WorkshopDymodKeyConfigurationError(trustDomain, variableName);
   }
@@ -252,7 +219,7 @@ export function readDymodSigningKeyring(
   environment: Readonly<Record<string, string | undefined>>,
   trustedPublicKeys: DymodTrustedPublicKeyRegistry,
 ): DymodSigningKeyring {
-  const trustDomain = resolveTrustDomain(environment);
+  const trustDomain = resolveDymodTrustDomain(environment);
   const variableName = WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES.signingKeyring;
   const raw = environment[variableName];
   const decoded = typeof raw === 'string'

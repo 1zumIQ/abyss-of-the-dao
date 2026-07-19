@@ -87,20 +87,20 @@ export const publicationFailureCodeSchema = z.string()
   .regex(/^[A-Z][A-Z0-9_]*$/u, 'Publication failure codes must be stable identifiers');
 
 /** Raw provider errors, credentials, and internal pathnames never enter this safe record. */
-export const publicationFailureDataSchemaV1 = z.strictObject({
+export const publicationFailureDataSchemaV1 = z.object({
   code: publicationFailureCodeSchema,
   classification: publicationFailureClassificationSchema,
   retryable: z.boolean(),
   safeMessage: normalizedTextSchema.min(1).max(512),
 });
 
-/** Compatibility name for code that consumes the unwrapped durable failure data. */
-export const publicationFailureSchemaV1 = publicationFailureDataSchemaV1;
+/** Strict unwrapped projection keeps provider details out of Workflow records. */
+export const publicationFailureSchemaV1 = publicationFailureDataSchemaV1.strict();
 
 export const publicationFailureEnvelopeSchemaV1 = createEnvelopeSchema(
   PublicationFailureSchemaVersion,
   publicationFailureDataSchemaV1,
-).strict();
+);
 
 export const publicationFailureCodec = createVersionedEnvelopeCodec({
   schemaVersion: PublicationFailureSchemaVersion,

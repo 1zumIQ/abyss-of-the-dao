@@ -57,6 +57,27 @@
       "when": 1784429942697,
       "tag": "20260719025902_workshop_durable_publication",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1784449100659,
+      "tag": "20260719081820_workshop_v1_delivery",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1784452778023,
+      "tag": "20260719091938_workshop_v1_integrity",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1784458680920,
+      "tag": "20260719105800_workshop_ruleset_envelope_compatibility",
+      "breakpoints": true
     }
   ]
 }

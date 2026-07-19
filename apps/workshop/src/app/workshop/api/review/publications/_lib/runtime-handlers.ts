@@ -7,6 +7,7 @@ import {
 import {
   getWorkshopPublicationRuntime,
 } from '@/modules/publication/server';
+import { createDrizzleWorkshopTrustedPackageCatalogReadPort } from '@/modules/resolution/server';
 import {
   createVercelWorkshopPublicationWorkflowDispatcher,
 } from '@/modules/publication/workflow';
@@ -29,12 +30,15 @@ let requestService: WorkshopPublicationRouteService | undefined;
 function getWorkshopPublicationRequestService(): WorkshopPublicationRouteService {
   if (requestService) return requestService;
   const runtime = getWorkshopPublicationRuntime();
+  const trustedPackages = createDrizzleWorkshopTrustedPackageCatalogReadPort();
   requestService = createWorkshopPublicationRequestService<WorkshopDatabaseTransaction>({
     identity: workshopRequestIdentity,
     administration: runtime.administrationService,
     administrationMutation: runtime.administrationMutationService,
     legacyConfiguration: createWorkshopLegacyPublicationRetryConfiguration({
-      catalog: createPublishedWorkshopValidationCatalogPort(),
+      catalog: createPublishedWorkshopValidationCatalogPort(
+        trustedPackages.loadTrustedPackages,
+      ),
       approvalPublicationPlan: createWorkshopApprovalPublicationPlanFactory(
         runtime.planSelection,
       ),

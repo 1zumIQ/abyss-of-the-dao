@@ -1,0 +1,169 @@
+import { describe, expect, it } from '@jest/globals';
+
+import {
+  WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH,
+  WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
+} from '@/modules/content/domain';
+
+import { createBlankAuthoringDraft } from './blank-draft';
+import {
+  createDraftStyle,
+  deleteDraftStyle,
+  reorderDraftStyles,
+  updateDraftBasic,
+  updateDraftBasicCommandSchemaV1,
+  updateDraftReadme,
+  updateDraftRelations,
+  updateDraftRelationsCommandSchemaV1,
+  updateDraftStyle,
+} from './section-mutations';
+
+const draftId = '01890d57-02d8-7cc1-98a1-123456789abc';
+
+describe('Draft section mutation contracts', () => {
+  it('strips additive V1 fields and rejects future command versions', () => {
+    expect(updateDraftBasicCommandSchemaV1.parse({
+      schemaVersion: 1,
+      additiveEnvelopeField: true,
+      data: {
+        draftId,
+        expectedRevision: 3,
+        version: '1.1.0',
+        displayName: 'Snow',
+        summary: 'Summary',
+        additiveDataField: true,
+      },
+    })).toEqual({
+      schemaVersion: 1,
+      data: {
+        draftId,
+        expectedRevision: 3,
+        version: '1.1.0',
+        displayName: 'Snow',
+        summary: 'Summary',
+      },
+    });
+    expect(updateDraftBasicCommandSchemaV1.safeParse({
+      schemaVersion: 2,
+      data: {
+        draftId,
+        expectedRevision: 3,
+        version: '1.1.0',
+        displayName: 'Snow',
+        summary: 'Summary',
+      },
+    }).success).toBe(false);
+  });
+
+  it('updates basic information and README without exposing other Draft fields', () => {
+    const basic = updateDraftBasic(createBlankAuthoringDraft('Old'), {
+      version: 'work in progress',
+      displayName: 'New',
+      summary: 'Summary',
+    });
+    const readme = updateDraftReadme(basic, '# README\n');
+
+    expect(readme).toMatchObject({
+      version: 'work in progress',
+      displayName: 'New',
+      summary: 'Summary',
+      readme: '# README\n',
+      entries: {},
+      assets: {},
+    });
+  });
+
+  it('enforces the same 120-character title and summary contract on direct saves', () => {
+    const command = (displayName: string, summary: string) => ({
+      schemaVersion: 1,
+      additiveEnvelopeField: true,
+      data: {
+        draftId,
+        expectedRevision: 3,
+        version: '1.1.0',
+        displayName,
+        summary,
+        additiveDataField: true,
+      },
+    });
+
+    expect(updateDraftBasicCommandSchemaV1.parse(command(
+      't'.repeat(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH),
+      's'.repeat(WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH),
+    ))).toEqual({
+      schemaVersion: 1,
+      data: {
+        draftId,
+        expectedRevision: 3,
+        version: '1.1.0',
+        displayName: 't'.repeat(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH),
+        summary: 's'.repeat(WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH),
+      },
+    });
+    expect(updateDraftBasicCommandSchemaV1.safeParse(command(
+      't'.repeat(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH + 1),
+      'Summary',
+    )).success).toBe(false);
+    expect(updateDraftBasicCommandSchemaV1.safeParse(command(
+      'Title',
+      's'.repeat(WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH + 1),
+    )).success).toBe(false);
+  });
+
+  it('allows the first dependency and conflict keys to be added and removed', () => {
+    const command = updateDraftRelationsCommandSchemaV1.parse({
+      schemaVersion: 1,
+      data: {
+        draftId,
+        expectedRevision: 0,
+        dependencies: { 'dlc:daoyuan.snow': '^1.0.0' },
+        conflicts: { 'mod:pub_v1_0123456789abcdef0123456789abcdef.storm': '*' },
+      },
+    });
+    const added = updateDraftRelations(createBlankAuthoringDraft('Snow'), command.data);
+    expect(added.dependencies).toEqual({ 'dlc:daoyuan.snow': '^1.0.0' });
+    expect(added.conflicts).toEqual({
+      'mod:pub_v1_0123456789abcdef0123456789abcdef.storm': '*',
+    });
+
+    const removed = updateDraftRelations(added, { dependencies: {}, conflicts: {} });
+    expect(removed.dependencies).toEqual({});
+    expect(removed.conflicts).toEqual({});
+  });
+
+  it('creates, updates, deletes and reorders individual styles', () => {
+    const firstPath = 'assets/theme.css';
+    const secondPath = 'assets/mobile.css';
+    const first = createDraftStyle(
+      createBlankAuthoringDraft('Snow'),
+      firstPath,
+      ':root { color: white; }',
+    );
+    const second = createDraftStyle(first, secondPath, '@media (width < 40rem) {}');
+    const reordered = reorderDraftStyles(second, [secondPath, firstPath]);
+    const updated = updateDraftStyle(reordered, firstPath, ':root { color: blue; }');
+    const deleted = deleteDraftStyle(updated, secondPath);
+
+    expect(updated.styles[firstPath]).toBe(':root { color: blue; }');
+    expect(deleted.styles).toEqual({ [firstPath]: ':root { color: blue; }' });
+    expect(deleted.ordering.styleOrder).toEqual([firstPath]);
+  });
+
+  it('rejects style identity conflicts, missing styles and invalid orderings', () => {
+    const path = 'assets/theme.css';
+    const draft = createDraftStyle(createBlankAuthoringDraft('Snow'), path, 'a {}');
+
+    expect(() => createDraftStyle(draft, path, 'b {}')).toThrow(
+      expect.objectContaining({ code: 'STYLE_PATH_CONFLICT' }),
+    );
+    expect(() => updateDraftStyle(draft, 'assets/missing.css', 'b {}')).toThrow(
+      expect.objectContaining({ code: 'STYLE_NOT_FOUND' }),
+    );
+    expect(() => deleteDraftStyle(draft, 'assets/missing.css')).toThrow(
+      expect.objectContaining({ code: 'STYLE_NOT_FOUND' }),
+    );
+    expect(() => reorderDraftStyles(draft, [])).toThrow(
+      expect.objectContaining({ code: 'STYLE_ORDER_INVALID' }),
+    );
+  });
+});

@@ -1,6 +1,7 @@
 import 'server-only';
 
 export * from './active-ruleset';
+export * from './author-transport';
 export * from './canonical';
 export type {
   FrozenWorkshopValidationCatalog,

@@ -89,6 +89,18 @@ function compareDeclarations(
     || compareBinaryText(left.dependentVersion, right.dependentVersion);
 }
 
+function compareDeclarationLists(
+  left: readonly SelectedDependencyDeclaration[],
+  right: readonly SelectedDependencyDeclaration[],
+): number {
+  const sharedLength = Math.min(left.length, right.length);
+  for (let index = 0; index < sharedLength; index += 1) {
+    const difference = compareDeclarations(left[index], right[index]);
+    if (difference !== 0) return difference;
+  }
+  return left.length - right.length;
+}
+
 function compareNodeIdLists(left: readonly string[], right: readonly string[]): number {
   const sharedLength = Math.min(left.length, right.length);
   for (let index = 0; index < sharedLength; index += 1) {
@@ -262,4 +274,72 @@ export function analyzeSelectedDependencyGraph(
     unreachableFromCore: findUnreachableNodes(graph, coreId),
     loadOrder: cycles.length === 0 ? createStableLoadOrder(graph) : null,
   };
+}
+
+/**
+ * Finds the shortest selected dependency path from a dependent to the core.
+ * Equal-length paths use the same binary declaration ordering as graph
+ * diagnostics, so callers never depend on object or graph insertion order.
+ */
+export function findSelectedDependencyPathToCore(
+  nodes: readonly SelectedResolutionNode[],
+  dependentId: string,
+  coreId = CORE_COMPONENT_ID,
+): readonly SelectedDependencyDeclaration[] | null {
+  const { graph, missingDependencies } = createDependencyGraph(nodes);
+  if (
+    missingDependencies.length > 0
+    || !graph.hasNode(dependentId)
+    || !graph.hasNode(coreId)
+  ) {
+    return null;
+  }
+
+  const initialPath: readonly SelectedDependencyDeclaration[] = [];
+  const bestPaths = new Map<string, readonly SelectedDependencyDeclaration[]>([
+    [dependentId, initialPath],
+  ]);
+  const pending: Array<Readonly<{
+    nodeId: string;
+    path: readonly SelectedDependencyDeclaration[];
+  }>> = [{ nodeId: dependentId, path: initialPath }];
+
+  while (pending.length > 0) {
+    pending.sort((left, right) => (
+      left.path.length - right.path.length
+      || compareDeclarationLists(left.path, right.path)
+      || compareBinaryText(left.nodeId, right.nodeId)
+    ));
+    const current = pending.shift();
+    if (!current) break;
+    if (bestPaths.get(current.nodeId) !== current.path) continue;
+    if (current.nodeId === coreId) return current.path;
+
+    const dependencies = (graph.predecessors(current.nodeId) ?? [])
+      .map((dependencyId) => ({
+        dependencyId,
+        declaration: graph.edge(dependencyId, current.nodeId),
+      }))
+      .sort((left, right) => compareDeclarations(
+        left.declaration,
+        right.declaration,
+      ));
+    for (const { dependencyId, declaration } of dependencies) {
+      const nextPath = [...current.path, declaration];
+      const existing = bestPaths.get(dependencyId);
+      if (
+        existing === undefined
+        || nextPath.length < existing.length
+        || (
+          nextPath.length === existing.length
+          && compareDeclarationLists(nextPath, existing) < 0
+        )
+      ) {
+        bestPaths.set(dependencyId, nextPath);
+        pending.push({ nodeId: dependencyId, path: nextPath });
+      }
+    }
+  }
+
+  return null;
 }

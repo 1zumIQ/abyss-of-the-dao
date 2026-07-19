@@ -19,7 +19,7 @@ import {
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
 
-import { decodeAuthoringDraftFromStorage } from './draft-storage';
+import { decodeAuthoringDraftFromStorage } from '@/modules/content/server';
 import { createDraftFromRejectedSubmission } from './rejected-revision';
 
 const ownerProfileId = '01890d57-02d8-7cc1-98a1-123456789a01';
@@ -256,7 +256,8 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
         release_id, release_publication_id, build_id, approval_decision_id, submission_id,
         package_record_id, work_item_id, snapshot_id, snapshot_hash, validation_run_id,
         ruleset_version, ruleset_manifest_hash, report_hash, content_hash, package_id, version,
-        environment, build_plan_envelope, build_plan_hash, build_envelope, build_hash,
+        display_name, summary, environment, build_plan_envelope, build_plan_hash,
+        build_envelope, build_hash,
         build_profile_hash, authoring_snapshot_hash, manifest_envelope, manifest_hash,
         manifest_byte_length, signature_algorithm, signing_key_id, trust_domain,
         artifact_object_id, artifact_store_identity, artifact_pathname, artifact_url,
@@ -266,7 +267,8 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
         $1, '01890d57-02d8-7cc1-98a1-123456789a23',
         '01890d57-02d8-7cc1-98a1-123456789a24',
         '01890d57-02d8-7cc1-98a1-123456789a25', $2, $3, $4, $5, $6,
-        $7, 'rules-v1', $8, $9, $10, $11, '1.0.0', 'preview',
+        $7, 'rules-v1', $8, $9, $10, $11, '1.0.0',
+        'Snow Workshop', 'A released Snow package.', 'preview',
         '{"schemaVersion":2,"data":{"configuration":"configured"}}'::jsonb,
         $12, '{"schemaVersion":1,"data":{}}'::jsonb, $13, $14, $15,
         '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb, $16, 1,

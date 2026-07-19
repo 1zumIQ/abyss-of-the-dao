@@ -10,7 +10,26 @@ const generatedWorkflowRoutes = resolve(
   'src/app/.well-known/workflow',
 );
 const workflowEnabled = process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true';
-const publicOrigin = process.env.PUBLIC_SITE_ORIGIN?.trim();
+const configuredPublicOrigin = process.env.PUBLIC_SITE_ORIGIN;
+const publicOrigin = (() => {
+  if (
+    !configuredPublicOrigin
+    || configuredPublicOrigin !== configuredPublicOrigin.trim()
+  ) return null;
+  try {
+    const value = new URL(configuredPublicOrigin);
+    return value.protocol === 'https:'
+      && value.origin === configuredPublicOrigin
+      && value.username.length === 0
+      && value.password.length === 0
+      ? value.origin
+      : null;
+  } catch {
+    return null;
+  }
+})();
+const publicPagesIndexable = process.env.VERCEL_ENV === 'production'
+  && publicOrigin !== null;
 const allowedOrigins = [
   '127.0.0.1:3000',
   'preview.example.com',
@@ -28,6 +47,7 @@ const nextConfig = {
     '@daoyuan/catalog',
     '@daoyuan/catalog-data',
     '@daoyuan/schema',
+    '@daoyuan/ui',
   ],
   experimental: {
     serverActions: {
@@ -42,7 +62,9 @@ const nextConfig = {
       source: '/:path*',
       headers: [
         { key: 'X-Daoyuan-Zone', value: 'workshop' },
-        ...(!publicOrigin ? [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }] : []),
+        ...(!publicPagesIndexable
+          ? [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }]
+          : []),
       ],
     }];
   },

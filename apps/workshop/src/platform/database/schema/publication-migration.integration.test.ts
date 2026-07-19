@@ -425,7 +425,8 @@ async function finalizePublication(
         release_id, release_publication_id, build_id, approval_decision_id,
         submission_id, package_record_id, work_item_id, snapshot_id, snapshot_hash,
         validation_run_id, ruleset_version, ruleset_manifest_hash, report_hash,
-        content_hash, package_id, version, base_release_id, environment,
+        content_hash, package_id, version, display_name, summary,
+        base_release_id, environment,
         build_plan_envelope, build_plan_hash, build_envelope, build_hash,
         build_profile_hash, authoring_snapshot_hash, manifest_envelope, manifest_hash,
         manifest_byte_length, signature_algorithm, signing_key_id, trust_domain,
@@ -434,7 +435,8 @@ async function finalizePublication(
         artifact_byte_length, artifact_content_type, published_at
       ) values (
         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'workshop-v1', $11, $12,
-        $13, $14, $15, null, 'preview', $16::jsonb, $17, $18::jsonb, $19,
+        $13, $14, $15, 'Publication fixture', 'Fixture',
+        null, 'preview', $16::jsonb, $17, $18::jsonb, $19,
         $20, $21, $22::jsonb, $23, 512, 'Ed25519', 'key-1', 'preview',
         $24, 'workshop-preview-blob-public', $25, $26, $27, 'etag-1', $28,
         1024, 'application/octet-stream', $29
@@ -626,6 +628,61 @@ describe('Workshop durable publication migration', () => {
     expect(row?.publication_expires).toEqual(row?.attempt_expires);
     expect(row?.attempt_acquired.toISOString()).not.toContain('2000-01-01');
     expect(row?.attempt_expires.getTime() - row!.attempt_renewed.getTime()).toBe(600_000);
+  });
+
+  it('fences publication generations inside the positive JavaScript integer boundary', async () => {
+    await claimAttempt();
+    await database.exec('set session_replication_role = replica');
+    try {
+      await expect(database.query(`
+        update workshop_publication_attempts
+        set generation = 0
+        where attempt_id = $1
+      `, [initialAttemptId])).rejects.toThrow(
+        'workshop_publication_attempts_execution_shape',
+      );
+      await database.query(`
+        update workshop_publication_attempts
+        set generation = 9007199254740991
+        where attempt_id = $1
+      `, [initialAttemptId]);
+      await database.query(`
+        update workshop_release_publications
+        set lease_generation = 9007199254740991
+        where release_publication_id = $1
+      `, [publicationId]);
+      const safeBoundary = await database.query<{
+        attempt_generation: number;
+        lease_generation: number;
+      }>(`
+        select attempt.generation as attempt_generation,
+               publication.lease_generation
+        from workshop_publication_attempts as attempt
+        join workshop_release_publications as publication
+          on publication.release_publication_id = attempt.release_publication_id
+        where attempt.attempt_id = $1
+      `, [initialAttemptId]);
+      expect(safeBoundary.rows).toEqual([{
+        attempt_generation: Number.MAX_SAFE_INTEGER,
+        lease_generation: Number.MAX_SAFE_INTEGER,
+      }]);
+      await expect(database.query(`
+        update workshop_publication_attempts
+        set generation = 9007199254740992
+        where attempt_id = $1
+      `, [initialAttemptId])).rejects.toThrow(
+        'workshop_publication_attempts_execution_shape',
+      );
+      await expect(database.query(`
+        update workshop_release_publications
+        set lease_generation = 9007199254740992
+        where release_publication_id = $1
+      `, [publicationId])).rejects.toThrow(
+        'workshop_release_publications_lease_shape',
+      );
+    } finally {
+      await database.exec('set session_replication_role = origin');
+    }
   });
 
   it('supersedes a registered unclaimed run and permanently rejects its late claim', async () => {

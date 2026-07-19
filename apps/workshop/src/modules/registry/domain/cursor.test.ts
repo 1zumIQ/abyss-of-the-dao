@@ -4,8 +4,11 @@ import { describe, expect, it } from '@jest/globals';
 import {
   MAX_REGISTRY_CURSOR_CHARS,
   decodePackageListCursor,
+  decodeRegistryTargetsCursor,
   encodePackageListCursor,
+  encodeRegistryTargetsCursor,
   fingerprintPackageListQuery,
+  fingerprintRegistryTargetsQuery,
 } from './index';
 
 const position = {
@@ -58,6 +61,47 @@ describe('Workshop registry opaque cursor', () => {
     });
   });
 
+  it('binds publisher package cursors to the public publisher scope', async () => {
+    const leftPublisherId = `pub_v1_${'a'.repeat(32)}`;
+    const rightPublisherId = `pub_v1_${'b'.repeat(32)}`;
+    const cursor = await encodePackageListCursor(position, {
+      query: null,
+      type: 'mod',
+      publisherId: leftPublisherId,
+    });
+
+    await expect(decodePackageListCursor(cursor, {
+      query: null,
+      type: 'mod',
+      publisherId: leftPublisherId,
+    })).resolves.toEqual(position);
+    await expect(decodePackageListCursor(cursor, {
+      query: null,
+      type: 'mod',
+      publisherId: rightPublisherId,
+    })).rejects.toMatchObject({ code: 'CURSOR_QUERY_MISMATCH' });
+    await expect(decodePackageListCursor(cursor, {
+      query: null,
+      type: 'mod',
+    })).rejects.toMatchObject({ code: 'CURSOR_QUERY_MISMATCH' });
+  });
+
+  it('roundtrips target cursors and binds them to the normalized search', async () => {
+    const targetPosition = { targetId: 'daoyuan.core' } as const;
+    const cursor = await encodeRegistryTargetsCursor(targetPosition, {
+      query: '  cafe\u0301  snow ',
+    });
+
+    await expect(decodeRegistryTargetsCursor(cursor, {
+      query: 'café snow',
+    })).resolves.toEqual(targetPosition);
+    await expect(decodeRegistryTargetsCursor(cursor, {
+      query: 'different',
+    })).rejects.toMatchObject({ code: 'CURSOR_QUERY_MISMATCH' });
+    await expect(fingerprintRegistryTargetsQuery({ query: ' café snow ' }))
+      .resolves.toBe(await fingerprintRegistryTargetsQuery({ query: 'cafe\u0301 snow' }));
+  });
+
   it('emits stable fingerprints for omitted, empty, and normalized query forms', async () => {
     await expect(fingerprintPackageListQuery({})).resolves.toBe(
       await fingerprintPackageListQuery({ query: '', type: 'all' }),
@@ -108,7 +152,20 @@ describe('Workshop registry opaque cursor', () => {
     });
   });
 
-  it('rejects unknown fields and unknown future schema versions', async () => {
+  it.each([null, true, [], ['cursor']])(
+    'rejects a canonical non-object JSON root: %j',
+    async (root) => {
+      await expect(decodePackageListCursor(
+        encodeCanonicalValue(root),
+        query,
+      )).rejects.toMatchObject({
+        name: 'WorkshopRegistryError',
+        code: 'INVALID_CURSOR',
+      });
+    },
+  );
+
+  it('normalizes canonical additive fields and rejects future schema versions', async () => {
     const queryFingerprint = await fingerprintPackageListQuery(query);
     const data = { ...position, queryFingerprint };
     const unknownDataField = encodeCanonicalValue({
@@ -125,12 +182,34 @@ describe('Workshop registry opaque cursor', () => {
       data,
     });
 
-    for (const cursor of [unknownDataField, unknownEnvelopeField, futureVersion]) {
-      await expect(decodePackageListCursor(cursor, query)).rejects.toMatchObject({
-        name: 'WorkshopRegistryError',
-        code: 'INVALID_CURSOR',
-      });
-    }
+    await expect(decodePackageListCursor(unknownDataField, query)).resolves
+      .toEqual(position);
+    await expect(decodePackageListCursor(unknownEnvelopeField, query)).resolves
+      .toEqual(position);
+    await expect(decodePackageListCursor(futureVersion, query)).rejects.toMatchObject({
+      name: 'WorkshopRegistryError',
+      code: 'INVALID_CURSOR',
+    });
+  });
+
+  it('strips current target-cursor additions and rejects future target cursors', async () => {
+    const targetQuery = { query: 'core' } as const;
+    const targetPosition = { targetId: 'daoyuan.core' } as const;
+    const queryFingerprint = await fingerprintRegistryTargetsQuery(targetQuery);
+    const additive = encodeCanonicalValue({
+      schemaVersion: 1,
+      data: { ...targetPosition, queryFingerprint, databaseKey: 'private' },
+      internal: true,
+    });
+    const future = encodeCanonicalValue({
+      schemaVersion: 2,
+      data: { ...targetPosition, queryFingerprint },
+    });
+
+    await expect(decodeRegistryTargetsCursor(additive, targetQuery))
+      .resolves.toEqual(targetPosition);
+    await expect(decodeRegistryTargetsCursor(future, targetQuery))
+      .rejects.toMatchObject({ code: 'INVALID_CURSOR' });
   });
 
   it('classifies a well-formed fingerprint mismatch separately', async () => {

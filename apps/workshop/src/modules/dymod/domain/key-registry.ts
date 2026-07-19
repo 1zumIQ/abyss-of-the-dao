@@ -28,7 +28,7 @@ export const dymodTrustedPublicKeySchemaV1 = z.strictObject({
 });
 
 export const dymodPublicKeyRegistryDataSchemaV1 = withDymodCryptographicJsonPrecondition(
-  z.strictObject({
+  z.object({
     trustDomain: dymodTrustDomainSchema,
     keys: z.record(dymodKeyIdSchema, dymodTrustedPublicKeySchemaV1).refine(
       (keys) => Object.keys(keys).length > 0,
@@ -58,7 +58,7 @@ export const dymodPublicKeyRegistrySchemaV1 = withDymodCryptographicJsonPrecondi
   createEnvelopeSchema(
     DymodPublicKeyRegistrySchemaVersion,
     dymodPublicKeyRegistryDataSchemaV1,
-  ).strict(),
+  ),
 );
 
 export const dymodPublicKeyRegistryCodec = createVersionedEnvelopeCodec({

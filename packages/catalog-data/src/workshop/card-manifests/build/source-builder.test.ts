@@ -118,6 +118,25 @@ describe('CardManifest source builder', () => {
     ]);
   });
 
+  it('fails closed when generation has an external edge but no package inventory', () => {
+    const planWithExternalDependency = {
+      ...fullSourcePlan,
+      components: fullSourcePlan.components.map((component) => (
+        component.id === 'daoyuan.regex.core'
+          ? {
+              ...component,
+              dependencies: { 'dlc:daoyuan.bridge': '^1.0.0' },
+            }
+          : component
+      )),
+    };
+
+    expect(() => buildCardManifestFromSource(
+      fullSourceFixture,
+      planWithExternalDependency,
+    )).toThrow('Unknown dependency target dlc:daoyuan.bridge');
+  });
+
   it('hashes the full loose source record with JCS rather than a known-field projection', () => {
     const baseline = buildCardManifestFromSource(fullSourceFixture, fullSourcePlan);
     const changedUnknownField = structuredClone(fullSourceFixture);

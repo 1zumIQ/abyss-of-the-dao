@@ -240,7 +240,8 @@ async function installInheritedReleaseDraft(): Promise<ValidationAssetSourceV1> 
         release_id, release_publication_id, build_id, approval_decision_id, submission_id,
         package_record_id, work_item_id, snapshot_id, snapshot_hash, validation_run_id,
         ruleset_version, ruleset_manifest_hash, report_hash, content_hash, package_id,
-        version, environment, build_plan_envelope, build_plan_hash, build_envelope,
+        version, display_name, summary, environment,
+        build_plan_envelope, build_plan_hash, build_envelope,
         build_hash, build_profile_hash, authoring_snapshot_hash, manifest_envelope,
         manifest_hash, manifest_byte_length, signature_algorithm, signing_key_id,
         trust_domain, artifact_object_id, artifact_store_identity, artifact_pathname,
@@ -248,7 +249,7 @@ async function installInheritedReleaseDraft(): Promise<ValidationAssetSourceV1> 
         artifact_byte_length, artifact_content_type, published_at
       ) values (
         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'rules-v1', $11, $12, $13,
-        $14, '1.0.0', 'preview',
+        $14, '1.0.0', 'Snow', 'Inherited release fixture.', 'preview',
         '{"schemaVersion":2,"data":{"configuration":"configured"}}'::jsonb,
         $15, '{"schemaVersion":1,"data":{}}'::jsonb, $16, $17, $18,
         '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb, $19, 1,
@@ -827,6 +828,34 @@ describe('Workshop validation and submission migration', () => {
     await expect(database.query(`
       delete from workshop_validation_snapshots where snapshot_id = $1
     `, [snapshotId])).rejects.toThrow('Workshop validation snapshots are immutable');
+  });
+
+  it('rejects validation lineage outside the JavaScript integer boundary', async () => {
+    const manifestHash = await installSealedRuleset();
+    const encoded = createSnapshot(snapshotId, 0);
+    await insertSnapshot(encoded, snapshotId);
+    await insertQueuedRun(validationRunId, encoded, manifestHash);
+
+    await database.exec('set session_replication_role = replica');
+    try {
+      await expect(database.query(`
+        update workshop_validation_snapshots
+        set revision = 9007199254740992
+        where snapshot_id = $1
+      `, [snapshotId])).rejects.toThrow('workshop_validation_snapshots_revision');
+      await expect(database.query(`
+        update workshop_validation_runs
+        set revision = 9007199254740992
+        where validation_run_id = $1
+      `, [validationRunId])).rejects.toThrow('workshop_validation_runs_revision');
+      await expect(database.query(`
+        update workshop_validation_snapshots
+        set payload_bytes = 9007199254740992
+        where snapshot_id = $1
+      `, [snapshotId])).rejects.toThrow('workshop_validation_snapshots_payload_bytes');
+    } finally {
+      await database.exec('set session_replication_role = origin');
+    }
   });
 
   it('accepts exact inherited evidence only for a same-package base release', async () => {

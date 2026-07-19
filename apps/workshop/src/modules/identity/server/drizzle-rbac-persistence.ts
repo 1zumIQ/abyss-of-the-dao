@@ -41,11 +41,15 @@ async function lockAdminMutationContext(
   actorProfileId: string,
   targetPublisherId: string,
 ) {
+  await transaction.execute(sql.raw(
+    'LOCK TABLE "public"."workshop_role_grants" IN SHARE ROW EXCLUSIVE MODE',
+  ));
   const profiles = await transaction
     .select({
       profileId: workshopPublisherProfiles.profileId,
       publisherId: workshopPublisherProfiles.publisherId,
       status: workshopPublisherProfiles.status,
+      securityRevision: workshopPublisherProfiles.securityRevision,
     })
     .from(workshopPublisherProfiles)
     .where(or(
@@ -89,6 +93,48 @@ async function lockAdminMutationContext(
   );
   if (!targetProfile) return failure('TARGET_PROFILE_NOT_FOUND');
   return { ok: true as const, actor, targetProfile };
+}
+
+function nextSecurityRevision(current: number): number {
+  if (!Number.isSafeInteger(current) || current < 0 || current >= Number.MAX_SAFE_INTEGER) {
+    throw new Error('Workshop security revision is outside the supported range');
+  }
+  return current + 1;
+}
+
+async function countActiveAdmins(transaction: WorkshopTransaction): Promise<number> {
+  const [row] = await transaction
+    .select({ count: sql<number>`count(*)::integer` })
+    .from(workshopRoleGrants)
+    .innerJoin(
+      workshopPublisherProfiles,
+      eq(workshopPublisherProfiles.profileId, workshopRoleGrants.profileId),
+    )
+    .where(and(
+      eq(workshopRoleGrants.role, 'admin'),
+      isNull(workshopRoleGrants.revokedAt),
+      eq(workshopPublisherProfiles.status, 'active'),
+    ));
+  return row?.count ?? 0;
+}
+
+async function advanceSecurityRevision(
+  transaction: WorkshopTransaction,
+  target: Readonly<{ profileId: string; securityRevision: number }>,
+  occurredAt: Date,
+): Promise<void> {
+  const securityRevision = nextSecurityRevision(target.securityRevision);
+  const [updated] = await transaction
+    .update(workshopPublisherProfiles)
+    .set({ securityRevision, updatedAt: occurredAt })
+    .where(and(
+      eq(workshopPublisherProfiles.profileId, target.profileId),
+      eq(workshopPublisherProfiles.securityRevision, target.securityRevision),
+    ))
+    .returning({ securityRevision: workshopPublisherProfiles.securityRevision });
+  if (updated?.securityRevision !== securityRevision) {
+    throw new Error('Workshop security revision changed during the legacy RBAC mutation');
+  }
 }
 
 async function insertSecurityAudit(
@@ -152,6 +198,11 @@ export function createDrizzleWorkshopRbacPersistence(
           grantedAt: record.occurredAt,
           grantedByProfileId: context.actor.profileId,
         });
+        await advanceSecurityRevision(
+          transaction,
+          context.targetProfile,
+          record.occurredAt,
+        );
         await insertSecurityAudit(transaction, {
           eventId: record.auditEventId,
           actorProfileId: context.actor.profileId,
@@ -205,11 +256,23 @@ export function createDrizzleWorkshopRbacPersistence(
             },
           };
         }
+        if (
+          record.role === 'admin'
+          && context.targetProfile.status === 'active'
+          && await countActiveAdmins(transaction) <= 1
+        ) {
+          return failure('FORBIDDEN');
+        }
 
         await transaction.update(workshopRoleGrants).set({
           revokedAt: record.occurredAt,
           revokedByProfileId: context.actor.profileId,
         }).where(eq(workshopRoleGrants.roleGrantId, activeGrant.roleGrantId));
+        await advanceSecurityRevision(
+          transaction,
+          context.targetProfile,
+          record.occurredAt,
+        );
         await insertSecurityAudit(transaction, {
           eventId: record.auditEventId,
           actorProfileId: context.actor.profileId,
@@ -252,14 +315,44 @@ export function createDrizzleWorkshopRbacPersistence(
             },
           };
         }
+        const [targetAdminGrant] = await transaction
+          .select({ roleGrantId: workshopRoleGrants.roleGrantId })
+          .from(workshopRoleGrants)
+          .where(and(
+            eq(workshopRoleGrants.profileId, context.targetProfile.profileId),
+            eq(workshopRoleGrants.role, 'admin'),
+            isNull(workshopRoleGrants.revokedAt),
+          ));
+        if (
+          record.status === 'banned'
+          && context.targetProfile.status === 'active'
+          && targetAdminGrant
+          && await countActiveAdmins(transaction) <= 1
+        ) {
+          return failure('FORBIDDEN');
+        }
 
-        await transaction.update(workshopPublisherProfiles).set({
-          status: record.status,
-          updatedAt: record.occurredAt,
-        }).where(eq(
-          workshopPublisherProfiles.profileId,
-          context.targetProfile.profileId,
-        ));
+        const securityRevision = nextSecurityRevision(
+          context.targetProfile.securityRevision,
+        );
+        const [updated] = await transaction
+          .update(workshopPublisherProfiles)
+          .set({
+            status: record.status,
+            securityRevision,
+            updatedAt: record.occurredAt,
+          })
+          .where(and(
+            eq(workshopPublisherProfiles.profileId, context.targetProfile.profileId),
+            eq(
+              workshopPublisherProfiles.securityRevision,
+              context.targetProfile.securityRevision,
+            ),
+          ))
+          .returning({ securityRevision: workshopPublisherProfiles.securityRevision });
+        if (updated?.securityRevision !== securityRevision) {
+          throw new Error('Workshop security revision changed during status mutation');
+        }
         await insertSecurityAudit(transaction, {
           eventId: record.auditEventId,
           actorProfileId: context.actor.profileId,
@@ -300,6 +393,7 @@ export function createDrizzleWorkshopRbacPersistence(
           .select({
             profileId: workshopPublisherProfiles.profileId,
             status: workshopPublisherProfiles.status,
+            securityRevision: workshopPublisherProfiles.securityRevision,
           })
           .from(workshopPublisherProfiles)
           .where(eq(workshopPublisherProfiles.publisherId, record.targetPublisherId))
@@ -315,6 +409,7 @@ export function createDrizzleWorkshopRbacPersistence(
           grantedAt: record.occurredAt,
           grantedByProfileId: null,
         });
+        await advanceSecurityRevision(transaction, targetProfile, record.occurredAt);
         await insertSecurityAudit(transaction, {
           eventId: record.auditEventId,
           actorProfileId: null,
@@ -337,4 +432,12 @@ export function createDrizzleWorkshopRbacPersistence(
       }));
     },
   });
+}
+
+/** Public composition for deployment tooling cannot grant, revoke, or ban. */
+export function createDrizzleWorkshopAdminBootstrapPersistence(
+  execute: WorkshopDatabaseExecutor = withWorkshopDb,
+): Pick<WorkshopRbacPersistence, 'bootstrapAdmin'> {
+  const persistence = createDrizzleWorkshopRbacPersistence(execute);
+  return Object.freeze({ bootstrapAdmin: persistence.bootstrapAdmin });
 }

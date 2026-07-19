@@ -15,7 +15,12 @@ const draftId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const uploadIntentId = '01890d57-02d8-7cc1-98a1-123456789abd';
 const clientRequestId = '01890d57-02d8-7cc1-98a1-123456789abe';
 const privateObjectId = '01890d57-02d8-7cc1-98a1-123456789abf';
-const environment = Object.freeze({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' });
+const assetId = `asset_${privateObjectId}`;
+const publicSiteOrigin = 'https://daoyuan.example';
+const environment = Object.freeze({
+  DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+  PUBLIC_SITE_ORIGIN: publicSiteOrigin,
+});
 
 const begun: BegunImageUploadV1 = {
   schemaVersion: 1,
@@ -52,10 +57,19 @@ const attached: AttachedNormalizedImageV1 = {
   },
 };
 
-function requestWith(body: unknown, pathname = '/workshop/api/assets/upload-intents') {
+function requestWith(
+  body: unknown,
+  pathname = '/workshop/api/assets/upload-intents',
+  headers: Readonly<Record<string, string>> = {},
+) {
   return new Request(`https://daoyuan.example${pathname}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json; charset=utf-8' },
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      Origin: publicSiteOrigin,
+      'Sec-Fetch-Site': 'same-origin',
+      ...headers,
+    },
     body: JSON.stringify(body),
   });
 }
@@ -72,8 +86,17 @@ function serviceWith(
     normalizeUpload: unused,
     attachImage: unused,
     getPreview: unused,
+    getDraftAssetPreview: unused,
     ...overrides,
   };
+}
+
+async function expectExactJsonResponse(response: Response, value: unknown): Promise<void> {
+  const json = JSON.stringify(value);
+  expect(response.headers.get('content-type')).toBe('application/json; charset=utf-8');
+  expect(response.headers.get('content-length'))
+    .toBe(String(new TextEncoder().encode(json).byteLength));
+  await expect(response.text()).resolves.toBe(json);
 }
 
 describe('Workshop asset HTTP handlers', () => {
@@ -88,7 +111,7 @@ describe('Workshop asset HTTP handlers', () => {
 
     expect(response.status).toBe(404);
     expect(getRequestService).not.toHaveBeenCalled();
-    await expect(response.json()).resolves.toEqual({
+    await expectExactJsonResponse(response, {
       schemaVersion: 1,
       data: {
         code: 'NOT_FOUND',
@@ -97,7 +120,67 @@ describe('Workshop asset HTTP handlers', () => {
     });
   });
 
-  it('accepts only the strict V1 begin command and validates the V1 response', async () => {
+  it('fails closed on invalid origin configuration before query, body, or services', async () => {
+    const getRequestService = jest.fn<() => WorkshopImageAssetRequestService>();
+    const handlers = createWorkshopAssetHttpHandlers({
+      getRequestService,
+      environment: {
+        DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+        PUBLIC_SITE_ORIGIN: `${publicSiteOrigin}/`,
+      },
+    });
+    const request = requestWith(
+      {},
+      '/workshop/api/assets/upload-intents?unexpected=1',
+    );
+
+    const response = await handlers.beginUpload(request);
+
+    expect(response.status).toBe(503);
+    expect(request.bodyUsed).toBe(false);
+    expect(getRequestService).not.toHaveBeenCalled();
+    await expect(response.json()).resolves.toEqual({
+      schemaVersion: 1,
+      data: {
+        code: 'SERVICE_UNAVAILABLE',
+        message: 'The Workshop asset service is temporarily unavailable',
+      },
+    });
+  });
+
+  it.each([
+    ['cross-origin Origin', { Origin: 'https://attacker.example' }],
+    ['cross-site fetch metadata', { 'Sec-Fetch-Site': 'cross-site' }],
+  ])('rejects %s before params, query, body, or services', async (_label, headers) => {
+    const getRequestService = jest.fn<() => WorkshopImageAssetRequestService>();
+    const handlers = createWorkshopAssetHttpHandlers({
+      getRequestService,
+      environment,
+    });
+    const request = requestWith(
+      {},
+      '/workshop/api/assets/upload-intents/not-an-id/normalize?unexpected=1',
+      headers,
+    );
+
+    const response = await handlers.normalizeUpload(
+      request,
+      Promise.resolve({ uploadIntentId: 'not-an-id' }),
+    );
+
+    expect(response.status).toBe(403);
+    expect(request.bodyUsed).toBe(false);
+    expect(getRequestService).not.toHaveBeenCalled();
+    await expect(response.json()).resolves.toEqual({
+      schemaVersion: 1,
+      data: {
+        code: 'FORBIDDEN',
+        message: 'The Workshop asset operation is not permitted',
+      },
+    });
+  });
+
+  it('accepts V1, strips additive command fields, and validates the V1 response', async () => {
     const beginUpload = jest.fn<WorkshopImageAssetRequestService['beginUpload']>(
       async () => begun,
     );
@@ -115,21 +198,22 @@ describe('Workshop asset HTTP handlers', () => {
 
     expect(response.status).toBe(201);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
-    await expect(response.json()).resolves.toEqual(begun);
+    await expectExactJsonResponse(response, begun);
     expect(beginUpload).toHaveBeenCalledWith(request, command, environment);
 
-    const invalid = await handlers.beginUpload(requestWith({
+    const additive = await handlers.beginUpload(requestWith({
       ...command,
       attackerChosenPathname: 'some-other-store/private.webp',
     }));
-    expect(invalid.status).toBe(400);
+    expect(additive.status).toBe(201);
 
     const withQuery = await handlers.beginUpload(requestWith(
       command,
       '/workshop/api/assets/upload-intents?unsafe=1',
     ));
     expect(withQuery.status).toBe(400);
-    expect(beginUpload).toHaveBeenCalledTimes(1);
+    expect(beginUpload).toHaveBeenCalledTimes(2);
+    expect(beginUpload.mock.calls[1]?.[1]).toEqual(command);
   });
 
   it('forwards the validated SDK body after bounded request consumption', async () => {
@@ -151,7 +235,7 @@ describe('Workshop asset HTTP handlers', () => {
     );
     const handlers = createWorkshopAssetHttpHandlers({
       getRequestService: () => serviceWith({ handleUpload }),
-      environment,
+      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
     });
 
     const response = await handlers.handleUpload(requestWith(
@@ -282,6 +366,44 @@ describe('Workshop asset HTTP handlers', () => {
     expect(response.status).toBe(503);
     expect(response.headers.get('etag')).toBeNull();
     expect(cancelled).toBe(true);
+  });
+
+  it('serves the unified authorized Draft asset preview without storage identifiers', async () => {
+    const getDraftAssetPreview = jest.fn<
+      WorkshopImageAssetRequestService['getDraftAssetPreview']
+    >(async () => ({
+      stream: new Blob([new Uint8Array([1, 2, 3])]).stream(),
+      metadata: { size: 3, etag: 'asset-etag' },
+    }));
+    const handlers = createWorkshopAssetHttpHandlers({
+      getRequestService: () => serviceWith({ getDraftAssetPreview }),
+      environment,
+    });
+    const request = new Request(
+      `${publicSiteOrigin}/workshop/api/drafts/${draftId}/assets/${assetId}/preview`,
+    );
+
+    const response = await handlers.getDraftAssetPreview(
+      request,
+      Promise.resolve({ draftId, assetId }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('content-security-policy')).toBe("default-src 'none'; sandbox");
+    expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin');
+    expect(response.headers.get('content-type')).toBe('image/webp');
+    expect(response.headers.get('content-length')).toBe('3');
+    expect(response.headers.get('etag')).toBe('"asset-etag"');
+    expect(getDraftAssetPreview).toHaveBeenCalledWith(
+      request,
+      { schemaVersion: 1, data: { draftId, assetId } },
+      environment,
+    );
+    const serializedHeaders = JSON.stringify(Object.fromEntries(response.headers));
+    expect(serializedHeaders).not.toContain(privateObjectId);
+    expect(serializedHeaders).not.toContain('pathname');
+    expect(serializedHeaders).not.toContain('sha256');
   });
 
   it('maps domain failures to stable no-store envelopes without returning error details', async () => {

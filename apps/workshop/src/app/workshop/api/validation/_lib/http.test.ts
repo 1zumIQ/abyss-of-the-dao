@@ -7,7 +7,7 @@ import {
 } from './http';
 
 describe('Workshop validation HTTP errors', () => {
-  it('returns strict versioned errors with private no-store headers', async () => {
+  it('returns versioned errors with private no-store headers', async () => {
     const response = workshopValidationHttpError('VALIDATION_RUN_NOT_FOUND');
 
     expect(response.status).toBe(404);
@@ -26,6 +26,25 @@ describe('Workshop validation HTTP errors', () => {
         message: 'The requested Workshop validation run does not exist',
       },
     });
+  });
+
+  it('strips same-version additions and rejects future error schemas', () => {
+    expect(workshopValidationHttpErrorSchemaV1.parse({
+      schemaVersion: 1,
+      additiveEnvelopeField: true,
+      data: {
+        code: 'INVALID_REQUEST',
+        message: 'Invalid',
+        internalDetail: 'private',
+      },
+    })).toEqual({
+      schemaVersion: 1,
+      data: { code: 'INVALID_REQUEST', message: 'Invalid' },
+    });
+    expect(workshopValidationHttpErrorSchemaV1.safeParse({
+      schemaVersion: 2,
+      data: { code: 'INVALID_REQUEST', message: 'Invalid' },
+    }).success).toBe(false);
   });
 
   it('uses fixed public messages instead of caller-provided details', async () => {

@@ -1,4 +1,5 @@
 import {
+  createEnvelopeSchema,
   createVersionedEnvelopeCodec,
   type SchemaEnvelope,
 } from '@daoyuan/schema/versioned-envelope';
@@ -11,8 +12,16 @@ import {
 import semver from 'semver';
 import { z } from 'zod';
 
+import {
+  createKnownDependencyGraph,
+  findDependencyCycle,
+} from './dependency-graph';
+
 export const CARD_MANIFEST_SCHEMA_VERSION = 1 as const;
 export const DAOYUAN_CORE_COMPONENT_ID = 'daoyuan.core' as const;
+export const CARD_COMPONENT_DISPLAY_NAME_MAX_LENGTH = 256;
+export const CARD_COMPONENT_DESCRIPTION_MAX_LENGTH = 1_024;
+export const CARD_SOURCE_NAME_MAX_LENGTH = 256;
 
 const normalizedTextSchema = wellFormedUnicodeTextSchema
   .refine((value) => value.normalize('NFC') === value, {
@@ -28,6 +37,16 @@ const labelSchema = normalizedTextSchema
     message: 'Label must not have surrounding whitespace',
   });
 
+const cardComponentDisplayNameSchema = labelSchema
+  .max(CARD_COMPONENT_DISPLAY_NAME_MAX_LENGTH);
+
+const cardComponentDescriptionSchema = normalizedTextSchema
+  .max(CARD_COMPONENT_DESCRIPTION_MAX_LENGTH);
+
+const cardSourceNameSchema = normalizedTextSchema
+  .min(1)
+  .max(CARD_SOURCE_NAME_MAX_LENGTH);
+
 export const cardCoreVersionSchema = z.string()
   .regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/)
   .refine(
@@ -42,18 +61,22 @@ export const cardComponentIdSchema = z.string().regex(
   message: 'CardComponent ID must use NFC normalization',
 });
 
-const dlcPackageIdSchema = z.string().regex(
+export const dlcPackageIdSchema = z.string().regex(
   /^dlc:daoyuan\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/,
 );
 
-const modPackageIdSchema = z.string().regex(
+export const modPackageIdSchema = z.string().regex(
   /^mod:pub_v[1-9]\d*_[0-9a-f]{32}\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/,
 );
 
-export const resolverNodeIdSchema = z.union([
-  cardComponentIdSchema,
+export const externalResolverNodeIdSchema = z.union([
   dlcPackageIdSchema,
   modPackageIdSchema,
+]);
+
+export const resolverNodeIdSchema = z.union([
+  cardComponentIdSchema,
+  externalResolverNodeIdSchema,
 ]);
 
 export const builtinEntryIdSchema = z.string().regex(
@@ -79,7 +102,7 @@ export const sourceContentHashSchema = z.string().regex(/^sha256:[0-9a-f]{64}$/)
 
 export const cardSourceDescriptorSchemaV1 = z.strictObject({
   catalogVersion: z.enum(REGISTERED_VERSION_KEYS),
-  cardName: normalizedTextSchema.min(1),
+  cardName: cardSourceNameSchema,
   contentHash: sourceContentHashSchema,
 });
 
@@ -91,14 +114,14 @@ const lowercaseUuidV4Schema = z.uuidv4().refine(
 export const worldbookSourceBindingSchemaV1 = z.strictObject({
   sourceType: z.literal('worldbook'),
   sourceId: z.number().int().nonnegative(),
-  sourceName: normalizedTextSchema.min(1),
+  sourceName: cardSourceNameSchema,
   contentHash: sourceContentHashSchema,
 });
 
 export const regexSourceBindingSchemaV1 = z.strictObject({
   sourceType: z.literal('regex'),
   sourceId: lowercaseUuidV4Schema,
-  sourceName: normalizedTextSchema.min(1),
+  sourceName: cardSourceNameSchema,
   contentHash: sourceContentHashSchema,
 });
 
@@ -133,6 +156,11 @@ const semverRangeSchema = z.string().min(1).refine(
   'Expected a valid SemVer range',
 );
 
+export const resolverRelationMapSchemaV1 = z.record(
+  resolverNodeIdSchema,
+  semverRangeSchema,
+);
+
 function addDuplicateIssues(
   values: readonly string[],
   context: z.RefinementCtx,
@@ -153,13 +181,13 @@ function addDuplicateIssues(
 
 export const cardComponentSchemaV1 = z.strictObject({
   id: cardComponentIdSchema,
-  displayName: labelSchema,
-  description: normalizedTextSchema,
+  displayName: cardComponentDisplayNameSchema,
+  description: cardComponentDescriptionSchema,
   required: z.boolean(),
   memberEntryIds: z.array(builtinEntryIdSchema)
     .superRefine(addDuplicateIssues),
-  dependencies: z.record(resolverNodeIdSchema, semverRangeSchema),
-  conflicts: z.record(resolverNodeIdSchema, semverRangeSchema),
+  dependencies: resolverRelationMapSchemaV1,
+  conflicts: resolverRelationMapSchemaV1,
 }).superRefine((component, context) => {
   for (const dependencyId of Object.keys(component.dependencies)) {
     if (dependencyId === component.id) {
@@ -187,77 +215,12 @@ export const cardComponentSchemaV1 = z.strictObject({
   }
 });
 
-const cardManifestDataBaseSchemaV1 = z.strictObject({
+const cardManifestDataBaseSchemaV1 = z.object({
   coreVersion: cardCoreVersionSchema,
   source: cardSourceDescriptorSchemaV1,
   components: z.array(cardComponentSchemaV1),
   entries: z.array(managedEntryDefinitionSchemaV1),
 });
-
-function componentReachesCoreOrExternalPackage(
-  componentId: string,
-  componentsById: ReadonlyMap<string, z.infer<typeof cardComponentSchemaV1>>,
-): boolean {
-  const pending = [componentId];
-  const visited = new Set<string>();
-
-  while (pending.length > 0) {
-    const currentId = pending.pop();
-    if (!currentId || visited.has(currentId)) continue;
-    if (currentId === DAOYUAN_CORE_COMPONENT_ID) return true;
-    visited.add(currentId);
-
-    const component = componentsById.get(currentId);
-    if (!component) continue;
-    for (const dependencyId of Object.keys(component.dependencies)) {
-      // Package edges can only be completed once the release registry is
-      // available to the resolver. Defer that path instead of declaring the
-      // built-in component dead at the manifest-only validation boundary.
-      if (dependencyId.startsWith('dlc:') || dependencyId.startsWith('mod:')) {
-        return true;
-      }
-      if (componentsById.has(dependencyId)) pending.push(dependencyId);
-    }
-  }
-
-  return false;
-}
-
-function findComponentDependencyCycle(
-  componentsById: ReadonlyMap<string, z.infer<typeof cardComponentSchemaV1>>,
-): readonly string[] | null {
-  const complete = new Set<string>();
-  const active = new Set<string>();
-  const path: string[] = [];
-
-  const visit = (componentId: string): readonly string[] | null => {
-    if (complete.has(componentId)) return null;
-    if (active.has(componentId)) {
-      const cycleStart = path.indexOf(componentId);
-      return [...path.slice(cycleStart), componentId];
-    }
-
-    const component = componentsById.get(componentId);
-    if (!component) return null;
-    active.add(componentId);
-    path.push(componentId);
-    for (const dependencyId of Object.keys(component.dependencies)) {
-      if (!componentsById.has(dependencyId)) continue;
-      const cycle = visit(dependencyId);
-      if (cycle) return cycle;
-    }
-    path.pop();
-    active.delete(componentId);
-    complete.add(componentId);
-    return null;
-  };
-
-  for (const componentId of componentsById.keys()) {
-    const cycle = visit(componentId);
-    if (cycle) return cycle;
-  }
-  return null;
-}
 
 export const cardManifestDataSchemaV1 = cardManifestDataBaseSchemaV1
   .superRefine((manifest, context) => {
@@ -297,7 +260,9 @@ export const cardManifestDataSchemaV1 = cardManifestDataBaseSchemaV1
       componentsById.set(component.id, component);
     });
 
-    const dependencyCycle = findComponentDependencyCycle(componentsById);
+    const dependencyCycle = findDependencyCycle(
+      createKnownDependencyGraph([...componentsById.values()]),
+    );
     if (dependencyCycle) {
       context.addIssue({
         code: 'custom',
@@ -365,17 +330,6 @@ export const cardManifestDataSchemaV1 = cardManifestDataBaseSchemaV1
           });
         }
       }
-
-      if (
-        component.id !== DAOYUAN_CORE_COMPONENT_ID
-        && !componentReachesCoreOrExternalPackage(component.id, componentsById)
-      ) {
-        context.addIssue({
-          code: 'custom',
-          path: ['components', index, 'dependencies'],
-          message: 'Every non-root CardComponent must reach daoyuan.core',
-        });
-      }
     });
 
     const entriesById = new Map<string, number>();
@@ -440,10 +394,10 @@ export const cardManifestDataSchemaV1 = cardManifestDataBaseSchemaV1
     });
   });
 
-export const cardManifestEnvelopeSchemaV1 = z.strictObject({
-  schemaVersion: z.literal(CARD_MANIFEST_SCHEMA_VERSION),
-  data: cardManifestDataSchemaV1,
-});
+export const cardManifestEnvelopeSchemaV1 = createEnvelopeSchema(
+  CARD_MANIFEST_SCHEMA_VERSION,
+  cardManifestDataSchemaV1,
+);
 
 export const cardManifestCodec = createVersionedEnvelopeCodec({
   schemaVersion: CARD_MANIFEST_SCHEMA_VERSION,

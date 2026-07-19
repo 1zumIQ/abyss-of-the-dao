@@ -4,37 +4,42 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
 } from '@/modules/assets/domain';
+import { draftStylePathSchemaV1, entryIdSchema } from '@/modules/content/domain';
 import {
   WorkshopReviewProtocolSchemaVersion,
-  acquireReviewClaimCommandSchemaV1,
-  approveSubmissionCommandSchemaV1,
-  createRejectedRevisionCommandSchemaV1,
+  acquireReviewClaimTransportCommandSchemaV1,
+  approveSubmissionTransportCommandSchemaV1,
+  authorRejectedRevisionTransportResponseSchemaV1,
+  authorSubmissionRejectionTransportResponseSchemaV1,
+  createAuthorRejectedRevisionCommandSchemaV1,
   getReviewAssetPreviewCommandSchemaV1,
   getReviewSubmissionCommandSchemaV1,
-  rejectedRevisionResponseSchemaV1,
-  rejectSubmissionCommandSchemaV1,
+  rejectSubmissionTransportCommandSchemaV1,
   releaseReviewClaimCommandSchemaV1,
-  reviewClaimResponseSchemaV1,
-  reviewDecisionResponseSchemaV1,
-  reviewDiffResponseSchemaV1,
-  reviewQueueResponseSchemaV1,
-  reviewSubmissionDetailResponseSchemaV1,
-  submissionRejectionResponseSchemaV1,
-  type AcquireReviewClaimCommandV1,
-  type CreateRejectedRevisionCommandV1,
+  reviewClaimTransportResponseSchemaV1,
+  reviewDecisionTransportResponseSchemaV1,
+  reviewDiffMetadataTransportResponseSchemaV1,
+  reviewQueueTransportResponseSchemaV1,
+  reviewSubmissionDetailTransportResponseSchemaV1,
+  reviewSubmissionEntryRawTransportResponseSchemaV1,
+  type AcquireReviewClaimTransportCommandV1,
+  type AuthorSubmissionRejectionTransportV1,
+  type CreateAuthorRejectedRevisionCommandV1,
   type GetReviewAssetPreviewCommandV1,
   type GetReviewSubmissionCommandV1,
   type ListReviewQueueQueryV1,
   type ReleaseReviewClaimCommandV1,
-  type ReviewDiffDataV1,
-  type ReviewQueueReadModelV1,
-  type ReviewSubmissionDetailReadModelV1,
-  type SubmissionRejectionReadModelV1,
+  type ReviewDiffMetadataTransportV1,
+  type ReviewQueueTransportV1,
+  type ReviewSubmissionDetailTransportV1,
+  type ReviewSubmissionEntryRawTransportV1,
 } from '@/modules/review/domain';
 import {
   hasNoQueryParameters,
   parseWorkshopJson,
 } from '@/app/workshop/api/_lib/http';
+import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
+import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { z } from 'zod';
 
 import {
@@ -48,38 +53,47 @@ import { parseWorkshopReviewQueueQuery } from './query';
 const submissionParametersSchema = getReviewSubmissionCommandSchemaV1.shape.data;
 const submissionAssetParametersSchema =
   getReviewAssetPreviewCommandSchemaV1.shape.data;
+const submissionEntryParametersSchema = z.object({
+  submissionId: submissionParametersSchema.shape.submissionId,
+  entryId: entryIdSchema,
+});
+const submissionStyleParametersSchema = z.object({
+  submissionId: submissionParametersSchema.shape.submissionId,
+  stylePath: z.array(z.string()).length(2),
+}).transform(({ submissionId, stylePath }) => ({
+  submissionId,
+  path: draftStylePathSchemaV1.parse(stylePath.join('/')),
+}));
 const reviewDecisionCommandSchemaV1 = z.union([
-  approveSubmissionCommandSchemaV1,
-  rejectSubmissionCommandSchemaV1,
+  rejectSubmissionTransportCommandSchemaV1,
+  approveSubmissionTransportCommandSchemaV1,
 ]);
 const reviewClaimMutationResultSchema = z.strictObject({
-  value: reviewClaimResponseSchemaV1.shape.data,
+  value: reviewClaimTransportResponseSchemaV1.shape.data,
   changed: z.boolean(),
 });
 const reviewDecisionMutationResultSchema = z.strictObject({
-  value: reviewDecisionResponseSchemaV1.shape.data,
+  value: reviewDecisionTransportResponseSchemaV1.shape.data,
   changed: z.boolean(),
 });
 const rejectedRevisionMutationResultSchema = z.strictObject({
-  value: rejectedRevisionResponseSchemaV1.shape.data,
+  value: authorRejectedRevisionTransportResponseSchemaV1.shape.data,
   changed: z.boolean(),
 });
 
+const readableByteStreamSchema = z.custom<ReadableStream<Uint8Array>>(
+  (value) => value instanceof ReadableStream,
+  'Review asset body must be a readable stream',
+);
+const previewStreamSchema = z.strictObject({
+  stream: readableByteStreamSchema,
+}).passthrough();
 const previewResultSchema = z.strictObject({
-  bytes: z.instanceof(Uint8Array),
+  stream: readableByteStreamSchema,
   metadata: z.strictObject({
     size: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES).safe(),
-    etag: z.string().min(1).max(1_024).regex(/^[!#-~]+$/u),
     contentType: z.literal(WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE),
   }),
-}).superRefine(({ bytes, metadata }, context) => {
-  if (bytes.byteLength !== metadata.size) {
-    context.addIssue({
-      code: 'custom',
-      path: ['metadata', 'size'],
-      message: 'Review preview metadata must match the verified response bytes',
-    });
-  }
 });
 
 const REVIEW_PREVIEW_HEADERS = Object.freeze({
@@ -87,8 +101,20 @@ const REVIEW_PREVIEW_HEADERS = Object.freeze({
   'Content-Security-Policy': "default-src 'none'; sandbox",
   'Cross-Origin-Resource-Policy': 'same-origin',
 } satisfies Readonly<Record<string, string>>);
+const REVIEW_README_HEADERS = Object.freeze({
+  ...WORKSHOP_REVIEW_NO_STORE_HEADERS,
+  'Content-Type': 'text/markdown; charset=utf-8',
+  'Content-Disposition': `inline; filename="README.md"; filename*=UTF-8''README.md`,
+  'Content-Security-Policy': "default-src 'none'; sandbox",
+  'Cross-Origin-Resource-Policy': 'same-origin',
+} satisfies Readonly<Record<string, string>>);
+const REVIEW_SOURCE_HEADERS = Object.freeze({
+  ...WORKSHOP_REVIEW_NO_STORE_HEADERS,
+  'Content-Security-Policy': "default-src 'none'; sandbox",
+  'Cross-Origin-Resource-Policy': 'same-origin',
+} satisfies Readonly<Record<string, string>>);
 
-type DynamicParameters = Readonly<Record<string, string>>;
+type DynamicParameters = Readonly<Record<string, string | string[]>>;
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 type ReviewDecisionCommandV1 = z.infer<typeof reviewDecisionCommandSchemaV1>;
 
@@ -97,15 +123,32 @@ export type WorkshopReviewRouteService = Readonly<{
     request: Request,
     query: ListReviewQueueQueryV1,
     environment?: WorkshopEnvironment,
-  ) => Promise<ReviewQueueReadModelV1>;
+  ) => Promise<ReviewQueueTransportV1>;
   getSubmission: (
     request: Request,
     command: GetReviewSubmissionCommandV1,
     environment?: WorkshopEnvironment,
-  ) => Promise<ReviewSubmissionDetailReadModelV1>;
+  ) => Promise<ReviewSubmissionDetailTransportV1>;
+  getSubmissionReadme: (
+    request: Request,
+    command: GetReviewSubmissionCommandV1,
+    environment?: WorkshopEnvironment,
+  ) => Promise<string | null>;
+  getSubmissionEntry: (
+    request: Request,
+    command: GetReviewSubmissionCommandV1,
+    entryId: string,
+    environment?: WorkshopEnvironment,
+  ) => Promise<ReviewSubmissionEntryRawTransportV1>;
+  getSubmissionStyle: (
+    request: Request,
+    command: GetReviewSubmissionCommandV1,
+    path: string,
+    environment?: WorkshopEnvironment,
+  ) => Promise<string>;
   acquireClaim: (
     request: Request,
-    command: AcquireReviewClaimCommandV1,
+    command: AcquireReviewClaimTransportCommandV1,
     environment?: WorkshopEnvironment,
   ) => Promise<z.input<typeof reviewClaimMutationResultSchema>>;
   releaseClaim: (
@@ -122,15 +165,15 @@ export type WorkshopReviewRouteService = Readonly<{
     request: Request,
     command: GetReviewSubmissionCommandV1,
     environment?: WorkshopEnvironment,
-  ) => Promise<ReviewDiffDataV1>;
+  ) => Promise<ReviewDiffMetadataTransportV1>;
   getRejection: (
     request: Request,
     command: GetReviewSubmissionCommandV1,
     environment?: WorkshopEnvironment,
-  ) => Promise<SubmissionRejectionReadModelV1>;
+  ) => Promise<AuthorSubmissionRejectionTransportV1>;
   createRejectedRevision: (
     request: Request,
-    command: CreateRejectedRevisionCommandV1,
+    command: CreateAuthorRejectedRevisionCommandV1,
     environment?: WorkshopEnvironment,
   ) => Promise<z.input<typeof rejectedRevisionMutationResultSchema>>;
   getAssetPreview: (
@@ -177,6 +220,19 @@ export function createWorkshopReviewHttpHandlers(
       : workshopReviewHttpError('NOT_FOUND');
   }
 
+  function assertMutationBoundary(request: Request): Response | null {
+    const result = evaluateWorkshopBrowserMutation(
+      request,
+      dependencies.environment,
+    );
+    if (result.ok) return null;
+    return workshopReviewHttpError(
+      result.reason === 'CONFIGURATION_INVALID'
+        ? 'SERVICE_UNAVAILABLE'
+        : 'FORBIDDEN',
+    );
+  }
+
   async function listQueue(request: Request): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
@@ -189,10 +245,10 @@ export function createWorkshopReviewHttpHandlers(
         query,
         dependencies.environment,
       );
-      return Response.json(reviewQueueResponseSchemaV1.parse({
+      return workshopBrowserJsonResponse(reviewQueueTransportResponseSchemaV1, {
         schemaVersion: WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION,
         data: queue,
-      }), { headers: WORKSHOP_REVIEW_NO_STORE_HEADERS });
+      }, { headers: WORKSHOP_REVIEW_NO_STORE_HEADERS });
     } catch (error) {
       return mapWorkshopReviewHttpError(error);
     }
@@ -216,10 +272,107 @@ export function createWorkshopReviewHttpHandlers(
         submissionCommand(parameters.submissionId),
         dependencies.environment,
       );
-      return Response.json(reviewSubmissionDetailResponseSchemaV1.parse({
+      return workshopBrowserJsonResponse(reviewSubmissionDetailTransportResponseSchemaV1, {
         schemaVersion: WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION,
         data: detail,
-      }), { headers: WORKSHOP_REVIEW_NO_STORE_HEADERS });
+      }, { headers: WORKSHOP_REVIEW_NO_STORE_HEADERS });
+    } catch (error) {
+      return mapWorkshopReviewHttpError(error);
+    }
+  }
+
+  async function getSubmissionReadme(
+    request: Request,
+    params: Promise<DynamicParameters>,
+  ): Promise<Response> {
+    const unavailable = disabled();
+    if (unavailable) return unavailable;
+    const parameters = await readParameters(params, submissionParametersSchema);
+    if (!parameters) return workshopReviewHttpError('NOT_FOUND');
+    if (!hasNoQueryParameters(request)) {
+      return workshopReviewHttpError('INVALID_REQUEST');
+    }
+
+    try {
+      const source = await dependencies.getRequestService().getSubmissionReadme(
+        request,
+        submissionCommand(parameters.submissionId),
+        dependencies.environment,
+      );
+      if (source === null) return workshopReviewHttpError('NOT_FOUND');
+      const contentLength = Buffer.byteLength(source, 'utf8');
+      return new Response(request.method === 'HEAD' ? null : source, {
+        headers: {
+          ...REVIEW_README_HEADERS,
+          'Content-Length': String(contentLength),
+        },
+      });
+    } catch (error) {
+      return mapWorkshopReviewHttpError(error);
+    }
+  }
+
+  async function getSubmissionEntry(
+    request: Request,
+    params: Promise<DynamicParameters>,
+  ): Promise<Response> {
+    const unavailable = disabled();
+    if (unavailable) return unavailable;
+    const parameters = await readParameters(params, submissionEntryParametersSchema);
+    if (!parameters) return workshopReviewHttpError('NOT_FOUND');
+    if (!hasNoQueryParameters(request)) return workshopReviewHttpError('INVALID_REQUEST');
+
+    try {
+      const entry = await dependencies.getRequestService().getSubmissionEntry(
+        request,
+        submissionCommand(parameters.submissionId),
+        parameters.entryId,
+        dependencies.environment,
+      );
+      const response = workshopBrowserJsonResponse(
+        reviewSubmissionEntryRawTransportResponseSchemaV1,
+        { schemaVersion: WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION, data: entry },
+        {
+          headers: {
+            ...REVIEW_SOURCE_HEADERS,
+            'Content-Disposition': `inline; filename="${parameters.entryId}.json"`,
+          },
+        },
+      );
+      return request.method === 'HEAD'
+        ? new Response(null, { status: response.status, headers: response.headers })
+        : response;
+    } catch (error) {
+      return mapWorkshopReviewHttpError(error);
+    }
+  }
+
+  async function getSubmissionStyle(
+    request: Request,
+    params: Promise<DynamicParameters>,
+  ): Promise<Response> {
+    const unavailable = disabled();
+    if (unavailable) return unavailable;
+    const parameters = await readParameters(params, submissionStyleParametersSchema);
+    if (!parameters) return workshopReviewHttpError('NOT_FOUND');
+    if (!hasNoQueryParameters(request)) return workshopReviewHttpError('INVALID_REQUEST');
+
+    try {
+      const source = await dependencies.getRequestService().getSubmissionStyle(
+        request,
+        submissionCommand(parameters.submissionId),
+        parameters.path,
+        dependencies.environment,
+      );
+      const filename = parameters.path.slice('assets/'.length);
+      return new Response(request.method === 'HEAD' ? null : source, {
+        headers: {
+          ...REVIEW_SOURCE_HEADERS,
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Content-Disposition': `inline; filename="${filename}"`,
+          'Content-Length': String(Buffer.byteLength(source, 'utf8')),
+        },
+      });
     } catch (error) {
       return mapWorkshopReviewHttpError(error);
     }
@@ -231,12 +384,17 @@ export function createWorkshopReviewHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
+    const denied = assertMutationBoundary(request);
+    if (denied) return denied;
     const parameters = await readParameters(params, submissionParametersSchema);
     if (!parameters) return workshopReviewHttpError('NOT_FOUND');
     if (!hasNoQueryParameters(request)) {
       return workshopReviewHttpError('INVALID_REQUEST');
     }
-    const body = await parseWorkshopJson(request, acquireReviewClaimCommandSchemaV1);
+    const body = await parseWorkshopJson(
+      request,
+      acquireReviewClaimTransportCommandSchemaV1,
+    );
     if (!body.ok) return workshopReviewHttpError(body.code, body.status);
     if (body.value.data.submissionId !== parameters.submissionId) {
       return workshopReviewHttpError('INVALID_REQUEST');
@@ -250,11 +408,11 @@ export function createWorkshopReviewHttpHandlers(
           dependencies.environment,
         ),
       );
-      const response = reviewClaimResponseSchemaV1.parse({
+      const response = reviewClaimTransportResponseSchemaV1.parse({
         schemaVersion: WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION,
         data: result.value,
       });
-      return Response.json(response, {
+      return workshopBrowserJsonResponse(reviewClaimTransportResponseSchemaV1, response, {
         status: result.changed ? 201 : 200,
         headers: WORKSHOP_REVIEW_NO_STORE_HEADERS,
       });
@@ -269,6 +427,8 @@ export function createWorkshopReviewHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
+    const denied = assertMutationBoundary(request);
+    if (denied) return denied;
     const parameters = await readParameters(params, submissionParametersSchema);
     if (!parameters) return workshopReviewHttpError('NOT_FOUND');
     if (!hasNoQueryParameters(request)) {
@@ -288,10 +448,10 @@ export function createWorkshopReviewHttpHandlers(
           dependencies.environment,
         ),
       );
-      return Response.json(reviewClaimResponseSchemaV1.parse({
+      return workshopBrowserJsonResponse(reviewClaimTransportResponseSchemaV1, {
         schemaVersion: WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION,
         data: result.value,
-      }), {
+      }, {
         status: 200,
         headers: WORKSHOP_REVIEW_NO_STORE_HEADERS,
       });
@@ -306,6 +466,8 @@ export function createWorkshopReviewHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
+    const denied = assertMutationBoundary(request);
+    if (denied) return denied;
     const parameters = await readParameters(params, submissionParametersSchema);
     if (!parameters) return workshopReviewHttpError('NOT_FOUND');
     if (!hasNoQueryParameters(request)) {
@@ -325,10 +487,10 @@ export function createWorkshopReviewHttpHandlers(
           dependencies.environment,
         ),
       );
-      return Response.json(reviewDecisionResponseSchemaV1.parse({
+      return workshopBrowserJsonResponse(reviewDecisionTransportResponseSchemaV1, {
         schemaVersion: WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION,
         data: result.value,
-      }), {
+      }, {
         status: result.changed ? 201 : 200,
         headers: WORKSHOP_REVIEW_NO_STORE_HEADERS,
       });
@@ -355,10 +517,10 @@ export function createWorkshopReviewHttpHandlers(
         submissionCommand(parameters.submissionId),
         dependencies.environment,
       );
-      return Response.json(reviewDiffResponseSchemaV1.parse({
+      return workshopBrowserJsonResponse(reviewDiffMetadataTransportResponseSchemaV1, {
         schemaVersion: WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION,
         data: diff,
-      }), { headers: WORKSHOP_REVIEW_NO_STORE_HEADERS });
+      }, { headers: WORKSHOP_REVIEW_NO_STORE_HEADERS });
     } catch (error) {
       return mapWorkshopReviewHttpError(error);
     }
@@ -382,10 +544,10 @@ export function createWorkshopReviewHttpHandlers(
         submissionCommand(parameters.submissionId),
         dependencies.environment,
       );
-      return Response.json(submissionRejectionResponseSchemaV1.parse({
+      return workshopBrowserJsonResponse(authorSubmissionRejectionTransportResponseSchemaV1, {
         schemaVersion: WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION,
         data: rejection,
-      }), { headers: WORKSHOP_REVIEW_NO_STORE_HEADERS });
+      }, { headers: WORKSHOP_REVIEW_NO_STORE_HEADERS });
     } catch (error) {
       return mapWorkshopReviewHttpError(error);
     }
@@ -397,6 +559,8 @@ export function createWorkshopReviewHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
+    const denied = assertMutationBoundary(request);
+    if (denied) return denied;
     const parameters = await readParameters(params, submissionParametersSchema);
     if (!parameters) return workshopReviewHttpError('NOT_FOUND');
     if (!hasNoQueryParameters(request)) {
@@ -404,7 +568,7 @@ export function createWorkshopReviewHttpHandlers(
     }
     const body = await parseWorkshopJson(
       request,
-      createRejectedRevisionCommandSchemaV1,
+      createAuthorRejectedRevisionCommandSchemaV1,
     );
     if (!body.ok) return workshopReviewHttpError(body.code, body.status);
     if (body.value.data.submissionId !== parameters.submissionId) {
@@ -419,10 +583,10 @@ export function createWorkshopReviewHttpHandlers(
           dependencies.environment,
         ),
       );
-      return Response.json(rejectedRevisionResponseSchemaV1.parse({
+      return workshopBrowserJsonResponse(authorRejectedRevisionTransportResponseSchemaV1, {
         schemaVersion: WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION,
         data: result.value,
-      }), {
+      }, {
         status: result.changed ? 201 : 200,
         headers: WORKSHOP_REVIEW_NO_STORE_HEADERS,
       });
@@ -448,19 +612,25 @@ export function createWorkshopReviewHttpHandlers(
       data: parameters,
     });
     try {
-      const preview = previewResultSchema.parse(
-        await dependencies.getRequestService().getAssetPreview(
-          request,
-          command,
-          dependencies.environment,
-        ),
+      const rawPreview = await dependencies.getRequestService().getAssetPreview(
+        request,
+        command,
+        dependencies.environment,
       );
-      return new Response(preview.bytes, {
+      const parsedPreview = previewResultSchema.safeParse(rawPreview);
+      if (!parsedPreview.success) {
+        const parsedStream = previewStreamSchema.safeParse(rawPreview);
+        if (parsedStream.success) {
+          await parsedStream.data.stream.cancel().catch(() => undefined);
+        }
+        throw parsedPreview.error;
+      }
+      const preview = parsedPreview.data;
+      return new Response(preview.stream, {
         headers: {
           ...REVIEW_PREVIEW_HEADERS,
           'Content-Type': preview.metadata.contentType,
           'Content-Length': String(preview.metadata.size),
-          ETag: `"${preview.metadata.etag}"`,
         },
       });
     } catch (error) {
@@ -471,6 +641,9 @@ export function createWorkshopReviewHttpHandlers(
   return Object.freeze({
     listQueue,
     getSubmission,
+    getSubmissionReadme,
+    getSubmissionEntry,
+    getSubmissionStyle,
     acquireClaim,
     releaseClaim,
     decide,

@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import { describe, expect, it, jest } from '@jest/globals';
 
 import {
@@ -13,6 +15,7 @@ import {
 } from '@/platform/blob';
 
 import type {
+  DraftAssetPreviewDescriptor,
   ExpiredUploadCleanup,
   NormalizeImageClaim,
   PersistedPrivateImageObject,
@@ -42,6 +45,7 @@ const claim: NormalizeImageClaim = Object.freeze({
 });
 
 const normalizedBytes = Buffer.from('normalized');
+const normalizedSha256 = createHash('sha256').update(normalizedBytes).digest('hex');
 const normalizedMetadata: NormalizedPrivateImageMetadataV1 = Object.freeze({
   normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
   blobId: `sha256:${'a'.repeat(64)}`,
@@ -101,13 +105,15 @@ function blobPlatform(overrides: Readonly<Record<string, unknown>> = {}) {
     async handleUpload() { throw new Error('unexpected upload handler'); },
     ...overrides,
   };
+  const publicStore = { ...privateStore, access: 'public' as const };
   return {
     platform: {
       environment: 'preview',
       privateStore,
-      publicStore: { ...privateStore, access: 'public' },
+      publicStore,
     } as unknown as WorkshopBlobPlatformPort,
     privateStore,
+    publicStore,
   };
 }
 
@@ -218,27 +224,96 @@ describe('Workshop image normalization lease fencing', () => {
 });
 
 describe('Workshop image preview streaming', () => {
-  it('forwards request cancellation without applying the normalization body deadline', async () => {
-    const descriptor: PrivateImagePreviewDescriptor = {
-      privateObjectId: claim.privateObjectId,
-      pathname: canonicalPathname,
-      mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-      width: 1,
-      height: 1,
-      byteLength: normalizedBytes.byteLength,
-      etag: 'preview-etag',
+  const privateDescriptor: PrivateImagePreviewDescriptor = {
+    privateObjectId: claim.privateObjectId,
+    pathname: canonicalPathname,
+    blobId: `sha256:${normalizedSha256}`,
+    sha256: normalizedSha256,
+    mimeType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
+    width: 1,
+    height: 1,
+    byteLength: normalizedBytes.byteLength,
+    etag: 'preview-etag',
+  };
+  const draftDescriptor: DraftAssetPreviewDescriptor = {
+    store: 'public',
+    pathname: canonicalPathname,
+    blobId: privateDescriptor.blobId,
+    sha256: privateDescriptor.sha256,
+    mimeType: privateDescriptor.mimeType,
+    width: privateDescriptor.width,
+    height: privateDescriptor.height,
+    byteLength: privateDescriptor.byteLength,
+    etag: 'release-etag',
+  };
+
+  function previewService(
+    get: WorkshopBlobPlatformPort['privateStore']['get'],
+  ) {
+    const blob = blobPlatform({ get });
+    return {
+      blob,
+      service: serviceWith(
+        {},
+        blob.platform,
+        async () => ({ bytes: normalizedBytes, metadata: normalizedMetadata }),
+      ),
     };
-    const stream = new Blob([normalizedBytes]).stream();
-    const get = jest.fn<WorkshopBlobPlatformPort['privateStore']['get']>(async () => ({
+  }
+
+  function privateRead(
+    stream: ReadableStream<Uint8Array>,
+    metadata: Readonly<Record<string, unknown>> = {},
+  ) {
+    return {
       stream,
       metadata: {
-        pathname: descriptor.pathname,
+        pathname: privateDescriptor.pathname,
         url: 'https://private-blob.example/preview',
-        contentType: descriptor.mimeType,
+        contentType: privateDescriptor.mimeType,
         contentDisposition: 'inline',
         cacheControl: 'private, no-store',
-        etag: descriptor.etag,
-        size: descriptor.byteLength,
+        etag: privateDescriptor.etag,
+        size: privateDescriptor.byteLength,
+        uploadedAt: new Date(0),
+        ...metadata,
+      },
+    };
+  }
+
+  it('buffers and verifies the complete private image before exposing a new stream', async () => {
+    const providerStream = new Blob([normalizedBytes]).stream();
+    const get = jest.fn<WorkshopBlobPlatformPort['privateStore']['get']>(
+      async () => privateRead(providerStream),
+    );
+    const { service } = previewService(get);
+    const controller = new AbortController();
+
+    const opened = await service.openPreview(privateDescriptor, {
+      signal: controller.signal,
+    });
+
+    expect(opened.stream).not.toBe(providerStream);
+    const returnedBytes = Buffer.from(await new Response(opened.stream).arrayBuffer());
+    expect(returnedBytes).toEqual(normalizedBytes);
+    expect(get).toHaveBeenCalledWith(privateDescriptor.pathname, {
+      signal: controller.signal,
+    });
+  });
+
+  it('opens and fully verifies inherited Draft assets only from the public store', async () => {
+    const providerStream = new Blob([normalizedBytes]).stream();
+    const get = jest.fn<WorkshopBlobPlatformPort['publicStore']['get']>(async () => ({
+      stream: providerStream,
+      metadata: {
+        pathname: draftDescriptor.pathname,
+        url: 'https://public-blob.example/preview',
+        downloadUrl: 'https://public-blob.example/preview?download=1',
+        contentType: draftDescriptor.mimeType,
+        contentDisposition: 'inline',
+        cacheControl: 'public, max-age=31536000, immutable',
+        etag: draftDescriptor.etag,
+        size: draftDescriptor.byteLength,
         uploadedAt: new Date(0),
       },
     }));
@@ -248,12 +323,130 @@ describe('Workshop image preview streaming', () => {
       blob.platform,
       async () => ({ bytes: normalizedBytes, metadata: normalizedMetadata }),
     );
-    const controller = new AbortController();
 
-    await expect(service.openPreview(descriptor, {
-      signal: controller.signal,
-    })).resolves.toMatchObject({ stream });
-    expect(get).toHaveBeenCalledWith(descriptor.pathname, {
+    const opened = await service.openDraftAssetPreview(draftDescriptor);
+
+    expect(opened.stream).not.toBe(providerStream);
+    const returnedBytes = Buffer.from(await new Response(opened.stream).arrayBuffer());
+    expect(returnedBytes).toEqual(normalizedBytes);
+    expect(blob.publicStore.get).toHaveBeenCalledWith(draftDescriptor.pathname, undefined);
+  });
+
+  it('rejects same-length tampering before exposing a response stream', async () => {
+    const corruptBytes = normalizedBytes.slice();
+    corruptBytes[0] = (corruptBytes[0] ?? 0) ^ 0xff;
+    const get = jest.fn<WorkshopBlobPlatformPort['privateStore']['get']>(
+      async () => privateRead(new Blob([corruptBytes]).stream()),
+    );
+    const { service } = previewService(get);
+
+    await expect(service.openPreview(privateDescriptor)).rejects.toMatchObject({
+      code: 'PRIVATE_IMAGE_NOT_AVAILABLE',
+    });
+  });
+
+  it('rejects a poisoned Blob identity before contacting the provider', async () => {
+    const get = jest.fn<WorkshopBlobPlatformPort['privateStore']['get']>();
+    const { service } = previewService(get);
+
+    await expect(service.openPreview({
+      ...privateDescriptor,
+      blobId: `sha256:${'f'.repeat(64)}`,
+    })).rejects.toMatchObject({ code: 'PRIVATE_IMAGE_NOT_AVAILABLE' });
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['pathname', { pathname: 'packages/other/drafts/asset.webp' }],
+    ['MIME type', { contentType: 'image/png' }],
+    ['size', { size: privateDescriptor.byteLength + 1 }],
+    ['ETag', { etag: 'other-etag' }],
+  ])('rejects provider %s drift and cancels its unread body', async (_label, drift) => {
+    const providerStream = new ReadableStream<Uint8Array>();
+    const cancel = jest.spyOn(providerStream, 'cancel');
+    const get = jest.fn<WorkshopBlobPlatformPort['privateStore']['get']>(
+      async () => privateRead(providerStream, drift),
+    );
+    const { service } = previewService(get);
+
+    await expect(service.openPreview(privateDescriptor)).rejects.toMatchObject({
+      code: 'PRIVATE_IMAGE_NOT_AVAILABLE',
+    });
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects actual streamed byte-length drift before exposing a response stream', async () => {
+    const get = jest.fn<WorkshopBlobPlatformPort['privateStore']['get']>(
+      async () => privateRead(new Blob([normalizedBytes.subarray(1)]).stream()),
+    );
+    const { service } = previewService(get);
+
+    await expect(service.openPreview(privateDescriptor)).rejects.toMatchObject({
+      code: 'WORKSHOP_BLOB_READ_SIZE_MISMATCH',
+    });
+  });
+
+  it('serves exactly 8 MiB through 64 KiB views of one verified buffer', async () => {
+    const bytes = Buffer.alloc(8 * 1024 * 1024, 0x5a);
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    const descriptor: PrivateImagePreviewDescriptor = {
+      ...privateDescriptor,
+      pathname: buildPrivateImageBlobPathname({
+        packageRecordId: claim.packageRecordId,
+        draftId: claim.draftId,
+        privateObjectId: claim.privateObjectId,
+        sha256,
+      }),
+      blobId: `sha256:${sha256}`,
+      sha256,
+      byteLength: bytes.byteLength,
+    };
+    const get = jest.fn<WorkshopBlobPlatformPort['privateStore']['get']>(async () => ({
+      ...privateRead(new Blob([bytes]).stream()),
+      metadata: {
+        ...privateRead(new ReadableStream()).metadata,
+        pathname: descriptor.pathname,
+        size: descriptor.byteLength,
+      },
+    }));
+    const { service } = previewService(get);
+    const opened = await service.openPreview(descriptor);
+    const reader = opened.stream.getReader();
+    let chunkCount = 0;
+    let byteLength = 0;
+    for (;;) {
+      const result = await reader.read();
+      if (result.done) break;
+      chunkCount += 1;
+      byteLength += result.value.byteLength;
+    }
+
+    expect(byteLength).toBe(bytes.byteLength);
+    expect(chunkCount).toBe(128);
+  });
+
+  it('preserves request abort while the provider body is being buffered', async () => {
+    const controller = new AbortController();
+    let bodyStarted!: () => void;
+    const started = new Promise<void>((resolve) => { bodyStarted = resolve; });
+    const get = jest.fn<WorkshopBlobPlatformPort['privateStore']['get']>(
+      async (_pathname, options) => privateRead(new ReadableStream<Uint8Array>({
+        pull(streamController) {
+          bodyStarted();
+          options?.signal?.addEventListener('abort', () => {
+            streamController.error(options.signal?.reason);
+          }, { once: true });
+        },
+      })),
+    );
+    const { service } = previewService(get);
+    const opening = service.openPreview(privateDescriptor, { signal: controller.signal });
+    await started;
+
+    controller.abort(new DOMException('The request was aborted', 'AbortError'));
+
+    await expect(opening).rejects.toMatchObject({ name: 'AbortError' });
+    expect(get).toHaveBeenCalledWith(privateDescriptor.pathname, {
       signal: controller.signal,
     });
   });

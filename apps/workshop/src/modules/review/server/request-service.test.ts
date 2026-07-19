@@ -2,7 +2,10 @@ import { describe, expect, it, jest } from '@jest/globals';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server';
-import { WorkshopReviewError } from '@/modules/review/domain';
+import {
+  createRejectedRevisionCommandSchemaV1,
+  WorkshopReviewError,
+} from '@/modules/review/domain';
 import { buildReleaseImageBlobPathname } from '@/platform/blob';
 
 import type { ReviewSubmissionAssetRead } from './persistence';
@@ -10,6 +13,10 @@ import {
   createWorkshopReviewRequestService,
   type WorkshopApprovalPublicationDispatcher,
 } from './request-service';
+import {
+  projectAuthorSubmissionRejectionTransport,
+  projectReviewMutationToken,
+} from './transport';
 import type { WorkshopReviewService } from './service';
 
 const actor: WorkshopActor = {
@@ -52,6 +59,21 @@ const approvedDecision = {
   },
 };
 
+const approvedDecisionTransport = {
+  reviewer: { role: 'moderator', label: '审核员' },
+  decidedAt: approvedDecision.decidedAt,
+  outcome: 'approved',
+  note: null,
+  releasePublication: approvedDecision.releasePublication,
+} as const;
+const mutationToken = projectReviewMutationToken(approvedDecision);
+const mutationDetail = {
+  submission: {
+    submissionId,
+    snapshotHash: approvedDecision.snapshotHash,
+  },
+} as never;
+
 function reviewServiceMock(
   overrides: Partial<WorkshopReviewService<{ active: boolean }>>,
 ): WorkshopReviewService<{ active: boolean }> {
@@ -76,6 +98,99 @@ function reviewServiceMock(
 }
 
 describe('Workshop review request transaction boundaries', () => {
+  it('translates an opaque author CAS token inside one mutation transaction', async () => {
+    const transaction = { active: false };
+    const rejection = {
+      decisionId: approvedDecision.decisionId,
+      submissionId,
+      packageRecordId: approvedDecision.packageRecordId,
+      workItemId: approvedDecision.workItemId,
+      snapshotId: approvedDecision.snapshotId,
+      snapshotHash: approvedDecision.snapshotHash,
+      validationRunId: approvedDecision.validationRunId,
+      rulesetVersion: approvedDecision.rulesetVersion,
+      rulesetManifestHash: approvedDecision.rulesetManifestHash,
+      reportHash: approvedDecision.reportHash,
+      contentHash: approvedDecision.contentHash,
+      packageId: approvedDecision.packageId,
+      version: approvedDecision.version,
+      reason: 'Clarify the summary.',
+      feedback: [],
+      decidedAt: approvedDecision.decidedAt,
+    };
+    const revision = {
+      revisedFromSubmissionId: submissionId,
+      packageRecordId: approvedDecision.packageRecordId,
+      workItemId: '019b1022-8a8e-7a86-96e8-3d458ac37110',
+      draftId: '019b1022-8a8e-7a86-96e8-3d458ac37111',
+      revision: 0 as const,
+      reason: rejection.reason,
+      feedback: [],
+      createdAt: '2026-07-19T00:01:00.000Z',
+    };
+    const identity = {
+      readActor: async () => actor,
+      withExistingActor: async () => null,
+      async withMutationActor(_request, mutation) {
+        transaction.active = true;
+        try {
+          const result = await mutation(actor, transaction);
+          return {
+            actor,
+            created: false as const,
+            lookupKeyRotated: false,
+            result: result.status === 'commit' ? result.value : undefined,
+          } as never;
+        } finally {
+          transaction.active = false;
+        }
+      },
+    } satisfies WorkshopRequestIdentity<typeof transaction>;
+    const createRejectedRevision = jest.fn<
+      WorkshopReviewService<typeof transaction>['createRejectedRevision']
+    >(async (_actor, _transaction, command) => {
+      expect(transaction.active).toBe(true);
+      expect(createRejectedRevisionCommandSchemaV1.parse(command)
+        .data.expectedSnapshotHash).toBe(rejection.snapshotHash);
+      return { value: revision, changed: true };
+    });
+    const service = createWorkshopReviewRequestService(
+      identity,
+      reviewServiceMock({
+        getRejection: async () => rejection,
+        createRejectedRevision,
+      }),
+      noOpDispatcher,
+    );
+    const token = projectAuthorSubmissionRejectionTransport(rejection)
+      .revisionCasToken;
+
+    const result = await service.createRejectedRevision(request, {
+      schemaVersion: 1,
+      data: { submissionId, revisionCasToken: token },
+    });
+
+    expect(result).toEqual({
+      value: { draftId: revision.draftId },
+      changed: true,
+    });
+    expect(JSON.stringify(result)).not.toContain('snapshotHash');
+    expect(JSON.stringify(result)).not.toContain('packageRecordId');
+    expect(JSON.stringify(result)).not.toContain('workItemId');
+
+    const staleToken = projectAuthorSubmissionRejectionTransport({
+      ...rejection,
+      snapshotHash: 'f'.repeat(64),
+    }).revisionCasToken;
+    await expect(service.createRejectedRevision(request, {
+      schemaVersion: 1,
+      data: { submissionId, revisionCasToken: staleToken },
+    })).rejects.toMatchObject({
+      code: 'REVIEW_REVISION_CONFLICT',
+    });
+    expect(createRejectedRevision).toHaveBeenCalledTimes(1);
+  });
+
   it('dispatches only a newly committed approval and keeps start failure pending', async () => {
     const events: string[] = [];
     const transaction = { active: false };
@@ -107,6 +222,7 @@ describe('Workshop review request transaction boundaries', () => {
     const service = createWorkshopReviewRequestService(
       identity,
       reviewServiceMock({
+        getSubmission: async () => mutationDetail,
         async decide() {
           expect(transaction.active).toBe(true);
           events.push('approval:persist');
@@ -116,14 +232,16 @@ describe('Workshop review request transaction boundaries', () => {
       dispatcher,
     );
 
-    await expect(service.decide(request, {
+    const result = await service.decide(request, {
       schemaVersion: 1,
       data: {
         submissionId,
-        expectedSnapshotHash: approvedDecision.snapshotHash,
+        mutationToken,
         note: null,
       },
-    })).resolves.toEqual({ value: approvedDecision, changed: true });
+    });
+    expect(result).toEqual({ value: approvedDecisionTransport, changed: true });
+    expect(JSON.stringify(result)).not.toContain('profileId');
     expect(events).toEqual([
       'transaction:start',
       'approval:persist',
@@ -150,6 +268,7 @@ describe('Workshop review request transaction boundaries', () => {
     const service = createWorkshopReviewRequestService(
       identity,
       reviewServiceMock({
+        getSubmission: async () => mutationDetail,
         decide: async () => ({ decision: approvedDecision, changed: false }),
       }),
       { dispatchRegisteredAttempt },
@@ -159,7 +278,7 @@ describe('Workshop review request transaction boundaries', () => {
       schemaVersion: 1,
       data: {
         submissionId,
-        expectedSnapshotHash: approvedDecision.snapshotHash,
+        mutationToken,
         note: null,
       },
     });
@@ -221,12 +340,14 @@ describe('Workshop review request transaction boundaries', () => {
       expect(transaction.active).toBe(true);
       return descriptor;
     });
-    const openAssetPreview = jest.fn(async () => {
+    const openAssetPreview = jest.fn<
+      WorkshopReviewService<{ active: boolean }>['openAssetPreview']
+    >(async () => {
       events.push('blob:read');
       expect(transaction.active).toBe(false);
       return {
-        bytes: new Uint8Array([1, 2, 3, 4]),
-        metadata: { size: 4, etag: 'etag', contentType: 'image/webp' as const },
+        stream: new Blob([new Uint8Array([1, 2, 3, 4])]).stream(),
+        metadata: { size: 4, contentType: 'image/webp' as const },
       };
     });
     const service = createWorkshopReviewRequestService(identity, reviewServiceMock({
@@ -244,6 +365,9 @@ describe('Workshop review request transaction boundaries', () => {
       'transaction:end',
       'blob:read',
     ]);
+    expect(openAssetPreview).toHaveBeenCalledWith(descriptor, {
+      signal: request.signal,
+    });
   });
 
   it('throws a persistence failure inside the mutation callback so identity rolls back', async () => {
@@ -273,6 +397,7 @@ describe('Workshop review request transaction boundaries', () => {
       },
     } satisfies WorkshopRequestIdentity<typeof transaction>;
     const service = createWorkshopReviewRequestService(identity, reviewServiceMock({
+      getSubmission: async () => mutationDetail,
       acquireClaim: async () => {
         expect(transaction.active).toBe(true);
         throw new WorkshopReviewError(
@@ -284,7 +409,7 @@ describe('Workshop review request transaction boundaries', () => {
 
     await expect(service.acquireClaim(request, {
       schemaVersion: 1,
-      data: { submissionId, expectedSnapshotHash: 'a'.repeat(64) },
+      data: { submissionId, mutationToken },
     })).rejects.toMatchObject({ code: 'REVIEW_CLAIM_CONFLICT' });
     expect(rolledBack).toBe(true);
     expect(committed).toBe(false);

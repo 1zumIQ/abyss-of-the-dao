@@ -9,6 +9,7 @@ import {
   PUBLICATION_ASSET_CONTENT_TYPE,
   blobCleanupBatchCodec,
   blobCleanupItemCodec,
+  blobCleanupWorkflowRunCodec,
   packageReleaseAuthoringSnapshotCodec,
   packageReleaseCodec,
   publicationAttemptCodec,
@@ -17,6 +18,7 @@ import {
   publicationBuildPlanCodec,
   publicationBuildPlanReadCodec,
   publicationExecutionLeaseCodec,
+  publicationFailureCodec,
   publicationObjectLedgerCodec,
   publicationObjectUrl,
   releaseArtifactPathname,
@@ -81,6 +83,29 @@ const times = Object.freeze({
 
 function providerDownloadUrl(url: string): string {
   return `${url}?download=1`;
+}
+
+type VersionedObjectEnvelope = Readonly<{
+  schemaVersion: number;
+  data: object;
+}>;
+
+function expectOrdinaryEnvelopeCompatibility(
+  codec: Readonly<{
+    decode(input: unknown): unknown;
+    safeDecode(input: unknown): Readonly<{ success: boolean }>;
+  }>,
+  envelope: VersionedObjectEnvelope,
+): void {
+  expect(codec.decode({
+    ...envelope,
+    data: { ...envelope.data, addedDataField: 'ignored' },
+    addedRootField: 'ignored',
+  })).toEqual(envelope);
+  expect(codec.safeDecode({
+    ...envelope,
+    schemaVersion: envelope.schemaVersion + 1,
+  }).success).toBe(false);
 }
 
 const sourceLineage = Object.freeze({
@@ -425,9 +450,11 @@ describe('publication build plan V2', () => {
     delete legacyLineage.baseReleaseId;
     const migrated = publicationBuildPlanReadCodec.decode({
       schemaVersion: 1,
-      data: legacyLineage,
+      data: { ...legacyLineage, addedDataField: 'ignored' },
+      addedRootField: 'ignored',
     });
     expect(migrated.data.configuration).toBe('legacy_unconfigured');
+    expect(migrated.data.sourceLineage).toEqual(legacyLineage);
     expect(() => requireExecutablePublicationBuildPlan(migrated.data)).toThrow(
       'not executable',
     );
@@ -436,8 +463,10 @@ describe('publication build plan V2', () => {
 
   it('roundtrips only complete V2 plans and rejects environment drift', () => {
     const plan = configuredPlan();
-    expect(publicationBuildPlanCodec.decode(publicationBuildPlanCodec.encode(plan)).data)
+    const envelope = publicationBuildPlanCodec.encode(plan);
+    expect(publicationBuildPlanCodec.decode(envelope).data)
       .toEqual(plan);
+    expectOrdinaryEnvelopeCompatibility(publicationBuildPlanCodec, envelope);
     expect(publicationBuildPlanCodec.safeDecode({
       schemaVersion: 2,
       data: { ...plan, trustDomain: 'production' },
@@ -463,8 +492,10 @@ describe('publication attempt generation fence', () => {
       finishedAt: null,
       failure: null,
     };
-    expect(publicationAttemptCodec.decode(publicationAttemptCodec.encode(pending)).data)
+    const envelope = publicationAttemptCodec.encode(pending);
+    expect(publicationAttemptCodec.decode(envelope).data)
       .toEqual(pending);
+    expectOrdinaryEnvelopeCompatibility(publicationAttemptCodec, envelope);
     expect(publicationAttemptCodec.currentSchema.safeParse({
       schemaVersion: 1,
       data: {
@@ -494,7 +525,7 @@ describe('publication attempt generation fence', () => {
     }).success).toBe(true);
   });
 
-  it('rejects partial failed claims and lease-token fields', () => {
+  it('rejects partial failed claims and strips legacy lease-token fields', () => {
     const failed = {
       attemptId: ids.attempt,
       releasePublicationId: ids.releasePublication,
@@ -521,10 +552,12 @@ describe('publication attempt generation fence', () => {
       schemaVersion: 1,
       data: failed,
     }).success).toBe(false);
-    expect(publicationExecutionLeaseCodec.currentSchema.safeParse({
+    expect(publicationExecutionLeaseCodec.currentSchema.parse({
       ...lease(),
       data: { ...lease().data, tokenHash: hashes.plan },
-    }).success).toBe(false);
+    })).toEqual(lease());
+    expectOrdinaryEnvelopeCompatibility(publicationExecutionLeaseCodec, lease());
+    expectOrdinaryEnvelopeCompatibility(publicationFailureCodec, failed.failure);
   });
 
   it('preserves registered pre-claim failures without granting a generation', () => {
@@ -620,9 +653,9 @@ describe('publication attempt generation fence', () => {
 
 describe('publication object ledger', () => {
   it('roundtrips complete verified identities and permits a planned artifact placeholder', () => {
-    expect(publicationObjectLedgerCodec.decode(
-      publicationObjectLedgerCodec.encode(assetObject()),
-    ).data).toEqual(assetObject());
+    const envelope = publicationObjectLedgerCodec.encode(assetObject());
+    expect(publicationObjectLedgerCodec.decode(envelope).data).toEqual(assetObject());
+    expectOrdinaryEnvelopeCompatibility(publicationObjectLedgerCodec, envelope);
     const artifactPathname = releaseArtifactPathname(ids.packageRecord, version);
     expect(publicationObjectLedgerCodec.currentSchema.safeParse({
       schemaVersion: 1,
@@ -699,6 +732,14 @@ describe('publication cleanup handoff', () => {
       schemaVersion: 1,
       data: waiting,
     }).success).toBe(true);
+    expectOrdinaryEnvelopeCompatibility(
+      blobCleanupWorkflowRunCodec,
+      blobCleanupWorkflowRunCodec.encode(activeRun),
+    );
+    expectOrdinaryEnvelopeCompatibility(
+      blobCleanupBatchCodec,
+      blobCleanupBatchCodec.encode(waiting),
+    );
     expect(blobCleanupBatchCodec.currentSchema.safeParse({
       schemaVersion: 1,
       data: { ...waiting, status: 'pending' },
@@ -743,10 +784,15 @@ describe('publication cleanup handoff', () => {
       schemaVersion: 1,
       data: item,
     }).success).toBe(false);
+    const pendingItem = { ...item, status: 'pending' as const };
     expect(blobCleanupItemCodec.currentSchema.safeParse({
       schemaVersion: 1,
-      data: { ...item, status: 'pending' },
+      data: pendingItem,
     }).success).toBe(true);
+    expectOrdinaryEnvelopeCompatibility(
+      blobCleanupItemCodec,
+      blobCleanupItemCodec.encode(pendingItem),
+    );
 
     const verified = assetObject('verified');
     if (verified.destination === null) throw new Error('Verified fixture must have a destination');
@@ -784,8 +830,19 @@ describe('publication cleanup handoff', () => {
 describe('PackageRelease closure', () => {
   it('roundtrips a release whose plan, manifest, projections, and objects close exactly', () => {
     const release = releaseFixture();
-    expect(packageReleaseCodec.decode(packageReleaseCodec.encode(release)).data)
+    const envelope = packageReleaseCodec.encode(release);
+    expect(packageReleaseCodec.decode(envelope).data)
       .toEqual(release);
+    expectOrdinaryEnvelopeCompatibility(packageReleaseCodec, envelope);
+    expectOrdinaryEnvelopeCompatibility(
+      packageReleaseAuthoringSnapshotCodec,
+      release.authoringSnapshot,
+    );
+    expectOrdinaryEnvelopeCompatibility(publicationBuildCodec, release.build);
+    expectOrdinaryEnvelopeCompatibility(
+      publicationBuildPlanCodec,
+      release.build.data.buildPlan,
+    );
   });
 
   it('rejects manifest relation drift and duplicate blob identity', () => {
@@ -809,6 +866,73 @@ describe('PackageRelease closure', () => {
     expect(packageReleaseCodec.currentSchema.safeParse({
       schemaVersion: 1,
       data: { ...release, authoringSnapshot: snapshot },
+    }).success).toBe(false);
+  });
+});
+
+describe('publication nested integrity boundaries', () => {
+  it('keeps signed, identity, descriptor, and projection records strict', () => {
+    const planEnvelope = publicationBuildPlanCodec.encode(configuredPlan());
+    expect(publicationBuildPlanCodec.safeDecode({
+      ...planEnvelope,
+      data: {
+        ...planEnvelope.data,
+        sourceLineage: { ...planEnvelope.data.sourceLineage, addedLineageField: true },
+      },
+    }).success).toBe(false);
+
+    const release = releaseFixture();
+    expect(publicationBuildCodec.safeDecode({
+      ...release.build,
+      data: {
+        ...release.build.data,
+        signedManifest: {
+          ...release.build.data.signedManifest,
+          addedSignatureRecordField: true,
+        },
+      },
+    }).success).toBe(false);
+
+    const ledgerEnvelope = publicationObjectLedgerCodec.encode(assetObject());
+    expect(publicationObjectLedgerCodec.safeDecode({
+      ...ledgerEnvelope,
+      data: {
+        ...ledgerEnvelope.data,
+        object: { ...ledgerEnvelope.data.object, addedDescriptorField: true },
+      },
+    }).success).toBe(false);
+    expect(publicationObjectLedgerCodec.safeDecode({
+      ...ledgerEnvelope,
+      data: {
+        ...ledgerEnvelope.data,
+        destination: {
+          ...ledgerEnvelope.data.destination,
+          addedDestinationField: true,
+        },
+      },
+    }).success).toBe(false);
+
+    const releaseEnvelope = packageReleaseCodec.encode(release);
+    expect(packageReleaseCodec.safeDecode({
+      ...releaseEnvelope,
+      data: {
+        ...releaseEnvelope.data,
+        relations: [{ ...releaseEnvelope.data.relations[0], addedRelationField: true }],
+      },
+    }).success).toBe(false);
+    expect(packageReleaseCodec.safeDecode({
+      ...releaseEnvelope,
+      data: {
+        ...releaseEnvelope.data,
+        entries: [{ ...releaseEnvelope.data.entries[0], addedEntryField: true }],
+      },
+    }).success).toBe(false);
+    expect(packageReleaseCodec.safeDecode({
+      ...releaseEnvelope,
+      data: {
+        ...releaseEnvelope.data,
+        artifact: { ...releaseEnvelope.data.artifact, addedArtifactField: true },
+      },
     }).success).toBe(false);
   });
 });

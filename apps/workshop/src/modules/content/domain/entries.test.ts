@@ -9,10 +9,19 @@ import {
 import {
   assetIdSchema,
   blobIdSchema,
+  descriptionTextSchema,
+  displayLabelSchema,
+  displayTextSchema,
   entryIdSchema,
   labelSchema,
   normalizedTextSchema,
+  packageSummarySchema,
+  packageTitleSchema,
   variantIdSchema,
+  WORKSHOP_DESCRIPTION_MAX_LENGTH,
+  WORKSHOP_DISPLAY_LABEL_MAX_LENGTH,
+  WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH,
+  WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
 } from './primitives';
 
 const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789abc';
@@ -105,6 +114,33 @@ describe('Workshop V1 entry primitives', () => {
     expect(assetIdSchema.safeParse(assetId.toUpperCase()).success).toBe(false);
     expect(entryIdSchema.safeParse(entryId.replace('-7', '-4')).success).toBe(false);
   });
+
+  it('owns the display text limits shared by public projections', () => {
+    expect(packageTitleSchema.safeParse('t'.repeat(
+      WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
+    )).success).toBe(true);
+    expect(packageTitleSchema.safeParse('t'.repeat(
+      WORKSHOP_PACKAGE_TITLE_MAX_LENGTH + 1,
+    )).success).toBe(false);
+    expect(packageSummarySchema.safeParse('s'.repeat(
+      WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH,
+    )).success).toBe(true);
+    expect(packageSummarySchema.safeParse('s'.repeat(
+      WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH + 1,
+    )).success).toBe(false);
+    expect(displayTextSchema.safeParse('x'.repeat(
+      WORKSHOP_DISPLAY_LABEL_MAX_LENGTH,
+    )).success).toBe(true);
+    expect(displayLabelSchema.safeParse('x'.repeat(
+      WORKSHOP_DISPLAY_LABEL_MAX_LENGTH + 1,
+    )).success).toBe(false);
+    expect(descriptionTextSchema.safeParse('x'.repeat(
+      WORKSHOP_DESCRIPTION_MAX_LENGTH,
+    )).success).toBe(true);
+    expect(descriptionTextSchema.safeParse('x'.repeat(
+      WORKSHOP_DESCRIPTION_MAX_LENGTH + 1,
+    )).success).toBe(false);
+  });
 });
 
 describe('Workshop V1 Worldbook entries', () => {
@@ -136,6 +172,17 @@ describe('Workshop V1 Worldbook entries', () => {
     const legacyDelay = createWorldbookEntry();
     legacyDelay.extensions.delay_until_recursion = 1;
     expect(worldbookEntrySchemaV1.safeParse(legacyDelay).success).toBe(false);
+  });
+
+  it('bounds source names that configuration presentation will display', () => {
+    expect(worldbookEntrySchemaV1.safeParse({
+      ...createWorldbookEntry(),
+      comment: 'c'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH),
+    }).success).toBe(true);
+    expect(worldbookEntrySchemaV1.safeParse({
+      ...createWorldbookEntry(),
+      comment: 'c'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH + 1),
+    }).success).toBe(false);
   });
 });
 
@@ -169,6 +216,17 @@ describe('Workshop V1 Regex entries', () => {
       maxDepth: 0,
     }).success).toBe(true);
   });
+
+  it('bounds the displayed script name', () => {
+    expect(regexEntrySchemaV1.safeParse({
+      ...createRegexEntry(),
+      scriptName: 'r'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH),
+    }).success).toBe(true);
+    expect(regexEntrySchemaV1.safeParse({
+      ...createRegexEntry(),
+      scriptName: 'r'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH + 1),
+    }).success).toBe(false);
+  });
 });
 
 describe('Workshop V1 Character entries', () => {
@@ -192,6 +250,30 @@ describe('Workshop V1 Character entries', () => {
         { id: variantId, label: '默认', image: assetId },
         { id: variantId, label: '备用', image: assetId },
       ],
+    }).success).toBe(false);
+  });
+
+  it('bounds character and portrait display labels', () => {
+    const character = {
+      displayName: 'c'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH),
+      worldbook: createWorldbookEntry(),
+      portraitVariants: [{
+        id: variantId,
+        label: 'v'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH),
+        image: assetId,
+      }],
+    };
+    expect(characterEntrySchemaV1.safeParse(character).success).toBe(true);
+    expect(characterEntrySchemaV1.safeParse({
+      ...character,
+      displayName: 'c'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH + 1),
+    }).success).toBe(false);
+    expect(characterEntrySchemaV1.safeParse({
+      ...character,
+      portraitVariants: [{
+        ...character.portraitVariants[0],
+        label: 'v'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH + 1),
+      }],
     }).success).toBe(false);
   });
 });

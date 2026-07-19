@@ -1,0 +1,349 @@
+import {
+  WorkshopIdentityError,
+  WorkshopPublisherAdministrationError,
+} from '@/modules/identity/domain';
+import type {
+  WorkshopPublisherAdministrationRequestService,
+} from '@/modules/identity/server';
+import { describe, expect, it, jest } from '@jest/globals';
+
+import { createWorkshopPublisherAdminHttpHandlers } from './handlers';
+
+const publisherId = `pub_v1_${'a'.repeat(32)}`;
+const mutationId = '0198a111-2222-7333-8444-555555555551';
+const packageRecordId = '0198a111-2222-7333-8444-555555555552';
+const occurredAt = '2026-07-19T04:00:00.000Z';
+const enabledEnvironment = Object.freeze({
+  DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+});
+
+const summary = Object.freeze({
+  publisherId,
+  securityRevision: 0,
+  username: 'publisher',
+  displayName: 'Publisher',
+  status: 'active' as const,
+  roles: ['admin' as const],
+  createdAt: occurredAt,
+  updatedAt: occurredAt,
+  lastSeenAt: occurredAt,
+  packageCount: 1,
+  publishedPackageCount: 1,
+  releaseCount: 2,
+});
+
+function createService(
+  overrides: Partial<WorkshopPublisherAdministrationRequestService> = {},
+): WorkshopPublisherAdministrationRequestService {
+  return {
+    listPublishers: jest.fn<
+      WorkshopPublisherAdministrationRequestService['listPublishers']
+    >(async () => ({ items: [summary], nextCursor: null })),
+    getPublisher: jest.fn<
+      WorkshopPublisherAdministrationRequestService['getPublisher']
+    >(async () => summary),
+    listPunishments: jest.fn<
+      WorkshopPublisherAdministrationRequestService['listPunishments']
+    >(async () => ({
+      publisherId,
+      securityRevision: 0,
+      items: [],
+      nextCursor: null,
+    })),
+    listReleases: jest.fn<
+      WorkshopPublisherAdministrationRequestService['listReleases']
+    >(async () => ({
+      publisherId,
+      items: [],
+      nextCursor: null,
+    })),
+    listRoleHistory: jest.fn<
+      WorkshopPublisherAdministrationRequestService['listRoleHistory']
+    >(async () => ({
+      publisherId,
+      securityRevision: 0,
+      currentRoles: ['admin' as const],
+      items: [],
+      nextCursor: null,
+    })),
+    setStatus: jest.fn<
+      WorkshopPublisherAdministrationRequestService['setStatus']
+    >(async () => ({
+      mutationId,
+      publisherId,
+      securityRevision: 1,
+      status: 'banned' as const,
+      roles: ['admin' as const],
+      occurredAt,
+    })),
+    grantRole: jest.fn<
+      WorkshopPublisherAdministrationRequestService['grantRole']
+    >(async () => ({
+      mutationId,
+      publisherId,
+      securityRevision: 1,
+      status: 'active' as const,
+      roles: ['moderator' as const],
+      occurredAt,
+    })),
+    revokeRole: jest.fn<
+      WorkshopPublisherAdministrationRequestService['revokeRole']
+    >(async () => ({
+      mutationId,
+      publisherId,
+      securityRevision: 1,
+      status: 'active' as const,
+      roles: [],
+      occurredAt,
+    })),
+    ...overrides,
+  };
+}
+
+function mutationRequest(
+  pathname: string,
+  method: 'PUT' | 'DELETE',
+  data: unknown,
+): Request {
+  return new Request(`https://daoyuan.example${pathname}`, {
+    method,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      Origin: 'https://daoyuan.example',
+    },
+    body: JSON.stringify({ schemaVersion: 1, data }),
+  });
+}
+
+describe('Workshop publisher administration HTTP handlers', () => {
+  it('applies the zone gate before origin checks or runtime composition', async () => {
+    const getRequestService = jest.fn(() => createService());
+    const evaluate = jest.fn(() => ({ ok: true as const }));
+    const handlers = createWorkshopPublisherAdminHttpHandlers({
+      getRequestService,
+      mutationBoundary: { evaluate },
+      environment: {},
+    });
+    const response = await handlers.setStatus(
+      mutationRequest(
+        `/workshop/api/admin/publishers/${publisherId}/status`,
+        'PUT',
+        {
+          mutationId,
+          publisherId,
+          expectedSecurityRevision: 0,
+          expectedStatus: 'active',
+          status: 'banned',
+          reason: 'Policy violation',
+        },
+      ),
+      Promise.resolve({ publisherId }),
+    );
+    expect(response.status).toBe(404);
+    expect(evaluate).not.toHaveBeenCalled();
+    expect(getRequestService).not.toHaveBeenCalled();
+  });
+
+  it('fails mutation origin checks closed before consuming or dispatching the body', async () => {
+    const service = createService();
+    const handlers = createWorkshopPublisherAdminHttpHandlers({
+      getRequestService: () => service,
+      mutationBoundary: {
+        evaluate: () => ({ ok: false, reason: 'ORIGIN_FORBIDDEN' }),
+      },
+      environment: enabledEnvironment,
+    });
+    const request = mutationRequest(
+      `/workshop/api/admin/publishers/${publisherId}/status`,
+      'PUT',
+      {
+        mutationId,
+        publisherId,
+        expectedSecurityRevision: 0,
+        expectedStatus: 'active',
+        status: 'banned',
+        reason: 'Policy violation',
+      },
+    );
+    const response = await handlers.setStatus(
+      request,
+      Promise.resolve({ publisherId }),
+    );
+    expect(response.status).toBe(404);
+    expect(request.bodyUsed).toBe(false);
+    expect(service.setStatus).not.toHaveBeenCalled();
+  });
+
+  it('validates strict role commands and returns private no-store V1 responses', async () => {
+    const service = createService();
+    const handlers = createWorkshopPublisherAdminHttpHandlers({
+      getRequestService: () => service,
+      mutationBoundary: { evaluate: () => ({ ok: true }) },
+      environment: enabledEnvironment,
+    });
+    const response = await handlers.grantRole(
+      mutationRequest(
+        `/workshop/api/admin/roles/${publisherId}/moderator`,
+        'PUT',
+        {
+          mutationId,
+          publisherId,
+          expectedSecurityRevision: 0,
+          action: 'grant',
+          role: 'moderator',
+          expectedAssigned: false,
+          reason: 'Add review coverage',
+        },
+      ),
+      Promise.resolve({ publisherId, role: 'moderator' }),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    await expect(response.json()).resolves.toEqual({
+      schemaVersion: 1,
+      data: {
+        mutationId,
+        publisherId,
+        securityRevision: 1,
+        status: 'active',
+        roles: ['moderator'],
+        occurredAt,
+      },
+    });
+    expect(service.grantRole).toHaveBeenCalledTimes(1);
+
+    const compatible = await handlers.grantRole(
+      mutationRequest(
+        `/workshop/api/admin/roles/${publisherId}/moderator`,
+        'PUT',
+        {
+          mutationId,
+          publisherId,
+          expectedSecurityRevision: 0,
+          action: 'grant',
+          role: 'moderator',
+          expectedAssigned: false,
+          reason: 'Add review coverage',
+          futureField: true,
+        },
+      ),
+      Promise.resolve({ publisherId, role: 'moderator' }),
+    );
+    expect(compatible.status).toBe(200);
+    expect(service.grantRole).toHaveBeenLastCalledWith(
+      expect.any(Request),
+      {
+        schemaVersion: 1,
+        data: {
+          mutationId,
+          publisherId,
+          expectedSecurityRevision: 0,
+          action: 'grant',
+          role: 'moderator',
+          expectedAssigned: false,
+          reason: 'Add review coverage',
+        },
+      },
+      enabledEnvironment,
+    );
+  });
+
+  it('uses the same 404 transport shape for forbidden and missing detail resources', async () => {
+    const forbiddenService = createService({
+      getPublisher: jest.fn(async () => {
+        throw new WorkshopIdentityError('FORBIDDEN', 'forbidden');
+      }),
+    });
+    const missingService = createService({
+      getPublisher: jest.fn(async () => {
+        throw new WorkshopPublisherAdministrationError(
+          'PUBLISHER_NOT_FOUND',
+          'missing',
+        );
+      }),
+    });
+    const forbiddenHandlers = createWorkshopPublisherAdminHttpHandlers({
+      getRequestService: () => forbiddenService,
+      mutationBoundary: { evaluate: () => ({ ok: true }) },
+      environment: enabledEnvironment,
+    });
+    const missingHandlers = createWorkshopPublisherAdminHttpHandlers({
+      getRequestService: () => missingService,
+      mutationBoundary: { evaluate: () => ({ ok: true }) },
+      environment: enabledEnvironment,
+    });
+    const request = new Request(
+      `https://daoyuan.example/workshop/api/admin/publishers/${publisherId}`,
+    );
+    const [forbidden, missing] = await Promise.all([
+      forbiddenHandlers.getPublisher(request, Promise.resolve({ publisherId })),
+      missingHandlers.getPublisher(request, Promise.resolve({ publisherId })),
+    ]);
+    expect(forbidden.status).toBe(404);
+    expect(missing.status).toBe(404);
+    expect(await forbidden.json()).toEqual(await missing.json());
+  });
+
+  it('exposes paginated release history with package moderation state', async () => {
+    const service = createService({
+      listReleases: jest.fn(async () => ({
+        publisherId,
+        items: [{
+          packageRecordId,
+          packageId: `mod:${publisherId}.example`,
+          version: '1.0.0',
+          publishedAt: occurredAt,
+          deletedAt: null,
+          updatedAt: occurredAt,
+        }],
+        nextCursor: null,
+      })),
+    });
+    const handlers = createWorkshopPublisherAdminHttpHandlers({
+      getRequestService: () => service,
+      mutationBoundary: { evaluate: () => ({ ok: true }) },
+      environment: enabledEnvironment,
+    });
+    const response = await handlers.listReleases(
+      new Request(
+        `https://daoyuan.example/workshop/api/admin/publishers/${publisherId}/releases?limit=10`,
+      ),
+      Promise.resolve({ publisherId }),
+    );
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      schemaVersion: 1,
+      data: {
+        publisherId,
+        items: [{ packageRecordId, deletedAt: null }],
+        nextCursor: null,
+      },
+    });
+  });
+
+  it('rejects unknown queries and strips accidental private response fields', async () => {
+    const leakingService = createService({
+      listPublishers: jest.fn(async () => ({
+        items: [{ ...summary, discordSubjectKey: `dsk_v1_${'a'.repeat(64)}` }],
+        nextCursor: null,
+      })),
+    });
+    const handlers = createWorkshopPublisherAdminHttpHandlers({
+      getRequestService: () => leakingService,
+      mutationBoundary: { evaluate: () => ({ ok: true }) },
+      environment: enabledEnvironment,
+    });
+    const invalidQuery = await handlers.listPublishers(new Request(
+      'https://daoyuan.example/workshop/api/admin/publishers?unexpected=1',
+    ));
+    expect(invalidQuery.status).toBe(400);
+    expect(leakingService.listPublishers).not.toHaveBeenCalled();
+
+    const response = await handlers.listPublishers(new Request(
+      'https://daoyuan.example/workshop/api/admin/publishers?limit=10',
+    ));
+    expect(response.status).toBe(200);
+    expect(JSON.stringify(await response.json())).not.toContain('dsk_v1_');
+  });
+});

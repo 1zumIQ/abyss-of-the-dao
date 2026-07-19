@@ -43,6 +43,8 @@ import { workshopPublisherProfiles } from './profiles';
 import { registerWorkshopPackageReleaseReference } from './references';
 import { workshopReviewDecisions } from './review';
 import {
+  jsSafeNonnegativeIntegerCheck,
+  jsSafePositiveIntegerCheck,
   packageVersionCheck,
   sha256Check,
   uuidV7Check,
@@ -146,11 +148,11 @@ export const workshopReleasePublications = pgTable('workshop_release_publication
   ),
   check(
     'workshop_release_publications_lease_shape',
-    sql`(${table.leaseGeneration} >= 0
+    sql`(${jsSafeNonnegativeIntegerCheck(table.leaseGeneration)}
       and (
         (${table.status} = 'running'
           and ${table.executionSchemaVersion} = 2
-          and ${table.leaseGeneration} > 0
+          and ${jsSafePositiveIntegerCheck(table.leaseGeneration)}
           and ${table.activeAttemptId} is not null
           and ${table.activeWorkflowRunId} is not null
           and char_length(${table.activeWorkflowRunId}) between 1 and 512
@@ -371,7 +373,7 @@ export const workshopPublicationAttempts = pgTable('workshop_publication_attempt
       ${table.status} = 'running'
       and ${table.workflowRunId} is not null
       and char_length(${table.workflowRunId}) between 1 and 512
-      and ${table.generation} > 0
+      and ${jsSafePositiveIntegerCheck(table.generation)}
       and ${table.leaseAcquiredAt} is not null
       and ${table.leaseRenewedAt} is not null
       and ${table.leaseExpiresAt} is not null
@@ -398,7 +400,7 @@ export const workshopPublicationAttempts = pgTable('workshop_publication_attempt
           and ${table.startedAt} is null)
         or (${table.workflowRunId} is not null
           and char_length(${table.workflowRunId}) between 1 and 512
-          and ${table.generation} > 0
+          and ${jsSafePositiveIntegerCheck(table.generation)}
           and ${table.leaseAcquiredAt} is not null
           and ${table.leaseRenewedAt} is not null
           and ${table.leaseExpiresAt} is not null
@@ -408,7 +410,7 @@ export const workshopPublicationAttempts = pgTable('workshop_publication_attempt
       ${table.status} = 'succeeded'
       and ${table.workflowRunId} is not null
       and char_length(${table.workflowRunId}) between 1 and 512
-      and ${table.generation} > 0
+      and ${jsSafePositiveIntegerCheck(table.generation)}
       and ${table.leaseAcquiredAt} is not null
       and ${table.leaseRenewedAt} is not null
       and ${table.leaseExpiresAt} is not null
@@ -534,7 +536,7 @@ export const workshopReleasePublicationObjects = pgTable(
         and ${table.blobId} is not null
         and ${table.blobId} = 'sha256:' || ${table.sha256}
         and ${sha256Check(table.sha256)}
-        and ${table.byteLength} > 0
+        and ${jsSafePositiveIntegerCheck(table.byteLength)}
         and ${table.normalizerVersion} = 'sharp-static-webp-v1'
         and ${table.mimeType} = 'image/webp'
         and ${table.width} > 0
@@ -548,7 +550,8 @@ export const workshopReleasePublicationObjects = pgTable(
         and ${table.height} is null
         and (
           (${table.sha256} is null and ${table.byteLength} is null)
-          or (${sha256Check(table.sha256)} and ${table.byteLength} > 0)
+          or (${sha256Check(table.sha256)}
+            and ${jsSafePositiveIntegerCheck(table.byteLength)})
         )
       )) is true`,
     ),
@@ -586,6 +589,10 @@ export const workshopReleasePublicationObjects = pgTable(
         and (${table.writtenAt} is null or ${table.writtenAt} >= ${table.createdAt})
         and (${table.verifiedAt} is null
           or ${table.verifiedAt} >= ${table.writtenAt})) is true`,
+    ),
+    check(
+      'workshop_release_publication_objects_generation_range',
+      jsSafePositiveIntegerCheck(table.updatedByGeneration),
     ),
     foreignKey({
       name: 'workshop_release_publication_objects_publication_fk',
@@ -669,7 +676,7 @@ export const workshopPublicationBuilds = pgTable('workshop_publication_builds', 
   check('workshop_publication_builds_release_id_v7', uuidV7Check(table.plannedReleaseId)),
   check(
     'workshop_publication_builds_hashes',
-    sql`${table.generation} > 0
+    sql`${jsSafePositiveIntegerCheck(table.generation)}
       and char_length(${table.workflowRunId}) between 1 and 512
       and ${sha256Check(table.buildPlanHash)}
       and ${sha256Check(table.buildProfileHash)}
@@ -733,6 +740,9 @@ export const workshopPackageReleases = pgTable('workshop_package_releases', {
   contentHash: text('content_hash').notNull(),
   packageId: text('package_id').notNull(),
   version: text('version').notNull(),
+  /** Immutable, bounded public summary projection; never re-read from the full snapshot. */
+  displayName: text('display_name').notNull(),
+  summary: text('summary').notNull(),
   baseReleaseId: uuid('base_release_id'),
   environment: workshopBlobEnvironment('environment').notNull(),
   buildPlanEnvelope: jsonb('build_plan_envelope').notNull().$type<unknown>(),
@@ -763,6 +773,15 @@ export const workshopPackageReleases = pgTable('workshop_package_releases', {
   check('workshop_package_releases_id_v7', uuidV7Check(table.releaseId)),
   check('workshop_package_releases_version_format', packageVersionCheck(table.version)),
   check(
+    'workshop_package_releases_public_summary',
+    sql`char_length(${table.displayName}) between 1 and 120
+      and char_length(${table.summary}) between 1 and 120
+      and btrim(${table.displayName}) = ${table.displayName}
+      and btrim(${table.summary}) = ${table.summary}
+      and position(chr(13) in ${table.displayName}) = 0
+      and position(chr(13) in ${table.summary}) = 0`,
+  ),
+  check(
     'workshop_package_releases_hashes',
     sql`${sha256Check(table.snapshotHash)}
       and ${sha256Check(table.rulesetManifestHash)}
@@ -788,8 +807,8 @@ export const workshopPackageReleases = pgTable('workshop_package_releases', {
   ),
   check(
     'workshop_package_releases_artifact',
-    sql`${table.manifestByteLength} > 0
-      and ${table.artifactByteLength} > 0
+    sql`${jsSafePositiveIntegerCheck(table.manifestByteLength)}
+      and ${jsSafePositiveIntegerCheck(table.artifactByteLength)}
       and ${table.signatureAlgorithm} = 'Ed25519'
       and char_length(${table.signingKeyId}) between 1 and 64
       and ${table.trustDomain} = ${table.environment}::text
@@ -863,9 +882,9 @@ export const workshopPackageReleases = pgTable('workshop_package_releases', {
   unique('workshop_package_releases_artifact_object_unique').on(table.artifactObjectId),
   unique('workshop_package_releases_build_unique').on(table.buildId),
   index('workshop_package_releases_package_published_idx')
-    .on(table.packageRecordId, table.publishedAt),
+    .on(table.packageRecordId, table.publishedAt.desc(), table.releaseId.desc()),
   index('workshop_package_releases_catalog_idx')
-    .on(table.publishedAt, table.packageId),
+    .on(table.publishedAt.desc(), table.packageId.asc()),
 ]);
 
 registerWorkshopPackageReleaseReference({
@@ -982,7 +1001,7 @@ export const workshopPackageReleaseEntries = pgTable(
     check(
       'workshop_package_release_entries_order_shape',
       sql`${table.ordinal} >= 0
-        and ${table.byteLength} > 0
+        and ${jsSafePositiveIntegerCheck(table.byteLength)}
         and ${sha256Check(table.contentHash)}
         and (
           (${table.kind} in ('worldbook', 'character') and ${table.orderGroup} = 'worldbook')
@@ -1052,7 +1071,7 @@ export const workshopPackageReleaseAssets = pgTable(
         and ${table.mimeType} = 'image/webp'
         and ${table.width} > 0
         and ${table.height} > 0
-        and ${table.byteLength} > 0
+        and ${jsSafePositiveIntegerCheck(table.byteLength)}
         and octet_length(${table.virtualPath}) between 1 and 240`,
     ),
     foreignKey({
@@ -1227,6 +1246,8 @@ export const workshopBlobCleanupItems = pgTable('workshop_blob_cleanup_items', {
       and ${sha256Check(table.objectInventoryHash)}
       and ${packageVersionCheck(table.ownerVersion)}
       and (${table.sha256} is null) = (${table.byteLength} is null)
+      and (${table.byteLength} is null
+        or ${jsSafePositiveIntegerCheck(table.byteLength)})
       and (${table.sha256} is null or ${sha256Check(table.sha256)})
       and (${table.kind} = 'asset'
         and ${table.assetId} is not null

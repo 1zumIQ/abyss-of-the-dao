@@ -23,7 +23,10 @@ import {
   submissionContentDataSchemaV1,
 } from '@/modules/validation/domain';
 
-import type { FrozenPublicationPlanV2 } from '@/modules/publication/domain';
+import {
+  publicationBuildPlanCodec,
+  type FrozenPublicationPlanV2,
+} from '@/modules/publication/domain';
 import {
   buildPublicationArtifact,
   PublicationArtifactInputError,
@@ -32,6 +35,25 @@ import {
 const hash = (value: unknown) => createHash('sha256')
   .update(requireCanonicalJson(value), 'utf8')
   .digest('hex');
+const payloadBytes = (value: unknown) => Buffer.byteLength(
+  requireCanonicalJson(value),
+  'utf8',
+);
+
+function verifiedBuildPlan(data: FrozenPublicationPlanV2) {
+  const envelope = publicationBuildPlanCodec.encode(data);
+  return Object.freeze({ data, envelope, hash: hash(envelope) });
+}
+
+function verifiedSubmissionContent(data: ReturnType<typeof submissionContentDataSchemaV1.parse>) {
+  const envelope = submissionContentCodec.encode(data);
+  return Object.freeze({
+    data,
+    envelope,
+    hash: hash(envelope),
+    payloadBytes: payloadBytes(envelope),
+  });
+}
 
 function fixture() {
   const dymod = createDymodTestBuild();
@@ -90,8 +112,8 @@ function fixture() {
     frozenAt: '2026-07-19T00:00:00.000Z',
   };
   return {
-    buildPlan,
-    submissionContent: content,
+    buildPlan: verifiedBuildPlan(buildPlan),
+    submissionContent: verifiedSubmissionContent(content),
     trustedCatalog: catalog,
     assets: [],
     verificationContext: dymod.options.verificationContext,
@@ -113,17 +135,72 @@ describe('publication artifact builder', () => {
     expect(first.manifest.signature.keyId).toBe(dymodTestSigningKeyId);
   });
 
+  it('uses verified raw plan, catalog, and content identities before stripping additions', async () => {
+    const input = fixture();
+    const contentEnvelope = {
+      ...input.submissionContent.envelope,
+      additiveRoot: 'future-content-root',
+      data: {
+        ...input.submissionContent.envelope.data,
+        additiveData: { capability: 'future-content-reader' },
+      },
+    };
+    const approvalCatalog = {
+      ...input.buildPlan.data.approvalCatalog,
+      additiveRoot: 'future-catalog-root',
+      data: {
+        ...input.buildPlan.data.approvalCatalog.data,
+        additiveData: { capability: 'future-catalog-reader' },
+      },
+    };
+    const buildPlanData = {
+      ...input.buildPlan.data,
+      sourceLineage: {
+        ...input.buildPlan.data.sourceLineage,
+        contentHash: hash(contentEnvelope),
+      },
+      approvalCatalogHash: hash(approvalCatalog),
+    };
+    const normalizedPlanEnvelope = publicationBuildPlanCodec.encode(buildPlanData);
+    const buildPlanEnvelope = {
+      ...normalizedPlanEnvelope,
+      additiveRoot: 'future-plan-root',
+      data: {
+        ...normalizedPlanEnvelope.data,
+        approvalCatalog,
+        additiveData: { capability: 'future-plan-reader' },
+      },
+    };
+
+    await expect(buildPublicationArtifact({
+      ...input,
+      buildPlan: {
+        data: buildPlanData,
+        envelope: buildPlanEnvelope,
+        hash: hash(buildPlanEnvelope),
+      },
+      submissionContent: {
+        data: input.submissionContent.data,
+        envelope: contentEnvelope,
+        hash: hash(contentEnvelope),
+        payloadBytes: payloadBytes(contentEnvelope),
+      },
+    })).resolves.toEqual(expect.objectContaining({
+      artifactSha256: expect.stringMatching(/^[0-9a-f]{64}$/u),
+    }));
+  });
+
   it('fails before build when frozen content identity drifts', async () => {
     const input = fixture();
     await expect(buildPublicationArtifact({
       ...input,
-      buildPlan: {
-        ...input.buildPlan,
+      buildPlan: verifiedBuildPlan({
+        ...input.buildPlan.data,
         sourceLineage: {
-          ...input.buildPlan.sourceLineage,
+          ...input.buildPlan.data.sourceLineage,
           contentHash: 'f'.repeat(64),
         },
-      },
+      }),
     })).rejects.toBeInstanceOf(PublicationArtifactInputError);
   });
 
@@ -153,10 +230,10 @@ describe('publication artifact builder', () => {
     const input = fixture();
     await expect(buildPublicationArtifact({
       ...input,
-      buildPlan: {
-        ...input.buildPlan,
+      buildPlan: verifiedBuildPlan({
+        ...input.buildPlan.data,
         approvalCatalogHash: 'f'.repeat(64),
-      },
+      }),
     })).rejects.toBeInstanceOf(PublicationArtifactInputError);
   });
 });

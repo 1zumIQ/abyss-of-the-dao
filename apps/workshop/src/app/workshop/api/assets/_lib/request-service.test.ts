@@ -308,9 +308,12 @@ describe('Workshop image asset request service', () => {
     const openPreview = jest.fn(async () => {
       throw new Error('Unexpected private image read');
     });
+    const openDraftAssetPreview = jest.fn(async () => {
+      throw new Error('Unexpected Draft asset read');
+    });
     const service = createWorkshopImageAssetRequestService(
       requestIdentity(false),
-      { openPreview } as never,
+      { openPreview, openDraftAssetPreview } as never,
       privateStoreWith(async () => {
         throw new Error('Unexpected upload protocol');
       }),
@@ -321,5 +324,14 @@ describe('Workshop image asset request service', () => {
       expect.objectContaining({ code: 'PRIVATE_IMAGE_NOT_FOUND' }),
     );
     expect(openPreview).not.toHaveBeenCalled();
+    await expect(service.getDraftAssetPreview(
+      request,
+      {
+        schemaVersion: 1,
+        data: { draftId: actor.profileId, assetId: `asset_${actor.profileId}` },
+      },
+      environment,
+    )).rejects.toEqual(expect.objectContaining({ code: 'ASSET_NOT_FOUND' }));
+    expect(openDraftAssetPreview).not.toHaveBeenCalled();
   });
 });

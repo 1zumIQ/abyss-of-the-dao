@@ -1,0 +1,169 @@
+import { WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES } from '@/modules/assets/domain';
+import { packageTitleInputSchema, packageVersionSchema } from '@/modules/content/domain';
+import { z } from 'zod';
+
+import {
+  WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES,
+  workshopDraftIdSchema,
+  workshopPackageRecordIdSchema,
+  workshopPackageSlugSchema,
+  workshopPackageTypeSchema,
+} from './contracts';
+
+const timestampSchema = z.iso.datetime({ offset: true });
+const releaseIdSchema = z.uuidv7();
+const submissionIdSchema = z.uuidv7();
+const validationRunIdSchema = z.uuidv7();
+const releasePublicationIdSchema = z.uuidv7();
+
+export const workshopAuthoringDashboardStageSchemaV1 = z.enum([
+  'draft',
+  'validating',
+  'submitted',
+  'awaiting_review',
+  'rejected',
+  'approved',
+  'publishing',
+  'publish_failed',
+  'published',
+  'removed',
+]);
+
+export const workshopAuthoringDashboardActionSchemaV1 = z.discriminatedUnion('kind', [
+  z.strictObject({
+    kind: z.literal('edit'),
+    draftId: workshopDraftIdSchema,
+  }),
+  z.strictObject({
+    kind: z.literal('validation'),
+    draftId: workshopDraftIdSchema,
+    validationRunId: validationRunIdSchema,
+  }),
+  z.strictObject({
+    kind: z.literal('review'),
+    draftId: workshopDraftIdSchema,
+    submissionId: submissionIdSchema,
+  }),
+  z.strictObject({
+    kind: z.literal('revise'),
+    submissionId: submissionIdSchema,
+  }),
+  z.strictObject({
+    kind: z.literal('publication'),
+    draftId: workshopDraftIdSchema,
+    releasePublicationId: releasePublicationIdSchema,
+  }),
+  z.strictObject({
+    kind: z.literal('release'),
+    releaseId: releaseIdSchema,
+  }),
+  z.strictObject({
+    kind: z.literal('next_version'),
+    packageRecordId: workshopPackageRecordIdSchema,
+  }),
+]);
+
+export const workshopAuthoringReleaseDescriptorSchemaV1 = z.strictObject({
+  releaseId: releaseIdSchema,
+  version: packageVersionSchema,
+  publishedAt: timestampSchema,
+});
+
+export const workshopAuthoringDashboardPackageSchemaV1 = z.strictObject({
+  packageRecordId: workshopPackageRecordIdSchema,
+  packageId: z.string().min(1),
+  packageType: workshopPackageTypeSchema,
+  createdByProfileId: z.uuidv7().nullable(),
+  slug: workshopPackageSlugSchema,
+  displayName: packageTitleInputSchema,
+  stage: workshopAuthoringDashboardStageSchemaV1,
+  version: z.string().nullable(),
+  isReadOnly: z.boolean(),
+  removedAt: timestampSchema.nullable(),
+  latestRelease: workshopAuthoringReleaseDescriptorSchemaV1.nullable(),
+  actions: z.array(workshopAuthoringDashboardActionSchemaV1).max(2),
+  lastChangedAt: timestampSchema,
+}).superRefine((item, context) => {
+  if ((item.packageType === 'dlc') !== (item.createdByProfileId !== null)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['createdByProfileId'],
+      message: 'Only DLC cards expose their creator profile audit identity',
+    });
+  }
+});
+
+export const workshopAuthoringUsageSchemaV1 = z.strictObject({
+  mutableDraftBytes: z.number().int().nonnegative().safe(),
+  mutableDraftQuotaBytes: z.literal(WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES),
+  privateBlobBytes: z.number().int().nonnegative().safe(),
+  privateBlobReservedBytes: z.number().int().nonnegative().safe(),
+  privateBlobUsedBytes: z.number().int().nonnegative().safe(),
+  privateBlobQuotaBytes: z.literal(WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES),
+}).superRefine((usage, context) => {
+  if (usage.privateBlobUsedBytes !== usage.privateBlobBytes + usage.privateBlobReservedBytes) {
+    context.addIssue({
+      code: 'custom',
+      path: ['privateBlobUsedBytes'],
+      message: 'Private Blob usage must include stored and reserved bytes',
+    });
+  }
+});
+
+export const workshopAuthoringDashboardCountsSchemaV1 = z.strictObject({
+  ownedModCount: z.number().int().nonnegative().safe(),
+  manageableDlcCount: z.number().int().nonnegative().safe(),
+  mutableDraftCount: z.number().int().nonnegative().safe(),
+  pendingReviewCount: z.number().int().nonnegative().safe(),
+  publishedPackageCount: z.number().int().nonnegative().safe(),
+});
+
+/** Browser/RSC transport root: same-version additions are stripped by older readers. */
+export const workshopAuthoringDashboardSchemaV1 = z.object({
+  permissions: z.strictObject({
+    canCreateMod: z.boolean(),
+    canCreateDlc: z.boolean(),
+  }),
+  usage: workshopAuthoringUsageSchemaV1,
+  counts: workshopAuthoringDashboardCountsSchemaV1,
+  packages: z.array(workshopAuthoringDashboardPackageSchemaV1),
+});
+
+export type WorkshopAuthoringDashboardStageV1 = z.infer<
+  typeof workshopAuthoringDashboardStageSchemaV1
+>;
+export type WorkshopAuthoringDashboardActionV1 = z.infer<
+  typeof workshopAuthoringDashboardActionSchemaV1
+>;
+export type WorkshopAuthoringReleaseDescriptorV1 = z.infer<
+  typeof workshopAuthoringReleaseDescriptorSchemaV1
+>;
+export type WorkshopAuthoringDashboardPackageV1 = z.infer<
+  typeof workshopAuthoringDashboardPackageSchemaV1
+>;
+export type WorkshopAuthoringDashboardV1 = z.infer<
+  typeof workshopAuthoringDashboardSchemaV1
+>;
+
+/** First authenticated visit before the mutation boundary provisions a Workshop profile. */
+export function createUnprovisionedAuthoringDashboard(): WorkshopAuthoringDashboardV1 {
+  return workshopAuthoringDashboardSchemaV1.parse({
+    permissions: { canCreateMod: true, canCreateDlc: false },
+    usage: {
+      mutableDraftBytes: 0,
+      mutableDraftQuotaBytes: WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES,
+      privateBlobBytes: 0,
+      privateBlobReservedBytes: 0,
+      privateBlobUsedBytes: 0,
+      privateBlobQuotaBytes: WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
+    },
+    counts: {
+      ownedModCount: 0,
+      manageableDlcCount: 0,
+      mutableDraftCount: 0,
+      pendingReviewCount: 0,
+      publishedPackageCount: 0,
+    },
+    packages: [],
+  });
+}

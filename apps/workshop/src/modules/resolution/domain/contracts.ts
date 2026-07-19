@@ -1,4 +1,8 @@
 import {
+  DAOYUAN_CORE_COMPONENT_ID,
+  cardComponentIdSchema,
+} from '@daoyuan/catalog-data/workshop-card-manifests';
+import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
@@ -38,19 +42,12 @@ export const cardDataNameSchemaV1 = z.string()
   .max(256)
   .pipe(normalizedTextSchema);
 
-export const cardComponentIdSchemaV1 = z.enum([
-  'daoyuan.core',
-  'daoyuan.worldbook.core',
-  'daoyuan.worldbook.core.mvu',
-  'daoyuan.regex.core',
-  'daoyuan.regex.core.mvu.statusbar',
-  'daoyuan.聚宝乾坤',
-  'daoyuan.桃花灼灼',
-]);
+export const cardComponentIdSchemaV1 = cardComponentIdSchema;
 
-export const selectableCardComponentIdSchemaV1 = cardComponentIdSchemaV1.exclude([
-  'daoyuan.core',
-]);
+export const selectableCardComponentIdSchemaV1 = cardComponentIdSchemaV1.refine(
+  (componentId) => componentId !== DAOYUAN_CORE_COMPONENT_ID,
+  { message: 'daoyuan.core cannot be selected explicitly' },
+);
 
 export const packageTypeSchemaV1 = z.enum(['dlc', 'mod']);
 export const cardManifestHashSchemaV1 = z.string().regex(/^sha256:[0-9a-f]{64}$/);
@@ -387,7 +384,7 @@ export const trustedPackageSchemaV1 = z.discriminatedUnion('availability', [
   unavailableTrustedPackageSchemaV1,
 ]);
 
-export const trustedCatalogSnapshotDataSchemaV1 = z.strictObject({
+export const trustedCatalogSnapshotDataSchemaV1 = z.object({
   cardManifests: z.array(trustedCardManifestSchemaV1)
     .superRefine((manifests, context) => {
       unique(manifests, ({ coreVersion }) => coreVersion, context, 'Core versions must be unique');
@@ -616,8 +613,46 @@ export const resolvedResponseDataSchemaV1 = z.object({
     unique(nodes, ({ kind, id }) => `${kind}:${id}`, context, 'Load-order nodes must be unique');
   }),
 }).superRefine((response, context) => {
+  const componentById = new Map(response.components.map((component) => (
+    [component.id, component]
+  )));
   const activePackageIds = new Set(response.packages.map(({ id }) => id));
   const disabledPackageIds = new Set(response.disabledPackages.map(({ id }) => id));
+
+  const coreComponent = componentById.get('daoyuan.core');
+  if (!coreComponent) {
+    context.addIssue({
+      code: 'custom',
+      path: ['components'],
+      message: 'Resolved CardComponents must contain daoyuan.core',
+    });
+  } else {
+    if (!coreComponent.required) {
+      context.addIssue({
+        code: 'custom',
+        path: ['components', response.components.indexOf(coreComponent), 'required'],
+        message: 'The resolved daoyuan.core component must be required',
+      });
+    }
+    if (!coreComponent.enabled) {
+      context.addIssue({
+        code: 'custom',
+        path: ['components', response.components.indexOf(coreComponent), 'enabled'],
+        message: 'The resolved daoyuan.core component must be enabled',
+      });
+    }
+  }
+
+  for (const [index, component] of response.components.entries()) {
+    if (component.effectiveVersion !== response.core.version) {
+      context.addIssue({
+        code: 'custom',
+        path: ['components', index, 'effectiveVersion'],
+        message: 'Resolved CardComponent versions must match the resolved core version',
+      });
+    }
+  }
+
   for (const id of disabledPackageIds) {
     if (activePackageIds.has(id)) {
       context.addIssue({
@@ -627,21 +662,66 @@ export const resolvedResponseDataSchemaV1 = z.object({
       });
     }
   }
-  if (response.loadOrder.some(({ id }) => disabledPackageIds.has(id))) {
-    context.addIssue({
-      code: 'custom',
-      path: ['loadOrder'],
-      message: 'Disabled packages must not appear in the dependency load order',
-    });
+
+  const activeNodeKeys = new Set([
+    ...response.components
+      .filter(({ enabled }) => enabled)
+      .map(({ id }) => `component:${id}`),
+    ...response.packages.map(({ id }) => `package:${id}`),
+  ]);
+  const loadOrderKeys = new Set(response.loadOrder.map(({ kind, id }) => `${kind}:${id}`));
+  for (const [index, { kind, id }] of response.loadOrder.entries()) {
+    if (!activeNodeKeys.has(`${kind}:${id}`)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['loadOrder', index],
+        message: 'Load order may contain only enabled CardComponents and active packages',
+      });
+    }
   }
-  if (response.entryStates.some(({ owner, enabled }) => (
-    owner.kind === 'package' && disabledPackageIds.has(owner.id) && enabled
-  ))) {
-    context.addIssue({
-      code: 'custom',
-      path: ['entryStates'],
-      message: 'Disabled package entries must all be disabled',
-    });
+  for (const key of activeNodeKeys) {
+    if (!loadOrderKeys.has(key)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['loadOrder'],
+        message: 'Load order must contain every enabled CardComponent and active package',
+      });
+      break;
+    }
+  }
+
+  for (const [index, { owner, enabled }] of response.entryStates.entries()) {
+    if (owner.kind === 'component') {
+      const component = componentById.get(owner.id);
+      if (!component) {
+        context.addIssue({
+          code: 'custom',
+          path: ['entryStates', index, 'owner'],
+          message: 'Resolved entry owner must reference a projected CardComponent',
+        });
+      } else if (!component.enabled && enabled) {
+        context.addIssue({
+          code: 'custom',
+          path: ['entryStates', index, 'enabled'],
+          message: 'Disabled CardComponent entries must all be disabled',
+        });
+      }
+      continue;
+    }
+
+    if (!activePackageIds.has(owner.id) && !disabledPackageIds.has(owner.id)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['entryStates', index, 'owner'],
+        message: 'Resolved entry owner must reference an active or disabled package',
+      });
+    } else if (disabledPackageIds.has(owner.id) && enabled) {
+      context.addIssue({
+        code: 'custom',
+        path: ['entryStates', index, 'enabled'],
+        message: 'Disabled package entries must all be disabled',
+      });
+    }
   }
 });
 

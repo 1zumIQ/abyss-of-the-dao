@@ -1,0 +1,154 @@
+'use client';
+
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@daoyuan/ui/field';
+import { Input } from '@daoyuan/ui/input';
+import { Textarea } from '@daoyuan/ui/textarea';
+import { useEffect, useMemo, useState } from 'react';
+
+import { WORKSHOP_EDITOR_BASIC_MAX_BYTES, type WorkshopAuthoringEditorBasicV1 } from '@/modules/authoring/domain';
+import {
+  packageSummarySchema,
+  packageTitleSchema,
+  packageVersionSchema,
+  WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH,
+  WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
+} from '@/modules/content/domain';
+
+import { getBasicSection, saveBasicSection } from '../../api';
+import { useAutosave, useDraftSection } from '../../state';
+import { useAuthoringFieldIssues } from '../AuthoringIssues';
+import { basicFieldIdForPointer, focusEditorElement } from '../navigation';
+
+type BasicValue = Pick<WorkshopAuthoringEditorBasicV1, 'version' | 'displayName' | 'summary'>;
+
+function byteLength(value: BasicValue): number {
+  return new TextEncoder().encode(JSON.stringify(value)).byteLength;
+}
+
+export interface BasicInformationFormProps {
+  initial: WorkshopAuthoringEditorBasicV1;
+  editable: boolean;
+  focusPointer?: string | null;
+}
+
+export function BasicInformationForm({ editable, focusPointer = null, initial }: BasicInformationFormProps) {
+  const [touched, setTouched] = useState<ReadonlySet<keyof BasicValue>>(new Set());
+  const adapter = useMemo(() => ({
+    load: async () => {
+      const loaded = await getBasicSection(initial.draftId);
+      return {
+        revision: loaded.revision,
+        value: { version: loaded.version, displayName: loaded.displayName, summary: loaded.summary },
+      };
+    },
+    save: (value: BasicValue, expectedRevision: number) => (
+      saveBasicSection(initial.draftId, expectedRevision, value)
+    ),
+  }), [initial.draftId]);
+  const controller = useDraftSection<BasicValue>('basic', {
+    revision: initial.revision,
+    value: { version: initial.version, displayName: initial.displayName, summary: initial.summary },
+  }, adapter);
+  useAutosave(controller);
+  const value = controller.snapshot.value;
+  const versionResult = packageVersionSchema.safeParse(value.version);
+  const displayNameResult = packageTitleSchema.safeParse(value.displayName);
+  const summaryResult = packageSummarySchema.safeParse(value.summary);
+  const bytes = byteLength(value);
+  const versionIssues = useAuthoringFieldIssues({
+    area: ['package', 'version'],
+    pointer: '/version',
+  });
+  const displayNameIssues = useAuthoringFieldIssues({
+    area: 'package',
+    pointer: '/displayName',
+  });
+  const summaryIssues = useAuthoringFieldIssues({
+    area: 'package',
+    pointer: '/summary',
+  });
+  const versionError = versionIssues[0]?.message
+    ?? (touched.has('version') && !versionResult.success ? '请输入不带前缀的三段版本号。' : null);
+  const displayNameError = displayNameIssues[0]?.message
+    ?? (touched.has('displayName') && !displayNameResult.success
+      ? `标题不能为空、首尾不能包含空格，且最多 ${WORKSHOP_PACKAGE_TITLE_MAX_LENGTH} 个字符。`
+      : null);
+  const summaryError = summaryIssues[0]?.message
+    ?? (touched.has('summary') && !summaryResult.success
+      ? `简介不能为空、首尾不能包含空格，且最多 ${WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH} 个字符。`
+      : null);
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      focusEditorElement(basicFieldIdForPointer(focusPointer));
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [focusPointer]);
+
+  function change<Key extends keyof BasicValue>(key: Key, next: BasicValue[Key]) {
+    setTouched((current) => new Set(current).add(key));
+    controller.update({ ...value, [key]: next });
+  }
+
+  return (
+    <section className="c-editor-panel" aria-labelledby="basic-title">
+      <div className="c-editor-panel__heading">
+        <div>
+          <p>区域 1 / 6</p>
+          <h2 id="basic-title">基本信息</h2>
+          <span>草稿允许暂未完成；提交前必须成为有效的发行信息。</span>
+        </div>
+        <span>{bytes.toLocaleString('zh-CN')} / {WORKSHOP_EDITOR_BASIC_MAX_BYTES.toLocaleString('zh-CN')} 字节</span>
+      </div>
+      <FieldGroup>
+        <Field data-invalid={versionError !== null}>
+          <FieldLabel htmlFor="draft-version">版本号</FieldLabel>
+          <Input
+            id="draft-version"
+            value={value.version}
+            disabled={!editable}
+            placeholder="1.0.0"
+            inputMode="text"
+            autoCapitalize="none"
+            spellCheck={false}
+            aria-describedby={`draft-version-description${versionError ? ' draft-version-error' : ''}`}
+            aria-invalid={versionError !== null}
+            onChange={(event) => change('version', event.currentTarget.value)}
+          />
+          <FieldDescription id="draft-version-description">使用 SemVer，例如 1.0.0；续版必须高于最新正式版本。</FieldDescription>
+          {versionError ? <FieldError id="draft-version-error">{versionError}</FieldError> : null}
+        </Field>
+        <Field data-invalid={displayNameError !== null}>
+          <FieldLabel htmlFor="draft-display-name">显示名称</FieldLabel>
+          <Input
+            id="draft-display-name"
+            value={value.displayName}
+            disabled={!editable}
+            maxLength={WORKSHOP_PACKAGE_TITLE_MAX_LENGTH}
+            aria-describedby={`draft-display-name-description${displayNameError ? ' draft-display-name-error' : ''}`}
+            aria-invalid={displayNameError !== null}
+            onChange={(event) => change('displayName', event.currentTarget.value)}
+          />
+          <FieldDescription id="draft-display-name-description">可以随版本调整的公开标题，最多 {WORKSHOP_PACKAGE_TITLE_MAX_LENGTH} 个字符。</FieldDescription>
+          {displayNameError ? <FieldError id="draft-display-name-error">{displayNameError}</FieldError> : null}
+        </Field>
+        <Field data-invalid={summaryError !== null}>
+          <FieldLabel htmlFor="draft-summary">短简介</FieldLabel>
+          <Textarea
+            id="draft-summary"
+            className="c-editor-textarea c-editor-textarea--summary"
+            value={value.summary}
+            disabled={!editable}
+            maxLength={WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH}
+            aria-describedby={`draft-summary-description${summaryError ? ' draft-summary-error' : ''}`}
+            aria-invalid={summaryError !== null}
+            onChange={(event) => change('summary', event.currentTarget.value)}
+          />
+          <FieldDescription id="draft-summary-description">用于目录卡片，最多 {WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH} 个字符；README 可以承载更完整的说明。</FieldDescription>
+          {summaryError ? <FieldError id="draft-summary-error">{summaryError}</FieldError> : null}
+        </Field>
+      </FieldGroup>
+      {controller.snapshot.message ? <p className="c-inline-message c-inline-message--error">{controller.snapshot.message}</p> : null}
+    </section>
+  );
+}

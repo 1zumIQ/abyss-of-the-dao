@@ -26,7 +26,10 @@ import {
   type WorkshopExistingProfileCallback,
   type WorkshopProfileMutation,
 } from './profile-persistence';
-import { createWorkshopRequestIdentity } from './request-actor';
+import {
+  createWorkshopRequestIdentity,
+  hasWorkshopPrimarySession,
+} from './request-actor';
 
 const actor: WorkshopActor = {
   profileId: '01890d57-02d8-7cc1-98a1-123456789abc',
@@ -121,6 +124,20 @@ function createFakeService() {
 }
 
 describe('Workshop request identity composition', () => {
+  it('detects a verified primary session without provisioning a Workshop profile', async () => {
+    const configEnvironment = environment();
+    const { token } = await tokenFor(configEnvironment);
+    const primaryRequest = new Request('http://127.0.0.1:3001/workshop/dashboard', {
+      headers: { Cookie: `daoyuan-session-development=${token}` },
+    });
+    const embedRequest = new Request('http://127.0.0.1:3001/workshop/dashboard', {
+      headers: { Cookie: `daoyuan-embed-session-development=${token}` },
+    });
+
+    await expect(hasWorkshopPrimarySession(primaryRequest, configEnvironment)).resolves.toBe(true);
+    await expect(hasWorkshopPrimarySession(embedRequest, configEnvironment)).resolves.toBe(false);
+  });
+
   it('ignores an embed-only session and does not require identity config for public reads', async () => {
     const configEnvironment = environment();
     const { token } = await tokenFor(configEnvironment);

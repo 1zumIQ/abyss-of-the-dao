@@ -1,0 +1,79 @@
+import { unstable_noStore as noStore } from 'next/cache';
+import { notFound } from 'next/navigation';
+
+import {
+  ReviewAccessNotice,
+  ReviewPage,
+  ReviewQueue,
+} from '@/modules/review/ui';
+import {
+  encodeWorkshopReviewQueueCursor,
+  parseWorkshopReviewQueueQuery,
+} from '@/app/workshop/api/review/_lib/query';
+
+import {
+  captureReviewPageAccess,
+  readReviewQueuePage,
+  ReviewPageAccessError,
+} from './_lib/page-data';
+
+export const dynamic = 'force-dynamic';
+export const fetchCache = 'force-no-store';
+export const revalidate = 0;
+
+type ReviewQueuePageProps = Readonly<{
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}>;
+
+function queueQueryRequest(
+  searchParams: Record<string, string | string[] | undefined>,
+): Request {
+  const query = new URLSearchParams();
+  for (const [key, rawValue] of Object.entries(searchParams)) {
+    const values = Array.isArray(rawValue) ? rawValue : [rawValue];
+    for (const value of values) {
+      if (value !== undefined) query.append(key, value);
+    }
+  }
+  return new Request(
+    `http://workshop.internal/workshop/api/review/submissions?${query.toString()}`,
+  );
+}
+
+export default async function WorkshopReviewQueuePage({
+  searchParams,
+}: ReviewQueuePageProps) {
+  noStore();
+  const query = parseWorkshopReviewQueueQuery(
+    queueQueryRequest(await searchParams),
+  );
+  if (!query) notFound();
+
+  const queue = await captureReviewPageAccess(() => readReviewQueuePage(query));
+  if (queue instanceof ReviewPageAccessError) {
+    if (queue.access === 'not_found') notFound();
+    return <ReviewAccessNotice kind={queue.access} />;
+  }
+
+  const nextCursor = queue.nextCursor === null
+    ? null
+    : encodeWorkshopReviewQueueCursor(queue.nextCursor);
+  const nextSearch = new URLSearchParams();
+  if (query.data.packageType !== 'all') {
+    nextSearch.set('packageType', query.data.packageType);
+  }
+  if (nextCursor) nextSearch.set('cursor', nextCursor);
+
+  return (
+    <ReviewPage
+      lead="审核不可变 submission、提交时同源校验报告与服务端版本差异；批准后发布作为独立技术任务运行。"
+      title="审核队列"
+    >
+      <ReviewQueue
+        nextHref={nextCursor ? `/workshop/review?${nextSearch.toString()}` : null}
+        packageType={query.data.packageType}
+        queue={queue}
+      />
+    </ReviewPage>
+  );
+}

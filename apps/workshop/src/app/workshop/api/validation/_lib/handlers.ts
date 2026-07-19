@@ -1,15 +1,18 @@
 import 'server-only';
 
+import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import { workshopDraftIdSchema } from '@/modules/authoring/domain';
 import {
   getValidationRunCommandSchemaV1,
   submitDraftCommandSchemaV1,
   validateDraftCommandSchemaV1,
   validationRunIdSchema,
-  validationRunResponseSchemaV1,
+  workshopAuthorValidationRunTransportResponseSchemaV1,
   type SubmitDraftOutcomeV1,
   type ValidationRunReadModelV1,
 } from '@/modules/validation/domain';
+import { projectWorkshopAuthorValidationRunTransport } from '@/modules/validation/server';
+import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { z } from 'zod';
 
 import {
@@ -81,12 +84,27 @@ export function createWorkshopValidationHttpHandlers(
       : workshopValidationHttpError('NOT_FOUND');
   }
 
+  function assertMutationBoundary(request: Request): Response | null {
+    const result = evaluateWorkshopBrowserMutation(
+      request,
+      dependencies.environment,
+    );
+    if (result.ok) return null;
+    return workshopValidationHttpError(
+      result.reason === 'CONFIGURATION_INVALID'
+        ? 'SERVICE_UNAVAILABLE'
+        : 'FORBIDDEN',
+    );
+  }
+
   async function validateDraft(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
+    const denied = assertMutationBoundary(request);
+    if (denied) return denied;
 
     const parameters = await readParameters(params, draftParametersSchema);
     if (!parameters) return workshopValidationHttpError('NOT_FOUND');
@@ -109,10 +127,10 @@ export function createWorkshopValidationHttpHandlers(
         body.value,
         dependencies.environment,
       );
-      return Response.json(validationRunResponseSchemaV1.parse({
+      return workshopBrowserJsonResponse(workshopAuthorValidationRunTransportResponseSchemaV1, {
         schemaVersion: WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
-        data: run,
-      }), {
+        data: projectWorkshopAuthorValidationRunTransport(run),
+      }, {
         headers: WORKSHOP_VALIDATION_NO_STORE_HEADERS,
       });
     } catch (error) {
@@ -143,10 +161,10 @@ export function createWorkshopValidationHttpHandlers(
         command,
         dependencies.environment,
       );
-      return Response.json(validationRunResponseSchemaV1.parse({
+      return workshopBrowserJsonResponse(workshopAuthorValidationRunTransportResponseSchemaV1, {
         schemaVersion: WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
-        data: run,
-      }), {
+        data: projectWorkshopAuthorValidationRunTransport(run),
+      }, {
         headers: WORKSHOP_VALIDATION_NO_STORE_HEADERS,
       });
     } catch (error) {
@@ -160,6 +178,8 @@ export function createWorkshopValidationHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
+    const denied = assertMutationBoundary(request);
+    if (denied) return denied;
 
     const parameters = await readParameters(params, draftParametersSchema);
     if (!parameters) return workshopValidationHttpError('NOT_FOUND');

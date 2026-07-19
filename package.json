@@ -33,6 +33,7 @@
     "test:redis:provider": "pnpm --filter @daoyuan/wiki test:redis:provider",
     "test:term-summaries:provider": "pnpm --filter @daoyuan/catalog-data test:provider",
     "test:e2e": "playwright test",
+    "test:e2e:workshop-navigation": "pnpm --filter @daoyuan/workshop test:e2e:navigation",
     "test:e2e:streaming-perf": "pnpm --filter @daoyuan/scripts test:e2e:streaming-perf",
     "test:watch": "pnpm --filter @daoyuan/wiki test:watch",
     "perf:streaming-compare": "pnpm --filter @daoyuan/scripts perf:streaming-compare",

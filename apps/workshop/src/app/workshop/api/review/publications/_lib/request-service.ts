@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { packageVersionSchema } from '@/modules/content/domain';
 import {
+  hasWorkshopCapability,
   requireWorkshopCapability,
   WorkshopIdentityError,
   type WorkshopActor,
@@ -18,6 +19,7 @@ import {
   publicationPackageIdSchema,
   releasePublicationStatusSchema,
 } from '@/modules/publication/domain';
+import { publicationError } from '@/modules/publication/server';
 import { releasePublicationIdSchema } from '@/modules/review/domain';
 
 import {
@@ -112,10 +114,12 @@ function requirePublicationReviewCapability(
   actor: WorkshopActor,
   packageId: string,
 ): void {
-  requireWorkshopCapability(
-    actor,
-    packageId.startsWith('dlc:') ? 'manage_dlc' : 'review_mod',
-  );
+  const capability = packageId.startsWith('dlc:') ? 'manage_dlc' : 'review_mod';
+  if (hasWorkshopCapability(actor, capability)) return;
+  throw publicationError('PUBLICATION_NOT_FOUND', {
+    classification: 'publication_terminated',
+    retryable: false,
+  });
 }
 
 function projectPublicationStatus(rawStatus: unknown): WorkshopPublicationStatusDataV1 {
@@ -133,7 +137,6 @@ function projectPublicationStatus(rawStatus: unknown): WorkshopPublicationStatus
     attempts: status.attempts.map((attempt) => ({
       attemptId: attempt.attemptId,
       reason: attempt.reason,
-      initiatedByProfileId: attempt.initiatedByProfileId,
       status: attempt.status,
       createdAt: attempt.createdAt,
       startedAt: attempt.startedAt,
@@ -223,6 +226,7 @@ export function createWorkshopPublicationRequestService<Transaction>(
           input.releasePublicationId,
         ),
       );
+      requirePublicationReviewCapability(mutation.actor, status.packageId);
       return Object.freeze({ value: status, changed: registration.changed });
     },
   });

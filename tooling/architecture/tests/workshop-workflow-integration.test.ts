@@ -100,12 +100,37 @@ describe('Workshop Workflow integration contract', () => {
     expect(dispatcherSource).not.toContain('deploymentId');
 
     expect(workflowSource).toContain("'use workflow';");
-    expect(workflowSource).not.toContain('.parse(');
-    expect(workflowSource).not.toContain('.decode(');
+    expect(workflowSource).toContain('decodeDurableWorkflowBoundary(');
+    expect(workflowSource).toMatch(
+      /const claim = decodeDurableWorkflowBoundary\([\s\S]*?if \(claim\.status ===/u,
+    );
+    expect(workflowSource).toMatch(
+      /const plan = decodeDurableWorkflowBoundary\([\s\S]*?if \(plan\.status ===/u,
+    );
+    expect(workflowSource).toMatch(
+      /const assets = decodeDurableWorkflowBoundary\([\s\S]*?if \(assets\.status ===/u,
+    );
+    expect(workflowSource).toMatch(
+      /const artifact = decodeDurableWorkflowBoundary\([\s\S]*?if \(artifact\.status ===/u,
+    );
+    expect(workflowSource).toMatch(
+      /const finalized = decodeDurableWorkflowBoundary\([\s\S]*?if \(finalized\.status ===/u,
+    );
+    expect(workflowSource).toContain(
+      'publicationWorkflowClaimedStepInputCodec.encode({',
+    );
+    expect(workflowSource).toContain('publicationWorkflowResultCodec.encode({');
     expect(workflowSource).not.toContain('getWorkflowMetadata');
 
     expect(stepsSource.match(/'use step';/gu)).toHaveLength(6);
+    expect(stepsSource.match(/\.\.\.rawArguments: unknown\[\]/gu)).toHaveLength(6);
     expect(stepsSource.match(/getWorkflowMetadata\(\)\.workflowRunId/gu)).toHaveLength(6);
+    expect(stepsSource).toContain(
+      'publicationWorkflowClaimedStepInputCodec.safeDecode(persisted)',
+    );
+    expect(stepsSource).toContain(
+      'publicationWorkflowFailureStepInputCodec.safeDecode(persisted)',
+    );
     expect(stepsSource).not.toContain('workflow/api');
     expect(stepsSource).not.toContain('start(');
   });

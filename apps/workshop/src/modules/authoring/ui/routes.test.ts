@@ -1,0 +1,76 @@
+import { describe, expect, it } from '@jest/globals';
+
+import { validationLocatorPath } from './routes';
+
+describe('validationLocatorPath', () => {
+  const draftId = '019f7920-0000-7000-8000-000000000001';
+
+  it('selects an exact entry and JSON pointer', () => {
+    expect(validationLocatorPath(draftId, {
+      area: 'entries',
+      target: { kind: 'entry', entryId: 'entry_019f7920-0000-7000-8000-000000000002' },
+      pointer: '/content/extensions/depth',
+    })).toBe(`/workshop/drafts/${draftId}/entries?entry=entry_019f7920-0000-7000-8000-000000000002&focus=%2Fcontent%2Fextensions%2Fdepth`);
+  });
+
+  it('routes style text positions through the assets workspace', () => {
+    expect(validationLocatorPath(draftId, {
+      area: 'styles',
+      target: { kind: 'file', path: 'assets/theme.css' },
+      textRange: { start: { line: 7, column: 4 }, end: { line: 7, column: 9 } },
+    })).toBe(`/workshop/drafts/${draftId}/assets?style=assets%2Ftheme.css&line=7&column=4`);
+  });
+
+  it('focuses source editors for file-level parse findings without a range', () => {
+    expect(validationLocatorPath(draftId, {
+      area: 'styles',
+      target: { kind: 'file', path: 'assets/theme.css' },
+    })).toBe(`/workshop/drafts/${draftId}/assets?style=assets%2Ftheme.css&line=1&column=1`);
+    expect(validationLocatorPath(draftId, {
+      area: 'readme',
+      target: { kind: 'file', path: 'README.md' },
+    })).toBe(`/workshop/drafts/${draftId}/readme?line=1&column=1`);
+  });
+
+  it('selects a stable asset instead of a path or blob identity', () => {
+    expect(validationLocatorPath(draftId, {
+      area: 'assets',
+      target: { kind: 'asset', assetId: 'asset_019f7920-0000-7000-8000-000000000003' },
+      pointer: '/path',
+    })).toBe(`/workshop/drafts/${draftId}/assets?asset=asset_019f7920-0000-7000-8000-000000000003&focus=%2Fpath`);
+  });
+
+  it('preserves README one-based line and column coordinates', () => {
+    expect(validationLocatorPath(draftId, {
+      area: 'readme',
+      target: { kind: 'file', path: 'README.md' },
+      textRange: { start: { line: 12, column: 2 }, end: { line: 12, column: 8 } },
+    })).toBe(`/workshop/drafts/${draftId}/readme?line=12&column=2`);
+  });
+
+  it('selects an exact dependency declaration without exposing internal identity', () => {
+    expect(validationLocatorPath(draftId, {
+      area: 'relations',
+      target: {
+        kind: 'relation',
+        relation: 'dependency',
+        targetId: 'mod:example/tools',
+      },
+    })).toBe(`/workshop/drafts/${draftId}/relations?relation=dependency&target=mod%3Aexample%2Ftools`);
+  });
+
+  it.each([
+    ['/dependencies', 'relations'],
+    ['/assets', 'assets'],
+    ['/entries', 'entries'],
+    ['/ordering/worldbookOrder', 'entries'],
+    ['/ordering/regexOrder', 'entries'],
+    ['/ordering/styleOrder', 'assets'],
+  ] as const)('routes package pointer %s to its owning editor section', (pointer, section) => {
+    expect(validationLocatorPath(draftId, {
+      area: 'package',
+      target: { kind: 'package' },
+      pointer,
+    })).toBe(`/workshop/drafts/${draftId}/${section}?focus=${encodeURIComponent(pointer)}`);
+  });
+});
