@@ -1,6 +1,10 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { encodeAuthoringDraftForStorage } from './draft-storage';
+import {
+  AuthoringDraftIntegrityError,
+  decodeAuthoringDraftFromStorage,
+  encodeAuthoringDraftForStorage,
+} from './draft-storage';
 
 const draft = {
   version: '',
@@ -37,9 +41,28 @@ describe('authoring draft storage encoding', () => {
   });
 
   it('encodes only the current strict versioned envelope', () => {
-    expect(encodeAuthoringDraftForStorage(draft).envelope).toEqual({
+    const encoded = encodeAuthoringDraftForStorage(draft);
+    expect(encoded.envelope).toEqual({
       schemaVersion: 1,
       data: draft,
     });
+    expect(decodeAuthoringDraftFromStorage(encoded.envelope, encoded).data).toEqual(draft);
+  });
+
+  it('verifies the historical wire identity before decoding it', () => {
+    const encoded = encodeAuthoringDraftForStorage(draft);
+    const poisonedEnvelope = {
+      ...encoded.envelope,
+      data: { ...encoded.envelope.data, unexpected: true },
+    };
+
+    expect(() => decodeAuthoringDraftFromStorage(poisonedEnvelope, encoded))
+      .toThrow(expect.objectContaining({ code: 'CONTENT_HASH_MISMATCH' }));
+    expect(() => decodeAuthoringDraftFromStorage(encoded.envelope, {
+      contentHash: encoded.contentHash,
+      payloadBytes: encoded.payloadBytes + 1,
+    })).toThrow(expect.objectContaining({ code: 'PAYLOAD_BYTES_MISMATCH' }));
+    expect(() => decodeAuthoringDraftFromStorage(poisonedEnvelope, encoded))
+      .toThrow(AuthoringDraftIntegrityError);
   });
 });

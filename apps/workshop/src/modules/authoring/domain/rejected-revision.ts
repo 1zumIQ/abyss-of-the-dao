@@ -5,7 +5,7 @@ import {
   type DraftEntryV1,
 } from '@/modules/content/domain';
 import {
-  submissionContentEnvelopeSchemaV1,
+  submissionContentCodec,
   type SubmissionContentDataV1,
   type ValidationAssetSourceV1,
 } from '@/modules/validation/domain';
@@ -57,10 +57,9 @@ function projectEntry(
  * revision. Both boundaries are parsed through strict V1 Zod schemas, so an
  * unknown version or additive field fails closed before any Draft is emitted.
  */
-export function projectSubmissionContentToAuthoringDraft(
-  submissionEnvelope: unknown,
+export function projectSubmissionContentDataToAuthoringDraft(
+  submission: SubmissionContentDataV1,
 ): AuthoringDraftDataV1 {
-  const submission = submissionContentEnvelopeSchemaV1.parse(submissionEnvelope).data;
   const candidate = {
     version: submission.package.version,
     displayName: submission.package.displayName,
@@ -94,6 +93,14 @@ export function projectSubmissionContentToAuthoringDraft(
   };
 
   return authoringDraftDataSchemaV1.parse(candidate);
+}
+
+export function projectSubmissionContentToAuthoringDraft(
+  submissionEnvelope: unknown,
+): AuthoringDraftDataV1 {
+  return projectSubmissionContentDataToAuthoringDraft(
+    submissionContentCodec.decode(submissionEnvelope).data,
+  );
 }
 
 /** Rejected revisions intentionally share the same immutable-content projection as next versions. */

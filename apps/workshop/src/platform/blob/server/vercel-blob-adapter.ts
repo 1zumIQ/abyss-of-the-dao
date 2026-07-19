@@ -6,9 +6,6 @@ import {
   get as vercelGet,
   head as vercelHead,
   put as vercelPut,
-  type GetBlobResult,
-  type HeadBlobResult,
-  type PutBlobResult,
 } from '@vercel/blob';
 import {
   handleUpload as vercelHandleUpload,
@@ -65,6 +62,60 @@ export const WORKSHOP_BLOB_OPERATION_TIMEOUT_MS = 30_000;
 
 const blobPathnameSchema = z.string().min(1).max(1_024).regex(/^[^\u0000\r\n]+$/u);
 const uploadTextSchema = z.string().max(4_096);
+const contentTypeSchema = z.string().min(1).max(255).regex(
+  /^[a-z0-9!#$&^_.+-]+\/(?:[a-z0-9!#$&^_.+-]+|\*)$/iu,
+);
+const providerUrlSchema = z.url().max(4_096);
+const providerTextSchema = z.string().min(1).max(4_096);
+const providerBlobIdentitySchema = z.object({
+  pathname: blobPathnameSchema,
+  url: providerUrlSchema,
+  downloadUrl: providerUrlSchema,
+  contentType: contentTypeSchema,
+  contentDisposition: providerTextSchema,
+  etag: providerTextSchema,
+});
+const providerHeadResultSchema = providerBlobIdentitySchema.extend({
+  cacheControl: z.string().max(4_096),
+  size: z.number().int().nonnegative().safe(),
+  uploadedAt: z.date(),
+});
+const providerGetBlobBaseSchema = providerBlobIdentitySchema.extend({
+  cacheControl: z.string().max(4_096),
+  uploadedAt: z.date(),
+});
+const readableBlobStreamSchema = z.custom<ReadableStream<Uint8Array>>(
+  (value) => value instanceof ReadableStream,
+  'Vercel Blob response stream is invalid',
+);
+const providerGetResultSchema = z.discriminatedUnion('statusCode', [
+  z.object({
+    statusCode: z.literal(200),
+    stream: readableBlobStreamSchema,
+    blob: providerGetBlobBaseSchema.extend({
+      contentType: contentTypeSchema,
+      size: z.number().int().nonnegative().safe(),
+    }),
+  }),
+  z.object({
+    statusCode: z.literal(304),
+    stream: z.null(),
+    blob: providerGetBlobBaseSchema.extend({
+      contentType: z.null(),
+      size: z.null(),
+    }),
+  }),
+]);
+const providerHandleUploadResultSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('blob.generate-client-token'),
+    clientToken: z.string().min(1).max(16_384),
+  }),
+  z.object({
+    type: z.literal('blob.upload-completed'),
+    response: z.literal('ok'),
+  }),
+]);
 const uploadBlobResultSchema = z.strictObject({
   pathname: blobPathnameSchema,
   url: z.url(),
@@ -91,9 +142,6 @@ const handleUploadBodySchema = z.discriminatedUnion('type', [
     payload: uploadCompletedPayloadSchema,
   }),
 ]);
-const contentTypeSchema = z.string().min(1).max(255).regex(
-  /^[a-z0-9!#$&^_.+-]+\/(?:[a-z0-9!#$&^_.+-]+|\*)$/iu,
-);
 const clientUploadPolicySchema = z.strictObject({
   pathname: blobPathnameSchema,
   allowedContentTypes: z.array(contentTypeSchema).min(1).max(16),
@@ -114,10 +162,42 @@ const clientUploadPolicySchema = z.strictObject({
 export class WorkshopBlobProtocolError extends Error {
   readonly code = 'WORKSHOP_BLOB_PROTOCOL_INVALID';
 
-  constructor(readonly boundary: 'request' | 'policy') {
+  constructor(readonly boundary: 'request' | 'policy' | 'provider') {
     super(`Workshop Blob ${boundary} is invalid`);
     this.name = 'WorkshopBlobProtocolError';
   }
+}
+
+type ProviderHeadResult = z.infer<typeof providerHeadResultSchema>;
+type ProviderGetResult = z.infer<typeof providerGetResultSchema>;
+type ProviderWriteResult = z.infer<typeof providerBlobIdentitySchema>;
+
+function parseProviderHeadResult(value: unknown): ProviderHeadResult {
+  const parsed = providerHeadResultSchema.safeParse(value);
+  if (!parsed.success) throw new WorkshopBlobProtocolError('provider');
+  return parsed.data;
+}
+
+function parseProviderWriteResult(value: unknown): ProviderWriteResult {
+  const parsed = providerBlobIdentitySchema.safeParse(value);
+  if (!parsed.success) throw new WorkshopBlobProtocolError('provider');
+  return parsed.data;
+}
+
+async function parseProviderGetResult(value: unknown): Promise<ProviderGetResult | null> {
+  if (value === null) return null;
+  const parsed = providerGetResultSchema.safeParse(value);
+  if (parsed.success) return parsed.data;
+
+  const readable = z.object({ stream: readableBlobStreamSchema }).safeParse(value);
+  if (readable.success) {
+    try {
+      await readable.data.stream.cancel(new WorkshopBlobProtocolError('provider'));
+    } catch {
+      // The protocol error remains the stable boundary failure even if cleanup fails.
+    }
+  }
+  throw new WorkshopBlobProtocolError('provider');
 }
 
 export class WorkshopBlobOperationTimeoutError extends Error {
@@ -214,7 +294,7 @@ function raceWithAbort<Result>(operation: Promise<Result>, signal: AbortSignal):
 }
 
 function mapHeadMetadata<Access extends WorkshopBlobAccess>(
-  result: HeadBlobResult,
+  result: ProviderHeadResult,
   access: Access,
 ): WorkshopBlobMetadata<Access> {
   const common = Object.freeze({
@@ -233,7 +313,7 @@ function mapHeadMetadata<Access extends WorkshopBlobAccess>(
 }
 
 function mapGetResult<Access extends WorkshopBlobAccess>(
-  result: GetBlobResult,
+  result: Extract<ProviderGetResult, { statusCode: 200 }>,
   access: Access,
   stream?: ReadableStream<Uint8Array>,
 ): WorkshopBlobRead<Access> | null {
@@ -332,7 +412,7 @@ function monitorBlobStream(
 }
 
 function mapWriteResult<Access extends WorkshopBlobAccess>(
-  result: PutBlobResult,
+  result: ProviderWriteResult,
   access: Access,
 ): WorkshopBlobWriteResult<Access> {
   const common = Object.freeze({
@@ -364,12 +444,12 @@ function createStore<Access extends WorkshopBlobAccess>(
       const bounded = createBoundedOperation([options?.signal]);
       try {
         bounded.signal.throwIfAborted();
-        const result = await raceWithAbort(operations.get(pathname, {
+        const result = await parseProviderGetResult(await raceWithAbort(operations.get(pathname, {
           access,
           token,
           useCache,
           abortSignal: bounded.signal,
-        }), bounded.signal);
+        }), bounded.signal));
         if (result === null || result.statusCode !== 200) {
           bounded.dispose();
           return null;
@@ -393,10 +473,10 @@ function createStore<Access extends WorkshopBlobAccess>(
     async head(pathname: ServerOwnedBlobPathname, options?: WorkshopBlobOperationOptions) {
       return runBounded([options?.signal], async (signal) => {
         try {
-          return mapHeadMetadata(await operations.head(pathname, {
+          return mapHeadMetadata(parseProviderHeadResult(await operations.head(pathname, {
             token,
             abortSignal: signal,
-          }), access);
+          })), access);
         } catch (error) {
           if (error instanceof BlobNotFoundError) return null;
           throw error;
@@ -405,7 +485,7 @@ function createStore<Access extends WorkshopBlobAccess>(
     },
     async put(input: PutWorkshopBlobInput) {
       return runBounded([input.signal], async (signal) => mapWriteResult(
-        await operations.put(input.pathname, input.body, {
+        parseProviderWriteResult(await operations.put(input.pathname, input.body, {
           access,
           token,
           addRandomSuffix: false,
@@ -414,7 +494,7 @@ function createStore<Access extends WorkshopBlobAccess>(
           contentType: input.contentType,
           maximumSizeInBytes: input.maximumSizeInBytes,
           abortSignal: signal,
-        }),
+        })),
         access,
       ));
     },
@@ -496,7 +576,10 @@ function createPrivateStore(
               }, context), signal);
             },
           };
-          return raceWithAbort(operations.handleUpload(options), signal);
+          const result = await raceWithAbort(operations.handleUpload(options), signal);
+          const parsed = providerHandleUploadResultSchema.safeParse(result);
+          if (!parsed.success) throw new WorkshopBlobProtocolError('provider');
+          return parsed.data;
         },
       );
     },

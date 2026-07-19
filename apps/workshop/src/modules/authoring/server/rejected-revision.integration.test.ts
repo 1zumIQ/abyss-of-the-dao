@@ -454,6 +454,8 @@ async function readCreationState() {
     mutable_draft_bytes: bigint;
     private_blob_bytes: bigint;
     content_envelope: unknown | null;
+    content_hash: string;
+    payload_bytes: bigint;
   }>(`
     select
       (select count(*)::int from workshop_package_version_workflows
@@ -477,7 +479,15 @@ async function readCreationState() {
       (select draft.content_envelope from workshop_authoring_drafts as draft
         join workshop_package_version_workflows as workflow
           on workflow.work_item_id = draft.work_item_id
-        where workflow.revised_from_submission_id = $1) as content_envelope
+        where workflow.revised_from_submission_id = $1) as content_envelope,
+      (select draft.content_hash from workshop_authoring_drafts as draft
+        join workshop_package_version_workflows as workflow
+          on workflow.work_item_id = draft.work_item_id
+        where workflow.revised_from_submission_id = $1) as content_hash,
+      (select draft.payload_bytes from workshop_authoring_drafts as draft
+        join workshop_package_version_workflows as workflow
+          on workflow.work_item_id = draft.work_item_id
+        where workflow.revised_from_submission_id = $1) as payload_bytes
     from workshop_private_image_objects as object
     join workshop_profile_usage as usage on usage.profile_id = object.owner_profile_id
     where object.private_object_id = $2
@@ -495,6 +505,8 @@ async function readCreationState() {
     mutableDraftBytes: Number(row.mutable_draft_bytes),
     privateBlobBytes: Number(row.private_blob_bytes),
     contentEnvelope: row.content_envelope,
+    contentHash: row.content_hash,
+    payloadBytes: Number(row.payload_bytes),
   };
 }
 
@@ -525,7 +537,10 @@ describe('rejected submission authoring revision persistence', () => {
       },
     });
     const state = await readCreationState();
-    expect(decodeAuthoringDraftFromStorage(state.contentEnvelope).data).toEqual(
+    expect(decodeAuthoringDraftFromStorage(state.contentEnvelope, {
+      contentHash: state.contentHash,
+      payloadBytes: state.payloadBytes,
+    }).data).toEqual(
       projectRejectedSubmissionToAuthoringDraft(envelope),
     );
     expect(state).toMatchObject({

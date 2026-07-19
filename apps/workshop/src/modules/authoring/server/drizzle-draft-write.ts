@@ -295,7 +295,10 @@ export async function lockEditableDraft(
 
   let decodedDraft: AuthoringDraftDataV1;
   try {
-    decodedDraft = decodeAuthoringDraftFromStorage(draft.contentEnvelope).data;
+    decodedDraft = decodeAuthoringDraftFromStorage(draft.contentEnvelope, {
+      contentHash: draft.contentHash,
+      payloadBytes: draft.payloadBytes,
+    }).data;
   } catch {
     return failure('DRAFT_DATA_INVALID');
   }

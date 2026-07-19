@@ -23,6 +23,7 @@ import { trustedCatalogSnapshotDataSchemaV1 } from '@/modules/resolution/domain'
 
 export const ValidationSnapshotSchemaVersion = 1 as const;
 export const ValidationRulesetManifestSchemaVersion = 1 as const;
+export const ValidationRulesetDescriptorSchemaVersion = 1 as const;
 export const ValidationExecutionReportSchemaVersion = 1 as const;
 export const MAX_VALIDATION_REPORT_FINDINGS = 4_096;
 export const validationRunIdSchema = z.uuidv7();
@@ -244,6 +245,18 @@ export const validationRulesetDescriptorSchemaV1 = z.strictObject({
   rulesetVersion: validationRulesetVersionSchema,
   manifestHash: sha256Schema,
   rules: validationRulesetRulesSchemaV1,
+});
+
+export const validationRulesetDescriptorEnvelopeSchemaV1 = createEnvelopeSchema(
+  ValidationRulesetDescriptorSchemaVersion,
+  validationRulesetDescriptorSchemaV1,
+).strict();
+
+export const validationRulesetDescriptorCodec = createVersionedEnvelopeCodec({
+  schemaVersion: ValidationRulesetDescriptorSchemaVersion,
+  dataSchema: validationRulesetDescriptorSchemaV1,
+  persistedSchema: validationRulesetDescriptorEnvelopeSchemaV1,
+  migrate: (persisted) => persisted.data,
 });
 
 export const validationRuleFindingSchemaV1 = z.strictObject({
