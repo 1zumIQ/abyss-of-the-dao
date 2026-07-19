@@ -27,6 +27,7 @@ function createRequest(): ResolverRequestDataV1 {
   return {
     cardDataName: '道渊 5.2',
     enabledComponentIds: ['daoyuan.worldbook.core'],
+    disabledComponentIds: [],
     packages: [{
       id: packageId,
       selection: {
@@ -35,6 +36,7 @@ function createRequest(): ResolverRequestDataV1 {
         artifactSha256,
       },
     }],
+    candidateSelections: [],
     disabledPackages: [],
     entryPolicies: [{
       ownerId: 'daoyuan.worldbook.core',
@@ -179,10 +181,27 @@ describe('resolver request contract', () => {
             futureSelectionField: true,
           },
         }],
+        candidateSelections: [{
+          id: `dlc:daoyuan.future_candidate`,
+          selection: {
+            kind: 'solve',
+            futureSelectionField: true,
+          },
+          futureCandidateField: true,
+        }],
       },
     });
 
-    expect(decoded).toEqual({ schemaVersion: 1, data: request });
+    expect(decoded).toEqual({
+      schemaVersion: 1,
+      data: {
+        ...request,
+        candidateSelections: [{
+          id: 'dlc:daoyuan.future_candidate',
+          selection: { kind: 'solve' },
+        }],
+      },
+    });
   });
 
   it('rejects future envelopes, duplicate IDs, and an explicit core toggle', () => {
@@ -209,16 +228,54 @@ describe('resolver request contract', () => {
     }).success).toBe(false);
     expect(resolverRequestDataSchemaV1.safeParse({
       ...request,
+      disabledComponentIds: ['daoyuan.core'],
+    }).success).toBe(false);
+    expect(resolverRequestDataSchemaV1.safeParse({
+      ...request,
+      disabledComponentIds: [
+        'daoyuan.worldbook.core',
+        'daoyuan.worldbook.core',
+      ],
+    }).success).toBe(false);
+    expect(resolverRequestDataSchemaV1.safeParse({
+      ...request,
+      disabledComponentIds: ['daoyuan.worldbook.core'],
+    }).success).toBe(false);
+    expect(resolverRequestDataSchemaV1.safeParse({
+      ...request,
+      disabledPackages: [{ id: packageId, version: '1.0.0', artifactSha256 }],
+    }).success).toBe(false);
+    expect(resolverRequestDataSchemaV1.safeParse({
+      ...request,
+      candidateSelections: [request.packages[0]],
+    }).success).toBe(false);
+    expect(resolverRequestDataSchemaV1.safeParse({
+      ...request,
+      packages: [],
+      candidateSelections: [request.packages[0], request.packages[0]],
+    }).success).toBe(false);
+    expect(resolverRequestDataSchemaV1.safeParse({
+      ...request,
+      packages: [],
+      candidateSelections: [request.packages[0]],
       disabledPackages: [{ id: packageId, version: '1.0.0', artifactSha256 }],
     }).success).toBe(false);
   });
 
-  it('defaults the additive disabled-package list for existing V1 envelopes', () => {
-    const legacyRequest = { ...createRequest(), disabledPackages: undefined };
-    expect(resolverRequestCodec.decode({
+  it('defaults additive intent lists for existing V1 envelopes', () => {
+    const legacyRequest = {
+      ...createRequest(),
+      disabledComponentIds: undefined,
+      candidateSelections: undefined,
+      disabledPackages: undefined,
+    };
+    const decoded = resolverRequestCodec.decode({
       schemaVersion: 1,
       data: legacyRequest,
-    }).data.disabledPackages).toEqual([]);
+    }).data;
+    expect(decoded.disabledComponentIds).toEqual([]);
+    expect(decoded.candidateSelections).toEqual([]);
+    expect(decoded.disabledPackages).toEqual([]);
   });
 
   it('supports reset and explicit package-release migration policies', () => {

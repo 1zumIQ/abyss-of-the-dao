@@ -53,7 +53,8 @@ type SolverContext = Readonly<{
   manifest: TrustedCardManifestV1;
   componentsById: ReadonlyMap<string, CardComponent>;
   packagesById: ReadonlyMap<string, TrustedPackageV1>;
-  requestedSelections: ReadonlyMap<string, PackageSelection>;
+  selectionsByPackageId: ReadonlyMap<string, PackageSelection>;
+  disabledComponentIds: ReadonlySet<string>;
   disabledPackagesById: ReadonlyMap<string, DisabledPackageRequest>;
 }>;
 
@@ -340,6 +341,17 @@ function expandDependencies(
       range,
     };
     addConstraint(state, declaration, parentPath);
+
+    if (context.disabledComponentIds.has(targetId)) {
+      issues.push(entryStateMismatchIssue(
+        state,
+        targetId as ResolutionNodeId,
+        'disabled_dependency_required',
+        `Active dependency closure requires explicitly disabled CardComponent ${targetId}`,
+        pathForDeclaration(state, declaration),
+      ));
+      continue;
+    }
 
     const component = context.componentsById.get(targetId);
     if (component) {
@@ -633,12 +645,11 @@ function search(context: SolverContext, state: SearchState): SearchResult {
     return failure([noCompatibleIssue(state, pendingId)]);
   }
 
-  const requestedSelection = context.requestedSelections.get(pendingId);
+  const requestedSelection = context.selectionsByPackageId.get(pendingId);
   const candidates = candidateReleases(packageRecord, requestedSelection);
   if (candidates.length === 0) {
-    const requested = context.request.packages.find(({ id }) => id === pendingId);
-    if (requested?.selection.kind === 'pin') {
-      const pin = requested.selection;
+    if (requestedSelection?.kind === 'pin') {
+      const pin = requestedSelection;
       const matchingVersion = packageRecord.releases.find(({ version }) => (
         version === pin.version
       ));
@@ -778,8 +789,20 @@ function initialState(
       context.packagesById.get(requestPackage.id),
     ))
     .filter((issue): issue is ResolverIssueV1 => issue !== null);
-  if (requestedIssues.length > 0) {
-    return failure(stableIssues(requestedIssues));
+  const disabledRequiredComponentIssues = context.manifest.components
+    .filter(({ id, required }) => required && context.disabledComponentIds.has(id))
+    .map(({ id }) => entryStateMismatchIssue(
+      state,
+      id,
+      'disabled_dependency_required',
+      `Required CardComponent ${id} is explicitly disabled`,
+      [],
+    ));
+  if (requestedIssues.length > 0 || disabledRequiredComponentIssues.length > 0) {
+    return failure(stableIssues([
+      ...requestedIssues,
+      ...disabledRequiredComponentIssues,
+    ]));
   }
 
   const componentIds = new Set<string>([
@@ -830,6 +853,13 @@ function explicitEntryPolicyOwnerIds(context: SolverContext): Set<string> {
   return new Set([
     ...context.request.enabledComponentIds,
     ...context.request.packages.map(({ id }) => id),
+  ]);
+}
+
+function selectedEntryPolicyOwnerIds(state: SearchState): Set<string> {
+  return new Set([
+    ...state.enabledComponents.keys(),
+    ...state.selectedPackages.keys(),
   ]);
 }
 
@@ -998,49 +1028,39 @@ function validateEntryPolicies(
   state: SearchState,
 ): ResolverIssueV1[] {
   const expectedOwnerIds = explicitEntryPolicyOwnerIds(context);
+  const selectedOwnerIds = selectedEntryPolicyOwnerIds(state);
   const policies = new Map(context.request.entryPolicies.map(({ ownerId, policy }) => (
     [ownerId, policy]
   )));
   const issues: ResolverIssueV1[] = validateDisabledPackages(context, state);
 
   for (const ownerId of [...expectedOwnerIds].sort(compareBinary)) {
-    const policy = policies.get(ownerId);
-    if (!policy) {
+    if (!policies.has(ownerId)) {
       issues.push(entryStateMismatchIssue(
         state,
         ownerId as ResolutionNodeId,
         'missing_policy',
         `Explicitly enabled owner ${ownerId} must declare an entry transition policy`,
       ));
-      continue;
-    }
-
-    if (policy.kind === 'preserve-current') {
-      issues.push(...validatePreserveCurrentPolicy(
-        context,
-        state,
-        ownerId as ResolutionNodeId,
-        policy,
-      ));
-    } else if (policy.kind === 'migrate-package-release') {
-      issues.push(...validatePackageMigrationPolicy(
-        context,
-        state,
-        ownerId as ResolutionNodeId,
-        policy,
-      ));
     }
   }
 
-  for (const { ownerId } of [...context.request.entryPolicies]
+  for (const { ownerId, policy } of [...context.request.entryPolicies]
     .sort((left, right) => compareBinary(left.ownerId, right.ownerId))) {
-    if (!expectedOwnerIds.has(ownerId)) {
+    if (!selectedOwnerIds.has(ownerId)) {
       issues.push(entryStateMismatchIssue(
         state,
         ownerId,
         'unexpected_policy',
-        `Entry transition policy is not allowed for automatic or disabled owner ${ownerId}`,
+        `Entry transition policy is outside the final dependency graph for ${ownerId}`,
       ));
+      continue;
+    }
+
+    if (policy.kind === 'preserve-current') {
+      issues.push(...validatePreserveCurrentPolicy(context, state, ownerId, policy));
+    } else if (policy.kind === 'migrate-package-release') {
+      issues.push(...validatePackageMigrationPolicy(context, state, ownerId, policy));
     }
   }
 
@@ -1054,7 +1074,6 @@ function resolvedEntryStates(
   const policies = new Map(context.request.entryPolicies.map(({ ownerId, policy }) => (
     [ownerId, policy]
   )));
-  const explicitOwnerIds = explicitEntryPolicyOwnerIds(context);
   const entries: ResolvedResponseDataV1['entryStates'] = [];
 
   const addEntries = (
@@ -1062,7 +1081,7 @@ function resolvedEntryStates(
     definitions: readonly EntryDefinition[],
     ownerEnabled: boolean,
   ) => {
-    const policy = explicitOwnerIds.has(owner.id) ? policies.get(owner.id) : undefined;
+    const policy = policies.get(owner.id);
     const carried = policy?.kind === 'preserve-current'
       || policy?.kind === 'migrate-package-release'
       ? new Map(policy.entries.map(({ entryId, enabled }) => [entryId, enabled]))
@@ -1235,9 +1254,11 @@ export function resolveWorkshopConfiguration(
     packagesById: new Map(snapshot.packages.map((packageRecord) => (
       [packageRecord.id, packageRecord]
     ))),
-    requestedSelections: new Map(request.packages.map(({ id, selection }) => (
-      [id, selection]
-    ))),
+    selectionsByPackageId: new Map([
+      ...request.packages,
+      ...request.candidateSelections,
+    ].map(({ id, selection }) => [id, selection])),
+    disabledComponentIds: new Set(request.disabledComponentIds),
     disabledPackagesById: new Map(request.disabledPackages.map((disabledPackage) => (
       [disabledPackage.id, disabledPackage]
     ))),

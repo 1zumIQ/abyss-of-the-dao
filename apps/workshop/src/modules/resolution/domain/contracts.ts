@@ -163,9 +163,22 @@ export const resolverRequestDataSchemaV1 = z.object({
     .superRefine((ids, context) => {
       unique(ids, (id) => id, context, 'Enabled CardComponent IDs must be unique');
     }),
+  disabledComponentIds: z.array(selectableCardComponentIdSchemaV1).default([])
+    .superRefine((ids, context) => {
+      unique(ids, (id) => id, context, 'Disabled CardComponent IDs must be unique');
+    }),
   packages: z.array(requestedPackageSchemaV1).superRefine((packages, context) => {
     unique(packages, ({ id }) => id, context, 'Requested package IDs must be unique');
   }),
+  candidateSelections: z.array(requestedPackageSchemaV1).default([])
+    .superRefine((selections, context) => {
+      unique(
+        selections,
+        ({ id }) => id,
+        context,
+        'Candidate selection package IDs must be unique',
+      );
+    }),
   disabledPackages: z.array(disabledPackageSchemaV1).default([])
     .superRefine((packages, context) => {
       unique(packages, ({ id }) => id, context, 'Disabled package IDs must be unique');
@@ -175,13 +188,41 @@ export const resolverRequestDataSchemaV1 = z.object({
       unique(policies, ({ ownerId }) => ownerId, context, 'Entry policy owners must be unique');
     }),
 }).superRefine((request, context) => {
+  const enabledComponentIds = new Set(request.enabledComponentIds);
+  for (const [index, id] of request.disabledComponentIds.entries()) {
+    if (enabledComponentIds.has(id)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['disabledComponentIds', index],
+        message: 'A CardComponent cannot be enabled and explicitly disabled at the same time',
+      });
+    }
+  }
+
   const activePackageIds = new Set(request.packages.map(({ id }) => id));
+  const candidateSelectionIds = new Set(request.candidateSelections.map(({ id }) => id));
   for (const [index, { id }] of request.disabledPackages.entries()) {
     if (activePackageIds.has(id)) {
       context.addIssue({
         code: 'custom',
         path: ['disabledPackages', index, 'id'],
         message: 'A package cannot be active and explicitly disabled at the same time',
+      });
+    }
+    if (candidateSelectionIds.has(id)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['disabledPackages', index, 'id'],
+        message: 'A package cannot have a candidate selection and be explicitly disabled',
+      });
+    }
+  }
+  for (const [index, { id }] of request.candidateSelections.entries()) {
+    if (activePackageIds.has(id)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['candidateSelections', index, 'id'],
+        message: 'A root package cannot also declare a dependency candidate selection',
       });
     }
   }
