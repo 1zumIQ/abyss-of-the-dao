@@ -632,6 +632,7 @@ type EntryOrdering = {
 - `regexOrder` 只排列 Regex `entryId`。
 - 每个相关 `entryId` 必须在正确顺序表中恰好出现一次。
 - `styleOrder` 按路径排列全部 CSS；每个 CSS 路径恰好出现一次，没有 CSS 时为 `[]`。
+- Workshop 编辑器以稳定 `entryId` 使用 `@dnd-kit` 的 pointer、touch 与 keyboard 输入，在 `worldbookOrder`（Worldbook + Character）和 `regexOrder` 两个独立域内排序；每次 mutation 服从整份 draft 的全局 revision CAS，并保留上移/下移控件。
 - `.dymod` 文件名、目录顺序和 ZIP 文件顺序没有加载语义。
 
 不同 package/component 的加载顺序先遵守依赖边；同时就绪的节点按 `CardComponent -> DLC -> MOD -> 完整 ID 升序` 排列。需要语义顺序时必须声明 dependency。
@@ -682,6 +683,8 @@ Vercel Workflows 是发布执行引擎，不是领域事实源。审核请求在
 任何 public 写入前，Workflow 必须为 ReleasePublication 持久化完整 ReleasePublicationObject 清单，冻结内部 `packageRecordId` 前缀、环境/Store、pathname、对象类型及已知哈希/长度，并让每项按 `planned -> written -> verified` 推进。artifact 的哈希可以在确定性构建后补齐，但其固定 pathname 必须在首次 public 写入前进入清单。这样写入前后崩溃都可以按相同目标继续验证，也能在未形成首个 PackageRelease 的 package 被硬删除后完整清理。
 
 步骤输入输出只传 `releasePublicationId`、数据库主键、哈希和其它小型元数据。图片、README、CSS 与 artifact 字节由步骤按冻结 binding 直接读取当前环境 Neon/Blob，不能放入 Workflow payload；人工审核也不建模为 Workflow hook。Production 与 Preview 运行只能访问各自绑定的数据库与 Blob Store/前缀。
+
+所有持久化步骤输入、步骤输出、失败记录和最终结果使用当前 V1 的版本化 Zod envelope。writer 只写当前版本，同一 V1 envelope/data 或 step-outcome 根的 additive 字段由当前 Schema 剥离，步骤身份和值绑定、failure 等嵌套结构保持严格，未知未来版本失败关闭；reader 只显式迁移既有 V0：apply-style 二参数 claimed-step tuple、三参数 failure-step tuple、普通 step/final outcome，以及 failure-record 的 `void` 结果。迁移后必须再次通过当前 Schema，不能继续产生旧形态。
 
 前次失败留下的 public 对象只有在 SHA-256、字节数和预期对象身份完全一致时才能复用；任何不一致都必须停止发布，禁止覆盖。PackageRelease 在第 7 步成功前不能进入公开 registry、目录或 resolver；已有 package 继续公开上一正式 release，首次发布则继续不可见。ReleasePublication 与尝试记录以 Neon 为事实源，不能只依赖 Redis 锁、进程内任务或日志。
 
@@ -768,7 +771,7 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 - `manifest.json.payload` 保存 package、entries、文件路径与哈希、Blob 引用等全部被签数据。
 - `manifest.json.signature` 保存 Ed25519 algorithm、key ID 和签名值。
 - 签名覆盖 RFC 8785 规范化后的严格 protected message：固定 `context`、根 `schemaVersion`、`signature.algorithm`、`signature.keyId` 与完整 `payload`；只有 `signature.value` 不签自身。
-- artifact ZIP 的整体 SHA-256 在归档构建完成后计算并存入 PackageRelease 数据库与下载响应，不写回归档形成循环。
+- artifact ZIP 的整体 SHA-256 在归档构建完成后计算并存入 PackageRelease 数据库与下载响应，不写回归档形成循环。公开下载端点的 `GET` 与 `HEAD` 在完成同一 package/release 可见性校验后返回空 body `307`，并用稳定响应头 `X-Daoyuan-Artifact-SHA256: <64 位小写十六进制>` 与 `X-Daoyuan-Artifact-Byte-Length: <十进制字节数>` 描述重定向目标的不可变 artifact；这些值不描述空重定向响应自身，因此该响应不得用 `Digest`、`Content-Digest` 或 `ETag` 冒充目标 artifact 的表示元数据。
 
 ### DYM4：每个内容条目使用独立 JSON 文件
 
@@ -817,6 +820,8 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 - 草稿与 submission 的 README link/image destination 和 CSS `url(...)` 使用相对于当前文件的普通 POSIX 路径，解析后必须命中当前 package 唯一的 `assets[assetId].path`。
 - 发布构建器把这些虚拟路径替换为当前 release manifest 已声明的 Workshop 图片 Blob URL；正式 README/CSS 不得残留虚拟图片路径。
 - README 普通外部超链接可以保留，但外部图片禁止；CSS 禁止第三方网络 URL、`data:`、`javascript:`，两者都拒绝越界、绝对或悬空图片路径。
+- 公开 Registry 渲染 README 时，图片白名单是当前所选 PackageRelease 冻结的 release assets exact HTTPS URL 集合；域名或 pathname 前缀匹配不构成授权，其它 release 的 URL 也不能复用到当前 README。
+- Registry 与审核页只把 README 的 UTF-8 安全、有界 Markdown block 预览放进 React/RSC，并明确标记截断；合法 2 MiB 全文由绑定 exact release/submission 的独立 `text/markdown` 原文响应提供。原文响应不放宽图片白名单或审核鉴权，也不能把全文先放进 client props 再在浏览器截断。
 - 作者通过资源选择器插入正确相对路径，不接触 `assetId`、private URL 或 public URL。
 - 发布构建与校验必须使用 `remark`、`remark-gfm`、`postcss` 和 `postcss-value-parser` 解析 AST，不使用手写 tokenizer、正则扫描或字符串替换。
 
@@ -867,6 +872,7 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 - manifest 必须保存 `keyId`；Workshop 提供 trust-domain 隔离、严格版本化的公开 `keyId -> raw Ed25519 public key` registry。
 - V1 private keyring 只允许 `1 active + 最多 7 retained`；retained key 只能为已冻结 publication 重试，不能签署新 publication。
 - 轮换时新增 key ID；旧私钥退出 active 后只服务于已冻结该 keyId 的 publication 重试，直到这些 publication 成功或被明确终止才可移除。旧公钥永久保留，历史 `.dymod` 继续可验证。
+- 公开 key registry 是密码学 JCS 文档：服务端完成严格版本化 Zod decode/current re-encode 后只生成一次 RFC 8785 canonical bytes，ETag、Content-Length 与 HTTP body 都绑定这组 exact bytes。它不能改走普通 `JSON.stringify` browser encoder；但仍必须使用 Workshop 统一的 `3,500,000` bytes ceiling 对 canonical UTF-8 长度 fail closed。
 - V1 不实现自动吊销系统；密钥泄露按人工安全事故处理。
 
 ### DYM16：files 完整覆盖 manifest 之外的归档文件
@@ -914,7 +920,7 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 - 状态：已确认
 - manifest 保存 `styleOrder: string[]`，按作者设定顺序列出全部 CSS 路径。
 - 每个 CSS 必须恰好出现一次；没有 CSS 时编码为 `[]`。
-- 编辑器通过拖拽生成顺序；文件名、目录枚举与 ZIP 顺序不决定样式先后。
+- 编辑器以稳定身份通过 `@dnd-kit` 的 pointer、touch 与 keyboard 输入生成顺序，并保留上移/下移控件；排序 mutation 服从整份 draft 的全局 revision CAS。文件名、目录枚举与 ZIP 顺序不决定样式先后。
 - 不同 package 的 CSS 先后仍由依赖图中的 package 加载顺序决定。
 
 ### DYM22：manifest 使用固定顶层骨架
@@ -1184,6 +1190,7 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 - Workflow 负责资源复制、内容编译、归档签名、对象验证和最终事务的持久化步骤、自动重试与运行追踪。V1 不把长任务绑在审核请求中，也不手写 worker、任务队列或通用重试器。
 - 首步以 Neon 条件更新取得执行权；重复启动、自动重试和人工重试都必须复用冻结输入，不能创建重复 PackageRelease 或覆盖不同字节的 public 对象。Neon 仍是审批、发布状态、尝试历史与审计的事实源。
 - Workflow 输入输出只携带 ID、哈希和小型元数据；所有文件字节由步骤直接读取当前环境 Neon/Blob，禁止通过 Workflow payload 传递。人工审核发生在启动前，不使用 Workflow hook。
+- 持久化 step input/output、failure record 与 final result 统一写为当前 V1 版本化 Zod envelope；同 V1 envelope/data 或 step-outcome 根的 additive 字段剥离，身份和值绑定、failure 嵌套结构保持严格，未来版本失败关闭。reader 仅把 V0 的二参数 claimed-step tuple、三参数 failure-step tuple、普通 step/final outcome 与 `void` failure-record 结果显式迁移并复验为当前 Schema。
 
 ### DYM52：Blob 使用不可复用内部 package 命名空间
 
