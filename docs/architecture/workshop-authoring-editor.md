@@ -115,7 +115,26 @@ Dashboard 使用响应式卡片网格，手机端退化为单列。V1 不增加�
 
 V1 不做标签页身份判断、客户端时钟排序、字段级自动合并、实时协作或 CRDT。这里的“新保存覆盖旧保存”只指基于服务器最新 revision 的保存成功后生成更高 revision；没有读过最新 revision 的页面没有覆盖权。
 
-### 3.2 草稿保存与提交校验分离
+脏草稿的同文档、可取消且可拦截的历史 traverse 必须先完成保存或取得作者明确决定，再准确到达原始目标。支持 Navigation API 时，真实 Provider/HistoryTracker 以 `destination.key` 识别目标，并通过 `info` 携带一次性绕过标记重放 `navigation.traverseTo()`；不支持时只使用页面生命周期内写入 history state 的同会话位置标记计算回退距离，不能猜测跨会话历史。跨文档导航只由 `beforeunload` 兜底。真实 Chromium E2E 使用测试自有的 `127.0.0.1:0` 临时端口，固定覆盖五个场景：Forward 保存后回放精确目标、`history.go(-2)` 保存后回放精确目标、保存中的连续 Back 合并到首个目标、`409` 冲突下取消/接受都保留确定行为，以及 popstate fallback 的 `go(-2)` 保存与回放。
+
+### 3.2 分区传输仍共享全局 CAS
+
+完整 Draft 读取和写入只供服务端内部的校验、submission、差异与发布用例使用，不能通过 Route Handler、Server Component props 或其它浏览器边界暴露。浏览器按编辑区域惰性读取和保存以下分区：
+
+- shell / 基本信息；
+- dependencies 与 conflicts；
+- 条目列表、单个条目和条目顺序；
+- 单个 README，正文上限为 2 MiB，另加版本化 envelope；
+- CSS 列表、单个 CSS 和样式顺序，单个 CSS 正文上限为 512 KiB，另加版本化 envelope；
+- 图片资源列表、单个资源操作与安全预览。
+
+普通命令请求上限为 64 KiB；单个条目请求上限为 1 MiB，另加版本化 envelope。列表只返回编辑所需的摘要，单项正文按需加载；客户端不能为了简化状态管理而先下载完整 Draft，也不能通过 RSC 把完整 Draft 序列化进页面。这样既保持六个区域独立演进，也避免 8 MiB 草稿穿越 [Vercel Functions 非流式 request/response 的 4.5 MiB 限制](https://vercel.com/docs/functions/limitations)。
+
+所有普通浏览器 JSON 与跨 client boundary 的 RSC 最终投影共用 `3,500,000` UTF-8 bytes 的安全上限；JSON 上限计算必须包含 `schemaVersion + data` 完整 envelope，RSC 必须计算同一 client component 收到的组合 props，不能只分别检查内部对象。Route Handler 固定执行“当前 Zod transport 解析并剥离 additive 字段 -> 序列化一次 -> 对这一次序列化做 UTF-8 byte check -> 发送同一字符串”，不能在 `Response.json()` 之后估算另一份字符串。密码学 JCS 文档保留 canonical serializer，但仍对其 exact canonical bytes 使用同一上限。
+
+分区不是并发控制或配额边界。每个 mutation 仍必须携带整份 draft 的 `expectedRevision`，并统一进入 `applyDraftUpdate`；该用例在同一事务中检查全局 revision、应用一次完整 mutation、重新计算规范 payload 字节数并强制执行每位作者 8 MiB 总配额，然后才递增 revision。任何分区冲突或超额都拒绝整次写入，不允许字段级部分成功。编辑器只惰性保留当前区域数据，但用同一个 revision 协调全部区域。
+
+### 3.3 草稿保存与提交校验分离
 
 可恢复的自动保存不能被正式发布 Schema 阻断。版本化 Draft Schema 必须有明确方式表示缺失或尚未填完的作者字段，并保留作者当前输入；它仍是严格、可验证的编辑结构，不使用允许任意未知字段的 JSON 容器。只有提交用例才把草稿规范化并转换为严格 submission/PackageRelease 结构。
 
@@ -125,6 +144,7 @@ V1 不做标签页身份判断、客户端时钟排序、字段级自动合并�
 - 普通编辑只在字段被操作后显示即时 Schema 提示，并继续提供依赖图预览；这些结果使用相同 locator 和人话文案，但只是当前页面反馈，不创建 ValidationRun，也不能解锁提交。
 - 自动保存只持久化 draft，不运行完整 ruleset。完整 run 只能由作者明确点击“完整校验”或“提交审核”触发。
 - Schema、标识、SemVer、依赖、冲突和资源引用等问题在一次响应中完整返回，不能遇到第一项错误就提前结束。
+- “一次响应中完整返回”约束的是持久化 ValidationRun 的规则执行结果，不授权把全部 findings 塞进 mutation 响应。校验/提交 mutation 只返回 run 身份、状态和 summary；问题清单从同一不可变报告按每页最多 100 条读取，继续翻页能够取得全部 findings。
 - 页面顶部显示统一问题清单，字段旁同时显示对应的人话说明。点击问题必须跳到准确区域、选中对应 `entryId` 或 `assetId`、展开被折叠的高级设置并聚焦具体字段。
 - 所有问题使用与人工审核反馈兼容的稳定 locator；界面不能只展示无法定位的 toast、原始 Zod path、异常堆栈或数据库错误。
 - `error`、`warning` 与 `info` 在问题清单中明确分组并使用文字标签，不能只靠颜色区分；三种级别都对作者和审核员可见。
@@ -132,7 +152,7 @@ V1 不做标签页身份判断、客户端时钟排序、字段级自动合并�
 
 V1 必须实现可扩展的完整校验系统框架，而不是把上述检查散落在提交路由中。第一版允许规则覆盖不完善，但规则注册、运行输入、版本、结果结构、定位、持久化和提交门禁必须使用统一模型，后续增加规则不需要改写编辑器与审核流程。
 
-### 3.3 校验运行绑定不可变草稿快照
+### 3.4 校验运行绑定不可变草稿快照
 
 每次完整校验都固定绑定 `draftId + revision + snapshotHash + rulesetVersion`：
 
@@ -167,6 +187,8 @@ Worldbook、Regex 与 Character 放在同一个“内容条目”工作区：
 - Worldbook 与 Character 共同参与 `worldbookOrder`；Regex 单独参与 `regexOrder`。
 
 桌面端可以同时展示条目列表与当前表单；窄屏使用列表到详情的单层导航，不维护另一套业务状态。
+
+条目排序使用 `@dnd-kit` 的 pointer、touch 与 keyboard 输入，并始终以稳定 `entryId` 为拖拽身份。Worldbook 与 Character 只在共同的 `worldbookOrder` 域内排序，Regex 只在 `regexOrder` 域内排序；一次 reorder mutation 仍携带整份 draft 的全局 `expectedRevision` 并服从同一 CAS。每项同时保留明确的上移/下移控件，拖拽不能成为唯一可达操作。
 
 ### 4.2 表单是唯一可写事实源
 
@@ -300,6 +322,8 @@ V1 不提供裁剪、手动旋转、滤镜、调色或其它图片编辑，也�
 
 首次发布没有旧 release，界面明确标记“首次发布”并展示完整内容。差异必须在服务端基于不可变基线生成，作者端与管理员端不能分别实现两套算法。
 
+服务端内部差异仍可以包含计算所需的完整 before/after 值，但浏览器 transport 只能返回有界 summary、变化类型、稳定实体 ID、JSON Pointer、移动状态和文本增删行数等元数据；不能返回完整条目正文、README/CSS diff body、Blob 身份或内部 hash。作者或审核员需要核对正文时，必须进入与同一 draft/submission 绑定的单项分区读取。
+
 实现固定使用成熟依赖：
 
 - [`jsondiffpatch`](https://github.com/benjamine/jsondiffpatch) 负责结构化对象和数组差异，并通过稳定 `entryId`、`assetId` 配置 `objectHash` 和移动检测。
@@ -321,6 +345,10 @@ V1 不提供裁剪、手动旋转、滤镜、调色或其它图片编辑，也�
 
 V1 不增加评论回复、讨论串、@提醒或单条问题“已解决”工作流。精确反馈只是审核决定的一部分，不演变成协作评论系统。
 
+审核首屏只传 submission summary、内容计数、校验/diff/resolution summary、当前决定和有界 locator 选项；冻结正文、完整 findings 和完整人工反馈按区段分页读取。README、条目 JSON 与 CSS 页面只渲染 UTF-8 安全、明确标记“已截断”的有界预览；完整 README 通过 reviewer-only `text/markdown` 原文响应读取，完整条目通过 reviewer-only JSON 响应读取，完整 CSS 通过 reviewer-only inert text 响应读取。三个原文入口都必须重新绑定 exact submission 和当前审核权限，使用 `no-store`、`nosniff`、安全 `Content-Disposition`、正确 UTF-8 `Content-Length` 和等价 HEAD，全文不能先进入 React tree 或 client props 再截断。
+
+审核图片入口先由服务端解析 submission 中冻结的来源，在不超过 8 MiB 的单一有界 buffer 中完整检查 source identity、长度、媒体类型和 SHA-256；只有验证完成后才从同一 buffer 构造分块 `ReadableStream`。禁止一边向审核者发送一边在 EOF 才比较 hash，也禁止 service/handler 再复制一份完整图片。
+
 ### 8.1 审批结果与发布任务分离
 
 审核批准是针对不可变 submission 的持久化决定，发布构建是其后的独立技术任务。Neon 分别保存不可变 ApprovalDecision 和绑定同一 `submissionId + snapshotHash + packageId + version` 的 ReleasePublication；后者使用 `pending | running | failed | succeeded` 状态并保存每次尝试的审计结果。Redis、请求进程内状态或某次 HTTP 响应都不能成为发布任务的事实源。
@@ -332,6 +360,8 @@ Workflow 只负责执行，不取代领域记录：ApprovalDecision、ReleasePub
 任何 public Blob 写入前，Workflow 必须先在 Neon 持久化该 ReleasePublication 的完整目标对象清单，至少包含不可复用的 `packageRecordId` 存储前缀、环境/Store、pathname、对象类型及已知的预期哈希和字节数。每个对象再从 `planned` 推进为 `written`、`verified`；进程在写入前后崩溃时，重试仍能根据同一清单验证并接续。正式 release 最终事务成功后这些对象成为 PackageRelease 的永久对象；此前都属于可清理的发布中间结果。
 
 Workflow 的步骤输入和输出只允许携带 `releasePublicationId`、数据库主键、哈希及其它小型元数据。README、CSS、归档和图片字节必须由步骤按冻结来源直接读取 Neon/Blob，不能经过 Workflow 事件载荷传递；这同时避免图片大小超过 Workflow 单步 payload 限制。人工审批已经在 Workflow 启动前完成，V1 不使用 Workflow hook 表达人审。
+
+Workflow 所有持久化步骤输入、步骤输出、失败记录与最终结果都使用带 `schemaVersion` 的当前 V1 Zod envelope。writer 只产生当前版本；同一 V1 envelope/data 或 step-outcome 根的 additive 字段在读取时由当前 Schema 剥离，步骤身份和值绑定、failure 等嵌套结构仍严格校验；未知未来版本失败关闭。reader 只显式兼容已经存在的 V0 形态，并迁移 apply-style 的二参数 claimed-step tuple、三参数 failure-step tuple、普通 step outcome、普通 final outcome，以及 failure-record 的 `void` 结果；迁移后必须再次通过当前 Schema，不能用宽松联合长期保留旧形态。
 
 Blob 读取/写入、README/CSS 编译、归档、签名或数据库最终确认发生技术失败时：
 
@@ -363,6 +393,7 @@ V1 不把创作功能限制为桌面端。手机端与桌面端拥有相同领�
 - `@dagrejs/graphlib`：依赖图、循环检测和拓扑排序。
 - `jsondiffpatch`：结构化版本差异。
 - `diff`：文本差异。
+- `@dnd-kit`：条目排序的 pointer、touch 与 keyboard 输入。
 - `postcss` 与 `postcss-value-parser`：CSS AST、URL 识别和资源替换。
 - [`remark`](https://github.com/remarkjs/remark) 与 [`remark-gfm`](https://github.com/remarkjs/remark-gfm)：README Markdown/GFM AST、相对资源识别和确定性序列化。
 - `sharp`：图片解码、规范化和元数据移除。

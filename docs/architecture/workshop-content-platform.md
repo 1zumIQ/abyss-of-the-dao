@@ -415,11 +415,16 @@ type PublicPackageListItem = {
 
 - 目录中每个未软删除且至少有一个正式 release 的 package 只出现一次，内容投影自其最新正式 release。草稿、待审 submission、驳回内容和没有正式 release 的 package 永不进入公开目录。
 - `displayName`、`summary` 与 README 都属于具体 PackageRelease；其中 `summary` 是用于卡片和 metadata 的短简介，保存在 release 快照与 Neon，不重复写入 manifest。README 继续作为 `.dymod` 内的完整说明。
+- Neon 在不可变 PackageRelease 行上同时保存经过内容契约约束的 `displayName` 与 `summary` 小型公开投影。目录、搜索、版本历史与关系目标只读取这个投影，不批量读取最多 8 MiB 的 authoring snapshot；只有请求某个精确版本详情时才读取并校验该 release 的一份完整快照。V1 单 package 最多物化 256 条公开版本历史、关系目标目录最多物化 10,000 条 release，超过上限时服务端失败关闭，不能静默截断后返回不完整结果。
 - DLC 的 `publisher` 为 `null` 并由 UI 展示官方标识；MOD 展示 profile 当前 Discord 昵称和头像。昵称变化不修改历史 release 或 `.dymod`。
+- `currentAvatarUrl` 只能是 Workshop 自己持有并允许公开的 URL；V1 没有这样的公开对象时安全返回 `null` 并显示占位头像，不能把 Discord 原始用户 ID、avatar hash 或两者拼成 Discord CDN URL。
 - 关键词搜索只覆盖最新 release 的展示标题、短简介、完整 package ID 和发布者当前昵称；V1 不索引 README 正文、历史 release 或条目正文。
 - 结构化筛选只有 `type = dlc | mod`。V1 不增加标签、评分、热度或推测出的兼容分类；依赖可解性仍由 resolver 针对明确 core 版本计算。
 - 默认顺序固定为 `latestPublishedAt DESC, packageId ASC`。分页使用这两个字段形成的 opaque keyset cursor，不使用会随新增内容漂移的 offset pagination。
 - package 详情默认展示最新正式 release，并提供按 SemVer 降序排列的全部正式版本历史；选择历史版本时，标题、简介、README、依赖、条目与 artifact 必须全部来自同一 release，不能混用最新文案。
+- 精确 release 首屏只返回 release summary、关系/条目/资源计数、artifact 元数据和签名 key ID。README、relations、entry inventory 与 asset inventory 使用绑定同一 `packageId + version` 的独立有界读取；列表采用服务端 hard cap/keyset 或 offset 分页，完整 manifest 投影不能整体进入 client props。
+- 公开 README 只渲染当前所选 PackageRelease 的 release assets 中已冻结的 exact HTTPS 图片 URL；仅匹配域名、pathname 前缀或其它 release 的 URL 都不能放行，未在该精确集合中的图片节点不渲染。
+- README 页面预览同时受 UTF-8 source bytes 与 Markdown block/AST node 数量约束，截断只能发生在完整 UTF-8 字符和 Markdown block 边界，并明确显示“预览已截断”。合法的 2 MiB README 全文不进入 React tree；完整原文由绑定 exact release、服从相同软删除可见性规则的 `text/markdown; charset=utf-8` 响应提供，并带 `nosniff`、安全 `Content-Disposition`、准确长度和 HEAD。relations 与 inventories 的页面渲染也必须分页或使用明确 hard cap 并提供完整数据入口，不能因原始 JSON 小于 3.5 MB 就无界创建 React/HTML 节点。
 - 软删除立即把 package 从目录、搜索、作者页和详情中排除；恢复后沿用原 `publishedAt`，不会伪装成一次新发布。
 
 V1 不建立 Workshop 点赞、评论、排行榜或下载计数：
@@ -429,6 +434,8 @@ V1 不建立 Workshop 点赞、评论、排行榜或下载计数：
 - 目录排序只有最新发布顺序，不预留隐藏的 popularity score。
 
 公开目录和详情可以使用 Next.js/HTTP 缓存，但缓存不是事实源：cache key 必须包含规范化 query、type 与 cursor；正式发布、package 软删除/恢复分别使对应 package、作者和目录 tag 失效，发布者昵称或头像刷新使该发布者相关公开投影失效。草稿、审核和管理员查询一律不复用公开缓存。
+
+所有普通浏览器 JSON 响应和进入 client component 的 RSC props 使用 `3,500,000` UTF-8 bytes 的统一上限。HTTP 端必须对当前 Zod transport 完成 parse/strip 后只序列化一次，检查并发送同一字符串；预算包含完整版本化 envelope。RSC 对最终组合 props 执行同一检查，并为 Flight/HTML 渲染另外保留余量；原始 JSON 合法不代表可以无界 server-render 数组或 Markdown 节点。
 
 ## 8. Web 创作器
 
@@ -462,6 +469,8 @@ Workshop 编辑器是 `.dymod` 的权威创作入口。作者操作领域字段�
 - 发布审核字段
 
 每个 WorkshopPackage 创建时获得一个永不复用的内部 UUIDv7 `packageRecordId`，作为 PostgreSQL package 主键与 Blob 存储命名空间。公开 package ID 仍是 `dlc:${name}` 或 `mod:${publisherId}.${slug}`，公开 release 仍由不可变 `packageId + version` 唯一标识。`packageRecordId` 不参与对外身份或鉴权，但会作为已签名 public Blob URL 的路径段被观察到；它不是秘密。PostgreSQL 内部 `releaseId` 仍不进入公开 `.dymod`。
+
+编辑器排序使用 `@dnd-kit` 的 pointer、touch 与 keyboard 输入，以稳定 `entryId` 维护相互独立的 `worldbookOrder`（Worldbook + Character）和 `regexOrder` 两个域；每次排序仍走整份 draft 的全局 revision CAS，并保留上移/下移控件。脏草稿的同文档、可取消且可拦截 traverse 在 Navigation API 路径以 `destination.key` 固定目标并通过 `info` 重放，在 fallback 路径只解释同一页面会话写入的 history marker；跨文档导航只由 `beforeunload` 兜底。真实 Chromium E2E 必须在测试自有的 `127.0.0.1:0` 端口覆盖 Forward、跨两项 `history.go(-2)`、保存中连续 Back、`409` 冲突的取消/接受，以及 popstate fallback 共五个场景。
 
 ### 8.2 草稿与提交
 
@@ -504,6 +513,8 @@ Workflow 的首个持久化步骤必须通过 Neon 条件更新取得执行权�
 首次写入 public Store 前，Workflow 必须先在 Neon 为 ReleasePublication 建立完整的目标对象账本。每项 ReleasePublicationObject 固定保存环境/Store、内部 `packageRecordId`、pathname、对象类型、状态 `planned | written | verified`，以及当时已知的预期哈希与字节数；artifact 的哈希在确定性构建完成、写入前补齐。这样进程无论在 Blob 写入前还是写入后中断，都有确定路径可以重试、验证或清理。
 
 Workflow 输入输出只传 `releasePublicationId`、数据库主键、哈希和小型结果元数据；图片、README、CSS 与 artifact 字节由步骤直接读取当前环境的 Neon/Blob，禁止经过 Workflow payload。Production 与 Preview 的 Workflow 只能连接各自环境的 Neon 数据库和 Blob 前缀/Store，不能凭传入 ID 跨环境读取。人工审批已在 Workflow 启动前完成，不使用 Workflow hook 承载 reviewer 决策。
+
+所有持久化步骤输入、步骤输出、失败记录和最终结果使用当前 V1 的版本化 Zod envelope。writer 只写当前版本，同一 V1 envelope/data 或 step-outcome 根的 additive 字段由当前 Schema 剥离，步骤身份和值绑定、failure 等嵌套结构保持严格，未知未来版本失败关闭；reader 只显式迁移既有 V0：apply-style 二参数 claimed-step tuple、三参数 failure-step tuple、普通 step/final outcome，以及 failure-record 的 `void` 结果。迁移值必须重新通过当前 Schema，旧形态不能继续作为新的持久化输出。
 
 PackageRelease 只在全部正式图片、artifact、哈希和签名已经验证后的最终 Neon 事务中成为可见正式版本。此前公开目录继续展示旧 release，首次发布失败的 package 继续不可见。发布重试必须复用冻结的资源映射、目标 pathname 和构建配置；已存在且字节身份完全匹配的部分 public 对象可以复用，不匹配对象禁止覆盖。ReleasePublication 及尝试记录以 Neon 为事实源，不能只存在于 Redis、请求内存或日志。
 
@@ -739,6 +750,7 @@ DLC/MOD 可以依赖或冲突 `CardComponent`。内置组件也可以声明彼�
 - `semver` 负责范围解析、满足判断和候选版本比较。
 - `@dagrejs/graphlib` 负责最终已选版本图、完整循环诊断和拓扑排序；V1 不使用 `dependency-graph`。
 - Workshop resolver 自己实现“收集约束、确定性候选排序、回溯搜索、验证最终图”的版本求解流程；`semver` 与 graphlib 提供范围和图能力，但不代替跨候选版本求解。
+- Resolver 的可信候选目录只从不可变规范化投影读取版本、artifact SHA-256、Blob ID、依赖、冲突与条目默认状态，不读取 authoring snapshot、build envelope、manifest 或条目正文。全目录读取对 package、release、关系、条目与资源行分别设置显式上限并在超限时失败关闭，避免一次请求无界物化全部发布内容。
 - 图节点只包含已经选定精确版本的 PackageRelease 和当前有效 CardComponent；版本求解完成前的候选不得混入最终加载图。
 - 依赖边决定的先后关系永远优先。当前同时可加载的无依赖节点按 `CardComponent -> DLC -> MOD -> 完整节点 ID 升序` 稳定排序。
 - tie-breaker 只保证确定性，不表达语义依赖；作者需要某节点先加载时必须声明 dependency，不能依赖类别或字典序巧合。
@@ -771,7 +783,7 @@ type EntryOrdering = {
 - `regexOrder` 只包含 Regex `entryId`；Regex 与 Worldbook 不建立无意义的全局交错顺序。
 - `styleOrder` 包含全部 CSS 路径；每个 CSS 恰好出现一次，没有 CSS 时为 `[]`。
 - 每个相关 `entryId` 必须在对应顺序表中恰好出现一次，不能遗漏、重复或跨类型出现。
-- Workshop 编辑器提供拖拽排序并生成顺序表；`.dymod` 文件名、目录枚举和 ZIP 文件顺序不具有加载语义。
+- Workshop 编辑器使用 `@dnd-kit` 的 pointer、touch 与 keyboard 输入，以稳定 `entryId` 在 `worldbookOrder` 和 `regexOrder` 两个独立域内排序；mutation 服从整份 draft 的全局 revision CAS，并保留上移/下移控件。`.dymod` 文件名、目录枚举和 ZIP 文件顺序不具有加载语义。
 - 内置 CardComponent 的顺序从目标版本 `source.json` 原数组投影，Workshop 不重排用户已有角色卡条目。
 
 第一阶段只生成结果，不把它应用到 SillyTavern。
@@ -779,6 +791,17 @@ type EntryOrdering = {
 ### 11.5 用户配置与冲突处理
 
 用户在 Workshop 中保存的配置代表其实际 SillyTavern 配置，而不是管理员全局默认或临时预览。新配置以目标 `daoyuan.core` 对应 `source.json` 的开关为基线，再叠加用户已经确认的选择。
+
+配置持久化与接口协议固定为：
+
+- root intent、最近一次有效 resolved closure、mutation commands 与显式 upgrade plan 分别使用带独立 `schemaVersion` 的 Zod envelope；写入只产生当前版本，读取先按版本解码和迁移，未知未来版本失败关闭。
+- `configurationId` 只能由服务端生成 UUIDv7。每份配置拥有单调递增的 `revision`，所有 mutation 必须携带 `expectedRevision` 并以数据库 CAS 原子更新；冲突、无效图或其它失败都保留旧 revision、intent 与最近一次有效 closure。
+- 持久化 intent、closure、catalog 各自的规范哈希与字节数；最近一次有效 closure 固定 `coreVersion + cardManifestHash`，并为每个已选 PackageRelease 保存 exact version 与 artifact hash。只有成功求解的闭包可以替换它，失败尝试只作为结构化结果返回。
+- 每个 active profile 最多持久化 50 份配置，全部 root intent 与 resolved closure envelope 的规范 UTF-8 字节总和最多 16 MiB。create、patch 与 apply upgrade 都在已锁定 profile 的同一事务内按“当前总量 - 旧 envelope + 新 envelope”检查；等于上限仍合法，超过上限不写入。用户可用携带 `expectedRevision` 的 DELETE CAS 永久删除配置并立即释放两类配额。
+- 私有配置列表只查询 summary 投影，按 `updatedAt DESC, configurationId ASC` 使用 opaque keyset cursor 分页；默认每页 20、最多 50，响应同时返回 profile 全局 count/bytes 用量，不得为了列表读取 root intent 或 closure JSON。detail 必须先按当前 Discord profile 完成 owner-scoped 读取，再按需搜索 Registry，不预载整个 target 目录。
+- detail、bootstrap、create/patch/apply 结果和 upgrade plan 的浏览器 envelope 在序列化后最多 3,500,000 UTF-8 bytes；超过上限稳定失败，不把半截 projection 返回给浏览器。upgrade plan 的内部规范编码另有 3 MiB 上限，以容纳各自合法的 next intent、next closure 与完整 graph/entry diff，但不能规划出单份 durable envelope 无法保存的状态。
+- 升级只能由用户显式请求 plan。plan 固定绑定 `configurationId + baseRevision + baseClosureHash + catalogHash + packageIds`、候选 intent/closure、前后权威加载顺序、依赖边与冲突声明差异，以及规范 `planHash`；浏览器只渲染这份 graph diff，不重新求图。apply 不信任客户端回传的候选结果，而是重新读取当前配置与 catalog、重新求解并验证相同 plan hash，再以原 `expectedRevision` CAS 落库。任一绑定变化都要求重新规划。
+- GET list/detail 不惰性创建 profile、配置或迁移回写；尚无 profile 时 list 返回空集合，detail 返回 `404`，只有显式 create mutation 可以建立 profile 与配置。`banned` profile 仍可读取自己的配置，但 create、patch、plan/apply upgrade 和其它配置 mutation 全部拒绝。
 
 配置分为两个阶段：
 
@@ -819,7 +842,7 @@ daoyuan.regex.core.mvu.statusbar
 依赖图有效后，条目配置页面：
 
 - 按 package/component 分组展示所有 Worldbook、Regex 和 Character。
-- 提供内容预览、源名称、规范管理路径、默认状态和用户开关。
+- 提供内容预览、源名称、规范管理路径、默认状态和用户开关。内置 CardComponent 的管理路径与安全纯文本预览由 `source.json` 构建的独立不可变 presentation projection 提供；生成时核对 source/entry 哈希，运行时再与 exact CardManifest binding 逐项核对。浏览器不根据名称、路径或 source ID 自行猜测展示事实。
 - 条目开关只改变实际 SillyTavern 配置，不移除所属 package/component，也不参与依赖或冲突求解。
 - 结构化解析结果同时返回节点级结果和每个 `ManagedEntry` 的最终开关状态。
 - 对角色卡内置条目，持久化配置只拥有归一化开关；未来应用时仅修改 Worldbook `enabled` 或 Regex `disabled`，不得覆盖用户修改的名称、正文、注入深度、触发词、排序或其它字段。
@@ -997,6 +1020,8 @@ Redis 丢失不能导致 package、release、审核、Workshop 角色或 Blob �
 - 已批准发布任务的运行/失败状态、每次尝试的人话错误摘要，以及按既有 MOD/DLC 审核权限执行的幂等重试。
 - 发布者状态、历史处罚和 release 历史。
 - DLC 创建，以及官方 CardComponent/binding 的查看、校验和变更评审入口。
+
+审核详情首屏是有界 overview，不携带完整 frozen content、全部 findings、diff bodies、Blob ID 或内部 hash。relations、entries、README、styles、assets、validation findings 和 rejection feedback 按独立 section/页读取；finding page 最多 100 条。单个 README/entry/style 的 React 页面只显示有界预览，完整原文使用绑定 exact submission 且重新执行 reviewer 权限检查的 no-store raw 响应。审核图片必须在任何字节发送前完成冻结 SHA-256 和长度验证，再从同一已验证 buffer 流式输出。
 
 批准操作必须再次验证当前管理员权限和提交快照哈希，避免审核期间内容被替换。
 
