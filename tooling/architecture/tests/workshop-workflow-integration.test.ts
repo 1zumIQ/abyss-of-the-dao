@@ -1,0 +1,147 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from '@jest/globals';
+
+type PackageJson = Readonly<{
+  dependencies?: Readonly<Record<string, string>>;
+  scripts?: Readonly<Record<string, string>>;
+}>;
+
+type TurboConfig = Readonly<{
+  tasks?: Readonly<Record<string, Readonly<{ outputs?: readonly string[] }>>>;
+}>;
+
+const root = process.cwd();
+const workspaceSource = readFileSync(resolve(root, 'pnpm-workspace.yaml'), 'utf8');
+const gitignoreSource = readFileSync(resolve(root, '.gitignore'), 'utf8');
+const nextConfigSource = readFileSync(resolve(root, 'apps/workshop/next.config.mjs'), 'utf8');
+const wikiNextConfigSource = readFileSync(resolve(root, 'apps/wiki/next.config.mjs'), 'utf8');
+const dispatcherSource = readFileSync(resolve(
+  root,
+  'apps/workshop/src/modules/publication/workflow/dispatcher.ts',
+), 'utf8');
+const dispatcherCoreSource = readFileSync(resolve(
+  root,
+  'apps/workshop/src/modules/publication/workflow/dispatcher-core.ts',
+), 'utf8');
+const workflowSource = readFileSync(resolve(
+  root,
+  'apps/workshop/src/modules/publication/workflow/release-publication.ts',
+), 'utf8');
+const stepsSource = readFileSync(resolve(
+  root,
+  'apps/workshop/src/modules/publication/workflow/steps.ts',
+), 'utf8');
+const reviewDecisionRouteSource = readFileSync(resolve(
+  root,
+  'apps/workshop/src/app/workshop/api/review/submissions/[submissionId]/decisions/route.ts',
+), 'utf8');
+const reviewRuntimeHandlersSource = readFileSync(resolve(
+  root,
+  'apps/workshop/src/app/workshop/api/review/_lib/runtime-handlers.ts',
+), 'utf8');
+const reviewServerIndexSource = readFileSync(resolve(
+  root,
+  'apps/workshop/src/modules/review/server/index.ts',
+), 'utf8');
+const reviewRuntimeSource = readFileSync(resolve(
+  root,
+  'apps/workshop/src/modules/review/server/runtime.ts',
+), 'utf8');
+const workshopPackage = JSON.parse(
+  readFileSync(resolve(root, 'apps/workshop/package.json'), 'utf8'),
+) as PackageJson;
+const turboConfig = JSON.parse(
+  readFileSync(resolve(root, 'turbo.json'), 'utf8'),
+) as TurboConfig;
+const projectStructure = readFileSync(
+  resolve(root, 'docs/architecture/project-structure.md'),
+  'utf8',
+);
+const multiZoneDecision = readFileSync(
+  resolve(root, 'docs/decisions/2026-07-16-monorepo-turborepo-multi-zone.md'),
+  'utf8',
+);
+
+describe('Workshop Workflow integration contract', () => {
+  it('pins the stable Workflow SDK through the workspace catalog', () => {
+    expect(workspaceSource).toMatch(/^  workflow: 4\.6\.0$/mu);
+    expect(workspaceSource).toMatch(/^  '@swc\/core': true$/mu);
+    expect(workspaceSource).toMatch(/^  cbor-extract: false$/mu);
+    expect(workshopPackage.dependencies?.workflow).toBe('catalog:');
+    expect(Object.values(workshopPackage.scripts ?? {})).not.toEqual(
+      expect.arrayContaining([expect.stringContaining('workflow build')]),
+    );
+  });
+
+  it('registers Workflow routes only for an exactly enabled Workshop build', () => {
+    expect(nextConfigSource).toContain("import { withWorkflow } from 'workflow/next';");
+    expect(nextConfigSource).toContain(
+      "const workflowEnabled = process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true';",
+    );
+    expect(nextConfigSource).toContain(
+      'const withEnabledWorkflow = workflowEnabled ? withWorkflow(nextConfig) : null;',
+    );
+    expect(nextConfigSource).toContain(
+      'if (withEnabledWorkflow) return withEnabledWorkflow(phase, context);',
+    );
+    expect(nextConfigSource).toContain(
+      'rmSync(generatedWorkflowRoutes, { recursive: true, force: true });',
+    );
+    expect(nextConfigSource).not.toContain('sourcemap');
+  });
+
+  it('uses the exact imported-workflow API and keeps I/O inside steps', () => {
+    expect(dispatcherSource).toContain("import { start } from 'workflow/api';");
+    expect(dispatcherSource).toContain(
+      'start(releasePublicationWorkflow, [input])',
+    );
+    expect(dispatcherCoreSource).toContain('service.recordWorkflowStarted({');
+    expect(dispatcherSource).not.toContain('deploymentId');
+
+    expect(workflowSource).toContain("'use workflow';");
+    expect(workflowSource).not.toContain('.parse(');
+    expect(workflowSource).not.toContain('.decode(');
+    expect(workflowSource).not.toContain('getWorkflowMetadata');
+
+    expect(stepsSource.match(/'use step';/gu)).toHaveLength(6);
+    expect(stepsSource.match(/getWorkflowMetadata\(\)\.workflowRunId/gu)).toHaveLength(6);
+    expect(stepsSource).not.toContain('workflow/api');
+    expect(stepsSource).not.toContain('start(');
+  });
+
+  it('keeps the committed review decision route connected to the Workflow starter', () => {
+    expect(reviewDecisionRouteSource).toContain(
+      "import { workshopReviewHttpHandlers } from '../../../_lib/runtime-handlers';",
+    );
+    expect(reviewRuntimeHandlersSource).toContain(
+      "import { getWorkshopReviewRequestService } from '@/modules/review/server';",
+    );
+    expect(reviewServerIndexSource).toContain("export * from './runtime';");
+    expect(reviewRuntimeSource).toContain(
+      'createVercelWorkshopPublicationWorkflowDispatcher(',
+    );
+    expect(reviewRuntimeSource).toContain(
+      ').dispatchRegisteredAttempt(releasePublicationId)',
+    );
+    expect(dispatcherSource).toContain(
+      'start(releasePublicationWorkflow, [input])',
+    );
+  });
+
+  it('caches generated internal routes without making them public zone routes', () => {
+    expect(turboConfig.tasks?.build?.outputs).toContain(
+      'src/app/.well-known/workflow/**',
+    );
+    expect(gitignoreSource).toContain(
+      '/apps/workshop/src/app/.well-known/workflow/',
+    );
+    expect(wikiNextConfigSource).not.toContain('.well-known/workflow');
+    for (const source of [projectStructure, multiZoneDecision]) {
+      expect(source).toContain('/.well-known/workflow/**');
+      expect(source).toContain('Wiki');
+      expect(source).toContain('rewrite');
+      expect(source).toContain('DAOYUAN_WORKSHOP_ZONE_ENABLED');
+    }
+  });
+});

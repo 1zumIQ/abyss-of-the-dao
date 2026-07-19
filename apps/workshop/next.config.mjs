@@ -1,8 +1,15 @@
+import { rmSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withWorkflow } from 'workflow/next';
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
 const monorepoRoot = resolve(projectRoot, '../..');
+const generatedWorkflowRoutes = resolve(
+  projectRoot,
+  'src/app/.well-known/workflow',
+);
+const workflowEnabled = process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true';
 const publicOrigin = process.env.PUBLIC_SITE_ORIGIN?.trim();
 const allowedOrigins = [
   '127.0.0.1:3000',
@@ -41,4 +48,18 @@ const nextConfig = {
   },
 };
 
-export default nextConfig;
+const withEnabledWorkflow = workflowEnabled ? withWorkflow(nextConfig) : null;
+
+export default async function workshopConfig(phase, context) {
+  if (withEnabledWorkflow) return withEnabledWorkflow(phase, context);
+
+  if (
+    phase === 'phase-development-server'
+    || phase === 'phase-production-build'
+  ) {
+    // Workflow SDK materializes source routes. Remove a cached enabled-build
+    // output before a disabled build so the upstream remains fail closed.
+    rmSync(generatedWorkflowRoutes, { recursive: true, force: true });
+  }
+  return nextConfig;
+}

@@ -9,8 +9,10 @@ import {
 } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
+  publicationBuildPlanReadCodec,
+} from '@/modules/publication/domain';
+import {
   REVIEW_CLAIM_LEASE_MILLISECONDS,
-  releasePublicationInputCodec,
   reviewClaimAuditCodec,
   reviewClaimReadModelSchemaV1,
   reviewDecisionDetailsCodec,
@@ -30,9 +32,12 @@ import {
 } from '@/modules/validation/domain';
 import {
   workshopPackageAuditEvents,
+  workshopPackageReleaseAssets,
+  workshopPackageReleases,
   workshopPackageVersionWorkflows,
   workshopPackages,
   workshopPrivateImageObjects,
+  workshopPublicationAttempts,
   workshopPublisherProfiles,
   workshopReleasePublications,
   workshopReviewDecisions,
@@ -57,10 +62,7 @@ import {
   sql,
 } from 'drizzle-orm';
 
-import {
-  encodeReleasePublicationInput,
-  hashPersistedReviewEnvelope,
-} from './canonical';
+import { hashPersistedReviewEnvelope } from './canonical';
 import type {
   LockedReviewDecisionTarget,
   PersistReviewDecisionRecord,
@@ -69,6 +71,7 @@ import type {
   ReviewSubmissionRead,
   WorkshopReviewPersistence,
 } from './persistence';
+import { projectInheritedReviewAssetStorageSource } from './release-asset-source';
 
 const failure = <Value = never>(
   code: WorkshopReviewErrorCode,
@@ -340,6 +343,7 @@ async function readActiveClaim(
 async function readDecision(
   transaction: WorkshopDatabaseTransaction,
   lineage: ReviewSubmissionLineageV1,
+  baseReleaseId: string | null,
 ): Promise<ReviewDecisionReadModelV1 | null | undefined> {
   const [decision] = await transaction.select().from(
     workshopReviewDecisions,
@@ -445,8 +449,36 @@ async function readDecision(
     ) {
       return undefined;
     }
-    const input = releasePublicationInputCodec.decode(publication.inputEnvelope).data;
-    if (!canonicalEqual(input, {
+    const input = publicationBuildPlanReadCodec.decode(publication.inputEnvelope).data;
+    if (input.configuration === 'configured' ? (
+      publication.executionSchemaVersion !== 2
+      || publication.plannedReleaseId !== input.plannedReleaseId
+      || input.sourceLineage.baseReleaseId !== baseReleaseId
+      || hashPersistedReviewEnvelope(input.approvalCatalog)
+        !== input.approvalCatalogHash
+    ) : (
+      publication.executionSchemaVersion !== null
+      || publication.plannedReleaseId !== null
+    )) {
+      return undefined;
+    }
+    const sourceLineage = input.sourceLineage;
+    if (!canonicalEqual({
+      releasePublicationId: sourceLineage.releasePublicationId,
+      approvalDecisionId: sourceLineage.approvalDecisionId,
+      submissionId: sourceLineage.submissionId,
+      packageRecordId: sourceLineage.packageRecordId,
+      workItemId: sourceLineage.workItemId,
+      snapshotId: sourceLineage.snapshotId,
+      snapshotHash: sourceLineage.snapshotHash,
+      validationRunId: sourceLineage.validationRunId,
+      rulesetVersion: sourceLineage.rulesetVersion,
+      rulesetManifestHash: sourceLineage.rulesetManifestHash,
+      reportHash: sourceLineage.reportHash,
+      contentHash: sourceLineage.contentHash,
+      packageId: sourceLineage.packageId,
+      version: sourceLineage.version,
+    }, {
       releasePublicationId: publication.releasePublicationId,
       approvalDecisionId: decision.decisionId,
       ...lineage,
@@ -557,7 +589,7 @@ async function projectSubmissionRead(
       submittedAt: context.submittedAt,
       advisoryClaim,
     });
-    const decision = await readDecision(transaction, lineage);
+    const decision = await readDecision(transaction, lineage, context.baseReleaseId);
     if (decision === undefined) return null;
     if (decision !== null && !decisionMatchesWorkflow(
       decision,
@@ -769,7 +801,11 @@ async function acquireClaim(
   }
   const lineage = submissionLineage(context.submission);
   if (!lineage) return failure('REVIEW_DATA_INTEGRITY_FAILED');
-  const existingDecision = await readDecision(transaction, lineage);
+  const existingDecision = await readDecision(
+    transaction,
+    lineage,
+    context.baseReleaseId,
+  );
   if (existingDecision === undefined) return failure('REVIEW_DATA_INTEGRITY_FAILED');
   if (existingDecision !== null) return failure('SUBMISSION_ALREADY_DECIDED');
 
@@ -924,7 +960,7 @@ async function persistDecision(
   if (
     record.target.decision !== null
     || record.target.workflowStatus !== 'awaiting_review'
-    || ((record.details.outcome === 'approved') !== (record.releasePublicationId !== null))
+    || ((record.details.outcome === 'approved') !== (record.publication !== null))
     || (record.details.outcome === 'approved' && record.feedback.length !== 0)
     || (
       record.details.outcome === 'rejected'
@@ -946,6 +982,54 @@ async function persistDecision(
           reviewFeedbackCodec.decode(feedback.envelope).data,
           feedback.value,
         )
+      ))
+      || (record.publication !== null && (
+        record.publication.buildPlanHash
+          !== hashPersistedReviewEnvelope(record.publication.buildPlanEnvelope)
+        || !canonicalEqual(
+          publicationBuildPlanReadCodec.decode(
+            record.publication.buildPlanEnvelope,
+          ).data,
+          record.publication.buildPlan,
+        )
+        || record.publication.buildPlan.configuration !== 'configured'
+        || record.publication.buildPlan.sourceLineage.releasePublicationId
+          !== record.publication.releasePublicationId
+        || record.publication.buildPlan.sourceLineage.approvalDecisionId
+          !== record.decisionId
+        || record.publication.buildPlan.sourceLineage.baseReleaseId
+          !== record.target.baseReleaseId
+        || hashPersistedReviewEnvelope(
+          record.publication.buildPlan.approvalCatalog,
+        ) !== record.publication.buildPlan.approvalCatalogHash
+        || !canonicalEqual({
+          submissionId: record.publication.buildPlan.sourceLineage.submissionId,
+          packageRecordId: record.publication.buildPlan.sourceLineage.packageRecordId,
+          workItemId: record.publication.buildPlan.sourceLineage.workItemId,
+          snapshotId: record.publication.buildPlan.sourceLineage.snapshotId,
+          snapshotHash: record.publication.buildPlan.sourceLineage.snapshotHash,
+          validationRunId: record.publication.buildPlan.sourceLineage.validationRunId,
+          rulesetVersion: record.publication.buildPlan.sourceLineage.rulesetVersion,
+          rulesetManifestHash:
+            record.publication.buildPlan.sourceLineage.rulesetManifestHash,
+          reportHash: record.publication.buildPlan.sourceLineage.reportHash,
+          contentHash: record.publication.buildPlan.sourceLineage.contentHash,
+          packageId: record.publication.buildPlan.sourceLineage.packageId,
+          version: record.publication.buildPlan.sourceLineage.version,
+        }, {
+          submissionId: lineage.submissionId,
+          packageRecordId: lineage.packageRecordId,
+          workItemId: lineage.workItemId,
+          snapshotId: lineage.snapshotId,
+          snapshotHash: lineage.snapshotHash,
+          validationRunId: lineage.validationRunId,
+          rulesetVersion: lineage.rulesetVersion,
+          rulesetManifestHash: lineage.rulesetManifestHash,
+          reportHash: lineage.reportHash,
+          contentHash: lineage.contentHash,
+          packageId: lineage.packageId,
+          version: lineage.version,
+        })
       ))
     ) {
       return failure('REVIEW_DATA_INTEGRITY_FAILED');
@@ -1001,26 +1085,10 @@ async function persistDecision(
       });
     }
   } else {
-    const releasePublicationId = record.releasePublicationId;
-    if (releasePublicationId === null) return failure('REVIEW_DATA_INTEGRITY_FAILED');
-    const input = encodeReleasePublicationInput({
-      releasePublicationId,
-      approvalDecisionId: record.decisionId,
-      submissionId: lineage.submissionId,
-      packageRecordId: lineage.packageRecordId,
-      workItemId: lineage.workItemId,
-      snapshotId: lineage.snapshotId,
-      snapshotHash: lineage.snapshotHash,
-      validationRunId: lineage.validationRunId,
-      rulesetVersion: lineage.rulesetVersion,
-      rulesetManifestHash: lineage.rulesetManifestHash,
-      reportHash: lineage.reportHash,
-      contentHash: lineage.contentHash,
-      packageId: lineage.packageId,
-      version: lineage.version,
-    });
+    const publication = record.publication;
+    if (publication === null) return failure('REVIEW_DATA_INTEGRITY_FAILED');
     await transaction.insert(workshopReleasePublications).values({
-      releasePublicationId,
+      releasePublicationId: publication.releasePublicationId,
       approvalDecisionId: record.decisionId,
       decisionOutcome: 'approved',
       submissionId: lineage.submissionId,
@@ -1035,9 +1103,20 @@ async function persistDecision(
       contentHash: lineage.contentHash,
       packageId: lineage.packageId,
       version: lineage.version,
+      plannedReleaseId: publication.buildPlan.plannedReleaseId,
       status: 'pending',
-      inputEnvelope: input.envelope,
-      inputHash: input.sha256,
+      executionSchemaVersion: 2,
+      inputEnvelope: publication.buildPlanEnvelope,
+      inputHash: publication.buildPlanHash,
+      createdAt: sql`statement_timestamp()`,
+      updatedAt: sql`statement_timestamp()`,
+    });
+    await transaction.insert(workshopPublicationAttempts).values({
+      attemptId: publication.initialAttemptId,
+      releasePublicationId: publication.releasePublicationId,
+      reason: 'initial',
+      initiatedByProfileId: record.target.reviewerProfileId,
+      status: 'pending',
       createdAt: sql`statement_timestamp()`,
       updatedAt: sql`statement_timestamp()`,
     });
@@ -1076,7 +1155,7 @@ async function persistDecision(
     contentHash: lineage.contentHash,
     packageId: lineage.packageId,
     version: lineage.version,
-  }));
+  }), record.target.baseReleaseId);
   return persisted
     ? success(persisted)
     : failure('REVIEW_DATA_INTEGRITY_FAILED');
@@ -1095,25 +1174,91 @@ async function readSubmissionAsset(
   if (!asset) return failure('SUBMISSION_NOT_FOUND');
   const source = asset.source;
   if (source.kind === 'inherited_release') {
-    if (source.assetId !== assetId) return failure('REVIEW_DATA_INTEGRITY_FAILED');
+    if (
+      source.assetId !== assetId
+      || context.baseReleaseId !== source.releaseId
+    ) {
+      return failure('REVIEW_DATA_INTEGRITY_FAILED');
+    }
+    const [releaseAsset] = await transaction.select({
+      packageRecordId: workshopPackageReleaseAssets.packageRecordId,
+      releaseId: workshopPackageReleaseAssets.releaseId,
+      assetId: workshopPackageReleaseAssets.assetId,
+      blobId: workshopPackageReleaseAssets.blobId,
+      sha256: workshopPackageReleaseAssets.sha256,
+      mimeType: workshopPackageReleaseAssets.mimeType,
+      width: workshopPackageReleaseAssets.width,
+      height: workshopPackageReleaseAssets.height,
+      byteLength: workshopPackageReleaseAssets.byteLength,
+      storeIdentity: workshopPackageReleaseAssets.storeIdentity,
+      pathname: workshopPackageReleaseAssets.pathname,
+      url: workshopPackageReleaseAssets.url,
+      downloadUrl: workshopPackageReleaseAssets.downloadUrl,
+      etag: workshopPackageReleaseAssets.etag,
+      environment: workshopPackageReleases.environment,
+      version: workshopPackageReleases.version,
+      buildPlanEnvelope: workshopPackageReleases.buildPlanEnvelope,
+      buildPlanHash: workshopPackageReleases.buildPlanHash,
+    }).from(workshopPackageReleaseAssets).innerJoin(
+      workshopPackageReleases,
+      and(
+        eq(
+          workshopPackageReleases.releaseId,
+          workshopPackageReleaseAssets.releaseId,
+        ),
+        eq(
+          workshopPackageReleases.packageRecordId,
+          workshopPackageReleaseAssets.packageRecordId,
+        ),
+      ),
+    ).where(and(
+      eq(
+        workshopPackageReleaseAssets.packageRecordId,
+        context.submission.packageRecordId,
+      ),
+      eq(workshopPackageReleaseAssets.releaseId, source.releaseId),
+      eq(workshopPackageReleaseAssets.assetId, source.assetId.slice('asset_'.length)),
+    ));
+    if (!releaseAsset) return failure('REVIEW_DATA_INTEGRITY_FAILED');
+    let expectedPublicOrigin: string;
+    try {
+      if (
+        releaseAsset.buildPlanHash
+          !== hashPersistedReviewEnvelope(releaseAsset.buildPlanEnvelope)
+      ) {
+        return failure('REVIEW_DATA_INTEGRITY_FAILED');
+      }
+      const buildPlan = publicationBuildPlanReadCodec.decode(
+        releaseAsset.buildPlanEnvelope,
+      ).data;
+      if (
+        buildPlan.configuration !== 'configured'
+        || buildPlan.plannedReleaseId !== releaseAsset.releaseId
+        || buildPlan.sourceLineage.packageRecordId
+          !== context.submission.packageRecordId
+        || buildPlan.environment !== releaseAsset.environment
+        || buildPlan.publicStoreIdentity !== releaseAsset.storeIdentity
+        || hashPersistedReviewEnvelope(buildPlan.approvalCatalog)
+          !== buildPlan.approvalCatalogHash
+      ) {
+        return failure('REVIEW_DATA_INTEGRITY_FAILED');
+      }
+      expectedPublicOrigin = buildPlan.publicOrigin;
+    } catch {
+      return failure('REVIEW_DATA_INTEGRITY_FAILED');
+    }
+    const storageSource = projectInheritedReviewAssetStorageSource({
+      expectedPackageRecordId: context.submission.packageRecordId,
+      expectedAssetId: assetId,
+      expectedPublicOrigin,
+      frozen: source,
+      persisted: releaseAsset,
+    });
+    if (storageSource === null) return failure('REVIEW_DATA_INTEGRITY_FAILED');
     return success(Object.freeze({
       submissionId,
       assetId,
-      source: Object.freeze({
-        kind: source.kind,
-        environment: source.environment,
-        releaseId: source.releaseId,
-        assetId: source.assetId,
-        access: 'public' as const,
-        pathname: null,
-        etag: null,
-        blobId: source.blobId,
-        sha256: source.sha256,
-        mimeType: source.mimeType,
-        byteLength: source.byteLength,
-        width: source.width,
-        height: source.height,
-      }),
+      source: storageSource,
     }));
   }
 

@@ -1,0 +1,391 @@
+import 'server-only';
+
+import type { NormalizedPrivateImageMetadataV1 } from '@/modules/assets/domain';
+import type { TrustedCatalogSnapshotDataV1 } from '@/modules/resolution/domain';
+import type { SubmissionContentDataV1 } from '@/modules/validation/domain';
+import type { ServerOwnedBlobPathname } from '@/platform/blob';
+
+import type {
+  BlobCleanupBatchDataV1,
+  BlobCleanupItemDataV1,
+  FrozenPublicationPlanV2,
+  PackageReleaseAuthoringSnapshotDataV1,
+  PackageReleaseDataV1,
+  PublicationAttemptDataV1,
+  PublicationBuildDataV1,
+  PublicationExecutionFenceV1,
+  PublicationExecutionLeaseDataV1,
+  PublicationFailureV1,
+  PublicationObjectDescriptorV1,
+  PublicationObjectDestinationV1,
+  PublicationObjectLedgerDataV1,
+  ReleasePublicationStatus,
+  VerifiedPublicationObjectLedgerDataV1,
+} from '@/modules/publication/domain';
+
+export type PublicationFence = PublicationExecutionFenceV1;
+export type PublicationLease = PublicationExecutionLeaseDataV1;
+
+export type PublicationPersistenceFailureCode =
+  | 'not_found'
+  | 'fence_lost'
+  | 'state_conflict'
+  | 'data_integrity'
+  | 'object_conflict'
+  | 'infrastructure';
+
+export type PublicationPersistenceResult<Value> =
+  | Readonly<{ ok: true; value: Value }>
+  | Readonly<{ ok: false; code: PublicationPersistenceFailureCode }>;
+
+export type PublicationDispatchPreparation =
+  | Readonly<{
+      status: 'ready';
+      releasePublicationId: string;
+      attemptId: string;
+    }>
+  | Readonly<{ status: 'terminal' }>;
+
+export type PublicationStatusRead = Readonly<{
+  releasePublicationId: string;
+  packageId: string;
+  version: string;
+  status: ReleasePublicationStatus;
+  executable: boolean;
+  releaseId: string | null;
+  attemptCount: number;
+  attempts: readonly PublicationAttemptDataV1[];
+  createdAt: string;
+  updatedAt: string;
+}>;
+
+export type RegisterManualPublicationRetryResult = Readonly<{
+  changed: boolean;
+  preparation: PublicationDispatchPreparation;
+}>;
+
+export type RegisterManualPublicationRetryRecord = Readonly<{
+  releasePublicationId: string;
+  attemptId: string;
+  initiatedByProfileId: string;
+}>;
+
+export type ClaimPublicationAttemptRecord = Readonly<{
+  releasePublicationId: string;
+  attemptId: string;
+  workflowRunId: string;
+}>;
+
+export type ClaimPublicationAttemptResult =
+  | Readonly<{ status: 'acquired'; lease: PublicationLease }>
+  | Readonly<{
+      status: 'terminal';
+      publicationStatus: 'succeeded' | 'terminated';
+    }>;
+
+export type PublicationResolvedAssetSource = Readonly<{
+  assetId: string;
+  sourceKind: 'draft_private' | 'inherited_release';
+  environment: 'preview' | 'production';
+  access: 'private' | 'public';
+  pathname: ServerOwnedBlobPathname;
+  etag: string;
+  metadata: NormalizedPrivateImageMetadataV1;
+}>;
+
+/** Frozen DB data required to seal the complete object inventory. */
+export type PublicationPlanningRead = Readonly<{
+  buildPlan: FrozenPublicationPlanV2;
+  buildPlanHash: string;
+  submissionContent: SubmissionContentDataV1;
+  trustedCatalog: TrustedCatalogSnapshotDataV1;
+  assets: readonly PublicationResolvedAssetSource[];
+}>;
+
+export type PublicationPlannedObjectInput = Readonly<{
+  objectId: string;
+  ordinal: number;
+  pathname: ServerOwnedBlobPathname;
+  object: PublicationObjectDescriptorV1;
+}>;
+
+export type PublicationObjectPlanResult = Readonly<{
+  objectInventoryHash: string;
+  objects: readonly PublicationObjectLedgerDataV1[];
+}>;
+
+export type PublicationAssetTask = Readonly<{
+  ledger: PublicationObjectLedgerDataV1 & Readonly<{
+    object: Extract<PublicationObjectDescriptorV1, { kind: 'asset' }>;
+  }>;
+  source: PublicationResolvedAssetSource;
+}>;
+
+export type PublicationVerifiedAsset = Readonly<{
+  ledger: VerifiedPublicationObjectLedgerDataV1 & Readonly<{
+    object: Extract<PublicationObjectDescriptorV1, { kind: 'asset' }>;
+  }>;
+  source: PublicationResolvedAssetSource;
+}>;
+
+export type PublicationArtifactBuildRead = Readonly<{
+  buildPlan: FrozenPublicationPlanV2;
+  buildPlanHash: string;
+  objectInventoryHash: string;
+  submissionContent: SubmissionContentDataV1;
+  trustedCatalog: TrustedCatalogSnapshotDataV1;
+  assets: readonly PublicationVerifiedAsset[];
+  artifact: PublicationObjectLedgerDataV1 & Readonly<{
+    object: Extract<PublicationObjectDescriptorV1, { kind: 'artifact' }>;
+  }>;
+  existingBuild: PublicationBuildDataV1 | null;
+}>;
+
+export type PublicationObjectWriteRecord = Readonly<{
+  fence: PublicationFence;
+  objectId: string;
+  destination: PublicationObjectDestinationV1;
+  writtenAt: string;
+}>;
+
+export type PublicationObjectVerificationRecord = Readonly<{
+  fence: PublicationFence;
+  objectId: string;
+  destination: PublicationObjectDestinationV1;
+  verifiedAt: string;
+}>;
+
+export type FreezePublicationBuildRecord = Readonly<{
+  fence: PublicationFence;
+  build: PublicationBuildDataV1;
+  artifactObject: Extract<PublicationObjectDescriptorV1, { kind: 'artifact' }> & Readonly<{
+    sha256: string;
+    byteLength: number;
+  }>;
+}>;
+
+export type FrozenPublicationBuildResult = Readonly<{
+  build: PublicationBuildDataV1;
+  artifact: PublicationObjectLedgerDataV1 & Readonly<{
+    object: Extract<PublicationObjectDescriptorV1, { kind: 'artifact' }> & Readonly<{
+      sha256: string;
+      byteLength: number;
+    }>;
+  }>;
+}>;
+
+export type PublicationFinalizationRead = Readonly<{
+  build: PublicationBuildDataV1;
+  submissionContent: SubmissionContentDataV1;
+  artifact: VerifiedPublicationObjectLedgerDataV1 & Readonly<{
+    object: Extract<PublicationObjectDescriptorV1, { kind: 'artifact' }> & Readonly<{
+      sha256: string;
+      byteLength: number;
+    }>;
+  }>;
+  assets: readonly (VerifiedPublicationObjectLedgerDataV1 & Readonly<{
+    object: Extract<PublicationObjectDescriptorV1, { kind: 'asset' }>;
+  }>)[];
+  /** package target ID -> immutable packageRecordId; components are absent. */
+  relationPackageRecords: Readonly<Record<string, string>>;
+}>;
+
+export type PublicationFinalizationLock = Readonly<{
+  publishedAt: string;
+}>;
+
+export type FinalizePublicationRecord = Readonly<{
+  fence: PublicationFence;
+  release: PackageReleaseDataV1;
+}>;
+
+export type FinalizePublicationResult = Readonly<{
+  releaseId: string;
+  changed: boolean;
+}>;
+
+export type RecordPublicationFailureRecord = Readonly<{
+  releasePublicationId: string;
+  attemptId: string;
+  generation: number | null;
+  workflowRunId: string | null;
+  failure: PublicationFailureV1;
+  failedAt: string;
+}>;
+
+/** Database correctness boundary; every execution mutation is fenced. */
+export interface WorkshopPublicationPersistence<Transaction> {
+  /** Returns PostgreSQL's current statement timestamp as canonical ISO-8601. */
+  readStatementTimestamp(transaction: Transaction): Promise<string>;
+  readStatus(
+    transaction: Transaction,
+    releasePublicationId: string,
+  ): Promise<PublicationPersistenceResult<PublicationStatusRead>>;
+  prepareWorkflowDispatch(
+    transaction: Transaction,
+    releasePublicationId: string,
+  ): Promise<PublicationPersistenceResult<PublicationDispatchPreparation>>;
+  registerManualRetry(
+    transaction: Transaction,
+    record: RegisterManualPublicationRetryRecord,
+  ): Promise<PublicationPersistenceResult<RegisterManualPublicationRetryResult>>;
+  recordStartFailure(
+    transaction: Transaction,
+    record: Omit<RecordPublicationFailureRecord, 'generation' | 'workflowRunId'>,
+  ): Promise<PublicationPersistenceResult<Readonly<{ changed: boolean }>>>;
+  recordWorkflowStarted(
+    transaction: Transaction,
+    record: Readonly<{
+      releasePublicationId: string;
+      attemptId: string;
+      workflowRunId: string;
+      recordedAt: string;
+    }>,
+  ): Promise<PublicationPersistenceResult<Readonly<{ changed: boolean }>>>;
+  claimAttempt(
+    transaction: Transaction,
+    record: ClaimPublicationAttemptRecord,
+  ): Promise<PublicationPersistenceResult<ClaimPublicationAttemptResult>>;
+  renewLease(
+    transaction: Transaction,
+    fence: PublicationFence,
+  ): Promise<PublicationPersistenceResult<PublicationLease>>;
+  readPlanning(
+    transaction: Transaction,
+    fence: PublicationFence,
+  ): Promise<PublicationPersistenceResult<PublicationPlanningRead>>;
+  planObjects(
+    transaction: Transaction,
+    record: Readonly<{
+      fence: PublicationFence;
+      objectInventoryHash: string;
+      objects: readonly PublicationPlannedObjectInput[];
+      plannedAt: string;
+    }>,
+  ): Promise<PublicationPersistenceResult<PublicationObjectPlanResult>>;
+  listAssetTasks(
+    transaction: Transaction,
+    fence: PublicationFence,
+  ): Promise<PublicationPersistenceResult<readonly PublicationAssetTask[]>>;
+  recordObjectWritten(
+    transaction: Transaction,
+    record: PublicationObjectWriteRecord,
+  ): Promise<PublicationPersistenceResult<PublicationObjectLedgerDataV1>>;
+  recordObjectVerified(
+    transaction: Transaction,
+    record: PublicationObjectVerificationRecord,
+  ): Promise<PublicationPersistenceResult<PublicationObjectLedgerDataV1>>;
+  readArtifactBuild(
+    transaction: Transaction,
+    fence: PublicationFence,
+  ): Promise<PublicationPersistenceResult<PublicationArtifactBuildRead>>;
+  freezeBuild(
+    transaction: Transaction,
+    record: FreezePublicationBuildRecord,
+  ): Promise<PublicationPersistenceResult<FrozenPublicationBuildResult>>;
+  readFinalization(
+    transaction: Transaction,
+    fence: PublicationFence,
+  ): Promise<PublicationPersistenceResult<PublicationFinalizationRead>>;
+  /**
+   * Locks source and dependency packages before renewing the publication
+   * fence, preserving the global package -> publication -> attempt order.
+   */
+  lockFinalization(
+    transaction: Transaction,
+    fence: PublicationFence,
+    read: PublicationFinalizationRead,
+  ): Promise<PublicationPersistenceResult<PublicationFinalizationLock>>;
+  finalize(
+    transaction: Transaction,
+    record: FinalizePublicationRecord,
+  ): Promise<PublicationPersistenceResult<FinalizePublicationResult>>;
+  recordFailure(
+    transaction: Transaction,
+    record: RecordPublicationFailureRecord,
+  ): Promise<PublicationPersistenceResult<Readonly<{ changed: boolean }>>>;
+}
+
+export type WorkshopPublicationTransactionRunner<Transaction> = <Result>(
+  operation: (transaction: Transaction) => Promise<Result>,
+) => Promise<Result>;
+
+/** Single PackageRelease projection boundary shared by review and validation. */
+export interface WorkshopPackageReleaseReadPort<Transaction> {
+  loadTrustedPackages(transaction: Transaction): Promise<readonly unknown[]>;
+  readAuthoringSnapshot(
+    transaction: Transaction,
+    address: Readonly<{ packageRecordId: string; releaseId: string }>,
+  ): Promise<PackageReleaseAuthoringSnapshotDataV1 | null>;
+}
+
+export type PublicationCleanupHandoffRecord = Readonly<{
+  packageRecordId: string;
+  cleanupBatchId: string;
+  requestedAt: string;
+}>;
+
+export type PublicationCleanupHandoffResult = Readonly<{
+  cleanupBatchId: string | null;
+  sourcePublicationIds: readonly string[];
+  itemCount: number;
+  workflowRunCount: number;
+  changed: boolean;
+}>;
+
+export interface WorkshopPublicationCleanupHandoffPort<Transaction> {
+  handoffUnpublishedPackageCleanup(
+    transaction: Transaction,
+    record: PublicationCleanupHandoffRecord,
+  ): Promise<PublicationPersistenceResult<PublicationCleanupHandoffResult>>;
+}
+
+export type ClaimPublicationCleanupResult =
+  | Readonly<{ status: 'waiting' | 'terminal'; batch: BlobCleanupBatchDataV1 }>
+  | Readonly<{ status: 'acquired'; batch: BlobCleanupBatchDataV1 }>;
+
+export interface WorkshopPublicationCleanupPersistence<Transaction> {
+  claimBatch(
+    transaction: Transaction,
+    record: Readonly<{
+      cleanupBatchId: string;
+      claimedAt: string;
+      staleBefore: string;
+    }>,
+  ): Promise<PublicationPersistenceResult<ClaimPublicationCleanupResult>>;
+  listItems(
+    transaction: Transaction,
+    cleanupBatchId: string,
+  ): Promise<PublicationPersistenceResult<readonly BlobCleanupItemDataV1[]>>;
+  freezeItemDestination(
+    transaction: Transaction,
+    record: Readonly<{
+      cleanupBatchId: string;
+      cleanupItemId: string;
+      destination: PublicationObjectDestinationV1;
+      updatedAt: string;
+    }>,
+  ): Promise<PublicationPersistenceResult<BlobCleanupItemDataV1>>;
+  recordItemDeleted(
+    transaction: Transaction,
+    record: Readonly<{
+      cleanupBatchId: string;
+      cleanupItemId: string;
+      deletedAt: string;
+    }>,
+  ): Promise<PublicationPersistenceResult<BlobCleanupItemDataV1>>;
+  recordItemFailure(
+    transaction: Transaction,
+    record: Readonly<{
+      cleanupBatchId: string;
+      cleanupItemId: string;
+      failure: PublicationFailureV1;
+      failedAt: string;
+      nextAttemptAt: string;
+    }>,
+  ): Promise<PublicationPersistenceResult<BlobCleanupItemDataV1>>;
+  completeBatch(
+    transaction: Transaction,
+    record: Readonly<{ cleanupBatchId: string; completedAt: string }>,
+  ): Promise<PublicationPersistenceResult<BlobCleanupBatchDataV1>>;
+}

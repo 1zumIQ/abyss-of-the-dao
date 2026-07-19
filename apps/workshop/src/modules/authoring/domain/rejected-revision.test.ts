@@ -5,7 +5,10 @@ import {
   authoringDraftDataSchemaV1,
 } from '@/modules/content/domain';
 
-import { projectRejectedSubmissionToAuthoringDraft } from './rejected-revision';
+import {
+  projectRejectedSubmissionToAuthoringDraft,
+  projectSubmissionContentToAuthoringDraft,
+} from './rejected-revision';
 
 const WORLD_ENTRY_ID = 'entry_01890d57-02d8-7cc1-98a1-123456789ab1';
 const CHARACTER_ENTRY_ID = 'entry_01890d57-02d8-7cc1-98a1-123456789ab2';
@@ -253,6 +256,14 @@ describe('rejected submission revision projection', () => {
     expect(JSON.stringify(submission)).toBe(before);
     expect(draft.entries).not.toBe(submission.data.entries);
     expect(draft.assets).not.toBe(submission.data.assets);
+  });
+
+  it('uses the same immutable-content projection for release-derived Drafts', () => {
+    const submission = createSubmissionEnvelope();
+
+    expect(projectSubmissionContentToAuthoringDraft(submission)).toEqual(
+      projectRejectedSubmissionToAuthoringDraft(submission),
+    );
   });
 
   it('fails closed for unknown versions, additive fields, and invalid Draft relations', () => {

@@ -16,6 +16,7 @@ import {
   validationExecutionReportCodec,
   validationSnapshotDataSchemaV1,
   type SubmittedVersionV1,
+  type ValidationAssetSourceV1,
   type ValidationExecutionReportDataV1,
   type ValidationSnapshotDataV1,
   type WorkshopValidationErrorCode,
@@ -56,6 +57,7 @@ import {
   encodeValidationSnapshot,
   sha256CanonicalJson,
 } from './canonical';
+import { loadInheritedReleaseValidationProjection } from './drizzle-inherited-release-source';
 import type {
   BeginValidationSubmissionResult,
   ClaimedValidationRun,
@@ -467,10 +469,6 @@ export function createDrizzleWorkshopValidationPersistence(
       if (draft.revision !== record.expectedRevision) {
         return failure('DRAFT_REVISION_CONFLICT');
       }
-      if (workflow.baseReleaseId !== null) {
-        return failure('INHERITED_SOURCE_UNAVAILABLE');
-      }
-
       const parsedDraft = authoringDraftEnvelopeSchemaV1.safeParse(
         draft.contentEnvelope,
       );
@@ -481,6 +479,25 @@ export function createDrizzleWorkshopValidationPersistence(
         || canonicalPayloadBytes(encodedDraft.canonicalJson) !== draft.payloadBytes
       ) {
         return failure('SOURCE_BINDING_INVALID');
+      }
+
+      let baseRelease: ValidationSnapshotDataV1['baseRelease'] = null;
+      let inheritedAssetSources: Readonly<Record<string, ValidationAssetSourceV1>> = {};
+      if (workflow.baseReleaseId !== null) {
+        const inherited = await loadInheritedReleaseValidationProjection(
+          transaction,
+          {
+            baseReleaseId: workflow.baseReleaseId,
+            packageRecordId: packageRow.packageRecordId,
+            packageId: packageRow.packageId,
+            packageType: packageRow.packageType,
+            blobEnvironment: options.blobEnvironment,
+            draftAssets: parsedDraft.data.data.assets,
+          },
+        );
+        if (!inherited) return failure('SOURCE_BINDING_INVALID');
+        baseRelease = inherited.baseRelease;
+        inheritedAssetSources = inherited.assetSources;
       }
 
       const privateReferences = await transaction.select({
@@ -511,7 +528,9 @@ export function createDrizzleWorkshopValidationPersistence(
       )).orderBy(asc(workshopDraftPrivateImageReferences.assetId));
 
       const draftAssets = parsedDraft.data.data.assets;
-      const assetSources: Record<string, unknown> = {};
+      const assetSources: Record<string, ValidationAssetSourceV1> = {
+        ...inheritedAssetSources,
+      };
       for (const reference of privateReferences) {
         const assetId = `asset_${reference.assetId}`;
         const draftAsset = draftAssets[assetId];
@@ -528,6 +547,8 @@ export function createDrizzleWorkshopValidationPersistence(
           )
           || reference.environment !== options.blobEnvironment
           || reference.state !== 'active'
+          || reference.mimeType !== 'image/webp'
+          || reference.normalizerVersion !== 'sharp-static-webp-v1'
           || reference.quotaReleasedAt !== null
         ) {
           return failure('SOURCE_BINDING_INVALID');
@@ -546,8 +567,7 @@ export function createDrizzleWorkshopValidationPersistence(
         };
       }
       if (
-        Object.keys(draftAssets).length !== privateReferences.length
-        || Object.values(draftAssets).some(({ source }) => source.kind !== 'draft_private')
+        Object.keys(draftAssets).length !== Object.keys(assetSources).length
       ) {
         return failure('SOURCE_BINDING_INVALID');
       }
@@ -560,7 +580,7 @@ export function createDrizzleWorkshopValidationPersistence(
         draftId: record.draftId,
         revision: draft.revision,
         sourceDraftHash: draft.contentHash,
-        baseRelease: null,
+        baseRelease,
         draft: parsedDraft.data,
         assetSources,
         catalogHash: record.catalog.catalogHash,
@@ -725,7 +745,20 @@ export function createDrizzleWorkshopValidationPersistence(
       )).returning({
         validationRunId: workshopValidationRuns.validationRunId,
       });
-      return renewed ? success(claim) : failure('VALIDATION_INFRASTRUCTURE_FAILED');
+      if (renewed) return success(claim);
+
+      // An immediate or concurrent renewal can already hold this fence at the
+      // full lease horizon. That is an idempotent success, not a lost claim.
+      const [active] = await transaction.select({
+        validationRunId: workshopValidationRuns.validationRunId,
+      }).from(workshopValidationRuns).where(and(
+        eq(workshopValidationRuns.validationRunId, claim.validationRunId),
+        eq(workshopValidationRuns.status, 'running'),
+        eq(workshopValidationRuns.claimToken, claim.claimToken),
+        eq(workshopValidationRuns.claimGeneration, claim.claimGeneration),
+        gt(workshopValidationRuns.claimExpiresAt, sql`statement_timestamp()`),
+      )).limit(1);
+      return active ? success(claim) : failure('VALIDATION_INFRASTRUCTURE_FAILED');
     },
 
     async finalizeRun(transaction, record) {
@@ -853,6 +886,7 @@ export function createDrizzleWorkshopValidationPersistence(
       const [workflow] = await transaction.select({
         workItemId: workshopPackageVersionWorkflows.workItemId,
         status: workshopPackageVersionWorkflows.status,
+        baseReleaseId: workshopPackageVersionWorkflows.baseReleaseId,
       }).from(workshopPackageVersionWorkflows).where(and(
         eq(workshopPackageVersionWorkflows.workItemId, lookup.workItemId),
         eq(
@@ -1102,6 +1136,7 @@ export function createDrizzleWorkshopValidationPersistence(
       const [workflow] = await transaction.select({
         workItemId: workshopPackageVersionWorkflows.workItemId,
         status: workshopPackageVersionWorkflows.status,
+        baseReleaseId: workshopPackageVersionWorkflows.baseReleaseId,
       }).from(workshopPackageVersionWorkflows).where(and(
         eq(
           workshopPackageVersionWorkflows.workItemId,
@@ -1140,6 +1175,8 @@ export function createDrizzleWorkshopValidationPersistence(
       }
       if (
         workflow.status !== 'draft'
+        || workflow.baseReleaseId
+          !== (record.candidate.snapshot.baseRelease?.releaseId ?? null)
         || draft.frozenAt !== null
         || !sameTarget(record.target, {
           packageRecordId: packageRow.packageRecordId,
@@ -1155,7 +1192,62 @@ export function createDrizzleWorkshopValidationPersistence(
       }
 
       const assetIds = record.content.assetIds;
-      const sourceRows = assetIds.length === 0 ? [] : await transaction.select({
+      const privateAssetIds: string[] = [];
+      const inheritedAssetSources: Record<string, ValidationAssetSourceV1> = {};
+      for (const assetId of assetIds) {
+        const frozenSource = record.candidate.snapshot.assetSources[assetId];
+        const contentAsset = verifiedContent.content.assets[assetId];
+        if (
+          !frozenSource
+          || !contentAsset
+          || !exactCanonicalValue(contentAsset.source, frozenSource)
+        ) {
+          return failure('SOURCE_BINDING_INVALID');
+        }
+        if (frozenSource.kind === 'draft_private') {
+          privateAssetIds.push(assetId);
+        } else {
+          inheritedAssetSources[assetId] = frozenSource;
+        }
+      }
+
+      if (record.candidate.snapshot.baseRelease === null) {
+        if (Object.keys(inheritedAssetSources).length > 0) {
+          return failure('SOURCE_BINDING_INVALID');
+        }
+      } else {
+        const inherited = await loadInheritedReleaseValidationProjection(
+          transaction,
+          {
+            baseReleaseId: record.candidate.snapshot.baseRelease.releaseId,
+            packageRecordId: packageRow.packageRecordId,
+            packageId: packageRow.packageId,
+            packageType: packageRow.packageType,
+            blobEnvironment: options.blobEnvironment,
+            draftAssets: record.candidate.snapshot.draft.data.assets,
+          },
+        );
+        if (
+          !inherited
+          || !exactCanonicalValue(
+            inherited.baseRelease,
+            record.candidate.snapshot.baseRelease,
+          )
+        ) {
+          return failure('SOURCE_BINDING_INVALID');
+        }
+        const usedInheritedSources = Object.fromEntries(
+          Object.keys(inheritedAssetSources).map((assetId) => [
+            assetId,
+            inherited.assetSources[assetId],
+          ]),
+        );
+        if (!exactCanonicalValue(usedInheritedSources, inheritedAssetSources)) {
+          return failure('SOURCE_BINDING_INVALID');
+        }
+      }
+
+      const sourceRows = privateAssetIds.length === 0 ? [] : await transaction.select({
         snapshotId: workshopValidationSnapshotPrivateImageSources.snapshotId,
         packageRecordId: workshopValidationSnapshotPrivateImageSources.packageRecordId,
         assetId: workshopValidationSnapshotPrivateImageSources.assetId,
@@ -1164,6 +1256,13 @@ export function createDrizzleWorkshopValidationPersistence(
         environment: workshopPrivateImageObjects.environment,
         state: workshopPrivateImageObjects.state,
         ownerProfileId: workshopPrivateImageObjects.ownerProfileId,
+        sha256: workshopPrivateImageObjects.sha256,
+        mimeType: workshopPrivateImageObjects.mimeType,
+        normalizerVersion: workshopPrivateImageObjects.normalizerVersion,
+        width: workshopPrivateImageObjects.width,
+        height: workshopPrivateImageObjects.height,
+        byteLength: workshopPrivateImageObjects.byteLength,
+        quotaReleasedAt: workshopPrivateImageObjects.quotaReleasedAt,
       }).from(workshopValidationSnapshotPrivateImageSources).innerJoin(
         workshopPrivateImageObjects,
         eq(
@@ -1177,22 +1276,36 @@ export function createDrizzleWorkshopValidationPersistence(
         ),
         inArray(
           workshopValidationSnapshotPrivateImageSources.assetId,
-          assetIds.map((assetId) => assetId.slice('asset_'.length)),
+          privateAssetIds.map((assetId) => assetId.slice('asset_'.length)),
         ),
       )).orderBy(asc(workshopValidationSnapshotPrivateImageSources.assetId))
         .for('update', { of: workshopPrivateImageObjects });
-      if (sourceRows.length !== assetIds.length) return failure('SOURCE_BINDING_INVALID');
+      if (sourceRows.length !== privateAssetIds.length) {
+        return failure('SOURCE_BINDING_INVALID');
+      }
+      const privateAssetIdSet = new Set(privateAssetIds);
       for (const sourceRow of sourceRows) {
         const assetId = `asset_${sourceRow.assetId}`;
         const asset = verifiedContent.content.assets[assetId];
+        const frozenSource = record.candidate.snapshot.assetSources[assetId];
         if (
           !asset
           || asset.source.kind !== 'draft_private'
+          || frozenSource?.kind !== 'draft_private'
+          || !privateAssetIdSet.has(assetId)
           || asset.source.environment !== options.blobEnvironment
           || asset.source.privateObjectId !== sourceRow.privateObjectId
           || asset.blobId !== sourceRow.blobId
+          || !exactCanonicalValue(asset.source, frozenSource)
           || sourceRow.environment !== options.blobEnvironment
           || sourceRow.state !== 'active'
+          || sourceRow.sha256 !== frozenSource.sha256
+          || sourceRow.mimeType !== frozenSource.mimeType
+          || sourceRow.normalizerVersion !== frozenSource.normalizerVersion
+          || sourceRow.width !== frozenSource.width
+          || sourceRow.height !== frozenSource.height
+          || sourceRow.byteLength !== frozenSource.byteLength
+          || sourceRow.quotaReleasedAt !== null
           || sourceRow.packageRecordId !== packageRow.packageRecordId
           || (
             packageRow.packageType === 'mod'

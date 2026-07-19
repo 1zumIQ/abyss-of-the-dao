@@ -37,7 +37,7 @@ function draftWithAsset() {
 }
 
 describe('Workshop Draft asset mutation contracts', () => {
-  it('accepts only a versioned canonical rename command', () => {
+  it('accepts a versioned canonical rename command and strips additions', () => {
     const command = {
       schemaVersion: 1,
       data: {
@@ -53,26 +53,26 @@ describe('Workshop Draft asset mutation contracts', () => {
       ...command,
       data: { ...command.data, path: '../snow.webp' },
     }).success).toBe(false);
-    expect(renameDraftAssetCommandSchemaV1.safeParse({
+    expect(renameDraftAssetCommandSchemaV1.parse({
       ...command,
       data: { ...command.data, privatePathname: 'private/secret.webp' },
-    }).success).toBe(false);
+    })).toEqual(command);
     expect(renameDraftAssetCommandSchemaV1.safeParse({
       ...command,
       schemaVersion: 2,
     }).success).toBe(false);
   });
 
-  it('keeps delete commands and mutation results strict and versioned at input', () => {
+  it('keeps delete commands and mutation results versioned at input', () => {
     const command = {
       schemaVersion: 1,
       data: { draftId, assetId, expectedRevision: 4 },
     };
     expect(deleteDraftAssetCommandSchemaV1.parse(command)).toEqual(command);
-    expect(deleteDraftAssetCommandSchemaV1.safeParse({
+    expect(deleteDraftAssetCommandSchemaV1.parse({
       ...command,
       data: { ...command.data, force: true },
-    }).success).toBe(false);
+    })).toEqual(command);
 
     expect(renamedDraftAssetSchemaV1.safeParse({
       draftId,

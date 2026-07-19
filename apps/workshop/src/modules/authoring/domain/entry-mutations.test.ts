@@ -31,12 +31,12 @@ function identities(entryIds: readonly string[]): DraftEntryIdentityFactory {
 }
 
 describe('Draft entry mutation contracts', () => {
-  it('uses strict versioned browser commands without platform identities', () => {
+  it('uses versioned browser commands without platform identities', () => {
     expect(createDraftEntryCommandSchemaV1.safeParse({
       schemaVersion: 1,
       data: { draftId, expectedRevision: 0, type: 'worldbook', label: '雪境' },
     }).success).toBe(true);
-    expect(createDraftEntryCommandSchemaV1.safeParse({
+    expect(createDraftEntryCommandSchemaV1.parse({
       schemaVersion: 1,
       data: {
         draftId,
@@ -45,7 +45,10 @@ describe('Draft entry mutation contracts', () => {
         label: '雪境',
         entryId: worldbookId,
       },
-    }).success).toBe(false);
+    })).toEqual({
+      schemaVersion: 1,
+      data: { draftId, expectedRevision: 0, type: 'worldbook', label: '雪境' },
+    });
     expect(createDraftEntryCommandSchemaV1.safeParse({
       schemaVersion: 2,
       data: { draftId, expectedRevision: 0, type: 'worldbook', label: '雪境' },
@@ -132,7 +135,7 @@ describe('Draft entry mutation contracts', () => {
         displayName: 'Xiaoguang',
       },
     }).success).toBe(true);
-    expect(convertDraftEntryCommandSchemaV1.safeParse({
+    expect(convertDraftEntryCommandSchemaV1.parse({
       schemaVersion: 1,
       data: {
         draftId,
@@ -141,7 +144,15 @@ describe('Draft entry mutation contracts', () => {
         targetType: 'worldbook',
         displayName: 'not allowed',
       },
-    }).success).toBe(false);
+    })).toEqual({
+      schemaVersion: 1,
+      data: {
+        draftId,
+        expectedRevision: 0,
+        entryId: worldbookId,
+        targetType: 'worldbook',
+      },
+    });
     expect(convertDraftEntryCommandSchemaV1.safeParse({
       schemaVersion: 2,
       data: {

@@ -41,6 +41,12 @@ export const reviewSubmissionIdSchema = z.uuidv7();
 export const reviewDecisionIdSchema = z.uuidv7();
 export const releasePublicationIdSchema = z.uuidv7();
 export const reviewClaimIdSchema = z.uuidv7();
+export const releasePublicationStatusSchema = z.enum([
+  'pending',
+  'running',
+  'failed',
+  'succeeded',
+]);
 
 const packageIdSchemaV1 = z.union([
   dlcPackageSchemaV1.shape.id,
@@ -179,7 +185,7 @@ export const reviewDecisionReadModelSchemaV1 = z.discriminatedUnion('outcome', [
     note: normalizedTextSchema.max(MAX_REVIEW_NOTE_CHARS).nullable(),
     releasePublication: z.strictObject({
       releasePublicationId: releasePublicationIdSchema,
-      status: z.enum(['pending', 'running', 'failed', 'succeeded']),
+      status: releasePublicationStatusSchema,
     }),
   }),
   z.strictObject({
@@ -486,6 +492,7 @@ export type ReviewDecisionReadModelV1 = z.infer<typeof reviewDecisionReadModelSc
 export type ReleasePublicationInputDataV1 = z.infer<
   typeof releasePublicationInputDataSchemaV1
 >;
+export type ReleasePublicationStatus = z.infer<typeof releasePublicationStatusSchema>;
 export type ListReviewQueueQueryV1 = z.infer<typeof listReviewQueueQuerySchemaV1>;
 export type ReviewQueueItemV1 = z.infer<typeof reviewQueueItemSchemaV1>;
 export type ReviewQueueReadModelV1 = z.infer<typeof reviewQueueReadModelSchemaV1>;

@@ -5,7 +5,13 @@ type WorkshopSubmissionLineageReference = Readonly<{
   submissionId: AnyPgColumn;
 }>;
 
+type WorkshopPackageReleaseReference = Readonly<{
+  packageRecordId: AnyPgColumn;
+  releaseId: AnyPgColumn;
+}>;
+
 let workshopSubmissionLineageReference: WorkshopSubmissionLineageReference | null = null;
+let workshopPackageReleaseReference: WorkshopPackageReleaseReference | null = null;
 
 /**
  * Drizzle evaluates table extra config lazily, after the complete schema module
@@ -35,4 +41,32 @@ export function getWorkshopSubmissionLineageReference(): WorkshopSubmissionLinea
   }
 
   return workshopSubmissionLineageReference;
+}
+
+/**
+ * Registers the immutable release identity without creating a runtime import
+ * cycle between authoring workflows and publication tables.
+ */
+export function registerWorkshopPackageReleaseReference(
+  reference: WorkshopPackageReleaseReference,
+): void {
+  if (
+    workshopPackageReleaseReference !== null
+    && (
+      workshopPackageReleaseReference.packageRecordId !== reference.packageRecordId
+      || workshopPackageReleaseReference.releaseId !== reference.releaseId
+    )
+  ) {
+    throw new Error('Workshop package release reference is already registered');
+  }
+
+  workshopPackageReleaseReference = reference;
+}
+
+export function getWorkshopPackageReleaseReference(): WorkshopPackageReleaseReference {
+  if (workshopPackageReleaseReference === null) {
+    throw new Error('Workshop package release reference is not registered');
+  }
+
+  return workshopPackageReleaseReference;
 }

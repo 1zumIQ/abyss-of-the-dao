@@ -17,7 +17,10 @@ import {
 import { workshopWorkItemStatus } from './enums';
 import { workshopPackages } from './packages';
 import { workshopPublisherProfiles } from './profiles';
-import { getWorkshopSubmissionLineageReference } from './references';
+import {
+  getWorkshopPackageReleaseReference,
+  getWorkshopSubmissionLineageReference,
+} from './references';
 import { uuidV7Check, versionedObjectEnvelopeCheck } from './shared';
 
 export const workshopPackageVersionWorkflows = pgTable('workshop_package_version_workflows', {
@@ -47,10 +50,6 @@ export const workshopPackageVersionWorkflows = pgTable('workshop_package_version
     sql`${table.revisedFromSubmissionId} is null or ${uuidV7Check(table.revisedFromSubmissionId)}`,
   ),
   check(
-    'workshop_package_version_workflows_release_lineage_closed',
-    sql`${table.baseReleaseId} is null`,
-  ),
-  check(
     'workshop_package_version_workflows_terminal_state',
     sql`(
       ${table.status} in ('rejected', 'published')
@@ -60,6 +59,14 @@ export const workshopPackageVersionWorkflows = pgTable('workshop_package_version
       and ${table.completedAt} is null
     )`,
   ),
+  foreignKey({
+    name: 'workshop_package_version_workflows_base_release_fk',
+    columns: [table.packageRecordId, table.baseReleaseId],
+    foreignColumns: [
+      getWorkshopPackageReleaseReference().packageRecordId,
+      getWorkshopPackageReleaseReference().releaseId,
+    ],
+  }).onDelete('restrict'),
   foreignKey({
     name: 'workshop_package_version_workflows_revised_submission_fk',
     columns: [table.packageRecordId, table.revisedFromSubmissionId],

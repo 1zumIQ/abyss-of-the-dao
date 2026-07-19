@@ -86,10 +86,13 @@ catalog:
   wrangler: ^4.100.0
   yaml: ^2.9.0
   uuid: ^14.0.1
+  workflow: 4.6.0
   ws: ^8.21.1
   zod: ^4.4.3
 
 allowBuilds:
+  '@swc/core': true
+  cbor-extract: false
   esbuild: true
   msw: false
   sharp: true

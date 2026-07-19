@@ -7,6 +7,10 @@ import {
   WORKSHOP_RELEASE_MAX_IMAGE_COUNT,
 } from '@/modules/assets/domain';
 import {
+  DYMOD_CONTENT_COMPILER_PROFILE_V1,
+  type DymodContentCompilerProfileV1,
+} from '@/modules/dymod/domain';
+import {
   submissionContentDataSchemaV1,
   type SubmissionContentDataV1,
 } from '@/modules/validation/domain';
@@ -266,7 +270,9 @@ describe('dymod content compiler', () => {
     const before = structuredClone(input);
 
     const first = compileDymodContent(input);
-    const second = compileDymodContent(input);
+    const second = compileDymodContent(input, {
+      profile: DYMOD_CONTENT_COMPILER_PROFILE_V1,
+    });
 
     expect(first).toEqual(second);
     expect(input).toEqual(before);
@@ -316,6 +322,19 @@ describe('dymod content compiler', () => {
     const firstByte = second.files[0]?.bytes[0];
     if (first.files[0]?.bytes[0] !== undefined) first.files[0].bytes[0] ^= 0xff;
     expect(second.files[0]?.bytes[0]).toBe(firstByte);
+  });
+
+  it('fails closed instead of dispatching an unknown frozen compiler profile', () => {
+    const unsupportedProfile = {
+      ...DYMOD_CONTENT_COMPILER_PROFILE_V1,
+      schemaVersion: 2,
+    } as unknown as DymodContentCompilerProfileV1;
+
+    expect(() => compileDymodContent(createInput(), {
+      profile: unsupportedProfile,
+    })).toThrow(expect.objectContaining({
+      code: 'CONTENT_COMPILER_PROFILE_UNSUPPORTED',
+    }));
   });
 
   it.each([

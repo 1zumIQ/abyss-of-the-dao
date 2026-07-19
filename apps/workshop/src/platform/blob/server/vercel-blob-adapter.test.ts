@@ -115,6 +115,10 @@ describe('Vercel Blob adapter', () => {
       publicStore: { access: 'public' },
       privateStore: { access: 'private' },
     });
+    expect(publicRead?.metadata).toHaveProperty(
+      'downloadUrl',
+      'https://blob.example/object?download=1',
+    );
     expect(privateRead?.metadata).toHaveProperty('url', 'https://blob.example/object');
     expect(privateRead?.metadata).not.toHaveProperty('downloadUrl');
     await publicRead?.stream.cancel();
@@ -154,7 +158,7 @@ describe('Vercel Blob adapter', () => {
     const platform = createVercelBlobPlatform(config, mocks.operations);
 
     const metadata = await platform.privateStore.head(pathname);
-    await platform.privateStore.delete(pathname);
+    await platform.privateStore.delete(pathname, { ifMatch: 'etag' });
 
     expect(metadata).toMatchObject({
       size: 3,
@@ -168,6 +172,7 @@ describe('Vercel Blob adapter', () => {
     expect(mocks.del).toHaveBeenCalledWith(pathname, {
       token: 'private-token',
       abortSignal: expect.any(AbortSignal),
+      ifMatch: 'etag',
     });
   });
 

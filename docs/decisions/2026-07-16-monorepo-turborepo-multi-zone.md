@@ -69,6 +69,10 @@ Scripts 拥有：
 
 Workshop 使用 `assetPrefix: '/workshop-static'`，Scripts 使用 `assetPrefix: '/scripts-static'`。Wiki 不设置 `assetPrefix`。各 app 的真实 route 文件包含业务前缀，不使用 `basePath` 隐式改写路由。
 
+Workshop 启用 Workflow SDK 后允许在其独立 upstream 内生成
+`/.well-known/workflow/**` 框架内部执行入口。该路径不加入 Wiki rewrite，不属于公开 Multi-Zone API；关闭的 Workshop 构建不得应用 Workflow Next 插件或生成该入口。生成的
+`src/app/.well-known/workflow/**` 仅作为 Turbo 缓存的构建输出存在，不进入版本控制；关闭构建先清除可能由缓存或启用构建遗留的生成目录，避免陈旧内部路由继续被 Next 发现。
+
 跨 zone 导航使用普通 `<a>`，同一 zone 内才使用 Next.js `<Link>`。共享 UI 不判断 zone，也不硬编码 Next router；app adapter 负责选择链接实现。
 
 ### 4. Zone 默认关闭

@@ -49,7 +49,7 @@ function projectEntry(
 }
 
 /**
- * Restores the exact authoring surface of an immutable rejected submission.
+ * Restores the exact authoring surface of immutable submission content.
  *
  * Frozen validation evidence is deliberately narrowed back to the source
  * identity the Draft owns. Assets omitted from the immutable submission are
@@ -57,7 +57,7 @@ function projectEntry(
  * revision. Both boundaries are parsed through strict V1 Zod schemas, so an
  * unknown version or additive field fails closed before any Draft is emitted.
  */
-export function projectRejectedSubmissionToAuthoringDraft(
+export function projectSubmissionContentToAuthoringDraft(
   submissionEnvelope: unknown,
 ): AuthoringDraftDataV1 {
   const submission = submissionContentEnvelopeSchemaV1.parse(submissionEnvelope).data;
@@ -94,4 +94,11 @@ export function projectRejectedSubmissionToAuthoringDraft(
   };
 
   return authoringDraftDataSchemaV1.parse(candidate);
+}
+
+/** Rejected revisions intentionally share the same immutable-content projection as next versions. */
+export function projectRejectedSubmissionToAuthoringDraft(
+  submissionEnvelope: unknown,
+): AuthoringDraftDataV1 {
+  return projectSubmissionContentToAuthoringDraft(submissionEnvelope);
 }

@@ -62,6 +62,7 @@ function serviceWith(
   return {
     createMod: unused,
     createDlc: unused,
+    createNextVersionDraft: unused,
     getDraft: unused,
     listPackages: unused,
     saveDraft: unused,
@@ -103,7 +104,7 @@ describe('Workshop draft asset HTTP handlers', () => {
     });
   });
 
-  it('binds a strict versioned PATCH command to both URL identifiers', async () => {
+  it('binds a versioned PATCH command to both URL identifiers', async () => {
     const renameAsset = jest.fn<WorkshopAuthoringRequestService['renameAsset']>(
       async () => renamed,
     );
@@ -146,7 +147,7 @@ describe('Workshop draft asset HTTP handlers', () => {
     expect(renameAsset).toHaveBeenCalledTimes(1);
   });
 
-  it('binds a strict versioned DELETE command and returns a versioned result', async () => {
+  it('binds a versioned DELETE command and returns a versioned result', async () => {
     const deleteAsset = jest.fn<WorkshopAuthoringRequestService['deleteAsset']>(
       async () => deleted,
     );
@@ -170,7 +171,7 @@ describe('Workshop draft asset HTTP handlers', () => {
     expect(deleteAsset).toHaveBeenCalledWith(request, command, environment);
   });
 
-  it('rejects query parameters, invalid params, unknown fields, and oversized bodies', async () => {
+  it('rejects invalid transport input and strips additive body fields', async () => {
     const renameAsset = jest.fn<WorkshopAuthoringRequestService['renameAsset']>(
       async () => renamed,
     );
@@ -217,9 +218,14 @@ describe('Workshop draft asset HTTP handlers', () => {
     expect(rejectedParams.status).toBe(404);
     expect(rejectedParams.headers.get('cache-control')).toBe('private, no-store');
     await expect(rejectedParams.text()).resolves.not.toContain('private routing detail');
-    expect(unknownBodyField.status).toBe(400);
+    expect(unknownBodyField.status).toBe(200);
     expect(oversized.status).toBe(413);
-    expect(renameAsset).not.toHaveBeenCalled();
+    expect(renameAsset).toHaveBeenCalledTimes(1);
+    expect(renameAsset).toHaveBeenCalledWith(
+      expect.any(Request),
+      command,
+      environment,
+    );
   });
 
   it.each([

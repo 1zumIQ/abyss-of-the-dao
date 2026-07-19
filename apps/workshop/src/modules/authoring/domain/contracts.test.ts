@@ -2,6 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 
 import { createBlankAuthoringDraft } from './blank-draft';
 import {
+  createNextVersionDraftCommandSchemaV1,
   createPackageDraftCommandSchemaV1,
   deleteUnpublishedPackageCommandSchemaV1,
   saveAuthoringDraftCommandSchemaV1,
@@ -25,26 +26,30 @@ describe('authoring command contracts', () => {
     }
   });
 
-  it('accepts only author-owned fields at the create boundary', () => {
+  it('keeps only author-owned fields at the create boundary', () => {
     expect(createPackageDraftCommandSchemaV1.safeParse({
       schemaVersion: 1,
       data: { displayName: 'Snow', slug: 'snow' },
     }).success).toBe(true);
-    expect(createPackageDraftCommandSchemaV1.safeParse({
+    expect(createPackageDraftCommandSchemaV1.parse({
       schemaVersion: 1,
+      additiveEnvelopeField: true,
       data: {
         displayName: 'Snow',
         slug: 'snow',
         ownerProfileId: draftId,
       },
-    }).success).toBe(false);
+    })).toEqual({
+      schemaVersion: 1,
+      data: { displayName: 'Snow', slug: 'snow' },
+    });
     expect(createPackageDraftCommandSchemaV1.safeParse({
       schemaVersion: 2,
       data: { displayName: 'Snow', slug: 'snow' },
     }).success).toBe(false);
   });
 
-  it('requires revision CAS and a strict current Draft envelope', () => {
+  it('requires revision CAS and the current Draft envelope', () => {
     const draft = createBlankAuthoringDraft('Snow');
     expect(saveAuthoringDraftCommandSchemaV1.safeParse({
       schemaVersion: 1,
@@ -54,7 +59,7 @@ describe('authoring command contracts', () => {
       schemaVersion: 1,
       data: { draftId, expectedRevision: -1, draft },
     }).success).toBe(false);
-    expect(saveAuthoringDraftCommandSchemaV1.safeParse({
+    expect(saveAuthoringDraftCommandSchemaV1.parse({
       schemaVersion: 1,
       data: {
         draftId,
@@ -62,17 +67,45 @@ describe('authoring command contracts', () => {
         updatedByProfileId: draftId,
         draft,
       },
-    }).success).toBe(false);
+    })).toEqual({
+      schemaVersion: 1,
+      data: { draftId, expectedRevision: 0, draft },
+    });
   });
 
-  it('uses a versioned strict hard-delete command', () => {
+  it('uses a versioned hard-delete command', () => {
     expect(deleteUnpublishedPackageCommandSchemaV1.safeParse({
       schemaVersion: 1,
       data: { packageRecordId: draftId },
     }).success).toBe(true);
-    expect(deleteUnpublishedPackageCommandSchemaV1.safeParse({
+    expect(deleteUnpublishedPackageCommandSchemaV1.parse({
       schemaVersion: 1,
       data: { packageRecordId: draftId, actorProfileId: draftId },
+    })).toEqual({
+      schemaVersion: 1,
+      data: { packageRecordId: draftId },
+    });
+  });
+
+  it('lets the server select next-version lineage from only a package identity', () => {
+    expect(createNextVersionDraftCommandSchemaV1.safeParse({
+      schemaVersion: 1,
+      data: { packageRecordId: draftId },
+    }).success).toBe(true);
+    expect(createNextVersionDraftCommandSchemaV1.parse({
+      schemaVersion: 1,
+      additiveEnvelopeField: true,
+      data: {
+        packageRecordId: draftId,
+        baseReleaseId: '01890d57-02d8-7cc1-98a1-123456789abd',
+      },
+    })).toEqual({
+      schemaVersion: 1,
+      data: { packageRecordId: draftId },
+    });
+    expect(createNextVersionDraftCommandSchemaV1.safeParse({
+      schemaVersion: 2,
+      data: { packageRecordId: draftId },
     }).success).toBe(false);
   });
 });

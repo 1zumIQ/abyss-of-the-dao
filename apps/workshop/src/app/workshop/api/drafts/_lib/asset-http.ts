@@ -35,20 +35,20 @@ const workshopDraftAssetHttpErrorCodeSchema = z.union([
 export const workshopRenamedDraftAssetHttpResponseSchemaV1 = createEnvelopeSchema(
   WORKSHOP_DRAFT_ASSET_HTTP_SCHEMA_VERSION,
   renamedDraftAssetSchemaV1,
-).strict();
+);
 
 export const workshopDeletedDraftAssetHttpResponseSchemaV1 = createEnvelopeSchema(
   WORKSHOP_DRAFT_ASSET_HTTP_SCHEMA_VERSION,
   deletedDraftAssetSchemaV1,
-).strict();
+);
 
 export const workshopDraftAssetHttpErrorSchemaV1 = createEnvelopeSchema(
   WORKSHOP_DRAFT_ASSET_HTTP_SCHEMA_VERSION,
-  z.strictObject({
+  z.object({
     code: workshopDraftAssetHttpErrorCodeSchema,
     message: z.string().min(1).max(256),
   }),
-).strict();
+);
 
 export type WorkshopDraftAssetHttpErrorCode = z.infer<
   typeof workshopDraftAssetHttpErrorCodeSchema
@@ -70,6 +70,9 @@ const authoringMessages: Readonly<Record<WorkshopAuthoringErrorCode, string>> = 
   ASSET_REFERENCE_PARSE_FAILED: 'The Workshop draft asset references could not be updated safely',
   MUTABLE_DRAFT_QUOTA_EXCEEDED: 'The Workshop mutable draft quota would be exceeded',
   PACKAGE_NOT_FOUND: 'The requested Workshop package does not exist',
+  PACKAGE_RELEASE_NOT_FOUND: 'The Workshop package has no published release',
+  PACKAGE_RELEASE_DATA_INVALID: 'The Workshop release data is temporarily unavailable',
+  PACKAGE_WORKFLOW_ACTIVE: 'The Workshop package already has an active version workflow',
   PACKAGE_ALREADY_PUBLISHED: 'A published Workshop package cannot be changed this way',
   PACKAGE_SLUG_CONFLICT: 'The Workshop package slug is already in use',
   PROFILE_USAGE_NOT_FOUND: 'The Workshop publisher usage data is temporarily unavailable',
@@ -91,6 +94,9 @@ const authoringStatuses: Readonly<Record<WorkshopAuthoringErrorCode, number>> = 
   ASSET_REFERENCE_PARSE_FAILED: 422,
   MUTABLE_DRAFT_QUOTA_EXCEEDED: 413,
   PACKAGE_NOT_FOUND: 404,
+  PACKAGE_RELEASE_NOT_FOUND: 409,
+  PACKAGE_RELEASE_DATA_INVALID: 503,
+  PACKAGE_WORKFLOW_ACTIVE: 409,
   PACKAGE_ALREADY_PUBLISHED: 409,
   PACKAGE_SLUG_CONFLICT: 409,
   PROFILE_USAGE_NOT_FOUND: 503,

@@ -50,6 +50,13 @@
       "when": 1784396884542,
       "tag": "20260718174804_workshop_review_claim_lineage",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1784429942697,
+      "tag": "20260719025902_workshop_durable_publication",
+      "breakpoints": true
     }
   ]
 }

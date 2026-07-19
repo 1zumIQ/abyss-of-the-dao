@@ -46,6 +46,20 @@ function persistenceWith(
           revision: 0 as const,
         },
       })),
+    createNextVersionDraft: jest.fn<
+      WorkshopAuthoringPersistence<typeof transaction>['createNextVersionDraft']
+    >(async (_transaction, record) => ({
+      ok: true as const,
+      value: {
+        packageRecordId: record.packageRecordId,
+        packageId: `mod:${record.actor.publisherId}.snow`,
+        workItemId: record.workItemId,
+        draftId: record.draftId,
+        revision: 0 as const,
+        baseReleaseId: '01890d57-02d8-7cc1-98a1-123456789ab9',
+        baseVersion: '1.2.3',
+      },
+    })),
     getDraft: jest.fn<WorkshopAuthoringPersistence<typeof transaction>['getDraft']>(
       async () => ({ ok: false as const, code: 'DRAFT_NOT_FOUND' as const }),
     ),
@@ -89,6 +103,7 @@ function persistenceWith(
           packageRecordId: record.packageRecordId,
           releasedSlug: true,
           reclaimedDraftBytes: 128,
+          cleanupBatchIds: [],
         },
       })),
     ...overrides,
@@ -142,6 +157,79 @@ describe('Workshop authoring service', () => {
     });
   });
 
+  it('creates a next-version Draft from a server-selected release lineage', async () => {
+    const createNextVersionDraft = jest.fn<
+      WorkshopAuthoringPersistence<typeof transaction>['createNextVersionDraft']
+    >(async (_transaction, record) => ({
+      ok: true,
+      value: {
+        packageRecordId: record.packageRecordId,
+        packageId: `mod:${actor.publisherId}.snow`,
+        workItemId: record.workItemId,
+        draftId: record.draftId,
+        revision: 0,
+        baseReleaseId: '01890d57-02d8-7cc1-98a1-123456789ab9',
+        baseVersion: '1.2.3',
+      },
+    }));
+    const generateId = jest.fn<() => string>()
+      .mockReturnValueOnce(ids[1])
+      .mockReturnValueOnce(ids[2]);
+    const service = createWorkshopAuthoringService(
+      persistenceWith({ createNextVersionDraft }),
+      generateId,
+    );
+
+    await expect(service.createNextVersionDraft(actor, transaction, {
+      schemaVersion: 1,
+      data: { packageRecordId: ids[0] },
+    })).resolves.toMatchObject({
+      packageRecordId: ids[0],
+      workItemId: ids[1],
+      draftId: ids[2],
+      baseVersion: '1.2.3',
+    });
+    expect(createNextVersionDraft).toHaveBeenCalledWith(transaction, {
+      actor,
+      packageRecordId: ids[0],
+      workItemId: ids[1],
+      draftId: ids[2],
+    });
+  });
+
+  it('allows current admins through the DLC next-version capability gate', async () => {
+    const createNextVersionDraft = jest.fn<
+      WorkshopAuthoringPersistence<typeof transaction>['createNextVersionDraft']
+    >(async (_transaction, record) => ({
+      ok: true,
+      value: {
+        packageRecordId: record.packageRecordId,
+        packageId: 'dlc:daoyuan.snow',
+        workItemId: record.workItemId,
+        draftId: record.draftId,
+        revision: 0,
+        baseReleaseId: '01890d57-02d8-7cc1-98a1-123456789ab9',
+        baseVersion: '1.2.3',
+      },
+    }));
+    const generateId = jest.fn<() => string>()
+      .mockReturnValueOnce(ids[1])
+      .mockReturnValueOnce(ids[2]);
+    const service = createWorkshopAuthoringService(
+      persistenceWith({ createNextVersionDraft }),
+      generateId,
+    );
+
+    await expect(service.createNextVersionDraft(admin, transaction, {
+      schemaVersion: 1,
+      data: { packageRecordId: ids[0] },
+    })).resolves.toMatchObject({ packageId: 'dlc:daoyuan.snow' });
+    expect(createNextVersionDraft).toHaveBeenCalledWith(
+      transaction,
+      expect.objectContaining({ actor: admin }),
+    );
+  });
+
   it('maps stable persistence failures without exposing database errors', async () => {
     const persistence = persistenceWith({
       saveDraft: jest.fn(async () => ({
@@ -175,7 +263,38 @@ describe('Workshop authoring service', () => {
     } satisfies Partial<WorkshopAuthoringError>);
   });
 
-  it('rejects unknown actor-owned fields before persistence', async () => {
+  it('prepares a durable cleanup handoff identity before hard-deleting a package', async () => {
+    const deleteUnpublishedPackage = jest.fn<
+      WorkshopAuthoringPersistence<typeof transaction>['deleteUnpublishedPackage']
+    >(async (_transaction, record) => ({
+      ok: true,
+      value: {
+        packageRecordId: record.packageRecordId,
+        releasedSlug: true,
+        reclaimedDraftBytes: 256,
+        cleanupBatchIds: [record.cleanupBatchId],
+      },
+    }));
+    const service = createWorkshopAuthoringService(
+      persistenceWith({ deleteUnpublishedPackage }),
+      () => ids[1],
+      () => ids[2],
+      () => new Date('2026-07-19T01:00:00.000Z'),
+    );
+
+    await expect(service.deleteUnpublishedPackage(actor, transaction, {
+      schemaVersion: 1,
+      data: { packageRecordId: ids[0] },
+    })).resolves.toMatchObject({ cleanupBatchIds: [ids[1]] });
+    expect(deleteUnpublishedPackage).toHaveBeenCalledWith(transaction, {
+      actor,
+      packageRecordId: ids[0],
+      cleanupBatchId: ids[1],
+      requestedAt: '2026-07-19T01:00:00.000Z',
+    });
+  });
+
+  it('strips unknown actor-owned fields before persistence', async () => {
     const persistence = persistenceWith();
     const service = createWorkshopAuthoringService(persistence);
 
@@ -184,10 +303,19 @@ describe('Workshop authoring service', () => {
       data: {
         displayName: 'Snow',
         slug: 'snow',
-        publisherId,
+        publisherId: `pub_v1_${'b'.repeat(32)}`,
       },
-    })).rejects.toBeDefined();
-    expect(persistence.createPackageDraft).not.toHaveBeenCalled();
+    })).resolves.toMatchObject({
+      packageId: `mod:${publisherId}.snow`,
+    });
+    expect(persistence.createPackageDraft).toHaveBeenCalledWith(
+      transaction,
+      expect.objectContaining({ actor }),
+    );
+    expect(persistence.createPackageDraft).not.toHaveBeenCalledWith(
+      transaction,
+      expect.objectContaining({ publisherId: expect.anything() }),
+    );
   });
 
   it('creates platform entry identity inside the trusted Draft mutation', async () => {

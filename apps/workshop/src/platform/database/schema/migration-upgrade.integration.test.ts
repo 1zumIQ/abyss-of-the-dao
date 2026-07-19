@@ -19,6 +19,9 @@ const validationMigrationName = '20260718130137_workshop_validation_submissions.
 const reviewMigrationName = '20260718163706_workshop_review_decisions.sql';
 const reviewClaimLineageMigrationName =
   '20260718174804_workshop_review_claim_lineage.sql';
+const publicationMigrationNames = [
+  '20260719025902_workshop_durable_publication.sql',
+] as const;
 
 async function applyMigration(database: PGlite, migrationName: string): Promise<void> {
   const migration = await readFile(resolve(migrationDirectory, migrationName), 'utf8');
@@ -481,6 +484,63 @@ describe('Workshop managed image migration upgrade', () => {
       await applyMigration(database, reviewMigrationName);
       await applyMigration(database, reviewClaimLineageMigrationName);
 
+      const legacyPublicationId = '01890d57-02d8-7cc1-98a1-123456789ae4';
+      const legacyDecisionId = '01890d57-02d8-7cc1-98a1-123456789ae5';
+      const legacyPublicationInput = {
+        schemaVersion: 1,
+        data: {
+          releasePublicationId: legacyPublicationId,
+          approvalDecisionId: legacyDecisionId,
+          submissionId,
+          packageRecordId,
+          workItemId,
+          snapshotId,
+          snapshotHash,
+          validationRunId,
+          rulesetVersion: 'upgrade-v1',
+          rulesetManifestHash,
+          reportHash,
+          contentHash: submissionContentHash,
+          packageId,
+          version: '1.0.0',
+        },
+      };
+      await database.exec('set session_replication_role = replica');
+      try {
+        await database.query(`
+          insert into workshop_release_publications (
+            release_publication_id, approval_decision_id, submission_id,
+            package_record_id, work_item_id, snapshot_id, snapshot_hash,
+            validation_run_id, ruleset_version, ruleset_manifest_hash, report_hash,
+            content_hash, package_id, version, input_envelope, input_hash
+          ) values (
+            $1, $2, $3, $4, $5, $6, $7, $8, 'upgrade-v1', $9, $10,
+            $11, $12, '1.0.0', $13::jsonb, $14
+          )
+        `, [
+          legacyPublicationId,
+          legacyDecisionId,
+          submissionId,
+          packageRecordId,
+          workItemId,
+          snapshotId,
+          snapshotHash,
+          validationRunId,
+          rulesetManifestHash,
+          reportHash,
+          submissionContentHash,
+          packageId,
+          JSON.stringify(legacyPublicationInput),
+          '8'.repeat(64),
+        ]);
+      } finally {
+        await database.exec('set session_replication_role = origin');
+      }
+
+      for (const migrationName of publicationMigrationNames) {
+        await applyMigration(database, migrationName);
+      }
+
       const reviewTables = await database.query<{ table_name: string }>(`
         select table_name
         from information_schema.tables
@@ -548,6 +608,26 @@ describe('Workshop managed image migration upgrade', () => {
         validation_run_id: validationRunId,
         status: 'awaiting_review',
         decision_count: 0,
+      }]);
+      const retainedPublication = await database.query<{
+        release_publication_id: string;
+        status: string;
+        execution_schema_version: number | null;
+        planned_release_id: string | null;
+        input_schema_version: number;
+      }>(`
+        select release_publication_id, status, execution_schema_version,
+               planned_release_id,
+               (input_envelope ->> 'schemaVersion')::int as input_schema_version
+        from workshop_release_publications
+        where release_publication_id = $1
+      `, [legacyPublicationId]);
+      expect(retainedPublication.rows).toEqual([{
+        release_publication_id: legacyPublicationId,
+        status: 'pending',
+        execution_schema_version: null,
+        planned_release_id: null,
+        input_schema_version: 1,
       }]);
     } finally {
       await database.close();

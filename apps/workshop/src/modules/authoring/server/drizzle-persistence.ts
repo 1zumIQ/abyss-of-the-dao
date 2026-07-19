@@ -6,12 +6,14 @@ import {
   loadedAuthoringDraftSchemaV1,
   renameDraftAsset,
   type AuthoringPackageListItem,
+  type CreatedNextVersionDraft,
   type CreatedPackageDraft,
   type DeletedUnpublishedPackage,
   type LoadedAuthoringDraft,
 } from '@/modules/authoring/domain';
 import {
   authoringDraftDataSchemaV1,
+  packageVersionSchema,
   projectDraftEntryPlatformIdentity,
   type AuthoringDraftDataV1,
 } from '@/modules/content/domain';
@@ -20,6 +22,7 @@ import {
   type WorkshopActor,
 } from '@/modules/identity/domain';
 import type {
+  CreateNextVersionDraftRecord,
   CreatePackageDraftRecord,
   DeleteUnpublishedPackageRecord,
   GetAuthoringDraftRecord,
@@ -33,6 +36,9 @@ import type {
 import {
   workshopAuthoringDrafts,
   workshopDraftPrivateImageReferences,
+  workshopPackageReleaseAssets,
+  workshopPackageReleaseAuthoringSnapshots,
+  workshopPackageReleases,
   workshopPackages,
   workshopPackageVersionWorkflows,
   workshopPrivateImageObjects,
@@ -48,10 +54,20 @@ import {
   isNull,
   or,
 } from 'drizzle-orm';
+import semver from 'semver';
+import { v7 as uuidV7 } from 'uuid';
 
-import { decodeAuthoringDraftFromStorage } from './draft-storage';
+import {
+  decodeAuthoringDraftFromStorage,
+  encodeAuthoringDraftForStorage,
+} from './draft-storage';
 import { applyDraftUpdate } from './drizzle-draft-write';
 import { lockWorkshopPackageUsage } from './drizzle-package-usage-lock';
+import {
+  lockPublicationCleanupHandoff,
+  persistPublicationCleanupHandoff,
+} from './drizzle-publication-cleanup';
+import { projectPackageReleaseSnapshotToDraft } from './release-draft';
 
 type AuthoringDraftRow = Readonly<{
   packageRecordId: string;
@@ -193,7 +209,9 @@ function authoringDraftSelection() {
   } as const;
 }
 
-export function createDrizzleAuthoringPersistence(): WorkshopAuthoringPersistence<
+export function createDrizzleAuthoringPersistence(
+  generateCleanupRecordId: () => string = uuidV7,
+): WorkshopAuthoringPersistence<
   WorkshopDatabaseTransaction
 > {
   return Object.freeze({
@@ -269,6 +287,168 @@ export function createDrizzleAuthoringPersistence(): WorkshopAuthoringPersistenc
         if (error instanceof PackageDraftCreationRollback) return failure(error.code);
         throw error;
       }
+    },
+
+    async createNextVersionDraft(
+      transaction: WorkshopDatabaseTransaction,
+      record: CreateNextVersionDraftRecord,
+    ) {
+      return transaction.transaction(async (savepoint) => {
+        /*
+         * Publication finalization and permanent deletion use the package row as
+         * their aggregate mutex. Taking the same lock before reading releases
+         * makes "latest" stable and serializes creation of the sole active work item.
+         */
+        const [lockedPackage] = await savepoint
+          .select({
+            packageRecordId: workshopPackages.packageRecordId,
+            packageId: workshopPackages.packageId,
+            packageType: workshopPackages.type,
+            ownerProfileId: workshopPackages.ownerProfileId,
+            deletedAt: workshopPackages.deletedAt,
+          })
+          .from(workshopPackages)
+          .where(eq(workshopPackages.packageRecordId, record.packageRecordId))
+          .for('update');
+        if (
+          !lockedPackage
+          || !lockedPackage.packageId
+          || lockedPackage.deletedAt !== null
+          || !canAccessPackage(
+            record.actor,
+            lockedPackage.packageType,
+            lockedPackage.ownerProfileId,
+          )
+        ) {
+          return failure('PACKAGE_NOT_FOUND');
+        }
+
+        const [activeWorkflow] = await savepoint
+          .select({ workItemId: workshopPackageVersionWorkflows.workItemId })
+          .from(workshopPackageVersionWorkflows)
+          .where(and(
+            eq(workshopPackageVersionWorkflows.packageRecordId, record.packageRecordId),
+            isNull(workshopPackageVersionWorkflows.completedAt),
+          ))
+          .limit(1);
+        if (activeWorkflow) return failure('PACKAGE_WORKFLOW_ACTIVE');
+
+        const releaseRows = await savepoint
+          .select({
+            releaseId: workshopPackageReleases.releaseId,
+            submissionId: workshopPackageReleases.submissionId,
+            packageId: workshopPackageReleases.packageId,
+            version: workshopPackageReleases.version,
+            environment: workshopPackageReleases.environment,
+            contentHash: workshopPackageReleases.contentHash,
+            authoringSnapshotHash: workshopPackageReleases.authoringSnapshotHash,
+          })
+          .from(workshopPackageReleases)
+          .where(eq(workshopPackageReleases.packageRecordId, record.packageRecordId));
+        if (releaseRows.length === 0) return failure('PACKAGE_RELEASE_NOT_FOUND');
+        if (releaseRows.some(({ version }) => !packageVersionSchema.safeParse(version).success)) {
+          return failure('PACKAGE_RELEASE_DATA_INVALID');
+        }
+        const release = [...releaseRows].sort((left, right) => (
+          semver.rcompare(left.version, right.version)
+        ))[0];
+        if (!release || release.packageId !== lockedPackage.packageId) {
+          return failure('PACKAGE_RELEASE_DATA_INVALID');
+        }
+
+        const [snapshot] = await savepoint
+          .select({
+            releaseId: workshopPackageReleaseAuthoringSnapshots.releaseId,
+            packageRecordId: workshopPackageReleaseAuthoringSnapshots.packageRecordId,
+            sourceSubmissionId: workshopPackageReleaseAuthoringSnapshots.sourceSubmissionId,
+            sourceContentHash: workshopPackageReleaseAuthoringSnapshots.sourceContentHash,
+            snapshotEnvelope: workshopPackageReleaseAuthoringSnapshots.snapshotEnvelope,
+            snapshotHash: workshopPackageReleaseAuthoringSnapshots.snapshotHash,
+          })
+          .from(workshopPackageReleaseAuthoringSnapshots)
+          .where(and(
+            eq(workshopPackageReleaseAuthoringSnapshots.packageRecordId, record.packageRecordId),
+            eq(workshopPackageReleaseAuthoringSnapshots.releaseId, release.releaseId),
+          ))
+          .limit(1);
+        if (!snapshot) return failure('PACKAGE_RELEASE_DATA_INVALID');
+
+        const releaseAssets = await savepoint
+          .select({
+            assetId: workshopPackageReleaseAssets.assetId,
+            label: workshopPackageReleaseAssets.label,
+            virtualPath: workshopPackageReleaseAssets.virtualPath,
+            blobId: workshopPackageReleaseAssets.blobId,
+            sha256: workshopPackageReleaseAssets.sha256,
+            normalizerVersion: workshopPackageReleaseAssets.normalizerVersion,
+            mimeType: workshopPackageReleaseAssets.mimeType,
+            width: workshopPackageReleaseAssets.width,
+            height: workshopPackageReleaseAssets.height,
+            byteLength: workshopPackageReleaseAssets.byteLength,
+          })
+          .from(workshopPackageReleaseAssets)
+          .where(and(
+            eq(workshopPackageReleaseAssets.packageRecordId, record.packageRecordId),
+            eq(workshopPackageReleaseAssets.releaseId, release.releaseId),
+          ));
+        const projectedDraft = projectPackageReleaseSnapshotToDraft({
+          packageRecordId: record.packageRecordId,
+          packageId: lockedPackage.packageId,
+          packageType: lockedPackage.packageType,
+          release,
+          snapshot,
+          assets: releaseAssets,
+        });
+        if (!projectedDraft) return failure('PACKAGE_RELEASE_DATA_INVALID');
+        const encodedDraft = encodeAuthoringDraftForStorage(projectedDraft);
+
+        if (lockedPackage.packageType === 'mod') {
+          const usageByProfile = await lockWorkshopPackageUsage(
+            savepoint,
+            record.packageRecordId,
+            [record.actor.profileId],
+          );
+          const usage = usageByProfile?.get(record.actor.profileId);
+          if (!usage) return failure('PROFILE_USAGE_NOT_FOUND');
+          const mutableDraftBytes = usage.mutableDraftBytes + encodedDraft.payloadBytes;
+          if (mutableDraftBytes > WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES) {
+            return failure('MUTABLE_DRAFT_QUOTA_EXCEEDED');
+          }
+          await savepoint.update(workshopProfileUsage).set({
+            mutableDraftBytes,
+            updatedAt: new Date(),
+          }).where(eq(workshopProfileUsage.profileId, record.actor.profileId));
+        }
+
+        await savepoint.insert(workshopPackageVersionWorkflows).values({
+          workItemId: record.workItemId,
+          packageRecordId: record.packageRecordId,
+          baseReleaseId: release.releaseId,
+          status: 'draft',
+          createdByProfileId: record.actor.profileId,
+        });
+        await savepoint.insert(workshopAuthoringDrafts).values({
+          draftId: record.draftId,
+          workItemId: record.workItemId,
+          revision: 0,
+          contentEnvelope: encodedDraft.envelope,
+          contentHash: encodedDraft.contentHash,
+          payloadBytes: encodedDraft.payloadBytes,
+          createdByProfileId: record.actor.profileId,
+          updatedByProfileId: record.actor.profileId,
+        });
+
+        const value: CreatedNextVersionDraft = {
+          packageRecordId: record.packageRecordId,
+          packageId: lockedPackage.packageId,
+          workItemId: record.workItemId,
+          draftId: record.draftId,
+          revision: 0,
+          baseReleaseId: release.releaseId,
+          baseVersion: release.version,
+        };
+        return { ok: true as const, value };
+      });
     },
 
     async getDraft(
@@ -568,6 +748,11 @@ export function createDrizzleAuthoringPersistence(): WorkshopAuthoringPersistenc
       if (!lockedPackage) return failure('PACKAGE_NOT_FOUND');
       if (lockedPackage.firstPublishedAt !== null) return failure('PACKAGE_ALREADY_PUBLISHED');
 
+      const cleanupHandoff = await lockPublicationCleanupHandoff(
+        transaction,
+        record.packageRecordId,
+      );
+
       const packageUsage = await lockWorkshopPackageUsage(
         transaction,
         record.packageRecordId,
@@ -604,6 +789,18 @@ export function createDrizzleAuthoringPersistence(): WorkshopAuthoringPersistenc
         }).where(eq(workshopProfileUsage.profileId, record.actor.profileId));
       }
 
+      const cleanupBatchIds: string[] = [];
+      if (cleanupHandoff) {
+        await persistPublicationCleanupHandoff(transaction, {
+          handoff: cleanupHandoff,
+          cleanupBatchId: record.cleanupBatchId,
+          packageRecordId: record.packageRecordId,
+          requestedAt: new Date(record.requestedAt),
+          generateCleanupRecordId,
+        });
+        cleanupBatchIds.push(record.cleanupBatchId);
+      }
+
       const [deleted] = await transaction.delete(workshopPackages)
         .where(and(
           eq(workshopPackages.packageRecordId, record.packageRecordId),
@@ -616,6 +813,7 @@ export function createDrizzleAuthoringPersistence(): WorkshopAuthoringPersistenc
         packageRecordId: record.packageRecordId,
         releasedSlug: true,
         reclaimedDraftBytes,
+        cleanupBatchIds,
       };
       return { ok: true as const, value };
     },

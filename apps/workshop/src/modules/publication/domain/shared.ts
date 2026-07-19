@@ -1,0 +1,261 @@
+import {
+  createEnvelopeSchema,
+  createVersionedEnvelopeCodec,
+} from '@daoyuan/schema/versioned-envelope';
+import { z } from 'zod';
+
+import { WORKSHOP_RELEASE_MAX_IMAGE_COUNT } from '@/modules/assets/domain';
+import {
+  dlcPackageSchemaV1,
+  modPackageSchemaV1,
+  normalizedTextSchema,
+  packageVersionSchema,
+  sha256Schema,
+} from '@/modules/content/domain';
+import { dymodTrustDomainSchema } from '@/modules/dymod/domain';
+
+export const PublicationFailureSchemaVersion = 1 as const;
+
+export const packageReleaseIdSchema = z.uuidv7();
+export const publicationBuildIdSchema = z.uuidv7();
+export const publicationAttemptIdSchema = z.uuidv7();
+export const publicationObjectIdSchema = z.uuidv7();
+export const blobCleanupBatchIdSchema = z.uuidv7();
+export const blobCleanupItemIdSchema = z.uuidv7();
+
+export const publicationPackageIdSchema = z.union([
+  dlcPackageSchemaV1.shape.id,
+  modPackageSchemaV1.shape.id,
+]);
+
+export const publicationEnvironmentSchema = dymodTrustDomainSchema;
+export const publicationPublicStoreIdentitySchema = z.enum([
+  'workshop-blob-public',
+  'workshop-preview-blob-public',
+]);
+
+export const PUBLICATION_PUBLIC_STORE_BY_ENVIRONMENT = Object.freeze({
+  production: 'workshop-blob-public',
+  preview: 'workshop-preview-blob-public',
+} as const);
+
+export const publicationStoreSchema = z.literal('public');
+export const releasePublicationStatusSchema = z.enum([
+  'pending',
+  'running',
+  'failed',
+  'succeeded',
+]);
+export const publicationAttemptStatusSchema = releasePublicationStatusSchema;
+
+export const publicationWorkflowRunIdSchema = normalizedTextSchema
+  .min(1)
+  .max(512)
+  .refine((value) => value === value.trim(), 'Workflow run ID must be canonical');
+
+export const publicationEtagSchema = z.string()
+  .min(1)
+  .max(1_024)
+  .regex(/^[\u0021-\u007e]+$/u, 'Blob ETag must contain only visible ASCII');
+
+export const publicationFailureClassificationSchema = z.enum([
+  'workflow_start',
+  'configuration',
+  'source_integrity',
+  'content_build',
+  'artifact_build',
+  'signing',
+  'object_write',
+  'object_verification',
+  'finalization',
+  'publication_terminated',
+  'cleanup',
+  'infrastructure',
+]);
+
+/** Failure kinds an exact registered Workflow run may persist before claim. */
+export const publicationPreClaimExecutionFailureClassificationSchema = z.enum([
+  'configuration',
+  'source_integrity',
+  'infrastructure',
+  'publication_terminated',
+]);
+
+export const publicationFailureCodeSchema = z.string()
+  .min(1)
+  .max(64)
+  .regex(/^[A-Z][A-Z0-9_]*$/u, 'Publication failure codes must be stable identifiers');
+
+/** Raw provider errors, credentials, and internal pathnames never enter this safe record. */
+export const publicationFailureDataSchemaV1 = z.strictObject({
+  code: publicationFailureCodeSchema,
+  classification: publicationFailureClassificationSchema,
+  retryable: z.boolean(),
+  safeMessage: normalizedTextSchema.min(1).max(512),
+});
+
+/** Compatibility name for code that consumes the unwrapped durable failure data. */
+export const publicationFailureSchemaV1 = publicationFailureDataSchemaV1;
+
+export const publicationFailureEnvelopeSchemaV1 = createEnvelopeSchema(
+  PublicationFailureSchemaVersion,
+  publicationFailureDataSchemaV1,
+).strict();
+
+export const publicationFailureCodec = createVersionedEnvelopeCodec({
+  schemaVersion: PublicationFailureSchemaVersion,
+  dataSchema: publicationFailureDataSchemaV1,
+  persistedSchema: publicationFailureEnvelopeSchemaV1,
+  migrate: (persisted) => persisted.data,
+});
+
+export const publicationObjectKindSchema = z.enum(['asset', 'artifact']);
+
+export const PUBLICATION_MAX_ASSET_OBJECTS = WORKSHOP_RELEASE_MAX_IMAGE_COUNT;
+export const PUBLICATION_MAX_OBJECTS = PUBLICATION_MAX_ASSET_OBJECTS + 1;
+export const PUBLICATION_OBJECT_PATHNAME_MAX_BYTES = 512;
+export const PUBLICATION_OBJECT_URL_MAX_BYTES = 2_048;
+
+const utf8Encoder = new TextEncoder();
+const uuidV7Pattern = '[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
+const releaseVersionPattern = '(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)';
+const releaseObjectPathnamePattern = new RegExp(
+  `^packages/${uuidV7Pattern}/releases/${releaseVersionPattern}/(?:artifact\\.dymod|assets/[0-9a-f]{64}\\.webp)$`,
+  'u',
+);
+
+export const publicationObjectPathnameSchema = z.string()
+  .regex(releaseObjectPathnamePattern)
+  .refine(
+    (value) => utf8Encoder.encode(value).byteLength <= PUBLICATION_OBJECT_PATHNAME_MAX_BYTES,
+    `Publication object pathname must not exceed ${PUBLICATION_OBJECT_PATHNAME_MAX_BYTES} UTF-8 bytes`,
+  );
+
+function isCanonicalHttpsOrigin(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'https:'
+      && parsed.username === ''
+      && parsed.password === ''
+      && parsed.origin === value;
+  } catch {
+    return false;
+  }
+}
+
+function isCanonicalObjectUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'https:'
+      && parsed.username === ''
+      && parsed.password === ''
+      && parsed.search === ''
+      && parsed.hash === ''
+      && parsed.toString() === value;
+  } catch {
+    return false;
+  }
+}
+
+function isCanonicalDownloadUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'https:'
+      && parsed.username === ''
+      && parsed.password === ''
+      && parsed.hash === ''
+      && parsed.search !== ''
+      && parsed.toString() === value;
+  } catch {
+    return false;
+  }
+}
+
+export const publicationPublicOriginSchema = z.url()
+  .max(PUBLICATION_OBJECT_URL_MAX_BYTES)
+  .refine(isCanonicalHttpsOrigin, 'Public Blob origin must be a canonical HTTPS origin');
+
+export const publicationObjectUrlSchema = z.url()
+  .max(PUBLICATION_OBJECT_URL_MAX_BYTES)
+  .refine(
+    isCanonicalObjectUrl,
+    'Publication object URL must be canonical HTTPS without credentials, query, or fragment',
+  );
+
+export const publicationObjectDownloadUrlSchema = z.url()
+  .max(PUBLICATION_OBJECT_URL_MAX_BYTES)
+  .refine(
+    isCanonicalDownloadUrl,
+    'Publication download URL must be canonical HTTPS with provider download parameters',
+  );
+
+/** Provider query semantics stay owned by @vercel/blob; domain binds only object identity. */
+export function publicationDownloadUrlMatchesObjectUrl(
+  url: string,
+  downloadUrl: string,
+): boolean {
+  const parsedUrl = new URL(publicationObjectUrlSchema.parse(url));
+  const parsedDownloadUrl = new URL(publicationObjectDownloadUrlSchema.parse(downloadUrl));
+  return parsedDownloadUrl.origin === parsedUrl.origin
+    && parsedDownloadUrl.pathname === parsedUrl.pathname;
+}
+
+export function releaseObjectPrefix(
+  packageRecordId: string,
+  version: string,
+): string {
+  const parsedPackageRecordId = z.uuidv7().parse(packageRecordId);
+  const parsedVersion = packageVersionSchema.parse(version);
+  return `packages/${parsedPackageRecordId}/releases/${parsedVersion}`;
+}
+
+export function releaseArtifactPathname(
+  packageRecordId: string,
+  version: string,
+): string {
+  return publicationObjectPathnameSchema.parse(
+    `${releaseObjectPrefix(packageRecordId, version)}/artifact.dymod`,
+  );
+}
+
+export function releaseAssetPathname(
+  packageRecordId: string,
+  version: string,
+  sha256: string,
+): string {
+  return publicationObjectPathnameSchema.parse(
+    `${releaseObjectPrefix(packageRecordId, version)}/assets/${sha256Schema.parse(sha256)}.webp`,
+  );
+}
+
+export function publicationObjectUrl(origin: string, pathname: string): string {
+  const parsedOrigin = publicationPublicOriginSchema.parse(origin);
+  const parsedPathname = publicationObjectPathnameSchema.parse(pathname);
+  return publicationObjectUrlSchema.parse(`${parsedOrigin}/${parsedPathname}`);
+}
+
+export function publicStoreIdentityForEnvironment(
+  environment: z.infer<typeof publicationEnvironmentSchema>,
+): z.infer<typeof publicationPublicStoreIdentitySchema> {
+  return PUBLICATION_PUBLIC_STORE_BY_ENVIRONMENT[environment];
+}
+
+export const publicationObjectOwnerSchemaV1 = z.strictObject({
+  packageRecordId: z.uuidv7(),
+  packageId: publicationPackageIdSchema,
+  version: packageVersionSchema,
+});
+
+export type PackageReleaseId = z.infer<typeof packageReleaseIdSchema>;
+export type PublicationBuildId = z.infer<typeof publicationBuildIdSchema>;
+export type PublicationAttemptId = z.infer<typeof publicationAttemptIdSchema>;
+export type PublicationObjectId = z.infer<typeof publicationObjectIdSchema>;
+export type BlobCleanupBatchId = z.infer<typeof blobCleanupBatchIdSchema>;
+export type BlobCleanupItemId = z.infer<typeof blobCleanupItemIdSchema>;
+export type PublicationEnvironment = z.infer<typeof publicationEnvironmentSchema>;
+export type PublicationPublicStoreIdentity = z.infer<
+  typeof publicationPublicStoreIdentitySchema
+>;
+export type PublicationFailureV1 = z.infer<typeof publicationFailureDataSchemaV1>;
+export type ReleasePublicationStatus = z.infer<typeof releasePublicationStatusSchema>;
+export type PublicationAttemptStatus = z.infer<typeof publicationAttemptStatusSchema>;

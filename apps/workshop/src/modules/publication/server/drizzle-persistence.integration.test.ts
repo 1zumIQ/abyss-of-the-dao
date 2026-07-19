@@ -1,0 +1,789 @@
+import { createHash, generateKeyPairSync } from 'node:crypto';
+
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
+import { getDownloadUrl } from '@vercel/blob';
+
+import {
+  authoringDraftCodec,
+  authoringDraftDataSchemaV1,
+} from '@/modules/content/domain';
+import {
+  createEd25519DymodManifestSigner,
+  createEd25519DymodManifestVerifier,
+} from '@/modules/dymod/server';
+import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import {
+  PUBLICATION_BUILD_PROFILE_V1,
+  frozenPublicationPlanDataSchemaV2,
+  publicationBuildPlanCodec,
+} from '@/modules/publication/domain';
+import {
+  trustedCatalogSnapshotCodec,
+  trustedCatalogSnapshotDataSchemaV1,
+} from '@/modules/resolution/domain';
+import { reviewDecisionDetailsCodec } from '@/modules/review/domain';
+import {
+  projectValidationSnapshotToSubmissionContent,
+  submissionContentCodec,
+  validationSnapshotCodec,
+  validationSnapshotDataSchemaV1,
+} from '@/modules/validation/domain';
+import {
+  type PutWorkshopBlobInput,
+  type WorkshopBlobMetadata,
+  type WorkshopBlobPlatformPort,
+  type WorkshopBlobStorePort,
+} from '@/platform/blob';
+import {
+  createWorkshopPGliteTestDatabase,
+  type WorkshopPGliteTestDatabase,
+} from '#test/pglite-database';
+
+import { createDrizzleWorkshopPublicationPersistence } from './drizzle-persistence';
+import { createWorkshopPublicationService } from './service';
+
+const ids = {
+  profile: '019b1022-8a8e-7a86-96e8-3d458ac38101',
+  packageRecord: '019b1022-8a8e-7a86-96e8-3d458ac38102',
+  workItem: '019b1022-8a8e-7a86-96e8-3d458ac38103',
+  draft: '019b1022-8a8e-7a86-96e8-3d458ac38104',
+  snapshot: '019b1022-8a8e-7a86-96e8-3d458ac38105',
+  submission: '019b1022-8a8e-7a86-96e8-3d458ac38106',
+  validationRun: '019b1022-8a8e-7a86-96e8-3d458ac38107',
+  decision: '019b1022-8a8e-7a86-96e8-3d458ac38108',
+  decisionAudit: '019b1022-8a8e-7a86-96e8-3d458ac38109',
+  publication: '019b1022-8a8e-7a86-96e8-3d458ac3810a',
+  initialAttempt: '019b1022-8a8e-7a86-96e8-3d458ac3810b',
+  retryAttempt: '019b1022-8a8e-7a86-96e8-3d458ac3810c',
+  plannedRelease: '019b1022-8a8e-7a86-96e8-3d458ac3810d',
+  entry: '019b1022-8a8e-7a86-96e8-3d458ac3810e',
+  artifactObject: '019b1022-8a8e-7a86-96e8-3d458ac3810f',
+  build: '019b1022-8a8e-7a86-96e8-3d458ac38110',
+} as const;
+
+const publisherId = `pub_v1_${'a'.repeat(32)}`;
+const packageId = `mod:${publisherId}.snow`;
+const entryId = `entry_${ids.entry}`;
+const signingKeyId = 'publication-integration-key-v1';
+const publicOrigin = 'https://workshop-preview.public.blob.example.test';
+const rulesetVersion = 'publication-integration-v1';
+const rulesetManifestHash = '8'.repeat(64);
+const reportHash = '9'.repeat(64);
+
+function canonicalHash(value: unknown): string {
+  return createHash('sha256')
+    .update(requireCanonicalJson(value), 'utf8')
+    .digest('hex');
+}
+
+function canonicalBytes(value: unknown): number {
+  return Buffer.byteLength(requireCanonicalJson(value), 'utf8');
+}
+
+function worldbook() {
+  return {
+    id: 7,
+    keys: [],
+    secondary_keys: [],
+    comment: 'Snow',
+    content: 'Snow falls over DaoYuan.',
+    constant: false,
+    selective: false,
+    insertion_order: 100,
+    enabled: true,
+    position: 'before_char' as const,
+    use_regex: true as const,
+    extensions: {
+      position: 0,
+      exclude_recursion: false,
+      display_index: 0,
+      probability: 100,
+      useProbability: true,
+      depth: 4,
+      selectiveLogic: 0,
+      outlet_name: '',
+      group: '',
+      group_override: false,
+      group_weight: 100,
+      prevent_recursion: false,
+      delay_until_recursion: false,
+      scan_depth: null,
+      match_whole_words: null,
+      use_group_scoring: false,
+      case_sensitive: null,
+      automation_id: '',
+      role: 0,
+      vectorized: false,
+      sticky: null,
+      cooldown: null,
+      delay: null,
+      match_persona_description: false,
+      match_character_description: false,
+      match_character_personality: false,
+      match_character_depth_prompt: false,
+      match_scenario: false,
+      match_creator_notes: false,
+      triggers: [],
+      ignore_budget: false,
+    },
+  };
+}
+
+const draft = authoringDraftDataSchemaV1.parse({
+  version: '1.0.0',
+  displayName: 'Snow',
+  summary: 'A publication integration fixture.',
+  dependencies: { 'daoyuan.core': '^5.2.0' },
+  conflicts: {},
+  entries: { [entryId]: { type: 'worldbook', content: worldbook() } },
+  ordering: { worldbookOrder: [entryId], regexOrder: [], styleOrder: [] },
+  readme: null,
+  styles: {},
+  assets: {},
+});
+const draftEnvelope = authoringDraftCodec.encode(draft);
+
+function catalog(cardManifestHash: string) {
+  return trustedCatalogSnapshotDataSchemaV1.parse({
+    cardManifests: [{
+      coreVersion: '5.2.0',
+      cardManifestHash,
+      components: [{
+        id: 'daoyuan.core',
+        required: true,
+        dependencies: {},
+        conflicts: {},
+        entries: [],
+      }],
+    }],
+    packages: [],
+  });
+}
+
+const validationCatalog = catalog(`sha256:${'a'.repeat(64)}`);
+const approvalCatalog = catalog(`sha256:${'b'.repeat(64)}`);
+const validationCatalogEnvelope = trustedCatalogSnapshotCodec.encode(validationCatalog);
+const approvalCatalogEnvelope = trustedCatalogSnapshotCodec.encode(approvalCatalog);
+const snapshotData = validationSnapshotDataSchemaV1.parse({
+  packageRecordId: ids.packageRecord,
+  packageId,
+  packageType: 'mod',
+  workItemId: ids.workItem,
+  draftId: ids.draft,
+  revision: 0,
+  sourceDraftHash: canonicalHash(draftEnvelope),
+  baseRelease: null,
+  draft: draftEnvelope,
+  assetSources: {},
+  catalogHash: canonicalHash(validationCatalogEnvelope),
+  trustedCatalog: validationCatalogEnvelope,
+});
+const snapshotEnvelope = validationSnapshotCodec.encode(snapshotData);
+const snapshotHash = canonicalHash(snapshotEnvelope);
+const projectedContent = projectValidationSnapshotToSubmissionContent(snapshotData);
+if (!projectedContent.success) throw new TypeError('Publication fixture content is invalid');
+const submissionEnvelope = submissionContentCodec.encode(projectedContent.data);
+const contentHash = canonicalHash(submissionEnvelope);
+const sourceLineage = {
+  releasePublicationId: ids.publication,
+  approvalDecisionId: ids.decision,
+  submissionId: ids.submission,
+  packageRecordId: ids.packageRecord,
+  workItemId: ids.workItem,
+  snapshotId: ids.snapshot,
+  snapshotHash,
+  validationRunId: ids.validationRun,
+  rulesetVersion,
+  rulesetManifestHash,
+  reportHash,
+  contentHash,
+  packageId,
+  version: draft.version,
+  baseReleaseId: null,
+} as const;
+const buildPlan = frozenPublicationPlanDataSchemaV2.parse({
+  configuration: 'configured',
+  plannedReleaseId: ids.plannedRelease,
+  sourceLineage,
+  environment: 'preview',
+  trustDomain: 'preview',
+  keyId: signingKeyId,
+  buildProfile: PUBLICATION_BUILD_PROFILE_V1,
+  publicStoreIdentity: 'workshop-preview-blob-public',
+  publicOrigin,
+  approvalCatalog: approvalCatalogEnvelope,
+  approvalCatalogHash: canonicalHash(approvalCatalogEnvelope),
+  frozenAt: '2026-07-19T00:00:00.000Z',
+});
+const buildPlanEnvelope = publicationBuildPlanCodec.encode(buildPlan);
+const buildPlanHash = canonicalHash(buildPlanEnvelope);
+const decisionEnvelope = reviewDecisionDetailsCodec.encode({
+  outcome: 'approved',
+  note: 'Publication integration approval.',
+});
+
+type StoredObject = Readonly<{
+  bytes: Buffer;
+  metadata: WorkshopBlobMetadata<'public'>;
+}>;
+
+function stream(bytes: Uint8Array): ReadableStream<Uint8Array> {
+  return new ReadableStream({
+    start(controller) {
+      controller.enqueue(Uint8Array.from(bytes));
+      controller.close();
+    },
+  });
+}
+
+function bodyBytes(input: PutWorkshopBlobInput['body']): Buffer {
+  if (typeof input === 'string') return Buffer.from(input, 'utf8');
+  if (Buffer.isBuffer(input)) return Buffer.from(input);
+  if (input instanceof ArrayBuffer) return Buffer.from(input);
+  throw new TypeError('Unexpected publication test Blob body');
+}
+
+function createBlobPlatform(): WorkshopBlobPlatformPort {
+  const objects = new Map<string, StoredObject>();
+  const publicStore: WorkshopBlobStorePort<'public'> = Object.freeze({
+    access: 'public',
+    async get(pathname) {
+      const object = objects.get(pathname);
+      return object ? { stream: stream(object.bytes), metadata: object.metadata } : null;
+    },
+    async head(pathname) {
+      return objects.get(pathname)?.metadata ?? null;
+    },
+    async put(input) {
+      const bytes = bodyBytes(input.body);
+      const url = `${publicOrigin}/${input.pathname}`;
+      const metadata = Object.freeze({
+        pathname: input.pathname,
+        url,
+        downloadUrl: getDownloadUrl(url),
+        contentType: input.contentType,
+        contentDisposition: 'attachment',
+        cacheControl: `public, max-age=${input.cacheControlMaxAge}`,
+        etag: `etag-${createHash('sha256').update(bytes).digest('hex').slice(0, 16)}`,
+        size: bytes.byteLength,
+        uploadedAt: new Date(),
+      }) satisfies WorkshopBlobMetadata<'public'>;
+      objects.set(input.pathname, Object.freeze({ bytes, metadata }));
+      return Object.freeze({
+        pathname: input.pathname,
+        url,
+        downloadUrl: metadata.downloadUrl,
+        contentType: input.contentType,
+        contentDisposition: metadata.contentDisposition,
+        etag: metadata.etag,
+      });
+    },
+    async delete(pathname, options) {
+      const current = objects.get(pathname);
+      if (current && options?.ifMatch === current.metadata.etag) objects.delete(pathname);
+    },
+  });
+  return Object.freeze({
+    environment: 'preview',
+    publicStore,
+    privateStore: Object.freeze({
+      access: 'private' as const,
+      async get() { return null; },
+      async head() { return null; },
+      async put() { throw new Error('Private publication test writes are disabled'); },
+      async delete() { return undefined; },
+      async handleUpload() { throw new Error('Private publication test uploads are disabled'); },
+    }),
+  });
+}
+
+let testDatabase: WorkshopPGliteTestDatabase;
+
+function inTransaction<Result>(
+  operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
+): Promise<Result> {
+  return testDatabase.execute((database) => database.transaction(operation));
+}
+
+async function seedApprovedPublication(): Promise<void> {
+  const database = testDatabase.database;
+  await database.exec('set session_replication_role = replica');
+  try {
+    await database.query(`
+      insert into workshop_publisher_profiles (
+        profile_id, discord_subject_key, publisher_id,
+        last_known_username, last_known_display_name
+      ) values ($1, $2, $3, 'publisher', 'Publisher')
+    `, [ids.profile, `dsk_v1_${'d'.repeat(64)}`, publisherId]);
+    await database.query(
+      'insert into workshop_profile_usage (profile_id) values ($1)',
+      [ids.profile],
+    );
+    await database.query(`
+      insert into workshop_packages (
+        package_record_id, type, slug, owner_profile_id, publisher_id,
+        created_by_profile_id
+      ) values ($1, 'mod', 'snow', $2, $3, $2)
+    `, [ids.packageRecord, ids.profile, publisherId]);
+    await database.query(`
+      insert into workshop_package_version_workflows (
+        work_item_id, package_record_id, status, created_by_profile_id
+      ) values ($1, $2, 'approved', $3)
+    `, [ids.workItem, ids.packageRecord, ids.profile]);
+    await database.query(`
+      insert into workshop_package_entry_identities (entry_id, package_record_id)
+      values ($1, $2)
+    `, [ids.entry, ids.packageRecord]);
+    await database.query(`
+      insert into workshop_validation_snapshots (
+        snapshot_id, package_record_id, work_item_id, draft_id, revision,
+        source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
+        created_by_profile_id
+      ) values ($1, $2, $3, $4, 0, $5, $6, $7::jsonb, $8, $9)
+    `, [
+      ids.snapshot,
+      ids.packageRecord,
+      ids.workItem,
+      ids.draft,
+      snapshotData.sourceDraftHash,
+      snapshotHash,
+      JSON.stringify(snapshotEnvelope),
+      canonicalBytes(snapshotEnvelope),
+      ids.profile,
+    ]);
+    await database.query(`
+      insert into workshop_submissions (
+        submission_id, package_record_id, package_id, work_item_id, draft_id,
+        revision, snapshot_id, snapshot_hash, validation_run_id, ruleset_version,
+        ruleset_manifest_hash, report_hash, content_envelope, content_hash,
+        payload_bytes, version, submitted_by_profile_id
+      ) values (
+        $1, $2, $3, $4, $5, 0, $6, $7, $8, $9, $10, $11,
+        $12::jsonb, $13, $14, $15, $16
+      )
+    `, [
+      ids.submission,
+      ids.packageRecord,
+      packageId,
+      ids.workItem,
+      ids.draft,
+      ids.snapshot,
+      snapshotHash,
+      ids.validationRun,
+      rulesetVersion,
+      rulesetManifestHash,
+      reportHash,
+      JSON.stringify(submissionEnvelope),
+      contentHash,
+      canonicalBytes(submissionEnvelope),
+      draft.version,
+      ids.profile,
+    ]);
+    await database.query(`
+      insert into workshop_review_decisions (
+        decision_id, submission_id, package_record_id, work_item_id,
+        snapshot_id, snapshot_hash, validation_run_id, ruleset_version,
+        ruleset_manifest_hash, report_hash, content_hash, package_id, version,
+        outcome, reviewer_profile_id, reviewer_effective_role, details_envelope,
+        details_hash, audit_event_id
+      ) values (
+        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
+        'approved', $14, 'moderator', $15::jsonb, $16, $17
+      )
+    `, [
+      ids.decision,
+      ids.submission,
+      ids.packageRecord,
+      ids.workItem,
+      ids.snapshot,
+      snapshotHash,
+      ids.validationRun,
+      rulesetVersion,
+      rulesetManifestHash,
+      reportHash,
+      contentHash,
+      packageId,
+      draft.version,
+      ids.profile,
+      JSON.stringify(decisionEnvelope),
+      canonicalHash(decisionEnvelope),
+      ids.decisionAudit,
+    ]);
+    await database.query(`
+      insert into workshop_release_publications (
+        release_publication_id, approval_decision_id, submission_id,
+        package_record_id, work_item_id, snapshot_id, snapshot_hash,
+        validation_run_id, ruleset_version, ruleset_manifest_hash, report_hash,
+        content_hash, package_id, version, planned_release_id,
+        execution_schema_version, input_envelope, input_hash
+      ) values (
+        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13,
+        $14, $15, 2, $16::jsonb, $17
+      )
+    `, [
+      ids.publication,
+      ids.decision,
+      ids.submission,
+      ids.packageRecord,
+      ids.workItem,
+      ids.snapshot,
+      snapshotHash,
+      ids.validationRun,
+      rulesetVersion,
+      rulesetManifestHash,
+      reportHash,
+      contentHash,
+      packageId,
+      draft.version,
+      ids.plannedRelease,
+      JSON.stringify(buildPlanEnvelope),
+      buildPlanHash,
+    ]);
+    await database.query(`
+      insert into workshop_publication_attempts (
+        attempt_id, release_publication_id, reason, initiated_by_profile_id
+      ) values ($1, $2, 'initial', $3)
+    `, [ids.initialAttempt, ids.publication, ids.profile]);
+  } finally {
+    await database.exec('set session_replication_role = origin');
+  }
+}
+
+function createServices() {
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  const manifestSigner = createEd25519DymodManifestSigner({
+    trustDomain: 'preview',
+    keyId: signingKeyId,
+    privateKey,
+  });
+  const signatureVerifier = createEd25519DymodManifestVerifier({
+    trustDomain: 'preview',
+    keyIds: [signingKeyId],
+    getPublicKey: (keyId) => keyId === signingKeyId ? publicKey : undefined,
+  });
+  const generatedIds = [ids.artifactObject, ids.build];
+  return createWorkshopPublicationService<WorkshopDatabaseTransaction>({
+    persistence: createDrizzleWorkshopPublicationPersistence(),
+    runTransaction: inTransaction,
+    blobPlatform: createBlobPlatform(),
+    crypto: { resolve: () => ({ manifestSigner, signatureVerifier }) },
+    generateId: () => {
+      const id = generatedIds.shift();
+      if (!id) throw new Error('Publication integration ID sequence exhausted');
+      return id;
+    },
+  });
+}
+
+const actor: WorkshopActor = {
+  profileId: ids.profile,
+  publisherId,
+  status: 'active',
+  roles: ['moderator'],
+};
+
+beforeEach(async () => {
+  testDatabase = await createWorkshopPGliteTestDatabase();
+  await seedApprovedPublication();
+});
+
+afterEach(async () => {
+  await testDatabase.close();
+});
+
+describe('Drizzle Workshop publication runtime', () => {
+  it('publishes with approval catalog B and replays after package soft deletion', async () => {
+    const services = createServices();
+    const claimed = await services.stepService.registerAndClaimAttempt({
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      workflowRunId: 'publication-integration-run-1',
+    });
+    expect(claimed).toEqual({ status: 'acquired', generation: 1 });
+    const fence = {
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      generation: 1,
+      workflowRunId: 'publication-integration-run-1',
+    } as const;
+
+    await expect(services.stepService.planObjects(fence)).resolves.toEqual({
+      assetObjectCount: 0,
+    });
+    await expect(services.stepService.publishAssets(fence)).resolves.toEqual({
+      verifiedCount: 0,
+    });
+    await expect(services.stepService.buildAndPublishArtifact(fence)).resolves.toEqual({
+      artifactSha256: expect.stringMatching(/^[0-9a-f]{64}$/u),
+      byteLength: expect.any(Number),
+    });
+    await expect(services.stepService.finalizePublication(fence)).resolves.toEqual({
+      releaseId: ids.plannedRelease,
+      changed: true,
+    });
+
+    const state = await testDatabase.database.query<{
+      publication_status: string;
+      attempt_status: string;
+      workflow_status: string;
+      published_at: Date;
+      first_published_at: Date;
+      completed_at: Date;
+      finished_at: Date;
+      approval_catalog_hash: string;
+      validation_catalog_hash: string;
+    }>(`
+      select publication.status publication_status,
+        attempt.status attempt_status, workflow.status workflow_status,
+        release.published_at, package.first_published_at,
+        workflow.completed_at, attempt.finished_at,
+        publication.input_envelope #>> '{data,approvalCatalogHash}' approval_catalog_hash,
+        snapshot.content_envelope #>> '{data,catalogHash}' validation_catalog_hash
+      from workshop_release_publications publication
+      inner join workshop_publication_attempts attempt
+        on attempt.attempt_id = publication.active_attempt_id
+          or (publication.status = 'succeeded'
+            and attempt.release_publication_id = publication.release_publication_id
+            and attempt.status = 'succeeded')
+      inner join workshop_package_version_workflows workflow
+        on workflow.work_item_id = publication.work_item_id
+      inner join workshop_package_releases release
+        on release.release_publication_id = publication.release_publication_id
+      inner join workshop_packages package
+        on package.package_record_id = publication.package_record_id
+      inner join workshop_validation_snapshots snapshot
+        on snapshot.snapshot_id = publication.snapshot_id
+      where publication.release_publication_id = $1
+    `, [ids.publication]);
+    const published = state.rows[0];
+    expect(published).toMatchObject({
+      publication_status: 'succeeded',
+      attempt_status: 'succeeded',
+      workflow_status: 'published',
+      approval_catalog_hash: canonicalHash(approvalCatalogEnvelope),
+      validation_catalog_hash: canonicalHash(validationCatalogEnvelope),
+    });
+    expect(published?.approval_catalog_hash).not.toBe(published?.validation_catalog_hash);
+    expect(published?.first_published_at).toEqual(published?.published_at);
+    expect(published?.completed_at).toEqual(published?.published_at);
+    expect(published?.finished_at).toEqual(published?.published_at);
+
+    await testDatabase.database.query(`
+      update workshop_packages
+      set deleted_at = statement_timestamp(), deleted_by_profile_id = $2
+      where package_record_id = $1
+    `, [ids.packageRecord, ids.profile]);
+    await expect(services.stepService.finalizePublication(fence)).resolves.toEqual({
+      releaseId: ids.plannedRelease,
+      changed: false,
+    });
+  });
+
+  it('keeps workflow lifecycle atomic across failure and manual retry', async () => {
+    const services = createServices();
+    const claimed = await services.stepService.registerAndClaimAttempt({
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      workflowRunId: 'publication-integration-run-failed',
+    });
+    expect(claimed).toEqual({ status: 'acquired', generation: 1 });
+    await services.stepService.recordExecutionFailure({
+      address: {
+        releasePublicationId: ids.publication,
+        attemptId: ids.initialAttempt,
+        generation: 1,
+        workflowRunId: 'publication-integration-run-failed',
+      },
+      failure: {
+        code: 'PUBLICATION_TEST_FAILURE',
+        classification: 'infrastructure',
+        retryable: true,
+        safeMessage: 'Publication integration failure',
+      },
+    });
+    const failed = await services.administrationService.readPublicationStatus(ids.publication);
+    expect(failed).toMatchObject({ status: 'failed', executable: true });
+    await expect(inTransaction(async (transaction) => (
+      services.administrationMutationService.registerManualRetry({
+        actor,
+        transaction,
+        releasePublicationId: ids.publication,
+        clientRequestId: ids.retryAttempt,
+      })
+    ))).resolves.toMatchObject({
+      changed: true,
+      preparation: { status: 'ready', input: { attemptId: ids.retryAttempt } },
+    });
+    await expect(services.stepService.registerAndClaimAttempt({
+      releasePublicationId: ids.publication,
+      attemptId: ids.retryAttempt,
+      workflowRunId: 'publication-integration-run-retry',
+    })).resolves.toEqual({ status: 'acquired', generation: 2 });
+
+    const lifecycle = await testDatabase.database.query<{
+      publication_status: string;
+      workflow_status: string;
+      failed_attempt_status: string;
+      retry_attempt_status: string;
+    }>(`
+      select publication.status publication_status,
+        workflow.status workflow_status,
+        failed.status failed_attempt_status,
+        retry.status retry_attempt_status
+      from workshop_release_publications publication
+      inner join workshop_package_version_workflows workflow
+        on workflow.work_item_id = publication.work_item_id
+      inner join workshop_publication_attempts failed
+        on failed.attempt_id = $2
+      inner join workshop_publication_attempts retry
+        on retry.attempt_id = $3
+      where publication.release_publication_id = $1
+    `, [ids.publication, ids.initialAttempt, ids.retryAttempt]);
+    expect(lifecycle.rows).toEqual([{
+      publication_status: 'running',
+      workflow_status: 'publishing',
+      failed_attempt_status: 'failed',
+      retry_attempt_status: 'running',
+    }]);
+  });
+
+  it('takes over an expired lease with an accurate fenced audit trail', async () => {
+    const services = createServices();
+    const workflowRunId = 'publication-integration-run-expired';
+    const oldFence = {
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      generation: 1,
+      workflowRunId,
+    } as const;
+
+    await expect(services.stepService.registerAndClaimAttempt({
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      workflowRunId,
+    })).resolves.toEqual({ status: 'acquired', generation: 1 });
+
+    // Advance only the persisted lease horizon while keeping a schema-valid,
+    // exact publication/attempt fence. The takeover itself runs with every
+    // trigger and constraint enabled below.
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.query(`
+        update workshop_publication_attempts
+        set lease_acquired_at = created_at,
+          lease_renewed_at = created_at,
+          lease_expires_at = created_at + interval '1 millisecond',
+          started_at = created_at,
+          updated_at = created_at
+        where attempt_id = $1
+      `, [ids.initialAttempt]);
+      await testDatabase.database.query(`
+        update workshop_release_publications publication
+        set lease_acquired_at = attempt.lease_acquired_at,
+          lease_renewed_at = attempt.lease_renewed_at,
+          lease_expires_at = attempt.lease_expires_at,
+          updated_at = attempt.updated_at
+        from workshop_publication_attempts attempt
+        where publication.release_publication_id = $1
+          and attempt.attempt_id = $2
+      `, [ids.publication, ids.initialAttempt]);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
+
+    await expect(
+      services.administrationService.readPublicationStatus(ids.publication),
+    ).resolves.toMatchObject({
+      status: 'running',
+      executable: true,
+      attempts: [{ status: 'running', generation: 1, workflowRunId }],
+    });
+
+    await expect(inTransaction(async (transaction) => (
+      services.administrationMutationService.registerManualRetry({
+        actor,
+        transaction,
+        releasePublicationId: ids.publication,
+        clientRequestId: ids.retryAttempt,
+      })
+    ))).resolves.toMatchObject({
+      changed: true,
+      preparation: { status: 'ready', input: { attemptId: ids.retryAttempt } },
+    });
+
+    await expect(
+      services.administrationService.readPublicationStatus(ids.publication),
+    ).resolves.toMatchObject({
+      status: 'failed',
+      executable: true,
+      attempts: [
+        {
+          attemptId: ids.initialAttempt,
+          status: 'failed',
+          generation: 1,
+          workflowRunId,
+          failure: {
+            data: {
+              code: 'PUBLICATION_EXECUTION_LEASE_EXPIRED',
+              classification: 'infrastructure',
+              retryable: true,
+            },
+          },
+        },
+        {
+          attemptId: ids.retryAttempt,
+          status: 'pending',
+          generation: null,
+        },
+      ],
+    });
+
+    const retryWorkflowRunId = 'publication-integration-run-after-expiry';
+    await expect(services.stepService.registerAndClaimAttempt({
+      releasePublicationId: ids.publication,
+      attemptId: ids.retryAttempt,
+      workflowRunId: retryWorkflowRunId,
+    })).resolves.toEqual({ status: 'acquired', generation: 2 });
+
+    await expect(services.stepService.planObjects(oldFence)).rejects.toMatchObject({
+      code: 'PUBLICATION_FENCE_LOST',
+    });
+
+    const lifecycle = await testDatabase.database.query<{
+      publication_status: string;
+      workflow_status: string;
+      old_attempt_status: string;
+      old_failure_code: string;
+      old_failure_retryable: boolean;
+      retry_attempt_status: string;
+      retry_generation: number;
+    }>(`
+      select publication.status publication_status,
+        workflow.status workflow_status,
+        expired.status old_attempt_status,
+        expired.failure_envelope #>> '{data,code}' old_failure_code,
+        (expired.failure_envelope #>> '{data,retryable}')::boolean old_failure_retryable,
+        retry.status retry_attempt_status,
+        retry.generation retry_generation
+      from workshop_release_publications publication
+      inner join workshop_package_version_workflows workflow
+        on workflow.work_item_id = publication.work_item_id
+      inner join workshop_publication_attempts expired
+        on expired.attempt_id = $2
+      inner join workshop_publication_attempts retry
+        on retry.attempt_id = $3
+      where publication.release_publication_id = $1
+    `, [ids.publication, ids.initialAttempt, ids.retryAttempt]);
+    expect(lifecycle.rows).toEqual([{
+      publication_status: 'running',
+      workflow_status: 'publishing',
+      old_attempt_status: 'failed',
+      old_failure_code: 'PUBLICATION_EXECUTION_LEASE_EXPIRED',
+      old_failure_retryable: true,
+      retry_attempt_status: 'running',
+      retry_generation: 2,
+    }]);
+  });
+});

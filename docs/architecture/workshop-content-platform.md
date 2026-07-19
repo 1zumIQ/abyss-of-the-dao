@@ -926,6 +926,8 @@ Workshop 对象存储 provider 固定为 Vercel Blob。Production 与 Preview �
 | Production | `workshop-blob-public` | `workshop-blob-private` | `BLOB_PUBLIC_WORKSHOP_READ_WRITE_TOKEN`、`BLOB_PRIVATE_WORKSHOP_READ_WRITE_TOKEN` |
 | Preview | `workshop-preview-blob-public` | `workshop-preview-blob-private` | `BLOB_PUBLIC_WORKSHOP_PREVIEW_READ_WRITE_TOKEN`、`BLOB_PRIVATE_WORKSHOP_PREVIEW_READ_WRITE_TOKEN` |
 
+两个环境都以同名 `DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN` 注入当前 public Store 的 origin，但值必须分别指向各自 Store；本地 development 只使用 Preview 值。它是用于构建计划冻结、公开 URL 编译与 artifact 闭包复验的运行时信任配置，必须是没有 path、query、fragment 或尾部 `/` 的 canonical HTTPS origin。应用不得从 Blob token、Store ID 或某个对象返回的 URL 推导该值，也不得在变量缺失或无效时跨环境回退。
+
 四个 Store 均位于 `hkg1`，并已连接到 `abyss-of-the-dao-workshop` 对应的 Vercel 环境。它们与现有角色卡图片和 Scripts 使用的 R2/CDN 显式发布管线相互独立；Workshop 运行时上传不得写入或复用现有 R2 release bucket。Store ID、读写令牌和其它凭证只存在于 Vercel 环境配置，不写入仓库或架构文档。
 
 private Store 保存：

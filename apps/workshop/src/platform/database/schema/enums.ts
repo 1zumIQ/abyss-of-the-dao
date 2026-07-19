@@ -67,3 +67,58 @@ export const workshopReleasePublicationStatus = pgEnum(
   'workshop_release_publication_status',
   ['pending', 'running', 'failed', 'succeeded'],
 );
+
+export const workshopPublicationAttemptStatus = pgEnum(
+  'workshop_publication_attempt_status',
+  ['pending', 'running', 'failed', 'succeeded'],
+);
+
+export const workshopPublicationAttemptReason = pgEnum(
+  'workshop_publication_attempt_reason',
+  ['initial', 'manual_retry'],
+);
+
+export const workshopPublicationObjectKind = pgEnum(
+  'workshop_publication_object_kind',
+  ['asset', 'artifact'],
+);
+
+export const workshopPublicationObjectStatus = pgEnum(
+  'workshop_publication_object_status',
+  ['planned', 'written', 'verified'],
+);
+
+export const workshopPackageReleaseRelationKind = pgEnum(
+  'workshop_package_release_relation_kind',
+  ['dependency', 'conflict'],
+);
+
+export const workshopPackageReleaseRelationTargetKind = pgEnum(
+  'workshop_package_release_relation_target_kind',
+  ['component', 'package'],
+);
+
+export const workshopPackageReleaseEntryKind = pgEnum(
+  'workshop_package_release_entry_kind',
+  ['worldbook', 'character', 'regex'],
+);
+
+export const workshopPackageReleaseEntryOrderGroup = pgEnum(
+  'workshop_package_release_entry_order_group',
+  ['worldbook', 'regex'],
+);
+
+export const workshopBlobCleanupStatus = pgEnum(
+  'workshop_blob_cleanup_status',
+  ['waiting_for_workflows', 'pending', 'running', 'failed', 'succeeded'],
+);
+
+export const workshopBlobCleanupItemStatus = pgEnum(
+  'workshop_blob_cleanup_item_status',
+  ['pending', 'deleting', 'failed', 'deleted'],
+);
+
+export const workshopBlobCleanupRunStatus = pgEnum(
+  'workshop_blob_cleanup_run_status',
+  ['active', 'terminal'],
+);

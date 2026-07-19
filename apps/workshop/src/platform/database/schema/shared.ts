@@ -8,6 +8,14 @@ export function uuidV7Check(column: AnyPgColumn) {
   return sql`${column}::text ~ ${sql.raw(`'${UUID_V7_PATTERN}'`)}`;
 }
 
+export function sha256Check(column: AnyPgColumn) {
+  return sql`${column} ~ '^[0-9a-f]{64}$'`;
+}
+
+export function packageVersionCheck(column: AnyPgColumn) {
+  return sql`${column} ~ '^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$'`;
+}
+
 export function versionedObjectEnvelopeCheck(column: AnyPgColumn) {
   return sql`(
     jsonb_typeof(${column}) = 'object'
