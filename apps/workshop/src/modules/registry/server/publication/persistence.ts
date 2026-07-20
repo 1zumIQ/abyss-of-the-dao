@@ -209,6 +209,12 @@ export type PrepareRegistryPublicationRequestInput = Readonly<{
   sourceEnvelope: unknown;
   /** Required only for release availability mutations. */
   packageRecordId?: string | null;
+  /**
+   * Frozen public package ID -> immutable package record ID for every package
+   * relation in a release publication. This is transaction-only lock input;
+   * the immutable source envelope remains the durable public fact.
+   */
+  relatedPackageRecords?: Readonly<Record<string, string>>;
   /** Candidate UUIDv7 for a release_published ReleaseDocument ledger. */
   releaseDocumentObjectId?: string | null;
 }>;
@@ -341,6 +347,36 @@ export type FinalizeRegistryPostCasResult = Readonly<{
   generation: string;
 }>;
 
+export type RegistryPackageWithdrawalReservationRead =
+  | Readonly<{ status: 'clear' }>
+  | Readonly<{
+    status: 'blocked';
+    requestId: string;
+    requestStatus: RegistryPublicationRequestStatus;
+    snapshotStatus: RegistryPublicationSnapshotStatus | null;
+  }>
+  | Readonly<{
+    status: 'integrity';
+    requestId: string;
+    requestStatus: RegistryPublicationRequestStatus;
+    snapshotStatus: RegistryPublicationSnapshotStatus | null;
+  }>;
+
+/**
+ * Transaction-scoped package withdrawal fence owned by Registry publication.
+ *
+ * Callers must enter through their normal identity/profile transaction first.
+ * The implementation then follows package -> ReleasePublication -> Registry
+ * request -> snapshot lock order, matching finalization so a source
+ * reservation cannot appear after moderation has checked it.
+ */
+export type RegistryPackageWithdrawalReservationPersistence<Transaction> = Readonly<{
+  lockPackageWithdrawalReservation(
+    transaction: Transaction,
+    packageRecordId: string,
+  ): Promise<RegistryPackageWithdrawalReservationRead>;
+}>;
+
 /**
  * Transaction-scoped persistence port. Callers own transaction boundaries;
  * every mutating method is idempotent or throws a stable typed error.
@@ -432,6 +468,10 @@ export interface RegistryPublicationPersistence<Transaction> {
     transaction: Transaction,
     packageRecordId: string,
   ): Promise<RegistryReleasePackageProjectionRead | null>;
+  lockPackageWithdrawalReservation(
+    transaction: Transaction,
+    packageRecordId: string,
+  ): Promise<RegistryPackageWithdrawalReservationRead>;
   hasPublishedReleases(transaction: Transaction): Promise<boolean>;
   /**
    * Advances snapshot/head/release visibility/request facts after the exact

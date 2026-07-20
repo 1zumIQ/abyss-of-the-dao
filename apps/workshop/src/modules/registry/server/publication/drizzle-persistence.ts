@@ -7,6 +7,7 @@ import {
   and,
   asc,
   eq,
+  inArray,
   lte,
   sql,
 } from 'drizzle-orm';
@@ -28,10 +29,15 @@ import {
   type RegistrySnapshotPublicationSourceEnvelopeV1,
 } from '@/modules/registry/domain';
 import {
+  cardComponentIdSchemaV1,
+  compareBinaryText,
+} from '@/modules/resolution/domain';
+import {
   workshopPackageReleaseRegistryStates,
   workshopPackageReleases,
   workshopPackages,
   workshopPublisherProfiles,
+  workshopReleasePublications,
   workshopRegistryHeads,
   workshopRegistryObjects,
   workshopRegistryPublicationRequests,
@@ -63,6 +69,7 @@ import {
   type RegistryPublicationObjectRead,
   type RegistryPublicationPersistence,
   type RegistryPublicationRequestRead,
+  type RegistryPackageWithdrawalReservationRead,
   type RegistryReleasePackageProjectionRead,
   type RegistryPublicationSnapshotRead,
 } from './persistence';
@@ -100,6 +107,10 @@ const prepareInputSchema = z.strictObject({
   sourceChangedAt: isoTimestampSchema,
   sourceEnvelope: z.unknown(),
   packageRecordId: uuidV7Schema.nullish(),
+  relatedPackageRecords: z.record(
+    z.string().trim().min(1).max(255),
+    uuidV7Schema,
+  ).optional(),
   releaseDocumentObjectId: uuidV7Schema.nullish(),
 });
 
@@ -972,6 +983,144 @@ function assertExactIndexObject(
   }
 }
 
+function sourcePackageId(
+  source: RegistrySnapshotPublicationSourceDataV1,
+): string | null {
+  switch (source.kind) {
+    case 'release_published':
+      return source.package.packageId;
+    case 'package_withdrawn':
+      return source.packageId;
+    case 'package_restored':
+      return source.package.packageId;
+    case 'release_yanked':
+    case 'release_restored':
+      return source.packageId;
+    default:
+      return null;
+  }
+}
+
+function releasePackageRelationIds(
+  source: RegistrySnapshotPublicationSourceDataV1,
+): readonly string[] {
+  if (source.kind !== 'release_published') return Object.freeze([]);
+  return Object.freeze([...new Set([
+    ...Object.keys(source.release.dependencies),
+    ...Object.keys(source.release.conflicts),
+  ].filter((targetId) => !cardComponentIdSchemaV1.safeParse(targetId).success))]
+    .sort(compareBinaryText));
+}
+
+async function lockRequestSourcePackages(
+  transaction: WorkshopDatabaseTransaction,
+  source: RegistrySnapshotPublicationSourceDataV1,
+  packageRecordId: string | null,
+  relatedPackageRecordsInput: Readonly<Record<string, string>> | undefined,
+): Promise<boolean> {
+  const relatedPackageRecords = relatedPackageRecordsInput ?? {};
+  const relatedEntries = Object.entries(relatedPackageRecords)
+    .sort(([left], [right]) => compareBinaryText(left, right));
+  const expectedRelationIds = releasePackageRelationIds(source);
+  const expectedSourcePackageId = sourcePackageId(source);
+  if (
+    relatedEntries.length !== expectedRelationIds.length
+    || relatedEntries.some(([packageId], index) => packageId !== expectedRelationIds[index])
+    || new Set(relatedEntries.map(([, recordId]) => recordId)).size
+      !== relatedEntries.length
+    || relatedEntries.some(([packageId, recordId]) => (
+      packageId === expectedSourcePackageId || recordId === packageRecordId
+    ))
+    || (source.kind !== 'release_published' && relatedEntries.length !== 0)
+  ) {
+    throw persistenceError(
+      'invalid_input',
+      'Registry request package relation locks do not match its frozen source',
+    );
+  }
+
+  const packageRecordIds = [...new Set([
+    ...(packageRecordId === null ? [] : [packageRecordId]),
+    ...relatedEntries.map(([, recordId]) => recordId),
+  ])].sort(compareBinaryText);
+  if (packageRecordIds.length === 0) return true;
+
+  const rows = await transaction.select({
+    packageRecordId: workshopPackages.packageRecordId,
+    packageId: workshopPackages.packageId,
+    deletedAt: workshopPackages.deletedAt,
+  }).from(workshopPackages).where(inArray(
+    workshopPackages.packageRecordId,
+    packageRecordIds,
+  )).orderBy(asc(workshopPackages.packageRecordId)).for('update');
+  const byRecordId = new Map(rows.map((row) => [row.packageRecordId, row]));
+  return !(
+    rows.length !== packageRecordIds.length
+    || (packageRecordId !== null && (
+      expectedSourcePackageId === null
+      || byRecordId.get(packageRecordId)?.packageId !== expectedSourcePackageId
+    ))
+    || relatedEntries.some(([packageId, recordId]) => (
+      byRecordId.get(recordId)?.packageId !== packageId
+    ))
+    || (source.kind === 'release_published' && rows.some(({ deletedAt }) => (
+      deletedAt !== null
+    )))
+  );
+}
+
+async function readExactPreparedRequest(
+  transaction: WorkshopDatabaseTransaction,
+  input: z.output<typeof prepareInputSchema>,
+  normalized: ReturnType<typeof normalizeSource>,
+  lineage: ReturnType<typeof sourceLineage>,
+): Promise<PrepareRegistryPublicationRequestResult | null> {
+  const requestRow = await readRequestByIdempotencyKeyRow(
+    transaction,
+    input.environment,
+    input.idempotencyKey,
+  );
+  if (requestRow === null) return null;
+  const request = decodeRequestRow(requestRow);
+  assertExactRequestReplay(request, {
+    environment: input.environment,
+    trustDomain: input.trustDomain,
+    idempotencyKey: input.idempotencyKey,
+    sourceChangedAt: input.sourceChangedAt,
+    sourceEnvelope: normalized.envelope,
+    sourceHash: normalized.hash,
+    lineage,
+  });
+
+  let releaseDocumentObject: RegistryPublicationObjectRead | null = null;
+  if (normalized.source.kind === 'release_published') {
+    const [objectRow] = await transaction.select().from(workshopRegistryObjects)
+      .where(and(
+        eq(workshopRegistryObjects.environment, input.environment),
+        eq(workshopRegistryObjects.plannedReleaseId, normalized.source.plannedReleaseId),
+        eq(workshopRegistryObjects.kind, 'release_document'),
+      ))
+      .limit(1);
+    if (objectRow === undefined) {
+      throw persistenceError(
+        'object_conflict',
+        'Registry ReleaseDocument ledger is missing for an exact request replay',
+      );
+    }
+    releaseDocumentObject = decodeObjectRow(objectRow);
+    assertExactReleaseDocument(
+      releaseDocumentObject,
+      normalized.source,
+      input.environment,
+    );
+  }
+  return Object.freeze({
+    changed: false,
+    request,
+    releaseDocumentObject,
+  });
+}
+
 async function prepareRequest(
   transaction: WorkshopDatabaseTransaction,
   inputValue: PrepareRegistryPublicationRequestInput,
@@ -989,6 +1138,35 @@ async function prepareRequest(
     throw persistenceError(
       'invalid_input',
       'Registry ReleaseDocument candidate must match a release publication source',
+    );
+  }
+
+  const replay = await readExactPreparedRequest(
+    transaction,
+    input,
+    normalized,
+    lineage,
+  );
+  if (replay !== null) return replay;
+
+  const packageFactsMatch = await lockRequestSourcePackages(
+    transaction,
+    normalized.source,
+    lineage.packageRecordId,
+    input.relatedPackageRecords,
+  );
+
+  const lockedReplay = await readExactPreparedRequest(
+    transaction,
+    input,
+    normalized,
+    lineage,
+  );
+  if (lockedReplay !== null) return lockedReplay;
+  if (!packageFactsMatch) {
+    throw persistenceError(
+      'state_conflict',
+      'Registry request package facts do not match its frozen source',
     );
   }
 
@@ -1687,12 +1865,13 @@ async function recordPreCasFailure(
   });
   const snapshotRow = await readSnapshotByRequestRow(transaction, request.requestId, true);
   if (
-    snapshotRow?.status === 'current'
+    snapshotRow?.status === 'ready'
+    || snapshotRow?.status === 'current'
     || snapshotRow?.status === 'superseded'
   ) {
     throw persistenceError(
       'post_cas_reconciliation_required',
-      'Registry current pointer may have switched; reconcile instead of failing',
+      'Registry current pointer may switch; reconcile instead of failing',
     );
   }
   if (snapshotRow !== null && snapshotRow.status !== 'failed') {
@@ -1787,7 +1966,11 @@ async function readReconciliationState(
   const snapshot = decodeSnapshotRow(snapshotRow);
   if (
     (state === 'ready_for_finalize' && snapshot.status !== 'ready')
-    || (state === 'already_finalized' && snapshot.status !== 'current')
+    || (
+      state === 'already_finalized'
+      && snapshot.status !== 'current'
+      && snapshot.status !== 'superseded'
+    )
   ) {
     throw persistenceError(
       'state_conflict',
@@ -1812,7 +1995,10 @@ async function readReconciliationState(
         'Registry head no longer matches the snapshot CAS lineage',
       );
     }
-  } else if (head?.snapshotId !== snapshot.snapshotId) {
+  } else if (
+    snapshot.status === 'current'
+    && head?.snapshotId !== snapshot.snapshotId
+  ) {
     throw persistenceError(
       'data_integrity',
       'Finalized Registry snapshot is not the current head',
@@ -2184,6 +2370,188 @@ async function readReleasePackageProjection(
   }
 }
 
+async function lockPackageWithdrawalReservation(
+  transaction: WorkshopDatabaseTransaction,
+  packageRecordIdInput: string,
+): Promise<RegistryPackageWithdrawalReservationRead> {
+  const packageRecordId = parseInput(uuidV7Schema, packageRecordIdInput);
+  const [lockedPackage] = await transaction.select({
+    packageRecordId: workshopPackages.packageRecordId,
+  }).from(workshopPackages).where(eq(
+    workshopPackages.packageRecordId,
+    packageRecordId,
+  )).limit(1).for('update');
+  if (lockedPackage === undefined) {
+    throw persistenceError(
+      'not_found',
+      'Registry package withdrawal reservation owner was not found',
+    );
+  }
+
+  const discoveredRequests = await transaction.select({
+    requestId: workshopRegistryPublicationRequests.requestId,
+    releasePublicationId: workshopRegistryPublicationRequests.releasePublicationId,
+    status: workshopRegistryPublicationRequests.status,
+  }).from(workshopRegistryPublicationRequests).where(and(
+    eq(workshopRegistryPublicationRequests.packageRecordId, packageRecordId),
+    eq(workshopRegistryPublicationRequests.kind, 'release_published'),
+  )).orderBy(asc(workshopRegistryPublicationRequests.requestId));
+  if (discoveredRequests.length === 0) return Object.freeze({ status: 'clear' });
+
+  const releasePublicationIds = [...new Set(discoveredRequests.flatMap((request) => (
+    request.releasePublicationId === null ? [] : [request.releasePublicationId]
+  )))].sort(compareBinaryText);
+  const publications = releasePublicationIds.length === 0
+    ? []
+    : await transaction.select({
+      releasePublicationId: workshopReleasePublications.releasePublicationId,
+      packageRecordId: workshopReleasePublications.packageRecordId,
+      packageId: workshopReleasePublications.packageId,
+      version: workshopReleasePublications.version,
+      plannedReleaseId: workshopReleasePublications.plannedReleaseId,
+      status: workshopReleasePublications.status,
+    }).from(workshopReleasePublications).where(inArray(
+      workshopReleasePublications.releasePublicationId,
+      releasePublicationIds,
+    )).orderBy(asc(workshopReleasePublications.releasePublicationId)).for('update');
+  const publicationById = new Map(publications.map((publication) => [
+    publication.releasePublicationId,
+    publication,
+  ]));
+
+  const requestRows = await transaction.select().from(
+    workshopRegistryPublicationRequests,
+  ).where(and(
+    eq(workshopRegistryPublicationRequests.packageRecordId, packageRecordId),
+    eq(workshopRegistryPublicationRequests.kind, 'release_published'),
+  )).orderBy(asc(workshopRegistryPublicationRequests.requestId)).for('update');
+  if (
+    requestRows.length !== discoveredRequests.length
+    || requestRows.some((request, index) => (
+      request.requestId !== discoveredRequests[index]?.requestId
+      || request.releasePublicationId
+        !== discoveredRequests[index]?.releasePublicationId
+    ))
+  ) {
+    const discovered = discoveredRequests[0]!;
+    return Object.freeze({
+      status: 'integrity',
+      requestId: discovered.requestId,
+      requestStatus: discovered.status,
+      snapshotStatus: null,
+    });
+  }
+
+  const requestIds = requestRows.map(({ requestId }) => requestId);
+  const snapshotRows = await transaction.select().from(
+    workshopRegistrySnapshots,
+  ).where(inArray(
+    workshopRegistrySnapshots.requestId,
+    requestIds,
+  )).orderBy(asc(workshopRegistrySnapshots.requestId)).for('update');
+  const snapshotByRequest = new Map(snapshotRows.map((snapshot) => [
+    snapshot.requestId,
+    snapshot,
+  ]));
+
+  let blocked: Extract<RegistryPackageWithdrawalReservationRead, {
+    status: 'blocked';
+  }> | null = null;
+  for (const requestRow of requestRows) {
+    let request: RegistryPublicationRequestRead;
+    let snapshot: RegistryPublicationSnapshotRead | null;
+    try {
+      request = decodeRequestRow(requestRow);
+      const snapshotRow = snapshotByRequest.get(request.requestId);
+      snapshot = snapshotRow === undefined ? null : decodeSnapshotRow(snapshotRow);
+    } catch {
+      return Object.freeze({
+        status: 'integrity',
+        requestId: requestRow.requestId,
+        requestStatus: requestRow.status,
+        snapshotStatus: snapshotByRequest.get(requestRow.requestId)?.status ?? null,
+      });
+    }
+    const snapshotStatus = snapshot?.status ?? null;
+    const publication = request.releasePublicationId === null
+      ? undefined
+      : publicationById.get(request.releasePublicationId);
+    if (
+      request.kind !== 'release_published'
+      || request.source.kind !== 'release_published'
+      || request.packageRecordId !== packageRecordId
+      || request.releasePublicationId !== request.source.releasePublicationId
+      || request.plannedReleaseId !== request.source.plannedReleaseId
+      || publication === undefined
+      || publication.packageRecordId !== packageRecordId
+      || publication.packageId !== request.source.package.packageId
+      || publication.version !== request.source.release.version
+      || publication.plannedReleaseId !== request.source.plannedReleaseId
+      || (snapshot !== null && (
+        snapshot.requestId !== request.requestId
+        || snapshot.environment !== request.environment
+        || snapshot.trustDomain !== request.trustDomain
+        || snapshot.sourceHash !== request.sourceHash
+      ))
+    ) {
+      return Object.freeze({
+        status: 'integrity',
+        requestId: request.requestId,
+        requestStatus: request.status,
+        snapshotStatus,
+      });
+    }
+    if (
+      request.status === 'succeeded'
+      && publication.status === 'succeeded'
+      && (snapshotStatus === 'current' || snapshotStatus === 'superseded')
+    ) continue;
+    if (
+      request.status === 'failed'
+      && publication.status === 'failed'
+      && (
+        snapshot === null
+        || (
+          snapshot.status === 'failed'
+          && snapshot.descriptor === null
+          && snapshot.objectsVerifiedAt === null
+        )
+      )
+    ) continue;
+    const coreActive = publication.status === 'pending'
+      || publication.status === 'running';
+    const active = (
+      coreActive
+      && request.status === 'pending'
+      && snapshotStatus === null
+    )
+      || (
+        coreActive
+        && request.status === 'running'
+        && (
+          snapshotStatus === null
+          || snapshotStatus === 'building'
+          || snapshotStatus === 'ready'
+        )
+      );
+    if (!active) {
+      return Object.freeze({
+        status: 'integrity',
+        requestId: request.requestId,
+        requestStatus: request.status,
+        snapshotStatus,
+      });
+    }
+    blocked ??= Object.freeze({
+      status: 'blocked',
+      requestId: request.requestId,
+      requestStatus: request.status,
+      snapshotStatus,
+    });
+  }
+  return blocked ?? Object.freeze({ status: 'clear' });
+}
+
 async function hasPublishedReleases(
   transaction: WorkshopDatabaseTransaction,
 ): Promise<boolean> {
@@ -2265,6 +2633,9 @@ RegistryPublicationPersistence<WorkshopDatabaseTransaction> {
     ),
     readReleasePackageProjection: (transaction, packageRecordId) => protect(
       () => readReleasePackageProjection(transaction, packageRecordId),
+    ),
+    lockPackageWithdrawalReservation: (transaction, packageRecordId) => protect(
+      () => lockPackageWithdrawalReservation(transaction, packageRecordId),
     ),
     hasPublishedReleases: (transaction) => protect(
       () => hasPublishedReleases(transaction),

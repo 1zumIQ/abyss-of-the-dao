@@ -9,6 +9,9 @@ import {
   workshopPackageModerationStateSchemaV1,
   type WorkshopModerationAuditDataV1,
 } from '@/modules/moderation/domain';
+import type {
+  RegistryPackageWithdrawalReservationPersistence,
+} from '@/modules/registry/server';
 import {
   workshopPackageAuditEvents,
   workshopPackageReleases,
@@ -154,7 +157,11 @@ function auditDetails(
   });
 }
 
-export function createDrizzleWorkshopModerationPersistence():
+export function createDrizzleWorkshopModerationPersistence(
+  withdrawalReservations: RegistryPackageWithdrawalReservationPersistence<
+    WorkshopDatabaseTransaction
+  >,
+):
   WorkshopModerationPersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
     async softDeletePackage(transaction, record): Promise<WorkshopModerationPersistenceResult> {
@@ -179,6 +186,11 @@ export function createDrizzleWorkshopModerationPersistence():
           }),
         };
       }
+
+      const reservation = await withdrawalReservations
+        .lockPackageWithdrawalReservation(transaction, row.packageRecordId);
+      if (reservation.status === 'blocked') return stateConflict;
+      if (reservation.status === 'integrity') return integrityFailure;
 
       const occurredAt = transitionTime(record.occurredAt, row.updatedAt);
       const [updated] = await transaction.update(workshopPackages).set({

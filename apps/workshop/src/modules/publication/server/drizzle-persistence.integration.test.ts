@@ -20,7 +20,6 @@ import {
   publicationBuildPlanCodec,
 } from '@/modules/publication/domain';
 import {
-  trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV1,
 } from '@/modules/resolution/domain';
 import { reviewDecisionDetailsCodec } from '@/modules/review/domain';
@@ -66,6 +65,8 @@ const ids = {
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const packageId = `mod:${publisherId}.snow`;
+const relationTargetPackageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac38138';
+const relationTargetPackageId = `mod:${publisherId}.frost`;
 const entryId = `entry_${ids.entry}`;
 const signingKeyId = 'publication-integration-key-v1';
 const publicOrigin = 'https://workshop-preview.public.blob.example.test';
@@ -165,8 +166,14 @@ function catalog(cardManifestHash: string) {
 
 const validationCatalog = catalog(`sha256:${'a'.repeat(64)}`);
 const approvalCatalog = catalog(`sha256:${'b'.repeat(64)}`);
-const validationCatalogEnvelope = trustedCatalogSnapshotCodec.encode(validationCatalog);
-const normalizedApprovalCatalogEnvelope = trustedCatalogSnapshotCodec.encode(approvalCatalog);
+const validationCatalogEnvelope = {
+  schemaVersion: 1 as const,
+  data: validationCatalog,
+};
+const normalizedApprovalCatalogEnvelope = {
+  schemaVersion: 1 as const,
+  data: approvalCatalog,
+};
 const approvalCatalogEnvelope = {
   ...normalizedApprovalCatalogEnvelope,
   additiveRoot: 'preserved-catalog-root',
@@ -249,6 +256,77 @@ const decisionEnvelope = reviewDecisionDetailsCodec.encode({
   outcome: 'approved',
   note: 'Publication integration approval.',
 });
+
+function packageRelationPublicationFacts() {
+  const relationDraft = authoringDraftDataSchemaV1.parse({
+    ...draft,
+    dependencies: { [relationTargetPackageId]: '^1.0.0' },
+  });
+  const relationDraftEnvelope = authoringDraftCodec.encode(relationDraft);
+  const withTarget = (cardManifestHash: string) => (
+    trustedCatalogSnapshotDataSchemaV1.parse({
+      ...catalog(cardManifestHash),
+      packages: [{
+        availability: 'available',
+        id: relationTargetPackageId,
+        type: 'mod',
+        releases: [{
+          version: '1.0.0',
+          artifactSha256: '7'.repeat(64),
+          blobIds: [],
+          dependencies: { 'daoyuan.core': '^5.2.0' },
+          conflicts: {},
+          entries: [],
+        }],
+      }],
+    })
+  );
+  const relationValidationCatalogEnvelope = {
+    schemaVersion: 1 as const,
+    data: withTarget(`sha256:${'c'.repeat(64)}`),
+  };
+  const relationApprovalCatalogEnvelope = {
+    schemaVersion: 1 as const,
+    data: withTarget(`sha256:${'d'.repeat(64)}`),
+  };
+  const relationSnapshotData = validationSnapshotDataSchemaV1.parse({
+    ...snapshotData,
+    sourceDraftHash: canonicalHash(relationDraftEnvelope),
+    draft: relationDraftEnvelope,
+    catalogHash: canonicalHash(relationValidationCatalogEnvelope),
+    trustedCatalog: relationValidationCatalogEnvelope,
+  });
+  const relationSnapshotEnvelope = validationSnapshotCodec.encode(relationSnapshotData);
+  const relationSnapshotHash = canonicalHash(relationSnapshotEnvelope);
+  const projected = projectValidationSnapshotToSubmissionContent(relationSnapshotData);
+  if (!projected.success) {
+    throw new TypeError('Package relation publication content is invalid');
+  }
+  const relationSubmissionEnvelope = submissionContentCodec.encode(projected.data);
+  const relationContentHash = canonicalHash(relationSubmissionEnvelope);
+  const relationSourceLineage = {
+    ...sourceLineage,
+    snapshotHash: relationSnapshotHash,
+    contentHash: relationContentHash,
+  };
+  const relationBuildPlan = frozenPublicationPlanDataSchemaV2.parse({
+    ...buildPlan,
+    sourceLineage: relationSourceLineage,
+    approvalCatalog: relationApprovalCatalogEnvelope,
+    approvalCatalogHash: canonicalHash(relationApprovalCatalogEnvelope),
+  });
+  const relationBuildPlanEnvelope = publicationBuildPlanCodec.encode(relationBuildPlan);
+
+  return Object.freeze({
+    snapshotEnvelope: relationSnapshotEnvelope,
+    snapshotHash: relationSnapshotHash,
+    sourceDraftHash: relationSnapshotData.sourceDraftHash,
+    submissionEnvelope: relationSubmissionEnvelope,
+    contentHash: relationContentHash,
+    buildPlanEnvelope: relationBuildPlanEnvelope,
+    buildPlanHash: canonicalHash(relationBuildPlanEnvelope),
+  });
+}
 
 type StoredObject = Readonly<{
   bytes: Buffer;
@@ -472,6 +550,69 @@ async function seedApprovedPublication(): Promise<void> {
         attempt_id, release_publication_id, reason, initiated_by_profile_id
       ) values ($1, $2, 'initial', $3)
     `, [ids.initialAttempt, ids.publication, ids.profile]);
+  } finally {
+    await database.exec('set session_replication_role = origin');
+  }
+}
+
+async function seedPackageRelationPublication(): Promise<void> {
+  const facts = packageRelationPublicationFacts();
+  const database = testDatabase.database;
+  await database.exec('set session_replication_role = replica');
+  try {
+    await database.query(`
+      insert into workshop_packages (
+        package_record_id, type, slug, owner_profile_id, publisher_id,
+        created_by_profile_id, first_published_at
+      ) values ($1, 'mod', 'frost', $2, $3, $2, '2026-07-18T00:00:00Z')
+    `, [relationTargetPackageRecordId, ids.profile, publisherId]);
+    await database.query(`
+      update workshop_validation_snapshots
+      set source_draft_hash = $2,
+        snapshot_hash = $3,
+        content_envelope = $4::jsonb,
+        payload_bytes = $5
+      where snapshot_id = $1
+    `, [
+      ids.snapshot,
+      facts.sourceDraftHash,
+      facts.snapshotHash,
+      JSON.stringify(facts.snapshotEnvelope),
+      canonicalBytes(facts.snapshotEnvelope),
+    ]);
+    await database.query(`
+      update workshop_submissions
+      set snapshot_hash = $2,
+        content_envelope = $3::jsonb,
+        content_hash = $4,
+        payload_bytes = $5
+      where submission_id = $1
+    `, [
+      ids.submission,
+      facts.snapshotHash,
+      JSON.stringify(facts.submissionEnvelope),
+      facts.contentHash,
+      canonicalBytes(facts.submissionEnvelope),
+    ]);
+    await database.query(`
+      update workshop_review_decisions
+      set snapshot_hash = $2, content_hash = $3
+      where decision_id = $1
+    `, [ids.decision, facts.snapshotHash, facts.contentHash]);
+    await database.query(`
+      update workshop_release_publications
+      set snapshot_hash = $2,
+        content_hash = $3,
+        input_envelope = $4::jsonb,
+        input_hash = $5
+      where release_publication_id = $1
+    `, [
+      ids.publication,
+      facts.snapshotHash,
+      facts.contentHash,
+      JSON.stringify(facts.buildPlanEnvelope),
+      facts.buildPlanHash,
+    ]);
   } finally {
     await database.exec('set session_replication_role = origin');
   }
@@ -818,6 +959,124 @@ describe('Drizzle Workshop publication runtime', () => {
       ok: true,
       value: { releaseId: ids.plannedRelease, changed: false },
     });
+  });
+
+  it('finalizes a frozen package relation after its target is withdrawn', async () => {
+    await seedPackageRelationPublication();
+    const services = createServices();
+    const persistence = createDrizzleWorkshopPublicationPersistence();
+    const workflowRunId = 'publication-integration-run-withdrawn-relation-target';
+    const fence = {
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      generation: 1,
+      workflowRunId,
+    } as const;
+    await expect(services.stepService.registerAndClaimAttempt({
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      workflowRunId,
+    })).resolves.toEqual({ status: 'acquired', generation: 1 });
+    await services.stepService.planObjects(fence);
+    await services.stepService.publishAssets(fence);
+    await services.stepService.buildAndPublishArtifact(fence);
+
+    const targetDeletedAt = new Date('2026-07-19T00:30:00.000Z');
+    await testDatabase.database.query(`
+      update workshop_packages
+      set deleted_at = $2,
+        deleted_by_profile_id = $3,
+        updated_at = $2
+      where package_record_id = $1
+    `, [relationTargetPackageRecordId, targetDeletedAt, ids.profile]);
+
+    const release = await inTransaction(async (transaction) => {
+      const read = await persistence.readFinalization(transaction, fence);
+      if (!read.ok) throw new Error(`Finalization read failed: ${read.code}`);
+      expect(read.value.relationPackageRecords).toEqual({
+        [relationTargetPackageId]: relationTargetPackageRecordId,
+      });
+      const lock = await persistence.lockFinalization(transaction, fence, read.value);
+      if (!lock.ok) throw new Error(`Finalization lock failed: ${lock.code}`);
+      return projectPackageRelease(read.value, lock.value.publishedAt);
+    });
+    expect(release.relations).toEqual([{
+      relationKind: 'dependency',
+      targetKind: 'package',
+      targetId: relationTargetPackageId,
+      targetPackageRecordId: relationTargetPackageRecordId,
+      versionRange: '^1.0.0',
+    }]);
+    const record = { fence, release } as const;
+
+    const sourceDeletedAt = new Date('2026-07-19T00:31:00.000Z');
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.query(`
+        update workshop_packages
+        set first_published_at = $2,
+          deleted_at = $3,
+          deleted_by_profile_id = $4,
+          updated_at = $3
+        where package_record_id = $1
+      `, [ids.packageRecord, new Date(release.publishedAt), sourceDeletedAt, ids.profile]);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
+    await expect(inTransaction((transaction) => persistence.materializeRelease(
+      transaction,
+      record,
+    ))).resolves.toEqual({ ok: false, code: 'state_conflict' });
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.query(`
+        update workshop_packages
+        set first_published_at = null,
+          deleted_at = null,
+          deleted_by_profile_id = null,
+          updated_at = statement_timestamp()
+        where package_record_id = $1
+      `, [ids.packageRecord]);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
+
+    await expect(inTransaction(async (transaction) => {
+      const materialized = await persistence.materializeRelease(transaction, record);
+      if (!materialized.ok) throw new Error(`Materialization failed: ${materialized.code}`);
+      const completed = await persistence.completeFinalization(transaction, record);
+      if (!completed.ok) throw new Error(`Completion failed: ${completed.code}`);
+      return { materialized: materialized.value, completed: completed.value };
+    })).resolves.toEqual({
+      materialized: { releaseId: ids.plannedRelease, changed: true },
+      completed: { releaseId: ids.plannedRelease, changed: true },
+    });
+
+    const finalized = await testDatabase.database.query<{
+      source_first_published_at: Date;
+      target_deleted_at: Date;
+      target_id: string;
+      target_package_record_id: string;
+    }>(`
+      select source.first_published_at source_first_published_at,
+        target.deleted_at target_deleted_at,
+        relation.target_id,
+        relation.target_package_record_id
+      from workshop_package_releases release
+      inner join workshop_packages source
+        on source.package_record_id = release.package_record_id
+      inner join workshop_package_release_relations relation
+        on relation.release_id = release.release_id
+      inner join workshop_packages target
+        on target.package_record_id = relation.target_package_record_id
+      where release.release_id = $1
+    `, [ids.plannedRelease]);
+    expect(finalized.rows).toEqual([{
+      source_first_published_at: new Date(release.publishedAt),
+      target_deleted_at: targetDeletedAt,
+      target_id: relationTargetPackageId,
+      target_package_record_id: relationTargetPackageRecordId,
+    }]);
   });
 
   it('repairs from frozen publication facts after lease expiry and takeover', async () => {
