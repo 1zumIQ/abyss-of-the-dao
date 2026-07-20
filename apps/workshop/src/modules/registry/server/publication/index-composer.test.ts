@@ -253,13 +253,6 @@ describe('Registry Index publication composer v1', () => {
     expect(bootstrap.verifiedIndex.identity.bytes)
       .toEqual(retriedBootstrap.verifiedIndex.identity.bytes);
     expect(bootstrap.verifiedIndex.wire.packages).toHaveLength(2);
-    const firstReleaseBootstrap = await composeRegistryBootstrapBaseV1({
-      cardManifests: [v51],
-      packages: [],
-    });
-    const firstRelease = await composeRelease(firstReleaseBootstrap, '1.0.0');
-    expect(firstRelease.verifiedIndex.wire.packages.map(({ packageId: id }) => id))
-      .toEqual([packageId]);
 
     const result = await composeRelease(bootstrap, '1.0.0');
     expect(result.kind).toBe('release_published');
@@ -273,6 +266,42 @@ describe('Registry Index publication composer v1', () => {
     ]);
     expect(Uint8Array.from(brotliDecompressSync(result.brotliBytes)))
       .toEqual(result.verifiedIndex.identity.bytes);
+  });
+
+  it('overlays the first release onto valid manifests without package history', async () => {
+    const v51 = await loadPublishedCardManifest('5.1.0');
+    const bootstrap = await composeRegistryBootstrapBaseV1({
+      cardManifests: [v51],
+      packages: [],
+    });
+
+    expect(bootstrap.verifiedIndex.wire).toMatchObject({
+      cardManifests: [{ coreVersion: '5.1.0' }],
+      packages: [],
+    });
+
+    const firstRelease = await composeRelease(bootstrap, '1.0.0');
+    expect(firstRelease.verifiedIndex.wire.packages.map(({ packageId: id }) => id))
+      .toEqual([packageId]);
+  });
+
+  it('rejects a bootstrap with missing manifests or malformed package history', async () => {
+    const v51 = await loadPublishedCardManifest('5.1.0');
+
+    await expect(composeRegistryBootstrapBaseV1({
+      cardManifests: [],
+      packages: [],
+    })).rejects.toMatchObject({ reason: 'bootstrap-catalog-invalid' });
+
+    await expect(composeRegistryBootstrapBaseV1({
+      cardManifests: [{ ...v51, coreVersion: 'not-semver' }],
+      packages: [],
+    })).rejects.toMatchObject({ reason: 'bootstrap-catalog-invalid' });
+
+    await expect(composeRegistryBootstrapBaseV1({
+      cardManifests: [v51],
+      packages: [{ ...modPackage({}), packageId: 'not-a-package-id' }],
+    })).rejects.toMatchObject({ reason: 'bootstrap-catalog-invalid' });
   });
 
   it('publishes only a new highest SemVer and preserves UTF-8 package order', async () => {
