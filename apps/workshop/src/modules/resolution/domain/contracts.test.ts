@@ -407,17 +407,47 @@ describe('trusted resolver catalog contract', () => {
     expect(deleted.data.packages[0]?.releases[0]?.availability).toBe('available');
   });
 
-  it('strips additive envelope/data fields but rejects nested trusted extensions', () => {
+  it('strips additive fields throughout the ordinary versioned envelope', () => {
     const catalog = createCatalogV2();
-    expect(trustedCatalogSnapshotCodec.decode({
+    const currentPackage = catalog.packages[0];
+    const currentManifest = catalog.cardManifests[0];
+    if (!currentPackage || !currentManifest) {
+      throw new Error('Expected complete trusted catalog fixtures');
+    }
+    const decoded = trustedCatalogSnapshotCodec.decode({
       schemaVersion: 2,
       unexpected: true,
-      data: { ...catalog, extension: true },
-    })).toEqual({ schemaVersion: 2, data: catalog });
-    expect(trustedCatalogSnapshotDataSchemaV2.safeParse({
-      ...catalog,
-      packages: [{ ...catalog.packages[0], unexpected: true }],
-    }).success).toBe(false);
+      data: {
+        ...catalog,
+        extension: true,
+        cardManifests: [{
+          ...currentManifest,
+          extension: true,
+          components: currentManifest.components.map((component) => ({
+            ...component,
+            extension: true,
+            entries: component.entries.map((entry) => ({
+              ...entry,
+              extension: true,
+            })),
+          })),
+        }],
+        packages: [{
+          ...currentPackage,
+          extension: true,
+          releases: currentPackage.releases.map((release) => ({
+            ...release,
+            extension: true,
+            entries: release.entries.map((entry) => ({
+              ...entry,
+              extension: true,
+            })),
+          })),
+        }],
+      },
+    });
+
+    expect(decoded).toEqual({ schemaVersion: 2, data: catalog });
   });
 
   it('rejects future versions and duplicate trusted identities', () => {
@@ -471,13 +501,6 @@ describe('trusted resolver catalog contract', () => {
         releases: [{ ...availablePackage.releases[0], availability: 'yanked' }],
       }],
     }).success).toBe(true);
-    expect(trustedCatalogSnapshotDataSchemaV2.safeParse({
-      ...catalog,
-      packages: [{
-        ...availablePackage,
-        releases: [{ ...availablePackage.releases[0], nestedExtension: true }],
-      }],
-    }).success).toBe(false);
     expect(trustedCatalogSnapshotDataSchemaV2.safeParse({
       ...catalog,
       packages: [{
