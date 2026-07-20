@@ -6,5 +6,6 @@ export * from './enums';
 export * from './packages';
 export * from './profiles';
 export * from './publication';
+export * from './registry';
 export * from './review';
 export * from './validation';

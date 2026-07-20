@@ -769,6 +769,18 @@ export const workshopPackageReleases = pgTable('workshop_package_releases', {
   publishedAt: timestamp('published_at', { withTimezone: true, mode: 'date' })
     .notNull()
     .defaultNow(),
+  yankedAt: timestamp('yanked_at', { withTimezone: true, mode: 'date' }),
+  yankedByProfileId: uuid('yanked_by_profile_id').references(
+    () => workshopPublisherProfiles.profileId,
+    { onDelete: 'restrict' },
+  ),
+  availabilityRevision: bigint('availability_revision', { mode: 'number' })
+    .notNull()
+    .default(0),
+  availabilityUpdatedAt: timestamp('availability_updated_at', {
+    withTimezone: true,
+    mode: 'date',
+  }).notNull().defaultNow(),
 }, (table) => [
   check('workshop_package_releases_id_v7', uuidV7Check(table.releaseId)),
   check('workshop_package_releases_version_format', packageVersionCheck(table.version)),
@@ -815,6 +827,21 @@ export const workshopPackageReleases = pgTable('workshop_package_releases', {
       and ${publicationStoreCheck(table.environment, table.artifactStoreIdentity)}
       and ${table.artifactPathname} = 'packages/' || ${table.packageRecordId}::text
         || '/releases/' || ${table.version} || '/artifact.dymod'`,
+  ),
+  check(
+    'workshop_package_releases_yank_pair',
+    sql`(${table.yankedAt} is null) = (${table.yankedByProfileId} is null)`,
+  ),
+  check(
+    'workshop_package_releases_availability_revision_range',
+    jsSafeNonnegativeIntegerCheck(table.availabilityRevision),
+  ),
+  check(
+    'workshop_package_releases_availability_time',
+    sql`${table.yankedAt} is null or (
+      ${table.availabilityUpdatedAt} >= ${table.publishedAt}
+      and ${table.yankedAt} = ${table.availabilityUpdatedAt}
+    )`,
   ),
   foreignKey({
     name: 'workshop_package_releases_package_fk',
@@ -885,6 +912,12 @@ export const workshopPackageReleases = pgTable('workshop_package_releases', {
     .on(table.packageRecordId, table.publishedAt.desc(), table.releaseId.desc()),
   index('workshop_package_releases_catalog_idx')
     .on(table.publishedAt.desc(), table.packageId.asc()),
+  index('workshop_package_releases_available_package_idx')
+    .on(table.packageRecordId, table.publishedAt.desc(), table.releaseId.desc())
+    .where(sql`${table.yankedAt} is null`),
+  index('workshop_package_releases_yanked_idx')
+    .on(table.yankedAt.desc(), table.releaseId)
+    .where(sql`${table.yankedAt} is not null`),
 ]);
 
 registerWorkshopPackageReleaseReference({

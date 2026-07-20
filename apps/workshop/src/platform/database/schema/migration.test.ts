@@ -23,6 +23,13 @@ const rulesetCompatibilityMigrationSql = readFileSync(
   ),
   'utf8',
 );
+const registryPersistenceMigrationSql = readFileSync(
+  resolve(
+    migrationDirectory,
+    '20260720130258_white_dorian_gray.sql',
+  ),
+  'utf8',
+);
 
 describe('Workshop database migration', () => {
   it('keeps a timestamped forward-only migration history', () => {
@@ -134,6 +141,54 @@ describe('Workshop database migration', () => {
     );
     expect(migrationSql).toContain(
       '"published_at" DESC NULLS LAST,"package_id"',
+    );
+    expect(registryPersistenceMigrationSql).toContain(
+      'CREATE SEQUENCE "public"."workshop_registry_generation_seq"',
+    );
+    expect(registryPersistenceMigrationSql).toContain(
+      'CREATE TABLE "workshop_registry_publication_requests"',
+    );
+    expect(registryPersistenceMigrationSql).toContain(
+      "workshop_registry_request_status\" AS ENUM('pending', 'running', 'failed', 'succeeded')",
+    );
+    expect(registryPersistenceMigrationSql).toContain(
+      "'publisher_profile_changed'",
+    );
+    expect(registryPersistenceMigrationSql).not.toMatch(
+      /workshop_registry_request_status[^\n]+superseded/u,
+    );
+    expect(registryPersistenceMigrationSql).toContain(
+      'CREATE TABLE "workshop_registry_snapshots"',
+    );
+    expect(registryPersistenceMigrationSql).not.toContain(
+      'CREATE TABLE "workshop_registry_snapshot_releases"',
+    );
+    expect(registryPersistenceMigrationSql).toContain(
+      'CREATE TABLE "workshop_registry_heads"',
+    );
+    expect(registryPersistenceMigrationSql).toContain(
+      'CREATE TABLE "workshop_package_release_registry_states"',
+    );
+    expect(registryPersistenceMigrationSql).toContain(
+      'workshop_package_releases_availability_guard',
+    );
+    expect(registryPersistenceMigrationSql).toContain(
+      'Workshop PackageRelease facts are immutable',
+    );
+    expect(registryPersistenceMigrationSql).toContain(
+      'workshop_registry_objects_guard',
+    );
+    expect(registryPersistenceMigrationSql).toContain(
+      'workshop_registry_snapshots_guard',
+    );
+    expect(registryPersistenceMigrationSql).toContain(
+      "#>> '{data,releasePublicationId}'",
+    );
+    expect(registryPersistenceMigrationSql).toContain(
+      'Workshop PackageRelease first visibility source does not match persisted release facts',
+    );
+    expect(registryPersistenceMigrationSql).not.toMatch(
+      /workshop_registry_(?:publication_requests|snapshots|heads)"\."(?:allocated_)?generation" between 0 and 9007199254740991/u,
     );
   });
 

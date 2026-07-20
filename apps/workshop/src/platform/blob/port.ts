@@ -74,6 +74,53 @@ export type WorkshopBlobReadOptions = WorkshopBlobOperationOptions & Readonly<{
   bodyTimeoutMs?: number;
 }>;
 
+export type WorkshopRegistryCurrentPointerCasInput = Readonly<{
+  /** Canonical signed descriptor bytes; unbounded streams and browser Blobs are excluded. */
+  body: Exclude<WorkshopBlobBody, Blob>;
+  contentType: 'application/json';
+  cacheControlMaxAge: number;
+  maximumSizeInBytes: number;
+  /** Opaque strong ETag returned by the last verified pointer read. */
+  expectedEtag: string;
+  signal?: AbortSignal;
+}>;
+
+export type WorkshopRegistryCurrentPointerCreateInput = Omit<
+  WorkshopRegistryCurrentPointerCasInput,
+  'expectedEtag'
+>;
+
+export type WorkshopRegistryCurrentPointerCasResult =
+  | Readonly<{
+      status: 'swapped';
+      blob: WorkshopBlobWrite;
+    }>
+  | Readonly<{ status: 'conflict' }>;
+
+export type WorkshopRegistryCurrentPointerCreateResult =
+  | Readonly<{
+      status: 'created';
+      blob: WorkshopBlobWrite;
+    }>
+  | Readonly<{ status: 'conflict' }>;
+
+/**
+ * Narrow private provider capability for Registry `current.json` only. The public
+ * stable URL is owned by a Route Handler; immutable public objects stay on put-only storage.
+ */
+export type WorkshopRegistryCurrentPointerStorePort = Readonly<{
+  readFresh: (
+    options?: WorkshopBlobReadOptions,
+  ) => Promise<WorkshopBlobRead<'private'> | null>;
+  /** Bootstrap the first pointer without replacing an object that already exists. */
+  createIfAbsent: (
+    input: WorkshopRegistryCurrentPointerCreateInput,
+  ) => Promise<WorkshopRegistryCurrentPointerCreateResult>;
+  compareAndSwap: (
+    input: WorkshopRegistryCurrentPointerCasInput,
+  ) => Promise<WorkshopRegistryCurrentPointerCasResult>;
+}>;
+
 export type WorkshopBlobOperationContext = Readonly<{
   signal: AbortSignal;
 }>;
