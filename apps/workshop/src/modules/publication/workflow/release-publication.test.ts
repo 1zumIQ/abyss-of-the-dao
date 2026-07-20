@@ -7,9 +7,11 @@ import {
   publicationWorkflowClaimStepOutputCodec,
   publicationWorkflowFailureRecordStepResultCodec,
   publicationWorkflowFailureStepInputCodec,
-  publicationWorkflowFinalizeStepOutputCodec,
   publicationWorkflowInputCodec,
   publicationWorkflowPlanStepOutputCodec,
+  publicationWorkflowPrepareRegistryStepOutputCodec,
+  publicationWorkflowPublishRegistryStepInputCodec,
+  publicationWorkflowPublishRegistryStepOutputCodec,
   publicationWorkflowResultCodec,
 } from '@/modules/publication/domain';
 
@@ -18,6 +20,8 @@ const input = Object.freeze({
   attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37102',
 });
 const releaseId = '019b1022-8a8e-7a86-96e8-3d458ac37103';
+const registryRequestId = '019b1022-8a8e-7a86-96e8-3d458ac37104';
+const workflowRunId = 'run-workshop-workflow-contract';
 const generation = 7;
 const artifactSha256 = 'a'.repeat(64);
 const safeFailure = Object.freeze({
@@ -44,16 +48,28 @@ const completedOutcomes = Object.freeze({
     status: 'completed' as const,
     value: Object.freeze({ artifactSha256, byteLength: 512 }),
   }),
-  finalize: Object.freeze({
+  prepare: Object.freeze({
     status: 'completed' as const,
-    value: Object.freeze({ releaseId, changed: true }),
+    value: Object.freeze({
+      fence: Object.freeze({ ...input, generation, workflowRunId }),
+      registryRequestId,
+    }),
+  }),
+  publish: Object.freeze({
+    status: 'completed' as const,
+    value: Object.freeze({
+      releaseId,
+      changed: true,
+      recovery: 'committed' as const,
+    }),
   }),
 });
 
 const {
   mockArtifactStep,
   mockAssetsStep,
-  mockFinalizeStep,
+  mockPrepareStep,
+  mockPublishRegistryStep,
   mockPlanStep,
   mockRecordFailureStep,
   mockRegisterStep,
@@ -70,7 +86,10 @@ const {
   mockArtifactStep: vi.fn(
     async (..._arguments: unknown[]): Promise<unknown> => undefined,
   ),
-  mockFinalizeStep: vi.fn(
+  mockPrepareStep: vi.fn(
+    async (..._arguments: unknown[]): Promise<unknown> => undefined,
+  ),
+  mockPublishRegistryStep: vi.fn(
     async (..._arguments: unknown[]): Promise<unknown> => undefined,
   ),
   mockRecordFailureStep: vi.fn(
@@ -87,7 +106,8 @@ vi.mock('./steps', () => ({
   planPublicationObjectsStep: mockPlanStep,
   publishPublicationAssetsStep: mockAssetsStep,
   buildPublicationArtifactStep: mockArtifactStep,
-  finalizePublicationStep: mockFinalizeStep,
+  prepareRegistryPublicationStep: mockPrepareStep,
+  publishRegistrySnapshotStep: mockPublishRegistryStep,
   recordPublicationExecutionFailureStep: mockRecordFailureStep,
 }));
 
@@ -123,11 +143,14 @@ function setCurrentStepOutputs(): void {
   mockArtifactStep.mockResolvedValue(
     publicationWorkflowArtifactStepOutputCodec.encode(completedOutcomes.artifact),
   );
-  mockFinalizeStep.mockResolvedValue(
-    publicationWorkflowFinalizeStepOutputCodec.encode(completedOutcomes.finalize),
+  mockPrepareStep.mockResolvedValue(
+    publicationWorkflowPrepareRegistryStepOutputCodec.encode(completedOutcomes.prepare),
+  );
+  mockPublishRegistryStep.mockResolvedValue(
+    publicationWorkflowPublishRegistryStepOutputCodec.encode(completedOutcomes.publish),
   );
   mockRecordFailureStep.mockResolvedValue(
-    publicationWorkflowFailureRecordStepResultCodec.encode({ recorded: true }),
+    publicationWorkflowFailureRecordStepResultCodec.encode({ status: 'recorded' }),
   );
 }
 
@@ -137,7 +160,8 @@ beforeEach(() => {
     mockPlanStep,
     mockAssetsStep,
     mockArtifactStep,
-    mockFinalizeStep,
+    mockPrepareStep,
+    mockPublishRegistryStep,
     mockRecordFailureStep,
   ]) step.mockReset();
   setCurrentStepOutputs();
@@ -157,8 +181,15 @@ describe('release publication durable orchestration', () => {
     mockArtifactStep.mockResolvedValue(withResumeAdditions(
       publicationWorkflowArtifactStepOutputCodec.encode(completedOutcomes.artifact),
     ));
-    mockFinalizeStep.mockResolvedValue(withResumeAdditions(
-      publicationWorkflowFinalizeStepOutputCodec.encode(completedOutcomes.finalize),
+    mockPrepareStep.mockResolvedValue(withResumeAdditions(
+      publicationWorkflowPrepareRegistryStepOutputCodec.encode(
+        completedOutcomes.prepare,
+      ),
+    ));
+    mockPublishRegistryStep.mockResolvedValue(withResumeAdditions(
+      publicationWorkflowPublishRegistryStepOutputCodec.encode(
+        completedOutcomes.publish,
+      ),
     ));
 
     const currentInput = publicationWorkflowInputCodec.encode(input);
@@ -183,21 +214,26 @@ describe('release publication durable orchestration', () => {
       mockPlanStep,
       mockAssetsStep,
       mockArtifactStep,
-      mockFinalizeStep,
+      mockPrepareStep,
     ]) {
       expect(step).toHaveBeenCalledWith(claimedInput);
       expect(step.mock.calls[0]).toHaveLength(1);
     }
+    expect(mockPublishRegistryStep).toHaveBeenCalledWith(
+      publicationWorkflowPublishRegistryStepInputCodec.encode(
+        completedOutcomes.prepare.value,
+      ),
+    );
+    expect(mockPublishRegistryStep.mock.calls[0]).toHaveLength(1);
     expect(mockRecordFailureStep).not.toHaveBeenCalled();
   });
 
-  it('migrates V0 plain step outcomes without mutating their durable identity', async () => {
+  it('migrates historical V0 core outcomes without mutating their durable identity', async () => {
     const legacyOutcomes = structuredClone(completedOutcomes);
     mockRegisterStep.mockResolvedValue(legacyOutcomes.claim);
     mockPlanStep.mockResolvedValue(legacyOutcomes.plan);
     mockAssetsStep.mockResolvedValue(legacyOutcomes.assets);
     mockArtifactStep.mockResolvedValue(legacyOutcomes.artifact);
-    mockFinalizeStep.mockResolvedValue(legacyOutcomes.finalize);
 
     await expect(releasePublicationWorkflow(
       publicationWorkflowInputCodec.encode(input),
@@ -217,8 +253,9 @@ describe('release publication durable orchestration', () => {
     ['claim', mockRegisterStep, completedOutcomes.claim, mockPlanStep],
     ['plan', mockPlanStep, completedOutcomes.plan, mockAssetsStep],
     ['assets', mockAssetsStep, completedOutcomes.assets, mockArtifactStep],
-    ['artifact', mockArtifactStep, completedOutcomes.artifact, mockFinalizeStep],
-    ['finalize', mockFinalizeStep, completedOutcomes.finalize, mockRecordFailureStep],
+    ['artifact', mockArtifactStep, completedOutcomes.artifact, mockPrepareStep],
+    ['prepare', mockPrepareStep, completedOutcomes.prepare, mockPublishRegistryStep],
+    ['publish', mockPublishRegistryStep, completedOutcomes.publish, mockRecordFailureStep],
   ] as const)(
     'fails closed before later work for a future %s output',
     async (_phase, step, data, nextStep) => {
@@ -262,11 +299,139 @@ describe('release publication durable orchestration', () => {
       publicationWorkflowFailureStepInputCodec.encode({
         ...input,
         generation,
+        phase: { owner: 'core', phase: 'plan_objects' },
         failure: safeFailure,
       }),
     );
     expect(mockRecordFailureStep.mock.calls[0]).toHaveLength(1);
     expect(mockAssetsStep).not.toHaveBeenCalled();
+  });
+
+  it('records a Registry preparation failure before any pointer publication', async () => {
+    mockPrepareStep.mockResolvedValue(
+      publicationWorkflowPrepareRegistryStepOutputCodec.encode({
+        status: 'failed',
+        failure: safeFailure,
+      }),
+    );
+
+    await expect(releasePublicationWorkflow(
+      publicationWorkflowInputCodec.encode(input),
+    )).rejects.toThrow('Release publication failed safely');
+    expect(mockRecordFailureStep).toHaveBeenCalledWith(
+      publicationWorkflowFailureStepInputCodec.encode({
+        ...input,
+        generation,
+        phase: {
+          owner: 'registry',
+          phase: 'prepare_registry_publication',
+          registryRequestId: null,
+        },
+        failure: safeFailure,
+      }),
+    );
+    expect(mockPublishRegistryStep).not.toHaveBeenCalled();
+  });
+
+  it('rejects recovered success outside the pointer publication phase', async () => {
+    mockPrepareStep.mockResolvedValue(
+      publicationWorkflowPrepareRegistryStepOutputCodec.encode({
+        status: 'failed',
+        failure: safeFailure,
+      }),
+    );
+    mockRecordFailureStep.mockResolvedValue(
+      publicationWorkflowFailureRecordStepResultCodec.encode({
+        status: 'recovered_succeeded',
+        value: {
+          releaseId,
+          changed: true,
+          recovery: 'recovered',
+        },
+      }),
+    );
+
+    await expect(releasePublicationWorkflow(
+      publicationWorkflowInputCodec.encode(input),
+    )).rejects.toThrow('Publication failure recovery is invalid for this phase');
+    expect(mockPublishRegistryStep).not.toHaveBeenCalled();
+  });
+
+  it('records a proven pre-CAS publish failure and stops safely', async () => {
+    mockPublishRegistryStep.mockResolvedValue(
+      publicationWorkflowPublishRegistryStepOutputCodec.encode({
+        status: 'failed',
+        failure: safeFailure,
+      }),
+    );
+
+    await expect(releasePublicationWorkflow(
+      publicationWorkflowInputCodec.encode(input),
+    )).rejects.toThrow('Release publication failed safely');
+    expect(mockRecordFailureStep).toHaveBeenCalledWith(
+      publicationWorkflowFailureStepInputCodec.encode({
+        ...input,
+        generation,
+        phase: {
+          owner: 'registry',
+          phase: 'publish_registry_snapshot',
+          registryRequestId,
+        },
+        failure: safeFailure,
+      }),
+    );
+  });
+
+  it('completes when failure reconciliation recovers an already-switched pointer', async () => {
+    mockPublishRegistryStep.mockResolvedValue(
+      publicationWorkflowPublishRegistryStepOutputCodec.encode({
+        status: 'failed',
+        failure: safeFailure,
+      }),
+    );
+    mockRecordFailureStep.mockResolvedValue(
+      publicationWorkflowFailureRecordStepResultCodec.encode({
+        status: 'recovered_succeeded',
+        value: {
+          releaseId,
+          changed: true,
+          recovery: 'recovered',
+        },
+      }),
+    );
+
+    await expect(releasePublicationWorkflow(
+      publicationWorkflowInputCodec.encode(input),
+    )).resolves.toEqual(publicationWorkflowResultCodec.encode({
+      status: 'succeeded',
+      releaseId,
+      changed: true,
+      assetObjectCount: 2,
+      verifiedAssetCount: 2,
+      artifactSha256,
+      artifactByteLength: 512,
+    }));
+  });
+
+  it('rejects a prepared fence that is not bound to the claimed attempt', async () => {
+    mockPrepareStep.mockResolvedValue(
+      publicationWorkflowPrepareRegistryStepOutputCodec.encode({
+        status: 'completed',
+        value: {
+          ...completedOutcomes.prepare.value,
+          fence: {
+            ...completedOutcomes.prepare.value.fence,
+            generation: generation + 1,
+          },
+        },
+      }),
+    );
+
+    await expect(releasePublicationWorkflow(
+      publicationWorkflowInputCodec.encode(input),
+    )).rejects.toThrow('Registry publication preparation fence is invalid');
+    expect(mockPublishRegistryStep).not.toHaveBeenCalled();
+    expect(mockRecordFailureStep).not.toHaveBeenCalled();
   });
 
   it('does not persist a malformed failed outcome', async () => {

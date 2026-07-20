@@ -4,14 +4,24 @@ import type { z } from 'zod';
 
 import {
   classifiedPublicationWorkflowFailureSchema,
-  type PublicationWorkflowFailurePhase,
+  type ClassifiedPublicationWorkflowFailure,
+  type PublicationWorkflowOperationPhase,
   type PublicationWorkflowStepExecution,
-  type WorkshopPublicationWorkflowStepService,
 } from '@/modules/publication/domain';
 
-export async function executePublicationWorkflowOperation<Value>(options: Readonly<{
-  service: Pick<WorkshopPublicationWorkflowStepService, 'classifyFailure'>;
-  phase: PublicationWorkflowFailurePhase;
+type PublicationWorkflowFailureClassifier<Phase> = Readonly<{
+  classifyFailure(
+    phase: Phase,
+    error: unknown,
+  ): ClassifiedPublicationWorkflowFailure;
+}>;
+
+export async function executePublicationWorkflowOperation<
+  Value,
+  Phase extends PublicationWorkflowOperationPhase,
+>(options: Readonly<{
+  service: PublicationWorkflowFailureClassifier<Phase>;
+  phase: Phase;
   valueSchema: z.ZodType<Value>;
   operation: () => Promise<unknown>;
   attempt: number;

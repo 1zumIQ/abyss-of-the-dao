@@ -20,7 +20,7 @@ afterEach(() => {
 });
 
 it('stops after a terminal publication claim', async () => {
-  const { service, order } = installPublicationWorkflowTestContext({
+  const { service, registryService, order } = installPublicationWorkflowTestContext({
     claim: { status: 'terminal', publicationStatus: 'succeeded' },
   });
   const started = await start(releasePublicationWorkflow, [
@@ -40,5 +40,7 @@ it('stops after a terminal publication claim', async () => {
   expect(service.publishAssets).not.toHaveBeenCalled();
   expect(service.buildAndPublishArtifact).not.toHaveBeenCalled();
   expect(service.finalizePublication).not.toHaveBeenCalled();
+  expect(registryService.prepareRegistryPublication).not.toHaveBeenCalled();
+  expect(registryService.publishRegistrySnapshot).not.toHaveBeenCalled();
   expect(service.recordExecutionFailure).not.toHaveBeenCalled();
 });
