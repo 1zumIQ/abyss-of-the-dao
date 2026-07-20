@@ -2,7 +2,7 @@
 
 > 状态：V1 架构已确认
 >
-> 日期：2026-07-18
+> 日期：2026-07-20
 >
 > 上位架构：[`workshop-content-platform.md`](./workshop-content-platform.md)
 >
@@ -52,7 +52,7 @@ V1 仍不负责 SillyTavern 插件、安装、卸载、应用配置或 lockfile�
 
 这是删除整个未发布创作，不是撤回 submission，也不会保留一个空 package shell。删除事务会使尚未完成的首发 ReleasePublication 失效；其后续 Workflow 步骤必须停止，清理任务等待关联运行终止后删除该内部存储命名空间中的已写对象。删除与最终 PackageRelease 事务通过同一数据库互斥条件竞争：若正式 release 已先创建则硬删除失败，若删除先提交则发布不能再完成。
 
-package 产生过任何正式 release 后，V1 不再允许作者硬删除 package 或释放 `slug`。已发布内容继续使用管理员 package 级可恢复软删除，历史 release、artifact、审核记录和 Blob 全部保留。
+package 产生过任何正式 release 后，V1 不再允许作者硬删除 package 或释放 `slug`。管理员可以对整个 package 执行可恢复 withdrawal，也可以对单个坏 PackageRelease 执行可恢复 yank；作者工作台不获得这两项管理权限。两种操作都保留历史 release、artifact、审核记录和 Blob，精确候选与公开发现语义以 `.dymod` 格式规范为准。
 
 ### 1.4 下一版本只继承最新正式 release
 

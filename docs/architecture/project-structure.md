@@ -4,11 +4,11 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-07-19
+> 最近更新：2026-07-20
 >
 > 适用范围：Wiki、Workshop、Scripts、Catalog、Catalog Data、Auth、Redis、Widget、测试、tooling 与部署
 >
-> 决策依据：[`2026-07-16-monorepo-turborepo-multi-zone.md`](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md)、[`2026-07-19-vitest-and-workflow-testing.md`](../decisions/2026-07-19-vitest-and-workflow-testing.md)
+> 决策依据：[`2026-07-16-monorepo-turborepo-multi-zone.md`](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md)、[`2026-07-19-vitest-and-workflow-testing.md`](../decisions/2026-07-19-vitest-and-workflow-testing.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
 >
 > 被取代的单包决策：[`2026-07-15-modular-monolith.md`](../decisions/2026-07-15-modular-monolith.md)
 
@@ -127,6 +127,8 @@ DAOYUAN_WORKSHOP_ZONE_ENABLED = true | false
 Workshop 不拥有 Discord OAuth routes，不争用 Wiki 的 `/api/**`。服务端通过共享 principal verifier 本地验证主域名的 primary session cookie，不通过 HTTP 回调 Wiki Auth API，也不接受 embed cookie 作为 Workshop 身份来源。
 
 直接 Workshop origin 不共享 Wiki 的 `__Host-` cookie，且不得为调试降低该属性。带鉴权验证必须通过 Wiki 用户入口 `/workshop/**`。
+
+Workshop 的本地配置预览是 browser-owned 匿名能力：用户选择的角色卡、`LocalSnapshot`、SourceBinding 实际匹配值、正文与临时方案不得进入 `/workshop/api/**`、服务端日志或任何持久存储。Workshop 对所有用户只发布相同的 signed `RegistrySnapshot`：一个全量 Registry Index、每个精确 PackageRelease 的按需 ReleaseDocument 和独立 `.dymod` artifact。页面级 Worker 固定一代 Index 后在本地求解、加载精确闭包内容并在单一差异视图中检查；不存在运行时用户求解 API。详细边界见 [`workshop-local-configuration-preview.md`](./workshop-local-configuration-preview.md) 与 [`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)。
 
 ### 4.3 Scripts
 
@@ -296,7 +298,7 @@ src/workshop/card-manifests/
 @daoyuan/catalog-data/workshop-card-manifests
 ```
 
-`workshop-card-manifests` 公开严格 CardManifest codec、JCS 内容哈希和精确发布 loader；不完整映射只能作为测试 fixture，不能进入 published registry。`generated/` 永不直接公开。
+`workshop-card-manifests` 公开严格 CardManifest codec、JCS 内容哈希和精确发布 loader；不完整映射只能作为测试 fixture，不能进入 published registry。`apps/workshop` 的正式发布流程把这些 Git 事实与 Neon 已发布 PackageRelease 规范化为不可变 RegistrySnapshot；公开页面和浏览器求解读取同一物化 Index，不能在请求时从 Git/Neon 动态拼装。Neon、用户快照或 resolver 请求都不下沉到 `packages/catalog-data`，`generated/` 永不直接公开。
 
 ## 7. Auth
 
@@ -423,7 +425,7 @@ e2e/cross-zone
 apps/scripts/e2e
 ```
 
-根级 Wiki E2E 覆盖默认 zone 用户流程；`e2e/cross-zone` 验证 rewrite、hard navigation、zone disable、assetPrefix、cookie forwarding 与响应头。Workshop 已拥有 content、resolver、authoring、database 与 identity 的 colocated unit/integration tests；真实主域名 Cookie 流程仍应通过 cross-zone 或 Workshop app-local browser E2E 验证，不能改用直接 upstream origin。
+根级 Wiki E2E 覆盖默认 zone 用户流程；`e2e/cross-zone` 验证 rewrite、hard navigation、zone disable、assetPrefix、cookie forwarding 与响应头。Workshop 已拥有 content、resolver、authoring、database 与 identity 的 colocated unit/integration tests；后续本地预览实现必须补充 signed RegistrySnapshot、原子 publication、LocalSnapshot/Manifest 匹配、严格 PackageRelease 名称与条目闭包、withdraw/yank 候选边界、页面级 Worker、本地两阶段求解检查、统一差异/还原原版、资源预算与私有正文零网络边界测试。V1 文件适配器可以在本地、自动化测试和 Vercel Preview 中验证。真实主域名 Cookie 流程仍应通过 cross-zone 或 Workshop app-local browser E2E 验证，不能改用直接 upstream origin。
 
 边界验证分两层：
 
