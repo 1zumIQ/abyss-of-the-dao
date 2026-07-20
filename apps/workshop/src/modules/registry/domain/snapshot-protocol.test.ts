@@ -17,6 +17,7 @@ import {
   UnsupportedRegistryWireSchemaVersionError,
   assertRegistrySnapshotDescriptorFreshAtV1,
   assertReleaseDocumentMatchesIndexReleaseV1,
+  createRegistrySnapshotProtectedSignatureBytesFromUnsignedPayloadV1,
   createRegistrySnapshotProtectedSignatureBytesV1,
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   decodeRegistryIndexWire,
@@ -295,9 +296,32 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       mutableBytes,
     );
     mutableBytes.fill(0);
-    await expect(pendingVerification).resolves.toMatchObject({
+    const verifiedMutableInput = await pendingVerification;
+    expect(verifiedMutableInput).toMatchObject({
       identity: { sha256: chain.descriptor.indexSha256 },
     });
+
+    const expectedVerifiedBytes = Uint8Array.from(chain.indexBytes);
+    const exposedVerifiedBytes = verifiedMutableInput.identity.bytes;
+    expect(exposedVerifiedBytes).not.toBe(verifiedMutableInput.identity.bytes);
+    exposedVerifiedBytes.fill(0);
+    expect(verifiedMutableInput.identity.bytes).toEqual(expectedVerifiedBytes);
+    expect(verifiedMutableInput.identity.byteLength).toBe(expectedVerifiedBytes.byteLength);
+  });
+
+  it('returns defensive canonical byte copies from the encoder', () => {
+    const encoded = encodeRegistryCanonicalJson(
+      registrySnapshotDescriptorWireSchemaV1,
+      descriptor,
+    );
+    const expectedBytes = encoded.bytes;
+    const exposedBytes = encoded.bytes;
+
+    expect(exposedBytes).not.toBe(expectedBytes);
+    exposedBytes.fill(0);
+    expect(encoded.bytes).toEqual(expectedBytes);
+    expect(encoded.byteLength).toBe(expectedBytes.byteLength);
+    expect(Object.isFrozen(encoded)).toBe(true);
   });
 
   it('rejects hostile raw wire bytes before schema migration', async () => {
@@ -648,6 +672,35 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
         generation: '9007199254740993',
       }).canonicalJson,
     ).not.toBe(protectedMessage.canonicalJson);
+  });
+
+  it('builds the same protected bytes from a strict unsigned payload', () => {
+    const unsignedPayload = {
+      trustDomain: descriptor.trustDomain,
+      generation: descriptor.generation,
+      createdAt: descriptor.createdAt,
+      expiresAt: descriptor.expiresAt,
+      contentBaseUrl: descriptor.contentBaseUrl,
+      indexPath: descriptor.indexPath,
+      indexSha256: descriptor.indexSha256,
+      indexByteLength: descriptor.indexByteLength,
+    };
+    const fromUnsigned = createRegistrySnapshotProtectedSignatureBytesFromUnsignedPayloadV1(
+      unsignedPayload,
+      descriptor.signature.keyId,
+    );
+
+    expect(fromUnsigned.canonicalJson).toBe(
+      createRegistrySnapshotProtectedSignatureBytesV1(descriptor).canonicalJson,
+    );
+    expect(() => createRegistrySnapshotProtectedSignatureBytesFromUnsignedPayloadV1(
+      { ...unsignedPayload, unsignedAddition: true },
+      descriptor.signature.keyId,
+    )).toThrow();
+    expect(() => createRegistrySnapshotProtectedSignatureBytesFromUnsignedPayloadV1(
+      { ...unsignedPayload, expiresAt: '2026-07-26T00:00:00.000Z' },
+      descriptor.signature.keyId,
+    )).toThrow();
   });
 
   it('verifies a real Ed25519 signature only against the preselected build trust root', async () => {

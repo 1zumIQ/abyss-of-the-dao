@@ -9,4 +9,5 @@ export * from './snapshot-codec';
 export * from './snapshot-common';
 export * from './snapshot-descriptor';
 export * from './snapshot-index';
+export * from './snapshot-publication';
 export * from './snapshot-verification';

@@ -1,0 +1,520 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import {
+  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
+  decodeRegistryIndexWire,
+  decodeReleaseDocumentWire,
+  encodeRegistryCanonicalJson,
+  registryIndexWireSchemaV1,
+  releaseDocumentWireSchemaV1,
+  verifyRegistryCanonicalWireBytes,
+  type RegistryAvailablePackageV1,
+  type RegistryIndexWireV1,
+  type ReleaseDocumentWireV1,
+  type VerifiedRegistryCanonicalWireBytes,
+} from '@/modules/registry/domain';
+import type {
+  PutWorkshopBlobInput,
+  ServerOwnedBlobPathname,
+  WorkshopBlobMetadata,
+  WorkshopBlobStorePort,
+} from '@/platform/blob';
+
+import {
+  REGISTRY_CANONICAL_JSON_CONTENT_TYPE,
+  REGISTRY_IMMUTABLE_OBJECT_CACHE_MAX_AGE_SECONDS,
+  RegistryImmutableObjectPublicationError,
+  publishRegistryIndexObjectV1,
+  publishReleaseDocumentObjectV1,
+} from './object-publisher';
+
+const sha = (character: string) => character.repeat(64);
+const utf8Encoder = new TextEncoder();
+const publisherId = `pub_v1_${'a'.repeat(32)}`;
+const packageId = `mod:${publisherId}.publisher_fixture`;
+const packageRecordId = '018f0000-0000-7000-8000-000000000002';
+const releaseVersion = '2.0.0';
+const releaseDocumentPathname = asPath(
+  `packages/${packageRecordId}/releases/${releaseVersion}/release-document.json`,
+);
+const entryId = 'entry_018f0000-0000-7000-8000-000000000001';
+
+function asPath(pathname: string): ServerOwnedBlobPathname {
+  return pathname as ServerOwnedBlobPathname;
+}
+
+function cloneBytes(bytes: Uint8Array): Uint8Array {
+  return Uint8Array.from(bytes);
+}
+
+async function verifiedIndex(
+  input: unknown = { schemaVersion: 1, cardManifests: [], packages: [] },
+): Promise<VerifiedRegistryCanonicalWireBytes<RegistryIndexWireV1>> {
+  const bytes = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, input).bytes;
+  return verifyRegistryCanonicalWireBytes({
+    lineage: 'registry-index',
+    bytes,
+    maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+    decode: decodeRegistryIndexWire,
+  });
+}
+
+const releaseDocument = {
+  schemaVersion: 1,
+  package: {
+    type: 'mod',
+    id: packageId,
+    name: `${publisherId}.publisher_fixture`,
+    version: releaseVersion,
+    displayName: 'Publisher fixture',
+    publisherId,
+  },
+  summary: 'An authenticated ReleaseDocument fixture',
+  artifact: {
+    sha256: sha('b'),
+    byteLength: 1_024,
+    mediaType: 'application/vnd.daoyuan.dymod+zip',
+  },
+  dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
+  conflicts: {},
+  entries: {
+    [entryId]: {
+      type: 'regex',
+      defaultEnabled: true,
+      content: {
+        id: '00000000-0000-4000-8000-000000000001',
+        scriptName: 'Publisher fixture',
+        disabled: false,
+        runOnEdit: false,
+        findRegex: 'fixture',
+        trimStrings: [],
+        replaceString: 'verified',
+        placement: [1],
+        substituteRegex: 0,
+        minDepth: null,
+        maxDepth: null,
+        markdownOnly: false,
+        promptOnly: false,
+      },
+    },
+  },
+  ordering: {
+    worldbookOrder: [],
+    regexOrder: [entryId],
+    styleOrder: [],
+  },
+  readme: '# Publisher fixture',
+  styles: {},
+  assets: {},
+} as const;
+
+type ReleaseFixture = Readonly<{
+  verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV1>;
+  indexPackage: RegistryAvailablePackageV1;
+}>;
+
+async function createReleaseFixture(): Promise<ReleaseFixture> {
+  const bytes = encodeRegistryCanonicalJson(
+    releaseDocumentWireSchemaV1,
+    releaseDocument,
+  ).bytes;
+  const verifiedDocument = await verifyRegistryCanonicalWireBytes({
+    lineage: 'release-document',
+    bytes,
+    maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
+    decode: decodeReleaseDocumentWire,
+  });
+  const index = decodeRegistryIndexWire({
+    schemaVersion: 1,
+    cardManifests: [],
+    packages: [{
+      packageId,
+      type: 'mod',
+      availability: 'available',
+      publisher: {
+        publisherId,
+        currentDisplayName: 'Publisher fixture owner',
+        currentAvatarUrl: null,
+      },
+      releases: [{
+        version: releaseVersion,
+        availability: 'available',
+        displayName: releaseDocument.package.displayName,
+        summary: releaseDocument.summary,
+        publishedAt: '2026-07-20T00:00:00.000Z',
+        counts: {
+          dependencies: 1,
+          conflicts: 0,
+          worldbookEntries: 0,
+          characterEntries: 0,
+          regexEntries: 1,
+          styles: 0,
+          assets: 0,
+        },
+        dependencies: releaseDocument.dependencies,
+        conflicts: releaseDocument.conflicts,
+        artifact: {
+          ...releaseDocument.artifact,
+          pathname: `packages/${packageRecordId}/releases/${releaseVersion}/artifact.dymod`,
+        },
+        releaseDocument: {
+          pathname: releaseDocumentPathname,
+          sha256: verifiedDocument.identity.sha256,
+          byteLength: verifiedDocument.identity.byteLength,
+          mediaType: REGISTRY_CANONICAL_JSON_CONTENT_TYPE,
+        },
+      }],
+    }],
+  });
+  const indexPackage = index.packages[0];
+  if (indexPackage.availability !== 'available') {
+    throw new TypeError('Expected an available package fixture');
+  }
+  return Object.freeze({ verifiedDocument, indexPackage });
+}
+
+type StoredObject = Readonly<{
+  bytes: Uint8Array;
+  metadata: WorkshopBlobMetadata<'public'>;
+}>;
+
+function publicUrl(pathname: string): string {
+  return `https://workshop-public.example/${pathname}`;
+}
+
+function metadataFor(
+  pathname: ServerOwnedBlobPathname,
+  bytes: Uint8Array,
+  overrides: Partial<WorkshopBlobMetadata<'public'>> = {},
+): WorkshopBlobMetadata<'public'> {
+  const url = publicUrl(pathname);
+  return Object.freeze({
+    pathname,
+    url,
+    downloadUrl: `${url}?download=1`,
+    contentType: REGISTRY_CANONICAL_JSON_CONTENT_TYPE,
+    contentDisposition: 'inline; filename="registry.json"',
+    cacheControl: `public, max-age=${REGISTRY_IMMUTABLE_OBJECT_CACHE_MAX_AGE_SECONDS}`,
+    etag: `etag-${bytes.byteLength}`,
+    size: bytes.byteLength,
+    uploadedAt: new Date('2026-07-20T00:00:00.000Z'),
+    ...overrides,
+  });
+}
+
+function bodyBytes(input: PutWorkshopBlobInput): Uint8Array {
+  if (typeof input.body === 'string') return utf8Encoder.encode(input.body);
+  if (Buffer.isBuffer(input.body)) return cloneBytes(input.body);
+  if (input.body instanceof ArrayBuffer) return new Uint8Array(input.body);
+  throw new TypeError('Test publisher only accepts bounded non-Blob bodies');
+}
+
+type PutMode = 'normal' | 'lost-response' | 'reject' | 'wrong-response';
+
+function createPublicStore(mode: PutMode = 'normal') {
+  const objects = new Map<string, StoredObject>();
+  const rejection = new Error('provider write failed');
+  const put = vi.fn<WorkshopBlobStorePort<'public'>['put']>(async (input) => {
+    if (mode === 'reject') throw rejection;
+    if (objects.has(input.pathname)) throw rejection;
+
+    const bytes = bodyBytes(input);
+    const metadata = metadataFor(input.pathname, bytes);
+    objects.set(input.pathname, Object.freeze({ bytes, metadata }));
+    if (mode === 'lost-response') throw rejection;
+    if (mode === 'wrong-response') {
+      return {
+        pathname: `${input.pathname}.tampered`,
+        url: metadata.url,
+        downloadUrl: metadata.downloadUrl,
+        contentType: metadata.contentType,
+        contentDisposition: metadata.contentDisposition,
+        etag: metadata.etag,
+      };
+    }
+    return {
+      pathname: metadata.pathname,
+      url: metadata.url,
+      downloadUrl: metadata.downloadUrl,
+      contentType: metadata.contentType,
+      contentDisposition: metadata.contentDisposition,
+      etag: metadata.etag,
+    };
+  });
+  const get = vi.fn<WorkshopBlobStorePort<'public'>['get']>(async (pathname) => {
+    const object = objects.get(pathname);
+    if (!object) return null;
+    return Object.freeze({
+      metadata: object.metadata,
+      stream: new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(cloneBytes(object.bytes));
+          controller.close();
+        },
+      }),
+    });
+  });
+  const store: WorkshopBlobStorePort<'public'> = Object.freeze({
+    access: 'public',
+    get,
+    head: vi.fn(async (pathname) => objects.get(pathname)?.metadata ?? null),
+    put,
+    delete: vi.fn(async (pathname) => { objects.delete(pathname); }),
+  });
+  return Object.freeze({ store, objects, put, get, rejection });
+}
+
+function storeObject(
+  objects: Map<string, StoredObject>,
+  pathname: ServerOwnedBlobPathname,
+  bytes: Uint8Array,
+  metadataOverrides: Partial<WorkshopBlobMetadata<'public'>> = {},
+): void {
+  objects.set(pathname, Object.freeze({
+    bytes: cloneBytes(bytes),
+    metadata: metadataFor(pathname, bytes, metadataOverrides),
+  }));
+}
+
+function indexPathname(
+  verified: VerifiedRegistryCanonicalWireBytes<RegistryIndexWireV1>,
+): ServerOwnedBlobPathname {
+  return asPath(
+    `workshop-static/registry/v1/indexes/${verified.identity.sha256}.json`,
+  );
+}
+
+describe('Registry immutable canonical object publisher', () => {
+  it('writes the uncompressed canonical Index once and verifies its readback', async () => {
+    const verified = await verifiedIndex();
+    const pathname = indexPathname(verified);
+    const harness = createPublicStore();
+
+    const result = await publishRegistryIndexObjectV1({
+      store: harness.store,
+      pathname,
+      verifiedIndex: verified,
+    });
+
+    expect(result).toMatchObject({
+      kind: 'index',
+      disposition: 'created',
+      identity: {
+        sha256: verified.identity.sha256,
+        byteLength: verified.identity.byteLength,
+      },
+      destination: {
+        pathname,
+        contentType: REGISTRY_CANONICAL_JSON_CONTENT_TYPE,
+        byteLength: verified.identity.byteLength,
+      },
+    });
+    expect(harness.put).toHaveBeenCalledOnce();
+    const putInput = harness.put.mock.calls[0][0];
+    expect(putInput).toMatchObject({
+      pathname,
+      contentType: REGISTRY_CANONICAL_JSON_CONTENT_TYPE,
+      cacheControlMaxAge: REGISTRY_IMMUTABLE_OBJECT_CACHE_MAX_AGE_SECONDS,
+      maximumSizeInBytes: verified.identity.byteLength,
+    });
+    expect(bodyBytes(putInput)).toEqual(verified.identity.bytes);
+  });
+
+  it('accepts an exact immutable replay after the provider rejects overwrite', async () => {
+    const verified = await verifiedIndex();
+    const pathname = indexPathname(verified);
+    const harness = createPublicStore();
+    storeObject(harness.objects, pathname, verified.identity.bytes);
+
+    await expect(publishRegistryIndexObjectV1({
+      store: harness.store,
+      pathname,
+      verifiedIndex: verified,
+    })).resolves.toMatchObject({ disposition: 'replayed' });
+    expect(harness.put).toHaveBeenCalledOnce();
+    expect(harness.get).toHaveBeenCalledOnce();
+  });
+
+  it('recovers a lost PUT response only from an exact verified object', async () => {
+    const verified = await verifiedIndex();
+    const pathname = indexPathname(verified);
+    const harness = createPublicStore('lost-response');
+
+    await expect(publishRegistryIndexObjectV1({
+      store: harness.store,
+      pathname,
+      verifiedIndex: verified,
+    })).resolves.toMatchObject({ disposition: 'replayed' });
+    expect(harness.objects.get(pathname)?.bytes).toEqual(verified.identity.bytes);
+  });
+
+  it('rethrows the original PUT failure when no immutable object exists', async () => {
+    const verified = await verifiedIndex();
+    const harness = createPublicStore('reject');
+
+    await expect(publishRegistryIndexObjectV1({
+      store: harness.store,
+      pathname: indexPathname(verified),
+      verifiedIndex: verified,
+    })).rejects.toBe(harness.rejection);
+  });
+
+  it('fails closed when the provider conflict resolves to different bytes', async () => {
+    const verified = await verifiedIndex();
+    const pathname = indexPathname(verified);
+    const harness = createPublicStore();
+    const tampered = cloneBytes(verified.identity.bytes);
+    tampered[0] = '['.charCodeAt(0);
+    storeObject(harness.objects, pathname, tampered, {
+      size: verified.identity.byteLength,
+    });
+
+    await expect(publishRegistryIndexObjectV1({
+      store: harness.store,
+      pathname,
+      verifiedIndex: verified,
+    })).rejects.toMatchObject({
+      code: 'REGISTRY_IMMUTABLE_OBJECT_PUBLICATION_FAILED',
+      reason: 'readback-content-invalid',
+    });
+  });
+
+  it.each([
+    ['pathname', { pathname: 'workshop-static/registry/v1/indexes/tampered.json' }],
+    ['content type', { contentType: 'application/octet-stream' }],
+    ['byte length', { size: 1 }],
+    ['cache policy', { cacheControl: 'public, max-age=60' }],
+  ] as const)('rejects tampered readback %s metadata', async (_label, overrides) => {
+    const verified = await verifiedIndex();
+    const pathname = indexPathname(verified);
+    const harness = createPublicStore();
+    storeObject(harness.objects, pathname, verified.identity.bytes, overrides);
+
+    await expect(publishRegistryIndexObjectV1({
+      store: harness.store,
+      pathname,
+      verifiedIndex: verified,
+    })).rejects.toMatchObject({ reason: 'readback-metadata-invalid' });
+  });
+
+  it('rejects a tampered successful provider write response without trusting readback', async () => {
+    const verified = await verifiedIndex();
+    const harness = createPublicStore('wrong-response');
+
+    await expect(publishRegistryIndexObjectV1({
+      store: harness.store,
+      pathname: indexPathname(verified),
+      verifiedIndex: verified,
+    })).rejects.toMatchObject({ reason: 'provider-write-invalid' });
+    expect(harness.get).not.toHaveBeenCalled();
+  });
+
+  it('rejects noncanonical and oversized purported verified inputs before PUT', async () => {
+    const valid = await verifiedIndex();
+    const pathname = indexPathname(valid);
+    const harness = createPublicStore();
+    const noncanonicalBytes = utf8Encoder.encode(
+      '{ "cardManifests": [], "packages": [], "schemaVersion": 1 }',
+    );
+    const noncanonical = {
+      wire: valid.wire,
+      identity: {
+        canonicalJson: new TextDecoder().decode(noncanonicalBytes),
+        bytes: noncanonicalBytes,
+        byteLength: noncanonicalBytes.byteLength,
+        sha256: sha('1'),
+      },
+    } as VerifiedRegistryCanonicalWireBytes<RegistryIndexWireV1>;
+    const oversized = {
+      wire: valid.wire,
+      identity: {
+        canonicalJson: 'private-source-must-never-leak',
+        bytes: new Uint8Array(REGISTRY_INDEX_MAX_CANONICAL_BYTES + 1),
+        byteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES + 1,
+        sha256: sha('2'),
+      },
+    } as VerifiedRegistryCanonicalWireBytes<RegistryIndexWireV1>;
+
+    for (const forged of [noncanonical, oversized]) {
+      try {
+        await publishRegistryIndexObjectV1({
+          store: harness.store,
+          pathname,
+          verifiedIndex: forged,
+        });
+        throw new Error('Expected forged Registry Index to be rejected');
+      } catch (error) {
+        expect(error).toBeInstanceOf(RegistryImmutableObjectPublicationError);
+        expect((error as Error).message).not.toContain('private-source-must-never-leak');
+      }
+    }
+    expect(harness.put).not.toHaveBeenCalled();
+  });
+
+  it('requires the Index pathname to authenticate the exact canonical hash', async () => {
+    const verified = await verifiedIndex();
+    const harness = createPublicStore();
+
+    await expect(publishRegistryIndexObjectV1({
+      store: harness.store,
+      pathname: asPath(`workshop-static/registry/v1/indexes/${sha('f')}.json`),
+      verifiedIndex: verified,
+    })).rejects.toMatchObject({ reason: 'unauthenticated-pathname' });
+    expect(harness.put).not.toHaveBeenCalled();
+  });
+
+  it('publishes a ReleaseDocument only through its exact Index locator', async () => {
+    const fixture = await createReleaseFixture();
+    const harness = createPublicStore();
+
+    await expect(publishReleaseDocumentObjectV1({
+      store: harness.store,
+      pathname: releaseDocumentPathname,
+      verifiedDocument: fixture.verifiedDocument,
+      indexPackage: fixture.indexPackage,
+      releaseVersion,
+    })).resolves.toMatchObject({
+      kind: 'release-document',
+      disposition: 'created',
+      destination: { pathname: releaseDocumentPathname },
+    });
+  });
+
+  it('fails before PUT when ReleaseDocument semantics differ from the Index', async () => {
+    const fixture = await createReleaseFixture();
+    const harness = createPublicStore();
+    const mismatchedPackage = {
+      ...fixture.indexPackage,
+      releases: fixture.indexPackage.releases.map((release) => ({
+        ...release,
+        summary: 'Different authenticated summary',
+      })),
+    } as RegistryAvailablePackageV1;
+
+    await expect(publishReleaseDocumentObjectV1({
+      store: harness.store,
+      pathname: releaseDocumentPathname,
+      verifiedDocument: fixture.verifiedDocument,
+      indexPackage: mismatchedPackage,
+      releaseVersion,
+    })).rejects.toMatchObject({ reason: 'invalid-canonical-input' });
+    expect(harness.put).not.toHaveBeenCalled();
+  });
+
+  it('rejects a ReleaseDocument pathname not selected by the Index release', async () => {
+    const fixture = await createReleaseFixture();
+    const harness = createPublicStore();
+
+    await expect(publishReleaseDocumentObjectV1({
+      store: harness.store,
+      pathname: asPath(
+        'packages/018f0000-0000-7000-8000-000000000003/releases/2.0.0/release-document.json',
+      ),
+      verifiedDocument: fixture.verifiedDocument,
+      indexPackage: fixture.indexPackage,
+      releaseVersion,
+    })).rejects.toMatchObject({ reason: 'unauthenticated-pathname' });
+    expect(harness.put).not.toHaveBeenCalled();
+  });
+});
