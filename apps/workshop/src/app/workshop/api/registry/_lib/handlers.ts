@@ -40,12 +40,8 @@ import {
   workshopEncodedBrowserJsonResponse,
 } from '@/platform/browser-json';
 
-import {
-  WORKSHOP_REGISTRY_ARTIFACT_RESPONSE_HEADERS,
-  workshopRegistryArtifactResponseMetadataSchemaV1,
-  workshopRegistryArtifactRedirectSchemaV1,
-  type WorkshopRegistryArtifactRedirectV1,
-} from './contracts';
+import { createWorkshopRegistryArtifactHttpHandler } from './artifact-handler';
+import type { WorkshopRegistryArtifactRedirectV1 } from './contracts';
 import {
   WORKSHOP_REGISTRY_NO_STORE_HEADERS,
   mapWorkshopRegistryHttpError,
@@ -192,26 +188,6 @@ function latestPackageMatchesRequest(
     );
 }
 
-function artifactRedirectHeaders(
-  redirect: WorkshopRegistryArtifactRedirectV1,
-): Headers {
-  const responseMetadata = workshopRegistryArtifactResponseMetadataSchemaV1.parse({
-    sha256: redirect.artifact.sha256,
-    byteLength: redirect.artifact.byteLength,
-  });
-
-  return new Headers({
-    ...WORKSHOP_REGISTRY_NO_STORE_HEADERS,
-    'Content-Length': '0',
-    Location: redirect.location,
-    'Referrer-Policy': 'no-referrer',
-    [WORKSHOP_REGISTRY_ARTIFACT_RESPONSE_HEADERS.sha256]: responseMetadata.sha256,
-    [WORKSHOP_REGISTRY_ARTIFACT_RESPONSE_HEADERS.byteLength]: String(
-      responseMetadata.byteLength,
-    ),
-  });
-}
-
 function rawReadmeHeaders(byteLength: number): Headers {
   return new Headers({
     ...WORKSHOP_REGISTRY_NO_STORE_HEADERS,
@@ -226,6 +202,17 @@ function rawReadmeHeaders(byteLength: number): Headers {
 export function createWorkshopRegistryHttpHandlers(
   dependencies: WorkshopRegistryHandlerDependencies,
 ) {
+  const getArtifact = createWorkshopRegistryArtifactHttpHandler({
+    environment: dependencies.environment,
+    getArtifactRedirect: (request, input, environment) => (
+      dependencies.getRequestService().getArtifactRedirect(
+        request,
+        input,
+        environment,
+      )
+    ),
+  });
+
   function disabled(): Response | null {
     return dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true'
       ? null
@@ -603,44 +590,6 @@ export function createWorkshopRegistryHttpHandlers(
           dependencies.environment,
         ),
       }, { headers: WORKSHOP_REGISTRY_NO_STORE_HEADERS });
-    } catch (error) {
-      return mapWorkshopRegistryHttpError(error);
-    }
-  }
-
-  async function getArtifact(
-    request: Request,
-    params: Promise<DynamicParameters>,
-  ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const input = await readParameters(params, releaseParametersSchema);
-    if (!input) return workshopRegistryHttpError('NOT_FOUND');
-    if (
-      (request.method !== 'GET' && request.method !== 'HEAD')
-      || !hasNoQueryParameters(request)
-    ) {
-      return workshopRegistryHttpError('INVALID_REQUEST');
-    }
-
-    try {
-      const redirect = workshopRegistryArtifactRedirectSchemaV1.parse(
-        await dependencies.getRequestService().getArtifactRedirect(
-          request,
-          input,
-          dependencies.environment,
-        ),
-      );
-      if (
-        redirect.packageId !== input.packageId
-        || redirect.version !== input.version
-      ) {
-        throw new TypeError('Registry artifact does not match the request');
-      }
-      return new Response(null, {
-        status: 307,
-        headers: artifactRedirectHeaders(redirect),
-      });
     } catch (error) {
       return mapWorkshopRegistryHttpError(error);
     }

@@ -62,10 +62,26 @@ export const workshopRegistryArtifactRedirectSchemaV1 = z.object({
   }
 });
 
+/**
+ * The HTTP redirect only needs authenticated artifact identity and a target.
+ * Legacy Neon projections may carry signing and provider metadata, while the
+ * materialized Registry deliberately does not; neither belongs in the 307.
+ */
+export const workshopRegistryArtifactHttpRedirectSchemaV1 = z.strictObject({
+  packageId: artifactDownloadResponseDataSchemaV1.shape.packageId,
+  version: artifactDownloadResponseDataSchemaV1.shape.version,
+  artifact: workshopRegistryArtifactResponseMetadataSchemaV1,
+  location: immutableArtifactLocationSchema,
+});
+
 export type WorkshopRegistryArtifactRedirectV1 = z.infer<
   typeof workshopRegistryArtifactRedirectSchemaV1
 >;
 
 export type WorkshopRegistryArtifactRedirectInputV1 = z.input<
   typeof workshopRegistryArtifactRedirectSchemaV1
+>;
+
+export type WorkshopRegistryArtifactHttpRedirectV1 = z.infer<
+  typeof workshopRegistryArtifactHttpRedirectSchemaV1
 >;
