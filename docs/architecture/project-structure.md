@@ -128,7 +128,7 @@ Workshop 不拥有 Discord OAuth routes，不争用 Wiki 的 `/api/**`。服务�
 
 直接 Workshop origin 不共享 Wiki 的 `__Host-` cookie，且不得为调试降低该属性。带鉴权验证必须通过 Wiki 用户入口 `/workshop/**`。
 
-Workshop 的本地配置预览是 browser-owned 匿名能力：用户选择的角色卡、`LocalSnapshot`、SourceBinding 实际匹配值、正文与临时方案不得进入 `/workshop/api/**`、服务端日志或任何持久存储。Workshop 对所有用户只发布相同的 signed `RegistrySnapshot`：一个全量 Registry Index、每个精确 PackageRelease 的按需 ReleaseDocument 和独立 `.dymod` artifact。页面级 Worker 固定一代 Index 后在本地求解、加载精确闭包内容并在单一差异视图中检查；不存在运行时用户求解 API。详细边界见 [`workshop-local-configuration-preview.md`](./workshop-local-configuration-preview.md) 与 [`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)。
+Workshop 的本地配置预览是 browser-owned 匿名能力：用户选择的角色卡、`LocalSnapshot`、SourceBinding 实际匹配值、正文与临时方案不得进入 `/workshop/api/**`、服务端日志或任何持久存储。Workshop 对所有用户只发布相同的 signed `RegistrySnapshot`：一个全量 Registry Index、每个精确 PackageRelease 的按需 ReleaseDocument 和独立 `.dymod` artifact。浏览器首次进入 Workshop 消费者界面时自行获取、验签并固定一代 Index；目录卡片、package/release 详情、可展开的“预览”面板和配置详情共享一个标签页内存状态与一个按需 Worker，全部依赖在同一合并图中检查。公开 SSR 可以独立读取当时的当前 generation，但水合后由浏览器固定 Index 统一投影；不使用 Lease、URL、Cookie 或服务端 session 强绑，也不存在运行时用户求解 API。详细边界见 [`workshop-local-configuration-preview.md`](./workshop-local-configuration-preview.md) 与 [`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)。
 
 ### 4.3 Scripts
 
@@ -298,7 +298,7 @@ src/workshop/card-manifests/
 @daoyuan/catalog-data/workshop-card-manifests
 ```
 
-`workshop-card-manifests` 公开严格 CardManifest codec、JCS 内容哈希和精确发布 loader；不完整映射只能作为测试 fixture，不能进入 published registry。`apps/workshop` 的正式发布流程把这些 Git 事实与 Neon 已发布 PackageRelease 规范化为不可变 RegistrySnapshot；公开页面和浏览器求解读取同一物化 Index，不能在请求时从 Git/Neon 动态拼装。Neon、用户快照或 resolver 请求都不下沉到 `packages/catalog-data`，`generated/` 永不直接公开。
+`workshop-card-manifests` 公开严格 CardManifest codec、JCS 内容哈希和精确发布 loader；不完整映射只能作为测试 fixture，不能进入 published registry。`apps/workshop` 的正式发布流程把这些 Git 事实与 Neon 已发布 PackageRelease 规范化为不可变 RegistrySnapshot；公开 SSR 与浏览器消费者会话读取同一套物化 Index schema 和发布事实，前者可按请求读取当时的当前 generation，后者在目录、详情、预览和配置间统一固定一代。任何路径都不能在请求时从 Git/Neon 动态拼装第二套公开投影。Neon、用户快照或 resolver 请求都不下沉到 `packages/catalog-data`，`generated/` 永不直接公开。
 
 ## 7. Auth
 
@@ -427,7 +427,7 @@ e2e/cross-zone
 apps/scripts/e2e
 ```
 
-根级 Wiki E2E 覆盖默认 zone 用户流程；`e2e/cross-zone` 验证 rewrite、hard navigation、zone disable、assetPrefix、cookie forwarding 与响应头。Workshop 已拥有 content、resolver、authoring、database 与 identity 的 colocated unit/integration tests；后续本地预览实现必须补充 signed RegistrySnapshot、原子 publication、LocalSnapshot/Manifest 匹配、严格 PackageRelease 名称与条目闭包、withdraw/yank 候选边界、页面级 Worker、本地两阶段求解检查、统一差异/还原原版、资源预算与私有正文零网络边界测试。V1 文件适配器可以在本地、自动化测试和 Vercel Preview 中验证。真实主域名 Cookie 流程仍应通过 cross-zone 或 Workshop app-local browser E2E 验证，不能改用直接 upstream origin。
+根级 Wiki E2E 覆盖默认 zone 用户流程；`e2e/cross-zone` 验证 rewrite、hard navigation、zone disable、assetPrefix、cookie forwarding 与响应头。Workshop 已拥有 content、resolver、authoring、database 与 identity 的 colocated unit/integration tests；后续本地预览实现必须补充 signed RegistrySnapshot、原子 publication、应用内置浏览器信任根、LocalSnapshot/Manifest 精确名称匹配与输入 hard caps、严格 PackageRelease 名称与条目闭包、withdraw/yank 候选边界、消费者会话级 Worker 与过期结果隔离、目录/详情快捷添加和版本锁定、跨内部导航共享状态、合并依赖图与无解叠加、显式启用停用依赖、本地两阶段求解、统一差异/还原原版、snapshot expiry、资源预算与私有正文零网络边界测试。V1 文件适配器可以在本地、自动化测试和 Vercel Preview 中验证。真实主域名 Cookie 流程仍应通过 cross-zone 或 Workshop app-local browser E2E 验证，不能改用直接 upstream origin。
 
 边界验证分两层：
 

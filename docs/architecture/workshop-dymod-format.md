@@ -32,7 +32,7 @@ V1 不负责：
 - 在用户本地安装、卸载或应用 `.dymod`。
 - 处理服务端软删除后，SillyTavern 或其它客户端已有内容。
 - 为同一用户的不同 SillyTavern 安装维护多套持久配置方案或切换当前方案。
-- 定义、导出或持久化客户端 lockfile；V1 只有当前页面内存中的临时 exact closure。
+- 定义、导出或持久化客户端 lockfile；V1 只有当前 Workshop 消费者标签页内存中的临时 exact closure。
 - 从现有 `.dymod` 或其它 package 导入、fork 或复制为新草稿；V1 独立创作从空白草稿开始。
 - 允许作者手写或上传最终发布 manifest。
 
@@ -52,7 +52,7 @@ V1 不负责：
 - Character 本质是 Worldbook 条目，但拥有展示名、主肖像和命名肖像变体。
 - PackageRelease 显式保存 `worldbookOrder` 与 `regexOrder`，不依赖文件名、目录枚举或 ZIP 顺序。
 - package 总开关与 CardComponent 使用相同重置语义：在内存 `proposed` 中关闭时全部条目关闭，重新开启时按当前 release 的默认值重置。
-- 页面会话固定 `trustDomain + RegistrySnapshot generation + indexSha256` 后，新 release 发布不会进入当前候选；切换 release 必须由用户在临时方案中明确触发。
+- 浏览器首次进入 Workshop 消费者界面时自行验签并固定 `trustDomain + RegistrySnapshot generation + indexSha256`；目录卡片、package/release 详情、预览和配置详情共享该版本与同一临时安装状态，新 release 不会在会话内静默进入候选。公开 SSR 可以独立使用另一代首屏事实，但水合后必须按浏览器版本统一投影。切换 release 必须由用户在临时方案中明确触发。
 - 从未产生正式 release 的 MOD 可以由 owner 整体硬删除，即使已经进入审核；数据库记录按 package 外键级联删除并释放 `slug`。
 - package 一旦产生正式 release，V1 就只允许管理员对 package identity 执行可恢复软删除；单个坏版本使用可恢复 PackageRelease yank。两者都不删除 release、artifact 或 Blob，也不释放 `slug`。
 
@@ -120,7 +120,8 @@ MOD-{{name}}-{{regex}}
 - 第一段必须与 `packageId` 的 `dlc:` / `mod:` namespace 一致；`title` 只是发布时展示快照，不参与查找，且不得包含 `[` 或 `]`，V1 不定义转义形式。
 - 版本必须是精确正式 SemVer。hash 前缀固定为该 release 完整 `artifactSha256` 的前 16 位小写十六进制；浏览器仍须用固定 Registry Index 核对完整 hash。
 - Index 先用 `packageId + version +` 完整 artifact hash 识别既有 PackageRelease；available package 下再要求 `entryId` 存在于该 release 的 ReleaseDocument 且类型一致。合法标记不能现场创造组件语义、依赖或冲突。
-- V1 测试 JSON 中，available package 下被识别 available/yanked release 的全部条目必须按正确类型各出现一次。缺失、重复、未知 `entryId`、错误类型或同一 package 的多 release 标记是闭包矛盾；非开关正文差异只产生 warning，并允许在内存 `proposed` 中“还原原版”。withdrawn tombstone 没有 ReleaseDocument locator，只支持 PackageRelease 身份与包级历史诊断；条目/正文能力为 `unverified-withdrawn`，且该 package 不能进入有效方案。
+- 合法 marker 的 `packageId + version` 不存在于当前固定 Index 时返回 `PACKAGE_RELEASE_NOT_IN_SNAPSHOT` 无 verdict，当前会话不换代；已知 package+version 的 hash prefix 不匹配时返回 blocking `PACKAGE_RELEASE_ARTIFACT_MISMATCH`。`title` 差异不影响身份。
+- V1 测试 JSON 中，available package 下被识别 available/yanked release 的全部条目必须按正确类型各出现一次。缺失、重复、未知 `entryId`、错误类型或同一 package 的多 release 标记是闭包矛盾；非开关正文差异只产生 warning。内存“还原原版”只恢复 ReleaseDocument 控制的正文、scope、injection 与 Regex 设置，并保留当前 `proposed.enabled`；开关默认值另行重置。withdrawn tombstone 没有 ReleaseDocument locator，只支持 PackageRelease 身份与包级历史诊断；条目/正文能力为 `unverified-withdrawn`，且该 package 不能进入有效方案。
 
 ## 4. PackageRelease 版本
 
@@ -134,7 +135,7 @@ MOD-{{name}}-{{regex}}
 - V1 不允许 prerelease 或 build metadata；测试内容只存在于草稿、提交和审核流程，不进入公开 Registry Index 的可用候选。
 - PackageRelease 内容一经发布保持不可变；独立的公开候选状态为 `available | yanked`。yank/restore 只生成新的 RegistrySnapshot generation，不改写版本、ReleaseDocument 或 `.dymod`。
 
-首次启用 package 时，浏览器本地 resolver 在当前会话固定的 Registry Index 上选择全部依赖约束都满足的最高 `available` 正式版本，并验证所选依赖图最终连接到本地匹配角色卡的 `daoyuan.core` 根节点。临时闭包固定精确版本、artifact hash 和 ReleaseDocument hash；会话内不得因目录发布变化静默改变选择。随后必须下载并验证 closure 的 ReleaseDocument、生成内容差异和完成检查，版本求解成功本身不是最终有效结论。
+首次启用 package 时，浏览器本地 resolver 在当前会话固定的 Registry Index 上排除不可用候选；没有当前版本或用户 pin 时按 SemVer 降序尝试，并返回稳定顺序找到的第一个完整兼容方案，而不是执行全局“最小改动”或“最高版本组合”优化。结果必须验证依赖图最终连接到本地匹配角色卡的 `daoyuan.core` 根节点。临时闭包固定精确版本、artifact hash 和 ReleaseDocument hash；会话内不得因目录发布变化静默改变选择。随后必须下载并验证 closure 的 ReleaseDocument、生成内容差异和完成检查，版本求解成功本身不是最终有效结论。
 
 用户在临时方案中切换 release 时：
 
@@ -143,6 +144,7 @@ MOD-{{name}}-{{regex}}
 - 删除条目：从拟议闭包移除，并在统一差异视图中显示。
 - 语义上完全替换的条目：必须使用新 `entryId`。
 - 依赖与冲突求解成功后，release 选择与拟议条目状态才在一次内存状态变更中共同替换。V1 不保存或应用结果。
+- 版本选择动作本身授权这次本地求解，成功后原子更新共享临时 `proposed` 并提供整次动作撤销；从 package/release 详情或“预览”面板选择版本都只改变同一标签页安装状态，不跳转配置页、不安装、不保存。无解时保留直接选择并且不提交部分求解结果。
 
 ### 4.1 Registry Index 中的 PackageRelease 投影
 
@@ -689,6 +691,7 @@ type EntryOrdering = {
 - 同一解析结果中每个 package 只能有一个活跃版本。
 - `semver` 处理版本范围，`@dagrejs/graphlib` 处理最终已选图、循环诊断与拓扑排序；两者都不是版本求解器。浏览器在固定 Index 上通过经审计的成熟 PubGrub/约束求解依赖选择版本，Workshop 不手写新的通用 SAT/CDCL/PubGrub 内核。
 - 求解语义必须使用约束传播、incompatibility learning 与 backjumping：最高候选造成冲突但较低候选存在完整可行解时选择较低候选并返回原因，不能用贪心最高版本造成假失败。发布校验复用同一语义，但运行时服务端不接收用户状态。
+- hard pin、hard exclusion 和未经用户移除的既有 package presence 作为硬约束；重新读取的所有已安装 package 使用同一种节点语义，不保存主动/传递安装来源。其余候选先尝试当前精确版本，再按稳定 MRV/packageId/SemVer 顺序返回第一个兼容方案。UI 只展示“需要处理”“将更换版本”“建议调整”等面向用户的结果，不得暴露求解器术语或宣称全局最优。
 - `dependencies` 与 `conflicts` 使用目标 ID 到 SemVer 范围的 JSON 对象；同一目标只能出现一次，不使用数组表达。没有冲突时 `conflicts` 编码为 `{}`；正式包的 `dependencies` 至少包含一条边，并且完整依赖链必须到达 `daoyuan.core`。
 
 ## 9. 构建与签名
@@ -1262,7 +1265,8 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 - 状态：已确认
 - Workshop 创作管理名称与 SillyTavern 本地安装名称是两种不同用途的字段；不得从 `DLC-...` / `MOD-...` 管理名称或正文相似度推断安装身份。
 - Worldbook/Character `comment` 与 Regex `scriptName` 只接受 `[DLC][title][x.y.z][packageId#artifactHashPrefix][entryId]` 或对应 `[MOD]` 形式。`title` 只展示；精确身份由 `packageId + version +` Index 中的完整 `artifactSha256` 组成，条目关联只用 `entryId`。
-- V1 测试 JSON 中，available package 的 available/yanked ReleaseDocument 条目必须按正确类型完整且各出现一次；闭包矛盾阻断该结果。开关差异是配置状态，其它正文差异只警告，并可仅在内存 `proposed` 中还原 ReleaseDocument 原文。withdrawn tombstone 无 locator，只支持 release 身份与包级历史诊断，条目能力明确降级且不能产生有效方案。
+- 当前固定 Index 中不存在合法 marker 的 `packageId + version` 时返回 `PACKAGE_RELEASE_NOT_IN_SNAPSHOT` 无 verdict；已知 package+version 的 16 位 artifact hash prefix 不匹配时返回 blocking `PACKAGE_RELEASE_ARTIFACT_MISMATCH`。title 差异不影响身份。
+- V1 测试 JSON 中，available package 的 available/yanked ReleaseDocument 条目必须按正确类型完整且各出现一次；闭包矛盾阻断该结果。开关差异是配置状态，其它正文差异只警告。内存还原只恢复 ReleaseDocument 控制的非开关字段并保留 `proposed.enabled`；重置开关默认值是单独动作。withdrawn tombstone 无 locator，只支持 release 身份与包级历史诊断，条目能力明确降级且不能产生有效方案。
 - 名称识别出的 release 作为普通已选依赖节点参与历史分析；它不授予 V1 写入能力，也不现场创建 CardComponent、依赖或冲突。
 
 ### DYM56：package withdrawal 与 release yank 分层
