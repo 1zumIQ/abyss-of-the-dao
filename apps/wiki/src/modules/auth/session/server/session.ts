@@ -3,6 +3,7 @@ import 'server-only';
 import type { AuthSessionResponse } from '@/modules/auth/contracts';
 import type { AuthSessionRuntimeConfig } from '@/modules/auth/config';
 import {
+  AUTH_SESSION_PRIMARY_ONLY,
   AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
   readRequestSession as readSharedRequestSession,
   type DiscordSession,
@@ -38,6 +39,19 @@ export function readRequestSession(
     config,
     now,
     AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
+  );
+}
+
+export function readPrimaryRequestSession(
+  request: Request,
+  config: AuthSessionRuntimeConfig,
+  now = new Date(),
+): Promise<RequestSession | null> {
+  return readSharedRequestSession(
+    request,
+    config,
+    now,
+    AUTH_SESSION_PRIMARY_ONLY,
   );
 }
 

@@ -1,10 +1,12 @@
 # TODO：将嵌入认证设计迁移到 `dev`
 
-- 状态：待处理
+- 状态：已完成
 - 记录日期：2026-07-20
+- 完成日期：2026-07-20
 - 来源提交：`0ff0015e7ff71a366adb086a66435b2e79195f1f`（`feat: implement partitioned cookie support for cross-site embed authentication with fallback sync`）
 - 目标分支：`dev`
 - 记录时的目标基线：`060e08ebdac3456fbbcc3c0ccb4603378f081678`
+- 实际迁移基线：`71221427db7db59c8d6d1477294c24ad75011766`
 
 ## 目标
 
@@ -43,3 +45,11 @@
 - 浏览器测试通过真实 `Set-Cookie` 与后续请求的 `Cookie` 头验证 partitioned Cookie，而不是用内存布尔值模拟持久化。
 - `dev` 的聚焦测试、typecheck、lint 与相关浏览器测试全部通过。
 - 迁移完成后更新或删除本 TODO，避免它长期失真。
+
+## 实施结果
+
+- 复用 `@daoyuan/auth/session/server` 已有的 primary-only source policy，在 Wiki adapter 中提供语义化的主会话读取入口，没有把来源提交迁移前的 session 实现复制回 app。
+- 新增 `PUT /api/auth/embed/fallback`，只同步已验证主会话的原 token；无有效主会话时返回 `401` 并清除当前分区 fallback，保留 `DELETE` 兼容接口。
+- Storage Access 恢复流程改为同步 partitioned fallback；OAuth 完成路径会等待登录前探测结束并再次同步当前主会话，避免旧账号响应最后写入。
+- 按 Vitest 约定迁移 route、session、composition 与 embed integration 覆盖；新增真实浏览器 `Set-Cookie` / `Cookie` 头 CHIPS 持久化测试。Safari 的 per-page Storage Access 生命周期由 Vitest 覆盖，真实 Cookie 持久化由 Chromium Playwright 覆盖，不声明 Playwright WebKit 的 CHIPS 能力。
+- 已通过 Wiki auth 聚焦测试、共享 Auth 测试、root/Wiki typecheck、root/Wiki lint、模块边界检查及相关 Playwright 测试。
