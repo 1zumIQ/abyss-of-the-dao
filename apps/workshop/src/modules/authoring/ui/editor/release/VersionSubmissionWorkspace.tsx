@@ -1,7 +1,10 @@
 'use client';
 
+import './release.css';
+
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
@@ -19,14 +22,44 @@ import {
 } from '../../api';
 import { authoringDashboardPath, draftEditorPath, validationLocatorPath } from '../../routes';
 import { useDraftCoordinatorSnapshot, useDraftSection } from '../../state';
+import { ConfirmDialog } from '../../components/confirm-dialog';
+import { formatAbsoluteTime, formatRelativeTime } from '../../dashboard/format';
 import { useAuthoringValidation } from '../AuthoringIssues';
 import {
   isAuthoringValidationCurrent,
   isAuthoringValidationStale,
   type AuthoringValidationView,
 } from '../authoring-validation-state';
+import { locatorLinkLabel } from '../issue-presentation';
 
 const SEVERITY_COPY = { error: '错误', warning: '警告', info: '提示' } as const;
+
+const WORKFLOW_STATUS_COPY: Readonly<Record<
+  WorkshopAuthoringEditorReadModelV1['workflowStatus'],
+  string
+>> = {
+  draft: '草稿',
+  submitted: '已提交',
+  awaiting_review: '等待审核',
+  rejected: '已驳回',
+  approved: '已批准',
+  publishing: '正在发布',
+  publish_failed: '发布故障',
+  published: '已发布',
+};
+
+/* ---- 校验状态轮询:1500ms 起,×1.5 退避,封顶 6s;连续 3 次错误停止 ---- */
+export const VALIDATION_POLL_INITIAL_DELAY_MS = 1_500;
+export const VALIDATION_POLL_BACKOFF_FACTOR = 1.5;
+export const VALIDATION_POLL_MAX_DELAY_MS = 6_000;
+export const VALIDATION_POLL_MAX_ERRORS = 3;
+
+/** 第 attempt 次(0 起)轮询前的等待毫秒数。 */
+export function validationPollDelay(attempt: number): number {
+  const scaled = VALIDATION_POLL_INITIAL_DELAY_MS
+    * VALIDATION_POLL_BACKOFF_FACTOR ** Math.max(0, attempt);
+  return Math.min(Math.round(scaled), VALIDATION_POLL_MAX_DELAY_MS);
+}
 
 type ReleaseWorkflowValue = Pick<
   WorkshopAuthoringEditorReadModelV1,
@@ -51,11 +84,11 @@ function validationStatus(
   if (!validation) return '尚未校验';
   if (validation.status === 'queued') return '已排队';
   if (validation.status === 'running') return '正在执行';
-  if (validation.status === 'failed') return '基础设施失败';
+  if (validation.status === 'failed') return '校验服务故障';
   if (validation.purpose === 'submission_evidence') {
     return validation.summary.gate === 'passed'
-      ? '提交校验证据通过'
-      : '提交校验证据未通过';
+      ? '提交时校验通过'
+      : '提交时校验未通过';
   }
   return isAuthoringValidationStale(validation, currentRevision)
     ? '报告已过期'
@@ -76,8 +109,80 @@ function releaseDescription(editor: WorkshopAuthoringEditorReadModelV1): string 
   if (editor.publication?.status === 'failed') return '发布构建发生技术故障，原审核结论仍然有效。';
   if (editor.publication?.status === 'pending' || editor.publication?.status === 'running') return '审核已通过，正式发布正在后台执行。';
   if (editor.rejection) return '审核员已驳回此版本；请根据反馈创建修订草稿。';
-  if (editor.submission) return '不可变 submission 已进入审核，当前草稿只读。';
-  return '完整校验通过后，提交会冻结当前 revision 与报告。';
+  if (editor.submission) return '已提交审核；审核期间当前草稿只读。';
+  return '完整校验通过后，提交会冻结当前内容与校验报告。';
+}
+
+/* ---- 发布流水线(校验 → 审核 → 发布) ---- */
+export type ReleasePipelineStepState = 'done' | 'current' | 'failed' | 'pending';
+
+export interface ReleasePipelineStep {
+  readonly id: 'validation' | 'review' | 'publish';
+  readonly label: string;
+  readonly state: ReleasePipelineStepState;
+  readonly detail: string;
+  readonly timestamp: string | null;
+}
+
+export interface ReleasePipelineInput {
+  readonly validation: AuthoringValidationView | null;
+  readonly currentRevision: number;
+  readonly submission: WorkshopAuthoringEditorReadModelV1['submission'];
+  readonly rejection: WorkshopAuthoringEditorReadModelV1['rejection'];
+  readonly publication: WorkshopAuthoringEditorReadModelV1['publication'];
+}
+
+function validationStep(input: ReleasePipelineInput): ReleasePipelineStep {
+  const { validation, currentRevision } = input;
+  const base = { id: 'validation', label: '校验', timestamp: null } as const;
+  if (!validation) return { ...base, state: 'pending', detail: '尚未运行完整校验' };
+  if (validation.status === 'queued') return { ...base, state: 'current', detail: '校验排队中' };
+  if (validation.status === 'running') return { ...base, state: 'current', detail: '正在校验' };
+  if (validation.status === 'failed') {
+    return { ...base, state: 'failed', detail: `校验服务故障：${validation.failure.message}` };
+  }
+  if (validation.purpose === 'submission_evidence') {
+    return validation.summary.gate === 'passed'
+      ? { ...base, state: 'done', detail: '提交时校验通过' }
+      : { ...base, state: 'failed', detail: '提交时校验未通过' };
+  }
+  if (isAuthoringValidationStale(validation, currentRevision)) {
+    return { ...base, state: 'current', detail: '报告已过期，需要重新校验' };
+  }
+  return validation.summary.gate === 'passed'
+    ? { ...base, state: 'done', detail: '校验通过' }
+    : { ...base, state: 'failed', detail: '校验未通过' };
+}
+
+function reviewStep(input: ReleasePipelineInput): ReleasePipelineStep {
+  const base = { id: 'review', label: '审核', timestamp: null } as const;
+  if (input.rejection) return { ...base, state: 'failed', detail: '已驳回，请按反馈修订' };
+  if (input.publication) {
+    return { ...base, state: 'done', detail: '审核已通过', timestamp: input.publication.createdAt };
+  }
+  if (input.submission) {
+    return { ...base, state: 'current', detail: '提交于', timestamp: input.submission.submittedAt };
+  }
+  return { ...base, state: 'pending', detail: '等待提交' };
+}
+
+function publishStep(input: ReleasePipelineInput): ReleasePipelineStep {
+  const base = { id: 'publish', label: '发布', timestamp: null } as const;
+  const { publication } = input;
+  if (!publication) return { ...base, state: 'pending', detail: '尚未开始' };
+  if (publication.status === 'pending' || publication.status === 'running') {
+    return { ...base, state: 'current', detail: '发布进行中', timestamp: publication.updatedAt };
+  }
+  if (publication.status === 'failed') {
+    return { ...base, state: 'failed', detail: '发布失败', timestamp: publication.updatedAt };
+  }
+  return { ...base, state: 'done', detail: '已发布', timestamp: publication.updatedAt };
+}
+
+export function releasePipelineSteps(
+  input: ReleasePipelineInput,
+): readonly ReleasePipelineStep[] {
+  return [validationStep(input), reviewStep(input), publishStep(input)];
 }
 
 export interface VersionSubmissionWorkspaceProps {
@@ -103,6 +208,9 @@ export function VersionSubmissionWorkspace({ diffContent, editor }: VersionSubmi
   }, adapter);
   const [pending, setPending] = useState<'validation' | 'submit' | 'delete' | 'next' | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [pollFailure, setPollFailure] = useState<string | null>(null);
+  const [pollRetryToken, setPollRetryToken] = useState(0);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const pollingRunId = validationState.validation?.purpose === 'draft_gate'
     && (
       validationState.validation.status === 'queued'
@@ -115,28 +223,37 @@ export function VersionSubmissionWorkspace({ diffContent, editor }: VersionSubmi
     if (!pollingRunId) return undefined;
     let active = true;
     let timeout: number | undefined;
-    const poll = () => {
+    let attempt = 0;
+    let consecutiveErrors = 0;
+    const schedule = () => {
       timeout = window.setTimeout(() => {
         void getValidationRun(pollingRunId).then((next) => {
           if (!active) return;
+          consecutiveErrors = 0;
+          setPollFailure(null);
           replaceValidationRun(next);
-          setMessage(null);
           if (next.status === 'queued' || next.status === 'running') {
-            poll();
+            attempt += 1;
+            schedule();
           }
         }).catch((error: unknown) => {
           if (!active) return;
-          setMessage(error instanceof Error ? error.message : '无法刷新校验状态');
-          poll();
+          consecutiveErrors += 1;
+          if (consecutiveErrors >= VALIDATION_POLL_MAX_ERRORS) {
+            setPollFailure(error instanceof Error ? error.message : '无法刷新校验状态');
+            return;
+          }
+          attempt += 1;
+          schedule();
         });
-      }, 1_500);
+      }, validationPollDelay(attempt));
     };
-    poll();
+    schedule();
     return () => {
       active = false;
       if (timeout !== undefined) window.clearTimeout(timeout);
     };
-  }, [pollingRunId, replaceValidationRun]);
+  }, [pollingRunId, replaceValidationRun, pollRetryToken]);
 
   async function validate() {
     setPending('validation');
@@ -168,7 +285,7 @@ export function VersionSubmissionWorkspace({ diffContent, editor }: VersionSubmi
           setMessage(outcome.validation.failure.message);
         }
         if (outcome.outcome === 'submitted') {
-          setMessage('已创建不可变 submission，正在进入审核。');
+          setMessage('已提交审核；当前草稿已冻结为只读。');
           router.refresh();
         }
         return { revision: outcome.validation.revision };
@@ -181,8 +298,8 @@ export function VersionSubmissionWorkspace({ diffContent, editor }: VersionSubmi
   }
 
   async function removePackage() {
-    if (!window.confirm('永久删除这份从未发布的 package？此操作会释放 slug，且无法恢复。')) return;
     setPending('delete');
+    setMessage(null);
     try {
       await deleteUnpublishedPackage(editor.package.packageRecordId);
       router.push(authoringDashboardPath);
@@ -190,11 +307,13 @@ export function VersionSubmissionWorkspace({ diffContent, editor }: VersionSubmi
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '无法删除 package');
       setPending(null);
+      setDeleteDialogOpen(false);
     }
   }
 
   async function nextVersion() {
     setPending('next');
+    setMessage(null);
     try {
       const created = await createNextVersionDraft(editor.package.packageRecordId);
       router.push(draftEditorPath(created.draftId, 'basic'));
@@ -206,79 +325,278 @@ export function VersionSubmissionWorkspace({ diffContent, editor }: VersionSubmi
   }
 
   const submitReady = canSubmitValidation(validationState.validation, coordinator.revision);
+  const steps = releasePipelineSteps({
+    validation: validationState.validation,
+    currentRevision: coordinator.revision,
+    submission: editor.submission,
+    rejection: editor.rejection,
+    publication: editor.publication,
+  });
 
   return (
-    <section className="c-editor-panel" aria-labelledby="release-title">
-      <div className="c-editor-panel__heading">
-        <div><p>区域 6 / 6</p><h2 id="release-title">版本与提交</h2><span>{releaseDescription(editor)}</span></div>
-      </div>
+    <div className="c-release">
+      <header className="c-release__head">
+        <h2 id="release-title">版本与提交</h2>
+        <p>校验、提交审核，并跟踪发布进度。</p>
+        <p className="c-ed-note" role="note">{releaseDescription(editor)}</p>
+      </header>
 
-      <div className="l-release-summary">
-        <section className="c-release-card"><p>当前草稿</p><strong>revision {coordinator.revision}</strong><span>{editor.contentSummary.entryCount} 条目 · {editor.contentSummary.assetCount} 图片 · {editor.contentSummary.styleCount} CSS</span></section>
-        <section className="c-release-card"><p>比较基线</p><strong>{editor.baseRelease?.version ?? '首次发布'}</strong><span>{editor.baseRelease ? '稳定身份将与此正式版本匹配' : '没有上一正式版本'}</span></section>
-        <section className="c-release-card"><p>最新正式版本</p><strong>{editor.latestRelease?.version ?? '尚未发布'}</strong><span>{editor.latestRelease?.publishedAt ? new Date(editor.latestRelease.publishedAt).toLocaleString('zh-CN') : '公开目录中还没有此 package'}</span></section>
-      </div>
-
-      <section className="c-release-diff" aria-labelledby="release-diff-title">
-        <div><h3 id="release-diff-title">版本差异</h3><Badge variant="outline">服务端权威投影</Badge></div>
-        <p>与审核页共用同一份服务端结果；条目和资源按稳定身份匹配，长文本只展示行数与字节数元数据，正文请进入对应编辑分区核对。</p>
-        <div className="c-release-diff__content">{diffContent}</div>
+      <section aria-labelledby="release-pipeline-title" className="c-panel c-release-pipeline">
+        <div className="c-panel__head">
+          <h3 className="c-panel__title" id="release-pipeline-title">发布流水线</h3>
+          <Badge variant="outline">{WORKFLOW_STATUS_COPY[editor.workflowStatus]}</Badge>
+        </div>
+        <ol className="c-release-steps">
+          {steps.map((step) => (
+            <li className="c-release-step" data-state={step.state} key={step.id}>
+              <span
+                aria-hidden="true"
+                className="c-steps__dot"
+                data-state={step.state === 'pending' ? undefined : step.state}
+              />
+              <div className="c-release-step__body">
+                <strong className="c-release-step__label">{step.label}</strong>
+                <span className="c-release-step__detail">
+                  {step.detail}
+                  {step.timestamp ? (
+                    <>
+                      {' '}
+                      <time dateTime={step.timestamp} title={formatAbsoluteTime(step.timestamp)}>
+                        {formatRelativeTime(step.timestamp)}
+                      </time>
+                    </>
+                  ) : null}
+                </span>
+              </div>
+            </li>
+          ))}
+        </ol>
+        {editor.publication?.failure ? (
+          <p className="c-ed-note c-ed-note--warning c-release-pipeline__failure" role="alert">
+            {editor.publication.failure.safeMessage}
+          </p>
+        ) : null}
       </section>
 
-      <section className="c-validation-panel" aria-labelledby="validation-title">
-        <div className="c-validation-panel__heading">
-          <div><h3 id="validation-title">完整校验</h3><p>自动保存不运行 ruleset；只有下面的明确操作会冻结快照并校验。</p></div>
-          <Badge variant={submitReady ? 'default' : 'outline'}>{validationStatus(validationState.validation, coordinator.revision)}</Badge>
+      <div className="c-stats c-release-overview">
+        <div className="c-stat">
+          <span className="c-stat__label">当前草稿版本</span>
+          <strong className="c-stat__value">第 {coordinator.revision} 版</strong>
+          <span className="c-stat__label">
+            {editor.contentSummary.entryCount} 条目 · {editor.contentSummary.assetCount} 图片 · {editor.contentSummary.styleCount} CSS
+          </span>
         </div>
-        <div className="c-validation-panel__actions">
-          <Button type="button" variant="outline" disabled={!editor.permissions.canValidate || pending !== null} onClick={() => void validate()}>{pending === 'validation' ? '正在校验…' : '完整校验'}</Button>
-          <Button type="button" disabled={!editor.permissions.canSubmit || pending !== null} onClick={() => void submit()}>{pending === 'submit' ? '正在提交…' : '提交审核'}</Button>
+        <div className="c-stat">
+          <span className="c-stat__label">比较基线</span>
+          <strong className="c-stat__value">{editor.baseRelease?.version ?? '首次发布'}</strong>
+          <span className="c-stat__label">
+            {editor.baseRelease ? '差异与身份对齐自这一正式版本' : '没有上一正式版本'}
+          </span>
         </div>
-        {isAuthoringValidationStale(validationState.validation, coordinator.revision) ? <p className="c-inline-message c-inline-message--warning">这份报告已过期，不能用于提交；请针对当前 revision、规则与 Registry 重新校验。</p> : null}
-        {message ? <p className="c-inline-message c-inline-message--error" role="alert">{message}</p> : null}
-        <div className="c-validation-findings">
-          {validationState.findings.length === 0 ? <p>没有可展示的问题。</p> : (
-            <ol>
-              {validationState.findings.map((finding, index) => (
-                <li key={`${finding.ruleId}:${finding.code}:${index}`} data-severity={finding.severity}>
-                  <Badge variant={finding.severity === 'error' ? 'destructive' : 'outline'}>{SEVERITY_COPY[finding.severity]}</Badge>
-                  <div><strong>{finding.message}</strong><span>{finding.ruleId} · {finding.code}</span></div>
-                  <a href={validationLocatorPath(editor.draft.draftId, finding.locator)}>前往修复</a>
-                </li>
-              ))}
-            </ol>
-          )}
-          {validationState.nextOffset !== null ? <Button type="button" size="sm" variant="ghost" disabled={validationState.loadingMore} onClick={() => void validationState.loadMoreFindings()}>{validationState.loadingMore ? '正在载入…' : '载入更多问题'}</Button> : null}
+        <div className="c-stat">
+          <span className="c-stat__label">最新正式版本</span>
+          <strong className="c-stat__value">{editor.latestRelease?.version ?? '尚未发布'}</strong>
+          <span className="c-stat__label">
+            {editor.latestRelease
+              ? <>
+                  发布于{' '}
+                  <time
+                    dateTime={editor.latestRelease.publishedAt}
+                    title={formatAbsoluteTime(editor.latestRelease.publishedAt)}
+                  >
+                    {formatRelativeTime(editor.latestRelease.publishedAt)}
+                  </time>
+                </>
+              : '公开目录中还没有此作品'}
+          </span>
         </div>
-      </section>
+      </div>
 
       {editor.rejection ? (
-        <section className="c-review-feedback" aria-labelledby="rejection-title">
-          <div><Badge variant="destructive">人工审核</Badge><h3 id="rejection-title">驳回反馈</h3></div>
-          <p>{editor.rejection.reason}</p>
-          <ol>{editor.rejection.feedback.map((feedback) => <li key={feedback.feedbackId}><span>{feedback.message}</span><a href={validationLocatorPath(editor.draft.draftId, feedback.locator)}>前往对应位置</a></li>)}</ol>
+        <section aria-labelledby="release-rejection-title" className="c-release-rejection">
+          <div className="c-release-rejection__head">
+            <Badge variant="destructive">人工审核</Badge>
+            <h3 className="c-release-rejection__title" id="release-rejection-title">驳回反馈</h3>
+          </div>
+          <p className="c-release-rejection__reason">{editor.rejection.reason}</p>
+          {editor.rejection.feedback.length > 0 ? (
+            <ul className="c-release-rejection__list">
+              {editor.rejection.feedback.map((feedback) => (
+                <li className="c-release-rejection__item" key={feedback.feedbackId}>
+                  <p className="c-release-rejection__message">{feedback.message}</p>
+                  <div className="c-release-rejection__meta">
+                    <code>{feedback.code}</code>
+                    <Link href={validationLocatorPath(editor.draft.draftId, feedback.locator)}>
+                      {locatorLinkLabel(feedback.locator)}
+                    </Link>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </section>
       ) : null}
 
-      {editor.submission || editor.publication ? (
-        <section className="c-workflow-timeline" aria-labelledby="workflow-title">
-          <h3 id="workflow-title">工作流状态</h3>
-          <ol>
-            <li data-current={!editor.publication}><strong>提交审核</strong><span>{editor.submission?.submittedAt ?? '等待提交'}</span></li>
-            <li data-current={editor.workflowStatus === 'approved'}><strong>审核决定</strong><span>{editor.rejection ? '已驳回' : editor.publication ? '已批准' : '审核中'}</span></li>
-            <li data-current={editor.publication?.status === 'pending' || editor.publication?.status === 'running'}><strong>发布构建</strong><span>{editor.publication?.status ?? '尚未开始'}</span></li>
-          </ol>
-          {editor.publication?.failure ? <p className="c-inline-message c-inline-message--error">{editor.publication.failure.safeMessage}</p> : null}
-        </section>
-      ) : null}
-
-      <section className="c-danger-zone" aria-labelledby="package-actions-title">
-        <div><h3 id="package-actions-title">Package 操作</h3><p>删除只适用于从未正式发布的 package；下一版本始终从最新正式快照完整继承。</p></div>
-        <div>
-          {editor.permissions.canCreateNextVersion ? <Button type="button" variant="outline" disabled={pending !== null} onClick={() => void nextVersion()}>{pending === 'next' ? '正在创建…' : '创建下一版本'}</Button> : null}
-          {editor.permissions.canDeletePackage ? <Button type="button" variant="destructive" disabled={pending !== null} onClick={() => void removePackage()}>{pending === 'delete' ? '正在删除…' : '永久删除未发布 package'}</Button> : null}
+      <section aria-labelledby="release-diff-title" className="c-panel c-release-diff">
+        <div className="c-panel__head">
+          <h3 className="c-panel__title" id="release-diff-title">版本差异</h3>
+          <Badge variant="outline">与审核页一致</Badge>
+        </div>
+        <div className="c-panel__body c-release-diff__body">
+          <p className="c-release-diff__note">
+            与审核页展示同一份服务端差异；条目与图片按稳定身份对齐，长文本只统计行数与字节数，正文请到对应编辑分区核对。
+          </p>
+          <div className="c-release-diff__content">{diffContent}</div>
         </div>
       </section>
-    </section>
+
+      <section aria-labelledby="release-validation-title" className="c-panel c-release-validation">
+        <div className="c-panel__head">
+          <div className="c-release-validation__heading">
+            <h3 className="c-panel__title" id="release-validation-title">完整校验</h3>
+            <p className="c-panel__meta">自动保存不会触发完整校验；提交前必须先通过。</p>
+          </div>
+          <Badge variant={submitReady ? 'default' : 'outline'}>
+            {validationStatus(validationState.validation, coordinator.revision)}
+          </Badge>
+        </div>
+        <div className="c-panel__body c-release-validation__body">
+          <div className="c-release-validation__actions">
+            <Button
+              disabled={!editor.permissions.canValidate || pending !== null}
+              onClick={() => void validate()}
+              type="button"
+              variant="outline"
+            >
+              {pending === 'validation' ? '正在校验…' : '开始校验'}
+            </Button>
+            <Button
+              disabled={!editor.permissions.canSubmit || pending !== null}
+              onClick={() => void submit()}
+              type="button"
+            >
+              {pending === 'submit' ? '正在提交…' : '提交审核'}
+            </Button>
+          </div>
+          {isAuthoringValidationStale(validationState.validation, coordinator.revision) ? (
+            <p className="c-ed-note c-ed-note--warning">
+              这份校验报告已过期，不能用于提交；请针对当前内容重新校验。
+            </p>
+          ) : null}
+          {pollFailure ? (
+            <div className="c-ed-note c-ed-note--warning c-release-validation__poll" role="alert">
+              <span>连续多次无法刷新校验状态：{pollFailure}</span>
+              <button
+                className="c-release-validation__retry"
+                onClick={() => {
+                  setPollFailure(null);
+                  setPollRetryToken((token) => token + 1);
+                }}
+                type="button"
+              >
+                重试
+              </button>
+            </div>
+          ) : null}
+          {message ? (
+            <p className="c-release-error" role="alert">{message}</p>
+          ) : null}
+          <div className="c-release-validation__findings">
+            {validationState.findings.length === 0 ? (
+              <p className="c-release-validation__empty">没有可展示的问题。</p>
+            ) : (
+              <ul className="c-ed-issues__list">
+                {validationState.findings.map((finding, index) => (
+                  <li className="c-ed-issues__item" key={`${finding.ruleId}:${finding.code}:${index}`}>
+                    <div className="c-ed-issues__meta">
+                      <Badge variant={finding.severity === 'error' ? 'destructive' : 'outline'}>
+                        {SEVERITY_COPY[finding.severity]}
+                      </Badge>
+                    </div>
+                    <p className="c-ed-issues__message">{finding.message}</p>
+                    <p className="c-ed-issues__code">{finding.ruleId} · {finding.code}</p>
+                    <Link
+                      className="c-ed-issues__link"
+                      href={validationLocatorPath(editor.draft.draftId, finding.locator)}
+                    >
+                      {locatorLinkLabel(finding.locator)}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {validationState.loadError ? (
+              <p className="c-release-error" role="alert">{validationState.loadError}</p>
+            ) : null}
+            {validationState.nextOffset !== null ? (
+              <Button
+                disabled={validationState.loadingMore}
+                onClick={() => void validationState.loadMoreFindings()}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                {validationState.loadingMore
+                  ? '正在载入…'
+                  : `载入更多问题（已显示 ${validationState.findings.length} / ${validationState.totalFindings}）`}
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      </section>
+
+      {editor.permissions.canCreateNextVersion || editor.permissions.canDeletePackage ? (
+        <section aria-labelledby="release-danger-title" className="c-panel c-release-danger">
+          <div className="c-panel__head">
+            <h3 className="c-panel__title" id="release-danger-title">危险操作</h3>
+          </div>
+          <div className="c-release-danger__list">
+            {editor.permissions.canCreateNextVersion ? (
+              <div className="c-release-danger__row">
+                <div className="c-release-danger__copy">
+                  <strong>创建下一版本</strong>
+                  <p>基于最新正式版本开启下一份草稿；不影响当前内容。</p>
+                </div>
+                <Button
+                  disabled={pending !== null}
+                  onClick={() => void nextVersion()}
+                  type="button"
+                  variant="outline"
+                >
+                  {pending === 'next' ? '正在创建…' : '创建下一版本'}
+                </Button>
+              </div>
+            ) : null}
+            {editor.permissions.canDeletePackage ? (
+              <div className="c-release-danger__row">
+                <div className="c-release-danger__copy">
+                  <strong>删除草稿与 package</strong>
+                  <p>仅可删除从未发布的内容；删除后无法恢复。</p>
+                </div>
+                <Button
+                  disabled={pending !== null}
+                  onClick={() => setDeleteDialogOpen(true)}
+                  type="button"
+                  variant="destructive"
+                >
+                  删除草稿与 package
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+
+      <ConfirmDialog
+        busy={pending === 'delete'}
+        confirmLabel={pending === 'delete' ? '正在删除…' : '永久删除'}
+        description="仅可删除从未发布的内容；删除后无法恢复。"
+        destructive
+        onConfirm={() => void removePackage()}
+        onOpenChange={setDeleteDialogOpen}
+        open={deleteDialogOpen}
+        title="删除草稿与 package"
+      />
+    </div>
   );
 }

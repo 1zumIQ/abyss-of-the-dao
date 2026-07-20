@@ -1,121 +1,205 @@
+'use client';
+
 import { Badge } from '@daoyuan/ui/badge';
+import { Button } from '@daoyuan/ui/button';
 import Link from 'next/link';
+import { useState } from 'react';
 
 import type { CardManifestAdministrationViewV1 } from '@/modules/administration/domain';
 import { cardManifestAdministrationRoute } from './routes';
-import styles from './administration.module.css';
+
+function CopyableHash({
+  label,
+  value,
+}: Readonly<{ label: string; value: string }>) {
+  const [copied, setCopied] = useState(false);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  return (
+    <div className="c-admin-hash">
+      <dt>{label}</dt>
+      <dd>
+        <code className="c-mono c-truncate" title={value}>{value}</code>
+        <Button onClick={() => { void copy(); }} size="sm" type="button" variant="ghost">
+          {copied ? '已复制' : '复制'}
+        </Button>
+      </dd>
+    </div>
+  );
+}
 
 export function CardManifestCatalog({
   view,
 }: Readonly<{ view: CardManifestAdministrationViewV1 }>) {
+  const { selected } = view;
+
   return (
     <>
-      <section className={styles.cAdministrationPanel}>
-        <div className={styles.cAdministrationPanelHeader}>
-          <div>
-            <h2>Git-owned 发布快照</h2>
-            <p>网页只读取经过 published loader 与严格 codec 校验的快照，不读取原始 source.json。</p>
-          </div>
-          <Badge variant="secondary">Loader + codec 校验通过</Badge>
+      <section aria-labelledby="card-manifest-versions-title" className="c-panel">
+        <div className="c-panel__head">
+          <h2 className="c-panel__title" id="card-manifest-versions-title">Core 版本</h2>
+          <span className="c-panel__meta">
+            共 {view.items.length} 个已发布版本，均通过发布时的完整性校验
+          </span>
         </div>
-        <nav aria-label="CardManifest core 版本" className={styles.cManifestVersions}>
-          {view.items.map((item) => (
-            <Link
-              aria-current={item.coreVersion === view.selected.coreVersion ? 'page' : undefined}
-              href={cardManifestAdministrationRoute(item.coreVersion)}
-              key={item.coreVersion}
-            >
-              <strong>Core {item.coreVersion}</strong>
-              <span>{item.componentCount} components · {item.entryCount} entries</span>
-            </Link>
-          ))}
-        </nav>
+        <div className="c-panel__body">
+          <ul aria-label="CardManifest Core 版本" className="c-admin-versions">
+            {view.items.map((item) => (
+              <li key={item.coreVersion}>
+                <Link
+                  aria-current={item.coreVersion === selected.coreVersion ? 'page' : undefined}
+                  className="c-admin-version-card"
+                  href={cardManifestAdministrationRoute(item.coreVersion)}
+                >
+                  <strong>Core {item.coreVersion}</strong>
+                  <span className="c-admin-version-card__meta">
+                    {item.componentCount} 个组件 · {item.entryCount} 个条目
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
       </section>
 
-      <section className={styles.cAdministrationPanel}>
-        <div className={styles.cAdministrationPanelHeader}>
-          <div>
-            <p className={styles.cAdministrationEyebrow}>Core {view.selected.coreVersion}</p>
-            <h2>{view.selected.source.cardName}</h2>
-            <p>Catalog {view.selected.source.catalogVersion}</p>
+      <section aria-labelledby="card-manifest-selected-title" className="c-panel">
+        <div className="c-panel__head">
+          <h2 className="c-panel__title" id="card-manifest-selected-title">
+            {selected.source.cardName}
+          </h2>
+          <div className="c-admin-badges">
+            <Badge variant="secondary">完整性校验通过</Badge>
+            <Badge variant="outline">只读</Badge>
           </div>
-          <Badge variant="outline">只读</Badge>
         </div>
-        <dl className={styles.cManifestHashes}>
-          <div>
-            <dt>CardManifest JCS hash</dt>
-            <dd>{view.selected.cardManifestHash}</dd>
-          </div>
-          <div>
-            <dt>Source content hash</dt>
-            <dd>{view.selected.source.contentHash}</dd>
-          </div>
-        </dl>
-        <p className={styles.cAdministrationNotice}>
-          CardManifest、bindings 与规则变更必须通过仓库代码评审和生成校验；管理网页不编辑、迁移或执行任何规则内容。
-        </p>
+        <div className="c-panel__body l-stack">
+          <dl className="c-admin-fact-grid">
+            <div className="c-admin-fact-grid__item">
+              <dt>Core 版本</dt>
+              <dd>{selected.coreVersion}</dd>
+            </div>
+            <div className="c-admin-fact-grid__item">
+              <dt>Catalog 版本</dt>
+              <dd>{selected.source.catalogVersion}</dd>
+            </div>
+            <div className="c-admin-fact-grid__item">
+              <dt>组件数</dt>
+              <dd>{selected.componentCount}</dd>
+            </div>
+            <div className="c-admin-fact-grid__item">
+              <dt>条目数</dt>
+              <dd>{selected.entryCount}</dd>
+            </div>
+          </dl>
+          <dl className="c-admin-hashes">
+            <CopyableHash label="清单校验值(JCS)" value={selected.cardManifestHash} />
+            <CopyableHash label="源内容校验值" value={selected.source.contentHash} />
+          </dl>
+          <p className="c-admin-note">
+            这里展示发布内容的清单与校验值，供核对；修改只能通过代码仓库评审。
+          </p>
+        </div>
       </section>
 
-      <section aria-labelledby="manifest-components-title" className={styles.cAdministrationPanel}>
-        <div className={styles.cAdministrationPanelHeader}>
-          <div>
-            <h2 id="manifest-components-title">Components 与 bindings</h2>
-            <p>这里只显示稳定身份、依赖、默认开关和 source hash，不传输 Worldbook、Regex 或 MVU 正文。</p>
-          </div>
+      <section aria-labelledby="manifest-components-title" className="c-panel">
+        <div className="c-panel__head">
+          <h2 className="c-panel__title" id="manifest-components-title">组件与条目</h2>
+          <span className="c-panel__meta">
+            只显示组件身份、依赖、默认开关与校验值，不展示正文内容
+          </span>
         </div>
-        <div className={styles.cManifestComponents}>
-          {view.selected.components.map((component) => (
-            <details key={component.id} open={component.required || undefined}>
-              <summary>
-                <span>
-                  <strong>{component.displayName}</strong>
-                  <code>{component.id}</code>
-                </span>
-                <Badge variant={component.required ? 'default' : 'outline'}>
-                  {component.required ? '必选' : `${component.entries.length} entries`}
-                </Badge>
-              </summary>
-              <div className={styles.cManifestComponentBody}>
-                <p>{component.description || '未提供描述'}</p>
-                <div className={styles.cManifestRelations}>
-                  <div>
-                    <h3>依赖</h3>
-                    {component.dependencies.length === 0 ? <p>无</p> : (
-                      <ul>{component.dependencies.map((dependency) => (
-                        <li key={`${dependency.targetId}:${dependency.range}`}>
-                          <code>{dependency.targetId}</code> <span>{dependency.range}</span>
-                        </li>
-                      ))}</ul>
-                    )}
+        <div className="c-panel__body">
+          <div className="c-admin-components">
+            {selected.components.map((component) => (
+              <details
+                className="c-admin-component"
+                key={component.id}
+                open={component.required || undefined}
+              >
+                <summary>
+                  <span className="c-admin-component__head">
+                    <strong>{component.displayName}</strong>
+                    <code className="c-mono">{component.id}</code>
+                  </span>
+                  <span className="c-admin-badges">
+                    {component.required ? <Badge variant="default">必选</Badge> : null}
+                    <Badge variant="outline">{component.entries.length} 个条目</Badge>
+                  </span>
+                </summary>
+                <div className="c-admin-component__body">
+                  <p className="c-admin-component__description">
+                    {component.description || '未提供描述'}
+                  </p>
+                  <div className="c-admin-relations">
+                    <div>
+                      <h3>依赖</h3>
+                      {component.dependencies.length === 0 ? (
+                        <p className="c-admin-relations__empty">无</p>
+                      ) : (
+                        <ul>
+                          {component.dependencies.map((dependency) => (
+                            <li key={`${dependency.targetId}:${dependency.range}`}>
+                              <code className="c-mono">{dependency.targetId}</code>{' '}
+                              <span>{dependency.range}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                    <div>
+                      <h3>冲突</h3>
+                      {component.conflicts.length === 0 ? (
+                        <p className="c-admin-relations__empty">无</p>
+                      ) : (
+                        <ul>
+                          {component.conflicts.map((conflict) => (
+                            <li key={`${conflict.targetId}:${conflict.range}`}>
+                              <code className="c-mono">{conflict.targetId}</code>{' '}
+                              <span>{conflict.range}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
                   </div>
-                  <div>
-                    <h3>冲突</h3>
-                    {component.conflicts.length === 0 ? <p>无</p> : (
-                      <ul>{component.conflicts.map((conflict) => (
-                        <li key={`${conflict.targetId}:${conflict.range}`}>
-                          <code>{conflict.targetId}</code> <span>{conflict.range}</span>
-                        </li>
-                      ))}</ul>
-                    )}
-                  </div>
+                  <ul className="c-admin-entries">
+                    {component.entries.map((entry) => (
+                      <li className="c-admin-entry" key={entry.entryId}>
+                        <div className="c-admin-entry__head">
+                          <strong>{entry.sourceBinding.sourceName}</strong>
+                          <Badge variant="outline">
+                            {entry.defaultEnabled ? '默认启用' : '默认关闭'}
+                          </Badge>
+                        </div>
+                        <p className="c-admin-entry__meta">
+                          <code className="c-mono">{entry.entryId}</code>
+                          {' · '}
+                          {entry.kind}
+                          {' · '}
+                          源 {String(entry.sourceBinding.sourceId)}
+                        </p>
+                        <p
+                          className="c-admin-entry__hash c-mono c-truncate"
+                          title={entry.sourceBinding.contentHash}
+                        >
+                          校验值 {entry.sourceBinding.contentHash}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-                <ul className={styles.cManifestEntries}>
-                  {component.entries.map((entry) => (
-                    <li key={entry.entryId}>
-                      <div>
-                        <strong>{entry.sourceBinding.sourceName}</strong>
-                        <code>{entry.entryId}</code>
-                      </div>
-                      <p>
-                        {entry.kind} · {entry.defaultEnabled ? '默认启用' : '默认关闭'} · source {String(entry.sourceBinding.sourceId)}
-                      </p>
-                      <code>{entry.sourceBinding.contentHash}</code>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </details>
-          ))}
+              </details>
+            ))}
+          </div>
         </div>
       </section>
     </>

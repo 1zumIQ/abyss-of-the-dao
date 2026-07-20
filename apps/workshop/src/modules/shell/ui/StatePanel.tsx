@@ -14,11 +14,11 @@ export function StatePanel({
   action,
 }: StatePanelProps) {
   return (
-    <section className="c-state-panel">
-      {eyebrow ? <p className="c-state-panel__eyebrow">{eyebrow}</p> : null}
-      <h1>{title}</h1>
-      <p>{description}</p>
-      {action ? <div className="c-state-panel__action">{action}</div> : null}
+    <section className="c-empty c-empty--full">
+      {eyebrow ? <p className="c-section-label">{eyebrow}</p> : null}
+      <h1 className="c-empty__title">{title}</h1>
+      <p className="c-empty__description">{description}</p>
+      {action ? <div className="c-empty__action">{action}</div> : null}
     </section>
   );
 }

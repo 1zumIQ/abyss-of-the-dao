@@ -66,7 +66,7 @@ export default async function WorkshopReviewQueuePage({
 
   return (
     <ReviewPage
-      lead="审核不可变 submission、提交时同源校验报告与服务端版本差异；批准后发布作为独立技术任务运行。"
+      lead="核对作者提交的内容与校验报告,批准后会作为独立任务发布。"
       title="审核队列"
     >
       <ReviewQueue

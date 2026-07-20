@@ -46,7 +46,7 @@ function SafeLink({ node: _node, href, children, ...props }: SafeLinkProps) {
 
 function OmittedImage({ alt }: ComponentProps<'img'>) {
   return (
-    <span className="c-safe-readme__omitted-image" role="note">
+    <span className="c-pub-readme__omitted-image" role="note">
       {alt ? `图片：${alt}` : 'README 图片已隐藏'}
     </span>
   );
@@ -148,7 +148,7 @@ export function SafeReadme({ source, allowedImageUrls }: SafeReadmeProps) {
   };
 
   return (
-    <div className="c-safe-readme">
+    <div className="c-pub-readme">
       <ReactMarkdown
         components={components}
         remarkPlugins={safeReadmePlugins}

@@ -1,0 +1,593 @@
+/* Dialog 基础样式由 @daoyuan/ui 提供,此处仅引入,不覆盖。 */
+@import "@daoyuan/ui/dialog.css";
+
+/* ==========================================================================
+   管理区(内容治理 / 发布者治理 / CardManifest 校验)
+   布局容器、页头、面板、事实列表、空态、分段选择器、骨架屏等直接使用
+   primitives.css 共享原语;此处只放管理区专属结构。
+   命名:.c-admin-<块>__<元素>--<变体>;断点仅 40rem / 64rem。
+   ========================================================================== */
+
+/* ---- 管理区分页签(链接式, aria-current 标记当前页) ---- */
+.c-admin-tabs {
+  position: sticky;
+  z-index: 10;
+  top: var(--space-4);
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.c-admin-tabs .c-segmented__item {
+  display: inline-flex;
+  align-items: center;
+}
+
+.c-admin-tabs .c-segmented__item[aria-current="page"] {
+  color: var(--text);
+  background: var(--panel-raised);
+  box-shadow: var(--shadow-sm);
+}
+
+/* ---- 筛选工具条(GET 表单,参数名即查询契约) ---- */
+.c-admin-filters__field {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+/* ---- 行式列表内的行结构 ---- */
+.c-admin-row__main {
+  display: grid;
+  min-width: min(100%, 15rem);
+  flex: 1 1 18rem;
+  gap: var(--space-2);
+}
+
+.c-admin-row__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-admin-row__name {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.c-admin-row__id {
+  margin: 0;
+  max-width: 100%;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.c-admin-row__actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+
+/* ---- 行内次要事实(标签 + 值,横向排布) ---- */
+.c-admin-facts {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  gap: var(--space-1) var(--space-4);
+}
+
+.c-admin-facts__item {
+  display: flex;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
+.c-admin-facts__item dt {
+  color: var(--text-faint);
+}
+
+.c-admin-facts__item dd {
+  margin: 0;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- 详情概况事实栅格 ---- */
+.c-admin-fact-grid {
+  display: grid;
+  margin: 0;
+  gap: var(--space-3) var(--space-5);
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+}
+
+.c-admin-fact-grid__item {
+  display: grid;
+  min-width: 0;
+  gap: 0.125rem;
+}
+
+.c-admin-fact-grid__item dt {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.c-admin-fact-grid__item dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- 发布者详情头 ---- */
+.c-admin-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
+}
+
+.c-admin-detail-head__copy {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.c-admin-detail-head__copy h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+  overflow-wrap: anywhere;
+}
+
+.c-admin-detail-head__copy p {
+  margin: 0;
+}
+
+.c-admin-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* ---- 说明提示条 ---- */
+.c-admin-note {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 0.0625rem solid var(--line);
+  border-inline-start: 0.1875rem solid var(--gold);
+  border-radius: var(--radius-md);
+  background: var(--gold-softer);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+}
+
+/* ---- 治理表单 ---- */
+.c-admin-form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.c-admin-form__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.c-admin-form__message {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.c-admin-form__message--error {
+  color: var(--error);
+}
+
+.c-admin-form__message--success {
+  color: var(--success);
+}
+
+/* ---- 治理确认对话框 ---- */
+.c-admin-dialog__description {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+}
+
+.c-admin-dialog__form {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.c-admin-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* ---- 发布者的 Release 子列表 ---- */
+.c-admin-releases {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-1);
+  list-style: none;
+}
+
+.c-admin-releases__item {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+/* ---- 审计列表(处罚历史 / 角色审计) ---- */
+.c-admin-audit {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.c-admin-audit__item {
+  display: grid;
+  gap: var(--space-2);
+  padding-block: var(--space-4);
+}
+
+.c-admin-audit__item:first-child {
+  padding-top: 0;
+}
+
+.c-admin-audit__item:last-child {
+  padding-bottom: 0;
+}
+
+.c-admin-audit__item + .c-admin-audit__item {
+  border-top: 0.0625rem solid var(--line);
+}
+
+.c-admin-audit__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+
+.c-admin-audit__head strong {
+  font-size: var(--text-sm);
+}
+
+.c-admin-audit__head time {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-admin-audit__reason {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.c-admin-audit__actor {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+/* ---- 分区空态与分页 ---- */
+.c-admin-empty-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.c-admin-pagination {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* ---- CardManifest 版本导航 ---- */
+.c-admin-versions {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  list-style: none;
+}
+
+.c-admin-version-card {
+  display: grid;
+  min-width: 0;
+  min-height: 2.75rem;
+  align-content: start;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.c-admin-version-card:hover {
+  border-color: var(--line-strong);
+  background: var(--panel-raised);
+}
+
+.c-admin-version-card[aria-current="page"] {
+  border-color: var(--line-gold);
+  background: var(--gold-softer);
+}
+
+.c-admin-version-card__meta {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+/* ---- CardManifest 校验值(mono 截断 + 复制) ---- */
+.c-admin-hashes {
+  display: grid;
+  margin: 0;
+  gap: var(--space-3);
+}
+
+.c-admin-hash {
+  display: grid;
+  min-width: 0;
+  gap: 0.125rem;
+}
+
+.c-admin-hash dt {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.c-admin-hash dd {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.c-admin-hash code {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+/* ---- CardManifest 组件与条目 ---- */
+.c-admin-components {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.c-admin-component {
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+}
+
+.c-admin-component > summary {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  cursor: pointer;
+  list-style: none;
+}
+
+.c-admin-component > summary::-webkit-details-marker {
+  display: none;
+}
+
+.c-admin-component__head {
+  display: grid;
+  min-width: 0;
+  gap: 0.125rem;
+}
+
+.c-admin-component__head strong {
+  overflow-wrap: anywhere;
+}
+
+.c-admin-component__head code {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.c-admin-component__body {
+  display: grid;
+  gap: var(--space-4);
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+.c-admin-component__description {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+}
+
+.c-admin-relations {
+  display: grid;
+  gap: var(--space-3) var(--space-5);
+}
+
+.c-admin-relations h3 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.c-admin-relations ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-1);
+  list-style: none;
+}
+
+.c-admin-relations li {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.c-admin-relations li span {
+  color: var(--text-faint);
+}
+
+.c-admin-relations__empty {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-admin-entries {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-2);
+  list-style: none;
+}
+
+.c-admin-entry {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.c-admin-entry__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+
+.c-admin-entry__head strong {
+  overflow-wrap: anywhere;
+}
+
+.c-admin-entry__meta {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.c-admin-entry__hash {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+/* ---- 路由骨架屏 ---- */
+.c-admin-skel {
+  display: grid;
+  gap: var(--space-4);
+  padding-block: var(--space-6);
+}
+
+.c-admin-skel__head {
+  width: min(16rem, 60%);
+  height: 2.25rem;
+}
+
+.c-admin-skel__tabs {
+  width: min(22rem, 80%);
+  height: 2rem;
+}
+
+.c-admin-skel__panel {
+  height: 12rem;
+}
+
+.c-admin-skel__row {
+  height: 4.75rem;
+}
+
+/* ---- 响应式 ---- */
+@media (min-width: 40rem) {
+  .c-admin-relations {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 40rem) {
+  .c-admin-tabs {
+    position: static;
+    width: 100%;
+  }
+
+  .c-admin-tabs .c-segmented {
+    display: flex;
+    width: 100%;
+  }
+
+  .c-admin-tabs .c-segmented__item {
+    flex: 1 0 auto;
+    min-height: 2.75rem;
+    justify-content: center;
+  }
+
+  .c-admin-filters,
+  .c-admin-filters__field,
+  .c-admin-filters [data-slot="native-select-wrapper"] {
+    width: 100%;
+  }
+
+  .c-admin-filters [data-slot="button"],
+  .c-admin-row__actions [data-slot="button"],
+  .c-admin-dialog__actions [data-slot="button"],
+  .c-admin-pagination [data-slot="button"],
+  .c-admin-form__footer [data-slot="button"] {
+    min-height: 2.75rem;
+  }
+
+  .c-admin-filters [data-slot="button"],
+  .c-admin-pagination [data-slot="button"] {
+    width: 100%;
+  }
+
+  .c-admin-row__actions {
+    width: 100%;
+    margin-inline-start: 0;
+  }
+
+  .c-admin-row__actions [data-slot="button"] {
+    flex: 1;
+  }
+
+  .c-admin-dialog__actions [data-slot="button"] {
+    flex: 1;
+  }
+}

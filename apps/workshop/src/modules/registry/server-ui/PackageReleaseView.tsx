@@ -46,40 +46,39 @@ export function PackageReleaseView({
     + release.contentCounts.regex;
 
   return (
-    <div className="c-release-page">
-      <nav className="c-breadcrumbs" aria-label="面包屑">
+    <div className="l-container l-stack l-stack--lg">
+      <nav className="c-pub-breadcrumbs" aria-label="面包屑">
         <Link href="/workshop">公开目录</Link>
         <span aria-hidden="true">/</span>
         <span aria-current="page">{release.displayName}</span>
       </nav>
 
       <PageIntro
-        eyebrow={isLatest ? 'Latest release' : 'Historical release'}
         title={release.displayName}
         description={release.summary}
         actions={(
-          <a
-            className="c-registry-action c-registry-action--large"
-            href={release.artifact.downloadUrl}
-            download
-          >
+          <a className="c-button c-button--lg" href={release.artifact.downloadUrl} download>
             下载 .dymod
           </a>
         )}
       />
 
-      <section className="c-release-identity" aria-label="版本身份">
-        <div className="c-release-identity__badges">
-          <PackageTypeBadge type={release.type} />
-          <RegistryBadge tone="outline">v{release.version}</RegistryBadge>
-          {isLatest ? (
-            <RegistryBadge tone="secondary">当前版本</RegistryBadge>
-          ) : null}
+      <section className="c-panel c-pub-identity" aria-label="版本信息">
+        <div className="c-pub-identity__main">
+          <div className="c-pub-identity__badges">
+            <PackageTypeBadge type={release.type} />
+            <RegistryBadge tone="outline">v{release.version}</RegistryBadge>
+            {isLatest ? (
+              <RegistryBadge tone="secondary">当前版本</RegistryBadge>
+            ) : (
+              <RegistryBadge tone="secondary">历史版本</RegistryBadge>
+            )}
+          </div>
+          <code className="c-pub-identity__id c-truncate">{release.packageId}</code>
+          <PublisherIdentity publisher={publisher} />
         </div>
-        <code>{release.packageId}</code>
-        <PublisherIdentity publisher={publisher} />
-        <dl>
-          <div>
+        <dl className="c-facts c-pub-identity__facts">
+          <div className="c-facts__row">
             <dt>发布时间</dt>
             <dd>
               <time dateTime={release.publishedAt}>
@@ -87,79 +86,80 @@ export function PackageReleaseView({
               </time>
             </dd>
           </div>
-          <div>
+          <div className="c-facts__row">
             <dt>归档大小</dt>
             <dd>{formatBytes(release.artifact.byteLength)}</dd>
           </div>
-          <div>
+          <div className="c-facts__row">
             <dt>签名密钥</dt>
             <dd><code>{release.signingKeyId}</code></dd>
           </div>
         </dl>
       </section>
 
-      <div className="c-release-layout">
-        <div className="c-release-content">
+      <div className="c-pub-release__layout">
+        <div className="c-pub-release__content">
           {readme}
 
-          <section className="c-release-section" aria-labelledby="release-entries-title">
-            <div className="c-section-heading">
-              <div>
-                <p>Structured content</p>
-                <h2 id="release-entries-title">内容构成</h2>
-              </div>
-              <span>{entryCount} 个条目</span>
+          <section className="c-panel" aria-labelledby="release-entries-title">
+            <div className="c-panel__head">
+              <h2 className="c-panel__title" id="release-entries-title">内容构成</h2>
+              <span className="c-panel__meta">{entryCount} 个条目</span>
             </div>
-            <dl className="c-entry-summary">
-              {(['worldbook', 'character', 'regex'] as const).map((kind) => (
-                <div key={kind}>
-                  <dt>{entryKindLabels[kind]}</dt>
-                  <dd>{release.contentCounts[kind]}</dd>
+            <div className="c-panel__body l-stack">
+              <div className="c-stats">
+                {(['worldbook', 'character', 'regex'] as const).map((kind) => (
+                  <div className="c-stat" key={kind}>
+                    <span className="c-stat__value">{release.contentCounts[kind]}</span>
+                    <span className="c-stat__label">{entryKindLabels[kind]}</span>
+                  </div>
+                ))}
+                <div className="c-stat">
+                  <span className="c-stat__value">{release.contentCounts.assets}</span>
+                  <span className="c-stat__label">图片资源</span>
                 </div>
-              ))}
-              <div>
-                <dt>图片资源</dt>
-                <dd>{release.contentCounts.assets}</dd>
               </div>
-            </dl>
-            {entries}
-            {assets}
+              {entries}
+              {assets}
+            </div>
           </section>
 
-          <section className="c-release-section" aria-labelledby="release-relations-title">
-            <div className="c-section-heading">
-              <div>
-                <p>Resolution graph</p>
-                <h2 id="release-relations-title">依赖与冲突</h2>
-              </div>
-              <span>
+          <section className="c-panel" aria-labelledby="release-relations-title">
+            <div className="c-panel__head">
+              <h2 className="c-panel__title" id="release-relations-title">依赖与冲突</h2>
+              <span className="c-panel__meta">
                 {release.relationCounts.dependencies} 项依赖 ·{' '}
                 {release.relationCounts.conflicts} 项冲突
               </span>
             </div>
-            {relations}
+            <div className="c-panel__body l-stack">
+              {relations}
+            </div>
           </section>
 
-          <section className="c-artifact-proof" aria-labelledby="artifact-proof-title">
-            <div>
-              <p>Verified artifact</p>
-              <h2 id="artifact-proof-title">可验证发布物</h2>
-              <span>下载后可用公开密钥验证归档签名与内容完整性。</span>
+          <section className="c-panel" aria-labelledby="artifact-proof-title">
+            <div className="c-panel__head">
+              <h2 className="c-panel__title" id="artifact-proof-title">可验证发布物</h2>
             </div>
-            <dl>
-              <div>
-                <dt>SHA-256</dt>
-                <dd><code>{release.artifact.sha256}</code></dd>
-              </div>
-              <div>
-                <dt>Content-Type</dt>
-                <dd><code>{release.artifact.contentType}</code></dd>
-              </div>
-            </dl>
+            <div className="c-panel__body l-stack">
+              <p className="c-pub-note">
+                下载后可用公开密钥验证这个文件未被篡改。
+              </p>
+              <dl className="c-facts">
+                <div className="c-facts__row">
+                  <dt>SHA-256</dt>
+                  <dd><code>{release.artifact.sha256}</code></dd>
+                </div>
+                <div className="c-facts__row">
+                  <dt>Content-Type</dt>
+                  <dd><code>{release.artifact.contentType}</code></dd>
+                </div>
+              </dl>
+            </div>
           </section>
         </div>
 
-        <aside className="c-release-sidebar">
+        <aside className="c-pub-release__sidebar">
           <ReleaseHistory history={history} selectedVersion={release.version} />
         </aside>
       </div>

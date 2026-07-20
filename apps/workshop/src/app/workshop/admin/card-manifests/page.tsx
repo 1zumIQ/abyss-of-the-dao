@@ -35,7 +35,8 @@ export default async function CardManifestAdministrationPage({
   }
   return (
     <AdministrationPage
-      lead="核对 Git 发布的 Core manifest、component 图、entry bindings 与内容哈希；变更仍只通过仓库代码评审。"
+      lead="核对随代码仓库发布的 Core 清单、组件、条目绑定与内容校验值；变更只通过代码仓库评审。"
+      section="card-manifests"
       title="CardManifest 校验"
     >
       <CardManifestCatalog view={view} />

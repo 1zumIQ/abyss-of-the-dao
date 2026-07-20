@@ -16,7 +16,6 @@ import {
   roleLabel,
   statusLabel,
 } from './format';
-import styles from './administration.module.css';
 import { publisherAdministrationDetailRoute } from './routes';
 
 export function PublisherList({
@@ -31,45 +30,41 @@ export function PublisherList({
   nextHref: Route | null;
 }>) {
   return (
-    <section aria-labelledby="publisher-list-title" className={styles.cAdministrationPanel}>
-      <div className={styles.cAdministrationPanelHeader}>
-        <div>
-          <h2 id="publisher-list-title">发布者</h2>
-          <p>按公开 publisher ID 稳定分页；此处不传输 Discord subject 或内部 profile ID。</p>
-        </div>
-        <form action="/workshop/admin/publishers" className={styles.cAdministrationFilters} method="get">
-          <label>
-            <span>账号状态</span>
-            <NativeSelect defaultValue={status} name="status">
-              <NativeSelectOption value="all">全部状态</NativeSelectOption>
-              <NativeSelectOption value="active">正常</NativeSelectOption>
-              <NativeSelectOption value="banned">已封禁</NativeSelectOption>
-            </NativeSelect>
-          </label>
-          <label>
-            <span>当前角色</span>
-            <NativeSelect defaultValue={role} name="role">
-              <NativeSelectOption value="all">全部角色</NativeSelectOption>
-              <NativeSelectOption value="moderator">审核员</NativeSelectOption>
-              <NativeSelectOption value="admin">管理员</NativeSelectOption>
-            </NativeSelect>
-          </label>
-          <Button type="submit" variant="outline">筛选</Button>
-        </form>
-      </div>
+    <section aria-label="发布者列表" className="l-stack">
+      <form action="/workshop/admin/publishers" className="c-toolbar c-admin-filters" method="get">
+        <label className="c-admin-filters__field">
+          <span>账号状态</span>
+          <NativeSelect defaultValue={status} name="status">
+            <NativeSelectOption value="all">全部状态</NativeSelectOption>
+            <NativeSelectOption value="active">正常</NativeSelectOption>
+            <NativeSelectOption value="banned">已封禁</NativeSelectOption>
+          </NativeSelect>
+        </label>
+        <label className="c-admin-filters__field">
+          <span>当前角色</span>
+          <NativeSelect defaultValue={role} name="role">
+            <NativeSelectOption value="all">全部角色</NativeSelectOption>
+            <NativeSelectOption value="moderator">审核员</NativeSelectOption>
+            <NativeSelectOption value="admin">管理员</NativeSelectOption>
+          </NativeSelect>
+        </label>
+        <Button type="submit" variant="outline">筛选</Button>
+      </form>
 
       {publishers.items.length === 0 ? (
-        <div className={styles.cAdministrationEmpty}>当前筛选条件下没有发布者。</div>
+        <div className="c-empty">
+          <p className="c-empty__title">没有符合条件的发布者</p>
+          <p className="c-empty__description">
+            当前筛选条件下没有发布者，调整账号状态或角色试试。
+          </p>
+        </div>
       ) : (
-        <ul className={styles.cPublisherList}>
+        <div className="c-rowlist">
           {publishers.items.map((publisher) => (
-            <li key={publisher.publisherId}>
-              <div className={styles.cPublisherIdentity}>
-                <div>
-                  <h3>{publisher.displayName}</h3>
-                  <p>@{publisher.username}</p>
-                </div>
-                <div className={styles.cAdministrationBadges}>
+            <div className="c-rowlist__row" key={publisher.publisherId}>
+              <div className="c-admin-row__main">
+                <div className="c-admin-row__title">
+                  <h3 className="c-admin-row__name">{publisher.displayName}</h3>
                   <Badge variant={publisher.status === 'banned' ? 'destructive' : 'secondary'}>
                     {statusLabel(publisher.status)}
                   </Badge>
@@ -79,31 +74,45 @@ export function PublisherList({
                     </Badge>
                   ))}
                 </div>
+                <p className="c-admin-row__id">
+                  @{publisher.username} · <span className="c-mono">{publisher.publisherId}</span>
+                </p>
+                <dl className="c-admin-facts">
+                  <div className="c-admin-facts__item">
+                    <dt>内容包</dt>
+                    <dd>{publisher.packageCount}</dd>
+                  </div>
+                  <div className="c-admin-facts__item">
+                    <dt>已发布</dt>
+                    <dd>{publisher.publishedPackageCount}</dd>
+                  </div>
+                  <div className="c-admin-facts__item">
+                    <dt>正式版本</dt>
+                    <dd>{publisher.releaseCount}</dd>
+                  </div>
+                  <div className="c-admin-facts__item">
+                    <dt>最近活动</dt>
+                    <dd>{formatAdministrationDateTime(publisher.lastSeenAt)}</dd>
+                  </div>
+                </dl>
               </div>
-              <dl className={styles.cPublisherFacts}>
-                <div><dt>内容包</dt><dd>{publisher.packageCount}</dd></div>
-                <div><dt>已发布</dt><dd>{publisher.publishedPackageCount}</dd></div>
-                <div><dt>Release</dt><dd>{publisher.releaseCount}</dd></div>
-                <div>
-                  <dt>最近活动</dt>
-                  <dd>{formatAdministrationDateTime(publisher.lastSeenAt)}</dd>
-                </div>
-              </dl>
-              <p className={styles.cAdministrationCode}>{publisher.publisherId}</p>
-              <Link
-                className={styles.cAdministrationTextLink}
-                href={publisherAdministrationDetailRoute(publisher.publisherId)}
-              >
-                查看治理详情
-              </Link>
-            </li>
+              <div className="c-admin-row__actions">
+                <Button asChild variant="outline">
+                  <Link href={publisherAdministrationDetailRoute(publisher.publisherId)}>
+                    查看治理详情
+                  </Link>
+                </Button>
+              </div>
+            </div>
           ))}
-        </ul>
+        </div>
       )}
 
       {nextHref ? (
-        <div className={styles.cAdministrationPagination}>
-          <Link className={styles.cAdministrationTextLink} href={nextHref}>下一页</Link>
+        <div className="c-admin-pagination">
+          <Button asChild variant="outline">
+            <Link href={nextHref}>下一页</Link>
+          </Button>
         </div>
       ) : null}
     </section>

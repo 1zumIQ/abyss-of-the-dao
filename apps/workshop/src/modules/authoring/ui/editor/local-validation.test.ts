@@ -1,6 +1,65 @@
 import { describe, expect, it } from '@jest/globals';
 
+import type { DraftEntryV1 } from '@/modules/content/domain';
+
 import { localEntryIssues } from './local-validation';
+
+function worldbookEntry(
+  extensionOverrides: Record<string, unknown> = {},
+  contentOverrides: Record<string, unknown> = {},
+): DraftEntryV1 {
+  return {
+    type: 'worldbook',
+    content: {
+      id: 0,
+      keys: [],
+      secondary_keys: [],
+      comment: '条目',
+      content: '内容',
+      constant: false,
+      selective: false,
+      insertion_order: 100,
+      enabled: true,
+      position: 'before_char',
+      use_regex: true,
+      extensions: {
+        position: 0,
+        exclude_recursion: false,
+        display_index: 0,
+        probability: 100,
+        useProbability: true,
+        depth: 4,
+        selectiveLogic: 0,
+        outlet_name: '',
+        group: '',
+        group_override: false,
+        group_weight: 100,
+        prevent_recursion: false,
+        delay_until_recursion: false,
+        scan_depth: null,
+        match_whole_words: null,
+        use_group_scoring: false,
+        case_sensitive: null,
+        automation_id: '',
+        role: 0,
+        vectorized: false,
+        sticky: null,
+        cooldown: null,
+        delay: null,
+        match_persona_description: false,
+        match_character_description: false,
+        match_character_personality: false,
+        match_character_depth_prompt: false,
+        match_scenario: false,
+        match_creator_notes: false,
+        triggers: [],
+        ignore_budget: false,
+        ...extensionOverrides,
+      },
+      ...contentOverrides,
+    },
+  } as DraftEntryV1;
+}
 
 describe('localEntryIssues', () => {
   it('maps release-schema feedback to stable editor pointers and human copy', () => {
@@ -27,5 +86,22 @@ describe('localEntryIssues', () => {
       { pointer: '/content/scriptName', message: '脚本名称不能为空，首尾不能包含空格。' },
       { pointer: '/content/findRegex', message: '匹配表达式不能为空。' },
     ]));
+  });
+
+  it('ignores transient string states in draft-tolerant numeric fields', () => {
+    const issues = localEntryIssues(worldbookEntry(
+      { scan_depth: '', sticky: '3', delay_until_recursion: '2' },
+      { insertion_order: '12' },
+    ));
+
+    expect(issues).toEqual([]);
+  });
+
+  it('still reports genuine range feedback on numeric fields', () => {
+    const issues = localEntryIssues(worldbookEntry({ probability: 500 }));
+
+    expect(issues).toEqual([
+      { pointer: '/content/extensions/probability', message: '输入值超出此字段的有效范围。' },
+    ]);
   });
 });

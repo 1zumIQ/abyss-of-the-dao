@@ -27,9 +27,9 @@ export interface ConfigurationEntryEditorProps {
 }
 
 const entryKindLabel = {
-  worldbook: 'Worldbook',
-  character: 'Character',
-  regex: 'Regex',
+  worldbook: '世界书',
+  character: '角色',
+  regex: '正则',
 } as const;
 
 function nodeKey(node: WorkshopConfigurationReadModelV1['presentation']['nodes'][number]) {
@@ -47,10 +47,10 @@ function selectedNodeRef(
 function errorMessage(error: unknown): string {
   if (error instanceof WorkshopConfigurationApiError) {
     if (error.code === 'CONFIGURATION_REVISION_CONFLICT') {
-      return '配置已在其它页面改变，正在读取最新版本。';
+      return '配置已被其他修改更新，正在读取最新状态。';
     }
     if (error.code === 'CONFIGURATION_QUOTA_EXCEEDED') {
-      return '该修改会超过配置持久化配额，请先删除不再需要的配置。';
+      return '该修改会超出配置数据空间上限，请先删除不再需要的配置。';
     }
     return error.issues[0]?.message ?? error.message;
   }
@@ -95,7 +95,7 @@ export function ConfigurationEntryEditor({
         expectedRevision: configuration.revision,
         rootIntent: nextIntent,
       });
-      setMessage('条目开关已原子保存。');
+      setMessage('条目开关已保存。');
       router.refresh();
     } catch (error) {
       setMessage(errorMessage(error));
@@ -107,23 +107,22 @@ export function ConfigurationEntryEditor({
 
   if (!selectedNode) {
     return (
-      <section className="c-configuration-empty-stage">
-        <p>依赖图中暂时没有可配置的 ManagedEntry。</p>
-      </section>
+      <div className="c-empty">
+        <p className="c-empty__description">依赖图中暂时没有可配置的条目。</p>
+      </div>
     );
   }
 
   return (
-    <section className="c-configuration-entry-editor" aria-labelledby="entry-stage-title">
-      <div className="c-configuration-stage-heading">
-        <div>
-          <p>Stage 2</p>
-          <h2 id="entry-stage-title">条目配置</h2>
-          <span>
-            条目开关只改变受控配置，不会增删依赖图节点。
-          </span>
+    <section className="l-stack" aria-labelledby="entry-stage-title">
+      <div className="c-config-stage-head">
+        <div className="c-config-stage-head__copy">
+          <h2 className="c-config-stage-head__title" id="entry-stage-title">条目配置</h2>
+          <p className="c-config-stage-head__description">
+            条目开关只改变这份配置内的启用状态，不会增删依赖图中的节点。
+          </p>
         </div>
-        <div className="c-configuration-owner-select">
+        <div className="c-config-owner-select">
           <label htmlFor={selectId}>当前节点</label>
           <NativeSelect
             id={selectId}
@@ -139,29 +138,31 @@ export function ConfigurationEntryEditor({
         </div>
       </div>
 
-      <article className="c-configuration-owner-summary">
-        <div>
+      <article className="c-config-owner-summary">
+        <div className="c-config-owner-summary__head">
           <Badge variant={selectedNode.kind === 'component' ? 'secondary' : 'outline'}>
-            {selectedNode.kind === 'component' ? 'CardComponent' : selectedNode.packageType.toUpperCase()}
+            {selectedNode.kind === 'component' ? '组件' : selectedNode.packageType.toUpperCase()}
           </Badge>
-          <strong>{selectedNode.displayName}</strong>
+          <span className="c-config-owner-summary__name">{selectedNode.displayName}</span>
         </div>
-        <p>{selectedNode.description || selectedNode.id}</p>
-        <code>{selectedNode.id}</code>
+        <p className="c-config-owner-summary__description">
+          {selectedNode.description || selectedNode.id}
+        </p>
+        <code className="c-config-owner-summary__id c-mono">{selectedNode.id}</code>
       </article>
 
-      <div className="c-configuration-entry-list">
+      <div className="c-config-entries">
         {selectedNode.entries.map((entry) => {
           const checkboxId = `${selectId}-${entry.entryId}`;
           const pending = pendingEntryId === entry.entryId;
           return (
-            <article className="c-configuration-entry" key={entry.entryId}>
-              <div className="c-configuration-entry__heading">
-                <div>
+            <article className="c-config-entry" key={entry.entryId}>
+              <div className="c-config-entry__head">
+                <div className="c-config-entry__title">
                   <Badge variant="outline">{entryKindLabel[entry.kind]}</Badge>
-                  <h3>{entry.sourceName}</h3>
+                  <h3 className="c-config-entry__name">{entry.sourceName}</h3>
                 </div>
-                <label className="c-configuration-entry__toggle" htmlFor={checkboxId}>
+                <label className="c-config-entry__toggle" htmlFor={checkboxId}>
                   <span>{entry.currentEnabled ? '已启用' : '已关闭'}</span>
                   <Checkbox
                     id={checkboxId}
@@ -177,41 +178,41 @@ export function ConfigurationEntryEditor({
                 </label>
               </div>
 
-              <dl className="c-configuration-entry__facts">
-                <div>
+              <dl className="c-facts">
+                <div className="c-facts__row">
                   <dt>规范管理路径</dt>
-                  <dd>{entry.managementPath ?? '当前 CardManifest 未发布管理路径'}</dd>
+                  <dd>{entry.managementPath ?? '当前来源未提供管理路径'}</dd>
                 </div>
-                <div>
+                <div className="c-facts__row">
                   <dt>源默认</dt>
                   <dd>{entry.defaultEnabled ? '启用' : '关闭'}</dd>
                 </div>
-                <div>
+                <div className="c-facts__row">
                   <dt>稳定 entryId</dt>
-                  <dd><code>{entry.entryId}</code></dd>
+                  <dd><code className="c-mono">{entry.entryId}</code></dd>
                 </div>
               </dl>
 
-              <div className="c-configuration-entry__preview">
+              <div className="c-config-entry__preview">
                 <strong>安全内容预览</strong>
                 {entry.safePreview ? (
                   <p>{entry.safePreview}</p>
                 ) : (
-                  <p className="c-configuration-entry__preview-empty">
+                  <p className="c-config-entry__preview-empty">
                     {entry.kind === 'regex'
-                      ? 'Regex 内容不会在 Workshop 中执行或预览。'
-                      : '当前不可变来源没有发布安全文字预览。'}
+                      ? '正则内容不会在此预览。'
+                      : '当前来源没有提供安全的文字预览。'}
                   </p>
                 )}
               </div>
-              {pending ? <span className="c-configuration-entry__pending">正在保存…</span> : null}
+              {pending ? <span className="c-config-entry__pending">正在保存…</span> : null}
             </article>
           );
         })}
       </div>
 
-      <p className="c-configuration-message" aria-live="polite">
-        {message ?? '每次修改都携带当前 revision；失败时旧有效配置保持不变。'}
+      <p className="c-config-message" aria-live="polite">
+        {message ?? '保存失败时，已生效的配置不会被覆盖。'}
       </p>
     </section>
   );

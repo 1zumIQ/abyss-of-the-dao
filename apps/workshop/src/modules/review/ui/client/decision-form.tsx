@@ -25,7 +25,6 @@ import {
 } from './commands';
 import { sendWorkshopMutation, WorkshopMutationError } from '@/modules/shell/ui';
 import { FeedbackLocatorEditor } from './feedback-locator-editor';
-import styles from './client.module.css';
 
 type ReviewDecisionFormProps = Readonly<{
   submissionId: string;
@@ -126,100 +125,110 @@ export function ReviewDecisionForm({
   const pending = pendingAction !== null;
 
   return (
-    <section className={`${styles.cReviewPanel} ${styles.cReviewStack}`} aria-labelledby="review-decision-title">
-      <div>
-        <h2 className={styles.cReviewPanelTitle} id="review-decision-title">审核决定</h2>
-        <p className={styles.cReviewMuted}>
+    <section
+      aria-labelledby="review-decision-title"
+      className="c-panel c-review-section"
+      id="review-section-decision"
+    >
+      <div className="c-panel__head c-review-section__head">
+        <h2 className="c-panel__title" id="review-decision-title">审核决定</h2>
+        <p className="c-panel__meta">
           操作会再次校验当前角色、提交版本与依赖可发布性。
         </p>
       </div>
 
-      <div className={styles.cReviewActionGrid}>
-        <form
-          className={styles.cReviewForm}
-          onSubmit={(event) => { void approve(event); }}
-        >
-          <h3 className={styles.cReviewPanelTitle}>批准并发布</h3>
-          <Field>
-            <FieldLabel htmlFor="review-approval-note">审核备注（可选）</FieldLabel>
-            <Textarea
-              id="review-approval-note"
-              maxLength={2_000}
-              onChange={(event) => setNote(event.currentTarget.value)}
-              value={note}
-            />
-            <FieldDescription>
-              批准会先保存不可变决定，再启动独立 ReleasePublication。
-            </FieldDescription>
-          </Field>
-          <Button disabled={pending} type="submit">
-            {pendingAction === 'approve' ? '正在批准…' : '确认批准并启动发布'}
-          </Button>
-        </form>
-
-        <form
-          className={styles.cReviewForm}
-          onSubmit={(event) => { void reject(event); }}
-        >
-          <h3 className={styles.cReviewPanelTitle}>驳回并要求修订</h3>
-          <Field>
-            <FieldLabel htmlFor="review-rejection-reason">整版驳回原因</FieldLabel>
-            <Textarea
-              id="review-rejection-reason"
-              maxLength={4_000}
-              onChange={(event) => setReason(event.currentTarget.value)}
-              required
-              value={reason}
-            />
-          </Field>
-
-          <Separator />
-
-          <div className={styles.cReviewStack}>
-            <div className={styles.cReviewHeader}>
-              <div>
-                <h4 className={styles.cReviewPanelTitle}>精确反馈（可选）</h4>
-                <p className={styles.cReviewMuted}>
-                  定位会进入作者修订草稿；V1 不建立评论讨论串。
-                </p>
-              </div>
-              <Button
-                disabled={pending || feedback.length >= MAX_REVIEW_FEEDBACK_ITEMS}
-                onClick={addFeedback}
-                type="button"
-                variant="outline"
-              >
-                添加定位问题
+      <div className="c-panel__body c-review-section__body">
+        <div className="c-review-decision-grid">
+          <form
+            className="c-review-decision-panel"
+            onSubmit={(event) => { void approve(event); }}
+          >
+            <h3 className="c-review-decision-panel__title">批准并发布</h3>
+            <Field>
+              <FieldLabel htmlFor="review-approval-note">审核备注(可选)</FieldLabel>
+              <Textarea
+                id="review-approval-note"
+                maxLength={2_000}
+                onChange={(event) => setNote(event.currentTarget.value)}
+                value={note}
+              />
+              <FieldDescription>
+                批准会先保存不可变决定,再启动独立 ReleasePublication。
+              </FieldDescription>
+            </Field>
+            <div className="c-review-actions">
+              <Button disabled={pending} type="submit">
+                {pendingAction === 'approve' ? '正在批准…' : '确认批准并启动发布'}
               </Button>
             </div>
-            {feedback.length > 0 ? (
-              <ul className={styles.cReviewFeedbackList}>
-                {feedback.map((item) => (
-                  <FeedbackLocatorEditor
-                    feedback={item}
-                    key={item.key}
-                    onChange={updateFeedback}
-                    onRemove={() => removeFeedback(item.key)}
-                    options={locatorOptions}
-                  />
-                ))}
-              </ul>
-            ) : (
-              <p className={styles.cReviewMuted}>
-                未添加精确定位；仍可只填写整版驳回原因。
-              </p>
-            )}
-          </div>
+          </form>
 
-          <Button disabled={pending} type="submit" variant="destructive">
-            {pendingAction === 'reject' ? '正在驳回…' : '确认驳回'}
-          </Button>
-        </form>
+          <form
+            className="c-review-decision-panel"
+            onSubmit={(event) => { void reject(event); }}
+          >
+            <h3 className="c-review-decision-panel__title">驳回并要求修订</h3>
+            <Field>
+              <FieldLabel htmlFor="review-rejection-reason">整版驳回原因</FieldLabel>
+              <Textarea
+                id="review-rejection-reason"
+                maxLength={4_000}
+                onChange={(event) => setReason(event.currentTarget.value)}
+                required
+                value={reason}
+              />
+            </Field>
+
+            <Separator />
+
+            <div className="c-review-form">
+              <div className="c-review-claim__head">
+                <div>
+                  <h4 className="c-review-claim__title">精确反馈(可选)</h4>
+                  <p className="c-review-message">
+                    定位会进入作者修订草稿;V1 不建立评论讨论串。
+                  </p>
+                </div>
+                <Button
+                  disabled={pending || feedback.length >= MAX_REVIEW_FEEDBACK_ITEMS}
+                  onClick={addFeedback}
+                  type="button"
+                  variant="outline"
+                >
+                  添加定位问题
+                </Button>
+              </div>
+              {feedback.length > 0 ? (
+                <ul className="c-review-feedback-list">
+                  {feedback.map((item) => (
+                    <FeedbackLocatorEditor
+                      feedback={item}
+                      key={item.key}
+                      onChange={updateFeedback}
+                      onRemove={() => removeFeedback(item.key)}
+                      options={locatorOptions}
+                    />
+                  ))}
+                </ul>
+              ) : (
+                <p className="c-review-message">
+                  未添加精确定位;仍可只填写整版驳回原因。
+                </p>
+              )}
+            </div>
+
+            <div className="c-review-actions">
+              <Button disabled={pending} type="submit" variant="destructive">
+                {pendingAction === 'reject' ? '正在驳回…' : '确认驳回'}
+              </Button>
+            </div>
+          </form>
+        </div>
+
+        {message ? (
+          <p aria-live="polite" className="c-review-message">{message}</p>
+        ) : null}
       </div>
-
-      {message ? (
-        <p aria-live="polite" className={styles.cReviewMuted}>{message}</p>
-      ) : null}
     </section>
   );
 }

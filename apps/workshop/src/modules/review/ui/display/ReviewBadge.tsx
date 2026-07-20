@@ -1,8 +1,13 @@
 import type { ReactNode } from 'react';
 
-import styles from './display.module.css';
-
 type ReviewBadgeVariant = 'default' | 'secondary' | 'destructive' | 'outline';
+
+const variantClassNames = Object.freeze({
+  default: '',
+  secondary: 'c-badge--secondary',
+  destructive: 'c-badge--destructive',
+  outline: 'c-badge--outline',
+} satisfies Record<ReviewBadgeVariant, string>);
 
 export function ReviewBadge({
   children,
@@ -11,8 +16,9 @@ export function ReviewBadge({
   children: ReactNode;
   variant?: ReviewBadgeVariant;
 }>) {
+  const modifier = variantClassNames[variant];
   return (
-    <span className={`${styles.badge} ${styles[`badge${variant[0]!.toUpperCase()}${variant.slice(1)}`]}`}>
+    <span className={modifier ? `c-badge ${modifier}` : 'c-badge'}>
       {children}
     </span>
   );

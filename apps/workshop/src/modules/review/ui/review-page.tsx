@@ -1,7 +1,5 @@
 import type { ReactNode } from 'react';
 
-import styles from './review.module.css';
-
 type ReviewPageProps = Readonly<{
   title: string;
   lead: string;
@@ -13,16 +11,17 @@ export function ReviewPage({ title, lead, children, busy = false }: ReviewPagePr
   return (
     <div
       aria-busy={busy || undefined}
-      className={`${styles.cReviewPage} ${styles.cReviewStack}`}
+      className="l-container c-review-page"
     >
-      <header>
-        <p className={styles.cReviewEyebrow}>Workshop Review</p>
-        <h1 className={styles.cReviewTitle}>{title}</h1>
-        <p className={styles.cReviewLead}>{lead}</p>
-        <nav className={styles.cReviewContextNav} aria-label="审核工作台导航">
-          <a className={styles.cReviewFilter} href="/workshop/review">审核队列</a>
-          <a className={styles.cReviewFilter} href="/workshop/admin/packages">内容治理</a>
-          <a className={styles.cReviewFilter} href="/workshop/dashboard">创作中心</a>
+      <header className="c-page-head">
+        <div className="c-page-head__copy">
+          <h1 className="c-page-head__title">{title}</h1>
+          <p className="c-page-head__description">{lead}</p>
+        </div>
+        <nav className="c-review-context-nav" aria-label="审核工作台导航">
+          <a className="c-button c-button--outline c-button--sm" href="/workshop/review">审核队列</a>
+          <a className="c-button c-button--outline c-button--sm" href="/workshop/admin/packages">内容治理</a>
+          <a className="c-button c-button--outline c-button--sm" href="/workshop/dashboard">创作中心</a>
         </nav>
       </header>
       {children}

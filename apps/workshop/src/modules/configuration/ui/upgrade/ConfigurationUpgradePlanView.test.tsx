@@ -236,7 +236,7 @@ describe('ConfigurationUpgradePlanView', () => {
     expect(markup).toContain(NEXT_ARTIFACT);
     expect(markup).toContain(DEPENDENCY_PACKAGE_ID);
     expect(markup).toContain('daoyuan.regex.core.mvu.statusbar');
-    expect(markup).toContain('c-configuration-upgrade-graph-node');
+    expect(markup).toContain('c-config-plan-node');
     expect(markup).toContain('升级前加载顺序');
     expect(markup).toContain('升级后加载顺序');
     expect(markup).toContain('加载顺序已变化');

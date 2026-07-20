@@ -54,6 +54,11 @@ export interface TextCodeEditorProps {
   className?: string;
   id?: string;
   placeholder?: string;
+  /**
+   * Soft-wrap long lines. Defaults to on for markdown/text and off for
+   * css/regex; pass explicitly to override the language default.
+   */
+  lineWrapping?: boolean;
   onBlur?: FocusEventHandler<HTMLDivElement>;
   onFocus?: FocusEventHandler<HTMLDivElement>;
   'aria-label'?: string;
@@ -103,6 +108,7 @@ export const TextCodeEditor = forwardRef<TextCodeEditorHandle, TextCodeEditorPro
       className,
       id,
       placeholder,
+      lineWrapping,
       onBlur,
       onFocus,
       'aria-label': ariaLabel,
@@ -129,7 +135,8 @@ export const TextCodeEditor = forwardRef<TextCodeEditorHandle, TextCodeEditorPro
       if (ariaInvalid !== undefined) contentAttributes['aria-invalid'] = String(ariaInvalid);
       if (disabled) contentAttributes.tabindex = '-1';
 
-      const wrapping = language === 'markdown' || language === 'text' ? [EditorView.lineWrapping] : [];
+      const wrap = lineWrapping ?? (language === 'markdown' || language === 'text');
+      const wrapping = wrap ? [EditorView.lineWrapping] : [];
 
       return [
         ...languageExtension(language),
@@ -145,6 +152,7 @@ export const TextCodeEditor = forwardRef<TextCodeEditorHandle, TextCodeEditorPro
       id,
       isReadOnly,
       language,
+      lineWrapping,
     ]);
 
     const handleCreateEditor = useCallback((view: EditorView) => {

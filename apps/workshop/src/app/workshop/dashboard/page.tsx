@@ -10,7 +10,7 @@ import {
 } from '../_lib/authoring-page';
 
 export const dynamic = 'force-dynamic';
-export const metadata: Metadata = { title: '作者工作台 · DaoYuan Workshop' };
+export const metadata: Metadata = { title: '创作中心 · DaoYuan Workshop' };
 
 export default async function AuthoringDashboardPage() {
   const [dashboard, hasPrimarySession] = await Promise.all([
@@ -22,13 +22,16 @@ export default async function AuthoringDashboardPage() {
       return <AuthoringDashboard dashboard={createUnprovisionedAuthoringDashboard()} />;
     }
     return (
-      <section className="c-authoring-auth-state">
-        <p>作者工作台</p>
-        <h1>登录后继续创作</h1>
-        <span>Workshop 复用 DaoYuan 的 Discord 主会话，不会建立第二套账号。</span>
-        <Button asChild size="lg">
-          <a href="/api/auth/discord/start?surface=prompt&mode=redirect&returnTo=%2Fworkshop%2Fdashboard">使用 Discord 登录</a>
-        </Button>
+      <section className="c-empty c-empty--full">
+        <h1 className="c-empty__title">登录后管理你的作品</h1>
+        <p className="c-empty__description">
+          Workshop 使用道渊 Discord 账号登录，登录后即可创建 MOD、编辑草稿并跟踪审核与发布进度。
+        </p>
+        <div className="c-empty__action">
+          <Button asChild size="lg">
+            <a href="/api/auth/discord/start?surface=prompt&mode=redirect&returnTo=%2Fworkshop%2Fdashboard">使用 Discord 登录</a>
+          </Button>
+        </div>
       </section>
     );
   }

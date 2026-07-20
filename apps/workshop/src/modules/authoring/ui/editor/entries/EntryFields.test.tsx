@@ -39,6 +39,36 @@ function worldbookContent() {
   };
 }
 
+describe('WorldbookFields advanced group summaries', () => {
+  it('shows the modified count on groups whose fields differ from defaults', () => {
+    const markup = renderToStaticMarkup(
+      <WorldbookFields
+        content={worldbookContent()}
+        disabled={false}
+        idPrefix={idPrefix}
+        onChange={() => undefined}
+      />,
+    );
+
+    // delay_until_recursion: 3 使「不延迟」与「递归次数 2」两项偏离默认。
+    expect(markup).toContain('已修改 2 项');
+  });
+
+  it('hides the modified count when every advanced field stays at its default', () => {
+    const content = worldbookContent();
+    const markup = renderToStaticMarkup(
+      <WorldbookFields
+        content={{ ...content, extensions: { ...content.extensions, delay_until_recursion: false } }}
+        disabled={false}
+        idPrefix={idPrefix}
+        onChange={() => undefined}
+      />,
+    );
+
+    expect(markup).not.toContain('已修改');
+  });
+});
+
 describe('WorldbookFields advanced metadata', () => {
   it('keeps every advanced control linked to meaning, default, and valid range copy', () => {
     const markup = renderToStaticMarkup(
@@ -85,7 +115,7 @@ describe('WorldbookFields advanced metadata', () => {
     );
 
     expect(markup).toContain('data-language="text"');
-    expect(markup).toContain('c-entry-fields__long-text');
-    expect(markup).not.toContain('c-entry-fields__content');
+    expect(markup).toContain('c-entries-fields__long-text');
+    expect(markup).not.toContain('c-entries-fields__content');
   });
 });

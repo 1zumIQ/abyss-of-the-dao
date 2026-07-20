@@ -14,9 +14,9 @@ export function PublisherPagination({
   if (!nextCursor) return null;
 
   return (
-    <nav className="c-directory-pagination" aria-label="发布者作品分页">
+    <nav className="c-pub-pagination" aria-label="发布者作品分页">
       <Link
-        className="c-registry-action c-registry-action--large c-registry-action--outline"
+        className="c-button c-button--outline c-button--lg"
         href={publisherDirectoryPath(publisherId, nextCursor)}
       >
         查看更多作品

@@ -12,11 +12,12 @@ import {
   WorkshopConfigurationApiError,
   WorkshopConfigurationRequestError,
 } from '../api';
+import { ConfigConfirmDialog } from './ConfigConfirmDialog';
 
 function errorMessage(error: unknown): string {
   if (error instanceof WorkshopConfigurationApiError) {
     if (error.code === 'CONFIGURATION_REVISION_CONFLICT') {
-      return '配置 revision 已变化，正在读取最新状态。';
+      return '配置已被其他修改更新，正在读取最新状态。';
     }
     if (error.code === 'CONFIGURATION_NOT_FOUND') return '该配置已不存在。';
     return error.message;
@@ -33,7 +34,7 @@ export function ConfigurationDeleteButton({
   revision: number;
 }>) {
   const router = useRouter();
-  const [confirming, setConfirming] = useState(false);
+  const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -50,45 +51,30 @@ export function ConfigurationDeleteButton({
     }
   }
 
-  if (!confirming) {
-    return (
+  return (
+    <>
       <Button
         type="button"
         variant="destructive"
-        onClick={() => setConfirming(true)}
+        onClick={() => {
+          setMessage(null);
+          setOpen(true);
+        }}
       >
         删除配置
       </Button>
-    );
-  }
-
-  return (
-    <div className="c-configuration-delete">
-      <p>
-        删除后无法恢复，并会立即释放这份配置占用的持久化配额。
-      </p>
-      <div>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={pending}
-          onClick={() => {
-            setConfirming(false);
-            setMessage(null);
-          }}
-        >
-          取消
-        </Button>
-        <Button
-          type="button"
-          variant="destructive"
-          disabled={pending}
-          onClick={() => void remove()}
-        >
-          {pending ? '正在删除…' : '确认永久删除'}
-        </Button>
-      </div>
-      <span aria-live="polite">{message}</span>
-    </div>
+      <ConfigConfirmDialog
+        open={open}
+        onOpenChange={(nextOpen) => {
+          if (!pending) setOpen(nextOpen);
+        }}
+        title="删除这份配置？"
+        description="删除后无法恢复，并会立即释放这份配置占用的配额空间。"
+        confirmLabel={pending ? '正在删除…' : '确认删除'}
+        busy={pending}
+        message={message}
+        onConfirm={() => void remove()}
+      />
+    </>
   );
 }

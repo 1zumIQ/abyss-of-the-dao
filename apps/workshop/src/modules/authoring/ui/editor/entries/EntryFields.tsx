@@ -5,7 +5,7 @@ import { Field, FieldDescription, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 import { Textarea } from '@daoyuan/ui/textarea';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import type { EditorTextPosition } from '@/modules/authoring/domain';
 
@@ -24,8 +24,12 @@ import {
   worldbookAdvancedControlId,
   type WorldbookAdvancedFieldKey,
 } from './advanced-field-metadata';
+import { KeywordChips } from './KeywordChips';
+
+import './entries.css';
 
 type WorldbookDraft = Extract<DraftEntryV1, { type: 'worldbook' }>['content'];
+type WorldbookExtensionsDraft = WorldbookDraft['extensions'];
 type RegexDraft = Extract<DraftEntryV1, { type: 'regex' }>['content'];
 
 function AdvancedFieldDescription({ controlId, field }: Readonly<{
@@ -35,9 +39,9 @@ function AdvancedFieldDescription({ controlId, field }: Readonly<{
   const metadata = WORLDBOOK_ADVANCED_FIELD_METADATA[field];
 
   return (
-    <FieldDescription id={`${controlId}-description`} className="c-entry-field-metadata">
+    <FieldDescription id={`${controlId}-description`} className="c-entries-field-meta">
       <span>{metadata.meaning}</span>
-      <span className="c-entry-field-metadata__facts">
+      <span className="c-entries-field-meta__facts">
         <span><strong>默认：</strong>{metadata.defaultValue}</span>
         <span><strong>有效范围：</strong>{metadata.validRange}</span>
       </span>
@@ -55,8 +59,8 @@ function BooleanField({ advancedField, checked, disabled, label, name, onChange 
 }>) {
   if (advancedField) {
     return (
-      <Field className="c-entry-advanced-field">
-        <div className="c-entry-advanced-field__control">
+      <Field className="c-entries-advanced-field">
+        <div className="c-entries-advanced-field__control">
           <FieldLabel htmlFor={name}>{label}</FieldLabel>
           <Checkbox
             id={name}
@@ -79,7 +83,11 @@ function BooleanField({ advancedField, checked, disabled, label, name, onChange 
   );
 }
 
-function NumberField({ advancedField, description, disabled, label, max, min, name, onChange, value }: Readonly<{
+/**
+ * 数字输入:输入中保留本地字符串态,blur / Enter 时提交转换。
+ * 空串在提供 onClear 时提交为 null,否则与无法解析的输入一样回退显示、不写入草稿。
+ */
+function NumberField({ advancedField, description, disabled, label, max, min, name, onClear, onCommit, value }: Readonly<{
   advancedField?: WorldbookAdvancedFieldKey;
   description?: string;
   disabled: boolean;
@@ -87,15 +95,53 @@ function NumberField({ advancedField, description, disabled, label, max, min, na
   max?: number;
   min?: number;
   name: string;
-  onChange: (value: string) => void;
+  onClear?: () => void;
+  onCommit: (value: number) => void;
   value: number | string | null;
 }>) {
   const descriptionId = advancedField || description ? `${name}-description` : undefined;
+  const [draft, setDraft] = useState<Readonly<{
+    text: string;
+    base: number | string | null;
+  }> | null>(null);
+
+  // 外部值变化(重载、提交后回写)时丢弃本地字符串态(渲染期间调整,避免 effect 级联)。
+  if (draft && !Object.is(draft.base, value)) setDraft(null);
+
+  const commit = () => {
+    if (!draft) return;
+    const text = draft.text.trim();
+    setDraft(null);
+    if (text === '') {
+      if (onClear && value !== null) onClear();
+      return;
+    }
+    const parsed = Number(text);
+    if (!Number.isInteger(parsed) || Object.is(parsed, value)) return;
+    onCommit(parsed);
+  };
 
   return (
-    <Field className={advancedField ? 'c-entry-advanced-field' : undefined}>
+    <Field className={advancedField ? 'c-entries-advanced-field' : undefined}>
       <FieldLabel htmlFor={name}>{label}</FieldLabel>
-      <Input id={name} aria-describedby={descriptionId} type="number" min={min} max={max} value={value ?? ''} disabled={disabled} onChange={(event) => onChange(event.currentTarget.value)} />
+      <Input
+        id={name}
+        aria-describedby={descriptionId}
+        type="number"
+        inputMode="numeric"
+        min={min}
+        max={max}
+        value={draft ? draft.text : value === null ? '' : String(value)}
+        disabled={disabled}
+        onChange={(event) => setDraft({ text: event.currentTarget.value, base: value })}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            commit();
+          }
+        }}
+      />
       {advancedField ? <AdvancedFieldDescription controlId={name} field={advancedField} /> : null}
       {!advancedField && description ? <FieldDescription id={descriptionId}>{description}</FieldDescription> : null}
     </Field>
@@ -111,7 +157,7 @@ function NullableBooleanField({ advancedField, disabled, label, name, onChange, 
   value: boolean | null;
 }>) {
   return (
-    <Field className="c-entry-advanced-field">
+    <Field className="c-entries-advanced-field">
       <FieldLabel htmlFor={name}>{label}</FieldLabel>
       <NativeSelect
         id={name}
@@ -141,7 +187,7 @@ function AdvancedSelectField({ children, disabled, field, idPrefix, label, onCha
   const controlId = worldbookAdvancedControlId(idPrefix, field);
 
   return (
-    <Field className="c-entry-advanced-field">
+    <Field className="c-entries-advanced-field">
       <FieldLabel htmlFor={controlId}>{label}</FieldLabel>
       <NativeSelect
         id={controlId}
@@ -168,7 +214,7 @@ function AdvancedTextField({ disabled, field, idPrefix, label, onChange, value }
   const controlId = worldbookAdvancedControlId(idPrefix, field);
 
   return (
-    <Field className="c-entry-advanced-field">
+    <Field className="c-entries-advanced-field">
       <FieldLabel htmlFor={controlId}>{label}</FieldLabel>
       <Input
         id={controlId}
@@ -200,6 +246,117 @@ const TRIGGER_ADVANCED_FIELDS: Readonly<Record<WorldbookTriggerV1, WorldbookAdva
   regenerate: 'triggerRegenerate',
   quiet: 'triggerQuiet',
 };
+
+const TRIGGER_FIELD_TO_TRIGGER = Object.fromEntries(
+  (Object.entries(TRIGGER_ADVANCED_FIELDS) as [WorldbookTriggerV1, WorldbookAdvancedFieldKey][])
+    .map(([trigger, field]) => [field, trigger]),
+) as Readonly<Partial<Record<WorldbookAdvancedFieldKey, WorldbookTriggerV1>>>;
+
+/** 各高级字段的运行时默认值(与 advanced-field-metadata 的展示文案保持一致)。 */
+const ADVANCED_DEFAULT_VALUES = {
+  useProbability: true,
+  probability: 100,
+  depth: 4,
+  scanDepth: null,
+  excludeRecursion: false,
+  preventRecursion: false,
+  selectiveLogic: 0,
+  wholeWords: null,
+  caseSensitive: null,
+  group: '',
+  groupWeight: 100,
+  groupOverride: false,
+  groupScoring: false,
+  vectorized: false,
+  sticky: null,
+  cooldown: null,
+  delay: null,
+  role: 0,
+  outlet: '',
+  automation: '',
+  ignoreBudget: false,
+  matchPersona: false,
+  matchCharacterDescription: false,
+  matchCharacterPersonality: false,
+  matchCharacterDepth: false,
+  matchScenario: false,
+  matchNotes: false,
+} as const;
+
+const ADVANCED_EXTENSION_KEYS: Readonly<Record<keyof typeof ADVANCED_DEFAULT_VALUES, keyof WorldbookExtensionsDraft>> = {
+  useProbability: 'useProbability',
+  probability: 'probability',
+  depth: 'depth',
+  scanDepth: 'scan_depth',
+  excludeRecursion: 'exclude_recursion',
+  preventRecursion: 'prevent_recursion',
+  selectiveLogic: 'selectiveLogic',
+  wholeWords: 'match_whole_words',
+  caseSensitive: 'case_sensitive',
+  group: 'group',
+  groupWeight: 'group_weight',
+  groupOverride: 'group_override',
+  groupScoring: 'use_group_scoring',
+  vectorized: 'vectorized',
+  sticky: 'sticky',
+  cooldown: 'cooldown',
+  delay: 'delay',
+  role: 'role',
+  outlet: 'outlet_name',
+  automation: 'automation_id',
+  ignoreBudget: 'ignore_budget',
+  matchPersona: 'match_persona_description',
+  matchCharacterDescription: 'match_character_description',
+  matchCharacterPersonality: 'match_character_personality',
+  matchCharacterDepth: 'match_character_depth_prompt',
+  matchScenario: 'match_scenario',
+  matchNotes: 'match_creator_notes',
+};
+
+function worldbookAdvancedFieldIsDefault(
+  field: WorldbookAdvancedFieldKey,
+  extension: WorldbookExtensionsDraft,
+): boolean {
+  if (field === 'delayUntilRecursion') return extension.delay_until_recursion === false;
+  if (field === 'delayRecursionCount') {
+    return typeof extension.delay_until_recursion !== 'number'
+      || extension.delay_until_recursion === 2;
+  }
+  const trigger = TRIGGER_FIELD_TO_TRIGGER[field];
+  if (trigger) return !extension.triggers.includes(trigger);
+  if (field in ADVANCED_DEFAULT_VALUES) {
+    const key = field as keyof typeof ADVANCED_DEFAULT_VALUES;
+    return extension[ADVANCED_EXTENSION_KEYS[key]] === ADVANCED_DEFAULT_VALUES[key];
+  }
+  return true;
+}
+
+function advancedModifiedCount(
+  fields: readonly WorldbookAdvancedFieldKey[],
+  extension: WorldbookExtensionsDraft,
+): number {
+  return fields.reduce(
+    (count, field) => count + (worldbookAdvancedFieldIsDefault(field, extension) ? 0 : 1),
+    0,
+  );
+}
+
+function AdvancedGroupHeading({ extension, fields, title }: Readonly<{
+  extension: WorldbookExtensionsDraft;
+  fields: readonly WorldbookAdvancedFieldKey[];
+  title: string;
+}>) {
+  const modified = advancedModifiedCount(fields, extension);
+
+  return (
+    <h4 className="c-entries-advanced__heading">
+      <span>{title}</span>
+      {modified > 0 ? (
+        <span className="c-entries-advanced__modified">已修改 {modified} 项</span>
+      ) : null}
+    </h4>
+  );
+}
 
 export interface WorldbookFieldsProps {
   content: WorldbookDraft;
@@ -237,27 +394,25 @@ export function WorldbookFields({
   }, [focusTargetId, idPrefix, textPosition]);
 
   return (
-    <div className="c-entry-fields">
-      <div className="c-entry-fields__grid">
+    <div className="c-entries-fields">
+      <div className="c-entries-fields__grid">
         <Field>
           <FieldLabel htmlFor={`${idPrefix}-keys`}>主要关键词</FieldLabel>
-          <Textarea
+          <KeywordChips
             id={`${idPrefix}-keys`}
-            value={content.keys.join('\n')}
+            values={content.keys}
             disabled={disabled}
-            placeholder="每行一个关键词"
-            onChange={(event) => onChange({ ...content, keys: event.currentTarget.value.split('\n') })}
+            onChange={(keys) => onChange({ ...content, keys: [...keys] })}
           />
           <FieldDescription>命中任一主要关键词时激活。</FieldDescription>
         </Field>
         <Field>
           <FieldLabel htmlFor={`${idPrefix}-secondary-keys`}>次要关键词</FieldLabel>
-          <Textarea
+          <KeywordChips
             id={`${idPrefix}-secondary-keys`}
-            value={content.secondary_keys.join('\n')}
+            values={content.secondary_keys}
             disabled={disabled}
-            placeholder="每行一个关键词"
-            onChange={(event) => onChange({ ...content, secondary_keys: event.currentTarget.value.split('\n') })}
+            onChange={(secondary_keys) => onChange({ ...content, secondary_keys: [...secondary_keys] })}
           />
           <FieldDescription>“选择性”开启时参与组合判断。</FieldDescription>
         </Field>
@@ -271,7 +426,7 @@ export function WorldbookFields({
         <TextCodeEditor
           ref={contentEditorRef}
           id={`${idPrefix}-content`}
-          className="c-entry-fields__long-text"
+          className="c-entries-fields__long-text"
           value={content.content}
           disabled={disabled}
           language="text"
@@ -279,11 +434,11 @@ export function WorldbookFields({
           onChange={(value) => onChange({ ...content, content: value })}
         />
       </Field>
-      <div className="c-entry-fields__grid c-entry-fields__grid--compact">
+      <div className="c-entries-fields__grid c-entries-fields__grid--compact">
         <BooleanField name={`${idPrefix}-enabled`} label="启用条目" checked={content.enabled} disabled={disabled} onChange={(enabled) => onChange({ ...content, enabled })} />
         <BooleanField name={`${idPrefix}-constant`} label="始终激活" checked={content.constant} disabled={disabled} onChange={(constant) => onChange({ ...content, constant })} />
         <BooleanField name={`${idPrefix}-selective`} label="选择性匹配" checked={content.selective} disabled={disabled} onChange={(selective) => onChange({ ...content, selective })} />
-        <NumberField name={`${idPrefix}-order`} label="插入顺序" min={0} max={9999} value={content.insertion_order} disabled={disabled} onChange={(insertion_order) => onChange({ ...content, insertion_order })} />
+        <NumberField name={`${idPrefix}-order`} label="插入顺序" min={0} max={9999} value={content.insertion_order} disabled={disabled} onCommit={(value) => onChange({ ...content, insertion_order: value })} />
         <Field>
           <FieldLabel htmlFor={`${idPrefix}-position`}>插入位置</FieldLabel>
           <NativeSelect
@@ -310,15 +465,19 @@ export function WorldbookFields({
           </NativeSelect>
           <FieldDescription>兼容字段 position 由此自动派生，不另设写入口。</FieldDescription>
         </Field>
-        <NumberField name={`${idPrefix}-display-index`} label="显示序号" min={0} value={extension.display_index} disabled={disabled} onChange={(value) => setExtension('display_index', value)} />
+        <NumberField name={`${idPrefix}-display-index`} label="显示序号" min={0} value={extension.display_index} disabled={disabled} onCommit={(value) => setExtension('display_index', value)} />
       </div>
 
-      <details className="c-entry-advanced">
+      <details className="c-entries-advanced">
         <summary>高级设置</summary>
-        <div className="c-entry-advanced__body">
+        <div className="c-entries-advanced__body">
           <section>
-            <h4>概率、扫描与递归</h4>
-            <div className="c-entry-fields__grid c-entry-fields__grid--compact">
+            <AdvancedGroupHeading
+              title="概率、扫描与递归"
+              extension={extension}
+              fields={['useProbability', 'probability', 'depth', 'scanDepth', 'excludeRecursion', 'preventRecursion', 'delayUntilRecursion', 'delayRecursionCount']}
+            />
+            <div className="c-entries-fields__grid c-entries-fields__grid--compact">
               <BooleanField
                 advancedField="useProbability"
                 name={advancedId('useProbability')}
@@ -335,7 +494,7 @@ export function WorldbookFields({
                 max={100}
                 value={extension.probability}
                 disabled={disabled}
-                onChange={(value) => setExtension('probability', value)}
+                onCommit={(value) => setExtension('probability', value)}
               />
               <NumberField
                 advancedField="depth"
@@ -345,7 +504,7 @@ export function WorldbookFields({
                 max={9999}
                 value={extension.depth}
                 disabled={disabled}
-                onChange={(value) => setExtension('depth', value)}
+                onCommit={(value) => setExtension('depth', value)}
               />
               <NumberField
                 advancedField="scanDepth"
@@ -355,7 +514,8 @@ export function WorldbookFields({
                 max={1000}
                 value={extension.scan_depth}
                 disabled={disabled}
-                onChange={(value) => setExtension('scan_depth', value === '' ? null : value)}
+                onCommit={(value) => setExtension('scan_depth', value)}
+                onClear={() => setExtension('scan_depth', null)}
               />
               <BooleanField
                 advancedField="excludeRecursion"
@@ -398,14 +558,18 @@ export function WorldbookFields({
                     ? 2
                     : extension.delay_until_recursion}
                   disabled={disabled}
-                  onChange={(value) => setExtension('delay_until_recursion', value)}
+                  onCommit={(value) => setExtension('delay_until_recursion', value)}
                 />
               ) : null}
             </div>
           </section>
           <section>
-            <h4>匹配逻辑与分组</h4>
-            <div className="c-entry-fields__grid c-entry-fields__grid--compact">
+            <AdvancedGroupHeading
+              title="匹配逻辑与分组"
+              extension={extension}
+              fields={['selectiveLogic', 'wholeWords', 'caseSensitive', 'group', 'groupWeight', 'groupOverride', 'groupScoring', 'vectorized']}
+            />
+            <div className="c-entries-fields__grid c-entries-fields__grid--compact">
               <AdvancedSelectField
                 field="selectiveLogic"
                 idPrefix={idPrefix}
@@ -451,7 +615,7 @@ export function WorldbookFields({
                 max={999999}
                 value={extension.group_weight}
                 disabled={disabled}
-                onChange={(value) => setExtension('group_weight', value)}
+                onCommit={(value) => setExtension('group_weight', value)}
               />
               <BooleanField
                 advancedField="groupOverride"
@@ -480,8 +644,12 @@ export function WorldbookFields({
             </div>
           </section>
           <section>
-            <h4>时效、角色与出口</h4>
-            <div className="c-entry-fields__grid c-entry-fields__grid--compact">
+            <AdvancedGroupHeading
+              title="时效、角色与出口"
+              extension={extension}
+              fields={['sticky', 'cooldown', 'delay', 'role', 'outlet', 'automation', 'ignoreBudget']}
+            />
+            <div className="c-entries-fields__grid c-entries-fields__grid--compact">
               <NumberField
                 advancedField="sticky"
                 name={advancedId('sticky')}
@@ -490,7 +658,8 @@ export function WorldbookFields({
                 max={999999}
                 value={extension.sticky}
                 disabled={disabled}
-                onChange={(value) => setExtension('sticky', value === '' ? null : value)}
+                onCommit={(value) => setExtension('sticky', value)}
+                onClear={() => setExtension('sticky', null)}
               />
               <NumberField
                 advancedField="cooldown"
@@ -500,7 +669,8 @@ export function WorldbookFields({
                 max={999999}
                 value={extension.cooldown}
                 disabled={disabled}
-                onChange={(value) => setExtension('cooldown', value === '' ? null : value)}
+                onCommit={(value) => setExtension('cooldown', value)}
+                onClear={() => setExtension('cooldown', null)}
               />
               <NumberField
                 advancedField="delay"
@@ -510,7 +680,8 @@ export function WorldbookFields({
                 max={999999}
                 value={extension.delay}
                 disabled={disabled}
-                onChange={(value) => setExtension('delay', value === '' ? null : value)}
+                onCommit={(value) => setExtension('delay', value)}
+                onClear={() => setExtension('delay', null)}
               />
               <AdvancedSelectField
                 field="role"
@@ -551,8 +722,12 @@ export function WorldbookFields({
             </div>
           </section>
           <section>
-            <h4>匹配来源</h4>
-            <div className="c-entry-fields__grid c-entry-fields__grid--compact">
+            <AdvancedGroupHeading
+              title="匹配来源"
+              extension={extension}
+              fields={['matchPersona', 'matchCharacterDescription', 'matchCharacterPersonality', 'matchCharacterDepth', 'matchScenario', 'matchNotes']}
+            />
+            <div className="c-entries-fields__grid c-entries-fields__grid--compact">
               <BooleanField advancedField="matchPersona" name={advancedId('matchPersona')} label="用户人设" checked={extension.match_persona_description} disabled={disabled} onChange={(value) => setExtension('match_persona_description', value)} />
               <BooleanField advancedField="matchCharacterDescription" name={advancedId('matchCharacterDescription')} label="角色描述" checked={extension.match_character_description} disabled={disabled} onChange={(value) => setExtension('match_character_description', value)} />
               <BooleanField advancedField="matchCharacterPersonality" name={advancedId('matchCharacterPersonality')} label="角色性格" checked={extension.match_character_personality} disabled={disabled} onChange={(value) => setExtension('match_character_personality', value)} />
@@ -562,8 +737,12 @@ export function WorldbookFields({
             </div>
           </section>
           <section>
-            <h4>触发事件</h4>
-            <div className="c-entry-trigger-grid">
+            <AdvancedGroupHeading
+              title="触发事件"
+              extension={extension}
+              fields={['triggerNormal', 'triggerContinue', 'triggerImpersonate', 'triggerSwipe', 'triggerRegenerate', 'triggerQuiet']}
+            />
+            <div className="c-entries-trigger-grid">
               {(Object.keys(TRIGGER_LABELS) as WorldbookTriggerV1[]).map((trigger) => (
                 <BooleanField
                   key={trigger}
@@ -581,7 +760,7 @@ export function WorldbookFields({
           </section>
         </div>
       </details>
-      <p className="c-entry-platform-field">平台本地序号：{content.id} · use_regex 固定开启</p>
+      <p className="c-entries-platform-field">平台本地序号：{content.id} · use_regex 固定开启</p>
     </div>
   );
 }
@@ -621,15 +800,15 @@ export function RegexFields({
   }, [focusTargetId, idPrefix, textPosition]);
 
   return (
-    <div className="c-entry-fields">
-      <p className="c-entry-platform-field">Regex UUID：<code>{content.id}</code>（平台生成，只读）</p>
+    <div className="c-entries-fields">
+      <p className="c-entries-platform-field">Regex UUID：<code>{content.id}</code>（平台生成，只读）</p>
       <Field><FieldLabel htmlFor={`${idPrefix}-name`}>脚本名称</FieldLabel><Input id={`${idPrefix}-name`} value={content.scriptName} maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH} disabled={disabled} onChange={(event) => onChange({ ...content, scriptName: event.currentTarget.value })} /></Field>
       <Field>
         <FieldLabel id={`${idPrefix}-find-label`}>匹配表达式</FieldLabel>
         <TextCodeEditor
           ref={findEditorRef}
           id={`${idPrefix}-find`}
-          className="c-entry-fields__long-text"
+          className="c-entries-fields__long-text"
           value={content.findRegex}
           disabled={disabled}
           language="regex"
@@ -642,7 +821,7 @@ export function RegexFields({
         <TextCodeEditor
           ref={replaceEditorRef}
           id={`${idPrefix}-replace`}
-          className="c-entry-fields__long-text"
+          className="c-entries-fields__long-text"
           value={content.replaceString}
           disabled={disabled}
           language="text"
@@ -650,7 +829,7 @@ export function RegexFields({
           onChange={(replaceString) => onChange({ ...content, replaceString })}
         />
       </Field>
-      <div className="c-entry-fields__grid c-entry-fields__grid--compact">
+      <div className="c-entries-fields__grid c-entries-fields__grid--compact">
         <BooleanField name={`${idPrefix}-disabled`} label="停用脚本" checked={content.disabled} disabled={disabled} onChange={(value) => onChange({ ...content, disabled: value })} />
         <BooleanField name={`${idPrefix}-run-edit`} label="编辑时执行" checked={content.runOnEdit} disabled={disabled} onChange={(value) => onChange({ ...content, runOnEdit: value })} />
         <BooleanField name={`${idPrefix}-markdown`} label="仅 Markdown" checked={content.markdownOnly} disabled={disabled} onChange={(value) => onChange({ ...content, markdownOnly: value })} />
@@ -661,12 +840,12 @@ export function RegexFields({
             <NativeSelectOption value="0">不替换</NativeSelectOption><NativeSelectOption value="1">替换原始文本</NativeSelectOption><NativeSelectOption value="2">替换匹配结果</NativeSelectOption>
           </NativeSelect>
         </Field>
-        <NumberField name={`${idPrefix}-min-depth`} label="最小深度" min={-1} max={9999} value={content.minDepth} disabled={disabled} onChange={(value) => onChange({ ...content, minDepth: value === '' ? null : value })} />
-        <NumberField name={`${idPrefix}-max-depth`} label="最大深度" min={0} max={9999} value={content.maxDepth} disabled={disabled} onChange={(value) => onChange({ ...content, maxDepth: value === '' ? null : value })} />
+        <NumberField name={`${idPrefix}-min-depth`} label="最小深度" min={-1} max={9999} value={content.minDepth} disabled={disabled} onCommit={(value) => onChange({ ...content, minDepth: value })} onClear={() => onChange({ ...content, minDepth: null })} />
+        <NumberField name={`${idPrefix}-max-depth`} label="最大深度" min={0} max={9999} value={content.maxDepth} disabled={disabled} onCommit={(value) => onChange({ ...content, maxDepth: value })} onClear={() => onChange({ ...content, maxDepth: null })} />
       </div>
       <Field>
         <FieldLabel>应用位置</FieldLabel>
-        <div className="c-entry-trigger-grid">
+        <div className="c-entries-trigger-grid">
           {REGEX_PLACEMENTS.map(([placement, label]) => (
             <BooleanField
               key={placement}

@@ -76,10 +76,10 @@ function nodeRef(nodeId: string): SelectedNodeRefV1 | null {
 function messageFor(error: unknown): string {
   if (error instanceof WorkshopConfigurationApiError) {
     if (error.code === 'CONFIGURATION_REVISION_CONFLICT') {
-      return '配置 revision 已变化，正在读取最新结果。';
+      return '配置已被其他修改更新，正在读取最新状态。';
     }
     if (error.code === 'CONFIGURATION_QUOTA_EXCEEDED') {
-      return '该修改会超过配置持久化配额，请先删除不再需要的配置。';
+      return '该修改会超出配置数据空间上限，请先删除不再需要的配置。';
     }
     return error.issues[0]?.message ?? error.message;
   }
@@ -144,7 +144,7 @@ export function ConfigurationGraphEditor({
         expectedRevision: configuration.revision,
         rootIntent: nextIntent,
       });
-      setMessage('节点图与成员重置已在同一 revision 中保存。');
+      setMessage('依赖图修改已保存，成员开关已一并重置。');
       router.refresh();
     } catch (error) {
       if (
@@ -197,8 +197,8 @@ export function ConfigurationGraphEditor({
       setTargets(result);
       setSelectedPackageId('');
       setMessage(result.some(isPackageTarget)
-        ? '已从公开 Registry 加载匹配项。'
-        : '没有找到可加入的正式 PackageRelease。');
+        ? '已从公开目录找到匹配项。'
+        : '公开目录中没有找到可加入的已发布 package。');
     } catch (error) {
       if (searchGeneration.current !== generation) return;
       setTargets([]);
@@ -230,27 +230,26 @@ export function ConfigurationGraphEditor({
   }
 
   return (
-    <section className="c-configuration-graph" aria-labelledby="graph-stage-title">
-      <div className="c-configuration-stage-heading">
-        <div>
-          <p>Stage 1</p>
-          <h2 id="graph-stage-title">依赖图与节点开关</h2>
-          <span>
-            关闭节点会同时关闭全部成员；重新开启按不可变来源默认值重置。
-          </span>
+    <section className="l-stack" aria-labelledby="graph-stage-title">
+      <div className="c-config-stage-head">
+        <div className="c-config-stage-head__copy">
+          <h2 className="c-config-stage-head__title" id="graph-stage-title">依赖图</h2>
+          <p className="c-config-stage-head__description">
+            关闭节点会同时关闭它的全部成员；重新启用会按来源默认值重置成员开关。
+          </p>
         </div>
       </div>
 
-      <ol className="c-configuration-load-order" aria-label="当前确定性加载顺序">
+      <ol className="c-config-order" aria-label="当前加载顺序">
         {closure.loadOrder.map((node, index) => (
           <li key={nodeKey(node)}>
-            <span>{index + 1}</span>
+            <span className="c-config-order__index" aria-hidden="true">{index + 1}</span>
             {labelFor(node.id)}
           </li>
         ))}
       </ol>
 
-      <div className="c-configuration-node-list">
+      <div className="c-config-nodes">
         {nodes.map((node) => {
           const required = node.kind === 'component'
             && closure.components.some(({ id, required: value }) => (
@@ -261,13 +260,13 @@ export function ConfigurationGraphEditor({
             : node.version;
           return (
             <article
-              className={`c-configuration-node${node.enabled ? '' : ' c-configuration-node--disabled'}`}
+              className={`c-config-node${node.enabled ? '' : ' c-config-node--disabled'}`}
               key={nodeKey(node)}
             >
-              <div className="c-configuration-node__heading">
-                <div>
+              <div className="c-config-node__head">
+                <div className="c-config-node__badges">
                   <Badge variant={node.kind === 'component' ? 'secondary' : 'outline'}>
-                    {node.kind === 'component' ? 'CardComponent' : node.packageType.toUpperCase()}
+                    {node.kind === 'component' ? '组件' : node.packageType.toUpperCase()}
                   </Badge>
                   {required ? <Badge variant="outline">必选根节点</Badge> : null}
                 </div>
@@ -284,46 +283,49 @@ export function ConfigurationGraphEditor({
                   {required ? '始终启用' : node.enabled ? '关闭节点' : '重新启用'}
                 </Button>
               </div>
-              <h3>{node.displayName}</h3>
-              <p>{node.description || node.id}</p>
-              <dl className="c-configuration-node__facts">
-                <div>
+              <h3 className="c-config-node__title">{node.displayName}</h3>
+              <p className="c-config-node__description">{node.description || node.id}</p>
+              <dl className="c-facts">
+                <div className="c-facts__row">
                   <dt>精确版本</dt>
                   <dd>v{version}</dd>
                 </div>
-                <div>
-                  <dt>成员</dt>
+                <div className="c-facts__row">
+                  <dt>成员数</dt>
                   <dd>{node.entries.length} 个</dd>
                 </div>
-                <div>
+                <div className="c-facts__row">
                   <dt>当前状态</dt>
-                  <dd>{node.enabled ? '在图中' : '已退出图'}</dd>
+                  <dd>{node.enabled ? '已启用' : '已关闭'}</dd>
                 </div>
               </dl>
-              <div className="c-configuration-node__relations">
+              <div className="c-config-node__relations">
                 {node.dependencies.map((relation) => (
-                  <p key={`dependency:${relation.targetId}`}>
+                  <p className="c-config-node__relation" key={`dependency:${relation.targetId}`}>
                     <Badge variant="secondary">依赖</Badge>
                     <span aria-hidden="true">→</span>
                     <strong>{labelFor(relation.targetId)}</strong>
-                    <code>{relation.range}</code>
+                    <code className="c-mono">{relation.range}</code>
                   </p>
                 ))}
                 {node.conflicts.map((relation) => (
-                  <p key={`conflict:${relation.targetId}`}>
+                  <p className="c-config-node__relation" key={`conflict:${relation.targetId}`}>
                     <Badge variant="destructive">冲突</Badge>
                     <span aria-hidden="true">×</span>
                     <strong>{labelFor(relation.targetId)}</strong>
-                    <code>{relation.range}</code>
+                    <code className="c-mono">{relation.range}</code>
                   </p>
                 ))}
                 {node.dependencies.length === 0 && node.conflicts.length === 0 ? (
-                  <p className="c-configuration-node__relations-empty">无外部节点关系</p>
+                  <p className="c-config-node__relations-empty">没有依赖或冲突关系。</p>
                 ) : null}
               </div>
-              <code title={node.kind === 'package' ? node.artifactSha256 : node.id}>
+              <code
+                className="c-config-node__hash c-mono"
+                title={node.kind === 'package' ? node.artifactSha256 : node.id}
+              >
                 {node.kind === 'package'
-                  ? `artifact ${node.artifactSha256.slice(0, 15)}…`
+                  ? `校验值 ${node.artifactSha256.slice(0, 15)}…`
                   : node.id}
               </code>
             </article>
@@ -331,63 +333,70 @@ export function ConfigurationGraphEditor({
         })}
       </div>
 
-      <div className="c-configuration-package-picker">
-        <div>
-          <strong>启用新的正式 PackageRelease</strong>
-          <p>首次启用由服务端选择完整约束下的最高兼容版本，保存后固定精确版本与 artifact hash。</p>
+      <div className="c-config-picker">
+        <div className="c-config-picker__copy">
+          <h3>加入新的 package</h3>
+          <p>
+            首次启用时，服务端会在满足全部依赖约束的版本中选择最高的兼容版本；
+            保存后即固定为该版本。
+          </p>
         </div>
-        <div>
-          <label htmlFor={packageSearchId}>搜索公开 Registry</label>
-          <Input
-            id={packageSearchId}
-            value={packageQuery}
-            onChange={(event) => {
-              searchGeneration.current += 1;
-              setSearching(false);
-              setTargets([]);
-              setSelectedPackageId('');
-              setPackageQuery(event.currentTarget.value);
-            }}
-            placeholder="Package 名称或公开 ID"
-            maxLength={256}
-            autoComplete="off"
-            disabled={pending || searching}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                void searchPackages();
-              }
-            }}
-          />
-          <Button
-            type="button"
-            variant="outline"
-            disabled={pending || searching || packageQuery.trim().length === 0}
-            onClick={() => void searchPackages()}
-          >
-            {searching ? '正在搜索…' : '搜索'}
-          </Button>
-          <label htmlFor={packageSelectId}>匹配的 DLC / MOD</label>
-          <NativeSelect
-            id={packageSelectId}
-            value={selectedPackageId}
-            onChange={(event) => setSelectedPackageId(event.currentTarget.value)}
-            disabled={availablePackages.length === 0 || pending || searching}
-          >
-            <NativeSelectOption value="">选择一个 package</NativeSelectOption>
-            {availablePackages.map((target) => (
-              <NativeSelectOption key={target.targetId} value={target.targetId}>
-                {target.latestRelease.displayName} · v{target.latestRelease.version}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-          <Button
-            type="button"
-            disabled={!selectedTarget || pending}
-            onClick={addPackage}
-          >
-            加入依赖图
-          </Button>
+        <div className="c-config-picker__controls">
+          <div className="c-config-picker__field">
+            <label htmlFor={packageSearchId}>搜索公开目录</label>
+            <Input
+              id={packageSearchId}
+              value={packageQuery}
+              onChange={(event) => {
+                searchGeneration.current += 1;
+                setSearching(false);
+                setTargets([]);
+                setSelectedPackageId('');
+                setPackageQuery(event.currentTarget.value);
+              }}
+              placeholder="package 名称或公开 ID"
+              maxLength={256}
+              autoComplete="off"
+              disabled={pending || searching}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  void searchPackages();
+                }
+              }}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              disabled={pending || searching || packageQuery.trim().length === 0}
+              onClick={() => void searchPackages()}
+            >
+              {searching ? '正在搜索…' : '搜索'}
+            </Button>
+          </div>
+          <div className="c-config-picker__field">
+            <label htmlFor={packageSelectId}>匹配的 package</label>
+            <NativeSelect
+              id={packageSelectId}
+              value={selectedPackageId}
+              onChange={(event) => setSelectedPackageId(event.currentTarget.value)}
+              disabled={availablePackages.length === 0 || pending || searching}
+            >
+              <NativeSelectOption value="">选择一个 package</NativeSelectOption>
+              {availablePackages.map((target) => (
+                <NativeSelectOption key={target.targetId} value={target.targetId}>
+                  {target.latestRelease.displayName} · v{target.latestRelease.version}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+            <Button
+              type="button"
+              disabled={!selectedTarget || pending}
+              onClick={addPackage}
+            >
+              加入依赖图
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -398,14 +407,14 @@ export function ConfigurationGraphEditor({
           onDisableNode={resolveConflict}
           onKeepCurrent={() => {
             setFailure(null);
-            setMessage('已保留旧有效配置。');
+            setMessage('已保留当前配置，未做任何修改。');
           }}
           pending={pending}
         />
       ) : null}
 
-      <p className="c-configuration-message" aria-live="polite">
-        {message ?? '任何失败只返回结构化问题，不会覆盖当前有效配置。'}
+      <p className="c-config-message" aria-live="polite">
+        {message ?? '保存失败时，已生效的配置不会被覆盖。'}
       </p>
     </section>
   );

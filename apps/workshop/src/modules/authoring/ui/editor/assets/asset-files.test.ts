@@ -1,0 +1,77 @@
+import { describe, expect, it } from '@jest/globals';
+
+import {
+  assetPathError,
+  formatBytes,
+  pickImageFile,
+  styleNameError,
+} from './asset-files';
+
+function fakeFile(type: string, name = 'image'): File {
+  return { name, type } as File;
+}
+
+describe('pickImageFile', () => {
+  it('returns null for empty or missing file lists', () => {
+    expect(pickImageFile(null)).toBeNull();
+    expect(pickImageFile(undefined)).toBeNull();
+    expect(pickImageFile([])).toBeNull();
+  });
+
+  it('accepts jpeg, png, and webp only', () => {
+    expect(pickImageFile([fakeFile('image/jpeg')])?.type).toBe('image/jpeg');
+    expect(pickImageFile([fakeFile('image/png')])?.type).toBe('image/png');
+    expect(pickImageFile([fakeFile('image/webp')])?.type).toBe('image/webp');
+    expect(pickImageFile([fakeFile('image/gif')])).toBeNull();
+    expect(pickImageFile([fakeFile('image/svg+xml')])).toBeNull();
+    expect(pickImageFile([fakeFile('text/plain')])).toBeNull();
+  });
+
+  it('picks the first supported file, matching the single-file upload flow', () => {
+    const files = [
+      fakeFile('text/html', 'notes'),
+      fakeFile('image/png', 'first'),
+      fakeFile('image/webp', 'second'),
+    ];
+    expect(pickImageFile(files)?.name).toBe('first');
+  });
+});
+
+describe('styleNameError', () => {
+  it('accepts lowercase names with digits, dashes, and underscores', () => {
+    expect(styleNameError('theme')).toBeNull();
+    expect(styleNameError('a')).toBeNull();
+    expect(styleNameError('theme-dark_v2')).toBeNull();
+  });
+
+  it('rejects empty, uppercase-leading, and illegal characters', () => {
+    expect(styleNameError('')).not.toBeNull();
+    expect(styleNameError('Theme')).not.toBeNull();
+    expect(styleNameError('2theme')).not.toBeNull();
+    expect(styleNameError('theme.css')).not.toBeNull();
+    expect(styleNameError('主题')).not.toBeNull();
+  });
+});
+
+describe('assetPathError', () => {
+  it('accepts canonical asset paths, including nested directories', () => {
+    expect(assetPathError('assets/image.webp')).toBeNull();
+    expect(assetPathError('assets/pack/portrait-01.webp')).toBeNull();
+  });
+
+  it('rejects non-webp, missing directory, and illegal segments', () => {
+    expect(assetPathError('image.webp')).not.toBeNull();
+    expect(assetPathError('assets/image.png')).not.toBeNull();
+    expect(assetPathError('assets/Image.webp')).not.toBeNull();
+    expect(assetPathError('assets//image.webp')).not.toBeNull();
+    expect(assetPathError('assets/../image.webp')).not.toBeNull();
+  });
+});
+
+describe('formatBytes', () => {
+  it('formats bytes, KiB, and MiB', () => {
+    expect(formatBytes(512)).toBe('512 B');
+    expect(formatBytes(2048)).toBe('2.0 KiB');
+    expect(formatBytes(3 * 1024 * 1024)).toBe('3.0 MiB');
+  });
+});

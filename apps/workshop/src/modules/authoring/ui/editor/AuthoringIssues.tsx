@@ -1,8 +1,5 @@
 'use client';
 
-import { Badge } from '@daoyuan/ui/badge';
-import { Button } from '@daoyuan/ui/button';
-import Link from 'next/link';
 import {
   createContext,
   useCallback,
@@ -21,61 +18,39 @@ import type { ValidationFindingV1, ValidationLocatorV1 } from '@/modules/content
 import type { WorkshopAuthorValidationRunTransportV1 } from '@/modules/validation/domain';
 
 import { getValidationFindings } from '../api';
-import { draftEditorPath, validationLocatorPath } from '../routes';
 import { useDraftCoordinatorSnapshot } from '../state';
 import {
   authoringValidationFromRun,
-  authoringValidationStaleReasons,
   isAuthoringValidationCurrent,
-  isAuthoringValidationStale,
   validationViewFromEditor,
   type AuthoringValidationView,
 } from './authoring-validation-state';
 
-const SEVERITY_COPY = { error: '错误', warning: '警告', info: '提示' } as const;
 const SEVERITY_ORDER = { error: 0, warning: 1, info: 2 } as const;
-const STALE_REASON_COPY = {
-  revision_changed: '草稿 revision 已变化',
-  ruleset_changed: '规则集已更新',
-  catalog_changed: 'Registry 已变化',
-  workflow_not_editable: '工作流已不再可编辑',
-} as const;
 
-type AuthoringIssue = Readonly<{
+export type AuthoringIssue = Readonly<{
   id: string;
   source: 'validation' | 'review';
-  severity: keyof typeof SEVERITY_COPY;
+  severity: keyof typeof SEVERITY_ORDER;
   message: string;
   code: string;
   locator: ValidationLocatorV1;
   currentForFields: boolean;
 }>;
 
-type AuthoringIssuesContextValue = Readonly<{
+export type AuthoringIssuesContextValue = Readonly<{
   issues: readonly AuthoringIssue[];
   validation: AuthoringValidationView | null;
   findings: readonly ValidationFindingV1[];
   nextOffset: number | null;
   totalFindings: number;
   loadingMore: boolean;
+  loadError: string | null;
   replaceValidationRun: (run: WorkshopAuthorValidationRunTransportV1) => void;
   loadMoreFindings: () => Promise<void>;
 }>;
 
 const AuthoringIssuesContext = createContext<AuthoringIssuesContextValue | null>(null);
-
-function validationStatus(
-  validation: AuthoringValidationView | null,
-  currentRevision: number,
-): string {
-  if (!validation) return '尚未运行完整校验';
-  if (validation.purpose === 'submission_evidence') return '不可变的提交校验证据';
-  if (validation.status === 'queued') return '完整校验已排队';
-  if (validation.status === 'running') return '正在运行完整校验';
-  if (validation.status === 'failed') return `校验未完成：${validation.failure.message}`;
-  if (isAuthoringValidationStale(validation, currentRevision)) return '完整校验报告已过期';
-  return validation.summary.gate === 'passed' ? '当前完整校验已通过' : '当前完整校验未通过';
-}
 
 function locatorMatches(
   locator: ValidationLocatorV1,
@@ -122,6 +97,11 @@ export interface AuthoringIssuesProviderProps extends PropsWithChildren {
   initialFindings: WorkshopAuthoringValidationFindingsPageV1 | null;
 }
 
+/**
+ * Owns the unified issue list (validation findings + review feedback) for the
+ * draft editor. Rendering lives in AuthoringIssuesDrawer; workspaces consume
+ * the context through useAuthoringFieldIssues / useAuthoringValidation.
+ */
 export function AuthoringIssuesProvider({
   children,
   editor,
@@ -147,7 +127,6 @@ export function AuthoringIssuesProvider({
   );
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [expanded, setExpanded] = useState(true);
   const findingsRequest = useRef({ generation: 0, inFlight: false });
   const validationRunId = validation?.validationRunId;
   const validationCurrent = isAuthoringValidationCurrent(validation, coordinator.revision)
@@ -247,19 +226,6 @@ export function AuthoringIssuesProvider({
     }
   }, [editor.draft.draftId, nextOffset, validationRunId]);
 
-  const validationCounts = validation?.status === 'completed'
-    ? {
-        error: validation.summary.errorCount,
-        warning: validation.summary.warningCount,
-        info: validation.summary.infoCount,
-      }
-    : { error: 0, warning: 0, info: 0 };
-  const severityCounts = {
-    ...validationCounts,
-    error: validationCounts.error + (editor.rejection?.feedback.length ?? 0),
-  };
-  const staleReasons = authoringValidationStaleReasons(validation, coordinator.revision);
-  const validationStale = isAuthoringValidationStale(validation, coordinator.revision);
   const contextValue = useMemo<AuthoringIssuesContextValue>(() => ({
     issues,
     validation,
@@ -267,11 +233,13 @@ export function AuthoringIssuesProvider({
     nextOffset,
     totalFindings,
     loadingMore,
+    loadError,
     replaceValidationRun,
     loadMoreFindings,
   }), [
     findings,
     issues,
+    loadError,
     loadMoreFindings,
     loadingMore,
     nextOffset,
@@ -282,95 +250,6 @@ export function AuthoringIssuesProvider({
 
   return (
     <AuthoringIssuesContext.Provider value={contextValue}>
-      <section className="c-authoring-issues" aria-labelledby="authoring-issues-title">
-        <div className="c-authoring-issues__heading">
-          <div>
-            <p>统一问题清单</p>
-            <h2 id="authoring-issues-title">校验与审核反馈</h2>
-            <span>{validationStatus(validation, coordinator.revision)}</span>
-          </div>
-          <div className="c-authoring-issues__summary" aria-label="问题严重级别汇总">
-            <Badge variant={severityCounts.error > 0 ? 'destructive' : 'outline'}>错误 {severityCounts.error}</Badge>
-            <Badge variant="outline">警告 {severityCounts.warning}</Badge>
-            <Badge variant="outline">提示 {severityCounts.info}</Badge>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              aria-expanded={expanded}
-              aria-controls="authoring-issues-list"
-              onClick={() => setExpanded((current) => !current)}
-            >
-              {expanded ? '收起' : '展开'}
-            </Button>
-          </div>
-        </div>
-        {validation?.purpose === 'draft_gate' && validationStale ? (
-          <p className="c-authoring-issues__stale" role="status">
-            这份报告已过期，仅供追溯，不会关联到当前字段，也不能用于提交。
-            {staleReasons.length > 0 ? ` 原因：${staleReasons.map((reason) => STALE_REASON_COPY[reason]).join('、')}。` : ''}
-          </p>
-        ) : null}
-        {editor.rejection ? (
-          <p className="c-authoring-issues__rejection">
-            <strong>人工审核驳回：</strong>{editor.rejection.reason}
-          </p>
-        ) : null}
-        {expanded ? (
-          <div id="authoring-issues-list" className="c-authoring-issues__body">
-            {issues.length === 0 ? (
-              <p className="c-authoring-issues__empty" role={loadingMore ? 'status' : undefined}>
-                {loadingMore
-                  ? '正在载入当前校验的问题…'
-                  : '当前没有可展示的权威问题。普通字段提示只会在操作字段后出现，不会创建完整校验。'}
-              </p>
-            ) : (
-              (['error', 'warning', 'info'] as const).map((severity) => {
-                const group = issues.filter((issue) => issue.severity === severity);
-                return group.length > 0 ? (
-                  <section key={severity} className="c-authoring-issues__group" data-severity={severity}>
-                    <h3>{SEVERITY_COPY[severity]} <span>{group.length}</span></h3>
-                    <ol>
-                      {group.map((issue) => (
-                        <li key={issue.id} data-severity={issue.severity}>
-                          <div className="c-authoring-issues__labels">
-                            <Badge variant={issue.severity === 'error' ? 'destructive' : 'outline'}>
-                              {SEVERITY_COPY[issue.severity]}
-                            </Badge>
-                            <Badge variant="outline">{issue.source === 'review' ? '人工审核' : '完整校验'}</Badge>
-                          </div>
-                          <div>
-                            <strong>{issue.message}</strong>
-                            <span>
-                              {issue.code}
-                              {!issue.currentForFields && issue.source === 'validation' ? ' · 已过期' : ''}
-                              {issue.source === 'validation' && validation?.purpose === 'submission_evidence'
-                                ? ' · 提交校验证据'
-                                : ''}
-                            </span>
-                          </div>
-                          <Link href={validationLocatorPath(editor.draft.draftId, issue.locator)}>前往对应位置</Link>
-                        </li>
-                      ))}
-                    </ol>
-                  </section>
-                ) : null;
-              })
-            )}
-            {loadError ? <p className="c-inline-message c-inline-message--error" role="alert">{loadError}</p> : null}
-            {nextOffset !== null ? (
-              <Button type="button" size="sm" variant="outline" disabled={loadingMore} onClick={() => void loadMoreFindings()}>
-                {loadingMore ? '正在载入…' : `载入其余问题（已显示 ${findings.length} / ${totalFindings}）`}
-              </Button>
-            ) : null}
-            {validation?.status === 'completed' && findings.length === 0 && !loadingMore ? (
-              <Link className="c-authoring-issues__release-link" href={draftEditorPath(editor.draft.draftId, 'release')}>
-                在“版本与提交”查看完整校验详情
-              </Link>
-            ) : null}
-          </div>
-        ) : null}
-      </section>
       {children}
     </AuthoringIssuesContext.Provider>
   );

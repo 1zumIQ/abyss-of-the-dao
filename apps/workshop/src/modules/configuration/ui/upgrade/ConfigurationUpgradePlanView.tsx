@@ -27,9 +27,9 @@ const migrationPresentation = {
 } as const;
 
 const entryKindLabel = {
-  worldbook: 'Worldbook',
-  character: 'Character',
-  regex: 'Regex',
+  worldbook: '世界书',
+  character: '角色',
+  regex: '正则',
 } as const;
 
 function graphNodeKey(node: GraphNode): string {
@@ -56,18 +56,18 @@ function GraphNodeList({
   nodes: readonly GraphNode[];
 }>) {
   if (nodes.length === 0) {
-    return <p className="c-configuration-upgrade-graph-empty">{emptyLabel}</p>;
+    return <p className="c-config-plan-empty">{emptyLabel}</p>;
   }
 
   return (
-    <ol className="c-configuration-upgrade-graph-list">
+    <ol className="c-config-plan-list">
       {nodes.map((node, index) => (
-        <li className="c-configuration-upgrade-graph-node" key={graphNodeKey(node)}>
-          <span className="c-configuration-upgrade-graph-index">{index + 1}</span>
+        <li className="c-config-plan-node" key={graphNodeKey(node)}>
+          <span className="c-config-plan-node__index" aria-hidden="true">{index + 1}</span>
           <Badge variant="outline">
-            {node.kind === 'package' ? 'Package' : 'CardComponent'}
+            {node.kind === 'package' ? 'package' : '组件'}
           </Badge>
-          <code>{node.id}</code>
+          <code className="c-mono">{node.id}</code>
         </li>
       ))}
     </ol>
@@ -86,25 +86,25 @@ function GraphRelationList({
   status: 'added' | 'removed';
 }>) {
   if (relations.length === 0) {
-    return <p className="c-configuration-upgrade-graph-empty">{emptyLabel}</p>;
+    return <p className="c-config-plan-empty">{emptyLabel}</p>;
   }
 
   return (
-    <ul className="c-configuration-upgrade-relation-list">
+    <ul className="c-config-plan-list">
       {relations.map((relation) => (
         <li
-          className="c-configuration-upgrade-relation"
+          className="c-config-plan-relation"
           key={graphRelationKey(relation)}
         >
           <Badge variant={status === 'added' ? 'secondary' : 'destructive'}>
             {status === 'added' ? '新增' : '移除'}
           </Badge>
           <span>
-            <code>{relation.declaredBy.id}</code>
+            <code className="c-mono">{relation.declaredBy.id}</code>
             <span>{` ${connector} `}</span>
-            <code>{relation.target.id}</code>
+            <code className="c-mono">{relation.target.id}</code>
           </span>
-          <code className="c-configuration-upgrade-relation-range">
+          <code className="c-config-plan-relation__range c-mono">
             {relation.range}
           </code>
         </li>
@@ -123,17 +123,17 @@ function RelationDiff({
   relationDiff: GraphDiff['dependencies'];
 }>) {
   return (
-    <section className="c-configuration-upgrade-relations" aria-label={`${label}变化`}>
-      <header>
-        <h4>{label}</h4>
-        <div className="c-configuration-upgrade-graph-counts">
+    <section className="c-config-plan-section" aria-label={`${label}变化`}>
+      <header className="c-config-plan-section__head">
+        <h4 className="c-config-plan-section__title">{label}</h4>
+        <div className="c-config-plan-counts">
           <Badge variant="secondary">新增 {relationDiff.added.length}</Badge>
           <Badge variant="destructive">移除 {relationDiff.removed.length}</Badge>
         </div>
       </header>
-      <div className="c-configuration-upgrade-graph-columns">
-        <section aria-label={`新增${label}`}>
-          <h5>新增</h5>
+      <div className="c-config-plan-columns">
+        <section className="c-config-plan-column" aria-label={`新增${label}`}>
+          <h5 className="c-config-plan-column__title">新增</h5>
           <GraphRelationList
             connector={connector}
             emptyLabel={`没有新增${label}。`}
@@ -141,8 +141,8 @@ function RelationDiff({
             status="added"
           />
         </section>
-        <section aria-label={`移除${label}`}>
-          <h5>移除</h5>
+        <section className="c-config-plan-column" aria-label={`移除${label}`}>
+          <h5 className="c-config-plan-column__title">移除</h5>
           <GraphRelationList
             connector={connector}
             emptyLabel={`没有移除${label}。`}
@@ -157,22 +157,22 @@ function RelationDiff({
 
 function EntryMigrationList({ entries }: Readonly<{ entries: readonly EntryMigration[] }>) {
   if (entries.length === 0) {
-    return <p className="c-configuration-upgrade-entry-empty">没有条目迁移。</p>;
+    return <p className="c-config-plan-empty">没有条目迁移。</p>;
   }
 
   return (
-    <ul className="c-configuration-upgrade-entry-list">
+    <ul className="c-config-plan-list">
       {entries.map((entry) => {
         const presentation = migrationPresentation[entry.status];
 
         return (
-          <li className="c-configuration-upgrade-entry" key={entry.entryId}>
-            <div className="c-configuration-upgrade-entry-heading">
+          <li className="c-config-plan-entry" key={entry.entryId}>
+            <div className="c-config-plan-entry__head">
               <Badge variant={presentation.variant}>{presentation.label}</Badge>
               <Badge variant="outline">{entryKindLabel[entry.kind]}</Badge>
-              <code>{entry.entryId}</code>
+              <code className="c-mono">{entry.entryId}</code>
             </div>
-            <p className="c-configuration-upgrade-entry-state">
+            <p className="c-config-plan-entry__state">
               {entry.status === 'preserved'
                 ? `${enabledLabel(entry.beforeEnabled)} → ${enabledLabel(entry.afterEnabled)}`
                 : entry.status === 'added'
@@ -194,38 +194,38 @@ function PackageChange({ change }: Readonly<{ change: UpgradeChange }>) {
   const toArtifact = change.kind === 'removed' ? '不再选择' : change.toArtifactSha256;
 
   return (
-    <article className="c-configuration-upgrade-package">
-      <header className="c-configuration-upgrade-package-heading">
-        <div>
+    <article className="c-config-plan-package">
+      <header className="c-config-plan-package__head">
+        <div className="c-config-plan-package__title">
           <Badge variant={presentation.variant}>{presentation.label}</Badge>
-          <h4><code>{change.packageId}</code></h4>
+          <h4><code className="c-mono">{change.packageId}</code></h4>
         </div>
         <Badge variant="outline">{change.entryMigrations.length} 个条目</Badge>
       </header>
 
-      <dl className="c-configuration-upgrade-package-release">
-        <div>
+      <dl className="c-facts">
+        <div className="c-facts__row">
           <dt>版本</dt>
           <dd>
-            <code>{fromVersion}</code>
+            <code className="c-mono">{fromVersion}</code>
             <span aria-hidden="true"> → </span>
-            <code>{toVersion}</code>
+            <code className="c-mono">{toVersion}</code>
           </dd>
         </div>
-        <div>
-          <dt>Artifact SHA-256</dt>
+        <div className="c-facts__row">
+          <dt>内容校验值</dt>
           <dd>
-            <code>{fromArtifact}</code>
+            <code className="c-mono">{fromArtifact}</code>
             <span aria-hidden="true"> → </span>
-            <code>{toArtifact}</code>
+            <code className="c-mono">{toArtifact}</code>
           </dd>
         </div>
       </dl>
 
-      <section className="c-configuration-upgrade-entries" aria-label={`${change.packageId} 条目迁移`}>
-        <header className="c-configuration-upgrade-entries-heading">
-          <h5>条目迁移</h5>
-          <div className="c-configuration-upgrade-entry-counts">
+      <section className="c-config-plan-section" aria-label={`${change.packageId} 条目迁移`}>
+        <header className="c-config-plan-section__head">
+          <h5 className="c-config-plan-section__title">条目迁移</h5>
+          <div className="c-config-plan-counts">
             {(['preserved', 'added', 'removed'] as const).map((status) => (
               <Badge key={status} variant={migrationPresentation[status].variant}>
                 {migrationPresentation[status].label}{' '}
@@ -247,39 +247,36 @@ export function ConfigurationUpgradePlanView({
   const graphDiff = plan.graphDiff;
 
   return (
-    <section className="c-configuration-upgrade-plan" aria-label="配置升级计划">
-      <header className="c-configuration-upgrade-heading">
-        <div>
-          <p className="c-configuration-upgrade-eyebrow">服务端升级计划</p>
-          <h2>确认配置升级</h2>
-        </div>
+    <section className="c-config-plan" aria-label="配置升级计划">
+      <header className="c-config-plan__head">
+        <h2 className="c-config-plan__title">确认配置升级</h2>
         <Badge variant="outline">{plan.changes.length} 个包变更</Badge>
       </header>
 
-      <p className="c-configuration-upgrade-summary">
-        计划基于配置修订 <strong>{plan.baseRevision}</strong>。应用时将再次校验计划身份，
-        并原子更新 release 选择与条目状态。
+      <p className="c-config-plan__summary">
+        计划基于配置修订 <strong>{plan.baseRevision}</strong>。
+        应用时将再次校验计划校验值，并一次性更新 package 版本与条目状态。
       </p>
 
-      <section className="c-configuration-upgrade-graph" aria-label="依赖图变化">
-        <header className="c-configuration-upgrade-graph-heading">
-          <h3>依赖图变化</h3>
-          <div className="c-configuration-upgrade-graph-counts">
+      <section className="c-config-plan-section" aria-label="依赖图变化">
+        <header className="c-config-plan-section__head">
+          <h3 className="c-config-plan-section__title">依赖图变化</h3>
+          <div className="c-config-plan-counts">
             <Badge variant={graphDiff.loadOrder.changed ? 'secondary' : 'outline'}>
               {graphDiff.loadOrder.changed ? '加载顺序已变化' : '加载顺序未变化'}
             </Badge>
           </div>
         </header>
-        <div className="c-configuration-upgrade-graph-columns">
-          <section aria-label="升级前加载顺序">
-            <h4>升级前加载顺序</h4>
+        <div className="c-config-plan-columns">
+          <section className="c-config-plan-column" aria-label="升级前加载顺序">
+            <h4 className="c-config-plan-column__title">升级前加载顺序</h4>
             <GraphNodeList
               emptyLabel="升级前没有加载节点。"
               nodes={graphDiff.loadOrder.before}
             />
           </section>
-          <section aria-label="升级后加载顺序">
-            <h4>升级后加载顺序</h4>
+          <section className="c-config-plan-column" aria-label="升级后加载顺序">
+            <h4 className="c-config-plan-column__title">升级后加载顺序</h4>
             <GraphNodeList
               emptyLabel="升级后没有加载节点。"
               nodes={graphDiff.loadOrder.after}
@@ -298,12 +295,12 @@ export function ConfigurationUpgradePlanView({
         />
       </section>
 
-      <section className="c-configuration-upgrade-packages" aria-label="包版本变化">
-        <header className="c-configuration-upgrade-packages-heading">
-          <h3>包版本与条目迁移</h3>
-          <Badge variant="outline">计划哈希已锁定</Badge>
+      <section className="c-config-plan-section" aria-label="包版本变化">
+        <header className="c-config-plan-section__head">
+          <h3 className="c-config-plan-section__title">包版本与条目迁移</h3>
+          <Badge variant="outline">计划校验值已锁定</Badge>
         </header>
-        <div className="c-configuration-upgrade-package-list">
+        <div className="l-stack">
           {plan.changes.map((change) => (
             <PackageChange change={change} key={change.packageId} />
           ))}

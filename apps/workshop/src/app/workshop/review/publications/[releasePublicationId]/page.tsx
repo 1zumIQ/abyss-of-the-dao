@@ -42,14 +42,15 @@ export default async function ReviewPublicationPage({
 
   return (
     <ReviewPage
-      lead="发布决定与技术执行相互独立；这里直接读取数据库中的持久化状态与完整尝试历史。"
-      title={`${publication.packageId}@${publication.version}`}
+      lead="批准后会生成独立的发布任务;这里展示它的持久化状态与每一次尝试。"
+      title={`发布记录 ${publication.packageId}@${publication.version}`}
     >
-      <PublicationStatus publication={publication} />
-      <PublicationRetry
-        canRetry={publication.canRetry}
-        releasePublicationId={publication.releasePublicationId}
-      />
+      <PublicationStatus publication={publication}>
+        <PublicationRetry
+          canRetry={publication.canRetry}
+          releasePublicationId={publication.releasePublicationId}
+        />
+      </PublicationStatus>
     </ReviewPage>
   );
 }

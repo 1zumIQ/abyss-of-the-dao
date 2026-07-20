@@ -22,6 +22,7 @@ import {
   type WorkshopAuthoringAssetDescriptorV1,
   type WorkshopAuthoringDashboardActionV1,
   type WorkshopAuthoringDashboardPackageV1,
+  type WorkshopAuthoringDashboardRejectionV1,
   type WorkshopAuthoringDashboardStageV1,
   type WorkshopAuthoringValidationReadModelV1,
 } from '@/modules/authoring/domain';
@@ -217,7 +218,10 @@ type DashboardRow = Readonly<{
   submissionId: string | null;
   submissionVersion: string | null;
   submittedAt: Date | null;
+  decisionId: string | null;
   decisionOutcome: 'approved' | 'rejected' | null;
+  decisionDetailsEnvelope: unknown;
+  decisionDetailsHash: string | null;
   decidedAt: Date | null;
   releasePublicationId: string | null;
   publicationUpdatedAt: Date | null;
@@ -1160,6 +1164,35 @@ function dashboardActions(
     : [{ kind: 'release', releaseId: row.latestReleaseId }];
 }
 
+const DASHBOARD_REJECTION_EXCERPT_MAX_CHARS = 280;
+
+// The card joins the decision of its current workflow's submission, which is the
+// package's latest rejection whenever the stage is 'rejected'; earlier workflow
+// decisions are intentionally not re-queried for other stages.
+function dashboardRejection(
+  row: DashboardRow,
+  stage: WorkshopAuthoringDashboardStageV1,
+): WorkshopAuthoringDashboardRejectionV1 | null {
+  if (stage !== 'rejected') return null;
+  const rejection = decodeRejection({
+    submissionId: row.submissionId,
+    decisionId: row.decisionId,
+    outcome: row.decisionOutcome,
+    detailsEnvelope: row.decisionDetailsEnvelope,
+    detailsHash: row.decisionDetailsHash,
+    decidedAt: row.decidedAt,
+  });
+  if (!row.decidedAt) {
+    return integrityFailure('Rejected Workshop package has no decision timestamp');
+  }
+  return {
+    reasonExcerpt: Array.from(rejection.reason)
+      .slice(0, DASHBOARD_REJECTION_EXCERPT_MAX_CHARS)
+      .join(''),
+    decidedAt: row.decidedAt.toISOString(),
+  };
+}
+
 function projectDashboardPackage(
   row: DashboardRow,
   actor: WorkshopActor,
@@ -1219,6 +1252,7 @@ function projectDashboardPackage(
     isReadOnly: !canMutate || (stage !== 'draft' && stage !== 'validating'),
     removedAt: row.deletedAt?.toISOString() ?? null,
     latestRelease,
+    latestRejection: dashboardRejection(row, stage),
     actions: [...dashboardActions(row, stage, canMutate)],
     lastChangedAt: maximumTimestamp(
       row.packageCreatedAt,
@@ -1292,7 +1326,10 @@ async function readDashboard(
       submissionId: workshopSubmissions.submissionId,
       submissionVersion: workshopSubmissions.version,
       submittedAt: workshopSubmissions.submittedAt,
+      decisionId: workshopReviewDecisions.decisionId,
       decisionOutcome: workshopReviewDecisions.outcome,
+      decisionDetailsEnvelope: workshopReviewDecisions.detailsEnvelope,
+      decisionDetailsHash: workshopReviewDecisions.detailsHash,
       decidedAt: workshopReviewDecisions.decidedAt,
       releasePublicationId: workshopReleasePublications.releasePublicationId,
       publicationUpdatedAt: workshopReleasePublications.updatedAt,

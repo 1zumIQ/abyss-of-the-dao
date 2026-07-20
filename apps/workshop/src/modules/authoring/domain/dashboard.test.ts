@@ -67,4 +67,55 @@ describe('unprovisioned authoring dashboard', () => {
       }],
     }).success).toBe(false);
   });
+
+  it('defaults a missing latestRejection to null and validates its shape', () => {
+    const basePackage = {
+      packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac39003',
+      packageId: 'dlc:daoyuan.official',
+      packageType: 'dlc' as const,
+      createdByProfileId: '019b1022-8a8e-7a86-96e8-3d458ac39002',
+      slug: 'official',
+      displayName: 'Official',
+      stage: 'rejected' as const,
+      version: '1.0.0',
+      isReadOnly: false,
+      removedAt: null,
+      latestRelease: null,
+      actions: [],
+      lastChangedAt: '2026-07-19T01:00:00.000Z',
+    };
+
+    // Older responses without the additive field still decode.
+    const legacy = workshopAuthoringDashboardSchemaV1.parse({
+      ...createUnprovisionedAuthoringDashboard(),
+      packages: [basePackage],
+    });
+    expect(legacy.packages[0]?.latestRejection).toBeNull();
+
+    const withRejection = workshopAuthoringDashboardSchemaV1.parse({
+      ...createUnprovisionedAuthoringDashboard(),
+      packages: [{
+        ...basePackage,
+        latestRejection: {
+          reasonExcerpt: '简介需要补充安装说明。',
+          decidedAt: '2026-07-18T01:00:00.000Z',
+        },
+      }],
+    });
+    expect(withRejection.packages[0]?.latestRejection).toEqual({
+      reasonExcerpt: '简介需要补充安装说明。',
+      decidedAt: '2026-07-18T01:00:00.000Z',
+    });
+
+    expect(workshopAuthoringDashboardSchemaV1.safeParse({
+      ...createUnprovisionedAuthoringDashboard(),
+      packages: [{
+        ...basePackage,
+        latestRejection: {
+          reasonExcerpt: 'x'.repeat(281),
+          decidedAt: '2026-07-18T01:00:00.000Z',
+        },
+      }],
+    }).success).toBe(false);
+  });
 });

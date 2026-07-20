@@ -25,6 +25,25 @@ function humanEntryIssue(issue: z.core.$ZodIssue): string {
   return '当前输入不符合此字段的发布格式。';
 }
 
+function draftValueAtPath(value: unknown, path: readonly PropertyKey[]): unknown {
+  let current = value;
+  for (const segment of path) {
+    if (current === null || typeof current !== 'object') return undefined;
+    current = (current as Record<PropertyKey, unknown>)[segment];
+  }
+  return current;
+}
+
+/**
+ * 草稿 schema 允许数字字段暂存字符串(输入中的本地态),而这里用的是严格的
+ * 发布 schema:对这类字段报「有效值」属于误报。过滤「路径上的草稿值是字符串」
+ * 的类型类问题;真正的格式/范围问题仍由完整校验在提交前兜底。
+ */
+function isDraftTransientTypeIssue(entry: DraftEntryV1, issue: z.core.$ZodIssue): boolean {
+  if (issue.code !== 'invalid_type' && issue.code !== 'invalid_union') return false;
+  return typeof draftValueAtPath(entry.content, issue.path) === 'string';
+}
+
 export function localEntryIssues(entry: DraftEntryV1): readonly LocalEntryIssue[] {
   const result = entry.type === 'worldbook'
     ? worldbookEntrySchemaV1.safeParse(entry.content)
@@ -32,11 +51,13 @@ export function localEntryIssues(entry: DraftEntryV1): readonly LocalEntryIssue[
       ? regexEntrySchemaV1.safeParse(entry.content)
       : characterEntrySchemaV1.safeParse(entry.content);
   if (result.success) return [];
-  return result.error.issues.map((issue) => ({
-    pointer: jsonPointerFromPath([
-      'content',
-      ...issue.path.map((segment) => typeof segment === 'symbol' ? String(segment) : segment),
-    ]),
-    message: humanEntryIssue(issue),
-  }));
+  return result.error.issues
+    .filter((issue) => !isDraftTransientTypeIssue(entry, issue))
+    .map((issue) => ({
+      pointer: jsonPointerFromPath([
+        'content',
+        ...issue.path.map((segment) => typeof segment === 'symbol' ? String(segment) : segment),
+      ]),
+      message: humanEntryIssue(issue),
+    }));
 }

@@ -26,8 +26,8 @@ export default async function DraftReleasePage({ params }: { params: Promise<{ d
       diffContent={props.draftDiff ? (
         <ReviewDiff diff={props.draftDiff.diff} />
       ) : (
-        <p className="c-inline-message c-inline-message--warning">
-          当前草稿仍有未完成的发行字段或条目；补全后即可生成权威差异，其它校验与编辑操作不受影响。
+        <p className="c-ed-note c-ed-note--warning">
+          草稿还没有补全发行信息与内容条目，暂时无法生成版本差异；补全后即可查看，其它校验与编辑操作不受影响。
         </p>
       )}
     />

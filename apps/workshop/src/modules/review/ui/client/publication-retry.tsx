@@ -10,7 +10,6 @@ import { releasePublicationStatusSchema } from '@/modules/publication/domain';
 
 import { retryPublicationUiCommandSchema } from './commands';
 import { sendWorkshopMutation, WorkshopMutationError } from '@/modules/shell/ui';
-import styles from './client.module.css';
 
 const retryResponseSchema = z.object({
   schemaVersion: z.literal(1),
@@ -65,16 +64,16 @@ export function PublicationRetry({
   if (!canRetry) return null;
 
   return (
-    <div className={styles.cReviewStack}>
+    <div className="c-review-actions">
       <Button
         disabled={pending}
         onClick={() => { void retry(); }}
         type="button"
         variant="outline"
       >
-        {pending ? '正在登记重试…' : '幂等重试发布'}
+        {pending ? '正在登记重试…' : '重试发布'}
       </Button>
-      {message ? <p aria-live="polite" className={styles.cReviewMuted}>{message}</p> : null}
+      {message ? <p aria-live="polite" className="c-review-message">{message}</p> : null}
     </div>
   );
 }

@@ -5,8 +5,6 @@ import type {
   ReviewSubmissionSectionTransportV1,
 } from '@/modules/review/domain';
 
-import styles from './display.module.css';
-
 export interface SubmissionContentProps {
   submissionId: string;
   summary: ReviewSubmissionDetailTransportV1['contentSummary'];
@@ -44,9 +42,14 @@ function Pagination({
   >;
 }>) {
   return section.nextOffset === null ? null : (
-    <a href={sectionHref(submissionId, section.kind, { offset: section.nextOffset })}>
-      下一页
-    </a>
+    <div className="c-review-pagination">
+      <a
+        className="c-button c-button--outline"
+        href={sectionHref(submissionId, section.kind, { offset: section.nextOffset })}
+      >
+        下一页
+      </a>
+    </div>
   );
 }
 
@@ -60,41 +63,59 @@ function SelectedSection({
   switch (section.kind) {
     case 'package':
       return (
-        <dl className={styles.factGrid}>
-          <div><dt>显示名称</dt><dd>{section.package.displayName}</dd></div>
-          <div><dt>版本</dt><dd><code>{section.package.version}</code></dd></div>
-          <div><dt>包 ID</dt><dd><code>{section.package.id}</code></dd></div>
-          <div><dt>摘要</dt><dd>{section.summary}</dd></div>
+        <dl className="c-facts" id="review-package">
+          <div className="c-facts__row">
+            <dt>显示名称</dt>
+            <dd>{section.package.displayName}</dd>
+          </div>
+          <div className="c-facts__row" id="review-version">
+            <dt>版本</dt>
+            <dd><code className="c-mono">{section.package.version}</code></dd>
+          </div>
+          <div className="c-facts__row">
+            <dt>包 ID</dt>
+            <dd><code className="c-mono">{section.package.id}</code></dd>
+          </div>
+          <div className="c-facts__row">
+            <dt>摘要</dt>
+            <dd>{section.summary}</dd>
+          </div>
         </dl>
       );
     case 'relations':
       return (
         <>
-          <dl className={styles.relationList}>
+          <ul className="c-review-list">
             {section.items.map(({ relation, targetId, range }) => (
-              <div key={`${relation}:${targetId}`}>
-                <dt>
-                  <Badge variant={relation === 'dependency' ? 'secondary' : 'destructive'}>
-                    {relation === 'dependency' ? '依赖' : '冲突'}
-                  </Badge>{' '}
-                  <code>{targetId}</code>
-                </dt>
-                <dd><code>{range}</code></dd>
-              </div>
+              <li
+                className="c-review-list__row"
+                id={`review-relation-${relation}-${targetId}`}
+                key={`${relation}:${targetId}`}
+              >
+                <Badge variant={relation === 'dependency' ? 'secondary' : 'destructive'}>
+                  {relation === 'dependency' ? '依赖' : '冲突'}
+                </Badge>
+                <code className="c-mono">{targetId}</code>
+                <code className="c-mono c-faint">{range}</code>
+              </li>
             ))}
-          </dl>
+          </ul>
           <Pagination section={section} submissionId={submissionId} />
         </>
       );
     case 'entries':
       return (
         <>
-          <ul className={styles.simpleList}>
+          <ul className="c-review-list">
             {section.items.map((entry) => (
-              <li key={entry.entryId}>
+              <li
+                className="c-review-list__row"
+                id={`review-entry-${entry.entryId}`}
+                key={entry.entryId}
+              >
                 <Badge variant="outline">{entryLabels[entry.type]}</Badge>
                 <a href={sectionHref(submissionId, 'entry', { entryId: entry.entryId })}>
-                  <code>{entry.entryId}</code>
+                  <code className="c-mono">{entry.entryId}</code>
                 </a>
               </li>
             ))}
@@ -104,49 +125,53 @@ function SelectedSection({
       );
     case 'entry':
       return (
-        <article className={styles.dataCard}>
-          <header>
+        <article className="c-review-card" id={`review-entry-${section.entryId}`}>
+          <header className="c-review-card__head">
             <strong>{entryLabels[section.type]}</strong>
-            <code>{section.entryId}</code>
+            <code className="c-mono">{section.entryId}</code>
           </header>
-          <p className={styles.securityNote}>仅显示结构化文本，不运行正则、MVU 或 HTML。</p>
-          <pre className={styles.sourceText}><code>{section.preview}</code></pre>
+          <p className="c-review-note">仅显示结构化文本,不运行正则、MVU 或 HTML。</p>
+          <pre className="c-review-source"><code>{section.preview}</code></pre>
           {section.truncated ? (
-            <p className={styles.securityNote}>JSON 预览已按 UTF-8 字节上限截断。</p>
+            <p className="c-review-note">JSON 预览已按 UTF-8 字节上限截断。</p>
           ) : null}
-          <a
-            href={`/workshop/api/review/submissions/${submissionId}/entries/${section.entryId}`}
-            rel="noopener"
-            target="_blank"
-          >
-            打开完整条目 JSON（{section.sourceByteLength} bytes）
-          </a>
+          <div>
+            <a
+              href={`/workshop/api/review/submissions/${submissionId}/entries/${section.entryId}`}
+              rel="noopener"
+              target="_blank"
+            >
+              打开完整条目 JSON({section.sourceByteLength} bytes)
+            </a>
+          </div>
         </article>
       );
     case 'readme':
       return (
-        <article className={styles.dataCard}>
-          <header>
+        <article className="c-review-card" id="review-file-README.md">
+          <header className="c-review-card__head">
             <strong>README.md</strong>
             <Badge variant="outline">{section.sourceByteLength} bytes</Badge>
           </header>
           {section.preview === null ? (
-            <p className={styles.empty}>作者没有提供 README。</p>
+            <p className="c-review-empty">作者没有提供 README。</p>
           ) : (
             <>
               {section.preview === '' ? (
-                <p className={styles.empty}>首个 Markdown 块超过预览上限，请打开原文检查。</p>
-              ) : <pre className={styles.sourceText}><code>{section.preview}</code></pre>}
+                <p className="c-review-empty">首个 Markdown 块超过预览上限,请打开原文检查。</p>
+              ) : <pre className="c-review-source"><code>{section.preview}</code></pre>}
               {section.truncated ? (
-                <p className={styles.securityNote}>预览已在 Markdown 块边界截断。</p>
+                <p className="c-review-note">预览已在 Markdown 块边界截断。</p>
               ) : null}
-              <a
-                href={`/workshop/api/review/submissions/${submissionId}/readme`}
-                rel="noopener"
-                target="_blank"
-              >
-                打开完整 README 原文
-              </a>
+              <div>
+                <a
+                  href={`/workshop/api/review/submissions/${submissionId}/readme`}
+                  rel="noopener"
+                  target="_blank"
+                >
+                  打开完整 README 原文
+                </a>
+              </div>
             </>
           )}
         </article>
@@ -154,10 +179,12 @@ function SelectedSection({
     case 'styles':
       return (
         <>
-          <ul className={styles.simpleList}>
+          <ul className="c-review-list">
             {section.items.map(({ path }) => (
-              <li key={path}>
-                <a href={sectionHref(submissionId, 'style', { path })}><code>{path}</code></a>
+              <li className="c-review-list__row" id={`review-file-${path}`} key={path}>
+                <a href={sectionHref(submissionId, 'style', { path })}>
+                  <code className="c-mono">{path}</code>
+                </a>
               </li>
             ))}
           </ul>
@@ -166,37 +193,47 @@ function SelectedSection({
       );
     case 'style':
       return (
-        <article className={styles.dataCard}>
-          <header><code>{section.path}</code><Badge variant="destructive">不执行 CSS</Badge></header>
-          <pre className={styles.sourceText}><code>{section.preview}</code></pre>
+        <article className="c-review-card" id={`review-file-${section.path}`}>
+          <header className="c-review-card__head">
+            <code className="c-mono">{section.path}</code>
+            <Badge variant="destructive">不执行 CSS</Badge>
+          </header>
+          <pre className="c-review-source"><code>{section.preview}</code></pre>
           {section.truncated ? (
-            <p className={styles.securityNote}>CSS 预览已按 UTF-8 字节上限截断。</p>
+            <p className="c-review-note">CSS 预览已按 UTF-8 字节上限截断。</p>
           ) : null}
-          <a
-            href={`/workshop/api/review/submissions/${submissionId}/styles/${section.path}`}
-            rel="noopener"
-            target="_blank"
-          >
-            打开完整样式原文（{section.sourceByteLength} bytes）
-          </a>
+          <div>
+            <a
+              href={`/workshop/api/review/submissions/${submissionId}/styles/${section.path}`}
+              rel="noopener"
+              target="_blank"
+            >
+              打开完整样式原文({section.sourceByteLength} bytes)
+            </a>
+          </div>
         </article>
       );
     case 'assets':
       return (
         <>
-          <ul className={styles.simpleList}>
+          <ul className="c-review-list">
             {section.items.map(({ assetId, asset }) => (
-              <li key={assetId}>
+              <li
+                className="c-review-list__row"
+                id={`review-asset-${assetId}`}
+                key={assetId}
+              >
                 {/* eslint-disable-next-line @next/next/no-img-element -- Reviewer auth must reach the private preview route; the image optimizer cannot forward it. */}
                 <img
                   alt={asset.label}
+                  className="c-review-asset__thumb"
                   height={asset.preview.height}
                   loading="lazy"
                   src={`/workshop/api/review/submissions/${submissionId}/assets/${assetId}/preview`}
                   width={asset.preview.width}
                 />
                 <span>{asset.label}</span>
-                <code>{asset.path}</code>
+                <code className="c-mono c-faint">{asset.path}</code>
               </li>
             ))}
           </ul>
@@ -214,43 +251,80 @@ export function SubmissionContent({
   summary,
   section = null,
 }: SubmissionContentProps) {
+  const chips: readonly Readonly<{ kind: string; label: string }>[] = [
+    { kind: 'package', label: '包信息' },
+    { kind: 'relations', label: '依赖与冲突' },
+    { kind: 'entries', label: '条目' },
+    ...(summary.hasReadme ? [{ kind: 'readme', label: 'README' }] : []),
+    ...(summary.styleCount > 0 ? [{ kind: 'styles', label: '样式' }] : []),
+    ...(summary.assetCount > 0 ? [{ kind: 'assets', label: '图片' }] : []),
+  ];
+  const activeKind = section?.kind === 'entry'
+    ? 'entries'
+    : section?.kind === 'style'
+      ? 'styles'
+      : (section?.kind ?? null);
+
   return (
-    <section className={styles.section} aria-labelledby="review-content-title">
-      <div className={styles.sectionHeading}>
-        <div>
-          <p className={styles.eyebrow}>Frozen content</p>
-          <h2 id="review-content-title">提交内容</h2>
-        </div>
-        <Badge variant="outline">按区段读取</Badge>
+    <section
+      aria-labelledby="review-content-title"
+      className="c-panel c-review-section"
+      id="review-section-content"
+    >
+      <div className="c-panel__head c-review-section__head">
+        <h2 className="c-panel__title" id="review-content-title">提交内容(只读)</h2>
       </div>
 
-      <dl className={styles.metricGrid}>
-        <div><dt>依赖</dt><dd>{summary.dependencyCount}</dd></div>
-        <div><dt>冲突</dt><dd>{summary.conflictCount}</dd></div>
-        <div><dt>条目</dt><dd>{summary.entryCount}</dd></div>
-        <div><dt>样式</dt><dd>{summary.styleCount}</dd></div>
-        <div><dt>图片</dt><dd>{summary.assetCount}</dd></div>
-      </dl>
+      <div className="c-panel__body c-review-section__body">
+        <dl className="c-stats">
+          <div className="c-stat">
+            <dt className="c-stat__label">依赖</dt>
+            <dd className="c-stat__value">{summary.dependencyCount}</dd>
+          </div>
+          <div className="c-stat">
+            <dt className="c-stat__label">冲突</dt>
+            <dd className="c-stat__value">{summary.conflictCount}</dd>
+          </div>
+          <div className="c-stat">
+            <dt className="c-stat__label">条目</dt>
+            <dd className="c-stat__value">{summary.entryCount}</dd>
+          </div>
+          <div className="c-stat">
+            <dt className="c-stat__label">样式</dt>
+            <dd className="c-stat__value">{summary.styleCount}</dd>
+          </div>
+          <div className="c-stat">
+            <dt className="c-stat__label">图片</dt>
+            <dd className="c-stat__value">{summary.assetCount}</dd>
+          </div>
+        </dl>
 
-      <nav className={styles.badgeRow} aria-label="提交内容区段">
-        <a href={sectionHref(submissionId, 'package')}>包信息</a>
-        <a href={sectionHref(submissionId, 'relations')}>依赖与冲突</a>
-        <a href={sectionHref(submissionId, 'entries')}>条目</a>
-        {summary.hasReadme ? <a href={sectionHref(submissionId, 'readme')}>README</a> : null}
-        {summary.styleCount > 0 ? <a href={sectionHref(submissionId, 'styles')}>样式</a> : null}
-        {summary.assetCount > 0 ? <a href={sectionHref(submissionId, 'assets')}>图片</a> : null}
-        {section !== null ? <a href={baseHref(submissionId)}>收起区段</a> : null}
-      </nav>
+        <nav className="c-review-filters" aria-label="提交内容区段">
+          {chips.map((chip) => (
+            <a
+              aria-current={activeKind === chip.kind ? 'page' : undefined}
+              className="c-review-chip"
+              href={sectionHref(submissionId, chip.kind)}
+              key={chip.kind}
+            >
+              {chip.label}
+            </a>
+          ))}
+          {section !== null ? (
+            <a className="c-review-chip" href={baseHref(submissionId)}>收起区段</a>
+          ) : null}
+        </nav>
 
-      {section && section.kind !== 'validation' && section.kind !== 'feedback' ? (
-        <div className={styles.subsection}>
-          <SelectedSection section={section} submissionId={submissionId} />
-        </div>
-      ) : (
-        <p className={styles.securityNote}>
-          首屏不加载冻结正文；选择区段后，服务端只投影一个有界叶节点或一页元数据。
-        </p>
-      )}
+        {section && section.kind !== 'validation' && section.kind !== 'feedback' ? (
+          <div className="c-review-subsection">
+            <SelectedSection section={section} submissionId={submissionId} />
+          </div>
+        ) : (
+          <p className="c-review-note">
+            首屏不加载正文;选择上面的区段后,才会从服务端读取对应内容。
+          </p>
+        )}
+      </div>
     </section>
   );
 }

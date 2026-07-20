@@ -8,7 +8,6 @@ import {
   ConfigurationDeleteButton,
   ConfigurationEditor,
 } from '@/modules/configuration/ui';
-import { PageIntro } from '@/modules/shell/ui';
 
 import {
   isConfigurationAuthenticationRequired,
@@ -28,15 +27,18 @@ interface ConfigurationDetailPageProps {
 
 function ConfigurationSignIn() {
   return (
-    <section className="c-configuration-auth-state">
-      <p>Controlled configurations</p>
-      <h1>登录后打开配置</h1>
-      <span>配置按 Discord 主会话隔离，其他用户无法读取。</span>
-      <Button asChild size="lg">
-        <a href="/api/auth/discord/start?surface=prompt&mode=redirect&returnTo=%2Fworkshop%2Fconfigurations">
-          使用 Discord 登录
-        </a>
-      </Button>
+    <section className="c-empty c-empty--full">
+      <h1 className="c-empty__title">登录后打开配置</h1>
+      <p className="c-empty__description">
+        配置按 Discord 主会话隔离，其他用户无法读取。
+      </p>
+      <div className="c-empty__action">
+        <Button asChild size="lg">
+          <a href="/api/auth/discord/start?surface=prompt&mode=redirect&returnTo=%2Fworkshop%2Fconfigurations">
+            使用 Discord 登录
+          </a>
+        </Button>
+      </div>
     </section>
   );
 }
@@ -60,36 +62,38 @@ export default async function WorkshopConfigurationDetailPage({
   const configuration = readModel.configuration;
 
   return (
-    <div className="c-configuration-detail-page">
-      <PageIntro
-        eyebrow={`Core v${configuration.coreVersion} · revision ${configuration.revision}`}
-        title="受控配置"
-        description="先维护有效依赖图，再配置图内 ManagedEntry。所有 mutation 都使用 CAS；冲突或求解失败时旧有效配置保持不变。"
-        actions={(
-          <div className="c-configuration-page-actions">
-            <Button asChild variant="outline">
-              <a href="/workshop/configurations">返回配置列表</a>
-            </Button>
-            <ConfigurationDeleteButton
-              configurationId={configuration.configurationId}
-              revision={configuration.revision}
-            />
+    <div className="l-container l-stack l-stack--lg">
+      <header className="c-page-head">
+        <div className="c-page-head__copy">
+          <h1 className="c-page-head__title">Core v{configuration.coreVersion} · 配置</h1>
+          <p className="c-page-head__description">
+            按顺序完成三步：确认依赖图、配置条目开关、按需升级版本。
+            保存失败时，已生效的配置不会被覆盖。
+          </p>
+          <div className="c-config-head-meta">
+            <Badge variant="secondary">Core v{configuration.coreVersion}</Badge>
+            <Badge variant="outline">revision {configuration.revision}</Badge>
+            <Badge variant="outline">{configuration.activePackageCount} 个 package</Badge>
+            <code className="c-config-head-meta__id c-mono">
+              {configuration.configurationId}
+            </code>
           </div>
-        )}
-      />
-
-      <section className="c-configuration-identity" aria-label="配置身份">
-        <div>
-          <Badge variant="secondary">Core v{configuration.coreVersion}</Badge>
-          <Badge variant="outline">revision {configuration.revision}</Badge>
-          <Badge variant="outline">{configuration.activePackageCount} packages</Badge>
         </div>
-        <code>{configuration.configurationId}</code>
-        <p>
-          Core 改变必须建立独立配置。本页不会执行 Regex、MVU、CSS、HTML 或 JavaScript，
-          也不会安装或应用任何内容。
-        </p>
-      </section>
+        <div className="c-page-head__actions">
+          <Button asChild variant="outline">
+            <a href="/workshop/configurations">返回列表</a>
+          </Button>
+          <ConfigurationDeleteButton
+            configurationId={configuration.configurationId}
+            revision={configuration.revision}
+          />
+        </div>
+      </header>
+
+      <p className="c-config-note">
+        配置只保存在服务端，用于记录你的目标状态；不会连接或修改本地 SillyTavern。
+        Core 版本变化需要新建配置；本页不会执行任何脚本内容。
+      </p>
 
       <ConfigurationEditor readModel={readModel} />
     </div>

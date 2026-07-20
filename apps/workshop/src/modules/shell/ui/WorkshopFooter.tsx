@@ -3,8 +3,8 @@ export function WorkshopFooter() {
     <footer className="c-workshop-footer">
       <div className="c-workshop-footer__inner">
         <div>
-          <strong>DaoYuan Workshop</strong>
-          <p>经审核、可验证、按版本发布的道渊 DLC 与 MOD。</p>
+          <strong>道渊创意工坊</strong>
+          <p>浏览、发布和管理《道渊》的官方 DLC 与社区 MOD。</p>
         </div>
         <nav aria-label="页脚导航">
           <a href="/">《道渊》Wiki</a>

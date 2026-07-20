@@ -1,5 +1,6 @@
 'use client';
 
+export * from './ConfigConfirmDialog';
 export * from './ConfigurationEditor';
 export * from './ConfigurationDeleteButton';
 export * from './ConfigurationEntryEditor';

@@ -20,27 +20,30 @@ export function PublisherProfile({
   nextCursor = null,
 }: PublisherProfileProps) {
   return (
-    <div className="c-publisher-page">
+    <div className="l-container l-stack l-stack--lg">
       <PageIntro
-        eyebrow="Community publisher"
         title={publisher.currentDisplayName}
-        description="查看这位作者已经通过审核并完成正式发布的社区 MOD。"
+        description="该作者在创意工坊公开发布的作品。"
       />
-      <section className="c-publisher-profile" aria-label="发布者资料">
+      <section className="c-panel c-pub-profile" aria-label="发布者资料">
         <PublisherIdentity publisher={publisher} linked={false} />
-        <code>{publisher.publisherId}</code>
+        <code className="c-pub-profile__id">{publisher.publisherId}</code>
       </section>
-      <div className="c-section-heading c-section-heading--publisher">
-        <div>
-          <p>Published packages</p>
-          <h2>公开作品</h2>
+      <section className="l-stack" aria-labelledby="publisher-packages-title">
+        <div className="c-pub-list-head">
+          <h2 id="publisher-packages-title">公开作品</h2>
+          <span className="c-pub-list-head__count">{packages.length} 项</span>
         </div>
-      </div>
-      <PackageDirectory items={packages} />
-      <PublisherPagination
-        publisherId={publisher.publisherId}
-        nextCursor={nextCursor}
-      />
+        <PackageDirectory
+          items={packages}
+          emptyTitle="该作者还没有公开发布的作品"
+          emptyDescription="通过审核并完成发布的版本会出现在这里。"
+        />
+        <PublisherPagination
+          publisherId={publisher.publisherId}
+          nextCursor={nextCursor}
+        />
+      </section>
     </div>
   );
 }

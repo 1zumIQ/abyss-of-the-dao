@@ -530,6 +530,95 @@ describe('Workshop authoring private read models', () => {
     )).rejects.toMatchObject({ code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED' });
   });
 
+  it('projects the latest rejection excerpt onto rejected dashboard cards', async () => {
+    const reason = '需要修改。'.repeat(100);
+    const details = reviewDecisionDetailsCodec.encode({
+      outcome: 'rejected',
+      reason,
+      feedback: [],
+    });
+    const detailsHash = sha256CanonicalJson(details).sha256;
+    const lineageHash = 'f'.repeat(64);
+    await database.exec('set session_replication_role = replica');
+    try {
+      // 让被驳回的终态工作流成为该 package 的当前工作流。
+      await database.query(
+        'delete from workshop_authoring_drafts where draft_id = $1',
+        [ids.activeDraft],
+      );
+      await database.query(
+        'delete from workshop_package_version_workflows where work_item_id = $1',
+        [ids.activeWorkItem],
+      );
+      await database.query(`
+        insert into workshop_submissions (
+          submission_id, package_record_id, package_id, work_item_id, draft_id,
+          revision, snapshot_id, snapshot_hash, validation_run_id,
+          ruleset_version, ruleset_manifest_hash, report_hash,
+          content_envelope, content_hash, payload_bytes, version,
+          submitted_by_profile_id, submitted_at
+        ) values (
+          $1, $2, $3, $4, $5, 0, $6, $7, $8,
+          'authoring-read-v1', $7, $7, $9::jsonb, $7, 1, '1.0.0',
+          $10, '2026-07-19T02:00:00Z'
+        )
+      `, [
+        ids.submission,
+        ids.package,
+        `mod:${ownerPublisherId}.snow`,
+        ids.terminalWorkItem,
+        ids.terminalDraft,
+        ids.snapshot,
+        lineageHash,
+        ids.validationRun,
+        JSON.stringify({ schemaVersion: 1, data: {} }),
+        ids.owner,
+      ]);
+      await database.query(`
+        insert into workshop_review_decisions (
+          decision_id, submission_id, package_record_id, work_item_id,
+          snapshot_id, snapshot_hash, validation_run_id, ruleset_version,
+          ruleset_manifest_hash, report_hash, content_hash, package_id,
+          version, outcome, reviewer_profile_id, reviewer_effective_role,
+          details_envelope, details_hash, audit_event_id, decided_at
+        ) values (
+          $1, $2, $3, $4, $5, $6, $7, 'authoring-read-v1',
+          $6, $6, $6, $8, '1.0.0', 'rejected', $9, 'admin',
+          $10::jsonb, $11, $12, '2026-07-19T02:30:00Z'
+        )
+      `, [
+        ids.decision,
+        ids.submission,
+        ids.package,
+        ids.terminalWorkItem,
+        ids.snapshot,
+        lineageHash,
+        ids.validationRun,
+        `mod:${ownerPublisherId}.snow`,
+        ids.admin,
+        JSON.stringify(details),
+        detailsHash,
+        ids.auditEvent,
+      ]);
+    } finally {
+      await database.exec('set session_replication_role = origin');
+    }
+
+    const dashboard = await inTransaction(
+      (transaction) => readModel.readDashboard(transaction, owner),
+    );
+    const rejectedCard = dashboard.packages.find(({ slug }) => slug === 'snow');
+    expect(rejectedCard).toMatchObject({
+      stage: 'rejected',
+      actions: [{ kind: 'revise', submissionId: ids.submission }],
+      latestRejection: { decidedAt: '2026-07-19T02:30:00.000Z' },
+    });
+    const excerpt = rejectedCard?.latestRejection?.reasonExcerpt ?? '';
+    expect(Array.from(excerpt)).toHaveLength(280);
+    expect(reason.startsWith(excerpt)).toBe(true);
+    expect(dashboard.packages.find(({ slug }) => slug === 'removed')?.latestRejection).toBeNull();
+  });
+
   it('returns bounded editor sections and safe private asset descriptors', async () => {
     const finding = {
       source: 'validation' as const,

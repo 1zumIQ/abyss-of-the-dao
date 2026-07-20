@@ -1,4 +1,3 @@
-export * from './AssetPreviewGallery';
 export * from './LocatorLink';
 export * from './PublicationStatus';
 export * from './ReviewDecision';

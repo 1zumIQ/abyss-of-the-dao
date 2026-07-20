@@ -25,7 +25,6 @@ import {
   canonicalizeAdministrationReason,
   publisherAdministrationOperationSchema,
 } from './commands';
-import styles from '../administration.module.css';
 
 type ReusableMutationIdentity = Readonly<{
   fingerprint: string;
@@ -96,9 +95,11 @@ export function PublisherSecurityActions({
       const conflict = error instanceof WorkshopMutationError && error.status === 409;
       setMessage({
         kind: 'error',
-        text: error instanceof WorkshopMutationError
-          ? `${error.message}${conflict ? ' 页面正在刷新，请基于最新状态重试。' : ''}`
-          : '治理操作未完成，请检查原因格式后重试。',
+        text: conflict
+          ? '页面状态已变化，正在刷新…'
+          : error instanceof WorkshopMutationError
+            ? error.message
+            : '治理操作未完成，请检查原因格式后重试。',
       });
       if (conflict) router.refresh();
     } finally {
@@ -112,13 +113,12 @@ export function PublisherSecurityActions({
   return (
     <form
       aria-busy={pending || undefined}
-      className={styles.cAdministrationForm}
+      className="c-admin-form"
       onSubmit={(event) => { void submit(event); }}
     >
       <Field>
         <FieldLabel htmlFor="publisher-administration-operation">治理操作</FieldLabel>
         <NativeSelect
-          className={styles.cAdministrationSelect}
           defaultValue={publisher.status === 'active' ? 'status:ban' : 'status:unban'}
           disabled={pending}
           id="publisher-administration-operation"
@@ -151,7 +151,7 @@ export function PublisherSecurityActions({
         />
         <FieldDescription>原因会进入不可变安全审计，不会显示在公开发布者页面。</FieldDescription>
       </Field>
-      <div className={styles.cAdministrationFormFooter}>
+      <div className="c-admin-form__footer">
         <Button disabled={pending} type="submit" variant="destructive">
           {pending ? '正在提交…' : '确认治理操作'}
         </Button>
@@ -159,8 +159,8 @@ export function PublisherSecurityActions({
           <p
             aria-live="polite"
             className={message.kind === 'error'
-              ? styles.cAdministrationError
-              : styles.cAdministrationSuccess}
+              ? 'c-admin-form__message c-admin-form__message--error'
+              : 'c-admin-form__message c-admin-form__message--success'}
           >
             {message.text}
           </p>

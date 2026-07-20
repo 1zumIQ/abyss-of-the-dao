@@ -1,16 +1,132 @@
 @import "tailwindcss" source(none);
 @import "@daoyuan/ui/tokens.css";
+@import "../modules/shell/ui/primitives.css";
 @import "../modules/shell/ui/shell.css";
+@import "../modules/authoring/ui/dashboard/dashboard.css";
 @import "../modules/registry/ui/registry.css";
 @import "../modules/configuration/ui/configuration.css";
 
 @source "../**/*.{ts,tsx}";
 @source "../../../../packages/ui/src/**/*.{ts,tsx}";
 
+/* ==========================================================================
+   Workshop 设计系统令牌(仅作用于 Workshop;Wiki 使用各自的 globals,不受影响)
+   断点约定(全站仅此两档):
+   - 移动端:< 40rem
+   - 桌面:>= 64rem(40–64rem 为过渡布局,组件应弹性收缩)
+   ========================================================================== */
 :root {
   color-scheme: dark;
+
+  /* ---- 字体 ---- */
   --font-sans: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   --font-serif: "Noto Serif SC", "Songti SC", STSong, serif;
+  --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+
+  /* ---- 中性色阶(暖暗,金色仅作点缀) ---- */
+  --bg: #0d100c;
+  --panel: #15180f;
+  --panel-soft: #10130c;
+  --panel-raised: #1c2015;
+  --panel-hover: #232819;
+  --panel-strong: var(--panel-raised);
+  --popover: var(--panel-raised);
+
+  /* ---- 线条(中性发丝线为主,金色仅用于品牌强调) ---- */
+  --line: rgba(242, 234, 216, 0.09);
+  --line-strong: rgba(242, 234, 216, 0.16);
+  --line-gold: rgba(194, 163, 91, 0.34);
+  --button-border: rgba(242, 234, 216, 0.16);
+
+  /* ---- 文字 ---- */
+  --text: #f2ead8;
+  --text-muted: #a89f8a;
+  --text-faint: #7c7563;
+
+  /* ---- 品牌与语义色 ---- */
+  --gold: #c8a45a;
+  --gold-bright: #e4c878;
+  --gold-soft: rgba(200, 164, 90, 0.14);
+  --gold-softer: rgba(200, 164, 90, 0.07);
+  --jade: #85ad95;
+  --success: var(--jade);
+  --success-soft: rgba(133, 173, 149, 0.13);
+  --warning: #d9a35f;
+  --warning-soft: rgba(217, 163, 95, 0.13);
+  --red: #d06b61;
+  --error: var(--red);
+  --error-soft: rgba(208, 107, 97, 0.13);
+  --info: #93a7c4;
+  --info-soft: rgba(147, 167, 196, 0.13);
+
+  /* ---- 间距阶梯(0.25rem 基进) ---- */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+
+  /* ---- 圆角阶梯 ---- */
+  --radius: 0.375rem;
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.875rem;
+  --radius-full: 999rem;
+
+  /* ---- 阴影阶梯 ---- */
+  --shadow: 0 1rem 2.625rem rgba(0, 0, 0, 0.28);
+  --shadow-sm: 0 0.0625rem 0.125rem rgba(0, 0, 0, 0.24);
+  --shadow-md: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 1rem 2.5rem rgba(0, 0, 0, 0.34);
+  --modal-backdrop: rgba(5, 6, 4, 0.78);
+
+  /* ---- 字号阶梯 ---- */
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.9375rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+
+  /* ---- shadcn 别名(只覆盖 Workshop 内的 @daoyuan/ui 组件呈现) ---- */
+  --background: var(--bg);
+  --foreground: var(--text);
+  --card: var(--panel);
+  --card-foreground: var(--text);
+  --popover-foreground: var(--text);
+  --primary: var(--gold);
+  --primary-foreground: #15110a;
+  --secondary: var(--panel-raised);
+  --secondary-foreground: var(--text);
+  --muted: rgba(242, 234, 216, 0.06);
+  --muted-foreground: var(--text-muted);
+  --accent: rgba(242, 234, 216, 0.08);
+  --accent-foreground: var(--text);
+  --destructive: var(--red);
+  --border: var(--line);
+  --input: rgba(242, 234, 216, 0.14);
+  --ring: rgba(228, 200, 120, 0.5);
+  --chart-1: var(--gold);
+  --chart-2: var(--jade);
+  --chart-3: #b8a6d9;
+  --chart-4: #c88964;
+  --chart-5: var(--red);
+  --sidebar: var(--panel);
+  --sidebar-foreground: var(--text);
+  --sidebar-primary: var(--gold);
+  --sidebar-primary-foreground: #15110a;
+  --sidebar-accent: rgba(242, 234, 216, 0.07);
+  --sidebar-accent-foreground: var(--text);
+  --sidebar-border: var(--line);
+  --sidebar-ring: var(--ring);
+
+  /* ---- Workshop 布局 ---- */
   --workshop-max: 76rem;
   --workshop-reading: 52rem;
   --workshop-gutter: clamp(1rem, 3vw, 2rem);
@@ -28,10 +144,11 @@ body {
   margin: 0;
   color: var(--text);
   background:
-    radial-gradient(circle at 12% -8%, rgba(200, 164, 90, 0.12), transparent 32rem),
-    radial-gradient(circle at 94% 22%, rgba(133, 173, 149, 0.08), transparent 34rem),
+    radial-gradient(circle at 50% -12%, rgba(200, 164, 90, 0.07), transparent 36rem),
     var(--bg);
   font-family: var(--font-sans);
+  font-size: var(--text-md);
+  line-height: 1.6;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
@@ -50,7 +167,7 @@ textarea {
 
 code,
 pre {
-  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-family: var(--font-mono);
 }
 
 ::selection {

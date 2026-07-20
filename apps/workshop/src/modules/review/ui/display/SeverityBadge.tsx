@@ -16,7 +16,7 @@ export function SeverityBadge({ severity }: SeverityBadgeProps) {
   const presentation = severityPresentation[severity];
   return (
     <Badge variant={presentation.variant}>
-      {presentation.label} · {severity}
+      {presentation.label}
     </Badge>
   );
 }

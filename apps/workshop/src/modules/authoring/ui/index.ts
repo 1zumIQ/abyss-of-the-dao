@@ -1,7 +1,5 @@
 'use client';
 
-import './authoring.css';
-
 export * from './create';
 export * from './dashboard';
 export * from './editor';

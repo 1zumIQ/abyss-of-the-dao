@@ -12,6 +12,7 @@ import {
   type PropsWithChildren,
 } from 'react';
 
+import { ConfirmDialog } from '../components/confirm-dialog';
 import {
   DraftMutationCoordinator,
   type DraftCoordinatorSnapshot,
@@ -28,7 +29,6 @@ import {
   draftNavigationFlushSectionIds,
   draftTraverseNavigationTarget,
   installWorkshopHistoryTracker,
-  navigationConfirmCopy,
   type DraftHistoryMarker,
 } from './navigation-guard';
 
@@ -73,6 +73,7 @@ function waitForCanceledNavigationToSettle(browser: Window): Promise<void> {
 type DraftEditorContextValue = Readonly<{
   coordinator: DraftMutationCoordinator;
   shouldDiscardOnUnmount: () => boolean;
+  discardAndReload: () => void;
 }>;
 
 const DraftEditorContext = createContext<DraftEditorContextValue | null>(null);
@@ -91,14 +92,45 @@ export function DraftEditorProvider({
   const discardOnUnmount = useRef(false);
   const bypassNavigationGuard = useRef(false);
   const navigationPending = useRef(false);
+  const [flushPendingNavigation, setFlushPendingNavigation] = useState(false);
+  const [conflictDialogOpen, setConflictDialogOpen] = useState(false);
+  const conflictDecision = useRef<((reload: boolean) => void) | null>(null);
   const shouldDiscardOnUnmount = useCallback(() => discardOnUnmount.current, []);
+  const discardAndReload = useCallback(() => {
+    // The author confirmed discarding local input; reload without the native
+    // beforeunload prompt and let the coordinator's blocked state reset fresh.
+    discardOnUnmount.current = true;
+    window.location.reload();
+  }, []);
+  // Conflict resolution is a page-level decision: the dialog stays open until
+  // the author picks, and every guarded entry point (link click, history
+  // traversal) awaits the same decision callback.
+  const requestConflictDecision = useCallback(() => new Promise<boolean>((resolve) => {
+    conflictDecision.current?.(false);
+    conflictDecision.current = resolve;
+    setConflictDialogOpen(true);
+  }), []);
+  const handleConflictDialogChange = useCallback((open: boolean) => {
+    setConflictDialogOpen(open);
+    if (!open) {
+      conflictDecision.current?.(false);
+      conflictDecision.current = null;
+    }
+  }, []);
+  const handleConflictConfirm = useCallback(() => {
+    conflictDecision.current?.(true);
+    conflictDecision.current = null;
+    discardAndReload();
+  }, [discardAndReload]);
   const contextValue = useMemo(() => ({
     coordinator,
     shouldDiscardOnUnmount,
-  }), [coordinator, shouldDiscardOnUnmount]);
+    discardAndReload,
+  }), [coordinator, discardAndReload, shouldDiscardOnUnmount]);
 
   useEffect(() => {
     const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (discardOnUnmount.current) return;
       if (!coordinator.shouldWarnBeforeUnload()) return;
       event.preventDefault();
       event.returnValue = '';
@@ -113,7 +145,11 @@ export function DraftEditorProvider({
       reason: 'dirty' | 'saving' | 'conflict',
     ): Promise<'continue' | 'discard' | null> => {
       if (reason === 'conflict') {
-        return window.confirm(navigationConfirmCopy(reason)) ? 'discard' : null;
+        // Conflict cannot be fixed by saving: the confirm dialog either reloads
+        // the page (handleConflictConfirm) or keeps the author in place, so the
+        // traversal itself is always abandoned here.
+        await requestConflictDecision();
+        return null;
       }
       try {
         const sectionIds = draftNavigationFlushSectionIds(coordinator.getSnapshot());
@@ -145,6 +181,7 @@ export function DraftEditorProvider({
         // makes Back, Forward, and history.go(n) equivalent and replayable.
         event.preventDefault();
         navigationPending.current = true;
+        if (reason !== 'conflict') setFlushPendingNavigation(true);
         void (async () => {
           const decision = await prepareTraversal(reason);
           if (!decision || !active) return;
@@ -164,6 +201,7 @@ export function DraftEditorProvider({
           }
         })().finally(() => {
           navigationPending.current = false;
+          setFlushPendingNavigation(false);
         });
       };
 
@@ -279,6 +317,7 @@ export function DraftEditorProvider({
 
       event.stopImmediatePropagation();
       navigationPending.current = true;
+      if (reason !== 'conflict') setFlushPendingNavigation(true);
       const origin = currentMarker!;
       const intendedDestination = destination!;
       const restored = new Promise<void>((resolve, reject) => {
@@ -306,6 +345,7 @@ export function DraftEditorProvider({
         if (discard) discardOnUnmount.current = false;
       }).finally(() => {
         navigationPending.current = false;
+        setFlushPendingNavigation(false);
       });
     };
 
@@ -318,11 +358,10 @@ export function DraftEditorProvider({
       restoring = null;
       replaying = null;
     };
-  }, [coordinator]);
+  }, [coordinator, requestConflictDecision]);
 
   useEffect(() => {
-    const replayNavigation = (anchor: HTMLAnchorElement, discard: boolean) => {
-      if (discard) discardOnUnmount.current = true;
+    const replayNavigation = (anchor: HTMLAnchorElement) => {
       bypassNavigationGuard.current = true;
       anchor.click();
       // A detached anchor does not pass through the document capture listener.
@@ -331,16 +370,18 @@ export function DraftEditorProvider({
 
     const saveThenReplay = async (anchor: HTMLAnchorElement) => {
       navigationPending.current = true;
+      setFlushPendingNavigation(true);
       try {
         const sectionIds = draftNavigationFlushSectionIds(coordinator.getSnapshot());
         for (const sectionId of sectionIds) await coordinator.flush(sectionId);
         if (draftNavigationBlockReason(coordinator.getSnapshot()) !== null) return;
         navigationPending.current = false;
-        replayNavigation(anchor, false);
+        replayNavigation(anchor);
       } catch {
         // The coordinator retains local values and owns the visible save/conflict message.
       } finally {
         navigationPending.current = false;
+        setFlushPendingNavigation(false);
       }
     };
 
@@ -388,8 +429,9 @@ export function DraftEditorProvider({
         void saveThenReplay(anchor);
         return;
       }
-      if (!window.confirm(navigationConfirmCopy(reason))) return;
-      replayNavigation(anchor, true);
+      // Conflict stays blocking (see DraftMutationCoordinator.#block); the only
+      // way forward is discarding local input and reloading the latest draft.
+      setConflictDialogOpen(true);
     };
     document.addEventListener('click', guardInternalNavigation, true);
     return () => document.removeEventListener('click', guardInternalNavigation, true);
@@ -398,6 +440,20 @@ export function DraftEditorProvider({
   return (
     <DraftEditorContext.Provider value={contextValue}>
       {children}
+      {flushPendingNavigation ? (
+        <p className="c-ed-nav-pending" role="status">
+          正在保存更改，完成后自动跳转…
+        </p>
+      ) : null}
+      <ConfirmDialog
+        open={conflictDialogOpen}
+        onOpenChange={handleConflictDialogChange}
+        title="版本冲突"
+        description="这份草稿已在其他地方被修改。重新载入将获取最新内容，当前未保存的更改会丢失。"
+        confirmLabel="重新载入"
+        destructive
+        onConfirm={handleConflictConfirm}
+      />
     </DraftEditorContext.Provider>
   );
 }
@@ -408,6 +464,15 @@ export function useDraftCoordinator(): DraftMutationCoordinator {
     throw new Error('useDraftCoordinator must be used within DraftEditorProvider');
   }
   return context.coordinator;
+}
+
+/** Discards local input and reloads the latest draft after a confirmed conflict. */
+export function useDraftDiscardAndReload(): () => void {
+  const context = useContext(DraftEditorContext);
+  if (!context) {
+    throw new Error('useDraftDiscardAndReload must be used within DraftEditorProvider');
+  }
+  return context.discardAndReload;
 }
 
 export function useDraftCoordinatorSnapshot(): DraftCoordinatorSnapshot {

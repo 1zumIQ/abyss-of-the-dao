@@ -14,21 +14,19 @@ export interface PackageCardProps {
 
 export function PackageCard({ item }: PackageCardProps) {
   return (
-    <article className="c-package-card">
-      <div className="c-package-card__meta">
+    <article className="c-pub-card">
+      <div className="c-pub-card__meta">
         <PackageTypeBadge type={item.type} />
-        <span>v{item.latestRelease.version}</span>
+        <span className="c-pub-card__version">v{item.latestRelease.version}</span>
       </div>
-      <div className="c-package-card__body">
-        <h2>
-          <Link href={packagePageRoute(item.packageId)}>
-            {item.latestRelease.displayName}
-          </Link>
-        </h2>
-        <p>{item.latestRelease.summary}</p>
-      </div>
-      <code className="c-package-card__id">{item.packageId}</code>
-      <footer className="c-package-card__footer">
+      <h2 className="c-pub-card__title">
+        <Link href={packagePageRoute(item.packageId)}>
+          {item.latestRelease.displayName}
+        </Link>
+      </h2>
+      <p className="c-pub-card__summary">{item.latestRelease.summary}</p>
+      <code className="c-pub-card__id c-truncate">{item.packageId}</code>
+      <footer className="c-pub-card__footer">
         <PublisherIdentity publisher={item.publisher} />
         <time dateTime={item.latestRelease.publishedAt}>
           {formatPublishedDate(item.latestRelease.publishedAt)}

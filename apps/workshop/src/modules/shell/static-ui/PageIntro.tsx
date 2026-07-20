@@ -14,13 +14,13 @@ export function PageIntro({
   actions,
 }: PageIntroProps) {
   return (
-    <header className="c-page-intro">
-      <div className="c-page-intro__copy">
-        {eyebrow ? <p className="c-page-intro__eyebrow">{eyebrow}</p> : null}
-        <h1>{title}</h1>
-        <p>{description}</p>
+    <header className="c-page-head">
+      <div className="c-page-head__copy">
+        {eyebrow ? <p className="c-section-label">{eyebrow}</p> : null}
+        <h1 className="c-page-head__title">{title}</h1>
+        <p className="c-page-head__description">{description}</p>
       </div>
-      {actions ? <div className="c-page-intro__actions">{actions}</div> : null}
+      {actions ? <div className="c-page-head__actions">{actions}</div> : null}
     </header>
   );
 }

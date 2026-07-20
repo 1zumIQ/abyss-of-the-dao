@@ -21,39 +21,40 @@ export function ReleaseReadmeSection({
   readme,
 }: Readonly<{ readme: PublicReleaseReadmeV1 }>) {
   return (
-    <section className="c-release-section" aria-labelledby="release-readme-title">
-      <div className="c-section-heading">
-        <div>
-          <p>Package notes</p>
-          <h2 id="release-readme-title">版本说明</h2>
-        </div>
+    <section className="c-panel" aria-labelledby="release-readme-title">
+      <div className="c-panel__head">
+        <h2 className="c-panel__title" id="release-readme-title">版本说明</h2>
       </div>
-      {readme.preview === null ? (
-        <p className="c-release-section__empty">作者没有为这个版本提供 README。</p>
-      ) : (
-        <>
-          {readme.preview.length > 0 ? (
-            <SafeReadme
-              source={readme.preview}
-              allowedImageUrls={readme.allowedImageUrls}
-            />
-          ) : null}
-          {readme.previewTruncated ? (
-            <p className="c-release-section__empty">
-              README 较长，页面仅展示安全的块级预览。{' '}
-              <a href={readme.rawUrl} target="_blank" rel="noopener noreferrer">
-                查看完整 Markdown 原文
-              </a>
-            </p>
-          ) : (
-            <p>
-              <a href={readme.rawUrl} target="_blank" rel="noopener noreferrer">
-                查看 Markdown 原文
-              </a>
-            </p>
-          )}
-        </>
-      )}
+      <div className="c-panel__body l-stack">
+        {readme.preview === null ? (
+          <div className="c-empty c-pub-empty">
+            <p className="c-empty__description">作者没有为这个版本提供说明。</p>
+          </div>
+        ) : (
+          <>
+            {readme.preview.length > 0 ? (
+              <SafeReadme
+                source={readme.preview}
+                allowedImageUrls={readme.allowedImageUrls}
+              />
+            ) : null}
+            {readme.previewTruncated ? (
+              <p className="c-pub-note">
+                README 较长，页面仅展示安全的块级预览。{' '}
+                <a href={readme.rawUrl} target="_blank" rel="noopener noreferrer">
+                  查看完整 Markdown 原文
+                </a>
+              </p>
+            ) : (
+              <p className="c-pub-note">
+                <a href={readme.rawUrl} target="_blank" rel="noopener noreferrer">
+                  查看 Markdown 原文
+                </a>
+              </p>
+            )}
+          </>
+        )}
+      </div>
     </section>
   );
 }
@@ -64,7 +65,7 @@ export function ReleaseEntriesSection({
   const entries = projection.entries.slice(0, MAX_RENDERED_RELEASE_ENTRIES);
   const truncated = entries.length < projection.entries.length;
   return (
-    <details className="c-release-inventory">
+    <details className="c-pub-inventory">
       <summary>查看条目清单预览</summary>
       <ol>
         {entries.map((entry) => (
@@ -99,7 +100,7 @@ export function ReleaseAssetsSection({
   const assets = projection.assets.slice(0, MAX_RENDERED_RELEASE_ASSETS);
   const truncated = assets.length < projection.assets.length;
   return (
-    <details className="c-release-inventory">
+    <details className="c-pub-inventory">
       <summary>查看图片资源清单预览</summary>
       <ul>
         {assets.map((asset) => (
@@ -132,19 +133,21 @@ export function ReleaseRelationsSection({
 }: Readonly<{ projection: PublicReleaseRelationsV1 }>) {
   return (
     <>
-      <div className="c-relation-columns">
-        <div>
+      <div className="c-pub-relations">
+        <section>
           <h3>必需依赖</h3>
-          <dl>
-            {projection.dependencies.map(({ targetId, range }) => (
-              <div key={targetId}>
-                <dt><code>{targetId}</code></dt>
-                <dd><code>{range}</code></dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-        <div>
+          {projection.dependencies.length > 0 ? (
+            <dl>
+              {projection.dependencies.map(({ targetId, range }) => (
+                <div key={targetId}>
+                  <dt><code>{targetId}</code></dt>
+                  <dd><code>{range}</code></dd>
+                </div>
+              ))}
+            </dl>
+          ) : <p>预览中没有必需依赖。</p>}
+        </section>
+        <section>
           <h3>冲突内容</h3>
           {projection.conflicts.length > 0 ? (
             <dl>
@@ -156,10 +159,10 @@ export function ReleaseRelationsSection({
               ))}
             </dl>
           ) : <p>预览中没有冲突声明。</p>}
-        </div>
+        </section>
       </div>
       {projection.truncated ? (
-        <p className="c-release-section__empty">
+        <p className="c-pub-note">
           关系较多，页面只展示有界预览。完整签名关系位于{' '}
           <a href={projection.completeArtifactUrl}>发布物</a>中。
         </p>

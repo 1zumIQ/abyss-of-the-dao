@@ -79,7 +79,8 @@ export default async function PublisherAdministrationDetailPage({
 
   return (
     <AdministrationPage
-      lead="所有状态和角色变更都重新校验当前管理员权限，并绑定页面读取到的安全修订。"
+      lead="所有状态和角色变更都会重新校验当前管理员权限，并核对页面读取到的状态版本号。"
+      section="publishers"
       title="发布者详情"
     >
       <PublisherDetail {...data} nextHrefs={nextHrefs} />
