@@ -16,6 +16,7 @@ import {
   WorkshopPreviewWorkerActionError,
   WorkshopPreviewWorkerProtocolError,
   type WorkshopPreviewLifecycleTarget,
+  type WorkshopPreviewRegistrySnapshotSourceV1,
   type WorkshopPreviewWorkerLike,
 } from './workshop-preview-session';
 
@@ -147,7 +148,11 @@ function createSessionOptions(fake: ReturnType<typeof createFakeWorker>) {
     options: {
       workerFactory: () => fake.worker,
       registryBytes: {
-        loadForWorker: async () => ({ descriptorBytes, indexBytes }),
+        loadForWorker: async () => ({
+          source: 'current' as const,
+          descriptorBytes,
+          indexBytes,
+        }),
       },
       registryResources: {
         fetchReleaseDocuments: async () => [],
@@ -226,6 +231,95 @@ describe('Workshop preview client session', () => {
       await expect(session.start()).rejects.toBeInstanceOf(
         WorkshopPreviewSessionTerminatedError,
       );
+    }
+  });
+
+  it.each([
+    'current',
+    'last-known-good',
+  ] satisfies WorkshopPreviewRegistrySnapshotSourceV1[])(
+    'publishes the %s Registry source only after bootstrap commits',
+    async (source) => {
+      const fake = createFakeWorker();
+      const fixture = createSessionOptions(fake);
+      const session = new WorkshopPreviewSession({
+        ...fixture.options,
+        lifecycleTarget: null,
+        registryBytes: {
+          loadForWorker: async () => ({
+            source,
+            descriptorBytes: fixture.descriptorBytes,
+            indexBytes: fixture.indexBytes,
+          }),
+        },
+      });
+      const observedSources:
+        Array<WorkshopPreviewRegistrySnapshotSourceV1 | null> = [];
+      const unsubscribe = session.subscribe(() => {
+        observedSources.push(session.getRegistrySnapshotSource());
+      });
+
+      const start = session.start();
+      await nextMicrotask();
+      expect(session.getRegistrySnapshotSource()).toBeNull();
+      const bootstrap = fake.requests[0]!;
+      expect(bootstrap).not.toHaveProperty('source');
+      expect(bootstrap).not.toHaveProperty('locator');
+
+      fake.emit(responseFor(bootstrap));
+      await expect(start).resolves.toEqual(expect.any(Object));
+      expect(session.getRegistrySnapshotSource()).toBe(source);
+      expect(observedSources.at(-1)).toBe(source);
+
+      session.dispose();
+      expect(session.getRegistrySnapshotSource()).toBeNull();
+      expect(observedSources.at(-1)).toBeNull();
+      unsubscribe();
+    },
+  );
+
+  it('does not publish a Registry source for failed or stale bootstrap actions', async () => {
+    for (const outcome of ['error', 'stale'] as const) {
+      const fake = createFakeWorker();
+      const fixture = createSessionOptions(fake);
+      const session = new WorkshopPreviewSession({
+        ...fixture.options,
+        lifecycleTarget: null,
+        registryBytes: {
+          loadForWorker: async () => ({
+            source: 'last-known-good',
+            descriptorBytes: fixture.descriptorBytes,
+            indexBytes: fixture.indexBytes,
+          }),
+        },
+      });
+      const start = session.start();
+      await nextMicrotask();
+      const bootstrap = fake.requests[0]!;
+      fake.emit(outcome === 'error'
+        ? {
+          kind: 'error',
+          sessionRevision: bootstrap.sessionRevision,
+          actionId: bootstrap.actionId,
+          code: 'REGISTRY_INVALID',
+        }
+        : {
+          kind: 'stale',
+          sessionRevision: bootstrap.sessionRevision,
+          actionId: bootstrap.actionId,
+        });
+
+      if (outcome === 'error') {
+        await expect(start).rejects.toBeInstanceOf(
+          WorkshopPreviewWorkerActionError,
+        );
+      } else {
+        await expect(start).rejects.toBeInstanceOf(
+          WorkshopPreviewActionSupersededError,
+        );
+      }
+      expect(session.getRegistrySnapshotSource()).toBeNull();
+      session.dispose();
     }
   });
 
@@ -438,13 +532,13 @@ describe('Workshop preview client session', () => {
   it('aborts the shared resource signal when a ReleaseDocument fetch fails', async () => {
     const fake = createFakeWorker();
     const fixture = createSessionOptions(fake);
-    let observedSignal: AbortSignal | null = null;
+    const observedSignals: AbortSignal[] = [];
     const session = new WorkshopPreviewSession({
       ...fixture.options,
       lifecycleTarget: null,
       registryResources: {
         fetchReleaseDocuments: async (_resources, { signal }) => {
-          observedSignal = signal;
+          observedSignals.push(signal);
           throw new Error('one resource failed');
         },
       },
@@ -474,7 +568,7 @@ describe('Workshop preview client session', () => {
     await expect(hydrate).rejects.toBeInstanceOf(
       WorkshopPreviewWorkerActionError,
     );
-    expect(observedSignal?.aborted).toBe(true);
+    expect(observedSignals[0]?.aborted).toBe(true);
     expect(session.getSnapshot().analysis.reason).toBe('check-incomplete');
   });
 

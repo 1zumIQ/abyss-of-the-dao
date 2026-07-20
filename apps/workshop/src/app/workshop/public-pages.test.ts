@@ -1,9 +1,13 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 function routeSource(relativePath: string): string {
   return readFileSync(fileURLToPath(new URL(relativePath, import.meta.url)), 'utf8');
+}
+
+function routeExists(relativePath: string): boolean {
+  return existsSync(fileURLToPath(new URL(relativePath, import.meta.url)));
 }
 
 describe('Workshop public page delivery', () => {
@@ -16,10 +20,10 @@ describe('Workshop public page delivery', () => {
 
   it('uses direct server composition instead of fetching its own Registry APIs', () => {
     const sources = [
-      routeSource('./page.tsx'),
-      routeSource('./packages/[packageId]/page.tsx'),
-      routeSource('./packages/[packageId]/releases/[version]/page.tsx'),
-      routeSource('./publishers/[publisherId]/page.tsx'),
+      routeSource('./(consumer)/page.tsx'),
+      routeSource('./(consumer)/packages/[packageId]/page.tsx'),
+      routeSource('./(consumer)/packages/[packageId]/releases/[version]/page.tsx'),
+      routeSource('./(consumer)/publishers/[publisherId]/page.tsx'),
     ];
     for (const source of sources) {
       expect(source).toContain('public-registry');
@@ -52,9 +56,9 @@ describe('Workshop public page delivery', () => {
       '../../modules/registry/server-ui/PackageWithoutInstallableReleaseView.tsx',
     );
     const history = routeSource('../../modules/registry/ui/ReleaseHistory.tsx');
-    const packagePage = routeSource('./packages/[packageId]/page.tsx');
+    const packagePage = routeSource('./(consumer)/packages/[packageId]/page.tsx');
     const exactPage = routeSource(
-      './packages/[packageId]/releases/[version]/page.tsx',
+      './(consumer)/packages/[packageId]/releases/[version]/page.tsx',
     );
 
     expect(releaseView).toContain("release.availability === 'available'");
@@ -82,15 +86,15 @@ describe('Workshop public page delivery', () => {
   });
 
   it('keeps public details and exact historical releases on separate routes', () => {
-    expect(routeSource('./packages/[packageId]/page.tsx'))
+    expect(routeSource('./(consumer)/packages/[packageId]/page.tsx'))
       .toContain('loadLatestPublicPackage');
-    expect(routeSource('./packages/[packageId]/releases/[version]/page.tsx'))
+    expect(routeSource('./(consumer)/packages/[packageId]/releases/[version]/page.tsx'))
       .toContain('loadExactPublicPackageRelease');
   });
 
   it('drops marketing hero copy and English eyebrows from public pages', () => {
     const sources = [
-      routeSource('./page.tsx'),
+      routeSource('./(consumer)/page.tsx'),
       routeSource('./not-found.tsx'),
       routeSource('./error.tsx'),
       routeSource('../../modules/registry/server-ui/PackageReleaseView.tsx'),
@@ -124,7 +128,7 @@ describe('Workshop public page delivery', () => {
 
   it('keeps public pages off the legacy .c-registry-* classes', () => {
     const sources = [
-      routeSource('./page.tsx'),
+      routeSource('./(consumer)/page.tsx'),
       routeSource('./loading.tsx'),
       routeSource('../../modules/registry/ui/registry.css'),
       routeSource('../../modules/registry/ui/DirectoryFilters.tsx'),
@@ -148,6 +152,98 @@ describe('Workshop public page delivery', () => {
       expect(source).not.toContain('c-release-section');
       expect(source).not.toContain('c-safe-readme');
       expect(source).not.toContain('c-workshop-loading');
+    }
+  });
+
+  it('owns one anonymous preview session only inside consumer routes', () => {
+    const consumerLayout = routeSource('./(consumer)/layout.tsx');
+    expect(consumerLayout).toContain('WorkshopPreviewProvider');
+
+    for (const nonConsumerLayout of [
+      './layout.tsx',
+      './admin/layout.tsx',
+      './create/layout.tsx',
+      './dashboard/layout.tsx',
+      './drafts/layout.tsx',
+      './review/layout.tsx',
+    ]) {
+      expect(routeSource(nonConsumerLayout)).not.toContain(
+        'WorkshopPreviewProvider',
+      );
+    }
+
+    for (const oldOwner of [
+      './page.tsx',
+      './packages/[packageId]/page.tsx',
+      './packages/[packageId]/releases/[version]/page.tsx',
+      './publishers/[publisherId]/page.tsx',
+      './configurations/page.tsx',
+      './configurations/[configurationId]/page.tsx',
+    ]) {
+      expect(routeExists(oldOwner)).toBe(false);
+    }
+    for (const consumerOwner of [
+      './(consumer)/page.tsx',
+      './(consumer)/packages/[packageId]/page.tsx',
+      './(consumer)/packages/[packageId]/releases/[version]/page.tsx',
+      './(consumer)/publishers/[publisherId]/page.tsx',
+      './(consumer)/configurations/page.tsx',
+      './(consumer)/configurations/[configurationId]/page.tsx',
+    ]) {
+      expect(routeExists(consumerOwner)).toBe(true);
+    }
+  });
+
+  it('keeps preview transport details behind the bounded session context', () => {
+    const provider = routeSource(
+      '../../modules/local-preview/ui/session/WorkshopPreviewProvider.tsx',
+    );
+    const wiring = routeSource(
+      '../../modules/local-preview/ui/session/create-workshop-preview-session.ts',
+    );
+
+    expect(provider).toContain('useSyncExternalStore');
+    expect(provider).not.toContain('WorkshopRegistrySnapshotHandle');
+    expect(provider).not.toContain('descriptorBytes');
+    expect(provider).not.toContain('indexBytes');
+    expect(wiring).toContain(
+      "new URL('../../worker/workshop-preview.worker.ts', import.meta.url)",
+    );
+    expect(wiring).toContain(
+      "'workshop-static/registry/v1/current.json'",
+    );
+    expect(wiring).toContain('handle.copyDescriptorBytes()');
+    expect(wiring).toContain('handle.copyIndexBytes()');
+    expect(wiring).not.toContain('credentials:');
+  });
+
+  it('serves configurations as one anonymous generation-independent local shell', () => {
+    const page = routeSource('./(consumer)/configurations/page.tsx');
+    const workspace = routeSource(
+      './(consumer)/configurations/LocalPreviewWorkspace.tsx',
+    );
+    const legacyDetail = routeSource(
+      './(consumer)/configurations/[configurationId]/page.tsx',
+    );
+
+    expect(page).toContain('LocalPreviewWorkspace');
+    expect(page).not.toContain('force-dynamic');
+    expect(page).not.toContain('searchParams');
+    expect(workspace).toContain('useWorkshopPreview');
+    expect(workspace).toContain('actions.importCardFile(file)');
+    expect(workspace).toContain("registrySnapshotSource === 'last-known-good'");
+    expect(workspace).not.toContain('fetch(');
+    expect(workspace).not.toContain('localStorage');
+    expect(workspace).not.toContain('sessionStorage');
+    expect(legacyDetail).toContain("redirect('/workshop/configurations')");
+
+    for (const source of [page, workspace, legacyDetail]) {
+      expect(source).not.toContain('@/modules/configuration');
+      expect(source).not.toContain('configuration-page');
+      expect(source).not.toContain('loadWorkshopConfiguration');
+      expect(source).not.toContain('/api/auth/discord');
+      expect(source).not.toContain('ConfigurationCreateForm');
+      expect(source).not.toContain('ConfigurationEditor');
     }
   });
 });

@@ -1,0 +1,264 @@
+/** @vitest-environment jsdom */
+
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+
+import {
+  WorkshopPreviewSession,
+  type WorkshopPreviewRegistrySnapshotSourceV1,
+  type WorkshopPreviewWorkerLike,
+} from '@/modules/local-preview/client';
+import {
+  decodeWorkshopPreviewWorkerRequest,
+  encodeWorkshopPreviewWorkerResponse,
+  workshopPreviewWorkerViewStateSchemaV1,
+  type WorkshopPreviewWorkerResponseV1,
+} from '@/modules/local-preview/worker';
+import {
+  WorkshopPreviewSessionBoundary,
+  useWorkshopPreview,
+} from './WorkshopPreviewProvider';
+import {
+  createWorkshopPreviewRegistryBytesPort,
+  resolveWorkshopRegistryCurrentUrl,
+} from './create-workshop-preview-session';
+
+const READY_STATE = workshopPreviewWorkerViewStateSchemaV1.parse({
+  analysis: {
+    status: 'no-verdict',
+    verdict: null,
+    reason: 'pending-card-context',
+  },
+  readOnly: false,
+  card: null,
+  installedReleases: [],
+  packageIntents: [],
+  locks: 0,
+  exclusions: 0,
+  undoDepth: 0,
+  closure: null,
+  transition: null,
+});
+
+type MessageListener = (event: MessageEvent<unknown>) => void;
+type ErrorListener = (event: Event) => void;
+
+function createRespondingWorker() {
+  const messageListeners = new Set<MessageListener>();
+  const errorListeners = new Set<ErrorListener>();
+  const messageErrorListeners = new Set<MessageListener>();
+  const requests: string[] = [];
+  const terminate = vi.fn();
+
+  const worker: WorkshopPreviewWorkerLike = {
+    addEventListener(type, listener) {
+      if (type === 'message') messageListeners.add(listener as MessageListener);
+      else if (type === 'messageerror') {
+        messageErrorListeners.add(listener as MessageListener);
+      } else {
+        errorListeners.add(listener as ErrorListener);
+      }
+    },
+    removeEventListener(type, listener) {
+      if (type === 'message') messageListeners.delete(listener as MessageListener);
+      else if (type === 'messageerror') {
+        messageErrorListeners.delete(listener as MessageListener);
+      } else {
+        errorListeners.delete(listener as ErrorListener);
+      }
+    },
+    postMessage(message) {
+      const request = decodeWorkshopPreviewWorkerRequest(message);
+      requests.push(request.kind);
+      const response: WorkshopPreviewWorkerResponseV1 = {
+        kind: 'state',
+        sessionRevision: request.sessionRevision,
+        actionId: request.actionId,
+        state: READY_STATE,
+      };
+      queueMicrotask(() => {
+        const event = new MessageEvent('message', {
+          data: encodeWorkshopPreviewWorkerResponse(response),
+        });
+        for (const listener of messageListeners) listener(event);
+      });
+    },
+    terminate,
+  };
+
+  return { requests, terminate, worker };
+}
+
+function PreviewProbe({ location }: Readonly<{ location: string }>) {
+  const preview = useWorkshopPreview();
+  return (
+    <div>
+      <output data-testid="location">{location}</output>
+      <output data-testid="reason">{preview.state.analysis.reason}</output>
+      <output data-testid="registry-source">
+        {preview.registrySnapshotSource ?? 'none'}
+      </output>
+      {preview.error ? <p role="alert">{preview.error.message}</p> : null}
+    </div>
+  );
+}
+
+describe('Workshop preview React session boundary', () => {
+  it('survives StrictMode replay and child navigation, then ends on unmount', async () => {
+    const fakeWorker = createRespondingWorker();
+    const registryLoad = vi.fn(async () => ({
+      source: 'current' as const,
+      descriptorBytes: new Uint8Array([1]),
+      indexBytes: new Uint8Array([2]),
+    }));
+    const workerFactory = vi.fn(() => fakeWorker.worker);
+    const createSession = vi.fn(() => new WorkshopPreviewSession({
+      workerFactory,
+      registryBytes: { loadForWorker: registryLoad },
+      registryResources: { fetchReleaseDocuments: async () => [] },
+      lifecycleTarget: null,
+      createActionId: () => 'provider_bootstrap',
+    }));
+
+    const view = render(
+      <StrictMode>
+        <WorkshopPreviewSessionBoundary createSession={createSession}>
+          <PreviewProbe location="directory" />
+        </WorkshopPreviewSessionBoundary>
+      </StrictMode>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('reason')).toHaveTextContent(
+        'pending-card-context',
+      );
+    });
+    expect(createSession).toHaveBeenCalledTimes(1);
+    expect(workerFactory).toHaveBeenCalledTimes(1);
+    expect(registryLoad).toHaveBeenCalledTimes(1);
+    expect(fakeWorker.requests).toEqual(['bootstrap-registry']);
+    expect(screen.getByTestId('registry-source')).toHaveTextContent('current');
+    expect(fakeWorker.terminate).not.toHaveBeenCalled();
+
+    view.rerender(
+      <StrictMode>
+        <WorkshopPreviewSessionBoundary createSession={createSession}>
+          <PreviewProbe location="package" />
+        </WorkshopPreviewSessionBoundary>
+      </StrictMode>,
+    );
+    expect(screen.getByTestId('location')).toHaveTextContent('package');
+    expect(createSession).toHaveBeenCalledTimes(1);
+    expect(fakeWorker.terminate).not.toHaveBeenCalled();
+
+    view.unmount();
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(fakeWorker.terminate).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    'current',
+    'last-known-good',
+  ] satisfies WorkshopPreviewRegistrySnapshotSourceV1[])(
+    'exposes the accepted %s source without public snapshot payloads',
+    async (source) => {
+      const fakeWorker = createRespondingWorker();
+      const createSession = () => new WorkshopPreviewSession({
+        workerFactory: () => fakeWorker.worker,
+        registryBytes: {
+          loadForWorker: async () => ({
+            source,
+            descriptorBytes: new Uint8Array([11]),
+            indexBytes: new Uint8Array([22]),
+          }),
+        },
+        registryResources: { fetchReleaseDocuments: async () => [] },
+        lifecycleTarget: null,
+        createActionId: () => `provider_${source}`,
+      });
+
+      render(
+        <WorkshopPreviewSessionBoundary createSession={createSession}>
+          <PreviewProbe location="directory" />
+        </WorkshopPreviewSessionBoundary>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('registry-source')).toHaveTextContent(source);
+      });
+      expect(document.body).not.toHaveTextContent('descriptorBytes');
+      expect(document.body).not.toHaveTextContent('indexBytes');
+      expect(document.body).not.toHaveTextContent('locator');
+    },
+  );
+
+  it('maps unknown asynchronous details to one privacy-safe error', async () => {
+    const privateDetail = 'signed-url-and-private-card-text-must-not-leak';
+    const fakeWorker = createRespondingWorker();
+    const createSession = () => new WorkshopPreviewSession({
+      workerFactory: () => fakeWorker.worker,
+      registryBytes: {
+        loadForWorker: async () => {
+          throw new Error(privateDetail);
+        },
+      },
+      registryResources: { fetchReleaseDocuments: async () => [] },
+      lifecycleTarget: null,
+    });
+
+    render(
+      <WorkshopPreviewSessionBoundary createSession={createSession}>
+        <PreviewProbe location="directory" />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        '暂时无法读取可验证的公开内容',
+      );
+    });
+    expect(document.body).not.toHaveTextContent(privateDetail);
+  });
+
+  it('derives the strict stable pointer from the build content base only', () => {
+    expect(resolveWorkshopRegistryCurrentUrl('https://content.example/')).toBe(
+      'https://content.example/workshop-static/registry/v1/current.json',
+    );
+    expect(() => resolveWorkshopRegistryCurrentUrl(
+      'https://content.example/nested/',
+    )).toThrow('Workshop Registry current URL is invalid');
+    expect(() => resolveWorkshopRegistryCurrentUrl(
+      'http://content.example/',
+    )).toThrow('Workshop Registry current URL is invalid');
+  });
+
+  it.each([
+    'current',
+    'last-known-good',
+  ] satisfies WorkshopPreviewRegistrySnapshotSourceV1[])(
+    'keeps the %s source attached while copying accepted snapshot bytes',
+    async (source) => {
+      const descriptorBytes = new Uint8Array([1, 2]);
+      const indexBytes = new Uint8Array([3, 4]);
+      const port = createWorkshopPreviewRegistryBytesPort(() => ({
+        load: async () => ({
+          source,
+          handle: {
+            copyDescriptorBytes: () => Uint8Array.from(descriptorBytes),
+            copyIndexBytes: () => Uint8Array.from(indexBytes),
+          },
+        }),
+      }));
+
+      await expect(port.loadForWorker()).resolves.toEqual({
+        source,
+        descriptorBytes,
+        indexBytes,
+      });
+    },
+  );
+});

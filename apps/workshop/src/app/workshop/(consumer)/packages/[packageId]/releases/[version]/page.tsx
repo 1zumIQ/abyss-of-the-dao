@@ -8,14 +8,14 @@ import { PackageReleaseView } from '@/modules/registry/server-ui';
 import {
   isPublicRegistryNotFound,
   loadExactPublicPackageRelease,
-} from '../../../../_lib/public-registry';
-import { createWorkshopPageMetadata } from '../../../../_lib/workshop-metadata';
+} from '../../../../../_lib/public-registry';
+import { createWorkshopPageMetadata } from '../../../../../_lib/workshop-metadata';
 import {
   PublicReleaseAssetsSection,
   PublicReleaseEntriesSection,
   PublicReleaseReadmeSection,
   PublicReleaseRelationsSection,
-} from '../../../../_components/PublicReleaseSections';
+} from '../../../../../_components/PublicReleaseSections';
 
 interface ExactReleasePageProps {
   params: Promise<{ packageId: string; version: string }>;
