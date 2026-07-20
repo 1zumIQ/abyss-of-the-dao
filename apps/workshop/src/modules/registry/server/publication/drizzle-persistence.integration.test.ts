@@ -28,6 +28,8 @@ const ids = {
   request1: '019b1022-8a8e-7a86-96e8-3d458ac38110',
   request2: '019b1022-8a8e-7a86-96e8-3d458ac38111',
   request3: '019b1022-8a8e-7a86-96e8-3d458ac38112',
+  request4: '019b1022-8a8e-7a86-96e8-3d458ac38113',
+  request5: '019b1022-8a8e-7a86-96e8-3d458ac38114',
   document1: '019b1022-8a8e-7a86-96e8-3d458ac38120',
   index1: '019b1022-8a8e-7a86-96e8-3d458ac38121',
   index2: '019b1022-8a8e-7a86-96e8-3d458ac38122',
@@ -36,6 +38,8 @@ const ids = {
   claim1: '019b1022-8a8e-7a86-96e8-3d458ac38130',
   claim2: '019b1022-8a8e-7a86-96e8-3d458ac38131',
   claim3: '019b1022-8a8e-7a86-96e8-3d458ac38132',
+  relationAlpha: '019b1022-8a8e-7a86-96e8-3d458ac38140',
+  relationBeta: '019b1022-8a8e-7a86-96e8-3d458ac38141',
 } as const;
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
@@ -44,53 +48,69 @@ const version = '1.0.0';
 const indexSha256 = 'a'.repeat(64);
 const releaseDocumentSha256 = 'b'.repeat(64);
 const artifactSha256 = 'c'.repeat(64);
-
-const releaseSource = registrySnapshotPublicationSourceCodec.encode({
-  kind: 'release_published',
-  releasePublicationId: ids.publication,
-  plannedReleaseId: ids.plannedRelease,
-  package: {
-    packageRecordId: ids.packageRecord,
-    packageId,
-    type: 'mod',
-    publisher: {
-      publisherId,
-      currentDisplayName: 'Registry Adapter',
-      currentAvatarUrl: null,
-    },
-  },
-  release: {
-    version,
-    availability: 'available',
-    displayName: 'Registry Adapter',
-    summary: 'An exact Registry publication persistence fixture.',
-    publishedAt: '2026-07-20T00:00:00.000Z',
-    counts: {
-      dependencies: 1,
-      conflicts: 0,
-      worldbookEntries: 1,
-      characterEntries: 0,
-      regexEntries: 0,
-      styles: 0,
-      assets: 0,
-    },
-    dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
-    conflicts: {},
-    releaseDocument: {
-      pathname:
-        `packages/${ids.packageRecord}/releases/${version}/release-document.json`,
-      sha256: releaseDocumentSha256,
-      byteLength: 256,
-      mediaType: 'application/json',
-    },
-    artifact: {
-      pathname: `packages/${ids.packageRecord}/releases/${version}/artifact.dymod`,
-      sha256: artifactSha256,
-      byteLength: 1_024,
-      mediaType: 'application/vnd.daoyuan.dymod+zip',
-    },
-  },
+const relationAlphaId = 'dlc:daoyuan.registry_alpha';
+const relationBetaId = 'dlc:daoyuan.registry_beta';
+const publicationFailure = registryPublicationFailureCodec.encode({
+  code: 'INDEX_WRITE_FAILED',
+  phase: 'publish_objects',
+  retryable: true,
 });
+
+function releasePublishedSource(
+  dependencies: Readonly<Record<string, string>> = {
+    'daoyuan.core': '>=5.2.0 <6.0.0',
+  },
+  conflicts: Readonly<Record<string, string>> = {},
+) {
+  return registrySnapshotPublicationSourceCodec.encode({
+    kind: 'release_published',
+    releasePublicationId: ids.publication,
+    plannedReleaseId: ids.plannedRelease,
+    package: {
+      packageRecordId: ids.packageRecord,
+      packageId,
+      type: 'mod',
+      publisher: {
+        publisherId,
+        currentDisplayName: 'Registry Adapter',
+        currentAvatarUrl: null,
+      },
+    },
+    release: {
+      version,
+      availability: 'available',
+      displayName: 'Registry Adapter',
+      summary: 'An exact Registry publication persistence fixture.',
+      publishedAt: '2026-07-20T00:00:00.000Z',
+      counts: {
+        dependencies: Object.keys(dependencies).length,
+        conflicts: Object.keys(conflicts).length,
+        worldbookEntries: 1,
+        characterEntries: 0,
+        regexEntries: 0,
+        styles: 0,
+        assets: 0,
+      },
+      dependencies,
+      conflicts,
+      releaseDocument: {
+        pathname:
+          `packages/${ids.packageRecord}/releases/${version}/release-document.json`,
+        sha256: releaseDocumentSha256,
+        byteLength: 256,
+        mediaType: 'application/json',
+      },
+      artifact: {
+        pathname: `packages/${ids.packageRecord}/releases/${version}/artifact.dymod`,
+        sha256: artifactSha256,
+        byteLength: 1_024,
+        mediaType: 'application/vnd.daoyuan.dymod+zip',
+      },
+    },
+  });
+}
+
+const releaseSource = releasePublishedSource();
 
 function cardManifestSource(tag = 'default') {
   return registrySnapshotPublicationSourceCodec.encode({
@@ -170,6 +190,65 @@ async function seedReleasePublication(): Promise<void> {
         '${'6'.repeat(64)}'
       );
     `);
+  } finally {
+    await testDatabase.database.exec('set session_replication_role = origin');
+  }
+}
+
+async function seedRelationPackages(): Promise<void> {
+  await testDatabase.database.query(`
+    insert into workshop_packages (
+      package_record_id, type, slug, created_by_profile_id, first_published_at
+    ) values
+      ($1, 'dlc', 'registry_alpha', $3, statement_timestamp() - interval '1 day'),
+      ($2, 'dlc', 'registry_beta', $3, statement_timestamp() - interval '1 day')
+  `, [ids.relationAlpha, ids.relationBeta, ids.profile]);
+}
+
+function releaseRequestInput(
+  requestId: string,
+  releaseDocumentObjectId: string,
+  idempotencyKey: string,
+  sourceEnvelope: unknown = releaseSource,
+  relatedPackageRecords?: Readonly<Record<string, string>>,
+) {
+  return {
+    requestId,
+    environment: 'preview' as const,
+    trustDomain: 'preview' as const,
+    idempotencyKey,
+    sourceChangedAt: '2026-07-20T00:00:00.000Z',
+    sourceEnvelope,
+    packageRecordId: ids.packageRecord,
+    relatedPackageRecords,
+    releaseDocumentObjectId,
+  };
+}
+
+async function readWithdrawalReservation() {
+  return inTransaction((transaction) => (
+    persistence.lockPackageWithdrawalReservation(transaction, ids.packageRecord)
+  ));
+}
+
+async function setCorePublicationStatus(status: 'failed' | 'succeeded'): Promise<void> {
+  await testDatabase.database.exec('set session_replication_role = replica');
+  try {
+    if (status === 'failed') {
+      await testDatabase.database.query(`
+        update workshop_release_publications
+        set status = 'failed', updated_at = statement_timestamp()
+        where release_publication_id = $1
+      `, [ids.publication]);
+      return;
+    }
+    await testDatabase.database.query(`
+      update workshop_release_publications
+      set status = 'succeeded', object_plan_count = 1,
+        object_plan_hash = $2, object_plan_sealed_at = statement_timestamp(),
+        updated_at = statement_timestamp()
+      where release_publication_id = $1
+    `, [ids.publication, 'e'.repeat(64)]);
   } finally {
     await testDatabase.database.exec('set session_replication_role = origin');
   }
@@ -280,6 +359,337 @@ describe('Drizzle Registry publication persistence', () => {
     )).rejects.toMatchObject({
       code: 'state_conflict',
     } satisfies Partial<RegistryPublicationPersistenceError>);
+  });
+
+  it('locks every frozen package relation while preserving exact replay', async () => {
+    await seedReleasePublication();
+    await seedRelationPackages();
+    const source = releasePublishedSource(
+      {
+        'daoyuan.core': '>=5.2.0 <6.0.0',
+        [relationAlphaId]: '^1.0.0',
+      },
+      { [relationBetaId]: '^2.0.0' },
+    );
+    const reversedRelationOrder = {
+      [relationBetaId]: ids.relationBeta,
+      [relationAlphaId]: ids.relationAlpha,
+    };
+    const input = releaseRequestInput(
+      ids.request1,
+      ids.document1,
+      `release-relations:${ids.publication}`,
+      source,
+      reversedRelationOrder,
+    );
+
+    await expect(inTransaction(
+      (transaction) => persistence.prepareRequest(transaction, input),
+    )).resolves.toMatchObject({
+      changed: true,
+      request: { requestId: ids.request1, status: 'pending' },
+    });
+
+    await expect(inTransaction(
+      (transaction) => persistence.prepareRequest(transaction, releaseRequestInput(
+        ids.request2,
+        ids.index1,
+        'release-relations:source-alias',
+        source,
+        {
+          [relationAlphaId]: ids.packageRecord,
+          [relationBetaId]: ids.relationBeta,
+        },
+      )),
+    )).rejects.toMatchObject({ code: 'invalid_input' });
+
+    await expect(inTransaction(
+      (transaction) => persistence.prepareRequest(transaction, releaseRequestInput(
+        ids.request3,
+        ids.index2,
+        'release-relations:missing-target',
+        source,
+        { [relationAlphaId]: ids.relationAlpha },
+      )),
+    )).rejects.toMatchObject({ code: 'invalid_input' });
+
+    await testDatabase.database.query(`
+      update workshop_packages
+      set deleted_at = statement_timestamp(),
+          deleted_by_profile_id = $2,
+          updated_at = statement_timestamp()
+      where package_record_id = $1
+    `, [ids.relationBeta, ids.profile]);
+
+    const replay = await inTransaction(
+      (transaction) => persistence.prepareRequest(transaction, releaseRequestInput(
+        ids.request4,
+        ids.snapshot1,
+        `release-relations:${ids.publication}`,
+        source,
+        {
+          [relationAlphaId]: ids.relationAlpha,
+          [relationBetaId]: ids.relationBeta,
+        },
+      )),
+    );
+    expect(replay).toMatchObject({
+      changed: false,
+      request: { requestId: ids.request1 },
+      releaseDocumentObject: { objectId: ids.document1 },
+    });
+
+    await expect(inTransaction(
+      (transaction) => persistence.prepareRequest(transaction, releaseRequestInput(
+        ids.request5,
+        ids.snapshot2,
+        'release-relations:withdrawn-target',
+        source,
+        {
+          [relationAlphaId]: ids.relationAlpha,
+          [relationBetaId]: ids.relationBeta,
+        },
+      )),
+    )).rejects.toMatchObject({ code: 'state_conflict' });
+
+    const stored = await testDatabase.database.query<{ idempotency_key: string }>(`
+      select idempotency_key
+      from workshop_registry_publication_requests
+      order by idempotency_key
+    `);
+    expect(stored.rows).toEqual([{
+      idempotency_key: `release-relations:${ids.publication}`,
+    }]);
+  });
+
+  it('blocks package withdrawal throughout the active and CAS-uncertain window', async () => {
+    await seedReleasePublication();
+    await inTransaction((transaction) => persistence.prepareRequest(
+      transaction,
+      releaseRequestInput(
+        ids.request1,
+        ids.document1,
+        `release-reservation:${ids.publication}`,
+      ),
+    ));
+
+    await expect(readWithdrawalReservation()).resolves.toMatchObject({
+      status: 'blocked',
+      requestId: ids.request1,
+      requestStatus: 'pending',
+      snapshotStatus: null,
+    });
+
+    const claimed = await claim(ids.claim1);
+    if (claimed.status !== 'claimed') throw new TypeError('Expected Registry claim');
+    const fence = { requestId: ids.request1, claimToken: ids.claim1 };
+    await expect(readWithdrawalReservation()).resolves.toMatchObject({
+      status: 'blocked',
+      requestStatus: 'running',
+      snapshotStatus: null,
+    });
+
+    await publishObject(fence, ids.document1);
+    const plan = await inTransaction(
+      (transaction) => persistence.planIndexSnapshot(transaction, {
+        fence,
+        indexObjectId: ids.index1,
+        snapshotId: ids.snapshot1,
+        indexSha256,
+        indexByteLength: 512,
+      }),
+    );
+    await expect(readWithdrawalReservation()).resolves.toMatchObject({
+      status: 'blocked',
+      requestStatus: 'running',
+      snapshotStatus: 'building',
+    });
+
+    await publishObject(fence, plan.indexObject.objectId);
+    await inTransaction(
+      (transaction) => persistence.recordSnapshotReady(transaction, {
+        fence,
+        snapshotId: ids.snapshot1,
+        descriptorEnvelope: descriptor(claimed.claim.request.allocatedGeneration),
+      }),
+    );
+    const readyReservation = {
+      status: 'blocked',
+      requestId: ids.request1,
+      requestStatus: 'running',
+      snapshotStatus: 'ready',
+    } as const;
+    await expect(readWithdrawalReservation()).resolves.toMatchObject(readyReservation);
+
+    await expect(inTransaction((transaction) => persistence.recordPreCasFailure(
+      transaction,
+      {
+        requestId: ids.request1,
+        claimToken: ids.claim1,
+        failureEnvelope: publicationFailure,
+      },
+    ))).rejects.toMatchObject({ code: 'post_cas_reconciliation_required' });
+
+    // The durable database tuple is deliberately unchanged after an external
+    // current-pointer CAS whose response was lost; it must remain fenced.
+    await expect(readWithdrawalReservation()).resolves.toMatchObject(readyReservation);
+  });
+
+  it('releases only a failed request whose core publication also failed', async () => {
+    await seedReleasePublication();
+    await inTransaction((transaction) => persistence.prepareRequest(
+      transaction,
+      releaseRequestInput(ids.request1, ids.document1, 'release-terminal:no-snapshot'),
+    ));
+    const claimed = await claim(ids.claim1);
+    if (claimed.status !== 'claimed') throw new TypeError('Expected Registry claim');
+    await inTransaction((transaction) => persistence.recordPreCasFailure(transaction, {
+      requestId: ids.request1,
+      claimToken: ids.claim1,
+      failureEnvelope: publicationFailure,
+    }));
+
+    await expect(readWithdrawalReservation()).resolves.toMatchObject({
+      status: 'integrity',
+      requestStatus: 'failed',
+      snapshotStatus: null,
+    });
+    await setCorePublicationStatus('failed');
+    await expect(readWithdrawalReservation()).resolves.toEqual({ status: 'clear' });
+  });
+
+  it('fails closed for an illegal failed request and building snapshot tuple', async () => {
+    await seedReleasePublication();
+    await inTransaction((transaction) => persistence.prepareRequest(
+      transaction,
+      releaseRequestInput(ids.request1, ids.document1, 'release-terminal:failed-snapshot'),
+    ));
+    const claimed = await claim(ids.claim1);
+    if (claimed.status !== 'claimed') throw new TypeError('Expected Registry claim');
+    const fence = { requestId: ids.request1, claimToken: ids.claim1 };
+    await publishObject(fence, ids.document1);
+    await inTransaction((transaction) => persistence.planIndexSnapshot(transaction, {
+      fence,
+      indexObjectId: ids.index1,
+      snapshotId: ids.snapshot1,
+      indexSha256,
+      indexByteLength: 512,
+    }));
+    await inTransaction((transaction) => persistence.recordPreCasFailure(transaction, {
+      requestId: ids.request1,
+      claimToken: ids.claim1,
+      failureEnvelope: publicationFailure,
+    }));
+    await setCorePublicationStatus('failed');
+    await expect(readWithdrawalReservation()).resolves.toEqual({ status: 'clear' });
+
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.exec(`
+        update workshop_registry_snapshots
+        set status = 'building', failed_at = null, failure_envelope = null,
+          failure_hash = null,
+          updated_at = greatest(updated_at + interval '1 microsecond',
+            statement_timestamp())
+        where snapshot_id = '${ids.snapshot1}'
+      `);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
+    await expect(readWithdrawalReservation()).resolves.toMatchObject({
+      status: 'integrity',
+      requestId: ids.request1,
+      requestStatus: 'failed',
+      snapshotStatus: 'building',
+    });
+  });
+
+  it('requires succeeded core and terminal snapshot facts before releasing', async () => {
+    await seedReleasePublication();
+    await inTransaction((transaction) => persistence.prepareRequest(
+      transaction,
+      releaseRequestInput(ids.request1, ids.document1, 'release-terminal:succeeded'),
+    ));
+    const claimed = await claim(ids.claim1);
+    if (claimed.status !== 'claimed') throw new TypeError('Expected Registry claim');
+    const fence = { requestId: ids.request1, claimToken: ids.claim1 };
+    await publishObject(fence, ids.document1);
+    const plan = await inTransaction(
+      (transaction) => persistence.planIndexSnapshot(transaction, {
+        fence,
+        indexObjectId: ids.index1,
+        snapshotId: ids.snapshot1,
+        indexSha256,
+        indexByteLength: 512,
+      }),
+    );
+    await publishObject(fence, plan.indexObject.objectId);
+    await inTransaction(
+      (transaction) => persistence.recordSnapshotReady(transaction, {
+        fence,
+        snapshotId: ids.snapshot1,
+        descriptorEnvelope: descriptor(claimed.claim.request.allocatedGeneration),
+      }),
+    );
+    await testDatabase.database.exec(`
+      update workshop_registry_snapshots
+      set status = 'current', current_etag = 'current-etag-terminal',
+        pointer_switched_at = statement_timestamp(),
+        published_at = statement_timestamp(),
+        updated_at = greatest(updated_at + interval '1 microsecond',
+          statement_timestamp())
+      where snapshot_id = '${ids.snapshot1}';
+      insert into workshop_registry_heads (
+        trust_domain, environment, snapshot_id, generation, index_pathname,
+        index_sha256, descriptor_hash, current_etag
+      ) select trust_domain, environment, snapshot_id, generation, index_pathname,
+        index_sha256, descriptor_hash, current_etag
+      from workshop_registry_snapshots where snapshot_id = '${ids.snapshot1}';
+      update workshop_registry_publication_requests
+      set status = 'succeeded', claim_token = null, claimed_by = null,
+        lease_expires_at = null, completed_at = statement_timestamp(),
+        updated_at = greatest(updated_at + interval '1 microsecond',
+          statement_timestamp())
+      where request_id = '${ids.request1}';
+    `);
+
+    await expect(readWithdrawalReservation()).resolves.toMatchObject({
+      status: 'integrity',
+      requestStatus: 'succeeded',
+      snapshotStatus: 'current',
+    });
+    await setCorePublicationStatus('succeeded');
+    await expect(readWithdrawalReservation()).resolves.toEqual({ status: 'clear' });
+
+    await testDatabase.database.exec(`
+      update workshop_registry_snapshots
+      set status = 'superseded', superseded_at = statement_timestamp(),
+        updated_at = greatest(updated_at + interval '1 microsecond',
+          statement_timestamp())
+      where snapshot_id = '${ids.snapshot1}'
+    `);
+    await expect(readWithdrawalReservation()).resolves.toEqual({ status: 'clear' });
+
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.exec(`
+        update workshop_registry_snapshots
+        set status = 'ready', current_etag = null,
+          pointer_switched_at = null, published_at = null,
+          superseded_at = null,
+          updated_at = greatest(updated_at + interval '1 microsecond',
+            statement_timestamp())
+        where snapshot_id = '${ids.snapshot1}'
+      `);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
+    await expect(readWithdrawalReservation()).resolves.toMatchObject({
+      status: 'integrity',
+      requestId: ids.request1,
+      requestStatus: 'succeeded',
+      snapshotStatus: 'ready',
+    });
   });
 
   it('claims strict FIFO, preserves bigint generations, and takes over expiry', async () => {

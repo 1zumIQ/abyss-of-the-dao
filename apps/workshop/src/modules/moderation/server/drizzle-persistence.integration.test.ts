@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
@@ -5,6 +8,13 @@ import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   workshopModerationAuditCodec,
 } from '@/modules/moderation/domain';
+import {
+  registrySnapshotPublicationSourceCodec,
+} from '@/modules/registry/domain';
+import {
+  createDrizzleRegistryPublicationPersistence,
+  registryPublicationFailureCodec,
+} from '@/modules/registry/server';
 import {
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
@@ -46,6 +56,14 @@ const ids = {
   dlcSnapshot: '019b1022-8a8e-7a86-96e8-3d458ac3911d',
   dlcValidationRun: '019b1022-8a8e-7a86-96e8-3d458ac3911e',
   dlcArtifactObject: '019b1022-8a8e-7a86-96e8-3d458ac3911f',
+  registryPendingRequest: '019b1022-8a8e-7a86-96e8-3d458ac39120',
+  registryRunningRequest: '019b1022-8a8e-7a86-96e8-3d458ac39121',
+  registryReadySnapshot: '019b1022-8a8e-7a86-96e8-3d458ac39122',
+  registryReadyIndexObject: '019b1022-8a8e-7a86-96e8-3d458ac39123',
+  registryFailedRequest: '019b1022-8a8e-7a86-96e8-3d458ac39124',
+  registryFailedSnapshot: '019b1022-8a8e-7a86-96e8-3d458ac39125',
+  registryFailedIndexObject: '019b1022-8a8e-7a86-96e8-3d458ac39126',
+  registryClaim: '019b1022-8a8e-7a86-96e8-3d458ac39127',
 } as const;
 
 const ownerPublisherId = `pub_v1_${'a'.repeat(32)}`;
@@ -53,6 +71,97 @@ const moderatorPublisherId = `pub_v1_${'b'.repeat(32)}`;
 const packageId = `mod:${ownerPublisherId}.snow`;
 const dlcPackageId = 'dlc:daoyuan.official';
 const hash = 'a'.repeat(64);
+const registryIndexHash = 'b'.repeat(64);
+const registryArtifactHash = 'c'.repeat(64);
+const registryDocumentHash = 'd'.repeat(64);
+
+const registryReleaseSourceEnvelope = registrySnapshotPublicationSourceCodec.encode({
+  kind: 'release_published',
+  releasePublicationId: ids.publication,
+  plannedReleaseId: ids.release,
+  package: {
+    packageRecordId: ids.publishedPackage,
+    packageId,
+    type: 'mod',
+    publisher: {
+      publisherId: ownerPublisherId,
+      currentDisplayName: 'Owner',
+      currentAvatarUrl: null,
+    },
+  },
+  release: {
+    version: '1.0.0',
+    availability: 'available',
+    displayName: 'Snow',
+    summary: 'Snow package',
+    publishedAt: '2026-07-19T00:00:00.000Z',
+    counts: {
+      dependencies: 1,
+      conflicts: 0,
+      worldbookEntries: 0,
+      characterEntries: 0,
+      regexEntries: 0,
+      styles: 0,
+      assets: 0,
+    },
+    dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
+    conflicts: {},
+    releaseDocument: {
+      pathname:
+        `packages/${ids.publishedPackage}/releases/1.0.0/release-document.json`,
+      sha256: registryDocumentHash,
+      byteLength: 256,
+      mediaType: 'application/json',
+    },
+    artifact: {
+      pathname: `packages/${ids.publishedPackage}/releases/1.0.0/artifact.dymod`,
+      sha256: registryArtifactHash,
+      byteLength: 1_024,
+      mediaType: 'application/vnd.daoyuan.dymod+zip',
+    },
+  },
+});
+
+const registryFailureEnvelope = registryPublicationFailureCodec.encode({
+  code: 'REGISTRY_PUBLICATION_ABORTED',
+  phase: 'reconcile',
+  retryable: false,
+});
+
+function canonicalHash(value: unknown): string {
+  return createHash('sha256')
+    .update(requireCanonicalJson(value), 'utf8')
+    .digest('hex');
+}
+
+const registryReleaseSourceHash = canonicalHash(registryReleaseSourceEnvelope);
+const registryFailureHash = canonicalHash(registryFailureEnvelope);
+const registryCoreInputEnvelope = {
+  schemaVersion: 2,
+  data: {
+    configuration: 'configured',
+    plannedReleaseId: ids.release,
+    sourceLineage: {
+      releasePublicationId: ids.publication,
+      approvalDecisionId: ids.decision,
+      submissionId: ids.submission,
+      packageRecordId: ids.publishedPackage,
+      workItemId: ids.workItem,
+      snapshotId: ids.snapshot,
+      snapshotHash: hash,
+      validationRunId: ids.validationRun,
+      rulesetVersion: 'rules-v1',
+      rulesetManifestHash: hash,
+      reportHash: hash,
+      contentHash: hash,
+      packageId,
+      version: '1.0.0',
+      baseReleaseId: null,
+    },
+    approvalCatalog: { schemaVersion: 1, data: {} },
+    approvalCatalogHash: hash,
+  },
+} as const;
 
 const moderator: WorkshopActor = {
   profileId: ids.moderator,
@@ -82,7 +191,9 @@ function inTransaction<Result>(
 
 function moderation() {
   return createWorkshopModerationService(
-    createDrizzleWorkshopModerationPersistence(),
+    createDrizzleWorkshopModerationPersistence(
+      createDrizzleRegistryPublicationPersistence(),
+    ),
     () => generatedAuditIds.shift() ?? ids.auditExtra,
     () => observedTimes.shift() ?? new Date('2026-07-19T06:00:00.000Z'),
   );
@@ -140,6 +251,193 @@ async function readAudits() {
     order by occurred_at, event_id
   `, [ids.publishedPackage], { rowMode: 'object' });
   return result.rows;
+}
+
+type RegistryReleaseReservationState =
+  | 'pending'
+  | 'running_ready'
+  | 'failed_failed';
+
+async function seedRegistryReleaseReservation(
+  state: RegistryReleaseReservationState,
+): Promise<void> {
+  const requestId = state === 'pending'
+    ? ids.registryPendingRequest
+    : state === 'running_ready'
+      ? ids.registryRunningRequest
+      : ids.registryFailedRequest;
+  const generation = state === 'failed_failed' ? 2 : 1;
+
+  await database.exec('set session_replication_role = replica');
+  try {
+    const coreStatus = state === 'failed_failed'
+      ? 'failed'
+      : state === 'running_ready'
+        ? 'running'
+        : 'pending';
+    await database.query(`
+      insert into workshop_release_publications (
+        release_publication_id, approval_decision_id, submission_id,
+        package_record_id, work_item_id, snapshot_id, snapshot_hash,
+        validation_run_id, ruleset_version, ruleset_manifest_hash, report_hash,
+        content_hash, package_id, version, planned_release_id, status,
+        execution_schema_version, input_envelope, input_hash, lease_generation,
+        active_attempt_id, active_workflow_run_id, lease_acquired_at,
+        lease_renewed_at, lease_expires_at
+      ) values (
+        $1, $2, $3, $4, $5, $6, $7, $8, 'rules-v1', $7, $7, $7,
+        $9, '1.0.0', $10, $11, 2, $12::jsonb, $7, $13,
+        $14, $15, $16, $17, $18
+      )
+    `, [
+      ids.publication,
+      ids.decision,
+      ids.submission,
+      ids.publishedPackage,
+      ids.workItem,
+      ids.snapshot,
+      hash,
+      ids.validationRun,
+      packageId,
+      ids.release,
+      coreStatus,
+      JSON.stringify(registryCoreInputEnvelope),
+      state === 'running_ready' ? 1 : 0,
+      state === 'running_ready' ? ids.decision : null,
+      state === 'running_ready' ? 'registry-reservation-test' : null,
+      state === 'running_ready' ? '2026-07-19T00:00:00Z' : null,
+      state === 'running_ready' ? '2026-07-19T00:01:00Z' : null,
+      state === 'running_ready' ? '2026-07-19T00:10:00Z' : null,
+    ]);
+    await database.query(`
+      insert into workshop_registry_publication_requests (
+        request_id, environment, trust_domain, kind, idempotency_key,
+        package_record_id, release_publication_id, planned_release_id,
+        source_availability_revision, source_changed_at, source_envelope,
+        source_hash, status, allocated_generation, attempt_count,
+        claim_token, claimed_by, lease_expires_at,
+        failure_envelope, failure_hash, completed_at, created_at, updated_at
+      ) values (
+        $1, 'preview', 'preview', 'release_published', $2,
+        $3, $4, $5, 0, '2026-07-19T00:00:00Z', $6::jsonb,
+        $7, $8, $9, $10, $11, $12, $13,
+        $14::jsonb, $15, $16, '2026-07-19T00:00:00Z', $17
+      )
+    `, [
+      requestId,
+      `release:${ids.publication}:${state}`,
+      ids.publishedPackage,
+      ids.publication,
+      ids.release,
+      JSON.stringify(registryReleaseSourceEnvelope),
+      registryReleaseSourceHash,
+      state === 'pending' ? 'pending' : state === 'running_ready' ? 'running' : 'failed',
+      state === 'pending' ? null : generation,
+      state === 'pending' ? 0 : 1,
+      state === 'running_ready' ? ids.registryClaim : null,
+      state === 'running_ready' ? 'registry-worker' : null,
+      state === 'running_ready' ? '2026-07-19T02:00:00Z' : null,
+      state === 'failed_failed' ? JSON.stringify(registryFailureEnvelope) : null,
+      state === 'failed_failed' ? registryFailureHash : null,
+      state === 'failed_failed' ? '2026-07-19T01:00:00Z' : null,
+      state === 'failed_failed'
+        ? '2026-07-19T01:00:00Z'
+        : '2026-07-19T00:00:00Z',
+    ]);
+
+    if (state === 'pending') return;
+
+    const indexObjectId = state === 'running_ready'
+      ? ids.registryReadyIndexObject
+      : ids.registryFailedIndexObject;
+    const snapshotId = state === 'running_ready'
+      ? ids.registryReadySnapshot
+      : ids.registryFailedSnapshot;
+    const indexPathname =
+      `workshop-static/registry/v1/indexes/${registryIndexHash}.json`;
+
+    await database.query(`
+      insert into workshop_registry_objects (
+        object_id, environment, trust_domain, store_identity, kind,
+        pathname, canonical_sha256, canonical_byte_length,
+        representation_sha256, representation_byte_length,
+        media_type, content_encoding, status, url, etag,
+        written_at, verified_at, created_at, updated_at
+      ) values (
+        $1, 'preview', 'preview', 'workshop-preview-blob-public', 'index',
+        $2, $3, 512, $3, 512, 'application/json', null, $4, $5, $6,
+        $7, $8, '2026-07-19T00:00:00Z', $9
+      )
+    `, [
+      indexObjectId,
+      indexPathname,
+      registryIndexHash,
+      state === 'running_ready' ? 'verified' : 'planned',
+      state === 'running_ready' ? `https://preview.example/${indexPathname}` : null,
+      state === 'running_ready' ? 'registry-index-etag' : null,
+      state === 'running_ready' ? '2026-07-19T00:30:00Z' : null,
+      state === 'running_ready' ? '2026-07-19T00:31:00Z' : null,
+      state === 'running_ready'
+        ? '2026-07-19T00:31:00Z'
+        : '2026-07-19T01:00:00Z',
+    ]);
+
+    const descriptorEnvelope = {
+      schemaVersion: 1,
+      trustDomain: 'preview',
+      generation: String(generation),
+      createdAt: '2026-07-19T00:31:00.000Z',
+      expiresAt: '2026-07-26T00:31:00.000Z',
+      contentBaseUrl: 'https://preview.example/',
+      indexPath: indexPathname,
+      indexSha256: registryIndexHash,
+      indexByteLength: 512,
+      signature: {
+        algorithm: 'Ed25519',
+        keyId: 'preview-registry-v1',
+        value: 'A'.repeat(86),
+      },
+    } as const;
+
+    await database.query(`
+      insert into workshop_registry_snapshots (
+        snapshot_id, request_id, environment, trust_domain, generation,
+        source_hash, index_object_id, index_pathname, index_sha256,
+        index_byte_length, status, descriptor_envelope, descriptor_hash,
+        signature_algorithm, signing_key_id, descriptor_created_at,
+        descriptor_expires_at, objects_verified_at, failed_at,
+        failure_envelope, failure_hash, recorded_at, updated_at
+      ) values (
+        $1, $2, 'preview', 'preview', $3, $4, $5, $6, $7, 512, $8,
+        $9::jsonb, $10, $11, $12, $13, $14, $15, $16,
+        $17::jsonb, $18, '2026-07-19T00:00:00Z', $19
+      )
+    `, [
+      snapshotId,
+      requestId,
+      generation,
+      registryReleaseSourceHash,
+      indexObjectId,
+      indexPathname,
+      registryIndexHash,
+      state === 'running_ready' ? 'ready' : 'failed',
+      state === 'running_ready' ? JSON.stringify(descriptorEnvelope) : null,
+      state === 'running_ready' ? canonicalHash(descriptorEnvelope) : null,
+      state === 'running_ready' ? 'Ed25519' : null,
+      state === 'running_ready' ? 'preview-registry-v1' : null,
+      state === 'running_ready' ? '2026-07-19T00:31:00Z' : null,
+      state === 'running_ready' ? '2026-07-26T00:31:00Z' : null,
+      state === 'running_ready' ? '2026-07-19T00:31:00Z' : null,
+      state === 'failed_failed' ? '2026-07-19T01:00:00Z' : null,
+      state === 'failed_failed' ? JSON.stringify(registryFailureEnvelope) : null,
+      state === 'failed_failed' ? registryFailureHash : null,
+      state === 'failed_failed'
+        ? '2026-07-19T01:00:00Z'
+        : '2026-07-19T00:31:00Z',
+    ]);
+  } finally {
+    await database.exec('set session_replication_role = origin');
+  }
 }
 
 beforeEach(async () => {
@@ -573,6 +871,74 @@ describe('Drizzle Workshop moderation persistence', () => {
     expect(rejected).toMatchObject({
       status: 'rejected',
       reason: { code: 'PACKAGE_STATE_CONFLICT' },
+    });
+    expect(await readAudits()).toHaveLength(1);
+  });
+
+  it.each([
+    ['pending request', 'pending'],
+    ['running request with a ready snapshot', 'running_ready'],
+  ] as const)(
+    'blocks package withdrawal while its release publication has a durable %s reservation',
+    async (_label, reservationState) => {
+      await seedRegistryReleaseReservation(reservationState);
+
+      await expect(inTransaction((transaction) => moderation().softDeletePackage(
+        moderator,
+        transaction,
+        deleteCommand(),
+      ))).rejects.toMatchObject({ code: 'PACKAGE_STATE_CONFLICT' });
+
+      expect(await readPackage()).toEqual({
+        deleted_at: null,
+        deleted_by_profile_id: null,
+      });
+      expect(await readAudits()).toHaveLength(0);
+    },
+  );
+
+  it('keeps blocking a retry after external pointer CAS response loss', async () => {
+    await seedRegistryReleaseReservation('running_ready');
+    const service = moderation();
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      await expect(inTransaction((transaction) => service.softDeletePackage(
+        moderator,
+        transaction,
+        deleteCommand(),
+      ))).rejects.toMatchObject({ code: 'PACKAGE_STATE_CONFLICT' });
+    }
+
+    await expect(database.query<{
+      request_status: string;
+      snapshot_status: string;
+    }>(`
+      select request.status as request_status, snapshot.status as snapshot_status
+      from workshop_registry_publication_requests request
+      join workshop_registry_snapshots snapshot using (request_id)
+      where request.request_id = $1
+    `, [ids.registryRunningRequest], { rowMode: 'object' })).resolves.toMatchObject({
+      rows: [{ request_status: 'running', snapshot_status: 'ready' }],
+    });
+    expect((await readPackage()).deleted_at).toBeNull();
+    expect(await readAudits()).toHaveLength(0);
+  });
+
+  it('releases a failed request with a failed snapshot for package withdrawal', async () => {
+    await seedRegistryReleaseReservation('failed_failed');
+
+    const deleted = await inTransaction((transaction) => moderation().softDeletePackage(
+      moderator,
+      transaction,
+      deleteCommand(),
+    ));
+
+    expect(deleted).toMatchObject({
+      changed: true,
+      value: {
+        packageRecordId: ids.publishedPackage,
+        deletedAt: '2026-07-19T01:00:00.000Z',
+      },
     });
     expect(await readAudits()).toHaveLength(1);
   });

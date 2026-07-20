@@ -269,6 +269,10 @@ function createHarness(options: Readonly<{
 
   let transactionId = 0;
   const transactions: Transaction[] = [];
+  const prepareTransactions: Array<Readonly<{
+    operation: 'read_finalization' | 'lock_finalization' | 'prepare_request';
+    transactionId: number;
+  }>> = [];
   const runTransaction = async <Result>(
     operation: (transaction: Transaction) => Promise<Result>,
   ): Promise<Result> => {
@@ -279,10 +283,16 @@ function createHarness(options: Readonly<{
 
   const mutations: Array<Readonly<{ name: string; transactionId: number }>> = [];
   const finalization = finalizationFixture();
-  const lockFinalization = vi.fn(async () => ({
-    ok: true as const,
-    value: { publishedAt: PUBLISHED_AT },
-  }));
+  const lockFinalization = vi.fn(async (transaction: Transaction) => {
+    prepareTransactions.push({
+      operation: 'lock_finalization',
+      transactionId: transaction.id,
+    });
+    return {
+      ok: true as const,
+      value: { publishedAt: PUBLISHED_AT },
+    };
+  });
   const publicationPersistence = {
     readStatementTimestamp: unsupported,
     readStatus: unsupported,
@@ -299,7 +309,13 @@ function createHarness(options: Readonly<{
     recordObjectVerified: unsupported,
     readArtifactBuild: unsupported,
     freezeBuild: unsupported,
-    readFinalization: async () => ({ ok: true as const, value: finalization }),
+    readFinalization: async (transaction: Transaction) => {
+      prepareTransactions.push({
+        operation: 'read_finalization',
+        transactionId: transaction.id,
+      });
+      return { ok: true as const, value: finalization };
+    },
     lockFinalization,
     materializeRelease: async (transaction: Transaction) => {
       mutations.push({ name: 'core.materialize', transactionId: transaction.id });
@@ -355,7 +371,11 @@ function createHarness(options: Readonly<{
   });
 
   const registryPersistence = {
-    prepareRequest: async (_transaction, input) => {
+    prepareRequest: async (transaction, input) => {
+      prepareTransactions.push({
+        operation: 'prepare_request',
+        transactionId: transaction.id,
+      });
       preparedIdempotencyKeys.push(input.idempotencyKey);
       const decoded = registrySnapshotPublicationSourceCodec.decode(input.sourceEnvelope);
       if (request !== null && request.idempotencyKey !== input.idempotencyKey) {
@@ -556,9 +576,8 @@ function createHarness(options: Readonly<{
         || request.requestId !== requestId
         || request.status !== 'succeeded'
         || snapshot === null
-        || snapshot.status !== 'current'
+        || (snapshot.status !== 'current' && snapshot.status !== 'superseded')
         || indexObject === null
-        || head === null
       ) throw new Error('missing finalized state');
       return {
         state: 'already_finalized' as const,
@@ -580,6 +599,7 @@ function createHarness(options: Readonly<{
         currentAvatarUrl: null,
       },
     }),
+    lockPackageWithdrawalReservation: unsupported,
     hasPublishedReleases: async () => false,
     finalizePostCas: async (transaction, input) => {
       mutations.push({ name: 'registry.finalize', transactionId: transaction.id });
@@ -759,6 +779,7 @@ function createHarness(options: Readonly<{
     createIfAbsent,
     finalizedRead: registryPersistence.readFinalizedPostCasReconciliationState,
     preparedIdempotencyKeys,
+    prepareTransactions,
     setUnknownPointer,
     setPointerToSnapshot,
     rotateSigningKey: () => { activeSigningKey = nextSigningKey; },
@@ -769,6 +790,20 @@ function createHarness(options: Readonly<{
     markRequestSucceeded: () => {
       if (request === null) throw new Error('missing request');
       request = { ...request, status: 'succeeded', releaseId: IDS.release, completedAt: NOW };
+    },
+    supersedeSnapshot: () => {
+      if (snapshot === null || head === null) throw new Error('missing current snapshot');
+      snapshot = {
+        ...snapshot,
+        status: 'superseded',
+        supersededAt: '2026-07-20T04:05:06.007Z',
+      };
+      head = {
+        ...head,
+        snapshotId: IDS.replayRequest,
+        generation: '2',
+        revision: 2,
+      };
     },
     clearMutations: () => { mutations.length = 0; },
   };
@@ -794,6 +829,11 @@ describe('Workshop Registry publication orchestration', () => {
     expect(replay).toEqual({ registryRequestId: IDS.request });
     expect(harness.getRequest()?.requestId).toBe(IDS.request);
     expect(harness.lockFinalization).toHaveBeenCalledTimes(1);
+    expect(harness.prepareTransactions).toEqual([
+      { operation: 'read_finalization', transactionId: 2 },
+      { operation: 'lock_finalization', transactionId: 2 },
+      { operation: 'prepare_request', transactionId: 2 },
+    ]);
   });
 
   it('publishes the first release from an empty bootstrap and commits all ledgers', async () => {
@@ -857,5 +897,48 @@ describe('Workshop Registry publication orchestration', () => {
       'core.complete',
     ]);
     expect(new Set(harness.mutations.map(({ transactionId }) => transactionId)).size).toBe(1);
+  });
+
+  it('records core failure before releasing the Registry request fence', async () => {
+    const harness = createHarness();
+    const prepared = await harness.service.prepareRegistryPublication({
+      fence: harness.fence,
+    });
+
+    await expect(harness.service.recordExecutionFailure({
+      address: harness.fence,
+      phase: {
+        owner: 'registry',
+        phase: 'publish_registry_snapshot',
+        registryRequestId: prepared.registryRequestId,
+      },
+      failure: {
+        code: 'REGISTRY_TEST_FAILURE',
+        classification: 'infrastructure',
+        retryable: true,
+        safeMessage: 'Registry publication test failure',
+      },
+    })).resolves.toEqual({ status: 'recorded' });
+
+    expect(harness.mutations.map(({ name }) => name)).toEqual([
+      'core.record_failure',
+      'registry.record_failure',
+    ]);
+    expect(new Set(harness.mutations.map(({ transactionId }) => transactionId)).size).toBe(1);
+  });
+
+  it('replays a succeeded publication from its own superseded snapshot', async () => {
+    const harness = createHarness();
+    const { prepared } = await prepareAndPublish(harness);
+    harness.supersedeSnapshot();
+
+    await expect(harness.service.publishRegistrySnapshot({
+      fence: harness.fence,
+      registryRequestId: prepared.registryRequestId,
+    })).resolves.toEqual({
+      releaseId: IDS.release,
+      changed: false,
+      recovery: 'recovered',
+    });
   });
 });

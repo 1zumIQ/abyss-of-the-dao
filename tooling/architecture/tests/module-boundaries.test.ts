@@ -270,6 +270,7 @@ describe('module boundary verification', () => {
       'workshop.resolution.domain -> catalog-data.workshop-card-manifests',
       'workshop.resolution.server -> workshop.publication.domain',
       'workshop.resolution.server -> workshop.resolution.domain',
+      'workshop.moderation.server -> workshop.registry.server',
       'workshop.review.server -> workshop.resolution.server',
       'workshop.review.ui -> workshop.review.domain',
       'workshop.review.ui.client -> workshop.review.domain',
