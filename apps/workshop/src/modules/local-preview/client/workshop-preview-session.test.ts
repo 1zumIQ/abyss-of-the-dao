@@ -13,6 +13,7 @@ import {
   WorkshopPreviewActionSupersededError,
   WorkshopPreviewSession,
   WorkshopPreviewSessionTerminatedError,
+  WorkshopPreviewWorkerActionError,
   WorkshopPreviewWorkerProtocolError,
   type WorkshopPreviewLifecycleTarget,
   type WorkshopPreviewWorkerLike,
@@ -432,6 +433,49 @@ describe('Workshop preview client session', () => {
     await expect(newerAction).resolves.toEqual(expect.objectContaining({
       packageIntents: [expect.objectContaining({ packageId: 'dlc:daoyuan.newer' })],
     }));
+  });
+
+  it('aborts the shared resource signal when a ReleaseDocument fetch fails', async () => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    let observedSignal: AbortSignal | null = null;
+    const session = new WorkshopPreviewSession({
+      ...fixture.options,
+      lifecycleTarget: null,
+      registryResources: {
+        fetchReleaseDocuments: async (_resources, { signal }) => {
+          observedSignal = signal;
+          throw new Error('one resource failed');
+        },
+      },
+    });
+    const start = session.start();
+    await nextMicrotask();
+    fake.emit(responseFor(fake.requests[0]!));
+    await start;
+
+    const hydrate = session.hydrateReleaseDocuments([{
+      packageId: 'dlc:daoyuan.fixture',
+      version: '1.0.0',
+    }]);
+    await nextMicrotask();
+    const prepare = fake.requests[1]!;
+    fake.emit({
+      kind: 'release-document-fetch-plan',
+      sessionRevision: prepare.sessionRevision,
+      actionId: prepare.actionId,
+      requestId: prepare.actionId,
+      resources: [{
+        url: 'https://workshop-content.example/release-document.json',
+        byteLength: 4,
+      }],
+    });
+
+    await expect(hydrate).rejects.toBeInstanceOf(
+      WorkshopPreviewWorkerActionError,
+    );
+    expect(observedSignal?.aborted).toBe(true);
+    expect(session.getSnapshot().analysis.reason).toBe('check-incomplete');
   });
 
   it('rejects and terminates on an unexpected state while awaiting a fetch plan', async () => {

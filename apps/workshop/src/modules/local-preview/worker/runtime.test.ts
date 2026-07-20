@@ -368,6 +368,16 @@ describe('Workshop preview Worker runtime', () => {
       version,
       status: 'available',
     })]);
+    const firstPlan = await harness.send({
+      kind: 'prepare-release-documents',
+      selections: [{ packageId, version }],
+    });
+    expect(firstPlan).toContainEqual(expect.objectContaining({
+      kind: 'release-document-fetch-plan',
+      resources: [expect.objectContaining({
+        url: expect.stringContaining('/release-document.json'),
+      })],
+    }));
     expect(firstMerge).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(firstImport)).not.toContain('PRIVATE_');
 

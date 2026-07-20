@@ -644,8 +644,10 @@ export class WorkshopPreviewWorkerRuntime {
     for (const [packageId, intent] of this.#packageIntents) {
       if (intent.operation === 'remove') {
         this.#proposedReleases.delete(packageId);
-      } else {
+      } else if (intent.operation === 'pin') {
         this.#proposedReleases.set(packageId, intent.version);
+      } else if (!this.#proposedReleases.has(packageId)) {
+        this.#proposedReleases.set(packageId, null);
       }
     }
   }
