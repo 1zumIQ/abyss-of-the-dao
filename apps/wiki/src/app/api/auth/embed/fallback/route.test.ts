@@ -1,0 +1,96 @@
+import { stubEnv, unstubAllEnvs } from '@daoyuan/config/testing/environment';
+import {
+  createDiscordSessionToken,
+  readAuthSessionRuntimeConfig,
+} from '@/modules/auth/server';
+import { DELETE, PUT } from './route';
+
+const ROUTE_URL = 'https://daoyuan.mayuworld.com/api/auth/embed/fallback';
+
+function browserRequest(method: 'PUT' | 'DELETE', cookie?: string): Request {
+  return new Request(ROUTE_URL, {
+    method,
+    headers: {
+      Origin: 'https://daoyuan.mayuworld.com',
+      'Sec-Fetch-Site': 'same-origin',
+      ...(cookie ? { Cookie: cookie } : {}),
+    },
+  });
+}
+
+describe('/api/auth/embed/fallback', () => {
+  beforeEach(() => {
+    stubEnv('VERCEL_ENV', 'production');
+    stubEnv(
+      'DAOYUAN_AUTH_SESSION_SECRET',
+      Buffer.alloc(32, 3).toString('base64'),
+    );
+  });
+
+  afterEach(() => {
+    unstubAllEnvs();
+  });
+
+  it('synchronizes the verified primary session into the partitioned fallback', async () => {
+    const config = readAuthSessionRuntimeConfig();
+    const { token } = await createDiscordSessionToken({
+      id: '123456789012345678',
+      username: 'dao_user',
+      displayName: '道友',
+      avatarHash: null,
+    }, config);
+
+    const response = await PUT(browserRequest(
+      'PUT',
+      `${config.primaryCookieName}=${token}`,
+    ));
+
+    expect(response.status).toBe(204);
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('set-cookie')).toContain(
+      `${config.embedCookieName}=${token}`,
+    );
+    expect(response.headers.get('set-cookie')).toContain('HttpOnly');
+    expect(response.headers.get('set-cookie')).toContain('Secure');
+    expect(response.headers.get('set-cookie')).toContain('SameSite=none');
+    expect(response.headers.get('set-cookie')).toContain('Partitioned');
+    expect(response.headers.get('set-cookie')).not.toContain(config.primaryCookieName);
+  });
+
+  it('clears a stale fallback instead of promoting it without a valid primary session', async () => {
+    const config = readAuthSessionRuntimeConfig();
+    const { token } = await createDiscordSessionToken({
+      id: '987654321098765432',
+      username: 'stale_user',
+      displayName: '旧会话',
+      avatarHash: null,
+    }, config);
+
+    const response = await PUT(browserRequest(
+      'PUT',
+      `${config.primaryCookieName}=corrupt; ${config.embedCookieName}=${token}`,
+    ));
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get('set-cookie')).toContain(`${config.embedCookieName}=`);
+    expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
+    expect(response.headers.get('set-cookie')).toContain('Partitioned');
+  });
+
+  it('rejects non-browser-shaped synchronization requests', async () => {
+    const response = await PUT(new Request(ROUTE_URL, { method: 'PUT' }));
+
+    expect(response.status).toBe(403);
+    expect(response.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('retains explicit fallback retirement for logout and compatibility flows', () => {
+    const config = readAuthSessionRuntimeConfig();
+    const response = DELETE(browserRequest('DELETE'));
+
+    expect(response.status).toBe(204);
+    expect(response.headers.get('set-cookie')).toContain(`${config.embedCookieName}=`);
+    expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
+  });
+});

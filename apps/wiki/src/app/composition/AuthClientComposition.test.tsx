@@ -37,6 +37,16 @@ const AUTHENTICATED_SESSION = {
   expiresAt: '2026-08-12T08:00:00.000Z',
 } as const;
 
+const REPLACEMENT_AUTHENTICATED_SESSION = {
+  ...AUTHENTICATED_SESSION,
+  profile: {
+    ...AUTHENTICATED_SESSION.profile,
+    username: 'replacement_user',
+    displayName: '新道友',
+  },
+  sessionKey: 'replacement_auth_session_key_5678',
+} as const;
+
 function Probe() {
   const auth = useAuth();
   return (
@@ -548,10 +558,10 @@ describe('AuthProvider', () => {
         expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
       }, { timeout: 4_000 });
       expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/session')).toHaveLength(3);
-      expect(fetchMock).toHaveBeenCalledWith('/api/auth/embed/fallback', expect.objectContaining({
-        method: 'DELETE',
-        credentials: 'include',
-      }));
+      expect(fetchMock.mock.calls.filter(([input, init]) => (
+        String(input) === '/api/auth/embed/fallback'
+        && init?.method === 'PUT'
+      ))).toHaveLength(2);
       expect(fetchMock).not.toHaveBeenCalledWith('/api/auth/embed/bootstrap', expect.objectContaining({
         method: 'POST',
       }));
@@ -563,22 +573,43 @@ describe('AuthProvider', () => {
     }
   });
 
-  it('lets standalone applause adopt an existing primary session through Storage Access', async () => {
+  it('resynchronizes the fallback after OAuth replaces an in-flight primary session', async () => {
     pathname = '/embed/applause';
     Object.defineProperty(document, 'requestStorageAccess', {
       configurable: true,
       value: jest.fn().mockResolvedValue(undefined),
     });
-    const sessions = [
-      { authenticated: false },
-      AUTHENTICATED_SESSION,
-    ];
-    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      if (String(input) === '/api/auth/session') return Response.json(sessions.shift());
-      if (String(input) === '/api/auth/embed/fallback') {
+    let resolveInitialSynchronization: ((response: Response) => void) | undefined;
+    const initialSynchronization = new Promise<Response>((resolve) => {
+      resolveInitialSynchronization = resolve;
+    });
+    let currentPrimary: 'old' | 'replacement' = 'old';
+    let synchronizedFallback: 'old' | 'replacement' | undefined;
+    let sessionRequestCount = 0;
+    const synchronizedAccounts: Array<'old' | 'replacement'> = [];
+    jest.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === '/api/auth/session') {
+        sessionRequestCount += 1;
+        if (sessionRequestCount === 1) return Response.json({ authenticated: false });
+        return Response.json(
+          currentPrimary === 'replacement'
+            ? REPLACEMENT_AUTHENTICATED_SESSION
+            : AUTHENTICATED_SESSION,
+        );
+      }
+      if (url === '/api/auth/embed/fallback' && init?.method === 'PUT') {
+        const capturedPrimary = currentPrimary;
+        synchronizedAccounts.push(capturedPrimary);
+        if (synchronizedAccounts.length === 1) {
+          const response = await initialSynchronization;
+          synchronizedFallback = capturedPrimary;
+          return response;
+        }
+        synchronizedFallback = capturedPrimary;
         return new Response(null, { status: 204 });
       }
-      throw new Error(`Unexpected request ${String(input)}`);
+      throw new Error(`Unexpected request ${url}`);
     });
     const popup = {
       closed: false,
@@ -589,22 +620,97 @@ describe('AuthProvider', () => {
     renderProvider();
 
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
+    await userEvent.click(await screen.findByRole('button', { name: /Discord/u }));
+    await waitFor(() => {
+      expect(synchronizedAccounts).toEqual(['old']);
+    });
+
+    currentPrimary = 'replacement';
+    const message = new MessageEvent('message', {
+      data: {
+        type: AUTH_POPUP_MESSAGE_TYPE,
+        ok: true,
+        surface: 'embed',
+      },
+      origin: window.location.origin,
+    });
+    Object.defineProperty(message, 'source', { value: popup });
+    await act(async () => {
+      window.dispatchEvent(message);
+      resolveInitialSynchronization?.(new Response(null, { status: 204 }));
+      await initialSynchronization;
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+    });
+    expect(synchronizedAccounts).toEqual(['old', 'replacement']);
+    expect(synchronizedFallback).toBe('replacement');
+    expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated');
+  });
+
+  it('keeps Safari third-party applause authenticated after adopting a primary session and reloading', async () => {
+    pathname = '/embed/applause';
+    const requestStorageAccess = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(document, 'requestStorageAccess', {
+      configurable: true,
+      value: requestStorageAccess,
+    });
+    let fallbackSynchronized = false;
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (String(input) === '/api/auth/session') {
+        return Response.json(
+          fallbackSynchronized ? AUTHENTICATED_SESSION : { authenticated: false },
+        );
+      }
+      if (String(input) === '/api/auth/embed/fallback') {
+        expect(init?.method).toBe('PUT');
+        fallbackSynchronized = true;
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`Unexpected request ${String(input)}`);
+    });
+    const popup = {
+      closed: false,
+      close: jest.fn(),
+      focus: jest.fn(),
+    };
+    jest.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
+    const firstPage = renderProvider();
+
+    await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
     await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
 
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
     });
     expect(popup.close).toHaveBeenCalledTimes(1);
+    expect(requestStorageAccess).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith('/api/auth/embed/fallback', expect.objectContaining({
-      method: 'DELETE',
+      method: 'PUT',
       credentials: 'include',
     }));
     expect(fetchMock).not.toHaveBeenCalledWith('/api/auth/embed/bootstrap', expect.objectContaining({
       method: 'POST',
     }));
+
+    // WebKit resets active Storage Access on a top-level reload. The synced
+    // partitioned fallback remains available to this third-party site.
+    firstPage.unmount();
+    document.body.removeAttribute('data-auth-allowed');
+    renderProvider();
+    await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
+
+    await waitFor(() => {
+      expect(document.body).toHaveAttribute('data-auth-allowed', 'true');
+    });
+    expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+    expect(requestStorageAccess).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/embed/fallback'))
+      .toHaveLength(1);
   });
 
-  it('retires a persisted embed fallback and revalidates the primary session on focus', async () => {
+  it('synchronizes a persisted embed fallback and revalidates the primary session on focus', async () => {
     pathname = '/embed/v52/characters/example';
     Object.defineProperty(document, 'hasStorageAccess', {
       configurable: true,
@@ -633,6 +739,10 @@ describe('AuthProvider', () => {
 
     expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/embed/fallback'))
       .toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledWith('/api/auth/embed/fallback', expect.objectContaining({
+      method: 'PUT',
+      credentials: 'include',
+    }));
     expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/session'))
       .toHaveLength(2);
   });

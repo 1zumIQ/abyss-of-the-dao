@@ -23,6 +23,10 @@ jest.mock('next/navigation', () => ({
 const CHANNEL_ID = 'fixture-channel-1234';
 const OWNER_ID = 'fixture-owner-1234';
 const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
+const originalRequestStorageAccessDescriptor = Object.getOwnPropertyDescriptor(
+  document,
+  'requestStorageAccess',
+);
 
 function authenticatedSessionResponse(): Response {
   return Response.json(encodeAuthSessionResponse({
@@ -79,6 +83,15 @@ describe('ApplauseEmbedClient', () => {
   afterEach(() => {
     if (originalParentDescriptor) {
       Object.defineProperty(window, 'parent', originalParentDescriptor);
+    }
+    if (originalRequestStorageAccessDescriptor) {
+      Object.defineProperty(
+        document,
+        'requestStorageAccess',
+        originalRequestStorageAccessDescriptor,
+      );
+    } else {
+      Reflect.deleteProperty(document, 'requestStorageAccess');
     }
     window.location.hash = '';
     jest.restoreAllMocks();
@@ -245,6 +258,127 @@ describe('ApplauseEmbedClient', () => {
       expect(postedEmbedMessages(postMessage).some((message) => (
         message.type === 'surface' && message.payload.surface === 'closed'
       ))).toBe(true);
+    });
+  });
+
+  it('uses an existing primary session for applause in a Safari third-party embed', async () => {
+    const postMessage = jest.fn();
+    const parent = installParent(postMessage);
+    const requestStorageAccess = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(document, 'requestStorageAccess', {
+      configurable: true,
+      value: requestStorageAccess,
+    });
+    let fallbackSynchronized = false;
+    const fetchMock = jest.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/auth/session') {
+        return Promise.resolve(
+          fallbackSynchronized
+            ? authenticatedSessionResponse()
+            : Response.json({ authenticated: false }),
+        );
+      }
+      if (url === '/api/auth/embed/fallback' && init?.method === 'PUT') {
+        fallbackSynchronized = true;
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      if (url === '/api/v1/characters/applause/quota') {
+        return Promise.resolve(quotaResponse());
+      }
+      return new Promise<Response>(() => undefined);
+    });
+    jest.spyOn(globalThis, 'fetch').mockImplementation(fetchMock as unknown as typeof fetch);
+    const popup = {
+      closed: false,
+      close: jest.fn(),
+      focus: jest.fn(),
+    };
+    jest.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
+    const store = new ApplauseStore({
+      fetch: fetchMock as unknown as typeof fetch,
+      wallNow: () => Date.parse('2026-07-10T12:00:00.000Z'),
+      monoNow: () => 0,
+      setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
+      clearTimeout: (timer) => clearTimeout(timer),
+    });
+
+    render(
+      <ToastProvider>
+        <ApplauseProvider store={store} enableLifecycle={false}>
+          <AuthClientComposition>
+            <ApplauseEmbedClient publishedVersionKeys={PUBLISHED_VERSION_KEYS} />
+          </AuthClientComposition>
+        </ApplauseProvider>
+      </ToastProvider>,
+    );
+
+    await waitFor(() => {
+      expect(postedEmbedMessages(postMessage).some((message) => message.type === 'ready'))
+        .toBe(true);
+    });
+    postMessage.mockClear();
+
+    const anchor = { height: 32, left: 40, top: 80, width: 32 };
+    const target = { characterId: 2, label: '林若悠', version: 'v52' as const };
+    act(() => {
+      dispatchHostMessage(createApplauseHostGestureMessage(
+        CHANNEL_ID,
+        OWNER_ID,
+        1,
+        anchor,
+        {
+          kind: 'pointer-start',
+          clientX: 56,
+          clientY: 96,
+          elapsedMs: 0,
+          pointerId: 1,
+          pointerType: 'touch',
+        },
+        target,
+      ), parent);
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+    });
+    expect(requestStorageAccess).toHaveBeenCalledTimes(1);
+    expect(popup.close).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith('/api/auth/embed/fallback', expect.objectContaining({
+      method: 'PUT',
+      credentials: 'include',
+    }));
+
+    postMessage.mockClear();
+    act(() => {
+      dispatchHostMessage(createApplauseHostGestureMessage(
+        CHANNEL_ID,
+        OWNER_ID,
+        2,
+        anchor,
+        {
+          kind: 'pointer-start',
+          clientX: 56,
+          clientY: 96,
+          elapsedMs: 0,
+          pointerId: 2,
+          pointerType: 'touch',
+        },
+        target,
+      ), parent);
+      dispatchHostMessage(createApplauseHostGestureMessage(
+        CHANNEL_ID,
+        OWNER_ID,
+        2,
+        anchor,
+        { kind: 'pointer-end', pointerId: 2 },
+      ), parent);
+    });
+
+    await waitFor(() => {
+      expect(postedEmbedMessages(postMessage).filter((message) => message.type === 'action'))
+        .toHaveLength(1);
     });
   });
 
