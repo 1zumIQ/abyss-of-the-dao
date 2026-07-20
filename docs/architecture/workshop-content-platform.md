@@ -886,6 +886,8 @@ V1 的官方组件清单固定为 `daoyuan.core`、两个基础兜底组件、�
 
 公开 RegistrySnapshot 是 Git CardManifest 与 Neon 正式 PackageRelease 的确定性派生投影，不成为第三套事实源：
 
+RegistrySnapshot descriptor、Registry Index 与 ReleaseDocument 的精确 V1 wire 统一见 [`workshop-registry-wire-v1.md`](./workshop-registry-wire-v1.md)；本节只维护平台所有权与生命周期语义，不复制字段定义。
+
 - 正式目录 mutation 由单写者/CAS 生成新的单调 generation，先写入并验证 Index、ReleaseDocument 与 artifact，最后原子切换 signed `current.json`；失败继续公开上一代。
 - Index 是单一、压缩、完整的求解与目录摘要，使用 hash-addressed immutable URL；CardManifest 保留完整本地匹配事实，PackageRelease 只投影求解/轻量展示与内容 locator。
 - 每个精确 PackageRelease 的 entries、默认、顺序和非二进制正文进入一个独立 ReleaseDocument；`.dymod` 和图片仍独立按需读取。

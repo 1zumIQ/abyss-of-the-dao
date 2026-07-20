@@ -38,6 +38,7 @@ export {
   type SourceContentHash,
   type WorldbookSourceBindingV1,
 } from './contracts';
+export { compareCardSourceNamesBinary } from './binary-text';
 export {
   CardManifestCatalogIntegrityError,
   CardManifestNameConflictError,

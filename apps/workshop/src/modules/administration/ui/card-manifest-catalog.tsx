@@ -74,7 +74,7 @@ export function CardManifestCatalog({
       <section aria-labelledby="card-manifest-selected-title" className="c-panel">
         <div className="c-panel__head">
           <h2 className="c-panel__title" id="card-manifest-selected-title">
-            {selected.source.cardName}
+            {selected.source.formalName}
           </h2>
           <div className="c-admin-badges">
             <Badge variant="secondary">完整性校验通过</Badge>

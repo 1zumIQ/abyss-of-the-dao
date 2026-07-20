@@ -162,6 +162,9 @@ catalogs:
     jose:
       specifier: ^6.2.3
       version: 6.2.3
+    jsonc-parser:
+      specifier: ^3.3.1
+      version: 3.3.1
     jsdom:
       specifier: ^29.1.1
       version: 29.1.1
@@ -652,6 +655,9 @@ importers:
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.2(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@upstash/redis@1.38.0)
+      jsonc-parser:
+        specifier: 'catalog:'
+        version: 3.3.1
       jsondiffpatch:
         specifier: 'catalog:'
         version: 0.7.6

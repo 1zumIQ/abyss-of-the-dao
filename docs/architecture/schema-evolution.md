@@ -71,14 +71,14 @@ Domain migration code reader 支持 flat v1 与 Envelope v2，encoder 只产生 
 | Image manifest | Envelope v4 | flat v1-v3 | `packages/catalog-data/src/images/sync-r2-images.ts` |
 | Script release manifest / public applause registry | Envelope v2 | flat v1 | 各自公开 codec |
 | Workshop `.dymod` manifest | strict signed root v1 | 显式登记的历史 strict schema | `workshop-dymod-format.md` / `apps/workshop/src/modules/dymod/domain` |
-| Workshop signed RegistrySnapshot descriptor | 目标 strict signed v1（尚未实施） | 首版无历史版本 | `workshop-local-configuration-preview.md` / Workshop registry-snapshot codec |
-| Workshop Registry Index | 目标 strict canonical v1（尚未实施） | 首版无历史版本 | `workshop-local-configuration-preview.md` / Workshop registry-index codec |
-| Workshop ReleaseDocument | 目标 strict canonical v1（尚未实施） | 首版无历史版本 | `workshop-local-configuration-preview.md` / Workshop release-document codec |
+| Workshop signed RegistrySnapshot descriptor | strict signed v1 codec、raw canonical decoder、低层签名 primitive 与 freshness boundary；build trust-root/acceptance composition 待 M22 | 首版无历史版本 | `workshop-registry-wire-v1.md` / `registry/domain/snapshot-descriptor.ts` |
+| Workshop Registry Index | strict canonical v1 codec、raw length/hash verifier 与 descriptor linkage；writer/read-path composition 待后续里程碑 | 首版无历史版本 | `workshop-registry-wire-v1.md` / `registry/domain/snapshot-index.ts` |
+| Workshop ReleaseDocument | strict canonical v1 codec、raw length/hash verifier 与 Index release cross-check；writer/read-path composition 待后续里程碑 | 首版无历史版本 | `workshop-registry-wire-v1.md` / `registry/domain/release-document.ts` |
 | Workshop V1 本地角色卡输入 | 不写入；本地 Zod 有界投影（非 Envelope，尚未实施） | 当前第三方 SillyTavern 结构 | `workshop-local-configuration-preview.md` / 本地文件 adapter |
 | Workshop V2 `LocalSnapshotProvider` | 目标 Envelope v1（V2 尚未实施） | 首版无历史版本 | `workshop-local-configuration-preview.md` / 插件消息 contract |
 | 第三方 Catalog source JSON | Zod 归一化视图（非 Envelope） | 当前第三方结构 | `packages/catalog-data/src/source/source-json.ts` |
 
-登记表记录的是 wire lineage，不替代 schema 本身；版本、迁移与字段约束仍以对应 codec 和 fixtures 为事实源。标记为“目标”或“尚未实施”的 Workshop 行只锁定架构边界，不表示当前代码已经提供对应 writer/reader。
+登记表记录的是 wire lineage，不替代 schema 本身；版本、迁移与字段约束仍以对应 codec 和 fixtures 为事实源。已登记 codec/primitive 不等于完整 publisher、build trust root、浏览器会话 acceptance 或页面读路径已经装配；仍标记为“目标”或“尚未实施”的行只锁定架构边界。
 
 ## 4. Decoder 与 Encoder
 
@@ -91,7 +91,7 @@ Domain migration code reader 支持 flat v1 与 Envelope v2，encoder 只产生 
 
 需要稳定 hash、签名输入或逻辑 UTF-8 配额时，先由所属领域 codec 产生当前 Envelope，再使用 `@daoyuan/schema/canonical-json` 进行 RFC 8785 编码；禁止以 `JSON.stringify()`、数据库物理大小或手写 key 排序替代。该入口同时拒绝输入树和 serializer 实际输出中的 lone surrogate。
 
-签名格式的 decoder 必须把“历史 wire 验证”和“迁移到当前内存类型”分成两个明确阶段。以 `.dymod` 为例，reader 先要求 manifest 原始 bytes 等于该历史 strict Schema 的 RFC 8785 输出，再以历史原值重建 protected message、完成签名与文件闭包验证，最后才调用纯 migration 并再次验证当前 Schema。RegistrySnapshot descriptor 同样先按历史 strict schema 和独立 domain context 验签，再验证 canonical uncompressed Index hash/length；Index 再按 hash 绑定 ReleaseDocument。浏览器只能接受 Workshop 构建产物内置的当前 trust domain 公钥，运行时 key registry 不能扩张信任根。禁止先迁移再拿迁移结果验证历史签名；migration 也不得持久化回不可变 artifact。
+签名格式的 decoder 必须把“历史 wire 验证”和“迁移到当前内存类型”分成两个明确阶段。以 `.dymod` 为例，reader 先要求 manifest 原始 bytes 等于该历史 strict Schema 的 RFC 8785 输出，再以历史原值重建 protected message、完成签名与文件闭包验证，最后才调用纯 migration 并再次验证当前 Schema。RegistrySnapshot descriptor 同样先对原始 bytes 执行 defensive cap、fatal UTF-8、duplicate-key 与 RFC 8785 equality 检查，再按历史 strict schema 和独立 domain context 验签、独立验证 freshness，然后核对 canonical uncompressed Index hash/length；Index 再按 hash 绑定 ReleaseDocument。浏览器只能接受 Workshop 构建产物内置的当前 trust domain 公钥，运行时 key registry 不能扩张信任根；低层 caller-selected-key signature primitive 本身不构成 trust-root acceptance。禁止先迁移再拿迁移结果验证历史签名；migration 也不得持久化回不可变 artifact。
 
 RegistrySnapshot、Registry Index 与 ReleaseDocument 是三个独立 schema lineage。`generation` 只表示 trust domain 内发布顺序，`indexSha256` 只表示 canonical uncompressed Index 内容，均不得借用 `schemaVersion` 或 ETag 表达。Registry Index 的公开 wire 不能直接序列化内部 `TrustedCatalogSnapshot`；package availability 只接受 `available | withdrawn`，PackageRelease availability 只接受 `available | yanked`，不得把两层状态压成一个布尔值。ReleaseDocument 先核对 hash/length，再从 `unknown` strict decode，并交叉验证其 package/version/artifact/relations 与 Index 完全一致。未知未来 schema、availability、key 或 trust domain 全部失败关闭。
 

@@ -16,6 +16,7 @@ import {
   createKnownDependencyGraph,
   findDependencyCycle,
 } from './dependency-graph';
+import { compareCardSourceNamesBinary } from './binary-text';
 
 export const CARD_MANIFEST_SCHEMA_VERSION = 2 as const;
 export const DAOYUAN_CORE_COMPONENT_ID = 'daoyuan.core' as const;
@@ -117,7 +118,10 @@ const cardSourceAliasSchemaV2 = z.array(cardSourceNameSchema)
           message: `Duplicate card source alias: ${alias}`,
         });
       }
-      if (index > 0 && aliases[index - 1]! >= alias) {
+      if (
+        index > 0
+        && compareCardSourceNamesBinary(aliases[index - 1]!, alias) >= 0
+      ) {
         context.addIssue({
           code: 'custom',
           path: [index],

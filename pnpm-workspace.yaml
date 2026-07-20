@@ -57,6 +57,7 @@ catalog:
   ipaddr.js: ^2.4.0
   jsdom: ^29.1.1
   jose: ^6.2.3
+  jsonc-parser: ^3.3.1
   jsondiffpatch: 0.7.6
   lucide-react: ^0.492.0
   mdast-util-definitions: ^6.0.0

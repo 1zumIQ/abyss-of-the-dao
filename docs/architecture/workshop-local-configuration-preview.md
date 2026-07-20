@@ -219,6 +219,8 @@ withdrawn package 是唯一的内容验证降级：Index tombstone 仍可用 pac
 
 ## 6. Registry Index
 
+本节锁定 RegistrySnapshot 的产品与发布语义；三个 strict lineage 的精确 JSON shape、JCS/signature/hash 链、确定性顺序和 V1 hard caps 统一以 [`workshop-registry-wire-v1.md`](./workshop-registry-wire-v1.md) 为事实源。
+
 ### 6.1 一个逻辑快照，三类不可变内容对象
 
 V1 采用类似 APT `Release + Packages + artifact` 的发布模型。一份 signed descriptor 描述一个逻辑 `RegistrySnapshot` 一致性代次并指向三类不可变内容对象；它不是一个把全部正文塞在一起的超大 JSON：

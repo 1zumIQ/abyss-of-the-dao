@@ -43,6 +43,7 @@
     "@zip.js/zip.js": "catalog:",
     "diff": "catalog:",
     "drizzle-orm": "catalog:",
+    "jsonc-parser": "catalog:",
     "mdast-util-definitions": "catalog:",
     "jsondiffpatch": "catalog:",
     "next": "catalog:",
