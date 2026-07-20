@@ -46,7 +46,7 @@ Workshop 是 DaoYuan 角色卡生态的创意工坊平台，而不是通用 Sill
 - 可选依赖、peer dependency、recommend、provide 或 replace 等扩展依赖语义。
 - MOD 共同维护者、所有权转移、组织发布者或 Workshop fork 功能。
 
-第一阶段在当前浏览器内存中保留一次本地快照、临时方案和结构化 resolver/检查结果。页面刷新或关闭后全部丢失；服务端只发布对所有用户相同的 signed RegistrySnapshot（完整 Index、按 release 的 ReleaseDocument 与 `.dymod`），不创建或保存用户配置，也不提供运行时求解 API。未来 V2 插件读取完整 SillyTavern 状态并受控应用方案，但不属于 V1。
+第一阶段在当前 Workshop 消费者标签页内存中保留一次本地快照、共享临时方案和结构化 resolver/检查结果；目录、package/release 详情、预览与配置详情之间的内部导航沿用该状态，刷新、关闭或离开消费者界面后全部丢失。服务端只发布对所有用户相同的 signed RegistrySnapshot（完整 Index、按 release 的 ReleaseDocument 与 `.dymod`），不创建或保存用户配置，也不提供运行时求解 API。未来 V2 插件读取完整 SillyTavern 状态并受控应用方案，但不属于 V1。
 
 ## 3. 核心术语
 
@@ -108,7 +108,7 @@ Workshop `entryId` 与 SillyTavern 条目自身的 `id` 是不同层次：DLC/MO
 
 ### 3.10 临时方案
 
-配置页当前内存中的 `actual -> proposed` 差异。`actual` 始终来自刚读取的真实本地快照，`proposed` 初始与其一致；CardManifest/PackageRelease 默认值只用于对照、显式重置和新加入包。临时方案没有服务端 ID、revision、持久化或安装效果。
+Workshop 消费者标签页内存中共享的 `actual -> proposed` 差异。`actual` 始终来自刚读取的真实本地快照，`proposed` 初始与其一致；目录卡片、package/release 详情、预览和配置详情都修改同一状态。CardManifest/PackageRelease 默认值只用于对照、显式重置和新加入包。临时方案没有服务端 ID、revision、持久化或安装效果。
 
 ## 4. 系统上下文
 
@@ -119,9 +119,9 @@ flowchart LR
   Session --> WikiLikes["Wiki 点赞 / Redis"]
   User --> Workshop["/workshop/**"]
   User --> LocalFile["本地角色卡 JSON"]
-  PreviewWorker --> Preview["浏览器本地匹配 / 单一差异视图"]
+  PreviewWorker --> Preview["浏览器本地匹配 / 合并依赖图与差异"]
   Workshop --> RegistrySnapshot["signed RegistrySnapshot / CDN"]
-  RegistrySnapshot --> PreviewWorker["页面级预览 Worker"]
+  RegistrySnapshot --> PreviewWorker["消费者会话级预览 Worker"]
   LocalFile --> PreviewWorker
   PreviewWorker --> LocalResolver["本地约束求解 + 内容检查"]
   Workshop --> SharedAuth["共享会话验证"]
@@ -249,8 +249,8 @@ WorkshopPublisherStatus
 - 同一角色卡版本中的所有内置组件继承 `daoyuan.core` 版本，不单独维护 SemVer。
 - 每个组件在解析时的有效版本就是所继承的精确 core 版本；依赖或冲突组件仍必须携带 SemVer 约束，并以该有效版本进行匹配。
 - resolver 的 core 版本来自当前设备读取的真实 `LocalSnapshot`。版本识别、Manifest 匹配和依赖求解全部在浏览器本地完成，原始快照不得进入 HTTP。
-- 浏览器先用 `data.name` 对 Registry Index 登记的正式名称和别名做精确匹配；名称被用户修改时，再以稳定 `SourceBinding` 覆盖率和版本特征组件寻找唯一候选。唯一推断结果标记为 `inferred`，只有用户明确确认后才能进入官方默认值比较和 PackageRelease 求解。
-- 候选并列或证据不足时标记为 `ambiguous`；完全无候选时标记为 `unmatched`。页面仍保留通用只读预览和诊断，但不猜测 Manifest，也不声称完成兼容检查。
+- 浏览器只用 `data.name` 对固定 Registry Index 中构建期登记的 CardManifest 正式名称或 alias 做精确匹配。SourceBinding 只在 Manifest 已确定后匹配真实内置条目，不参与 Manifest 身份选择。
+- 名称未命中或登记冲突时返回 `CARD_MANIFEST_NAME_MISMATCH` 并进入 `unsupported-card`；不再以 SourceBinding 覆盖率、版本特征组件、正文相似度或唯一候选推断。页面仍保留通用 JSON 只读预览和可证明的 PackageRelease 历史诊断，但不声称完成 core/CardComponent 兼容检查。
 - 内容哈希只能帮助判断官方原样或用户已修改，不能因为正文变化就改变 core 版本归属。
 - Workshop 不安装或升级角色卡，也不把 5.1 的 CardComponent 或临时方案迁移成 5.2；5.1 与 5.2 是两个独立本地解析上下文。
 - 角色卡本身不为 Workshop 增加版本字段或 metadata。Manifest 识别规则和受支持名称/别名来自构建期事实，现场不得动态生成未知 core 版本。
@@ -304,7 +304,7 @@ V1 临时方案必须以刚读取的真实本地角色卡为初始状态，不�
 - 其它条目类型只能使用其源格式中有明确语义的开关字段；缺失或无法识别时构建失败，不猜测默认值。
 - 名称、目录、关键词或管理员数据库状态不得覆盖 `source.json` 的默认开关。
 - `CardManifest` 保存从源数据生成的默认状态与来源哈希，以便验证默认配置确实对应目标角色卡版本。
-- 本地快照提供 `actual`，当前页面内存中的 `proposed` 初始与 `actual` 完全一致；用户已修改的开关和正文都必须保留。
+- 本地快照提供 `actual`，当前 Workshop 消费者标签页内存中的 `proposed` 初始与 `actual` 完全一致；用户已修改的开关和正文都必须保留。
 - 默认状态只用于统一差异视图中的参考、用户显式恢复某个组件默认值，以及首次加入 DLC/MOD 时初始化对应 release。
 - `proposed` 固定当前精确 `coreVersion + cardManifestHash + trustDomain + RegistrySnapshot generation + indexSha256`，但不写入服务端或浏览器持久存储。
 
@@ -431,7 +431,9 @@ MOD-{{name}}-{{regex}}
 - 第一段必须与 `packageId` 的 `dlc:` / `mod:` namespace 一致。`title` 只供人阅读，不得包含 `[` 或 `]`，V1 不定义转义形式；本地机器身份是 `packageId + exact version + artifactSha256`，最后一段是稳定 `entryId`。
 - hash 前缀是完整 artifact SHA-256 的前 16 位小写十六进制；浏览器必须先在固定 Registry Index 中核对完整 hash 以识别精确 Release，再从可用 ReleaseDocument 核对 `entryId`。
 - 任一合法标记经 Index 身份核对即可识别该精确已安装 PackageRelease；不接受标题、正文或相似名称猜测。
+- 合法标记的 `packageId + version` 不在当前固定 Index 时返回 `PACKAGE_RELEASE_NOT_IN_SNAPSHOT` 无 verdict，当前会话不换代；已知 package+version 的 hash prefix 不匹配时返回 blocking `PACKAGE_RELEASE_ARTIFACT_MISMATCH`。`title` 差异不影响身份。
 - available package 下的 available/yanked Release 必须在 V1 测试输入中包含完整条目集合；缺失、重复、未知 ID、错误类型或同 package 多 Release 是错误。正文修改不改变身份，只产生 warning，并可在内存 `proposed` 中还原原版。
+- “还原原版”恢复 ReleaseDocument 控制的正文、scope、injection 与 Regex 设置，但保留当前 `proposed.enabled`；重置开关默认值是单独动作。
 - withdrawn package 只保留无 ReleaseDocument locator 的 solver tombstone，因此只做 package 级历史诊断；entryId/闭包/正文与还原能力标为 `unverified-withdrawn`。该 package 仍不能进入有效方案，也不能借此绕过正常 release 的完整闭包检查。
 
 ### 7.4 公开目录与版本详情
@@ -476,7 +478,7 @@ V1 不建立 Workshop 点赞、评论、排行榜或下载计数：
 - `.dymod` 与图片可以经过公开 Blob/CDN 缓存，服务端请求数不能代表真实安装或使用量，因此不保存误导性的 download count。
 - 目录排序只有最新发布顺序，不预留隐藏的 popularity score。
 
-公开目录与详情的事实读取统一固定 RegistrySnapshot generation。Next.js 可以缓存从同一 Index 派生的规范化 query/type/cursor 投影，但不能把 cache 当作第二套目录；正式发布、release yank/restore、package withdraw/restore 或公开 publisher 投影变化均通过新 generation 原子生效。草稿、审核和管理员查询直接读权限控制后的 Neon，且不复用公开缓存。
+公开目录与详情的服务端事实读取在一次渲染内固定 RegistrySnapshot generation。Next.js 可以缓存从同一 Index 派生的规范化 query/type/cursor 投影，但不能把 cache 当作第二套目录；正式发布、release yank/restore、package withdraw/restore 或公开 publisher 投影变化均通过新 generation 原子生效。草稿、审核和管理员查询直接读权限控制后的 Neon，且不复用公开缓存。Workshop 消费者 client layout 另行拥有一个跨目录、package/release 详情、预览和配置详情的浏览器会话；它自行验签并固定 Index，水合后把公共展示与交互统一投影到该版本。服务端首屏与浏览器会话不需要页面级 Lease，也不得长期并列形成两套版本事实。
 
 所有普通浏览器 JSON 响应和进入 client component 的 RSC props 使用 `3,500,000` UTF-8 bytes 的统一上限。HTTP 端必须对当前 Zod transport 完成 parse/strip 后只序列化一次，检查并发送同一字符串；预算包含完整版本化 envelope。RSC 对最终组合 props 执行同一检查，并为 Flight/HTML 渲染另外保留余量；原始 JSON 合法不代表可以无界 server-render 数组或 Markdown 节点。RegistrySnapshot descriptor、静态 Index 和 ReleaseDocument 不是普通 API/RSC transport，分别执行本地配置预览规格中的签名与 16/12 MiB 专用 profile。
 
@@ -783,14 +785,19 @@ DLC/MOD 可以依赖或冲突 `CardComponent`。内置组件也可以声明彼�
 
 ### 11.4 版本解析
 
-- V1 浏览器先验证 signed RegistrySnapshot descriptor，再下载 descriptor 绑定的一份完整、压缩、不可变 Registry Index。新页面会话条件重新验证 `current.json`；当前预览固定 `trustDomain + generation + indexSha256`，会话内不得静默切换。
+- 浏览器首次进入 Workshop 消费者界面时读取 signed RegistrySnapshot descriptor，以 Workshop 应用构建产物内置的 Production/Preview 公钥集合验签，再下载 descriptor 绑定的一份完整、压缩、不可变 Registry Index。运行时下载的 key registry 不能扩大浏览器信任根。
+- 目录卡片、package/release 详情、可展开的“预览”面板和配置详情共享该浏览器会话固定的 `trustDomain + generation + indexSha256`。公开 SSR 可以独立读取当时的当前 Registry，但水合后的公共文案和交互必须重新投影到浏览器固定 Index；不通过 URL、Cookie、服务端 session 或页面 Lease 与 SSR 强制共享 generation。
+- 浏览器会话不追踪 `current.json`，Workshop 内部导航不换代；完整刷新才创建新会话。公开 publisher/作者页面仍属于消费者界面；authoring、review 和 admin 工作台不加入该会话。
+- descriptor 有效期固定 7 天，由每日 Cron Job 调用同一 publisher 轻量续签；内容未变时复用 `indexSha256`。浏览器 snapshot 到期后不静默续签或换代，停止变更和求解并保留既有结果只读。
+- 每个 trust domain 的专用公共 Cache Storage 最多保存一个已验证 descriptor+Index last-known-good，并在每次会话重新验证；它不保存 LocalSnapshot、actual/proposed、正文、内容 hash 或其它用户派生状态。ReleaseDocument 只使用普通 HTTP cache。
 - Index 包含全部受支持 CardManifest、每个公开 package/release 的求解事实和 ReleaseDocument/artifact 身份，不包含 PackageRelease entries/default/order/正文。版本求解得到精确 closure 后才按 hash 加载完整 ReleaseDocument。
-- 浏览器在页面级 Worker 中运行本地 resolver 与两阶段内容检查；服务端不接收本地开关、匹配状态或临时方案，也不提供运行时求解 API 或 Neon fallback。
+- Workshop 消费者 client layout 只拥有一个按需启动的 Worker，在共享会话中运行本地 resolver 与两阶段内容检查；服务端不接收本地开关、匹配状态或临时方案，也不提供运行时求解 API 或 Neon fallback。
 - 同一套解析结果中，每个包只能选择一个活跃版本。
 - 所有约束必须共同收敛；不能通过并排加载两个版本解决冲突。
 - Resolver 只在 `available` package 的 `available` 正式 release 中搜索满足依赖范围、冲突和 core 约束的可行组合；`withdrawn` package tombstone 与 `yanked` release 只能诊断本地历史安装，不能进入新结果或新的 exact pin。
 - 不能使用“各节点先贪心选择最高版本，最终冲突就失败”的算法；最高候选导致冲突而较低候选可解时，必须回溯并选择可行的较低版本。
 - 求解语义采用 PubGrub 风格的约束传播、incompatibility learning 和 non-chronological backjumping。先排除 withdrawn package、yanked release 与用户 hard exclusion；每步选择剩余候选最少的 package，平局按完整 ID 升序；候选偏好为用户 exact pin、V1 名称识别或未来 V2 登记的当前已安装 exact version、SemVer 降序，并解释非最高候选。
+- Resolver 返回这套稳定顺序找到的第一个兼容方案，不运行全局最小变更优化，也不得宣称结果“最优”；UI 只使用“需要处理”“将更换版本”“建议调整”等面向用户的结果文案，不暴露求解器内部术语。
 - V1 PackageRelease 只允许正式 `x.y.z` 版本，不发布 prerelease 或 build metadata。
 - 无公共版本、缺失前置、命中冲突或没有完整版本组合时返回可解释失败；版本确定后才由最终图检查依赖循环、core 可达性和加载顺序。
 - `semver` 负责范围解析、满足判断和候选版本比较。
@@ -812,7 +819,7 @@ DLC/MOD 可以依赖或冲突 `CardComponent`。内置组件也可以声明彼�
 - 确定性加载顺序。
 - resolver 与结果 schema 版本。
 
-V1 把上述精确闭包作为当前页面内存中的临时 lock 使用，仅用于差异预览和检查；不导出、不持久化，也不具有安装效果。未来插件使用 durable lock 或安装登记需要新的 V2 契约。
+V1 把上述精确闭包作为当前 Workshop 消费者标签页内存中的临时 lock 使用，仅用于差异预览和检查；不导出、不持久化，也不具有安装效果。未来插件使用 durable lock 或安装登记需要新的 V2 契约。
 
 ### 11.5 包内条目顺序
 
@@ -840,19 +847,25 @@ type EntryOrdering = {
 精确交互、隐私和降级契约由 [`workshop-local-configuration-preview.md`](./workshop-local-configuration-preview.md) 统一维护。本节保留依赖平台需要遵守的总边界：
 
 - V1 用户明确选择完整角色卡 JSON；原始快照只存在于当前浏览器内存，覆盖范围标记为 `partial`。独立额外世界书、全局 Regex 和预设 Regex 统一显示 `unverified`，不能宣称完整无冲突。
+- V1 输入在领域匹配前执行有界解码：UTF-8 文件最多 16 MiB、JSON 深度 32、Worldbook 与 Regex 条目合计 4,096、JSON 总节点 200,000、任一字符串 4 MiB；超过任一项拒绝整份输入，不截断也不上传服务端。
 - V1 文件适配器用于本地、自动化测试和 Vercel Preview 验证；测试角色卡约定包含本次检查涉及的全量 Worldbook 与 Regex。严格名称协议从 Worldbook `comment` / Regex `scriptName` 恢复精确已安装 PackageRelease；它们作为普通已选节点参与依赖和冲突分析，不推断主动或传递安装来源。
-- 临时方案的 `actual` 来自真实本地开关与名称识别出的 exact PackageRelease，`proposed` 初始与其一致。导入只检查真实版本，绝不自动升级或降级；CardManifest/Release 默认只用于对照、显式重置和首次加入内容，不能覆盖用户现状。
+- 临时方案的 `actual` 来自真实本地开关与名称识别出的 exact PackageRelease，`proposed` 初始与其一致。导入只检查真实版本，绝不自动升级或降级；CardManifest/Release 默认只用于对照、显式重置和首次加入内容，不能覆盖用户现状。重新读取后所有已识别 package 都是同一种普通已安装节点，不保存或猜测主动/传递来源；当前 exact version 只是 installed preference，除非用户本次显式选择，否则不是 hard pin。
 - CardComponent 与 DLC/MOD 的依赖图开关粒度仍是完整节点；条目开关不参与依赖图，也不能绕过组件级冲突。节点总开关的既有重置语义只作用于内存中的 `proposed`。
-- 首次选择 package 默认使用最高兼容 available 版本；用户可以在当前会话选择其它 available 精确不可变版本，显式选择形成 hard pin。已安装 exact version 只是用户触发变更后的优先偏好；自动依赖使用满足全部约束的最高兼容版本，并通过确定性回溯寻找完整可行解。
+- 候选在 hard pin、hard exclusion 和未经用户移除的 `actual` package presence 约束内先尝试当前精确版本，再按稳定 MRV/packageId/SemVer 顺序返回第一个兼容方案；不做全局最小变更优化。用户显式选择的 available exact version 形成 hard pin，withdrawn/yanked 或当前固定 Index 不存在的版本不得静默替换。
 - PackageRelease 版本变化在内存方案中按稳定 `entryId` 计算：同 ID 保留拟议开关，新增使用新 release 默认，删除从拟议闭包移除，语义替换必须使用新 ID。V1 不保存或应用这次迁移。
-- 解析器不得为了得到可行结果而静默关闭冲突一方。UI 在同一个差异视图中展示双方节点、依赖原因和开关，由用户明确调整。
-- 用户删除 package 是 hard exclusion；resolver 不得偷偷重加，也不得未确认地级联删除其它已选包。无解时保留删除意图；“修复依赖”提出的版本变化或级联删除必须完整显示并由用户接受。
-- 配置页只使用一个 `actual -> proposed` 统一差异视图，不创建左右窗口或第二面板。真实本地正文和 PackageRelease 正文差异按需在对应行内展开。
-- 结果只有 `valid`、`valid-with-warnings` 与 `invalid`。缺少硬依赖、核心不兼容、互斥、依赖环、PackageRelease 条目闭包矛盾、拟议结果仍包含 withdrawn/yanked 节点，或准备调整的组件无法唯一定位时必须阻断；用户修改、PackageRelease 非开关正文变化、外部作用域不可见和与本次调整无关的未匹配内容为 warning。
+- 解析器不得为了得到可行结果而静默关闭冲突一方，也不得自动启用已停用的现有 PackageRelease/CardComponent。候选依赖停用节点时先尝试其它版本；仍然需要时显示原因与“启用并重新检查”，只有用户点击后才改变启停状态。
+- 用户添加、删除、升级或点击“修复依赖”的动作本身授权求解；成功结果原子更新内存 `proposed`，全部直接和传递变化进入同一预览并提供整次动作撤销，不再增加“接受完整修复”状态。无解时不提交部分 closure；保留上一份完整图，仅叠加直接动作与已证明的最小冲突关系。
+- 当前未应用动作可以临时区分用户加入与求解器加入，用于解释、撤销和清理。用户删除 package 是 hard exclusion，resolver 不得偷偷重加。repair 可以添加缺失传递依赖、改变未 pin 版本，并移除仅由本次会话求解器自动加入、尚未真实安装且现已无用的依赖；不能删除或停用任何 `actual` 节点、覆盖 pin 或撤销 exclusion。
+- 目录 package 卡片使用 split `+`：主按钮按 latest 偏好加入但不锁定，下拉列当前 Index 最新三个 `available` exact versions 并在选择后 hard-pin。固定 `available` release 详情只使用普通 `+` 或“切换到 vX.Y.Z”，不再重复版本下拉；同版本显示“已安装/已选择”。锁定、取消锁定和移除从 package/release 详情、预览图节点详情或配置详情显式执行；`yanked` release 没有新增、切换或锁定入口。
+- 可展开的“预览”面板不是候选篮子，而是 `actual + proposed` 的单一合并依赖图。每个 `packageId` 或 CardComponent（含 `daoyuan.core`）只出现一个可视节点；package 节点同时携带当前与拟议的精确 PackageRelease，换版不复制节点，共享依赖由多条入边自然展示。停用、移除等节点和非活动边保留并弱化，但退出有效求解。图采用确定性只读布局，允许平移、缩放、聚焦和选择，不允许拖拽节点或编辑关系，并提供键盘与非颜色状态提示。
+- 配置详情是同一状态和依赖图的展开视图，不创建左右窗口、第二面板或另一份 `actual/proposed`。真实本地正文和 PackageRelease 正文差异在同一节点或条目详情中展开。没有精确匹配 CardManifest 的本地角色卡时，只能给出 package-to-package 分析，并用面向用户的提示说明尚未完成 core/CardComponent 检查；用户可在同一面板本地选择角色卡。
+- 每个异步动作使用 `sessionRevision + actionId`；更换角色卡、撤销或后续动作后到达的旧 Worker 结果必须丢弃。V1 首次选择角色卡会合并之前加入的 package；更换角色卡会清空调整、锁定、排除与撤销历史后重建。
+- 完整结果只有 `valid`、`valid-with-warnings` 与 `invalid`。缺少硬依赖、核心不兼容、互斥、依赖环、PackageRelease 条目闭包矛盾、artifact hash prefix 矛盾、拟议结果仍包含 withdrawn/yanked 节点，或准备调整的组件无法唯一定位时必须阻断；用户修改、PackageRelease 非开关正文变化、外部作用域不可见和与本次调整无关的未匹配内容为 warning。
 - `ambiguous` 与 `unmatched` 内置内容原样保留；可靠匹配的其它组件继续工作。浏览器不得根据宽松名称、路径、source ID 或正文相似度创造 CardComponent/PackageRelease 身份；只有 7.3 节严格协议可以定位 Registry 已发布的 PackageRelease。
-- 无法唯一识别 CardManifest 时，名称已识别的 exact PackageRelease 仍运行 package-to-package 历史依赖/冲突诊断，core/component 边为 `core-unverified`；候选搜索、添加、升级和“修复依赖”停用，不能给出最终 verdict。
-- PackageRelease 非开关正文修改只产生 warning；“还原原版”仅改变内存 `proposed` 并进入统一差异视图，不改写或导出角色卡。
-- V1 不登录、不创建 `configurationId`，不写 Neon、Redis、服务端 session、`localStorage` 或 IndexedDB，不导出 lockfile，不提供应用按钮。刷新或关闭后必须重新读取角色卡。
+- CardManifest 正式名称或登记 alias 精确匹配失败时进入 `unsupported-card`；严格 marker 已识别的 exact PackageRelease 仍运行 package-to-package 历史依赖/冲突诊断，core/component 边为 `core-unverified`，候选搜索、添加、升级和 repair 停用。`unsupported-card`、`PACKAGE_RELEASE_NOT_IN_SNAPSHOT`、`snapshot-expired`、网络/资源中断和 `resolution-incomplete` 都是无 verdict，不得冒充 `invalid` 或 `valid-with-warnings`。
+- PackageRelease 非开关正文修改只产生 warning；“还原原版”仅恢复 ReleaseDocument 控制的正文、scope、injection 与 Regex 设置，保留 `proposed.enabled`。重置开关默认值是单独动作；两者都只改内存并进入统一差异视图，不改写或导出角色卡。
+- V1 不登录、不创建 `configurationId`，不写 Neon、Redis、服务端 session、`localStorage` 或 IndexedDB，不导出 lockfile，不提供应用按钮。目录、详情、预览和配置详情共享的临时状态只随 Workshop 消费者标签页内部导航保留；刷新、关闭或离开该界面后必须重新读取角色卡。
+- 浏览器交互会话的 RegistrySnapshot 到期后不静默续签或换代；进行中结果失效，添加、升级、调整和 repair 停用，既有公开内容、本地预览与差异只读保留。完整刷新后仍需重新选择角色卡。
 - 未来 V2 插件把 Mod 世界书安装到插件统一管理的额外世界书；不新增、改写或删除主世界书词条，只有限控制安全匹配条目的开关。Mod Regex 安装到角色级并由插件管理，其它作用域 Regex 只读。应用前必须重新验证仍是生成预览的同一次本地快照。
 
 ## 12. 数据与存储边界
@@ -876,7 +889,7 @@ V1 的官方组件清单固定为 `daoyuan.core`、两个基础兜底组件、�
 - 正式目录 mutation 由单写者/CAS 生成新的单调 generation，先写入并验证 Index、ReleaseDocument 与 artifact，最后原子切换 signed `current.json`；失败继续公开上一代。
 - Index 是单一、压缩、完整的求解与目录摘要，使用 hash-addressed immutable URL；CardManifest 保留完整本地匹配事实，PackageRelease 只投影求解/轻量展示与内容 locator。
 - 每个精确 PackageRelease 的 entries、默认、顺序和非二进制正文进入一个独立 ReleaseDocument；`.dymod` 和图片仍独立按需读取。
-- public 列表、搜索、作者页、版本历史、详情首屏与浏览器 resolver 读取同一 Index。服务端不根据用户状态动态裁剪目录，也不在请求时从 Neon 组装第二套公开投影。
+- public 列表、搜索、作者页、版本历史、详情首屏与浏览器 resolver 读取同一套物化 Index schema 和发布事实。公开 SSR 可按请求读取当时的当前 generation；浏览器消费者会话则在目录、package/release 详情、预览和配置详情之间统一固定另一代。服务端不根据用户状态动态裁剪目录，也不在请求时从 Neon 组装第二套公开投影；浏览器会话不通过 Lease、URL、Cookie 或 session 与 SSR 强制共用 generation。
 - descriptor、Index 和 ReleaseDocument 都使用独立 strict 版本化 schema、确定性编码、hash/signature 链与固定资源预算；未知未来版本失败关闭。
 
 ### 12.2 Neon PostgreSQL
@@ -1109,7 +1122,7 @@ RegistrySnapshot descriptor、Registry Index 与 ReleaseDocument 是三个独立
 目标物理边界：
 
 - `apps/wiki`：Discord OAuth delivery routes、callback、Cookie lifecycle、Wiki 点赞消费。
-- `apps/workshop`：创作器、包领域组合、审核、RegistrySnapshot publication/公开读取、本地文件适配器、页面级 Worker 与统一差异视图、PostgreSQL/Blob adapters、`/workshop/api/**`。
+- `apps/workshop`：创作器、包领域组合、审核、RegistrySnapshot publication/公开读取、本地文件适配器、消费者会话级 Worker 与统一依赖预览/差异视图、PostgreSQL/Blob adapters、`/workshop/api/**`。
 - `packages/auth`：Wiki 与 Workshop 共用的 session contracts、codec 和 server-only principal verifier；不依赖 Workshop PostgreSQL。
 - `packages/catalog-data`：官方角色卡输入、`CardManifest`、bindings 与生成验证。
 - `packages/ui`：仅在确有两个 app 消费时共享通用 UI，不承载 Workshop 业务语义。
