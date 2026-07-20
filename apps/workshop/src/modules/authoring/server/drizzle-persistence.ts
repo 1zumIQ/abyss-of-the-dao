@@ -67,6 +67,11 @@ import {
   lockPublicationCleanupHandoff,
   persistPublicationCleanupHandoff,
 } from './drizzle-publication-cleanup';
+import {
+  deleteRegistryCleanupLedger,
+  lockRegistryCleanupHandoff,
+  persistRegistryCleanupHandoff,
+} from './drizzle-registry-cleanup';
 import { projectPackageReleaseSnapshotToDraft } from './release-draft';
 
 type AuthoringDraftRow = Readonly<{
@@ -755,6 +760,26 @@ export function createDrizzleAuthoringPersistence(
         transaction,
         record.packageRecordId,
       );
+      const registryHandoff = await lockRegistryCleanupHandoff(
+        transaction,
+        record.packageRecordId,
+      );
+      if (registryHandoff.disposition === 'in_progress') {
+        return failure('PACKAGE_WORKFLOW_ACTIVE');
+      }
+      if (registryHandoff.disposition === 'published') {
+        return failure('PACKAGE_ALREADY_PUBLISHED');
+      }
+      if (
+        cleanupHandoff
+        && registryHandoff.disposition === 'cleanup'
+        && (
+          cleanupHandoff.environment !== registryHandoff.environment
+          || cleanupHandoff.storeIdentity !== registryHandoff.storeIdentity
+        )
+      ) {
+        throw new Error('Package cleanup handoffs cross an environment Store boundary');
+      }
 
       const packageUsage = await lockWorkshopPackageUsage(
         transaction,
@@ -804,7 +829,7 @@ export function createDrizzleAuthoringPersistence(
         }).where(eq(workshopProfileUsage.profileId, record.actor.profileId));
       }
 
-      const cleanupBatchIds: string[] = [];
+      let hasCleanupBatch = false;
       if (cleanupHandoff) {
         await persistPublicationCleanupHandoff(transaction, {
           handoff: cleanupHandoff,
@@ -813,8 +838,20 @@ export function createDrizzleAuthoringPersistence(
           requestedAt: new Date(record.requestedAt),
           generateCleanupRecordId,
         });
-        cleanupBatchIds.push(record.cleanupBatchId);
+        hasCleanupBatch = true;
       }
+      if (registryHandoff.disposition === 'cleanup') {
+        hasCleanupBatch = await persistRegistryCleanupHandoff(transaction, {
+          handoff: registryHandoff,
+          cleanupBatchId: record.cleanupBatchId,
+          packageRecordId: record.packageRecordId,
+          requestedAt: new Date(record.requestedAt),
+          existingBatch: hasCleanupBatch,
+          generateCleanupRecordId,
+        }) || hasCleanupBatch;
+        await deleteRegistryCleanupLedger(transaction, registryHandoff);
+      }
+      const cleanupBatchIds = hasCleanupBatch ? [record.cleanupBatchId] : [];
 
       const [deleted] = await transaction.delete(workshopPackages)
         .where(and(

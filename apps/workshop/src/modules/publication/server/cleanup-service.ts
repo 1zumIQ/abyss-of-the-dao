@@ -7,16 +7,18 @@ import { z } from 'zod';
 import {
   PUBLICATION_ARTIFACT_CONTENT_TYPE,
   PUBLICATION_ASSET_CONTENT_TYPE,
-  blobCleanupItemDataSchemaV1,
-  publicationObjectUrl,
-  publicationObjectDestinationSchemaV1,
-  type BlobCleanupItemDataV1,
+  REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
+  blobCleanupItemDataSchemaV2,
+  blobCleanupObjectUrlV2,
+  blobCleanupObjectDestinationSchemaV2,
+  type BlobCleanupItemDataV2,
+  type BlobCleanupObjectDestinationV2,
   type PublicationFailureV1,
-  type PublicationObjectDestinationV1,
 } from '@/modules/publication/domain';
 import {
   buildReleaseArtifactBlobPathname,
   buildReleaseImageBlobPathname,
+  buildRegistryReleaseDocumentBlobPathname,
   type WorkshopBlobMetadata,
   type WorkshopBlobPlatformPort,
 } from '@/platform/blob';
@@ -75,7 +77,7 @@ export type PublicationCleanupClaim =
       kind: 'cleanup';
       cleanupBatchId: string;
       claimUpdatedAt: string;
-      items: readonly BlobCleanupItemDataV1[];
+      items: readonly BlobCleanupItemDataV2[];
     }>
   | Readonly<{
       kind: 'blocked';
@@ -108,16 +110,16 @@ export interface WorkshopPublicationCleanupRuntimePersistence<Transaction> {
     cleanupItemId: string;
     claimUpdatedAt: string;
     expectedAttemptCount: number;
-    destination: PublicationObjectDestinationV1;
+    destination: BlobCleanupObjectDestinationV2;
     updatedAt: string;
-  }>): Promise<BlobCleanupItemDataV1 | null>;
+  }>): Promise<BlobCleanupItemDataV2 | null>;
   beginItemDeletion(transaction: Transaction, input: Readonly<{
     cleanupBatchId: string;
     cleanupItemId: string;
     claimUpdatedAt: string;
     expectedAttemptCount: number;
     updatedAt: string;
-  }>): Promise<BlobCleanupItemDataV1 | null>;
+  }>): Promise<BlobCleanupItemDataV2 | null>;
   recordItemDeleted(transaction: Transaction, input: Readonly<{
     cleanupBatchId: string;
     cleanupItemId: string;
@@ -183,24 +185,29 @@ function retryAt(
   ).toISOString();
 }
 
-function objectPathname(item: BlobCleanupItemDataV1) {
+function objectPathname(item: BlobCleanupItemDataV2) {
   const pathname = item.object.kind === 'artifact'
     ? buildReleaseArtifactBlobPathname({
         packageRecordId: item.owner.packageRecordId,
         version: item.owner.version,
       })
-    : buildReleaseImageBlobPathname({
-        packageRecordId: item.owner.packageRecordId,
-        version: item.owner.version,
-        sha256: item.object.sha256,
-      });
+    : item.object.kind === 'asset'
+      ? buildReleaseImageBlobPathname({
+          packageRecordId: item.owner.packageRecordId,
+          version: item.owner.version,
+          sha256: item.object.sha256,
+        })
+      : buildRegistryReleaseDocumentBlobPathname({
+          packageRecordId: item.owner.packageRecordId,
+          version: item.owner.version,
+        });
   if (pathname !== item.pathname) {
     throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
   }
   return pathname;
 }
 
-function contentIdentity(item: BlobCleanupItemDataV1): Readonly<{
+function contentIdentity(item: BlobCleanupItemDataV2): Readonly<{
   sha256: string;
   byteLength: number;
   contentType: string;
@@ -213,16 +220,18 @@ function contentIdentity(item: BlobCleanupItemDataV1): Readonly<{
     byteLength: item.object.byteLength,
     contentType: item.object.kind === 'asset'
       ? PUBLICATION_ASSET_CONTENT_TYPE
-      : PUBLICATION_ARTIFACT_CONTENT_TYPE,
+      : item.object.kind === 'artifact'
+        ? PUBLICATION_ARTIFACT_CONTENT_TYPE
+        : REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
   });
 }
 
 function recoveredDestination(
-  item: BlobCleanupItemDataV1,
+  item: BlobCleanupItemDataV2,
   metadata: WorkshopBlobMetadata<'public'>,
-): PublicationObjectDestinationV1 {
+): BlobCleanupObjectDestinationV2 {
   const identity = contentIdentity(item);
-  const expectedUrl = publicationObjectUrl(item.publicOrigin, item.pathname);
+  const expectedUrl = blobCleanupObjectUrlV2(item.publicOrigin, item.pathname);
   const expectedDownloadUrl = getDownloadUrl(expectedUrl);
   if (
     metadata.pathname !== item.pathname
@@ -233,7 +242,7 @@ function recoveredDestination(
   ) {
     throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
   }
-  return publicationObjectDestinationSchemaV1.parse({
+  return blobCleanupObjectDestinationSchemaV2.parse({
     url: metadata.url,
     downloadUrl: metadata.downloadUrl,
     etag: metadata.etag,
@@ -248,7 +257,7 @@ export function createWorkshopPublicationCleanupService<Transaction>(
 
   async function recordFailure(
     claim: Extract<PublicationCleanupClaim, { kind: 'cleanup' }>,
-    item: BlobCleanupItemDataV1,
+    item: BlobCleanupItemDataV2,
     error: unknown,
   ): Promise<PublicationFailureV1> {
     const classified = classifyPublicationFailure('cleanup', error);
@@ -275,9 +284,9 @@ export function createWorkshopPublicationCleanupService<Transaction>(
 
   async function processItem(
     claim: Extract<PublicationCleanupClaim, { kind: 'cleanup' }>,
-    rawItem: BlobCleanupItemDataV1,
+    rawItem: BlobCleanupItemDataV2,
   ): Promise<Readonly<{ ok: boolean; failure?: PublicationFailureV1 }>> {
-    let item = blobCleanupItemDataSchemaV1.parse(rawItem);
+    let item = blobCleanupItemDataSchemaV2.parse(rawItem);
     const signal = AbortSignal.timeout(CLEANUP_ITEM_TIMEOUT_MS);
     try {
       const safe = await options.runTransaction((transaction) => (

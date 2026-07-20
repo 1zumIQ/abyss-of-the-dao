@@ -386,6 +386,149 @@ async function verifyRegistryObject(objectId: string): Promise<void> {
 }
 
 describe('Workshop Registry persistence migration', () => {
+  it('deletes only pending pre-publication reservations in strict FK order', async () => {
+    await seedReleasePublication();
+    const requestId = '01890d57-02d8-7cc1-98a1-123456789c50';
+    const objectId = '01890d57-02d8-7cc1-98a1-123456789c51';
+    const cleanupBatchId = '01890d57-02d8-7cc1-98a1-123456789c56';
+    const cleanupItemId = '01890d57-02d8-7cc1-98a1-123456789c57';
+    const pathname = `packages/${packageRecordId}/releases/${version}/release-document.json`;
+    await database.exec(`
+      insert into workshop_registry_publication_requests (
+        request_id, environment, trust_domain, kind, idempotency_key,
+        package_record_id, release_publication_id, planned_release_id,
+        source_availability_revision, source_changed_at, source_envelope, source_hash
+      ) values (
+        '${requestId}', 'preview', 'preview', 'release_published',
+        'release:cleanup-pending', '${packageRecordId}', '${publicationId}',
+        '${releaseId}', 0, statement_timestamp(), '${releasePublishedSourceEnvelope}',
+        '${'c'.repeat(64)}'
+      )
+    `);
+    await createRegistryObject({
+      objectId,
+      kind: 'release_document',
+      releasePublicationId: publicationId,
+      plannedReleaseId: releaseId,
+      pathname,
+      hash: 'd'.repeat(64),
+    });
+
+    await expect(database.exec(`
+      delete from workshop_registry_publication_requests where request_id = '${requestId}'
+    `)).rejects.toThrow('Workshop Registry publication request history is immutable');
+    await expect(database.exec(`
+      delete from workshop_registry_objects where object_id = '${objectId}'
+    `)).rejects.toThrow('requires a durable cleanup handoff');
+    await database.exec(`
+      begin;
+      insert into workshop_blob_cleanup_batches (
+        cleanup_batch_id, source_package_record_id, environment, store_identity,
+        status, source_publication_count, item_count, run_count
+      ) values (
+        '${cleanupBatchId}', '${packageRecordId}', 'preview',
+        'workshop-preview-blob-public', 'pending', 1, 1, 0
+      );
+      insert into workshop_blob_cleanup_sources (
+        cleanup_batch_id, source_release_publication_id
+      ) values ('${cleanupBatchId}', '${publicationId}');
+      insert into workshop_blob_cleanup_items (
+        cleanup_item_id, cleanup_batch_id, source_release_publication_id,
+        source_object_id, source_object_status, ordinal, owner_package_record_id,
+        owner_package_id, owner_version, kind, environment, store, store_identity,
+        public_origin, pathname, sha256, byte_length, mime_type
+      ) values (
+        '${cleanupItemId}', '${cleanupBatchId}', '${publicationId}', '${objectId}',
+        'planned', 101, '${packageRecordId}', '${packageId}', '${version}',
+        'registry_release_document', 'preview', 'public',
+        'workshop-preview-blob-public', 'https://preview.example', '${pathname}',
+        '${'d'.repeat(64)}', 96, 'application/json'
+      );
+      delete from workshop_registry_objects where object_id = '${objectId}';
+      delete from workshop_registry_publication_requests where request_id = '${requestId}';
+      delete from workshop_packages where package_record_id = '${packageRecordId}';
+      commit
+    `);
+  });
+
+  it('requires an exact BlobCleanup handoff before deleting a written ReleaseDocument', async () => {
+    await seedReleasePublication();
+    const requestId = '01890d57-02d8-7cc1-98a1-123456789c52';
+    const objectId = '01890d57-02d8-7cc1-98a1-123456789c53';
+    const cleanupBatchId = '01890d57-02d8-7cc1-98a1-123456789c54';
+    const cleanupItemId = '01890d57-02d8-7cc1-98a1-123456789c55';
+    const pathname = `packages/${packageRecordId}/releases/${version}/release-document.json`;
+    const url = `https://preview.example/${pathname}`;
+    await database.exec(`
+      insert into workshop_registry_publication_requests (
+        request_id, environment, trust_domain, kind, idempotency_key,
+        package_record_id, release_publication_id, planned_release_id,
+        source_availability_revision, source_changed_at, source_envelope, source_hash
+      ) values (
+        '${requestId}', 'preview', 'preview', 'release_published',
+        'release:cleanup-written', '${packageRecordId}', '${publicationId}',
+        '${releaseId}', 0, statement_timestamp(), '${releasePublishedSourceEnvelope}',
+        '${'c'.repeat(64)}'
+      );
+      insert into workshop_registry_objects (
+        object_id, environment, trust_domain, store_identity, kind,
+        release_publication_id, planned_release_id, pathname,
+        canonical_sha256, canonical_byte_length, representation_sha256,
+        representation_byte_length
+      ) values (
+        '${objectId}', 'preview', 'preview', 'workshop-preview-blob-public',
+        'release_document', '${publicationId}', '${releaseId}', '${pathname}',
+        '${'d'.repeat(64)}', 128, '${'d'.repeat(64)}', 128
+      );
+      update workshop_registry_objects
+      set status = 'written', url = '${url}', etag = 'registry-etag',
+          written_at = created_at + interval '1 second',
+          updated_at = created_at + interval '1 second'
+      where object_id = '${objectId}';
+    `);
+
+    await expect(database.exec(`
+      delete from workshop_registry_objects where object_id = '${objectId}'
+    `)).rejects.toThrow('requires a durable cleanup handoff');
+
+    await database.exec(`
+      begin;
+      insert into workshop_blob_cleanup_batches (
+        cleanup_batch_id, source_package_record_id, environment, store_identity,
+        status, source_publication_count, item_count, run_count
+      ) values (
+        '${cleanupBatchId}', '${packageRecordId}', 'preview',
+        'workshop-preview-blob-public', 'pending', 1, 1, 0
+      );
+      insert into workshop_blob_cleanup_sources (
+        cleanup_batch_id, source_release_publication_id
+      ) values ('${cleanupBatchId}', '${publicationId}');
+      insert into workshop_blob_cleanup_items (
+        cleanup_item_id, cleanup_batch_id, source_release_publication_id,
+        source_object_id, source_object_status, ordinal, owner_package_record_id,
+        owner_package_id, owner_version, kind, environment, store, store_identity,
+        public_origin, pathname, url, download_url, etag, sha256, byte_length,
+        mime_type, content_type
+      ) values (
+        '${cleanupItemId}', '${cleanupBatchId}', '${publicationId}', '${objectId}',
+        'written', 101, '${packageRecordId}', '${packageId}', '${version}',
+        'registry_release_document', 'preview', 'public',
+        'workshop-preview-blob-public', 'https://preview.example', '${pathname}',
+        '${url}', '${url}?download=1', 'registry-etag', '${'d'.repeat(64)}', 128,
+        'application/json', 'application/json'
+      );
+      delete from workshop_registry_objects where object_id = '${objectId}';
+      delete from workshop_registry_publication_requests where request_id = '${requestId}';
+      delete from workshop_packages where package_record_id = '${packageRecordId}';
+      commit;
+    `);
+    const cleanup = await database.query<{ kind: string }>(`
+      select kind::text from workshop_blob_cleanup_items
+      where cleanup_item_id = '${cleanupItemId}'
+    `);
+    expect(cleanup.rows).toEqual([{ kind: 'registry_release_document' }]);
+  });
+
   it('keeps the global generation exact beyond JavaScript safe integers', async () => {
     await database.exec(`
       select setval('workshop_registry_generation_seq', 9007199254740991, true)

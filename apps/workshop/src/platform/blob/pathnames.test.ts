@@ -4,6 +4,7 @@ import {
   buildPrivateImageBlobPathname,
   buildQuarantineBlobPathname,
   buildRegistryCurrentBlobPathname,
+  buildRegistryReleaseDocumentBlobPathname,
   buildReleaseArtifactBlobPathname,
   buildReleaseImageBlobPathname,
 } from './pathnames';
@@ -36,6 +37,10 @@ describe('Workshop Blob pathname policy', () => {
   });
 
   it('builds the exact immutable public release paths', () => {
+    expect(buildRegistryReleaseDocumentBlobPathname({
+      packageRecordId,
+      version: '12.34.56',
+    })).toBe(`packages/${packageRecordId}/releases/12.34.56/release-document.json`);
     expect(buildReleaseImageBlobPathname({
       packageRecordId,
       version: '12.34.56',

@@ -98,7 +98,7 @@ const failureMessages: Readonly<Record<WorkshopAuthoringErrorCode, string>> = {
   PACKAGE_NOT_FOUND: 'The requested Workshop package does not exist',
   PACKAGE_RELEASE_NOT_FOUND: 'The Workshop package has no published release',
   PACKAGE_RELEASE_DATA_INVALID: 'The latest Workshop release is invalid',
-  PACKAGE_WORKFLOW_ACTIVE: 'The Workshop package already has an active version workflow',
+  PACKAGE_WORKFLOW_ACTIVE: 'Workshop package work is still in progress; retry after it finishes',
   PACKAGE_ALREADY_PUBLISHED: 'A published Workshop package cannot be permanently deleted',
   PACKAGE_SLUG_CONFLICT: 'The Workshop package slug is already in use',
   PROFILE_USAGE_NOT_FOUND: 'The Workshop publisher usage record does not exist',

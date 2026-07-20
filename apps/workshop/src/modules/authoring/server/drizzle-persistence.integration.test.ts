@@ -18,6 +18,7 @@ import {
   PUBLICATION_BUILD_PROFILE_V1,
   publicationBuildPlanCodec,
 } from '@/modules/publication/domain';
+import { createDrizzleWorkshopPublicationCleanupPersistence } from '@/modules/publication/server';
 import * as workshopSchema from '@/platform/database/schema';
 import type { WorkshopDatabase } from '@/platform/database/server';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -66,6 +67,11 @@ const cleanupItemId = '01890d57-02d8-7cc1-98a1-123456789ad9';
 const cleanupRunId = '01890d57-02d8-7cc1-98a1-123456789ada';
 const plannedReleaseId = '01890d57-02d8-7cc1-98a1-123456789adf';
 const cleanupAssetId = '01890d57-02d8-7cc1-98a1-123456789ae0';
+const registryRequestId = '01890d57-02d8-7cc1-98a1-123456789ae2';
+const registryObjectId = '01890d57-02d8-7cc1-98a1-123456789ae3';
+const registrySnapshotId = '01890d57-02d8-7cc1-98a1-123456789ae4';
+const registryIndexObjectId = '01890d57-02d8-7cc1-98a1-123456789ae5';
+const configurationId = '01890d57-02d8-7cc1-98a1-123456789ae6';
 const assetBlobId = `sha256:${'f'.repeat(64)}`;
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const otherPublisherId = `pub_v1_${'c'.repeat(32)}`;
@@ -595,6 +601,168 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
     objectUrl,
     objectDownloadUrl,
   };
+}
+
+type RegistryReservationFixture = Readonly<{
+  requestStatus: 'pending' | 'running' | 'failed' | 'succeeded';
+  snapshotStatus?: 'building' | 'ready' | 'current' | 'superseded' | 'failed';
+  objectStatus?: 'planned' | 'written' | 'verified';
+}>;
+
+async function seedRegistryReservation(fixture: RegistryReservationFixture) {
+  const publication = await seedPublicationCleanupSource('none');
+  const packageId = publication.packageId;
+  const sourceEnvelope = {
+    schemaVersion: 1,
+    data: {
+      kind: 'release_published',
+      releasePublicationId,
+      plannedReleaseId,
+      package: { packageRecordId, packageId },
+      release: {
+        version: '1.0.0',
+        availability: 'available',
+        artifact: { sha256: 'c'.repeat(64) },
+      },
+    },
+  };
+  const sourceHash = canonicalHash(sourceEnvelope);
+  const objectStatus = fixture.objectStatus ?? 'planned';
+  const pathname = `packages/${packageRecordId}/releases/1.0.0/release-document.json`;
+  const objectUrl = `https://public.example/${pathname}`;
+  const requestFailure = fixture.requestStatus === 'failed'
+    ? { schemaVersion: 1, data: { code: 'REGISTRY_FAILED' } }
+    : null;
+  const snapshotFailure = fixture.snapshotStatus === 'failed'
+    ? { schemaVersion: 1, data: { code: 'SNAPSHOT_FAILED' } }
+    : null;
+
+  await database.exec('set session_replication_role = replica');
+  try {
+    await database.query(
+      'delete from workshop_publication_attempts where attempt_id = $1',
+      [publicationAttemptId],
+    );
+    await database.query(`
+      insert into workshop_registry_publication_requests (
+        request_id, environment, trust_domain, kind, idempotency_key,
+        package_record_id, release_publication_id, planned_release_id,
+        source_availability_revision, source_changed_at, source_envelope, source_hash,
+        status, allocated_generation, attempt_count, claim_token, claimed_by,
+        lease_expires_at, failure_envelope, failure_hash, completed_at
+      ) values (
+        $1, 'preview', 'preview', 'release_published', 'release:${plannedReleaseId}',
+        $2, $3, $4, 0, statement_timestamp(), $5::jsonb, $6,
+        $7::workshop_registry_request_status,
+        case when $7 in ('running', 'succeeded') then 1 else null end,
+        case when $7 = 'pending' then 0 else 1 end,
+        case when $7 = 'running' then $8::uuid else null end,
+        case when $7 = 'running' then 'authoring-delete-test' else null end,
+        case when $7 = 'running' then statement_timestamp() + interval '5 minutes' else null end,
+        $9::jsonb, case when $7 = 'failed' then $10 else null end,
+        case when $7 in ('failed', 'succeeded') then statement_timestamp() else null end
+      )
+    `, [
+      registryRequestId,
+      packageRecordId,
+      releasePublicationId,
+      plannedReleaseId,
+      JSON.stringify(sourceEnvelope),
+      sourceHash,
+      fixture.requestStatus,
+      cleanupRunId,
+      requestFailure === null ? null : JSON.stringify(requestFailure),
+      requestFailure === null ? null : canonicalHash(requestFailure),
+    ]);
+    await database.query(`
+      insert into workshop_registry_objects (
+        object_id, environment, trust_domain, store_identity, kind,
+        release_publication_id, planned_release_id, pathname,
+        canonical_sha256, canonical_byte_length, representation_sha256,
+        representation_byte_length, media_type, status, url, etag, written_at,
+        verified_at
+      ) values (
+        $1, 'preview', 'preview', 'workshop-preview-blob-public', 'release_document',
+        $2, $3, $4, $5, 128, $5, 128, 'application/json',
+        $6::workshop_registry_object_status,
+        case when $6 = 'planned' then null else $7 end,
+        case when $6 = 'planned' then null else 'registry-etag' end,
+        case when $6 = 'planned' then null else statement_timestamp() end,
+        case when $6 = 'verified' then statement_timestamp() else null end
+      )
+    `, [
+      registryObjectId,
+      releasePublicationId,
+      plannedReleaseId,
+      pathname,
+      'd'.repeat(64),
+      objectStatus,
+      objectUrl,
+    ]);
+    if (fixture.snapshotStatus !== undefined) {
+      const descriptorCreatedAt = '2026-07-20T00:00:00.000Z';
+      const descriptorExpiresAt = '2026-07-27T00:00:00.000Z';
+      const descriptor = ['ready', 'current', 'superseded'].includes(
+        fixture.snapshotStatus,
+      ) ? {
+          schemaVersion: 1,
+          trustDomain: 'preview',
+          generation: '1',
+          indexPath: `workshop-static/registry/v1/indexes/${'e'.repeat(64)}.json`,
+          indexSha256: 'e'.repeat(64),
+          indexByteLength: '128',
+          createdAt: descriptorCreatedAt,
+          expiresAt: descriptorExpiresAt,
+          signature: {
+            algorithm: 'Ed25519',
+            keyId: 'preview-key',
+            value: `${'A'.repeat(85)}A`,
+          },
+        } : null;
+      await database.query(`
+        insert into workshop_registry_snapshots (
+          snapshot_id, request_id, environment, trust_domain, generation, source_hash,
+          index_object_id, index_pathname, index_sha256, index_byte_length, status,
+          descriptor_envelope, descriptor_hash, signature_algorithm, signing_key_id,
+          descriptor_created_at, descriptor_expires_at, current_etag,
+          objects_verified_at, pointer_switched_at, published_at, superseded_at,
+          failed_at, failure_envelope, failure_hash
+        ) values (
+          $1, $2, 'preview', 'preview', 1, $3, $4,
+          'workshop-static/registry/v1/indexes/${'e'.repeat(64)}.json', $5, 128,
+          $6::workshop_registry_snapshot_status, $7::jsonb,
+          case when $7::jsonb is null then null else $8 end,
+          case when $7::jsonb is null then null else 'Ed25519' end,
+          case when $7::jsonb is null then null else 'preview-key' end,
+          case when $7::jsonb is null then null else $9::timestamptz end,
+          case when $7::jsonb is null then null else $10::timestamptz end,
+          case when $6 in ('current', 'superseded') then 'current-etag' else null end,
+          case when $6 in ('ready', 'current', 'superseded') then statement_timestamp() else null end,
+          case when $6 in ('current', 'superseded') then statement_timestamp() else null end,
+          case when $6 in ('current', 'superseded') then statement_timestamp() else null end,
+          case when $6 = 'superseded' then statement_timestamp() else null end,
+          case when $6 = 'failed' then statement_timestamp() else null end,
+          $11::jsonb, case when $6 = 'failed' then $12 else null end
+        )
+      `, [
+        registrySnapshotId,
+        registryRequestId,
+        sourceHash,
+        registryIndexObjectId,
+        'e'.repeat(64),
+        fixture.snapshotStatus,
+        descriptor === null ? null : JSON.stringify(descriptor),
+        descriptor === null ? null : canonicalHash(descriptor),
+        descriptorCreatedAt,
+        descriptorExpiresAt,
+        snapshotFailure === null ? null : JSON.stringify(snapshotFailure),
+        snapshotFailure === null ? null : canonicalHash(snapshotFailure),
+      ]);
+    }
+  } finally {
+    await database.exec('set session_replication_role = origin');
+  }
+  return { pathname, objectUrl };
 }
 
 describe('Drizzle Workshop authoring persistence', () => {
@@ -1559,6 +1727,25 @@ describe('Drizzle Workshop authoring persistence', () => {
 
   it('hard-deletes an unpublished aggregate, reclaims quota and releases the slug', async () => {
     await createInitialDraft();
+    await database.query(`
+      insert into workshop_configurations (
+        configuration_id, owner_profile_id, core_version, card_manifest_hash,
+        root_intent_envelope, root_intent_hash, root_intent_bytes,
+        last_valid_closure_envelope, closure_hash, closure_bytes, catalog_hash,
+        enabled_component_count, active_package_count
+      ) values (
+        $1, $2, '1.0.0', $3, $4::jsonb, $5, 32, $6::jsonb, $7, 32, $8, 0, 0
+      )
+    `, [
+      configurationId,
+      profileId,
+      `sha256:${'1'.repeat(64)}`,
+      JSON.stringify({ schemaVersion: 1, data: {} }),
+      '2'.repeat(64),
+      JSON.stringify({ schemaVersion: 1, data: { status: 'resolved' } }),
+      '3'.repeat(64),
+      '4'.repeat(64),
+    ]);
     const before = await readDraft();
     await expect(inTransaction((transaction) => service.deleteUnpublishedPackage(
       actor,
@@ -1579,6 +1766,11 @@ describe('Drizzle Workshop authoring persistence', () => {
       { rowMode: 'object' },
     );
     expect(Number(usage.rows[0]?.mutable_draft_bytes)).toBe(0);
+    await expect(database.query(
+      'select configuration_id from workshop_configurations where configuration_id = $1',
+      [configurationId],
+      { rowMode: 'object' },
+    )).resolves.toMatchObject({ rows: [{ configuration_id: configurationId }] });
 
     const replacementIds = [packageRecordId, workItemId, draftId][Symbol.iterator]();
     const replacement = createWorkshopAuthoringService(
@@ -1590,6 +1782,194 @@ describe('Drizzle Workshop authoring persistence', () => {
       transaction,
       createCommand,
     ))).resolves.toMatchObject({ packageId: before.packageId });
+  });
+
+  it.each([
+    { requestStatus: 'pending', snapshotStatus: undefined },
+    { requestStatus: 'failed', snapshotStatus: 'building' },
+    { requestStatus: 'failed', snapshotStatus: 'failed' },
+  ] as const)(
+    'removes an unpublished $requestStatus Registry reservation with $snapshotStatus snapshot',
+    async (fixture) => {
+      await createInitialDraft();
+      await seedRegistryReservation(fixture);
+      const reservationCleanupService = createWorkshopAuthoringService(
+        createDrizzleAuthoringPersistence(() => cleanupItemId),
+        () => cleanupBatchId,
+      );
+
+      await expect(inTransaction((transaction) => (
+        reservationCleanupService.deleteUnpublishedPackage(
+          actor,
+          transaction,
+          { schemaVersion: 1, data: { packageRecordId } },
+        )
+      ))).resolves.toMatchObject({
+        packageRecordId,
+        cleanupBatchIds: [cleanupBatchId],
+      });
+      await expect(database.query(`
+        select
+          (select count(*)::int from workshop_registry_publication_requests) requests,
+          (select count(*)::int from workshop_registry_snapshots) snapshots,
+          (select count(*)::int from workshop_registry_objects) objects,
+          (select count(*)::int from workshop_packages) packages,
+          (select count(*)::int from workshop_blob_cleanup_items) cleanup_items
+      `, [], { rowMode: 'object' })).resolves.toMatchObject({
+        rows: [{
+          requests: 0,
+          snapshots: 0,
+          objects: 0,
+          packages: 0,
+          cleanup_items: 1,
+        }],
+      });
+      await expect(database.query(`
+        select source_object_status, url, download_url, etag, content_type
+        from workshop_blob_cleanup_items where cleanup_item_id = $1
+      `, [cleanupItemId], { rowMode: 'object' })).resolves.toMatchObject({
+        rows: [{
+          source_object_status: 'planned',
+          url: null,
+          download_url: null,
+          etag: null,
+          content_type: null,
+        }],
+      });
+    },
+  );
+
+  it('hands a written Registry ReleaseDocument to BlobCleanup before ledger deletion', async () => {
+    await createInitialDraft();
+    const { pathname, objectUrl } = await seedRegistryReservation({
+      requestStatus: 'failed',
+      objectStatus: 'written',
+    });
+    const cleanupService = createWorkshopAuthoringService(
+      createDrizzleAuthoringPersistence(() => cleanupItemId),
+      () => cleanupBatchId,
+    );
+
+    await expect(inTransaction((transaction) => cleanupService.deleteUnpublishedPackage(
+      actor,
+      transaction,
+      { schemaVersion: 1, data: { packageRecordId } },
+    ))).resolves.toMatchObject({ cleanupBatchIds: [cleanupBatchId] });
+    await expect(database.query(`
+      select batch.status, batch.source_publication_count, batch.item_count,
+        item.kind, item.source_object_id, item.source_object_status, item.ordinal,
+        item.build_plan_hash, item.object_inventory_hash, item.pathname, item.url,
+        item.download_url, item.etag, item.sha256, item.byte_length, item.mime_type,
+        item.content_type
+      from workshop_blob_cleanup_batches batch
+      join workshop_blob_cleanup_items item using (cleanup_batch_id)
+      where batch.cleanup_batch_id = $1
+    `, [cleanupBatchId], { rowMode: 'object' })).resolves.toMatchObject({
+      rows: [{
+        status: 'pending',
+        source_publication_count: 1,
+        item_count: 1,
+        kind: 'registry_release_document',
+        source_object_id: registryObjectId,
+        source_object_status: 'written',
+        ordinal: 101,
+        build_plan_hash: null,
+        object_inventory_hash: null,
+        pathname,
+        url: objectUrl,
+        download_url: `${objectUrl}?download=1`,
+        etag: 'registry-etag',
+        sha256: 'd'.repeat(64),
+        byte_length: 128,
+        mime_type: 'application/json',
+        content_type: 'application/json',
+      }],
+    });
+    await expect(database.query(
+      'select 1 from workshop_registry_publication_requests where request_id = $1',
+      [registryRequestId],
+    )).resolves.toMatchObject({ rows: [] });
+    const runtimeCleanup = createDrizzleWorkshopPublicationCleanupPersistence();
+    await expect(inTransaction((transaction) => runtimeCleanup.claimWork(transaction, {
+      environment: 'preview',
+      limit: 1,
+      claimedAt: '2030-01-01T00:00:00.000Z',
+      staleBefore: '2029-12-31T23:55:00.000Z',
+      pollBefore: '2029-12-31T23:59:00.000Z',
+      retryBefore: '2029-12-31T23:59:00.000Z',
+    }))).resolves.toMatchObject([{
+      kind: 'cleanup',
+      cleanupBatchId,
+      items: [{
+        sourceObjectId: registryObjectId,
+        object: {
+          kind: 'registry_release_document',
+          mediaType: 'application/json',
+        },
+      }],
+    }]);
+  });
+
+  it.each([
+    { requestStatus: 'running', snapshotStatus: undefined },
+    { requestStatus: 'failed', snapshotStatus: 'ready' },
+  ] as const)(
+    'returns a retryable in-progress conflict for $requestStatus/$snapshotStatus Registry state',
+    async (fixture) => {
+      await createInitialDraft();
+      await seedRegistryReservation(fixture);
+
+      await expect(inTransaction((transaction) => service.deleteUnpublishedPackage(
+        actor,
+        transaction,
+        { schemaVersion: 1, data: { packageRecordId } },
+      ))).rejects.toMatchObject({ code: 'PACKAGE_WORKFLOW_ACTIVE' });
+      await expect(database.query(`
+        select package.package_record_id, request.status request_status,
+          snapshot.status snapshot_status
+        from workshop_packages package
+        join workshop_registry_publication_requests request
+          on request.package_record_id = package.package_record_id
+        left join workshop_registry_snapshots snapshot using (request_id)
+        where package.package_record_id = $1
+      `, [packageRecordId], { rowMode: 'object' })).resolves.toMatchObject({
+        rows: [{
+          package_record_id: packageRecordId,
+          request_status: fixture.requestStatus,
+          snapshot_status: fixture.snapshotStatus ?? null,
+        }],
+      });
+    },
+  );
+
+  it('preserves succeeded/current Registry history after pointer CAS', async () => {
+    await createInitialDraft();
+    await seedRegistryReservation({
+      requestStatus: 'succeeded',
+      snapshotStatus: 'current',
+      objectStatus: 'verified',
+    });
+
+    await expect(inTransaction((transaction) => service.deleteUnpublishedPackage(
+      actor,
+      transaction,
+      { schemaVersion: 1, data: { packageRecordId } },
+    ))).rejects.toMatchObject({ code: 'PACKAGE_ALREADY_PUBLISHED' });
+    await expect(database.query(`
+      select request.status request_status, snapshot.status snapshot_status,
+        object.status object_status
+      from workshop_registry_publication_requests request
+      join workshop_registry_snapshots snapshot using (request_id)
+      join workshop_registry_objects object
+        on object.release_publication_id = request.release_publication_id
+      where request.request_id = $1
+    `, [registryRequestId], { rowMode: 'object' })).resolves.toMatchObject({
+      rows: [{
+        request_status: 'succeeded',
+        snapshot_status: 'current',
+        object_status: 'verified',
+      }],
+    });
   });
 
   it('refuses to reclaim quota from a Draft with poisoned persistence identity', async () => {

@@ -52,6 +52,16 @@ export function buildRegistryCurrentBlobPathname(): ServerOwnedBlobPathname {
   return asServerOwnedPathname('workshop-static/registry/v1/current.json');
 }
 
+/** Immutable Registry projection for one planned package release. */
+export function buildRegistryReleaseDocumentBlobPathname(
+  input: ReleasePathInput,
+): ServerOwnedBlobPathname {
+  const { packageRecordId, version } = releasePathInputSchema.parse(input);
+  return asServerOwnedPathname(
+    `packages/${packageRecordId}/releases/${version}/release-document.json`,
+  );
+}
+
 /** Raw uploads are isolated from all referenceable private objects. */
 export function buildQuarantineBlobPathname(input: QuarantinePathInput): ServerOwnedBlobPathname {
   const { uploadIntentId } = quarantinePathInputSchema.parse(input);

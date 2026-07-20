@@ -241,6 +241,8 @@ RegistrySnapshot
 
 V1 每次公开目录 mutation 对应一个新 generation，不做时间窗口批处理。单写者队列或数据库 CAS 必须串行化并发发布：下一次发布从当前 generation 构建，旧任务不能覆盖新指针。一个 PackageRelease 只有在其 ReleaseDocument、artifact、Index 投影全部写入并验证，且 `current` 切换成功后才算公开可见。
 
+未发布 package 的永久删除只能回收可证明仍处于发布前的 Registry reservation：request 必须是 `release_published` 且为 `pending | failed`，关联 snapshot 只能是 `building | failed`。`running`、`ready` 或指针 CAS 结果仍不明确时返回可重试的进行中冲突；`succeeded | current | superseded` 历史永久保留。删除 ledger 前，每个 ReleaseDocument 都必须交给独立 BlobCleanup：`planned` 记录预期 pathname/hash/byte length 并保留空 destination，让 worker 探测并清理由 Blob 写入与 ledger 更新之间崩溃产生的对象；`written | verified` 再原样冻结 URL 与 ETag。Index 是全局内容寻址对象，不随 package 删除。此流程不删除任何历史或现存用户配置数据。
+
 ### 6.2 签名描述符、代次和内容身份
 
 稳定入口与不可变对象分离：

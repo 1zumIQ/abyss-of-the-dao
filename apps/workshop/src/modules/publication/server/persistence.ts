@@ -6,7 +6,7 @@ import type { SubmissionContentDataV1 } from '@/modules/validation/domain';
 import type { ServerOwnedBlobPathname } from '@/platform/blob';
 
 import type {
-  BlobCleanupBatchDataV1,
+  BlobCleanupBatchDataV2,
   BlobCleanupItemDataV1,
   FrozenPublicationPlanV2,
   PackageReleaseAuthoringSnapshotDataV1,
@@ -222,6 +222,21 @@ export type FinalizePublicationResult = Readonly<{
   changed: boolean;
 }>;
 
+/**
+ * Internal post-Registry-CAS ledger repair boundary.
+ *
+ * Once the public Registry pointer commits, the immutable PackageRelease must
+ * be materialized even when the execution lease expires before Neon catches
+ * up. Callers must prove the exact frozen publication/attempt/build binding;
+ * this operation deliberately does not complete any workflow state.
+ */
+export type MaterializeReleaseRecord = FinalizePublicationRecord;
+export type MaterializeReleaseResult = FinalizePublicationResult;
+
+/** Completes the mutable success state after an exact release exists. */
+export type CompletePublicationFinalizationRecord = FinalizePublicationRecord;
+export type CompletePublicationFinalizationResult = FinalizePublicationResult;
+
 export type RecordPublicationFailureRecord = Readonly<{
   releasePublicationId: string;
   attemptId: string;
@@ -314,6 +329,16 @@ export interface WorkshopPublicationPersistence<Transaction> {
     fence: PublicationFence,
     read: PublicationFinalizationRead,
   ): Promise<PublicationPersistenceResult<PublicationFinalizationLock>>;
+  /** Internal: call only after the exact public Registry CAS has committed. */
+  materializeRelease(
+    transaction: Transaction,
+    record: MaterializeReleaseRecord,
+  ): Promise<PublicationPersistenceResult<MaterializeReleaseResult>>;
+  completeFinalization(
+    transaction: Transaction,
+    record: CompletePublicationFinalizationRecord,
+  ): Promise<PublicationPersistenceResult<CompletePublicationFinalizationResult>>;
+  /** @deprecated Temporary compatibility wrapper until Registry owns finalization. */
   finalize(
     transaction: Transaction,
     record: FinalizePublicationRecord,
@@ -359,8 +384,8 @@ export interface WorkshopPublicationCleanupHandoffPort<Transaction> {
 }
 
 export type ClaimPublicationCleanupResult =
-  | Readonly<{ status: 'waiting' | 'terminal'; batch: BlobCleanupBatchDataV1 }>
-  | Readonly<{ status: 'acquired'; batch: BlobCleanupBatchDataV1 }>;
+  | Readonly<{ status: 'waiting' | 'terminal'; batch: BlobCleanupBatchDataV2 }>
+  | Readonly<{ status: 'acquired'; batch: BlobCleanupBatchDataV2 }>;
 
 export interface WorkshopPublicationCleanupPersistence<Transaction> {
   claimBatch(
@@ -405,5 +430,5 @@ export interface WorkshopPublicationCleanupPersistence<Transaction> {
   completeBatch(
     transaction: Transaction,
     record: Readonly<{ cleanupBatchId: string; completedAt: string }>,
-  ): Promise<PublicationPersistenceResult<BlobCleanupBatchDataV1>>;
+  ): Promise<PublicationPersistenceResult<BlobCleanupBatchDataV2>>;
 }
