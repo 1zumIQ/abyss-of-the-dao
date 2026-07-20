@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import userEvent from '@testing-library/user-event';
@@ -5,7 +6,13 @@ import {
   UserPreferencesProvider,
   useUserPreferences,
 } from './UserPreferencesProvider';
-import { PORTRAIT_STORAGE_KEY, FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '@/modules/catalog/preferences/domain';
+import {
+  PORTRAIT_STORAGE_KEY,
+  FAVORITES_STORAGE_KEY,
+  VERSION_STORAGE_KEY,
+  encodeFavoriteListPreference,
+  encodeVersionPreference,
+} from '@/modules/catalog/preferences/domain';
 
 function Probe() {
   const {
@@ -61,6 +68,10 @@ function ImportProbe() {
 describe('UserPreferencesProvider', () => {
   beforeEach(() => {
     window.localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('hydrates favorites and version from localStorage and writes updates back', async () => {
@@ -226,8 +237,13 @@ describe('UserPreferencesProvider', () => {
   });
 
   it('does not update provider state when import persistence fails', async () => {
-    window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(['乔梦玉']));
-    window.localStorage.setItem(VERSION_STORAGE_KEY, JSON.stringify('v49'));
+    const previousFavoriteListRaw = encodeFavoriteListPreference(['乔梦玉']);
+    const previousVersionRaw = encodeVersionPreference('v49');
+    const importedVersionRaw = encodeVersionPreference('v52');
+    const nativeSetItem = Storage.prototype.setItem;
+
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, previousFavoriteListRaw);
+    window.localStorage.setItem(VERSION_STORAGE_KEY, previousVersionRaw);
     const user = userEvent.setup();
 
     render(
@@ -237,8 +253,16 @@ describe('UserPreferencesProvider', () => {
     );
 
     await waitFor(() => expect(screen.getByTestId('hydrated')).toHaveTextContent('true'));
-    const setItemSpy = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('quota');
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function setItem(
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (key === VERSION_STORAGE_KEY && value === importedVersionRaw) {
+        throw new Error('quota');
+      }
+
+      nativeSetItem.call(this, key, value);
     });
 
     await user.click(screen.getByRole('button', { name: 'import preferences' }));
@@ -246,15 +270,7 @@ describe('UserPreferencesProvider', () => {
     expect(screen.getByTestId('import-result')).toHaveTextContent('浏览器没有保存迁移数据');
     expect(screen.getByTestId('favorite-list')).toHaveTextContent('乔梦玉');
     expect(screen.getByTestId('version')).toHaveTextContent('v49');
-    expect(JSON.parse(window.localStorage.getItem(FAVORITES_STORAGE_KEY) ?? 'null')).toEqual({
-      schemaVersion: 1,
-      data: ['乔梦玉'],
-    });
-    expect(JSON.parse(window.localStorage.getItem(VERSION_STORAGE_KEY) ?? 'null')).toEqual({
-      schemaVersion: 1,
-      data: 'v49',
-    });
-
-    setItemSpy.mockRestore();
+    expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(previousFavoriteListRaw);
+    expect(window.localStorage.getItem(VERSION_STORAGE_KEY)).toBe(previousVersionRaw);
   });
 });

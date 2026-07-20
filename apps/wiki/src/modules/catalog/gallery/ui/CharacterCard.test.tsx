@@ -1,10 +1,11 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { CharacterCard } from './CharacterCard';
 import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
 
-jest.mock('next/link', () => {
-  const React = jest.requireActual<typeof import('react')>('react');
+vi.mock('next/link', async () => {
+  const React = await vi.importActual<typeof import('react')>('react');
 
   return {
     __esModule: true,
@@ -44,10 +45,8 @@ const character = {
 } satisfies GalleryCharacter;
 
 describe('CharacterCard', () => {
-  const originalIntersectionObserver = window.IntersectionObserver;
-
   afterEach(() => {
-    window.IntersectionObserver = originalIntersectionObserver;
+    vi.unstubAllGlobals();
   });
 
   it('uses imageThumb for gallery previews while preserving the full image on the record', () => {
@@ -56,8 +55,8 @@ describe('CharacterCard', () => {
         character={character}
         version="v51"
         favorite={false}
-        onToggleFavorite={jest.fn()}
-        onOpen={jest.fn()}
+        onToggleFavorite={vi.fn()}
+        onOpen={vi.fn()}
       />,
     );
 
@@ -70,8 +69,8 @@ describe('CharacterCard', () => {
         character={character}
         version="v51"
         favorite={false}
-        onToggleFavorite={jest.fn()}
-        onOpen={jest.fn()}
+        onToggleFavorite={vi.fn()}
+        onOpen={vi.fn()}
       />,
     );
 
@@ -102,8 +101,8 @@ describe('CharacterCard', () => {
         character={character}
         version="v51"
         favorite
-        onToggleFavorite={jest.fn()}
-        onOpen={jest.fn()}
+        onToggleFavorite={vi.fn()}
+        onOpen={vi.fn()}
       />,
     );
 
@@ -132,8 +131,8 @@ describe('CharacterCard', () => {
         character={maleWithFemalePortrait}
         version="v51"
         favorite={false}
-        onToggleFavorite={jest.fn()}
-        onOpen={jest.fn()}
+        onToggleFavorite={vi.fn()}
+        onOpen={vi.fn()}
       />,
     );
 
@@ -164,8 +163,8 @@ describe('CharacterCard', () => {
         character={maleWithFemalePortrait}
         version="v52"
         favorite={false}
-        onToggleFavorite={jest.fn()}
-        onOpen={jest.fn()}
+        onToggleFavorite={vi.fn()}
+        onOpen={vi.fn()}
         portraitVariant="female"
       />,
     );
@@ -183,8 +182,8 @@ describe('CharacterCard', () => {
         character={character}
         version="v52"
         favorite={false}
-        onToggleFavorite={jest.fn()}
-        onOpen={jest.fn()}
+        onToggleFavorite={vi.fn()}
+        onOpen={vi.fn()}
         portraitVariant="female"
       />,
     );
@@ -198,8 +197,8 @@ describe('CharacterCard', () => {
         character={character}
         version="v51"
         favorite={false}
-        onToggleFavorite={jest.fn()}
-        onOpen={jest.fn()}
+        onToggleFavorite={vi.fn()}
+        onOpen={vi.fn()}
       />,
     );
 
@@ -209,16 +208,26 @@ describe('CharacterCard', () => {
   });
 
   it('prefetches only after intent without observing the viewport or switching portraits', () => {
-    window.IntersectionObserver = jest.fn();
-    const prefetchMock = jest.fn();
+    vi.stubGlobal('IntersectionObserver', vi.fn(function MockIntersectionObserver() {
+      return {
+        disconnect: vi.fn(),
+        observe: vi.fn(),
+        root: null,
+        rootMargin: '0px',
+        takeRecords: vi.fn(() => []),
+        thresholds: [],
+        unobserve: vi.fn(),
+      } as IntersectionObserver;
+    }));
+    const prefetchMock = vi.fn();
 
     render(
       <CharacterCard
         character={character}
         version="v51"
         favorite={false}
-        onToggleFavorite={jest.fn()}
-        onOpen={jest.fn()}
+        onToggleFavorite={vi.fn()}
+        onOpen={vi.fn()}
         onIntentPrefetch={prefetchMock}
       />,
     );
@@ -244,8 +253,8 @@ describe('CharacterCard', () => {
         character={character}
         version="v51"
         favorite={false}
-        onToggleFavorite={jest.fn()}
-        onOpen={jest.fn()}
+        onToggleFavorite={vi.fn()}
+        onOpen={vi.fn()}
         routeTarget={{
           href: '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
           displayPath: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
@@ -260,13 +269,13 @@ describe('CharacterCard', () => {
   });
 
   it('waits for fresh intent when a reused card receives a new route target', () => {
-    const prefetchMock = jest.fn();
+    const prefetchMock = vi.fn();
     const props = {
       character,
       version: 'v51' as const,
       favorite: false,
-      onToggleFavorite: jest.fn(),
-      onOpen: jest.fn(),
+      onToggleFavorite: vi.fn(),
+      onOpen: vi.fn(),
       onIntentPrefetch: prefetchMock,
     };
     const { rerender } = render(

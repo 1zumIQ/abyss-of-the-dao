@@ -1,4 +1,5 @@
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   characterPathWithPortrait,
   replacePortraitSearchParam,

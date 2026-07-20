@@ -4,9 +4,11 @@
 >
 > 决策日期：2026-07-16
 >
+> 最近更新：2026-07-20
+>
 > 适用范围：Wiki、Workshop、Scripts、Catalog、Catalog Data、Auth、Redis、Widget、测试、tooling 与部署
 >
-> 决策依据：[`2026-07-16-monorepo-turborepo-multi-zone.md`](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md)
+> 决策依据：[`2026-07-16-monorepo-turborepo-multi-zone.md`](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md)、[`2026-07-19-vitest-and-workflow-testing.md`](../decisions/2026-07-19-vitest-and-workflow-testing.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
 >
 > 被取代的单包决策：[`2026-07-15-modular-monolith.md`](../decisions/2026-07-15-modular-monolith.md)
 
@@ -21,7 +23,7 @@
 5. 业务 UI 跟随领域；通用 UI 进入 `packages/ui`，Catalog UI 进入 `packages/catalog/src/<capability>/ui`。
 6. Catalog Data 依赖 Catalog domain，不允许 Catalog 反向依赖生成物或数据 adapter。
 7. Widget runtime 属于 Scripts 交付单元；共享的 Term/Applause contract 留在 Catalog。
-8. Auth 签发流程由 Wiki 独占；共享 server principal verifier 只在 Workshop 真正接入时提取。
+8. Auth 签发流程由 Wiki 独占；Wiki 与 Workshop 通过 `@daoyuan/auth` 共享 session contract、codec 与 server principal verifier，Workshop RBAC 仍完全属于 Workshop。
 9. 所有跨 workspace import 使用显式 package exports；禁止 app-to-app import、filesystem deep import 和总 barrel。
 10. 路由、环境变量、任务、缓存、发布权限和模块边界必须由配置与验证工具执行。
 
@@ -54,6 +56,7 @@ apps/
 └── scripts/
 
 packages/
+├── auth/
 ├── catalog/
 ├── catalog-data/
 ├── config/
@@ -77,7 +80,7 @@ pnpm-workspace.yaml
 turbo.json
 ```
 
-未来 `packages/auth` 只在 Workshop 有真实服务端鉴权消费者时创建。不得预建无消费者 package。
+`packages/auth` 已在 Workshop 成为第二个真实服务端鉴权消费者时创建；后续共享 package 仍须满足至少两个独立交付单元真实消费的门槛。
 
 ## 4. Apps
 
@@ -114,9 +117,18 @@ assetPrefix = /workshop-static
 DAOYUAN_WORKSHOP_ZONE_ENABLED = true | false
 ```
 
-Workshop 不拥有 Discord OAuth routes，不争用 Wiki 的 `/api/**`。未来服务端鉴权通过共享 principal verifier 本地验证主域名 session cookie。
+启用的 Workshop 构建使用 Workflow SDK，并在 Workshop Project 的 upstream 内生成
+`/.well-known/workflow/**` 框架内部路由。该路径不是用户可见的 Multi-Zone 所有权，Wiki 不为它注册 rewrite，业务代码也不得在该前缀下增加公开 API。`next.config.mjs` 只有在
+`DAOYUAN_WORKSHOP_ZONE_ENABLED` 严格等于 `true` 时才应用 `withWorkflow()`；关闭的构建不生成该内部入口，从而保持 direct origin fail closed。生成目录
+`src/app/.well-known/workflow/**` 属于构建产物，必须进入 Turbo build cache，但不得提交 Git；关闭构建必须先移除缓存恢复或上一次启用构建留下的该目录，不能让陈旧框架路由绕过开关。
 
-直接 Workshop origin 不共享 Wiki 的 `__Host-` cookie。带鉴权验证必须通过 Wiki 用户入口 `/workshop/**`。
+发布 runtime 额外读取 `DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN` 作为当前环境 public Blob Store 的信任边界。Production 与 Preview 使用同名变量但注入各自不同的值，本地开发只使用 Preview 值；该值必须是没有 path、query、fragment 或尾部 `/` 的 canonical HTTPS origin。runtime 不能从 Blob token、Store ID 或对象返回 URL 猜测 origin，也不能跨环境回退。
+
+Workshop 不拥有 Discord OAuth routes，不争用 Wiki 的 `/api/**`。服务端通过共享 principal verifier 本地验证主域名的 primary session cookie，不通过 HTTP 回调 Wiki Auth API，也不接受 embed cookie 作为 Workshop 身份来源。
+
+直接 Workshop origin 不共享 Wiki 的 `__Host-` cookie，且不得为调试降低该属性。带鉴权验证必须通过 Wiki 用户入口 `/workshop/**`。
+
+Workshop 的本地配置预览是 browser-owned 匿名能力：用户选择的角色卡、`LocalSnapshot`、SourceBinding 实际匹配值、正文与临时方案不得进入 `/workshop/api/**`、服务端日志或任何持久存储。Workshop 对所有用户只发布相同的 signed `RegistrySnapshot`：一个全量 Registry Index、每个精确 PackageRelease 的按需 ReleaseDocument 和独立 `.dymod` artifact。页面级 Worker 固定一代 Index 后在本地求解、加载精确闭包内容并在单一差异视图中检查；不存在运行时用户求解 API。详细边界见 [`workshop-local-configuration-preview.md`](./workshop-local-configuration-preview.md) 与 [`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)。
 
 ### 4.3 Scripts
 
@@ -186,13 +198,15 @@ X-Daoyuan-Zone: wiki | workshop | scripts
 
 ### 6.1 `@daoyuan/schema`
 
-提供所有交付单元共享的纯 JSON Envelope 与版本化 codec：
+提供所有交付单元共享的纯文本边界、RFC 8785 规范 JSON、JSON Envelope 与版本化 codec：
 
 ```text
+@daoyuan/schema/canonical-json
+@daoyuan/schema/text
 @daoyuan/schema/versioned-envelope
 ```
 
-该 package 只依赖 Zod，不拥有 Catalog、Auth、Redis 或 Widget 业务 schema，不读取 env，也不依赖 React、Next、Node 或 server-only。业务 schema、历史版本联合与迁移函数跟随所属领域或 adapter 共置。详细规则见 [`schema-evolution.md`](./schema-evolution.md)。
+`text` 入口只提供 well-formed Unicode 检查与可组合 Zod 字符串边界；`canonical-json` 入口以成熟 `canonicalize` 依赖实现 RFC 8785，并在输入与实际输出上强制 I-JSON Unicode 前提。NFC、LF、长度和业务语义仍由消费领域叠加。该 package 只依赖 Zod 与纯 JSON serializer，不拥有 Catalog、Auth、Redis 或 Widget 业务 schema，不读取 env，也不依赖 React、Next、Node 或 server-only。业务 schema、历史版本联合与迁移函数跟随所属领域或 adapter 共置。详细规则见 [`schema-evolution.md`](./schema-evolution.md)。
 
 ### 6.2 `@daoyuan/config`
 
@@ -201,8 +215,7 @@ X-Daoyuan-Zone: wiki | workshop | scripts
 ```text
 @daoyuan/config/eslint/next
 @daoyuan/config/postcss
-@daoyuan/config/testing/environment
-@daoyuan/config/testing/jest-setup
+@daoyuan/config/testing/vitest-setup
 @daoyuan/config/tsconfig/base.json
 @daoyuan/config/tsconfig/next.json
 ```
@@ -267,6 +280,7 @@ src/images/
 src/public/
 src/terms/
 src/versions/
+src/workshop/card-manifests/
 ```
 
 依赖 `@daoyuan/catalog` 的 domain 与 versioning。生成物继续提交 Git。普通 build 不访问网络，不读取部署 secret。
@@ -281,20 +295,33 @@ src/versions/
 @daoyuan/catalog-data/paths
 @daoyuan/catalog-data/term-summaries
 @daoyuan/catalog-data/term-summary-prompt
+@daoyuan/catalog-data/workshop-card-manifests
 ```
 
-`generated/` 永不直接公开。
+`workshop-card-manifests` 公开严格 CardManifest codec、JCS 内容哈希和精确发布 loader；不完整映射只能作为测试 fixture，不能进入 published registry。`apps/workshop` 的正式发布流程把这些 Git 事实与 Neon 已发布 PackageRelease 规范化为不可变 RegistrySnapshot；公开页面和浏览器求解读取同一物化 Index，不能在请求时从 Git/Neon 动态拼装。Neon、用户快照或 resolver 请求都不下沉到 `packages/catalog-data`，`generated/` 永不直接公开。
 
 ## 7. Auth
 
-当前 Auth 继续留在 Wiki。未来共享 package 只包含：
+`@daoyuan/auth` 是 Wiki 与 Workshop 的共享会话边界，公开入口固定为：
 
 ```text
-contracts/
-server/principal/
+@daoyuan/auth/contracts
+@daoyuan/auth/session/config
+@daoyuan/auth/session/server
+@daoyuan/auth/server/principal
 ```
 
-Wiki 独占 OAuth、callback、cookie lifecycle 和 embed grant。Workshop 当前没有服务端鉴权实现；未来接入时才提取 principal verifier，并与 Wiki 配置同一 session secret，在本地验证 cookie，不通过 Auth HTTP 回调取得 principal。
+`contracts` 与 `session/config` 是 browser-safe 边界；配置 codec 使用 Zod 解析调用者显式传入的 environment，不在模块内读取 `process.env`。`session/server` 与 `server/principal` 是 `server-only` 边界，拥有共享 JWE session codec、历史版本兼容读取、Cookie source policy 与最小已验证 principal DTO。未知未来 session schema 必须失败，不能静默按当前版本解释。
+
+Wiki 独占 Discord OAuth、callback、primary/embed cookie 签发与清除、cookie lifecycle 和 embed grant。Wiki 的 app-local adapter 显式保留 primary + embed fallback，以维持既有点赞和嵌入行为；Workshop 使用 principal verifier 的 primary-only 默认策略，并与 Wiki 配置相同的 `DAOYUAN_AUTH_SESSION_SECRET`，在本地验证主域名 Cookie。
+
+`@daoyuan/auth` 不读取 Workshop PostgreSQL，也不拥有 `discordSubjectKey`、`publisherId`、profile、处罚或 RBAC。上述身份映射和每次 mutation 的当前角色检查都属于 `apps/workshop/src/modules/identity`；共享会话有效不等于拥有 Workshop 写权限。
+
+Workshop 身份密钥按分阶段部署轮换：先在全体实例仍使用旧 active lookup key 时把新 key 作为 staged retained candidate 加入，确认配置收敛后再把新 key 切为 active 并保留旧 key，直到休眠 profile 完成惰性迁移。轮换期间的任何回滚也必须同时保留两代 lookup key。lookup active key 与 publisher HMAC key 禁止在同一次滚动部署中同时换代，否则新旧实例可能为首次写入的同一 Discord subject 生成两套互不冲突的身份。
+
+session secret、lookup active/retained keys、publisher HMAC key 与 `.dymod` Ed25519 active/retained signing seeds 是四类独立 32-byte 密钥材料，所有实际值必须跨类别全量不复用。M11 的 Workshop server composition helper 对显式解码后的四类字节执行 constant-time fail-closed 检查；M12 发布 runtime 在创建 signer/Workflow adapter 时必须调用该组合入口，不能只依赖各自 config 内部的同类去重。Ed25519 private keyring 固定为一个 active seed 与最多 7 个 retry-only retained seeds；超过上限前必须先让最旧 key ID 的全部 frozen publication 成功或明确终止，才能移除其私钥，公钥仍永久保留。Ed25519 公钥不是 secret，但 public registry 的 key ID、trust domain 与由 private seed 派生的公钥仍必须完全匹配。
+
+首个 Workshop admin 只能对已经存在的 `publisherId` 显式运行 `pnpm --filter @daoyuan/workshop db:bootstrap-admin` 创建。`DAOYUAN_WORKSHOP_BOOTSTRAP_ADMIN_PUBLISHER_ID` 只属于该 CLI，不进入 build、dev 或请求时 allowlist；后续角色变更统一经过数据库当前权限检查与安全审计。
 
 ## 8. Catalog Data 与公开 registry
 
@@ -347,6 +374,9 @@ pnpm dev:wiki        # Wiki 3000
 pnpm dev:workshop    # Workshop 3001
 pnpm dev:scripts     # Scripts 3002
 pnpm build           # 完整仓库
+pnpm test            # Turbo：各 workspace unit/integration + Workshop Workflow
+pnpm test:workflow   # 只执行 Workshop Local World integration suite
+pnpm test:e2e        # Playwright browser E2E
 pnpm check           # typecheck + lint + test + 模块边界
 pnpm check:affected  # Husky：根级检查 + affected workspace + 全图模块边界
 ```
@@ -355,9 +385,9 @@ pnpm check:affected  # Husky：根级检查 + affected workspace + 全图模块�
 
 `e2e/`、`playwright.config.ts`、根 `eslint.config.mjs` 与 `tooling/dev` 组成根级 verification unit，不伪装成可部署 workspace；`check:root` 负责其 TypeScript 与 ESLint，根 `typecheck`、`lint`、`check` 和 `check:affected` 都必须包含它。
 
-Husky `pre-commit` 只调用 `check:affected`。该命令对 workspace 的 typecheck/lint/test 使用 Turbo affected 集合，但模块边界始终扫描完整生产图，因此 `client-runtime-poisoning`、`file-cycle` 等 runtime 级规则不会被增量过滤漏掉。ESLint `daoyuan-boundaries/path-imports` 只提供逐文件路径反馈，不能替代完整图验证。生产 TypeScript、根 E2E 与工程脚本使用 type-aware strict 规则；对生产 tsconfig 排除测试的 workspace 必须通过 `tsconfig.test.json` 将测试源码纳入同一 `typecheck` 任务，不得只依赖 Jest 转译。
+Husky `pre-commit` 只调用 `check:affected`。该命令对 workspace 的 typecheck/lint/test 使用 Turbo affected 集合，但模块边界始终扫描完整生产图，因此 `client-runtime-poisoning`、`file-cycle` 等 runtime 级规则不会被增量过滤漏掉。ESLint `daoyuan-boundaries/path-imports` 只提供逐文件路径反馈，不能替代完整图验证。生产 TypeScript、根 E2E 与工程脚本使用 type-aware strict 规则；对生产 tsconfig 排除测试的 workspace 必须通过 `tsconfig.test.json` 将测试源码纳入同一 `typecheck` 任务，不得只依赖 Vitest 执行期转译。
 
-正常可缓存：build、build:data、build:script、typecheck、lint、test、纯 validation。
+正常可缓存：build、build:data、build:script、typecheck、lint、test、无外部副作用的 Local World Workflow test、纯 validation。
 
 禁止缓存：dev、release、publish、外部同步、migration、真实 Redis provider test。
 
@@ -375,11 +405,19 @@ apps/scripts
 
 Build Command 通过根 Turbo filter 构建目标 app 及 workspace 依赖。使用单一根 lockfile，不设置自定义 Next output directory。
 
+Wiki 与 Scripts 保持 `dev` 自动部署 Preview、`main` 自动部署 Production。Workshop 在生产目标尚未完成期间只保留 `dev` Preview，`apps/workshop/vercel.json` 必须显式禁止 `main` 自动部署。只有完成 Production migration、环境、主域路由与浏览器验收，并获得独立上线授权后，才能恢复该分支的自动生产部署。
+
 三个 app 分别本地 `vercel link`；`.vercel/project.json` 不提交。启动前按 `AGENTS.md` 复用已运行的 3000 端口服务；`X-Daoyuan-Zone` 用于确认端口所有者和排查 rewrite。
 
 ## 12. Tests 与边界
 
-Unit/integration tests 按 workspace 所有权 colocate。Jest 保持不变。
+普通 unit/integration tests 使用 Vitest，按 workspace 所有权 colocate，由各 workspace 的 `vitest.config.ts` 组合 environment、alias、include 与 pool。`@daoyuan/config` 只提供共享 `vitest-setup`；app-specific 测试配置不得下沉到共享 package。测试显式从 `vitest` 导入 API，不使用全局注入；DOM matcher 使用 `@testing-library/jest-dom/vitest` 并显式 cleanup。生产 tsconfig 排除测试时，必须由 `tsconfig.test.json` 纳入同一 workspace 的 `typecheck`。
+
+Workshop publication Workflow 使用独立的 `vitest.workflow.config.ts` 和 `*.workflow.integration.test.ts`。该套件通过 `@workflow/vitest` 实际编译 `use workflow` 与六个 `use step` functions，并在隔离 Local World 中执行；只允许 mock `WorkshopPublicationWorkflowStepService` 业务端口，不得 mock Workflow runtime、workflow function 或 step module。成功、terminal claim、自动 retry、retry exhausted/safe failure 与非法 durable input 是最低场景矩阵。现有 PGlite、Blob、publication service、dispatcher 与 step execution tests 继续作为普通 Vitest tests，不能移入 Workflow runtime。
+
+Workshop 的 `test` 顺序聚合 `test:unit` 与 `test:workflow`，因此根 `pnpm test` 和 `pnpm check` 覆盖本地 Workflow integration；根 `test:workflow` 仅用于单独转发和调试。Local World 不访问真实 Vercel、Redis 或 Blob，可以随 Workshop `test` 缓存；真实 provider tests 继续显式执行且禁止缓存。本决策不增加 Vercel Preview/Vercel World canary、远程部署或 branch-protection 门禁，也不设置全局 coverage threshold。
+
+Async Server Component 若能先 `await` 并断言已解析 JSX，继续使用 Vitest。依赖 `headers()`、`notFound()`、`redirect()`、parallel/intercepting routes 或真实 navigation history 的行为，优先把纯 resolver/composition 从 route adapter 提取；只有无法忠实脱离 Next runtime 验证时才增加 Playwright。测试迁移不得改变 URL、route ownership、modal/history、Auth、cache、DOM/CSS 或其他生产行为。
 
 Playwright：
 
@@ -389,7 +427,7 @@ e2e/cross-zone
 apps/scripts/e2e
 ```
 
-根级 Wiki E2E 覆盖默认 zone 用户流程；`e2e/cross-zone` 验证 rewrite、hard navigation、zone disable、assetPrefix、cookie forwarding 与响应头。Workshop 当前为空项目，因此尚无 app-local E2E。
+根级 Wiki E2E 覆盖默认 zone 用户流程；`e2e/cross-zone` 验证 rewrite、hard navigation、zone disable、assetPrefix、cookie forwarding 与响应头。Workshop 已拥有 content、resolver、authoring、database 与 identity 的 colocated unit/integration tests；后续本地预览实现必须补充 signed RegistrySnapshot、原子 publication、LocalSnapshot/Manifest 匹配、严格 PackageRelease 名称与条目闭包、withdraw/yank 候选边界、页面级 Worker、本地两阶段求解检查、统一差异/还原原版、资源预算与私有正文零网络边界测试。V1 文件适配器可以在本地、自动化测试和 Vercel Preview 中验证。真实主域名 Cookie 流程仍应通过 cross-zone 或 Workshop app-local browser E2E 验证，不能改用直接 upstream origin。
 
 边界验证分两层：
 
@@ -400,7 +438,7 @@ apps/scripts/e2e
 
 1. 当前站点已原子移动到 `apps/wiki`，仓库根不再是 Next.js app。
 2. Workshop 与 Scripts 已成为独立可构建、可关闭的 Next.js zone。
-3. Config、UI、Catalog 与 Catalog Data 已进入独立 workspace，并使用显式 exports。
+3. Config、UI、Catalog、Catalog Data 与 Auth 已进入独立 workspace，并使用显式 exports。
 4. Widget runtime、测试资产与发布流程已归属 Scripts。
 5. 本地/Vercel multi-zone、环境开关、任务图、测试和架构 baseline 已接入。
 6. 旧根路径和迁移 shim 已删除；后续不得恢复 app-to-app 或 filesystem deep import。

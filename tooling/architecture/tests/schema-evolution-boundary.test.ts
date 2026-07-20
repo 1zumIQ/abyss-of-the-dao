@@ -8,12 +8,14 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
 import {
   analyzeSchemaBoundaryProgram,
   createSchemaBoundaryProgram,
 } from '../src/schema-boundary';
 
 const root = resolve(import.meta.dirname, '../../..');
+const SCHEMA_ANALYSIS_TIMEOUT_MS = 120_000;
 
 function gitSourceFiles(paths: string[]): string[] {
   return execFileSync('git', [
@@ -77,7 +79,7 @@ describe('versioned schema boundary', () => {
     });
 
     expect(formatViolations(violations)).toEqual([]);
-  }, 60_000);
+  }, SCHEMA_ANALYSIS_TIMEOUT_MS);
 
   it('rejects fake parsers, aliases, typed JSON writers, and scalar storage coercion', () => {
     const temporaryRoot = mkdtempSync(join(root, 'apps/wiki/.schema-boundary-fixture-'));
@@ -168,6 +170,8 @@ describe('versioned schema boundary', () => {
       writeFileSync(goodPath, `
         import { z } from 'zod';
         const payloadSchema = z.object({ name: z.string() });
+        const jsonValueSchema = z.json();
+        const jsonContainerSchema = z.strictObject({ value: jsonValueSchema });
         const NativeResponse = Response;
         const nativeJson = Response.json;
         const stringify = JSON.stringify;
@@ -181,6 +185,9 @@ describe('versioned schema boundary', () => {
         }
         function goodWriter(body: unknown) {
           return Response.json(payloadSchema.parse(body));
+        }
+        function goodJsonSchema(body: unknown) {
+          return jsonContainerSchema.parse(body).value;
         }
         function goodStorage() {
           const raw = window.localStorage.getItem('marker');
@@ -255,7 +262,7 @@ describe('versioned schema boundary', () => {
     } finally {
       rmSync(temporaryRoot, { recursive: true, force: true });
     }
-  });
+  }, SCHEMA_ANALYSIS_TIMEOUT_MS);
 
   it('keeps extensible object decoding away from exact-key compatibility checks', () => {
     const violations = files
@@ -264,11 +271,16 @@ describe('versioned schema boundary', () => {
   });
 
   it('consumes the shared schema package only through its public subpath', () => {
+    const publicSchemaSubpaths = new Set([
+      '@daoyuan/schema/canonical-json',
+      '@daoyuan/schema/text',
+      '@daoyuan/schema/versioned-envelope',
+    ]);
     const violations: string[] = [];
     for (const file of gitSourceFiles(['apps', 'packages', 'tooling'])) {
       const source = readFileSync(join(root, file), 'utf8');
       for (const match of source.matchAll(/from\s+['"](@daoyuan\/schema[^'"]*)['"]/g)) {
-        if (match[1] !== '@daoyuan/schema/versioned-envelope') {
+        if (!publicSchemaSubpaths.has(match[1])) {
           violations.push(`${file}: ${match[1]}`);
         }
       }
@@ -279,6 +291,8 @@ describe('versioned schema boundary', () => {
   it('keeps the architecture facts source and shared package in place', () => {
     expect(existsSync(join(root, 'docs/architecture/schema-evolution.md'))).toBe(true);
     expect(existsSync(join(root, 'docs/decisions/2026-07-16-versioned-schema-envelopes.md'))).toBe(true);
+    expect(existsSync(join(root, 'packages/schema/src/text.ts'))).toBe(true);
+    expect(existsSync(join(root, 'packages/schema/src/canonical-json.ts'))).toBe(true);
     expect(existsSync(join(root, 'packages/schema/src/versioned-envelope.ts'))).toBe(true);
     expect(existsSync(join(root, 'packages/catalog-data/src/source/source-json.ts'))).toBe(true);
     expect(readFileSync(

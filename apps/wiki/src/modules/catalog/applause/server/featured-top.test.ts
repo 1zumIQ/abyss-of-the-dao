@@ -1,7 +1,8 @@
 /**
- * @jest-environment node
+ * @vitest-environment node
  */
 
+import { describe, expect, it } from 'vitest';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/catalog/applause/domain';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 import type { WeeklySortableCharacter } from '@daoyuan/catalog/character/domain';

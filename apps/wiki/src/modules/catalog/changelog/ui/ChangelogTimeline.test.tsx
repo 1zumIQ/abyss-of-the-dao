@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { ChangelogTimeline, type ChangelogItem } from './ChangelogTimeline';
@@ -7,18 +8,18 @@ import {
   useModalInteraction,
 } from '@/modules/catalog/modal/client';
 
-const mockPush = jest.fn();
-const mockPrefetch = jest.fn();
-const mockUseWindowVirtualizer = jest.fn();
-const mockMeasureElement = jest.fn();
-const mockMeasure = jest.fn();
+const mockPush = vi.hoisted(() => vi.fn());
+const mockPrefetch = vi.hoisted(() => vi.fn());
+const mockUseWindowVirtualizer = vi.hoisted(() => vi.fn());
+const mockMeasureElement = vi.hoisted(() => vi.fn());
+const mockMeasure = vi.hoisted(() => vi.fn());
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: mockPush, prefetch: mockPrefetch }),
 }));
 
-jest.mock('next/link', () => {
-  const React = jest.requireActual<typeof import('react')>('react');
+vi.mock('next/link', async () => {
+  const React = await vi.importActual<typeof import('react')>('react');
 
   return {
     __esModule: true,
@@ -47,7 +48,7 @@ jest.mock('next/link', () => {
   };
 });
 
-jest.mock('@tanstack/react-virtual', () => ({
+vi.mock('@tanstack/react-virtual', () => ({
   useWindowVirtualizer: (options: unknown) => mockUseWindowVirtualizer(options),
 }));
 
@@ -119,10 +120,8 @@ function renderChangelogTimeline(items: ChangelogItem[]) {
 }
 
 describe('ChangelogTimeline', () => {
-  const originalIntersectionObserver = window.IntersectionObserver;
-
   afterEach(() => {
-    window.IntersectionObserver = originalIntersectionObserver;
+    vi.unstubAllGlobals();
   });
 
   beforeEach(() => {
@@ -176,20 +175,22 @@ describe('ChangelogTimeline', () => {
 
   it('prefetches visible duplicated changelog character links once before user intent', () => {
     const observerCallbacks: IntersectionObserverCallback[] = [];
-    const observeMock = jest.fn();
-    const disconnectMock = jest.fn();
-    window.IntersectionObserver = jest.fn((callback) => {
+    const observeMock = vi.fn();
+    const disconnectMock = vi.fn();
+    vi.stubGlobal('IntersectionObserver', vi.fn(function MockIntersectionObserver(
+      callback: IntersectionObserverCallback,
+    ) {
       observerCallbacks.push(callback);
       return {
         observe: observeMock,
         disconnect: disconnectMock,
-        unobserve: jest.fn(),
-        takeRecords: jest.fn(() => []),
+        unobserve: vi.fn(),
+        takeRecords: vi.fn(() => []),
         root: null,
         rootMargin: '0px',
         thresholds: [],
-      };
-    });
+      } as IntersectionObserver;
+    }));
 
     renderChangelogTimeline([makeChangelogItem({ added: [makeAddedCharacter(0)] })]);
 

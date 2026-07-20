@@ -26,6 +26,9 @@ Wiki 与 Scripts 只能通过 `@daoyuan/catalog-data/server` 或其它显式 pac
 - [Monorepo、Multi-Zone 与模块边界规范](./docs/architecture/project-structure.md)
 - [pnpm Monorepo、Turborepo 与 Multi-Zones ADR](./docs/decisions/2026-07-16-monorepo-turborepo-multi-zone.md)
 - [模块化单体历史 ADR](./docs/decisions/2026-07-15-modular-monolith.md)
+- [Workshop 内容平台架构](./docs/architecture/workshop-content-platform.md)
+- [Workshop 本地配置预览与依赖检查规格](./docs/architecture/workshop-local-configuration-preview.md)
+- [Workshop 本地临时预览、RegistrySnapshot 与本地求解 ADR](./docs/decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
 - [DaoYuan Applause 第三方接入](./docs/guides/daoyuan-applause.md)
 - [DaoYuan Applause iframe Widget 规范](./docs/architecture/applause-iframe-widget-spec.md)
 - [Gallery 发现与综合排序架构](./docs/architecture/gallery-ordering-architecture.md)
@@ -203,4 +206,4 @@ pnpm peers check
    pnpm release:script:prod
    ```
 
-   `dev` 分支对应 Vercel Preview，`main` 分支对应 Vercel Production；只有生产发布时才推 `main`。
+   `dev` 分支对应 Vercel Preview，`main` 分支对应 Vercel Production；只有生产发布时才推 `main`。Workshop 当前是显式例外：保留 `dev` Preview，但在产品完成并单独批准上线前禁止 `main` 自动部署。

@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from 'vitest';
 import { fetchDiscordAvatar } from './avatar';
 
 const IDENTITY = {
@@ -7,7 +8,7 @@ const IDENTITY = {
 
 describe('Discord avatar proxy', () => {
   it('returns a bounded private image response', async () => {
-    const fetchImpl = jest.fn(async () => new Response(new Uint8Array([1, 2, 3]), {
+    const fetchImpl = vi.fn(async () => new Response(new Uint8Array([1, 2, 3]), {
       status: 200,
       headers: {
         'Content-Type': 'image/webp',
@@ -27,7 +28,7 @@ describe('Discord avatar proxy', () => {
   });
 
   it('fails closed for invalid or oversized provider responses', async () => {
-    const fetchImpl = jest.fn(async () => new Response(null, {
+    const fetchImpl = vi.fn(async () => new Response(null, {
       status: 200,
       headers: {
         'Content-Type': 'image/webp',

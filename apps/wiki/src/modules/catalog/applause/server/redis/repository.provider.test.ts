@@ -1,7 +1,8 @@
 /**
- * @jest-environment node
+ * @vitest-environment node
  */
 
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { Redis } from '@upstash/redis';
 import {
@@ -40,7 +41,7 @@ const providerEnabled = process.env.DAOYUAN_TEST_APPLAUSE_REDIS === '1';
 
 const describeProvider = providerEnabled ? describe : describe.skip;
 
-jest.setTimeout(30_000);
+vi.setConfig({ hookTimeout: 30_000, testTimeout: 30_000 });
 
 describeProvider('Upstash applause repository provider contract', () => {
   const periods = getBeijingPeriods(new Date('2026-07-10T12:00:00.000Z'));
@@ -983,8 +984,8 @@ describeProvider('Upstash applause repository provider contract', () => {
 
   it('falls back once for a unique script cache miss and uses EVALSHA afterward', async () => {
     const uniqueScript = `${APPLAUSE_WRITE_SCRIPT}\n-- provider-cache-${randomUUID()}`;
-    const evalsha = jest.spyOn(redis, 'evalsha');
-    const evalCommand = jest.spyOn(redis, 'eval');
+    const evalsha = vi.spyOn(redis, 'evalsha');
+    const evalCommand = vi.spyOn(redis, 'eval');
     try {
       const store = repository(uniqueScript);
       const characterId = 9_000_004;
@@ -1014,8 +1015,8 @@ describeProvider('Upstash applause repository provider contract', () => {
 
   it('uses an independent quota script SHA with one cold fallback and warm EVALSHA reads', async () => {
     const uniqueQuotaScript = `${APPLAUSE_QUOTA_SCRIPT}\n-- provider-quota-cache-${randomUUID()}`;
-    const evalsha = jest.spyOn(redis, 'evalsha');
-    const evalCommand = jest.spyOn(redis, 'eval');
+    const evalsha = vi.spyOn(redis, 'evalsha');
+    const evalCommand = vi.spyOn(redis, 'eval');
     try {
       const store = repository(APPLAUSE_WRITE_SCRIPT, uniqueQuotaScript);
       const identifier = sourceIdentifiers[21];

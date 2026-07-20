@@ -7,6 +7,8 @@
 > 稳定规范：[`../architecture/project-structure.md`](../architecture/project-structure.md)
 >
 > 取代：[`2026-07-15-modular-monolith.md`](./2026-07-15-modular-monolith.md) 中的“保持单 package”决策
+>
+> 测试框架决策被取代：[`2026-07-19-vitest-and-workflow-testing.md`](./2026-07-19-vitest-and-workflow-testing.md) 仅取代第 13 节中“测试框架保持 Jest”的决策
 
 ## Context
 
@@ -47,6 +49,8 @@ apps/scripts    # /scripts/** 测试 zone 与 CDN 发布工具
 - `dev` → Vercel Preview
 - `main` → Vercel Production
 
+当前 Workshop 生产产品目标尚未完成，因此部署策略作为显式运维例外：`dev` 继续生成 Preview，`main` 在 `apps/workshop/vercel.json` 中禁止自动部署。该门禁不改变最终 Production origin 与 Multi-Zone 目标；恢复前必须另行批准 Workshop 上线。
+
 Wiki 是默认入口和请求路由器。Workshop 与 Scripts 通过条件 rewrites 接入，不共享同一次发布。
 
 ### 3. Multi-Zone 路由
@@ -68,6 +72,10 @@ Scripts 拥有：
 ```
 
 Workshop 使用 `assetPrefix: '/workshop-static'`，Scripts 使用 `assetPrefix: '/scripts-static'`。Wiki 不设置 `assetPrefix`。各 app 的真实 route 文件包含业务前缀，不使用 `basePath` 隐式改写路由。
+
+Workshop 启用 Workflow SDK 后允许在其独立 upstream 内生成
+`/.well-known/workflow/**` 框架内部执行入口。该路径不加入 Wiki rewrite，不属于公开 Multi-Zone API；关闭的 Workshop 构建不得应用 Workflow Next 插件或生成该入口。生成的
+`src/app/.well-known/workflow/**` 仅作为 Turbo 缓存的构建输出存在，不进入版本控制；关闭构建先清除可能由缓存或启用构建遗留的生成目录，避免陈旧内部路由继续被 Next 发现。
 
 跨 zone 导航使用普通 `<a>`，同一 zone 内才使用 Next.js `<Link>`。共享 UI 不判断 zone，也不硬编码 Next router；app adapter 负责选择链接实现。
 

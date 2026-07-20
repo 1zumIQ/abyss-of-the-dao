@@ -4,7 +4,9 @@
 >
 > 决策日期：2026-07-16
 >
-> 决策依据：[`../decisions/2026-07-16-versioned-schema-envelopes.md`](../decisions/2026-07-16-versioned-schema-envelopes.md)
+> 最近更新：2026-07-20
+>
+> 决策依据：[`2026-07-16-versioned-schema-envelopes.md`](../decisions/2026-07-16-versioned-schema-envelopes.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
 
 本文是仓库中不稳定 JSON 边界的事实源。所有新边界与后续 schema 演进都必须遵守本规范。
 
@@ -24,7 +26,7 @@
 
 ## 2. 当前 JSON 形状
 
-所有新写入和新发送的版本化 JSON 使用统一 Envelope：
+除下文登记的密码学协议专用容器外，所有新写入和新发送的版本化 JSON 使用统一 Envelope：
 
 ```json
 {
@@ -43,6 +45,8 @@
 4. decoder 可以接受多个历史版本，但返回值永远归一化为当前 Envelope。
 5. Zod object 默认剥离未知字段。Envelope 根与 `data` 不使用 `.strict()`，不使用精确 key 数量判断；只有动态 record 的 key/value 约束和密码学不变量可以收紧。
 6. 同版本增加可选字段必须有默认值或归一化规则；改变已有字段语义必须升级版本。
+
+`.dymod` 是明确登记的密码学不变量例外，不伪装成 `{ schemaVersion, data }`：其根固定为 `{ schemaVersion, payload, signature }`，当前版本 root、payload、signature 与内容正文全部使用严格 Zod object。Ed25519 输入是 RFC 8785 编码的 `{ context: "daoyuan.workshop.dymod", schemaVersion, algorithm, keyId, payload }` protected message；这五项必须在历史 Schema 下原样验签后才能迁移。decoder 在 Zod 克隆前先要求原始树满足严格 JSON data model，并显式拒绝 own `__proto__` key，不能把 accessor、symbol/custom property 或被 object/record parser 丢弃的字段静默排除在签名语义之外。该专用 wire shape 只适用于 Workshop 拥有并签名的 `.dymod`，不能扩张为普通 HTTP、缓存或浏览器 storage 的新 Envelope 变体。
 
 当前公开 artifact lineage：Script Release Manifest reader 支持 flat v1 与 Envelope v2，writer 只输出 v2；本地 build、publish 重写和远端 promotion 都必须通过同一个 decoder/encoder，禁止直接转发未经验证的 manifest bytes。
 
@@ -66,9 +70,15 @@ Domain migration code reader 支持 flat v1 与 Envelope v2，encoder 只产生 
 | Term index / term summaries | Envelope v3 / v2 | flat v1-v2 / flat v1 | `@daoyuan/catalog/terms/index` / `@daoyuan/catalog-data/term-summaries` |
 | Image manifest | Envelope v4 | flat v1-v3 | `packages/catalog-data/src/images/sync-r2-images.ts` |
 | Script release manifest / public applause registry | Envelope v2 | flat v1 | 各自公开 codec |
+| Workshop `.dymod` manifest | strict signed root v1 | 显式登记的历史 strict schema | `workshop-dymod-format.md` / `apps/workshop/src/modules/dymod/domain` |
+| Workshop signed RegistrySnapshot descriptor | 目标 strict signed v1（尚未实施） | 首版无历史版本 | `workshop-local-configuration-preview.md` / Workshop registry-snapshot codec |
+| Workshop Registry Index | 目标 strict canonical v1（尚未实施） | 首版无历史版本 | `workshop-local-configuration-preview.md` / Workshop registry-index codec |
+| Workshop ReleaseDocument | 目标 strict canonical v1（尚未实施） | 首版无历史版本 | `workshop-local-configuration-preview.md` / Workshop release-document codec |
+| Workshop V1 本地角色卡输入 | 不写入；本地 Zod 有界投影（非 Envelope，尚未实施） | 当前第三方 SillyTavern 结构 | `workshop-local-configuration-preview.md` / 本地文件 adapter |
+| Workshop V2 `LocalSnapshotProvider` | 目标 Envelope v1（V2 尚未实施） | 首版无历史版本 | `workshop-local-configuration-preview.md` / 插件消息 contract |
 | 第三方 Catalog source JSON | Zod 归一化视图（非 Envelope） | 当前第三方结构 | `packages/catalog-data/src/source/source-json.ts` |
 
-登记表记录的是 wire lineage，不替代 schema 本身；版本、迁移与字段约束仍以对应 codec 和 fixtures 为事实源。
+登记表记录的是 wire lineage，不替代 schema 本身；版本、迁移与字段约束仍以对应 codec 和 fixtures 为事实源。标记为“目标”或“尚未实施”的 Workshop 行只锁定架构边界，不表示当前代码已经提供对应 writer/reader。
 
 ## 4. Decoder 与 Encoder
 
@@ -78,6 +88,14 @@ Domain migration code reader 支持 flat v1 与 Envelope v2，encoder 只产生 
 - 优先使用 `z.discriminatedUnion('schemaVersion', ...)` 版本联合；当 legacy flat 与 Envelope 的同一 discriminator 对应不同结构，或存在无版本 legacy 输入时使用普通 `z.union`。
 - 从历史版本到当前 `data` 的纯迁移函数。
 - 当前数据 schema 与唯一 encoder。
+
+需要稳定 hash、签名输入或逻辑 UTF-8 配额时，先由所属领域 codec 产生当前 Envelope，再使用 `@daoyuan/schema/canonical-json` 进行 RFC 8785 编码；禁止以 `JSON.stringify()`、数据库物理大小或手写 key 排序替代。该入口同时拒绝输入树和 serializer 实际输出中的 lone surrogate。
+
+签名格式的 decoder 必须把“历史 wire 验证”和“迁移到当前内存类型”分成两个明确阶段。以 `.dymod` 为例，reader 先要求 manifest 原始 bytes 等于该历史 strict Schema 的 RFC 8785 输出，再以历史原值重建 protected message、完成签名与文件闭包验证，最后才调用纯 migration 并再次验证当前 Schema。RegistrySnapshot descriptor 同样先按历史 strict schema 和独立 domain context 验签，再验证 canonical uncompressed Index hash/length；Index 再按 hash 绑定 ReleaseDocument。禁止先迁移再拿迁移结果验证历史签名；migration 也不得持久化回不可变 artifact。
+
+RegistrySnapshot、Registry Index 与 ReleaseDocument 是三个独立 schema lineage。`generation` 只表示 trust domain 内发布顺序，`indexSha256` 只表示 canonical uncompressed Index 内容，均不得借用 `schemaVersion` 或 ETag 表达。Registry Index 的公开 wire 不能直接序列化内部 `TrustedCatalogSnapshot`；package availability 只接受 `available | withdrawn`，PackageRelease availability 只接受 `available | yanked`，不得把两层状态压成一个布尔值。ReleaseDocument 先核对 hash/length，再从 `unknown` strict decode，并交叉验证其 package/version/artifact/relations 与 Index 完全一致。未知未来 schema、availability、key 或 trust domain 全部失败关闭。
+
+Workshop V1 本地角色卡虽然不是 Envelope，仍必须从 `unknown` 做有界 Zod 投影。Worldbook/Character `comment` 与 Regex `scriptName` 中的 PackageRelease 名称使用专项规格定义的严格五段语法；解析器只能用 `packageId + exact version +` Index 中的完整 artifact SHA-256 建立 release 身份，再用可用 ReleaseDocument 的 `entryId` 验证完整条目闭包。withdrawn tombstone 没有 ReleaseDocument locator，只能产出显式 `unverified-withdrawn` 条目状态与包级历史诊断，不能产生有效结果。`title` 不参与身份，宽松名称或正文相似度不得作为 schema fallback。原始输入和归一化投影都只留在当前浏览器内存。
 
 浏览器 storage 的历史 raw scalar 使用 `safeDecodeJsonOrLegacyScalar`：只有输入不是合法 JSON 时才回退到显式 legacy scalar schema；合法但版本未知的 Envelope 必须直接拒绝，禁止将其重新解释成旧字符串。
 
@@ -145,5 +163,7 @@ Envelope 只用于结构化 JSON。永久 scalar 计数、旧 writer 的退役 p
 4. 未知未来版本被拒绝。
 5. 缺失字段、错误类型、越界值和损坏 JSON 被拒绝。
 6. Redis/Lua 边界的等价 fixtures。
+
+密码学 strict 例外把第 3 项替换为“当前版本任意层级未知字段都拒绝”，并额外覆盖 protected 字段篡改、非 canonical JSON/Base64URL、unknown key/trust domain、历史验签后迁移和未知未来版本 fail closed。
 
 架构测试扫描所有 app/package 生产源码，禁止重新引入未经验证的 JSON/storage 类型断言、直接写未编码的结构化 JSON response 或在内联脚本复制 decoder，并检查共享 schema package 只能通过公开子路径消费。门禁必须跟踪 JSON/storage 来源的别名与赋值，且只认可实际 Zod schema 或版本化 codec；函数名包含 `parse`/`decode` 本身不构成豁免。跨 storage 的内部 route 值必须使用共享 Zod schema 与 Envelope codec，拒绝 scheme-relative、反斜杠和控制字符路径。

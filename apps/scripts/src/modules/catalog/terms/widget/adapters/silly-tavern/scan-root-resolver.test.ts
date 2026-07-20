@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 import {
   collectAffectedScanRootsForMutations,
   collectScanRoots,
@@ -100,7 +100,7 @@ describe('scan root resolver', () => {
       </main>
     `;
     const tavernBridge: TavernBridge = {
-      retrieveDisplayedMessage: jest.fn((messageId: number) => ({
+      retrieveDisplayedMessage: vi.fn((messageId: number) => ({
         length: 1,
         get: () => document.querySelector(`#message-${messageId} .mes_text`),
       })),

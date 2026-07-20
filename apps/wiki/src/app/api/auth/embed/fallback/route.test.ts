@@ -1,4 +1,4 @@
-import { stubEnv, unstubAllEnvs } from '@daoyuan/config/testing/environment';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createDiscordSessionToken,
   readAuthSessionRuntimeConfig,
@@ -20,15 +20,15 @@ function browserRequest(method: 'PUT' | 'DELETE', cookie?: string): Request {
 
 describe('/api/auth/embed/fallback', () => {
   beforeEach(() => {
-    stubEnv('VERCEL_ENV', 'production');
-    stubEnv(
+    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv(
       'DAOYUAN_AUTH_SESSION_SECRET',
       Buffer.alloc(32, 3).toString('base64'),
     );
   });
 
   afterEach(() => {
-    unstubAllEnvs();
+    vi.unstubAllEnvs();
   });
 
   it('synchronizes the verified primary session into the partitioned fallback', async () => {

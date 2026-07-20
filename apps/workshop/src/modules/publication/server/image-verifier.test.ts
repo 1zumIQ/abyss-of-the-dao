@@ -1,0 +1,73 @@
+import { createHash } from 'node:crypto';
+
+import { describe, expect, it } from 'vitest';
+import sharp from 'sharp';
+
+import {
+  WORKSHOP_IMAGE_NORMALIZER_VERSION,
+  type NormalizedPrivateImageMetadataV1,
+} from '@/modules/assets/domain';
+
+import {
+  PublicationImageVerificationError,
+  verifyNormalizedPublicationImage,
+} from './image-verifier';
+
+async function fixture(): Promise<Readonly<{
+  bytes: Buffer;
+  metadata: NormalizedPrivateImageMetadataV1;
+}>> {
+  const bytes = await sharp({
+    create: {
+      width: 4,
+      height: 3,
+      channels: 4,
+      background: { r: 32, g: 64, b: 96, alpha: 0.5 },
+    },
+  }).webp({ quality: 90 }).toBuffer();
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  return {
+    bytes,
+    metadata: {
+      normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+      blobId: `sha256:${sha256}`,
+      sha256,
+      mimeType: 'image/webp',
+      width: 4,
+      height: 3,
+      byteLength: bytes.byteLength,
+    },
+  };
+}
+
+describe('publication image verifier', () => {
+  it('fully decodes an exact static normalized WebP', async () => {
+    const image = await fixture();
+    await expect(verifyNormalizedPublicationImage(
+      image.bytes,
+      image.metadata,
+    )).resolves.toBeUndefined();
+  });
+
+  it('rejects frozen dimension drift', async () => {
+    const image = await fixture();
+    await expect(verifyNormalizedPublicationImage(image.bytes, {
+      ...image.metadata,
+      width: 5,
+    })).rejects.toBeInstanceOf(PublicationImageVerificationError);
+  });
+
+  it('rejects corrupt bytes even when their hash metadata is self-consistent', async () => {
+    const corrupt = Buffer.from('not a webp');
+    const sha256 = createHash('sha256').update(corrupt).digest('hex');
+    await expect(verifyNormalizedPublicationImage(corrupt, {
+      normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+      blobId: `sha256:${sha256}`,
+      sha256,
+      mimeType: 'image/webp',
+      width: 1,
+      height: 1,
+      byteLength: corrupt.byteLength,
+    })).rejects.toBeInstanceOf(PublicationImageVerificationError);
+  });
+});

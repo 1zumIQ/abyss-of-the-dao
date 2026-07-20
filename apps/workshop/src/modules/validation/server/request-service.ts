@@ -1,0 +1,137 @@
+import 'server-only';
+
+import {
+  getValidationRunCommandSchemaV1,
+  submitDraftOutcomeSchemaV1,
+  WorkshopValidationError,
+  type SubmitDraftOutcomeV1,
+  type ValidationRunReadModelV1,
+} from '@/modules/validation/domain';
+import {
+  commitWorkshopProfileMutation,
+  type WorkshopRequestIdentity,
+} from '@/modules/identity/server';
+
+import type { WorkshopValidationService } from './service';
+
+export type WorkshopValidationRequestService = Readonly<{
+  validateDraft: (
+    request: Request,
+    command: unknown,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<ValidationRunReadModelV1>;
+  getValidationRun: (
+    request: Request,
+    command: unknown,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<ValidationRunReadModelV1>;
+  submitDraft: (
+    request: Request,
+    command: unknown,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<SubmitDraftOutcomeV1>;
+}>;
+
+export function createWorkshopValidationRequestService<Transaction>(
+  requestIdentity: WorkshopRequestIdentity<Transaction>,
+  validation: WorkshopValidationService<Transaction>,
+): WorkshopValidationRequestService {
+  async function prepareAndExecute(
+    request: Request,
+    command: unknown,
+    environment: Readonly<Record<string, string | undefined>> | undefined,
+  ): Promise<ValidationRunReadModelV1> {
+    const prepared = await requestIdentity.withMutationActor(
+      request,
+      async (actor, transaction) => commitWorkshopProfileMutation(
+        await validation.prepareValidationRun(actor, transaction, command),
+      ),
+      environment,
+    );
+    // T1 must commit before T2 opens a new connection and claims the queued row.
+    return validation.executeValidationRun(prepared.result.validationRunId);
+  }
+
+  async function submitOnce(
+    request: Request,
+    command: unknown,
+    environment: Readonly<Record<string, string | undefined>> | undefined,
+  ): Promise<SubmitDraftOutcomeV1> {
+    const outcome = await requestIdentity.withMutationActor(
+      request,
+      async (actor, transaction) => commitWorkshopProfileMutation(
+        await validation.promoteValidatedSubmission(actor, transaction, command),
+      ),
+      environment,
+    );
+    return outcome.result;
+  }
+
+  return Object.freeze({
+    validateDraft: prepareAndExecute,
+
+    async getValidationRun(request, rawCommand, environment) {
+      const command = getValidationRunCommandSchemaV1.parse(rawCommand);
+      const outcome = await requestIdentity.withExistingActor(
+        request,
+        (actor, transaction) => validation.readValidationRun(
+          actor,
+          transaction,
+          command.data.validationRunId,
+        ),
+        environment,
+      );
+      if (!outcome) {
+        throw new WorkshopValidationError(
+          'VALIDATION_RUN_NOT_FOUND',
+          'The requested Workshop validation run does not exist',
+        );
+      }
+      return outcome.result;
+    },
+
+    async submitDraft(request, command, environment) {
+      try {
+        // Exact awaiting_review replays return here without trying to validate a frozen Draft.
+        return await submitOnce(request, command, environment);
+      } catch (error) {
+        if (
+          !(error instanceof WorkshopValidationError)
+          || (
+            error.code !== 'VALIDATION_RUN_STALE'
+            && error.code !== 'VALIDATION_BLOCKED'
+          )
+        ) {
+          throw error;
+        }
+      }
+
+      const run = await prepareAndExecute(request, command, environment);
+      if (run.isStale) {
+        throw new WorkshopValidationError(
+          'VALIDATION_RUN_STALE',
+          'The Workshop validation run is no longer current',
+        );
+      }
+      if (run.status === 'failed') {
+        return submitDraftOutcomeSchemaV1.parse({
+          outcome: 'validation_failed',
+          report: run.report,
+        });
+      }
+      if (run.status === 'queued' || run.status === 'running') {
+        return submitDraftOutcomeSchemaV1.parse({
+          outcome: 'validation_pending',
+          run,
+        });
+      }
+      if (run.report.summary.gate === 'blocked') {
+        return submitDraftOutcomeSchemaV1.parse({
+          outcome: 'validation_blocked',
+          report: run.report,
+        });
+      }
+      return submitOnce(request, command, environment);
+    },
+  });
+}

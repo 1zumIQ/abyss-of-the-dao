@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
 
 function readEnvExample(relativePath: string): Map<string, string> {
   const source = readFileSync(resolve(process.cwd(), relativePath), 'utf8');
@@ -66,6 +67,32 @@ describe('environment examples', () => {
     const scripts = readEnvExample('apps/scripts/.env.example');
 
     expect(workshop.get('PUBLIC_SITE_ORIGIN')).toBe('http://127.0.0.1:3000');
+    expect(workshop.get('VERCEL_ENV')).toBe('development');
+    for (const key of [
+      'DAOYUAN_AUTH_SESSION_SECRET',
+      'DAOYUAN_WORKSHOP_DISCORD_SUBJECT_HMAC_KEYRING',
+      'DAOYUAN_WORKSHOP_DYMOD_SIGNING_KEYRING',
+      'DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY',
+      'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN',
+      'DAOYUAN_WORKSHOP_PUBLISHER_HMAC_KEY',
+      'DAOYUAN_WORKSHOP_BOOTSTRAP_ADMIN_PUBLISHER_ID',
+      'STORAGE_PREVIEW_DATABASE_URL',
+      'STORAGE_PREVIEW_DATABASE_URL_UNPOOLED',
+      'STORAGE_PROD_DATABASE_URL',
+      'STORAGE_PROD_DATABASE_URL_UNPOOLED',
+      'BLOB_PUBLIC_WORKSHOP_PREVIEW_READ_WRITE_TOKEN',
+      'BLOB_PRIVATE_WORKSHOP_PREVIEW_READ_WRITE_TOKEN',
+      'BLOB_PUBLIC_WORKSHOP_READ_WRITE_TOKEN',
+      'BLOB_PRIVATE_WORKSHOP_READ_WRITE_TOKEN',
+      'CRON_SECRET',
+      'DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET',
+      'DAOYUAN_WORKSHOP_PREVIEW_PROTECTION_BYPASS_SECRET',
+    ]) {
+      expect(workshop.get(key)).toBe('');
+    }
+    expect(workshop.get('WORKSHOP_PREVIEW_MAINTENANCE_ORIGIN')).toBe(
+      'https://preview.workshop.daoyuan.mayuworld.com',
+    );
     expect(scripts.get('NEXT_PUBLIC_SITE_URL')).toBe('http://127.0.0.1:3000');
     expect(scripts.get('NEXT_PUBLIC_CANONICAL_ORIGIN')).toBe('http://127.0.0.1:3000');
     expect(scripts.get('NEXT_PUBLIC_SCRIPT_APP_ORIGIN')).toBe('http://127.0.0.1:3000');

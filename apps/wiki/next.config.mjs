@@ -63,7 +63,7 @@ const scriptsOrigin = readZoneOrigin({
 const nextConfig = {
   ...(architectureBaselineDistDir ? { distDir: architectureBaselineDistDir } : {}),
   allowedDevOrigins: ['127.0.0.1'],
-  transpilePackages: ['@daoyuan/catalog', '@daoyuan/catalog-data', '@daoyuan/ui'],
+  transpilePackages: ['@daoyuan/auth', '@daoyuan/catalog', '@daoyuan/catalog-data', '@daoyuan/ui'],
   typedRoutes: true,
   outputFileTracingRoot: monorepoRoot,
   async rewrites() {

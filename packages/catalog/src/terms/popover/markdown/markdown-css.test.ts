@@ -1,4 +1,7 @@
+// @vitest-environment node
+
 import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
 
 const styles = readFileSync(new URL('./markdown.css', import.meta.url), 'utf8');
 

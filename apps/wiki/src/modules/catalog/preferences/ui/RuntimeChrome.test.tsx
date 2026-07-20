@@ -1,16 +1,17 @@
+import { beforeEach, describe, expect, it, vi, type MockedFunction } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { usePathname } from 'next/navigation';
 import { RuntimeChrome } from './RuntimeChrome';
 
-jest.mock('next/navigation', () => ({
-  usePathname: jest.fn(),
+vi.mock('next/navigation', () => ({
+  usePathname: vi.fn(),
 }));
 
-jest.mock('./DomainMigrationBanner', () => ({
+vi.mock('./DomainMigrationBanner', () => ({
   DomainMigrationBanner: () => <div>migration banner</div>,
 }));
 
-const mockUsePathname = usePathname as jest.MockedFunction<typeof usePathname>;
+const mockUsePathname = usePathname as MockedFunction<typeof usePathname>;
 
 describe('RuntimeChrome', () => {
   beforeEach(() => {

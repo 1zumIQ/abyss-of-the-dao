@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  projectValidationSnapshotToSubmissionContent,
+} from '@/modules/validation/domain';
+import { buildReleaseImageBlobPathname } from '@/platform/blob';
+
+import {
+  projectInheritedReviewAssetStorageSource,
+  type PersistedPackageReleaseAssetIdentity,
+} from './release-asset-source';
+import { createReviewTestSnapshot, reviewTestIds } from './test-fixtures';
+
+const releaseId = '019b1022-8a8e-7a86-96e8-3d458ac37801';
+const projected = projectValidationSnapshotToSubmissionContent(
+  createReviewTestSnapshot(),
+);
+if (!projected.success) throw new TypeError('Expected a valid release asset fixture');
+const assetId = reviewTestIds.assetId;
+const sha256 = 'b'.repeat(64);
+const frozen = {
+  kind: 'inherited_release' as const,
+  environment: 'preview' as const,
+  releaseId,
+  assetId,
+  blobId: `sha256:${sha256}`,
+  sha256,
+  mimeType: 'image/webp' as const,
+  normalizerVersion: 'sharp-static-webp-v1' as const,
+  byteLength: 4,
+  width: 1,
+  height: 1,
+};
+const pathname = buildReleaseImageBlobPathname({
+  packageRecordId: reviewTestIds.packageRecordId,
+  version: projected.data.package.version,
+  sha256: frozen.sha256,
+});
+const publicOrigin = 'https://workshop-preview.public.blob.example.test';
+const url = `${publicOrigin}/${pathname}`;
+const persisted: PersistedPackageReleaseAssetIdentity = {
+  packageRecordId: reviewTestIds.packageRecordId,
+  releaseId,
+  assetId: assetId.slice('asset_'.length),
+  blobId: frozen.blobId,
+  sha256: frozen.sha256,
+  mimeType: frozen.mimeType,
+  width: frozen.width,
+  height: frozen.height,
+  byteLength: frozen.byteLength,
+  storeIdentity: 'workshop-preview-blob-public',
+  pathname,
+  url,
+  downloadUrl: `${url}?download=1`,
+  etag: 'review-release-etag-v1',
+  environment: 'preview',
+  version: projected.data.package.version,
+};
+
+describe('inherited PackageRelease review asset source', () => {
+  it('returns the complete persisted public identity without synthesizing it', () => {
+    expect(projectInheritedReviewAssetStorageSource({
+      expectedPackageRecordId: reviewTestIds.packageRecordId,
+      expectedAssetId: assetId,
+      expectedPublicOrigin: publicOrigin,
+      frozen,
+      persisted,
+    })).toEqual({
+      kind: 'inherited_release',
+      environment: 'preview',
+      releaseId,
+      assetId,
+      access: 'public',
+      storeIdentity: persisted.storeIdentity,
+      pathname,
+      url,
+      downloadUrl: persisted.downloadUrl,
+      etag: persisted.etag,
+      blobId: frozen.blobId,
+      sha256: frozen.sha256,
+      mimeType: frozen.mimeType,
+      byteLength: frozen.byteLength,
+      width: frozen.width,
+      height: frozen.height,
+    });
+  });
+
+  it.each([
+    ['release ID', { releaseId: '019b1022-8a8e-7a86-96e8-3d458ac37802' }],
+    ['blob identity', { sha256: 'f'.repeat(64) }],
+    ['store identity', { storeIdentity: 'workshop-blob-public' }],
+    ['provider pathname', { pathname: `${pathname}-other` }],
+    ['provider URL', { url: 'https://other.example.test/asset.webp' }],
+    ['download URL', { downloadUrl: 'https://other.example.test/asset.webp?download=1' }],
+  ])('fails closed on a mismatched %s', (_label, override) => {
+    expect(projectInheritedReviewAssetStorageSource({
+      expectedPackageRecordId: reviewTestIds.packageRecordId,
+      expectedAssetId: assetId,
+      expectedPublicOrigin: publicOrigin,
+      frozen,
+      persisted: { ...persisted, ...override },
+    })).toBeNull();
+  });
+});

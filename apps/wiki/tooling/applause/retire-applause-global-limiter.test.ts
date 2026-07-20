@@ -1,7 +1,8 @@
 /**
- * @jest-environment node
+ * @vitest-environment node
  */
 
+import { describe, expect, it, vi, type Mock } from 'vitest';
 import {
   APPLAUSE_LEGACY_GLOBAL_LIMITER_RETIREMENT_SENTINEL,
 } from '@/modules/catalog/applause/application';
@@ -25,20 +26,20 @@ function dependencies(current: {
   pttl?: number;
 } = {}): {
   value: ApplauseGlobalLimiterMigrationDependencies;
-  inspect: jest.Mock;
-  retire: jest.Mock;
-  log: jest.Mock;
+  inspect: Mock;
+  retire: Mock;
+  log: Mock;
 } {
-  const inspect = jest.fn(async () => ({
+  const inspect = vi.fn(async () => ({
     value: current.value ?? null,
     pttl: current.pttl ?? -2,
   }));
-  const retire = jest.fn(async (environment) => ({
+  const retire = vi.fn(async (environment) => ({
     key: `applause:v2:${environment}:rl:global`,
     value: APPLAUSE_LEGACY_GLOBAL_LIMITER_RETIREMENT_SENTINEL,
     pttl: -1 as const,
   }));
-  const log = jest.fn();
+  const log = vi.fn();
   return { value: { inspect, retire, log }, inspect, retire, log };
 }
 

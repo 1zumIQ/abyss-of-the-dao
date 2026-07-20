@@ -1,0 +1,41 @@
+import { fileURLToPath } from 'node:url';
+
+import react from '@vitejs/plugin-react';
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  plugins: [react()],
+  resolve: {
+    tsconfigPaths: true,
+    alias: [
+      {
+        find: /^@\//u,
+        replacement: fileURLToPath(new URL('./src/', import.meta.url)),
+      },
+      {
+        find: '#test/pglite-database',
+        replacement: fileURLToPath(
+          new URL('./tooling/testing/pglite-database.ts', import.meta.url),
+        ),
+      },
+      {
+        find: 'server-only',
+        replacement: '@daoyuan/config/testing/server-only',
+      },
+    ],
+  },
+  test: {
+    globals: false,
+    clearMocks: true,
+    environment: 'node',
+    // Bound concurrent PGlite files while Turbo runs the other workspaces.
+    maxWorkers: '33%',
+    pool: 'forks',
+    // PGlite integration work is CPU-bound and shares the machine with other
+    // workspace test pools during the root Turbo gate.
+    testTimeout: 30_000,
+    include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
+    exclude: ['**/*.workflow.integration.test.ts'],
+    setupFiles: ['@daoyuan/config/testing/vitest-setup'],
+  },
+});

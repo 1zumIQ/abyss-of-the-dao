@@ -1,5 +1,6 @@
+import { describe, expect, it } from 'vitest';
 import { createDiscordSessionToken } from '../../session/server';
-import { readAuthSessionRuntimeConfig } from '../config';
+import { AuthConfigError, readAuthSessionRuntimeConfig } from '../config';
 import { readAuthPrincipal } from './index';
 
 const SESSION_SECRET = Buffer.alloc(32, 3).toString('base64');
@@ -27,10 +28,41 @@ describe('server-only Auth principal', () => {
     });
   });
 
+  it('keeps Wiki embed authentication when primary is absent or corrupt', async () => {
+    const config = readAuthSessionRuntimeConfig(ENV);
+    const embed = await createDiscordSessionToken({
+      id: '987654321098765432',
+      username: 'embed_user',
+      displayName: '嵌入道友',
+      avatarHash: null,
+    }, config);
+    const url = 'http://127.0.0.1:3000/api/v1/characters/applause/quota';
+    const expectedPrincipal = {
+      provider: 'discord',
+      subject: '987654321098765432',
+    };
+
+    await expect(readAuthPrincipal(new Request(url, {
+      headers: { Cookie: `${config.embedCookieName}=${embed.token}` },
+    }), ENV)).resolves.toEqual(expectedPrincipal);
+    await expect(readAuthPrincipal(new Request(url, {
+      headers: {
+        Cookie: `${config.primaryCookieName}=corrupt; ${config.embedCookieName}=${embed.token}`,
+      },
+    }), ENV)).resolves.toEqual(expectedPrincipal);
+  });
+
   it('returns null without a valid Auth session', async () => {
     await expect(readAuthPrincipal(
       new Request('http://127.0.0.1:3000/api/v1/characters/applause/quota'),
       ENV,
     )).resolves.toBeNull();
+  });
+
+  it('preserves the Wiki configuration error contract', async () => {
+    await expect(readAuthPrincipal(
+      new Request('http://127.0.0.1:3000/api/v1/characters/applause/quota'),
+      {},
+    )).rejects.toBeInstanceOf(AuthConfigError);
   });
 });

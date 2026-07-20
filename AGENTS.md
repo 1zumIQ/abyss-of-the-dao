@@ -10,6 +10,7 @@
 
 - Before changing workspace, package, route, zone, or deployment boundaries, read `docs/architecture/project-structure.md` and `docs/decisions/2026-07-16-monorepo-turborepo-multi-zone.md`. Keep detailed architecture there rather than duplicating it here.
 - Before Next.js work, read the relevant documentation under `node_modules/next/dist/docs/`.
+- Before changing persisted or cross-process JSON/API contracts, read `docs/architecture/schema-evolution.md`. Treat boundary data as `unknown` and decode it with Zod; writers emit only the current version, readers explicitly migrate supported historical versions, and unknown future versions fail closed.
 - Preserve existing URLs, APIs, auth/session behavior, Redis and generated-data contracts, Widget interfaces, DOM/CSS behavior, and public commands unless the request explicitly changes them.
 
 ## Architecture
@@ -21,7 +22,8 @@
 
 ## Implementation quality
 
-- Prefer a small cohesive refactor when it improves component structure, reuse, or maintainability; keep external behavior stable.
+- Prefer the simplest modern solution consistent with the current architecture and established framework or library best practices. Reuse the owning module, component, layout, and design language; improve structure, reuse, and maintainability with a small cohesive refactor instead of one-off patches, duplicate implementations, speculative abstractions, or over-design. Keep external behavior stable.
+- For database access and migrations, schema validation, cryptography, serialization, and dependency or graph analysis, reuse existing repository capabilities or mature maintained dependencies instead of hand-rolling correctness-critical primitives. Do not add a dependency for trivial logic; register new external versions in the root pnpm catalog and declare them only in consuming workspaces.
 - Mobile layout bounds must scale with the viewport or root font size: use `dvh`/`vh`, `%`/`vw`/`clamp()`, and `rem`/`em`. Do not use hardcoded `px` for mobile layout width, height, or padding.
 - Keep custom CSS selectors semantic and flat, follow the existing BEM vocabulary, avoid Tailwind utility-name collisions, and merge shadcn classes with `cn()`.
 

@@ -1,3 +1,4 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
@@ -20,7 +21,7 @@ describe('embed modal surfaces', () => {
 
   it('posts the locked close message from the close surface', async () => {
     const user = userEvent.setup();
-    const postMessage = jest.fn();
+    const postMessage = vi.fn();
     Object.defineProperty(window, 'parent', {
       configurable: true,
       value: { postMessage } as unknown as Window,

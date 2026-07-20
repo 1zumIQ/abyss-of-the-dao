@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -110,9 +111,9 @@ describe('CharacterDetailContent', () => {
 
   it('renders reusable character details with version, favorite, share, and links', async () => {
     const user = userEvent.setup();
-    const onVersionChange = jest.fn();
-    const onNavigate = jest.fn();
-    const onToggleFavorite = jest.fn();
+    const onVersionChange = vi.fn();
+    const onNavigate = vi.fn();
+    const onToggleFavorite = vi.fn();
 
     render(
       <CharacterDetailContent
@@ -144,8 +145,8 @@ describe('CharacterDetailContent', () => {
   });
 
   it('resolves character aliases against lore titles through the shared popover', () => {
-    const onNavigate = jest.fn();
-    const onNavigateLoreLink = jest.fn();
+    const onNavigate = vi.fn();
+    const onNavigateLoreLink = vi.fn();
     const su = {
       ...qiao,
       id: 4,
@@ -200,7 +201,7 @@ describe('CharacterDetailContent', () => {
 
   it('renders a compact portrait switch for male characters with female variants', async () => {
     const user = userEvent.setup();
-    const onPortraitVariantChange = jest.fn();
+    const onPortraitVariantChange = vi.fn();
 
     render(
       <CharacterDetailContent
@@ -247,9 +248,9 @@ describe('CharacterDetailContent', () => {
         version="v51"
         navigationCharacters={[lin, qiao]}
         favorite={false}
-        onToggleFavorite={jest.fn()}
-        onVersionChange={jest.fn()}
-        onNavigate={jest.fn()}
+        onToggleFavorite={vi.fn()}
+        onVersionChange={vi.fn()}
+        onNavigate={vi.fn()}
         shareLanding={{
           name: '林若悠',
           version: 'v51',
@@ -299,9 +300,9 @@ describe('CharacterDetailContent', () => {
         version="v51"
         navigationCharacters={[lin, qiao]}
         favorite={false}
-        onToggleFavorite={jest.fn()}
-        onVersionChange={jest.fn()}
-        onNavigate={jest.fn()}
+        onToggleFavorite={vi.fn()}
+        onVersionChange={vi.fn()}
+        onNavigate={vi.fn()}
         shareLanding={{
           name: '林若悠',
           version: 'v51',
@@ -325,9 +326,9 @@ describe('CharacterDetailContent', () => {
         version="v51"
         navigationCharacters={[lin, qiao]}
         favorite={false}
-        onToggleFavorite={jest.fn()}
-        onVersionChange={jest.fn()}
-        onNavigate={jest.fn()}
+        onToggleFavorite={vi.fn()}
+        onVersionChange={vi.fn()}
+        onNavigate={vi.fn()}
         shareLanding={{
           name: '林若悠',
           version: 'v51',
@@ -356,9 +357,9 @@ describe('CharacterDetailContent', () => {
         version="v51"
         navigationCharacters={[lin, qiao]}
         favorite={false}
-        onToggleFavorite={jest.fn()}
-        onVersionChange={jest.fn()}
-        onNavigate={jest.fn()}
+        onToggleFavorite={vi.fn()}
+        onVersionChange={vi.fn()}
+        onNavigate={vi.fn()}
         shareLanding={{
           name: '林若悠',
           version: 'v51',

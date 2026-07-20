@@ -1,0 +1,911 @@
+/* Dialog 基础样式由 @daoyuan/ui 提供,此处仅引入,不覆盖。 */
+@import "@daoyuan/ui/dialog.css";
+
+/* ==========================================================================
+   「我的配置」区域
+   布局容器、页头、面板、事实列表、空态、配额条、分段选择器等直接使用
+   primitives.css 共享原语;此处只放配置区专属结构。
+   命名:.c-config-<块>__<元素>--<变体>;断点仅 40rem / 64rem。
+   ========================================================================== */
+
+/* ---- 范围与行为提示条 ---- */
+.c-config-note {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 0.0625rem solid var(--line);
+  border-inline-start: 0.1875rem solid var(--gold);
+  border-radius: var(--radius-md);
+  background: var(--gold-softer);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+}
+
+/* ---- 详情页头:徽章行与配置 id ---- */
+.c-config-head-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.c-config-head-meta__id {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- 配额面板 ---- */
+.c-config-quota {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.c-config-quota__note {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
+.c-config-quota__note--warning {
+  color: var(--warning);
+}
+
+/* ---- 区块头(列表标题 + 计数) ---- */
+.c-config-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.c-config-section-head__title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.c-config-section-head__meta {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-config-pagination {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* ---- 配置卡网格 ---- */
+.c-config-grid {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.c-config-card {
+  display: flex;
+  min-width: 0;
+  padding: var(--space-5);
+  flex-direction: column;
+  gap: var(--space-4);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+}
+
+.c-config-card__title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.c-config-card__id {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  margin-top: var(--space-1);
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-config-card [data-slot="button"] {
+  width: 100%;
+  margin-top: auto;
+}
+
+/* ---- 创建表单 ---- */
+.c-config-create__body {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.c-config-create__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+/* 默认配置预览(校验结果) */
+.c-config-preview {
+  padding: var(--space-4);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel-soft);
+}
+
+/* ---- 三阶段编辑器 ---- */
+.c-config-editor {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.c-config-tabs {
+  position: sticky;
+  z-index: 10;
+  top: var(--space-4);
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.c-config-stage-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.c-config-stage-head__copy {
+  display: grid;
+  max-width: 44rem;
+  gap: var(--space-1);
+}
+
+.c-config-stage-head__title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.c-config-stage-head__description {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+}
+
+/* ---- 加载顺序 ---- */
+.c-config-order {
+  display: flex;
+  overflow-x: auto;
+  margin: 0;
+  padding: 0 0 var(--space-2);
+  align-items: center;
+  gap: var(--space-2);
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+.c-config-order li {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.c-config-order li:not(:last-child)::after {
+  margin-left: var(--space-1);
+  color: var(--line-strong);
+  content: "→";
+}
+
+.c-config-order__index {
+  display: grid;
+  width: 1.5rem;
+  aspect-ratio: 1;
+  place-items: center;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-full);
+  color: var(--gold-bright);
+  font-size: 0.625rem;
+}
+
+/* ---- 依赖图节点 ---- */
+.c-config-nodes {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.c-config-node {
+  display: grid;
+  min-width: 0;
+  padding: var(--space-4);
+  align-content: start;
+  gap: var(--space-3);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+}
+
+.c-config-node--disabled {
+  border-style: dashed;
+  background: var(--panel-soft);
+  opacity: 0.74;
+}
+
+.c-config-node__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.c-config-node__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.c-config-node__title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.c-config-node__description {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.c-config-node__relations {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.c-config-node__relation {
+  display: flex;
+  margin: 0;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.c-config-node__relation strong {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-config-node__relation code {
+  flex: 0 0 auto;
+  color: var(--text-faint);
+}
+
+.c-config-node__relations-empty {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-style: italic;
+}
+
+.c-config-node__hash {
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- 加入 package 面板 ---- */
+.c-config-picker {
+  display: grid;
+  padding: var(--space-4);
+  align-items: end;
+  gap: var(--space-4);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--gold-softer);
+}
+
+.c-config-picker__copy h3 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.c-config-picker__copy p {
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
+.c-config-picker__controls {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.c-config-picker__field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-2);
+}
+
+.c-config-picker__field label {
+  grid-column: 1 / -1;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.c-config-picker__field [data-slot="native-select-wrapper"] {
+  width: 100%;
+}
+
+/* ---- 冲突解决面板 ---- */
+.c-config-issues {
+  display: grid;
+  padding: var(--space-4);
+  gap: var(--space-3);
+  border: 0.0625rem solid color-mix(in srgb, var(--error) 45%, var(--line));
+  border-radius: var(--radius-lg);
+  background: var(--error-soft);
+}
+
+.c-config-issues__title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.c-config-issues__description {
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+}
+
+.c-config-issues__list {
+  margin: 0;
+  padding-inline-start: var(--space-5);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.c-config-issues__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* ---- 条目配置:节点选择与摘要 ---- */
+.c-config-owner-select {
+  display: grid;
+  min-width: min(20rem, 100%);
+  gap: var(--space-1);
+}
+
+.c-config-owner-select label {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.c-config-owner-select [data-slot="native-select-wrapper"] {
+  width: 100%;
+}
+
+.c-config-owner-summary {
+  display: grid;
+  padding: var(--space-4);
+  gap: var(--space-2);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel-soft);
+}
+
+.c-config-owner-summary__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-config-owner-summary__name {
+  font-weight: 600;
+}
+
+.c-config-owner-summary__description {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.c-config-owner-summary__id {
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- 条目卡 ---- */
+.c-config-entries {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.c-config-entry {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  padding: var(--space-4);
+  gap: var(--space-4);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+}
+
+.c-config-entry__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.c-config-entry__title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-config-entry__name {
+  overflow-wrap: anywhere;
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.c-config-entry__toggle {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.c-config-entry__preview {
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--panel-soft);
+}
+
+.c-config-entry__preview > strong {
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.c-config-entry__preview > p {
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+
+.c-config-entry__preview-empty {
+  font-style: italic;
+}
+
+.c-config-entry__pending {
+  position: absolute;
+  inset-inline-end: var(--space-4);
+  bottom: var(--space-2);
+  color: var(--gold);
+  font-size: 0.625rem;
+}
+
+/* ---- 行内消息 ---- */
+.c-config-message {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+/* ---- 升级:目标选择 ---- */
+.c-config-targets {
+  display: grid;
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--space-4);
+  gap: var(--space-2);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+}
+
+.c-config-targets legend {
+  padding-inline: var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.c-config-targets__option {
+  display: flex;
+  padding: var(--space-3);
+  align-items: center;
+  gap: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--panel-soft);
+  cursor: pointer;
+}
+
+.c-config-targets__option > span {
+  display: grid;
+  gap: 0.125rem;
+}
+
+.c-config-targets__option small {
+  color: var(--text-muted);
+}
+
+.c-config-targets [data-slot="button"] {
+  width: fit-content;
+  margin-top: var(--space-2);
+}
+
+.c-config-upgrade-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* ---- 升级计划视图 ---- */
+.c-config-plan {
+  display: grid;
+  padding: var(--space-5);
+  gap: var(--space-5);
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+}
+
+.c-config-plan__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.c-config-plan__title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.c-config-plan__summary {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+}
+
+.c-config-plan-section {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.c-config-plan-section__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.c-config-plan-section__title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.c-config-plan-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.c-config-plan-columns {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.c-config-plan-column {
+  padding: var(--space-3);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.c-config-plan-column__title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.c-config-plan-list {
+  display: grid;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  gap: var(--space-2);
+  list-style: none;
+}
+
+.c-config-plan-node {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-config-plan-node__index {
+  display: grid;
+  width: 1.5rem;
+  flex: 0 0 1.5rem;
+  aspect-ratio: 1;
+  place-items: center;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+}
+
+.c-config-plan-node code {
+  overflow: hidden;
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-config-plan-empty {
+  margin: var(--space-3) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.c-config-plan-relation {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-config-plan-relation > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-config-plan-relation code {
+  font-size: var(--text-xs);
+}
+
+.c-config-plan-relation__range {
+  color: var(--text-muted);
+}
+
+.c-config-plan-package {
+  display: grid;
+  padding: var(--space-4);
+  gap: var(--space-4);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+.c-config-plan-package__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.c-config-plan-package__title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-config-plan-package__title h4 {
+  overflow: hidden;
+  margin: 0;
+  font-size: var(--text-md);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-config-plan-entry {
+  display: grid;
+  padding: var(--space-3);
+  gap: var(--space-1);
+  border-radius: var(--radius-md);
+  background: var(--panel-soft);
+}
+
+.c-config-plan-entry__head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-config-plan-entry__head code {
+  overflow: hidden;
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-config-plan-entry__state {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+/* ---- 删除确认对话框 ---- */
+.c-config-dialog__description {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+}
+
+.c-config-dialog__message {
+  margin: 0;
+  color: var(--error);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.c-config-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+/* ---- 路由骨架屏 ---- */
+.c-config-skeleton {
+  display: grid;
+  gap: var(--space-4);
+  padding-block: var(--space-6);
+}
+
+.c-config-skeleton__head {
+  width: min(24rem, 70%);
+  height: 2.25rem;
+}
+
+.c-config-skeleton__line {
+  width: min(34rem, 90%);
+  height: 1rem;
+}
+
+.c-config-skeleton__panel {
+  height: 12rem;
+}
+
+/* ---- 响应式 ---- */
+@media (min-width: 40rem) {
+  .c-config-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .c-config-quota {
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-4) var(--space-6);
+  }
+
+  .c-config-quota__note {
+    grid-column: 1 / -1;
+  }
+
+  .c-config-picker {
+    grid-template-columns: minmax(0, 1fr) minmax(20rem, auto);
+  }
+
+  .c-config-plan-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 64rem) {
+  .c-config-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .c-config-nodes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 40rem) {
+  .c-config-create__footer,
+  .c-config-stage-head,
+  .c-config-node__head,
+  .c-config-entry__head,
+  .c-config-plan__head,
+  .c-config-plan-section__head,
+  .c-config-plan-package__head {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .c-config-create__footer [data-slot="button"],
+  .c-config-node__head [data-slot="button"],
+  .c-config-upgrade-actions [data-slot="button"],
+  .c-config-issues__actions [data-slot="button"],
+  .c-config-dialog__actions [data-slot="button"] {
+    width: 100%;
+  }
+
+  .c-config-tabs {
+    position: static;
+    width: 100%;
+  }
+
+  .c-config-tabs .c-segmented {
+    display: flex;
+    width: 100%;
+  }
+
+  .c-config-tabs .c-segmented__item {
+    flex: 1 0 auto;
+  }
+
+  .c-config-entry__toggle {
+    justify-content: space-between;
+  }
+
+  .c-config-picker__field {
+    grid-template-columns: 1fr;
+  }
+
+  .c-config-picker__field label {
+    grid-column: auto;
+  }
+
+  .c-config-picker__field [data-slot="button"] {
+    width: 100%;
+  }
+
+  .c-config-plan-relation {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .c-config-plan-relation__range {
+    grid-column: 2;
+  }
+}

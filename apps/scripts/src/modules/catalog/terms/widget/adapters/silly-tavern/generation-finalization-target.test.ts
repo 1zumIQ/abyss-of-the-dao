@@ -1,10 +1,10 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 import { resolveGenerationFinalizationTarget } from './generation-finalization-target';
 
 describe('generation finalization target resolver', () => {
   it('resolves SillyTavern chat.length as an end-exclusive hint', () => {
     const roots = new Map([[1, 'message-1']]);
-    const resolveRoot = jest.fn((messageId: number) => roots.get(messageId));
+    const resolveRoot = vi.fn((messageId: number) => roots.get(messageId));
 
     expect(resolveGenerationFinalizationTarget({
       signal: { messageIdHint: 2 },

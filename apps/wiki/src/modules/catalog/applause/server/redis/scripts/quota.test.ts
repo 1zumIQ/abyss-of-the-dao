@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import {
   APPLAUSE_QUOTA_READ_FAILURE,
   APPLAUSE_QUOTA_READ_OK,

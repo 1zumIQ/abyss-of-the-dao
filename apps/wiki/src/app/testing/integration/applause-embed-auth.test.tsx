@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
 import {
@@ -15,7 +16,7 @@ import { ToastProvider } from '@/shared/ui';
 import { encodeAuthSessionResponse } from '@/modules/auth/contracts';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   __esModule: true,
   usePathname: () => '/embed/applause',
 }));
@@ -51,7 +52,7 @@ function quotaResponse(): Response {
   });
 }
 
-function installParent(postMessage: jest.Mock): MessageEventSource {
+function installParent(postMessage: Mock): MessageEventSource {
   const parent = { postMessage } as unknown as Window;
   Object.defineProperty(window, 'parent', {
     configurable: true,
@@ -68,7 +69,7 @@ function dispatchHostMessage(data: ApplauseHostMessage, source: MessageEventSour
   }));
 }
 
-function postedEmbedMessages(postMessage: jest.Mock): ApplauseEmbedMessage[] {
+function postedEmbedMessages(postMessage: Mock): ApplauseEmbedMessage[] {
   return postMessage.mock.calls.flatMap(([value]) => {
     const decoded = decodeApplauseEmbedMessage(value);
     return decoded ? [decoded] : [];
@@ -94,19 +95,19 @@ describe('ApplauseEmbedClient', () => {
       Reflect.deleteProperty(document, 'requestStorageAccess');
     }
     window.location.hash = '';
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it('publishes feedback and renders the popover after an accepted iframe gesture', async () => {
-    const postMessage = jest.fn();
+    const postMessage = vi.fn();
     const parent = installParent(postMessage);
-    const fetchMock = jest.fn((input: RequestInfo | URL) => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
       if (url === '/api/auth/session') return Promise.resolve(authenticatedSessionResponse());
       if (url === '/api/v1/characters/applause/quota') return Promise.resolve(quotaResponse());
       return new Promise<Response>(() => undefined);
     });
-    jest.spyOn(globalThis, 'fetch').mockImplementation(fetchMock as unknown as typeof fetch);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(fetchMock as unknown as typeof fetch);
     const store = new ApplauseStore({
       fetch: fetchMock as unknown as typeof fetch,
       wallNow: () => Date.parse('2026-07-10T12:00:00.000Z'),
@@ -262,15 +263,15 @@ describe('ApplauseEmbedClient', () => {
   });
 
   it('uses an existing primary session for applause in a Safari third-party embed', async () => {
-    const postMessage = jest.fn();
+    const postMessage = vi.fn();
     const parent = installParent(postMessage);
-    const requestStorageAccess = jest.fn().mockResolvedValue(undefined);
+    const requestStorageAccess = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(document, 'requestStorageAccess', {
       configurable: true,
       value: requestStorageAccess,
     });
     let fallbackSynchronized = false;
-    const fetchMock = jest.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url === '/api/auth/session') {
         return Promise.resolve(
@@ -288,13 +289,13 @@ describe('ApplauseEmbedClient', () => {
       }
       return new Promise<Response>(() => undefined);
     });
-    jest.spyOn(globalThis, 'fetch').mockImplementation(fetchMock as unknown as typeof fetch);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(fetchMock as unknown as typeof fetch);
     const popup = {
       closed: false,
-      close: jest.fn(),
-      focus: jest.fn(),
+      close: vi.fn(),
+      focus: vi.fn(),
     };
-    jest.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
+    vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
     const store = new ApplauseStore({
       fetch: fetchMock as unknown as typeof fetch,
       wallNow: () => Date.parse('2026-07-10T12:00:00.000Z'),
@@ -383,15 +384,15 @@ describe('ApplauseEmbedClient', () => {
   });
 
   it('closes the shared surface when the auth prompt backdrop is touched', async () => {
-    const postMessage = jest.fn();
+    const postMessage = vi.fn();
     const parent = installParent(postMessage);
-    const fetchMock = jest.fn((input: RequestInfo | URL) => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
       if (String(input) === '/api/auth/session') {
         return Promise.resolve(Response.json({ authenticated: false }));
       }
       return new Promise<Response>(() => undefined);
     });
-    jest.spyOn(globalThis, 'fetch').mockImplementation(fetchMock as unknown as typeof fetch);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(fetchMock as unknown as typeof fetch);
     const store = new ApplauseStore({
       fetch: fetchMock as unknown as typeof fetch,
       wallNow: () => Date.parse('2026-07-10T12:00:00.000Z'),

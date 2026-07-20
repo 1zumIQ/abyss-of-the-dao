@@ -1,14 +1,18 @@
 # Workshop `.dymod` 格式与发布设计
 
-> 状态：V1 设计已确认
+> 状态：V1 发布格式已确认；本地解析边界已更新，尚未实施
 >
-> 日期：2026-07-18
+> 日期：2026-07-20
 >
 > 上位架构：[`workshop-content-platform.md`](./workshop-content-platform.md)
 >
 > CardComponent：[`workshop-card-components.md`](./workshop-card-components.md)
 >
 > MOD 创作器：[`workshop-authoring-editor.md`](./workshop-authoring-editor.md)
+>
+> 本地配置预览：[`workshop-local-configuration-preview.md`](./workshop-local-configuration-preview.md)
+>
+> 本地预览 ADR：[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
 
 本文专门定义 DaoYuan Workshop 的 DLC/MOD 包、PackageRelease 与 `.dymod` 归档格式。主架构只保留跨领域边界；本文件是 `.dymod` 精确 Schema 与发布行为的后续事实源。
 
@@ -20,15 +24,15 @@ V1 负责：
 - 校验 Worldbook、Character、Regex、文本资源、依赖、冲突和 Blob 引用。
 - 冻结不可变提交快照，并对 MOD 每个新版本重新人工审核。
 - 生成确定性的 `.dymod`、带签名 manifest 和 PackageRelease。
-- 通过 SemVer 选择兼容 release，并返回结构化 resolver 结果。
+- 为每个公开 PackageRelease 生成完整非二进制 ReleaseDocument，把轻量求解元数据投影进完整 Registry Index，并通过 signed RegistrySnapshot generation 原子发布；浏览器先在固定 Index 上选择精确 closure，再按需验证内容。
 
 V1 不负责：
 
 - 真实 SillyTavern 插件。
 - 在用户本地安装、卸载或应用 `.dymod`。
 - 处理服务端软删除后，SillyTavern 或其它客户端已有内容。
-- 为同一用户的不同 SillyTavern 安装维护多套配置方案或切换当前方案。
-- 定义或生成客户端 lockfile。
+- 为同一用户的不同 SillyTavern 安装维护多套持久配置方案或切换当前方案。
+- 定义、导出或持久化客户端 lockfile；V1 只有当前页面内存中的临时 exact closure。
 - 从现有 `.dymod` 或其它 package 导入、fork 或复制为新草稿；V1 独立创作从空白草稿开始。
 - 允许作者手写或上传最终发布 manifest。
 
@@ -47,10 +51,10 @@ V1 不负责：
 - 正式 `.dymod` 不包含图片二进制，只保存平台 Blob 引用；README、CSS 和受支持的小型文本文件可以进入归档。
 - Character 本质是 Worldbook 条目，但拥有展示名、主肖像和命名肖像变体。
 - PackageRelease 显式保存 `worldbookOrder` 与 `regexOrder`，不依赖文件名、目录枚举或 ZIP 顺序。
-- package 总开关与 CardComponent 使用相同重置语义：关闭时全部条目关闭，重新开启时按当前 release 的默认值重置。
-- 新 release 发布不会自动升级用户已选版本；升级必须由用户明确触发。
+- package 总开关与 CardComponent 使用相同重置语义：在内存 `proposed` 中关闭时全部条目关闭，重新开启时按当前 release 的默认值重置。
+- 页面会话固定 `trustDomain + RegistrySnapshot generation + indexSha256` 后，新 release 发布不会进入当前候选；切换 release 必须由用户在临时方案中明确触发。
 - 从未产生正式 release 的 MOD 可以由 owner 整体硬删除，即使已经进入审核；数据库记录按 package 外键级联删除并释放 `slug`。
-- package 一旦产生正式 release，V1 就只允许管理员执行 package 级可恢复软删除，不删除 release、artifact 或 Blob，也不释放 `slug`。
+- package 一旦产生正式 release，V1 就只允许管理员对 package identity 执行可恢复软删除；单个坏版本使用可恢复 PackageRelease yank。两者都不删除 release、artifact 或 Blob，也不释放 `slug`。
 
 ## 3. 包身份
 
@@ -106,6 +110,18 @@ MOD-{{name}}-{{character name}}
 MOD-{{name}}-{{regex}}
 ```
 
+以上名称只服务 Workshop 创作管理，不承担 SillyTavern 本地安装身份。V1 测试角色卡与未来 V2 插件安装的 Worldbook/Character `comment`、Regex `scriptName` 使用独立且严格的 PackageRelease 定位名称：
+
+```text
+[DLC][title][x.y.z][packageId#0123456789abcdef][entryId]
+[MOD][title][x.y.z][packageId#0123456789abcdef][entryId]
+```
+
+- 第一段必须与 `packageId` 的 `dlc:` / `mod:` namespace 一致；`title` 只是发布时展示快照，不参与查找，且不得包含 `[` 或 `]`，V1 不定义转义形式。
+- 版本必须是精确正式 SemVer。hash 前缀固定为该 release 完整 `artifactSha256` 的前 16 位小写十六进制；浏览器仍须用固定 Registry Index 核对完整 hash。
+- Index 先用 `packageId + version +` 完整 artifact hash 识别既有 PackageRelease；available package 下再要求 `entryId` 存在于该 release 的 ReleaseDocument 且类型一致。合法标记不能现场创造组件语义、依赖或冲突。
+- V1 测试 JSON 中，available package 下被识别 available/yanked release 的全部条目必须按正确类型各出现一次。缺失、重复、未知 `entryId`、错误类型或同一 package 的多 release 标记是闭包矛盾；非开关正文差异只产生 warning，并允许在内存 `proposed` 中“还原原版”。withdrawn tombstone 没有 ReleaseDocument locator，只支持 PackageRelease 身份与包级历史诊断；条目/正文能力为 `unverified-withdrawn`，且该 package 不能进入有效方案。
+
 ## 4. PackageRelease 版本
 
 作者在提交新版本时选择 SemVer：
@@ -115,17 +131,28 @@ MOD-{{name}}-{{regex}}
 - 服务端禁止版本号重复，也禁止新版本低于该 package 已发布的最高版本。
 - 管理员审核内容，但不替作者改写版本号。
 - 整个 release 共享一个版本号；包内条目不得单独发版。
-- V1 不允许 prerelease 或 build metadata；测试内容只存在于草稿、提交和审核流程，不进入公开 resolver。
+- V1 不允许 prerelease 或 build metadata；测试内容只存在于草稿、提交和审核流程，不进入公开 Registry Index 的可用候选。
+- PackageRelease 内容一经发布保持不可变；独立的公开候选状态为 `available | yanked`。yank/restore 只生成新的 RegistrySnapshot generation，不改写版本、ReleaseDocument 或 `.dymod`。
 
-首次启用 package 时，resolver 选择全部依赖约束都满足的最高正式版本，并验证所选依赖图最终连接到当前用户角色卡的 `daoyuan.core` 根节点。用户配置固定精确版本和 artifact hash；后续新版本不会静默改变已有选择。
+首次启用 package 时，浏览器本地 resolver 在当前会话固定的 Registry Index 上选择全部依赖约束都满足的最高 `available` 正式版本，并验证所选依赖图最终连接到本地匹配角色卡的 `daoyuan.core` 根节点。临时闭包固定精确版本、artifact hash 和 ReleaseDocument hash；会话内不得因目录发布变化静默改变选择。随后必须下载并验证 closure 的 ReleaseDocument、生成内容差异和完成检查，版本求解成功本身不是最终有效结论。
 
-升级时：
+用户在临时方案中切换 release 时：
 
-- 新旧版本都有同一 `entryId`：保留用户当前开关。
+- 新旧版本都有同一 `entryId`：保留当前 `proposed` 开关。
 - 新增条目：使用新 release 的默认开关。
-- 删除条目：从新配置移除。
+- 删除条目：从拟议闭包移除，并在统一差异视图中显示。
 - 语义上完全替换的条目：必须使用新 `entryId`。
-- 依赖与冲突求解成功后，release 选择与条目配置才能原子保存。
+- 依赖与冲突求解成功后，release 选择与拟议条目状态才在一次内存状态变更中共同替换。V1 不保存或应用结果。
+
+### 4.1 Registry Index 中的 PackageRelease 投影
+
+每一份正式、公开的 `PackageRelease` 都以精确不可变版本进入同一逻辑 RegistrySnapshot；CardManifest 与 PackageRelease 仍是两类独立记录，不合并成一个可编辑 package manifest：
+
+- Registry Index 按 `packageId -> releases -> exact version` 组织公开历史。available package 的每个正式 release 都携带自己的 `available | yanked` 状态、artifact identity、依赖、冲突、core 事实与轻量展示；available release 同时携带 ReleaseDocument/artifact locator，yanked release 只保留只读 ReleaseDocument locator。withdrawn package 则退化为无展示和 locator 的最小 solver tombstone。条目默认、顺序和正文不进入 Index。
+- 每个精确 release 另有一份由 Index hash 绑定的完整非二进制 ReleaseDocument，原子保存 entries、`defaultEnabled`、ordering、README/CSS、Worldbook/Character/Regex 正文和资源元数据；图片 bytes 与 `.dymod` ZIP 仍独立。
+- PackageRelease 只有在 artifact、ReleaseDocument、Index generation 与 signed `current` 全部写入并验证成功后才公开可见；RegistrySnapshot 不是第三套发布事实源。
+- 浏览器一次获取并固定完整索引，先本地求解；只有最终拟议 closure 的 ReleaseDocument 按需下载并核对身份，V1 预览不自动下载 `.dymod`。
+- 索引 wire、缓存、资源预算与完整性契约由 [`workshop-local-configuration-preview.md`](./workshop-local-configuration-preview.md#6-registry-index) 统一定义，不改变本文件的 `.dymod` 签名格式。
 
 ## 5. 作者输入与服务端生成字段
 
@@ -262,7 +289,7 @@ Character 文件只引用 `assetId`：
 }
 ```
 
-平台签名只覆盖规范化后的 `payload`。文件哈希表和 Blob 引用都位于 `payload` 内，因此同时受到签名保护；签名字段本身不进入被签内容，避免自引用。
+manifest 的 wire shape 保持简洁，但平台签名不只覆盖裸 `payload`。签名输入是独立的 protected message：固定协议域、根 `schemaVersion`、`signature.algorithm`、`signature.keyId` 与完整 `payload` 全部进入同一个 RFC 8785 JCS 对象；只有 `signature.value` 不进入被签内容，避免自引用。这样不能通过篡改 schema 版本、算法或 key ID 改变 reader 的解释路径。
 
 `payload` 固定分为 package 身份、dependencies、conflicts、entries、ordering、files、assets 与 blobs；`assets` 只表达逻辑资源到内容身份的映射，`blobs` 只表达内容与公开对象元数据。目标角色卡约束来自最终连接到 `daoyuan.core` 的依赖路径，不设置独立兼容字段。
 
@@ -271,14 +298,25 @@ Character 文件只引用 `assetId`：
 - 每个条目 JSON、可选 README 和每个 CSS 文件都恰好出现一次。
 - 归档存在未登记文件、清单存在缺失文件、路径重复、大小或哈希不符时验证失败。
 - 文件项按 `path` 字典序保存，只包含 `path`、`sha256` 和 `byteLength`。
-- `manifest.json` 不记录自身哈希，避免自引用；其完整性由 Ed25519 签名保证。
+- `manifest.json` 不记录自身哈希，避免自引用；其 JCS wire bytes、protected message 与 Ed25519 验签共同保证完整性。
 
 签名输入和编码固定为：
 
-- 使用 RFC 8785 JSON Canonicalization Scheme 将 `payload` 规范化为唯一 UTF-8 字节序列。
-- 使用 RFC 8032 Ed25519 对该字节序列签名。
+```json
+{
+  "context": "daoyuan.workshop.dymod",
+  "schemaVersion": 1,
+  "algorithm": "Ed25519",
+  "keyId": "workshop-production-2026-01",
+  "payload": {}
+}
+```
+
+- protected message 必须是严格对象，字段固定为 `context + schemaVersion + algorithm + keyId + payload`；`context` 精确为 `daoyuan.workshop.dymod`，不允许由请求、作者或部署配置改变。
+- `schemaVersion`、`algorithm`、`keyId` 必须逐值复制自同一 manifest；`payload` 必须是同一对象的完整 payload，禁止只签 payload hash、挑选字段或另建可漂移 DTO。
+- 使用 RFC 8785 JSON Canonicalization Scheme 将 protected message 规范化为唯一 UTF-8 字节序列，再使用 RFC 8032 Ed25519 对该字节序列签名。
 - `signature.algorithm` 固定为 `Ed25519`，作者不能选择算法。
-- `signature.value` 使用不带 `=` padding 的 Base64URL。
+- `signature.value` 使用不带 `=` padding 的规范 Base64URL，解码后必须恰好 64 字节，重新编码必须与原字符串逐字一致。
 
 每个 Worldbook、Character 和 Regex 条目各占一个 JSON 文件。manifest `payload.entries` 使用 `entryId` 作为对象 key，只保存类型、路径和派生默认开关，不重复保存条目正文。对象 key 顺序不表示加载顺序。
 
@@ -291,7 +329,7 @@ Character 文件只引用 `assetId`：
 - `characters/*.json` 是一个完整 Worldbook 条目，加 Workshop 主肖像与命名肖像变体。
 - Workshop 不再发明一套与 SillyTavern 平行的正文 DTO；Web 编辑器只把友好表单映射到这套受控、严格验证的发布结构。
 - `entryId`、`defaultEnabled`、package 归属和归档路径属于 manifest 索引；Character 图片属于其 Workshop 外层，均不得混入底层 SillyTavern 条目字段。
-- Worldbook 与 Character 底层 Worldbook 的数字 `id` 只要求在当前 package release 内唯一，不是 Workshop 身份，也不参与升级或用户配置匹配。
+- Worldbook 与 Character 底层 Worldbook 的数字 `id` 只要求在当前 package release 内唯一，不是 Workshop 身份，也不参与跨 release 稳定关联或本地快照中的内置条目匹配。
 - Regex 的 SillyTavern UUID `id` 由 Workshop 生成并跨该条目的后续 release 保持稳定，但 Workshop 领域身份仍以 `entryId` 为准。
 - package ID、版本、依赖、路径和哈希只存在于 manifest，不复制到条目文件。
 - 内容文件不各自携带 `schemaVersion`；根 manifest 的 `schemaVersion` 统一决定整份归档的读取 Schema。
@@ -306,23 +344,22 @@ V1 条目正文以 DaoYuan v52 `source.json` 的当前 Character Book/Regex 形�
 
 仓库现有 [`source-json.ts`](../../packages/catalog-data/src/source/source-json.ts) 只为 Catalog 构建提取少量已知字段，并有意剥离其它字段；它不是 Workshop 发布 Schema，不能复用为 `.dymod` 的完整校验器。内置 `CardManifest` 的源读取器与 `.dymod` 发布 codec 也必须分开：前者可以显式识别 v49-v51 的顶层 `name: null`、`priority: null`、`case_sensitive: null` legacy 字段，后者只写当前规范字段，绝不把 legacy 字段带进新 release。
 
-`.dymod` 是平台拥有并签名的格式。为避免未知字段绕过表单、审核或签名语义，manifest、Worldbook、Regex 与 Character 的当前版本对象都使用 `z.strictObject()`；这是 [`schema-evolution.md`](./schema-evolution.md) 中“密码学不变量可以收紧”的明确例外，不改变其它 HTTP/缓存 Envelope 默认剥离未知字段的规则。
+`.dymod` 是平台拥有并签名的格式。为避免未知字段绕过表单、审核或签名语义，manifest、Worldbook、Regex 与 Character 的当前版本对象都使用 `z.strictObject()`；这是 [`schema-evolution.md`](./schema-evolution.md) 中“密码学不变量可以收紧”的明确例外，不改变其它 HTTP/缓存 Envelope 默认剥离未知字段的规则。decoder 还必须在 Zod object/record 克隆前按严格 JSON data model 检查原始树，拒绝 accessor、symbol/non-enumerable property、custom/sparse array、class/exotic object、非有限 number 与 cycle，并额外拒绝 own `__proto__` key；不能让 parser 无法无损保留的输入被静默排除在 JCS 或签名之外。
 
 ### 6.2 V1 条目正文 Schema
 
 以下代码是实现时的组合形状，不另建平行 DTO。文本长度、条目数量和媒体配额由发布策略常量追加 `.max()`，不改变 wire shape：
 
 ```ts
+import { wellFormedUnicodeTextSchema } from '@daoyuan/schema/text';
 import { z } from 'zod';
 
-const normalizedTextSchema = z.string()
+const normalizedTextSchema = wellFormedUnicodeTextSchema
   .refine((value) => value.normalize('NFC') === value)
   .refine((value) => !value.includes('\r'));
 
-const labelSchema = z.string().min(1)
-  .refine((value) => value === value.trim())
-  .refine((value) => value.normalize('NFC') === value)
-  .refine((value) => !value.includes('\r'));
+const labelSchema = normalizedTextSchema.min(1)
+  .refine((value) => value === value.trim());
 
 const blobIdSchema = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 const assetIdSchema = z.string().regex(
@@ -549,7 +586,7 @@ const dymodManifestSchemaV1 = z.strictObject({
   signature: z.strictObject({
     algorithm: z.literal('Ed25519'),
     keyId: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/),
-    value: z.string().regex(/^[A-Za-z0-9_-]{86}$/),
+    value: z.string().regex(/^[A-Za-z0-9_-]{85}[AQgw]$/),
   }),
 });
 ```
@@ -569,8 +606,44 @@ Zod 负责局部结构，发布构建器在签名前对完整归档执行一次�
 - Character 中引用的每个 `assetId` 必须存在于 `assets`。submission 校验必须用引用文件所在目录的 POSIX 语义解析 README link/image destination 与 CSS `url(...)` 中的相对图片路径；规范结果必须命中唯一的 `assets[assetId].path`，并拒绝绝对路径、反斜杠、越出 package 根、scheme、query、fragment 和悬空引用。
 - 发布构建后的 README/CSS 不得留下虚拟图片路径；其中的图片 URL 必须命中由同一 asset 映射出的 `blobs`。每个 asset 也必须至少被同一 release 的 Character、README 或 CSS 使用，禁止把未使用资源塞入签名清单。
 - dependency/conflict 范围由 `semver` 解析，拒绝引用 prerelease 的 comparator；完整图由确定性回溯 resolver 与 `@dagrejs/graphlib` 验证冲突、循环、加载顺序和到 `daoyuan.core` 的可达性。
-- 所有条目 JSON 和 `manifest.json` 都用 RFC 8785 JCS UTF-8 字节写入；submission 的 README/CSS 作者源先统一为 NFC 与 LF 后冻结，发布构建器完成 AST URL 改写和确定性序列化后再次统一为 NFC 与 LF。`files` 哈希只针对归档中的最终字节计算。
-- 根 Schema 通过后，验证端仍必须用 `keyId` 对应的公钥验证 `signature.value`；“字段长得像签名”不等于签名有效。
+- 所有条目 JSON 和 `manifest.json` 都先拒绝 lone surrogate，再用 RFC 8785 JCS UTF-8 字节写入；submission 的 README/CSS 作者源先验证 well-formed Unicode 并统一为 NFC 与 LF 后冻结，发布构建器完成 AST URL 改写和确定性序列化后再次执行相同文本边界。`files` 哈希只针对归档中的最终字节计算。
+- 根 Schema 通过后，验证端必须在当前 trust domain 的公钥 registry 中解析 `keyId`，按该历史 manifest 原样重建 protected message 并验证 `signature.value`；“字段长得像签名”不等于签名有效。
+
+### 6.5 V1 确定性 ZIP profile 与 reader 限制
+
+V1 writer 与 reader 共用一个版本化 build profile，不能分别复制 ZIP 默认值。正式 artifact 的 exact profile 为：
+
+- 容器是单盘 ZIP，所有文件只使用 method `0`（STORE），不允许 DEFLATE 或其它压缩方法；CRC32 仍必须由 reader 校验，但不能替代 manifest SHA-256。
+- 物理 entry 顺序固定为 `manifest.json` 第一，其后恰好是 `payload.files`，按 UTF-8 bytes 字典序排列；不生成显式目录 entry。
+- 每个 entry 的时间都由 `new Date(1980, 0, 1, 0, 0, 0, 0)` 构造并按 DOS local fields 写为 `1980-01-01 00:00:00`。禁止 extended/NTFS timestamp，不能使用构建时间、UTC epoch 转换或文件系统 mtime。
+- `version needed to extract = 10`，`version made by = 0x0314`（Unix 2.0），Unix mode 固定为普通文件 `0100644`，external attributes 固定为 `0100644 << 16`，internal attributes 为 `0`。
+- filename 必须是规范 UTF-8 且设置 UTF-8 flag；archive comment 与 entry comment 都为空。禁止 extra field、data descriptor、ZIP64、加密、split/multi-disk、符号链接及其它非普通文件。
+- ZIP 开头不能有 prepended bytes，EOCD 后不能有 appended bytes；local header、central directory 与实际数据的 path、method、flag、CRC、大小和 offset 必须完全一致，entry 数据范围不得重叠。
+
+V1 数值上限同时约束 metadata 预检与实际有界读取：
+
+| 项目 | 上限 |
+| :--- | ---: |
+| 原始 `.dymod` artifact | 16 MiB |
+| ZIP entries（包含 `manifest.json`） | 512 |
+| raw UTF-8 entry path | 240 bytes |
+| `manifest.json` | 2 MiB |
+| 单个 Worldbook / Character / Regex JSON | 1 MiB |
+| `README.md` | 2 MiB |
+| 单个 CSS | 512 KiB |
+| `payload.files` 实际字节合计 | 8 MiB |
+| 全部 entry 解压字节合计（包含 manifest） | 10 MiB |
+
+因为 V1 只允许 STORE，声明的 compressed size 与 uncompressed size 必须相等；任一 entry 或总量既要在解码前按 header 预检，也要在实际读取时独立计数，不能只信 ZIP metadata。
+
+reader 固定执行以下信任顺序：
+
+1. 先把来源固定为同一份 immutable bytes，拒绝空 artifact 或超过 16 MiB，并在调用方提供预期 artifact SHA-256 时先核对它；禁止对可变远端对象执行多次未绑定的 range read。
+2. 用 strict ZIP 模式枚举全部 central/local metadata，先完成 entry 数量、raw filename fatal UTF-8 decode/round-trip、NFC、规范 POSIX path、唯一性、重叠、类型和上述 exact profile 检查，再读取任何正文。
+3. 有界读取唯一根 `manifest.json`，要求原始 bytes 恰好等于严格 V1/historical Schema 解码结果的 RFC 8785 JCS 输出；BOM、空白、不同 key 顺序或等价但非 JCS JSON 都失败。
+4. 按原始 `schemaVersion` 选择历史 Schema，以该历史 manifest 原样重建 protected message；在对应 `trustDomain` registry 中解析公钥，检查 signature/public-key Base64URL 的 canonical decode/re-encode，然后完成 Ed25519 验签。
+5. 验签成功后才按已认证的 `payload.files` 有界读取其它 entry，逐项验证 CRC32、实际长度和 SHA-256，并完成文件清单、路径、正文、ordering、asset/blob/URL、引用与依赖图闭包。任何失败都不返回部分可信结果。
+6. 只有历史 artifact 的签名和闭包都通过后，才执行纯内存 migration 到当前类型，并再次通过当前严格 Zod Schema；不得先迁移后拿迁移结果验证历史签名，也不得重写历史 artifact。
 
 ## 7. 条目顺序
 
@@ -586,6 +659,7 @@ type EntryOrdering = {
 - `regexOrder` 只排列 Regex `entryId`。
 - 每个相关 `entryId` 必须在正确顺序表中恰好出现一次。
 - `styleOrder` 按路径排列全部 CSS；每个 CSS 路径恰好出现一次，没有 CSS 时为 `[]`。
+- Workshop 编辑器以稳定 `entryId` 使用 `@dnd-kit` 的 pointer、touch 与 keyboard 输入，在 `worldbookOrder`（Worldbook + Character）和 `regexOrder` 两个独立域内排序；每次 mutation 服从整份 draft 的全局 revision CAS，并保留上移/下移控件。
 - `.dymod` 文件名、目录顺序和 ZIP 文件顺序没有加载语义。
 
 不同 package/component 的加载顺序先遵守依赖边；同时就绪的节点按 `CardComponent -> DLC -> MOD -> 完整 ID 升序` 排列。需要语义顺序时必须声明 dependency。
@@ -608,13 +682,13 @@ type EntryOrdering = {
 
 - dependency 是必须前置，并决定加载先后。
 - 每个正式 release 必须通过 dependency 的传递路径最终到达 `daoyuan.core`；独立包可以直接依赖 core，依赖其它 DLC/MOD/CardComponent 的包则可以沿前置链间接到达。
-- `daoyuan.core` 是当前用户角色卡对应的 CardComponent 根节点，不是可下载包。resolver 必须用其精确版本检查路径末端的 SemVer 约束。
+- `daoyuan.core` 是本地快照匹配到的 CardManifest 对应的 CardComponent 根节点，不是可下载包。resolver 必须用其精确版本检查路径末端的 SemVer 约束。
 - conflict 任意一方声明即按无向关系处理。
 - 关系只能指向完整 package 或 CardComponent，不能指向单个 `entryId`。
 - V1 不支持 optional、peer、recommend、provide 或 replace。
 - 同一解析结果中每个 package 只能有一个活跃版本。
-- `semver` 处理版本范围；Workshop resolver 选择版本；`@dagrejs/graphlib` 处理最终图、循环诊断与拓扑排序。
-- Resolver 必须在候选版本间确定性回溯：最高候选造成冲突但较低候选存在完整可行解时，选择较低候选并返回降级原因，不能用贪心最高版本造成假失败。
+- `semver` 处理版本范围，`@dagrejs/graphlib` 处理最终已选图、循环诊断与拓扑排序；两者都不是版本求解器。浏览器在固定 Index 上通过经审计的成熟 PubGrub/约束求解依赖选择版本，Workshop 不手写新的通用 SAT/CDCL/PubGrub 内核。
+- 求解语义必须使用约束传播、incompatibility learning 与 backjumping：最高候选造成冲突但较低候选存在完整可行解时选择较低候选并返回原因，不能用贪心最高版本造成假失败。发布校验复用同一语义，但运行时服务端不接收用户状态。
 - `dependencies` 与 `conflicts` 使用目标 ID 到 SemVer 范围的 JSON 对象；同一目标只能出现一次，不使用数组表达。没有冲突时 `conflicts` 编码为 `{}`；正式包的 `dependencies` 至少包含一条边，并且完整依赖链必须到达 `daoyuan.core`。
 
 ## 9. 构建与签名
@@ -624,12 +698,14 @@ type EntryOrdering = {
 1. 读取不可变提交快照，以及每项资源经过服务端验证的 `inherited_release | draft_private` source binding。
 2. 从当前环境的基线 release public 对象或 private submission 对象读取并重新验证规范字节，把全部实际使用图片复制到新 release 自己的确定 pathname，并冻结 public URL。
 3. 使用 `remark`、`remark-gfm`、`postcss` 与 `postcss-value-parser` 解析 README/CSS，把命中冻结映射的 package 相对图片路径改写为对应 public URL。
-4. 对最终 JSON、Markdown、CSS、Unicode、换行、文件顺序和 ZIP metadata 执行确定性规范化。
-5. 生成 manifest `payload.files` 哈希表，使用 Workshop Ed25519 私钥签署规范化后的 manifest `payload`，把结果写入同一文件的 `signature`。
-6. 组装归档并计算 artifact SHA-256，把 artifact 写入当前环境 public Store 的 `packages/{packageRecordId}/releases/{version}/artifact.dymod`。
-7. 重新验证全部正式对象后，在最终 Neon 事务中创建可见 PackageRelease、写入 authoring snapshot 和发布元数据，并把 ReleasePublication 标记为 `succeeded`。
+4. 对最终 JSON、Markdown、CSS、Unicode、换行和文件顺序执行确定性规范化，并使用 6.5 的唯一 ZIP build profile；不得继承 ZIP library 或运行环境默认 metadata。
+5. 生成 manifest `payload.files` 哈希表，使用 Workshop Ed25519 私钥签署规范化后的 protected message，把结果写入同一文件的 `signature.value`。
+6. 组装归档，先用同一个 hostile reader 对内存中的完整 artifact 自检，再计算 artifact SHA-256，并把相同 bytes 写入当前环境 public Store 的 `packages/{packageRecordId}/releases/{version}/artifact.dymod`；builder 专用校验不能代替 reader 自检。
+7. 从同一冻结输入生成一份 canonical ReleaseDocument，验证 12 MiB/client profile、hash、identity 与 artifact/relations 交叉约束，写入并重新读取精确不可变对象；图片 bytes 不进入该文档。
+8. 在 Neon 事务中冻结 PackageRelease 与 authoring snapshot 事实，但保持只对 publication/admin 可见；取得 RegistrySnapshot 单写者/CAS，基于当前 generation 加入这次唯一目录 mutation，构建并验证完整 Index，签名下一代 descriptor，写入所有不可变对象后原子切换 `current`。
+9. 重新读取 `current` 并确认 `trustDomain + generation + indexSha256` 后，把 PackageRelease 记录为公开、保存 generation，并将 ReleasePublication 标记为 `succeeded`。公开页面只读 Index，因此第 8 步切换前不会提前发现该 release。
 
-ReleasePublication 使用 `pending | running | failed | succeeded`，每次尝试单独保存开始/结束时间、安全错误分类和操作者。Blob、签名或数据库最终事务发生技术失败时，只把本次尝试与 ReleasePublication 标记为 `failed`，ApprovalDecision 和 submission 保持不变。具备当前对应审核权限的操作者可以重试；重试必须复用同一版本、输入快照、资源映射、目标 pathname、parser/serializer 配置和签名输入。
+ReleasePublication 使用 `pending | running | failed | succeeded`，每次尝试单独保存开始/结束时间、安全错误分类和操作者。Blob、签名或数据库最终事务发生技术失败时，只把本次尝试与 ReleasePublication 标记为 `failed`，ApprovalDecision 和 submission 保持不变。具备当前对应审核权限的操作者可以重试；重试必须复用同一版本、输入快照、资源映射、目标 pathname、parser/serializer 配置、ZIP build profile、已冻结 `keyId` 与签名输入。密钥轮换不能改变同一 ReleasePublication 的重试 artifact。
 
 Vercel Workflows 是发布执行引擎，不是领域事实源。审核请求在启动后保存该次 `workflowRunId`；启动失败则保留 `pending` 状态供同一入口重试。Workflow 首步必须在 Neon 中原子取得执行权，保证重复启动和自动步骤重试不会重复创建正式 release。Workflow 运行日志用于运维诊断，ApprovalDecision、ReleasePublication、每次发布尝试、PackageRelease 与审计仍以 Neon 记录为准。
 
@@ -637,16 +713,22 @@ Vercel Workflows 是发布执行引擎，不是领域事实源。审核请求在
 
 步骤输入输出只传 `releasePublicationId`、数据库主键、哈希和其它小型元数据。图片、README、CSS 与 artifact 字节由步骤按冻结 binding 直接读取当前环境 Neon/Blob，不能放入 Workflow payload；人工审核也不建模为 Workflow hook。Production 与 Preview 运行只能访问各自绑定的数据库与 Blob Store/前缀。
 
-前次失败留下的 public 对象只有在 SHA-256、字节数和预期对象身份完全一致时才能复用；任何不一致都必须停止发布，禁止覆盖。PackageRelease 在第 7 步成功前不能进入公开 registry、目录或 resolver；已有 package 继续公开上一正式 release，首次发布则继续不可见。ReleasePublication 与尝试记录以 Neon 为事实源，不能只依赖 Redis 锁、进程内任务或日志。
+所有持久化步骤输入、步骤输出、失败记录和最终结果使用当前 V1 的版本化 Zod envelope。writer 只写当前版本，同一 V1 envelope/data 或 step-outcome 根的 additive 字段由当前 Schema 剥离，步骤身份和值绑定、failure 等嵌套结构保持严格，未知未来版本失败关闭；reader 只显式迁移既有 V0：apply-style 二参数 claimed-step tuple、三参数 failure-step tuple、普通 step/final outcome，以及 failure-record 的 `void` 结果。迁移后必须再次通过当前 Schema，不能继续产生旧形态。
+
+前次失败留下的 public 对象只有在 SHA-256、字节数和预期对象身份完全一致时才能复用；任何不一致都必须停止发布，禁止覆盖。PackageRelease 在 signed `current` 成功切到包含它的 generation 前不能进入公开目录；已有 package 继续公开上一代内容，首次发布则继续不可见。指针切换后的重试只允许核对相同 generation/hash 并完成第 9 步，不得再生成不同 bytes。ReleasePublication 与尝试记录以 Neon 为事实源，不能只依赖 Redis 锁、进程内任务或日志。
 
 正式归档拒绝绝对路径、`..`、重复路径、符号链接、非法文件类型和超限解压大小。签名证明 release 由 DaoYuan Workshop 发布，不代表作者持有平台私钥，也不用于作者鉴权。
 
 V1 签名密钥管理：
 
 - 同一时间只有一个 active Ed25519 私钥用于新 release。
-- manifest 必须保存 `keyId`；Workshop 公开 `keyId -> public key` 列表。
-- 轮换时新增 key ID，新 release 改用新私钥。
-- 旧私钥停止使用，旧公钥永久保留以验证历史 `.dymod`。
+- ReleasePublication 冻结创建时的 `keyId`；active key 后续轮换不改变已存在 publication 的重试。
+- manifest 必须保存 `keyId`；Workshop 公开严格版本化 registry：`{ schemaVersion: 1, data: { trustDomain, keys: { [keyId]: { algorithm, format, encoding, value } } } }`。V1 `algorithm/format/encoding` 固定为 `Ed25519/raw/base64url`，raw public key 解码后恰好 32 字节且必须 canonical decode/re-encode。
+- Production reader 只信任 Production registry，Preview/本地 reader 只信任 Preview registry；未知 `keyId`、空 registry、重复 public key material 或跨 trust domain key 都 fail closed。V1 registry 最多登记 32 个 public key；未来需要扩大只增加兼容 schema，不得删除仍用于历史 artifact 的 key。
+- active/retained Ed25519 private seed 必须与 Auth session、Discord lookup active/retained 和 publisher HMAC 的全部 32-byte key material 跨类别不复用；M12 发布 runtime 在创建 signer 前调用 server composition helper 执行 constant-time fail-closed 检查。
+- V1 private keyring 固定为恰好一个 active seed，外加最多 7 个 retry-only retained seeds。准备发生会超过该上限的轮换前，必须先确认最旧 `keyId` 对应的全部 frozen ReleasePublication 已成功或被明确终止，才可移除该 private seed；对应 public key 仍永久留在公开 registry。
+- 轮换时新增 key ID，新 ReleasePublication 改用新 active 私钥；旧 key 不再分配给新的 publication。
+- 已冻结旧 `keyId` 的可重试 ReleasePublication 继续只用对应旧私钥产生确定性重试。所有引用它的 publication 都已成功或被明确终止后，旧私钥才可以移除；旧公钥永久保留以验证历史 `.dymod`。
 - V1 不实现自动 key revocation；密钥泄露按人工安全事故处理。
 
 V1 归档中的额外文件只允许：
@@ -671,23 +753,36 @@ README 与 CSS 图片引用规则：
 ## 10. Schema 演进
 
 - package SemVer 与 `manifest.schemaVersion` 相互独立。
-- 历史 manifest 使用按 `schemaVersion` 判别的 Zod Schema 读取。
-- 读取旧 schema 后迁移到内存中的当前类型，并再次通过当前 Zod Schema。
+- 历史 manifest 使用按 `schemaVersion` 判别的严格 Zod Schema 读取；root、payload、signature 与内容文件未知字段都拒绝。
+- reader 必须先针对历史原始 manifest 重建该版本的 protected message 并完成验签与归档闭包，再执行纯内存 migration；禁止先迁移后验证历史签名。
+- 迁移结果再次通过当前 Zod Schema；migration 不能改变或持久化回原 artifact。
 - 未知未来 schemaVersion 直接失败。
 - 已发布 `.dymod` 与 PackageRelease 永不原地重写；编码器只生成当前 schemaVersion。
 
-## 11. package 删除
+## 11. package withdrawal 与 PackageRelease yank
+
+### 11.1 package withdrawal
 
 从未产生正式 release 的 MOD 由 owner 整体硬删除；相关 Neon 记录以 package 为根通过外键级联清理，private Blob 只移除引用并进入延迟回收。该 package 一旦产生过 release，就永远不能硬删除或释放 `slug`，以下规则只描述已发布 package 的管理员软删除。
 
-package 保存 `deletedAt` 与 `deletedBy`。软删除后：
+package 保存 `deletedAt` 与 `deletedBy`；RegistrySnapshot 把它投影成 package 级 `available | withdrawn`。软删除后：
 
-- 公开页面、API、resolver 和 `.dymod` 下载端点都返回 `404`。
+- 公开页面、package API 和既有 `.dymod` 下载端点都返回 `404`；Registry Index 只保留无 locator、不可选择的最小 solver tombstone，V1 不提供接收用户状态的 resolver API。
 - package、草稿、提交、审核、release、artifact 和 Blob 引用全部保留。
 - 管理员后台可以查看和恢复。
-- 已公开的内容寻址图片 Blob URL 继续可访问，但 Workshop 不再主动展示。
-- 软删除不级联修改或隐藏依赖该 package 的其它 DLC/MOD；这些依赖者仍有公开页面和历史 artifact，但新的 resolver 求解以“前置不可用”失败。
-- 恢复被删除 package 后，只要其它版本约束仍满足，依赖者无需重发版本即可重新进入有效解析结果。
+- 已知不可变 ReleaseDocument/artifact URL、公开图片和客户端 cache 仍可能访问；withdrawal 不作为物理删除或访问控制，但 Workshop 不再主动展示 locator。
+- 软删除不级联修改或隐藏依赖该 package 的其它 DLC/MOD；这些依赖者仍有公开页面和历史 artifact，但浏览器使用新索引求解时以“前置不可用”失败。
+- 恢复被删除 package 后，只有其中仍为 `available` 的正式 release 恢复候选资格；既有 `yanked` release 保持不可选择。只要其它版本约束仍满足，依赖者无需重发版本，客户端加载新 RegistrySnapshot generation 后即可进入有效解析结果，已固定旧索引的会话不静默变化。
+
+### 11.2 PackageRelease yank
+
+PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 release 级 `available | yanked`：
+
+- 管理员可以 yank 或 restore 一个精确 release；操作写最小审计并生成新 generation，但不改写或重新签名该 release、ReleaseDocument、`.dymod`、图片或其它 Blob。
+- yanked release 保留在版本历史和精确详情中，并明确标记为禁止新安装。Index 保留历史展示摘要、完整 solver 事实、artifact identity 与只读 ReleaseDocument locator，用于识别和检查本地历史安装。
+- yanked release 不进入新版本搜索、用户 exact pin 或新的有效闭包，也不再公开发现 artifact 安装 locator；既有可见性受控下载/redirect 入口不得为它继续产生安装跳转。已知不可变对象 URL 或 cache 仍可能访问，因此 yank 不是访问控制。
+- 本地严格名称识别出的 yanked release 继续按真实精确版本参与历史依赖、冲突和 core 诊断。导入检查不得偷偷换版本；只有用户明确升级、降级或点击“修复依赖”后，resolver 才能提出同 package 的其它 `available` release，且全部变化必须进入统一差异视图。
+- yank 不影响同 package 的其它 available release，也不级联隐藏依赖者。没有其它可用版本满足约束时返回可解释失败，yanked release 不能为了凑出结果重新成为候选。
 
 ## 12. 待决问题
 
@@ -708,7 +803,7 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 - 状态：已确认
 - 正式 release 版本必须是三段数字 SemVer `x.y.z`。
 - V1 拒绝 prerelease 和 build metadata。
-- 测试内容保留在草稿、提交和审核流程，不进入公开 resolver。
+- 测试内容保留在草稿、提交和审核流程，不进入公开 Registry Index 的可用候选。
 
 ### DYM3：归档只使用一个带签名 manifest
 
@@ -716,8 +811,8 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 - V1 取消独立 `integrity.json` 与 `signature.json`。
 - `manifest.json.payload` 保存 package、entries、文件路径与哈希、Blob 引用等全部被签数据。
 - `manifest.json.signature` 保存 Ed25519 algorithm、key ID 和签名值。
-- 签名只覆盖规范化后的 `payload`；`signature` 不签自身。
-- artifact ZIP 的整体 SHA-256 在归档构建完成后计算并存入 PackageRelease 数据库与下载响应，不写回归档形成循环。
+- 签名覆盖 RFC 8785 规范化后的严格 protected message：固定 `context`、根 `schemaVersion`、`signature.algorithm`、`signature.keyId` 与完整 `payload`；只有 `signature.value` 不签自身。
+- artifact ZIP 的整体 SHA-256 在归档构建完成后计算并存入 PackageRelease 与 Registry Index，不写回归档形成循环。现有公开下载端点的 `GET` 与 `HEAD` 可以在迁移期完成 package/release 可见性校验后返回空 body `307`，并用稳定响应头 `X-Daoyuan-Artifact-SHA256: <64 位小写十六进制>` 与 `X-Daoyuan-Artifact-Byte-Length: <十进制字节数>` 描述目标；这些值不描述空重定向响应自身，因此不得用 `Digest`、`Content-Digest` 或 `ETag` 冒充目标表示元数据。新客户端 locator 的权威只来自 signed RegistrySnapshot/Index，运行时 redirect 不得成为第二套目录或可见性事实源。
 
 ### DYM4：每个内容条目使用独立 JSON 文件
 
@@ -733,7 +828,7 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 - 创建草稿条目时，由服务端生成带 `entry_` 前缀的 UUIDv7；作者不能填写或修改。
 - `entryId` 不编码 package、条目类型、标题、管理名称或文件路径。
 - 改名、换路径或在 Worldbook 与 Character 表达之间调整时，`entryId` 保持不变。
-- 发布路径由当前类型和 `entryId` 确定；后续 release 沿用同一 ID，以迁移用户条目开关。
+- 发布路径由当前类型和 `entryId` 确定；后续 release 沿用同一 ID，以便在临时版本差异和未来插件安装状态中稳定关联条目开关。
 
 ### DYM6：dymod 不保存 Discord 昵称
 
@@ -766,6 +861,8 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 - 草稿与 submission 的 README link/image destination 和 CSS `url(...)` 使用相对于当前文件的普通 POSIX 路径，解析后必须命中当前 package 唯一的 `assets[assetId].path`。
 - 发布构建器把这些虚拟路径替换为当前 release manifest 已声明的 Workshop 图片 Blob URL；正式 README/CSS 不得残留虚拟图片路径。
 - README 普通外部超链接可以保留，但外部图片禁止；CSS 禁止第三方网络 URL、`data:`、`javascript:`，两者都拒绝越界、绝对或悬空图片路径。
+- 公开 Registry 渲染 README 时，图片白名单是当前所选 PackageRelease 冻结的 release assets exact HTTPS URL 集合；域名或 pathname 前缀匹配不构成授权，其它 release 的 URL 也不能复用到当前 README。
+- Registry 与审核页只把 README 的 UTF-8 安全、有界 Markdown block 预览放进 React/RSC，并明确标记截断；合法 2 MiB 全文由绑定 exact release/submission 的独立 `text/markdown` 原文响应提供。原文响应不放宽图片白名单或审核鉴权，也不能把全文先放进 client props 再在浏览器截断。
 - 作者通过资源选择器插入正确相对路径，不接触 `assetId`、private URL 或 public URL。
 - 发布构建与校验必须使用 `remark`、`remark-gfm`、`postcss` 和 `postcss-value-parser` 解析 AST，不使用手写 tokenizer、正则扫描或字符串替换。
 
@@ -799,20 +896,24 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 - DLC 是 DaoYuan 官方内容，不保存个人 `ownerProfileId`，也不保存或伪造 Discord `publisherId`；创建/修改 profile 只存在于数据库审计，DLC 管理权限始终取决于当前有效 admin 角色。
 - Zod Schema 使用 `type: "dlc" | "mod"` 判别两种 package 身份结构。
 
-### DYM14：payload 使用 RFC 8785 后由 Ed25519 签名
+### DYM14：域分离 protected message 使用 RFC 8785 后由 Ed25519 签名
 
 - 状态：已确认
-- `payload` 使用 RFC 8785 JCS 规范化为 UTF-8 字节。
+- protected message 固定为 `{ context: "daoyuan.workshop.dymod", schemaVersion, algorithm, keyId, payload }`，使用 RFC 8785 JCS 规范化为 UTF-8 字节。
+- `schemaVersion`、`algorithm`、`keyId` 与 `payload` 都从同一 manifest 逐值复制并受签名保护，不能用未签 header 改变 decoder 或 key selection。
 - 使用 RFC 8032 Ed25519 对规范化字节签名。
 - `signature.algorithm` 固定为 `Ed25519`，不允许作者或 manifest 选择其它算法。
-- `signature.value` 使用无 padding Base64URL。
+- `signature.value` 使用无 padding、decode/re-encode canonical 的 64-byte Base64URL。
 
 ### DYM15：V1 使用单 active key 与永久历史公钥
 
 - 状态：已确认
 - 同一时间只有一个 active Ed25519 私钥为新 release 签名。
-- manifest 必须保存 `keyId`；Workshop 提供公开 `keyId -> public key` 列表。
-- 轮换时新增 key ID 并停止使用旧私钥；旧公钥永久保留，历史 `.dymod` 继续可验证。
+- 新 ReleasePublication 冻结 active `keyId`，同一 publication 重试不随轮换变化。
+- manifest 必须保存 `keyId`；Workshop 提供 trust-domain 隔离、严格版本化的公开 `keyId -> raw Ed25519 public key` registry。
+- V1 private keyring 只允许 `1 active + 最多 7 retained`；retained key 只能为已冻结 publication 重试，不能签署新 publication。
+- 轮换时新增 key ID；旧私钥退出 active 后只服务于已冻结该 keyId 的 publication 重试，直到这些 publication 成功或被明确终止才可移除。旧公钥永久保留，历史 `.dymod` 继续可验证。
+- 公开 key registry 是密码学 JCS 文档：服务端完成严格版本化 Zod decode/current re-encode 后只生成一次 RFC 8785 canonical bytes，ETag、Content-Length 与 HTTP body 都绑定这组 exact bytes。它不能改走普通 `JSON.stringify` browser encoder；但仍必须使用 Workshop 统一的 `3,500,000` bytes ceiling 对 canonical UTF-8 长度 fail closed。
 - V1 不实现自动吊销系统；密钥泄露按人工安全事故处理。
 
 ### DYM16：files 完整覆盖 manifest 之外的归档文件
@@ -860,7 +961,7 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 - 状态：已确认
 - manifest 保存 `styleOrder: string[]`，按作者设定顺序列出全部 CSS 路径。
 - 每个 CSS 必须恰好出现一次；没有 CSS 时编码为 `[]`。
-- 编辑器通过拖拽生成顺序；文件名、目录枚举与 ZIP 顺序不决定样式先后。
+- 编辑器以稳定身份通过 `@dnd-kit` 的 pointer、touch 与 keyboard 输入生成顺序，并保留上移/下移控件；排序 mutation 服从整份 draft 的全局 revision CAS。文件名、目录枚举与 ZIP 顺序不决定样式先后。
 - 不同 package 的 CSS 先后仍由依赖图中的 package 加载顺序决定。
 
 ### DYM22：manifest 使用固定顶层骨架
@@ -877,10 +978,10 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 - manifest 不设置独立 `compatibility` 字段。
 - 除 `daoyuan.core` 自身外，每个正式 DLC/MOD 与每个 CardComponent 都必须通过一个或多个硬依赖最终到达 `daoyuan.core`。
 - 包可以直接依赖 `daoyuan.core`，也可以依赖另一个最终连接到 core 的 DLC、MOD 或 CardComponent；不要求每个 release 都直接包含 core dependency。
-- `daoyuan.core` 是当前用户角色卡中的根节点，不是下载项；resolver 使用识别出的精确 core 版本检查路径末端指向 core 的 SemVer 约束。
-- 发布校验与 resolver 都拒绝无法到达当前 `daoyuan.core` 根节点的孤立包或组件。
+- `daoyuan.core` 是本地快照匹配到的精确 CardManifest 根节点，不是下载项；resolver 使用用户确认的精确 core 版本检查路径末端指向 core 的 SemVer 约束。
+- 发布校验与浏览器本地 resolver 都拒绝无法到达当前 `daoyuan.core` 根节点的孤立包或组件。
 - 正式发布前，新 release 必须至少针对当前受支持的一个 `CardManifest.coreVersion` 完成一次全依赖求解；不存在任何可解 core 版本时不得进入人工审核或发布。
-- 用户启用或升级时，resolver 仍须针对该用户角色卡识别出的精确 core 版本重新求解，不能用发布时的成功结果代替。
+- 用户在临时方案中启用或切换版本时，浏览器 resolver 仍须针对本地快照识别并确认的精确 core 版本重新求解，不能用发布时的成功结果代替。
 
 ### DYM24：条目正文直接使用 SillyTavern 现有结构
 
@@ -893,8 +994,8 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 ### DYM25：entryId 与 SillyTavern 本地 id 分离
 
 - 状态：已确认
-- `entryId` 是 Workshop 中条目升级、配置和资源关联使用的唯一稳定身份。
-- Worldbook 与 Character 底层 Worldbook 的数字 `id` 只保证在当前 package release 内唯一；它不跨 package 唯一，也不参与依赖、升级或配置匹配。
+- `entryId` 是 Workshop 中跨 PackageRelease 版本差异、未来插件安装状态和资源关联使用的唯一稳定身份。
+- Worldbook 与 Character 底层 Worldbook 的数字 `id` 只保证在当前 package release 内唯一；它不跨 package 唯一，也不参与依赖或跨 release 稳定关联。
 - Regex 正文中的 UUID `id` 由 Workshop 生成并随同一 `entryId` 跨 release 保持稳定，但不能替代 Workshop `entryId`。
 - 多个包真正合并到用户角色卡时，未来客户端必须为 Worldbook 分配不冲突的本地数字 `id`；V1 只定义该边界，不实现 SillyTavern 应用流程。
 
@@ -904,15 +1005,15 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 - 作者只通过 Web 表单维护 SillyTavern 条目自身的开关，不单独填写 manifest `defaultEnabled`。
 - Worldbook 与 Character 的 `defaultEnabled` 等于底层 Worldbook `enabled`；Regex 的 `defaultEnabled` 等于 `!disabled`。
 - 发布构建器从规范条目正文生成 `EntryIndex.defaultEnabled`；发布校验重新计算并拒绝任何不一致。
-- manifest 索引供 resolver 和目录视图直接读取，条目正文供内容审核与发布使用；两处表示遵守单向派生关系，不形成两套可编辑事实源。
+- `EntryIndex.defaultEnabled` 与 ordering 的规范化投影进入该精确 PackageRelease 的 ReleaseDocument，不进入全量 Registry Index；浏览器只在版本求解得到 exact closure 后加载。它仍由正文单向派生，不能成为第二套可编辑事实源。
 
 ### DYM27：软删除不向依赖者级联
 
 - 状态：已确认
 - 管理员软删除只改变明确选中的 package，不自动删除、隐藏或改写依赖它的其它 DLC/MOD。
-- 被依赖 package 从新候选集合中消失，因此依赖者的新求解返回结构化“前置不可用”错误，不能进入有效解析结果。
+- 被依赖 package 在新 Registry Index 中只留下 withdrawn tombstone，不再是可用候选，因此浏览器返回结构化“前置不可用”错误，不能进入有效解析结果。
 - 依赖者的公开页面、release 和 `.dymod` 下载保持可用；页面可以展示当前不可解析状态，但不伪装成被管理员删除。
-- 被依赖 package 恢复后，只要 SemVer、冲突和根可达性仍满足，依赖者自动恢复可解，不需要重发版本。
+- 被依赖 package 恢复后，只有仍为 `available` 的正式 releases 重新成为候选；既有 `yanked` releases 保持不可选择。只要 SemVer、冲突和根可达性仍满足，依赖者在客户端加载新 generation 后恢复可解，不需要重发版本，当前固定旧索引的会话不自动改变。
 
 ### DYM28：公开文案随 PackageRelease 版本化
 
@@ -934,7 +1035,7 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 ### DYM30：Workshop 对象存储使用 Vercel Blob
 
 - 状态：已确认
-- Workshop 作者上传图片、正式图片和 `.dymod` artifact 使用 Vercel Blob；Production 与 Preview 各自拥有独立 public/private Store。private Store 保存 quarantine、草稿、submission 和审核对象，public Store 保存 ReleasePublication 的正式目标图片与 `.dymod`。目标对象只有在 PackageRelease 最终事务成功后才成为正式公开 release；首发未完成便硬删除时按独立 cleanup 记录回收。
+- Workshop 作者上传图片、正式图片、ReleaseDocument 和 `.dymod` artifact 使用当前环境受控的对象存储/CDN；Production 与 Preview 各自拥有隔离的 public/private Store。private Store 保存 quarantine、草稿、submission 和审核对象，public Store 保存 ReleasePublication 的正式目标图片、ReleaseDocument 与 `.dymod`。目标 bytes 可以在 publication 中预先写入，但只有 signed RegistrySnapshot `current` 切换后才成为公开可发现 release；首发未完成便硬删除时按独立 cleanup 记录回收。
 - Workshop Vercel Blob 与现有角色卡图片、Scripts artifact 的 R2/CDN 显式发布管线相互独立；Workshop 运行时不得写入或复用现有 R2 release bucket。
 - 正式图片写入当前环境 public Store 的 `packages/{packageRecordId}/releases/{version}/assets/{sha256}.webp`，`.dymod` 写入同一前缀的 `artifact.dymod`；发布后不得原地覆盖。
 - Neon 保存 Blob pathname、URL、哈希、大小、媒体元数据与引用关系，Vercel Blob 只拥有二进制对象。
@@ -954,7 +1055,7 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 - 状态：已确认
 - MOD 创建时绑定唯一 `ownerProfileId`，并由该 profile 的公开 `publisherId` 生成不可变 package ID。
 - V1 不支持共同维护者、协作者写权限、组织发布者或所有权转移。
-- 管理员可以审核、软删除和恢复 MOD，但不能把 package 重新分配给另一账户。
+- 管理员可以审核、withdraw/restore MOD package，并 yank/restore 精确 release，但不能把 package 重新分配给另一账户。
 - V1 不提供 fork 功能，也不提供从现有 package 一键复制内容创建新 MOD 的路径。
 
 ### DYM33：正式图片由 sharp 规范化为静态 WebP
@@ -986,7 +1087,7 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 
 - 状态：已确认
 - Workshop mutation 先要求 profile `status === "active"`，再判断默认发布能力或 moderator/admin 角色。
-- `banned` profile 不能创建、编辑、上传、提交、硬删除未发布 package、审核、发布 DLC、软删除、恢复或管理角色。
+- `banned` profile 不能创建、编辑、上传、提交、硬删除未发布 package、审核、发布 DLC、withdraw/restore package、yank/restore release 或管理角色。
 - banned 不删除角色关联；恢复为 `active` 后原角色重新生效。
 - 该状态只作用于 Workshop，不影响共享 Discord 会话、Wiki 登录或点赞额度。
 
@@ -1057,6 +1158,7 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 - 状态：已确认
 - Workshop 使用 `drizzle-orm` 与 `@neondatabase/serverless` 访问 Neon，使用 `drizzle-kit` 生成、检查和执行版本化 SQL migration；依赖由 `apps/workshop` 自己拥有。
 - Runtime 只使用当前环境 pooled 连接：Production 为 `STORAGE_PROD_DATABASE_URL`，Preview 为 `STORAGE_PREVIEW_DATABASE_URL`；migration 只使用对应的 `STORAGE_PROD_DATABASE_URL_UNPOOLED` 或 `STORAGE_PREVIEW_DATABASE_URL_UNPOOLED`。数据库 client 通过普通 lazy 工厂创建，不在模块顶层初始化，也不用 `Proxy` 包装。
+- `VERCEL_ENV=development` 或未设置时固定使用 Preview 连接且不得回退 Production，避免本地误连正式数据。
 - Production 与 Preview 共用一份已提交 Git 的 migration history，各自在自己的数据库 migration journal 中记录进度，不维护两套 schema 分支。
 - Workspace 提供 `db:generate`、`db:check`、`db:migrate:preview` 与 `db:migrate:production`；migration 和外部数据库写入都不进入 Turbo cache。
 - `next build`、Vercel Build Command、应用启动、请求处理和普通 deploy 都不能自动迁移。先显式迁移并验证 Preview，再由操作者显式迁移 Production。
@@ -1070,7 +1172,7 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 - 事故恢复由操作者先预览目标时间点的数据，再在 Neon 控制台显式执行。Workshop 应用、build、deploy 和 migration 命令都不能自动恢复数据库。
 - 执行 Production migration 前必须确认时间点恢复仍已开启，并接受高写入量可能让有效窗口短于 6 小时的限制。
 
-### DYM45：首发前可以硬删除，首发后只软删除
+### DYM45：首发前可以硬删除，首发后历史对象只撤下不删除
 
 - 状态：已确认
 - 是否允许硬删除只取决于 package 是否已经产生正式 release。未发布 MOD 即使已经提交、待审或被驳回，owner 仍可删除整个 package。
@@ -1078,7 +1180,7 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 - Blob 引用随数据库记录移除，private Blob 二进制继续通过既有零引用延迟回收流程清理，不由删除请求同步遍历对象存储。
 - 首发 ReleasePublication 若规划或写入过 public 对象，删除事务必须先把完整 ReleasePublicationObject 清单复制为不随 package 级联的 BlobCleanupBatch/BlobCleanupItem，再使发布失效并删除领域记录。cleanup 保存环境/Store、pathname、已知哈希/长度与 `workflowRunId`，等待该运行终止后删除并确认对象不存在。
 - `packageRecordId` 永不复用；重新使用相同 slug 会获得新存储命名空间，因此清理延迟不会造成新旧对象冲突。硬删除与最终 PackageRelease 事务使用同一数据库互斥条件：正式 release 先创建则删除失败，删除先提交则旧 Workflow 不能再完成。
-- package 产生过正式 release 后，V1 禁止硬删除和释放 `slug`。管理员只能使用 package 级可恢复软删除，所有 release、submission、审核、artifact 和 Blob 保持不变。
+- package 产生过正式 release 后，V1 禁止硬删除和释放 `slug`。管理员只能使用 package 级可恢复 withdrawal 或 release 级可恢复 yank；所有 release、submission、审核、artifact 和 Blob 保持不变。
 
 ### DYM46：删除草稿图片时原子清空当前引用
 
@@ -1120,7 +1222,7 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 - 审核批准保存不可变 ApprovalDecision，并创建唯一绑定 `submissionId + snapshotHash + packageId + version` 的 ReleasePublication；两者不能压缩成一个容易被技术失败回滚的状态。
 - ReleasePublication 使用 `pending | running | failed | succeeded`，每次尝试单独审计。Blob、归档、签名或 Neon 最终事务失败只标记技术失败，不撤销批准、不改写 submission，也不要求作者重新提交或重新审核。
 - 具备当前审核权限的操作者可以对同一冻结输入幂等重试。重试复用版本、资源映射、目标 pathname 和构建配置；已有 public 对象仅在内容身份完全匹配时复用，不一致时停止且禁止覆盖。
-- PackageRelease 只在全部正式对象验证完成后的最终 Neon 事务中对外成立。此前旧版本继续公开，首次发布继续不可见；发布任务与尝试记录以 Neon 为事实源，不能只存在于 Redis、进程内存或日志。
+- PackageRelease 只在全部正式对象验证、ReleaseDocument/Index 生成、signed RegistrySnapshot `current` 切换并回读确认后对外成立。此前旧 generation 继续公开，首次发布继续不可见；发布任务、generation 与尝试记录以 Neon 为事实源，不能只存在于 Redis、进程内存或日志。
 
 ### DYM51：ReleasePublication 使用 Vercel Workflows 执行
 
@@ -1129,6 +1231,7 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 - Workflow 负责资源复制、内容编译、归档签名、对象验证和最终事务的持久化步骤、自动重试与运行追踪。V1 不把长任务绑在审核请求中，也不手写 worker、任务队列或通用重试器。
 - 首步以 Neon 条件更新取得执行权；重复启动、自动重试和人工重试都必须复用冻结输入，不能创建重复 PackageRelease 或覆盖不同字节的 public 对象。Neon 仍是审批、发布状态、尝试历史与审计的事实源。
 - Workflow 输入输出只携带 ID、哈希和小型元数据；所有文件字节由步骤直接读取当前环境 Neon/Blob，禁止通过 Workflow payload 传递。人工审核发生在启动前，不使用 Workflow hook。
+- 持久化 step input/output、failure record 与 final result 统一写为当前 V1 版本化 Zod envelope；同 V1 envelope/data 或 step-outcome 根的 additive 字段剥离，身份和值绑定、failure 嵌套结构保持严格，未来版本失败关闭。reader 仅把 V0 的二参数 claimed-step tuple、三参数 failure-step tuple、普通 step/final outcome 与 `void` failure-record 结果显式迁移并复验为当前 Schema。
 
 ### DYM52：Blob 使用不可复用内部 package 命名空间
 
@@ -1137,3 +1240,35 @@ package 保存 `deletedAt` 与 `deletedBy`。软删除后：
 - Workflow 在任何 public 写入前建立完整 ReleasePublicationObject 账本，记录所有规划 pathname、环境/Store、对象类型、状态及已知内容身份；写入前后中断都能按同一账本重试或清理。
 - 未产生正式 release 的 package 硬删除时，事务先将规划对象转入独立 Blob cleanup 记录，再级联删除领域数据并立即释放 slug。cleanup 等待关联 Workflow 终止后可靠重试删除；这些记录不能随 package 外键级联丢失。
 - 重新使用相同 publisher/slug 会获得新的 `packageRecordId`，不会与旧残留对象冲突。已经进入 PackageRelease 的 public 对象永久保留，管理员软删除也不触发该清理流程。
+
+### DYM53：V1 ZIP 使用唯一 STORE profile
+
+- 状态：已确认
+- writer 只生成 6.5 定义的 STORE-only、manifest-first、固定 local DOS date、固定 Unix metadata 的 ZIP；不使用 ZIP library 默认压缩、时间或 extra field。
+- reader 对相同 metadata exact fail closed，拒绝 ZIP64、data descriptor、extra field、comment、目录、非普通文件、加密、split、prepend/append、重复或重叠 entry。
+- artifact、entry 数量、path、manifest、正文文件、payload 合计与总解压量都使用 6.5 的固定 V1 上限，并同时检查声明值与实际读取值。
+- builder 的最终 bytes 必须通过同一个 reader 自检；单独的 builder assertions 不构成公开 artifact 验证。
+
+### DYM54：历史 artifact 先验签和闭包，再迁移
+
+- 状态：已确认
+- reader 先按 artifact 原始 `schemaVersion` 选择历史严格 Schema，并以历史原值重建该版本的 protected message。
+- historical signature、文件哈希和完整归档闭包全部通过后，才允许运行纯内存 migration 并再次验证当前 Schema。
+- 未知未来版本、unknown key、错误 trust domain、非 canonical manifest/signature/public key 或任何闭包错误都 fail closed，不返回部分结果。
+- migration 不重写已发布 `.dymod`，writer 始终只生成当前 schemaVersion。
+
+### DYM55：本地安装名称严格绑定 PackageRelease 与 entryId
+
+- 状态：已确认
+- Workshop 创作管理名称与 SillyTavern 本地安装名称是两种不同用途的字段；不得从 `DLC-...` / `MOD-...` 管理名称或正文相似度推断安装身份。
+- Worldbook/Character `comment` 与 Regex `scriptName` 只接受 `[DLC][title][x.y.z][packageId#artifactHashPrefix][entryId]` 或对应 `[MOD]` 形式。`title` 只展示；精确身份由 `packageId + version +` Index 中的完整 `artifactSha256` 组成，条目关联只用 `entryId`。
+- V1 测试 JSON 中，available package 的 available/yanked ReleaseDocument 条目必须按正确类型完整且各出现一次；闭包矛盾阻断该结果。开关差异是配置状态，其它正文差异只警告，并可仅在内存 `proposed` 中还原 ReleaseDocument 原文。withdrawn tombstone 无 locator，只支持 release 身份与包级历史诊断，条目能力明确降级且不能产生有效方案。
+- 名称识别出的 release 作为普通已选依赖节点参与历史分析；它不授予 V1 写入能力，也不现场创建 CardComponent、依赖或冲突。
+
+### DYM56：package withdrawal 与 release yank 分层
+
+- 状态：已确认
+- package 级 `available | withdrawn` 控制整个 package identity 的公开发现与候选资格；release 级 `available | yanked` 只控制一个精确版本。
+- yanked release 保留历史展示、完整 solver 事实、artifact identity 与只读 ReleaseDocument locator，但移除公开 artifact 安装 locator，既有可见性受控下载入口也不再跳转，且不得进入新搜索、pin 或有效闭包。已安装 yanked release 仍可按真实版本诊断；有效方案必须改用同 package 的其它 available release。
+- withdrawn package 只保留无展示文案和 locator 的最小 solver tombstone，全部 releases 退出候选。恢复 package 时只恢复其中未被 yanked release 的候选资格。
+- 两种状态变化都生成新 RegistrySnapshot generation，但不物理删除、覆盖或重新签名不可变历史对象，也不作为访问控制。

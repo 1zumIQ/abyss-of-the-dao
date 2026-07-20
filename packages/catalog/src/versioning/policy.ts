@@ -1,4 +1,8 @@
-import type { RegisteredVersionKey } from './registry';
+import {
+  CATALOG_VERSION_REGISTRY,
+  getCatalogVersionRegistration,
+  type RegisteredVersionKey,
+} from './registry';
 
 export type CatalogVersionPolicy = {
   published: readonly RegisteredVersionKey[];
@@ -13,10 +17,36 @@ export const CATALOG_VERSION_POLICY = {
 } as const satisfies CatalogVersionPolicy;
 
 export type PublishedVersionKey = (typeof CATALOG_VERSION_POLICY.published)[number];
+type CatalogVersionRegistration = (typeof CATALOG_VERSION_REGISTRY)[number];
+export type PublishedCoreVersion = Extract<
+  CatalogVersionRegistration,
+  { key: PublishedVersionKey }
+>['coreVersion'];
 
 export const PUBLISHED_VERSION_KEYS = CATALOG_VERSION_POLICY.published;
+export const PUBLISHED_CORE_VERSIONS = Object.freeze(
+  PUBLISHED_VERSION_KEYS.map(
+    (version) => getCatalogVersionRegistration(version).coreVersion as PublishedCoreVersion,
+  ),
+) as readonly PublishedCoreVersion[];
 /** Compatibility name for public Catalog consumers. Prefer PUBLISHED_VERSION_KEYS. */
 export const VERSION_KEYS = PUBLISHED_VERSION_KEYS;
+
+const PUBLISHED_VERSION_KEY_BY_CORE_VERSION = new Map<PublishedCoreVersion, PublishedVersionKey>(
+  PUBLISHED_VERSION_KEYS.map((version) => [
+    getCatalogVersionRegistration(version).coreVersion as PublishedCoreVersion,
+    version,
+  ]),
+);
+
+/** Resolves only explicitly published core versions and never applies a default. */
+export function getPublishedVersionKeyByCoreVersion(
+  coreVersion: unknown,
+): PublishedVersionKey | undefined {
+  return typeof coreVersion === 'string'
+    ? PUBLISHED_VERSION_KEY_BY_CORE_VERSION.get(coreVersion as PublishedCoreVersion)
+    : undefined;
+}
 
 export function deriveVersionSelectorOrder<const Key extends string>(
   published: readonly Key[],

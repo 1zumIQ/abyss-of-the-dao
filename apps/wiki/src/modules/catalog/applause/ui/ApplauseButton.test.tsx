@@ -1,3 +1,4 @@
+import { describe, expect, it, vi, type Mock } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
 import { ApplauseStore, type ApplauseClientEnvironment } from '../client/client-store';
@@ -20,7 +21,7 @@ import type { ApplauseGestureController } from './useApplauseLongPress';
 
 /** Pending forever so accidental ranking reads (if any) do not flip character readState. */
 function pendingFetch(): typeof fetch {
-  return jest.fn(() => new Promise<Response>(() => undefined)) as unknown as typeof fetch;
+  return vi.fn(() => new Promise<Response>(() => undefined)) as unknown as typeof fetch;
 }
 
 function authenticatedStore(env: ApplauseClientEnvironment): ApplauseStore {
@@ -95,7 +96,7 @@ function applausePostResponse(
   });
 }
 
-function createGestureStore(fetchMock: jest.Mock): ApplauseStore {
+function createGestureStore(fetchMock: Mock): ApplauseStore {
   return authenticatedStore({
     fetch: fetchMock as unknown as typeof fetch,
     wallNow: Date.now,
@@ -138,12 +139,12 @@ function ToastBoundApplauseProvider({
 
 function createTimedWeeklyStore(): {
   store: ApplauseStore;
-  fetchMock: jest.Mock;
+  fetchMock: Mock;
   advance: (ms: number) => void;
 } {
   let mono = 0;
   const wallStart = Date.parse('2026-07-10T12:00:00.000Z');
-  const fetchMock = jest.fn(async () => {
+  const fetchMock = vi.fn(async () => {
     const asOf = new Date(wallStart + mono).toISOString();
     const weekId = getBeijingPeriods(new Date(asOf)).week;
     return new Response(JSON.stringify({
@@ -188,7 +189,7 @@ function createTimedWeeklyStore(): {
   };
 }
 
-function weeklyFetchCount(fetchMock: jest.Mock): number {
+function weeklyFetchCount(fetchMock: Mock): number {
   return fetchMock.mock.calls.filter(([input]) => String(input).endsWith('/rankings/weekly')).length;
 }
 
@@ -199,7 +200,7 @@ describe('ApplauseButton', () => {
   });
 
   it('renders an icon-only button, increments immediately, and opens compact feedback', async () => {
-    const parentClick = jest.fn();
+    const parentClick = vi.fn();
     const store = createIdleStore();
     render(
       <ApplauseProvider store={store} enableLifecycle={false}>
@@ -243,10 +244,10 @@ describe('ApplauseButton', () => {
   });
 
   it('keeps an exhausted character inspectable without incrementing or auto-closing', async () => {
-    jest.useFakeTimers();
-    jest.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
     try {
-      const fetchMock = jest.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         if (isQuotaRequest(input)) return quotaResponse(150, 0);
         if (init?.method === 'POST') throw new Error('Exhausted quota must not post');
         return new Promise<Response>(() => undefined);
@@ -274,22 +275,22 @@ describe('ApplauseButton', () => {
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(0);
       expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
 
-      act(() => jest.advanceTimersByTime(2_000));
+      act(() => vi.advanceTimersByTime(2_000));
       expect(document.querySelector('[data-applause-count-popover-open="true"]'))
         .toBeInTheDocument();
 
       fireEvent.keyDown(document, { key: 'Escape' });
-      act(() => jest.advanceTimersByTime(100));
+      act(() => vi.advanceTimersByTime(100));
       expect(document.querySelector('[data-applause-count-popover-open="true"]')).toBeNull();
     } finally {
-      jest.useRealTimers();
+      vi.useRealTimers();
     }
   });
 
   it('reuses the main feedback state machine for a visually empty trigger', async () => {
-    const onAction = jest.fn();
-    const onFeedbackPresentationChange = jest.fn();
-    const onStateChange = jest.fn();
+    const onAction = vi.fn();
+    const onFeedbackPresentationChange = vi.fn();
+    const onStateChange = vi.fn();
     render(
       <ApplauseProvider store={createIdleStore()} enableLifecycle={false}>
         <ApplauseControl
@@ -336,7 +337,7 @@ describe('ApplauseButton', () => {
   });
 
   it('honors elapsed time when an embed controller starts a queued long press', async () => {
-    const onAction = jest.fn();
+    const onAction = vi.fn();
     let controller: ApplauseGestureController | null = null;
     render(
       <ApplauseProvider store={createIdleStore()} enableLifecycle={false}>
@@ -367,10 +368,10 @@ describe('ApplauseButton', () => {
   });
 
   it('keeps a pointer short press at exactly one increment and suppresses its trailing click', async () => {
-    jest.useFakeTimers();
-    jest.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
     try {
-      const fetchMock = jest.fn(async (
+      const fetchMock = vi.fn(async (
         _input: RequestInfo | URL,
         _init?: RequestInit,
       ) => quotaResponse(200));
@@ -391,22 +392,22 @@ describe('ApplauseButton', () => {
       await act(async () => Promise.resolve());
       expect(fetchMock.mock.calls.filter(([input]) => isQuotaRequest(input))).toHaveLength(1);
 
-      act(() => jest.advanceTimersByTime(399));
+      act(() => vi.advanceTimersByTime(399));
       fireEvent.pointerUp(button, { pointerId: 1, pointerType: 'mouse' });
       fireEvent.click(button);
 
       expect(document.querySelector('[data-applause-count-popover-open="true"]'))
         .toHaveAttribute('data-current-value', '+1');
     } finally {
-      jest.useRealTimers();
+      vi.useRealTimers();
     }
   });
 
   it('cancels the arming gesture after pointer movement without creating an increment', async () => {
-    jest.useFakeTimers();
-    jest.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
     try {
-      const fetchMock = jest.fn(async (
+      const fetchMock = vi.fn(async (
         _input: RequestInfo | URL,
         _init?: RequestInit,
       ) => quotaResponse(200));
@@ -432,7 +433,7 @@ describe('ApplauseButton', () => {
         pointerId: 3,
         pointerType: 'touch',
       });
-      act(() => jest.advanceTimersByTime(500));
+      act(() => vi.advanceTimersByTime(500));
       fireEvent.pointerUp(button, { pointerId: 3, pointerType: 'touch' });
       fireEvent.click(button);
 
@@ -440,15 +441,15 @@ describe('ApplauseButton', () => {
       expect(document.querySelector('[data-applause-count-popover-open="true"]')).toBeNull();
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(0);
     } finally {
-      jest.useRealTimers();
+      vi.useRealTimers();
     }
   });
 
   it('takes over keyboard repeat and stops at the 80-click character quota', async () => {
-    jest.useFakeTimers();
-    jest.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
     try {
-      const fetchMock = jest.fn((
+      const fetchMock = vi.fn((
         _input: RequestInfo | URL,
         _init?: RequestInit,
       ) => new Promise<Response>(() => undefined));
@@ -462,18 +463,18 @@ describe('ApplauseButton', () => {
 
       fireEvent.keyDown(button, { key: ' ', repeat: false });
       fireEvent.keyDown(button, { key: ' ', repeat: true });
-      act(() => jest.advanceTimersByTime(400));
+      act(() => vi.advanceTimersByTime(400));
       expect(button).toHaveAttribute('data-hold-state', 'active');
       expect(document.querySelector('[data-applause-count-popover-open="true"]'))
         .toHaveAttribute('data-current-value', '+1');
 
-      act(() => jest.advanceTimersByTime(3_120));
+      act(() => vi.advanceTimersByTime(3_120));
       const feedbackAt79 = document.querySelector('[data-applause-count-popover-open="true"]');
       expect(feedbackAt79).toHaveAttribute('data-current-value', '+79');
       const plusSlotBefore = feedbackAt79?.querySelector('.c-applause-count-popover__slot--symbol');
       expect(plusSlotBefore).toHaveTextContent('+');
 
-      act(() => jest.advanceTimersByTime(40));
+      act(() => vi.advanceTimersByTime(40));
       const feedbackAt80 = document.querySelector('[data-applause-count-popover-open="true"]');
       expect(feedbackAt80).toHaveAttribute('data-current-value', '+80');
       expect(feedbackAt80?.querySelector('.c-applause-count-popover__slot--symbol'))
@@ -489,15 +490,15 @@ describe('ApplauseButton', () => {
       expect(document.querySelector('[data-applause-count-popover-open="true"]'))
         .toHaveAttribute('data-current-value', '+80');
     } finally {
-      jest.useRealTimers();
+      vi.useRealTimers();
     }
   });
 
   it('caps a long press to the authoritative remaining quota and flushes that partial batch', async () => {
-    jest.useFakeTimers();
-    jest.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
     try {
-      const fetchMock = jest.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
+      const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
         if (isQuotaRequest(input)) return quotaResponse(200, 50);
         return new Promise<Response>(() => undefined);
       });
@@ -516,7 +517,7 @@ describe('ApplauseButton', () => {
         pointerType: 'touch',
       });
       await act(async () => Promise.resolve());
-      act(() => jest.advanceTimersByTime(400 + 8_000));
+      act(() => vi.advanceTimersByTime(400 + 8_000));
 
       expect(button).toHaveAttribute('data-hold-state', 'complete');
       expect(document.querySelector('[data-applause-count-popover-open="true"]'))
@@ -526,17 +527,17 @@ describe('ApplauseButton', () => {
         JSON.parse(String(post?.[1]?.body)) as unknown,
       ).data.increments).toEqual([{ characterId: 2, delta: 50 }]);
     } finally {
-      jest.useRealTimers();
+      vi.useRealTimers();
     }
   });
 
   it('starts the close delay only after the long-press POST has settled', async () => {
-    jest.useFakeTimers();
-    jest.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
     try {
       let resolvePost: ((response: Response) => void) | undefined;
       let postInit: RequestInit | undefined;
-      const fetchMock = jest.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
         if (isQuotaRequest(input)) return Promise.resolve(quotaResponse(200, 50));
         if (init?.method === 'POST') {
           postInit = init;
@@ -559,18 +560,18 @@ describe('ApplauseButton', () => {
         pointerType: 'mouse',
       });
       await act(async () => Promise.resolve());
-      act(() => jest.advanceTimersByTime(400 + 1_960));
+      act(() => vi.advanceTimersByTime(400 + 1_960));
       await act(async () => Promise.resolve());
 
       expect(button).toHaveAttribute('data-hold-state', 'complete');
       expect(document.querySelector('[data-applause-count-popover-open="true"]'))
         .toHaveAttribute('data-current-value', '+50');
-      act(() => jest.advanceTimersByTime(2_000));
+      act(() => vi.advanceTimersByTime(2_000));
       expect(document.querySelector('[data-applause-count-popover-open="true"]')).toBeInTheDocument();
       expect(resolvePost).toBeDefined();
       await act(async () => {
         resolvePost?.(applausePostResponse(postInit, 0, 0));
-        await jest.advanceTimersByTimeAsync(0);
+        await vi.advanceTimersByTimeAsync(0);
       });
       expect(store.getCharacterSnapshot(2)).toMatchObject({
         confirmedWeek: 50,
@@ -578,12 +579,12 @@ describe('ApplauseButton', () => {
       });
       expect(document.querySelector('[data-applause-count-popover-open="true"]'))
         .toHaveAttribute('data-current-value', '50');
-      await act(async () => jest.advanceTimersByTimeAsync(1_499));
+      await act(async () => vi.advanceTimersByTimeAsync(1_499));
       expect(document.querySelector('[data-applause-count-popover-open="true"]')).toBeInTheDocument();
-      await act(async () => jest.advanceTimersByTimeAsync(1));
+      await act(async () => vi.advanceTimersByTimeAsync(1));
       expect(document.querySelector('[data-applause-count-popover-open="true"]')).toBeNull();
     } finally {
-      jest.useRealTimers();
+      vi.useRealTimers();
     }
   });
 
@@ -610,7 +611,7 @@ describe('ApplauseButton', () => {
     let timerId = 0;
     const timers = new Map<number, { callback: () => void; delayMs: number }>();
     const env: ApplauseClientEnvironment = {
-      fetch: jest.fn(async (_input, init) => {
+      fetch: vi.fn(async (_input, init) => {
         // Keep weekly ranking unresolved (loading) so discarded writes settle to "…",
         // not read-failed "—". Only the applause write path should fail.
         if (String(init?.method ?? 'GET').toUpperCase() === 'POST') {
@@ -706,7 +707,7 @@ describe('ApplauseButton', () => {
   });
 
   it('closes 1.5 seconds after the last click and retains the exit frame briefly', () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     try {
       const store = createIdleStore();
       render(
@@ -718,22 +719,22 @@ describe('ApplauseButton', () => {
       fireEvent.click(button);
       expect(document.querySelector('[data-applause-count-popover-open="true"]')).toBeInTheDocument();
 
-      act(() => jest.advanceTimersByTime(350));
+      act(() => vi.advanceTimersByTime(350));
       expect(screen.getByText('本次已点赞 1 次，本周总数正在确认')).toBeInTheDocument();
 
-      act(() => jest.advanceTimersByTime(1_150));
+      act(() => vi.advanceTimersByTime(1_150));
       expect(document.querySelector('[data-applause-count-popover-open="true"]')).not.toBeInTheDocument();
       expect(document.querySelector('.c-applause-count-popover')).toHaveAttribute('data-state', 'closed');
 
-      act(() => jest.advanceTimersByTime(100));
+      act(() => vi.advanceTimersByTime(100));
       expect(document.querySelector('.c-applause-count-popover')).not.toBeInTheDocument();
     } finally {
-      jest.useRealTimers();
+      vi.useRealTimers();
     }
   });
 
   it('closes on an outside pointer without swallowing the target action', async () => {
-    const outsideAction = jest.fn();
+    const outsideAction = vi.fn();
     render(
       <ApplauseProvider store={createIdleStore()} enableLifecycle={false}>
         <ApplauseButton character={{ id: 2, name: '林若悠' }} />
@@ -786,7 +787,7 @@ describe('ApplauseButton', () => {
   });
 
   it('consumes Escape without moving focus away from the button', async () => {
-    const parentKeyDown = jest.fn();
+    const parentKeyDown = vi.fn();
     render(
       <ApplauseProvider store={createIdleStore()} enableLifecycle={false}>
         <div onKeyDown={parentKeyDown}>

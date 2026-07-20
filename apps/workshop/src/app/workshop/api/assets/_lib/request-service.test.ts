@@ -1,0 +1,337 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { WORKSHOP_RAW_IMAGE_MAX_BYTES } from '@/modules/assets/domain';
+import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopRequestIdentity } from '@/modules/identity/server';
+import {
+  createWorkshopImageAssetRequestService,
+  type WorkshopImageAssetService,
+} from '@/modules/assets/server';
+import type {
+  ServerOwnedBlobPathname,
+  WorkshopClientUploadRequest,
+  WorkshopPrivateBlobStorePort,
+} from '@/platform/blob';
+
+const actor: WorkshopActor = {
+  profileId: '01890d57-02d8-7cc1-98a1-123456789abc',
+  publisherId: `pub_v1_${'a'.repeat(32)}`,
+  status: 'active',
+  roles: [],
+};
+const transaction = Object.freeze({ kind: 'identity-transaction' });
+const uploadIntentId = '01890d57-02d8-7cc1-98a1-123456789abd';
+const pathname = `quarantine/${uploadIntentId}/source` as ServerOwnedBlobPathname;
+const uploadCallbackUrl = 'https://daoyuan.example/workshop/api/assets/uploads';
+const request = new Request('https://daoyuan.example/workshop/api/assets/uploads', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: '{}',
+});
+const environment = Object.freeze({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' });
+
+function requestIdentity(existing = true): WorkshopRequestIdentity<typeof transaction> {
+  return {
+    readActor: vi.fn(async () => actor),
+    async withMutationActor(_request, mutation) {
+      const decision = await mutation(actor, transaction);
+      if (decision.status === 'rollback') throw decision.error;
+      return {
+        actor,
+        created: false,
+        lookupKeyRotated: false,
+        result: decision.value,
+      };
+    },
+    async withExistingActor(_request, callback) {
+      if (!existing) return null;
+      return {
+        actor,
+        created: false,
+        lookupKeyRotated: false,
+        result: await callback(actor, transaction),
+      };
+    },
+  };
+}
+
+function privateStoreWith(
+  handleUpload: (input: WorkshopClientUploadRequest) => Promise<
+    | Readonly<{ type: 'blob.generate-client-token'; clientToken: string }>
+    | Readonly<{ type: 'blob.upload-completed'; response: 'ok' }>
+  >,
+): WorkshopPrivateBlobStorePort {
+  const unused = async (): Promise<never> => {
+    throw new Error('Unexpected private Blob operation');
+  };
+  return {
+    access: 'private',
+    get: unused,
+    head: unused,
+    put: unused,
+    delete: unused,
+    handleUpload,
+  };
+}
+
+describe('Workshop image asset request service', () => {
+  it('runs begin and attach mutations with only the session-derived actor', async () => {
+    const beginUpload = vi.fn<
+      WorkshopImageAssetService<typeof transaction>['beginUpload']
+    >(async () => ({ schemaVersion: 1, data: { begun: true } }) as never);
+    const attachImage = vi.fn<
+      WorkshopImageAssetService<typeof transaction>['attachImage']
+    >(async () => ({ schemaVersion: 1, data: { attached: true } }) as never);
+    const service = createWorkshopImageAssetRequestService(
+      requestIdentity(),
+      { beginUpload, attachImage } as never,
+      privateStoreWith(async () => {
+        throw new Error('Unexpected upload protocol');
+      }),
+      { uploadCallbackUrl },
+    );
+    const beginCommand = { schemaVersion: 1, data: { declaredByteLength: 10 } };
+    const attachCommand = { schemaVersion: 1, data: { expectedRevision: 2 } };
+
+    await service.beginUpload(request, beginCommand, environment);
+    await service.attachImage(request, attachCommand, environment);
+
+    expect(beginUpload).toHaveBeenCalledWith(actor, transaction, beginCommand);
+    expect(attachImage).toHaveBeenCalledWith(actor, transaction, attachCommand);
+  });
+
+  it('binds a short-lived single-part token to the actor, exact path and intent', async () => {
+    const authorizeUpload = vi.fn<
+      WorkshopImageAssetService<typeof transaction>['authorizeUpload']
+    >(async () => ({
+      pathname,
+      allowedContentTypes: ['image/jpeg', 'image/png', 'image/webp'],
+      maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+      validUntil: 601_000,
+      tokenPayload: uploadIntentId,
+      callbackUrl: uploadCallbackUrl,
+    }));
+    const recordUploadCallback = vi.fn<
+      WorkshopImageAssetService<typeof transaction>['recordUploadCallback']
+    >(async () => undefined);
+    const handleUpload = vi.fn(async (input: WorkshopClientUploadRequest) => {
+      const policy = await input.authorize(pathname, uploadIntentId, false);
+      expect(policy.maximumSizeInBytes).toBe(WORKSHOP_RAW_IMAGE_MAX_BYTES);
+      await input.completed?.({
+        blob: {
+          pathname,
+          url: 'https://private-store.example/quarantine/source',
+          contentType: 'image/jpeg',
+          contentDisposition: 'inline',
+          etag: 'untrusted-callback-etag',
+        },
+        tokenPayload: uploadIntentId,
+      });
+      return { type: 'blob.upload-completed' as const, response: 'ok' as const };
+    });
+    const service = createWorkshopImageAssetRequestService(
+      requestIdentity(),
+      { authorizeUpload, recordUploadCallback } as never,
+      privateStoreWith(handleUpload),
+      { uploadCallbackUrl, now: () => 1_000 },
+    );
+
+    await expect(service.handleUpload(request, { type: 'sdk-body' }, environment)).resolves.toEqual({
+      type: 'blob.upload-completed',
+      response: 'ok',
+    });
+    expect(authorizeUpload).toHaveBeenCalledWith(actor, transaction, {
+      requestedPathname: pathname,
+      uploadIntentId,
+    });
+    expect(recordUploadCallback).toHaveBeenCalledWith({ uploadIntentId });
+    expect(recordUploadCallback).not.toHaveBeenCalledWith(expect.objectContaining({
+      pathname,
+      url: 'https://private-store.example/quarantine/source',
+      etag: 'untrusted-callback-etag',
+    }));
+  });
+
+  it('rejects multipart uploads and invalid server policies before issuing a token', async () => {
+    const authorizeUpload = vi.fn<
+      WorkshopImageAssetService<typeof transaction>['authorizeUpload']
+    >(async () => ({
+      pathname,
+      allowedContentTypes: ['image/jpeg', 'image/png', 'image/webp'],
+      maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+      validUntil: 601_000,
+      tokenPayload: uploadIntentId,
+      callbackUrl: 'https://attacker.example/workshop/api/assets/uploads',
+    }));
+    const multipartStore = privateStoreWith(async (input) => {
+      await input.authorize(pathname, uploadIntentId, true);
+      return { type: 'blob.generate-client-token', clientToken: 'never' };
+    });
+    const service = createWorkshopImageAssetRequestService(
+      requestIdentity(),
+      { authorizeUpload } as never,
+      multipartStore,
+      { uploadCallbackUrl, now: () => 1_000 },
+    );
+
+    await expect(service.handleUpload(request, {}, environment)).rejects.toEqual(
+      expect.objectContaining({
+        boundary: 'request',
+      }),
+    );
+    expect(authorizeUpload).not.toHaveBeenCalled();
+
+    const policyStore = privateStoreWith(async (input) => {
+      await input.authorize(pathname, uploadIntentId, false);
+      return { type: 'blob.generate-client-token', clientToken: 'never' };
+    });
+    const policyService = createWorkshopImageAssetRequestService(
+      requestIdentity(),
+      { authorizeUpload } as never,
+      policyStore,
+      { uploadCallbackUrl, now: () => 1_000 },
+    );
+    await expect(policyService.handleUpload(request, {}, environment)).rejects.toEqual(
+      expect.objectContaining({
+        boundary: 'policy',
+      }),
+    );
+  });
+
+  it.each([
+    WORKSHOP_RAW_IMAGE_MAX_BYTES - 1,
+    WORKSHOP_RAW_IMAGE_MAX_BYTES + 1,
+  ])('rejects a non-canonical client upload size limit of %i bytes', async (
+    maximumSizeInBytes,
+  ) => {
+    const authorizeUpload = vi.fn<
+      WorkshopImageAssetService<typeof transaction>['authorizeUpload']
+    >(async () => ({
+      pathname,
+      allowedContentTypes: ['image/jpeg', 'image/png', 'image/webp'],
+      maximumSizeInBytes,
+      validUntil: 601_000,
+      tokenPayload: uploadIntentId,
+      callbackUrl: uploadCallbackUrl,
+    }));
+    const policyStore = privateStoreWith(async (input) => {
+      await input.authorize(pathname, uploadIntentId, false);
+      return { type: 'blob.generate-client-token', clientToken: 'never' };
+    });
+    const service = createWorkshopImageAssetRequestService(
+      requestIdentity(),
+      { authorizeUpload } as never,
+      policyStore,
+      { uploadCallbackUrl, now: () => 1_000 },
+    );
+
+    await expect(service.handleUpload(request, {}, environment)).rejects.toEqual(
+      expect.objectContaining({ boundary: 'policy' }),
+    );
+  });
+
+  it('ends the identity transaction before image normalization or Blob preview reads', async () => {
+    const order: string[] = [];
+    const identity: WorkshopRequestIdentity<typeof transaction> = {
+      readActor: vi.fn(async () => actor),
+      async withMutationActor(_request, mutation) {
+        const decision = await mutation(actor, transaction);
+        order.push('normalization-transaction-ended');
+        if (decision.status === 'rollback') throw decision.error;
+        return { actor, created: false, lookupKeyRotated: false, result: decision.value };
+      },
+      async withExistingActor(_request, callback) {
+        const result = await callback(actor, transaction);
+        order.push('preview-transaction-ended');
+        return { actor, created: false, lookupKeyRotated: false, result };
+      },
+    };
+    const claimNormalization = vi.fn(async () => {
+      order.push('normalization-claimed');
+      return { leaseId: 'claim' };
+    });
+    const completeNormalization = vi.fn<
+      WorkshopImageAssetService<typeof transaction>['completeNormalization']
+    >(async () => {
+      order.push('normalization-completed');
+      return { schemaVersion: 1, data: { status: 'ready' } } as never;
+    });
+    const getPreviewDescriptor = vi.fn(async () => {
+      order.push('preview-authorized');
+      return { privateObjectId: 'descriptor' };
+    });
+    const openPreview = vi.fn<WorkshopImageAssetService<typeof transaction>['openPreview']>(
+      async () => {
+        order.push('preview-opened');
+        return {
+          stream: new Blob([new Uint8Array([1])]).stream(),
+          metadata: { size: 1, etag: 'etag' },
+        };
+      },
+    );
+    const service = createWorkshopImageAssetRequestService(
+      identity,
+      {
+        claimNormalization,
+        completeNormalization,
+        getPreviewDescriptor,
+        openPreview,
+      } as never,
+      privateStoreWith(async () => {
+        throw new Error('Unexpected upload protocol');
+      }),
+      { uploadCallbackUrl },
+    );
+
+    await service.normalizeUpload(request, { schemaVersion: 1 }, environment);
+    await service.getPreview(request, { schemaVersion: 1 }, environment);
+
+    expect(order).toEqual([
+      'normalization-claimed',
+      'normalization-transaction-ended',
+      'normalization-completed',
+      'preview-authorized',
+      'preview-transaction-ended',
+      'preview-opened',
+    ]);
+    expect(completeNormalization.mock.calls[0]?.[1]).toEqual({
+      signal: request.signal,
+    });
+    expect(openPreview).toHaveBeenCalledTimes(1);
+    expect(openPreview.mock.calls[0]?.[0]).toMatchObject({
+      privateObjectId: 'descriptor',
+    });
+    expect(openPreview.mock.calls[0]?.[1]).toEqual({ signal: request.signal });
+  });
+
+  it('does not open private storage when there is no existing Workshop profile', async () => {
+    const openPreview = vi.fn(async () => {
+      throw new Error('Unexpected private image read');
+    });
+    const openDraftAssetPreview = vi.fn(async () => {
+      throw new Error('Unexpected Draft asset read');
+    });
+    const service = createWorkshopImageAssetRequestService(
+      requestIdentity(false),
+      { openPreview, openDraftAssetPreview } as never,
+      privateStoreWith(async () => {
+        throw new Error('Unexpected upload protocol');
+      }),
+      { uploadCallbackUrl },
+    );
+
+    await expect(service.getPreview(request, { schemaVersion: 1 }, environment)).rejects.toEqual(
+      expect.objectContaining({ code: 'PRIVATE_IMAGE_NOT_FOUND' }),
+    );
+    expect(openPreview).not.toHaveBeenCalled();
+    await expect(service.getDraftAssetPreview(
+      request,
+      {
+        schemaVersion: 1,
+        data: { draftId: actor.profileId, assetId: `asset_${actor.profileId}` },
+      },
+      environment,
+    )).rejects.toEqual(expect.objectContaining({ code: 'ASSET_NOT_FOUND' }));
+    expect(openDraftAssetPreview).not.toHaveBeenCalled();
+  });
+});

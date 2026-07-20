@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import {
@@ -8,11 +9,11 @@ import {
 import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui';
 import { ChangelogCharacterLink } from './ChangelogCharacterLink';
 
-const pushMock = jest.fn();
-const replaceMock = jest.fn();
-const prefetchMock = jest.fn();
+const pushMock = vi.hoisted(() => vi.fn());
+const replaceMock = vi.hoisted(() => vi.fn());
+const prefetchMock = vi.hoisted(() => vi.fn());
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   useRouter: () => ({
     push: pushMock,
     replace: replaceMock,
@@ -20,8 +21,8 @@ jest.mock('next/navigation', () => ({
   }),
 }));
 
-jest.mock('next/link', () => {
-  const React = jest.requireActual<typeof import('react')>('react');
+vi.mock('next/link', async () => {
+  const React = await vi.importActual<typeof import('react')>('react');
   type MockLinkProps = {
     href: string;
     as?: string;

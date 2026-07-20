@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
@@ -11,21 +12,21 @@ import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
 import RootPage from '../page';
 import VersionPage, { dynamicParams, generateStaticParams } from './(gallery)/page';
 
-const redirectMock = jest.fn((path: string) => {
+const redirectMock = vi.hoisted(() => vi.fn((path: string) => {
   throw new Error(`NEXT_REDIRECT:${path}`);
-});
+}));
 
-const notFoundMock = jest.fn(() => {
+const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
-});
+}));
 
 type RootPageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 };
 
-const mockCookiesGet = jest.fn();
+const mockCookiesGet = vi.hoisted(() => vi.fn());
 
-jest.mock('next/headers', () => ({
+vi.mock('next/headers', () => ({
   cookies: async () => ({
     get: mockCookiesGet,
   }),
@@ -38,11 +39,11 @@ async function expectRootRedirect(props: RootPageProps | undefined, path: string
   expect(redirectMock).toHaveBeenCalledWith(path);
 }
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   redirect: (path: string) => redirectMock(path),
   notFound: () => notFoundMock(),
-  useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
-  usePathname: jest.fn(() => window.location.pathname),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  usePathname: vi.fn(() => window.location.pathname),
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
@@ -92,7 +93,7 @@ describe('version app routes', () => {
         <UserPreferencesProvider initialVersion="v51">
           <ModalInteractionProvider>
             <GalleryClientProvider dependencies={{
-              openSettings: jest.fn(),
+              openSettings: vi.fn(),
               consumePendingModalTarget: () => undefined,
               resolveFortuneIndexPath: fortuneIndexPath,
               resolveLoreIndexPath: loreIndexPath,

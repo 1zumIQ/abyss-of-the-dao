@@ -1,0 +1,842 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import {
+  authoringDraftCodec,
+  authoringDraftDataSchemaV1,
+} from '@/modules/content/domain';
+import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import { validationExecutionReportDataSchemaV1 } from '@/modules/validation/domain';
+import {
+  workshopAuthoringDrafts,
+  workshopDraftPrivateImageReferences,
+  workshopPackageVersionWorkflows,
+  workshopPrivateImageObjects,
+  workshopProfileUsage,
+  workshopSubmissionPrivateImageReferences,
+  workshopSubmissions,
+  workshopValidationRuns,
+} from '@/platform/database/schema';
+import {
+  createWorkshopPGliteTestDatabase,
+  type WorkshopPGliteTestDatabase,
+} from '#test/pglite-database';
+import { asc, eq } from 'drizzle-orm';
+
+import { activeWorkshopValidationRuleset } from './active-ruleset';
+import { sha256CanonicalJson } from './canonical';
+import { createStaticWorkshopValidationCatalogPort } from './catalog';
+import { createDrizzleWorkshopValidationPersistence } from './drizzle-persistence';
+import { encodeValidatedSnapshotSubmissionCandidate } from './submission-projection';
+import {
+  createValidTrustedCatalog,
+  createValidValidationDraft,
+  validationTestIds,
+} from './test-fixtures';
+import { runValidationRuleset } from './runner';
+import { packageLocator } from './rules/helpers';
+
+const profileId = '01890d57-02d8-7cc1-98a1-123456789aa0';
+const publisherId = `pub_v1_${'a'.repeat(32)}`;
+const claimToken = '01890d57-02d8-7cc1-98a1-123456789aa1';
+const staleClaimToken = '01890d57-02d8-7cc1-98a1-123456789aa2';
+const submissionId = '01890d57-02d8-7cc1-98a1-123456789aa3';
+const usedAssetId = '01890d57-02d8-7cc1-98a1-123456789aa4';
+const usedObjectId = '01890d57-02d8-7cc1-98a1-123456789aa5';
+const usedIntentId = '01890d57-02d8-7cc1-98a1-123456789aa6';
+const usedClientRequestId = '01890d57-02d8-7cc1-98a1-123456789aa7';
+const usedLeaseId = '01890d57-02d8-7cc1-98a1-123456789aa8';
+const unusedAssetId = '01890d57-02d8-7cc1-98a1-123456789aa9';
+const unusedObjectId = '01890d57-02d8-7cc1-98a1-123456789aba';
+const unusedIntentId = '01890d57-02d8-7cc1-98a1-123456789abb';
+const unusedClientRequestId = '01890d57-02d8-7cc1-98a1-123456789abc';
+const unusedLeaseId = '01890d57-02d8-7cc1-98a1-123456789abd';
+const actor: WorkshopActor = {
+  profileId,
+  publisherId,
+  status: 'active',
+  roles: [],
+};
+
+let testDatabase: WorkshopPGliteTestDatabase;
+let persistence: ReturnType<typeof createDrizzleWorkshopValidationPersistence>;
+
+function inTransaction<Result>(
+  operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
+): Promise<Result> {
+  return testDatabase.execute((database) => database.transaction(operation));
+}
+
+function catalogPort() {
+  return createStaticWorkshopValidationCatalogPort<WorkshopDatabaseTransaction>(
+    createValidTrustedCatalog(),
+  );
+}
+
+async function prepareOwnerRun(
+  expectedRevision = 7,
+  runtimePersistence = persistence,
+) {
+  const catalog = catalogPort();
+  return inTransaction(async (transaction) => runtimePersistence.prepareRun(transaction, {
+    actor,
+    draftId: validationTestIds.draftId,
+    expectedRevision,
+    snapshotId: validationTestIds.snapshotId,
+    validationRunId: validationTestIds.validationRunId,
+    catalog: await catalog.readCurrent(transaction),
+    registry: activeWorkshopValidationRuleset,
+  }));
+}
+
+async function claimOwnerRun(token = claimToken) {
+  return inTransaction((transaction) => persistence.claimRun(
+    transaction,
+    validationTestIds.validationRunId,
+    token,
+  ));
+}
+
+async function installActivePrivateAsset(input: Readonly<{
+  assetId: string;
+  privateObjectId: string;
+  uploadIntentId: string;
+  clientRequestId: string;
+  leaseId: string;
+  sha256: string;
+}>): Promise<void> {
+  const blobId = `sha256:${input.sha256}`;
+  await testDatabase.database.exec(`
+    begin;
+    update workshop_profile_usage
+    set private_blob_reserved_bytes = private_blob_reserved_bytes + 18874368
+    where profile_id = '${profileId}';
+    insert into workshop_image_upload_intents (
+      upload_intent_id, client_request_id, owner_profile_id, package_record_id,
+      draft_id, environment, state, quarantine_pathname, declared_byte_length,
+      reserved_bytes, uploaded_byte_length, uploaded_content_type, uploaded_etag,
+      uploaded_at, private_object_id, lease_id, lease_acquired_at,
+      lease_expires_at, attempt_count, upload_token_expires_at, expires_at,
+      raw_reconcile_until_at
+    ) values (
+      '${input.uploadIntentId}', '${input.clientRequestId}', '${profileId}',
+      '${validationTestIds.packageRecordId}', '${validationTestIds.draftId}',
+      'preview', 'processing', 'quarantine/${input.uploadIntentId}/source',
+      4096, 18874368, 4096, 'image/png', 'raw-etag-${input.assetId}',
+      statement_timestamp(), '${input.privateObjectId}', '${input.leaseId}',
+      statement_timestamp(), statement_timestamp() + interval '5 minutes', 1,
+      statement_timestamp() + interval '5 minutes',
+      statement_timestamp() + interval '24 hours',
+      statement_timestamp() + interval '24 hours'
+    );
+    commit;
+    insert into workshop_private_image_objects (
+      private_object_id, source_upload_intent_id, owner_profile_id,
+      package_record_id, environment, pathname, blob_id, sha256, mime_type,
+      normalizer_version, width, height, byte_length
+    ) values (
+      '${input.privateObjectId}', '${input.uploadIntentId}', '${profileId}',
+      '${validationTestIds.packageRecordId}', 'preview',
+      'packages/${validationTestIds.packageRecordId}/drafts/${validationTestIds.draftId}/assets/${input.privateObjectId}/${input.sha256}.webp',
+      '${blobId}', '${input.sha256}', 'image/webp', 'sharp-static-webp-v1',
+      64, 64, 4096
+    );
+    begin;
+    update workshop_profile_usage
+    set private_blob_reserved_bytes = private_blob_reserved_bytes - 8388608,
+        private_blob_bytes = private_blob_bytes + 4096
+    where profile_id = '${profileId}';
+    update workshop_private_image_objects
+    set state = 'active', blob_url = 'https://private.example/${input.privateObjectId}',
+        etag = 'etag-${input.assetId}', unreferenced_at = statement_timestamp(),
+        updated_at = statement_timestamp()
+    where private_object_id = '${input.privateObjectId}';
+    update workshop_image_upload_intents
+    set state = 'ready', reserved_bytes = 10485760,
+        lease_id = null, lease_acquired_at = null, lease_expires_at = null,
+        ready_at = statement_timestamp(),
+        cleanup_next_attempt_at = upload_token_expires_at + interval '3 minutes',
+        updated_at = statement_timestamp()
+    where upload_intent_id = '${input.uploadIntentId}';
+    commit;
+    insert into workshop_package_asset_identities (asset_id, package_record_id)
+    values ('${input.assetId}', '${validationTestIds.packageRecordId}');
+  `);
+}
+
+beforeEach(async () => {
+  testDatabase = await createWorkshopPGliteTestDatabase();
+  persistence = createDrizzleWorkshopValidationPersistence({
+    blobEnvironment: 'preview',
+  });
+  const draftEnvelope = authoringDraftCodec.encode(createValidValidationDraft());
+  const encodedDraft = sha256CanonicalJson(draftEnvelope);
+  const payloadBytes = new TextEncoder().encode(encodedDraft.canonicalJson).byteLength;
+  await testDatabase.database.exec(`
+    insert into workshop_publisher_profiles (
+      profile_id, discord_subject_key, publisher_id,
+      last_known_username, last_known_display_name
+    ) values (
+      '${profileId}', 'dsk_v1_${'b'.repeat(64)}', '${publisherId}', 'snow', 'Snow'
+    );
+    insert into workshop_profile_usage (profile_id, mutable_draft_bytes)
+    values ('${profileId}', ${payloadBytes});
+    insert into workshop_packages (
+      package_record_id, type, slug, owner_profile_id, publisher_id,
+      created_by_profile_id
+    ) values (
+      '${validationTestIds.packageRecordId}', 'mod', 'snow', '${profileId}',
+      '${publisherId}', '${profileId}'
+    );
+    insert into workshop_package_version_workflows (
+      work_item_id, package_record_id, status, created_by_profile_id
+    ) values (
+      '${validationTestIds.workItemId}', '${validationTestIds.packageRecordId}',
+      'draft', '${profileId}'
+    );
+  `);
+  await testDatabase.database.query(`
+    insert into workshop_authoring_drafts (
+      draft_id, work_item_id, revision, content_envelope, content_hash,
+      payload_bytes, created_by_profile_id, updated_by_profile_id
+    ) values ($1, $2, 7, $3::jsonb, $4, $5, $6, $6)
+  `, [
+    validationTestIds.draftId,
+    validationTestIds.workItemId,
+    JSON.stringify(draftEnvelope),
+    encodedDraft.sha256,
+    payloadBytes,
+    profileId,
+  ]);
+});
+
+afterEach(async () => {
+  await testDatabase.close();
+});
+
+describe('Drizzle Workshop validation persistence', () => {
+  it('verifies Draft wire integrity before freezing its migrated current projection', async () => {
+    const extendedEnvelope = {
+      ...authoringDraftCodec.encode(createValidValidationDraft()),
+      envelopeExtension: true,
+      data: {
+        ...createValidValidationDraft(),
+        dataExtension: true,
+      },
+    };
+    const encoded = sha256CanonicalJson(extendedEnvelope);
+    const payloadBytes = new TextEncoder().encode(encoded.canonicalJson).byteLength;
+    await testDatabase.database.exec(`
+      alter table workshop_authoring_drafts
+        disable trigger workshop_authoring_drafts_guard_update;
+    `);
+    await inTransaction((transaction) => transaction.update(workshopAuthoringDrafts).set({
+      contentEnvelope: extendedEnvelope,
+      contentHash: encoded.sha256,
+      payloadBytes: payloadBytes + 1,
+    }).where(eq(workshopAuthoringDrafts.draftId, validationTestIds.draftId)));
+    await testDatabase.database.exec(`
+      alter table workshop_authoring_drafts
+        enable trigger workshop_authoring_drafts_guard_update;
+    `);
+
+    await expect(prepareOwnerRun()).resolves.toEqual({
+      ok: false,
+      code: 'SOURCE_BINDING_INVALID',
+    });
+
+    await testDatabase.database.exec(`
+      alter table workshop_authoring_drafts
+        disable trigger workshop_authoring_drafts_guard_update;
+    `);
+    await inTransaction((transaction) => transaction.update(workshopAuthoringDrafts).set({
+      payloadBytes,
+    }).where(eq(workshopAuthoringDrafts.draftId, validationTestIds.draftId)));
+    await testDatabase.database.exec(`
+      alter table workshop_authoring_drafts
+        enable trigger workshop_authoring_drafts_guard_update;
+    `);
+    await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
+
+    const claimed = await claimOwnerRun();
+    if (!claimed.ok || claimed.value.kind !== 'claimed') {
+      throw new Error('Expected claimed validation run');
+    }
+    expect(claimed.value.value.snapshot.sourceDraftHash).toBe(encoded.sha256);
+    expect(claimed.value.value.snapshot.draft).toEqual(
+      authoringDraftCodec.encode(createValidValidationDraft()),
+    );
+  });
+
+  it('fences claims and promotes the frozen terminal candidate exactly once', async () => {
+    const catalogPort = createStaticWorkshopValidationCatalogPort<
+      WorkshopDatabaseTransaction
+    >(createValidTrustedCatalog());
+    const prepared = await inTransaction(async (transaction) => {
+      const catalog = await catalogPort.readCurrent(transaction);
+      return persistence.prepareRun(transaction, {
+        actor,
+        draftId: validationTestIds.draftId,
+        expectedRevision: 7,
+        snapshotId: validationTestIds.snapshotId,
+        validationRunId: validationTestIds.validationRunId,
+        catalog,
+        registry: activeWorkshopValidationRuleset,
+      });
+    });
+    expect(prepared).toEqual({
+      ok: true,
+      value: { validationRunId: validationTestIds.validationRunId },
+    });
+
+    const claimed = await inTransaction((transaction) => persistence.claimRun(
+      transaction,
+      validationTestIds.validationRunId,
+      claimToken,
+    ));
+    expect(claimed.ok && claimed.value.kind).toBe('claimed');
+    if (!claimed.ok || claimed.value.kind !== 'claimed') return;
+    const activeClaim = claimed.value.value;
+
+    await expect(inTransaction((transaction) => persistence.renewRunClaim(
+      transaction,
+      activeClaim.claim,
+    ))).resolves.toEqual({ ok: true, value: activeClaim.claim });
+    await expect(inTransaction((transaction) => persistence.renewRunClaim(
+      transaction,
+      { ...activeClaim.claim, claimToken: staleClaimToken },
+    ))).resolves.toEqual({
+      ok: false,
+      code: 'VALIDATION_INFRASTRUCTURE_FAILED',
+    });
+    await expect(inTransaction((transaction) => persistence.renewRunClaim(
+      transaction,
+      { ...activeClaim.claim, claimGeneration: activeClaim.claim.claimGeneration + 1 },
+    ))).resolves.toEqual({
+      ok: false,
+      code: 'VALIDATION_INFRASTRUCTURE_FAILED',
+    });
+
+    const report = await runValidationRuleset({
+      validationRunId: activeClaim.claim.validationRunId,
+      snapshotId: activeClaim.snapshotId,
+      snapshotHash: activeClaim.snapshotHash,
+      snapshot: activeClaim.snapshot,
+      registry: activeWorkshopValidationRuleset,
+    });
+    const candidate = encodeValidatedSnapshotSubmissionCandidate({
+      validationRunId: activeClaim.claim.validationRunId,
+      snapshotId: activeClaim.snapshotId,
+      snapshotHash: activeClaim.snapshotHash,
+      snapshot: activeClaim.snapshot,
+      report,
+    });
+    expect(candidate.success).toBe(true);
+    if (!candidate.success) return;
+
+    const finalized = await inTransaction((transaction) => persistence.finalizeRun(
+      transaction,
+      {
+        claim: activeClaim.claim,
+        report,
+        submissionCandidate: {
+          envelope: candidate.envelope,
+          contentHash: candidate.contentHash,
+          payloadBytes: candidate.payloadBytes,
+          assetIds: candidate.assetIds,
+        },
+      },
+    ));
+    expect(finalized.ok && finalized.value.status).toBe('completed');
+
+    const submitted = await inTransaction(async (transaction) => {
+      const begun = await persistence.beginSubmission(transaction, {
+        actor,
+        draftId: validationTestIds.draftId,
+        expectedRevision: 7,
+      });
+      if (!begun.ok || begun.value.kind !== 'locked') return begun;
+      const catalog = await catalogPort.readCurrent(transaction);
+      const loaded = await persistence.loadSubmissionCandidate(transaction, {
+        target: begun.value.target,
+        catalogHash: catalog.catalogHash,
+        registry: activeWorkshopValidationRuleset,
+      });
+      if (!loaded.ok) return loaded;
+      return persistence.promoteSubmission(transaction, {
+        actor,
+        target: begun.value.target,
+        candidate: loaded.value,
+        submissionId,
+        content: loaded.value.content,
+      });
+    });
+    expect(submitted).toMatchObject({
+      ok: true,
+      value: {
+        submissionId,
+        workItemStatus: 'awaiting_review',
+        changed: true,
+      },
+    });
+
+    const databaseState = await inTransaction(async (transaction) => {
+      const [draft] = await transaction.select().from(workshopAuthoringDrafts).where(eq(
+        workshopAuthoringDrafts.draftId,
+        validationTestIds.draftId,
+      ));
+      const [workflow] = await transaction.select().from(
+        workshopPackageVersionWorkflows,
+      ).where(eq(
+        workshopPackageVersionWorkflows.workItemId,
+        validationTestIds.workItemId,
+      ));
+      const [usage] = await transaction.select().from(workshopProfileUsage).where(eq(
+        workshopProfileUsage.profileId,
+        profileId,
+      ));
+      const [submission] = await transaction.select().from(workshopSubmissions);
+      const [run] = await transaction.select().from(workshopValidationRuns);
+      return { draft, workflow, usage, submission, run };
+    });
+    expect(databaseState.draft.frozenAt).not.toBeNull();
+    expect(databaseState.workflow.status).toBe('awaiting_review');
+    expect(databaseState.usage.mutableDraftBytes).toBe(0);
+    expect(databaseState.submission.contentEnvelope).toEqual(candidate.envelope);
+    expect(databaseState.run.submissionCandidateEnvelope).toEqual(candidate.envelope);
+
+    const replay = await inTransaction((transaction) => persistence.beginSubmission(
+      transaction,
+      {
+        actor,
+        draftId: validationTestIds.draftId,
+        expectedRevision: 7,
+      },
+    ));
+    expect(replay).toMatchObject({
+      ok: true,
+      value: {
+        kind: 'replay',
+        submission: { submissionId, changed: false },
+      },
+    });
+  });
+
+  it('conceals owner validation facts from a foreign publisher', async () => {
+    await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
+    const foreignActor: WorkshopActor = {
+      profileId: '01890d57-02d8-7cc1-98a1-123456789aae',
+      publisherId: `pub_v1_${'c'.repeat(32)}`,
+      status: 'active',
+      roles: [],
+    };
+    const foreignPrepare = await inTransaction(async (transaction) => persistence.prepareRun(
+      transaction,
+      {
+        actor: foreignActor,
+        draftId: validationTestIds.draftId,
+        expectedRevision: 7,
+        snapshotId: '01890d57-02d8-7cc1-98a1-123456789aaf',
+        validationRunId: '01890d57-02d8-7cc1-98a1-123456789ab0',
+        catalog: await catalogPort().readCurrent(transaction),
+        registry: activeWorkshopValidationRuleset,
+      },
+    ));
+    expect(foreignPrepare).toEqual({ ok: false, code: 'DRAFT_NOT_FOUND' });
+    await expect(inTransaction((transaction) => persistence.readRun(transaction, {
+      actor: foreignActor,
+      validationRunId: validationTestIds.validationRunId,
+    }))).resolves.toEqual({ ok: false, code: 'VALIDATION_RUN_NOT_FOUND' });
+    await expect(inTransaction((transaction) => persistence.beginSubmission(transaction, {
+      actor: foreignActor,
+      draftId: validationTestIds.draftId,
+      expectedRevision: 7,
+    }))).resolves.toEqual({ ok: false, code: 'DRAFT_NOT_FOUND' });
+    const counts = await testDatabase.database.query<{
+      runs: number;
+      submissions: number;
+    }>(`
+      select
+        (select count(*)::int from workshop_validation_runs) as runs,
+        (select count(*)::int from workshop_submissions) as submissions
+    `);
+    expect(counts.rows[0]).toEqual({ runs: 1, submissions: 0 });
+  });
+
+  it('persists blocked runs without a candidate and refuses submission', async () => {
+    await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
+    const claimed = await claimOwnerRun();
+    if (!claimed.ok || claimed.value.kind !== 'claimed') throw new Error('Expected claim');
+    const activeClaim = claimed.value.value;
+    const blockedRule = activeWorkshopValidationRuleset.rules[0]!.descriptor;
+    const report = validationExecutionReportDataSchemaV1.parse({
+      validationRunId: activeClaim.claim.validationRunId,
+      snapshotId: activeClaim.snapshotId,
+      draftId: activeClaim.snapshot.draftId,
+      revision: activeClaim.snapshot.revision,
+      sourceDraftHash: activeClaim.snapshot.sourceDraftHash,
+      snapshotHash: activeClaim.snapshotHash,
+      catalogHash: activeClaim.snapshot.catalogHash,
+      rulesetVersion: activeClaim.rulesetVersion,
+      rulesetManifestHash: activeClaim.rulesetManifestHash,
+      status: 'completed',
+      findings: [{
+        source: 'validation',
+        ruleId: blockedRule.ruleId,
+        ruleVersion: blockedRule.ruleVersion,
+        code: 'test_blocked',
+        severity: 'error',
+        message: 'The package is blocked for this test.',
+        locator: packageLocator('/version'),
+        relatedLocators: [],
+      }],
+      summary: { errorCount: 1, warningCount: 0, infoCount: 0, gate: 'blocked' },
+    });
+    await expect(inTransaction((transaction) => persistence.finalizeRun(transaction, {
+      claim: activeClaim.claim,
+      report,
+      submissionCandidate: null,
+    }))).resolves.toMatchObject({ ok: true, value: { status: 'completed' } });
+    const attempted = await inTransaction(async (transaction) => {
+      const begun = await persistence.beginSubmission(transaction, {
+        actor,
+        draftId: validationTestIds.draftId,
+        expectedRevision: 7,
+      });
+      if (!begun.ok || begun.value.kind !== 'locked') return begun;
+      return persistence.loadSubmissionCandidate(transaction, {
+        target: begun.value.target,
+        catalogHash: (await catalogPort().readCurrent(transaction)).catalogHash,
+        registry: activeWorkshopValidationRuleset,
+      });
+    });
+    expect(attempted).toEqual({ ok: false, code: 'VALIDATION_BLOCKED' });
+    const [run] = (await testDatabase.database.query<{
+      submission_candidate_envelope: unknown;
+      submission_content_hash: string | null;
+      submission_payload_bytes: number | null;
+    }>(`
+      select submission_candidate_envelope, submission_content_hash,
+        submission_payload_bytes
+      from workshop_validation_runs
+      where validation_run_id = $1
+    `, [validationTestIds.validationRunId])).rows;
+    expect(run).toEqual({
+      submission_candidate_envelope: null,
+      submission_content_hash: null,
+      submission_payload_bytes: null,
+    });
+  });
+
+  it('excludes failed runs from reuse and creates a fresh queued attempt', async () => {
+    await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
+    const claimed = await claimOwnerRun();
+    if (!claimed.ok || claimed.value.kind !== 'claimed') throw new Error('Expected claim');
+    const activeClaim = claimed.value.value;
+    const failedReport = validationExecutionReportDataSchemaV1.parse({
+      validationRunId: activeClaim.claim.validationRunId,
+      snapshotId: activeClaim.snapshotId,
+      draftId: activeClaim.snapshot.draftId,
+      revision: activeClaim.snapshot.revision,
+      sourceDraftHash: activeClaim.snapshot.sourceDraftHash,
+      snapshotHash: activeClaim.snapshotHash,
+      catalogHash: activeClaim.snapshot.catalogHash,
+      rulesetVersion: activeClaim.rulesetVersion,
+      rulesetManifestHash: activeClaim.rulesetManifestHash,
+      status: 'failed',
+      failure: {
+        code: 'rule_execution_failed',
+        message: 'The test runner failed safely.',
+        retryable: true,
+      },
+    });
+    await expect(inTransaction((transaction) => persistence.finalizeRun(transaction, {
+      claim: activeClaim.claim,
+      report: failedReport,
+      submissionCandidate: null,
+    }))).resolves.toMatchObject({ ok: true, value: { status: 'failed' } });
+
+    const retryRunId = '01890d57-02d8-7cc1-98a1-123456789ab0';
+    const retried = await inTransaction(async (transaction) => persistence.prepareRun(
+      transaction,
+      {
+        actor,
+        draftId: validationTestIds.draftId,
+        expectedRevision: 7,
+        snapshotId: '01890d57-02d8-7cc1-98a1-123456789aaf',
+        validationRunId: retryRunId,
+        catalog: await catalogPort().readCurrent(transaction),
+        registry: activeWorkshopValidationRuleset,
+      },
+    ));
+    expect(retried).toEqual({ ok: true, value: { validationRunId: retryRunId } });
+    const attempts = await testDatabase.database.query<{
+      validation_run_id: string;
+      status: string;
+    }>(`
+      select validation_run_id, status from workshop_validation_runs
+      order by validation_run_id
+    `);
+    expect(attempts.rows).toEqual(expect.arrayContaining([
+      { validation_run_id: validationTestIds.validationRunId, status: 'failed' },
+      { validation_run_id: retryRunId, status: 'queued' },
+    ]));
+  });
+
+  it('rejects stale claim generations and terminal candidate tuple tampering', async () => {
+    await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
+    const firstClaim = await claimOwnerRun();
+    if (!firstClaim.ok || firstClaim.value.kind !== 'claimed') throw new Error('Expected claim');
+    const oldClaim = firstClaim.value.value.claim;
+    await testDatabase.database.exec(`
+      alter table workshop_validation_runs
+        disable trigger workshop_validation_runs_guard;
+      update workshop_validation_runs
+      set claim_acquired_at = statement_timestamp() - interval '46 seconds',
+          claim_expires_at = statement_timestamp() - interval '1 second',
+          updated_at = statement_timestamp()
+      where validation_run_id = '${validationTestIds.validationRunId}';
+      alter table workshop_validation_runs
+        enable trigger workshop_validation_runs_guard;
+    `);
+    const secondClaim = await claimOwnerRun(staleClaimToken);
+    if (!secondClaim.ok || secondClaim.value.kind !== 'claimed') {
+      throw new Error('Expected takeover claim');
+    }
+    expect(secondClaim.value.value.claim.claimGeneration).toBe(2);
+    await expect(inTransaction((transaction) => persistence.renewRunClaim(
+      transaction,
+      oldClaim,
+    ))).resolves.toEqual({ ok: false, code: 'VALIDATION_INFRASTRUCTURE_FAILED' });
+
+    const activeClaim = secondClaim.value.value;
+    const report = await runValidationRuleset({
+      validationRunId: activeClaim.claim.validationRunId,
+      snapshotId: activeClaim.snapshotId,
+      snapshotHash: activeClaim.snapshotHash,
+      snapshot: activeClaim.snapshot,
+      registry: activeWorkshopValidationRuleset,
+    });
+    const candidate = encodeValidatedSnapshotSubmissionCandidate({
+      validationRunId: activeClaim.claim.validationRunId,
+      snapshotId: activeClaim.snapshotId,
+      snapshotHash: activeClaim.snapshotHash,
+      snapshot: activeClaim.snapshot,
+      report,
+    });
+    if (!candidate.success) throw new Error('Expected candidate');
+    const validContent = {
+      envelope: candidate.envelope,
+      contentHash: candidate.contentHash,
+      payloadBytes: candidate.payloadBytes,
+      assetIds: candidate.assetIds,
+    };
+    await expect(inTransaction((transaction) => persistence.finalizeRun(transaction, {
+      claim: oldClaim,
+      report,
+      submissionCandidate: validContent,
+    }))).resolves.toEqual({ ok: false, code: 'VALIDATION_INFRASTRUCTURE_FAILED' });
+    const invalidEnvelope = structuredClone(candidate.envelope) as Record<string, unknown>;
+    invalidEnvelope.unexpected = true;
+    for (const invalidContent of [
+      { ...validContent, envelope: invalidEnvelope },
+      { ...validContent, contentHash: '0'.repeat(64) },
+      { ...validContent, payloadBytes: validContent.payloadBytes + 1 },
+    ]) {
+      await expect(inTransaction((transaction) => persistence.finalizeRun(transaction, {
+        claim: activeClaim.claim,
+        report,
+        submissionCandidate: invalidContent,
+      }))).resolves.toEqual({ ok: false, code: 'VALIDATION_INFRASTRUCTURE_FAILED' });
+    }
+    await expect(inTransaction((transaction) => persistence.renewRunClaim(
+      transaction,
+      activeClaim.claim,
+    ))).resolves.toEqual({ ok: true, value: activeClaim.claim });
+    await expect(inTransaction((transaction) => persistence.finalizeRun(transaction, {
+      claim: activeClaim.claim,
+      report,
+      submissionCandidate: validContent,
+    }))).resolves.toMatchObject({ ok: true, value: { status: 'completed' } });
+  });
+
+  it('freezes only used private assets and atomically releases mutable references', async () => {
+    await installActivePrivateAsset({
+      assetId: usedAssetId,
+      privateObjectId: usedObjectId,
+      uploadIntentId: usedIntentId,
+      clientRequestId: usedClientRequestId,
+      leaseId: usedLeaseId,
+      sha256: 'f'.repeat(64),
+    });
+    await installActivePrivateAsset({
+      assetId: unusedAssetId,
+      privateObjectId: unusedObjectId,
+      uploadIntentId: unusedIntentId,
+      clientRequestId: unusedClientRequestId,
+      leaseId: unusedLeaseId,
+      sha256: 'e'.repeat(64),
+    });
+    const usedAssetKey = `asset_${usedAssetId}`;
+    const unusedAssetKey = `asset_${unusedAssetId}`;
+    const draft = authoringDraftDataSchemaV1.parse({
+      ...createValidValidationDraft(),
+      readme: '![Snow](assets/snow.webp)',
+      assets: {
+        [usedAssetKey]: {
+          label: 'Snow',
+          path: 'assets/snow.webp',
+          blobId: `sha256:${'f'.repeat(64)}`,
+          source: {
+            kind: 'draft_private',
+            privateObjectId: usedObjectId,
+            blobId: `sha256:${'f'.repeat(64)}`,
+          },
+        },
+        [unusedAssetKey]: {
+          label: 'Unused',
+          path: 'assets/unused.webp',
+          blobId: `sha256:${'e'.repeat(64)}`,
+          source: {
+            kind: 'draft_private',
+            privateObjectId: unusedObjectId,
+            blobId: `sha256:${'e'.repeat(64)}`,
+          },
+        },
+      },
+    });
+    const draftEnvelope = authoringDraftCodec.encode(draft);
+    const encodedDraft = sha256CanonicalJson(draftEnvelope);
+    const payloadBytes = new TextEncoder().encode(encodedDraft.canonicalJson).byteLength;
+    await inTransaction(async (transaction) => {
+      await transaction.update(workshopAuthoringDrafts).set({
+        revision: 8,
+        contentEnvelope: draftEnvelope,
+        contentHash: encodedDraft.sha256,
+        payloadBytes,
+        updatedAt: new Date(),
+      }).where(eq(workshopAuthoringDrafts.draftId, validationTestIds.draftId));
+      await transaction.update(workshopProfileUsage).set({
+        mutableDraftBytes: payloadBytes,
+        updatedAt: new Date(),
+      }).where(eq(workshopProfileUsage.profileId, profileId));
+      await transaction.insert(workshopDraftPrivateImageReferences).values([
+        {
+          draftId: validationTestIds.draftId,
+          assetId: usedAssetId,
+          privateObjectId: usedObjectId,
+          packageRecordId: validationTestIds.packageRecordId,
+        },
+        {
+          draftId: validationTestIds.draftId,
+          assetId: unusedAssetId,
+          privateObjectId: unusedObjectId,
+          packageRecordId: validationTestIds.packageRecordId,
+        },
+      ]);
+    });
+
+    const productionPersistence = createDrizzleWorkshopValidationPersistence({
+      blobEnvironment: 'production',
+    });
+    await expect(prepareOwnerRun(8, productionPersistence)).resolves.toEqual({
+      ok: false,
+      code: 'SOURCE_BINDING_INVALID',
+    });
+    await expect(prepareOwnerRun(8)).resolves.toMatchObject({ ok: true });
+    const claimed = await claimOwnerRun();
+    if (!claimed.ok || claimed.value.kind !== 'claimed') throw new Error('Expected claim');
+    const activeClaim = claimed.value.value;
+    const report = await runValidationRuleset({
+      validationRunId: activeClaim.claim.validationRunId,
+      snapshotId: activeClaim.snapshotId,
+      snapshotHash: activeClaim.snapshotHash,
+      snapshot: activeClaim.snapshot,
+      registry: activeWorkshopValidationRuleset,
+    });
+    const candidate = encodeValidatedSnapshotSubmissionCandidate({
+      validationRunId: activeClaim.claim.validationRunId,
+      snapshotId: activeClaim.snapshotId,
+      snapshotHash: activeClaim.snapshotHash,
+      snapshot: activeClaim.snapshot,
+      report,
+    });
+    if (!candidate.success) throw new Error('Expected candidate');
+    expect(candidate.assetIds).toEqual([usedAssetKey]);
+    await inTransaction((transaction) => persistence.finalizeRun(transaction, {
+      claim: activeClaim.claim,
+      report,
+      submissionCandidate: {
+        envelope: candidate.envelope,
+        contentHash: candidate.contentHash,
+        payloadBytes: candidate.payloadBytes,
+        assetIds: candidate.assetIds,
+      },
+    }));
+    const submitted = await inTransaction(async (transaction) => {
+      const begun = await persistence.beginSubmission(transaction, {
+        actor,
+        draftId: validationTestIds.draftId,
+        expectedRevision: 8,
+      });
+      if (!begun.ok || begun.value.kind !== 'locked') return begun;
+      const loaded = await persistence.loadSubmissionCandidate(transaction, {
+        target: begun.value.target,
+        catalogHash: (await catalogPort().readCurrent(transaction)).catalogHash,
+        registry: activeWorkshopValidationRuleset,
+      });
+      if (!loaded.ok) return loaded;
+      return persistence.promoteSubmission(transaction, {
+        actor,
+        target: begun.value.target,
+        candidate: loaded.value,
+        submissionId,
+        content: loaded.value.content,
+      });
+    });
+    expect(submitted).toMatchObject({ ok: true, value: { changed: true } });
+
+    const state = await inTransaction(async (transaction) => ({
+      draftReferences: await transaction.select().from(
+        workshopDraftPrivateImageReferences,
+      ),
+      submissionReferences: await transaction.select().from(
+        workshopSubmissionPrivateImageReferences,
+      ),
+      objects: await transaction.select({
+        privateObjectId: workshopPrivateImageObjects.privateObjectId,
+        referenceCount: workshopPrivateImageObjects.referenceCount,
+        mutableReferenceCount: workshopPrivateImageObjects.mutableReferenceCount,
+        quotaReleasedAt: workshopPrivateImageObjects.quotaReleasedAt,
+        unreferencedAt: workshopPrivateImageObjects.unreferencedAt,
+      }).from(workshopPrivateImageObjects).orderBy(
+        asc(workshopPrivateImageObjects.privateObjectId),
+      ),
+      usage: (await transaction.select().from(workshopProfileUsage).where(eq(
+        workshopProfileUsage.profileId,
+        profileId,
+      )))[0]!,
+    }));
+    expect(state.draftReferences).toHaveLength(0);
+    expect(state.submissionReferences).toHaveLength(1);
+    expect(state.submissionReferences[0]?.assetId).toBe(usedAssetId);
+    expect(state.objects).toEqual([
+      expect.objectContaining({
+        privateObjectId: usedObjectId,
+        referenceCount: 1,
+        mutableReferenceCount: 0,
+        quotaReleasedAt: expect.any(Date),
+        unreferencedAt: null,
+      }),
+      expect.objectContaining({
+        privateObjectId: unusedObjectId,
+        referenceCount: 0,
+        mutableReferenceCount: 0,
+        quotaReleasedAt: expect.any(Date),
+        unreferencedAt: expect.any(Date),
+      }),
+    ]);
+    expect(state.usage.mutableDraftBytes).toBe(0);
+    expect(state.usage.privateBlobBytes).toBe(0);
+  });
+});

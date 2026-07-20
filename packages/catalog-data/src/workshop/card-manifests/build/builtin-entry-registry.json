@@ -1,0 +1,6456 @@
+{
+  "schemaVersion": 1,
+  "reviewState": "reviewed",
+  "entries": [
+    {
+      "entryId": "daoyuan.worldbook.npc人物生成规则",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 0,
+            "sourceName": "NPC人物生成规则"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.秘境_遗迹生成",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 1,
+            "sourceName": "秘境/遗迹生成"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_林若悠",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 2,
+            "sourceName": "详细人物:林若悠"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_宫银叶",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 3,
+            "sourceName": "详细人物：宫银叶"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.玄天界宗门生成",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 4,
+            "sourceName": "玄天界宗门生成"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.仙界关键人物",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 5,
+            "sourceName": "仙界关键人物"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_慕欣心",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 6,
+            "sourceName": "详细人物:慕欣心"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.玄天界城市生成",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 7,
+            "sourceName": "玄天界城市生成"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.功法生成",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 8,
+            "sourceName": "功法生成"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.机遇",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 9,
+            "sourceName": "机遇"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.境界",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 10,
+            "sourceName": "境界"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_青衣",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 11,
+            "sourceName": "人物详情：青衣"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.礼仪",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 12,
+            "sourceName": "礼仪"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.战斗",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 13,
+            "sourceName": "战斗"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.神识",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 14,
+            "sourceName": "神识"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.器物",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 15,
+            "sourceName": "器物"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.状态栏",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 16,
+            "sourceName": "状态栏"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.具体数值",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 17,
+            "sourceName": "具体数值"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.灵根",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 18,
+            "sourceName": "灵根"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.灵石",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 19,
+            "sourceName": "灵石"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.黑暗森林",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 20,
+            "sourceName": "黑暗森林"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.时间",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 21,
+            "sourceName": "时间"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.合理性审查",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 22,
+            "sourceName": "合理性审查"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.玄天界介绍",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 23,
+            "sourceName": "玄天界介绍"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.玄天界主要势力与组织",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 24,
+            "sourceName": "玄天界主要势力与组织"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.玄天界核心规则",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 25,
+            "sourceName": "玄天界核心规则"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.玄天界周期性秘境",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 26,
+            "sourceName": "玄天界周期性秘境"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.地点详情_中央神州",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 27,
+            "sourceName": "地点详情：中央神州"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.势力详情_广寒宫",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 28,
+            "sourceName": "势力详情：广寒宫"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.势力详情_天机阁",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 29,
+            "sourceName": "势力详情：天机阁"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.势力详情_太阳神宫",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 30,
+            "sourceName": "势力详情：太阳神宫"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.势力详情_蜀山剑门",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 31,
+            "sourceName": "势力详情：蜀山剑门"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.势力详情_血神宫",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 32,
+            "sourceName": "势力详情：血神宫"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.势力详情_万魂殿",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 33,
+            "sourceName": "势力详情：万魂殿"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.势力详情_合欢宗",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 34,
+            "sourceName": "势力详情：合欢宗"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.势力详情_尸魔宗",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 35,
+            "sourceName": "势力详情：尸魔宗"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.玄天界关键人物",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 36,
+            "sourceName": "玄天界关键人物"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_幽悦",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 37,
+            "sourceName": "人物详情：幽悦"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_凌月",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 38,
+            "sourceName": "人物详情：凌月"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_阴罗长老",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 39,
+            "sourceName": "人物详情：阴罗长老"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_晚絮长老",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 40,
+            "sourceName": "人物详情：晚絮长老"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_瑶汐宫主",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 41,
+            "sourceName": "人物详情：瑶汐宫主"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_林雪",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 42,
+            "sourceName": "人物详情：林雪"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_白薇",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 43,
+            "sourceName": "人物详情：白薇"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_苏清雪",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 44,
+            "sourceName": "人物详情：苏清雪"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_玄虚掌教",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 45,
+            "sourceName": "人物详情：玄虚掌教"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_陆雪琪",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 46,
+            "sourceName": "人物详情：陆雪琪"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_紫薇",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 47,
+            "sourceName": "人物详情：紫薇"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_曦和",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 48,
+            "sourceName": "人物详情：曦和"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_血神_绯月",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 49,
+            "sourceName": "人物详情：血神·绯月"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_天妤夫人",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 50,
+            "sourceName": "人物详情：天妤夫人"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_叶清",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 51,
+            "sourceName": "人物详情：叶清"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_龙傲飞",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 52,
+            "sourceName": "人物详情：龙傲飞"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_苏沐雪",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 53,
+            "sourceName": "人物详情：苏沐雪"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_叶冰",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 54,
+            "sourceName": "人物详情：叶冰"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_炎帝",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 55,
+            "sourceName": "人物详情：炎帝"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_秦心",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 56,
+            "sourceName": "人物详情：秦心"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_红绡",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 57,
+            "sourceName": "人物详情：红绡"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_苏琉璃",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 58,
+            "sourceName": "人物详情：苏琉璃"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_秦无夜",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 59,
+            "sourceName": "人物详情：秦无夜"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_云舒窈",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 60,
+            "sourceName": "人物详情：云舒窈"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_大衍长老",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 61,
+            "sourceName": "人物详情：大衍长老"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_烈阳长老",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 62,
+            "sourceName": "人物详情：烈阳长老"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_构军",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 63,
+            "sourceName": "人物详情：构军"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_林欣",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 64,
+            "sourceName": "人物详情：林欣"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_慧空",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 65,
+            "sourceName": "人物详情：慧空"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_般若",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 66,
+            "sourceName": "人物详情：般若"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.仙界天骄大比",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 67,
+            "sourceName": "仙界天骄大比"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_韩月灵",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 68,
+            "sourceName": "人物详情：韩月灵"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_林妙音",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 69,
+            "sourceName": "人物详情：林妙音"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_广慧",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 70,
+            "sourceName": "人物详情：广慧"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_幽梦",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 71,
+            "sourceName": "人物详情：幽梦"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_噬魂长老",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 72,
+            "sourceName": "人物详情：噬魂长老"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.遁术",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 73,
+            "sourceName": "遁术"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.突破丹药",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 74,
+            "sourceName": "突破丹药"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.识海_神魂_精血",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 75,
+            "sourceName": "识海、神魂、精血"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.玄天界前期保护机制",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 76,
+            "sourceName": "玄天界前期保护机制"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.势力详情_大周仙朝",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 77,
+            "sourceName": "势力详情：大周仙朝"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.势力详情_南梁古国",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 78,
+            "sourceName": "势力详情：南梁古国"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.心魔劫",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 79,
+            "sourceName": "心魔劫"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详细_冰凤",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 80,
+            "sourceName": "人物详细：冰凤"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详细_姬紫月",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 81,
+            "sourceName": "人物详细：姬紫月"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详细_苏媚",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 82,
+            "sourceName": "人物详细：苏媚"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详细_萧婉儿",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 83,
+            "sourceName": "人物详细：萧婉儿"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详细_姬昊天",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 84,
+            "sourceName": "人物详细：姬昊天"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详细_李牧",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 85,
+            "sourceName": "人物详细：李牧"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详细_萧衍_梁王",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 86,
+            "sourceName": "人物详细：萧衍 (梁王)"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.妖兽化形取名",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 87,
+            "sourceName": "妖兽化形取名"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_青练",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 88,
+            "sourceName": "人物详情：青练"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.地点_东极青木域",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 89,
+            "sourceName": "地点：东极青木域"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.妖族势力_九尾天狐族",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 90,
+            "sourceName": "妖族势力：九尾天狐族"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.妖族势力_神猿族",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 91,
+            "sourceName": "妖族势力：神猿族"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.妖族势力_蛟龙一族",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 92,
+            "sourceName": "妖族势力：蛟龙一族"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.内容控制开关_玄天界_二选一",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 93,
+            "sourceName": "-内容控制开关-玄天界 (二选一)"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.妖族人物_敖凌霜",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 94,
+            "sourceName": "妖族人物：敖凌霜"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.妖族人物_袁琪",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 95,
+            "sourceName": "妖族人物：袁琪"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.妖族势力_孔灵月",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 96,
+            "sourceName": "妖族势力：孔灵月"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.妖族人物_蛛心儿",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 97,
+            "sourceName": "妖族人物：蛛心儿"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.炼气期",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 98,
+            "sourceName": "炼气期"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.筑基期",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 99,
+            "sourceName": "筑基期"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.金丹期",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 100,
+            "sourceName": "金丹期"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.元婴期",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 101,
+            "sourceName": "元婴期"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.化神期",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 102,
+            "sourceName": "化神期"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.炼虚期",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 103,
+            "sourceName": "炼虚期"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.合体期",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 104,
+            "sourceName": "合体期"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.大乘期",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 105,
+            "sourceName": "大乘期"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.苏千媚",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 106,
+            "sourceName": "苏千媚"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.渡劫期",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 107,
+            "sourceName": "渡劫期"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.雷劫",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 108,
+            "sourceName": "雷劫"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.恋爱",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 109,
+            "sourceName": "恋爱"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.回忆",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 110,
+            "sourceName": "回忆"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.灵压",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 111,
+            "sourceName": "灵压"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.死亡",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 112,
+            "sourceName": "死亡"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_江楚楚",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 113,
+            "sourceName": "人物详情：江楚楚"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.地点详情_南离火洲",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 114,
+            "sourceName": "地点详情：南离火洲"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.地点详情_北冥雪原",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 115,
+            "sourceName": "地点详情：北冥雪原"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_苏灿灿",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 116,
+            "sourceName": "人物详情:苏灿灿"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_苏辰",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 117,
+            "sourceName": "人物详情:苏辰"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详情人物_慕清弦",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 118,
+            "sourceName": "详情人物:慕清弦"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详情人物_温月清",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 119,
+            "sourceName": "详情人物:温月清"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详情人物_温小暖",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 120,
+            "sourceName": "详情人物:温小暖"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.困难模式",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 121,
+            "sourceName": "困难模式"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.dc点数判定",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 122,
+            "sourceName": "DC点数判定"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.真仙境",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 123,
+            "sourceName": "真仙境"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.金仙境",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 124,
+            "sourceName": "金仙境"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.玄仙境",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 125,
+            "sourceName": "玄仙境"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.仙帝境",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 126,
+            "sourceName": "仙帝境"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.超脱境",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 127,
+            "sourceName": "超脱境"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.仙界介绍",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 128,
+            "sourceName": "仙界介绍"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.仙界核心区域",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 129,
+            "sourceName": "仙界核心区域"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.仙界地点详情_钧天仙域",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 130,
+            "sourceName": "仙界地点详情：钧天仙域"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.仙界地点详情_青华仙域",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 131,
+            "sourceName": "仙界地点详情：青华仙域"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.仙界地点详情_炎极仙域",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 132,
+            "sourceName": "仙界地点详情：炎极仙域"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.仙界地点详情_太白仙域",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 133,
+            "sourceName": "仙界地点详情：太白仙域"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.仙界地点详情_玄冥仙域",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 134,
+            "sourceName": "仙界地点详情：玄冥仙域"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.仙界人物详情_玖柒",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 135,
+            "sourceName": "仙界人物详情：玖柒"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.仙界势力详情_云上瑶池",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 136,
+            "sourceName": "仙界势力详情：云上瑶池"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.仙界特殊区域",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 137,
+            "sourceName": "仙界特殊区域"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.仙界飞升",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 138,
+            "sourceName": "仙界飞升"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_韩立",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 139,
+            "sourceName": "详细人物:韩立"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_南宫婉",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 140,
+            "sourceName": "详细人物:南宫婉"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_银月",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 141,
+            "sourceName": "详细人物:银月"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细物品_小绿瓶",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 142,
+            "sourceName": "详细物品:小绿瓶"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细物品_青竹蜂云剑",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 143,
+            "sourceName": "详细物品:青竹蜂云剑"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细_噬金虫群设定",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 144,
+            "sourceName": "详细:噬金虫群设定"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细物品_风雷翅",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 145,
+            "sourceName": "详细物品:风雷翅"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细灵宠_啼魂兽",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 146,
+            "sourceName": "详细灵宠:啼魂兽"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细物品_虚天鼎",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 147,
+            "sourceName": "详细物品:虚天鼎"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细物品_辟邪神雷",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 148,
+            "sourceName": "详细物品:辟邪神雷"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_石昊",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 149,
+            "sourceName": "详细人物:石昊"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_白小纯",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 150,
+            "sourceName": "详细人物:白小纯"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_候小妹",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 151,
+            "sourceName": "详细人物:候小妹"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_古月方源",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 152,
+            "sourceName": "详细人物:古月方源"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_宋文",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 153,
+            "sourceName": "详细人物:宋文"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物设定_商心慈",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 154,
+            "sourceName": "详细人物设定:商心慈"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.内容控制开关_仙界_二选一",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 155,
+            "sourceName": "-内容控制开关-仙界 (二选一)"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细_血海地印",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 156,
+            "sourceName": "详细:血海地印"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细_尸王转生决",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 157,
+            "sourceName": "详细:尸王转生决"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细_九大天雷秘术",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 158,
+            "sourceName": "详细:九大天雷秘术"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细_万毒混元身",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 159,
+            "sourceName": "详细:万毒混元身"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细_疑神刺",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 160,
+            "sourceName": "详细:疑神刺"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细_血遁术",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 161,
+            "sourceName": "详细:血遁术"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细_替死傀儡术",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 162,
+            "sourceName": "详细:替死傀儡术"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细_噬元噬魂诀",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 163,
+            "sourceName": "详细:噬元噬魂诀"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细_血祭术",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 164,
+            "sourceName": "详细:血祭术"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细_幽冥爪",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 165,
+            "sourceName": "详细:幽冥爪"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_嫣雨烟",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 166,
+            "sourceName": "详细人物:嫣雨烟"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_唐弎",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 167,
+            "sourceName": "详细人物:唐弎"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_银黎",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 168,
+            "sourceName": "详细人物:银黎"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_红蝶",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 169,
+            "sourceName": "详细人物:红蝶"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_王林",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 170,
+            "sourceName": "详细人物:王林"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_楚星绾",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 171,
+            "sourceName": "详细人物:楚星绾"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.防全知",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 172,
+            "sourceName": "防全知"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_灵玥",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 173,
+            "sourceName": "详细人物：灵玥"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_上官玥",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 174,
+            "sourceName": "详细人物:上官玥"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.秘境详情_蓬莱仙岛",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 175,
+            "sourceName": "秘境详情：蓬莱仙岛"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.道心值设定",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 176,
+            "sourceName": "道心值设定"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.地点详情_幽林血沼",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 177,
+            "sourceName": "地点详情：幽林血沼"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.地点详情_庚金剑冢",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 178,
+            "sourceName": "地点详情：庚金剑冢"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.地点详情_琉璃净月宫",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 179,
+            "sourceName": "地点详情：琉璃净月宫"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.地点详情_五行碎层",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 180,
+            "sourceName": "地点详情：五行碎层"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.地点详情_无垠沙海镜像",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 181,
+            "sourceName": "地点详情：无垠沙海镜像"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.地点详情_陨圣乱墟",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 182,
+            "sourceName": "地点详情：陨圣乱墟"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.地点详情_黄泉冥河引",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 183,
+            "sourceName": "地点详情：黄泉冥河引"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.地点详情_天渊起源地",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 184,
+            "sourceName": "地点详情：天渊起源地"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.种族实力对应",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 185,
+            "sourceName": "种族实力对应"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.妖族",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 186,
+            "sourceName": "妖族"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_秦浅月",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 187,
+            "sourceName": "详细人物:秦浅月"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.势力详情_昆仑道门",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 188,
+            "sourceName": "势力详情：昆仑道门"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细势力_万法宗",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 189,
+            "sourceName": "详细势力:万法宗"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_许千寻",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 190,
+            "sourceName": "详细人物:许千寻"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_玄清",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 191,
+            "sourceName": "详细人物:玄清"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_柳依依",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 192,
+            "sourceName": "详细人物:柳依依"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_顾长枫",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 193,
+            "sourceName": "详细人物:顾长枫"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_萧玉寒",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 194,
+            "sourceName": "详细人物:萧玉寒"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_苏清禾",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 195,
+            "sourceName": "详细人物:苏清禾"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_云糯糯",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 196,
+            "sourceName": "详细人物:云糯糯"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_苏绾影",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 197,
+            "sourceName": "详细人物:苏绾影"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_凌阮阮",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 198,
+            "sourceName": "详细人物:凌阮阮"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_叶倾心",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 199,
+            "sourceName": "详细人物:叶倾心"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_汐怡",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 200,
+            "sourceName": "详细人物:汐怡"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_桃夭夭",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 201,
+            "sourceName": "详细人物:桃夭夭"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_顾幽梵",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 202,
+            "sourceName": "详细人物:顾幽梵"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_苏珞刹",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 203,
+            "sourceName": "详细人物:苏珞刹"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_霖仙怡",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 204,
+            "sourceName": "详细人物:霖仙怡"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_冥霜儿",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 205,
+            "sourceName": "详细人物:冥霜儿"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_楚玉璃",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 206,
+            "sourceName": "详细人物:楚玉璃"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_白玖璃",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 207,
+            "sourceName": "详细人物:白玖璃"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_青木璇",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 208,
+            "sourceName": "详细人物:青木璇"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_璃杏",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 209,
+            "sourceName": "详细人物:璃杏"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_杜月菲",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 210,
+            "sourceName": "详细人物:杜月菲"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_慕容无尘",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 211,
+            "sourceName": "详细人物:慕容无尘"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_慕容初袖",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 212,
+            "sourceName": "详细人物:慕容初袖"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_慕容落羽",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 213,
+            "sourceName": "详细人物:慕容落羽"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_萌梦",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 214,
+            "sourceName": "详细人物:萌梦"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_钰仙儿",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 215,
+            "sourceName": "详细人物:钰仙儿"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_青渝",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 216,
+            "sourceName": "详细人物:青渝"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_齐天麟",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 217,
+            "sourceName": "详细人物:齐天麟"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_风梧音",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 218,
+            "sourceName": "详细人物:风梧音"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_秦汐雅",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 219,
+            "sourceName": "详细人物:秦汐雅"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_凌天辰",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 220,
+            "sourceName": "详细人物:凌天辰"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_凌紫嫣",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 221,
+            "sourceName": "详细人物:凌紫嫣"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_叶婷",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 222,
+            "sourceName": "详细人物:叶婷"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.修炼突破判定",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 223,
+            "sourceName": "修炼突破判定"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_舞弦琴",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 224,
+            "sourceName": "详细人物:舞弦琴"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.法则劫",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 225,
+            "sourceName": "法则劫"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.仙界宗门生成",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 226,
+            "sourceName": "仙界宗门生成"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.mvu_update",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core.mvu",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 227,
+            "sourceName": "[mvu_update]"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.变量列表",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core.mvu",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 228,
+            "sourceName": "变量列表"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.mvu_update_变量输出格式",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core.mvu",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 229,
+            "sourceName": "[mvu_update]变量输出格式"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.mvu_update_变量输出格式强调",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core.mvu",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 230,
+            "sourceName": "[mvu_update]变量输出格式强调"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.initvar_初始",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core.mvu",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 231,
+            "sourceName": "[initvar] 初始"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_星宿",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 232,
+            "sourceName": "详细人物：星宿"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_红莲",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 233,
+            "sourceName": "详细人物：红莲"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.半步超脱",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 234,
+            "sourceName": "半步超脱"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_南可熙",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 235,
+            "sourceName": "详细人物：南可熙"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_凤灵儿",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 236,
+            "sourceName": "详细人物：凤灵儿"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.详细人物_公孙清",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 237,
+            "sourceName": "详细人物：公孙清"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.势力详细_星道宗",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 238,
+            "sourceName": "势力详细：星道宗"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.炼丹体系",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 239,
+            "sourceName": "炼丹体系"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.势力详细_大雷音寺",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 240,
+            "sourceName": "势力详细:大雷音寺"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.炼器体系",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 241,
+            "sourceName": "炼器体系"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.势力详情_五色孔雀族",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 242,
+            "sourceName": "势力详情:五色孔雀族"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.地点详情_西漠佛国",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 243,
+            "sourceName": "地点详情:西漠佛国"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.势力详情_柳蛇族",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 244,
+            "sourceName": "势力详情:柳蛇族"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.势力详情_湮丹宗",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 245,
+            "sourceName": "势力详情:湮丹宗"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.势力详情_灵墟宗",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 246,
+            "sourceName": "势力详情:灵墟宗"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.势力详情_青玉宗",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 247,
+            "sourceName": "势力详情:青玉宗"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.势力详情_符韵门",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 248,
+            "sourceName": "势力详情:符韵门"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.势力详情_阵天宗",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 249,
+            "sourceName": "势力详情:阵天宗"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.势力详情_斩仙盟",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 250,
+            "sourceName": "势力详情：斩仙盟"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_乔梦玉",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 251,
+            "sourceName": "人物详情：乔梦玉"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_元容",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 252,
+            "sourceName": "人物详情：元容"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_玄璃",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 253,
+            "sourceName": "人物详情：玄璃"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_阳宇",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 254,
+            "sourceName": "人物详情：阳宇"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_林寒绾",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 255,
+            "sourceName": "人物详情：林寒绾"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_朱离",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 256,
+            "sourceName": "人物详情：朱离"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_侯景",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 257,
+            "sourceName": "人物详情：侯景"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.长孙镜华",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 258,
+            "sourceName": "长孙镜华"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_柳青螭",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 259,
+            "sourceName": "人物详情：柳青螭"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_希夷",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 260,
+            "sourceName": "人物详情：希夷"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_辟易川",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 261,
+            "sourceName": "人物详情：辟易川"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_欧阳灵",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 262,
+            "sourceName": "人物详情：欧阳灵"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_黑姬结灯",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 263,
+            "sourceName": "人物详情：黑姬结灯"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_李未晞",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 264,
+            "sourceName": "人物详情：李未晞"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_阴丽华",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 265,
+            "sourceName": "人物详情：阴丽华"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_九歌",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 266,
+            "sourceName": "人物详情：九歌"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_晏青",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 267,
+            "sourceName": "人物详情：晏青"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_小d",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 268,
+            "sourceName": "人物详情：小D"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_白祈昼",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 269,
+            "sourceName": "人物详情：白祈昼"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.regex.xml状态栏",
+      "kind": "regex",
+      "componentId": "daoyuan.regex.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "9abdff6f-f537-467f-9df3-74fd64881057",
+            "sourceName": "XML状态栏"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.regex.mvu_statusbar",
+      "kind": "regex",
+      "componentId": "daoyuan.regex.core.mvu.statusbar",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "76f03612-aaff-4a5d-ae90-62ad664c90d1",
+            "sourceName": "MVU状态栏"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v50",
+            "v51"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "a42af99e-c5bf-4cef-a098-46255a7dcaf1",
+            "sourceName": "MVU状态栏"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "42f2dc7e-7433-420e-a2c1-b66c4de0f3bb",
+            "sourceName": "MVU状态栏"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.regex.开局创造人物2",
+      "kind": "regex",
+      "componentId": "daoyuan.regex.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "3b86a98d-6cd1-4b9f-9aca-14c486503508",
+            "sourceName": "开局创造人物2"
+          }
+        },
+        {
+          "catalogVersions": [
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "525b64bd-cb0c-4bc4-886d-fdd8d0a1c428",
+            "sourceName": "开局创造人物2"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.regex.开局创造角色",
+      "kind": "regex",
+      "componentId": "daoyuan.regex.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "03b7c8f9-80e2-4b35-acc3-55cbde64ca5b",
+            "sourceName": "开局创造角色"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.regex.不输出思考",
+      "kind": "regex",
+      "componentId": "daoyuan.regex.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "dc051ce0-419e-4a05-a39a-7a47855720b8",
+            "sourceName": "不输出思考"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.regex.仅输出最后三条状态栏",
+      "kind": "regex",
+      "componentId": "daoyuan.regex.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "f00f48c2-26aa-4064-88ba-f39926743c6f",
+            "sourceName": "仅输出最后三条状态栏"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.regex.美化_变量更新中",
+      "kind": "regex",
+      "componentId": "daoyuan.regex.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "ca6fe732-68f5-4a66-a729-27b15a38f29c",
+            "sourceName": "[美化]变量更新中"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.regex.不发送_去除变量更新",
+      "kind": "regex",
+      "componentId": "daoyuan.regex.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "74ec406d-c738-4c87-a3c2-1bb4c2e81d29",
+            "sourceName": "[不发送]去除变量更新"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.regex.美化_完整变量更新",
+      "kind": "regex",
+      "componentId": "daoyuan.regex.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v49",
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "3079bdfe-d2c2-45a8-a9a8-4c55945548db",
+            "sourceName": "[美化]完整变量更新"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.玄天界灵石体系",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 19,
+            "sourceName": "玄天界灵石体系"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.玄天界宗门体系",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 270,
+            "sourceName": "玄天界宗门体系"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_璃宫花火",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 271,
+            "sourceName": "人物详情：璃宫花火"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_紫澪",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 272,
+            "sourceName": "人物详情：紫澪"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.势力详情_万宝楼",
+      "kind": "worldbook",
+      "componentId": "daoyuan.聚宝乾坤",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 273,
+            "sourceName": "势力详情:万宝楼"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.势力详情_黑金阁",
+      "kind": "worldbook",
+      "componentId": "daoyuan.聚宝乾坤",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 274,
+            "sourceName": "势力详情:黑金阁"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.npc人物修行",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 275,
+            "sourceName": "NPC人物修行"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.character.金玉满",
+      "kind": "character",
+      "componentId": "daoyuan.聚宝乾坤",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 276,
+            "sourceName": "人物详情:金玉满"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.character.小翠",
+      "kind": "character",
+      "componentId": "daoyuan.聚宝乾坤",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 277,
+            "sourceName": "人物详情:小翠"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.character.万金柝",
+      "kind": "character",
+      "componentId": "daoyuan.聚宝乾坤",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 278,
+            "sourceName": "人物详情:万金柝"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.character.万璇玑",
+      "kind": "character",
+      "componentId": "daoyuan.聚宝乾坤",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 279,
+            "sourceName": "人物详情:万璇玑"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_叶焚渊",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 280,
+            "sourceName": "人物详情:叶焚渊"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_显宝",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 281,
+            "sourceName": "人物详情:显宝"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_海伊",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 282,
+            "sourceName": "人物详情:海伊"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_柳舞蝶",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 283,
+            "sourceName": "人物详情:柳舞蝶"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_白疏影",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v50",
+            "v51",
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 284,
+            "sourceName": "人物详情：白疏影"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.丹器体系",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 239,
+            "sourceName": "丹器体系"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_魏喑",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 241,
+            "sourceName": "人物详情：魏喑"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.玄天界动态人物相遇",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 285,
+            "sourceName": "玄天界动态人物相遇"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.仙界动态人物相遇",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 286,
+            "sourceName": "仙界动态人物相遇"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_李溯",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 287,
+            "sourceName": "人物详情：李溯"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.character.百铃",
+      "kind": "character",
+      "componentId": "daoyuan.聚宝乾坤",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 288,
+            "sourceName": "人物详情：百铃"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_樊月汐",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 289,
+            "sourceName": "人物详情：樊月汐"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_卡斯蒂利亚_哈布斯堡",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 290,
+            "sourceName": "人物详情：卡斯蒂利亚_哈布斯堡"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_君姝",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 291,
+            "sourceName": "人物详情：君姝"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_代安池",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 292,
+            "sourceName": "人物详情：代安池"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.character.桃幽",
+      "kind": "character",
+      "componentId": "daoyuan.桃花灼灼",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 293,
+            "sourceName": "人物详情：桃幽"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.character.颜小落",
+      "kind": "character",
+      "componentId": "daoyuan.桃花灼灼",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 294,
+            "sourceName": "人物详情：颜小落"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.character.桃夭诺",
+      "kind": "character",
+      "componentId": "daoyuan.桃花灼灼",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 295,
+            "sourceName": "人物详情：桃夭诺"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_苏慕渊",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 296,
+            "sourceName": "人物详情：苏慕渊"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_姬觅弥",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 297,
+            "sourceName": "人物详情：姬觅弥"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_燕重微",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 298,
+            "sourceName": "人物详情：燕重微"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_林素铃",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 299,
+            "sourceName": "人物详情：林素铃"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_李铭",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 300,
+            "sourceName": "人物详情：李铭"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_苏清漪",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 301,
+            "sourceName": "人物详情：苏清漪"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.势力详情_桃花宗",
+      "kind": "worldbook",
+      "componentId": "daoyuan.桃花灼灼",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 302,
+            "sourceName": "势力详情：桃花宗"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_姜梦",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 303,
+            "sourceName": "人物详情：姜梦"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_云初未来",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 304,
+            "sourceName": "人物详情：云初未来"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_白倾颜",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 305,
+            "sourceName": "人物详情：白倾颜"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.worldbook.人物详情_顾清清",
+      "kind": "worldbook",
+      "componentId": "daoyuan.worldbook.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "worldbook",
+            "sourceId": 306,
+            "sourceName": "人物详情：顾清清"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.regex.玄天界低阶随机npc注入",
+      "kind": "regex",
+      "componentId": "daoyuan.regex.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "50421786-fbde-475d-aa43-6ed546d1bbbc",
+            "sourceName": "玄天界低阶随机NPC注入"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.regex.玄天界高阶随机npc注入",
+      "kind": "regex",
+      "componentId": "daoyuan.regex.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "8de4aaf2-cd8f-4f19-81ad-d793f1a4d1b1",
+            "sourceName": "玄天界高阶随机NPC注入"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.regex.仙界低阶随机npc注入",
+      "kind": "regex",
+      "componentId": "daoyuan.regex.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "8e7cc4c4-4c14-45ad-bfef-bc47ef61dc98",
+            "sourceName": "仙界低阶随机NPC注入"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.regex.仙界高阶随机npc注入",
+      "kind": "regex",
+      "componentId": "daoyuan.regex.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "011a1e59-caf6-4edd-83c1-ca651f2789da",
+            "sourceName": "仙界高阶随机NPC注入"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.regex.玄天界绝色榜人物注入1",
+      "kind": "regex",
+      "componentId": "daoyuan.regex.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "b451ab2e-dc68-4f61-a4ea-6ffac2fac39b",
+            "sourceName": "玄天界绝色榜人物注入1"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.regex.玄天界绝色榜人物注入2",
+      "kind": "regex",
+      "componentId": "daoyuan.regex.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "02a5a645-a664-4107-9cfb-2b5bad52dab9",
+            "sourceName": "玄天界绝色榜人物注入2"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.regex.仙界绝色榜人物注入1",
+      "kind": "regex",
+      "componentId": "daoyuan.regex.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "adacad05-93c7-4cfa-b54e-33d384825a54",
+            "sourceName": "仙界绝色榜人物注入1"
+          }
+        }
+      ]
+    },
+    {
+      "entryId": "daoyuan.regex.仙界绝色榜人物注入2",
+      "kind": "regex",
+      "componentId": "daoyuan.regex.core",
+      "bindings": [
+        {
+          "catalogVersions": [
+            "v52"
+          ],
+          "sourceLocator": {
+            "sourceType": "regex",
+            "sourceId": "c4a0fb64-9a1d-414e-b856-d8e09cae7385",
+            "sourceName": "仙界绝色榜人物注入2"
+          }
+        }
+      ]
+    }
+  ]
+}

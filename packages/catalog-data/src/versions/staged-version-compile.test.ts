@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
+import { describe, expect, it } from 'vitest';
 
 const PROJECT_ROOT = path.resolve(import.meta.dirname, '../../../..');
 const WIKI_ROOT = path.join(PROJECT_ROOT, 'apps/wiki');
@@ -26,8 +27,6 @@ const GENERATED_DATASET_MAPS = [
 ] as const;
 
 describe('staged Catalog version compile contract', () => {
-  jest.setTimeout(30_000);
-
   it('keeps the existing app compiling when Registry gains an unpublished version', () => {
     const overrides = new Map<string, string>([
       [REGISTRY_PATH, stageRegistry(read(REGISTRY_PATH))],
@@ -51,7 +50,7 @@ describe('staged Catalog version compile contract', () => {
 
     const diagnostics = compileAppWithOverrides(overrides);
     expect(formatDiagnostics(diagnostics)).toEqual([]);
-  });
+  }, 30_000);
 });
 
 function read(pathname: string): string {
@@ -68,6 +67,7 @@ function stageRegistry(source: string): string {
     '  {',
     "    key: 'v53',",
     "    label: '5.3',",
+    "    coreVersion: '5.3.0',",
     "    sourceFile: 'source.json',",
     '    capabilities: { portraitVariants: true },',
     '  },',

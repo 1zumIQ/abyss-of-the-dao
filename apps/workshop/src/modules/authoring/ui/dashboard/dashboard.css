@@ -1,0 +1,256 @@
+/* Dialog 基础样式由 @daoyuan/ui 提供,此处仅引入,不覆盖。 */
+@import "@daoyuan/ui/dialog.css";
+
+/* ==========================================================================
+   作者创作中心(Vercel 风格行式列表)
+   只放 dashboard 专属结构样式;面板、统计卡、步骤点、菜单等直接用
+   primitives.css 的共享原语。
+   ========================================================================== */
+
+/* ---- 行内列布局 ---- */
+.c-dashboard-row__main {
+  display: grid;
+  min-width: min(100%, 13rem);
+  flex: 1 1 16rem;
+  gap: var(--space-1);
+}
+
+.c-dashboard-row__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-dashboard-row__name {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.c-dashboard-row__id {
+  max-width: 100%;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-dashboard-row__pipeline {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.c-dashboard-row__meta {
+  display: grid;
+  flex: 0 0 auto;
+  gap: 0.125rem;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.c-dashboard-row__actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+
+/* 驳回行的摘要区占满整行,因此行容器始终允许换行。 */
+.c-dashboard-row--rejected {
+  flex-wrap: wrap;
+}
+
+/* ---- 驳回摘要 ---- */
+.c-dashboard-rejection {
+  display: grid;
+  flex: 1 1 100%;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 0.0625rem solid color-mix(in srgb, var(--error) 32%, transparent);
+  border-radius: var(--radius-md);
+  background: var(--error-soft);
+}
+
+.c-dashboard-rejection__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.c-dashboard-rejection__meta {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.c-dashboard-rejection__reason {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+/* ---- 用量面板 ---- */
+.c-dashboard-quota__meters {
+  display: grid;
+  gap: var(--space-4);
+}
+
+@media (min-width: 40rem) {
+  .c-dashboard-quota__meters {
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-6);
+  }
+}
+
+/* ---- 工具条 ---- */
+.c-dashboard-search {
+  flex: 1 1 14rem;
+  max-width: 22rem;
+}
+
+/* ---- 溢出菜单触发器(文字按钮,不引图标库) ---- */
+.c-dashboard-menu-trigger {
+  display: inline-grid;
+  width: 2rem;
+  aspect-ratio: 1;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0.0625rem solid transparent;
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: var(--text-md);
+  line-height: 1;
+  letter-spacing: 0.1em;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+}
+
+.c-dashboard-menu-trigger:hover,
+.c-menu[open] > .c-dashboard-menu-trigger {
+  border-color: var(--button-border);
+  color: var(--text);
+  background: var(--panel-raised);
+}
+
+/* ---- 操作反馈文案 ---- */
+.c-dashboard-message {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.c-dashboard-message--error {
+  color: var(--error);
+}
+
+/* ---- 删除确认对话框 ---- */
+.c-dashboard-dialog__description {
+  margin: var(--space-3) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+}
+
+.c-dashboard-dialog__id {
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+}
+
+.c-dashboard-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+}
+
+/* ---- 骨架屏(loading.tsx) ---- */
+.c-dashboard-skel {
+  display: grid;
+  width: min(var(--workshop-max), calc(100% - 2 * var(--workshop-gutter)));
+  margin-inline: auto;
+  gap: var(--space-6);
+  padding-block: clamp(var(--space-6), 4vw, var(--space-10)) var(--space-8);
+}
+
+.c-dashboard-skel__head {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.c-dashboard-skel__title {
+  width: min(14rem, 55%);
+  height: 1.75rem;
+}
+
+.c-dashboard-skel__desc {
+  width: min(28rem, 82%);
+  height: 1rem;
+}
+
+.c-dashboard-skel__stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--space-3);
+}
+
+.c-dashboard-skel__stat {
+  height: 4.5rem;
+}
+
+.c-dashboard-skel__panel {
+  height: 7.5rem;
+}
+
+.c-dashboard-skel__rows {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.c-dashboard-skel__row {
+  height: 4.75rem;
+}
+
+/* ---- 创建流程(与创作中心共用页面骨架) ---- */
+.c-create-page {
+  width: min(var(--workshop-reading), calc(100% - 2 * var(--workshop-gutter)));
+  margin-inline: auto;
+  padding-block-end: var(--space-8);
+}
+
+/* ---- 移动端(<40rem):触控目标不低于 2.75rem ---- */
+@media (max-width: 40rem) {
+  .c-dashboard-row__meta {
+    text-align: start;
+  }
+
+  .c-dashboard-row__actions {
+    width: 100%;
+  }
+
+  .c-dashboard-row__actions [data-slot="button"] {
+    min-height: 2.75rem;
+    flex: 1 1 auto;
+  }
+
+  .c-dashboard-menu-trigger {
+    width: 2.75rem;
+  }
+
+  .c-dashboard-row .c-menu__item {
+    min-height: 2.75rem;
+  }
+
+  .c-dashboard-search {
+    max-width: none;
+  }
+}

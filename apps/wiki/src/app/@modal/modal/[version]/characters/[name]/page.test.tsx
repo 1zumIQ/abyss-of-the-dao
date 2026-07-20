@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { generateStaticParams } from './page';
 
 describe('single-layer gallery character modal route', () => {

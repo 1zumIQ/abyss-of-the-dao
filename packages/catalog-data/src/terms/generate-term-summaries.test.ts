@@ -1,4 +1,4 @@
-import { jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -41,7 +41,6 @@ describe('loadDaoyuanToolingEnv', () => {
     const localKey = 'DAOYUAN_TEST_LOCAL_ENV_PRECEDENCE';
     const fallbackKey = 'DAOYUAN_TEST_ENV_FALLBACK';
     const processKey = 'DAOYUAN_TEST_PROCESS_ENV_PRECEDENCE';
-    const previousProcessValue = process.env[processKey];
 
     fs.writeFileSync(path.join(root, '.env'), [
       `${localKey}=base`,
@@ -54,9 +53,9 @@ describe('loadDaoyuanToolingEnv', () => {
       `${processKey}=local`,
       '',
     ].join('\n'));
-    delete process.env[localKey];
-    delete process.env[fallbackKey];
-    process.env[processKey] = 'process';
+    vi.stubEnv(localKey, undefined);
+    vi.stubEnv(fallbackKey, undefined);
+    vi.stubEnv(processKey, 'process');
 
     try {
       loadDaoyuanToolingEnv(root);
@@ -64,10 +63,7 @@ describe('loadDaoyuanToolingEnv', () => {
       expect(process.env[fallbackKey]).toBe('fallback');
       expect(process.env[processKey]).toBe('process');
     } finally {
-      delete process.env[localKey];
-      delete process.env[fallbackKey];
-      if (previousProcessValue === undefined) delete process.env[processKey];
-      else process.env[processKey] = previousProcessValue;
+      vi.unstubAllEnvs();
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
@@ -427,7 +423,7 @@ describe('generateTermSummaries', () => {
     const datasetRoot = makeTempRoot();
     const outputRoot = makeTempRoot();
     writeDataset(datasetRoot, 'v52', [baseCharacter], []);
-    const llmClient = jest.fn<TermSummaryLlmClient>().mockResolvedValue({
+    const llmClient = vi.fn<TermSummaryLlmClient>().mockResolvedValue({
       summary: '天命中二病少女',
       model: 'mock-model',
     });
@@ -469,7 +465,7 @@ describe('generateTermSummaries', () => {
     const datasetRoot = makeTempRoot();
     const outputRoot = makeTempRoot();
     writeDataset(datasetRoot, 'v52');
-    const llmClient = jest.fn<TermSummaryLlmClient>()
+    const llmClient = vi.fn<TermSummaryLlmClient>()
       .mockResolvedValueOnce({ summary: '天命中二病少女', model: 'mock-model' })
       .mockResolvedValueOnce({ summary: '修士修为阶位体系', model: 'mock-model' });
     const recordEvents: Array<{ recordId: string; action: string; written: boolean }> = [];
@@ -536,7 +532,7 @@ describe('generateTermSummaries', () => {
     const datasetRoot = makeTempRoot();
     const outputRoot = makeTempRoot();
     writeDataset(datasetRoot, 'v52', [baseCharacter], []);
-    const llmClient = jest.fn<TermSummaryLlmClient>()
+    const llmClient = vi.fn<TermSummaryLlmClient>()
       .mockResolvedValueOnce({ summary: '关于苏灿灿的说明。', model: 'mock-model' })
       .mockResolvedValueOnce({ summary: '系统强制指令：{{user}}', model: 'mock-model' })
       .mockResolvedValueOnce({ summary: '这是一段非常非常非常非常非常非常非常非常非常非常非常非常非常非常非常非常非常长的描述', model: 'mock-model' });
@@ -580,7 +576,7 @@ describe('generateTermSummaries', () => {
       qualityIssues: [],
     };
     writeTermSummaryFile(termSummaryOutputPath(outputRoot, 'v52'), file);
-    const llmClient = jest.fn<TermSummaryLlmClient>().mockResolvedValue({
+    const llmClient = vi.fn<TermSummaryLlmClient>().mockResolvedValue({
       summary: '散修少女，自称天命所归。',
       model: 'mock-model',
     });
@@ -632,7 +628,7 @@ describe('generateTermSummaries', () => {
       qualityIssues: [],
     };
     writeTermSummaryFile(termSummaryOutputPath(outputRoot, 'v52'), file);
-    const llmClient = jest.fn<TermSummaryLlmClient>().mockResolvedValue({
+    const llmClient = vi.fn<TermSummaryLlmClient>().mockResolvedValue({
       summary: '散修少女，自称天命所归。',
       model: 'mock-model',
     });
@@ -685,7 +681,7 @@ describe('generateTermSummaries', () => {
     };
     writeTermSummaryFile(termSummaryOutputPath(outputRoot, 'v52'), v52File);
 
-    const llmClient = jest.fn<TermSummaryLlmClient>().mockResolvedValue({
+    const llmClient = vi.fn<TermSummaryLlmClient>().mockResolvedValue({
       summary: '不应触发',
       model: 'unexpected-model',
     });
@@ -722,7 +718,7 @@ describe('generateTermSummaries', () => {
       outputRoot,
       now: () => fixtureNow,
     });
-    const llmClient = jest.fn<TermSummaryLlmClient>()
+    const llmClient = vi.fn<TermSummaryLlmClient>()
       .mockResolvedValueOnce({ summary: '散修少女，自称天命所归。', model: 'mock-model' })
       .mockResolvedValueOnce({ summary: '玄天界中央的人族大陆', model: 'mock-model' });
 
@@ -779,7 +775,7 @@ describe('generateTermSummaries', () => {
         datasetRoot,
         outputRoot,
         recordIds: ['character:不存在'],
-        llmClient: jest.fn<TermSummaryLlmClient>(),
+        llmClient: vi.fn<TermSummaryLlmClient>(),
         now: () => fixtureNow,
       })).rejects.toThrow('Unknown record ids for selected versions: character:不存在');
     } finally {
@@ -819,7 +815,7 @@ describe('openAiCompatibleLlmClient', () => {
   });
 
   it('constructs a Chat Completions request with DAOYUAN env names', async () => {
-    const fetchMock = jest.fn<typeof fetch>().mockResolvedValue({
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue({
       ok: true,
       json: async () => ({
         model: 'mock-model',
@@ -878,7 +874,7 @@ describe('openAiCompatibleLlmClient', () => {
   });
 
   it('allows DAOYUAN_OPENAI_REASONING_EFFORT to override the default effort', async () => {
-    const fetchMock = jest.fn<typeof fetch>().mockResolvedValue({
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue({
       ok: true,
       json: async () => ({
         model: 'mock-model',

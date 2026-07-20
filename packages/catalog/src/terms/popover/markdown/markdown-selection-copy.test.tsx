@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MarkdownSection } from './MarkdownSection';
 
 function markdownSection(): HTMLElement {
@@ -48,7 +49,7 @@ function copyFromMarkdownSection() {
   const event = new Event('copy', { bubbles: true, cancelable: true });
   Object.defineProperty(event, 'clipboardData', {
     value: {
-      setData: jest.fn((type: string, value: string) => {
+      setData: vi.fn((type: string, value: string) => {
         clipboard.set(type, value);
       }),
     },

@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach, afterEach, jest } from '@jest/globals';
+import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import {
   DEFAULT_AUTO_INSTALL_SCAN_RULES,
   type ScanRules,
@@ -132,8 +132,12 @@ function rectWithSize(left: number, top: number, width: number, height: number):
   } as DOMRect;
 }
 
+function stubFetch(fetchMock: typeof fetch): void {
+  vi.stubGlobal('fetch', fetchMock);
+}
+
 function stubIframeWindow(iframe: HTMLIFrameElement): Window {
-  const fakeWindow = { postMessage: jest.fn() } as unknown as Window;
+  const fakeWindow = { postMessage: vi.fn() } as unknown as Window;
   Object.defineProperty(iframe, 'contentWindow', {
     configurable: true,
     value: fakeWindow,
@@ -143,7 +147,7 @@ function stubIframeWindow(iframe: HTMLIFrameElement): Window {
 
 function stubContentWindowForCreatedFrames(): { iframeWindow: Window; restore: () => void } {
   const descriptor = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'contentWindow');
-  const fakeWindow = { postMessage: jest.fn() } as unknown as Window;
+  const fakeWindow = { postMessage: vi.fn() } as unknown as Window;
   Object.defineProperty(HTMLIFrameElement.prototype, 'contentWindow', {
     configurable: true,
     get: () => fakeWindow,
@@ -218,18 +222,20 @@ async function installAndOpenModal(): Promise<{
 
 describe('DaoYuanTermWidget browser API', () => {
   beforeEach(async () => {
-    jest.resetModules();
+    vi.resetModules();
     document.body.innerHTML = '<main><div class="mes_text">林雪出现</div></main>';
-    global.fetch = jest.fn(async () => new Response(JSON.stringify(termIndex), {
+    stubFetch(vi.fn(async () => new Response(JSON.stringify(termIndex), {
       headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch;
+    })) as typeof fetch);
     await import('./runtime');
   });
 
   afterEach(() => {
-    delete (global as { fetch?: typeof fetch }).fetch;
     window.DaoYuanTermWidget?.uninstall();
-    jest.restoreAllMocks();
+    document.body.replaceChildren();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('installs, loads the index, and highlights configured message nodes', async () => {
@@ -249,12 +255,12 @@ describe('DaoYuanTermWidget browser API', () => {
   });
 
   it('rejects unknown future term index schemas before mutating the host DOM', async () => {
-    global.fetch = jest.fn(async () => new Response(JSON.stringify({
+    stubFetch(vi.fn(async () => new Response(JSON.stringify({
       schemaVersion: 4,
       data: termIndex,
     }), {
       headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch;
+    })) as typeof fetch);
 
     await expect(window.DaoYuanTermWidget.install({
       root: document.body,
@@ -308,9 +314,9 @@ describe('DaoYuanTermWidget browser API', () => {
         priority: 20,
       },
     ]);
-    global.fetch = jest.fn(async () => new Response(JSON.stringify(mixedIndex), {
+    stubFetch(vi.fn(async () => new Response(JSON.stringify(mixedIndex), {
       headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch;
+    })) as typeof fetch);
 
     await window.DaoYuanTermWidget.install({
       root: document.body,
@@ -342,9 +348,9 @@ describe('DaoYuanTermWidget browser API', () => {
         priority: 20,
       },
     ]);
-    global.fetch = jest.fn(async () => new Response(JSON.stringify(mixedIndex), {
+    stubFetch(vi.fn(async () => new Response(JSON.stringify(mixedIndex), {
       headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch;
+    })) as typeof fetch);
 
     await window.DaoYuanTermWidget.install({
       root: document.body,
@@ -449,17 +455,17 @@ describe('DaoYuanTermWidget browser API', () => {
       </main>
     `;
     const timeoutController = new AbortController();
-    const timeoutSpy = jest
+    const timeoutSpy = vi
       .spyOn(AbortSignal, 'timeout')
       .mockReturnValue(timeoutController.signal);
-    global.fetch = jest.fn((_input: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+    stubFetch(vi.fn((_input: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
       const signal = init?.signal;
       if (!signal) {
         reject(new Error('Expected the term index request to include an AbortSignal.'));
         return;
       }
       signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-    })) as typeof fetch;
+    })) as typeof fetch);
 
     const stalledInstall = widgetApi().autoInstall({
       root: document.body,
@@ -470,9 +476,9 @@ describe('DaoYuanTermWidget browser API', () => {
     timeoutController.abort(new DOMException('The operation timed out.', 'TimeoutError'));
     await expect(stalledInstall).resolves.toBeUndefined();
 
-    global.fetch = jest.fn(async () => new Response(JSON.stringify(termIndex), {
+    stubFetch(vi.fn(async () => new Response(JSON.stringify(termIndex), {
       headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch;
+    })) as typeof fetch);
 
     const retriedInstall = await widgetApi().autoInstall({
       root: document.body,
@@ -493,7 +499,7 @@ describe('DaoYuanTermWidget browser API', () => {
     `;
     const subscriptions: Array<{
       event: string;
-      stop: ReturnType<typeof jest.fn>;
+      stop: ReturnType<typeof vi.fn>;
     }> = [];
     const tavernBridge = {
       tavern_events: {
@@ -507,8 +513,8 @@ describe('DaoYuanTermWidget browser API', () => {
         MESSAGE_SWIPED: 'message_swiped',
         MORE_MESSAGES_LOADED: 'more_messages_loaded',
       },
-      eventOn: jest.fn((event: string) => {
-        const stop = jest.fn();
+      eventOn: vi.fn((event: string) => {
+        const stop = vi.fn();
         subscriptions.push({ event, stop });
         return { stop };
       }),
@@ -594,7 +600,7 @@ describe('DaoYuanTermWidget browser API', () => {
       </main>
     `;
     const tavernBridge = {
-      getChatMessages: jest.fn(() => []),
+      getChatMessages: vi.fn(() => []),
     };
 
     const instance = await widgetApi().autoInstall({
@@ -609,7 +615,7 @@ describe('DaoYuanTermWidget browser API', () => {
 
     // Restore DOM-assistant path by removing the bridge override via refresh after
     // bridge starts returning unknown (non-array) so DOM eligibility can apply.
-    tavernBridge.getChatMessages = jest.fn(() => {
+    tavernBridge.getChatMessages = vi.fn(() => {
       throw new Error('bridge unavailable');
     });
     instance?.refresh();
@@ -664,21 +670,21 @@ describe('DaoYuanTermWidget browser API', () => {
         MESSAGE_SWIPED: 'message_swiped',
         MORE_MESSAGES_LOADED: 'more_messages_loaded',
       },
-      eventOn: jest.fn((event: string, listener: (...args: unknown[]) => void) => {
+      eventOn: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
         listeners.set(event, listener);
-        return { stop: jest.fn() };
+        return { stop: vi.fn() };
       }),
-      retrieveDisplayedMessage: jest.fn((messageId: number) => ({
+      retrieveDisplayedMessage: vi.fn((messageId: number) => ({
         length: 1,
         get: () => document.querySelector(`#message-${messageId} .mes_text`),
       })),
-      getChatMessages: jest.fn((messageId: number) => (
+      getChatMessages: vi.fn((messageId: number) => (
         messageId === 1 ? [{ message_id: 1, role: 'assistant', is_hidden: false }] : []
       )),
     };
-    (globalThis as { SillyTavern?: unknown }).SillyTavern = {
+    vi.stubGlobal('SillyTavern', {
       getContext: () => ({ streamingProcessor: { messageId: 1 } }),
-    };
+    });
 
     try {
       await window.DaoYuanTermWidget.install({
@@ -708,7 +714,7 @@ describe('DaoYuanTermWidget browser API', () => {
       expect(iframe?.getAttribute('sandbox')).not.toMatch(/allow-top-navigation/);
       expect(iframe?.getAttribute('tabindex')).toBe('-1');
     } finally {
-      delete (globalThis as { SillyTavern?: unknown }).SillyTavern;
+      vi.unstubAllGlobals();
     }
   });
 
@@ -788,9 +794,9 @@ describe('DaoYuanTermWidget browser API', () => {
         priority: 20,
       },
     ]);
-    global.fetch = jest.fn(async () => new Response(JSON.stringify(dualIndex), {
+    stubFetch(vi.fn(async () => new Response(JSON.stringify(dualIndex), {
       headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch;
+    })) as typeof fetch);
     document.body.innerHTML = '<main><div class="mes_text">林雪与无嵌</div></main>';
 
     await window.DaoYuanTermWidget.install({
@@ -849,9 +855,9 @@ describe('DaoYuanTermWidget browser API', () => {
         priority: 20,
       },
     ]);
-    global.fetch = jest.fn(async () => new Response(JSON.stringify(dualIndex), {
+    stubFetch(vi.fn(async () => new Response(JSON.stringify(dualIndex), {
       headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch;
+    })) as typeof fetch);
     document.body.innerHTML = '<main><div class="mes_text">林雪与无嵌</div></main>';
 
     await window.DaoYuanTermWidget.install({
@@ -895,9 +901,9 @@ describe('DaoYuanTermWidget browser API', () => {
     });
     hostileIndex.appOrigin = 'https://evil.example';
     hostileIndex.canonicalOrigin = 'https://evil.example';
-    global.fetch = jest.fn(async () => new Response(JSON.stringify(hostileIndex), {
+    stubFetch(vi.fn(async () => new Response(JSON.stringify(hostileIndex), {
       headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch;
+    })) as typeof fetch);
 
     await window.DaoYuanTermWidget.install({
       root: document.body,
@@ -920,9 +926,9 @@ describe('DaoYuanTermWidget browser API', () => {
     window.DaoYuanTermWidget.uninstall();
 
     // After full uninstall the seal is cleared; product install must still work.
-    global.fetch = jest.fn(async () => new Response(JSON.stringify(termIndex), {
+    stubFetch(vi.fn(async () => new Response(JSON.stringify(termIndex), {
       headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch;
+    })) as typeof fetch);
     document.body.innerHTML = '<main><div class="mes_text">林雪出现</div></main>';
     await window.DaoYuanTermWidget.install({
       root: document.body,
@@ -942,9 +948,9 @@ describe('DaoYuanTermWidget browser API', () => {
     // Index claims attacker as appOrigin.
     poisoned.appOrigin = 'https://evil.example';
     poisoned.canonicalOrigin = 'https://evil.example';
-    global.fetch = jest.fn(async () => new Response(JSON.stringify(poisoned), {
+    stubFetch(vi.fn(async () => new Response(JSON.stringify(poisoned), {
       headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch;
+    })) as typeof fetch);
 
     await window.DaoYuanTermWidget.install({
       root: document.body,
@@ -978,7 +984,7 @@ describe('DaoYuanTermWidget browser API', () => {
       </main>
     `;
     const listeners = new Map<string, (...args: unknown[]) => void>();
-    const stop = jest.fn();
+    const stop = vi.fn();
     const tavernBridge = {
       tavern_events: {
         CHARACTER_MESSAGE_RENDERED: 'character_message_rendered',
@@ -987,15 +993,15 @@ describe('DaoYuanTermWidget browser API', () => {
         MORE_MESSAGES_LOADED: 'more_messages_loaded',
         STREAM_TOKEN_RECEIVED: 'stream_token_received',
       },
-      eventOn: jest.fn((event: string, listener: (...args: unknown[]) => void) => {
+      eventOn: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
         listeners.set(event, listener);
         return { stop };
       }),
-      retrieveDisplayedMessage: jest.fn((messageId: number) => ({
+      retrieveDisplayedMessage: vi.fn((messageId: number) => ({
         length: 1,
         get: () => document.querySelector(`#message-${messageId} .mes_text`),
       })),
-      getChatMessages: jest.fn((messageId: number, options: { role?: string; hide_state?: string }) => (
+      getChatMessages: vi.fn((messageId: number, options: { role?: string; hide_state?: string }) => (
         options.role === 'assistant' && options.hide_state === 'unhidden' && messageId === 2
           ? [{ message_id: 2, role: 'assistant', is_hidden: false }]
           : []
@@ -1032,7 +1038,7 @@ describe('DaoYuanTermWidget browser API', () => {
       </main>
     `;
     const tavernBridge = {
-      getChatMessages: jest.fn((messageId: number, options?: { role?: string; hide_state?: string }) => {
+      getChatMessages: vi.fn((messageId: number, options?: { role?: string; hide_state?: string }) => {
         if (options?.role === 'assistant' && options.hide_state === 'unhidden') {
           return [];
         }
@@ -1080,15 +1086,15 @@ describe('DaoYuanTermWidget browser API', () => {
         MORE_MESSAGES_LOADED: 'more_messages_loaded',
         STREAM_TOKEN_RECEIVED: 'stream_token_received',
       },
-      eventOn: jest.fn((event: string, listener: (...args: unknown[]) => void) => {
+      eventOn: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
         listeners.set(event, listener);
-        return { stop: jest.fn() };
+        return { stop: vi.fn() };
       }),
-      retrieveDisplayedMessage: jest.fn((messageId: number) => ({
+      retrieveDisplayedMessage: vi.fn((messageId: number) => ({
         length: 1,
         get: () => document.querySelector(`#message-${messageId} .mes_text`),
       })),
-      getChatMessages: jest.fn((messageId: number, options: { role?: string; hide_state?: string }) => (
+      getChatMessages: vi.fn((messageId: number, options: { role?: string; hide_state?: string }) => (
         options.role === 'assistant' && options.hide_state === 'unhidden' && messageId === 2
           ? [{ message_id: 2, role: 'assistant', is_hidden: false }]
           : []
@@ -1183,7 +1189,7 @@ describe('DaoYuanTermWidget browser API', () => {
       origin: 'https://daoyuan.mayuworld.com',
     });
 
-    const queryAllSpy = jest.spyOn(document.body, 'querySelectorAll');
+    const queryAllSpy = vi.spyOn(document.body, 'querySelectorAll');
     try {
       document.querySelector('#changed')!.append(document.createTextNode('，林雪出现'));
       await flushObserverMicrotasks();
@@ -1326,9 +1332,9 @@ describe('DaoYuanTermWidget browser API', () => {
       </main>
     `;
     const indexes = [firstIndex, secondIndex];
-    global.fetch = jest.fn(async () => new Response(JSON.stringify(indexes.shift()), {
+    stubFetch(vi.fn(async () => new Response(JSON.stringify(indexes.shift()), {
       headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch;
+    })) as typeof fetch);
 
     await window.DaoYuanTermWidget.install({
       root: document.querySelector('#first')!,
@@ -1379,7 +1385,7 @@ describe('DaoYuanTermWidget browser API', () => {
 
   it('switches duplicate term alternatives before opening the selected embed', async () => {
     document.body.innerHTML = '<main><div class="mes_text">东极青木域出现</div></main>';
-    global.fetch = jest.fn(async () => new Response(JSON.stringify(termIndexWithRecords([
+    stubFetch(vi.fn(async () => new Response(JSON.stringify(termIndexWithRecords([
       {
         ...termIndex.records[0],
         id: 'character:苏琉璃',
@@ -1402,7 +1408,7 @@ describe('DaoYuanTermWidget browser API', () => {
       },
     ])), {
       headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch;
+    })) as typeof fetch);
 
     await window.DaoYuanTermWidget.install({
       root: document.body,
@@ -1442,13 +1448,13 @@ describe('DaoYuanTermWidget browser API', () => {
   });
 
   it('rebases canonical record links to the app origin from the term index', async () => {
-    global.fetch = jest.fn(async () => new Response(JSON.stringify({
+    stubFetch(vi.fn(async () => new Response(JSON.stringify({
       ...termIndex,
       assetOrigin: 'https://cdn.daoyuan.mayuworld.com',
       appOrigin: 'https://preview.daoyuan.example.com',
     }), {
       headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch;
+    })) as typeof fetch);
 
     await window.DaoYuanTermWidget.install({
       root: document.body,
@@ -1470,7 +1476,7 @@ describe('DaoYuanTermWidget browser API', () => {
   });
 
   it('does not focus the host iframe, posts parent requests, and restores focus on parent modal close', async () => {
-    const iframeFocusSpy = jest.spyOn(HTMLIFrameElement.prototype, 'focus');
+    const iframeFocusSpy = vi.spyOn(HTMLIFrameElement.prototype, 'focus');
     const { iframeWindow, restore } = stubContentWindowForCreatedFrames();
     try {
       const { term } = await installAndOpenModal();
@@ -1669,7 +1675,7 @@ describe('DaoYuanTermWidget browser API', () => {
       origin: 'https://daoyuan.mayuworld.com',
     });
 
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     try {
       const frame = document.createElement('dao-modal-frame') as HTMLElement;
       frame.setAttribute(
@@ -1678,7 +1684,7 @@ describe('DaoYuanTermWidget browser API', () => {
       );
       document.body.append(frame);
 
-      jest.advanceTimersByTime(12_000);
+      vi.advanceTimersByTime(12_000);
 
       expect(frame.getAttribute('data-frame-state')).toBe('fallback');
       expect(frame.getAttribute('data-frame-failure')).toBe('load-timeout');
@@ -1687,12 +1693,12 @@ describe('DaoYuanTermWidget browser API', () => {
         ?.click();
       expect(document.querySelector('dao-modal-frame')).toBeNull();
     } finally {
-      jest.useRealTimers();
+      vi.useRealTimers();
     }
   });
 
   it('supports a bounded per-load ready timeout for diagnostic consumers', () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     try {
       const frame = document.createElement('dao-modal-frame') as HTMLElement & {
         loadTrusted(src: string, options?: { readyTimeoutMs?: number }): boolean;
@@ -1703,14 +1709,14 @@ describe('DaoYuanTermWidget browser API', () => {
       )).toBe(true);
       document.body.append(frame);
 
-      jest.advanceTimersByTime(1_499);
+      vi.advanceTimersByTime(1_499);
       expect(frame.getAttribute('data-frame-state')).toBe('loading');
 
-      jest.advanceTimersByTime(1);
+      vi.advanceTimersByTime(1);
       expect(frame.getAttribute('data-frame-state')).toBe('fallback');
       expect(frame.getAttribute('data-frame-failure')).toBe('load-timeout');
     } finally {
-      jest.useRealTimers();
+      vi.useRealTimers();
     }
   });
 
@@ -1908,9 +1914,9 @@ describe('DaoYuanTermWidget browser API', () => {
     const unsafeIndex = termIndexWithRecord({
       embedHref: 'data:text/html,<script>alert(2)</script>',
     });
-    global.fetch = jest.fn(async () => new Response(JSON.stringify(unsafeIndex), {
+    stubFetch(vi.fn(async () => new Response(JSON.stringify(unsafeIndex), {
       headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch;
+    })) as typeof fetch);
 
     await window.DaoYuanTermWidget.install({
       root: document.body,
@@ -1947,9 +1953,9 @@ describe('DaoYuanTermWidget browser API', () => {
     const cdnThumbnailIndex = termIndexWithRecord({
       imageThumb: 'https://cdn.daoyuan.mayuworld.com/characters/images/thumbs/linxue.webp',
     });
-    global.fetch = jest.fn(async () => new Response(JSON.stringify(cdnThumbnailIndex), {
+    stubFetch(vi.fn(async () => new Response(JSON.stringify(cdnThumbnailIndex), {
       headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch;
+    })) as typeof fetch);
 
     await window.DaoYuanTermWidget.install({
       root: document.body,
@@ -1968,9 +1974,9 @@ describe('DaoYuanTermWidget browser API', () => {
     const evilThumbnailIndex = termIndexWithRecord({
       imageThumb: 'https://evil.example/thumb.png',
     });
-    global.fetch = jest.fn(async () => new Response(JSON.stringify(evilThumbnailIndex), {
+    stubFetch(vi.fn(async () => new Response(JSON.stringify(evilThumbnailIndex), {
       headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch;
+    })) as typeof fetch);
 
     await window.DaoYuanTermWidget.install({
       root: document.body,
@@ -1991,9 +1997,9 @@ describe('DaoYuanTermWidget browser API', () => {
       embedHref: 'data:text/html,<script>alert(2)</script>',
       imageThumb: 'data:image/svg+xml,<svg onload=alert(3)>',
     });
-    global.fetch = jest.fn(async () => new Response(JSON.stringify(unsafeIndex), {
+    stubFetch(vi.fn(async () => new Response(JSON.stringify(unsafeIndex), {
       headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch;
+    })) as typeof fetch);
 
     await window.DaoYuanTermWidget.install({
       root: document.body,
@@ -2016,9 +2022,9 @@ describe('DaoYuanTermWidget browser API', () => {
     const alienThumbnailIndex = termIndexWithRecord({
       imageThumb: 'https://evil.example/thumb.png',
     });
-    global.fetch = jest.fn(async () => new Response(JSON.stringify(alienThumbnailIndex), {
+    stubFetch(vi.fn(async () => new Response(JSON.stringify(alienThumbnailIndex), {
       headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch;
+    })) as typeof fetch);
 
     await window.DaoYuanTermWidget.install({
       root: document.body,
@@ -2042,7 +2048,7 @@ describe('DaoYuanTermWidget browser API', () => {
 
     const term = document.querySelector<HTMLElement>('dao-term')!;
     let left = 32;
-    term.getBoundingClientRect = jest.fn(() => rectAt(left));
+    term.getBoundingClientRect = vi.fn(() => rectAt(left));
 
     term.click();
 
@@ -2062,17 +2068,11 @@ describe('DaoYuanTermWidget browser API', () => {
       scanRules: messageBodyScanRules(),
       origin: 'https://daoyuan.mayuworld.com',
     });
-    Object.defineProperty(window, 'innerWidth', {
-      configurable: true,
-      value: 1024,
-    });
-    Object.defineProperty(window, 'innerHeight', {
-      configurable: true,
-      value: 720,
-    });
+    vi.stubGlobal('innerWidth', 1024);
+    vi.stubGlobal('innerHeight', 720);
 
     const term = document.querySelector<HTMLElement>('dao-term')!;
-    term.getBoundingClientRect = jest.fn(() => rectWithSize(160, 300, 40, 20));
+    term.getBoundingClientRect = vi.fn(() => rectWithSize(160, 300, 40, 20));
     const popover = document.createElement('dao-term-popover') as HTMLElement & {
       configure(config: {
         anchor: Element;
@@ -2091,7 +2091,7 @@ describe('DaoYuanTermWidget browser API', () => {
         };
       }): void;
     };
-    popover.getBoundingClientRect = jest.fn(() => rectWithSize(0, 0, 280, 128));
+    popover.getBoundingClientRect = vi.fn(() => rectWithSize(0, 0, 280, 128));
     document.body.append(popover);
     popover.configure({
       anchor: term,
@@ -2166,26 +2166,20 @@ describe('DaoYuanTermWidget browser API', () => {
 
 describe('DaoYuanTermWidget unsupported browser handling', () => {
   afterEach(() => {
-    delete (global as { fetch?: typeof fetch }).fetch;
     window.DaoYuanTermWidget?.uninstall();
-    jest.restoreAllMocks();
+    document.body.replaceChildren();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it('rejects install without mutating host DOM when custom elements are unavailable', async () => {
-    const originalCustomElements = window.customElements;
-    jest.resetModules();
+    vi.resetModules();
     document.body.innerHTML = '<main><div class="mes_text">林雪出现</div></main>';
-    global.fetch = jest.fn(async () => new Response(JSON.stringify(termIndex), {
+    stubFetch(vi.fn(async () => new Response(JSON.stringify(termIndex), {
       headers: { 'Content-Type': 'application/json' },
-    })) as typeof fetch;
-    Object.defineProperty(window, 'customElements', {
-      configurable: true,
-      value: undefined,
-    });
-    Object.defineProperty(global, 'customElements', {
-      configurable: true,
-      value: undefined,
-    });
+    })) as typeof fetch);
+    vi.stubGlobal('customElements', undefined);
 
     try {
       await expect(import('./runtime')).resolves.toBeDefined();
@@ -2198,14 +2192,7 @@ describe('DaoYuanTermWidget unsupported browser handling', () => {
 
       expect(document.querySelector('dao-term')).toBeNull();
     } finally {
-      Object.defineProperty(window, 'customElements', {
-        configurable: true,
-        value: originalCustomElements,
-      });
-      Object.defineProperty(global, 'customElements', {
-        configurable: true,
-        value: originalCustomElements,
-      });
+      vi.unstubAllGlobals();
     }
   });
 });

@@ -1,12 +1,13 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { act, useState } from 'react';
 import { VirtualizedCharacterGrid } from './VirtualizedCharacterGrid';
 import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
 
-const mockUseWindowVirtualizer = jest.fn();
-const mockMeasure = jest.fn();
-const mockMeasureElement = jest.fn();
+const mockUseWindowVirtualizer = vi.hoisted(() => vi.fn());
+const mockMeasure = vi.hoisted(() => vi.fn());
+const mockMeasureElement = vi.hoisted(() => vi.fn());
 
 type MockWindowVirtualizerOptions = {
   count: number;
@@ -26,7 +27,7 @@ type MockWindowVirtualizer = {
   ) => boolean;
 };
 
-jest.mock('@tanstack/react-virtual', () => ({
+vi.mock('@tanstack/react-virtual', () => ({
   useWindowVirtualizer: (options: MockWindowVirtualizerOptions) => (
     mockUseWindowVirtualizer(options)
   ),
@@ -58,12 +59,12 @@ function makeCharacters(count: number): GalleryCharacter[] {
 function installLayoutMocks(initialGridWidth = 1248) {
   let gridWidth = initialGridWidth;
 
-  jest.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
     callback(0);
     return 1;
   });
-  jest.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
-  jest.spyOn(window, 'getComputedStyle').mockImplementation((element) => ({
+  vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
+  vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => ({
     getPropertyValue: (property: string) => {
       if (element instanceof HTMLElement && element.classList.contains('c-character-virtual-grid')) {
         if (property === '--character-grid-card-min') return '11.125rem';
@@ -76,7 +77,7 @@ function installLayoutMocks(initialGridWidth = 1248) {
       return '';
     },
   } as CSSStyleDeclaration));
-  jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function getBoundingClientRect(this: HTMLElement) {
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function getBoundingClientRect(this: HTMLElement) {
     if (this.classList.contains('c-character-virtual-grid')) {
       return {
         x: 0,
@@ -145,7 +146,7 @@ describe('VirtualizedCharacterGrid', () => {
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it('server-renders one responsive skeleton row before columns are measured', () => {
@@ -167,7 +168,7 @@ describe('VirtualizedCharacterGrid', () => {
 
   it('reports measured column changes without publishing the unmeasured fallback', async () => {
     const layout = installLayoutMocks();
-    const onColumnCountChange = jest.fn();
+    const onColumnCountChange = vi.fn();
 
     render(
       <VirtualizedCharacterGrid
@@ -465,7 +466,7 @@ describe('VirtualizedCharacterGrid', () => {
     mockUseWindowVirtualizer.mockClear();
     mockMeasure.mockClear();
     mockMeasureElement.mockClear();
-    const onColumnCountChange = jest.fn();
+    const onColumnCountChange = vi.fn();
 
     render(
       <VirtualizedCharacterGrid

@@ -2,11 +2,11 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "tsBuildInfoFile": "../../node_modules/.tmp/wiki-tsconfig.test.tsbuildinfo",
-    "types": ["node", "jest", "@testing-library/jest-dom"]
+    "types": ["node", "@testing-library/jest-dom/vitest"]
   },
   "include": [
     "next-env.d.ts",
-    "jest.setup.ts",
+    "vitest.config.ts",
     "src/**/*.d.ts",
     "src/**/*.test.ts",
     "src/**/*.test.tsx",

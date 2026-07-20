@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/catalog/applause/domain';
 import { APPLAUSE_SCHEMA_VERSION } from '@daoyuan/catalog/applause/protocol';
 import { parseApplausePostRequest, parseApplauseQuotaRequest } from './request';

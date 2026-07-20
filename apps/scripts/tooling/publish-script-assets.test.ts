@@ -1,4 +1,4 @@
-import { jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -159,7 +159,7 @@ describe('publishScriptAssets', () => {
   it('uploads a complete release package before updating channel latest and purging latest', async () => {
     const outputRoot = makePackageRoot();
     const uploads: Array<{ key: string; cacheControl: string; contentType: string; bytes: string }> = [];
-    const purge = jest.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    const purge = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
 
     try {
       await publishScriptAssets({
@@ -229,7 +229,7 @@ describe('publishScriptAssets', () => {
 
   it('rejects an unknown local manifest version before uploading any object', async () => {
     const outputRoot = makePackageRoot();
-    const uploadObject = jest.fn(async () => undefined);
+    const uploadObject = vi.fn(async () => undefined);
     fs.writeFileSync(
       path.join(outputRoot, 'public', 'scripts', 'prod', 'latest', 'manifest.json'),
       JSON.stringify({ schemaVersion: 99, data: {} }),
@@ -255,7 +255,7 @@ describe('publishScriptAssets', () => {
   it('updates only the preview channel and can skip purge', async () => {
     const outputRoot = makePackageRoot('preview');
     const uploads: Array<{ key: string; cacheControl: string }> = [];
-    const purge = jest.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    const purge = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
 
     try {
       await publishScriptAssets({
@@ -333,8 +333,8 @@ describe('publishScriptAssets', () => {
 
   it('logs a dry-run plan without uploading or purging', async () => {
     const outputRoot = makePackageRoot();
-    const upload = jest.fn<() => Promise<void>>().mockResolvedValue(undefined);
-    const purge = jest.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    const upload = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    const purge = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
     const logs: string[] = [];
 
     try {
@@ -419,7 +419,7 @@ describe('publishScriptAssets', () => {
       ['scripts/prod/releases/20260707153022-a1b2c3d/term-index/v52.json', Buffer.from(JSON.stringify(legacyTermIndexV1()))],
     ]);
     const uploads: Array<{ key: string; bytes: string; cacheControl: string }> = [];
-    const purge = jest.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    const purge = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
 
     await publishScriptAssets({
       channel: 'prod',

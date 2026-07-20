@@ -1,0 +1,197 @@
+import 'server-only';
+
+import { asc } from 'drizzle-orm';
+
+import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import {
+  workshopPackageReleaseAssets,
+  workshopPackageReleaseEntries,
+  workshopPackageReleaseRelations,
+  workshopPackageReleases,
+  workshopPackages,
+} from '@/platform/database/schema';
+
+import {
+  projectTrustedPackage,
+  WorkshopTrustedPackageCatalogIntegrityError,
+  type WorkshopCatalogPackageRecord,
+  type WorkshopCatalogReleaseRecord,
+  type WorkshopTrustedPackageCatalogReadPort,
+} from './trusted-package-catalog';
+
+/**
+ * Resolver snapshots are intentionally finite. Crossing a limit fails closed
+ * instead of turning one request into an unbounded catalog materialization.
+ */
+export const WORKSHOP_TRUSTED_CATALOG_LIMITS = Object.freeze({
+  packages: 10_000,
+  releases: 25_000,
+  relations: 100_000,
+  entries: 250_000,
+  assets: 250_000,
+});
+
+function groupByRelease<Row extends Readonly<{ releaseId: string }>>(
+  rows: readonly Row[],
+): ReadonlyMap<string, readonly Row[]> {
+  const grouped = new Map<string, Row[]>();
+  for (const row of rows) {
+    const group = grouped.get(row.releaseId);
+    if (group) group.push(row);
+    else grouped.set(row.releaseId, [row]);
+  }
+  return grouped;
+}
+
+function requireWithinLimit(rows: readonly unknown[], limit: number): void {
+  if (rows.length > limit) throw new WorkshopTrustedPackageCatalogIntegrityError();
+}
+
+async function readCatalogRows(transaction: WorkshopDatabaseTransaction) {
+  // Five bounded reads preserve one transaction snapshot without loading the
+  // authoring snapshot, build envelope, manifest, entry body, or asset URLs.
+  const packageRows = await transaction.select({
+    packageRecordId: workshopPackages.packageRecordId,
+    packageId: workshopPackages.packageId,
+    type: workshopPackages.type,
+    firstPublishedAt: workshopPackages.firstPublishedAt,
+    deletedAt: workshopPackages.deletedAt,
+  }).from(workshopPackages).orderBy(asc(workshopPackages.packageRecordId))
+    .limit(WORKSHOP_TRUSTED_CATALOG_LIMITS.packages + 1);
+  requireWithinLimit(packageRows, WORKSHOP_TRUSTED_CATALOG_LIMITS.packages);
+
+  const releaseRows = await transaction.select({
+    releaseId: workshopPackageReleases.releaseId,
+    packageRecordId: workshopPackageReleases.packageRecordId,
+    packageId: workshopPackageReleases.packageId,
+    version: workshopPackageReleases.version,
+    artifactSha256: workshopPackageReleases.artifactSha256,
+    publishedAt: workshopPackageReleases.publishedAt,
+  }).from(workshopPackageReleases).orderBy(
+    asc(workshopPackageReleases.packageRecordId),
+    asc(workshopPackageReleases.publishedAt),
+    asc(workshopPackageReleases.releaseId),
+  ).limit(WORKSHOP_TRUSTED_CATALOG_LIMITS.releases + 1);
+  requireWithinLimit(releaseRows, WORKSHOP_TRUSTED_CATALOG_LIMITS.releases);
+
+  const relationRows = await transaction.select({
+    releaseId: workshopPackageReleaseRelations.releaseId,
+    packageRecordId: workshopPackageReleaseRelations.packageRecordId,
+    relationKind: workshopPackageReleaseRelations.relationKind,
+    targetKind: workshopPackageReleaseRelations.targetKind,
+    targetId: workshopPackageReleaseRelations.targetId,
+    targetPackageRecordId: workshopPackageReleaseRelations.targetPackageRecordId,
+    versionRange: workshopPackageReleaseRelations.versionRange,
+  }).from(workshopPackageReleaseRelations).orderBy(
+    asc(workshopPackageReleaseRelations.releaseId),
+    asc(workshopPackageReleaseRelations.relationKind),
+    asc(workshopPackageReleaseRelations.targetId),
+  ).limit(WORKSHOP_TRUSTED_CATALOG_LIMITS.relations + 1);
+  requireWithinLimit(relationRows, WORKSHOP_TRUSTED_CATALOG_LIMITS.relations);
+
+  const entryRows = await transaction.select({
+    releaseId: workshopPackageReleaseEntries.releaseId,
+    packageRecordId: workshopPackageReleaseEntries.packageRecordId,
+    entryId: workshopPackageReleaseEntries.entryId,
+    kind: workshopPackageReleaseEntries.kind,
+    defaultEnabled: workshopPackageReleaseEntries.defaultEnabled,
+    orderGroup: workshopPackageReleaseEntries.orderGroup,
+    ordinal: workshopPackageReleaseEntries.ordinal,
+  }).from(workshopPackageReleaseEntries).orderBy(
+    asc(workshopPackageReleaseEntries.releaseId),
+    asc(workshopPackageReleaseEntries.orderGroup),
+    asc(workshopPackageReleaseEntries.ordinal),
+  ).limit(WORKSHOP_TRUSTED_CATALOG_LIMITS.entries + 1);
+  requireWithinLimit(entryRows, WORKSHOP_TRUSTED_CATALOG_LIMITS.entries);
+
+  const assetRows = await transaction.select({
+    releaseId: workshopPackageReleaseAssets.releaseId,
+    packageRecordId: workshopPackageReleaseAssets.packageRecordId,
+    assetId: workshopPackageReleaseAssets.assetId,
+    blobId: workshopPackageReleaseAssets.blobId,
+  }).from(workshopPackageReleaseAssets).orderBy(
+    asc(workshopPackageReleaseAssets.releaseId),
+    asc(workshopPackageReleaseAssets.assetId),
+  ).limit(WORKSHOP_TRUSTED_CATALOG_LIMITS.assets + 1);
+  requireWithinLimit(assetRows, WORKSHOP_TRUSTED_CATALOG_LIMITS.assets);
+
+  return { packageRows, releaseRows, relationRows, entryRows, assetRows };
+}
+
+export function createDrizzleWorkshopTrustedPackageCatalogReadPort():
+WorkshopTrustedPackageCatalogReadPort<WorkshopDatabaseTransaction> {
+  return Object.freeze({
+    async loadTrustedPackages(transaction: WorkshopDatabaseTransaction) {
+      try {
+        const rows = await readCatalogRows(transaction);
+        const packages = rows.packageRows.map((row): WorkshopCatalogPackageRecord => {
+          if (row.packageId === null) {
+            throw new WorkshopTrustedPackageCatalogIntegrityError();
+          }
+          return { ...row, packageId: row.packageId };
+        });
+        const packageByRecordId = new Map(packages.map((row) => [
+          row.packageRecordId,
+          row,
+        ]));
+        const releaseById = new Map(rows.releaseRows.map((row) => [row.releaseId, row]));
+        if (
+          packageByRecordId.size !== packages.length
+          || releaseById.size !== rows.releaseRows.length
+          || rows.releaseRows.some((release) => (
+            packageByRecordId.get(release.packageRecordId)?.packageId !== release.packageId
+          ))
+          || rows.relationRows.some((row) => (
+            releaseById.get(row.releaseId)?.packageRecordId !== row.packageRecordId
+            || (row.targetKind === 'component' && row.targetPackageRecordId !== null)
+            || (row.targetKind === 'package' && (
+              row.targetPackageRecordId === null
+              || packageByRecordId.get(row.targetPackageRecordId)?.packageId !== row.targetId
+            ))
+          ))
+          || rows.entryRows.some((row) => (
+            releaseById.get(row.releaseId)?.packageRecordId !== row.packageRecordId
+            || (row.kind === 'regex') !== (row.orderGroup === 'regex')
+          ))
+          || rows.assetRows.some((row) => (
+            releaseById.get(row.releaseId)?.packageRecordId !== row.packageRecordId
+          ))
+        ) {
+          throw new WorkshopTrustedPackageCatalogIntegrityError();
+        }
+
+        const relations = groupByRelease(rows.relationRows);
+        const entries = groupByRelease(rows.entryRows);
+        const assets = groupByRelease(rows.assetRows);
+        const releasesByPackage = new Map<string, WorkshopCatalogReleaseRecord[]>();
+        for (const release of rows.releaseRows) {
+          const projected: WorkshopCatalogReleaseRecord = {
+            ...release,
+            blobIds: (assets.get(release.releaseId) ?? []).map(({ blobId }) => blobId),
+            relations: (relations.get(release.releaseId) ?? []).map((relation) => ({
+              relationKind: relation.relationKind,
+              targetId: relation.targetId,
+              versionRange: relation.versionRange,
+            })),
+            entries: (entries.get(release.releaseId) ?? []).map((entry) => ({
+              entryId: `entry_${entry.entryId}`,
+              kind: entry.kind,
+              defaultEnabled: entry.defaultEnabled,
+            })),
+          };
+          const group = releasesByPackage.get(release.packageRecordId);
+          if (group) group.push(projected);
+          else releasesByPackage.set(release.packageRecordId, [projected]);
+        }
+
+        return Object.freeze(packages.map((packageRecord) => projectTrustedPackage({
+          packageRecord,
+          releases: releasesByPackage.get(packageRecord.packageRecordId) ?? [],
+        })));
+      } catch (error) {
+        if (error instanceof WorkshopTrustedPackageCatalogIntegrityError) throw error;
+        throw new WorkshopTrustedPackageCatalogIntegrityError({ cause: error });
+      }
+    },
+  });
+}
