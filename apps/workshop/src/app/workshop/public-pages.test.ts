@@ -28,12 +28,44 @@ describe('Workshop public page delivery', () => {
     }
   });
 
-  it('loads every page aggregate through one Registry read transaction', () => {
+  it('loads every page projection from one request-cached verified generation', () => {
     const source = routeSource('./_lib/public-registry.ts');
+    const runtime = routeSource('../../modules/registry/server/materialized-runtime.ts');
+    expect(source).toContain('loadWorkshopMaterializedRegistryContext');
+    expect(source).toContain('loadWorkshopMaterializedReleaseDocument');
     expect(source).toContain('getLatestPackagePage');
     expect(source).toContain('getExactReleasePage');
     expect(source).toContain('getPublisherPage');
+    expect(source).not.toContain('getWorkshopRegistryService');
     expect(source).not.toContain('Promise.all');
+    expect(runtime).toContain('loadWorkshopMaterializedRegistryContext = cache(');
+    expect(runtime).toContain('loadWorkshopMaterializedReleaseDocument = cache(');
+    expect(runtime).not.toContain('withWorkshopDb');
+    expect(runtime).not.toContain('@/platform/database');
+  });
+
+  it('renders availability from the Index without inventing legacy release facts', () => {
+    const releaseView = routeSource(
+      '../../modules/registry/server-ui/PackageReleaseView.tsx',
+    );
+    const noInstallView = routeSource(
+      '../../modules/registry/server-ui/PackageWithoutInstallableReleaseView.tsx',
+    );
+    const history = routeSource('../../modules/registry/ui/ReleaseHistory.tsx');
+    const packagePage = routeSource('./packages/[packageId]/page.tsx');
+    const exactPage = routeSource(
+      './packages/[packageId]/releases/[version]/page.tsx',
+    );
+
+    expect(releaseView).toContain("release.availability === 'available'");
+    expect(releaseView).toContain('这个版本已撤回，禁止新安装');
+    expect(releaseView).not.toContain('signingKeyId');
+    expect(releaseView).not.toContain('hasReadme');
+    expect(noInstallView).toContain('没有可安装版本');
+    expect(packagePage).toContain('PackageWithoutInstallableReleaseView');
+    expect(exactPage).toContain('latestRelease?.version');
+    expect(history).toContain('latestAvailableVersion');
+    expect(history).not.toContain('index === 0');
   });
 
   it('keeps static Registry and shell presentation out of the client boundary', () => {
@@ -62,6 +94,7 @@ describe('Workshop public page delivery', () => {
       routeSource('./not-found.tsx'),
       routeSource('./error.tsx'),
       routeSource('../../modules/registry/server-ui/PackageReleaseView.tsx'),
+      routeSource('../../modules/registry/server-ui/PackageWithoutInstallableReleaseView.tsx'),
       routeSource('../../modules/registry/server-ui/ReleaseContentSections.tsx'),
       routeSource('../../modules/registry/ui/PublisherProfile.tsx'),
       routeSource('../../modules/registry/ui/PublisherIdentity.tsx'),
@@ -104,6 +137,7 @@ describe('Workshop public page delivery', () => {
       routeSource('../../modules/registry/ui/RegistryBadge.tsx'),
       routeSource('../../modules/registry/ui/ReleaseHistory.tsx'),
       routeSource('../../modules/registry/server-ui/PackageReleaseView.tsx'),
+      routeSource('../../modules/registry/server-ui/PackageWithoutInstallableReleaseView.tsx'),
       routeSource('../../modules/registry/server-ui/ReleaseContentSections.tsx'),
       routeSource('../../modules/registry/server-ui/SafeReadme.tsx'),
     ];

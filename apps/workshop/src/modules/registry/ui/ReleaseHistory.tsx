@@ -4,17 +4,29 @@ import {
   exactReleasePageRoute,
   formatPublishedDate,
   packagePageRoute,
-  type PublicReleaseHistoryV1,
 } from '@/modules/registry/domain';
 
 import { RegistryBadge } from './RegistryBadge';
 
 export interface ReleaseHistoryProps {
-  history: PublicReleaseHistoryV1;
-  selectedVersion: string;
+  history: Readonly<{
+    packageId: string;
+    releases: readonly Readonly<{
+      version: string;
+      displayName: string;
+      publishedAt: string;
+      availability: 'available' | 'yanked';
+    }>[];
+  }>;
+  selectedVersion: string | null;
+  latestAvailableVersion: string | null;
 }
 
-export function ReleaseHistory({ history, selectedVersion }: ReleaseHistoryProps) {
+export function ReleaseHistory({
+  history,
+  selectedVersion,
+  latestAvailableVersion,
+}: ReleaseHistoryProps) {
   return (
     <section className="c-panel c-pub-history" aria-labelledby="release-history-title">
       <div className="c-panel__head">
@@ -22,9 +34,10 @@ export function ReleaseHistory({ history, selectedVersion }: ReleaseHistoryProps
         <span className="c-panel__meta">{history.releases.length} 个版本</span>
       </div>
       <ol className="c-pub-history__list">
-        {history.releases.map((release, index) => {
+        {history.releases.map((release) => {
           const current = release.version === selectedVersion;
-          const href = index === 0
+          const latestAvailable = release.version === latestAvailableVersion;
+          const href = latestAvailable
             ? packagePageRoute(history.packageId)
             : exactReleasePageRoute(history.packageId, release.version);
           return (
@@ -36,8 +49,10 @@ export function ReleaseHistory({ history, selectedVersion }: ReleaseHistoryProps
               >
                 <span className="c-pub-history__version">
                   <strong>v{release.version}</strong>
-                  {index === 0 ? (
-                    <RegistryBadge tone="outline">最新</RegistryBadge>
+                  {release.availability === 'yanked' ? (
+                    <RegistryBadge tone="secondary">已撤回</RegistryBadge>
+                  ) : latestAvailable ? (
+                    <RegistryBadge tone="outline">当前可安装</RegistryBadge>
                   ) : null}
                 </span>
                 <span className="c-pub-history__name c-truncate">
