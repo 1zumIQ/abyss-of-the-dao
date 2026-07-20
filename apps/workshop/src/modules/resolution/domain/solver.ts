@@ -10,10 +10,14 @@ import type {
   SelectedNodeRefV1,
   TrustedCardManifestV1,
   TrustedCatalogSnapshotDataV1,
-  TrustedPackageReleaseV1,
-  TrustedPackageV1,
+  TrustedCatalogSnapshotDataV2,
+  TrustedPackageReleaseV2,
+  TrustedPackageV2,
 } from './contracts';
-import { ResolverVersion } from './contracts';
+import {
+  normalizeTrustedCatalogSnapshotData,
+  ResolverVersion,
+} from './contracts';
 import {
   analyzeSelectedDependencyGraph,
   compareBinaryText,
@@ -22,7 +26,7 @@ import {
 } from './graph';
 
 type CardComponent = TrustedCardManifestV1['components'][number];
-type AvailablePackage = Extract<TrustedPackageV1, { availability: 'available' }>;
+type AvailablePackage = Extract<TrustedPackageV2, { availability: 'available' }>;
 type RequestedPackage = ResolverRequestDataV1['packages'][number];
 type PackageSelection = RequestedPackage['selection'];
 type DisabledPackageRequest = ResolverRequestDataV1['disabledPackages'][number];
@@ -44,7 +48,7 @@ type EntryStateMismatchReason = Extract<
 
 type SelectedPackage = Readonly<{
   package: AvailablePackage;
-  release: TrustedPackageReleaseV1;
+  release: TrustedPackageReleaseV2;
   selection: ResolvedPackageSelection;
 }>;
 
@@ -52,7 +56,7 @@ type SolverContext = Readonly<{
   request: ResolverRequestDataV1;
   manifest: TrustedCardManifestV1;
   componentsById: ReadonlyMap<string, CardComponent>;
-  packagesById: ReadonlyMap<string, TrustedPackageV1>;
+  packagesById: ReadonlyMap<string, TrustedPackageV2>;
   selectionsByPackageId: ReadonlyMap<string, PackageSelection>;
   disabledComponentIds: ReadonlySet<string>;
   disabledPackagesById: ReadonlyMap<string, DisabledPackageRequest>;
@@ -165,6 +169,7 @@ function stableIssues(issues: readonly ResolverIssueV1[]): ResolverIssueV1[] {
 
 function sortedPackageVersions(packageRecord: AvailablePackage): string[] {
   return packageRecord.releases
+    .filter(({ availability }) => availability === 'available')
     .map(({ version }) => version)
     .sort(semver.rcompare);
 }
@@ -558,7 +563,7 @@ function validateCompleteGraph(
 function candidateConstraintIssues(
   state: SearchState,
   packageRecord: AvailablePackage,
-  release: TrustedPackageReleaseV1,
+  release: TrustedPackageReleaseV2,
 ): ResolverIssueV1[] {
   return constraintsFor(state, packageRecord.id)
     .filter((declaration) => !semver.satisfies(release.version, declaration.range))
@@ -606,8 +611,9 @@ function selectionForCandidate(
 function candidateReleases(
   packageRecord: AvailablePackage,
   requestedSelection: PackageSelection | undefined,
-): TrustedPackageReleaseV1[] {
+): TrustedPackageReleaseV2[] {
   const sorted = [...packageRecord.releases]
+    .filter(({ availability }) => availability === 'available')
     .sort((left, right) => semver.rcompare(left.version, right.version));
   if (requestedSelection?.kind !== 'pin') {
     return sorted;
@@ -650,8 +656,9 @@ function search(context: SolverContext, state: SearchState): SearchResult {
   if (candidates.length === 0) {
     if (requestedSelection?.kind === 'pin') {
       const pin = requestedSelection;
-      const matchingVersion = packageRecord.releases.find(({ version }) => (
-        version === pin.version
+      const matchingVersion = packageRecord.releases.find((release) => (
+        release.availability === 'available'
+        && release.version === pin.version
       ));
       return failure([{
         ...issueBase(
@@ -724,19 +731,23 @@ function search(context: SolverContext, state: SearchState): SearchResult {
 
 function requestedPackageIssue(
   requestPackage: RequestedPackage,
-  packageRecord: TrustedPackageV1 | undefined,
+  packageRecord: TrustedPackageV2 | undefined,
 ): ResolverIssueV1 | null {
   const selection = requestPackage.selection;
   if (selection.kind === 'pin' && (
     !packageRecord
     || packageRecord.availability !== 'available'
-    || !packageRecord.releases.some(({ version, artifactSha256 }) => (
-      version === selection.version
+    || !packageRecord.releases.some(({ availability, version, artifactSha256 }) => (
+      availability === 'available'
+      && version === selection.version
       && artifactSha256 === selection.artifactSha256
     ))
   )) {
     const matchingVersion = packageRecord?.availability === 'available'
-      ? packageRecord.releases.find(({ version }) => version === selection.version)
+      ? packageRecord.releases.find((release) => (
+          release.availability === 'available'
+          && release.version === selection.version
+        ))
       : undefined;
     const reason = !packageRecord || packageRecord.availability !== 'available'
       ? 'package_unavailable'
@@ -990,8 +1001,8 @@ function disabledPackageSource(
   context: SolverContext,
   disabledPackage: DisabledPackageRequest,
 ): Readonly<{
-  package: TrustedPackageV1;
-  release: TrustedPackageReleaseV1;
+  package: TrustedPackageV2;
+  release: TrustedPackageReleaseV2;
 }> | null {
   const packageRecord = context.packagesById.get(disabledPackage.id);
   if (
@@ -1210,9 +1221,10 @@ function failedResponse(
  */
 export function resolveWorkshopConfiguration(
   request: ResolverRequestDataV1,
-  snapshot: TrustedCatalogSnapshotDataV1,
+  snapshot: TrustedCatalogSnapshotDataV1 | TrustedCatalogSnapshotDataV2,
 ): ResolverResponseDataV1 {
-  const manifestsByVersion = new Map(snapshot.cardManifests.map((manifest) => (
+  const catalog = normalizeTrustedCatalogSnapshotData(snapshot);
+  const manifestsByVersion = new Map(catalog.cardManifests.map((manifest) => (
     [manifest.coreVersion, manifest]
   )));
   let parsedCoreVersion: string | undefined;
@@ -1251,7 +1263,7 @@ export function resolveWorkshopConfiguration(
     componentsById: new Map(manifest.components.map((component) => (
       [component.id, component]
     ))),
-    packagesById: new Map(snapshot.packages.map((packageRecord) => (
+    packagesById: new Map(catalog.packages.map((packageRecord) => (
       [packageRecord.id, packageRecord]
     ))),
     selectionsByPackageId: new Map([
