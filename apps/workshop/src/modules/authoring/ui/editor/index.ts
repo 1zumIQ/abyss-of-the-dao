@@ -1,3 +1,5 @@
+import './editor.css';
+
 export * from './DraftEditorShell';
 export * from './AuthoringIssues';
 export * from './basic/BasicInformationForm';

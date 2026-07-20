@@ -1,3 +1,4 @@
+import { Badge } from '@daoyuan/ui/badge';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
@@ -10,6 +11,7 @@ import {
   DirectoryPagination,
   PackageDirectory,
 } from '@/modules/registry/ui';
+import { PageIntro } from '@/modules/shell/static-ui';
 
 import {
   isPublicRegistryNotFound,
@@ -54,35 +56,28 @@ export default async function WorkshopDirectoryPage({
   const hasActiveFilters = query.query !== null || query.type !== 'all';
 
   return (
-    <>
-      <section className="c-directory-hero">
-        <div className="c-directory-hero__inner">
-          <p className="c-directory-hero__eyebrow">DaoYuan Workshop</p>
-          <h1>让每个世界，<span>都有迹可循。</span></h1>
-          <p className="c-directory-hero__description">
-            发现由道渊官方与社区作者创作的内容包。每个版本经过审核、
-            冻结发布，并以平台签名证明它来自同一条可信发布链。
-          </p>
-          <ul className="c-directory-hero__proofs" aria-label="发布保障">
-            <li>逐版本审核</li>
-            <li>SemVer 依赖</li>
-            <li>Ed25519 签名</li>
-            <li>不可变归档</li>
-          </ul>
+    <div className="l-container l-stack l-stack--lg">
+      <PageIntro
+        title="公开目录"
+        description="浏览和下载《道渊》官方 DLC 与社区 MOD。所有发布版本都经过审核与签名，可以验证完整性。"
+      />
+      <ul className="c-pub-proofs" aria-label="发布保障">
+        <li><Badge variant="outline">审核发布</Badge></li>
+        <li><Badge variant="outline">语义化版本依赖</Badge></li>
+        <li><Badge variant="outline">Ed25519 签名</Badge></li>
+        <li><Badge variant="outline">不可变归档</Badge></li>
+      </ul>
+      <DirectoryFilters query={query} />
+      <section className="l-stack" aria-labelledby="workshop-directory-title">
+        <div className="c-pub-list-head">
+          <h2 id="workshop-directory-title">
+            {hasActiveFilters ? '筛选结果' : '最新发布'}
+          </h2>
+          <span className="c-pub-list-head__count">{result.items.length} 项</span>
         </div>
-      </section>
-
-      <div className="c-directory-page">
-        <div className="c-directory-toolbar">
-          <div className="c-directory-toolbar__heading">
-            <p>Published packages</p>
-            <h2>{hasActiveFilters ? '筛选结果' : '最新发布'}</h2>
-          </div>
-        </div>
-        <DirectoryFilters query={query} />
         <PackageDirectory items={result.items} hasActiveFilters={hasActiveFilters} />
         <DirectoryPagination query={query} nextCursor={result.nextCursor} />
-      </div>
-    </>
+      </section>
+    </div>
   );
 }

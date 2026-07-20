@@ -16,15 +16,12 @@ export interface ReleaseHistoryProps {
 
 export function ReleaseHistory({ history, selectedVersion }: ReleaseHistoryProps) {
   return (
-    <section className="c-release-history" aria-labelledby="release-history-title">
-      <div className="c-section-heading">
-        <div>
-          <p>Immutable releases</p>
-          <h2 id="release-history-title">版本历史</h2>
-        </div>
-        <span>{history.releases.length} 个正式版本</span>
+    <section className="c-panel c-pub-history" aria-labelledby="release-history-title">
+      <div className="c-panel__head">
+        <h2 className="c-panel__title" id="release-history-title">版本历史</h2>
+        <span className="c-panel__meta">{history.releases.length} 个版本</span>
       </div>
-      <ol>
+      <ol className="c-pub-history__list">
         {history.releases.map((release, index) => {
           const current = release.version === selectedVersion;
           const href = index === 0
@@ -32,14 +29,20 @@ export function ReleaseHistory({ history, selectedVersion }: ReleaseHistoryProps
             : exactReleasePageRoute(history.packageId, release.version);
           return (
             <li key={release.version}>
-              <Link href={href} aria-current={current ? 'page' : undefined}>
-                <span>
+              <Link
+                className="c-pub-history__item"
+                href={href}
+                aria-current={current ? 'page' : undefined}
+              >
+                <span className="c-pub-history__version">
                   <strong>v{release.version}</strong>
                   {index === 0 ? (
                     <RegistryBadge tone="outline">最新</RegistryBadge>
                   ) : null}
                 </span>
-                <span>{release.displayName}</span>
+                <span className="c-pub-history__name c-truncate">
+                  {release.displayName}
+                </span>
                 <time dateTime={release.publishedAt}>
                   {formatPublishedDate(release.publishedAt)}
                 </time>

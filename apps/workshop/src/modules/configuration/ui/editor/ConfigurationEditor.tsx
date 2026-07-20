@@ -1,6 +1,5 @@
 'use client';
 
-import { Button } from '@daoyuan/ui/button';
 import { useState } from 'react';
 
 import type { WorkshopConfigurationReadModelV1 } from '@/modules/configuration/domain';
@@ -16,9 +15,9 @@ export interface ConfigurationEditorProps {
 type Stage = 'graph' | 'entries' | 'upgrade';
 
 const stages = [
-  { id: 'graph', label: '1. 依赖图' },
-  { id: 'entries', label: '2. 条目配置' },
-  { id: 'upgrade', label: '显式升级' },
+  { id: 'graph', label: '依赖图' },
+  { id: 'entries', label: '条目配置' },
+  { id: 'upgrade', label: '升级版本' },
 ] as const satisfies readonly Readonly<{ id: Stage; label: string }>[];
 
 export function ConfigurationEditor({
@@ -27,22 +26,24 @@ export function ConfigurationEditor({
   const [stage, setStage] = useState<Stage>('graph');
 
   return (
-    <div className="c-configuration-editor">
-      <nav className="c-configuration-stage-nav" aria-label="配置编辑阶段">
-        {stages.map((item) => (
-          <Button
-            key={item.id}
-            type="button"
-            variant={stage === item.id ? 'secondary' : 'ghost'}
-            aria-pressed={stage === item.id}
-            onClick={() => setStage(item.id)}
-          >
-            {item.label}
-          </Button>
-        ))}
-      </nav>
+    <div className="c-config-editor">
+      <div className="c-config-tabs">
+        <div className="c-segmented" role="group" aria-label="配置编辑阶段">
+          {stages.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className="c-segmented__item"
+              aria-pressed={stage === item.id}
+              onClick={() => setStage(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </div>
 
-      <div className="c-configuration-stage" key={stage}>
+      <div key={stage}>
         {stage === 'graph' ? (
           <ConfigurationGraphEditor readModel={readModel} />
         ) : stage === 'entries' ? (

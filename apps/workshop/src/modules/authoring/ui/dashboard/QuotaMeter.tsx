@@ -26,23 +26,26 @@ export function QuotaMeter({
   const percentage = quotaBytes === 0
     ? 0
     : Math.min(100, Math.max(0, (usedBytes / quotaBytes) * 100));
+  const state = percentage >= 95 ? 'critical' : percentage >= 80 ? 'warning' : undefined;
   return (
-    <div className="c-authoring-quota">
-      <div className="c-authoring-quota__heading">
-        <span>{label}</span>
-        <strong>{formatBytes(usedBytes)} / {formatBytes(quotaBytes)}</strong>
+    <div className="c-meter" data-state={state}>
+      <div className="c-meter__head">
+        <span className="c-meter__label">{label}</span>
+        <span className="c-meter__value">
+          {formatBytes(usedBytes)} / {formatBytes(quotaBytes)}
+        </span>
       </div>
       <div
-        className="c-authoring-quota__track"
+        className="c-meter__track"
         role="progressbar"
         aria-label={label}
         aria-valuemin={0}
         aria-valuemax={quotaBytes}
         aria-valuenow={Math.min(usedBytes, quotaBytes)}
       >
-        <span style={{ inlineSize: `${percentage}%` }} />
+        <div className="c-meter__fill" style={{ inlineSize: `${percentage}%` }} />
       </div>
-      <p>{detail}</p>
+      <p className="c-meter__detail">{detail}</p>
     </div>
   );
 }

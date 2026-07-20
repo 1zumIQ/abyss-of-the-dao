@@ -55,4 +55,65 @@ describe('Workshop public page delivery', () => {
     expect(routeSource('./packages/[packageId]/releases/[version]/page.tsx'))
       .toContain('loadExactPublicPackageRelease');
   });
+
+  it('drops marketing hero copy and English eyebrows from public pages', () => {
+    const sources = [
+      routeSource('./page.tsx'),
+      routeSource('./not-found.tsx'),
+      routeSource('./error.tsx'),
+      routeSource('../../modules/registry/server-ui/PackageReleaseView.tsx'),
+      routeSource('../../modules/registry/server-ui/ReleaseContentSections.tsx'),
+      routeSource('../../modules/registry/ui/PublisherProfile.tsx'),
+      routeSource('../../modules/registry/ui/PublisherIdentity.tsx'),
+      routeSource('../../modules/registry/ui/ReleaseHistory.tsx'),
+    ];
+    const removedCopy = [
+      '让每个世界',
+      'Published packages',
+      'Latest release',
+      'Historical release',
+      'Package notes',
+      'Structured content',
+      'Resolution graph',
+      'Verified artifact',
+      'Immutable releases',
+      'Community publisher',
+      'Official release',
+      'Not found',
+      'Registry unavailable',
+    ];
+    for (const source of sources) {
+      for (const copy of removedCopy) {
+        expect(source).not.toContain(copy);
+      }
+    }
+  });
+
+  it('keeps public pages off the legacy .c-registry-* classes', () => {
+    const sources = [
+      routeSource('./page.tsx'),
+      routeSource('./loading.tsx'),
+      routeSource('../../modules/registry/ui/registry.css'),
+      routeSource('../../modules/registry/ui/DirectoryFilters.tsx'),
+      routeSource('../../modules/registry/ui/DirectoryPagination.tsx'),
+      routeSource('../../modules/registry/ui/PackageCard.tsx'),
+      routeSource('../../modules/registry/ui/PackageDirectory.tsx'),
+      routeSource('../../modules/registry/ui/PublisherIdentity.tsx'),
+      routeSource('../../modules/registry/ui/PublisherPagination.tsx'),
+      routeSource('../../modules/registry/ui/PublisherProfile.tsx'),
+      routeSource('../../modules/registry/ui/RegistryBadge.tsx'),
+      routeSource('../../modules/registry/ui/ReleaseHistory.tsx'),
+      routeSource('../../modules/registry/server-ui/PackageReleaseView.tsx'),
+      routeSource('../../modules/registry/server-ui/ReleaseContentSections.tsx'),
+      routeSource('../../modules/registry/server-ui/SafeReadme.tsx'),
+    ];
+    for (const source of sources) {
+      expect(source).not.toContain('c-registry-');
+      expect(source).not.toContain('c-directory-hero');
+      expect(source).not.toContain('c-package-card');
+      expect(source).not.toContain('c-release-section');
+      expect(source).not.toContain('c-safe-readme');
+      expect(source).not.toContain('c-workshop-loading');
+    }
+  });
 });

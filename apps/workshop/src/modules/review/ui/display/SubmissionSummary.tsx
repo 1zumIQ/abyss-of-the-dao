@@ -1,70 +1,74 @@
+import type { ReactNode } from 'react';
+
 import { ReviewBadge as Badge } from './ReviewBadge';
-import { ReviewSeparator as Separator } from './ReviewSeparator';
 
 import type { ReviewQueueItemTransportV1 } from '@/modules/review/domain';
 
 import { formatWorkshopDate } from './format';
-import styles from './display.module.css';
 
 export interface SubmissionSummaryProps {
   submission: ReviewQueueItemTransportV1;
+  children?: ReactNode;
 }
 
-export function SubmissionSummary({ submission }: SubmissionSummaryProps) {
+export function SubmissionSummary({ submission, children }: SubmissionSummaryProps) {
   return (
-    <section className={styles.section} aria-labelledby="review-summary-title">
-      <div className={styles.sectionHeading}>
-        <div>
-          <p className={styles.eyebrow}>Submission</p>
-          <h2 id="review-summary-title">提交摘要</h2>
-        </div>
-        <div className={styles.badgeRow}>
+    <section
+      aria-labelledby="review-summary-title"
+      className="c-panel c-review-section"
+      id="review-section-overview"
+    >
+      <div className="c-panel__head c-review-section__head">
+        <h2 className="c-panel__title" id="review-summary-title">概览</h2>
+        <div className="c-review-section__badges">
           <Badge variant={submission.packageType === 'dlc' ? 'secondary' : 'outline'}>
             {submission.packageType === 'dlc' ? '官方 DLC' : '社区 MOD'}
           </Badge>
-          <Badge variant="outline">v{submission.version}</Badge>
+          <Badge variant="outline">版本 {submission.version}</Badge>
         </div>
       </div>
 
-      <p className={styles.lead}>{submission.displayName}</p>
-      <code className={styles.breakableCode}>{submission.packageId}</code>
-      <Separator className={styles.separator} />
+      <div className="c-panel__body c-review-section__body">
+        <div>
+          <p className="c-review-summary__name">{submission.displayName}</p>
+          <code className="c-mono c-faint">{submission.packageId}</code>
+        </div>
 
-      <dl className={styles.factGrid}>
-        <div>
-          <dt>提交时间</dt>
-          <dd>
-            <time dateTime={submission.submittedAt}>
-              {formatWorkshopDate(submission.submittedAt)}
-            </time>
-          </dd>
-        </div>
-        <div>
-          <dt>提交编号</dt>
-          <dd><code>{submission.submissionId}</code></dd>
-        </div>
-        <div>
-          <dt>所有者</dt>
-          <dd>
-            {submission.owner.kind === 'official'
-              ? 'DaoYuan 官方'
-              : submission.owner.publisherId}
-          </dd>
-        </div>
-      </dl>
+        <dl className="c-facts">
+          <div className="c-facts__row">
+            <dt>提交时间</dt>
+            <dd>
+              <time dateTime={submission.submittedAt}>
+                {formatWorkshopDate(submission.submittedAt)}
+              </time>
+            </dd>
+          </div>
+          <div className="c-facts__row">
+            <dt>提交编号</dt>
+            <dd><code className="c-mono">{submission.submissionId}</code></dd>
+          </div>
+          <div className="c-facts__row">
+            <dt>所有者</dt>
+            <dd>
+              {submission.owner.kind === 'official'
+                ? 'DaoYuan 官方'
+                : submission.owner.publisherId}
+            </dd>
+          </div>
+        </dl>
 
-      {submission.advisoryClaim.expiresAt !== null ? (
-        <div className={styles.notice}>
-          <Badge variant="secondary">协作提示</Badge>
-          <p>
-            已有审核者声明处理，有效至{' '}
+        {submission.advisoryClaim.expiresAt !== null ? (
+          <p className="c-review-note c-review-note--info">
+            已有审核者领取,有效期至{' '}
             <time dateTime={submission.advisoryClaim.expiresAt}>
               {formatWorkshopDate(submission.advisoryClaim.expiresAt)}
             </time>
-            。此声明仅用于协作提示，不改变审核权限。
+            。领取仅用于协作提示,不影响审核权限。
           </p>
-        </div>
-      ) : null}
+        ) : null}
+
+        {children}
+      </div>
     </section>
   );
 }

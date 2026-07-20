@@ -1,6 +1,6 @@
 'use client';
 
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@daoyuan/ui/field';
+import { Field, FieldDescription, FieldError, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
 import { Textarea } from '@daoyuan/ui/textarea';
 import { useEffect, useMemo, useState } from 'react';
@@ -18,6 +18,8 @@ import { getBasicSection, saveBasicSection } from '../../api';
 import { useAutosave, useDraftSection } from '../../state';
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
 import { basicFieldIdForPointer, focusEditorElement } from '../navigation';
+
+import './basic.css';
 
 type BasicValue = Pick<WorkshopAuthoringEditorBasicV1, 'version' | 'displayName' | 'summary'>;
 
@@ -55,6 +57,7 @@ export function BasicInformationForm({ editable, focusPointer = null, initial }:
   const displayNameResult = packageTitleSchema.safeParse(value.displayName);
   const summaryResult = packageSummarySchema.safeParse(value.summary);
   const bytes = byteLength(value);
+  const bytesExceeded = bytes > WORKSHOP_EDITOR_BASIC_MAX_BYTES;
   const versionIssues = useAuthoringFieldIssues({
     area: ['package', 'version'],
     pointer: '/version',
@@ -67,6 +70,7 @@ export function BasicInformationForm({ editable, focusPointer = null, initial }:
     area: 'package',
     pointer: '/summary',
   });
+  // blur 后就地显示校验错误;自动保存照常进行,不被错误态拦截。
   const versionError = versionIssues[0]?.message
     ?? (touched.has('version') && !versionResult.success ? '请输入不带前缀的三段版本号。' : null);
   const displayNameError = displayNameIssues[0]?.message
@@ -86,69 +90,96 @@ export function BasicInformationForm({ editable, focusPointer = null, initial }:
   }, [focusPointer]);
 
   function change<Key extends keyof BasicValue>(key: Key, next: BasicValue[Key]) {
-    setTouched((current) => new Set(current).add(key));
     controller.update({ ...value, [key]: next });
   }
 
+  function blur(key: keyof BasicValue) {
+    setTouched((current) => new Set(current).add(key));
+  }
+
   return (
-    <section className="c-editor-panel" aria-labelledby="basic-title">
-      <div className="c-editor-panel__heading">
-        <div>
-          <p>区域 1 / 6</p>
-          <h2 id="basic-title">基本信息</h2>
-          <span>草稿允许暂未完成；提交前必须成为有效的发行信息。</span>
+    <section className="c-basic" aria-labelledby="basic-title">
+      <header className="c-basic-head">
+        <h2 id="basic-title">基本信息</h2>
+        <p>版本号、标题与简介会展示在公开目录。</p>
+      </header>
+      <div className="c-panel c-basic__panel">
+        <div className="c-basic__usage c-meter" data-state={bytesExceeded ? 'critical' : undefined}>
+          <div className="c-meter__head">
+            <span className="c-meter__label">基本信息体积</span>
+            <span className="c-meter__value">
+              {bytes.toLocaleString('zh-CN')} / {WORKSHOP_EDITOR_BASIC_MAX_BYTES.toLocaleString('zh-CN')} 字节
+            </span>
+          </div>
+          <div className="c-meter__track">
+            <div
+              className="c-meter__fill"
+              style={{ width: `${Math.min(100, (bytes / WORKSHOP_EDITOR_BASIC_MAX_BYTES) * 100)}%` }}
+            />
+          </div>
+          {bytesExceeded ? (
+            <p className="c-basic__usage-error" role="alert">已超过体积上限，请精简内容。</p>
+          ) : null}
         </div>
-        <span>{bytes.toLocaleString('zh-CN')} / {WORKSHOP_EDITOR_BASIC_MAX_BYTES.toLocaleString('zh-CN')} 字节</span>
+        <div className="c-basic__grid">
+          <Field data-invalid={versionError !== null}>
+            <FieldLabel htmlFor="draft-version">版本号</FieldLabel>
+            <Input
+              id="draft-version"
+              value={value.version}
+              disabled={!editable}
+              placeholder="1.2.0"
+              inputMode="text"
+              autoCapitalize="none"
+              spellCheck={false}
+              aria-describedby={`draft-version-description${versionError ? ' draft-version-error' : ''}`}
+              aria-invalid={versionError !== null}
+              onChange={(event) => change('version', event.currentTarget.value)}
+              onBlur={() => blur('version')}
+            />
+            <FieldDescription id="draft-version-description">格式：主.次.修，如 1.2.0；续版必须高于最新正式版本。</FieldDescription>
+            {versionError ? <FieldError id="draft-version-error">{versionError}</FieldError> : null}
+          </Field>
+          <Field data-invalid={displayNameError !== null}>
+            <div className="c-basic__label-row">
+              <FieldLabel htmlFor="draft-display-name">显示名称</FieldLabel>
+              <span className="c-basic__count">{value.displayName.length} / {WORKSHOP_PACKAGE_TITLE_MAX_LENGTH}</span>
+            </div>
+            <Input
+              id="draft-display-name"
+              value={value.displayName}
+              disabled={!editable}
+              maxLength={WORKSHOP_PACKAGE_TITLE_MAX_LENGTH}
+              aria-describedby={`draft-display-name-description${displayNameError ? ' draft-display-name-error' : ''}`}
+              aria-invalid={displayNameError !== null}
+              onChange={(event) => change('displayName', event.currentTarget.value)}
+              onBlur={() => blur('displayName')}
+            />
+            <FieldDescription id="draft-display-name-description">可以随版本调整的公开标题。</FieldDescription>
+            {displayNameError ? <FieldError id="draft-display-name-error">{displayNameError}</FieldError> : null}
+          </Field>
+          <Field data-invalid={summaryError !== null} className="c-basic__field--full">
+            <div className="c-basic__label-row">
+              <FieldLabel htmlFor="draft-summary">短简介</FieldLabel>
+              <span className="c-basic__count">{value.summary.length} / {WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH}</span>
+            </div>
+            <Textarea
+              id="draft-summary"
+              className="c-basic__summary"
+              value={value.summary}
+              disabled={!editable}
+              maxLength={WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH}
+              aria-describedby={`draft-summary-description${summaryError ? ' draft-summary-error' : ''}`}
+              aria-invalid={summaryError !== null}
+              onChange={(event) => change('summary', event.currentTarget.value)}
+              onBlur={() => blur('summary')}
+            />
+            <FieldDescription id="draft-summary-description">用于目录卡片；README 可以承载更完整的说明。</FieldDescription>
+            {summaryError ? <FieldError id="draft-summary-error">{summaryError}</FieldError> : null}
+          </Field>
+        </div>
+        {controller.snapshot.message ? <p role="alert" className="c-basic__alert">{controller.snapshot.message}</p> : null}
       </div>
-      <FieldGroup>
-        <Field data-invalid={versionError !== null}>
-          <FieldLabel htmlFor="draft-version">版本号</FieldLabel>
-          <Input
-            id="draft-version"
-            value={value.version}
-            disabled={!editable}
-            placeholder="1.0.0"
-            inputMode="text"
-            autoCapitalize="none"
-            spellCheck={false}
-            aria-describedby={`draft-version-description${versionError ? ' draft-version-error' : ''}`}
-            aria-invalid={versionError !== null}
-            onChange={(event) => change('version', event.currentTarget.value)}
-          />
-          <FieldDescription id="draft-version-description">使用 SemVer，例如 1.0.0；续版必须高于最新正式版本。</FieldDescription>
-          {versionError ? <FieldError id="draft-version-error">{versionError}</FieldError> : null}
-        </Field>
-        <Field data-invalid={displayNameError !== null}>
-          <FieldLabel htmlFor="draft-display-name">显示名称</FieldLabel>
-          <Input
-            id="draft-display-name"
-            value={value.displayName}
-            disabled={!editable}
-            maxLength={WORKSHOP_PACKAGE_TITLE_MAX_LENGTH}
-            aria-describedby={`draft-display-name-description${displayNameError ? ' draft-display-name-error' : ''}`}
-            aria-invalid={displayNameError !== null}
-            onChange={(event) => change('displayName', event.currentTarget.value)}
-          />
-          <FieldDescription id="draft-display-name-description">可以随版本调整的公开标题，最多 {WORKSHOP_PACKAGE_TITLE_MAX_LENGTH} 个字符。</FieldDescription>
-          {displayNameError ? <FieldError id="draft-display-name-error">{displayNameError}</FieldError> : null}
-        </Field>
-        <Field data-invalid={summaryError !== null}>
-          <FieldLabel htmlFor="draft-summary">短简介</FieldLabel>
-          <Textarea
-            id="draft-summary"
-            className="c-editor-textarea c-editor-textarea--summary"
-            value={value.summary}
-            disabled={!editable}
-            maxLength={WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH}
-            aria-describedby={`draft-summary-description${summaryError ? ' draft-summary-error' : ''}`}
-            aria-invalid={summaryError !== null}
-            onChange={(event) => change('summary', event.currentTarget.value)}
-          />
-          <FieldDescription id="draft-summary-description">用于目录卡片，最多 {WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH} 个字符；README 可以承载更完整的说明。</FieldDescription>
-          {summaryError ? <FieldError id="draft-summary-error">{summaryError}</FieldError> : null}
-        </Field>
-      </FieldGroup>
-      {controller.snapshot.message ? <p className="c-inline-message c-inline-message--error">{controller.snapshot.message}</p> : null}
     </section>
   );
 }

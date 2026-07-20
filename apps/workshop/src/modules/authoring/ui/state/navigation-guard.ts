@@ -179,13 +179,3 @@ export function draftNavigationFlushSectionIds(
     ))
     .map(([sectionId]) => sectionId);
 }
-
-export function navigationConfirmCopy(reason: DraftNavigationBlockReason): string {
-  if (reason === 'conflict') {
-    return '草稿存在版本冲突，本页输入尚未写入服务器。离开将放弃这些本地输入，确定继续吗？';
-  }
-  if (reason === 'saving') {
-    return '草稿仍在保存或核对服务器结果。现在离开可能放弃尚未确认的输入，确定继续吗？';
-  }
-  return '草稿还有未保存的本地输入。离开将放弃这些输入，确定继续吗？';
-}

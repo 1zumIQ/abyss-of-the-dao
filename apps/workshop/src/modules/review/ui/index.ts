@@ -1,3 +1,5 @@
+import './review.css';
+
 export * from './access-notice';
 export * from './contracts';
 export * from './display';

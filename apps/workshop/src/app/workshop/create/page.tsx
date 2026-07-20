@@ -17,5 +17,17 @@ export default async function CreateModPage() {
     loadAuthoringSessionPresence(),
   ]);
   if (!(dashboard?.permissions.canCreateMod ?? hasPrimarySession)) notFound();
-  return <div className="l-create-package"><header><p>新创作</p><h1>创建社区 MOD</h1><span>类型与发布者身份由服务端入口固定；这里只填写公开标题和不可变技术名称。</span></header><PackageCreateForm type="mod" /></div>;
+  return (
+    <div className="c-create-page">
+      <header className="c-page-head">
+        <div className="c-page-head__copy">
+          <h1 className="c-page-head__title">创建 MOD</h1>
+          <p className="c-page-head__description">
+            填写公开信息，创建后进入编辑器。技术名称创建后不可修改。
+          </p>
+        </div>
+      </header>
+      <PackageCreateForm type="mod" />
+    </div>
+  );
 }

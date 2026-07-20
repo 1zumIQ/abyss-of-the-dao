@@ -26,14 +26,14 @@ export interface ConfigurationUpgradePlannerProps {
 
 function errorMessage(error: unknown): string {
   if (error instanceof WorkshopConfigurationApiError) {
-    if (error.code === 'UPGRADE_TARGET_INVALID') return '所选 package 暂无更高的兼容正式版本。';
-    if (error.code === 'UPGRADE_PLAN_EMPTY') return '当前 catalog 不会产生任何升级变化。';
+    if (error.code === 'UPGRADE_TARGET_INVALID') return '所选 package 暂无更高的兼容版本。';
+    if (error.code === 'UPGRADE_PLAN_EMPTY') return '当前内容目录不会产生任何升级变化。';
     if (error.code === 'UPGRADE_PLAN_STALE') return '升级计划已经过期，请重新生成。';
     if (error.code === 'CONFIGURATION_REVISION_CONFLICT') {
-      return '配置 revision 已变化，正在丢弃旧计划并读取最新状态。';
+      return '配置已被其他修改更新，正在丢弃旧计划并读取最新状态。';
     }
     if (error.code === 'CONFIGURATION_QUOTA_EXCEEDED') {
-      return '应用升级会超过配置持久化配额，请先删除不再需要的配置。';
+      return '应用升级会超出配置数据空间上限，请先删除不再需要的配置。';
     }
     return error.issues[0]?.message ?? error.message;
   }
@@ -78,7 +78,7 @@ export function ConfigurationUpgradePlanner({
         packageIds: [...selectedIds].sort(),
       });
       setPlan(result);
-      setMessage('计划已生成。应用前请检查全部图与条目变化。');
+      setMessage('计划已生成，确认前请检查全部变化。');
     } catch (error) {
       setMessage(errorMessage(error));
       if (
@@ -103,7 +103,7 @@ export function ConfigurationUpgradePlanner({
       });
       setPlan(null);
       setSelectedIds(new Set());
-      setMessage('升级已按确认计划原子应用。');
+      setMessage('升级已按确认的计划应用。');
       router.refresh();
     } catch (error) {
       setMessage(errorMessage(error));
@@ -117,25 +117,24 @@ export function ConfigurationUpgradePlanner({
   }
 
   return (
-    <section className="c-configuration-upgrade" aria-labelledby="upgrade-stage-title">
-      <div className="c-configuration-stage-heading">
-        <div>
-          <p>Explicit migration</p>
-          <h2 id="upgrade-stage-title">PackageRelease 升级</h2>
-          <span>
-            新 release 不会静默进入现有配置。先生成完整计划，再按 plan hash 确认应用。
-          </span>
+    <section className="l-stack" aria-labelledby="upgrade-stage-title">
+      <div className="c-config-stage-head">
+        <div className="c-config-stage-head__copy">
+          <h2 className="c-config-stage-head__title" id="upgrade-stage-title">升级版本</h2>
+          <p className="c-config-stage-head__description">
+            新版本不会自动进入现有配置。先生成完整的升级计划，检查全部变化后再确认应用。
+          </p>
         </div>
-        <Badge variant="outline">当前 revision {configuration.revision}</Badge>
+        <Badge variant="outline">revision {configuration.revision}</Badge>
       </div>
 
       {closure.packages.length > 0 ? (
-        <fieldset className="c-configuration-upgrade__targets">
-          <legend>选择要检查的已启用 package</legend>
+        <fieldset className="c-config-targets">
+          <legend>选择要升级的 package</legend>
           {closure.packages.map((workshopPackage) => {
             const inputId = `upgrade-${configuration.configurationId}-${workshopPackage.id}`;
             return (
-              <label key={workshopPackage.id} htmlFor={inputId}>
+              <label className="c-config-targets__option" key={workshopPackage.id} htmlFor={inputId}>
                 <Checkbox
                   id={inputId}
                   checked={selectedIds.has(workshopPackage.id)}
@@ -159,21 +158,21 @@ export function ConfigurationUpgradePlanner({
             disabled={selectedIds.size === 0 || pending !== null}
             onClick={() => void createPlan()}
           >
-            {pending === 'plan' ? '正在求解完整图…' : '生成升级计划'}
+            {pending === 'plan' ? '正在生成计划…' : '生成升级计划'}
           </Button>
         </fieldset>
       ) : (
-        <div className="c-configuration-empty-stage">
-          当前配置没有可升级的 DLC / MOD package。
+        <div className="c-empty">
+          <p className="c-empty__description">当前配置没有可升级的 package。</p>
         </div>
       )}
 
       {plan ? (
-        <div className="c-configuration-upgrade__confirmation">
+        <div className="l-stack">
           <ConfigurationUpgradePlanView
             planResult={plan}
           />
-          <div className="c-configuration-upgrade__actions">
+          <div className="c-config-upgrade-actions">
             <Button
               type="button"
               variant="outline"
@@ -190,14 +189,14 @@ export function ConfigurationUpgradePlanner({
               disabled={pending !== null}
               onClick={() => void applyPlan()}
             >
-              {pending === 'apply' ? '正在重新校验并应用…' : '确认原子升级'}
+              {pending === 'apply' ? '正在校验并应用…' : '确认升级'}
             </Button>
           </div>
         </div>
       ) : null}
 
-      <p className="c-configuration-message" aria-live="polite">
-        {message ?? '只有显式升级会考虑更高版本；core 切换始终新建独立配置。'}
+      <p className="c-config-message" aria-live="polite">
+        {message ?? '只有在这里确认升级，配置才会使用更高版本；Core 版本变化需要新建配置。'}
       </p>
     </section>
   );

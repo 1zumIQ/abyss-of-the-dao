@@ -1,4 +1,5 @@
 import { Badge } from '@daoyuan/ui/badge';
+import { Button } from '@daoyuan/ui/button';
 import Link from 'next/link';
 import type { Route } from 'next';
 
@@ -16,7 +17,6 @@ import {
   roleLabel,
   statusLabel,
 } from './format';
-import styles from './administration.module.css';
 
 type ReleaseItem = WorkshopPublisherReleaseHistoryReadModelV1['items'][number];
 
@@ -54,7 +54,7 @@ function groupPackageReleases(items: readonly ReleaseItem[]): PackageReleaseGrou
 }
 
 function EmptyHistory({ children }: Readonly<{ children: string }>) {
-  return <p className={styles.cAdministrationEmptyCompact}>{children}</p>;
+  return <p className="c-admin-empty-note">{children}</p>;
 }
 
 export function PublisherDetail({
@@ -78,122 +78,152 @@ export function PublisherDetail({
 
   return (
     <>
-      <section className={styles.cAdministrationPanel}>
-        <div className={styles.cPublisherDetailHeader}>
-          <div>
-            <p className={styles.cAdministrationEyebrow}>Publisher</p>
-            <h2>{publisher.displayName}</h2>
-            <p className={styles.cAdministrationMuted}>@{publisher.username}</p>
-            <p className={styles.cAdministrationCode}>{publisher.publisherId}</p>
-          </div>
-          <div className={styles.cAdministrationBadges}>
-            <Badge variant={publisher.status === 'banned' ? 'destructive' : 'secondary'}>
-              {statusLabel(publisher.status)}
-            </Badge>
-            {publisher.roles.map((publisherRole) => (
-              <Badge key={publisherRole} variant="outline">{roleLabel(publisherRole)}</Badge>
-            ))}
-          </div>
-        </div>
-        <dl className={styles.cPublisherFactsLarge}>
-          <div><dt>安全修订</dt><dd>{publisher.securityRevision}</dd></div>
-          <div><dt>内容包</dt><dd>{publisher.packageCount}</dd></div>
-          <div><dt>已发布包</dt><dd>{publisher.publishedPackageCount}</dd></div>
-          <div><dt>Release</dt><dd>{publisher.releaseCount}</dd></div>
-          <div><dt>建立于</dt><dd>{formatAdministrationDateTime(publisher.createdAt)}</dd></div>
-          <div><dt>最近活动</dt><dd>{formatAdministrationDateTime(publisher.lastSeenAt)}</dd></div>
-        </dl>
-      </section>
-
-      <section aria-labelledby="publisher-security-title" className={styles.cAdministrationPanel}>
-        <div className={styles.cAdministrationPanelHeader}>
-          <div>
-            <h2 id="publisher-security-title">状态与角色</h2>
-            <p>每条命令绑定当前 security revision、状态或角色分配，并写入原因审计。</p>
-          </div>
-        </div>
-        <PublisherSecurityActions publisher={publisher} />
-      </section>
-
-      <section aria-labelledby="publisher-package-title" className={styles.cAdministrationPanel}>
-        <div className={styles.cAdministrationPanelHeader}>
-          <div>
-            <h2 id="publisher-package-title">已发布内容与 Release</h2>
-            <p>计数与历史保留已下架内容；下架不会删除不可变 Release、artifact 或 Blob。</p>
-          </div>
-        </div>
-        {packageGroups.length === 0 ? (
-          <EmptyHistory>该发布者尚无正式 Release。</EmptyHistory>
-        ) : (
-          <ul className={styles.cPackageGovernanceList}>
-            {packageGroups.map((group) => (
-              <li key={group.packageRecordId}>
-                <div className={styles.cPackageGovernanceHeader}>
-                  <div>
-                    <h3>{group.packageId}</h3>
-                    <p>
-                      可见性更新于 {formatAdministrationDateTime(group.updatedAt)}
-                    </p>
-                  </div>
-                  <Badge variant={group.deletedAt === null ? 'secondary' : 'destructive'}>
-                    {group.deletedAt === null ? '公开' : '已下架'}
-                  </Badge>
-                </div>
-                {group.deletedAt ? (
-                  <p className={styles.cAdministrationMuted}>
-                    下架于 {formatAdministrationDateTime(group.deletedAt)}
-                  </p>
-                ) : null}
-                <ul className={styles.cReleaseList}>
-                  {group.releases.map((release) => (
-                    <li key={`${release.packageId}:${release.version}:${release.publishedAt}`}>
-                      <span>v{release.version}</span>
-                      <time dateTime={release.publishedAt}>
-                        {formatAdministrationDateTime(release.publishedAt)}
-                      </time>
-                    </li>
-                  ))}
-                </ul>
-                <PackageModerationAction
-                  deletedAt={group.deletedAt}
-                  expectedUpdatedAt={group.updatedAt}
-                  packageRecordId={group.packageRecordId}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
-        {nextHrefs.releases ? (
-          <div className={styles.cAdministrationPagination}>
-            <Link className={styles.cAdministrationTextLink} href={nextHrefs.releases}>
-              更早的 Release
-            </Link>
-          </div>
-        ) : null}
-      </section>
-
-      <div className={styles.cAdministrationAuditGrid}>
-        <section aria-labelledby="publisher-punishment-title" className={styles.cAdministrationPanel}>
-          <div className={styles.cAdministrationPanelHeader}>
-            <div>
-              <h2 id="publisher-punishment-title">处罚历史</h2>
-              <p>Legacy 记录可能没有原因，但状态转换仍保留。</p>
+      <section className="c-panel">
+        <div className="c-panel__body l-stack">
+          <div className="c-admin-detail-head">
+            <div className="c-admin-detail-head__copy">
+              <h2>{publisher.displayName}</h2>
+              <p className="c-muted">@{publisher.username}</p>
+              <p className="c-admin-row__id c-mono">{publisher.publisherId}</p>
+            </div>
+            <div className="c-admin-badges">
+              <Badge variant={publisher.status === 'banned' ? 'destructive' : 'secondary'}>
+                {statusLabel(publisher.status)}
+              </Badge>
+              {publisher.roles.map((publisherRole) => (
+                <Badge key={publisherRole} variant="outline">{roleLabel(publisherRole)}</Badge>
+              ))}
             </div>
           </div>
+          <dl className="c-admin-fact-grid">
+            <div className="c-admin-fact-grid__item">
+              <dt>状态版本号</dt>
+              <dd>{publisher.securityRevision}</dd>
+            </div>
+            <div className="c-admin-fact-grid__item">
+              <dt>内容包</dt>
+              <dd>{publisher.packageCount}</dd>
+            </div>
+            <div className="c-admin-fact-grid__item">
+              <dt>已发布包</dt>
+              <dd>{publisher.publishedPackageCount}</dd>
+            </div>
+            <div className="c-admin-fact-grid__item">
+              <dt>正式版本</dt>
+              <dd>{publisher.releaseCount}</dd>
+            </div>
+            <div className="c-admin-fact-grid__item">
+              <dt>建立于</dt>
+              <dd>{formatAdministrationDateTime(publisher.createdAt)}</dd>
+            </div>
+            <div className="c-admin-fact-grid__item">
+              <dt>最近活动</dt>
+              <dd>{formatAdministrationDateTime(publisher.lastSeenAt)}</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <section aria-labelledby="publisher-security-title" className="c-panel">
+        <div className="c-panel__head">
+          <h2 className="c-panel__title" id="publisher-security-title">治理操作</h2>
+          <span className="c-panel__meta">封禁与角色变更</span>
+        </div>
+        <div className="c-panel__body l-stack">
+          <p className="c-admin-note">
+            每次操作都会核对页面显示的状态版本号与角色，状态已被他人改变时会要求刷新重试；
+            填写的原因会写入不可变审计记录，不会在公开发布者页面展示。
+          </p>
+          <PublisherSecurityActions publisher={publisher} />
+        </div>
+      </section>
+
+      <section aria-labelledby="publisher-package-title" className="c-panel">
+        <div className="c-panel__head">
+          <h2 className="c-panel__title" id="publisher-package-title">已发布内容</h2>
+          <span className="c-panel__meta">按内容包分组的 Release 历史</span>
+        </div>
+        <div className="c-panel__body l-stack">
+          {packageGroups.length === 0 ? (
+            <EmptyHistory>该发布者尚无正式 Release。</EmptyHistory>
+          ) : (
+            <div className="c-rowlist">
+              {packageGroups.map((group) => (
+                <div className="c-rowlist__row" key={group.packageRecordId}>
+                  <div className="c-admin-row__main">
+                    <div className="c-admin-row__title">
+                      <h3 className="c-admin-row__name c-mono">{group.packageId}</h3>
+                      <Badge variant={group.deletedAt === null ? 'secondary' : 'destructive'}>
+                        {group.deletedAt === null ? '公开' : '已下架'}
+                      </Badge>
+                    </div>
+                    <dl className="c-admin-facts">
+                      <div className="c-admin-facts__item">
+                        <dt>可见性更新</dt>
+                        <dd>{formatAdministrationDateTime(group.updatedAt)}</dd>
+                      </div>
+                      {group.deletedAt ? (
+                        <div className="c-admin-facts__item">
+                          <dt>下架时间</dt>
+                          <dd>{formatAdministrationDateTime(group.deletedAt)}</dd>
+                        </div>
+                      ) : null}
+                    </dl>
+                    <ul className="c-admin-releases">
+                      {group.releases.map((release) => (
+                        <li
+                          className="c-admin-releases__item"
+                          key={`${release.packageId}:${release.version}:${release.publishedAt}`}
+                        >
+                          <span>v{release.version}</span>
+                          <time dateTime={release.publishedAt}>
+                            {formatAdministrationDateTime(release.publishedAt)}
+                          </time>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div className="c-admin-row__actions">
+                    <PackageModerationAction
+                      deletedAt={group.deletedAt}
+                      expectedUpdatedAt={group.updatedAt}
+                      packageRecordId={group.packageRecordId}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          {nextHrefs.releases ? (
+            <div className="c-admin-pagination">
+              <Button asChild variant="outline">
+                <Link href={nextHrefs.releases}>更早的 Release</Link>
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      </section>
+
+      <section aria-labelledby="publisher-punishment-title" className="c-panel">
+        <div className="c-panel__head">
+          <h2 className="c-panel__title" id="publisher-punishment-title">处罚历史</h2>
+          <span className="c-panel__meta">早期记录可能没有保存原因，但状态变化都会保留</span>
+        </div>
+        <div className="c-panel__body l-stack">
           {punishments.items.length === 0 ? (
             <EmptyHistory>没有处罚记录。</EmptyHistory>
           ) : (
-            <ol className={styles.cAuditList}>
+            <ol className="c-admin-audit">
               {punishments.items.map((item) => (
-                <li key={item.eventId}>
-                  <div>
+                <li className="c-admin-audit__item" key={item.eventId}>
+                  <div className="c-admin-audit__head">
                     <strong>{statusLabel(item.previousStatus)} → {statusLabel(item.nextStatus)}</strong>
                     <time dateTime={item.occurredAt}>
                       {formatAdministrationDateTime(item.occurredAt)}
                     </time>
                   </div>
-                  <p>{item.reason ?? 'Legacy 记录未保存原因'}</p>
-                  <p className={styles.cAdministrationCode}>
+                  <p className="c-admin-audit__reason">{item.reason ?? '历史记录未保存原因'}</p>
+                  <p className="c-admin-audit__actor c-mono">
                     操作者：{item.actorPublisherId ?? '系统或已移除身份'}
                   </p>
                 </li>
@@ -201,28 +231,28 @@ export function PublisherDetail({
             </ol>
           )}
           {nextHrefs.punishments ? (
-            <div className={styles.cAdministrationPagination}>
-              <Link className={styles.cAdministrationTextLink} href={nextHrefs.punishments}>
-                更早的处罚记录
-              </Link>
+            <div className="c-admin-pagination">
+              <Button asChild variant="outline">
+                <Link href={nextHrefs.punishments}>更早的处罚记录</Link>
+              </Button>
             </div>
           ) : null}
-        </section>
+        </div>
+      </section>
 
-        <section aria-labelledby="publisher-role-history-title" className={styles.cAdministrationPanel}>
-          <div className={styles.cAdministrationPanelHeader}>
-            <div>
-              <h2 id="publisher-role-history-title">角色审计</h2>
-              <p>每次授予、撤销和初始 bootstrap 都保留独立记录。</p>
-            </div>
-          </div>
+      <section aria-labelledby="publisher-role-history-title" className="c-panel">
+        <div className="c-panel__head">
+          <h2 className="c-panel__title" id="publisher-role-history-title">角色审计</h2>
+          <span className="c-panel__meta">授予、撤销与建号时的初始授予都保留独立记录</span>
+        </div>
+        <div className="c-panel__body l-stack">
           {roleHistory.items.length === 0 ? (
             <EmptyHistory>没有角色记录。</EmptyHistory>
           ) : (
-            <ol className={styles.cAuditList}>
+            <ol className="c-admin-audit">
               {roleHistory.items.map((item) => (
-                <li key={item.eventId}>
-                  <div>
+                <li className="c-admin-audit__item" key={item.eventId}>
+                  <div className="c-admin-audit__head">
                     <strong>
                       {item.action === 'bootstrap'
                         ? `初始授予${roleLabel(item.role)}`
@@ -232,8 +262,8 @@ export function PublisherDetail({
                       {formatAdministrationDateTime(item.occurredAt)}
                     </time>
                   </div>
-                  <p>{item.reason ?? 'Legacy 或 bootstrap 记录未保存原因'}</p>
-                  <p className={styles.cAdministrationCode}>
+                  <p className="c-admin-audit__reason">{item.reason ?? '历史记录未保存原因'}</p>
+                  <p className="c-admin-audit__actor c-mono">
                     操作者：{item.actorPublisherId ?? '系统或已移除身份'}
                   </p>
                 </li>
@@ -241,14 +271,14 @@ export function PublisherDetail({
             </ol>
           )}
           {nextHrefs.roles ? (
-            <div className={styles.cAdministrationPagination}>
-              <Link className={styles.cAdministrationTextLink} href={nextHrefs.roles}>
-                更早的角色记录
-              </Link>
+            <div className="c-admin-pagination">
+              <Button asChild variant="outline">
+                <Link href={nextHrefs.roles}>更早的角色记录</Link>
+              </Button>
             </div>
           ) : null}
-        </section>
-      </div>
+        </div>
+      </section>
     </>
   );
 }

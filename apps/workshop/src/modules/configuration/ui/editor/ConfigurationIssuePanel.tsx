@@ -30,20 +30,21 @@ export function ConfigurationIssuePanel({
   const conflictIds = conflictNodeIds(issues).filter((id) => id !== 'daoyuan.core');
 
   return (
-    <aside className="c-configuration-issues" role="alert" aria-labelledby="configuration-issues-title">
+    <aside className="c-config-issues" role="alert" aria-labelledby="configuration-issues-title">
       <div>
-        <p>Resolution blocked</p>
-        <h3 id="configuration-issues-title">旧有效配置尚未改变</h3>
-        <span>
-          Resolver 不会替你静默关闭节点。请明确关闭冲突一方，或保留当前配置。
-        </span>
+        <h3 className="c-config-issues__title" id="configuration-issues-title">
+          存在冲突，当前配置未改变
+        </h3>
+        <p className="c-config-issues__description">
+          依赖解析不会自动关闭任何节点。请关闭冲突的其中一方，或保留当前配置。
+        </p>
       </div>
-      <ul>
+      <ul className="c-config-issues__list">
         {issues.map((issue, index) => (
           <li key={`${issue.code}:${index}`}>{issue.message}</li>
         ))}
       </ul>
-      <div className="c-configuration-issues__actions">
+      <div className="c-config-issues__actions">
         {conflictIds.map((nodeId) => (
           <Button
             key={nodeId}
@@ -52,7 +53,7 @@ export function ConfigurationIssuePanel({
             disabled={pending}
             onClick={() => onDisableNode(nodeId)}
           >
-            关闭“{labelFor(nodeId)}”
+            关闭『{labelFor(nodeId)}』
           </Button>
         ))}
         <Button

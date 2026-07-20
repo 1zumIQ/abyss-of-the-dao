@@ -36,7 +36,8 @@ export default async function WorkshopPackageGovernancePage({
   }
   return (
     <AdministrationPage
-      lead="以当前 moderate_packages 权限查看和治理全部已发布 MOD 与 DLC；角色、处罚与发布者管理仍保持管理员专属。"
+      lead="查看并治理全部已发布的 MOD 与 DLC；下架只改变公开可见性，发布者与角色管理仍为管理员专属。"
+      section="packages"
       showAdminLinks={false}
       title="内容治理"
     >

@@ -41,7 +41,8 @@ export default async function PublisherAdministrationListPage({
   });
   return (
     <AdministrationPage
-      lead="查看当前发布者状态、角色、发布历史与审计，并以 CAS 命令执行最小治理操作。"
+      lead="查看当前发布者状态、角色、发布历史与审计记录，并执行最小必要的治理操作。"
+      section="publishers"
       title="发布者治理"
     >
       <PublisherList

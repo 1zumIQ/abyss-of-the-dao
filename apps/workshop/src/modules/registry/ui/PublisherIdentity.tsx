@@ -17,11 +17,11 @@ export function PublisherIdentity({
 }: PublisherIdentityProps) {
   if (!publisher) {
     return (
-      <span className="c-publisher-identity c-publisher-identity--official">
-        <span className="c-publisher-identity__avatar" aria-hidden="true">道</span>
-        <span>
+      <span className="c-pub-byline c-pub-byline--official">
+        <span className="c-pub-byline__avatar" aria-hidden="true">道</span>
+        <span className="c-pub-byline__text">
           <strong>道渊官方</strong>
-          <small>Official release</small>
+          <small>官方发布</small>
         </span>
       </span>
     );
@@ -29,10 +29,10 @@ export function PublisherIdentity({
 
   const content = (
     <>
-      <span className="c-publisher-identity__avatar" aria-hidden="true">
+      <span className="c-pub-byline__avatar" aria-hidden="true">
         {publisherInitial(publisher.currentDisplayName)}
       </span>
-      <span>
+      <span className="c-pub-byline__text">
         <strong>{publisher.currentDisplayName}</strong>
         <small>{publisher.publisherId}</small>
       </span>
@@ -41,12 +41,12 @@ export function PublisherIdentity({
 
   return linked ? (
     <Link
-      className="c-publisher-identity"
+      className="c-pub-byline"
       href={publisherPageRoute(publisher.publisherId)}
     >
       {content}
     </Link>
   ) : (
-    <span className="c-publisher-identity">{content}</span>
+    <span className="c-pub-byline">{content}</span>
   );
 }

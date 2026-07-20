@@ -1,7 +1,6 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 import type { ComponentProps } from 'react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
@@ -25,6 +24,8 @@ import {
 } from '../../components/text-code-editor';
 import { useAutosave, useDraftSection } from '../../state';
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
+
+import './readme.css';
 
 function normalizedAssetPath(source: string | undefined): string | null {
   if (!source) return null;
@@ -59,6 +60,8 @@ export interface ReadmeEditorProps {
   textPosition?: EditorTextPosition | null;
 }
 
+type ReadmeView = 'source' | 'preview' | 'split';
+
 export function ReadmeEditor({ assets, editable, initial, textPosition = null }: ReadmeEditorProps) {
   const adapter = useMemo(() => ({
     load: async () => {
@@ -75,22 +78,23 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
   }, adapter);
   useAutosave(controller, 1_100);
   const editorRef = useRef<TextCodeEditorHandle>(null);
-  const [view, setView] = useState<'source' | 'preview'>('source');
+  const insertMenuRef = useRef<HTMLDetailsElement>(null);
+  const [view, setView] = useState<ReadmeView>('source');
   const [appliedTextPosition, setAppliedTextPosition] = useState<string | null>(null);
-  const [selectedAsset, setSelectedAsset] = useState('');
   const bytes = new TextEncoder().encode(controller.snapshot.value).byteLength;
   const assetByPath = useMemo(() => new Map(assets.map((asset) => [asset.path, asset])), [assets]);
   const readmeIssues = useAuthoringFieldIssues({ area: 'readme' });
   const readmeIssueDescription = readmeIssues.length > 0 ? 'readme-field-issues' : undefined;
   const textPositionKey = textPosition ? `${textPosition.line}:${textPosition.column}` : null;
-  const activeView = textPositionKey && appliedTextPosition !== textPositionKey ? 'source' : view;
+  const activeView: ReadmeView = textPositionKey && appliedTextPosition !== textPositionKey ? 'source' : view;
   const markdownComponents = useMemo<Components>(() => ({
     a: SafeLink,
     img: ({ src, alt }) => {
       const path = normalizedAssetPath(typeof src === 'string' ? src : undefined);
       const asset = path ? assetByPath.get(path) : undefined;
       if (!asset) {
-        return <span className="c-readme-preview__blocked-image" role="note">{alt ? `未授权图片：${alt}` : '未授权图片已隐藏'}</span>;
+        return <span className="c-readme__blocked" role="note">{alt ? `未授权图片：${alt}` : '未授权图片已隐藏'}</span>;
+
       }
       return (
         // The authenticated Workshop endpoint must receive the browser session directly.
@@ -117,9 +121,9 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
     return () => window.cancelAnimationFrame(frame);
   }, [textPosition, textPositionKey]);
 
-  function insertAsset() {
-    const asset = assets.find(({ assetId }) => assetId === selectedAsset);
-    if (!asset || !editable) return;
+  function insertAsset(asset: WorkshopAuthoringAssetDescriptorV1) {
+    if (!editable) return;
+    insertMenuRef.current?.removeAttribute('open');
     const snippet = `![${asset.label}](${asset.path})`;
     if (editorRef.current?.replaceSelection(snippet)) return;
 
@@ -135,59 +139,92 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
     });
   }
 
+  const sourceEditor = (
+    <TextCodeEditor
+      ref={editorRef}
+      id="readme-source"
+      className="c-readme__source"
+      value={controller.snapshot.value}
+      disabled={!editable}
+      language="markdown"
+      aria-label="README Markdown 源文"
+      aria-describedby={readmeIssueDescription}
+      aria-invalid={readmeIssues.some((issue) => issue.severity === 'error')}
+      onChange={controller.update}
+    />
+  );
+  const previewPane = (
+    <div className="c-readme__preview" aria-label="README 安全预览">
+      {controller.snapshot.value.length === 0 ? <p className="c-readme__empty">README 尚为空。</p> : (
+        <ReactMarkdown components={markdownComponents} remarkPlugins={[remarkGfm]} skipHtml>
+          {controller.snapshot.value}
+        </ReactMarkdown>
+      )}
+    </div>
+  );
+
   return (
-    <section className="c-editor-panel c-long-text-editor" aria-labelledby="readme-title">
-      <div className="c-editor-panel__heading">
-        <div>
-          <p>区域 5 / 6</p>
-          <h2 id="readme-title">README</h2>
-          <span>Markdown 源文是唯一写入事实；预览不会执行原始 HTML 或外部图片。</span>
+    <section className="c-readme" aria-labelledby="readme-title">
+      <header className="c-readme__head">
+        <h2 className="c-readme__title" id="readme-title">README</h2>
+        <p className="c-readme__description">展示在公开页的作品说明，支持 Markdown。</p>
+      </header>
+      <div className="c-readme__toolbar">
+        <div className="c-segmented" role="group" aria-label="README 视图">
+          <button type="button" className="c-segmented__item" aria-pressed={activeView === 'source'} onClick={() => setView('source')}>源文</button>
+          <button type="button" className="c-segmented__item" aria-pressed={activeView === 'preview'} onClick={() => setView('preview')}>预览</button>
+          <button type="button" className="c-segmented__item c-readme__view-split" aria-pressed={activeView === 'split'} onClick={() => setView('split')}>并排</button>
         </div>
-        <span className={bytes > WORKSHOP_EDITOR_README_MAX_BYTES ? 'is-error' : undefined}>
+        {editable && assets.length > 0 ? (
+          <details className="c-menu c-readme__insert" ref={insertMenuRef}>
+            <summary>插入图片</summary>
+            <div className="c-menu__panel">
+              {assets.map((asset) => (
+                <button
+                  key={asset.assetId}
+                  type="button"
+                  className="c-menu__item c-readme__insert-item"
+                  onClick={() => insertAsset(asset)}
+                >
+                  {/* Authenticated media should bypass Next's server-side image optimizer. */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    className="c-readme__insert-thumb"
+                    src={previewPath(asset)}
+                    alt=""
+                    width={asset.width}
+                    height={asset.height}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                  />
+                  <span className="c-readme__insert-copy">
+                    <span>{asset.label}</span>
+                    <small>{asset.path}</small>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </details>
+        ) : (
+          <Button type="button" size="sm" variant="outline" disabled title={assets.length === 0 ? '先在「图片与样式」分区上传图片' : undefined}>插入图片</Button>
+        )}
+        <span className="c-readme__spacer" aria-hidden="true" />
+        <span className="c-readme__bytes" data-over={bytes > WORKSHOP_EDITOR_README_MAX_BYTES || undefined}>
           {bytes.toLocaleString('zh-CN')} / {WORKSHOP_EDITOR_README_MAX_BYTES.toLocaleString('zh-CN')} 字节
         </span>
       </div>
-      <div className="c-long-text-editor__toolbar">
-        <div role="group" aria-label="README 视图">
-          <Button type="button" size="sm" aria-pressed={activeView === 'source'} variant={activeView === 'source' ? 'secondary' : 'ghost'} onClick={() => setView('source')}>源文</Button>
-          <Button type="button" size="sm" aria-pressed={activeView === 'preview'} variant={activeView === 'preview' ? 'secondary' : 'ghost'} onClick={() => setView('preview')}>安全预览</Button>
+      {activeView === 'split' ? (
+        <div className="c-readme__split">
+          {sourceEditor}
+          {previewPane}
         </div>
-        <div className="c-asset-inserter">
-          <NativeSelect aria-label="插入 README 的图片资源" value={selectedAsset} disabled={!editable || assets.length === 0} onChange={(event) => setSelectedAsset(event.currentTarget.value)}>
-            <NativeSelectOption value="">选择图片资源…</NativeSelectOption>
-            {assets.map((asset) => <NativeSelectOption key={asset.assetId} value={asset.assetId}>{asset.label} · {asset.path}</NativeSelectOption>)}
-          </NativeSelect>
-          <Button type="button" size="sm" variant="outline" disabled={!editable || !selectedAsset} onClick={insertAsset}>插入图片</Button>
-        </div>
-      </div>
-      {activeView === 'source' ? (
-        <TextCodeEditor
-          ref={editorRef}
-          id="readme-source"
-          className="c-long-text-editor__source"
-          value={controller.snapshot.value}
-          disabled={!editable}
-          language="markdown"
-          aria-label="README Markdown 源文"
-          aria-describedby={readmeIssueDescription}
-          aria-invalid={readmeIssues.some((issue) => issue.severity === 'error')}
-          onChange={controller.update}
-        />
-      ) : (
-        <div className="c-readme-preview" aria-label="README 安全预览">
-          {controller.snapshot.value.length === 0 ? <p>README 尚为空。</p> : (
-            <ReactMarkdown components={markdownComponents} remarkPlugins={[remarkGfm]} skipHtml>
-              {controller.snapshot.value}
-            </ReactMarkdown>
-          )}
-        </div>
-      )}
+      ) : activeView === 'preview' ? previewPane : sourceEditor}
       {readmeIssues.length > 0 ? (
-        <ul id="readme-field-issues" className="c-editor-field-issues">
+        <ul id="readme-field-issues" className="c-readme__issues">
           {readmeIssues.map((issue) => <li key={issue.id}>{issue.message}</li>)}
         </ul>
       ) : null}
-      {controller.snapshot.message ? <p className="c-inline-message c-inline-message--error">{controller.snapshot.message}</p> : null}
+      {controller.snapshot.message ? <p className="c-readme__message" role="alert">{controller.snapshot.message}</p> : null}
     </section>
   );
 }

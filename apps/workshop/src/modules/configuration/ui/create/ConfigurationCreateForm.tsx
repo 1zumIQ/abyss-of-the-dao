@@ -1,6 +1,5 @@
 'use client';
 
-import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import {
   Field,
@@ -35,10 +34,10 @@ function userFacingError(error: unknown): string {
   if (error instanceof WorkshopConfigurationApiError) {
     if (error.code === 'AUTHENTICATION_REQUIRED') return '请先登录 Discord 再创建配置。';
     if (error.code === 'CONFIGURATION_QUOTA_EXCEEDED') {
-      return '配置持久化配额已用尽，请先删除不再需要的配置。';
+      return '配置配额已用尽，请先删除不再需要的配置。';
     }
     if (error.code === 'CONFIGURATION_RESPONSE_TOO_LARGE') {
-      return '该配置超过 V1 可安全展示的大小上限。';
+      return '该配置超过可安全展示的大小上限。';
     }
     if (error.code === 'CONFIGURATION_RESOLUTION_FAILED') {
       return error.issues[0]?.message ?? '无法识别该角色卡版本。';
@@ -46,7 +45,7 @@ function userFacingError(error: unknown): string {
     return error.message;
   }
   if (error instanceof WorkshopConfigurationRequestError) return error.message;
-  return '暂时无法创建 Workshop 配置。';
+  return '暂时无法创建配置。';
 }
 
 export function ConfigurationCreateForm({ disabled = false }: Readonly<{
@@ -72,7 +71,7 @@ export function ConfigurationCreateForm({ disabled = false }: Readonly<{
     event.preventDefault();
     setMessage(null);
     if (disabled) {
-      setMessage('配置持久化配额已用尽，请先删除不再需要的配置。');
+      setMessage('配置配额已用尽，请先删除不再需要的配置。');
       return;
     }
     if (!parsedName.success) {
@@ -117,87 +116,91 @@ export function ConfigurationCreateForm({ disabled = false }: Readonly<{
 
   return (
     <form
-      className="c-configuration-create"
+      className="c-panel"
       onSubmit={(event) => void submit(event)}
       noValidate
     >
-      <div className="c-configuration-create__heading">
-        <div>
-          <p>New controlled snapshot</p>
-          <h2>从角色卡版本建立配置</h2>
-        </div>
-        <Badge variant="outline">不会读取本地 SillyTavern</Badge>
+      <div className="c-panel__head">
+        <h2 className="c-panel__title">新建配置</h2>
       </div>
+      <div className="c-panel__body c-config-create__body">
+        <Field data-invalid={cardDataName.length > 0 && !parsedName.success}>
+          <FieldLabel htmlFor={inputId}>角色卡 data.name</FieldLabel>
+          <Input
+            id={inputId}
+            name="cardDataName"
+            value={cardDataName}
+            onChange={(event) => changeName(event.currentTarget.value)}
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder="例如：《道渊》 v5.2"
+            maxLength={256}
+            aria-invalid={cardDataName.length > 0 && !parsedName.success}
+            aria-describedby={descriptionId}
+            aria-errormessage={
+              cardDataName.length > 0 && !parsedName.success ? errorId : undefined
+            }
+            required
+          />
+          <FieldDescription id={descriptionId}>
+            从角色卡 JSON 里复制完整的 data.name，例如：《道渊》 v5.2。
+            服务端用它识别对应的游戏版本与内容清单。
+          </FieldDescription>
+          {cardDataName.length > 0 && !parsedName.success ? (
+            <FieldError id={errorId}>data.name 不能为空，且必须是规范化文本。</FieldError>
+          ) : null}
+        </Field>
 
-      <Field data-invalid={cardDataName.length > 0 && !parsedName.success}>
-        <FieldLabel htmlFor={inputId}>角色卡 data.name</FieldLabel>
-        <Input
-          id={inputId}
-          name="cardDataName"
-          value={cardDataName}
-          onChange={(event) => changeName(event.currentTarget.value)}
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          placeholder="例如：《道渊》 v5.2"
-          maxLength={256}
-          aria-invalid={cardDataName.length > 0 && !parsedName.success}
-          aria-describedby={descriptionId}
-          aria-errormessage={
-            cardDataName.length > 0 && !parsedName.success ? errorId : undefined
-          }
-          required
-        />
-        <FieldDescription id={descriptionId}>
-          请从角色卡 JSON 复制完整值。服务端只用它识别精确 core 与不可变
-          CardManifest，不会连接、安装或修改 SillyTavern。
-        </FieldDescription>
-        {cardDataName.length > 0 && !parsedName.success ? (
-          <FieldError id={errorId}>data.name 不能为空，且必须是规范化文本。</FieldError>
+        {preview ? (
+          <section className="c-config-preview" aria-label="默认配置预览">
+            <dl className="c-facts">
+              <div className="c-facts__row">
+                <dt>识别 Core</dt>
+                <dd>v{preview.coreVersion}</dd>
+              </div>
+              <div className="c-facts__row">
+                <dt>默认启用节点</dt>
+                <dd>{preview.enabledNodes}</dd>
+              </div>
+              <div className="c-facts__row">
+                <dt>受管条目</dt>
+                <dd>{preview.entryCount}</dd>
+              </div>
+              <div className="c-facts__row">
+                <dt>清单校验值</dt>
+                <dd>
+                  <code className="c-mono" title={preview.cardManifestHash}>
+                    {preview.cardManifestHash.slice(0, 15)}…
+                  </code>
+                </dd>
+              </div>
+            </dl>
+          </section>
         ) : null}
-      </Field>
 
-      {preview ? (
-        <section className="c-configuration-create__preview" aria-label="配置基线预览">
-          <div>
-            <span>识别 core</span>
-            <strong>v{preview.coreVersion}</strong>
-          </div>
-          <div>
-            <span>默认启用节点</span>
-            <strong>{preview.enabledNodes}</strong>
-          </div>
-          <div>
-            <span>受管条目</span>
-            <strong>{preview.entryCount}</strong>
-          </div>
-          <code title={preview.cardManifestHash}>
-            CardManifest {preview.cardManifestHash.slice(0, 15)}…
-          </code>
-        </section>
-      ) : null}
-
-      <div className="c-configuration-create__footer">
-        <p className="c-configuration-message" aria-live="polite">
-          {message ?? (disabled
-            ? '配置持久化配额已用尽；删除旧配置后可继续创建。'
-            : (
-            preview
-              ? '确认后将保存一份独立的服务端配置；core 变化需要新建配置。'
-              : '先校验角色卡版本并预览 source.json 推导出的权威默认值。'
-            ))}
-        </p>
-        <Button type="submit" size="lg" disabled={pending !== null || disabled}>
-          {pending === 'preview'
-            ? '正在校验…'
-            : pending === 'create'
-              ? '正在创建…'
-              : preview
-                ? '确认创建配置'
-                : disabled
-                  ? '配额已用尽'
-                  : '校验并预览'}
-        </Button>
+        <div className="c-config-create__footer">
+          <p className="c-config-message" aria-live="polite">
+            {message ?? (disabled
+              ? '配置配额已用尽；删除旧配置后可继续创建。'
+              : (
+              preview
+                ? '确认后将保存一份独立的服务端配置；Core 版本变化需要新建配置。'
+                : '先校验角色卡版本，预览服务端推导出的默认配置。'
+              ))}
+          </p>
+          <Button type="submit" size="lg" disabled={pending !== null || disabled}>
+            {pending === 'preview'
+              ? '正在校验…'
+              : pending === 'create'
+                ? '正在创建…'
+                : preview
+                  ? '确认创建配置'
+                  : disabled
+                    ? '配额已用尽'
+                    : '校验并预览'}
+          </Button>
+        </div>
       </div>
     </form>
   );

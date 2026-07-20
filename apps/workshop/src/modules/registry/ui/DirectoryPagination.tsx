@@ -17,9 +17,9 @@ export function DirectoryPagination({
   if (!nextCursor) return null;
 
   return (
-    <nav className="c-directory-pagination" aria-label="公开目录分页">
+    <nav className="c-pub-pagination" aria-label="公开目录分页">
       <Link
-        className="c-registry-action c-registry-action--large c-registry-action--outline"
+        className="c-button c-button--outline c-button--lg"
         href={workshopDirectoryPath({ ...query, cursor: nextCursor })}
       >
         查看更多内容

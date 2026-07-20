@@ -3,6 +3,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import {
+  blurRelationRange,
+  editRelationRange,
   RegistryTargetCoreDependencyPath,
   relationFieldId,
   relationsEqual,
@@ -46,5 +48,49 @@ describe('RelationsEditor navigation and reconciliation', () => {
     expect(markup).toContain('daoyuan.lorebook');
     expect(markup).toContain('daoyuan.core');
     expect(markup).toContain('5.2.0');
+  });
+});
+
+describe('relation range gate', () => {
+  it('commits a valid range immediately so autosave can flush it', () => {
+    expect(editRelationRange(undefined, '^1.2.0')).toEqual({
+      kind: 'committed',
+      range: '^1.2.0',
+    });
+    expect(editRelationRange({ text: '^', showError: true }, '^1.2.0')).toEqual({
+      kind: 'committed',
+      range: '^1.2.0',
+    });
+  });
+
+  it('holds an invalid range locally instead of queueing it for the server', () => {
+    expect(editRelationRange(undefined, '^')).toEqual({
+      kind: 'held',
+      draft: { text: '^', showError: false },
+    });
+    expect(editRelationRange(undefined, 'latest')).toEqual({
+      kind: 'held',
+      draft: { text: 'latest', showError: false },
+    });
+  });
+
+  it('treats an empty range as any-version, matching the server parser', () => {
+    expect(editRelationRange(undefined, '')).toEqual({ kind: 'committed', range: '' });
+  });
+
+  it('keeps the revealed error while the held text stays invalid', () => {
+    expect(editRelationRange({ text: '>=', showError: true }, '>=')).toEqual({
+      kind: 'held',
+      draft: { text: '>=', showError: true },
+    });
+  });
+
+  it('reveals the inline error on blur only while the held range is invalid', () => {
+    expect(blurRelationRange({ text: '1.2.3.4', showError: false })).toEqual({
+      text: '1.2.3.4',
+      showError: true,
+    });
+    expect(blurRelationRange({ text: '^1.2.0', showError: false })).toBeUndefined();
+    expect(blurRelationRange(undefined)).toBeUndefined();
   });
 });

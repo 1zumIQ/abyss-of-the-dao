@@ -118,61 +118,89 @@ export default async function ReviewSubmissionPage({
     ? 'review-claim:none'
     : `review-claim:${advisoryClaim.expiresAt}:${advisoryClaim.ownedByViewer}`;
   const showClaimControl = isReviewClaimControlVisible(decision);
+  const anchorSections = [
+    { id: 'review-section-overview', label: '概览' },
+    { id: 'review-section-validation', label: '校验报告' },
+    { id: 'review-section-resolution', label: '解析证据' },
+    { id: 'review-section-diff', label: '变更摘要' },
+    { id: 'review-section-content', label: '提交内容' },
+    { id: 'review-section-decision', label: '审核决定' },
+    ...(publication
+      ? [{ id: 'review-section-publication', label: '发布状态' }]
+      : []),
+  ] as const;
   return (
     <ReviewPage
-      lead="逐项核对冻结内容、同源校验结果和服务端差异。所有作者文本都只作为转义数据展示。"
+      lead="逐项核对提交内容、校验结果和版本差异。所有作者文本都只作为转义数据展示。"
       title={`${submission.displayName} v${submission.version}`}
     >
-      {showClaimControl ? (
-        <ReviewClaimControl
-          key={claimKey}
-          initialClaim={advisoryClaim}
-          mutationToken={detail.mutationToken}
-          submissionId={submission.submissionId}
-        />
-      ) : null}
-      <SubmissionSummary submission={submission} />
-      <ValidationReport
-        findings={section?.kind === 'validation' ? section : null}
-        submissionId={submission.submissionId}
-        validation={detail.validation}
-      />
-      <ResolutionEvidence evidence={detail.resolution} />
-      <ReviewDiffSummary diff={detail.diff} />
-      <SubmissionContent
-        section={section}
-        submissionId={submission.submissionId}
-        summary={detail.contentSummary}
-      />
-
-      {decision === null ? (
-        <ReviewDecisionForm
-          locatorOptions={detail.locatorOptions}
-          mutationToken={detail.mutationToken}
-          submissionId={submission.submissionId}
-        />
-      ) : (
-        <ReviewDecision
-          decision={decision}
-          feedback={section?.kind === 'feedback' ? section : null}
-          submissionId={submission.submissionId}
-        />
-      )}
-
-      {publication ? (
-        <>
-          <PublicationStatus publication={publication} />
-          <PublicationRetry
-            canRetry={publication.canRetry}
-            releasePublicationId={publication.releasePublicationId}
-          />
-          <ReviewNotice>
-            <a href={`/workshop/review/publications/${publication.releasePublicationId}`}>
-              打开独立发布记录
+      <div className="c-review-detail">
+        <nav className="c-review-detail__nav" aria-label="审核分区导航">
+          {anchorSections.map((item) => (
+            <a
+              className="c-review-detail__nav-link"
+              href={`#${item.id}`}
+              key={item.id}
+            >
+              {item.label}
             </a>
-          </ReviewNotice>
-        </>
-      ) : null}
+          ))}
+        </nav>
+        <div className="c-review-detail__sections">
+          <SubmissionSummary submission={submission}>
+            {showClaimControl ? (
+              <ReviewClaimControl
+                key={claimKey}
+                initialClaim={advisoryClaim}
+                mutationToken={detail.mutationToken}
+                submissionId={submission.submissionId}
+              />
+            ) : null}
+          </SubmissionSummary>
+          <ValidationReport
+            findings={section?.kind === 'validation' ? section : null}
+            submissionId={submission.submissionId}
+            validation={detail.validation}
+          />
+          <ResolutionEvidence evidence={detail.resolution} />
+          <ReviewDiffSummary diff={detail.diff} />
+          <SubmissionContent
+            section={section}
+            submissionId={submission.submissionId}
+            summary={detail.contentSummary}
+          />
+
+          {decision === null ? (
+            <ReviewDecisionForm
+              locatorOptions={detail.locatorOptions}
+              mutationToken={detail.mutationToken}
+              submissionId={submission.submissionId}
+            />
+          ) : (
+            <ReviewDecision
+              decision={decision}
+              feedback={section?.kind === 'feedback' ? section : null}
+              submissionId={submission.submissionId}
+            />
+          )}
+
+          {publication ? (
+            <>
+              <PublicationStatus publication={publication}>
+                <PublicationRetry
+                  canRetry={publication.canRetry}
+                  releasePublicationId={publication.releasePublicationId}
+                />
+              </PublicationStatus>
+              <ReviewNotice>
+                <a href={`/workshop/review/publications/${publication.releasePublicationId}`}>
+                  打开独立发布记录
+                </a>
+              </ReviewNotice>
+            </>
+          ) : null}
+        </div>
+      </div>
     </ReviewPage>
   );
 }

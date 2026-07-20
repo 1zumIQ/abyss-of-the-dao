@@ -12,7 +12,6 @@ export default function WorkshopError({
 }) {
   return (
     <StatePanel
-      eyebrow="Registry unavailable"
       title="创意工坊暂时无法打开"
       description="公开内容没有丢失。请稍后重试，或先返回《道渊》Wiki。"
       action={(

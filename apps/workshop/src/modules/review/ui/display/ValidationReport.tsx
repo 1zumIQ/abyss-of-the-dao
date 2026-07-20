@@ -7,7 +7,6 @@ import type {
 
 import { LocatorLink } from './LocatorLink';
 import { SeverityBadge } from './SeverityBadge';
-import styles from './display.module.css';
 
 export interface ValidationReportProps {
   validation: ReviewSubmissionDetailTransportV1['validation'];
@@ -19,8 +18,8 @@ export interface ValidationReportProps {
 }
 
 const staleReasonLabels = Object.freeze({
-  ruleset_changed: '当前规则集已更新',
-  catalog_changed: '当前依赖目录已更新',
+  ruleset_changed: '校验规则已更新',
+  catalog_changed: '依赖目录已更新',
 });
 
 export function ValidationReport({
@@ -30,87 +29,103 @@ export function ValidationReport({
 }: ValidationReportProps) {
   const { evidence, summary } = validation;
   return (
-    <section className={styles.section} aria-labelledby="review-validation-title">
-      <div className={styles.sectionHeading}>
-        <div>
-          <p className={styles.eyebrow}>Frozen validation</p>
-          <h2 id="review-validation-title">同源校验报告</h2>
-        </div>
-        <div className={styles.badgeRow}>
+    <section
+      aria-labelledby="review-validation-title"
+      className="c-panel c-review-section"
+      id="review-section-validation"
+    >
+      <div className="c-panel__head c-review-section__head">
+        <h2 className="c-panel__title" id="review-validation-title">校验报告</h2>
+        <div className="c-review-section__badges">
           <Badge variant={summary.gate === 'passed' ? 'secondary' : 'destructive'}>
             {summary.gate === 'passed' ? '已通过' : '已阻止'}
           </Badge>
-          <Badge variant={evidence.isStale ? 'outline' : 'secondary'}>
-            {evidence.isStale ? '当前事实已漂移' : '当前事实一致'}
-          </Badge>
+          {evidence.isStale ? <Badge variant="outline">规则已有更新</Badge> : null}
         </div>
       </div>
 
-      <p className={styles.securityNote}>
-        冻结报告始终是本 submission 的同源审核依据；漂移只表示
-        {evidence.staleReasons.length > 0
-          ? ` ${evidence.staleReasons.map((reason) => staleReasonLabels[reason]).join('、')}`
-          : ' 当前规则集与目录未变化'}，不会替换或使该报告失效。批准时服务端另行复检当前发布硬约束。
-      </p>
+      <div className="c-panel__body c-review-section__body">
+        {evidence.isStale ? (
+          <p className="c-review-note c-review-note--warning">
+            报告基于提交时的规则与目录;
+            {evidence.staleReasons.length > 0
+              ? `当前${evidence.staleReasons.map((reason) => staleReasonLabels[reason]).join('、')},`
+              : ''}
+            最终以批准时的复检为准。
+          </p>
+        ) : (
+          <p className="c-review-note">
+            报告基于提交时的规则与目录生成;批准时会按当时的规则再复检一次。
+          </p>
+        )}
 
-      <dl className={styles.metricGrid}>
-        <div>
-          <dt>错误</dt>
-          <dd>{summary.errorCount}</dd>
-        </div>
-        <div>
-          <dt>警告</dt>
-          <dd>{summary.warningCount}</dd>
-        </div>
-        <div>
-          <dt>信息</dt>
-          <dd>{summary.infoCount}</dd>
-        </div>
-        <div>
-          <dt>规则集</dt>
-          <dd><code>{validation.rulesetVersion}</code></dd>
-        </div>
-      </dl>
+        <dl className="c-stats">
+          <div className="c-stat">
+            <dt className="c-stat__label">错误</dt>
+            <dd className="c-stat__value">{summary.errorCount}</dd>
+          </div>
+          <div className="c-stat">
+            <dt className="c-stat__label">警告</dt>
+            <dd className="c-stat__value">{summary.warningCount}</dd>
+          </div>
+          <div className="c-stat">
+            <dt className="c-stat__label">信息</dt>
+            <dd className="c-stat__value">{summary.infoCount}</dd>
+          </div>
+          <div className="c-stat">
+            <dt className="c-stat__label">规则集版本</dt>
+            <dd className="c-stat__value"><code className="c-mono">{validation.rulesetVersion}</code></dd>
+          </div>
+        </dl>
 
-      {validation.findingCount === 0 ? (
-        <p className={styles.empty}>报告没有校验发现。</p>
-      ) : findings === null ? (
-        <p>
-          <a href={`/workshop/review/submissions/${submissionId}?section=validation`}>
-            按页查看 {validation.findingCount} 项校验发现
-          </a>
-        </p>
-      ) : (
-        <ol className={styles.findingList}>
-          {findings.items.map((finding, index) => (
-            <li className={styles.finding} key={`${finding.ruleId}:${finding.code}:${index}`}>
-              <div className={styles.findingHeading}>
-                <SeverityBadge severity={finding.severity} />
-                <code>{finding.code}</code>
-              </div>
-              <p>{finding.message}</p>
-              <div className={styles.locatorList}>
-                <LocatorLink locator={finding.locator} prefix="定位" />
-                {finding.relatedLocators.map((locator, relatedIndex) => (
-                  <LocatorLink
-                    locator={locator}
-                    prefix="相关"
-                    key={`${reviewLocatorKey(locator)}:${relatedIndex}`}
-                  />
-                ))}
-              </div>
-              <small>
-                规则 <code>{finding.ruleId}@{finding.ruleVersion}</code>
-              </small>
-            </li>
-          ))}
-        </ol>
-      )}
-      {findings?.nextOffset !== null && findings?.nextOffset !== undefined ? (
-        <a href={`/workshop/review/submissions/${submissionId}?section=validation&offset=${findings.nextOffset}`}>
-          下一页校验发现
-        </a>
-      ) : null}
+        {validation.findingCount === 0 ? (
+          <p className="c-review-empty">报告没有校验发现。</p>
+        ) : findings === null ? (
+          <div>
+            <a
+              className="c-button c-button--outline"
+              href={`/workshop/review/submissions/${submissionId}?section=validation`}
+            >
+              查看 {validation.findingCount} 项校验发现
+            </a>
+          </div>
+        ) : (
+          <ol className="c-review-findings">
+            {findings.items.map((finding, index) => (
+              <li className="c-review-finding" key={`${finding.ruleId}:${finding.code}:${index}`}>
+                <div className="c-review-finding__head">
+                  <SeverityBadge severity={finding.severity} />
+                  <code className="c-mono">{finding.code}</code>
+                </div>
+                <p>{finding.message}</p>
+                <div className="c-review-locators">
+                  <LocatorLink locator={finding.locator} prefix="定位" />
+                  {finding.relatedLocators.map((locator, relatedIndex) => (
+                    <LocatorLink
+                      locator={locator}
+                      prefix="相关"
+                      key={`${reviewLocatorKey(locator)}:${relatedIndex}`}
+                    />
+                  ))}
+                </div>
+                <small className="c-review-finding__meta">
+                  规则 <code className="c-mono">{finding.ruleId}@{finding.ruleVersion}</code>
+                </small>
+              </li>
+            ))}
+          </ol>
+        )}
+        {findings?.nextOffset !== null && findings?.nextOffset !== undefined ? (
+          <div className="c-review-pagination">
+            <a
+              className="c-button c-button--outline"
+              href={`/workshop/review/submissions/${submissionId}?section=validation&offset=${findings.nextOffset}`}
+            >
+              下一页校验发现
+            </a>
+          </div>
+        ) : null}
+      </div>
     </section>
   );
 }

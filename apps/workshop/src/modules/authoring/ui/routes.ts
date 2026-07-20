@@ -12,6 +12,30 @@ export const createDlcPath = '/workshop/create/dlc' as Route;
 
 export type DraftEditorSection = WorkshopDraftEditorSection;
 
+export type DraftEditorSectionDescriptor = Readonly<{
+  id: DraftEditorSection;
+  label: string;
+  group: string;
+}>;
+
+/** Canonical editor sections in sidebar order, grouped for navigation. */
+export const EDITOR_SECTIONS: readonly DraftEditorSectionDescriptor[] = [
+  { id: 'basic', label: '基本信息', group: '内容' },
+  { id: 'entries', label: '内容条目', group: '内容' },
+  { id: 'readme', label: 'README', group: '内容' },
+  { id: 'assets', label: '图片与样式', group: '资源' },
+  { id: 'relations', label: '依赖与冲突', group: '发布' },
+  { id: 'release', label: '版本与提交', group: '发布' },
+];
+
+export const EDITOR_SECTION_GROUPS: readonly Readonly<{
+  label: string;
+  sections: readonly DraftEditorSectionDescriptor[];
+}>[] = ['内容', '资源', '发布'].map((label) => ({
+  label,
+  sections: EDITOR_SECTIONS.filter((section) => section.group === label),
+}));
+
 export function draftEditorPath(draftId: string, section: DraftEditorSection): Route {
   return workshopDraftEditorPath(draftId, section) as Route;
 }
@@ -34,6 +58,11 @@ function locatorSection(locator: ValidationLocatorV1): DraftEditorSection {
   if (root === 'entries' || root === 'ordering') return 'entries';
   if (root === 'readme') return 'readme';
   return 'basic';
+}
+
+/** Owning editor section for one validation locator (issue bucketing + deep links). */
+export function editorSectionForLocator(locator: ValidationLocatorV1): DraftEditorSection {
+  return locatorSection(locator);
 }
 
 export function validationLocatorPath(draftId: string, locator: ValidationLocatorV1): Route {

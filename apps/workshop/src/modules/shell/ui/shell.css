@@ -4,6 +4,7 @@
   flex-direction: column;
 }
 
+/* ---- 顶栏 ---- */
 .c-workshop-header {
   position: sticky;
   z-index: 20;
@@ -22,33 +23,32 @@
   margin-inline: auto;
   align-items: center;
   justify-content: space-between;
-  gap: 1.5rem;
+  gap: var(--space-6);
 }
 
 .c-workshop-header__inner {
-  min-height: 4.25rem;
+  min-height: 3.75rem;
 }
 
 .c-workshop-brand {
   display: inline-flex;
   min-width: 0;
   align-items: center;
-  gap: 0.75rem;
+  gap: var(--space-3);
 }
 
 .c-workshop-brand__mark {
   display: grid;
-  width: 2.25rem;
+  width: 2rem;
   aspect-ratio: 1;
   flex: 0 0 auto;
   place-items: center;
-  border: 0.0625rem solid var(--line-strong);
+  border: 0.0625rem solid var(--line-gold);
   border-radius: 50%;
   color: var(--gold-bright);
-  background: linear-gradient(145deg, rgba(228, 200, 120, 0.13), rgba(133, 173, 149, 0.06));
-  box-shadow: inset 0 0 0 0.1875rem rgba(13, 16, 12, 0.72);
+  background: linear-gradient(145deg, rgba(228, 200, 120, 0.12), rgba(133, 173, 149, 0.05));
   font-family: var(--font-serif);
-  font-size: 1.125rem;
+  font-size: 1rem;
   font-weight: 700;
 }
 
@@ -58,173 +58,138 @@
 }
 
 .c-workshop-brand__copy strong {
-  color: var(--gold-bright);
-  font-family: var(--font-serif);
-  font-size: 1rem;
-  letter-spacing: 0.08em;
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: 650;
+  letter-spacing: 0.04em;
 }
 
 .c-workshop-brand__copy small {
-  color: var(--text-muted);
-  font-size: 0.6875rem;
+  color: var(--text-faint);
+  font-size: 0.625rem;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
+/* ---- 桌面导航 ---- */
 .c-workshop-header__nav {
   display: flex;
   align-items: center;
-  gap: clamp(0.375rem, 1.5vw, 1rem);
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.c-workshop-header__nav [data-slot="button"] {
+  margin-left: var(--space-3);
+}
+
+.c-workshop-nav-link {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
   color: var(--text-muted);
-  font-size: 0.875rem;
+  transition: color 140ms ease, background 140ms ease;
 }
 
-.c-workshop-header__nav > a:not([data-slot="button"]) {
-  padding: 0.5rem;
-  transition: color 160ms ease;
+.c-workshop-nav-link:hover {
+  color: var(--text);
+  background: var(--accent);
 }
 
-.c-workshop-header__nav > a:hover {
+.c-workshop-nav-link[aria-current="page"] {
   color: var(--gold-bright);
 }
 
+/* ---- 移动端导航(汉堡 + 抽屉) ---- */
+.c-workshop-header__mobile {
+  display: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-workshop-sheet__nav {
+  display: grid;
+  gap: var(--space-1);
+  padding-inline: var(--space-4);
+}
+
+.c-workshop-sheet__nav a {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  font-size: var(--text-md);
+}
+
+.c-workshop-sheet__nav a:hover {
+  background: var(--accent);
+}
+
+.c-workshop-sheet__nav a[aria-current="page"] {
+  color: var(--gold-bright);
+  background: var(--gold-softer);
+}
+
+/* ---- 主区与页脚 ---- */
 .c-workshop-main {
   width: 100%;
   flex: 1;
 }
 
 .c-workshop-footer {
-  margin-top: clamp(4rem, 9vw, 8rem);
+  margin-top: clamp(var(--space-12), 8vw, var(--space-16));
   border-top: 0.0625rem solid var(--line);
-  background: rgba(8, 10, 7, 0.48);
+  background: var(--panel-soft);
 }
 
 .c-workshop-footer__inner {
   align-items: flex-start;
-  padding-block: 2.5rem;
+  padding-block: var(--space-8);
 }
 
 .c-workshop-footer strong {
-  color: var(--gold-bright);
-  font-family: var(--font-serif);
+  color: var(--text);
+  font-size: var(--text-sm);
 }
 
 .c-workshop-footer p {
-  margin: 0.5rem 0 0;
-  color: var(--text-muted);
-  font-size: 0.8125rem;
+  margin: var(--space-2) 0 0;
+  color: var(--text-faint);
+  font-size: var(--text-sm);
 }
 
 .c-workshop-footer nav {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 0.75rem 1.25rem;
+  gap: var(--space-3) var(--space-5);
   color: var(--text-muted);
-  font-size: 0.8125rem;
+  font-size: var(--text-sm);
 }
 
 .c-workshop-footer a:hover {
   color: var(--gold-bright);
 }
 
-.c-page-intro {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 2rem;
-  padding-block: clamp(2rem, 5vw, 4.5rem) clamp(1.75rem, 4vw, 3rem);
-}
-
-.c-page-intro__copy {
-  max-width: 48rem;
-}
-
-.c-page-intro__eyebrow,
-.c-state-panel__eyebrow {
-  margin: 0 0 0.75rem;
-  color: var(--gold);
-  font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.17em;
-  text-transform: uppercase;
-}
-
-.c-page-intro h1,
-.c-state-panel h1 {
-  margin: 0;
-  font-family: var(--font-serif);
-  font-size: clamp(2rem, 6vw, 4.75rem);
-  font-weight: 650;
-  letter-spacing: -0.035em;
-  line-height: 1.08;
-  text-wrap: balance;
-}
-
-.c-page-intro__copy > p:last-child,
-.c-state-panel > p:not(.c-state-panel__eyebrow) {
-  max-width: 42rem;
-  margin: 1rem 0 0;
-  color: var(--text-muted);
-  font-size: clamp(0.95rem, 2vw, 1.125rem);
-  line-height: 1.75;
-  text-wrap: pretty;
-}
-
-.c-page-intro__actions {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.c-state-panel {
-  display: grid;
-  width: min(42rem, calc(100% - 2 * var(--workshop-gutter)));
-  min-height: min(38rem, 72dvh);
-  margin-inline: auto;
-  place-content: center;
-  text-align: center;
-}
-
-.c-state-panel__action {
-  display: flex;
-  margin-top: 1.5rem;
-  justify-content: center;
-}
-
-@media (max-width: 44rem) {
-  .c-workshop-header__inner {
-    min-height: 3.75rem;
-    gap: 0.5rem;
-  }
-
-  .c-workshop-brand__copy small,
-  .c-workshop-header__nav > a:not([data-slot="button"]):first-child {
+/* ---- 移动端 ---- */
+@media (max-width: 40rem) {
+  .c-workshop-header__nav {
     display: none;
   }
 
-  .c-workshop-brand__mark {
-    width: 2rem;
+  .c-workshop-header__mobile {
+    display: flex;
   }
 
-  .c-workshop-header__nav {
-    gap: 0.125rem;
+  .c-workshop-brand__copy small {
+    display: none;
   }
 
-  .c-workshop-header__nav > a:not([data-slot="button"]) {
-    padding-inline: 0.375rem;
-    font-size: 0.75rem;
-  }
-
-  .c-page-intro,
   .c-workshop-footer__inner {
     align-items: stretch;
     flex-direction: column;
-  }
-
-  .c-page-intro__actions [data-slot="button"] {
-    width: 100%;
+    gap: var(--space-4);
   }
 
   .c-workshop-footer nav {

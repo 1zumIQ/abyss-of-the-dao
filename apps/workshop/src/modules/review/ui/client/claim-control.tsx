@@ -14,7 +14,6 @@ import {
 } from '@/modules/review/domain';
 
 import { sendWorkshopMutation, WorkshopMutationError } from '@/modules/shell/ui';
-import styles from './client.module.css';
 
 type ReviewClaimControlProps = Readonly<{
   submissionId: string;
@@ -100,14 +99,11 @@ export function ReviewClaimControl({
   }
 
   return (
-    <section
-      aria-labelledby="review-claim-title"
-      className={`${styles.cReviewPanel} ${styles.cReviewStack}`}
-    >
-      <div className={styles.cReviewHeader}>
+    <div aria-labelledby="review-claim-title" className="c-review-claim" role="group">
+      <div className="c-review-claim__head">
         <div>
-          <h2 className={styles.cReviewPanelTitle} id="review-claim-title">协作领取</h2>
-          <p className={styles.cReviewMuted}>领取是十分钟协作提示，不授予或阻止审核权限。</p>
+          <h3 className="c-review-claim__title" id="review-claim-title">协作领取</h3>
+          <p className="c-review-message">领取是十分钟协作提示,不授予或阻止审核权限。</p>
         </div>
         <Badge variant={claim.expiresAt !== null ? 'secondary' : 'outline'}>
           {claim.expiresAt !== null
@@ -115,7 +111,7 @@ export function ReviewClaimControl({
             : '尚未领取'}
         </Badge>
       </div>
-      <div className={styles.cReviewFormActions}>
+      <div className="c-review-actions">
         <Button
           disabled={pending}
           onClick={() => { void acquire(); }}
@@ -135,7 +131,7 @@ export function ReviewClaimControl({
           </Button>
         ) : null}
       </div>
-      {message ? <p aria-live="polite" className={styles.cReviewMuted}>{message}</p> : null}
-    </section>
+      {message ? <p aria-live="polite" className="c-review-message">{message}</p> : null}
+    </div>
   );
 }

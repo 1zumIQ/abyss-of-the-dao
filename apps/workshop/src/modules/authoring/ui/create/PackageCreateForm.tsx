@@ -1,5 +1,6 @@
 'use client';
 
+import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import {
   Field,
@@ -16,7 +17,10 @@ import {
   packageTitleSchema,
   WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
 } from '@/modules/content/domain';
-import { workshopPackageSlugSchema } from '@/modules/authoring/domain';
+import {
+  WORKSHOP_PACKAGE_SLUG_MAX_LENGTH,
+  workshopPackageSlugSchema,
+} from '@/modules/authoring/domain';
 
 import { createWorkshopPackage } from '../api';
 import { draftEditorPath } from '../routes';
@@ -33,6 +37,13 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
   const [message, setMessage] = useState<string | null>(null);
   const displayNameResult = packageTitleSchema.safeParse(displayName);
   const slugResult = workshopPackageSlugSchema.safeParse(slug);
+  // 公开 ID 的形态与服务端创建语义一致:DLC 固定在官方命名空间，
+  // MOD 的发布者段由服务端在创建时生成，这里只预览形态。
+  const publicIdPreview = slugResult.success
+    ? type === 'dlc'
+      ? `dlc:daoyuan.${slugResult.data}`
+      : `mod:….${slugResult.data}`
+    : null;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -51,7 +62,7 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
       router.push(draftEditorPath(created.draftId, 'basic'));
       router.refresh();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : '暂时无法创建 package');
+      setMessage(error instanceof Error ? error.message : '暂时无法创建，请稍后重试。');
       setPending(false);
     }
   }
@@ -59,11 +70,10 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
   return (
     <form className="c-package-create-form" onSubmit={(event) => void submit(event)} noValidate>
       <div className="c-package-create-form__identity">
-        <span aria-hidden="true">{type === 'dlc' ? 'DLC' : 'MOD'}</span>
-        <div>
-          <strong>{type === 'dlc' ? 'DaoYuan 官方内容' : '社区独立创作'}</strong>
-          <p>类型由入口固定，创建后不可切换。</p>
-        </div>
+        <Badge variant={type === 'dlc' ? 'default' : 'secondary'}>
+          {type === 'dlc' ? '官方 DLC' : 'MOD'}
+        </Badge>
+        <p>{type === 'dlc' ? '官方内容，由道渊团队发布。' : '社区作品，以你的发布者身份发布。'}</p>
       </div>
       <FieldGroup>
         <Field data-invalid={displayName.length > 0 && !displayNameResult.success}>
@@ -80,7 +90,9 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
             maxLength={WORKSHOP_PACKAGE_TITLE_MAX_LENGTH}
             required
           />
-          <FieldDescription>这是作者和读者看到的标题，最多 {WORKSHOP_PACKAGE_TITLE_MAX_LENGTH} 个字符，可以在以后版本中调整。</FieldDescription>
+          <FieldDescription>
+            读者看到的标题，之后可以修改（最多 {WORKSHOP_PACKAGE_TITLE_MAX_LENGTH} 字符）。
+          </FieldDescription>
           {displayName.length > 0 && !displayNameResult.success ? (
             <FieldError>显示名称不能为空、首尾不能包含空格，且最多 {WORKSHOP_PACKAGE_TITLE_MAX_LENGTH} 个字符。</FieldError>
           ) : null}
@@ -98,25 +110,31 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
             onChange={(event) => setSlug(event.currentTarget.value.toLowerCase())}
             aria-invalid={slug.length > 0 && !slugResult.success}
             placeholder="snowpack"
-            maxLength={64}
+            maxLength={WORKSHOP_PACKAGE_SLUG_MAX_LENGTH}
             required
           />
           <FieldDescription>
-            只用小写字母、数字和下划线；必须以字母开头，创建后不能修改。
+            只用小写字母、数字和下划线，必须以字母开头。创建后不可修改。
           </FieldDescription>
+          {publicIdPreview ? (
+            <FieldDescription>
+              公开 ID：<code className="c-mono">{publicIdPreview}</code>
+            </FieldDescription>
+          ) : null}
           {slug.length > 0 && !slugResult.success ? (
             <FieldError>请输入类似 snowpack 或 winter_story 的技术名称。</FieldError>
           ) : null}
         </Field>
       </FieldGroup>
       <div className="c-package-create-form__footer">
-        <p aria-live="polite" className={message ? 'c-inline-message c-inline-message--error' : 'c-inline-message'}>
-          {message ?? '确认后会先建立服务端草稿，并直接进入六区编辑器。'}
-        </p>
+        <p>创建后会建立草稿并直接进入编辑器。</p>
         <Button type="submit" size="lg" disabled={pending}>
           {pending ? '正在创建…' : `创建${type === 'dlc' ? '官方 DLC' : ' MOD'}`}
         </Button>
       </div>
+      {message ? (
+        <p className="c-inline-message c-inline-message--error" role="alert">{message}</p>
+      ) : null}
     </form>
   );
 }

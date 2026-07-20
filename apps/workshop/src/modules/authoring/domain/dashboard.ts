@@ -69,6 +69,12 @@ export const workshopAuthoringReleaseDescriptorSchemaV1 = z.strictObject({
   publishedAt: timestampSchema,
 });
 
+/** Latest rejection summary for a package card; the excerpt is truncated server-side. */
+export const workshopAuthoringDashboardRejectionSchemaV1 = z.strictObject({
+  reasonExcerpt: z.string().min(1).max(280),
+  decidedAt: timestampSchema,
+});
+
 export const workshopAuthoringDashboardPackageSchemaV1 = z.strictObject({
   packageRecordId: workshopPackageRecordIdSchema,
   packageId: z.string().min(1),
@@ -81,6 +87,8 @@ export const workshopAuthoringDashboardPackageSchemaV1 = z.strictObject({
   isReadOnly: z.boolean(),
   removedAt: timestampSchema.nullable(),
   latestRelease: workshopAuthoringReleaseDescriptorSchemaV1.nullable(),
+  // Same-version additive field: absent in older responses, readers default it to null.
+  latestRejection: workshopAuthoringDashboardRejectionSchemaV1.nullable().default(null),
   actions: z.array(workshopAuthoringDashboardActionSchemaV1).max(2),
   lastChangedAt: timestampSchema,
 }).superRefine((item, context) => {
@@ -137,6 +145,9 @@ export type WorkshopAuthoringDashboardActionV1 = z.infer<
 >;
 export type WorkshopAuthoringReleaseDescriptorV1 = z.infer<
   typeof workshopAuthoringReleaseDescriptorSchemaV1
+>;
+export type WorkshopAuthoringDashboardRejectionV1 = z.infer<
+  typeof workshopAuthoringDashboardRejectionSchemaV1
 >;
 export type WorkshopAuthoringDashboardPackageV1 = z.infer<
   typeof workshopAuthoringDashboardPackageSchemaV1

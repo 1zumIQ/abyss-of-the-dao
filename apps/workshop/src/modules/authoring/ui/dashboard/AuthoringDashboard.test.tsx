@@ -1,16 +1,128 @@
-import { describe, expect, it } from '@jest/globals';
+import { beforeAll, describe, expect, it, jest } from '@jest/globals';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-import { DlcCreatorAudit } from './DlcCreatorAudit';
+import type { WorkshopAuthoringDashboardPackageV1 } from '@/modules/authoring/domain';
+import { createUnprovisionedAuthoringDashboard } from '@/modules/authoring/domain';
 
-describe('AuthoringDashboard creator audit display', () => {
-  it('renders the opaque DLC creator profile without identity-provider fields', () => {
-    const profileId = '019b1022-8a8e-7a86-96e8-3d458ac39002';
-    const markup = renderToStaticMarkup(<dl><DlcCreatorAudit profileId={profileId} /></dl>);
+jest.mock('next/navigation', () => ({
+  useRouter: () => ({ push: jest.fn(), refresh: jest.fn() }),
+}));
 
-    expect(markup).toContain('创建者审计');
-    expect(markup).toContain(profileId);
+let AuthoringDashboard: typeof import('./AuthoringDashboard').AuthoringDashboard;
+
+beforeAll(async () => {
+  ({ AuthoringDashboard } = await import('./AuthoringDashboard'));
+});
+
+function dashboardPackage(
+  overrides: Partial<WorkshopAuthoringDashboardPackageV1>,
+): WorkshopAuthoringDashboardPackageV1 {
+  return {
+    packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac39003',
+    packageId: 'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow',
+    packageType: 'mod',
+    createdByProfileId: null,
+    slug: 'snow',
+    displayName: '雪景增强',
+    stage: 'draft',
+    version: '1.0.0',
+    isReadOnly: false,
+    removedAt: null,
+    latestRelease: null,
+    latestRejection: null,
+    actions: [{ kind: 'edit', draftId: '019b1022-8a8e-7a86-96e8-3d458ac39004' }],
+    lastChangedAt: '2026-07-19T01:00:00.000Z',
+    ...overrides,
+  };
+}
+
+describe('AuthoringDashboard', () => {
+  it('renders the overview with clickable stats, quota meters and package rows', () => {
+    const dashboard = {
+      ...createUnprovisionedAuthoringDashboard(),
+      packages: [
+        dashboardPackage({}),
+        dashboardPackage({
+          packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac39005',
+          packageId: 'dlc:daoyuan.official',
+          packageType: 'dlc',
+          createdByProfileId: '019b1022-8a8e-7a86-96e8-3d458ac39002',
+          slug: 'official',
+          displayName: '官方扩展',
+          stage: 'rejected',
+          isReadOnly: true,
+          actions: [{ kind: 'revise', submissionId: '019b1022-8a8e-7a86-96e8-3d458ac39006' }],
+          latestRejection: {
+            reasonExcerpt: '简介需要补充安装说明。',
+            decidedAt: '2026-07-18T01:00:00.000Z',
+          },
+        }),
+      ],
+    };
+
+    const markup = renderToStaticMarkup(<AuthoringDashboard dashboard={dashboard} />);
+
+    expect(markup).toContain('创作中心');
+    expect(markup).toContain('/workshop/create');
+    expect(markup).toContain('自有 MOD');
+    expect(markup).toContain('可管理 DLC');
+    expect(markup).toContain('草稿中');
+    expect(markup).toContain('审核中');
+    expect(markup).toContain('已发布');
+    expect(markup).toContain('aria-pressed');
+    expect(markup).toContain('草稿内容');
+    expect(markup).toContain('图片空间');
+    expect(markup).toContain('雪景增强');
+    expect(markup).toContain('mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow');
+    expect(markup).toContain('官方 DLC');
+    expect(markup).toContain('只读');
+    expect(markup).toContain('已驳回');
+    expect(markup).toContain('c-dashboard-rejection');
+    expect(markup).toContain('简介需要补充安装说明。');
+    expect(markup).toContain('处理驳回');
+    expect(markup).toContain('复制创建者档案 ID');
+    expect(markup).not.toContain('创建者审计');
     expect(markup).not.toContain('discordSubjectKey');
     expect(markup).not.toContain('lastKnownDisplayName');
+  });
+
+  it('hides removed packages by default and offers deletion only for unpublished drafts', () => {
+    const dashboard = {
+      ...createUnprovisionedAuthoringDashboard(),
+      packages: [
+        dashboardPackage({}),
+        dashboardPackage({
+          packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac39007',
+          packageId: 'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.gone',
+          slug: 'gone',
+          displayName: '被移除的作品',
+          stage: 'removed',
+          removedAt: '2026-07-19T03:00:00.000Z',
+          isReadOnly: true,
+          actions: [],
+          latestRelease: {
+            releaseId: '019b1022-8a8e-7a86-96e8-3d458ac39008',
+            version: '1.0.0',
+            publishedAt: '2026-07-18T00:00:00.000Z',
+          },
+        }),
+      ],
+    };
+
+    const markup = renderToStaticMarkup(<AuthoringDashboard dashboard={dashboard} />);
+
+    expect(markup).not.toContain('被移除的作品');
+    expect(markup).toContain('删除草稿');
+    expect(markup).toContain('查看公开页（尚未发布）');
+  });
+
+  it('renders the empty state with creation and directory links', () => {
+    const markup = renderToStaticMarkup(
+      <AuthoringDashboard dashboard={createUnprovisionedAuthoringDashboard()} />,
+    );
+
+    expect(markup).toContain('还没有作品');
+    expect(markup).toContain('创建第一个 MOD');
+    expect(markup).toContain('浏览公开目录');
   });
 });

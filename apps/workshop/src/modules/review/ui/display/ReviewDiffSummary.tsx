@@ -2,44 +2,60 @@ import { ReviewBadge as Badge } from './ReviewBadge';
 
 import type { ReviewDiffMetadataTransportV1 } from '@/modules/review/domain';
 
-import styles from './display.module.css';
-
 export function ReviewDiffSummary({
   diff,
 }: Readonly<{ diff: ReviewDiffMetadataTransportV1 }>) {
   return (
-    <section className={styles.section} aria-labelledby="review-diff-title">
-      <div className={styles.sectionHeading}>
-        <div>
-          <p className={styles.eyebrow}>Server projection</p>
-          <h2 id="review-diff-title">服务端差异摘要</h2>
-        </div>
+    <section
+      aria-labelledby="review-diff-title"
+      className="c-panel c-review-section"
+      id="review-section-diff"
+    >
+      <div className="c-panel__head c-review-section__head">
+        <h2 className="c-panel__title" id="review-diff-title">变更摘要</h2>
         <Badge variant={diff.isInitialRelease ? 'secondary' : 'outline'}>
           {diff.isInitialRelease ? '首次发布' : '相对上一版本'}
         </Badge>
       </div>
 
-      <dl className={styles.metricGrid}>
-        <div><dt>包字段</dt><dd>{diff.summary.packageFieldChanges}</dd></div>
-        <div><dt>依赖关系</dt><dd>{diff.summary.relationChanges}</dd></div>
-        <div><dt>条目</dt><dd>{diff.summary.entryChanges}</dd></div>
-        <div><dt>资源</dt><dd>{diff.summary.assetChanges}</dd></div>
-        <div><dt>文本文件</dt><dd>{diff.summary.textFileChanges}</dd></div>
-      </dl>
+      <div className="c-panel__body c-review-section__body">
+        <dl className="c-stats">
+          <div className="c-stat">
+            <dt className="c-stat__label">包字段</dt>
+            <dd className="c-stat__value">{diff.summary.packageFieldChanges}</dd>
+          </div>
+          <div className="c-stat">
+            <dt className="c-stat__label">依赖关系</dt>
+            <dd className="c-stat__value">{diff.summary.relationChanges}</dd>
+          </div>
+          <div className="c-stat">
+            <dt className="c-stat__label">条目</dt>
+            <dd className="c-stat__value">{diff.summary.entryChanges}</dd>
+          </div>
+          <div className="c-stat">
+            <dt className="c-stat__label">资源</dt>
+            <dd className="c-stat__value">{diff.summary.assetChanges}</dd>
+          </div>
+          <div className="c-stat">
+            <dt className="c-stat__label">文本文件</dt>
+            <dd className="c-stat__value">{diff.summary.textFileChanges}</dd>
+          </div>
+        </dl>
 
-      <div className={styles.diffIdentity}>
-        <p>
-          基线：{diff.baselinePackage
-            ? <code>{diff.baselinePackage.id}@{diff.baselinePackage.version}</code>
-            : '无（首次发布）'}
-        </p>
-        <p>
-          当前：<code>{diff.currentPackage.id}@{diff.currentPackage.version}</code>
+        <div className="c-review-diff-identity">
+          <p>
+            基线:{diff.baselinePackage
+              ? <code className="c-mono">{diff.baselinePackage.id}@{diff.baselinePackage.version}</code>
+              : '无(首次发布)'}
+          </p>
+          <p>
+            当前:<code className="c-mono">{diff.currentPackage.id}@{diff.currentPackage.version}</code>
+          </p>
+        </div>
+        <p className="c-review-note">
+          这里只展示变更数量,不展示具体正文;逐项内容请在「提交内容」分区核对。
         </p>
       </div>
-      <p className={styles.securityNote}>
-        浏览器只接收有界变更计数，不接收冻结正文、图片标识或全文差异。
-      </p>
     </section>
   );
 }
