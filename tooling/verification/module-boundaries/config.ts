@@ -1819,8 +1819,13 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.publication.workflow', to: 'workshop.publication.server' },
   { from: 'workshop.publication.workflow', to: 'workshop.review.domain' },
   { from: 'workshop.registry.domain', to: 'workshop.content.domain' },
+  { from: 'workshop.registry.domain', to: 'workshop.assets.domain' },
   { from: 'workshop.registry.domain', to: 'workshop.dymod.domain' },
   { from: 'workshop.registry.domain', to: 'workshop.resolution.domain' },
+  {
+    from: 'workshop.registry.domain',
+    to: 'catalog-data.workshop-card-manifests',
+  },
   {
     from: 'workshop.registry.server',
     to: 'catalog-data.workshop-card-manifests',

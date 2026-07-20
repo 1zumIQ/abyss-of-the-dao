@@ -170,6 +170,14 @@ describe('CardManifest V2 contracts', () => {
     }).success).toBe(false);
     expect(cardSourceDescriptorSchemaV2.safeParse({
       ...source,
+      aliases: ['\u{10000}', '\uE000'],
+    }).success).toBe(true);
+    expect(cardSourceDescriptorSchemaV2.safeParse({
+      ...source,
+      aliases: ['\uE000', '\u{10000}'],
+    }).success).toBe(false);
+    expect(cardSourceDescriptorSchemaV2.safeParse({
+      ...source,
       aliases: [source.formalName],
     }).success).toBe(false);
     expect(cardSourceDescriptorSchemaV2.safeParse({

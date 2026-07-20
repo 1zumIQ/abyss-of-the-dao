@@ -1,0 +1,214 @@
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+
+import {
+  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
+  parseRegistryReleaseLocatorPathnameV1,
+} from './snapshot-common';
+import {
+  verifyRegistryCanonicalWireBytes,
+  type VerifiedRegistryCanonicalWireBytes,
+} from './snapshot-codec';
+import {
+  decodeRegistrySnapshotDescriptorWire,
+  type RegistrySnapshotDescriptorWireV1,
+} from './snapshot-descriptor';
+import {
+  decodeRegistryIndexWire,
+  registryAvailablePackageSchemaV1,
+  type RegistryAvailablePackageReleaseV1,
+  type RegistryAvailablePackageV1,
+  type RegistryIndexWireV1,
+} from './snapshot-index';
+import {
+  decodeReleaseDocumentWire,
+  type ReleaseDocumentWireV1,
+} from './release-document';
+
+export type RegistrySnapshotLinkageFailure =
+  | 'package-release-not-found'
+  | 'package-identity-mismatch'
+  | 'release-presentation-mismatch'
+  | 'artifact-identity-mismatch'
+  | 'relations-mismatch'
+  | 'counts-mismatch'
+  | 'asset-locator-mismatch';
+
+export class RegistrySnapshotLinkageVerificationError extends Error {
+  readonly code = 'REGISTRY_SNAPSHOT_LINKAGE_INVALID' as const;
+
+  constructor(readonly reason: RegistrySnapshotLinkageFailure) {
+    super(`RegistrySnapshot content linkage failed: ${reason}`);
+    this.name = 'RegistrySnapshotLinkageVerificationError';
+  }
+}
+
+export async function decodeRegistrySnapshotDescriptorCanonicalBytesV1(
+  bytes: Uint8Array,
+): Promise<VerifiedRegistryCanonicalWireBytes<RegistrySnapshotDescriptorWireV1>> {
+  return verifyRegistryCanonicalWireBytes({
+    lineage: 'snapshot-descriptor',
+    bytes,
+    maxCanonicalByteLength: REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+    decode: decodeRegistrySnapshotDescriptorWire,
+  });
+}
+
+/**
+ * Binds raw canonical Index bytes to the already decoded descriptor identity.
+ * Signature trust and freshness are deliberately separate caller-owned gates.
+ */
+export async function verifyRegistryIndexBytesAgainstDescriptorV1(
+  descriptorInput: unknown,
+  bytes: Uint8Array,
+): Promise<VerifiedRegistryCanonicalWireBytes<RegistryIndexWireV1>> {
+  const descriptor = decodeRegistrySnapshotDescriptorWire(descriptorInput);
+  return verifyRegistryCanonicalWireBytes({
+    lineage: 'registry-index',
+    bytes,
+    maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+    expectedIdentity: {
+      byteLength: descriptor.indexByteLength,
+      sha256: descriptor.indexSha256,
+    },
+    decode: decodeRegistryIndexWire,
+  });
+}
+
+function fail(reason: RegistrySnapshotLinkageFailure): never {
+  throw new RegistrySnapshotLinkageVerificationError(reason);
+}
+
+function canonicalValuesEqual(left: unknown, right: unknown): boolean {
+  return requireCanonicalJson(left) === requireCanonicalJson(right);
+}
+
+function findIndexRelease(
+  pkg: RegistryAvailablePackageV1,
+  releaseVersion: string,
+): RegistryAvailablePackageReleaseV1 {
+  const release = pkg.releases.find(({ version }) => version === releaseVersion);
+  if (!release) fail('package-release-not-found');
+  return release;
+}
+
+function expectedPackageIdentity(
+  pkg: RegistryAvailablePackageV1,
+  release: RegistryAvailablePackageReleaseV1,
+) {
+  const shared = {
+    type: pkg.type,
+    id: pkg.packageId,
+    name: pkg.packageId.slice(pkg.type === 'dlc' ? 'dlc:'.length : 'mod:'.length),
+    version: release.version,
+    displayName: release.displayName,
+  } as const;
+  return pkg.type === 'mod'
+    ? { ...shared, publisherId: pkg.publisher.publisherId }
+    : shared;
+}
+
+function releaseDocumentCounts(document: ReleaseDocumentWireV1) {
+  let worldbookEntries = 0;
+  let characterEntries = 0;
+  let regexEntries = 0;
+  for (const entry of Object.values(document.entries)) {
+    if (entry.type === 'worldbook') worldbookEntries += 1;
+    else if (entry.type === 'character') characterEntries += 1;
+    else regexEntries += 1;
+  }
+  return {
+    dependencies: Object.keys(document.dependencies).length,
+    conflicts: Object.keys(document.conflicts).length,
+    worldbookEntries,
+    characterEntries,
+    regexEntries,
+    styles: Object.keys(document.styles).length,
+    assets: Object.keys(document.assets).length,
+  } as const;
+}
+
+/** Explicit pure semantic cross-check after both strict wire decoders succeed. */
+export function assertReleaseDocumentMatchesIndexReleaseV1(
+  packageInput: unknown,
+  releaseVersion: string,
+  documentInput: unknown,
+): Readonly<{
+  package: RegistryAvailablePackageV1;
+  release: RegistryAvailablePackageReleaseV1;
+  document: ReleaseDocumentWireV1;
+}> {
+  const pkg = registryAvailablePackageSchemaV1.parse(packageInput);
+  const release = findIndexRelease(pkg, releaseVersion);
+  const document = decodeReleaseDocumentWire(documentInput);
+
+  if (!canonicalValuesEqual(document.package, expectedPackageIdentity(pkg, release))) {
+    fail('package-identity-mismatch');
+  }
+  if (
+    document.summary !== release.summary
+    || document.package.displayName !== release.displayName
+  ) {
+    fail('release-presentation-mismatch');
+  }
+  const releaseArtifactIdentity = {
+    sha256: release.artifact.sha256,
+    byteLength: release.artifact.byteLength,
+    mediaType: release.artifact.mediaType,
+  };
+  if (!canonicalValuesEqual(document.artifact, releaseArtifactIdentity)) {
+    fail('artifact-identity-mismatch');
+  }
+  if (
+    !canonicalValuesEqual(document.dependencies, release.dependencies)
+    || !canonicalValuesEqual(document.conflicts, release.conflicts)
+  ) {
+    fail('relations-mismatch');
+  }
+  if (!canonicalValuesEqual(releaseDocumentCounts(document), release.counts)) {
+    fail('counts-mismatch');
+  }
+
+  const documentLocator = parseRegistryReleaseLocatorPathnameV1(
+    release.releaseDocument.pathname,
+  );
+  for (const asset of Object.values(document.assets)) {
+    const assetLocator = parseRegistryReleaseLocatorPathnameV1(asset.pathname);
+    if (
+      !assetLocator
+      || assetLocator.packageRecordId !== documentLocator?.packageRecordId
+      || assetLocator.version !== release.version
+      || assetLocator.assetSha256 !== asset.sha256
+    ) {
+      fail('asset-locator-mismatch');
+    }
+  }
+
+  return Object.freeze({ package: pkg, release, document });
+}
+
+/**
+ * Verifies raw ReleaseDocument identity from the Index before strict decoding,
+ * then cross-checks every duplicated release fact.
+ */
+export async function verifyReleaseDocumentBytesAgainstIndexReleaseV1(
+  packageInput: unknown,
+  releaseVersion: string,
+  bytes: Uint8Array,
+): Promise<VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV1>> {
+  const pkg = registryAvailablePackageSchemaV1.parse(packageInput);
+  const release = findIndexRelease(pkg, releaseVersion);
+  const verified = await verifyRegistryCanonicalWireBytes({
+    lineage: 'release-document',
+    bytes,
+    maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
+    expectedIdentity: {
+      byteLength: release.releaseDocument.byteLength,
+      sha256: release.releaseDocument.sha256,
+    },
+    decode: decodeReleaseDocumentWire,
+  });
+  assertReleaseDocumentMatchesIndexReleaseV1(pkg, releaseVersion, verified.wire);
+  return verified;
+}

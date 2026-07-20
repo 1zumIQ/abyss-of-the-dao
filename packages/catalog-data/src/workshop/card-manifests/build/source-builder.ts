@@ -13,6 +13,7 @@ import {
   cardManifestCodec,
   cardSourceNameSchema,
   canonicalizeJson,
+  compareCardSourceNamesBinary,
   managedEntryDefinitionSchemaV1,
   validateCardManifestCatalogIntegrity,
   type CardComponentV1,
@@ -322,9 +323,7 @@ function resolveSourcePlan(
     source: {
       catalogVersion: plan.source.catalogVersion,
       formalName: plan.source.formalName,
-      aliases: [...plan.source.aliases].sort((left, right) => (
-        left < right ? -1 : left > right ? 1 : 0
-      )),
+      aliases: [...plan.source.aliases].sort(compareCardSourceNamesBinary),
       contentHash: computeCardSourceRecordHash(source),
     },
     coverage: {

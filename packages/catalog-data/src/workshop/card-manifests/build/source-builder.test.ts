@@ -130,11 +130,16 @@ describe('CardManifest source builder', () => {
       ...fullSourcePlan,
       source: {
         ...fullSourcePlan.source,
-        aliases: ['beta', 'Alpha'],
+        aliases: ['\uE000', '\u{10000}', 'beta', 'Alpha'],
       },
     });
 
-    expect(built.data.source.aliases).toEqual(['Alpha', 'beta']);
+    expect(built.data.source.aliases).toEqual([
+      'Alpha',
+      'beta',
+      '\u{10000}',
+      '\uE000',
+    ]);
     expect(() => buildCardManifestFromSource(fullSourceFixture, {
       ...fullSourcePlan,
       source: {
