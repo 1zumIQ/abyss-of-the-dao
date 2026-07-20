@@ -121,6 +121,9 @@ export function decodeCurrentRegistryWire<Output>(
   schema: z.ZodType<Output>,
   input: unknown,
 ): Output {
+  // Reject accessors, exotic prototypes, symbols, and other non-JSON values
+  // before the version probe can observe user-controlled object properties.
+  requireCanonicalJson(input);
   const version = z.object({
     schemaVersion: z.number().int().positive(),
   }).safeParse(input);
@@ -298,11 +301,29 @@ function deepFreezeRegistryWire<Output>(wire: Output): Output {
   return wire;
 }
 
+function assertExpectedRegistryCanonicalIdentity(
+  expectedIdentity: RegistryCanonicalWireBytesVerificationOptions<unknown>['expectedIdentity'],
+): void {
+  if (expectedIdentity === undefined) return;
+  if (
+    !Number.isSafeInteger(expectedIdentity.byteLength)
+    || expectedIdentity.byteLength < 1
+    || !/^[0-9a-f]{64}$/u.test(expectedIdentity.sha256)
+  ) {
+    throw new TypeError('Expected Registry wire identity must be canonical');
+  }
+}
+
+function registryBytesEqual(left: Uint8Array, right: Uint8Array): boolean {
+  return left.byteLength === right.byteLength
+    && left.every((byte, index) => byte === right[index]);
+}
+
 /**
  * Validates the received representation before any Zod clone or migration can
- * erase wire evidence. Length and the defensive cap are checked before UTF-8
- * decoding; duplicate keys and exact RFC 8785 bytes are checked before hashing
- * and strict lineage decoding.
+ * erase wire evidence. The defensive cap, expected raw length, and expected raw
+ * digest are checked before UTF-8/JSON work. Strict decoding happens only after
+ * the received bytes exactly equal the RFC 8785 UTF-8 representation.
  */
 export async function verifyRegistryCanonicalWireBytes<Output>(
   options: RegistryCanonicalWireBytesVerificationOptions<Output>,
@@ -321,6 +342,7 @@ export async function verifyRegistryCanonicalWireBytes<Output>(
   if (!Number.isSafeInteger(maxCanonicalByteLength) || maxCanonicalByteLength < 1) {
     throw new TypeError('Registry wire byte limit must be a positive safe integer');
   }
+  assertExpectedRegistryCanonicalIdentity(expectedIdentity);
   if (stableBytes.byteLength > maxCanonicalByteLength) {
     throw new RegistryCanonicalWireBytesVerificationError(
       lineage,
@@ -331,6 +353,14 @@ export async function verifyRegistryCanonicalWireBytes<Output>(
     throw new RegistryCanonicalWireBytesVerificationError(
       lineage,
       'byte-length-mismatch',
+    );
+  }
+
+  const sha256 = await computeRegistrySha256Hex(stableBytes);
+  if (expectedIdentity && sha256 !== expectedIdentity.sha256) {
+    throw new RegistryCanonicalWireBytesVerificationError(
+      lineage,
+      'sha256-mismatch',
     );
   }
 
@@ -373,12 +403,11 @@ export async function verifyRegistryCanonicalWireBytes<Output>(
       'non-canonical-json',
     );
   }
-
-  const sha256 = await computeRegistrySha256Hex(stableBytes);
-  if (expectedIdentity && sha256 !== expectedIdentity.sha256) {
+  const canonicalBytes = utf8Encoder.encode(canonicalJson);
+  if (!registryBytesEqual(canonicalBytes, stableBytes)) {
     throw new RegistryCanonicalWireBytesVerificationError(
       lineage,
-      'sha256-mismatch',
+      'non-canonical-json',
     );
   }
   const wire = deepFreezeRegistryWire(decode(input));

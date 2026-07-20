@@ -28,7 +28,12 @@ import {
   identifyReleaseDocument,
   inspectRegistryIndexBudgetsV1,
   inspectRegistryPreviewClosureBudgetsV1,
+  registryArtifactPathnameSchemaV1,
+  registryAssetPathnameSchemaV1,
+  registryIndexPathnameSchemaV1,
+  registryReleaseDocumentPathnameSchemaV1,
   registrySnapshotDescriptorWireSchemaV1,
+  type RegistrySnapshotSignatureVerificationKey,
   migrateRegistryIndexWireToCurrent,
   migrateRegistrySnapshotDescriptorWireToCurrent,
   migrateReleaseDocumentWireToCurrent,
@@ -40,7 +45,10 @@ import {
 const sha = (character: string) => character.repeat(64);
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const packageId = `mod:${publisherId}.protocol_fixture`;
+const packageRecordId = '018f0000-0000-7000-8000-000000000002';
 const entryId = 'entry_018f0000-0000-7000-8000-000000000001';
+const assetId = 'asset_018f0000-0000-7000-8000-000000000003';
+const secondAssetId = 'asset_018f0000-0000-7000-8000-000000000004';
 
 const descriptor = {
   schemaVersion: 1,
@@ -190,9 +198,18 @@ function encodeBase64Url(bytes: Uint8Array): string {
 
 const utf8Encoder = new TextEncoder();
 
-async function createSignedDescriptor<Descriptor extends typeof descriptor>(
-  descriptorInput: Descriptor = descriptor as Descriptor,
-) {
+async function sha256Hex(bytes: Uint8Array): Promise<string> {
+  const digest = await globalThis.crypto.subtle.digest(
+    'SHA-256',
+    Uint8Array.from(bytes).buffer,
+  );
+  return Array.from(new Uint8Array(digest), (byte) => (
+    byte.toString(16).padStart(2, '0')
+  )).join('');
+}
+
+async function createSignedDescriptor(descriptorInput: unknown = descriptor) {
+  const descriptorWire = decodeRegistrySnapshotDescriptorWire(descriptorInput);
   const keyPair = await globalThis.crypto.subtle.generateKey(
     { name: 'Ed25519' },
     true,
@@ -200,7 +217,7 @@ async function createSignedDescriptor<Descriptor extends typeof descriptor>(
   );
   if (!('privateKey' in keyPair)) throw new TypeError('Expected an Ed25519 key pair');
   const protectedBytes = createRegistrySnapshotProtectedSignatureBytesV1(
-    descriptorInput,
+    descriptorWire,
   ).bytes;
   const signature = new Uint8Array(await globalThis.crypto.subtle.sign(
     { name: 'Ed25519' },
@@ -213,9 +230,9 @@ async function createSignedDescriptor<Descriptor extends typeof descriptor>(
   ));
   return {
     descriptor: {
-      ...descriptorInput,
+      ...descriptorWire,
       signature: {
-        ...descriptorInput.signature,
+        ...descriptorWire.signature,
         value: encodeBase64Url(signature),
       },
     },
@@ -249,10 +266,6 @@ async function createCanonicalHashChain() {
   };
   return {
     descriptor: linkedDescriptor,
-    descriptorBytes: encodeRegistryCanonicalJson(
-      registrySnapshotDescriptorWireSchemaV1,
-      linkedDescriptor,
-    ).bytes,
     index: linkedIndex,
     indexBytes: indexIdentity.bytes,
     releaseDocumentBytes: documentIdentity.bytes,
@@ -272,11 +285,31 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
 
   it('verifies a real canonical descriptor to Index to ReleaseDocument hash chain', async () => {
     const chain = await createCanonicalHashChain();
-    const verifiedDescriptor = await decodeRegistrySnapshotDescriptorCanonicalBytesV1(
-      chain.descriptorBytes,
+    const signed = await createSignedDescriptor(chain.descriptor);
+    const descriptorBytes = encodeRegistryCanonicalJson(
+      registrySnapshotDescriptorWireSchemaV1,
+      signed.descriptor,
+    ).bytes;
+    const decodedDescriptor = await decodeRegistrySnapshotDescriptorCanonicalBytesV1(
+      descriptorBytes,
+    );
+    const authenticDescriptor = await verifyRegistrySnapshotDescriptorSignaturePrimitiveV1(
+      decodedDescriptor.wire,
+      {
+        trustDomain: signed.descriptor.trustDomain,
+        keyId: signed.descriptor.signature.keyId,
+        rawPublicKey: signed.rawPublicKey,
+      },
+    );
+    const freshDescriptor = assertRegistrySnapshotDescriptorFreshAtV1(
+      authenticDescriptor,
+      Date.parse(authenticDescriptor.createdAt),
+    );
+    const verifiedDescriptor = migrateRegistrySnapshotDescriptorWireToCurrent(
+      freshDescriptor,
     );
     const verifiedIndex = await verifyRegistryIndexBytesAgainstDescriptorV1(
-      verifiedDescriptor.wire,
+      verifiedDescriptor,
       chain.indexBytes,
     );
     const verifiedDocument = await verifyReleaseDocumentBytesAgainstIndexReleaseV1(
@@ -342,7 +375,30 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       reason: 'non-canonical-json',
     });
     await expect(decodeRegistrySnapshotDescriptorCanonicalBytesV1(
+      utf8Encoder.encode(`${canonicalDescriptor}\n`),
+    )).rejects.toMatchObject({
+      reason: 'non-canonical-json',
+    });
+    await expect(decodeRegistrySnapshotDescriptorCanonicalBytesV1(
+      utf8Encoder.encode(canonicalDescriptor.replace('"schemaVersion":1', '"schemaVersion":1.0')),
+    )).rejects.toMatchObject({
+      reason: 'non-canonical-json',
+    });
+    await expect(decodeRegistrySnapshotDescriptorCanonicalBytesV1(
+      utf8Encoder.encode(canonicalDescriptor.replace('"schemaVersion"', '"\\u0073chemaVersion"')),
+    )).rejects.toMatchObject({
+      reason: 'non-canonical-json',
+    });
+    await expect(decodeRegistrySnapshotDescriptorCanonicalBytesV1(
+      Uint8Array.from([0xef, 0xbb, 0xbf, ...utf8Encoder.encode(canonicalDescriptor)]),
+    )).rejects.toBeDefined();
+    await expect(decodeRegistrySnapshotDescriptorCanonicalBytesV1(
       Uint8Array.from([0xc3, 0x28]),
+    )).rejects.toMatchObject({
+      reason: 'invalid-utf8',
+    });
+    await expect(decodeRegistrySnapshotDescriptorCanonicalBytesV1(
+      Uint8Array.from([0xc0, 0xaf]),
     )).rejects.toMatchObject({
       reason: 'invalid-utf8',
     });
@@ -350,6 +406,19 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       utf8Encoder.encode(`${canonicalDescriptor}{}`),
     )).rejects.toMatchObject({
       reason: 'invalid-json',
+    });
+    await expect(decodeRegistrySnapshotDescriptorCanonicalBytesV1(
+      Uint8Array.from([...utf8Encoder.encode(canonicalDescriptor), 0]),
+    )).rejects.toBeDefined();
+    await expect(decodeRegistrySnapshotDescriptorCanonicalBytesV1(
+      utf8Encoder.encode('{"nested":{"key":1,"key":2},"schemaVersion":1}'),
+    )).rejects.toMatchObject({
+      reason: 'duplicate-object-key',
+    });
+    await expect(decodeRegistrySnapshotDescriptorCanonicalBytesV1(
+      utf8Encoder.encode('{"schemaVersion":2,"schemaVersion":1}'),
+    )).rejects.toMatchObject({
+      reason: 'duplicate-object-key',
     });
     await expect(decodeRegistrySnapshotDescriptorCanonicalBytesV1(
       new Uint8Array(REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES + 1),
@@ -371,6 +440,58 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     )).rejects.toMatchObject({
       reason: 'byte-limit-exceeded',
     });
+  });
+
+  it('binds canonicality to received Index and ReleaseDocument bytes, not re-encoded objects', async () => {
+    const chain = await createCanonicalHashChain();
+    const nonCanonicalIndexBytes = utf8Encoder.encode(JSON.stringify(chain.index, null, 2));
+    const nonCanonicalIndexSha256 = await sha256Hex(nonCanonicalIndexBytes);
+    const descriptorForRawRepresentation = {
+      ...chain.descriptor,
+      indexPath:
+        `workshop-static/registry/v1/indexes/${nonCanonicalIndexSha256}.json`,
+      indexSha256: nonCanonicalIndexSha256,
+      indexByteLength: nonCanonicalIndexBytes.byteLength,
+    };
+    await expect(verifyRegistryIndexBytesAgainstDescriptorV1(
+      descriptorForRawRepresentation,
+      nonCanonicalIndexBytes,
+    )).rejects.toMatchObject({ reason: 'non-canonical-json' });
+
+    const nonCanonicalDocumentBytes = utf8Encoder.encode(
+      JSON.stringify(releaseDocument, null, 2),
+    );
+    const packageForRawRepresentation = {
+      ...chain.index.packages[0],
+      releases: [{
+        ...chain.index.packages[0].releases[0],
+        releaseDocument: {
+          ...chain.index.packages[0].releases[0].releaseDocument,
+          sha256: await sha256Hex(nonCanonicalDocumentBytes),
+          byteLength: nonCanonicalDocumentBytes.byteLength,
+        },
+      }, chain.index.packages[0].releases[1]],
+    };
+    await expect(verifyReleaseDocumentBytesAgainstIndexReleaseV1(
+      packageForRawRepresentation,
+      '2.0.0',
+      nonCanonicalDocumentBytes,
+    )).rejects.toMatchObject({ reason: 'non-canonical-json' });
+  });
+
+  it('rejects an object discriminator accessor without invoking it', () => {
+    let getterCalled = false;
+    const accessorDescriptor = { ...descriptor } as Record<string, unknown>;
+    Object.defineProperty(accessorDescriptor, 'schemaVersion', {
+      enumerable: true,
+      get() {
+        getterCalled = true;
+        return 1;
+      },
+    });
+
+    expect(() => decodeRegistrySnapshotDescriptorWire(accessorDescriptor)).toThrow();
+    expect(getterCalled).toBe(false);
   });
 
   it('fails closed when either side of the content hash chain is displaced', async () => {
@@ -433,6 +554,14 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
         ...releaseDocument,
         conflicts: { 'dlc:daoyuan.bridge': '^1.0.0' },
       },
+      {
+        ...releaseDocument,
+        package: { ...releaseDocument.package, displayName: 'Changed display name' },
+      },
+      {
+        ...releaseDocument,
+        summary: 'Changed summary',
+      },
     ];
     for (const mismatched of mismatchedDocuments) {
       expect(() => assertReleaseDocumentMatchesIndexReleaseV1(
@@ -454,6 +583,85 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       '2.0.0',
       releaseDocument,
     )).toThrow(RegistrySnapshotLinkageVerificationError);
+
+    for (const count of [
+      'worldbookEntries',
+      'characterEntries',
+      'regexEntries',
+      'styles',
+      'assets',
+    ] as const) {
+      const packageWithCountDrift = {
+        ...availablePackage,
+        releases: [{
+          ...availablePackage.releases[0],
+          counts: {
+            ...availablePackage.releases[0].counts,
+            [count]: availablePackage.releases[0].counts[count] + 1,
+          },
+        }, availablePackage.releases[1]],
+      };
+      expect(() => assertReleaseDocumentMatchesIndexReleaseV1(
+        packageWithCountDrift,
+        '2.0.0',
+        releaseDocument,
+      )).toThrow(RegistrySnapshotLinkageVerificationError);
+    }
+  });
+
+  it('binds every asset locator to the ReleaseDocument locator release identity', () => {
+    const assetSha256 = sha('f');
+    const asset = {
+      label: 'Cover',
+      path: 'assets/cover.webp',
+      pathname:
+        `packages/018f0000-0000-7000-8000-000000000002/releases/2.0.0/assets/${assetSha256}.webp`,
+      normalizerVersion: 'sharp-static-webp-v1',
+      blobId: `sha256:${assetSha256}`,
+      sha256: assetSha256,
+      byteLength: 128,
+      mediaType: 'image/webp',
+      width: 64,
+      height: 96,
+    } as const;
+    const documentWithAsset = {
+      ...releaseDocument,
+      assets: { [assetId]: asset },
+    };
+    const packageWithAsset = {
+      ...index.packages[0],
+      releases: [{
+        ...index.packages[0].releases[0],
+        counts: { ...index.packages[0].releases[0].counts, assets: 1 },
+      }, index.packages[0].releases[1]],
+    };
+
+    expect(assertReleaseDocumentMatchesIndexReleaseV1(
+      packageWithAsset,
+      '2.0.0',
+      documentWithAsset,
+    ).document.assets[assetId]).toEqual(asset);
+    expect(() => assertReleaseDocumentMatchesIndexReleaseV1(
+      packageWithAsset,
+      '2.0.0',
+      {
+        ...documentWithAsset,
+        assets: {
+          [assetId]: {
+            ...asset,
+            pathname:
+              `packages/018f0000-0000-7000-8000-000000000005/releases/2.0.0/assets/${assetSha256}.webp`,
+          },
+        },
+      },
+    )).toThrow(RegistrySnapshotLinkageVerificationError);
+    expect(() => decodeReleaseDocumentWire({
+      ...documentWithAsset,
+      assets: {
+        [assetId]: asset,
+        [secondAssetId]: { ...asset, path: 'assets/second.webp' },
+      },
+    })).toThrow();
   });
 
   it.each([
@@ -505,6 +713,71 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     })).toThrow();
   });
 
+  it.each([
+    [
+      'Index',
+      registryIndexPathnameSchemaV1,
+      `workshop-static/registry/v1/indexes/${sha('a')}.json`,
+      [
+        `/workshop-static/registry/v1/indexes/${sha('a')}.json`,
+        `https://cdn.example/workshop-static/registry/v1/indexes/${sha('a')}.json`,
+        `workshop-static/registry/v1/indexes/${sha('A')}.json`,
+        `workshop-static/registry/v1/indexes/${sha('a')}.json?download=1`,
+        `workshop-static/registry/v1/indexes/${sha('a')}.json#current`,
+        `workshop-static/registry/v1/indexes/../${sha('a')}.json`,
+      ],
+    ],
+    [
+      'ReleaseDocument',
+      registryReleaseDocumentPathnameSchemaV1,
+      `packages/${packageRecordId}/releases/2.0.0/release-document.json`,
+      [
+        `/packages/${packageRecordId}/releases/2.0.0/release-document.json`,
+        `https://cdn.example/packages/${packageRecordId}/releases/2.0.0/release-document.json`,
+        `packages/${packageRecordId.toUpperCase()}/releases/2.0.0/release-document.json`,
+        `packages/${packageRecordId}//releases/2.0.0/release-document.json`,
+        `packages/${packageRecordId}/../releases/2.0.0/release-document.json`,
+        `packages\\${packageRecordId}\\releases\\2.0.0\\release-document.json`,
+        `packages/${packageRecordId}/releases/2.0.0-beta.1/release-document.json`,
+        `packages/${packageRecordId}/releases/2.0.0/release-document.json?download=1`,
+        `packages/${packageRecordId}/releases/2.0.0/release-document.json#current`,
+        `packages/${packageRecordId}/releases/2.0.0/artifact.dymod`,
+      ],
+    ],
+    [
+      'artifact',
+      registryArtifactPathnameSchemaV1,
+      `packages/${packageRecordId}/releases/2.0.0/artifact.dymod`,
+      [
+        `packages/${packageRecordId}/releases/2.0.0/release-document.json`,
+        `packages/${packageRecordId}/releases/2.0.0/assets/${sha('a')}.webp`,
+        `packages/${packageRecordId}/releases/02.0.0/artifact.dymod`,
+        `packages/${packageRecordId}/releases/2.0.0/artifact.dymod?download=1`,
+      ],
+    ],
+    [
+      'asset',
+      registryAssetPathnameSchemaV1,
+      `packages/${packageRecordId}/releases/2.0.0/assets/${sha('a')}.webp`,
+      [
+        `packages/${packageRecordId}/releases/2.0.0/artifact.dymod`,
+        `packages/${packageRecordId}/releases/2.0.0/assets/${sha('A')}.webp`,
+        `packages/${packageRecordId}/releases/2.0.0/assets/${sha('a')}.png`,
+        `packages/${packageRecordId}/releases/2.0.0/assets/${sha('a')}.webp#asset`,
+      ],
+    ],
+  ] as const)('enforces the exact relative %s locator grammar and resource type', (
+    _name,
+    schema,
+    validPathname,
+    invalidPathnames,
+  ) => {
+    expect(schema.safeParse(validPathname).success).toBe(true);
+    for (const invalidPathname of invalidPathnames) {
+      expect(schema.safeParse(invalidPathname).success).toBe(false);
+    }
+  });
+
   it('keeps withdrawn tombstones minimal and ordered', () => {
     const tombstone = {
       packageId: 'dlc:daoyuan.protocol_fixture',
@@ -526,15 +799,50 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       cardManifests: [],
       packages: [tombstone],
     }).packages[0]).toEqual(tombstone);
-    expect(() => decodeRegistryIndexWire({
-      schemaVersion: 1,
-      cardManifests: [],
-      packages: [{ ...tombstone, publisher: null }],
-    })).toThrow();
+    for (const nonMinimalPackage of [
+      { ...tombstone, type: 'dlc' },
+      { ...tombstone, publisher: null },
+    ]) {
+      expect(() => decodeRegistryIndexWire({
+        schemaVersion: 1,
+        cardManifests: [],
+        packages: [nonMinimalPackage],
+      })).toThrow();
+    }
+
+    for (const nonMinimalRelease of [
+      { ...tombstone.releases[0], availability: 'yanked' },
+      { ...tombstone.releases[0], displayName: 'Withdrawn release' },
+      { ...tombstone.releases[0], summary: 'Withdrawn release summary' },
+      { ...tombstone.releases[0], publishedAt: '2026-07-20T00:00:00.000Z' },
+      { ...tombstone.releases[0], counts: index.packages[0].releases[0].counts },
+      { ...tombstone.releases[0], releaseDocument: releaseDocumentLocator },
+      {
+        ...tombstone.releases[0],
+        artifact: { ...tombstone.releases[0].artifact, byteLength: 1 },
+      },
+    ]) {
+      expect(() => decodeRegistryIndexWire({
+        schemaVersion: 1,
+        cardManifests: [],
+        packages: [{
+          ...tombstone,
+          releases: [nonMinimalRelease, tombstone.releases[1]],
+        }],
+      })).toThrow();
+    }
     expect(() => decodeRegistryIndexWire({
       schemaVersion: 1,
       cardManifests: [],
       packages: [{ ...tombstone, releases: [...tombstone.releases].reverse() }],
+    })).toThrow();
+    expect(() => decodeRegistryIndexWire({
+      schemaVersion: 1,
+      cardManifests: [],
+      packages: [{
+        ...tombstone,
+        releases: [tombstone.releases[0], tombstone.releases[0]],
+      }],
     })).toThrow();
   });
 
@@ -590,11 +898,33 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
   });
 
   it('rejects release, package, entry, and locator ordering drift', () => {
+    const laterPackage = {
+      ...index.packages[0],
+      packageId: `mod:${publisherId}.z_fixture`,
+    } as const;
+    expect(() => decodeRegistryIndexWire({
+      ...index,
+      packages: [laterPackage, index.packages[0]],
+    })).toThrow();
+    expect(() => decodeRegistryIndexWire({
+      ...index,
+      packages: [index.packages[0], index.packages[0]],
+    })).toThrow();
     expect(() => decodeRegistryIndexWire({
       ...index,
       packages: [{
         ...index.packages[0],
         releases: [...index.packages[0].releases].reverse(),
+      }],
+    })).toThrow();
+    expect(() => decodeRegistryIndexWire({
+      ...index,
+      packages: [{
+        ...index.packages[0],
+        releases: [
+          index.packages[0].releases[0],
+          index.packages[0].releases[0],
+        ],
       }],
     })).toThrow();
     expect(() => decodeReleaseDocumentWire({
@@ -603,6 +933,31 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
         ...releaseDocument.ordering,
         regexOrder: [entryId, entryId],
       },
+    })).toThrow();
+    expect(() => decodeReleaseDocumentWire({
+      ...releaseDocument,
+      ordering: { ...releaseDocument.ordering, regexOrder: [] },
+    })).toThrow();
+    expect(() => decodeReleaseDocumentWire({
+      ...releaseDocument,
+      ordering: {
+        ...releaseDocument.ordering,
+        worldbookOrder: [entryId],
+        regexOrder: [],
+      },
+    })).toThrow();
+    expect(() => decodeReleaseDocumentWire({
+      ...releaseDocument,
+      ordering: { ...releaseDocument.ordering, styleOrder: [] },
+      styles: { 'assets/theme.css': '.fixture { color: white; }' },
+    })).toThrow();
+    expect(() => decodeReleaseDocumentWire({
+      ...releaseDocument,
+      ordering: {
+        ...releaseDocument.ordering,
+        styleOrder: ['assets/theme.css', 'assets/theme.css'],
+      },
+      styles: { 'assets/theme.css': '.fixture { color: white; }' },
     })).toThrow();
     expect(() => decodeRegistryIndexWire({
       ...index,
@@ -613,6 +968,19 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
           counts: {
             ...index.packages[0].releases[0].counts,
             dependencies: 2,
+          },
+        }, index.packages[0].releases[1]],
+      }],
+    })).toThrow();
+    expect(() => decodeRegistryIndexWire({
+      ...index,
+      packages: [{
+        ...index.packages[0],
+        releases: [{
+          ...index.packages[0].releases[0],
+          counts: {
+            ...index.packages[0].releases[0].counts,
+            conflicts: 1,
           },
         }, index.packages[0].releases[1]],
       }],
@@ -729,6 +1097,68 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     )).rejects.toBeInstanceOf(RegistrySnapshotSignatureVerificationError);
   });
 
+  it('protects every descriptor acceptance field with the Ed25519 signature', async () => {
+    const signed = await createSignedDescriptor();
+    const trustedKey = {
+      trustDomain: signed.descriptor.trustDomain,
+      keyId: signed.descriptor.signature.keyId,
+      rawPublicKey: signed.rawPublicKey,
+    } as const;
+    const otherIndexSha256 = sha('f');
+    const cases: readonly Readonly<{
+      descriptor: unknown;
+      key: RegistrySnapshotSignatureVerificationKey;
+    }>[] = [{
+      descriptor: { ...signed.descriptor, generation: '9007199254740993' },
+      key: trustedKey,
+    }, {
+      descriptor: {
+        ...signed.descriptor,
+        createdAt: '2026-07-21T00:00:00.000Z',
+        expiresAt: '2026-07-28T00:00:00.000Z',
+      },
+      key: trustedKey,
+    }, {
+      descriptor: {
+        ...signed.descriptor,
+        contentBaseUrl: 'https://other-workshop-content.example/',
+      },
+      key: trustedKey,
+    }, {
+      descriptor: {
+        ...signed.descriptor,
+        indexPath: `workshop-static/registry/v1/indexes/${otherIndexSha256}.json`,
+        indexSha256: otherIndexSha256,
+      },
+      key: trustedKey,
+    }, {
+      descriptor: {
+        ...signed.descriptor,
+        indexByteLength: signed.descriptor.indexByteLength + 1,
+      },
+      key: trustedKey,
+    }, {
+      descriptor: { ...signed.descriptor, trustDomain: 'production' as const },
+      key: { ...trustedKey, trustDomain: 'production' as const },
+    }, {
+      descriptor: {
+        ...signed.descriptor,
+        signature: {
+          ...signed.descriptor.signature,
+          keyId: 'workshop-preview-v2',
+        },
+      },
+      key: { ...trustedKey, keyId: 'workshop-preview-v2' },
+    }];
+
+    for (const testCase of cases) {
+      await expect(verifyRegistrySnapshotDescriptorSignaturePrimitiveV1(
+        testCase.descriptor,
+        testCase.key,
+      )).rejects.toBeInstanceOf(RegistrySnapshotSignatureVerificationError);
+    }
+  });
+
   it('rejects descriptor-provided key material and non-canonical signature encoding', async () => {
     const signed = await createSignedDescriptor();
     expect(() => decodeRegistrySnapshotDescriptorWire({
@@ -777,6 +1207,17 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       descriptor,
       expiresAt,
     )).toThrow(RegistrySnapshotFreshnessError);
+    for (const invalidObservedAt of [
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      createdAt + 0.5,
+      Number.MAX_SAFE_INTEGER + 1,
+    ]) {
+      expect(() => assertRegistrySnapshotDescriptorFreshAtV1(
+        descriptor,
+        invalidObservedAt,
+      )).toThrow(TypeError);
+    }
   });
 
   it('produces stable RFC 8785 canonical identities independent of object insertion order', async () => {

@@ -44,6 +44,27 @@ export type RegistryProtocolBudgetName = Exclude<
   'warningRatio'
 >;
 
+export type RegistryIndexBudgetNameV1 = Extract<
+  RegistryProtocolBudgetName,
+  | 'indexCanonicalBytes'
+  | 'indexBrotliBytes'
+  | 'packages'
+  | 'releases'
+  | 'releasesPerPackage'
+  | 'relationEdges'
+  | 'cardManifests'
+>;
+
+const REGISTRY_INDEX_BUDGET_NAMES_V1 = Object.freeze([
+  'indexCanonicalBytes',
+  'indexBrotliBytes',
+  'packages',
+  'releases',
+  'releasesPerPackage',
+  'relationEdges',
+  'cardManifests',
+] as const satisfies readonly RegistryIndexBudgetNameV1[]);
+
 export class RegistryProtocolBudgetExceededError extends RangeError {
   readonly code = 'REGISTRY_PROTOCOL_BUDGET_EXCEEDED' as const;
 
@@ -81,8 +102,13 @@ export type RegistryIndexBudgetUsageV1 = Readonly<{
   releasesPerPackage: number;
   relationEdges: number;
   cardManifests: number;
-  warningBudgets: readonly RegistryProtocolBudgetName[];
+  warningBudgets: readonly RegistryIndexBudgetNameV1[];
 }>;
+
+export type RegistryIndexBudgetCountersV1 = Omit<
+  RegistryIndexBudgetUsageV1,
+  'warningBudgets'
+>;
 
 function assertBudget(
   budget: RegistryProtocolBudgetName,
@@ -92,6 +118,38 @@ function assertBudget(
   if (actual > limit) {
     throw new RegistryProtocolBudgetExceededError(budget, actual, limit);
   }
+}
+
+function assertNonNegativeSafeBudgetCounter(
+  budget: RegistryProtocolBudgetName,
+  actual: number,
+): void {
+  if (!Number.isSafeInteger(actual) || actual < 0) {
+    throw new TypeError(`Registry ${budget} usage must be a non-negative safe integer`);
+  }
+}
+
+/**
+ * Applies every Index hard cap and warning threshold to already measured
+ * counters. Keeping this pure makes publisher and browser accounting share one
+ * boundary and lets every fixed dimension be tested without enormous fixtures.
+ */
+export function assessRegistryIndexBudgetUsageV1(
+  counters: RegistryIndexBudgetCountersV1,
+): RegistryIndexBudgetUsageV1 {
+  for (const budget of REGISTRY_INDEX_BUDGET_NAMES_V1) {
+    const actual = counters[budget];
+    assertNonNegativeSafeBudgetCounter(budget, actual);
+    assertBudget(budget, actual);
+  }
+  const warningBudgets = REGISTRY_INDEX_BUDGET_NAMES_V1.filter((budget) => (
+    counters[budget] >= REGISTRY_PROTOCOL_BUDGETS_V1[budget]
+      * REGISTRY_BUDGET_WARNING_RATIO
+  ));
+  return Object.freeze({
+    ...counters,
+    warningBudgets: Object.freeze(warningBudgets),
+  });
 }
 
 export function inspectRegistryIndexBudgetsV1(
@@ -126,15 +184,7 @@ export function inspectRegistryIndexBudgetsV1(
   );
   const cardManifests = index.cardManifests.length;
 
-  assertBudget('indexCanonicalBytes', indexCanonicalBytes);
-  assertBudget('indexBrotliBytes', brotliByteLength);
-  assertBudget('packages', packages);
-  assertBudget('releases', releases);
-  assertBudget('releasesPerPackage', releasesPerPackage);
-  assertBudget('relationEdges', relationEdges);
-  assertBudget('cardManifests', cardManifests);
-
-  const values = {
+  return assessRegistryIndexBudgetUsageV1({
     indexCanonicalBytes,
     indexBrotliBytes: brotliByteLength,
     packages,
@@ -142,15 +192,7 @@ export function inspectRegistryIndexBudgetsV1(
     releasesPerPackage,
     relationEdges,
     cardManifests,
-  } as const;
-  const warningBudgets = Object.entries(values).flatMap(([budget, actual]) => {
-    const typedBudget = budget as keyof typeof values;
-    return actual >= REGISTRY_PROTOCOL_BUDGETS_V1[typedBudget]
-      * REGISTRY_BUDGET_WARNING_RATIO
-      ? [typedBudget]
-      : [];
   });
-  return Object.freeze({ ...values, warningBudgets: Object.freeze(warningBudgets) });
 }
 
 export type RegistryPreviewClosureBudgetUsageV1 = Readonly<{
@@ -158,6 +200,25 @@ export type RegistryPreviewClosureBudgetUsageV1 = Readonly<{
   releaseDocumentBytes: number;
   entries: number;
 }>;
+
+/** Applies the complete client closure profile to already measured usage. */
+export function assertRegistryPreviewClosureBudgetUsageV1(
+  usage: RegistryPreviewClosureBudgetUsageV1,
+): RegistryPreviewClosureBudgetUsageV1 {
+  assertNonNegativeSafeBudgetCounter('previewReleases', usage.releases);
+  assertNonNegativeSafeBudgetCounter(
+    'previewReleaseDocumentBytes',
+    usage.releaseDocumentBytes,
+  );
+  assertNonNegativeSafeBudgetCounter('previewEntries', usage.entries);
+  assertClientProfileBudget('previewReleases', usage.releases);
+  assertClientProfileBudget(
+    'previewReleaseDocumentBytes',
+    usage.releaseDocumentBytes,
+  );
+  assertClientProfileBudget('previewEntries', usage.entries);
+  return Object.freeze({ ...usage });
+}
 
 export function inspectRegistryPreviewClosureBudgetsV1(
   releaseDocumentInputs: readonly unknown[],
@@ -176,11 +237,11 @@ export function inspectRegistryPreviewClosureBudgetsV1(
     entries += Object.keys(document.entries).length;
   }
 
-  assertClientProfileBudget('previewReleases', releases);
-  assertClientProfileBudget('previewReleaseDocumentBytes', releaseDocumentBytes);
-  assertClientProfileBudget('previewEntries', entries);
-
-  return Object.freeze({ releases, releaseDocumentBytes, entries });
+  return assertRegistryPreviewClosureBudgetUsageV1({
+    releases,
+    releaseDocumentBytes,
+    entries,
+  });
 }
 
 function assertClientProfileBudget(
