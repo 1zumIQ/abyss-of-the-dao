@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
 import * as artifactRoute from '../packages/[packageId]/releases/[version]/artifact/route';
@@ -76,5 +78,34 @@ describe('Workshop Registry Route Handler wiring', () => {
     expect(artifactRoute.GET).toEqual(expect.any(Function));
     expect(artifactRoute.HEAD).toEqual(expect.any(Function));
     expect('POST' in artifactRoute).toBe(false);
+  });
+
+  it('keeps artifact redirects on the materialized Index-only boundary', () => {
+    const routeSource = readFileSync(new URL(
+      '../packages/[packageId]/releases/[version]/artifact/route.ts',
+      import.meta.url,
+    ), 'utf8');
+    const runtimeSource = readFileSync(new URL(
+      './materialized-artifact-runtime-handler.ts',
+      import.meta.url,
+    ), 'utf8');
+    const projectionSource = readFileSync(new URL(
+      '../../../../../modules/registry/server/materialized-artifact.ts',
+      import.meta.url,
+    ), 'utf8');
+    const boundarySource = `${routeSource}\n${runtimeSource}\n${projectionSource}`;
+
+    expect(routeSource).toContain('materialized-artifact-runtime-handler');
+    expect(routeSource).not.toContain('runtime-handlers');
+    expect(runtimeSource).toContain('getWorkshopMaterializedRegistryRuntime');
+    expect(runtimeSource).toContain('loadSnapshot');
+    expect(projectionSource).toContain('assertRegistrySnapshotDescriptorFreshAtV1');
+    expect(boundarySource).not.toContain('getWorkshopRegistryService');
+    expect(boundarySource).not.toContain('getRequestService');
+    expect(boundarySource).not.toContain('withWorkshopDb');
+    expect(boundarySource).not.toContain('drizzle');
+    expect(boundarySource).not.toContain('loadWorkshopMaterializedReleaseDocument');
+    expect(boundarySource).not.toContain('fetchReleaseDocumentBytes');
+    expect(boundarySource).not.toContain('@/platform/blob');
   });
 });
