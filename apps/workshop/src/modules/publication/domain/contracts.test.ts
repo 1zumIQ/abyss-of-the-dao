@@ -9,6 +9,7 @@ import { submissionContentCodec } from '@/modules/validation/domain';
 import {
   PUBLICATION_ARTIFACT_CONTENT_TYPE,
   PUBLICATION_ASSET_CONTENT_TYPE,
+  REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
   blobCleanupBatchCodec,
   blobCleanupItemCodec,
   blobCleanupWorkflowRunCodec,
@@ -731,7 +732,7 @@ describe('publication cleanup handoff', () => {
       failure: null,
     };
     expect(blobCleanupBatchCodec.currentSchema.safeParse({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: waiting,
     }).success).toBe(true);
     expectOrdinaryEnvelopeCompatibility(
@@ -742,12 +743,28 @@ describe('publication cleanup handoff', () => {
       blobCleanupBatchCodec,
       blobCleanupBatchCodec.encode(waiting),
     );
-    expect(blobCleanupBatchCodec.currentSchema.safeParse({
+    expect(blobCleanupBatchCodec.decode({
       schemaVersion: 1,
+      data: waiting,
+    })).toEqual({ schemaVersion: 2, data: waiting });
+    expect(blobCleanupBatchCodec.safeDecode({
+      schemaVersion: 1,
+      data: { ...waiting, itemCount: 102 },
+    }).success).toBe(false);
+    expect(blobCleanupBatchCodec.encode({ ...waiting, itemCount: 102 })).toEqual({
+      schemaVersion: 2,
+      data: { ...waiting, itemCount: 102 },
+    });
+    expect(blobCleanupBatchCodec.safeDecode({
+      schemaVersion: 3,
+      data: waiting,
+    }).success).toBe(false);
+    expect(blobCleanupBatchCodec.currentSchema.safeParse({
+      schemaVersion: 2,
       data: { ...waiting, status: 'pending' },
     }).success).toBe(false);
     expect(blobCleanupBatchCodec.currentSchema.safeParse({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
         ...waiting,
         status: 'pending',
@@ -783,14 +800,18 @@ describe('publication cleanup handoff', () => {
       failure: null,
     };
     expect(blobCleanupItemCodec.currentSchema.safeParse({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: item,
     }).success).toBe(false);
     const pendingItem = { ...item, status: 'pending' as const };
     expect(blobCleanupItemCodec.currentSchema.safeParse({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: pendingItem,
     }).success).toBe(true);
+    expect(blobCleanupItemCodec.decode({
+      schemaVersion: 1,
+      data: pendingItem,
+    })).toEqual({ schemaVersion: 2, data: pendingItem });
     expectOrdinaryEnvelopeCompatibility(
       blobCleanupItemCodec,
       blobCleanupItemCodec.encode(pendingItem),
@@ -812,11 +833,11 @@ describe('publication cleanup handoff', () => {
       },
     };
     expect(blobCleanupItemCodec.currentSchema.safeParse({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: recovered,
     }).success).toBe(true);
     expect(blobCleanupItemCodec.currentSchema.safeParse({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
         ...recovered,
         destination: {
@@ -825,6 +846,60 @@ describe('publication cleanup handoff', () => {
           downloadUrl: providerDownloadUrl(`${actualProviderUrl}-wrong-path`),
         },
       },
+    }).success).toBe(false);
+  });
+
+  it('models Registry ReleaseDocument cleanup without publication build identities', () => {
+    const pathname = `packages/${ids.packageRecord}/releases/${version}/release-document.json`;
+    const releaseDocument = {
+      cleanupItemId: ids.cleanupItem,
+      cleanupBatchId: ids.cleanupBatch,
+      sourceReleasePublicationId: ids.releasePublication,
+      sourceObjectId: ids.object,
+      ordinal: 101,
+      buildPlanHash: null,
+      objectInventoryHash: null,
+      environment: 'preview' as const,
+      publicStoreIdentity: 'workshop-preview-blob-public' as const,
+      publicOrigin: origin,
+      owner: {
+        packageRecordId: ids.packageRecord,
+        packageId,
+        version,
+      },
+      pathname,
+      object: {
+        kind: 'registry_release_document' as const,
+        sha256: hashes.manifest,
+        byteLength: 128,
+        mediaType: REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
+      },
+      destination: {
+        url: `${origin}/${pathname}`,
+        downloadUrl: providerDownloadUrl(`${origin}/${pathname}`),
+        etag: 'release-document-etag',
+        contentType: REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
+      },
+      attemptCount: 0,
+      createdAt: times.created,
+      updatedAt: times.created,
+      status: 'pending' as const,
+      nextAttemptAt: null,
+      deletedAt: null,
+      failure: null,
+    };
+
+    expect(blobCleanupItemCodec.encode(releaseDocument)).toEqual({
+      schemaVersion: 2,
+      data: releaseDocument,
+    });
+    expect(blobCleanupItemCodec.currentSchema.safeParse({
+      schemaVersion: 2,
+      data: { ...releaseDocument, buildPlanHash: hashes.plan },
+    }).success).toBe(false);
+    expect(blobCleanupItemCodec.safeDecode({
+      schemaVersion: 3,
+      data: releaseDocument,
     }).success).toBe(false);
   });
 });

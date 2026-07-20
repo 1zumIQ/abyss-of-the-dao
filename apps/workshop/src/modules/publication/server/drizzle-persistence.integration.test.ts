@@ -42,6 +42,7 @@ import {
 } from '#test/pglite-database';
 
 import { createDrizzleWorkshopPublicationPersistence } from './drizzle-persistence';
+import { projectPackageRelease } from './release-projector';
 import { createWorkshopPublicationService } from './service';
 
 const ids = {
@@ -663,6 +664,254 @@ describe('Drizzle Workshop publication runtime', () => {
       releaseId: ids.plannedRelease,
       changed: false,
     });
+  });
+
+  it('materializes the exact release before atomically completing success state', async () => {
+    const services = createServices();
+    const persistence = createDrizzleWorkshopPublicationPersistence();
+    const workflowRunId = 'publication-integration-run-registry-cas';
+    const fence = {
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      generation: 1,
+      workflowRunId,
+    } as const;
+    await expect(services.stepService.registerAndClaimAttempt({
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      workflowRunId,
+    })).resolves.toEqual({ status: 'acquired', generation: 1 });
+    await services.stepService.planObjects(fence);
+    await services.stepService.publishAssets(fence);
+    await services.stepService.buildAndPublishArtifact(fence);
+
+    const release = await inTransaction(async (transaction) => {
+      const read = await persistence.readFinalization(transaction, fence);
+      if (!read.ok) throw new Error(`Finalization read failed: ${read.code}`);
+      const lock = await persistence.lockFinalization(transaction, fence, read.value);
+      if (!lock.ok) throw new Error(`Finalization lock failed: ${lock.code}`);
+      return projectPackageRelease(read.value, lock.value.publishedAt);
+    });
+    const record = { fence, release } as const;
+
+    await expect(inTransaction((transaction) => persistence.materializeRelease(
+      transaction,
+      {
+        fence,
+        release: {
+          ...release,
+          artifact: { ...release.artifact, etag: 'different-immutable-etag' },
+        },
+      },
+    ))).resolves.toEqual({ ok: false, code: 'data_integrity' });
+
+    await testDatabase.database.exec(`
+      create function workshop_test_reject_attempt_success() returns trigger
+      language plpgsql as $$
+      begin
+        raise exception 'injected attempt completion failure';
+      end;
+      $$;
+      create trigger workshop_test_reject_attempt_success
+      before update of status on workshop_publication_attempts
+      for each row when (new.status = 'succeeded')
+      execute function workshop_test_reject_attempt_success();
+    `);
+    await expect(inTransaction(async (transaction) => {
+      const materialized = await persistence.materializeRelease(transaction, record);
+      expect(materialized).toEqual({
+        ok: true,
+        value: { releaseId: ids.plannedRelease, changed: true },
+      });
+      const statusBeforeCompletion = await persistence.readStatus(
+        transaction,
+        ids.publication,
+      );
+      expect(statusBeforeCompletion).toMatchObject({
+        ok: true,
+        value: {
+          status: 'running',
+          releaseId: ids.plannedRelease,
+        },
+      });
+      const completed = await persistence.completeFinalization(transaction, record);
+      if (!completed.ok) throw new Error(`Completion failed: ${completed.code}`);
+      return completed.value;
+    })).rejects.toThrow();
+    const rolledBack = await testDatabase.database.query<{
+      publication_status: string;
+      attempt_status: string;
+      workflow_status: string;
+      first_published_at: Date | null;
+      release_count: number;
+    }>(`
+      select publication.status publication_status,
+        attempt.status attempt_status,
+        workflow.status workflow_status,
+        package.first_published_at,
+        (select count(*)::int from workshop_package_releases
+          where release_publication_id = $1) release_count
+      from workshop_release_publications publication
+      inner join workshop_publication_attempts attempt
+        on attempt.attempt_id = publication.active_attempt_id
+      inner join workshop_package_version_workflows workflow
+        on workflow.work_item_id = publication.work_item_id
+      inner join workshop_packages package
+        on package.package_record_id = publication.package_record_id
+      where publication.release_publication_id = $1
+    `, [ids.publication]);
+    expect(rolledBack.rows).toEqual([{
+      publication_status: 'running',
+      attempt_status: 'running',
+      workflow_status: 'publishing',
+      first_published_at: null,
+      release_count: 0,
+    }]);
+    await testDatabase.database.exec(`
+      drop trigger workshop_test_reject_attempt_success
+        on workshop_publication_attempts;
+      drop function workshop_test_reject_attempt_success();
+    `);
+
+    await expect(inTransaction(async (transaction) => {
+      const materialized = await persistence.materializeRelease(transaction, record);
+      if (!materialized.ok) throw new Error(`Materialization failed: ${materialized.code}`);
+      const statusBeforeCompletion = await persistence.readStatus(
+        transaction,
+        ids.publication,
+      );
+      const completed = await persistence.completeFinalization(transaction, record);
+      if (!completed.ok) throw new Error(`Completion failed: ${completed.code}`);
+      return { materialized: materialized.value, statusBeforeCompletion, completed: completed.value };
+    })).resolves.toEqual({
+      materialized: { releaseId: ids.plannedRelease, changed: true },
+      statusBeforeCompletion: expect.objectContaining({
+        ok: true,
+        value: expect.objectContaining({
+          status: 'running',
+          releaseId: ids.plannedRelease,
+        }),
+      }),
+      completed: { releaseId: ids.plannedRelease, changed: true },
+    });
+    await expect(inTransaction((transaction) => persistence.materializeRelease(
+      transaction,
+      record,
+    ))).resolves.toEqual({
+      ok: true,
+      value: { releaseId: ids.plannedRelease, changed: false },
+    });
+    await expect(inTransaction((transaction) => persistence.materializeRelease(
+      transaction,
+      {
+        fence,
+        release: {
+          ...release,
+          artifact: { ...release.artifact, etag: 'different-immutable-etag' },
+        },
+      },
+    ))).resolves.toEqual({ ok: false, code: 'data_integrity' });
+    await expect(inTransaction((transaction) => persistence.completeFinalization(
+      transaction,
+      record,
+    ))).resolves.toEqual({
+      ok: true,
+      value: { releaseId: ids.plannedRelease, changed: false },
+    });
+  });
+
+  it('repairs from frozen publication facts after lease expiry and takeover', async () => {
+    const services = createServices();
+    const persistence = createDrizzleWorkshopPublicationPersistence();
+    const workflowRunId = 'publication-integration-run-post-cas-repair';
+    const fence = {
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      generation: 1,
+      workflowRunId,
+    } as const;
+    await services.stepService.registerAndClaimAttempt({
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      workflowRunId,
+    });
+    await services.stepService.planObjects(fence);
+    await services.stepService.publishAssets(fence);
+    await services.stepService.buildAndPublishArtifact(fence);
+    const release = await inTransaction(async (transaction) => {
+      const read = await persistence.readFinalization(transaction, fence);
+      if (!read.ok) throw new Error(`Finalization read failed: ${read.code}`);
+      const lock = await persistence.lockFinalization(transaction, fence, read.value);
+      if (!lock.ok) throw new Error(`Finalization lock failed: ${lock.code}`);
+      return projectPackageRelease(read.value, lock.value.publishedAt);
+    });
+
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.query(`
+        update workshop_publication_attempts
+        set status = 'succeeded',
+          lease_acquired_at = statement_timestamp() - interval '20 minutes',
+          lease_renewed_at = statement_timestamp() - interval '10 minutes',
+          lease_expires_at = statement_timestamp() - interval '5 minutes',
+          finished_at = statement_timestamp(),
+          updated_at = statement_timestamp()
+        where attempt_id = $1
+      `, [ids.initialAttempt]);
+      await testDatabase.database.query(`
+        insert into workshop_publication_attempts (
+          attempt_id, release_publication_id, reason, initiated_by_profile_id,
+          status, workflow_run_id, generation, lease_acquired_at,
+          lease_renewed_at, lease_expires_at, started_at
+        ) values (
+          $1, $2, 'manual_retry', $3, 'running', $4, 2,
+          statement_timestamp(), statement_timestamp(),
+          statement_timestamp() + interval '10 minutes', statement_timestamp()
+        )
+      `, [
+        ids.retryAttempt,
+        ids.publication,
+        ids.profile,
+        'publication-integration-run-post-cas-takeover',
+      ]);
+      await testDatabase.database.query(`
+        update workshop_release_publications
+        set lease_generation = 2,
+          active_attempt_id = $2,
+          active_workflow_run_id = $3,
+          lease_acquired_at = statement_timestamp(),
+          lease_renewed_at = statement_timestamp(),
+          lease_expires_at = statement_timestamp() + interval '10 minutes',
+          updated_at = statement_timestamp()
+        where release_publication_id = $1
+      `, [
+        ids.publication,
+        ids.retryAttempt,
+        'publication-integration-run-post-cas-takeover',
+      ]);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
+
+    await expect(inTransaction(async (transaction) => {
+      const first = await persistence.materializeRelease(transaction, { fence, release });
+      expect(first).toEqual({
+        ok: true,
+        value: { releaseId: ids.plannedRelease, changed: true },
+      });
+      const replay = await persistence.materializeRelease(transaction, { fence, release });
+      expect(replay).toEqual({
+        ok: true,
+        value: { releaseId: ids.plannedRelease, changed: false },
+      });
+      throw new Error('roll back isolated post-CAS repair proof');
+    })).rejects.toThrow('roll back isolated post-CAS repair proof');
+    const persisted = await testDatabase.database.query<{ release_count: number }>(`
+      select count(*)::int release_count
+      from workshop_package_releases
+      where release_publication_id = $1
+    `, [ids.publication]);
+    expect(persisted.rows).toEqual([{ release_count: 0 }]);
   });
 
   it('keeps workflow lifecycle atomic across failure and manual retry', async () => {

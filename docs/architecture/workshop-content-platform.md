@@ -539,6 +539,8 @@ current revision 的校验快照满足提交门禁
 
 V1 数据库分别保存 package withdrawal 与 PackageRelease yank。从未产生正式 release 的 package 可以由 owner 整体硬删除，即使 submission 已进入审核；这属于删除未发布 aggregate。只要 package 已产生过正式 release，就不能硬删除：管理员可以通过 package 上的 `deletedAt` 与 `deletedBy` 撤下/恢复整个 MOD/DLC，也可以通过精确 release 上的 `yankedAt` 与 `yankedBy` 撤回/恢复单一坏版本。两类操作都写入审计并生成新 RegistrySnapshot generation，不修改不可变 release 内容、版本或 artifact。
 
+未发布 aggregate 若已有 Registry 发布 reservation，硬删除必须与 Registry 单写者串行化，并且只回收 `pending | failed` 的 `release_published` request 及其 `building | failed` snapshot。`running`、`ready` 或 CAS 不明确状态返回可重试冲突；`succeeded | current | superseded` 保留为发布历史。每个 ReleaseDocument ledger 都必须先交给独立 BlobCleanup：`planned` 保存预期路径、hash、长度和空 destination，以覆盖 Blob 已写但账本尚未更新的崩溃窗口；`written | verified` 还要冻结完整 URL/ETag 物理身份。随后才能删除 reservation ledger；内容寻址的 Index 不属于 package aggregate。停止 V1 服务端配置写入不授权删除任何现存 `workshop_configurations` 数据。
+
 提交时服务端：
 
 1. 验证共享 Cookie，并以 Discord subject 解析 Workshop `profileId` 和 `publisherId`。

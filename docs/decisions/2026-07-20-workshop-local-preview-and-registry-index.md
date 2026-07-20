@@ -114,6 +114,8 @@ CardManifest 支持集合、正式 PackageRelease、PackageRelease yank/restore 
 
 V1 一个公开目录 mutation 对应一个 generation，不做时间窗口批处理。一个 PackageRelease 只有在 ReleaseDocument、artifact、Index 投影和 `current` 切换全部成功后才公开。
 
+未发布 package 的硬删除只可清理由该 package 产生、仍可证明位于公开前的 `release_published` reservation：`pending | failed` request 及 `building | failed` snapshot。`running`、`ready` 与 CAS 不明确状态必须返回可重试的进行中结果，已 `succeeded` 或进入 `current | superseded` 的历史不得删除。每个 ReleaseDocument ledger 先以独立 `registry_release_document` BlobCleanup identity 持久交接：`planned` 以空 destination 交接预期身份并由 worker 探测崩溃窗口对象，`written | verified` 交接完整 URL/ETag；随后才能按 snapshot、ReleaseDocument object、request 的 FK 顺序清理 ledger。BlobCleanup batch writer 使用当前 V2 envelope，reader 显式迁移 V1，未知未来版本失败关闭；全局 Index 留给独立 GC。该兼容清理不授权删除任何旧配置记录。
+
 公开列表、搜索、筛选、作者页、版本历史、详情首屏和 Server Component 都读取同一物化 Index，不另建请求时查询 Neon 的公开目录 read model。Neon 继续作为创作、审核、审计、发布状态和不可变 release 事实源；author/admin/review API 可以按权限直接读取 Neon。
 
 公开 SSR 只保证其自身读取物化 RegistrySnapshot，不与浏览器会话强制共享 generation。浏览器首次进入 Workshop 消费者界面时自行读取 `current.json`、验签并固定精确 Index；水合后的目录卡片、公开 publisher/作者页、package/release 详情、交互按钮、“预览”面板和配置详情都由这一版本重新投影并共享同一临时状态。SSR 可先显示另一代完整公共内容，但不能继续作为水合后交互的事实源。authoring、review 与 admin 工作台不加入该消费者会话。
@@ -259,4 +261,4 @@ V1 本地角色卡 JSON hard cap 为：UTF-8 文件 16 MiB、JSON 最大深度 3
 - 通过 SourceBinding 覆盖率、近似名称或唯一候选现场推断 CardManifest。
 - repair 可以自动删除/停用导入包，或需要用户再进入一个“接受完整修复”状态才更新临时 `proposed`。
 
-当前代码与数据库仍可能包含这些能力。后续迁移必须盘点现有数据和 API 使用方，先建立 RegistrySnapshot publication 与读路径，再停止旧配置写入并安全退役入口。已有下载 redirect 可以迁移期兼容，但新客户端只信任 signed descriptor 与 Index locator。本 ADR 不授权自动删除数据、发布或部署。
+当前代码与数据库仍可能包含这些能力。后续迁移必须盘点现有数据和 API 使用方，先建立 RegistrySnapshot publication 与读路径，再停止旧配置写入并安全退役入口。已有下载 redirect 可以迁移期兼容，但新客户端只信任 signed descriptor 与 Index locator。V1 不再写配置不等于可以删除既有配置：任何物理清理必须另行设计、审计并获得明确授权。本 ADR 不授权自动删除数据、发布或部署。

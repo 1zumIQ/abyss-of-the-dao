@@ -234,7 +234,8 @@ export async function persistPublicationCleanupHandoff(
         ${workshopReleasePublicationObjects.packageRecordId},
         ${workshopReleasePublicationObjects.packageId},
         ${workshopReleasePublicationObjects.version},
-        ${workshopReleasePublicationObjects.kind},
+        ${workshopReleasePublicationObjects.kind}::text
+          ::workshop_blob_cleanup_object_kind,
         ${workshopReleasePublicationObjects.assetId},
         ${workshopReleasePublicationObjects.environment},
         ${workshopReleasePublicationObjects.store},

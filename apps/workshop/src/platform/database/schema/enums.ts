@@ -118,6 +118,11 @@ export const workshopBlobCleanupItemStatus = pgEnum(
   ['pending', 'deleting', 'failed', 'deleted'],
 );
 
+export const workshopBlobCleanupObjectKind = pgEnum(
+  'workshop_blob_cleanup_object_kind',
+  ['asset', 'artifact', 'registry_release_document'],
+);
+
 export const workshopBlobCleanupRunStatus = pgEnum(
   'workshop_blob_cleanup_run_status',
   ['active', 'terminal'],

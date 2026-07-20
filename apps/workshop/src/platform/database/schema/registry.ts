@@ -56,6 +56,11 @@ export const workshopRegistryGenerationSequence = pgSequence(
   },
 );
 
+/**
+ * Published history is immutable. Database delete guards admit only a package-
+ * locked, pre-publication `release_published` cleanup after its snapshot and
+ * ReleaseDocument rows have already been removed in strict FK order.
+ */
 export const workshopRegistryPublicationRequests = pgTable(
   'workshop_registry_publication_requests',
   {
