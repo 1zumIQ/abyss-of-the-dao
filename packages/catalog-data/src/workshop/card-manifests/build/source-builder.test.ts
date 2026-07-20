@@ -36,6 +36,11 @@ const fullSourceFixture = {
 
 const fullSourcePlan: CardManifestSourcePlan = {
   coreVersion: '5.2.0',
+  source: {
+    catalogVersion: 'v52',
+    formalName: '《道渊》v5.2',
+    aliases: [],
+  },
   components: [
     {
       id: 'daoyuan.core',
@@ -93,7 +98,8 @@ describe('CardManifest source builder', () => {
 
     expect(built.data.source).toEqual({
       catalogVersion: 'v52',
-      cardName: '《道渊》v5.2',
+      formalName: '《道渊》v5.2',
+      aliases: [],
       contentHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
     });
     expect(built.data.entries).toEqual([
@@ -117,6 +123,25 @@ describe('CardManifest source builder', () => {
         }),
       }),
     ]);
+  });
+
+  it('projects only reviewed aliases in deterministic binary order', () => {
+    const built = buildCardManifestFromSource(fullSourceFixture, {
+      ...fullSourcePlan,
+      source: {
+        ...fullSourcePlan.source,
+        aliases: ['beta', 'Alpha'],
+      },
+    });
+
+    expect(built.data.source.aliases).toEqual(['Alpha', 'beta']);
+    expect(() => buildCardManifestFromSource(fullSourceFixture, {
+      ...fullSourcePlan,
+      source: {
+        ...fullSourcePlan.source,
+        aliases: ['duplicate', 'duplicate'],
+      },
+    })).toThrow();
   });
 
   it('fails closed when generation has an external edge but no package inventory', () => {
@@ -312,6 +337,8 @@ describe('CardManifest source builder', () => {
     expect(() => buildCardManifestFromSource(
       wrongCoreSource,
       fullSourcePlan,
-    )).toThrow('Source card name does not identify exact core 5.2.0');
+    )).toThrow(
+      'Source card name is "《道渊》v5.1", not reviewed formal name "《道渊》v5.2"',
+    );
   });
 });

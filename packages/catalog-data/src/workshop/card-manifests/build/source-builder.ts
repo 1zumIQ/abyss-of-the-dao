@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 
 import {
-  extractDaoYuanCoreVersion,
-  getRegisteredVersionKeyByCoreVersion,
+  REGISTERED_VERSION_KEYS,
+  getCatalogVersionRegistration,
 } from '@daoyuan/catalog/versioning';
 import { z } from 'zod';
 
@@ -11,12 +11,13 @@ import {
   cardComponentSchemaV1,
   cardCoreVersionSchema,
   cardManifestCodec,
+  cardSourceNameSchema,
   canonicalizeJson,
   managedEntryDefinitionSchemaV1,
   validateCardManifestCatalogIntegrity,
   type CardComponentV1,
-  type CardManifestEnvelopeV1,
-  type CardSourceDescriptorV1,
+  type CardManifestEnvelopeV2,
+  type CardSourceDescriptorV2,
   type ManagedEntryDefinitionV1,
 } from '@daoyuan/catalog-data/workshop-card-manifests';
 
@@ -76,6 +77,11 @@ export const cardManifestSourceMappingSchema = z.discriminatedUnion('kind', [
 
 export const cardManifestSourcePlanSchema = z.strictObject({
   coreVersion: cardCoreVersionSchema,
+  source: z.strictObject({
+    catalogVersion: z.enum(REGISTERED_VERSION_KEYS),
+    formalName: cardSourceNameSchema,
+    aliases: z.array(cardSourceNameSchema),
+  }),
   components: z.array(cardComponentSchemaV1),
   entries: z.array(cardManifestSourceMappingSchema),
 });
@@ -154,21 +160,23 @@ function resolveSourcePlan(
   components: readonly CardComponentV1[];
   coreVersion: string;
   entries: readonly ManagedEntryDefinitionV1[];
-  source: CardSourceDescriptorV1;
+  source: CardSourceDescriptorV2;
   coverage: CardManifestSourceCoverage;
 }> {
   const source = cardSourceJsonSchema.parse(sourceInput);
   const plan = cardManifestSourcePlanSchema.parse(planInput);
-  const sourceCoreVersion = extractDaoYuanCoreVersion(source.data.name);
-  if (!sourceCoreVersion.success || sourceCoreVersion.coreVersion !== plan.coreVersion) {
+  const registeredCoreVersion = getCatalogVersionRegistration(
+    plan.source.catalogVersion,
+  ).coreVersion;
+  if (registeredCoreVersion !== plan.coreVersion) {
     throw new CardManifestSourceMappingError(
-      `Source card name does not identify exact core ${plan.coreVersion}`,
+      `Catalog ${plan.source.catalogVersion} does not publish core ${plan.coreVersion}`,
     );
   }
-  const catalogVersion = getRegisteredVersionKeyByCoreVersion(plan.coreVersion);
-  if (!catalogVersion) {
+  if (source.data.name !== plan.source.formalName) {
     throw new CardManifestSourceMappingError(
-      `Core ${plan.coreVersion} is not a registered Catalog version`,
+      `Source card name is ${JSON.stringify(source.data.name)}, not reviewed formal name `
+      + JSON.stringify(plan.source.formalName),
     );
   }
 
@@ -312,8 +320,11 @@ function resolveSourcePlan(
     coreVersion: plan.coreVersion,
     entries: managedEntries.map(({ entry }) => entry),
     source: {
-      catalogVersion,
-      cardName: source.data.name,
+      catalogVersion: plan.source.catalogVersion,
+      formalName: plan.source.formalName,
+      aliases: [...plan.source.aliases].sort((left, right) => (
+        left < right ? -1 : left > right ? 1 : 0
+      )),
       contentHash: computeCardSourceRecordHash(source),
     },
     coverage: {
@@ -341,7 +352,7 @@ export function inspectCardManifestSourceCoverage(
 export function buildCardManifestFromSource(
   sourceInput: unknown,
   planInput: unknown,
-): CardManifestEnvelopeV1 {
+): CardManifestEnvelopeV2 {
   const resolved = resolveSourcePlan(sourceInput, planInput);
   if (
     resolved.coverage.unmappedWorldbooks.length > 0

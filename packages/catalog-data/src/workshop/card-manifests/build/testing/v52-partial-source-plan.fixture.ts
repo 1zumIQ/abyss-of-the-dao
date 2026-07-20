@@ -71,6 +71,11 @@ const components: CardComponentV1[] = [
 
 export const V52_PARTIAL_SOURCE_PLAN_TEST_FIXTURE = {
   coreVersion: '5.2.0',
+  source: {
+    catalogVersion: 'v52',
+    formalName: '《道渊》v5.2',
+    aliases: [],
+  },
   components,
   entries: [
     {

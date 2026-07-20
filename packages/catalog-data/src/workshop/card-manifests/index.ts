@@ -10,8 +10,12 @@ export {
   cardCoreVersionSchema,
   cardManifestCodec,
   cardManifestDataSchemaV1,
+  cardManifestDataSchemaV2,
   cardManifestEnvelopeSchemaV1,
+  cardManifestEnvelopeSchemaV2,
+  cardSourceNameSchema,
   cardSourceDescriptorSchemaV1,
+  cardSourceDescriptorSchemaV2,
   managedEntryDefinitionSchemaV1,
   regexSourceBindingSchemaV1,
   resolverNodeIdSchema,
@@ -23,8 +27,11 @@ export {
   type CardComponentV1,
   type CardCoreVersion,
   type CardManifestDataV1,
+  type CardManifestDataV2,
   type CardManifestEnvelopeV1,
+  type CardManifestEnvelopeV2,
   type CardSourceDescriptorV1,
+  type CardSourceDescriptorV2,
   type ManagedEntryDefinitionV1,
   type RegexSourceBindingV1,
   type SourceBindingV1,
@@ -33,9 +40,13 @@ export {
 } from './contracts';
 export {
   CardManifestCatalogIntegrityError,
+  CardManifestNameConflictError,
   cardManifestExternalNodeInventorySchemaV1,
   cardManifestExternalNodeSchemaV1,
+  createCardManifestExactNameIndex,
   validateCardManifestCatalogIntegrity,
+  type CardManifestExactNameIndex,
+  type CardManifestExactNameMatch,
   type CardManifestExternalNodeV1,
 } from './catalog-integrity';
 export {
@@ -78,6 +89,7 @@ export {
 export {
   isPublishedCardCoreVersion,
   loadPublishedCardManifest,
+  loadPublishedCardManifestExactNameIndex,
   loadPublishedCardManifestPresentationSnapshot,
   loadPublishedCardManifestSnapshot,
   publishedCardCoreVersions,

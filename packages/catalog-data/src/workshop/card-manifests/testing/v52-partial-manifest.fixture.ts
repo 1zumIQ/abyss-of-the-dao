@@ -91,7 +91,8 @@ export const V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE = cardManifestCodec.encode({
   coreVersion: '5.2.0',
   source: {
     catalogVersion: 'v52',
-    cardName: '《道渊》v5.2',
+    formalName: '《道渊》v5.2',
+    aliases: [],
     contentHash: 'sha256:0122ff47543ad0ce9cfb9c098a269a286399a287811f9543266462edb04b7066',
   },
   components,

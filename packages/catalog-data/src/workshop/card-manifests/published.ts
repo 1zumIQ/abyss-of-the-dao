@@ -1,4 +1,5 @@
 import { createPublishedCardManifestLoader } from './loader';
+import { createCardManifestExactNameIndex } from './catalog-integrity';
 import { createPublishedCardManifestPresentationLoader } from './presentation-loader';
 
 const publishedCardManifestSources = Object.freeze({
@@ -27,5 +28,18 @@ export const publishedCardCoreVersions = publishedCardManifestLoader.coreVersion
 export const isPublishedCardCoreVersion = publishedCardManifestLoader.has;
 export const loadPublishedCardManifest = publishedCardManifestLoader.load;
 export const loadPublishedCardManifestSnapshot = publishedCardManifestLoader.loadSnapshot;
+let publishedCardManifestExactNameIndex: Promise<
+  ReturnType<typeof createCardManifestExactNameIndex>
+> | undefined;
+export function loadPublishedCardManifestExactNameIndex() {
+  publishedCardManifestExactNameIndex ??= Promise.all(
+    publishedCardCoreVersions.map((coreVersion) => (
+      loadPublishedCardManifestSnapshot(coreVersion)
+    )),
+  ).then((snapshots) => createCardManifestExactNameIndex(
+    snapshots.map(({ manifest }) => manifest),
+  ));
+  return publishedCardManifestExactNameIndex;
+}
 export const loadPublishedCardManifestPresentationSnapshot =
   publishedCardManifestPresentationLoader.loadSnapshot;

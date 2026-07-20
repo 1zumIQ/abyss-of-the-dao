@@ -1,12 +1,13 @@
 /* This file is generated from reviewed built-in identity facts and source.json. */
 /* Run the catalog-data CardManifest generator; do not edit this projection. */
 const manifest: unknown = {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "data": {
     "coreVersion": "5.0.0",
     "source": {
       "catalogVersion": "v50",
-      "cardName": "《道渊》v5.0",
+      "formalName": "《道渊》v5.0",
+      "aliases": [],
       "contentHash": "sha256:414afc0f3e12d99e17833943147d2da32b0858b59a4dbf4fa9d4d59d267a65d7"
     },
     "components": [

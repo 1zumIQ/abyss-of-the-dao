@@ -4,7 +4,7 @@ import {
   cardCoreVersionSchema,
   cardManifestCodec,
   type CardCoreVersion,
-  type CardManifestDataV1,
+  type CardManifestDataV2,
   type SourceContentHash,
 } from './contracts';
 import {
@@ -46,13 +46,13 @@ export class InvalidPublishedCardManifestError extends Error {
 export type PublishedCardManifestLoader = Readonly<{
   coreVersions: readonly CardCoreVersion[];
   has(coreVersion: unknown): coreVersion is CardCoreVersion;
-  load(coreVersion: unknown): Promise<CardManifestDataV1>;
+  load(coreVersion: unknown): Promise<CardManifestDataV2>;
   loadSnapshot(coreVersion: unknown): Promise<PublishedCardManifestSnapshot>;
 }>;
 
 export type PublishedCardManifestSnapshot = Readonly<{
   cardManifestHash: SourceContentHash;
-  manifest: CardManifestDataV1;
+  manifest: CardManifestDataV2;
 }>;
 
 function deepFreezeManifest<T>(value: T): T {
@@ -155,7 +155,7 @@ export function createPublishedCardManifestLoader(
         });
       }
 
-      let validatedManifest: CardManifestDataV1;
+      let validatedManifest: CardManifestDataV2;
       try {
         validatedManifest = validateCardManifestCatalogIntegrity(
           decoded.data.data,
@@ -177,7 +177,7 @@ export function createPublishedCardManifestLoader(
     coreVersions,
     has,
     loadSnapshot,
-    async load(coreVersion: unknown): Promise<CardManifestDataV1> {
+    async load(coreVersion: unknown): Promise<CardManifestDataV2> {
       return (await loadSnapshot(coreVersion)).manifest;
     },
   });

@@ -17,7 +17,7 @@ import {
   findDependencyCycle,
 } from './dependency-graph';
 
-export const CARD_MANIFEST_SCHEMA_VERSION = 1 as const;
+export const CARD_MANIFEST_SCHEMA_VERSION = 2 as const;
 export const DAOYUAN_CORE_COMPONENT_ID = 'daoyuan.core' as const;
 export const CARD_COMPONENT_DISPLAY_NAME_MAX_LENGTH = 256;
 export const CARD_COMPONENT_DESCRIPTION_MAX_LENGTH = 1_024;
@@ -43,7 +43,7 @@ const cardComponentDisplayNameSchema = labelSchema
 const cardComponentDescriptionSchema = normalizedTextSchema
   .max(CARD_COMPONENT_DESCRIPTION_MAX_LENGTH);
 
-const cardSourceNameSchema = normalizedTextSchema
+export const cardSourceNameSchema = normalizedTextSchema
   .min(1)
   .max(CARD_SOURCE_NAME_MAX_LENGTH);
 
@@ -104,6 +104,45 @@ export const cardSourceDescriptorSchemaV1 = z.strictObject({
   catalogVersion: z.enum(REGISTERED_VERSION_KEYS),
   cardName: cardSourceNameSchema,
   contentHash: sourceContentHashSchema,
+});
+
+const cardSourceAliasSchemaV2 = z.array(cardSourceNameSchema)
+  .superRefine((aliases, context) => {
+    const seen = new Set<string>();
+    aliases.forEach((alias, index) => {
+      if (seen.has(alias)) {
+        context.addIssue({
+          code: 'custom',
+          path: [index],
+          message: `Duplicate card source alias: ${alias}`,
+        });
+      }
+      if (index > 0 && aliases[index - 1]! >= alias) {
+        context.addIssue({
+          code: 'custom',
+          path: [index],
+          message: 'Card source aliases must use unique binary sort order',
+        });
+      }
+      seen.add(alias);
+    });
+  });
+
+export const cardSourceDescriptorSchemaV2 = z.strictObject({
+  catalogVersion: z.enum(REGISTERED_VERSION_KEYS),
+  formalName: cardSourceNameSchema,
+  aliases: cardSourceAliasSchemaV2,
+  contentHash: sourceContentHashSchema,
+}).superRefine((source, context) => {
+  source.aliases.forEach((alias, index) => {
+    if (alias === source.formalName) {
+      context.addIssue({
+        code: 'custom',
+        path: ['aliases', index],
+        message: 'A card source alias must differ from the formal name',
+      });
+    }
+  });
 });
 
 const lowercaseUuidV4Schema = z.uuidv4().refine(
@@ -222,20 +261,15 @@ const cardManifestDataBaseSchemaV1 = z.object({
   entries: z.array(managedEntryDefinitionSchemaV1),
 });
 
-export const cardManifestDataSchemaV1 = cardManifestDataBaseSchemaV1
-  .superRefine((manifest, context) => {
-    const extractedCoreVersion = extractDaoYuanCoreVersion(manifest.source.cardName);
-    if (
-      !extractedCoreVersion.success
-      || extractedCoreVersion.coreVersion !== manifest.coreVersion
-    ) {
-      context.addIssue({
-        code: 'custom',
-        path: ['source', 'cardName'],
-        message: `Source card name must identify exact core ${manifest.coreVersion}`,
-      });
-    }
+type CardManifestDataV1Base = z.infer<typeof cardManifestDataBaseSchemaV1>;
+type CardManifestDataForValidation = Omit<CardManifestDataV1Base, 'source'> & {
+  source: Pick<CardManifestDataV1Base['source'], 'catalogVersion'>;
+};
 
+function addCardManifestDataIssues(
+  manifest: CardManifestDataForValidation,
+  context: z.RefinementCtx,
+): void {
     const registeredCoreVersion = getCatalogVersionRegistration(
       manifest.source.catalogVersion,
     ).coreVersion;
@@ -392,18 +426,62 @@ export const cardManifestDataSchemaV1 = cardManifestDataBaseSchemaV1
         });
       }
     });
+}
+
+export const cardManifestDataSchemaV1 = cardManifestDataBaseSchemaV1
+  .superRefine((manifest, context) => {
+    const extractedCoreVersion = extractDaoYuanCoreVersion(manifest.source.cardName);
+    if (
+      !extractedCoreVersion.success
+      || extractedCoreVersion.coreVersion !== manifest.coreVersion
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['source', 'cardName'],
+        message: `Source card name must identify exact core ${manifest.coreVersion}`,
+      });
+    }
+    addCardManifestDataIssues(manifest, context);
   });
 
+const cardManifestDataBaseSchemaV2 = z.strictObject({
+  coreVersion: cardCoreVersionSchema,
+  source: cardSourceDescriptorSchemaV2,
+  components: z.array(cardComponentSchemaV1),
+  entries: z.array(managedEntryDefinitionSchemaV1),
+});
+
+export const cardManifestDataSchemaV2 = cardManifestDataBaseSchemaV2
+  .superRefine(addCardManifestDataIssues);
+
 export const cardManifestEnvelopeSchemaV1 = createEnvelopeSchema(
-  CARD_MANIFEST_SCHEMA_VERSION,
+  1,
   cardManifestDataSchemaV1,
 );
 
+export const cardManifestEnvelopeSchemaV2 = z.strictObject({
+  schemaVersion: z.literal(CARD_MANIFEST_SCHEMA_VERSION),
+  data: cardManifestDataSchemaV2,
+});
+
 export const cardManifestCodec = createVersionedEnvelopeCodec({
   schemaVersion: CARD_MANIFEST_SCHEMA_VERSION,
-  dataSchema: cardManifestDataSchemaV1,
-  persistedSchema: cardManifestEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
+  dataSchema: cardManifestDataSchemaV2,
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
+    cardManifestEnvelopeSchemaV1,
+    cardManifestEnvelopeSchemaV2,
+  ]),
+  migrate: (persisted) => persisted.schemaVersion === 1
+    ? {
+        ...persisted.data,
+        source: {
+          catalogVersion: persisted.data.source.catalogVersion,
+          formalName: persisted.data.source.cardName,
+          aliases: [],
+          contentHash: persisted.data.source.contentHash,
+        },
+      }
+    : persisted.data,
 });
 
 export type CardCoreVersion = z.infer<typeof cardCoreVersionSchema>;
@@ -411,6 +489,7 @@ export type CardComponentId = z.infer<typeof cardComponentIdSchema>;
 export type BuiltinEntryId = z.infer<typeof builtinEntryIdSchema>;
 export type SourceContentHash = z.infer<typeof sourceContentHashSchema>;
 export type CardSourceDescriptorV1 = z.infer<typeof cardSourceDescriptorSchemaV1>;
+export type CardSourceDescriptorV2 = z.infer<typeof cardSourceDescriptorSchemaV2>;
 export type WorldbookSourceBindingV1 = z.infer<typeof worldbookSourceBindingSchemaV1>;
 export type RegexSourceBindingV1 = z.infer<typeof regexSourceBindingSchemaV1>;
 export type SourceBindingV1 = z.infer<typeof sourceBindingSchemaV1>;
@@ -418,6 +497,11 @@ export type ManagedEntryDefinitionV1 = z.infer<typeof managedEntryDefinitionSche
 export type CardComponentV1 = z.infer<typeof cardComponentSchemaV1>;
 export type CardManifestDataV1 = z.infer<typeof cardManifestDataSchemaV1>;
 export type CardManifestEnvelopeV1 = SchemaEnvelope<
-  typeof CARD_MANIFEST_SCHEMA_VERSION,
+  1,
   CardManifestDataV1
+>;
+export type CardManifestDataV2 = z.infer<typeof cardManifestDataSchemaV2>;
+export type CardManifestEnvelopeV2 = SchemaEnvelope<
+  typeof CARD_MANIFEST_SCHEMA_VERSION,
+  CardManifestDataV2
 >;

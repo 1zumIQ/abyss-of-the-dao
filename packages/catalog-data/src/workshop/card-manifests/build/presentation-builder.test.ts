@@ -32,6 +32,11 @@ const source = {
 
 const plan: CardManifestSourcePlan = {
   coreVersion: '5.2.0',
+  source: {
+    catalogVersion: 'v52',
+    formalName: '《道渊》v5.2',
+    aliases: [],
+  },
   components: [{
     id: 'daoyuan.core',
     displayName: '道渊核心',
