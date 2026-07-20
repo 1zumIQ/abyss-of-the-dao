@@ -418,6 +418,7 @@ export class WorkshopPreviewSession {
       );
     } catch {
       this.#assertCurrentResourceFetch(controller, plan);
+      controller.abort();
       this.#resourceAbortController = null;
       this.#setState(incompleteState(
         this.#state,
