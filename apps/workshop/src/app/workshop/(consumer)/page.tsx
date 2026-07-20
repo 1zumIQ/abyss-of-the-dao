@@ -16,8 +16,8 @@ import { PageIntro } from '@/modules/shell/static-ui';
 import {
   isPublicRegistryNotFound,
   loadPublicPackageDirectory,
-} from './_lib/public-registry';
-import { createWorkshopPageMetadata } from './_lib/workshop-metadata';
+} from '../_lib/public-registry';
+import { createWorkshopPageMetadata } from '../_lib/workshop-metadata';
 
 export const metadata: Metadata = createWorkshopPageMetadata(
   {

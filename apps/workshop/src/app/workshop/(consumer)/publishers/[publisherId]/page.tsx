@@ -7,8 +7,8 @@ import { PublisherProfile } from '@/modules/registry/ui';
 import {
   isPublicRegistryNotFound,
   loadPublicPublisher,
-} from '../../_lib/public-registry';
-import { createWorkshopPageMetadata } from '../../_lib/workshop-metadata';
+} from '../../../_lib/public-registry';
+import { createWorkshopPageMetadata } from '../../../_lib/workshop-metadata';
 
 interface PublisherPageProps {
   params: Promise<{ publisherId: string }>;

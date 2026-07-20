@@ -11,14 +11,14 @@ import {
 import {
   isPublicRegistryNotFound,
   loadLatestPublicPackage,
-} from '../../_lib/public-registry';
-import { createWorkshopPageMetadata } from '../../_lib/workshop-metadata';
+} from '../../../_lib/public-registry';
+import { createWorkshopPageMetadata } from '../../../_lib/workshop-metadata';
 import {
   PublicReleaseAssetsSection,
   PublicReleaseEntriesSection,
   PublicReleaseReadmeSection,
   PublicReleaseRelationsSection,
-} from '../../_components/PublicReleaseSections';
+} from '../../../_components/PublicReleaseSections';
 
 interface PackagePageProps {
   params: Promise<{ packageId: string }>;

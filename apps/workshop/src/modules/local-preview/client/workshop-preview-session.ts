@@ -1,5 +1,7 @@
 'use client';
 
+import { z } from 'zod';
+
 import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from '@/modules/local-preview/domain';
 
 import {
@@ -12,10 +14,28 @@ import {
   type WorkshopPreviewWorkerViewStateV1,
 } from '@/modules/local-preview/worker';
 
-export type WorkshopPreviewRegistryBytesV1 = Readonly<{
-  descriptorBytes: Uint8Array;
-  indexBytes: Uint8Array;
-}>;
+export const workshopPreviewRegistrySnapshotSourceSchemaV1 = z.enum([
+  'current',
+  'last-known-good',
+]);
+
+export type WorkshopPreviewRegistrySnapshotSourceV1 = z.infer<
+  typeof workshopPreviewRegistrySnapshotSourceSchemaV1
+>;
+
+const workshopPreviewRegistryBytesSchemaV1 = z.strictObject({
+  source: workshopPreviewRegistrySnapshotSourceSchemaV1,
+  descriptorBytes: z.custom<Uint8Array>(
+    (value) => value instanceof Uint8Array,
+  ),
+  indexBytes: z.custom<Uint8Array>(
+    (value) => value instanceof Uint8Array,
+  ),
+});
+
+export type WorkshopPreviewRegistryBytesV1 = Readonly<z.infer<
+  typeof workshopPreviewRegistryBytesSchemaV1
+>>;
 
 /** Public Registry transport only. Implementations must never accept local state. */
 export type WorkshopPreviewRegistryBytesPort = Readonly<{
@@ -263,6 +283,7 @@ export class WorkshopPreviewSession {
 
   #worker: WorkshopPreviewWorkerLike | null = null;
   #state = createEmptyState();
+  #registrySnapshotSource: WorkshopPreviewRegistrySnapshotSourceV1 | null = null;
   #pending: PendingAction | null = null;
   #sessionRevision = 0;
   #startPromise: Promise<WorkshopPreviewWorkerViewStateV1> | null = null;
@@ -300,6 +321,11 @@ export class WorkshopPreviewSession {
   }
 
   getSnapshot = (): WorkshopPreviewWorkerViewStateV1 => this.#state;
+
+  getRegistrySnapshotSource = ():
+    WorkshopPreviewRegistrySnapshotSourceV1 | null => (
+      this.#registrySnapshotSource
+    );
 
   subscribe = (listener: () => void): (() => void) => {
     this.#listeners.add(listener);
@@ -471,6 +497,7 @@ export class WorkshopPreviewSession {
       this.#worker.terminate();
       this.#worker = null;
     }
+    this.#registrySnapshotSource = null;
     this.#state = createEndedState();
     this.#notify();
   }
@@ -479,18 +506,26 @@ export class WorkshopPreviewSession {
     const worker = this.#ensureWorker();
     let loaded: WorkshopPreviewRegistryBytesV1;
     try {
-      loaded = await this.#registryBytes.loadForWorker();
+      loaded = workshopPreviewRegistryBytesSchemaV1.parse(
+        await this.#registryBytes.loadForWorker(),
+      );
     } catch {
       throw new WorkshopPreviewWorkerActionError('REGISTRY_INVALID');
     }
     if (this.#terminated || worker !== this.#worker) {
       throw new WorkshopPreviewSessionTerminatedError();
     }
-    return this.#dispatch({
+    const state = await this.#dispatch({
       kind: 'bootstrap-registry',
       descriptorBytes: Uint8Array.from(loaded.descriptorBytes),
       indexBytes: Uint8Array.from(loaded.indexBytes),
     });
+    if (this.#terminated || worker !== this.#worker) {
+      throw new WorkshopPreviewSessionTerminatedError();
+    }
+    this.#registrySnapshotSource = loaded.source;
+    this.#notify();
+    return state;
   }
 
   #ensureWorker(): WorkshopPreviewWorkerLike {
