@@ -67,7 +67,8 @@ export function createWorkshopIdentityService<Transaction>(
       lookup: Object.freeze({
         candidates: deriveDiscordSubjectKeyCandidates(session.principal.subject, config),
         identitySnapshot: session.identitySnapshot,
-        observedAt: now(),
+        identitySnapshotObservedAt: new Date(session.issuedAt * 1_000),
+        requestObservedAt: now(),
       }),
     });
   }

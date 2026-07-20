@@ -19,7 +19,8 @@ export type WorkshopExistingProfileResolution = Omit<
 export type WorkshopProfileLookup = Readonly<{
   candidates: readonly DerivedDiscordSubjectKeyCandidate[];
   identitySnapshot: AuthIdentitySnapshot;
-  observedAt: Date;
+  identitySnapshotObservedAt: Date;
+  requestObservedAt: Date;
 }>;
 
 export type WorkshopProfileCreation = Readonly<{

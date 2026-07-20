@@ -7,6 +7,7 @@ const ENV = {
   VERCEL_ENV: 'development',
   DAOYUAN_AUTH_SESSION_SECRET: Buffer.alloc(32, 3).toString('base64'),
 };
+const NOW = new Date('2026-07-13T08:00:00.000Z');
 
 describe('shared Auth principal verifier', () => {
   it('returns the minimal verified principal and identity snapshot', async () => {
@@ -16,7 +17,7 @@ describe('shared Auth principal verifier', () => {
       username: 'dao_user',
       displayName: '道友',
       avatarHash: 'a_abcdef123456',
-    }, config);
+    }, config, NOW);
     const request = new Request('http://127.0.0.1/workshop', {
       headers: { Cookie: `${config.primaryCookieName}=${created.token}` },
     });
@@ -28,6 +29,7 @@ describe('shared Auth principal verifier', () => {
         displayName: '道友',
         avatarHash: 'a_abcdef123456',
       },
+      issuedAt: Math.floor(NOW.getTime() / 1_000),
     });
   });
 
@@ -38,7 +40,7 @@ describe('shared Auth principal verifier', () => {
       username: 'dao_user',
       displayName: '道友',
       avatarHash: null,
-    }, config);
+    }, config, NOW);
     const request = new Request('http://127.0.0.1/workshop', {
       headers: { Cookie: `${config.embedCookieName}=${created.token}` },
     });

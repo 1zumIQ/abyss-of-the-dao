@@ -18,9 +18,13 @@ export const authIdentitySnapshotSchema = z.strictObject({
   avatarHash: discordAvatarHashSchema,
 });
 
+/** NumericDate from the authenticated session's protected JWT `iat` claim. */
+export const authSessionIssuedAtSchema = z.number().int().nonnegative().max(253_402_300_799);
+
 export const verifiedAuthSessionSchema = z.strictObject({
   principal: authPrincipalSchema,
   identitySnapshot: authIdentitySnapshotSchema,
+  issuedAt: authSessionIssuedAtSchema,
 });
 
 export type AuthPrincipal = z.infer<typeof authPrincipalSchema>;
