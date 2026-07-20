@@ -102,7 +102,7 @@ type StorageAccessResult = {
 };
 
 type PrimarySessionAdoption = {
-  fallbackRetired: boolean;
+  fallbackSynchronized: boolean;
   sessionReady: boolean;
 };
 
@@ -339,10 +339,10 @@ export function AuthProvider({
     }
   }, []);
 
-  const clearEmbedFallbackSession = useCallback(async (): Promise<boolean> => {
+  const synchronizeEmbedFallbackSession = useCallback(async (): Promise<boolean> => {
     try {
       const response = await fetch('/api/auth/embed/fallback', {
-        method: 'DELETE',
+        method: 'PUT',
         credentials: 'include',
       });
       return response.status === 204;
@@ -352,13 +352,26 @@ export function AuthProvider({
   }, []);
 
   const adoptPrimarySession = useCallback(async (): Promise<PrimarySessionAdoption> => {
-    const fallbackRetired = await clearEmbedFallbackSession();
-    if (!fallbackRetired) return { fallbackRetired: false, sessionReady: false };
+    const fallbackSynchronized = await synchronizeEmbedFallbackSession();
+    if (!fallbackSynchronized) {
+      return { fallbackSynchronized: false, sessionReady: false };
+    }
     return {
-      fallbackRetired: true,
+      fallbackSynchronized: true,
       sessionReady: Boolean(await reloadSession()),
     };
-  }, [clearEmbedFallbackSession, reloadSession]);
+  }, [reloadSession, synchronizeEmbedFallbackSession]);
+
+  const ensurePrimarySessionAdopted = useCallback(async (
+    attempt: AuthAttempt,
+  ): Promise<boolean> => {
+    // The eager probe may have captured the primary cookie before OAuth replaced
+    // it. Serialize behind that probe, then always synchronize the current
+    // primary session so an older Set-Cookie response cannot win afterward.
+    await attempt.primarySessionProbe;
+    const adoption = await adoptPrimarySession();
+    return adoption.fallbackSynchronized && adoption.sessionReady;
+  }, [adoptPrimarySession]);
 
   const showPrompt = useCallback((reason: AuthPromptState['reason'], error?: string) => {
     setPrompt({ open: true, reason, error, notice: undefined });
@@ -423,13 +436,12 @@ export function AuthProvider({
       const storageAccess = await attempt?.storageAccess;
       let embedSessionReady = completion.embedSessionReady ?? false;
       if (result.surface === 'embed' && storageAccess?.granted && !embedSessionReady) {
-        const adoption = await attempt?.primarySessionProbe;
-        if (!adoption?.fallbackRetired) {
+        if (!attempt || !await ensurePrimarySessionAdopted(attempt)) {
           if (!isCurrentAttempt()) return;
           showPrompt('required', '主站会话切换失败，请重试');
           return;
         }
-        embedSessionReady = adoption.sessionReady || Boolean(await reloadSession());
+        embedSessionReady = true;
       }
       if (!isCurrentAttempt()) return;
       if (result.surface === 'embed' && !embedSessionReady) {
@@ -469,6 +481,7 @@ export function AuthProvider({
   }, [
     bootstrapEmbedSession,
     broadcastSessionChange,
+    ensurePrimarySessionAdopted,
     reloadSession,
     showPrompt,
     notify,
@@ -500,11 +513,7 @@ export function AuthProvider({
       const storageAccess = await attempt.storageAccess;
       let resolved: boolean;
       if (storageAccess?.granted) {
-        const adoption = await attempt.primarySessionProbe;
-        resolved = Boolean(
-          adoption?.fallbackRetired
-          && (adoption.sessionReady || await loadSession(true)),
-        );
+        resolved = await ensurePrimarySessionAdopted(attempt);
       } else {
         resolved = Boolean(await loadSession(true));
       }
@@ -536,7 +545,7 @@ export function AuthProvider({
         notice: undefined,
       }));
     }
-  }, [loadSession, settleAuthAttempt]);
+  }, [ensurePrimarySessionAdopted, loadSession, settleAuthAttempt]);
 
   const startDiscordLogin = useCallback((surface: AuthSurface) => {
     cancelAuthAttempt();
@@ -568,7 +577,7 @@ export function AuthProvider({
     const primarySessionProbe = storageAccess?.then((result) => (
       result.granted
         ? adoptPrimarySession()
-        : { fallbackRetired: false, sessionReady: false }
+        : { fallbackSynchronized: false, sessionReady: false }
     ));
     if (primarySessionProbe) attempt.primarySessionProbe = primarySessionProbe;
     authAttemptRef.current = attempt;

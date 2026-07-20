@@ -154,14 +154,15 @@ type AuthSessionResponse =
 
 ## 5. Storage Access API 与 CHIPS
 
-人物 embed 按以下顺序复用登录：
+applause embed 按以下顺序复用登录：
 
 1. 如果已有 partitioned embed Cookie，直接确认会话。
-2. 如果浏览器报告已有 Storage Access，先清退当前顶层分区的 embed fallback Cookie，再读取主会话。
-3. 只有在点赞用户手势内，才调用 `document.requestStorageAccess()`。
-4. 授权成功后同样清退 embed fallback Cookie 并重新读取主会话；若发现已登录，自动执行最初那次点赞。获得 Storage Access 后主会话是唯一权威，不再复制为 embed Cookie。
-5. 没有主会话或 Storage Access 被拒绝时，显示轻量登录 Dialog，不重放点赞。
-6. 明确点击嵌入登录后，OAuth callback 生成短期、一次性 opaque grant。已有 Storage Access 时 iframe 直接读取 callback 写入的主会话并保持 fallback 已清退；未获得 Storage Access 时才通过同源接口原子兑换 grant，在当前顶层分区设置 embed Cookie。grant 不得包含在 URL、日志或跨 origin 消息之外的长期存储中。
+2. 如果浏览器报告当前页面已有 Storage Access，通过同源服务端操作验证主会话，并把同一个加密 token 同步到当前顶层站点的 partitioned embed Cookie；读取时主会话仍优先。
+3. 只有在 iframe 自身处理用户点击时，才调用 `document.requestStorageAccess()`；宿主通过 `postMessage` 转发的点赞手势不能传递浏览器 user activation，因此由 iframe 内的登录按钮承担授权动作。
+4. 授权成功后执行同样的主会话验证与同步，再重新读取会话。同步操作只接受有效主会话，绝不把 embed fallback 提升为主会话；主会话缺失或损坏时必须清除当前分区的陈旧 fallback，避免账户串用。
+5. WebKit 的 Storage Access 是 per-page 状态，顶层页面刷新后活动访问权会重置，即使授权决定仍被浏览器记住。partitioned fallback 必须在授权生效期间完成同步，以便刷新后的第三方页面仍可被动恢复同一会话。
+6. 没有主会话或 Storage Access 被拒绝时，显示轻量登录 Dialog，不重放点赞。
+7. 明确点击嵌入登录后，OAuth callback 生成短期、一次性 opaque grant。已有 Storage Access 时 iframe 验证 callback 写入的主会话并同步 fallback；未获得 Storage Access 时才通过同源接口原子兑换 grant，在当前顶层分区设置 embed Cookie。grant 不得包含在 URL、日志或跨 origin 消息之外的长期存储中。
 
 官方 widget 创建 iframe 时必须包含：
 
@@ -190,10 +191,11 @@ Storage Access API 需要用户激活且受浏览器策略约束；CHIPS 是隔�
 | `GET /api/auth/discord/callback` | OAuth state | 交换 code、签发会话、返回来源界面 |
 | `GET /api/auth/discord/avatar` | 必须 | 代理当前会话头像 |
 | `POST /api/auth/embed/bootstrap` | 一次性 grant | 原子兑换 grant，并在当前顶层分区写入 embed Cookie |
-| `DELETE /api/auth/embed/fallback` | 可选 | 只清退当前顶层分区的 embed Cookie，使主会话成为唯一权威 |
+| `PUT /api/auth/embed/fallback` | 有效主会话 | 验证主会话并把同一 token 同步到当前顶层分区的 embed Cookie；无有效主会话时清除陈旧 fallback |
+| `DELETE /api/auth/embed/fallback` | 可选 | 显式清退当前顶层分区的 embed Cookie |
 | `POST /api/auth/logout` | 可选 | 清除主会话与当前分区 embed 会话 |
 
-所有认证响应使用 `Cache-Control: private, no-store` 和 `Vercel-CDN-Cache-Control: no-store`。会话变更用的 POST/DELETE 路由必须执行同源浏览器来源校验；embed grant 兑换与 fallback 清退只接受 DaoYuan iframe 发出的同源请求。认证路由不得启用宽泛 CORS。
+所有认证响应使用 `Cache-Control: private, no-store` 和 `Vercel-CDN-Cache-Control: no-store`。会话变更用的 POST/PUT/DELETE 路由必须执行同源浏览器来源校验；embed grant 兑换、fallback 同步与清退只接受 DaoYuan iframe 发出的同源请求。认证路由不得启用宽泛 CORS。
 
 ## 7. 嵌入 grant
 
@@ -201,7 +203,7 @@ Storage Access API 需要用户激活且受浏览器策略约束；CHIPS 是隔�
 - Redis value 只保存已经加密的会话 token，不保存明文 Discord ID、guild 或 OAuth token。
 - 兑换使用原子 `GETDEL`；任何 grant 最多成功一次。
 - grant 缺失、过期、重复兑换或存储故障都 fail closed，不自动重试。
-- grant 优先通过同源 popup `postMessage` 或同源 `BroadcastChannel` 交付 iframe；通道不可用但已有 Storage Access 时，iframe 在 popup 关闭后读取主会话并保持 embed fallback 已清退，未交付的 grant 自然过期。不写 `localStorage`，不通过 URL query 返回 grant。
+- grant 优先通过同源 popup `postMessage` 或同源 `BroadcastChannel` 交付 iframe；通道不可用但已有 Storage Access 时，iframe 在 popup 关闭后验证主会话并同步 embed fallback，未交付的 grant 自然过期。不写 `localStorage`，不通过 URL query 返回 grant。
 
 ## 8. 跨标签页同步
 
@@ -247,6 +249,7 @@ KV_REST_API_TOKEN=<Redis REST token>
 - 30 天固定到期、不滚动续期、退出与账户切换。
 - 主站桌面 popup、popup blocked fallback、移动端 current-tab、设置失败关闭与 toast、轻量登录 Dialog 恢复和错误内联。
 - embed 已有 partitioned Cookie、已有 Storage Access、用户手势授权、拒绝、无主会话、popup 无 opener、`window.open()` 空引用、grant 单次兑换和旧 WebView 退化。
+- Safari 第三方页面无 embed 会话但主站已登录时，可以在 Storage Access 授权后同步并使用主会话完成 applause；顶层页面刷新、活动 Storage Access 重置后，仍能通过同一顶层分区的 fallback 恢复会话。
 - popup 消息的精确 origin/source 校验，拒绝 `*`、null origin 与错误 source。
 - 未登录 POST/quota 为 `401`，公开榜单保持匿名可读。
 - 首次会话检查前不乐观点赞；Storage Access 找到既有登录时只自动执行一次原点击；OAuth 成功后不重放。

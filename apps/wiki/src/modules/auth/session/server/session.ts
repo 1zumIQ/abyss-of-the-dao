@@ -82,6 +82,8 @@ export type RequestSession = {
   source: 'primary' | 'embed';
 };
 
+type RequestSessionSource = RequestSession['source'];
+
 function issuerFor(config: AuthSessionRuntimeConfig): string {
   return `daoyuan:${config.environment}`;
 }
@@ -157,26 +159,42 @@ function readCookie(header: string | null, name: string): string | null {
   return null;
 }
 
-export async function readRequestSession(
+async function readRequestSessionFromSources(
+  request: Request,
+  config: AuthSessionRuntimeConfig,
+  now: Date,
+  sources: readonly RequestSessionSource[],
+): Promise<RequestSession | null> {
+  const cookieHeader = request.headers.get('cookie');
+  for (const source of sources) {
+    const cookieName = source === 'primary' ? config.primaryCookieName : config.embedCookieName;
+    const token = readCookie(cookieHeader, cookieName);
+    if (!token) continue;
+    try {
+      const session = await decryptDiscordSessionToken(token, config, now);
+      return { source, token, session };
+    } catch {
+      // Each allowed source is authenticated independently; callers decide
+      // whether a partitioned fallback is eligible for this operation.
+    }
+  }
+  return null;
+}
+
+export function readRequestSession(
   request: Request,
   config: AuthSessionRuntimeConfig,
   now = new Date(),
 ): Promise<RequestSession | null> {
-  const cookieHeader = request.headers.get('cookie');
-  const candidates = [
-    { source: 'primary' as const, token: readCookie(cookieHeader, config.primaryCookieName) },
-    { source: 'embed' as const, token: readCookie(cookieHeader, config.embedCookieName) },
-  ];
-  for (const candidate of candidates) {
-    if (!candidate.token) continue;
-    try {
-      const session = await decryptDiscordSessionToken(candidate.token, config, now);
-      return { source: candidate.source, token: candidate.token, session };
-    } catch {
-      // A malformed primary cookie must not prevent a valid partitioned fallback.
-    }
-  }
-  return null;
+  return readRequestSessionFromSources(request, config, now, ['primary', 'embed']);
+}
+
+export function readPrimaryRequestSession(
+  request: Request,
+  config: AuthSessionRuntimeConfig,
+  now = new Date(),
+): Promise<RequestSession | null> {
+  return readRequestSessionFromSources(request, config, now, ['primary']);
 }
 
 export function toAuthSessionResponse(session: DiscordSession): AuthSessionResponse {
