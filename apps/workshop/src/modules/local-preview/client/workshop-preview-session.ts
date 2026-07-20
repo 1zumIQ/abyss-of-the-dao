@@ -1,0 +1,718 @@
+'use client';
+
+import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from '@/modules/local-preview/domain';
+
+import {
+  decodeWorkshopPreviewWorkerResponse,
+  encodeWorkshopPreviewWorkerRequest,
+  workshopPreviewWorkerViewStateSchemaV1,
+  type WorkshopPreviewWorkerErrorCodeV1,
+  type WorkshopPreviewWorkerRequestV1,
+  type WorkshopPreviewWorkerResponseV1,
+  type WorkshopPreviewWorkerViewStateV1,
+} from '@/modules/local-preview/worker';
+
+export type WorkshopPreviewRegistryBytesV1 = Readonly<{
+  descriptorBytes: Uint8Array;
+  indexBytes: Uint8Array;
+}>;
+
+/** Public Registry transport only. Implementations must never accept local state. */
+export type WorkshopPreviewRegistryBytesPort = Readonly<{
+  loadForWorker(): Promise<WorkshopPreviewRegistryBytesV1>;
+}>;
+
+type ReleaseDocumentFetchPlan = Extract<WorkshopPreviewWorkerResponseV1, {
+  kind: 'release-document-fetch-plan';
+}>;
+
+export type WorkshopPreviewReleaseDocumentFetchResourceV1 =
+  ReleaseDocumentFetchPlan['resources'][number];
+
+/**
+ * Public CDN I/O invoked only from a Worker-issued, one-use authenticated
+ * plan. Implementations must omit credentials, reject redirects, and honor
+ * the supplied signal and byte lengths.
+ */
+export type WorkshopPreviewRegistryResourceBytesPort = Readonly<{
+  fetchReleaseDocuments(
+    resources: readonly WorkshopPreviewReleaseDocumentFetchResourceV1[],
+    options: Readonly<{ signal: AbortSignal }>,
+  ): Promise<readonly Uint8Array[]>;
+}>;
+
+export type WorkshopPreviewWorkerLike = Readonly<{
+  addEventListener(
+    type: 'message' | 'messageerror',
+    listener: (event: MessageEvent<unknown>) => void,
+  ): void;
+  addEventListener(type: 'error', listener: (event: Event) => void): void;
+  removeEventListener(
+    type: 'message' | 'messageerror',
+    listener: (event: MessageEvent<unknown>) => void,
+  ): void;
+  removeEventListener(type: 'error', listener: (event: Event) => void): void;
+  postMessage(message: unknown, transfer?: readonly Transferable[]): void;
+  terminate(): void;
+}>;
+
+export type WorkshopPreviewLifecycleTarget = Readonly<{
+  addEventListener(type: 'pagehide', listener: (event: PageTransitionEvent) => void): void;
+  removeEventListener(type: 'pagehide', listener: (event: PageTransitionEvent) => void): void;
+}>;
+
+export type WorkshopPreviewSessionOptions = Readonly<{
+  workerFactory: () => WorkshopPreviewWorkerLike;
+  registryBytes: WorkshopPreviewRegistryBytesPort;
+  registryResources: WorkshopPreviewRegistryResourceBytesPort;
+  lifecycleTarget?: WorkshopPreviewLifecycleTarget | null;
+  createActionId?: () => string;
+}>;
+
+export type WorkshopPreviewCardFile = Readonly<{
+  size: number;
+  arrayBuffer(): Promise<ArrayBuffer>;
+}>;
+
+export class WorkshopPreviewActionSupersededError extends Error {
+  readonly code = 'WORKSHOP_PREVIEW_ACTION_SUPERSEDED' as const;
+
+  constructor() {
+    super('Workshop preview action was superseded');
+    this.name = 'WorkshopPreviewActionSupersededError';
+  }
+}
+
+export class WorkshopPreviewSessionTerminatedError extends Error {
+  readonly code = 'WORKSHOP_PREVIEW_SESSION_TERMINATED' as const;
+
+  constructor() {
+    super('Workshop preview session has ended');
+    this.name = 'WorkshopPreviewSessionTerminatedError';
+  }
+}
+
+export class WorkshopPreviewWorkerActionError extends Error {
+  readonly code = 'WORKSHOP_PREVIEW_WORKER_ACTION_FAILED' as const;
+
+  constructor(readonly workerCode: WorkshopPreviewWorkerErrorCodeV1) {
+    super('Workshop preview check could not be completed');
+    this.name = 'WorkshopPreviewWorkerActionError';
+  }
+}
+
+export class WorkshopPreviewWorkerProtocolError extends Error {
+  readonly code = 'WORKSHOP_PREVIEW_WORKER_PROTOCOL_INVALID' as const;
+
+  constructor() {
+    super('Workshop preview Worker returned an invalid message');
+    this.name = 'WorkshopPreviewWorkerProtocolError';
+  }
+}
+
+type PendingStateAction = Readonly<{
+  expected: 'state';
+  sessionRevision: number;
+  actionId: string;
+  resolve(state: WorkshopPreviewWorkerViewStateV1): void;
+  reject(error: Error): void;
+}>;
+
+type PendingFetchPlanAction = Readonly<{
+  expected: 'release-document-fetch-plan';
+  sessionRevision: number;
+  actionId: string;
+  resolve(plan: ReleaseDocumentFetchPlan): void;
+  reject(error: Error): void;
+}>;
+
+type PendingAction = PendingStateAction | PendingFetchPlanAction;
+
+type WorkshopPreviewWorkerRequestPayload =
+  WorkshopPreviewWorkerRequestV1 extends infer Request
+    ? Request extends WorkshopPreviewWorkerRequestV1
+      ? Omit<Request, 'sessionRevision' | 'actionId'>
+      : never
+    : never;
+
+function freezeTree<Value>(value: Value): Value {
+  const pending: object[] = [];
+  const visited = new WeakSet<object>();
+  if (typeof value === 'object' && value !== null) pending.push(value);
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (!current || visited.has(current)) continue;
+    visited.add(current);
+    for (const child of Object.values(current as Record<PropertyKey, unknown>)) {
+      if (typeof child === 'object' && child !== null) pending.push(child);
+    }
+    Object.freeze(current);
+  }
+  return value;
+}
+
+function createEmptyState(): WorkshopPreviewWorkerViewStateV1 {
+  return freezeTree(workshopPreviewWorkerViewStateSchemaV1.parse({
+    analysis: {
+      status: 'no-verdict',
+      verdict: null,
+      reason: 'initializing',
+    },
+    readOnly: false,
+    card: null,
+    installedReleases: [],
+    packageIntents: [],
+    locks: 0,
+    exclusions: 0,
+    undoDepth: 0,
+    closure: null,
+    transition: null,
+  }));
+}
+
+function createEndedState(): WorkshopPreviewWorkerViewStateV1 {
+  return freezeTree(workshopPreviewWorkerViewStateSchemaV1.parse({
+    analysis: {
+      status: 'no-verdict',
+      verdict: null,
+      reason: 'ended-reload-required',
+    },
+    readOnly: true,
+    card: null,
+    installedReleases: [],
+    packageIntents: [],
+    locks: 0,
+    exclusions: 0,
+    undoDepth: 0,
+    closure: null,
+    transition: null,
+  }));
+}
+
+function checkingState(
+  current: WorkshopPreviewWorkerViewStateV1,
+): WorkshopPreviewWorkerViewStateV1 {
+  return freezeTree(workshopPreviewWorkerViewStateSchemaV1.parse({
+    ...current,
+    analysis: {
+      ...current.analysis,
+      status: 'checking',
+      verdict: null,
+    },
+    transition: null,
+  }));
+}
+
+function incompleteState(
+  current: WorkshopPreviewWorkerViewStateV1,
+  workerCode: WorkshopPreviewWorkerErrorCodeV1,
+): WorkshopPreviewWorkerViewStateV1 {
+  const expired = workerCode === 'SNAPSHOT_EXPIRED' || workerCode === 'READ_ONLY';
+  return freezeTree(workshopPreviewWorkerViewStateSchemaV1.parse({
+    ...current,
+    analysis: {
+      status: 'no-verdict',
+      verdict: null,
+      reason: expired ? 'snapshot-expired' : 'check-incomplete',
+    },
+    readOnly: expired || current.readOnly,
+    transition: expired ? 'snapshot-expired' : null,
+  }));
+}
+
+function transferableBuffers(
+  request: WorkshopPreviewWorkerRequestV1,
+): readonly Transferable[] {
+  const bytes: Uint8Array[] = [];
+  if (request.kind === 'bootstrap-registry') {
+    bytes.push(request.descriptorBytes, request.indexBytes);
+  } else if (request.kind === 'import-card') {
+    bytes.push(request.cardBytes);
+  } else if (request.kind === 'complete-release-documents') {
+    bytes.push(...request.documents.map((document) => document.bytes));
+  }
+  return bytes
+    .map(({ buffer }) => buffer)
+    .filter((buffer): buffer is ArrayBuffer => buffer instanceof ArrayBuffer);
+}
+
+function defaultActionId(): string {
+  return globalThis.crypto.randomUUID();
+}
+
+function defaultLifecycleTarget(): WorkshopPreviewLifecycleTarget | null {
+  return typeof window === 'undefined' ? null : window;
+}
+
+function isUint8ArrayList(value: unknown): value is readonly Uint8Array[] {
+  return Array.isArray(value)
+    && value.every((item: unknown) => item instanceof Uint8Array);
+}
+
+/**
+ * One tab-memory owner for all Workshop consumer routes. It deliberately has
+ * no storage, fetch, logging, analytics, or server-session dependency.
+ */
+export class WorkshopPreviewSession {
+  readonly #workerFactory: WorkshopPreviewSessionOptions['workerFactory'];
+  readonly #registryBytes: WorkshopPreviewRegistryBytesPort;
+  readonly #registryResources: WorkshopPreviewRegistryResourceBytesPort;
+  readonly #lifecycleTarget: WorkshopPreviewLifecycleTarget | null;
+  readonly #createActionId: () => string;
+  readonly #listeners = new Set<() => void>();
+
+  #worker: WorkshopPreviewWorkerLike | null = null;
+  #state = createEmptyState();
+  #pending: PendingAction | null = null;
+  #sessionRevision = 0;
+  #startPromise: Promise<WorkshopPreviewWorkerViewStateV1> | null = null;
+  #resourceAbortController: AbortController | null = null;
+  #connectionLeases = 0;
+  #connectionGeneration = 0;
+  #lifecycleRegistered = false;
+  #cardImportGeneration = 0;
+  #terminated = false;
+
+  readonly #onWorkerMessage = (event: MessageEvent<unknown>): void => {
+    this.#handleWorkerMessage(event.data);
+  };
+
+  readonly #onPageHide = (_event: PageTransitionEvent): void => {
+    this.dispose();
+  };
+
+  readonly #onWorkerError = (_event: Event): void => {
+    this.#endFromWorkerFailure(new WorkshopPreviewWorkerProtocolError());
+  };
+
+  readonly #onWorkerMessageError = (_event: MessageEvent<unknown>): void => {
+    this.#endFromWorkerFailure(new WorkshopPreviewWorkerProtocolError());
+  };
+
+  constructor(options: WorkshopPreviewSessionOptions) {
+    this.#workerFactory = options.workerFactory;
+    this.#registryBytes = options.registryBytes;
+    this.#registryResources = options.registryResources;
+    this.#lifecycleTarget = options.lifecycleTarget === undefined
+      ? defaultLifecycleTarget()
+      : options.lifecycleTarget;
+    this.#createActionId = options.createActionId ?? defaultActionId;
+  }
+
+  getSnapshot = (): WorkshopPreviewWorkerViewStateV1 => this.#state;
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  };
+
+  connect(): () => void {
+    if (this.#terminated) throw new WorkshopPreviewSessionTerminatedError();
+    this.#connectionLeases += 1;
+    this.#connectionGeneration += 1;
+    this.#ensureLifecycleRegistered();
+    let active = true;
+    return () => {
+      if (!active) return;
+      active = false;
+      if (this.#terminated) return;
+      this.#connectionLeases -= 1;
+      if (this.#connectionLeases !== 0) return;
+      const cleanupGeneration = ++this.#connectionGeneration;
+      globalThis.queueMicrotask(() => {
+        if (
+          !this.#terminated
+          && this.#connectionLeases === 0
+          && this.#connectionGeneration === cleanupGeneration
+        ) {
+          this.dispose();
+        }
+      });
+    };
+  }
+
+  start(): Promise<WorkshopPreviewWorkerViewStateV1> {
+    if (this.#terminated) {
+      return Promise.reject(new WorkshopPreviewSessionTerminatedError());
+    }
+    this.#ensureLifecycleRegistered();
+    if (this.#startPromise) return this.#startPromise;
+    this.#startPromise = this.#startInternal();
+    return this.#startPromise;
+  }
+
+  async importCardFile(
+    file: WorkshopPreviewCardFile,
+  ): Promise<WorkshopPreviewWorkerViewStateV1> {
+    if (
+      !Number.isSafeInteger(file.size)
+      || file.size < 0
+      || file.size > LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1.utf8Bytes
+    ) {
+      throw new WorkshopPreviewWorkerActionError('CARD_INVALID');
+    }
+    this.#ensureLifecycleRegistered();
+    const importGeneration = ++this.#cardImportGeneration;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    this.#assertCardImportCurrent(importGeneration);
+    if (bytes.byteLength !== file.size) {
+      throw new WorkshopPreviewWorkerActionError('CARD_INVALID');
+    }
+    await this.#prepareImport();
+    this.#assertCardImportCurrent(importGeneration);
+    return this.#dispatch({ kind: 'import-card', cardBytes: bytes });
+  }
+
+  async importCardBytes(
+    cardBytes: Uint8Array,
+  ): Promise<WorkshopPreviewWorkerViewStateV1> {
+    if (
+      !(cardBytes instanceof Uint8Array)
+      || cardBytes.byteLength > LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1.utf8Bytes
+    ) {
+      throw new WorkshopPreviewWorkerActionError('CARD_INVALID');
+    }
+    const importGeneration = ++this.#cardImportGeneration;
+    const ownedBytes = Uint8Array.from(cardBytes);
+    await this.#prepareImport();
+    this.#assertCardImportCurrent(importGeneration);
+    return this.#dispatch({
+      kind: 'import-card',
+      cardBytes: ownedBytes,
+    });
+  }
+
+  async setPackageIntent(
+    packageId: string,
+    intent:
+      | Readonly<{ operation: 'add-unlocked' }>
+      | Readonly<{ operation: 'pin'; version: string }>
+      | Readonly<{ operation: 'remove' | 'clear' }>,
+  ): Promise<WorkshopPreviewWorkerViewStateV1> {
+    await this.start();
+    return this.#dispatch({ kind: 'set-package-intent', packageId, intent });
+  }
+
+  async undo(): Promise<WorkshopPreviewWorkerViewStateV1> {
+    await this.start();
+    return this.#dispatch({ kind: 'undo' });
+  }
+
+  async hydrateReleaseDocuments(
+    selections: readonly Readonly<{ packageId: string; version: string }>[],
+  ): Promise<WorkshopPreviewWorkerViewStateV1> {
+    await this.start();
+    const plan = await this.#dispatchForFetchPlan({
+      kind: 'prepare-release-documents',
+      selections: [...selections],
+    });
+    this.#assertCurrentFetchPlan(plan);
+    const controller = new AbortController();
+    this.#resourceAbortController?.abort();
+    this.#resourceAbortController = controller;
+    let fetched: readonly Uint8Array[];
+    try {
+      fetched = await this.#registryResources.fetchReleaseDocuments(
+        plan.resources,
+        { signal: controller.signal },
+      );
+    } catch {
+      this.#assertCurrentResourceFetch(controller, plan);
+      this.#resourceAbortController = null;
+      this.#setState(incompleteState(
+        this.#state,
+        'RELEASE_DOCUMENT_CLOSURE_INVALID',
+      ));
+      throw new WorkshopPreviewWorkerActionError(
+        'RELEASE_DOCUMENT_CLOSURE_INVALID',
+      );
+    }
+    this.#assertCurrentResourceFetch(controller, plan);
+    this.#resourceAbortController = null;
+    const fetchedValue: unknown = fetched;
+    if (
+      !isUint8ArrayList(fetchedValue)
+      || fetchedValue.length !== plan.resources.length
+      || fetchedValue.some((bytes, index) => (
+        bytes.byteLength !== plan.resources[index]?.byteLength
+      ))
+    ) {
+      this.#setState(incompleteState(
+        this.#state,
+        'RELEASE_DOCUMENT_CLOSURE_INVALID',
+      ));
+      throw new WorkshopPreviewWorkerActionError(
+        'RELEASE_DOCUMENT_CLOSURE_INVALID',
+      );
+    }
+    return this.#dispatch({
+      kind: 'complete-release-documents',
+      requestId: plan.requestId,
+      documents: fetchedValue.map((bytes) => ({ bytes: Uint8Array.from(bytes) })),
+    });
+  }
+
+  dispose(): void {
+    if (this.#terminated) return;
+    this.#terminated = true;
+    this.#connectionLeases = 0;
+    this.#connectionGeneration += 1;
+    this.#cardImportGeneration += 1;
+    this.#removeLifecycleRegistration();
+    this.#resourceAbortController?.abort();
+    this.#resourceAbortController = null;
+    this.#pending?.reject(new WorkshopPreviewSessionTerminatedError());
+    this.#pending = null;
+    if (this.#worker) {
+      this.#worker.removeEventListener('message', this.#onWorkerMessage);
+      this.#worker.removeEventListener('error', this.#onWorkerError);
+      this.#worker.removeEventListener('messageerror', this.#onWorkerMessageError);
+      this.#worker.terminate();
+      this.#worker = null;
+    }
+    this.#state = createEndedState();
+    this.#notify();
+  }
+
+  async #startInternal(): Promise<WorkshopPreviewWorkerViewStateV1> {
+    const worker = this.#ensureWorker();
+    let loaded: WorkshopPreviewRegistryBytesV1;
+    try {
+      loaded = await this.#registryBytes.loadForWorker();
+    } catch {
+      throw new WorkshopPreviewWorkerActionError('REGISTRY_INVALID');
+    }
+    if (this.#terminated || worker !== this.#worker) {
+      throw new WorkshopPreviewSessionTerminatedError();
+    }
+    return this.#dispatch({
+      kind: 'bootstrap-registry',
+      descriptorBytes: Uint8Array.from(loaded.descriptorBytes),
+      indexBytes: Uint8Array.from(loaded.indexBytes),
+    });
+  }
+
+  #ensureWorker(): WorkshopPreviewWorkerLike {
+    if (this.#terminated) throw new WorkshopPreviewSessionTerminatedError();
+    if (this.#worker) return this.#worker;
+    const worker = this.#workerFactory();
+    worker.addEventListener('message', this.#onWorkerMessage);
+    worker.addEventListener('error', this.#onWorkerError);
+    worker.addEventListener('messageerror', this.#onWorkerMessageError);
+    this.#worker = worker;
+    return worker;
+  }
+
+  #dispatch(
+    payload: WorkshopPreviewWorkerRequestPayload,
+  ): Promise<WorkshopPreviewWorkerViewStateV1> {
+    return this.#dispatchInternal(payload, 'state');
+  }
+
+  #dispatchForFetchPlan(
+    payload: Extract<WorkshopPreviewWorkerRequestPayload, {
+      kind: 'prepare-release-documents';
+    }>,
+  ): Promise<ReleaseDocumentFetchPlan> {
+    return this.#dispatchInternal(payload, 'release-document-fetch-plan');
+  }
+
+  #dispatchInternal(
+    payload: WorkshopPreviewWorkerRequestPayload,
+    expected: 'state',
+  ): Promise<WorkshopPreviewWorkerViewStateV1>;
+  #dispatchInternal(
+    payload: WorkshopPreviewWorkerRequestPayload,
+    expected: 'release-document-fetch-plan',
+  ): Promise<ReleaseDocumentFetchPlan>;
+  #dispatchInternal(
+    payload: WorkshopPreviewWorkerRequestPayload,
+    expected: PendingAction['expected'],
+  ): Promise<WorkshopPreviewWorkerViewStateV1 | ReleaseDocumentFetchPlan> {
+    const worker = this.#ensureWorker();
+    this.#resourceAbortController?.abort();
+    this.#resourceAbortController = null;
+    this.#pending?.reject(new WorkshopPreviewActionSupersededError());
+    this.#pending = null;
+    const sessionRevision = ++this.#sessionRevision;
+    const actionId = this.#createActionId();
+    const request = encodeWorkshopPreviewWorkerRequest({
+      ...payload,
+      sessionRevision,
+      actionId,
+    } as WorkshopPreviewWorkerRequestV1);
+    this.#setState(checkingState(this.#state));
+
+    const completion = new Promise<
+      WorkshopPreviewWorkerViewStateV1 | ReleaseDocumentFetchPlan
+    >(
+      (resolve, reject) => {
+        this.#pending = expected === 'state'
+          ? {
+            expected,
+            sessionRevision,
+            actionId,
+            resolve: resolve as PendingStateAction['resolve'],
+            reject,
+          }
+          : {
+            expected,
+            sessionRevision,
+            actionId,
+            resolve: resolve as PendingFetchPlanAction['resolve'],
+            reject,
+          };
+      },
+    );
+    worker.postMessage(request, transferableBuffers(request.data));
+    return completion;
+  }
+
+  #handleWorkerMessage(input: unknown): void {
+    if (this.#terminated) return;
+    let response;
+    try {
+      response = decodeWorkshopPreviewWorkerResponse(input);
+    } catch {
+      const error = new WorkshopPreviewWorkerProtocolError();
+      this.#pending?.reject(error);
+      this.#pending = null;
+      this.#endFromWorkerFailure(error);
+      return;
+    }
+
+    if (response.kind === 'snapshot-expired') {
+      this.#resourceAbortController?.abort();
+      this.#resourceAbortController = null;
+      this.#setState(freezeTree(response.state));
+      this.#pending?.reject(new WorkshopPreviewWorkerActionError('READ_ONLY'));
+      this.#pending = null;
+      return;
+    }
+
+    const pending = this.#pending;
+    if (
+      !pending
+      || response.sessionRevision !== pending.sessionRevision
+      || response.actionId !== pending.actionId
+    ) {
+      return;
+    }
+
+    if (response.kind === 'progress') {
+      this.#setState(freezeTree(response.state));
+      return;
+    }
+    if (response.kind === 'release-document-fetch-plan') {
+      if (pending.expected !== 'release-document-fetch-plan') {
+        this.#endFromWorkerFailure(new WorkshopPreviewWorkerProtocolError());
+        return;
+      }
+      this.#pending = null;
+      pending.resolve(response);
+      return;
+    }
+    this.#pending = null;
+    if (response.kind === 'stale') {
+      pending.reject(new WorkshopPreviewActionSupersededError());
+      return;
+    }
+    if (response.kind === 'error') {
+      this.#setState(incompleteState(this.#state, response.code));
+      pending.reject(new WorkshopPreviewWorkerActionError(response.code));
+      return;
+    }
+
+    if (pending.expected !== 'state') {
+      const error = new WorkshopPreviewWorkerProtocolError();
+      pending.reject(error);
+      this.#endFromWorkerFailure(error);
+      return;
+    }
+    const state = freezeTree(response.state);
+    this.#setState(state);
+    pending.resolve(state);
+  }
+
+  #canContinueWithGenericPreview(error: unknown): boolean {
+    return error instanceof WorkshopPreviewWorkerActionError
+      && (
+        error.workerCode === 'REGISTRY_INVALID'
+        || error.workerCode === 'SNAPSHOT_EXPIRED'
+      );
+  }
+
+  async #prepareImport(): Promise<void> {
+    try {
+      await this.start();
+    } catch (error) {
+      if (!this.#canContinueWithGenericPreview(error)) throw error;
+    }
+  }
+
+  #assertCardImportCurrent(importGeneration: number): void {
+    if (this.#terminated) throw new WorkshopPreviewSessionTerminatedError();
+    if (this.#cardImportGeneration !== importGeneration) {
+      throw new WorkshopPreviewActionSupersededError();
+    }
+  }
+
+  #assertCurrentResourceFetch(
+    controller: AbortController,
+    plan: ReleaseDocumentFetchPlan,
+  ): void {
+    if (this.#terminated || this.#worker === null) {
+      throw new WorkshopPreviewSessionTerminatedError();
+    }
+    if (this.#state.readOnly) {
+      throw new WorkshopPreviewWorkerActionError('READ_ONLY');
+    }
+    if (
+      controller.signal.aborted
+      || this.#resourceAbortController !== controller
+      || this.#sessionRevision !== plan.sessionRevision
+    ) {
+      throw new WorkshopPreviewActionSupersededError();
+    }
+  }
+
+  #assertCurrentFetchPlan(plan: ReleaseDocumentFetchPlan): void {
+    if (this.#terminated || this.#worker === null) {
+      throw new WorkshopPreviewSessionTerminatedError();
+    }
+    if (this.#state.readOnly) {
+      throw new WorkshopPreviewWorkerActionError('READ_ONLY');
+    }
+    if (this.#sessionRevision !== plan.sessionRevision) {
+      throw new WorkshopPreviewActionSupersededError();
+    }
+  }
+
+  #ensureLifecycleRegistered(): void {
+    if (this.#lifecycleRegistered || this.#lifecycleTarget === null) return;
+    this.#lifecycleTarget.addEventListener('pagehide', this.#onPageHide);
+    this.#lifecycleRegistered = true;
+  }
+
+  #removeLifecycleRegistration(): void {
+    if (!this.#lifecycleRegistered || this.#lifecycleTarget === null) return;
+    this.#lifecycleTarget.removeEventListener('pagehide', this.#onPageHide);
+    this.#lifecycleRegistered = false;
+  }
+
+  #endFromWorkerFailure(error: Error): void {
+    if (this.#terminated) return;
+    this.#pending?.reject(error);
+    this.#pending = null;
+    this.dispose();
+  }
+
+  #setState(state: WorkshopPreviewWorkerViewStateV1): void {
+    this.#state = state;
+    this.#notify();
+  }
+
+  #notify(): void {
+    for (const listener of this.#listeners) listener();
+  }
+}
