@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 import { getDownloadUrl } from '@vercel/blob';
 
 import {
@@ -110,17 +110,17 @@ function persistence(
   claims: readonly PublicationCleanupClaim[],
 ) {
   const port: WorkshopPublicationCleanupRuntimePersistence<Transaction> = {
-    claimWork: jest.fn(async () => claims),
-    recordWorkflowRunsTerminal: jest.fn(async () => true),
-    assertItemDeletable: jest.fn(async () => true),
-    freezeItemDestination: jest.fn<
+    claimWork: vi.fn(async () => claims),
+    recordWorkflowRunsTerminal: vi.fn(async () => true),
+    assertItemDeletable: vi.fn(async () => true),
+    freezeItemDestination: vi.fn<
       WorkshopPublicationCleanupRuntimePersistence<Transaction>['freezeItemDestination']
     >(async (_transaction, input) => ({
       ...pendingItem(),
       destination: input.destination,
       updatedAt: input.updatedAt,
     })),
-    beginItemDeletion: jest.fn<
+    beginItemDeletion: vi.fn<
       WorkshopPublicationCleanupRuntimePersistence<Transaction>['beginItemDeletion']
     >(async (_transaction, input) => deletingItem({
       ...pendingItem(),
@@ -128,10 +128,10 @@ function persistence(
       attemptCount: input.expectedAttemptCount,
       updatedAt: input.updatedAt,
     })),
-    recordItemDeleted: jest.fn(async () => true),
-    recordItemFailure: jest.fn(async () => true),
-    completeBatch: jest.fn(async () => true),
-    recordBatchFailure: jest.fn(async () => true),
+    recordItemDeleted: vi.fn(async () => true),
+    recordItemFailure: vi.fn(async () => true),
+    completeBatch: vi.fn(async () => true),
+    recordBatchFailure: vi.fn(async () => true),
   };
   return port;
 }
@@ -156,8 +156,8 @@ function blobPlatform(
   payload: Uint8Array = bytes,
 ) {
   let exists = initiallyExists;
-  const head = jest.fn(async () => exists ? metadata(metadataUrl) : null);
-  const get = jest.fn(async () => exists ? {
+  const head = vi.fn(async () => exists ? metadata(metadataUrl) : null);
+  const get = vi.fn(async () => exists ? {
     stream: new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(payload);
@@ -166,7 +166,7 @@ function blobPlatform(
     }),
     metadata: metadata(metadataUrl),
   } : null);
-  const deleteObject = jest.fn<
+  const deleteObject = vi.fn<
     WorkshopBlobPlatformPort['publicStore']['delete']
   >(async () => { exists = false; });
   return {
@@ -180,7 +180,7 @@ function blobPlatform(
         head,
         get,
         delete: deleteObject,
-        put: jest.fn(),
+        put: vi.fn(),
       },
     } as unknown as WorkshopBlobPlatformPort,
   };

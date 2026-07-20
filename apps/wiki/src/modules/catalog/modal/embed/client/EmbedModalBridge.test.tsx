@@ -1,3 +1,4 @@
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { render } from '@testing-library/react';
 import {
   createEmbedCloseMessage,
@@ -10,9 +11,9 @@ import {
 import { EmbedModalBridge } from './index';
 
 const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
-const nonParentMessageSource = { postMessage: jest.fn() } as unknown as MessageEventSource;
+const nonParentMessageSource = { postMessage: vi.fn() } as unknown as MessageEventSource;
 
-function installParentPostMessage(postMessage: jest.Mock): void {
+function installParentPostMessage(postMessage: Mock): void {
   Object.defineProperty(window, 'parent', {
     configurable: true,
     value: { postMessage } as unknown as Window,
@@ -25,7 +26,7 @@ function dispatchEmbedMessage(data: unknown, source?: MessageEventSource | null)
 
 describe('EmbedModalBridge', () => {
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
     if (originalParentDescriptor) {
       Object.defineProperty(window, 'parent', originalParentDescriptor);
     }
@@ -33,7 +34,7 @@ describe('EmbedModalBridge', () => {
   });
 
   it('posts ready on mount and route-change when the canonical path changes', () => {
-    const postMessage = jest.fn();
+    const postMessage = vi.fn();
     installParentPostMessage(postMessage);
 
     const { rerender } = render(
@@ -71,7 +72,7 @@ describe('EmbedModalBridge', () => {
   });
 
   it('posts close only for validated close requests from the parent window', () => {
-    const postMessage = jest.fn();
+    const postMessage = vi.fn();
     installParentPostMessage(postMessage);
 
     render(
@@ -109,7 +110,7 @@ describe('EmbedModalBridge', () => {
   });
 
   it('focuses the modal dialog only for validated focus requests from the parent window', () => {
-    const postMessage = jest.fn();
+    const postMessage = vi.fn();
     installParentPostMessage(postMessage);
 
     const { getByRole } = render(
@@ -118,7 +119,7 @@ describe('EmbedModalBridge', () => {
       </EmbedModalBridge>,
     );
     const dialog = getByRole('dialog');
-    const focusSpy = jest.spyOn(dialog, 'focus');
+    const focusSpy = vi.spyOn(dialog, 'focus');
 
     dispatchEmbedMessage(encodeDaoyuanEmbedMessage(createEmbedFocusRequestMessage()));
     dispatchEmbedMessage(
@@ -137,7 +138,7 @@ describe('EmbedModalBridge', () => {
   });
 
   it('removes its message listener on unmount', () => {
-    const postMessage = jest.fn();
+    const postMessage = vi.fn();
     installParentPostMessage(postMessage);
 
     const { unmount } = render(

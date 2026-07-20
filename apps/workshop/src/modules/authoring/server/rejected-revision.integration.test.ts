@@ -12,7 +12,7 @@ import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   submissionContentEnvelopeSchemaV1,
 } from '@/modules/validation/domain';
-import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   createWorkshopPGliteTestDatabase,

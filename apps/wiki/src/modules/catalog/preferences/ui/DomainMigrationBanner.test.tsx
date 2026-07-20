@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
@@ -64,7 +65,7 @@ describe('DomainMigrationBanner', () => {
     window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(['韩立', '林若悠']));
     window.localStorage.setItem(VERSION_STORAGE_KEY, JSON.stringify('v49'));
     const user = userEvent.setup();
-    const navigate = jest.fn();
+    const navigate = vi.fn();
 
     renderBanner({ navigate, returnPath: '/v49/characters/%E9%9F%A9%E7%AB%8B?portrait=female' });
 
@@ -96,7 +97,7 @@ describe('DomainMigrationBanner', () => {
     window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(['韩立']));
     const user = userEvent.setup();
     const copiedCodes: string[] = [];
-    const writeClipboard = jest.fn(async (text: string) => {
+    const writeClipboard = vi.fn(async (text: string) => {
       copiedCodes.push(text);
     });
 
@@ -125,7 +126,7 @@ describe('DomainMigrationBanner', () => {
   it('keeps the migration destination clickable when clipboard copying is blocked', async () => {
     window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(['韩立']));
     const user = userEvent.setup();
-    const writeClipboard = jest.fn(async () => {
+    const writeClipboard = vi.fn(async () => {
       throw new Error('clipboard denied');
     });
 
@@ -147,7 +148,7 @@ describe('DomainMigrationBanner', () => {
   it('refuses oversized payloads before navigating', async () => {
     window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(Array.from({ length: 51 }, (_, index) => `角色${index}`)));
     const user = userEvent.setup();
-    const navigate = jest.fn();
+    const navigate = vi.fn();
 
     renderBanner({ navigate });
 
@@ -161,7 +162,7 @@ describe('DomainMigrationBanner', () => {
     window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(['韩立']));
     window.localStorage.setItem(MIGRATION_STARTED_STORAGE_KEY, '2026-07-02T00:00:00.000Z');
     const user = userEvent.setup();
-    const navigate = jest.fn();
+    const navigate = vi.fn();
 
     renderBanner({ navigate, returnPath: '/v52/characters/%E9%9F%A9%E7%AB%8B' });
 
@@ -189,7 +190,7 @@ describe('DomainMigrationBanner', () => {
   it('navigates directly to the canonical site when no favorites exist', async () => {
     window.localStorage.setItem(VERSION_STORAGE_KEY, JSON.stringify('v49'));
     const user = userEvent.setup();
-    const navigate = jest.fn();
+    const navigate = vi.fn();
 
     renderBanner({ navigate, returnPath: '/v49' });
 

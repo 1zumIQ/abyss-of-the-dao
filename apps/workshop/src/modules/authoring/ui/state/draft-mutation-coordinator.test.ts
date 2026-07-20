@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   DraftMutationCoordinator,
@@ -32,7 +32,7 @@ describe('DraftMutationCoordinator', () => {
   it('acknowledges only the generation that was actually sent', async () => {
     const first = deferred<Readonly<{ revision: number; changed: boolean }>>();
     const saves: SectionValue[] = [];
-    const save = jest.fn(async (value: SectionValue) => {
+    const save = vi.fn(async (value: SectionValue) => {
       saves.push(value);
       if (saves.length === 1) return first.promise;
       return { revision: 5, changed: true };
@@ -119,7 +119,7 @@ describe('DraftMutationCoordinator', () => {
   });
 
   it('accepts an uncertain response only after the same section reconciles exactly', async () => {
-    const load = jest.fn(async () => ({
+    const load = vi.fn(async () => ({
       revision: 4,
       value: { title: '已经保存' },
     }));

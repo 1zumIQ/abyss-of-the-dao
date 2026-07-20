@@ -642,11 +642,6 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
   ],
   testSupportEntries: [
     {
-      id: 'test.environment',
-      entryFile: 'src/shared/testing/test-environment.ts',
-      importPath: '@daoyuan/config/testing/environment',
-    },
-    {
       id: 'test.global-css',
       entryFile: 'src/shared/testing/global-css.ts',
       importPath: '#test/global-css',
@@ -1576,15 +1571,10 @@ migratedPrivateAreas.push({
   runtimeKind: 'build',
 });
 
-const migratedTestSupportEntries = legacyModuleBoundaryConfig.testSupportEntries.map((entry) => (
-  entry.id === 'test.environment'
-    ? {
-        ...entry,
-        entryFile: 'packages/config/testing/environment.ts',
-        importPath: '@daoyuan/config/testing/environment',
-      }
-    : { ...entry, entryFile: wikiPath(entry.entryFile) }
-));
+const migratedTestSupportEntries = legacyModuleBoundaryConfig.testSupportEntries.map((entry) => ({
+  ...entry,
+  entryFile: wikiPath(entry.entryFile),
+}));
 
 migratedTestSupportEntries.push({
   id: 'workshop.test.pglite-database',

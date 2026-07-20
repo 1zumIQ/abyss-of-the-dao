@@ -1,10 +1,26 @@
 import { spawnSync } from 'node:child_process';
+import { describe, expect, it } from 'vitest';
 
 type LintFixture = {
   name: string;
   file: string;
   code: string;
 };
+
+const vitestModuleLoaderMethods = [
+  'mock',
+  'doMock',
+  'unmock',
+  'doUnmock',
+  'importActual',
+  'importMock',
+] as const;
+
+const vitestDeepImportFixtures = vitestModuleLoaderMethods.map((method) => ({
+  name: `Vitest ${method} loader deep import`,
+  file: `tooling/architecture/tests/fixtures/deep-${method}.test.ts`,
+  code: `import { vi } from 'vitest';\nvi.${method}('@daoyuan/catalog/applause/domain/periods');\n`,
+}));
 
 const fixtures: LintFixture[] = [
   {
@@ -28,16 +44,7 @@ const fixtures: LintFixture[] = [
     file: 'apps/wiki/src/modules/catalog/applause/client/display.ts',
     code: "import { getBeijingPeriods } from '@daoyuan/catalog/applause/domain/periods';\nvoid getBeijingPeriods;\n",
   },
-  {
-    name: 'e2e test-support import',
-    file: 'e2e/cross-zone/tavern-term-widget.spec.ts',
-    code: "import { stubEnv } from '@daoyuan/config/testing/environment';\nvoid stubEnv;\n",
-  },
-  {
-    name: 'Jest loader deep import',
-    file: 'tooling/architecture/tests/fixtures/deep-mock.test.ts',
-    code: "jest.mock('@daoyuan/catalog/applause/domain/periods');\n",
-  },
+  ...vitestDeepImportFixtures,
   {
     name: 'exact public entry from an external test',
     file: 'tooling/architecture/tests/fixtures/public-consumer.test.ts',
@@ -52,11 +59,6 @@ const fixtures: LintFixture[] = [
     name: 'app composition from an app integration test',
     file: 'apps/wiki/src/app/testing/integration/fixture.test.ts',
     code: "import { AuthClientComposition } from '@/app/composition/AuthClientComposition';\nimport { getBeijingPeriods } from '@daoyuan/catalog/applause/domain';\nvoid AuthClientComposition;\nvoid getBeijingPeriods;\n",
-  },
-  {
-    name: 'registered test environment support',
-    file: 'tooling/architecture/tests/fixtures/environment.test.ts',
-    code: "import { stubEnv } from '@daoyuan/config/testing/environment';\nvoid stubEnv;\n",
   },
   {
     name: 'same-package unregistered build internals',
@@ -84,9 +86,9 @@ const fixtures: LintFixture[] = [
     code: "import { getBeijingPeriods } from '@daoyuan/catalog/applause/domain';\nvoid getBeijingPeriods;\n",
   },
   {
-    name: 'exact public entry from a Jest loader',
+    name: 'exact public entry from a Vitest loader',
     file: 'tooling/architecture/tests/fixtures/public-mock.test.ts',
-    code: "jest.mock('@daoyuan/catalog/applause/domain');\n",
+    code: "import { vi } from 'vitest';\nvi.mock('@daoyuan/catalog/applause/domain');\n",
   },
 ];
 
@@ -102,14 +104,13 @@ const expectedViolations = new Map([
   ],
   ['production deep import', 'Use the exact public entry @daoyuan/catalog/applause/domain.'],
   [
-    'e2e test-support import',
-    'Only unit tests may import test support @daoyuan/config/testing/environment.',
-  ],
-  [
     'external unowned package import',
     'External consumer imports unowned source path packages/catalog-data/src/images/sync-r2-images.ts.',
   ],
-  ['Jest loader deep import', 'Use the exact public entry @daoyuan/catalog/applause/domain.'],
+  ...vitestDeepImportFixtures.map(({ name }) => [
+    name,
+    'Use the exact public entry @daoyuan/catalog/applause/domain.',
+  ] as const),
 ]);
 
 describe('ESLint module boundary integration', () => {

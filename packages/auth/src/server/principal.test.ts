@@ -1,7 +1,7 @@
 import { readVerifiedAuthSession } from '@daoyuan/auth/server/principal';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it } from 'vitest';
 
 const ENV = {
   VERCEL_ENV: 'development',

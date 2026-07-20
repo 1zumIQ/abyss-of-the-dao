@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 
 import type { PublishedCardManifestSnapshot } from '@daoyuan/catalog-data/workshop-card-manifests';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it } from 'vitest';
 
 import {
   compileDymodContent,

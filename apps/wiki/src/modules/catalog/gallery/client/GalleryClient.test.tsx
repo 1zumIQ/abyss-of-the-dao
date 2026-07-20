@@ -1,4 +1,5 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import userEvent from '@testing-library/user-event';
@@ -29,17 +30,17 @@ import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
 import { readGlobalCssSource } from '#test/global-css';
 
-const replaceMock = jest.fn();
-const pushMock = jest.fn();
-const prefetchMock = jest.fn();
+const replaceMock = vi.hoisted(() => vi.fn());
+const pushMock = vi.hoisted(() => vi.fn());
+const prefetchMock = vi.hoisted(() => vi.fn());
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: replaceMock, push: pushMock, prefetch: prefetchMock }),
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
-jest.mock('../ui/FilterPanel', () => ({
+vi.mock('../ui/FilterPanel', () => ({
   FilterPanel: ({
     query,
     onQueryChange,
@@ -104,7 +105,7 @@ jest.mock('../ui/FilterPanel', () => ({
   ),
 }));
 
-jest.mock('../ui/VirtualizedCharacterGrid', () => ({
+vi.mock('../ui/VirtualizedCharacterGrid', () => ({
   VirtualizedCharacterGrid: ({
     characters,
     portraitVariant,
@@ -261,7 +262,7 @@ function renderGallery(
       >
         <RouteModalCoordinatorProvider>
           <GalleryClientProvider dependencies={{
-            openSettings: jest.fn(),
+            openSettings: vi.fn(),
             consumePendingModalTarget: () => undefined,
             resolveFortuneIndexPath: fortuneIndexPath,
             resolveLoreIndexPath: loreIndexPath,
@@ -331,7 +332,7 @@ function createWeeklyRankingStore(
         : { state: 'unavailable' },
     ])),
   };
-  return createTestApplauseStore(jest.fn(async () => new Response(JSON.stringify(body), {
+  return createTestApplauseStore(vi.fn(async () => new Response(JSON.stringify(body), {
     status: 200,
     headers: {
       'Content-Type': 'application/json',
@@ -350,6 +351,13 @@ describe('GalleryClient', () => {
     window.history.replaceState({}, '', '/v51');
     window.localStorage.clear();
     window.sessionStorage.clear();
+  });
+
+  afterEach(() => {
+    if (vi.isFakeTimers()) {
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
   });
 
   it('keeps filtering from preserved modal background search on canonical detail URLs', async () => {
@@ -590,7 +598,7 @@ describe('GalleryClient', () => {
 
   it('retries a failed weekly request only after ranked sorting is explicitly enabled', async () => {
     const user = userEvent.setup();
-    const fetchMock = jest.fn(async () => new Response('{}', {
+    const fetchMock = vi.fn(async () => new Response('{}', {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     })) as typeof fetch;
@@ -643,37 +651,26 @@ describe('GalleryClient', () => {
   });
 
   it('keeps preserved modal background filters cleared after queued URL updates settle', async () => {
-    jest.useFakeTimers();
-    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
     window.history.replaceState({}, '', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    renderGallery('?q=%E6%9E%97');
 
-    try {
-      renderGallery('?q=%E6%9E%97');
+    await waitFor(() => {
+      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '林');
+    });
 
-      await waitFor(() => {
-        expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '林');
-      });
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole('button', { name: 'reset filters' }));
+    expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '');
 
-      await user.click(screen.getByRole('button', { name: 'reset filters' }));
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
 
-      await waitFor(() => {
-        expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '');
-      });
-
-      act(() => {
-        jest.advanceTimersByTime(600);
-      });
-
-      await waitFor(() => {
-        expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '');
-      });
-      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-result-count', '3');
-      expect(screen.getByText('林若悠')).toBeInTheDocument();
-      expect(screen.getByText('乔梦玉')).toBeInTheDocument();
-      expect(screen.getByText('韩立')).toBeInTheDocument();
-    } finally {
-      jest.useRealTimers();
-    }
+    expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '');
+    expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-result-count', '3');
+    expect(screen.getByText('林若悠')).toBeInTheDocument();
+    expect(screen.getByText('乔梦玉')).toBeInTheDocument();
+    expect(screen.getByText('韩立')).toBeInTheDocument();
   });
 
   it('applies the global female portrait default to gallery route targets without changing the gallery URL', async () => {
@@ -799,7 +796,7 @@ describe('GalleryClient', () => {
         };
       }),
     };
-    const store = createTestApplauseStore(jest.fn(async (input) => new Response(
+    const store = createTestApplauseStore(vi.fn(async (input) => new Response(
       JSON.stringify(String(input).endsWith('/rankings/weekly') ? weekly : full),
       { status: 200, headers: { 'Content-Type': 'application/json' } },
     )) as typeof fetch);

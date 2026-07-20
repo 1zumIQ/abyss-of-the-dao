@@ -1,3 +1,5 @@
+import { describe, expect, it } from 'vitest';
+
 import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
   DYMOD_CONTENT_COMPILER_PROFILE_V1,

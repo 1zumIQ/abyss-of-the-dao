@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from 'vitest';
 import {
   createShareLink,
 } from './create-share';
@@ -7,7 +8,7 @@ const findLin = async () => ({ name: '林若悠' }) as CharacterRecord;
 
 describe('createShareLink', () => {
   it('keeps the canonical schema, TTL, id retry, and returned short URL', async () => {
-    const create = jest
+    const create = vi
       .fn(async () => false)
       .mockResolvedValueOnce(false)
       .mockResolvedValueOnce(true);
@@ -44,7 +45,7 @@ describe('createShareLink', () => {
   });
 
   it('stops after three id collisions', async () => {
-    const create = jest.fn(async () => false);
+    const create = vi.fn(async () => false);
 
     await expect(createShareLink({ name: '林若悠', version: 'v51' }, {
       origin: 'https://example.test',

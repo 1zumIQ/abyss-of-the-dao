@@ -10,8 +10,10 @@ import type { z } from 'zod';
 
 import {
   WorkshopPublicationError,
-  getWorkshopPublicationWorkflowStepService,
 } from '@/modules/publication/server';
+import {
+  getWorkshopPublicationWorkflowStepService,
+} from '@/modules/publication/workflow/step-service';
 import {
   publicationWorkflowArtifactStepOutputCodec,
   publicationWorkflowArtifactResultSchema,

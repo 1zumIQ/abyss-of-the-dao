@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { createDiscordSessionToken } from '../../session/server';
 import { AuthConfigError, readAuthSessionRuntimeConfig } from '../config';
 import { readAuthPrincipal } from './index';

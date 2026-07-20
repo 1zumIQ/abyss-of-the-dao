@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ApplauseStore, type ApplauseClientEnvironment } from '../client/client-store';
 import {
@@ -55,7 +56,7 @@ function createWeeklyStore(rankedCharacterId?: number): ApplauseStore {
     }),
   };
   const env: ApplauseClientEnvironment = {
-    fetch: jest.fn(async (input) => {
+    fetch: vi.fn(async (input) => {
       const payload = String(input).endsWith('/rankings') ? fullResponse : weeklyResponse;
       return new Response(JSON.stringify(payload), {
         status: 200,

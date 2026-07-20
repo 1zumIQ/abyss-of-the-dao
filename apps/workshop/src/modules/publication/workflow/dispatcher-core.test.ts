@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopPublicationWorkflowDispatchService } from '@/modules/publication/domain';
 
@@ -26,8 +26,8 @@ function dispatchService(
 
 describe('publication Workflow dispatcher', () => {
   it('starts the exact registered attempt with a current envelope', async () => {
-    const startWorkflow = jest.fn(async (_input: unknown) => ({ runId: 'run-1' }));
-    const recordWorkflowStarted = jest.fn(async (
+    const startWorkflow = vi.fn(async (_input: unknown) => ({ runId: 'run-1' }));
+    const recordWorkflowStarted = vi.fn(async (
       _record: Parameters<
         WorkshopPublicationWorkflowDispatchService['recordWorkflowStarted']
       >[0],
@@ -53,7 +53,7 @@ describe('publication Workflow dispatcher', () => {
 
   it('accepts start registration after the same run has already claimed', async () => {
     let claimedRunId: string | null = null;
-    const recordWorkflowStarted = jest.fn(async (
+    const recordWorkflowStarted = vi.fn(async (
       record: Parameters<
         WorkshopPublicationWorkflowDispatchService['recordWorkflowStarted']
       >[0],
@@ -77,7 +77,7 @@ describe('publication Workflow dispatcher', () => {
   });
 
   it('does not create a new run for a terminal preparation', async () => {
-    const startWorkflow = jest.fn(async (_input: unknown) => ({ runId: 'run-unused' }));
+    const startWorkflow = vi.fn(async (_input: unknown) => ({ runId: 'run-unused' }));
     const dispatcher = createWorkshopPublicationWorkflowDispatcher(
       dispatchService({
         prepareWorkflowDispatch: async () => ({ status: 'terminal' }),
@@ -91,7 +91,7 @@ describe('publication Workflow dispatcher', () => {
 
   it('records start failure without exposing provider details', async () => {
     const providerError = new Error('provider credential and internal URL');
-    const recordWorkflowStartFailure = jest.fn(async (
+    const recordWorkflowStartFailure = vi.fn(async (
       _record: Parameters<
         WorkshopPublicationWorkflowDispatchService['recordWorkflowStartFailure']
       >[0],
@@ -115,7 +115,7 @@ describe('publication Workflow dispatcher', () => {
 
   it('cannot overwrite a run that claimed before its start response was lost', async () => {
     let attemptStatus: 'pending' | 'running' | 'failed' = 'pending';
-    const recordWorkflowStartFailure = jest.fn(async () => {
+    const recordWorkflowStartFailure = vi.fn(async () => {
       if (attemptStatus === 'pending') attemptStatus = 'failed';
     });
     const dispatcher = createWorkshopPublicationWorkflowDispatcher(
@@ -134,12 +134,12 @@ describe('publication Workflow dispatcher', () => {
   });
 
   it('fails closed when preparation binds a different publication', async () => {
-    const recordWorkflowStartFailure = jest.fn(async (
+    const recordWorkflowStartFailure = vi.fn(async (
       _record: Parameters<
         WorkshopPublicationWorkflowDispatchService['recordWorkflowStartFailure']
       >[0],
     ) => undefined);
-    const startWorkflow = jest.fn(async (_input: unknown) => ({ runId: 'run-unused' }));
+    const startWorkflow = vi.fn(async (_input: unknown) => ({ runId: 'run-unused' }));
     const dispatcher = createWorkshopPublicationWorkflowDispatcher(
       dispatchService({
         prepareWorkflowDispatch: async () => ({
@@ -183,7 +183,7 @@ describe('publication Workflow dispatcher', () => {
   });
 
   it('does not mark a successfully started run failed when registration fails', async () => {
-    const recordWorkflowStartFailure = jest.fn(async (
+    const recordWorkflowStartFailure = vi.fn(async (
       _record: Parameters<
         WorkshopPublicationWorkflowDispatchService['recordWorkflowStartFailure']
       >[0],
@@ -205,8 +205,8 @@ describe('publication Workflow dispatcher', () => {
   });
 
   it('fails safely for a malformed started handle without inventing a start failure', async () => {
-    const recordWorkflowStarted = jest.fn(async () => undefined);
-    const recordWorkflowStartFailure = jest.fn(async () => undefined);
+    const recordWorkflowStarted = vi.fn(async () => undefined);
+    const recordWorkflowStartFailure = vi.fn(async () => undefined);
     const dispatcher = createWorkshopPublicationWorkflowDispatcher(
       dispatchService({ recordWorkflowStarted, recordWorkflowStartFailure }),
       async (_input: unknown) => ({ providerRunId: 'run-hidden' }),

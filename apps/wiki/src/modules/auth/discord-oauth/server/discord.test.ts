@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from 'vitest';
 import type { DiscordOAuthRuntimeConfig } from '@/modules/auth/config';
 import { createDiscordAuthorizeUrl, exchangeDiscordCode } from './discord';
 
@@ -28,7 +29,7 @@ describe('Discord OAuth client', () => {
   });
 
   it('exchanges once, reads /users/@me once, and never requests guild data', async () => {
-    const fetchMock = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>(async (input) => {
+    const fetchMock = vi.fn<typeof fetch>(async (input) => {
       const url = String(input);
       if (url.endsWith('/api/oauth2/token')) {
         return Response.json({
@@ -74,7 +75,7 @@ describe('Discord OAuth client', () => {
       { id: 'not-a-snowflake', username: 'dao_user', global_name: null, avatar: null },
     ],
   ])('rejects malformed third-party JSON %#', async (tokenBody, userBody) => {
-    const fetchMock = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>(async (input) => {
+    const fetchMock = vi.fn<typeof fetch>(async (input) => {
       if (String(input).endsWith('/api/oauth2/token')) return Response.json(tokenBody);
       if (String(input).endsWith('/api/users/@me') && userBody) return Response.json(userBody);
       throw new Error(`Unexpected URL ${String(input)}`);

@@ -1,7 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
-import { describe, expect, it } from '@jest/globals';
-
+import { describe, expect, it } from 'vitest';
 const root = resolve(import.meta.dirname, '../..');
 const flagName = 'DAOYUAN_ENABLE_AGENT_FRIENDLY';
 const inspectRewrites = [

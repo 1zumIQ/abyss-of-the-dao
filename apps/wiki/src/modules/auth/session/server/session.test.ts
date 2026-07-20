@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { EncryptJWT, jwtDecrypt } from 'jose';
 import {
   AUTH_SESSION_AUDIENCE,

@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 import { createTermMatcher } from './term-matcher';
 import type { TermIndex } from '@daoyuan/catalog/terms/index';
 
@@ -99,7 +99,7 @@ describe('createTermMatcher', () => {
     const matcher = createTermMatcher(termIndex);
     const originalExec = RegExp.prototype.exec;
     let matcherExecCount = 0;
-    const execSpy = jest.spyOn(RegExp.prototype, 'exec').mockImplementation(function execWithCount(
+    const execSpy = vi.spyOn(RegExp.prototype, 'exec').mockImplementation(function execWithCount(
       this: RegExp,
       value: string,
     ) {

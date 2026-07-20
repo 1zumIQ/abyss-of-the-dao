@@ -80,8 +80,8 @@ const MAINTENANCE_BATCH_MAX = MAINTENANCE_CONCURRENCY;
 
 type PMap = typeof pMapImport;
 const pMapModule = pMapImport as PMap | Readonly<{ default: PMap }>;
-// next/jest exposes pure ESM defaults as a namespace object; production receives
-// the function directly. Keep that module-format detail at the import boundary.
+// Some tooling exposes pure ESM defaults as a namespace object while production
+// receives the function directly. Keep that module-format detail at this boundary.
 const pMap = typeof pMapModule === 'function' ? pMapModule : pMapModule.default;
 
 const failureMessages: Readonly<Record<WorkshopImageErrorCode, string>> = {

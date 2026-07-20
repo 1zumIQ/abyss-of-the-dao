@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 import { EncryptJWT, jwtDecrypt } from 'jose';
 import type { DiscordOAuthRuntimeConfig } from '@/modules/auth/config';

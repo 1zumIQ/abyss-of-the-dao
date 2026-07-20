@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS,
@@ -64,7 +64,7 @@ const readModel = {
 
 describe('Workshop authoring Draft diff HTTP handler', () => {
   it('returns a CAS-pinned private V1 read model', async () => {
-    const getDraftDiff = jest.fn<WorkshopAuthoringDraftDiffRequestService['getDraftDiff']>(
+    const getDraftDiff = vi.fn<WorkshopAuthoringDraftDiffRequestService['getDraftDiff']>(
       async () => readModel,
     );
     const handlers = createWorkshopAuthoringDiffHttpHandlers({
@@ -757,7 +757,7 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
   });
 
   it('fails closed before path/auth work and hides missing, unauthorized, and unauthenticated Drafts', async () => {
-    const getRequestService = jest.fn<() => WorkshopAuthoringDraftDiffRequestService>();
+    const getRequestService = vi.fn<() => WorkshopAuthoringDraftDiffRequestService>();
     const disabled = createWorkshopAuthoringDiffHttpHandlers({
       getRequestService,
       environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },

@@ -1,3 +1,4 @@
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import {
   GET as WRITE_GET,
   HEAD as WRITE_HEAD,
@@ -21,22 +22,20 @@ import {
 import { resetApplauseRuntimeForTests } from '@/modules/catalog/applause/server';
 
 describe('applause route integration', () => {
-  const originalEnvironment = process.env.VERCEL_ENV;
-  let consoleErrorSpy: jest.SpiedFunction<typeof console.error>;
+  let consoleErrorSpy: MockInstance<typeof console.error>;
 
   beforeEach(() => {
-    consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
-    delete process.env.VERCEL_ENV;
+    consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.stubEnv('VERCEL_ENV', undefined);
     resetApplauseRuntimeForTests();
   });
 
   afterEach(() => {
     consoleErrorSpy.mockRestore();
+    vi.unstubAllEnvs();
   });
 
   afterAll(() => {
-    if (originalEnvironment === undefined) delete process.env.VERCEL_ENV;
-    else process.env.VERCEL_ENV = originalEnvironment;
     resetApplauseRuntimeForTests();
   });
 

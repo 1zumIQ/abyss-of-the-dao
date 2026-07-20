@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopAuthoringReadModelRequestService } from '@/modules/authoring/server';
 
@@ -32,7 +32,7 @@ function serviceWith(
 
 describe('Workshop authoring read HTTP handlers', () => {
   it('checks the exact zone flag before parameters, identity, or database work', async () => {
-    const getRequestService = jest.fn<() => WorkshopAuthoringReadModelRequestService>();
+    const getRequestService = vi.fn<() => WorkshopAuthoringReadModelRequestService>();
     const handlers = createWorkshopAuthoringReadHttpHandlers({
       getRequestService,
       environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
@@ -64,7 +64,7 @@ describe('Workshop authoring read HTTP handlers', () => {
       updatedAt: '2030-01-01T00:00:00.000Z',
     };
     const serviceResult = { ...basic, sameVersionAddition: true };
-    const getEditorBasic = jest.fn<
+    const getEditorBasic = vi.fn<
       WorkshopAuthoringReadModelRequestService['getEditorBasic']
     >(async () => serviceResult);
     const handlers = createWorkshopAuthoringReadHttpHandlers({
@@ -82,7 +82,7 @@ describe('Workshop authoring read HTTP handlers', () => {
   });
 
   it('uses the same hidden 404 for missing and unauthorized Draft sections', async () => {
-    const getEditorBasic = jest.fn<
+    const getEditorBasic = vi.fn<
       WorkshopAuthoringReadModelRequestService['getEditorBasic']
     >(async () => null);
     const handlers = createWorkshopAuthoringReadHttpHandlers({
@@ -100,7 +100,7 @@ describe('Workshop authoring read HTTP handlers', () => {
   });
 
   it('accepts only one nonnegative validation offset query', async () => {
-    const getValidationFindings = jest.fn<
+    const getValidationFindings = vi.fn<
       WorkshopAuthoringReadModelRequestService['getValidationFindings']
     >(async () => null);
     const handlers = createWorkshopAuthoringReadHttpHandlers({

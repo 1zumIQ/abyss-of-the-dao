@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import type {
@@ -19,7 +19,7 @@ function classifier(
   failure: PublicationFailureV1 = infrastructureFailure,
 ): Pick<WorkshopPublicationWorkflowStepService, 'classifyFailure'> {
   return {
-    classifyFailure: jest.fn(() => ({ failure, retryAfterMs: 2_000 })),
+    classifyFailure: vi.fn(() => ({ failure, retryAfterMs: 2_000 })),
   };
 }
 

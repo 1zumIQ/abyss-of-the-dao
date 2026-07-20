@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
@@ -13,19 +14,21 @@ import {
   VERSION_STORAGE_KEY,
 } from '@/modules/catalog/preferences/domain';
 
-const replaceMock = jest.fn();
-const backMock = jest.fn();
-const pushMock = jest.fn();
-const mockResolveCachedDirectShareLanding = jest.fn();
+const replaceMock = vi.hoisted(() => vi.fn());
+const backMock = vi.hoisted(() => vi.fn());
+const pushMock = vi.hoisted(() => vi.fn());
+const mockResolveCachedDirectShareLanding = vi.hoisted(() => vi.fn());
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: pushMock, replace: replaceMock, back: backMock }),
-  usePathname: jest.fn(() => window.location.pathname),
+  usePathname: vi.fn(() => window.location.pathname),
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
-jest.mock('@/modules/catalog/sharing/server', () => {
-  const actual = jest.requireActual('@/modules/catalog/sharing/server');
+vi.mock('@/modules/catalog/sharing/server', async () => {
+  const actual = await vi.importActual<typeof import('@/modules/catalog/sharing/server')>(
+    '@/modules/catalog/sharing/server',
+  );
   return {
     ...actual,
     resolveCachedDirectShareLanding: (...args: unknown[]) => mockResolveCachedDirectShareLanding(...args),
@@ -119,7 +122,7 @@ describe('/@modal/share page', () => {
   });
 
   it('renders the direct-share modal with the dataset image aspect without runtime probing', async () => {
-    const fetchMock = jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('unexpected runtime image probe'));
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('unexpected runtime image probe'));
     mockResolveCachedDirectShareLanding.mockResolvedValueOnce(readyResult);
 
     try {

@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server';
@@ -146,7 +146,7 @@ describe('Workshop review request transaction boundaries', () => {
         }
       },
     } satisfies WorkshopRequestIdentity<typeof transaction>;
-    const createRejectedRevision = jest.fn<
+    const createRejectedRevision = vi.fn<
       WorkshopReviewService<typeof transaction>['createRejectedRevision']
     >(async (_actor, _transaction, command) => {
       expect(transaction.active).toBe(true);
@@ -251,7 +251,7 @@ describe('Workshop review request transaction boundaries', () => {
   });
 
   it('does not turn a decision replay or rejection into an implicit publication retry', async () => {
-    const dispatchRegisteredAttempt = jest.fn(async () => undefined);
+    const dispatchRegisteredAttempt = vi.fn(async () => undefined);
     const identity = {
       readActor: async () => actor,
       withExistingActor: async () => null,
@@ -335,12 +335,12 @@ describe('Workshop review request transaction boundaries', () => {
         throw new Error('Unexpected mutation');
       },
     } satisfies WorkshopRequestIdentity<typeof transaction>;
-    const prepareAssetPreview = jest.fn(async () => {
+    const prepareAssetPreview = vi.fn(async () => {
       events.push('descriptor');
       expect(transaction.active).toBe(true);
       return descriptor;
     });
-    const openAssetPreview = jest.fn<
+    const openAssetPreview = vi.fn<
       WorkshopReviewService<{ active: boolean }>['openAssetPreview']
     >(async () => {
       events.push('blob:read');

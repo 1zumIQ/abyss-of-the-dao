@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import type { DiscordOAuthRuntimeConfig } from '@/modules/auth/config';
 import { readOAuthCallbackContext } from './callback-request';
 import { createOAuthState, oauthStateCookieName } from './oauth-state';

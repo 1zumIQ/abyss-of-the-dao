@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopRegistryPersistence } from '@/modules/registry/server';
 
@@ -6,7 +6,7 @@ import { createWorkshopAuthoringRegistryRelationCatalog } from './registry-relat
 
 describe('Workshop authoring trusted relation catalog', () => {
   it('requires every declared target to be present in the trusted Registry projection', async () => {
-    const readTargetReleases = jest.fn<
+    const readTargetReleases = vi.fn<
       WorkshopRegistryPersistence<void>['readTargetReleases']
     >(async () => []);
     const catalog = createWorkshopAuthoringRegistryRelationCatalog<void>(

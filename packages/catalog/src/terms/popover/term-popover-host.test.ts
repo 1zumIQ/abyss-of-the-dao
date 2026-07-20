@@ -1,4 +1,3 @@
-import { describe, expect, it, jest } from '@jest/globals';
 import {
   DAO_TERM_POPOVER_CLOSE_EVENT,
   mountTermPopover,
@@ -7,6 +6,7 @@ import {
   type DaoTermPopoverElement,
   type TermPopoverRecord,
 } from '@daoyuan/catalog/terms/popover';
+import { describe, expect, it, vi } from 'vitest';
 
 function record(overrides: Partial<TermPopoverRecord> & Pick<TermPopoverRecord, 'id' | 'title'>): TermPopoverRecord {
   return {
@@ -23,8 +23,8 @@ describe('TermPopoverHost removeMountedTermPopovers', () => {
     const anchor = document.createElement('button');
     document.body.append(anchor);
 
-    const onClose = jest.fn();
-    const closeListener = jest.fn();
+    const onClose = vi.fn();
+    const closeListener = vi.fn();
     document.addEventListener(DAO_TERM_POPOVER_CLOSE_EVENT, closeListener);
 
     const popover = mountTermPopover({
@@ -54,7 +54,7 @@ describe('TermPopoverHost removeMountedTermPopovers', () => {
     const anchor = document.createElement('button');
     document.body.append(anchor);
 
-    const firstClose = jest.fn();
+    const firstClose = vi.fn();
     mountTermPopover({
       anchor,
       actionLabel: '打开',

@@ -17,7 +17,6 @@ catalog:
   canonicalize: ^2.1.0
   '@eslint/compat': ^2.1.0
   '@eslint/eslintrc': ^3.3.5
-  '@jest/globals': ^30.4.1
   '@next/env': 16.2.9
   '@playwright/test': ^1.61.1
   '@tailwindcss/postcss': ^4.3.0
@@ -25,8 +24,9 @@ catalog:
   '@testing-library/jest-dom': ^6.6.3
   '@testing-library/react': ^16.1.0
   '@testing-library/user-event': ^14.5.2
+  '@vitejs/plugin-react': ^6.0.3
+  '@workflow/vitest': 4.0.12
   '@types/cli-progress': ^3.11.6
-  '@types/jest': ^30.0.0
   '@types/mdast': ^4.0.4
   '@types/node': ^22.10.2
   '@types/react': ^19.0.1
@@ -55,8 +55,7 @@ catalog:
   husky: ^9.1.7
   image-size: ^2.0.2
   ipaddr.js: ^2.4.0
-  jest: ^30.4.2
-  jest-environment-jsdom: ^30.4.1
+  jsdom: ^29.1.1
   jose: ^6.2.3
   jsondiffpatch: 0.7.6
   lucide-react: ^0.492.0
@@ -91,6 +90,8 @@ catalog:
   unified: ^11.0.5
   unist-util-visit: ^5.1.0
   vercel: ^56.2.1
+  vite: ^8.0.0
+  vitest: ^4.1.10
   wrangler: ^4.100.0
   yaml: ^2.9.0
   uuid: ^14.0.1

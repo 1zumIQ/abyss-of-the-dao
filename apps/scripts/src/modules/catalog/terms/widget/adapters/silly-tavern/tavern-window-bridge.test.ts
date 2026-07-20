@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 import {
   createTavernBridgeFromWindow,
   findAccessibleParentTavernWindow,
@@ -17,10 +17,10 @@ describe('daoyuan term widget loader helpers', () => {
   });
 
   it('captures JS-Slash-Runner Tavern Helper APIs from the script iframe window', () => {
-    const eventOn = jest.fn();
-    const eventMakeFirst = jest.fn();
-    const retrieveDisplayedMessage = jest.fn();
-    const getChatMessages = jest.fn();
+    const eventOn = vi.fn();
+    const eventMakeFirst = vi.fn();
+    const retrieveDisplayedMessage = vi.fn();
+    const getChatMessages = vi.fn();
     const sourceWindow = {
       eventOn,
       eventMakeFirst,
@@ -46,7 +46,7 @@ describe('daoyuan term widget loader helpers', () => {
 
   it('stores the captured bridge on the parent runtime window', () => {
     const bridge: TavernBridge = {
-      eventOn: jest.fn(() => undefined),
+      eventOn: vi.fn(() => undefined),
       tavern_events: { MESSAGE_UPDATED: 'message_updated' },
     };
     const parentWindow = {} as Window & {
@@ -61,7 +61,7 @@ describe('daoyuan term widget loader helpers', () => {
   it('detects the accessible SillyTavern parent surface', () => {
     const parentWindow = {
       document: {
-        querySelector: jest.fn(() => ({})),
+        querySelector: vi.fn(() => ({})),
       },
     } as unknown as Window;
     const childWindow = { parent: parentWindow } as unknown as Window;
@@ -72,13 +72,13 @@ describe('daoyuan term widget loader helpers', () => {
   it('walks through nested frames until it finds the SillyTavern surface', () => {
     const tavernWindow = {
       document: {
-        querySelector: jest.fn(() => ({})),
+        querySelector: vi.fn(() => ({})),
       },
       parent: undefined,
     } as unknown as Window;
     const wrapperWindow = {
       document: {
-        querySelector: jest.fn(() => null),
+        querySelector: vi.fn(() => null),
       },
       parent: tavernWindow,
     } as unknown as Window;

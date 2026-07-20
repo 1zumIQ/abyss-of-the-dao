@@ -1,3 +1,5 @@
+import { describe, expect, it } from 'vitest';
+
 import type { SchemaEnvelope } from '@daoyuan/schema/versioned-envelope';
 import type { ConcreteVersionKey } from '@daoyuan/catalog/versioning';
 import {

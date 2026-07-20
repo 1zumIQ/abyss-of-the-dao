@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server';
@@ -191,13 +191,13 @@ describe('Workshop validation request service submit outcomes', () => {
   ] as const)(
     'validates when no reusable run exists and returns the complete %s fact',
     async (_name, run, expectedOutcome) => {
-      const prepareValidationRun = jest.fn<
+      const prepareValidationRun = vi.fn<
         WorkshopValidationService<typeof transaction>['prepareValidationRun']
       >(async () => ({ validationRunId }));
-      const executeValidationRun = jest.fn<
+      const executeValidationRun = vi.fn<
         WorkshopValidationService<typeof transaction>['executeValidationRun']
       >(async () => run);
-      const promoteValidatedSubmission = jest.fn<
+      const promoteValidatedSubmission = vi.fn<
         WorkshopValidationService<typeof transaction>['promoteValidatedSubmission']
       >(async () => {
         throw new WorkshopValidationError(
@@ -236,7 +236,7 @@ describe('Workshop validation request service submit outcomes', () => {
   );
 
   it('retries promotion after a newly completed passing validation run', async () => {
-    const promoteValidatedSubmission = jest.fn<
+    const promoteValidatedSubmission = vi.fn<
       WorkshopValidationService<typeof transaction>['promoteValidatedSubmission']
     >()
       .mockRejectedValueOnce(new WorkshopValidationError(

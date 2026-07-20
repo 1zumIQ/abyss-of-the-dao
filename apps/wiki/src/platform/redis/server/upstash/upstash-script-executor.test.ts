@@ -1,7 +1,8 @@
 /**
- * @jest-environment node
+ * @vitest-environment node
  */
 
+import { describe, expect, it, vi } from 'vitest';
 import { errors } from '@upstash/redis';
 import {
   createRedisScriptExecutor,
@@ -12,10 +13,10 @@ const TEST_SCRIPT = 'return ARGV[1]';
 
 function harness() {
   const script = {
-    evalsha: jest.fn<Promise<unknown>, [string[], string[]]>(),
-    eval: jest.fn<Promise<unknown>, [string[], string[]]>(),
+    evalsha: vi.fn<(keys: string[], args: string[]) => Promise<unknown>>(),
+    eval: vi.fn<(keys: string[], args: string[]) => Promise<unknown>>(),
   };
-  const createScript = jest.fn(() => script);
+  const createScript = vi.fn(() => script);
   const executor = createRedisScriptExecutor({ createScript } as never, TEST_SCRIPT);
   return { createScript, executor, script };
 }

@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import {
   TERM_INDEX_SCHEMA_VERSION,
   buildTermIndex,

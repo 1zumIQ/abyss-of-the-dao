@@ -234,7 +234,7 @@ Gallery 隐藏 modal 由根级 `app/@modal/modal/[version]/**` 统一拥有，�
 修改 comparator、seed、周榜状态或响应式行模型时，至少运行：
 
 ```bash
-pnpm test --runInBand --runTestsByPath \
+pnpm --filter @daoyuan/wiki exec vitest run \
   src/modules/catalog/gallery/client/gallery-ordering.test.ts \
   src/modules/catalog/gallery/client/character-search.test.ts \
   src/modules/catalog/gallery/client/filter-characters.test.ts \

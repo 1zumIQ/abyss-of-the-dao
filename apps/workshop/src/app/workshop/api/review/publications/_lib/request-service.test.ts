@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import { WorkshopIdentityError, type WorkshopActor } from '@/modules/identity/domain';
 import type {
@@ -97,7 +97,7 @@ function createService(
   actorResult: WorkshopActor | null,
   administration = createAdministration(),
   administrationMutation = createAdministrationMutation(),
-  dispatcher = jest.fn<
+  dispatcher = vi.fn<
     CreateWorkshopPublicationRequestServiceOptions<TestTransaction>[
       'dispatcher'
     ]['dispatchRegisteredAttempt']
@@ -105,7 +105,7 @@ function createService(
   legacyConfiguration = createLegacyConfiguration(),
 ) {
   const identity: WorkshopRequestIdentity<TestTransaction> = {
-    readActor: jest.fn(async () => actorResult),
+    readActor: vi.fn(async () => actorResult),
     async withExistingActor<Result>(
       _request: Request,
       callback: WorkshopExistingProfileCallback<TestTransaction, Result>,
@@ -152,7 +152,7 @@ function createService(
 
 describe('Workshop publication request service', () => {
   it('requires a current shared Discord actor before reading publication state', async () => {
-    const readPublicationStatus = jest.fn(async () => status());
+    const readPublicationStatus = vi.fn(async () => status());
     const { service } = createService(null, createAdministration({
       readPublicationStatus,
     }));
@@ -166,8 +166,8 @@ describe('Workshop publication request service', () => {
   });
 
   it('rejects ordinary publishers before resolving reviewer-only state', async () => {
-    const readPublicationStatus = jest.fn(async () => status());
-    const registerManualRetry = jest.fn<
+    const readPublicationStatus = vi.fn(async () => status());
+    const registerManualRetry = vi.fn<
       WorkshopPublicationAdministrationMutationPort<TestTransaction>['registerManualRetry']
     >(async () => ({ changed: true, preparation: { status: 'ready' } }));
     const { service } = createService(
@@ -272,7 +272,7 @@ describe('Workshop publication request service', () => {
   });
 
   it('registers the actor and idempotency key before post-commit dispatch', async () => {
-    const registerManualRetry = jest.fn<
+    const registerManualRetry = vi.fn<
       WorkshopPublicationAdministrationMutationPort<TestTransaction>['registerManualRetry']
     >(async () => ({
       changed: true,
@@ -284,7 +284,7 @@ describe('Workshop publication request service', () => {
         },
       },
     }));
-    const readPublicationStatus = jest.fn(async () => status());
+    const readPublicationStatus = vi.fn(async () => status());
     const administration = createAdministration({ readPublicationStatus });
     const { service, dispatcher, identity } = createService(
       actor(['moderator']),
@@ -308,10 +308,10 @@ describe('Workshop publication request service', () => {
   });
 
   it('configures and dispatches a legacy publication in the retry transaction', async () => {
-    const registerManualRetry = jest.fn<
+    const registerManualRetry = vi.fn<
       WorkshopPublicationAdministrationMutationPort<TestTransaction>['registerManualRetry']
     >();
-    const configureForRetry = jest.fn<
+    const configureForRetry = vi.fn<
       WorkshopLegacyPublicationRetryConfigurationPort<TestTransaction>['configureForRetry']
     >(async () => ({
       status: 'handled',
@@ -341,7 +341,7 @@ describe('Workshop publication request service', () => {
   });
 
   it('re-dispatches an idempotent legacy configuration replay', async () => {
-    const configureForRetry = jest.fn<
+    const configureForRetry = vi.fn<
       WorkshopLegacyPublicationRetryConfigurationPort<TestTransaction>['configureForRetry']
     >(async () => ({
       status: 'handled',

@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach, jest } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import { applyCommittedSpans } from './highlight-dom-applier';
 import { createMessageBindingResolver } from '../adapters/silly-tavern/message-binding-resolver';
 import { createStreamingHighlightController } from './streaming-highlight-controller';
@@ -62,11 +62,11 @@ function createBridgeWithListeners(): {
       MESSAGE_SWIPED: 'message_swiped',
       MORE_MESSAGES_LOADED: 'more_messages_loaded',
     },
-    eventOn: jest.fn((event: string, listener: (...args: unknown[]) => void) => {
+    eventOn: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
       listeners.set(event, listener);
-      return { stop: jest.fn() };
+      return { stop: vi.fn() };
     }),
-    retrieveDisplayedMessage: jest.fn((messageId: number) => ({
+    retrieveDisplayedMessage: vi.fn((messageId: number) => ({
       length: 1,
       get: () => document.querySelector(`#message-${messageId} .mes_text`),
     })),
@@ -76,6 +76,7 @@ function createBridgeWithListeners(): {
 
 describe('streaming highlight controller + tavern adapter', () => {
   beforeEach(() => {
+    vi.stubGlobal('SillyTavern', undefined);
     document.body.innerHTML = `
       <main id="chat">
         <div id="message-1" class="mes" mesid="1">
@@ -83,7 +84,11 @@ describe('streaming highlight controller + tavern adapter', () => {
         </div>
       </main>
     `;
-    delete (globalThis as { SillyTavern?: unknown }).SillyTavern;
+  });
+
+  afterEach(() => {
+    document.body.replaceChildren();
+    vi.unstubAllGlobals();
   });
 
   it('prefers SillyTavern streamingProcessor.messageId for stream bookkeeping', async () => {
@@ -186,7 +191,7 @@ describe('streaming highlight controller + tavern adapter', () => {
     });
     const root = document.querySelector('#message-1 .mes_text')!;
     controller.processRoots([root], 'streaming');
-    (bridge.retrieveDisplayedMessage as jest.Mock).mockClear();
+    (bridge.retrieveDisplayedMessage as Mock).mockClear();
 
     listeners.get('stream_token_received')?.('开始林雪');
     root.textContent = '开始林雪';
@@ -212,7 +217,7 @@ describe('streaming highlight controller + tavern adapter', () => {
     (globalThis as { SillyTavern?: unknown }).SillyTavern = {
       getContext: () => ({ streamingProcessor: { messageId: 1 } }),
     };
-    const paint = jest.fn((
+    const paint = vi.fn((
       _messageId: number,
       snapshot: { versionToken: string },
       spans: readonly unknown[],
@@ -221,7 +226,7 @@ describe('streaming highlight controller + tavern adapter', () => {
       versionToken: snapshot.versionToken,
       paintedSpanCount: spans.length,
     }));
-    const clear = jest.fn();
+    const clear = vi.fn();
     const controller = createStreamingHighlightController({
       widgetId: 'w-paint-stream',
       root: document.body,
@@ -238,7 +243,7 @@ describe('streaming highlight controller + tavern adapter', () => {
         supported: true,
         paint,
         clear,
-        dispose: jest.fn(),
+        dispose: vi.fn(),
       },
     });
     const root = document.querySelector('#message-1 .mes_text')!;
@@ -301,7 +306,7 @@ describe('streaming highlight controller + tavern adapter', () => {
     (globalThis as { SillyTavern?: unknown }).SillyTavern = {
       getContext: () => ({ streamingProcessor: { messageId: 1 } }),
     };
-    const paint = jest.fn((
+    const paint = vi.fn((
       _messageId: number,
       snapshot: { versionToken: string },
       spans: readonly { text: string; runId: string }[],
@@ -325,8 +330,8 @@ describe('streaming highlight controller + tavern adapter', () => {
       streamPainter: {
         supported: true,
         paint,
-        clear: jest.fn(),
-        dispose: jest.fn(),
+        clear: vi.fn(),
+        dispose: vi.fn(),
       },
     });
     const root = document.querySelector('#message-1 .mes_text')!;
@@ -363,7 +368,7 @@ describe('streaming highlight controller + tavern adapter', () => {
     (globalThis as { SillyTavern?: unknown }).SillyTavern = {
       getContext: () => ({ streamingProcessor: { messageId: 1 } }),
     };
-    const clear = jest.fn();
+    const clear = vi.fn();
     const controller = createStreamingHighlightController({
       widgetId: 'w-mvu-boundary',
       root: document.body,
@@ -386,7 +391,7 @@ describe('streaming highlight controller + tavern adapter', () => {
           };
         },
         clear,
-        dispose: jest.fn(),
+        dispose: vi.fn(),
       },
     });
     const root = document.querySelector('#message-1 .mes_text')!;
@@ -2067,7 +2072,7 @@ describe('createTavernEventBridge', () => {
   });
 
   it('stops every host subscription at most once across manual stop and dispose', () => {
-    const stopsByEvent = new Map<string, ReturnType<typeof jest.fn>>();
+    const stopsByEvent = new Map<string, ReturnType<typeof vi.fn>>();
     const tavernBridge: TavernBridge = {
       tavern_events: {
         STREAM_TOKEN_RECEIVED: 'stream_token_received',
@@ -2076,8 +2081,8 @@ describe('createTavernEventBridge', () => {
         MESSAGE_EDITED: 'message_edited',
         MESSAGE_SWIPED: 'message_swiped',
       },
-      eventOn: jest.fn((event: string) => {
-        const stop = jest.fn();
+      eventOn: vi.fn((event: string) => {
+        const stop = vi.fn();
         stopsByEvent.set(event, stop);
         return { stop };
       }),
@@ -2101,23 +2106,23 @@ describe('createTavernEventBridge', () => {
 
   it('subscribes generation finalization first and exposes the host id as an untrusted hint', () => {
     let hostListener: ((...args: unknown[]) => void) | undefined;
-    const eventOn = jest.fn((
+    const eventOn = vi.fn((
       _event: string,
       _listener: (...args: unknown[]) => void,
     ): void => {});
-    const eventMakeFirst = jest.fn((
+    const eventMakeFirst = vi.fn((
       _event: string,
       listener: (...args: unknown[]) => void,
     ) => {
       hostListener = listener;
-      return { stop: jest.fn() };
+      return { stop: vi.fn() };
     });
     const bridge = createTavernEventBridge({
       tavern_events: { GENERATION_ENDED: 'generation_ended' },
       eventOn,
       eventMakeFirst,
     });
-    const listener = jest.fn();
+    const listener = vi.fn();
 
     bridge.onEnded(listener);
     hostListener?.('2');

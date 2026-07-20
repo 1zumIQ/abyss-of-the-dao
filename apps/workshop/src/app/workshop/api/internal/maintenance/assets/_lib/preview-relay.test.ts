@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   createWorkshopPreviewMaintenanceRelay,
@@ -98,7 +98,7 @@ describe('Workshop Preview maintenance relay', () => {
   });
 
   it('uses a bounded no-redirect GET with isolated auth and protection bypass', async () => {
-    const fetchImplementation = jest.fn(async (
+    const fetchImplementation = vi.fn(async (
       input: Parameters<typeof fetch>[0],
       init?: Parameters<typeof fetch>[1],
     ) => {

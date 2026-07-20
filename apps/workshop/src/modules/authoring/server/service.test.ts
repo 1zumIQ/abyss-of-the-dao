@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   createBlankAuthoringDraft,
@@ -32,7 +32,7 @@ function persistenceWith(
   overrides: Partial<WorkshopAuthoringPersistence<typeof transaction>> = {},
 ): WorkshopAuthoringPersistence<typeof transaction> {
   return {
-    createPackageDraft: jest.fn<
+    createPackageDraft: vi.fn<
       WorkshopAuthoringPersistence<typeof transaction>['createPackageDraft']
     >(async (_transaction, record) => ({
         ok: true as const,
@@ -46,7 +46,7 @@ function persistenceWith(
           revision: 0 as const,
         },
       })),
-    createNextVersionDraft: jest.fn<
+    createNextVersionDraft: vi.fn<
       WorkshopAuthoringPersistence<typeof transaction>['createNextVersionDraft']
     >(async (_transaction, record) => ({
       ok: true as const,
@@ -60,13 +60,13 @@ function persistenceWith(
         baseVersion: '1.2.3',
       },
     })),
-    getDraft: jest.fn<WorkshopAuthoringPersistence<typeof transaction>['getDraft']>(
+    getDraft: vi.fn<WorkshopAuthoringPersistence<typeof transaction>['getDraft']>(
       async () => ({ ok: false as const, code: 'DRAFT_NOT_FOUND' as const }),
     ),
-    listPackages: jest.fn<
+    listPackages: vi.fn<
       WorkshopAuthoringPersistence<typeof transaction>['listPackages']
     >(async () => ({ ok: true as const, value: [] })),
-    saveDraft: jest.fn<WorkshopAuthoringPersistence<typeof transaction>['saveDraft']>(
+    saveDraft: vi.fn<WorkshopAuthoringPersistence<typeof transaction>['saveDraft']>(
       async (_transaction, record) => ({
         ok: true as const,
         value: {
@@ -92,10 +92,10 @@ function persistenceWith(
         },
       };
     },
-    mutateAsset: jest.fn<WorkshopAuthoringPersistence<typeof transaction>['mutateAsset']>(
+    mutateAsset: vi.fn<WorkshopAuthoringPersistence<typeof transaction>['mutateAsset']>(
       async () => ({ ok: false as const, code: 'ASSET_NOT_FOUND' as const }),
     ),
-    deleteUnpublishedPackage: jest.fn<
+    deleteUnpublishedPackage: vi.fn<
       WorkshopAuthoringPersistence<typeof transaction>['deleteUnpublishedPackage']
     >(async (_transaction, record) => ({
         ok: true as const,
@@ -113,7 +113,7 @@ function persistenceWith(
 describe('Workshop authoring service', () => {
   it('derives MOD ownership and a blank Draft from the actor and author fields', async () => {
     const persistence = persistenceWith();
-    const generateId = jest.fn<() => string>()
+    const generateId = vi.fn<() => string>()
       .mockReturnValueOnce(ids[0])
       .mockReturnValueOnce(ids[1])
       .mockReturnValueOnce(ids[2]);
@@ -158,7 +158,7 @@ describe('Workshop authoring service', () => {
   });
 
   it('creates a next-version Draft from a server-selected release lineage', async () => {
-    const createNextVersionDraft = jest.fn<
+    const createNextVersionDraft = vi.fn<
       WorkshopAuthoringPersistence<typeof transaction>['createNextVersionDraft']
     >(async (_transaction, record) => ({
       ok: true,
@@ -172,7 +172,7 @@ describe('Workshop authoring service', () => {
         baseVersion: '1.2.3',
       },
     }));
-    const generateId = jest.fn<() => string>()
+    const generateId = vi.fn<() => string>()
       .mockReturnValueOnce(ids[1])
       .mockReturnValueOnce(ids[2]);
     const service = createWorkshopAuthoringService(
@@ -198,7 +198,7 @@ describe('Workshop authoring service', () => {
   });
 
   it('allows current admins through the DLC next-version capability gate', async () => {
-    const createNextVersionDraft = jest.fn<
+    const createNextVersionDraft = vi.fn<
       WorkshopAuthoringPersistence<typeof transaction>['createNextVersionDraft']
     >(async (_transaction, record) => ({
       ok: true,
@@ -212,7 +212,7 @@ describe('Workshop authoring service', () => {
         baseVersion: '1.2.3',
       },
     }));
-    const generateId = jest.fn<() => string>()
+    const generateId = vi.fn<() => string>()
       .mockReturnValueOnce(ids[1])
       .mockReturnValueOnce(ids[2]);
     const service = createWorkshopAuthoringService(
@@ -232,7 +232,7 @@ describe('Workshop authoring service', () => {
 
   it('maps stable persistence failures without exposing database errors', async () => {
     const persistence = persistenceWith({
-      saveDraft: jest.fn(async () => ({
+      saveDraft: vi.fn(async () => ({
         ok: false as const,
         code: 'DRAFT_REVISION_CONFLICT' as const,
       })),
@@ -264,7 +264,7 @@ describe('Workshop authoring service', () => {
   });
 
   it('prepares a durable cleanup handoff identity before hard-deleting a package', async () => {
-    const deleteUnpublishedPackage = jest.fn<
+    const deleteUnpublishedPackage = vi.fn<
       WorkshopAuthoringPersistence<typeof transaction>['deleteUnpublishedPackage']
     >(async (_transaction, record) => ({
       ok: true,
@@ -414,7 +414,7 @@ describe('Workshop authoring service', () => {
       readme: '![snow](./assets/portraits/snow.webp)',
       styles: { 'assets/theme.css': '.hero { background: url(./portraits/snow.webp); }' },
     };
-    const mutateAsset = jest.fn<WorkshopAuthoringPersistence<typeof transaction>['mutateAsset']>(
+    const mutateAsset = vi.fn<WorkshopAuthoringPersistence<typeof transaction>['mutateAsset']>(
       async (_transaction, record) => ({
         ok: true,
         value: {

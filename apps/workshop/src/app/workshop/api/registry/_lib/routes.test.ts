@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it } from 'vitest';
 
 import * as artifactRoute from '../packages/[packageId]/releases/[version]/artifact/route';
 import * as releaseRoute from '../packages/[packageId]/releases/[version]/route';
