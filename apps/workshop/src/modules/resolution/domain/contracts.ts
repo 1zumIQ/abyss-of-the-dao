@@ -234,30 +234,30 @@ export const resolverRequestCodec = createVersionedEnvelopeCodec({
   migrate: (persisted) => persisted.data,
 });
 
-const strictBuiltinEntryDefinitionSchemaV1 = z.strictObject({
+const builtinEntryDefinitionSchemaV1 = z.object({
   entryId: builtinEntryIdSchemaV1,
   kind: managedEntryKindSchemaV1,
   defaultEnabled: z.boolean(),
 });
 
-const strictPackageEntryDefinitionSchemaV1 = z.strictObject({
+const packageEntryDefinitionSchemaV1 = z.object({
   entryId: entryIdSchema,
   kind: managedEntryKindSchemaV1,
   defaultEnabled: z.boolean(),
 });
 
-export const trustedCardComponentSchemaV1 = z.strictObject({
+export const trustedCardComponentSchemaV1 = z.object({
   id: cardComponentIdSchemaV1,
   required: z.boolean(),
   dependencies: relationMapSchemaV1,
   conflicts: relationMapSchemaV1,
-  entries: z.array(strictBuiltinEntryDefinitionSchemaV1)
+  entries: z.array(builtinEntryDefinitionSchemaV1)
     .superRefine((entries, context) => {
       unique(entries, ({ entryId }) => entryId, context, 'CardComponent entry IDs must be unique');
     }),
 });
 
-export const trustedCardManifestSchemaV1 = z.strictObject({
+export const trustedCardManifestSchemaV1 = z.object({
   coreVersion: packageVersionSchema,
   cardManifestHash: cardManifestHashSchemaV1,
   components: z.array(trustedCardComponentSchemaV1)
@@ -296,7 +296,7 @@ export const trustedCardManifestSchemaV1 = z.strictObject({
     }),
 });
 
-export const trustedPackageReleaseSchemaV1 = z.strictObject({
+export const trustedPackageReleaseSchemaV1 = z.object({
   version: packageVersionSchema,
   artifactSha256: sha256Schema,
   blobIds: z.array(blobIdSchema).superRefine((ids, context) => {
@@ -307,7 +307,7 @@ export const trustedPackageReleaseSchemaV1 = z.strictObject({
     'A release must declare at least one dependency',
   ),
   conflicts: relationMapSchemaV1,
-  entries: z.array(strictPackageEntryDefinitionSchemaV1)
+  entries: z.array(packageEntryDefinitionSchemaV1)
     .superRefine((entries, context) => {
       unique(entries, ({ entryId }) => entryId, context, 'Release entry IDs must be unique');
     }),
@@ -359,7 +359,7 @@ function createAvailableTrustedPackageSchema<
 >(
   releaseSchema: ReleaseSchema,
 ) {
-  return z.strictObject({
+  return z.object({
     availability: z.literal('available'),
     id: packageIdSchemaV1,
     type: packageTypeSchemaV1,
@@ -374,7 +374,7 @@ function createUnavailableTrustedPackageSchema<
 >(
   releaseSchema: ReleaseSchema,
 ) {
-  return z.strictObject({
+  return z.object({
     availability: z.literal('unavailable'),
     id: packageIdSchemaV1,
     type: packageTypeSchemaV1,
