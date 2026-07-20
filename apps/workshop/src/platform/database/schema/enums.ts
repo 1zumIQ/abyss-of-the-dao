@@ -122,3 +122,37 @@ export const workshopBlobCleanupRunStatus = pgEnum(
   'workshop_blob_cleanup_run_status',
   ['active', 'terminal'],
 );
+
+export const workshopRegistryRequestKind = pgEnum(
+  'workshop_registry_request_kind',
+  [
+    'release_published',
+    'package_withdrawn',
+    'package_restored',
+    'release_yanked',
+    'release_restored',
+    'publisher_profile_changed',
+    'card_manifests_changed',
+    'snapshot_renewal',
+  ],
+);
+
+export const workshopRegistryRequestStatus = pgEnum(
+  'workshop_registry_request_status',
+  ['pending', 'running', 'failed', 'succeeded'],
+);
+
+export const workshopRegistryObjectKind = pgEnum(
+  'workshop_registry_object_kind',
+  ['index', 'release_document'],
+);
+
+export const workshopRegistryObjectStatus = pgEnum(
+  'workshop_registry_object_status',
+  ['planned', 'written', 'verified'],
+);
+
+export const workshopRegistrySnapshotStatus = pgEnum(
+  'workshop_registry_snapshot_status',
+  ['building', 'ready', 'current', 'superseded', 'failed'],
+);

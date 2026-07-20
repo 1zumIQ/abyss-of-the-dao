@@ -47,6 +47,11 @@ function asServerOwnedPathname(pathname: string): ServerOwnedBlobPathname {
   return pathname as ServerOwnedBlobPathname;
 }
 
+/** Stable mutable pointer for the current signed Registry snapshot. */
+export function buildRegistryCurrentBlobPathname(): ServerOwnedBlobPathname {
+  return asServerOwnedPathname('workshop-static/registry/v1/current.json');
+}
+
 /** Raw uploads are isolated from all referenceable private objects. */
 export function buildQuarantineBlobPathname(input: QuarantinePathInput): ServerOwnedBlobPathname {
   const { uploadIntentId } = quarantinePathInputSchema.parse(input);

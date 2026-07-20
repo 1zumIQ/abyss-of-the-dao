@@ -78,6 +78,13 @@
       "when": 1784458680920,
       "tag": "20260719105800_workshop_ruleset_envelope_compatibility",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1784552578169,
+      "tag": "20260720130258_white_dorian_gray",
+      "breakpoints": true
     }
   ]
 }
