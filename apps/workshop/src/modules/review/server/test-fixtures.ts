@@ -6,8 +6,10 @@ import {
   type AuthoringDraftDataV1,
 } from '@/modules/content/domain';
 import {
+  trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV1,
   type TrustedCatalogSnapshotDataV1,
+  type TrustedCatalogSnapshotDataV2,
 } from '@/modules/resolution/domain';
 import {
   validationSnapshotDataSchemaV1,
@@ -101,8 +103,8 @@ export function createReviewTestDraft(): AuthoringDraftDataV1 {
   });
 }
 
-export function createReviewTestCatalog(): TrustedCatalogSnapshotDataV1 {
-  return trustedCatalogSnapshotDataSchemaV1.parse({
+export function createReviewTestCatalog(): TrustedCatalogSnapshotDataV2 {
+  return trustedCatalogSnapshotCodec.encode(trustedCatalogSnapshotDataSchemaV1.parse({
     cardManifests: [{
       coreVersion: '5.2.0',
       cardManifestHash: `sha256:${'c'.repeat(64)}`,
@@ -115,7 +117,7 @@ export function createReviewTestCatalog(): TrustedCatalogSnapshotDataV1 {
       }],
     }],
     packages: [],
-  });
+  })).data;
 }
 
 export function reviewPrivateAssetSource(options: Readonly<{
@@ -140,19 +142,19 @@ export function reviewPrivateAssetSource(options: Readonly<{
 
 export function createReviewTestSnapshot(options: Readonly<{
   draft?: AuthoringDraftDataV1;
-  catalog?: TrustedCatalogSnapshotDataV1;
+  catalog?: TrustedCatalogSnapshotDataV1 | TrustedCatalogSnapshotDataV2;
   assetSources?: Readonly<Record<string, ValidationAssetSourceV1>>;
   baseRelease?: ValidationSnapshotDataV1['baseRelease'];
-}> = {}): ValidationSnapshotDataV1 {
+}> = {}): Readonly<
+  Omit<ValidationSnapshotDataV1, 'trustedCatalog'>
+  & { trustedCatalog: ReturnType<typeof trustedCatalogSnapshotCodec.encode> }
+> {
   const draft = authoringDraftDataSchemaV1.parse(options.draft ?? createReviewTestDraft());
   const draftEnvelope = authoringDraftCodec.encode(draft);
-  const trustedCatalog = {
-    schemaVersion: 1 as const,
-    data: trustedCatalogSnapshotDataSchemaV1.parse(
-      options.catalog ?? createReviewTestCatalog(),
-    ),
-  };
-  return validationSnapshotDataSchemaV1.parse({
+  const trustedCatalog = trustedCatalogSnapshotCodec.encode(
+    options.catalog ?? createReviewTestCatalog(),
+  );
+  const snapshot = validationSnapshotDataSchemaV1.parse({
     packageRecordId: reviewTestIds.packageRecordId,
     packageId: reviewTestIds.packageId,
     packageType: 'mod',
@@ -166,4 +168,5 @@ export function createReviewTestSnapshot(options: Readonly<{
     catalogHash: sha256CanonicalJson(trustedCatalog).sha256,
     trustedCatalog,
   });
+  return Object.freeze({ ...snapshot, trustedCatalog });
 }

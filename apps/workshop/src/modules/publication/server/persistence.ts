@@ -1,7 +1,7 @@
 import 'server-only';
 
 import type { NormalizedPrivateImageMetadataV1 } from '@/modules/assets/domain';
-import type { TrustedCatalogSnapshotDataV1 } from '@/modules/resolution/domain';
+import type { TrustedCatalogSnapshotDataV2 } from '@/modules/resolution/domain';
 import type { SubmissionContentDataV1 } from '@/modules/validation/domain';
 import type { ServerOwnedBlobPathname } from '@/platform/blob';
 
@@ -116,7 +116,7 @@ export type VerifiedSizedPublicationEnvelope<Data> = Readonly<
 type PublicationFrozenInputsRead = Readonly<{
   buildPlan: VerifiedPublicationEnvelope<FrozenPublicationPlanV2>;
   submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentDataV1>;
-  trustedCatalog: TrustedCatalogSnapshotDataV1;
+  trustedCatalog: TrustedCatalogSnapshotDataV2;
 }>;
 
 /** Frozen DB data required to seal the complete object inventory. */

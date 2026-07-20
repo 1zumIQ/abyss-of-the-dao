@@ -5,6 +5,7 @@ import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import { reviewFeedbackSchemaV1 } from '@/modules/content/domain';
 import { releasePublicationInputCodec } from '@/modules/review/domain';
+import { trustedCatalogSnapshotCodec } from '@/modules/resolution/domain';
 import { PUBLICATION_BUILD_PROFILE_V1 } from '@/modules/publication/domain';
 import {
   projectValidationSnapshotToSubmissionContent,
@@ -297,7 +298,7 @@ async function persistApproval() {
         version: lineage.version,
         baseReleaseId: locked.value.baseReleaseId,
       },
-      approvalCatalog: snapshot.trustedCatalog,
+      approvalCatalog: trustedCatalogSnapshotCodec.decode(snapshot.trustedCatalog),
       approvalCatalogHash: report.catalogHash,
       frozenAt: '2026-07-19T00:00:30.000Z',
     });
@@ -406,7 +407,9 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan() {
       version: baseVersion,
       baseReleaseId: null,
     },
-    approvalCatalog: inheritedSnapshot.trustedCatalog,
+    approvalCatalog: trustedCatalogSnapshotCodec.decode(
+      inheritedSnapshot.trustedCatalog,
+    ),
     approvalCatalogHash: inheritedSnapshot.catalogHash,
     frozenAt: '2026-07-18T00:00:00.000Z',
   });
@@ -895,7 +898,7 @@ describe('Drizzle Workshop review persistence', () => {
       planned_release_id: ids.plannedRelease,
       schema_version: 2,
       configuration: 'configured',
-      approval_catalog_schema_version: 1,
+      approval_catalog_schema_version: 2,
       approval_card_manifest_hash: snapshot.trustedCatalog.data.cardManifests[0]
         ?.cardManifestHash,
       base_release_id: null,
