@@ -67,6 +67,7 @@ async function readCatalogRows(transaction: WorkshopDatabaseTransaction) {
     version: workshopPackageReleases.version,
     artifactSha256: workshopPackageReleases.artifactSha256,
     publishedAt: workshopPackageReleases.publishedAt,
+    yankedAt: workshopPackageReleases.yankedAt,
   }).from(workshopPackageReleases).orderBy(
     asc(workshopPackageReleases.packageRecordId),
     asc(workshopPackageReleases.publishedAt),

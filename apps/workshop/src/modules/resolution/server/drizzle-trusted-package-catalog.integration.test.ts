@@ -519,6 +519,7 @@ describe('Drizzle trusted Workshop package catalog', () => {
         id: packageId('available'),
         type: 'mod',
         releases: [{
+          availability: 'available',
           version: '1.0.0',
           artifactSha256: availableRelease.artifact.sha256,
           blobIds: [],
@@ -537,6 +538,7 @@ describe('Drizzle trusted Workshop package catalog', () => {
         type: 'mod',
         reason: 'soft_deleted',
         releases: [{
+          availability: 'available',
           version: '2.0.0',
           artifactSha256: deletedRelease.artifact.sha256,
           blobIds: [],
@@ -557,6 +559,64 @@ describe('Drizzle trusted Workshop package catalog', () => {
         releases: [],
       },
     ]);
+  });
+
+  it('projects release yank and restore without dropping immutable facts', async () => {
+    const port = createDrizzleWorkshopTrustedPackageCatalogReadPort();
+    const yankedAt = '2026-07-19T02:00:00.000Z';
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.query(`
+        update workshop_package_releases
+        set yanked_at = $2,
+            yanked_by_profile_id = $3,
+            availability_revision = 1,
+            availability_updated_at = $2
+        where release_id = $1
+      `, [availableRelease.releaseId, yankedAt, profileId]);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
+
+    const yanked = await inTransaction((transaction) => (
+      port.loadTrustedPackages(transaction)
+    ));
+    expect(yanked.find(({ id }) => id === packageId('available'))).toEqual(
+      expect.objectContaining({
+        availability: 'available',
+        releases: [expect.objectContaining({
+          availability: 'yanked',
+          version: '1.0.0',
+          dependencies: { 'daoyuan.core': '^5.2.0' },
+          entries: [expect.objectContaining({
+            entryId: availableRelease.entries[0]?.entryId,
+          })],
+        })],
+      }),
+    );
+
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.query(`
+        update workshop_package_releases
+        set yanked_at = null,
+            yanked_by_profile_id = null,
+            availability_revision = 2,
+            availability_updated_at = $2
+        where release_id = $1
+      `, [availableRelease.releaseId, '2026-07-19T03:00:00.000Z']);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
+
+    const restored = await inTransaction((transaction) => (
+      port.loadTrustedPackages(transaction)
+    ));
+    expect(restored.find(({ id }) => id === packageId('available'))).toEqual(
+      expect.objectContaining({
+        releases: [expect.objectContaining({ availability: 'available' })],
+      }),
+    );
   });
 
   it('does not load authoring snapshots or build envelopes into resolver catalogs', async () => {

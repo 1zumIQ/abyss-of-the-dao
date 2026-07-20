@@ -21,7 +21,7 @@ import {
 } from '@/modules/content/domain';
 
 export const ResolverRequestSchemaVersion = 1 as const;
-export const TrustedCatalogSnapshotSchemaVersion = 1 as const;
+export const TrustedCatalogSnapshotSchemaVersion = 2 as const;
 export const ResolverResponseSchemaVersion = 1 as const;
 export const ResolverVersion = 1 as const;
 
@@ -313,6 +313,15 @@ export const trustedPackageReleaseSchemaV1 = z.strictObject({
     }),
 });
 
+export const trustedPackageReleaseAvailabilitySchemaV2 = z.enum([
+  'available',
+  'yanked',
+]);
+
+export const trustedPackageReleaseSchemaV2 = trustedPackageReleaseSchemaV1.extend({
+  availability: trustedPackageReleaseAvailabilitySchemaV2,
+});
+
 const validatePackageType = (
   value: { id: string; type: z.infer<typeof packageTypeSchemaV1> },
   context: z.RefinementCtx,
@@ -326,17 +335,6 @@ const validatePackageType = (
   }
 };
 
-export const availableTrustedPackageSchemaV1 = z.strictObject({
-  availability: z.literal('available'),
-  id: packageIdSchemaV1,
-  type: packageTypeSchemaV1,
-  releases: z.array(trustedPackageReleaseSchemaV1)
-    .min(1)
-    .superRefine((releases, context) => {
-      unique(releases, ({ version }) => version, context, 'Package release versions must be unique');
-    }),
-}).superRefine(validatePackageType);
-
 export const unavailableReasonSchemaV1 = z.enum(['soft_deleted', 'not_published']);
 export const requestedPackageUnavailableReasonSchemaV1 = z.enum([
   'soft_deleted',
@@ -349,59 +347,197 @@ export const pinnedReleaseUnavailableReasonSchemaV1 = z.enum([
   'package_unavailable',
 ]);
 
-export const unavailableTrustedPackageSchemaV1 = z.strictObject({
-  availability: z.literal('unavailable'),
-  id: packageIdSchemaV1,
-  type: packageTypeSchemaV1,
-  reason: unavailableReasonSchemaV1,
-  releases: z.array(trustedPackageReleaseSchemaV1).default([])
-    .superRefine((releases, context) => {
-      unique(releases, ({ version }) => version, context, 'Package release versions must be unique');
-    }),
-}).superRefine((value, context) => {
-  validatePackageType(value, context);
-  if (value.reason === 'soft_deleted' && value.releases.length === 0) {
-    context.addIssue({
-      code: 'custom',
-      path: ['releases'],
-      message: 'A soft-deleted package must retain its immutable releases',
-    });
-  }
-  if (value.reason === 'not_published' && value.releases.length > 0) {
-    context.addIssue({
-      code: 'custom',
-      path: ['releases'],
-      message: 'A package without a published release cannot retain release artifacts',
-    });
-  }
-});
+function uniqueReleaseVersions<Release extends { version: string }>(
+  releases: readonly Release[],
+  context: z.RefinementCtx,
+) {
+  unique(releases, ({ version }) => version, context, 'Package release versions must be unique');
+}
+
+function createAvailableTrustedPackageSchema<
+  ReleaseSchema extends z.ZodType<{ version: string }>,
+>(
+  releaseSchema: ReleaseSchema,
+) {
+  return z.strictObject({
+    availability: z.literal('available'),
+    id: packageIdSchemaV1,
+    type: packageTypeSchemaV1,
+    releases: z.array(releaseSchema)
+      .min(1)
+      .superRefine(uniqueReleaseVersions),
+  }).superRefine(validatePackageType);
+}
+
+function createUnavailableTrustedPackageSchema<
+  ReleaseSchema extends z.ZodType<{ version: string }>,
+>(
+  releaseSchema: ReleaseSchema,
+) {
+  return z.strictObject({
+    availability: z.literal('unavailable'),
+    id: packageIdSchemaV1,
+    type: packageTypeSchemaV1,
+    reason: unavailableReasonSchemaV1,
+    releases: z.array(releaseSchema).default([])
+      .superRefine(uniqueReleaseVersions),
+  }).superRefine((value, context) => {
+    validatePackageType(value, context);
+    if (value.reason === 'soft_deleted' && value.releases.length === 0) {
+      context.addIssue({
+        code: 'custom',
+        path: ['releases'],
+        message: 'A soft-deleted package must retain its immutable releases',
+      });
+    }
+    if (value.reason === 'not_published' && value.releases.length > 0) {
+      context.addIssue({
+        code: 'custom',
+        path: ['releases'],
+        message: 'A package without a published release cannot retain release artifacts',
+      });
+    }
+  });
+}
+
+export const availableTrustedPackageSchemaV1 = createAvailableTrustedPackageSchema(
+  trustedPackageReleaseSchemaV1,
+);
+
+export const unavailableTrustedPackageSchemaV1 = createUnavailableTrustedPackageSchema(
+  trustedPackageReleaseSchemaV1,
+);
 
 export const trustedPackageSchemaV1 = z.discriminatedUnion('availability', [
   availableTrustedPackageSchemaV1,
   unavailableTrustedPackageSchemaV1,
 ]);
 
-export const trustedCatalogSnapshotDataSchemaV1 = z.object({
-  cardManifests: z.array(trustedCardManifestSchemaV1)
-    .superRefine((manifests, context) => {
-      unique(manifests, ({ coreVersion }) => coreVersion, context, 'Core versions must be unique');
-      unique(manifests, ({ cardManifestHash }) => cardManifestHash, context, 'CardManifest hashes must be unique');
+export const availableTrustedPackageSchemaV2 = createAvailableTrustedPackageSchema(
+  trustedPackageReleaseSchemaV2,
+);
+
+export const unavailableTrustedPackageSchemaV2 = createUnavailableTrustedPackageSchema(
+  trustedPackageReleaseSchemaV2,
+);
+
+export const trustedPackageSchemaV2 = z.discriminatedUnion('availability', [
+  availableTrustedPackageSchemaV2,
+  unavailableTrustedPackageSchemaV2,
+]);
+
+function createTrustedCatalogSnapshotDataSchema<
+  PackageSchema extends z.ZodType<{ id: string }>,
+>(packageSchema: PackageSchema) {
+  return z.object({
+    cardManifests: z.array(trustedCardManifestSchemaV1)
+      .superRefine((manifests, context) => {
+        unique(manifests, ({ coreVersion }) => coreVersion, context, 'Core versions must be unique');
+        unique(manifests, ({ cardManifestHash }) => cardManifestHash, context, 'CardManifest hashes must be unique');
+      }),
+    packages: z.array(packageSchema).superRefine((packages, context) => {
+      unique(packages, ({ id }) => id, context, 'Catalog package IDs must be unique');
     }),
-  packages: z.array(trustedPackageSchemaV1).superRefine((packages, context) => {
-    unique(packages, ({ id }) => id, context, 'Catalog package IDs must be unique');
-  }),
-});
+  });
+}
+
+export const trustedCatalogSnapshotDataSchemaV1 = createTrustedCatalogSnapshotDataSchema(
+  trustedPackageSchemaV1,
+);
 
 export const trustedCatalogSnapshotEnvelopeSchemaV1 = createEnvelopeSchema(
-  TrustedCatalogSnapshotSchemaVersion,
+  1,
   trustedCatalogSnapshotDataSchemaV1,
 );
 
-export const trustedCatalogSnapshotCodec = createVersionedEnvelopeCodec({
+export const trustedCatalogSnapshotDataSchemaV2 = createTrustedCatalogSnapshotDataSchema(
+  trustedPackageSchemaV2,
+);
+
+export const trustedCatalogSnapshotEnvelopeSchemaV2 = createEnvelopeSchema(
+  TrustedCatalogSnapshotSchemaVersion,
+  trustedCatalogSnapshotDataSchemaV2,
+);
+
+export const trustedCatalogSnapshotPersistedEnvelopeSchema = z.discriminatedUnion(
+  'schemaVersion',
+  [
+    trustedCatalogSnapshotEnvelopeSchemaV1,
+    trustedCatalogSnapshotEnvelopeSchemaV2,
+  ],
+);
+
+function migrateTrustedCatalogSnapshotDataV1(
+  data: z.infer<typeof trustedCatalogSnapshotDataSchemaV1>,
+): z.infer<typeof trustedCatalogSnapshotDataSchemaV2> {
+  return trustedCatalogSnapshotDataSchemaV2.parse({
+    cardManifests: data.cardManifests,
+    packages: data.packages.map((workshopPackage) => ({
+      ...workshopPackage,
+      releases: workshopPackage.releases.map((release) => ({
+        ...release,
+        availability: 'available' as const,
+      })),
+    })),
+  });
+}
+
+/**
+ * Normalizes historical in-memory snapshot data embedded in older validation
+ * records. Persisted envelopes must still be decoded with the versioned codec.
+ */
+export function decodeTrustedCatalogSnapshotData(
+  value: unknown,
+): z.infer<typeof trustedCatalogSnapshotDataSchemaV2> {
+  const current = trustedCatalogSnapshotDataSchemaV2.safeParse(value);
+  if (current.success) return current.data;
+  return migrateTrustedCatalogSnapshotDataV1(
+    trustedCatalogSnapshotDataSchemaV1.parse(value),
+  );
+}
+
+function hasCurrentReleaseAvailability(
+  data:
+  | z.infer<typeof trustedCatalogSnapshotDataSchemaV1>
+  | z.infer<typeof trustedCatalogSnapshotDataSchemaV2>,
+): data is z.infer<typeof trustedCatalogSnapshotDataSchemaV2> {
+  return data.packages.every((workshopPackage) => (
+    workshopPackage.releases.every((release) => 'availability' in release)
+  ));
+}
+
+/** Normalizes an already-decoded trusted historical snapshot for pure domain use. */
+export function normalizeTrustedCatalogSnapshotData(
+  data:
+  | z.infer<typeof trustedCatalogSnapshotDataSchemaV1>
+  | z.infer<typeof trustedCatalogSnapshotDataSchemaV2>,
+): z.infer<typeof trustedCatalogSnapshotDataSchemaV2> {
+  return hasCurrentReleaseAvailability(data)
+    ? data
+    : migrateTrustedCatalogSnapshotDataV1(data);
+}
+
+const trustedCatalogSnapshotCurrentCodec = createVersionedEnvelopeCodec({
   schemaVersion: TrustedCatalogSnapshotSchemaVersion,
-  dataSchema: trustedCatalogSnapshotDataSchemaV1,
-  persistedSchema: trustedCatalogSnapshotEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
+  dataSchema: trustedCatalogSnapshotDataSchemaV2,
+  persistedSchema: trustedCatalogSnapshotPersistedEnvelopeSchema,
+  migrate: (persisted) => persisted.schemaVersion === 1
+    ? migrateTrustedCatalogSnapshotDataV1(persisted.data)
+    : persisted.data,
+});
+
+export const trustedCatalogSnapshotCodec = Object.freeze({
+  ...trustedCatalogSnapshotCurrentCodec,
+  encode(data: unknown) {
+    return trustedCatalogSnapshotCurrentCodec.encode(
+      decodeTrustedCatalogSnapshotData(data),
+    );
+  },
+  encodeJson(data: unknown) {
+    return trustedCatalogSnapshotCurrentCodec.encodeJson(
+      decodeTrustedCatalogSnapshotData(data),
+    );
+  },
 });
 
 export const resolverIssueCodeSchemaV1 = z.enum([
@@ -748,9 +884,12 @@ export const resolverResponseCodec = createVersionedEnvelopeCodec({
 
 export type ResolverRequestDataV1 = z.infer<typeof resolverRequestDataSchemaV1>;
 export type TrustedCatalogSnapshotDataV1 = z.infer<typeof trustedCatalogSnapshotDataSchemaV1>;
+export type TrustedCatalogSnapshotDataV2 = z.infer<typeof trustedCatalogSnapshotDataSchemaV2>;
 export type TrustedCardManifestV1 = z.infer<typeof trustedCardManifestSchemaV1>;
 export type TrustedPackageV1 = z.infer<typeof trustedPackageSchemaV1>;
+export type TrustedPackageV2 = z.infer<typeof trustedPackageSchemaV2>;
 export type TrustedPackageReleaseV1 = z.infer<typeof trustedPackageReleaseSchemaV1>;
+export type TrustedPackageReleaseV2 = z.infer<typeof trustedPackageReleaseSchemaV2>;
 export type ResolverIssueV1 = z.infer<typeof resolverIssueSchemaV1>;
 export type SelectedNodeRefV1 = z.infer<typeof selectedNodeRefSchemaV1>;
 export type ResolverResponseDataV1 = z.infer<typeof resolverResponseDataSchemaV1>;
