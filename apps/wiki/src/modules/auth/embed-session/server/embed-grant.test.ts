@@ -1,12 +1,13 @@
+import { describe, expect, it, vi, type Mocked } from 'vitest';
 import type { EmbedGrantRepository } from './embed-grant-repository';
 import { createEmbedGrant, EMBED_GRANT_TTL_SECONDS, redeemEmbedGrant } from './embed-grant';
 
-function repository(overrides: Partial<EmbedGrantRepository> = {}): jest.Mocked<EmbedGrantRepository> {
+function repository(overrides: Partial<EmbedGrantRepository> = {}): Mocked<EmbedGrantRepository> {
   return {
-    storeOneTimeGrant: jest.fn(async () => true),
-    consumeOneTimeGrant: jest.fn(async () => null),
+    storeOneTimeGrant: vi.fn(async () => true),
+    consumeOneTimeGrant: vi.fn(async () => null),
     ...overrides,
-  } as jest.Mocked<EmbedGrantRepository>;
+  } as Mocked<EmbedGrantRepository>;
 }
 
 describe('Auth embed grant service', () => {
@@ -23,12 +24,12 @@ describe('Auth embed grant service', () => {
   });
 
   it('fails closed when the one-shot grant cannot be stored', async () => {
-    const repo = repository({ storeOneTimeGrant: jest.fn(async () => false) });
+    const repo = repository({ storeOneTimeGrant: vi.fn(async () => false) });
     await expect(createEmbedGrant('session-token', repo)).rejects.toThrow('Embed grant unavailable');
   });
 
   it('validates before consuming and only returns bounded string payloads', async () => {
-    const repo = repository({ consumeOneTimeGrant: jest.fn(async () => 'session-token') });
+    const repo = repository({ consumeOneTimeGrant: vi.fn(async () => 'session-token') });
     await expect(redeemEmbedGrant('invalid grant', repo)).resolves.toBeNull();
     expect(repo.consumeOneTimeGrant).not.toHaveBeenCalled();
 

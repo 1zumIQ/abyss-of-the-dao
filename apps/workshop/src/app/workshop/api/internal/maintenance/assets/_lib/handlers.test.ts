@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import type {
   WorkshopImageAssetMaintenanceService,
@@ -63,7 +63,7 @@ describe('Workshop asset maintenance HTTP handler', () => {
   });
 
   it('fails closed before composing storage when the zone or Cron secret is disabled', async () => {
-    const getMaintenanceService = jest.fn<() => WorkshopImageAssetMaintenanceService>();
+    const getMaintenanceService = vi.fn<() => WorkshopImageAssetMaintenanceService>();
     const disabled = createWorkshopAssetMaintenanceHttpHandlers({
       environment: {
         CRON_SECRET: cronSecret,
@@ -139,7 +139,7 @@ describe('Workshop asset maintenance HTTP handler', () => {
   });
 
   it('rejects a missing or wrong Bearer secret without resolving storage', async () => {
-    const getMaintenanceService = jest.fn<() => WorkshopImageAssetMaintenanceService>();
+    const getMaintenanceService = vi.fn<() => WorkshopImageAssetMaintenanceService>();
     const handlers = createWorkshopAssetMaintenanceHttpHandlers({
       environment: enabledEnvironment,
       getMaintenanceService,
@@ -162,7 +162,7 @@ describe('Workshop asset maintenance HTTP handler', () => {
   });
 
   it('rejects query parameters and request bodies after authentication', async () => {
-    const getMaintenanceService = jest.fn<() => WorkshopImageAssetMaintenanceService>();
+    const getMaintenanceService = vi.fn<() => WorkshopImageAssetMaintenanceService>();
     const handlers = createWorkshopAssetMaintenanceHttpHandlers({
       environment: enabledEnvironment,
       getMaintenanceService,
@@ -189,11 +189,11 @@ describe('Workshop asset maintenance HTTP handler', () => {
   });
 
   it('awaits bounded expiry and GC batches and returns a strict V1 summary', async () => {
-    const expiry = jest.fn<WorkshopImageAssetMaintenanceService['runExpiryBatch']>(
+    const expiry = vi.fn<WorkshopImageAssetMaintenanceService['runExpiryBatch']>(
       async () => batchResult(WORKSHOP_ASSET_MAINTENANCE_BATCH_SIZE, 0),
     );
     const gcResults = [batchResult(WORKSHOP_ASSET_MAINTENANCE_BATCH_SIZE, 3), batchResult(3, 2)];
-    const gc = jest.fn<WorkshopImageAssetMaintenanceService['runGcBatch']>(
+    const gc = vi.fn<WorkshopImageAssetMaintenanceService['runGcBatch']>(
       async () => gcResults.shift() ?? emptyBatchResult,
     );
     const handlers = createWorkshopAssetMaintenanceHttpHandlers({
@@ -240,12 +240,12 @@ describe('Workshop asset maintenance HTTP handler', () => {
 
   it('advances through more than 100 poison candidates by claimed count', async () => {
     let poisonCandidates = 101;
-    const expiry = jest.fn<WorkshopImageAssetMaintenanceService['runExpiryBatch']>(async () => {
+    const expiry = vi.fn<WorkshopImageAssetMaintenanceService['runExpiryBatch']>(async () => {
       const claimed = Math.min(poisonCandidates, WORKSHOP_ASSET_MAINTENANCE_BATCH_SIZE);
       poisonCandidates -= claimed;
       return batchResult(claimed, 0);
     });
-    const gc = jest.fn<WorkshopImageAssetMaintenanceService['runGcBatch']>(
+    const gc = vi.fn<WorkshopImageAssetMaintenanceService['runGcBatch']>(
       async () => emptyBatchResult,
     );
     const handlers = createWorkshopAssetMaintenanceHttpHandlers({
@@ -266,11 +266,11 @@ describe('Workshop asset maintenance HTTP handler', () => {
 
   it('runs isolated Production and Preview maintenance concurrently while awaiting both', async () => {
     const order: string[] = [];
-    const expiry = jest.fn<WorkshopImageAssetMaintenanceService['runExpiryBatch']>(async () => {
+    const expiry = vi.fn<WorkshopImageAssetMaintenanceService['runExpiryBatch']>(async () => {
       order.push('local-expiry');
       return emptyBatchResult;
     });
-    const gc = jest.fn<WorkshopImageAssetMaintenanceService['runGcBatch']>(async () => {
+    const gc = vi.fn<WorkshopImageAssetMaintenanceService['runGcBatch']>(async () => {
       order.push('local-gc');
       return emptyBatchResult;
     });
@@ -290,7 +290,7 @@ describe('Workshop asset maintenance HTTP handler', () => {
         hasMore: false,
       },
     };
-    const relayPreviewMaintenance = jest.fn(async () => {
+    const relayPreviewMaintenance = vi.fn(async () => {
       order.push('preview-relay');
       return relayedPreview;
     });
@@ -330,13 +330,13 @@ describe('Workshop asset maintenance HTTP handler', () => {
   });
 
   it('authenticates Preview with its dedicated secret and never reverses the relay', async () => {
-    const expiry = jest.fn<WorkshopImageAssetMaintenanceService['runExpiryBatch']>(
+    const expiry = vi.fn<WorkshopImageAssetMaintenanceService['runExpiryBatch']>(
       async () => emptyBatchResult,
     );
-    const gc = jest.fn<WorkshopImageAssetMaintenanceService['runGcBatch']>(
+    const gc = vi.fn<WorkshopImageAssetMaintenanceService['runGcBatch']>(
       async () => emptyBatchResult,
     );
-    const relayPreviewMaintenance = jest.fn<() => Promise<WorkshopAssetMaintenanceExecution>>();
+    const relayPreviewMaintenance = vi.fn<() => Promise<WorkshopAssetMaintenanceExecution>>();
     const handlers = createWorkshopAssetMaintenanceHttpHandlers({
       environment: {
         DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
@@ -361,13 +361,13 @@ describe('Workshop asset maintenance HTTP handler', () => {
   });
 
   it('fails the Cron safely when the Preview relay fails after local maintenance', async () => {
-    const expiry = jest.fn<WorkshopImageAssetMaintenanceService['runExpiryBatch']>(
+    const expiry = vi.fn<WorkshopImageAssetMaintenanceService['runExpiryBatch']>(
       async () => emptyBatchResult,
     );
-    const gc = jest.fn<WorkshopImageAssetMaintenanceService['runGcBatch']>(
+    const gc = vi.fn<WorkshopImageAssetMaintenanceService['runGcBatch']>(
       async () => emptyBatchResult,
     );
-    const relayPreviewMaintenance = jest.fn(async (): Promise<never> => {
+    const relayPreviewMaintenance = vi.fn(async (): Promise<never> => {
       throw new Error(`Preview response leaked ${previewMaintenanceSecret}`);
     });
     const handlers = createWorkshopAssetMaintenanceHttpHandlers({
@@ -389,11 +389,11 @@ describe('Workshop asset maintenance HTTP handler', () => {
     const localGate = new Promise<void>((resolve) => {
       releaseLocal = resolve;
     });
-    const expiry = jest.fn<WorkshopImageAssetMaintenanceService['runExpiryBatch']>(async () => {
+    const expiry = vi.fn<WorkshopImageAssetMaintenanceService['runExpiryBatch']>(async () => {
       await localGate;
       return emptyBatchResult;
     });
-    const gc = jest.fn<WorkshopImageAssetMaintenanceService['runGcBatch']>(
+    const gc = vi.fn<WorkshopImageAssetMaintenanceService['runGcBatch']>(
       async () => emptyBatchResult,
     );
     const handlers = createWorkshopAssetMaintenanceHttpHandlers({
@@ -420,10 +420,10 @@ describe('Workshop asset maintenance HTTP handler', () => {
   });
 
   it('maps service failures to a stable no-store response without leaking details', async () => {
-    const failure = jest.fn<WorkshopImageAssetMaintenanceService['runExpiryBatch']>(async () => {
+    const failure = vi.fn<WorkshopImageAssetMaintenanceService['runExpiryBatch']>(async () => {
       throw new Error(`CRON_SECRET=${cronSecret}; quarantine/private-path`);
     });
-    const gc = jest.fn<WorkshopImageAssetMaintenanceService['runGcBatch']>(
+    const gc = vi.fn<WorkshopImageAssetMaintenanceService['runGcBatch']>(
       async () => emptyBatchResult,
     );
     const handlers = createWorkshopAssetMaintenanceHttpHandlers({

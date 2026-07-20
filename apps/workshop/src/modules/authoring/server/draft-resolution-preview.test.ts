@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import { createBlankAuthoringDraft } from '@/modules/authoring/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
@@ -69,8 +69,8 @@ function catalog(): TrustedCatalogSnapshotDataV1 {
 
 describe('Workshop Draft resolution preview service', () => {
   it('pins the production resolver result and trusted catalog to the saved revision', async () => {
-    const readCurrentDraftSource = jest.fn(async () => source());
-    const loadTrustedCatalog = jest.fn<WorkshopTrustedCatalogLoader<void>>(
+    const readCurrentDraftSource = vi.fn(async () => source());
+    const loadTrustedCatalog = vi.fn<WorkshopTrustedCatalogLoader<void>>(
       async () => catalog(),
     );
     const service = createWorkshopDraftResolutionPreviewService(
@@ -130,7 +130,7 @@ describe('Workshop Draft resolution preview service', () => {
   });
 
   it('hides every non-owner MOD read, including admins, without catalog I/O', async () => {
-    const loadTrustedCatalog = jest.fn<WorkshopTrustedCatalogLoader<void>>(
+    const loadTrustedCatalog = vi.fn<WorkshopTrustedCatalogLoader<void>>(
       async () => catalog(),
     );
     const service = createWorkshopDraftResolutionPreviewService(
@@ -151,7 +151,7 @@ describe('Workshop Draft resolution preview service', () => {
   });
 
   it('allows a current admin with manage_dlc to preview a DLC Draft', async () => {
-    const loadTrustedCatalog = jest.fn<WorkshopTrustedCatalogLoader<void>>(
+    const loadTrustedCatalog = vi.fn<WorkshopTrustedCatalogLoader<void>>(
       async () => catalog(),
     );
     const service = createWorkshopDraftResolutionPreviewService(
@@ -182,7 +182,7 @@ describe('Workshop Draft resolution preview service', () => {
   ] as const)(
     'reports version %j separately and still resolves the saved graph',
     async (version, code) => {
-      const loadTrustedCatalog = jest.fn<WorkshopTrustedCatalogLoader<void>>(
+      const loadTrustedCatalog = vi.fn<WorkshopTrustedCatalogLoader<void>>(
         async () => catalog(),
       );
       const service = createWorkshopDraftResolutionPreviewService(
@@ -327,7 +327,7 @@ describe('Workshop Draft resolution preview service', () => {
   });
 
   it('classifies other structurally incomplete candidate data before catalog I/O', async () => {
-    const loadTrustedCatalog = jest.fn<WorkshopTrustedCatalogLoader<void>>(
+    const loadTrustedCatalog = vi.fn<WorkshopTrustedCatalogLoader<void>>(
       async () => catalog(),
     );
     const service = createWorkshopDraftResolutionPreviewService(

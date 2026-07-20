@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopBlobRead } from './port';
 import {
@@ -40,7 +40,7 @@ describe('bounded Workshop Blob reads', () => {
 
   it('rejects oversized metadata before reading and cancels the stream', async () => {
     const blob = blobRead([Uint8Array.from([1])], 11);
-    const cancel = jest.spyOn(blob.stream, 'cancel');
+    const cancel = vi.spyOn(blob.stream, 'cancel');
 
     await expect(readWorkshopBlobWithinLimit(blob, 10)).rejects.toBeInstanceOf(
       WorkshopBlobReadLimitError,

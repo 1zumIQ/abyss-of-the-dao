@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
@@ -64,7 +64,7 @@ describe('deterministic Dymod archive builder', () => {
 
   it('uses the same strict reader as the final self-check', async () => {
     const fixture = createDymodTestBuild();
-    const verify = jest.fn(fixture.options.signatureVerifier.verify);
+    const verify = vi.fn(fixture.options.signatureVerifier.verify);
     const built = await buildDymodArchive(fixture.input, {
       ...fixture.options,
       signatureVerifier: { verify },
@@ -79,7 +79,7 @@ describe('deterministic Dymod archive builder', () => {
 
   it('rejects oversized build input before signing or copying it', async () => {
     const fixture = createDymodTestBuild();
-    const sign = jest.fn(fixture.options.manifestSigner.sign);
+    const sign = vi.fn(fixture.options.manifestSigner.sign);
     const oversizedInput = {
       ...fixture.input,
       files: [{
@@ -142,7 +142,7 @@ describe('deterministic Dymod archive builder', () => {
 
   it('runs complete dependency closure before calling the signer', async () => {
     const fixture = createDymodTestBuild();
-    const sign = jest.fn(fixture.options.manifestSigner.sign);
+    const sign = vi.fn(fixture.options.manifestSigner.sign);
     const invalidInput = {
       ...fixture.input,
       manifestPayloadSource: {
@@ -160,7 +160,7 @@ describe('deterministic Dymod archive builder', () => {
 
   it('rejects prototype-named relation keys instead of silently dropping them', async () => {
     const fixture = createDymodTestBuild();
-    const sign = jest.fn(fixture.options.manifestSigner.sign);
+    const sign = vi.fn(fixture.options.manifestSigner.sign);
     const dependencies = JSON.parse(
       '{"daoyuan.core":"^5.2.0","__proto__":"^1.0.0"}',
     ) as Record<string, string>;
@@ -180,8 +180,8 @@ describe('deterministic Dymod archive builder', () => {
 
   it('rejects file and payload accessors without invoking them or signing', async () => {
     const fixture = createDymodTestBuild();
-    const sign = jest.fn(fixture.options.manifestSigner.sign);
-    const pathGetter = jest.fn(() => `worldbooks/${dymodTestEntryId}.json`);
+    const sign = vi.fn(fixture.options.manifestSigner.sign);
+    const pathGetter = vi.fn(() => `worldbooks/${dymodTestEntryId}.json`);
     const hostileFile = {} as { path: string; bytes: Uint8Array };
     Object.defineProperties(hostileFile, {
       path: { enumerable: true, get: pathGetter },
@@ -195,7 +195,7 @@ describe('deterministic Dymod archive builder', () => {
     expect(pathGetter).not.toHaveBeenCalled();
     expect(sign).not.toHaveBeenCalled();
 
-    const dependencyGetter = jest.fn(() => ({ 'daoyuan.core': '^5.2.0' }));
+    const dependencyGetter = vi.fn(() => ({ 'daoyuan.core': '^5.2.0' }));
     const hostileSource = { ...fixture.input.manifestPayloadSource };
     Object.defineProperty(hostileSource, 'dependencies', {
       enumerable: true,
@@ -214,7 +214,7 @@ describe('deterministic Dymod archive builder', () => {
 
   it('rejects an oversized manifest title before calling the signer', async () => {
     const fixture = createDymodTestBuild();
-    const sign = jest.fn(fixture.options.manifestSigner.sign);
+    const sign = vi.fn(fixture.options.manifestSigner.sign);
     const invalidInput = {
       ...fixture.input,
       manifestPayloadSource: {
@@ -236,7 +236,7 @@ describe('deterministic Dymod archive builder', () => {
   it('accepts a 240-byte path and rejects 241 bytes before signing', async () => {
     const acceptedFixture = createDymodTestBuild();
     const acceptedPath = `assets/${'a'.repeat(229)}.css`;
-    const acceptedSign = jest.fn(acceptedFixture.options.manifestSigner.sign);
+    const acceptedSign = vi.fn(acceptedFixture.options.manifestSigner.sign);
     await expect(buildDymodArchive({
       manifestPayloadSource: {
         ...acceptedFixture.input.manifestPayloadSource,
@@ -261,7 +261,7 @@ describe('deterministic Dymod archive builder', () => {
 
     const rejectedFixture = createDymodTestBuild();
     const rejectedPath = `assets/${'a'.repeat(230)}.css`;
-    const rejectedSign = jest.fn(rejectedFixture.options.manifestSigner.sign);
+    const rejectedSign = vi.fn(rejectedFixture.options.manifestSigner.sign);
     await expect(buildDymodArchive({
       manifestPayloadSource: {
         ...rejectedFixture.input.manifestPayloadSource,
@@ -287,7 +287,7 @@ describe('deterministic Dymod archive builder', () => {
 
   it('rejects unknown conflict targets before signing', async () => {
     const fixture = createDymodTestBuild();
-    const sign = jest.fn(fixture.options.manifestSigner.sign);
+    const sign = vi.fn(fixture.options.manifestSigner.sign);
     const unknownPublisher = `pub_v1_${'f'.repeat(32)}`;
     await expect(buildDymodArchive({
       ...fixture.input,
@@ -304,7 +304,7 @@ describe('deterministic Dymod archive builder', () => {
 
   it('resolves components present in only a subset of trusted core versions', async () => {
     const fixture = createDymodTestBuild();
-    const sign = jest.fn(fixture.options.manifestSigner.sign);
+    const sign = vi.fn(fixture.options.manifestSigner.sign);
     const cardManifests: TrustedCatalogSnapshotDataV1['cardManifests'] = [{
       coreVersion: '5.2.0',
       cardManifestHash: `sha256:${'c'.repeat(64)}`,
@@ -352,7 +352,7 @@ describe('deterministic Dymod archive builder', () => {
 
   it('treats soft-deleted dependency targets as known but unavailable', async () => {
     const fixture = createDymodTestBuild();
-    const sign = jest.fn(fixture.options.manifestSigner.sign);
+    const sign = vi.fn(fixture.options.manifestSigner.sign);
     const dependencyId = 'dlc:daoyuan.foundation' as const;
     await expect(buildDymodArchive({
       ...fixture.input,
@@ -412,7 +412,7 @@ describe('deterministic Dymod archive builder', () => {
     ];
 
     for (const fixture of cases) {
-      const sign = jest.fn(fixture.options.manifestSigner.sign);
+      const sign = vi.fn(fixture.options.manifestSigner.sign);
       await expect(buildDymodArchive(fixture.input, {
         ...fixture.options,
         manifestSigner: { keyId: fixture.options.manifestSigner.keyId, sign },
@@ -424,7 +424,7 @@ describe('deterministic Dymod archive builder', () => {
   it('fails before signing when the operation is already aborted', async () => {
     const fixture = createDymodTestBuild();
     const controller = new AbortController();
-    const sign = jest.fn(fixture.options.manifestSigner.sign);
+    const sign = vi.fn(fixture.options.manifestSigner.sign);
     controller.abort(new Error('stop'));
 
     await expect(buildDymodArchive(fixture.input, {

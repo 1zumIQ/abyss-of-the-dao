@@ -1,22 +1,23 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
 import ModalLorePage, { generateStaticParams } from './page';
 
-const notFoundMock = jest.fn(() => {
+const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
-});
+}));
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   notFound: () => notFoundMock(),
   useRouter: () => ({
-    push: jest.fn(),
-    replace: jest.fn(),
-    back: jest.fn(),
-    prefetch: jest.fn(),
+    push: vi.fn(),
+    replace: vi.fn(),
+    back: vi.fn(),
+    prefetch: vi.fn(),
   }),
-  usePathname: jest.fn(() => window.location.pathname),
+  usePathname: vi.fn(() => window.location.pathname),
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 

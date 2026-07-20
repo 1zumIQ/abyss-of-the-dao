@@ -19,8 +19,8 @@
     "test:e2e:streaming-perf": "playwright test -c playwright.streaming-perf.config.ts",
     "preview": "next start --hostname 127.0.0.1 --port 3002",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src tooling next.config.mjs --max-warnings=0",
-    "test": "NODE_OPTIONS=--experimental-vm-modules jest --config jest.config.mjs"
+    "lint": "eslint src tooling vitest.config.ts next.config.mjs --max-warnings=0",
+    "test": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
     "@daoyuan/catalog": "workspace:*",
@@ -33,22 +33,23 @@
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
-    "@jest/globals": "catalog:",
     "@next/env": "catalog:",
     "@playwright/test": "catalog:",
-    "@types/jest": "catalog:",
+    "@testing-library/react": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
     "esbuild": "catalog:",
     "eslint": "catalog:",
     "eslint-config-next": "catalog:",
-    "jest": "catalog:",
-    "jest-environment-jsdom": "catalog:",
+    "jsdom": "catalog:",
     "picocolors": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",
     "vercel": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:",
     "wrangler": "catalog:"
   }
 }

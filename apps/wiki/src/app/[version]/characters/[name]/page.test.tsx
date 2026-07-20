@@ -1,25 +1,38 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
-import { stubEnv, unstubAllEnvs } from '@daoyuan/config/testing/environment';
 import { metadata, resolveMetadataBaseUrl } from '../../../layout';
 import CharacterPage, { generateMetadata, generateStaticParams } from './page';
 
-const redirectMock = jest.fn((path: string) => {
+const redirectMock = vi.hoisted(() => vi.fn((path: string) => {
   throw new Error(`NEXT_REDIRECT:${path}`);
-});
+}));
 
-const notFoundMock = jest.fn(() => {
+const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
-});
+}));
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   redirect: (path: string) => redirectMock(path),
   notFound: () => notFoundMock(),
-  useParams: jest.fn(() => ({})),
-  useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
-  usePathname: jest.fn(() => window.location.pathname),
+  useParams: vi.fn(() => ({})),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  usePathname: vi.fn(() => window.location.pathname),
   useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+
+vi.mock('next/font/google', () => ({
+  Noto_Sans_SC: () => ({
+    className: 'font-sans',
+    style: { fontFamily: 'sans-serif' },
+    variable: '--font-sans',
+  }),
+  Noto_Serif_SC: () => ({
+    className: 'font-serif',
+    style: { fontFamily: 'serif' },
+    variable: '--font-serif',
+  }),
 }));
 
 const root = resolve(import.meta.dirname, '../../../../..');
@@ -31,7 +44,7 @@ describe('character detail route', () => {
   });
 
   afterEach(() => {
-    unstubAllEnvs();
+    vi.unstubAllEnvs();
   });
 
   it('generates static params for canonical character names only', async () => {
@@ -89,7 +102,7 @@ describe('character detail route', () => {
   });
 
   it('generates metadata for canonical character pages', async () => {
-    stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
 
     const metadata = await generateMetadata({ params: Promise.resolve({ version: 'v51', name: '林若悠' }) });
 
@@ -110,8 +123,8 @@ describe('character detail route', () => {
   });
 
   it('omits the Markdown alternate while preserving canonical HTML metadata when disabled', async () => {
-    stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
-    stubEnv('DAOYUAN_ENABLE_AGENT_FRIENDLY', 'false');
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
+    vi.stubEnv('DAOYUAN_ENABLE_AGENT_FRIENDLY', 'false');
 
     const metadata = await generateMetadata({ params: Promise.resolve({ version: 'v51', name: '林若悠' }) });
 
@@ -121,7 +134,7 @@ describe('character detail route', () => {
   });
 
   it('canonicalizes alias metadata URLs without exposing alias paths', async () => {
-    stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
 
     const metadata = await generateMetadata({ params: Promise.resolve({ version: 'v51', name: '玉灵宫圣女' }) });
 
@@ -151,49 +164,49 @@ describe('character detail route', () => {
   });
 
   it('falls back to the stable production origin for metadata', () => {
-    stubEnv('NEXT_PUBLIC_SITE_URL', '');
-    stubEnv('VERCEL_ENV', '');
-    stubEnv('VERCEL_PROJECT_PRODUCTION_URL', '');
-    stubEnv('VERCEL_BRANCH_URL', '');
-    stubEnv('VERCEL_URL', '');
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
+    vi.stubEnv('VERCEL_ENV', '');
+    vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', '');
+    vi.stubEnv('VERCEL_BRANCH_URL', '');
+    vi.stubEnv('VERCEL_URL', '');
 
     expect(resolveMetadataBaseUrl()).toEqual(new URL('https://daoyuan.vercel.app'));
   });
 
   it('uses an explicit public site URL for metadata', () => {
-    stubEnv('NEXT_PUBLIC_SITE_URL', 'https://dao.example.com');
-    stubEnv('VERCEL_ENV', 'preview');
-    stubEnv('VERCEL_BRANCH_URL', 'branch.example.vercel.app');
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://dao.example.com');
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.stubEnv('VERCEL_BRANCH_URL', 'branch.example.vercel.app');
 
     expect(resolveMetadataBaseUrl()).toEqual(new URL('https://dao.example.com'));
   });
 
   it('prefers branch preview URLs for metadata in preview deployments', () => {
-    stubEnv('NEXT_PUBLIC_SITE_URL', '');
-    stubEnv('VERCEL_ENV', 'preview');
-    stubEnv('VERCEL_PROJECT_PRODUCTION_URL', 'production.example.com');
-    stubEnv('VERCEL_BRANCH_URL', 'branch.example.vercel.app');
-    stubEnv('VERCEL_URL', 'deployment.example.vercel.app');
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', 'production.example.com');
+    vi.stubEnv('VERCEL_BRANCH_URL', 'branch.example.vercel.app');
+    vi.stubEnv('VERCEL_URL', 'deployment.example.vercel.app');
 
     expect(resolveMetadataBaseUrl()).toEqual(new URL('https://branch.example.vercel.app'));
   });
 
   it('falls back to deployment URLs for preview metadata', () => {
-    stubEnv('NEXT_PUBLIC_SITE_URL', '');
-    stubEnv('VERCEL_ENV', 'preview');
-    stubEnv('VERCEL_PROJECT_PRODUCTION_URL', 'production.example.com');
-    stubEnv('VERCEL_BRANCH_URL', '');
-    stubEnv('VERCEL_URL', 'deployment.example.vercel.app');
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', 'production.example.com');
+    vi.stubEnv('VERCEL_BRANCH_URL', '');
+    vi.stubEnv('VERCEL_URL', 'deployment.example.vercel.app');
 
     expect(resolveMetadataBaseUrl()).toEqual(new URL('https://deployment.example.vercel.app'));
   });
 
   it('prefers production URLs for metadata in production deployments', () => {
-    stubEnv('NEXT_PUBLIC_SITE_URL', '');
-    stubEnv('VERCEL_ENV', 'production');
-    stubEnv('VERCEL_PROJECT_PRODUCTION_URL', 'production.example.com');
-    stubEnv('VERCEL_BRANCH_URL', 'branch.example.vercel.app');
-    stubEnv('VERCEL_URL', 'deployment.example.vercel.app');
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
+    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', 'production.example.com');
+    vi.stubEnv('VERCEL_BRANCH_URL', 'branch.example.vercel.app');
+    vi.stubEnv('VERCEL_URL', 'deployment.example.vercel.app');
 
     expect(resolveMetadataBaseUrl()).toEqual(new URL('https://production.example.com'));
   });

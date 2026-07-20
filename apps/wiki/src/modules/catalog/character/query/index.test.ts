@@ -1,4 +1,4 @@
-import { stubGlobal, unstubAllGlobals } from '@daoyuan/config/testing/environment';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 import {
   findDatasetCharacterByName,
@@ -15,14 +15,14 @@ import {
 
 describe('character query', () => {
   afterEach(() => {
-    unstubAllGlobals();
+    vi.unstubAllGlobals();
   });
 
   it('loads a full version dataset from generated modules without self-fetching public data', async () => {
-    const fetchMock = jest.fn(async () => {
+    const fetchMock = vi.fn(async () => {
       throw new Error('character query must not fetch public data');
     });
-    stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('fetch', fetchMock);
 
     const dataset = await getVersionDataset('v51');
 

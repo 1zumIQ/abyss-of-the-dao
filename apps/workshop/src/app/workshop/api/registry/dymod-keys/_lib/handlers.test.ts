@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   readDymodPublicKeyRegistryDocument,
@@ -107,7 +107,7 @@ describe('Workshop public .dymod key registry HTTP handlers', () => {
   ])('returns an empty 304 for %s', async (_label, validator) => {
     const configuredEnvironment = environment();
     const expected = readDymodPublicKeyRegistryDocument(configuredEnvironment);
-    const publishedSigningKeyIdReader = jest.fn(
+    const publishedSigningKeyIdReader = vi.fn(
       async (_trustDomain: string) => ['preview-rfc8032-v1'] as const,
     );
     const handlers = createWorkshopDymodKeyRegistryHttpHandlers({
@@ -148,10 +148,10 @@ describe('Workshop public .dymod key registry HTTP handlers', () => {
   });
 
   it('returns 404 before resolving any key configuration when the zone is disabled', async () => {
-    const readRegistry = jest.fn(() => {
+    const readRegistry = vi.fn(() => {
       throw new Error('public key configuration must not be read');
     });
-    const publishedSigningKeyIdReader = jest.fn(async () => {
+    const publishedSigningKeyIdReader = vi.fn(async () => {
       throw new Error('database must not be read');
     });
     const handlers = createWorkshopDymodKeyRegistryHttpHandlers({
@@ -225,10 +225,10 @@ describe('Workshop public .dymod key registry HTTP handlers', () => {
   });
 
   it('serves a cacheable credential-free CORS preflight without reading key configuration or published releases', () => {
-    const readRegistry = jest.fn(() => {
+    const readRegistry = vi.fn(() => {
       throw new Error('preflight must not read public key configuration');
     });
-    const publishedSigningKeyIdReader = jest.fn(async () => {
+    const publishedSigningKeyIdReader = vi.fn(async () => {
       throw new Error('preflight must not initialize the database');
     });
     const handlers = createWorkshopDymodKeyRegistryHttpHandlers({
@@ -251,10 +251,10 @@ describe('Workshop public .dymod key registry HTTP handlers', () => {
   });
 
   it('rejects query-shaped cache variants without reading the registry', async () => {
-    const readRegistry = jest.fn(() => readDymodPublicKeyRegistryDocument(
+    const readRegistry = vi.fn(() => readDymodPublicKeyRegistryDocument(
       environment(),
     ));
-    const publishedSigningKeyIdReader = jest.fn(readCurrentPublishedKeyIds);
+    const publishedSigningKeyIdReader = vi.fn(readCurrentPublishedKeyIds);
     const handlers = createWorkshopDymodKeyRegistryHttpHandlers({
       environment: environment(),
       publishedSigningKeyIdReader,
@@ -291,7 +291,7 @@ describe('Workshop public .dymod key registry HTTP handlers', () => {
           },
         }),
     });
-    const publishedSigningKeyIdReader = jest.fn(async (_trustDomain: string) => [
+    const publishedSigningKeyIdReader = vi.fn(async (_trustDomain: string) => [
       'preview-historical-v1',
       'preview-rfc8032-v1',
     ]);

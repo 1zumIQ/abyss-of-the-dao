@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
@@ -19,10 +20,10 @@ import {
   readModalNavigationState,
 } from './modal-history';
 
-const backMock = jest.fn();
-const replaceMock = jest.fn();
-const pushMock = jest.fn();
-const prefetchMock = jest.fn();
+const backMock = vi.hoisted(() => vi.fn());
+const replaceMock = vi.hoisted(() => vi.fn());
+const pushMock = vi.hoisted(() => vi.fn());
+const prefetchMock = vi.hoisted(() => vi.fn());
 const MODAL_NAVIGATION_DEPTH_STORAGE_KEY = 'daoyuan_modal_navigation_depth';
 const MODAL_NAVIGATION_SESSION_STORAGE_KEY = 'daoyuan_modal_navigation_session';
 const MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY = 'daoyuan_modal_navigation_pending_path';
@@ -47,7 +48,7 @@ function readStoredScalar(key: string): string | null {
   return raw;
 }
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   useRouter: () => ({ back: backMock, replace: replaceMock, push: pushMock, prefetch: prefetchMock }),
 }));
 
@@ -458,7 +459,7 @@ describe('useModalRouteSession', () => {
   });
 
   it('closes linked depth by jumping back over the modal stack', async () => {
-    const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
+    const goSpy = vi.spyOn(window.history, 'go').mockImplementation(() => {});
     const restoreHistoryLength = mockHistoryLength(4);
     window.history.replaceState({}, '', currentQiaoPath());
     setModalNavigationSession(1, currentQiaoPath());
@@ -549,8 +550,8 @@ describe('useModalRouteSession', () => {
   });
 
   it('runs replace callbacks around transition-based replace navigation', () => {
-    const onBeforeReplace = jest.fn();
-    const onTransitionReplace = jest.fn();
+    const onBeforeReplace = vi.fn();
+    const onTransitionReplace = vi.fn();
     renderSessionProbe({ onBeforeReplace, onTransitionReplace });
 
     fireEvent.click(screen.getByRole('button', { name: 'transition replace qiao' }));
@@ -561,7 +562,7 @@ describe('useModalRouteSession', () => {
   });
 
   it('uses routeAdapter hrefs for linked modal pushes', () => {
-    const onClose = jest.fn();
+    const onClose = vi.fn();
     renderSessionProbe({
       routeAdapter: {
         resolveHref: (path) => `/embed${path}` as import('next').Route,
@@ -575,7 +576,7 @@ describe('useModalRouteSession', () => {
   });
 
   it('delegates close to routeAdapter without navigating the iframe away', () => {
-    const onClose = jest.fn();
+    const onClose = vi.fn();
     renderSessionProbe({
       routeAdapter: {
         resolveHref: (path) => `/embed${path}` as import('next').Route,
@@ -591,7 +592,7 @@ describe('useModalRouteSession', () => {
   });
 
   it('delegates routeAdapter close even while internal modal navigation is pending', () => {
-    const onClose = jest.fn();
+    const onClose = vi.fn();
     renderSessionProbe({
       routeAdapter: {
         resolveHref: (path) => `/embed${path}` as import('next').Route,
@@ -610,14 +611,14 @@ describe('useModalRouteSession', () => {
 
   it('does not rewrite iframe history to the canonical display path in routeAdapter mode', () => {
     const restoreAnimationFrame = mockImmediateAnimationFrame();
-    const replaceStateSpy = jest.spyOn(window.history, 'replaceState');
+    const replaceStateSpy = vi.spyOn(window.history, 'replaceState');
     window.history.replaceState({}, '', `/embed${currentLinPath()}`);
 
     try {
       renderSessionProbe({
         routeAdapter: {
           resolveHref: (path) => `/embed${path}` as import('next').Route,
-          onClose: jest.fn(),
+          onClose: vi.fn(),
         },
       });
 

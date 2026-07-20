@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import {
   APPLAUSE_SCHEMA_VERSION,
   type ApplauseErrorResponse,

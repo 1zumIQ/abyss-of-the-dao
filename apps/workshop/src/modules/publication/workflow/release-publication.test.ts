@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   publicationWorkflowArtifactStepOutputCodec,
@@ -50,30 +50,39 @@ const completedOutcomes = Object.freeze({
   }),
 });
 
-const mockRegisterStep = jest.fn(
-  async (..._arguments: unknown[]): Promise<unknown> => undefined,
-);
-const mockPlanStep = jest.fn(
-  async (..._arguments: unknown[]): Promise<unknown> => undefined,
-);
-const mockAssetsStep = jest.fn(
-  async (..._arguments: unknown[]): Promise<unknown> => undefined,
-);
-const mockArtifactStep = jest.fn(
-  async (..._arguments: unknown[]): Promise<unknown> => undefined,
-);
-const mockFinalizeStep = jest.fn(
-  async (..._arguments: unknown[]): Promise<unknown> => undefined,
-);
-const mockRecordFailureStep = jest.fn(
-  async (..._arguments: unknown[]): Promise<unknown> => undefined,
-);
+const {
+  mockArtifactStep,
+  mockAssetsStep,
+  mockFinalizeStep,
+  mockPlanStep,
+  mockRecordFailureStep,
+  mockRegisterStep,
+} = vi.hoisted(() => ({
+  mockRegisterStep: vi.fn(
+    async (..._arguments: unknown[]): Promise<unknown> => undefined,
+  ),
+  mockPlanStep: vi.fn(
+    async (..._arguments: unknown[]): Promise<unknown> => undefined,
+  ),
+  mockAssetsStep: vi.fn(
+    async (..._arguments: unknown[]): Promise<unknown> => undefined,
+  ),
+  mockArtifactStep: vi.fn(
+    async (..._arguments: unknown[]): Promise<unknown> => undefined,
+  ),
+  mockFinalizeStep: vi.fn(
+    async (..._arguments: unknown[]): Promise<unknown> => undefined,
+  ),
+  mockRecordFailureStep: vi.fn(
+    async (..._arguments: unknown[]): Promise<unknown> => undefined,
+  ),
+}));
 
-jest.mock('workflow', () => ({
+vi.mock('workflow', () => ({
   FatalError: class FatalError extends Error {},
 }));
 
-jest.mock('./steps', () => ({
+vi.mock('./steps', () => ({
   registerPublicationAttemptStep: mockRegisterStep,
   planPublicationObjectsStep: mockPlanStep,
   publishPublicationAssetsStep: mockAssetsStep,

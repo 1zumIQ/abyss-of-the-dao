@@ -1,10 +1,11 @@
+import { describe, expect, test, vi } from 'vitest';
 import { getOrCreateDocumentShuffleSeed } from './document-shuffle-seed';
 
 describe('getOrCreateDocumentShuffleSeed', () => {
   test('keeps one seed for the lifetime of the same document scope', () => {
     const documentScope = {};
-    const firstSeedFactory = jest.fn(() => 42);
-    const laterSeedFactory = jest.fn(() => 99);
+    const firstSeedFactory = vi.fn(() => 42);
+    const laterSeedFactory = vi.fn(() => 99);
 
     expect(getOrCreateDocumentShuffleSeed(documentScope, firstSeedFactory)).toBe(42);
     expect(getOrCreateDocumentShuffleSeed(documentScope, laterSeedFactory)).toBe(42);

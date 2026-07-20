@@ -1,3 +1,5 @@
+import { describe, expect, it } from 'vitest';
+
 import {
   CARD_MANIFEST_PRESENTATION_SCHEMA_VERSION,
   CARD_MANIFEST_SAFE_PREVIEW_LENGTH,

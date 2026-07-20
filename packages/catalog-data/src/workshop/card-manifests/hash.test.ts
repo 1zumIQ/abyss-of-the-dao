@@ -1,3 +1,5 @@
+import { describe, expect, it } from 'vitest';
+
 import { cardManifestCodec } from './contracts';
 import {
   canonicalizeCardManifest,

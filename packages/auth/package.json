@@ -11,8 +11,8 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
-    "lint": "eslint src --max-warnings=0",
-    "test": "NODE_OPTIONS=--experimental-vm-modules jest --config jest.config.mjs"
+    "lint": "eslint src vitest.config.ts --max-warnings=0",
+    "test": "vitest run"
   },
   "dependencies": {
     "@daoyuan/schema": "workspace:*",
@@ -23,12 +23,9 @@
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
-    "@jest/globals": "catalog:",
-    "@types/jest": "catalog:",
     "@types/node": "catalog:",
     "eslint": "catalog:",
-    "jest": "catalog:",
-    "next": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

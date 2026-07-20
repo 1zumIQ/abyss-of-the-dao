@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 import {
   IMAGE_ASSET_MANIFEST_SCHEMA_VERSION,
   buildImageAssetKey,
@@ -294,7 +294,7 @@ describe('incremental R2 image sync', () => {
       fetchImage: async () => source,
       uploadObject: async () => undefined,
     });
-    const uploadObject = jest.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    const uploadObject = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
 
     const next = await syncImageAssets({
       entries: [{ version: 'v51', name: '林若悠', portraitVariant: 'male', sourceUrl: 'https://example.test/lin.png' }],
@@ -439,8 +439,8 @@ describe('incremental R2 image sync', () => {
       },
     };
     const stagedVersion = 'v999' as ConcreteVersionKey;
-    const fetchImage = jest.fn<() => Promise<Buffer>>().mockResolvedValue(source);
-    const uploadObject = jest.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    const fetchImage = vi.fn<() => Promise<Buffer>>().mockResolvedValue(source);
+    const uploadObject = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
 
     const next = await syncImageAssets({
       entries: [{ version: stagedVersion, name: 'C', portraitVariant: 'male', sourceUrl }],

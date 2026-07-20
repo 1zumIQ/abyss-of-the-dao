@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
 import { WorkshopValidationError } from '@/modules/validation/domain';
@@ -129,7 +129,7 @@ function submittedVersion(
 describe('Workshop validation service execution fences', () => {
   it('unwraps claim failures inside the transaction callback', async () => {
     let transactionObservedThrow = false;
-    const evaluate = jest.fn(() => []);
+    const evaluate = vi.fn(() => []);
     const persistence = persistenceMock({
       claimRun: async () => ({
         ok: false,
@@ -172,13 +172,13 @@ describe('Workshop validation service execution fences', () => {
 
   it('finalizes a claimed run before consulting a failing current catalog', async () => {
     let finalized = false;
-    const renewRunClaim = jest.fn<
+    const renewRunClaim = vi.fn<
       WorkshopValidationPersistence<null>['renewRunClaim']
     >(async (_transaction, claim) => ({
       ok: true as const,
       value: claim,
     }));
-    const finalizeRun = jest.fn<
+    const finalizeRun = vi.fn<
       WorkshopValidationPersistence<null>['finalizeRun']
     >(async (_transaction, record) => {
       finalized = true;
@@ -232,7 +232,7 @@ describe('Workshop validation service execution fences', () => {
   });
 
   it('never executes a new registry against a claimed legacy ruleset tuple', async () => {
-    const evaluate = jest.fn(() => []);
+    const evaluate = vi.fn(() => []);
     const registry = createValidationRulesetRegistry({
       rulesetVersion: 'current-v2',
       rules: [{
@@ -246,13 +246,13 @@ describe('Workshop validation service execution fences', () => {
         }),
       }],
     });
-    const finalizeRun = jest.fn<
+    const finalizeRun = vi.fn<
       WorkshopValidationPersistence<null>['finalizeRun']
     >(async (_transaction, record) => ({
       ok: true as const,
       value: persistedRun(record.report),
     }));
-    const renewRunClaim = jest.fn<
+    const renewRunClaim = vi.fn<
       WorkshopValidationPersistence<null>['renewRunClaim']
     >();
     const persistence = persistenceMock({
@@ -325,7 +325,7 @@ describe('Workshop validation service submission evidence', () => {
   it('returns a newly persisted submission with its canonical passing report', async () => {
     const report = passingReport();
     const submission = submittedVersion();
-    const promoteSubmission = jest.fn<
+    const promoteSubmission = vi.fn<
       WorkshopValidationPersistence<null>['promoteSubmission']
     >(async () => ({ ok: true, value: submission }));
     const persistence = persistenceMock({
@@ -371,7 +371,7 @@ describe('Workshop validation service submission evidence', () => {
   it('reads the immutable bound run when replaying an existing submission', async () => {
     const report = passingReport();
     const submission = { ...submittedVersion(), changed: false };
-    const readRun = jest.fn<WorkshopValidationPersistence<null>['readRun']>(
+    const readRun = vi.fn<WorkshopValidationPersistence<null>['readRun']>(
       async () => ({ ok: true, value: persistedRun(report) }),
     );
     const persistence = persistenceMock({

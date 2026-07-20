@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   WorkshopRegistryError,
@@ -208,7 +208,7 @@ const publisherParams = Promise.resolve({ publisherId });
 
 describe('Workshop Registry HTTP handlers', () => {
   it('fails closed before parsing input or resolving services unless the zone is exact true', async () => {
-    const getRequestService = jest.fn<() => WorkshopRegistryRouteService>();
+    const getRequestService = vi.fn<() => WorkshopRegistryRouteService>();
     const handlers = createWorkshopRegistryHttpHandlers({
       environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
       getRequestService,
@@ -228,7 +228,7 @@ describe('Workshop Registry HTTP handlers', () => {
   });
 
   it('returns normalized V1 package lists with no-store and stripped fields', async () => {
-    const listPackages = jest.fn<WorkshopRegistryRouteService['listPackages']>(
+    const listPackages = vi.fn<WorkshopRegistryRouteService['listPackages']>(
       async () => ({
         ...listData(),
         internalCount: 1,
@@ -262,7 +262,7 @@ describe('Workshop Registry HTTP handlers', () => {
   });
 
   it('serves latest, history, exact, publisher, publisher packages, and targets', async () => {
-    const listTargets = jest.fn<WorkshopRegistryRouteService['listTargets']>(
+    const listTargets = vi.fn<WorkshopRegistryRouteService['listTargets']>(
       async () => ({
         targets: [{
           kind: 'component',
@@ -358,7 +358,7 @@ describe('Workshop Registry HTTP handlers', () => {
 
   it('serves a legal 2 MiB README as raw Markdown without constructing JSON or HTML', async () => {
     const readme = '界'.repeat(Math.floor((2 * 1024 * 1024) / 3));
-    const getReleaseReadmeSource = jest.fn<
+    const getReleaseReadmeSource = vi.fn<
       WorkshopRegistryRouteService['getReleaseReadmeSource']
     >(async () => ({ packageId, version, readme }));
     const handlers = createWorkshopRegistryHttpHandlers({
@@ -385,7 +385,7 @@ describe('Workshop Registry HTTP handlers', () => {
   });
 
   it('rejects malformed params and strict query violations before resolving services', async () => {
-    const getRequestService = jest.fn(() => serviceWith());
+    const getRequestService = vi.fn(() => serviceWith());
     const handlers = createWorkshopRegistryHttpHandlers({
       environment,
       getRequestService,
@@ -478,7 +478,7 @@ describe('Workshop Registry HTTP handlers', () => {
   ] as const)(
     'projects HEAD for an %s through the same visibility path',
     async (_label, notFoundReason, expectedStatus) => {
-      const getLatestPackage = jest.fn<
+      const getLatestPackage = vi.fn<
         WorkshopRegistryRouteService['getLatestPackage']
       >(async () => {
         if (notFoundReason !== null) {
@@ -518,7 +518,7 @@ describe('Workshop Registry HTTP handlers', () => {
   it.each(['GET', 'HEAD'] as const)(
     'redirects %s artifact requests with explicit target metadata',
     async (method) => {
-      const getArtifactRedirect = jest.fn<
+      const getArtifactRedirect = vi.fn<
         WorkshopRegistryRouteService['getArtifactRedirect']
       >(async () => ({
         packageId,
@@ -561,7 +561,7 @@ describe('Workshop Registry HTTP handlers', () => {
   );
 
   it('never redirects soft-deleted, mismatched, or corrupt artifacts', async () => {
-    const getArtifactRedirect = jest.fn<
+    const getArtifactRedirect = vi.fn<
       WorkshopRegistryRouteService['getArtifactRedirect']
     >(async () => {
       throw new WorkshopRegistryError('PACKAGE_NOT_FOUND', 'soft deleted');

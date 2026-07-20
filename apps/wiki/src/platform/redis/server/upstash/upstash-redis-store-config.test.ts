@@ -1,15 +1,16 @@
 /**
- * @jest-environment node
+ * @vitest-environment node
  */
 
-jest.mock('@upstash/redis', () => ({
-  Redis: jest.fn(),
+import { describe, expect, it, vi } from 'vitest';
+vi.mock('@upstash/redis', () => ({
+  Redis: vi.fn(),
 }));
 
 import { Redis } from '@upstash/redis';
 import { createUpstashRedisStore } from './upstash-redis-store';
 
-const MockedRedis = jest.mocked(Redis);
+const MockedRedis = vi.mocked(Redis);
 
 describe('createUpstashRedisStore transport config', () => {
   it('preserves provider defaults when no policy overrides are supplied', () => {

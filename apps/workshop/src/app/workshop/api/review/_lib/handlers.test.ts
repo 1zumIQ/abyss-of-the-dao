@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import { WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES } from '@/modules/assets/domain';
 import { WorkshopIdentityError } from '@/modules/identity/domain';
@@ -214,7 +214,7 @@ function expectPrivateResponse(response: Response): void {
 
 describe('Workshop review HTTP handlers', () => {
   it('fails closed before observing params, bodies, or lazy services', async () => {
-    const getRequestService = jest.fn<() => WorkshopReviewRouteService>();
+    const getRequestService = vi.fn<() => WorkshopReviewRouteService>();
     const handlers = createWorkshopReviewHttpHandlers({
       getRequestService,
       environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
@@ -235,7 +235,7 @@ describe('Workshop review HTTP handlers', () => {
   });
 
   it('checks mutation configuration before params, bodies, or lazy services', async () => {
-    const getRequestService = jest.fn<() => WorkshopReviewRouteService>();
+    const getRequestService = vi.fn<() => WorkshopReviewRouteService>();
     const handlers = createWorkshopReviewHttpHandlers({
       getRequestService,
       environment: {
@@ -264,7 +264,7 @@ describe('Workshop review HTTP handlers', () => {
     ['cross-origin Origin', { Origin: 'https://other.example' }],
     ['cross-site fetch metadata', { 'Sec-Fetch-Site': 'cross-site' }],
   ])('rejects %s before mutation params and body parsing', async (_label, headers) => {
-    const getRequestService = jest.fn<() => WorkshopReviewRouteService>();
+    const getRequestService = vi.fn<() => WorkshopReviewRouteService>();
     const handlers = createWorkshopReviewHttpHandlers({ getRequestService, environment });
     const rejectedParams = Promise.reject(new Error('must not be observed'));
     const bodyRequest = jsonRequest(claimPath, {
@@ -282,7 +282,7 @@ describe('Workshop review HTTP handlers', () => {
   });
 
   it('lists a strict keyset page and passes an opaque cursor to the service', async () => {
-    const listQueue = jest.fn<WorkshopReviewRouteService['listQueue']>(async () => queue);
+    const listQueue = vi.fn<WorkshopReviewRouteService['listQueue']>(async () => queue);
     const handlers = createWorkshopReviewHttpHandlers({
       getRequestService: () => serviceWith({ listQueue }),
       environment,
@@ -315,7 +315,7 @@ describe('Workshop review HTTP handlers', () => {
     '?limit=0',
     '?cursor=not+base64url',
   ])('rejects an invalid queue query without resolving services: %s', async (query) => {
-    const getRequestService = jest.fn<() => WorkshopReviewRouteService>();
+    const getRequestService = vi.fn<() => WorkshopReviewRouteService>();
     const handlers = createWorkshopReviewHttpHandlers({ getRequestService, environment });
 
     const response = await handlers.listQueue(request(`${queuePath}${query}`));
@@ -325,7 +325,7 @@ describe('Workshop review HTTP handlers', () => {
   });
 
   it('awaits and validates detail params before authenticating in the service', async () => {
-    const getSubmission = jest.fn<WorkshopReviewRouteService['getSubmission']>(async (
+    const getSubmission = vi.fn<WorkshopReviewRouteService['getSubmission']>(async (
       _request,
       command,
     ) => {
@@ -353,7 +353,7 @@ describe('Workshop review HTTP handlers', () => {
   });
 
   it('treats malformed or rejected params and detail query keys as safe request errors', async () => {
-    const getRequestService = jest.fn<() => WorkshopReviewRouteService>();
+    const getRequestService = vi.fn<() => WorkshopReviewRouteService>();
     const handlers = createWorkshopReviewHttpHandlers({ getRequestService, environment });
 
     const malformed = await handlers.getSubmission(
@@ -383,13 +383,13 @@ describe('Workshop review HTTP handlers', () => {
       content: { text: '<script>&'.repeat(100_000) },
     };
     const style = `/* ${'<>&'.repeat(170_000)} */`;
-    const getSubmissionReadme = jest.fn<
+    const getSubmissionReadme = vi.fn<
       WorkshopReviewRouteService['getSubmissionReadme']
     >(async () => readme);
-    const getSubmissionEntry = jest.fn<
+    const getSubmissionEntry = vi.fn<
       WorkshopReviewRouteService['getSubmissionEntry']
     >(async () => entry);
-    const getSubmissionStyle = jest.fn<
+    const getSubmissionStyle = vi.fn<
       WorkshopReviewRouteService['getSubmissionStyle']
     >(async () => style);
     const handlers = createWorkshopReviewHttpHandlers({
@@ -467,7 +467,7 @@ describe('Workshop review HTTP handlers', () => {
   });
 
   it.each([true, false])('returns claim acquisition %s with create/replay status', async (changed) => {
-    const acquireClaim = jest.fn<WorkshopReviewRouteService['acquireClaim']>(async () => ({
+    const acquireClaim = vi.fn<WorkshopReviewRouteService['acquireClaim']>(async () => ({
       value: { submissionId: ids.submissionId, advisoryClaim: claim },
       changed,
     }));
@@ -500,7 +500,7 @@ describe('Workshop review HTTP handlers', () => {
   });
 
   it('releases the exact advisory claim with a bounded versioned DELETE body', async () => {
-    const releaseClaim = jest.fn<WorkshopReviewRouteService['releaseClaim']>(async () => ({
+    const releaseClaim = vi.fn<WorkshopReviewRouteService['releaseClaim']>(async () => ({
       value: { submissionId: ids.submissionId, advisoryClaim: unclaimed },
       changed: true,
     }));
@@ -527,7 +527,7 @@ describe('Workshop review HTTP handlers', () => {
   });
 
   it('rejects a forged release token and preserves a stale-token CAS conflict', async () => {
-    const releaseClaim = jest.fn<WorkshopReviewRouteService['releaseClaim']>(async () => {
+    const releaseClaim = vi.fn<WorkshopReviewRouteService['releaseClaim']>(async () => {
       throw new WorkshopReviewError(
         'REVIEW_CLAIM_CONFLICT',
         'private current claim generation',
@@ -567,7 +567,7 @@ describe('Workshop review HTTP handlers', () => {
   });
 
   it('rejects mutation queries, path/body mismatches, media types, encodings, and size', async () => {
-    const getRequestService = jest.fn<() => WorkshopReviewRouteService>();
+    const getRequestService = vi.fn<() => WorkshopReviewRouteService>();
     const handlers = createWorkshopReviewHttpHandlers({ getRequestService, environment });
     const command = {
       schemaVersion: 1 as const,
@@ -613,7 +613,7 @@ describe('Workshop review HTTP handlers', () => {
   });
 
   it.each([true, false])('returns an immutable decision with create/replay status', async (changed) => {
-    const decide = jest.fn<WorkshopReviewRouteService['decide']>(async () => ({
+    const decide = vi.fn<WorkshopReviewRouteService['decide']>(async () => ({
       value: decision,
       changed,
     }));
@@ -643,7 +643,7 @@ describe('Workshop review HTTP handlers', () => {
   });
 
   it('normalizes additive decision fields within the selected rejection branch', async () => {
-    const decide = jest.fn<WorkshopReviewRouteService['decide']>(async () => ({
+    const decide = vi.fn<WorkshopReviewRouteService['decide']>(async () => ({
       value: {
         reviewer: { role: 'moderator' as const, label: '审核员' as const },
         decidedAt: '2026-07-19T00:10:00.000Z',
@@ -685,7 +685,7 @@ describe('Workshop review HTTP handlers', () => {
   });
 
   it('serves the same strict diff projection to an authorized author or reviewer', async () => {
-    const getDiff = jest.fn<WorkshopReviewRouteService['getDiff']>(async () => diff);
+    const getDiff = vi.fn<WorkshopReviewRouteService['getDiff']>(async () => diff);
     const handlers = createWorkshopReviewHttpHandlers({
       getRequestService: () => serviceWith({ getDiff }),
       environment,
@@ -705,7 +705,7 @@ describe('Workshop review HTTP handlers', () => {
 
   it('returns an owner-safe rejection projection including an empty-feedback reason', async () => {
     const safeRejection = projectAuthorSubmissionRejectionTransport(rejection);
-    const getRejection = jest.fn<WorkshopReviewRouteService['getRejection']>(
+    const getRejection = vi.fn<WorkshopReviewRouteService['getRejection']>(
       async () => safeRejection,
     );
     const handlers = createWorkshopReviewHttpHandlers({
@@ -747,7 +747,7 @@ describe('Workshop review HTTP handlers', () => {
       feedback: [],
       createdAt: '2026-07-19T00:15:00.000Z',
     };
-    const createRejectedRevision = jest.fn<
+    const createRejectedRevision = vi.fn<
       WorkshopReviewRouteService['createRejectedRevision']
     >(async () => ({
       value: projectAuthorRejectedRevisionTransport(revision),
@@ -794,7 +794,7 @@ describe('Workshop review HTTP handlers', () => {
         remaining -= size;
       },
     }, { highWaterMark: 0 });
-    const getAssetPreview = jest.fn<WorkshopReviewRouteService['getAssetPreview']>(
+    const getAssetPreview = vi.fn<WorkshopReviewRouteService['getAssetPreview']>(
       async () => ({
         stream,
         metadata: {
@@ -845,7 +845,7 @@ describe('Workshop review HTTP handlers', () => {
         canceled = true;
       },
     }, { highWaterMark: 0 });
-    const getAssetPreview = jest.fn<WorkshopReviewRouteService['getAssetPreview']>(
+    const getAssetPreview = vi.fn<WorkshopReviewRouteService['getAssetPreview']>(
       async () => ({
         stream,
         metadata: {
@@ -885,7 +885,7 @@ describe('Workshop review HTTP handlers', () => {
     ['REVIEW_DATA_INTEGRITY_FAILED', 503],
     ['REVIEW_INFRASTRUCTURE_FAILED', 503],
   ] as const)('maps %s to %s without leaking service details', async (code, status) => {
-    const getDiff = jest.fn<WorkshopReviewRouteService['getDiff']>(async () => {
+    const getDiff = vi.fn<WorkshopReviewRouteService['getDiff']>(async () => {
       throw new WorkshopReviewError(code, 'secret SQL /private/blob/path');
     });
     const handlers = createWorkshopReviewHttpHandlers({
@@ -933,7 +933,7 @@ describe('Workshop review HTTP handlers', () => {
   });
 
   it('validates transport-only idempotency metadata before choosing a status', async () => {
-    const acquireClaim = jest.fn<WorkshopReviewRouteService['acquireClaim']>(async () => ({
+    const acquireClaim = vi.fn<WorkshopReviewRouteService['acquireClaim']>(async () => ({
       value: { submissionId: ids.submissionId, advisoryClaim: claim },
       changed: 'yes',
     } as never));

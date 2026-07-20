@@ -6,7 +6,7 @@ import type { VerifiedAuthSession } from '@daoyuan/auth/contracts';
 import {
   readAuthSessionRuntimeConfig,
 } from '@daoyuan/auth/session/config';
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
@@ -69,7 +69,7 @@ async function tokenFor(environmentValues: Readonly<Record<string, string>>) {
 }
 
 function createFakeService() {
-  const readActor = jest.fn(async (
+  const readActor = vi.fn(async (
     _session: VerifiedAuthSession,
     _config: WorkshopIdentityKeyConfig,
   ) => actor);
@@ -161,7 +161,7 @@ describe('Workshop request identity composition', () => {
       headers: { Cookie: `daoyuan-embed-session-development=${token}` },
     });
     const fake = createFakeService();
-    const callback = jest.fn(async () => 'must-not-run');
+    const callback = vi.fn(async () => 'must-not-run');
     const requestIdentity = createWorkshopRequestIdentity(fake.service);
 
     await expect(requestIdentity.withExistingActor(request, callback, {

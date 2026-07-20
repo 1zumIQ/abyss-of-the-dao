@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
@@ -9,21 +10,23 @@ import { ToastProvider } from '@/shared/ui';
 import ShareIdPage, { dynamic, generateMetadata, revalidate } from './page';
 import type { ReadyShareLanding, ShareLandingResult } from '@/modules/catalog/sharing/server';
 
-const mockResolveCachedShortShareLanding = jest.fn();
-const pushMock = jest.fn();
-const notFoundMock = jest.fn(() => {
+const mockResolveCachedShortShareLanding = vi.hoisted(() => vi.fn());
+const pushMock = vi.hoisted(() => vi.fn());
+const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
-});
+}));
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   notFound: () => notFoundMock(),
-  useRouter: () => ({ push: pushMock, replace: jest.fn(), back: jest.fn() }),
-  usePathname: jest.fn(() => window.location.pathname),
+  useRouter: () => ({ push: pushMock, replace: vi.fn(), back: vi.fn() }),
+  usePathname: vi.fn(() => window.location.pathname),
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
-jest.mock('@/modules/catalog/sharing/server', () => {
-  const actual = jest.requireActual('@/modules/catalog/sharing/server');
+vi.mock('@/modules/catalog/sharing/server', async () => {
+  const actual = await vi.importActual<typeof import('@/modules/catalog/sharing/server')>(
+    '@/modules/catalog/sharing/server',
+  );
   return {
     ...actual,
     resolveCachedShortShareLanding: (...args: unknown[]) => mockResolveCachedShortShareLanding(...args),
@@ -37,7 +40,7 @@ function renderSharePage(node: React.ReactNode) {
         <UserPreferencesProvider initialVersion="v51">
           <ModalInteractionProvider>
             <GalleryClientProvider dependencies={{
-              openSettings: jest.fn(),
+              openSettings: vi.fn(),
               consumePendingModalTarget: () => undefined,
               resolveFortuneIndexPath: fortuneIndexPath,
               resolveLoreIndexPath: loreIndexPath,

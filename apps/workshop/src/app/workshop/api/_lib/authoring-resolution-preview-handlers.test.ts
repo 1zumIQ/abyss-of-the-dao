@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   WorkshopDraftResolutionPreviewError,
@@ -43,7 +43,7 @@ const readModel = Object.freeze({
 
 describe('Workshop authoring resolution preview HTTP handler', () => {
   it('returns a CAS-pinned private V1 resolver read model', async () => {
-    const getResolutionPreview = jest.fn<
+    const getResolutionPreview = vi.fn<
       WorkshopDraftResolutionPreviewRequestService['getResolutionPreview']
     >(async () => readModel);
     const handlers = createWorkshopAuthoringResolutionPreviewHttpHandlers({
@@ -108,7 +108,7 @@ describe('Workshop authoring resolution preview HTTP handler', () => {
   });
 
   it('fails closed before auth and hides missing or unauthorized Drafts', async () => {
-    const getRequestService = jest.fn<() => WorkshopDraftResolutionPreviewRequestService>();
+    const getRequestService = vi.fn<() => WorkshopDraftResolutionPreviewRequestService>();
     const disabled = createWorkshopAuthoringResolutionPreviewHttpHandlers({
       getRequestService,
       environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
@@ -138,7 +138,7 @@ describe('Workshop authoring resolution preview HTTP handler', () => {
   });
 
   it('strictly rejects query, body, and path shape without resolver work', async () => {
-    const getResolutionPreview = jest.fn(async () => readModel);
+    const getResolutionPreview = vi.fn(async () => readModel);
     const handlers = createWorkshopAuthoringResolutionPreviewHttpHandlers({
       getRequestService: () => ({ getResolutionPreview }),
       environment,

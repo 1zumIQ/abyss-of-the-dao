@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { getCharacterDetailRouteData } from './index';
 
 describe('character detail server projection', () => {

@@ -1,7 +1,8 @@
-/** @jest-environment jsdom */
+/** @vitest-environment jsdom */
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
+import { describe, expect, it, vi } from 'vitest';
 
 import { KeywordChips } from './KeywordChips';
 
@@ -48,7 +49,7 @@ describe('KeywordChips', () => {
   });
 
   it('dedupes against existing chips and ignores blank input', () => {
-    const onValues = jest.fn();
+    const onValues = vi.fn();
     render(<Harness initial={['雪']} onValues={onValues} />);
     const input = screen.getByRole('textbox');
 

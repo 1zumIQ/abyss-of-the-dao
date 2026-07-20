@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import { WorkshopIdentityError } from '@/modules/identity/domain';
 
@@ -102,7 +102,7 @@ async function expectExactJsonResponse(response: Response, value: unknown): Prom
 
 describe('Workshop publication HTTP handlers', () => {
   it('fails closed before resolving services when the Workshop zone is disabled', async () => {
-    const getRequestService = jest.fn(() => {
+    const getRequestService = vi.fn(() => {
       throw new Error('must not resolve');
     });
     const handlers = createWorkshopPublicationHttpHandlers({
@@ -127,7 +127,7 @@ describe('Workshop publication HTTP handlers', () => {
   });
 
   it('awaits strict params and returns a private no-store status projection', async () => {
-    const getPublicationStatus = jest.fn<
+    const getPublicationStatus = vi.fn<
       WorkshopPublicationRouteService['getPublicationStatus']
     >(async () => pendingStatus());
     const handlers = createWorkshopPublicationHttpHandlers({
@@ -158,7 +158,7 @@ describe('Workshop publication HTTP handlers', () => {
   });
 
   it('checks retry configuration before params, bodies, or lazy services', async () => {
-    const getRequestService = jest.fn<() => WorkshopPublicationRouteService>();
+    const getRequestService = vi.fn<() => WorkshopPublicationRouteService>();
     const handlers = createWorkshopPublicationHttpHandlers({
       environment: {
         DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
@@ -192,7 +192,7 @@ describe('Workshop publication HTTP handlers', () => {
     ['cross-origin Origin', { Origin: 'https://other.example' }],
     ['cross-site fetch metadata', { 'Sec-Fetch-Site': 'cross-site' }],
   ])('rejects %s before retry params and body parsing', async (_label, headers) => {
-    const getRequestService = jest.fn<() => WorkshopPublicationRouteService>();
+    const getRequestService = vi.fn<() => WorkshopPublicationRouteService>();
     const handlers = createWorkshopPublicationHttpHandlers({
       environment: mutationEnvironment,
       getRequestService,
@@ -219,7 +219,7 @@ describe('Workshop publication HTTP handlers', () => {
   });
 
   it('rejects malformed params, query keys, and GET bodies without resolving services', async () => {
-    const getRequestService = jest.fn(() => createService());
+    const getRequestService = vi.fn(() => createService());
     const handlers = createWorkshopPublicationHttpHandlers({
       environment: mutationEnvironment,
       getRequestService,
@@ -244,7 +244,7 @@ describe('Workshop publication HTTP handlers', () => {
   });
 
   it('creates or replays a path-bound idempotent manual retry', async () => {
-    const retryPublication = jest.fn<
+    const retryPublication = vi.fn<
       WorkshopPublicationRouteService['retryPublication']
     >(async () => ({
       value: pendingStatus(),
@@ -285,7 +285,7 @@ describe('Workshop publication HTTP handlers', () => {
   });
 
   it('rejects query, media, and path/body mismatches before mutation', async () => {
-    const retryPublication = jest.fn(async () => ({
+    const retryPublication = vi.fn(async () => ({
       value: pendingStatus(),
       changed: true,
     }));

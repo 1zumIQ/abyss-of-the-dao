@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { NextResponse } from 'next/server';
 import type { AuthSessionRuntimeConfig } from '@/modules/auth/config';
 import {

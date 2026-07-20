@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   WorkshopAuthoringError,
@@ -104,7 +104,7 @@ async function expectExactJsonResponse(response: Response, value: unknown): Prom
 
 describe('Workshop draft asset HTTP handlers', () => {
   it('checks the exact zone flag before the browser mutation boundary', async () => {
-    const getRequestService = jest.fn<() => WorkshopAuthoringRequestService>();
+    const getRequestService = vi.fn<() => WorkshopAuthoringRequestService>();
     const handlers = createWorkshopDraftAssetHttpHandlers({
       getRequestService,
       environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
@@ -127,8 +127,8 @@ describe('Workshop draft asset HTTP handlers', () => {
   });
 
   it('maps invalid origin configuration to 503 before reading request input or services', async () => {
-    const getRequestService = jest.fn<() => WorkshopAuthoringRequestService>();
-    const readParams = jest.fn();
+    const getRequestService = vi.fn<() => WorkshopAuthoringRequestService>();
+    const readParams = vi.fn();
     const handlers = createWorkshopDraftAssetHttpHandlers({
       getRequestService,
       environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
@@ -168,8 +168,8 @@ describe('Workshop draft asset HTTP handlers', () => {
       'Sec-Fetch-Site': 'cross-site',
     }],
   ] as const)('rejects %s with 403 before params, query, body, or services', async (_label, headers) => {
-    const getRequestService = jest.fn<() => WorkshopAuthoringRequestService>();
-    const readParams = jest.fn();
+    const getRequestService = vi.fn<() => WorkshopAuthoringRequestService>();
+    const readParams = vi.fn();
     const handlers = createWorkshopDraftAssetHttpHandlers({
       getRequestService,
       environment,
@@ -202,7 +202,7 @@ describe('Workshop draft asset HTTP handlers', () => {
   });
 
   it('binds a versioned PATCH command to both URL identifiers', async () => {
-    const renameAsset = jest.fn<WorkshopAuthoringRequestService['renameAsset']>(
+    const renameAsset = vi.fn<WorkshopAuthoringRequestService['renameAsset']>(
       async () => renamed,
     );
     const handlers = createWorkshopDraftAssetHttpHandlers({
@@ -245,7 +245,7 @@ describe('Workshop draft asset HTTP handlers', () => {
   });
 
   it('binds a versioned DELETE command and returns a versioned result', async () => {
-    const deleteAsset = jest.fn<WorkshopAuthoringRequestService['deleteAsset']>(
+    const deleteAsset = vi.fn<WorkshopAuthoringRequestService['deleteAsset']>(
       async () => deleted,
     );
     const handlers = createWorkshopDraftAssetHttpHandlers({
@@ -269,7 +269,7 @@ describe('Workshop draft asset HTTP handlers', () => {
   });
 
   it('rejects invalid transport input and strips additive body fields', async () => {
-    const renameAsset = jest.fn<WorkshopAuthoringRequestService['renameAsset']>(
+    const renameAsset = vi.fn<WorkshopAuthoringRequestService['renameAsset']>(
       async () => renamed,
     );
     const handlers = createWorkshopDraftAssetHttpHandlers({
@@ -333,7 +333,7 @@ describe('Workshop draft asset HTTP handlers', () => {
     ['MUTABLE_DRAFT_QUOTA_EXCEEDED', 413],
     ['DRAFT_DATA_INVALID', 503],
   ] as const)('maps %s to %s without leaking internal error details', async (code, status) => {
-    const renameAsset = jest.fn<WorkshopAuthoringRequestService['renameAsset']>(async () => {
+    const renameAsset = vi.fn<WorkshopAuthoringRequestService['renameAsset']>(async () => {
       throw new WorkshopAuthoringError(code, 'secret pathname and storage detail');
     });
     const handlers = createWorkshopDraftAssetHttpHandlers({

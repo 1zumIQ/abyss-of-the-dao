@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { WorkshopAuthoringError } from '@/modules/authoring/domain';
 import { WORKSHOP_RAW_IMAGE_MAX_BYTES } from '@/modules/assets/domain';

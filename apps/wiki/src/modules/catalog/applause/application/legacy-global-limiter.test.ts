@@ -1,7 +1,8 @@
 /**
- * @jest-environment node
+ * @vitest-environment node
  */
 
+import { describe, expect, it, vi, type Mock } from 'vitest';
 import {
   APPLAUSE_LEGACY_GLOBAL_LIMITER_RETIREMENT_SENTINEL,
   type ApplauseLegacyGlobalLimiterRetirementRepository,
@@ -18,13 +19,13 @@ function retirementRedis({
   pttl?: number;
 } = {}): {
   repository: ApplauseLegacyGlobalLimiterRetirementRepository;
-  set: jest.Mock;
-  get: jest.Mock;
-  readPttl: jest.Mock;
+  set: Mock;
+  get: Mock;
+  readPttl: Mock;
 } {
-  const set = jest.fn().mockResolvedValue('OK');
-  const get = jest.fn().mockResolvedValue(value);
-  const readPttl = jest.fn().mockResolvedValue(pttl);
+  const set = vi.fn().mockResolvedValue('OK');
+  const get = vi.fn().mockResolvedValue(value);
+  const readPttl = vi.fn().mockResolvedValue(pttl);
   return {
     repository: {
       set,

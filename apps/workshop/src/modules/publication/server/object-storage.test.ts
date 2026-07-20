@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 import { BlobPreconditionFailedError } from '@vercel/blob';
 
 import {
@@ -66,15 +66,15 @@ function createPublicStore(options: Readonly<{
   deleteError?: Error;
 }> = {}) {
   let stored = options.initial ?? null;
-  const get = jest.fn<WorkshopBlobStorePort<'public'>['get']>(async () => (
+  const get = vi.fn<WorkshopBlobStorePort<'public'>['get']>(async () => (
     stored === null
       ? null
       : { stream: stream(stored.bytes), metadata: stored.metadata }
   ));
-  const head = jest.fn<WorkshopBlobStorePort<'public'>['head']>(async () => (
+  const head = vi.fn<WorkshopBlobStorePort<'public'>['head']>(async () => (
     stored?.metadata ?? null
   ));
-  const put = jest.fn<WorkshopBlobStorePort<'public'>['put']>(
+  const put = vi.fn<WorkshopBlobStorePort<'public'>['put']>(
     async (input: PutWorkshopBlobInput) => {
       const body = Buffer.isBuffer(input.body)
         ? Buffer.from(input.body)
@@ -95,7 +95,7 @@ function createPublicStore(options: Readonly<{
       });
     },
   );
-  const remove = jest.fn<WorkshopBlobStorePort<'public'>['delete']>(
+  const remove = vi.fn<WorkshopBlobStorePort<'public'>['delete']>(
     async (_pathname, deleteOptions) => {
       if (options.deleteError) throw options.deleteError;
       if (deleteOptions?.ifMatch !== stored?.metadata.etag) {
@@ -166,7 +166,7 @@ describe('publication object storage', () => {
 
   it('recovers a lost immutable PUT response only after hostile readback', async () => {
     const fixture = createPublicStore({ losePutResponse: true });
-    const validate = jest.fn<(
+    const validate = vi.fn<(
       body: Uint8Array,
       objectMetadata: WorkshopBlobMetadata,
     ) => Promise<void>>(async () => undefined);

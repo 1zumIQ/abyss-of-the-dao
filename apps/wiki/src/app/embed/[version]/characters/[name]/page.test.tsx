@@ -1,21 +1,22 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import CharacterEmbedPage, { generateStaticParams } from './page';
 
-const redirectMock = jest.fn((path: string) => {
+const redirectMock = vi.hoisted(() => vi.fn((path: string) => {
   throw new Error(`NEXT_REDIRECT:${path}`);
-});
+}));
 
-const notFoundMock = jest.fn(() => {
+const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
-});
+}));
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   redirect: (path: string) => redirectMock(path),
   notFound: () => notFoundMock(),
 }));
 
-jest.mock('@/modules/catalog/modal/ui', () => ({
+vi.mock('@/modules/catalog/modal/ui', () => ({
   CharacterModalShell: ({ character, surface }: { character: { name: string }; surface: string }) => (
     <div data-testid="character-modal" data-surface={surface}>
       {character.name}
@@ -28,13 +29,14 @@ jest.mock('@/modules/catalog/modal/ui', () => ({
   ),
 }));
 
-jest.mock('@/modules/catalog/modal/embed/client', () => ({
+vi.mock('@/modules/catalog/modal/embed/client', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/modules/catalog/modal/embed/client')>(),
   EmbedModalBridge: ({ children, canonicalPath }: { children: ReactNode; canonicalPath: string }) => (
     <div data-testid="embed-bridge" data-canonical-path={canonicalPath}>
       {children}
     </div>
   ),
-  postEmbedClose: jest.fn(),
+  postEmbedClose: vi.fn(),
 }));
 
 describe('CharacterEmbedPage', () => {

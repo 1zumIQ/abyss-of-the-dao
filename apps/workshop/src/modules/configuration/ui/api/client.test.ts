@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, jest } from '@jest/globals';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createWorkshopConfiguration,
@@ -14,12 +14,12 @@ import {
 const CONFIGURATION_ID = '01890d57-02d8-7cc1-98a1-123456789abc';
 
 afterEach(() => {
-  jest.restoreAllMocks();
+  vi.restoreAllMocks();
 });
 
 describe('Workshop configuration browser client', () => {
   it('preserves structured CAS conflicts and sends same-origin no-store mutations', async () => {
-    const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({
       schemaVersion: 1,
       data: {
         code: 'CONFIGURATION_REVISION_CONFLICT',
@@ -60,7 +60,7 @@ describe('Workshop configuration browser client', () => {
   });
 
   it('marks an incompatible successful mutation response as uncertain', async () => {
-    jest.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({
       schemaVersion: 1,
       data: { unexpected: true },
     }));
@@ -74,7 +74,7 @@ describe('Workshop configuration browser client', () => {
   });
 
   it('sends a same-origin no-store CAS deletion and decodes its result', async () => {
-    const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({
       schemaVersion: 1,
       data: { configurationId: CONFIGURATION_ID, deletedRevision: 3 },
     }));
@@ -94,7 +94,7 @@ describe('Workshop configuration browser client', () => {
   });
 
   it('passes bounded pagination to the list endpoint', async () => {
-    const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({
       schemaVersion: 1,
       data: {
         configurations: [],
@@ -120,7 +120,7 @@ describe('Workshop configuration browser client', () => {
   });
 
   it('keeps lazy Registry target search browser-safe and pagination-compatible', async () => {
-    const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({
       schemaVersion: 1,
       data: {
         targets: [{
@@ -153,7 +153,7 @@ describe('Workshop configuration browser client', () => {
   });
 
   it('fails closed on a future Registry target response', async () => {
-    jest.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({
       schemaVersion: 2,
       data: { targets: [], nextCursor: null },
     }));
@@ -167,7 +167,7 @@ describe('Workshop configuration browser client', () => {
   });
 
   it('fails closed when a server error does not match the versioned envelope', async () => {
-    jest.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({
       error: 'legacy-response',
     }, { status: 503 }));
 

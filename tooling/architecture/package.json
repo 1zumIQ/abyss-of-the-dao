@@ -7,8 +7,8 @@
     "validate:architecture-baselines": "tsx src/index.ts",
     "update:architecture-baselines": "tsx src/index.ts --update",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "eslint src tests --max-warnings=0",
-    "test": "NODE_OPTIONS=--experimental-vm-modules jest --config jest.config.mjs"
+    "lint": "eslint src tests vitest.config.ts --max-warnings=0",
+    "test": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
     "@daoyuan/catalog": "workspace:*",
@@ -18,13 +18,10 @@
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
-    "@jest/globals": "catalog:",
-    "@types/jest": "catalog:",
     "@types/node": "catalog:",
     "eslint": "catalog:",
-    "jest": "catalog:",
-    "next": "catalog:",
     "tsx": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

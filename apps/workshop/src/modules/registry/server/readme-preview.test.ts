@@ -2,7 +2,7 @@ import type { Nodes, Root } from 'mdast';
 import * as remarkGfmModule from 'remark-gfm';
 import * as remarkParseModule from 'remark-parse';
 import { unified } from 'unified';
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it } from 'vitest';
 
 import {
   MAX_PUBLIC_RELEASE_README_PREVIEW_AST_NODES,

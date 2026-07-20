@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopDatabase } from './client';
 import { createWorkshopDatabaseExecutor } from './client';
@@ -7,9 +7,9 @@ const previewUrl = 'postgresql://preview:secret@ep-preview-pooler.us-east-1.aws.
 
 describe('Workshop database executor', () => {
   it('opens lazily on invocation and always closes after success', async () => {
-    const close = jest.fn<() => Promise<void>>().mockResolvedValue();
+    const close = vi.fn<() => Promise<void>>().mockResolvedValue();
     const database = {} as WorkshopDatabase;
-    const open = jest.fn(() => ({ db: database, close }));
+    const open = vi.fn(() => ({ db: database, close }));
     const execute = createWorkshopDatabaseExecutor(open);
 
     expect(open).not.toHaveBeenCalled();
@@ -22,7 +22,7 @@ describe('Workshop database executor', () => {
   });
 
   it('closes after an operation failure', async () => {
-    const close = jest.fn<() => Promise<void>>().mockResolvedValue();
+    const close = vi.fn<() => Promise<void>>().mockResolvedValue();
     const execute = createWorkshopDatabaseExecutor(() => ({
       db: {} as WorkshopDatabase,
       close,
@@ -35,9 +35,9 @@ describe('Workshop database executor', () => {
   });
 
   it('does not open a session when configuration is absent', async () => {
-    const open = jest.fn(() => ({
+    const open = vi.fn(() => ({
       db: {} as WorkshopDatabase,
-      close: jest.fn<() => Promise<void>>().mockResolvedValue(),
+      close: vi.fn<() => Promise<void>>().mockResolvedValue(),
     }));
     const execute = createWorkshopDatabaseExecutor(open);
 

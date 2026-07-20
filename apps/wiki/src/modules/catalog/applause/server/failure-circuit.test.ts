@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { FailureCircuit } from './failure-circuit';
 
 describe('FailureCircuit', () => {

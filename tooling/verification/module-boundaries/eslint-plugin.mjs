@@ -1,13 +1,13 @@
 import path from 'node:path';
 
 const ruleName = 'path-imports';
-const jestModuleLoaderMethods = new Set([
+const vitestModuleLoaderMethods = new Set([
   'mock',
   'doMock',
   'unmock',
-  'requireActual',
-  'requireMock',
-  'unstable_mockModule',
+  'doUnmock',
+  'importActual',
+  'importMock',
 ]);
 
 export function createModuleBoundaryPlugin({
@@ -109,8 +109,8 @@ function isStaticModuleLoaderCall(callee) {
     ? (callee.property.type === 'Literal' ? callee.property.value : null)
     : (callee.property.type === 'Identifier' ? callee.property.name : null);
   return (objectName === 'require' && propertyName === 'resolve')
-    || (objectName === 'jest' && typeof propertyName === 'string'
-      && jestModuleLoaderMethods.has(propertyName));
+    || (objectName === 'vi' && typeof propertyName === 'string'
+      && vitestModuleLoaderMethods.has(propertyName));
 }
 
 function validateImport({

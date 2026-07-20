@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { TrustedCatalogSnapshotDataV1 } from '@/modules/resolution/domain';
 
@@ -33,7 +33,7 @@ describe('Dymod dependency and conflict target closure', () => {
     ['conflict', { dependencies: { 'daoyuan.core': '^5.2.0' }, conflicts: { [unknownPackageId]: '^1.0.0' } }],
   ] as const)('rejects an unknown %s target before signing', async (relation, relations) => {
     const fixture = createDymodTestBuild();
-    const sign = jest.fn(fixture.options.manifestSigner.sign);
+    const sign = vi.fn(fixture.options.manifestSigner.sign);
 
     await expect(buildDymodArchive({
       ...fixture.input,
@@ -53,7 +53,7 @@ describe('Dymod dependency and conflict target closure', () => {
 
   it('rejects a CardComponent ID absent from every trusted CardManifest', async () => {
     const fixture = createDymodTestBuild();
-    const sign = jest.fn(fixture.options.manifestSigner.sign);
+    const sign = vi.fn(fixture.options.manifestSigner.sign);
 
     await expect(buildDymodArchive({
       ...fixture.input,
@@ -136,7 +136,7 @@ describe('Dymod dependency and conflict target closure', () => {
 
   it('reports the first unknown target in deterministic UTF-8 order', async () => {
     const fixture = createDymodTestBuild();
-    const sign = jest.fn(fixture.options.manifestSigner.sign);
+    const sign = vi.fn(fixture.options.manifestSigner.sign);
 
     await expect(buildDymodArchive({
       ...fixture.input,

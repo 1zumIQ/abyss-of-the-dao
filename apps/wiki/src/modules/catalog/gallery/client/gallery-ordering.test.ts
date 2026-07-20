@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it } from 'vitest';
 import type { RealmTier } from '@daoyuan/catalog/character/domain';
 import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
 import {

@@ -1,5 +1,5 @@
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it } from 'vitest';
 
 import {
   MAX_REGISTRY_CURSOR_CHARS,

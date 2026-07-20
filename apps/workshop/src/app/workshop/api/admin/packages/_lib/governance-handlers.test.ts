@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import { WorkshopIdentityError } from '@/modules/identity/domain';
 import type {
@@ -21,7 +21,7 @@ function request(query = ''): Request {
 
 function service(): WorkshopPackageGovernanceRequestService {
   return {
-    listPublishedPackages: jest.fn(async () => ({
+    listPublishedPackages: vi.fn(async () => ({
       items: [{
         packageRecordId,
         packageId: 'dlc:daoyuan.snow',
@@ -91,7 +91,7 @@ describe('Workshop package governance HTTP handlers', () => {
   });
 
   it('applies the exact zone gate before service composition', async () => {
-    const getRequestService = jest.fn(() => service());
+    const getRequestService = vi.fn(() => service());
     const handlers = createWorkshopPackageGovernanceHttpHandlers({
       getRequestService,
       environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
@@ -103,7 +103,7 @@ describe('Workshop package governance HTTP handlers', () => {
 
   it('does not reveal missing governance capability', async () => {
     const routeService = service();
-    jest.mocked(routeService.listPublishedPackages).mockRejectedValueOnce(
+    vi.mocked(routeService.listPublishedPackages).mockRejectedValueOnce(
       new WorkshopIdentityError('FORBIDDEN', 'private role state'),
     );
     const response = await createWorkshopPackageGovernanceHttpHandlers({

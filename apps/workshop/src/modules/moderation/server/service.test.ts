@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
 
@@ -40,7 +40,7 @@ function command(reason = 'Policy violation') {
 
 function persistence(): WorkshopModerationPersistence<typeof transaction> {
   return {
-    softDeletePackage: jest.fn(async () => ({
+    softDeletePackage: vi.fn(async () => ({
       ok: true as const,
       value: {
         value: {
@@ -53,7 +53,7 @@ function persistence(): WorkshopModerationPersistence<typeof transaction> {
         changed: true,
       },
     })),
-    restorePackage: jest.fn(async () => ({
+    restorePackage: vi.fn(async () => ({
       ok: true as const,
       value: {
         value: {

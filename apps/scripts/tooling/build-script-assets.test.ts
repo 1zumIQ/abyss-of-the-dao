@@ -1,8 +1,7 @@
-import { jest } from '@jest/globals';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { stubEnv, unstubAllEnvs } from '@daoyuan/config/testing/environment';
 import {
   TERM_INDEX_SCHEMA_VERSION,
   decodeTermIndexJson,
@@ -50,7 +49,7 @@ function makeStrictSummaryRoot(): string {
 
 describe('buildScriptAssets', () => {
   afterEach(() => {
-    unstubAllEnvs();
+    vi.unstubAllEnvs();
   });
 
   it('writes the channel latest package with schema v3 term index envelopes and release manifest', async () => {
@@ -127,7 +126,7 @@ describe('buildScriptAssets', () => {
   it('writes readable and minified loader/runtime bundles as matched pairs', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
     const summaryRoot = makeStrictSummaryRoot();
-    const build = jest.fn(async (options: { outfile: string; minify: boolean }) => {
+    const build = vi.fn(async (options: { outfile: string; minify: boolean }) => {
       let contents: string;
       if (options.outfile.endsWith('daoyuan-term-widget.runtime.min.js')) {
         contents = 'min runtime bundle with autoInstall';
@@ -186,11 +185,11 @@ describe('buildScriptAssets', () => {
   it('uses production Wiki and Scripts zone origins for Vercel production builds', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
     const summaryRoot = makeStrictSummaryRoot();
-    stubEnv('VERCEL_ENV', 'production');
-    stubEnv('NEXT_PUBLIC_SITE_URL', '');
-    stubEnv('NEXT_PUBLIC_CANONICAL_ORIGIN', '');
-    stubEnv('NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN', '');
-    stubEnv('NEXT_PUBLIC_SCRIPT_APP_ORIGIN', '');
+    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
+    vi.stubEnv('NEXT_PUBLIC_CANONICAL_ORIGIN', '');
+    vi.stubEnv('NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN', '');
+    vi.stubEnv('NEXT_PUBLIC_SCRIPT_APP_ORIGIN', '');
 
     try {
       await buildScriptAssets({
@@ -214,11 +213,11 @@ describe('buildScriptAssets', () => {
   it('uses the local Wiki and Scripts zone origins for development builds', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
     const summaryRoot = makeStrictSummaryRoot();
-    stubEnv('VERCEL_ENV', 'development');
-    stubEnv('NEXT_PUBLIC_SITE_URL', '');
-    stubEnv('NEXT_PUBLIC_CANONICAL_ORIGIN', '');
-    stubEnv('NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN', '');
-    stubEnv('NEXT_PUBLIC_SCRIPT_APP_ORIGIN', '');
+    vi.stubEnv('VERCEL_ENV', 'development');
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
+    vi.stubEnv('NEXT_PUBLIC_CANONICAL_ORIGIN', '');
+    vi.stubEnv('NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN', '');
+    vi.stubEnv('NEXT_PUBLIC_SCRIPT_APP_ORIGIN', '');
 
     try {
       await buildScriptAssets({
@@ -243,11 +242,11 @@ describe('buildScriptAssets', () => {
   it('uses Preview Wiki and Scripts origins without Production fallback', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
     const summaryRoot = makeStrictSummaryRoot();
-    stubEnv('VERCEL_ENV', 'preview');
-    stubEnv('NEXT_PUBLIC_SITE_URL', '');
-    stubEnv('NEXT_PUBLIC_CANONICAL_ORIGIN', '');
-    stubEnv('NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN', '');
-    stubEnv('NEXT_PUBLIC_SCRIPT_APP_ORIGIN', '');
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
+    vi.stubEnv('NEXT_PUBLIC_CANONICAL_ORIGIN', '');
+    vi.stubEnv('NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN', '');
+    vi.stubEnv('NEXT_PUBLIC_SCRIPT_APP_ORIGIN', '');
 
     try {
       await buildScriptAssets({

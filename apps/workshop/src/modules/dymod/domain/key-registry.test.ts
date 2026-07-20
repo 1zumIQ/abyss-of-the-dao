@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it } from 'vitest';
 
 import {
   DYMOD_MAX_TRUSTED_PUBLIC_KEYS,

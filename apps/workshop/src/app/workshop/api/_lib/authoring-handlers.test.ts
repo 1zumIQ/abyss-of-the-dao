@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   WorkshopAuthoringError,
@@ -106,7 +106,7 @@ function serviceWith(
 
 describe('Workshop authoring HTTP handlers', () => {
   it('checks the exact zone flag before Origin, body, service, session, or database work', async () => {
-    const getRequestService = jest.fn<() => WorkshopAuthoringRequestService>();
+    const getRequestService = vi.fn<() => WorkshopAuthoringRequestService>();
     const handlers = createWorkshopAuthoringHttpHandlers({
       getRequestService,
       environment: {
@@ -128,7 +128,7 @@ describe('Workshop authoring HTTP handlers', () => {
   });
 
   it('rejects missing/foreign Origin and invalid config before consuming the body', async () => {
-    const getRequestService = jest.fn<() => WorkshopAuthoringRequestService>();
+    const getRequestService = vi.fn<() => WorkshopAuthoringRequestService>();
     const command = {
       schemaVersion: 1,
       data: { displayName: 'Snow', slug: 'snow' },
@@ -162,10 +162,10 @@ describe('Workshop authoring HTTP handlers', () => {
   });
 
   it('creates MOD and DLC packages with stripped additive V1 fields', async () => {
-    const createMod = jest.fn<WorkshopAuthoringRequestService['createMod']>(
+    const createMod = vi.fn<WorkshopAuthoringRequestService['createMod']>(
       async () => createdPackage,
     );
-    const createDlc = jest.fn<WorkshopAuthoringRequestService['createDlc']>(
+    const createDlc = vi.fn<WorkshopAuthoringRequestService['createDlc']>(
       async () => ({ ...createdPackage, packageId: 'dlc:daoyuan.snow' }),
     );
     const handlers = createWorkshopAuthoringHttpHandlers({
@@ -200,10 +200,10 @@ describe('Workshop authoring HTTP handlers', () => {
   });
 
   it('rejects oversized public display text before calling the authoring service', async () => {
-    const createMod = jest.fn<WorkshopAuthoringRequestService['createMod']>(
+    const createMod = vi.fn<WorkshopAuthoringRequestService['createMod']>(
       async () => createdPackage,
     );
-    const updateBasic = jest.fn<WorkshopAuthoringRequestService['updateBasic']>(
+    const updateBasic = vi.fn<WorkshopAuthoringRequestService['updateBasic']>(
       async () => saved,
     );
     const handlers = createWorkshopAuthoringHttpHandlers({
@@ -243,7 +243,7 @@ describe('Workshop authoring HTTP handlers', () => {
   });
 
   it('rejects future commands and maps authentication failures without leaks', async () => {
-    const createMod = jest.fn<WorkshopAuthoringRequestService['createMod']>(async () => {
+    const createMod = vi.fn<WorkshopAuthoringRequestService['createMod']>(async () => {
       throw new WorkshopIdentityError('AUTHENTICATION_REQUIRED', 'private cookie detail');
     });
     const handlers = createWorkshopAuthoringHttpHandlers({
@@ -268,7 +268,7 @@ describe('Workshop authoring HTTP handlers', () => {
   });
 
   it('binds package mutations to the strict path identity', async () => {
-    const createNextVersionDraft = jest.fn<
+    const createNextVersionDraft = vi.fn<
       WorkshopAuthoringRequestService['createNextVersionDraft']
     >(async () => ({
       ...createdPackage,
@@ -304,7 +304,7 @@ describe('Workshop authoring HTTP handlers', () => {
   });
 
   it('passes section CAS revisions and maps stale writes to 409', async () => {
-    const updateBasic = jest.fn<WorkshopAuthoringRequestService['updateBasic']>(async (
+    const updateBasic = vi.fn<WorkshopAuthoringRequestService['updateBasic']>(async (
       _request,
       command,
     ) => {
@@ -351,7 +351,7 @@ describe('Workshop authoring HTTP handlers', () => {
   });
 
   it('enforces the README wire limit before service or body consumption', async () => {
-    const updateReadme = jest.fn<WorkshopAuthoringRequestService['updateReadme']>(
+    const updateReadme = vi.fn<WorkshopAuthoringRequestService['updateReadme']>(
       async () => saved,
     );
     const handlers = createWorkshopAuthoringHttpHandlers({
@@ -383,8 +383,8 @@ describe('Workshop authoring HTTP handlers', () => {
       },
     ).draft.entries[entryId];
     if (!entry) throw new Error('Expected entry fixture');
-    const updateEntry = jest.fn<WorkshopAuthoringRequestService['updateEntry']>(async () => saved);
-    const deletePortraitVariant = jest.fn<
+    const updateEntry = vi.fn<WorkshopAuthoringRequestService['updateEntry']>(async () => saved);
+    const deletePortraitVariant = vi.fn<
       WorkshopAuthoringRequestService['deletePortraitVariant']
     >(async () => saved);
     const handlers = createWorkshopAuthoringHttpHandlers({
@@ -426,7 +426,7 @@ describe('Workshop authoring HTTP handlers', () => {
   });
 
   it('reconstructs the canonical CSS path and rejects path/body mismatches', async () => {
-    const updateStyle = jest.fn<WorkshopAuthoringRequestService['updateStyle']>(async () => saved);
+    const updateStyle = vi.fn<WorkshopAuthoringRequestService['updateStyle']>(async () => saved);
     const handlers = createWorkshopAuthoringHttpHandlers({
       getRequestService: () => serviceWith({ updateStyle }),
       environment,
