@@ -1321,6 +1321,13 @@ const workshopEntries: PublicEntryDefinition[] = [
     runtimeKind: 'client',
   },
   {
+    id: 'workshop.local-preview.view-model',
+    sourceRoot: 'apps/workshop/src/modules/local-preview/ui/view-model',
+    entryFile: 'apps/workshop/src/modules/local-preview/ui/view-model/index.ts',
+    importPath: '@/modules/local-preview/ui/view-model',
+    runtimeKind: 'browser-safe',
+  },
+  {
     id: 'workshop.moderation.domain',
     sourceRoot: 'apps/workshop/src/modules/moderation/domain',
     entryFile: 'apps/workshop/src/modules/moderation/domain/index.ts',
@@ -1807,6 +1814,10 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.local-preview.worker', to: 'workshop.local-preview.domain' },
   { from: 'workshop.local-preview.worker', to: 'workshop.registry.client' },
   { from: 'workshop.local-preview.worker', to: 'workshop.registry.domain' },
+  {
+    from: 'workshop.local-preview.view-model',
+    to: 'workshop.local-preview.domain',
+  },
   { from: 'workshop.administration.ui', to: 'ui.badge' },
   { from: 'workshop.administration.ui', to: 'ui.button' },
   { from: 'workshop.administration.ui', to: 'ui.dialog' },

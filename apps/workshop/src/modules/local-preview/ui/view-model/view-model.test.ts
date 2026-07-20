@@ -1,0 +1,539 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  createLocalPreviewDiffV1,
+  deepFreezeLocalPreviewValue,
+  type LocalPreviewProposalStateV1,
+  type LocalPreviewVerdictResultV1,
+  type VerifiedPinnedRegistryIndexV1,
+} from '@/modules/local-preview/domain';
+
+import { createLocalPreviewDiagnosticOverlayViewModelV1 } from './diagnostic-overlay';
+import { createLocalPreviewGraphViewModelV1 } from './graph';
+import {
+  LocalPreviewViewModelProfileError,
+  localPreviewViewModelProfileV1,
+} from './profile';
+import { createLocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
+
+const CORE_ID = 'daoyuan.core';
+const OPTIONAL_ID = 'daoyuan.optional';
+const CHANGED_ID = 'dlc:daoyuan.changed';
+const BLOCKED_ID = 'dlc:daoyuan.blocked';
+const ADDED_ID = 'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.added';
+const REMOVED_ID = 'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.removed';
+const MISSING_ID = 'dlc:daoyuan.missing';
+const CONTEXT_ID = 'dlc:daoyuan.context';
+const ENTRY_OLD = 'entry_01890d57-02d8-7cc1-98a1-123456789aba';
+const ENTRY_NEW = 'entry_01890d57-02d8-7cc1-98a1-123456789abb';
+
+function entry(entryId: string, enabled: boolean) {
+  return {
+    entryId,
+    kind: 'regex' as const,
+    enabled,
+    defaultEnabled: true,
+    editable: true,
+    source: 'actual' as const,
+  };
+}
+
+function state(): LocalPreviewProposalStateV1 {
+  const actual = {
+    coverage: 'partial' as const,
+    cardContext: 'exact' as const,
+    coreVersion: '5.2.0',
+    cardManifestHash: `sha256:${'f'.repeat(64)}`,
+    closureStatus: 'complete' as const,
+    components: [{
+      kind: 'component' as const,
+      id: CORE_ID,
+      version: '5.2.0',
+      required: true,
+      enabled: true,
+      entries: [],
+      diagnostics: [],
+    }, {
+      kind: 'component' as const,
+      id: OPTIONAL_ID,
+      version: '5.2.0',
+      required: false,
+      enabled: true,
+      entries: [],
+      diagnostics: [],
+    }],
+    packages: [CHANGED_ID, BLOCKED_ID, REMOVED_ID].map((id) => ({
+      kind: 'package' as const,
+      id,
+      packageType: id.startsWith('dlc:') ? 'dlc' as const : 'mod' as const,
+      selectedRelease: {
+        version: '1.0.0',
+        artifactSha256: 'a'.repeat(64),
+        availability: 'available' as const,
+      },
+      observedReleases: [{
+        version: '1.0.0',
+        artifactSha256: 'a'.repeat(64),
+        availability: 'available' as const,
+      }],
+      enabled: true,
+      entries: id === CHANGED_ID ? [{
+        entryId: ENTRY_OLD,
+        kind: 'regex' as const,
+        enabled: true,
+        defaultEnabled: true,
+        bindingStatus: 'recognized' as const,
+        diagnostics: [],
+      }] : [],
+      diagnostics: [],
+    })),
+    diagnostics: [],
+  };
+  return deepFreezeLocalPreviewValue({
+    actual,
+    components: [{
+      kind: 'component',
+      id: CORE_ID,
+      version: '5.2.0',
+      required: true,
+      enabled: true,
+      entries: [],
+    }, {
+      kind: 'component',
+      id: OPTIONAL_ID,
+      version: '5.2.0',
+      required: false,
+      enabled: false,
+      entries: [],
+    }],
+    packages: [{
+      kind: 'package',
+      id: CHANGED_ID,
+      packageType: 'dlc',
+      version: '2.0.0',
+      artifactSha256: 'b'.repeat(64),
+      availability: 'available',
+      enabled: true,
+      entries: [entry(ENTRY_NEW, false)],
+      provenance: 'actual',
+    }, {
+      kind: 'package',
+      id: BLOCKED_ID,
+      packageType: 'dlc',
+      version: '1.0.0',
+      artifactSha256: 'a'.repeat(64),
+      availability: 'yanked',
+      enabled: true,
+      entries: [],
+      provenance: 'actual',
+    }, {
+      kind: 'package',
+      id: ADDED_ID,
+      packageType: 'mod',
+      version: '1.0.0',
+      artifactSha256: 'c'.repeat(64),
+      availability: 'available',
+      enabled: true,
+      entries: [],
+      provenance: 'user',
+    }],
+    hardPins: [{ packageId: CHANGED_ID, version: '2.0.0' }],
+    hardExclusions: [REMOVED_ID],
+    resolution: {
+      status: 'unsatisfiable',
+      diagnosticCodes: ['DEPENDENCY_CONFLICT'],
+      incompleteReason: null,
+    },
+    sessionRevision: 4,
+    usedActionIds: [],
+    undoStack: [],
+  }) as LocalPreviewProposalStateV1;
+}
+
+function release(
+  version: string,
+  dependencies: Readonly<Record<string, string>>,
+  conflicts: Readonly<Record<string, string>> = {},
+) {
+  return { version, displayName: `Release ${version}`, dependencies, conflicts };
+}
+
+function verifiedIndex(): VerifiedPinnedRegistryIndexV1 {
+  return {
+    wire: {
+      cardManifests: [{
+        coreVersion: '5.2.0',
+        components: [{
+          id: CORE_ID,
+          displayName: '道源核心',
+          dependencies: {},
+          conflicts: {},
+        }, {
+          id: OPTIONAL_ID,
+          displayName: '可选组件',
+          dependencies: { [CORE_ID]: '^5.2.0' },
+          conflicts: {},
+        }],
+      }],
+      packages: [{
+        packageId: BLOCKED_ID,
+        availability: 'available',
+        releases: [release('1.0.0', { [CORE_ID]: '^5.2.0' })],
+      }, {
+        packageId: CHANGED_ID,
+        availability: 'available',
+        releases: [
+          release('2.0.0', { [ADDED_ID]: '^1.0.0' }, { [BLOCKED_ID]: '^1.0.0' }),
+          release('1.0.0', { [CORE_ID]: '^5.2.0' }),
+        ],
+      }, {
+        packageId: ADDED_ID,
+        availability: 'available',
+        releases: [release('1.0.0', { [CORE_ID]: '^5.2.0', [MISSING_ID]: '^1.0.0' })],
+      }, {
+        packageId: REMOVED_ID,
+        availability: 'available',
+        releases: [release('1.0.0', { [CORE_ID]: '^5.2.0' })],
+      }],
+    },
+  } as unknown as VerifiedPinnedRegistryIndexV1;
+}
+
+const verdict: LocalPreviewVerdictResultV1 = {
+  status: 'verdict',
+  verdict: 'invalid',
+  reason: null,
+  diagnosticCodes: ['DECLARED_CONFLICT', 'UNAVAILABLE_PACKAGE_RELEASE'],
+};
+
+function contextState(
+  context: 'pending' | 'unsupported',
+): LocalPreviewProposalStateV1 {
+  const actualPackage = {
+    kind: 'package' as const,
+    id: CONTEXT_ID,
+    packageType: 'dlc' as const,
+    selectedRelease: {
+      version: '1.0.0',
+      artifactSha256: 'd'.repeat(64),
+      availability: 'available' as const,
+    },
+    observedReleases: [{
+      version: '1.0.0',
+      artifactSha256: 'd'.repeat(64),
+      availability: 'available' as const,
+    }],
+    enabled: true,
+    entries: [],
+    diagnostics: [],
+  };
+  const actual = context === 'pending' ? null : {
+    coverage: 'partial' as const,
+    cardContext: 'unsupported-card' as const,
+    coreVersion: null,
+    cardManifestHash: null,
+    closureStatus: 'complete' as const,
+    components: [],
+    packages: [actualPackage],
+    diagnostics: [{
+      code: 'CARD_MANIFEST_NAME_MISMATCH' as const,
+      effect: 'no-verdict' as const,
+    }],
+  };
+  return deepFreezeLocalPreviewValue({
+    actual,
+    components: [],
+    packages: [{
+      kind: 'package',
+      id: CONTEXT_ID,
+      packageType: 'dlc',
+      version: '1.0.0',
+      artifactSha256: 'd'.repeat(64),
+      availability: 'available',
+      enabled: true,
+      entries: [],
+      provenance: context === 'pending' ? 'user' : 'actual',
+    }],
+    hardPins: [],
+    hardExclusions: [],
+    resolution: {
+      status: 'unchecked',
+      diagnosticCodes: [],
+      incompleteReason: null,
+    },
+    sessionRevision: 0,
+    usedActionIds: [],
+    undoStack: [],
+  }) as LocalPreviewProposalStateV1;
+}
+
+function contextIndex(): VerifiedPinnedRegistryIndexV1 {
+  return {
+    wire: {
+      cardManifests: [],
+      packages: [{
+        packageId: CONTEXT_ID,
+        availability: 'available',
+        releases: [{
+          ...release('1.0.0', { [CORE_ID]: '^5.2.0' }),
+          displayName: '上下文测试包',
+        }],
+      }],
+    },
+  } as unknown as VerifiedPinnedRegistryIndexV1;
+}
+
+describe('local preview UI view models', () => {
+  it('builds one deterministic union graph with readable non-color states', () => {
+    const proposal = state();
+    const graph = createLocalPreviewGraphViewModelV1({
+      state: proposal,
+      diff: createLocalPreviewDiffV1(proposal),
+      verdict,
+      registryIndex: verifiedIndex(),
+    });
+
+    expect(graph.nodes.map(({ nodeId }) => nodeId)).toEqual([...graph.nodes]
+      .map(({ nodeId }) => nodeId)
+      .sort());
+    expect(graph.nodes.find(({ ownerId }) => ownerId === ADDED_ID)).toMatchObject({
+      membership: { actual: false, proposed: true },
+      change: 'added',
+      statusTokens: expect.arrayContaining(['proposed', 'added', 'blocked']),
+      statusLabels: expect.arrayContaining(['准备安装', '需要处理']),
+    });
+    expect(graph.nodes.find(({ ownerId }) => ownerId === REMOVED_ID)).toMatchObject({
+      membership: { actual: true, proposed: false },
+      change: 'removed',
+      statusTokens: expect.arrayContaining(['actual', 'removed']),
+    });
+    expect(graph.nodes.find(({ ownerId }) => ownerId === CHANGED_ID)).toMatchObject({
+      versions: { actual: '1.0.0', proposed: '2.0.0' },
+      change: 'version-changed',
+      hardPinned: true,
+      attention: 'conflict',
+      blocked: true,
+    });
+    expect(graph.nodes.find(({ ownerId }) => ownerId === OPTIONAL_ID)).toMatchObject({
+      change: 'settings-changed',
+      activity: { actual: 'active', proposed: 'inactive' },
+    });
+    expect(graph.edges.some(({ kind, attention }) => (
+      kind === 'conflict' && attention === 'conflict'
+    ))).toBe(true);
+    expect(graph.unresolvedRelations).toEqual([
+      expect.objectContaining({ targetOwnerId: MISSING_ID, attention: 'blocked' }),
+    ]);
+    expect(Object.isFrozen(graph)).toBe(true);
+    expect(Object.isFrozen(graph.nodes[0])).toBe(true);
+  });
+
+  it('groups one unified diff and keeps conflict evidence minimal and stable', () => {
+    const proposal = state();
+    const diff = createLocalPreviewDiffV1(proposal);
+    const graph = createLocalPreviewGraphViewModelV1({
+      state: proposal,
+      diff,
+      verdict,
+      registryIndex: verifiedIndex(),
+    });
+    const unified = createLocalPreviewUnifiedDiffViewModelV1({ diff, graph });
+    const conflictEdge = graph.edges.find(({ attention }) => attention === 'conflict')!;
+    const overlay = createLocalPreviewDiagnosticOverlayViewModelV1({
+      graph,
+      verdict,
+      minimumConflict: {
+        diagnosticCodes: ['DECLARED_CONFLICT'],
+        nodeIds: [conflictEdge.targetNodeId, 'missing', conflictEdge.sourceNodeId],
+        edgeIds: ['missing', conflictEdge.edgeId],
+      },
+    });
+
+    expect(unified.groups.map(({ groupId }) => groupId)).toEqual([
+      'added',
+      'version-changed',
+      'removed',
+      'settings-changed',
+    ]);
+    expect(unified.groups.find(({ groupId }) => groupId === 'version-changed')?.items[0])
+      .toMatchObject({
+        ownerId: CHANGED_ID,
+        entryGroups: [
+          expect.objectContaining({ groupId: 'added' }),
+          expect.objectContaining({ groupId: 'removed' }),
+        ],
+      });
+    expect(overlay).toMatchObject({
+      state: 'conflict',
+      minimumConflict: {
+        explicit: true,
+        nodeIds: [conflictEdge.sourceNodeId, conflictEdge.targetNodeId].sort(),
+        edgeIds: [conflictEdge.edgeId],
+      },
+    });
+    expect(overlay.items.map(({ code }) => code)).toEqual([
+      'DECLARED_CONFLICT',
+      'UNAVAILABLE_PACKAGE_RELEASE',
+    ]);
+    expect(overlay.accessibleText).not.toContain('actual');
+    expect(overlay.accessibleText).not.toContain('proposed');
+    expect(Object.isFrozen(unified.groups[0]?.items)).toBe(true);
+    expect(Object.isFrozen(overlay.minimumConflict)).toBe(true);
+  });
+
+  it('keeps the global no-verdict state while retaining known conflict evidence', () => {
+    const proposal = state();
+    const checkingVerdict: LocalPreviewVerdictResultV1 = {
+      status: 'no-verdict',
+      verdict: null,
+      reason: 'checking',
+      diagnosticCodes: ['DECLARED_CONFLICT'],
+    };
+    const graph = createLocalPreviewGraphViewModelV1({
+      state: proposal,
+      diff: createLocalPreviewDiffV1(proposal),
+      verdict: checkingVerdict,
+      registryIndex: verifiedIndex(),
+    });
+    const overlay = createLocalPreviewDiagnosticOverlayViewModelV1({
+      graph,
+      verdict: checkingVerdict,
+    });
+
+    expect(graph.edges.some(({ attention }) => attention === 'conflict')).toBe(true);
+    expect(overlay).toMatchObject({
+      state: 'checking',
+      title: '正在检查',
+      items: [expect.objectContaining({ code: 'DECLARED_CONFLICT' })],
+    });
+  });
+
+  it.each([
+    ['pending', 'pending-card-context'],
+    ['unsupported', 'unsupported-card'],
+  ] as const)(
+    'keeps component relations warning-only in %s card context',
+    (context, reason) => {
+      const proposal = contextState(context);
+      const contextVerdict: LocalPreviewVerdictResultV1 = {
+        status: 'no-verdict',
+        verdict: null,
+        reason,
+        diagnosticCodes: context === 'unsupported'
+          ? ['CARD_MANIFEST_NAME_MISMATCH']
+          : [],
+      };
+      const graph = createLocalPreviewGraphViewModelV1({
+        state: proposal,
+        diff: createLocalPreviewDiffV1(proposal),
+        verdict: contextVerdict,
+        registryIndex: contextIndex(),
+      });
+      const coreRelation = graph.unresolvedRelations.find(
+        ({ targetOwnerId }) => targetOwnerId === CORE_ID,
+      );
+
+      expect(coreRelation).toMatchObject({
+        verification: 'core-unverified',
+        attention: 'warning',
+      });
+      expect(graph.nodes[0]).toMatchObject({ attention: 'warning', blocked: false });
+      expect(coreRelation?.accessibleText).not.toContain(CORE_ID);
+      expect(coreRelation?.accessibleText).not.toMatch(/(?:package|component):/u);
+    },
+  );
+
+  it('keeps machine IDs out of every accessibility announcement', () => {
+    const proposal = state();
+    const graph = createLocalPreviewGraphViewModelV1({
+      state: proposal,
+      diff: createLocalPreviewDiffV1(proposal),
+      verdict,
+      registryIndex: verifiedIndex(),
+    });
+
+    for (const relation of [...graph.edges, ...graph.unresolvedRelations]) {
+      expect(relation.accessibleText).not.toMatch(/(?:package|component):/u);
+      expect(relation.accessibleText).not.toContain(MISSING_ID);
+      expect(relation.accessibleText).not.toContain(CHANGED_ID);
+    }
+
+    for (const node of graph.nodes) {
+      expect(node.accessibleText).not.toContain(node.ownerId);
+      expect(node.accessibleText).not.toMatch(/(?:package|component):/u);
+    }
+
+    const unified = createLocalPreviewUnifiedDiffViewModelV1({
+      diff: createLocalPreviewDiffV1(proposal),
+    });
+    for (const item of unified.groups.flatMap(({ items }) => items)) {
+      expect(item.accessibleText).not.toContain(item.ownerId);
+      expect(item.accessibleText).not.toMatch(/(?:package|component):/u);
+      for (const entry of item.entryGroups.flatMap(({ items }) => items)) {
+        expect(entry.accessibleText).not.toContain(entry.entryId);
+      }
+    }
+  });
+
+  it('fails closed instead of truncating an over-profile projection', () => {
+    const oversizedNodeDiff = {
+      nodes: Array.from(
+        { length: localPreviewViewModelProfileV1.graphNodes + 1 },
+        (_, index) => ({ kind: 'package', id: `dlc:daoyuan.over_${index}` }),
+      ),
+      summary: {},
+    } as unknown as ReturnType<typeof createLocalPreviewDiffV1>;
+    expect(() => createLocalPreviewGraphViewModelV1({
+      state: contextState('pending'),
+      diff: oversizedNodeDiff,
+      verdict: {
+        status: 'no-verdict',
+        verdict: null,
+        reason: 'pending-card-context',
+        diagnosticCodes: [],
+      },
+    })).toThrowError(LocalPreviewViewModelProfileError);
+
+    const oversizedEntryDiff = {
+      nodes: [{
+        kind: 'package',
+        id: CONTEXT_ID,
+        change: 'unchanged',
+        enabledChanged: false,
+        entries: Array.from(
+          { length: localPreviewViewModelProfileV1.diffEntryItems + 1 },
+          (_, index) => ({ change: 'added', entryId: `entry_${index}` }),
+        ),
+      }],
+      summary: {},
+    } as unknown as ReturnType<typeof createLocalPreviewDiffV1>;
+    expect(() => createLocalPreviewUnifiedDiffViewModelV1({
+      diff: oversizedEntryDiff,
+    })).toThrowError(LocalPreviewViewModelProfileError);
+
+    const proposal = contextState('pending');
+    const graph = createLocalPreviewGraphViewModelV1({
+      state: proposal,
+      diff: createLocalPreviewDiffV1(proposal),
+      verdict: {
+        status: 'no-verdict',
+        verdict: null,
+        reason: 'pending-card-context',
+        diagnosticCodes: [],
+      },
+      registryIndex: contextIndex(),
+    });
+    expect(() => createLocalPreviewDiagnosticOverlayViewModelV1({
+      graph,
+      verdict: graph.verdict,
+      minimumConflict: {
+        diagnosticCodes: [],
+        nodeIds: Array.from(
+          { length: localPreviewViewModelProfileV1.minimumConflictNodeIds + 1 },
+          (_, index) => `node-${index}`,
+        ),
+        edgeIds: [],
+      },
+    })).toThrowError(LocalPreviewViewModelProfileError);
+  });
+});
