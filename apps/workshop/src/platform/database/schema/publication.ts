@@ -136,7 +136,7 @@ export const workshopReleasePublications = pgTable('workshop_release_publication
       and jsonb_typeof(${table.inputEnvelope} #> '{data,approvalCatalog,schemaVersion}')
         = 'number'
       and jsonb_typeof(${table.inputEnvelope} #> '{data,approvalCatalog,data}') = 'object'
-      and ${table.inputEnvelope} #>> '{data,approvalCatalog,schemaVersion}' = '1'
+      and ${table.inputEnvelope} #>> '{data,approvalCatalog,schemaVersion}' in ('1', '2')
       and ${table.inputEnvelope} #>> '{data,approvalCatalogHash}' ~ '^[0-9a-f]{64}$'
       and ${table.plannedReleaseId} is not null
       and ${table.inputEnvelope} #>> '{data,plannedReleaseId}'

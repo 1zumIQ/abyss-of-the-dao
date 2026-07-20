@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { TrustedPackageV1 } from '@/modules/resolution/domain';
+import type { TrustedPackageV2 } from '@/modules/resolution/domain';
 
 import { createPublishedWorkshopValidationCatalogPort } from './published-catalog';
 
@@ -9,12 +9,13 @@ const publisherId = `pub_v1_${'a'.repeat(32)}`;
 function packageFixture(
   slug: string,
   versions: readonly string[],
-): TrustedPackageV1 {
+): TrustedPackageV2 {
   return {
     availability: 'available',
     id: `mod:${publisherId}.${slug}`,
     type: 'mod',
     releases: versions.map((version) => ({
+      availability: 'available',
       version,
       artifactSha256: 'b'.repeat(64),
       blobIds: [],

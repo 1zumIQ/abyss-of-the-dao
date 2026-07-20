@@ -1,9 +1,10 @@
 import 'server-only';
 
 import {
+  decodeTrustedCatalogSnapshotData,
   trustedCatalogSnapshotCodec,
-  trustedCatalogSnapshotDataSchemaV1,
   type TrustedCatalogSnapshotDataV1,
+  type TrustedCatalogSnapshotDataV2,
 } from '@/modules/resolution/domain';
 import { WorkshopValidationError } from '@/modules/validation/domain';
 
@@ -29,7 +30,7 @@ export type WorkshopTrustedCatalogLoader = (
 ) => unknown | Promise<unknown>;
 
 function freezeCatalog(rawCatalog: unknown): FrozenWorkshopValidationCatalog {
-  const data = trustedCatalogSnapshotDataSchemaV1.parse(rawCatalog);
+  const data = decodeTrustedCatalogSnapshotData(rawCatalog);
   const envelope = trustedCatalogSnapshotCodec.encode(data);
   return cloneAndDeepFreeze({
     envelope,
@@ -57,7 +58,7 @@ export function createWorkshopValidationCatalogPort<Transaction>(
 
 /** Useful for tests and code-owned immutable providers. */
 export function createStaticWorkshopValidationCatalogPort<Transaction>(
-  catalog: TrustedCatalogSnapshotDataV1,
+  catalog: TrustedCatalogSnapshotDataV1 | TrustedCatalogSnapshotDataV2,
 ): WorkshopValidationCatalogPort<Transaction> {
   const frozen = freezeCatalog(catalog);
   return Object.freeze({ readCurrent: async () => frozen });
