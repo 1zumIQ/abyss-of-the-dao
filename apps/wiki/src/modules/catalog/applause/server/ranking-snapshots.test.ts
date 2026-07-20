@@ -1,7 +1,8 @@
 /**
- * @jest-environment node
+ * @vitest-environment node
  */
 
+import { describe, expect, it, vi } from 'vitest';
 import {
   APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
   APPLAUSE_FULL_CHAIN_FRESH_MS,
@@ -49,19 +50,21 @@ function previousWeeks(ids: readonly number[]): Map<number, number> {
 
 function createRepository(overrides: Partial<ApplauseRepository> = {}): ApplauseRepository {
   return {
-    readWeeklyRankings: jest.fn(async (ids) => currentWeeks(ids)),
-    readWeeklyRankingPair: jest.fn(async (ids) => ({
+    readWeeklyRankings: vi.fn(async (ids) => currentWeeks(ids)),
+    readWeeklyRankingPair: vi.fn(async (ids) => ({
       current: currentWeeks(ids),
       previous: previousWeeks(ids),
     })),
-    readRankings: jest.fn(async (ids) => new Map(ids.map((id, index) => [id, counts(index)]))),
-    readQuota: jest.fn(async () => ({
+    readRankings: vi.fn<ApplauseRepository['readRankings']>(
+      async (ids) => new Map(ids.map((id, index) => [id, counts(index)])),
+    ),
+    readQuota: vi.fn(async () => ({
       appliedDelta: 0,
       characters: [],
       redisNowMs: AS_OF_MS,
       resetAtMs: Date.parse('2026-07-10T16:00:00.000Z'),
     })),
-    apply: jest.fn(async () => ({
+    apply: vi.fn(async () => ({
       kind: 'applied' as const,
       applied: [],
       quota: {
@@ -77,10 +80,10 @@ function createRepository(overrides: Partial<ApplauseRepository> = {}): Applause
 
 function fakeRuntimeCache() {
   const values = new Map<string, unknown>();
-  const get = jest.fn(async (key: string): Promise<unknown | null> => (
+  const get = vi.fn(async (key: string): Promise<unknown | null> => (
     values.has(key) ? values.get(key) : null
   ));
-  const set = jest.fn(async (
+  const set = vi.fn(async (
     key: string,
     value: unknown,
     _options?: RuntimeCacheSetOptions,
@@ -132,7 +135,7 @@ function createSnapshotService(
 
 function controlledBackgroundTasks() {
   const tasks: Array<() => Promise<void>> = [];
-  const schedule = jest.fn((task: () => Promise<void>) => {
+  const schedule = vi.fn((task: () => Promise<void>) => {
     tasks.push(task);
   });
   return {
@@ -180,7 +183,7 @@ describe('ApplauseRankingSnapshotService', () => {
 
   it('keeps current-week rankings and Top N successful while the historical read is unavailable', async () => {
     const repository = createRepository({
-      readWeeklyRankingPair: jest.fn(async (ids) => ({ current: currentWeeks(ids) })),
+      readWeeklyRankingPair: vi.fn(async (ids) => ({ current: currentWeeks(ids) })),
     });
     const service = createSnapshotService(
       repository,
@@ -220,7 +223,7 @@ describe('ApplauseRankingSnapshotService', () => {
 
   it('singleflights concurrent weekly misses and ignores cache failures', async () => {
     let resolvePair!: (value: ApplauseWeeklyRankingPair) => void;
-    const readWeeklyRankingPair = jest.fn(async () => new Promise<ApplauseWeeklyRankingPair>((resolve) => {
+    const readWeeklyRankingPair = vi.fn(async () => new Promise<ApplauseWeeklyRankingPair>((resolve) => {
       resolvePair = resolve;
     }));
     const repository = createRepository({ readWeeklyRankingPair });
@@ -254,10 +257,10 @@ describe('ApplauseRankingSnapshotService', () => {
 
   it('returns before best-effort full-cache writes without writing a weekly projection', async () => {
     const backgroundTasks = controlledBackgroundTasks();
-    const setFull = jest.fn(async () => {
+    const setFull = vi.fn(async () => {
       throw new Error('full cache write failed');
     });
-    const setWeekly = jest.fn(async () => undefined);
+    const setWeekly = vi.fn(async () => undefined);
     const cache: ApplauseRankingSnapshotCache = {
       ...emptySnapshotCache(),
       setFull,

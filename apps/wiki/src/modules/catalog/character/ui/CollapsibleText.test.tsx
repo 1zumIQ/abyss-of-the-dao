@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { CollapsibleText } from './CollapsibleText';
 
@@ -5,11 +6,11 @@ describe('CollapsibleText', () => {
   it('only renders the toggle when text exceeds the configured line count', () => {
     let measuredHeight = 32;
     const nativeGetComputedStyle = window.getComputedStyle.bind(window);
-    const scrollHeight = jest.spyOn(HTMLElement.prototype, 'scrollHeight', 'get')
+    const scrollHeight = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get')
       .mockImplementation(function mockScrollHeight(this: HTMLElement) {
         return this.classList.contains('c-collapsible-text__measurement') ? measuredHeight : 0;
       });
-    const getComputedStyle = jest.spyOn(window, 'getComputedStyle')
+    const getComputedStyle = vi.spyOn(window, 'getComputedStyle')
       .mockImplementation((element) => {
         const styles = nativeGetComputedStyle(element);
         return new Proxy(styles, {

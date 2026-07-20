@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import type { ApplauseWeeklyRankingSnapshot } from '@/modules/catalog/applause/client';
 import { useRetainedWeeklyRanking } from './use-gallery-ordering';

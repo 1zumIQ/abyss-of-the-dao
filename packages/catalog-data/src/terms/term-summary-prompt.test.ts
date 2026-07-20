@@ -1,3 +1,5 @@
+import { describe, expect, it } from 'vitest';
+
 import {
   MAX_TERM_SUMMARY_CHARS,
   TERM_SUMMARY_SYSTEM_PROMPT,

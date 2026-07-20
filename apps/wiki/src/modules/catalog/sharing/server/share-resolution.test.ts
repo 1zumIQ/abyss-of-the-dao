@@ -1,11 +1,12 @@
+import { describe, expect, it, vi } from 'vitest';
 import { resolveShareLandingFromSearchParams } from './share-resolution';
 import { LEGACY_SHARE_VERSION_KEY } from '@/modules/catalog/sharing/domain';
 import type { ShareStore } from './share-repository';
 
 function fakeStore(payload: Awaited<ReturnType<ShareStore['get']>>): ShareStore {
   return {
-    create: jest.fn(),
-    get: jest.fn(async () => payload),
+    create: vi.fn(),
+    get: vi.fn(async () => payload),
   };
 }
 

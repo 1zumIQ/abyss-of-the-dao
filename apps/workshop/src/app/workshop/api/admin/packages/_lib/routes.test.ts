@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it } from 'vitest';
 
 import * as deleteRoute from '../[packageRecordId]/route';
 import * as restoreRoute from '../[packageRecordId]/restore/route';

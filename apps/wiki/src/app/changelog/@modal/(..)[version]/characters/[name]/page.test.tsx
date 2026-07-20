@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
@@ -7,28 +8,28 @@ import { resolveChangelogModalRoute } from '@/modules/catalog/changelog/modal-op
 import ChangelogModalCharacterPage, { generateStaticParams } from './page';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
 
-const replaceMock = jest.fn();
-const pushMock = jest.fn();
-const backMock = jest.fn();
+const replaceMock = vi.hoisted(() => vi.fn());
+const pushMock = vi.hoisted(() => vi.fn());
+const backMock = vi.hoisted(() => vi.fn());
 
-const redirectMock = jest.fn((path: string) => {
+const redirectMock = vi.hoisted(() => vi.fn((path: string) => {
   throw new Error(`NEXT_REDIRECT:${path}`);
-});
+}));
 
-const notFoundMock = jest.fn(() => {
+const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
-});
+}));
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   redirect: (path: string) => redirectMock(path),
   notFound: () => notFoundMock(),
   useRouter: () => ({
     push: pushMock,
     replace: replaceMock,
     back: backMock,
-    prefetch: jest.fn(),
+    prefetch: vi.fn(),
   }),
-  usePathname: jest.fn(() => window.location.pathname),
+  usePathname: vi.fn(() => window.location.pathname),
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 

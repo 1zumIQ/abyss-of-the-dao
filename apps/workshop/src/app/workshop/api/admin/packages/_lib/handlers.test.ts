@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import { WorkshopIdentityError } from '@/modules/identity/domain';
 import { WorkshopModerationError } from '@/modules/moderation/domain';
@@ -60,7 +60,7 @@ function restoreCommand(expectedDeletedAt = deletedAt) {
 
 function service(): WorkshopModerationRequestService {
   return {
-    softDeletePackage: jest.fn(async () => ({
+    softDeletePackage: vi.fn(async () => ({
       value: {
         packageRecordId,
         packageId,
@@ -70,7 +70,7 @@ function service(): WorkshopModerationRequestService {
       },
       changed: true,
     })),
-    restorePackage: jest.fn(async () => ({
+    restorePackage: vi.fn(async () => ({
       value: {
         packageRecordId,
         packageId,
@@ -102,7 +102,7 @@ const params = Promise.resolve({ packageRecordId });
 
 describe('Workshop moderation HTTP handlers', () => {
   it('soft-deletes a package through a private no-store V1 response', async () => {
-    const refreshPublicPackageCache = jest.fn(async (_mutation: unknown) => undefined);
+    const refreshPublicPackageCache = vi.fn(async (_mutation: unknown) => undefined);
     const { handlers: http, routeService } = handlers(service(), {
       refreshPublicPackageCache,
     });
@@ -166,8 +166,8 @@ describe('Workshop moderation HTTP handlers', () => {
   });
 
   it('runs the exact zone and browser-mutation gates before service composition', async () => {
-    const getRequestService = jest.fn(() => service());
-    const evaluateMutationRequest = jest.fn(() => ({
+    const getRequestService = vi.fn(() => service());
+    const evaluateMutationRequest = vi.fn(() => ({
       ok: false as const,
       reason: 'ORIGIN_FORBIDDEN' as const,
     }));
@@ -236,11 +236,11 @@ describe('Workshop moderation HTTP handlers', () => {
 
   it('makes absent and unauthorized packages the same 404 response', async () => {
     const absentService = service();
-    jest.mocked(absentService.softDeletePackage).mockRejectedValueOnce(
+    vi.mocked(absentService.softDeletePackage).mockRejectedValueOnce(
       new WorkshopModerationError('PACKAGE_NOT_FOUND', 'private package fact'),
     );
     const unauthorizedService = service();
-    jest.mocked(unauthorizedService.softDeletePackage).mockRejectedValueOnce(
+    vi.mocked(unauthorizedService.softDeletePackage).mockRejectedValueOnce(
       new WorkshopIdentityError('PROFILE_BANNED', 'private moderation status'),
     );
 
@@ -259,7 +259,7 @@ describe('Workshop moderation HTTP handlers', () => {
 
   it('returns a no-store conflict without exposing internal errors', async () => {
     const routeService = service();
-    jest.mocked(routeService.restorePackage).mockRejectedValueOnce(
+    vi.mocked(routeService.restorePackage).mockRejectedValueOnce(
       new WorkshopModerationError('PACKAGE_STATE_CONFLICT', 'private timestamp'),
     );
     const response = await handlers(routeService).handlers.restorePackage(
@@ -277,7 +277,7 @@ describe('Workshop moderation HTTP handlers', () => {
 
   it('maps a stale active-generation delete token to the same safe conflict', async () => {
     const routeService = service();
-    jest.mocked(routeService.softDeletePackage).mockRejectedValueOnce(
+    vi.mocked(routeService.softDeletePackage).mockRejectedValueOnce(
       new WorkshopModerationError('PACKAGE_STATE_CONFLICT', 'private ABA state'),
     );
     const response = await handlers(routeService).handlers.softDeletePackage(
@@ -290,7 +290,7 @@ describe('Workshop moderation HTTP handlers', () => {
 
   it('projects integrity failures to a generic service-unavailable envelope', async () => {
     const routeService = service();
-    jest.mocked(routeService.softDeletePackage).mockRejectedValueOnce(
+    vi.mocked(routeService.softDeletePackage).mockRejectedValueOnce(
       new WorkshopModerationError(
         'MODERATION_DATA_INTEGRITY_FAILED',
         'private database state',

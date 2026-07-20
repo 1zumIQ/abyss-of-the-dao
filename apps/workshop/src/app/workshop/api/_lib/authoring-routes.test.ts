@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it } from 'vitest';
 
 import * as createDlcRoute from '../authoring/dlcs/route';
 import * as createModRoute from '../authoring/mods/route';

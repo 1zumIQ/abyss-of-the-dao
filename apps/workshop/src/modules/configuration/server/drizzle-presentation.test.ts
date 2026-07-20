@@ -1,3 +1,5 @@
+import { describe, expect, it } from 'vitest';
+
 import {
   CARD_COMPONENT_DESCRIPTION_MAX_LENGTH,
   CARD_COMPONENT_DISPLAY_NAME_MAX_LENGTH,

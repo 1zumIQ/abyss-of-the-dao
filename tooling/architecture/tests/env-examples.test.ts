@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
 
 function readEnvExample(relativePath: string): Map<string, string> {
   const source = readFileSync(resolve(process.cwd(), relativePath), 'utf8');

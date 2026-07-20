@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
 import {
@@ -307,7 +307,7 @@ describe('Workshop review service authorization', () => {
   it('allows a current moderator to self-review an owned MOD but not a DLC', async () => {
     const moderator = actor(['moderator']);
     const owned = submissionRead({ ownerProfileId: moderator.profileId });
-    const persistDecision = jest.fn<
+    const persistDecision = vi.fn<
       WorkshopReviewPersistence<null>['persistDecision']
     >(async () => ({
       ok: true as const,
@@ -345,7 +345,7 @@ describe('Workshop review service authorization', () => {
   it('conceals a DLC submission from a MOD-only reviewer across resource reads', async () => {
     const moderator = actor(['moderator']);
     const dlc = submissionRead({ packageType: 'dlc' });
-    const readSubmissionAsset = jest.fn<
+    const readSubmissionAsset = vi.fn<
       WorkshopReviewPersistence<null>['readSubmissionAsset']
     >(async () => ({ ok: false, code: 'SUBMISSION_NOT_FOUND' }));
     const review = service(persistenceMock({
@@ -456,7 +456,7 @@ describe('Workshop review decision idempotency and current facts', () => {
 
   it('accepts harmless catalog drift and freezes exact current catalog B', async () => {
     const target = submissionRead({ baseReleaseId: ids.baseRelease });
-    const persistDecision = jest.fn<
+    const persistDecision = vi.fn<
       WorkshopReviewPersistence<null>['persistDecision']
     >(async () => ({
       ok: true as const,
@@ -534,7 +534,7 @@ describe('Workshop review decision idempotency and current facts', () => {
   it('replays an exact rejection and conflicts on changed or opposite commands', async () => {
     const existing = rejectedDecision();
     const target = submissionRead({ decision: existing });
-    const persistDecision = jest.fn<
+    const persistDecision = vi.fn<
       WorkshopReviewPersistence<null>['persistDecision']
     >(async () => { throw new Error('Unexpected decision persistence'); });
     const review = service(persistenceMock({
@@ -604,7 +604,7 @@ describe('Workshop review decision idempotency and current facts', () => {
     relatedLocators,
   ) => {
     const target = submissionRead();
-    const persistDecision = jest.fn<
+    const persistDecision = vi.fn<
       WorkshopReviewPersistence<null>['persistDecision']
     >(async () => { throw new Error('Unexpected decision persistence'); });
     const review = service(persistenceMock({
@@ -657,7 +657,7 @@ describe('Workshop review decision idempotency and current facts', () => {
       }],
     });
     const target = submissionRead();
-    const persistDecision = jest.fn<
+    const persistDecision = vi.fn<
       WorkshopReviewPersistence<null>['persistDecision']
     >(async () => { throw new Error('Unexpected decision persistence'); });
     const review = service(persistenceMock({
@@ -686,7 +686,7 @@ describe('Workshop review decision idempotency and current facts', () => {
 
 describe('Workshop review claims, integrity, and previews', () => {
   it('passes distinct UUIDv7 claim and audit identities to the fenced persistence port', async () => {
-    const acquireClaim = jest.fn<
+    const acquireClaim = vi.fn<
       WorkshopReviewPersistence<null>['acquireClaim']
     >(async (_transaction, record) => ({
       ok: true as const,

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, jest } from '@jest/globals';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { getBasicSection, submitDraft } from './client';
 
@@ -16,7 +16,7 @@ const validationIdentity = Object.freeze({
 });
 
 afterEach(() => {
-  jest.restoreAllMocks();
+  vi.restoreAllMocks();
 });
 
 describe('Workshop authoring validation client', () => {
@@ -57,7 +57,7 @@ describe('Workshop authoring validation client', () => {
   ] as const)(
     'decodes the structured submission outcome carried by HTTP %s',
     async (status, outcome) => {
-      jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
         schemaVersion: 1,
         data: outcome,
       }), {
@@ -81,7 +81,7 @@ describe('Workshop authoring browser transport compatibility', () => {
   };
 
   it('strips same-version envelope and data additions from a newer server', async () => {
-    jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
       schemaVersion: 1,
       envelopeAddition: true,
       data: { ...basic, sameVersionAddition: true },
@@ -93,7 +93,7 @@ describe('Workshop authoring browser transport compatibility', () => {
   });
 
   it('fails closed on an unknown future response version', async () => {
-    jest.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
       schemaVersion: 2,
       data: basic,
     }), {

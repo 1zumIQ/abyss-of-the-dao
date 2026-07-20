@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   createBlankAuthoringDraft,
@@ -62,8 +62,8 @@ function source(overrides: Partial<WorkshopAuthoringDraftDiffSource> = {}) {
 
 describe('Workshop authoring Draft diff service', () => {
   it('pins an owner-authorized first-release diff to the current Draft revision', async () => {
-    const readDraftDiffSource = jest.fn(async () => source());
-    const readBaseline = jest.fn(async () => null);
+    const readDraftDiffSource = vi.fn(async () => source());
+    const readBaseline = vi.fn(async () => null);
     const service = createWorkshopAuthoringDraftDiffService({
       persistence: { readDraftDiffSource } satisfies WorkshopAuthoringDraftDiffPersistence<void>,
       baseline: { readBaseline },
@@ -82,10 +82,10 @@ describe('Workshop authoring Draft diff service', () => {
   });
 
   it('uses same-shape absence for every non-owner of a MOD, including admins', async () => {
-    const readDraftDiffSource = jest.fn(async () => source());
+    const readDraftDiffSource = vi.fn(async () => source());
     const service = createWorkshopAuthoringDraftDiffService({
       persistence: { readDraftDiffSource },
-      baseline: { readBaseline: jest.fn(async () => null) },
+      baseline: { readBaseline: vi.fn(async () => null) },
     });
 
     await expect(service.readDraftDiff(undefined, actor(ids.other), ids.draft)).resolves.toBeNull();
@@ -94,14 +94,14 @@ describe('Workshop authoring Draft diff service', () => {
   });
 
   it('allows a current admin to read a DLC Draft without granting MOD access', async () => {
-    const readDraftDiffSource = jest.fn(async () => source({
+    const readDraftDiffSource = vi.fn(async () => source({
       packageId: 'dlc:daoyuan.snow',
       packageType: 'dlc',
       ownerProfileId: null,
     }));
     const service = createWorkshopAuthoringDraftDiffService({
       persistence: { readDraftDiffSource },
-      baseline: { readBaseline: jest.fn(async () => null) },
+      baseline: { readBaseline: vi.fn(async () => null) },
     });
 
     await expect(service.readDraftDiff(undefined, actor(ids.other), ids.draft))
@@ -117,7 +117,7 @@ describe('Workshop authoring Draft diff service', () => {
           draft: { ...source().draft, summary: '' },
         }),
       },
-      baseline: { readBaseline: jest.fn(async () => null) },
+      baseline: { readBaseline: vi.fn(async () => null) },
     });
     await expect(invalidCurrent.readDraftDiff(undefined, actor(), ids.draft)).rejects.toMatchObject({
       code: 'DRAFT_DIFF_CURRENT_INVALID',
@@ -126,7 +126,7 @@ describe('Workshop authoring Draft diff service', () => {
     const baseReleaseId = '01890d57-02d8-7cc1-98a1-123456789ab7';
     const missingBaseline = createWorkshopAuthoringDraftDiffService({
       persistence: { readDraftDiffSource: async () => source({ baseReleaseId }) },
-      baseline: { readBaseline: jest.fn(async () => null) },
+      baseline: { readBaseline: vi.fn(async () => null) },
     });
     await expect(missingBaseline.readDraftDiff(undefined, actor(), ids.draft)).rejects.toMatchObject({
       code: 'DRAFT_DIFF_BASELINE_INVALID',

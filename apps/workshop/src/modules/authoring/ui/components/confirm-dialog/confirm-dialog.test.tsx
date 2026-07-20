@@ -1,7 +1,8 @@
-/** @jest-environment jsdom */
+/** @vitest-environment jsdom */
 
 import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
+import { describe, expect, it, vi } from 'vitest';
 
 import { ConfirmDialog } from './ConfirmDialog';
 import { PromptDialog } from './PromptDialog';
@@ -23,7 +24,7 @@ function ConfirmHarness({ onConfirm }: { onConfirm: () => void }) {
 
 describe('ConfirmDialog', () => {
   it('renders title, description, and fires onConfirm from the confirm button', () => {
-    const onConfirm = jest.fn();
+    const onConfirm = vi.fn();
     render(<ConfirmHarness onConfirm={onConfirm} />);
 
     expect(screen.getByRole('dialog')).toBeInTheDocument();
@@ -35,8 +36,8 @@ describe('ConfirmDialog', () => {
   });
 
   it('reports cancellation through onOpenChange without confirming', () => {
-    const onConfirm = jest.fn();
-    const onOpenChange = jest.fn();
+    const onConfirm = vi.fn();
+    const onOpenChange = vi.fn();
     render(
       <ConfirmDialog
         open
@@ -63,7 +64,7 @@ describe('ConfirmDialog', () => {
 
 describe('PromptDialog', () => {
   it('passes the input value to onConfirm', () => {
-    const onConfirm = jest.fn();
+    const onConfirm = vi.fn();
     render(
       <PromptDialog
         open
@@ -83,7 +84,7 @@ describe('PromptDialog', () => {
   });
 
   it('shows the validation error in place and blocks confirmation', () => {
-    const onConfirm = jest.fn();
+    const onConfirm = vi.fn();
     render(
       <PromptDialog
         open

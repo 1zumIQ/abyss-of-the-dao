@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   MAX_WORKSHOP_CONFIGURATION_BYTES,
@@ -101,7 +101,7 @@ function largePatchCommand(policyCount: number) {
 
 describe('Workshop configuration HTTP handlers', () => {
   it('fails closed before mutation guards, parameters, input, or services', async () => {
-    const getRequestService = jest.fn<() => WorkshopConfigurationHttpRequestService>();
+    const getRequestService = vi.fn<() => WorkshopConfigurationHttpRequestService>();
     const handlers = createWorkshopConfigurationHttpHandlers({
       environment: {
         DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE',
@@ -130,7 +130,7 @@ describe('Workshop configuration HTTP handlers', () => {
   });
 
   it('rejects cross-origin mutations before parameters, query, body, or services', async () => {
-    const getRequestService = jest.fn<() => WorkshopConfigurationHttpRequestService>();
+    const getRequestService = vi.fn<() => WorkshopConfigurationHttpRequestService>();
     const handlers = createWorkshopConfigurationHttpHandlers({
       environment,
       getRequestService,
@@ -156,7 +156,7 @@ describe('Workshop configuration HTTP handlers', () => {
   });
 
   it('returns a private no-store list envelope', async () => {
-    const list = jest.fn<WorkshopConfigurationHttpRequestService['list']>(
+    const list = vi.fn<WorkshopConfigurationHttpRequestService['list']>(
       async () => ({
         configurations: [],
         nextCursor: null,
@@ -197,7 +197,7 @@ describe('Workshop configuration HTTP handlers', () => {
   });
 
   it('returns every structured resolver issue for a valid but unsatisfiable create', async () => {
-    const create = jest.fn<WorkshopConfigurationHttpRequestService['create']>(async () => {
+    const create = vi.fn<WorkshopConfigurationHttpRequestService['create']>(async () => {
       throw new WorkshopConfigurationError(
         'CONFIGURATION_RESOLUTION_FAILED',
         'The configuration cannot be resolved',
@@ -229,7 +229,7 @@ describe('Workshop configuration HTTP handlers', () => {
   });
 
   it('rejects malformed list pagination before calling services', async () => {
-    const list = jest.fn<WorkshopConfigurationHttpRequestService['list']>();
+    const list = vi.fn<WorkshopConfigurationHttpRequestService['list']>();
     const handlers = createWorkshopConfigurationHttpHandlers({
       environment,
       getRequestService: () => serviceWith({ list }),
@@ -253,7 +253,7 @@ describe('Workshop configuration HTTP handlers', () => {
   });
 
   it('returns a versioned CAS deletion result and private no-store headers', async () => {
-    const deleteConfiguration = jest.fn<
+    const deleteConfiguration = vi.fn<
       WorkshopConfigurationHttpRequestService['delete']
     >(async () => ({ configurationId, deletedRevision: 6 }));
     const handlers = createWorkshopConfigurationHttpHandlers({
@@ -284,7 +284,7 @@ describe('Workshop configuration HTTP handlers', () => {
   });
 
   it('rejects a deletion whose path and command identities differ', async () => {
-    const deleteConfiguration = jest.fn<
+    const deleteConfiguration = vi.fn<
       WorkshopConfigurationHttpRequestService['delete']
     >();
     const handlers = createWorkshopConfigurationHttpHandlers({
@@ -308,7 +308,7 @@ describe('Workshop configuration HTTP handlers', () => {
   });
 
   it('exposes the authoritative current revision without leaking internal errors', async () => {
-    const patch = jest.fn<WorkshopConfigurationHttpRequestService['patch']>(async () => {
+    const patch = vi.fn<WorkshopConfigurationHttpRequestService['patch']>(async () => {
       throw new WorkshopConfigurationError(
         'CONFIGURATION_REVISION_CONFLICT',
         'database compare-and-swap failed',
@@ -358,7 +358,7 @@ describe('Workshop configuration HTTP handlers', () => {
   });
 
   it('accepts a schema-valid PATCH above the shared 64 KiB command limit', async () => {
-    const patch = jest.fn<WorkshopConfigurationHttpRequestService['patch']>(async () => {
+    const patch = vi.fn<WorkshopConfigurationHttpRequestService['patch']>(async () => {
       throw new WorkshopConfigurationError(
         'CONFIGURATION_NOT_FOUND',
         'The requested Workshop configuration does not exist',
@@ -393,7 +393,7 @@ describe('Workshop configuration HTTP handlers', () => {
   });
 
   it('rejects PATCH bodies above the bounded 1 MiB configuration envelope limit', async () => {
-    const patch = jest.fn<WorkshopConfigurationHttpRequestService['patch']>();
+    const patch = vi.fn<WorkshopConfigurationHttpRequestService['patch']>();
     const handlers = createWorkshopConfigurationHttpHandlers({
       environment,
       getRequestService: () => serviceWith({ patch }),
@@ -423,7 +423,7 @@ describe('Workshop configuration HTTP handlers', () => {
   });
 
   it('maps unexpected service failures to a stable response', async () => {
-    const list = jest.fn<WorkshopConfigurationHttpRequestService['list']>(async () => {
+    const list = vi.fn<WorkshopConfigurationHttpRequestService['list']>(async () => {
       throw new Error('connection string and stack must remain private');
     });
     const handlers = createWorkshopConfigurationHttpHandlers({

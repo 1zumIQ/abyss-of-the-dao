@@ -7,7 +7,7 @@ import {
 } from '@/modules/identity/server';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
-import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,

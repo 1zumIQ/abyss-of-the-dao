@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
 import { projectGalleryCharacter } from './gallery-data';
 

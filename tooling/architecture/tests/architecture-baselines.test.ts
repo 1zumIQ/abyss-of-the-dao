@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { ScriptReleaseManifest } from '../../../apps/scripts/tooling/build-script-assets';
 import { encodeScriptReleaseManifest } from '../../../apps/scripts/tooling/script-release-manifest';
 import { cssSemanticContract, discoverGlobalCssEntry } from '../src/css-contract';

@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { readRedisRestConfig, RedisRestConfigError } from './config';
 
 describe('Redis REST config', () => {

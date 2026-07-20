@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { render, screen } from '@testing-library/react';
@@ -6,19 +7,19 @@ import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import ModalCharacterPage, { generateStaticParams } from './page';
 
-const redirectMock = jest.fn((path: string) => {
+const redirectMock = vi.hoisted(() => vi.fn((path: string) => {
   throw new Error(`NEXT_REDIRECT:${path}`);
-});
+}));
 
-const notFoundMock = jest.fn(() => {
+const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
-});
+}));
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   redirect: (path: string) => redirectMock(path),
   notFound: () => notFoundMock(),
-  useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
-  usePathname: jest.fn(() => window.location.pathname),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
+  usePathname: vi.fn(() => window.location.pathname),
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 

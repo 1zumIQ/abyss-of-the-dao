@@ -1,5 +1,5 @@
 import { WorkshopIdentityError } from '@/modules/identity/domain';
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopRbacPersistence } from './rbac-persistence';
 import { createWorkshopRbacService } from './rbac-service';
@@ -15,7 +15,7 @@ function createPersistence(
   overrides: Partial<WorkshopRbacPersistence> = {},
 ): WorkshopRbacPersistence {
   return {
-    grantRole: jest.fn(async () => ({
+    grantRole: vi.fn(async () => ({
       ok: true as const,
       value: {
         targetProfileId,
@@ -24,7 +24,7 @@ function createPersistence(
         changed: true,
       },
     })),
-    revokeRole: jest.fn(async () => ({
+    revokeRole: vi.fn(async () => ({
       ok: true as const,
       value: {
         targetProfileId,
@@ -33,11 +33,11 @@ function createPersistence(
         changed: true,
       },
     })),
-    setProfileStatus: jest.fn(async () => ({
+    setProfileStatus: vi.fn(async () => ({
       ok: true as const,
       value: { targetProfileId, status: 'banned' as const, changed: true },
     })),
-    bootstrapAdmin: jest.fn(async () => ({
+    bootstrapAdmin: vi.fn(async () => ({
       ok: true as const,
       value: { targetProfileId, roleGrantId },
     })),
@@ -85,7 +85,7 @@ describe('Workshop RBAC service', () => {
 
   it('maps persistence authorization failures to identity errors', async () => {
     const persistence = createPersistence({
-      grantRole: jest.fn(async () => ({ ok: false as const, code: 'PROFILE_BANNED' as const })),
+      grantRole: vi.fn(async () => ({ ok: false as const, code: 'PROFILE_BANNED' as const })),
     });
     const service = createWorkshopRbacService(persistence);
 

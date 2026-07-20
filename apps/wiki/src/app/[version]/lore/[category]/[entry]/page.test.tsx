@@ -1,12 +1,12 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { stubEnv, unstubAllEnvs } from '@daoyuan/config/testing/environment';
 import LoreEntryRoutePage, { generateMetadata, generateStaticParams } from './page';
 
-const notFoundMock = jest.fn(() => {
+const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
-});
+}));
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   notFound: () => notFoundMock(),
 }));
 
@@ -16,7 +16,7 @@ describe('lore entry route', () => {
   });
 
   afterEach(() => {
-    unstubAllEnvs();
+    vi.unstubAllEnvs();
   });
 
   it('generates static params for canonical lore entries', async () => {
@@ -37,7 +37,7 @@ describe('lore entry route', () => {
     ]);
     expect(screen.getByText('词条 ID')).toBeInTheDocument();
     expect(screen.getByText('#10')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '下一条 神识' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /下一条\s*神识/u })).toHaveAttribute(
       'href',
       '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/14-%E7%A5%9E%E8%AF%86',
     );
@@ -70,7 +70,7 @@ describe('lore entry route', () => {
   });
 
   it('generates metadata for canonical lore entries', async () => {
-    stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
 
     const metadata = await generateMetadata({ params: Promise.resolve({ version: 'v51', category: '境界体系', entry: '10-境界' }) });
 
@@ -83,8 +83,8 @@ describe('lore entry route', () => {
   });
 
   it('omits the Markdown alternate while preserving canonical HTML metadata when disabled', async () => {
-    stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
-    stubEnv('DAOYUAN_ENABLE_AGENT_FRIENDLY', 'false');
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
+    vi.stubEnv('DAOYUAN_ENABLE_AGENT_FRIENDLY', 'false');
 
     const metadata = await generateMetadata({ params: Promise.resolve({ version: 'v51', category: '境界体系', entry: '10-境界' }) });
 

@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { DatasetFortuneIndex } from '@daoyuan/catalog-data/artifacts';
@@ -90,7 +91,7 @@ describe('FortuneGallery', () => {
     await renderFortunePage();
 
     expect(screen.getAllByRole('searchbox', { name: '搜索气运' }).length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: /全部 3/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /全部\s*3/u })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '真气运' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '机缘' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
@@ -107,7 +108,7 @@ describe('FortuneGallery', () => {
   it('filters by category via the sidebar directory', async () => {
     await renderFortunePage();
 
-    fireEvent.click(screen.getByRole('button', { name: /女性向 1/ }));
+    fireEvent.click(screen.getByRole('button', { name: /女性向\s*1/u }));
 
     expect(screen.getByRole('button', { name: '桃花照命' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '机缘' })).not.toBeInTheDocument();
@@ -117,10 +118,10 @@ describe('FortuneGallery', () => {
   it('resets the filter by clicking the all entry', async () => {
     await renderFortunePage();
 
-    fireEvent.click(screen.getByRole('button', { name: /女性向 1/ }));
+    fireEvent.click(screen.getByRole('button', { name: /女性向\s*1/u }));
     expect(screen.queryByRole('button', { name: '机缘' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /全部 3/ }));
+    fireEvent.click(screen.getByRole('button', { name: /全部\s*3/u }));
 
     expect(screen.getByRole('button', { name: '机缘' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();

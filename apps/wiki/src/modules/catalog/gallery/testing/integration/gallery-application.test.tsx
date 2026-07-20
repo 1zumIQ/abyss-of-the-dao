@@ -1,7 +1,7 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
-import { stubGlobal, unstubAllGlobals } from '@daoyuan/config/testing/environment';
 import {
   GalleryClient, GalleryClientProvider, } from '@/modules/catalog/gallery/client';
 import { ModalInteractionProvider, useModalInteraction } from '@/modules/catalog/modal/client';
@@ -27,12 +27,12 @@ import { resetPrefetchedRoutes } from '@/modules/catalog/modal/client';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
 
-const pushMock = jest.fn();
-const replaceMock = jest.fn();
-const prefetchMock = jest.fn();
+const pushMock = vi.hoisted(() => vi.fn());
+const replaceMock = vi.hoisted(() => vi.fn());
+const prefetchMock = vi.hoisted(() => vi.fn());
 const MODAL_NAVIGATION_OPTIONS = { scroll: false };
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: pushMock, replace: replaceMock, prefetch: prefetchMock }),
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
@@ -96,7 +96,7 @@ function renderGallery(options: {
           <ModalInteractionProvider>
             <RouteModalCoordinatorProvider>
               <GalleryClientProvider dependencies={{
-                openSettings: jest.fn(),
+                openSettings: vi.fn(),
                 consumePendingModalTarget: consumeShareModalPendingTarget,
                 resolveFortuneIndexPath: fortuneIndexPath,
                 resolveLoreIndexPath: loreIndexPath,
@@ -175,17 +175,17 @@ describe('Gallery application integration', () => {
     window.history.replaceState({}, '', '/v51');
     window.localStorage.clear();
     window.sessionStorage.clear();
-    stubGlobal(
+    vi.stubGlobal(
       'fetch',
-      jest.fn(async (input: string | URL) => {
+      vi.fn(async (input: string | URL) => {
         throw new Error(`Unexpected fetch: ${String(input)}`);
       }),
     );
   });
 
   afterEach(() => {
-    unstubAllGlobals();
-    jest.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('renders server-provided initial data without fetching a public dataset', async () => {
@@ -392,9 +392,9 @@ describe('Gallery application integration', () => {
   });
 
   it('measures virtualized columns before the first client paint', async () => {
-    jest.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1);
-    jest.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
-    jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function getBoundingClientRect(this: HTMLElement) {
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1);
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => undefined);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function getBoundingClientRect(this: HTMLElement) {
       if (this instanceof HTMLElement && this.classList.contains('c-character-virtual-grid')) {
         return {
           x: 0,
@@ -493,7 +493,7 @@ describe('Gallery application integration', () => {
 
   it('scrolls the gallery back to the top from the toolbar shortcut', async () => {
     const user = userEvent.setup();
-    const scrollToSpy = jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
 
     renderGallery();
 

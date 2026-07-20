@@ -1,3 +1,4 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -5,6 +6,10 @@ import {
   loadProjectRuntimeEnv,
   shouldLoadDevelopmentEnvFiles,
 } from './runtime-env-loader';
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe('runtime env loader mode', () => {
   it('always uses Next production env semantics for production builds', () => {
@@ -15,15 +20,12 @@ describe('runtime env loader mode', () => {
   it('loads production files even when the parent process uses NODE_ENV=test', () => {
     const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'runtime-env-production-'));
     const variable = 'DAOYUAN_RUNTIME_ENV_LOADER_FIXTURE';
-    const previousValue = process.env[variable];
-    const previousNodeEnv = process.env.NODE_ENV;
-    const mutableEnvironment = process.env as Record<string, string | undefined>;
     fs.writeFileSync(path.join(projectDir, '.env.production'), `${variable}=production\n`);
     fs.writeFileSync(path.join(projectDir, '.env.test'), `${variable}=test\n`);
 
     try {
-      mutableEnvironment.NODE_ENV = 'test';
-      delete mutableEnvironment[variable];
+      vi.stubEnv('NODE_ENV', 'test');
+      vi.stubEnv(variable, undefined);
       const result = loadProjectRuntimeEnv('production-build', projectDir);
 
       expect(result.loadedEnvFiles.map((file) => file.path)).toContain('.env.production');
@@ -32,10 +34,6 @@ describe('runtime env loader mode', () => {
       expect(process.env.NODE_ENV).toBe('test');
     } finally {
       fs.rmSync(projectDir, { recursive: true, force: true });
-      if (previousValue === undefined) delete mutableEnvironment[variable];
-      else mutableEnvironment[variable] = previousValue;
-      if (previousNodeEnv === undefined) delete mutableEnvironment.NODE_ENV;
-      else mutableEnvironment.NODE_ENV = previousNodeEnv;
     }
   });
 
@@ -50,18 +48,15 @@ describe('runtime env loader mode', () => {
     const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'runtime-env-reload-'));
     const fileVariable = 'DAOYUAN_RUNTIME_ENV_RELOAD_FILE_FIXTURE';
     const injectedVariable = 'DAOYUAN_RUNTIME_ENV_RELOAD_INJECTED_FIXTURE';
-    const previousFileValue = process.env[fileVariable];
-    const previousInjectedValue = process.env[injectedVariable];
-    const mutableEnvironment = process.env as Record<string, string | undefined>;
 
     try {
       fs.writeFileSync(path.join(projectDir, '.env.production'), `${fileVariable}=first\n`);
-      delete mutableEnvironment[fileVariable];
-      delete mutableEnvironment[injectedVariable];
+      vi.stubEnv(fileVariable, undefined);
+      vi.stubEnv(injectedVariable, undefined);
       loadProjectRuntimeEnv('production-build', projectDir);
       expect(process.env[fileVariable]).toBe('first');
 
-      mutableEnvironment[injectedVariable] = 'deployment-secret';
+      vi.stubEnv(injectedVariable, 'deployment-secret');
       fs.writeFileSync(path.join(projectDir, '.env.production'), `${fileVariable}=second\n`);
       loadProjectRuntimeEnv('production-build', projectDir);
 
@@ -69,10 +64,6 @@ describe('runtime env loader mode', () => {
       expect(process.env[injectedVariable]).toBe('deployment-secret');
     } finally {
       fs.rmSync(projectDir, { recursive: true, force: true });
-      if (previousFileValue === undefined) delete mutableEnvironment[fileVariable];
-      else mutableEnvironment[fileVariable] = previousFileValue;
-      if (previousInjectedValue === undefined) delete mutableEnvironment[injectedVariable];
-      else mutableEnvironment[injectedVariable] = previousInjectedValue;
     }
   });
 });

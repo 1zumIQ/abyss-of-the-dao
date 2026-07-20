@@ -1,7 +1,8 @@
 /**
- * @jest-environment node
+ * @vitest-environment node
  */
 
+import { describe, expect, it, vi, type MockedFunction } from 'vitest';
 import { errors } from '@upstash/redis';
 import { createUpstashRedisStoreFromClient } from './upstash-redis-store';
 
@@ -10,19 +11,19 @@ describe('createUpstashRedisStoreFromClient', () => {
 
   function harness() {
     const script = {
-      evalsha: jest.fn<Promise<unknown>, [string[], string[]]>(),
-      eval: jest.fn<Promise<unknown>, [string[], string[]]>(),
+      evalsha: vi.fn<(keys: string[], args: string[]) => Promise<unknown>>(),
+      eval: vi.fn<(keys: string[], args: string[]) => Promise<unknown>>(),
     };
     const redis = {
-      get: jest.fn(),
-      set: jest.fn(),
-      getdel: jest.fn(),
-      hmget: jest.fn(),
-      createScript: jest.fn(() => script),
+      get: vi.fn(),
+      set: vi.fn(),
+      getdel: vi.fn(),
+      hmget: vi.fn(),
+      createScript: vi.fn(() => script),
     };
-    const runOperation = jest.fn(
+    const runOperation = vi.fn(
       async (operation: () => Promise<unknown>) => operation(),
-    ) as unknown as jest.MockedFunction<RunRedisOperation>;
+    ) as unknown as MockedFunction<RunRedisOperation>;
     const store = createUpstashRedisStoreFromClient(redis as never, runOperation);
     return { redis, runOperation, script, store };
   }

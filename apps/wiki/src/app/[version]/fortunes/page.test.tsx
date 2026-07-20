@@ -1,14 +1,15 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import FortunePage, { generateMetadata, generateStaticParams } from './page';
 import { FortunePageProvider } from '@/modules/catalog/fortune/ui';
 import { getFortuneData } from '@/modules/catalog/fortune/query';
 import type { DatasetFortuneIndex } from '@daoyuan/catalog-data/artifacts';
 
-const notFoundMock = jest.fn(() => {
+const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
-});
+}));
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   notFound: () => notFoundMock(),
 }));
 

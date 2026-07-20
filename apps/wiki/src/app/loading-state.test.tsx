@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { resolve } from 'node:path';
@@ -73,7 +74,7 @@ describe('route loading states', () => {
   });
 
   it('cancels an optimistic modal only after a complete backdrop press', () => {
-    const onCancel = jest.fn();
+    const onCancel = vi.fn();
     const { container } = render(<CharacterModalLoadingState onCancel={onCancel} />);
     const backdrop = container.querySelector('.l-modal-backdrop');
     const dialog = screen.getByRole('dialog', { name: '人物详情' });

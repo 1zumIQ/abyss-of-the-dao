@@ -1,3 +1,4 @@
+import { describe, expect, it, vi, type Mock } from 'vitest';
 import { act, render, waitFor } from '@testing-library/react';
 import {
   StrictMode,
@@ -91,13 +92,13 @@ function weeklyBody(asOf: string) {
 
 function createTimedStoreEnv(): {
   env: ApplauseClientEnvironment;
-  fetchMock: jest.Mock;
+  fetchMock: Mock;
   advance: (ms: number) => void;
   store: ApplauseStore;
 } {
   let mono = 0;
   const wallStart = Date.parse('2026-07-10T12:00:00.000Z');
-  const fetchMock = jest.fn(async () => new Response(JSON.stringify(weeklyBody(new Date(wallStart + mono).toISOString())), {
+  const fetchMock = vi.fn(async () => new Response(JSON.stringify(weeklyBody(new Date(wallStart + mono).toISOString())), {
     status: 200,
     headers: { 'Content-Type': 'application/json' },
   }));
@@ -118,7 +119,7 @@ function createTimedStoreEnv(): {
   };
 }
 
-function weeklyFetchCount(fetchMock: jest.Mock): number {
+function weeklyFetchCount(fetchMock: Mock): number {
   return fetchMock.mock.calls.filter(([input]) => String(input).endsWith('/rankings/weekly')).length;
 }
 
@@ -142,7 +143,7 @@ describe('ApplauseProvider core boundary', () => {
 
   it('installs one document-wide store across concurrent boundaries and Strict Mode replay', () => {
     const activeStore = new InertApplauseStore();
-    const factory = jest.fn(() => activeStore);
+    const factory = vi.fn(() => activeStore);
     let currentStore: ApplauseStorePort | undefined;
     render(
       <StrictMode>
@@ -160,7 +161,7 @@ describe('ApplauseProvider core boundary', () => {
 
   it('retains an explicitly provided test store when a consumer boundary mounts', () => {
     const providedStore = new InertApplauseStore();
-    const factory = jest.fn(() => new InertApplauseStore());
+    const factory = vi.fn(() => new InertApplauseStore());
     let currentStore: ApplauseStorePort | undefined;
     render(
       <ApplauseProvider store={providedStore} enableLifecycle={false}>

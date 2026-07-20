@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it } from 'vitest';
 
 import {
   DEFAULT_WORKSHOP_CONFIGURATION_LIST_PAGE_SIZE,

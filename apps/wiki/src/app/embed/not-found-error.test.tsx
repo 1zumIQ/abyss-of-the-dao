@@ -1,11 +1,12 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import EmbedError from './error';
 import EmbedNotFound from './not-found';
 import { postEmbedClose } from '@/modules/catalog/modal/embed/client';
 
-jest.mock('@/modules/catalog/modal/embed/client', () => {
-  const postEmbedClose = jest.fn();
+vi.mock('@/modules/catalog/modal/embed/client', () => {
+  const postEmbedClose = vi.fn();
   return {
     EmbedCloseSurface: ({
       title,
@@ -30,11 +31,11 @@ jest.mock('@/modules/catalog/modal/embed/client', () => {
 
 describe('embed route error states', () => {
   beforeEach(() => {
-    jest.mocked(postEmbedClose).mockClear();
+    vi.mocked(postEmbedClose).mockClear();
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it('renders a click-anywhere close surface for embed 404 pages', async () => {
@@ -51,9 +52,9 @@ describe('embed route error states', () => {
   it('renders a click-anywhere close surface for embed error pages', async () => {
     const user = userEvent.setup();
     const error = new Error('boom');
-    const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-    render(<EmbedError error={error} unstable_retry={jest.fn()} />);
+    render(<EmbedError error={error} unstable_retry={vi.fn()} />);
 
     expect(screen.getByTestId('embed-bridge')).toHaveAttribute('data-canonical-path', '/embed/error');
     expect(consoleErrorSpy).toHaveBeenCalledWith(error);

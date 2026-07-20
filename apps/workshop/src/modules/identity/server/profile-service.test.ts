@@ -1,5 +1,5 @@
 import type { WorkshopActor } from '@/modules/identity/domain';
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   readWorkshopIdentityKeyConfig,
@@ -86,7 +86,7 @@ describe('Workshop identity service', () => {
 
   it('runs an existing-profile callback with the current actor and transaction', async () => {
     let capturedLookup: WorkshopProfileLookup | undefined;
-    const generateProfileId = jest.fn(() => profileId);
+    const generateProfileId = vi.fn(() => profileId);
     const persistence: WorkshopProfilePersistence<typeof transaction> = {
       async findProfile() {
         throw new Error('Detached read persistence must not be called');
@@ -129,8 +129,8 @@ describe('Workshop identity service', () => {
   });
 
   it('returns null for a missing existing profile without invoking the callback', async () => {
-    const callback = jest.fn(async () => 'must-not-run');
-    const generateProfileId = jest.fn(() => profileId);
+    const callback = vi.fn(async () => 'must-not-run');
+    const generateProfileId = vi.fn(() => profileId);
     const persistence: WorkshopProfilePersistence<typeof transaction> = {
       async findProfile() {
         throw new Error('Detached read persistence must not be called');
@@ -205,7 +205,7 @@ describe('Workshop identity service', () => {
       status: 'banned',
       roles: ['admin'],
     };
-    const downstreamMutation = jest.fn(async () => (
+    const downstreamMutation = vi.fn(async () => (
       commitWorkshopProfileMutation('should-not-run')
     ));
     const persistence: WorkshopProfilePersistence<typeof transaction> = {

@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import type {
   PublicationFence,
@@ -50,7 +50,7 @@ describe('publication fenced persistence operation', () => {
       events.push('renew');
       return { ok: true, value: lease };
     };
-    const operation = jest.fn(async (receivedTransaction: typeof transaction) => {
+    const operation = vi.fn(async (receivedTransaction: typeof transaction) => {
       expect(receivedTransaction).toBe(transaction);
       events.push('mutate');
       return { ok: true as const, value: 'persisted' };
@@ -67,7 +67,7 @@ describe('publication fenced persistence operation', () => {
 
   it('does not mutate after the fence is lost', async () => {
     const events: string[] = [];
-    const operation = jest.fn(async (_receivedTransaction: typeof transaction) => ({
+    const operation = vi.fn(async (_receivedTransaction: typeof transaction) => ({
       ok: true as const,
       value: 'must-not-run',
     }));

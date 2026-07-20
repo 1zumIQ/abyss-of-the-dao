@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import { WorkshopIdentityError } from '@/modules/identity/domain';
 import {
@@ -217,7 +217,7 @@ const mutationHandlerCases = [
 
 describe('Workshop validation HTTP handlers', () => {
   it('checks the exact zone enable flag before the mutation boundary or request input', async () => {
-    const getRequestService = jest.fn<() => WorkshopValidationHttpRequestService>();
+    const getRequestService = vi.fn<() => WorkshopValidationHttpRequestService>();
     const handlers = createWorkshopValidationHttpHandlers({
       getRequestService,
       environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
@@ -245,7 +245,7 @@ describe('Workshop validation HTTP handlers', () => {
   it.each(mutationHandlerCases)(
     'maps invalid PUBLIC_SITE_ORIGIN to 503 before %s input or service resolution',
     async (_name, operation, pathname) => {
-      const getRequestService = jest.fn<() => WorkshopValidationHttpRequestService>();
+      const getRequestService = vi.fn<() => WorkshopValidationHttpRequestService>();
       const handlers = createWorkshopValidationHttpHandlers({
         getRequestService,
         environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
@@ -281,7 +281,7 @@ describe('Workshop validation HTTP handlers', () => {
   ] as const)(
     'maps %s to 403 before mutation params, query, body, or services',
     async (_name, headers) => {
-      const getRequestService = jest.fn<() => WorkshopValidationHttpRequestService>();
+      const getRequestService = vi.fn<() => WorkshopValidationHttpRequestService>();
       const handlers = createWorkshopValidationHttpHandlers({
         getRequestService,
         environment,
@@ -310,7 +310,7 @@ describe('Workshop validation HTTP handlers', () => {
   );
 
   it('validates a versioned Draft command and binds it to the URL', async () => {
-    const validateDraft = jest.fn<WorkshopValidationHttpRequestService['validateDraft']>(
+    const validateDraft = vi.fn<WorkshopValidationHttpRequestService['validateDraft']>(
       async () => queuedRun,
     );
     const handlers = createWorkshopValidationHttpHandlers({
@@ -346,7 +346,7 @@ describe('Workshop validation HTTP handlers', () => {
   });
 
   it('does not require browser mutation metadata for a validation run read', async () => {
-    const getValidationRun = jest.fn<
+    const getValidationRun = vi.fn<
       WorkshopValidationHttpRequestService['getValidationRun']
     >(async () => queuedRun);
     const readEnvironment = Object.freeze({
@@ -380,7 +380,7 @@ describe('Workshop validation HTTP handlers', () => {
     ['failed infrastructure', failedRun],
     ['blocked content', blockedRun],
   ] as const)('returns a persisted %s run as a successful run fact', async (_name, run) => {
-    const validateDraft = jest.fn<WorkshopValidationHttpRequestService['validateDraft']>(
+    const validateDraft = vi.fn<WorkshopValidationHttpRequestService['validateDraft']>(
       async () => run,
     );
     const handlers = createWorkshopValidationHttpHandlers({
@@ -409,7 +409,7 @@ describe('Workshop validation HTTP handlers', () => {
   });
 
   it('creates a submission with 201 and returns an idempotent replay with 200', async () => {
-    const submitDraft = jest.fn<WorkshopValidationHttpRequestService['submitDraft']>(
+    const submitDraft = vi.fn<WorkshopValidationHttpRequestService['submitDraft']>(
       async () => createdOutcome,
     );
     const handlers = createWorkshopValidationHttpHandlers({
@@ -470,7 +470,7 @@ describe('Workshop validation HTTP handlers', () => {
       503,
     ],
   ] as const)('returns the summary-only %s outcome with %s', async (_name, outcome, status) => {
-    const submitDraft = jest.fn<WorkshopValidationHttpRequestService['submitDraft']>(
+    const submitDraft = vi.fn<WorkshopValidationHttpRequestService['submitDraft']>(
       async () => outcome,
     );
     const handlers = createWorkshopValidationHttpHandlers({
@@ -566,10 +566,10 @@ describe('Workshop validation HTTP handlers', () => {
   });
 
   it('rejects params before query, query before body, and malformed path/body input', async () => {
-    const validateDraft = jest.fn<WorkshopValidationHttpRequestService['validateDraft']>(
+    const validateDraft = vi.fn<WorkshopValidationHttpRequestService['validateDraft']>(
       async () => queuedRun,
     );
-    const getValidationRun = jest.fn<
+    const getValidationRun = vi.fn<
       WorkshopValidationHttpRequestService['getValidationRun']
     >(async () => queuedRun);
     const handlers = createWorkshopValidationHttpHandlers({
@@ -618,7 +618,7 @@ describe('Workshop validation HTTP handlers', () => {
   });
 
   it('strips additive fields while rejecting future schemas and invalid transport', async () => {
-    const validateDraft = jest.fn<WorkshopValidationHttpRequestService['validateDraft']>(
+    const validateDraft = vi.fn<WorkshopValidationHttpRequestService['validateDraft']>(
       async () => queuedRun,
     );
     const handlers = createWorkshopValidationHttpHandlers({
@@ -703,7 +703,7 @@ describe('Workshop validation HTTP handlers', () => {
     ['VALIDATION_RUN_NOT_FOUND', 404],
     ['SUBMISSION_CONFLICT', 409],
   ] as const)('maps %s to %s without leaking service details', async (code, status) => {
-    const validateDraft = jest.fn<WorkshopValidationHttpRequestService['validateDraft']>(
+    const validateDraft = vi.fn<WorkshopValidationHttpRequestService['validateDraft']>(
       async () => {
         throw new WorkshopValidationError(
           code,

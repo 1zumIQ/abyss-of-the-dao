@@ -1,6 +1,6 @@
 import { WorkshopIdentityError } from '@/modules/identity/domain';
 import { PGlite } from '@electric-sql/pglite';
-import { afterEach, describe, expect, it } from '@jest/globals';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,

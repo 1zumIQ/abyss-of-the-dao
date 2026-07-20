@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import {
   APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION,
   accountDayStateSchema,

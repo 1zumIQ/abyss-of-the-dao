@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it } from 'vitest';
 
 import {
   DYMOD_CONTENT_COMPILER_PROFILE_V1,

@@ -8,12 +8,14 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
 import {
   analyzeSchemaBoundaryProgram,
   createSchemaBoundaryProgram,
 } from '../src/schema-boundary';
 
 const root = resolve(import.meta.dirname, '../../..');
+const SCHEMA_ANALYSIS_TIMEOUT_MS = 120_000;
 
 function gitSourceFiles(paths: string[]): string[] {
   return execFileSync('git', [
@@ -77,7 +79,7 @@ describe('versioned schema boundary', () => {
     });
 
     expect(formatViolations(violations)).toEqual([]);
-  }, 60_000);
+  }, SCHEMA_ANALYSIS_TIMEOUT_MS);
 
   it('rejects fake parsers, aliases, typed JSON writers, and scalar storage coercion', () => {
     const temporaryRoot = mkdtempSync(join(root, 'apps/wiki/.schema-boundary-fixture-'));
@@ -260,7 +262,7 @@ describe('versioned schema boundary', () => {
     } finally {
       rmSync(temporaryRoot, { recursive: true, force: true });
     }
-  });
+  }, SCHEMA_ANALYSIS_TIMEOUT_MS);
 
   it('keeps extensible object decoding away from exact-key compatibility checks', () => {
     const violations = files

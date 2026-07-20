@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { describe, expect, it } from 'vitest';
 import type { ModuleBoundaryConfig } from '@daoyuan/verification/module-boundaries/config';
 import { moduleBoundaryConfig } from '@daoyuan/verification/module-boundaries/config';
 import { buildImportGraph } from '@daoyuan/verification/module-boundaries/graph';

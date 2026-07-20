@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   WorkshopRegistryProtocolSchemaVersion,
@@ -91,7 +91,7 @@ const targetQuery: RegistryTargetsQueryV1 = {
 
 function port(): WorkshopRegistryReadPort {
   return {
-    listPackages: jest.fn(async () => ({
+    listPackages: vi.fn(async () => ({
       items: [{
         packageId,
         type: 'dlc',
@@ -102,51 +102,51 @@ function port(): WorkshopRegistryReadPort {
       nextCursor: null,
       internalCount: 1,
     })),
-    getLatestPackage: jest.fn(async () => ({
+    getLatestPackage: vi.fn(async () => ({
       packageId,
       type: 'dlc',
       publisher: null,
       latestRelease: { ...exactRelease, releaseId: 'private-release' },
     })),
-    getReleaseHistory: jest.fn(async () => ({
+    getReleaseHistory: vi.fn(async () => ({
       packageId,
       type: 'dlc',
       releases: [releaseSummary],
     })),
-    getExactRelease: jest.fn(async () => ({
+    getExactRelease: vi.fn(async () => ({
       ...exactRelease,
       releaseId: 'private-release',
     })),
-    getReleaseReadme: jest.fn(async () => ({
+    getReleaseReadme: vi.fn(async () => ({
       ...readmeProjection,
       compiledFilePath: 'README.md',
     })),
-    getReleaseReadmeSource: jest.fn(async () => ({
+    getReleaseReadmeSource: vi.fn(async () => ({
       packageId,
       version,
       readme: '# Winter\n',
       signedFileHash: 'private',
     })),
-    getReleaseEntries: jest.fn(async () => ({
+    getReleaseEntries: vi.fn(async () => ({
       ...entriesProjection,
       signedEntries: 'private',
     })),
-    getReleaseAssets: jest.fn(async () => ({
+    getReleaseAssets: vi.fn(async () => ({
       ...assetsProjection,
       objectPathnames: ['private'],
     })),
-    getReleaseRelations: jest.fn(async () => ({
+    getReleaseRelations: vi.fn(async () => ({
       ...relationsProjection,
       graph: 'private',
     })),
-    getPublisher: jest.fn(async () => ({
+    getPublisher: vi.fn(async () => ({
       publisherId,
       currentDisplayName: 'Snow Author',
       currentAvatarUrl: null,
       profileId: 'private-profile',
     })),
-    listPublisherPackages: jest.fn(async () => ({ items: [], nextCursor: null })),
-    listTargets: jest.fn(async () => ({
+    listPublisherPackages: vi.fn(async () => ({ items: [], nextCursor: null })),
+    listTargets: vi.fn(async () => ({
       targets: [{
         kind: 'component',
         targetId: 'daoyuan.core',
@@ -158,7 +158,7 @@ function port(): WorkshopRegistryReadPort {
       nextCursor: null,
       databaseCursor: 'private',
     })),
-    getArtifactRedirect: jest.fn(async () => ({
+    getArtifactRedirect: vi.fn(async () => ({
       packageId,
       version,
       artifact: exactRelease.artifact,
@@ -265,11 +265,11 @@ describe('Workshop Registry request service', () => {
   it('fails closed when a port returns a future envelope or corrupt projection', async () => {
     const readPort: WorkshopRegistryReadPort = {
       ...port(),
-      listPackages: jest.fn(async () => ({
+      listPackages: vi.fn(async () => ({
         schemaVersion: 2,
         data: { items: [], nextCursor: null },
       })),
-      getArtifactRedirect: jest.fn(async () => ({
+      getArtifactRedirect: vi.fn(async () => ({
         packageId,
         version,
         artifact: { ...exactRelease.artifact, sha256: 'not-a-hash' },

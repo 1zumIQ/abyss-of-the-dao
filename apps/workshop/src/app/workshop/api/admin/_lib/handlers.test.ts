@@ -5,7 +5,7 @@ import {
 import type {
   WorkshopPublisherAdministrationRequestService,
 } from '@/modules/identity/server';
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import { createWorkshopPublisherAdminHttpHandlers } from './handlers';
 
@@ -36,13 +36,13 @@ function createService(
   overrides: Partial<WorkshopPublisherAdministrationRequestService> = {},
 ): WorkshopPublisherAdministrationRequestService {
   return {
-    listPublishers: jest.fn<
+    listPublishers: vi.fn<
       WorkshopPublisherAdministrationRequestService['listPublishers']
     >(async () => ({ items: [summary], nextCursor: null })),
-    getPublisher: jest.fn<
+    getPublisher: vi.fn<
       WorkshopPublisherAdministrationRequestService['getPublisher']
     >(async () => summary),
-    listPunishments: jest.fn<
+    listPunishments: vi.fn<
       WorkshopPublisherAdministrationRequestService['listPunishments']
     >(async () => ({
       publisherId,
@@ -50,14 +50,14 @@ function createService(
       items: [],
       nextCursor: null,
     })),
-    listReleases: jest.fn<
+    listReleases: vi.fn<
       WorkshopPublisherAdministrationRequestService['listReleases']
     >(async () => ({
       publisherId,
       items: [],
       nextCursor: null,
     })),
-    listRoleHistory: jest.fn<
+    listRoleHistory: vi.fn<
       WorkshopPublisherAdministrationRequestService['listRoleHistory']
     >(async () => ({
       publisherId,
@@ -66,7 +66,7 @@ function createService(
       items: [],
       nextCursor: null,
     })),
-    setStatus: jest.fn<
+    setStatus: vi.fn<
       WorkshopPublisherAdministrationRequestService['setStatus']
     >(async () => ({
       mutationId,
@@ -76,7 +76,7 @@ function createService(
       roles: ['admin' as const],
       occurredAt,
     })),
-    grantRole: jest.fn<
+    grantRole: vi.fn<
       WorkshopPublisherAdministrationRequestService['grantRole']
     >(async () => ({
       mutationId,
@@ -86,7 +86,7 @@ function createService(
       roles: ['moderator' as const],
       occurredAt,
     })),
-    revokeRole: jest.fn<
+    revokeRole: vi.fn<
       WorkshopPublisherAdministrationRequestService['revokeRole']
     >(async () => ({
       mutationId,
@@ -117,8 +117,8 @@ function mutationRequest(
 
 describe('Workshop publisher administration HTTP handlers', () => {
   it('applies the zone gate before origin checks or runtime composition', async () => {
-    const getRequestService = jest.fn(() => createService());
-    const evaluate = jest.fn(() => ({ ok: true as const }));
+    const getRequestService = vi.fn(() => createService());
+    const evaluate = vi.fn(() => ({ ok: true as const }));
     const handlers = createWorkshopPublisherAdminHttpHandlers({
       getRequestService,
       mutationBoundary: { evaluate },
@@ -251,12 +251,12 @@ describe('Workshop publisher administration HTTP handlers', () => {
 
   it('uses the same 404 transport shape for forbidden and missing detail resources', async () => {
     const forbiddenService = createService({
-      getPublisher: jest.fn(async () => {
+      getPublisher: vi.fn(async () => {
         throw new WorkshopIdentityError('FORBIDDEN', 'forbidden');
       }),
     });
     const missingService = createService({
-      getPublisher: jest.fn(async () => {
+      getPublisher: vi.fn(async () => {
         throw new WorkshopPublisherAdministrationError(
           'PUBLISHER_NOT_FOUND',
           'missing',
@@ -287,7 +287,7 @@ describe('Workshop publisher administration HTTP handlers', () => {
 
   it('exposes paginated release history with package moderation state', async () => {
     const service = createService({
-      listReleases: jest.fn(async () => ({
+      listReleases: vi.fn(async () => ({
         publisherId,
         items: [{
           packageRecordId,
@@ -324,7 +324,7 @@ describe('Workshop publisher administration HTTP handlers', () => {
 
   it('rejects unknown queries and strips accidental private response fields', async () => {
     const leakingService = createService({
-      listPublishers: jest.fn(async () => ({
+      listPublishers: vi.fn(async () => ({
         items: [{ ...summary, discordSubjectKey: `dsk_v1_${'a'.repeat(64)}` }],
         nextCursor: null,
       })),

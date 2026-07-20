@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it } from 'vitest';
 
 type PackageJson = {
   scripts?: Record<string, string>;
@@ -42,6 +42,9 @@ const workshopPackageJson = JSON.parse(
 const scriptsPackageJson = JSON.parse(
   readFileSync(resolve(root, 'apps/scripts/package.json'), 'utf8'),
 ) as PackageJson;
+const architecturePackageJson = JSON.parse(
+  readFileSync(resolve(root, 'tooling/architecture/package.json'), 'utf8'),
+) as PackageJson;
 const turboConfig = JSON.parse(readFileSync(resolve(root, 'turbo.json'), 'utf8')) as TurboConfig;
 const wikiVercelJson = JSON.parse(
   readFileSync(resolve(root, 'apps/wiki/vercel.json'), 'utf8'),
@@ -49,6 +52,10 @@ const wikiVercelJson = JSON.parse(
 const workshopVercelJson = JSON.parse(
   readFileSync(resolve(root, 'apps/workshop/vercel.json'), 'utf8'),
 ) as VercelJson;
+const wikiRedisProviderRunner = readFileSync(
+  resolve(root, 'apps/wiki/tooling/applause/run-redis-provider-tests.ts'),
+  'utf8',
+);
 
 describe('monorepo package scripts', () => {
   it('preserves the public Widget and Catalog command names through workspace owners', () => {
@@ -234,6 +241,33 @@ describe('monorepo package scripts', () => {
     }
   });
 
+  it('runs workspace Vitest suites and includes the Workshop Workflow runtime suite', () => {
+    expect(packageJson.scripts?.test).toBe('turbo run test');
+    expect(packageJson.scripts?.['test:workflow']).toContain('@daoyuan/workshop');
+    expect(packageJson.scripts?.['test:workflow']).toContain('test:workflow');
+
+    for (const workspacePackage of [
+      architecturePackageJson,
+      wikiPackageJson,
+      scriptsPackageJson,
+      catalogPackageJson,
+      catalogDataPackageJson,
+      authPackageJson,
+      schemaPackageJson,
+    ]) {
+      expect(workspacePackage.scripts?.test).toContain('vitest');
+      expect(workspacePackage.scripts?.test).not.toContain('jest');
+      expect(workspacePackage.scripts?.test).not.toContain('experimental-vm-modules');
+    }
+
+    expect(architecturePackageJson.scripts?.test).toContain('vitest.config.ts');
+    expect(workshopPackageJson.scripts?.['test:unit']).toContain('vitest.config.ts');
+    expect(workshopPackageJson.scripts?.['test:workflow']).toContain(
+      'vitest.workflow.config.ts',
+    );
+    expect(workshopPackageJson.scripts?.test).toMatch(/test:unit.*&&.*test:workflow/u);
+  });
+
   it('keeps verification explicit and Vercel builds filtered to Wiki dependencies', () => {
     expect(packageJson.scripts?.['validate:module-boundaries']).toContain('@daoyuan/verification');
     expect(packageJson.scripts?.['validate:architecture-baselines']).toContain('@daoyuan/architecture');
@@ -284,6 +318,13 @@ describe('monorepo package scripts', () => {
   it('keeps provider and streaming performance checks opt-in', () => {
     expect(packageJson.scripts?.['test:redis:provider']).toContain('@daoyuan/wiki');
     expect(packageJson.scripts?.['test:term-summaries:provider']).toContain('@daoyuan/catalog-data');
+    expect(wikiPackageJson.scripts?.['test:redis:provider']).toContain(
+      'run-redis-provider-tests.ts',
+    );
+    expect(wikiRedisProviderRunner).toContain('vitest');
+    expect(wikiRedisProviderRunner).not.toContain('jest');
+    expect(wikiRedisProviderRunner).not.toContain('experimental-vm-modules');
+    expect(catalogDataPackageJson.scripts?.['test:provider']).toContain('vitest');
     expect(catalogDataPackageJson.scripts?.['test:provider']).toContain(
       'DAOYUAN_TEST_OPENAI_PROVIDER=1',
     );

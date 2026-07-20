@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   WORKSHOP_IMAGE_NORMALIZER_VERSION,
@@ -79,7 +79,7 @@ const plannedObject: PersistedPrivateImageObject = Object.freeze({
 function blobPlatform(overrides: Readonly<Record<string, unknown>> = {}) {
   const privateStore = {
     access: 'private' as const,
-    get: jest.fn<WorkshopBlobPlatformPort['privateStore']['get']>(async () => {
+    get: vi.fn<WorkshopBlobPlatformPort['privateStore']['get']>(async () => {
       return {
         metadata: {
           pathname: claim.quarantinePathname,
@@ -99,9 +99,9 @@ function blobPlatform(overrides: Readonly<Record<string, unknown>> = {}) {
         }),
       };
     }),
-    head: jest.fn(async () => null),
-    put: jest.fn(async () => { throw new Error('unexpected put'); }),
-    delete: jest.fn(async () => undefined),
+    head: vi.fn(async () => null),
+    put: vi.fn(async () => { throw new Error('unexpected put'); }),
+    delete: vi.fn(async () => undefined),
     async handleUpload() { throw new Error('unexpected upload handler'); },
     ...overrides,
   };
@@ -151,7 +151,7 @@ function expiredCleanupCandidate(index: number): ExpiredUploadCleanup {
 
 describe('Workshop image normalization lease fencing', () => {
   it('does not delete raw bytes when deterministic failure loses its lease CAS', async () => {
-    const failNormalization = jest.fn(async () => ({
+    const failNormalization = vi.fn(async () => ({
       ok: false as const,
       code: 'UPLOAD_INTENT_STATE_CONFLICT' as const,
     }));
@@ -169,11 +169,11 @@ describe('Workshop image normalization lease fencing', () => {
   });
 
   it('does not start a canonical PUT after lease renewal loses ownership', async () => {
-    const planNormalizedImage = jest.fn(async () => ({
+    const planNormalizedImage = vi.fn(async () => ({
       ok: true as const,
       value: plannedObject,
     }));
-    const renewNormalizationLease = jest.fn(async () => ({
+    const renewNormalizationLease = vi.fn(async () => ({
       ok: false as const,
       code: 'UPLOAD_INTENT_STATE_CONFLICT' as const,
     }));
@@ -193,11 +193,11 @@ describe('Workshop image normalization lease fencing', () => {
   });
 
   it('defers deterministic raw cleanup to the leased maintenance consumer', async () => {
-    const failNormalization = jest.fn(async () => ({
+    const failNormalization = vi.fn(async () => ({
       ok: true as const,
       value: undefined,
     }));
-    const completeExpiredUpload = jest.fn(async () => true);
+    const completeExpiredUpload = vi.fn(async () => true);
     const blob = blobPlatform();
     const service = serviceWith(
       { failNormalization, completeExpiredUpload },
@@ -283,7 +283,7 @@ describe('Workshop image preview streaming', () => {
 
   it('buffers and verifies the complete private image before exposing a new stream', async () => {
     const providerStream = new Blob([normalizedBytes]).stream();
-    const get = jest.fn<WorkshopBlobPlatformPort['privateStore']['get']>(
+    const get = vi.fn<WorkshopBlobPlatformPort['privateStore']['get']>(
       async () => privateRead(providerStream),
     );
     const { service } = previewService(get);
@@ -303,7 +303,7 @@ describe('Workshop image preview streaming', () => {
 
   it('opens and fully verifies inherited Draft assets only from the public store', async () => {
     const providerStream = new Blob([normalizedBytes]).stream();
-    const get = jest.fn<WorkshopBlobPlatformPort['publicStore']['get']>(async () => ({
+    const get = vi.fn<WorkshopBlobPlatformPort['publicStore']['get']>(async () => ({
       stream: providerStream,
       metadata: {
         pathname: draftDescriptor.pathname,
@@ -335,7 +335,7 @@ describe('Workshop image preview streaming', () => {
   it('rejects same-length tampering before exposing a response stream', async () => {
     const corruptBytes = normalizedBytes.slice();
     corruptBytes[0] = (corruptBytes[0] ?? 0) ^ 0xff;
-    const get = jest.fn<WorkshopBlobPlatformPort['privateStore']['get']>(
+    const get = vi.fn<WorkshopBlobPlatformPort['privateStore']['get']>(
       async () => privateRead(new Blob([corruptBytes]).stream()),
     );
     const { service } = previewService(get);
@@ -346,7 +346,7 @@ describe('Workshop image preview streaming', () => {
   });
 
   it('rejects a poisoned Blob identity before contacting the provider', async () => {
-    const get = jest.fn<WorkshopBlobPlatformPort['privateStore']['get']>();
+    const get = vi.fn<WorkshopBlobPlatformPort['privateStore']['get']>();
     const { service } = previewService(get);
 
     await expect(service.openPreview({
@@ -363,8 +363,8 @@ describe('Workshop image preview streaming', () => {
     ['ETag', { etag: 'other-etag' }],
   ])('rejects provider %s drift and cancels its unread body', async (_label, drift) => {
     const providerStream = new ReadableStream<Uint8Array>();
-    const cancel = jest.spyOn(providerStream, 'cancel');
-    const get = jest.fn<WorkshopBlobPlatformPort['privateStore']['get']>(
+    const cancel = vi.spyOn(providerStream, 'cancel');
+    const get = vi.fn<WorkshopBlobPlatformPort['privateStore']['get']>(
       async () => privateRead(providerStream, drift),
     );
     const { service } = previewService(get);
@@ -376,7 +376,7 @@ describe('Workshop image preview streaming', () => {
   });
 
   it('rejects actual streamed byte-length drift before exposing a response stream', async () => {
-    const get = jest.fn<WorkshopBlobPlatformPort['privateStore']['get']>(
+    const get = vi.fn<WorkshopBlobPlatformPort['privateStore']['get']>(
       async () => privateRead(new Blob([normalizedBytes.subarray(1)]).stream()),
     );
     const { service } = previewService(get);
@@ -401,7 +401,7 @@ describe('Workshop image preview streaming', () => {
       sha256,
       byteLength: bytes.byteLength,
     };
-    const get = jest.fn<WorkshopBlobPlatformPort['privateStore']['get']>(async () => ({
+    const get = vi.fn<WorkshopBlobPlatformPort['privateStore']['get']>(async () => ({
       ...privateRead(new Blob([bytes]).stream()),
       metadata: {
         ...privateRead(new ReadableStream()).metadata,
@@ -429,7 +429,7 @@ describe('Workshop image preview streaming', () => {
     const controller = new AbortController();
     let bodyStarted!: () => void;
     const started = new Promise<void>((resolve) => { bodyStarted = resolve; });
-    const get = jest.fn<WorkshopBlobPlatformPort['privateStore']['get']>(
+    const get = vi.fn<WorkshopBlobPlatformPort['privateStore']['get']>(
       async (_pathname, options) => privateRead(new ReadableStream<Uint8Array>({
         pull(streamController) {
           bodyStarted();
@@ -463,7 +463,7 @@ describe('Workshop image maintenance liveness', () => {
     let releaseDeletes!: () => void;
     const deleteGate = new Promise<void>((resolve) => { releaseDeletes = resolve; });
     const blob = blobPlatform({
-      delete: jest.fn(async (
+      delete: vi.fn(async (
         pathname: ServerOwnedBlobPathname,
         options?: Readonly<{ signal?: AbortSignal }>,
       ) => {
@@ -472,7 +472,7 @@ describe('Workshop image maintenance liveness', () => {
         if (startedCount === candidates.length) resolveStarted();
         await deleteGate;
       }),
-      head: jest.fn(async (
+      head: vi.fn(async (
         pathname: ServerOwnedBlobPathname,
         options?: Readonly<{ signal?: AbortSignal }>,
       ) => {
@@ -480,7 +480,7 @@ describe('Workshop image maintenance liveness', () => {
         return null;
       }),
     });
-    const completeExpiredUpload = jest.fn(async () => true);
+    const completeExpiredUpload = vi.fn(async () => true);
     const service = serviceWith(
       {
         claimExpiredUploads: async () => candidates,
@@ -513,7 +513,7 @@ describe('Workshop image maintenance liveness', () => {
     const candidates = [1, 2, 3, 4].map(expiredCleanupCandidate);
     const observedSignals: AbortSignal[] = [];
     const blob = blobPlatform({
-      delete: jest.fn((
+      delete: vi.fn((
         _pathname: ServerOwnedBlobPathname,
         options?: Readonly<{ signal?: AbortSignal }>,
       ) => new Promise<void>((_resolve, reject) => {
@@ -522,9 +522,9 @@ describe('Workshop image maintenance liveness', () => {
         observedSignals.push(signal);
         signal.addEventListener('abort', () => reject(signal.reason), { once: true });
       })),
-      head: jest.fn(async () => null),
+      head: vi.fn(async () => null),
     });
-    const failExpiredUpload = jest.fn<
+    const failExpiredUpload = vi.fn<
       WorkshopImageAssetPersistence<void>['failExpiredUpload']
     >(async () => true);
     const service = serviceWith(

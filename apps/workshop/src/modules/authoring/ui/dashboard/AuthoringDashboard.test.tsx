@@ -1,11 +1,11 @@
-import { beforeAll, describe, expect, it, jest } from '@jest/globals';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import type { WorkshopAuthoringDashboardPackageV1 } from '@/modules/authoring/domain';
 import { createUnprovisionedAuthoringDashboard } from '@/modules/authoring/domain';
 
-jest.mock('next/navigation', () => ({
-  useRouter: () => ({ push: jest.fn(), refresh: jest.fn() }),
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
 
 let AuthoringDashboard: typeof import('./AuthoringDashboard').AuthoringDashboard;

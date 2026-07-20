@@ -1,3 +1,5 @@
+import { describe, expect, it, vi } from 'vitest';
+
 import {
   InvalidPublishedCardManifestError,
   UnsupportedCardCoreVersionError,
@@ -11,7 +13,7 @@ import { V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE } from './testing/v52-partial-ma
 
 describe('published CardManifest loader', () => {
   it('loads only an exact, explicitly published core version', async () => {
-    const source = jest.fn(async () => V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE);
+    const source = vi.fn(async () => V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE);
     const loader = createPublishedCardManifestLoader({
       '5.2.0': source,
     });
@@ -109,8 +111,8 @@ describe('published CardManifest loader', () => {
   });
 
   it('snapshots the registry instead of observing later caller mutations', async () => {
-    const originalSource = jest.fn(async () => V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE);
-    const replacementSource = jest.fn(async () => ({
+    const originalSource = vi.fn(async () => V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE);
+    const replacementSource = vi.fn(async () => ({
       ...V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,
       schemaVersion: 2,
     }));

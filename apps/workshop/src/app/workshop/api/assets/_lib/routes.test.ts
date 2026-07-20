@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it } from 'vitest';
 
 import * as privatePreviewRoute from '../private/[privateObjectId]/route';
 import * as draftAssetPreviewRoute from '../../drafts/[draftId]/assets/[assetId]/preview/route';
