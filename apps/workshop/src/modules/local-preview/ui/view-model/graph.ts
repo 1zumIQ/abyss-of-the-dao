@@ -1,0 +1,1000 @@
+import semver from 'semver';
+
+import type {
+  LocalPreviewActualDiagnosticV1,
+  LocalPreviewActualPackageV1,
+  LocalPreviewDiffV1,
+  LocalPreviewNodeDiffV1,
+  LocalPreviewProposalStateV1,
+  LocalPreviewProposedPackageV1,
+  LocalPreviewVerdictDiagnosticCode,
+  LocalPreviewVerdictResultV1,
+  VerifiedPinnedRegistryIndexV1,
+} from '@/modules/local-preview/domain';
+
+import {
+  compareViewModelText,
+  freezeLocalPreviewViewModel,
+  localPreviewEnabledLabel,
+  localPreviewViewModelNodeId,
+  localPreviewViewModelNodeKey,
+  uniqueSortedViewModelText,
+  type LocalPreviewViewModelNodeKindV1,
+} from './shared';
+import { assertLocalPreviewViewModelProfileV1 } from './profile';
+
+export const localPreviewGraphNodeStatusTokensV1 = [
+  'actual',
+  'proposed',
+  'added',
+  'removed',
+  'changed',
+  'conflict',
+  'blocked',
+] as const;
+
+export type LocalPreviewGraphNodeStatusTokenV1 =
+  typeof localPreviewGraphNodeStatusTokensV1[number];
+
+export type LocalPreviewGraphNodeChangeV1 =
+  | 'preserved'
+  | 'added'
+  | 'removed'
+  | 'version-changed'
+  | 'settings-changed';
+
+export type LocalPreviewGraphAttentionV1 =
+  | 'none'
+  | 'warning'
+  | 'blocked'
+  | 'conflict';
+
+export type LocalPreviewGraphSideActivityV1 =
+  | 'absent'
+  | 'active'
+  | 'inactive'
+  | 'unverified';
+
+export type LocalPreviewGraphRelationSatisfactionV1 =
+  | 'absent'
+  | 'inactive'
+  | 'satisfied'
+  | 'unsatisfied'
+  | 'conflicting'
+  | 'unverified';
+
+export type LocalPreviewGraphNodeViewModelV1 = Readonly<{
+  nodeId: string;
+  kind: LocalPreviewViewModelNodeKindV1;
+  ownerId: string;
+  packageType: 'dlc' | 'mod' | null;
+  title: string;
+  required: boolean;
+  membership: Readonly<{
+    actual: boolean;
+    proposed: boolean;
+  }>;
+  versions: Readonly<{
+    actual: string | null;
+    proposed: string | null;
+  }>;
+  enabled: Readonly<{
+    actual: boolean | null;
+    proposed: boolean | null;
+  }>;
+  activity: Readonly<{
+    actual: LocalPreviewGraphSideActivityV1;
+    proposed: LocalPreviewGraphSideActivityV1;
+  }>;
+  availability: Readonly<{
+    actual: string | null;
+    proposed: LocalPreviewProposedPackageV1['availability'] | null;
+  }>;
+  change: LocalPreviewGraphNodeChangeV1;
+  changedEntryCount: number;
+  hardPinned: boolean;
+  hardExcluded: boolean;
+  provenance: LocalPreviewProposedPackageV1['provenance'] | null;
+  attention: LocalPreviewGraphAttentionV1;
+  blocked: boolean;
+  diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[];
+  statusTokens: readonly LocalPreviewGraphNodeStatusTokenV1[];
+  statusLabels: readonly string[];
+  accessibleText: string;
+}>;
+
+export type LocalPreviewGraphRelationDeclarationV1 = Readonly<{
+  declaredByNodeId: string;
+  targetNodeId: string;
+  range: string;
+}>;
+
+export type LocalPreviewGraphEdgeChangeV1 =
+  | 'preserved'
+  | 'added'
+  | 'removed'
+  | 'changed';
+
+export type LocalPreviewGraphEdgeViewModelV1 = Readonly<{
+  edgeId: string;
+  kind: 'dependency' | 'conflict';
+  sourceNodeId: string;
+  targetNodeId: string;
+  declarations: Readonly<{
+    actual: readonly LocalPreviewGraphRelationDeclarationV1[];
+    proposed: readonly LocalPreviewGraphRelationDeclarationV1[];
+  }>;
+  change: LocalPreviewGraphEdgeChangeV1;
+  activity: Readonly<{
+    actual: LocalPreviewGraphSideActivityV1;
+    proposed: LocalPreviewGraphSideActivityV1;
+  }>;
+  satisfaction: Readonly<{
+    actual: LocalPreviewGraphRelationSatisfactionV1;
+    proposed: LocalPreviewGraphRelationSatisfactionV1;
+  }>;
+  verification: 'verified' | 'core-unverified';
+  attention: LocalPreviewGraphAttentionV1;
+  statusLabels: readonly string[];
+  accessibleText: string;
+}>;
+
+export type LocalPreviewGraphUnresolvedRelationV1 = Readonly<{
+  relationId: string;
+  kind: 'dependency' | 'conflict';
+  declaredByNodeId: string;
+  targetOwnerId: string;
+  targetKind: LocalPreviewViewModelNodeKindV1;
+  targetNodeId: string;
+  ranges: Readonly<{
+    actual: string | null;
+    proposed: string | null;
+  }>;
+  change: LocalPreviewGraphEdgeChangeV1;
+  verification: 'verified' | 'core-unverified';
+  attention: LocalPreviewGraphAttentionV1;
+  accessibleText: string;
+}>;
+
+export type LocalPreviewGraphViewModelV1 = Readonly<{
+  nodes: readonly LocalPreviewGraphNodeViewModelV1[];
+  edges: readonly LocalPreviewGraphEdgeViewModelV1[];
+  unresolvedRelations: readonly LocalPreviewGraphUnresolvedRelationV1[];
+  verdict: LocalPreviewVerdictResultV1;
+  summary: Readonly<{
+    nodeCount: number;
+    edgeCount: number;
+    addedNodes: number;
+    removedNodes: number;
+    changedNodes: number;
+    conflictNodes: number;
+    blockedNodes: number;
+    unresolvedRelations: number;
+    accessibleText: string;
+  }>;
+}>;
+
+export type LocalPreviewGraphViewModelInputV1 = Readonly<{
+  state: LocalPreviewProposalStateV1;
+  diff: LocalPreviewDiffV1;
+  verdict: LocalPreviewVerdictResultV1;
+  registryIndex?: VerifiedPinnedRegistryIndexV1 | null;
+}>;
+
+type GraphSideNode = Readonly<{
+  nodeId: string;
+  kind: LocalPreviewViewModelNodeKindV1;
+  ownerId: string;
+  version: string | null;
+  enabled: boolean | null;
+  packageType: 'dlc' | 'mod' | null;
+  availability: string | null;
+  required: boolean;
+  diagnostics: readonly LocalPreviewActualDiagnosticV1[];
+}>;
+
+type RelationFact = Readonly<{
+  kind: 'dependency' | 'conflict';
+  declaredByNodeId: string;
+  targetOwnerId: string;
+  targetNodeId: string | null;
+  targetKind: LocalPreviewViewModelNodeKindV1;
+  range: string;
+}>;
+
+type EdgeAccumulator = {
+  kind: RelationFact['kind'];
+  sourceNodeId: string;
+  targetNodeId: string;
+  actual: LocalPreviewGraphRelationDeclarationV1[];
+  proposed: LocalPreviewGraphRelationDeclarationV1[];
+};
+
+type UnresolvedAccumulator = {
+  kind: RelationFact['kind'];
+  declaredByNodeId: string;
+  targetOwnerId: string;
+  targetKind: LocalPreviewViewModelNodeKindV1;
+  targetNodeId: string;
+  actual: string | null;
+  proposed: string | null;
+};
+
+function actualSideNodes(state: LocalPreviewProposalStateV1): readonly GraphSideNode[] {
+  if (!state.actual) return [];
+  return [
+    ...state.actual.components.map((component): GraphSideNode => ({
+      nodeId: localPreviewViewModelNodeId('component', component.id),
+      kind: 'component',
+      ownerId: component.id,
+      version: component.version,
+      enabled: component.enabled,
+      packageType: null,
+      availability: null,
+      required: component.required,
+      diagnostics: component.diagnostics,
+    })),
+    ...state.actual.packages.map((pkg): GraphSideNode => ({
+      nodeId: localPreviewViewModelNodeId('package', pkg.id),
+      kind: 'package',
+      ownerId: pkg.id,
+      version: pkg.selectedRelease?.version ?? null,
+      enabled: pkg.enabled,
+      packageType: pkg.packageType,
+      availability: pkg.selectedRelease?.availability ?? null,
+      required: false,
+      diagnostics: pkg.diagnostics,
+    })),
+  ];
+}
+
+function proposedSideNodes(state: LocalPreviewProposalStateV1): readonly GraphSideNode[] {
+  return [
+    ...state.components.map((component): GraphSideNode => ({
+      nodeId: localPreviewViewModelNodeId('component', component.id),
+      kind: 'component',
+      ownerId: component.id,
+      version: component.version,
+      enabled: component.enabled,
+      packageType: null,
+      availability: null,
+      required: component.required,
+      diagnostics: [],
+    })),
+    ...state.packages.map((pkg): GraphSideNode => ({
+      nodeId: localPreviewViewModelNodeId('package', pkg.id),
+      kind: 'package',
+      ownerId: pkg.id,
+      version: pkg.version,
+      enabled: pkg.enabled,
+      packageType: pkg.packageType,
+      availability: pkg.availability,
+      required: false,
+      diagnostics: [],
+    })),
+  ];
+}
+
+function sideActivity(node: GraphSideNode | undefined): LocalPreviewGraphSideActivityV1 {
+  if (!node) return 'absent';
+  return node.enabled === true
+    ? 'active'
+    : node.enabled === false
+      ? 'inactive'
+      : 'unverified';
+}
+
+function nodeChange(diff: LocalPreviewNodeDiffV1): LocalPreviewGraphNodeChangeV1 {
+  if (diff.change === 'added') return 'added';
+  if (diff.change === 'removed') return 'removed';
+  if (diff.change === 'version-changed') return 'version-changed';
+  return diff.enabledChanged || diff.entries.some(({ change }) => change !== 'unchanged')
+    ? 'settings-changed'
+    : 'preserved';
+}
+
+function targetKind(ownerId: string): LocalPreviewViewModelNodeKindV1 {
+  return ownerId.startsWith('dlc:') || ownerId.startsWith('mod:')
+    ? 'package'
+    : 'component';
+}
+
+function nodeTitle(
+  node: GraphSideNode,
+  index: VerifiedPinnedRegistryIndexV1 | null | undefined,
+): string {
+  if (!index) return node.ownerId;
+  if (node.kind === 'component') {
+    return index.wire.cardManifests
+      .find(({ coreVersion }) => coreVersion === node.version)
+      ?.components.find(({ id }) => id === node.ownerId)
+      ?.displayName ?? node.ownerId;
+  }
+  const pkg = index.wire.packages.find(({ packageId }) => packageId === node.ownerId);
+  if (!pkg || pkg.availability !== 'available') return node.ownerId;
+  return pkg.releases.find(({ version }) => version === node.version)?.displayName
+    ?? node.ownerId;
+}
+
+function accessibleNodeTitle(
+  node: GraphSideNode,
+  index: VerifiedPinnedRegistryIndexV1 | null | undefined,
+): string {
+  const title = nodeTitle(node, index);
+  if (title !== node.ownerId) return title;
+  return node.kind === 'package' ? '未识别的包' : '未识别的角色卡组件';
+}
+
+function relationMaps(
+  node: GraphSideNode,
+  index: VerifiedPinnedRegistryIndexV1,
+): Readonly<{
+  dependencies: Readonly<Record<string, string>>;
+  conflicts: Readonly<Record<string, string>>;
+}> | null {
+  if (node.version === null) return null;
+  if (node.kind === 'component') {
+    const component = index.wire.cardManifests
+      .find(({ coreVersion }) => coreVersion === node.version)
+      ?.components.find(({ id }) => id === node.ownerId);
+    return component
+      ? { dependencies: component.dependencies, conflicts: component.conflicts }
+      : null;
+  }
+  const release = index.wire.packages
+    .find(({ packageId }) => packageId === node.ownerId)
+    ?.releases.find(({ version }) => version === node.version);
+  return release
+    ? { dependencies: release.dependencies, conflicts: release.conflicts }
+    : null;
+}
+
+function relationFacts(
+  nodes: readonly GraphSideNode[],
+  index: VerifiedPinnedRegistryIndexV1 | null | undefined,
+  nodeIdByOwnerId: ReadonlyMap<string, string>,
+): readonly RelationFact[] {
+  if (!index) return [];
+  const facts: RelationFact[] = [];
+  for (const node of nodes) {
+    const relations = relationMaps(node, index);
+    if (!relations) continue;
+    for (const kind of ['dependency', 'conflict'] as const) {
+      const map = kind === 'dependency' ? relations.dependencies : relations.conflicts;
+      for (const [ownerId, range] of Object.entries(map)) {
+        facts.push({
+          kind,
+          declaredByNodeId: node.nodeId,
+          targetOwnerId: ownerId,
+          targetNodeId: nodeIdByOwnerId.get(ownerId) ?? null,
+          targetKind: targetKind(ownerId),
+          range,
+        });
+        assertLocalPreviewViewModelProfileV1('graphRelationFactsPerSide', facts.length);
+      }
+    }
+  }
+  return facts.sort((left, right) => (
+    compareViewModelText(left.kind, right.kind)
+    || compareViewModelText(left.declaredByNodeId, right.declaredByNodeId)
+    || compareViewModelText(left.targetOwnerId, right.targetOwnerId)
+    || compareViewModelText(left.range, right.range)
+  ));
+}
+
+function relationDeclaration(
+  fact: RelationFact,
+): LocalPreviewGraphRelationDeclarationV1 {
+  if (fact.targetNodeId === null) {
+    throw new TypeError('A graph edge declaration must target a visible node');
+  }
+  return {
+    declaredByNodeId: fact.declaredByNodeId,
+    targetNodeId: fact.targetNodeId,
+    range: fact.range,
+  };
+}
+
+function edgeCoordinates(fact: RelationFact): Readonly<{
+  key: string;
+  sourceNodeId: string;
+  targetNodeId: string;
+}> {
+  if (fact.targetNodeId === null) {
+    throw new TypeError('A graph edge must target a visible node');
+  }
+  if (fact.kind === 'dependency') {
+    return {
+      key: `dependency:${fact.declaredByNodeId}->${fact.targetNodeId}`,
+      sourceNodeId: fact.declaredByNodeId,
+      targetNodeId: fact.targetNodeId,
+    };
+  }
+  const [sourceNodeId, targetNodeId] = [fact.declaredByNodeId, fact.targetNodeId]
+    .sort(compareViewModelText) as [string, string];
+  return {
+    key: `conflict:${sourceNodeId}<->${targetNodeId}`,
+    sourceNodeId,
+    targetNodeId,
+  };
+}
+
+function addEdgeFacts(
+  edges: Map<string, EdgeAccumulator>,
+  facts: readonly RelationFact[],
+  side: 'actual' | 'proposed',
+): void {
+  for (const fact of facts) {
+    if (fact.targetNodeId === null) continue;
+    const coordinates = edgeCoordinates(fact);
+    if (!edges.has(coordinates.key)) {
+      assertLocalPreviewViewModelProfileV1('graphEdges', edges.size + 1);
+    }
+    const edge = edges.get(coordinates.key) ?? {
+      kind: fact.kind,
+      sourceNodeId: coordinates.sourceNodeId,
+      targetNodeId: coordinates.targetNodeId,
+      actual: [],
+      proposed: [],
+    };
+    edge[side].push(relationDeclaration(fact));
+    edges.set(coordinates.key, edge);
+  }
+}
+
+function sortDeclarations(
+  declarations: readonly LocalPreviewGraphRelationDeclarationV1[],
+): readonly LocalPreviewGraphRelationDeclarationV1[] {
+  return Object.freeze([...declarations].sort((left, right) => (
+    compareViewModelText(left.declaredByNodeId, right.declaredByNodeId)
+    || compareViewModelText(left.targetNodeId, right.targetNodeId)
+    || compareViewModelText(left.range, right.range)
+  )));
+}
+
+function declarationsEqual(
+  left: readonly LocalPreviewGraphRelationDeclarationV1[],
+  right: readonly LocalPreviewGraphRelationDeclarationV1[],
+): boolean {
+  return left.length === right.length && left.every((declaration, index) => {
+    const other = right[index];
+    return declaration.declaredByNodeId === other?.declaredByNodeId
+      && declaration.targetNodeId === other.targetNodeId
+      && declaration.range === other.range;
+  });
+}
+
+function edgeChange(
+  actual: readonly LocalPreviewGraphRelationDeclarationV1[],
+  proposed: readonly LocalPreviewGraphRelationDeclarationV1[],
+): LocalPreviewGraphEdgeChangeV1 {
+  if (actual.length === 0) return 'added';
+  if (proposed.length === 0) return 'removed';
+  return declarationsEqual(actual, proposed) ? 'preserved' : 'changed';
+}
+
+function dependencyActivity(
+  declarations: readonly LocalPreviewGraphRelationDeclarationV1[],
+  nodes: ReadonlyMap<string, GraphSideNode>,
+): LocalPreviewGraphSideActivityV1 {
+  const declaration = declarations[0];
+  if (!declaration) return 'absent';
+  const source = nodes.get(declaration.declaredByNodeId);
+  if (!source || source.enabled === false) return 'inactive';
+  if (source.enabled === null) return 'unverified';
+  return 'active';
+}
+
+function conflictActivity(
+  declarations: readonly LocalPreviewGraphRelationDeclarationV1[],
+  nodes: ReadonlyMap<string, GraphSideNode>,
+): LocalPreviewGraphSideActivityV1 {
+  if (declarations.length === 0) return 'absent';
+  const endpointIds = new Set(declarations.flatMap((declaration) => [
+    declaration.declaredByNodeId,
+    declaration.targetNodeId,
+  ]));
+  const endpoints = [...endpointIds].map((nodeId) => nodes.get(nodeId));
+  if (endpoints.some((node) => !node || node.enabled === false)) return 'inactive';
+  if (endpoints.some((node) => node?.enabled === null)) return 'unverified';
+  return 'active';
+}
+
+function validVersionSatisfies(version: string | null, range: string): boolean | null {
+  return version !== null && semver.valid(version) !== null && semver.validRange(range) !== null
+    ? semver.satisfies(version, range)
+    : null;
+}
+
+function dependencySatisfaction(
+  declarations: readonly LocalPreviewGraphRelationDeclarationV1[],
+  nodes: ReadonlyMap<string, GraphSideNode>,
+): LocalPreviewGraphRelationSatisfactionV1 {
+  const activity = dependencyActivity(declarations, nodes);
+  if (activity === 'absent' || activity === 'inactive' || activity === 'unverified') {
+    return activity;
+  }
+  const declaration = declarations[0]!;
+  const target = nodes.get(declaration.targetNodeId);
+  if (!target || target.enabled === false) return 'unsatisfied';
+  if (target.enabled === null) return 'unverified';
+  const satisfied = validVersionSatisfies(target.version, declaration.range);
+  return satisfied === null ? 'unverified' : satisfied ? 'satisfied' : 'unsatisfied';
+}
+
+function conflictSatisfaction(
+  declarations: readonly LocalPreviewGraphRelationDeclarationV1[],
+  nodes: ReadonlyMap<string, GraphSideNode>,
+): LocalPreviewGraphRelationSatisfactionV1 {
+  const activity = conflictActivity(declarations, nodes);
+  if (activity === 'absent' || activity === 'inactive' || activity === 'unverified') {
+    return activity;
+  }
+  let unverified = false;
+  for (const declaration of declarations) {
+    const target = nodes.get(declaration.targetNodeId);
+    const matches = validVersionSatisfies(target?.version ?? null, declaration.range);
+    if (matches === true) return 'conflicting';
+    if (matches === null) unverified = true;
+  }
+  return unverified ? 'unverified' : 'satisfied';
+}
+
+function relationVerification(
+  declarations: readonly LocalPreviewGraphRelationDeclarationV1[],
+  nodes: ReadonlyMap<string, GraphSideNode>,
+  unsupportedCard: boolean,
+): 'verified' | 'core-unverified' {
+  return unsupportedCard && declarations.some((declaration) => (
+    nodes.get(declaration.targetNodeId)?.kind === 'component'
+  ))
+    ? 'core-unverified'
+    : 'verified';
+}
+
+function edgeAttention(
+  satisfaction: LocalPreviewGraphRelationSatisfactionV1,
+  verification: LocalPreviewGraphEdgeViewModelV1['verification'],
+): LocalPreviewGraphAttentionV1 {
+  if (verification === 'core-unverified') return 'warning';
+  if (satisfaction === 'conflicting') return 'conflict';
+  if (satisfaction === 'unsatisfied') return 'blocked';
+  return satisfaction === 'unverified'
+    ? 'warning'
+    : 'none';
+}
+
+function edgeStatusLabels(
+  kind: LocalPreviewGraphEdgeViewModelV1['kind'],
+  change: LocalPreviewGraphEdgeChangeV1,
+  activity: LocalPreviewGraphSideActivityV1,
+  attention: LocalPreviewGraphAttentionV1,
+  verification: LocalPreviewGraphEdgeViewModelV1['verification'],
+): readonly string[] {
+  const labels: string[] = [];
+  if (change === 'added') labels.push(kind === 'dependency' ? '新增依赖' : '新增冲突声明');
+  if (change === 'removed') labels.push(kind === 'dependency' ? '移除依赖' : '移除冲突声明');
+  if (change === 'changed') labels.push('关系已调整');
+  if (activity === 'inactive') labels.push('未启用的关系');
+  if (verification === 'core-unverified') labels.push('角色卡关系待确认');
+  if (attention === 'conflict') labels.push('存在冲突');
+  if (attention === 'blocked') labels.push('需要处理');
+  if (attention === 'warning' && labels.length === 0) labels.push('需要确认');
+  if (labels.length === 0) labels.push(kind === 'dependency' ? '依赖关系' : '冲突关系');
+  return Object.freeze(labels);
+}
+
+function buildEdges(
+  actualFacts: readonly RelationFact[],
+  proposedFacts: readonly RelationFact[],
+  actualNodes: ReadonlyMap<string, GraphSideNode>,
+  proposedNodes: ReadonlyMap<string, GraphSideNode>,
+  componentRelationsUnverified: boolean,
+  accessibleTitleByNodeId: ReadonlyMap<string, string>,
+): readonly LocalPreviewGraphEdgeViewModelV1[] {
+  const accumulators = new Map<string, EdgeAccumulator>();
+  addEdgeFacts(accumulators, actualFacts, 'actual');
+  addEdgeFacts(accumulators, proposedFacts, 'proposed');
+  return [...accumulators.entries()]
+    .sort(([left], [right]) => compareViewModelText(left, right))
+    .map(([edgeId, edge]): LocalPreviewGraphEdgeViewModelV1 => {
+      const actual = sortDeclarations(edge.actual);
+      const proposed = sortDeclarations(edge.proposed);
+      const actualActivity = edge.kind === 'dependency'
+        ? dependencyActivity(actual, actualNodes)
+        : conflictActivity(actual, actualNodes);
+      const proposedActivity = edge.kind === 'dependency'
+        ? dependencyActivity(proposed, proposedNodes)
+        : conflictActivity(proposed, proposedNodes);
+      const actualSatisfaction = edge.kind === 'dependency'
+        ? dependencySatisfaction(actual, actualNodes)
+        : conflictSatisfaction(actual, actualNodes);
+      const proposedSatisfaction = edge.kind === 'dependency'
+        ? dependencySatisfaction(proposed, proposedNodes)
+        : conflictSatisfaction(proposed, proposedNodes);
+      const verification = relationVerification(
+        [...actual, ...proposed],
+        new Map([...actualNodes, ...proposedNodes]),
+        componentRelationsUnverified,
+      );
+      const attention = edgeAttention(proposedSatisfaction, verification);
+      const change = edgeChange(actual, proposed);
+      const labels = edgeStatusLabels(
+        edge.kind,
+        change,
+        proposedActivity,
+        attention,
+        verification,
+      );
+      return {
+        edgeId,
+        kind: edge.kind,
+        sourceNodeId: edge.sourceNodeId,
+        targetNodeId: edge.targetNodeId,
+        declarations: { actual, proposed },
+        change,
+        activity: { actual: actualActivity, proposed: proposedActivity },
+        satisfaction: { actual: actualSatisfaction, proposed: proposedSatisfaction },
+        verification,
+        attention,
+        statusLabels: labels,
+        accessibleText: `${edge.kind === 'dependency' ? '依赖' : '冲突'}：${accessibleTitleByNodeId.get(edge.sourceNodeId) ?? '未识别的关系来源'} 与 ${accessibleTitleByNodeId.get(edge.targetNodeId) ?? '未识别的关系目标'}；${labels.join('；')}`,
+      };
+    });
+}
+
+function addUnresolvedFacts(
+  accumulators: Map<string, UnresolvedAccumulator>,
+  facts: readonly RelationFact[],
+  side: 'actual' | 'proposed',
+): void {
+  for (const fact of facts) {
+    if (fact.targetNodeId !== null) continue;
+    const targetNodeId = localPreviewViewModelNodeId(fact.targetKind, fact.targetOwnerId);
+    const key = `${fact.kind}:${fact.declaredByNodeId}->${targetNodeId}`;
+    if (!accumulators.has(key)) {
+      assertLocalPreviewViewModelProfileV1(
+        'graphUnresolvedRelations',
+        accumulators.size + 1,
+      );
+    }
+    const relation = accumulators.get(key) ?? {
+      kind: fact.kind,
+      declaredByNodeId: fact.declaredByNodeId,
+      targetOwnerId: fact.targetOwnerId,
+      targetKind: fact.targetKind,
+      targetNodeId,
+      actual: null,
+      proposed: null,
+    };
+    relation[side] = fact.range;
+    accumulators.set(key, relation);
+  }
+}
+
+function unresolvedChange(
+  actual: string | null,
+  proposed: string | null,
+): LocalPreviewGraphEdgeChangeV1 {
+  if (actual === null) return 'added';
+  if (proposed === null) return 'removed';
+  return actual === proposed ? 'preserved' : 'changed';
+}
+
+function buildUnresolvedRelations(
+  actualFacts: readonly RelationFact[],
+  proposedFacts: readonly RelationFact[],
+  proposedNodes: ReadonlyMap<string, GraphSideNode>,
+  componentRelationsUnverified: boolean,
+  accessibleTitleByNodeId: ReadonlyMap<string, string>,
+): readonly LocalPreviewGraphUnresolvedRelationV1[] {
+  const accumulators = new Map<string, UnresolvedAccumulator>();
+  addUnresolvedFacts(accumulators, actualFacts, 'actual');
+  addUnresolvedFacts(accumulators, proposedFacts, 'proposed');
+  return [...accumulators.entries()]
+    .sort(([left], [right]) => compareViewModelText(left, right))
+    .map(([relationId, relation]): LocalPreviewGraphUnresolvedRelationV1 => {
+      const source = proposedNodes.get(relation.declaredByNodeId);
+      const proposedActive = relation.proposed !== null && source?.enabled !== false;
+      const verification = componentRelationsUnverified && relation.targetKind === 'component'
+        ? 'core-unverified' as const
+        : 'verified' as const;
+      const attention = verification === 'core-unverified'
+        ? 'warning' as const
+        : proposedActive && relation.kind === 'dependency'
+          ? 'blocked' as const
+          : 'none' as const;
+      const sourceTitle = accessibleTitleByNodeId.get(relation.declaredByNodeId)
+        ?? '未识别的关系来源';
+      const targetTitle = relation.kind === 'dependency'
+        ? '未识别的依赖目标'
+        : '未识别的冲突目标';
+      return {
+        relationId,
+        kind: relation.kind,
+        declaredByNodeId: relation.declaredByNodeId,
+        targetOwnerId: relation.targetOwnerId,
+        targetKind: relation.targetKind,
+        targetNodeId: relation.targetNodeId,
+        ranges: { actual: relation.actual, proposed: relation.proposed },
+        change: unresolvedChange(relation.actual, relation.proposed),
+        verification,
+        attention,
+        accessibleText: `${sourceTitle} 的${relation.kind === 'dependency' ? '依赖' : '冲突'}关系指向${targetTitle}；${attention === 'blocked' ? '需要处理' : '关系待确认'}`,
+      };
+    });
+}
+
+function proposedPackageRetainsActualDiagnostics(
+  actual: LocalPreviewActualPackageV1,
+  proposed: LocalPreviewProposedPackageV1 | undefined,
+): boolean {
+  if (!proposed || !actual.selectedRelease) return false;
+  return proposed.version === actual.selectedRelease.version
+    && proposed.artifactSha256 === actual.selectedRelease.artifactSha256
+    && proposed.availability === actual.selectedRelease.availability;
+}
+
+function proposedNodeDiagnosticCodes(
+  diff: LocalPreviewNodeDiffV1,
+  state: LocalPreviewProposalStateV1,
+): readonly LocalPreviewVerdictDiagnosticCode[] {
+  if (!state.actual) return [];
+  if (diff.kind === 'component') {
+    return state.actual.components.find(({ id }) => id === diff.id)
+      ?.diagnostics.map(({ code }) => code) ?? [];
+  }
+  const actual = state.actual.packages.find(({ id }) => id === diff.id);
+  const proposed = state.packages.find(({ id }) => id === diff.id);
+  return actual && proposedPackageRetainsActualDiagnostics(actual, proposed)
+    ? actual.diagnostics.map(({ code }) => code)
+    : [];
+}
+
+function diagnosticAttention(
+  diagnostics: readonly LocalPreviewActualDiagnosticV1[],
+): LocalPreviewGraphAttentionV1 {
+  if (diagnostics.some(({ effect }) => effect === 'blocking' || effect === 'no-verdict')) {
+    return 'blocked';
+  }
+  return diagnostics.some(({ effect }) => effect === 'warning') ? 'warning' : 'none';
+}
+
+function packageAvailabilityAttention(
+  availability: LocalPreviewProposedPackageV1['availability'] | null,
+): LocalPreviewGraphAttentionV1 {
+  return availability === null || availability === 'available'
+    ? 'none'
+    : 'blocked';
+}
+
+function attentionRank(attention: LocalPreviewGraphAttentionV1): number {
+  return attention === 'conflict' ? 3 : attention === 'blocked' ? 2 : attention === 'warning' ? 1 : 0;
+}
+
+function strongestAttention(
+  attentions: Iterable<LocalPreviewGraphAttentionV1>,
+): LocalPreviewGraphAttentionV1 {
+  return [...attentions].sort((left, right) => attentionRank(right) - attentionRank(left))[0]
+    ?? 'none';
+}
+
+function nodeStatusLabels(
+  kind: LocalPreviewViewModelNodeKindV1,
+  change: LocalPreviewGraphNodeChangeV1,
+  enabled: boolean | null,
+  hardPinned: boolean,
+  attention: LocalPreviewGraphAttentionV1,
+): readonly string[] {
+  const labels: string[] = [];
+  if (change === 'added') labels.push(kind === 'package' ? '准备安装' : '准备加入');
+  if (change === 'removed') labels.push('将移除');
+  if (change === 'version-changed') labels.push('将更换版本');
+  if (change === 'settings-changed') labels.push(enabled === false ? '将停用' : '已调整');
+  if (change === 'preserved') {
+    labels.push(kind === 'package'
+      ? enabled === false ? '已停用' : '已安装'
+      : enabled === false ? '组件已停用' : '组件已启用');
+  }
+  if (hardPinned) labels.push('版本已锁定');
+  if (attention === 'conflict') labels.push('存在冲突');
+  if (attention === 'blocked') labels.push('需要处理');
+  if (attention === 'warning') labels.push('需要确认');
+  return Object.freeze(labels);
+}
+
+function nodeStatusTokens(
+  actual: boolean,
+  proposed: boolean,
+  change: LocalPreviewGraphNodeChangeV1,
+  attention: LocalPreviewGraphAttentionV1,
+): readonly LocalPreviewGraphNodeStatusTokenV1[] {
+  const tokens: LocalPreviewGraphNodeStatusTokenV1[] = [];
+  if (actual) tokens.push('actual');
+  if (proposed) tokens.push('proposed');
+  if (change === 'added') tokens.push('added');
+  if (change === 'removed') tokens.push('removed');
+  if (change === 'version-changed' || change === 'settings-changed') tokens.push('changed');
+  if (attention === 'conflict') tokens.push('conflict', 'blocked');
+  if (attention === 'blocked') tokens.push('blocked');
+  return Object.freeze(tokens);
+}
+
+function assertDiffCoversState(
+  diff: LocalPreviewDiffV1,
+  actualNodes: ReadonlyMap<string, GraphSideNode>,
+  proposedNodes: ReadonlyMap<string, GraphSideNode>,
+): void {
+  const diffKeys = new Set(diff.nodes.map(({ kind, id }) => (
+    localPreviewViewModelNodeKey(kind, id)
+  )));
+  const stateKeys = new Set([...actualNodes.values(), ...proposedNodes.values()].map((node) => (
+    localPreviewViewModelNodeKey(node.kind, node.ownerId)
+  )));
+  if (
+    diffKeys.size !== stateKeys.size
+    || [...stateKeys].some((key) => !diffKeys.has(key))
+  ) {
+    throw new TypeError('Local preview diff does not cover the proposal state');
+  }
+}
+
+/**
+ * Projects one deterministic, layout-engine-independent actual∪proposed graph.
+ * The verified Index supplies public relation facts; no local body enters it.
+ */
+export function createLocalPreviewGraphViewModelV1(
+  input: LocalPreviewGraphViewModelInputV1,
+): LocalPreviewGraphViewModelV1 {
+  assertLocalPreviewViewModelProfileV1('graphNodes', input.diff.nodes.length);
+  assertLocalPreviewViewModelProfileV1(
+    'diagnostics',
+    new Set(input.verdict.diagnosticCodes).size,
+  );
+  const actualNodes = new Map(actualSideNodes(input.state).map((node) => (
+    [node.nodeId, node] as const
+  )));
+  const proposedNodes = new Map(proposedSideNodes(input.state).map((node) => (
+    [node.nodeId, node] as const
+  )));
+  assertLocalPreviewViewModelProfileV1('graphNodes', actualNodes.size);
+  assertLocalPreviewViewModelProfileV1('graphNodes', proposedNodes.size);
+  assertDiffCoversState(input.diff, actualNodes, proposedNodes);
+
+  const nodeIdByOwnerId = new Map<string, string>();
+  for (const node of [...actualNodes.values(), ...proposedNodes.values()]) {
+    const prior = nodeIdByOwnerId.get(node.ownerId);
+    if (prior !== undefined && prior !== node.nodeId) {
+      throw new TypeError('Local preview graph owner IDs must be globally unique');
+    }
+    nodeIdByOwnerId.set(node.ownerId, node.nodeId);
+  }
+  const actualFacts = relationFacts(
+    [...actualNodes.values()],
+    input.registryIndex,
+    nodeIdByOwnerId,
+  );
+  const proposedFacts = relationFacts(
+    [...proposedNodes.values()],
+    input.registryIndex,
+    nodeIdByOwnerId,
+  );
+  const componentRelationsUnverified = input.state.actual?.cardContext !== 'exact';
+  const representativeByNodeId = new Map(actualNodes);
+  for (const [nodeId, node] of proposedNodes) representativeByNodeId.set(nodeId, node);
+  const accessibleTitleByNodeId = new Map([...representativeByNodeId].map(
+    ([nodeId, node]) => [nodeId, accessibleNodeTitle(node, input.registryIndex)] as const,
+  ));
+  const edges = buildEdges(
+    actualFacts,
+    proposedFacts,
+    actualNodes,
+    proposedNodes,
+    componentRelationsUnverified,
+    accessibleTitleByNodeId,
+  );
+  const unresolvedRelations = buildUnresolvedRelations(
+    actualFacts,
+    proposedFacts,
+    proposedNodes,
+    componentRelationsUnverified,
+    accessibleTitleByNodeId,
+  );
+  const incidentAttention = new Map<string, LocalPreviewGraphAttentionV1[]>();
+  for (const edge of edges) {
+    for (const nodeId of [edge.sourceNodeId, edge.targetNodeId]) {
+      const values = incidentAttention.get(nodeId) ?? [];
+      values.push(edge.attention);
+      incidentAttention.set(nodeId, values);
+    }
+  }
+  for (const relation of unresolvedRelations) {
+    const values = incidentAttention.get(relation.declaredByNodeId) ?? [];
+    values.push(relation.attention);
+    incidentAttention.set(relation.declaredByNodeId, values);
+  }
+
+  const nodes = input.diff.nodes.map((diff): LocalPreviewGraphNodeViewModelV1 => {
+    const nodeId = localPreviewViewModelNodeId(diff.kind, diff.id);
+    const actual = actualNodes.get(nodeId);
+    const proposed = proposedNodes.get(nodeId);
+    if (!actual && !proposed) throw new TypeError('Local preview graph node is missing');
+    const representative = proposed ?? actual!;
+    const change = nodeChange(diff);
+    const proposedCodes = proposedNodeDiagnosticCodes(diff, input.state);
+    const proposedDiagnostics = (actual?.diagnostics ?? []).filter(({ code }) => (
+      proposedCodes.includes(code)
+    ));
+    const availability = diff.kind === 'package'
+      ? input.state.packages.find(({ id }) => id === diff.id)?.availability ?? null
+      : null;
+    const attention = strongestAttention([
+      diff.kind === 'component'
+        ? diagnosticAttention(actual?.diagnostics ?? [])
+        : diagnosticAttention(proposedDiagnostics),
+      packageAvailabilityAttention(availability),
+      ...(incidentAttention.get(nodeId) ?? []),
+    ]);
+    const labels = nodeStatusLabels(
+      diff.kind,
+      change,
+      proposed?.enabled ?? null,
+      diff.hardPinned,
+      attention,
+    );
+    return {
+      nodeId,
+      kind: diff.kind,
+      ownerId: diff.id,
+      packageType: representative.packageType,
+      title: nodeTitle(representative, input.registryIndex),
+      required: representative.required,
+      membership: { actual: actual !== undefined, proposed: proposed !== undefined },
+      versions: { actual: actual?.version ?? null, proposed: proposed?.version ?? null },
+      enabled: { actual: actual?.enabled ?? null, proposed: proposed?.enabled ?? null },
+      activity: { actual: sideActivity(actual), proposed: sideActivity(proposed) },
+      availability: {
+        actual: actual?.availability ?? null,
+        proposed: availability,
+      },
+      change,
+      changedEntryCount: diff.entries.filter(({ change: entryChange }) => (
+        entryChange !== 'unchanged'
+      )).length,
+      hardPinned: diff.hardPinned,
+      hardExcluded: diff.hardExcluded,
+      provenance: diff.provenance,
+      attention,
+      blocked: attention === 'blocked' || attention === 'conflict',
+      diagnosticCodes: uniqueSortedViewModelText(proposedCodes) as readonly LocalPreviewVerdictDiagnosticCode[],
+      statusTokens: nodeStatusTokens(
+        actual !== undefined,
+        proposed !== undefined,
+        change,
+        attention,
+      ),
+      statusLabels: labels,
+      accessibleText: `${accessibleNodeTitle(representative, input.registryIndex)}，${labels.join('，')}，调整后${localPreviewEnabledLabel(proposed?.enabled ?? null)}`,
+    };
+  });
+  const summary = {
+    nodeCount: nodes.length,
+    edgeCount: edges.length,
+    addedNodes: nodes.filter(({ change }) => change === 'added').length,
+    removedNodes: nodes.filter(({ change }) => change === 'removed').length,
+    changedNodes: nodes.filter(({ change }) => (
+      change === 'version-changed' || change === 'settings-changed'
+    )).length,
+    conflictNodes: nodes.filter(({ attention }) => attention === 'conflict').length,
+    blockedNodes: nodes.filter(({ blocked }) => blocked).length,
+    unresolvedRelations: unresolvedRelations.length,
+    accessibleText: `依赖图共 ${nodes.length} 个节点、${edges.length} 条关系；准备加入 ${nodes.filter(({ change }) => change === 'added').length} 项，将移除 ${nodes.filter(({ change }) => change === 'removed').length} 项，已调整 ${nodes.filter(({ change }) => change === 'version-changed' || change === 'settings-changed').length} 项，需要处理 ${nodes.filter(({ blocked }) => blocked).length} 项`,
+  };
+  return freezeLocalPreviewViewModel({
+    nodes,
+    edges,
+    unresolvedRelations,
+    verdict: input.verdict,
+    summary,
+  }) as LocalPreviewGraphViewModelV1;
+}
