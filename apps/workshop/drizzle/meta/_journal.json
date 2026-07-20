@@ -99,6 +99,13 @@
       "when": 1784563894771,
       "tag": "20260720161134_workshop_trusted_catalog_v2",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1784564926466,
+      "tag": "20260720162846_workshop_identity_snapshot_provenance",
+      "breakpoints": true
     }
   ]
 }

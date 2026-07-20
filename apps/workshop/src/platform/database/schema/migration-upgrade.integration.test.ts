@@ -26,6 +26,8 @@ const finalDeliveryMigrationName = '20260719081820_workshop_v1_delivery.sql';
 const finalIntegrityMigrationName = '20260719091938_workshop_v1_integrity.sql';
 const rulesetEnvelopeCompatibilityMigrationName =
   '20260719105800_workshop_ruleset_envelope_compatibility.sql';
+const identitySnapshotProvenanceMigrationName =
+  '20260720162846_workshop_identity_snapshot_provenance.sql';
 
 async function applyMigration(database: PGlite, migrationName: string): Promise<void> {
   const migration = await readFile(resolve(migrationDirectory, migrationName), 'utf8');
@@ -717,6 +719,61 @@ describe('Workshop managed image migration upgrade', () => {
       await database.close();
     }
   }, 30_000);
+});
+
+describe('Workshop identity snapshot provenance migration', () => {
+  it('backfills existing snapshots from last seen and defaults new profiles safely', async () => {
+    const database = new PGlite();
+    const existingProfileId = '01890d57-02d8-7cc1-98a1-123456789abc';
+    const newProfileId = '01890d57-02d8-7cc1-98a1-123456789abd';
+    const previousObservation = new Date('2026-07-19T08:00:00.000Z');
+
+    try {
+      await applyMigration(database, preManagedImageMigrationNames[0]);
+      await database.query(`
+        insert into workshop_publisher_profiles (
+          profile_id, discord_subject_key, publisher_id,
+          last_known_username, last_known_display_name, last_seen_at
+        ) values ($1, $2, $3, 'snow', 'Snow', $4)
+      `, [
+        existingProfileId,
+        `dsk_v1_${'a'.repeat(64)}`,
+        `pub_v1_${'a'.repeat(32)}`,
+        previousObservation,
+      ]);
+
+      await applyMigration(database, identitySnapshotProvenanceMigrationName);
+
+      const migrated = await database.query<{ identity_snapshot_observed_at: Date }>(`
+        select identity_snapshot_observed_at
+        from workshop_publisher_profiles
+        where profile_id = $1
+      `, [existingProfileId]);
+      expect(new Date(migrated.rows[0]!.identity_snapshot_observed_at).toISOString())
+        .toBe(previousObservation.toISOString());
+
+      await database.query(`
+        insert into workshop_publisher_profiles (
+          profile_id, discord_subject_key, publisher_id,
+          last_known_username, last_known_display_name
+        ) values ($1, $2, $3, 'rain', 'Rain')
+      `, [
+        newProfileId,
+        `dsk_v1_${'b'.repeat(64)}`,
+        `pub_v1_${'b'.repeat(32)}`,
+      ]);
+      const inserted = await database.query<{
+        identity_snapshot_observed_at: Date | null;
+      }>(`
+        select identity_snapshot_observed_at
+        from workshop_publisher_profiles
+        where profile_id = $1
+      `, [newProfileId]);
+      expect(inserted.rows[0]?.identity_snapshot_observed_at).not.toBeNull();
+    } finally {
+      await database.close();
+    }
+  });
 });
 
 describe('Workshop V1 integrity migration', () => {

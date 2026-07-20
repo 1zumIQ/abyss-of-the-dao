@@ -49,6 +49,7 @@ type ActorProfileRow = Readonly<{
 
 type ProfileRow = ActorProfileRow & Readonly<{
   discordSubjectKey: string;
+  identitySnapshotObservedAt: Date;
   updatedAt: Date;
   lastSeenAt: Date;
 }>;
@@ -91,7 +92,8 @@ function validateLookup(lookup: WorkshopProfileLookup): Readonly<{
   candidates: readonly DerivedDiscordSubjectKeyCandidate[];
   activeDiscordSubjectKey: string;
   identitySnapshot: AuthIdentitySnapshot;
-  observedAt: Date;
+  identitySnapshotObservedAt: Date;
+  requestObservedAt: Date;
 }> {
   const candidates = lookup.candidates.map((candidate) => Object.freeze({
     keyVersion: candidate.keyVersion,
@@ -110,7 +112,12 @@ function validateLookup(lookup: WorkshopProfileLookup): Readonly<{
       'Workshop identity lookup keys are inconsistent',
     );
   }
-  if (!(lookup.observedAt instanceof Date) || Number.isNaN(lookup.observedAt.getTime())) {
+  if (
+    !(lookup.identitySnapshotObservedAt instanceof Date)
+    || Number.isNaN(lookup.identitySnapshotObservedAt.getTime())
+    || !(lookup.requestObservedAt instanceof Date)
+    || Number.isNaN(lookup.requestObservedAt.getTime())
+  ) {
     throw new WorkshopIdentityError(
       'IDENTITY_CONFLICT',
       'Workshop identity observation time is invalid',
@@ -120,7 +127,8 @@ function validateLookup(lookup: WorkshopProfileLookup): Readonly<{
     candidates: Object.freeze(candidates),
     activeDiscordSubjectKey: activeCandidates[0]!.discordSubjectKey,
     identitySnapshot: authIdentitySnapshotSchema.parse(lookup.identitySnapshot),
-    observedAt: new Date(lookup.observedAt),
+    identitySnapshotObservedAt: new Date(lookup.identitySnapshotObservedAt),
+    requestObservedAt: new Date(lookup.requestObservedAt),
   });
 }
 
@@ -154,6 +162,7 @@ async function findMatchingProfiles(
       discordSubjectKey: workshopPublisherProfiles.discordSubjectKey,
       publisherId: workshopPublisherProfiles.publisherId,
       status: workshopPublisherProfiles.status,
+      identitySnapshotObservedAt: workshopPublisherProfiles.identitySnapshotObservedAt,
       updatedAt: workshopPublisherProfiles.updatedAt,
       lastSeenAt: workshopPublisherProfiles.lastSeenAt,
     })
@@ -202,14 +211,17 @@ async function resolveExistingProfile(
   if (!profile) return null;
 
   const lookupKeyRotated = profile.discordSubjectKey !== lookup.activeDiscordSubjectKey;
-  const refreshSnapshot = lookup.observedAt.getTime() >= profile.lastSeenAt.getTime();
+  const refreshSnapshot = (
+    lookup.identitySnapshotObservedAt.getTime()
+    > profile.identitySnapshotObservedAt.getTime()
+  );
   const lastSeenAt = new Date(Math.max(
     profile.lastSeenAt.getTime(),
-    lookup.observedAt.getTime(),
+    lookup.requestObservedAt.getTime(),
   ));
   const updatedAt = new Date(Math.max(
     profile.updatedAt.getTime(),
-    lookup.observedAt.getTime(),
+    lookup.requestObservedAt.getTime(),
   ));
   const [updated] = await transaction
     .update(workshopPublisherProfiles)
@@ -219,6 +231,7 @@ async function resolveExistingProfile(
         lastKnownUsername: lookup.identitySnapshot.username,
         lastKnownDisplayName: lookup.identitySnapshot.displayName,
         lastKnownAvatarHash: lookup.identitySnapshot.avatarHash,
+        identitySnapshotObservedAt: lookup.identitySnapshotObservedAt,
       } : {}),
       updatedAt,
       lastSeenAt,
@@ -349,9 +362,10 @@ export function createDrizzleProfilePersistence(
                 lastKnownUsername: lookup.identitySnapshot.username,
                 lastKnownDisplayName: lookup.identitySnapshot.displayName,
                 lastKnownAvatarHash: lookup.identitySnapshot.avatarHash,
-                createdAt: lookup.observedAt,
-                updatedAt: lookup.observedAt,
-                lastSeenAt: lookup.observedAt,
+                identitySnapshotObservedAt: lookup.identitySnapshotObservedAt,
+                createdAt: lookup.requestObservedAt,
+                updatedAt: lookup.requestObservedAt,
+                lastSeenAt: lookup.requestObservedAt,
               })
               .onConflictDoNothing()
               .returning({
@@ -364,7 +378,7 @@ export function createDrizzleProfilePersistence(
             if (created) {
               await transaction.insert(workshopProfileUsage).values({
                 profileId: created.profileId,
-                updatedAt: lookup.observedAt,
+                updatedAt: lookup.requestObservedAt,
               });
               resolution = Object.freeze({
                 actor: await readCurrentActor(transaction, created),
