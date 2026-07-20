@@ -177,13 +177,15 @@ function createBootstrapIndex(
   input: RegistryIndexBootstrapInputV1,
 ): RegistryIndexWireV1 {
   try {
-    if (input.cardManifests.length === 0) {
+    const cardManifests = parseBootstrapCardManifests(input.cardManifests);
+    if (cardManifests.length === 0) {
       fail('bootstrap-catalog-invalid');
     }
+    const packages = parseBootstrapPackages(input.packages);
     return decodeRegistryIndexWire({
       schemaVersion: RegistryIndexSchemaVersion,
-      cardManifests: parseBootstrapCardManifests(input.cardManifests),
-      packages: parseBootstrapPackages(input.packages),
+      cardManifests,
+      packages,
     });
   } catch (error) {
     if (error instanceof RegistryIndexCompositionError) throw error;
