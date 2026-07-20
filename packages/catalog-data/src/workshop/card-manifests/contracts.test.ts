@@ -7,7 +7,7 @@ import {
   CARD_SOURCE_NAME_MAX_LENGTH,
   cardManifestCodec,
   cardComponentIdSchema,
-  cardSourceDescriptorSchemaV1,
+  cardSourceDescriptorSchemaV2,
   builtinEntryIdSchema,
   managedEntryDefinitionSchemaV1,
   regexSourceBindingSchemaV1,
@@ -15,21 +15,47 @@ import {
 } from './contracts';
 import { V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE } from './testing/v52-partial-manifest.fixture';
 
-describe('CardManifest V1 contracts', () => {
-  it('strips same-version envelope additions and rejects future versions', () => {
+function legacyV1Fixture() {
+  const source = V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data.source;
+  return {
+    schemaVersion: 1 as const,
+    data: {
+      ...V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data,
+      source: {
+        catalogVersion: source.catalogVersion,
+        cardName: source.formalName,
+        contentHash: source.contentHash,
+      },
+    },
+  };
+}
+
+describe('CardManifest V2 contracts', () => {
+  it('migrates V1, writes only V2, and fails closed on additions or future versions', () => {
     const decoded = cardManifestCodec.decode(V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE);
 
     expect(decoded.schemaVersion).toBe(CARD_MANIFEST_SCHEMA_VERSION);
     expect(decoded.data.coreVersion).toBe('5.2.0');
+    expect(cardManifestCodec.decode(legacyV1Fixture())).toEqual(decoded);
     expect(cardManifestCodec.encode(decoded.data)).toEqual(decoded);
-    expect(cardManifestCodec.decode({
+    expect(cardManifestCodec.safeDecode({
       ...V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,
       extension: true,
       data: {
         ...V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data,
         extension: true,
       },
-    })).toEqual(decoded);
+    }).success).toBe(false);
+    expect(cardManifestCodec.safeDecode({
+      ...V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,
+      data: {
+        ...V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data,
+        source: {
+          ...V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data.source,
+          extension: true,
+        },
+      },
+    }).success).toBe(false);
     expect(cardManifestCodec.safeDecode({
       schemaVersion: CARD_MANIFEST_SCHEMA_VERSION + 1,
       data: decoded.data,
@@ -87,7 +113,7 @@ describe('CardManifest V1 contracts', () => {
     const entry = manifest.entries[0]!;
 
     expect(cardManifestCodec.safeDecode({
-      schemaVersion: 1,
+      schemaVersion: CARD_MANIFEST_SCHEMA_VERSION,
       data: {
         ...manifest,
         components: [{
@@ -97,7 +123,7 @@ describe('CardManifest V1 contracts', () => {
       },
     }).success).toBe(false);
     expect(cardManifestCodec.safeDecode({
-      schemaVersion: 1,
+      schemaVersion: CARD_MANIFEST_SCHEMA_VERSION,
       data: {
         ...manifest,
         components: [{
@@ -122,13 +148,37 @@ describe('CardManifest V1 contracts', () => {
     }).success).toBe(false);
   });
 
-  it('keeps the source descriptor exact and tied to the declared core', () => {
+  it('keeps the V2 source descriptor exact with canonical unique aliases', () => {
     const source = V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data.source;
 
-    expect(cardSourceDescriptorSchemaV1.parse(source)).toEqual(source);
-    expect(cardSourceDescriptorSchemaV1.safeParse({
+    expect(cardSourceDescriptorSchemaV2.parse(source)).toEqual(source);
+    expect(cardSourceDescriptorSchemaV2.safeParse({
       ...source,
       importedAt: '2026-07-18T00:00:00.000Z',
+    }).success).toBe(false);
+    expect(cardSourceDescriptorSchemaV2.safeParse({
+      ...source,
+      aliases: ['Alias A', 'Alias B'],
+    }).success).toBe(true);
+    expect(cardSourceDescriptorSchemaV2.safeParse({
+      ...source,
+      aliases: ['Alias B', 'Alias A'],
+    }).success).toBe(false);
+    expect(cardSourceDescriptorSchemaV2.safeParse({
+      ...source,
+      aliases: ['Alias A', 'Alias A'],
+    }).success).toBe(false);
+    expect(cardSourceDescriptorSchemaV2.safeParse({
+      ...source,
+      aliases: [source.formalName],
+    }).success).toBe(false);
+    expect(cardSourceDescriptorSchemaV2.safeParse({
+      ...source,
+      aliases: ['x'.repeat(CARD_SOURCE_NAME_MAX_LENGTH + 1)],
+    }).success).toBe(false);
+    expect(cardSourceDescriptorSchemaV2.safeParse({
+      ...source,
+      aliases: ['bad\uD800'],
     }).success).toBe(false);
     expect(cardManifestCodec.safeDecode({
       ...V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,
@@ -141,9 +191,9 @@ describe('CardManifest V1 contracts', () => {
       ...V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,
       data: {
         ...V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data,
-        source: { ...source, cardName: '《道渊》v5.1' },
+        source: { ...source, formalName: '《道渊》v5.1' },
       },
-    }).success).toBe(false);
+    }).success).toBe(true);
   });
 
   it('requires entry kind, stable ID namespace, and source type to agree', () => {
@@ -207,11 +257,11 @@ describe('CardManifest V1 contracts', () => {
     };
 
     expect(cardManifestCodec.safeDecode({
-      schemaVersion: 1,
+      schemaVersion: CARD_MANIFEST_SCHEMA_VERSION,
       data: duplicateOwner,
     }).success).toBe(false);
     expect(cardManifestCodec.safeDecode({
-      schemaVersion: 1,
+      schemaVersion: CARD_MANIFEST_SCHEMA_VERSION,
       data: requiredExtension,
     }).success).toBe(false);
   });
@@ -239,7 +289,7 @@ describe('CardManifest V1 contracts', () => {
     };
 
     expect(cardManifestCodec.safeDecode({
-      schemaVersion: 1,
+      schemaVersion: CARD_MANIFEST_SCHEMA_VERSION,
       data: duplicated,
     }).success).toBe(false);
   });
@@ -278,15 +328,15 @@ describe('CardManifest V1 contracts', () => {
     };
 
     expect(cardManifestCodec.safeDecode({
-      schemaVersion: 1,
+      schemaVersion: CARD_MANIFEST_SCHEMA_VERSION,
       data: rootWithDependency,
     }).success).toBe(false);
     expect(cardManifestCodec.safeDecode({
-      schemaVersion: 1,
+      schemaVersion: CARD_MANIFEST_SCHEMA_VERSION,
       data: externalPackagePath,
     }).success).toBe(true);
     expect(cardManifestCodec.safeDecode({
-      schemaVersion: 1,
+      schemaVersion: CARD_MANIFEST_SCHEMA_VERSION,
       data: deadInternalComponent,
     }).success).toBe(true);
   });
@@ -320,7 +370,7 @@ describe('CardManifest V1 contracts', () => {
     };
 
     expect(cardManifestCodec.safeDecode({
-      schemaVersion: 1,
+      schemaVersion: CARD_MANIFEST_SCHEMA_VERSION,
       data: cyclic,
     }).success).toBe(false);
   });

@@ -25,7 +25,8 @@ function fixture() {
     coreVersion: '5.2.0',
     source: {
       catalogVersion: 'v52',
-      cardName: '《道渊》v5.2',
+      formalName: '《道渊》v5.2',
+      aliases: [],
       contentHash: sourceContentHash,
     },
     components: [{
