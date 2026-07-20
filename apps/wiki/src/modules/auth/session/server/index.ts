@@ -18,6 +18,7 @@ export {
   AUTH_SESSION_TTL_SECONDS,
   createDiscordSessionToken,
   decryptDiscordSessionToken,
+  readPrimaryRequestSession,
   readRequestSession,
   toAuthSessionResponse,
   type DiscordIdentity,

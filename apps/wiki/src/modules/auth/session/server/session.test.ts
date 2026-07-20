@@ -7,6 +7,7 @@ import {
   LEGACY_AUTH_SESSION_AUDIENCE,
   createDiscordSessionToken,
   decryptDiscordSessionToken,
+  readPrimaryRequestSession,
   readRequestSession,
   toAuthSessionResponse,
 } from './session';
@@ -146,5 +147,6 @@ describe('encrypted Discord session', () => {
       source: 'embed',
       session: { id: '987654321098765432' },
     });
+    await expect(readPrimaryRequestSession(fallbackRequest, config(), NOW)).resolves.toBeNull();
   });
 });
