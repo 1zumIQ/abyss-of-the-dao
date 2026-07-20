@@ -11,6 +11,7 @@ import {
   publicationWorkflowTestArtifactSha256,
   publicationWorkflowTestGeneration,
   publicationWorkflowTestInput,
+  publicationWorkflowTestRegistryRequestId,
   publicationWorkflowTestReleaseId,
 } from '../../../../tooling/testing/publication-workflow-fixture';
 import {
@@ -23,7 +24,7 @@ afterEach(() => {
 });
 
 it('executes the durable publication workflow successfully in Local World', async () => {
-  const { service, order } = installPublicationWorkflowTestContext();
+  const { service, registryService, order } = installPublicationWorkflowTestContext();
   const started = await start(releasePublicationWorkflow, [
     publicationWorkflowInputCodec.encode(publicationWorkflowTestInput),
   ]);
@@ -48,7 +49,8 @@ it('executes the durable publication workflow successfully in Local World', asyn
     'plan_objects',
     'publish_assets',
     'build_artifact',
-    'finalize_publication',
+    'prepare_registry_publication',
+    'publish_registry_snapshot',
   ]);
   expect(service.registerAndClaimAttempt).toHaveBeenCalledWith({
     ...publicationWorkflowTestInput,
@@ -63,10 +65,16 @@ it('executes the durable publication workflow successfully in Local World', asyn
     service.planObjects,
     service.publishAssets,
     service.buildAndPublishArtifact,
-    service.finalizePublication,
   ]) {
     expect(operation).toHaveBeenCalledOnce();
     expect(operation).toHaveBeenCalledWith(fence);
   }
+  expect(service.finalizePublication).not.toHaveBeenCalled();
+  expect(registryService.prepareRegistryPublication).toHaveBeenCalledWith({ fence });
+  expect(registryService.publishRegistrySnapshot).toHaveBeenCalledWith({
+    fence,
+    registryRequestId: publicationWorkflowTestRegistryRequestId,
+  });
   expect(service.recordExecutionFailure).not.toHaveBeenCalled();
+  expect(registryService.recordExecutionFailure).not.toHaveBeenCalled();
 });

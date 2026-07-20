@@ -241,6 +241,7 @@ describe('module boundary verification', () => {
       'workshop.publication.server -> workshop.validation.server',
       'workshop.publication.workflow -> workshop.publication.domain',
       'workshop.publication.workflow -> workshop.publication.server',
+      'workshop.publication.workflow -> workshop.registry.server',
       'workshop.publication.workflow -> workshop.review.domain',
       'workshop.registry.domain -> workshop.content.domain',
       'workshop.registry.domain -> workshop.dymod.domain',
@@ -328,6 +329,7 @@ describe('module boundary verification', () => {
       'workshop.publication.server -> workshop.validation.server',
       'workshop.publication.workflow -> workshop.publication.domain',
       'workshop.publication.workflow -> workshop.publication.server',
+      'workshop.publication.workflow -> workshop.registry.server',
       'workshop.publication.workflow -> workshop.review.domain',
     ]);
     expect([...edges].filter((edge) => edge.startsWith('auth.') && edge.includes('catalog.')))

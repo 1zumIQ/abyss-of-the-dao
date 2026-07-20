@@ -55,6 +55,8 @@ const workflowIntegrationSources = [
   'retry-success',
   'retry-exhausted',
   'invalid-input',
+  'registry-retry',
+  'recovered',
 ].map((scenario) => readFileSync(resolve(
   root,
   `apps/workshop/src/modules/publication/workflow/release-publication-${scenario}.workflow.integration.test.ts`,
@@ -143,17 +145,23 @@ describe('Workshop Workflow integration contract', () => {
       /const artifact = decodeDurableWorkflowBoundary\([\s\S]*?if \(artifact\.status ===/u,
     );
     expect(workflowSource).toMatch(
-      /const finalized = decodeDurableWorkflowBoundary\([\s\S]*?if \(finalized\.status ===/u,
+      /const prepared = decodeDurableWorkflowBoundary\([\s\S]*?if \(prepared\.status ===/u,
+    );
+    expect(workflowSource).toMatch(
+      /const published = decodeDurableWorkflowBoundary\([\s\S]*?published\.status === 'failed'/u,
     );
     expect(workflowSource).toContain(
       'publicationWorkflowClaimedStepInputCodec.encode({',
     );
+    expect(workflowSource).toContain(
+      'publicationWorkflowPublishRegistryStepInputCodec.encode(',
+    );
     expect(workflowSource).toContain('publicationWorkflowResultCodec.encode({');
     expect(workflowSource).not.toContain('getWorkflowMetadata');
 
-    expect(stepsSource.match(/'use step';/gu)).toHaveLength(6);
-    expect(stepsSource.match(/\.\.\.rawArguments: unknown\[\]/gu)).toHaveLength(6);
-    expect(stepsSource.match(/getWorkflowMetadata\(\)\.workflowRunId/gu)).toHaveLength(6);
+    expect(stepsSource.match(/'use step';/gu)).toHaveLength(7);
+    expect(stepsSource.match(/\.\.\.rawArguments: unknown\[\]/gu)).toHaveLength(7);
+    expect(stepsSource.match(/getWorkflowMetadata\(\)\.workflowRunId/gu)).toHaveLength(7);
     expect(stepsSource).toContain(
       'publicationWorkflowClaimedStepInputCodec.safeDecode(persisted)',
     );
@@ -177,6 +185,9 @@ describe('Workshop Workflow integration contract', () => {
     );
     expect(workflowStepServiceDoubleSource).toContain(
       'getWorkshopPublicationWorkflowStepService',
+    );
+    expect(workflowStepServiceDoubleSource).toContain(
+      'getWorkshopRegistryPublicationWorkflowStepService',
     );
     expect(workflowStepServiceDoubleSource).not.toContain(
       'WorkshopPublicationError',

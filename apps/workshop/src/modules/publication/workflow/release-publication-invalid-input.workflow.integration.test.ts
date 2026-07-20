@@ -19,7 +19,7 @@ afterEach(() => {
 });
 
 it('rejects malformed durable input before the first business step', async () => {
-  const { service } = installPublicationWorkflowTestContext();
+  const { service, registryService } = installPublicationWorkflowTestContext();
   const started = await start(releasePublicationWorkflow, [{
     schemaVersion: 2,
     data: publicationWorkflowTestInput,
@@ -33,6 +33,9 @@ it('rejects malformed durable input before the first business step', async () =>
   expect(WorkflowRunFailedError.is(failure)).toBe(true);
   await expect(run.status).resolves.toBe('failed');
   for (const operation of Object.values(service)) {
+    expect(operation).not.toHaveBeenCalled();
+  }
+  for (const operation of Object.values(registryService)) {
     expect(operation).not.toHaveBeenCalled();
   }
 });

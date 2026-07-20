@@ -1,0 +1,861 @@
+import { createHash, generateKeyPairSync } from 'node:crypto';
+
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { loadPublishedCardManifest } from '@daoyuan/catalog-data/workshop-card-manifests';
+import { describe, expect, it, vi } from 'vitest';
+
+import type {
+  DymodSigningKey,
+  DymodSigningKeyring,
+  DymodTrustedPublicKeyRegistry,
+} from '@/modules/dymod/server';
+import type {
+  PublicationFinalizationRead,
+  WorkshopPublicationPersistence,
+} from '@/modules/publication/server';
+import {
+  decodeRegistrySnapshotDescriptorCanonicalBytesV1,
+  registrySnapshotDescriptorWireSchemaV1,
+  registrySnapshotPublicationSourceCodec,
+} from '@/modules/registry/domain';
+import type {
+  RegistryPostCasReconciliationState,
+  RegistryPublicationHeadRead,
+  RegistryPublicationObjectRead,
+  RegistryPublicationPersistence,
+  RegistryPublicationRequestRead,
+  RegistryPublicationSnapshotRead,
+} from './persistence';
+import type {
+  PutWorkshopBlobInput,
+  ServerOwnedBlobPathname,
+  WorkshopBlobMetadata,
+  WorkshopBlobPlatformPort,
+  WorkshopBlobRead,
+  WorkshopBlobStorePort,
+  WorkshopRegistryCurrentPointerStorePort,
+} from '@/platform/blob';
+
+import { createEd25519RegistrySnapshotDescriptorSignerV1 } from './signer';
+import { createWorkshopRegistryPublicationService } from './service';
+
+vi.mock('./release-document-projector', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./release-document-projector')>();
+  const publisherId = `pub_v1_${'a'.repeat(32)}`;
+  const entryId = 'entry_018f0000-0000-7000-8000-000000000010';
+  return {
+    ...original,
+    projectReleaseDocumentWireV1: () => ({
+      schemaVersion: 1,
+      package: {
+        type: 'mod',
+        id: `mod:${publisherId}.service_fixture`,
+        name: `${publisherId}.service_fixture`,
+        version: '1.0.0',
+        displayName: 'Service fixture',
+        publisherId,
+      },
+      summary: 'Registry publication service fixture',
+      artifact: {
+        sha256: 'a'.repeat(64),
+        byteLength: 1_024,
+        mediaType: 'application/vnd.daoyuan.dymod+zip',
+      },
+      dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
+      conflicts: {},
+      entries: {
+        [entryId]: {
+          type: 'regex',
+          defaultEnabled: true,
+          content: {
+            id: '00000000-0000-4000-8000-000000000001',
+            scriptName: 'Service fixture',
+            disabled: false,
+            runOnEdit: false,
+            findRegex: 'fixture',
+            trimStrings: [],
+            replaceString: 'verified',
+            placement: [1],
+            substituteRegex: 0,
+            minDepth: null,
+            maxDepth: null,
+            markdownOnly: false,
+            promptOnly: false,
+          },
+        },
+      },
+      ordering: { worldbookOrder: [], regexOrder: [entryId], styleOrder: [] },
+      readme: '# Service fixture',
+      styles: {},
+      assets: {},
+    }),
+  };
+});
+
+vi.mock('@/modules/publication/server', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/modules/publication/server')>();
+  return {
+    ...original,
+    projectPackageRelease: () => ({ releaseId: IDS.release }),
+  };
+});
+
+const IDS = Object.freeze({
+  publication: '018f0000-0000-7000-8000-000000000001',
+  attempt: '018f0000-0000-7000-8000-000000000002',
+  workflow: '018f0000-0000-7000-8000-000000000003',
+  packageRecord: '018f0000-0000-7000-8000-000000000004',
+  release: '018f0000-0000-7000-8000-000000000005',
+  request: '018f0000-0000-7000-8000-000000000006',
+  releaseObject: '018f0000-0000-7000-8000-000000000007',
+  indexObject: '018f0000-0000-7000-8000-000000000008',
+  snapshot: '018f0000-0000-7000-8000-000000000009',
+  replayRequest: '018f0000-0000-7000-8000-00000000000a',
+  replayObject: '018f0000-0000-7000-8000-00000000000b',
+});
+
+const NOW = '2026-07-20T03:04:05.006Z';
+const PUBLISHED_AT = '2026-07-20T03:00:00.000Z';
+const CONTENT_BASE = 'https://workshop-content.example/';
+const publisherId = `pub_v1_${'a'.repeat(32)}`;
+const packageId = `mod:${publisherId}.service_fixture`;
+const artifactPath = `packages/${IDS.packageRecord}/releases/1.0.0/artifact.dymod`;
+
+type Transaction = Readonly<{ id: number }>;
+type PointerMode = 'normal' | 'lost-response' | 'previous-conflict' | 'unknown-conflict';
+
+function sha256Canonical(value: unknown): string {
+  return createHash('sha256').update(requireCanonicalJson(value), 'utf8').digest('hex');
+}
+
+function bytesFromBody(body: PutWorkshopBlobInput['body']): Uint8Array {
+  if (typeof body === 'string') return new TextEncoder().encode(body);
+  if (Buffer.isBuffer(body)) return Uint8Array.from(body);
+  if (body instanceof ArrayBuffer) return new Uint8Array(body);
+  throw new TypeError('Test store accepts only bounded byte bodies');
+}
+
+function publicReadable(
+  bytes: Uint8Array,
+  metadata: WorkshopBlobMetadata<'public'>,
+): WorkshopBlobRead<'public'> {
+  return {
+    stream: new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(Uint8Array.from(bytes));
+        controller.close();
+      },
+    }),
+    metadata,
+  };
+}
+
+function privateReadable(
+  bytes: Uint8Array,
+  metadata: WorkshopBlobMetadata<'private'>,
+): WorkshopBlobRead<'private'> {
+  return {
+    stream: new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(Uint8Array.from(bytes));
+        controller.close();
+      },
+    }),
+    metadata,
+  };
+}
+
+function publicMetadata(
+  pathname: ServerOwnedBlobPathname,
+  bytes: Uint8Array,
+): WorkshopBlobMetadata<'public'> {
+  const url = `https://workshop-public.example/${pathname}`;
+  return {
+    pathname,
+    url,
+    downloadUrl: `${url}?download=1`,
+    contentType: 'application/json',
+    contentDisposition: 'inline',
+    cacheControl: 'public, max-age=31536000',
+    etag: `public-${sha256Canonical(Array.from(bytes))}`,
+    size: bytes.byteLength,
+    uploadedAt: new Date(NOW),
+  };
+}
+
+function privateMetadata(bytes: Uint8Array, etag: string): WorkshopBlobMetadata<'private'> {
+  return {
+    pathname: 'workshop-private/registry/v1/current.json',
+    url: 'https://private.example/current.json',
+    contentType: 'application/json',
+    contentDisposition: 'inline',
+    cacheControl: 'private, no-store',
+    etag,
+    size: bytes.byteLength,
+    uploadedAt: new Date(NOW),
+  };
+}
+
+function finalizationFixture(): PublicationFinalizationRead {
+  return {
+    build: {
+      data: {
+        buildPlan: {
+          data: {
+            plannedReleaseId: IDS.release,
+            sourceLineage: {
+              releasePublicationId: IDS.publication,
+              packageRecordId: IDS.packageRecord,
+              packageId,
+              version: '1.0.0',
+            },
+          },
+        },
+      },
+    },
+    artifact: {
+      pathname: artifactPath,
+      object: { sha256: 'a'.repeat(64), byteLength: 1_024 },
+    },
+  } as PublicationFinalizationRead;
+}
+
+function unsupported(): Promise<never> {
+  return Promise.reject(new Error('Unexpected test port operation'));
+}
+
+function createHarness(options: Readonly<{
+  pointerMode?: PointerMode;
+  loseFirstPrepareResponse?: boolean;
+}> = {}) {
+  const keyPair = generateKeyPairSync('ed25519');
+  const nextKeyPair = generateKeyPairSync('ed25519');
+  const signingKey = Object.freeze({
+    trustDomain: 'preview' as const,
+    keyId: 'preview-registry-v1',
+    privateKey: keyPair.privateKey,
+  });
+  const nextSigningKey = Object.freeze({
+    trustDomain: 'preview' as const,
+    keyId: 'preview-registry-v2',
+    privateKey: nextKeyPair.privateKey,
+  });
+  let activeSigningKey: DymodSigningKey = signingKey;
+  const signingKeys: DymodSigningKeyring = Object.freeze({
+    trustDomain: 'preview',
+    activeKeyId: signingKey.keyId,
+    keyIds: [signingKey.keyId, nextSigningKey.keyId],
+    getActiveSigningKey: () => activeSigningKey,
+    getSigningKey: (keyId) => keyId === signingKey.keyId
+      ? signingKey
+      : keyId === nextSigningKey.keyId
+        ? nextSigningKey
+        : undefined,
+    requireSigningKey: (keyId) => {
+      if (keyId === signingKey.keyId) return signingKey;
+      if (keyId === nextSigningKey.keyId) return nextSigningKey;
+      throw new Error('missing key');
+    },
+  });
+  const trustedPublicKeys: DymodTrustedPublicKeyRegistry = Object.freeze({
+    trustDomain: 'preview',
+    keyIds: [signingKey.keyId, nextSigningKey.keyId],
+    getPublicKey: (keyId) => keyId === signingKey.keyId
+      ? keyPair.publicKey
+      : keyId === nextSigningKey.keyId
+        ? nextKeyPair.publicKey
+        : undefined,
+  });
+
+  let transactionId = 0;
+  const transactions: Transaction[] = [];
+  const runTransaction = async <Result>(
+    operation: (transaction: Transaction) => Promise<Result>,
+  ): Promise<Result> => {
+    const transaction = Object.freeze({ id: ++transactionId });
+    transactions.push(transaction);
+    return operation(transaction);
+  };
+
+  const mutations: Array<Readonly<{ name: string; transactionId: number }>> = [];
+  const finalization = finalizationFixture();
+  const lockFinalization = vi.fn(async () => ({
+    ok: true as const,
+    value: { publishedAt: PUBLISHED_AT },
+  }));
+  const publicationPersistence = {
+    readStatementTimestamp: unsupported,
+    readStatus: unsupported,
+    prepareWorkflowDispatch: unsupported,
+    registerManualRetry: unsupported,
+    recordStartFailure: unsupported,
+    recordWorkflowStarted: unsupported,
+    claimAttempt: unsupported,
+    renewLease: unsupported,
+    readPlanning: unsupported,
+    planObjects: unsupported,
+    listAssetTasks: unsupported,
+    recordObjectWritten: unsupported,
+    recordObjectVerified: unsupported,
+    readArtifactBuild: unsupported,
+    freezeBuild: unsupported,
+    readFinalization: async () => ({ ok: true as const, value: finalization }),
+    lockFinalization,
+    materializeRelease: async (transaction: Transaction) => {
+      mutations.push({ name: 'core.materialize', transactionId: transaction.id });
+      return { ok: true as const, value: { releaseId: IDS.release, changed: true } };
+    },
+    completeFinalization: async (transaction: Transaction) => {
+      mutations.push({ name: 'core.complete', transactionId: transaction.id });
+      return { ok: true as const, value: { releaseId: IDS.release, changed: true } };
+    },
+    finalize: unsupported,
+    recordFailure: async (transaction: Transaction) => {
+      mutations.push({ name: 'core.record_failure', transactionId: transaction.id });
+      return { ok: true as const, value: { changed: true } };
+    },
+  } satisfies WorkshopPublicationPersistence<Transaction>;
+
+  let request: RegistryPublicationRequestRead | null = null;
+  let releaseObject: RegistryPublicationObjectRead | null = null;
+  let indexObject: RegistryPublicationObjectRead | null = null;
+  let snapshot: RegistryPublicationSnapshotRead | null = null;
+  let head: RegistryPublicationHeadRead | null = null;
+  let didLosePrepareResponse = false;
+  const preparedIdempotencyKeys: string[] = [];
+
+  const objectBase = (
+    objectId: string,
+    kind: 'index' | 'release_document',
+    pathname: string,
+    canonicalSha256: string,
+    canonicalByteLength: number,
+  ): RegistryPublicationObjectRead => ({
+    objectId,
+    environment: 'preview',
+    trustDomain: 'preview',
+    storeIdentity: 'workshop-preview-blob-public',
+    kind,
+    releasePublicationId: kind === 'release_document' ? IDS.publication : null,
+    plannedReleaseId: kind === 'release_document' ? IDS.release : null,
+    pathname,
+    canonicalSha256,
+    canonicalByteLength,
+    representationSha256: canonicalSha256,
+    representationByteLength: canonicalByteLength,
+    mediaType: 'application/json',
+    contentEncoding: null,
+    status: 'planned',
+    url: null,
+    etag: null,
+    writtenAt: null,
+    verifiedAt: null,
+    createdAt: NOW,
+    updatedAt: NOW,
+  });
+
+  const registryPersistence = {
+    prepareRequest: async (_transaction, input) => {
+      preparedIdempotencyKeys.push(input.idempotencyKey);
+      const decoded = registrySnapshotPublicationSourceCodec.decode(input.sourceEnvelope);
+      if (request !== null && request.idempotencyKey !== input.idempotencyKey) {
+        if (request.status !== 'failed') throw new Error('unexpected concurrent request');
+        request = null;
+        releaseObject = null;
+        indexObject = null;
+        snapshot = null;
+      }
+      if (request === null) {
+        if (decoded.data.kind !== 'release_published') throw new Error('fixture kind');
+        const releaseDocument = decoded.data.release.releaseDocument;
+        request = {
+          requestId: input.requestId,
+          environment: input.environment,
+          trustDomain: input.trustDomain,
+          kind: decoded.data.kind,
+          idempotencyKey: input.idempotencyKey,
+          packageRecordId: decoded.data.package.packageRecordId,
+          releaseId: null,
+          releasePublicationId: decoded.data.releasePublicationId,
+          plannedReleaseId: decoded.data.plannedReleaseId,
+          sourceAvailabilityRevision: null,
+          sourceChangedAt: input.sourceChangedAt,
+          sourceEnvelope: input.sourceEnvelope,
+          source: decoded.data,
+          sourceHash: sha256Canonical(input.sourceEnvelope),
+          status: 'pending',
+          allocatedGeneration: null,
+          attemptCount: 0,
+          claimToken: null,
+          claimedBy: null,
+          leaseExpiresAt: null,
+          failure: null,
+          completedAt: null,
+          createdAt: NOW,
+          updatedAt: NOW,
+        };
+        releaseObject = objectBase(
+          input.releaseDocumentObjectId!,
+          'release_document',
+          releaseDocument.pathname,
+          releaseDocument.sha256,
+          releaseDocument.byteLength,
+        );
+      } else {
+        expect(input.idempotencyKey).toBe(request.idempotencyKey);
+        expect(requireCanonicalJson(input.sourceEnvelope)).toBe(
+          requireCanonicalJson(request.sourceEnvelope),
+        );
+      }
+      const result = { changed: request.requestId === input.requestId, request, releaseDocumentObject: releaseObject };
+      if (options.loseFirstPrepareResponse && !didLosePrepareResponse) {
+        didLosePrepareResponse = true;
+        throw new Error('prepare response lost after commit');
+      }
+      return result;
+    },
+    claimNextRequest: async (_transaction, input) => {
+      if (request === null || input.expectedRequestId !== request.requestId) return { status: 'empty' as const };
+      request = {
+        ...request,
+        status: 'running',
+        allocatedGeneration: request.allocatedGeneration ?? '1',
+        attemptCount: request.attemptCount || 1,
+        claimToken: input.claimToken,
+        claimedBy: input.claimedBy,
+        leaseExpiresAt: '2026-07-20T03:14:05.006Z',
+      };
+      return {
+        status: 'claimed' as const,
+        claim: { recovery: 'new' as const, request: request as RegistryPublicationRequestRead & {
+          status: 'running'; allocatedGeneration: string; claimToken: string;
+          claimedBy: string; leaseExpiresAt: string;
+        } },
+      };
+    },
+    renewClaim: async () => {
+      if (request === null) throw new Error('missing request');
+      return request;
+    },
+    readRequest: async (_transaction, requestId) => request?.requestId === requestId ? request : null,
+    readRequestByIdempotencyKey: async (_transaction, input) => (
+      request?.idempotencyKey === input.idempotencyKey ? request : null
+    ),
+    readHead: async () => head,
+    readSnapshotByRequest: async (_transaction, requestId) => (
+      snapshot?.requestId === requestId ? snapshot : null
+    ),
+    readSnapshot: async (_transaction, snapshotId) => (
+      snapshot?.snapshotId === snapshotId ? snapshot : null
+    ),
+    readObject: async (_transaction, objectId) => {
+      if (releaseObject?.objectId === objectId) return releaseObject;
+      if (indexObject?.objectId === objectId) return indexObject;
+      return null;
+    },
+    readReleaseDocumentObject: async () => {
+      if (releaseObject === null) throw new Error('missing ReleaseDocument object');
+      return releaseObject;
+    },
+    planIndexSnapshot: async (_transaction, input) => {
+      if (request === null || request.allocatedGeneration === null) throw new Error('missing claim');
+      const pathname = `workshop-static/registry/v1/indexes/${input.indexSha256}.json`;
+      indexObject ??= objectBase(
+        input.indexObjectId,
+        'index',
+        pathname,
+        input.indexSha256,
+        input.indexByteLength,
+      );
+      snapshot ??= {
+        snapshotId: input.snapshotId,
+        requestId: request.requestId,
+        previousSnapshotId: head?.snapshotId ?? null,
+        environment: 'preview',
+        trustDomain: 'preview',
+        generation: request.allocatedGeneration,
+        sourceHash: request.sourceHash,
+        indexObjectId: indexObject.objectId,
+        indexPathname: pathname,
+        indexSha256: input.indexSha256,
+        indexByteLength: input.indexByteLength,
+        status: 'building',
+        descriptor: null,
+        descriptorHash: null,
+        signatureAlgorithm: null,
+        signingKeyId: null,
+        descriptorCreatedAt: null,
+        descriptorExpiresAt: null,
+        expectedCurrentEtag: head?.currentEtag ?? null,
+        expectedHeadRevision: head?.revision ?? null,
+        currentEtag: null,
+        objectsVerifiedAt: null,
+        pointerSwitchedAt: null,
+        publishedAt: null,
+        supersededAt: null,
+        failedAt: null,
+        failure: null,
+        recordedAt: NOW,
+        updatedAt: NOW,
+      };
+      return { changed: true, request, head, indexObject, snapshot };
+    },
+    recordObjectWritten: async (_transaction, input) => {
+      const candidate = input.objectId === releaseObject?.objectId ? releaseObject : indexObject;
+      if (candidate === null) throw new Error('missing object');
+      const updated = { ...candidate, status: 'written' as const, url: input.url, etag: input.etag, writtenAt: NOW };
+      if (candidate.kind === 'release_document') releaseObject = updated;
+      else indexObject = updated;
+      return updated;
+    },
+    recordObjectVerified: async (_transaction, input) => {
+      const candidate = input.objectId === releaseObject?.objectId ? releaseObject : indexObject;
+      if (candidate === null) throw new Error('missing object');
+      const updated = { ...candidate, status: 'verified' as const, verifiedAt: NOW };
+      if (candidate.kind === 'release_document') releaseObject = updated;
+      else indexObject = updated;
+      return updated;
+    },
+    recordSnapshotReady: async (_transaction, input) => {
+      if (snapshot === null) throw new Error('missing snapshot');
+      const descriptor = registrySnapshotDescriptorWireSchemaV1.parse(input.descriptorEnvelope);
+      snapshot = {
+        ...snapshot,
+        status: 'ready',
+        descriptor,
+        descriptorHash: sha256Canonical(descriptor),
+        signatureAlgorithm: 'Ed25519',
+        signingKeyId: descriptor.signature.keyId,
+        descriptorCreatedAt: descriptor.createdAt,
+        descriptorExpiresAt: descriptor.expiresAt,
+        objectsVerifiedAt: NOW,
+      };
+      return snapshot;
+    },
+    recordPreCasFailure: async (transaction) => {
+      mutations.push({ name: 'registry.record_failure', transactionId: transaction.id });
+      if (request === null) throw new Error('missing request');
+      request = { ...request, status: 'failed' };
+      return { changed: true };
+    },
+    readPostCasReconciliationState: async (): Promise<RegistryPostCasReconciliationState> => {
+      if (request === null || snapshot === null || indexObject === null) throw new Error('missing state');
+      return {
+        state: request.status === 'succeeded' ? 'already_finalized' : 'ready_for_finalize',
+        request,
+        snapshot,
+        expectedPreviousSnapshot: null,
+        head,
+        indexObject,
+        releaseDocumentObject: releaseObject,
+      };
+    },
+    readFinalizedPostCasReconciliationState: vi.fn(async (_transaction, requestId) => {
+      if (
+        request === null
+        || request.requestId !== requestId
+        || request.status !== 'succeeded'
+        || snapshot === null
+        || snapshot.status !== 'current'
+        || indexObject === null
+        || head === null
+      ) throw new Error('missing finalized state');
+      return {
+        state: 'already_finalized' as const,
+        request,
+        snapshot,
+        expectedPreviousSnapshot: null,
+        head,
+        indexObject,
+        releaseDocumentObject: releaseObject,
+      };
+    }),
+    readReleasePackageProjection: async () => ({
+      packageRecordId: IDS.packageRecord,
+      packageId,
+      type: 'mod' as const,
+      publisher: {
+        publisherId,
+        currentDisplayName: 'Fixture publisher',
+        currentAvatarUrl: null,
+      },
+    }),
+    hasPublishedReleases: async () => false,
+    finalizePostCas: async (transaction, input) => {
+      mutations.push({ name: 'registry.finalize', transactionId: transaction.id });
+      if (request === null || snapshot === null) throw new Error('missing state');
+      snapshot = {
+        ...snapshot,
+        status: 'current',
+        currentEtag: input.currentEtag,
+        pointerSwitchedAt: NOW,
+        publishedAt: NOW,
+      };
+      request = { ...request, status: 'succeeded', releaseId: IDS.release, completedAt: NOW };
+      head = {
+        trustDomain: 'preview',
+        environment: 'preview',
+        snapshotId: snapshot.snapshotId,
+        generation: snapshot.generation,
+        indexPathname: snapshot.indexPathname,
+        indexSha256: snapshot.indexSha256,
+        descriptorHash: snapshot.descriptorHash!,
+        currentEtag: input.currentEtag,
+        revision: 1,
+        updatedAt: NOW,
+      };
+      return { changed: true, generation: snapshot.generation };
+    },
+  } satisfies RegistryPublicationPersistence<Transaction>;
+
+  const publicObjects = new Map<string, Readonly<{
+    bytes: Uint8Array;
+    metadata: WorkshopBlobMetadata<'public'>;
+  }>>();
+  const publicStore = {
+    access: 'public',
+    get: async (pathname) => {
+      const stored = publicObjects.get(pathname);
+      return stored === undefined ? null : publicReadable(stored.bytes, stored.metadata);
+    },
+    head: async (pathname) => publicObjects.get(pathname)?.metadata ?? null,
+    put: async (input) => {
+      const bytes = bytesFromBody(input.body);
+      const metadata = publicMetadata(input.pathname, bytes);
+      publicObjects.set(input.pathname, { bytes: Uint8Array.from(bytes), metadata });
+      return {
+        pathname: metadata.pathname,
+        url: metadata.url,
+        downloadUrl: metadata.downloadUrl,
+        contentType: metadata.contentType,
+        contentDisposition: metadata.contentDisposition,
+        etag: metadata.etag,
+      };
+    },
+    delete: async (pathname) => { publicObjects.delete(pathname); },
+  } satisfies WorkshopBlobStorePort<'public'>;
+  const blobPlatform = {
+    environment: 'preview',
+    publicStore,
+    privateStore: {
+      access: 'private',
+      get: unsupported,
+      head: unsupported,
+      put: unsupported,
+      delete: unsupported,
+      handleUpload: unsupported,
+    },
+  } satisfies WorkshopBlobPlatformPort;
+
+  let pointer: Readonly<{ bytes: Uint8Array; etag: string }> | null = null;
+  let nextPointerEtag = 1;
+  const setPointer = (bytes: Uint8Array) => {
+    const stored = { bytes: Uint8Array.from(bytes), etag: `pointer-${nextPointerEtag++}` };
+    pointer = stored;
+    return stored;
+  };
+  const createIfAbsent = vi.fn<WorkshopRegistryCurrentPointerStorePort['createIfAbsent']>(
+    async (input) => {
+      const targetBytes = bytesFromBody(input.body);
+      if (options.pointerMode === 'unknown-conflict') {
+        const target = await decodeRegistrySnapshotDescriptorCanonicalBytesV1(targetBytes);
+        const unknown = createEd25519RegistrySnapshotDescriptorSignerV1(signingKey).sign({
+          trustDomain: 'preview',
+          generation: '999',
+          createdAtEpochMilliseconds: Date.parse(NOW),
+          contentBaseUrl: CONTENT_BASE,
+          indexIdentity: {
+            sha256: target.wire.indexSha256,
+            byteLength: target.wire.indexByteLength,
+          },
+        });
+        setPointer(unknown.identity.bytes);
+        return { status: 'conflict' as const };
+      }
+      if (options.pointerMode === 'previous-conflict') {
+        return { status: 'conflict' as const };
+      }
+      const committed = setPointer(targetBytes);
+      if (options.pointerMode === 'lost-response') {
+        throw new Error('current pointer response timed out after commit');
+      }
+      return {
+        status: 'created' as const,
+        blob: {
+          pathname: 'workshop-private/registry/v1/current.json',
+          url: 'https://private.example/current.json',
+          contentType: 'application/json',
+          contentDisposition: 'inline',
+          etag: committed.etag,
+        },
+      };
+    },
+  );
+  const pointerStore = {
+    readFresh: async () => pointer === null
+      ? null
+      : privateReadable(pointer.bytes, privateMetadata(pointer.bytes, pointer.etag)),
+    createIfAbsent,
+    compareAndSwap: unsupported,
+  } satisfies WorkshopRegistryCurrentPointerStorePort;
+
+  const generatedIds = [
+    IDS.request,
+    IDS.releaseObject,
+    IDS.indexObject,
+    IDS.snapshot,
+    IDS.replayRequest,
+    IDS.replayObject,
+  ];
+  let generatedIdIndex = 0;
+  const service = createWorkshopRegistryPublicationService({
+    registryPersistence,
+    publicationPersistence,
+    runTransaction,
+    blobPlatform,
+    currentPointerStore: pointerStore,
+    signingKeys,
+    trustedPublicKeys,
+    contentBaseUrl: CONTENT_BASE,
+    loadCardManifests: async () => Promise.all([
+      loadPublishedCardManifest('5.1.0'),
+      loadPublishedCardManifest('5.2.0'),
+    ]),
+    generateId: () => generatedIds[generatedIdIndex++]!,
+    now: () => NOW,
+  });
+  const fence = {
+    releasePublicationId: IDS.publication,
+    attemptId: IDS.attempt,
+    generation: 1,
+    workflowRunId: IDS.workflow,
+  };
+  const setUnknownPointer = () => {
+    const unknown = createEd25519RegistrySnapshotDescriptorSignerV1(signingKey).sign({
+      trustDomain: 'preview',
+      generation: '999',
+      createdAtEpochMilliseconds: Date.parse(NOW),
+      contentBaseUrl: CONTENT_BASE,
+      indexIdentity: { sha256: 'f'.repeat(64), byteLength: 1_024 },
+    });
+    setPointer(unknown.identity.bytes);
+  };
+  const setPointerToSnapshot = () => {
+    if (snapshot?.descriptor === null || snapshot?.descriptor === undefined) {
+      throw new Error('missing ready descriptor');
+    }
+    setPointer(new TextEncoder().encode(requireCanonicalJson(snapshot.descriptor)));
+  };
+
+  return {
+    service,
+    fence,
+    mutations,
+    transactions,
+    getRequest: () => request,
+    getSnapshot: () => snapshot,
+    getPointer: () => pointer,
+    lockFinalization,
+    createIfAbsent,
+    finalizedRead: registryPersistence.readFinalizedPostCasReconciliationState,
+    preparedIdempotencyKeys,
+    setUnknownPointer,
+    setPointerToSnapshot,
+    rotateSigningKey: () => { activeSigningKey = nextSigningKey; },
+    markRequestFailed: () => {
+      if (request === null) throw new Error('missing request');
+      request = { ...request, status: 'failed' };
+    },
+    markRequestSucceeded: () => {
+      if (request === null) throw new Error('missing request');
+      request = { ...request, status: 'succeeded', releaseId: IDS.release, completedAt: NOW };
+    },
+    clearMutations: () => { mutations.length = 0; },
+  };
+}
+
+async function prepareAndPublish(harness: ReturnType<typeof createHarness>) {
+  const prepared = await harness.service.prepareRegistryPublication({ fence: harness.fence });
+  const published = await harness.service.publishRegistrySnapshot({
+    fence: harness.fence,
+    registryRequestId: prepared.registryRequestId,
+  });
+  return { prepared, published };
+}
+
+describe('Workshop Registry publication orchestration', () => {
+  it('replays the exact prepared request after a committed response is lost', async () => {
+    const harness = createHarness({ loseFirstPrepareResponse: true });
+
+    await expect(harness.service.prepareRegistryPublication({ fence: harness.fence }))
+      .rejects.toThrow('prepare response lost after commit');
+    const replay = await harness.service.prepareRegistryPublication({ fence: harness.fence });
+
+    expect(replay).toEqual({ registryRequestId: IDS.request });
+    expect(harness.getRequest()?.requestId).toBe(IDS.request);
+    expect(harness.lockFinalization).toHaveBeenCalledTimes(1);
+  });
+
+  it('publishes the first release from an empty bootstrap and commits all ledgers', async () => {
+    const harness = createHarness();
+
+    const { published } = await prepareAndPublish(harness);
+
+    expect(published).toEqual({ releaseId: IDS.release, changed: true, recovery: 'committed' });
+    expect(harness.getRequest()?.status).toBe('succeeded');
+    expect(harness.getSnapshot()?.status).toBe('current');
+    expect(harness.getPointer()).not.toBeNull();
+  });
+
+  it('recovers from a current-pointer timeout by reading back the exact target', async () => {
+    const harness = createHarness({ pointerMode: 'lost-response' });
+
+    const { published } = await prepareAndPublish(harness);
+
+    expect(published).toEqual({ releaseId: IDS.release, changed: true, recovery: 'recovered' });
+    expect(harness.getRequest()?.status).toBe('succeeded');
+  });
+
+  it('keeps the request retryable when CAS readback still shows the previous pointer', async () => {
+    const harness = createHarness({ pointerMode: 'previous-conflict' });
+    const prepared = await harness.service.prepareRegistryPublication({ fence: harness.fence });
+
+    const failure = await harness.service.publishRegistrySnapshot({
+      fence: harness.fence,
+      registryRequestId: prepared.registryRequestId,
+    }).catch((error: unknown) => error);
+
+    expect(harness.service.classifyFailure('publish_registry_snapshot', failure).failure)
+      .toMatchObject({ code: 'REGISTRY_CURRENT_POINTER_CONFLICT', retryable: true });
+    expect(harness.getRequest()?.status).toBe('running');
+    expect(harness.mutations).toEqual([]);
+  });
+
+  it('fails closed when CAS readback is neither the previous nor target pointer', async () => {
+    const harness = createHarness({ pointerMode: 'unknown-conflict' });
+    const prepared = await harness.service.prepareRegistryPublication({ fence: harness.fence });
+
+    const failure = await harness.service.publishRegistrySnapshot({
+      fence: harness.fence,
+      registryRequestId: prepared.registryRequestId,
+    }).catch((error: unknown) => error);
+
+    expect(harness.service.classifyFailure('publish_registry_snapshot', failure).failure)
+      .toMatchObject({ code: 'REGISTRY_CURRENT_POINTER_UNCERTAIN', retryable: true });
+    expect(harness.getRequest()?.status).toBe('running');
+    expect(harness.mutations).toEqual([]);
+  });
+
+  it('materializes core, finalizes Registry, then completes core in one transaction', async () => {
+    const harness = createHarness();
+
+    await prepareAndPublish(harness);
+
+    expect(harness.mutations.map(({ name }) => name)).toEqual([
+      'core.materialize',
+      'registry.finalize',
+      'core.complete',
+    ]);
+    expect(new Set(harness.mutations.map(({ transactionId }) => transactionId)).size).toBe(1);
+  });
+});
