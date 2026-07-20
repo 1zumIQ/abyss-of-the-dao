@@ -405,6 +405,8 @@ apps/scripts
 
 Build Command 通过根 Turbo filter 构建目标 app 及 workspace 依赖。使用单一根 lockfile，不设置自定义 Next output directory。
 
+Wiki 与 Scripts 保持 `dev` 自动部署 Preview、`main` 自动部署 Production。Workshop 在生产目标尚未完成期间只保留 `dev` Preview，`apps/workshop/vercel.json` 必须显式禁止 `main` 自动部署。只有完成 Production migration、环境、主域路由与浏览器验收，并获得独立上线授权后，才能恢复该分支的自动生产部署。
+
 三个 app 分别本地 `vercel link`；`.vercel/project.json` 不提交。启动前按 `AGENTS.md` 复用已运行的 3000 端口服务；`X-Daoyuan-Zone` 用于确认端口所有者和排查 rewrite。
 
 ## 12. Tests 与边界

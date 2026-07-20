@@ -49,6 +49,8 @@ apps/scripts    # /scripts/** 测试 zone 与 CDN 发布工具
 - `dev` → Vercel Preview
 - `main` → Vercel Production
 
+当前 Workshop 生产产品目标尚未完成，因此部署策略作为显式运维例外：`dev` 继续生成 Preview，`main` 在 `apps/workshop/vercel.json` 中禁止自动部署。该门禁不改变最终 Production origin 与 Multi-Zone 目标；恢复前必须另行批准 Workshop 上线。
+
 Wiki 是默认入口和请求路由器。Workshop 与 Scripts 通过条件 rewrites 接入，不共享同一次发布。
 
 ### 3. Multi-Zone 路由

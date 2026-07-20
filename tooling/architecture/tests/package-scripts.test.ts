@@ -9,6 +9,9 @@ type PackageJson = {
 type VercelJson = {
   buildCommand?: string;
   crons?: Array<{ path?: string; schedule?: string }>;
+  git?: {
+    deploymentEnabled?: Record<string, boolean>;
+  };
 };
 type TurboTask = {
   cache?: boolean;
@@ -290,6 +293,14 @@ describe('monorepo package scripts', () => {
         schedule: '*/15 * * * *',
       },
     ]);
+  });
+
+  it('keeps unfinished Workshop off Production while retaining Preview', () => {
+    expect(workshopVercelJson.git?.deploymentEnabled).toEqual({
+      '*': false,
+      dev: true,
+      main: false,
+    });
   });
 
   it('keeps Workshop database migrations explicit and forward-only', () => {
