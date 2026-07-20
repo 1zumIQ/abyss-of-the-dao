@@ -1,0 +1,504 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import {
+  deepFreezeLocalPreviewValue,
+  type LocalPreviewActualStateV1,
+} from './actual-state';
+import {
+  LocalPreviewProposalInvariantError,
+  createLocalPreviewProposalStateV1,
+  executeLocalPreviewProposalActionV1,
+  migrateLocalPreviewExactReleaseV1,
+  selectLocalPreviewActualStateV1,
+  undoLocalPreviewProposalActionV1,
+  type LocalPreviewExactReleaseV1,
+  type LocalPreviewProposalActionV1,
+  type LocalPreviewResolverPortV1,
+} from './proposal';
+
+const PACKAGE_ID = 'dlc:daoyuan.actual';
+const DEPENDENCY_ID = 'dlc:daoyuan.dependency';
+const ENTRY_A = 'entry_01890d57-02d8-7cc1-98a1-123456789aba';
+const ENTRY_B = 'entry_01890d57-02d8-7cc1-98a1-123456789abb';
+const ENTRY_C = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
+const HASH_A = 'a'.repeat(64);
+const HASH_B = 'b'.repeat(64);
+const HASH_C = 'c'.repeat(64);
+
+function actual(options: Readonly<{
+  packageVersion?: string;
+  includePackage?: boolean;
+  entryEnabled?: boolean;
+}> = {}): LocalPreviewActualStateV1 {
+  const includePackage = options.includePackage ?? true;
+  return deepFreezeLocalPreviewValue({
+    coverage: 'partial',
+    cardContext: 'exact',
+    coreVersion: '5.2.0',
+    cardManifestHash: `sha256:${HASH_C}`,
+    closureStatus: 'complete',
+    components: [{
+      kind: 'component',
+      id: 'daoyuan.core',
+      version: '5.2.0',
+      required: true,
+      enabled: true,
+      entries: [{
+        entryId: 'daoyuan.worldbook.core',
+        kind: 'worldbook',
+        enabled: true,
+        defaultEnabled: true,
+        bindingStatus: 'exact',
+        diagnostics: [],
+      }],
+      diagnostics: [],
+    }],
+    packages: includePackage ? [{
+      kind: 'package',
+      id: PACKAGE_ID,
+      packageType: 'dlc',
+      selectedRelease: {
+        version: options.packageVersion ?? '1.0.0',
+        artifactSha256: HASH_A,
+        availability: 'available',
+      },
+      observedReleases: [{
+        version: options.packageVersion ?? '1.0.0',
+        artifactSha256: HASH_A,
+        availability: 'available',
+      }],
+      enabled: true,
+      entries: [{
+        entryId: ENTRY_A,
+        kind: 'regex',
+        enabled: options.entryEnabled ?? false,
+        defaultEnabled: true,
+        bindingStatus: 'recognized',
+        diagnostics: [],
+      }, {
+        entryId: ENTRY_B,
+        kind: 'regex',
+        enabled: true,
+        defaultEnabled: true,
+        bindingStatus: 'recognized',
+        diagnostics: [],
+      }],
+      diagnostics: [],
+    }] : [],
+    diagnostics: [],
+  }) as LocalPreviewActualStateV1;
+}
+
+function unsupportedActual(): LocalPreviewActualStateV1 {
+  return deepFreezeLocalPreviewValue({
+    ...actual(),
+    cardContext: 'unsupported-card',
+    coreVersion: null,
+    cardManifestHash: null,
+    components: [],
+    diagnostics: [{
+      code: 'CARD_MANIFEST_NAME_MISMATCH',
+      effect: 'no-verdict',
+    }],
+  }) as LocalPreviewActualStateV1;
+}
+
+function actualWithUnlocatedComponent(): LocalPreviewActualStateV1 {
+  const baseline = actual();
+  return deepFreezeLocalPreviewValue({
+    ...baseline,
+    components: [{
+      kind: 'component',
+      id: 'daoyuan.optional',
+      version: '5.2.0',
+      required: false,
+      enabled: true,
+      entries: [{
+        entryId: 'daoyuan.worldbook.unlocated',
+        kind: 'worldbook',
+        enabled: null,
+        defaultEnabled: true,
+        bindingStatus: 'ambiguous',
+        diagnostics: [{
+          code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
+          effect: 'warning',
+        }],
+      }],
+      diagnostics: [{
+        code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
+        effect: 'warning',
+      }],
+    }],
+    diagnostics: [{
+      code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
+      effect: 'warning',
+    }],
+  }) as LocalPreviewActualStateV1;
+}
+
+function release(options: Readonly<{
+  packageId?: string;
+  version?: string;
+  artifactSha256?: string;
+  entries?: LocalPreviewExactReleaseV1['entries'];
+}> = {}): LocalPreviewExactReleaseV1 {
+  return {
+    packageId: options.packageId ?? PACKAGE_ID,
+    packageType: 'dlc',
+    version: options.version ?? '2.0.0',
+    artifactSha256: options.artifactSha256 ?? HASH_B,
+    entries: options.entries ?? [{
+      entryId: ENTRY_A,
+      kind: 'regex',
+      defaultEnabled: true,
+    }, {
+      entryId: ENTRY_C,
+      kind: 'regex',
+      defaultEnabled: false,
+    }],
+  };
+}
+
+function selection(releaseValue: LocalPreviewExactReleaseV1) {
+  return {
+    packageId: releaseValue.packageId,
+    packageType: releaseValue.packageType,
+    version: releaseValue.version,
+    artifactSha256: releaseValue.artifactSha256,
+  };
+}
+
+function resolvedPorts(
+  packages: readonly LocalPreviewExactReleaseV1[],
+): Readonly<{
+  resolver: LocalPreviewResolverPortV1;
+  releaseDefaults: Parameters<typeof executeLocalPreviewProposalActionV1>[1]['releaseDefaults'];
+}> {
+  return {
+    resolver: {
+      resolve: vi.fn(async () => ({
+        status: 'resolved' as const,
+        packages: packages.map(selection),
+        diagnosticCodes: [],
+      })),
+    },
+    releaseDefaults: {
+      hydrate: vi.fn(async () => ({
+        status: 'complete' as const,
+        releases: [...packages],
+      })),
+    },
+  };
+}
+
+describe('local preview proposal state', () => {
+  it('imports actual as-is without upgrading, adding, removing, or changing switches', () => {
+    const baseline = actual();
+    const state = createLocalPreviewProposalStateV1(baseline);
+
+    expect(state.packages).toEqual([expect.objectContaining({
+      id: PACKAGE_ID,
+      version: '1.0.0',
+      provenance: 'actual',
+      entries: [
+        expect.objectContaining({ entryId: ENTRY_A, enabled: false }),
+        expect.objectContaining({ entryId: ENTRY_B, enabled: true }),
+      ],
+    })]);
+    expect(state.hardPins).toEqual([]);
+    expect(state.hardExclusions).toEqual([]);
+    expect(state.sessionRevision).toBe(0);
+    expect(Object.isFrozen(state.packages[0]?.entries)).toBe(true);
+  });
+
+  it('migrates exact versions by entryId and applies defaults only to new entries', () => {
+    const current = createLocalPreviewProposalStateV1(actual()).packages[0]!;
+    const migrated = migrateLocalPreviewExactReleaseV1(current, release());
+
+    expect(migrated.version).toBe('2.0.0');
+    expect(migrated.entries).toEqual([
+      expect.objectContaining({
+        entryId: ENTRY_A,
+        enabled: false,
+        source: 'actual',
+      }),
+      expect.objectContaining({
+        entryId: ENTRY_C,
+        enabled: false,
+        source: 'release-default',
+      }),
+    ]);
+    expect(migrated.entries.some(({ entryId }) => entryId === ENTRY_B)).toBe(false);
+  });
+
+  it('atomically records user and solver additions and undoes the whole action', async () => {
+    const before = createLocalPreviewProposalStateV1(actual());
+    const dependency = release({
+      packageId: DEPENDENCY_ID,
+      version: '1.0.0',
+      artifactSha256: HASH_C,
+      entries: [{ entryId: ENTRY_B, kind: 'worldbook', defaultEnabled: true }],
+    });
+    const after = await executeLocalPreviewProposalActionV1(before, {
+      actionId: 'select-v2',
+      action: { kind: 'select-exact-release', release: release() },
+      ...resolvedPorts([release(), dependency]),
+    });
+
+    expect(after.hardPins).toEqual([{ packageId: PACKAGE_ID, version: '2.0.0' }]);
+    expect(after.packages).toEqual([
+      expect.objectContaining({ id: PACKAGE_ID, provenance: 'actual', version: '2.0.0' }),
+      expect.objectContaining({ id: DEPENDENCY_ID, provenance: 'solver', version: '1.0.0' }),
+    ]);
+    expect(after.undoStack).toHaveLength(1);
+    expect(undoLocalPreviewProposalActionV1(after)).toMatchObject({
+      packages: before.packages,
+      hardPins: [],
+      hardExclusions: [],
+      sessionRevision: 2,
+      undoStack: [],
+    });
+  });
+
+  it('keeps an unsatisfiable direct removal as a hard exclusion with no partial result', async () => {
+    const before = createLocalPreviewProposalStateV1(actual());
+    const resolver: LocalPreviewResolverPortV1 = {
+      resolve: vi.fn(async () => ({
+        status: 'unsatisfiable' as const,
+        packages: [],
+        diagnosticCodes: ['HARD_EXCLUSION_REQUIRED' as const],
+      })),
+    };
+    const after = await executeLocalPreviewProposalActionV1(before, {
+      actionId: 'remove-actual',
+      action: { kind: 'remove-package', packageId: PACKAGE_ID },
+      resolver,
+      releaseDefaults: resolvedPorts([]).releaseDefaults,
+    });
+
+    expect(after.packages).toEqual([]);
+    expect(after.hardExclusions).toEqual([PACKAGE_ID]);
+    expect(after.resolution).toEqual({
+      status: 'unsatisfiable',
+      diagnosticCodes: ['HARD_EXCLUSION_REQUIRED'],
+      incompleteReason: null,
+    });
+    const restored = undoLocalPreviewProposalActionV1(after);
+    expect(restored.packages[0]?.id).toBe(PACKAGE_ID);
+    expect(restored.hardExclusions).toEqual([]);
+  });
+
+  it('rejects duplicate add before the resolver can change an installed version', async () => {
+    const resolve = vi.fn();
+    await expect(executeLocalPreviewProposalActionV1(
+      createLocalPreviewProposalStateV1(actual()),
+      {
+        actionId: 'duplicate-add',
+        action: { kind: 'add-package', packageId: PACKAGE_ID, packageType: 'dlc' },
+        resolver: { resolve },
+        releaseDefaults: resolvedPorts([]).releaseDefaults,
+      },
+    )).rejects.toMatchObject({ code: 'PACKAGE_ALREADY_SELECTED' });
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it('rejects candidate operations for unsupported cards before invoking the resolver', async () => {
+    const state = createLocalPreviewProposalStateV1(unsupportedActual());
+    const resolve = vi.fn();
+    const actions: readonly LocalPreviewProposalActionV1[] = [
+      { kind: 'add-package', packageId: DEPENDENCY_ID, packageType: 'dlc' },
+      { kind: 'select-exact-release', release: release() },
+      { kind: 'remove-package', packageId: PACKAGE_ID },
+      { kind: 'unlock-package', packageId: PACKAGE_ID },
+      {
+        kind: 'set-node-enabled',
+        target: { kind: 'package', id: PACKAGE_ID },
+        enabled: false,
+      },
+      {
+        kind: 'set-entry-enabled',
+        owner: { kind: 'package', id: PACKAGE_ID },
+        entryId: ENTRY_A,
+        enabled: true,
+      },
+      { kind: 'repair' },
+    ];
+
+    for (const [index, action] of actions.entries()) {
+      await expect(executeLocalPreviewProposalActionV1(state, {
+        actionId: `unsupported-${index}`,
+        action,
+        resolver: { resolve },
+        releaseDefaults: resolvedPorts([]).releaseDefaults,
+      })).rejects.toMatchObject({ code: 'CARD_CONTEXT_UNSUPPORTED' });
+    }
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it('keeps ambiguous component bindings immutable without invoking the resolver', async () => {
+    const state = createLocalPreviewProposalStateV1(actualWithUnlocatedComponent());
+    const resolve = vi.fn();
+
+    expect(state.components[0]?.entries[0]).toMatchObject({ editable: false });
+    await expect(executeLocalPreviewProposalActionV1(state, {
+      actionId: 'ambiguous-node',
+      action: {
+        kind: 'set-node-enabled',
+        target: { kind: 'component', id: 'daoyuan.optional' },
+        enabled: false,
+      },
+      resolver: { resolve },
+      releaseDefaults: resolvedPorts([]).releaseDefaults,
+    })).rejects.toMatchObject({ code: 'NODE_NOT_EDITABLE' });
+    await expect(executeLocalPreviewProposalActionV1(state, {
+      actionId: 'ambiguous-entry',
+      action: {
+        kind: 'set-entry-enabled',
+        owner: { kind: 'component', id: 'daoyuan.optional' },
+        entryId: 'daoyuan.worldbook.unlocated',
+        enabled: false,
+      },
+      resolver: { resolve },
+      releaseDefaults: resolvedPorts([]).releaseDefaults,
+    })).rejects.toMatchObject({ code: 'ENTRY_NOT_EDITABLE' });
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it('retains only direct intent when authenticated release hydration is incomplete', async () => {
+    const target = release();
+    const state = await executeLocalPreviewProposalActionV1(
+      createLocalPreviewProposalStateV1(actual()),
+      {
+        actionId: 'hydrate-incomplete',
+        action: { kind: 'select-exact-release', release: target },
+        resolver: {
+          resolve: async () => ({
+            status: 'resolved',
+            packages: [selection(target)],
+            diagnosticCodes: [],
+          }),
+        },
+        releaseDefaults: {
+          hydrate: async () => ({
+            status: 'incomplete',
+            releases: [],
+            reason: 'network-incomplete',
+          }),
+        },
+      },
+    );
+
+    expect(state.packages).toHaveLength(1);
+    expect(state.packages[0]).toMatchObject({ id: PACKAGE_ID, version: '2.0.0' });
+    expect(state.resolution).toEqual({
+      status: 'incomplete',
+      diagnosticCodes: [],
+      incompleteReason: 'network-incomplete',
+    });
+  });
+
+  it('merges pre-card package intent on first selection and resets it on replacement', async () => {
+    const selected = await executeLocalPreviewProposalActionV1(
+      createLocalPreviewProposalStateV1(),
+      {
+        actionId: 'preselect',
+        action: { kind: 'select-exact-release', release: release() },
+        ...resolvedPorts([release()]),
+      },
+    );
+    const firstCard = selectLocalPreviewActualStateV1(selected, actual());
+
+    expect(firstCard.packages[0]).toMatchObject({
+      id: PACKAGE_ID,
+      version: '2.0.0',
+      provenance: 'actual',
+    });
+    expect(firstCard.packages[0]?.entries.find(({ entryId }) => entryId === ENTRY_A))
+      .toMatchObject({ enabled: false });
+    expect(firstCard.hardPins).toEqual([{ packageId: PACKAGE_ID, version: '2.0.0' }]);
+    expect(firstCard.undoStack).toEqual([]);
+
+    const replacement = selectLocalPreviewActualStateV1(
+      firstCard,
+      actual({ includePackage: false }),
+    );
+    expect(replacement.packages).toEqual([]);
+    expect(replacement.hardPins).toEqual([]);
+    expect(replacement.hardExclusions).toEqual([]);
+    expect(replacement.undoStack).toEqual([]);
+  });
+
+  it('rejects a resolver result that violates a hard exclusion', async () => {
+    const state = createLocalPreviewProposalStateV1(actual());
+    await expect(executeLocalPreviewProposalActionV1(state, {
+      actionId: 'invalid-readd',
+      action: { kind: 'remove-package', packageId: PACKAGE_ID },
+      ...resolvedPorts([release({ version: '1.0.0', artifactSha256: HASH_A })]),
+    })).rejects.toBeInstanceOf(LocalPreviewProposalInvariantError);
+  });
+
+  it('hard-excludes a solver-added dependency when the user removes it', async () => {
+    const dependency = release({
+      packageId: DEPENDENCY_ID,
+      version: '1.0.0',
+      artifactSha256: HASH_C,
+      entries: [{ entryId: ENTRY_B, kind: 'worldbook', defaultEnabled: true }],
+    });
+    const withDependency = await executeLocalPreviewProposalActionV1(
+      createLocalPreviewProposalStateV1(actual()),
+      {
+        actionId: 'add-solver-dependency',
+        action: { kind: 'select-exact-release', release: release() },
+        ...resolvedPorts([release(), dependency]),
+      },
+    );
+
+    await expect(executeLocalPreviewProposalActionV1(withDependency, {
+      actionId: 'exclude-solver-dependency',
+      action: { kind: 'remove-package', packageId: DEPENDENCY_ID },
+      ...resolvedPorts([release(), dependency]),
+    })).rejects.toMatchObject({ code: 'RESOLUTION_RESULT_INVALID' });
+  });
+
+  it('does not reuse action IDs after an atomic undo', async () => {
+    const state = createLocalPreviewProposalStateV1(actual());
+    const applied = await executeLocalPreviewProposalActionV1(state, {
+      actionId: 'once-only',
+      action: { kind: 'repair' },
+      ...resolvedPorts([release({ version: '1.0.0', artifactSha256: HASH_A })]),
+    });
+    const undone = undoLocalPreviewProposalActionV1(applied);
+
+    await expect(executeLocalPreviewProposalActionV1(undone, {
+      actionId: 'once-only',
+      action: { kind: 'repair' },
+      ...resolvedPorts([release({ version: '1.0.0', artifactSha256: HASH_A })]),
+    })).rejects.toMatchObject({ code: 'ACTION_ID_REUSED' });
+  });
+
+  it('sends only stable public facts through the resolver port', async () => {
+    const exactRelease = release({ version: '1.0.0', artifactSha256: HASH_A });
+    const resolve = vi.fn(async (
+      _request: Parameters<LocalPreviewResolverPortV1['resolve']>[0],
+    ) => ({
+      status: 'resolved' as const,
+      packages: [selection(exactRelease)],
+      diagnosticCodes: [],
+    }));
+    await executeLocalPreviewProposalActionV1(
+      createLocalPreviewProposalStateV1(actual()),
+      {
+        actionId: 'repair-1',
+        action: { kind: 'repair' },
+        resolver: { resolve },
+        releaseDefaults: resolvedPorts([exactRelease]).releaseDefaults,
+      },
+    );
+
+    const serialized = JSON.stringify(resolve.mock.calls[0]?.[0]);
+    expect(serialized).toContain(PACKAGE_ID);
+    expect(serialized).not.toContain('comment');
+    expect(serialized).not.toContain('content');
+    expect(serialized).not.toContain('sourceIndex');
+  });
+});

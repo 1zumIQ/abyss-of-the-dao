@@ -1,0 +1,282 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  deepFreezeLocalPreviewValue,
+  type LocalPreviewActualStateV1,
+} from './actual-state';
+import {
+  createLocalPreviewProposalStateV1,
+  executeLocalPreviewProposalActionV1,
+  type LocalPreviewExactReleaseV1,
+  type LocalPreviewProposalStateV1,
+} from './proposal';
+import { evaluateLocalPreviewVerdictV1 } from './verdict';
+
+const PACKAGE_ID = 'dlc:daoyuan.verdict';
+const ENTRY_ID = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
+const HASH_A = 'a'.repeat(64);
+const HASH_B = 'b'.repeat(64);
+
+function actual(overrides: Partial<LocalPreviewActualStateV1> = {}): LocalPreviewActualStateV1 {
+  return deepFreezeLocalPreviewValue({
+    coverage: 'partial',
+    cardContext: 'exact',
+    coreVersion: '5.2.0',
+    cardManifestHash: `sha256:${'a'.repeat(64)}`,
+    closureStatus: 'complete',
+    components: [],
+    packages: [],
+    diagnostics: [],
+    ...overrides,
+  }) as LocalPreviewActualStateV1;
+}
+
+function withResolution(
+  state: LocalPreviewProposalStateV1,
+  resolution: LocalPreviewProposalStateV1['resolution'],
+): LocalPreviewProposalStateV1 {
+  return deepFreezeLocalPreviewValue({ ...state, resolution }) as LocalPreviewProposalStateV1;
+}
+
+function actualWithBrokenPackage(): LocalPreviewActualStateV1 {
+  const packageDiagnostic = {
+    code: 'PACKAGE_RELEASE_ENTRY_MISSING' as const,
+    effect: 'blocking' as const,
+  };
+  return actual({
+    closureStatus: 'incomplete',
+    packages: [{
+      kind: 'package',
+      id: PACKAGE_ID,
+      packageType: 'dlc',
+      selectedRelease: {
+        version: '1.0.0',
+        artifactSha256: HASH_A,
+        availability: 'available',
+      },
+      observedReleases: [{
+        version: '1.0.0',
+        artifactSha256: HASH_A,
+        availability: 'available',
+      }],
+      enabled: true,
+      entries: [{
+        entryId: ENTRY_ID,
+        kind: 'regex',
+        enabled: null,
+        defaultEnabled: true,
+        bindingStatus: 'recognized',
+        diagnostics: [packageDiagnostic],
+      }],
+      diagnostics: [packageDiagnostic],
+    }],
+    diagnostics: [packageDiagnostic],
+  });
+}
+
+function exactRelease(
+  version = '1.0.0',
+  artifactSha256 = HASH_A,
+): LocalPreviewExactReleaseV1 {
+  return {
+    packageId: PACKAGE_ID,
+    packageType: 'dlc',
+    version,
+    artifactSha256,
+    entries: [{ entryId: ENTRY_ID, kind: 'regex', defaultEnabled: true }],
+  };
+}
+
+function resolvedActionPorts(releases: readonly LocalPreviewExactReleaseV1[]) {
+  return {
+    resolver: {
+      resolve: async () => ({
+        status: 'resolved' as const,
+        packages: releases.map(({ entries: _entries, ...release }) => release),
+        diagnosticCodes: [],
+      }),
+    },
+    releaseDefaults: {
+      hydrate: async () => ({
+        status: 'complete' as const,
+        releases: [...releases],
+      }),
+    },
+  };
+}
+
+describe('local preview verdict', () => {
+  it('returns a V1 warning verdict only after the complete closure is checked', () => {
+    const result = evaluateLocalPreviewVerdictV1({
+      state: createLocalPreviewProposalStateV1(actual()),
+      phase: 'complete',
+      closureComplete: true,
+    });
+
+    expect(result).toEqual({
+      status: 'verdict',
+      verdict: 'valid-with-warnings',
+      reason: null,
+      diagnosticCodes: [],
+    });
+    expect(Object.isFrozen(result)).toBe(true);
+  });
+
+  it('classifies completed blocking checks as invalid and warnings as non-blocking', () => {
+    const state = createLocalPreviewProposalStateV1(actual());
+    expect(evaluateLocalPreviewVerdictV1({
+      state,
+      phase: 'complete',
+      closureComplete: true,
+      diagnostics: [{ code: 'DEPENDENCY_MISSING' }, { code: 'MODIFIED_LOCAL_CONTENT' }],
+    })).toEqual({
+      status: 'verdict',
+      verdict: 'invalid',
+      reason: null,
+      diagnosticCodes: ['DEPENDENCY_MISSING', 'MODIFIED_LOCAL_CONTENT'],
+    });
+  });
+
+  it.each([
+    ['checking', 'checking'],
+    ['snapshot-expired', 'snapshot-expired'],
+    ['cancelled', 'cancelled'],
+    ['network-incomplete', 'network-incomplete'],
+    ['client-profile-limit-exceeded', 'client-profile-limit-exceeded'],
+    ['resolution-incomplete', 'resolution-incomplete'],
+  ] as const)('keeps %s operational state verdict-free', (phase, reason) => {
+    expect(evaluateLocalPreviewVerdictV1({
+      state: createLocalPreviewProposalStateV1(actual()),
+      phase,
+      closureComplete: true,
+    })).toMatchObject({ status: 'no-verdict', verdict: null, reason });
+  });
+
+  it('keeps unsupported cards, newer releases, and incomplete closure verdict-free', () => {
+    const unsupported = createLocalPreviewProposalStateV1(actual({
+      cardContext: 'unsupported-card',
+      coreVersion: null,
+      cardManifestHash: null,
+      diagnostics: [{ code: 'CARD_MANIFEST_NAME_MISMATCH', effect: 'no-verdict' }],
+    }));
+    expect(evaluateLocalPreviewVerdictV1({
+      state: unsupported,
+      phase: 'complete',
+      closureComplete: true,
+    })).toMatchObject({ reason: 'unsupported-card', verdict: null });
+
+    const newerRelease = createLocalPreviewProposalStateV1(actual({
+      diagnostics: [{ code: 'PACKAGE_RELEASE_NOT_IN_SNAPSHOT', effect: 'no-verdict' }],
+    }));
+    expect(evaluateLocalPreviewVerdictV1({
+      state: newerRelease,
+      phase: 'complete',
+      closureComplete: true,
+    })).toMatchObject({ reason: 'package-release-not-in-snapshot', verdict: null });
+
+    expect(evaluateLocalPreviewVerdictV1({
+      state: createLocalPreviewProposalStateV1(actual()),
+      phase: 'complete',
+      closureComplete: false,
+    })).toMatchObject({ reason: 'closure-incomplete', verdict: null });
+  });
+
+  it('maps cancellation, network, profile, and resolver exhaustion to no-verdict', () => {
+    const base = createLocalPreviewProposalStateV1(actual());
+    for (const [incompleteReason, expected] of [
+      ['cancelled', 'cancelled'],
+      ['network-incomplete', 'network-incomplete'],
+      ['client-profile-limit-exceeded', 'client-profile-limit-exceeded'],
+      ['resource-exhausted', 'resolution-incomplete'],
+      ['resolution-incomplete', 'resolution-incomplete'],
+    ] as const) {
+      const state = withResolution(base, {
+        status: 'incomplete',
+        diagnosticCodes: [],
+        incompleteReason,
+      });
+      expect(evaluateLocalPreviewVerdictV1({
+        state,
+        phase: 'complete',
+        closureComplete: true,
+      })).toMatchObject({ reason: expected, verdict: null });
+    }
+  });
+
+  it('rejects yanked and withdrawn selections after checks complete', () => {
+    for (const availability of ['yanked', 'withdrawn'] as const) {
+      const baseline = actual({
+        packages: [{
+          kind: 'package',
+          id: PACKAGE_ID,
+          packageType: 'dlc',
+          selectedRelease: {
+            version: '1.0.0',
+            artifactSha256: 'b'.repeat(64),
+            availability,
+          },
+          observedReleases: [{
+            version: '1.0.0',
+            artifactSha256: 'b'.repeat(64),
+            availability,
+          }],
+          enabled: true,
+          entries: [],
+          diagnostics: [],
+        }],
+      });
+      expect(evaluateLocalPreviewVerdictV1({
+        state: createLocalPreviewProposalStateV1(baseline),
+        phase: 'complete',
+        closureComplete: true,
+      })).toMatchObject({ status: 'verdict', verdict: 'invalid' });
+    }
+  });
+
+  it('scopes obsolete package findings after repair, removal, or replacement', async () => {
+    const baseline = createLocalPreviewProposalStateV1(actualWithBrokenPackage());
+    expect(evaluateLocalPreviewVerdictV1({
+      state: baseline,
+      phase: 'complete',
+      closureComplete: true,
+    })).toMatchObject({
+      verdict: 'invalid',
+      diagnosticCodes: ['PACKAGE_RELEASE_ENTRY_MISSING'],
+    });
+
+    const repaired = await executeLocalPreviewProposalActionV1(baseline, {
+      actionId: 'repair-broken-package',
+      action: { kind: 'repair' },
+      ...resolvedActionPorts([exactRelease()]),
+    });
+    expect(repaired.packages[0]?.entries[0]).toMatchObject({
+      editable: true,
+      enabled: true,
+      source: 'release-default',
+    });
+
+    const removed = await executeLocalPreviewProposalActionV1(baseline, {
+      actionId: 'remove-broken-package',
+      action: { kind: 'remove-package', packageId: PACKAGE_ID },
+      ...resolvedActionPorts([]),
+    });
+    const replaced = await executeLocalPreviewProposalActionV1(baseline, {
+      actionId: 'replace-broken-package',
+      action: { kind: 'select-exact-release', release: exactRelease('2.0.0', HASH_B) },
+      ...resolvedActionPorts([exactRelease('2.0.0', HASH_B)]),
+    });
+
+    for (const state of [repaired, removed, replaced]) {
+      expect(evaluateLocalPreviewVerdictV1({
+        state,
+        phase: 'complete',
+        closureComplete: true,
+      })).toEqual({
+        status: 'verdict',
+        verdict: 'valid-with-warnings',
+        reason: null,
+        diagnosticCodes: [],
+      });
+    }
+  });
+});
