@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it } from 'vitest';
 
 import * as submitRoute from '../../drafts/[draftId]/submissions/route';
 import * as validateRoute from '../../drafts/[draftId]/validation-runs/route';

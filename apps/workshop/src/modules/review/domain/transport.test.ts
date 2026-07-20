@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it } from 'vitest';
 
 import {
   WORKSHOP_REVIEW_README_PREVIEW_MAX_BYTES,

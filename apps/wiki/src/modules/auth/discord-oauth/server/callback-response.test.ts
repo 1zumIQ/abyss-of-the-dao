@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import {
   AUTH_BROWSER_SCHEMA_VERSION,
   AUTH_RESULT_CHANNEL_NAME,

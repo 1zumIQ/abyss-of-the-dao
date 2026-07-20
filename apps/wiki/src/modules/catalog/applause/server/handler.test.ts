@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from 'vitest';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/catalog/applause/domain';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 import {
@@ -170,7 +171,7 @@ describe('applause API handlers', () => {
   it('preserves a cached snapshot age and only grants the remaining CDN lifetime', async () => {
     const cachedAt = new Date(NOW.getTime() - 4_000);
     const periods = { week: '2026-W28' } as const;
-    const readWeekly = jest.fn(async () => ({
+    const readWeekly = vi.fn(async () => ({
       schemaVersion: APPLAUSE_SCHEMA_VERSION,
       asOf: cachedAt.toISOString(),
       timezone: 'Asia/Shanghai' as const,
@@ -216,7 +217,7 @@ describe('applause API handlers', () => {
   });
 
   it('returns one complete five-dimensional rankings snapshot without derived fields', async () => {
-    const readRankings = jest.fn(runtime().repository.readRankings);
+    const readRankings = vi.fn(runtime().repository.readRankings);
     const handlers = createApplauseHandlers({
       getRuntimeServices: () => runtime({ repository: { readRankings } }),
       now: () => NOW,
@@ -246,7 +247,7 @@ describe('applause API handlers', () => {
   });
 
   it('rejects rankings query parameters without initializing Redis and strips HEAD bodies', async () => {
-    const getRuntimeServices = jest.fn(() => runtime());
+    const getRuntimeServices = vi.fn(() => runtime());
     const handlers = createApplauseHandlers({ getRuntimeServices, now: () => NOW });
     const invalidWeekly = await handlers.weeklyGet(new Request(`${WEEKLY_URL}?x=1`));
     const invalidFull = await handlers.rankingsGet(new Request(`${RANKINGS_URL}?x=1`));
@@ -269,8 +270,8 @@ describe('applause API handlers', () => {
   });
 
   it('returns a header-only private quota snapshot and shares it with HEAD', async () => {
-    const readQuota = jest.fn(async () => QUOTA);
-    const authenticateAccount = jest.fn(async () => ({ identifier: 'account' }));
+    const readQuota = vi.fn(async () => QUOTA);
+    const authenticateAccount = vi.fn(async () => ({ identifier: 'account' }));
     const handlers = createApplauseHandlers({
       getRuntimeServices: () => ({
         ...runtime({ repository: { readQuota } }),
@@ -304,7 +305,7 @@ describe('applause API handlers', () => {
   });
 
   it('rejects quota query parameters before runtime initialization', async () => {
-    const getRuntimeServices = jest.fn(() => runtime());
+    const getRuntimeServices = vi.fn(() => runtime());
     const handlers = createApplauseHandlers({ getRuntimeServices });
     const response = await handlers.quotaGet(new Request(`${QUOTA_URL}?x=1`));
     expect(response.status).toBe(400);
@@ -317,7 +318,7 @@ describe('applause API handlers', () => {
       ...QUOTA,
       characters: [{ characterId: character.characterId, appliedDelta: 38 }],
     };
-    const readQuota = jest.fn(async () => scopedQuota);
+    const readQuota = vi.fn(async () => scopedQuota);
     const handlers = createApplauseHandlers({
       getRuntimeServices: () => runtime({ repository: { readQuota } }),
     });
@@ -335,7 +336,7 @@ describe('applause API handlers', () => {
   });
 
   it('rejects an invalid POST after authentication but before a Redis write', async () => {
-    const apply = jest.fn(runtime().repository.apply);
+    const apply = vi.fn(runtime().repository.apply);
     const handlers = createApplauseHandlers({
       getRuntimeServices: () => runtime({ repository: { apply } }),
       now: () => NOW,
@@ -346,8 +347,8 @@ describe('applause API handlers', () => {
   });
 
   it('requires an account for quota and writes without touching Redis', async () => {
-    const readQuota = jest.fn(async () => QUOTA);
-    const apply = jest.fn(runtime().repository.apply);
+    const readQuota = vi.fn(async () => QUOTA);
+    const apply = vi.fn(runtime().repository.apply);
     const services = runtime({
       repository: { readQuota, apply },
       authenticateAccount: async () => null,
@@ -375,7 +376,7 @@ describe('applause API handlers', () => {
   });
 
   it('rejects missing or foreign Origin before body parse and Redis', async () => {
-    const getRuntimeServices = jest.fn(() => runtime());
+    const getRuntimeServices = vi.fn(() => runtime());
     const handlers = createApplauseHandlers({ getRuntimeServices, now: () => NOW });
     const missing = await handlers.post(new Request(WRITE_URL, {
       method: 'POST',
@@ -404,7 +405,7 @@ describe('applause API handlers', () => {
   it('preserves POST order and uses one request-start time for periods and appliedAt', async () => {
     const first = ACTIVE_APPLAUSE_CHARACTERS[0];
     const second = ACTIVE_APPLAUSE_CHARACTERS[1];
-    const apply = jest.fn(runtime().repository.apply);
+    const apply = vi.fn(runtime().repository.apply);
     const handlers = createApplauseHandlers({
       getRuntimeServices: () => runtime({ repository: { apply } }),
       now: () => NOW,

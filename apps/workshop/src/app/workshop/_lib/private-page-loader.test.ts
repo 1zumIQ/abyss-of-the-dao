@@ -1,38 +1,24 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it, jest } from '@jest/globals';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   privateWorkshopPageLoader,
   requireWorkshopZone,
 } from './private-page-loader';
 
-const originalZoneSetting = process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED;
-
 function source(relativePath: string): string {
   return readFileSync(fileURLToPath(new URL(relativePath, import.meta.url)), 'utf8');
 }
 
-function restoreZoneSetting(): void {
-  if (originalZoneSetting === undefined) {
-    delete process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED;
-    return;
-  }
-  process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED = originalZoneSetting;
-}
-
-afterEach(restoreZoneSetting);
+afterEach(() => vi.unstubAllEnvs());
 
 describe('private Workshop page loader', () => {
   it.each([undefined, 'false', 'TRUE', '1']) (
     'fails closed for the non-exact zone setting %s before invoking dependencies',
     async (setting) => {
-      if (setting === undefined) {
-        delete process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED;
-      } else {
-        process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED = setting;
-      }
-      const dependency = jest.fn(async () => 'unreachable');
+      vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', setting);
+      const dependency = vi.fn(async () => 'unreachable');
       const load = privateWorkshopPageLoader(dependency);
 
       await expect(load()).rejects.toMatchObject({
@@ -43,8 +29,8 @@ describe('private Workshop page loader', () => {
   );
 
   it('runs the loader with its original arguments only for exact true', async () => {
-    process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED = 'true';
-    const dependency = jest.fn(async (draftId: string, offset: number) => (
+    vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', 'true');
+    const dependency = vi.fn(async (draftId: string, offset: number) => (
       `${draftId}:${offset}`
     ));
     const load = privateWorkshopPageLoader(dependency);

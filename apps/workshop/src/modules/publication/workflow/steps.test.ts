@@ -1,4 +1,12 @@
-import { beforeAll, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import {
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type Mocked,
+  vi,
+} from 'vitest';
 
 import {
   publicationWorkflowArtifactStepOutputCodec,
@@ -15,36 +23,45 @@ const input = Object.freeze({
   attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37102',
 });
 const generation = 7;
-const workflowRunId = 'run-workshop-step-compatibility';
 const artifactSha256 = 'a'.repeat(64);
-const safeFailure = Object.freeze({
-  code: 'PUBLICATION_BUILD_FAILED',
-  classification: 'artifact_build' as const,
-  retryable: false,
-  safeMessage: 'The artifact could not be built safely',
-});
 
-const mockStepService: jest.Mocked<WorkshopPublicationWorkflowStepService> = {
-  registerAndClaimAttempt: jest.fn(),
-  planObjects: jest.fn(),
-  publishAssets: jest.fn(),
-  buildAndPublishArtifact: jest.fn(),
-  finalizePublication: jest.fn(),
-  classifyFailure: jest.fn(),
-  recordExecutionFailure: jest.fn(),
-};
+const {
+  mockStepService,
+  safeFailure,
+  workflowRunId,
+} = vi.hoisted(() => ({
+  workflowRunId: 'run-workshop-step-compatibility',
+  safeFailure: Object.freeze({
+    code: 'PUBLICATION_BUILD_FAILED',
+    classification: 'artifact_build' as const,
+    retryable: false,
+    safeMessage: 'The artifact could not be built safely',
+  }),
+  mockStepService: {
+    registerAndClaimAttempt: vi.fn(),
+    planObjects: vi.fn(),
+    publishAssets: vi.fn(),
+    buildAndPublishArtifact: vi.fn(),
+    finalizePublication: vi.fn(),
+    classifyFailure: vi.fn(),
+    recordExecutionFailure: vi.fn(),
+  } as Mocked<WorkshopPublicationWorkflowStepService>,
+}));
 
-jest.mock('workflow', () => ({
+vi.mock('workflow', () => ({
   FatalError: class FatalError extends Error {},
   RetryableError: class RetryableError extends Error {},
   getStepMetadata: () => ({ attempt: 1 }),
   getWorkflowMetadata: () => ({ workflowRunId }),
 }));
 
-jest.mock('@/modules/publication/server', () => ({
+vi.mock('@/modules/publication/server', () => ({
   WorkshopPublicationError: class WorkshopPublicationError extends Error {
     readonly failure = safeFailure;
   },
+}));
+
+vi.mock('@/modules/publication/workflow/step-service', () => ({
   getWorkshopPublicationWorkflowStepService: () => mockStepService,
 }));
 

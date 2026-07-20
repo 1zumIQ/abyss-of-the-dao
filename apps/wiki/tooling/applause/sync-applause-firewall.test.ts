@@ -1,3 +1,4 @@
+import { describe, expect, it, vi, type Mock } from 'vitest';
 import {
   APPLAUSE_FIREWALL_RULES,
   type FirewallRule,
@@ -64,22 +65,22 @@ function overview(
 function dependencies(options: {
   overviews: FirewallOverview[];
 }): FirewallSyncDependencies & {
-  addRule: jest.Mock;
-  editRule: jest.Mock;
-  publish: jest.Mock;
-  discard: jest.Mock;
-  log: jest.Mock;
+  addRule: Mock;
+  editRule: Mock;
+  publish: Mock;
+  discard: Mock;
+  log: Mock;
 } {
   return {
-    readOverview: jest.fn()
+    readOverview: vi.fn()
       .mockImplementation(() => options.overviews.shift() ?? (() => {
         throw new Error('Unexpected Firewall overview read');
       })()),
-    addRule: jest.fn(),
-    editRule: jest.fn(),
-    publish: jest.fn(),
-    discard: jest.fn(),
-    log: jest.fn(),
+    addRule: vi.fn(),
+    editRule: vi.fn(),
+    publish: vi.fn(),
+    discard: vi.fn(),
+    log: vi.fn(),
   };
 }
 

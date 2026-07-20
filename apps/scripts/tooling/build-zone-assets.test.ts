@@ -1,4 +1,4 @@
-import { jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -12,7 +12,7 @@ describe('buildZoneAssets', () => {
   it('fully builds both channels in a disposable output root when the zone is disabled', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-scripts-materialized-'));
     const outputRoots = new Set<string>();
-    const buildAssets = jest.fn(async (options: BuildScriptAssetsOptions) => {
+    const buildAssets = vi.fn(async (options: BuildScriptAssetsOptions) => {
       const outputRoot = options.outputRoot;
       if (!outputRoot) throw new Error('disabled validation requires an isolated output root');
       outputRoots.add(outputRoot);
@@ -25,7 +25,7 @@ describe('buildZoneAssets', () => {
       await buildZoneAssets({
         enabled: false,
         buildAssets,
-        log: jest.fn(),
+        log: vi.fn(),
         outputRoot,
       });
 
@@ -40,12 +40,12 @@ describe('buildZoneAssets', () => {
   });
 
   it('materializes both channels through the default output root only when enabled', async () => {
-    const buildAssets = jest.fn(async (_options: BuildScriptAssetsOptions) => undefined);
+    const buildAssets = vi.fn(async (_options: BuildScriptAssetsOptions) => undefined);
 
     await buildZoneAssets({
       enabled: true,
       buildAssets,
-      log: jest.fn(),
+      log: vi.fn(),
     });
 
     expect(buildAssets).toHaveBeenCalledTimes(2);
@@ -69,8 +69,8 @@ describe('buildZoneAssets', () => {
       await buildZoneAssets({
         enabled: false,
         outputRoot,
-        buildAssets: jest.fn(async () => undefined),
-        log: jest.fn(),
+        buildAssets: vi.fn(async () => undefined),
+        log: vi.fn(),
       });
 
       expect(fs.existsSync(getScriptOutputPaths(outputRoot, 'prod').channelRoot)).toBe(false);
@@ -84,7 +84,7 @@ describe('buildZoneAssets', () => {
   it('removes the disposable validation root when artifact compilation fails', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-scripts-materialized-'));
     let validationRoot: string | undefined;
-    const buildAssets = jest.fn(async (options: BuildScriptAssetsOptions) => {
+    const buildAssets = vi.fn(async (options: BuildScriptAssetsOptions) => {
       validationRoot = options.outputRoot;
       throw new Error('invalid widget artifact');
     });
@@ -93,7 +93,7 @@ describe('buildZoneAssets', () => {
       await expect(buildZoneAssets({
         enabled: false,
         buildAssets,
-        log: jest.fn(),
+        log: vi.fn(),
         outputRoot,
       })).rejects.toThrow('invalid widget artifact');
 

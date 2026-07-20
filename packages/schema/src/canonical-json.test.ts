@@ -1,5 +1,5 @@
-import { describe, expect, it } from '@jest/globals';
 import { runInNewContext } from 'node:vm';
+import { describe, expect, it } from 'vitest';
 
 import { canonicalizeJson, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 

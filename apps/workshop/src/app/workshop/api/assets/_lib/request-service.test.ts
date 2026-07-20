@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import { WORKSHOP_RAW_IMAGE_MAX_BYTES } from '@/modules/assets/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
@@ -32,7 +32,7 @@ const environment = Object.freeze({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' });
 
 function requestIdentity(existing = true): WorkshopRequestIdentity<typeof transaction> {
   return {
-    readActor: jest.fn(async () => actor),
+    readActor: vi.fn(async () => actor),
     async withMutationActor(_request, mutation) {
       const decision = await mutation(actor, transaction);
       if (decision.status === 'rollback') throw decision.error;
@@ -76,10 +76,10 @@ function privateStoreWith(
 
 describe('Workshop image asset request service', () => {
   it('runs begin and attach mutations with only the session-derived actor', async () => {
-    const beginUpload = jest.fn<
+    const beginUpload = vi.fn<
       WorkshopImageAssetService<typeof transaction>['beginUpload']
     >(async () => ({ schemaVersion: 1, data: { begun: true } }) as never);
-    const attachImage = jest.fn<
+    const attachImage = vi.fn<
       WorkshopImageAssetService<typeof transaction>['attachImage']
     >(async () => ({ schemaVersion: 1, data: { attached: true } }) as never);
     const service = createWorkshopImageAssetRequestService(
@@ -101,7 +101,7 @@ describe('Workshop image asset request service', () => {
   });
 
   it('binds a short-lived single-part token to the actor, exact path and intent', async () => {
-    const authorizeUpload = jest.fn<
+    const authorizeUpload = vi.fn<
       WorkshopImageAssetService<typeof transaction>['authorizeUpload']
     >(async () => ({
       pathname,
@@ -111,10 +111,10 @@ describe('Workshop image asset request service', () => {
       tokenPayload: uploadIntentId,
       callbackUrl: uploadCallbackUrl,
     }));
-    const recordUploadCallback = jest.fn<
+    const recordUploadCallback = vi.fn<
       WorkshopImageAssetService<typeof transaction>['recordUploadCallback']
     >(async () => undefined);
-    const handleUpload = jest.fn(async (input: WorkshopClientUploadRequest) => {
+    const handleUpload = vi.fn(async (input: WorkshopClientUploadRequest) => {
       const policy = await input.authorize(pathname, uploadIntentId, false);
       expect(policy.maximumSizeInBytes).toBe(WORKSHOP_RAW_IMAGE_MAX_BYTES);
       await input.completed?.({
@@ -153,7 +153,7 @@ describe('Workshop image asset request service', () => {
   });
 
   it('rejects multipart uploads and invalid server policies before issuing a token', async () => {
-    const authorizeUpload = jest.fn<
+    const authorizeUpload = vi.fn<
       WorkshopImageAssetService<typeof transaction>['authorizeUpload']
     >(async () => ({
       pathname,
@@ -204,7 +204,7 @@ describe('Workshop image asset request service', () => {
   ])('rejects a non-canonical client upload size limit of %i bytes', async (
     maximumSizeInBytes,
   ) => {
-    const authorizeUpload = jest.fn<
+    const authorizeUpload = vi.fn<
       WorkshopImageAssetService<typeof transaction>['authorizeUpload']
     >(async () => ({
       pathname,
@@ -233,7 +233,7 @@ describe('Workshop image asset request service', () => {
   it('ends the identity transaction before image normalization or Blob preview reads', async () => {
     const order: string[] = [];
     const identity: WorkshopRequestIdentity<typeof transaction> = {
-      readActor: jest.fn(async () => actor),
+      readActor: vi.fn(async () => actor),
       async withMutationActor(_request, mutation) {
         const decision = await mutation(actor, transaction);
         order.push('normalization-transaction-ended');
@@ -246,21 +246,21 @@ describe('Workshop image asset request service', () => {
         return { actor, created: false, lookupKeyRotated: false, result };
       },
     };
-    const claimNormalization = jest.fn(async () => {
+    const claimNormalization = vi.fn(async () => {
       order.push('normalization-claimed');
       return { leaseId: 'claim' };
     });
-    const completeNormalization = jest.fn<
+    const completeNormalization = vi.fn<
       WorkshopImageAssetService<typeof transaction>['completeNormalization']
     >(async () => {
       order.push('normalization-completed');
       return { schemaVersion: 1, data: { status: 'ready' } } as never;
     });
-    const getPreviewDescriptor = jest.fn(async () => {
+    const getPreviewDescriptor = vi.fn(async () => {
       order.push('preview-authorized');
       return { privateObjectId: 'descriptor' };
     });
-    const openPreview = jest.fn<WorkshopImageAssetService<typeof transaction>['openPreview']>(
+    const openPreview = vi.fn<WorkshopImageAssetService<typeof transaction>['openPreview']>(
       async () => {
         order.push('preview-opened');
         return {
@@ -305,10 +305,10 @@ describe('Workshop image asset request service', () => {
   });
 
   it('does not open private storage when there is no existing Workshop profile', async () => {
-    const openPreview = jest.fn(async () => {
+    const openPreview = vi.fn(async () => {
       throw new Error('Unexpected private image read');
     });
-    const openDraftAssetPreview = jest.fn(async () => {
+    const openDraftAssetPreview = vi.fn(async () => {
       throw new Error('Unexpected Draft asset read');
     });
     const service = createWorkshopImageAssetRequestService(

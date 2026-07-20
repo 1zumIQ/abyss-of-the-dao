@@ -1,4 +1,4 @@
-import { stubEnv, unstubAllEnvs } from '@daoyuan/config/testing/environment';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET as getDirectCharacter } from './[version]/characters/[name]/route';
 import { GET as getDirectLore } from './[version]/lore/[category]/[entry]/route';
 import { GET as getNegotiatedCharacter } from './negotiated/[version]/characters/[name]/route';
@@ -8,15 +8,15 @@ import {
   generateLoreMarkdownStaticParams,
 } from '@/app/composition/publishing-server-composition';
 
-const redirectMock = jest.fn((path: string) => {
+const redirectMock = vi.hoisted(() => vi.fn((path: string) => {
   throw new Error(`NEXT_REDIRECT:${path}`);
-});
+}));
 
-const notFoundMock = jest.fn(() => {
+const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
-});
+}));
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   redirect: (path: string) => redirectMock(path),
   notFound: () => notFoundMock(),
 }));
@@ -25,11 +25,11 @@ describe('agent Markdown route handlers', () => {
   beforeEach(() => {
     redirectMock.mockClear();
     notFoundMock.mockClear();
-    stubEnv('NEXT_PUBLIC_SITE_URL', 'https://dao.example.com');
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://dao.example.com');
   });
 
   afterEach(() => {
-    unstubAllEnvs();
+    vi.unstubAllEnvs();
   });
 
   it('serves direct character Markdown with canonical Link headers', async () => {
@@ -70,7 +70,7 @@ describe('agent Markdown route handlers', () => {
   });
 
   it('returns not found and skips static params when agent-friendly output is disabled', async () => {
-    stubEnv('DAOYUAN_ENABLE_AGENT_FRIENDLY', 'false');
+    vi.stubEnv('DAOYUAN_ENABLE_AGENT_FRIENDLY', 'false');
 
     await expect(generateCharacterMarkdownStaticParams()).resolves.toEqual([]);
     await expect(generateLoreMarkdownStaticParams()).resolves.toEqual([]);

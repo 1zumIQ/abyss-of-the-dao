@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server';
@@ -49,7 +49,7 @@ describe('Workshop moderation request service', () => {
       },
     };
     const persistence: WorkshopModerationPersistence<typeof transaction> = {
-      softDeletePackage: jest.fn(async () => ({
+      softDeletePackage: vi.fn(async () => ({
         ok: true as const,
         value: {
           value: {
@@ -62,7 +62,7 @@ describe('Workshop moderation request service', () => {
           changed: true,
         },
       })),
-      restorePackage: jest.fn(async () => ({
+      restorePackage: vi.fn(async () => ({
         ok: false as const,
         code: 'PACKAGE_NOT_FOUND' as const,
       })),

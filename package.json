@@ -29,6 +29,7 @@
     "build": "turbo run build",
     "preview": "pnpm --filter @daoyuan/wiki preview",
     "test": "turbo run test",
+    "test:workflow": "pnpm --filter @daoyuan/workshop test:workflow",
     "test:applause:redis": "pnpm --filter @daoyuan/wiki test:redis:provider",
     "test:redis:provider": "pnpm --filter @daoyuan/wiki test:redis:provider",
     "test:term-summaries:provider": "pnpm --filter @daoyuan/catalog-data test:provider",

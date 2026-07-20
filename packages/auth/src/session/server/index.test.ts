@@ -10,7 +10,7 @@ import {
   readRequestSession,
 } from '@daoyuan/auth/session/server';
 import type { AuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it } from 'vitest';
 import { EncryptJWT, jwtDecrypt } from 'jose';
 
 const NOW = new Date('2026-07-13T08:00:00.000Z');

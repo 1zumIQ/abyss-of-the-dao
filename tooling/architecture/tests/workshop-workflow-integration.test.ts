@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it } from 'vitest';
 
 type PackageJson = Readonly<{
   dependencies?: Readonly<Record<string, string>>;
+  devDependencies?: Readonly<Record<string, string>>;
   scripts?: Readonly<Record<string, string>>;
 }>;
 
@@ -32,6 +33,32 @@ const stepsSource = readFileSync(resolve(
   root,
   'apps/workshop/src/modules/publication/workflow/steps.ts',
 ), 'utf8');
+const workflowVitestConfigSource = readFileSync(resolve(
+  root,
+  'apps/workshop/vitest.workflow.config.ts',
+), 'utf8');
+const workflowStepServiceDoubleSource = readFileSync(resolve(
+  root,
+  'apps/workshop/tooling/testing/publication-workflow-step-service.ts',
+), 'utf8');
+const workflowRuntimePreparationSource = readFileSync(resolve(
+  root,
+  'apps/workshop/tooling/testing/prepare-publication-workflow-runtime.ts',
+), 'utf8');
+const workflowRuntimeCleanupSource = readFileSync(resolve(
+  root,
+  'apps/workshop/tooling/testing/cleanup-publication-workflow-runtime.ts',
+), 'utf8');
+const workflowIntegrationSources = [
+  'success',
+  'terminal',
+  'retry-success',
+  'retry-exhausted',
+  'invalid-input',
+].map((scenario) => readFileSync(resolve(
+  root,
+  `apps/workshop/src/modules/publication/workflow/release-publication-${scenario}.workflow.integration.test.ts`,
+), 'utf8'));
 const reviewDecisionRouteSource = readFileSync(resolve(
   root,
   'apps/workshop/src/app/workshop/api/review/submissions/[submissionId]/decisions/route.ts',
@@ -66,9 +93,11 @@ const multiZoneDecision = readFileSync(
 describe('Workshop Workflow integration contract', () => {
   it('pins the stable Workflow SDK through the workspace catalog', () => {
     expect(workspaceSource).toMatch(/^  workflow: 4\.6\.0$/mu);
+    expect(workspaceSource).toMatch(/^  '@workflow\/vitest': /mu);
     expect(workspaceSource).toMatch(/^  '@swc\/core': true$/mu);
     expect(workspaceSource).toMatch(/^  cbor-extract: false$/mu);
     expect(workshopPackage.dependencies?.workflow).toBe('catalog:');
+    expect(workshopPackage.devDependencies?.['@workflow/vitest']).toBe('catalog:');
     expect(Object.values(workshopPackage.scripts ?? {})).not.toEqual(
       expect.arrayContaining([expect.stringContaining('workflow build')]),
     );
@@ -133,6 +162,43 @@ describe('Workshop Workflow integration contract', () => {
     );
     expect(stepsSource).not.toContain('workflow/api');
     expect(stepsSource).not.toContain('start(');
+  });
+
+  it('runs Local World scenarios while replacing only the Workflow service port', () => {
+    expect(workflowVitestConfigSource).toContain(
+      "import { workflow } from '@workflow/vitest';",
+    );
+    expect(workflowVitestConfigSource).toContain('workflow({');
+    expect(workflowVitestConfigSource).toContain(
+      '/^@\\/modules\\/publication\\/workflow\\/step-service$/u',
+    );
+    expect(workflowVitestConfigSource).not.toContain(
+      '/^@\\/modules\\/publication\\/server$/u',
+    );
+    expect(workflowStepServiceDoubleSource).toContain(
+      'getWorkshopPublicationWorkflowStepService',
+    );
+    expect(workflowStepServiceDoubleSource).not.toContain(
+      'WorkshopPublicationError',
+    );
+    expect(workflowVitestConfigSource).toContain(
+      "globalSetup: ['./tooling/testing/cleanup-publication-workflow-runtime.ts']",
+    );
+    expect(workflowRuntimePreparationSource).toContain(
+      'cleanupPublicationWorkflowTestRoot(options);',
+    );
+    expect(workflowRuntimeCleanupSource).toContain(
+      'return () => cleanupPublicationWorkflowTestRoot({ tempRoot, testRoot });',
+    );
+    expect(stepsSource).toContain(
+      "from '@/modules/publication/workflow/step-service';",
+    );
+    for (const source of workflowIntegrationSources) {
+      expect(source).toContain("from 'workflow/api';");
+      expect(source).not.toContain("vi.mock('workflow");
+      expect(source).not.toContain("vi.mock('./release-publication");
+      expect(source).not.toContain("vi.mock('./steps");
+    }
   });
 
   it('keeps the committed review decision route connected to the Workflow starter', () => {

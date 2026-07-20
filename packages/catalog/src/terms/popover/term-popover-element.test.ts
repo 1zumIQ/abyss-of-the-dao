@@ -8,6 +8,7 @@ import {
   type DaoTermPopoverElement,
   type TermPopoverRecord,
 } from '@daoyuan/catalog/terms/popover';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 function record(overrides: Partial<TermPopoverRecord> & Pick<TermPopoverRecord, 'id' | 'kind' | 'title' | 'href'>): TermPopoverRecord {
   return {
@@ -114,7 +115,7 @@ describe('dao-term-popover element', () => {
   it('dispatches change and close events, then restores focus to the anchor', () => {
     const { anchor, popover } = configuredPopover();
     const changed: TermPopoverRecord[] = [];
-    const closed = jest.fn();
+    const closed = vi.fn();
     popover.addEventListener(DAO_TERM_POPOVER_CHANGE_EVENT, (event) => {
       changed.push((event as CustomEvent<{ record: TermPopoverRecord }>).detail.record);
     });

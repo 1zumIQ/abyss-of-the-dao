@@ -1,4 +1,4 @@
-import { jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 import { stripVTControlCharacters } from 'node:util';
 import { releaseScriptAssets } from './release-script-assets';
 
@@ -6,7 +6,7 @@ describe('releaseScriptAssets', () => {
   it('prints a grouped release summary with term widget, applause, and term index links', async () => {
     const calls: string[][] = [];
     const logs: string[] = [];
-    const runPnpm = jest.fn(async (args: string[]) => {
+    const runPnpm = vi.fn(async (args: string[]) => {
       calls.push(args);
       if (args[0] === 'publish:script') {
         expect(logs.join('\n')).not.toContain('Release complete');
@@ -110,8 +110,8 @@ describe('releaseScriptAssets', () => {
   });
 
   it('rejects a dirty production worktree before running any build step', async () => {
-    const runPnpm = jest.fn(async () => ({}));
-    const getGitSha = jest.fn(async () => 'a1b2c3d4e5f6');
+    const runPnpm = vi.fn(async () => ({}));
+    const getGitSha = vi.fn(async () => 'a1b2c3d4e5f6');
 
     await expect(releaseScriptAssets({
       argv: ['--channel', 'prod'],
@@ -125,7 +125,7 @@ describe('releaseScriptAssets', () => {
   });
 
   it('keeps the explicit dirty-production override', async () => {
-    const getGitStatus = jest.fn(async () => ' M src/modules/catalog/terms/widget/example.ts');
+    const getGitStatus = vi.fn(async () => ' M src/modules/catalog/terms/widget/example.ts');
     const calls: string[][] = [];
 
     await releaseScriptAssets({

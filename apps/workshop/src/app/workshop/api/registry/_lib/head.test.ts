@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import { createWorkshopRegistryHeadHandler } from './head';
 
@@ -11,7 +11,7 @@ describe('Workshop Registry HEAD projection', () => {
     resourceState,
     status,
   ) => {
-    const get = jest.fn(async (request: Request) => Response.json(
+    const get = vi.fn(async (request: Request) => Response.json(
       { resourceState },
       {
         status,

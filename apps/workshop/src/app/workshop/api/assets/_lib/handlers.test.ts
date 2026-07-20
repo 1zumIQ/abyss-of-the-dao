@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   WorkshopImageError,
@@ -101,7 +101,7 @@ async function expectExactJsonResponse(response: Response, value: unknown): Prom
 
 describe('Workshop asset HTTP handlers', () => {
   it('fails closed before resolving runtime services when the zone is disabled', async () => {
-    const getRequestService = jest.fn<() => WorkshopImageAssetRequestService>();
+    const getRequestService = vi.fn<() => WorkshopImageAssetRequestService>();
     const handlers = createWorkshopAssetHttpHandlers({
       getRequestService,
       environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
@@ -121,7 +121,7 @@ describe('Workshop asset HTTP handlers', () => {
   });
 
   it('fails closed on invalid origin configuration before query, body, or services', async () => {
-    const getRequestService = jest.fn<() => WorkshopImageAssetRequestService>();
+    const getRequestService = vi.fn<() => WorkshopImageAssetRequestService>();
     const handlers = createWorkshopAssetHttpHandlers({
       getRequestService,
       environment: {
@@ -152,7 +152,7 @@ describe('Workshop asset HTTP handlers', () => {
     ['cross-origin Origin', { Origin: 'https://attacker.example' }],
     ['cross-site fetch metadata', { 'Sec-Fetch-Site': 'cross-site' }],
   ])('rejects %s before params, query, body, or services', async (_label, headers) => {
-    const getRequestService = jest.fn<() => WorkshopImageAssetRequestService>();
+    const getRequestService = vi.fn<() => WorkshopImageAssetRequestService>();
     const handlers = createWorkshopAssetHttpHandlers({
       getRequestService,
       environment,
@@ -181,7 +181,7 @@ describe('Workshop asset HTTP handlers', () => {
   });
 
   it('accepts V1, strips additive command fields, and validates the V1 response', async () => {
-    const beginUpload = jest.fn<WorkshopImageAssetRequestService['beginUpload']>(
+    const beginUpload = vi.fn<WorkshopImageAssetRequestService['beginUpload']>(
       async () => begun,
     );
     const handlers = createWorkshopAssetHttpHandlers({
@@ -225,7 +225,7 @@ describe('Workshop asset HTTP handlers', () => {
       },
       type: 'blob.generate-client-token' as const,
     };
-    const handleUpload = jest.fn<WorkshopImageAssetRequestService['handleUpload']>(
+    const handleUpload = vi.fn<WorkshopImageAssetRequestService['handleUpload']>(
       async (request, body) => {
         expect(request.bodyUsed).toBe(true);
         expect(body).toEqual(sdkBody);
@@ -251,7 +251,7 @@ describe('Workshop asset HTTP handlers', () => {
   });
 
   it('rejects malformed SDK upload events before resolving the request service', async () => {
-    const handleUpload = jest.fn<WorkshopImageAssetRequestService['handleUpload']>();
+    const handleUpload = vi.fn<WorkshopImageAssetRequestService['handleUpload']>();
     const handlers = createWorkshopAssetHttpHandlers({
       getRequestService: () => serviceWith({ handleUpload }),
       environment,
@@ -270,10 +270,10 @@ describe('Workshop asset HTTP handlers', () => {
   });
 
   it('binds normalize and attach commands to the exact URL upload intent', async () => {
-    const normalizeUpload = jest.fn<WorkshopImageAssetRequestService['normalizeUpload']>(
+    const normalizeUpload = vi.fn<WorkshopImageAssetRequestService['normalizeUpload']>(
       async () => normalized,
     );
-    const attachImage = jest.fn<WorkshopImageAssetRequestService['attachImage']>(
+    const attachImage = vi.fn<WorkshopImageAssetRequestService['attachImage']>(
       async () => attached,
     );
     const handlers = createWorkshopAssetHttpHandlers({
@@ -317,7 +317,7 @@ describe('Workshop asset HTTP handlers', () => {
 
   it('streams authorized private bytes without redirecting or exposing storage metadata', async () => {
     const bytes = new Uint8Array([82, 73, 70, 70]);
-    const getPreview = jest.fn<WorkshopImageAssetRequestService['getPreview']>(async () => ({
+    const getPreview = vi.fn<WorkshopImageAssetRequestService['getPreview']>(async () => ({
       stream: new Blob([bytes]).stream(),
       metadata: { size: bytes.byteLength, etag: 'preview-etag' },
     }));
@@ -345,7 +345,7 @@ describe('Workshop asset HTTP handlers', () => {
 
   it('quotes strong HTTP ETags and rejects an unsafe provider ETag', async () => {
     let cancelled = false;
-    const getPreview = jest.fn<WorkshopImageAssetRequestService['getPreview']>(async () => ({
+    const getPreview = vi.fn<WorkshopImageAssetRequestService['getPreview']>(async () => ({
       stream: new ReadableStream<Uint8Array>({
         cancel() {
           cancelled = true;
@@ -369,7 +369,7 @@ describe('Workshop asset HTTP handlers', () => {
   });
 
   it('serves the unified authorized Draft asset preview without storage identifiers', async () => {
-    const getDraftAssetPreview = jest.fn<
+    const getDraftAssetPreview = vi.fn<
       WorkshopImageAssetRequestService['getDraftAssetPreview']
     >(async () => ({
       stream: new Blob([new Uint8Array([1, 2, 3])]).stream(),
@@ -407,7 +407,7 @@ describe('Workshop asset HTTP handlers', () => {
   });
 
   it('maps domain failures to stable no-store envelopes without returning error details', async () => {
-    const beginUpload = jest.fn<WorkshopImageAssetRequestService['beginUpload']>(async () => {
+    const beginUpload = vi.fn<WorkshopImageAssetRequestService['beginUpload']>(async () => {
       throw new WorkshopImageError(
         'UPLOAD_INTENT_NOT_FOUND',
         'private pathname: quarantine/secret; token: secret',

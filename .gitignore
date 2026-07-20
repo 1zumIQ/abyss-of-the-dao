@@ -40,6 +40,7 @@ blob-report/
 # Generated Workshop Workflow SDK routes
 /apps/workshop/src/app/.well-known/workflow/
 /apps/workshop/.swc/
+/apps/workshop/.tmp/
 
 # Local third-party runtimes
 /third-party/

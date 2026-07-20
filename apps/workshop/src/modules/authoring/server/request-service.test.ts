@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   createBlankAuthoringDraft,
@@ -95,7 +95,7 @@ function requestIdentityWith(
   resolvedActor: WorkshopActor = actor,
 ): WorkshopRequestIdentity<typeof transaction> {
   return {
-    readActor: jest.fn(async () => resolvedActor),
+    readActor: vi.fn(async () => resolvedActor),
     async withExistingActor(_request, callback) {
       if (!existing) return null;
       return {
@@ -120,7 +120,7 @@ function requestIdentityWith(
 
 describe('Workshop authoring request service', () => {
   it('runs mutations with the session-derived actor and identity transaction', async () => {
-    const createMod = jest.fn<WorkshopAuthoringService<typeof transaction>['createMod']>(
+    const createMod = vi.fn<WorkshopAuthoringService<typeof transaction>['createMod']>(
       async () => ({
         packageRecordId: '01890d57-02d8-7cc1-98a1-123456789abd',
         packageId: `mod:${actor.publisherId}.snow`,
@@ -142,7 +142,7 @@ describe('Workshop authoring request service', () => {
   });
 
   it('creates next-version Drafts inside the identity mutation transaction', async () => {
-    const createNextVersionDraft = jest.fn<
+    const createNextVersionDraft = vi.fn<
       WorkshopAuthoringService<typeof transaction>['createNextVersionDraft']
     >(async () => ({
       packageRecordId: actor.profileId,
@@ -165,7 +165,7 @@ describe('Workshop authoring request service', () => {
   });
 
   it('keeps authorized reads in the existing-profile transaction', async () => {
-    const listPackages = jest.fn<
+    const listPackages = vi.fn<
       WorkshopAuthoringService<typeof transaction>['listPackages']
     >(async () => []);
     const authoring = createWorkshopAuthoringRequestService(
@@ -179,7 +179,7 @@ describe('Workshop authoring request service', () => {
   });
 
   it('keeps narrow entry mutations inside the identity transaction', async () => {
-    const createEntry = jest.fn<
+    const createEntry = vi.fn<
       WorkshopAuthoringService<typeof transaction>['createEntry']
     >(async () => ({
       draftId: '01890d57-02d8-7cc1-98a1-123456789abd',
@@ -220,7 +220,7 @@ describe('Workshop authoring request service', () => {
   });
 
   it('maps only known package slug constraints after transaction rollback', async () => {
-    const createMod = jest.fn<WorkshopAuthoringService<typeof transaction>['createMod']>(
+    const createMod = vi.fn<WorkshopAuthoringService<typeof transaction>['createMod']>(
       async () => {
         throw Object.assign(new Error('unique conflict'), {
           code: '23505',
@@ -244,10 +244,10 @@ describe('Workshop authoring request service', () => {
 
   it('prepares resource AST rewrites after the read transaction and before the CAS mutation', async () => {
     const events: string[] = [];
-    const getDraft = jest.fn<WorkshopAuthoringService<typeof transaction>['getDraft']>(
+    const getDraft = vi.fn<WorkshopAuthoringService<typeof transaction>['getDraft']>(
       async () => loadedDraft(),
     );
-    const renameAsset = jest.fn<WorkshopAuthoringService<typeof transaction>['renameAsset']>(
+    const renameAsset = vi.fn<WorkshopAuthoringService<typeof transaction>['renameAsset']>(
       async () => ({
         draftId,
         assetId,
@@ -258,7 +258,7 @@ describe('Workshop authoring request service', () => {
       }),
     );
     const identity: WorkshopRequestIdentity<typeof transaction> = {
-      readActor: jest.fn(async () => actor),
+      readActor: vi.fn(async () => actor),
       async withExistingActor(_request, callback) {
         events.push('read:enter');
         const result = await callback(actor, transaction);
@@ -314,7 +314,7 @@ describe('Workshop authoring request service', () => {
         throw new Error('Unexpected final mutation');
       },
     };
-    const getDraft = jest.fn<WorkshopAuthoringService<typeof transaction>['getDraft']>(
+    const getDraft = vi.fn<WorkshopAuthoringService<typeof transaction>['getDraft']>(
       async () => loadedDraft(),
     );
     const authoring = createWorkshopAuthoringRequestService(
@@ -337,7 +337,7 @@ describe('Workshop authoring request service', () => {
   });
 
   it('applies the banned-profile gate before the AST preflight read', async () => {
-    const getDraft = jest.fn<WorkshopAuthoringService<typeof transaction>['getDraft']>(
+    const getDraft = vi.fn<WorkshopAuthoringService<typeof transaction>['getDraft']>(
       async () => loadedDraft(),
     );
     const authoring = createWorkshopAuthoringRequestService(

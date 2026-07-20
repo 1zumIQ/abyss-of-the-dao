@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from 'vitest';
 import type { ApplauseClientEnvironment } from './client-store';
 import { ApplauseStore } from './client-store';
 import {
@@ -25,7 +26,7 @@ class FakeClientEnvironment {
   wall = Date.parse('2026-07-10T12:00:00.000Z');
   private nextTimer = 1;
   private timers = new Map<number, Scheduled>();
-  fetchMock = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>();
+  fetchMock = vi.fn<typeof fetch>();
 
   readonly value: ApplauseClientEnvironment = {
     fetch: ((...args: Parameters<typeof fetch>) => this.fetchMock(...args)) as typeof fetch,
@@ -1934,9 +1935,9 @@ describe('ApplauseStore daily quota', () => {
     env.fetchMock.mockImplementation(() => new Promise<Response>(() => undefined));
     const store = authenticatedStore(env.value);
     const other = ACTIVE_APPLAUSE_CHARACTERS[1];
-    const characterListener = jest.fn();
-    const otherListener = jest.fn();
-    const quotaListener = jest.fn();
+    const characterListener = vi.fn();
+    const otherListener = vi.fn();
+    const quotaListener = vi.fn();
     store.subscribeCharacter(character.characterId, characterListener);
     store.subscribeCharacter(other.characterId, otherListener);
     store.subscribeQuota(quotaListener);
@@ -2575,7 +2576,7 @@ describe('ApplauseStore daily quota', () => {
       return jsonResponse(weeklyBody());
     });
     const store = new ApplauseStore(env.value, PUBLISHED_VERSION_KEYS);
-    const onRequired = jest.fn();
+    const onRequired = vi.fn();
     document.addEventListener(APPLAUSE_AUTH_REQUIRED_EVENT, onRequired);
     try {
       store.bindAuthSession('first_auth_session_key_1234');
@@ -2649,7 +2650,7 @@ describe('ApplauseStore daily quota', () => {
       return jsonResponse(weeklyBody());
     });
     const store = authenticatedStore(env.value);
-    const onRequired = jest.fn();
+    const onRequired = vi.fn();
     document.addEventListener(APPLAUSE_AUTH_REQUIRED_EVENT, onRequired);
     try {
       expect(store.applaud(character.characterId)).toBe(true);

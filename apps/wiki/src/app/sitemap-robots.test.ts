@@ -1,16 +1,16 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { stubEnv, unstubAllEnvs } from '@daoyuan/config/testing/environment';
 import sitemap from './sitemap';
 import robots from './robots';
 import { GET as getMarkdownSitemap } from './sitemap.md/route';
 import { GET as getLlmsTxt } from './llms.txt/route';
 
-const notFoundMock = jest.fn(() => {
+const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
-});
+}));
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   notFound: () => notFoundMock(),
 }));
 
@@ -19,12 +19,12 @@ const root = resolve(import.meta.dirname, '../..');
 describe('Sitemap & Robots routing files', () => {
   afterEach(() => {
     notFoundMock.mockClear();
-    unstubAllEnvs();
+    vi.unstubAllEnvs();
   });
 
   describe('sitemap', () => {
     it('generates a valid sitemap referencing homepage, versions, and characters', async () => {
-      stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
+      vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
 
       const result = await sitemap();
 
@@ -98,7 +98,7 @@ describe('Sitemap & Robots routing files', () => {
 
   describe('robots', () => {
     it('generates correct robots.txt rules pointing to sitemap', () => {
-      stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
+      vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
 
       const result = robots();
 
@@ -117,7 +117,7 @@ describe('Sitemap & Robots routing files', () => {
 
   describe('agent discovery routes', () => {
     it('serves a Markdown sitemap with canonical public detail links only', async () => {
-      stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
+      vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
 
       const response = await getMarkdownSitemap();
       const body = await response.text();
@@ -132,7 +132,7 @@ describe('Sitemap & Robots routing files', () => {
     });
 
     it('serves llms.txt with concise absolute discovery links', async () => {
-      stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
+      vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://test-daoyuan.vercel.app');
 
       const response = await getLlmsTxt();
       const body = await response.text();
@@ -147,7 +147,7 @@ describe('Sitemap & Robots routing files', () => {
     });
 
     it('returns not found for both discovery routes when agent-friendly output is disabled', async () => {
-      stubEnv('DAOYUAN_ENABLE_AGENT_FRIENDLY', 'false');
+      vi.stubEnv('DAOYUAN_ENABLE_AGENT_FRIENDLY', 'false');
 
       await expect(getMarkdownSitemap()).rejects.toThrow('NEXT_NOT_FOUND');
       await expect(getLlmsTxt()).rejects.toThrow('NEXT_NOT_FOUND');

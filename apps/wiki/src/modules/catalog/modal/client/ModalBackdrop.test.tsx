@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { ModalBackdrop } from './ModalBackdrop';
@@ -19,7 +20,7 @@ function BackdropDismissHarness({ onBackgroundClick }: { onBackgroundClick: () =
 
 describe('ModalBackdrop', () => {
   it('dismisses only when the pointer press starts and ends on the backdrop', () => {
-    const onDismiss = jest.fn();
+    const onDismiss = vi.fn();
     const { container } = render(
       <ModalBackdrop onDismiss={onDismiss}>
         <section data-testid="modal-content">Modal content</section>
@@ -47,7 +48,7 @@ describe('ModalBackdrop', () => {
   });
 
   it('forgets a backdrop press after pointer cancellation', () => {
-    const onDismiss = jest.fn();
+    const onDismiss = vi.fn();
     const { container } = render(
       <ModalBackdrop onDismiss={onDismiss}>
         <section>Modal content</section>
@@ -65,7 +66,7 @@ describe('ModalBackdrop', () => {
   });
 
   it('keeps the overlay mounted through click and stops it reaching the background', () => {
-    const onBackgroundClick = jest.fn();
+    const onBackgroundClick = vi.fn();
     const { container } = render(
       <BackdropDismissHarness onBackgroundClick={onBackgroundClick} />,
     );

@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, jest } from '@jest/globals';
+import { afterAll, afterEach, beforeAll, describe, expect, it, type Mock, vi } from 'vitest';
 import {
   createApplauseEmbedReadyMessage,
   createApplauseEmbedStateMessage,
@@ -37,8 +37,8 @@ const originalHidePopover = HTMLElement.prototype.hidePopover;
 
 beforeAll(() => {
   Object.defineProperties(HTMLElement.prototype, {
-    showPopover: { configurable: true, value: jest.fn() },
-    hidePopover: { configurable: true, value: jest.fn() },
+    showPopover: { configurable: true, value: vi.fn() },
+    hidePopover: { configurable: true, value: vi.fn() },
   });
 });
 
@@ -51,8 +51,8 @@ afterAll(() => {
 
 afterEach(() => {
   document.body.innerHTML = '';
-  jest.useRealTimers();
-  jest.clearAllMocks();
+  vi.useRealTimers();
+  vi.clearAllMocks();
 });
 
 describe('daoyuan applause V2 web component', () => {
@@ -97,7 +97,7 @@ describe('daoyuan applause V2 web component', () => {
     const element = getElement();
     const surface = element.shadowRoot?.querySelector<HTMLButtonElement>('button');
     if (!surface) throw new Error('Expected native applause surface.');
-    const cardPointerDown = jest.fn();
+    const cardPointerDown = vi.fn();
     card.addEventListener('pointerdown', cardPointerDown);
 
     surface.dispatchEvent(pointerEvent('pointerdown', { clientX: 12, clientY: 18 }));
@@ -232,7 +232,7 @@ describe('daoyuan applause V2 web component', () => {
     const frameWindow = installFrameWindow(iframe);
     const postMessage = frameWindow.postMessage;
     const channelId = getChannelId(iframe);
-    const surfaceListener = jest.fn();
+    const surfaceListener = vi.fn();
     element.addEventListener('daoyuan-applause-surface-change', surfaceListener);
     dispatchFrameMessage(iframe, createApplauseEmbedReadyMessage(channelId));
 
@@ -341,12 +341,12 @@ describe('daoyuan applause V2 web component', () => {
   });
 
   it('reports a retryable shared ready timeout and rebuilds on retry', () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">点赞</${DAOYUAN_APPLAUSE_TAG}>`;
     const element = getElement();
     const firstFrame = getRuntimeFrame();
 
-    jest.advanceTimersByTime(DAOYUAN_APPLAUSE_READY_TIMEOUT_MS);
+    vi.advanceTimersByTime(DAOYUAN_APPLAUSE_READY_TIMEOUT_MS);
 
     expect(element.dataset.state).toBe('error');
     expect(element.dataset.errorScope).toBe('runtime');
@@ -455,14 +455,14 @@ function dispatchFrameMessage(iframe: HTMLIFrameElement, data: ApplauseEmbedMess
   }));
 }
 
-function postedHostMessages(postMessage: jest.Mock): ApplauseHostMessage[] {
+function postedHostMessages(postMessage: Mock): ApplauseHostMessage[] {
   return postMessage.mock.calls.flatMap(([value]) => {
     const decoded = decodeApplauseHostMessage(value, () => true);
     return decoded ? [decoded] : [];
   });
 }
 
-function lastPostedHostGesture(postMessage: jest.Mock): ApplauseHostGestureMessage {
+function lastPostedHostGesture(postMessage: Mock): ApplauseHostGestureMessage {
   const message = decodeApplauseHostMessage(postMessage.mock.calls.at(-1)?.[0], () => true);
   if (!message || message.type !== 'gesture') {
     throw new Error('Expected a posted applause host gesture.');
@@ -470,8 +470,8 @@ function lastPostedHostGesture(postMessage: jest.Mock): ApplauseHostGestureMessa
   return message;
 }
 
-function installFrameWindow(iframe: HTMLIFrameElement): { postMessage: jest.Mock } {
-  const frameWindow = { postMessage: jest.fn() };
+function installFrameWindow(iframe: HTMLIFrameElement): { postMessage: Mock } {
+  const frameWindow = { postMessage: vi.fn() };
   Object.defineProperty(iframe, 'contentWindow', {
     configurable: true,
     value: frameWindow,

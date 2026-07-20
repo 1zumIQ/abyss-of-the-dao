@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   WorkshopPublicationCleanupPreviewRelayError,
@@ -67,7 +67,7 @@ describe('Workshop publication cleanup Preview relay', () => {
   });
 
   it('uses a bounded no-redirect GET with isolated Preview credentials', async () => {
-    const fetchImplementation = jest.fn(async (
+    const fetchImplementation = vi.fn(async (
       input: Parameters<typeof fetch>[0],
       init?: Parameters<typeof fetch>[1],
     ) => {

@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopRequestIdentity } from '@/modules/identity/server';
 import {
@@ -18,7 +18,7 @@ const createCommand = {
   data: { cardDataName: '《道渊》v5.2' },
 };
 
-function missingIdentity(onMutation = jest.fn()): WorkshopRequestIdentity<string> {
+function missingIdentity(onMutation = vi.fn()): WorkshopRequestIdentity<string> {
   return {
     readActor: async () => null,
     withExistingActor: async () => null,
@@ -31,21 +31,21 @@ function missingIdentity(onMutation = jest.fn()): WorkshopRequestIdentity<string
 
 function service(overrides: Partial<WorkshopConfigurationService<string>> = {}) {
   return {
-    list: jest.fn(),
-    get: jest.fn(),
-    bootstrap: jest.fn(),
-    create: jest.fn(),
-    patch: jest.fn(),
-    delete: jest.fn(),
-    planUpgrade: jest.fn(),
-    applyUpgrade: jest.fn(),
+    list: vi.fn(),
+    get: vi.fn(),
+    bootstrap: vi.fn(),
+    create: vi.fn(),
+    patch: vi.fn(),
+    delete: vi.fn(),
+    planUpgrade: vi.fn(),
+    applyUpgrade: vi.fn(),
     ...overrides,
   } as unknown as WorkshopConfigurationService<string>;
 }
 
 describe('Workshop configuration request service', () => {
   it('returns an empty list for a verified identity with no profile without lazy creation', async () => {
-    const mutation = jest.fn();
+    const mutation = vi.fn();
     const configurations = service();
     const requestService = createWorkshopConfigurationRequestService(
       missingIdentity(mutation),
@@ -92,7 +92,7 @@ describe('Workshop configuration request service', () => {
       cursor: null,
       limit: DEFAULT_WORKSHOP_CONFIGURATION_LIST_PAGE_SIZE,
     });
-    const list = jest.fn<WorkshopConfigurationService<string>['list']>(async () => (
+    const list = vi.fn<WorkshopConfigurationService<string>['list']>(async () => (
       workshopConfigurationListDataSchemaV1.parse({
       configurations: [],
       nextCursor: null,
@@ -175,10 +175,10 @@ describe('Workshop configuration request service', () => {
   });
 
   it('serves bootstrap in a read transaction without creating a profile', async () => {
-    const mutation = jest.fn();
+    const mutation = vi.fn();
     const bootstrap = Object.freeze({ marker: 'bootstrap' });
     const configurations = service({
-      bootstrap: jest.fn(async (transaction) => {
+      bootstrap: vi.fn(async (transaction) => {
         expect(transaction).toBe('read-transaction');
         return bootstrap as never;
       }),

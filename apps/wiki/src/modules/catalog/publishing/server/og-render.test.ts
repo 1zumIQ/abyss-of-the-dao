@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { __ogLayoutForTest } from './og-render';
 
 type TestFragmentLine = Parameters<typeof __ogLayoutForTest.getFragmentLineLayout>[0];

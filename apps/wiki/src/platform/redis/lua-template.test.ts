@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { renderRedisLuaScript } from './lua-template';
 
 describe('renderRedisLuaScript', () => {

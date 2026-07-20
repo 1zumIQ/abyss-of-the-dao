@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { prefetchFullModalRoute, prefetchFullRoute, prefetchModalThumbnail, prefetchRoute, resetPrefetchedRoutes } from './prefetch';
 
 describe('prefetchFullRoute', () => {
@@ -6,7 +7,7 @@ describe('prefetchFullRoute', () => {
   });
 
   it('issues a single full-route prefetch for a given href', () => {
-    const prefetch = jest.fn();
+    const prefetch = vi.fn();
 
     prefetchFullRoute({ prefetch }, '/modal/v51/characters/林若悠');
 
@@ -18,7 +19,7 @@ describe('prefetchFullRoute', () => {
   });
 
   it('deduplicates repeated prefetches for the same href across remounts', () => {
-    const prefetch = jest.fn();
+    const prefetch = vi.fn();
     const router = { prefetch };
 
     prefetchFullRoute(router, '/modal/v51/characters/林若悠');
@@ -29,7 +30,7 @@ describe('prefetchFullRoute', () => {
   });
 
   it('still prefetches distinct hrefs', () => {
-    const prefetch = jest.fn();
+    const prefetch = vi.fn();
     const router = { prefetch };
 
     prefetchFullRoute(router, '/modal/v51/characters/林若悠');
@@ -39,7 +40,7 @@ describe('prefetchFullRoute', () => {
   });
 
   it('allows a route to be prefetched again after Next invalidates the cached data', () => {
-    const prefetch = jest.fn();
+    const prefetch = vi.fn();
     const router = { prefetch };
     const href = '/modal/v51/characters/林若悠';
 
@@ -56,7 +57,7 @@ describe('prefetchFullRoute', () => {
   });
 
   it('allows a full route prefetch to upgrade an earlier automatic prefetch', () => {
-    const prefetch = jest.fn();
+    const prefetch = vi.fn();
     const router = { prefetch };
     const href = '/modal/v51/characters/林若悠';
 
@@ -79,7 +80,7 @@ describe('prefetchFullModalRoute', () => {
   });
 
   it('deduplicates non-gallery modal hrefs that only differ by client-only query or hash state', () => {
-    const prefetch = jest.fn();
+    const prefetch = vi.fn();
     const router = { prefetch };
 
     prefetchFullModalRoute(router, '/v51/characters/%E6%9E%97?portrait=female#bio');
@@ -94,7 +95,7 @@ describe('prefetchFullModalRoute', () => {
   });
 
   it('preserves source-owned background search when prefetching hidden modal routes', () => {
-    const prefetch = jest.fn();
+    const prefetch = vi.fn();
     const router = { prefetch };
 
     prefetchFullModalRoute(router, '/modal/v51/characters/%E6%9E%97?q=%E7%8E%89#bio');

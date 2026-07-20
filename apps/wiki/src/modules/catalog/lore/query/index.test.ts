@@ -1,4 +1,4 @@
-import { stubGlobal, unstubAllGlobals } from '@daoyuan/config/testing/environment';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 import {
   getAllLoreCategoryRouteParams,
@@ -10,14 +10,14 @@ import {
 
 describe('lore query', () => {
   afterEach(() => {
-    unstubAllGlobals();
+    vi.unstubAllGlobals();
   });
 
   it('loads lore-owned index data without self-fetching public data', async () => {
-    const fetchMock = jest.fn(async () => {
+    const fetchMock = vi.fn(async () => {
       throw new Error('lore query must not fetch public data');
     });
-    stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('fetch', fetchMock);
 
     const data = await getLoreIndexData('v51');
 

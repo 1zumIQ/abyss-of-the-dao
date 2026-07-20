@@ -1,4 +1,4 @@
-import { stubGlobal, unstubAllGlobals } from '@daoyuan/config/testing/environment';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DATASET_INDEX_SCHEMA_VERSION,
   isDatasetIndex,
@@ -13,14 +13,14 @@ import { datasetIndexCodec } from '@daoyuan/catalog-data/artifacts';
 
 describe('dataset lookup', () => {
   afterEach(() => {
-    unstubAllGlobals();
+    vi.unstubAllGlobals();
   });
 
   it('lazy-loads index and single-character modules without self-fetching static files', async () => {
-    const fetchMock = jest.fn(async () => {
+    const fetchMock = vi.fn(async () => {
       throw new Error('dataset lookup must not self-fetch static data');
     });
-    stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('fetch', fetchMock);
 
     const index = await loadDatasetIndex('v51');
     const summary = index.characters.find((character) => character.name === '林若悠');
@@ -64,10 +64,10 @@ describe('dataset lookup', () => {
   });
 
   it('lazy-loads fortune indexes from generated modules without self-fetching static files', async () => {
-    const fetchMock = jest.fn(async () => {
+    const fetchMock = vi.fn(async () => {
       throw new Error('fortune lookup must not self-fetch static data');
     });
-    stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('fetch', fetchMock);
 
     const index = await loadFortuneIndex('v52');
 

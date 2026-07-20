@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   WORKSHOP_PUBLICATION_CLEANUP_BATCH_SIZE,
@@ -78,14 +78,14 @@ describe('Workshop publication cleanup maintenance HTTP handlers', () => {
   });
 
   it('fails closed before resolving services when the zone or secret scope is invalid', async () => {
-    const getMaintenanceService = jest.fn(() => ({
+    const getMaintenanceService = vi.fn(() => ({
       runCleanupBatch: async () => ({
         claimedCount: 0,
         completedCount: 0,
         failedCount: 0,
       }),
     }));
-    const relayPreviewMaintenance = jest.fn(async () => emptyExecution);
+    const relayPreviewMaintenance = vi.fn(async () => emptyExecution);
 
     for (const environment of [
       { ...productionEnvironment(), DAOYUAN_WORKSHOP_ZONE_ENABLED: 'false' },
@@ -107,7 +107,7 @@ describe('Workshop publication cleanup maintenance HTTP handlers', () => {
   });
 
   it('requires a constant-time bearer secret and a bodyless queryless GET', async () => {
-    const getMaintenanceService = jest.fn(() => ({
+    const getMaintenanceService = vi.fn(() => ({
       runCleanupBatch: async () => ({
         claimedCount: 0,
         completedCount: 0,
@@ -134,14 +134,14 @@ describe('Workshop publication cleanup maintenance HTTP handlers', () => {
   });
 
   it('runs bounded batches and relays Preview from Production', async () => {
-    const runCleanupBatch = jest.fn<
+    const runCleanupBatch = vi.fn<
       WorkshopPublicationCleanupMaintenanceService['runCleanupBatch']
     >(async () => ({
       claimedCount: WORKSHOP_PUBLICATION_CLEANUP_BATCH_SIZE,
       completedCount: WORKSHOP_PUBLICATION_CLEANUP_BATCH_SIZE - 1,
       failedCount: 1,
     }));
-    const relayPreviewMaintenance = jest.fn(async () => emptyExecution);
+    const relayPreviewMaintenance = vi.fn(async () => emptyExecution);
     const handlers = createWorkshopPublicationCleanupMaintenanceHttpHandlers({
       environment: productionEnvironment(),
       getMaintenanceService: () => ({ runCleanupBatch }),
@@ -179,12 +179,12 @@ describe('Workshop publication cleanup maintenance HTTP handlers', () => {
   });
 
   it('uses the dedicated Preview secret without relaying or accepting Cron scope', async () => {
-    const runCleanupBatch = jest.fn(async () => ({
+    const runCleanupBatch = vi.fn(async () => ({
       claimedCount: 0,
       completedCount: 0,
       failedCount: 0,
     }));
-    const relayPreviewMaintenance = jest.fn(async () => emptyExecution);
+    const relayPreviewMaintenance = vi.fn(async () => emptyExecution);
     const handlers = createWorkshopPublicationCleanupMaintenanceHttpHandlers({
       environment: {
         DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',

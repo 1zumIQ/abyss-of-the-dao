@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import type { SearchableLoreEntry } from './lore-filtering';
 import { filterLoreEntries } from './lore-filtering';
 

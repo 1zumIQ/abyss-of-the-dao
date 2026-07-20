@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it } from 'vitest';
 
 import * as diffRoute from '../../submissions/[submissionId]/diff/route';
 import * as rejectionRoute from '../../submissions/[submissionId]/rejection/route';

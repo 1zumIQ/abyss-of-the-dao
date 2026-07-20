@@ -12,8 +12,10 @@
     "build": "next build",
     "preview": "next start --hostname 127.0.0.1 --port 3001",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src tooling drizzle.config.ts drizzle.preview.config.ts drizzle.production.config.ts next.config.mjs --max-warnings=0",
-    "test": "NODE_OPTIONS=--experimental-vm-modules jest --config jest.config.mjs",
+    "lint": "eslint src tooling vitest.config.ts vitest.workflow.config.ts drizzle.config.ts drizzle.preview.config.ts drizzle.production.config.ts next.config.mjs --max-warnings=0",
+    "test": "pnpm test:unit && pnpm test:workflow",
+    "test:unit": "vitest run --config vitest.config.ts",
+    "test:workflow": "vitest run --config vitest.workflow.config.ts",
     "test:e2e:navigation": "playwright test --config tooling/browser-fixtures/navigation/playwright.config.ts",
     "db:generate": "drizzle-kit generate --config=drizzle.config.ts",
     "db:check": "drizzle-kit check --config=drizzle.config.ts",
@@ -66,11 +68,11 @@
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
     "@electric-sql/pglite": "catalog:",
-    "@jest/globals": "catalog:",
     "@next/env": "catalog:",
     "@playwright/test": "catalog:",
     "@tailwindcss/postcss": "catalog:",
-    "@types/jest": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "@workflow/vitest": "catalog:",
     "@types/mdast": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
@@ -81,10 +83,12 @@
     "esbuild": "catalog:",
     "eslint": "catalog:",
     "eslint-config-next": "catalog:",
-    "jest": "catalog:",
+    "jsdom": "catalog:",
     "tailwindcss": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",
-    "vercel": "catalog:"
+    "vercel": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
   }
 }

@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
   getBeijingPeriods,

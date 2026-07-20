@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   hasWorkshopCapability,
@@ -32,7 +32,7 @@ const query: ListWorkshopPackageGovernanceQueryV1 = {
 
 function persistence(): WorkshopPackageGovernancePersistence<typeof transaction> {
   return {
-    listPublishedPackages: jest.fn(async () => ({
+    listPublishedPackages: vi.fn(async () => ({
       items: [{
         packageRecordId,
         packageId: 'dlc:daoyuan.snow',

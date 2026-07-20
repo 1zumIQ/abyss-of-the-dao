@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { getBeijingPeriods } from '@daoyuan/catalog/applause/domain';
 import {
   applauseQuotaResultSchema,

@@ -1,4 +1,4 @@
-import { stubEnv, unstubAllEnvs } from '@daoyuan/config/testing/environment';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   SHARE_FRAGMENT_MAX_LENGTH,
   SHARE_MESSAGE_MAX_LENGTH,
@@ -13,8 +13,8 @@ import type { RedisStringStore } from '@/platform/redis/server';
 
 describe('Redis share repository', () => {
   it('uses the stable share keyspace and atomic 30-day expiry capability', async () => {
-    const setIfAbsentWithExpiry = jest.fn(async () => true);
-    const get = jest.fn(async () => ({
+    const setIfAbsentWithExpiry = vi.fn(async () => true);
+    const get = vi.fn(async () => ({
       schemaVersion: 1,
       name: '林若悠',
       createdAt: '2026-06-08T00:00:00.000Z',
@@ -115,12 +115,12 @@ describe('stored share payload parsing', () => {
 
 describe('share id generation', () => {
   afterEach(() => {
-    unstubAllEnvs();
+    vi.unstubAllEnvs();
   });
 
   it('returns a URL-safe id without requiring Redis environment variables', () => {
-    stubEnv('KV_REST_API_URL', '');
-    stubEnv('KV_REST_API_TOKEN', '');
+    vi.stubEnv('KV_REST_API_URL', '');
+    vi.stubEnv('KV_REST_API_TOKEN', '');
 
     const id = createShareId();
 

@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
@@ -22,7 +23,7 @@ import { AuthClientComposition } from './AuthClientComposition';
 
 let pathname = '/v52';
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   usePathname: () => pathname,
 }));
 
@@ -110,7 +111,7 @@ class QuotaProbeStore extends InertApplauseStore {
     this.quotaListeners.forEach((listener) => listener());
   };
 
-  ensureQuota = jest.fn(async (): Promise<void> => {
+  ensureQuota = vi.fn(async (): Promise<void> => {
     this.quotaVersion += 1;
     this.quotaSnapshot = {
       ...this.quotaSnapshot,
@@ -206,7 +207,11 @@ describe('AuthProvider', () => {
   });
 
   afterEach(() => {
-    jest.restoreAllMocks();
+    if (vi.isFakeTimers()) {
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
+    vi.restoreAllMocks();
     Object.defineProperty(document, 'requestStorageAccess', {
       configurable: true,
       value: undefined,
@@ -218,7 +223,7 @@ describe('AuthProvider', () => {
   });
 
   it('keeps anonymous page loads passive until settings request the session', async () => {
-    const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       Response.json({ authenticated: false }),
     );
     renderProvider();
@@ -236,7 +241,7 @@ describe('AuthProvider', () => {
   });
 
   it('renders the Discord avatar and falls back to the account initial when it fails', async () => {
-    jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       Response.json({
         ...AUTHENTICATED_SESSION,
         profile: {
@@ -262,15 +267,15 @@ describe('AuthProvider', () => {
   });
 
   it('closes settings and shows a toast when Discord login is cancelled', async () => {
-    const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       Response.json({ authenticated: false }),
     );
     const popup = {
       closed: false,
-      focus: jest.fn(),
-      location: { replace: jest.fn() },
+      focus: vi.fn(),
+      location: { replace: vi.fn() },
     } as unknown as Window;
-    jest.spyOn(window, 'open').mockReturnValue(popup);
+    vi.spyOn(window, 'open').mockReturnValue(popup);
     renderProvider();
 
     await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
@@ -308,14 +313,14 @@ describe('AuthProvider', () => {
 
   it('opens embed OAuth directly from the user-activated popup call', async () => {
     pathname = '/embed/v52/characters/example';
-    jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       Response.json({ authenticated: false }),
     );
     const popup = {
       closed: false,
-      focus: jest.fn(),
+      focus: vi.fn(),
     } as unknown as Window;
-    jest.spyOn(window, 'open').mockReturnValue(popup);
+    vi.spyOn(window, 'open').mockReturnValue(popup);
     renderProvider();
 
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
@@ -332,14 +337,14 @@ describe('AuthProvider', () => {
 
   it('settles an embed OAuth cancellation without leaving the result wait notice', async () => {
     pathname = '/embed/v52/characters/example';
-    const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       Response.json({ authenticated: false }),
     );
     const popup = {
       closed: false,
-      focus: jest.fn(),
+      focus: vi.fn(),
     } as unknown as Window;
-    jest.spyOn(window, 'open').mockReturnValue(popup);
+    vi.spyOn(window, 'open').mockReturnValue(popup);
     renderProvider();
 
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
@@ -366,18 +371,18 @@ describe('AuthProvider', () => {
   });
 
   it('settles a closed embed popup as cancelled when storage access is unavailable', async () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     pathname = '/embed/v52/characters/example';
-    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       if (String(input) === '/api/auth/session') return Response.json({ authenticated: false });
       throw new Error(`Unexpected request ${String(input)}`);
     });
     const popup = {
       closed: false,
-      close: jest.fn(),
-      focus: jest.fn(),
+      close: vi.fn(),
+      focus: vi.fn(),
     };
-    jest.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
+    vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
 
     try {
       renderProvider();
@@ -385,28 +390,28 @@ describe('AuthProvider', () => {
         fireEvent.click(screen.getByRole('button', { name: 'require applause' }));
         await Promise.resolve();
       });
-      expect(await screen.findByRole('heading', { name: '登录后点赞' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: '登录后点赞' })).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: /使用 Discord 登录/u }));
       popup.closed = true;
 
       await act(async () => {
-        await jest.advanceTimersByTimeAsync(10_000);
+        await vi.advanceTimersByTimeAsync(10_000);
       });
 
-      expect(await screen.findByText('已取消 Discord 登录')).toBeInTheDocument();
+      expect(screen.getByText('已取消 Discord 登录')).toBeInTheDocument();
       expect(screen.queryByText(/正在等待授权结果/u)).not.toBeInTheDocument();
       expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/session').length)
         .toBeGreaterThan(1);
     } finally {
-      jest.useRealTimers();
+      vi.useRealTimers();
     }
   });
 
   it('does not reopen the embed prompt when it is dismissed during auth completion', async () => {
     pathname = '/embed/v52/characters/example';
     let resolveBootstrap: ((response: Response) => void) | undefined;
-    jest.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
       if (String(input) === '/api/auth/session') {
         return Promise.resolve(Response.json({ authenticated: false }));
       }
@@ -419,10 +424,10 @@ describe('AuthProvider', () => {
     });
     const popup = {
       closed: false,
-      close: jest.fn(),
-      focus: jest.fn(),
+      close: vi.fn(),
+      focus: vi.fn(),
     } as unknown as Window;
-    jest.spyOn(window, 'open').mockReturnValue(popup);
+    vi.spyOn(window, 'open').mockReturnValue(popup);
     renderProvider();
 
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
@@ -462,12 +467,12 @@ describe('AuthProvider', () => {
       { authenticated: false },
       AUTHENTICATED_SESSION,
     ];
-    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       if (String(input) === '/api/auth/session') return Response.json(sessions.shift());
       if (String(input) === '/api/auth/embed/bootstrap') return new Response(null, { status: 204 });
       throw new Error(`Unexpected request ${String(input)}`);
     });
-    jest.spyOn(window, 'open').mockReturnValue(null);
+    vi.spyOn(window, 'open').mockReturnValue(null);
     renderProvider();
 
     try {
@@ -475,7 +480,7 @@ describe('AuthProvider', () => {
       await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
 
       expect(await screen.findByText(/正在等待授权结果/u)).toBeInTheDocument();
-      const authUrl = new URL((window.open as jest.Mock).mock.calls[0][0] as string);
+      const authUrl = new URL((window.open as Mock).mock.calls[0][0] as string);
       const requestId = authUrl.searchParams.get('requestId');
       expect(requestId).toMatch(/^[A-Za-z0-9_-]{16,64}$/u);
       if (!requestId) throw new Error('Expected an auth request id');
@@ -507,14 +512,14 @@ describe('AuthProvider', () => {
     pathname = '/embed/v52/characters/example';
     Object.defineProperty(document, 'requestStorageAccess', {
       configurable: true,
-      value: jest.fn().mockResolvedValue(undefined),
+      value: vi.fn().mockResolvedValue(undefined),
     });
     const sessions = [
       { authenticated: false },
       { authenticated: false },
       AUTHENTICATED_SESSION,
     ];
-    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       if (String(input) === '/api/auth/session') return Response.json(sessions.shift());
       if (String(input) === '/api/auth/embed/fallback') {
         return new Response(null, { status: 204 });
@@ -525,9 +530,9 @@ describe('AuthProvider', () => {
     Reflect.deleteProperty(globalThis, 'BroadcastChannel');
     const popup = {
       closed: false,
-      focus: jest.fn(),
+      focus: vi.fn(),
     };
-    jest.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
+    vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
     renderProvider();
 
     try {
@@ -567,13 +572,13 @@ describe('AuthProvider', () => {
     pathname = '/embed/applause';
     Object.defineProperty(document, 'requestStorageAccess', {
       configurable: true,
-      value: jest.fn().mockResolvedValue(undefined),
+      value: vi.fn().mockResolvedValue(undefined),
     });
     const sessions = [
       { authenticated: false },
       AUTHENTICATED_SESSION,
     ];
-    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       if (String(input) === '/api/auth/session') return Response.json(sessions.shift());
       if (String(input) === '/api/auth/embed/fallback') {
         return new Response(null, { status: 204 });
@@ -582,10 +587,10 @@ describe('AuthProvider', () => {
     });
     const popup = {
       closed: false,
-      close: jest.fn(),
-      focus: jest.fn(),
+      close: vi.fn(),
+      focus: vi.fn(),
     };
-    jest.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
+    vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
     renderProvider();
 
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
@@ -608,13 +613,13 @@ describe('AuthProvider', () => {
     pathname = '/embed/v52/characters/example';
     Object.defineProperty(document, 'hasStorageAccess', {
       configurable: true,
-      value: jest.fn().mockResolvedValue(true),
+      value: vi.fn().mockResolvedValue(true),
     });
     const sessions = [
       AUTHENTICATED_SESSION,
       { authenticated: false },
     ];
-    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       if (String(input) === '/api/auth/session') return Response.json(sessions.shift());
       if (String(input) === '/api/auth/embed/fallback') {
         return new Response(null, { status: 204 });
@@ -638,15 +643,15 @@ describe('AuthProvider', () => {
   });
 
   it('maps an unrecoverable popup callback to its pending surface and shows an error toast', async () => {
-    jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       Response.json({ authenticated: false }),
     );
     const popup = {
       closed: false,
-      focus: jest.fn(),
-      location: { replace: jest.fn() },
+      focus: vi.fn(),
+      location: { replace: vi.fn() },
     } as unknown as Window;
-    jest.spyOn(window, 'open').mockReturnValue(popup);
+    vi.spyOn(window, 'open').mockReturnValue(popup);
     renderProvider();
 
     await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
@@ -699,7 +704,7 @@ describe('AuthProvider', () => {
 
   it('activates the real applause store before loading the settings quota', async () => {
     let activeStore: ApplauseStorePort | undefined;
-    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       if (String(input) === '/api/auth/session') return Response.json(AUTHENTICATED_SESSION);
       if (String(input) === '/api/v1/characters/applause/quota') return quotaResponse(137);
       throw new Error(`Unexpected request ${String(input)}`);
@@ -730,7 +735,7 @@ describe('AuthProvider', () => {
       sessionKey: 'test_auth_session_key_5678',
     };
     const sessions = [AUTHENTICATED_SESSION, secondSession];
-    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       expect(String(input)).toBe('/api/auth/session');
       return Response.json(sessions.shift());
     });
@@ -757,9 +762,9 @@ describe('AuthProvider', () => {
   });
 
   it('uses the shared session transition when applause reports an expired login', async () => {
-    jest.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(AUTHENTICATED_SESSION));
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(AUTHENTICATED_SESSION));
     const store = new InertApplauseStore();
-    const bindAuthSession = jest.spyOn(store, 'bindAuthSession');
+    const bindAuthSession = vi.spyOn(store, 'bindAuthSession');
     renderProvider(store);
 
     await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
@@ -776,7 +781,7 @@ describe('AuthProvider', () => {
   });
 
   it('checks auth only after an applause intent and opens the lightweight prompt', async () => {
-    const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       Response.json({ authenticated: false }),
     );
     renderProvider();
@@ -789,7 +794,7 @@ describe('AuthProvider', () => {
   });
 
   it('closes the applause prompt when its iframe backdrop is clicked', async () => {
-    jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       Response.json({ authenticated: false }),
     );
     renderProvider();
@@ -805,10 +810,10 @@ describe('AuthProvider', () => {
   });
 
   it('keeps an unauthenticated long-press intent out of the applause store', async () => {
-    const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       Response.json({ authenticated: false }),
     );
-    const storeFetch = jest.fn(() => new Promise<Response>(() => undefined));
+    const storeFetch = vi.fn(() => new Promise<Response>(() => undefined));
     const store = new ApplauseStore({
       fetch: storeFetch as unknown as typeof fetch,
       wallNow: () => Date.parse('2026-07-10T12:00:00.000Z'),
@@ -841,10 +846,10 @@ describe('AuthProvider', () => {
   });
 
   it('preserves the first long press while lazily restoring an existing session', async () => {
-    jest.useFakeTimers();
-    jest.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
     let resolveSession: ((response: Response) => void) | undefined;
-    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
       if (String(input) === '/api/auth/session') {
         return new Promise<Response>((resolve) => {
           resolveSession = resolve;
@@ -879,14 +884,14 @@ describe('AuthProvider', () => {
         pointerId: 2,
         pointerType: 'touch',
       });
-      act(() => jest.advanceTimersByTime(400));
+      act(() => vi.advanceTimersByTime(400));
 
       expect(button).toHaveAttribute('data-hold-state', 'arming');
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(0);
 
       await act(async () => {
         resolveSession?.(Response.json(AUTHENTICATED_SESSION));
-        await jest.advanceTimersByTimeAsync(0);
+        await vi.advanceTimersByTimeAsync(0);
       });
 
       expect(button).toHaveAttribute('data-hold-state', 'active');
@@ -898,18 +903,18 @@ describe('AuthProvider', () => {
       fireEvent.click(button);
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(1);
     } finally {
-      jest.useRealTimers();
+      vi.useRealTimers();
     }
   });
 
   it('passively reuses an authenticated embed session before opening auth UI', async () => {
     pathname = '/embed/v52/characters/example';
-    const requestStorageAccess = jest.fn(async () => undefined);
+    const requestStorageAccess = vi.fn(async () => undefined);
     Object.defineProperty(document, 'requestStorageAccess', {
       configurable: true,
       value: requestStorageAccess,
     });
-    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       if (String(input) === '/api/auth/session') return Response.json(AUTHENTICATED_SESSION);
       throw new Error(`Unexpected request ${String(input)}`);
     });

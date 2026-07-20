@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from 'vitest';
 import { createEmbedGrant, redeemEmbedGrant } from '../embed-grant';
 import { createRuntimeEmbedGrantRepository } from './redis-embed-grant-repository';
 
@@ -23,8 +24,8 @@ describe('runtime Auth embed grant Redis transport', () => {
       ),
     },
   ])('uses one bounded request for $operation', async ({ run }) => {
-    const fetchSpy = jest.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('network down'));
-    const timeoutSpy = jest.spyOn(AbortSignal, 'timeout');
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('network down'));
+    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout');
     try {
       await expect(run()).rejects.toThrow('network down');
       expect(fetchSpy).toHaveBeenCalledTimes(1);

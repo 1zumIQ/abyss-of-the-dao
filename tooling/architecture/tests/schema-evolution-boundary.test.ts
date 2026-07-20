@@ -8,6 +8,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
 import {
   analyzeSchemaBoundaryProgram,
   createSchemaBoundaryProgram,
@@ -260,7 +261,7 @@ describe('versioned schema boundary', () => {
     } finally {
       rmSync(temporaryRoot, { recursive: true, force: true });
     }
-  });
+  }, 60_000);
 
   it('keeps extensible object decoding away from exact-key compatibility checks', () => {
     const violations = files

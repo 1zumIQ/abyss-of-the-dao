@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
@@ -13,9 +14,9 @@ import {
   versionStorageCodec,
 } from '@/modules/catalog/preferences/domain';
 
-const replaceMock = jest.fn();
+const replaceMock = vi.hoisted(() => vi.fn());
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: replaceMock }),
 }));
 
@@ -46,7 +47,6 @@ function readStoredVersion(): string | null {
 
 describe('DomainMigrationImport', () => {
   beforeEach(() => {
-    jest.useFakeTimers();
     replaceMock.mockClear();
     window.localStorage.clear();
     window.sessionStorage.clear();
@@ -55,11 +55,12 @@ describe('DomainMigrationImport', () => {
   });
 
   afterEach(() => {
-    jest.useRealTimers();
-    jest.restoreAllMocks();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it('imports hash payloads, clears the hash, and navigates after the success state', async () => {
+    vi.useFakeTimers();
     window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(['乔梦玉']));
     window.localStorage.setItem(VERSION_STORAGE_KEY, JSON.stringify('v49'));
     const code = expectOk(buildMigrationCode({
@@ -71,8 +72,11 @@ describe('DomainMigrationImport', () => {
     window.history.replaceState(null, '', `/migrate#import=${code}`);
 
     renderImporter();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
 
-    const successBanner = await screen.findByLabelText('迁移成功提示');
+    const successBanner = screen.getByLabelText('迁移成功提示');
     expect(successBanner).toHaveClass('c-domain-migration-banner');
     expect(successBanner).toHaveTextContent('已迁移 2 个收藏');
     expect(screen.getByLabelText('自动跳转倒计时')).toHaveTextContent('10 秒后进入');
@@ -85,20 +89,20 @@ describe('DomainMigrationImport', () => {
       data: expect.any(String),
     });
 
-    act(() => {
-      jest.advanceTimersByTime(1000);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
     });
 
     expect(screen.getByLabelText('自动跳转倒计时')).toHaveTextContent('9 秒后进入');
 
-    act(() => {
-      jest.advanceTimersByTime(200);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
     });
 
     expect(replaceMock).not.toHaveBeenCalled();
 
-    act(() => {
-      jest.advanceTimersByTime(8800);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8800);
     });
 
     expect(replaceMock).toHaveBeenCalledWith('/v52/characters/%E9%9F%A9%E7%AB%8B?portrait=female');
@@ -132,7 +136,7 @@ describe('DomainMigrationImport', () => {
   });
 
   it('supports manual paste import', async () => {
-    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    const user = userEvent.setup();
     const code = expectOk(buildMigrationCode({
       favorites: ['韩立'],
       returnTo: '/v52',
@@ -153,7 +157,7 @@ describe('DomainMigrationImport', () => {
   it('shows a persistence error and does not navigate when required writes fail', async () => {
     window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(['乔梦玉']));
     window.localStorage.setItem(VERSION_STORAGE_KEY, JSON.stringify('v49'));
-    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    const user = userEvent.setup();
     const code = expectOk(buildMigrationCode({
       favorites: ['韩立'],
       defaultVersion: 'v52',
@@ -163,7 +167,7 @@ describe('DomainMigrationImport', () => {
 
     renderImporter();
     await screen.findByRole('textbox', { name: '迁移码' });
-    jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('quota');
     });
 
@@ -178,7 +182,7 @@ describe('DomainMigrationImport', () => {
 
   it('does not fail when the best-effort import marker cannot be written', async () => {
     const originalSetItem = Storage.prototype.setItem;
-    jest.spyOn(Storage.prototype, 'setItem').mockImplementation(function setItem(this: Storage, key: string, value: string) {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function setItem(this: Storage, key: string, value: string) {
       if (key === MIGRATION_IMPORTED_STORAGE_KEY) {
         throw new Error('marker failed');
       }

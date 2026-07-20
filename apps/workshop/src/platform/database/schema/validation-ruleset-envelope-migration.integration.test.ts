@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { PGlite } from '@electric-sql/pglite';
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it } from 'vitest';
 
 import { createValidationRulesetDescriptor } from '@/modules/validation/server';
 import { createWorkshopPGliteTestDatabase } from '#test/pglite-database';

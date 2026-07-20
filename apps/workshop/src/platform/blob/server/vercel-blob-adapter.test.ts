@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, type MockedFunction, vi } from 'vitest';
 import {
   BlobNotFoundError,
   type GetBlobResult,
@@ -66,17 +66,17 @@ function successfulGet(): GetBlobResult {
 
 function operationMocks(): {
   operations: VercelBlobOperations;
-  get: jest.MockedFunction<VercelBlobOperations['get']>;
-  head: jest.MockedFunction<VercelBlobOperations['head']>;
-  put: jest.MockedFunction<VercelBlobOperations['put']>;
-  del: jest.MockedFunction<VercelBlobOperations['del']>;
-  handleUpload: jest.MockedFunction<VercelBlobOperations['handleUpload']>;
+  get: MockedFunction<VercelBlobOperations['get']>;
+  head: MockedFunction<VercelBlobOperations['head']>;
+  put: MockedFunction<VercelBlobOperations['put']>;
+  del: MockedFunction<VercelBlobOperations['del']>;
+  handleUpload: MockedFunction<VercelBlobOperations['handleUpload']>;
 } {
-  const get = jest.fn<VercelBlobOperations['get']>().mockImplementation(async () => successfulGet());
-  const head = jest.fn<VercelBlobOperations['head']>().mockResolvedValue(headResult);
-  const put = jest.fn<VercelBlobOperations['put']>().mockResolvedValue(writeResult);
-  const del = jest.fn<VercelBlobOperations['del']>().mockResolvedValue();
-  const handleUpload = jest.fn<VercelBlobOperations['handleUpload']>().mockResolvedValue({
+  const get = vi.fn<VercelBlobOperations['get']>().mockImplementation(async () => successfulGet());
+  const head = vi.fn<VercelBlobOperations['head']>().mockResolvedValue(headResult);
+  const put = vi.fn<VercelBlobOperations['put']>().mockResolvedValue(writeResult);
+  const del = vi.fn<VercelBlobOperations['del']>().mockResolvedValue();
+  const handleUpload = vi.fn<VercelBlobOperations['handleUpload']>().mockResolvedValue({
     type: 'blob.generate-client-token',
     clientToken: 'client-token',
   });
@@ -198,7 +198,7 @@ describe('Vercel Blob adapter', () => {
       boundary: 'provider',
     });
 
-    const cancel = jest.fn<(reason?: unknown) => Promise<void>>(async () => undefined);
+    const cancel = vi.fn<(reason?: unknown) => Promise<void>>(async () => undefined);
     mocks.get.mockImplementationOnce(async () => ({
       ...successfulGet(),
       stream: new ReadableStream<Uint8Array>({ cancel }),
@@ -245,7 +245,7 @@ describe('Vercel Blob adapter', () => {
   });
 
   it('aborts a stalled SDK operation at the fixed platform deadline', async () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     try {
       const mocks = operationMocks();
       let forwardedSignal: AbortSignal | undefined;
@@ -259,7 +259,7 @@ describe('Vercel Blob adapter', () => {
 
       const result = platform.privateStore.get(pathname);
       const rejection = expect(result).rejects.toBeInstanceOf(WorkshopBlobOperationTimeoutError);
-      await jest.advanceTimersByTimeAsync(WORKSHOP_BLOB_OPERATION_TIMEOUT_MS);
+      await vi.advanceTimersByTimeAsync(WORKSHOP_BLOB_OPERATION_TIMEOUT_MS);
 
       await rejection;
       expect(forwardedSignal).toMatchObject({
@@ -267,17 +267,17 @@ describe('Vercel Blob adapter', () => {
         reason: expect.any(WorkshopBlobOperationTimeoutError),
       });
       expect(WORKSHOP_BLOB_OPERATION_TIMEOUT_MS).toBeLessThan(2 * 60 * 1_000);
-      expect(jest.getTimerCount()).toBe(0);
+      expect(vi.getTimerCount()).toBe(0);
     } finally {
-      jest.useRealTimers();
+      vi.useRealTimers();
     }
   });
 
   it('does not extend the provider deadline across a slow response body', async () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     try {
       const mocks = operationMocks();
-      const cancel = jest.fn<(reason?: unknown) => Promise<void>>(async () => undefined);
+      const cancel = vi.fn<(reason?: unknown) => Promise<void>>(async () => undefined);
       let sourceController: ReadableStreamDefaultController<Uint8Array> | undefined;
       mocks.get.mockImplementationOnce(() => {
         const result = successfulGet();
@@ -306,7 +306,7 @@ describe('Vercel Blob adapter', () => {
         () => { secondSettled = true; },
         () => { secondSettled = true; },
       );
-      await jest.advanceTimersByTimeAsync(WORKSHOP_BLOB_OPERATION_TIMEOUT_MS + 1);
+      await vi.advanceTimersByTimeAsync(WORKSHOP_BLOB_OPERATION_TIMEOUT_MS + 1);
       expect(secondSettled).toBe(false);
 
       sourceController.enqueue(Uint8Array.from([2, 3]));
@@ -317,18 +317,18 @@ describe('Vercel Blob adapter', () => {
       });
       await expect(reader.read()).resolves.toEqual({ done: true, value: undefined });
       expect(cancel).not.toHaveBeenCalled();
-      expect(jest.getTimerCount()).toBe(0);
+      expect(vi.getTimerCount()).toBe(0);
     } finally {
-      jest.useRealTimers();
+      vi.useRealTimers();
     }
   });
 
   it('applies an independent server-side body deadline after headers arrive', async () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     try {
       const bodyTimeoutMs = 45_000;
       const mocks = operationMocks();
-      const cancel = jest.fn<(reason?: unknown) => Promise<void>>(async () => undefined);
+      const cancel = vi.fn<(reason?: unknown) => Promise<void>>(async () => undefined);
       mocks.get.mockImplementationOnce(async () => {
         const result = successfulGet();
         if (result.statusCode !== 200) throw new Error('Expected a readable Blob result');
@@ -343,22 +343,22 @@ describe('Vercel Blob adapter', () => {
 
       const read = blob.stream.getReader().read();
       const rejection = expect(read).rejects.toBeInstanceOf(WorkshopBlobBodyTimeoutError);
-      await jest.advanceTimersByTimeAsync(bodyTimeoutMs);
+      await vi.advanceTimersByTimeAsync(bodyTimeoutMs);
 
       await rejection;
       expect(cancel).toHaveBeenCalledWith(expect.objectContaining({
         code: 'WORKSHOP_BLOB_BODY_TIMEOUT',
         timeoutMs: bodyTimeoutMs,
       }));
-      expect(jest.getTimerCount()).toBe(0);
+      expect(vi.getTimerCount()).toBe(0);
     } finally {
-      jest.useRealTimers();
+      vi.useRealTimers();
     }
   });
 
   it('keeps forwarding caller cancellation after response headers arrive', async () => {
     const mocks = operationMocks();
-    const cancel = jest.fn<(reason?: unknown) => Promise<void>>(async () => undefined);
+    const cancel = vi.fn<(reason?: unknown) => Promise<void>>(async () => undefined);
     let providerSignal: AbortSignal | undefined;
     mocks.get.mockImplementationOnce((_pathname, options) => {
       providerSignal = options?.abortSignal;
@@ -433,7 +433,7 @@ describe('Vercel Blob adapter', () => {
       });
       return { type: 'blob.generate-client-token', clientToken: 'client-token' };
     });
-    const authorize = jest.fn<WorkshopClientUploadRequest['authorize']>(async () => ({
+    const authorize = vi.fn<WorkshopClientUploadRequest['authorize']>(async () => ({
       pathname,
       allowedContentTypes: ['image/jpeg', 'image/png', 'image/webp'],
       maximumSizeInBytes: 10 * 1024 * 1024,
@@ -472,7 +472,7 @@ describe('Vercel Blob adapter', () => {
       });
       return { type: 'blob.upload-completed', response: 'ok' };
     });
-    const completed = jest.fn<NonNullable<WorkshopClientUploadRequest['completed']>>(
+    const completed = vi.fn<NonNullable<WorkshopClientUploadRequest['completed']>>(
       async () => undefined,
     );
     const platform = createVercelBlobPlatform(config, mocks.operations);
@@ -522,10 +522,10 @@ describe('Vercel Blob adapter', () => {
     const signature = createHmac('sha256', privateToken)
       .update(JSON.stringify(providerOrderedBody))
       .digest('hex');
-    const completed = jest.fn<NonNullable<WorkshopClientUploadRequest['completed']>>(
+    const completed = vi.fn<NonNullable<WorkshopClientUploadRequest['completed']>>(
       async () => undefined,
     );
-    const authorize = jest.fn<WorkshopClientUploadRequest['authorize']>();
+    const authorize = vi.fn<WorkshopClientUploadRequest['authorize']>();
     const platform = createVercelBlobPlatform({
       environment: 'preview',
       publicToken: 'vercel_blob_rw_publicstore_publicsecret',
@@ -560,7 +560,7 @@ describe('Vercel Blob adapter', () => {
 
   it('rejects malformed vendor events before invoking the SDK or authorization', async () => {
     const mocks = operationMocks();
-    const authorize = jest.fn<WorkshopClientUploadRequest['authorize']>();
+    const authorize = vi.fn<WorkshopClientUploadRequest['authorize']>();
     const platform = createVercelBlobPlatform(config, mocks.operations);
 
     await expect(platform.privateStore.handleUpload({
@@ -604,7 +604,7 @@ describe('Vercel Blob adapter', () => {
   });
 
   it('bounds stalled direct-upload authorization callbacks', async () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     try {
       const mocks = operationMocks();
       mocks.handleUpload.mockImplementationOnce(async (options) => {
@@ -627,7 +627,7 @@ describe('Vercel Blob adapter', () => {
         completed: completedNoop,
       });
       const rejection = expect(result).rejects.toBeInstanceOf(WorkshopBlobOperationTimeoutError);
-      await jest.advanceTimersByTimeAsync(WORKSHOP_BLOB_OPERATION_TIMEOUT_MS);
+      await vi.advanceTimersByTimeAsync(WORKSHOP_BLOB_OPERATION_TIMEOUT_MS);
 
       await rejection;
       expect(callbackSignal).toMatchObject({
@@ -635,12 +635,12 @@ describe('Vercel Blob adapter', () => {
         reason: expect.any(WorkshopBlobOperationTimeoutError),
       });
     } finally {
-      jest.useRealTimers();
+      vi.useRealTimers();
     }
   });
 
   it('does not start a late provider completion callback after the deadline', async () => {
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     try {
       const mocks = operationMocks();
       mocks.handleUpload.mockImplementationOnce((options) => new Promise((resolve, reject) => {
@@ -654,7 +654,7 @@ describe('Vercel Blob adapter', () => {
           );
         }, WORKSHOP_BLOB_OPERATION_TIMEOUT_MS + 1);
       }));
-      const completed = jest.fn<NonNullable<WorkshopClientUploadRequest['completed']>>(
+      const completed = vi.fn<NonNullable<WorkshopClientUploadRequest['completed']>>(
         async () => undefined,
       );
       const platform = createVercelBlobPlatform(config, mocks.operations);
@@ -671,13 +671,13 @@ describe('Vercel Blob adapter', () => {
         completed,
       });
       const rejection = expect(result).rejects.toBeInstanceOf(WorkshopBlobOperationTimeoutError);
-      await jest.advanceTimersByTimeAsync(WORKSHOP_BLOB_OPERATION_TIMEOUT_MS);
+      await vi.advanceTimersByTimeAsync(WORKSHOP_BLOB_OPERATION_TIMEOUT_MS);
       await rejection;
-      await jest.advanceTimersByTimeAsync(1);
+      await vi.advanceTimersByTimeAsync(1);
 
       expect(completed).not.toHaveBeenCalled();
     } finally {
-      jest.useRealTimers();
+      vi.useRealTimers();
     }
   });
 

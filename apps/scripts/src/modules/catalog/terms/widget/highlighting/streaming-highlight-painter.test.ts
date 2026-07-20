@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from '@jest/globals';
+import { afterEach, describe, expect, it } from 'vitest';
 import { compileScanRules, DEFAULT_AUTO_INSTALL_SCAN_RULES } from './scan-rules';
 import { extractNormalizedTextSnapshot } from './normalized-text-snapshot';
 import { createStreamingHighlightPainter } from './streaming-highlight-painter';

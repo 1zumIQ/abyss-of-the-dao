@@ -1,3 +1,4 @@
+import { describe, expect, it, vi, type Mock } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
 import { ApplauseStore, type ApplauseClientEnvironment } from '../client/client-store';
@@ -34,11 +35,11 @@ function ToggleMount({ children }: { children: ReactNode }) {
   );
 }
 
-function weeklyFetchCount(fetchMock: jest.Mock): number {
+function weeklyFetchCount(fetchMock: Mock): number {
   return fetchMock.mock.calls.filter(([input]) => String(input).endsWith('/rankings/weekly')).length;
 }
 
-function fullRankingFetchCount(fetchMock: jest.Mock): number {
+function fullRankingFetchCount(fetchMock: Mock): number {
   return fetchMock.mock.calls.filter(([input]) => String(input).endsWith('/rankings')).length;
 }
 
@@ -100,7 +101,7 @@ function createEnvironment(
 ): ApplauseClientEnvironment {
   const responses = rankingResponses();
   return {
-    fetch: fetchImplementation ?? jest.fn(async (input) => {
+    fetch: fetchImplementation ?? vi.fn(async (input) => {
       const url = String(input);
       const payload = url.endsWith('/rankings/weekly') ? responses.weekly : responses.full;
       return new Response(JSON.stringify(payload), {
@@ -127,7 +128,7 @@ describe('ApplauseStatsPopover', () => {
     let mono = 0;
     const wallStart = Date.parse(TIMESTAMP);
     const responses = rankingResponses();
-    const fetchMock = jest.fn(async (input: RequestInfo | URL) => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       const payload = url.endsWith('/rankings/weekly')
         ? {
@@ -182,7 +183,7 @@ describe('ApplauseStatsPopover', () => {
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     const responses = rankingResponses();
     let resolveWeekly!: (response: Response) => void;
-    const env = createEnvironment(jest.fn(() => new Promise<Response>((resolve) => {
+    const env = createEnvironment(vi.fn(() => new Promise<Response>((resolve) => {
       resolveWeekly = resolve;
     })) as unknown as typeof fetch);
     render(
@@ -208,7 +209,7 @@ describe('ApplauseStatsPopover', () => {
 
   it('renders a failed weekly ranking as unavailable instead of unranked', async () => {
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
-    const env = createEnvironment(jest.fn(async () => {
+    const env = createEnvironment(vi.fn(async () => {
       throw new TypeError('network unavailable');
     }) as unknown as typeof fetch);
     render(
@@ -228,7 +229,7 @@ describe('ApplauseStatsPopover', () => {
 
   it('loads the weekly badge first, then lazily renders five ranked values on click', async () => {
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
-    const parentEscape = jest.fn();
+    const parentEscape = vi.fn();
     const env = createEnvironment();
     render(
       <ApplauseProvider store={authenticatedStore(env)} enableLifecycle={false}>
@@ -290,7 +291,7 @@ describe('ApplauseStatsPopover', () => {
   it('requests full rankings on every open without polling while the Popover stays open', async () => {
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     const env = createEnvironment();
-    const fetchMock = env.fetch as jest.Mock;
+    const fetchMock = env.fetch as Mock;
     render(
       <ApplauseProvider store={authenticatedStore(env)} enableLifecycle={false}>
         <CharacterFetchOwner characterId={character.characterId} />
@@ -342,7 +343,7 @@ describe('ApplauseStatsPopover', () => {
 
   it('lets another real action-band trigger take over in the same pointer action', async () => {
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
-    const shareAction = jest.fn();
+    const shareAction = vi.fn();
     render(
       <ApplauseProvider store={authenticatedStore(createEnvironment())} enableLifecycle={false}>
         <CharacterFetchOwner characterId={character.characterId} />
@@ -366,8 +367,8 @@ describe('ApplauseStatsPopover', () => {
 
   it('lets a card favorite take over in the same pointer action', async () => {
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
-    const favoritePointerDown = jest.fn();
-    const favoriteAction = jest.fn();
+    const favoritePointerDown = vi.fn();
+    const favoriteAction = vi.fn();
     render(
       <ApplauseProvider store={authenticatedStore(createEnvironment())} enableLifecycle={false}>
         <CharacterFetchOwner characterId={character.characterId} />
@@ -433,7 +434,7 @@ describe('ApplauseStatsPopover', () => {
   it('keeps a successful weekly row when the full ranking read fails', async () => {
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     const responses = rankingResponses();
-    const env = createEnvironment(jest.fn(async (input) => {
+    const env = createEnvironment(vi.fn(async (input) => {
       if (String(input).endsWith('/rankings/weekly')) {
         return new Response(JSON.stringify(responses.weekly), {
           status: 200,
