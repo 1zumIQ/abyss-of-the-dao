@@ -59,7 +59,7 @@ export default async function ExactReleasePage({ params }: ExactReleasePageProps
       release={release}
       publisher={workshopPackage.publisher}
       history={history}
-      isLatest={release.version === workshopPackage.latestRelease.version}
+      isLatest={release.version === workshopPackage.latestRelease?.version}
       readme={(
         <Suspense fallback={<p>正在加载版本说明…</p>}>
           <PublicReleaseReadmeSection packageId={packageId} version={version} />
