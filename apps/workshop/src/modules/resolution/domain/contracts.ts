@@ -10,11 +10,11 @@ import { z } from 'zod';
 
 import {
   blobIdSchema,
-  dlcPackageSchemaV1,
   entryIdSchema,
   labelSchema,
-  modPackageSchemaV1,
   normalizedTextSchema,
+  packageIdSchemaV1,
+  packageTypeSchemaV1,
   packageVersionSchema,
   semverRangeSchema,
   sha256Schema,
@@ -24,6 +24,8 @@ export const ResolverRequestSchemaVersion = 1 as const;
 export const TrustedCatalogSnapshotSchemaVersion = 1 as const;
 export const ResolverResponseSchemaVersion = 1 as const;
 export const ResolverVersion = 1 as const;
+
+export { packageIdSchemaV1, packageTypeSchemaV1 };
 
 const unique = <Value>(
   values: readonly Value[],
@@ -49,12 +51,7 @@ export const selectableCardComponentIdSchemaV1 = cardComponentIdSchemaV1.refine(
   { message: 'daoyuan.core cannot be selected explicitly' },
 );
 
-export const packageTypeSchemaV1 = z.enum(['dlc', 'mod']);
 export const cardManifestHashSchemaV1 = z.string().regex(/^sha256:[0-9a-f]{64}$/);
-export const packageIdSchemaV1 = z.union([
-  dlcPackageSchemaV1.shape.id,
-  modPackageSchemaV1.shape.id,
-]);
 export const resolutionNodeIdSchemaV1 = z.union([
   cardComponentIdSchemaV1,
   packageIdSchemaV1,
