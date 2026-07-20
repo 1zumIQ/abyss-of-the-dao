@@ -1,14 +1,18 @@
 # Workshop CardComponent 划分设计
 
-> 状态：V1 设计已确认
+> 状态：V1 组件语义已确认；本地预览边界已更新，尚未实施
 >
-> 日期：2026-07-17
+> 日期：2026-07-20
 >
 > 上位架构：[`workshop-content-platform.md`](./workshop-content-platform.md)
 >
+> 本地配置预览：[`workshop-local-configuration-preview.md`](./workshop-local-configuration-preview.md)
+>
+> 本地预览 ADR：[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
+>
 > 当前角色卡输入：[`source.json`](../../packages/catalog-data/data/catalog/versions/v52/source.json)
 
-本文专门定义 DaoYuan 角色卡内置内容如何划分为 `CardComponent`。V1 的分类、成员、身份、默认状态、开关、依赖链、版本识别和加载顺序均已确认；后续实现以本文决策记录为准。
+本文专门定义 DaoYuan 角色卡内置内容如何在构建期划分为 `CardComponent`，以及浏览器如何把真实本地条目匹配回这些稳定身份。V1 的分类、成员、身份、官方默认、开关、依赖链和加载顺序均已确认；运行期只允许匹配与降级，不得现场创造组件。完整本地快照、Registry Index 和统一差异视图以本地配置预览专项为准。
 
 ## 1. 目标
 
@@ -30,11 +34,11 @@
 - “不单独维护 SemVer”只表示组件不独立发版；解析时每个组件的有效版本等于当前 `daoyuan.core` 精确版本，所有依赖与冲突仍使用 SemVer 约束。
 - 如果某个内置功能未来可以独立下载和升级，它应成为 DLC，不再作为独立版本的 `CardComponent`。
 - 依赖图和冲突处理的用户开关粒度是完整 `CardComponent`，不能精确到某个条目。
-- 依赖图有效后，独立的条目配置页面允许预览和开关组件内的 Worldbook、Regex 与 Character 条目。
+- 依赖图有效后，统一差异视图允许预览并在内存临时方案中开关组件内的 Worldbook、Regex 与 Character 条目。
 - 条目级开关不参与依赖解析，也不能用来绕过组件级冲突。
-- CardComponent 总开关具有权威重置语义：关闭时全部成员条目关闭；开启时全部成员条目重置为目标 core `source.json` 的默认值。
+- CardComponent 总开关具有权威重置语义：在临时方案中关闭时全部成员条目关闭；重新开启时全部成员条目重置为目标 core `source.json` 的官方默认值。
 - 既有 SillyTavern 条目名称保持不变；Workshop 只建立稳定投影和版本 binding。
-- 用户初始条目状态来自目标版本的角色卡 `source.json`，不是 Workshop 管理员手工维护的第二套默认值。
+- V1 导入后的 `actual` 与初始 `proposed` 来自用户真实角色卡；目标版本 `source.json` 只提供构建期官方默认，用于对照、显式重置和新加入内容，不得在导入时覆盖用户现状。
 - `daoyuan.worldbook.core.mvu` 表示角色卡内置的 MVU 数据与更新协议 Worldbook 组件。
 - `daoyuan.worldbook.core` 表示未被人工划入专项组件的内置 Worldbook 兜底集合。
 - `daoyuan.regex.core` 表示未被人工划入其它 Regex 组件的内置基础 Regex 集合。
@@ -194,9 +198,9 @@ type WorkshopPackage = {
 
 `.dymod` 生成器把三种数组分别规范化为 `worldbooks/`、`characters/` 与 `regex/`。`WorldbookEntry` 与 `RegexEntry` 直接使用 DaoYuan `source.json` 当前采用的 SillyTavern 字段结构；`CharacterEntry` 是独立的编辑和发布结构，其 `worldbook` 字段就是完整 SillyTavern Worldbook 条目，不需要第二套正文转换模型。
 
-DLC/MOD 的 Workshop `entryId` 是唯一领域身份。Worldbook 数字 `id` 只在单个 release 内唯一，Regex UUID `id` 由 Workshop 生成并跨 release 稳定；两者都不参与依赖关系，Worldbook 数字 `id` 也不参与条目升级或配置迁移。
+DLC/MOD 的 Workshop `entryId` 是唯一领域身份。Worldbook 数字 `id` 只在单个 release 内唯一，Regex UUID `id` 由 Workshop 生成并跨 release 稳定；两者都不参与依赖关系，Worldbook 数字 `id` 也不参与 PackageRelease 版本变化时的稳定条目关联。
 
-DLC/MOD 的发布默认开关只从条目正文派生：Worldbook 与 Character 使用底层 `enabled`，Regex 使用 `!disabled`。PackageRelease/manifest 中的 `defaultEnabled` 是不可单独编辑的索引投影，构建时必须与正文一致。
+DLC/MOD 的发布默认开关只从条目正文派生：Worldbook 与 Character 使用底层 `enabled`，Regex 使用 `!disabled`。PackageRelease manifest/ReleaseDocument 中的 `defaultEnabled` 是不可单独编辑的派生投影，构建时必须与正文一致；它不进入全量 Registry Index。
 
 ### 6.8 Zod 验证与 lazy migration
 
@@ -212,13 +216,13 @@ DLC/MOD 的发布默认开关只从条目正文派生：Worldbook 与 Character 
 - 编码只输出当前规范版本；业务代码只接收迁移并验证后的当前类型。
 - 延续仓库已有 `@daoyuan/schema/versioned-envelope` 模式；若需要多步迁移，只扩展迁移链能力，不在 Workshop 另建平行 codec 体系。
 - lazy migration 不得改写不可变的已发布 `.dymod`；历史发布物只在读取时迁移到内存中的当前视图。
-- PostgreSQL 中的可变草稿和用户配置在读取旧 schema 时只迁移到内存；下一次成功写操作才在同一事务中持久化当前 schema，GET 请求不得自动回写。
+- PostgreSQL 中的可变草稿在读取旧 schema 时只迁移到内存；下一次成功写操作才在同一事务中持久化当前 schema，GET 请求不得自动回写。V1 `LocalSnapshot` 与临时方案不进入 PostgreSQL 或浏览器持久存储，因此不存在用户配置 lazy migration。
 
 ### 6.9 `daoyuan.core` 内容边界
 
 `daoyuan.core` 代表目标版本中 Worldbook 与 Regex 之外的基础角色卡本体，包括角色卡元数据、description、system prompt、first message 等源字段。它仍使用统一 `CardComponent` 模型，但不要求为了填满条目数组而复制这些基础字段。
 
-Workshop 只为 `daoyuan.core` 记录目标 core 版本、源角色卡定位和规范源内容哈希，用于兼容门禁与构建验证。第一阶段不提供基础角色卡字段的复制、编辑或覆盖功能。
+官方 `CardManifest` 只为 `daoyuan.core` 记录目标 core 版本、源角色卡定位和规范源内容哈希，用于兼容门禁与构建验证。V1 浏览器可以从本地快照只读预览基础角色卡字段，但不得把它们复制到服务端、编辑模型或临时方案写集。
 
 ### 6.10 `daoyuan.桃花灼灼`
 
@@ -266,12 +270,13 @@ daoyuan.聚宝乾坤
 1. 组件的基本划分原则与成员关系。
 2. `daoyuan.core` 与其它内置组件之间的条目划分边界。
 3. 组件分类和稳定 ID 语法。
-4. 组件级默认状态如何严格从 `source.json` 推导。
+4. 组件级官方默认如何严格从 `source.json` 推导，并与本地 `actual` 分离。
 5. 组件与条目两层开关的合成语义。
-6. 从 `data.name` 正则提取候选 core 版本，以及各版本 `CardManifest` 的独立解析边界。
+6. 通过名称精确匹配与 SourceBinding 覆盖证据识别 `CardManifest`，以及各版本的独立解析边界。
 7. 内置组件之间以及与 DLC/MOD 的依赖、冲突声明方式。
 8. 组件和条目的加载顺序。
 9. `CardManifest` 精确 Schema、构建校验与管理员评审流程。
+10. 现场只执行真实内容匹配与逐项降级，不动态推断组件语义。
 
 ## 8. 决策记录
 
@@ -315,27 +320,27 @@ daoyuan.聚宝乾坤
 
 - 状态：已确认
 - 条目摘要：组件按成员条目的有效开关汇总为 `enabled`、`mixed` 或 `disabled`；分别表示全部启用、部分启用和全部禁用。
-- 示例：`daoyuan.worldbook.core.mvu` 在 v52 中有 3 个源启用条目和 2 个源禁用条目，因此摘要为 `mixed`。
-- 构图：依赖图不存在 `inactive` 节点。解析器读取用户配置中的组件总开关，只把 `daoyuan.core`、总开关为开的组件及其依赖闭包加入图；总开关为关的组件直接缺席。
-- 存储：无需额外持久化所谓“组件集合”；它只是对配置中总开关为开的组件 ID 的临时筛选结果。
+- 示例：官方 v52 默认中，`daoyuan.worldbook.core.mvu` 有 3 个源启用条目和 2 个源禁用条目，因此默认摘要为 `mixed`；用户真实快照的摘要必须按匹配后的实际开关另行计算。
+- 构图：依赖图不存在 `inactive` 节点。浏览器本地 resolver 读取当前 `proposed` 的组件总开关，只把 `daoyuan.core`、总开关为开的组件及其依赖闭包加入图；总开关为关的组件直接缺席。
+- 初始总开关：导入后，可靠匹配成员的实际摘要为 `enabled` 或 `mixed` 时组件开启，为 `disabled` 时组件关闭；`daoyuan.core` 无条件开启。目标定位不唯一时，该组件保持原始内容并降级为不可调整，而不是猜测开关。
+- 存储：组件集合只存在于当前页面内存中的临时筛选结果，不进入服务端或浏览器持久存储。
 - 冲突：总开关为开且摘要为 `mixed` 的组件正常参与依赖与冲突解析，不能因部分条目关闭而绕过组件级关系。
-- 默认总开关：新建用户配置时，条目摘要为 `enabled` 或 `mixed` 的组件默认开启；摘要为 `disabled` 的组件默认关闭；`daoyuan.core` 无条件开启。
-- 示例：v52 的 `daoyuan.worldbook.core.mvu` 摘要为 `mixed`，因此组件总开关默认开启。
+- 官方重置：用户显式恢复官方默认时，默认摘要为 `enabled` 或 `mixed` 的组件开启，为 `disabled` 时关闭；`daoyuan.core` 始终开启。
 
 ### D7：条目开关不改变组件总开关
 
 - 状态：已确认
-- 决策：用户在条目配置页关闭组件内全部条目后，组件总开关保持原值，组件不会因此自动退出依赖图。
+- 决策：用户在统一差异视图中关闭组件内全部条目后，组件总开关保持原值，组件不会因此自动退出拟议依赖图。
 - 展示：组件总开关可以为开，同时条目摘要为 `disabled`；这表示组件仍参与依赖解析，但当前没有成员条目生效。
 - 边界：只有组件总开关可以让组件进入或退出依赖图；条目开关不得隐式改写依赖或冲突结果。
 
 ### D8：组件总开关重置成员条目
 
 - 状态：已确认
-- 关闭：关闭 CardComponent 总开关时，所有 Worldbook、Character 和 Regex 成员条目都设为关闭；配置中不保留一套仍显示为开启的隐藏条目偏好。
-- 开启：开启 CardComponent 总开关时，所有成员条目按目标 core `source.json` 重新初始化默认状态；不恢复关闭前的逐条用户配置，也不简单地全部开启。
-- 后续配置：总开关开启后，用户仍可在条目配置页逐项修改；这些修改持续到下一次切换组件总开关。Workshop 不在不同 core 版本之间迁移这份配置。
-- 原子性：总开关、成员条目状态和由此产生的新配置必须在一次配置变更中原子提交，不能暴露“组件已关闭但条目仍开启”的中间状态。
+- 关闭：关闭 CardComponent 总开关时，`proposed` 中所有 Worldbook、Character 和 Regex 成员条目都设为关闭；不保留一套仍显示为开启的隐藏条目偏好。
+- 开启：重新开启 CardComponent 总开关时，所有成员条目按精确 `CardManifest` 中从目标 core `source.json` 派生的官方默认重新初始化；不恢复关闭前的逐条调整，也不简单地全部开启。
+- 后续调整：总开关开启后，用户仍可在统一差异视图中逐项修改；这些变化只持续到下一次切换总开关或页面销毁。Workshop 不在不同 core 版本之间迁移临时方案。
+- 原子性：总开关、成员条目状态和本地依赖结果必须在一次内存状态变更中共同更新，不能渲染“组件已关闭但条目仍开启”的中间方案。
 - 依赖启用：组件因依赖闭包而被开启时使用同一初始化规则，不存在绕过 source 默认值的第二条路径。
 
 ### D9：剩余 Regex 统一归入 `daoyuan.regex.core`
@@ -367,16 +372,17 @@ daoyuan.聚宝乾坤
 
 - 状态：已确认
 - 结构：使用具体可组合的条目与容器 schema，不使用通用 owner、任意键 facet 或无法可靠收窄的万能对象。
-- 版本：持久化 envelope 使用 `schemaVersion` 判别历史 schema；迁移后的数据必须再次通过当前 Zod schema。
+- 版本：持久化或跨进程 Envelope 使用 `schemaVersion` 判别历史 schema；迁移后的数据必须再次通过当前 Zod schema。
 - 兼容：未知未来版本失败；编码只产生当前版本。
-- 迁移：读取旧数据时 lazy 迁移为内存中的当前类型。不可变 release 和 `.dymod` 永不原地重写；可变 PostgreSQL 草稿与用户配置只在下一次成功写操作中事务性保存为当前 schema，GET 不回写。
+- 迁移：读取旧数据时 lazy 迁移为内存中的当前类型。不可变 release、Registry Index 和 `.dymod` 永不原地重写；可变 PostgreSQL 草稿只在下一次成功写操作中事务性保存为当前 schema，GET 不回写。
+- 本地输入：V1 第三方角色卡 JSON 从 `unknown` 本地解码为有界投影，不要求携带 Workshop Envelope；未来 V2 `LocalSnapshotProvider` 消息使用独立的版本化 Envelope。原始快照和临时方案不因迁移写入持久介质。
 
 ### D13：`daoyuan.core` 代表基础角色卡本体
 
 - 状态：已确认
 - 内容：`daoyuan.core` 代表 Worldbook、Regex 之外的基础角色卡字段，并作为目标 core 版本与依赖图根节点。
-- 存储：Workshop 记录版本、源定位和规范内容哈希，不复制基础角色卡正文到独立可编辑模型。
-- 编辑：第一阶段不允许 Workshop 编辑或覆盖 description、system prompt、first message 等基础角色卡字段。
+- 存储：官方 `CardManifest` 记录版本、源定位和规范内容哈希；用户实际基础正文只留在当前浏览器内存，不复制到服务端或独立可编辑模型。
+- 编辑：V1 允许本地只读预览，但不允许编辑或覆盖 description、system prompt、first message 等基础角色卡字段。
 - 组件关系：`daoyuan.worldbook.core` 与 `daoyuan.regex.core` 是独立的可关闭组件，不属于 `daoyuan.core` 的内部子对象。
 
 ### D14：功能扩展使用官方 CardComponent 名称
@@ -415,36 +421,34 @@ daoyuan.聚宝乾坤
 - 依赖：硬依赖 `"daoyuan.worldbook.core": ">=5.0.0 <6.0.0"`，并由基础 Worldbook 继续连接到 `daoyuan.core`。
 - 排除：与万宝楼、黑金阁无明确归属关系的同期新增角色不进入本组件。
 
-### D18：Resolver 绑定用户已安装角色卡的精确版本
+### D18：本地快照绑定精确 CardManifest
 
 - 状态：已确认
-- 输入：角色卡来自用户在 SillyTavern 中的安装；Workshop 解析其精确 `daoyuan.core` 版本，并以此选择唯一对应的 `CardManifest`。
-- 解析：resolver 根据该精确 core 版本选择兼容的 DLC/MOD release，并判断 CardComponent 的存在性与继承版本。
+- V1 输入：用户在 Workshop 页面明确选择一份完整角色卡 JSON；浏览器本地解析、验证和匹配，不向服务端传输角色卡字段或派生状态。
+- V2 输入：未来 SillyTavern 插件通过同一语义的版本化 `LocalSnapshotProvider` 提供主世界书、插件受控额外世界书和实际生效 Regex；这不改变组件身份或 Manifest 语义。
+- 解析：只有识别并由用户确认唯一精确 `CardManifest` 后，本地 resolver 才能用该 core 版本选择兼容 DLC/MOD release，并判断 CardComponent 的存在性与继承版本。
 - 非目标：Workshop 不安装或升级角色卡，也不存在“把单个 CardComponent 从 5.1 升到 5.2”的操作。
-- 隔离：安装 5.1 就使用完整的 5.1 组件清单和配置；安装 5.2 就使用完整的 5.2 组件清单和配置。两者不是同一配置上的增量迁移。
-- 成员变化：百铃只出现在 5.2 的 `daoyuan.聚宝乾坤` 中；5.1 resolver 不会看到该成员，也不需要迁移它。
-- V1 交付边界：第一阶段实现角色卡版本解析器、验证规则和 resolver 输入契约，但不实现从 SillyTavern 本地安装向 Workshop 传输角色卡数据的客户端集成。
-- 能力声明：在真实客户端集成出现前，Workshop 不得声称能够自动读取用户本地角色卡或 SillyTavern 配置；测试和服务端解析使用显式提供的受控输入。
-- 后续集成：未来客户端只读取并提交已安装角色卡的 `data.name`；不向 Workshop 服务端上传完整角色卡 JSON。服务端从名称中正则提取版本号得到候选 `coreVersion`，不接受客户端直接声明的版本号。
+- 隔离：5.1 和 5.2 使用各自完整的 Manifest、本地匹配上下文和临时方案，不是同一持久配置上的增量迁移。
+- 成员变化：百铃只出现在 5.2 的 `daoyuan.聚宝乾坤` 中；5.1 匹配和 resolver 不会看到该成员，也不需要迁移它。
+- 能力声明：V1 只能验证所选角色卡文件可见的作用域，额外世界书、全局 Regex 和预设 Regex 必须标记为 `unverified`；只有未来 V2 完整快照才能给出完整兼容结论。
 
-### D19：角色卡版本从 `data.name` 正则提取
+### D19：CardManifest 使用分层证据识别
 
 - 状态：已确认
-- 永久边界：现有和未来 DaoYuan 角色卡都保持上游原始 JSON 形态；Workshop 不要求、也不规划向角色卡增加 `coreVersion`、`cardId`、Workshop metadata 或其它辅助字段。
-- 唯一输入：版本识别只使用角色卡 `data.name`，不计算完整 JSON 哈希，也不检查正文、Worldbook、Regex、条目开关或数组顺序。
-- 修改容忍：用户修改角色卡中除 `data.name` 外的任何内容，都不影响版本识别；Workshop 不尝试用内容差异推断另一个版本。
-- 提取规则：`data.name` 必须先出现“道渊”，再从其后的文本中提取首个版本号；允许现有名称中的书名号、可选 `v` 和“版本”等展示字符。
-- 版本语法：只接受 `x.y` 或 `x.y.z` 数字版本；`x.y` 规范化为 `x.y.0`。不接受 prerelease 或 build metadata。
-- 受支持门禁：正则只能产生候选版本。候选版本必须精确命中已发布的 `CardManifest.coreVersion`，不能因为名称中出现任意版本号就动态生成或回退清单。
-- 失败：名称不含“道渊”、其后没有合法版本号，或候选版本没有对应 `CardManifest` 时，返回“不支持或无法识别的角色卡”。
-- 维护：未来每个受支持角色卡版本通过新增 `CardManifest`、SourceBinding 和解析测试接入；只要名称继续包含“道渊”和版本号，就不需要增加名称别名或修改其它上游字段。
+- 上游边界：现有和未来 DaoYuan 角色卡保持原始 SillyTavern JSON 形态；Workshop 不要求向角色卡增加 `coreVersion`、`cardId`、Workshop metadata 或其它辅助字段。
+- 精确路径：浏览器先用 `data.name` 对 Registry Index 中 CardManifest 登记的正式名称和别名做精确匹配，命中时标记为 `exact`。
+- 推断路径：名称被修改或无法精确命中时，只能比较候选 Manifest 的稳定 `SourceBinding` 覆盖率和版本特征组件；仅有唯一候选达到已测试阈值时才标记为 `inferred`，并要求用户明确确认。
+- 禁止猜测：内容相似度、单个名称、数组位置或孤立内容哈希不能自动生成组件、版本或身份；它们最多提供候选提示。
+- 受支持门禁：所有候选必须来自固定 Registry Index 中已发布的 `CardManifest`；不得从任意名称中的版本号动态生成或回退清单。
+- 失败与降级：候选并列或证据不足时为 `ambiguous`，没有候选时为 `unmatched`。页面仍可提供通用只读预览和诊断，但必须停用官方默认比较、PackageRelease 兼容求解和未来应用能力。
+- 维护：未来每个受支持角色卡版本通过新增构建期 `CardManifest`、正式名称/别名、SourceBinding 和识别测试接入；运行期不维护隐藏别名或动态规则。
 
 ### D20：所有非根解析节点必须连接到 `daoyuan.core`
 
 - 状态：已确认
-- 根链约束：除 `daoyuan.core` 外，每个 `CardComponent`、DLC 和 MOD 都必须通过一个或多个硬依赖最终连接到当前用户角色卡对应的 `daoyuan.core`；`CardManifest` 构建、PackageRelease 发布校验和 resolver 都必须拒绝孤立节点。
+- 根链约束：除 `daoyuan.core` 外，每个 `CardComponent`、DLC 和 MOD 都必须通过一个或多个硬依赖最终连接到本地快照匹配并确认的 `daoyuan.core`；`CardManifest` 构建、PackageRelease 发布校验和浏览器本地 resolver 都必须拒绝孤立节点。
 - 直接与间接：节点不必直接声明 core dependency。依赖另一个能够到达 core 的组件或包，也满足根链约束。
-- 发布门禁：新的 PackageRelease 必须至少能在当前支持的一个精确 core 版本上完成全依赖求解；用户启用或升级时再针对其实际精确 core 版本求解。
+- 发布门禁：新的 PackageRelease 必须至少能在当前支持的一个精确 core 版本上完成全依赖求解；用户在临时方案中启用或切换 release 时，再针对本地快照确认的实际精确 core 版本求解。
 - 版本约束：根链上的每条依赖仍使用 SemVer 范围，并以各组件继承的当前 core 精确版本进行匹配。
 - 基础 Worldbook：`daoyuan.worldbook.core` 依赖 `"daoyuan.core": ">=4.9.0 <6.0.0"`。
 - 基础 Regex：`daoyuan.regex.core` 依赖 `"daoyuan.core": ">=4.9.0 <6.0.0"`。
@@ -479,7 +483,7 @@ daoyuan.core
 - ID 结构：`entryId` 表达 DaoYuan 命名空间、条目类型和人工维护的稳定键，不编码所属 CardComponent 或 core 版本。
 - 组件引用：每个版本的 `CardManifest` 只通过 `entryId` 声明成员归属；把条目从兜底组件人工拆入专项组件时，`entryId` 保持不变。
 - 源定位：Worldbook 数字 ID、原始 comment，Regex UUID、scriptName 和内容哈希都属于该 core 版本的 `SourceBinding`，不替代 `entryId`。
-- 配置边界：稳定 `entryId` 用于官方映射、资源关联和当前版本配置引用；它不改变“不同 core 版本配置相互独立、不做用户配置迁移”的既定规则。
+- 临时方案边界：稳定 `entryId` 用于官方映射、资源关联和当前 Manifest 内的 `actual -> proposed` 引用；它不授权把不同 core 版本的临时方案互相迁移。
 
 ### D23：V1 CharacterEntry 只增加肖像能力
 
@@ -509,20 +513,22 @@ type BlobRef = string; // manifest 中的 sha256:<64位小写十六进制>
 ### D24：SourceBinding 容忍正文修改但拒绝模糊定位
 
 - 状态：已确认
-- Worldbook：运行时必须同时匹配该版本 binding 中的源数字 `id` 与原始 `comment`；两者任一不符都不能认作同一内置条目。
-- Regex：运行时以该版本 binding 中的 UUID `id` 定位，并校验原始 `scriptName`。
-- 内容修改：正文、当前开关、注入深度和其它非定位字段不参与身份匹配；用户修改这些内容后仍可管理同一条目。
-- 内容哈希：`contentHash` 只用于官方 `source.json`、`CardManifest` 和 binding 的构建期漂移校验，不作为用户运行时匹配条件。
-- 失败处理：定位字段不匹配时返回结构化“无法安全映射”问题并停止控制该条目；不得按相似名称、内容哈希近似或数组位置回退匹配。
+- Worldbook：在已确定 Manifest 内，以该版本 binding 的源数字 `id` 与原始 `comment` 共同定位；两者一致且唯一时才建立稳定候选。
+- Regex：在已确定 Manifest 内，以该版本 binding 的 UUID `id` 定位，并校验原始 `scriptName`；结果必须唯一。
+- 内容修改：定位唯一后，正文、当前开关、注入深度和其它非定位字段变化不会丢失稳定身份；该条目标记为 `modified` 并继续保留真实内容。
+- 内容哈希：`contentHash` 既用于官方 `source.json`、`CardManifest` 与 binding 的构建期漂移校验，也用于运行期把已定位条目区分为 `exact` 或 `modified`；哈希不单独承担定位身份。
+- 失败处理：多个候选或定位证据矛盾时为 `ambiguous`，没有可靠候选时为 `unmatched`。相关条目原样保留并停止自动控制，不能按相似名称、近似正文或数组位置自动回退。
+- 候选提示：名称或正文相似度只能向用户展示人工确认候选；未经确认不能转换为官方身份。
 
-### D25：内置条目配置只拥有开关
+### D25：内置条目临时调整只拥有开关
 
 - 状态：已确认
-- 持久化：用户配置对每个内置条目只保存稳定 `entryId` 和归一化 `enabled`，不保存原始条目的完整副本。
-- Worldbook 写入边界：未来实际应用配置时只允许修改匹配条目的 `enabled`。
-- Regex 写入边界：未来实际应用配置时只允许修改匹配条目的 `disabled = !enabled`。
-- 禁止覆盖：Workshop 不写入既有条目的原始名称、正文、注入深度、位置、触发词、排序或其它设置；用户在角色卡中的修改必须保留。
-- 预览：接入真实 SillyTavern 客户端后，条目预览优先读取用户实际条目；官方 `source.json` 只提供默认值和官方参考视图，不覆盖用户内容。
+- V1 内存投影：`proposed` 对每个可靠匹配的内置条目只引用稳定 `entryId` 和归一化 `enabled`；真实完整条目仍只存在于只读 `LocalSnapshot`，不会复制进持久配置。
+- V1 非目标：第一版不把调整应用回角色卡，也没有服务端或浏览器持久化 writer。
+- V2 Worldbook 边界：未来插件只允许切换安全匹配的主世界书条目 `enabled`；不得新增、改写或删除主世界书条目。
+- V2 Regex 边界：插件只安装和管理自己拥有的角色级 MOD Regex；角色中其它既有 Regex、全局 Regex 和预设 Regex 只参与预览与冲突检查，不得被插件修改或删除。
+- 禁止覆盖：任何阶段都不得写入既有条目的原始名称、正文、注入深度、位置、触发词、排序或其它非受控设置；用户修改必须保留。
+- 预览：条目正文优先读取用户实际快照；官方 `source.json` 只提供默认值和官方参考视图，不覆盖用户内容。
 
 ```ts
 type BuiltinEntryConfig = {
@@ -531,15 +537,15 @@ type BuiltinEntryConfig = {
 };
 ```
 
-### D26：默认值存 CardManifest，当前值存用户配置
+### D26：默认值存 CardManifest，当前值来自 LocalSnapshot
 
 - 状态：已确认
 - 官方默认：每个版本的不可变 `CardManifest` 为每个内置条目保存从对应 `source.json` 推导的 `defaultEnabled`。
-- 用户现状：用户配置完整保存该 core 版本下每个组件总开关和每个成员条目的当前 `enabled`，不采用只记录差异的稀疏覆盖。
-- 来源锁定：用户配置引用精确 `coreVersion` 与 `cardManifestHash`，确保默认值、成员关系和 SourceBinding 来自同一份不可变清单。
-- 使用时机：`defaultEnabled` 只用于新建配置、首次出现成员和重新开启组件时的权威重置；正常读取用户配置不能重新套用默认值。
-- 展示：UI 从 CardManifest 读取默认状态、从用户配置读取当前状态，因此可以展示差异并提供明确重置能力。
-- 不重复：不把 `defaultEnabled` 复制进每一份用户配置；清单哈希保证其引用的默认来源不会静默漂移。
+- 用户现状：`actual` 从本地快照中可靠匹配的真实条目读取；`proposed` 初始与 `actual` 一致，只在当前页面内存中记录调整。
+- 来源锁定：当前预览固定精确 `coreVersion + cardManifestHash + trustDomain + RegistrySnapshot generation + indexSha256`，确保默认值、成员关系、SourceBinding 和 package 候选来自同一组不可变事实。
+- 使用时机：`defaultEnabled` 只用于对照、显式恢复组件默认和首次加入内容；正常导入本地快照不能重新套用默认值。
+- 展示：统一差异视图同时读取 `actual`、`default` 与 `proposed`，但每个条目只显示一个行内变化上下文，不创建左右双面板。
+- 不重复：临时方案不复制 `defaultEnabled` 或原始条目正文；页面关闭后整个方案丢失。
 
 ```ts
 type ManagedEntryDefinition = {
@@ -558,54 +564,59 @@ type BuiltinEntryConfig = {
 
 - 状态：已确认
 - 对称语义：DLC/MOD 包总开关与 CardComponent 总开关采用相同的退出图、关闭全部成员和重新开启重置行为。
-- 关闭：包退出依赖图，包内全部条目的当前有效状态在同一次配置变更中设为关闭。
-- 开启：包内全部条目按当前不可变 `PackageRelease.defaultEnabled` 重置，不恢复关闭前的逐条用户配置。
-- 后续配置：包重新进入有效图后，用户可以再次逐条调整；条目开关不影响包节点是否存在。
-- 版本边界：PackageRelease 升级是独立的配置迁移事件，不复用总开关的重置逻辑。
+- 关闭：包退出拟议依赖图，包内全部条目的 `proposed` 状态在同一次内存变更中设为关闭。
+- 明确删除：用户删除 package 会形成当前会话 hard exclusion；resolver 不得为了满足其它依赖把它偷偷重新加入，也不得自动级联删除依赖者。
+- 开启：包内全部条目按当前精确 PackageRelease 的已验证 ReleaseDocument `defaultEnabled` 重置，不恢复关闭前的逐条临时调整。
+- 后续调整：包重新进入有效图后，用户可以再次逐条调整；条目开关不影响包节点是否存在。
+- 版本边界：PackageRelease 版本变化是独立的内存方案变换，不复用总开关的重置逻辑。
 
-### D28：PackageRelease 升级按稳定 entryId 原子迁移
+### D28：PackageRelease 版本变化按稳定 entryId 生成拟议差异
 
 - 状态：已确认
-- 保留：新旧 release 都存在同一 `entryId` 时，保留用户当前开关；名称、内容或归档路径变化不自动产生新身份。
-- 新增：只在新 release 出现的条目使用该 release 声明的 `defaultEnabled`。
-- 删除：只在旧 release 存在的条目从新配置移除。
+- 保留：新旧 release 都存在同一 `entryId` 时，保留当前 `proposed` 开关；名称、内容或归档路径变化不自动产生新身份。
+- 新增：只在新 release 出现的条目使用该精确 ReleaseDocument 声明并与发布物交叉验证的 `defaultEnabled`。
+- 删除：只在旧 release 存在的条目从拟议闭包移除，并在统一差异视图中明确显示。
 - 替换：语义上完全替换旧条目的内容必须使用新 `entryId`，不得继承旧条目开关。
-- 原子升级：resolver 先完成依赖、冲突和循环检查，再原子保存 release 选择与迁移后的条目配置；失败时保留旧 release 和旧有效配置。
+- V1 原子性：本地 resolver 先完成依赖、冲突和循环检查，再一次性替换成功求解的 release 选择与拟议条目状态。无解时保留用户刚提交的拟议意图和结构化错误，不能回滚删除意图或把上一份有效 closure 冒充当前结果；上一份 closure 只能作为差异/重试参考。V1 不保存或应用结果。
+- V2 应用：未来插件应用必须针对生成预览的同一次快照重新校验并受控写入；发现快照漂移就中止，不能部分应用。
 
-### D29：首次启用选最高兼容版本，已有配置不自动升级
-
-- 状态：已确认
-- 首次选择：用户首次启用 DLC/MOD 时，resolver 选择全部依赖约束都满足且已正式发布的最高版本，并验证完整依赖路径最终到达当前角色卡的 `daoyuan.core` 根节点。
-- 精确锁定：用户配置保存每个已选 PackageRelease 的精确版本和 artifact hash。
-- 禁止漂移：发布新版本不会静默改变已有用户配置，也不会自动触发条目迁移。
-- 显式升级：只有用户明确执行升级时才重新求解候选图，并使用 D28 的原子迁移规则。
-- 删除边界：管理员已软删除的 MOD/DLC 不得进入新的解析结果；V1 不定义 SillyTavern、本地安装或客户端既有状态的后续处理。
-
-### D30：管理员删除是 package 级可恢复软删除
+### D29：首次启用选最高兼容版本，会话内精确固定
 
 - 状态：已确认
-- 单一状态：V1 只在 package 上保存 `deletedAt` 与 `deletedBy`，不增加 withdrawn、yanked、quarantined、release 级下架或永久删除状态。
-- 用户可见性：软删除后，package 从公开页面、搜索、作者主页和新的 resolver 候选中消失。
+- 首次选择：用户首次启用 DLC/MOD 时，浏览器本地 resolver 在固定 Registry Index 上选择全部依赖约束都满足、package 与 release 均为 `available` 的最高正式版本，并验证完整依赖路径最终到达当前角色卡的 `daoyuan.core` 根节点。
+- 精确锁定：当前内存闭包记录每个已选 PackageRelease 的精确版本、artifact hash 和 ReleaseDocument hash；用户可在会话中显式选择其它精确不可变版本。
+- 禁止漂移：会话固定索引后，后来发布的新版本不会进入候选，也不会静默改变选择。显式版本选择不得被求解器替换为其它版本。
+- 已安装偏好：V1 通过严格名称协议识别出的当前 exact version 先作为 `actual` 固定检查；用户触发添加、删除、升级或“修复依赖”后，它才成为优先保留但可改变的 installed preference。只有用户显式选择 exact version 才是 hard pin。
+- 传递依赖：自动引入的依赖选择满足全部约束的最高兼容版本；完整组合不可行时按 D32 确定性回溯并解释降级原因。
+- availability 边界：只有 `available` package 下的 `available` Release 进入候选；`withdrawn` package tombstone 与 `yanked` Release 只诊断历史安装，不得进入新的有效解析结果。
+
+### D30：Package withdrawal 与 PackageRelease yank 分层
+
+- 状态：已确认
+- Package 状态：package 上的 `deletedAt` 与 `deletedBy` 投影为 `available | withdrawn`。withdrawn 后整个 package 从公开页面、搜索、作者主页和可用候选中消失；Index 只保留无 locator、不可选择的最小 solver tombstone。
+- Release 状态：精确 PackageRelease 另有 `available | yanked` 候选状态。yanked Release 保留版本历史、精确详情、求解事实、artifact identity 与只读 ReleaseDocument locator，但移除公开 artifact 安装 locator、停止既有受控下载入口的安装跳转并退出候选。
+- 历史安装：本地识别出的 withdrawn package 或 yanked Release 继续参与历史依赖与冲突诊断；前者必须移除/替换或等待 package 恢复，后者可以升级或降级到同 package 的其它 available Release。
 - 数据保留：package、草稿、提交、审核、release、artifact、Blob 和引用全部保留，不进入级联清理。
-- 管理能力：管理员后台仍可查看并恢复；恢复清空删除标记。删除与恢复写入最小审计记录。
-- 客户端边界：V1 不定义 SillyTavern、本地安装或客户端既有状态如何响应服务端软删除。
+- 管理能力：管理员后台可以 withdraw/restore package 或 yank/restore 精确 Release；每次变化写入最小审计并生成新 RegistrySnapshot generation，不重写不可变 artifact。
 
 ### D31：软删除 package 的公开下载返回 404
 
 - 状态：已确认
-- 公开入口：公开页面、API、resolver 和 `.dymod` 下载端点都把软删除 package 当作不存在并返回 `404`。
-- 管理入口：底层 artifact 保留，管理员授权视图可以访问；恢复 package 后公开下载重新开放。
-- Blob 边界：已经公开的内容寻址图片 Blob URL 继续可访问，因为可能被其它 package 共享且无法撤回客户端缓存；Workshop 不再主动展示软删除 package 的 Blob 链接。
+- 公开入口：公开页面、package API 和既有 `.dymod` 下载端点都把 withdrawn package 当作不存在并返回 `404`；V1 不存在接收用户状态的公开 resolver API。
+- 管理入口：底层 artifact 保留，管理员授权视图可以访问；恢复 package 后，只重新开放 available releases 的公开安装 locator，既有 yanked Releases 仍不可发现。
+- 对象边界：Index 不再发现 ReleaseDocument/artifact locator，但已知不可变 URL、内容寻址图片或客户端 cache 仍可能访问；withdrawal 不是物理删除或访问控制，Workshop 不再主动展示这些链接。
 
 ### D32：SemVer 求解与最终依赖图职责分离
 
 - 状态：已确认
 - SemVer：使用 `semver` 解析范围、判断候选是否满足约束并比较版本。
 - 图实现：使用 `@dagrejs/graphlib` 构建最终已选版本图、查找完整循环并执行拓扑排序；V1 不使用 `dependency-graph`。
-- Resolver：Workshop 自己实现约束收集、确定性候选排序、回溯搜索和最终验证；最高版本组合不可行但较低版本可行时必须自动回溯，graphlib 不承担版本求解。
-- 确定性求解：候选版本按 SemVer 降序、待决 package 按完整 ID 升序探索，选择第一个满足全部依赖、冲突、循环和根可达性约束的完整解，并在结果中解释非最高版本选择。
+- Resolver core：优先采用成熟维护、browser Worker 兼容且能提供确定性与原因链的 PubGrub/约束求解依赖；Workshop 只实现 Registry Index 领域 adapter、候选偏好与原因展示，不手写新的通用 SAT/CDCL/PubGrub 内核。当前 workspace 的 `semver` 与 graphlib 都不是版本求解器；若找不到合适依赖，必须新增 ADR 而不是退回自研。
+- 目录：交互式求解只读取当前会话已验证并固定的完整 Registry Index；服务端不接收本地开关或临时方案，也不返回用户专属求解结果。
+- 求解语义：使用 constraint propagation、incompatibility learning 与 non-chronological backjumping；先排除 withdrawn package、yanked Release 和用户 hard exclusion，再优先选择剩余候选最少的 package，平局按完整 ID，候选偏好为 exact pin、V1 名称识别或未来 V2 登记的当前安装版本、SemVer 降序，并解释非最高候选。
 - 构图时机：只有已经选定精确版本的 PackageRelease 和当前有效 CardComponent 才进入最终加载图。
 - 确定性：无依赖关系节点的顺序由 Workshop 显式 tie-breaker 决定，不依赖 graphlib 的插入顺序。
+- 不完整边界：取消、Worker 终止或 operational watchdog 只返回 `resolution-incomplete`，不得冒充无解；协议不设置任意 candidate-decision correctness cap。
 
 ### D33：无依赖节点使用稳定 tie-breaker
 
@@ -631,14 +642,14 @@ type BuiltinEntryConfig = {
 - 独立清单：5.1、5.2 等每个受支持 core 版本各自拥有一份 `CardManifest`。
 - 当前定位：一份清单只保存该版本中条目的 SourceBinding，不在一个条目下汇总多个版本的 bindings map。
 - 稳定关联：不同版本中相同 `entryId` 表示同一个稳定条目；其源数字 ID、原始名称或 Regex UUID 可以随版本不同而分别记录。
-- 配置边界：各版本清单和用户配置仍相互独立，相同 `entryId` 不触发跨 core 用户配置迁移。
+- 本地边界：各版本清单、本地匹配上下文和临时方案相互独立；相同 `entryId` 不触发跨 core 临时方案迁移。
 
 ### D36：软删除不级联影响依赖者的可见性
 
 - 状态：已确认
 - 管理员软删除只作用于目标 package，不自动删除、隐藏或改写依赖它的其它 DLC/MOD。
-- 依赖者仍保留公开页面、release 和 artifact，但新的 resolver 求解因缺少可用前置而失败。
-- 恢复目标 package 后，满足其它约束的依赖者自动恢复可解，不要求重新发布。
+- 依赖者仍保留公开页面、release 和 artifact，但浏览器在包含 withdrawn tombstone 的新索引上会因缺少可用前置而失败。
+- 恢复目标 package 后，只有其中仍为 `available` 的正式 releases 重新成为候选；既有 `yanked` releases 保持不可选择。满足其它约束的依赖者在加载新 generation 后恢复可解，不要求重新发布，已固定旧索引的会话不静默变化。
 
 ### D37：Neon 使用关系表与版本化 JSONB 混合模型
 
@@ -661,3 +672,30 @@ type BuiltinEntryConfig = {
 - 草稿和冻结 submission 图片保存在 private Vercel Blob，只能通过 Workshop 鉴权接口预览。
 - 审核批准后，发布构建器重新验证最终字节并写入 public 内容寻址路径；签名 manifest 只引用该 public 对象。
 - 驳回或孤立的 private Blob 可以按回收策略清理，已发布 public Blob 不进入草稿清理流程。
+
+### D40：组件语义只在构建期定义，现场只匹配与降级
+
+- 状态：已确认
+- 构建期：`CardComponent.id`、成员 `entryId`、SourceBinding、官方默认、依赖、冲突和版本成员变化由受评审 registry 定义，并由 `build:data`/CardManifest 生成门禁验证。
+- 运行期组件边界：浏览器只能把真实内置条目标记为 `exact | modified | ambiguous | unmatched`，不得根据名称、正文、目录、相似度或当前包选择创造新 CardComponent、依赖或冲突。
+- PackageRelease 例外：严格安装名称只负责定位 Registry 已发布的 `packageId + exact version + artifactSha256 + entryId`，不会创造新的 package、组件语义或关系；宽松名称与正文相似度仍不得产生管理身份。
+- 局部降级：单个条目或组件匹配失败不使整份角色卡失效；可靠匹配的其它组件继续预览与求解，失败内容原样保留并显示 warning 或 blocking error。
+- Manifest 失败：无法唯一识别 CardManifest 时仍提供通用只读预览，并对名称已识别的精确 PackageRelease 运行 package-to-package 历史诊断；core/component 边为 `core-unverified`，候选搜索、完整求解和未来应用能力停用。
+
+### D41：V1 用严格名称协议恢复已安装 PackageRelease
+
+- 状态：已确认
+- 规范格式：Worldbook/Character `comment` 与 Regex `scriptName` 只接受 `[DLC][title][x.y.z][packageId#artifactHashPrefix][entryId]` 或对应 `[MOD]` 形式；hash 前缀固定为完整 artifact SHA-256 的前 16 位小写十六进制。
+- 身份：`title` 只展示且不得包含 `[` 或 `]`，V1 不定义转义形式；机器身份由 `packageId + exact version + artifactSha256` 承担，条目映射由稳定 `entryId` 承担。任一合法名称经固定 Index 核对完整 artifact identity 后即识别该 Release；ReleaseDocument 随后验证 entryId 与闭包，不反向改变 Release 身份。
+- 严格闭包：available package 下的 available/yanked Release 必须在 V1 测试 JSON 中完整包含全部条目且每个 `entryId` 恰好一次。缺失、重复、未知 ID、错误类型或同 package 多 Release 是 blocking error。
+- 修改：开关是允许变化的配置状态；其它正文变化保留身份并产生 warning。用户可以在 `proposed` 中还原 ReleaseDocument 原文，但 V1 不写回或导出角色卡。
+- withdrawal 降级：withdrawn tombstone 仍以 package/version/artifact identity 识别 Release 并支持包级历史诊断，但没有 ReleaseDocument locator；entryId、闭包、正文差异和还原能力统一为 `unverified-withdrawn`。该节点不能进入有效 verdict，不能用降级绕过正常闭包要求。
+
+### D42：导入检查与拟议版本求解分阶段
+
+- 状态：已确认
+- 导入：页面原样展示并按识别出的 exact versions 检查 `actual`；`proposed` 初始完全相同，不能因 resolver 偏好自动升级或降级。
+- 撤回状态：导入的 withdrawn package 或 yanked Release 保持原样参与历史诊断，但不能得到有效 verdict；页面只解释并提示显式修复，不在导入阶段自动替换。
+- 触发：只有用户添加、删除、升级 DLC/MOD，或点击“修复依赖”后，resolver 才能计算版本变化并写入内存 `proposed`。
+- 可见性：自动依赖、升级、降级、级联删除建议和正文还原全部进入同一个差异视图，不得静默修改。
+- 删除：用户删除是 hard exclusion；resolver 不能重加，也不能未确认地级联删除其它已选包。无解时保留意图与错误，等待用户调整或接受完整修复建议。
