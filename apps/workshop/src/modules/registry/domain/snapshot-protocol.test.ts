@@ -317,8 +317,32 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       '2.0.0',
       chain.releaseDocumentBytes,
     );
+    const [descriptorSha256, indexSha256, releaseDocumentSha256] = await Promise.all([
+      sha256Hex(descriptorBytes),
+      sha256Hex(chain.indexBytes),
+      sha256Hex(chain.releaseDocumentBytes),
+    ]);
 
-    expect(verifiedIndex.identity.sha256).toBe(chain.descriptor.indexSha256);
+    expect(decodedDescriptor.identity).toMatchObject({
+      byteLength: descriptorBytes.byteLength,
+      sha256: descriptorSha256,
+    });
+    expect(verifiedIndex.identity).toMatchObject({
+      byteLength: chain.indexBytes.byteLength,
+      sha256: indexSha256,
+    });
+    expect(chain.descriptor).toMatchObject({
+      indexByteLength: chain.indexBytes.byteLength,
+      indexSha256,
+    });
+    expect(verifiedDocument.identity).toMatchObject({
+      byteLength: chain.releaseDocumentBytes.byteLength,
+      sha256: releaseDocumentSha256,
+    });
+    expect(chain.index.packages[0].releases[0].releaseDocument).toMatchObject({
+      byteLength: chain.releaseDocumentBytes.byteLength,
+      sha256: releaseDocumentSha256,
+    });
     expect(verifiedDocument.wire.package.id).toBe(packageId);
     expect(Object.isFrozen(verifiedIndex.wire)).toBe(true);
     expect(Object.isFrozen(verifiedIndex.wire.packages[0].releases[0])).toBe(true);
@@ -358,68 +382,86 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
   });
 
   it('rejects hostile raw wire bytes before schema migration', async () => {
-    const duplicateKey = utf8Encoder.encode('{"schemaVersion":1,"schemaVersion":1}');
     const canonicalDescriptor = encodeRegistryCanonicalJson(
       registrySnapshotDescriptorWireSchemaV1,
       descriptor,
     ).canonicalJson;
+    const hostileCases = [
+      [
+        'duplicate root key',
+        utf8Encoder.encode('{"schemaVersion":1,"schemaVersion":1}'),
+        'duplicate-object-key',
+      ],
+      [
+        'duplicate nested key',
+        utf8Encoder.encode('{"nested":{"key":1,"key":2},"schemaVersion":1}'),
+        'duplicate-object-key',
+      ],
+      [
+        'duplicate version discriminator',
+        utf8Encoder.encode('{"schemaVersion":2,"schemaVersion":1}'),
+        'duplicate-object-key',
+      ],
+      ['leading whitespace', utf8Encoder.encode(` ${canonicalDescriptor}`), 'non-canonical-json'],
+      ['member order', utf8Encoder.encode(JSON.stringify(descriptor)), 'non-canonical-json'],
+      ['pretty JSON', utf8Encoder.encode(JSON.stringify(descriptor, null, 2)), 'non-canonical-json'],
+      ['trailing whitespace', utf8Encoder.encode(`${canonicalDescriptor}\n`), 'non-canonical-json'],
+      [
+        'decimal suffix',
+        utf8Encoder.encode(canonicalDescriptor.replace(
+          '"schemaVersion":1',
+          '"schemaVersion":1.0',
+        )),
+        'non-canonical-json',
+      ],
+      [
+        'exponent notation',
+        utf8Encoder.encode(canonicalDescriptor.replace(
+          '"indexByteLength":42',
+          '"indexByteLength":4.2e1',
+        )),
+        'non-canonical-json',
+      ],
+      [
+        'escaped member name',
+        utf8Encoder.encode(canonicalDescriptor.replace(
+          '"schemaVersion"',
+          '"\\u0073chemaVersion"',
+        )),
+        'non-canonical-json',
+      ],
+      [
+        'UTF-8 BOM',
+        Uint8Array.from([
+          0xef,
+          0xbb,
+          0xbf,
+          ...utf8Encoder.encode(canonicalDescriptor),
+        ]),
+        'non-canonical-json',
+      ],
+      ['truncated UTF-8', Uint8Array.from([0xc3, 0x28]), 'invalid-utf8'],
+      ['overlong UTF-8', Uint8Array.from([0xc0, 0xaf]), 'invalid-utf8'],
+      ['concatenated JSON', utf8Encoder.encode(`${canonicalDescriptor}{}`), 'invalid-json'],
+      [
+        'trailing NUL',
+        Uint8Array.from([...utf8Encoder.encode(canonicalDescriptor), 0]),
+        'invalid-json',
+      ],
+    ] as const;
+    for (const [label, bytes, reason] of hostileCases) {
+      await expect(
+        decodeRegistrySnapshotDescriptorCanonicalBytesV1(bytes),
+        label,
+      ).rejects.toMatchObject({ reason });
+    }
 
     await expect(decodeRegistrySnapshotDescriptorCanonicalBytesV1(
-      duplicateKey,
-    )).rejects.toMatchObject({
-      reason: 'duplicate-object-key',
-    });
-    await expect(decodeRegistrySnapshotDescriptorCanonicalBytesV1(
-      utf8Encoder.encode(` ${canonicalDescriptor}`),
-    )).rejects.toMatchObject({
-      reason: 'non-canonical-json',
-    });
-    await expect(decodeRegistrySnapshotDescriptorCanonicalBytesV1(
-      utf8Encoder.encode(`${canonicalDescriptor}\n`),
-    )).rejects.toMatchObject({
-      reason: 'non-canonical-json',
-    });
-    await expect(decodeRegistrySnapshotDescriptorCanonicalBytesV1(
-      utf8Encoder.encode(canonicalDescriptor.replace('"schemaVersion":1', '"schemaVersion":1.0')),
-    )).rejects.toMatchObject({
-      reason: 'non-canonical-json',
-    });
-    await expect(decodeRegistrySnapshotDescriptorCanonicalBytesV1(
-      utf8Encoder.encode(canonicalDescriptor.replace('"schemaVersion"', '"\\u0073chemaVersion"')),
-    )).rejects.toMatchObject({
-      reason: 'non-canonical-json',
-    });
-    await expect(decodeRegistrySnapshotDescriptorCanonicalBytesV1(
-      Uint8Array.from([0xef, 0xbb, 0xbf, ...utf8Encoder.encode(canonicalDescriptor)]),
-    )).rejects.toBeDefined();
-    await expect(decodeRegistrySnapshotDescriptorCanonicalBytesV1(
-      Uint8Array.from([0xc3, 0x28]),
-    )).rejects.toMatchObject({
-      reason: 'invalid-utf8',
-    });
-    await expect(decodeRegistrySnapshotDescriptorCanonicalBytesV1(
-      Uint8Array.from([0xc0, 0xaf]),
-    )).rejects.toMatchObject({
-      reason: 'invalid-utf8',
-    });
-    await expect(decodeRegistrySnapshotDescriptorCanonicalBytesV1(
-      utf8Encoder.encode(`${canonicalDescriptor}{}`),
-    )).rejects.toMatchObject({
-      reason: 'invalid-json',
-    });
-    await expect(decodeRegistrySnapshotDescriptorCanonicalBytesV1(
-      Uint8Array.from([...utf8Encoder.encode(canonicalDescriptor), 0]),
-    )).rejects.toBeDefined();
-    await expect(decodeRegistrySnapshotDescriptorCanonicalBytesV1(
-      utf8Encoder.encode('{"nested":{"key":1,"key":2},"schemaVersion":1}'),
-    )).rejects.toMatchObject({
-      reason: 'duplicate-object-key',
-    });
-    await expect(decodeRegistrySnapshotDescriptorCanonicalBytesV1(
-      utf8Encoder.encode('{"schemaVersion":2,"schemaVersion":1}'),
-    )).rejects.toMatchObject({
-      reason: 'duplicate-object-key',
-    });
+      utf8Encoder.encode(canonicalDescriptor.replace(
+        '"schemaVersion":1',
+        '"schemaVersion":2',
+      )),
+    )).rejects.toBeInstanceOf(UnsupportedRegistryWireSchemaVersionError);
     await expect(decodeRegistrySnapshotDescriptorCanonicalBytesV1(
       new Uint8Array(REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES + 1),
     )).rejects.toMatchObject({
@@ -522,6 +564,23 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       '2.0.0',
       chain.releaseDocumentBytes,
     )).rejects.toMatchObject({ reason: 'sha256-mismatch' });
+
+    const packageWithWrongDocumentLength = {
+      ...chain.index.packages[0],
+      releases: [{
+        ...chain.index.packages[0].releases[0],
+        releaseDocument: {
+          ...chain.index.packages[0].releases[0].releaseDocument,
+          byteLength:
+            chain.index.packages[0].releases[0].releaseDocument.byteLength + 1,
+        },
+      }, chain.index.packages[0].releases[1]],
+    };
+    await expect(verifyReleaseDocumentBytesAgainstIndexReleaseV1(
+      packageWithWrongDocumentLength,
+      '2.0.0',
+      chain.releaseDocumentBytes,
+    )).rejects.toMatchObject({ reason: 'byte-length-mismatch' });
   });
 
   it('cross-checks all duplicated Index release facts against ReleaseDocument', () => {
