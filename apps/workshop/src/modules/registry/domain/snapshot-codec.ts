@@ -133,26 +133,66 @@ export function decodeCurrentRegistryWire<Output>(
   return schema.parse(input);
 }
 
+function createRegistryCanonicalJsonView(
+  canonicalJson: string,
+  stableBytes: Uint8Array,
+): RegistryCanonicalJson {
+  return Object.freeze({
+    canonicalJson,
+    get bytes() {
+      return Uint8Array.from(stableBytes);
+    },
+    byteLength: stableBytes.byteLength,
+  });
+}
+
+function createRegistryCanonicalIdentityView(
+  canonicalJson: string,
+  stableBytes: Uint8Array,
+  sha256: string,
+): RegistryCanonicalIdentity {
+  return Object.freeze({
+    canonicalJson,
+    get bytes() {
+      return Uint8Array.from(stableBytes);
+    },
+    byteLength: stableBytes.byteLength,
+    sha256,
+  });
+}
+
+function encodeRegistryCanonicalJsonInternal<Output>(
+  schema: z.ZodType<Output>,
+  input: unknown,
+) {
+  const canonicalJson = requireCanonicalJson(schema.parse(input));
+  return {
+    canonicalJson,
+    stableBytes: utf8Encoder.encode(canonicalJson),
+  } as const;
+}
+
 export function encodeRegistryCanonicalJson<Output>(
   schema: z.ZodType<Output>,
   input: unknown,
 ): RegistryCanonicalJson {
-  const canonicalJson = requireCanonicalJson(schema.parse(input));
-  const bytes = utf8Encoder.encode(canonicalJson);
-  return Object.freeze({
-    canonicalJson,
-    bytes,
-    byteLength: bytes.byteLength,
-  });
+  const { canonicalJson, stableBytes } = encodeRegistryCanonicalJsonInternal(
+    schema,
+    input,
+  );
+  return createRegistryCanonicalJsonView(canonicalJson, stableBytes);
 }
 
 export async function identifyRegistryCanonicalJson<Output>(
   schema: z.ZodType<Output>,
   input: unknown,
 ): Promise<RegistryCanonicalIdentity> {
-  const encoded = encodeRegistryCanonicalJson(schema, input);
-  const sha256 = await computeRegistrySha256Hex(encoded.bytes);
-  return Object.freeze({ ...encoded, sha256 });
+  const { canonicalJson, stableBytes } = encodeRegistryCanonicalJsonInternal(
+    schema,
+    input,
+  );
+  const sha256 = await computeRegistrySha256Hex(stableBytes);
+  return createRegistryCanonicalIdentityView(canonicalJson, stableBytes, sha256);
 }
 
 export type RegistryCanonicalWireBytesVerificationOptions<Output> = Readonly<{
@@ -344,11 +384,10 @@ export async function verifyRegistryCanonicalWireBytes<Output>(
   const wire = deepFreezeRegistryWire(decode(input));
   return Object.freeze({
     wire,
-    identity: Object.freeze({
+    identity: createRegistryCanonicalIdentityView(
       canonicalJson,
-      bytes: stableBytes,
-      byteLength: stableBytes.byteLength,
+      stableBytes,
       sha256,
-    }),
+    ),
   });
 }
