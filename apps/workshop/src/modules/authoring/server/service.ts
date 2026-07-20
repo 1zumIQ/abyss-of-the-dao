@@ -1,0 +1,626 @@
+import 'server-only';
+
+import {
+  createBlankAuthoringDraft,
+  convertDraftEntry,
+  convertDraftEntryCommandSchemaV1,
+  createNextVersionDraftCommandSchemaV1,
+  createDraftEntry,
+  createDraftEntryCommandSchemaV1,
+  createPackageDraftCommandSchemaV1,
+  createPortraitVariant,
+  createPortraitVariantCommandSchemaV1,
+  createDraftStyle,
+  createDraftStyleCommandSchemaV1,
+  createdDraftEntrySchemaV1,
+  createdNextVersionDraftSchemaV1,
+  createdPortraitVariantSchemaV1,
+  deleteDraftAssetCommandSchemaV1,
+  deleteDraftEntry,
+  deleteDraftEntryCommandSchemaV1,
+  deletePortraitVariant,
+  deletePortraitVariantCommandSchemaV1,
+  deleteDraftStyle,
+  deleteDraftStyleCommandSchemaV1,
+  deletedDraftAssetSchemaV1,
+  deleteUnpublishedPackageCommandSchemaV1,
+  getAuthoringDraftCommandSchemaV1,
+  listAuthoringPackagesCommandSchemaV1,
+  reorderDraftEntries,
+  reorderDraftEntriesCommandSchemaV1,
+  reorderDraftStyles,
+  reorderDraftStylesCommandSchemaV1,
+  renameDraftAssetCommandSchemaV1,
+  renamedDraftAssetSchemaV1,
+  saveAuthoringDraftCommandSchemaV1,
+  updateDraftEntry,
+  updateDraftEntryCommandSchemaV1,
+  updateDraftBasic,
+  updateDraftBasicCommandSchemaV1,
+  updateDraftReadme,
+  updateDraftReadmeCommandSchemaV1,
+  updateDraftRelations,
+  updateDraftRelationsCommandSchemaV1,
+  updateDraftStyle,
+  updateDraftStyleCommandSchemaV1,
+  workshopDraftIdSchema,
+  workshopPackageRecordIdSchema,
+  workshopWorkItemIdSchema,
+  WorkshopAuthoringError,
+  type AuthoringPackageListItem,
+  type CreatedDraftEntry,
+  type CreatedNextVersionDraft,
+  type CreatedPackageDraft,
+  type CreatedPortraitVariant,
+  type DeletedDraftAsset,
+  type DeletedUnpublishedPackage,
+  type LoadedAuthoringDraft,
+  type RenamedDraftAsset,
+  type SavedAuthoringDraft,
+  type WorkshopAuthoringErrorCode,
+} from '@/modules/authoring/domain';
+import {
+  hasWorkshopCapability,
+  requireWorkshopCapability,
+  type WorkshopActor,
+} from '@/modules/identity/domain';
+import { encodeAuthoringDraftForStorage } from '@/modules/content/server';
+import { v4 as uuidV4, v7 as uuidV7 } from 'uuid';
+
+import type {
+  PreparedDraftAssetReferenceRewrite,
+  PersistenceResult,
+  WorkshopAuthoringPersistence,
+} from './persistence';
+
+export type WorkshopIdGenerator = () => string;
+export type WorkshopClock = () => Date;
+
+const failureMessages: Readonly<Record<WorkshopAuthoringErrorCode, string>> = {
+  DRAFT_NOT_FOUND: 'The requested Workshop draft does not exist',
+  DRAFT_NOT_EDITABLE: 'The requested Workshop draft is not editable',
+  DRAFT_REVISION_CONFLICT: 'The Workshop draft revision is stale',
+  DRAFT_DATA_INVALID: 'The persisted Workshop draft is invalid',
+  SERVER_OWNED_DRAFT_FIELD_CHANGED: 'A server-owned Workshop draft field was changed',
+  ENTRY_NOT_FOUND: 'The requested Workshop entry does not exist',
+  ENTRY_IDENTITY_CHANGED: 'A server-owned Workshop entry identity was changed',
+  ENTRY_CONVERSION_INVALID: 'The Workshop entry cannot use the requested representation',
+  ENTRY_ORDER_INVALID: 'Workshop entry ordering is not a complete type-safe permutation',
+  PORTRAIT_VARIANT_NOT_FOUND: 'The requested portrait variant does not exist',
+  RELATION_TARGET_UNAVAILABLE: 'A requested Workshop relation target is unavailable',
+  STYLE_NOT_FOUND: 'The requested Workshop style does not exist',
+  STYLE_PATH_CONFLICT: 'The requested Workshop style path is already in use',
+  STYLE_ORDER_INVALID: 'Workshop style ordering is not a complete permutation',
+  ASSET_NOT_FOUND: 'The requested Workshop asset does not exist',
+  ASSET_PATH_CONFLICT: 'The requested Workshop asset path is already in use',
+  ASSET_REFERENCE_PARSE_FAILED: 'The Workshop asset references could not be parsed safely',
+  MUTABLE_DRAFT_QUOTA_EXCEEDED: 'The publisher mutable draft quota would be exceeded',
+  PACKAGE_NOT_FOUND: 'The requested Workshop package does not exist',
+  PACKAGE_RELEASE_NOT_FOUND: 'The Workshop package has no published release',
+  PACKAGE_RELEASE_DATA_INVALID: 'The latest Workshop release is invalid',
+  PACKAGE_WORKFLOW_ACTIVE: 'The Workshop package already has an active version workflow',
+  PACKAGE_ALREADY_PUBLISHED: 'A published Workshop package cannot be permanently deleted',
+  PACKAGE_SLUG_CONFLICT: 'The Workshop package slug is already in use',
+  PROFILE_USAGE_NOT_FOUND: 'The Workshop publisher usage record does not exist',
+};
+
+function unwrapPersistenceResult<Value>(result: PersistenceResult<Value>): Value {
+  if (result.ok) return result.value;
+  throw new WorkshopAuthoringError(result.code, failureMessages[result.code]);
+}
+
+function requirePackageAuthoringCapability(actor: WorkshopActor): void {
+  if (
+    hasWorkshopCapability(actor, 'edit_owned_mod')
+    || hasWorkshopCapability(actor, 'manage_dlc')
+  ) {
+    return;
+  }
+  // Preserve the identity domain's stable banned/forbidden error mapping.
+  requireWorkshopCapability(actor, 'edit_owned_mod');
+}
+
+export type WorkshopAuthoringService<Transaction> = Readonly<{
+  createMod: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<CreatedPackageDraft>;
+  createDlc: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<CreatedPackageDraft>;
+  createNextVersionDraft: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<CreatedNextVersionDraft>;
+  getDraft: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<LoadedAuthoringDraft>;
+  listPackages: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<readonly AuthoringPackageListItem[]>;
+  saveDraft: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<SavedAuthoringDraft>;
+  updateBasic: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<SavedAuthoringDraft>;
+  updateRelations: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<SavedAuthoringDraft>;
+  updateReadme: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<SavedAuthoringDraft>;
+  createStyle: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<SavedAuthoringDraft>;
+  updateStyle: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<SavedAuthoringDraft>;
+  deleteStyle: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<SavedAuthoringDraft>;
+  reorderStyles: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<SavedAuthoringDraft>;
+  createEntry: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<CreatedDraftEntry>;
+  updateEntry: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<SavedAuthoringDraft>;
+  convertEntry: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<SavedAuthoringDraft>;
+  deleteEntry: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<SavedAuthoringDraft>;
+  reorderEntries: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<SavedAuthoringDraft>;
+  createPortraitVariant: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<CreatedPortraitVariant>;
+  deletePortraitVariant: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<SavedAuthoringDraft>;
+  renameAsset: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+    references: PreparedDraftAssetReferenceRewrite,
+  ) => Promise<RenamedDraftAsset>;
+  deleteAsset: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+    references: PreparedDraftAssetReferenceRewrite,
+  ) => Promise<DeletedDraftAsset>;
+  deleteUnpublishedPackage: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+  ) => Promise<DeletedUnpublishedPackage>;
+}>;
+
+export type WorkshopAuthoringRelationCatalog<Transaction> = Readonly<{
+  areAvailableTargets: (
+    transaction: Transaction,
+    targetIds: readonly string[],
+  ) => Promise<boolean>;
+}>;
+
+const EMPTY_RELATION_CATALOG = Object.freeze({
+  areAvailableTargets: async (_transaction: unknown, targetIds: readonly string[]) => (
+    targetIds.length === 0
+  ),
+});
+
+export function createWorkshopAuthoringService<Transaction>(
+  persistence: WorkshopAuthoringPersistence<Transaction>,
+  generateId: WorkshopIdGenerator = uuidV7,
+  generateRegexId: WorkshopIdGenerator = uuidV4,
+  now: WorkshopClock = () => new Date(),
+  relationCatalog: WorkshopAuthoringRelationCatalog<Transaction> = EMPTY_RELATION_CATALOG,
+): WorkshopAuthoringService<Transaction> {
+  const identities = Object.freeze({
+    entryId: () => `entry_${generateId()}`,
+    regexId: generateRegexId,
+    variantId: () => `variant_${generateId()}`,
+  });
+  async function createPackageDraft(
+    type: 'dlc' | 'mod',
+    actor: WorkshopActor,
+    transaction: Transaction,
+    rawCommand: unknown,
+  ): Promise<CreatedPackageDraft> {
+    requireWorkshopCapability(actor, type === 'dlc' ? 'manage_dlc' : 'create_mod');
+    const command = createPackageDraftCommandSchemaV1.parse(rawCommand);
+    const draft = createBlankAuthoringDraft(command.data.displayName);
+    return unwrapPersistenceResult(await persistence.createPackageDraft(transaction, {
+      actor,
+      type,
+      slug: command.data.slug,
+      packageRecordId: workshopPackageRecordIdSchema.parse(generateId()),
+      workItemId: workshopWorkItemIdSchema.parse(generateId()),
+      draftId: workshopDraftIdSchema.parse(generateId()),
+      encodedDraft: encodeAuthoringDraftForStorage(draft),
+    }));
+  }
+
+  return Object.freeze({
+    createMod: (actor, transaction, command) => (
+      createPackageDraft('mod', actor, transaction, command)
+    ),
+    createDlc: (actor, transaction, command) => (
+      createPackageDraft('dlc', actor, transaction, command)
+    ),
+
+    async createNextVersionDraft(actor, transaction, rawCommand) {
+      requirePackageAuthoringCapability(actor);
+      const command = createNextVersionDraftCommandSchemaV1.parse(rawCommand);
+      const created = unwrapPersistenceResult(await persistence.createNextVersionDraft(
+        transaction,
+        {
+          actor,
+          packageRecordId: command.data.packageRecordId,
+          workItemId: workshopWorkItemIdSchema.parse(generateId()),
+          draftId: workshopDraftIdSchema.parse(generateId()),
+        },
+      ));
+      return createdNextVersionDraftSchemaV1.parse(created);
+    },
+
+    async getDraft(actor, transaction, rawCommand) {
+      const command = getAuthoringDraftCommandSchemaV1.parse(rawCommand);
+      return unwrapPersistenceResult(await persistence.getDraft(transaction, {
+        actor,
+        draftId: command.data.draftId,
+      }));
+    },
+
+    async listPackages(actor, transaction, rawCommand) {
+      listAuthoringPackagesCommandSchemaV1.parse(rawCommand);
+      return unwrapPersistenceResult(await persistence.listPackages(transaction, { actor }));
+    },
+
+    async saveDraft(actor, transaction, rawCommand) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = saveAuthoringDraftCommandSchemaV1.parse(rawCommand);
+      return unwrapPersistenceResult(await persistence.saveDraft(transaction, {
+        actor,
+        draftId: command.data.draftId,
+        expectedRevision: command.data.expectedRevision,
+        draft: command.data.draft,
+      }));
+    },
+
+    async updateBasic(actor, transaction, rawCommand) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = updateDraftBasicCommandSchemaV1.parse(rawCommand);
+      const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
+        actor,
+        draftId: command.data.draftId,
+        expectedRevision: command.data.expectedRevision,
+        reduce: (currentDraft) => ({
+          draft: updateDraftBasic(currentDraft, command.data),
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+          result: null,
+        }),
+      }));
+      return mutation.savedDraft;
+    },
+
+    async updateRelations(actor, transaction, rawCommand) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = updateDraftRelationsCommandSchemaV1.parse(rawCommand);
+      const targetIds = [...new Set([
+        ...Object.keys(command.data.dependencies),
+        ...Object.keys(command.data.conflicts),
+      ])].sort();
+      if (!await relationCatalog.areAvailableTargets(transaction, targetIds)) {
+        throw new WorkshopAuthoringError(
+          'RELATION_TARGET_UNAVAILABLE',
+          'A requested Workshop relation target is unavailable',
+        );
+      }
+      const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
+        actor,
+        draftId: command.data.draftId,
+        expectedRevision: command.data.expectedRevision,
+        reduce: (currentDraft) => ({
+          draft: updateDraftRelations(currentDraft, command.data),
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+          result: null,
+        }),
+      }));
+      return mutation.savedDraft;
+    },
+
+    async updateReadme(actor, transaction, rawCommand) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = updateDraftReadmeCommandSchemaV1.parse(rawCommand);
+      const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
+        actor,
+        draftId: command.data.draftId,
+        expectedRevision: command.data.expectedRevision,
+        reduce: (currentDraft) => ({
+          draft: updateDraftReadme(currentDraft, command.data.readme),
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+          result: null,
+        }),
+      }));
+      return mutation.savedDraft;
+    },
+
+    async createStyle(actor, transaction, rawCommand) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = createDraftStyleCommandSchemaV1.parse(rawCommand);
+      const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
+        actor,
+        draftId: command.data.draftId,
+        expectedRevision: command.data.expectedRevision,
+        reduce: (currentDraft) => ({
+          draft: createDraftStyle(currentDraft, command.data.path, command.data.content),
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+          result: null,
+        }),
+      }));
+      return mutation.savedDraft;
+    },
+
+    async updateStyle(actor, transaction, rawCommand) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = updateDraftStyleCommandSchemaV1.parse(rawCommand);
+      const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
+        actor,
+        draftId: command.data.draftId,
+        expectedRevision: command.data.expectedRevision,
+        reduce: (currentDraft) => ({
+          draft: updateDraftStyle(currentDraft, command.data.path, command.data.content),
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+          result: null,
+        }),
+      }));
+      return mutation.savedDraft;
+    },
+
+    async deleteStyle(actor, transaction, rawCommand) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = deleteDraftStyleCommandSchemaV1.parse(rawCommand);
+      const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
+        actor,
+        draftId: command.data.draftId,
+        expectedRevision: command.data.expectedRevision,
+        reduce: (currentDraft) => ({
+          draft: deleteDraftStyle(currentDraft, command.data.path),
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+          result: null,
+        }),
+      }));
+      return mutation.savedDraft;
+    },
+
+    async reorderStyles(actor, transaction, rawCommand) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = reorderDraftStylesCommandSchemaV1.parse(rawCommand);
+      const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
+        actor,
+        draftId: command.data.draftId,
+        expectedRevision: command.data.expectedRevision,
+        reduce: (currentDraft) => ({
+          draft: reorderDraftStyles(currentDraft, command.data.styleOrder),
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+          result: null,
+        }),
+      }));
+      return mutation.savedDraft;
+    },
+
+    async createEntry(actor, transaction, rawCommand) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = createDraftEntryCommandSchemaV1.parse(rawCommand);
+      const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
+        actor,
+        draftId: command.data.draftId,
+        expectedRevision: command.data.expectedRevision,
+        reduce: (currentDraft) => {
+          const created = createDraftEntry(currentDraft, command.data, identities);
+          return {
+            draft: created.draft,
+            identityDelta: { createdEntryIds: [created.entryId], deletedEntryIds: [] },
+            result: { entryId: created.entryId },
+          };
+        },
+      }));
+      return createdDraftEntrySchemaV1.parse({ ...mutation.savedDraft, ...mutation.result });
+    },
+
+    async updateEntry(actor, transaction, rawCommand) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = updateDraftEntryCommandSchemaV1.parse(rawCommand);
+      const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
+        actor,
+        draftId: command.data.draftId,
+        expectedRevision: command.data.expectedRevision,
+        reduce: (currentDraft) => ({
+          draft: updateDraftEntry(currentDraft, command.data.entryId, command.data.entry),
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+          result: null,
+        }),
+      }));
+      return mutation.savedDraft;
+    },
+
+    async convertEntry(actor, transaction, rawCommand) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = convertDraftEntryCommandSchemaV1.parse(rawCommand);
+      const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
+        actor,
+        draftId: command.data.draftId,
+        expectedRevision: command.data.expectedRevision,
+        reduce: (currentDraft) => ({
+          draft: convertDraftEntry(currentDraft, command.data.entryId, command.data),
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+          result: null,
+        }),
+      }));
+      return mutation.savedDraft;
+    },
+
+    async deleteEntry(actor, transaction, rawCommand) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = deleteDraftEntryCommandSchemaV1.parse(rawCommand);
+      const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
+        actor,
+        draftId: command.data.draftId,
+        expectedRevision: command.data.expectedRevision,
+        reduce: (currentDraft) => ({
+          draft: deleteDraftEntry(currentDraft, command.data.entryId),
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [command.data.entryId] },
+          result: null,
+        }),
+      }));
+      return mutation.savedDraft;
+    },
+
+    async reorderEntries(actor, transaction, rawCommand) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = reorderDraftEntriesCommandSchemaV1.parse(rawCommand);
+      const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
+        actor,
+        draftId: command.data.draftId,
+        expectedRevision: command.data.expectedRevision,
+        reduce: (currentDraft) => ({
+          draft: reorderDraftEntries(currentDraft, command.data),
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+          result: null,
+        }),
+      }));
+      return mutation.savedDraft;
+    },
+
+    async createPortraitVariant(actor, transaction, rawCommand) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = createPortraitVariantCommandSchemaV1.parse(rawCommand);
+      const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
+        actor,
+        draftId: command.data.draftId,
+        expectedRevision: command.data.expectedRevision,
+        reduce: (currentDraft) => {
+          const created = createPortraitVariant(
+            currentDraft,
+            command.data.entryId,
+            command.data.label,
+            identities,
+          );
+          return {
+            draft: created.draft,
+            identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+            result: { entryId: command.data.entryId, variantId: created.variantId },
+          };
+        },
+      }));
+      return createdPortraitVariantSchemaV1.parse({
+        ...mutation.savedDraft,
+        ...mutation.result,
+      });
+    },
+
+    async deletePortraitVariant(actor, transaction, rawCommand) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = deletePortraitVariantCommandSchemaV1.parse(rawCommand);
+      const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
+        actor,
+        draftId: command.data.draftId,
+        expectedRevision: command.data.expectedRevision,
+        reduce: (currentDraft) => ({
+          draft: deletePortraitVariant(
+            currentDraft,
+            command.data.entryId,
+            command.data.variantId,
+          ),
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [] },
+          result: null,
+        }),
+      }));
+      return mutation.savedDraft;
+    },
+
+    async renameAsset(actor, transaction, rawCommand, references) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = renameDraftAssetCommandSchemaV1.parse(rawCommand);
+      const result = unwrapPersistenceResult(await persistence.mutateAsset(transaction, {
+        actor,
+        draftId: command.data.draftId,
+        assetId: command.data.assetId,
+        expectedRevision: command.data.expectedRevision,
+        references,
+        operation: { kind: 'rename', path: command.data.path },
+      }));
+      return renamedDraftAssetSchemaV1.parse(result);
+    },
+
+    async deleteAsset(actor, transaction, rawCommand, references) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = deleteDraftAssetCommandSchemaV1.parse(rawCommand);
+      const result = unwrapPersistenceResult(await persistence.mutateAsset(transaction, {
+        actor,
+        draftId: command.data.draftId,
+        assetId: command.data.assetId,
+        expectedRevision: command.data.expectedRevision,
+        references,
+        operation: { kind: 'delete' },
+      }));
+      return deletedDraftAssetSchemaV1.parse(result);
+    },
+
+    async deleteUnpublishedPackage(actor, transaction, rawCommand) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = deleteUnpublishedPackageCommandSchemaV1.parse(rawCommand);
+      return unwrapPersistenceResult(await persistence.deleteUnpublishedPackage(transaction, {
+        actor,
+        packageRecordId: command.data.packageRecordId,
+        cleanupBatchId: workshopPackageRecordIdSchema.parse(generateId()),
+        requestedAt: now().toISOString(),
+      }));
+    },
+  });
+}

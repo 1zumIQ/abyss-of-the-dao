@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
 
 describe('Scripts zone headers', () => {
   it('keeps the entire test zone private, uncached, and CORS-readable', () => {

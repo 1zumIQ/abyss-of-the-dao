@@ -1,0 +1,83 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1784350615945,
+      "tag": "20260718045655_workshop_database_foundation",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1784353531029,
+      "tag": "20260718054531_workshop_role_history_guards",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1784359581477,
+      "tag": "20260718072621_workshop-package-slug-length",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1784374657306,
+      "tag": "20260718113737_workshop_managed_images",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1784379697913,
+      "tag": "20260718130137_workshop_validation_submissions",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1784392626962,
+      "tag": "20260718163706_workshop_review_decisions",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1784396884542,
+      "tag": "20260718174804_workshop_review_claim_lineage",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1784429942697,
+      "tag": "20260719025902_workshop_durable_publication",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1784449100659,
+      "tag": "20260719081820_workshop_v1_delivery",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1784452778023,
+      "tag": "20260719091938_workshop_v1_integrity",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1784458680920,
+      "tag": "20260719105800_workshop_ruleset_envelope_compatibility",
+      "breakpoints": true
+    }
+  ]
+}

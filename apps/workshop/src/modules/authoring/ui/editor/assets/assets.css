@@ -1,0 +1,477 @@
+/* ==========================================================================
+   草稿编辑器 · 图片与样式分区(Phase 3c)
+   上传落点 / 资源库网格 / CSS 列表与样式编辑器。
+   命名:.c-assets__<块>-<元素>--<变体>;断点 40rem / 64rem;单位一律 rem。
+   ========================================================================== */
+
+/* ---- 分区骨架 ---- */
+.c-assets {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.c-assets__head {
+  display: grid;
+  max-width: 46rem;
+  gap: var(--space-2);
+}
+
+.c-assets__title {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.c-assets__description {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+}
+
+.c-assets-hint {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: 1.7;
+}
+
+.c-assets-message {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.7;
+}
+
+.c-assets-message--ok {
+  color: var(--success);
+}
+
+.c-assets-message--error {
+  color: var(--error);
+}
+
+/* ---- 上传 ---- */
+.c-assets-upload {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.c-assets-upload__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.c-assets-upload__field {
+  display: grid;
+  flex: 1 1 12rem;
+  gap: var(--space-1);
+}
+
+.c-assets-upload__field--narrow {
+  flex: 0 1 14rem;
+}
+
+.c-assets-upload__label {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.c-assets-drop {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-8) var(--space-4);
+  border: 0.09375rem dashed var(--line-strong);
+  border-radius: var(--radius-lg);
+  color: var(--text-muted);
+  background: var(--panel-soft);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.c-assets-drop:hover {
+  border-color: var(--line-gold);
+  color: var(--text);
+}
+
+.c-assets-drop.is-active {
+  border-color: var(--gold-bright);
+  color: var(--text);
+  background: var(--gold-softer);
+}
+
+.c-assets-drop[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.c-assets-drop__input {
+  display: none;
+}
+
+.c-assets-drop__hint {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.7;
+}
+
+.c-assets-drop__formats {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-assets-drop__file {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.c-assets-progress {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.c-assets-progress__stage {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.c-assets-upload__submit {
+  align-self: flex-start;
+}
+
+/* ---- 资源库 ---- */
+.c-assets-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+  gap: var(--space-3);
+}
+
+.c-assets-card {
+  overflow: hidden;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel-soft);
+}
+
+.c-assets-card.is-selected,
+.c-assets-card:focus-visible {
+  border-color: var(--line-gold);
+  outline: 0.125rem solid color-mix(in srgb, var(--gold) 42%, transparent);
+  outline-offset: 0.125rem;
+}
+
+.c-assets-card__preview {
+  display: grid;
+  aspect-ratio: 4 / 3;
+  place-items: center;
+  background:
+    linear-gradient(45deg, var(--muted) 25%, transparent 25% 75%, var(--muted) 75%),
+    linear-gradient(45deg, var(--muted) 25%, transparent 25% 75%, var(--muted) 75%);
+  background-position: 0 0, 0.75rem 0.75rem;
+  background-size: 1.5rem 1.5rem;
+}
+
+.c-assets-card__preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.c-assets-card__body {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+}
+
+.c-assets-card__label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.c-assets-card__label {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-assets-card__path {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-assets-card__meta {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-assets-card__actions {
+  display: flex;
+  gap: var(--space-2);
+  padding: 0 var(--space-3) var(--space-3);
+}
+
+.c-assets-issues {
+  display: grid;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  gap: var(--space-1);
+  border-top: 0.0625rem solid var(--line);
+  list-style: none;
+}
+
+.c-assets-issues li {
+  color: var(--error);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
+/* ---- CSS 工作区 ---- */
+.c-assets-styles {
+  display: grid;
+  align-items: start;
+  gap: var(--space-4);
+}
+
+.c-assets-style-list {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.c-assets-style-create {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.c-assets-style-create__field {
+  display: grid;
+  flex: 1 1 9rem;
+  gap: var(--space-1);
+}
+
+.c-assets-style-create__label {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.c-assets-style-create__preview {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-assets-style-list ol {
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  list-style: none;
+}
+
+.c-assets-style-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
+  border-top: 0.0625rem solid var(--line);
+  background: var(--panel-soft);
+}
+
+.c-assets-style-list li:first-child {
+  border-top: 0;
+}
+
+.c-assets-style-list li.is-selected {
+  background: var(--accent);
+}
+
+.c-assets-style-list li[data-dragging] {
+  position: relative;
+  z-index: 1;
+  border-color: var(--line-gold);
+  box-shadow: var(--shadow-md);
+}
+
+.c-assets-style-item {
+  display: grid;
+  min-width: 0;
+  min-height: 2.75rem;
+  align-content: center;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  color: inherit;
+  background: none;
+  text-align: start;
+  cursor: pointer;
+}
+
+.c-assets-style-item__name {
+  overflow: hidden;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-assets-style-item__size {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-assets-style-item__controls {
+  display: flex;
+  align-items: center;
+}
+
+.c-assets-drag {
+  cursor: grab;
+  touch-action: none;
+}
+
+.c-assets-drag:active {
+  cursor: grabbing;
+}
+
+.c-assets-style-frame {
+  min-width: 0;
+}
+
+/* ---- 样式编辑器 ---- */
+.c-assets-style-editor {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+}
+
+.c-assets-style-back {
+  justify-self: start;
+}
+
+.c-assets-style-editor__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.c-assets-style-editor__path {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-md);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.c-assets-bytes {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.c-assets-bytes[data-over="true"] {
+  color: var(--error);
+  font-weight: 600;
+}
+
+.c-assets-style-editor__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-assets-style-editor__inserter {
+  display: flex;
+  flex: 1 1 16rem;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-assets-style-editor__inserter > [data-slot="native-select-wrapper"] {
+  flex: 1 1 auto;
+}
+
+.c-assets-style-editor__source {
+  --text-code-editor-min-height: min(42rem, calc(100dvh - 14rem));
+
+  font-family: var(--font-mono);
+  line-height: 1.6;
+  tab-size: 2;
+}
+
+.c-assets-style-editor__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+/* ---- 移动端(<64rem):列表与编辑器互斥,返回按钮露出 ---- */
+@media (max-width: 64rem) {
+  .c-assets-styles[data-mobile-view="editor"] .c-assets-style-list {
+    display: none;
+  }
+
+  .c-assets-styles[data-mobile-view="list"] .c-assets-style-frame {
+    display: none;
+  }
+}
+
+@media (min-width: 64rem) {
+  .c-assets-styles {
+    grid-template-columns: minmax(16rem, 0.34fr) minmax(0, 1fr);
+  }
+
+  .c-assets-styles[data-mobile-view] .c-assets-style-list,
+  .c-assets-styles[data-mobile-view] .c-assets-style-frame {
+    display: grid;
+  }
+
+  .c-assets-style-back {
+    display: none;
+  }
+}
+
+/* ---- 移动端(<40rem):触控目标不低于 2.75rem ---- */
+@media (max-width: 40rem) {
+  .c-assets-upload [data-slot="button"],
+  .c-assets-card__actions [data-slot="button"],
+  .c-assets-style-create [data-slot="button"],
+  .c-assets-style-editor__tools [data-slot="button"],
+  .c-assets-style-editor__footer [data-slot="button"] {
+    min-height: 2.75rem;
+  }
+
+  .c-assets-style-item__controls [data-slot="button"] {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  .c-assets-drop {
+    padding-block: var(--space-10);
+  }
+}

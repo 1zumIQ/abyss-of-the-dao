@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { PortraitVariantToggle } from './index';
@@ -5,7 +6,7 @@ import { PortraitVariantToggle } from './index';
 describe('PortraitVariantToggle', () => {
   it('toggles to the opposite portrait variant from the whole switch control', async () => {
     const user = userEvent.setup();
-    const onChange = jest.fn();
+    const onChange = vi.fn();
 
     render(<PortraitVariantToggle activeVariant="male" onChange={onChange} />);
 
@@ -21,7 +22,7 @@ describe('PortraitVariantToggle', () => {
 
   it('switches back to the male portrait when the female portrait is active', async () => {
     const user = userEvent.setup();
-    const onChange = jest.fn();
+    const onChange = vi.fn();
 
     render(<PortraitVariantToggle activeVariant="female" onChange={onChange} />);
 

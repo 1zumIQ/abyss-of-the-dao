@@ -1,0 +1,107 @@
+import 'server-only';
+
+import {
+  WorkshopIdentityError,
+  type WorkshopActor,
+} from '@/modules/identity/domain';
+import { readVerifiedAuthSession } from '@daoyuan/auth/server/principal';
+import type { VerifiedAuthSession } from '@daoyuan/auth/contracts';
+import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
+import { AUTH_SESSION_PRIMARY_ONLY } from '@daoyuan/auth/session/server';
+
+import {
+  assertAuthSessionKeyIsIndependent,
+} from './key-invariants';
+import {
+  readWorkshopIdentityKeyConfig,
+  type WorkshopIdentityKeyConfig,
+} from './config';
+import type {
+  WorkshopExistingActorOutcome,
+  WorkshopIdentityMutationOutcome,
+  WorkshopIdentityService,
+} from './profile-service';
+import type {
+  WorkshopExistingProfileCallback,
+  WorkshopProfileMutation,
+} from './profile-persistence';
+
+type WorkshopVerifiedSessionReader = (
+  request: Request,
+  environment: Readonly<Record<string, string | undefined>>,
+) => Promise<VerifiedAuthSession | null>;
+
+export type WorkshopRequestIdentity<Transaction> = Readonly<{
+  readActor: (
+    request: Request,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<WorkshopActor | null>;
+  withExistingActor: <Result>(
+    request: Request,
+    callback: WorkshopExistingProfileCallback<Transaction, Result>,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<WorkshopExistingActorOutcome<Result> | null>;
+  withMutationActor: <Result>(
+    request: Request,
+    mutation: WorkshopProfileMutation<Transaction, Result>,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<WorkshopIdentityMutationOutcome<Result>>;
+}>;
+
+const readPrimarySession: WorkshopVerifiedSessionReader = (request, environment) => (
+  readVerifiedAuthSession(request, environment, { sources: AUTH_SESSION_PRIMARY_ONLY })
+);
+
+/** Checks only the verified primary DaoYuan session and never provisions a Workshop profile. */
+export async function hasWorkshopPrimarySession(
+  request: Request,
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+): Promise<boolean> {
+  return Boolean(await readPrimarySession(request, environment));
+}
+
+function readVerifiedCompositionConfig(
+  environment: Readonly<Record<string, string | undefined>>,
+): WorkshopIdentityKeyConfig {
+  const authConfig = readAuthSessionRuntimeConfig(environment);
+  const identityConfig = readWorkshopIdentityKeyConfig(environment);
+  assertAuthSessionKeyIsIndependent(authConfig.sessionSecret, identityConfig);
+  return identityConfig;
+}
+
+export function createWorkshopRequestIdentity<Transaction>(
+  identityService: WorkshopIdentityService<Transaction>,
+): WorkshopRequestIdentity<Transaction> {
+  return Object.freeze({
+    async readActor(request, environment = process.env) {
+      const session = await readPrimarySession(request, environment);
+      if (!session) return null;
+      return identityService.readActor(session, readVerifiedCompositionConfig(environment));
+    },
+
+    async withExistingActor(request, callback, environment = process.env) {
+      const session = await readPrimarySession(request, environment);
+      if (!session) return null;
+      return identityService.withExistingActor(
+        session,
+        readVerifiedCompositionConfig(environment),
+        callback,
+      );
+    },
+
+    async withMutationActor(request, mutation, environment = process.env) {
+      const session = await readPrimarySession(request, environment);
+      if (!session) {
+        throw new WorkshopIdentityError(
+          'AUTHENTICATION_REQUIRED',
+          'A verified Discord session is required for Workshop mutations',
+        );
+      }
+      return identityService.withMutationActor(
+        session,
+        readVerifiedCompositionConfig(environment),
+        mutation,
+      );
+    },
+  });
+}

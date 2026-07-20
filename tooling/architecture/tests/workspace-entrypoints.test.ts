@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it } from 'vitest';
 
 type PackageJson = {
   name: string;
@@ -49,8 +49,10 @@ describe('workspace package entrypoints', () => {
   });
 
   it.each([
+    ['packages/schema', '### 6.1 `@daoyuan/schema`', '### 6.2 `@daoyuan/config`'],
     ['packages/catalog', '### 6.4 `@daoyuan/catalog`', '### 6.5 `@daoyuan/catalog-data`'],
     ['packages/catalog-data', '### 6.5 `@daoyuan/catalog-data`', '## 7. Auth'],
+    ['packages/auth', '## 7. Auth', '## 8. Catalog Data'],
   ])('documents every public entrypoint for %s', (packagePath, heading, nextHeading) => {
     const architecture = readFileSync(
       resolve(root, 'docs/architecture/project-structure.md'),

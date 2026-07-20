@@ -1,7 +1,8 @@
 /**
- * @jest-environment node
+ * @vitest-environment node
  */
 
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { Redis } from '@upstash/redis';
 import {
@@ -13,7 +14,7 @@ import {
 const providerEnabled = process.env.DAOYUAN_TEST_PLATFORM_REDIS === '1';
 const describeProvider = providerEnabled ? describe : describe.skip;
 
-jest.setTimeout(30_000);
+vi.setConfig({ hookTimeout: 30_000, testTimeout: 30_000 });
 
 describeProvider('Upstash Platform Redis provider contract', () => {
   const namespace = `platform:provider-test:${randomUUID()}`;

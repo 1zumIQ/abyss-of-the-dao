@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { EncryptJWT, jwtDecrypt } from 'jose';
 import {
   AUTH_SESSION_AUDIENCE,
@@ -128,7 +129,7 @@ describe('encrypted Discord session', () => {
     await expect(decryptDiscordSessionToken(token, config(), NOW)).rejects.toThrow();
   });
 
-  it('prefers a valid primary session and falls back from a corrupt primary to embed', async () => {
+  it('keeps Wiki primary preference and explicit embed fallback', async () => {
     const primary = await createDiscordSessionToken(identity, config(), NOW);
     const embed = await createDiscordSessionToken({ ...identity, id: '987654321098765432' }, config(), NOW);
     const primaryRequest = new Request('http://127.0.0.1:3000/api/auth/session', {

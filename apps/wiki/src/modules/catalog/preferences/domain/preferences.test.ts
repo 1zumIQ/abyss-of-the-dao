@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
 import {
   DEFAULT_PORTRAIT_COOKIE_NAME,

@@ -1,0 +1,108 @@
+import 'server-only';
+
+import {
+  listWorkshopPackageGovernanceQuerySchemaV1,
+  WorkshopModerationProtocolSchemaVersion,
+  workshopPackageGovernanceCursorSchemaV1,
+  workshopPackageGovernanceResponseSchemaV1,
+} from '@/modules/moderation/domain';
+import type {
+  WorkshopPackageGovernanceRequestService,
+} from '@/modules/moderation/server';
+import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+
+import {
+  WORKSHOP_MODERATION_NO_STORE_HEADERS,
+  mapWorkshopModerationHttpError,
+  workshopModerationHttpError,
+} from './http';
+
+type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
+
+export type WorkshopPackageGovernanceHandlerDependencies = Readonly<{
+  getRequestService: () => WorkshopPackageGovernanceRequestService;
+  environment: WorkshopEnvironment;
+}>;
+
+const LIMIT_PATTERN = /^(?:[1-9]|[1-9]\d|100)$/u;
+
+function uniqueQueryValues(request: Request): ReadonlyMap<string, string> | null {
+  const values = new Map<string, string>();
+  for (const [key, value] of new URL(request.url).searchParams) {
+    if (values.has(key)) return null;
+    values.set(key, value);
+  }
+  return values;
+}
+
+export function parseWorkshopPackageGovernanceQuery(request: Request) {
+  let values: ReadonlyMap<string, string> | null;
+  try {
+    values = uniqueQueryValues(request);
+  } catch {
+    return null;
+  }
+  if (!values) return null;
+  const allowed = new Set([
+    'schemaVersion',
+    'packageType',
+    'deletion',
+    'cursorFirstPublishedAt',
+    'cursorPackageId',
+    'limit',
+  ]);
+  if ([...values.keys()].some((key) => !allowed.has(key))) return null;
+  const schemaVersion = values.get('schemaVersion');
+  if (
+    schemaVersion !== undefined
+    && schemaVersion !== String(WorkshopModerationProtocolSchemaVersion)
+  ) return null;
+
+  const hasCursorTime = values.has('cursorFirstPublishedAt');
+  const hasCursorId = values.has('cursorPackageId');
+  if (hasCursorTime !== hasCursorId) return null;
+  const cursor = hasCursorTime
+    ? workshopPackageGovernanceCursorSchemaV1.safeParse({
+        firstPublishedAt: values.get('cursorFirstPublishedAt'),
+        packageId: values.get('cursorPackageId'),
+      })
+    : null;
+  if (cursor && !cursor.success) return null;
+
+  const limit = values.get('limit');
+  if (limit !== undefined && !LIMIT_PATTERN.test(limit)) return null;
+  const parsed = listWorkshopPackageGovernanceQuerySchemaV1.safeParse({
+    ...(values.has('packageType') ? { packageType: values.get('packageType') } : {}),
+    ...(values.has('deletion') ? { deletion: values.get('deletion') } : {}),
+    ...(cursor ? { cursor: cursor.data } : {}),
+    ...(limit === undefined ? {} : { limit: Number(limit) }),
+  });
+  return parsed.success ? parsed.data : null;
+}
+
+export function createWorkshopPackageGovernanceHttpHandlers(
+  dependencies: WorkshopPackageGovernanceHandlerDependencies,
+) {
+  return Object.freeze({
+    async listPublishedPackages(request: Request): Promise<Response> {
+      if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+        return workshopModerationHttpError('NOT_FOUND');
+      }
+      const query = parseWorkshopPackageGovernanceQuery(request);
+      if (!query) return workshopModerationHttpError('INVALID_REQUEST');
+      try {
+        const model = await dependencies.getRequestService().listPublishedPackages(
+          request,
+          query,
+          dependencies.environment,
+        );
+        return workshopBrowserJsonResponse(workshopPackageGovernanceResponseSchemaV1, {
+          schemaVersion: WorkshopModerationProtocolSchemaVersion,
+          data: model,
+        }, { headers: WORKSHOP_MODERATION_NO_STORE_HEADERS });
+      } catch (error) {
+        return mapWorkshopModerationHttpError(error);
+      }
+    },
+  });
+}

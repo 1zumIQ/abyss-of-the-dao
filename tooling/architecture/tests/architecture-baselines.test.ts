@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { ScriptReleaseManifest } from '../../../apps/scripts/tooling/build-script-assets';
 import { encodeScriptReleaseManifest } from '../../../apps/scripts/tooling/script-release-manifest';
 import { cssSemanticContract, discoverGlobalCssEntry } from '../src/css-contract';
@@ -113,7 +114,7 @@ describe('architecture baseline verification', () => {
     fs.mkdirSync(path.join(projectRoot, 'src', 'app', 'api', 'health'), { recursive: true });
     fs.mkdirSync(buildRoot, { recursive: true });
     fs.writeFileSync(path.join(projectRoot, 'src', 'app', 'api', 'health', 'route.ts'),
-      "export const runtime = 'nodejs'; export function GET() {}\n");
+      "export const runtime = 'nodejs'; export const maxDuration = 300; export function GET() {}\n");
     fs.writeFileSync(path.join(projectRoot, 'package.json'), '{}');
     fs.writeFileSync(path.join(projectRoot, 'pnpm-lock.yaml'), '');
     fs.writeFileSync(path.join(projectRoot, 'next.config.mjs'), 'export default {}');
@@ -124,12 +125,20 @@ describe('architecture baseline verification', () => {
 
     expect(() => assertFreshNextBuild(projectRoot, manifests)).not.toThrow();
     const baseline = extractRoutesBaseline(projectRoot, '.next') as {
-      routeHandlers: Array<{ routePath: string; methods: string[] }>;
+      routeHandlers: Array<{
+        routePath: string;
+        methods: string[];
+        config: Record<string, unknown>;
+      }>;
       staticParams: Array<{ count: number; pathsSha256: string }>;
       projectRewrites: { beforeFiles: unknown[] };
     };
     expect(baseline.routeHandlers).toEqual(expect.arrayContaining([
-      expect.objectContaining({ routePath: '/api/health', methods: ['GET'] }),
+      expect.objectContaining({
+        routePath: '/api/health',
+        methods: ['GET'],
+        config: { maxDuration: 300, runtime: 'nodejs' },
+      }),
     ]));
     expect(baseline.staticParams[0]).toEqual(expect.objectContaining({ count: 2 }));
     expect(baseline.projectRewrites.beforeFiles).toHaveLength(1);

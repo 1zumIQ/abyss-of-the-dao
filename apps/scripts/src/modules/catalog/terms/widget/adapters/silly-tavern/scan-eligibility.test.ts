@@ -1,4 +1,4 @@
-import { describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it, vi } from 'vitest';
 import {
   getMetadataMessageEligibility,
   isDomEligibleTavernMessage,
@@ -23,7 +23,7 @@ describe('scan eligibility', () => {
     `;
     const root = document.querySelector('#root');
     const tavernBridge: TavernBridge = {
-      getChatMessages: jest.fn((messageId: number, options?: { role?: string; hide_state?: string }) => (
+      getChatMessages: vi.fn((messageId: number, options?: { role?: string; hide_state?: string }) => (
         options?.role === 'assistant' && options.hide_state === 'unhidden' && messageId === 2
           ? [{ message_id: 2, role: 'assistant', is_hidden: false }]
           : []
@@ -42,7 +42,7 @@ describe('scan eligibility', () => {
     `;
     const message = document.querySelector('.mes');
     const tavernBridge: TavernBridge = {
-      getChatMessages: jest.fn((messageId: number, options?: { role?: string; hide_state?: string }) => {
+      getChatMessages: vi.fn((messageId: number, options?: { role?: string; hide_state?: string }) => {
         if (options?.role === 'assistant' && options.hide_state === 'unhidden') {
           return [];
         }

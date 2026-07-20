@@ -34,6 +34,9 @@ export default createNextEslintConfig(
     tsconfigRootDir: projectRoot,
   },
   {
+    ignores: ["apps/workshop/src/app/.well-known/workflow/**"],
+  },
+  {
     plugins: {
       "daoyuan-boundaries": moduleBoundaryPlugin,
     },

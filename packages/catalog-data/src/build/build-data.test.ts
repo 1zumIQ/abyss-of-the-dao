@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it } from 'vitest';
 import { REGISTERED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 import type { CharacterData } from '@daoyuan/catalog/character/domain';
 import type { ImageAssetManifest } from '../images/sync-r2-images';

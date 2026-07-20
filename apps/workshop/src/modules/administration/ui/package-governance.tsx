@@ -1,0 +1,131 @@
+import { Badge } from '@daoyuan/ui/badge';
+import { Button } from '@daoyuan/ui/button';
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from '@daoyuan/ui/native-select';
+import Link from 'next/link';
+import type { Route } from 'next';
+
+import type {
+  WorkshopPackageGovernanceDeletionFilter,
+  WorkshopPackageGovernanceReadModelV1,
+  WorkshopPackageGovernanceTypeFilter,
+} from '@/modules/moderation/domain';
+
+import { PackageModerationAction } from './actions/package-moderation-action';
+import { formatAdministrationDateTime } from './format';
+
+const packageTypeLabels = Object.freeze({
+  dlc: '官方 DLC',
+  mod: '社区 MOD',
+});
+
+export function PackageGovernance({
+  deletion,
+  nextHref,
+  packageType,
+  packages,
+}: Readonly<{
+  deletion: WorkshopPackageGovernanceDeletionFilter;
+  nextHref: Route | null;
+  packageType: WorkshopPackageGovernanceTypeFilter;
+  packages: WorkshopPackageGovernanceReadModelV1;
+}>) {
+  return (
+    <section aria-label="已发布内容包" className="l-stack">
+      <form action="/workshop/admin/packages" className="c-toolbar c-admin-filters" method="get">
+        <label className="c-admin-filters__field">
+          <span>内容类型</span>
+          <NativeSelect defaultValue={packageType} name="packageType">
+            <NativeSelectOption value="all">全部类型</NativeSelectOption>
+            <NativeSelectOption value="mod">社区 MOD</NativeSelectOption>
+            <NativeSelectOption value="dlc">官方 DLC</NativeSelectOption>
+          </NativeSelect>
+        </label>
+        <label className="c-admin-filters__field">
+          <span>公开状态</span>
+          <NativeSelect defaultValue={deletion} name="deletion">
+            <NativeSelectOption value="all">全部状态</NativeSelectOption>
+            <NativeSelectOption value="active">公开</NativeSelectOption>
+            <NativeSelectOption value="deleted">已下架</NativeSelectOption>
+          </NativeSelect>
+        </label>
+        <Button type="submit" variant="outline">筛选</Button>
+      </form>
+
+      {packages.items.length === 0 ? (
+        <div className="c-empty">
+          <p className="c-empty__title">没有符合条件的内容</p>
+          <p className="c-empty__description">
+            当前筛选条件下没有已发布内容，调整内容类型或公开状态试试。
+          </p>
+        </div>
+      ) : (
+        <div className="c-rowlist">
+          {packages.items.map((item) => (
+            <div className="c-rowlist__row" key={item.packageRecordId}>
+              <div className="c-admin-row__main">
+                <div className="c-admin-row__title">
+                  <h3 className="c-admin-row__name c-mono">{item.packageId}</h3>
+                  <Badge variant={item.packageType === 'dlc' ? 'default' : 'outline'}>
+                    {packageTypeLabels[item.packageType]}
+                  </Badge>
+                  <Badge variant={item.deletedAt === null ? 'secondary' : 'destructive'}>
+                    {item.deletedAt === null ? '公开' : '已下架'}
+                  </Badge>
+                </div>
+                <p className="c-admin-row__id">
+                  {item.ownerPublisherId === null
+                    ? '平台官方内容'
+                    : `发布者 ${item.ownerPublisherId}`}
+                </p>
+                <dl className="c-admin-facts">
+                  <div className="c-admin-facts__item">
+                    <dt>最新 Release</dt>
+                    <dd>v{item.latestRelease.version}</dd>
+                  </div>
+                  <div className="c-admin-facts__item">
+                    <dt>发布时间</dt>
+                    <dd>{formatAdministrationDateTime(item.latestRelease.publishedAt)}</dd>
+                  </div>
+                  <div className="c-admin-facts__item">
+                    <dt>Release 数</dt>
+                    <dd>{item.releaseCount}</dd>
+                  </div>
+                  <div className="c-admin-facts__item">
+                    <dt>首次发布</dt>
+                    <dd>{formatAdministrationDateTime(item.firstPublishedAt)}</dd>
+                  </div>
+                  <div className="c-admin-facts__item">
+                    <dt>治理状态更新</dt>
+                    <dd>{formatAdministrationDateTime(item.updatedAt)}</dd>
+                  </div>
+                  <div className="c-admin-facts__item">
+                    <dt>下架时间</dt>
+                    <dd>{item.deletedAt ? formatAdministrationDateTime(item.deletedAt) : '—'}</dd>
+                  </div>
+                </dl>
+              </div>
+              <div className="c-admin-row__actions">
+                <PackageModerationAction
+                  deletedAt={item.deletedAt}
+                  expectedUpdatedAt={item.updatedAt}
+                  packageRecordId={item.packageRecordId}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {nextHref ? (
+        <div className="c-admin-pagination">
+          <Button asChild variant="outline">
+            <Link href={nextHref}>下一页</Link>
+          </Button>
+        </div>
+      ) : null}
+    </section>
+  );
+}

@@ -3,11 +3,21 @@
   "framework": "nextjs",
   "installCommand": "pnpm install --frozen-lockfile",
   "buildCommand": "pnpm --dir ../.. exec turbo run build --filter=@daoyuan/workshop...",
+  "crons": [
+    {
+      "path": "/workshop/api/internal/maintenance/assets",
+      "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/workshop/api/internal/maintenance/publication-cleanup",
+      "schedule": "*/15 * * * *"
+    }
+  ],
   "git": {
     "deploymentEnabled": {
       "*": false,
       "dev": true,
-      "main": true
+      "main": false
     }
   }
 }

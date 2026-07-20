@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ShareError from './error';
@@ -13,7 +14,7 @@ describe('share route error states', () => {
 
   it('renders a retry action for transient share landing errors', async () => {
     const user = userEvent.setup();
-    const retryMock = jest.fn();
+    const retryMock = vi.fn();
 
     render(<ShareError error={new Error('redis unavailable')} unstable_retry={retryMock} />);
 

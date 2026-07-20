@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { parseOAuthCallbackQuery } from './callback-query';
 
 const STATE = 'state_12345678901234567890123456789012';

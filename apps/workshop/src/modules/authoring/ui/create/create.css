@@ -1,0 +1,72 @@
+/* 创建 MOD / DLC 表单样式(从 authoring.css 迁入并收敛到设计令牌) */
+
+.c-package-create-form {
+  padding: clamp(1.25rem, 4vw, 2.5rem);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+}
+
+.c-package-create-form__identity {
+  display: flex;
+  margin-bottom: var(--space-6);
+  padding: var(--space-4);
+  align-items: center;
+  gap: var(--space-4);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel-soft);
+}
+
+.c-package-create-form__identity > span {
+  display: grid;
+  width: 2.75rem;
+  aspect-ratio: 1;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--gold-bright);
+  background: var(--gold-soft);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.c-package-create-form__identity p,
+.c-package-create-form__footer p {
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.c-package-create-form__footer {
+  display: flex;
+  margin-top: var(--space-6);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.c-inline-message {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.c-inline-message--error {
+  color: var(--error);
+}
+
+.c-inline-message--warning {
+  color: var(--warning);
+}
+
+@media (max-width: 40rem) {
+  .c-package-create-form__footer {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .c-package-create-form__footer [data-slot="button"] {
+    width: 100%;
+  }
+}

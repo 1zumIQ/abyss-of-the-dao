@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import {
   APPLAUSE_GLOBAL_LIMITER_SCHEMA_VERSION,
   globalLimiterStateCodec,

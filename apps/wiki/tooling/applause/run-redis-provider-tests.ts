@@ -22,14 +22,12 @@ export async function runRedisProviderTests(): Promise<number> {
     return 1;
   }
 
-  const jestBin = resolve(process.cwd(), 'node_modules/jest/bin/jest.js');
-  const nodeOptions = [process.env.NODE_OPTIONS, '--experimental-vm-modules']
-    .filter(Boolean)
-    .join(' ');
+  const vitestBin = resolve(process.cwd(), 'node_modules/vitest/vitest.mjs');
   const child = spawn(process.execPath, [
-    jestBin,
-    '--runInBand',
-    '--runTestsByPath',
+    vitestBin,
+    'run',
+    '--no-file-parallelism',
+    '--maxWorkers=1',
     ...REDIS_PROVIDER_TESTS,
     ...process.argv.slice(2),
   ], {
@@ -37,7 +35,6 @@ export async function runRedisProviderTests(): Promise<number> {
     env: {
       ...process.env,
       NODE_ENV: 'test',
-      NODE_OPTIONS: nodeOptions,
       DAOYUAN_TEST_PLATFORM_REDIS: '1',
       DAOYUAN_TEST_AUTH_EMBED_REDIS: '1',
       DAOYUAN_TEST_APPLAUSE_REDIS: '1',

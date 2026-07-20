@@ -1,0 +1,449 @@
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+
+export type DraftSaveState =
+  | 'clean'
+  | 'dirty'
+  | 'saving'
+  | 'reconciling'
+  | 'conflict'
+  | 'error';
+
+export type DraftSectionRead<Value> = Readonly<{
+  revision: number;
+  value: Value;
+}>;
+
+export type DraftSectionSaveResult = Readonly<{
+  revision: number;
+  changed: boolean;
+}>;
+
+export type DraftSectionAdapter<Value> = Readonly<{
+  load: () => Promise<DraftSectionRead<Value>>;
+  save: (
+    value: Value,
+    expectedRevision: number,
+  ) => Promise<DraftSectionSaveResult>;
+  equal?: (left: Value, right: Value) => boolean;
+}>;
+
+export type DraftStructuralMutationResult = Readonly<{
+  revision: number;
+}>;
+
+export type DraftSectionSnapshot<Value = unknown> = Readonly<{
+  value: Value;
+  generation: number;
+  savedGeneration: number;
+  state: DraftSaveState;
+  message: string | null;
+}>;
+
+export type DraftCoordinatorSnapshot = Readonly<{
+  revision: number;
+  blocked: boolean;
+  activeSection: string | null;
+  sections: Readonly<Record<string, DraftSectionSnapshot>>;
+}>;
+
+type MutableSection = {
+  adapter: DraftSectionAdapter<unknown>;
+  value: unknown;
+  generation: number;
+  savedGeneration: number;
+  state: DraftSaveState;
+  message: string | null;
+};
+
+export class DraftRevisionConflictError extends Error {
+  constructor(message = '草稿已在其它页面更新') {
+    super(message);
+    this.name = 'DraftRevisionConflictError';
+  }
+}
+
+export class DraftMutationRequestError extends Error {
+  constructor(
+    message: string,
+    readonly uncertain = false,
+  ) {
+    super(message);
+    this.name = 'DraftMutationRequestError';
+  }
+}
+
+function defaultEqual(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  try {
+    return canonicalizeJson(left) === canonicalizeJson(right);
+  } catch {
+    return false;
+  }
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : '草稿操作未完成';
+}
+
+/**
+ * Coordinates every revision-bearing Draft mutation through one FIFO queue.
+ * Section values stay local so the browser never transfers an entire Draft.
+ */
+export class DraftMutationCoordinator {
+  readonly #draftId: string;
+  readonly #listeners = new Set<() => void>();
+  readonly #sections = new Map<string, MutableSection>();
+  #revision: number;
+  #blocked = false;
+  #activeSection: string | null = null;
+  #tail: Promise<void> = Promise.resolve();
+  #snapshot: DraftCoordinatorSnapshot;
+
+  constructor(input: Readonly<{ draftId: string; revision: number }>) {
+    this.#draftId = input.draftId;
+    this.#revision = input.revision;
+    this.#snapshot = this.#createSnapshot();
+  }
+
+  get draftId(): string {
+    return this.#draftId;
+  }
+
+  getSnapshot = (): DraftCoordinatorSnapshot => this.#snapshot;
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  };
+
+  register<Value>(
+    sectionId: string,
+    read: DraftSectionRead<Value>,
+    adapter: DraftSectionAdapter<Value>,
+  ): void {
+    const current = this.#sections.get(sectionId);
+    if (current) {
+      current.adapter = adapter as DraftSectionAdapter<unknown>;
+      if (current.generation === current.savedGeneration && read.revision >= this.#revision) {
+        current.value = read.value;
+        current.state = 'clean';
+        current.message = null;
+        this.#revision = read.revision;
+      }
+      this.#publish();
+      return;
+    }
+
+    this.#revision = Math.max(this.#revision, read.revision);
+    this.#sections.set(sectionId, {
+      adapter: adapter as DraftSectionAdapter<unknown>,
+      value: read.value,
+      generation: 0,
+      savedGeneration: 0,
+      state: 'clean',
+      message: null,
+    });
+    this.#publish();
+  }
+
+  unregister(sectionId: string): void {
+    const section = this.#sections.get(sectionId);
+    if (!section || section.generation !== section.savedGeneration) return;
+    this.#sections.delete(sectionId);
+    this.#publish();
+  }
+
+  read<Value>(sectionId: string): DraftSectionSnapshot<Value> {
+    const section = this.#requireSection(sectionId);
+    return {
+      value: section.value as Value,
+      generation: section.generation,
+      savedGeneration: section.savedGeneration,
+      state: section.state,
+      message: section.message,
+    };
+  }
+
+  update<Value>(sectionId: string, value: Value): void {
+    const section = this.#requireSection(sectionId);
+    section.value = value;
+    section.generation += 1;
+    section.state = this.#blocked ? 'conflict' : 'dirty';
+    section.message = this.#blocked
+      ? '检测到版本冲突；已保留本页输入，重新载入前不会继续保存。'
+      : null;
+    this.#publish();
+  }
+
+  async flush(sectionId: string): Promise<void> {
+    return this.#enqueue(async () => this.#flushNow(sectionId));
+  }
+
+  async reconcile<Value>(sectionId: string): Promise<DraftSectionRead<Value>> {
+    return this.#enqueue(async () => {
+      const section = this.#requireSection(sectionId);
+      if (this.#blocked) throw new DraftRevisionConflictError();
+      section.state = 'reconciling';
+      section.message = null;
+      this.#activeSection = sectionId;
+      this.#publish();
+      try {
+        const loaded = await section.adapter.load();
+        if (loaded.revision < this.#revision) {
+          return this.#conflict(sectionId, '服务器返回了较旧的草稿版本');
+        }
+        this.#revision = loaded.revision;
+        if (section.generation === section.savedGeneration) {
+          section.value = loaded.value;
+        }
+        section.state = section.generation === section.savedGeneration ? 'clean' : 'dirty';
+        this.#publish();
+        return loaded as DraftSectionRead<Value>;
+      } finally {
+        this.#activeSection = null;
+        this.#publish();
+      }
+    });
+  }
+
+  async structural(
+    sectionId: string,
+    mutate: (expectedRevision: number) => Promise<DraftStructuralMutationResult>,
+    reloadSectionIds: readonly string[] = [sectionId],
+  ): Promise<void> {
+    await this.flush(sectionId);
+    await this.#enqueue(async () => {
+      if (this.#blocked) throw new DraftRevisionConflictError();
+      const section = this.#requireSection(sectionId);
+      section.state = 'saving';
+      section.message = null;
+      this.#activeSection = sectionId;
+      this.#publish();
+
+      const revisionBeforeMutation = this.#revision;
+      const valueBeforeMutation = section.value;
+      try {
+        const result = await mutate(this.#revision);
+        this.#acceptRevision(result.revision, sectionId);
+        for (const reloadId of reloadSectionIds) {
+          const reloadSection = this.#sections.get(reloadId);
+          if (!reloadSection) continue;
+          reloadSection.state = 'reconciling';
+          this.#publish();
+          try {
+            const loaded = await reloadSection.adapter.load();
+            this.#acceptRevision(loaded.revision, reloadId);
+            if (reloadSection.generation === reloadSection.savedGeneration) {
+              reloadSection.value = loaded.value;
+            }
+            reloadSection.state = reloadSection.generation === reloadSection.savedGeneration
+              ? 'clean'
+              : 'dirty';
+          } catch (reloadError) {
+            if (reloadError instanceof DraftRevisionConflictError) throw reloadError;
+            this.#block(
+              reloadId,
+              `操作已经完成，但无法刷新本地内容：${errorMessage(reloadError)}`,
+            );
+            return;
+          }
+        }
+        section.state = section.generation === section.savedGeneration ? 'clean' : 'dirty';
+        section.message = null;
+        this.#publish();
+      } catch (error) {
+        if (error instanceof DraftRevisionConflictError) {
+          this.#conflict(sectionId, error.message);
+        }
+        if (error instanceof DraftMutationRequestError && error.uncertain) {
+          await this.#reconcileUncertainStructural(
+            sectionId,
+            revisionBeforeMutation,
+            valueBeforeMutation,
+          );
+        }
+        section.state = section.generation === section.savedGeneration ? 'error' : 'dirty';
+        section.message = errorMessage(error);
+        this.#publish();
+        throw error;
+      } finally {
+        this.#activeSection = null;
+        this.#publish();
+      }
+    });
+  }
+
+  shouldWarnBeforeUnload(): boolean {
+    if (this.#blocked) return true;
+    return [...this.#sections.values()].some((section) => (
+      section.generation !== section.savedGeneration
+      || section.state === 'saving'
+      || section.state === 'reconciling'
+    ));
+  }
+
+  async #flushNow(sectionId: string): Promise<void> {
+    const section = this.#requireSection(sectionId);
+    if (this.#blocked) throw new DraftRevisionConflictError();
+
+    while (section.savedGeneration < section.generation) {
+      const sentGeneration = section.generation;
+      const sentValue = section.value;
+      section.state = 'saving';
+      section.message = null;
+      this.#activeSection = sectionId;
+      this.#publish();
+
+      try {
+        const result = await section.adapter.save(sentValue, this.#revision);
+        this.#acceptRevision(result.revision, sectionId);
+        section.savedGeneration = sentGeneration;
+      } catch (error) {
+        if (error instanceof DraftRevisionConflictError) {
+          return this.#conflict(sectionId, error.message);
+        }
+        if (error instanceof DraftMutationRequestError && error.uncertain) {
+          const matched = await this.#reconcileUncertain(
+            sectionId,
+            sentValue,
+            sentGeneration,
+          );
+          if (matched) continue;
+          return;
+        }
+        section.state = 'error';
+        section.message = errorMessage(error);
+        this.#publish();
+        throw error;
+      } finally {
+        this.#activeSection = null;
+      }
+    }
+
+    section.state = 'clean';
+    section.message = null;
+    this.#publish();
+  }
+
+  async #reconcileUncertain(
+    sectionId: string,
+    sentValue: unknown,
+    sentGeneration: number,
+  ): Promise<boolean> {
+    const section = this.#requireSection(sectionId);
+    section.state = 'reconciling';
+    section.message = '正在确认服务器是否已经保存…';
+    this.#publish();
+    try {
+      const loaded = await section.adapter.load();
+      if (loaded.revision < this.#revision) {
+        this.#conflict(sectionId, '无法确认最近一次保存结果');
+        return false;
+      }
+      const equal = section.adapter.equal ?? defaultEqual;
+      if (!equal(loaded.value, sentValue)) {
+        this.#conflict(sectionId, '服务器内容与刚才发送的版本不一致');
+        return false;
+      }
+      this.#revision = loaded.revision;
+      section.savedGeneration = sentGeneration;
+      section.state = section.generation === sentGeneration ? 'clean' : 'dirty';
+      section.message = null;
+      this.#publish();
+      return true;
+    } catch (error) {
+      this.#conflict(sectionId, `无法确认最近一次保存结果：${errorMessage(error)}`);
+      return false;
+    }
+  }
+
+  async #reconcileUncertainStructural(
+    sectionId: string,
+    revisionBeforeMutation: number,
+    valueBeforeMutation: unknown,
+  ): Promise<void> {
+    const section = this.#requireSection(sectionId);
+    section.state = 'reconciling';
+    section.message = '正在确认服务器是否执行了这项操作…';
+    this.#publish();
+    try {
+      const loaded = await section.adapter.load();
+      const equal = section.adapter.equal ?? defaultEqual;
+      if (
+        loaded.revision === revisionBeforeMutation
+        && equal(loaded.value, valueBeforeMutation)
+      ) {
+        section.state = section.generation === section.savedGeneration ? 'clean' : 'dirty';
+        section.message = null;
+        this.#publish();
+        return;
+      }
+      this.#conflict(sectionId, '无法确认这项操作是否已经执行；请重新载入最新草稿');
+    } catch (reconcileError) {
+      if (reconcileError instanceof DraftRevisionConflictError) throw reconcileError;
+      this.#conflict(
+        sectionId,
+        `无法确认这项操作是否已经执行：${errorMessage(reconcileError)}`,
+      );
+    }
+  }
+
+  #acceptRevision(revision: number, sectionId: string): void {
+    if (!Number.isSafeInteger(revision) || revision < this.#revision) {
+      this.#conflict(sectionId, '服务器返回了无效的草稿 revision');
+      throw new DraftRevisionConflictError('服务器返回了无效的草稿 revision');
+    }
+    this.#revision = revision;
+    this.#publish();
+  }
+
+  #conflict(sectionId: string, message: string): never {
+    this.#block(sectionId, message);
+    throw new DraftRevisionConflictError(message);
+  }
+
+  #block(sectionId: string, message: string): void {
+    this.#blocked = true;
+    for (const [id, section] of this.#sections) {
+      section.state = 'conflict';
+      section.message = id === sectionId
+        ? message
+        : '另一项操作需要重新载入；所有自动保存已停止。';
+    }
+    this.#publish();
+  }
+
+  #enqueue<Result>(operation: () => Promise<Result>): Promise<Result> {
+    const result = this.#tail.then(operation, operation);
+    this.#tail = result.then(() => undefined, () => undefined);
+    return result;
+  }
+
+  #requireSection(sectionId: string): MutableSection {
+    const section = this.#sections.get(sectionId);
+    if (!section) throw new Error(`Draft section is not registered: ${sectionId}`);
+    return section;
+  }
+
+  #createSnapshot(): DraftCoordinatorSnapshot {
+    return Object.freeze({
+      revision: this.#revision,
+      blocked: this.#blocked,
+      activeSection: this.#activeSection,
+      sections: Object.freeze(Object.fromEntries(
+        [...this.#sections].map(([sectionId, section]) => [sectionId, Object.freeze({
+          value: section.value,
+          generation: section.generation,
+          savedGeneration: section.savedGeneration,
+          state: section.state,
+          message: section.message,
+        })]),
+      )),
+    });
+  }
+
+  #publish(): void {
+    this.#snapshot = this.#createSnapshot();
+    this.#listeners.forEach((listener) => listener());
+  }
+}

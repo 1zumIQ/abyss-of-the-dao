@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from 'vitest';
 import { wikiAvatarUrl } from './og-assets';
 import { createOgHandler } from './og-render';
 import { characterOgImageFor } from '@daoyuan/catalog/character/domain';
@@ -102,16 +103,15 @@ describe('OG route', () => {
   });
 
   it('loads CDN CJK fonts using fetch and caches them in memory', async () => {
-    const originalFetch = globalThis.fetch;
     const fetchCalls: string[] = [];
-    globalThis.fetch = jest.fn(async (input: RequestInfo | URL) => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       fetchCalls.push(url);
       if (url.includes('vercel-storage.com') || url.includes('noto-sans-sc')) {
         return new Response(new Uint8Array([0, 1, 2, 3]).buffer);
       }
       throw new Error(`Unexpected fetch call in test: ${url}`);
-    }) as typeof fetch;
+    }));
 
     try {
       const rendered: unknown[] = [];
@@ -138,7 +138,7 @@ describe('OG route', () => {
       expect(response2.status).toBe(200);
       expect(fetchCalls.length).toBe(3);
     } finally {
-      globalThis.fetch = originalFetch;
+      vi.unstubAllGlobals();
     }
   });
 

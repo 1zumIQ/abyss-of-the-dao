@@ -1,4 +1,4 @@
-import { stubEnv, unstubAllEnvs } from '@daoyuan/config/testing/environment';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
 import type { LoreRecord } from '@daoyuan/catalog/lore/domain';
 import {
@@ -63,11 +63,11 @@ const spiritLore = {
 
 describe('agent Markdown rendering', () => {
   beforeEach(() => {
-    stubEnv('NEXT_PUBLIC_SITE_URL', 'https://dao.example.com');
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://dao.example.com');
   });
 
   afterEach(() => {
-    unstubAllEnvs();
+    vi.unstubAllEnvs();
   });
 
   it('renders character frontmatter with concise YAML and portrait fields', async () => {

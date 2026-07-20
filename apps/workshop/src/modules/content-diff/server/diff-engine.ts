@@ -1,0 +1,474 @@
+import 'server-only';
+
+import { diffLines } from 'diff';
+import { create as createJsonDiffPatch } from 'jsondiffpatch';
+
+import {
+  reviewDiffDataSchemaV1,
+  reviewJsonValueChangeSchemaV1,
+  type ReviewAssetDiffV1,
+  type ReviewDiffDataV1,
+  type ReviewEntryDiffV1,
+  type ReviewJsonValueChangeV1,
+  type ReviewRelationDiffV1,
+  type ReviewTextFileDiffV1,
+} from '@/modules/review/domain';
+import type { SubmissionContentDataV1 } from '@/modules/validation/domain';
+
+import {
+  projectSubmissionForReviewDiff,
+  reviewDiffProjectionSchemaV1,
+  type ReviewDiffAssetProjectionV1,
+  type ReviewDiffEntryProjectionV1,
+  type ReviewDiffProjectionV1,
+} from './diff-projection';
+
+function compareBinaryText(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function objectIdentity(value: object): string | undefined {
+  if ('entryId' in value && typeof value.entryId === 'string') {
+    return `entry:${value.entryId}`;
+  }
+  if ('assetId' in value && typeof value.assetId === 'string') {
+    return `asset:${value.assetId}`;
+  }
+  if (
+    'relation' in value
+    && typeof value.relation === 'string'
+    && 'targetId' in value
+    && typeof value.targetId === 'string'
+  ) {
+    return `relation:${value.relation}:${value.targetId}`;
+  }
+  if ('path' in value && typeof value.path === 'string') {
+    return `file:${value.path}`;
+  }
+  return undefined;
+}
+
+const structuredDiffer = createJsonDiffPatch({
+  objectHash: objectIdentity,
+  arrays: {
+    detectMove: true,
+    includeValueOnMove: false,
+  },
+  cloneDiffValues: true,
+});
+
+function encodePointerSegment(segment: string): string {
+  return segment.replaceAll('~', '~0').replaceAll('/', '~1');
+}
+
+function appendPointer(pointer: string, segment: string): string {
+  return `${pointer}/${encodePointerSegment(segment)}`;
+}
+
+function changeFromTerminalDelta(
+  delta: readonly unknown[],
+  pointer: string,
+): ReviewJsonValueChangeV1 {
+  if (delta.length === 1) {
+    return reviewJsonValueChangeSchemaV1.parse({
+      kind: 'added',
+      pointer,
+      after: delta[0],
+    });
+  }
+  if (delta.length === 3 && delta[1] === 0 && delta[2] === 0) {
+    return reviewJsonValueChangeSchemaV1.parse({
+      kind: 'removed',
+      pointer,
+      before: delta[0],
+    });
+  }
+  return reviewJsonValueChangeSchemaV1.parse({
+    kind: 'changed',
+    pointer,
+    before: delta[0],
+    after: delta[1],
+  });
+}
+
+/** Maps dependency output to the public model without exposing its raw delta. */
+function mapStructuredDelta(
+  delta: unknown,
+  before: unknown,
+  after: unknown,
+  pointer = '',
+): ReviewJsonValueChangeV1[] {
+  if (Array.isArray(delta)) {
+    return [changeFromTerminalDelta(delta, pointer)];
+  }
+  if (typeof delta !== 'object' || delta === null) return [];
+
+  const deltaRecord = delta as Readonly<Record<string, unknown>>;
+  if (deltaRecord._t === 'a') {
+    return [reviewJsonValueChangeSchemaV1.parse({
+      kind: 'changed',
+      pointer,
+      before,
+      after,
+    })];
+  }
+
+  const beforeRecord = typeof before === 'object' && before !== null
+    ? before as Readonly<Record<string, unknown>>
+    : {};
+  const afterRecord = typeof after === 'object' && after !== null
+    ? after as Readonly<Record<string, unknown>>
+    : {};
+  return Object.keys(deltaRecord)
+    .filter((key) => key !== '_t')
+    .sort(compareBinaryText)
+    .flatMap((key) => mapStructuredDelta(
+      deltaRecord[key],
+      beforeRecord[key],
+      afterRecord[key],
+      appendPointer(pointer, key),
+    ));
+}
+
+function publicEntry(entry: ReviewDiffEntryProjectionV1) {
+  return {
+    entryId: entry.entryId,
+    type: entry.type,
+    content: entry.content,
+  };
+}
+
+function publicAsset(asset: ReviewDiffAssetProjectionV1) {
+  return {
+    assetId: asset.assetId,
+    label: asset.label,
+    path: asset.path,
+    blobId: asset.blobId,
+  };
+}
+
+function publicPackage(value: ReviewDiffProjectionV1['package']) {
+  if (value.type === 'dlc') {
+    return {
+      type: value.type,
+      id: value.id,
+      name: value.name,
+      version: value.version,
+      displayName: value.displayName,
+    };
+  }
+  return {
+    type: value.type,
+    id: value.id,
+    name: value.name,
+    version: value.version,
+    displayName: value.displayName,
+    publisherId: value.publisherId,
+  };
+}
+
+function movedIdentityIds<Item extends object>(
+  before: readonly Item[],
+  after: readonly Item[],
+  getIdentity: (item: Item) => string,
+): ReadonlySet<string> {
+  const delta = structuredDiffer.diff(before, after);
+  if (typeof delta !== 'object' || delta === null || Array.isArray(delta)) {
+    return new Set();
+  }
+  const record = delta as Readonly<Record<string, unknown>>;
+  const moved = new Set<string>();
+  for (const [key, value] of Object.entries(record)) {
+    if (!key.startsWith('_') || key === '_t' || !Array.isArray(value) || value[2] !== 3) {
+      continue;
+    }
+    const oldIndex = Number(key.slice(1));
+    const item = Number.isSafeInteger(oldIndex) ? before[oldIndex] : undefined;
+    if (item) moved.add(getIdentity(item));
+  }
+  return moved;
+}
+
+function entryChanges(
+  baseline: ReviewDiffProjectionV1 | null,
+  current: ReviewDiffProjectionV1,
+): ReviewEntryDiffV1[] {
+  const movedIds = movedIdentityIds(
+    baseline?.entries ?? [],
+    current.entries,
+    (entry) => entry.entryId,
+  );
+  const beforeById = new Map((baseline?.entries ?? []).map((entry) => [entry.entryId, entry]));
+  const afterById = new Map(current.entries.map((entry) => [entry.entryId, entry]));
+  const entryIds = new Set([...beforeById.keys(), ...afterById.keys()]);
+  return [...entryIds].sort(compareBinaryText).flatMap((entryId): ReviewEntryDiffV1[] => {
+    const before = beforeById.get(entryId);
+    const after = afterById.get(entryId);
+    if (!before && after) {
+      return [{
+        kind: 'added' as const,
+        entryId,
+        afterIndex: after.order,
+        after: publicEntry(after),
+      }];
+    }
+    if (before && !after) {
+      return [{
+        kind: 'removed' as const,
+        entryId,
+        beforeIndex: before.order,
+        before: publicEntry(before),
+      }];
+    }
+    if (!before || !after) return [];
+
+    const beforeValue = { type: before.type, content: before.content };
+    const afterValue = { type: after.type, content: after.content };
+    const delta = structuredDiffer.diff(beforeValue, afterValue);
+    const moved = movedIds.has(entryId) || before.orderGroup !== after.orderGroup;
+    if (delta === undefined && !moved) return [];
+    return [{
+      kind: 'changed' as const,
+      entryId,
+      beforeType: before.type,
+      afterType: after.type,
+      beforeIndex: before.order,
+      afterIndex: after.order,
+      moved,
+      fields: delta === undefined ? [] : mapStructuredDelta(delta, beforeValue, afterValue),
+    }];
+  });
+}
+
+function relationChanges(
+  baseline: ReviewDiffProjectionV1 | null,
+  current: ReviewDiffProjectionV1,
+): ReviewRelationDiffV1[] {
+  const key = (relation: ReviewDiffProjectionV1['relations'][number]) => relation.relationId;
+  const beforeById = new Map((baseline?.relations ?? []).map((relation) => [key(relation), relation]));
+  const afterById = new Map(current.relations.map((relation) => [key(relation), relation]));
+  return [...new Set([...beforeById.keys(), ...afterById.keys()])]
+    .sort(compareBinaryText)
+    .flatMap((relationId): ReviewRelationDiffV1[] => {
+      const before = beforeById.get(relationId);
+      const after = afterById.get(relationId);
+      if (!before && after) {
+        return [{
+          kind: 'added' as const,
+          relation: after.relation,
+          targetId: after.targetId,
+          beforeRange: null,
+          afterRange: after.range,
+        }];
+      }
+      if (before && !after) {
+        return [{
+          kind: 'removed' as const,
+          relation: before.relation,
+          targetId: before.targetId,
+          beforeRange: before.range,
+          afterRange: null,
+        }];
+      }
+      if (!before || !after || structuredDiffer.diff(before.range, after.range) === undefined) {
+        return [];
+      }
+      return [{
+        kind: 'changed' as const,
+        relation: after.relation,
+        targetId: after.targetId,
+        beforeRange: before.range,
+        afterRange: after.range,
+      }];
+    });
+}
+
+function assetChanges(
+  baseline: ReviewDiffProjectionV1 | null,
+  current: ReviewDiffProjectionV1,
+): ReviewAssetDiffV1[] {
+  const beforeById = new Map((baseline?.assets ?? []).map((asset) => [asset.assetId, asset]));
+  const afterById = new Map(current.assets.map((asset) => [asset.assetId, asset]));
+  return [...new Set([...beforeById.keys(), ...afterById.keys()])]
+    .sort(compareBinaryText)
+    .flatMap((assetId): ReviewAssetDiffV1[] => {
+      const before = beforeById.get(assetId);
+      const after = afterById.get(assetId);
+      if (!before && after) {
+        return [{ kind: 'added' as const, assetId, after: publicAsset(after) }];
+      }
+      if (before && !after) {
+        return [{ kind: 'removed' as const, assetId, before: publicAsset(before) }];
+      }
+      if (!before || !after) return [];
+      const beforeValue = publicAsset(before);
+      const afterValue = publicAsset(after);
+      const delta = structuredDiffer.diff(beforeValue, afterValue);
+      if (delta === undefined) return [];
+      const metadataBefore = { label: before.label };
+      const metadataAfter = { label: after.label };
+      const metadataDelta = structuredDiffer.diff(metadataBefore, metadataAfter);
+      return [{
+        kind: 'changed' as const,
+        assetId,
+        before: beforeValue,
+        after: afterValue,
+        pathChange: before.path === after.path
+          ? null
+          : { before: before.path, after: after.path },
+        contentChange: before.blobId === after.blobId
+          ? null
+          : { before: before.blobId, after: after.blobId },
+        metadataChanges: metadataDelta === undefined
+          ? []
+          : mapStructuredDelta(metadataDelta, metadataBefore, metadataAfter),
+      }];
+    });
+}
+
+function textParts(before: string, after: string) {
+  return diffLines(before, after).map((part) => ({
+    kind: part.added ? 'added' as const : part.removed ? 'removed' as const : 'equal' as const,
+    value: part.value,
+    lineCount: part.count ?? 0,
+  }));
+}
+
+function textFileChange(input: Readonly<{
+  path: string;
+  before: string | null;
+  after: string | null;
+  beforeIndex: number | null;
+  afterIndex: number | null;
+  moved?: boolean;
+}>): ReviewTextFileDiffV1 | null {
+  const { before, after } = input;
+  const moved = input.moved ?? false;
+  if (before === after && !moved) return null;
+  return {
+    path: input.path,
+    kind: before === null ? 'added' : after === null ? 'removed' : 'changed',
+    beforeIndex: input.beforeIndex,
+    afterIndex: input.afterIndex,
+    moved,
+    parts: textParts(before ?? '', after ?? ''),
+  };
+}
+
+function styleChanges(
+  baseline: ReviewDiffProjectionV1 | null,
+  current: ReviewDiffProjectionV1,
+): ReviewTextFileDiffV1[] {
+  const movedPaths = movedIdentityIds(
+    baseline?.styles ?? [],
+    current.styles,
+    (style) => style.path,
+  );
+  const beforeByPath = new Map((baseline?.styles ?? []).map((style) => [style.path, style]));
+  const afterByPath = new Map(current.styles.map((style) => [style.path, style]));
+  return [...new Set([...beforeByPath.keys(), ...afterByPath.keys()])]
+    .sort(compareBinaryText)
+    .flatMap((path) => {
+      const before = beforeByPath.get(path);
+      const after = afterByPath.get(path);
+      const change = textFileChange({
+        path,
+        before: before?.content ?? null,
+        after: after?.content ?? null,
+        beforeIndex: before?.order ?? null,
+        afterIndex: after?.order ?? null,
+        moved: movedPaths.has(path),
+      });
+      return change === null ? [] : [change];
+    });
+}
+
+/**
+ * Computes one deterministic server-side diff for both author and reviewer
+ * surfaces. The nullable baseline is the explicit first-release contract.
+ */
+export function createReviewDiff(input: Readonly<{
+  baseline: SubmissionContentDataV1 | null;
+  current: SubmissionContentDataV1;
+}>): ReviewDiffDataV1 {
+  return createReviewDiffFromProjections({
+    baseline: input.baseline === null
+      ? null
+      : projectSubmissionForReviewDiff(input.baseline),
+    current: projectSubmissionForReviewDiff(input.current),
+  });
+}
+
+/**
+ * Shared deterministic engine for trusted authoring and immutable submission
+ * projections. Callers still cross a strict Zod boundary before diffing.
+ */
+export function createReviewDiffFromProjections(input: Readonly<{
+  baseline: ReviewDiffProjectionV1 | null;
+  current: ReviewDiffProjectionV1;
+}>): ReviewDiffDataV1 {
+  const baseline = input.baseline === null
+    ? null
+    : reviewDiffProjectionSchemaV1.parse(input.baseline);
+  const current = reviewDiffProjectionSchemaV1.parse(input.current);
+
+  // Run the complete stable projection through jsondiffpatch so a future
+  // projection field cannot silently bypass structured change detection.
+  const completeDelta = structuredDiffer.diff(baseline ?? {}, current);
+  if (completeDelta === undefined) {
+    return reviewDiffDataSchemaV1.parse({
+      isInitialRelease: false,
+      baselinePackage: baseline === null ? null : publicPackage(baseline.package),
+      currentPackage: publicPackage(current.package),
+      packageChanges: [],
+      relationChanges: [],
+      entryChanges: [],
+      assetChanges: [],
+      readmeChange: null,
+      styleChanges: [],
+      summary: {
+        packageFieldChanges: 0,
+        relationChanges: 0,
+        entryChanges: 0,
+        assetChanges: 0,
+        textFileChanges: 0,
+      },
+    });
+  }
+
+  const packageDelta = structuredDiffer.diff(baseline?.package ?? {}, current.package);
+  const packageChanges = packageDelta === undefined
+    ? []
+    : mapStructuredDelta(packageDelta, baseline?.package ?? {}, current.package)
+      .sort((left, right) => compareBinaryText(left.pointer, right.pointer));
+  const relations = relationChanges(baseline, current);
+  const entries = entryChanges(baseline, current);
+  const assets = assetChanges(baseline, current);
+  const readme = textFileChange({
+    path: 'README.md',
+    before: baseline?.readme ?? null,
+    after: current.readme,
+    beforeIndex: baseline?.readme === null || baseline === null ? null : 0,
+    afterIndex: current.readme === null ? null : 0,
+  });
+  const styles = styleChanges(baseline, current);
+
+  return reviewDiffDataSchemaV1.parse({
+    isInitialRelease: baseline === null,
+    baselinePackage: baseline === null ? null : publicPackage(baseline.package),
+    currentPackage: publicPackage(current.package),
+    packageChanges,
+    relationChanges: relations,
+    entryChanges: entries,
+    assetChanges: assets,
+    readmeChange: readme,
+    styleChanges: styles,
+    summary: {
+      packageFieldChanges: packageChanges.length,
+      relationChanges: relations.length,
+      entryChanges: entries.length,
+      assetChanges: assets.length,
+      textFileChanges: styles.length + (readme === null ? 0 : 1),
+    },
+  });
+}

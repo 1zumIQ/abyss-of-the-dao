@@ -1,0 +1,198 @@
+.c-workshop-shell {
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
+}
+
+/* ---- 顶栏 ---- */
+.c-workshop-header {
+  position: sticky;
+  z-index: 20;
+  top: 0;
+  width: 100%;
+  border-bottom: 0.0625rem solid var(--line);
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  -webkit-backdrop-filter: blur(0.875rem);
+  backdrop-filter: blur(0.875rem);
+}
+
+.c-workshop-header__inner,
+.c-workshop-footer__inner {
+  display: flex;
+  width: min(var(--workshop-max), calc(100% - 2 * var(--workshop-gutter)));
+  margin-inline: auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-6);
+}
+
+.c-workshop-header__inner {
+  min-height: 3.75rem;
+}
+
+.c-workshop-brand {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.c-workshop-brand__mark {
+  display: grid;
+  width: 2rem;
+  aspect-ratio: 1;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0.0625rem solid var(--line-gold);
+  border-radius: 50%;
+  color: var(--gold-bright);
+  background: linear-gradient(145deg, rgba(228, 200, 120, 0.12), rgba(133, 173, 149, 0.05));
+  font-family: var(--font-serif);
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.c-workshop-brand__copy {
+  display: grid;
+  gap: 0.0625rem;
+}
+
+.c-workshop-brand__copy strong {
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+
+.c-workshop-brand__copy small {
+  color: var(--text-faint);
+  font-size: 0.625rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ---- 桌面导航 ---- */
+.c-workshop-header__nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+
+.c-workshop-header__nav [data-slot="button"] {
+  margin-left: var(--space-3);
+}
+
+.c-workshop-nav-link {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  transition: color 140ms ease, background 140ms ease;
+}
+
+.c-workshop-nav-link:hover {
+  color: var(--text);
+  background: var(--accent);
+}
+
+.c-workshop-nav-link[aria-current="page"] {
+  color: var(--gold-bright);
+}
+
+/* ---- 移动端导航(汉堡 + 抽屉) ---- */
+.c-workshop-header__mobile {
+  display: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-workshop-sheet__nav {
+  display: grid;
+  gap: var(--space-1);
+  padding-inline: var(--space-4);
+}
+
+.c-workshop-sheet__nav a {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  font-size: var(--text-md);
+}
+
+.c-workshop-sheet__nav a:hover {
+  background: var(--accent);
+}
+
+.c-workshop-sheet__nav a[aria-current="page"] {
+  color: var(--gold-bright);
+  background: var(--gold-softer);
+}
+
+/* ---- 主区与页脚 ---- */
+.c-workshop-main {
+  width: 100%;
+  flex: 1;
+}
+
+.c-workshop-footer {
+  margin-top: clamp(var(--space-12), 8vw, var(--space-16));
+  border-top: 0.0625rem solid var(--line);
+  background: var(--panel-soft);
+}
+
+.c-workshop-footer__inner {
+  align-items: flex-start;
+  padding-block: var(--space-8);
+}
+
+.c-workshop-footer strong {
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.c-workshop-footer p {
+  margin: var(--space-2) 0 0;
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+}
+
+.c-workshop-footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3) var(--space-5);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.c-workshop-footer a:hover {
+  color: var(--gold-bright);
+}
+
+/* ---- 移动端 ---- */
+@media (max-width: 40rem) {
+  .c-workshop-header__nav {
+    display: none;
+  }
+
+  .c-workshop-header__mobile {
+    display: flex;
+  }
+
+  .c-workshop-brand__copy small {
+    display: none;
+  }
+
+  .c-workshop-footer__inner {
+    align-items: stretch;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .c-workshop-footer nav {
+    justify-content: flex-start;
+  }
+}

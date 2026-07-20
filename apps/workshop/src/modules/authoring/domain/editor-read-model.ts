@@ -1,0 +1,326 @@
+import {
+  assetIdSchema,
+  displayTextSchema,
+  draftEntrySchemaV1,
+  draftStylePathSchemaV1,
+  entryIdSchema,
+  packageVersionSchema,
+  packageSummaryInputSchema,
+  packageTitleInputSchema,
+  reviewFeedbackSchemaV1,
+  validationFindingSchemaV1,
+} from '@/modules/content/domain';
+import {
+  DYMOD_MAX_CSS_FILE_BYTES,
+  DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
+  DYMOD_MAX_README_BYTES,
+} from '@/modules/dymod/domain';
+import { publicationFailureDataSchemaV1 } from '@/modules/publication/domain';
+import {
+  validationInfrastructureFailureSchemaV1,
+  validationRunStaleReasonSchemaV1,
+} from '@/modules/validation/domain';
+import { z } from 'zod';
+
+import { workshopAuthoringReleaseDescriptorSchemaV1 } from './dashboard';
+import {
+  workshopDraftIdSchema,
+  workshopPackageRecordIdSchema,
+  workshopPackageSlugSchema,
+  workshopPackageTypeSchema,
+  workshopWorkItemStatusSchema,
+} from './contracts';
+
+export const WORKSHOP_EDITOR_BASIC_MAX_BYTES = 512 * 1024;
+export const WORKSHOP_EDITOR_RELATIONS_MAX_BYTES = 512 * 1024;
+export const WORKSHOP_EDITOR_ENTRY_MAX_BYTES = DYMOD_MAX_ENTRY_DOCUMENT_BYTES;
+export const WORKSHOP_EDITOR_README_MAX_BYTES = DYMOD_MAX_README_BYTES;
+export const WORKSHOP_EDITOR_STYLE_MAX_BYTES = DYMOD_MAX_CSS_FILE_BYTES;
+export const WORKSHOP_EDITOR_VALIDATION_FINDINGS_PAGE_SIZE = 100;
+
+const timestampSchema = z.iso.datetime({ offset: true });
+const validationRunIdSchema = z.uuidv7();
+const submissionIdSchema = z.uuidv7();
+const releasePublicationIdSchema = z.uuidv7();
+
+export const workshopAuthoringAssetDescriptorSchemaV1 = z.strictObject({
+  assetId: assetIdSchema,
+  label: displayTextSchema,
+  path: z.string(),
+  source: z.enum(['draft_private', 'inherited_release', 'published_release']),
+  mimeType: z.literal('image/webp'),
+  width: z.number().int().positive().safe(),
+  height: z.number().int().positive().safe(),
+  byteLength: z.number().int().positive().safe(),
+  previewTarget: z.strictObject({
+    kind: z.literal('draft_asset'),
+    draftId: workshopDraftIdSchema,
+    assetId: assetIdSchema,
+  }),
+});
+
+const validationIdentityShapeV1 = {
+  purpose: z.enum(['draft_gate', 'submission_evidence']),
+  validationRunId: validationRunIdSchema,
+  revision: z.number().int().nonnegative().safe(),
+  rulesetVersion: z.string().min(1),
+  matchesDraftRevision: z.boolean(),
+  staleReasons: z.array(validationRunStaleReasonSchemaV1).max(4),
+  isStale: z.boolean(),
+  queuedAt: timestampSchema,
+} as const;
+
+export const workshopAuthoringValidationReadModelSchemaV1 = z.discriminatedUnion('status', [
+  z.strictObject({
+    ...validationIdentityShapeV1,
+    status: z.literal('queued'),
+    canSubmit: z.literal(false),
+  }),
+  z.strictObject({
+    ...validationIdentityShapeV1,
+    status: z.literal('running'),
+    startedAt: timestampSchema,
+    canSubmit: z.literal(false),
+  }),
+  z.strictObject({
+    ...validationIdentityShapeV1,
+    status: z.literal('completed'),
+    startedAt: timestampSchema,
+    completedAt: timestampSchema,
+    summary: z.strictObject({
+      errorCount: z.number().int().nonnegative().safe(),
+      warningCount: z.number().int().nonnegative().safe(),
+      infoCount: z.number().int().nonnegative().safe(),
+      gate: z.enum(['passed', 'blocked']),
+    }),
+    canSubmit: z.boolean(),
+  }),
+  z.strictObject({
+    ...validationIdentityShapeV1,
+    status: z.literal('failed'),
+    startedAt: timestampSchema,
+    failedAt: timestampSchema,
+    failure: validationInfrastructureFailureSchemaV1,
+    canSubmit: z.literal(false),
+  }),
+]).superRefine((run, context) => {
+  if (run.purpose === 'submission_evidence') {
+    if (
+      run.status !== 'completed'
+      || (run.status === 'completed' && run.summary.gate !== 'passed')
+      || !run.matchesDraftRevision
+      || run.staleReasons.length > 0
+      || run.isStale
+      || run.canSubmit
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['purpose'],
+        message: 'Submission validation evidence must remain immutable historical evidence',
+      });
+    }
+    return;
+  }
+  if (run.isStale !== (run.staleReasons.length > 0)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['isStale'],
+      message: 'Validation staleness must match its reasons',
+    });
+  }
+  if (
+    run.matchesDraftRevision
+    === run.staleReasons.includes('revision_changed')
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['matchesDraftRevision'],
+      message: 'Validation revision freshness must match its stale reason',
+    });
+  }
+  if (
+    run.status === 'completed'
+    && run.canSubmit !== (run.summary.gate === 'passed' && !run.isStale)
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['canSubmit'],
+      message: 'Validation submission permission must match gate and freshness',
+    });
+  }
+});
+
+/** Browser/RSC transport root: nested findings retain their owning contracts. */
+export const workshopAuthoringValidationFindingsPageSchemaV1 = z.object({
+  validationRunId: validationRunIdSchema,
+  findings: z.array(validationFindingSchemaV1)
+    .max(WORKSHOP_EDITOR_VALIDATION_FINDINGS_PAGE_SIZE),
+  total: z.number().int().nonnegative().safe(),
+  nextOffset: z.number().int().nonnegative().safe().nullable(),
+});
+
+export const workshopAuthoringSubmissionDescriptorSchemaV1 = z.strictObject({
+  submissionId: submissionIdSchema,
+  version: packageVersionSchema,
+  submittedAt: timestampSchema,
+});
+
+export const workshopAuthoringRejectionSchemaV1 = z.strictObject({
+  reason: z.string().min(1),
+  feedback: z.array(reviewFeedbackSchemaV1),
+});
+
+export const workshopAuthoringPublicationSchemaV1 = z.strictObject({
+  releasePublicationId: releasePublicationIdSchema,
+  version: packageVersionSchema,
+  status: z.enum(['pending', 'running', 'failed', 'succeeded']),
+  failure: publicationFailureDataSchemaV1.nullable(),
+  createdAt: timestampSchema,
+  updatedAt: timestampSchema,
+});
+
+export const workshopAuthoringEditorPermissionsSchemaV1 = z.strictObject({
+  canEdit: z.boolean(),
+  canValidate: z.boolean(),
+  canSubmit: z.boolean(),
+  canDeletePackage: z.boolean(),
+  canCreateRejectedRevision: z.boolean(),
+  canCreateNextVersion: z.boolean(),
+  canViewPrivateAssets: z.boolean(),
+});
+
+export const workshopAuthoringEditorBasicSchemaV1 = z.object({
+  draftId: workshopDraftIdSchema,
+  revision: z.number().int().nonnegative().safe(),
+  version: z.string(),
+  displayName: packageTitleInputSchema,
+  summary: packageSummaryInputSchema,
+  updatedAt: timestampSchema,
+});
+
+export const workshopAuthoringEditorRelationsSchemaV1 = z.object({
+  draftId: workshopDraftIdSchema,
+  revision: z.number().int().nonnegative().safe(),
+  dependencies: z.record(z.string(), z.string()),
+  conflicts: z.record(z.string(), z.string()),
+});
+
+export const workshopAuthoringEntrySummarySchemaV1 = z.strictObject({
+  entryId: entryIdSchema,
+  type: z.enum(['worldbook', 'character', 'regex']),
+  label: z.string().max(120),
+  order: z.number().int().nonnegative().safe(),
+});
+
+export const workshopAuthoringEntryListSchemaV1 = z.object({
+  draftId: workshopDraftIdSchema,
+  revision: z.number().int().nonnegative().safe(),
+  entries: z.array(workshopAuthoringEntrySummarySchemaV1),
+});
+
+export const workshopAuthoringEntryReadModelSchemaV1 = z.object({
+  draftId: workshopDraftIdSchema,
+  revision: z.number().int().nonnegative().safe(),
+  entryId: entryIdSchema,
+  entry: draftEntrySchemaV1,
+});
+
+export const workshopAuthoringReadmeReadModelSchemaV1 = z.object({
+  draftId: workshopDraftIdSchema,
+  revision: z.number().int().nonnegative().safe(),
+  readme: z.string().nullable(),
+  byteLength: z.number().int().nonnegative().safe(),
+});
+
+export const workshopAuthoringStyleListSchemaV1 = z.object({
+  draftId: workshopDraftIdSchema,
+  revision: z.number().int().nonnegative().safe(),
+  styles: z.array(z.strictObject({
+    path: draftStylePathSchemaV1,
+    byteLength: z.number().int().nonnegative().safe(),
+    order: z.number().int().nonnegative().safe(),
+  })),
+});
+
+export const workshopAuthoringStyleReadModelSchemaV1 = z.object({
+  draftId: workshopDraftIdSchema,
+  revision: z.number().int().nonnegative().safe(),
+  path: draftStylePathSchemaV1,
+  content: z.string(),
+  byteLength: z.number().int().nonnegative().safe(),
+});
+
+export const workshopAuthoringAssetsReadModelSchemaV1 = z.object({
+  draftId: workshopDraftIdSchema,
+  revision: z.number().int().nonnegative().safe(),
+  assets: z.array(workshopAuthoringAssetDescriptorSchemaV1),
+});
+
+export const workshopAuthoringEditorReadModelSchemaV1 = z.object({
+  package: z.strictObject({
+    packageRecordId: workshopPackageRecordIdSchema,
+    packageId: z.string().min(1),
+    packageType: workshopPackageTypeSchema,
+    slug: workshopPackageSlugSchema,
+    removedAt: timestampSchema.nullable(),
+  }),
+  workflowStatus: workshopWorkItemStatusSchema,
+  draft: z.strictObject({
+    draftId: workshopDraftIdSchema,
+    revision: z.number().int().nonnegative().safe(),
+    frozen: z.boolean(),
+    updatedAt: timestampSchema,
+  }),
+  contentSummary: z.strictObject({
+    dependencyCount: z.number().int().nonnegative().safe(),
+    conflictCount: z.number().int().nonnegative().safe(),
+    entryCount: z.number().int().nonnegative().safe(),
+    assetCount: z.number().int().nonnegative().safe(),
+    styleCount: z.number().int().nonnegative().safe(),
+    hasReadme: z.boolean(),
+  }),
+  baseRelease: workshopAuthoringReleaseDescriptorSchemaV1.nullable(),
+  latestRelease: workshopAuthoringReleaseDescriptorSchemaV1.nullable(),
+  validation: workshopAuthoringValidationReadModelSchemaV1.nullable(),
+  submission: workshopAuthoringSubmissionDescriptorSchemaV1.nullable(),
+  rejection: workshopAuthoringRejectionSchemaV1.nullable(),
+  publication: workshopAuthoringPublicationSchemaV1.nullable(),
+  permissions: workshopAuthoringEditorPermissionsSchemaV1,
+});
+
+export type WorkshopAuthoringAssetDescriptorV1 = z.infer<
+  typeof workshopAuthoringAssetDescriptorSchemaV1
+>;
+export type WorkshopAuthoringValidationReadModelV1 = z.infer<
+  typeof workshopAuthoringValidationReadModelSchemaV1
+>;
+export type WorkshopAuthoringValidationFindingsPageV1 = z.infer<
+  typeof workshopAuthoringValidationFindingsPageSchemaV1
+>;
+export type WorkshopAuthoringEditorReadModelV1 = z.infer<
+  typeof workshopAuthoringEditorReadModelSchemaV1
+>;
+export type WorkshopAuthoringEditorBasicV1 = z.infer<
+  typeof workshopAuthoringEditorBasicSchemaV1
+>;
+export type WorkshopAuthoringEditorRelationsV1 = z.infer<
+  typeof workshopAuthoringEditorRelationsSchemaV1
+>;
+export type WorkshopAuthoringEntryListV1 = z.infer<
+  typeof workshopAuthoringEntryListSchemaV1
+>;
+export type WorkshopAuthoringEntryReadModelV1 = z.infer<
+  typeof workshopAuthoringEntryReadModelSchemaV1
+>;
+export type WorkshopAuthoringReadmeReadModelV1 = z.infer<
+  typeof workshopAuthoringReadmeReadModelSchemaV1
+>;
+export type WorkshopAuthoringStyleListV1 = z.infer<
+  typeof workshopAuthoringStyleListSchemaV1
+>;
+export type WorkshopAuthoringStyleReadModelV1 = z.infer<
+  typeof workshopAuthoringStyleReadModelSchemaV1
+>;
+export type WorkshopAuthoringAssetsReadModelV1 = z.infer<
+  typeof workshopAuthoringAssetsReadModelSchemaV1
+>;

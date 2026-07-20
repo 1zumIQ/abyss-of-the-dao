@@ -1,17 +1,18 @@
+import { describe, expect, it, vi, type Mocked } from 'vitest';
 import type { RedisStringStore } from '@/platform/redis/server';
 import { RedisEmbedGrantRepository } from './redis-embed-grant-repository';
 
-function stringStore(): jest.Mocked<RedisStringStore> {
+function stringStore(): Mocked<RedisStringStore> {
   const store = {
-    get: jest.fn(async (_key: string) => null),
-    setIfAbsentWithExpiry: jest.fn(async (
+    get: vi.fn(async (_key: string) => null),
+    setIfAbsentWithExpiry: vi.fn(async (
       _key: string,
       _value: unknown,
       _expiry: unknown,
     ) => true),
-    getAndDelete: jest.fn(async (_key: string) => null),
+    getAndDelete: vi.fn(async (_key: string) => null),
   };
-  return store as unknown as jest.Mocked<RedisStringStore>;
+  return store as unknown as Mocked<RedisStringStore>;
 }
 
 describe('Redis Auth embed grant repository', () => {

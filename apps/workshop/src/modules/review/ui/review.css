@@ -1,0 +1,763 @@
+/* ==========================================================================
+   审核台(/workshop/review)
+   只放 review 专属结构样式;面板、行式列表、统计卡、状态点、空态、骨架屏、
+   原生控件等直接使用 shell primitives.css 的共享原语。
+   命名:.c-review-<块>__<元素>--<变体>
+   ========================================================================== */
+
+/* ---- 页面骨架 ---- */
+.c-review-page {
+  display: grid;
+  gap: var(--space-6);
+  padding-block-end: var(--space-12);
+}
+
+.c-review-context-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* ---- 筛选与区段 chips(链接式) ---- */
+.c-review-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-review-chip {
+  display: inline-flex;
+  min-height: 2rem;
+  align-items: center;
+  justify-content: center;
+  padding-inline: var(--space-3);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  text-decoration: none;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+}
+
+.c-review-chip:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.c-review-chip[aria-current="page"] {
+  border-color: var(--line-gold);
+  color: var(--text);
+  background: var(--gold-softer);
+}
+
+/* ---- 队列行(c-rowlist 内部列布局) ---- */
+.c-review-row__main {
+  display: grid;
+  min-width: min(100%, 14rem);
+  flex: 1 1 18rem;
+  gap: var(--space-1);
+}
+
+.c-review-row__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-review-row__name {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.c-review-row__id {
+  max-width: 100%;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-review-row__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.c-review-row__actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+
+.c-review-pagination {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* ---- 提交详情:锚点导航 + 分区 ---- */
+.c-review-detail {
+  display: grid;
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.c-review-detail__nav {
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+  padding-block-end: var(--space-1);
+  scrollbar-width: thin;
+}
+
+.c-review-detail__nav-link {
+  display: inline-flex;
+  min-height: 2rem;
+  flex: 0 0 auto;
+  align-items: center;
+  padding-inline: var(--space-3);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  text-decoration: none;
+  transition: border-color 140ms ease, color 140ms ease;
+}
+
+.c-review-detail__nav-link:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.c-review-detail__sections {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-5);
+}
+
+@media (min-width: 64rem) {
+  .c-review-detail {
+    grid-template-columns: 11rem minmax(0, 1fr);
+    gap: var(--space-8);
+  }
+
+  .c-review-detail__nav {
+    position: sticky;
+    top: var(--space-6);
+    flex-direction: column;
+    align-items: stretch;
+    overflow-x: visible;
+  }
+
+  .c-review-detail__nav-link {
+    border-color: transparent;
+    border-radius: var(--radius-md);
+  }
+
+  .c-review-detail__nav-link:hover {
+    background: var(--panel-raised);
+  }
+}
+
+/* ---- 分区面板 ---- */
+.c-review-section {
+  scroll-margin-block-start: var(--space-6);
+}
+
+.c-review-section:target {
+  border-color: var(--line-gold);
+}
+
+/* 校验发现 / 精确反馈的定位锚点 */
+.c-review-section [id^="review-"] {
+  scroll-margin-block-start: var(--space-16);
+}
+
+.c-review-section [id^="review-"]:target {
+  outline: 0.125rem solid var(--gold-bright);
+  outline-offset: var(--space-1);
+}
+
+.c-review-section__head {
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.c-review-section__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-review-section__body {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.c-review-subsection {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+}
+
+.c-review-subsection__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.c-review-subsection__head h3 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.c-review-separator {
+  margin: 0;
+  border: 0;
+  border-top: 0.0625rem solid var(--line);
+}
+
+/* ---- 概览 ---- */
+.c-review-summary__name {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+/* ---- 提示与状态块 ---- */
+.c-review-note {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-inline-start: 0.1875rem solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--panel-soft);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+}
+
+.c-review-note--warning {
+  border-inline-start-color: var(--warning);
+  background: var(--warning-soft);
+}
+
+.c-review-note--info {
+  border-inline-start-color: var(--jade);
+  background: var(--success-soft);
+}
+
+.c-review-failure {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-inline-start: 0.1875rem solid var(--error);
+  border-radius: var(--radius-sm);
+  background: var(--error-soft);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+}
+
+.c-review-failure p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.c-review-failure__meta {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.c-review-empty {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--panel-soft);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.c-review-message {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+/* ---- 校验发现 / 精确反馈列表 ---- */
+.c-review-findings {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-3);
+  list-style: none;
+}
+
+.c-review-finding {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel-soft);
+}
+
+.c-review-finding__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-review-finding p {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.c-review-finding__meta {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-review-locators {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+
+.c-review-locator-link {
+  border-radius: var(--radius-sm);
+  color: var(--gold-bright);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+  text-underline-offset: 0.2em;
+}
+
+.c-review-locator-link:focus-visible {
+  outline: 0.125rem solid currentColor;
+  outline-offset: 0.1875rem;
+}
+
+/* ---- 简单行列表(关系 / 条目 / 样式 / 图片) ---- */
+.c-review-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-2);
+  list-style: none;
+}
+
+.c-review-list__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--panel-soft);
+  font-size: var(--text-sm);
+}
+
+.c-review-list__row code {
+  overflow-wrap: anywhere;
+}
+
+/* ---- 数据卡(条目 / README / 样式 / 差异条目) ---- */
+.c-review-card {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel-soft);
+}
+
+.c-review-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.c-review-card__head code {
+  overflow-wrap: anywhere;
+}
+
+.c-review-card__meta {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+/* ---- 只读源码 / 结构化数据 ---- */
+.c-review-source {
+  width: 100%;
+  max-height: min(44dvh, 32rem);
+  margin: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-3) var(--space-4);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  color: var(--text);
+  font: var(--text-xs)/1.6 var(--font-mono);
+  tab-size: 2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ---- 差异摘要 ---- */
+.c-review-diff-identity {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-6);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.c-review-diff-identity p {
+  margin: 0;
+}
+
+.c-review-diff-identity code {
+  overflow-wrap: anywhere;
+}
+
+.c-review-changes {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-3);
+  list-style: none;
+}
+
+.c-review-change {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel-soft);
+}
+
+.c-review-change__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-review-before-after {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.c-review-before-after > div {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: var(--space-1);
+}
+
+.c-review-before-after__label {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+@media (min-width: 40rem) {
+  .c-review-before-after {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---- 图片缩略图 ---- */
+.c-review-asset__thumb {
+  width: 3.5rem;
+  aspect-ratio: 1;
+  flex: 0 0 auto;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  object-fit: cover;
+}
+
+/* ---- 发布尝试时间线 ---- */
+.c-review-attempts {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-3);
+  list-style: none;
+}
+
+.c-review-attempt {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel-soft);
+}
+
+.c-review-attempt__marker {
+  display: grid;
+  padding-block-start: 0.3125rem;
+}
+
+.c-review-attempt__dot {
+  width: 0.625rem;
+  aspect-ratio: 1;
+  border-radius: var(--radius-full);
+  background: var(--text-faint);
+}
+
+.c-review-attempt__dot[data-state="succeeded"] { background: var(--success); }
+.c-review-attempt__dot[data-state="failed"] { background: var(--error); }
+.c-review-attempt__dot[data-state="running"] { background: var(--warning); }
+.c-review-attempt__dot[data-state="pending"] { background: var(--text-faint); }
+
+.c-review-attempt__body {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+}
+
+.c-review-attempt__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-review-attempt__reason {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.c-review-attempt__facts {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  gap: var(--space-1) var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.c-review-attempt__facts > div {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.c-review-attempt__facts dt {
+  color: var(--text-faint);
+}
+
+.c-review-attempt__facts dd {
+  margin: 0;
+}
+
+/* ---- 协作领取 ---- */
+.c-review-claim {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 0.0625rem dashed var(--line-strong);
+  border-radius: var(--radius-md);
+}
+
+.c-review-claim__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.c-review-claim__title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.c-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* ---- 审核决定表单 ---- */
+.c-review-decision-grid {
+  display: grid;
+  gap: var(--space-4);
+}
+
+@media (min-width: 64rem) {
+  .c-review-decision-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.c-review-decision-panel {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel-soft);
+}
+
+.c-review-decision-panel__title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.c-review-form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.c-review-field-grid {
+  display: grid;
+  gap: var(--space-3);
+}
+
+@media (min-width: 40rem) {
+  .c-review-field-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.c-review-full-width {
+  width: 100%;
+}
+
+/* ---- 精确反馈编辑器 ---- */
+.c-review-feedback-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-3);
+  list-style: none;
+}
+
+.c-review-feedback {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+
+.c-review-feedback__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.c-review-feedback__title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.c-review-details {
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+
+.c-review-details > summary {
+  min-height: 2.75rem;
+  display: flex;
+  align-items: center;
+  padding-inline: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.c-review-details > summary:hover {
+  color: var(--text);
+}
+
+.c-review-details__body {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0 var(--space-3) var(--space-3);
+}
+
+.c-review-details__body fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.c-review-details__body legend {
+  padding: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+/* ---- 骨架屏 ---- */
+.c-review-skeleton-stack {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.c-review-skeleton--panel {
+  min-height: 12rem;
+}
+
+.c-review-skeleton--line {
+  width: min(24rem, 60%);
+  min-height: 1.25rem;
+}
+
+/* ---- 移动端触控目标 ---- */
+@media (max-width: 40rem) {
+  .c-review-chip,
+  .c-review-detail__nav-link {
+    min-height: 2.75rem;
+  }
+
+  .c-review-row__actions .c-button {
+    min-height: 2.75rem;
+  }
+
+  .c-review-source {
+    max-height: min(40dvh, 24rem);
+  }
+}

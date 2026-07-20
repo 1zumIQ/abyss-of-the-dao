@@ -1,0 +1,124 @@
+import { pgEnum } from 'drizzle-orm/pg-core';
+
+export const workshopProfileStatus = pgEnum('workshop_profile_status', [
+  'active',
+  'banned',
+]);
+
+export const workshopRole = pgEnum('workshop_role', ['moderator', 'admin']);
+
+export const workshopRoleGrantSource = pgEnum('workshop_role_grant_source', [
+  'bootstrap',
+  'admin',
+]);
+
+export const workshopPackageType = pgEnum('workshop_package_type', ['dlc', 'mod']);
+
+export const workshopWorkItemStatus = pgEnum('workshop_work_item_status', [
+  'draft',
+  'submitted',
+  'awaiting_review',
+  'rejected',
+  'approved',
+  'publishing',
+  'publish_failed',
+  'published',
+]);
+
+export const workshopBlobEnvironment = pgEnum('workshop_blob_environment', [
+  'preview',
+  'production',
+]);
+
+export const workshopImageUploadIntentState = pgEnum(
+  'workshop_image_upload_intent_state',
+  [
+    'reserved',
+    'uploaded',
+    'processing',
+    'ready',
+    'attached',
+    'failed',
+    'expired',
+  ],
+);
+
+export const workshopPrivateImageObjectState = pgEnum(
+  'workshop_private_image_object_state',
+  ['planned', 'active', 'pending_delete', 'deleted', 'abandoning', 'abandoned'],
+);
+
+export const workshopValidationSeverity = pgEnum(
+  'workshop_validation_severity',
+  ['error', 'warning', 'info'],
+);
+
+export const workshopValidationRunStatus = pgEnum(
+  'workshop_validation_run_status',
+  ['queued', 'running', 'completed', 'failed'],
+);
+
+export const workshopReviewDecisionOutcome = pgEnum(
+  'workshop_review_decision_outcome',
+  ['approved', 'rejected'],
+);
+
+export const workshopReleasePublicationStatus = pgEnum(
+  'workshop_release_publication_status',
+  ['pending', 'running', 'failed', 'succeeded'],
+);
+
+export const workshopPublicationAttemptStatus = pgEnum(
+  'workshop_publication_attempt_status',
+  ['pending', 'running', 'failed', 'succeeded'],
+);
+
+export const workshopPublicationAttemptReason = pgEnum(
+  'workshop_publication_attempt_reason',
+  ['initial', 'manual_retry'],
+);
+
+export const workshopPublicationObjectKind = pgEnum(
+  'workshop_publication_object_kind',
+  ['asset', 'artifact'],
+);
+
+export const workshopPublicationObjectStatus = pgEnum(
+  'workshop_publication_object_status',
+  ['planned', 'written', 'verified'],
+);
+
+export const workshopPackageReleaseRelationKind = pgEnum(
+  'workshop_package_release_relation_kind',
+  ['dependency', 'conflict'],
+);
+
+export const workshopPackageReleaseRelationTargetKind = pgEnum(
+  'workshop_package_release_relation_target_kind',
+  ['component', 'package'],
+);
+
+export const workshopPackageReleaseEntryKind = pgEnum(
+  'workshop_package_release_entry_kind',
+  ['worldbook', 'character', 'regex'],
+);
+
+export const workshopPackageReleaseEntryOrderGroup = pgEnum(
+  'workshop_package_release_entry_order_group',
+  ['worldbook', 'regex'],
+);
+
+export const workshopBlobCleanupStatus = pgEnum(
+  'workshop_blob_cleanup_status',
+  ['waiting_for_workflows', 'pending', 'running', 'failed', 'succeeded'],
+);
+
+export const workshopBlobCleanupItemStatus = pgEnum(
+  'workshop_blob_cleanup_item_status',
+  ['pending', 'deleting', 'failed', 'deleted'],
+);
+
+export const workshopBlobCleanupRunStatus = pgEnum(
+  'workshop_blob_cleanup_run_status',
+  ['active', 'terminal'],
+);

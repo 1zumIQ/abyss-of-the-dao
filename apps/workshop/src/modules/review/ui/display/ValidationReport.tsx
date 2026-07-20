@@ -1,0 +1,140 @@
+import { ReviewBadge as Badge } from './ReviewBadge';
+
+import type {
+  ReviewSubmissionDetailTransportV1,
+  ReviewSubmissionSectionTransportV1,
+} from '@/modules/review/domain';
+
+import { LocatorLink } from './LocatorLink';
+import { SeverityBadge } from './SeverityBadge';
+
+export interface ValidationReportProps {
+  validation: ReviewSubmissionDetailTransportV1['validation'];
+  findings?: Extract<
+    ReviewSubmissionSectionTransportV1,
+    { kind: 'validation' }
+  > | null;
+  submissionId: string;
+}
+
+const staleReasonLabels = Object.freeze({
+  ruleset_changed: '校验规则已更新',
+  catalog_changed: '依赖目录已更新',
+});
+
+export function ValidationReport({
+  validation,
+  findings = null,
+  submissionId,
+}: ValidationReportProps) {
+  const { evidence, summary } = validation;
+  return (
+    <section
+      aria-labelledby="review-validation-title"
+      className="c-panel c-review-section"
+      id="review-section-validation"
+    >
+      <div className="c-panel__head c-review-section__head">
+        <h2 className="c-panel__title" id="review-validation-title">校验报告</h2>
+        <div className="c-review-section__badges">
+          <Badge variant={summary.gate === 'passed' ? 'secondary' : 'destructive'}>
+            {summary.gate === 'passed' ? '已通过' : '已阻止'}
+          </Badge>
+          {evidence.isStale ? <Badge variant="outline">规则已有更新</Badge> : null}
+        </div>
+      </div>
+
+      <div className="c-panel__body c-review-section__body">
+        {evidence.isStale ? (
+          <p className="c-review-note c-review-note--warning">
+            报告基于提交时的规则与目录;
+            {evidence.staleReasons.length > 0
+              ? `当前${evidence.staleReasons.map((reason) => staleReasonLabels[reason]).join('、')},`
+              : ''}
+            最终以批准时的复检为准。
+          </p>
+        ) : (
+          <p className="c-review-note">
+            报告基于提交时的规则与目录生成;批准时会按当时的规则再复检一次。
+          </p>
+        )}
+
+        <dl className="c-stats">
+          <div className="c-stat">
+            <dt className="c-stat__label">错误</dt>
+            <dd className="c-stat__value">{summary.errorCount}</dd>
+          </div>
+          <div className="c-stat">
+            <dt className="c-stat__label">警告</dt>
+            <dd className="c-stat__value">{summary.warningCount}</dd>
+          </div>
+          <div className="c-stat">
+            <dt className="c-stat__label">信息</dt>
+            <dd className="c-stat__value">{summary.infoCount}</dd>
+          </div>
+          <div className="c-stat">
+            <dt className="c-stat__label">规则集版本</dt>
+            <dd className="c-stat__value"><code className="c-mono">{validation.rulesetVersion}</code></dd>
+          </div>
+        </dl>
+
+        {validation.findingCount === 0 ? (
+          <p className="c-review-empty">报告没有校验发现。</p>
+        ) : findings === null ? (
+          <div>
+            <a
+              className="c-button c-button--outline"
+              href={`/workshop/review/submissions/${submissionId}?section=validation`}
+            >
+              查看 {validation.findingCount} 项校验发现
+            </a>
+          </div>
+        ) : (
+          <ol className="c-review-findings">
+            {findings.items.map((finding, index) => (
+              <li className="c-review-finding" key={`${finding.ruleId}:${finding.code}:${index}`}>
+                <div className="c-review-finding__head">
+                  <SeverityBadge severity={finding.severity} />
+                  <code className="c-mono">{finding.code}</code>
+                </div>
+                <p>{finding.message}</p>
+                <div className="c-review-locators">
+                  <LocatorLink locator={finding.locator} prefix="定位" />
+                  {finding.relatedLocators.map((locator, relatedIndex) => (
+                    <LocatorLink
+                      locator={locator}
+                      prefix="相关"
+                      key={`${reviewLocatorKey(locator)}:${relatedIndex}`}
+                    />
+                  ))}
+                </div>
+                <small className="c-review-finding__meta">
+                  规则 <code className="c-mono">{finding.ruleId}@{finding.ruleVersion}</code>
+                </small>
+              </li>
+            ))}
+          </ol>
+        )}
+        {findings?.nextOffset !== null && findings?.nextOffset !== undefined ? (
+          <div className="c-review-pagination">
+            <a
+              className="c-button c-button--outline"
+              href={`/workshop/review/submissions/${submissionId}?section=validation&offset=${findings.nextOffset}`}
+            >
+              下一页校验发现
+            </a>
+          </div>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+function reviewLocatorKey(
+  locator: Extract<
+    ReviewSubmissionSectionTransportV1,
+    { kind: 'validation' }
+  >['items'][number]['locator'],
+): string {
+  return JSON.stringify(locator);
+}

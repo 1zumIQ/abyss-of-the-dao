@@ -1,3 +1,4 @@
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode, type ComponentProps } from 'react';
@@ -29,10 +30,10 @@ import type { LoreTermLinkSource } from '@daoyuan/catalog/terms/domain';
 import { resolveChangelogModalRoute } from '@/modules/catalog/changelog/modal-opening';
 import { resolveGalleryModalRoute } from '@/modules/catalog/gallery/modal-opening';
 
-const backMock = jest.fn();
-const replaceMock = jest.fn();
-const pushMock = jest.fn();
-const prefetchMock = jest.fn();
+const backMock = vi.hoisted(() => vi.fn());
+const replaceMock = vi.hoisted(() => vi.fn());
+const pushMock = vi.hoisted(() => vi.fn());
+const prefetchMock = vi.hoisted(() => vi.fn());
 const MODAL_NAVIGATION_DEPTH_STORAGE_KEY = 'daoyuan_modal_navigation_depth';
 const MODAL_NAVIGATION_SESSION_STORAGE_KEY = 'daoyuan_modal_navigation_session';
 const MODAL_NAVIGATION_PENDING_PATH_STORAGE_KEY = 'daoyuan_modal_navigation_pending_path';
@@ -40,9 +41,9 @@ const MODAL_NAVIGATION_PENDING_AT_STORAGE_KEY = 'daoyuan_modal_navigation_pendin
 const MODAL_NAVIGATION_OPTIONS = { scroll: false };
 const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   useRouter: () => ({ back: backMock, replace: replaceMock, push: pushMock, prefetch: prefetchMock }),
-  usePathname: jest.fn(() => window.location.pathname),
+  usePathname: vi.fn(() => window.location.pathname),
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
@@ -253,7 +254,7 @@ function mockHistoryLength(length: number) {
   };
 }
 
-function installParentPostMessage(postMessage: jest.Mock): void {
+function installParentPostMessage(postMessage: Mock): void {
   Object.defineProperty(window, 'parent', {
     configurable: true,
     value: { postMessage } as unknown as Window,
@@ -317,7 +318,7 @@ function mockCompletedImageDecode(width: number, height: number) {
   const decodePromise = new Promise<void>((resolve) => {
     resolveDecode = resolve;
   });
-  const decodeMock = jest.fn(() => decodePromise);
+  const decodeMock = vi.fn(() => decodePromise);
 
   Object.defineProperties(HTMLImageElement.prototype, {
     complete: {
@@ -376,7 +377,7 @@ function mockSequentialImageDecode(width: number, height: number, resolvedDecode
   const pendingDecode = new Promise<void>((resolve) => {
     resolvePendingDecode = resolve;
   });
-  const decodeMock = jest.fn(() => {
+  const decodeMock = vi.fn(() => {
     callCount += 1;
     return callCount <= resolvedDecodeCount ? Promise.resolve() : pendingDecode;
   });
@@ -615,6 +616,13 @@ describe('CharacterModalShell', () => {
     }
   });
 
+  afterEach(() => {
+    if (vi.isFakeTimers()) {
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
+  });
+
   it('renders a dialog and closes the first modal layer with router.back', async () => {
     const user = userEvent.setup();
     window.history.pushState({}, '', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
@@ -648,7 +656,7 @@ describe('CharacterModalShell', () => {
   it('does not read persisted modal navigation depth into the initial render output', () => {
     window.history.replaceState({}, '', currentLinPath());
     setModalNavigationSession(1, currentLinPath());
-    const getItemSpy = jest.spyOn(window.sessionStorage.__proto__, 'getItem');
+    const getItemSpy = vi.spyOn(window.sessionStorage.__proto__, 'getItem');
 
     try {
       const markup = renderToString(
@@ -984,7 +992,7 @@ describe('CharacterModalShell', () => {
 
     Object.defineProperty(summary, 'offsetHeight', { configurable: true, value: 20 });
     Object.defineProperty(content, 'clientHeight', { configurable: true, value: 4 });
-    const scrollToMock = jest.fn(function scrollTo(this: HTMLDivElement, options: ScrollToOptions) {
+    const scrollToMock = vi.fn(function scrollTo(this: HTMLDivElement, options: ScrollToOptions) {
       if (options.behavior !== 'smooth') {
         this.scrollTop = Number(options.top ?? 0);
       }
@@ -1015,18 +1023,18 @@ describe('CharacterModalShell', () => {
     const content = dialog.querySelector<HTMLDivElement>('.c-character-modal__content');
     if (!content) throw new Error('Expected mobile modal content');
 
-    const scrollToMock = jest.fn(function scrollTo(this: HTMLDivElement, options: ScrollToOptions) {
+    const scrollToMock = vi.fn(function scrollTo(this: HTMLDivElement, options: ScrollToOptions) {
       if (options.behavior !== 'smooth') {
         this.scrollTop = Number(options.top ?? 0);
       }
     });
     Object.defineProperty(content, 'scrollTo', { configurable: true, value: scrollToMock });
 
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     try {
       fireEvent.click(screen.getByRole('button', { name: '展开详情' }));
       act(() => {
-        jest.advanceTimersByTime(840);
+        vi.advanceTimersByTime(840);
       });
 
       expect(dialog).toHaveClass('is-collapsed');
@@ -1043,7 +1051,7 @@ describe('CharacterModalShell', () => {
       expect(content.scrollTop).toBe(0);
       expect(scrollToMock).toHaveBeenLastCalledWith({ top: 0, behavior: 'auto' });
     } finally {
-      jest.useRealTimers();
+      vi.useRealTimers();
     }
   });
 
@@ -1064,11 +1072,11 @@ describe('CharacterModalShell', () => {
     const content = dialog.querySelector<HTMLDivElement>('.c-character-modal__content');
     if (!content) throw new Error('Expected mobile modal content');
 
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     try {
       fireEvent.click(screen.getByRole('button', { name: '展开详情' }));
       act(() => {
-        jest.advanceTimersByTime(840);
+        vi.advanceTimersByTime(840);
       });
 
       const highlight = document.querySelector('.c-shared-fragment-highlight');
@@ -1086,12 +1094,10 @@ describe('CharacterModalShell', () => {
         touches: [{ clientX: 220, clientY: 246 }],
       });
 
-      await waitFor(() => {
-        expect(dialog).not.toHaveClass('is-collapsed');
-        expect(document.body.querySelector('.c-shared-message-popover')).not.toBeInTheDocument();
-      });
+      expect(dialog).not.toHaveClass('is-collapsed');
+      expect(document.body.querySelector('.c-shared-message-popover')).not.toBeInTheDocument();
     } finally {
-      jest.useRealTimers();
+      vi.useRealTimers();
     }
   });
 
@@ -1104,18 +1110,18 @@ describe('CharacterModalShell', () => {
     const content = dialog.querySelector<HTMLDivElement>('.c-character-modal__content');
     if (!content) throw new Error('Expected mobile modal content');
 
-    const scrollToMock = jest.fn(function scrollTo(this: HTMLDivElement, options: ScrollToOptions) {
+    const scrollToMock = vi.fn(function scrollTo(this: HTMLDivElement, options: ScrollToOptions) {
       if (options.behavior !== 'smooth') {
         this.scrollTop = Number(options.top ?? 0);
       }
     });
     Object.defineProperty(content, 'scrollTo', { configurable: true, value: scrollToMock });
 
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     try {
       fireEvent.click(screen.getByRole('button', { name: '展开详情' }));
       act(() => {
-        jest.advanceTimersByTime(840);
+        vi.advanceTimersByTime(840);
       });
 
       expect(dialog).toHaveClass('is-collapsed');
@@ -1132,7 +1138,7 @@ describe('CharacterModalShell', () => {
       expect(content.scrollTop).toBe(0);
       expect(scrollToMock).toHaveBeenLastCalledWith({ top: 0, behavior: 'auto' });
     } finally {
-      jest.useRealTimers();
+      vi.useRealTimers();
     }
   });
 
@@ -1551,7 +1557,7 @@ describe('CharacterModalShell', () => {
     document.body.style.position = 'relative';
     document.body.style.top = '1rem';
     document.body.style.width = '80%';
-    const scrollToSpy = jest.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
 
     try {
       const { unmount } = renderShell();
@@ -1659,7 +1665,7 @@ describe('CharacterModalShell', () => {
 
   it('preserves linked modal depth and back affordance for missing-character modals', async () => {
     const user = userEvent.setup();
-    const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
+    const goSpy = vi.spyOn(window.history, 'go').mockImplementation(() => {});
     const missingPath = currentHuoPath('v49');
     window.history.replaceState({}, '', missingPath);
     setModalNavigationSessionWithStack(1, missingPath, [currentLinPath(), missingPath]);
@@ -1689,7 +1695,7 @@ describe('CharacterModalShell', () => {
 
   it('delegates missing-character embed close without navigating the iframe', async () => {
     const user = userEvent.setup();
-    const postMessage = jest.fn();
+    const postMessage = vi.fn();
     installParentPostMessage(postMessage);
 
     renderMissingShell({ version: 'v49', surface: 'embed' });
@@ -1712,7 +1718,7 @@ describe('CharacterModalShell', () => {
     opener.textContent = 'Open modal';
     document.body.appendChild(opener);
     opener.focus();
-    const openerFocusSpy = jest.spyOn(opener, 'focus');
+    const openerFocusSpy = vi.spyOn(opener, 'focus');
 
     try {
       renderShell({ version: 'v51', initialVersion: 'v51' });
@@ -1740,7 +1746,7 @@ describe('CharacterModalShell', () => {
     opener.textContent = 'Open modal';
     document.body.appendChild(opener);
     opener.focus();
-    const openerFocusSpy = jest.spyOn(opener, 'focus');
+    const openerFocusSpy = vi.spyOn(opener, 'focus');
 
     try {
       render(
@@ -1766,7 +1772,7 @@ describe('CharacterModalShell', () => {
   it('keeps accidental window scroll pinned while the modal is mounted', async () => {
     let scrollY = 240;
     const originalScrollY = Object.getOwnPropertyDescriptor(window, 'scrollY');
-    const scrollToSpy = jest.spyOn(window, 'scrollTo').mockImplementation((options?: ScrollToOptions | number, y?: number) => {
+    const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation((options?: ScrollToOptions | number, y?: number) => {
       if (typeof options === 'number') {
         scrollY = typeof y === 'number' ? y : scrollY;
         return;
@@ -2091,7 +2097,7 @@ describe('CharacterModalShell', () => {
     renderShell({ character: lin, navigationCharacters: [lin, qiao] });
     await waitForPreferenceHydration();
 
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     try {
       const dialog = screen.getByRole('dialog', { name: '林若悠' });
       fireEvent.touchStart(dialog, { touches: [{ clientX: 320, clientY: 260 }] });
@@ -2103,13 +2109,13 @@ describe('CharacterModalShell', () => {
       expect(backMock).toHaveBeenCalledTimes(1);
       expect(replaceMock).not.toHaveBeenCalledWith(currentQiaoModalPath(), MODAL_NAVIGATION_OPTIONS);
 
-      act(() => {
-        jest.advanceTimersByTime(240);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(240);
       });
 
       expect(replaceMock).not.toHaveBeenCalledWith(currentQiaoModalPath(), MODAL_NAVIGATION_OPTIONS);
     } finally {
-      jest.useRealTimers();
+      vi.useRealTimers();
       restoreHistoryLength();
     }
   });
@@ -2120,7 +2126,7 @@ describe('CharacterModalShell', () => {
     const view = renderShell({ character: lin, navigationCharacters: [lin, qiao] });
     await waitForPreferenceHydration();
 
-    jest.useFakeTimers();
+    vi.useFakeTimers();
     try {
       const dialog = screen.getByRole('dialog', { name: '林若悠' });
       fireEvent.touchStart(dialog, { touches: [{ clientX: 320, clientY: 260 }] });
@@ -2128,25 +2134,28 @@ describe('CharacterModalShell', () => {
       fireEvent.touchEnd(dialog);
 
       act(() => {
-        jest.advanceTimersByTime(240);
+        vi.advanceTimersByTime(240);
       });
 
       expect(replaceMock).toHaveBeenCalledWith(currentQiaoModalPath(), MODAL_NAVIGATION_OPTIONS);
 
-      window.history.replaceState({}, '', currentQiaoPath());
-      view.rerender(renderShellElement({ character: qiao, navigationCharacters: [lin, qiao] }));
+      await act(async () => {
+        window.history.replaceState({}, '', currentQiaoPath());
+        view.rerender(renderShellElement({ character: qiao, navigationCharacters: [lin, qiao] }));
+        await Promise.resolve();
+      });
 
       const swipedDialog = screen.getByRole('dialog', { name: '乔梦玉' });
       expect(swipedDialog.style.transform).toBe('');
       expect(swipedDialog.style.opacity).toBe('');
     } finally {
-      jest.useRealTimers();
+      vi.useRealTimers();
     }
   });
 
   it('preserves linked modal navigation depth across a remount for the pending path', async () => {
     const user = userEvent.setup();
-    const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
+    const goSpy = vi.spyOn(window.history, 'go').mockImplementation(() => {});
     const restoreHistoryLength = mockHistoryLength(4);
     window.history.replaceState({}, '', currentLinPath());
 
@@ -2287,7 +2296,7 @@ describe('CharacterModalShell', () => {
 
   it('ignores close while a linked route push is pending from the first modal route', async () => {
     const user = userEvent.setup();
-    const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
+    const goSpy = vi.spyOn(window.history, 'go').mockImplementation(() => {});
     const restoreHistoryLength = mockHistoryLength(4);
     window.history.replaceState({}, '', currentLinPath());
 
@@ -2439,7 +2448,7 @@ describe('CharacterModalShell', () => {
 
   it('ignores stale stored modal navigation depth from another modal path', async () => {
     const user = userEvent.setup();
-    const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
+    const goSpy = vi.spyOn(window.history, 'go').mockImplementation(() => {});
     const restoreHistoryLength = mockHistoryLength(4);
     window.history.replaceState({}, '', currentLinPath());
     setModalNavigationSession(2, currentQiaoPath());
@@ -2466,7 +2475,7 @@ describe('CharacterModalShell', () => {
 
   it('ignores stale stored modal navigation depth from the same modal path', async () => {
     const user = userEvent.setup();
-    const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
+    const goSpy = vi.spyOn(window.history, 'go').mockImplementation(() => {});
     const restoreHistoryLength = mockHistoryLength(4);
     window.history.replaceState({}, '', currentLinPath());
     setModalNavigationSession(2, currentLinPath());
@@ -2494,7 +2503,7 @@ describe('CharacterModalShell', () => {
 
   it('ignores stored modal navigation depth when the pending path does not match the current path', async () => {
     const user = userEvent.setup();
-    const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
+    const goSpy = vi.spyOn(window.history, 'go').mockImplementation(() => {});
     const restoreHistoryLength = mockHistoryLength(4);
     window.history.replaceState({}, '', currentQiaoPath());
     setModalNavigationSession(2, currentQiaoPath());
@@ -2523,7 +2532,7 @@ describe('CharacterModalShell', () => {
 
   it('closes a live linked modal stack back to the gallery and clears navigation depth', async () => {
     const user = userEvent.setup();
-    const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
+    const goSpy = vi.spyOn(window.history, 'go').mockImplementation(() => {});
     const restoreHistoryLength = mockHistoryLength(4);
     window.history.replaceState({}, '', currentLinPath());
 
@@ -2558,7 +2567,7 @@ describe('CharacterModalShell', () => {
 
   it('returns to the previous linked route modal layer without closing when live navigation depth is positive', async () => {
     const user = userEvent.setup();
-    const goSpy = jest.spyOn(window.history, 'go').mockImplementation(() => {});
+    const goSpy = vi.spyOn(window.history, 'go').mockImplementation(() => {});
     window.history.replaceState({}, '', currentLinPath());
 
     try {

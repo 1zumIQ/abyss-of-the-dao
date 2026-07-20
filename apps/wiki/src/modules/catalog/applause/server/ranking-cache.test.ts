@@ -1,7 +1,8 @@
 /**
- * @jest-environment node
+ * @vitest-environment node
  */
 
+import { describe, expect, it, vi } from 'vitest';
 import {
   APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
   APPLAUSE_FULL_CHAIN_FRESH_MS,
@@ -80,10 +81,10 @@ function fullSnapshot(asOf = AS_OF): ApplauseRankingResponse {
 
 function fakeRuntimeCache() {
   const values = new Map<string, unknown>();
-  const get = jest.fn(async (key: string): Promise<unknown | null> => (
+  const get = vi.fn(async (key: string): Promise<unknown | null> => (
     values.has(key) ? values.get(key) : null
   ));
-  const set = jest.fn(async (
+  const set = vi.fn(async (
     key: string,
     value: unknown,
     _options?: RuntimeCacheSetOptions,

@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { notFound, redirect } from 'next/navigation';
 
 type VersionLoreCatchAllPageModule = {
@@ -9,15 +10,15 @@ type VersionLoreCatchAllPageModule = {
   }) => Promise<unknown>;
 };
 
-const redirectMock = jest.fn((path: string) => {
+const redirectMock = vi.hoisted(() => vi.fn((path: string) => {
   throw new Error(`NEXT_REDIRECT:${path}`);
-});
+}));
 
-const notFoundMock = jest.fn(() => {
+const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
-});
+}));
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   redirect: (path: string) => redirectMock(path),
   notFound: () => notFoundMock(),
 }));

@@ -1,9 +1,18 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it } from 'vitest';
 
-type PackageJson = { scripts?: Record<string, string> };
-type VercelJson = { buildCommand?: string };
+type PackageJson = {
+  scripts?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+};
+type VercelJson = {
+  buildCommand?: string;
+  crons?: Array<{ path?: string; schedule?: string }>;
+  git?: {
+    deploymentEnabled?: Record<string, boolean>;
+  };
+};
 type TurboTask = {
   cache?: boolean;
   env?: string[];
@@ -24,6 +33,9 @@ const catalogPackageJson = JSON.parse(
 const schemaPackageJson = JSON.parse(
   readFileSync(resolve(root, 'packages/schema/package.json'), 'utf8'),
 ) as PackageJson;
+const authPackageJson = JSON.parse(
+  readFileSync(resolve(root, 'packages/auth/package.json'), 'utf8'),
+) as PackageJson;
 const wikiPackageJson = JSON.parse(
   readFileSync(resolve(root, 'apps/wiki/package.json'), 'utf8'),
 ) as PackageJson;
@@ -33,10 +45,20 @@ const workshopPackageJson = JSON.parse(
 const scriptsPackageJson = JSON.parse(
   readFileSync(resolve(root, 'apps/scripts/package.json'), 'utf8'),
 ) as PackageJson;
+const architecturePackageJson = JSON.parse(
+  readFileSync(resolve(root, 'tooling/architecture/package.json'), 'utf8'),
+) as PackageJson;
 const turboConfig = JSON.parse(readFileSync(resolve(root, 'turbo.json'), 'utf8')) as TurboConfig;
 const wikiVercelJson = JSON.parse(
   readFileSync(resolve(root, 'apps/wiki/vercel.json'), 'utf8'),
 ) as VercelJson;
+const workshopVercelJson = JSON.parse(
+  readFileSync(resolve(root, 'apps/workshop/vercel.json'), 'utf8'),
+) as VercelJson;
+const wikiRedisProviderRunner = readFileSync(
+  resolve(root, 'apps/wiki/tooling/applause/run-redis-provider-tests.ts'),
+  'utf8',
+);
 
 describe('monorepo package scripts', () => {
   it('preserves the public Widget and Catalog command names through workspace owners', () => {
@@ -50,6 +72,15 @@ describe('monorepo package scripts', () => {
       'pnpm --filter @daoyuan/wiki generate:redis-scripts',
     );
     expect(packageJson.scripts?.['validate:catalog-versions']).toContain('@daoyuan/catalog-data');
+  });
+
+  it('fails Catalog builds closed when published CardManifest projections are stale', () => {
+    expect(catalogDataPackageJson.scripts?.['validate:workshop-card-manifests']).toContain(
+      'generate-published-manifests.ts --check',
+    );
+    expect(catalogDataPackageJson.scripts?.['build:data']).toContain(
+      'pnpm validate:workshop-card-manifests &&',
+    );
   });
 
   it('exposes all-zone and zone-specific local development commands', () => {
@@ -102,6 +133,7 @@ describe('monorepo package scripts', () => {
       'VERCEL_BRANCH_URL',
       'VERCEL_PROJECT_PRODUCTION_URL',
       'VERCEL_URL',
+      'WORKSHOP_PREVIEW_MAINTENANCE_ORIGIN',
       'WORKSHOP_ZONE_ORIGIN',
     ];
     const runtimeOnlyEnvironment = [
@@ -109,22 +141,43 @@ describe('monorepo package scripts', () => {
       'APPLAUSE_IP_HMAC_SECRET',
       'BLOB_STORE_ID',
       'BLOB_WEBHOOK_PUBLIC_KEY',
+      'BLOB_PRIVATE_WORKSHOP_PREVIEW_READ_WRITE_TOKEN',
+      'BLOB_PRIVATE_WORKSHOP_READ_WRITE_TOKEN',
+      'BLOB_PUBLIC_WORKSHOP_PREVIEW_READ_WRITE_TOKEN',
+      'BLOB_PUBLIC_WORKSHOP_READ_WRITE_TOKEN',
+      'CRON_SECRET',
       'DAOYUAN_AUTH_ORIGIN',
       'DAOYUAN_AUTH_SESSION_SECRET',
+      'DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET',
+      'DAOYUAN_WORKSHOP_PREVIEW_PROTECTION_BYPASS_SECRET',
       'DAOYUAN_DISCORD_CLIENT_ID',
       'DAOYUAN_DISCORD_CLIENT_SECRET',
+      'DAOYUAN_WORKSHOP_DISCORD_SUBJECT_HMAC_KEYRING',
+      'DAOYUAN_WORKSHOP_DYMOD_SIGNING_KEYRING',
+      'DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY',
+      'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN',
+      'DAOYUAN_WORKSHOP_PUBLISHER_HMAC_KEY',
       'KV_REST_API_READ_ONLY_TOKEN',
       'KV_REST_API_TOKEN',
       'KV_REST_API_URL',
       'KV_URL',
       'OG_FONT_CDN_BASE_URL',
       'REDIS_URL',
+      'STORAGE_PREVIEW_DATABASE_URL',
+      'STORAGE_PROD_DATABASE_URL',
     ];
 
     expect(turboConfig.tasks?.build?.env).toEqual(expect.arrayContaining(requiredEnvironment));
     expect(turboConfig.tasks?.build?.passThroughEnv).toEqual(
       expect.arrayContaining(runtimeOnlyEnvironment),
     );
+    for (const workshopRuntimeConfiguration of [
+      'DAOYUAN_WORKSHOP_DYMOD_SIGNING_KEYRING',
+      'DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY',
+      'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN',
+    ]) {
+      expect(turboConfig.tasks?.build?.env ?? []).not.toContain(workshopRuntimeConfiguration);
+    }
     expect(turboConfig.tasks?.['build:script']?.env).toEqual(expect.arrayContaining([
       'NEXT_PUBLIC_CANONICAL_ORIGIN',
       'NEXT_PUBLIC_SCRIPT_APP_ORIGIN',
@@ -135,9 +188,30 @@ describe('monorepo package scripts', () => {
     ]));
     for (const taskName of ['dev', 'dev:vercel']) {
       expect(turboConfig.tasks?.[taskName]?.passThroughEnv).toEqual(
-        expect.arrayContaining(requiredEnvironment),
+        expect.arrayContaining([
+          ...requiredEnvironment,
+          'DAOYUAN_AUTH_SESSION_SECRET',
+          'DAOYUAN_WORKSHOP_DISCORD_SUBJECT_HMAC_KEYRING',
+          'DAOYUAN_WORKSHOP_DYMOD_SIGNING_KEYRING',
+          'DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY',
+          'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN',
+          'DAOYUAN_WORKSHOP_PUBLISHER_HMAC_KEY',
+          'BLOB_PRIVATE_WORKSHOP_PREVIEW_READ_WRITE_TOKEN',
+          'BLOB_PRIVATE_WORKSHOP_READ_WRITE_TOKEN',
+          'BLOB_PUBLIC_WORKSHOP_PREVIEW_READ_WRITE_TOKEN',
+          'BLOB_PUBLIC_WORKSHOP_READ_WRITE_TOKEN',
+          'CRON_SECRET',
+          'DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET',
+          'DAOYUAN_WORKSHOP_PREVIEW_PROTECTION_BYPASS_SECRET',
+        ]),
       );
       expect(turboConfig.tasks?.[taskName]?.env).toBeUndefined();
+    }
+    for (const taskName of ['build', 'dev', 'dev:vercel']) {
+      expect([
+        ...(turboConfig.tasks?.[taskName]?.env ?? []),
+        ...(turboConfig.tasks?.[taskName]?.passThroughEnv ?? []),
+      ]).not.toContain('DAOYUAN_WORKSHOP_BOOTSTRAP_ADMIN_PUBLISHER_ID');
     }
   });
 
@@ -161,12 +235,40 @@ describe('monorepo package scripts', () => {
       wikiPackageJson,
       catalogPackageJson,
       catalogDataPackageJson,
+      authPackageJson,
       schemaPackageJson,
     ]) {
       expect(workspacePackage.scripts?.typecheck).toBe(
         'tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit',
       );
     }
+  });
+
+  it('runs workspace Vitest suites and includes the Workshop Workflow runtime suite', () => {
+    expect(packageJson.scripts?.test).toBe('turbo run test');
+    expect(packageJson.scripts?.['test:workflow']).toContain('@daoyuan/workshop');
+    expect(packageJson.scripts?.['test:workflow']).toContain('test:workflow');
+
+    for (const workspacePackage of [
+      architecturePackageJson,
+      wikiPackageJson,
+      scriptsPackageJson,
+      catalogPackageJson,
+      catalogDataPackageJson,
+      authPackageJson,
+      schemaPackageJson,
+    ]) {
+      expect(workspacePackage.scripts?.test).toContain('vitest');
+      expect(workspacePackage.scripts?.test).not.toContain('jest');
+      expect(workspacePackage.scripts?.test).not.toContain('experimental-vm-modules');
+    }
+
+    expect(architecturePackageJson.scripts?.test).toContain('vitest.config.ts');
+    expect(workshopPackageJson.scripts?.['test:unit']).toContain('vitest.config.ts');
+    expect(workshopPackageJson.scripts?.['test:workflow']).toContain(
+      'vitest.workflow.config.ts',
+    );
+    expect(workshopPackageJson.scripts?.test).toMatch(/test:unit.*&&.*test:workflow/u);
   });
 
   it('keeps verification explicit and Vercel builds filtered to Wiki dependencies', () => {
@@ -180,9 +282,60 @@ describe('monorepo package scripts', () => {
     expect(packageJson.scripts?.build).not.toContain('publish:script');
   });
 
+  it('runs authenticated Workshop maintenance Crons every 15 minutes', () => {
+    expect(workshopVercelJson.crons).toEqual([
+      {
+        path: '/workshop/api/internal/maintenance/assets',
+        schedule: '*/15 * * * *',
+      },
+      {
+        path: '/workshop/api/internal/maintenance/publication-cleanup',
+        schedule: '*/15 * * * *',
+      },
+    ]);
+  });
+
+  it('keeps unfinished Workshop off Production while retaining Preview', () => {
+    expect(workshopVercelJson.git?.deploymentEnabled).toEqual({
+      '*': false,
+      dev: true,
+      main: false,
+    });
+  });
+
+  it('keeps Workshop database migrations explicit and forward-only', () => {
+    expect(workshopPackageJson.scripts?.['db:generate'])
+      .toBe('drizzle-kit generate --config=drizzle.config.ts');
+    expect(workshopPackageJson.scripts?.['db:check'])
+      .toBe('drizzle-kit check --config=drizzle.config.ts');
+    expect(workshopPackageJson.scripts?.['db:migrate:preview'])
+      .toBe('drizzle-kit migrate --config=drizzle.preview.config.ts');
+    expect(workshopPackageJson.scripts?.['db:migrate:production'])
+      .toBe('drizzle-kit migrate --config=drizzle.production.config.ts');
+    expect(Object.values(workshopPackageJson.scripts ?? {}).join(' ')).not.toContain(
+      'drizzle-kit push',
+    );
+    expect(workshopPackageJson.scripts?.['db:bootstrap-admin'])
+      .toBe(
+        'NODE_OPTIONS=--conditions=react-server tsx tooling/identity/bootstrap-admin.ts',
+      );
+    expect(workshopPackageJson.devDependencies?.tsx).toBe('catalog:');
+    for (const script of ['build', 'dev', 'dev:vercel', 'preview']) {
+      expect(workshopPackageJson.scripts?.[script]).not.toContain('db:migrate');
+      expect(workshopPackageJson.scripts?.[script]).not.toContain('db:bootstrap-admin');
+    }
+  });
+
   it('keeps provider and streaming performance checks opt-in', () => {
     expect(packageJson.scripts?.['test:redis:provider']).toContain('@daoyuan/wiki');
     expect(packageJson.scripts?.['test:term-summaries:provider']).toContain('@daoyuan/catalog-data');
+    expect(wikiPackageJson.scripts?.['test:redis:provider']).toContain(
+      'run-redis-provider-tests.ts',
+    );
+    expect(wikiRedisProviderRunner).toContain('vitest');
+    expect(wikiRedisProviderRunner).not.toContain('jest');
+    expect(wikiRedisProviderRunner).not.toContain('experimental-vm-modules');
+    expect(catalogDataPackageJson.scripts?.['test:provider']).toContain('vitest');
     expect(catalogDataPackageJson.scripts?.['test:provider']).toContain(
       'DAOYUAN_TEST_OPENAI_PROVIDER=1',
     );

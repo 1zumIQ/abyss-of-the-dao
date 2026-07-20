@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { fortuneIndexPath } from './index';
 
 describe('fortune routes', () => {

@@ -32,7 +32,7 @@ function resolveStyleImport(
   if (!target.startsWith('@daoyuan/')) return null;
   try {
     const resolved = require.resolve(target, { paths: [projectRoot] });
-    // Under Jest, style imports resolve to a JS stub; fall back to the real file.
+    // Test runners may resolve style imports to a JS stub; fall back to the real file.
     if (resolved.endsWith('.css')) return resolved;
   } catch {
     // Fall through to the exports-based resolution below.

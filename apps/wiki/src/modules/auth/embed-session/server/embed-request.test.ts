@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import { parseEmbedBootstrapRequest } from './embed-request';
 import { encodeEmbedBootstrapRequest } from '@/modules/auth/contracts';
 

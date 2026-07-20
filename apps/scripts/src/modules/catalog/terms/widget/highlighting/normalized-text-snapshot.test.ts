@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it } from 'vitest';
 import { applyCommittedSpans, unwrapWidgetTerms } from './highlight-dom-applier';
 import { advanceHighlightState } from './incremental-highlight-core';
 import { compileScanRules, DEFAULT_AUTO_INSTALL_SCAN_RULES } from './scan-rules';

@@ -1,0 +1,194 @@
+import canonicalizePackage from 'canonicalize';
+import { z } from 'zod';
+
+import { isWellFormedUnicode } from '@daoyuan/schema/text';
+
+type Canonicalize = (input: unknown) => string | undefined;
+
+const jsonValueSchema = z.json();
+const NON_JSON_INPUT_MESSAGE = 'Value cannot be represented as canonical JSON';
+const functionToString = Function.prototype.toString;
+const intrinsicConstructorSources = Object.freeze({
+  Array: functionToString.call(Array),
+  Object: functionToString.call(Object),
+});
+
+function resolveCanonicalize(candidate: unknown): Canonicalize {
+  let current = candidate;
+  for (let depth = 0; depth < 2; depth += 1) {
+    if (typeof current === 'function') return current as Canonicalize;
+    if (typeof current !== 'object' || current === null || !('default' in current)) break;
+    current = current.default;
+  }
+  throw new TypeError('canonicalize package does not expose its RFC 8785 serializer');
+}
+
+function rejectNonJsonInput(reason: string): never {
+  throw new TypeError(`${NON_JSON_INPUT_MESSAGE}: ${reason}`);
+}
+
+type JsonTraversal = Readonly<{
+  active: WeakSet<object>;
+  complete: WeakSet<object>;
+}>;
+
+function assertJsonDataProperty(
+  descriptor: PropertyDescriptor | undefined,
+  traversal: JsonTraversal,
+): void {
+  if (!descriptor || !('value' in descriptor)) {
+    rejectNonJsonInput('accessor properties are not JSON values');
+  }
+  assertStrictJsonValue(descriptor.value, traversal);
+}
+
+function hasConstructorBackReference(
+  prototype: object,
+  constructorName: 'Array' | 'Object',
+): boolean {
+  const descriptor = Object.getOwnPropertyDescriptor(prototype, 'constructor');
+  if (!descriptor || !('value' in descriptor) || typeof descriptor.value !== 'function') {
+    return false;
+  }
+  const constructor = descriptor.value as Readonly<{
+    name: string;
+    prototype: unknown;
+  }>;
+  return constructor.name === constructorName
+    && constructor.prototype === prototype
+    && functionToString.call(constructor) === intrinsicConstructorSources[constructorName];
+}
+
+function isPlainObjectPrototype(prototype: unknown): prototype is object {
+  return typeof prototype === 'object'
+    && prototype !== null
+    && Object.getPrototypeOf(prototype) === null
+    && Object.getOwnPropertyDescriptor(prototype, 'toJSON') === undefined
+    && hasConstructorBackReference(prototype, 'Object');
+}
+
+function hasIntrinsicPrototype(
+  input: object,
+  constructorName: 'Array' | 'Object',
+): boolean {
+  const prototype: unknown = Object.getPrototypeOf(input);
+  if (prototype === null) return constructorName === 'Object';
+  if (constructorName === 'Object') return isPlainObjectPrototype(prototype);
+  if (
+    typeof prototype !== 'object'
+    || !Array.isArray(prototype)
+    || Object.getOwnPropertyDescriptor(prototype, 'toJSON') !== undefined
+    || !hasConstructorBackReference(prototype, 'Array')
+  ) {
+    return false;
+  }
+  return isPlainObjectPrototype(Object.getPrototypeOf(prototype));
+}
+
+function assertStrictJsonArray(input: readonly unknown[], traversal: JsonTraversal): void {
+  if (!hasIntrinsicPrototype(input, 'Array')) {
+    rejectNonJsonInput('array subclasses are not JSON values');
+  }
+
+  const keys = Reflect.ownKeys(input);
+  if (keys.some((key) => typeof key === 'symbol')) {
+    rejectNonJsonInput('symbol-keyed properties are not JSON values');
+  }
+  if (keys.length !== input.length + 1) {
+    rejectNonJsonInput('sparse arrays and custom array properties are not JSON values');
+  }
+
+  for (let index = 0; index < input.length; index += 1) {
+    assertJsonDataProperty(
+      Object.getOwnPropertyDescriptor(input, String(index)),
+      traversal,
+    );
+  }
+}
+
+function assertStrictJsonObject(
+  input: Readonly<Record<string, unknown>>,
+  traversal: JsonTraversal,
+): void {
+  if (!hasIntrinsicPrototype(input, 'Object')) {
+    rejectNonJsonInput('class instances and exotic objects are not JSON values');
+  }
+
+  for (const key of Reflect.ownKeys(input)) {
+    if (typeof key === 'symbol') {
+      rejectNonJsonInput('symbol-keyed properties are not JSON values');
+    }
+    if (!isWellFormedUnicode(key)) {
+      throw new TypeError('JCS input contains an unpaired Unicode surrogate in a key');
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(input, key);
+    if (!descriptor?.enumerable) {
+      rejectNonJsonInput('non-enumerable properties are not JSON values');
+    }
+    assertJsonDataProperty(descriptor, traversal);
+  }
+}
+
+function assertStrictJsonValue(
+  input: unknown,
+  traversal: JsonTraversal = {
+    active: new WeakSet<object>(),
+    complete: new WeakSet<object>(),
+  },
+): void {
+  if (input === null || typeof input === 'boolean') return;
+  if (typeof input === 'string') {
+    if (!isWellFormedUnicode(input)) {
+      throw new TypeError('JCS input contains an unpaired Unicode surrogate');
+    }
+    return;
+  }
+  if (typeof input === 'number') {
+    if (!Number.isFinite(input)) {
+      rejectNonJsonInput('non-finite numbers are not JSON values');
+    }
+    return;
+  }
+  if (typeof input !== 'object') {
+    rejectNonJsonInput(`${typeof input} is not a JSON value`);
+  }
+  if (traversal.active.has(input)) {
+    rejectNonJsonInput('circular references are not JSON values');
+  }
+  if (traversal.complete.has(input)) return;
+
+  traversal.active.add(input);
+  try {
+    if (Array.isArray(input)) {
+      assertStrictJsonArray(input, traversal);
+    } else {
+      assertStrictJsonObject(input as Readonly<Record<string, unknown>>, traversal);
+    }
+  } finally {
+    traversal.active.delete(input);
+  }
+  traversal.complete.add(input);
+}
+
+const canonicalize = resolveCanonicalize(canonicalizePackage);
+
+/** RFC 8785 with the I-JSON Unicode precondition enforced on input and output. */
+export function canonicalizeJson(input: unknown): string {
+  assertStrictJsonValue(input);
+  const parsed = jsonValueSchema.safeParse(input);
+  if (!parsed.success) {
+    rejectNonJsonInput('input is outside the JSON data model');
+  }
+  // Zod validates the boundary but its object clone intentionally treats some
+  // property names (notably `__proto__`) specially. Serialize the already
+  // preflighted original tree so valid JSON member names are never dropped.
+  const serialized = canonicalize(input);
+  if (serialized === undefined) rejectNonJsonInput('input is outside the JSON data model');
+  const emittedJson = jsonValueSchema.parse(JSON.parse(serialized) as unknown);
+  assertStrictJsonValue(emittedJson);
+  return serialized;
+}
+
+export function requireCanonicalJson(input: unknown): string {
+  return canonicalizeJson(input);
+}

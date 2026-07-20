@@ -1,0 +1,499 @@
+import 'server-only';
+
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { z } from 'zod';
+
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
+  WORKSHOP_RELEASE_MAX_IMAGE_BYTES,
+  WORKSHOP_RELEASE_MAX_IMAGE_COUNT,
+} from '@/modules/assets/domain';
+import {
+  normalizedTextSchema,
+  resolvePackageResourceReference,
+} from '@/modules/content/domain';
+import {
+  inspectCssResourceReferences,
+  inspectMarkdownResourceReferences,
+  ResourceReferenceRewriteError,
+  transformCssResourceReferences,
+  transformMarkdownResourceReferences,
+} from '@/modules/content/server';
+import {
+  DYMOD_CONTENT_COMPILER_PROFILE_V1,
+  DYMOD_MAX_ARCHIVE_ENTRIES,
+  DYMOD_MAX_CSS_FILE_BYTES,
+  DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
+  DYMOD_MAX_PAYLOAD_FILE_BYTES,
+  DYMOD_MAX_README_BYTES,
+  DymodContentCompilerProfileSchemaVersion,
+  dymodContentCompilerProfileSchemaV1,
+  manifestPayloadSchemaV1,
+  type DymodContentCompilerProfileV1,
+} from '@/modules/dymod/domain';
+import { compareBinaryText } from '@/modules/resolution/domain';
+import {
+  submissionContentDataSchemaV1,
+  type SubmissionContentDataV1,
+} from '@/modules/validation/domain';
+
+const README_PATH = 'README.md';
+const URL_SCHEME_PATTERN = /^[A-Za-z][A-Za-z\d+.-]*:/u;
+const UTF8_ENCODER = new TextEncoder();
+
+const verifiedPublicBlobsSchemaV1 = manifestPayloadSchemaV1.shape.blobs;
+
+export const compileDymodContentInputSchema = z.strictObject({
+  submissionContent: submissionContentDataSchemaV1,
+  verifiedPublicBlobs: verifiedPublicBlobsSchemaV1,
+});
+
+export type CompileDymodContentInput = z.input<
+  typeof compileDymodContentInputSchema
+>;
+
+export type CompileDymodContentOptions = Readonly<{
+  /** Frozen by ReleasePublication and reused unchanged by every retry. */
+  profile?: DymodContentCompilerProfileV1;
+}>;
+
+export type DymodManifestPayloadSourceV1 = Omit<
+  z.infer<typeof manifestPayloadSchemaV1>,
+  'files'
+>;
+
+export type CompiledDymodContentFile = Readonly<{
+  path: string;
+  bytes: Uint8Array;
+}>;
+
+export type CompiledDymodContent = Readonly<{
+  manifestPayloadSource: DymodManifestPayloadSourceV1;
+  files: readonly CompiledDymodContentFile[];
+}>;
+
+export const dymodContentCompilerErrorCodeSchema = z.enum([
+  'INPUT_INVALID',
+  'CONTENT_COMPILER_PROFILE_UNSUPPORTED',
+  'ORDERING_INVALID',
+  'ASSET_CLOSURE_INVALID',
+  'PUBLIC_BLOB_CLOSURE_INVALID',
+  'README_RAW_HTML_FORBIDDEN',
+  'CSS_IMPORT_FORBIDDEN',
+  'RESOURCE_REFERENCE_INVALID',
+  'CONTENT_SERIALIZATION_FAILED',
+  'CONTENT_LIMIT_EXCEEDED',
+]);
+
+export type DymodContentCompilerErrorCode = z.infer<
+  typeof dymodContentCompilerErrorCodeSchema
+>;
+
+const ERROR_MESSAGES = {
+  INPUT_INVALID: 'Dymod content compiler input is invalid',
+  CONTENT_COMPILER_PROFILE_UNSUPPORTED: 'Dymod content compiler profile is unsupported',
+  ORDERING_INVALID: 'Dymod content ordering is invalid',
+  ASSET_CLOSURE_INVALID: 'Dymod asset references are not closed',
+  PUBLIC_BLOB_CLOSURE_INVALID: 'Dymod public Blob metadata is not closed',
+  README_RAW_HTML_FORBIDDEN: 'Dymod README raw HTML is forbidden',
+  CSS_IMPORT_FORBIDDEN: 'Dymod CSS imports are forbidden',
+  RESOURCE_REFERENCE_INVALID: 'Dymod resource reference is invalid',
+  CONTENT_SERIALIZATION_FAILED: 'Dymod content serialization failed',
+  CONTENT_LIMIT_EXCEEDED: 'Dymod compiled content exceeds its build profile',
+} as const satisfies Record<DymodContentCompilerErrorCode, string>;
+
+export class DymodContentCompilerError extends Error {
+  constructor(
+    readonly code: DymodContentCompilerErrorCode,
+    options?: ErrorOptions,
+  ) {
+    super(ERROR_MESSAGES[code], options);
+    this.name = 'DymodContentCompilerError';
+  }
+}
+
+type VerifiedPublicBlob = z.infer<typeof verifiedPublicBlobsSchemaV1>[number];
+
+type ResolvedAsset = Readonly<{
+  assetId: string;
+  url: string;
+}>;
+
+function sortedEntries<Value>(record: Readonly<Record<string, Value>>): [string, Value][] {
+  return Object.entries(record).sort(([left], [right]) => compareBinaryText(left, right));
+}
+
+function sortedRecord<Value>(record: Readonly<Record<string, Value>>): Record<string, Value> {
+  return Object.fromEntries(sortedEntries(record));
+}
+
+function sameExactMembers(actual: readonly string[], expected: readonly string[]): boolean {
+  const expectedSet = new Set(expected);
+  return actual.length === expected.length
+    && new Set(actual).size === actual.length
+    && actual.every((value) => expectedSet.has(value));
+}
+
+function assertOrdering(content: SubmissionContentDataV1): void {
+  const worldbookEntryIds = sortedEntries(content.entries)
+    .filter(([, entry]) => entry.type !== 'regex')
+    .map(([entryId]) => entryId);
+  const regexEntryIds = sortedEntries(content.entries)
+    .filter(([, entry]) => entry.type === 'regex')
+    .map(([entryId]) => entryId);
+  if (
+    !sameExactMembers(content.ordering.worldbookOrder, worldbookEntryIds)
+    || !sameExactMembers(content.ordering.regexOrder, regexEntryIds)
+    || !sameExactMembers(content.ordering.styleOrder, Object.keys(content.styles))
+  ) {
+    throw new DymodContentCompilerError('ORDERING_INVALID');
+  }
+}
+
+function samePublicMetadata(
+  asset: SubmissionContentDataV1['assets'][string],
+  blob: VerifiedPublicBlob,
+): boolean {
+  return asset.blobId === blob.blobId
+    && asset.source.blobId === blob.blobId
+    && asset.source.sha256 === blob.sha256
+    && asset.source.mimeType === blob.mimeType
+    && asset.source.width === blob.width
+    && asset.source.height === blob.height
+    && asset.source.byteLength === blob.byteLength;
+}
+
+function buildAssetClosure(
+  content: SubmissionContentDataV1,
+  publicBlobs: readonly VerifiedPublicBlob[],
+): Readonly<{
+  assetsByPath: ReadonlyMap<string, ResolvedAsset>;
+  blobsById: ReadonlyMap<string, VerifiedPublicBlob>;
+}> {
+  const blobsById = new Map<string, VerifiedPublicBlob>();
+  const blobUrls = new Set<string>();
+  const blobHashes = new Set<string>();
+  for (const blob of publicBlobs) {
+    if (
+      blobsById.has(blob.blobId)
+      || blobUrls.has(blob.url)
+      || blobHashes.has(blob.sha256)
+      || blob.blobId !== `sha256:${blob.sha256}`
+      || !normalizedTextSchema.safeParse(blob.url).success
+    ) {
+      throw new DymodContentCompilerError('PUBLIC_BLOB_CLOSURE_INVALID');
+    }
+    blobsById.set(blob.blobId, blob);
+    blobUrls.add(blob.url);
+    blobHashes.add(blob.sha256);
+  }
+
+  const assetsByPath = new Map<string, ResolvedAsset>();
+  const assetBlobIds = new Set<string>();
+  for (const [assetId, asset] of sortedEntries(content.assets)) {
+    const blob = blobsById.get(asset.blobId);
+    if (
+      assetsByPath.has(asset.path)
+      || assetBlobIds.has(asset.blobId)
+      || blob === undefined
+      || !samePublicMetadata(asset, blob)
+    ) {
+      throw new DymodContentCompilerError('ASSET_CLOSURE_INVALID');
+    }
+    assetsByPath.set(asset.path, Object.freeze({ assetId, url: blob.url }));
+    assetBlobIds.add(asset.blobId);
+  }
+
+  if (
+    blobsById.size !== Object.keys(content.assets).length
+    || [...blobsById].some(([blobId]) => !assetBlobIds.has(blobId))
+  ) {
+    throw new DymodContentCompilerError('PUBLIC_BLOB_CLOSURE_INVALID');
+  }
+
+  return Object.freeze({ assetsByPath, blobsById });
+}
+
+function assertPublicBlobReleaseLimits(publicBlobs: readonly VerifiedPublicBlob[]): void {
+  const distinctBlobBytes = new Map<string, number>();
+  for (const blob of publicBlobs) {
+    if (!distinctBlobBytes.has(blob.blobId)) {
+      distinctBlobBytes.set(blob.blobId, blob.byteLength);
+    }
+  }
+  if (
+    publicBlobs.length > WORKSHOP_RELEASE_MAX_IMAGE_COUNT
+    || publicBlobs.some((blob) => (
+      blob.width > WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE
+      || blob.height > WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE
+      || blob.byteLength > WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES
+    ))
+    || [...distinctBlobBytes.values()].reduce((sum, byteLength) => sum + byteLength, 0)
+      > WORKSHOP_RELEASE_MAX_IMAGE_BYTES
+  ) {
+    throw new DymodContentCompilerError('CONTENT_LIMIT_EXCEEDED');
+  }
+}
+
+function isSafeExternalMarkdownLink(destination: string): boolean {
+  if (!URL_SCHEME_PATTERN.test(destination)) return false;
+  try {
+    const url = new URL(destination);
+    return url.protocol === 'http:' || url.protocol === 'https:' || url.protocol === 'mailto:';
+  } catch {
+    return false;
+  }
+}
+
+function resolveAssetDestination(
+  sourcePath: string,
+  destination: string,
+  assetsByPath: ReadonlyMap<string, ResolvedAsset>,
+): ResolvedAsset {
+  try {
+    const targetPath = resolvePackageResourceReference(sourcePath, destination);
+    const asset = assetsByPath.get(targetPath);
+    if (asset !== undefined) return asset;
+  } catch {
+    // All path-policy failures are mapped to the stable compiler boundary below.
+  }
+  throw new DymodContentCompilerError('RESOURCE_REFERENCE_INVALID');
+}
+
+function compileReadme(
+  source: string,
+  assetsByPath: ReadonlyMap<string, ResolvedAsset>,
+  referencedAssetIds: Set<string>,
+): string {
+  try {
+    const inspection = inspectMarkdownResourceReferences(source);
+    if (inspection.rawHtmlRanges.length > 0) {
+      throw new DymodContentCompilerError('README_RAW_HTML_FORBIDDEN');
+    }
+    for (const reference of inspection.references) {
+      if (reference.kind === 'link' && isSafeExternalMarkdownLink(reference.destination)) {
+        continue;
+      }
+      const asset = resolveAssetDestination(README_PATH, reference.destination, assetsByPath);
+      referencedAssetIds.add(asset.assetId);
+    }
+    const compiled = transformMarkdownResourceReferences({
+      source,
+      transformDestination(destination) {
+        if (isSafeExternalMarkdownLink(destination)) return null;
+        return resolveAssetDestination(README_PATH, destination, assetsByPath).url;
+      },
+    }).source;
+    return normalizedTextSchema.parse(compiled);
+  } catch (error) {
+    if (error instanceof DymodContentCompilerError) throw error;
+    throw new DymodContentCompilerError('RESOURCE_REFERENCE_INVALID', { cause: error });
+  }
+}
+
+function compileCss(
+  sourcePath: string,
+  source: string,
+  assetsByPath: ReadonlyMap<string, ResolvedAsset>,
+  referencedAssetIds: Set<string>,
+): string {
+  try {
+    const inspection = inspectCssResourceReferences(source);
+    if (inspection.importRanges.length > 0) {
+      throw new DymodContentCompilerError('CSS_IMPORT_FORBIDDEN');
+    }
+    for (const { destination } of inspection.references) {
+      if (destination === null) {
+        throw new DymodContentCompilerError('RESOURCE_REFERENCE_INVALID');
+      }
+      const asset = resolveAssetDestination(sourcePath, destination, assetsByPath);
+      referencedAssetIds.add(asset.assetId);
+    }
+    const compiled = transformCssResourceReferences({
+      source,
+      transformDestination(destination) {
+        return resolveAssetDestination(sourcePath, destination, assetsByPath).url;
+      },
+    }).source;
+    return normalizedTextSchema.parse(compiled);
+  } catch (error) {
+    if (error instanceof DymodContentCompilerError) throw error;
+    if (error instanceof ResourceReferenceRewriteError) {
+      throw new DymodContentCompilerError('RESOURCE_REFERENCE_INVALID', { cause: error });
+    }
+    throw new DymodContentCompilerError('RESOURCE_REFERENCE_INVALID', { cause: error });
+  }
+}
+
+function entryPath(type: SubmissionContentDataV1['entries'][string]['type'], entryId: string): string {
+  if (type === 'worldbook') return `worldbooks/${entryId}.json`;
+  if (type === 'character') return `characters/${entryId}.json`;
+  return `regex/${entryId}.json`;
+}
+
+function defaultEnabled(entry: SubmissionContentDataV1['entries'][string]): boolean {
+  if (entry.type === 'regex') return !entry.content.disabled;
+  if (entry.type === 'character') return entry.content.worldbook.enabled;
+  return entry.content.enabled;
+}
+
+function canonicalJsonBytes(value: unknown): Uint8Array {
+  try {
+    return UTF8_ENCODER.encode(requireCanonicalJson(value));
+  } catch (error) {
+    throw new DymodContentCompilerError('CONTENT_SERIALIZATION_FAILED', { cause: error });
+  }
+}
+
+function normalizedTextBytes(value: string): Uint8Array {
+  try {
+    return UTF8_ENCODER.encode(normalizedTextSchema.parse(value));
+  } catch (error) {
+    throw new DymodContentCompilerError('CONTENT_SERIALIZATION_FAILED', { cause: error });
+  }
+}
+
+function assertFileLimits(files: readonly CompiledDymodContentFile[]): void {
+  if (files.length + 1 > DYMOD_MAX_ARCHIVE_ENTRIES) {
+    throw new DymodContentCompilerError('CONTENT_LIMIT_EXCEEDED');
+  }
+  let totalBytes = 0;
+  for (const file of files) {
+    const limit = file.path === README_PATH
+      ? DYMOD_MAX_README_BYTES
+      : file.path.endsWith('.css')
+        ? DYMOD_MAX_CSS_FILE_BYTES
+        : DYMOD_MAX_ENTRY_DOCUMENT_BYTES;
+    if (file.bytes.byteLength > limit) {
+      throw new DymodContentCompilerError('CONTENT_LIMIT_EXCEEDED');
+    }
+    totalBytes += file.bytes.byteLength;
+  }
+  if (totalBytes > DYMOD_MAX_PAYLOAD_FILE_BYTES) {
+    throw new DymodContentCompilerError('CONTENT_LIMIT_EXCEEDED');
+  }
+}
+
+/**
+ * Purely projects one immutable SubmissionContent snapshot and its already
+ * verified public Blob metadata into the deterministic inputs consumed by the
+ * signer/archive builder. It performs no database, Blob, Workflow, hashing,
+ * signing, or ZIP work.
+ */
+function compileDymodContentV1(rawInput: CompileDymodContentInput): CompiledDymodContent {
+  const parsed = compileDymodContentInputSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    throw new DymodContentCompilerError('INPUT_INVALID', { cause: parsed.error });
+  }
+  const { submissionContent: content, verifiedPublicBlobs } = parsed.data;
+  assertPublicBlobReleaseLimits(verifiedPublicBlobs);
+  assertOrdering(content);
+
+  const { assetsByPath } = buildAssetClosure(content, verifiedPublicBlobs);
+  const referencedAssetIds = new Set<string>();
+  const files: CompiledDymodContentFile[] = [];
+  const entryIndexes: z.infer<typeof manifestPayloadSchemaV1>['entries'] = {};
+
+  for (const [entryId, entry] of sortedEntries(content.entries)) {
+    const path = entryPath(entry.type, entryId);
+    files.push(Object.freeze({ path, bytes: canonicalJsonBytes(entry.content) }));
+    entryIndexes[entryId] = {
+      type: entry.type,
+      path,
+      defaultEnabled: defaultEnabled(entry),
+    };
+    if (entry.type === 'character') {
+      if (entry.content.portrait !== undefined) {
+        referencedAssetIds.add(entry.content.portrait);
+      }
+      entry.content.portraitVariants.forEach(({ image }) => referencedAssetIds.add(image));
+    }
+  }
+
+  if (content.readme !== null) {
+    files.push(Object.freeze({
+      path: README_PATH,
+      bytes: normalizedTextBytes(
+        compileReadme(content.readme, assetsByPath, referencedAssetIds),
+      ),
+    }));
+  }
+
+  for (const [path, source] of sortedEntries(content.styles)) {
+    files.push(Object.freeze({
+      path,
+      bytes: normalizedTextBytes(
+        compileCss(path, source, assetsByPath, referencedAssetIds),
+      ),
+    }));
+  }
+
+  if (
+    referencedAssetIds.size !== Object.keys(content.assets).length
+    || [...referencedAssetIds].some((assetId) => !(assetId in content.assets))
+  ) {
+    throw new DymodContentCompilerError('ASSET_CLOSURE_INVALID');
+  }
+
+  files.sort((left, right) => compareBinaryText(left.path, right.path));
+  assertFileLimits(files);
+
+  const payload = manifestPayloadSchemaV1.parse({
+    package: content.package,
+    dependencies: sortedRecord(content.dependencies),
+    conflicts: sortedRecord(content.conflicts),
+    entries: entryIndexes,
+    ordering: {
+      worldbookOrder: [...content.ordering.worldbookOrder],
+      regexOrder: [...content.ordering.regexOrder],
+      styleOrder: [...content.ordering.styleOrder],
+    },
+    files: [],
+    assets: Object.fromEntries(sortedEntries(content.assets).map(([assetId, asset]) => [
+      assetId,
+      { label: asset.label, path: asset.path, blobId: asset.blobId },
+    ])),
+    blobs: [...verifiedPublicBlobs].sort((left, right) => (
+      compareBinaryText(left.blobId, right.blobId)
+    )),
+  });
+  const { files: ignoredFiles, ...manifestPayloadSource } = payload;
+  void ignoredFiles;
+
+  return Object.freeze({
+    manifestPayloadSource: Object.freeze(manifestPayloadSource),
+    files: Object.freeze(files),
+  });
+}
+
+function resolveContentCompilerProfile(
+  profile: unknown,
+): DymodContentCompilerProfileV1 {
+  const parsed = dymodContentCompilerProfileSchemaV1.safeParse(profile);
+  if (!parsed.success) {
+    throw new DymodContentCompilerError(
+      'CONTENT_COMPILER_PROFILE_UNSUPPORTED',
+      { cause: parsed.error },
+    );
+  }
+  return parsed.data;
+}
+
+/**
+ * Dispatches through the exact compiler profile frozen by ReleasePublication.
+ * The default preserves direct M11 callers while M12 passes its persisted
+ * profile explicitly. Future profiles must retain their corresponding branch.
+ */
+export function compileDymodContent(
+  rawInput: CompileDymodContentInput,
+  options: CompileDymodContentOptions = {},
+): CompiledDymodContent {
+  const profile = resolveContentCompilerProfile(
+    options.profile ?? DYMOD_CONTENT_COMPILER_PROFILE_V1,
+  );
+  switch (profile.schemaVersion) {
+    case DymodContentCompilerProfileSchemaVersion:
+      return compileDymodContentV1(rawInput);
+  }
+}

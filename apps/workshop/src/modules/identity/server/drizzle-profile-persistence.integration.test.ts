@@ -1,0 +1,656 @@
+import type {
+  WorkshopDatabase,
+  WorkshopDatabaseExecutor,
+} from '@/platform/database/server';
+import * as workshopSchema from '@/platform/database/schema';
+import {
+  workshopPackages,
+  workshopProfileUsage,
+  workshopPublisherProfiles,
+} from '@/platform/database/schema';
+import {
+  createWorkshopPGliteTestDatabase,
+  type WorkshopPGliteTestDatabase,
+} from '#test/pglite-database';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/pglite';
+
+import {
+  readWorkshopIdentityKeyConfig,
+  WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
+} from './config';
+import { createDrizzleProfilePersistence } from './drizzle-profile-persistence';
+import {
+  deriveDiscordSubjectKeyCandidates,
+  derivePublisherId,
+} from './identifiers';
+import {
+  commitWorkshopProfileMutation,
+  rollbackWorkshopProfileMutation,
+  type WorkshopMutationDecision,
+} from './profile-persistence';
+import { createWorkshopIdentityService } from './profile-service';
+
+const observedAt = new Date('2026-07-18T08:00:00.000Z');
+const profileId = '01890d57-02d8-7cc1-98a1-123456789abc';
+const secondProfileId = '01890d57-02d8-7cc1-98a1-123456789abd';
+const thirdProfileId = '01890d57-02d8-7cc1-98a1-123456789abe';
+const packageRecordId = '01890d57-02d8-7cc1-98a1-123456789abf';
+const secondPackageRecordId = '01890d57-02d8-7cc1-98a1-123456789ac0';
+const roleGrantId = '01890d57-02d8-7cc1-98a1-123456789ac1';
+const revokedRoleGrantId = '01890d57-02d8-7cc1-98a1-123456789ac2';
+const session = {
+  principal: { provider: 'discord' as const, subject: '123456789012345678' },
+  identitySnapshot: {
+    username: 'snow',
+    displayName: 'Snow',
+    avatarHash: 'a_abcdef123456',
+  },
+};
+const updatedSession = {
+  ...session,
+  identitySnapshot: {
+    username: 'snow_new',
+    displayName: 'Snow New',
+    avatarHash: null,
+  },
+};
+
+const config = readWorkshopIdentityKeyConfig({
+  [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.discordSubjectKeyring]: JSON.stringify({
+    schemaVersion: 1,
+    data: {
+      active: { keyVersion: 2, key: Buffer.alloc(32, 1).toString('base64') },
+      retained: [{ keyVersion: 1, key: Buffer.alloc(32, 2).toString('base64') }],
+    },
+  }),
+  [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.publisherKey]: JSON.stringify({
+    schemaVersion: 1,
+    data: { keyVersion: 3, key: Buffer.alloc(32, 3).toString('base64') },
+  }),
+});
+
+let testDatabase: WorkshopPGliteTestDatabase;
+let execute: WorkshopDatabaseExecutor;
+
+beforeEach(async () => {
+  testDatabase = await createWorkshopPGliteTestDatabase();
+  execute = testDatabase.execute;
+});
+
+afterEach(async () => {
+  await testDatabase.close();
+});
+
+async function tableCount(table: string): Promise<number> {
+  const result = await testDatabase.database.query<{ count: number }>(
+    `select count(*)::int as count from ${table}`,
+  );
+  return Number(result.rows[0]?.count ?? 0);
+}
+
+function identityService(
+  generatedIds: readonly string[] = [profileId],
+  databaseExecutor: WorkshopDatabaseExecutor = execute,
+) {
+  const iterator = generatedIds[Symbol.iterator]();
+  return createWorkshopIdentityService(
+    createDrizzleProfilePersistence(databaseExecutor),
+    () => iterator.next().value ?? profileId,
+    () => observedAt,
+  );
+}
+
+function createQueryLoggingExecutor(queries: string[]): WorkshopDatabaseExecutor {
+  const database = drizzle(testDatabase.database, {
+    schema: workshopSchema,
+    logger: {
+      logQuery(query) {
+        queries.push(query);
+      },
+    },
+  });
+  return (operation) => operation(database as unknown as WorkshopDatabase);
+}
+
+describe('Drizzle Workshop profile persistence', () => {
+  it('does not create profile or usage rows for a lookup-only miss', async () => {
+    await expect(identityService().readActor(session, config)).resolves.toBeNull();
+    await expect(tableCount('workshop_publisher_profiles')).resolves.toBe(0);
+    await expect(tableCount('workshop_profile_usage')).resolves.toBe(0);
+  });
+
+  it('does not create identity rows for a missing transaction-scoped actor', async () => {
+    let callbackCalled = false;
+    await expect(identityService().withExistingActor(
+      session,
+      config,
+      async () => {
+        callbackCalled = true;
+        return 'must-not-run';
+      },
+    )).resolves.toBeNull();
+    expect(callbackCalled).toBe(false);
+    await expect(tableCount('workshop_publisher_profiles')).resolves.toBe(0);
+    await expect(tableCount('workshop_profile_usage')).resolves.toBe(0);
+  });
+
+  it('keeps current status, roles and the existing-actor callback in one transaction', async () => {
+    const [activeKey] = deriveDiscordSubjectKeyCandidates(
+      session.principal.subject,
+      config,
+    );
+    const permanentPublisherId = `pub_v1_${'a'.repeat(32)}`;
+    await testDatabase.database.exec(`
+      insert into workshop_publisher_profiles (
+        profile_id, discord_subject_key, publisher_id, status,
+        last_known_username, last_known_display_name
+      ) values (
+        '${profileId}', '${activeKey!.discordSubjectKey}', '${permanentPublisherId}', 'banned',
+        'snow', 'Snow'
+      );
+      insert into workshop_role_grants (
+        role_grant_id, profile_id, role, grant_source
+      ) values ('${roleGrantId}', '${profileId}', 'admin', 'bootstrap');
+    `);
+
+    await expect(identityService().withExistingActor(
+      session,
+      config,
+      async (resolvedActor, transaction) => {
+        const [profile] = await transaction
+          .select({ status: workshopPublisherProfiles.status })
+          .from(workshopPublisherProfiles)
+          .where(eq(workshopPublisherProfiles.profileId, resolvedActor.profileId));
+        return {
+          databaseStatus: profile?.status,
+          roles: resolvedActor.roles,
+        };
+      },
+    )).resolves.toEqual({
+      actor: {
+        profileId,
+        publisherId: permanentPublisherId,
+        status: 'banned',
+        roles: ['admin'],
+      },
+      created: false,
+      lookupKeyRotated: false,
+      result: {
+        databaseStatus: 'banned',
+        roles: ['admin'],
+      },
+    });
+  });
+
+  it('rolls back lookup rotation when an existing-actor query fails', async () => {
+    const [, oldKey] = deriveDiscordSubjectKeyCandidates(
+      session.principal.subject,
+      config,
+    );
+    const permanentPublisherId = `pub_v1_${'a'.repeat(32)}`;
+    await testDatabase.database.exec(`
+      insert into workshop_publisher_profiles (
+        profile_id, discord_subject_key, publisher_id,
+        last_known_username, last_known_display_name,
+        updated_at, last_seen_at
+      ) values (
+        '${profileId}', '${oldKey!.discordSubjectKey}', '${permanentPublisherId}',
+        'old_name', 'Old Name', '2026-07-17T00:00:00Z', '2026-07-17T00:00:00Z'
+      );
+      insert into workshop_role_grants (
+        role_grant_id, profile_id, role, grant_source
+      ) values ('${roleGrantId}', '${profileId}', 'admin', 'bootstrap');
+    `);
+
+    await expect(identityService().withExistingActor(
+      updatedSession,
+      config,
+      async (resolvedActor, transaction) => {
+        expect(resolvedActor).toMatchObject({
+          profileId,
+          publisherId: permanentPublisherId,
+          status: 'active',
+          roles: ['admin'],
+        });
+        await transaction
+          .select({ status: workshopPublisherProfiles.status })
+          .from(workshopPublisherProfiles)
+          .where(eq(workshopPublisherProfiles.profileId, resolvedActor.profileId));
+        throw new Error('authorized query composition failed');
+      },
+    )).rejects.toThrow('authorized query composition failed');
+
+    const profiles = await testDatabase.database.query<{
+      discord_subject_key: string;
+      last_known_username: string;
+    }>(`
+      select discord_subject_key, last_known_username
+      from workshop_publisher_profiles
+    `);
+    expect(profiles.rows).toEqual([{
+      discord_subject_key: oldKey!.discordSubjectKey,
+      last_known_username: 'old_name',
+    }]);
+  });
+
+  it('commits profile, usage and the first business mutation atomically', async () => {
+    const service = identityService();
+    const outcome = await service.withMutationActor(session, config, async (actor, transaction) => {
+      await transaction.insert(workshopPackages).values({
+        packageRecordId,
+        type: 'mod',
+        slug: 'snow',
+        ownerProfileId: actor.profileId,
+        publisherId: actor.publisherId,
+        createdByProfileId: actor.profileId,
+      });
+      return commitWorkshopProfileMutation(actor.publisherId);
+    });
+
+    expect(outcome).toMatchObject({
+      actor: { profileId, status: 'active', roles: [] },
+      created: true,
+      lookupKeyRotated: false,
+      result: outcome.actor.publisherId,
+    });
+    await expect(tableCount('workshop_publisher_profiles')).resolves.toBe(1);
+    await expect(tableCount('workshop_profile_usage')).resolves.toBe(1);
+    await expect(tableCount('workshop_packages')).resolves.toBe(1);
+
+    const repeated = await service.withMutationActor(
+      updatedSession,
+      config,
+      async (actor) => commitWorkshopProfileMutation(actor.publisherId),
+    );
+    expect(repeated).toMatchObject({
+      actor: { profileId, publisherId: outcome.actor.publisherId },
+      created: false,
+      result: outcome.actor.publisherId,
+    });
+    await expect(tableCount('workshop_publisher_profiles')).resolves.toBe(1);
+    await expect(tableCount('workshop_profile_usage')).resolves.toBe(1);
+  });
+
+  it('leaves the usage lock to the business package boundary', async () => {
+    const queries: string[] = [];
+    const service = identityService([profileId], createQueryLoggingExecutor(queries));
+    await service.withMutationActor(session, config, async (actor, transaction) => {
+      const identityUsageQueries = queries.filter((query) => (
+        /from "workshop_profile_usage"/iu.test(query)
+      ));
+      expect(identityUsageQueries).toHaveLength(1);
+      expect(identityUsageQueries[0]).not.toMatch(/for update/iu);
+
+      await transaction.insert(workshopPackages).values({
+        packageRecordId,
+        type: 'mod',
+        slug: 'snow',
+        ownerProfileId: actor.profileId,
+        publisherId: actor.publisherId,
+        createdByProfileId: actor.profileId,
+      });
+      await transaction
+        .select({ profileId: workshopProfileUsage.profileId })
+        .from(workshopProfileUsage)
+        .where(eq(workshopProfileUsage.profileId, actor.profileId))
+        .for('update');
+      return commitWorkshopProfileMutation(undefined);
+    });
+
+    const packageBoundaryIndex = queries.findIndex((query) => (
+      /insert into "workshop_packages"/iu.test(query)
+    ));
+    const domainUsageLockIndex = queries.findIndex((query) => (
+      /from "workshop_profile_usage"/iu.test(query) && /for update/iu.test(query)
+    ));
+    expect(packageBoundaryIndex).toBeGreaterThanOrEqual(0);
+    expect(domainUsageLockIndex).toBeGreaterThan(packageBoundaryIndex);
+  });
+
+  it('still rejects an existing profile whose usage invariant is missing', async () => {
+    const [activeKey] = deriveDiscordSubjectKeyCandidates(
+      session.principal.subject,
+      config,
+    );
+    const permanentPublisherId = `pub_v1_${'a'.repeat(32)}`;
+    await testDatabase.database.exec(`
+      insert into workshop_publisher_profiles (
+        profile_id, discord_subject_key, publisher_id,
+        last_known_username, last_known_display_name
+      ) values (
+        '${profileId}', '${activeKey!.discordSubjectKey}', '${permanentPublisherId}',
+        'snow', 'Snow'
+      );
+    `);
+    let mutationCalled = false;
+
+    await expect(identityService().withMutationActor(
+      session,
+      config,
+      async () => {
+        mutationCalled = true;
+        return commitWorkshopProfileMutation(undefined);
+      },
+    )).rejects.toMatchObject({ code: 'PROFILE_USAGE_MISSING' });
+    expect(mutationCalled).toBe(false);
+    await expect(tableCount('workshop_profile_usage')).resolves.toBe(0);
+  });
+
+  it('rolls back first-write identity rows when the business mutation fails', async () => {
+    const service = identityService();
+    await expect(service.withMutationActor(session, config, async (actor, transaction) => {
+      await transaction.insert(workshopPackages).values({
+        packageRecordId,
+        type: 'mod',
+        slug: 'snow',
+        ownerProfileId: actor.profileId,
+        publisherId: actor.publisherId,
+        createdByProfileId: actor.profileId,
+      });
+      throw new Error('business mutation failed');
+    })).rejects.toThrow('business mutation failed');
+
+    await expect(tableCount('workshop_publisher_profiles')).resolves.toBe(0);
+    await expect(tableCount('workshop_profile_usage')).resolves.toBe(0);
+    await expect(tableCount('workshop_packages')).resolves.toBe(0);
+  });
+
+  it('rolls back first-write rows when a business failure is returned as data', async () => {
+    const service = identityService();
+    const businessFailure = new Error('business decision rejected');
+    await expect(service.withMutationActor(session, config, async (actor, transaction) => {
+      await transaction.insert(workshopPackages).values({
+        packageRecordId,
+        type: 'mod',
+        slug: 'snow',
+        ownerProfileId: actor.profileId,
+        publisherId: actor.publisherId,
+        createdByProfileId: actor.profileId,
+      });
+      return rollbackWorkshopProfileMutation(businessFailure);
+    })).rejects.toBe(businessFailure);
+
+    await expect(tableCount('workshop_publisher_profiles')).resolves.toBe(0);
+    await expect(tableCount('workshop_profile_usage')).resolves.toBe(0);
+    await expect(tableCount('workshop_packages')).resolves.toBe(0);
+  });
+
+  it('rejects an unmarked failure union instead of committing it as a result', async () => {
+    const service = identityService();
+    await expect(service.withMutationActor(session, config, async (actor, transaction) => {
+      await transaction.insert(workshopPackages).values({
+        packageRecordId,
+        type: 'mod',
+        slug: 'snow',
+        ownerProfileId: actor.profileId,
+        publisherId: actor.publisherId,
+        createdByProfileId: actor.profileId,
+      });
+      return {
+        ok: false,
+        code: 'BUSINESS_FAILURE',
+      } as unknown as WorkshopMutationDecision<string>;
+    })).rejects.toMatchObject({
+      code: 'WORKSHOP_PROFILE_MUTATION_DECISION_INVALID',
+    });
+
+    await expect(tableCount('workshop_publisher_profiles')).resolves.toBe(0);
+    await expect(tableCount('workshop_profile_usage')).resolves.toBe(0);
+    await expect(tableCount('workshop_packages')).resolves.toBe(0);
+  });
+
+  it('lazily rotates an old subject key while preserving public identity and current roles', async () => {
+    const [activeKey, oldKey] = deriveDiscordSubjectKeyCandidates(
+      session.principal.subject,
+      config,
+    );
+    const permanentPublisherId = `pub_v1_${'a'.repeat(32)}`;
+    await testDatabase.database.exec(`
+      insert into workshop_publisher_profiles (
+        profile_id, discord_subject_key, publisher_id,
+        last_known_username, last_known_display_name, updated_at, last_seen_at
+      ) values (
+        '${profileId}', '${oldKey!.discordSubjectKey}', '${permanentPublisherId}',
+        'old_name', 'Old Name', '2026-07-17T00:00:00Z', '2026-07-17T00:00:00Z'
+      );
+      insert into workshop_profile_usage (profile_id) values ('${profileId}');
+      insert into workshop_role_grants (
+        role_grant_id, profile_id, role, grant_source
+      ) values ('${roleGrantId}', '${profileId}', 'admin', 'bootstrap');
+      insert into workshop_role_grants (
+        role_grant_id, profile_id, role, grant_source,
+        granted_at, granted_by_profile_id, revoked_at, revoked_by_profile_id
+      ) values (
+        '${revokedRoleGrantId}', '${profileId}', 'moderator', 'admin',
+        '2026-07-17T00:00:00Z', '${profileId}', '2026-07-17T01:00:00Z', '${profileId}'
+      );
+      insert into workshop_packages (
+        package_record_id, type, slug, owner_profile_id, publisher_id, created_by_profile_id
+      ) values (
+        '${packageRecordId}', 'mod', 'legacy', '${profileId}',
+        '${permanentPublisherId}', '${profileId}'
+      );
+    `);
+
+    await expect(identityService().readActor(updatedSession, config)).resolves.toEqual({
+      profileId,
+      publisherId: permanentPublisherId,
+      status: 'active',
+      roles: ['admin'],
+    });
+    const profiles = await testDatabase.database.query<{
+      discord_subject_key: string;
+      publisher_id: string;
+      last_known_username: string;
+    }>(`
+      select discord_subject_key, publisher_id, last_known_username
+      from workshop_publisher_profiles
+    `);
+    expect(profiles.rows).toEqual([{
+      discord_subject_key: activeKey!.discordSubjectKey,
+      publisher_id: permanentPublisherId,
+      last_known_username: 'snow_new',
+    }]);
+    const packages = await testDatabase.database.query<{
+      publisher_id: string;
+      owner_profile_id: string;
+    }>(`
+      select publisher_id, owner_profile_id from workshop_packages
+    `);
+    expect(packages.rows).toEqual([{
+      publisher_id: permanentPublisherId,
+      owner_profile_id: profileId,
+    }]);
+
+    await testDatabase.database.exec(`
+      update workshop_publisher_profiles set status = 'banned' where profile_id = '${profileId}'
+    `);
+    await expect(identityService().readActor(updatedSession, config)).resolves.toEqual({
+      profileId,
+      publisherId: permanentPublisherId,
+      status: 'banned',
+      roles: ['admin'],
+    });
+    await expect(identityService().withMutationActor(
+      updatedSession,
+      config,
+      async () => commitWorkshopProfileMutation('denied'),
+    )).rejects.toMatchObject({ code: 'PROFILE_BANNED' });
+  });
+
+  it('rotates lookup keys without letting an older observation regress profile snapshots', async () => {
+    const [activeKey, oldKey] = deriveDiscordSubjectKeyCandidates(
+      session.principal.subject,
+      config,
+    );
+    const permanentPublisherId = `pub_v1_${'a'.repeat(32)}`;
+    await testDatabase.database.exec(`
+      insert into workshop_publisher_profiles (
+        profile_id, discord_subject_key, publisher_id,
+        last_known_username, last_known_display_name, last_known_avatar_hash,
+        updated_at, last_seen_at
+      ) values (
+        '${profileId}', '${oldKey!.discordSubjectKey}', '${permanentPublisherId}',
+        'newer_name', 'Newer Name', 'abcdef',
+        '2026-07-19T00:00:00Z', '2026-07-19T00:00:00Z'
+      );
+      insert into workshop_profile_usage (profile_id) values ('${profileId}');
+    `);
+
+    await expect(identityService().readActor(updatedSession, config)).resolves.toMatchObject({
+      profileId,
+      publisherId: permanentPublisherId,
+    });
+    const result = await testDatabase.database.query<{
+      discord_subject_key: string;
+      last_known_username: string;
+      last_known_display_name: string;
+      last_known_avatar_hash: string | null;
+      updated_at: Date;
+      last_seen_at: Date;
+    }>(`
+      select discord_subject_key, last_known_username, last_known_display_name,
+        last_known_avatar_hash, updated_at, last_seen_at
+      from workshop_publisher_profiles
+    `);
+    expect(result.rows[0]).toMatchObject({
+      discord_subject_key: activeKey!.discordSubjectKey,
+      last_known_username: 'newer_name',
+      last_known_display_name: 'Newer Name',
+      last_known_avatar_hash: 'abcdef',
+    });
+    expect(new Date(result.rows[0]!.updated_at).toISOString()).toBe('2026-07-19T00:00:00.000Z');
+    expect(new Date(result.rows[0]!.last_seen_at).toISOString()).toBe('2026-07-19T00:00:00.000Z');
+  });
+
+  it('keeps one identity across staged-next rollout, activation and rollback configs', async () => {
+    const stagedConfig = readWorkshopIdentityKeyConfig({
+      [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.discordSubjectKeyring]: JSON.stringify({
+        schemaVersion: 1,
+        data: {
+          active: { keyVersion: 1, key: Buffer.alloc(32, 2).toString('base64') },
+          retained: [{ keyVersion: 2, key: Buffer.alloc(32, 1).toString('base64') }],
+        },
+      }),
+      [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.publisherKey]: JSON.stringify({
+        schemaVersion: 1,
+        data: { keyVersion: 3, key: Buffer.alloc(32, 3).toString('base64') },
+      }),
+    });
+    const service = identityService();
+    const created = await service.withMutationActor(
+      session,
+      stagedConfig,
+      async (resolvedActor) => commitWorkshopProfileMutation(resolvedActor.publisherId),
+    );
+    const activated = await service.readActor(session, config);
+    const rolledBack = await service.readActor(session, stagedConfig);
+
+    expect(activated).toMatchObject({
+      profileId: created.actor.profileId,
+      publisherId: created.actor.publisherId,
+    });
+    expect(rolledBack).toMatchObject({
+      profileId: created.actor.profileId,
+      publisherId: created.actor.publisherId,
+    });
+    const [stagedActiveKey] = deriveDiscordSubjectKeyCandidates(
+      session.principal.subject,
+      stagedConfig,
+    );
+    const rows = await testDatabase.database.query<{
+      discord_subject_key: string;
+      publisher_id: string;
+    }>(`
+      select discord_subject_key, publisher_id from workshop_publisher_profiles
+    `);
+    expect(rows.rows).toEqual([{
+      discord_subject_key: stagedActiveKey!.discordSubjectKey,
+      publisher_id: created.actor.publisherId,
+    }]);
+    await expect(tableCount('workshop_publisher_profiles')).resolves.toBe(1);
+    await expect(tableCount('workshop_profile_usage')).resolves.toBe(1);
+  });
+
+  it('fails closed when retained and active candidates map to different profiles', async () => {
+    const [activeKey, oldKey] = deriveDiscordSubjectKeyCandidates(
+      session.principal.subject,
+      config,
+    );
+    await testDatabase.database.exec(`
+      insert into workshop_publisher_profiles (
+        profile_id, discord_subject_key, publisher_id,
+        last_known_username, last_known_display_name
+      ) values
+      (
+        '${profileId}', '${activeKey!.discordSubjectKey}', 'pub_v1_${'a'.repeat(32)}',
+        'active', 'Active'
+      ),
+      (
+        '${secondProfileId}', '${oldKey!.discordSubjectKey}', 'pub_v1_${'b'.repeat(32)}',
+        'old', 'Old'
+      );
+      insert into workshop_profile_usage (profile_id) values
+        ('${profileId}'), ('${secondProfileId}');
+    `);
+
+    await expect(identityService().readActor(session, config)).rejects.toMatchObject({
+      code: 'IDENTITY_CONFLICT',
+    });
+    const keys = await testDatabase.database.query<{ discord_subject_key: string }>(`
+      select discord_subject_key from workshop_publisher_profiles order by profile_id
+    `);
+    expect(keys.rows).toEqual([
+      { discord_subject_key: activeKey!.discordSubjectKey },
+      { discord_subject_key: oldKey!.discordSubjectKey },
+    ]);
+  });
+
+  it('reports a publisher collision without leaving a partial profile or usage row', async () => {
+    const collidingPublisherId = derivePublisherId(session.principal.subject, config);
+    await testDatabase.database.exec(`
+      insert into workshop_publisher_profiles (
+        profile_id, discord_subject_key, publisher_id,
+        last_known_username, last_known_display_name
+      ) values (
+        '${secondProfileId}', 'dsk_v9_${'f'.repeat(64)}', '${collidingPublisherId}',
+        'other', 'Other'
+      );
+      insert into workshop_profile_usage (profile_id) values ('${secondProfileId}');
+    `);
+
+    await expect(identityService().withMutationActor(
+      session,
+      config,
+      async () => commitWorkshopProfileMutation('unused'),
+    )).rejects.toMatchObject({ code: 'PUBLISHER_ID_COLLISION' });
+    await expect(tableCount('workshop_publisher_profiles')).resolves.toBe(1);
+    await expect(tableCount('workshop_profile_usage')).resolves.toBe(1);
+  });
+
+  it('converges repeated first writes to one permanent profile and usage record', async () => {
+    const service = identityService([profileId, thirdProfileId]);
+    const outcomes = await Promise.all([
+      service.withMutationActor(
+        session,
+        config,
+        async () => commitWorkshopProfileMutation(packageRecordId),
+      ),
+      service.withMutationActor(
+        session,
+        config,
+        async () => commitWorkshopProfileMutation(secondPackageRecordId),
+      ),
+    ]);
+
+    expect(outcomes.map(({ actor: resolvedActor }) => resolvedActor.profileId)).toEqual([
+      profileId,
+      profileId,
+    ]);
+    expect(outcomes.map(({ created }) => created)).toEqual([true, false]);
+    await expect(tableCount('workshop_publisher_profiles')).resolves.toBe(1);
+    await expect(tableCount('workshop_profile_usage')).resolves.toBe(1);
+  });
+});

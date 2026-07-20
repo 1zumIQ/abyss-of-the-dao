@@ -1,0 +1,245 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+import { catalogDataPath } from '@daoyuan/catalog-data/paths';
+
+import { cardSourceJsonSchema } from './source-builder';
+
+const CATALOG_VERSIONS = ['v49', 'v50', 'v51', 'v52'] as const;
+
+const CHARACTER_ENTRY_IDS = new Map<string, string>([
+  ['人物详情:金玉满', 'daoyuan.character.金玉满'],
+  ['人物详情:小翠', 'daoyuan.character.小翠'],
+  ['人物详情:万金柝', 'daoyuan.character.万金柝'],
+  ['人物详情:万璇玑', 'daoyuan.character.万璇玑'],
+  ['人物详情：百铃', 'daoyuan.character.百铃'],
+  ['人物详情：桃幽', 'daoyuan.character.桃幽'],
+  ['人物详情：颜小落', 'daoyuan.character.颜小落'],
+  ['人物详情：桃夭诺', 'daoyuan.character.桃夭诺'],
+]);
+
+const ENTRY_ID_OVERRIDES = new Map<string, string>([
+  ['worldbook:[mvu_update]', 'daoyuan.worldbook.mvu_update'],
+  ['worldbook:变量列表', 'daoyuan.worldbook.变量列表'],
+  ['worldbook:[mvu_update]变量输出格式', 'daoyuan.worldbook.mvu_update_变量输出格式'],
+  ['worldbook:[mvu_update]变量输出格式强调', 'daoyuan.worldbook.mvu_update_变量输出格式强调'],
+  ['worldbook:[initvar] 初始', 'daoyuan.worldbook.initvar_初始'],
+  ['regex:MVU状态栏', 'daoyuan.regex.mvu_statusbar'],
+]);
+
+const MVU_WORLD_BOOK_NAMES = new Set([
+  '[mvu_update]',
+  '变量列表',
+  '[mvu_update]变量输出格式',
+  '[mvu_update]变量输出格式强调',
+  '[initvar] 初始',
+]);
+
+const TREASURE_WORLD_BOOK_NAMES = new Set([
+  '势力详情:万宝楼',
+  '势力详情:黑金阁',
+  '人物详情:金玉满',
+  '人物详情:小翠',
+  '人物详情:万金柝',
+  '人物详情:万璇玑',
+  '人物详情：百铃',
+]);
+
+const PEACH_BLOSSOM_WORLD_BOOK_NAMES = new Set([
+  '势力详情：桃花宗',
+  '人物详情：桃幽',
+  '人物详情：颜小落',
+  '人物详情：桃夭诺',
+]);
+
+type CatalogVersion = typeof CATALOG_VERSIONS[number];
+type SourceLocator = Readonly<{
+  sourceType: 'worldbook' | 'regex';
+  sourceId: number | string;
+  sourceName: string;
+}>;
+
+type CandidateIdentity = {
+  entryId: string;
+  kind: 'worldbook' | 'character' | 'regex';
+  componentId: string;
+  occurrences: Array<Readonly<{
+    catalogVersion: CatalogVersion;
+    sourceLocator: SourceLocator;
+  }>>;
+};
+
+function createCandidateSlug(sourceName: string): string {
+  const slug = sourceName
+    .normalize('NFC')
+    .replace(/[^\p{L}\p{N}]+/gu, '_')
+    .replace(/^_+|_+$/g, '')
+    .toLowerCase();
+  if (!slug) throw new Error(`Cannot propose an entryId for ${JSON.stringify(sourceName)}`);
+  return slug;
+}
+
+function candidateEntryId(kind: CandidateIdentity['kind'], sourceName: string): string {
+  const characterEntryId = CHARACTER_ENTRY_IDS.get(sourceName);
+  if (kind === 'character' && characterEntryId) return characterEntryId;
+  const override = ENTRY_ID_OVERRIDES.get(`${kind}:${sourceName}`);
+  if (override) return override;
+  return `daoyuan.${kind}.${createCandidateSlug(sourceName)}`;
+}
+
+function classifyWorldBook(sourceName: string): Readonly<{
+  kind: 'worldbook' | 'character';
+  componentId: string;
+}> {
+  const kind = CHARACTER_ENTRY_IDS.has(sourceName) ? 'character' : 'worldbook';
+  if (MVU_WORLD_BOOK_NAMES.has(sourceName)) {
+    return { kind, componentId: 'daoyuan.worldbook.core.mvu' };
+  }
+  if (TREASURE_WORLD_BOOK_NAMES.has(sourceName)) {
+    return { kind, componentId: 'daoyuan.聚宝乾坤' };
+  }
+  if (PEACH_BLOSSOM_WORLD_BOOK_NAMES.has(sourceName)) {
+    return { kind, componentId: 'daoyuan.桃花灼灼' };
+  }
+  return { kind, componentId: 'daoyuan.worldbook.core' };
+}
+
+function logicalIdentityKey(locator: SourceLocator): string {
+  if (
+    locator.sourceType === 'regex'
+    && (locator.sourceName === 'MVU状态栏' || locator.sourceName === '开局创造人物2')
+  ) {
+    return `approved-regex-rotation:${locator.sourceName}`;
+  }
+  return [locator.sourceType, locator.sourceId, locator.sourceName].join(':');
+}
+
+function locatorKey(locator: SourceLocator): string {
+  return [locator.sourceType, locator.sourceId, locator.sourceName].join(':');
+}
+
+function readSource(catalogVersion: CatalogVersion) {
+  const rawSource: unknown = JSON.parse(fs.readFileSync(
+    catalogDataPath(`data/catalog/versions/${catalogVersion}/source.json`),
+    'utf8',
+  ));
+  return cardSourceJsonSchema.parse(rawSource);
+}
+
+export function generateBuiltinEntryRegistryCandidate(): unknown {
+  const identities = new Map<string, CandidateIdentity>();
+  const entryIdOwners = new Map<string, string>();
+
+  const addOccurrence = (
+    catalogVersion: CatalogVersion,
+    sourceLocator: SourceLocator,
+    classification: Readonly<{
+      kind: CandidateIdentity['kind'];
+      componentId: string;
+    }>,
+  ): void => {
+    const identityKey = logicalIdentityKey(sourceLocator);
+    const entryId = candidateEntryId(classification.kind, sourceLocator.sourceName);
+    const existingIdentity = identities.get(identityKey);
+    if (existingIdentity) {
+      if (
+        existingIdentity.entryId !== entryId
+        || existingIdentity.kind !== classification.kind
+        || existingIdentity.componentId !== classification.componentId
+      ) {
+        throw new Error(`Candidate identity changed across versions: ${identityKey}`);
+      }
+      existingIdentity.occurrences.push({ catalogVersion, sourceLocator });
+      return;
+    }
+
+    const existingEntryIdOwner = entryIdOwners.get(entryId);
+    if (existingEntryIdOwner && existingEntryIdOwner !== identityKey) {
+      throw new Error(
+        `Candidate entryId collision ${entryId}: ${existingEntryIdOwner} and ${identityKey}`,
+      );
+    }
+    entryIdOwners.set(entryId, identityKey);
+    identities.set(identityKey, {
+      entryId,
+      kind: classification.kind,
+      componentId: classification.componentId,
+      occurrences: [{ catalogVersion, sourceLocator }],
+    });
+  };
+
+  for (const catalogVersion of CATALOG_VERSIONS) {
+    const source = readSource(catalogVersion);
+    for (const entry of source.data.character_book.entries) {
+      const sourceLocator = {
+        sourceType: 'worldbook' as const,
+        sourceId: entry.id,
+        sourceName: entry.comment,
+      };
+      addOccurrence(catalogVersion, sourceLocator, classifyWorldBook(entry.comment));
+    }
+    for (const entry of source.data.extensions.regex_scripts) {
+      const sourceLocator = {
+        sourceType: 'regex' as const,
+        sourceId: entry.id,
+        sourceName: entry.scriptName,
+      };
+      addOccurrence(catalogVersion, sourceLocator, {
+        kind: 'regex',
+        componentId: entry.scriptName === 'MVU状态栏'
+          ? 'daoyuan.regex.core.mvu.statusbar'
+          : 'daoyuan.regex.core',
+      });
+    }
+  }
+
+  return {
+    schemaVersion: 1,
+    reviewState: 'candidate',
+    entries: [...identities.values()].map((identity) => {
+      const bindingsByLocator = new Map<string, {
+        catalogVersions: CatalogVersion[];
+        sourceLocator: SourceLocator;
+      }>();
+      for (const occurrence of identity.occurrences) {
+        const key = locatorKey(occurrence.sourceLocator);
+        const binding = bindingsByLocator.get(key);
+        if (binding) {
+          binding.catalogVersions.push(occurrence.catalogVersion);
+        } else {
+          bindingsByLocator.set(key, {
+            catalogVersions: [occurrence.catalogVersion],
+            sourceLocator: occurrence.sourceLocator,
+          });
+        }
+      }
+      return {
+        entryId: identity.entryId,
+        kind: identity.kind,
+        componentId: identity.componentId,
+        bindings: [...bindingsByLocator.values()],
+      };
+    }),
+  };
+}
+
+function runCli(): void {
+  const outputPath = process.argv[2];
+  if (!outputPath) {
+    throw new Error('Pass an explicit output path for the unreviewed candidate JSON');
+  }
+  if (fs.existsSync(outputPath)) {
+    throw new Error(`Refusing to overwrite existing review material: ${outputPath}`);
+  }
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+  fs.writeFileSync(
+    outputPath,
+    `${JSON.stringify(generateBuiltinEntryRegistryCandidate(), null, 2)}\n`,
+    'utf8',
+  );
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  runCli();
+}

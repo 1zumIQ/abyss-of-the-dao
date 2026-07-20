@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, it, vi, type MockedFunction } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { act } from 'react';
 import type { ReactNode } from 'react';
@@ -11,24 +12,26 @@ import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
 import type { LoreCategoryGroup, LoreIndexEntry, LoreRecord } from '@daoyuan/catalog/lore/domain';
 
-const mockUsePathname = jest.fn(() => '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
-const mockUseSearchParams = jest.fn(() => new URLSearchParams(window.location.search));
+const mockUsePathname = vi.hoisted(() => vi.fn(() => '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C'));
+const mockUseSearchParams = vi.hoisted(() => vi.fn(() => new URLSearchParams(window.location.search)));
 
-jest.mock('next/navigation', () => ({
+vi.mock('next/navigation', () => ({
   usePathname: () => mockUsePathname(),
   useSearchParams: () => mockUseSearchParams(),
 }));
 
-jest.mock('@daoyuan/catalog/terms/popover', () => {
-  const actual = jest.requireActual<typeof import('@daoyuan/catalog/terms/popover')>('@daoyuan/catalog/terms/popover');
+vi.mock('@daoyuan/catalog/terms/popover', async () => {
+  const actual = await vi.importActual<typeof import('@daoyuan/catalog/terms/popover')>(
+    '@daoyuan/catalog/terms/popover',
+  );
   return {
     ...actual,
-    navigateDocumentHref: jest.fn(),
+    navigateDocumentHref: vi.fn(),
   };
 });
 
-jest.mock('next/link', () => {
-  const React = jest.requireActual<typeof import('react')>('react');
+vi.mock('next/link', async () => {
+  const React = await vi.importActual<typeof import('react')>('react');
 
   return {
     __esModule: true,
@@ -128,8 +131,8 @@ describe('MarkdownSection detail route prefetching', () => {
   });
 
   it('opens a shared popover for duplicate markdown terms and delegates the selected action', () => {
-    const onNavigateCharacterLink = jest.fn();
-    const onNavigateLoreLink = jest.fn();
+    const onNavigateCharacterLink = vi.fn();
+    const onNavigateLoreLink = vi.fn();
     const characterLink = {
       terms: ['苏琉璃', '东极青木域'],
       href: '/v51/characters/%E8%8B%8F%E7%90%89%E7%92%83',
@@ -262,7 +265,7 @@ describe('MarkdownSection detail route prefetching', () => {
       },
     };
 
-    const mockNavigateDocumentHref = navigateDocumentHref as jest.MockedFunction<typeof navigateDocumentHref>;
+    const mockNavigateDocumentHref = navigateDocumentHref as MockedFunction<typeof navigateDocumentHref>;
     mockNavigateDocumentHref.mockReset();
 
     render(
@@ -383,8 +386,8 @@ describe('StandaloneCharacterPage detail route navigation', () => {
 
     const bottomNav = screen.getByRole('navigation', { name: '人物导航' });
 
-    expect(within(bottomNav).getByRole('link', { name: '上一位 乔梦玉' })).not.toHaveAttribute('data-next-link');
-    expect(within(bottomNav).getByRole('link', { name: '下一位 苏明月' })).not.toHaveAttribute('data-next-link');
+    expect(within(bottomNav).getByRole('link', { name: /上一位\s*乔梦玉/u })).not.toHaveAttribute('data-next-link');
+    expect(within(bottomNav).getByRole('link', { name: /下一位\s*苏明月/u })).not.toHaveAttribute('data-next-link');
   });
 
   it('uses document navigation for generated markdown character links', () => {
@@ -417,7 +420,7 @@ describe('StandaloneCharacterPage detail route navigation', () => {
       aliases: ['东极青木域'],
       image: 'su.png',
     } satisfies CharacterRecord;
-    const mockNavigateDocumentHref = navigateDocumentHref as jest.MockedFunction<typeof navigateDocumentHref>;
+    const mockNavigateDocumentHref = navigateDocumentHref as MockedFunction<typeof navigateDocumentHref>;
     mockNavigateDocumentHref.mockReset();
 
     render(
@@ -490,7 +493,7 @@ describe('LoreEntryPage detail route prefetching', () => {
 
     const directory = screen.getAllByRole('navigation', { name: '设定目录' })[0];
     const overviewLink = within(directory).getByRole('link', { name: '设定集总览' });
-    const categoryLink = within(directory).getByRole('link', { name: '境界体系 2' });
+    const categoryLink = within(directory).getByRole('link', { name: /境界体系\s*2/u });
 
     expect(overviewLink).toHaveAttribute('data-next-link', 'true');
     expect(overviewLink).toHaveAttribute('data-prefetch', 'false');
@@ -520,7 +523,7 @@ describe('LoreEntryPage detail route prefetching', () => {
     fireEvent.change(searchBox, { target: { value: '淬体' } });
 
     const directory = screen.getAllByRole('navigation', { name: '设定目录' })[0];
-    expect(within(directory).getByRole('link', { name: '境界体系 1' })).toBeInTheDocument();
+    expect(within(directory).getByRole('link', { name: /境界体系\s*1/u })).toBeInTheDocument();
     expect(within(directory).getByRole('link', { name: '炼气期' })).toBeInTheDocument();
     expect(within(directory).queryByRole('link', { name: '境界' })).not.toBeInTheDocument();
   });
@@ -745,11 +748,11 @@ describe('LoreEntryPage detail route prefetching', () => {
     await waitFor(() => expect(within(reader).getByRole('searchbox', { name: '搜索设定' })).toHaveValue('灵石'));
 
     const bottomNav = within(reader).getByRole('navigation', { name: '词条导航' });
-    expect(within(bottomNav).getByRole('link', { name: '上一条 突破丹药' })).toHaveAttribute(
+    expect(within(bottomNav).getByRole('link', { name: /上一条\s*突破丹药/u })).toHaveAttribute(
       'href',
       '/v51/lore/%E7%BB%8F%E6%B5%8E%E4%BD%93%E7%B3%BB/74-%E7%AA%81%E7%A0%B4%E4%B8%B9%E8%8D%AF?q=%E7%81%B5%E7%9F%B3',
     );
-    expect(within(bottomNav).getByRole('link', { name: '下一条 报名规则' })).toHaveAttribute(
+    expect(within(bottomNav).getByRole('link', { name: /下一条\s*报名规则/u })).toHaveAttribute(
       'href',
       '/v51/lore/%E4%B8%96%E7%95%8C%E8%A7%84%E5%88%99/88-%E6%8A%A5%E5%90%8D%E8%A7%84%E5%88%99?q=%E7%81%B5%E7%9F%B3',
     );
@@ -825,11 +828,11 @@ describe('LoreEntryPage detail route prefetching', () => {
     await waitFor(() => expect(within(reader).getByRole('searchbox', { name: '搜索设定' })).toHaveValue('灵石'));
 
     const bottomNav = within(reader).getByRole('navigation', { name: '词条导航' });
-    expect(within(bottomNav).getByRole('link', { name: '上一条 突破丹药' })).toHaveAttribute(
+    expect(within(bottomNav).getByRole('link', { name: /上一条\s*突破丹药/u })).toHaveAttribute(
       'href',
       '/v51/lore/%E7%BB%8F%E6%B5%8E%E4%BD%93%E7%B3%BB/74-%E7%AA%81%E7%A0%B4%E4%B8%B9%E8%8D%AF?q=%E7%81%B5%E7%9F%B3',
     );
-    expect(within(bottomNav).getByRole('link', { name: '下一条 玄天界灵石体系' })).toHaveAttribute(
+    expect(within(bottomNav).getByRole('link', { name: /下一条\s*玄天界灵石体系/u })).toHaveAttribute(
       'href',
       '/v51/lore/%E7%BB%8F%E6%B5%8E%E4%BD%93%E7%B3%BB/19-%E7%8E%84%E5%A4%A9%E7%95%8C%E7%81%B5%E7%9F%B3%E4%BD%93%E7%B3%BB?q=%E7%81%B5%E7%9F%B3',
     );
@@ -873,8 +876,8 @@ describe('LoreEntryPage detail route prefetching', () => {
     );
 
     const bottomNav = screen.getByRole('navigation', { name: '词条导航' });
-    expect(within(bottomNav).getByRole('link', { name: '上一条 境界' })).not.toHaveAttribute('data-next-link');
-    expect(within(bottomNav).getByRole('link', { name: '下一条 炼气期' })).not.toHaveAttribute('data-next-link');
+    expect(within(bottomNav).getByRole('link', { name: /上一条\s*境界/u })).not.toHaveAttribute('data-next-link');
+    expect(within(bottomNav).getByRole('link', { name: /下一条\s*炼气期/u })).not.toHaveAttribute('data-next-link');
   });
 
   it('uses document navigation for generated markdown lore and character links', () => {

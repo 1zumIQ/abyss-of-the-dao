@@ -1,3 +1,4 @@
+import { describe, expect, it } from 'vitest';
 import {
   DAOYUAN_EMBED_LEGACY_MESSAGE_VERSION,
   DAOYUAN_EMBED_MESSAGE_VERSION,

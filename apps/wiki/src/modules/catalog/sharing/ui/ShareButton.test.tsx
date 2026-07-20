@@ -1,3 +1,4 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
@@ -6,7 +7,7 @@ import { Button } from '@daoyuan/ui/button';
 import { ToastProvider, useToast } from '@/shared/ui';
 import { SharingClientProvider } from '@/modules/catalog/sharing/client';
 
-const mockCreateShareAction = jest.fn();
+const mockCreateShareAction = vi.fn();
 
 function SharingTestProvider({ children }: { children: React.ReactNode }) {
   const { showToast } = useToast();
@@ -34,12 +35,12 @@ function renderShareButton(node: React.ReactNode) {
 describe('ShareButton', () => {
   afterEach(() => {
     mockCreateShareAction.mockReset();
-    jest.restoreAllMocks();
+    vi.restoreAllMocks();
   });
 
   it('creates a server-side short link and copies a markdown link containing the returned URL', async () => {
     const user = userEvent.setup();
-    const writeText = jest.fn().mockResolvedValue(undefined);
+    const writeText = vi.fn().mockResolvedValue(undefined);
     mockCreateShareAction.mockResolvedValue({
       id: 'abc123xyz',
       url: 'https://example.test/share/abc123xyz',
@@ -72,7 +73,7 @@ describe('ShareButton', () => {
 
   it('creates a fragment share link with the selected setting text', async () => {
     const user = userEvent.setup();
-    const writeText = jest.fn().mockResolvedValue(undefined);
+    const writeText = vi.fn().mockResolvedValue(undefined);
     mockCreateShareAction.mockResolvedValue({
       id: 'frag123xyz',
       url: 'https://example.test/share/frag123xyz',

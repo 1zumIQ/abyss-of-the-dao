@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from 'vitest';
 import { getBeijingPeriods } from '@daoyuan/catalog/applause/domain';
 import {
   ApplauseStorageError,
@@ -99,7 +100,7 @@ describe('RedisApplauseRepository', () => {
 
   it('reads every bulk week count with one HMGET and fills missing fields with zero', async () => {
     const fields = [1, 2, 3].map((id) => getApplauseWeekField(id, periods.week));
-    const hmget = jest.fn(async () => ({ [fields[0]]: 12, [fields[2]]: '7' }));
+    const hmget = vi.fn(async () => ({ [fields[0]]: 12, [fields[2]]: '7' }));
     const store = repository({ hmget } as never, 'preview');
 
     await expect(store.readWeeklyRankings([1, 2, 3], periods.week)).resolves.toEqual(new Map([
@@ -113,7 +114,7 @@ describe('RedisApplauseRepository', () => {
     const currentFields = [1, 2, 3].map((id) => getApplauseWeekField(id, periods.week));
     const previousWeek = '2026-W27';
     const previousFields = [1, 2, 3].map((id) => getApplauseWeekField(id, previousWeek));
-    const hmget = jest.fn(async () => ({
+    const hmget = vi.fn(async () => ({
       [currentFields[0]]: 12,
       [currentFields[2]]: '7',
       [previousFields[0]]: 4,
@@ -137,7 +138,7 @@ describe('RedisApplauseRepository', () => {
     const currentField = getApplauseWeekField(1, periods.week);
     const previousWeek = '2026-W27';
     const previousField = getApplauseWeekField(1, previousWeek);
-    const hmget = jest.fn(async () => ({
+    const hmget = vi.fn(async () => ({
       [currentField]: 8,
       [previousField]: '-1',
     }));
@@ -160,7 +161,7 @@ describe('RedisApplauseRepository', () => {
   it('reads all five counters for every ranked character atomically with one HMGET', async () => {
     const characterIds = [7, 62];
     const fields = characterIds.flatMap((characterId) => getApplauseCountFields(characterId, periods));
-    const hmget = jest.fn(async () => Object.fromEntries(fields.map((field, index) => [field, index + 1])));
+    const hmget = vi.fn(async () => Object.fromEntries(fields.map((field, index) => [field, index + 1])));
     const store = repository({ hmget } as never);
 
     await expect(store.readRankings(characterIds, periods)).resolves.toEqual(new Map([
@@ -174,7 +175,7 @@ describe('RedisApplauseRepository', () => {
   it('fills every missing full-ranking field with zero in the same HMGET snapshot', async () => {
     const characterIds = [7, 62];
     const fields = characterIds.flatMap((characterId) => getApplauseCountFields(characterId, periods));
-    const hmget = jest.fn(async () => ({
+    const hmget = vi.fn(async () => ({
       [fields[1]]: '3',
       [fields[9]]: 4,
     }));
@@ -189,8 +190,8 @@ describe('RedisApplauseRepository', () => {
   });
 
   it('reads quota with one independent script and no count access', async () => {
-    const hmget = jest.fn();
-    const quotaExecute = jest.fn(async () => [1, 27, nowMs, resetAtMs]);
+    const hmget = vi.fn();
+    const quotaExecute = vi.fn(async () => [1, 27, nowMs, resetAtMs]);
     const store = repository(
       { hmget } as never,
       'preview',
@@ -212,7 +213,7 @@ describe('RedisApplauseRepository', () => {
   });
 
   it('uses one atomic script execution for write admission and the complete count batch', async () => {
-    const execute = jest.fn(async () => [
+    const execute = vi.fn(async () => [
       1, 3, nowMs, resetAtMs,
       2, 1,
       1, 2, 3, 4, 5,
@@ -268,7 +269,7 @@ describe('RedisApplauseRepository', () => {
   });
 
   it('uses stricter source thresholds for the shared unknown bucket', async () => {
-    const execute = jest.fn(async () => [1, 1, nowMs, resetAtMs, 1, 1, 2, 3, 4, 5]);
+    const execute = vi.fn(async () => [1, 1, nowMs, resetAtMs, 1, 1, 2, 3, 4, 5]);
     const store = repository({} as never, 'preview', () => 0, execute);
 
     await store.apply([{ characterId: 62, delta: 1 }], periods, {
@@ -286,7 +287,7 @@ describe('RedisApplauseRepository', () => {
 
   it('maps source and global denials without touching the public response layer', async () => {
     const retryAfterMs = 10_000;
-    const execute = jest.fn()
+    const execute = vi.fn()
       .mockResolvedValueOnce([0, retryAfterMs])
       .mockResolvedValueOnce([2, retryAfterMs]);
     const store = repository({} as never, 'development', () => 0, execute);
@@ -306,7 +307,7 @@ describe('RedisApplauseRepository', () => {
   it('rejects a recently denied source from the bounded instance cache without Redis', async () => {
     let nowMono = 0;
     const retryAfterMs = 10_000;
-    const execute = jest.fn(async () => [0, retryAfterMs]);
+    const execute = vi.fn(async () => [0, retryAfterMs]);
     const store = repository({} as never, 'development', () => nowMono, execute);
     const increments = [{ characterId: 62, delta: 1 }];
 
@@ -319,7 +320,7 @@ describe('RedisApplauseRepository', () => {
 
   it('returns complete requested character quota on every quota denial', async () => {
     let nowMono = 100;
-    const execute = jest.fn(async () => [3, 210, nowMs, resetAtMs, 80]);
+    const execute = vi.fn(async () => [3, 210, nowMs, resetAtMs, 80]);
     const store = repository({} as never, 'development', () => nowMono, execute);
     const increments = [{ characterId: 62, delta: 1 }];
 
@@ -365,7 +366,7 @@ describe('RedisApplauseRepository', () => {
   it('rejects a tripped global fuse from the instance cache without Redis', async () => {
     let nowMono = 0;
     const retryAfterMs = 10_000;
-    const execute = jest.fn(async () => [2, retryAfterMs]);
+    const execute = vi.fn(async () => [2, retryAfterMs]);
     const store = repository({} as never, 'development', () => nowMono, execute);
     const increments = [{ characterId: 62, delta: 1 }];
 
@@ -381,8 +382,8 @@ describe('RedisApplauseRepository', () => {
   it('opens a failure circuit after repeated operational failures without logging raw upstream errors', async () => {
     let nowMono = 0;
     const error = new Error('secret upstream URL and response');
-    const execute = jest.fn(async () => { throw error; });
-    const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const execute = vi.fn(async () => { throw error; });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const store = repository({} as never, 'development', () => nowMono, execute);
 
     // Default circuit opens after 3 failures in the rolling window.
@@ -408,7 +409,7 @@ describe('RedisApplauseRepository', () => {
   });
 
   it('does not open the failure circuit for deterministic script FAILURE results', async () => {
-    const execute = jest.fn(async () => [-1]);
+    const execute = vi.fn(async () => [-1]);
     const store = repository({} as never, 'development', () => 0, execute);
 
     for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -420,7 +421,7 @@ describe('RedisApplauseRepository', () => {
 
   it('does not open the failure circuit for deterministic corrupt ranking fields', async () => {
     const field = getApplauseWeekField(1, periods.week);
-    const hmget = jest.fn(async () => ({ [field]: '-1' }));
+    const hmget = vi.fn(async () => ({ [field]: '-1' }));
     const store = repository({ hmget } as never, 'preview');
 
     for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -446,7 +447,7 @@ describe('RedisApplauseRepository', () => {
   it('fails the complete rankings snapshot when any stored dimension is invalid', async () => {
     const characterIds = [1, 2];
     const fields = characterIds.flatMap((characterId) => getApplauseCountFields(characterId, periods));
-    const hmget = jest.fn(async () => Object.fromEntries(
+    const hmget = vi.fn(async () => Object.fromEntries(
       fields.map((field, index) => [field, index === 7 ? '-1' : index]),
     ));
     const store = repository({ hmget } as never);

@@ -1,0 +1,190 @@
+import { runInNewContext } from 'node:vm';
+import { describe, expect, it } from 'vitest';
+
+import { canonicalizeJson, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+
+describe('canonical JSON', () => {
+  it('uses RFC 8785 object ordering', () => {
+    expect(requireCanonicalJson({ z: 1, a: { d: 2, c: 1 } }))
+      .toBe('{"a":{"c":1,"d":2},"z":1}');
+  });
+
+  it('matches the RFC 8785 number serialization sample', () => {
+    expect(requireCanonicalJson({
+      numbers: [333333333.33333329, 1e+30, 4.5, 2e-3, 1e-27],
+    })).toBe('{"numbers":[333333333.3333333,1e+30,4.5,0.002,1e-27]}');
+  });
+
+  it('sorts object keys by their UTF-16 code units', () => {
+    const input = {
+      '\u20ac': 'Euro Sign',
+      '\r': 'Carriage Return',
+      '\ufb33': 'Hebrew Letter Dalet With Dagesh',
+      1: 'One',
+      '\ud83d\ude00': 'Emoji: Grinning Face',
+      '\u0080': 'Control',
+      '\u00f6': 'Latin Small Letter O With Diaeresis',
+    };
+
+    expect(requireCanonicalJson(input)).toBe(
+      '{"\\r":"Carriage Return","1":"One","\u0080":"Control",'
+      + '"\u00f6":"Latin Small Letter O With Diaeresis","\u20ac":"Euro Sign",'
+      + '"\ud83d\ude00":"Emoji: Grinning Face","\ufb33":"Hebrew Letter Dalet With Dagesh"}',
+    );
+  });
+
+  it('rejects unpaired surrogates in values and keys', () => {
+    expect(() => canonicalizeJson({ value: '\ud800' })).toThrow('unpaired Unicode surrogate');
+    expect(() => canonicalizeJson({ ['\ud800']: true })).toThrow('in a key');
+  });
+
+  it('requires a JSON-representable root value', () => {
+    expect(() => requireCanonicalJson(undefined)).toThrow(
+      'Value cannot be represented as canonical JSON',
+    );
+  });
+
+  it.each([
+    ['Date', new Date('2026-07-19T00:00:00.000Z')],
+    ['Map', new Map([['key', 'value']])],
+    ['Set', new Set(['value'])],
+    ['typed array', new Uint8Array([1, 2, 3])],
+    ['class instance', new (class JsonLike { value = true; })()],
+    ['BigInt', 1n],
+    ['function', () => true],
+    ['symbol', Symbol('value')],
+    ['NaN', Number.NaN],
+    ['positive infinity', Number.POSITIVE_INFINITY],
+    ['negative infinity', Number.NEGATIVE_INFINITY],
+    ['nested undefined', { value: undefined }],
+  ])('rejects non-JSON input: %s', (_label, input) => {
+    expect(() => canonicalizeJson(input)).toThrow(
+      'Value cannot be represented as canonical JSON',
+    );
+  });
+
+  it('rejects cycles while allowing repeated acyclic references', () => {
+    const cyclic: Record<string, unknown> = {};
+    cyclic.self = cyclic;
+    expect(() => canonicalizeJson(cyclic)).toThrow('circular references');
+
+    const shared = { value: true };
+    expect(requireCanonicalJson({ left: shared, right: shared })).toBe(
+      '{"left":{"value":true},"right":{"value":true}}',
+    );
+  });
+
+  it('rejects sparse arrays, custom properties, and symbol-keyed data', () => {
+    const sparse = new Array<unknown>(2);
+    sparse[1] = true;
+    expect(() => canonicalizeJson(sparse)).toThrow('sparse arrays');
+
+    const augmented: unknown[] = [];
+    Object.assign(augmented, { metadata: true });
+    expect(() => canonicalizeJson(augmented)).toThrow('custom array properties');
+
+    expect(() => canonicalizeJson({ [Symbol('hidden')]: true })).toThrow(
+      'symbol-keyed properties',
+    );
+  });
+
+  it('rejects accessors without invoking them', () => {
+    let getterCalled = false;
+    const input = {};
+    Object.defineProperty(input, 'value', {
+      enumerable: true,
+      get() {
+        getterCalled = true;
+        return true;
+      },
+    });
+
+    expect(() => canonicalizeJson(input)).toThrow('accessor properties');
+    expect(getterCalled).toBe(false);
+  });
+
+  it('accepts frozen and null-prototype JSON containers', () => {
+    const input = Object.assign(Object.create(null) as Record<string, unknown>, {
+      nested: Object.freeze([true, null]),
+    });
+    expect(requireCanonicalJson(Object.freeze(input))).toBe('{"nested":[true,null]}');
+  });
+
+  it('preserves JSON member names that object-cloning schemas treat specially', () => {
+    const input = Object.create(null) as Record<string, unknown>;
+    Object.defineProperty(input, '__proto__', {
+      enumerable: true,
+      value: { safe: true },
+    });
+    Object.defineProperty(input, 'constructor', {
+      enumerable: true,
+      value: 'data',
+    });
+
+    expect(requireCanonicalJson(input)).toBe(
+      '{"__proto__":{"safe":true},"constructor":"data"}',
+    );
+  });
+
+  it('accepts cross-realm and structured-cloned plain JSON containers', () => {
+    const crossRealm = runInNewContext(
+      '({ object: { z: 1, a: true }, array: [3, null, "value"] })',
+    ) as unknown;
+    expect(requireCanonicalJson(crossRealm)).toBe(
+      '{"array":[3,null,"value"],"object":{"a":true,"z":1}}',
+    );
+
+    const cloned = structuredClone({ object: { z: 1, a: true }, array: [3, null, 'value'] });
+    expect(requireCanonicalJson(cloned)).toBe(
+      '{"array":[3,null,"value"],"object":{"a":true,"z":1}}',
+    );
+  });
+
+  it('still rejects cross-realm classes and custom serialization hooks', () => {
+    const classInstance = runInNewContext('(new (class Value { constructor() { this.x = 1 } })())');
+    const customToJson = runInNewContext('({ x: 1, toJSON() { return { x: 2 } } })');
+    let inheritedHookCalled = false;
+    const inheritedHook = Object.create({
+      toJSON() {
+        inheritedHookCalled = true;
+        return { x: 2 };
+      },
+    }) as Record<string, unknown>;
+    inheritedHook.x = 1;
+
+    expect(() => canonicalizeJson(classInstance)).toThrow('class instances');
+    expect(() => canonicalizeJson(customToJson)).toThrow(
+      'Value cannot be represented as canonical JSON',
+    );
+    expect(() => canonicalizeJson(inheritedHook)).toThrow('class instances');
+    expect(inheritedHookCalled).toBe(false);
+  });
+
+  it('rejects custom prototypes that spoof intrinsic constructor back-references', () => {
+    const spoofObjectPrototype = Object.create(null) as Record<string, unknown>;
+    const SpoofObject = function Object() {};
+    SpoofObject.prototype = spoofObjectPrototype;
+    Object.defineProperty(spoofObjectPrototype, 'constructor', {
+      configurable: true,
+      value: SpoofObject,
+      writable: true,
+    });
+    const spoofObject = Object.create(spoofObjectPrototype) as Record<string, unknown>;
+    spoofObject.value = true;
+
+    const spoofArrayPrototype: unknown[] = [];
+    Object.setPrototypeOf(spoofArrayPrototype, Object.prototype);
+    const SpoofArray = function Array() {};
+    SpoofArray.prototype = spoofArrayPrototype;
+    Object.defineProperty(spoofArrayPrototype, 'constructor', {
+      configurable: true,
+      value: SpoofArray,
+      writable: true,
+    });
+    const spoofArray: unknown[] = [];
+    Object.setPrototypeOf(spoofArray, spoofArrayPrototype);
+
+    expect(() => canonicalizeJson(spoofObject)).toThrow('class instances');
+    expect(() => canonicalizeJson(spoofArray)).toThrow('array subclasses');
+  });
+});

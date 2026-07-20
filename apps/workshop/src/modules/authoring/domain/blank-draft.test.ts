@@ -1,0 +1,31 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  createBlankAuthoringDraft,
+  WORKSHOP_INITIAL_RELEASE_VERSION,
+} from './blank-draft';
+
+describe('blank Workshop authoring draft', () => {
+  it('creates the canonical incomplete first-release draft', () => {
+    expect(createBlankAuthoringDraft('雪景增强')).toEqual({
+      version: WORKSHOP_INITIAL_RELEASE_VERSION,
+      displayName: '雪景增强',
+      summary: '',
+      dependencies: {},
+      conflicts: {},
+      entries: {},
+      ordering: {
+        worldbookOrder: [],
+        regexOrder: [],
+        styleOrder: [],
+      },
+      readme: null,
+      styles: {},
+      assets: {},
+    });
+  });
+
+  it('validates display names through the shared draft schema', () => {
+    expect(() => createBlankAuthoringDraft('e\u0301')).toThrow();
+  });
+});

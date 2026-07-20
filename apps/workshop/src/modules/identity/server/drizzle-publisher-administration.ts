@@ -1,0 +1,1096 @@
+import 'server-only';
+
+import {
+  WORKSHOP_PUBLISHER_ROLE_GRANTED_AUDIT_EVENT_TYPE,
+  WORKSHOP_PUBLISHER_ROLE_REVOKED_AUDIT_EVENT_TYPE,
+  WORKSHOP_PUBLISHER_STATUS_AUDIT_EVENT_TYPE,
+  WorkshopPublisherAdministrationError,
+  requireWorkshopCapability,
+  workshopActorSchema,
+  workshopPublisherAdministrationAuditCodec,
+  workshopSecurityAuditCodec,
+  type WorkshopActor,
+  type WorkshopPublisherAdminMutationResultV1,
+  type WorkshopPublisherAdministrationAuditDataV1,
+  type WorkshopPublisherSecurityStateV1,
+  type WorkshopRole,
+} from '@/modules/identity/domain';
+import {
+  workshopPackageReleases,
+  workshopPackages,
+  workshopPublisherProfiles,
+  workshopRoleGrants,
+  workshopSecurityAuditEvents,
+} from '@/platform/database/schema';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  exists,
+  gt,
+  inArray,
+  isNull,
+  lt,
+  or,
+  sql,
+} from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
+
+import type { WorkshopDatabaseTransaction } from './drizzle-profile-persistence';
+import type {
+  WorkshopPublisherAdministrationAuditReplay,
+  WorkshopPublisherAdministrationPersistence,
+  WorkshopPublisherRoleMutationRecord,
+  WorkshopPublisherStatusMutationRecord,
+} from './publisher-administration-persistence';
+
+const LEGACY_STATUS_EVENT_TYPE = 'workshop.profile_status_changed' as const;
+const LEGACY_ROLE_EVENT_TYPES = [
+  'workshop.role_granted',
+  'workshop.role_revoked',
+  'workshop.bootstrap_admin',
+] as const;
+
+type ProfileRow = Readonly<{
+  profileId: string;
+  publisherId: string;
+  securityRevision: number;
+  username: string;
+  displayName: string;
+  status: 'active' | 'banned';
+  createdAt: Date;
+  updatedAt: Date;
+  lastSeenAt: Date;
+}>;
+
+const canonicalRoleOrder = Object.freeze({
+  moderator: 0,
+  admin: 1,
+} satisfies Record<WorkshopRole, number>);
+
+function canonicalRoles(roles: Iterable<WorkshopRole>): WorkshopRole[] {
+  return [...new Set(roles)].sort(
+    (left, right) => canonicalRoleOrder[left] - canonicalRoleOrder[right],
+  );
+}
+
+function nextSecurityRevision(current: number): number {
+  if (!Number.isSafeInteger(current) || current < 0 || current >= Number.MAX_SAFE_INTEGER) {
+    throw integrityFailure('Workshop publisher security revision is invalid');
+  }
+  return current + 1;
+}
+
+function integrityFailure(message: string): WorkshopPublisherAdministrationError {
+  return new WorkshopPublisherAdministrationError(
+    'ADMIN_DATA_INTEGRITY_FAILED',
+    message,
+  );
+}
+
+function notFound(): WorkshopPublisherAdministrationError {
+  return new WorkshopPublisherAdministrationError(
+    'PUBLISHER_NOT_FOUND',
+    'The Workshop publisher does not exist',
+  );
+}
+
+function stateConflict(message: string): WorkshopPublisherAdministrationError {
+  return new WorkshopPublisherAdministrationError('ADMIN_STATE_CONFLICT', message);
+}
+
+async function readRolesByProfile(
+  transaction: WorkshopDatabaseTransaction,
+  profileIds: readonly string[],
+): Promise<ReadonlyMap<string, WorkshopRole[]>> {
+  if (profileIds.length === 0) return new Map();
+  const rows = await transaction
+    .select({
+      profileId: workshopRoleGrants.profileId,
+      role: workshopRoleGrants.role,
+    })
+    .from(workshopRoleGrants)
+    .where(and(
+      inArray(workshopRoleGrants.profileId, profileIds),
+      isNull(workshopRoleGrants.revokedAt),
+    ))
+    .orderBy(asc(workshopRoleGrants.profileId), asc(workshopRoleGrants.role));
+  const roles = new Map<string, WorkshopRole[]>();
+  for (const row of rows) {
+    const current = roles.get(row.profileId) ?? [];
+    current.push(row.role);
+    roles.set(row.profileId, current);
+  }
+  for (const [profileId, values] of roles) {
+    roles.set(profileId, canonicalRoles(values));
+  }
+  return roles;
+}
+
+async function readCurrentAdmin(
+  transaction: WorkshopDatabaseTransaction,
+  actorProfileId: string,
+): Promise<WorkshopActor> {
+  const rows = await transaction
+    .select({
+      profileId: workshopPublisherProfiles.profileId,
+      publisherId: workshopPublisherProfiles.publisherId,
+      status: workshopPublisherProfiles.status,
+      role: workshopRoleGrants.role,
+    })
+    .from(workshopPublisherProfiles)
+    .leftJoin(
+      workshopRoleGrants,
+      and(
+        eq(workshopRoleGrants.profileId, workshopPublisherProfiles.profileId),
+        isNull(workshopRoleGrants.revokedAt),
+      ),
+    )
+    .where(eq(workshopPublisherProfiles.profileId, actorProfileId))
+    .orderBy(asc(workshopRoleGrants.role));
+  const profile = rows[0];
+  if (!profile) {
+    throw new WorkshopPublisherAdministrationError(
+      'PUBLISHER_NOT_FOUND',
+      'The Workshop administrator profile does not exist',
+    );
+  }
+  const actor = workshopActorSchema.parse({
+    profileId: profile.profileId,
+    publisherId: profile.publisherId,
+    status: profile.status,
+    roles: canonicalRoles(rows.flatMap(({ role }) => role ? [role] : [])),
+  });
+  requireWorkshopCapability(actor, 'manage_roles');
+  return actor;
+}
+
+async function readPackageCounts(
+  transaction: WorkshopDatabaseTransaction,
+  profileIds: readonly string[],
+): Promise<ReadonlyMap<string, Readonly<{
+  packageCount: number;
+  publishedPackageCount: number;
+  releaseCount: number;
+}>>> {
+  if (profileIds.length === 0) return new Map();
+  const packageRows = await transaction
+    .select({
+      profileId: workshopPackages.ownerProfileId,
+      packageCount: sql<number>`count(*)::integer`,
+      publishedPackageCount: sql<number>`count(*) filter (
+        where ${workshopPackages.firstPublishedAt} is not null
+      )::integer`,
+    })
+    .from(workshopPackages)
+    .where(inArray(workshopPackages.ownerProfileId, profileIds))
+    .groupBy(workshopPackages.ownerProfileId);
+  const releaseRows = await transaction
+    .select({
+      profileId: workshopPackages.ownerProfileId,
+      releaseCount: sql<number>`count(${workshopPackageReleases.releaseId})::integer`,
+    })
+    .from(workshopPackages)
+    .leftJoin(
+      workshopPackageReleases,
+      eq(workshopPackageReleases.packageRecordId, workshopPackages.packageRecordId),
+    )
+    .where(inArray(workshopPackages.ownerProfileId, profileIds))
+    .groupBy(workshopPackages.ownerProfileId);
+
+  const counts = new Map<string, {
+    packageCount: number;
+    publishedPackageCount: number;
+    releaseCount: number;
+  }>();
+  for (const row of packageRows) {
+    if (!row.profileId) continue;
+    counts.set(row.profileId, {
+      packageCount: row.packageCount,
+      publishedPackageCount: row.publishedPackageCount,
+      releaseCount: 0,
+    });
+  }
+  for (const row of releaseRows) {
+    if (!row.profileId) continue;
+    const current = counts.get(row.profileId) ?? {
+      packageCount: 0,
+      publishedPackageCount: 0,
+      releaseCount: 0,
+    };
+    current.releaseCount = row.releaseCount;
+    counts.set(row.profileId, current);
+  }
+  return counts;
+}
+
+function summaryFromRow(
+  profile: ProfileRow,
+  roles: readonly WorkshopRole[],
+  counts: Readonly<{
+    packageCount: number;
+    publishedPackageCount: number;
+    releaseCount: number;
+  }> | undefined,
+) {
+  return Object.freeze({
+    publisherId: profile.publisherId,
+    securityRevision: profile.securityRevision,
+    username: profile.username,
+    displayName: profile.displayName,
+    status: profile.status,
+    roles: canonicalRoles(roles),
+    createdAt: profile.createdAt.toISOString(),
+    updatedAt: profile.updatedAt.toISOString(),
+    lastSeenAt: profile.lastSeenAt.toISOString(),
+    packageCount: counts?.packageCount ?? 0,
+    publishedPackageCount: counts?.publishedPackageCount ?? 0,
+    releaseCount: counts?.releaseCount ?? 0,
+  });
+}
+
+async function readTargetProfile(
+  transaction: WorkshopDatabaseTransaction,
+  publisherId: string,
+  lockForShare = false,
+): Promise<ProfileRow | null> {
+  const query = transaction
+    .select({
+      profileId: workshopPublisherProfiles.profileId,
+      publisherId: workshopPublisherProfiles.publisherId,
+      securityRevision: workshopPublisherProfiles.securityRevision,
+      username: workshopPublisherProfiles.lastKnownUsername,
+      displayName: workshopPublisherProfiles.lastKnownDisplayName,
+      status: workshopPublisherProfiles.status,
+      createdAt: workshopPublisherProfiles.createdAt,
+      updatedAt: workshopPublisherProfiles.updatedAt,
+      lastSeenAt: workshopPublisherProfiles.lastSeenAt,
+    })
+    .from(workshopPublisherProfiles)
+    .where(eq(workshopPublisherProfiles.publisherId, publisherId));
+  const [profile] = lockForShare ? await query.for('share') : await query;
+  return profile ?? null;
+}
+
+async function lockAdministrationMutations(
+  transaction: WorkshopDatabaseTransaction,
+): Promise<void> {
+  await transaction.execute(sql.raw(
+    'LOCK TABLE "public"."workshop_role_grants" IN SHARE ROW EXCLUSIVE MODE',
+  ));
+}
+
+async function lockMutationContext(
+  transaction: WorkshopDatabaseTransaction,
+  actorProfileId: string,
+  targetPublisherId: string,
+) {
+  const profiles = await transaction
+    .select({
+      profileId: workshopPublisherProfiles.profileId,
+      publisherId: workshopPublisherProfiles.publisherId,
+      securityRevision: workshopPublisherProfiles.securityRevision,
+      status: workshopPublisherProfiles.status,
+    })
+    .from(workshopPublisherProfiles)
+    .where(or(
+      eq(workshopPublisherProfiles.profileId, actorProfileId),
+      eq(workshopPublisherProfiles.publisherId, targetPublisherId),
+    ))
+    .orderBy(asc(workshopPublisherProfiles.profileId))
+    .for('update');
+  const actorProfile = profiles.find(({ profileId }) => profileId === actorProfileId);
+  if (!actorProfile) throw notFound();
+  const targetProfile = profiles.find(
+    ({ publisherId }) => publisherId === targetPublisherId,
+  );
+
+  const profileIds = profiles.map(({ profileId }) => profileId);
+  const roleRows = profileIds.length === 0
+    ? []
+    : await transaction
+        .select({
+          profileId: workshopRoleGrants.profileId,
+          role: workshopRoleGrants.role,
+        })
+        .from(workshopRoleGrants)
+        .where(and(
+          inArray(workshopRoleGrants.profileId, profileIds),
+          isNull(workshopRoleGrants.revokedAt),
+        ))
+        .orderBy(asc(workshopRoleGrants.profileId), asc(workshopRoleGrants.role))
+        .for('update');
+  const rolesByProfile = new Map<string, WorkshopRole[]>();
+  for (const row of roleRows) {
+    const values = rolesByProfile.get(row.profileId) ?? [];
+    values.push(row.role);
+    rolesByProfile.set(row.profileId, values);
+  }
+  const actor = workshopActorSchema.parse({
+    profileId: actorProfile.profileId,
+    publisherId: actorProfile.publisherId,
+    status: actorProfile.status,
+    roles: canonicalRoles(rolesByProfile.get(actorProfileId) ?? []),
+  });
+  requireWorkshopCapability(actor, 'manage_roles');
+  if (!targetProfile) throw notFound();
+  return Object.freeze({
+    actor,
+    targetProfile,
+    targetRoles: canonicalRoles(rolesByProfile.get(targetProfile.profileId) ?? []),
+  });
+}
+
+async function countActiveAdmins(
+  transaction: WorkshopDatabaseTransaction,
+): Promise<number> {
+  const [row] = await transaction
+    .select({ count: sql<number>`count(*)::integer` })
+    .from(workshopRoleGrants)
+    .innerJoin(
+      workshopPublisherProfiles,
+      eq(workshopPublisherProfiles.profileId, workshopRoleGrants.profileId),
+    )
+    .where(and(
+      eq(workshopRoleGrants.role, 'admin'),
+      isNull(workshopRoleGrants.revokedAt),
+      eq(workshopPublisherProfiles.status, 'active'),
+    ));
+  return row?.count ?? 0;
+}
+
+async function readAuditReplay(
+  transaction: WorkshopDatabaseTransaction,
+  mutationId: string,
+): Promise<(WorkshopPublisherAdministrationAuditReplay & Readonly<{
+  eventType: string;
+}>) | null> {
+  const [event] = await transaction
+    .select({
+      eventType: workshopSecurityAuditEvents.eventType,
+      actorProfileId: workshopSecurityAuditEvents.actorProfileId,
+      subjectProfileId: workshopSecurityAuditEvents.subjectProfileId,
+      detailsEnvelope: workshopSecurityAuditEvents.detailsEnvelope,
+      occurredAt: workshopSecurityAuditEvents.occurredAt,
+    })
+    .from(workshopSecurityAuditEvents)
+    .where(eq(workshopSecurityAuditEvents.eventId, mutationId));
+  if (!event) return null;
+  const decoded = workshopPublisherAdministrationAuditCodec.safeDecode(
+    event.detailsEnvelope,
+  );
+  if (!decoded.success || decoded.data.data.mutationId !== mutationId) {
+    throw new WorkshopPublisherAdministrationError(
+      'MUTATION_ID_CONFLICT',
+      'The Workshop administration mutation ID is already in use',
+    );
+  }
+  return Object.freeze({ ...event, data: decoded.data.data });
+}
+
+function replayResult(
+  replay: WorkshopPublisherAdministrationAuditReplay,
+): WorkshopPublisherAdminMutationResultV1 {
+  const securityRevision = replay.data.after.securityRevision;
+  if (securityRevision <= 0) {
+    throw integrityFailure('Workshop publisher administration replay is invalid');
+  }
+  return Object.freeze({
+    mutationId: replay.data.mutationId,
+    publisherId: replay.data.publisherId,
+    securityRevision,
+    status: replay.data.after.status,
+    roles: [...replay.data.after.roles],
+    occurredAt: replay.occurredAt.toISOString(),
+  });
+}
+
+function assertStatusReplay(
+  replay: WorkshopPublisherAdministrationAuditReplay & Readonly<{ eventType: string }>,
+  record: WorkshopPublisherStatusMutationRecord,
+): WorkshopPublisherAdminMutationResultV1 {
+  const data = replay.data;
+  if (
+    replay.eventType !== WORKSHOP_PUBLISHER_STATUS_AUDIT_EVENT_TYPE
+    || replay.actorProfileId !== record.actorProfileId
+    || replay.subjectProfileId === null
+    || data.action !== 'status_changed'
+    || data.publisherId !== record.publisherId
+    || data.reason !== record.reason
+    || data.before.securityRevision !== record.expectedSecurityRevision
+    || data.before.status !== record.expectedStatus
+    || data.after.status !== record.status
+  ) {
+    throw new WorkshopPublisherAdministrationError(
+      'MUTATION_ID_CONFLICT',
+      'The Workshop administration mutation ID was used for another command',
+    );
+  }
+  return replayResult(replay);
+}
+
+function assertRoleReplay(
+  replay: WorkshopPublisherAdministrationAuditReplay & Readonly<{ eventType: string }>,
+  record: WorkshopPublisherRoleMutationRecord,
+): WorkshopPublisherAdminMutationResultV1 {
+  const data = replay.data;
+  const expectedAction = record.action === 'grant' ? 'role_granted' : 'role_revoked';
+  const expectedEventType = record.action === 'grant'
+    ? WORKSHOP_PUBLISHER_ROLE_GRANTED_AUDIT_EVENT_TYPE
+    : WORKSHOP_PUBLISHER_ROLE_REVOKED_AUDIT_EVENT_TYPE;
+  if (
+    replay.eventType !== expectedEventType
+    || replay.actorProfileId !== record.actorProfileId
+    || replay.subjectProfileId === null
+    || data.action !== expectedAction
+    || data.publisherId !== record.publisherId
+    || data.reason !== record.reason
+    || data.before.securityRevision !== record.expectedSecurityRevision
+    || data.role !== record.role
+    || data.before.roles.includes(record.role) !== record.expectedAssigned
+    || data.after.roles.includes(record.role) !== (record.action === 'grant')
+  ) {
+    throw new WorkshopPublisherAdministrationError(
+      'MUTATION_ID_CONFLICT',
+      'The Workshop administration mutation ID was used for another command',
+    );
+  }
+  return replayResult(replay);
+}
+
+async function insertAdministrationAudit(
+  transaction: WorkshopDatabaseTransaction,
+  input: Readonly<{
+    mutationId: string;
+    eventType: string;
+    actorProfileId: string;
+    subjectProfileId: string;
+    occurredAt: Date;
+    data: WorkshopPublisherAdministrationAuditDataV1;
+  }>,
+) {
+  await transaction.insert(workshopSecurityAuditEvents).values({
+    eventId: input.mutationId,
+    eventType: input.eventType,
+    actorProfileId: input.actorProfileId,
+    subjectProfileId: input.subjectProfileId,
+    detailsEnvelope: workshopPublisherAdministrationAuditCodec.encode(input.data),
+    occurredAt: input.occurredAt,
+  });
+}
+
+function historyCursorCondition(
+  cursor: Readonly<{ occurredAt: string; eventId: string }> | null,
+) {
+  if (!cursor) return undefined;
+  const occurredAt = new Date(cursor.occurredAt);
+  const occurredAtMilliseconds = sql<Date>`date_trunc(
+    'milliseconds', ${workshopSecurityAuditEvents.occurredAt}
+  )`;
+  return or(
+    lt(occurredAtMilliseconds, occurredAt),
+    and(
+      eq(occurredAtMilliseconds, occurredAt),
+      lt(workshopSecurityAuditEvents.eventId, cursor.eventId),
+    ),
+  );
+}
+
+function releaseCursorCondition(cursor: Readonly<{
+  publishedAt: string;
+  packageId: string;
+  version: string;
+}> | null) {
+  if (!cursor) return undefined;
+  const publishedAt = new Date(cursor.publishedAt);
+  const publishedAtMilliseconds = sql<Date>`date_trunc(
+    'milliseconds', ${workshopPackageReleases.publishedAt}
+  )`;
+  return or(
+    lt(publishedAtMilliseconds, publishedAt),
+    and(
+      eq(publishedAtMilliseconds, publishedAt),
+      gt(workshopPackageReleases.packageId, cursor.packageId),
+    ),
+    and(
+      eq(publishedAtMilliseconds, publishedAt),
+      eq(workshopPackageReleases.packageId, cursor.packageId),
+      gt(workshopPackageReleases.version, cursor.version),
+    ),
+  );
+}
+
+export function createDrizzleWorkshopPublisherAdministrationPersistence():
+WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
+  const persistence: WorkshopPublisherAdministrationPersistence<
+    WorkshopDatabaseTransaction
+  > = {
+    async listPublishers(transaction, actorProfileId, query) {
+      await readCurrentAdmin(transaction, actorProfileId);
+      const conditions = [
+        query.status === 'all'
+          ? undefined
+          : eq(workshopPublisherProfiles.status, query.status),
+        query.cursor
+          ? gt(workshopPublisherProfiles.publisherId, query.cursor)
+          : undefined,
+        query.role === 'all'
+          ? undefined
+          : exists(
+              transaction
+                .select({ roleGrantId: workshopRoleGrants.roleGrantId })
+                .from(workshopRoleGrants)
+                .where(and(
+                  eq(workshopRoleGrants.profileId, workshopPublisherProfiles.profileId),
+                  eq(workshopRoleGrants.role, query.role),
+                  isNull(workshopRoleGrants.revokedAt),
+                )),
+            ),
+      ].filter((condition) => condition !== undefined);
+      const rows = await transaction
+        .select({
+          profileId: workshopPublisherProfiles.profileId,
+          publisherId: workshopPublisherProfiles.publisherId,
+          securityRevision: workshopPublisherProfiles.securityRevision,
+          username: workshopPublisherProfiles.lastKnownUsername,
+          displayName: workshopPublisherProfiles.lastKnownDisplayName,
+          status: workshopPublisherProfiles.status,
+          createdAt: workshopPublisherProfiles.createdAt,
+          updatedAt: workshopPublisherProfiles.updatedAt,
+          lastSeenAt: workshopPublisherProfiles.lastSeenAt,
+        })
+        .from(workshopPublisherProfiles)
+        .where(conditions.length === 0 ? undefined : and(...conditions))
+        .orderBy(asc(workshopPublisherProfiles.publisherId))
+        .limit(query.limit + 1);
+      const page = rows.slice(0, query.limit);
+      const profileIds = page.map(({ profileId }) => profileId);
+      const [roles, counts] = await Promise.all([
+        readRolesByProfile(transaction, profileIds),
+        readPackageCounts(transaction, profileIds),
+      ]);
+      return Object.freeze({
+        items: page.map((profile) => summaryFromRow(
+          profile,
+          roles.get(profile.profileId) ?? [],
+          counts.get(profile.profileId),
+        )),
+        nextCursor: rows.length > query.limit
+          ? page.at(-1)?.publisherId ?? null
+          : null,
+      });
+    },
+
+    async getPublisher(transaction, actorProfileId, publisherId) {
+      await readCurrentAdmin(transaction, actorProfileId);
+      const profile = await readTargetProfile(transaction, publisherId, true);
+      if (!profile) return null;
+      const [roles, counts] = await Promise.all([
+        readRolesByProfile(transaction, [profile.profileId]),
+        readPackageCounts(transaction, [profile.profileId]),
+      ]);
+      return summaryFromRow(
+        profile,
+        roles.get(profile.profileId) ?? [],
+        counts.get(profile.profileId),
+      );
+    },
+
+    async listReleases(transaction, actorProfileId, publisherId, query) {
+      await readCurrentAdmin(transaction, actorProfileId);
+      const target = await readTargetProfile(transaction, publisherId, true);
+      if (!target) return null;
+      const rows = await transaction
+        .select({
+          packageRecordId: workshopPackageReleases.packageRecordId,
+          packageId: workshopPackageReleases.packageId,
+          version: workshopPackageReleases.version,
+          publishedAt: workshopPackageReleases.publishedAt,
+          deletedAt: workshopPackages.deletedAt,
+          updatedAt: workshopPackages.updatedAt,
+        })
+        .from(workshopPackageReleases)
+        .innerJoin(
+          workshopPackages,
+          eq(workshopPackages.packageRecordId, workshopPackageReleases.packageRecordId),
+        )
+        .where(and(
+          eq(workshopPackages.ownerProfileId, target.profileId),
+          releaseCursorCondition(query.cursor),
+        ))
+        .orderBy(
+          desc(sql<Date>`date_trunc(
+            'milliseconds', ${workshopPackageReleases.publishedAt}
+          )`),
+          asc(workshopPackageReleases.packageId),
+          asc(workshopPackageReleases.version),
+        )
+        .limit(query.limit + 1);
+      const page = rows.slice(0, query.limit);
+      const cursorSource = rows.length > query.limit ? page.at(-1) : undefined;
+      return Object.freeze({
+        publisherId,
+        items: page.map((release) => Object.freeze({
+          packageRecordId: release.packageRecordId,
+          packageId: release.packageId,
+          version: release.version,
+          publishedAt: release.publishedAt.toISOString(),
+          deletedAt: release.deletedAt?.toISOString() ?? null,
+          updatedAt: release.updatedAt.toISOString(),
+        })),
+        nextCursor: cursorSource ? Object.freeze({
+          packageId: cursorSource.packageId,
+          version: cursorSource.version,
+          publishedAt: cursorSource.publishedAt.toISOString(),
+        }) : null,
+      });
+    },
+
+    async listPunishments(transaction, actorProfileId, publisherId, query) {
+      await readCurrentAdmin(transaction, actorProfileId);
+      const target = await readTargetProfile(transaction, publisherId, true);
+      if (!target) return null;
+      const actorProfile = alias(workshopPublisherProfiles, 'punishment_actor_profile');
+      const rows = await transaction
+        .select({
+          eventId: workshopSecurityAuditEvents.eventId,
+          eventType: workshopSecurityAuditEvents.eventType,
+          actorPublisherId: actorProfile.publisherId,
+          detailsEnvelope: workshopSecurityAuditEvents.detailsEnvelope,
+          occurredAt: workshopSecurityAuditEvents.occurredAt,
+        })
+        .from(workshopSecurityAuditEvents)
+        .leftJoin(
+          actorProfile,
+          eq(actorProfile.profileId, workshopSecurityAuditEvents.actorProfileId),
+        )
+        .where(and(
+          eq(workshopSecurityAuditEvents.subjectProfileId, target.profileId),
+          inArray(workshopSecurityAuditEvents.eventType, [
+            WORKSHOP_PUBLISHER_STATUS_AUDIT_EVENT_TYPE,
+            LEGACY_STATUS_EVENT_TYPE,
+          ]),
+          historyCursorCondition(query.cursor),
+        ))
+        .orderBy(
+          desc(sql<Date>`date_trunc(
+            'milliseconds', ${workshopSecurityAuditEvents.occurredAt}
+          )`),
+          desc(workshopSecurityAuditEvents.eventId),
+        )
+        .limit(query.limit + 1);
+      const page = rows.slice(0, query.limit);
+      const items = page.map((event) => {
+        if (event.eventType === WORKSHOP_PUBLISHER_STATUS_AUDIT_EVENT_TYPE) {
+          const decoded = workshopPublisherAdministrationAuditCodec.safeDecode(
+            event.detailsEnvelope,
+          );
+          if (
+            !decoded.success
+            || decoded.data.data.action !== 'status_changed'
+            || decoded.data.data.mutationId !== event.eventId
+            || decoded.data.data.publisherId !== publisherId
+          ) {
+            throw integrityFailure('Workshop publisher punishment history is invalid');
+          }
+          const data = decoded.data.data;
+          return Object.freeze({
+            eventId: event.eventId,
+            actorPublisherId: event.actorPublisherId,
+            previousStatus: data.before.status,
+            nextStatus: data.after.status,
+            reason: data.reason,
+            occurredAt: event.occurredAt.toISOString(),
+          });
+        }
+        const legacy = workshopSecurityAuditCodec.safeDecode(event.detailsEnvelope);
+        if (
+          !legacy.success
+          || legacy.data.data.action !== 'profile_status_changed'
+          || legacy.data.data.subjectProfileId !== target.profileId
+        ) {
+          throw integrityFailure('Legacy Workshop publisher punishment history is invalid');
+        }
+        const data = legacy.data.data;
+        return Object.freeze({
+          eventId: event.eventId,
+          actorPublisherId: event.actorPublisherId,
+          previousStatus: data.previousStatus,
+          nextStatus: data.nextStatus,
+          reason: null,
+          occurredAt: event.occurredAt.toISOString(),
+        });
+      });
+      const cursorSource = rows.length > query.limit ? page.at(-1) : undefined;
+      return Object.freeze({
+        publisherId,
+        securityRevision: target.securityRevision,
+        items,
+        nextCursor: cursorSource ? Object.freeze({
+          occurredAt: cursorSource.occurredAt.toISOString(),
+          eventId: cursorSource.eventId,
+        }) : null,
+      });
+    },
+
+    async listRoleHistory(transaction, actorProfileId, publisherId, query) {
+      await readCurrentAdmin(transaction, actorProfileId);
+      const target = await readTargetProfile(transaction, publisherId, true);
+      if (!target) return null;
+      const roles = await readRolesByProfile(transaction, [target.profileId]);
+      const actorProfile = alias(workshopPublisherProfiles, 'role_history_actor_profile');
+      const rows = await transaction
+        .select({
+          eventId: workshopSecurityAuditEvents.eventId,
+          eventType: workshopSecurityAuditEvents.eventType,
+          actorPublisherId: actorProfile.publisherId,
+          detailsEnvelope: workshopSecurityAuditEvents.detailsEnvelope,
+          occurredAt: workshopSecurityAuditEvents.occurredAt,
+        })
+        .from(workshopSecurityAuditEvents)
+        .leftJoin(
+          actorProfile,
+          eq(actorProfile.profileId, workshopSecurityAuditEvents.actorProfileId),
+        )
+        .where(and(
+          eq(workshopSecurityAuditEvents.subjectProfileId, target.profileId),
+          inArray(workshopSecurityAuditEvents.eventType, [
+            WORKSHOP_PUBLISHER_ROLE_GRANTED_AUDIT_EVENT_TYPE,
+            WORKSHOP_PUBLISHER_ROLE_REVOKED_AUDIT_EVENT_TYPE,
+            ...LEGACY_ROLE_EVENT_TYPES,
+          ]),
+          historyCursorCondition(query.cursor),
+        ))
+        .orderBy(
+          desc(sql<Date>`date_trunc(
+            'milliseconds', ${workshopSecurityAuditEvents.occurredAt}
+          )`),
+          desc(workshopSecurityAuditEvents.eventId),
+        )
+        .limit(query.limit + 1);
+      const page = rows.slice(0, query.limit);
+      const items = page.map((event) => {
+        if (
+          event.eventType === WORKSHOP_PUBLISHER_ROLE_GRANTED_AUDIT_EVENT_TYPE
+          || event.eventType === WORKSHOP_PUBLISHER_ROLE_REVOKED_AUDIT_EVENT_TYPE
+        ) {
+          const decoded = workshopPublisherAdministrationAuditCodec.safeDecode(
+            event.detailsEnvelope,
+          );
+          if (
+            !decoded.success
+            || decoded.data.data.action === 'status_changed'
+            || (
+              event.eventType === WORKSHOP_PUBLISHER_ROLE_GRANTED_AUDIT_EVENT_TYPE
+              && decoded.data.data.action !== 'role_granted'
+            )
+            || (
+              event.eventType === WORKSHOP_PUBLISHER_ROLE_REVOKED_AUDIT_EVENT_TYPE
+              && decoded.data.data.action !== 'role_revoked'
+            )
+            || decoded.data.data.mutationId !== event.eventId
+            || decoded.data.data.publisherId !== publisherId
+          ) {
+            throw integrityFailure('Workshop publisher role history is invalid');
+          }
+          const data = decoded.data.data;
+          return Object.freeze({
+            eventId: event.eventId,
+            actorPublisherId: event.actorPublisherId,
+            action: data.action === 'role_granted' ? 'granted' as const : 'revoked' as const,
+            role: data.role,
+            reason: data.reason,
+            beforeRoles: [...data.before.roles],
+            afterRoles: [...data.after.roles],
+            occurredAt: event.occurredAt.toISOString(),
+          });
+        }
+        const legacy = workshopSecurityAuditCodec.safeDecode(event.detailsEnvelope);
+        if (
+          !legacy.success
+          || legacy.data.data.action === 'profile_status_changed'
+          || (
+            event.eventType === 'workshop.role_granted'
+            && legacy.data.data.action !== 'role_granted'
+          )
+          || (
+            event.eventType === 'workshop.role_revoked'
+            && legacy.data.data.action !== 'role_revoked'
+          )
+          || (
+            event.eventType === 'workshop.bootstrap_admin'
+            && legacy.data.data.action !== 'bootstrap_admin'
+          )
+          || legacy.data.data.subjectProfileId !== target.profileId
+        ) {
+          throw integrityFailure('Legacy Workshop publisher role history is invalid');
+        }
+        const data = legacy.data.data;
+        return Object.freeze({
+          eventId: event.eventId,
+          actorPublisherId: event.actorPublisherId,
+          action: data.action === 'bootstrap_admin'
+            ? 'bootstrap' as const
+            : data.action === 'role_granted'
+              ? 'granted' as const
+              : 'revoked' as const,
+          role: data.role,
+          reason: null,
+          beforeRoles: null,
+          afterRoles: null,
+          occurredAt: event.occurredAt.toISOString(),
+        });
+      });
+      const cursorSource = rows.length > query.limit ? page.at(-1) : undefined;
+      return Object.freeze({
+        publisherId,
+        securityRevision: target.securityRevision,
+        currentRoles: canonicalRoles(roles.get(target.profileId) ?? []),
+        items,
+        nextCursor: cursorSource ? Object.freeze({
+          occurredAt: cursorSource.occurredAt.toISOString(),
+          eventId: cursorSource.eventId,
+        }) : null,
+      });
+    },
+
+    async setStatus(transaction, record) {
+      let replay = await readAuditReplay(transaction, record.mutationId);
+      if (replay?.actorProfileId === record.actorProfileId) {
+        return assertStatusReplay(replay, record);
+      }
+      await lockAdministrationMutations(transaction);
+      replay = await readAuditReplay(transaction, record.mutationId);
+      if (replay?.actorProfileId === record.actorProfileId) {
+        return assertStatusReplay(replay, record);
+      }
+      const context = await lockMutationContext(
+        transaction,
+        record.actorProfileId,
+        record.publisherId,
+      );
+      if (replay) {
+        return assertStatusReplay(replay, record);
+      }
+      if (context.targetProfile.securityRevision !== record.expectedSecurityRevision) {
+        throw stateConflict(
+          'The Workshop publisher security revision changed before this command',
+        );
+      }
+      if (context.targetProfile.status !== record.expectedStatus) {
+        throw stateConflict('The Workshop publisher status changed before this command');
+      }
+      if (
+        record.status === 'banned'
+        && context.targetProfile.status === 'active'
+        && context.targetRoles.includes('admin')
+        && await countActiveAdmins(transaction) <= 1
+      ) {
+        throw new WorkshopPublisherAdministrationError(
+          'LAST_ACTIVE_ADMIN',
+          'The last active Workshop administrator cannot be banned',
+        );
+      }
+      const occurredAt = record.createOccurredAt();
+      const before: WorkshopPublisherSecurityStateV1 = Object.freeze({
+        securityRevision: context.targetProfile.securityRevision,
+        status: context.targetProfile.status,
+        roles: [...context.targetRoles],
+      });
+      const securityRevision = nextSecurityRevision(
+        context.targetProfile.securityRevision,
+      );
+      const after = Object.freeze({
+        securityRevision,
+        status: record.status,
+        roles: [...context.targetRoles],
+      } satisfies WorkshopPublisherSecurityStateV1);
+      const [updated] = await transaction
+        .update(workshopPublisherProfiles)
+        .set({
+          status: record.status,
+          securityRevision,
+          updatedAt: occurredAt,
+        })
+        .where(and(
+          eq(workshopPublisherProfiles.profileId, context.targetProfile.profileId),
+          eq(
+            workshopPublisherProfiles.securityRevision,
+            context.targetProfile.securityRevision,
+          ),
+        ))
+        .returning({ securityRevision: workshopPublisherProfiles.securityRevision });
+      if (updated?.securityRevision !== securityRevision) {
+        throw stateConflict(
+          'The Workshop publisher security revision changed before this command',
+        );
+      }
+      await insertAdministrationAudit(transaction, {
+        mutationId: record.mutationId,
+        eventType: WORKSHOP_PUBLISHER_STATUS_AUDIT_EVENT_TYPE,
+        actorProfileId: context.actor.profileId,
+        subjectProfileId: context.targetProfile.profileId,
+        occurredAt,
+        data: {
+          action: 'status_changed',
+          mutationId: record.mutationId,
+          publisherId: record.publisherId,
+          reason: record.reason,
+          before,
+          after,
+        },
+      });
+      return Object.freeze({
+        mutationId: record.mutationId,
+        publisherId: record.publisherId,
+        ...after,
+        occurredAt: occurredAt.toISOString(),
+      });
+    },
+
+    async mutateRole(transaction, record) {
+      let replay = await readAuditReplay(transaction, record.mutationId);
+      if (replay?.actorProfileId === record.actorProfileId) {
+        return assertRoleReplay(replay, record);
+      }
+      await lockAdministrationMutations(transaction);
+      replay = await readAuditReplay(transaction, record.mutationId);
+      if (replay?.actorProfileId === record.actorProfileId) {
+        return assertRoleReplay(replay, record);
+      }
+      const context = await lockMutationContext(
+        transaction,
+        record.actorProfileId,
+        record.publisherId,
+      );
+      if (replay) {
+        return assertRoleReplay(replay, record);
+      }
+      if (context.targetProfile.securityRevision !== record.expectedSecurityRevision) {
+        throw stateConflict(
+          'The Workshop publisher security revision changed before this command',
+        );
+      }
+      const [activeGrant] = await transaction
+        .select({ roleGrantId: workshopRoleGrants.roleGrantId })
+        .from(workshopRoleGrants)
+        .where(and(
+          eq(workshopRoleGrants.profileId, context.targetProfile.profileId),
+          eq(workshopRoleGrants.role, record.role),
+          isNull(workshopRoleGrants.revokedAt),
+        ))
+        .for('update');
+      const assigned = activeGrant !== undefined;
+      if (assigned !== record.expectedAssigned) {
+        throw stateConflict('The Workshop publisher role changed before this command');
+      }
+      if (record.action === 'grant' && assigned) {
+        throw stateConflict('The Workshop publisher role is already assigned');
+      }
+      if (record.action === 'revoke' && !activeGrant) {
+        throw stateConflict('The Workshop publisher role is not assigned');
+      }
+      if (
+        record.action === 'revoke'
+        && record.role === 'admin'
+        && context.targetProfile.status === 'active'
+        && await countActiveAdmins(transaction) <= 1
+      ) {
+        throw new WorkshopPublisherAdministrationError(
+          'LAST_ACTIVE_ADMIN',
+          'The last active Workshop administrator role cannot be revoked',
+        );
+      }
+
+      const occurredAt = record.createOccurredAt();
+      const before: WorkshopPublisherSecurityStateV1 = Object.freeze({
+        securityRevision: context.targetProfile.securityRevision,
+        status: context.targetProfile.status,
+        roles: [...context.targetRoles],
+      });
+      const securityRevision = nextSecurityRevision(
+        context.targetProfile.securityRevision,
+      );
+      let effectiveRoleGrantId: string;
+      if (record.action === 'grant') {
+        effectiveRoleGrantId = record.createRoleGrantId();
+        await transaction.insert(workshopRoleGrants).values({
+          roleGrantId: effectiveRoleGrantId,
+          profileId: context.targetProfile.profileId,
+          role: record.role,
+          grantSource: 'admin',
+          grantedAt: occurredAt,
+          grantedByProfileId: context.actor.profileId,
+        });
+      } else {
+        effectiveRoleGrantId = activeGrant!.roleGrantId;
+        await transaction
+          .update(workshopRoleGrants)
+          .set({
+            revokedAt: occurredAt,
+            revokedByProfileId: context.actor.profileId,
+          })
+          .where(eq(workshopRoleGrants.roleGrantId, activeGrant!.roleGrantId));
+      }
+      const afterRoles = canonicalRoles(
+        record.action === 'grant'
+          ? [...context.targetRoles, record.role]
+          : context.targetRoles.filter((role) => role !== record.role),
+      );
+      const after = Object.freeze({
+        securityRevision,
+        status: context.targetProfile.status,
+        roles: afterRoles,
+      } satisfies WorkshopPublisherSecurityStateV1);
+      const [updated] = await transaction
+        .update(workshopPublisherProfiles)
+        .set({
+          securityRevision,
+          updatedAt: occurredAt,
+        })
+        .where(and(
+          eq(workshopPublisherProfiles.profileId, context.targetProfile.profileId),
+          eq(
+            workshopPublisherProfiles.securityRevision,
+            context.targetProfile.securityRevision,
+          ),
+        ))
+        .returning({ securityRevision: workshopPublisherProfiles.securityRevision });
+      if (updated?.securityRevision !== securityRevision) {
+        throw stateConflict(
+          'The Workshop publisher security revision changed before this command',
+        );
+      }
+      const auditAction = record.action === 'grant'
+        ? 'role_granted' as const
+        : 'role_revoked' as const;
+      await insertAdministrationAudit(transaction, {
+        mutationId: record.mutationId,
+        eventType: record.action === 'grant'
+          ? WORKSHOP_PUBLISHER_ROLE_GRANTED_AUDIT_EVENT_TYPE
+          : WORKSHOP_PUBLISHER_ROLE_REVOKED_AUDIT_EVENT_TYPE,
+        actorProfileId: context.actor.profileId,
+        subjectProfileId: context.targetProfile.profileId,
+        occurredAt,
+        data: {
+          action: auditAction,
+          mutationId: record.mutationId,
+          publisherId: record.publisherId,
+          role: record.role,
+          roleGrantId: effectiveRoleGrantId,
+          reason: record.reason,
+          before,
+          after,
+        },
+      });
+      return Object.freeze({
+        mutationId: record.mutationId,
+        publisherId: record.publisherId,
+        ...after,
+        occurredAt: occurredAt.toISOString(),
+      });
+    },
+  };
+  return Object.freeze(persistence);
+}

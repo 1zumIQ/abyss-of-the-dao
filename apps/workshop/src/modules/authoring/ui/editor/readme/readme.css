@@ -1,0 +1,255 @@
+/* ==========================================================================
+   草稿编辑器 · README 分区(Phase 3c)
+   sticky 工具条(视图切换 / 插图 / 字节计量)+ 源文 / 安全预览 / 并排。
+   命名:.c-readme__<元素>--<变体>;断点 40rem / 64rem;单位一律 rem。
+   ========================================================================== */
+
+/* ---- 分区骨架 ---- */
+.c-readme {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.c-readme__head {
+  display: grid;
+  max-width: 46rem;
+  gap: var(--space-2);
+}
+
+.c-readme__title {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.c-readme__description {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+}
+
+/* ---- 工具条(sticky,吸附在编辑器容器顶部) ---- */
+.c-readme__toolbar {
+  position: sticky;
+  /* 站点头(3.75rem)+ 移动端分区顶条 */
+  top: 7.5rem;
+  z-index: 6;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  -webkit-backdrop-filter: blur(0.875rem);
+  backdrop-filter: blur(0.875rem);
+}
+
+.c-readme__spacer {
+  flex: 1 1 auto;
+}
+
+.c-readme__bytes {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.c-readme__bytes[data-over="true"] {
+  color: var(--error);
+  font-weight: 600;
+}
+
+/* ---- 插图下拉(details 菜单,面板左对齐) ---- */
+.c-readme__insert > summary {
+  display: inline-flex;
+  min-height: 1.75rem;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border: 0.0625rem solid var(--button-border, var(--line-strong));
+  border-radius: var(--radius-md);
+  color: var(--text);
+  background: none;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+
+.c-readme__insert > summary:hover {
+  background: var(--panel-raised);
+}
+
+.c-readme__insert > summary::after {
+  content: "▾";
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-readme__insert .c-menu__panel {
+  inset-inline-end: auto;
+  inset-inline-start: 0;
+  max-height: min(22rem, 60dvh);
+  overflow-y: auto;
+}
+
+.c-readme__insert-item {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  align-items: center;
+  text-align: start;
+}
+
+.c-readme__insert-thumb {
+  width: 2rem;
+  aspect-ratio: 1;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+}
+
+.c-readme__insert-copy {
+  display: grid;
+  min-width: 0;
+}
+
+.c-readme__insert-copy > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-readme__insert-copy > small {
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- 源文与预览 ---- */
+.c-readme__source {
+  --text-code-editor-min-height: min(54rem, calc(100dvh - 18rem));
+  --text-code-editor-max-height: none;
+
+  font-family: var(--font-mono);
+  line-height: 1.6;
+  tab-size: 2;
+}
+
+.c-readme__preview {
+  min-height: min(54rem, calc(100dvh - 18rem));
+  padding: clamp(var(--space-4), 4vw, var(--space-10));
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel-soft);
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+.c-readme__preview img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-block: var(--space-4);
+  border-radius: var(--radius-md);
+}
+
+.c-readme__preview pre {
+  overflow-x: auto;
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+}
+
+.c-readme__blocked {
+  display: inline-block;
+  padding: var(--space-2) var(--space-3);
+  border: 0.0625rem dashed var(--error);
+  border-radius: var(--radius-sm);
+  color: var(--error);
+  font-size: var(--text-xs);
+}
+
+.c-readme__empty {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+}
+
+.c-readme__issues {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-1);
+  list-style: none;
+}
+
+.c-readme__issues li {
+  color: var(--error);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
+.c-readme__message {
+  margin: 0;
+  color: var(--error);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+}
+
+/* ---- 并排(仅 ≥64rem;以下退化为源文) ---- */
+.c-readme__split {
+  display: grid;
+  gap: var(--space-4);
+}
+
+@media (max-width: 64rem) {
+  .c-readme__view-split {
+    display: none;
+  }
+
+  .c-readme__split .c-readme__preview {
+    display: none;
+  }
+}
+
+@media (min-width: 64rem) {
+  .c-readme__toolbar {
+    top: calc(3.75rem + var(--space-2));
+  }
+
+  .c-readme__split {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .c-readme__split .c-readme__source {
+    --text-code-editor-min-height: calc(100dvh - 14rem);
+    --text-code-editor-max-height: calc(100dvh - 14rem);
+  }
+
+  .c-readme__split .c-readme__preview {
+    min-height: calc(100dvh - 14rem);
+    max-height: calc(100dvh - 14rem);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
+
+/* ---- 移动端(<40rem):触控目标不低于 2.75rem ---- */
+@media (max-width: 40rem) {
+  .c-readme__toolbar .c-segmented__item,
+  .c-readme__insert > summary {
+    min-height: 2.75rem;
+  }
+
+  .c-readme__insert .c-menu__panel {
+    inset-inline-start: auto;
+    inset-inline-end: 0;
+    width: min(20rem, calc(100vw - 2 * var(--workshop-gutter)));
+  }
+}

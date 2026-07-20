@@ -1,16 +1,16 @@
-import { stubGlobal, unstubAllGlobals } from '@daoyuan/config/testing/environment';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getFortuneData } from './index';
 
 describe('fortune query', () => {
   afterEach(() => {
-    unstubAllGlobals();
+    vi.unstubAllGlobals();
   });
 
   it('loads the generated fortune index through the data boundary', async () => {
-    const fetchMock = jest.fn(async () => {
+    const fetchMock = vi.fn(async () => {
       throw new Error('fortune query must not fetch public data');
     });
-    stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('fetch', fetchMock);
 
     const data = await getFortuneData('v52');
 

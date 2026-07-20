@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -8,7 +9,7 @@ describe('FilterPanel', () => {
   it('names the version select when it participates in a form', () => {
     const { container } = render(
       <form>
-        <VersionControl version="v52" onVersionChange={jest.fn()} />
+        <VersionControl version="v52" onVersionChange={vi.fn()} />
       </form>,
     );
 
@@ -16,33 +17,33 @@ describe('FilterPanel', () => {
   });
 
   it('places the ranked sort switch between portrait default and favorites-only', () => {
-    const onRankedSortEnabledChange = jest.fn();
+    const onRankedSortEnabledChange = vi.fn();
     render(
       <FilterPanel
         query=""
-        onQueryChange={jest.fn()}
+        onQueryChange={vi.fn()}
         genders={new Set(GENDERS)}
-        onGendersChange={jest.fn()}
+        onGendersChange={vi.fn()}
         worlds={new Set(WORLDS)}
-        onWorldsChange={jest.fn()}
+        onWorldsChange={vi.fn()}
         realms={new Set(REALM_TIERS)}
-        onRealmsChange={jest.fn()}
+        onRealmsChange={vi.fn()}
         affiliations={new Set(AFFILIATIONS)}
-        onAffiliationsChange={jest.fn()}
+        onAffiliationsChange={vi.fn()}
         favoritesOnly={false}
-        onFavoritesOnlyChange={jest.fn()}
+        onFavoritesOnlyChange={vi.fn()}
         rankedSortEnabled={false}
         rankingState="ready"
         onRankedSortEnabledChange={onRankedSortEnabledChange}
         defaultPortraitVariant="male"
-        onDefaultPortraitVariantChange={jest.fn()}
+        onDefaultPortraitVariantChange={vi.fn()}
         hasPortraitVariants
         version="v52"
-        onVersionChange={jest.fn()}
+        onVersionChange={vi.fn()}
         totalCount={166}
         resultCount={166}
         activeFilterCount={0}
-        onResetFilters={jest.fn()}
+        onResetFilters={vi.fn()}
       />,
     );
 
@@ -63,33 +64,33 @@ describe('FilterPanel', () => {
 
   it('keeps an unavailable active ranked switch operable for turning off', async () => {
     const user = userEvent.setup();
-    const onRankedSortEnabledChange = jest.fn();
+    const onRankedSortEnabledChange = vi.fn();
     render(
       <FilterPanel
         query=""
-        onQueryChange={jest.fn()}
+        onQueryChange={vi.fn()}
         genders={new Set(GENDERS)}
-        onGendersChange={jest.fn()}
+        onGendersChange={vi.fn()}
         worlds={new Set(WORLDS)}
-        onWorldsChange={jest.fn()}
+        onWorldsChange={vi.fn()}
         realms={new Set(REALM_TIERS)}
-        onRealmsChange={jest.fn()}
+        onRealmsChange={vi.fn()}
         affiliations={new Set(AFFILIATIONS)}
-        onAffiliationsChange={jest.fn()}
+        onAffiliationsChange={vi.fn()}
         favoritesOnly={false}
-        onFavoritesOnlyChange={jest.fn()}
+        onFavoritesOnlyChange={vi.fn()}
         rankedSortEnabled
         rankingState="failed"
         onRankedSortEnabledChange={onRankedSortEnabledChange}
         defaultPortraitVariant="male"
-        onDefaultPortraitVariantChange={jest.fn()}
+        onDefaultPortraitVariantChange={vi.fn()}
         hasPortraitVariants
         version="v52"
-        onVersionChange={jest.fn()}
+        onVersionChange={vi.fn()}
         totalCount={166}
         resultCount={166}
         activeFilterCount={0}
-        onResetFilters={jest.fn()}
+        onResetFilters={vi.fn()}
       />,
     );
 
@@ -106,28 +107,28 @@ describe('FilterPanel', () => {
 
   it('embeds reset at the end of search only when search or filters are active', async () => {
     const user = userEvent.setup();
-    const onResetFilters = jest.fn();
+    const onResetFilters = vi.fn();
     const defaultProps = {
       query: '',
-      onQueryChange: jest.fn(),
+      onQueryChange: vi.fn(),
       genders: new Set(GENDERS),
-      onGendersChange: jest.fn(),
+      onGendersChange: vi.fn(),
       worlds: new Set(WORLDS),
-      onWorldsChange: jest.fn(),
+      onWorldsChange: vi.fn(),
       realms: new Set(REALM_TIERS),
-      onRealmsChange: jest.fn(),
+      onRealmsChange: vi.fn(),
       affiliations: new Set(AFFILIATIONS),
-      onAffiliationsChange: jest.fn(),
+      onAffiliationsChange: vi.fn(),
       favoritesOnly: false,
-      onFavoritesOnlyChange: jest.fn(),
+      onFavoritesOnlyChange: vi.fn(),
       rankedSortEnabled: false,
       rankingState: 'ready',
-      onRankedSortEnabledChange: jest.fn(),
+      onRankedSortEnabledChange: vi.fn(),
       defaultPortraitVariant: 'male',
-      onDefaultPortraitVariantChange: jest.fn(),
+      onDefaultPortraitVariantChange: vi.fn(),
       hasPortraitVariants: true,
       version: 'v52',
-      onVersionChange: jest.fn(),
+      onVersionChange: vi.fn(),
       totalCount: 166,
       resultCount: 166,
       activeFilterCount: 0,

@@ -1,0 +1,137 @@
+import 'server-only';
+
+import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
+import {
+  WorkshopIdentityError,
+} from '@/modules/identity/domain';
+import {
+  WorkshopModerationError,
+  WorkshopModerationProtocolSchemaVersion,
+  workshopModerationErrorCodeSchema,
+  type WorkshopModerationErrorCode,
+} from '@/modules/moderation/domain';
+import {
+  WORKSHOP_API_NO_STORE_HEADERS,
+  workshopApiJsonErrorCodeSchema,
+} from '@/app/workshop/api/_lib/http';
+import { z } from 'zod';
+import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+
+export const WORKSHOP_MODERATION_HTTP_SCHEMA_VERSION =
+  WorkshopModerationProtocolSchemaVersion;
+
+const workshopModerationTransportErrorCodeSchema = z.union([
+  workshopApiJsonErrorCodeSchema,
+  z.enum([
+    'AUTHENTICATION_REQUIRED',
+    'NOT_FOUND',
+    'SERVICE_UNAVAILABLE',
+  ]),
+]);
+
+const workshopModerationPublicHttpErrorCodeSchema = z.union([
+  workshopModerationTransportErrorCodeSchema,
+  z.literal('PACKAGE_STATE_CONFLICT'),
+]);
+
+export const workshopModerationHttpErrorSchemaV1 = createEnvelopeSchema(
+  WORKSHOP_MODERATION_HTTP_SCHEMA_VERSION,
+  z.object({
+    code: workshopModerationPublicHttpErrorCodeSchema,
+    message: z.string().min(1).max(256),
+  }),
+);
+
+export type WorkshopModerationHttpErrorCode = z.infer<
+  typeof workshopModerationTransportErrorCodeSchema
+> | WorkshopModerationErrorCode;
+
+type ErrorMapping = Readonly<{
+  message: string;
+  status: number;
+}>;
+
+const transportErrors = Object.freeze({
+  INVALID_REQUEST: {
+    message: 'The Workshop moderation request is invalid',
+    status: 400,
+  },
+  PAYLOAD_TOO_LARGE: {
+    message: 'The Workshop moderation request is too large',
+    status: 413,
+  },
+  UNSUPPORTED_MEDIA_TYPE: {
+    message: 'The Workshop moderation request media type is not supported',
+    status: 415,
+  },
+  AUTHENTICATION_REQUIRED: {
+    message: 'A verified Discord session is required',
+    status: 401,
+  },
+  NOT_FOUND: {
+    message: 'The requested Workshop package does not exist',
+    status: 404,
+  },
+  SERVICE_UNAVAILABLE: {
+    message: 'The Workshop moderation service is temporarily unavailable',
+    status: 503,
+  },
+} as const satisfies Record<
+  z.infer<typeof workshopModerationTransportErrorCodeSchema>,
+  ErrorMapping
+>);
+
+const moderationErrors = Object.freeze({
+  PACKAGE_NOT_FOUND: transportErrors.NOT_FOUND,
+  PACKAGE_STATE_CONFLICT: {
+    message: 'The Workshop package moderation state has changed',
+    status: 409,
+  },
+  MODERATION_DATA_INTEGRITY_FAILED: transportErrors.SERVICE_UNAVAILABLE,
+} as const satisfies Record<WorkshopModerationErrorCode, ErrorMapping>);
+
+export const WORKSHOP_MODERATION_NO_STORE_HEADERS = WORKSHOP_API_NO_STORE_HEADERS;
+
+export function workshopModerationHttpError(
+  code: WorkshopModerationHttpErrorCode,
+  status?: number,
+): Response {
+  const mapping = (
+    moderationErrors as Readonly<Partial<
+      Record<WorkshopModerationHttpErrorCode, ErrorMapping>
+    >>
+  )[code]
+    ?? transportErrors[code as keyof typeof transportErrors]
+    ?? transportErrors.SERVICE_UNAVAILABLE;
+  const publicCode = code === 'PACKAGE_NOT_FOUND'
+    ? 'NOT_FOUND'
+    : code === 'MODERATION_DATA_INTEGRITY_FAILED'
+      ? 'SERVICE_UNAVAILABLE'
+      : code;
+  return workshopBrowserJsonResponse(workshopModerationHttpErrorSchemaV1, {
+    schemaVersion: WORKSHOP_MODERATION_HTTP_SCHEMA_VERSION,
+    data: {
+      code: publicCode,
+      message: mapping.message,
+    },
+  }, {
+    status: status ?? mapping.status,
+    headers: WORKSHOP_MODERATION_NO_STORE_HEADERS,
+  });
+}
+
+export function mapWorkshopModerationHttpError(error: unknown): Response {
+  if (error instanceof WorkshopModerationError) {
+    const parsed = workshopModerationErrorCodeSchema.safeParse(error.code);
+    if (parsed.success) return workshopModerationHttpError(parsed.data);
+  }
+  if (error instanceof WorkshopIdentityError) {
+    if (error.code === 'AUTHENTICATION_REQUIRED') {
+      return workshopModerationHttpError('AUTHENTICATION_REQUIRED');
+    }
+    if (error.code === 'PROFILE_BANNED' || error.code === 'FORBIDDEN') {
+      return workshopModerationHttpError('NOT_FOUND');
+    }
+  }
+  return workshopModerationHttpError('SERVICE_UNAVAILABLE');
+}

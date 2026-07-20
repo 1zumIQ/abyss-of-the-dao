@@ -1,0 +1,568 @@
+import { describe, expect, it } from 'vitest';
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+
+import {
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
+  WORKSHOP_RELEASE_MAX_IMAGE_COUNT,
+} from '@/modules/assets/domain';
+import {
+  DYMOD_CONTENT_COMPILER_PROFILE_V1,
+  type DymodContentCompilerProfileV1,
+} from '@/modules/dymod/domain';
+import {
+  submissionContentDataSchemaV1,
+  type SubmissionContentDataV1,
+} from '@/modules/validation/domain';
+
+import {
+  compileDymodContent,
+  type CompileDymodContentInput,
+} from './content-compiler';
+
+const publisherId = `pub_v1_${'a'.repeat(32)}`;
+const worldbookEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab1';
+const regexEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab2';
+const characterEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab3';
+const snowAssetId = 'asset_01890d57-02d8-7cc1-98a1-123456789ab1';
+const nightAssetId = 'asset_01890d57-02d8-7cc1-98a1-123456789ab2';
+const unusedAssetId = 'asset_01890d57-02d8-7cc1-98a1-123456789ab3';
+const snowHash = '1'.repeat(64);
+const nightHash = '2'.repeat(64);
+const unusedHash = '3'.repeat(64);
+const decoder = new TextDecoder();
+
+function worldbook(id: number, enabled: boolean) {
+  return {
+    id,
+    keys: ['snow'],
+    secondary_keys: [],
+    comment: 'Snow',
+    content: 'Snow falls.',
+    constant: false,
+    selective: false,
+    insertion_order: 100,
+    enabled,
+    position: 'before_char' as const,
+    use_regex: true as const,
+    extensions: {
+      position: 0,
+      exclude_recursion: false,
+      display_index: id,
+      probability: 100,
+      useProbability: true,
+      depth: 4,
+      selectiveLogic: 0,
+      outlet_name: '',
+      group: '',
+      group_override: false,
+      group_weight: 100,
+      prevent_recursion: false,
+      delay_until_recursion: false,
+      scan_depth: null,
+      match_whole_words: null,
+      use_group_scoring: false,
+      case_sensitive: null,
+      automation_id: '',
+      role: 0,
+      vectorized: false,
+      sticky: null,
+      cooldown: null,
+      delay: null,
+      match_persona_description: false,
+      match_character_description: false,
+      match_character_personality: false,
+      match_character_depth_prompt: false,
+      match_scenario: false,
+      match_creator_notes: false,
+      triggers: [],
+      ignore_budget: false,
+    },
+  };
+}
+
+function frozenSource(hash: string, sequence: number) {
+  return {
+    kind: 'draft_private' as const,
+    environment: 'preview' as const,
+    privateObjectId: `01890d57-02d8-7cc1-98a1-${String(sequence).padStart(12, '0')}`,
+    normalizerVersion: 'sharp-static-webp-v1' as const,
+    blobId: `sha256:${hash}`,
+    sha256: hash,
+    mimeType: 'image/webp' as const,
+    width: 1_024,
+    height: 1_536,
+    byteLength: 512 + sequence,
+  };
+}
+
+function publicBlob(hash: string, sequence: number) {
+  const source = frozenSource(hash, sequence);
+  return {
+    blobId: source.blobId,
+    url: `https://workshop-public.example/packages/01890d57-02d8-7cc1-98a1-123456789abc/releases/1.0.0/assets/${hash}.webp`,
+    sha256: source.sha256,
+    mimeType: source.mimeType,
+    width: source.width,
+    height: source.height,
+    byteLength: source.byteLength,
+  };
+}
+
+function createContent(): SubmissionContentDataV1 {
+  return submissionContentDataSchemaV1.parse({
+    package: {
+      type: 'mod',
+      id: `mod:${publisherId}.snow`,
+      name: `${publisherId}.snow`,
+      version: '1.0.0',
+      displayName: 'Snow Pack',
+      publisherId,
+    },
+    summary: 'A snow package',
+    dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
+    conflicts: {},
+    entries: {
+      [regexEntryId]: {
+        type: 'regex',
+        content: {
+          id: '123e4567-e89b-42d3-a456-426614174000',
+          scriptName: 'Snow Regex',
+          disabled: true,
+          runOnEdit: false,
+          findRegex: 'snow',
+          trimStrings: [],
+          replaceString: 'snow',
+          placement: [1, 2],
+          substituteRegex: 0,
+          minDepth: null,
+          maxDepth: null,
+          markdownOnly: false,
+          promptOnly: false,
+        },
+      },
+      [characterEntryId]: {
+        type: 'character',
+        content: {
+          displayName: 'Snow Character',
+          worldbook: worldbook(2, false),
+          portrait: snowAssetId,
+          portraitVariants: [{
+            id: 'variant_01890d57-02d8-7cc1-98a1-123456789ab1',
+            label: 'Night',
+            image: nightAssetId,
+          }],
+        },
+      },
+      [worldbookEntryId]: {
+        type: 'worldbook',
+        content: worldbook(1, true),
+      },
+    },
+    ordering: {
+      worldbookOrder: [worldbookEntryId, characterEntryId],
+      regexOrder: [regexEntryId],
+      styleOrder: ['assets/theme.css'],
+    },
+    readme: [
+      '[Documentation](https://example.com/docs?q=snow)',
+      '',
+      '![Snow][portrait]',
+      '',
+      '[portrait]: ./assets/snow.webp "Portrait"',
+    ].join('\n'),
+    styles: {
+      'assets/theme.css': '.snow { background: image-set(url("./night.webp") 1x); }',
+    },
+    assets: {
+      [snowAssetId]: {
+        label: 'Snow',
+        path: 'assets/snow.webp',
+        blobId: `sha256:${snowHash}`,
+        source: frozenSource(snowHash, 1),
+      },
+      [nightAssetId]: {
+        label: 'Night snow',
+        path: 'assets/night.webp',
+        blobId: `sha256:${nightHash}`,
+        source: frozenSource(nightHash, 2),
+      },
+    },
+  });
+}
+
+function createInput(content = createContent()): CompileDymodContentInput {
+  return {
+    submissionContent: content,
+    verifiedPublicBlobs: [publicBlob(nightHash, 2), publicBlob(snowHash, 1)],
+  };
+}
+
+function createImageHeavyInput(
+  imageCount: number,
+  byteLength: number,
+): CompileDymodContentInput {
+  if (imageCount < 2) throw new Error('Image-heavy fixture requires two Character images');
+  const content = createContent();
+  const character = content.entries[characterEntryId];
+  if (character?.type !== 'character') throw new Error('Expected Character fixture');
+  const assets: SubmissionContentDataV1['assets'] = {};
+  const verifiedPublicBlobs: CompileDymodContentInput['verifiedPublicBlobs'] = [];
+  const assetIds: string[] = [];
+  const cssReferences: string[] = [];
+
+  for (let index = 1; index <= imageCount; index += 1) {
+    const suffix = String(index).padStart(12, '0');
+    const assetId = `asset_01890d57-02d8-7cc1-98a1-${suffix}`;
+    const hash = index.toString(16).padStart(64, '0');
+    const source = { ...frozenSource(hash, index), byteLength };
+    assetIds.push(assetId);
+    assets[assetId] = {
+      label: `Image ${index}`,
+      path: `assets/image_${index}.webp`,
+      blobId: source.blobId,
+      source,
+    };
+    verifiedPublicBlobs.push({
+      ...publicBlob(hash, index),
+      byteLength,
+    });
+    cssReferences.push(`.image_${index}{background:url("./image_${index}.webp")}`);
+  }
+
+  return {
+    submissionContent: {
+      ...content,
+      entries: {
+        ...content.entries,
+        [characterEntryId]: {
+          ...character,
+          content: {
+            ...character.content,
+            portrait: assetIds[0]!,
+            portraitVariants: [{
+              ...character.content.portraitVariants[0]!,
+              image: assetIds[1]!,
+            }],
+          },
+        },
+      },
+      readme: null,
+      styles: { 'assets/theme.css': cssReferences.join('\n') },
+      assets,
+    },
+    verifiedPublicBlobs,
+  };
+}
+
+function fileSource(
+  result: ReturnType<typeof compileDymodContent>,
+  path: string,
+): string {
+  const file = result.files.find((candidate) => candidate.path === path);
+  if (!file) throw new Error(`Missing test file ${path}`);
+  return decoder.decode(file.bytes);
+}
+
+describe('dymod content compiler', () => {
+  it('projects immutable submission content into deterministic canonical files and payload data', () => {
+    const input = createInput();
+    const before = structuredClone(input);
+
+    const first = compileDymodContent(input);
+    const second = compileDymodContent(input, {
+      profile: DYMOD_CONTENT_COMPILER_PROFILE_V1,
+    });
+
+    expect(first).toEqual(second);
+    expect(input).toEqual(before);
+    expect(first.files.map(({ path }) => path)).toEqual([
+      'README.md',
+      'assets/theme.css',
+      `characters/${characterEntryId}.json`,
+      `regex/${regexEntryId}.json`,
+      `worldbooks/${worldbookEntryId}.json`,
+    ]);
+    expect(fileSource(first, `worldbooks/${worldbookEntryId}.json`)).toBe(
+      requireCanonicalJson(createContent().entries[worldbookEntryId]?.content),
+    );
+
+    const readme = fileSource(first, 'README.md');
+    expect(readme).toContain('https://example.com/docs?q=snow');
+    expect(readme).toContain(publicBlob(snowHash, 1).url);
+    expect(readme).not.toContain('./assets/snow.webp');
+    expect(readme).not.toContain('\r');
+    const css = fileSource(first, 'assets/theme.css');
+    expect(css).toContain(publicBlob(nightHash, 2).url);
+    expect(css).not.toContain('./night.webp');
+
+    expect(first.manifestPayloadSource).toMatchObject({
+      package: { id: `mod:${publisherId}.snow`, version: '1.0.0' },
+      entries: {
+        [worldbookEntryId]: { defaultEnabled: true },
+        [characterEntryId]: { defaultEnabled: false },
+        [regexEntryId]: { defaultEnabled: false },
+      },
+      assets: {
+        [snowAssetId]: {
+          label: 'Snow',
+          path: 'assets/snow.webp',
+          blobId: `sha256:${snowHash}`,
+        },
+      },
+    });
+    expect(first.manifestPayloadSource.blobs.map(({ blobId }) => blobId)).toEqual([
+      `sha256:${snowHash}`,
+      `sha256:${nightHash}`,
+    ]);
+    expect(first.manifestPayloadSource).not.toHaveProperty('files');
+    expect(first.manifestPayloadSource).not.toHaveProperty('summary');
+    expect(first.manifestPayloadSource.assets[snowAssetId]).not.toHaveProperty('source');
+
+    const firstByte = second.files[0]?.bytes[0];
+    if (first.files[0]?.bytes[0] !== undefined) first.files[0].bytes[0] ^= 0xff;
+    expect(second.files[0]?.bytes[0]).toBe(firstByte);
+  });
+
+  it('fails closed instead of dispatching an unknown frozen compiler profile', () => {
+    const unsupportedProfile = {
+      ...DYMOD_CONTENT_COMPILER_PROFILE_V1,
+      schemaVersion: 2,
+    } as unknown as DymodContentCompilerProfileV1;
+
+    expect(() => compileDymodContent(createInput(), {
+      profile: unsupportedProfile,
+    })).toThrow(expect.objectContaining({
+      code: 'CONTENT_COMPILER_PROFILE_UNSUPPORTED',
+    }));
+  });
+
+  it.each([
+    {
+      name: 'README raw HTML',
+      code: 'README_RAW_HTML_FORBIDDEN',
+      mutate(content: SubmissionContentDataV1) {
+        return { ...content, readme: '<img src="./assets/snow.webp">' };
+      },
+    },
+    {
+      name: 'external Markdown images',
+      code: 'RESOURCE_REFERENCE_INVALID',
+      mutate(content: SubmissionContentDataV1) {
+        return { ...content, readme: '![Snow](https://evil.example/snow.webp)' };
+      },
+    },
+    {
+      name: 'unsafe Markdown links',
+      code: 'RESOURCE_REFERENCE_INVALID',
+      mutate(content: SubmissionContentDataV1) {
+        return { ...content, readme: '[Snow](javascript:alert(1))' };
+      },
+    },
+    {
+      name: 'CSS imports',
+      code: 'CSS_IMPORT_FORBIDDEN',
+      mutate(content: SubmissionContentDataV1) {
+        return {
+          ...content,
+          styles: { 'assets/theme.css': '@import "https://evil.example/theme.css";' },
+        };
+      },
+    },
+    {
+      name: 'external CSS resources',
+      code: 'RESOURCE_REFERENCE_INVALID',
+      mutate(content: SubmissionContentDataV1) {
+        return {
+          ...content,
+          styles: {
+            'assets/theme.css': '.snow { background: url(https://evil.example/snow.webp); }',
+          },
+        };
+      },
+    },
+    {
+      name: 'external CSS resources in at-rule parameters',
+      code: 'RESOURCE_REFERENCE_INVALID',
+      mutate(content: SubmissionContentDataV1) {
+        return {
+          ...content,
+          styles: {
+            'assets/theme.css': [
+              '@supports (background: url(https://evil.example/snow.webp)) {',
+              '  .snow { color: white; }',
+              '}',
+            ].join('\n'),
+          },
+        };
+      },
+    },
+    {
+      name: 'dangling relative references',
+      code: 'RESOURCE_REFERENCE_INVALID',
+      mutate(content: SubmissionContentDataV1) {
+        return { ...content, readme: '![Missing](./assets/missing.webp)' };
+      },
+    },
+    {
+      name: 'dynamic CSS destinations',
+      code: 'RESOURCE_REFERENCE_INVALID',
+      mutate(content: SubmissionContentDataV1) {
+        return {
+          ...content,
+          styles: { 'assets/theme.css': '.snow { background: var(--snow); }' },
+        };
+      },
+    },
+  ])('rejects $name without producing partial output', ({ code, mutate }) => {
+    expect(() => compileDymodContent(createInput(mutate(createContent())))).toThrow(
+      expect.objectContaining({ code }),
+    );
+  });
+
+  it('requires exact entry/style order and exact asset-to-public-Blob metadata closure', () => {
+    const content = createContent();
+    expect(() => compileDymodContent(createInput({
+      ...content,
+      ordering: { ...content.ordering, worldbookOrder: [worldbookEntryId] },
+    }))).toThrow(expect.objectContaining({ code: 'ORDERING_INVALID' }));
+
+    const duplicatePath = {
+      ...content,
+      assets: {
+        ...content.assets,
+        [nightAssetId]: { ...content.assets[nightAssetId]!, path: 'assets/snow.webp' },
+      },
+    };
+    expect(() => compileDymodContent(createInput(duplicatePath))).toThrow(
+      expect.objectContaining({ code: 'ASSET_CLOSURE_INVALID' }),
+    );
+
+    const wrongMetadata = createInput();
+    wrongMetadata.verifiedPublicBlobs[0] = {
+      ...wrongMetadata.verifiedPublicBlobs[0]!,
+      width: 2_048,
+    };
+    expect(() => compileDymodContent(wrongMetadata)).toThrow(
+      expect.objectContaining({ code: 'ASSET_CLOSURE_INVALID' }),
+    );
+
+    const extraBlob = createInput();
+    extraBlob.verifiedPublicBlobs.push(publicBlob(unusedHash, 3));
+    expect(() => compileDymodContent(extraBlob)).toThrow(
+      expect.objectContaining({ code: 'PUBLIC_BLOB_CLOSURE_INVALID' }),
+    );
+  });
+
+  it('rejects unknown or unused Character assets even when their identifiers are well-formed', () => {
+    const content = createContent();
+    const character = content.entries[characterEntryId];
+    if (character?.type !== 'character') throw new Error('Expected Character fixture');
+    expect(() => compileDymodContent(createInput({
+      ...content,
+      entries: {
+        ...content.entries,
+        [characterEntryId]: {
+          ...character,
+          content: { ...character.content, portrait: unusedAssetId },
+        },
+      },
+    }))).toThrow(expect.objectContaining({ code: 'ASSET_CLOSURE_INVALID' }));
+
+    const source = frozenSource(unusedHash, 3);
+    expect(() => compileDymodContent({
+      submissionContent: {
+        ...content,
+        assets: {
+          ...content.assets,
+          [unusedAssetId]: {
+            label: 'Unused',
+            path: 'assets/unused.webp',
+            blobId: source.blobId,
+            source,
+          },
+        },
+      },
+      verifiedPublicBlobs: [
+        publicBlob(nightHash, 2),
+        publicBlob(snowHash, 1),
+        publicBlob(unusedHash, 3),
+      ],
+    })).toThrow(expect.objectContaining({ code: 'ASSET_CLOSURE_INVALID' }));
+  });
+
+  it('enforces the shared deterministic archive build profile before ZIP assembly', () => {
+    const content = createContent();
+    expect(() => compileDymodContent(createInput({
+      ...content,
+      styles: { 'assets/theme.css': '.snow{color:white}\n'.repeat(30_000) },
+    }))).toThrow(expect.objectContaining({ code: 'CONTENT_LIMIT_EXCEEDED' }));
+  });
+
+  it.each([
+    ['width', { width: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE + 1 }],
+    ['height', { height: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE + 1 }],
+    ['byte length', { byteLength: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES + 1 }],
+  ])('rejects public image %s above the normalized image policy', (_label, metadata) => {
+    const input = createInput();
+    input.verifiedPublicBlobs[0] = {
+      ...input.verifiedPublicBlobs[0]!,
+      ...metadata,
+    };
+
+    expect(() => compileDymodContent(input)).toThrow(
+      expect.objectContaining({ code: 'CONTENT_LIMIT_EXCEEDED' }),
+    );
+  });
+
+  it('rechecks release image count and distinct byte quotas before payload output', () => {
+    expect(() => compileDymodContent(createImageHeavyInput(
+      WORKSHOP_RELEASE_MAX_IMAGE_COUNT + 1,
+      1,
+    ))).toThrow(expect.objectContaining({ code: 'CONTENT_LIMIT_EXCEEDED' }));
+
+    expect(() => compileDymodContent(createImageHeavyInput(
+      13,
+      WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+    ))).toThrow(expect.objectContaining({ code: 'CONTENT_LIMIT_EXCEEDED' }));
+  });
+
+  it('sorts archive paths by UTF-8 bytes instead of locale collation', () => {
+    const content = createContent();
+    const result = compileDymodContent(createInput({
+      ...content,
+      ordering: {
+        ...content.ordering,
+        styleOrder: ['assets/a_b.css', 'assets/a-b.css'],
+      },
+      styles: {
+        'assets/a_b.css': '.underscore { color: white; }',
+        'assets/a-b.css': '.hyphen { color: white; }',
+      },
+    }));
+
+    expect(result.files
+      .map(({ path }) => path)
+      .filter((path) => path.endsWith('.css'))).toEqual([
+      'assets/a-b.css',
+      'assets/a_b.css',
+    ]);
+  });
+
+  it('rejects additive input fields and non-HTTPS public metadata through Zod', () => {
+    const input = createInput() as CompileDymodContentInput & { future?: boolean };
+    input.future = true;
+    expect(() => compileDymodContent(input)).toThrow(
+      expect.objectContaining({ code: 'INPUT_INVALID' }),
+    );
+
+    const insecure = createInput();
+    insecure.verifiedPublicBlobs[0] = {
+      ...insecure.verifiedPublicBlobs[0]!,
+      url: 'http://workshop-public.example/image.webp',
+    };
+    expect(() => compileDymodContent(insecure)).toThrow(
+      expect.objectContaining({ code: 'INPUT_INVALID' }),
+    );
+  });
+});
