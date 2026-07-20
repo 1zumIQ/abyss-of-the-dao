@@ -1,8 +1,8 @@
-import { workshopConfigurationHttpHandlers } from '../_lib/runtime-handlers';
+import { workshopConfigurationWriteRetired } from '../_lib/retirement';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export function POST(request: Request): Promise<Response> {
-  return workshopConfigurationHttpHandlers.bootstrap(request);
+export function POST(_request: Request): Response {
+  return workshopConfigurationWriteRetired();
 }

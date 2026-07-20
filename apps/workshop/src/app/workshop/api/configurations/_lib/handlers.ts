@@ -2,34 +2,17 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import {
-  hasNoQueryParameters,
   hasNoRequestBody,
+  hasNoQueryParameters,
 } from '@/app/workshop/api/_lib/http';
 import {
-  applyConfigurationUpgradeCommandEnvelopeSchemaV1,
-  createConfigurationCommandEnvelopeSchemaV1,
-  deleteConfigurationCommandEnvelopeSchemaV1,
-  patchConfigurationCommandEnvelopeSchemaV1,
-  planConfigurationUpgradeCommandEnvelopeSchemaV1,
-  workshopConfigurationBootstrapResponseEnvelopeSchemaV1,
-  workshopConfigurationDeletionResponseEnvelopeSchemaV1,
   workshopConfigurationDetailResponseEnvelopeSchemaV1,
   workshopConfigurationIdSchema,
   workshopConfigurationListResponseEnvelopeSchemaV1,
   workshopConfigurationListQueryCodec,
   workshopConfigurationListQueryDataSchemaV1,
   WorkshopConfigurationProtocolSchemaVersion,
-  workshopConfigurationUpgradePlanResponseEnvelopeSchemaV1,
-  type ApplyConfigurationUpgradeCommandV1,
-  type ConfigurationUpgradePlanResultV1,
-  type CreateConfigurationCommandV1,
-  type DeleteConfigurationCommandV1,
-  type PatchConfigurationCommandV1,
-  type PlanConfigurationUpgradeCommandV1,
-  type WorkshopConfigurationBootstrapV1,
-  type WorkshopConfigurationDeletionResultV1,
   type WorkshopConfigurationListDataV1,
   type WorkshopConfigurationListQueryV1,
   type WorkshopConfigurationReadModelV1,
@@ -38,9 +21,7 @@ import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 
 import {
   mapWorkshopConfigurationHttpError,
-  parseWorkshopConfigurationJson,
   WORKSHOP_CONFIGURATION_NO_STORE_HEADERS,
-  WORKSHOP_CONFIGURATION_PATCH_JSON_MAX_BYTES,
   workshopConfigurationHttpError,
 } from './http';
 
@@ -60,36 +41,6 @@ export type WorkshopConfigurationHttpRequestService = Readonly<{
   get: (
     request: Request,
     configurationId: string,
-    environment?: WorkshopEnvironment,
-  ) => Promise<WorkshopConfigurationReadModelV1>;
-  bootstrap: (
-    request: Request,
-    command: CreateConfigurationCommandV1,
-    environment?: WorkshopEnvironment,
-  ) => Promise<WorkshopConfigurationBootstrapV1>;
-  create: (
-    request: Request,
-    command: CreateConfigurationCommandV1,
-    environment?: WorkshopEnvironment,
-  ) => Promise<WorkshopConfigurationReadModelV1>;
-  patch: (
-    request: Request,
-    command: PatchConfigurationCommandV1,
-    environment?: WorkshopEnvironment,
-  ) => Promise<WorkshopConfigurationReadModelV1>;
-  delete: (
-    request: Request,
-    command: DeleteConfigurationCommandV1,
-    environment?: WorkshopEnvironment,
-  ) => Promise<WorkshopConfigurationDeletionResultV1>;
-  planUpgrade: (
-    request: Request,
-    command: PlanConfigurationUpgradeCommandV1,
-    environment?: WorkshopEnvironment,
-  ) => Promise<ConfigurationUpgradePlanResultV1>;
-  applyUpgrade: (
-    request: Request,
-    command: ApplyConfigurationUpgradeCommandV1,
     environment?: WorkshopEnvironment,
   ) => Promise<WorkshopConfigurationReadModelV1>;
 }>;
@@ -117,14 +68,6 @@ export function createWorkshopConfigurationHttpHandlers(
     return dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true'
       ? null
       : workshopConfigurationHttpError('NOT_FOUND');
-  }
-
-  function mutationDenied(request: Request): Response | null {
-    const guard = evaluateWorkshopBrowserMutation(request, dependencies.environment);
-    if (guard.ok) return null;
-    return workshopConfigurationHttpError(
-      guard.reason === 'CONFIGURATION_INVALID' ? 'SERVICE_UNAVAILABLE' : 'FORBIDDEN',
-    );
   }
 
   function invalidRead(request: Request): Response | null {
@@ -199,221 +142,8 @@ export function createWorkshopConfigurationHttpHandlers(
     }
   }
 
-  async function create(request: Request): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const denied = mutationDenied(request);
-    if (denied) return denied;
-    if (!hasNoQueryParameters(request)) {
-      return workshopConfigurationHttpError('INVALID_REQUEST');
-    }
-    const body = await parseWorkshopConfigurationJson(
-      request,
-      createConfigurationCommandEnvelopeSchemaV1,
-    );
-    if (!body.ok) return workshopConfigurationHttpError(body.code, { status: body.status });
-    try {
-      const value = await dependencies.getRequestService().create(
-        request,
-        body.value,
-        dependencies.environment,
-      );
-      return workshopBrowserJsonResponse(workshopConfigurationDetailResponseEnvelopeSchemaV1, {
-        schemaVersion: WorkshopConfigurationProtocolSchemaVersion,
-        data: value,
-      }, {
-        status: 201,
-        headers: {
-          ...WORKSHOP_CONFIGURATION_NO_STORE_HEADERS,
-          Location: `/workshop/api/configurations/${value.configuration.configurationId}`,
-        },
-      });
-    } catch (error) {
-      return mapWorkshopConfigurationHttpError(error);
-    }
-  }
-
-  async function bootstrap(request: Request): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const denied = mutationDenied(request);
-    if (denied) return denied;
-    if (!hasNoQueryParameters(request)) {
-      return workshopConfigurationHttpError('INVALID_REQUEST');
-    }
-    const body = await parseWorkshopConfigurationJson(
-      request,
-      createConfigurationCommandEnvelopeSchemaV1,
-    );
-    if (!body.ok) return workshopConfigurationHttpError(body.code, { status: body.status });
-    try {
-      const value = await dependencies.getRequestService().bootstrap(
-        request,
-        body.value,
-        dependencies.environment,
-      );
-      return workshopBrowserJsonResponse(workshopConfigurationBootstrapResponseEnvelopeSchemaV1, {
-        schemaVersion: WorkshopConfigurationProtocolSchemaVersion,
-        data: value,
-      }, { headers: WORKSHOP_CONFIGURATION_NO_STORE_HEADERS });
-    } catch (error) {
-      return mapWorkshopConfigurationHttpError(error);
-    }
-  }
-
-  async function patch(
-    request: Request,
-    params: Promise<DynamicParameters>,
-  ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const denied = mutationDenied(request);
-    if (denied) return denied;
-    const parameters = await readParameters(params);
-    if (!parameters) return workshopConfigurationHttpError('NOT_FOUND');
-    if (!hasNoQueryParameters(request)) {
-      return workshopConfigurationHttpError('INVALID_REQUEST');
-    }
-    const body = await parseWorkshopConfigurationJson(
-      request,
-      patchConfigurationCommandEnvelopeSchemaV1,
-      { maxBytes: WORKSHOP_CONFIGURATION_PATCH_JSON_MAX_BYTES },
-    );
-    if (!body.ok) return workshopConfigurationHttpError(body.code, { status: body.status });
-    if (body.value.data.configurationId !== parameters.configurationId) {
-      return workshopConfigurationHttpError('INVALID_REQUEST');
-    }
-    try {
-      const value = await dependencies.getRequestService().patch(
-        request,
-        body.value,
-        dependencies.environment,
-      );
-      return workshopBrowserJsonResponse(workshopConfigurationDetailResponseEnvelopeSchemaV1, {
-        schemaVersion: WorkshopConfigurationProtocolSchemaVersion,
-        data: value,
-      }, { headers: WORKSHOP_CONFIGURATION_NO_STORE_HEADERS });
-    } catch (error) {
-      return mapWorkshopConfigurationHttpError(error);
-    }
-  }
-
-  async function deleteConfiguration(
-    request: Request,
-    params: Promise<DynamicParameters>,
-  ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const denied = mutationDenied(request);
-    if (denied) return denied;
-    const parameters = await readParameters(params);
-    if (!parameters) return workshopConfigurationHttpError('NOT_FOUND');
-    if (!hasNoQueryParameters(request)) {
-      return workshopConfigurationHttpError('INVALID_REQUEST');
-    }
-    const body = await parseWorkshopConfigurationJson(
-      request,
-      deleteConfigurationCommandEnvelopeSchemaV1,
-    );
-    if (!body.ok) return workshopConfigurationHttpError(body.code, { status: body.status });
-    if (body.value.data.configurationId !== parameters.configurationId) {
-      return workshopConfigurationHttpError('INVALID_REQUEST');
-    }
-    try {
-      const value = await dependencies.getRequestService().delete(
-        request,
-        body.value,
-        dependencies.environment,
-      );
-      return workshopBrowserJsonResponse(workshopConfigurationDeletionResponseEnvelopeSchemaV1, {
-        schemaVersion: WorkshopConfigurationProtocolSchemaVersion,
-        data: value,
-      }, { headers: WORKSHOP_CONFIGURATION_NO_STORE_HEADERS });
-    } catch (error) {
-      return mapWorkshopConfigurationHttpError(error);
-    }
-  }
-
-  async function planUpgrade(
-    request: Request,
-    params: Promise<DynamicParameters>,
-  ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const denied = mutationDenied(request);
-    if (denied) return denied;
-    const parameters = await readParameters(params);
-    if (!parameters) return workshopConfigurationHttpError('NOT_FOUND');
-    if (!hasNoQueryParameters(request)) {
-      return workshopConfigurationHttpError('INVALID_REQUEST');
-    }
-    const body = await parseWorkshopConfigurationJson(
-      request,
-      planConfigurationUpgradeCommandEnvelopeSchemaV1,
-    );
-    if (!body.ok) return workshopConfigurationHttpError(body.code, { status: body.status });
-    if (body.value.data.configurationId !== parameters.configurationId) {
-      return workshopConfigurationHttpError('INVALID_REQUEST');
-    }
-    try {
-      const value = await dependencies.getRequestService().planUpgrade(
-        request,
-        body.value,
-        dependencies.environment,
-      );
-      return workshopBrowserJsonResponse(workshopConfigurationUpgradePlanResponseEnvelopeSchemaV1, {
-        schemaVersion: WorkshopConfigurationProtocolSchemaVersion,
-        data: value,
-      }, { headers: WORKSHOP_CONFIGURATION_NO_STORE_HEADERS });
-    } catch (error) {
-      return mapWorkshopConfigurationHttpError(error);
-    }
-  }
-
-  async function applyUpgrade(
-    request: Request,
-    params: Promise<DynamicParameters>,
-  ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const denied = mutationDenied(request);
-    if (denied) return denied;
-    const parameters = await readParameters(params);
-    if (!parameters) return workshopConfigurationHttpError('NOT_FOUND');
-    if (!hasNoQueryParameters(request)) {
-      return workshopConfigurationHttpError('INVALID_REQUEST');
-    }
-    const body = await parseWorkshopConfigurationJson(
-      request,
-      applyConfigurationUpgradeCommandEnvelopeSchemaV1,
-    );
-    if (!body.ok) return workshopConfigurationHttpError(body.code, { status: body.status });
-    if (body.value.data.configurationId !== parameters.configurationId) {
-      return workshopConfigurationHttpError('INVALID_REQUEST');
-    }
-    try {
-      const value = await dependencies.getRequestService().applyUpgrade(
-        request,
-        body.value,
-        dependencies.environment,
-      );
-      return workshopBrowserJsonResponse(workshopConfigurationDetailResponseEnvelopeSchemaV1, {
-        schemaVersion: WorkshopConfigurationProtocolSchemaVersion,
-        data: value,
-      }, { headers: WORKSHOP_CONFIGURATION_NO_STORE_HEADERS });
-    } catch (error) {
-      return mapWorkshopConfigurationHttpError(error);
-    }
-  }
-
   return Object.freeze({
     list,
     get,
-    create,
-    bootstrap,
-    patch,
-    delete: deleteConfiguration,
-    planUpgrade,
-    applyUpgrade,
   });
 }
