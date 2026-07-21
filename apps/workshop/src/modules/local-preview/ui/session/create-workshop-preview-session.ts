@@ -2,7 +2,6 @@
 
 import {
   createWorkshopRegistrySnapshotClient,
-  getWorkshopRegistryBuildTrustRoot,
   type WorkshopRegistrySnapshotAcceptance,
   type WorkshopRegistrySnapshotClient,
   type WorkshopRegistrySnapshotHandle,
@@ -15,28 +14,26 @@ import {
 } from '@/modules/local-preview/client';
 
 const WORKSHOP_REGISTRY_CURRENT_PATHNAME =
-  'workshop-static/registry/v1/current.json';
+  '/workshop-static/registry/v1/current.json';
 
 export function resolveWorkshopRegistryCurrentUrl(
-  contentBaseUrl: string,
+  publicSiteOrigin: string,
 ): string {
-  const currentUrl = new URL(
-    WORKSHOP_REGISTRY_CURRENT_PATHNAME,
-    contentBaseUrl,
-  );
-  const expected = `${contentBaseUrl}${WORKSHOP_REGISTRY_CURRENT_PATHNAME}`;
+  let origin: URL;
+  try {
+    origin = new URL(publicSiteOrigin);
+  } catch {
+    throw new TypeError('Workshop Registry current URL is invalid');
+  }
   if (
-    currentUrl.protocol !== 'https:'
-    || currentUrl.username !== ''
-    || currentUrl.password !== ''
-    || currentUrl.pathname !== `/${WORKSHOP_REGISTRY_CURRENT_PATHNAME}`
-    || currentUrl.search !== ''
-    || currentUrl.hash !== ''
-    || currentUrl.toString() !== expected
+    (origin.protocol !== 'https:' && origin.protocol !== 'http:')
+    || origin.origin !== publicSiteOrigin
+    || origin.username !== ''
+    || origin.password !== ''
   ) {
     throw new TypeError('Workshop Registry current URL is invalid');
   }
-  return expected;
+  return new URL(WORKSHOP_REGISTRY_CURRENT_PATHNAME, origin).toString();
 }
 
 type WorkshopPreviewRegistrySnapshotClientPort = Readonly<{
@@ -53,11 +50,11 @@ type WorkshopPreviewRegistrySnapshotClientFactory =
   () => WorkshopPreviewRegistrySnapshotClientPort;
 
 function createDefaultSnapshotClient(): WorkshopRegistrySnapshotClient {
-  const trustRoot = getWorkshopRegistryBuildTrustRoot();
   return createWorkshopRegistrySnapshotClient({
-    currentUrl: resolveWorkshopRegistryCurrentUrl(
-      trustRoot.contentBaseUrl,
-    ),
+    // The mutable pointer is deliberately served by the same-origin private
+    // Route Handler. Only immutable Index/ReleaseDocument locators use the
+    // descriptor's authenticated public contentBaseUrl.
+    currentUrl: resolveWorkshopRegistryCurrentUrl(globalThis.location.origin),
   });
 }
 

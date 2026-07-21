@@ -224,16 +224,19 @@ describe('Workshop preview React session boundary', () => {
     expect(document.body).not.toHaveTextContent(privateDetail);
   });
 
-  it('derives the strict stable pointer from the build content base only', () => {
-    expect(resolveWorkshopRegistryCurrentUrl('https://content.example/')).toBe(
-      'https://content.example/workshop-static/registry/v1/current.json',
+  it('derives the private pointer from one canonical same-origin root', () => {
+    expect(resolveWorkshopRegistryCurrentUrl('https://workshop.example')).toBe(
+      'https://workshop.example/workshop-static/registry/v1/current.json',
     );
     expect(() => resolveWorkshopRegistryCurrentUrl(
-      'https://content.example/nested/',
+      'https://workshop.example/nested',
     )).toThrow('Workshop Registry current URL is invalid');
-    expect(() => resolveWorkshopRegistryCurrentUrl(
-      'http://content.example/',
-    )).toThrow('Workshop Registry current URL is invalid');
+    expect(resolveWorkshopRegistryCurrentUrl('http://127.0.0.1:3001')).toBe(
+      'http://127.0.0.1:3001/workshop-static/registry/v1/current.json',
+    );
+    expect(resolveWorkshopRegistryCurrentUrl('https://workshop.example')).not.toContain(
+      '/workshop/workshop-static/',
+    );
   });
 
   it.each([
