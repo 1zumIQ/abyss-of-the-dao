@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  boundedReleaseRelationsSchemaV1,
+  projectBoundedReleaseRelations,
+} from './bounded-release-relations';
+
+describe('bounded release relations', () => {
+  it('uses one deterministic combined limit across dependencies and conflicts', () => {
+    const dependencies: Record<string, string> = {};
+    const conflicts: Record<string, string> = {};
+    Array.from({ length: 60 }, (_, index) => {
+      const targetId = `dlc:daoyuan.relation_${String(index).padStart(2, '0')}`;
+      (index % 2 === 0 ? dependencies : conflicts)[targetId] = '^1.0.0';
+    });
+
+    const projection = projectBoundedReleaseRelations(dependencies, conflicts);
+
+    expect(projection).toMatchObject({ totalCount: 60, truncated: true });
+    expect(projection.dependencies).toHaveLength(25);
+    expect(projection.conflicts).toHaveLength(25);
+    expect([
+      ...projection.dependencies,
+      ...projection.conflicts,
+    ].map(({ targetId }) => targetId).sort()).toEqual(
+      Array.from({ length: 50 }, (_, index) => (
+        `dlc:daoyuan.relation_${String(index).padStart(2, '0')}`
+      )),
+    );
+  });
+
+  it('rejects a target that is both required and conflicting', () => {
+    const targetId = 'dlc:daoyuan.duplicate';
+    expect(() => projectBoundedReleaseRelations(
+      { [targetId]: '^1.0.0' },
+      { [targetId]: '^1.0.0' },
+    )).toThrow();
+    expect(() => boundedReleaseRelationsSchemaV1.parse({
+      dependencies: [{ targetId, range: '^1.0.0' }],
+      conflicts: [{ targetId, range: '^1.0.0' }],
+      totalCount: 2,
+      truncated: false,
+    })).toThrow();
+  });
+});
