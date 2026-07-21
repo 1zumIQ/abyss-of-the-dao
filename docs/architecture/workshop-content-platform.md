@@ -1143,4 +1143,4 @@ RegistrySnapshot descriptor、Registry Index 与 ReleaseDocument 是三个独立
 
 ## 17. 确认状态
 
-平台领域、`.dymod`、CardComponent、MOD/DLC 创作器与本地配置预览架构均已确认，没有当前文档检查点前的产品边界阻塞项。创作器的详细事实源是 [`workshop-authoring-editor.md`](./workshop-authoring-editor.md)，本地快照、RegistrySnapshot/Index/ReleaseDocument、Worker、本地求解和统一差异视图的详细事实源是 [`workshop-local-configuration-preview.md`](./workshop-local-configuration-preview.md)。精确签名、缓存、availability 与资源预算已经在该规格锁定；实现仍须先完成成熟 browser-compatible 求解库审计。文档确认不表示功能已经实现，也不授权部署、发布或删除旧配置数据。
+平台领域、`.dymod`、CardComponent、MOD/DLC 创作器与本地配置预览架构均已确认。创作器的详细事实源是 [`workshop-authoring-editor.md`](./workshop-authoring-editor.md)，本地快照、RegistrySnapshot/Index/ReleaseDocument、Worker、本地求解和统一差异视图的详细事实源是 [`workshop-local-configuration-preview.md`](./workshop-local-configuration-preview.md)。浏览器本地快照、物化 Registry、ReleaseDocument、统一预览、旧配置运行时退出和发布治理已经实施；候选版本搜索仍停在 [`2026-07-20-workshop-local-resolver-backend-checkpoint.md`](../decisions/2026-07-20-workshop-local-resolver-backend-checkpoint.md)，在某一路线被 Accepted ADR 明确接受前保持 `resolution-incomplete`。该检查点是当前唯一的 V1 产品边界阻塞项；文档与代码进度均不授权部署、发布或删除旧配置数据。
