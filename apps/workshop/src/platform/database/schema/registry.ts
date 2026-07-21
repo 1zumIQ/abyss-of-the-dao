@@ -57,6 +57,21 @@ export const workshopRegistryGenerationSequence = pgSequence(
 );
 
 /**
+ * Durable FIFO order allocated only after a producer owns the Registry writer
+ * lock. Transaction timestamps cannot provide this ordering because `now()` is
+ * fixed when a PostgreSQL transaction starts, before it may wait on that lock.
+ */
+export const workshopRegistryQueueOrdinalSequence = pgSequence(
+  'workshop_registry_queue_ordinal_seq',
+  {
+    startWith: '1',
+    minValue: '1',
+    increment: '1',
+    cycle: false,
+  },
+);
+
+/**
  * Published history is immutable. Database delete guards admit only a package-
  * locked, pre-publication `release_published` cleanup after its snapshot and
  * ReleaseDocument rows have already been removed in strict FK order.
@@ -85,6 +100,9 @@ export const workshopRegistryPublicationRequests = pgTable(
     }),
     sourceEnvelope: jsonb('source_envelope').notNull().$type<unknown>(),
     sourceHash: text('source_hash').notNull(),
+    queueOrdinal: bigint('queue_ordinal', { mode: 'bigint' })
+      .notNull()
+      .default(sql`nextval('workshop_registry_queue_ordinal_seq')`),
     status: workshopRegistryRequestStatus('status').notNull().default('pending'),
     allocatedGeneration: bigint('allocated_generation', { mode: 'bigint' }),
     attemptCount: integer('attempt_count').notNull().default(0),
@@ -192,6 +210,10 @@ export const workshopRegistryPublicationRequests = pgTable(
       sql`${table.allocatedGeneration} is null or ${table.allocatedGeneration} > 0`,
     ),
     check(
+      'workshop_registry_requests_queue_ordinal',
+      sql`${table.queueOrdinal} > 0`,
+    ),
+    check(
       'workshop_registry_requests_attempt_count',
       sql`${table.attemptCount} >= 0`,
     ),
@@ -238,6 +260,8 @@ export const workshopRegistryPublicationRequests = pgTable(
     ),
     unique('workshop_registry_requests_environment_idempotency_unique')
       .on(table.environment, table.idempotencyKey),
+    unique('workshop_registry_requests_queue_ordinal_unique')
+      .on(table.queueOrdinal),
     foreignKey({
       name: 'workshop_registry_requests_planned_release_fk',
       columns: [table.releasePublicationId, table.plannedReleaseId],
@@ -258,7 +282,7 @@ export const workshopRegistryPublicationRequests = pgTable(
       .on(table.trustDomain)
       .where(sql`${table.status} = 'running'`),
     index('workshop_registry_requests_claim_idx')
-      .on(table.environment, table.status, table.createdAt),
+      .on(table.environment, table.status, table.queueOrdinal),
     index('workshop_registry_requests_package_idx')
       .on(table.packageRecordId, table.createdAt),
   ],

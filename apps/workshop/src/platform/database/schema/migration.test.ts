@@ -30,6 +30,13 @@ const registryPersistenceMigrationSql = readFileSync(
   ),
   'utf8',
 );
+const registryQueueOrdinalMigrationSql = readFileSync(
+  resolve(
+    migrationDirectory,
+    '20260721020007_workshop_registry_queue_ordinal.sql',
+  ),
+  'utf8',
+);
 
 describe('Workshop database migration', () => {
   it('keeps a timestamped forward-only migration history', () => {
@@ -189,6 +196,27 @@ describe('Workshop database migration', () => {
     );
     expect(registryPersistenceMigrationSql).not.toMatch(
       /workshop_registry_(?:publication_requests|snapshots|heads)"\."(?:allocated_)?generation" between 0 and 9007199254740991/u,
+    );
+    expect(registryQueueOrdinalMigrationSql).toContain(
+      'CREATE SEQUENCE "public"."workshop_registry_queue_ordinal_seq"',
+    );
+    expect(registryQueueOrdinalMigrationSql).toContain(
+      'row_number() OVER (ORDER BY "created_at", "request_id")',
+    );
+    expect(registryQueueOrdinalMigrationSql).toContain(
+      'DISABLE TRIGGER "workshop_registry_publication_requests_write_guard"',
+    );
+    expect(registryQueueOrdinalMigrationSql).toContain(
+      'ENABLE TRIGGER "workshop_registry_publication_requests_write_guard"',
+    );
+    expect(registryQueueOrdinalMigrationSql).toContain(
+      'ALTER COLUMN "queue_ordinal" SET NOT NULL',
+    );
+    expect(registryQueueOrdinalMigrationSql).toContain(
+      'workshop_registry_requests_queue_ordinal_unique',
+    );
+    expect(registryQueueOrdinalMigrationSql).toContain(
+      'USING btree ("environment","status","queue_ordinal")',
     );
   });
 

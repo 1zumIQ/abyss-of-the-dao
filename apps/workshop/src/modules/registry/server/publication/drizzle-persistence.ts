@@ -52,6 +52,8 @@ import {
   type ClaimRegistryPublicationRequestResult,
   type FinalizeRegistryPostCasInput,
   type FinalizeRegistryPostCasResult,
+  type LockNonterminalRegistryReleaseRequestInput,
+  type LockNonterminalRegistryReleaseRequestResult,
   type PlanRegistryIndexSnapshotInput,
   type PlanRegistryIndexSnapshotResult,
   type PrepareRegistryPublicationRequestInput,
@@ -114,18 +116,35 @@ const prepareInputSchema = z.strictObject({
   releaseDocumentObjectId: uuidV7Schema.nullish(),
 });
 
-const claimInputSchema = z.strictObject({
+const claimInputBaseShape = {
   environment: environmentSchema,
   trustDomain: registryTrustDomainSchema,
   claimedBy: claimedBySchema,
   claimToken: claimTokenSchema,
   leaseSeconds: leaseSecondsSchema,
-  expectedRequestId: requestIdSchema.optional(),
-});
+} as const;
+
+const claimInputSchema = z.discriminatedUnion('claimScope', [
+  z.strictObject({
+    ...claimInputBaseShape,
+    claimScope: z.literal('release'),
+    expectedRequestId: requestIdSchema,
+  }),
+  z.strictObject({
+    ...claimInputBaseShape,
+    claimScope: z.literal('metadata'),
+  }),
+]);
 
 const idempotencyReadInputSchema = z.strictObject({
   environment: environmentSchema,
   idempotencyKey: idempotencyKeySchema,
+});
+
+const nonterminalReleaseReadInputSchema = z.strictObject({
+  environment: environmentSchema,
+  trustDomain: registryTrustDomainSchema,
+  releasePublicationId: uuidV7Schema,
 });
 
 const fenceSchema = z.strictObject({
@@ -413,6 +432,7 @@ function decodeRequestRow(row: RequestRow): RegistryPublicationRequestRead {
       sourceEnvelope: source.envelope,
       source: source.source,
       sourceHash: source.hash,
+      queueOrdinal: registryGenerationSchema.parse(row.queueOrdinal.toString()),
       status: row.status,
       allocatedGeneration: generation,
       attemptCount: safeNonnegativeIntegerSchema.parse(row.attemptCount),
@@ -809,6 +829,30 @@ function asClaimedRequest(
   });
 }
 
+function asNonterminalReleaseRequest(
+  request: RegistryPublicationRequestRead,
+): Extract<LockNonterminalRegistryReleaseRequestResult, { status: 'found' }>['request'] {
+  if (
+    request.kind !== 'release_published'
+    || request.source.kind !== 'release_published'
+    || (request.status !== 'pending' && request.status !== 'running')
+    || request.releasePublicationId === null
+    || request.plannedReleaseId === null
+  ) {
+    throw persistenceError(
+      'data_integrity',
+      'Nonterminal Registry release request has incomplete lineage',
+    );
+  }
+  return Object.freeze({
+    ...request,
+    kind: request.kind,
+    status: request.status,
+    releasePublicationId: request.releasePublicationId,
+    plannedReleaseId: request.plannedReleaseId,
+  });
+}
+
 function sourceLineage(
   source: RegistrySnapshotPublicationSourceDataV1,
   packageRecordIdInput: string | null | undefined,
@@ -1121,6 +1165,45 @@ async function readExactPreparedRequest(
   });
 }
 
+async function lockNonterminalReleaseRequest(
+  transaction: WorkshopDatabaseTransaction,
+  inputValue: LockNonterminalRegistryReleaseRequestInput,
+): Promise<LockNonterminalRegistryReleaseRequestResult> {
+  const input = parseInput(nonterminalReleaseReadInputSchema, inputValue);
+  ensureExactEnvironment(input.environment, input.trustDomain);
+  await acquireWriterLock(transaction, input.trustDomain);
+
+  const rows = await transaction.select()
+    .from(workshopRegistryPublicationRequests)
+    .where(and(
+      eq(workshopRegistryPublicationRequests.environment, input.environment),
+      eq(workshopRegistryPublicationRequests.trustDomain, input.trustDomain),
+      eq(workshopRegistryPublicationRequests.kind, 'release_published'),
+      eq(
+        workshopRegistryPublicationRequests.releasePublicationId,
+        input.releasePublicationId,
+      ),
+      inArray(workshopRegistryPublicationRequests.status, ['pending', 'running']),
+    ))
+    .orderBy(
+      asc(workshopRegistryPublicationRequests.queueOrdinal),
+      asc(workshopRegistryPublicationRequests.requestId),
+    )
+    .limit(2)
+    .for('update');
+  if (rows.length === 0) return Object.freeze({ status: 'none' });
+  if (rows.length > 1) {
+    return Object.freeze({
+      status: 'reconciliation_required',
+      requestIds: Object.freeze(rows.map(({ requestId }) => requestId)),
+    });
+  }
+  return Object.freeze({
+    status: 'found',
+    request: asNonterminalReleaseRequest(decodeRequestRow(rows[0]!)),
+  });
+}
+
 async function prepareRequest(
   transaction: WorkshopDatabaseTransaction,
   inputValue: PrepareRegistryPublicationRequestInput,
@@ -1155,6 +1238,11 @@ async function prepareRequest(
     lineage.packageRecordId,
     input.relatedPackageRecords,
   );
+
+  // Producers enter through their owning package/profile locks first, then
+  // serialize the durable enqueue with the same Registry writer lock used by
+  // claims. A claim therefore cannot overtake an earlier uncommitted request.
+  await acquireWriterLock(transaction, input.trustDomain);
 
   const lockedReplay = await readExactPreparedRequest(
     transaction,
@@ -1211,6 +1299,10 @@ async function prepareRequest(
       sourceChangedAt: new Date(input.sourceChangedAt),
       sourceEnvelope: normalized.envelope,
       sourceHash: normalized.hash,
+      // This INSERT executes only after acquireWriterLock above, so the
+      // sequence value is the linearized queue order rather than transaction
+      // start time.
+      queueOrdinal: sql`nextval('workshop_registry_queue_ordinal_seq')`,
     })
     .onConflictDoNothing()
     .returning({ requestId: workshopRegistryPublicationRequests.requestId });
@@ -1313,14 +1405,48 @@ async function claimNextRequest(
     }).from(workshopRegistryPublicationRequests).where(
       eq(workshopRegistryPublicationRequests.requestId, running.requestId),
     ).limit(1);
-    const sameExpectedRequest = input.expectedRequestId === undefined
+    const sameExpectedRequest = input.claimScope === 'metadata'
       || input.expectedRequestId === running.requestId;
     const sameClaim = running.claimToken === input.claimToken
       && running.claimedBy === input.claimedBy;
-    if (!sameExpectedRequest) {
+    const releaseWorkflowOwnsHead = input.claimScope === 'metadata'
+      && running.kind === 'release_published';
+    if (
+      input.claimScope === 'release'
+      && !sameExpectedRequest
+      && running.kind === 'release_published'
+    ) {
+      const expectedRow = await readRequestRow(
+        transaction,
+        input.expectedRequestId,
+        true,
+      );
+      if (
+        expectedRow !== null
+        && expectedRow.kind === 'release_published'
+        && (
+          expectedRow.status === 'pending'
+          || expectedRow.status === 'running'
+        )
+        && expectedRow.releasePublicationId !== null
+        && expectedRow.releasePublicationId === running.releasePublicationId
+      ) {
+        return Object.freeze({
+          status: 'reconciliation_required',
+          requestId: running.requestId,
+          expectedRequestId: input.expectedRequestId,
+          kind: 'release_published',
+          requestStatus: 'running',
+          leaseExpiresAt: running.leaseExpiresAt!.toISOString(),
+        });
+      }
+    }
+    if (!sameExpectedRequest || releaseWorkflowOwnsHead) {
       return Object.freeze({
         status: 'busy',
         requestId: running.requestId,
+        kind: running.kind,
+        requestStatus: 'running',
         leaseExpiresAt: running.leaseExpiresAt!.toISOString(),
       });
     }
@@ -1354,6 +1480,8 @@ async function claimNextRequest(
       return Object.freeze({
         status: 'busy',
         requestId: running.requestId,
+        kind: running.kind,
+        requestStatus: 'running',
         leaseExpiresAt: running.leaseExpiresAt!.toISOString(),
       });
     }
@@ -1385,6 +1513,9 @@ async function claimNextRequest(
     });
   }
 
+  // Failed and succeeded requests are terminal queue history. A retry is a
+  // new durable request with its own idempotency key; terminal history must
+  // never become a poison pill that starves a later incarnation or mutation.
   const [pending] = await transaction.select()
     .from(workshopRegistryPublicationRequests)
     .where(and(
@@ -1393,19 +1524,57 @@ async function claimNextRequest(
       eq(workshopRegistryPublicationRequests.status, 'pending'),
     ))
     .orderBy(
-      asc(workshopRegistryPublicationRequests.createdAt),
+      asc(workshopRegistryPublicationRequests.queueOrdinal),
       asc(workshopRegistryPublicationRequests.requestId),
     )
     .limit(1)
     .for('update');
   if (pending === undefined) return Object.freeze({ status: 'empty' });
   if (
-    input.expectedRequestId !== undefined
+    input.claimScope === 'release'
     && input.expectedRequestId !== pending.requestId
+    && pending.kind === 'release_published'
+  ) {
+    const expectedRow = await readRequestRow(
+      transaction,
+      input.expectedRequestId,
+      true,
+    );
+    if (
+      expectedRow !== null
+      && expectedRow.kind === 'release_published'
+      && (
+        expectedRow.status === 'pending'
+        || expectedRow.status === 'running'
+      )
+      && expectedRow.releasePublicationId !== null
+      && expectedRow.releasePublicationId === pending.releasePublicationId
+    ) {
+      return Object.freeze({
+        status: 'reconciliation_required',
+        requestId: pending.requestId,
+        expectedRequestId: input.expectedRequestId,
+        kind: 'release_published',
+        requestStatus: 'pending',
+        leaseExpiresAt: null,
+      });
+    }
+  }
+  if (
+    (
+      input.claimScope === 'release'
+      && input.expectedRequestId !== pending.requestId
+    )
+    || (
+      input.claimScope === 'metadata'
+      && pending.kind === 'release_published'
+    )
   ) {
     return Object.freeze({
       status: 'busy',
       requestId: pending.requestId,
+      kind: pending.kind,
+      requestStatus: 'pending',
       leaseExpiresAt: null,
     });
   }
@@ -2564,6 +2733,9 @@ async function hasPublishedReleases(
 export function createDrizzleRegistryPublicationPersistence():
 RegistryPublicationPersistence<WorkshopDatabaseTransaction> {
   const persistence: RegistryPublicationPersistence<WorkshopDatabaseTransaction> = {
+    lockNonterminalReleaseRequest: (transaction, input) => protect(
+      () => lockNonterminalReleaseRequest(transaction, input),
+    ),
     prepareRequest: (transaction, input) => protect(
       () => prepareRequest(transaction, input),
     ),

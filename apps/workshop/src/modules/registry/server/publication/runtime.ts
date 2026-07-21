@@ -26,10 +26,14 @@ import {
 
 import { loadPublishedWorkshopRegistryCardCatalog } from '../card-catalog';
 import { createDrizzleRegistryPublicationPersistence } from './drizzle-persistence';
-import { createWorkshopRegistryPublicationService } from './service';
+import {
+  createWorkshopRegistryPublicationService,
+  type WorkshopRegistryMetadataQueueDrainer,
+} from './service';
 
 export type WorkshopRegistryPublicationRuntime = Readonly<{
   stepService: WorkshopRegistryPublicationWorkflowStepService;
+  metadataQueueDrainer: WorkshopRegistryMetadataQueueDrainer;
 }>;
 
 export function createWorkshopRegistryPublicationRuntime(
@@ -53,7 +57,7 @@ export function createWorkshopRegistryPublicationRuntime(
 
   assertWorkshopPublicationSigningKeyIsolation(signing.signingKeys, environment);
 
-  const stepService = createWorkshopRegistryPublicationService<
+  const service = createWorkshopRegistryPublicationService<
     WorkshopDatabaseTransaction
   >({
     registryPersistence: createDrizzleRegistryPublicationPersistence(),
@@ -72,7 +76,10 @@ export function createWorkshopRegistryPublicationRuntime(
     ).map(({ manifest }) => manifest),
   });
 
-  return Object.freeze({ stepService });
+  return Object.freeze({
+    stepService: service,
+    metadataQueueDrainer: service,
+  });
 }
 
 let runtime: WorkshopRegistryPublicationRuntime | undefined;
@@ -87,4 +94,9 @@ WorkshopRegistryPublicationRuntime {
 export function getWorkshopRegistryPublicationWorkflowStepService():
 WorkshopRegistryPublicationWorkflowStepService {
   return getWorkshopRegistryPublicationRuntime().stepService;
+}
+
+export function getWorkshopRegistryMetadataQueueDrainer():
+WorkshopRegistryMetadataQueueDrainer {
+  return getWorkshopRegistryPublicationRuntime().metadataQueueDrainer;
 }

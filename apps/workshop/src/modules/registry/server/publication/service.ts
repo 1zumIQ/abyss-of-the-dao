@@ -64,6 +64,7 @@ import {
   composeRegistryBootstrapBaseV1,
   composeRegistryIndexPublicationV1,
   type RegistryIndexCompositionBaseV1,
+  type RegistryIndexPublicationCompositionV1,
 } from './index-composer';
 import {
   RegistryImmutableObjectPublicationError,
@@ -74,10 +75,13 @@ import {
   RegistryPublicationPersistenceError,
   registryPublicationFailureCodec,
   type RegistryPostCasReconciliationState,
+  type PlanRegistryIndexSnapshotResult,
   type RegistryPublicationFence,
   type RegistryPublicationHeadRead,
   type RegistryPublicationPersistence,
+  type RegistryPublicationRequestKind,
   type RegistryPublicationRequestRead,
+  type RegistryReleasePackageProjectionRead,
   type RegistryPublicationSnapshotRead,
 } from './persistence';
 import {
@@ -90,6 +94,52 @@ const REGISTRY_CLAIM_LEASE_SECONDS = 10 * 60;
 const REGISTRY_CURRENT_CACHE_MAX_AGE_SECONDS = 60;
 
 export type RegistryPublicationCardManifestLoader = () => Promise<readonly unknown[]>;
+
+export type RegistryMetadataPublicationRequestKind = Exclude<
+  RegistryPublicationRequestKind,
+  'release_published'
+>;
+
+export type RegistryMetadataQueueDrainResult =
+  | Readonly<{ status: 'empty' }>
+  | Readonly<{
+      status: 'blocked';
+      requestId: string;
+      kind: RegistryPublicationRequestKind;
+      reason: 'release_workflow' | 'active_writer';
+      leaseExpiresAt: string | null;
+    }>
+  | Readonly<{
+      status: 'succeeded';
+      requestId: string;
+      kind: RegistryMetadataPublicationRequestKind;
+      generation: string;
+      changed: boolean;
+      recovery: 'committed' | 'recovered';
+    }>
+  | Readonly<{
+      status: 'failed' | 'reconciliation_required';
+      requestId: string;
+      kind: RegistryMetadataPublicationRequestKind;
+      failure: Readonly<{
+        code: string;
+        phase: 'prepare' | 'compose' | 'publish_objects' | 'sign' | 'switch_pointer' | 'reconcile';
+        retryable: boolean;
+      }>;
+    }>;
+
+/**
+ * The owner-aligned consumer for public Registry metadata mutations. Release
+ * requests remain owned by their Workflow because its core and Registry
+ * ledgers must finalize in one transaction.
+ */
+export interface WorkshopRegistryMetadataQueueDrainer {
+  drainNextMetadataRequest(): Promise<RegistryMetadataQueueDrainResult>;
+}
+
+export type WorkshopRegistryPublicationService =
+  & WorkshopRegistryPublicationWorkflowStepService
+  & WorkshopRegistryMetadataQueueDrainer;
 
 export type CreateWorkshopRegistryPublicationServiceOptions<Transaction> = Readonly<{
   registryPersistence: RegistryPublicationPersistence<Transaction>;
@@ -221,6 +271,33 @@ type ReleasePublicationProjection = Readonly<{
   >;
 }>;
 
+type LockedReleasePublicationProjectionFacts = Readonly<{
+  finalization: PublicationFinalizationRead;
+  defaultPublishedAt: string;
+  packageProjection: RegistryReleasePackageProjectionRead;
+  document: ReleaseDocumentWireV1;
+  verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV1>;
+}>;
+
+type ClaimedRegistryRequest = Readonly<{
+  fence: RegistryPublicationFence;
+  request: RegistryPublicationRequestRead & Readonly<{
+    status: 'running';
+    allocatedGeneration: string;
+    claimToken: string;
+    claimedBy: string;
+    leaseExpiresAt: string;
+  }>;
+}>;
+
+type RegistryExecutionPhase =
+  | 'prepare'
+  | 'compose'
+  | 'publish_objects'
+  | 'sign'
+  | 'switch_pointer'
+  | 'reconcile';
+
 function countReleaseDocumentEntries(
   document: ReleaseDocumentWireV1,
 ) {
@@ -248,7 +325,7 @@ function releaseRequestIdempotencyKey(
 
 function registryFailureEnvelope(
   failure: PublicationFailureV1,
-  phase: 'prepare' | 'compose' | 'publish_objects' | 'sign' | 'switch_pointer' | 'reconcile',
+  phase: RegistryExecutionPhase,
 ) {
   return registryPublicationFailureCodec.encode({
     code: failure.code,
@@ -259,7 +336,7 @@ function registryFailureEnvelope(
 
 export function createWorkshopRegistryPublicationService<Transaction>(
   options: CreateWorkshopRegistryPublicationServiceOptions<Transaction>,
-): WorkshopRegistryPublicationWorkflowStepService {
+): WorkshopRegistryPublicationService {
   const {
     registryPersistence,
     publicationPersistence,
@@ -563,11 +640,10 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     return (await readVerifiedCurrentIndex(durable.head, durable.snapshot)).pointer;
   }
 
-  async function projectReleasePublicationInTransaction(
+  async function lockReleasePublicationProjectionFacts(
     transaction: Transaction,
     fenceInput: unknown,
-    frozenPublishedAt?: string,
-  ): Promise<ReleasePublicationProjection> {
+  ): Promise<LockedReleasePublicationProjectionFacts> {
     const fence = publicationExecutionFenceSchemaV1.parse(fenceInput);
     const finalization = unwrapPublicationResult(
       await publicationPersistence.readFinalization(transaction, fence),
@@ -607,6 +683,26 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
       decode: decodeReleaseDocumentWire,
     });
+    return Object.freeze({
+      finalization,
+      defaultPublishedAt: lock.publishedAt,
+      packageProjection,
+      document,
+      verifiedDocument,
+    });
+  }
+
+  function composeReleasePublicationProjection(
+    facts: LockedReleasePublicationProjectionFacts,
+    frozenPublishedAt = facts.defaultPublishedAt,
+  ): ReleasePublicationProjection {
+    const {
+      finalization,
+      packageProjection,
+      document,
+      verifiedDocument,
+    } = facts;
+    const lineage = finalization.build.data.buildPlan.data.sourceLineage;
     const releaseDocumentPathname = buildRegistryReleaseDocumentBlobPathname({
       packageRecordId: lineage.packageRecordId,
       version: lineage.version,
@@ -622,7 +718,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
         availability: 'available',
         displayName: document.package.displayName,
         summary: document.summary,
-        publishedAt: frozenPublishedAt ?? lock.publishedAt,
+        publishedAt: frozenPublishedAt,
         counts: countReleaseDocumentEntries(document),
         dependencies: document.dependencies,
         conflicts: document.conflicts,
@@ -648,6 +744,18 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     });
   }
 
+  async function projectReleasePublicationInTransaction(
+    transaction: Transaction,
+    fenceInput: unknown,
+    frozenPublishedAt?: string,
+  ): Promise<ReleasePublicationProjection> {
+    const facts = await lockReleasePublicationProjectionFacts(
+      transaction,
+      fenceInput,
+    );
+    return composeReleasePublicationProjection(facts, frozenPublishedAt);
+  }
+
   async function projectReleasePublication(
     fenceInput: unknown,
     frozenPublishedAt?: string,
@@ -662,20 +770,29 @@ export function createWorkshopRegistryPublicationService<Transaction>(
   async function claimRequest(
     registryRequestId: string,
     attemptId: string,
-  ): Promise<Readonly<{
-    fence: RegistryPublicationFence;
-    request: RegistryPublicationRequestRead;
-  }>> {
+  ): Promise<ClaimedRegistryRequest> {
     const claimed = await runTransaction((transaction) => (
       registryPersistence.claimNextRequest(transaction, {
         environment: blobPlatform.environment,
         trustDomain: signingKeys.trustDomain,
         claimedBy: publicationClaimedBy(attemptId),
-        claimToken: registryRequestId,
+        // The execution attempt, not the durable request, owns the fence. A
+        // later Workflow retry must receive a different token so the expired
+        // executor cannot keep mutating Registry ledgers after takeover.
+        claimToken: attemptId,
         leaseSeconds: REGISTRY_CLAIM_LEASE_SECONDS,
+        claimScope: 'release',
         expectedRequestId: registryRequestId,
       })
     ));
+    if (claimed.status === 'reconciliation_required') {
+      throw serviceError(
+        'REGISTRY_RELEASE_REQUEST_RECONCILIATION_REQUIRED',
+        'finalization',
+        true,
+        'Registry release request history requires reconciliation',
+      );
+    }
     if (claimed.status !== 'claimed') {
       throw serviceError(
         'REGISTRY_PUBLICATION_QUEUE_BUSY',
@@ -693,15 +810,67 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     });
   }
 
+  async function claimNextMetadataRequest(): Promise<
+    | ClaimedRegistryRequest
+    | Extract<RegistryMetadataQueueDrainResult, { status: 'empty' | 'blocked' }>
+  > {
+    const claimToken = generateId();
+    const claimed = await runTransaction((transaction) => (
+      registryPersistence.claimNextRequest(transaction, {
+        environment: blobPlatform.environment,
+        trustDomain: signingKeys.trustDomain,
+        claimedBy: 'registry-metadata-drainer',
+        claimToken,
+        leaseSeconds: REGISTRY_CLAIM_LEASE_SECONDS,
+        claimScope: 'metadata',
+      })
+    ));
+    if (claimed.status === 'empty') return Object.freeze({ status: 'empty' });
+    if (claimed.status === 'reconciliation_required') {
+      throw serviceError(
+        'REGISTRY_METADATA_CLAIM_INVALID',
+        'source_integrity',
+        false,
+        'The metadata drainer received a release reconciliation handoff',
+      );
+    }
+    if (claimed.status === 'busy') {
+      return Object.freeze({
+        status: 'blocked',
+        requestId: claimed.requestId,
+        kind: claimed.kind,
+        reason: claimed.kind === 'release_published'
+          ? 'release_workflow'
+          : 'active_writer',
+        leaseExpiresAt: claimed.leaseExpiresAt,
+      });
+    }
+    if (claimed.claim.request.kind === 'release_published') {
+      throw serviceError(
+        'REGISTRY_METADATA_CLAIM_INVALID',
+        'source_integrity',
+        false,
+        'The metadata drainer claimed a release-owned request',
+      );
+    }
+    return Object.freeze({
+      fence: Object.freeze({
+        requestId: claimed.claim.request.requestId,
+        claimToken: claimed.claim.request.claimToken,
+      }),
+      request: claimed.claim.request,
+    });
+  }
+
   async function renewRegistryClaim(
     fence: RegistryPublicationFence,
-    attemptId: string,
+    claimedBy: string,
   ): Promise<void> {
     await runTransaction((transaction) => registryPersistence.renewClaim(
       transaction,
       {
         ...fence,
-        claimedBy: publicationClaimedBy(attemptId),
+        claimedBy,
         leaseSeconds: REGISTRY_CLAIM_LEASE_SECONDS,
       },
     ));
@@ -782,6 +951,125 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       });
       await registryPersistence.recordObjectVerified(transaction, { fence, objectId });
     });
+  }
+
+  function planMatchesCompositionBase(
+    plan: PlanRegistryIndexSnapshotResult,
+    expectedPointer: CurrentPointerObservation | null,
+  ): boolean {
+    return expectedPointer === null
+      ? plan.head === null
+        && plan.snapshot.previousSnapshotId === null
+        && plan.snapshot.expectedCurrentEtag === null
+        && plan.snapshot.expectedHeadRevision === null
+      : plan.head !== null
+        && plan.head.currentEtag === expectedPointer.etag
+        && plan.head.generation === expectedPointer.descriptor.generation
+        && plan.head.indexPathname === expectedPointer.descriptor.indexPath
+        && plan.head.indexSha256 === expectedPointer.descriptor.indexSha256
+        && plan.head.descriptorHash === expectedPointer.descriptorHash
+        && plan.snapshot.previousSnapshotId === plan.head.snapshotId
+        && plan.snapshot.expectedCurrentEtag === plan.head.currentEtag
+        && plan.snapshot.expectedHeadRevision === plan.head.revision;
+  }
+
+  async function planAndSealRegistrySnapshot(input: Readonly<{
+    claimed: ClaimedRegistryRequest;
+    compositionBase: Awaited<ReturnType<typeof loadCompositionBase>>;
+    composition: RegistryIndexPublicationCompositionV1;
+    beforeIndexPublication?: (
+      plan: PlanRegistryIndexSnapshotResult,
+    ) => Promise<void>;
+    onPhase?: (phase: RegistryExecutionPhase) => void;
+  }>): Promise<RegistryPublicationSnapshotRead> {
+    const {
+      claimed,
+      compositionBase,
+      composition,
+      beforeIndexPublication,
+      onPhase,
+    } = input;
+    const plan = await runTransaction((transaction) => (
+      registryPersistence.planIndexSnapshot(transaction, {
+        fence: claimed.fence,
+        indexObjectId: generateId(),
+        snapshotId: generateId(),
+        indexSha256: composition.verifiedIndex.identity.sha256,
+        indexByteLength: composition.verifiedIndex.identity.byteLength,
+      })
+    ));
+    if (!planMatchesCompositionBase(plan, compositionBase.expectedPointer)) {
+      throw serviceError(
+        'REGISTRY_CURRENT_POINTER_UNCERTAIN',
+        'finalization',
+        true,
+        'Registry current pointer state requires reconciliation',
+      );
+    }
+
+    onPhase?.('publish_objects');
+    await beforeIndexPublication?.(plan);
+
+    // Renewal already verified these exact bytes while loading the durable
+    // current head. Reuse the content-addressed object and only mint a fresh
+    // generation/descriptor; no Blob rewrite is needed.
+    if (
+      composition.kind !== 'snapshot_renewal'
+      || plan.indexObject.status !== 'verified'
+    ) {
+      await renewRegistryClaim(claimed.fence, claimed.request.claimedBy);
+      const publishedIndex = await publishRegistryIndexObjectV1({
+        store: blobPlatform.publicStore,
+        pathname: plan.indexObject.pathname as ServerOwnedBlobPathname,
+        verifiedIndex: composition.verifiedIndex,
+      });
+      await recordPublishedObject(
+        claimed.fence,
+        plan.indexObject.objectId,
+        publishedIndex.destination,
+      );
+    }
+
+    onPhase?.('sign');
+    await renewRegistryClaim(claimed.fence, claimed.request.claimedBy);
+    let descriptor: RegistrySnapshotDescriptorWireV1;
+    const currentPlan = await runTransaction((transaction) => (
+      registryPersistence.readSnapshot(transaction, plan.snapshot.snapshotId)
+    ));
+    if (currentPlan?.descriptor !== null && currentPlan?.descriptor !== undefined) {
+      descriptor = currentPlan.descriptor;
+    } else {
+      let selectedKey: DymodSigningKey;
+      try {
+        selectedKey = signingKeys.getActiveSigningKey();
+        descriptor = createEd25519RegistrySnapshotDescriptorSignerV1(selectedKey).sign({
+          trustDomain: signingKeys.trustDomain,
+          generation: plan.snapshot.generation,
+          createdAtEpochMilliseconds: Date.parse(now()),
+          contentBaseUrl,
+          indexIdentity: {
+            sha256: composition.verifiedIndex.identity.sha256,
+            byteLength: composition.verifiedIndex.identity.byteLength,
+          },
+        }).descriptor;
+      } catch (error) {
+        throw serviceError(
+          'REGISTRY_SIGNING_CONFIGURATION_INVALID',
+          'configuration',
+          false,
+          'Registry signing configuration is invalid',
+          { cause: error },
+        );
+      }
+    }
+    return runTransaction((transaction) => registryPersistence.recordSnapshotReady(
+      transaction,
+      {
+        fence: claimed.fence,
+        snapshotId: plan.snapshot.snapshotId,
+        descriptorEnvelope: descriptor,
+      },
+    ));
   }
 
   async function readSwitchState(
@@ -889,11 +1177,15 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     return publicationWorkflowPublishRegistryResultSchema.parse({ ...result, recovery });
   }
 
-  async function switchPointerAndFinalize(
-    publicationFence: ReturnType<typeof publicationExecutionFenceSchemaV1.parse>,
+  async function switchPointerAndFinalize<Result>(
     registryFence: RegistryPublicationFence,
-    attemptId: string,
-  ): Promise<PublicationWorkflowPublishRegistryResult> {
+    claimedBy: string,
+    finalize: (
+      snapshotId: string,
+      currentEtag: string,
+      recovery: 'committed' | 'recovered',
+    ) => Promise<Result>,
+  ): Promise<Result> {
     const state = await readSwitchState(registryFence);
     const descriptor = state.snapshot.descriptor;
     if (descriptor === null || state.snapshot.status !== 'ready') {
@@ -910,9 +1202,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     );
     let observed = await readCurrentPointer();
     if (pointerMatchesDescriptor(observed, descriptor)) {
-      return finalizeAfterCas(
-        publicationFence,
-        registryFence,
+      return finalize(
         state.snapshot.snapshotId,
         observed!.etag,
         'recovered',
@@ -927,7 +1217,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       );
     }
 
-    await renewRegistryClaim(registryFence, attemptId);
+    await renewRegistryClaim(registryFence, claimedBy);
     let writeStatus: 'created' | 'swapped' | 'conflict';
     try {
       const write = state.snapshot.previousSnapshotId === null
@@ -948,9 +1238,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     } catch (error) {
       observed = await readCurrentPointer();
       if (pointerMatchesDescriptor(observed, descriptor)) {
-        return finalizeAfterCas(
-          publicationFence,
-          registryFence,
+        return finalize(
           state.snapshot.snapshotId,
           observed!.etag,
           'recovered',
@@ -967,9 +1255,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     }
     observed = await readCurrentPointer();
     if (pointerMatchesDescriptor(observed, descriptor)) {
-      return finalizeAfterCas(
-        publicationFence,
-        registryFence,
+      return finalize(
         state.snapshot.snapshotId,
         observed!.etag,
         writeStatus === 'conflict' ? 'recovered' : 'committed',
@@ -1069,10 +1355,50 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       return Object.freeze({ registryRequestId: replay.requestId });
     }
     const prepared = await runTransaction(async (transaction) => {
-      const projection = await projectReleasePublicationInTransaction(
+      const facts = await lockReleasePublicationProjectionFacts(
         transaction,
         fence,
       );
+      const nonterminal = await registryPersistence.lockNonterminalReleaseRequest(
+        transaction,
+        {
+          environment: blobPlatform.environment,
+          trustDomain: signingKeys.trustDomain,
+          releasePublicationId: fence.releasePublicationId,
+        },
+      );
+      if (nonterminal.status === 'reconciliation_required') {
+        throw serviceError(
+          'REGISTRY_RELEASE_REQUEST_RECONCILIATION_REQUIRED',
+          'finalization',
+          true,
+          'Registry release request history requires reconciliation',
+        );
+      }
+      if (nonterminal.status === 'found') {
+        requireReleaseRequestLineage(nonterminal.request, fence);
+        const projection = composeReleasePublicationProjection(
+          facts,
+          nonterminal.request.source.release.publishedAt,
+        );
+        if (!exactCanonical(
+          nonterminal.request.sourceEnvelope,
+          projection.sourceEnvelope,
+        )) {
+          throw serviceError(
+            'REGISTRY_RELEASE_REQUEST_RECONCILIATION_REQUIRED',
+            'source_integrity',
+            false,
+            'The nonterminal Registry release request has different frozen facts',
+          );
+        }
+        return Object.freeze({
+          changed: false,
+          request: nonterminal.request,
+          releaseDocumentObject: null,
+        });
+      }
+      const projection = composeReleasePublicationProjection(facts);
       return registryPersistence.prepareRequest(transaction, {
         requestId: generateId(),
         environment: blobPlatform.environment,
@@ -1120,9 +1446,15 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     ));
     if (existingSnapshot?.status === 'ready') {
       return switchPointerAndFinalize(
-        publicationFence,
         claimed.fence,
-        publicationFence.attemptId,
+        claimed.request.claimedBy,
+        (snapshotId, currentEtag, recovery) => finalizeAfterCas(
+          publicationFence,
+          claimed.fence,
+          snapshotId,
+          currentEtag,
+          recovery,
+        ),
       );
     }
 
@@ -1158,38 +1490,6 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       );
     }
 
-    const plan = await runTransaction((transaction) => (
-      registryPersistence.planIndexSnapshot(transaction, {
-        fence: claimed.fence,
-        indexObjectId: generateId(),
-        snapshotId: generateId(),
-        indexSha256: composition.verifiedIndex.identity.sha256,
-        indexByteLength: composition.verifiedIndex.identity.byteLength,
-      })
-    ));
-    const expectedPointer = compositionBase.expectedPointer;
-    const planMatchesBase = expectedPointer === null
-      ? plan.head === null
-        && plan.snapshot.previousSnapshotId === null
-        && plan.snapshot.expectedCurrentEtag === null
-        && plan.snapshot.expectedHeadRevision === null
-      : plan.head !== null
-        && plan.head.currentEtag === expectedPointer.etag
-        && plan.head.generation === expectedPointer.descriptor.generation
-        && plan.head.indexPathname === expectedPointer.descriptor.indexPath
-        && plan.head.indexSha256 === expectedPointer.descriptor.indexSha256
-        && plan.head.descriptorHash === expectedPointer.descriptorHash
-        && plan.snapshot.previousSnapshotId === plan.head.snapshotId
-        && plan.snapshot.expectedCurrentEtag === plan.head.currentEtag
-        && plan.snapshot.expectedHeadRevision === plan.head.revision;
-    if (!planMatchesBase) {
-      throw serviceError(
-        'REGISTRY_CURRENT_POINTER_UNCERTAIN',
-        'finalization',
-        true,
-        'Registry current pointer state requires reconciliation',
-      );
-    }
     const indexPackage = composition.verifiedIndex.wire.packages.find(
       (pkg): pkg is RegistryAvailablePackageV1 => (
         pkg.availability === 'available'
@@ -1207,78 +1507,192 @@ export function createWorkshopRegistryPublicationService<Transaction>(
         'Registry release object plan is incomplete',
       );
     }
-
-    await renewRegistryClaim(claimed.fence, publicationFence.attemptId);
-    const publishedDocument = await publishReleaseDocumentObjectV1({
-      store: blobPlatform.publicStore,
-      pathname: releaseDocumentObject.pathname as ServerOwnedBlobPathname,
-      verifiedDocument: projection.verifiedDocument,
-      indexPackage,
-      releaseVersion: projection.source.release.version,
-    });
-    await recordPublishedObject(
-      claimed.fence,
-      releaseDocumentObject.objectId,
-      publishedDocument.destination,
-    );
-
-    await renewRegistryClaim(claimed.fence, publicationFence.attemptId);
-    const publishedIndex = await publishRegistryIndexObjectV1({
-      store: blobPlatform.publicStore,
-      pathname: plan.indexObject.pathname as ServerOwnedBlobPathname,
-      verifiedIndex: composition.verifiedIndex,
-    });
-    await recordPublishedObject(
-      claimed.fence,
-      plan.indexObject.objectId,
-      publishedIndex.destination,
-    );
-
-    await renewRegistryClaim(claimed.fence, publicationFence.attemptId);
-    let descriptor: RegistrySnapshotDescriptorWireV1;
-    const currentPlan = await runTransaction((transaction) => (
-      registryPersistence.readSnapshot(transaction, plan.snapshot.snapshotId)
-    ));
-    if (currentPlan?.descriptor !== null && currentPlan?.descriptor !== undefined) {
-      descriptor = currentPlan.descriptor;
-    } else {
-      let selectedKey: DymodSigningKey;
-      try {
-        selectedKey = signingKeys.getActiveSigningKey();
-        descriptor = createEd25519RegistrySnapshotDescriptorSignerV1(selectedKey).sign({
-          trustDomain: signingKeys.trustDomain,
-          generation: plan.snapshot.generation,
-          createdAtEpochMilliseconds: Date.parse(now()),
-          contentBaseUrl,
-          indexIdentity: {
-            sha256: composition.verifiedIndex.identity.sha256,
-            byteLength: composition.verifiedIndex.identity.byteLength,
-          },
-        }).descriptor;
-      } catch (error) {
-        throw serviceError(
-          'REGISTRY_SIGNING_CONFIGURATION_INVALID',
-          'configuration',
-          false,
-          'Registry signing configuration is invalid',
-          { cause: error },
+    await planAndSealRegistrySnapshot({
+      claimed,
+      compositionBase,
+      composition,
+      beforeIndexPublication: async () => {
+        await renewRegistryClaim(claimed.fence, claimed.request.claimedBy);
+        const publishedDocument = await publishReleaseDocumentObjectV1({
+          store: blobPlatform.publicStore,
+          pathname: releaseDocumentObject.pathname as ServerOwnedBlobPathname,
+          verifiedDocument: projection.verifiedDocument,
+          indexPackage,
+          releaseVersion: projection.source.release.version,
+        });
+        await recordPublishedObject(
+          claimed.fence,
+          releaseDocumentObject.objectId,
+          publishedDocument.destination,
         );
-      }
-    }
-    await runTransaction((transaction) => registryPersistence.recordSnapshotReady(
-      transaction,
-      {
-        fence: claimed.fence,
-        snapshotId: plan.snapshot.snapshotId,
-        descriptorEnvelope: descriptor,
       },
-    ));
+    });
 
     return switchPointerAndFinalize(
-      publicationFence,
       claimed.fence,
-      publicationFence.attemptId,
+      claimed.request.claimedBy,
+      (snapshotId, currentEtag, recovery) => finalizeAfterCas(
+        publicationFence,
+        claimed.fence,
+        snapshotId,
+        currentEtag,
+        recovery,
+      ),
     );
+  }
+
+  async function finalizeMetadataAfterCas(
+    claimed: ClaimedRegistryRequest,
+    snapshotId: string,
+    currentEtag: string,
+    recovery: 'committed' | 'recovered',
+  ): Promise<Extract<RegistryMetadataQueueDrainResult, { status: 'succeeded' }>> {
+    if (claimed.request.kind === 'release_published') {
+      throw serviceError(
+        'REGISTRY_METADATA_REQUEST_INVALID',
+        'source_integrity',
+        false,
+        'The metadata drainer cannot finalize a release-owned request',
+      );
+    }
+    const finalized = await runTransaction((transaction) => (
+      registryPersistence.finalizePostCas(transaction, {
+        fence: claimed.fence,
+        snapshotId,
+        currentEtag,
+      })
+    ));
+    return Object.freeze({
+      status: 'succeeded',
+      requestId: claimed.request.requestId,
+      kind: claimed.request.kind,
+      generation: finalized.generation,
+      changed: finalized.changed,
+      recovery,
+    });
+  }
+
+  async function drainNextMetadataRequest(): Promise<RegistryMetadataQueueDrainResult> {
+    const claimed = await claimNextMetadataRequest();
+    if ('status' in claimed) return claimed;
+    if (claimed.request.kind === 'release_published') {
+      throw serviceError(
+        'REGISTRY_METADATA_CLAIM_INVALID',
+        'source_integrity',
+        false,
+        'The metadata drainer claimed a release-owned request',
+      );
+    }
+
+    const execution: { phase: RegistryExecutionPhase } = { phase: 'prepare' };
+    try {
+      const existingSnapshot = await runTransaction((transaction) => (
+        registryPersistence.readSnapshotByRequest(
+          transaction,
+          claimed.request.requestId,
+        )
+      ));
+      if (existingSnapshot?.status === 'ready') {
+        execution.phase = 'switch_pointer';
+        return switchPointerAndFinalize(
+          claimed.fence,
+          claimed.request.claimedBy,
+          (snapshotId, currentEtag, recovery) => {
+            execution.phase = 'reconcile';
+            return finalizeMetadataAfterCas(
+              claimed,
+              snapshotId,
+              currentEtag,
+              recovery,
+            );
+          },
+        );
+      }
+
+      execution.phase = 'compose';
+      const compositionBase = await loadCompositionBase();
+      const composition = await composeRegistryIndexPublicationV1({
+        base: compositionBase.base,
+        sourceEnvelope: claimed.request.sourceEnvelope,
+        expectedReleaseExecutionIdentity: null,
+      });
+      if (composition.kind === 'release_published') {
+        throw serviceError(
+          'REGISTRY_METADATA_COMPOSITION_INVALID',
+          'source_integrity',
+          false,
+          'Registry metadata composition produced a release mutation',
+        );
+      }
+      await planAndSealRegistrySnapshot({
+        claimed,
+        compositionBase,
+        composition,
+        onPhase: (nextPhase) => { execution.phase = nextPhase; },
+      });
+
+      execution.phase = 'switch_pointer';
+      return switchPointerAndFinalize(
+        claimed.fence,
+        claimed.request.claimedBy,
+        (snapshotId, currentEtag, recovery) => {
+          execution.phase = 'reconcile';
+          return finalizeMetadataAfterCas(
+            claimed,
+            snapshotId,
+            currentEtag,
+            recovery,
+          );
+        },
+      );
+    } catch (error) {
+      const failure = classifyFailure('publish_registry_snapshot', error).failure;
+      const persistedFailure = registryPublicationFailureCodec.encode({
+        code: failure.code,
+        phase: execution.phase,
+        retryable: failure.retryable,
+      }).data;
+      if (
+        execution.phase === 'switch_pointer'
+        || execution.phase === 'reconcile'
+      ) {
+        return Object.freeze({
+          status: 'reconciliation_required',
+          requestId: claimed.request.requestId,
+          kind: claimed.request.kind,
+          failure: persistedFailure,
+        });
+      }
+
+      try {
+        await runTransaction((transaction) => (
+          registryPersistence.recordPreCasFailure(transaction, {
+            requestId: claimed.request.requestId,
+            claimToken: claimed.fence.claimToken,
+            failureEnvelope: registryFailureEnvelope(failure, execution.phase),
+          })
+        ));
+      } catch (recordError) {
+        if (
+          recordError instanceof RegistryPublicationPersistenceError
+          && recordError.code === 'post_cas_reconciliation_required'
+        ) {
+          return Object.freeze({
+            status: 'reconciliation_required',
+            requestId: claimed.request.requestId,
+            kind: claimed.request.kind,
+            failure: persistedFailure,
+          });
+        }
+        throw recordError;
+      }
+      return Object.freeze({
+        status: 'failed',
+        requestId: claimed.request.requestId,
+        kind: claimed.request.kind,
+        failure: persistedFailure,
+      });
+    }
   }
 
   function classifyFailure(
@@ -1490,6 +1904,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
   return Object.freeze({
     prepareRegistryPublication,
     publishRegistrySnapshot,
+    drainNextMetadataRequest,
     classifyFailure,
     recordExecutionFailure,
   });
