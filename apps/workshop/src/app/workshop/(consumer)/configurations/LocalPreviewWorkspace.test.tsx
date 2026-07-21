@@ -18,7 +18,7 @@ import {
   createEmptyLocalPreviewProjectionV1,
   createLocalPreviewProjectionV1,
 } from '@/modules/local-preview/ui/view-model';
-import { workshopPreviewWorkerViewStateSchemaV2 } from '@/modules/local-preview/worker';
+import { workshopPreviewWorkerViewStateSchemaV4 } from '@/modules/local-preview/worker';
 
 import { LocalPreviewWorkspaceView } from './LocalPreviewWorkspace';
 
@@ -65,7 +65,7 @@ const CARD_PROJECTION = createLocalPreviewProjectionV1({
   missingActualReason: 'pending-card-context',
 });
 
-const INITIAL_STATE = workshopPreviewWorkerViewStateSchemaV2.parse({
+const INITIAL_STATE = workshopPreviewWorkerViewStateSchemaV4.parse({
   analysis: {
     status: 'no-verdict',
     verdict: null,
@@ -83,11 +83,11 @@ const INITIAL_STATE = workshopPreviewWorkerViewStateSchemaV2.parse({
   projection: createEmptyLocalPreviewProjectionV1(),
 });
 
-const CARD_STATE = workshopPreviewWorkerViewStateSchemaV2.parse({
+const CARD_STATE = workshopPreviewWorkerViewStateSchemaV4.parse({
   analysis: {
     status: 'no-verdict',
     verdict: null,
-    reason: 'solver-not-implemented',
+    reason: 'resolution-incomplete',
   },
   readOnly: false,
   card: {
@@ -129,6 +129,7 @@ function createPreview(
     start: vi.fn(async () => true),
     importCardFile: vi.fn(async () => true),
     setPackageIntent: vi.fn(async () => true),
+    repair: vi.fn(async () => true),
     undo: vi.fn(async () => true),
     hydrateReleaseDocuments: vi.fn(async () => true),
     applyDirectSwitch: vi.fn(async () => true),
@@ -276,7 +277,7 @@ describe('LocalPreviewWorkspace', () => {
   });
 
   it('disables file replacement and undo when the session becomes read-only', () => {
-    const preview = createPreview(workshopPreviewWorkerViewStateSchemaV2.parse({
+    const preview = createPreview(workshopPreviewWorkerViewStateSchemaV4.parse({
       ...CARD_STATE,
       analysis: {
         status: 'no-verdict',

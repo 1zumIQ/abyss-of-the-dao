@@ -26,10 +26,10 @@ import {
   type WorkshopConsumerRegistryResponseV1,
   type WorkshopLocalPreviewDetailRequestV1,
   type WorkshopLocalPreviewDetailResponseV1,
-  workshopPreviewWorkerViewStateSchemaV2,
-  type WorkshopPreviewWorkerRequestV3,
-  type WorkshopPreviewWorkerResponseV3,
-  type WorkshopPreviewWorkerViewStateV2,
+  workshopPreviewWorkerViewStateSchemaV4,
+  type WorkshopPreviewWorkerRequestV4,
+  type WorkshopPreviewWorkerResponseV4,
+  type WorkshopPreviewWorkerViewStateV4,
 } from '@/modules/local-preview/worker';
 
 import {
@@ -45,9 +45,9 @@ import {
 } from './workshop-preview-session';
 
 function viewState(
-  overrides: Partial<WorkshopPreviewWorkerViewStateV2> = {},
-): WorkshopPreviewWorkerViewStateV2 {
-  return workshopPreviewWorkerViewStateSchemaV2.parse({
+  overrides: Partial<WorkshopPreviewWorkerViewStateV4> = {},
+): WorkshopPreviewWorkerViewStateV4 {
+  return workshopPreviewWorkerViewStateSchemaV4.parse({
     analysis: {
       status: 'no-verdict',
       verdict: null,
@@ -74,7 +74,7 @@ function createFakeWorker() {
   const messages = new Set<WorkerListener>();
   const messageErrors = new Set<WorkerListener>();
   const errors = new Set<ErrorListener>();
-  const requests: WorkshopPreviewWorkerRequestV3[] = [];
+  const requests: WorkshopPreviewWorkerRequestV4[] = [];
   const consumerRequests: WorkshopConsumerRegistryRequestV1[] = [];
   const contentRequests: WorkshopConsumerReleaseContentRequestV1[] = [];
   const detailRequests: WorkshopLocalPreviewDetailRequestV1[] = [];
@@ -124,7 +124,7 @@ function createFakeWorker() {
     detailRequests,
     transferCounts,
     isTerminated: () => terminated,
-    emit(response: WorkshopPreviewWorkerResponseV3): void {
+    emit(response: WorkshopPreviewWorkerResponseV4): void {
       const event = new MessageEvent('message', {
         data: encodeWorkshopPreviewWorkerResponse(response),
       });
@@ -184,9 +184,9 @@ function createLifecycleTarget() {
 }
 
 function responseFor(
-  request: WorkshopPreviewWorkerRequestV3,
-  state: WorkshopPreviewWorkerViewStateV2 = viewState(),
-): WorkshopPreviewWorkerResponseV3 {
+  request: WorkshopPreviewWorkerRequestV4,
+  state: WorkshopPreviewWorkerViewStateV4 = viewState(),
+): WorkshopPreviewWorkerResponseV4 {
   return {
     kind: 'state',
     sessionRevision: request.sessionRevision,
@@ -276,6 +276,68 @@ describe('Workshop preview client session', () => {
       }],
       { signal: expect.any(AbortSignal) },
     );
+  });
+
+  it('reconciles staged package intent after the first card is hydrated', async () => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const session = new WorkshopPreviewSession({
+      ...fixture.options,
+      lifecycleTarget: null,
+    });
+    const start = session.start();
+    await nextMicrotask();
+    fake.emit(responseFor(fake.requests[0]!));
+    await start;
+
+    const packageId = 'dlc:daoyuan.staged';
+    const packageIntents = [{
+      packageId,
+      operation: 'add-unlocked' as const,
+      version: null,
+    }];
+    const staged = session.setPackageIntent(packageId, {
+      operation: 'add-unlocked',
+    });
+    await nextMicrotask();
+    fake.emit(responseFor(fake.requests[1]!, viewState({ packageIntents })));
+    await staged;
+
+    const card = {
+      status: 'exact' as const,
+      coverage: 'partial' as const,
+      coreVersion: '5.2.0',
+      managedEntries: { exact: 1, modified: 0, ambiguous: 0, unmatched: 0 },
+      diagnostics: [],
+    };
+    const imported = session.importCardBytes(new Uint8Array([1]));
+    await vi.waitFor(() => expect(fake.requests[2]?.kind).toBe('import-card'));
+    fake.emit(responseFor(fake.requests[2]!, viewState({ card, packageIntents })));
+    await vi.waitFor(() => {
+      expect(fake.requests[3]?.kind).toBe('prepare-actual-release-documents');
+    });
+    const prepareActual = fake.requests[3]!;
+    fake.emit({
+      kind: 'release-document-fetch-plan',
+      sessionRevision: prepareActual.sessionRevision,
+      actionId: prepareActual.actionId,
+      requestId: prepareActual.actionId,
+      resources: [],
+    });
+    await vi.waitFor(() => {
+      expect(fake.requests[4]?.kind).toBe('complete-actual-release-documents');
+    });
+    fake.emit(responseFor(fake.requests[4]!, viewState({ card, packageIntents })));
+    await vi.waitFor(() => expect(fake.requests[5]?.kind).toBe('repair'));
+    const repair = fake.requests[5]!;
+    const reconciled = viewState({
+      card,
+      packageIntents,
+      transition: 'intent-updated',
+    });
+    fake.emit(responseFor(repair, reconciled));
+
+    await expect(imported).resolves.toEqual(reconciled);
   });
 
   it('loads only request-bound local node details from the shared Worker', async () => {
@@ -1238,6 +1300,68 @@ describe('Workshop preview client session', () => {
     await expect(hydrate).resolves.toEqual(expect.objectContaining({
       closure: expect.objectContaining({ status: 'complete' }),
     }));
+  });
+
+  it('hydrates a solver-issued plan before resolving one package action', async () => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const releaseBytes = new Uint8Array([5, 6, 7]);
+    const fetchReleaseDocuments = vi.fn(async () => [releaseBytes]);
+    const session = new WorkshopPreviewSession({
+      ...fixture.options,
+      lifecycleTarget: null,
+      registryResources: { fetchReleaseDocuments },
+    });
+    const start = session.start();
+    await nextMicrotask();
+    fake.emit(responseFor(fake.requests[0]!));
+    await start;
+
+    const action = session.setPackageIntent(
+      'dlc:daoyuan.resolved',
+      { operation: 'add-unlocked' },
+    );
+    await nextMicrotask();
+    const resolveRequest = fake.requests[1]!;
+    expect(resolveRequest.kind).toBe('set-package-intent');
+    fake.emit({
+      kind: 'release-document-fetch-plan',
+      sessionRevision: resolveRequest.sessionRevision,
+      actionId: resolveRequest.actionId,
+      requestId: resolveRequest.actionId,
+      resources: [{
+        url: 'https://workshop-content.example/resolved/release-document.json',
+        byteLength: releaseBytes.byteLength,
+      }],
+    });
+
+    await vi.waitFor(() => {
+      expect(fake.requests[2]?.kind).toBe('complete-release-documents');
+    });
+    const complete = fake.requests[2]!;
+    expect(complete).toMatchObject({
+      kind: 'complete-release-documents',
+      requestId: resolveRequest.actionId,
+      documents: [{ bytes: releaseBytes }],
+    });
+    const committed = viewState({
+      packageIntents: [{
+        packageId: 'dlc:daoyuan.resolved',
+        operation: 'add-unlocked',
+        version: null,
+      }],
+      closure: {
+        status: 'complete',
+        releases: 1,
+        releaseDocumentBytes: releaseBytes.byteLength,
+        entries: 1,
+        withdrawn: 0,
+      },
+    });
+    fake.emit(responseFor(complete, committed));
+
+    await expect(action).resolves.toEqual(committed);
+    expect(fetchReleaseDocuments).toHaveBeenCalledTimes(1);
   });
 
   it('does not let an aborted ReleaseDocument fetch supersede a newer action', async () => {

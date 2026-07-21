@@ -40,11 +40,11 @@ import {
   type WorkshopLocalPreviewDetailErrorCodeV1,
   type WorkshopLocalPreviewDetailRequestV1,
   type WorkshopLocalPreviewDetailResponseV1,
-  workshopPreviewWorkerViewStateSchemaV2,
+  workshopPreviewWorkerViewStateSchemaV4,
   type WorkshopPreviewWorkerErrorCodeV2,
-  type WorkshopPreviewWorkerRequestV3,
-  type WorkshopPreviewWorkerResponseV3,
-  type WorkshopPreviewWorkerViewStateV2,
+  type WorkshopPreviewWorkerRequestV4,
+  type WorkshopPreviewWorkerResponseV4,
+  type WorkshopPreviewWorkerViewStateV4,
 } from '@/modules/local-preview/worker';
 
 export const workshopPreviewRegistrySnapshotSourceSchemaV1 = z.enum([
@@ -75,7 +75,7 @@ export type WorkshopPreviewRegistryBytesPort = Readonly<{
   loadForWorker(): Promise<WorkshopPreviewRegistryBytesV1>;
 }>;
 
-type ReleaseDocumentFetchPlan = Extract<WorkshopPreviewWorkerResponseV3, {
+type ReleaseDocumentFetchPlan = Extract<WorkshopPreviewWorkerResponseV4, {
   kind: 'release-document-fetch-plan';
 }>;
 
@@ -216,7 +216,7 @@ type PendingStateAction = Readonly<{
   expected: 'state';
   sessionRevision: number;
   actionId: string;
-  resolve(state: WorkshopPreviewWorkerViewStateV2): void;
+  resolve(state: WorkshopPreviewWorkerViewStateV4): void;
   reject(error: Error): void;
 }>;
 
@@ -228,7 +228,18 @@ type PendingFetchPlanAction = Readonly<{
   reject(error: Error): void;
 }>;
 
-type PendingAction = PendingStateAction | PendingFetchPlanAction;
+type PendingResolutionAction = Readonly<{
+  expected: 'state-or-release-document-fetch-plan';
+  sessionRevision: number;
+  actionId: string;
+  resolve(state: WorkshopPreviewWorkerViewStateV4 | ReleaseDocumentFetchPlan): void;
+  reject(error: Error): void;
+}>;
+
+type PendingAction =
+  | PendingStateAction
+  | PendingFetchPlanAction
+  | PendingResolutionAction;
 
 type PendingConsumerRegistryQuery = Readonly<{
   query: WorkshopConsumerRegistryQueryV1;
@@ -370,8 +381,8 @@ function localPreviewDetailMatchesExpectation(
 }
 
 type WorkshopPreviewWorkerRequestPayload =
-  WorkshopPreviewWorkerRequestV3 extends infer Request
-    ? Request extends WorkshopPreviewWorkerRequestV3
+  WorkshopPreviewWorkerRequestV4 extends infer Request
+    ? Request extends WorkshopPreviewWorkerRequestV4
       ? Omit<Request, 'sessionRevision' | 'actionId'>
       : never
     : never;
@@ -392,8 +403,8 @@ function freezeTree<Value>(value: Value): Value {
   return value;
 }
 
-function createEmptyState(): WorkshopPreviewWorkerViewStateV2 {
-  return freezeTree(workshopPreviewWorkerViewStateSchemaV2.parse({
+function createEmptyState(): WorkshopPreviewWorkerViewStateV4 {
+  return freezeTree(workshopPreviewWorkerViewStateSchemaV4.parse({
     analysis: {
       status: 'no-verdict',
       verdict: null,
@@ -412,8 +423,8 @@ function createEmptyState(): WorkshopPreviewWorkerViewStateV2 {
   }));
 }
 
-function createEndedState(): WorkshopPreviewWorkerViewStateV2 {
-  return freezeTree(workshopPreviewWorkerViewStateSchemaV2.parse({
+function createEndedState(): WorkshopPreviewWorkerViewStateV4 {
+  return freezeTree(workshopPreviewWorkerViewStateSchemaV4.parse({
     analysis: {
       status: 'no-verdict',
       verdict: null,
@@ -433,25 +444,26 @@ function createEndedState(): WorkshopPreviewWorkerViewStateV2 {
 }
 
 function checkingState(
-  current: WorkshopPreviewWorkerViewStateV2,
-): WorkshopPreviewWorkerViewStateV2 {
-  return freezeTree(workshopPreviewWorkerViewStateSchemaV2.parse({
+  current: WorkshopPreviewWorkerViewStateV4,
+): WorkshopPreviewWorkerViewStateV4 {
+  return freezeTree(workshopPreviewWorkerViewStateSchemaV4.parse({
     ...current,
     analysis: {
       ...current.analysis,
       status: 'checking',
       verdict: null,
+      reason: 'checking',
     },
     transition: null,
   }));
 }
 
 function incompleteState(
-  current: WorkshopPreviewWorkerViewStateV2,
+  current: WorkshopPreviewWorkerViewStateV4,
   workerCode: WorkshopPreviewWorkerErrorCodeV2,
-): WorkshopPreviewWorkerViewStateV2 {
+): WorkshopPreviewWorkerViewStateV4 {
   const expired = workerCode === 'SNAPSHOT_EXPIRED' || workerCode === 'READ_ONLY';
-  return freezeTree(workshopPreviewWorkerViewStateSchemaV2.parse({
+  return freezeTree(workshopPreviewWorkerViewStateSchemaV4.parse({
     ...current,
     analysis: {
       status: 'no-verdict',
@@ -464,14 +476,17 @@ function incompleteState(
 }
 
 function transferableBuffers(
-  request: WorkshopPreviewWorkerRequestV3,
+  request: WorkshopPreviewWorkerRequestV4,
 ): readonly Transferable[] {
   const bytes: Uint8Array[] = [];
   if (request.kind === 'bootstrap-registry') {
     bytes.push(request.descriptorBytes, request.indexBytes);
   } else if (request.kind === 'import-card') {
     bytes.push(request.cardBytes);
-  } else if (request.kind === 'complete-release-documents') {
+  } else if (
+    request.kind === 'complete-release-documents'
+    || request.kind === 'complete-actual-release-documents'
+  ) {
     bytes.push(...request.documents.map((document) => document.bytes));
   }
   return bytes
@@ -522,7 +537,7 @@ export class WorkshopPreviewSession {
   #pending: PendingAction | null = null;
   #sessionRevision = 0;
   #latestActionId: string | null = null;
-  #startPromise: Promise<WorkshopPreviewWorkerViewStateV2> | null = null;
+  #startPromise: Promise<WorkshopPreviewWorkerViewStateV4> | null = null;
   #resourceAbortController: AbortController | null = null;
   #connectionLeases = 0;
   #connectionGeneration = 0;
@@ -556,7 +571,7 @@ export class WorkshopPreviewSession {
     this.#createActionId = options.createActionId ?? defaultActionId;
   }
 
-  getSnapshot = (): WorkshopPreviewWorkerViewStateV2 => this.#state;
+  getSnapshot = (): WorkshopPreviewWorkerViewStateV4 => this.#state;
 
   getRegistrySnapshotSource = ():
     WorkshopPreviewRegistrySnapshotSourceV1 | null => (
@@ -595,7 +610,7 @@ export class WorkshopPreviewSession {
     };
   }
 
-  start(): Promise<WorkshopPreviewWorkerViewStateV2> {
+  start(): Promise<WorkshopPreviewWorkerViewStateV4> {
     if (this.#terminated) {
       return Promise.reject(new WorkshopPreviewSessionTerminatedError());
     }
@@ -607,7 +622,7 @@ export class WorkshopPreviewSession {
 
   async importCardFile(
     file: WorkshopPreviewCardFile,
-  ): Promise<WorkshopPreviewWorkerViewStateV2> {
+  ): Promise<WorkshopPreviewWorkerViewStateV4> {
     const importGeneration = this.#supersedePendingCardImports();
     if (
       !Number.isSafeInteger(file.size)
@@ -625,14 +640,18 @@ export class WorkshopPreviewSession {
     await this.#prepareImport();
     this.#assertCardImportCurrent(importGeneration);
     const state = await this.#dispatch({ kind: 'import-card', cardBytes: bytes });
-    return this.#registrySnapshotSource === null
-      ? state
-      : this.#hydrateActualReleaseDocuments();
+    if (this.#registrySnapshotSource === null) return state;
+    const hydrated = await this.#hydrateActualReleaseDocuments();
+    this.#assertCardImportCurrent(importGeneration);
+    return hydrated.packageIntents.length > 0
+      && hydrated.card?.status !== 'unsupported-card'
+      ? this.#resolveProposal({ kind: 'repair' })
+      : hydrated;
   }
 
   async importCardBytes(
     cardBytes: Uint8Array,
-  ): Promise<WorkshopPreviewWorkerViewStateV2> {
+  ): Promise<WorkshopPreviewWorkerViewStateV4> {
     const importGeneration = this.#supersedePendingCardImports();
     if (
       !(cardBytes instanceof Uint8Array)
@@ -647,9 +666,13 @@ export class WorkshopPreviewSession {
       kind: 'import-card',
       cardBytes: ownedBytes,
     });
-    return this.#registrySnapshotSource === null
-      ? state
-      : this.#hydrateActualReleaseDocuments();
+    if (this.#registrySnapshotSource === null) return state;
+    const hydrated = await this.#hydrateActualReleaseDocuments();
+    this.#assertCardImportCurrent(importGeneration);
+    return hydrated.packageIntents.length > 0
+      && hydrated.card?.status !== 'unsupported-card'
+      ? this.#resolveProposal({ kind: 'repair' })
+      : hydrated;
   }
 
   async setPackageIntent(
@@ -658,13 +681,17 @@ export class WorkshopPreviewSession {
       | Readonly<{ operation: 'add-unlocked' }>
       | Readonly<{ operation: 'pin'; version: string }>
       | Readonly<{ operation: 'remove' | 'clear' }>,
-  ): Promise<WorkshopPreviewWorkerViewStateV2> {
+  ): Promise<WorkshopPreviewWorkerViewStateV4> {
     this.#supersedePendingCardImports();
     await this.start();
-    return this.#dispatch({ kind: 'set-package-intent', packageId, intent });
+    return this.#resolveProposal({
+      kind: 'set-package-intent',
+      packageId,
+      intent,
+    });
   }
 
-  async undo(): Promise<WorkshopPreviewWorkerViewStateV2> {
+  async undo(): Promise<WorkshopPreviewWorkerViewStateV4> {
     this.#supersedePendingCardImports();
     await this.start();
     return this.#dispatch({ kind: 'undo' });
@@ -672,7 +699,7 @@ export class WorkshopPreviewSession {
 
   async hydrateReleaseDocuments(
     selections: readonly Readonly<{ packageId: string; version: string }>[],
-  ): Promise<WorkshopPreviewWorkerViewStateV2> {
+  ): Promise<WorkshopPreviewWorkerViewStateV4> {
     this.#supersedePendingCardImports();
     await this.start();
     return this.#hydrateReleaseDocumentLane(
@@ -682,22 +709,28 @@ export class WorkshopPreviewSession {
   }
 
   async applyDirectSwitch(
-    action: Extract<WorkshopPreviewWorkerRequestV3, {
+    action: Extract<WorkshopPreviewWorkerRequestV4, {
       kind: 'apply-direct-switch';
     }>['action'],
-  ): Promise<WorkshopPreviewWorkerViewStateV2> {
+  ): Promise<WorkshopPreviewWorkerViewStateV4> {
     this.#supersedePendingCardImports();
     await this.start();
-    return this.#dispatch({ kind: 'apply-direct-switch', action });
+    return this.#resolveProposal({ kind: 'apply-direct-switch', action });
+  }
+
+  async repair(): Promise<WorkshopPreviewWorkerViewStateV4> {
+    this.#supersedePendingCardImports();
+    await this.start();
+    return this.#resolveProposal({ kind: 'repair' });
   }
 
   async applyPackageContent(
     packageId: string,
     version: string,
-    operation: Extract<WorkshopPreviewWorkerRequestV3, {
+    operation: Extract<WorkshopPreviewWorkerRequestV4, {
       kind: 'apply-package-content';
     }>['operation'],
-  ): Promise<WorkshopPreviewWorkerViewStateV2> {
+  ): Promise<WorkshopPreviewWorkerViewStateV4> {
     this.#supersedePendingCardImports();
     await this.start();
     return this.#dispatch({
@@ -744,7 +777,7 @@ export class WorkshopPreviewSession {
   }
 
   async #hydrateActualReleaseDocuments(): Promise<
-    WorkshopPreviewWorkerViewStateV2
+    WorkshopPreviewWorkerViewStateV4
   > {
     return this.#hydrateReleaseDocumentLane(
       { kind: 'prepare-actual-release-documents' },
@@ -752,13 +785,32 @@ export class WorkshopPreviewSession {
     );
   }
 
+  async #resolveProposal(
+    payload: Extract<WorkshopPreviewWorkerRequestPayload, {
+      kind: 'set-package-intent' | 'apply-direct-switch' | 'repair';
+    }>,
+  ): Promise<WorkshopPreviewWorkerViewStateV4> {
+    const outcome = await this.#dispatchForResolution(payload);
+    if ('kind' in outcome) {
+      return this.#hydrateReleaseDocumentPlan(outcome, 'proposal');
+    }
+    return outcome;
+  }
+
   async #hydrateReleaseDocumentLane(
     prepare: Extract<WorkshopPreviewWorkerRequestPayload, {
       kind: 'prepare-release-documents' | 'prepare-actual-release-documents';
     }>,
     lane: 'actual' | 'proposal',
-  ): Promise<WorkshopPreviewWorkerViewStateV2> {
+  ): Promise<WorkshopPreviewWorkerViewStateV4> {
     const plan = await this.#dispatchForFetchPlan(prepare);
+    return this.#hydrateReleaseDocumentPlan(plan, lane);
+  }
+
+  async #hydrateReleaseDocumentPlan(
+    plan: ReleaseDocumentFetchPlan,
+    lane: 'actual' | 'proposal',
+  ): Promise<WorkshopPreviewWorkerViewStateV4> {
     this.#assertCurrentFetchPlan(plan);
     const controller = new AbortController();
     this.#resourceAbortController?.abort();
@@ -1089,7 +1141,7 @@ export class WorkshopPreviewSession {
     );
   }
 
-  async #startInternal(): Promise<WorkshopPreviewWorkerViewStateV2> {
+  async #startInternal(): Promise<WorkshopPreviewWorkerViewStateV4> {
     const worker = this.#ensureWorker();
     let loaded: WorkshopPreviewRegistryBytesV1;
     try {
@@ -1128,7 +1180,7 @@ export class WorkshopPreviewSession {
 
   #dispatch(
     payload: WorkshopPreviewWorkerRequestPayload,
-  ): Promise<WorkshopPreviewWorkerViewStateV2> {
+  ): Promise<WorkshopPreviewWorkerViewStateV4> {
     return this.#dispatchInternal(payload, 'state');
   }
 
@@ -1140,18 +1192,33 @@ export class WorkshopPreviewSession {
     return this.#dispatchInternal(payload, 'release-document-fetch-plan');
   }
 
+  #dispatchForResolution(
+    payload: Extract<WorkshopPreviewWorkerRequestPayload, {
+      kind: 'set-package-intent' | 'apply-direct-switch' | 'repair';
+    }>,
+  ): Promise<WorkshopPreviewWorkerViewStateV4 | ReleaseDocumentFetchPlan> {
+    return this.#dispatchInternal(
+      payload,
+      'state-or-release-document-fetch-plan',
+    );
+  }
+
   #dispatchInternal(
     payload: WorkshopPreviewWorkerRequestPayload,
     expected: 'state',
-  ): Promise<WorkshopPreviewWorkerViewStateV2>;
+  ): Promise<WorkshopPreviewWorkerViewStateV4>;
   #dispatchInternal(
     payload: WorkshopPreviewWorkerRequestPayload,
     expected: 'release-document-fetch-plan',
   ): Promise<ReleaseDocumentFetchPlan>;
   #dispatchInternal(
     payload: WorkshopPreviewWorkerRequestPayload,
+    expected: 'state-or-release-document-fetch-plan',
+  ): Promise<WorkshopPreviewWorkerViewStateV4 | ReleaseDocumentFetchPlan>;
+  #dispatchInternal(
+    payload: WorkshopPreviewWorkerRequestPayload,
     expected: PendingAction['expected'],
-  ): Promise<WorkshopPreviewWorkerViewStateV2 | ReleaseDocumentFetchPlan> {
+  ): Promise<WorkshopPreviewWorkerViewStateV4 | ReleaseDocumentFetchPlan> {
     const worker = this.#ensureWorker();
     this.#rejectAllLocalPreviewDetails(new WorkshopPreviewActionSupersededError());
     this.#resourceAbortController?.abort();
@@ -1165,11 +1232,11 @@ export class WorkshopPreviewSession {
       ...payload,
       sessionRevision,
       actionId,
-    } as WorkshopPreviewWorkerRequestV3);
+    } as WorkshopPreviewWorkerRequestV4);
     this.#setState(checkingState(this.#state));
 
     const completion = new Promise<
-      WorkshopPreviewWorkerViewStateV2 | ReleaseDocumentFetchPlan
+      WorkshopPreviewWorkerViewStateV4 | ReleaseDocumentFetchPlan
     >(
       (resolve, reject) => {
         this.#pending = expected === 'state'
@@ -1180,13 +1247,21 @@ export class WorkshopPreviewSession {
             resolve: resolve as PendingStateAction['resolve'],
             reject,
           }
-          : {
-            expected,
-            sessionRevision,
-            actionId,
-            resolve: resolve as PendingFetchPlanAction['resolve'],
-            reject,
-          };
+          : expected === 'release-document-fetch-plan'
+            ? {
+                expected,
+                sessionRevision,
+                actionId,
+                resolve: resolve as PendingFetchPlanAction['resolve'],
+                reject,
+              }
+            : {
+              expected,
+              sessionRevision,
+              actionId,
+              resolve: resolve as PendingResolutionAction['resolve'],
+              reject,
+            };
       },
     );
     worker.postMessage(request, transferableBuffers(request.data));
@@ -1320,7 +1395,10 @@ export class WorkshopPreviewSession {
       return;
     }
     if (response.kind === 'release-document-fetch-plan') {
-      if (pending.expected !== 'release-document-fetch-plan') {
+      if (
+        pending.expected !== 'release-document-fetch-plan'
+        && pending.expected !== 'state-or-release-document-fetch-plan'
+      ) {
         this.#endFromWorkerFailure(new WorkshopPreviewWorkerProtocolError());
         return;
       }
@@ -1339,7 +1417,10 @@ export class WorkshopPreviewSession {
       return;
     }
 
-    if (pending.expected !== 'state') {
+    if (
+      pending.expected !== 'state'
+      && pending.expected !== 'state-or-release-document-fetch-plan'
+    ) {
       const error = new WorkshopPreviewWorkerProtocolError();
       pending.reject(error);
       this.#endFromWorkerFailure(error);
@@ -1644,7 +1725,7 @@ export class WorkshopPreviewSession {
     this.dispose();
   }
 
-  #setState(state: WorkshopPreviewWorkerViewStateV2): void {
+  #setState(state: WorkshopPreviewWorkerViewStateV4): void {
     this.#state = state;
     this.#notify();
   }

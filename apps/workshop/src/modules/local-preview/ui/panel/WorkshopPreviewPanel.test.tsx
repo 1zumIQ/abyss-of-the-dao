@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
-import { workshopPreviewWorkerViewStateSchemaV2 } from '@/modules/local-preview/worker';
+import { workshopPreviewWorkerViewStateSchemaV4 } from '@/modules/local-preview/worker';
 
 import { WorkshopPreviewPanel } from './WorkshopPreviewPanel';
 
@@ -39,13 +39,15 @@ vi.mock('./WorkshopPreviewGraphSurface', () => ({
 
 function createPreview(
   transition: WorkshopPreviewContextValue['state']['transition'] = 'registry-ready',
+  reason: 'pending-card-context' | 'resolution-incomplete' = 'pending-card-context',
 ): WorkshopPreviewContextValue {
-  const projection = createEmptyLocalPreviewProjectionV1();
+  const projection = createEmptyLocalPreviewProjectionV1(reason);
   return {
     actions: {
       start: vi.fn(async () => true),
       importCardFile: vi.fn(async () => true),
       setPackageIntent: vi.fn(async () => true),
+      repair: vi.fn(async () => true),
       undo: vi.fn(async () => true),
       hydrateReleaseDocuments: vi.fn(async () => true),
       applyDirectSwitch: vi.fn(async () => true),
@@ -75,11 +77,11 @@ function createPreview(
     error: null,
     revision: 1,
     registrySnapshotSource: 'current',
-    state: workshopPreviewWorkerViewStateSchemaV2.parse({
+    state: workshopPreviewWorkerViewStateSchemaV4.parse({
       analysis: {
         status: 'no-verdict',
         verdict: null,
-        reason: 'solver-not-implemented',
+        reason,
       },
       readOnly: false,
       card: {
@@ -129,7 +131,7 @@ describe('WorkshopPreviewPanel', () => {
     expect(controlledContent).not.toHaveAttribute('hidden');
     expect(screen.getByRole('region', { name: '共享依赖图' })).toBeInTheDocument();
     expect(testState.graphProjections).toEqual([testState.preview?.state.projection]);
-    expect(screen.getAllByText('尚无结论').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('等待角色卡').length).toBeGreaterThan(0);
     expect(document.body).not.toHaveTextContent(/检查通过|无冲突/u);
   });
 
@@ -149,6 +151,17 @@ describe('WorkshopPreviewPanel', () => {
         'true',
       );
     });
+  });
+
+  it('runs dependency repair from the shared problem summary', () => {
+    testState.preview = createPreview('intent-updated', 'resolution-incomplete');
+    render(<WorkshopPreviewPanel />);
+    const expand = screen.queryByRole('button', { name: '展开预览' });
+    if (expand) fireEvent.click(expand);
+
+    fireEvent.click(screen.getByRole('button', { name: '尝试修复依赖' }));
+
+    expect(testState.preview.actions.repair).toHaveBeenCalledTimes(1);
   });
 
   it('preserves expanded state across consumer client navigations', () => {

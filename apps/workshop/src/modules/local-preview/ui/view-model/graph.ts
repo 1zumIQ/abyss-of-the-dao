@@ -7,6 +7,7 @@ import type {
   LocalPreviewHistoricalRelationSatisfactionV1,
   LocalPreviewHistoricalRelationV1,
   LocalPreviewNodeDiffV1,
+  LocalPreviewPackageContentInventoryV1,
   LocalPreviewProposalStateV1,
   LocalPreviewProposedPackageV1,
   LocalPreviewVerdictDiagnosticCode,
@@ -182,6 +183,7 @@ export type LocalPreviewGraphViewModelInputV1 = Readonly<{
   diff: LocalPreviewDiffV1;
   verdict: LocalPreviewVerdictResultV1;
   registryIndex?: VerifiedPinnedRegistryIndexV1 | null;
+  packageContent?: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>;
 }>;
 
 type GraphSideNode = Readonly<{
@@ -294,11 +296,16 @@ function sideActivity(node: GraphSideNode | undefined): LocalPreviewGraphSideAct
       : 'unverified';
 }
 
-function nodeChange(diff: LocalPreviewNodeDiffV1): LocalPreviewGraphNodeChangeV1 {
+function nodeChange(
+  diff: LocalPreviewNodeDiffV1,
+  hasContentChanges: boolean,
+): LocalPreviewGraphNodeChangeV1 {
   if (diff.change === 'added') return 'added';
   if (diff.change === 'removed') return 'removed';
   if (diff.change === 'version-changed') return 'version-changed';
-  return diff.enabledChanged || diff.entries.some(({ change }) => change !== 'unchanged')
+  return diff.enabledChanged
+    || hasContentChanges
+    || diff.entries.some(({ change }) => change !== 'unchanged')
     ? 'settings-changed'
     : 'preserved';
 }
@@ -921,7 +928,14 @@ export function createLocalPreviewGraphViewModelV1(
     const proposed = proposedNodes.get(nodeId);
     if (!actual && !proposed) throw new TypeError('Local preview graph node is missing');
     const representative = proposed ?? actual!;
-    const change = nodeChange(diff);
+    const contentChangedEntryIds = diff.kind === 'package'
+      && diff.beforeVersion !== null
+      ? input.packageContent
+        ?.get(`${diff.id}\u0000${diff.beforeVersion}`)
+        ?.entries.filter(({ contentChangedFromActual }) => contentChangedFromActual)
+        .map(({ entryId }) => entryId) ?? []
+      : [];
+    const change = nodeChange(diff, contentChangedEntryIds.length > 0);
     const proposedActualCodes = proposedNodeDiagnosticCodes(diff, input.state);
     const proposedCodes = uniqueSortedViewModelText([
       ...proposedActualCodes,
@@ -963,9 +977,12 @@ export function createLocalPreviewGraphViewModelV1(
         proposed: availability,
       },
       change,
-      changedEntryCount: diff.entries.filter(({ change: entryChange }) => (
-        entryChange !== 'unchanged'
-      )).length,
+      changedEntryCount: new Set([
+        ...diff.entries.filter(({ change: entryChange }) => (
+          entryChange !== 'unchanged'
+        )).map(({ entryId }) => entryId),
+        ...contentChangedEntryIds,
+      ]).size,
       hardPinned: diff.hardPinned,
       hardExcluded: diff.hardExcluded,
       provenance: diff.provenance,
