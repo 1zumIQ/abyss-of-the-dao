@@ -7,6 +7,7 @@ import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   workshopModerationAuditCodec,
+  workshopModerationAuditEnvelopeSchemaV1,
 } from '@/modules/moderation/domain';
 import {
   registrySnapshotPublicationSourceCodec,
@@ -64,6 +65,10 @@ const ids = {
   registryFailedSnapshot: '019b1022-8a8e-7a86-96e8-3d458ac39125',
   registryFailedIndexObject: '019b1022-8a8e-7a86-96e8-3d458ac39126',
   registryClaim: '019b1022-8a8e-7a86-96e8-3d458ac39127',
+  mutationDelete: '019b1022-8a8e-7a86-96e8-3d458ac39201',
+  mutationRestore: '019b1022-8a8e-7a86-96e8-3d458ac39202',
+  mutationSecond: '019b1022-8a8e-7a86-96e8-3d458ac39203',
+  mutationLegacyCollision: '019b1022-8a8e-7a86-96e8-3d458ac39204',
 } as const;
 
 const ownerPublisherId = `pub_v1_${'a'.repeat(32)}`;
@@ -227,6 +232,47 @@ function restoreCommand(
   };
 }
 
+function deleteCommandV2(input: Readonly<{
+  mutationId?: string;
+  packageRecordId?: string;
+  expectedAvailabilityRevision?: number;
+  expectedAvailabilityUpdatedAt?: string;
+  reason?: string;
+}> = {}) {
+  return {
+    schemaVersion: 2 as const,
+    data: {
+      mutationId: input.mutationId ?? ids.mutationDelete,
+      packageRecordId: input.packageRecordId ?? ids.publishedPackage,
+      expectedAvailability: 'available' as const,
+      expectedAvailabilityRevision: input.expectedAvailabilityRevision ?? 0,
+      expectedAvailabilityUpdatedAt: input.expectedAvailabilityUpdatedAt
+        ?? '2026-07-19T00:00:00.000Z',
+      reason: input.reason ?? 'Policy violation',
+    },
+  };
+}
+
+function restoreCommandV2(input: Readonly<{
+  mutationId?: string;
+  packageRecordId?: string;
+  expectedAvailabilityRevision: number;
+  expectedAvailabilityUpdatedAt: string;
+  reason?: string;
+}>) {
+  return {
+    schemaVersion: 2 as const,
+    data: {
+      mutationId: input.mutationId ?? ids.mutationRestore,
+      packageRecordId: input.packageRecordId ?? ids.publishedPackage,
+      expectedAvailability: 'withdrawn' as const,
+      expectedAvailabilityRevision: input.expectedAvailabilityRevision,
+      expectedAvailabilityUpdatedAt: input.expectedAvailabilityUpdatedAt,
+      reason: input.reason ?? 'Appeal accepted',
+    },
+  };
+}
+
 async function readPackage() {
   const result = await database.query<{
     deleted_at: Date | null;
@@ -236,6 +282,24 @@ async function readPackage() {
     from workshop_packages
     where package_record_id = $1
   `, [ids.publishedPackage], { rowMode: 'object' });
+  return result.rows[0]!;
+}
+
+async function readPackageAvailability(
+  packageRecordId: string = ids.publishedPackage,
+) {
+  const result = await database.query<{
+    deleted_at: Date | null;
+    deleted_by_profile_id: string | null;
+    availability_revision: number;
+    availability_updated_at: Date;
+    updated_at: Date;
+  }>(`
+    select deleted_at, deleted_by_profile_id,
+      availability_revision::int, availability_updated_at, updated_at
+    from workshop_packages
+    where package_record_id = $1
+  `, [packageRecordId], { rowMode: 'object' });
   return result.rows[0]!;
 }
 
@@ -484,16 +548,21 @@ beforeEach(async () => {
     await database.query(`
       insert into workshop_packages (
         package_record_id, type, slug, owner_profile_id, publisher_id,
-        created_by_profile_id, first_published_at, created_at, updated_at
+        created_by_profile_id, first_published_at, availability_revision,
+        availability_updated_at, created_at, updated_at
       ) values
         ($1, 'mod', 'snow', $2, $3, $2,
-          '2026-07-19T00:00:00Z', '2026-07-19T00:00:00Z', '2026-07-19T00:00:00Z'),
+          '2026-07-19T00:00:00Z', 0, '2026-07-19T00:00:00Z',
+          '2026-07-19T00:00:00Z', '2026-07-19T00:00:00Z'),
         ($4, 'mod', 'rain', $2, $3, $2,
-          null, '2026-07-19T00:00:00Z', '2026-07-19T00:00:00Z'),
+          null, 0, '2026-07-19T00:00:00Z',
+          '2026-07-19T00:00:00Z', '2026-07-19T00:00:00Z'),
         ($5, 'mod', 'mist', $2, $3, $2,
-          '2026-07-19T00:00:00Z', '2026-07-19T00:00:00Z', '2026-07-19T00:00:00Z'),
+          '2026-07-19T00:00:00Z', 0, '2026-07-19T00:00:00Z',
+          '2026-07-19T00:00:00Z', '2026-07-19T00:00:00Z'),
         ($6, 'dlc', 'official', null, null, $2,
-          '2026-07-19T01:00:00Z', '2026-07-19T01:00:00Z', '2026-07-19T01:00:00Z')
+          '2026-07-19T01:00:00Z', 0, '2026-07-19T01:00:00Z',
+          '2026-07-19T01:00:00Z', '2026-07-19T01:00:00Z')
     `, [
       ids.publishedPackage,
       ids.owner,
@@ -608,6 +677,9 @@ describe('Drizzle Workshop moderation persistence', () => {
         packageId: dlcPackageId,
         packageType: 'dlc',
         ownerPublisherId: null,
+        availability: 'available',
+        availabilityRevision: 0,
+        availabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
         latestRelease: { version: '2.0.0' },
       }],
     });
@@ -625,6 +697,8 @@ describe('Drizzle Workshop moderation persistence', () => {
         packageRecordId: ids.publishedPackage,
         packageType: 'mod',
         ownerPublisherId,
+        availability: 'available',
+        availabilityRevision: 0,
       }),
     ]);
 
@@ -652,7 +726,9 @@ describe('Drizzle Workshop moderation persistence', () => {
     expect(deletedOnly.items).toEqual([
       expect.objectContaining({
         packageRecordId: ids.dlcPackage,
-        deletedAt: deleted.value.deletedAt,
+        availability: 'withdrawn',
+        availabilityRevision: 1,
+        deletedAt: deleted.state.deletedAt,
       }),
     ]);
 
@@ -661,13 +737,17 @@ describe('Drizzle Workshop moderation persistence', () => {
         schemaVersion: 1,
         data: {
           packageRecordId: ids.dlcPackage,
-          expectedDeletedAt: deleted.value.deletedAt,
-          expectedUpdatedAt: deleted.value.updatedAt,
+          expectedDeletedAt: deleted.state.deletedAt,
+          expectedUpdatedAt: deleted.state.updatedAt,
           reason: 'Official content restored',
         },
       })
     ));
-    expect(restored.value.deletedAt).toBeNull();
+    expect(restored.state).toMatchObject({
+      availability: 'available',
+      availabilityRevision: 2,
+      deletedAt: null,
+    });
     await expect(inTransaction((transaction) => (
       moderationService.softDeletePackage(moderator, transaction, {
         schemaVersion: 1,
@@ -689,8 +769,10 @@ describe('Drizzle Workshop moderation persistence', () => {
       deleteCommand(),
     ));
     expect(deleted).toMatchObject({
+      sourceCommandSchemaVersion: 1,
+      mutationId: null,
       changed: true,
-      value: {
+      state: {
         packageRecordId: ids.publishedPackage,
         packageId,
         deletedAt: '2026-07-19T01:00:00.000Z',
@@ -704,8 +786,8 @@ describe('Drizzle Workshop moderation persistence', () => {
       deleteCommand(
         ids.publishedPackage,
         'Policy violation',
-        deleted.value.deletedAt,
-        deleted.value.updatedAt,
+        deleted.state.deletedAt,
+        deleted.state.updatedAt,
       ),
     ));
     expect(repeatedDelete.changed).toBe(false);
@@ -713,16 +795,18 @@ describe('Drizzle Workshop moderation persistence', () => {
     const restored = await inTransaction((transaction) => service.restorePackage(
       moderator,
       transaction,
-      restoreCommand(deleted.value.deletedAt!),
+      restoreCommand(deleted.state.deletedAt!),
     ));
     expect(restored).toMatchObject({
+      sourceCommandSchemaVersion: 1,
+      mutationId: null,
       changed: true,
-      value: { deletedAt: null, deletedByProfileId: null },
+      state: { deletedAt: null, deletedByProfileId: null },
     });
     const repeatedRestore = await inTransaction((transaction) => service.restorePackage(
       moderator,
       transaction,
-      restoreCommand(null, 'Appeal accepted', restored.value.updatedAt),
+      restoreCommand(null, 'Appeal accepted', restored.state.updatedAt),
     ));
     expect(repeatedRestore.changed).toBe(false);
 
@@ -738,31 +822,64 @@ describe('Drizzle Workshop moderation persistence', () => {
     ]);
     expect(audits.every(({ actor_profile_id }) => actor_profile_id === ids.moderator))
       .toBe(true);
-    expect(audits.map(({ details_envelope }) => (
+    const auditDetails = audits.map(({ details_envelope }) => (
       workshopModerationAuditCodec.decode(details_envelope).data
-    ))).toEqual([
-      {
+    ));
+    expect(auditDetails).toEqual([
+      expect.objectContaining({
+        sourceAuditSchemaVersion: 2,
+        eventId: ids.auditDeleteOne,
         action: 'soft_delete',
+        commandLineage: {
+          sourceCommandSchemaVersion: 1,
+          expectedDeletedAt: null,
+          expectedUpdatedAt: '2026-07-19T00:00:00.000Z',
+        },
         actor: { profileId: ids.moderator },
         target: { packageRecordId: ids.publishedPackage, packageId },
-        before: { deletedAt: null, deletedByProfileId: null },
-        after: {
+        before: expect.objectContaining({
+          availability: 'available',
+          availabilityRevision: 0,
+          availabilityUpdatedAt: '2026-07-19T00:00:00.000Z',
+          deletedAt: null,
+          deletedByProfileId: null,
+        }),
+        after: expect.objectContaining({
+          availability: 'withdrawn',
+          availabilityRevision: 1,
+          availabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
           deletedAt: '2026-07-19T01:00:00.000Z',
           deletedByProfileId: ids.moderator,
-        },
+        }),
         reason: 'Policy violation',
-      },
-      {
+      }),
+      expect.objectContaining({
+        sourceAuditSchemaVersion: 2,
+        eventId: ids.auditRestoreOne,
         action: 'restore',
+        commandLineage: {
+          sourceCommandSchemaVersion: 1,
+          expectedDeletedAt: '2026-07-19T01:00:00.000Z',
+          expectedUpdatedAt: '2026-07-19T01:00:00.000Z',
+        },
         actor: { profileId: ids.moderator },
         target: { packageRecordId: ids.publishedPackage, packageId },
-        before: {
+        before: expect.objectContaining({
+          availability: 'withdrawn',
+          availabilityRevision: 1,
+          availabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
           deletedAt: '2026-07-19T01:00:00.000Z',
           deletedByProfileId: ids.moderator,
-        },
-        after: { deletedAt: null, deletedByProfileId: null },
+        }),
+        after: expect.objectContaining({
+          availability: 'available',
+          availabilityRevision: 2,
+          availabilityUpdatedAt: '2026-07-19T02:00:00.000Z',
+          deletedAt: null,
+          deletedByProfileId: null,
+        }),
         reason: 'Appeal accepted',
-      },
+      }),
     ]);
     await expect(database.query<{ count: number }>(`
       select count(*)::int as count from workshop_package_releases
@@ -770,6 +887,483 @@ describe('Drizzle Workshop moderation persistence', () => {
     `, [ids.publishedPackage], { rowMode: 'object' })).resolves.toMatchObject({
       rows: [{ count: 1 }],
     });
+  });
+
+  it('replays the exact V2 outcome after response loss and a later ABA cycle', async () => {
+    const service = moderation();
+    const command = deleteCommandV2();
+    const deleted = await inTransaction((transaction) => service.softDeletePackage(
+      moderator,
+      transaction,
+      command,
+    ));
+    expect(deleted).toMatchObject({
+      sourceCommandSchemaVersion: 2,
+      mutationId: ids.mutationDelete,
+      changed: true,
+      state: {
+        availability: 'withdrawn',
+        availabilityRevision: 1,
+        availabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
+      },
+    });
+
+    await expect(inTransaction((transaction) => service.softDeletePackage(
+      moderator,
+      transaction,
+      command,
+    ))).resolves.toEqual(deleted);
+
+    const restored = await inTransaction((transaction) => service.restorePackage(
+      moderator,
+      transaction,
+      restoreCommandV2({
+        expectedAvailabilityRevision: deleted.state.availabilityRevision,
+        expectedAvailabilityUpdatedAt: deleted.state.availabilityUpdatedAt,
+      }),
+    ));
+    expect(restored).toMatchObject({
+      sourceCommandSchemaVersion: 2,
+      mutationId: ids.mutationRestore,
+      changed: true,
+      state: {
+        availability: 'available',
+        availabilityRevision: 2,
+        availabilityUpdatedAt: '2026-07-19T02:00:00.000Z',
+      },
+    });
+
+    await expect(inTransaction((transaction) => service.softDeletePackage(
+      moderator,
+      transaction,
+      command,
+    ))).resolves.toEqual(deleted);
+    expect(await readPackageAvailability()).toMatchObject({
+      deleted_at: null,
+      deleted_by_profile_id: null,
+      availability_revision: 2,
+      availability_updated_at: new Date('2026-07-19T02:00:00.000Z'),
+    });
+    expect(await readAudits()).toHaveLength(2);
+  });
+
+  it('converges concurrent exact V2 retries on one transition and audit', async () => {
+    const service = moderation();
+    const command = deleteCommandV2();
+    const [first, second] = await Promise.all([
+      inTransaction((transaction) => service.softDeletePackage(
+        moderator,
+        transaction,
+        command,
+      )),
+      inTransaction((transaction) => service.softDeletePackage(
+        moderator,
+        transaction,
+        command,
+      )),
+    ]);
+
+    expect(first).toEqual(second);
+    expect(first).toMatchObject({
+      mutationId: ids.mutationDelete,
+      changed: true,
+      state: { availabilityRevision: 1 },
+    });
+    expect(await readAudits()).toHaveLength(1);
+  });
+
+  it('allows only one V2 command to consume the same availability token', async () => {
+    const service = moderation();
+    const outcomes = await Promise.allSettled([
+      inTransaction((transaction) => service.softDeletePackage(
+        moderator,
+        transaction,
+        deleteCommandV2({ mutationId: ids.mutationDelete, reason: 'First report' }),
+      )),
+      inTransaction((transaction) => service.softDeletePackage(
+        moderator,
+        transaction,
+        deleteCommandV2({ mutationId: ids.mutationSecond, reason: 'Second report' }),
+      )),
+    ]);
+
+    expect(outcomes.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
+    expect(outcomes.find(({ status }) => status === 'rejected')).toMatchObject({
+      status: 'rejected',
+      reason: { code: 'PACKAGE_STATE_CONFLICT' },
+    });
+    expect(await readAudits()).toHaveLength(1);
+  });
+
+  it('rejects reuse of a V2 mutation ID across command identities', async () => {
+    const service = moderation();
+    const command = deleteCommandV2();
+    const deleted = await inTransaction((transaction) => service.softDeletePackage(
+      moderator,
+      transaction,
+      command,
+    ));
+    const otherModerator: WorkshopActor = {
+      profileId: ids.owner,
+      publisherId: ownerPublisherId,
+      status: 'active',
+      roles: ['moderator'],
+    };
+    const attempts = [
+      () => inTransaction((transaction) => service.softDeletePackage(
+        otherModerator,
+        transaction,
+        command,
+      )),
+      () => inTransaction((transaction) => service.restorePackage(
+        moderator,
+        transaction,
+        restoreCommandV2({
+          mutationId: ids.mutationDelete,
+          expectedAvailabilityRevision: deleted.state.availabilityRevision,
+          expectedAvailabilityUpdatedAt: deleted.state.availabilityUpdatedAt,
+        }),
+      )),
+      () => inTransaction((transaction) => service.softDeletePackage(
+        moderator,
+        transaction,
+        deleteCommandV2({
+          mutationId: ids.mutationDelete,
+          packageRecordId: ids.dlcPackage,
+          expectedAvailabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
+        }),
+      )),
+      () => inTransaction((transaction) => service.softDeletePackage(
+        moderator,
+        transaction,
+        deleteCommandV2({
+          mutationId: ids.mutationDelete,
+          reason: 'Different reason',
+        }),
+      )),
+      () => inTransaction((transaction) => service.softDeletePackage(
+        moderator,
+        transaction,
+        deleteCommandV2({
+          mutationId: ids.mutationDelete,
+          expectedAvailabilityRevision: 2,
+          expectedAvailabilityUpdatedAt: deleted.state.availabilityUpdatedAt,
+        }),
+      )),
+    ];
+
+    for (const attempt of attempts) {
+      await expect(attempt()).rejects.toMatchObject({
+        code: 'MUTATION_ID_CONFLICT',
+      });
+    }
+    expect(await readAudits()).toHaveLength(1);
+  });
+
+  it('serializes the same V2 mutation ID across different packages', async () => {
+    const service = moderation();
+    const outcomes = await Promise.allSettled([
+      inTransaction((transaction) => service.softDeletePackage(
+        moderator,
+        transaction,
+        deleteCommandV2(),
+      )),
+      inTransaction((transaction) => service.softDeletePackage(
+        moderator,
+        transaction,
+        deleteCommandV2({
+          packageRecordId: ids.dlcPackage,
+          expectedAvailabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
+          reason: 'Official content maintenance',
+        }),
+      )),
+    ]);
+
+    expect(outcomes.filter(({ status }) => status === 'fulfilled')).toHaveLength(1);
+    expect(outcomes.find(({ status }) => status === 'rejected')).toMatchObject({
+      status: 'rejected',
+      reason: { code: 'MUTATION_ID_CONFLICT' },
+    });
+    const [modState, dlcState] = await Promise.all([
+      readPackageAvailability(),
+      readPackageAvailability(ids.dlcPackage),
+    ]);
+    expect(modState.availability_revision + dlcState.availability_revision).toBe(1);
+    await expect(database.query<{ count: number }>(`
+      select count(*)::int as count
+      from workshop_package_audit_events
+      where event_id = $1
+    `, [ids.mutationDelete], { rowMode: 'object' })).resolves.toMatchObject({
+      rows: [{ count: 1 }],
+    });
+  });
+
+  it('treats a legacy audit identity collision as a V2 mutation conflict', async () => {
+    const legacyEnvelope = workshopModerationAuditEnvelopeSchemaV1.parse({
+      schemaVersion: 1,
+      data: {
+        action: 'soft_delete',
+        actor: { profileId: ids.moderator },
+        target: { packageRecordId: ids.publishedPackage, packageId },
+        before: { deletedAt: null, deletedByProfileId: null },
+        after: {
+          deletedAt: '2026-07-19T00:00:00.001Z',
+          deletedByProfileId: ids.moderator,
+        },
+        reason: 'Legacy event',
+      },
+    });
+    await database.query(`
+      insert into workshop_package_audit_events (
+        event_id, package_record_id, event_type, actor_profile_id,
+        details_envelope, occurred_at
+      ) values ($1, $2, 'package_soft_deleted', $3, $4::jsonb,
+        '2026-07-19T00:00:00.001Z')
+    `, [
+      ids.mutationLegacyCollision,
+      ids.publishedPackage,
+      ids.moderator,
+      JSON.stringify(legacyEnvelope),
+    ]);
+
+    await expect(inTransaction((transaction) => moderation().softDeletePackage(
+      moderator,
+      transaction,
+      deleteCommandV2({ mutationId: ids.mutationLegacyCollision }),
+    ))).rejects.toMatchObject({ code: 'MUTATION_ID_CONFLICT' });
+    expect(await readPackageAvailability()).toMatchObject({
+      deleted_at: null,
+      availability_revision: 0,
+    });
+  });
+
+  it('rejects a V2 replay whose audited package ID disagrees with authority', async () => {
+    const command = deleteCommandV2({ mutationId: ids.mutationSecond });
+    const mismatchedEnvelope = workshopModerationAuditCodec.encode({
+      sourceAuditSchemaVersion: 2,
+      eventId: ids.mutationSecond,
+      action: 'soft_delete',
+      commandLineage: {
+        sourceCommandSchemaVersion: 2,
+        mutationId: ids.mutationSecond,
+        expectedAvailability: command.data.expectedAvailability,
+        expectedAvailabilityRevision: command.data.expectedAvailabilityRevision,
+        expectedAvailabilityUpdatedAt: command.data.expectedAvailabilityUpdatedAt,
+      },
+      actor: { profileId: ids.moderator },
+      target: {
+        packageRecordId: ids.publishedPackage,
+        packageId: dlcPackageId,
+      },
+      before: {
+        availability: 'available',
+        availabilityRevision: 0,
+        availabilityUpdatedAt: '2026-07-19T00:00:00.000Z',
+        deletedAt: null,
+        deletedByProfileId: null,
+        updatedAt: '2026-07-19T00:00:00.000Z',
+      },
+      after: {
+        availability: 'withdrawn',
+        availabilityRevision: 1,
+        availabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
+        deletedAt: '2026-07-19T01:00:00.000Z',
+        deletedByProfileId: ids.moderator,
+        updatedAt: '2026-07-19T01:00:00.000Z',
+      },
+      reason: command.data.reason,
+    });
+    await database.query(`
+      insert into workshop_package_audit_events (
+        event_id, package_record_id, event_type, actor_profile_id,
+        details_envelope, occurred_at
+      ) values ($1, $2, 'package_soft_deleted', $3, $4::jsonb,
+        '2026-07-19T01:00:00Z')
+    `, [
+      ids.mutationSecond,
+      ids.publishedPackage,
+      ids.moderator,
+      JSON.stringify(mismatchedEnvelope),
+    ]);
+
+    await expect(inTransaction((transaction) => moderation().softDeletePackage(
+      moderator,
+      transaction,
+      command,
+    ))).rejects.toMatchObject({ code: 'MUTATION_ID_CONFLICT' });
+    expect(await readPackageAvailability()).toMatchObject({
+      deleted_at: null,
+      availability_revision: 0,
+    });
+  });
+
+  it('uses availability tokens independently from generic package updates', async () => {
+    await database.query(`
+      update workshop_packages
+      set updated_at = '2026-07-19T05:00:00Z'
+      where package_record_id = $1
+    `, [ids.publishedPackage]);
+
+    const deleted = await inTransaction((transaction) => moderation().softDeletePackage(
+      moderator,
+      transaction,
+      deleteCommandV2({
+        expectedAvailabilityUpdatedAt: '2026-07-19T08:00:00+08:00',
+      }),
+    ));
+    expect(deleted).toMatchObject({
+      changed: true,
+      state: {
+        availabilityRevision: 1,
+        availabilityUpdatedAt: '2026-07-19T05:00:00.001Z',
+        updatedAt: '2026-07-19T05:00:00.001Z',
+      },
+    });
+    const [audit] = await readAudits();
+    expect(workshopModerationAuditCodec.decode(audit!.details_envelope).data)
+      .toMatchObject({
+        commandLineage: {
+          sourceCommandSchemaVersion: 2,
+          expectedAvailabilityUpdatedAt: '2026-07-19T08:00:00+08:00',
+        },
+      });
+    await expect(inTransaction((transaction) => moderation().softDeletePackage(
+      moderator,
+      transaction,
+      deleteCommandV2({
+        expectedAvailabilityUpdatedAt: '2026-07-19T00:00:00.000Z',
+      }),
+    ))).rejects.toMatchObject({ code: 'MUTATION_ID_CONFLICT' });
+  });
+
+  it('matches V1 and V2 CAS timestamps at transport millisecond precision', async () => {
+    await database.exec('set session_replication_role = replica');
+    try {
+      await database.query(`
+        update workshop_packages
+        set availability_updated_at = '2026-07-19T00:00:00.000456Z',
+          updated_at = '2026-07-19T00:00:00.000789Z'
+        where package_record_id = $1
+      `, [ids.publishedPackage]);
+      await database.query(`
+        update workshop_packages
+        set availability_updated_at = '2026-07-19T01:00:00.000456Z',
+          updated_at = '2026-07-19T01:00:00.000789Z'
+        where package_record_id = $1
+      `, [ids.dlcPackage]);
+    } finally {
+      await database.exec('set session_replication_role = origin');
+    }
+
+    const v2 = await inTransaction((transaction) => moderation().softDeletePackage(
+      moderator,
+      transaction,
+      deleteCommandV2(),
+    ));
+    const v1 = await inTransaction((transaction) => moderation().softDeletePackage(
+      moderator,
+      transaction,
+      deleteCommand(
+        ids.dlcPackage,
+        'Official content maintenance',
+        null,
+        '2026-07-19T01:00:00.000Z',
+      ),
+    ));
+
+    expect(v2.state).toMatchObject({
+      availability: 'withdrawn',
+      availabilityRevision: 1,
+    });
+    expect(v1.state).toMatchObject({
+      availability: 'withdrawn',
+      availabilityRevision: 1,
+    });
+
+    await database.exec('set session_replication_role = replica');
+    try {
+      await database.query(`
+        update workshop_packages
+        set deleted_at = '2026-07-19T02:00:00.000456Z',
+          availability_updated_at = '2026-07-19T02:00:00.000456Z',
+          updated_at = '2026-07-19T02:00:00.000789Z'
+        where package_record_id = $1
+      `, [ids.dlcPackage]);
+    } finally {
+      await database.exec('set session_replication_role = origin');
+    }
+    const restoredV1 = await inTransaction((transaction) => (
+      moderation().restorePackage(moderator, transaction, {
+        schemaVersion: 1,
+        data: {
+          packageRecordId: ids.dlcPackage,
+          expectedDeletedAt: '2026-07-19T02:00:00.000Z',
+          expectedUpdatedAt: '2026-07-19T02:00:00.000Z',
+          reason: 'Official content restored',
+        },
+      })
+    ));
+    expect(restoredV1.state).toMatchObject({
+      availability: 'available',
+      availabilityRevision: 2,
+      deletedAt: null,
+    });
+  });
+
+  it('rolls back a claimed V2 audit when the package update cannot complete', async () => {
+    await database.exec(`
+      create function workshop_test_skip_moderation_update() returns trigger
+      language plpgsql as $$
+      begin
+        if new.package_record_id = '${ids.publishedPackage}'::uuid
+          and new.availability_revision <> old.availability_revision then
+          return null;
+        end if;
+        return new;
+      end;
+      $$;
+      create trigger workshop_test_skip_moderation_update
+      before update on workshop_packages
+      for each row execute function workshop_test_skip_moderation_update();
+    `);
+
+    await expect(inTransaction((transaction) => moderation().softDeletePackage(
+      moderator,
+      transaction,
+      deleteCommandV2(),
+    ))).rejects.toMatchObject({ code: 'MODERATION_DATA_INTEGRITY_FAILED' });
+    expect(await readPackageAvailability()).toMatchObject({
+      deleted_at: null,
+      availability_revision: 0,
+    });
+    expect(await readAudits()).toHaveLength(0);
+  });
+
+  it('fails closed when an availability revision has no safe successor', async () => {
+    await database.exec('set session_replication_role = replica');
+    try {
+      await database.query(`
+        update workshop_packages
+        set deleted_at = '2026-07-19T01:00:00Z',
+          deleted_by_profile_id = $2,
+          availability_revision = $3,
+          availability_updated_at = '2026-07-19T01:00:00Z',
+          updated_at = '2026-07-19T01:00:00Z'
+        where package_record_id = $1
+      `, [ids.publishedPackage, ids.moderator, Number.MAX_SAFE_INTEGER]);
+    } finally {
+      await database.exec('set session_replication_role = origin');
+    }
+
+    await expect(inTransaction((transaction) => moderation().restorePackage(
+      moderator,
+      transaction,
+      restoreCommandV2({
+        expectedAvailabilityRevision: Number.MAX_SAFE_INTEGER,
+        expectedAvailabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
+      }),
+    ))).rejects.toMatchObject({ code: 'MODERATION_DATA_INTEGRITY_FAILED' });
+    expect(await readAudits()).toHaveLength(0);
   });
 
   it('uses the exact deletion timestamp as a restore CAS token', async () => {
@@ -802,7 +1396,7 @@ describe('Drizzle Workshop moderation persistence', () => {
     const restored = await inTransaction((transaction) => service.restorePackage(
       moderator,
       transaction,
-      restoreCommand(firstDelete.value.deletedAt!),
+      restoreCommand(firstDelete.state.deletedAt!),
     ));
     const secondDelete = await inTransaction((transaction) => service.softDeletePackage(
       moderator,
@@ -811,20 +1405,20 @@ describe('Drizzle Workshop moderation persistence', () => {
         ids.publishedPackage,
         'Policy violation',
         null,
-        restored.value.updatedAt,
+        restored.state.updatedAt,
       ),
     ));
 
-    expect(Date.parse(secondDelete.value.deletedAt!)).toBeGreaterThan(
-      Date.parse(firstDelete.value.deletedAt!),
+    expect(Date.parse(secondDelete.state.deletedAt!)).toBeGreaterThan(
+      Date.parse(firstDelete.state.deletedAt!),
     );
     await expect(inTransaction((transaction) => service.restorePackage(
       moderator,
       transaction,
-      restoreCommand(firstDelete.value.deletedAt!),
+      restoreCommand(firstDelete.state.deletedAt!),
     ))).rejects.toMatchObject({ code: 'PACKAGE_STATE_CONFLICT' });
     expect((await readPackage()).deleted_at?.toISOString()).toBe(
-      secondDelete.value.deletedAt,
+      secondDelete.state.deletedAt,
     );
     expect(await readAudits()).toHaveLength(3);
   });
@@ -840,7 +1434,7 @@ describe('Drizzle Workshop moderation persistence', () => {
     await inTransaction((transaction) => service.restorePackage(
       moderator,
       transaction,
-      restoreCommand(deleted.value.deletedAt!, 'Appeal accepted', deleted.value.updatedAt),
+      restoreCommand(deleted.state.deletedAt!, 'Appeal accepted', deleted.state.updatedAt),
     ));
 
     await expect(inTransaction((transaction) => service.softDeletePackage(
@@ -935,7 +1529,7 @@ describe('Drizzle Workshop moderation persistence', () => {
 
     expect(deleted).toMatchObject({
       changed: true,
-      value: {
+      state: {
         packageRecordId: ids.publishedPackage,
         deletedAt: '2026-07-19T01:00:00.000Z',
       },
@@ -944,16 +1538,19 @@ describe('Drizzle Workshop moderation persistence', () => {
   });
 
   it('rolls back the package transition when the audit insert cannot commit', async () => {
-    const existingDetails = workshopModerationAuditCodec.encode({
-      action: 'soft_delete',
-      actor: { profileId: ids.moderator },
-      target: { packageRecordId: ids.publishedPackage, packageId },
-      before: { deletedAt: null, deletedByProfileId: null },
-      after: {
-        deletedAt: '2026-07-19T00:00:00.001Z',
-        deletedByProfileId: ids.moderator,
+    const existingDetails = workshopModerationAuditEnvelopeSchemaV1.parse({
+      schemaVersion: 1,
+      data: {
+        action: 'soft_delete',
+        actor: { profileId: ids.moderator },
+        target: { packageRecordId: ids.publishedPackage, packageId },
+        before: { deletedAt: null, deletedByProfileId: null },
+        after: {
+          deletedAt: '2026-07-19T00:00:00.001Z',
+          deletedByProfileId: ids.moderator,
+        },
+        reason: 'Existing audit identity',
       },
-      reason: 'Existing audit identity',
     });
     await database.query(`
       insert into workshop_package_audit_events (

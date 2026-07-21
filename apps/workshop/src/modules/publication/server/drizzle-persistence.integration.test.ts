@@ -1206,7 +1206,8 @@ describe('Drizzle Workshop publication runtime', () => {
         set deleted_at = statement_timestamp(),
           deleted_by_profile_id = $2,
           availability_revision = availability_revision + 1,
-          availability_updated_at = statement_timestamp()
+          availability_updated_at = statement_timestamp(),
+          updated_at = statement_timestamp()
         where package_record_id = $1
       `, [ids.packageRecord, ids.profile]);
     } finally {
@@ -1423,6 +1424,7 @@ describe('Drizzle Workshop publication runtime', () => {
     const record = { fence, release } as const;
 
     const sourceDeletedAt = new Date('2026-07-22T00:31:00.000Z');
+    const sourceRestoredAt = new Date('2026-07-22T00:32:00.000Z');
     await testDatabase.database.exec('set session_replication_role = replica');
     try {
       await testDatabase.database.query(`
@@ -1446,14 +1448,13 @@ describe('Drizzle Workshop publication runtime', () => {
     try {
       await testDatabase.database.query(`
         update workshop_packages
-        set first_published_at = null,
-          deleted_at = null,
+        set deleted_at = null,
           deleted_by_profile_id = null,
-          availability_revision = 0,
-          availability_updated_at = '2026-07-22T00:32:00.000Z',
-          updated_at = '2026-07-22T00:32:00.000Z'
+          availability_revision = availability_revision + 1,
+          availability_updated_at = $2,
+          updated_at = $2
         where package_record_id = $1
-      `, [ids.packageRecord]);
+      `, [ids.packageRecord, sourceRestoredAt]);
     } finally {
       await testDatabase.database.exec('set session_replication_role = origin');
     }
@@ -1471,11 +1472,13 @@ describe('Drizzle Workshop publication runtime', () => {
 
     const finalized = await testDatabase.database.query<{
       source_first_published_at: Date;
+      source_updated_at: Date;
       target_deleted_at: Date;
       target_id: string;
       target_package_record_id: string;
     }>(`
       select source.first_published_at source_first_published_at,
+        source.updated_at source_updated_at,
         target.deleted_at target_deleted_at,
         relation.target_id,
         relation.target_package_record_id
@@ -1490,6 +1493,7 @@ describe('Drizzle Workshop publication runtime', () => {
     `, [ids.plannedRelease]);
     expect(finalized.rows).toEqual([{
       source_first_published_at: new Date(release.publishedAt),
+      source_updated_at: sourceRestoredAt,
       target_deleted_at: targetDeletedAt,
       target_id: relationTargetPackageId,
       target_package_record_id: relationTargetPackageRecordId,

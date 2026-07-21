@@ -113,6 +113,13 @@
       "when": 1784599207687,
       "tag": "20260721020007_workshop_registry_queue_ordinal",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1784602739422,
+      "tag": "20260721025859_workshop_package_availability",
+      "breakpoints": true
     }
   ]
 }

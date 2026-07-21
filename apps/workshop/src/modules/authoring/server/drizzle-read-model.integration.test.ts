@@ -318,10 +318,13 @@ async function seedDashboard(): Promise<void> {
       insert into workshop_packages (
         package_record_id, type, slug, owner_profile_id, publisher_id,
         created_by_profile_id, first_published_at, deleted_at,
-        deleted_by_profile_id
+        deleted_by_profile_id, availability_revision,
+        availability_updated_at, created_at, updated_at
       ) values (
         $1, 'mod', 'removed', $2, $3, $2,
-        '2026-07-19T00:00:00Z', '2026-07-19T03:00:00Z', $2
+        '2026-07-19T00:00:00Z', '2026-07-19T03:00:00Z', $2,
+        1, '2026-07-19T03:00:00Z', '2026-07-19T00:00:00Z',
+        '2026-07-19T03:00:00Z'
       )
     `, [ids.removedPackage, ids.owner, ownerPublisherId]);
     await database.query(`

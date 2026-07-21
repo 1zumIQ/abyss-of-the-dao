@@ -52,9 +52,14 @@ describe('Workshop moderation request service', () => {
       softDeletePackage: vi.fn(async () => ({
         ok: true as const,
         value: {
-          value: {
+          sourceCommandSchemaVersion: 1 as const,
+          mutationId: null,
+          state: {
             packageRecordId: ids.packageRecord,
             packageId,
+            availability: 'withdrawn' as const,
+            availabilityRevision: 1,
+            availabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
             deletedAt: '2026-07-19T01:00:00.000Z',
             deletedByProfileId: ids.profile,
             updatedAt: '2026-07-19T01:00:00.000Z',

@@ -294,6 +294,9 @@ describe('Workshop publisher administration HTTP handlers', () => {
           packageId: `mod:${publisherId}.example`,
           version: '1.0.0',
           publishedAt: occurredAt,
+          availability: 'available' as const,
+          availabilityRevision: 0,
+          availabilityUpdatedAt: occurredAt,
           deletedAt: null,
           updatedAt: occurredAt,
         }],
@@ -316,7 +319,13 @@ describe('Workshop publisher administration HTTP handlers', () => {
       schemaVersion: 1,
       data: {
         publisherId,
-        items: [{ packageRecordId, deletedAt: null }],
+        items: [{
+          packageRecordId,
+          availability: 'available',
+          availabilityRevision: 0,
+          availabilityUpdatedAt: occurredAt,
+          deletedAt: null,
+        }],
         nextCursor: null,
       },
     });

@@ -7,7 +7,7 @@ import {
 } from '@/modules/identity/domain';
 import type {
   ListWorkshopPackageGovernanceQueryV1,
-  WorkshopPackageGovernanceReadModelV1,
+  WorkshopPackageGovernanceReadModelV2,
 } from '@/modules/moderation/domain';
 import {
   getWorkshopPackageGovernanceRequestService,
@@ -29,7 +29,7 @@ async function createPageRequest(): Promise<Request> {
 
 export const readPackageGovernancePage = privateWorkshopPageLoader(async (
   query: ListWorkshopPackageGovernanceQueryV1,
-): Promise<WorkshopPackageGovernanceReadModelV1> => {
+): Promise<WorkshopPackageGovernanceReadModelV2> => {
   try {
     return await getWorkshopPackageGovernanceRequestService().listPublishedPackages(
       await createPageRequest(),

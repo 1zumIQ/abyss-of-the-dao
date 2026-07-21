@@ -427,6 +427,8 @@ describe('Drizzle Registry publication persistence', () => {
       update workshop_packages
       set deleted_at = statement_timestamp(),
           deleted_by_profile_id = $2,
+          availability_revision = availability_revision + 1,
+          availability_updated_at = statement_timestamp(),
           updated_at = statement_timestamp()
       where package_record_id = $1
     `, [ids.relationBeta, ids.profile]);

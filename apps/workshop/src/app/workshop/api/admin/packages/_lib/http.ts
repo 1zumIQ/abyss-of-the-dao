@@ -31,7 +31,10 @@ const workshopModerationTransportErrorCodeSchema = z.union([
 
 const workshopModerationPublicHttpErrorCodeSchema = z.union([
   workshopModerationTransportErrorCodeSchema,
-  z.literal('PACKAGE_STATE_CONFLICT'),
+  z.enum([
+    'PACKAGE_STATE_CONFLICT',
+    'MUTATION_ID_CONFLICT',
+  ]),
 ]);
 
 export const workshopModerationHttpErrorSchemaV1 = createEnvelopeSchema(
@@ -87,10 +90,17 @@ const moderationErrors = Object.freeze({
     message: 'The Workshop package moderation state has changed',
     status: 409,
   },
+  MUTATION_ID_CONFLICT: {
+    message: 'The Workshop package moderation mutation ID is already in use',
+    status: 409,
+  },
   MODERATION_DATA_INTEGRITY_FAILED: transportErrors.SERVICE_UNAVAILABLE,
 } as const satisfies Record<WorkshopModerationErrorCode, ErrorMapping>);
 
-export const WORKSHOP_MODERATION_NO_STORE_HEADERS = WORKSHOP_API_NO_STORE_HEADERS;
+export const WORKSHOP_MODERATION_NO_STORE_HEADERS = Object.freeze({
+  ...WORKSHOP_API_NO_STORE_HEADERS,
+  'Cross-Origin-Resource-Policy': 'same-origin',
+} satisfies Readonly<Record<string, string>>);
 
 export function workshopModerationHttpError(
   code: WorkshopModerationHttpErrorCode,

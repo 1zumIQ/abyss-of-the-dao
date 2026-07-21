@@ -4,10 +4,16 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   workshopModerationAuditCodec,
-  workshopModerationAuditDataSchemaV1,
-  workshopPackageModerationMutationSchemaV1,
-  workshopPackageModerationStateSchemaV1,
-  type WorkshopModerationAuditDataV1,
+  workshopModerationAuditDataSchemaV2,
+  workshopModerationAuditReadCodec,
+  workshopPackageModerationMutationSchemaV2,
+  workshopPackageModerationStateSchemaV2,
+  WorkshopModerationError,
+  type RestoreWorkshopPackageCommandRead,
+  type SoftDeleteWorkshopPackageCommandRead,
+  type WorkshopModerationAuditDataV2,
+  type WorkshopPackageModerationMutationV2,
+  type WorkshopPackageModerationStateV2,
 } from '@/modules/moderation/domain';
 import type {
   RegistryPackageWithdrawalReservationPersistence,
@@ -17,11 +23,20 @@ import {
   workshopPackageReleases,
   workshopPackages,
 } from '@/platform/database/schema';
-import { and, eq, isNotNull, isNull } from 'drizzle-orm';
+import {
+  and,
+  eq,
+  isNotNull,
+  isNull,
+  sql,
+  type SQLWrapper,
+} from 'drizzle-orm';
 
 import type {
   WorkshopModerationPersistence,
   WorkshopModerationPersistenceResult,
+  WorkshopRestorePackageRecord,
+  WorkshopSoftDeletePackageRecord,
 } from './persistence';
 
 type WorkshopPackageModerationRow = Readonly<{
@@ -30,8 +45,19 @@ type WorkshopPackageModerationRow = Readonly<{
   firstPublishedAt: Date | null;
   deletedAt: Date | null;
   deletedByProfileId: string | null;
+  availabilityRevision: number;
+  availabilityUpdatedAt: Date;
+  createdAt: Date;
   updatedAt: Date;
 }>;
+
+type WorkshopPackageModerationAction = 'soft_delete' | 'restore';
+type WorkshopPackageModerationRecord =
+  | WorkshopSoftDeletePackageRecord
+  | WorkshopRestorePackageRecord;
+type WorkshopPackageModerationCommand =
+  | SoftDeleteWorkshopPackageCommandRead
+  | RestoreWorkshopPackageCommandRead;
 
 const notFound = Object.freeze({
   ok: false,
@@ -41,26 +67,42 @@ const stateConflict = Object.freeze({
   ok: false,
   code: 'PACKAGE_STATE_CONFLICT',
 } as const);
+const mutationIdConflict = Object.freeze({
+  ok: false,
+  code: 'MUTATION_ID_CONFLICT',
+} as const);
 const integrityFailure = Object.freeze({
   ok: false,
   code: 'MODERATION_DATA_INTEGRITY_FAILED',
 } as const);
 
+function abortClaimedMutation(): never {
+  throw new WorkshopModerationError(
+    'MODERATION_DATA_INTEGRITY_FAILED',
+    'The claimed Workshop moderation mutation could not be committed',
+  );
+}
+
+const rowProjection = Object.freeze({
+  packageRecordId: workshopPackages.packageRecordId,
+  packageId: workshopPackages.packageId,
+  firstPublishedAt: workshopPackages.firstPublishedAt,
+  deletedAt: workshopPackages.deletedAt,
+  deletedByProfileId: workshopPackages.deletedByProfileId,
+  availabilityRevision: workshopPackages.availabilityRevision,
+  availabilityUpdatedAt: workshopPackages.availabilityUpdatedAt,
+  createdAt: workshopPackages.createdAt,
+  updatedAt: workshopPackages.updatedAt,
+});
+
 async function lockPublishedPackage(
   transaction: WorkshopDatabaseTransaction,
   packageRecordId: string,
 ): Promise<WorkshopPackageModerationRow | null> {
-  const [row] = await transaction.select({
-    packageRecordId: workshopPackages.packageRecordId,
-    packageId: workshopPackages.packageId,
-    firstPublishedAt: workshopPackages.firstPublishedAt,
-    deletedAt: workshopPackages.deletedAt,
-    deletedByProfileId: workshopPackages.deletedByProfileId,
-    updatedAt: workshopPackages.updatedAt,
-  }).from(workshopPackages).where(eq(
-    workshopPackages.packageRecordId,
-    packageRecordId,
-  )).for('update');
+  const [row] = await transaction.select(rowProjection)
+    .from(workshopPackages)
+    .where(eq(workshopPackages.packageRecordId, packageRecordId))
+    .for('update');
 
   if (!row || row.firstPublishedAt === null || row.packageId === null) return null;
   const [release] = await transaction.select({
@@ -69,48 +111,111 @@ async function lockPublishedPackage(
     workshopPackageReleases.packageRecordId,
     packageRecordId,
   )).limit(1);
-  if (!release) return null;
-  return row;
+  return release ? row : null;
 }
 
-function projectState(row: WorkshopPackageModerationRow) {
-  return workshopPackageModerationStateSchemaV1.parse({
+function projectState(
+  row: WorkshopPackageModerationRow,
+): WorkshopPackageModerationStateV2 | null {
+  const deleted = row.deletedAt !== null;
+  if (
+    row.packageId === null
+    || !Number.isSafeInteger(row.availabilityRevision)
+    || row.availabilityRevision < 0
+    || (row.availabilityRevision % 2 === 1) !== deleted
+    || row.availabilityUpdatedAt.getTime() < row.createdAt.getTime()
+  ) {
+    return null;
+  }
+  const parsed = workshopPackageModerationStateSchemaV2.safeParse({
     packageRecordId: row.packageRecordId,
     packageId: row.packageId,
+    availability: deleted ? 'withdrawn' : 'available',
+    availabilityRevision: row.availabilityRevision,
+    availabilityUpdatedAt: row.availabilityUpdatedAt.toISOString(),
     deletedAt: row.deletedAt?.toISOString() ?? null,
     deletedByProfileId: row.deletedByProfileId,
     updatedAt: row.updatedAt.toISOString(),
   });
-}
-
-function deletionState(row: WorkshopPackageModerationRow) {
-  return Object.freeze({
-    deletedAt: row.deletedAt?.toISOString() ?? null,
-    deletedByProfileId: row.deletedByProfileId,
-  });
+  return parsed.success ? parsed.data : null;
 }
 
 function matchesExpectedState(
-  row: WorkshopPackageModerationRow,
-  expectedDeletedAt: string | null,
-  expectedUpdatedAt: string,
+  state: WorkshopPackageModerationStateV2,
+  command: WorkshopPackageModerationCommand,
 ): boolean {
-  const deletedAtMatches = expectedDeletedAt === null
-    ? row.deletedAt === null
-    : row.deletedAt?.getTime() === Date.parse(expectedDeletedAt);
-  return deletedAtMatches && row.updatedAt.getTime() === Date.parse(expectedUpdatedAt);
+  if (command.sourceCommandSchemaVersion === 1) {
+    const deletedAtMatches = command.expectedDeletedAt === null
+      ? state.deletedAt === null
+      : state.deletedAt !== null
+        && Date.parse(state.deletedAt) === Date.parse(command.expectedDeletedAt);
+    return deletedAtMatches
+      && Date.parse(state.updatedAt) === Date.parse(command.expectedUpdatedAt);
+  }
+  return state.availability === command.expectedAvailability
+    && state.availabilityRevision === command.expectedAvailabilityRevision
+    && Date.parse(state.availabilityUpdatedAt)
+      === Date.parse(command.expectedAvailabilityUpdatedAt);
 }
 
-function transitionTime(observedAt: string, previousUpdatedAt: Date): Date {
+function transitionTime(
+  observedAt: string,
+  row: WorkshopPackageModerationRow,
+): Date {
   return new Date(Math.max(
     Date.parse(observedAt),
-    previousUpdatedAt.getTime() + 1,
+    row.updatedAt.getTime() + 1,
+    row.availabilityUpdatedAt.getTime() + 1,
   ));
 }
 
-function encodeAuditDetails(data: WorkshopModerationAuditDataV1): unknown {
+function mutationResult(
+  command: WorkshopPackageModerationCommand,
+  state: WorkshopPackageModerationStateV2,
+  changed: boolean,
+): WorkshopPackageModerationMutationV2 {
+  return workshopPackageModerationMutationSchemaV2.parse({
+    sourceCommandSchemaVersion: command.sourceCommandSchemaVersion,
+    mutationId: command.mutationId,
+    changed,
+    state,
+  });
+}
+
+function commandLineage(
+  command: WorkshopPackageModerationCommand,
+): WorkshopModerationAuditDataV2['commandLineage'] {
+  return command.sourceCommandSchemaVersion === 1
+    ? {
+        sourceCommandSchemaVersion: 1,
+        expectedDeletedAt: command.expectedDeletedAt,
+        expectedUpdatedAt: command.expectedUpdatedAt,
+      }
+    : {
+        sourceCommandSchemaVersion: 2,
+        mutationId: command.mutationId,
+        expectedAvailability: command.expectedAvailability,
+        expectedAvailabilityRevision: command.expectedAvailabilityRevision,
+        expectedAvailabilityUpdatedAt: command.expectedAvailabilityUpdatedAt,
+      };
+}
+
+function auditState(
+  state: WorkshopPackageModerationStateV2,
+): WorkshopModerationAuditDataV2['before'] {
+  return Object.freeze({
+    availability: state.availability,
+    availabilityRevision: state.availabilityRevision,
+    availabilityUpdatedAt: state.availabilityUpdatedAt,
+    deletedAt: state.deletedAt,
+    deletedByProfileId: state.deletedByProfileId,
+    updatedAt: state.updatedAt,
+  });
+}
+
+function encodeAuditDetails(data: WorkshopModerationAuditDataV2): unknown {
   const envelope = workshopModerationAuditCodec.encode(
-    workshopModerationAuditDataSchemaV1.parse(data),
+    workshopModerationAuditDataSchemaV2.parse(data),
   );
   requireCanonicalJson(envelope);
   return envelope;
@@ -124,10 +229,11 @@ async function insertAudit(
     actorProfileId: string;
     eventType: 'package_soft_deleted' | 'package_restored';
     occurredAt: Date;
-    details: WorkshopModerationAuditDataV1;
+    details: WorkshopModerationAuditDataV2;
+    claimMutationId: boolean;
   }>,
-): Promise<void> {
-  await transaction.insert(workshopPackageAuditEvents).values({
+): Promise<boolean> {
+  const insertion = transaction.insert(workshopPackageAuditEvents).values({
     eventId: input.eventId,
     packageRecordId: input.packageRecordId,
     eventType: input.eventType,
@@ -135,182 +241,291 @@ async function insertAudit(
     detailsEnvelope: encodeAuditDetails(input.details),
     occurredAt: input.occurredAt,
   });
+  if (!input.claimMutationId) {
+    await insertion;
+    return true;
+  }
+  const [inserted] = await insertion.onConflictDoNothing({
+    target: workshopPackageAuditEvents.eventId,
+  }).returning({ eventId: workshopPackageAuditEvents.eventId });
+  return inserted !== undefined;
 }
 
-function auditDetails(
-  action: 'soft_delete' | 'restore',
-  row: WorkshopPackageModerationRow,
-  next: WorkshopPackageModerationRow,
-  actorProfileId: string,
-  reason: string,
-): WorkshopModerationAuditDataV1 {
-  return workshopModerationAuditDataSchemaV1.parse({
-    action,
-    actor: { profileId: actorProfileId },
-    target: {
-      packageRecordId: row.packageRecordId,
-      packageId: row.packageId,
-    },
-    before: deletionState(row),
-    after: deletionState(next),
-    reason,
+async function readExactReplay(
+  transaction: WorkshopDatabaseTransaction,
+  action: WorkshopPackageModerationAction,
+  record: WorkshopPackageModerationRecord,
+): Promise<WorkshopModerationPersistenceResult | null> {
+  if (record.command.sourceCommandSchemaVersion !== 2) return null;
+  const [event] = await transaction.select({
+    eventType: workshopPackageAuditEvents.eventType,
+    packageRecordId: workshopPackageAuditEvents.packageRecordId,
+    canonicalPackageId: workshopPackages.packageId,
+    actorProfileId: workshopPackageAuditEvents.actorProfileId,
+    detailsEnvelope: workshopPackageAuditEvents.detailsEnvelope,
+    occurredAt: workshopPackageAuditEvents.occurredAt,
+  }).from(workshopPackageAuditEvents).innerJoin(
+    workshopPackages,
+    eq(
+      workshopPackages.packageRecordId,
+      workshopPackageAuditEvents.packageRecordId,
+    ),
+  ).where(eq(workshopPackageAuditEvents.eventId, record.command.mutationId));
+  if (!event) return null;
+
+  const decoded = workshopModerationAuditReadCodec.safeDecode(event.detailsEnvelope);
+  if (!decoded.success || decoded.data.data.sourceAuditSchemaVersion !== 2) {
+    return mutationIdConflict;
+  }
+  const data = decoded.data.data;
+  const expectedEventType = action === 'soft_delete'
+    ? 'package_soft_deleted'
+    : 'package_restored';
+  const lineage = data.commandLineage;
+  if (
+    lineage.sourceCommandSchemaVersion !== 2
+    || event.eventType !== expectedEventType
+    || event.packageRecordId !== record.command.packageRecordId
+    || event.actorProfileId !== record.actor.profileId
+    || event.occurredAt.toISOString() !== data.after.availabilityUpdatedAt
+    || data.eventId !== record.command.mutationId
+    || data.action !== action
+    || data.actor.profileId !== record.actor.profileId
+    || data.target.packageRecordId !== record.command.packageRecordId
+    || data.target.packageId !== event.canonicalPackageId
+    || data.reason !== record.command.reason
+    || lineage.mutationId !== record.command.mutationId
+    || lineage.expectedAvailability !== record.command.expectedAvailability
+    || lineage.expectedAvailabilityRevision
+      !== record.command.expectedAvailabilityRevision
+    || lineage.expectedAvailabilityUpdatedAt
+      !== record.command.expectedAvailabilityUpdatedAt
+  ) {
+    return mutationIdConflict;
+  }
+
+  const replayState = workshopPackageModerationStateSchemaV2.safeParse({
+    packageRecordId: data.target.packageRecordId,
+    packageId: data.target.packageId,
+    ...data.after,
   });
+  if (!replayState.success) return mutationIdConflict;
+  return {
+    ok: true,
+    value: mutationResult(record.command, replayState.data, true),
+  };
+}
+
+function nextAvailabilityRevision(current: number): number | null {
+  const next = current + 1;
+  return Number.isSafeInteger(next) ? next : null;
+}
+
+function timestampMilliseconds(column: SQLWrapper) {
+  return sql<Date>`date_trunc('milliseconds', ${column})`;
+}
+
+function updateConditions(
+  action: WorkshopPackageModerationAction,
+  row: WorkshopPackageModerationRow,
+  command: WorkshopPackageModerationCommand,
+) {
+  const conditions = [
+    eq(workshopPackages.packageRecordId, row.packageRecordId),
+    isNotNull(workshopPackages.firstPublishedAt),
+  ];
+  if (command.sourceCommandSchemaVersion === 1) {
+    conditions.push(eq(
+      timestampMilliseconds(workshopPackages.updatedAt),
+      new Date(command.expectedUpdatedAt),
+    ));
+    if (action === 'soft_delete') {
+      conditions.push(isNull(workshopPackages.deletedAt));
+    } else {
+      conditions.push(
+        eq(
+          timestampMilliseconds(workshopPackages.deletedAt),
+          new Date(command.expectedDeletedAt!),
+        ),
+        eq(workshopPackages.deletedByProfileId, row.deletedByProfileId!),
+      );
+    }
+    return conditions;
+  }
+
+  conditions.push(
+    eq(workshopPackages.availabilityRevision, command.expectedAvailabilityRevision),
+    eq(
+      timestampMilliseconds(workshopPackages.availabilityUpdatedAt),
+      new Date(command.expectedAvailabilityUpdatedAt),
+    ),
+  );
+  if (action === 'soft_delete') {
+    conditions.push(
+      isNull(workshopPackages.deletedAt),
+      isNull(workshopPackages.deletedByProfileId),
+    );
+  } else {
+    conditions.push(
+      isNotNull(workshopPackages.deletedAt),
+      eq(workshopPackages.deletedByProfileId, row.deletedByProfileId!),
+    );
+  }
+  return conditions;
+}
+
+async function mutatePackage(
+  transaction: WorkshopDatabaseTransaction,
+  action: WorkshopPackageModerationAction,
+  record: WorkshopPackageModerationRecord,
+  withdrawalReservations: RegistryPackageWithdrawalReservationPersistence<
+    WorkshopDatabaseTransaction
+  >,
+): Promise<WorkshopModerationPersistenceResult> {
+  if (record.command.sourceCommandSchemaVersion === 2) {
+    const replay = await readExactReplay(transaction, action, record);
+    if (replay) return replay;
+  }
+
+  const row = await lockPublishedPackage(
+    transaction,
+    record.command.packageRecordId,
+  );
+  if (!row) return notFound;
+  if (record.command.sourceCommandSchemaVersion === 2) {
+    const replay = await readExactReplay(transaction, action, record);
+    if (replay) return replay;
+  }
+  const before = projectState(row);
+  if (!before) return integrityFailure;
+  if (!matchesExpectedState(before, record.command)) return stateConflict;
+
+  const changing = action === 'soft_delete'
+    ? before.availability === 'available'
+    : before.availability === 'withdrawn';
+  if (!changing) {
+    return record.command.sourceCommandSchemaVersion === 1
+      ? { ok: true, value: mutationResult(record.command, before, false) }
+      : stateConflict;
+  }
+
+  if (action === 'soft_delete') {
+    const reservation = await withdrawalReservations
+      .lockPackageWithdrawalReservation(transaction, row.packageRecordId);
+    if (reservation.status === 'blocked') return stateConflict;
+    if (reservation.status === 'integrity') return integrityFailure;
+  }
+
+  const availabilityRevision = nextAvailabilityRevision(row.availabilityRevision);
+  if (availabilityRevision === null) return integrityFailure;
+  const occurredAt = transitionTime(record.createOccurredAt(), row);
+  const withdrawing = action === 'soft_delete';
+  const projectedAfter = projectState({
+    ...row,
+    deletedAt: withdrawing ? occurredAt : null,
+    deletedByProfileId: withdrawing ? record.actor.profileId : null,
+    availabilityRevision,
+    availabilityUpdatedAt: occurredAt,
+    updatedAt: occurredAt,
+  });
+  if (!projectedAfter) return integrityFailure;
+  const details = workshopModerationAuditDataSchemaV2.parse({
+    sourceAuditSchemaVersion: 2,
+    eventId: record.auditEventId,
+    action,
+    commandLineage: commandLineage(record.command),
+    actor: { profileId: record.actor.profileId },
+    target: {
+      packageRecordId: before.packageRecordId,
+      packageId: before.packageId,
+    },
+    before: auditState(before),
+    after: auditState(projectedAfter),
+    reason: record.command.reason,
+  });
+  const claimedMutationId = record.command.sourceCommandSchemaVersion === 2;
+  if (claimedMutationId) {
+    const claimed = await insertAudit(transaction, {
+      eventId: record.auditEventId,
+      packageRecordId: before.packageRecordId,
+      actorProfileId: record.actor.profileId,
+      eventType: withdrawing ? 'package_soft_deleted' : 'package_restored',
+      occurredAt,
+      details,
+      claimMutationId: true,
+    });
+    if (!claimed) {
+      return await readExactReplay(transaction, action, record)
+        ?? mutationIdConflict;
+    }
+  }
+
+  const [updated] = await transaction.update(workshopPackages).set({
+    deletedAt: withdrawing ? occurredAt : null,
+    deletedByProfileId: withdrawing ? record.actor.profileId : null,
+    availabilityRevision,
+    availabilityUpdatedAt: occurredAt,
+    updatedAt: occurredAt,
+  }).where(and(...updateConditions(action, row, record.command)))
+    .returning(rowProjection);
+  if (!updated) {
+    if (claimedMutationId) abortClaimedMutation();
+    return stateConflict;
+  }
+  const after = projectState(updated);
+  if (!after) {
+    if (claimedMutationId) abortClaimedMutation();
+    return integrityFailure;
+  }
+  if (
+    after.availabilityRevision !== projectedAfter.availabilityRevision
+    || after.availabilityUpdatedAt !== projectedAfter.availabilityUpdatedAt
+    || after.deletedAt !== projectedAfter.deletedAt
+    || after.deletedByProfileId !== projectedAfter.deletedByProfileId
+    || after.updatedAt !== projectedAfter.updatedAt
+  ) {
+    if (claimedMutationId) abortClaimedMutation();
+    return integrityFailure;
+  }
+  if (record.command.sourceCommandSchemaVersion === 1) {
+    await insertAudit(transaction, {
+      eventId: record.auditEventId,
+      packageRecordId: before.packageRecordId,
+      actorProfileId: record.actor.profileId,
+      eventType: withdrawing ? 'package_soft_deleted' : 'package_restored',
+      occurredAt,
+      details,
+      claimMutationId: false,
+    });
+  }
+  return {
+    ok: true,
+    value: mutationResult(record.command, after, true),
+  };
 }
 
 export function createDrizzleWorkshopModerationPersistence(
   withdrawalReservations: RegistryPackageWithdrawalReservationPersistence<
     WorkshopDatabaseTransaction
   >,
-):
-  WorkshopModerationPersistence<WorkshopDatabaseTransaction> {
+): WorkshopModerationPersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
-    async softDeletePackage(transaction, record): Promise<WorkshopModerationPersistenceResult> {
-      const row = await lockPublishedPackage(transaction, record.command.data.packageRecordId);
-      if (!row) return notFound;
-      if ((row.deletedAt === null) !== (row.deletedByProfileId === null)) {
-        return integrityFailure;
-      }
-      if (!matchesExpectedState(
-        row,
-        record.command.data.expectedDeletedAt,
-        record.command.data.expectedUpdatedAt,
-      )) {
-        return stateConflict;
-      }
-      if (row.deletedAt !== null) {
-        return {
-          ok: true,
-          value: workshopPackageModerationMutationSchemaV1.parse({
-            value: projectState(row),
-            changed: false,
-          }),
-        };
-      }
-
-      const reservation = await withdrawalReservations
-        .lockPackageWithdrawalReservation(transaction, row.packageRecordId);
-      if (reservation.status === 'blocked') return stateConflict;
-      if (reservation.status === 'integrity') return integrityFailure;
-
-      const occurredAt = transitionTime(record.occurredAt, row.updatedAt);
-      const [updated] = await transaction.update(workshopPackages).set({
-        deletedAt: occurredAt,
-        deletedByProfileId: record.actor.profileId,
-        updatedAt: occurredAt,
-      }).where(and(
-        eq(workshopPackages.packageRecordId, row.packageRecordId),
-        isNotNull(workshopPackages.firstPublishedAt),
-        isNull(workshopPackages.deletedAt),
-        eq(
-          workshopPackages.updatedAt,
-          new Date(record.command.data.expectedUpdatedAt),
-        ),
-      )).returning({
-        packageRecordId: workshopPackages.packageRecordId,
-        packageId: workshopPackages.packageId,
-        firstPublishedAt: workshopPackages.firstPublishedAt,
-        deletedAt: workshopPackages.deletedAt,
-        deletedByProfileId: workshopPackages.deletedByProfileId,
-        updatedAt: workshopPackages.updatedAt,
-      });
-      if (!updated || updated.packageId === null) return stateConflict;
-
-      await insertAudit(transaction, {
-        eventId: record.auditEventId,
-        packageRecordId: row.packageRecordId,
-        actorProfileId: record.actor.profileId,
-        eventType: 'package_soft_deleted',
-        occurredAt,
-        details: auditDetails(
-          'soft_delete',
-          row,
-          updated,
-          record.actor.profileId,
-          record.command.data.reason,
-        ),
-      });
-
-      return {
-        ok: true,
-        value: workshopPackageModerationMutationSchemaV1.parse({
-          value: projectState(updated),
-          changed: true,
-        }),
-      };
+    softDeletePackage(transaction, record) {
+      return mutatePackage(
+        transaction,
+        'soft_delete',
+        record,
+        withdrawalReservations,
+      );
     },
 
-    async restorePackage(transaction, record): Promise<WorkshopModerationPersistenceResult> {
-      const row = await lockPublishedPackage(transaction, record.command.data.packageRecordId);
-      if (!row) return notFound;
-      if ((row.deletedAt === null) !== (row.deletedByProfileId === null)) {
-        return integrityFailure;
-      }
-      if (!matchesExpectedState(
-        row,
-        record.command.data.expectedDeletedAt,
-        record.command.data.expectedUpdatedAt,
-      )) {
-        return stateConflict;
-      }
-      if (row.deletedAt === null) {
-        return {
-          ok: true,
-          value: workshopPackageModerationMutationSchemaV1.parse({
-            value: projectState(row),
-            changed: false,
-          }),
-        };
-      }
-
-      const deletedByProfileId = row.deletedByProfileId;
-      if (deletedByProfileId === null) return integrityFailure;
-      const expectedDeletedAt = new Date(record.command.data.expectedDeletedAt!);
-
-      const occurredAt = transitionTime(record.occurredAt, row.updatedAt);
-      const [updated] = await transaction.update(workshopPackages).set({
-        deletedAt: null,
-        deletedByProfileId: null,
-        updatedAt: occurredAt,
-      }).where(and(
-        eq(workshopPackages.packageRecordId, row.packageRecordId),
-        eq(workshopPackages.deletedAt, expectedDeletedAt),
-        eq(workshopPackages.deletedByProfileId, deletedByProfileId),
-        eq(
-          workshopPackages.updatedAt,
-          new Date(record.command.data.expectedUpdatedAt),
-        ),
-      )).returning({
-        packageRecordId: workshopPackages.packageRecordId,
-        packageId: workshopPackages.packageId,
-        firstPublishedAt: workshopPackages.firstPublishedAt,
-        deletedAt: workshopPackages.deletedAt,
-        deletedByProfileId: workshopPackages.deletedByProfileId,
-        updatedAt: workshopPackages.updatedAt,
-      });
-      if (!updated || updated.packageId === null) return stateConflict;
-
-      await insertAudit(transaction, {
-        eventId: record.auditEventId,
-        packageRecordId: row.packageRecordId,
-        actorProfileId: record.actor.profileId,
-        eventType: 'package_restored',
-        occurredAt,
-        details: auditDetails(
-          'restore',
-          row,
-          updated,
-          record.actor.profileId,
-          record.command.data.reason,
-        ),
-      });
-
-      return {
-        ok: true,
-        value: workshopPackageModerationMutationSchemaV1.parse({
-          value: projectState(updated),
-          changed: true,
-        }),
-      };
+    restorePackage(transaction, record) {
+      return mutatePackage(
+        transaction,
+        'restore',
+        record,
+        withdrawalReservations,
+      );
     },
   });
 }
