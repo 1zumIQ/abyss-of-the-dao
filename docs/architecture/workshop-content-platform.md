@@ -1,8 +1,10 @@
 # Workshop 创意工坊内容平台架构
 
-> 状态：V1 平台、创作器与本地配置预览架构已确认
+> 状态：V1 平台与本地配置预览已实施；创作器架构已确认
 >
 > 日期：2026-07-20
+>
+> 最近更新：2026-07-21
 >
 > 适用范围：Workshop、共享登录会话、DaoYuan 角色卡组件、本地配置预览、DLC/MOD 创作、版本与依赖解析、审核、Blob 资源、`.dymod` 发布物
 >
@@ -14,7 +16,7 @@
 >
 > 本地预览 ADR：[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
 
-本文记录 Workshop 第一阶段已经确认的目标架构，锁定领域、数据与安全边界，但不代表功能已经实现。后续实现必须以本文及配套专项文档为事实源；出现新的产品边界时应先补充设计决策，不得在实现中静默补全。
+本文记录 Workshop 第一阶段已经确认的架构，锁定领域、数据与安全边界；各专项的实施状态以本文末尾和对应专项文档为准。后续实现必须以本文及配套专项文档为事实源；出现新的产品边界时应先补充设计决策，不得在实现中静默补全。
 
 ## 1. 产品目标
 
@@ -804,7 +806,7 @@ DLC/MOD 可以依赖或冲突 `CardComponent`。内置组件也可以声明彼�
 - 无公共版本、缺失前置、命中冲突或没有完整版本组合时返回可解释失败；版本确定后才由最终图检查依赖循环、core 可达性和加载顺序。
 - `semver` 负责范围解析、满足判断和候选版本比较。
 - `@dagrejs/graphlib` 负责最终已选版本图、完整循环诊断和拓扑排序；V1 不使用 `dependency-graph`。
-- 跨候选版本求解优先采用成熟维护、browser Worker 兼容的 PubGrub/约束求解依赖；Workshop 只维护薄领域 adapter。不得手写新的通用 SAT/CDCL/PubGrub 内核；若审计不到符合要求的包，回到 ADR 检查点。
+- 跨候选版本求解使用 Accepted Route A：固定 Rust `1.92.0`、`pubgrub 0.4.0` 与 `wasm-bindgen 0.2.126` 的 browser WASM kernel；Workshop 只维护 strict Zod/`semver` 离散候选 adapter、稳定偏好和领域原因映射，不手写通用 SAT/CDCL/PubGrub 内核。生成物提交到 `apps/workshop/generated/resolver`，普通 Next/Vercel build 不安装 Rust。
 - Resolver 的可信候选只来自已验证 Index；默认值、顺序和正文只来自已验证 ReleaseDocument。Index/ReleaseDocument 的发布和浏览器读取都执行固定结构/字节 profile，超过上限失败关闭，不能截断。
 - 图节点只包含已经选定精确版本的 PackageRelease 和当前有效 CardComponent；版本求解完成前的候选不得混入最终加载图。
 - 依赖边决定的先后关系永远优先。当前同时可加载的无依赖节点按 `CardComponent -> DLC -> MOD -> 完整节点 ID 升序` 稳定排序。
@@ -1143,4 +1145,4 @@ RegistrySnapshot descriptor、Registry Index 与 ReleaseDocument 是三个独立
 
 ## 17. 确认状态
 
-平台领域、`.dymod`、CardComponent、MOD/DLC 创作器与本地配置预览架构均已确认。创作器的详细事实源是 [`workshop-authoring-editor.md`](./workshop-authoring-editor.md)，本地快照、RegistrySnapshot/Index/ReleaseDocument、Worker、本地求解和统一差异视图的详细事实源是 [`workshop-local-configuration-preview.md`](./workshop-local-configuration-preview.md)。浏览器本地快照、物化 Registry、ReleaseDocument、统一预览、旧配置运行时退出和发布治理已经实施；候选版本搜索仍停在 [`2026-07-20-workshop-local-resolver-backend-checkpoint.md`](../decisions/2026-07-20-workshop-local-resolver-backend-checkpoint.md)，在某一路线被 Accepted ADR 明确接受前保持 `resolution-incomplete`。该检查点是当前唯一的 V1 产品边界阻塞项；文档与代码进度均不授权部署、发布或删除旧配置数据。
+平台领域、`.dymod`、CardComponent、MOD/DLC 创作器与本地配置预览架构均已确认。创作器的详细事实源是 [`workshop-authoring-editor.md`](./workshop-authoring-editor.md)，本地快照、RegistrySnapshot/Index/ReleaseDocument、Worker、本地求解和统一差异视图的详细事实源是 [`workshop-local-configuration-preview.md`](./workshop-local-configuration-preview.md)。浏览器本地快照、物化 Registry、ReleaseDocument、统一预览、旧配置运行时退出、发布治理，以及 Accepted Route A 的候选版本搜索、两阶段 hydration、原子提交、repair 与整次撤销均已实施；本地配置预览当前没有剩余 V1 产品边界阻塞项。`resolution-incomplete` 只保留为取消、超时、资源耗尽、网络或验证失败时的无结论运行状态，不再表示后端尚未实现。文档与代码进度仍不授权部署、发布或删除旧配置数据。

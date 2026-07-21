@@ -1,12 +1,14 @@
 # Workshop 本地配置预览与依赖检查规格
 
-> 状态：V1 已实施至本地求解器后端检查点；候选版本搜索等待 Accepted ADR
+> 状态：V1 已实施并通过本地验证；尚未部署 Production
 >
 > 日期：2026-07-20
 >
+> 最近更新：2026-07-21
+>
 > 决策记录：[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
 >
-> 求解器检查点：[`2026-07-20-workshop-local-resolver-backend-checkpoint.md`](../decisions/2026-07-20-workshop-local-resolver-backend-checkpoint.md)
+> 求解器决策：[`2026-07-20-workshop-local-resolver-backend-checkpoint.md`](../decisions/2026-07-20-workshop-local-resolver-backend-checkpoint.md)
 >
 > 上位平台：[`workshop-content-platform.md`](./workshop-content-platform.md)
 >
@@ -411,11 +413,14 @@ Daoyuan V1 只有“一个 package 选择一个 version”、硬合取 SemVer de
 
 这是一套确定性的 first-solution policy，不是全局“最小改动”优化器：hard pin、hard exclusion 与所有必须保留的 `actual` package 先形成不可违反的约束，但 `actual` package 不因此获得 root/manual/auto 领域分类；在这些约束内先尝试当前精确版本，再按上述稳定顺序返回第一个兼容方案。界面只展示“调整结果”或“建议调整”，不得向用户暴露 first-solution、root intent 或宣称“最优方案”。
 
-算法实现必须优先采用现有或成熟维护、可在 browser Worker 中运行、能满足确定性与解释需求的 PubGrub/约束求解依赖，不得直接手写新的通用 SAT/CDCL/PubGrub 内核。当前 workspace 已有 `semver` 和 `@dagrejs/graphlib`：前者继续负责范围解析与比较，后者继续负责最终图、循环和拓扑排序；二者都不是版本求解器，当前依赖集中也尚无 PubGrub/SAT 包。
+已接受的 Route A 使用 [`pubgrub 0.4.0`](https://github.com/pubgrub-rs/pubgrub/releases/tag/v0.4.0) 承担正确性关键算法，Workshop 只维护薄领域 bridge：
 
-实施前必须完成候选库的维护状态、许可证、供应链、bundle size、Worker 兼容性、确定性、取消能力和失败解释审计。选定的新依赖只能登记在根 `pnpm` catalog，并只由 `apps/workshop` 声明；Workshop 只编写 Registry Index 到求解库的薄领域 adapter、候选偏好和原因展示。若没有符合约束的成熟实现，必须暂停在实现设计检查点并新增 ADR，不得悄悄退回自研通用求解器。
+- TypeScript 以 strict Zod 和 `semver` 校验固定 Index，把 exact releases、依赖、冲突、pin/exclusion 与稳定候选偏好预编译为有界离散 IDs；WASM 不读取 Registry wire、SemVer 字符串或本地正文。
+- `apps/workshop/solver` 固定 Rust `1.92.0`、`pubgrub = 0.4.0`、`wasm-bindgen = 0.2.126` 和完整 `Cargo.lock`。上游 MPL-2.0 源码不被 vendor 或修改；版本升级必须重新完成 ADR 审计和全部 conformance gates。
+- `apps/workshop/generated/resolver` 保存已提交的 browser artifact，普通 Next/Vercel build 不安装 Rust。显式 `build:resolver-wasm` 负责再生，`verify:resolver-wasm` 负责格式、Clippy、Rust tests、locked release rebuild 与 artifact drift 检查。
+- WASM 只在 module Worker 首次真正求解时惰性加载。synthetic conflict nodes 只存在于 bridge 内部，失败通过版本化领域 reason schema 返回，不暴露 panic、任意内部 model 或 derivation 实现细节。
 
-不把“最多 100,000 次 candidate decision”写成协议正确性边界。实现应记录 decisions、propagations、learned incompatibilities、耗时与 peak memory，并通过代表性/对抗性基准确定 operational watchdog。用户取消、Worker 终止或资源耗尽统一返回 `resolution-incomplete`，绝不能冒充 `invalid/unsatisfiable`。
+现有 `semver` 继续负责严格范围解析与比较，`@dagrejs/graphlib` 继续负责已选版本的最终图、循环和拓扑排序。求解器记录稳定 counters、耗时和单调 WebAssembly memory 的最终 byte length，并使用迭代数、deadline、取消与 Worker 生命周期作为 operational watchdog。用户取消、Worker 终止、资源耗尽或 malformed output 统一返回 `resolution-incomplete`，绝不能冒充 `invalid/unsatisfiable`。
 
 ### 7.3 浏览器交互会话与 Worker 边界
 
@@ -473,7 +478,7 @@ CardManifest 正式名称或已登记 alias 精确匹配失败时，精确 Packa
 
 当前实现已经移除服务端配置运行时与配置写 API，匿名消费者会话只在一个按需 Worker 中保留本地快照和临时方案；有界 JSON 解码、CardManifest/marker 精确识别、历史依赖诊断、ReleaseDocument 按需验真、条目内容差异、统一依赖图和跨消费者路由的同标签页状态均已接通。RegistrySnapshot/Index/ReleaseDocument 的版本化 codec、物化发布、浏览器验签固定代次、公共目录重投影，以及 package/release/publisher 治理事件也已实现。
 
-候选版本搜索、添加、升级与 repair 的最终闭包仍停在 [`2026-07-20-workshop-local-resolver-backend-checkpoint.md`](../decisions/2026-07-20-workshop-local-resolver-backend-checkpoint.md)。检查点未被接受前，直接开关与历史诊断可以更新本地预览，但任何需要候选搜索的动作必须保持 `resolution-incomplete`，不得接回旧服务端 resolver、自研一个简化求解器或伪造有效 verdict。接受后应继续复用现有 `semver`、`@dagrejs/graphlib`、Manifest/PackageRelease codec、签名 keyring 和图校验能力，只增加被接受求解后端的薄领域 adapter、稳定候选偏好和原因展示。
+候选版本搜索、添加、升级与 repair 已按 Accepted Route A 接通本地 WASM resolver。每个动作先求出 exact closure，再由主线程只按 Worker 签发的一次性计划获取并验证精确 ReleaseDocuments，最后在相同 `sessionRevision + actionId` 下原子 hydrate/commit；任何 fetch、hash、schema、identity、取消或过期失败都不提交部分方案。成功动作可以整次撤销，repair 与直接添加/换版共享同一两阶段路径。没有服务端 resolver、配置存储或正文上传 fallback。
 
 公开目录、列表与详情页已改读物化 RegistrySnapshot 协议。服务端读取当时的当前 generation 输出首屏只读内容；浏览器首次进入 Workshop 后自行获取、验签并固定一个 generation，在同一标签页的公开目录、详情、“预览”面板和配置完整视图间共享，并用它统一交互投影。运行时 `307` 下载 API 只保留兼容职责，不能成为新客户端 locator 的权威；新 locator 只来自浏览器已验签 descriptor 与其固定 Index。
 
