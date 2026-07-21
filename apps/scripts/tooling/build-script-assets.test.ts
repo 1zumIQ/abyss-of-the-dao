@@ -218,6 +218,8 @@ describe('buildScriptAssets', () => {
     vi.stubEnv('NEXT_PUBLIC_CANONICAL_ORIGIN', '');
     vi.stubEnv('NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN', '');
     vi.stubEnv('NEXT_PUBLIC_SCRIPT_APP_ORIGIN', '');
+    vi.stubEnv('VERCEL_BRANCH_URL', '');
+    vi.stubEnv('VERCEL_URL', 'deployment.example.vercel.app');
 
     try {
       await buildScriptAssets({

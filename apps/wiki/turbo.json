@@ -1,0 +1,20 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "env": [
+        "DAOYUAN_ENABLE_AGENT_FRIENDLY",
+        "DAOYUAN_SCRIPTS_ZONE_ENABLED",
+        "DAOYUAN_WORKSHOP_ZONE_ENABLED",
+        "NEXT_PUBLIC_CANONICAL_ORIGIN",
+        "NEXT_PUBLIC_LEGACY_ORIGINS",
+        "NEXT_PUBLIC_SITE_URL",
+        "SCRIPTS_ZONE_ORIGIN",
+        "VERCEL_BRANCH_URL",
+        "VERCEL_PROJECT_PRODUCTION_URL",
+        "WORKSHOP_ZONE_ORIGIN"
+      ]
+    }
+  }
+}
