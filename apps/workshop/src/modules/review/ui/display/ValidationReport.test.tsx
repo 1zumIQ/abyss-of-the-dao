@@ -33,9 +33,11 @@ describe('ValidationReport review semantics', () => {
 
     expect(markup).toContain('报告固定保存提交时规则集与目录得出的结果。');
     expect(markup).toContain(
-      '批准与发布只会复查当前权限、版本唯一性与依赖目标可发布性，',
+      '批准时只会复查当前权限、所有者归属、版本唯一性与依赖目录事实；',
     );
-    expect(markup).toContain('不会重新运行规则集或改写报告。');
+    expect(markup).toContain('发布时会再次检查这些动态条件。');
+    expect(markup).toContain('不会按新规则集重新运行校验，');
+    expect(markup).toContain('也不会替换或改写这份已提交报告。');
     expect(markup).not.toContain('按当时的规则再复检');
     expect(markup).not.toContain('提交后已有变化');
   });
@@ -49,9 +51,11 @@ describe('ValidationReport review semantics', () => {
     expect(markup).toContain('提交后已有变化');
     expect(markup).toContain('当前校验规则已更新、依赖目录已更新；');
     expect(markup).toContain(
-      '批准与发布只会复查当前权限、版本唯一性与依赖目标可发布性，',
+      '批准时只会复查当前权限、所有者归属、版本唯一性与依赖目录事实；',
     );
-    expect(markup).toContain('不会按新规则集重新运行校验或改写报告。');
+    expect(markup).toContain('发布时会再次检查这些动态条件。');
+    expect(markup).toContain('不会按新规则集重新运行校验，');
+    expect(markup).toContain('也不会替换或改写这份已提交报告。');
     expect(markup).not.toContain('最终以批准时的复检为准');
   });
 });
