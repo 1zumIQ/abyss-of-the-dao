@@ -3,11 +3,17 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import {
-  blurRelationRange,
-  editRelationRange,
+  DraftMutationCoordinator,
+  DraftRevisionConflictError,
+  type DraftSectionAdapter,
+} from '../../state';
+import {
   RegistryTargetCoreDependencyPath,
   relationFieldId,
+  relationRangeShowsError,
   relationsEqual,
+  updateRelationRangeValue,
+  type RelationsValue,
 } from './RelationsEditor';
 
 describe('RelationsEditor navigation and reconciliation', () => {
@@ -51,46 +57,133 @@ describe('RelationsEditor navigation and reconciliation', () => {
   });
 });
 
-describe('relation range gate', () => {
-  it('commits a valid range immediately so autosave can flush it', () => {
-    expect(editRelationRange(undefined, '^1.2.0')).toEqual({
-      kind: 'committed',
-      range: '^1.2.0',
-    });
-    expect(editRelationRange({ text: '^', showError: true }, '^1.2.0')).toEqual({
-      kind: 'committed',
-      range: '^1.2.0',
-    });
+function relationCoordinator(adapter: DraftSectionAdapter<RelationsValue>) {
+  const coordinator = new DraftMutationCoordinator({ draftId: 'draft-1', revision: 3 });
+  coordinator.register<RelationsValue>('relations', {
+    revision: 3,
+    value: { dependencies: { 'daoyuan.core': '^5.2.0' }, conflicts: {} },
+  }, adapter);
+  return coordinator;
+}
+
+describe('relation range Draft state', () => {
+  it('writes empty, partial, and invalid strings directly to the coordinator', () => {
+    const initial: RelationsValue = {
+      dependencies: { 'daoyuan.core': '^5.2.0' },
+      conflicts: {},
+    };
+
+    expect(updateRelationRangeValue(initial, 'dependencies', 'daoyuan.core', '^'))
+      .toEqual({ dependencies: { 'daoyuan.core': '^' }, conflicts: {} });
+    expect(updateRelationRangeValue(initial, 'dependencies', 'daoyuan.core', 'latest'))
+      .toEqual({ dependencies: { 'daoyuan.core': 'latest' }, conflicts: {} });
+    expect(updateRelationRangeValue(initial, 'dependencies', 'daoyuan.core', ''))
+      .toEqual({ dependencies: { 'daoyuan.core': '' }, conflicts: {} });
   });
 
-  it('holds an invalid range locally instead of queueing it for the server', () => {
-    expect(editRelationRange(undefined, '^')).toEqual({
-      kind: 'held',
-      draft: { text: '^', showError: false },
-    });
-    expect(editRelationRange(undefined, 'latest')).toEqual({
-      kind: 'held',
-      draft: { text: 'latest', showError: false },
-    });
+  it('derives feedback from the coordinator value and touched state only', () => {
+    expect(relationRangeShowsError('^', false)).toBe(false);
+    expect(relationRangeShowsError('^', true)).toBe(true);
+    expect(relationRangeShowsError('^1.2.0', true)).toBe(false);
+    expect(relationRangeShowsError('', true)).toBe(true);
   });
 
-  it('treats an empty range as any-version, matching the server parser', () => {
-    expect(editRelationRange(undefined, '')).toEqual({ kind: 'committed', range: '' });
+  it('autosaves an incomplete range and reloads the exact Draft string', async () => {
+    let persisted: RelationsValue = {
+      dependencies: { 'daoyuan.core': '^5.2.0' },
+      conflicts: {},
+    };
+    let revision = 3;
+    const adapter: DraftSectionAdapter<RelationsValue> = {
+      load: async () => ({ revision, value: persisted }),
+      save: async (value, expectedRevision) => {
+        expect(expectedRevision).toBe(revision);
+        persisted = value;
+        revision += 1;
+        return { revision, changed: true };
+      },
+    };
+    const coordinator = relationCoordinator(adapter);
+    const next = updateRelationRangeValue(
+      coordinator.read<RelationsValue>('relations').value,
+      'dependencies',
+      'daoyuan.core',
+      '^',
+    );
+    coordinator.update('relations', next);
+
+    await coordinator.flush('relations');
+
+    const reloaded = new DraftMutationCoordinator({ draftId: 'draft-1', revision });
+    reloaded.register('relations', await adapter.load(), adapter);
+    expect(reloaded.read<RelationsValue>('relations').value.dependencies['daoyuan.core'])
+      .toBe('^');
   });
 
-  it('keeps the revealed error while the held text stays invalid', () => {
-    expect(editRelationRange({ text: '>=', showError: true }, '>=')).toEqual({
-      kind: 'held',
-      draft: { text: '>=', showError: true },
-    });
+  it('keeps an incomplete range while navigating across all six editor areas', async () => {
+    const saved: RelationsValue[] = [];
+    const adapter: DraftSectionAdapter<RelationsValue> = {
+      load: async () => ({
+        revision: 3,
+        value: { dependencies: { 'daoyuan.core': '^5.2.0' }, conflicts: {} },
+      }),
+      save: async (value, expectedRevision) => {
+        saved.push(value);
+        return { revision: expectedRevision + 1, changed: true };
+      },
+    };
+    const coordinator = relationCoordinator(adapter);
+    coordinator.update('relations', updateRelationRangeValue(
+      coordinator.read<RelationsValue>('relations').value,
+      'dependencies',
+      'daoyuan.core',
+      '>=',
+    ));
+    coordinator.unregister('relations');
+
+    for (const sectionId of ['basic', 'entries', 'assets', 'readme', 'release']) {
+      coordinator.register(sectionId, { revision: 3, value: sectionId }, {
+        load: async () => ({ revision: 3, value: sectionId }),
+        save: async (_value, expectedRevision) => ({
+          revision: expectedRevision,
+          changed: false,
+        }),
+      });
+      coordinator.unregister(sectionId);
+    }
+
+    coordinator.register('relations', {
+      revision: 3,
+      value: { dependencies: { 'daoyuan.core': '^5.2.0' }, conflicts: {} },
+    }, adapter);
+    expect(coordinator.read<RelationsValue>('relations').value.dependencies['daoyuan.core'])
+      .toBe('>=');
+    await coordinator.flush('relations');
+    expect(saved[0]?.dependencies['daoyuan.core']).toBe('>=');
   });
 
-  it('reveals the inline error on blur only while the held range is invalid', () => {
-    expect(blurRelationRange({ text: '1.2.3.4', showError: false })).toEqual({
-      text: '1.2.3.4',
-      showError: true,
+  it('retains the exact local range after a 409 conflict blocks autosave', async () => {
+    const coordinator = relationCoordinator({
+      load: async () => ({
+        revision: 4,
+        value: { dependencies: { 'daoyuan.core': '^6.0.0' }, conflicts: {} },
+      }),
+      save: async () => {
+        throw new DraftRevisionConflictError();
+      },
     });
-    expect(blurRelationRange({ text: '^1.2.0', showError: false })).toBeUndefined();
-    expect(blurRelationRange(undefined)).toBeUndefined();
+    coordinator.update('relations', updateRelationRangeValue(
+      coordinator.read<RelationsValue>('relations').value,
+      'dependencies',
+      'daoyuan.core',
+      'latest',
+    ));
+
+    await expect(coordinator.flush('relations')).rejects.toThrow(DraftRevisionConflictError);
+
+    expect(coordinator.read<RelationsValue>('relations')).toMatchObject({
+      state: 'conflict',
+      value: { dependencies: { 'daoyuan.core': 'latest' }, conflicts: {} },
+    });
   });
 });

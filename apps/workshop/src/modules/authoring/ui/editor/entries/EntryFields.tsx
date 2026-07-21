@@ -1,7 +1,7 @@
 'use client';
 
 import { Checkbox } from '@daoyuan/ui/checkbox';
-import { Field, FieldDescription, FieldLabel } from '@daoyuan/ui/field';
+import { Field, FieldDescription, FieldError, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 import { Textarea } from '@daoyuan/ui/textarea';
@@ -83,11 +83,31 @@ function BooleanField({ advancedField, checked, disabled, label, name, onChange 
   );
 }
 
+export function draftNumberInputError(
+  value: number | string | null,
+  bounds: Readonly<{ max?: number; min?: number }>,
+): string | null {
+  if (value === null) return null;
+  if (typeof value === 'string' && !/^-?(?:0|[1-9]\d*)$/u.test(value)) {
+    return '请输入整数。';
+  }
+  const parsed = typeof value === 'number' ? value : Number(value);
+  if (!Number.isSafeInteger(parsed)) return '请输入安全范围内的整数。';
+  if (bounds.min !== undefined && parsed < bounds.min) {
+    return `请输入不小于 ${bounds.min} 的整数。`;
+  }
+  if (bounds.max !== undefined && parsed > bounds.max) {
+    return `请输入不大于 ${bounds.max} 的整数。`;
+  }
+  return null;
+}
+
 /**
- * 数字输入:输入中保留本地字符串态,blur / Enter 时提交转换。
- * 空串在提供 onClear 时提交为 null,否则与无法解析的输入一样回退显示、不写入草稿。
+ * Numeric authoring fields are text controls by design: their exact string is
+ * Draft data and may be empty, partial, or invalid while editing. Only touched
+ * and derived error state stay local to the control.
  */
-function NumberField({ advancedField, description, disabled, label, max, min, name, onClear, onCommit, value }: Readonly<{
+function NumberField({ advancedField, description, disabled, label, max, min, name, onChange, onClear, value }: Readonly<{
   advancedField?: WorldbookAdvancedFieldKey;
   description?: string;
   disabled: boolean;
@@ -95,55 +115,42 @@ function NumberField({ advancedField, description, disabled, label, max, min, na
   max?: number;
   min?: number;
   name: string;
+  onChange: (value: string) => void;
   onClear?: () => void;
-  onCommit: (value: number) => void;
   value: number | string | null;
 }>) {
-  const descriptionId = advancedField || description ? `${name}-description` : undefined;
-  const [draft, setDraft] = useState<Readonly<{
-    text: string;
-    base: number | string | null;
-  }> | null>(null);
-
-  // 外部值变化(重载、提交后回写)时丢弃本地字符串态(渲染期间调整,避免 effect 级联)。
-  if (draft && !Object.is(draft.base, value)) setDraft(null);
-
-  const commit = () => {
-    if (!draft) return;
-    const text = draft.text.trim();
-    setDraft(null);
-    if (text === '') {
-      if (onClear && value !== null) onClear();
-      return;
-    }
-    const parsed = Number(text);
-    if (!Number.isInteger(parsed) || Object.is(parsed, value)) return;
-    onCommit(parsed);
-  };
+  const baseDescriptionId = advancedField || description ? `${name}-description` : undefined;
+  const errorId = `${name}-error`;
+  const [touched, setTouched] = useState(false);
+  const error = touched ? draftNumberInputError(value, { min, max }) : null;
+  const describedBy = [baseDescriptionId, error ? errorId : null]
+    .filter((candidate): candidate is string => candidate !== null && candidate !== undefined)
+    .join(' ') || undefined;
 
   return (
-    <Field className={advancedField ? 'c-entries-advanced-field' : undefined}>
+    <Field
+      className={advancedField ? 'c-entries-advanced-field' : undefined}
+      data-invalid={error ? true : undefined}
+    >
       <FieldLabel htmlFor={name}>{label}</FieldLabel>
       <Input
         id={name}
-        aria-describedby={descriptionId}
-        type="number"
-        inputMode="numeric"
-        min={min}
-        max={max}
-        value={draft ? draft.text : value === null ? '' : String(value)}
+        aria-describedby={describedBy}
+        aria-invalid={error ? true : undefined}
+        type="text"
+        inputMode={min !== undefined && min < 0 ? 'text' : 'numeric'}
+        value={value === null ? '' : String(value)}
         disabled={disabled}
-        onChange={(event) => setDraft({ text: event.currentTarget.value, base: value })}
-        onBlur={commit}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') {
-            event.preventDefault();
-            commit();
-          }
+        onChange={(event) => {
+          const next = event.currentTarget.value;
+          if (next === '' && onClear) onClear();
+          else onChange(next);
         }}
+        onBlur={() => setTouched(true)}
       />
       {advancedField ? <AdvancedFieldDescription controlId={name} field={advancedField} /> : null}
-      {!advancedField && description ? <FieldDescription id={descriptionId}>{description}</FieldDescription> : null}
+      {!advancedField && description ? <FieldDescription id={baseDescriptionId}>{description}</FieldDescription> : null}
+      {error ? <FieldError id={errorId}>{error}</FieldError> : null}
     </Field>
   );
 }
@@ -438,7 +445,7 @@ export function WorldbookFields({
         <BooleanField name={`${idPrefix}-enabled`} label="启用条目" checked={content.enabled} disabled={disabled} onChange={(enabled) => onChange({ ...content, enabled })} />
         <BooleanField name={`${idPrefix}-constant`} label="始终激活" checked={content.constant} disabled={disabled} onChange={(constant) => onChange({ ...content, constant })} />
         <BooleanField name={`${idPrefix}-selective`} label="选择性匹配" checked={content.selective} disabled={disabled} onChange={(selective) => onChange({ ...content, selective })} />
-        <NumberField name={`${idPrefix}-order`} label="插入顺序" min={0} max={9999} value={content.insertion_order} disabled={disabled} onCommit={(value) => onChange({ ...content, insertion_order: value })} />
+        <NumberField name={`${idPrefix}-order`} label="插入顺序" min={0} max={9999} value={content.insertion_order} disabled={disabled} onChange={(value) => onChange({ ...content, insertion_order: value })} />
         <Field>
           <FieldLabel htmlFor={`${idPrefix}-position`}>插入位置</FieldLabel>
           <NativeSelect
@@ -465,7 +472,7 @@ export function WorldbookFields({
           </NativeSelect>
           <FieldDescription>兼容字段 position 由此自动派生，不另设写入口。</FieldDescription>
         </Field>
-        <NumberField name={`${idPrefix}-display-index`} label="显示序号" min={0} value={extension.display_index} disabled={disabled} onCommit={(value) => setExtension('display_index', value)} />
+        <NumberField name={`${idPrefix}-display-index`} label="显示序号" min={0} value={extension.display_index} disabled={disabled} onChange={(value) => setExtension('display_index', value)} />
       </div>
 
       <details className="c-entries-advanced">
@@ -494,7 +501,7 @@ export function WorldbookFields({
                 max={100}
                 value={extension.probability}
                 disabled={disabled}
-                onCommit={(value) => setExtension('probability', value)}
+                onChange={(value) => setExtension('probability', value)}
               />
               <NumberField
                 advancedField="depth"
@@ -504,7 +511,7 @@ export function WorldbookFields({
                 max={9999}
                 value={extension.depth}
                 disabled={disabled}
-                onCommit={(value) => setExtension('depth', value)}
+                onChange={(value) => setExtension('depth', value)}
               />
               <NumberField
                 advancedField="scanDepth"
@@ -514,7 +521,7 @@ export function WorldbookFields({
                 max={1000}
                 value={extension.scan_depth}
                 disabled={disabled}
-                onCommit={(value) => setExtension('scan_depth', value)}
+                onChange={(value) => setExtension('scan_depth', value)}
                 onClear={() => setExtension('scan_depth', null)}
               />
               <BooleanField
@@ -558,7 +565,7 @@ export function WorldbookFields({
                     ? 2
                     : extension.delay_until_recursion}
                   disabled={disabled}
-                  onCommit={(value) => setExtension('delay_until_recursion', value)}
+                  onChange={(value) => setExtension('delay_until_recursion', value)}
                 />
               ) : null}
             </div>
@@ -615,7 +622,7 @@ export function WorldbookFields({
                 max={999999}
                 value={extension.group_weight}
                 disabled={disabled}
-                onCommit={(value) => setExtension('group_weight', value)}
+                onChange={(value) => setExtension('group_weight', value)}
               />
               <BooleanField
                 advancedField="groupOverride"
@@ -658,7 +665,7 @@ export function WorldbookFields({
                 max={999999}
                 value={extension.sticky}
                 disabled={disabled}
-                onCommit={(value) => setExtension('sticky', value)}
+                onChange={(value) => setExtension('sticky', value)}
                 onClear={() => setExtension('sticky', null)}
               />
               <NumberField
@@ -669,7 +676,7 @@ export function WorldbookFields({
                 max={999999}
                 value={extension.cooldown}
                 disabled={disabled}
-                onCommit={(value) => setExtension('cooldown', value)}
+                onChange={(value) => setExtension('cooldown', value)}
                 onClear={() => setExtension('cooldown', null)}
               />
               <NumberField
@@ -680,7 +687,7 @@ export function WorldbookFields({
                 max={999999}
                 value={extension.delay}
                 disabled={disabled}
-                onCommit={(value) => setExtension('delay', value)}
+                onChange={(value) => setExtension('delay', value)}
                 onClear={() => setExtension('delay', null)}
               />
               <AdvancedSelectField
@@ -840,8 +847,8 @@ export function RegexFields({
             <NativeSelectOption value="0">不替换</NativeSelectOption><NativeSelectOption value="1">替换原始文本</NativeSelectOption><NativeSelectOption value="2">替换匹配结果</NativeSelectOption>
           </NativeSelect>
         </Field>
-        <NumberField name={`${idPrefix}-min-depth`} label="最小深度" min={-1} max={9999} value={content.minDepth} disabled={disabled} onCommit={(value) => onChange({ ...content, minDepth: value })} onClear={() => onChange({ ...content, minDepth: null })} />
-        <NumberField name={`${idPrefix}-max-depth`} label="最大深度" min={0} max={9999} value={content.maxDepth} disabled={disabled} onCommit={(value) => onChange({ ...content, maxDepth: value })} onClear={() => onChange({ ...content, maxDepth: null })} />
+        <NumberField name={`${idPrefix}-min-depth`} label="最小深度" min={-1} max={9999} value={content.minDepth} disabled={disabled} onChange={(value) => onChange({ ...content, minDepth: value })} onClear={() => onChange({ ...content, minDepth: null })} />
+        <NumberField name={`${idPrefix}-max-depth`} label="最大深度" min={0} max={9999} value={content.maxDepth} disabled={disabled} onChange={(value) => onChange({ ...content, maxDepth: value })} onClear={() => onChange({ ...content, maxDepth: null })} />
       </div>
       <Field>
         <FieldLabel>应用位置</FieldLabel>
