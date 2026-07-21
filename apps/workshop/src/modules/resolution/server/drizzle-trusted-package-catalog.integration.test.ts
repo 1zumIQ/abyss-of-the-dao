@@ -438,11 +438,15 @@ async function seedCatalog(): Promise<void> {
       insert into workshop_packages (
         package_record_id, type, slug, owner_profile_id, publisher_id,
         created_by_profile_id, first_published_at, deleted_at,
-        deleted_by_profile_id
+        deleted_by_profile_id, availability_revision,
+        availability_updated_at, created_at, updated_at
       ) values
-        ($1, 'mod', 'available', $4, $5, $4, $6, null, null),
-        ($2, 'mod', 'deleted', $4, $5, $4, $6, $7, $4),
-        ($3, 'mod', 'unpublished', $4, $5, $4, null, null, null)
+        ($1, 'mod', 'available', $4, $5, $4, $6, null, null,
+          0, $6, $6, $6),
+        ($2, 'mod', 'deleted', $4, $5, $4, $6, $7, $4,
+          1, $7, $6, $7),
+        ($3, 'mod', 'unpublished', $4, $5, $4, null, null, null,
+          0, $6, $6, $6)
     `, [
       records.available,
       records.deleted,

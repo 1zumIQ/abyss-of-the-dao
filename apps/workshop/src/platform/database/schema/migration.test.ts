@@ -37,6 +37,13 @@ const registryQueueOrdinalMigrationSql = readFileSync(
   ),
   'utf8',
 );
+const packageAvailabilityMigrationSql = readFileSync(
+  resolve(
+    migrationDirectory,
+    '20260721025859_workshop_package_availability.sql',
+  ),
+  'utf8',
+);
 
 describe('Workshop database migration', () => {
   it('keeps a timestamped forward-only migration history', () => {
@@ -217,6 +224,33 @@ describe('Workshop database migration', () => {
     );
     expect(registryQueueOrdinalMigrationSql).toContain(
       'USING btree ("environment","status","queue_ordinal")',
+    );
+    expect(packageAvailabilityMigrationSql).toContain(
+      'Workshop package availability audit history is invalid',
+    );
+    expect(packageAvailabilityMigrationSql).toContain(
+      'ORDER BY occurred_at, event_id',
+    );
+    expect(packageAvailabilityMigrationSql).toContain(
+      'ALTER COLUMN "availability_revision" SET NOT NULL',
+    );
+    expect(packageAvailabilityMigrationSql).toContain(
+      'workshop_packages_availability_revision_parity',
+    );
+    expect(packageAvailabilityMigrationSql).toContain(
+      'workshop_packages_unpublished_availability',
+    );
+    expect(packageAvailabilityMigrationSql).toContain(
+      'workshop_packages_availability_guard',
+    );
+    expect(packageAvailabilityMigrationSql).toContain(
+      'BEFORE UPDATE OR DELETE ON "workshop_package_audit_events"',
+    );
+    expect(packageAvailabilityMigrationSql).toContain(
+      'pg_trigger_depth() > 1',
+    );
+    expect(packageAvailabilityMigrationSql).not.toMatch(
+      /SET availability_updated_at = (?:now\(\)|updated_at|first_published_at)/u,
     );
   });
 

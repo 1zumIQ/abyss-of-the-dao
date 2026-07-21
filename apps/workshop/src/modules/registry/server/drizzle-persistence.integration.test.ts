@@ -183,13 +183,21 @@ beforeEach(async () => {
       insert into workshop_packages (
         package_record_id, type, slug, owner_profile_id, publisher_id,
         created_by_profile_id, first_published_at, deleted_at,
-        deleted_by_profile_id
+        deleted_by_profile_id, availability_revision,
+        availability_updated_at, created_at, updated_at
       ) values
-        ($1, 'mod', 'snow', $2, $3, $2, '2026-07-18T00:00:00Z', null, null),
-        ($4, 'dlc', 'rain', null, null, $2, '2026-07-18T00:00:00Z', null, null),
+        ($1, 'mod', 'snow', $2, $3, $2, '2026-07-18T00:00:00Z', null, null,
+          0, '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z',
+          '2026-07-18T00:00:00Z'),
+        ($4, 'dlc', 'rain', null, null, $2, '2026-07-18T00:00:00Z', null, null,
+          0, '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z',
+          '2026-07-18T00:00:00Z'),
         ($5, 'mod', 'deleted', $2, $3, $2, '2026-07-18T00:00:00Z',
-          '2026-07-19T00:00:00Z', $2),
-        ($6, 'mod', 'unpublished', $2, $3, $2, null, null, null)
+          '2026-07-19T00:00:00Z', $2, 1, '2026-07-19T00:00:00Z',
+          '2026-07-18T00:00:00Z', '2026-07-19T00:00:00Z'),
+        ($6, 'mod', 'unpublished', $2, $3, $2, null, null, null,
+          0, '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z',
+          '2026-07-18T00:00:00Z')
     `, [
       ids.packageA,
       ids.profileA,

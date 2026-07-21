@@ -2512,7 +2512,9 @@ async function completeFinalization(
   const publishedAt = new Date(release.publishedAt);
   const [packageUpdated] = await transaction.update(workshopPackages).set({
     firstPublishedAt: sql`coalesce(${workshopPackages.firstPublishedAt}, ${publishedAt})`,
-    updatedAt: publishedAt,
+    // Availability may have changed while this publication was running. Never
+    // move the aggregate clock behind that later authority transition.
+    updatedAt: sql`greatest(${workshopPackages.updatedAt}, ${publishedAt})`,
   }).where(and(
     eq(workshopPackages.packageRecordId, lineage.packageRecordId),
     isNull(workshopPackages.deletedAt),

@@ -46,32 +46,51 @@ describe('Workshop administration UI commands', () => {
     });
   });
 
-  it('uses nullable expectedDeletedAt as the package visibility CAS token', () => {
-    expect(buildPackageModerationMutation({
+  it('writes only V2 package availability commands from the exact CAS token', () => {
+    const withdrawal = buildPackageModerationMutation({
       action: 'soft-delete',
-      deletedAt: null,
-      expectedUpdatedAt: '2026-07-19T00:00:00.000Z',
+      availability: 'available',
+      availabilityRevision: 8,
+      availabilityUpdatedAt: '2026-07-19T00:00:00.000Z',
+      mutationId,
       packageRecordId,
       reason: 'Policy violation',
-    })).toMatchObject({
-      method: 'DELETE',
-      body: { data: {
-        expectedDeletedAt: null,
-        expectedUpdatedAt: '2026-07-19T00:00:00.000Z',
-      } },
     });
-    expect(buildPackageModerationMutation({
+    expect(withdrawal).toMatchObject({
+      method: 'DELETE',
+      body: {
+        schemaVersion: 2,
+        data: {
+          mutationId,
+          expectedAvailability: 'available',
+          expectedAvailabilityRevision: 8,
+          expectedAvailabilityUpdatedAt: '2026-07-19T00:00:00.000Z',
+        },
+      },
+    });
+    expect(withdrawal.body.data).not.toHaveProperty('deletedAt');
+    expect(withdrawal.body.data).not.toHaveProperty('updatedAt');
+
+    const restore = buildPackageModerationMutation({
       action: 'restore',
-      deletedAt: '2026-07-19T01:00:00.000Z',
-      expectedUpdatedAt: '2026-07-19T01:00:00.000Z',
+      availability: 'withdrawn',
+      availabilityRevision: 9,
+      availabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
+      mutationId,
       packageRecordId,
       reason: 'Appeal accepted',
-    })).toMatchObject({
+    });
+    expect(restore).toMatchObject({
       method: 'POST',
-      body: { data: {
-        expectedDeletedAt: '2026-07-19T01:00:00.000Z',
-        expectedUpdatedAt: '2026-07-19T01:00:00.000Z',
-      } },
+      body: {
+        schemaVersion: 2,
+        data: {
+          mutationId,
+          expectedAvailability: 'withdrawn',
+          expectedAvailabilityRevision: 9,
+          expectedAvailabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
+        },
+      },
     });
   });
 

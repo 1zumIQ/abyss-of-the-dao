@@ -23,8 +23,9 @@ type ReleaseItem = WorkshopPublisherReleaseHistoryReadModelV1['items'][number];
 type PackageReleaseGroup = Readonly<{
   packageRecordId: string;
   packageId: string;
-  deletedAt: string | null;
-  updatedAt: string;
+  availability: ReleaseItem['availability'];
+  availabilityRevision: ReleaseItem['availabilityRevision'];
+  availabilityUpdatedAt: ReleaseItem['availabilityUpdatedAt'];
   releases: readonly ReleaseItem[];
 }>;
 
@@ -32,20 +33,32 @@ function groupPackageReleases(items: readonly ReleaseItem[]): PackageReleaseGrou
   const groups = new Map<string, {
     packageRecordId: string;
     packageId: string;
-    deletedAt: string | null;
-    updatedAt: string;
+    availability: ReleaseItem['availability'];
+    availabilityRevision: ReleaseItem['availabilityRevision'];
+    availabilityUpdatedAt: ReleaseItem['availabilityUpdatedAt'];
     releases: ReleaseItem[];
   }>();
   for (const item of items) {
     const current = groups.get(item.packageRecordId);
     if (current) {
+      if (
+        current.packageId !== item.packageId
+        || current.availability !== item.availability
+        || current.availabilityRevision !== item.availabilityRevision
+        || current.availabilityUpdatedAt !== item.availabilityUpdatedAt
+      ) {
+        throw new TypeError(
+          'Publisher release history contains inconsistent package availability tokens',
+        );
+      }
       current.releases.push(item);
     } else {
       groups.set(item.packageRecordId, {
         packageRecordId: item.packageRecordId,
         packageId: item.packageId,
-        deletedAt: item.deletedAt,
-        updatedAt: item.updatedAt,
+        availability: item.availability,
+        availabilityRevision: item.availabilityRevision,
+        availabilityUpdatedAt: item.availabilityUpdatedAt,
         releases: [item],
       });
     }
@@ -153,19 +166,21 @@ export function PublisherDetail({
                   <div className="c-admin-row__main">
                     <div className="c-admin-row__title">
                       <h3 className="c-admin-row__name c-mono">{group.packageId}</h3>
-                      <Badge variant={group.deletedAt === null ? 'secondary' : 'destructive'}>
-                        {group.deletedAt === null ? '公开' : '已下架'}
+                      <Badge
+                        variant={group.availability === 'available' ? 'secondary' : 'destructive'}
+                      >
+                        {group.availability === 'available' ? '可用' : '已下架'}
                       </Badge>
                     </div>
                     <dl className="c-admin-facts">
                       <div className="c-admin-facts__item">
-                        <dt>可见性更新</dt>
-                        <dd>{formatAdministrationDateTime(group.updatedAt)}</dd>
+                        <dt>治理状态更新</dt>
+                        <dd>{formatAdministrationDateTime(group.availabilityUpdatedAt)}</dd>
                       </div>
-                      {group.deletedAt ? (
+                      {group.availability === 'withdrawn' ? (
                         <div className="c-admin-facts__item">
                           <dt>下架时间</dt>
-                          <dd>{formatAdministrationDateTime(group.deletedAt)}</dd>
+                          <dd>{formatAdministrationDateTime(group.availabilityUpdatedAt)}</dd>
                         </div>
                       ) : null}
                     </dl>
@@ -185,8 +200,10 @@ export function PublisherDetail({
                   </div>
                   <div className="c-admin-row__actions">
                     <PackageModerationAction
-                      deletedAt={group.deletedAt}
-                      expectedUpdatedAt={group.updatedAt}
+                      availability={group.availability}
+                      availabilityRevision={group.availabilityRevision}
+                      availabilityUpdatedAt={group.availabilityUpdatedAt}
+                      packageId={group.packageId}
                       packageRecordId={group.packageRecordId}
                     />
                   </div>

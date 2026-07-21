@@ -8,9 +8,8 @@ import {
   type WorkshopPublisherDetailReadModelV1,
 } from '@/modules/identity/domain';
 import {
-  WorkshopModerationProtocolSchemaVersion,
-  restoreWorkshopPackageCommandSchemaV1,
-  softDeleteWorkshopPackageCommandSchemaV1,
+  restoreWorkshopPackageCommandCodec,
+  softDeleteWorkshopPackageCommandCodec,
 } from '@/modules/moderation/domain';
 
 export const publisherAdministrationOperationSchema = z.enum([
@@ -93,39 +92,42 @@ export function buildPublisherAdministrationMutation(input: Readonly<{
 
 export function buildPackageModerationMutation(input: Readonly<{
   action: 'restore' | 'soft-delete';
-  deletedAt: string | null;
-  expectedUpdatedAt: string;
+  availability: 'available' | 'withdrawn';
+  availabilityRevision: number;
+  availabilityUpdatedAt: string;
+  mutationId: string;
   packageRecordId: string;
   reason: string;
 }>) {
   const base = {
+    mutationId: input.mutationId,
     packageRecordId: input.packageRecordId,
-    expectedDeletedAt: input.deletedAt,
-    expectedUpdatedAt: input.expectedUpdatedAt,
+    expectedAvailabilityRevision: input.availabilityRevision,
+    expectedAvailabilityUpdatedAt: input.availabilityUpdatedAt,
     reason: input.reason,
   };
   if (input.action === 'soft-delete') {
-    if (input.deletedAt !== null) {
-      throw new TypeError('A deleted Workshop package cannot be soft-deleted again');
+    if (input.availability !== 'available') {
+      throw new TypeError('A withdrawn Workshop package cannot be withdrawn again');
     }
     return Object.freeze({
       pathname: `/workshop/api/admin/packages/${encodeURIComponent(input.packageRecordId)}`,
       method: 'DELETE' as const,
-      body: softDeleteWorkshopPackageCommandSchemaV1.parse({
-        schemaVersion: WorkshopModerationProtocolSchemaVersion,
-        data: base,
+      body: softDeleteWorkshopPackageCommandCodec.encode({
+        ...base,
+        expectedAvailability: 'available',
       }),
     });
   }
-  if (input.deletedAt === null) {
-    throw new TypeError('An active Workshop package cannot be restored');
+  if (input.availability !== 'withdrawn') {
+    throw new TypeError('An available Workshop package cannot be restored');
   }
   return Object.freeze({
     pathname: `/workshop/api/admin/packages/${encodeURIComponent(input.packageRecordId)}/restore`,
     method: 'POST' as const,
-    body: restoreWorkshopPackageCommandSchemaV1.parse({
-      schemaVersion: WorkshopModerationProtocolSchemaVersion,
-      data: base,
+    body: restoreWorkshopPackageCommandCodec.encode({
+      ...base,
+      expectedAvailability: 'withdrawn',
     }),
   });
 }

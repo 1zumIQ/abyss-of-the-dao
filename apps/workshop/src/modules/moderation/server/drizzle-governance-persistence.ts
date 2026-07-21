@@ -2,8 +2,8 @@ import 'server-only';
 
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
-  workshopPackageGovernanceItemSchemaV1,
-  workshopPackageGovernanceReadModelSchemaV1,
+  workshopPackageGovernanceItemSchemaV2,
+  workshopPackageGovernanceReadModelSchemaV2,
 } from '@/modules/moderation/domain';
 import {
   workshopPackageReleases,
@@ -67,6 +67,8 @@ WorkshopPackageGovernancePersistence<WorkshopDatabaseTransaction> {
         ownerPublisherId: workshopPackages.publisherId,
         firstPublishedAt: firstPublishedAtMilliseconds,
         deletedAt: workshopPackages.deletedAt,
+        availabilityRevision: workshopPackages.availabilityRevision,
+        availabilityUpdatedAt: workshopPackages.availabilityUpdatedAt,
         updatedAt: workshopPackages.updatedAt,
         latestVersion: sql<string>`(
           array_agg(
@@ -92,6 +94,8 @@ WorkshopPackageGovernancePersistence<WorkshopDatabaseTransaction> {
         workshopPackages.publisherId,
         workshopPackages.firstPublishedAt,
         workshopPackages.deletedAt,
+        workshopPackages.availabilityRevision,
+        workshopPackages.availabilityUpdatedAt,
         workshopPackages.updatedAt,
       ).orderBy(
         desc(firstPublishedAtMilliseconds),
@@ -108,12 +112,15 @@ WorkshopPackageGovernancePersistence<WorkshopDatabaseTransaction> {
         ) {
           throw new TypeError('Published Workshop package governance row is incomplete');
         }
-        return workshopPackageGovernanceItemSchemaV1.parse({
+        return workshopPackageGovernanceItemSchemaV2.parse({
           packageRecordId: row.packageRecordId,
           packageId: row.packageId,
           packageType: row.packageType,
           ownerPublisherId: row.ownerPublisherId,
           firstPublishedAt: row.firstPublishedAt.toISOString(),
+          availability: row.deletedAt === null ? 'available' : 'withdrawn',
+          availabilityRevision: row.availabilityRevision,
+          availabilityUpdatedAt: row.availabilityUpdatedAt.toISOString(),
           deletedAt: row.deletedAt?.toISOString() ?? null,
           updatedAt: row.updatedAt.toISOString(),
           latestRelease: {
@@ -124,7 +131,7 @@ WorkshopPackageGovernancePersistence<WorkshopDatabaseTransaction> {
         });
       });
       const last = rows.length > query.limit ? items.at(-1) : undefined;
-      return workshopPackageGovernanceReadModelSchemaV1.parse({
+      return workshopPackageGovernanceReadModelSchemaV2.parse({
         items,
         nextCursor: last ? {
           firstPublishedAt: last.firstPublishedAt,

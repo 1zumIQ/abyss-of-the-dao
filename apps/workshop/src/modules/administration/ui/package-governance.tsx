@@ -9,7 +9,7 @@ import type { Route } from 'next';
 
 import type {
   WorkshopPackageGovernanceDeletionFilter,
-  WorkshopPackageGovernanceReadModelV1,
+  WorkshopPackageGovernanceReadModelV2,
   WorkshopPackageGovernanceTypeFilter,
 } from '@/modules/moderation/domain';
 
@@ -30,7 +30,7 @@ export function PackageGovernance({
   deletion: WorkshopPackageGovernanceDeletionFilter;
   nextHref: Route | null;
   packageType: WorkshopPackageGovernanceTypeFilter;
-  packages: WorkshopPackageGovernanceReadModelV1;
+  packages: WorkshopPackageGovernanceReadModelV2;
 }>) {
   return (
     <section aria-label="已发布内容包" className="l-stack">
@@ -44,10 +44,10 @@ export function PackageGovernance({
           </NativeSelect>
         </label>
         <label className="c-admin-filters__field">
-          <span>公开状态</span>
+          <span>治理状态</span>
           <NativeSelect defaultValue={deletion} name="deletion">
             <NativeSelectOption value="all">全部状态</NativeSelectOption>
-            <NativeSelectOption value="active">公开</NativeSelectOption>
+            <NativeSelectOption value="active">可用</NativeSelectOption>
             <NativeSelectOption value="deleted">已下架</NativeSelectOption>
           </NativeSelect>
         </label>
@@ -58,7 +58,7 @@ export function PackageGovernance({
         <div className="c-empty">
           <p className="c-empty__title">没有符合条件的内容</p>
           <p className="c-empty__description">
-            当前筛选条件下没有已发布内容，调整内容类型或公开状态试试。
+            当前筛选条件下没有已发布内容，调整内容类型或治理状态试试。
           </p>
         </div>
       ) : (
@@ -71,8 +71,8 @@ export function PackageGovernance({
                   <Badge variant={item.packageType === 'dlc' ? 'default' : 'outline'}>
                     {packageTypeLabels[item.packageType]}
                   </Badge>
-                  <Badge variant={item.deletedAt === null ? 'secondary' : 'destructive'}>
-                    {item.deletedAt === null ? '公开' : '已下架'}
+                  <Badge variant={item.availability === 'available' ? 'secondary' : 'destructive'}>
+                    {item.availability === 'available' ? '可用' : '已下架'}
                   </Badge>
                 </div>
                 <p className="c-admin-row__id">
@@ -99,18 +99,24 @@ export function PackageGovernance({
                   </div>
                   <div className="c-admin-facts__item">
                     <dt>治理状态更新</dt>
-                    <dd>{formatAdministrationDateTime(item.updatedAt)}</dd>
+                    <dd>{formatAdministrationDateTime(item.availabilityUpdatedAt)}</dd>
                   </div>
                   <div className="c-admin-facts__item">
                     <dt>下架时间</dt>
-                    <dd>{item.deletedAt ? formatAdministrationDateTime(item.deletedAt) : '—'}</dd>
+                    <dd>
+                      {item.availability === 'withdrawn'
+                        ? formatAdministrationDateTime(item.availabilityUpdatedAt)
+                        : '—'}
+                    </dd>
                   </div>
                 </dl>
               </div>
               <div className="c-admin-row__actions">
                 <PackageModerationAction
-                  deletedAt={item.deletedAt}
-                  expectedUpdatedAt={item.updatedAt}
+                  availability={item.availability}
+                  availabilityRevision={item.availabilityRevision}
+                  availabilityUpdatedAt={item.availabilityUpdatedAt}
+                  packageId={item.packageId}
                   packageRecordId={item.packageRecordId}
                 />
               </div>
