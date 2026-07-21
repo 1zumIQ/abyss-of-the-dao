@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  LATEST_CACHE_CONTROL,
   RELEASE_CACHE_CONTROL,
   SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
   createScriptReleaseManifest,
@@ -9,6 +8,8 @@ import {
   decodeScriptReleaseManifestJson,
   encodeScriptReleaseManifest,
 } from './script-release-manifest';
+
+const LEGACY_LATEST_CACHE_CONTROL = 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400';
 
 describe('script release manifest codec', () => {
   const currentManifest = createScriptReleaseManifest({
@@ -29,7 +30,7 @@ describe('script release manifest codec', () => {
       appOrigin: ' https://preview.example.com/ ',
       futureManifestField: true,
       cache: {
-        latest: LATEST_CACHE_CONTROL,
+        latest: LEGACY_LATEST_CACHE_CONTROL,
         release: RELEASE_CACHE_CONTROL,
         futureCacheField: true,
       },
@@ -45,7 +46,23 @@ describe('script release manifest codec', () => {
     });
   });
 
-  it('encodes only v2 Envelope and strips additive current fields when decoding', () => {
+  it('migrates the legacy v2 Envelope to the current cache policy', () => {
+    expect(decodeScriptReleaseManifest({
+      schemaVersion: 2,
+      data: {
+        ...currentManifest,
+        cache: {
+          latest: LEGACY_LATEST_CACHE_CONTROL,
+          release: RELEASE_CACHE_CONTROL,
+        },
+      },
+    })).toEqual({
+      schemaVersion: SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
+      data: currentManifest,
+    });
+  });
+
+  it('encodes only v3 Envelope and strips additive current fields when decoding', () => {
     const encoded = encodeScriptReleaseManifest(currentManifest);
 
     expect(encoded).toEqual({
@@ -68,9 +85,9 @@ describe('script release manifest codec', () => {
 
   it('rejects future versions, malformed JSON, incomplete pairs, and unsafe paths', () => {
     expect(() => decodeScriptReleaseManifest({
-      schemaVersion: 3,
+      schemaVersion: 4,
       data: currentManifest,
-    })).toThrow('Failed to decode script release manifest (schemaVersion: 3).');
+    })).toThrow('Failed to decode script release manifest (schemaVersion: 4).');
     expect(() => decodeScriptReleaseManifestJson('{')).toThrow(
       'Failed to decode script release manifest (schemaVersion: unreadable).',
     );

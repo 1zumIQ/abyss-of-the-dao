@@ -27,6 +27,11 @@ import {
   type ScriptChannel,
   type ScriptReleaseManifest,
 } from './script-release-manifest';
+import {
+  assertCloudflarePurgeSucceeded,
+  verifyPublishedLatestPackage,
+  type VerifyPublishedLatestPackage,
+} from './script-cdn-delivery';
 
 export { LATEST_CACHE_CONTROL, RELEASE_CACHE_CONTROL };
 
@@ -64,6 +69,7 @@ export type PublishScriptAssetsOptions = Partial<PublishScriptArgs> & {
   downloadObject?: (key: string) => Promise<Buffer>;
   objectExists?: (key: string) => Promise<boolean>;
   purgeLatestPrefix?: (channel: ScriptChannel) => Promise<void>;
+  verifyLatestPackage?: VerifyPublishedLatestPackage;
   now?: () => Date;
   log?: (message: string) => void;
 };
@@ -164,6 +170,7 @@ export async function publishScriptAssets(options: PublishScriptAssetsOptions): 
   const purgeLatestPrefix = options.purgeLatestPrefix ?? ((purgeChannel) => (
     defaultPurgeLatestPrefix(purgeChannel, options.zoneId ?? process.env.CLOUDFLARE_ZONE_ID)
   ));
+  const verifyLatestPackage = options.verifyLatestPackage ?? verifyPublishedLatestPackage;
   const log = options.log ?? ((message) => console.log(message));
   const dryRun = options.dryRun ?? false;
   const purge = options.purge ?? true;
@@ -176,6 +183,7 @@ export async function publishScriptAssets(options: PublishScriptAssetsOptions): 
       downloadObject,
       objectExists,
       purgeLatestPrefix,
+      verifyLatestPackage,
       purge,
       dryRun,
       log,
@@ -239,8 +247,11 @@ export async function publishScriptAssets(options: PublishScriptAssetsOptions): 
   if (purge) {
     if (dryRun) {
       log(`[publish:script] dry run: would purge ${channel} latest prefix`);
+      log(`[publish:script] dry run: would verify ${channel} latest from ${assetOrigin}`);
     } else {
       await purgeLatestPrefix(channel);
+      await verifyLatestPackage({ assetOrigin, channel, files: filesWithManifest });
+      log(`[publish:script] verified ${assetOrigin}/scripts/${channel}/latest/`);
     }
   }
 
@@ -254,6 +265,7 @@ async function promoteRelease({
   downloadObject,
   objectExists,
   purgeLatestPrefix,
+  verifyLatestPackage,
   purge,
   dryRun,
   log,
@@ -264,6 +276,7 @@ async function promoteRelease({
   downloadObject: (key: string) => Promise<Buffer>;
   objectExists: (key: string) => Promise<boolean>;
   purgeLatestPrefix: (channel: ScriptChannel) => Promise<void>;
+  verifyLatestPackage: VerifyPublishedLatestPackage;
   purge: boolean;
   dryRun: boolean;
   log: (message: string) => void;
@@ -282,6 +295,7 @@ async function promoteRelease({
     );
   }
   const relativePaths = manifestFilePaths(manifest);
+  const promotedFiles: LocalPackageFile[] = [];
   for (const relativePath of relativePaths) {
     const sourceKey = `${releasePrefix}/${relativePath}`;
     const sourceBytes = relativePath === 'manifest.json'
@@ -294,6 +308,11 @@ async function promoteRelease({
       contentType: contentTypeForPath(relativePath),
       cacheControl: LATEST_CACHE_CONTROL,
     };
+    promotedFiles.push({
+      relativePath,
+      bytes,
+      contentType: upload.contentType,
+    });
     if (dryRun) {
       log(`[publish:script] dry run: would promote ${sourceKey} -> ${upload.key}`);
     } else {
@@ -304,8 +323,15 @@ async function promoteRelease({
   if (purge) {
     if (dryRun) {
       log(`[publish:script] dry run: would purge ${channel} latest prefix`);
+      log(`[publish:script] dry run: would verify ${channel} latest from ${manifest.assetOrigin}`);
     } else {
       await purgeLatestPrefix(channel);
+      await verifyLatestPackage({
+        assetOrigin: manifest.assetOrigin,
+        channel,
+        files: promotedFiles,
+      });
+      log(`[publish:script] verified ${manifest.assetOrigin}/scripts/${channel}/latest/`);
     }
   }
 
@@ -566,9 +592,7 @@ async function defaultUploadObject(bucket: string, upload: ScriptUpload): Promis
   const tmpPath = path.join(tmpDir, path.basename(upload.key));
   try {
     fs.writeFileSync(tmpPath, upload.bytes);
-    await execFileAsync('pnpm', [
-      'exec',
-      'wrangler',
+    await execWrangler([
       'r2',
       'object',
       'put',
@@ -580,7 +604,7 @@ async function defaultUploadObject(bucket: string, upload: ScriptUpload): Promis
       '--cache-control',
       upload.cacheControl,
       '--remote',
-    ], { cwd: root });
+    ]);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -590,9 +614,7 @@ async function defaultDownloadObject(bucket: string, key: string): Promise<Buffe
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-r2-'));
   const tmpPath = path.join(tmpDir, path.basename(key));
   try {
-    await execFileAsync('pnpm', [
-      'exec',
-      'wrangler',
+    await execWrangler([
       'r2',
       'object',
       'get',
@@ -600,7 +622,7 @@ async function defaultDownloadObject(bucket: string, key: string): Promise<Buffe
       '--file',
       tmpPath,
       '--remote',
-    ], { cwd: root });
+    ]);
     return fs.readFileSync(tmpPath);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -625,22 +647,34 @@ async function defaultPurgeLatestPrefix(channel: ScriptChannel, zoneId: string |
     }),
   });
 
-  if (!response.ok) {
-    throw new Error(`Cloudflare purge failed: ${response.status} ${response.statusText}`);
-  }
+  assertCloudflarePurgeSucceeded({
+    ok: response.ok,
+    status: response.status,
+    statusText: response.statusText,
+    body: await response.text(),
+  });
 }
 
 async function wranglerAuthToken(): Promise<string> {
-  const { stdout } = await execFileAsync('pnpm', ['exec', 'wrangler', 'auth', 'token', '--json'], { cwd: root });
+  const { stdout } = await execWrangler(['auth', 'token', '--json']);
+  const value: unknown = JSON.parse(stdout);
   const parsed = z.object({
     token: z.string().min(1).optional(),
     value: z.string().min(1).optional(),
-  }).parse(JSON.parse(stdout) as unknown);
+  }).parse(value);
   const token = parsed.token ?? parsed.value;
   if (!token) {
     throw new Error('Unable to read Wrangler auth token');
   }
   return token;
+}
+
+function execWrangler(args: string[]) {
+  return execFileAsync(
+    'pnpm',
+    ['--filter', '@daoyuan/scripts', 'exec', 'wrangler', ...args],
+    { cwd: root },
+  );
 }
 
 function parseChannel(value: string): ScriptChannel {

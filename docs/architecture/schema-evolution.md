@@ -48,7 +48,7 @@
 
 `.dymod` 是明确登记的密码学不变量例外，不伪装成 `{ schemaVersion, data }`：其根固定为 `{ schemaVersion, payload, signature }`，当前版本 root、payload、signature 与内容正文全部使用严格 Zod object。Ed25519 输入是 RFC 8785 编码的 `{ context: "daoyuan.workshop.dymod", schemaVersion, algorithm, keyId, payload }` protected message；这五项必须在历史 Schema 下原样验签后才能迁移。decoder 在 Zod 克隆前先要求原始树满足严格 JSON data model，并显式拒绝 own `__proto__` key，不能把 accessor、symbol/custom property 或被 object/record parser 丢弃的字段静默排除在签名语义之外。该专用 wire shape 只适用于 Workshop 拥有并签名的 `.dymod`，不能扩张为普通 HTTP、缓存或浏览器 storage 的新 Envelope 变体。
 
-当前公开 artifact lineage：Script Release Manifest reader 支持 flat v1 与 Envelope v2，writer 只输出 v2；本地 build、publish 重写和远端 promotion 都必须通过同一个 decoder/encoder，禁止直接转发未经验证的 manifest bytes。
+当前公开 artifact lineage：Script Release Manifest reader 支持 flat v1 与 Envelope v2，writer 只输出 Envelope v3；v3 将 mutable latest 的浏览器策略收紧为每次重新验证，历史 reader 归一化到当前策略。本地 build、publish 重写和远端 promotion 都必须通过同一个 decoder/encoder，禁止直接转发未经验证的 manifest bytes。
 
 Modal route history 保持既有 `sessionStorage` key；session reader 支持 legacy raw path、无版本 flat 对象、flat v1 与 Envelope v2，并在读取 legacy 时惰性重写为 v2。depth、pending timestamp、pending path、close path 与 share handoff reader 支持旧 scalar，读取后统一归一化并惰性重写为 Envelope v1；不能使用 `parseInt` 宽松截断、字符串真值判断或路径类型断言。
 
@@ -69,7 +69,7 @@ Domain migration code reader 支持 flat v1 与 Envelope v2，encoder 只产生 
 | Character、Lore、Fortune、Changelog artifact | Envelope v2 | flat v1 / raw array | `@daoyuan/catalog-data/artifacts` |
 | Term index / term summaries | Envelope v3 / v2 | flat v1-v2 / flat v1 | `@daoyuan/catalog/terms/index` / `@daoyuan/catalog-data/term-summaries` |
 | Image manifest | Envelope v4 | flat v1-v3 | `packages/catalog-data/src/images/sync-r2-images.ts` |
-| Script release manifest / public applause registry | Envelope v2 | flat v1 | 各自公开 codec |
+| Script release manifest / public applause registry | Envelope v3 / Envelope v2 | flat v1、Envelope v2 / flat v1 | 各自公开 codec |
 | Workshop `.dymod` manifest | strict signed root v1 | 显式登记的历史 strict schema | `workshop-dymod-format.md` / `apps/workshop/src/modules/dymod/domain` |
 | Workshop signed RegistrySnapshot descriptor | 目标 strict signed v1（尚未实施） | 首版无历史版本 | `workshop-local-configuration-preview.md` / Workshop registry-snapshot codec |
 | Workshop Registry Index | 目标 strict canonical v1（尚未实施） | 首版无历史版本 | `workshop-local-configuration-preview.md` / Workshop registry-index codec |

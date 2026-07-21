@@ -5,7 +5,7 @@
         "stylesheets": [
           "6b49da8482fa11619e4709fc998d564226d94a80e1e1107244fd9d97bbcded1b",
           "f742d770829950c94d1abd56a38e8a83b1fd2493467c0f51e609eea9b11baeea",
-          "8278302dc17950b5c1d6ffee059101308c10b3880357cc4ebf5fb59204339489"
+          "7a1fdbe5e5137ba57cc09feb0a7d60595adb112482d482fbfee47b88bf935b0b"
         ]
       }
     ],
@@ -7286,6 +7286,28 @@
                   }
                 ],
                 "selector": ".text-left",
+                "type": "rule"
+              },
+              {
+                "nodes": [
+                  {
+                    "property": "font-family",
+                    "type": "declaration",
+                    "value": "Noto Sans SC,PingFang SC,Microsoft YaHei,system-ui,sans-serif"
+                  }
+                ],
+                "selector": ".font-sans",
+                "type": "rule"
+              },
+              {
+                "nodes": [
+                  {
+                    "property": "font-family",
+                    "type": "declaration",
+                    "value": "Noto Serif SC,Songti SC,STSong,Noto Serif CJK SC,SimSun,serif"
+                  }
+                ],
+                "selector": ".font-serif",
                 "type": "rule"
               },
               {
@@ -44316,13 +44338,13 @@
           }
         ],
         "counts": {
-          "declarations": 5630,
+          "declarations": 5632,
           "keyframes": 27,
           "layers": 5,
           "media": 63,
-          "rules": 1807
+          "rules": 1809
         },
-        "semanticSha256": "8278302dc17950b5c1d6ffee059101308c10b3880357cc4ebf5fb59204339489"
+        "semanticSha256": "7a1fdbe5e5137ba57cc09feb0a7d60595adb112482d482fbfee47b88bf935b0b"
       },
       {
         "ast": [
