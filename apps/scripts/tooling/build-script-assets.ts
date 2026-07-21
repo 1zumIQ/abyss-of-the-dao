@@ -442,6 +442,10 @@ function parseArgs(argv: string[]): BuildScriptAssetsOptions {
       args.channel = parseChannel(argv[++index]);
     } else if (arg.startsWith('--channel=')) {
       args.channel = parseChannel(arg.slice('--channel='.length));
+    } else if (arg === '--canonical-origin') {
+      args.canonicalOrigin = requireValue(arg, argv[++index]);
+    } else if (arg.startsWith('--canonical-origin=')) {
+      args.canonicalOrigin = arg.slice('--canonical-origin='.length);
     } else if (arg === '--asset-origin') {
       args.assetOrigin = requireValue(arg, argv[++index]);
     } else if (arg.startsWith('--asset-origin=')) {
@@ -486,7 +490,7 @@ function requireValue(flag: string, value: string | undefined): string {
 
 function printHelp(): void {
   console.log(`Usage:
-  pnpm build:script [--channel prod|preview] [--asset-origin URL] [--app-origin URL]
+  pnpm build:script [--channel prod|preview] [--canonical-origin URL] [--asset-origin URL] [--app-origin URL]
   pnpm build:script --allow-baseline-term-summaries
 `);
 }

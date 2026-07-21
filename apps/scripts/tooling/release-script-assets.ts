@@ -5,6 +5,7 @@ import path from 'node:path';
 import pc from 'picocolors';
 import {
   DEFAULT_SCRIPT_CDN_ORIGIN,
+  DEFAULT_SCRIPT_PREVIEW_APP_ORIGIN,
   DEFAULT_SCRIPT_PROD_APP_ORIGIN,
   type ScriptChannel,
 } from './build-script-assets';
@@ -20,10 +21,20 @@ const root = path.resolve(scriptsAppRoot, '../..');
 
 type ReleaseScriptArgs = {
   channel: ScriptChannel;
-  appOrigin?: string;
+  canonicalOrigin: string;
+  appOrigin: string;
   assetOrigin: string;
   allowDirty: boolean;
   noPurge: boolean;
+};
+
+type PendingReleaseScriptArgs = Omit<
+  ReleaseScriptArgs,
+  'channel' | 'canonicalOrigin' | 'appOrigin'
+> & {
+  channel?: ScriptChannel;
+  canonicalOrigin?: string;
+  appOrigin?: string;
 };
 
 type RunPnpmResult = {
@@ -41,8 +52,7 @@ export type ReleaseScriptAssetsOptions = {
 };
 
 function parseArgs(argv: string[]): ReleaseScriptArgs {
-  const args: ReleaseScriptArgs = {
-    channel: undefined as unknown as ScriptChannel,
+  const args: PendingReleaseScriptArgs = {
     assetOrigin: DEFAULT_SCRIPT_CDN_ORIGIN,
     allowDirty: false,
     noPurge: false,
@@ -54,6 +64,10 @@ function parseArgs(argv: string[]): ReleaseScriptArgs {
       args.channel = parseChannel(requireValue(arg, argv[++index]));
     } else if (arg.startsWith('--channel=')) {
       args.channel = parseChannel(arg.slice('--channel='.length));
+    } else if (arg === '--canonical-origin') {
+      args.canonicalOrigin = requireValue(arg, argv[++index]);
+    } else if (arg.startsWith('--canonical-origin=')) {
+      args.canonicalOrigin = arg.slice('--canonical-origin='.length);
     } else if (arg === '--app-origin') {
       args.appOrigin = requireValue(arg, argv[++index]);
     } else if (arg.startsWith('--app-origin=')) {
@@ -77,14 +91,22 @@ function parseArgs(argv: string[]): ReleaseScriptArgs {
   if (!args.channel) {
     throw new Error('Script release requires --channel prod|preview');
   }
-  if (args.channel === 'preview' && !args.appOrigin) {
+  const channel = args.channel;
+  const appOrigin = args.appOrigin ?? (channel === 'prod'
+    ? DEFAULT_SCRIPT_PROD_APP_ORIGIN
+    : undefined);
+  if (!appOrigin) {
     throw new Error('Preview script release requires --app-origin');
   }
-  if (args.channel === 'prod') {
-    args.appOrigin ??= DEFAULT_SCRIPT_PROD_APP_ORIGIN;
-  }
 
-  return args;
+  return {
+    ...args,
+    channel,
+    canonicalOrigin: args.canonicalOrigin ?? (channel === 'prod'
+      ? DEFAULT_SCRIPT_PROD_APP_ORIGIN
+      : DEFAULT_SCRIPT_PREVIEW_APP_ORIGIN),
+    appOrigin,
+  };
 }
 
 async function main(): Promise<void> {
@@ -119,10 +141,12 @@ export async function releaseScriptAssets({
     'build:script',
     '--channel',
     args.channel,
+    '--canonical-origin',
+    args.canonicalOrigin,
     '--asset-origin',
     args.assetOrigin,
     '--app-origin',
-    args.appOrigin ?? '',
+    args.appOrigin,
     '--release-id',
     releaseId,
     '--git-sha',
@@ -136,9 +160,7 @@ export async function releaseScriptAssets({
     '--asset-origin',
     args.assetOrigin,
   ];
-  if (args.appOrigin) {
-    publishArgs.push('--app-origin', args.appOrigin);
-  }
+  publishArgs.push('--app-origin', args.appOrigin);
   publishArgs.push('--release-id', releaseId, '--git-sha', gitSha);
   if (args.channel === 'prod' || args.allowDirty) {
     publishArgs.push('--allow-dirty');
@@ -152,7 +174,7 @@ export async function releaseScriptAssets({
   log(formatReleaseSummary({
     channel: args.channel,
     releaseId,
-    appOrigin: args.appOrigin ?? '',
+    appOrigin: args.appOrigin,
     assetOrigin: args.assetOrigin,
     purge: !args.noPurge,
   }));
@@ -207,7 +229,7 @@ function createReleaseId(date: Date, gitSha: string): string {
 function printHelp(): void {
   console.log(`${pc.bold('Usage:')}
   pnpm release:script:prod
-  pnpm release:script:preview --app-origin <preview-url>
+  pnpm release:script:preview --app-origin <preview-url> [--canonical-origin <url>]
 `);
 }
 
