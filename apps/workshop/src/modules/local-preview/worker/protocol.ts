@@ -16,8 +16,20 @@ import {
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
 } from '@/modules/registry/domain';
+import {
+  createEmptyLocalPreviewProjectionV1,
+  localPreviewProjectionSchemaV1,
+} from '@/modules/local-preview/ui/view-model';
+import type { LocalPreviewNoVerdictReason } from '@/modules/local-preview/domain';
 
-export const WorkshopPreviewWorkerMessageSchemaVersion = 1 as const;
+export const WorkshopPreviewWorkerMessageSchemaVersionV1 = 1 as const;
+export const WorkshopPreviewWorkerMessageSchemaVersion = 2 as const;
+
+export function createEmptyWorkshopPreviewWorkerProjectionV2(
+  reason: LocalPreviewNoVerdictReason = 'pending-card-context',
+) {
+  return createEmptyLocalPreviewProjectionV1(reason);
+}
 
 const actionIdSchema = z.string()
   .min(1)
@@ -141,6 +153,9 @@ export const workshopPreviewWorkerRequestDataSchemaV1 = z.discriminatedUnion(
   ],
 );
 
+export const workshopPreviewWorkerRequestDataSchemaV2 =
+  workshopPreviewWorkerRequestDataSchemaV1;
+
 const workerAnalysisReasonSchemaV1 = z.enum([
   'initializing',
   'pending-card-context',
@@ -227,6 +242,11 @@ export const workshopPreviewWorkerViewStateSchemaV1 = z.object({
   transition: workerTransitionSchemaV1.nullable(),
 });
 
+export const workshopPreviewWorkerViewStateSchemaV2 =
+  workshopPreviewWorkerViewStateSchemaV1.extend({
+    projection: localPreviewProjectionSchemaV1,
+  });
+
 export const workshopPreviewWorkerErrorCodeSchemaV1 = z.enum([
   'REGISTRY_NOT_READY',
   'REGISTRY_INVALID',
@@ -277,14 +297,61 @@ export const workshopPreviewWorkerResponseDataSchemaV1 = z.discriminatedUnion(
   ],
 );
 
+export const workshopPreviewWorkerResponseDataSchemaV2 = z.discriminatedUnion(
+  'kind',
+  [
+    z.object({
+      ...actionMetadataShape,
+      kind: z.literal('progress'),
+      state: workshopPreviewWorkerViewStateSchemaV2,
+    }),
+    z.object({
+      ...actionMetadataShape,
+      kind: z.literal('state'),
+      state: workshopPreviewWorkerViewStateSchemaV2,
+    }),
+    z.object({
+      ...actionMetadataShape,
+      kind: z.literal('error'),
+      code: workshopPreviewWorkerErrorCodeSchemaV1,
+    }),
+    z.object({
+      ...actionMetadataShape,
+      kind: z.literal('stale'),
+    }),
+    z.object({
+      ...actionMetadataShape,
+      kind: z.literal('release-document-fetch-plan'),
+      requestId: releaseDocumentRequestIdSchema,
+      resources: z.array(workerReleaseDocumentFetchResourceSchemaV1)
+        .max(REGISTRY_PREVIEW_MAX_RELEASES),
+    }),
+    z.object({
+      ...actionMetadataShape,
+      kind: z.literal('snapshot-expired'),
+      state: workshopPreviewWorkerViewStateSchemaV2,
+    }),
+  ],
+);
+
 const requestEnvelopeSchemaV1 = createEnvelopeSchema(
-  WorkshopPreviewWorkerMessageSchemaVersion,
+  WorkshopPreviewWorkerMessageSchemaVersionV1,
   workshopPreviewWorkerRequestDataSchemaV1,
 );
 
 const responseEnvelopeSchemaV1 = createEnvelopeSchema(
-  WorkshopPreviewWorkerMessageSchemaVersion,
+  WorkshopPreviewWorkerMessageSchemaVersionV1,
   workshopPreviewWorkerResponseDataSchemaV1,
+);
+
+const requestEnvelopeSchemaV2 = createEnvelopeSchema(
+  WorkshopPreviewWorkerMessageSchemaVersion,
+  workshopPreviewWorkerRequestDataSchemaV2,
+);
+
+const responseEnvelopeSchemaV2 = createEnvelopeSchema(
+  WorkshopPreviewWorkerMessageSchemaVersion,
+  workshopPreviewWorkerResponseDataSchemaV2,
 );
 
 export type WorkshopPreviewWorkerRequestV1 = z.infer<
@@ -299,58 +366,112 @@ export type WorkshopPreviewWorkerViewStateV1 = z.infer<
 export type WorkshopPreviewWorkerErrorCodeV1 = z.infer<
   typeof workshopPreviewWorkerErrorCodeSchemaV1
 >;
-/** V1 is the first message lineage; this explicit identity migration is kept for V2. */
+export type WorkshopPreviewWorkerRequestV2 = z.infer<
+  typeof workshopPreviewWorkerRequestDataSchemaV2
+>;
+export type WorkshopPreviewWorkerResponseV2 = z.infer<
+  typeof workshopPreviewWorkerResponseDataSchemaV2
+>;
+export type WorkshopPreviewWorkerViewStateV2 = z.infer<
+  typeof workshopPreviewWorkerViewStateSchemaV2
+>;
+export type WorkshopPreviewWorkerErrorCodeV2 = WorkshopPreviewWorkerErrorCodeV1;
+
 export function migrateWorkshopPreviewWorkerRequestV1ToCurrent(
   input: WorkshopPreviewWorkerRequestV1,
-): WorkshopPreviewWorkerRequestV1 {
-  return workshopPreviewWorkerRequestDataSchemaV1.parse(input);
+): WorkshopPreviewWorkerRequestV2 {
+  return workshopPreviewWorkerRequestDataSchemaV2.parse(input);
 }
 
-/** V1 is the first message lineage; this explicit identity migration is kept for V2. */
+function migratedProjectionReason(
+  state: WorkshopPreviewWorkerViewStateV1,
+) {
+  if (state.analysis.status === 'checking') return 'checking' as const;
+  if (
+    state.analysis.reason === 'snapshot-expired'
+    || state.analysis.reason === 'ended-reload-required'
+  ) {
+    return 'snapshot-expired' as const;
+  }
+  if (state.analysis.reason === 'unsupported-card') return 'unsupported-card' as const;
+  return 'pending-card-context' as const;
+}
+
+function migrateWorkshopPreviewWorkerViewStateV1ToCurrent(
+  state: WorkshopPreviewWorkerViewStateV1,
+): WorkshopPreviewWorkerViewStateV2 {
+  return workshopPreviewWorkerViewStateSchemaV2.parse({
+    ...state,
+    projection: createEmptyLocalPreviewProjectionV1(
+      migratedProjectionReason(state),
+    ),
+  });
+}
+
 export function migrateWorkshopPreviewWorkerResponseV1ToCurrent(
   input: WorkshopPreviewWorkerResponseV1,
-): WorkshopPreviewWorkerResponseV1 {
-  return workshopPreviewWorkerResponseDataSchemaV1.parse(input);
+): WorkshopPreviewWorkerResponseV2 {
+  if (input.kind === 'progress' || input.kind === 'state') {
+    return workshopPreviewWorkerResponseDataSchemaV2.parse({
+      ...input,
+      state: migrateWorkshopPreviewWorkerViewStateV1ToCurrent(input.state),
+    });
+  }
+  if (input.kind === 'snapshot-expired') {
+    return workshopPreviewWorkerResponseDataSchemaV2.parse({
+      ...input,
+      sessionRevision: 0,
+      actionId: 'legacy_snapshot_expired',
+      state: migrateWorkshopPreviewWorkerViewStateV1ToCurrent(input.state),
+    });
+  }
+  return workshopPreviewWorkerResponseDataSchemaV2.parse(input);
 }
 
 const requestCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
-  dataSchema: workshopPreviewWorkerRequestDataSchemaV1,
-  persistedSchema: requestEnvelopeSchemaV1,
-  migrate: (persisted) => migrateWorkshopPreviewWorkerRequestV1ToCurrent(
-    persisted.data,
-  ),
+  dataSchema: workshopPreviewWorkerRequestDataSchemaV2,
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
+    requestEnvelopeSchemaV1,
+    requestEnvelopeSchemaV2,
+  ]),
+  migrate: (persisted) => persisted.schemaVersion === 1
+    ? migrateWorkshopPreviewWorkerRequestV1ToCurrent(persisted.data)
+    : persisted.data,
 });
 
 const responseCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
-  dataSchema: workshopPreviewWorkerResponseDataSchemaV1,
-  persistedSchema: responseEnvelopeSchemaV1,
-  migrate: (persisted) => migrateWorkshopPreviewWorkerResponseV1ToCurrent(
-    persisted.data,
-  ),
+  dataSchema: workshopPreviewWorkerResponseDataSchemaV2,
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
+    responseEnvelopeSchemaV1,
+    responseEnvelopeSchemaV2,
+  ]),
+  migrate: (persisted) => persisted.schemaVersion === 1
+    ? migrateWorkshopPreviewWorkerResponseV1ToCurrent(persisted.data)
+    : persisted.data,
 });
 
 export function encodeWorkshopPreviewWorkerRequest(
-  input: WorkshopPreviewWorkerRequestV1,
+  input: WorkshopPreviewWorkerRequestV2,
 ) {
   return requestCodec.encode(input);
 }
 
 export function decodeWorkshopPreviewWorkerRequest(
   input: unknown,
-): WorkshopPreviewWorkerRequestV1 {
+): WorkshopPreviewWorkerRequestV2 {
   return requestCodec.decode(input).data;
 }
 
 export function encodeWorkshopPreviewWorkerResponse(
-  input: WorkshopPreviewWorkerResponseV1,
+  input: WorkshopPreviewWorkerResponseV2,
 ) {
   return responseCodec.encode(input);
 }
 
 export function decodeWorkshopPreviewWorkerResponse(
   input: unknown,
-): WorkshopPreviewWorkerResponseV1 {
+): WorkshopPreviewWorkerResponseV2 {
   return responseCodec.decode(input).data;
 }

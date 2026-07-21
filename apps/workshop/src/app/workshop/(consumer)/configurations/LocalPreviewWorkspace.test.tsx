@@ -1,14 +1,60 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { VerifiedPinnedRegistryIndexV1 } from '@/modules/local-preview/domain';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
-import { workshopPreviewWorkerViewStateSchemaV1 } from '@/modules/local-preview/worker';
+import {
+  createEmptyLocalPreviewProjectionV1,
+  createLocalPreviewProjectionV1,
+} from '@/modules/local-preview/ui/view-model';
+import { workshopPreviewWorkerViewStateSchemaV2 } from '@/modules/local-preview/worker';
 
 import { LocalPreviewWorkspaceView } from './LocalPreviewWorkspace';
 
-const INITIAL_STATE = workshopPreviewWorkerViewStateSchemaV1.parse({
+const selectedPackageId = 'dlc:daoyuan.winter';
+const selectedVersion = '2.0.0';
+
+const CARD_PROJECTION = createLocalPreviewProjectionV1({
+  registryIndex: {
+    wire: {
+      cardManifests: [],
+      packages: [{
+        packageId: selectedPackageId,
+        type: 'dlc',
+        availability: 'available',
+        publisher: null,
+        releases: [{
+          version: selectedVersion,
+          availability: 'available',
+          displayName: '冬日扩展',
+          artifact: { sha256: 'a'.repeat(64) },
+          dependencies: {},
+          conflicts: {},
+        }],
+      }],
+    },
+  } as unknown as VerifiedPinnedRegistryIndexV1,
+  actual: null,
+  closure: null,
+  packageIntents: new Map([[selectedPackageId, {
+    operation: 'pin',
+    version: selectedVersion,
+  }]]),
+  sessionRevision: 3,
+  checking: false,
+  readOnly: false,
+  missingActualReason: 'pending-card-context',
+});
+
+const INITIAL_STATE = workshopPreviewWorkerViewStateSchemaV2.parse({
   analysis: {
     status: 'no-verdict',
     verdict: null,
@@ -23,9 +69,10 @@ const INITIAL_STATE = workshopPreviewWorkerViewStateSchemaV1.parse({
   undoDepth: 0,
   closure: null,
   transition: 'registry-ready',
+  projection: createEmptyLocalPreviewProjectionV1(),
 });
 
-const CARD_STATE = workshopPreviewWorkerViewStateSchemaV1.parse({
+const CARD_STATE = workshopPreviewWorkerViewStateSchemaV2.parse({
   analysis: {
     status: 'no-verdict',
     verdict: null,
@@ -51,15 +98,16 @@ const CARD_STATE = workshopPreviewWorkerViewStateSchemaV1.parse({
     diagnostics: [],
   }],
   packageIntents: [{
-    packageId: 'dlc:daoyuan.winter',
+    packageId: selectedPackageId,
     operation: 'pin',
-    version: '2.0.0',
+    version: selectedVersion,
   }],
   locks: 1,
   exclusions: 0,
   undoDepth: 1,
   closure: null,
   transition: 'intent-updated',
+  projection: CARD_PROJECTION,
 });
 
 function createPreview(
@@ -85,6 +133,16 @@ function createPreview(
 }
 
 describe('LocalPreviewWorkspace', () => {
+  beforeAll(() => {
+    vi.stubGlobal('ResizeObserver', class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    });
+  });
+
+  afterAll(() => vi.unstubAllGlobals());
+
   beforeEach(() => vi.clearAllMocks());
 
   it('starts as an anonymous in-memory file shell without saved configuration UI', () => {
@@ -119,15 +177,56 @@ describe('LocalPreviewWorkspace', () => {
     expect(await screen.findByText('已读取：桃幽.json')).toBeInTheDocument();
   });
 
-  it('keeps non-projected graph and diff state explicitly without inventing a verdict', () => {
+  it('clears visible file state on bfcache pagehide and fences a pending import', async () => {
+    const preview = createPreview();
+    let finishPendingImport!: (imported: boolean) => void;
+    preview.actions.importCardFile
+      .mockResolvedValueOnce(true)
+      .mockImplementationOnce(() => new Promise<boolean>((resolve) => {
+        finishPendingImport = resolve;
+      }));
+    render(<LocalPreviewWorkspaceView preview={preview.value} />);
+    const input = screen.getByLabelText('选择 JSON 文件') as HTMLInputElement;
+    const selectFile = (file: File) => {
+      Object.defineProperty(input, 'files', {
+        configurable: true,
+        value: { 0: file, length: 1, item: () => file },
+      });
+      fireEvent.change(input);
+    };
+
+    selectFile(new File(['{}'], '桃幽.json', { type: 'application/json' }));
+    expect(await screen.findByText('已读取：桃幽.json')).toBeInTheDocument();
+
+    selectFile(new File(['{}'], '晚雪.json', { type: 'application/json' }));
+    expect(await screen.findByLabelText('正在本地读取')).toBeDisabled();
+
+    const pageHide = new Event('pagehide');
+    Object.defineProperty(pageHide, 'persisted', { value: true });
+    fireEvent(window, pageHide);
+
+    expect(screen.getByText('尚未选择文件')).toBeInTheDocument();
+    expect(screen.queryByText('已读取：桃幽.json')).not.toBeInTheDocument();
+    expect(input).toHaveValue('');
+
+    await act(async () => {
+      finishPendingImport(true);
+      await Promise.resolve();
+    });
+    expect(screen.queryByText('已读取：晚雪.json')).not.toBeInTheDocument();
+    expect(screen.getByText('尚未选择文件')).toBeInTheDocument();
+  });
+
+  it('renders only the bounded Worker graph and diff without inventing a verdict', () => {
     const preview = createPreview(CARD_STATE);
     render(<LocalPreviewWorkspaceView preview={preview.value} />);
 
     expect(screen.getByText('已识别角色卡')).toBeInTheDocument();
-    expect(screen.getByText('依赖关系详情尚未准备完成')).toBeInTheDocument();
-    expect(screen.getByText('详细差异正在准备')).toBeInTheDocument();
+    expect(screen.getAllByText('冬日扩展').length).toBeGreaterThan(0);
+    expect(screen.getByText('准备加入 v2.0.0')).toBeInTheDocument();
     expect(screen.getAllByText('尚无结论').length).toBeGreaterThan(0);
     expect(screen.queryByText('当前没有准备中的调整')).not.toBeInTheDocument();
+    expect(screen.queryByText('依赖关系详情尚未准备完成')).not.toBeInTheDocument();
     expect(screen.queryByText('检查通过')).not.toBeInTheDocument();
   });
 
@@ -142,7 +241,7 @@ describe('LocalPreviewWorkspace', () => {
   });
 
   it('disables file replacement and undo when the session becomes read-only', () => {
-    const preview = createPreview(workshopPreviewWorkerViewStateSchemaV1.parse({
+    const preview = createPreview(workshopPreviewWorkerViewStateSchemaV2.parse({
       ...CARD_STATE,
       analysis: {
         status: 'no-verdict',

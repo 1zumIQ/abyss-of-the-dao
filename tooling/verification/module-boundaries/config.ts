@@ -1826,6 +1826,10 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.local-preview.client', to: 'workshop.registry.domain' },
   { from: 'workshop.local-preview.worker', to: 'schema.versioned-envelope' },
   { from: 'workshop.local-preview.worker', to: 'workshop.local-preview.domain' },
+  {
+    from: 'workshop.local-preview.worker',
+    to: 'workshop.local-preview.view-model',
+  },
   { from: 'workshop.local-preview.worker', to: 'workshop.registry.client' },
   { from: 'workshop.local-preview.worker', to: 'workshop.registry.domain' },
   {

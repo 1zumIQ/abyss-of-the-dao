@@ -3,13 +3,16 @@
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import {
+  useCallback,
+  useEffect,
   useId,
+  useRef,
   useState,
   type ChangeEvent,
+  type RefObject,
 } from 'react';
 
 import {
-  LocalPreviewDiagnosticOverlay,
   LocalPreviewGraph,
   LocalPreviewUnifiedDiff,
 } from '@/modules/local-preview/ui/components';
@@ -17,26 +20,57 @@ import {
   useWorkshopPreview,
   type WorkshopPreviewContextValue,
 } from '@/modules/local-preview/ui/session';
-import type {
-  LocalPreviewDiagnosticOverlayViewModelV1,
-  LocalPreviewGraphViewModelV1,
-  LocalPreviewUnifiedDiffViewModelV1,
-} from '@/modules/local-preview/ui/view-model';
-
 import styles from './local-preview-workspace.module.css';
 
 type PreviewState = WorkshopPreviewContextValue['state'];
 
-const EMPTY_DIFF = Object.freeze({
-  groups: Object.freeze([]),
-  summary: Object.freeze({
-    hasChanges: false,
-    changedNodes: 0,
-    changedEntries: 0,
-    unchangedNodes: 0,
-    accessibleText: '当前没有准备中的调整',
-  }),
-}) satisfies LocalPreviewUnifiedDiffViewModelV1;
+type EphemeralFileSelection = Readonly<{
+  importing: boolean;
+  inputRef: RefObject<HTMLInputElement | null>;
+  selectedFileName: string | null;
+  importFile(file: File): Promise<void>;
+}>;
+
+function useEphemeralFileSelection(
+  actions: WorkshopPreviewContextValue['actions'],
+): EphemeralFileSelection {
+  const [importing, setImporting] = useState(false);
+  const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
+  const actionRevision = useRef(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const clearVisibleFileState = useCallback(() => {
+    actionRevision.current += 1;
+    if (inputRef.current) inputRef.current.value = '';
+    setImporting(false);
+    setSelectedFileName(null);
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener('pagehide', clearVisibleFileState);
+    return () => {
+      window.removeEventListener('pagehide', clearVisibleFileState);
+      actionRevision.current += 1;
+    };
+  }, [clearVisibleFileState]);
+
+  const importFile = useCallback(async (file: File) => {
+    const revision = ++actionRevision.current;
+    setImporting(true);
+    const imported = await actions.importCardFile(file);
+    if (revision !== actionRevision.current) return;
+    if (imported) setSelectedFileName(file.name);
+    setImporting(false);
+    if (inputRef.current) inputRef.current.value = '';
+  }, [actions]);
+
+  return {
+    importing,
+    inputRef,
+    selectedFileName,
+    importFile,
+  };
+}
 
 function sessionStatus(state: PreviewState): Readonly<{
   label: string;
@@ -97,152 +131,33 @@ function cardStatus(state: PreviewState): string {
   return '通用只读预览';
 }
 
-function createOverlay(
-  state: PreviewState,
-  error: WorkshopPreviewContextValue['error'],
-): LocalPreviewDiagnosticOverlayViewModelV1 {
-  const status = sessionStatus(state);
-  const title = error ? '暂时无法完成本地检查' : status.label;
-  const description = error?.message ?? status.detail;
-  return {
-    state: state.analysis.status === 'checking' ? 'checking' : 'no-verdict',
-    title,
-    description,
-    ariaLive: 'polite',
-    items: [],
-    minimumConflict: null,
-    highlightedNodeIds: [],
-    highlightedEdgeIds: [],
-    highlightedUnresolvedRelationIds: [],
-    accessibleText: `${title}。${description}`,
-  };
-}
-
-function createEmptyGraph(
-  state: PreviewState,
-): LocalPreviewGraphViewModelV1 {
-  return {
-    nodes: [],
-    edges: [],
-    unresolvedRelations: [],
-    verdict: {
-      status: 'no-verdict',
-      verdict: null,
-      reason: state.analysis.status === 'checking'
-        ? 'checking'
-        : 'pending-card-context',
-      diagnosticCodes: [],
-    },
-    summary: {
-      nodeCount: 0,
-      edgeCount: 0,
-      addedNodes: 0,
-      removedNodes: 0,
-      changedNodes: 0,
-      conflictNodes: 0,
-      blockedNodes: 0,
-      unresolvedRelations: 0,
-      accessibleText: '选择角色卡文件后，依赖关系会显示在这里。',
-    },
-  };
-}
-
-function hasDetailedState(state: PreviewState): boolean {
-  return state.card !== null
-    || state.installedReleases.length > 0
-    || state.packageIntents.length > 0;
-}
-
-function hasUnprojectedChanges(state: PreviewState): boolean {
-  return state.packageIntents.length > 0
-    || state.locks > 0
-    || state.exclusions > 0;
-}
-
 function PreviewProjection({ preview }: Readonly<{
   preview: WorkshopPreviewContextValue;
 }>) {
   const { error, state } = preview;
-  const overlay = createOverlay(state, error);
-  const detailedState = hasDetailedState(state);
-  const unprojectedChanges = hasUnprojectedChanges(state);
-
-  /*
-   * The current Worker contract exposes bounded summaries, not the strict
-   * graph and unified-diff DTOs. Do not reconstruct private proposal state on
-   * the main thread. Replace these honest seams when those DTOs land.
-   */
+  const { projection } = state;
   return (
     <div className={styles.projections}>
-      {detailedState ? (
-        <section
-          aria-labelledby="local-preview-graph-title"
-          className={styles.projectionPanel}
-          data-projection="graph-pending"
-        >
-          <div className={styles.projectionHead}>
-            <div>
-              <h2 id="local-preview-graph-title">依赖关系</h2>
-              <p>当前仅展示已经确认的本地摘要。</p>
-            </div>
-          </div>
-          <LocalPreviewDiagnosticOverlay overlay={overlay} />
-          <div className={styles.projectionEmpty}>
-            <h3>依赖关系详情尚未准备完成</h3>
-            <p>不会展示推测的节点、关系或结论。已识别数量仍保留在上方摘要中。</p>
-          </div>
-        </section>
-      ) : (
-        <LocalPreviewGraph graph={createEmptyGraph(state)} overlay={overlay} />
-      )}
-
-      {unprojectedChanges ? (
-        <section
-          aria-labelledby="local-preview-diff-title"
-          className={styles.projectionPanel}
-          data-projection="diff-pending"
-        >
-          <div className={styles.projectionHead}>
-            <div>
-              <h2 id="local-preview-diff-title">调整差异</h2>
-              <p>已记录 {state.packageIntents.length} 项 package 调整。</p>
-            </div>
-          </div>
-          <div className={styles.projectionEmpty}>
-            <h3>详细差异正在准备</h3>
-            <p>直接选择不会被描述成已经求解的结果，完整投影可用后再统一展示。</p>
-          </div>
-        </section>
-      ) : (
-        <LocalPreviewUnifiedDiff diff={{
-          ...EMPTY_DIFF,
-          summary: {
-            ...EMPTY_DIFF.summary,
-            unchangedNodes: state.installedReleases.length
-              + (state.card?.coreVersion ? 1 : 0),
-          },
-        }} />
-      )}
+      {error ? (
+        <p className={styles.registryNotice} role="alert">{error.message}</p>
+      ) : null}
+      <LocalPreviewGraph graph={projection.graph} overlay={projection.overlay} />
+      <LocalPreviewUnifiedDiff diff={projection.diff} />
     </div>
   );
 }
 
 function LocalFilePicker({
-  importing,
   preview,
-  selectedFileName,
-  setImporting,
-  setSelectedFileName,
+  selection,
 }: Readonly<{
-  importing: boolean;
   preview: WorkshopPreviewContextValue;
-  selectedFileName: string | null;
-  setImporting(value: boolean): void;
-  setSelectedFileName(value: string | null): void;
+  selection: EphemeralFileSelection;
 }>) {
   const inputId = useId();
   const descriptionId = useId();
-  const { actions, state } = preview;
+  const { state } = preview;
+  const { importing, inputRef, selectedFileName } = selection;
   const hasCard = state.card !== null;
   const fileSelectionDisabled = importing || state.readOnly;
 
@@ -250,11 +165,7 @@ function LocalFilePicker({
     const input = event.currentTarget;
     const file = input.files?.item(0);
     if (!file) return;
-    setImporting(true);
-    const imported = await actions.importCardFile(file);
-    if (imported) setSelectedFileName(file.name);
-    setImporting(false);
-    input.value = '';
+    await selection.importFile(file);
   }
 
   return (
@@ -290,6 +201,7 @@ function LocalFilePicker({
           onChange={(event) => {
             void handleFileChange(event);
           }}
+          ref={inputRef}
           type="file"
         />
         <p className={styles.fileName} aria-live="polite">
@@ -401,8 +313,7 @@ export function LocalPreviewWorkspaceView({
 }: Readonly<{
   preview: WorkshopPreviewContextValue;
 }>) {
-  const [importing, setImporting] = useState(false);
-  const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
+  const selection = useEphemeralFileSelection(preview.actions);
 
   return (
     <main className={styles.workspace}>
@@ -413,13 +324,10 @@ export function LocalPreviewWorkspaceView({
       ) : null}
       <div className={styles.setupGrid}>
         <LocalFilePicker
-          importing={importing}
           preview={preview}
-          selectedFileName={selectedFileName}
-          setImporting={setImporting}
-          setSelectedFileName={setSelectedFileName}
+          selection={selection}
         />
-        <LocalSessionSummary importing={importing} preview={preview} />
+        <LocalSessionSummary importing={selection.importing} preview={preview} />
       </div>
       <PreviewProjection preview={preview} />
     </main>

@@ -12,9 +12,10 @@ import {
 import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
-  workshopPreviewWorkerViewStateSchemaV1,
-  type WorkshopPreviewWorkerResponseV1,
+  workshopPreviewWorkerViewStateSchemaV2,
+  type WorkshopPreviewWorkerResponseV2,
 } from '@/modules/local-preview/worker';
+import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
 import {
   WorkshopPreviewSessionBoundary,
   useWorkshopPreview,
@@ -24,7 +25,7 @@ import {
   resolveWorkshopRegistryCurrentUrl,
 } from './create-workshop-preview-session';
 
-const READY_STATE = workshopPreviewWorkerViewStateSchemaV1.parse({
+const READY_STATE = workshopPreviewWorkerViewStateSchemaV2.parse({
   analysis: {
     status: 'no-verdict',
     verdict: null,
@@ -39,6 +40,7 @@ const READY_STATE = workshopPreviewWorkerViewStateSchemaV1.parse({
   undoDepth: 0,
   closure: null,
   transition: null,
+  projection: createEmptyLocalPreviewProjectionV1(),
 });
 
 type MessageListener = (event: MessageEvent<unknown>) => void;
@@ -71,7 +73,7 @@ function createRespondingWorker() {
     postMessage(message) {
       const request = decodeWorkshopPreviewWorkerRequest(message);
       requests.push(request.kind);
-      const response: WorkshopPreviewWorkerResponseV1 = {
+      const response: WorkshopPreviewWorkerResponseV2 = {
         kind: 'state',
         sessionRevision: request.sessionRevision,
         actionId: request.actionId,

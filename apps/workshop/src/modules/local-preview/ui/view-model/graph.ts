@@ -695,13 +695,20 @@ function buildUnresolvedRelations(
     .sort(([left], [right]) => compareViewModelText(left, right))
     .map(([relationId, relation]): LocalPreviewGraphUnresolvedRelationV1 => {
       const source = proposedNodes.get(relation.declaredByNodeId);
-      const proposedActive = relation.proposed !== null && source?.enabled !== false;
+      const proposedActivity = relation.proposed === null
+        ? 'absent' as const
+        : source?.enabled === true
+          ? 'active' as const
+          : source?.enabled === false
+            ? 'inactive' as const
+            : 'unverified' as const;
       const verification = componentRelationsUnverified && relation.targetKind === 'component'
         ? 'core-unverified' as const
         : 'verified' as const;
       const attention = verification === 'core-unverified'
+        || proposedActivity === 'unverified'
         ? 'warning' as const
-        : proposedActive && relation.kind === 'dependency'
+        : proposedActivity === 'active' && relation.kind === 'dependency'
           ? 'blocked' as const
           : 'none' as const;
       const sourceTitle = accessibleTitleByNodeId.get(relation.declaredByNodeId)
@@ -763,9 +770,8 @@ function diagnosticAttention(
 function packageAvailabilityAttention(
   availability: LocalPreviewProposedPackageV1['availability'] | null,
 ): LocalPreviewGraphAttentionV1 {
-  return availability === null || availability === 'available'
-    ? 'none'
-    : 'blocked';
+  if (availability === null || availability === 'available') return 'none';
+  return availability === 'unresolved' ? 'warning' : 'blocked';
 }
 
 function attentionRank(attention: LocalPreviewGraphAttentionV1): number {

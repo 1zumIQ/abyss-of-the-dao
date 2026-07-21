@@ -66,7 +66,7 @@ type DiagnosticPresentation = Readonly<{
   description: string;
 }>;
 
-const diagnosticPresentation = {
+export const localPreviewDiagnosticPresentationV1 = {
   CARD_MANIFEST_NAME_MISMATCH: {
     severity: 'blocked',
     title: '暂时无法识别这张角色卡',
@@ -375,7 +375,7 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
     ...(input.minimumConflict?.diagnosticCodes ?? []),
   ]) as readonly LocalPreviewVerdictDiagnosticCode[];
   const items = diagnosticCodes.map((code): LocalPreviewDiagnosticOverlayItemV1 => {
-    const presentation = diagnosticPresentation[code];
+    const presentation = localPreviewDiagnosticPresentationV1[code];
     const references = referencesForCode(input.graph, code, explicitCodes, explicit);
     return {
       code,

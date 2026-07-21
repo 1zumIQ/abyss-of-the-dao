@@ -254,6 +254,7 @@ describe('module boundary verification', () => {
       'workshop.local-preview.client -> workshop.local-preview.worker',
       'workshop.local-preview.client -> workshop.registry.domain',
       'workshop.local-preview.worker -> workshop.local-preview.domain',
+      'workshop.local-preview.worker -> workshop.local-preview.view-model',
       'workshop.local-preview.worker -> workshop.registry.client',
       'workshop.local-preview.worker -> workshop.registry.domain',
       'workshop.local-preview.components -> ui.badge',

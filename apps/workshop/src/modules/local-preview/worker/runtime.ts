@@ -1,5 +1,6 @@
 import {
   bindLocalSnapshotToCardManifest,
+  createLocalPreviewActualStateV1,
   decodeLocalSnapshotBytes,
   hydrateExactReleaseDocumentClosureV1,
   isLocalSnapshotDecodeError,
@@ -17,15 +18,21 @@ import {
   verifyRegistryIndexBytesAgainstDescriptorV1,
   type RegistrySnapshotDescriptorWireV1,
 } from '@/modules/registry/domain';
+import {
+  createEmptyLocalPreviewProjectionV1,
+  createLocalPreviewProjectionV1,
+  LocalPreviewViewModelProfileError,
+  type LocalPreviewProjectionV1,
+} from '@/modules/local-preview/ui/view-model';
 
 import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
-  workshopPreviewWorkerViewStateSchemaV1,
-  type WorkshopPreviewWorkerErrorCodeV1,
-  type WorkshopPreviewWorkerRequestV1,
-  type WorkshopPreviewWorkerResponseV1,
-  type WorkshopPreviewWorkerViewStateV1,
+  workshopPreviewWorkerViewStateSchemaV2,
+  type WorkshopPreviewWorkerErrorCodeV2,
+  type WorkshopPreviewWorkerRequestV2,
+  type WorkshopPreviewWorkerResponseV2,
+  type WorkshopPreviewWorkerViewStateV2,
 } from './protocol';
 
 type PackageIntent = Readonly<{
@@ -60,10 +67,27 @@ type PendingReleaseDocumentHydration = Readonly<{
   resources: readonly PendingReleaseDocumentResource[];
 }>;
 
+type WorkerActionCheckpoint = Readonly<{
+  sessionEpoch: number;
+  readOnly: boolean;
+  snapshot: LocalSnapshotV1 | null;
+  hasImportedCard: boolean;
+  binding: LocalCardManifestBindingV1 | null;
+  recognition: InstalledPackageRecognitionV1 | null;
+  closure: HydratedReleaseDocumentClosureV1 | null;
+  packageIntents: readonly (readonly [string, PackageIntent])[];
+  locks: readonly (readonly [string, string])[];
+  exclusions: readonly string[];
+  undo: readonly IntentUndo[];
+  actualReleases: readonly (readonly [string, string])[];
+  proposedReleases: readonly (readonly [string, string | null])[];
+  lastStableProjection: LocalPreviewProjectionV1;
+}>;
+
 type WorkerExecutionOutcome =
   | Readonly<{
     kind: 'state';
-    transition: WorkshopPreviewWorkerViewStateV1['transition'];
+    transition: WorkshopPreviewWorkerViewStateV2['transition'];
   }>
   | Readonly<{
     kind: 'release-document-fetch-plan';
@@ -158,6 +182,8 @@ export class WorkshopPreviewWorkerRuntime {
   #closure: HydratedReleaseDocumentClosureV1 | null = null;
   #pendingHydration: PendingReleaseDocumentHydration | null = null;
   #readOnly = false;
+  #lastStableProjection: LocalPreviewProjectionV1 =
+    createEmptyLocalPreviewProjectionV1();
 
   readonly #packageIntents = new Map<string, PackageIntent>();
   readonly #locks = new Map<string, string>();
@@ -191,10 +217,13 @@ export class WorkshopPreviewWorkerRuntime {
     this.#actualReleases.clear();
     this.#proposedReleases.clear();
     this.#seenActionIds.clear();
+    this.#lastStableProjection = createEmptyLocalPreviewProjectionV1(
+      'snapshot-expired',
+    );
   }
 
   async handleMessage(input: unknown): Promise<boolean> {
-    let request: WorkshopPreviewWorkerRequestV1;
+    let request: WorkshopPreviewWorkerRequestV2;
     try {
       request = decodeWorkshopPreviewWorkerRequest(input);
     } catch {
@@ -212,21 +241,25 @@ export class WorkshopPreviewWorkerRuntime {
     }
 
     this.#prepareAction(request);
-
-    this.#emit({
-      kind: 'progress',
-      sessionRevision: request.sessionRevision,
-      actionId: request.actionId,
-      state: this.#createViewState(null, true),
-    });
+    const checkpoint = this.#captureActionCheckpoint();
 
     try {
+      this.#emit({
+        kind: 'progress',
+        sessionRevision: request.sessionRevision,
+        actionId: request.actionId,
+        state: this.#createViewState(null, true),
+      });
       const actionEpoch = this.#sessionEpoch;
       const outcome = await this.#execute(request, actionEpoch);
       if (!this.#isCurrent(request)) return true;
-      this.#expireIfNecessary(true);
       if (actionEpoch !== this.#sessionEpoch && this.#readOnly) return true;
       if (outcome.kind === 'release-document-fetch-plan') {
+        if (this.#snapshotHasExpired()) {
+          this.#restoreActionCheckpoint(checkpoint);
+          this.#commitSnapshotExpiry(true);
+          return true;
+        }
         this.#emit({
           kind: 'release-document-fetch-plan',
           sessionRevision: request.sessionRevision,
@@ -236,18 +269,23 @@ export class WorkshopPreviewWorkerRuntime {
         });
         return true;
       }
+      const state = this.#createViewState(outcome.transition, false);
+      if (this.#snapshotHasExpired()) {
+        this.#restoreActionCheckpoint(checkpoint);
+        this.#commitSnapshotExpiry(true);
+        return true;
+      }
       this.#emit({
         kind: 'state',
         sessionRevision: request.sessionRevision,
         actionId: request.actionId,
-        state: this.#createViewState(
-          this.#readOnly ? 'snapshot-expired' : outcome.transition,
-          false,
-        ),
+        state,
       });
     } catch (error) {
       if (error instanceof StaleActionCommitError) return true;
       if (!this.#isCurrent(request)) return true;
+      this.#restoreActionCheckpoint(checkpoint);
+      this.#expireIfNecessary(true);
       this.#emit({
         kind: 'error',
         sessionRevision: request.sessionRevision,
@@ -258,7 +296,62 @@ export class WorkshopPreviewWorkerRuntime {
     return true;
   }
 
-  #acceptAction(request: WorkshopPreviewWorkerRequestV1): boolean {
+  #captureActionCheckpoint(): WorkerActionCheckpoint {
+    return {
+      sessionEpoch: this.#sessionEpoch,
+      readOnly: this.#readOnly,
+      snapshot: this.#snapshot,
+      hasImportedCard: this.#hasImportedCard,
+      binding: this.#binding,
+      recognition: this.#recognition,
+      closure: this.#closure,
+      packageIntents: [...this.#packageIntents],
+      locks: [...this.#locks],
+      exclusions: [...this.#exclusions],
+      undo: [...this.#undo],
+      actualReleases: [...this.#actualReleases],
+      proposedReleases: [...this.#proposedReleases],
+      lastStableProjection: this.#lastStableProjection,
+    };
+  }
+
+  #restoreActionCheckpoint(checkpoint: WorkerActionCheckpoint): void {
+    this.#snapshot = checkpoint.snapshot;
+    this.#hasImportedCard = checkpoint.hasImportedCard;
+    this.#binding = checkpoint.binding;
+    this.#recognition = checkpoint.recognition;
+    this.#closure = checkpoint.closure;
+    this.#packageIntents.clear();
+    checkpoint.packageIntents.forEach(([packageId, intent]) => {
+      this.#packageIntents.set(packageId, intent);
+    });
+    this.#locks.clear();
+    checkpoint.locks.forEach(([packageId, version]) => {
+      this.#locks.set(packageId, version);
+    });
+    this.#exclusions.clear();
+    checkpoint.exclusions.forEach((packageId) => {
+      this.#exclusions.add(packageId);
+    });
+    this.#undo.length = 0;
+    this.#undo.push(...checkpoint.undo);
+    this.#actualReleases.clear();
+    checkpoint.actualReleases.forEach(([packageId, version]) => {
+      this.#actualReleases.set(packageId, version);
+    });
+    this.#proposedReleases.clear();
+    checkpoint.proposedReleases.forEach(([packageId, version]) => {
+      this.#proposedReleases.set(packageId, version);
+    });
+    if (
+      this.#sessionEpoch === checkpoint.sessionEpoch
+      && this.#readOnly === checkpoint.readOnly
+    ) {
+      this.#lastStableProjection = checkpoint.lastStableProjection;
+    }
+  }
+
+  #acceptAction(request: WorkshopPreviewWorkerRequestV2): boolean {
     if (request.sessionRevision <= this.#latestRevision) return false;
     this.#latestRevision = request.sessionRevision;
     this.#latestActionId = null;
@@ -271,7 +364,7 @@ export class WorkshopPreviewWorkerRuntime {
     return true;
   }
 
-  #prepareAction(request: WorkshopPreviewWorkerRequestV1): void {
+  #prepareAction(request: WorkshopPreviewWorkerRequestV2): void {
     this.#expireIfNecessary(true);
     if (this.#readOnly) return;
     if (
@@ -280,23 +373,16 @@ export class WorkshopPreviewWorkerRuntime {
     ) {
       this.#pendingHydration = null;
     }
-    if (request.kind !== 'import-card' || !this.#hasImportedCard) return;
-    this.#snapshot = null;
-    this.#binding = null;
-    this.#recognition = null;
-    this.#closure = null;
-    this.#actualReleases.clear();
-    this.#clearTransientPlan();
   }
 
-  #isCurrent(request: WorkshopPreviewWorkerRequestV1): boolean {
+  #isCurrent(request: WorkshopPreviewWorkerRequestV2): boolean {
     return !this.#disposed
       && request.sessionRevision === this.#latestRevision
       && request.actionId === this.#latestActionId;
   }
 
   async #execute(
-    request: WorkshopPreviewWorkerRequestV1,
+    request: WorkshopPreviewWorkerRequestV2,
     actionEpoch: number,
   ): Promise<WorkerExecutionOutcome> {
     if (request.kind === 'bootstrap-registry') {
@@ -336,7 +422,7 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   async #bootstrapRegistry(
-    request: Extract<WorkshopPreviewWorkerRequestV1, {
+    request: Extract<WorkshopPreviewWorkerRequestV2, {
       kind: 'bootstrap-registry';
     }>,
     actionEpoch: number,
@@ -366,7 +452,7 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   async #importCard(
-    request: Extract<WorkshopPreviewWorkerRequestV1, { kind: 'import-card' }>,
+    request: Extract<WorkshopPreviewWorkerRequestV2, { kind: 'import-card' }>,
     actionEpoch: number,
   ): Promise<'first-card-merged' | 'card-replaced'> {
     const registry = this.#registry;
@@ -400,6 +486,10 @@ export class WorkshopPreviewWorkerRuntime {
     }
 
     this.#assertCommitFence(request, actionEpoch, registry);
+    if (!isFirstCard) {
+      this.#actualReleases.clear();
+      this.#clearTransientPlan();
+    }
     this.#snapshot = snapshot;
     this.#binding = binding;
     this.#recognition = recognition;
@@ -411,7 +501,7 @@ export class WorkshopPreviewWorkerRuntime {
 
   #setPackageIntent(
     packageId: string,
-    intentInput: Extract<WorkshopPreviewWorkerRequestV1, {
+    intentInput: Extract<WorkshopPreviewWorkerRequestV2, {
       kind: 'set-package-intent';
     }>['intent'],
   ): void {
@@ -507,7 +597,7 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   #prepareReleaseDocuments(
-    request: Extract<WorkshopPreviewWorkerRequestV1, {
+    request: Extract<WorkshopPreviewWorkerRequestV2, {
       kind: 'prepare-release-documents';
     }>,
     actionEpoch: number,
@@ -575,7 +665,7 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   async #completeReleaseDocuments(
-    request: Extract<WorkshopPreviewWorkerRequestV1, {
+    request: Extract<WorkshopPreviewWorkerRequestV2, {
       kind: 'complete-release-documents';
     }>,
     actionEpoch: number,
@@ -653,21 +743,27 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   #expireIfNecessary(emit: boolean): void {
-    if (
-      this.#registry
-      && this.#now() >= Date.parse(this.#registry.descriptor.expiresAt)
-    ) {
-      if (this.#readOnly) return;
-      this.#readOnly = true;
-      this.#pendingHydration = null;
-      this.#sessionEpoch += 1;
-      this.#clearExpiryTimer();
-      if (emit) {
-        this.#emit({
-          kind: 'snapshot-expired',
-          state: this.#createViewState('snapshot-expired', false),
-        });
-      }
+    if (this.#snapshotHasExpired()) this.#commitSnapshotExpiry(emit);
+  }
+
+  #snapshotHasExpired(): boolean {
+    return this.#registry !== null
+      && this.#now() >= Date.parse(this.#registry.descriptor.expiresAt);
+  }
+
+  #commitSnapshotExpiry(emit: boolean): void {
+    if (!this.#registry || this.#readOnly) return;
+    this.#readOnly = true;
+    this.#pendingHydration = null;
+    this.#sessionEpoch += 1;
+    this.#clearExpiryTimer();
+    if (emit && this.#latestActionId !== null) {
+      this.#emit({
+        kind: 'snapshot-expired',
+        sessionRevision: this.#latestRevision,
+        actionId: this.#latestActionId,
+        state: this.#createViewState('snapshot-expired', false),
+      });
     }
   }
 
@@ -697,7 +793,7 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   #assertCommitFence(
-    request: WorkshopPreviewWorkerRequestV1,
+    request: WorkshopPreviewWorkerRequestV2,
     actionEpoch: number,
     registry: RegistryState | null,
   ): void {
@@ -722,9 +818,9 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   #createViewState(
-    transition: WorkshopPreviewWorkerViewStateV1['transition'],
+    transition: WorkshopPreviewWorkerViewStateV2['transition'],
     checking: boolean,
-  ): WorkshopPreviewWorkerViewStateV1 {
+  ): WorkshopPreviewWorkerViewStateV2 {
     const cardStatus = this.#binding?.status ?? null;
     const reason = this.#readOnly
       ? 'snapshot-expired' as const
@@ -746,7 +842,7 @@ export class WorkshopPreviewWorkerRuntime {
     };
     for (const entry of this.#binding?.entries ?? []) entryCounts[entry.status] += 1;
 
-    const card: WorkshopPreviewWorkerViewStateV1['card'] = this.#snapshot === null
+    const card: WorkshopPreviewWorkerViewStateV2['card'] = this.#snapshot === null
       ? null
       : this.#binding === null
         ? {
@@ -793,7 +889,7 @@ export class WorkshopPreviewWorkerRuntime {
         withdrawn: this.#closure.withdrawn.length,
       } as const;
 
-    return workshopPreviewWorkerViewStateSchemaV1.parse({
+    const state = workshopPreviewWorkerViewStateSchemaV2.parse({
       analysis: {
         status: checking ? 'checking' : 'no-verdict',
         verdict: null,
@@ -808,10 +904,38 @@ export class WorkshopPreviewWorkerRuntime {
       undoDepth: this.#undo.length,
       closure,
       transition,
+      projection: checking
+        ? this.#lastStableProjection
+        : this.#createProjection(),
+    });
+    if (!checking) this.#lastStableProjection = state.projection;
+    return state;
+  }
+
+  #createProjection(): LocalPreviewProjectionV1 {
+    const actual = this.#snapshot && this.#binding && this.#recognition
+      ? createLocalPreviewActualStateV1({
+          snapshot: this.#snapshot,
+          binding: this.#binding,
+          recognition: this.#recognition,
+          closure: this.#closure,
+        })
+      : null;
+    return createLocalPreviewProjectionV1({
+      registryIndex: this.#registry?.index ?? null,
+      actual,
+      closure: this.#closure,
+      packageIntents: this.#packageIntents,
+      sessionRevision: Math.max(0, this.#latestRevision),
+      checking: false,
+      readOnly: this.#readOnly,
+      missingActualReason: this.#snapshot !== null && this.#registry === null
+        ? 'network-incomplete'
+        : 'pending-card-context',
     });
   }
 
-  #classifyError(error: unknown): WorkshopPreviewWorkerErrorCodeV1 {
+  #classifyError(error: unknown): WorkshopPreviewWorkerErrorCodeV2 {
     if (error instanceof RegistryNotReadyError) return 'REGISTRY_NOT_READY';
     if (error instanceof RegistryAcceptanceError) return 'REGISTRY_INVALID';
     if (error instanceof RegistrySnapshotFreshnessError) return 'SNAPSHOT_EXPIRED';
@@ -824,13 +948,16 @@ export class WorkshopPreviewWorkerRuntime {
     if (error instanceof ReleaseDocumentClosureHydrationError) {
       return 'RELEASE_DOCUMENT_CLOSURE_INVALID';
     }
-    if (error instanceof RegistryClientProfileLimitExceededError) {
+    if (
+      error instanceof RegistryClientProfileLimitExceededError
+      || error instanceof LocalPreviewViewModelProfileError
+    ) {
       return 'CLIENT_PROFILE_LIMIT_EXCEEDED';
     }
     return 'INTERNAL';
   }
 
-  #emit(response: WorkshopPreviewWorkerResponseV1): void {
+  #emit(response: WorkshopPreviewWorkerResponseV2): void {
     if (this.#disposed) return;
     this.#postMessage(encodeWorkshopPreviewWorkerResponse(response));
   }

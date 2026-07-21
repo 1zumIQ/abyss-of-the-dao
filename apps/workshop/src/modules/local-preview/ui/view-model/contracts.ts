@@ -1,0 +1,891 @@
+import { z } from 'zod';
+
+import {
+  localPreviewActualDiagnosticCodes,
+  localPreviewCheckDiagnosticCodes,
+  localPreviewNoVerdictReasons,
+  localPreviewResolutionDiagnosticCodes,
+} from '@/modules/local-preview/domain';
+
+import {
+  localPreviewDiagnosticPresentationV1,
+  type LocalPreviewDiagnosticOverlayViewModelV1,
+} from './diagnostic-overlay';
+import type { LocalPreviewGraphViewModelV1 } from './graph';
+import { localPreviewViewModelProfileV1 } from './profile';
+import type { LocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
+
+const VIEW_MODEL_ID_MAX_LENGTH = 1_536;
+const VIEW_MODEL_OWNER_ID_MAX_LENGTH = 512;
+const VIEW_MODEL_TEXT_MAX_LENGTH = 2_048;
+const VIEW_MODEL_LABEL_MAX_LENGTH = 512;
+const VIEW_MODEL_STATUS_LABELS_MAX = 12;
+
+const viewModelIdSchema = z.string().min(1).max(VIEW_MODEL_ID_MAX_LENGTH);
+const ownerIdSchema = z.string().min(1).max(VIEW_MODEL_OWNER_ID_MAX_LENGTH);
+const viewModelTextSchema = z.string().max(VIEW_MODEL_TEXT_MAX_LENGTH);
+const nonEmptyViewModelTextSchema = viewModelTextSchema.min(1);
+const viewModelLabelSchema = z.string().min(1).max(VIEW_MODEL_LABEL_MAX_LENGTH);
+const safeCountSchema = z.number().int().nonnegative().safe();
+const optionalBooleanSchema = z.boolean().nullable();
+const versionSchema = z.string()
+  .min(1)
+  .max(64)
+  .regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/u);
+const relationRangeSchema = z.string().min(1).max(512);
+
+function boundedArray<ItemSchema extends z.ZodType>(
+  itemSchema: ItemSchema,
+  maximum: number,
+  label: string,
+) {
+  return z.unknown().superRefine((value, context) => {
+    if (Array.isArray(value) && value.length > maximum) {
+      context.addIssue({
+        code: 'custom',
+        message: `${label} cannot exceed ${maximum} items`,
+      });
+    }
+  }).pipe(z.array(itemSchema).max(maximum));
+}
+
+function addUniqueTextIssues(
+  values: readonly string[],
+  context: z.RefinementCtx,
+  path: PropertyKey[],
+  message: string,
+): void {
+  const seen = new Set<string>();
+  values.forEach((value, index) => {
+    if (seen.has(value)) {
+      context.addIssue({ code: 'custom', path: [...path, index], message });
+    }
+    seen.add(value);
+  });
+}
+
+const verdictDiagnosticCodeSchema = z.union([
+  z.enum(localPreviewActualDiagnosticCodes),
+  z.enum(localPreviewResolutionDiagnosticCodes),
+  z.enum(localPreviewCheckDiagnosticCodes),
+]);
+
+const diagnosticCodesSchema = boundedArray(
+  verdictDiagnosticCodeSchema,
+  localPreviewViewModelProfileV1.diagnostics,
+  'Diagnostic codes',
+).superRefine((codes, context) => {
+  addUniqueTextIssues(codes, context, [], 'Diagnostic codes must be unique');
+});
+
+export const localPreviewVerdictViewModelSchemaV1 = z.discriminatedUnion(
+  'status',
+  [
+    z.object({
+      status: z.literal('no-verdict'),
+      verdict: z.null(),
+      reason: z.enum(localPreviewNoVerdictReasons),
+      diagnosticCodes: diagnosticCodesSchema,
+    }),
+    z.object({
+      status: z.literal('verdict'),
+      verdict: z.enum(['valid', 'valid-with-warnings', 'invalid']),
+      reason: z.null(),
+      diagnosticCodes: diagnosticCodesSchema,
+    }),
+  ],
+);
+
+const graphNodeStatusTokenSchema = z.enum([
+  'actual',
+  'proposed',
+  'added',
+  'removed',
+  'changed',
+  'conflict',
+  'blocked',
+]);
+const graphNodeChangeSchema = z.enum([
+  'preserved',
+  'added',
+  'removed',
+  'version-changed',
+  'settings-changed',
+]);
+const graphAttentionSchema = z.enum(['none', 'warning', 'blocked', 'conflict']);
+const graphSideActivitySchema = z.enum(['absent', 'active', 'inactive', 'unverified']);
+const relationSatisfactionSchema = z.enum([
+  'absent',
+  'inactive',
+  'satisfied',
+  'unsatisfied',
+  'conflicting',
+  'unverified',
+]);
+const graphEdgeChangeSchema = z.enum(['preserved', 'added', 'removed', 'changed']);
+const nodeKindSchema = z.enum(['component', 'package']);
+const packageAvailabilitySchema = z.enum([
+  'available',
+  'yanked',
+  'withdrawn',
+  'not-in-snapshot',
+  'artifact-mismatch',
+  'unresolved',
+]);
+
+const graphNodeSchema = z.object({
+  nodeId: viewModelIdSchema,
+  kind: nodeKindSchema,
+  ownerId: ownerIdSchema,
+  packageType: z.enum(['dlc', 'mod']).nullable(),
+  title: viewModelLabelSchema,
+  required: z.boolean(),
+  membership: z.object({ actual: z.boolean(), proposed: z.boolean() }),
+  versions: z.object({
+    actual: versionSchema.nullable(),
+    proposed: versionSchema.nullable(),
+  }),
+  enabled: z.object({ actual: optionalBooleanSchema, proposed: optionalBooleanSchema }),
+  activity: z.object({
+    actual: graphSideActivitySchema,
+    proposed: graphSideActivitySchema,
+  }),
+  availability: z.object({
+    actual: packageAvailabilitySchema.nullable(),
+    proposed: packageAvailabilitySchema.nullable(),
+  }),
+  change: graphNodeChangeSchema,
+  changedEntryCount: safeCountSchema,
+  hardPinned: z.boolean(),
+  hardExcluded: z.boolean(),
+  provenance: z.enum(['actual', 'user', 'solver']).nullable(),
+  attention: graphAttentionSchema,
+  blocked: z.boolean(),
+  diagnosticCodes: diagnosticCodesSchema,
+  statusTokens: boundedArray(graphNodeStatusTokenSchema, 8, 'Node status tokens')
+    .superRefine((tokens, context) => {
+      addUniqueTextIssues(tokens, context, [], 'Node status tokens must be unique');
+    }),
+  statusLabels: boundedArray(
+    viewModelLabelSchema,
+    VIEW_MODEL_STATUS_LABELS_MAX,
+    'Node status labels',
+  ),
+  accessibleText: nonEmptyViewModelTextSchema,
+}).superRefine((node, context) => {
+  if (node.nodeId !== `${node.kind}:${node.ownerId}`) {
+    context.addIssue({
+      code: 'custom',
+      path: ['nodeId'],
+      message: 'Graph node ID must match its kind and owner ID',
+    });
+  }
+  if ((node.kind === 'component') !== (node.packageType === null)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['packageType'],
+      message: 'Only package nodes can carry a package type',
+    });
+  }
+  if (!node.membership.actual && !node.membership.proposed) {
+    context.addIssue({
+      code: 'custom',
+      path: ['membership'],
+      message: 'Graph nodes must belong to at least one side',
+    });
+  }
+});
+
+const relationDeclarationSchema = z.object({
+  declaredByNodeId: viewModelIdSchema,
+  targetNodeId: viewModelIdSchema,
+  range: relationRangeSchema,
+});
+
+const relationDeclarationsSchema = boundedArray(
+  relationDeclarationSchema,
+  localPreviewViewModelProfileV1.graphRelationFactsPerSide,
+  'Graph relation declarations',
+);
+
+const graphEdgeSchema = z.object({
+  edgeId: viewModelIdSchema,
+  kind: z.enum(['dependency', 'conflict']),
+  sourceNodeId: viewModelIdSchema,
+  targetNodeId: viewModelIdSchema,
+  declarations: z.object({
+    actual: relationDeclarationsSchema,
+    proposed: relationDeclarationsSchema,
+  }),
+  change: graphEdgeChangeSchema,
+  activity: z.object({
+    actual: graphSideActivitySchema,
+    proposed: graphSideActivitySchema,
+  }),
+  satisfaction: z.object({
+    actual: relationSatisfactionSchema,
+    proposed: relationSatisfactionSchema,
+  }),
+  verification: z.enum(['verified', 'core-unverified']),
+  attention: graphAttentionSchema,
+  statusLabels: boundedArray(
+    viewModelLabelSchema,
+    VIEW_MODEL_STATUS_LABELS_MAX,
+    'Edge status labels',
+  ),
+  accessibleText: nonEmptyViewModelTextSchema,
+});
+
+const graphUnresolvedRelationSchema = z.object({
+  relationId: viewModelIdSchema,
+  kind: z.enum(['dependency', 'conflict']),
+  declaredByNodeId: viewModelIdSchema,
+  targetOwnerId: ownerIdSchema,
+  targetKind: nodeKindSchema,
+  targetNodeId: viewModelIdSchema,
+  ranges: z.object({
+    actual: relationRangeSchema.nullable(),
+    proposed: relationRangeSchema.nullable(),
+  }),
+  change: graphEdgeChangeSchema,
+  verification: z.enum(['verified', 'core-unverified']),
+  attention: graphAttentionSchema,
+  accessibleText: nonEmptyViewModelTextSchema,
+}).superRefine((relation, context) => {
+  if (relation.targetNodeId !== `${relation.targetKind}:${relation.targetOwnerId}`) {
+    context.addIssue({
+      code: 'custom',
+      path: ['targetNodeId'],
+      message: 'Unresolved target node ID must match its kind and owner ID',
+    });
+  }
+  if (relation.ranges.actual === null && relation.ranges.proposed === null) {
+    context.addIssue({
+      code: 'custom',
+      path: ['ranges'],
+      message: 'An unresolved relation must exist on at least one side',
+    });
+  }
+});
+
+const graphNodesSchema = boundedArray(
+  graphNodeSchema,
+  localPreviewViewModelProfileV1.graphNodes,
+  'Graph nodes',
+);
+const graphEdgesSchema = boundedArray(
+  graphEdgeSchema,
+  localPreviewViewModelProfileV1.graphEdges,
+  'Graph edges',
+);
+const graphUnresolvedRelationsSchema = boundedArray(
+  graphUnresolvedRelationSchema,
+  localPreviewViewModelProfileV1.graphUnresolvedRelations,
+  'Unresolved graph relations',
+);
+
+export const localPreviewGraphViewModelSchemaV1 = z.object({
+  nodes: graphNodesSchema,
+  edges: graphEdgesSchema,
+  unresolvedRelations: graphUnresolvedRelationsSchema,
+  verdict: localPreviewVerdictViewModelSchemaV1,
+  summary: z.object({
+    nodeCount: safeCountSchema,
+    edgeCount: safeCountSchema,
+    addedNodes: safeCountSchema,
+    removedNodes: safeCountSchema,
+    changedNodes: safeCountSchema,
+    conflictNodes: safeCountSchema,
+    blockedNodes: safeCountSchema,
+    unresolvedRelations: safeCountSchema,
+    accessibleText: nonEmptyViewModelTextSchema,
+  }),
+}).superRefine((graph, context) => {
+  const nodeIds = new Set(graph.nodes.map(({ nodeId }) => nodeId));
+  addUniqueTextIssues(
+    graph.nodes.map(({ nodeId }) => nodeId),
+    context,
+    ['nodes'],
+    'Graph node IDs must be unique',
+  );
+  addUniqueTextIssues(
+    graph.nodes.map(({ ownerId }) => ownerId),
+    context,
+    ['nodes'],
+    'Graph owner IDs must be unique',
+  );
+  addUniqueTextIssues(
+    graph.edges.map(({ edgeId }) => edgeId),
+    context,
+    ['edges'],
+    'Graph edge IDs must be unique',
+  );
+  addUniqueTextIssues(
+    graph.unresolvedRelations.map(({ relationId }) => relationId),
+    context,
+    ['unresolvedRelations'],
+    'Unresolved relation IDs must be unique',
+  );
+
+  let actualRelationFacts = 0;
+  let proposedRelationFacts = 0;
+  graph.edges.forEach((edge, edgeIndex) => {
+    for (const [path, nodeId] of [
+      ['sourceNodeId', edge.sourceNodeId],
+      ['targetNodeId', edge.targetNodeId],
+    ] as const) {
+      if (!nodeIds.has(nodeId)) {
+        context.addIssue({
+          code: 'custom',
+          path: ['edges', edgeIndex, path],
+          message: 'Graph edge endpoints must reference visible nodes',
+        });
+      }
+    }
+    actualRelationFacts += edge.declarations.actual.length;
+    proposedRelationFacts += edge.declarations.proposed.length;
+    for (const [side, declarations] of Object.entries(edge.declarations)) {
+      declarations.forEach((declaration, declarationIndex) => {
+        const endpoints = new Set([edge.sourceNodeId, edge.targetNodeId]);
+        if (
+          !endpoints.has(declaration.declaredByNodeId)
+          || !endpoints.has(declaration.targetNodeId)
+          || declaration.declaredByNodeId === declaration.targetNodeId
+        ) {
+          context.addIssue({
+            code: 'custom',
+            path: ['edges', edgeIndex, 'declarations', side, declarationIndex],
+            message: 'Relation declarations must reference both edge endpoints',
+          });
+        }
+      });
+    }
+  });
+  graph.unresolvedRelations.forEach((relation, relationIndex) => {
+    if (!nodeIds.has(relation.declaredByNodeId)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['unresolvedRelations', relationIndex, 'declaredByNodeId'],
+        message: 'Unresolved relations must reference a visible declaring node',
+      });
+    }
+    if (nodeIds.has(relation.targetNodeId)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['unresolvedRelations', relationIndex, 'targetNodeId'],
+        message: 'Unresolved relation targets cannot already be visible nodes',
+      });
+    }
+    if (relation.ranges.actual !== null) actualRelationFacts += 1;
+    if (relation.ranges.proposed !== null) proposedRelationFacts += 1;
+  });
+  for (const [side, count] of [
+    ['actual', actualRelationFacts],
+    ['proposed', proposedRelationFacts],
+  ] as const) {
+    if (count > localPreviewViewModelProfileV1.graphRelationFactsPerSide) {
+      context.addIssue({
+        code: 'custom',
+        path: ['edges'],
+        message: `${side} relation facts exceed the local preview profile`,
+      });
+    }
+  }
+
+  const expectedSummary = {
+    nodeCount: graph.nodes.length,
+    edgeCount: graph.edges.length,
+    addedNodes: graph.nodes.filter(({ change }) => change === 'added').length,
+    removedNodes: graph.nodes.filter(({ change }) => change === 'removed').length,
+    changedNodes: graph.nodes.filter(({ change }) => (
+      change === 'version-changed' || change === 'settings-changed'
+    )).length,
+    conflictNodes: graph.nodes.filter(({ attention }) => attention === 'conflict').length,
+    blockedNodes: graph.nodes.filter(({ blocked }) => blocked).length,
+    unresolvedRelations: graph.unresolvedRelations.length,
+  } as const;
+  for (const [key, value] of Object.entries(expectedSummary)) {
+    if (graph.summary[key as keyof typeof expectedSummary] !== value) {
+      context.addIssue({
+        code: 'custom',
+        path: ['summary', key],
+        message: 'Graph summary must match the projected items',
+      });
+    }
+  }
+}) satisfies z.ZodType<LocalPreviewGraphViewModelV1>;
+
+const diffEntryItemSchema = z.object({
+  entryId: ownerIdSchema,
+  kind: z.string().min(1).max(64),
+  change: z.enum(['added', 'removed', 'enabled-changed']),
+  beforeEnabled: optionalBooleanSchema,
+  afterEnabled: optionalBooleanSchema,
+  beforeDefaultEnabled: optionalBooleanSchema,
+  afterDefaultEnabled: optionalBooleanSchema,
+  accessibleText: nonEmptyViewModelTextSchema,
+});
+const diffEntryGroupSchema = z.object({
+  groupId: z.enum(['added', 'removed', 'enabled-changed']),
+  label: viewModelLabelSchema,
+  items: boundedArray(
+    diffEntryItemSchema,
+    localPreviewViewModelProfileV1.diffEntryItems,
+    'Entry diff items',
+  ),
+}).superRefine((group, context) => {
+  group.items.forEach((item, itemIndex) => {
+    if (item.change !== group.groupId) {
+      context.addIssue({
+        code: 'custom',
+        path: ['items', itemIndex, 'change'],
+        message: 'Entry diff items must match their containing group',
+      });
+    }
+  });
+});
+const diffNodeItemSchema = z.object({
+  nodeId: viewModelIdSchema,
+  kind: nodeKindSchema,
+  ownerId: ownerIdSchema,
+  title: viewModelLabelSchema,
+  groupId: z.enum(['added', 'version-changed', 'removed', 'settings-changed']),
+  beforeVersion: versionSchema.nullable(),
+  afterVersion: versionSchema.nullable(),
+  beforeEnabled: optionalBooleanSchema,
+  afterEnabled: optionalBooleanSchema,
+  hardPinned: z.boolean(),
+  hardExcluded: z.boolean(),
+  provenance: z.enum(['actual', 'user', 'solver']).nullable(),
+  entryGroups: boundedArray(diffEntryGroupSchema, 3, 'Entry diff groups'),
+  statusLabel: viewModelLabelSchema,
+  accessibleText: nonEmptyViewModelTextSchema,
+}).superRefine((item, context) => {
+  if (item.nodeId !== `${item.kind}:${item.ownerId}`) {
+    context.addIssue({
+      code: 'custom',
+      path: ['nodeId'],
+      message: 'Diff node ID must match its kind and owner ID',
+    });
+  }
+  if (item.groupId === 'added' && item.beforeVersion !== null) {
+    context.addIssue({ code: 'custom', path: ['beforeVersion'], message: 'Added nodes have no prior version' });
+  }
+  if (item.groupId === 'removed' && item.afterVersion !== null) {
+    context.addIssue({ code: 'custom', path: ['afterVersion'], message: 'Removed nodes have no next version' });
+  }
+});
+const diffNodeGroupSchema = z.object({
+  groupId: z.enum(['added', 'version-changed', 'removed', 'settings-changed']),
+  label: viewModelLabelSchema,
+  items: boundedArray(
+    diffNodeItemSchema,
+    localPreviewViewModelProfileV1.diffNodeItems,
+    'Node diff items',
+  ),
+}).superRefine((group, context) => {
+  group.items.forEach((item, itemIndex) => {
+    if (item.groupId !== group.groupId) {
+      context.addIssue({
+        code: 'custom',
+        path: ['items', itemIndex, 'groupId'],
+        message: 'Node diff items must match their containing group',
+      });
+    }
+  });
+});
+
+export const localPreviewUnifiedDiffViewModelSchemaV1 = z.object({
+  groups: boundedArray(diffNodeGroupSchema, 4, 'Node diff groups'),
+  summary: z.object({
+    hasChanges: z.boolean(),
+    changedNodes: safeCountSchema,
+    changedEntries: safeCountSchema,
+    unchangedNodes: safeCountSchema,
+    accessibleText: nonEmptyViewModelTextSchema,
+  }),
+}).superRefine((diff, context) => {
+  const nodeItems = diff.groups.flatMap(({ items }) => items);
+  const entryItems = nodeItems.flatMap(({ entryGroups }) => (
+    entryGroups.flatMap(({ items }) => items)
+  ));
+  if (nodeItems.length > localPreviewViewModelProfileV1.diffNodeItems) {
+    context.addIssue({ code: 'custom', path: ['groups'], message: 'Node diff profile exceeded' });
+  }
+  if (entryItems.length > localPreviewViewModelProfileV1.diffEntryItems) {
+    context.addIssue({ code: 'custom', path: ['groups'], message: 'Entry diff profile exceeded' });
+  }
+  addUniqueTextIssues(
+    nodeItems.map(({ nodeId }) => nodeId),
+    context,
+    ['groups'],
+    'Diff node IDs must be unique',
+  );
+  nodeItems.forEach((item, itemIndex) => {
+    addUniqueTextIssues(
+      item.entryGroups.flatMap(({ items }) => items.map(({ entryId }) => entryId)),
+      context,
+      ['groups', itemIndex, 'entryGroups'],
+      'Entry diff IDs must be unique per node',
+    );
+  });
+  if (
+    diff.summary.hasChanges !== (nodeItems.length > 0)
+    || diff.summary.changedNodes !== nodeItems.length
+    || diff.summary.changedEntries !== entryItems.length
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['summary'],
+      message: 'Diff summary must match the projected items',
+    });
+  }
+}) satisfies z.ZodType<LocalPreviewUnifiedDiffViewModelV1>;
+
+const referencedNodeIdsSchema = boundedArray(
+  viewModelIdSchema,
+  localPreviewViewModelProfileV1.minimumConflictNodeIds,
+  'Referenced node IDs',
+);
+const referencedEdgeIdsSchema = boundedArray(
+  viewModelIdSchema,
+  localPreviewViewModelProfileV1.minimumConflictEdgeIds,
+  'Referenced edge IDs',
+);
+const referencedUnresolvedIdsSchema = boundedArray(
+  viewModelIdSchema,
+  localPreviewViewModelProfileV1.minimumConflictUnresolvedRelationIds,
+  'Referenced unresolved relation IDs',
+);
+
+const diagnosticOverlayItemSchema = z.object({
+  code: verdictDiagnosticCodeSchema,
+  severity: z.enum(['warning', 'blocked']),
+  title: viewModelLabelSchema,
+  description: nonEmptyViewModelTextSchema,
+  nodeIds: referencedNodeIdsSchema,
+  edgeIds: referencedEdgeIdsSchema,
+  unresolvedRelationIds: referencedUnresolvedIdsSchema,
+  accessibleText: nonEmptyViewModelTextSchema,
+});
+
+export const localPreviewDiagnosticOverlayViewModelSchemaV1 = z.object({
+  state: z.enum(['clear', 'checking', 'no-verdict', 'warning', 'blocked', 'conflict']),
+  title: viewModelLabelSchema,
+  description: nonEmptyViewModelTextSchema,
+  ariaLive: z.literal('polite'),
+  items: boundedArray(
+    diagnosticOverlayItemSchema,
+    localPreviewViewModelProfileV1.diagnostics,
+    'Diagnostic overlay items',
+  ),
+  minimumConflict: z.object({
+    explicit: z.boolean(),
+    nodeIds: referencedNodeIdsSchema,
+    edgeIds: referencedEdgeIdsSchema,
+    unresolvedRelationIds: referencedUnresolvedIdsSchema,
+  }).nullable(),
+  highlightedNodeIds: referencedNodeIdsSchema,
+  highlightedEdgeIds: referencedEdgeIdsSchema,
+  highlightedUnresolvedRelationIds: referencedUnresolvedIdsSchema,
+  accessibleText: nonEmptyViewModelTextSchema,
+}).superRefine((overlay, context) => {
+  addUniqueTextIssues(
+    overlay.items.map(({ code }) => code),
+    context,
+    ['items'],
+    'Diagnostic overlay codes must be unique',
+  );
+}) satisfies z.ZodType<LocalPreviewDiagnosticOverlayViewModelV1>;
+
+export const localPreviewProjectionKindsV1 = [
+  'empty',
+  'actual-only',
+  'intent-overlay',
+  'resolved',
+] as const;
+
+const localPreviewProjectionShapeV1 = {
+  graph: localPreviewGraphViewModelSchemaV1,
+  diff: localPreviewUnifiedDiffViewModelSchemaV1,
+  overlay: localPreviewDiagnosticOverlayViewModelSchemaV1,
+} as const;
+
+export const localPreviewProjectionSchemaV1 = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('empty'), ...localPreviewProjectionShapeV1 }),
+  z.object({ kind: z.literal('actual-only'), ...localPreviewProjectionShapeV1 }),
+  z.object({ kind: z.literal('intent-overlay'), ...localPreviewProjectionShapeV1 }),
+  z.object({ kind: z.literal('resolved'), ...localPreviewProjectionShapeV1 }),
+]).superRefine((projection, context) => {
+  if (
+    projection.kind !== 'resolved'
+    && projection.graph.verdict.status !== 'no-verdict'
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['graph', 'verdict'],
+      message: 'Only a resolved projection can carry a final verdict',
+    });
+  }
+  if (projection.kind === 'empty' && (
+    projection.graph.nodes.length > 0
+    || projection.graph.edges.length > 0
+    || projection.graph.unresolvedRelations.length > 0
+    || projection.diff.summary.hasChanges
+  )) {
+    context.addIssue({
+      code: 'custom',
+      path: ['kind'],
+      message: 'An empty projection cannot contain graph or diff items',
+    });
+  }
+  if (projection.kind === 'actual-only' && projection.diff.summary.hasChanges) {
+    context.addIssue({
+      code: 'custom',
+      path: ['diff'],
+      message: 'An actual-only projection cannot contain proposed changes',
+    });
+  }
+
+  if (
+    projection.diff.summary.changedNodes
+      + projection.diff.summary.unchangedNodes
+      !== projection.graph.summary.nodeCount
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['diff', 'summary'],
+      message: 'Diff changed and unchanged counts must cover the projected graph',
+    });
+  }
+
+  const graphNodesById = new Map(projection.graph.nodes.map((node) => (
+    [node.nodeId, node] as const
+  )));
+  const diffNodeItems = projection.diff.groups.flatMap(({ items }) => items);
+  const changedGraphNodeIds = new Set(projection.graph.nodes
+    .filter(({ change }) => change !== 'preserved')
+    .map(({ nodeId }) => nodeId));
+  const diffNodeIds = new Set(diffNodeItems.map(({ nodeId }) => nodeId));
+  if (
+    changedGraphNodeIds.size !== diffNodeIds.size
+    || [...changedGraphNodeIds].some((nodeId) => !diffNodeIds.has(nodeId))
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['diff', 'groups'],
+      message: 'Every changed graph node must have exactly one diff item',
+    });
+  }
+  projection.diff.groups.forEach((group, groupIndex) => {
+    group.items.forEach((item, itemIndex) => {
+      const graphNode = graphNodesById.get(item.nodeId);
+      if (!graphNode) return;
+      const expectedChange = item.groupId === 'settings-changed'
+        ? 'settings-changed'
+        : item.groupId;
+      if (graphNode.change !== expectedChange) {
+        context.addIssue({
+          code: 'custom',
+          path: ['diff', 'groups', groupIndex, 'items', itemIndex, 'groupId'],
+          message: 'Diff groups must match graph node changes',
+        });
+      }
+      const matchingFields: readonly (readonly [PropertyKey, unknown, unknown])[] = [
+        ['kind', item.kind, graphNode.kind],
+        ['ownerId', item.ownerId, graphNode.ownerId],
+        ['title', item.title, graphNode.title],
+        ['beforeVersion', item.beforeVersion, graphNode.versions.actual],
+        ['afterVersion', item.afterVersion, graphNode.versions.proposed],
+        ['beforeEnabled', item.beforeEnabled, graphNode.enabled.actual],
+        ['afterEnabled', item.afterEnabled, graphNode.enabled.proposed],
+        ['hardPinned', item.hardPinned, graphNode.hardPinned],
+        ['hardExcluded', item.hardExcluded, graphNode.hardExcluded],
+        ['provenance', item.provenance, graphNode.provenance],
+      ];
+      matchingFields.forEach(([field, diffValue, graphValue]) => {
+        if (!Object.is(diffValue, graphValue)) {
+          context.addIssue({
+            code: 'custom',
+            path: ['diff', 'groups', groupIndex, 'items', itemIndex, field],
+            message: 'Diff item fields must match their graph node',
+          });
+        }
+      });
+      const changedEntryCount = item.entryGroups.reduce(
+        (count, entryGroup) => count + entryGroup.items.length,
+        0,
+      );
+      if (graphNode.changedEntryCount !== changedEntryCount) {
+        context.addIssue({
+          code: 'custom',
+          path: ['diff', 'groups', groupIndex, 'items', itemIndex, 'entryGroups'],
+          message: 'Diff entries must match the graph node change count',
+        });
+      }
+    });
+  });
+
+  const verdictDiagnosticCodes = new Set(
+    projection.graph.verdict.diagnosticCodes,
+  );
+  const overlayItemCodes = new Set(projection.overlay.items.map(({ code }) => code));
+  if (
+    verdictDiagnosticCodes.size !== overlayItemCodes.size
+    || [...verdictDiagnosticCodes].some((code) => !overlayItemCodes.has(code))
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['overlay', 'items'],
+      message: 'Overlay items must exactly cover the verdict diagnostics',
+    });
+  }
+  projection.overlay.items.forEach((item, itemIndex) => {
+    if (item.severity !== localPreviewDiagnosticPresentationV1[item.code].severity) {
+      context.addIssue({
+        code: 'custom',
+        path: ['overlay', 'items', itemIndex, 'severity'],
+        message: 'Overlay diagnostic severity must match its fixed presentation',
+      });
+    }
+  });
+
+  const verdictSeverities = projection.graph.verdict.diagnosticCodes.map(
+    (code) => localPreviewDiagnosticPresentationV1[code].severity,
+  );
+  const hasBlockingDiagnostic = verdictSeverities.includes('blocked');
+  if (projection.graph.verdict.status === 'verdict') {
+    const { verdict } = projection.graph.verdict;
+    if (
+      (verdict === 'valid' && verdictSeverities.length > 0)
+      || (
+        verdict === 'valid-with-warnings'
+        && (verdictSeverities.length === 0 || hasBlockingDiagnostic)
+      )
+      || (verdict === 'invalid' && !hasBlockingDiagnostic)
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['graph', 'verdict'],
+        message: 'Final verdict must match its fixed diagnostic effects',
+      });
+    }
+  }
+
+  const hasConflictDiagnostic = verdictDiagnosticCodes.has('DEPENDENCY_CONFLICT')
+    || verdictDiagnosticCodes.has('DECLARED_CONFLICT');
+  const hasConflictEdge = projection.graph.edges.some(
+    ({ attention }) => attention === 'conflict',
+  );
+  if (
+    (projection.overlay.minimumConflict !== null || hasConflictEdge)
+    && !hasConflictDiagnostic
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['overlay', 'minimumConflict'],
+      message: 'Conflict evidence requires a conflict diagnostic',
+    });
+  }
+  if (hasConflictEdge && projection.overlay.minimumConflict === null) {
+    context.addIssue({
+      code: 'custom',
+      path: ['overlay', 'minimumConflict'],
+      message: 'Visible conflict edges require bounded conflict evidence',
+    });
+  }
+
+  const expectedOverlayState = projection.graph.verdict.status === 'no-verdict'
+    ? projection.graph.verdict.reason === 'checking'
+      ? 'checking' as const
+      : 'no-verdict' as const
+    : projection.overlay.minimumConflict !== null
+      ? 'conflict' as const
+      : projection.graph.verdict.verdict === 'invalid'
+        ? 'blocked' as const
+        : projection.graph.verdict.verdict === 'valid-with-warnings'
+          ? 'warning' as const
+          : 'clear' as const;
+  if (projection.overlay.state !== expectedOverlayState) {
+    context.addIssue({
+      code: 'custom',
+      path: ['overlay', 'state'],
+      message: 'Overlay state must match the verdict and conflict evidence',
+    });
+  }
+
+  const nodeIds = new Set(projection.graph.nodes.map(({ nodeId }) => nodeId));
+  const edgeIds = new Set(projection.graph.edges.map(({ edgeId }) => edgeId));
+  const unresolvedIds = new Set(projection.graph.unresolvedRelations.map(
+    ({ relationId }) => relationId,
+  ));
+  const addDanglingIssues = (
+    values: readonly string[],
+    valid: ReadonlySet<string>,
+    path: PropertyKey[],
+  ) => values.forEach((value, index) => {
+    if (!valid.has(value)) {
+      context.addIssue({
+        code: 'custom',
+        path: [...path, index],
+        message: 'Projection references must resolve inside the same graph',
+      });
+    }
+  });
+  projection.diff.groups.forEach((group, groupIndex) => {
+    group.items.forEach((item, itemIndex) => {
+      if (!nodeIds.has(item.nodeId)) {
+        context.addIssue({
+          code: 'custom',
+          path: ['diff', 'groups', groupIndex, 'items', itemIndex, 'nodeId'],
+          message: 'Diff nodes must exist in the projected graph',
+        });
+      }
+    });
+  });
+  projection.overlay.items.forEach((item, itemIndex) => {
+    addDanglingIssues(item.nodeIds, nodeIds, ['overlay', 'items', itemIndex, 'nodeIds']);
+    addDanglingIssues(item.edgeIds, edgeIds, ['overlay', 'items', itemIndex, 'edgeIds']);
+    addDanglingIssues(
+      item.unresolvedRelationIds,
+      unresolvedIds,
+      ['overlay', 'items', itemIndex, 'unresolvedRelationIds'],
+    );
+  });
+  if (projection.overlay.minimumConflict) {
+    addDanglingIssues(
+      projection.overlay.minimumConflict.nodeIds,
+      nodeIds,
+      ['overlay', 'minimumConflict', 'nodeIds'],
+    );
+    addDanglingIssues(
+      projection.overlay.minimumConflict.edgeIds,
+      edgeIds,
+      ['overlay', 'minimumConflict', 'edgeIds'],
+    );
+    addDanglingIssues(
+      projection.overlay.minimumConflict.unresolvedRelationIds,
+      unresolvedIds,
+      ['overlay', 'minimumConflict', 'unresolvedRelationIds'],
+    );
+  }
+  addDanglingIssues(
+    projection.overlay.highlightedNodeIds,
+    nodeIds,
+    ['overlay', 'highlightedNodeIds'],
+  );
+  addDanglingIssues(
+    projection.overlay.highlightedEdgeIds,
+    edgeIds,
+    ['overlay', 'highlightedEdgeIds'],
+  );
+  addDanglingIssues(
+    projection.overlay.highlightedUnresolvedRelationIds,
+    unresolvedIds,
+    ['overlay', 'highlightedUnresolvedRelationIds'],
+  );
+});
+
+export type LocalPreviewProjectionV1 = Readonly<z.infer<
+  typeof localPreviewProjectionSchemaV1
+>>;

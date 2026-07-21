@@ -9,6 +9,7 @@ import {
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
 } from '@/modules/registry/domain';
+import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
 
 import {
   WorkshopPreviewWorkerMessageSchemaVersion,
@@ -17,9 +18,10 @@ import {
   encodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
   workshopPreviewWorkerViewStateSchemaV1,
+  workshopPreviewWorkerViewStateSchemaV2,
 } from './protocol';
 
-const emptyState = workshopPreviewWorkerViewStateSchemaV1.parse({
+const legacyEmptyState = workshopPreviewWorkerViewStateSchemaV1.parse({
   analysis: {
     status: 'no-verdict',
     verdict: null,
@@ -34,6 +36,24 @@ const emptyState = workshopPreviewWorkerViewStateSchemaV1.parse({
   undoDepth: 0,
   closure: null,
   transition: null,
+});
+
+const emptyState = workshopPreviewWorkerViewStateSchemaV2.parse({
+  analysis: {
+    status: 'no-verdict',
+    verdict: null,
+    reason: 'pending-card-context',
+  },
+  readOnly: false,
+  card: null,
+  installedReleases: [],
+  packageIntents: [],
+  locks: 0,
+  exclusions: 0,
+  undoDepth: 0,
+  closure: null,
+  transition: null,
+  projection: createEmptyLocalPreviewProjectionV1(),
 });
 
 describe('Workshop preview Worker message protocol', () => {
@@ -59,7 +79,7 @@ describe('Workshop preview Worker message protocol', () => {
 
   it('strips same-version additions and fails closed for future versions', () => {
     const decoded = decodeWorkshopPreviewWorkerRequest({
-      schemaVersion: 1,
+      schemaVersion: 2,
       ignoredEnvelopeMember: 'ignored',
       data: {
         kind: 'bootstrap-registry',
@@ -82,16 +102,60 @@ describe('Workshop preview Worker message protocol', () => {
     });
     expect('trustRoot' in decoded).toBe(false);
     expect(() => decodeWorkshopPreviewWorkerRequest({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: decoded,
     })).toThrow();
     expect(() => decodeWorkshopPreviewWorkerResponse({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: {
         kind: 'snapshot-expired',
         state: emptyState,
       },
     })).toThrow();
+  });
+
+  it('migrates V1 messages and adds only an empty projection', () => {
+    const request = decodeWorkshopPreviewWorkerRequest({
+      schemaVersion: 1,
+      data: {
+        kind: 'import-card',
+        sessionRevision: 7,
+        actionId: 'legacy_request',
+        cardBytes: new Uint8Array([1]),
+      },
+    });
+    const response = decodeWorkshopPreviewWorkerResponse({
+      schemaVersion: 1,
+      data: {
+        kind: 'state',
+        sessionRevision: 7,
+        actionId: 'legacy_request',
+        state: {
+          ...legacyEmptyState,
+          card: {
+            status: 'generic',
+            coverage: 'partial',
+            coreVersion: null,
+            managedEntries: {
+              exact: 0,
+              modified: 0,
+              ambiguous: 0,
+              unmatched: 0,
+            },
+            diagnostics: [],
+          },
+        },
+      },
+    });
+
+    expect(request).toMatchObject({ kind: 'import-card', sessionRevision: 7 });
+    expect(response).toMatchObject({
+      kind: 'state',
+      state: { projection: { kind: 'empty' } },
+    });
+    if (response.kind !== 'state') throw new TypeError('Expected state response');
+    expect(response.state.projection.graph.nodes).toEqual([]);
+    expect(encodeWorkshopPreviewWorkerResponse(response).schemaVersion).toBe(2);
   });
 
   it('copies accepted byte views and enforces every cap before domain work', () => {
@@ -178,7 +242,7 @@ describe('Workshop preview Worker message protocol', () => {
 
   it('allowlists the React DTO and strips private-shaped additions recursively', () => {
     const decoded = decodeWorkshopPreviewWorkerResponse({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
         kind: 'state',
         sessionRevision: 3,
@@ -200,6 +264,14 @@ describe('Workshop preview Worker message protocol', () => {
             },
             diagnostics: [],
             sourceName: 'PRIVATE_SOURCE_NAME',
+          },
+          projection: {
+            ...emptyState.projection,
+            privateCandidate: 'PRIVATE_CANDIDATE',
+            graph: {
+              ...emptyState.projection.graph,
+              privateBody: 'PRIVATE_BODY',
+            },
           },
         },
       },

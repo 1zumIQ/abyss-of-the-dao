@@ -17,8 +17,8 @@ import {
 import {
   decodeWorkshopPreviewWorkerResponse,
   encodeWorkshopPreviewWorkerRequest,
-  type WorkshopPreviewWorkerRequestV1,
-  type WorkshopPreviewWorkerResponseV1,
+  type WorkshopPreviewWorkerRequestV2,
+  type WorkshopPreviewWorkerResponseV2,
 } from './protocol';
 import {
   WorkshopPreviewWorkerRuntime,
@@ -39,6 +39,22 @@ const encoder = new TextEncoder();
 
 type SignedFixture = Awaited<ReturnType<typeof createSignedFixture>>;
 
+function fixturePackageId(packageIndex: number): string {
+  return packageIndex === 0
+    ? packageId
+    : `${packageId}_${packageIndex.toString().padStart(3, '0')}`;
+}
+
+function fixtureArtifactSha256(packageIndex: number): string {
+  return packageIndex === 0
+    ? artifactSha256
+    : packageIndex.toString(16).padStart(64, '0');
+}
+
+function fixturePackageRecordId(packageIndex: number): string {
+  return `018f0000-0000-7000-8000-${(packageIndex + 2).toString().padStart(12, '0')}`;
+}
+
 function encodeBase64Url(bytes: Uint8Array): string {
   const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
   return btoa(binary)
@@ -57,7 +73,7 @@ async function sha256(bytes: Uint8Array): Promise<string> {
   )).join('');
 }
 
-async function createSignedFixture(): Promise<Readonly<{
+async function createSignedFixture(packageCount = 1): Promise<Readonly<{
   descriptor: RegistrySnapshotDescriptorWireV1;
   descriptorBytes: Uint8Array<ArrayBuffer>;
   indexBytes: Uint8Array<ArrayBuffer>;
@@ -116,18 +132,21 @@ async function createSignedFixture(): Promise<Readonly<{
     releaseDocumentInput,
   );
   const releaseDocumentSha256 = await sha256(releaseDocument.bytes);
-  const index = {
-    schemaVersion: 1,
-    cardManifests: [],
-    packages: [{
-      packageId,
+  const packages = Array.from({ length: packageCount }, (_, packageIndex) => {
+    const indexedPackageId = fixturePackageId(packageIndex);
+    const indexedArtifactSha256 = fixtureArtifactSha256(packageIndex);
+    const indexedPackageRecordId = fixturePackageRecordId(packageIndex);
+    return {
+      packageId: indexedPackageId,
       type: 'dlc',
       availability: 'available',
       publisher: null,
       releases: [{
         version,
         availability: 'available',
-        displayName: releaseDocumentInput.package.displayName,
+        displayName: packageIndex === 0
+          ? releaseDocumentInput.package.displayName
+          : `Worker fixture release ${packageIndex}`,
         summary: releaseDocumentInput.summary,
         publishedAt: createdAt,
         counts: {
@@ -143,17 +162,24 @@ async function createSignedFixture(): Promise<Readonly<{
         conflicts: {},
         artifact: {
           ...releaseDocumentInput.artifact,
-          pathname: `packages/${packageRecordId}/releases/${version}/artifact.dymod`,
+          sha256: indexedArtifactSha256,
+          pathname: `packages/${indexedPackageRecordId}/releases/${version}`
+            + '/artifact.dymod',
         },
         releaseDocument: {
-          pathname: `packages/${packageRecordId}/releases/${version}`
+          pathname: `packages/${indexedPackageRecordId}/releases/${version}`
             + '/release-document.json',
           sha256: releaseDocumentSha256,
           byteLength: releaseDocument.byteLength,
           mediaType: 'application/json',
         },
       }],
-    }],
+    } satisfies RegistryIndexWireV1['packages'][number];
+  });
+  const index = {
+    schemaVersion: 1,
+    cardManifests: [],
+    packages,
   } satisfies RegistryIndexWireV1;
   const indexIdentity = await identifyRegistryIndex(index);
   const keyPair = await globalThis.crypto.subtle.generateKey(
@@ -253,6 +279,25 @@ function createCardBytes(privateSuffix = 'ALPHA'): Uint8Array<ArrayBuffer> {
   })));
 }
 
+function createManyPackageCardBytes(packageCount: number): Uint8Array<ArrayBuffer> {
+  return Uint8Array.from(encoder.encode(JSON.stringify({
+    data: {
+      name: 'PRIVATE_CARD_PROFILE_LIMIT',
+      character_book: { entries: [] },
+      extensions: {
+        regex_scripts: Array.from({ length: packageCount }, (_, packageIndex) => ({
+          id: `00000000-0000-4000-8000-${(packageIndex + 1).toString().padStart(12, '0')}`,
+          scriptName: `[DLC][PRIVATE_TITLE_${packageIndex}][${version}]`
+            + `[${fixturePackageId(packageIndex)}`
+            + `#${fixtureArtifactSha256(packageIndex).slice(0, 16)}][${entryId}]`,
+          disabled: false,
+          findRegex: `PRIVATE_REGEX_${packageIndex}`,
+        })),
+      },
+    },
+  })));
+}
+
 function createTimer() {
   let scheduled: (() => void) | null = null;
   const timer: WorkshopPreviewWorkerTimer = {
@@ -280,11 +325,14 @@ function createHarness(options: Readonly<{
   timer?: WorkshopPreviewWorkerTimer;
   acceptance?: WorkshopPreviewWorkerRegistryAcceptancePort;
   onFirstCardMerge?: () => void | Promise<void>;
+  onResponse?(response: WorkshopPreviewWorkerResponseV2): void;
 }>) {
-  const responses: WorkshopPreviewWorkerResponseV1[] = [];
+  const responses: WorkshopPreviewWorkerResponseV2[] = [];
   const runtime = new WorkshopPreviewWorkerRuntime({
     postMessage(message) {
-      responses.push(decodeWorkshopPreviewWorkerResponse(message));
+      const response = decodeWorkshopPreviewWorkerResponse(message);
+      responses.push(response);
+      options.onResponse?.(response);
     },
     acceptRegistrySnapshotBytes: options.acceptance
       ?? createAcceptancePort(options.fixture),
@@ -301,14 +349,14 @@ function createHarness(options: Readonly<{
     async send(
       payload: WorkerRequestPayload,
       actionId = `action_${revision + 1}`,
-    ): Promise<WorkshopPreviewWorkerResponseV1[]> {
+    ): Promise<WorkshopPreviewWorkerResponseV2[]> {
       responses.length = 0;
       revision += 1;
       await runtime.handleMessage(encodeWorkshopPreviewWorkerRequest({
         ...payload,
         sessionRevision: revision,
         actionId,
-      } as WorkshopPreviewWorkerRequestV1));
+      } as WorkshopPreviewWorkerRequestV2));
       return [...responses];
     },
     request(
@@ -321,27 +369,27 @@ function createHarness(options: Readonly<{
         ...payload,
         sessionRevision: revision,
         actionId,
-      } as WorkshopPreviewWorkerRequestV1));
+      } as WorkshopPreviewWorkerRequestV2));
     },
     currentRevision: () => revision,
   };
 }
 
 type WorkerRequestPayload =
-  WorkshopPreviewWorkerRequestV1 extends infer Request
-    ? Request extends WorkshopPreviewWorkerRequestV1
+  WorkshopPreviewWorkerRequestV2 extends infer Request
+    ? Request extends WorkshopPreviewWorkerRequestV2
       ? Omit<Request, 'sessionRevision' | 'actionId'>
       : never
     : never;
 
-function finalState(responses: readonly WorkshopPreviewWorkerResponseV1[]) {
+function finalState(responses: readonly WorkshopPreviewWorkerResponseV2[]) {
   const response = [...responses].reverse().find(({ kind }) => kind === 'state');
   if (!response || response.kind !== 'state') throw new TypeError('Expected state');
   return response.state;
 }
 
 describe('Workshop preview Worker runtime', () => {
-  it('pins Registry bytes, preserves first-card intents, and resets a replacement immediately', async () => {
+  it('projects direct intent, preserves first-card intent, and resets only a committed replacement', async () => {
     const fixture = await createSignedFixture();
     const firstMerge = vi.fn();
     const harness = createHarness({ fixture, onFirstCardMerge: firstMerge });
@@ -350,10 +398,24 @@ describe('Workshop preview Worker runtime', () => {
       descriptorBytes: fixture.descriptorBytes,
       indexBytes: fixture.indexBytes,
     });
-    await harness.send({
+    const stagedIntent = await harness.send({
       kind: 'set-package-intent',
       packageId,
       intent: { operation: 'add-unlocked' },
+    });
+    expect(finalState(stagedIntent).projection).toMatchObject({
+      kind: 'intent-overlay',
+      graph: {
+        verdict: { status: 'no-verdict' },
+        nodes: [expect.objectContaining({
+          ownerId: packageId,
+          versions: { actual: null, proposed: null },
+          availability: { actual: null, proposed: 'unresolved' },
+          attention: 'warning',
+          blocked: false,
+        })],
+      },
+      diff: { summary: { changedNodes: 1, changedEntries: 0 } },
     });
     const firstImport = await harness.send({
       kind: 'import-card',
@@ -368,6 +430,13 @@ describe('Workshop preview Worker runtime', () => {
       version,
       status: 'available',
     })]);
+    expect(firstState.projection).toMatchObject({
+      kind: 'intent-overlay',
+      graph: {
+        verdict: { status: 'no-verdict' },
+        nodes: [expect.objectContaining({ ownerId: packageId })],
+      },
+    });
     const firstPlan = await harness.send({
       kind: 'prepare-release-documents',
       selections: [{ packageId, version }],
@@ -390,8 +459,9 @@ describe('Workshop preview Worker runtime', () => {
     );
     expect(replacementProgress?.kind).toBe('progress');
     if (replacementProgress?.kind !== 'progress') throw new TypeError('Expected progress');
-    expect(replacementProgress.state.card).toBeNull();
-    expect(replacementProgress.state.packageIntents).toEqual([]);
+    expect(replacementProgress.state.card).toEqual(firstState.card);
+    expect(replacementProgress.state.packageIntents).toEqual(firstState.packageIntents);
+    expect(replacementProgress.state.projection).toEqual(firstState.projection);
     expect(failedReplacement.at(-1)).toEqual(expect.objectContaining({
       kind: 'error',
       code: 'CARD_INVALID',
@@ -409,6 +479,161 @@ describe('Workshop preview Worker runtime', () => {
       exclusions: 0,
     }));
     expect(firstMerge).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps direct removal package-level until ReleaseDocument verification', async () => {
+    const fixture = await createSignedFixture();
+    const harness = createHarness({ fixture });
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+    const imported = finalState(await harness.send({
+      kind: 'import-card',
+      cardBytes: createCardBytes(),
+    }));
+    expect(imported.projection).toMatchObject({
+      kind: 'actual-only',
+      graph: {
+        verdict: { status: 'no-verdict' },
+        nodes: [expect.objectContaining({ ownerId: packageId })],
+      },
+      diff: { summary: { hasChanges: false, changedEntries: 0 } },
+    });
+
+    const removed = finalState(await harness.send({
+      kind: 'set-package-intent',
+      packageId,
+      intent: { operation: 'remove' },
+    }));
+    const removedItem = removed.projection.diff.groups
+      .flatMap(({ items }) => items)
+      .find(({ ownerId }) => ownerId === packageId);
+
+    expect(removed.projection.kind).toBe('intent-overlay');
+    expect(removed.projection.graph.verdict.status).toBe('no-verdict');
+    expect(removedItem).toMatchObject({
+      groupId: 'removed',
+      entryGroups: [],
+    });
+    expect(removed.projection.diff.summary.changedEntries).toBe(0);
+  });
+
+  it('rolls back a direct intent that exceeds the bounded projection profile', async () => {
+    const fixture = await createSignedFixture(129);
+    const harness = createHarness({ fixture });
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+    for (let packageIndex = 0; packageIndex < 128; packageIndex += 1) {
+      const accepted = finalState(await harness.send({
+        kind: 'set-package-intent',
+        packageId: fixturePackageId(packageIndex),
+        intent: { operation: 'add-unlocked' },
+      }));
+      expect(accepted.packageIntents).toHaveLength(packageIndex + 1);
+    }
+
+    const rejected = await harness.send({
+      kind: 'set-package-intent',
+      packageId: fixturePackageId(128),
+      intent: { operation: 'add-unlocked' },
+    });
+    expect(rejected.at(-1)).toEqual(expect.objectContaining({
+      kind: 'error',
+      code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
+    }));
+
+    const afterUndo = finalState(await harness.send({ kind: 'undo' }));
+    expect(afterUndo.packageIntents).toHaveLength(127);
+    expect(afterUndo.projection.graph.nodes).toHaveLength(127);
+  });
+
+  it('expires from the stable state after an over-profile candidate is rolled back', async () => {
+    const fixture = await createSignedFixture(129);
+    let expiryCheck = 0;
+    let armExpiry = false;
+    const harness = createHarness({
+      fixture,
+      now: () => {
+        if (!armExpiry) return Date.parse(createdAt);
+        expiryCheck += 1;
+        return expiryCheck >= 3 ? Date.parse(expiresAt) : Date.parse(createdAt);
+      },
+    });
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+    for (let packageIndex = 0; packageIndex < 128; packageIndex += 1) {
+      await harness.send({
+        kind: 'set-package-intent',
+        packageId: fixturePackageId(packageIndex),
+        intent: { operation: 'add-unlocked' },
+      });
+    }
+
+    armExpiry = true;
+    const rejected = await harness.send({
+      kind: 'set-package-intent',
+      packageId: fixturePackageId(128),
+      intent: { operation: 'add-unlocked' },
+    });
+    const expired = rejected.find(({ kind }) => kind === 'snapshot-expired');
+    if (!expired || expired.kind !== 'snapshot-expired') {
+      throw new TypeError('Expected snapshot expiry');
+    }
+    expect(expired.state.packageIntents).toHaveLength(128);
+    expect(expired.state.projection).toMatchObject({
+      kind: 'intent-overlay',
+      graph: {
+        nodes: expect.arrayContaining([
+          expect.objectContaining({ ownerId: fixturePackageId(127) }),
+        ]),
+        verdict: { status: 'no-verdict', reason: 'snapshot-expired' },
+      },
+    });
+    expect(expired.state.projection.graph.nodes).toHaveLength(128);
+    expect(rejected.at(-1)).toEqual(expect.objectContaining({
+      kind: 'error',
+      code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
+    }));
+  });
+
+  it('restores the previous card when a replacement exceeds the projection profile', async () => {
+    const fixture = await createSignedFixture(129);
+    const harness = createHarness({ fixture });
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+    const initial = finalState(await harness.send({
+      kind: 'import-card',
+      cardBytes: createCardBytes(),
+    }));
+    expect(initial.installedReleases).toHaveLength(1);
+
+    const rejected = await harness.send({
+      kind: 'import-card',
+      cardBytes: createManyPackageCardBytes(129),
+    });
+    expect(rejected.at(-1)).toEqual(expect.objectContaining({
+      kind: 'error',
+      code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
+    }));
+
+    const afterRemoval = finalState(await harness.send({
+      kind: 'set-package-intent',
+      packageId,
+      intent: { operation: 'remove' },
+    }));
+    expect(afterRemoval.installedReleases).toHaveLength(1);
+    expect(afterRemoval.installedReleases[0]?.packageId).toBe(packageId);
   });
 
   it('keeps generic local preview available when Registry acceptance fails', async () => {
@@ -433,7 +658,8 @@ describe('Workshop preview Worker runtime', () => {
       kind: 'import-card',
       cardBytes: createCardBytes(),
     });
-    expect(finalState(imported)).toEqual(expect.objectContaining({
+    const importedState = finalState(imported);
+    expect(importedState).toEqual(expect.objectContaining({
       analysis: {
         status: 'no-verdict',
         verdict: null,
@@ -442,6 +668,10 @@ describe('Workshop preview Worker runtime', () => {
       card: expect.objectContaining({ status: 'generic' }),
       installedReleases: [],
     }));
+    expect(importedState.projection.graph.verdict).toMatchObject({
+      status: 'no-verdict',
+      reason: 'network-incomplete',
+    });
     expect(JSON.stringify(imported)).not.toContain('PRIVATE_');
   });
 
@@ -516,6 +746,14 @@ describe('Workshop preview Worker runtime', () => {
     expect(expired.state.readOnly).toBe(true);
     expect(expired.state.card).not.toBeNull();
     expect(expired.state.closure).not.toBeNull();
+    expect(expired).toMatchObject({
+      sessionRevision: harness.currentRevision(),
+      actionId: expect.any(String),
+    });
+    expect(expired.state.projection.graph.verdict).toMatchObject({
+      status: 'no-verdict',
+      reason: 'snapshot-expired',
+    });
 
     observedAt = Date.parse(createdAt);
     const afterClockRollback = await harness.send({
@@ -527,6 +765,55 @@ describe('Workshop preview Worker runtime', () => {
       kind: 'error',
       code: 'READ_ONLY',
     }));
+  });
+
+  it('keeps the expired projection stable when the clock crosses expiry after progress', async () => {
+    const fixture = await createSignedFixture();
+    let observedAt = Date.parse(createdAt);
+    let expireAfterProgress = false;
+    const harness = createHarness({
+      fixture,
+      now: () => observedAt,
+      onResponse(response) {
+        if (expireAfterProgress && response.kind === 'progress') {
+          expireAfterProgress = false;
+          observedAt = Date.parse(expiresAt);
+        }
+      },
+    });
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+    await harness.send({ kind: 'import-card', cardBytes: createCardBytes() });
+
+    expireAfterProgress = true;
+    const crossedExpiry = await harness.send({
+      kind: 'set-package-intent',
+      packageId,
+      intent: { operation: 'remove' },
+    });
+    expect(crossedExpiry).toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: 'snapshot-expired' }),
+      expect.objectContaining({ kind: 'error', code: 'READ_ONLY' }),
+    ]));
+
+    observedAt = Date.parse(createdAt);
+    const afterClockRollback = await harness.send({ kind: 'undo' });
+    const progress = afterClockRollback.find(({ kind }) => kind === 'progress');
+    if (!progress || progress.kind !== 'progress') {
+      throw new TypeError('Expected progress');
+    }
+    expect(progress.state).toMatchObject({
+      readOnly: true,
+      analysis: { reason: 'snapshot-expired' },
+      projection: {
+        graph: {
+          verdict: { status: 'no-verdict', reason: 'snapshot-expired' },
+        },
+      },
+    });
   });
 
   it('drops stale async imports and invalidates in-flight results at expiry', async () => {
