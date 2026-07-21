@@ -648,6 +648,13 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     const finalization = unwrapPublicationResult(
       await publicationPersistence.readFinalization(transaction, fence),
     );
+    unwrapPublicationResult(
+      await publicationPersistence.lockCurrentEligibility(
+        transaction,
+        fence,
+        finalization,
+      ),
+    );
     const lock = unwrapPublicationResult(
       await publicationPersistence.lockFinalization(
         transaction,
@@ -980,6 +987,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     beforeIndexPublication?: (
       plan: PlanRegistryIndexSnapshotResult,
     ) => Promise<void>;
+    beforeSnapshotReady?: (transaction: Transaction) => Promise<void>;
     onPhase?: (phase: RegistryExecutionPhase) => void;
   }>): Promise<RegistryPublicationSnapshotRead> {
     const {
@@ -987,6 +995,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       compositionBase,
       composition,
       beforeIndexPublication,
+      beforeSnapshotReady,
       onPhase,
     } = input;
     const plan = await runTransaction((transaction) => (
@@ -1062,14 +1071,14 @@ export function createWorkshopRegistryPublicationService<Transaction>(
         );
       }
     }
-    return runTransaction((transaction) => registryPersistence.recordSnapshotReady(
-      transaction,
-      {
+    return runTransaction(async (transaction) => {
+      await beforeSnapshotReady?.(transaction);
+      return registryPersistence.recordSnapshotReady(transaction, {
         fence: claimed.fence,
         snapshotId: plan.snapshot.snapshotId,
         descriptorEnvelope: descriptor,
-      },
-    ));
+      });
+    });
   }
 
   async function readSwitchState(
@@ -1344,21 +1353,46 @@ export function createWorkshopRegistryPublicationService<Transaction>(
   ): Promise<Readonly<{ registryRequestId: string }>> {
     const fence = publicationExecutionFenceSchemaV1.parse(input.fence);
     const idempotencyKey = releaseRequestIdempotencyKey(fence);
-    const replay = await runTransaction((transaction) => (
-      registryPersistence.readRequestByIdempotencyKey(transaction, {
-        environment: blobPlatform.environment,
-        idempotencyKey,
-      })
-    ));
-    if (replay !== null) {
-      requireReleaseRequestLineage(replay, fence);
-      return Object.freeze({ registryRequestId: replay.requestId });
-    }
     const prepared = await runTransaction(async (transaction) => {
+      const replay = await registryPersistence.readRequestByIdempotencyKey(
+        transaction,
+        {
+          environment: blobPlatform.environment,
+          idempotencyKey,
+        },
+      );
+      if (replay?.status === 'succeeded') {
+        requireReleaseRequestLineage(replay, fence);
+        return Object.freeze({
+          changed: false,
+          request: replay,
+          releaseDocumentObject: null,
+        });
+      }
       const facts = await lockReleasePublicationProjectionFacts(
         transaction,
         fence,
       );
+      if (replay !== null) {
+        requireReleaseRequestLineage(replay, fence);
+        const projection = composeReleasePublicationProjection(
+          facts,
+          replay.source.release.publishedAt,
+        );
+        if (!exactCanonical(replay.sourceEnvelope, projection.sourceEnvelope)) {
+          throw serviceError(
+            'REGISTRY_RELEASE_REQUEST_RECONCILIATION_REQUIRED',
+            'source_integrity',
+            false,
+            'The replayed Registry release request has different frozen facts',
+          );
+        }
+        return Object.freeze({
+          changed: false,
+          request: replay,
+          releaseDocumentObject: null,
+        });
+      }
       const nonterminal = await registryPersistence.lockNonterminalReleaseRequest(
         transaction,
         {
@@ -1440,6 +1474,8 @@ export function createWorkshopRegistryPublicationService<Transaction>(
 
     const claimed = await claimRequest(input.registryRequestId, publicationFence.attemptId);
     requireReleaseRequestLineage(claimed.request, publicationFence);
+    const frozenReleaseSource = claimed.request.source;
+    const frozenReleaseSourceEnvelope = claimed.request.sourceEnvelope;
 
     const existingSnapshot = await runTransaction((transaction) => (
       registryPersistence.readSnapshotByRequest(transaction, claimed.request.requestId)
@@ -1525,6 +1561,27 @@ export function createWorkshopRegistryPublicationService<Transaction>(
           releaseDocumentObject.objectId,
           publishedDocument.destination,
         );
+      },
+      beforeSnapshotReady: async (transaction) => {
+        const sealFacts = await lockReleasePublicationProjectionFacts(
+          transaction,
+          publicationFence,
+        );
+        const sealProjection = composeReleasePublicationProjection(
+          sealFacts,
+          frozenReleaseSource.release.publishedAt,
+        );
+        if (!exactCanonical(
+          sealProjection.sourceEnvelope,
+          frozenReleaseSourceEnvelope,
+        )) {
+          throw serviceError(
+            'REGISTRY_RELEASE_SOURCE_DIVERGED',
+            'source_integrity',
+            false,
+            'Frozen Registry release facts diverged before snapshot publication',
+          );
+        }
       },
     });
 

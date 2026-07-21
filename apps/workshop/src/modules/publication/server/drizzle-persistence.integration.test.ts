@@ -19,6 +19,8 @@ import {
   frozenPublicationPlanDataSchemaV2,
   publicationBuildPlanCodec,
 } from '@/modules/publication/domain';
+import { registrySnapshotPublicationSourceCodec } from '@/modules/registry/domain';
+import { createDrizzleRegistryPublicationPersistence } from '@/modules/registry/server';
 import {
   trustedCatalogSnapshotDataSchemaV1,
 } from '@/modules/resolution/domain';
@@ -73,6 +75,10 @@ const publicOrigin = 'https://workshop-preview.public.blob.example.test';
 const rulesetVersion = 'publication-integration-v1';
 const rulesetManifestHash = '8'.repeat(64);
 const reportHash = '9'.repeat(64);
+
+function publicationFixtureUuid(value: number): string {
+  return `019b1022-8a8e-7a86-96e8-${value.toString(16).padStart(12, '0')}`;
+}
 
 function canonicalHash(value: unknown): string {
   return createHash('sha256')
@@ -555,6 +561,81 @@ async function seedApprovedPublication(): Promise<void> {
   }
 }
 
+async function seedRelationTargetRelease(
+  version: string,
+  identitySeed: number,
+): Promise<string> {
+  const releaseId = publicationFixtureUuid(identitySeed);
+  const releasePublicationId = publicationFixtureUuid(identitySeed + 1);
+  const buildId = publicationFixtureUuid(identitySeed + 2);
+  const approvalDecisionId = publicationFixtureUuid(identitySeed + 3);
+  const submissionId = publicationFixtureUuid(identitySeed + 4);
+  const workItemId = publicationFixtureUuid(identitySeed + 5);
+  const snapshotId = publicationFixtureUuid(identitySeed + 6);
+  const validationRunId = publicationFixtureUuid(identitySeed + 7);
+  const artifactObjectId = publicationFixtureUuid(identitySeed + 8);
+  const artifactPathname = `packages/${relationTargetPackageRecordId}/releases/${version}/artifact.dymod`;
+  const artifactUrl = `${publicOrigin}/${artifactPathname}`;
+  await testDatabase.database.exec('set session_replication_role = replica');
+  try {
+    await testDatabase.database.query(`
+      insert into workshop_package_releases (
+        release_id, release_publication_id, build_id, approval_decision_id,
+        submission_id, package_record_id, work_item_id, snapshot_id,
+        snapshot_hash, validation_run_id, ruleset_version,
+        ruleset_manifest_hash, report_hash, content_hash, package_id, version,
+        environment, build_plan_envelope, build_plan_hash, build_envelope,
+        build_hash, build_profile_hash, authoring_snapshot_hash,
+        manifest_envelope, manifest_hash, manifest_byte_length,
+        signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
+        artifact_store_identity, artifact_pathname, artifact_url,
+        artifact_download_url, artifact_etag, artifact_sha256,
+        artifact_byte_length, artifact_content_type, published_at,
+        display_name, summary
+      ) values (
+        $1, $2, $3, $4, $5, $6, $7, $8,
+        $9, $10, 'rules-v1', $11, $12, $13, $14, $15,
+        'preview', '{"schemaVersion":2,"data":{"configuration":"configured"}}'::jsonb,
+        $16, '{"schemaVersion":1,"data":{}}'::jsonb, $17, $18, $19,
+        '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
+        $20, 1, 'Ed25519', 'preview-key', 'preview', $21,
+        'workshop-preview-blob-public', $22, $23, $24, 'etag', $25,
+        4096, 'application/vnd.daoyuan.dymod+zip',
+        '2026-07-18T00:00:00Z', 'Frost', 'A dependency fixture.'
+      )
+    `, [
+      releaseId,
+      releasePublicationId,
+      buildId,
+      approvalDecisionId,
+      submissionId,
+      relationTargetPackageRecordId,
+      workItemId,
+      snapshotId,
+      '1'.repeat(64),
+      validationRunId,
+      '2'.repeat(64),
+      '3'.repeat(64),
+      '4'.repeat(64),
+      relationTargetPackageId,
+      version,
+      '5'.repeat(64),
+      '6'.repeat(64),
+      '7'.repeat(64),
+      '8'.repeat(64),
+      '9'.repeat(64),
+      artifactObjectId,
+      artifactPathname,
+      artifactUrl,
+      getDownloadUrl(artifactUrl),
+      'a'.repeat(64),
+    ]);
+  } finally {
+    await testDatabase.database.exec('set session_replication_role = origin');
+  }
+  return releaseId;
+}
+
 async function seedPackageRelationPublication(): Promise<void> {
   const facts = packageRelationPublicationFacts();
   const database = testDatabase.database;
@@ -616,6 +697,7 @@ async function seedPackageRelationPublication(): Promise<void> {
   } finally {
     await database.exec('set session_replication_role = origin');
   }
+  await seedRelationTargetRelease('1.0.0', 0x200);
 }
 
 function createServices() {
@@ -644,6 +726,184 @@ function createServices() {
   });
 }
 
+async function prepareCurrentEligibilityFixture() {
+  await seedPackageRelationPublication();
+  const services = createServices();
+  const persistence = createDrizzleWorkshopPublicationPersistence();
+  const fence = {
+    releasePublicationId: ids.publication,
+    attemptId: ids.initialAttempt,
+    generation: 1,
+    workflowRunId: 'publication-integration-current-eligibility',
+  } as const;
+  await services.stepService.registerAndClaimAttempt({
+    releasePublicationId: ids.publication,
+    attemptId: ids.initialAttempt,
+    workflowRunId: fence.workflowRunId,
+  });
+  await services.stepService.planObjects(fence);
+  await services.stepService.publishAssets(fence);
+  await services.stepService.buildAndPublishArtifact(fence);
+  return Object.freeze({ persistence, fence });
+}
+
+async function readCurrentEligibility(
+  fixture: Awaited<ReturnType<typeof prepareCurrentEligibilityFixture>>,
+) {
+  return inTransaction(async (transaction) => {
+    const read = await fixture.persistence.readFinalization(
+      transaction,
+      fixture.fence,
+    );
+    if (!read.ok) return read;
+    return fixture.persistence.lockCurrentEligibility(
+      transaction,
+      fixture.fence,
+      read.value,
+    );
+  });
+}
+
+const registryFixture = {
+  request: publicationFixtureUuid(0x300),
+  releaseDocumentObject: publicationFixtureUuid(0x301),
+  indexObject: publicationFixtureUuid(0x302),
+  snapshot: publicationFixtureUuid(0x303),
+  claim: publicationFixtureUuid(0x304),
+  indexSha256: 'e'.repeat(64),
+} as const;
+
+function registryReleaseSource() {
+  return registrySnapshotPublicationSourceCodec.encode({
+    kind: 'release_published',
+    releasePublicationId: ids.publication,
+    plannedReleaseId: ids.plannedRelease,
+    package: {
+      packageRecordId: ids.packageRecord,
+      packageId,
+      type: 'mod',
+      publisher: {
+        publisherId,
+        currentDisplayName: 'Publisher',
+        currentAvatarUrl: null,
+      },
+    },
+    release: {
+      version: draft.version,
+      availability: 'available',
+      displayName: 'Snow',
+      summary: 'A publication integration fixture.',
+      publishedAt: '2026-07-19T01:00:00.000Z',
+      counts: {
+        dependencies: 1,
+        conflicts: 0,
+        worldbookEntries: 1,
+        characterEntries: 0,
+        regexEntries: 0,
+        styles: 0,
+        assets: 0,
+      },
+      dependencies: { [relationTargetPackageId]: '^1.0.0' },
+      conflicts: {},
+      releaseDocument: {
+        pathname:
+          `packages/${ids.packageRecord}/releases/${draft.version}/release-document.json`,
+        sha256: 'c'.repeat(64),
+        byteLength: 256,
+        mediaType: 'application/json',
+      },
+      artifact: {
+        pathname: `packages/${ids.packageRecord}/releases/${draft.version}/artifact.dymod`,
+        sha256: 'd'.repeat(64),
+        byteLength: 1_024,
+        mediaType: 'application/vnd.daoyuan.dymod+zip',
+      },
+    },
+  });
+}
+
+function registryDescriptor(generation: string) {
+  return {
+    schemaVersion: 1,
+    trustDomain: 'preview',
+    generation,
+    createdAt: '2026-07-19T02:00:00.000Z',
+    expiresAt: '2026-07-26T02:00:00.000Z',
+    contentBaseUrl: 'https://preview.example/',
+    indexPath:
+      `workshop-static/registry/v1/indexes/${registryFixture.indexSha256}.json`,
+    indexSha256: registryFixture.indexSha256,
+    indexByteLength: 512,
+    signature: {
+      algorithm: 'Ed25519',
+      keyId: 'preview-registry-v1',
+      value: 'A'.repeat(86),
+    },
+  } as const;
+}
+
+async function prepareRegistrySnapshotFixture() {
+  const persistence = createDrizzleRegistryPublicationPersistence();
+  await inTransaction((transaction) => persistence.prepareRequest(transaction, {
+    requestId: registryFixture.request,
+    environment: 'preview',
+    trustDomain: 'preview',
+    idempotencyKey: `release:${ids.publication}`,
+    sourceChangedAt: '2026-07-19T01:00:00.000Z',
+    sourceEnvelope: registryReleaseSource(),
+    packageRecordId: ids.packageRecord,
+    relatedPackageRecords: {
+      [relationTargetPackageId]: relationTargetPackageRecordId,
+    },
+    releaseDocumentObjectId: registryFixture.releaseDocumentObject,
+  }));
+  const claimed = await inTransaction((transaction) => persistence.claimNextRequest(
+    transaction,
+    {
+      environment: 'preview',
+      trustDomain: 'preview',
+      claimedBy: 'publication-integration',
+      claimToken: registryFixture.claim,
+      leaseSeconds: 60,
+      claimScope: 'release',
+      expectedRequestId: registryFixture.request,
+    },
+  ));
+  if (claimed.status !== 'claimed') {
+    throw new TypeError('Registry publication fixture could not claim its request');
+  }
+  const fence = {
+    requestId: registryFixture.request,
+    claimToken: registryFixture.claim,
+  } as const;
+  const publishObject = async (objectId: string) => inTransaction(async (transaction) => {
+    await persistence.recordObjectWritten(transaction, {
+      fence,
+      objectId,
+      url: `https://preview.example/${objectId}.json`,
+      etag: `etag-${objectId}`,
+    });
+    await persistence.recordObjectVerified(transaction, { fence, objectId });
+  });
+  await publishObject(registryFixture.releaseDocumentObject);
+  const plan = await inTransaction((transaction) => persistence.planIndexSnapshot(
+    transaction,
+    {
+      fence,
+      indexObjectId: registryFixture.indexObject,
+      snapshotId: registryFixture.snapshot,
+      indexSha256: registryFixture.indexSha256,
+      indexByteLength: 512,
+    },
+  ));
+  await publishObject(plan.indexObject.objectId);
+  return Object.freeze({
+    persistence,
+    fence,
+    descriptor: registryDescriptor(claimed.claim.request.allocatedGeneration),
+  });
+}
+
 const actor: WorkshopActor = {
   profileId: ids.profile,
   publisherId,
@@ -661,6 +921,149 @@ afterEach(async () => {
 });
 
 describe('Drizzle Workshop publication runtime', () => {
+  it('blocks Registry preparation after the MOD owner is banned', async () => {
+    const fixture = await prepareCurrentEligibilityFixture();
+    await expect(readCurrentEligibility(fixture)).resolves.toEqual({
+      ok: true,
+      value: { state: 'eligible' },
+    });
+
+    await testDatabase.database.query(`
+      update workshop_publisher_profiles
+      set status = 'banned', updated_at = statement_timestamp()
+      where profile_id = $1
+    `, [ids.profile]);
+
+    await expect(readCurrentEligibility(fixture)).resolves.toEqual({
+      ok: false,
+      code: 'state_conflict',
+    });
+  });
+
+  it('blocks Registry preparation after a dependency package is withdrawn', async () => {
+    const fixture = await prepareCurrentEligibilityFixture();
+    await testDatabase.database.query(`
+      update workshop_packages
+      set deleted_at = statement_timestamp(),
+        deleted_by_profile_id = $2,
+        availability_revision = availability_revision + 1,
+        availability_updated_at = statement_timestamp(),
+        updated_at = statement_timestamp()
+      where package_record_id = $1
+    `, [relationTargetPackageRecordId, ids.profile]);
+
+    await expect(readCurrentEligibility(fixture)).resolves.toEqual({
+      ok: false,
+      code: 'state_conflict',
+    });
+  });
+
+  it('requires one current non-yanked release inside every frozen dependency range', async () => {
+    const fixture = await prepareCurrentEligibilityFixture();
+    const [{ release_id: onlyReleaseId }] = (await testDatabase.database.query<{
+      release_id: string;
+    }>(`
+      select release_id
+      from workshop_package_releases
+      where package_record_id = $1
+    `, [relationTargetPackageRecordId])).rows;
+    expect(onlyReleaseId).toBeDefined();
+    await testDatabase.database.query(`
+      update workshop_package_releases
+      set yanked_at = statement_timestamp(),
+        yanked_by_profile_id = $2,
+        availability_revision = availability_revision + 1,
+        availability_updated_at = statement_timestamp()
+      where release_id = $1
+    `, [onlyReleaseId, ids.profile]);
+
+    await expect(readCurrentEligibility(fixture)).resolves.toEqual({
+      ok: false,
+      code: 'state_conflict',
+    });
+
+    await seedRelationTargetRelease('1.9.0', 0x220);
+    await expect(readCurrentEligibility(fixture)).resolves.toEqual({
+      ok: true,
+      value: { state: 'eligible' },
+    });
+  });
+
+  it('keeps a prepared Registry snapshot building when eligibility drifts before seal', async () => {
+    const publication = await prepareCurrentEligibilityFixture();
+    const registry = await prepareRegistrySnapshotFixture();
+    await testDatabase.database.query(`
+      update workshop_package_releases
+      set yanked_at = statement_timestamp(),
+        yanked_by_profile_id = $2,
+        availability_revision = availability_revision + 1,
+        availability_updated_at = statement_timestamp()
+      where package_record_id = $1
+    `, [relationTargetPackageRecordId, ids.profile]);
+
+    await expect(inTransaction(async (transaction) => {
+      const read = await publication.persistence.readFinalization(
+        transaction,
+        publication.fence,
+      );
+      if (!read.ok) throw new Error(`Finalization read failed: ${read.code}`);
+      const eligibility = await publication.persistence.lockCurrentEligibility(
+        transaction,
+        publication.fence,
+        read.value,
+      );
+      if (!eligibility.ok) {
+        throw new Error('Publication eligibility changed before Registry seal');
+      }
+      await registry.persistence.recordSnapshotReady(transaction, {
+        fence: registry.fence,
+        snapshotId: registryFixture.snapshot,
+        descriptorEnvelope: registry.descriptor,
+      });
+    })).rejects.toThrow('Publication eligibility changed before Registry seal');
+
+    await expect(inTransaction((transaction) => registry.persistence.readSnapshot(
+      transaction,
+      registryFixture.snapshot,
+    ))).resolves.toMatchObject({
+      status: 'building',
+      descriptor: null,
+    });
+  });
+
+  it('rolls Registry ready back with its eligibility lock transaction', async () => {
+    const publication = await prepareCurrentEligibilityFixture();
+    const registry = await prepareRegistrySnapshotFixture();
+
+    await expect(inTransaction(async (transaction) => {
+      const read = await publication.persistence.readFinalization(
+        transaction,
+        publication.fence,
+      );
+      if (!read.ok) throw new Error(`Finalization read failed: ${read.code}`);
+      const eligibility = await publication.persistence.lockCurrentEligibility(
+        transaction,
+        publication.fence,
+        read.value,
+      );
+      if (!eligibility.ok) throw new Error(`Eligibility lock failed: ${eligibility.code}`);
+      await registry.persistence.recordSnapshotReady(transaction, {
+        fence: registry.fence,
+        snapshotId: registryFixture.snapshot,
+        descriptorEnvelope: registry.descriptor,
+      });
+      throw new Error('injected post-seal transaction failure');
+    })).rejects.toThrow('injected post-seal transaction failure');
+
+    await expect(inTransaction((transaction) => registry.persistence.readSnapshot(
+      transaction,
+      registryFixture.snapshot,
+    ))).resolves.toMatchObject({
+      status: 'building',
+      descriptor: null,
+    });
+  });
+
   it('publishes with approval catalog B and replays after package soft deletion', async () => {
     const services = createServices();
     const claimed = await services.stepService.registerAndClaimAttempt({
@@ -796,11 +1199,19 @@ describe('Drizzle Workshop publication runtime', () => {
     expect(published?.completed_at).toEqual(published?.published_at);
     expect(published?.finished_at).toEqual(published?.published_at);
 
-    await testDatabase.database.query(`
-      update workshop_packages
-      set deleted_at = statement_timestamp(), deleted_by_profile_id = $2
-      where package_record_id = $1
-    `, [ids.packageRecord, ids.profile]);
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.query(`
+        update workshop_packages
+        set deleted_at = statement_timestamp(),
+          deleted_by_profile_id = $2,
+          availability_revision = availability_revision + 1,
+          availability_updated_at = statement_timestamp()
+        where package_record_id = $1
+      `, [ids.packageRecord, ids.profile]);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
     await expect(services.stepService.finalizePublication(fence)).resolves.toEqual({
       releaseId: ids.plannedRelease,
       changed: false,
@@ -981,11 +1392,13 @@ describe('Drizzle Workshop publication runtime', () => {
     await services.stepService.publishAssets(fence);
     await services.stepService.buildAndPublishArtifact(fence);
 
-    const targetDeletedAt = new Date('2026-07-19T00:30:00.000Z');
+    const targetDeletedAt = new Date('2026-07-22T00:30:00.000Z');
     await testDatabase.database.query(`
       update workshop_packages
       set deleted_at = $2,
         deleted_by_profile_id = $3,
+        availability_revision = availability_revision + 1,
+        availability_updated_at = $2,
         updated_at = $2
       where package_record_id = $1
     `, [relationTargetPackageRecordId, targetDeletedAt, ids.profile]);
@@ -1009,7 +1422,7 @@ describe('Drizzle Workshop publication runtime', () => {
     }]);
     const record = { fence, release } as const;
 
-    const sourceDeletedAt = new Date('2026-07-19T00:31:00.000Z');
+    const sourceDeletedAt = new Date('2026-07-22T00:31:00.000Z');
     await testDatabase.database.exec('set session_replication_role = replica');
     try {
       await testDatabase.database.query(`
@@ -1017,6 +1430,8 @@ describe('Drizzle Workshop publication runtime', () => {
         set first_published_at = $2,
           deleted_at = $3,
           deleted_by_profile_id = $4,
+          availability_revision = availability_revision + 1,
+          availability_updated_at = $3,
           updated_at = $3
         where package_record_id = $1
       `, [ids.packageRecord, new Date(release.publishedAt), sourceDeletedAt, ids.profile]);
@@ -1034,7 +1449,9 @@ describe('Drizzle Workshop publication runtime', () => {
         set first_published_at = null,
           deleted_at = null,
           deleted_by_profile_id = null,
-          updated_at = statement_timestamp()
+          availability_revision = 0,
+          availability_updated_at = '2026-07-22T00:32:00.000Z',
+          updated_at = '2026-07-22T00:32:00.000Z'
         where package_record_id = $1
       `, [ids.packageRecord]);
     } finally {

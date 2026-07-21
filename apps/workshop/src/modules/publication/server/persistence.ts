@@ -212,6 +212,10 @@ export type PublicationFinalizationLock = Readonly<{
   publishedAt: string;
 }>;
 
+export type PublicationCurrentEligibilityLock = Readonly<{
+  state: 'eligible';
+}>;
+
 export type FinalizePublicationRecord = Readonly<{
   fence: PublicationFence;
   release: PackageReleaseDataV1;
@@ -320,6 +324,19 @@ export interface WorkshopPublicationPersistence<Transaction> {
     transaction: Transaction,
     fence: PublicationFence,
   ): Promise<PublicationPersistenceResult<PublicationFinalizationRead>>;
+  /**
+   * Rechecks mutable publication facts under the global
+   * profile -> packages -> releases lock order.
+   *
+   * This is a pre-publication gate. It must run while preparing a Registry
+   * request and again in the transaction that seals its snapshot ready, but
+   * never after the external current-pointer CAS has committed.
+   */
+  lockCurrentEligibility(
+    transaction: Transaction,
+    fence: PublicationFence,
+    read: PublicationFinalizationRead,
+  ): Promise<PublicationPersistenceResult<PublicationCurrentEligibilityLock>>;
   /**
    * Locks source and dependency packages before renewing the publication
    * fence, preserving the global package -> publication -> attempt order.
