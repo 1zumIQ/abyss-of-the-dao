@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { workshopRegistryMaintenanceSummarySchemaV1 } from './contracts';
+import { workshopRegistryMaintenanceSummarySchemaV1 } from './maintenance-transport';
 
 const current = Object.freeze({
   schemaVersion: 1,

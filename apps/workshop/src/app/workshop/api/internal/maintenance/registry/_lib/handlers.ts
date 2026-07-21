@@ -13,7 +13,7 @@ import {
 import {
   workshopRegistryMaintenanceSummarySchemaV1,
   type WorkshopRegistryMaintenanceExecution,
-} from './contracts';
+} from '@/modules/registry/domain';
 import type { WorkshopPreviewRegistryMaintenanceRelay } from './preview-relay';
 
 const maintenanceErrorCodeSchema = z.enum([

@@ -2,6 +2,7 @@ export * from './bounded-release-relations';
 export * from './contracts';
 export * from './cursor';
 export * from './errors';
+export * from './maintenance-transport';
 export * from './presentation';
 export * from './public-index-query';
 export * from './readme-preview';

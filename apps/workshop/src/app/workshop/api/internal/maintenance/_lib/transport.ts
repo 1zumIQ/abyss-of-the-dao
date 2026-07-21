@@ -12,14 +12,9 @@ import {
 
 import {
   workshopMaintenanceExecutionEnvironmentSchema,
+  workshopMaintenanceSecretSchema,
   type WorkshopMaintenanceExecutionEnvironment,
-} from './contracts';
-
-export const workshopMaintenanceSecretSchema = z.string()
-  .min(16)
-  .max(256)
-  .regex(/^[A-Za-z0-9_-]+$/u)
-  .refine((value) => Buffer.from(value, 'base64url').toString('base64url') === value);
+} from '@/platform/maintenance';
 
 type WorkshopMaintenanceEnvironment = Readonly<Record<string, string | undefined>>;
 

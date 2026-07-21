@@ -1531,6 +1531,13 @@ const workshopEntries: PublicEntryDefinition[] = [
     importPath: '@/platform/browser-json',
     runtimeKind: 'server',
   },
+  {
+    id: 'workshop.maintenance',
+    sourceRoot: 'apps/workshop/src/platform/maintenance',
+    entryFile: 'apps/workshop/src/platform/maintenance/index.ts',
+    importPath: '@/platform/maintenance',
+    runtimeKind: 'browser-safe',
+  },
 ];
 
 function wikiPath(value: string): string {
@@ -1897,6 +1904,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.registry.domain', to: 'workshop.assets.domain' },
   { from: 'workshop.registry.domain', to: 'workshop.dymod.domain' },
   { from: 'workshop.registry.domain', to: 'workshop.resolution.domain' },
+  { from: 'workshop.registry.domain', to: 'workshop.maintenance' },
   { from: 'workshop.registry.domain', to: 'schema.versioned-envelope' },
   {
     from: 'workshop.registry.domain',
