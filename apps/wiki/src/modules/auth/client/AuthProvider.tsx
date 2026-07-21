@@ -153,6 +153,21 @@ const AUTH_PENDING_REDIRECT_STORAGE_KEYS = [
   LEGACY_AUTH_PENDING_REDIRECT_STORAGE_KEY,
 ] as const;
 
+async function fetchAuthSessionSnapshot(): Promise<AuthSessionResponse | undefined> {
+  try {
+    const response = await fetch('/api/auth/session', {
+      credentials: 'include',
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+    });
+    const value: unknown = await response.json().catch(() => null);
+    if (!response.ok) return undefined;
+    return decodeAuthSessionResponse(value) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 const AuthContext = createContext<AuthContextValue>({
   status: 'unknown',
   dismissPrompt: () => undefined,
@@ -319,6 +334,7 @@ export function AuthProvider({
   const [prompt, setPrompt] = useState<AuthPromptState>({ open: false, reason: 'required' });
   const sessionRef = useRef<typeof session>(undefined);
   const loadPromiseRef = useRef<Promise<typeof session> | undefined>(undefined);
+  const primarySessionAdoptionRef = useRef<Promise<PrimarySessionAdoption> | undefined>(undefined);
   const authAttemptRef = useRef<AuthAttempt | null>(null);
   const sessionRequestGenerationRef = useRef(0);
   const authChannelRef = useRef<BroadcastChannel | undefined>(undefined);
@@ -362,22 +378,13 @@ export function AuthProvider({
     if (loadPromiseRef.current) return loadPromiseRef.current;
     const sessionRequestGeneration = sessionRequestGenerationRef.current;
     setStatus('loading');
-    const request = fetch('/api/auth/session', {
-      credentials: 'include',
-      cache: 'no-store',
-      headers: { Accept: 'application/json' },
-    }).then(async (response) => {
-      const value: unknown = await response.json().catch(() => null);
+    const request = fetchAuthSessionSnapshot().then((snapshot) => {
       if (sessionRequestGeneration !== sessionRequestGenerationRef.current) return sessionRef.current;
-      const decoded = decodeAuthSessionResponse(value);
-      if (!response.ok || !decoded) {
+      if (!snapshot) {
         setStatus('error');
         return undefined;
       }
-      return applySession(decoded);
-    }).catch(() => {
-      if (sessionRequestGeneration === sessionRequestGenerationRef.current) setStatus('error');
-      return undefined;
+      return applySession(snapshot);
     }).finally(() => {
       if (loadPromiseRef.current === request) loadPromiseRef.current = undefined;
     });
@@ -429,15 +436,35 @@ export function AuthProvider({
     }
   }, []);
 
-  const adoptPrimarySession = useCallback(async (): Promise<PrimarySessionAdoption> => {
-    const fallbackSynchronized = await synchronizeEmbedFallbackSession();
-    if (!fallbackSynchronized) {
-      return { fallbackSynchronized: false, sessionReady: false };
-    }
-    return {
-      fallbackSynchronized: true,
-      sessionReady: Boolean(await reloadSession()),
-    };
+  const adoptPrimarySession = useCallback((): Promise<PrimarySessionAdoption> => {
+    if (primarySessionAdoptionRef.current) return primarySessionAdoptionRef.current;
+
+    const adoption = (async (): Promise<PrimarySessionAdoption> => {
+      // While OAuth is still in progress, polling the read-only session route
+      // avoids turning the expected absence of a primary cookie into repeated
+      // fallback 401 responses. Discovery stays passive because this endpoint
+      // can also resolve an embed fallback; the PUT remains the primary authority.
+      const visibleSession = await fetchAuthSessionSnapshot();
+      if (!visibleSession?.authenticated) {
+        return { fallbackSynchronized: false, sessionReady: false };
+      }
+
+      const fallbackSynchronized = await synchronizeEmbedFallbackSession();
+      // Commit only the post-synchronization snapshot. OAuth may replace the
+      // primary cookie between discovery and PUT, and a rejected PUT may clear
+      // a stale fallback; either case makes the discovery snapshot obsolete.
+      const synchronizedSession = await reloadSession();
+      return {
+        fallbackSynchronized,
+        sessionReady: fallbackSynchronized && Boolean(synchronizedSession),
+      };
+    })().finally(() => {
+      if (primarySessionAdoptionRef.current === adoption) {
+        primarySessionAdoptionRef.current = undefined;
+      }
+    });
+    primarySessionAdoptionRef.current = adoption;
+    return adoption;
   }, [reloadSession, synchronizeEmbedFallbackSession]);
 
   const ensurePrimarySessionAdopted = useCallback(async (

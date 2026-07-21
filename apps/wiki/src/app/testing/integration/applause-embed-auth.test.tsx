@@ -265,7 +265,10 @@ describe('ApplauseEmbedClient', () => {
   it('uses an existing primary session for applause in a Safari third-party embed', async () => {
     const postMessage = vi.fn();
     const parent = installParent(postMessage);
-    const requestStorageAccess = vi.fn().mockResolvedValue(undefined);
+    let storageAccessGranted = false;
+    const requestStorageAccess = vi.fn().mockImplementation(async () => {
+      storageAccessGranted = true;
+    });
     Object.defineProperty(document, 'requestStorageAccess', {
       configurable: true,
       value: requestStorageAccess,
@@ -275,7 +278,7 @@ describe('ApplauseEmbedClient', () => {
       const url = String(input);
       if (url === '/api/auth/session') {
         return Promise.resolve(
-          fallbackSynchronized
+          storageAccessGranted || fallbackSynchronized
             ? authenticatedSessionResponse()
             : Response.json({ authenticated: false }),
         );
