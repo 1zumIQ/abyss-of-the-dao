@@ -1,4 +1,3 @@
-import { createWorkshopReviewHeadHandler } from '../../../../_lib/head';
 import { workshopReviewHttpHandlers } from '../../../../_lib/runtime-handlers';
 
 export const runtime = 'nodejs';
@@ -15,4 +14,9 @@ export function GET(
   return workshopReviewHttpHandlers.getSubmissionEntry(request, context.params);
 }
 
-export const HEAD = createWorkshopReviewHeadHandler(GET);
+export function HEAD(
+  request: Request,
+  context: ReviewEntryRouteContext,
+): Promise<Response> {
+  return workshopReviewHttpHandlers.getSubmissionEntry(request, context.params);
+}
