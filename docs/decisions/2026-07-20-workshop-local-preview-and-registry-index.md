@@ -136,7 +136,9 @@ V1 一个公开目录 mutation 对应一个 generation，不做时间窗口批�
 
 `generation` 是每个 trust domain 内 PostgreSQL sequence 产生的单调正十进制字符串；允许空洞。`indexSha256` 是内容身份；`schemaVersion` 只决定解释；ETag 只做 HTTP 验证。当前浏览器消费者会话固定 `trustDomain + generation + indexSha256`，会话内不静默漂移。
 
-V1 descriptor 固定有效期为 7 天并由浏览器每会话重新验证。每日 Cron Job 调用同一个 RegistrySnapshot publisher 做轻量续签：目录内容未变化时产生新的 generation、时间戳和签名，但复用相同 `indexSha256`，不重建 ReleaseDocument 或 artifact，也不增加运行时签名 API。浏览器不持久化最大 generation，因此不宣称完整 TUF rollback/freeze protection。未来 V2 插件安装/应用前必须持久化最大已接受 generation，或经新 ADR 采用等价方案。
+V1 descriptor 固定有效期为 7 天并由浏览器每会话重新验证。Production Deployment 上的 Vercel Cron 每 15 分钟调用同一个幂等维护入口；入口只在 descriptor 剩余有效期不超过 24 小时时轻量续签，所以没有目录变化时通常约每 6 天产生新的 generation、时间戳和签名，并复用相同 `indexSha256`，不重建 ReleaseDocument 或 artifact，也不增加运行时签名 API。Production 请求还通过固定内部 relay 同时维护稳定 Preview；Preview Deployment 自身不承担 Cron。浏览器不持久化最大 generation，因此不宣称完整 TUF rollback/freeze protection。未来 V2 插件安装/应用前必须持久化最大已接受 generation，或经新 ADR 采用等价方案。
+
+ReleasePublication Workflow 直接完成正式 release 对应的 Registry mutation；其它公开 metadata mutation 进入持久化队列，并由相同维护入口排空。CardManifest 变化、首次初始化和续签也复用该入口。根命令 `pnpm publish:registry:preview` 只调用稳定 Preview，`pnpm publish:registry:prod` 调用 Production 并由服务端同时 relay Preview；本地 `development` 与 Preview 共用同一 Neon/Blob，因此没有第三个 dev 发布命令。两个命令都是显式外部写操作，只触发幂等决策而不提供 `force`。缺失的 `current.json` 表示该 trust domain 尚未初始化；合法的空目录也必须先发布一份 signed RegistrySnapshot。
 
 ### 6. CDN locator、缓存与 last-known-good
 
@@ -265,4 +267,4 @@ V1 本地角色卡 JSON hard cap 为：UTF-8 文件 16 MiB、JSON 最大深度 3
 - 通过 SourceBinding 覆盖率、近似名称或唯一候选现场推断 CardManifest。
 - repair 可以自动删除/停用导入包，或需要用户再进入一个“接受完整修复”状态才更新临时 `proposed`。
 
-当前交付路径已经建立 RegistrySnapshot publication/read model，并停止旧配置运行时与配置写入口；数据库历史 schema 或记录仍可能存在。已有下载 redirect 只承担兼容职责，新客户端只信任 signed descriptor 与 Index locator。V1 不再写配置不等于可以删除既有配置：任何物理清理必须另行设计、审计并获得明确授权。本 ADR 不授权自动删除数据、发布或部署。
+当前交付路径已经建立 RegistrySnapshot publication/read model、自动维护入口和 Preview/Production 显式发布命令，并停止旧配置运行时与配置写入口；数据库历史 schema 或记录仍可能存在。已有下载 redirect 只承担兼容职责，新客户端只信任 signed descriptor 与 Index locator。V1 不再写配置不等于可以删除既有配置：任何物理清理必须另行设计、审计并获得明确授权。本 ADR 对命令和运行边界的记录不授权实际执行发布、部署或自动删除数据。
