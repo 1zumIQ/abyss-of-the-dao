@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   assertCloudflarePurgeSucceeded,
+  createCloudflarePurgePrefix,
   verifyPublishedLatestPackage,
 } from './script-cdn-delivery';
 
@@ -9,6 +10,22 @@ const expectedFile = {
   bytes: Buffer.from('current bundle'),
   contentType: 'application/javascript; charset=utf-8',
 };
+
+describe('createCloudflarePurgePrefix', () => {
+  it('uses the Cloudflare host/path prefix format without a URI scheme', () => {
+    expect(createCloudflarePurgePrefix(
+      'https://cdn.daoyuan.mayuworld.com',
+      'prod',
+    )).toBe('cdn.daoyuan.mayuworld.com/scripts/prod/latest/');
+  });
+
+  it('preserves non-default ports and rejects non-HTTP asset origins', () => {
+    expect(createCloudflarePurgePrefix('https://cdn.example.com:8443', 'preview'))
+      .toBe('cdn.example.com:8443/scripts/preview/latest/');
+    expect(() => createCloudflarePurgePrefix('file:///tmp/assets', 'prod'))
+      .toThrow('Cloudflare purge requires an HTTP asset origin');
+  });
+});
 
 describe('verifyPublishedLatestPackage', () => {
   it('accepts the published bytes with an equivalent revalidating cache policy', async () => {
