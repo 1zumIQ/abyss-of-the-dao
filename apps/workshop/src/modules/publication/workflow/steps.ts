@@ -12,6 +12,7 @@ import {
   WorkshopPublicationError,
 } from '@/modules/publication/server';
 import {
+  getWorkshopRegistryPublicationWorkflowStepService,
   getWorkshopPublicationWorkflowStepService,
 } from '@/modules/publication/workflow/step-service';
 import {
@@ -23,26 +24,33 @@ import {
   publicationWorkflowClaimStepOutputCodec,
   publicationWorkflowClaimResultSchema,
   publicationWorkflowFailureRecordStepResultCodec,
+  publicationWorkflowFailureRecordSchemaV2,
   publicationWorkflowFailureStepInputCodec,
-  publicationWorkflowFinalizeStepOutputCodec,
-  publicationWorkflowFinalizeResultSchema,
   publicationWorkflowInputCodec,
   publicationWorkflowPlanStepOutputCodec,
   publicationWorkflowPlanResultSchema,
+  publicationWorkflowPrepareRegistryResultSchema,
+  publicationWorkflowPrepareRegistryStepOutputCodec,
+  publicationWorkflowPublishRegistryResultSchema,
+  publicationWorkflowPublishRegistryStepInputCodec,
+  publicationWorkflowPublishRegistryStepOutputCodec,
   publicationWorkflowRunIdSchema,
+  type ClassifiedPublicationWorkflowFailure,
   type PublicationWorkflowArtifactStepOutputEnvelopeV1,
   type PublicationWorkflowAssetStepOutputEnvelopeV1,
   type PublicationWorkflowClaimedStepInputDataV1,
   type PublicationWorkflowClaimStepOutputEnvelopeV1,
-  type PublicationWorkflowFailureRecordStepResultEnvelopeV1,
+  type PublicationWorkflowFailureRecordStepResultEnvelopeV2,
+  type PublicationWorkflowFailureRecordStepResultDataV2,
   type PublicationWorkflowFailureAddress,
-  type PublicationWorkflowFailurePhase,
-  type PublicationWorkflowFinalizeStepOutputEnvelopeV1,
   type PublicationWorkflowFence,
   type PublicationWorkflowInputDataV1,
+  type PublicationWorkflowOperationPhase,
   type PublicationWorkflowPlanStepOutputEnvelopeV1,
+  type PublicationWorkflowPrepareRegistryStepOutputEnvelopeV1,
+  type PublicationWorkflowPublishRegistryStepInputDataV1,
+  type PublicationWorkflowPublishRegistryStepOutputEnvelopeV1,
   type PublicationWorkflowStepOutcome,
-  type WorkshopPublicationWorkflowStepService,
 } from '@/modules/publication/domain';
 import { executePublicationWorkflowOperation } from './step-execution';
 
@@ -50,7 +58,7 @@ export const PUBLICATION_WORKFLOW_STEP_MAX_RETRIES = 3;
 
 function safeStepLog(
   event: 'start' | 'completed' | 'failed',
-  phase: PublicationWorkflowFailurePhase | 'record_failure',
+  phase: PublicationWorkflowOperationPhase | 'record_failure',
   address: PublicationWorkflowInputDataV1,
   workflowRunId: string,
   generation: number | null,
@@ -90,6 +98,18 @@ function parseClaimedStepInput(
   return parsed.data.data;
 }
 
+function parsePublishRegistryStepInput(
+  rawArguments: readonly unknown[],
+): PublicationWorkflowPublishRegistryStepInputDataV1 {
+  const parsed = rawArguments.length === 1
+    ? publicationWorkflowPublishRegistryStepInputCodec.safeDecode(rawArguments[0])
+    : null;
+  if (parsed === null || !parsed.success) {
+    throw new FatalError('Registry publication Workflow step input is invalid');
+  }
+  return parsed.data.data;
+}
+
 function parseWorkflowRunId(value: string): string {
   const parsed = publicationWorkflowRunIdSchema.safeParse(value);
   if (!parsed.success) {
@@ -110,9 +130,16 @@ function fence(
   });
 }
 
-async function executeOperation<Value>(
-  service: WorkshopPublicationWorkflowStepService,
-  phase: PublicationWorkflowFailurePhase,
+type FailureClassifier<Phase> = Readonly<{
+  classifyFailure(
+    phase: Phase,
+    error: unknown,
+  ): ClassifiedPublicationWorkflowFailure;
+}>;
+
+async function executeOperation<Value, Phase extends PublicationWorkflowOperationPhase>(
+  service: FailureClassifier<Phase>,
+  phase: Phase,
   address: PublicationWorkflowInputDataV1,
   runId: string,
   generation: number | null,
@@ -249,9 +276,9 @@ export async function buildPublicationArtifactStep(
 }
 buildPublicationArtifactStep.maxRetries = PUBLICATION_WORKFLOW_STEP_MAX_RETRIES;
 
-export async function finalizePublicationStep(
+export async function prepareRegistryPublicationStep(
   ...rawArguments: unknown[]
-): Promise<PublicationWorkflowFinalizeStepOutputEnvelopeV1> {
+): Promise<PublicationWorkflowPrepareRegistryStepOutputEnvelopeV1> {
   'use step';
 
   const claimedInput = parseClaimedStepInput(rawArguments);
@@ -260,23 +287,54 @@ export async function finalizePublicationStep(
     getWorkflowMetadata().workflowRunId,
   );
   const executionFence = fence(claimedInput, runId);
-  const service = getWorkshopPublicationWorkflowStepService();
+  const service = getWorkshopRegistryPublicationWorkflowStepService();
   const outcome = await executeOperation(
     service,
-    'finalize_publication',
+    'prepare_registry_publication',
     address,
     runId,
     executionFence.generation,
-    publicationWorkflowFinalizeResultSchema,
-    () => service.finalizePublication(executionFence),
+    publicationWorkflowPrepareRegistryResultSchema,
+    async () => Object.freeze({
+      fence: executionFence,
+      ...await service.prepareRegistryPublication({ fence: executionFence }),
+    }),
   );
-  return publicationWorkflowFinalizeStepOutputCodec.encode(outcome);
+  return publicationWorkflowPrepareRegistryStepOutputCodec.encode(outcome);
 }
-finalizePublicationStep.maxRetries = PUBLICATION_WORKFLOW_STEP_MAX_RETRIES;
+prepareRegistryPublicationStep.maxRetries = PUBLICATION_WORKFLOW_STEP_MAX_RETRIES;
+
+export async function publishRegistrySnapshotStep(
+  ...rawArguments: unknown[]
+): Promise<PublicationWorkflowPublishRegistryStepOutputEnvelopeV1> {
+  'use step';
+
+  const input = parsePublishRegistryStepInput(rawArguments);
+  const runId = parseWorkflowRunId(getWorkflowMetadata().workflowRunId);
+  if (input.fence.workflowRunId !== runId) {
+    throw new FatalError('Registry publication Workflow fence is invalid');
+  }
+  const address = Object.freeze({
+    releasePublicationId: input.fence.releasePublicationId,
+    attemptId: input.fence.attemptId,
+  });
+  const service = getWorkshopRegistryPublicationWorkflowStepService();
+  const outcome = await executeOperation(
+    service,
+    'publish_registry_snapshot',
+    address,
+    runId,
+    input.fence.generation,
+    publicationWorkflowPublishRegistryResultSchema,
+    () => service.publishRegistrySnapshot(input),
+  );
+  return publicationWorkflowPublishRegistryStepOutputCodec.encode(outcome);
+}
+publishRegistrySnapshotStep.maxRetries = PUBLICATION_WORKFLOW_STEP_MAX_RETRIES;
 
 export async function recordPublicationExecutionFailureStep(
   ...rawArguments: unknown[]
-): Promise<PublicationWorkflowFailureRecordStepResultEnvelopeV1> {
+): Promise<PublicationWorkflowFailureRecordStepResultEnvelopeV2> {
   'use step';
 
   const persisted = rawArguments.length === 1
@@ -288,6 +346,7 @@ export async function recordPublicationExecutionFailureStep(
   }
   const {
     generation,
+    phase,
     failure,
     ...address
   } = parsed.data.data;
@@ -299,6 +358,11 @@ export async function recordPublicationExecutionFailureStep(
     generation,
     workflowRunId: runId,
   });
+  const failureRecord = publicationWorkflowFailureRecordSchemaV2.parse({
+    address: failureAddress,
+    phase,
+    failure,
+  });
   safeStepLog(
     'start',
     'record_failure',
@@ -307,18 +371,34 @@ export async function recordPublicationExecutionFailureStep(
     generation,
     failure.code,
   );
-  try {
-    await getWorkshopPublicationWorkflowStepService().recordExecutionFailure({
-      address: failureAddress,
-      failure,
-    });
-  } catch (error) {
-    if (error instanceof WorkshopPublicationError && !error.failure.retryable) {
-      throw new FatalError('Publication failure record is already terminal');
+  let result: PublicationWorkflowFailureRecordStepResultDataV2;
+  if (phase.owner === 'core') {
+    try {
+      await getWorkshopPublicationWorkflowStepService().recordExecutionFailure({
+        address: failureAddress,
+        failure,
+      });
+      result = { status: 'recorded' as const };
+    } catch (error) {
+      if (error instanceof WorkshopPublicationError && !error.failure.retryable) {
+        throw new FatalError('Publication failure record is already terminal');
+      }
+      throw new RetryableError(
+        'Publication failure status could not be persisted safely',
+      );
     }
-    throw new RetryableError(
-      'Publication failure status could not be persisted safely',
-    );
+  } else {
+    try {
+      result = await getWorkshopRegistryPublicationWorkflowStepService()
+        .recordExecutionFailure(failureRecord);
+    } catch {
+      // The Registry service is the only component allowed to distinguish a
+      // pre-CAS failure from a committed pointer. Never fall back to the core
+      // recorder when reconciliation itself is unavailable.
+      throw new RetryableError(
+        'Registry publication failure could not be reconciled safely',
+      );
+    }
   }
   safeStepLog(
     'completed',
@@ -328,6 +408,6 @@ export async function recordPublicationExecutionFailureStep(
     generation,
     failure.code,
   );
-  return publicationWorkflowFailureRecordStepResultCodec.encode({ recorded: true });
+  return publicationWorkflowFailureRecordStepResultCodec.encode(result);
 }
 recordPublicationExecutionFailureStep.maxRetries = PUBLICATION_WORKFLOW_STEP_MAX_RETRIES;

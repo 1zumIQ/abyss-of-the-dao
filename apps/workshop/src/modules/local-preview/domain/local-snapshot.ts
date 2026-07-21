@@ -1,0 +1,263 @@
+import { z } from 'zod';
+
+import {
+  decodeBoundedLocalJsonBytes,
+  readBoundedLocalJsonFile,
+  type BoundedLocalJsonDocument,
+  type BrowserJsonFile,
+  type LocalJsonObject,
+  type LocalJsonResourceUsage,
+} from './bounded-json';
+import { LocalSnapshotDecodeError } from './errors';
+import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from './limits';
+
+const lowercaseUuidV4Schema = z.uuidv4().refine(
+  (value) => value === value.toLowerCase(),
+  { message: 'Regex ID must be a lowercase UUIDv4' },
+);
+
+export const localWorldbookSourceLocatorSchema = z.object({
+  id: z.number().int().nonnegative(),
+  comment: z.string(),
+});
+
+export const localWorldbookSourceEnabledSchema = z.object({
+  enabled: z.boolean(),
+});
+
+export const localRegexSourceLocatorSchema = z.object({
+  id: lowercaseUuidV4Schema,
+  scriptName: z.string(),
+});
+
+export const localRegexSourceEnabledSchema = z.object({
+  disabled: z.boolean(),
+});
+
+export const localCardSourceProjectionSchema = z.object({
+  data: z.object({
+    name: z.string(),
+    character_book: z.object({
+      entries: z.array(z.unknown()),
+    }),
+    extensions: z.object({
+      regex_scripts: z.array(z.unknown()),
+    }),
+  }),
+});
+
+export const localEntryDiagnosticCodes = [
+  'LOCAL_WORLDBOOK_LOCATOR_INVALID',
+  'LOCAL_WORLDBOOK_ENABLED_INVALID',
+  'LOCAL_REGEX_LOCATOR_INVALID',
+  'LOCAL_REGEX_ENABLED_INVALID',
+] as const;
+
+export type LocalEntryDiagnosticCode = typeof localEntryDiagnosticCodes[number];
+
+export type LocalEntryDiagnostic = Readonly<{
+  code: LocalEntryDiagnosticCode;
+}>;
+
+export type LocalWorldbookProjectionV1 = Readonly<{
+  kind: 'worldbook';
+  sourceIndex: number;
+  locator: Readonly<{
+    sourceId: number;
+    sourceName: string;
+  }> | null;
+  enabled: boolean | null;
+  diagnostics: readonly LocalEntryDiagnostic[];
+}>;
+
+export type LocalRegexProjectionV1 = Readonly<{
+  kind: 'regex';
+  sourceIndex: number;
+  locator: Readonly<{
+    sourceId: string;
+    sourceName: string;
+  }> | null;
+  enabled: boolean | null;
+  diagnostics: readonly LocalEntryDiagnostic[];
+}>;
+
+export type LocalCardProjectionV1 = Readonly<{
+  cardName: string;
+  worldbooks: readonly LocalWorldbookProjectionV1[];
+  regexes: readonly LocalRegexProjectionV1[];
+}>;
+
+export type LocalSnapshotResourceUsageV1 = LocalJsonResourceUsage & Readonly<{
+  worldbookEntries: number;
+  regexEntries: number;
+  localEntries: number;
+}>;
+
+export type LocalSnapshotV1 = Readonly<{
+  format: 'sillytavern-character-card-json';
+  coverage: 'partial';
+  raw: LocalJsonObject;
+  projection: LocalCardProjectionV1;
+  resourceUsage: LocalSnapshotResourceUsageV1;
+}>;
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isLocalJsonObject(value: unknown): value is LocalJsonObject {
+  return isRecord(value);
+}
+
+function countVisibleEntries(value: unknown): Readonly<{
+  worldbookEntries: number;
+  regexEntries: number;
+}> {
+  if (!isRecord(value) || !isRecord(value.data)) {
+    return { worldbookEntries: 0, regexEntries: 0 };
+  }
+  const data = value.data;
+  const characterBook = isRecord(data.character_book) ? data.character_book : undefined;
+  const extensions = isRecord(data.extensions) ? data.extensions : undefined;
+  return {
+    worldbookEntries: Array.isArray(characterBook?.entries)
+      ? characterBook.entries.length
+      : 0,
+    regexEntries: Array.isArray(extensions?.regex_scripts)
+      ? extensions.regex_scripts.length
+      : 0,
+  };
+}
+
+function freezeJsonTree(root: LocalJsonObject): LocalJsonObject {
+  const pending: object[] = [root];
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (current === undefined || Object.isFrozen(current)) continue;
+    for (const value of Object.values(
+      current as Readonly<Record<string, unknown>>,
+    )) {
+      if (typeof value === 'object' && value !== null) pending.push(value);
+    }
+    Object.freeze(current);
+  }
+  return root;
+}
+
+function projectWorldbookEntry(
+  entry: unknown,
+  sourceIndex: number,
+): LocalWorldbookProjectionV1 {
+  const locatorResult = localWorldbookSourceLocatorSchema.safeParse(entry);
+  const enabledResult = localWorldbookSourceEnabledSchema.safeParse(entry);
+  const diagnostics: LocalEntryDiagnostic[] = [];
+  if (!locatorResult.success) {
+    diagnostics.push(Object.freeze({ code: 'LOCAL_WORLDBOOK_LOCATOR_INVALID' }));
+  }
+  if (!enabledResult.success) {
+    diagnostics.push(Object.freeze({ code: 'LOCAL_WORLDBOOK_ENABLED_INVALID' }));
+  }
+  return Object.freeze({
+    kind: 'worldbook',
+    sourceIndex,
+    locator: locatorResult.success
+      ? Object.freeze({
+        sourceId: locatorResult.data.id,
+        sourceName: locatorResult.data.comment,
+      })
+      : null,
+    enabled: enabledResult.success ? enabledResult.data.enabled : null,
+    diagnostics: Object.freeze(diagnostics),
+  });
+}
+
+function projectRegexEntry(
+  entry: unknown,
+  sourceIndex: number,
+): LocalRegexProjectionV1 {
+  const locatorResult = localRegexSourceLocatorSchema.safeParse(entry);
+  const enabledResult = localRegexSourceEnabledSchema.safeParse(entry);
+  const diagnostics: LocalEntryDiagnostic[] = [];
+  if (!locatorResult.success) {
+    diagnostics.push(Object.freeze({ code: 'LOCAL_REGEX_LOCATOR_INVALID' }));
+  }
+  if (!enabledResult.success) {
+    diagnostics.push(Object.freeze({ code: 'LOCAL_REGEX_ENABLED_INVALID' }));
+  }
+  return Object.freeze({
+    kind: 'regex',
+    sourceIndex,
+    locator: locatorResult.success
+      ? Object.freeze({
+        sourceId: locatorResult.data.id,
+        sourceName: locatorResult.data.scriptName,
+      })
+      : null,
+    enabled: enabledResult.success ? !enabledResult.data.disabled : null,
+    diagnostics: Object.freeze(diagnostics),
+  });
+}
+
+function createSnapshot(document: BoundedLocalJsonDocument): LocalSnapshotV1 {
+  const counts = countVisibleEntries(document.value);
+  const localEntries = counts.worldbookEntries + counts.regexEntries;
+  const entryLimit = LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1.localEntries;
+  if (localEntries > entryLimit) {
+    throw new LocalSnapshotDecodeError(
+      'LOCAL_SNAPSHOT_ENTRY_LIMIT_EXCEEDED',
+      'Local snapshot exceeds the combined Worldbook and Regex entry limit',
+      {
+        resourceViolation: {
+          resource: 'local-entries',
+          limit: entryLimit,
+          actual: localEntries,
+          stage: 'json-structure',
+        },
+      },
+    );
+  }
+
+  const result = localCardSourceProjectionSchema.safeParse(document.value);
+  if (!result.success || !isLocalJsonObject(document.value)) {
+    throw new LocalSnapshotDecodeError(
+      'LOCAL_SNAPSHOT_CARD_INVALID',
+      'Local snapshot does not match the supported SillyTavern character-card shape',
+      result.success ? undefined : { cause: result.error },
+    );
+  }
+
+  const worldbooks = Object.freeze(
+    result.data.data.character_book.entries.map(projectWorldbookEntry),
+  );
+  const regexes = Object.freeze(
+    result.data.data.extensions.regex_scripts.map(projectRegexEntry),
+  );
+  const projection: LocalCardProjectionV1 = Object.freeze({
+    cardName: result.data.data.name,
+    worldbooks,
+    regexes,
+  });
+  const resourceUsage: LocalSnapshotResourceUsageV1 = Object.freeze({
+    ...document.resourceUsage,
+    ...counts,
+    localEntries,
+  });
+
+  return Object.freeze({
+    format: 'sillytavern-character-card-json',
+    coverage: 'partial',
+    raw: freezeJsonTree(document.value),
+    projection,
+    resourceUsage,
+  });
+}
+
+export function decodeLocalSnapshotBytes(bytes: Uint8Array): LocalSnapshotV1 {
+  return createSnapshot(decodeBoundedLocalJsonBytes(bytes));
+}
+
+export async function decodeLocalSnapshotFile(
+  file: BrowserJsonFile,
+): Promise<LocalSnapshotV1> {
+  return createSnapshot(await readBoundedLocalJsonFile(file));
+}

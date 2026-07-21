@@ -62,9 +62,14 @@ const sourceLineage = {
   baseReleaseId: null,
 } as const;
 
-const approvalCatalog = {
+const approvalCatalogV1 = {
   schemaVersion: 1,
   data: { packages: [] },
+} as const;
+
+const approvalCatalog = {
+  schemaVersion: 2,
+  data: { cardManifests: [], packages: [] },
 } as const;
 
 const buildPlan = {
@@ -508,6 +513,51 @@ afterEach(async () => {
 });
 
 describe('Workshop durable publication migration', () => {
+  it('accepts known approval catalogs and rejects malformed or future versions', async () => {
+    const historicalBuildPlan = {
+      ...buildPlan,
+      data: { ...buildPlan.data, approvalCatalog: approvalCatalogV1 },
+    };
+    const futureBuildPlan = {
+      ...buildPlan,
+      data: {
+        ...buildPlan.data,
+        approvalCatalog: { ...approvalCatalog, schemaVersion: 3 },
+      },
+    };
+    const stringVersionBuildPlan = {
+      ...buildPlan,
+      data: {
+        ...buildPlan.data,
+        approvalCatalog: { ...approvalCatalog, schemaVersion: '2' },
+      },
+    };
+
+    await database.exec('set session_replication_role = replica');
+    try {
+      await expect(database.query(`
+        update workshop_release_publications
+        set input_envelope = $2::jsonb
+        where release_publication_id = $1
+      `, [publicationId, JSON.stringify(historicalBuildPlan)]))
+        .resolves.toBeDefined();
+      await expect(database.query(`
+        update workshop_release_publications
+        set input_envelope = $2::jsonb
+        where release_publication_id = $1
+      `, [publicationId, JSON.stringify(futureBuildPlan)]))
+        .rejects.toThrow('workshop_release_publications_execution_schema');
+      await expect(database.query(`
+        update workshop_release_publications
+        set input_envelope = $2::jsonb
+        where release_publication_id = $1
+      `, [publicationId, JSON.stringify(stringVersionBuildPlan)]))
+        .rejects.toThrow('workshop_release_publications_execution_schema');
+    } finally {
+      await database.exec('set session_replication_role = origin');
+    }
+  });
+
   it('allows only an atomic side-effect-free legacy configuration', async () => {
     await database.exec('set session_replication_role = replica');
     try {

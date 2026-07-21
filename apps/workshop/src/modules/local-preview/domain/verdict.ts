@@ -1,0 +1,324 @@
+import {
+  deepFreezeLocalPreviewValue,
+  type LocalPreviewActualDiagnosticCode,
+  type LocalPreviewActualDiagnosticV1,
+  type LocalPreviewActualDiagnosticEffect,
+  type LocalPreviewActualPackageV1,
+} from './actual-state';
+import {
+  type LocalPreviewProposalStateV1,
+  type LocalPreviewProposedPackageV1,
+  type LocalPreviewResolutionDiagnosticCode,
+} from './proposal';
+
+export const localPreviewCheckDiagnosticCodes = [
+  'DEPENDENCY_MISSING',
+  'DEPENDENCY_RANGE_UNSATISFIED',
+  'DECLARED_CONFLICT',
+  'DEPENDENCY_CYCLE',
+  'CORE_INCOMPATIBLE',
+  'UNAVAILABLE_PACKAGE_RELEASE',
+  'PREPARED_ENTRY_NOT_UNIQUE',
+  'MODIFIED_LOCAL_CONTENT',
+  'SOFT_CONTENT_CONFLICT',
+  'EXTERNAL_SCOPE_UNVERIFIED',
+] as const;
+
+export type LocalPreviewCheckDiagnosticCode =
+  typeof localPreviewCheckDiagnosticCodes[number];
+
+export type LocalPreviewVerdictDiagnosticCode =
+  | LocalPreviewActualDiagnosticCode
+  | LocalPreviewResolutionDiagnosticCode
+  | LocalPreviewCheckDiagnosticCode;
+
+export type LocalPreviewVerdictDiagnosticV1 = Readonly<{
+  code: LocalPreviewVerdictDiagnosticCode;
+  effect: 'warning' | 'blocking';
+}>;
+
+export const localPreviewNoVerdictReasons = [
+  'checking',
+  'pending-card-context',
+  'unsupported-card',
+  'package-release-not-in-snapshot',
+  'snapshot-expired',
+  'cancelled',
+  'network-incomplete',
+  'client-profile-limit-exceeded',
+  'resolution-incomplete',
+  'closure-incomplete',
+] as const;
+
+export type LocalPreviewNoVerdictReason =
+  typeof localPreviewNoVerdictReasons[number];
+
+export type LocalPreviewVerdictV1 = 'valid' | 'valid-with-warnings' | 'invalid';
+
+export type LocalPreviewVerdictResultV1 =
+  | Readonly<{
+    status: 'no-verdict';
+    verdict: null;
+    reason: LocalPreviewNoVerdictReason;
+    diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[];
+  }>
+  | Readonly<{
+    status: 'verdict';
+    verdict: LocalPreviewVerdictV1;
+    reason: null;
+    diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[];
+  }>;
+
+export type LocalPreviewVerdictPhaseV1 =
+  | 'checking'
+  | 'complete'
+  | 'snapshot-expired'
+  | 'cancelled'
+  | 'network-incomplete'
+  | 'client-profile-limit-exceeded'
+  | 'resolution-incomplete';
+
+const checkDiagnosticEffects = {
+  DEPENDENCY_MISSING: 'blocking',
+  DEPENDENCY_RANGE_UNSATISFIED: 'blocking',
+  DECLARED_CONFLICT: 'blocking',
+  DEPENDENCY_CYCLE: 'blocking',
+  CORE_INCOMPATIBLE: 'blocking',
+  UNAVAILABLE_PACKAGE_RELEASE: 'blocking',
+  PREPARED_ENTRY_NOT_UNIQUE: 'blocking',
+  MODIFIED_LOCAL_CONTENT: 'warning',
+  SOFT_CONTENT_CONFLICT: 'warning',
+  EXTERNAL_SCOPE_UNVERIFIED: 'warning',
+} as const satisfies Readonly<Record<
+  LocalPreviewCheckDiagnosticCode,
+  LocalPreviewVerdictDiagnosticV1['effect']
+>>;
+
+const resolutionDiagnosticEffects = {
+  DEPENDENCY_UNSATISFIABLE: 'blocking',
+  DEPENDENCY_CONFLICT: 'blocking',
+  DEPENDENCY_CYCLE: 'blocking',
+  DISABLED_DEPENDENCY_REQUIRED: 'blocking',
+  HARD_EXCLUSION_REQUIRED: 'blocking',
+  HARD_PIN_UNAVAILABLE: 'blocking',
+  RESOLUTION_RESULT_INVALID: 'blocking',
+} as const satisfies Readonly<Record<
+  LocalPreviewResolutionDiagnosticCode,
+  LocalPreviewVerdictDiagnosticV1['effect']
+>>;
+
+function compareBinaryText(left: string, right: string): number {
+  if (left < right) return -1;
+  if (left > right) return 1;
+  return 0;
+}
+
+function stableCodes(
+  codes: Iterable<LocalPreviewVerdictDiagnosticCode>,
+): readonly LocalPreviewVerdictDiagnosticCode[] {
+  return Object.freeze([...new Set(codes)].sort(compareBinaryText));
+}
+
+function noVerdict(
+  reason: LocalPreviewNoVerdictReason,
+  codes: Iterable<LocalPreviewVerdictDiagnosticCode>,
+): LocalPreviewVerdictResultV1 {
+  return deepFreezeLocalPreviewValue({
+    status: 'no-verdict',
+    verdict: null,
+    reason,
+    diagnosticCodes: stableCodes(codes),
+  }) as LocalPreviewVerdictResultV1;
+}
+
+function phaseReason(
+  phase: Exclude<LocalPreviewVerdictPhaseV1, 'complete'>,
+): LocalPreviewNoVerdictReason {
+  return phase;
+}
+
+function normalizeExtraDiagnostic(
+  input: Readonly<{
+    code: LocalPreviewCheckDiagnosticCode;
+    effect?: LocalPreviewVerdictDiagnosticV1['effect'];
+  }>,
+): LocalPreviewVerdictDiagnosticV1 {
+  const expected = checkDiagnosticEffects[input.code];
+  if (input.effect !== undefined && input.effect !== expected) {
+    throw new TypeError('Local preview verdict diagnostic effect invariant failed');
+  }
+  return Object.freeze({ code: input.code, effect: expected });
+}
+
+function actualDiagnosticForVerdict(
+  diagnostic: Readonly<{
+    code: LocalPreviewActualDiagnosticCode;
+    effect: LocalPreviewActualDiagnosticEffect;
+  }>,
+): LocalPreviewVerdictDiagnosticV1 | null {
+  return diagnostic.effect === 'no-verdict'
+    ? null
+    : Object.freeze({ code: diagnostic.code, effect: diagnostic.effect });
+}
+
+function proposedPackageSupersedesActualDiagnostics(
+  actualPackage: LocalPreviewActualPackageV1,
+  proposedPackage: LocalPreviewProposedPackageV1 | undefined,
+): boolean {
+  if (!proposedPackage) return true;
+
+  const selectedRelease = actualPackage.selectedRelease;
+  if (selectedRelease === null) {
+    return proposedPackage.version !== null
+      || proposedPackage.artifactSha256 !== null
+      || proposedPackage.availability !== 'unresolved';
+  }
+  if (
+    proposedPackage.version !== selectedRelease.version
+    || proposedPackage.artifactSha256 !== selectedRelease.artifactSha256
+    || proposedPackage.availability !== selectedRelease.availability
+  ) {
+    return true;
+  }
+
+  const actualEntries = new Map(actualPackage.entries.map((entry) => (
+    [entry.entryId, entry] as const
+  )));
+  if (actualEntries.size !== proposedPackage.entries.length) return true;
+  return proposedPackage.entries.some((entry) => {
+    const actualEntry = actualEntries.get(entry.entryId);
+    return !actualEntry
+      || actualEntry.kind !== entry.kind
+      || (
+        entry.source === 'release-default'
+        && (
+          actualEntry.enabled === null
+          || actualEntry.bindingStatus === 'unverified'
+          || actualEntry.bindingStatus === 'unverified-withdrawn'
+        )
+      );
+  });
+}
+
+/**
+ * Package findings describe the imported baseline. They stop affecting the
+ * proposed verdict once that exact target has been removed, replaced, or
+ * rebuilt from authenticated release defaults. Card/component facts remain.
+ */
+function scopedActualDiagnostics(
+  state: LocalPreviewProposalStateV1,
+): readonly LocalPreviewActualDiagnosticV1[] {
+  if (!state.actual) return Object.freeze([]);
+  const componentDiagnostics = state.actual.components.flatMap(
+    ({ diagnostics }) => diagnostics,
+  );
+  const allPackageDiagnostics = state.actual.packages.flatMap(
+    ({ diagnostics }) => diagnostics,
+  );
+  const nodeDiagnosticCodes = new Set([
+    ...componentDiagnostics,
+    ...allPackageDiagnostics,
+  ].map(({ code }) => code));
+  const globalDiagnostics = state.actual.diagnostics.filter(({ code }) => (
+    !nodeDiagnosticCodes.has(code)
+  ));
+  const proposedPackages = new Map(state.packages.map((pkg) => [pkg.id, pkg] as const));
+  const packageDiagnostics = state.actual.packages.flatMap((pkg) => (
+    proposedPackageSupersedesActualDiagnostics(pkg, proposedPackages.get(pkg.id))
+      ? []
+      : pkg.diagnostics
+  ));
+  return Object.freeze([
+    ...globalDiagnostics,
+    ...componentDiagnostics,
+    ...packageDiagnostics,
+  ]);
+}
+
+/**
+ * Produces a final verdict only after the caller confirms the exact closure and
+ * all content checks completed. Every incomplete operational state remains a
+ * distinct no-verdict result instead of being reported as invalid.
+ */
+export function evaluateLocalPreviewVerdictV1(input: Readonly<{
+  state: LocalPreviewProposalStateV1;
+  phase: LocalPreviewVerdictPhaseV1;
+  closureComplete: boolean;
+  diagnostics?: readonly Readonly<{
+    code: LocalPreviewCheckDiagnosticCode;
+    effect?: LocalPreviewVerdictDiagnosticV1['effect'];
+  }>[];
+}>): LocalPreviewVerdictResultV1 {
+  const actualDiagnostics = scopedActualDiagnostics(input.state);
+  const actualCodes = actualDiagnostics.map(({ code }) => code);
+  const resolutionCodes = input.state.resolution.diagnosticCodes;
+  const extraDiagnostics = (input.diagnostics ?? []).map(normalizeExtraDiagnostic);
+  const allCodes: LocalPreviewVerdictDiagnosticCode[] = [
+    ...actualCodes,
+    ...resolutionCodes,
+    ...extraDiagnostics.map(({ code }) => code),
+  ];
+
+  if (input.phase !== 'complete') {
+    return noVerdict(phaseReason(input.phase), allCodes);
+  }
+  if (input.state.actual === null) {
+    return noVerdict('pending-card-context', allCodes);
+  }
+  if (input.state.actual.cardContext === 'unsupported-card') {
+    return noVerdict('unsupported-card', allCodes);
+  }
+  if (actualCodes.includes('PACKAGE_RELEASE_NOT_IN_SNAPSHOT')) {
+    return noVerdict('package-release-not-in-snapshot', allCodes);
+  }
+  if (input.state.resolution.status === 'incomplete') {
+    const reason = input.state.resolution.incompleteReason;
+    return noVerdict(
+      reason === 'cancelled'
+        ? 'cancelled'
+        : reason === 'network-incomplete'
+          ? 'network-incomplete'
+          : reason === 'client-profile-limit-exceeded'
+            ? 'client-profile-limit-exceeded'
+            : 'resolution-incomplete',
+      allCodes,
+    );
+  }
+  if (!input.closureComplete) {
+    return noVerdict('closure-incomplete', allCodes);
+  }
+
+  const diagnostics: LocalPreviewVerdictDiagnosticV1[] = [
+    ...(actualDiagnostics
+      .map(actualDiagnosticForVerdict)
+      .filter((value): value is LocalPreviewVerdictDiagnosticV1 => value !== null)),
+    ...resolutionCodes.map((code): LocalPreviewVerdictDiagnosticV1 => Object.freeze({
+      code,
+      effect: resolutionDiagnosticEffects[code],
+    })),
+    ...extraDiagnostics,
+  ];
+  if (input.state.packages.some(({ availability }) => (
+    availability === 'withdrawn' || availability === 'yanked'
+  ))) {
+    diagnostics.push(Object.freeze({
+      code: 'UNAVAILABLE_PACKAGE_RELEASE',
+      effect: 'blocking',
+    }));
+  }
+  const codes = stableCodes(diagnostics.map(({ code }) => code));
+  const verdict: LocalPreviewVerdictV1 = diagnostics.some(
+    ({ effect }) => effect === 'blocking',
+  )
+    ? 'invalid'
+    : diagnostics.some(({ effect }) => effect === 'warning')
+      || input.state.actual.coverage === 'partial'
+      ? 'valid-with-warnings'
+      : 'valid';
+  return deepFreezeLocalPreviewValue({
+    status: 'verdict',
+    verdict,
+    reason: null,
+    diagnosticCodes: codes,
+  }) as LocalPreviewVerdictResultV1;
+}

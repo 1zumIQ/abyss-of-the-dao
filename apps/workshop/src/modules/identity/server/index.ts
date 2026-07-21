@@ -38,6 +38,7 @@ export {
   type WorkshopProfileMutationInput,
   type WorkshopProfilePersistence,
   type WorkshopProfileResolution,
+  type WorkshopPublisherPublicProjectionProducer,
 } from './profile-persistence';
 export {
   createWorkshopIdentityService,

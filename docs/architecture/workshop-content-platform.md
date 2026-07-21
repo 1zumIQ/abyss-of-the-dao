@@ -1,8 +1,10 @@
 # Workshop 创意工坊内容平台架构
 
-> 状态：V1 平台、创作器与本地配置预览架构已确认
+> 状态：V1 平台与本地配置预览已实施；创作器架构已确认
 >
 > 日期：2026-07-20
+>
+> 最近更新：2026-07-21
 >
 > 适用范围：Workshop、共享登录会话、DaoYuan 角色卡组件、本地配置预览、DLC/MOD 创作、版本与依赖解析、审核、Blob 资源、`.dymod` 发布物
 >
@@ -14,7 +16,7 @@
 >
 > 本地预览 ADR：[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
 
-本文记录 Workshop 第一阶段已经确认的目标架构，锁定领域、数据与安全边界，但不代表功能已经实现。后续实现必须以本文及配套专项文档为事实源；出现新的产品边界时应先补充设计决策，不得在实现中静默补全。
+本文记录 Workshop 第一阶段已经确认的架构，锁定领域、数据与安全边界；各专项的实施状态以本文末尾和对应专项文档为准。后续实现必须以本文及配套专项文档为事实源；出现新的产品边界时应先补充设计决策，不得在实现中静默补全。
 
 ## 1. 产品目标
 
@@ -539,6 +541,8 @@ current revision 的校验快照满足提交门禁
 
 V1 数据库分别保存 package withdrawal 与 PackageRelease yank。从未产生正式 release 的 package 可以由 owner 整体硬删除，即使 submission 已进入审核；这属于删除未发布 aggregate。只要 package 已产生过正式 release，就不能硬删除：管理员可以通过 package 上的 `deletedAt` 与 `deletedBy` 撤下/恢复整个 MOD/DLC，也可以通过精确 release 上的 `yankedAt` 与 `yankedBy` 撤回/恢复单一坏版本。两类操作都写入审计并生成新 RegistrySnapshot generation，不修改不可变 release 内容、版本或 artifact。
 
+未发布 aggregate 若已有 Registry 发布 reservation，硬删除必须与 Registry 单写者串行化，并且只回收 `pending | failed` 的 `release_published` request 及其 `building | failed` snapshot。`running`、`ready` 或 CAS 不明确状态返回可重试冲突；`succeeded | current | superseded` 保留为发布历史。每个 ReleaseDocument ledger 都必须先交给独立 BlobCleanup：`planned` 保存预期路径、hash、长度和空 destination，以覆盖 Blob 已写但账本尚未更新的崩溃窗口；`written | verified` 还要冻结完整 URL/ETag 物理身份。随后才能删除 reservation ledger；内容寻址的 Index 不属于 package aggregate。停止 V1 服务端配置写入不授权删除任何现存 `workshop_configurations` 数据。
+
 提交时服务端：
 
 1. 验证共享 Cookie，并以 Discord subject 解析 Workshop `profileId` 和 `publisherId`。
@@ -788,7 +792,7 @@ DLC/MOD 可以依赖或冲突 `CardComponent`。内置组件也可以声明彼�
 - 浏览器首次进入 Workshop 消费者界面时读取 signed RegistrySnapshot descriptor，以 Workshop 应用构建产物内置的 Production/Preview 公钥集合验签，再下载 descriptor 绑定的一份完整、压缩、不可变 Registry Index。运行时下载的 key registry 不能扩大浏览器信任根。
 - 目录卡片、package/release 详情、可展开的“预览”面板和配置详情共享该浏览器会话固定的 `trustDomain + generation + indexSha256`。公开 SSR 可以独立读取当时的当前 Registry，但水合后的公共文案和交互必须重新投影到浏览器固定 Index；不通过 URL、Cookie、服务端 session 或页面 Lease 与 SSR 强制共享 generation。
 - 浏览器会话不追踪 `current.json`，Workshop 内部导航不换代；完整刷新才创建新会话。公开 publisher/作者页面仍属于消费者界面；authoring、review 和 admin 工作台不加入该会话。
-- descriptor 有效期固定 7 天，由每日 Cron Job 调用同一 publisher 轻量续签；内容未变时复用 `indexSha256`。浏览器 snapshot 到期后不静默续签或换代，停止变更和求解并保留既有结果只读。
+- descriptor 有效期固定 7 天。Production Deployment 上的 Vercel Cron 每 15 分钟调用同一幂等维护入口；只有剩余有效期不超过 24 小时才轻量续签，内容未变时复用 `indexSha256`。Production 请求同时 relay 稳定 Preview，Preview Deployment 不单独承担 Cron。浏览器 snapshot 到期后不静默续签或换代，停止变更和求解并保留既有结果只读。
 - 每个 trust domain 的专用公共 Cache Storage 最多保存一个已验证 descriptor+Index last-known-good，并在每次会话重新验证；它不保存 LocalSnapshot、actual/proposed、正文、内容 hash 或其它用户派生状态。ReleaseDocument 只使用普通 HTTP cache。
 - Index 包含全部受支持 CardManifest、每个公开 package/release 的求解事实和 ReleaseDocument/artifact 身份，不包含 PackageRelease entries/default/order/正文。版本求解得到精确 closure 后才按 hash 加载完整 ReleaseDocument。
 - Workshop 消费者 client layout 只拥有一个按需启动的 Worker，在共享会话中运行本地 resolver 与两阶段内容检查；服务端不接收本地开关、匹配状态或临时方案，也不提供运行时求解 API 或 Neon fallback。
@@ -802,7 +806,7 @@ DLC/MOD 可以依赖或冲突 `CardComponent`。内置组件也可以声明彼�
 - 无公共版本、缺失前置、命中冲突或没有完整版本组合时返回可解释失败；版本确定后才由最终图检查依赖循环、core 可达性和加载顺序。
 - `semver` 负责范围解析、满足判断和候选版本比较。
 - `@dagrejs/graphlib` 负责最终已选版本图、完整循环诊断和拓扑排序；V1 不使用 `dependency-graph`。
-- 跨候选版本求解优先采用成熟维护、browser Worker 兼容的 PubGrub/约束求解依赖；Workshop 只维护薄领域 adapter。不得手写新的通用 SAT/CDCL/PubGrub 内核；若审计不到符合要求的包，回到 ADR 检查点。
+- 跨候选版本求解使用 Accepted Route A：固定 Rust `1.92.0`、`pubgrub 0.4.0` 与 `wasm-bindgen 0.2.126` 的 browser WASM kernel；Workshop 只维护 strict Zod/`semver` 离散候选 adapter、稳定偏好和领域原因映射，不手写通用 SAT/CDCL/PubGrub 内核。生成物提交到 `apps/workshop/generated/resolver`，普通 Next/Vercel build 不安装 Rust。
 - Resolver 的可信候选只来自已验证 Index；默认值、顺序和正文只来自已验证 ReleaseDocument。Index/ReleaseDocument 的发布和浏览器读取都执行固定结构/字节 profile，超过上限失败关闭，不能截断。
 - 图节点只包含已经选定精确版本的 PackageRelease 和当前有效 CardComponent；版本求解完成前的候选不得混入最终加载图。
 - 依赖边决定的先后关系永远优先。当前同时可加载的无依赖节点按 `CardComponent -> DLC -> MOD -> 完整节点 ID 升序` 稳定排序。
@@ -886,11 +890,15 @@ V1 的官方组件清单固定为 `daoyuan.core`、两个基础兜底组件、�
 
 公开 RegistrySnapshot 是 Git CardManifest 与 Neon 正式 PackageRelease 的确定性派生投影，不成为第三套事实源：
 
+RegistrySnapshot descriptor、Registry Index 与 ReleaseDocument 的精确 V1 wire 统一见 [`workshop-registry-wire-v1.md`](./workshop-registry-wire-v1.md)；本节只维护平台所有权与生命周期语义，不复制字段定义。
+
 - 正式目录 mutation 由单写者/CAS 生成新的单调 generation，先写入并验证 Index、ReleaseDocument 与 artifact，最后原子切换 signed `current.json`；失败继续公开上一代。
 - Index 是单一、压缩、完整的求解与目录摘要，使用 hash-addressed immutable URL；CardManifest 保留完整本地匹配事实，PackageRelease 只投影求解/轻量展示与内容 locator。
 - 每个精确 PackageRelease 的 entries、默认、顺序和非二进制正文进入一个独立 ReleaseDocument；`.dymod` 和图片仍独立按需读取。
 - public 列表、搜索、作者页、版本历史、详情首屏与浏览器 resolver 读取同一套物化 Index schema 和发布事实。公开 SSR 可按请求读取当时的当前 generation；浏览器消费者会话则在目录、package/release 详情、预览和配置详情之间统一固定另一代。服务端不根据用户状态动态裁剪目录，也不在请求时从 Neon 组装第二套公开投影；浏览器会话不通过 Lease、URL、Cookie 或 session 与 SSR 强制共用 generation。
 - descriptor、Index 和 ReleaseDocument 都使用独立 strict 版本化 schema、确定性编码、hash/signature 链与固定资源预算；未知未来版本失败关闭。
+
+Registry 发布只有一条领域路径：ReleasePublication Workflow 直接提交正式 release mutation，其它 metadata mutation 进入持久化队列，CardManifest 变化、首次初始化和 descriptor 续签由同一 maintenance service 决策；最终都复用串行 publisher 和原子 `current.json` 切换。`pnpm publish:registry:preview` 与 `pnpm publish:registry:prod` 只是这个入口的显式运维客户端，不是另一套构建器，也不保证每次调用都产生新 generation。`development` 与 Preview 共用 Neon/Blob，因此没有独立 dev 命令；Production 命令由服务端同时维护 Production 和稳定 Preview。缺失 `current.json` 是未初始化状态，合法空目录也必须发布 signed RegistrySnapshot。
 
 ### 12.2 Neon PostgreSQL
 
@@ -1139,4 +1147,4 @@ RegistrySnapshot descriptor、Registry Index 与 ReleaseDocument 是三个独立
 
 ## 17. 确认状态
 
-平台领域、`.dymod`、CardComponent、MOD/DLC 创作器与本地配置预览架构均已确认，没有当前文档检查点前的产品边界阻塞项。创作器的详细事实源是 [`workshop-authoring-editor.md`](./workshop-authoring-editor.md)，本地快照、RegistrySnapshot/Index/ReleaseDocument、Worker、本地求解和统一差异视图的详细事实源是 [`workshop-local-configuration-preview.md`](./workshop-local-configuration-preview.md)。精确签名、缓存、availability 与资源预算已经在该规格锁定；实现仍须先完成成熟 browser-compatible 求解库审计。文档确认不表示功能已经实现，也不授权部署、发布或删除旧配置数据。
+平台领域、`.dymod`、CardComponent、MOD/DLC 创作器与本地配置预览架构均已确认。创作器的详细事实源是 [`workshop-authoring-editor.md`](./workshop-authoring-editor.md)，本地快照、RegistrySnapshot/Index/ReleaseDocument、Worker、本地求解和统一差异视图的详细事实源是 [`workshop-local-configuration-preview.md`](./workshop-local-configuration-preview.md)。浏览器本地快照、物化 Registry、ReleaseDocument、统一预览、旧配置运行时退出、发布治理，以及 Accepted Route A 的候选版本搜索、两阶段 hydration、原子提交、repair 与整次撤销均已实施；本地配置预览当前没有剩余 V1 产品边界阻塞项。`resolution-incomplete` 只保留为取消、超时、资源耗尽、网络或验证失败时的无结论运行状态，不再表示后端尚未实现。文档与代码进度仍不授权部署、发布或删除旧配置数据。

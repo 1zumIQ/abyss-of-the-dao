@@ -1,14 +1,11 @@
 import 'server-only';
 
-import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { getRun } from 'workflow/api';
 
 import {
-  assertDymodSigningKeysAreIndependent,
   readWorkshopDymodSigningConfiguration,
 } from '@/modules/dymod/server';
 import {
-  readWorkshopIdentityKeyConfig,
   type WorkshopDatabaseTransaction,
 } from '@/modules/identity/server';
 import {
@@ -46,6 +43,7 @@ import {
 import {
   resolveWorkshopPublicationRuntimeConfiguration,
 } from './runtime-config';
+import { assertWorkshopPublicationSigningKeyIsolation } from './runtime-key-isolation';
 
 export type WorkshopPublicationPlanSelection = Readonly<{
   environment: PublicationEnvironment;
@@ -66,13 +64,6 @@ export type WorkshopPublicationRuntime = Readonly<{
   planSelection: WorkshopPublicationPlanSelection;
 }>;
 
-function secretBytes(key: { secretKey: { export(): string | Buffer } }): Uint8Array {
-  const exported = key.secretKey.export();
-  return typeof exported === 'string'
-    ? Buffer.from(exported, 'utf8')
-    : new Uint8Array(exported);
-}
-
 export function createWorkshopPublicationRuntime(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): WorkshopPublicationRuntime {
@@ -80,8 +71,6 @@ export function createWorkshopPublicationRuntime(
   const database = resolveWorkshopRuntimeDatabaseConfig(environment);
   const blob = resolveWorkshopRuntimeBlobConfig(environment);
   const signing = readWorkshopDymodSigningConfiguration(environment);
-  const auth = readAuthSessionRuntimeConfig(environment);
-  const identity = readWorkshopIdentityKeyConfig(environment);
 
   if (
     database.environment !== publication.environment
@@ -92,14 +81,7 @@ export function createWorkshopPublicationRuntime(
     throw new Error('Workshop publication runtime environment isolation is invalid');
   }
 
-  assertDymodSigningKeysAreIndependent(signing.signingKeys, {
-    authSession: auth.sessionSecret,
-    discordSubjectLookup: [
-      secretBytes(identity.discordSubjectLookup.active),
-      ...identity.discordSubjectLookup.retained.map(secretBytes),
-    ],
-    publisher: secretBytes(identity.publisher),
-  });
+  assertWorkshopPublicationSigningKeyIsolation(signing.signingKeys, environment);
 
   const services = createWorkshopPublicationService<WorkshopDatabaseTransaction>({
     persistence: createDrizzleWorkshopPublicationPersistence(),

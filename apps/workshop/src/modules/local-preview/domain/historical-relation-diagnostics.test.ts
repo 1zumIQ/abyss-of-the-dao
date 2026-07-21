@@ -1,0 +1,306 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  analyzeLocalPreviewHistoricalRelationsV1,
+  type LocalPreviewHistoricalRelationAnalysisV1,
+} from './historical-relation-diagnostics';
+import {
+  deepFreezeLocalPreviewValue,
+  type LocalPreviewActualStateV1,
+} from './actual-state';
+import type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
+import type { LocalPreviewProposalStateV1 } from './proposal';
+
+const CORE_ID = 'daoyuan.core';
+const MISSING_ID = 'dlc:daoyuan.missing';
+const RANGE_SOURCE_ID = 'dlc:daoyuan.range_source';
+const RANGE_TARGET_ID = 'dlc:daoyuan.range_target';
+const CONFLICT_SOURCE_ID = 'dlc:daoyuan.conflict_source';
+const CONFLICT_TARGET_ID = 'dlc:daoyuan.conflict_target';
+const CYCLE_A_ID = 'dlc:daoyuan.cycle_a';
+const CYCLE_B_ID = 'dlc:daoyuan.cycle_b';
+
+type PackageFixture = Readonly<{
+  id: string;
+  version?: string;
+  enabled?: boolean | null;
+  availability?: 'available' | 'yanked' | 'withdrawn' | 'artifact-mismatch';
+  dependencies?: Readonly<Record<string, string>>;
+  conflicts?: Readonly<Record<string, string>>;
+}>;
+
+function actualPackage(pkg: PackageFixture) {
+  const version = pkg.version ?? '1.0.0';
+  return {
+    kind: 'package' as const,
+    id: pkg.id,
+    packageType: 'dlc' as const,
+    selectedRelease: {
+      version,
+      artifactSha256: 'a'.repeat(64),
+      availability: pkg.availability ?? 'available',
+    },
+    observedReleases: [{
+      version,
+      artifactSha256: 'a'.repeat(64),
+      availability: pkg.availability ?? 'available',
+    }],
+    enabled: pkg.enabled === undefined ? true : pkg.enabled,
+    entries: [],
+    diagnostics: [],
+  };
+}
+
+function proposedPackage(pkg: PackageFixture) {
+  return {
+    kind: 'package' as const,
+    id: pkg.id,
+    packageType: 'dlc' as const,
+    version: pkg.version ?? '1.0.0',
+    artifactSha256: 'a'.repeat(64),
+    availability: pkg.availability ?? 'available',
+    enabled: pkg.enabled === undefined ? true : pkg.enabled,
+    entries: [],
+    provenance: 'actual' as const,
+  };
+}
+
+function proposalState(
+  packages: readonly PackageFixture[],
+  cardContext: LocalPreviewActualStateV1['cardContext'] = 'exact',
+): LocalPreviewProposalStateV1 {
+  const components = cardContext === 'exact' ? [{
+    kind: 'component' as const,
+    id: CORE_ID,
+    version: '5.2.0',
+    required: true,
+    enabled: true,
+    entries: [],
+    diagnostics: [],
+  }] : [];
+  const actual: LocalPreviewActualStateV1 = {
+    coverage: 'partial',
+    cardContext,
+    coreVersion: cardContext === 'exact' ? '5.2.0' : null,
+    cardManifestHash: cardContext === 'exact' ? `sha256:${'f'.repeat(64)}` : null,
+    closureStatus: 'complete',
+    components,
+    packages: packages.map(actualPackage),
+    diagnostics: cardContext === 'exact' ? [] : [{
+      code: 'CARD_MANIFEST_NAME_MISMATCH',
+      effect: 'no-verdict',
+    }],
+  };
+  return deepFreezeLocalPreviewValue({
+    actual,
+    components: components.map((component) => ({
+      kind: component.kind,
+      id: component.id,
+      version: component.version,
+      required: component.required,
+      enabled: component.enabled,
+      entries: [],
+    })),
+    packages: packages.map(proposedPackage),
+    hardPins: [],
+    hardExclusions: [],
+    resolution: {
+      status: 'unchecked',
+      diagnosticCodes: [],
+      incompleteReason: null,
+    },
+    sessionRevision: 0,
+    usedActionIds: [],
+    undoStack: [],
+  }) as LocalPreviewProposalStateV1;
+}
+
+function registryIndex(packages: readonly PackageFixture[]): VerifiedPinnedRegistryIndexV1 {
+  const wire = deepFreezeLocalPreviewValue({
+    schemaVersion: 1,
+    cardManifests: [{
+      coreVersion: '5.2.0',
+      components: [{
+        id: CORE_ID,
+        displayName: '道源核心',
+        dependencies: {},
+        conflicts: {},
+      }],
+    }],
+    packages: packages.map((pkg) => ({
+      packageId: pkg.id,
+      availability: 'available',
+      releases: [{
+        version: pkg.version ?? '1.0.0',
+        displayName: pkg.id,
+        dependencies: pkg.dependencies ?? { [CORE_ID]: '^5.2.0' },
+        conflicts: pkg.conflicts ?? {},
+      }],
+    })),
+  });
+  return deepFreezeLocalPreviewValue({
+    identity: {
+      bytes: new Uint8Array([0x7b]),
+      byteLength: 1,
+      sha256: '1'.repeat(64),
+      canonicalJson: '{}',
+    },
+    wire,
+  }) as unknown as VerifiedPinnedRegistryIndexV1;
+}
+
+function analyze(packages: readonly PackageFixture[]): LocalPreviewHistoricalRelationAnalysisV1 {
+  return analyzeLocalPreviewHistoricalRelationsV1({
+    state: proposalState(packages),
+    registryIndex: registryIndex(packages),
+  });
+}
+
+describe('local preview historical relation diagnostics', () => {
+  it('proves exact missing, range, conflict, and cycle diagnostics without searching', () => {
+    const packages: readonly PackageFixture[] = [{
+      id: 'dlc:daoyuan.missing_source',
+      dependencies: { [CORE_ID]: '^5.2.0', [MISSING_ID]: '^1.0.0' },
+    }, {
+      id: RANGE_SOURCE_ID,
+      dependencies: { [RANGE_TARGET_ID]: '^2.0.0' },
+    }, {
+      id: RANGE_TARGET_ID,
+    }, {
+      id: CONFLICT_SOURCE_ID,
+      conflicts: { [CONFLICT_TARGET_ID]: '^1.0.0' },
+    }, {
+      id: CONFLICT_TARGET_ID,
+    }, {
+      id: CYCLE_A_ID,
+      dependencies: { [CYCLE_B_ID]: '^1.0.0' },
+    }, {
+      id: CYCLE_B_ID,
+      dependencies: { [CYCLE_A_ID]: '^1.0.0' },
+    }];
+    const result = analyze(packages);
+
+    expect(result.actual.diagnosticCodes).toEqual([
+      'DECLARED_CONFLICT',
+      'DEPENDENCY_CYCLE',
+      'DEPENDENCY_MISSING',
+      'DEPENDENCY_RANGE_UNSATISFIED',
+    ]);
+    expect(result.proposed).toEqual(result.actual);
+    expect(result.proposed.relations).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        target: expect.objectContaining({ id: MISSING_ID, version: null }),
+        satisfaction: 'missing',
+        diagnosticCode: 'DEPENDENCY_MISSING',
+      }),
+      expect.objectContaining({
+        declaredBy: expect.objectContaining({ id: RANGE_SOURCE_ID }),
+        target: expect.objectContaining({ id: RANGE_TARGET_ID, version: '1.0.0' }),
+        satisfaction: 'range-unsatisfied',
+        diagnosticCode: 'DEPENDENCY_RANGE_UNSATISFIED',
+      }),
+      expect.objectContaining({
+        declaredBy: expect.objectContaining({ id: CONFLICT_SOURCE_ID }),
+        target: expect.objectContaining({ id: CONFLICT_TARGET_ID }),
+        satisfaction: 'conflicting',
+        diagnosticCode: 'DECLARED_CONFLICT',
+      }),
+    ]));
+    expect(result.proposed.cycles).toEqual([{
+      nodeIds: [CYCLE_A_ID, CYCLE_B_ID],
+      relations: [
+        expect.objectContaining({
+          declaredBy: expect.objectContaining({ id: CYCLE_A_ID }),
+          target: expect.objectContaining({ id: CYCLE_B_ID }),
+        }),
+        expect.objectContaining({
+          declaredBy: expect.objectContaining({ id: CYCLE_B_ID }),
+          target: expect.objectContaining({ id: CYCLE_A_ID }),
+        }),
+      ],
+    }]);
+    expect(Object.isFrozen(result.proposed.cycles[0]?.relations)).toBe(true);
+  });
+
+  it('is independent of selected-node and relation insertion order', () => {
+    const canonical: readonly PackageFixture[] = [{
+      id: CYCLE_A_ID,
+      dependencies: { [CORE_ID]: '^5.2.0', [CYCLE_B_ID]: '^1.0.0' },
+    }, {
+      id: CYCLE_B_ID,
+      dependencies: { [CYCLE_A_ID]: '^1.0.0', [CORE_ID]: '^5.2.0' },
+    }];
+    const permuted: readonly PackageFixture[] = [{
+      ...canonical[1],
+      dependencies: { [CORE_ID]: '^5.2.0', [CYCLE_A_ID]: '^1.0.0' },
+    }, {
+      ...canonical[0],
+      dependencies: { [CYCLE_B_ID]: '^1.0.0', [CORE_ID]: '^5.2.0' },
+    }];
+
+    expect(analyze(permuted)).toEqual(analyze(canonical));
+  });
+
+  it('keeps core edges unverified on unsupported cards while proving package facts', () => {
+    const packageDependencyId = 'dlc:daoyuan.package_dependency';
+    const missingPackageId = 'dlc:daoyuan.package_missing';
+    const conflictTargetId = 'dlc:daoyuan.package_conflict';
+    const packages: readonly PackageFixture[] = [{
+      id: packageDependencyId,
+      dependencies: {
+        [CORE_ID]: '^5.2.0',
+        [missingPackageId]: '^1.0.0',
+      },
+      conflicts: { [conflictTargetId]: '^1.0.0' },
+    }, {
+      id: conflictTargetId,
+    }];
+    const result = analyzeLocalPreviewHistoricalRelationsV1({
+      state: proposalState(packages, 'unsupported-card'),
+      registryIndex: registryIndex(packages),
+    });
+    const coreRelation = result.proposed.relations.find(
+      ({ target }) => target.id === CORE_ID,
+    );
+
+    expect(coreRelation).toMatchObject({
+      verification: 'core-unverified',
+      satisfaction: 'unverified',
+      diagnosticCode: null,
+    });
+    expect(result.proposed.diagnosticCodes).toEqual([
+      'DECLARED_CONFLICT',
+      'DEPENDENCY_MISSING',
+    ]);
+  });
+
+  it('does not diagnose inactive or version-unverified relations', () => {
+    const disabledTargetId = 'dlc:daoyuan.disabled_target';
+    const unknownTargetId = 'dlc:daoyuan.unknown_target';
+    const untrustedTargetId = 'dlc:daoyuan.untrusted_target';
+    const packages: readonly PackageFixture[] = [{
+      id: 'dlc:daoyuan.disabled_source',
+      enabled: false,
+      dependencies: { [MISSING_ID]: '^1.0.0' },
+      conflicts: { [disabledTargetId]: '^1.0.0' },
+    }, {
+      id: disabledTargetId,
+      enabled: false,
+    }, {
+      id: unknownTargetId,
+      enabled: null,
+      dependencies: { [MISSING_ID]: '^1.0.0' },
+    }, {
+      id: 'dlc:daoyuan.untrusted_source',
+      dependencies: { [untrustedTargetId]: '^1.0.0' },
+    }, {
+      id: untrustedTargetId,
+      availability: 'artifact-mismatch',
+    }];
+    const result = analyze(packages);
+
+    expect(result.proposed.diagnosticCodes).toEqual([]);
+    expect(result.proposed.relations.map(({ satisfaction }) => satisfaction))
+      .toEqual(expect.arrayContaining(['inactive', 'unverified']));
+  });
+});

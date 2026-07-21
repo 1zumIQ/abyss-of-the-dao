@@ -4,6 +4,7 @@ import {
   workshopActorSchema,
   WorkshopIdentityError,
   workshopProfileIdSchema,
+  workshopPublisherPublicProjectionSchema,
   type WorkshopActor,
 } from '@/modules/identity/domain';
 import {
@@ -14,11 +15,12 @@ import {
 import {
   findPostgresError,
   withWorkshopDb,
-  type WorkshopDatabase,
   type WorkshopDatabaseExecutor,
+  type WorkshopDatabaseTransaction,
 } from '@/platform/database/server';
 import {
   authIdentitySnapshotSchema,
+  deriveDiscordPublicDisplayName,
   type AuthIdentitySnapshot,
 } from '@daoyuan/auth/contracts';
 import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm';
@@ -35,11 +37,10 @@ import type {
   WorkshopProfilePersistence,
   WorkshopProfileResolution,
   WorkshopMutationDecision,
+  WorkshopPublisherPublicProjectionProducer,
 } from './profile-persistence';
 
-export type WorkshopDatabaseTransaction = Parameters<
-  Parameters<WorkshopDatabase['transaction']>[0]
->[0];
+export type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 
 type ActorProfileRow = Readonly<{
   profileId: string;
@@ -49,6 +50,10 @@ type ActorProfileRow = Readonly<{
 
 type ProfileRow = ActorProfileRow & Readonly<{
   discordSubjectKey: string;
+  identitySnapshotObservedAt: Date;
+  publicDisplayName: string;
+  publicProjectionRevision: number;
+  publicProjectionChangedAt: Date;
   updatedAt: Date;
   lastSeenAt: Date;
 }>;
@@ -91,7 +96,9 @@ function validateLookup(lookup: WorkshopProfileLookup): Readonly<{
   candidates: readonly DerivedDiscordSubjectKeyCandidate[];
   activeDiscordSubjectKey: string;
   identitySnapshot: AuthIdentitySnapshot;
-  observedAt: Date;
+  publicDisplayName: string;
+  identitySnapshotObservedAt: Date;
+  requestObservedAt: Date;
 }> {
   const candidates = lookup.candidates.map((candidate) => Object.freeze({
     keyVersion: candidate.keyVersion,
@@ -110,17 +117,25 @@ function validateLookup(lookup: WorkshopProfileLookup): Readonly<{
       'Workshop identity lookup keys are inconsistent',
     );
   }
-  if (!(lookup.observedAt instanceof Date) || Number.isNaN(lookup.observedAt.getTime())) {
+  if (
+    !(lookup.identitySnapshotObservedAt instanceof Date)
+    || Number.isNaN(lookup.identitySnapshotObservedAt.getTime())
+    || !(lookup.requestObservedAt instanceof Date)
+    || Number.isNaN(lookup.requestObservedAt.getTime())
+  ) {
     throw new WorkshopIdentityError(
       'IDENTITY_CONFLICT',
       'Workshop identity observation time is invalid',
     );
   }
+  const identitySnapshot = authIdentitySnapshotSchema.parse(lookup.identitySnapshot);
   return Object.freeze({
     candidates: Object.freeze(candidates),
     activeDiscordSubjectKey: activeCandidates[0]!.discordSubjectKey,
-    identitySnapshot: authIdentitySnapshotSchema.parse(lookup.identitySnapshot),
-    observedAt: new Date(lookup.observedAt),
+    identitySnapshot,
+    publicDisplayName: deriveDiscordPublicDisplayName(identitySnapshot),
+    identitySnapshotObservedAt: new Date(lookup.identitySnapshotObservedAt),
+    requestObservedAt: new Date(lookup.requestObservedAt),
   });
 }
 
@@ -154,6 +169,10 @@ async function findMatchingProfiles(
       discordSubjectKey: workshopPublisherProfiles.discordSubjectKey,
       publisherId: workshopPublisherProfiles.publisherId,
       status: workshopPublisherProfiles.status,
+      identitySnapshotObservedAt: workshopPublisherProfiles.identitySnapshotObservedAt,
+      publicDisplayName: workshopPublisherProfiles.publicDisplayName,
+      publicProjectionRevision: workshopPublisherProfiles.publicProjectionRevision,
+      publicProjectionChangedAt: workshopPublisherProfiles.publicProjectionChangedAt,
       updatedAt: workshopPublisherProfiles.updatedAt,
       lastSeenAt: workshopPublisherProfiles.lastSeenAt,
     })
@@ -190,6 +209,9 @@ async function readCurrentActor(
 async function resolveExistingProfile(
   transaction: WorkshopDatabaseTransaction,
   lookup: ReturnType<typeof validateLookup>,
+  publicProjectionProducer?: WorkshopPublisherPublicProjectionProducer<
+    WorkshopDatabaseTransaction
+  >,
 ): Promise<WorkshopProfileResolution | null> {
   const matches = await findMatchingProfiles(transaction, lookup.candidates);
   if (matches.length > 1) {
@@ -202,14 +224,42 @@ async function resolveExistingProfile(
   if (!profile) return null;
 
   const lookupKeyRotated = profile.discordSubjectKey !== lookup.activeDiscordSubjectKey;
-  const refreshSnapshot = lookup.observedAt.getTime() >= profile.lastSeenAt.getTime();
+  const refreshSnapshot = (
+    lookup.identitySnapshotObservedAt.getTime()
+    > profile.identitySnapshotObservedAt.getTime()
+  );
+  const publicProjection = workshopPublisherPublicProjectionSchema.parse({
+    publicDisplayName: profile.publicDisplayName,
+    publicProjectionRevision: profile.publicProjectionRevision,
+    publicProjectionChangedAt: profile.publicProjectionChangedAt,
+  });
+  const refreshPublicProjection = (
+    refreshSnapshot
+    && lookup.publicDisplayName !== publicProjection.publicDisplayName
+  );
+  if (
+    refreshPublicProjection
+    && publicProjection.publicProjectionRevision === Number.MAX_SAFE_INTEGER
+  ) {
+    throw new WorkshopIdentityError(
+      'IDENTITY_CONFLICT',
+      'Workshop publisher public projection revision is exhausted',
+    );
+  }
+  const publicProjectionChangedAt = refreshPublicProjection
+    ? new Date(Math.max(
+        publicProjection.publicProjectionChangedAt.getTime() + 1,
+        lookup.requestObservedAt.getTime(),
+      ))
+    : publicProjection.publicProjectionChangedAt;
   const lastSeenAt = new Date(Math.max(
     profile.lastSeenAt.getTime(),
-    lookup.observedAt.getTime(),
+    lookup.requestObservedAt.getTime(),
   ));
   const updatedAt = new Date(Math.max(
     profile.updatedAt.getTime(),
-    lookup.observedAt.getTime(),
+    lookup.requestObservedAt.getTime(),
+    publicProjectionChangedAt.getTime(),
   ));
   const [updated] = await transaction
     .update(workshopPublisherProfiles)
@@ -219,6 +269,12 @@ async function resolveExistingProfile(
         lastKnownUsername: lookup.identitySnapshot.username,
         lastKnownDisplayName: lookup.identitySnapshot.displayName,
         lastKnownAvatarHash: lookup.identitySnapshot.avatarHash,
+        identitySnapshotObservedAt: lookup.identitySnapshotObservedAt,
+      } : {}),
+      ...(refreshPublicProjection ? {
+        publicDisplayName: lookup.publicDisplayName,
+        publicProjectionRevision: publicProjection.publicProjectionRevision + 1,
+        publicProjectionChangedAt,
       } : {}),
       updatedAt,
       lastSeenAt,
@@ -234,6 +290,12 @@ async function resolveExistingProfile(
     throw new WorkshopIdentityError(
       'IDENTITY_CONFLICT',
       'Workshop profile disappeared during identity resolution',
+    );
+  }
+  if (refreshPublicProjection && publicProjectionProducer !== undefined) {
+    await publicProjectionProducer.prepareCurrentPublisherProfile(
+      transaction,
+      updated.publisherId,
     );
   }
 
@@ -299,13 +361,20 @@ async function throwCreationCollision(
 
 export function createDrizzleProfilePersistence(
   execute: WorkshopDatabaseExecutor = withWorkshopDb,
+  publicProjectionProducer?: WorkshopPublisherPublicProjectionProducer<
+    WorkshopDatabaseTransaction
+  >,
 ): WorkshopProfilePersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
     async findProfile(rawLookup) {
       const lookup = validateLookup(rawLookup);
       try {
         return await execute((database) => database.transaction(
-          (transaction) => resolveExistingProfile(transaction, lookup),
+          (transaction) => resolveExistingProfile(
+            transaction,
+            lookup,
+            publicProjectionProducer,
+          ),
         ));
       } catch (error) {
         return rethrowProfilePersistenceError(error);
@@ -319,7 +388,11 @@ export function createDrizzleProfilePersistence(
       const lookup = validateLookup(rawLookup);
       try {
         return await execute((database) => database.transaction(async (transaction) => {
-          const resolution = await resolveExistingProfile(transaction, lookup);
+          const resolution = await resolveExistingProfile(
+            transaction,
+            lookup,
+            publicProjectionProducer,
+          );
           if (!resolution) return null;
           const result = await callback(resolution.actor, transaction);
           return Object.freeze({
@@ -337,7 +410,11 @@ export function createDrizzleProfilePersistence(
       const creation = validateCreation(rawInput);
       try {
         return await execute((database) => database.transaction(async (transaction) => {
-          let resolution = await resolveExistingProfile(transaction, lookup);
+          let resolution = await resolveExistingProfile(
+            transaction,
+            lookup,
+            publicProjectionProducer,
+          );
 
           if (!resolution) {
             const [created] = await transaction
@@ -349,9 +426,13 @@ export function createDrizzleProfilePersistence(
                 lastKnownUsername: lookup.identitySnapshot.username,
                 lastKnownDisplayName: lookup.identitySnapshot.displayName,
                 lastKnownAvatarHash: lookup.identitySnapshot.avatarHash,
-                createdAt: lookup.observedAt,
-                updatedAt: lookup.observedAt,
-                lastSeenAt: lookup.observedAt,
+                publicDisplayName: lookup.publicDisplayName,
+                publicProjectionRevision: 0,
+                publicProjectionChangedAt: lookup.requestObservedAt,
+                identitySnapshotObservedAt: lookup.identitySnapshotObservedAt,
+                createdAt: lookup.requestObservedAt,
+                updatedAt: lookup.requestObservedAt,
+                lastSeenAt: lookup.requestObservedAt,
               })
               .onConflictDoNothing()
               .returning({
@@ -364,7 +445,7 @@ export function createDrizzleProfilePersistence(
             if (created) {
               await transaction.insert(workshopProfileUsage).values({
                 profileId: created.profileId,
-                updatedAt: lookup.observedAt,
+                updatedAt: lookup.requestObservedAt,
               });
               resolution = Object.freeze({
                 actor: await readCurrentActor(transaction, created),
@@ -372,7 +453,11 @@ export function createDrizzleProfilePersistence(
                 lookupKeyRotated: false,
               });
             } else {
-              resolution = await resolveExistingProfile(transaction, lookup);
+              resolution = await resolveExistingProfile(
+                transaction,
+                lookup,
+                publicProjectionProducer,
+              );
               if (!resolution) {
                 return throwCreationCollision(transaction, creation);
               }

@@ -13,8 +13,12 @@ import {
   publicationWorkflowAssetStepOutputCodec,
   publicationWorkflowClaimedStepInputCodec,
   publicationWorkflowFailureRecordStepResultCodec,
-  publicationWorkflowFinalizeStepOutputCodec,
+  publicationWorkflowFailureStepInputCodec,
   publicationWorkflowPlanStepOutputCodec,
+  publicationWorkflowPrepareRegistryStepOutputCodec,
+  publicationWorkflowPublishRegistryStepInputCodec,
+  publicationWorkflowPublishRegistryStepOutputCodec,
+  type WorkshopRegistryPublicationWorkflowStepService,
   type WorkshopPublicationWorkflowStepService,
 } from '@/modules/publication/domain';
 
@@ -24,9 +28,11 @@ const input = Object.freeze({
 });
 const generation = 7;
 const artifactSha256 = 'a'.repeat(64);
+const registryRequestId = '019b1022-8a8e-7a86-96e8-3d458ac37104';
 
 const {
   mockStepService,
+  mockRegistryStepService,
   safeFailure,
   workflowRunId,
 } = vi.hoisted(() => ({
@@ -46,6 +52,12 @@ const {
     classifyFailure: vi.fn(),
     recordExecutionFailure: vi.fn(),
   } as Mocked<WorkshopPublicationWorkflowStepService>,
+  mockRegistryStepService: {
+    prepareRegistryPublication: vi.fn(),
+    publishRegistrySnapshot: vi.fn(),
+    classifyFailure: vi.fn(),
+    recordExecutionFailure: vi.fn(),
+  } as Mocked<WorkshopRegistryPublicationWorkflowStepService>,
 }));
 
 vi.mock('workflow', () => ({
@@ -63,6 +75,7 @@ vi.mock('@/modules/publication/server', () => ({
 
 vi.mock('@/modules/publication/workflow/step-service', () => ({
   getWorkshopPublicationWorkflowStepService: () => mockStepService,
+  getWorkshopRegistryPublicationWorkflowStepService: () => mockRegistryStepService,
 }));
 
 let steps: typeof import('./steps');
@@ -73,6 +86,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   for (const method of Object.values(mockStepService)) method.mockReset();
+  for (const method of Object.values(mockRegistryStepService)) method.mockReset();
   mockStepService.planObjects.mockResolvedValue({ assetObjectCount: 2 });
   mockStepService.publishAssets.mockResolvedValue({ verifiedCount: 2 });
   mockStepService.buildAndPublishArtifact.mockResolvedValue({
@@ -82,6 +96,17 @@ beforeEach(() => {
   mockStepService.finalizePublication.mockResolvedValue({
     releaseId: '019b1022-8a8e-7a86-96e8-3d458ac37103',
     changed: true,
+  });
+  mockRegistryStepService.prepareRegistryPublication.mockResolvedValue({
+    registryRequestId,
+  });
+  mockRegistryStepService.publishRegistrySnapshot.mockResolvedValue({
+    releaseId: '019b1022-8a8e-7a86-96e8-3d458ac37103',
+    changed: true,
+    recovery: 'committed',
+  });
+  mockRegistryStepService.recordExecutionFailure.mockResolvedValue({
+    status: 'recorded',
   });
   mockStepService.recordExecutionFailure.mockResolvedValue(undefined);
 });
@@ -124,21 +149,6 @@ describe('publication Workflow durable step boundaries', () => {
         value: { artifactSha256, byteLength: 512 },
       }),
     },
-    {
-      name: 'finalize',
-      run: () => steps.finalizePublicationStep.apply(
-        undefined,
-        [input, generation],
-      ),
-      service: () => mockStepService.finalizePublication,
-      expected: publicationWorkflowFinalizeStepOutputCodec.encode({
-        status: 'completed' as const,
-        value: {
-          releaseId: '019b1022-8a8e-7a86-96e8-3d458ac37103',
-          changed: true,
-        },
-      }),
-    },
   ])(
     'replays V0 apply-style arguments for the $name step and writes V1',
     async ({ run, service, expected }) => {
@@ -153,7 +163,57 @@ describe('publication Workflow durable step boundaries', () => {
     },
   );
 
-  it('replays the V0 three-argument failure step and writes a V1 ack', async () => {
+  it('prepares Registry publication from a V0 claimed input and freezes its fence', async () => {
+    const result = await steps.prepareRegistryPublicationStep.apply(
+      undefined,
+      [input, generation],
+    );
+    const executionFence = { ...input, generation, workflowRunId };
+
+    expect(mockRegistryStepService.prepareRegistryPublication).toHaveBeenCalledWith({
+      fence: executionFence,
+    });
+    expect(result).toEqual(
+      publicationWorkflowPrepareRegistryStepOutputCodec.encode({
+        status: 'completed',
+        value: { fence: executionFence, registryRequestId },
+      }),
+    );
+  });
+
+  it('publishes only the exact prepared fence and Registry request', async () => {
+    const inputEnvelope = publicationWorkflowPublishRegistryStepInputCodec.encode({
+      fence: { ...input, generation, workflowRunId },
+      registryRequestId,
+    });
+    const result = await steps.publishRegistrySnapshotStep(inputEnvelope);
+
+    expect(mockRegistryStepService.publishRegistrySnapshot).toHaveBeenCalledWith(
+      inputEnvelope.data,
+    );
+    expect(result).toEqual(
+      publicationWorkflowPublishRegistryStepOutputCodec.encode({
+        status: 'completed',
+        value: {
+          releaseId: '019b1022-8a8e-7a86-96e8-3d458ac37103',
+          changed: true,
+          recovery: 'committed',
+        },
+      }),
+    );
+  });
+
+  it('rejects a durable publish fence from a different Workflow run', async () => {
+    await expect(steps.publishRegistrySnapshotStep(
+      publicationWorkflowPublishRegistryStepInputCodec.encode({
+        fence: { ...input, generation, workflowRunId: 'run-other' },
+        registryRequestId,
+      }),
+    )).rejects.toThrow('Registry publication Workflow fence is invalid');
+    expect(mockRegistryStepService.publishRegistrySnapshot).not.toHaveBeenCalled();
+  });
+
+  it('replays the V0 three-argument core failure and writes a V2 ack', async () => {
     const result = await steps.recordPublicationExecutionFailureStep.apply(
       undefined,
       [input, generation, safeFailure],
@@ -164,7 +224,46 @@ describe('publication Workflow durable step boundaries', () => {
       failure: safeFailure,
     });
     expect(result).toEqual(
-      publicationWorkflowFailureRecordStepResultCodec.encode({ recorded: true }),
+      publicationWorkflowFailureRecordStepResultCodec.encode({ status: 'recorded' }),
+    );
+  });
+
+  it('routes Registry failure reconciliation without using the ordinary recorder', async () => {
+    mockRegistryStepService.recordExecutionFailure.mockResolvedValue({
+      status: 'recovered_succeeded',
+      value: {
+        releaseId: '019b1022-8a8e-7a86-96e8-3d458ac37103',
+        changed: true,
+        recovery: 'recovered',
+      },
+    });
+    const persisted = publicationWorkflowFailureStepInputCodec.encode({
+      ...input,
+      generation,
+      phase: {
+        owner: 'registry',
+        phase: 'publish_registry_snapshot',
+        registryRequestId,
+      },
+      failure: safeFailure,
+    });
+    const result = await steps.recordPublicationExecutionFailureStep(persisted);
+
+    expect(mockRegistryStepService.recordExecutionFailure).toHaveBeenCalledWith({
+      address: { ...input, generation, workflowRunId },
+      phase: persisted.data.phase,
+      failure: safeFailure,
+    });
+    expect(mockStepService.recordExecutionFailure).not.toHaveBeenCalled();
+    expect(result).toEqual(
+      publicationWorkflowFailureRecordStepResultCodec.encode({
+        status: 'recovered_succeeded',
+        value: {
+          releaseId: '019b1022-8a8e-7a86-96e8-3d458ac37103',
+          changed: true,
+          recovery: 'recovered',
+        },
+      }),
     );
   });
 

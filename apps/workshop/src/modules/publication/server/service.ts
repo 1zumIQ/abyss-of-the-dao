@@ -9,7 +9,9 @@ import { v7 as uuidV7 } from 'uuid';
 import {
   createEd25519DymodManifestSigner,
   createEd25519DymodManifestVerifier,
+  DymodArchiveVerificationContextSchemaVersion,
   readDymodArchive,
+  type DymodArchiveVerificationContextV2,
   type DymodManifestSignatureVerifier,
   type DymodManifestSigner,
 } from '@/modules/dymod/server';
@@ -428,6 +430,13 @@ export function createWorkshopPublicationService<Transaction>(
         });
       }
       const signing = crypto.resolve(plan);
+      const verificationContext = Object.freeze({
+        schemaVersion: DymodArchiveVerificationContextSchemaVersion,
+        expectedPackage: read.submissionContent.data.package,
+        packageRecordId: plan.sourceLineage.packageRecordId,
+        publicBlobOrigin: plan.publicOrigin,
+        trustedCatalog: read.trustedCatalog,
+      }) satisfies DymodArchiveVerificationContextV2;
       const built = await buildPublicationArtifact({
         buildPlan: read.buildPlan,
         submissionContent: read.submissionContent,
@@ -464,13 +473,7 @@ export function createWorkshopPublicationService<Transaction>(
             },
           };
         }),
-        verificationContext: {
-          schemaVersion: 1,
-          expectedPackage: read.submissionContent.data.package,
-          packageRecordId: plan.sourceLineage.packageRecordId,
-          publicBlobOrigin: plan.publicOrigin,
-          trustedCatalog: read.trustedCatalog,
-        },
+        verificationContext,
         ...signing,
       });
       const frozen = await runFencedOperation(
@@ -570,13 +573,7 @@ export function createWorkshopPublicationService<Transaction>(
             expectedSigningKeyId: plan.keyId,
             expectedArtifactSha256: built.artifactSha256,
             signatureVerifier: signing.signatureVerifier,
-            verificationContext: {
-              schemaVersion: 1,
-              expectedPackage: read.submissionContent.data.package,
-              packageRecordId: plan.sourceLineage.packageRecordId,
-              publicBlobOrigin: plan.publicOrigin,
-              trustedCatalog: read.trustedCatalog,
-            },
+            verificationContext,
           });
         },
       });

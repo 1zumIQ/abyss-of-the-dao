@@ -25,7 +25,7 @@ afterEach(() => {
 it('records safe failure after the initial attempt and three retries', async () => {
   const transientError = new Error('persistent planning failure');
   const runtimeAttempts: number[] = [];
-  const { service, order } = installPublicationWorkflowTestContext();
+  const { service, registryService, order } = installPublicationWorkflowTestContext();
   service.planObjects.mockImplementation(async () => {
     runtimeAttempts.push(getStepMetadata().attempt);
     order.push('plan_objects');
@@ -58,6 +58,8 @@ it('records safe failure after the initial attempt and three retries', async () 
   expect(service.publishAssets).not.toHaveBeenCalled();
   expect(service.buildAndPublishArtifact).not.toHaveBeenCalled();
   expect(service.finalizePublication).not.toHaveBeenCalled();
+  expect(registryService.prepareRegistryPublication).not.toHaveBeenCalled();
+  expect(registryService.publishRegistrySnapshot).not.toHaveBeenCalled();
   expect(order).toEqual([
     'register_attempt',
     'plan_objects',

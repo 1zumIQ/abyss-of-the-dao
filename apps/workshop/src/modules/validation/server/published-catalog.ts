@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { TrustedPackageV1 } from '@/modules/resolution/domain';
+import type { TrustedPackageV2 } from '@/modules/resolution/domain';
 import { createPublishedWorkshopTrustedCatalogLoader } from '@/modules/resolution/server';
 
 import {
@@ -10,7 +10,7 @@ import {
 
 export type WorkshopTrustedPackageCatalogLoader<Transaction> = (
   transaction: Transaction,
-) => Promise<readonly TrustedPackageV1[]>;
+) => Promise<readonly TrustedPackageV2[]>;
 
 /**
  * Composes reviewed, Git-owned CardManifests with the transaction-local release

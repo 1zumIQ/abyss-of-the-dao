@@ -20,7 +20,11 @@ type TurboTask = {
   passThroughEnv?: string[];
   persistent?: boolean;
 };
-type TurboConfig = { tasks?: Record<string, TurboTask> };
+type TurboConfig = {
+  extends?: string[];
+  globalEnv?: string[];
+  tasks?: Record<string, TurboTask>;
+};
 
 const root = process.cwd();
 const packageJson = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')) as PackageJson;
@@ -49,6 +53,15 @@ const architecturePackageJson = JSON.parse(
   readFileSync(resolve(root, 'tooling/architecture/package.json'), 'utf8'),
 ) as PackageJson;
 const turboConfig = JSON.parse(readFileSync(resolve(root, 'turbo.json'), 'utf8')) as TurboConfig;
+const wikiTurboConfig = JSON.parse(
+  readFileSync(resolve(root, 'apps/wiki/turbo.json'), 'utf8'),
+) as TurboConfig;
+const workshopTurboConfig = JSON.parse(
+  readFileSync(resolve(root, 'apps/workshop/turbo.json'), 'utf8'),
+) as TurboConfig;
+const scriptsTurboConfig = JSON.parse(
+  readFileSync(resolve(root, 'apps/scripts/turbo.json'), 'utf8'),
+) as TurboConfig;
 const wikiVercelJson = JSON.parse(
   readFileSync(resolve(root, 'apps/wiki/vercel.json'), 'utf8'),
 ) as VercelJson;
@@ -119,22 +132,38 @@ describe('monorepo package scripts', () => {
   });
 
   it('models build and development environment inputs in Turbo strict mode', () => {
-    const requiredEnvironment = [
-      'DAOYUAN_ENABLE_AGENT_FRIENDLY',
-      'DAOYUAN_SCRIPTS_ZONE_ENABLED',
-      'DAOYUAN_WORKSHOP_ZONE_ENABLED',
-      'NEXT_PUBLIC_CANONICAL_ORIGIN',
-      'NEXT_PUBLIC_LEGACY_ORIGINS',
-      'NEXT_PUBLIC_SCRIPT_APP_ORIGIN',
-      'NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN',
-      'NEXT_PUBLIC_SITE_URL',
-      'PUBLIC_SITE_ORIGIN',
-      'SCRIPTS_ZONE_ORIGIN',
-      'VERCEL_BRANCH_URL',
-      'VERCEL_PROJECT_PRODUCTION_URL',
+    const buildEnvironmentByApp = new Map<TurboConfig, string[]>([
+      [wikiTurboConfig, [
+        'DAOYUAN_ENABLE_AGENT_FRIENDLY',
+        'DAOYUAN_SCRIPTS_ZONE_ENABLED',
+        'DAOYUAN_WORKSHOP_ZONE_ENABLED',
+        'NEXT_PUBLIC_CANONICAL_ORIGIN',
+        'NEXT_PUBLIC_LEGACY_ORIGINS',
+        'NEXT_PUBLIC_SITE_URL',
+        'SCRIPTS_ZONE_ORIGIN',
+        'VERCEL_BRANCH_URL',
+        'VERCEL_PROJECT_PRODUCTION_URL',
+        'WORKSHOP_ZONE_ORIGIN',
+      ]],
+      [workshopTurboConfig, [
+        'DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY',
+        'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN',
+        'DAOYUAN_WORKSHOP_ZONE_ENABLED',
+        'PUBLIC_SITE_ORIGIN',
+        'WORKSHOP_PREVIEW_MAINTENANCE_ORIGIN',
+      ]],
+      [scriptsTurboConfig, [
+        'DAOYUAN_SCRIPTS_ZONE_ENABLED',
+        'NEXT_PUBLIC_CANONICAL_ORIGIN',
+        'NEXT_PUBLIC_SCRIPT_APP_ORIGIN',
+        'NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN',
+        'NEXT_PUBLIC_SITE_URL',
+        'VERCEL_BRANCH_URL',
+      ]],
+    ]);
+    const requiredDevelopmentEnvironment = [
+      ...new Set([...buildEnvironmentByApp.values()].flat()),
       'VERCEL_URL',
-      'WORKSHOP_PREVIEW_MAINTENANCE_ORIGIN',
-      'WORKSHOP_ZONE_ORIGIN',
     ];
     const runtimeOnlyEnvironment = [
       'APPLAUSE_ALLOWED_ORIGINS',
@@ -154,8 +183,6 @@ describe('monorepo package scripts', () => {
       'DAOYUAN_DISCORD_CLIENT_SECRET',
       'DAOYUAN_WORKSHOP_DISCORD_SUBJECT_HMAC_KEYRING',
       'DAOYUAN_WORKSHOP_DYMOD_SIGNING_KEYRING',
-      'DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY',
-      'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN',
       'DAOYUAN_WORKSHOP_PUBLISHER_HMAC_KEY',
       'KV_REST_API_READ_ONLY_TOKEN',
       'KV_REST_API_TOKEN',
@@ -165,18 +192,42 @@ describe('monorepo package scripts', () => {
       'REDIS_URL',
       'STORAGE_PREVIEW_DATABASE_URL',
       'STORAGE_PROD_DATABASE_URL',
+      'VERCEL_URL',
+    ];
+    const deploymentScopedEnvironment = [
+      'VERCEL_DEPLOYMENT_ID',
+      'VERCEL_URL',
     ];
 
-    expect(turboConfig.tasks?.build?.env).toEqual(expect.arrayContaining(requiredEnvironment));
+    expect(turboConfig.tasks?.build?.env).toBeUndefined();
     expect(turboConfig.tasks?.build?.passThroughEnv).toEqual(
       expect.arrayContaining(runtimeOnlyEnvironment),
     );
-    for (const workshopRuntimeConfiguration of [
-      'DAOYUAN_WORKSHOP_DYMOD_SIGNING_KEYRING',
+    for (const environmentName of deploymentScopedEnvironment) {
+      expect(turboConfig.globalEnv ?? []).not.toContain(environmentName);
+    }
+    for (const [appTurboConfig, buildEnvironment] of buildEnvironmentByApp) {
+      expect(appTurboConfig.extends).toEqual(['//']);
+      expect(appTurboConfig.tasks?.build?.env).toEqual(buildEnvironment);
+      for (const environmentName of deploymentScopedEnvironment) {
+        expect(appTurboConfig.tasks?.build?.env ?? []).not.toContain(environmentName);
+      }
+    }
+    for (const buildCapturedWorkshopConfiguration of [
       'DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY',
       'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN',
     ]) {
-      expect(turboConfig.tasks?.build?.env ?? []).not.toContain(workshopRuntimeConfiguration);
+      expect(workshopTurboConfig.tasks?.build?.env).toContain(
+        buildCapturedWorkshopConfiguration,
+      );
+      expect(turboConfig.tasks?.build?.passThroughEnv ?? []).not.toContain(
+        buildCapturedWorkshopConfiguration,
+      );
+    }
+    for (const appTurboConfig of buildEnvironmentByApp.keys()) {
+      expect(appTurboConfig.tasks?.build?.env ?? []).not.toContain(
+        'DAOYUAN_WORKSHOP_DYMOD_SIGNING_KEYRING',
+      );
     }
     expect(turboConfig.tasks?.['build:script']?.env).toEqual(expect.arrayContaining([
       'NEXT_PUBLIC_CANONICAL_ORIGIN',
@@ -184,17 +235,17 @@ describe('monorepo package scripts', () => {
       'NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN',
       'NEXT_PUBLIC_SITE_URL',
       'VERCEL_BRANCH_URL',
-      'VERCEL_URL',
     ]));
+    for (const environmentName of deploymentScopedEnvironment) {
+      expect(turboConfig.tasks?.['build:script']?.env ?? []).not.toContain(environmentName);
+    }
     for (const taskName of ['dev', 'dev:vercel']) {
       expect(turboConfig.tasks?.[taskName]?.passThroughEnv).toEqual(
         expect.arrayContaining([
-          ...requiredEnvironment,
+          ...requiredDevelopmentEnvironment,
           'DAOYUAN_AUTH_SESSION_SECRET',
           'DAOYUAN_WORKSHOP_DISCORD_SUBJECT_HMAC_KEYRING',
           'DAOYUAN_WORKSHOP_DYMOD_SIGNING_KEYRING',
-          'DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY',
-          'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN',
           'DAOYUAN_WORKSHOP_PUBLISHER_HMAC_KEY',
           'BLOB_PRIVATE_WORKSHOP_PREVIEW_READ_WRITE_TOKEN',
           'BLOB_PRIVATE_WORKSHOP_READ_WRITE_TOKEN',
@@ -207,10 +258,15 @@ describe('monorepo package scripts', () => {
       );
       expect(turboConfig.tasks?.[taskName]?.env).toBeUndefined();
     }
-    for (const taskName of ['build', 'dev', 'dev:vercel']) {
+    for (const task of [
+      turboConfig.tasks?.build,
+      turboConfig.tasks?.dev,
+      turboConfig.tasks?.['dev:vercel'],
+      ...[...buildEnvironmentByApp.keys()].map((config) => config.tasks?.build),
+    ]) {
       expect([
-        ...(turboConfig.tasks?.[taskName]?.env ?? []),
-        ...(turboConfig.tasks?.[taskName]?.passThroughEnv ?? []),
+        ...(task?.env ?? []),
+        ...(task?.passThroughEnv ?? []),
       ]).not.toContain('DAOYUAN_WORKSHOP_BOOTSTRAP_ADMIN_PUBLISHER_ID');
     }
   });
@@ -292,7 +348,26 @@ describe('monorepo package scripts', () => {
         path: '/workshop/api/internal/maintenance/publication-cleanup',
         schedule: '*/15 * * * *',
       },
+      {
+        path: '/workshop/api/internal/maintenance/registry',
+        schedule: '*/15 * * * *',
+      },
     ]);
+  });
+
+  it('exposes explicit Preview and Production Registry publication commands', () => {
+    expect(packageJson.scripts?.['publish:registry:preview']).toBe(
+      'pnpm --filter @daoyuan/workshop publish:registry:preview',
+    );
+    expect(packageJson.scripts?.['publish:registry:prod']).toBe(
+      'pnpm --filter @daoyuan/workshop publish:registry:prod',
+    );
+    expect(workshopPackageJson.scripts?.['publish:registry:preview']).toContain(
+      'publish-registry.ts preview',
+    );
+    expect(workshopPackageJson.scripts?.['publish:registry:prod']).toContain(
+      'publish-registry.ts prod',
+    );
   });
 
   it('keeps unfinished Workshop off Production while retaining Preview', () => {

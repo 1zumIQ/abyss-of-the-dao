@@ -20,6 +20,7 @@ import {
 import { workshopPackageVersionWorkflows } from './authoring';
 import {
   workshopBlobCleanupItemStatus,
+  workshopBlobCleanupObjectKind,
   workshopBlobCleanupRunStatus,
   workshopBlobCleanupStatus,
   workshopBlobEnvironment,
@@ -135,7 +136,7 @@ export const workshopReleasePublications = pgTable('workshop_release_publication
       and jsonb_typeof(${table.inputEnvelope} #> '{data,approvalCatalog,schemaVersion}')
         = 'number'
       and jsonb_typeof(${table.inputEnvelope} #> '{data,approvalCatalog,data}') = 'object'
-      and ${table.inputEnvelope} #>> '{data,approvalCatalog,schemaVersion}' = '1'
+      and ${table.inputEnvelope} #>> '{data,approvalCatalog,schemaVersion}' in ('1', '2')
       and ${table.inputEnvelope} #>> '{data,approvalCatalogHash}' ~ '^[0-9a-f]{64}$'
       and ${table.plannedReleaseId} is not null
       and ${table.inputEnvelope} #>> '{data,plannedReleaseId}'
@@ -769,6 +770,18 @@ export const workshopPackageReleases = pgTable('workshop_package_releases', {
   publishedAt: timestamp('published_at', { withTimezone: true, mode: 'date' })
     .notNull()
     .defaultNow(),
+  yankedAt: timestamp('yanked_at', { withTimezone: true, mode: 'date' }),
+  yankedByProfileId: uuid('yanked_by_profile_id').references(
+    () => workshopPublisherProfiles.profileId,
+    { onDelete: 'restrict' },
+  ),
+  availabilityRevision: bigint('availability_revision', { mode: 'number' })
+    .notNull()
+    .default(0),
+  availabilityUpdatedAt: timestamp('availability_updated_at', {
+    withTimezone: true,
+    mode: 'date',
+  }).notNull().defaultNow(),
 }, (table) => [
   check('workshop_package_releases_id_v7', uuidV7Check(table.releaseId)),
   check('workshop_package_releases_version_format', packageVersionCheck(table.version)),
@@ -815,6 +828,21 @@ export const workshopPackageReleases = pgTable('workshop_package_releases', {
       and ${publicationStoreCheck(table.environment, table.artifactStoreIdentity)}
       and ${table.artifactPathname} = 'packages/' || ${table.packageRecordId}::text
         || '/releases/' || ${table.version} || '/artifact.dymod'`,
+  ),
+  check(
+    'workshop_package_releases_yank_pair',
+    sql`(${table.yankedAt} is null) = (${table.yankedByProfileId} is null)`,
+  ),
+  check(
+    'workshop_package_releases_availability_revision_range',
+    jsSafeNonnegativeIntegerCheck(table.availabilityRevision),
+  ),
+  check(
+    'workshop_package_releases_availability_time',
+    sql`${table.yankedAt} is null or (
+      ${table.availabilityUpdatedAt} >= ${table.publishedAt}
+      and ${table.yankedAt} = ${table.availabilityUpdatedAt}
+    )`,
   ),
   foreignKey({
     name: 'workshop_package_releases_package_fk',
@@ -885,6 +913,12 @@ export const workshopPackageReleases = pgTable('workshop_package_releases', {
     .on(table.packageRecordId, table.publishedAt.desc(), table.releaseId.desc()),
   index('workshop_package_releases_catalog_idx')
     .on(table.publishedAt.desc(), table.packageId.asc()),
+  index('workshop_package_releases_available_package_idx')
+    .on(table.packageRecordId, table.publishedAt.desc(), table.releaseId.desc())
+    .where(sql`${table.yankedAt} is null`),
+  index('workshop_package_releases_yanked_idx')
+    .on(table.yankedAt.desc(), table.releaseId)
+    .where(sql`${table.yankedAt} is not null`),
 ]);
 
 registerWorkshopPackageReleaseReference({
@@ -1137,7 +1171,7 @@ export const workshopBlobCleanupBatches = pgTable('workshop_blob_cleanup_batches
   check(
     'workshop_blob_cleanup_batches_counts',
     sql`${table.sourcePublicationCount} > 0
-      and ${table.itemCount} between 0 and 101
+      and ${table.itemCount} between 0 and 102
       and ${table.deletedItemCount} between 0 and ${table.itemCount}
       and ${table.runCount} >= 0
       and ${table.terminatedRunCount} between 0 and ${table.runCount}`,
@@ -1197,12 +1231,12 @@ export const workshopBlobCleanupItems = pgTable('workshop_blob_cleanup_items', {
   sourceObjectId: uuid('source_object_id').notNull(),
   sourceObjectStatus: workshopPublicationObjectStatus('source_object_status').notNull(),
   ordinal: integer('ordinal').notNull(),
-  buildPlanHash: text('build_plan_hash').notNull(),
-  objectInventoryHash: text('object_inventory_hash').notNull(),
+  buildPlanHash: text('build_plan_hash'),
+  objectInventoryHash: text('object_inventory_hash'),
   ownerPackageRecordId: uuid('owner_package_record_id').notNull(),
   ownerPackageId: text('owner_package_id').notNull(),
   ownerVersion: text('owner_version').notNull(),
-  kind: workshopPublicationObjectKind('kind').notNull(),
+  kind: workshopBlobCleanupObjectKind('kind').notNull(),
   assetId: uuid('asset_id'),
   environment: workshopBlobEnvironment('environment').notNull(),
   store: text('store').notNull(),
@@ -1241,15 +1275,15 @@ export const workshopBlobCleanupItems = pgTable('workshop_blob_cleanup_items', {
   ),
     check(
       'workshop_blob_cleanup_items_source_identity',
-    sql`(${table.ordinal} between 0 and 100
-      and ${sha256Check(table.buildPlanHash)}
-      and ${sha256Check(table.objectInventoryHash)}
+    sql`(${table.ordinal} between 0 and 101
       and ${packageVersionCheck(table.ownerVersion)}
       and (${table.sha256} is null) = (${table.byteLength} is null)
       and (${table.byteLength} is null
         or ${jsSafePositiveIntegerCheck(table.byteLength)})
       and (${table.sha256} is null or ${sha256Check(table.sha256)})
       and (${table.kind} = 'asset'
+        and ${sha256Check(table.buildPlanHash)}
+        and ${sha256Check(table.objectInventoryHash)}
         and ${table.assetId} is not null
         and ${table.blobId} = 'sha256:' || ${table.sha256}
         and ${table.sha256} is not null
@@ -1258,11 +1292,25 @@ export const workshopBlobCleanupItems = pgTable('workshop_blob_cleanup_items', {
         and ${table.height} > 0
         and ${table.mimeType} = 'image/webp'
         or ${table.kind} = 'artifact'
+        and ${sha256Check(table.buildPlanHash)}
+        and ${sha256Check(table.objectInventoryHash)}
         and ${table.assetId} is null
         and ${table.blobId} is null
         and ${table.normalizerVersion} is null
         and ${table.width} is null
-        and ${table.height} is null)
+        and ${table.height} is null
+        or ${table.kind} = 'registry_release_document'
+        and ${table.buildPlanHash} is null
+        and ${table.objectInventoryHash} is null
+        and ${table.assetId} is null
+        and ${table.blobId} is null
+        and ${table.sha256} is not null
+        and ${table.normalizerVersion} is null
+        and ${table.width} is null
+        and ${table.height} is null
+        and ${table.mimeType} = 'application/json'
+        and ${table.pathname} = 'packages/' || ${table.ownerPackageRecordId}::text
+          || '/releases/' || ${table.ownerVersion} || '/release-document.json')
       and (
         (${table.url} is null
           and ${table.downloadUrl} is null
@@ -1276,7 +1324,8 @@ export const workshopBlobCleanupItems = pgTable('workshop_blob_cleanup_items', {
           and ${table.etag} is not null
           and ${table.contentType} = case
             when ${table.kind} = 'asset' then 'image/webp'
-            else 'application/octet-stream'
+            when ${table.kind} = 'artifact' then 'application/octet-stream'
+            else 'application/json'
           end)
       )
       and (${table.sourceObjectStatus} = 'planned' or ${table.url} is not null)) is true`,

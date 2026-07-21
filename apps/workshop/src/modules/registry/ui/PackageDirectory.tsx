@@ -1,20 +1,28 @@
+import type { ReactNode } from 'react';
+
 import type { PublicPackageListItemV1 } from '@/modules/registry/domain';
 
 import { PackageCard } from './PackageCard';
 
-export interface PackageDirectoryProps {
-  items: readonly PublicPackageListItemV1[];
+export interface PackageDirectoryProps<
+  Item extends PublicPackageListItemV1 = PublicPackageListItemV1,
+> {
+  items: readonly Item[];
   hasActiveFilters?: boolean;
   emptyTitle?: string;
   emptyDescription?: string;
+  renderAction?: (item: Item) => ReactNode;
 }
 
-export function PackageDirectory({
+export function PackageDirectory<
+  Item extends PublicPackageListItemV1 = PublicPackageListItemV1,
+>({
   items,
   hasActiveFilters = false,
   emptyTitle = '公开目录还没有内容',
   emptyDescription = '首个通过审核并完成发布的版本会出现在这里。',
-}: PackageDirectoryProps) {
+  renderAction,
+}: PackageDirectoryProps<Item>) {
   if (items.length === 0) {
     return (
       <section className="c-empty">
@@ -32,7 +40,13 @@ export function PackageDirectory({
 
   return (
     <section className="c-pub-grid" aria-label="公开内容">
-      {items.map((item) => <PackageCard item={item} key={item.packageId} />)}
+      {items.map((item) => (
+        <PackageCard
+          action={renderAction?.(item)}
+          item={item}
+          key={item.packageId}
+        />
+      ))}
     </section>
   );
 }

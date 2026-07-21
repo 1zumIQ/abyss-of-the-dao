@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 
 import {
   formatPublishedDate,
@@ -10,9 +11,10 @@ import { PublisherIdentity } from './PublisherIdentity';
 
 export interface PackageCardProps {
   item: PublicPackageListItemV1;
+  action?: ReactNode;
 }
 
-export function PackageCard({ item }: PackageCardProps) {
+export function PackageCard({ item, action }: PackageCardProps) {
   return (
     <article className="c-pub-card">
       <div className="c-pub-card__meta">
@@ -26,6 +28,7 @@ export function PackageCard({ item }: PackageCardProps) {
       </h2>
       <p className="c-pub-card__summary">{item.latestRelease.summary}</p>
       <code className="c-pub-card__id c-truncate">{item.packageId}</code>
+      {action ? <div className="c-pub-card__actions">{action}</div> : null}
       <footer className="c-pub-card__footer">
         <PublisherIdentity publisher={item.publisher} />
         <time dateTime={item.latestRelease.publishedAt}>

@@ -134,6 +134,77 @@ const reviewErrors: Readonly<Record<WorkshopReviewErrorCode, ErrorMapping>> =
 
 export const WORKSHOP_REVIEW_NO_STORE_HEADERS = WORKSHOP_API_NO_STORE_HEADERS;
 
+export const WORKSHOP_REVIEW_RAW_JSON_STREAM_CHUNK_BYTES = 64 * 1024;
+const WORKSHOP_REVIEW_RAW_JSON_SECURITY_HEADERS = Object.freeze({
+  ...WORKSHOP_REVIEW_NO_STORE_HEADERS,
+  'Content-Security-Policy': "default-src 'none'; sandbox",
+  'Cross-Origin-Resource-Policy': 'same-origin',
+} satisfies Readonly<Record<string, string>>);
+
+function createWorkshopReviewRawJsonStream(
+  bytes: Uint8Array,
+): ReadableStream<Uint8Array> {
+  let offset = 0;
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (offset === bytes.byteLength) {
+        controller.close();
+        return;
+      }
+
+      const nextOffset = Math.min(
+        offset + WORKSHOP_REVIEW_RAW_JSON_STREAM_CHUNK_BYTES,
+        bytes.byteLength,
+      );
+      controller.enqueue(bytes.subarray(offset, nextOffset));
+      offset = nextOffset;
+    },
+  }, { highWaterMark: 0 });
+}
+
+/**
+ * Streams a schema-checked, authenticated raw JSON document without applying
+ * the browser/RSC JSON budget. The caller must keep this response out of React
+ * state and provide the route-specific authorization.
+ */
+export function workshopReviewRawJsonResponse<Value>(
+  schema: z.ZodType<Value>,
+  input: unknown,
+  init: ResponseInit = {},
+): Response {
+  const json = JSON.stringify(schema.parse(input));
+  if (json === undefined) {
+    throw new TypeError('Workshop review raw response must serialize to JSON');
+  }
+
+  const bytes = new TextEncoder().encode(json);
+  const headers = new Headers(init.headers);
+  for (const [name, value] of Object.entries(
+    WORKSHOP_REVIEW_RAW_JSON_SECURITY_HEADERS,
+  )) {
+    headers.set(name, value);
+  }
+  headers.set('Content-Type', 'application/json; charset=utf-8');
+  headers.set('Content-Length', String(bytes.byteLength));
+
+  return new Response(createWorkshopReviewRawJsonStream(bytes), {
+    ...init,
+    headers,
+  });
+}
+
+export function workshopReviewHeadResponse(
+  request: Request,
+  response: Response,
+): Response {
+  if (request.method !== 'HEAD') return response;
+  return new Response(null, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  });
+}
+
 export function workshopReviewHttpError(
   code: WorkshopReviewHttpErrorCode,
   status?: number,

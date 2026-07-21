@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   check,
   foreignKey,
   index,
@@ -13,7 +14,7 @@ import {
 
 import { workshopPackageType } from './enums';
 import { workshopPublisherProfiles } from './profiles';
-import { uuidV7Check } from './shared';
+import { jsSafeNonnegativeIntegerCheck, uuidV7Check } from './shared';
 
 export const workshopPackages = pgTable('workshop_packages', {
   packageRecordId: uuid('package_record_id').primaryKey(),
@@ -37,6 +38,13 @@ export const workshopPackages = pgTable('workshop_packages', {
     () => workshopPublisherProfiles.profileId,
     { onDelete: 'restrict' },
   ),
+  availabilityRevision: bigint('availability_revision', { mode: 'number' })
+    .notNull()
+    .default(0),
+  availabilityUpdatedAt: timestamp('availability_updated_at', {
+    withTimezone: true,
+    mode: 'date',
+  }).notNull().defaultNow(),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
 }, (table) => [
@@ -69,6 +77,26 @@ export const workshopPackages = pgTable('workshop_packages', {
   check(
     'workshop_packages_delete_requires_release',
     sql`${table.deletedAt} is null or ${table.firstPublishedAt} is not null`,
+  ),
+  check(
+    'workshop_packages_availability_revision_range',
+    jsSafeNonnegativeIntegerCheck(table.availabilityRevision),
+  ),
+  check(
+    'workshop_packages_availability_revision_parity',
+    sql`(${table.availabilityRevision} % 2 = 0) = (${table.deletedAt} is null)`,
+  ),
+  check(
+    'workshop_packages_availability_time',
+    sql`${table.availabilityUpdatedAt} >= ${table.createdAt}
+      and ${table.updatedAt} >= ${table.availabilityUpdatedAt}
+      and (${table.deletedAt} is null
+        or ${table.deletedAt} = ${table.availabilityUpdatedAt})`,
+  ),
+  check(
+    'workshop_packages_unpublished_availability',
+    sql`${table.firstPublishedAt} is not null
+      or (${table.deletedAt} is null and ${table.availabilityRevision} = 0)`,
   ),
   foreignKey({
     name: 'workshop_packages_mod_owner_publisher_fk',

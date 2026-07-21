@@ -19,7 +19,9 @@ import {
   validationFindingSchemaV1,
   validationLocatorSchemaV1,
 } from '@/modules/content/domain';
-import { trustedCatalogSnapshotEnvelopeSchemaV1 } from '@/modules/resolution/domain';
+import {
+  trustedCatalogSnapshotPersistedEnvelopeSchema,
+} from '@/modules/resolution/domain';
 
 export const ValidationSnapshotSchemaVersion = 1 as const;
 export const ValidationRulesetManifestSchemaVersion = 1 as const;
@@ -101,7 +103,7 @@ export const validationSnapshotDataSchemaV1 = z.object({
   draft: authoringDraftEnvelopeSchemaV1,
   assetSources: z.record(assetIdSchema, validationAssetSourceSchemaV1),
   catalogHash: sha256Schema,
-  trustedCatalog: trustedCatalogSnapshotEnvelopeSchemaV1,
+  trustedCatalog: trustedCatalogSnapshotPersistedEnvelopeSchema,
 }).superRefine((snapshot, context) => {
   if (!snapshot.packageId.startsWith(`${snapshot.packageType}:`)) {
     context.addIssue({

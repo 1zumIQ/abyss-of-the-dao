@@ -1,6 +1,18 @@
+import { createDiscordAuthStartPath } from '@daoyuan/auth/contracts';
 import { Button } from '@daoyuan/ui/button';
 
-export function AdministrationAccessNotice() {
+type AdministrationAccessNoticeProps = Readonly<{
+  returnTo: string;
+}>;
+
+export function AdministrationAccessNotice({
+  returnTo,
+}: AdministrationAccessNoticeProps) {
+  const loginHref = createDiscordAuthStartPath({
+    surface: 'prompt',
+    mode: 'redirect',
+    returnTo,
+  });
   return (
     <section className="c-empty c-empty--full">
       <h1 className="c-empty__title">登录后继续管理</h1>
@@ -9,7 +21,7 @@ export function AdministrationAccessNotice() {
       </p>
       <div className="c-empty__action">
         <Button asChild size="lg">
-          <a href="/api/auth/discord/start?surface=prompt&mode=redirect&returnTo=/workshop/admin/publishers">
+          <a href={loginHref}>
             使用 Discord 登录
           </a>
         </Button>

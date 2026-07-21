@@ -8,5 +8,6 @@ export * from './dashboard';
 export * from './editor-read-model';
 export * from './editor-route';
 export * from './editor-navigation';
+export * from './section-size';
 export * from './draft-diff';
 export * from './resolution-preview';

@@ -32,11 +32,19 @@ export default async function WorkshopPackageGovernancePage({
   );
   if (packages instanceof AdministrationPageAccessError) {
     if (packages.access === 'not_found') notFound();
-    return <AdministrationAccessNotice />;
+    return (
+      <AdministrationAccessNotice
+        returnTo={packageGovernanceRoute({
+          cursor: query.cursor,
+          deletion: query.deletion,
+          packageType: query.packageType,
+        })}
+      />
+    );
   }
   return (
     <AdministrationPage
-      lead="查看并治理全部已发布的 MOD 与 DLC；下架只改变公开可见性，发布者与角色管理仍为管理员专属。"
+      lead="查看并治理全部已发布的 MOD 与 DLC；操作登记可恢复的治理状态，签名公开目录由后续 Registry 生成同步。"
       section="packages"
       showAdminLinks={false}
       title="内容治理"

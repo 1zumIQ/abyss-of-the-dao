@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import {
   AdministrationAccessNotice,
   AdministrationPage,
+  cardManifestAdministrationRoute,
   CardManifestCatalog,
 } from '@/modules/administration/ui';
 
@@ -31,7 +32,11 @@ export default async function CardManifestAdministrationPage({
   );
   if (view instanceof AdministrationPageAccessError) {
     if (view.access === 'not_found') notFound();
-    return <AdministrationAccessNotice />;
+    return (
+      <AdministrationAccessNotice
+        returnTo={cardManifestAdministrationRoute(coreVersion)}
+      />
+    );
   }
   return (
     <AdministrationPage

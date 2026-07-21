@@ -2,8 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import type {
+  ClassifiedPublicationWorkflowFailure,
   PublicationFailureV1,
-  WorkshopPublicationWorkflowStepService,
+  PublicationWorkflowOperationPhase,
 } from '@/modules/publication/domain';
 
 import { executePublicationWorkflowOperation } from './step-execution';
@@ -15,9 +16,14 @@ const infrastructureFailure = Object.freeze({
   safeMessage: 'Publication infrastructure is temporarily unavailable',
 });
 
-function classifier(
+function classifier<Phase extends PublicationWorkflowOperationPhase>(
   failure: PublicationFailureV1 = infrastructureFailure,
-): Pick<WorkshopPublicationWorkflowStepService, 'classifyFailure'> {
+): Readonly<{
+  classifyFailure(
+    phase: Phase,
+    error: unknown,
+  ): ClassifiedPublicationWorkflowFailure;
+}> {
   return {
     classifyFailure: vi.fn(() => ({ failure, retryAfterMs: 2_000 })),
   };
@@ -77,6 +83,24 @@ describe('publication Workflow step execution policy', () => {
 
     expect(result).toEqual({ status: 'failed', failure: infrastructureFailure });
     expect(JSON.stringify(result)).not.toContain('signing provider detail');
+  });
+
+  it('uses the Registry classifier for a Registry-owned phase', async () => {
+    const raw = new Error('private current pointer detail');
+    const service = classifier<'publish_registry_snapshot'>();
+    await executePublicationWorkflowOperation({
+      service,
+      phase: 'publish_registry_snapshot',
+      valueSchema: z.object({ releaseId: z.string() }),
+      operation: async () => Promise.reject(raw),
+      attempt: 1,
+      maxRetries: 0,
+    });
+
+    expect(service.classifyFailure).toHaveBeenCalledWith(
+      'publish_registry_snapshot',
+      raw,
+    );
   });
 
   it('does not retry a nonretryable identity conflict', async () => {

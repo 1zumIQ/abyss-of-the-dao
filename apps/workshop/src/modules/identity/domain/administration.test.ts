@@ -4,6 +4,7 @@ import {
   grantWorkshopPublisherRoleCommandSchemaV1,
   setWorkshopPublisherStatusCommandSchemaV1,
   workshopPublisherAdministrationAuditCodec,
+  workshopPublisherReleaseHistoryItemSchemaV1,
   workshopPublisherSummarySchemaV1,
   type WorkshopPublisherAdministrationAuditDataV1,
 } from './administration';
@@ -120,5 +121,52 @@ describe('Workshop publisher administration contracts', () => {
       username: decomposedDisplayName,
       displayName: decomposedDisplayName,
     });
+  });
+
+  it('adds a package availability token to V1 release history additively', () => {
+    const item = {
+      packageRecordId: '0198a111-2222-7333-8444-555555555560',
+      packageId: `mod:${publisherId}.snow`,
+      version: '1.0.0',
+      publishedAt: '2026-07-19T00:00:00.000Z',
+      availability: 'withdrawn' as const,
+      availabilityRevision: 3,
+      availabilityUpdatedAt: '2026-07-20T00:00:00.000Z',
+      deletedAt: '2026-07-20T00:00:00.000Z',
+      updatedAt: '2026-07-20T01:00:00.000Z',
+    };
+
+    expect(workshopPublisherReleaseHistoryItemSchemaV1.parse({
+      ...item,
+      futureAdditiveField: true,
+    })).toEqual(item);
+    expect(workshopPublisherReleaseHistoryItemSchemaV1.safeParse({
+      ...item,
+      deletedAt: '2026-07-20T08:00:00+08:00',
+    }).success).toBe(true);
+    expect(workshopPublisherReleaseHistoryItemSchemaV1.safeParse({
+      ...item,
+      availabilityRevision: Number.MAX_SAFE_INTEGER + 1,
+    }).success).toBe(false);
+    expect(workshopPublisherReleaseHistoryItemSchemaV1.safeParse({
+      ...item,
+      availabilityRevision: 2,
+    }).success).toBe(false);
+    expect(workshopPublisherReleaseHistoryItemSchemaV1.safeParse({
+      ...item,
+      availability: 'available',
+    }).success).toBe(false);
+    expect(workshopPublisherReleaseHistoryItemSchemaV1.safeParse({
+      ...item,
+      deletedAt: null,
+    }).success).toBe(false);
+    expect(workshopPublisherReleaseHistoryItemSchemaV1.safeParse({
+      ...item,
+      deletedAt: '2026-07-20T00:00:00.001Z',
+    }).success).toBe(false);
+    expect(workshopPublisherReleaseHistoryItemSchemaV1.safeParse({
+      ...item,
+      updatedAt: '2026-07-19T23:59:59.999Z',
+    }).success).toBe(false);
   });
 });

@@ -23,6 +23,8 @@ export const semverRangeSchema = z.string().min(1).refine(
   'Expected a valid SemVer range',
 );
 
+export const packageTypeSchemaV1 = z.enum(['dlc', 'mod']);
+
 export const dlcPackageSchemaV1 = z.strictObject({
   type: z.literal('dlc'),
   id: z.string().regex(/^dlc:daoyuan\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/),
@@ -43,6 +45,11 @@ export const modPackageSchemaV1 = z.strictObject({
   displayName: packageTitleSchema,
   publisherId: publisherIdSchema,
 });
+
+export const packageIdSchemaV1 = z.union([
+  dlcPackageSchemaV1.shape.id,
+  modPackageSchemaV1.shape.id,
+]);
 
 export const packageIdentitySchemaV1 = z.discriminatedUnion('type', [
   dlcPackageSchemaV1,

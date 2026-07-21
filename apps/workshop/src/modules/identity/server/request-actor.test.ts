@@ -38,6 +38,8 @@ const actor: WorkshopActor = {
   roles: [],
 };
 const sessionSecret = Buffer.alloc(32, 4);
+const sessionIssuedAt = new Date('2026-07-20T08:00:00.000Z');
+const sessionIssuedAtEpochSeconds = Math.floor(sessionIssuedAt.getTime() / 1_000);
 
 function environment(
   lookupSecret = Buffer.alloc(32, 1),
@@ -65,7 +67,7 @@ async function tokenFor(environmentValues: Readonly<Record<string, string>>) {
     username: 'snow',
     displayName: 'Snow',
     avatarHash: null,
-  }, readAuthSessionRuntimeConfig(environmentValues));
+  }, readAuthSessionRuntimeConfig(environmentValues), sessionIssuedAt);
 }
 
 function createFakeService() {
@@ -201,6 +203,7 @@ describe('Workshop request identity composition', () => {
         displayName: 'Snow',
         avatarHash: null,
       },
+      issuedAt: sessionIssuedAtEpochSeconds,
     });
     expect(fake.existingActorConfig()).toMatchObject({
       discordSubjectLookup: {
@@ -231,6 +234,7 @@ describe('Workshop request identity composition', () => {
           displayName: 'Snow',
           avatarHash: null,
         },
+        issuedAt: sessionIssuedAtEpochSeconds,
       },
       expect.objectContaining({
         discordSubjectLookup: expect.any(Object),

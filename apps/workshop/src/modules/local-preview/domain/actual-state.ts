@@ -1,0 +1,508 @@
+import type { ManagedEntryDefinitionV1 } from '@daoyuan/catalog-data/workshop-card-manifests';
+
+import type { ReleaseDocumentEntryV1 } from '@/modules/registry/domain';
+
+import type {
+  LocalCardManifestBindingDiagnosticCode,
+  LocalCardManifestBindingV1,
+  LocalManagedEntryBindingStatus,
+} from './card-manifest-binding';
+import type {
+  InstalledPackageRecognitionV1,
+  InstalledPackageReleaseRecognitionDiagnosticCode,
+  InstalledPackageReleaseRecognitionStatus,
+  InstalledPackageReleaseRecognitionV1,
+} from './installed-package-recognition';
+import type { LocalSnapshotV1 } from './local-snapshot';
+import type {
+  HydratedReleaseDocumentClosureV1,
+  HydratedReleaseDocumentV1,
+} from './release-document-closure';
+
+export const localPreviewActualDiagnosticCodes = [
+  'CARD_MANIFEST_NAME_MISMATCH',
+  'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED',
+  'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
+  'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED',
+  'CARD_MANIFEST_ENTRY_ENABLED_INVALID',
+  'PACKAGE_RELEASE_NOT_IN_SNAPSHOT',
+  'PACKAGE_RELEASE_ARTIFACT_MISMATCH',
+  'PACKAGE_RELEASE_PACKAGE_CONTRADICTION',
+  'PACKAGE_RELEASE_ENTRY_CONTRADICTION',
+  'PACKAGE_RELEASE_ENTRY_DUPLICATE',
+  'PACKAGE_RELEASE_ENTRY_SOURCE_CONTRADICTION',
+  'PACKAGE_RELEASE_DOCUMENT_MISSING',
+  'PACKAGE_RELEASE_ENTRY_MISSING',
+  'PACKAGE_RELEASE_ENTRY_UNEXPECTED',
+  'PACKAGE_RELEASE_ENTRY_KIND_MISMATCH',
+  'PACKAGE_RELEASE_ENTRY_ENABLED_INVALID',
+  'PACKAGE_RELEASE_WITHDRAWN_UNVERIFIED',
+] as const;
+
+export type LocalPreviewActualDiagnosticCode =
+  typeof localPreviewActualDiagnosticCodes[number];
+
+export type LocalPreviewActualDiagnosticEffect =
+  | 'warning'
+  | 'blocking'
+  | 'no-verdict';
+
+/**
+ * Diagnostics deliberately carry stable codes only. Local names, bodies,
+ * locators, source indexes, and hashes never cross this presentation boundary.
+ */
+export type LocalPreviewActualDiagnosticV1 = Readonly<{
+  code: LocalPreviewActualDiagnosticCode;
+  effect: LocalPreviewActualDiagnosticEffect;
+}>;
+
+export type LocalPreviewManagedEntryKindV1 =
+  | ManagedEntryDefinitionV1['kind']
+  | 'unknown';
+
+export type LocalPreviewActualEntryV1 = Readonly<{
+  entryId: string;
+  kind: LocalPreviewManagedEntryKindV1;
+  enabled: boolean | null;
+  defaultEnabled: boolean | null;
+  bindingStatus:
+    | LocalManagedEntryBindingStatus
+    | 'recognized'
+    | 'unverified-withdrawn'
+    | 'unverified';
+  diagnostics: readonly LocalPreviewActualDiagnosticV1[];
+}>;
+
+export type LocalPreviewActualComponentV1 = Readonly<{
+  kind: 'component';
+  id: string;
+  version: string;
+  required: boolean;
+  enabled: boolean | null;
+  entries: readonly LocalPreviewActualEntryV1[];
+  diagnostics: readonly LocalPreviewActualDiagnosticV1[];
+}>;
+
+export type LocalPreviewObservedPackageReleaseV1 = Readonly<{
+  version: string;
+  artifactSha256: string | null;
+  availability: InstalledPackageReleaseRecognitionStatus;
+}>;
+
+export type LocalPreviewActualPackageV1 = Readonly<{
+  kind: 'package';
+  id: string;
+  packageType: 'dlc' | 'mod';
+  /** Null when one package has contradictory release observations. */
+  selectedRelease: LocalPreviewObservedPackageReleaseV1 | null;
+  observedReleases: readonly LocalPreviewObservedPackageReleaseV1[];
+  enabled: boolean | null;
+  entries: readonly LocalPreviewActualEntryV1[];
+  diagnostics: readonly LocalPreviewActualDiagnosticV1[];
+}>;
+
+export type LocalPreviewActualStateV1 = Readonly<{
+  coverage: 'partial';
+  cardContext: 'exact' | 'unsupported-card';
+  coreVersion: string | null;
+  cardManifestHash: string | null;
+  closureStatus:
+    | 'complete'
+    | 'not-hydrated'
+    | 'incomplete'
+    | 'unverified-withdrawn';
+  components: readonly LocalPreviewActualComponentV1[];
+  packages: readonly LocalPreviewActualPackageV1[];
+  diagnostics: readonly LocalPreviewActualDiagnosticV1[];
+}>;
+
+const actualDiagnosticEffects = {
+  CARD_MANIFEST_NAME_MISMATCH: 'no-verdict',
+  CARD_MANIFEST_ENTRY_CONTENT_MODIFIED: 'warning',
+  CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS: 'warning',
+  CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED: 'warning',
+  CARD_MANIFEST_ENTRY_ENABLED_INVALID: 'warning',
+  PACKAGE_RELEASE_NOT_IN_SNAPSHOT: 'no-verdict',
+  PACKAGE_RELEASE_ARTIFACT_MISMATCH: 'blocking',
+  PACKAGE_RELEASE_PACKAGE_CONTRADICTION: 'blocking',
+  PACKAGE_RELEASE_ENTRY_CONTRADICTION: 'blocking',
+  PACKAGE_RELEASE_ENTRY_DUPLICATE: 'blocking',
+  PACKAGE_RELEASE_ENTRY_SOURCE_CONTRADICTION: 'blocking',
+  PACKAGE_RELEASE_DOCUMENT_MISSING: 'no-verdict',
+  PACKAGE_RELEASE_ENTRY_MISSING: 'blocking',
+  PACKAGE_RELEASE_ENTRY_UNEXPECTED: 'blocking',
+  PACKAGE_RELEASE_ENTRY_KIND_MISMATCH: 'blocking',
+  PACKAGE_RELEASE_ENTRY_ENABLED_INVALID: 'blocking',
+  PACKAGE_RELEASE_WITHDRAWN_UNVERIFIED: 'no-verdict',
+} as const satisfies Readonly<Record<
+  LocalPreviewActualDiagnosticCode,
+  LocalPreviewActualDiagnosticEffect
+>>;
+
+const actualDiagnosticOrder = new Map(
+  localPreviewActualDiagnosticCodes.map((code, index) => [code, index] as const),
+);
+
+function compareBinaryText(left: string, right: string): number {
+  if (left < right) return -1;
+  if (left > right) return 1;
+  return 0;
+}
+
+/** Deep-freezes JSON-like local preview projections without retaining raw input. */
+export function deepFreezeLocalPreviewValue<Value>(value: Value): Readonly<Value> {
+  if (typeof value !== 'object' || value === null) return value;
+  const pending: object[] = [value];
+  const visited = new WeakSet<object>();
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (current === undefined || visited.has(current)) continue;
+    visited.add(current);
+    for (const nested of Object.values(
+      current as Readonly<Record<string, unknown>>,
+    )) {
+      if (
+        typeof nested === 'object'
+        && nested !== null
+        && !ArrayBuffer.isView(nested)
+      ) {
+        pending.push(nested);
+      }
+    }
+    Object.freeze(current);
+  }
+  return value;
+}
+
+function diagnostic(
+  code: LocalPreviewActualDiagnosticCode,
+): LocalPreviewActualDiagnosticV1 {
+  return Object.freeze({ code, effect: actualDiagnosticEffects[code] });
+}
+
+function stableDiagnostics(
+  codes: Iterable<LocalPreviewActualDiagnosticCode>,
+): readonly LocalPreviewActualDiagnosticV1[] {
+  return Object.freeze([...new Set(codes)]
+    .sort((left, right) => (
+      actualDiagnosticOrder.get(left)! - actualDiagnosticOrder.get(right)!
+    ))
+    .map(diagnostic));
+}
+
+function cardDiagnosticCode(
+  code: LocalCardManifestBindingDiagnosticCode,
+): LocalPreviewActualDiagnosticCode {
+  return code;
+}
+
+function recognitionDiagnosticCode(
+  code: InstalledPackageReleaseRecognitionDiagnosticCode,
+): LocalPreviewActualDiagnosticCode {
+  return code;
+}
+
+function deriveNodeEnabled(
+  entries: readonly Readonly<{ enabled: boolean | null }>[],
+): boolean | null {
+  if (entries.some(({ enabled }) => enabled === true)) return true;
+  if (entries.length > 0 && entries.every(({ enabled }) => enabled === false)) {
+    return false;
+  }
+  return null;
+}
+
+function componentStates(
+  binding: LocalCardManifestBindingV1,
+): readonly LocalPreviewActualComponentV1[] {
+  if (binding.status !== 'exact') return Object.freeze([]);
+  const definitions = new Map(binding.manifest.entries.map((entry) => (
+    [entry.entryId, entry] as const
+  )));
+  const bindings = new Map(binding.entries.map((entry) => (
+    [entry.entryId, entry] as const
+  )));
+
+  return Object.freeze([...binding.manifest.components]
+    .sort((left, right) => compareBinaryText(left.id, right.id))
+    .map((component): LocalPreviewActualComponentV1 => {
+      const entries = Object.freeze([...component.memberEntryIds]
+        .sort(compareBinaryText)
+        .map((entryId): LocalPreviewActualEntryV1 => {
+          const definition = definitions.get(entryId);
+          const localBinding = bindings.get(entryId);
+          if (!definition || !localBinding) {
+            return Object.freeze({
+              entryId,
+              kind: definition?.kind ?? 'unknown',
+              enabled: null,
+              defaultEnabled: definition?.defaultEnabled ?? null,
+              bindingStatus: 'unverified',
+              diagnostics: stableDiagnostics([
+                'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED',
+              ]),
+            });
+          }
+          return Object.freeze({
+            entryId,
+            kind: definition.kind,
+            enabled: localBinding.enabled,
+            defaultEnabled: definition.defaultEnabled,
+            bindingStatus: localBinding.status,
+            diagnostics: stableDiagnostics(localBinding.diagnostics.map(({ code }) => (
+              cardDiagnosticCode(code)
+            ))),
+          });
+        }));
+      return Object.freeze({
+        kind: 'component',
+        id: component.id,
+        version: binding.coreVersion,
+        required: component.required,
+        enabled: deriveNodeEnabled(entries),
+        entries,
+        diagnostics: stableDiagnostics(entries.flatMap(({ diagnostics }) => (
+          diagnostics.map(({ code }) => code)
+        ))),
+      });
+    }));
+}
+
+function createReleaseKey(packageId: string, version: string): string {
+  return `${packageId}\u0000${version}`;
+}
+
+function hydratedDocumentLookup(
+  closure: HydratedReleaseDocumentClosureV1 | null,
+): ReadonlyMap<string, HydratedReleaseDocumentV1> {
+  return new Map((closure?.releases ?? []).map((release) => (
+    [createReleaseKey(release.packageId, release.version), release] as const
+  )));
+}
+
+function localSourceEnabled(
+  snapshot: LocalSnapshotV1,
+  source: Readonly<{ kind: 'worldbook' | 'regex'; sourceIndex: number }>,
+): boolean | null {
+  const projections = source.kind === 'worldbook'
+    ? snapshot.projection.worldbooks
+    : snapshot.projection.regexes;
+  return projections.find(({ sourceIndex }) => sourceIndex === source.sourceIndex)
+    ?.enabled ?? null;
+}
+
+function expectedMarkerKind(
+  kind: ReleaseDocumentEntryV1['type'],
+): 'worldbook' | 'regex' {
+  return kind === 'regex' ? 'regex' : 'worldbook';
+}
+
+function verifiedPackageEntries(
+  snapshot: LocalSnapshotV1,
+  recognition: InstalledPackageReleaseRecognitionV1,
+  hydrated: HydratedReleaseDocumentV1,
+): Readonly<{
+  entries: readonly LocalPreviewActualEntryV1[];
+  diagnosticCodes: readonly LocalPreviewActualDiagnosticCode[];
+}> {
+  const claims = new Map(recognition.entries.map((entry) => (
+    [entry.entryId, entry] as const
+  )));
+  const diagnosticCodes: LocalPreviewActualDiagnosticCode[] = [];
+  const entries = Object.freeze(Object.entries(hydrated.document.entries)
+    .sort(([left], [right]) => compareBinaryText(left, right))
+    .map(([entryId, definition]): LocalPreviewActualEntryV1 => {
+      const claim = claims.get(entryId);
+      claims.delete(entryId);
+      const entryDiagnostics: LocalPreviewActualDiagnosticCode[] = [];
+      let enabled: boolean | null = null;
+      if (!claim) {
+        entryDiagnostics.push('PACKAGE_RELEASE_ENTRY_MISSING');
+      } else if (
+        claim.sources.length !== 1
+        || claim.sources[0]?.kind !== expectedMarkerKind(definition.type)
+      ) {
+        entryDiagnostics.push('PACKAGE_RELEASE_ENTRY_KIND_MISMATCH');
+      } else {
+        enabled = localSourceEnabled(snapshot, claim.sources[0]);
+        if (enabled === null) {
+          entryDiagnostics.push('PACKAGE_RELEASE_ENTRY_ENABLED_INVALID');
+        }
+      }
+      diagnosticCodes.push(...entryDiagnostics);
+      return Object.freeze({
+        entryId,
+        kind: definition.type,
+        enabled,
+        defaultEnabled: definition.defaultEnabled,
+        bindingStatus: 'recognized',
+        diagnostics: stableDiagnostics(entryDiagnostics),
+      });
+    }));
+
+  if (claims.size > 0) {
+    diagnosticCodes.push('PACKAGE_RELEASE_ENTRY_UNEXPECTED');
+  }
+  return Object.freeze({ entries, diagnosticCodes: Object.freeze(diagnosticCodes) });
+}
+
+function unverifiedPackageEntries(
+  snapshot: LocalSnapshotV1,
+  recognition: InstalledPackageReleaseRecognitionV1,
+): readonly LocalPreviewActualEntryV1[] {
+  return Object.freeze(recognition.entries.map((claim): LocalPreviewActualEntryV1 => {
+    const sourceKinds = new Set(claim.sources.map(({ kind }) => kind));
+    const enabledValues = claim.sources.map((source) => localSourceEnabled(snapshot, source));
+    const enabled = enabledValues.length === 1 ? enabledValues[0] ?? null : null;
+    return Object.freeze({
+      entryId: claim.entryId,
+      kind: sourceKinds.size === 1
+        ? (claim.sources[0]?.kind ?? 'unknown')
+        : 'unknown',
+      enabled,
+      defaultEnabled: null,
+      bindingStatus: recognition.status === 'withdrawn'
+        ? 'unverified-withdrawn'
+        : 'unverified',
+      diagnostics: Object.freeze([]),
+    });
+  }));
+}
+
+function observedRelease(
+  recognition: InstalledPackageReleaseRecognitionV1,
+): LocalPreviewObservedPackageReleaseV1 {
+  return Object.freeze({
+    version: recognition.version,
+    artifactSha256: recognition.artifactSha256,
+    availability: recognition.status,
+  });
+}
+
+function packageStates(
+  snapshot: LocalSnapshotV1,
+  recognition: InstalledPackageRecognitionV1,
+  closure: HydratedReleaseDocumentClosureV1 | null,
+): Readonly<{
+  packages: readonly LocalPreviewActualPackageV1[];
+  hasMissingDocument: boolean;
+}> {
+  const documents = hydratedDocumentLookup(closure);
+  const releasesByPackage = new Map<string, InstalledPackageReleaseRecognitionV1[]>();
+  for (const release of recognition.releases) {
+    const releases = releasesByPackage.get(release.packageId) ?? [];
+    releases.push(release);
+    releasesByPackage.set(release.packageId, releases);
+  }
+
+  let hasMissingDocument = false;
+  const packages = Object.freeze([...releasesByPackage.entries()]
+    .sort(([left], [right]) => compareBinaryText(left, right))
+    .map(([packageId, unsortedReleases]): LocalPreviewActualPackageV1 => {
+      const releases = [...unsortedReleases].sort((left, right) => (
+        compareBinaryText(left.version, right.version)
+        || compareBinaryText(left.artifactSha256Prefix, right.artifactSha256Prefix)
+      ));
+      const diagnosticCodes: LocalPreviewActualDiagnosticCode[] = releases.flatMap(
+        ({ diagnostics }) => diagnostics.map(({ code }) => recognitionDiagnosticCode(code)),
+      );
+      const selected = releases.length === 1 ? releases[0]! : null;
+      let entries: readonly LocalPreviewActualEntryV1[] = Object.freeze([]);
+      if (selected) {
+        const document = documents.get(createReleaseKey(packageId, selected.version));
+        if (
+          (selected.status === 'available' || selected.status === 'yanked')
+          && document
+        ) {
+          const verified = verifiedPackageEntries(snapshot, selected, document);
+          entries = verified.entries;
+          diagnosticCodes.push(...verified.diagnosticCodes);
+        } else {
+          entries = unverifiedPackageEntries(snapshot, selected);
+          if (selected.status === 'available' || selected.status === 'yanked') {
+            hasMissingDocument = true;
+            diagnosticCodes.push('PACKAGE_RELEASE_DOCUMENT_MISSING');
+          } else if (selected.status === 'withdrawn') {
+            diagnosticCodes.push('PACKAGE_RELEASE_WITHDRAWN_UNVERIFIED');
+          }
+        }
+      }
+      const observedReleases = Object.freeze(releases.map(observedRelease));
+      return Object.freeze({
+        kind: 'package',
+        id: packageId,
+        packageType: packageId.startsWith('dlc:') ? 'dlc' : 'mod',
+        selectedRelease: observedReleases.length === 1
+          ? observedReleases[0]!
+          : null,
+        observedReleases,
+        enabled: deriveNodeEnabled(entries),
+        entries,
+        diagnostics: stableDiagnostics(diagnosticCodes),
+      });
+    }));
+  return Object.freeze({ packages, hasMissingDocument });
+}
+
+function closureStatus(
+  closure: HydratedReleaseDocumentClosureV1 | null,
+  packages: readonly LocalPreviewActualPackageV1[],
+  hasMissingDocument: boolean,
+): LocalPreviewActualStateV1['closureStatus'] {
+  if (closure === null) return 'not-hydrated';
+  if (closure.status === 'unverified-withdrawn') return 'unverified-withdrawn';
+  if (
+    hasMissingDocument
+    || packages.some(({ selectedRelease, observedReleases }) => (
+      selectedRelease === null
+      || observedReleases.some(({ availability }) => (
+        availability === 'not-in-snapshot'
+        || availability === 'artifact-mismatch'
+        || availability === 'withdrawn'
+      ))
+    ))
+  ) {
+    return 'incomplete';
+  }
+  return 'complete';
+}
+
+/**
+ * Builds the immutable local truth used as the sole baseline for V1 proposals.
+ * This function never performs candidate search or mutates imported switches.
+ */
+export function createLocalPreviewActualStateV1(input: Readonly<{
+  snapshot: LocalSnapshotV1;
+  binding: LocalCardManifestBindingV1;
+  recognition: InstalledPackageRecognitionV1;
+  closure: HydratedReleaseDocumentClosureV1 | null;
+}>): LocalPreviewActualStateV1 {
+  const components = componentStates(input.binding);
+  const packageProjection = packageStates(
+    input.snapshot,
+    input.recognition,
+    input.closure,
+  );
+  const diagnosticCodes: LocalPreviewActualDiagnosticCode[] = [
+    ...input.binding.diagnostics.map(({ code }) => cardDiagnosticCode(code)),
+    ...components.flatMap(({ diagnostics }) => diagnostics.map(({ code }) => code)),
+    ...packageProjection.packages.flatMap(({ diagnostics }) => (
+      diagnostics.map(({ code }) => code)
+    )),
+  ];
+  const result: LocalPreviewActualStateV1 = {
+    coverage: input.snapshot.coverage,
+    cardContext: input.binding.status,
+    coreVersion: input.binding.coreVersion,
+    cardManifestHash: input.binding.cardManifestHash,
+    closureStatus: closureStatus(
+      input.closure,
+      packageProjection.packages,
+      packageProjection.hasMissingDocument,
+    ),
+    components,
+    packages: packageProjection.packages,
+    diagnostics: stableDiagnostics(diagnosticCodes),
+  };
+  return deepFreezeLocalPreviewValue(result) as LocalPreviewActualStateV1;
+}

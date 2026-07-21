@@ -17,6 +17,7 @@ import { createWorkshopIdentityService } from './profile-service';
 const profileId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const observedAt = new Date('2026-07-18T08:00:00.000Z');
+const identitySnapshotObservedAt = new Date('2026-07-18T07:30:00.000Z');
 const transaction = Object.freeze({ transaction: true });
 const session = {
   principal: { provider: 'discord' as const, subject: '123456789012345678' },
@@ -25,6 +26,7 @@ const session = {
     displayName: 'Snow',
     avatarHash: 'a_abcdef123456',
   },
+  issuedAt: Math.floor(identitySnapshotObservedAt.getTime() / 1_000),
 };
 const actor: WorkshopActor = {
   profileId,
@@ -76,7 +78,8 @@ describe('Workshop identity service', () => {
     await expect(service.readActor(session, config)).resolves.toBeNull();
     expect(capturedLookup).toMatchObject({
       identitySnapshot: session.identitySnapshot,
-      observedAt,
+      identitySnapshotObservedAt,
+      requestObservedAt: observedAt,
       candidates: [
         { keyVersion: 2, isActive: true },
         { keyVersion: 1, isActive: false },
@@ -123,7 +126,8 @@ describe('Workshop identity service', () => {
     });
     expect(capturedLookup).toMatchObject({
       identitySnapshot: session.identitySnapshot,
-      observedAt,
+      identitySnapshotObservedAt,
+      requestObservedAt: observedAt,
     });
     expect(generateProfileId).not.toHaveBeenCalled();
   });
@@ -189,7 +193,8 @@ describe('Workshop identity service', () => {
       profileId,
       publisherId: 'pub_v3_63946616ac52ea881682e0572e8d0745',
       identitySnapshot: session.identitySnapshot,
-      observedAt,
+      identitySnapshotObservedAt,
+      requestObservedAt: observedAt,
     });
     expect(outcome).toEqual({
       actor,

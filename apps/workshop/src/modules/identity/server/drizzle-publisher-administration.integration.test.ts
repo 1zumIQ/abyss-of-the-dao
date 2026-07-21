@@ -27,6 +27,8 @@ const firstMutationId = '0198a111-2222-7333-8444-555555555551';
 const secondMutationId = '0198a111-2222-7333-8444-555555555552';
 const thirdMutationId = '0198a111-2222-7333-8444-555555555553';
 const fourthMutationId = '0198a111-2222-7333-8444-555555555554';
+const releaseHistoryPackageRecordId = '0198a111-2222-7333-8444-555555555560';
+const releaseHistoryPackageId = `mod:${targetPublisherId}.release_history`;
 
 const adminActor: WorkshopActor = {
   profileId: adminProfileId,
@@ -107,6 +109,88 @@ async function countRows(database: PGlite, table: string): Promise<number> {
     { rowMode: 'object' },
   );
   return Number(result.rows[0]?.count ?? 0);
+}
+
+function releaseHistoryId(value: number): string {
+  return `0198a111-2222-7333-8444-${value.toString(16).padStart(12, '0')}`;
+}
+
+async function seedReleaseHistoryPackage(database: PGlite): Promise<void> {
+  await database.exec('set session_replication_role = replica');
+  try {
+    await database.query(`
+      insert into workshop_packages (
+        package_record_id, type, slug, owner_profile_id, publisher_id,
+        created_by_profile_id, first_published_at,
+        availability_revision, availability_updated_at, created_at, updated_at
+      ) values (
+        $1, 'mod', 'release_history', $2, $3, $2,
+        '2026-07-18T00:00:00.000Z', 2, '2026-07-19T01:00:00.000Z',
+        '2026-07-18T00:00:00.000Z', '2026-07-19T02:00:00.000Z'
+      )
+    `, [releaseHistoryPackageRecordId, targetProfileId, targetPublisherId]);
+  } finally {
+    await database.exec('set session_replication_role = origin');
+  }
+}
+
+async function seedReleaseHistoryRelease(
+  database: PGlite,
+  input: Readonly<{
+    idBase: number;
+    version: string;
+    publishedAt: string;
+  }>,
+): Promise<void> {
+  const hash = input.idBase.toString(16).padStart(64, '0');
+  await database.exec('set session_replication_role = replica');
+  try {
+    await database.query(`
+      insert into workshop_package_releases (
+        release_id, release_publication_id, build_id, approval_decision_id,
+        submission_id, package_record_id, work_item_id, snapshot_id,
+        snapshot_hash, validation_run_id, ruleset_version, ruleset_manifest_hash,
+        report_hash, content_hash, package_id, version, display_name, summary,
+        environment, build_plan_envelope, build_plan_hash, build_envelope,
+        build_hash, build_profile_hash, authoring_snapshot_hash, manifest_envelope,
+        manifest_hash, manifest_byte_length, signature_algorithm, signing_key_id,
+        trust_domain, artifact_object_id, artifact_store_identity,
+        artifact_pathname, artifact_url, artifact_download_url, artifact_etag,
+        artifact_sha256, artifact_byte_length, artifact_content_type, published_at
+      ) values (
+        $1, $2, $3, $4, $5, $6, $7, $8,
+        $9, $10, 'rules-v1', $9, $9, $9, $11, $12, 'Release history',
+        'Release history package', 'preview',
+        '{"schemaVersion":2,"data":{"configuration":"configured"}}'::jsonb,
+        $9, '{"schemaVersion":1,"data":{}}'::jsonb, $9, $9, $9,
+        '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
+        $9, 1, 'Ed25519', 'preview-key', 'preview', $13,
+        'workshop-preview-blob-public', $14, $15, $16, $17, $9, 1,
+        'application/vnd.daoyuan.dymod+zip', $18
+      )
+    `, [
+      releaseHistoryId(input.idBase),
+      releaseHistoryId(input.idBase + 1),
+      releaseHistoryId(input.idBase + 2),
+      releaseHistoryId(input.idBase + 3),
+      releaseHistoryId(input.idBase + 4),
+      releaseHistoryPackageRecordId,
+      releaseHistoryId(input.idBase + 5),
+      releaseHistoryId(input.idBase + 6),
+      hash,
+      releaseHistoryId(input.idBase + 7),
+      releaseHistoryPackageId,
+      input.version,
+      releaseHistoryId(input.idBase + 8),
+      `packages/${releaseHistoryPackageRecordId}/releases/${input.version}/artifact.dymod`,
+      `https://public.example/packages/${releaseHistoryPackageRecordId}/${input.version}`,
+      `https://public.example/packages/${releaseHistoryPackageRecordId}/${input.version}?download=1`,
+      `etag-${input.version}`,
+      input.publishedAt,
+    ]);
+  } finally {
+    await database.exec('set session_replication_role = origin');
+  }
 }
 
 afterEach(async () => {
@@ -584,5 +668,75 @@ describe('Drizzle Workshop publisher administration', () => {
     const wire = JSON.stringify({ list, roleHistory });
     expect(wire).not.toContain('dsk_v1_');
     expect(wire).not.toContain(targetProfileId);
+  });
+
+  it('projects one package availability token across its release history', async () => {
+    const { database, execute, service } = await createHarness();
+    await seedReleaseHistoryPackage(database);
+    await seedReleaseHistoryRelease(database, {
+      idBase: 0x100,
+      version: '1.0.0',
+      publishedAt: '2026-07-19T02:00:00.000Z',
+    });
+
+    const beforeNextRelease = await execute((db) => db.transaction(
+      (transaction) => service.listReleases(
+        adminActor,
+        transaction,
+        targetPublisherId,
+        {},
+      ),
+    ));
+    expect(beforeNextRelease.items).toEqual([expect.objectContaining({
+      version: '1.0.0',
+      availability: 'available',
+      availabilityRevision: 2,
+      availabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
+      deletedAt: null,
+      updatedAt: '2026-07-19T02:00:00.000Z',
+    })]);
+
+    await seedReleaseHistoryRelease(database, {
+      idBase: 0x200,
+      version: '2.0.0',
+      publishedAt: '2026-07-19T03:00:00.000Z',
+    });
+    await database.query(`
+      update workshop_packages
+      set updated_at = '2026-07-19T03:00:00.000Z'
+      where package_record_id = $1
+    `, [releaseHistoryPackageRecordId]);
+
+    const afterNextRelease = await execute((db) => db.transaction(
+      (transaction) => service.listReleases(
+        adminActor,
+        transaction,
+        targetPublisherId,
+        {},
+      ),
+    ));
+    expect(afterNextRelease.items).toHaveLength(2);
+    expect(afterNextRelease.items.map((item) => ({
+      availability: item.availability,
+      availabilityRevision: item.availabilityRevision,
+      availabilityUpdatedAt: item.availabilityUpdatedAt,
+      deletedAt: item.deletedAt,
+      updatedAt: item.updatedAt,
+    }))).toEqual([
+      {
+        availability: 'available',
+        availabilityRevision: 2,
+        availabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
+        deletedAt: null,
+        updatedAt: '2026-07-19T03:00:00.000Z',
+      },
+      {
+        availability: 'available',
+        availabilityRevision: 2,
+        availabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
+        deletedAt: null,
+        updatedAt: '2026-07-19T03:00:00.000Z',
+      },
+    ]);
   });
 });

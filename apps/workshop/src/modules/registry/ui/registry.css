@@ -119,6 +119,54 @@
   font-size: var(--text-xs);
 }
 
+.c-pub-card__actions {
+  position: relative;
+  z-index: 1;
+  padding-top: var(--space-3);
+  border-top: 0.0625rem solid var(--line);
+}
+
+.c-pub-card-action,
+.c-pub-release-actions {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.c-pub-split-action {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(7.5rem, auto);
+  gap: var(--space-2);
+}
+
+.c-pub-split-action__main,
+.c-pub-split-action__select {
+  min-height: 2.75rem;
+}
+
+.c-pub-split-action__select {
+  min-width: 0;
+}
+
+.c-pub-action-status {
+  display: grid;
+  margin: 0;
+  gap: 0.125rem;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: 1.55;
+}
+
+.c-pub-action-status > span:first-child {
+  color: var(--text-muted);
+}
+
+.c-pub-release-actions__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
 .c-pub-card__footer {
   position: relative;
   z-index: 1;
@@ -300,6 +348,14 @@ a.c-pub-byline:hover strong {
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, var(--gold) 48%, transparent);
   text-underline-offset: 0.2em;
+}
+
+.c-pub-proof-hash {
+  overflow-wrap: anywhere;
+}
+
+.c-pub-missing {
+  margin-block: var(--space-8);
 }
 
 /* ---- 面板内的小型空态(去掉外框与大留白) ---- */
@@ -495,6 +551,127 @@ a.c-pub-byline:hover strong {
   text-underline-offset: 0.2em;
 }
 
+/* ---- 按需验证的精确版本正文 ---- */
+.c-pub-content__head,
+.c-pub-content__section-head,
+.c-pub-content-pager,
+.c-pub-content-pager > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.c-pub-content__head > div {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.c-pub-content__section {
+  display: grid;
+  min-width: 0;
+  padding-block: var(--space-2);
+  gap: var(--space-3);
+}
+
+.c-pub-content__section + .c-pub-content__section {
+  padding-top: var(--space-5);
+  border-top: 0.0625rem solid var(--line);
+}
+
+.c-pub-content__section h3,
+.c-pub-content__section h4 {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+}
+
+.c-pub-content__source {
+  max-block-size: min(34rem, 65dvh);
+  overflow: auto;
+  margin: 0;
+  padding: var(--space-4);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  color: color-mix(in srgb, var(--text) 92%, transparent);
+  background: var(--panel-soft);
+  font-size: var(--text-xs);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.c-pub-content__entries,
+.c-pub-content__styles,
+.c-pub-content__assets {
+  display: grid;
+  max-block-size: min(34rem, 65dvh);
+  overflow-y: auto;
+  margin: 0;
+  padding: var(--space-2);
+  gap: var(--space-1);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel-soft);
+  list-style: none;
+}
+
+.c-pub-content__entries li,
+.c-pub-content__styles li,
+.c-pub-content__assets li {
+  display: grid;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  align-items: center;
+  gap: var(--space-2);
+  border-radius: var(--radius-sm);
+}
+
+.c-pub-content__entries li:nth-child(even),
+.c-pub-content__styles li:nth-child(even),
+.c-pub-content__assets li:nth-child(even) {
+  background: rgba(242, 234, 216, 0.025);
+}
+
+.c-pub-content__entries li > span,
+.c-pub-content__styles li > span,
+.c-pub-content__styles small,
+.c-pub-content__assets small {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.c-pub-content__entries code,
+.c-pub-content__styles code,
+.c-pub-content__assets code {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-pub-content__assets strong {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.c-pub-content__detail {
+  display: grid;
+  padding: var(--space-4);
+  gap: var(--space-3);
+  border: 0.0625rem solid color-mix(in srgb, var(--gold) 36%, var(--line));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--panel-raised) 58%, transparent);
+}
+
+.c-pub-content-pager {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
 /* ---- 依赖与冲突两列 ---- */
 .c-pub-relations {
   display: grid;
@@ -636,6 +813,18 @@ a.c-pub-byline:hover strong {
 
   .c-pub-relations {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .c-pub-content__entries li {
+    grid-template-columns: 4.5rem minmax(0, 1fr) auto auto;
+  }
+
+  .c-pub-content__styles li {
+    grid-template-columns: 4.5rem minmax(0, 1fr) auto auto;
+  }
+
+  .c-pub-content__assets li {
+    grid-template-columns: minmax(8rem, 0.75fr) minmax(0, 1fr) auto;
   }
 }
 

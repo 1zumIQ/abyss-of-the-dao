@@ -33,6 +33,7 @@ import {
   readReviewSubmissionSectionPage,
   ReviewPageAccessError,
 } from '../../_lib/page-data';
+import { reviewSubmissionRoute } from '../../_lib/routes';
 
 export const dynamic = 'force-dynamic';
 export const fetchCache = 'force-no-store';
@@ -108,7 +109,12 @@ export default async function ReviewSubmissionPage({
 
   if (result instanceof ReviewPageAccessError) {
     if (result.access === 'not_found') notFound();
-    return <ReviewAccessNotice kind={result.access} />;
+    return (
+      <ReviewAccessNotice
+        kind={result.access}
+        returnTo={reviewSubmissionRoute(parsedSubmissionId.data, sectionQuery)}
+      />
+    );
   }
 
   const { detail, publication, section } = result;

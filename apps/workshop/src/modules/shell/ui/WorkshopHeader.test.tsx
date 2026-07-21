@@ -1,0 +1,47 @@
+/** @vitest-environment jsdom */
+
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { usePathname } from 'next/navigation';
+import { beforeEach, describe, expect, it, vi, type MockedFunction } from 'vitest';
+
+import { WorkshopHeader } from './WorkshopHeader';
+
+vi.mock('next/navigation', () => ({
+  usePathname: vi.fn(),
+}));
+
+const mockUsePathname = usePathname as MockedFunction<typeof usePathname>;
+
+describe('WorkshopHeader', () => {
+  beforeEach(() => {
+    mockUsePathname.mockReturnValue('/workshop/configurations');
+  });
+
+  it('presents the configuration route as a local preview on desktop and mobile', async () => {
+    render(<WorkshopHeader />);
+
+    const desktopNavigation = screen.getByRole('navigation', {
+      name: 'Workshop 主导航',
+    });
+    const desktopPreviewLink = within(desktopNavigation).getByRole('link', {
+      name: '本地预览',
+    });
+
+    expect(desktopPreviewLink).toHaveAttribute('href', '/workshop/configurations');
+    expect(desktopPreviewLink).toHaveAttribute('aria-current', 'page');
+    expect(within(desktopNavigation).queryByText('我的配置')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '打开导航菜单' }));
+
+    const mobileNavigation = await screen.findByRole('navigation', {
+      name: 'Workshop 移动端导航',
+    });
+    const mobilePreviewLink = within(mobileNavigation).getByRole('link', {
+      name: '本地预览',
+    });
+
+    expect(mobilePreviewLink).toHaveAttribute('href', '/workshop/configurations');
+    expect(mobilePreviewLink).toHaveAttribute('aria-current', 'page');
+    expect(within(mobileNavigation).queryByText('我的配置')).not.toBeInTheDocument();
+  });
+});

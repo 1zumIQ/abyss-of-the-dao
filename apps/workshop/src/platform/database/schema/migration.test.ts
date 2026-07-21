@@ -23,6 +23,27 @@ const rulesetCompatibilityMigrationSql = readFileSync(
   ),
   'utf8',
 );
+const registryPersistenceMigrationSql = readFileSync(
+  resolve(
+    migrationDirectory,
+    '20260720130258_white_dorian_gray.sql',
+  ),
+  'utf8',
+);
+const registryQueueOrdinalMigrationSql = readFileSync(
+  resolve(
+    migrationDirectory,
+    '20260721020007_workshop_registry_queue_ordinal.sql',
+  ),
+  'utf8',
+);
+const packageAvailabilityMigrationSql = readFileSync(
+  resolve(
+    migrationDirectory,
+    '20260721025859_workshop_package_availability.sql',
+  ),
+  'utf8',
+);
 
 describe('Workshop database migration', () => {
   it('keeps a timestamped forward-only migration history', () => {
@@ -135,6 +156,102 @@ describe('Workshop database migration', () => {
     expect(migrationSql).toContain(
       '"published_at" DESC NULLS LAST,"package_id"',
     );
+    expect(registryPersistenceMigrationSql).toContain(
+      'CREATE SEQUENCE "public"."workshop_registry_generation_seq"',
+    );
+    expect(registryPersistenceMigrationSql).toContain(
+      'CREATE TABLE "workshop_registry_publication_requests"',
+    );
+    expect(registryPersistenceMigrationSql).toContain(
+      "workshop_registry_request_status\" AS ENUM('pending', 'running', 'failed', 'succeeded')",
+    );
+    expect(registryPersistenceMigrationSql).toContain(
+      "'publisher_profile_changed'",
+    );
+    expect(registryPersistenceMigrationSql).not.toMatch(
+      /workshop_registry_request_status[^\n]+superseded/u,
+    );
+    expect(registryPersistenceMigrationSql).toContain(
+      'CREATE TABLE "workshop_registry_snapshots"',
+    );
+    expect(registryPersistenceMigrationSql).not.toContain(
+      'CREATE TABLE "workshop_registry_snapshot_releases"',
+    );
+    expect(registryPersistenceMigrationSql).toContain(
+      'CREATE TABLE "workshop_registry_heads"',
+    );
+    expect(registryPersistenceMigrationSql).toContain(
+      'CREATE TABLE "workshop_package_release_registry_states"',
+    );
+    expect(registryPersistenceMigrationSql).toContain(
+      'workshop_package_releases_availability_guard',
+    );
+    expect(registryPersistenceMigrationSql).toContain(
+      'Workshop PackageRelease facts are immutable',
+    );
+    expect(registryPersistenceMigrationSql).toContain(
+      'workshop_registry_objects_guard',
+    );
+    expect(registryPersistenceMigrationSql).toContain(
+      'workshop_registry_snapshots_guard',
+    );
+    expect(registryPersistenceMigrationSql).toContain(
+      "#>> '{data,releasePublicationId}'",
+    );
+    expect(registryPersistenceMigrationSql).toContain(
+      'Workshop PackageRelease first visibility source does not match persisted release facts',
+    );
+    expect(registryPersistenceMigrationSql).not.toMatch(
+      /workshop_registry_(?:publication_requests|snapshots|heads)"\."(?:allocated_)?generation" between 0 and 9007199254740991/u,
+    );
+    expect(registryQueueOrdinalMigrationSql).toContain(
+      'CREATE SEQUENCE "public"."workshop_registry_queue_ordinal_seq"',
+    );
+    expect(registryQueueOrdinalMigrationSql).toContain(
+      'row_number() OVER (ORDER BY "created_at", "request_id")',
+    );
+    expect(registryQueueOrdinalMigrationSql).toContain(
+      'DISABLE TRIGGER "workshop_registry_publication_requests_write_guard"',
+    );
+    expect(registryQueueOrdinalMigrationSql).toContain(
+      'ENABLE TRIGGER "workshop_registry_publication_requests_write_guard"',
+    );
+    expect(registryQueueOrdinalMigrationSql).toContain(
+      'ALTER COLUMN "queue_ordinal" SET NOT NULL',
+    );
+    expect(registryQueueOrdinalMigrationSql).toContain(
+      'workshop_registry_requests_queue_ordinal_unique',
+    );
+    expect(registryQueueOrdinalMigrationSql).toContain(
+      'USING btree ("environment","status","queue_ordinal")',
+    );
+    expect(packageAvailabilityMigrationSql).toContain(
+      'Workshop package availability audit history is invalid',
+    );
+    expect(packageAvailabilityMigrationSql).toContain(
+      'ORDER BY occurred_at, event_id',
+    );
+    expect(packageAvailabilityMigrationSql).toContain(
+      'ALTER COLUMN "availability_revision" SET NOT NULL',
+    );
+    expect(packageAvailabilityMigrationSql).toContain(
+      'workshop_packages_availability_revision_parity',
+    );
+    expect(packageAvailabilityMigrationSql).toContain(
+      'workshop_packages_unpublished_availability',
+    );
+    expect(packageAvailabilityMigrationSql).toContain(
+      'workshop_packages_availability_guard',
+    );
+    expect(packageAvailabilityMigrationSql).toContain(
+      'BEFORE UPDATE OR DELETE ON "workshop_package_audit_events"',
+    );
+    expect(packageAvailabilityMigrationSql).toContain(
+      'pg_trigger_depth() > 1',
+    );
+    expect(packageAvailabilityMigrationSql).not.toMatch(
+      /SET availability_updated_at = (?:now\(\)|updated_at|first_published_at)/u,
+    );
   });
 
   it('keeps mutable draft quota and identity invariants in PostgreSQL', () => {
@@ -163,6 +280,10 @@ describe('Workshop database migration', () => {
     expect(migrationSql).toContain('workshop_role_grants_revoked_after_granted');
     expect(migrationSql).toContain('BEFORE UPDATE OR DELETE ON "workshop_role_grants"');
     expect(migrationSql).toContain('BEFORE UPDATE OR DELETE ON "workshop_publisher_profiles"');
+    expect(migrationSql).toContain('"identity_snapshot_observed_at" timestamp with time zone');
+    expect(migrationSql).toContain(
+      'SET "identity_snapshot_observed_at" = "last_seen_at"',
+    );
     expect(migrationSql).toContain('workshop_reject_security_audit_event_mutation');
     expect(migrationSql).toContain('BEFORE UPDATE OR DELETE ON "workshop_security_audit_events"');
   });

@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import type {
   PublicPackageListItemV1,
   PublicPublisherDetailV1,
@@ -8,17 +10,23 @@ import { PackageDirectory } from './PackageDirectory';
 import { PublisherIdentity } from './PublisherIdentity';
 import { PublisherPagination } from './PublisherPagination';
 
-export interface PublisherProfileProps {
+export interface PublisherProfileProps<
+  Item extends PublicPackageListItemV1 = PublicPackageListItemV1,
+> {
   publisher: PublicPublisherDetailV1;
-  packages: readonly PublicPackageListItemV1[];
+  packages: readonly Item[];
   nextCursor?: string | null;
+  renderPackageAction?: (item: Item) => ReactNode;
 }
 
-export function PublisherProfile({
+export function PublisherProfile<
+  Item extends PublicPackageListItemV1 = PublicPackageListItemV1,
+>({
   publisher,
   packages,
   nextCursor = null,
-}: PublisherProfileProps) {
+  renderPackageAction,
+}: PublisherProfileProps<Item>) {
   return (
     <div className="l-container l-stack l-stack--lg">
       <PageIntro
@@ -38,6 +46,7 @@ export function PublisherProfile({
           items={packages}
           emptyTitle="该作者还没有公开发布的作品"
           emptyDescription="通过审核并完成发布的版本会出现在这里。"
+          renderAction={renderPackageAction}
         />
         <PublisherPagination
           publisherId={publisher.publisherId}

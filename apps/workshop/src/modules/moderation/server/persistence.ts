@@ -2,32 +2,33 @@ import 'server-only';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type {
-  RestoreWorkshopPackageCommandV1,
-  SoftDeleteWorkshopPackageCommandV1,
-  WorkshopPackageModerationMutationV1,
+  RestoreWorkshopPackageCommandRead,
+  SoftDeleteWorkshopPackageCommandRead,
+  WorkshopPackageModerationMutationV2,
 } from '@/modules/moderation/domain';
 
 type WorkshopModerationMutationRecord = Readonly<{
   actor: WorkshopActor;
   auditEventId: string;
-  occurredAt: string;
+  createOccurredAt: () => string;
 }>;
 
 export type WorkshopSoftDeletePackageRecord = WorkshopModerationMutationRecord & Readonly<{
-  command: SoftDeleteWorkshopPackageCommandV1;
+  command: SoftDeleteWorkshopPackageCommandRead;
 }>;
 
 export type WorkshopRestorePackageRecord = WorkshopModerationMutationRecord & Readonly<{
-  command: RestoreWorkshopPackageCommandV1;
+  command: RestoreWorkshopPackageCommandRead;
 }>;
 
 export type WorkshopModerationPersistenceFailureCode =
   | 'PACKAGE_NOT_FOUND'
   | 'PACKAGE_STATE_CONFLICT'
+  | 'MUTATION_ID_CONFLICT'
   | 'MODERATION_DATA_INTEGRITY_FAILED';
 
 export type WorkshopModerationPersistenceResult =
-  | Readonly<{ ok: true; value: WorkshopPackageModerationMutationV1 }>
+  | Readonly<{ ok: true; value: WorkshopPackageModerationMutationV2 }>
   | Readonly<{ ok: false; code: WorkshopModerationPersistenceFailureCode }>;
 
 export type WorkshopModerationPersistence<Transaction> = Readonly<{

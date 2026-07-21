@@ -4,10 +4,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { WorkshopAuthoringError } from '@/modules/authoring/domain';
 import { WORKSHOP_RAW_IMAGE_MAX_BYTES } from '@/modules/assets/domain';
+import { DYMOD_MAX_ENTRY_DOCUMENT_BYTES } from '@/modules/dymod/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import { packageReleaseAuthoringSnapshotCodec } from '@/modules/publication/domain';
-import { submissionContentCodec } from '@/modules/validation/domain';
+import {
+  submissionContentCodec,
+  type SubmissionContentDataV1,
+} from '@/modules/validation/domain';
 import {
   activeWorkshopValidationRuleset,
   createDrizzleWorkshopValidationPersistence,
@@ -87,11 +91,32 @@ function sha256(value: unknown): string {
   return createHash('sha256').update(requireCanonicalJson(value), 'utf8').digest('hex');
 }
 
+function createRegexContent(
+  replaceString = 'snowfall',
+): Extract<SubmissionContentDataV1['entries'][string], { type: 'regex' }>['content'] {
+  return {
+    id: '123e4567-e89b-42d3-a456-426614174000',
+    scriptName: 'Normalize snow',
+    disabled: false,
+    runOnEdit: true,
+    findRegex: '\\bsnow\\b',
+    trimStrings: [' '],
+    replaceString,
+    placement: [1, 3, 6],
+    substituteRegex: 2,
+    minDepth: -1,
+    maxDepth: 50,
+    markdownOnly: false,
+    promptOnly: true,
+  };
+}
+
 function createRelease(
   releaseId: string,
   submissionId: string,
   version: string,
   includeAsset: boolean,
+  replaceString = 'snowfall',
 ): SeededRelease {
   const content = submissionContentCodec.encode({
     package: {
@@ -108,21 +133,7 @@ function createRelease(
     entries: {
       [entryId]: {
         type: 'regex',
-        content: {
-          id: '123e4567-e89b-42d3-a456-426614174000',
-          scriptName: 'Normalize snow',
-          disabled: false,
-          runOnEdit: true,
-          findRegex: '\\bsnow\\b',
-          trimStrings: [' '],
-          replaceString: 'snowfall',
-          placement: [1, 3, 6],
-          substituteRegex: 2,
-          minDepth: -1,
-          maxDepth: 50,
-          markdownOnly: false,
-          promptOnly: true,
-        },
+        content: createRegexContent(replaceString),
       },
     },
     ordering: {
@@ -886,6 +897,86 @@ describe('Workshop next-version Draft persistence', () => {
     ))).rejects.toMatchObject({
       code: 'PACKAGE_WORKFLOW_ACTIVE',
     } satisfies Partial<WorkshopAuthoringError>);
+  });
+
+  it('rejects a release whose exact artifact entry overflows the mutable Draft wrapper', async () => {
+    const emptyContentBytes = Buffer.byteLength(
+      requireCanonicalJson(createRegexContent('')),
+      'utf8',
+    );
+    const replacement = 'x'.repeat(
+      DYMOD_MAX_ENTRY_DOCUMENT_BYTES - emptyContentBytes,
+    );
+    const hostileRelease = createRelease(
+      ids.latestRelease,
+      ids.latestSubmission,
+      '10.0.0',
+      true,
+      replacement,
+    );
+    const decoded = packageReleaseAuthoringSnapshotCodec.decode(
+      hostileRelease.snapshotEnvelope,
+    ).data.content.data.entries[entryId];
+    if (!decoded) throw new Error('Expected hostile release entry');
+    expect(Buffer.byteLength(requireCanonicalJson(decoded.content), 'utf8')).toBe(
+      DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
+    );
+    expect(Buffer.byteLength(requireCanonicalJson(decoded), 'utf8')).toBeGreaterThan(
+      DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
+    );
+
+    await database.exec('set session_replication_role = replica');
+    try {
+      await database.query(`
+        update workshop_package_releases
+        set content_hash = $1, authoring_snapshot_hash = $2
+        where release_id = $3
+      `, [
+        hostileRelease.sourceContentHash,
+        hostileRelease.snapshotHash,
+        ids.latestRelease,
+      ]);
+      await database.query(`
+        update workshop_package_release_authoring_snapshots
+        set source_content_hash = $1, snapshot_envelope = $2::jsonb, snapshot_hash = $3
+        where release_id = $4
+      `, [
+        hostileRelease.sourceContentHash,
+        JSON.stringify(hostileRelease.snapshotEnvelope),
+        hostileRelease.snapshotHash,
+        ids.latestRelease,
+      ]);
+    } finally {
+      await database.exec('set session_replication_role = origin');
+    }
+    const usageBefore = await database.query<{ mutable_draft_bytes: bigint }>(`
+      select mutable_draft_bytes from workshop_profile_usage where profile_id = $1
+    `, [ids.owner], { rowMode: 'object' });
+    const generatedIds = [ids.workItem, ids.draft][Symbol.iterator]();
+    const service = createWorkshopAuthoringService(
+      createDrizzleAuthoringPersistence(),
+      () => generatedIds.next().value!,
+    );
+
+    await expect(inTransaction((transaction) => service.createNextVersionDraft(
+      owner,
+      transaction,
+      { schemaVersion: 1, data: { packageRecordId: ids.packageRecord } },
+    ))).rejects.toMatchObject({
+      code: 'PACKAGE_RELEASE_DATA_INVALID',
+    } satisfies Partial<WorkshopAuthoringError>);
+    await expect(database.query(
+      'select 1 from workshop_package_version_workflows',
+    )).resolves.toMatchObject({ rows: [] });
+    await expect(database.query(
+      'select 1 from workshop_authoring_drafts',
+    )).resolves.toMatchObject({ rows: [] });
+    const usageAfter = await database.query<{ mutable_draft_bytes: bigint }>(`
+      select mutable_draft_bytes from workshop_profile_usage where profile_id = $1
+    `, [ids.owner], { rowMode: 'object' });
+    expect(usageAfter.rows[0]?.mutable_draft_bytes).toBe(
+      usageBefore.rows[0]?.mutable_draft_bytes,
+    );
   });
 
   it('fails closed when the latest release snapshot hash no longer matches its envelope', async () => {

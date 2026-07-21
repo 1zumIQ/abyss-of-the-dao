@@ -3,17 +3,22 @@ import { createHmac } from 'node:crypto';
 import { describe, expect, it, type MockedFunction, vi } from 'vitest';
 import {
   BlobNotFoundError,
+  BlobPreconditionFailedError,
   type GetBlobResult,
   type HeadBlobResult,
   type PutBlobResult,
 } from '@vercel/blob';
 import { getPayloadFromClientToken } from '@vercel/blob/client';
 
-import { buildQuarantineBlobPathname } from '../pathnames';
+import {
+  buildQuarantineBlobPathname,
+  buildRegistryCurrentBlobPathname,
+} from '../pathnames';
 import { WorkshopBlobReadIntegrityError } from '../bounded-read';
 import type { WorkshopClientUploadRequest } from '../port';
 import {
   createVercelBlobPlatform,
+  createVercelRegistryCurrentPointerStore,
   type VercelBlobOperations,
   WORKSHOP_BLOB_OPERATION_TIMEOUT_MS,
   WorkshopBlobBodyTimeoutError,
@@ -29,6 +34,7 @@ const config = {
 const pathname = buildQuarantineBlobPathname({
   uploadIntentId: '019b1022-8a8e-7a86-96e8-3d458ac37f04',
 });
+const registryCurrentPathname = buildRegistryCurrentBlobPathname();
 const completedNoop: NonNullable<WorkshopClientUploadRequest['completed']> = async () => undefined;
 
 const writeResult: PutBlobResult = {
@@ -60,6 +66,20 @@ function successfulGet(): GetBlobResult {
     blob: {
       ...headResult,
       size: 3,
+    },
+  } as GetBlobResult;
+}
+
+function successfulRegistryCurrentGet(
+  stream?: ReadableStream<Uint8Array>,
+): GetBlobResult {
+  return {
+    ...successfulGet(),
+    ...(stream ? { stream } : {}),
+    blob: {
+      ...headResult,
+      pathname: registryCurrentPathname,
+      contentType: 'application/json',
     },
   } as GetBlobResult;
 }
@@ -151,6 +171,342 @@ describe('Vercel Blob adapter', () => {
       maximumSizeInBytes: 8 * 1024 * 1024,
       abortSignal: expect.any(AbortSignal),
     });
+  });
+
+  it('conditionally swaps only the Registry current pointer', async () => {
+    const mocks = operationMocks();
+    mocks.put.mockResolvedValueOnce({
+      ...writeResult,
+      pathname: registryCurrentPathname,
+      contentType: 'application/json',
+      etag: 'etag-v2',
+    });
+    const pointers = createVercelRegistryCurrentPointerStore(config, mocks.operations);
+    const body = Buffer.from('{"generation":"2"}');
+
+    const result = await pointers.compareAndSwap({
+      body,
+      contentType: 'application/json',
+      cacheControlMaxAge: 60,
+      maximumSizeInBytes: 16 * 1024,
+      expectedEtag: 'etag-v1',
+    });
+    expect(result).toMatchObject({
+      status: 'swapped',
+      blob: { pathname: registryCurrentPathname, etag: 'etag-v2' },
+    });
+    if (result.status !== 'swapped') throw new Error('Expected Registry pointer swap');
+    expect(result.blob).not.toHaveProperty('downloadUrl');
+
+    expect(mocks.put).toHaveBeenCalledWith(registryCurrentPathname, body, {
+      access: 'private',
+      token: 'private-token',
+      addRandomSuffix: false,
+      allowOverwrite: true,
+      ifMatch: 'etag-v1',
+      cacheControlMaxAge: 60,
+      contentType: 'application/json',
+      maximumSizeInBytes: 16 * 1024,
+      abortSignal: expect.any(AbortSignal),
+    });
+  });
+
+  it('creates the first Registry current pointer without overwrite or an ETag precondition', async () => {
+    const mocks = operationMocks();
+    mocks.put.mockResolvedValueOnce({
+      ...writeResult,
+      pathname: registryCurrentPathname,
+      contentType: 'application/json',
+      etag: 'etag-v1',
+    });
+    const pointers = createVercelRegistryCurrentPointerStore(config, mocks.operations);
+    const body = Buffer.from('{"generation":"1"}');
+
+    const result = await pointers.createIfAbsent({
+      body,
+      contentType: 'application/json',
+      cacheControlMaxAge: 60,
+      maximumSizeInBytes: 16 * 1024,
+    });
+    expect(result).toMatchObject({
+      status: 'created',
+      blob: { pathname: registryCurrentPathname, etag: 'etag-v1' },
+    });
+    if (result.status !== 'created') throw new Error('Expected Registry pointer creation');
+    expect(result.blob).not.toHaveProperty('downloadUrl');
+
+    expect(mocks.put).toHaveBeenCalledWith(registryCurrentPathname, body, {
+      access: 'private',
+      token: 'private-token',
+      addRandomSuffix: false,
+      allowOverwrite: false,
+      cacheControlMaxAge: 60,
+      contentType: 'application/json',
+      maximumSizeInBytes: 16 * 1024,
+      abortSignal: expect.any(AbortSignal),
+    });
+    expect(mocks.put.mock.calls[0]?.[2]).not.toHaveProperty('ifMatch');
+  });
+
+  it('turns the provider generic existing-object failure into a create conflict', async () => {
+    const mocks = operationMocks();
+    const writeError = new Error('A blob with this pathname already exists');
+    const cancel = vi.fn<(reason?: unknown) => Promise<void>>(async () => undefined);
+    mocks.put.mockRejectedValueOnce(writeError);
+    mocks.get.mockResolvedValueOnce(successfulRegistryCurrentGet(
+      new ReadableStream<Uint8Array>({ cancel }),
+    ));
+    const pointers = createVercelRegistryCurrentPointerStore(config, mocks.operations);
+
+    await expect(pointers.createIfAbsent({
+      body: Buffer.from('{"generation":"1"}'),
+      contentType: 'application/json',
+      cacheControlMaxAge: 60,
+      maximumSizeInBytes: 16 * 1024,
+    })).resolves.toEqual({ status: 'conflict' });
+
+    expect(mocks.get).toHaveBeenCalledWith(registryCurrentPathname, {
+      access: 'private',
+      token: 'private-token',
+      useCache: false,
+      abortSignal: expect.any(AbortSignal),
+    });
+    expect(cancel).toHaveBeenCalledWith(writeError);
+    expect(mocks.put.mock.calls[0]?.[2]).not.toMatchObject({ token: 'public-token' });
+    expect(mocks.get.mock.calls[0]?.[1]).not.toMatchObject({ token: 'public-token' });
+  });
+
+  it('observes a competing creator before reporting a create conflict', async () => {
+    const mocks = operationMocks();
+    const competingWriter = new Error('competing writer won');
+    let winnerVisible = false;
+    mocks.put.mockImplementationOnce(async () => {
+      winnerVisible = true;
+      throw competingWriter;
+    });
+    mocks.get.mockImplementationOnce(async () => {
+      expect(winnerVisible).toBe(true);
+      return successfulRegistryCurrentGet();
+    });
+    const pointers = createVercelRegistryCurrentPointerStore(config, mocks.operations);
+
+    await expect(pointers.createIfAbsent({
+      body: Buffer.from('{"generation":"1"}'),
+      contentType: 'application/json',
+      cacheControlMaxAge: 60,
+      maximumSizeInBytes: 16 * 1024,
+    })).resolves.toEqual({ status: 'conflict' });
+  });
+
+  it('reconciles an ambiguous create timeout when the pointer was committed', async () => {
+    vi.useFakeTimers();
+    try {
+      const mocks = operationMocks();
+      const cancel = vi.fn<(reason?: unknown) => Promise<void>>(async () => undefined);
+      mocks.put.mockImplementationOnce((_pathname, _body, options) => new Promise(
+        (_resolve, reject) => {
+          options.abortSignal?.addEventListener(
+            'abort',
+            () => reject(options.abortSignal?.reason),
+            { once: true },
+          );
+        },
+      ));
+      mocks.get.mockResolvedValueOnce(successfulRegistryCurrentGet(
+        new ReadableStream<Uint8Array>({ cancel }),
+      ));
+      const pointers = createVercelRegistryCurrentPointerStore(config, mocks.operations);
+
+      const result = pointers.createIfAbsent({
+        body: Buffer.from('{"generation":"1"}'),
+        contentType: 'application/json',
+        cacheControlMaxAge: 60,
+        maximumSizeInBytes: 16 * 1024,
+      });
+      const assertion = expect(result).resolves.toEqual({ status: 'conflict' });
+      await vi.advanceTimersByTimeAsync(WORKSHOP_BLOB_OPERATION_TIMEOUT_MS);
+
+      await assertion;
+      expect(cancel).toHaveBeenCalledWith(expect.any(WorkshopBlobOperationTimeoutError));
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('preserves an ambiguous create timeout when origin confirms no pointer', async () => {
+    vi.useFakeTimers();
+    try {
+      const mocks = operationMocks();
+      mocks.put.mockImplementationOnce((_pathname, _body, options) => new Promise(
+        (_resolve, reject) => {
+          options.abortSignal?.addEventListener(
+            'abort',
+            () => reject(options.abortSignal?.reason),
+            { once: true },
+          );
+        },
+      ));
+      mocks.get.mockResolvedValueOnce(null);
+      const pointers = createVercelRegistryCurrentPointerStore(config, mocks.operations);
+
+      const result = pointers.createIfAbsent({
+        body: Buffer.from('{"generation":"1"}'),
+        contentType: 'application/json',
+        cacheControlMaxAge: 60,
+        maximumSizeInBytes: 16 * 1024,
+      });
+      const assertion = expect(result).rejects.toBeInstanceOf(
+        WorkshopBlobOperationTimeoutError,
+      );
+      await vi.advanceTimersByTimeAsync(WORKSHOP_BLOB_OPERATION_TIMEOUT_MS);
+
+      await assertion;
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('preserves the create failure when reconciliation itself is unavailable', async () => {
+    const mocks = operationMocks();
+    const writeError = new Error('write unavailable');
+    mocks.put.mockRejectedValueOnce(writeError);
+    mocks.get.mockRejectedValueOnce(new Error('origin read unavailable'));
+    const pointers = createVercelRegistryCurrentPointerStore(config, mocks.operations);
+
+    await expect(pointers.createIfAbsent({
+      body: Buffer.from('{"generation":"1"}'),
+      contentType: 'application/json',
+      cacheControlMaxAge: 60,
+      maximumSizeInBytes: 16 * 1024,
+    })).rejects.toBe(writeError);
+  });
+
+  it('rejects a Registry pointer swap whose provider response names another object', async () => {
+    const mocks = operationMocks();
+    const pointers = createVercelRegistryCurrentPointerStore(config, mocks.operations);
+
+    await expect(pointers.compareAndSwap({
+      body: Buffer.from('{}'),
+      contentType: 'application/json',
+      cacheControlMaxAge: 60,
+      maximumSizeInBytes: 16 * 1024,
+      expectedEtag: 'etag-v1',
+    })).rejects.toMatchObject({
+      code: 'WORKSHOP_BLOB_PROTOCOL_INVALID',
+      boundary: 'provider',
+    });
+  });
+
+  it('rejects a Registry pointer write whose provider response changes its media type', async () => {
+    const mocks = operationMocks();
+    mocks.put.mockResolvedValueOnce({
+      ...writeResult,
+      pathname: registryCurrentPathname,
+      contentType: 'text/plain',
+    });
+    const pointers = createVercelRegistryCurrentPointerStore(config, mocks.operations);
+
+    await expect(pointers.createIfAbsent({
+      body: Buffer.from('{}'),
+      contentType: 'application/json',
+      cacheControlMaxAge: 60,
+      maximumSizeInBytes: 16 * 1024,
+    })).rejects.toMatchObject({
+      code: 'WORKSHOP_BLOB_PROTOCOL_INVALID',
+      boundary: 'provider',
+    });
+  });
+
+  it('returns a typed Registry pointer conflict without hiding other failures', async () => {
+    const mocks = operationMocks();
+    const pointers = createVercelRegistryCurrentPointerStore(config, mocks.operations);
+    const input = {
+      body: Buffer.from('{}'),
+      contentType: 'application/json' as const,
+      cacheControlMaxAge: 60,
+      maximumSizeInBytes: 16 * 1024,
+      expectedEtag: 'etag-v1',
+    };
+
+    mocks.put.mockRejectedValueOnce(new BlobPreconditionFailedError());
+    await expect(pointers.compareAndSwap(input)).resolves.toEqual({ status: 'conflict' });
+
+    const unavailable = new Error('unavailable');
+    mocks.put.mockRejectedValueOnce(unavailable);
+    await expect(pointers.compareAndSwap(input)).rejects.toBe(unavailable);
+
+    await expect(pointers.compareAndSwap({
+      ...input,
+      expectedEtag: '',
+    })).rejects.toMatchObject({
+      code: 'WORKSHOP_BLOB_PROTOCOL_INVALID',
+      boundary: 'request',
+    });
+    expect(mocks.put).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads the private Registry provider pointer directly from origin', async () => {
+    const mocks = operationMocks();
+    mocks.get.mockResolvedValueOnce(successfulRegistryCurrentGet());
+    const pointers = createVercelRegistryCurrentPointerStore(config, mocks.operations);
+
+    const current = await pointers.readFresh();
+    expect(current?.metadata.pathname).toBe(registryCurrentPathname);
+    expect(current?.metadata).not.toHaveProperty('downloadUrl');
+    expect(mocks.get).toHaveBeenCalledWith(registryCurrentPathname, {
+      access: 'private',
+      token: 'private-token',
+      useCache: false,
+      abortSignal: expect.any(AbortSignal),
+    });
+    expect(mocks.get.mock.calls[0]?.[1]).not.toMatchObject({ token: 'public-token' });
+    await current?.stream.cancel();
+  });
+
+  it('rejects and cancels a fresh Registry read whose provider response names another object', async () => {
+    const mocks = operationMocks();
+    const cancel = vi.fn<(reason?: unknown) => Promise<void>>(async () => undefined);
+    mocks.get.mockResolvedValueOnce({
+      ...successfulGet(),
+      stream: new ReadableStream<Uint8Array>({ cancel }),
+      blob: {
+        ...headResult,
+        contentType: 'application/json',
+      },
+    } as GetBlobResult);
+    const pointers = createVercelRegistryCurrentPointerStore(config, mocks.operations);
+
+    await expect(pointers.readFresh()).rejects.toMatchObject({
+      code: 'WORKSHOP_BLOB_PROTOCOL_INVALID',
+      boundary: 'provider',
+    });
+    expect(cancel).toHaveBeenCalledWith(expect.objectContaining({
+      code: 'WORKSHOP_BLOB_PROTOCOL_INVALID',
+      boundary: 'provider',
+    }));
+  });
+
+  it('rejects and cancels a fresh Registry read with a changed media type', async () => {
+    const mocks = operationMocks();
+    const cancel = vi.fn<(reason?: unknown) => Promise<void>>(async () => undefined);
+    mocks.get.mockResolvedValueOnce({
+      ...successfulGet(),
+      stream: new ReadableStream<Uint8Array>({ cancel }),
+      blob: {
+        ...headResult,
+        pathname: registryCurrentPathname,
+        contentType: 'text/plain',
+      },
+    } as GetBlobResult);
+    const pointers = createVercelRegistryCurrentPointerStore(config, mocks.operations);
+
+    await expect(pointers.readFresh()).rejects.toMatchObject({
+      code: 'WORKSHOP_BLOB_PROTOCOL_INVALID',
+      boundary: 'provider',
+    });
+    expect(cancel).toHaveBeenCalledOnce();
   });
 
   it('passes explicit store credentials to metadata and delete operations', async () => {

@@ -5,14 +5,14 @@ import {
   type ResolverRequestDataV1,
   type ResolverResponseDataV1,
   type TrustedCardManifestV1,
-  type TrustedCatalogSnapshotDataV1,
-  type TrustedPackageReleaseV1,
-  type TrustedPackageV1,
+  type TrustedCatalogSnapshotDataV2,
+  type TrustedPackageReleaseV2,
+  type TrustedPackageV2,
 } from './contracts';
 import { resolveWorkshopConfiguration } from './solver';
 
 type CardComponent = TrustedCardManifestV1['components'][number];
-type AvailablePackage = Extract<TrustedPackageV1, { availability: 'available' }>;
+type AvailablePackage = Extract<TrustedPackageV2, { availability: 'available' }>;
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const alphaId = `mod:${publisherId}.alpha` as const;
@@ -63,11 +63,12 @@ function release(
   version: string,
   dependencies: Readonly<Record<string, string>>,
   options: Partial<Pick<
-    TrustedPackageReleaseV1,
-    'artifactSha256' | 'blobIds' | 'conflicts' | 'entries'
+    TrustedPackageReleaseV2,
+    'availability' | 'artifactSha256' | 'blobIds' | 'conflicts' | 'entries'
   >> = {},
-): TrustedPackageReleaseV1 {
+): TrustedPackageReleaseV2 {
   return {
+    availability: options.availability ?? 'available',
     version,
     artifactSha256: options.artifactSha256 ?? artifact(version[0] ?? 'a'),
     blobIds: options.blobIds ?? [],
@@ -80,7 +81,7 @@ function release(
 function availablePackage(
   id: AvailablePackage['id'],
   type: AvailablePackage['type'],
-  releases: readonly TrustedPackageReleaseV1[],
+  releases: readonly TrustedPackageReleaseV2[],
 ): AvailablePackage {
   return {
     availability: 'available',
@@ -91,9 +92,9 @@ function availablePackage(
 }
 
 function snapshot(
-  packages: readonly TrustedPackageV1[],
+  packages: readonly TrustedPackageV2[],
   components: readonly CardComponent[] = [coreComponent(), optionalComponent()],
-): TrustedCatalogSnapshotDataV1 {
+): TrustedCatalogSnapshotDataV2 {
   return {
     cardManifests: [{
       coreVersion: '5.2.0',
@@ -134,7 +135,7 @@ function request(
 
 function solve(
   resolverRequest: ResolverRequestDataV1,
-  catalog: TrustedCatalogSnapshotDataV1,
+  catalog: TrustedCatalogSnapshotDataV2,
 ): ResolverResponseDataV1 {
   return resolverResponseDataSchemaV1.parse(
     resolveWorkshopConfiguration(resolverRequest, catalog),
@@ -274,6 +275,82 @@ describe('Workshop dependency solver', () => {
         }],
       },
     });
+  });
+
+  it('skips a higher yanked release without treating it as a rejected candidate', () => {
+    const response = expectResolved(solve(request([
+      { id: alphaId, selection: { kind: 'solve' } },
+    ]), snapshot([
+      availablePackage(alphaId, 'mod', [
+        release('1.0.0', { 'daoyuan.core': '^5.2.0' }),
+        release('2.0.0', { 'daoyuan.core': '^5.2.0' }, {
+          availability: 'yanked',
+        }),
+      ]),
+    ])));
+
+    expect(response.packages).toEqual([
+      expect.objectContaining({
+        id: alphaId,
+        version: '1.0.0',
+        selection: { kind: 'highest-available' },
+      }),
+    ]);
+    expect(JSON.stringify(response)).not.toContain('2.0.0');
+  });
+
+  it('rejects all-yanked packages and exact pins to yanked releases', () => {
+    const yankedRelease = release('2.0.0', { 'daoyuan.core': '^5.2.0' }, {
+      availability: 'yanked',
+    });
+    const catalog = snapshot([
+      availablePackage(alphaId, 'mod', [yankedRelease]),
+    ]);
+
+    const unpinned = expectFailed(solve(request([
+      { id: alphaId, selection: { kind: 'solve' } },
+    ]), catalog));
+    expect(unpinned.issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: 'NO_COMPATIBLE_RELEASE', packageId: alphaId }),
+    ]));
+
+    const pinned = expectFailed(solve(request([{
+      id: alphaId,
+      selection: {
+        kind: 'pin',
+        version: yankedRelease.version,
+        artifactSha256: yankedRelease.artifactSha256,
+      },
+    }]), catalog));
+    expect(pinned.issues).toEqual([
+      expect.objectContaining({
+        code: 'PINNED_RELEASE_UNAVAILABLE',
+        packageId: alphaId,
+        version: '2.0.0',
+      }),
+    ]);
+  });
+
+  it('reports only available versions in range diagnostics', () => {
+    const response = expectFailed(solve(request([
+      { id: alphaId, selection: { kind: 'solve' } },
+    ]), snapshot([
+      availablePackage(alphaId, 'mod', [
+        release('1.0.0', { [sharedId]: '^3.0.0' }),
+      ]),
+      availablePackage(sharedId, 'dlc', [
+        release('1.0.0', { 'daoyuan.core': '^5.2.0' }),
+        release('2.0.0', { 'daoyuan.core': '^5.2.0' }, {
+          availability: 'yanked',
+        }),
+      ]),
+    ])));
+    const issue = response.issues.find((candidate) => (
+      candidate.code === 'DEPENDENCY_RANGE_UNSATISFIED'
+      && candidate.declaration.targetId === sharedId
+    ));
+
+    expect(issue).toMatchObject({ availableVersions: ['1.0.0'] });
   });
 
   it('auto-enables component dependencies at the exact installed core version', () => {
@@ -680,8 +757,9 @@ describe('Workshop dependency solver', () => {
     ]);
   });
 
-  it('keeps an exact disabled package out of the graph and disables all of its entries', () => {
+  it('keeps an exact yanked historical package out of the graph and disables its entries', () => {
     const disabledRelease = release('1.0.0', { 'daoyuan.core': '^5.2.0' }, {
+      availability: 'yanked',
       entries: [{
         entryId: alphaEntryId,
         kind: 'worldbook',

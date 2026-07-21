@@ -176,26 +176,30 @@ function validateImport({
   if (!allowedEdges.has(`${sourceArea.id}\0${targetArea.id}`)) {
     return `Dependency ${sourceArea.id} -> ${targetArea.id} is not registered.`;
   }
-  if (!targetArea.publicEntry) return null;
+  if (!targetArea.publicEntries) return null;
   return validateExactPublicEntry(targetPath, specifier, targetArea);
 }
 
 function validateExternalConsumer(targetPath, specifier, targetArea) {
   if (!targetArea) return `External consumer imports unowned source path ${targetPath}.`;
-  if (!targetArea.publicEntry) {
+  if (!targetArea.publicEntries) {
     return `External consumer imports private area ${targetArea.id}.`;
   }
   return validateExactPublicEntry(targetPath, specifier, targetArea);
 }
 
 function validateExactPublicEntry(targetPath, specifier, targetArea) {
-  if (
-    specifier === targetArea.publicEntry.importPath
-    && targetPath === targetArea.publicEntry.entryFile
-  ) {
+  if (targetArea.publicEntries.some((entry) => (
+    specifier === entry.importPath && targetPath === entry.entryFile
+  ))) {
     return null;
   }
-  return `Use the exact public entry ${targetArea.publicEntry.importPath}.`;
+  if (targetArea.publicEntries.length === 1) {
+    return `Use the exact public entry ${targetArea.publicEntries[0].importPath}.`;
+  }
+  return `Use an exact public entry: ${targetArea.publicEntries
+    .map(({ importPath }) => importPath)
+    .join(', ')}.`;
 }
 
 function createAreas(config) {
@@ -203,10 +207,7 @@ function createAreas(config) {
     ...config.publicEntries.map((entry) => ({
       id: entry.id,
       sourceRoot: normalizeProjectPath(entry.sourceRoot),
-      publicEntry: {
-        entryFile: normalizeProjectPath(entry.entryFile),
-        importPath: entry.importPath,
-      },
+      publicEntries: [entry, ...(entry.additionalEntries ?? [])].map(normalizeEntry),
     })),
     ...config.privateAreas.map((area) => ({
       id: area.id,

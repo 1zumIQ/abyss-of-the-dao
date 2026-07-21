@@ -1,0 +1,199 @@
+/** @vitest-environment jsdom */
+
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+import type {
+  LocalPreviewInteractionEntryContentDetailV1,
+  LocalPreviewInteractionNodeV1,
+} from '@/modules/local-preview/ui/view-model';
+
+import { LocalPreviewNodeInspector } from './LocalPreviewNodeInspector';
+
+const PACKAGE_ID = 'dlc:daoyuan.inspector_test';
+const VERSION = '1.2.3';
+const ENTRY_ID = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
+
+function node(): LocalPreviewInteractionNodeV1 {
+  return {
+    nodeId: `package:${PACKAGE_ID}`,
+    kind: 'package',
+    ownerId: PACKAGE_ID,
+    title: '检查器测试包',
+    packageType: 'dlc',
+    versions: { installed: VERSION, next: VERSION },
+    membership: { installed: true, next: true },
+    hardPinned: false,
+    hardExcluded: false,
+    canPinVersion: true,
+    canChangeMembership: true,
+    required: false,
+    enabled: { installed: true, next: true },
+    editable: true,
+    canResetSwitchDefaults: true,
+    canRestoreAllOriginal: true,
+    contentStatus: 'modified',
+    entries: [{
+      entryId: ENTRY_ID,
+      kind: 'character',
+      enabled: { installed: false, next: false, default: true },
+      editable: true,
+      canResetSwitchDefault: true,
+      content: {
+        installedStatus: 'modified',
+        nextStatus: 'modified',
+        changedFromInstalled: false,
+        detailAvailable: true,
+        canRestoreOriginal: true,
+      },
+      accessibleText: '条目当前停用，正文有本地修改',
+    }],
+  };
+}
+
+function detail(): LocalPreviewInteractionEntryContentDetailV1 {
+  return {
+    schemaVersion: 1,
+    packageId: PACKAGE_ID,
+    version: VERSION,
+    availability: 'available',
+    entry: {
+      detailId: ENTRY_ID,
+      entryId: ENTRY_ID,
+      kind: 'character',
+      actualContentStatus: 'modified-package-content',
+      proposedContentStatus: 'modified-package-content',
+      contentChangedFromActual: false,
+      actualEnabled: false,
+      proposedEnabled: false,
+      defaultEnabled: true,
+      switchChangedFromActual: false,
+      diagnostics: [{
+        code: 'PACKAGE_RELEASE_ENTRY_CONTENT_MODIFIED',
+        effect: 'warning',
+      }],
+    },
+    fields: [{
+      fieldId: 'character.worldbook.content',
+      label: '正文',
+      actual: {
+        status: 'value',
+        preview: 'local',
+        utf8Bytes: 5,
+        truncated: false,
+      },
+      original: {
+        status: 'value',
+        preview: 'original',
+        utf8Bytes: 8,
+        truncated: false,
+      },
+      proposed: {
+        status: 'value',
+        preview: 'local',
+        utf8Bytes: 5,
+        truncated: false,
+      },
+      actualChangedFromOriginal: true,
+      proposedChangedFromOriginal: true,
+      proposedChangedFromActual: false,
+      truncated: false,
+    }],
+    truncated: false,
+    usage: { fields: 1, previewUtf8Bytes: 18 },
+  };
+}
+
+describe('LocalPreviewNodeInspector', () => {
+  it('keeps switch resets and content restores as separate ID-only actions', async () => {
+    const applySwitchAction = vi.fn(async () => true);
+    const applyPackageContentAction = vi.fn(async () => true);
+    const setPackageIntent = vi.fn(async () => true);
+    render(
+      <LocalPreviewNodeInspector
+        applyPackageContentAction={applyPackageContentAction}
+        applySwitchAction={applySwitchAction}
+        loadEntryContentDetail={vi.fn(async () => detail())}
+        node={node()}
+        setPackageIntent={setPackageIntent}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '重置开关默认值' }));
+    await waitFor(() => expect(applySwitchAction).toHaveBeenCalledWith({
+      kind: 'reset-node-switch-defaults',
+      target: { kind: 'package', id: PACKAGE_ID },
+    }));
+
+    fireEvent.click(screen.getByRole('button', { name: '全部还原原版' }));
+    await waitFor(() => expect(applyPackageContentAction).toHaveBeenCalledWith(
+      PACKAGE_ID,
+      '1.2.3',
+      { kind: 'restore-package-original' },
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: '还原原版' }));
+    await waitFor(() => expect(applyPackageContentAction).toHaveBeenCalledWith(
+      PACKAGE_ID,
+      '1.2.3',
+      { kind: 'restore-entry-original', entryId: ENTRY_ID },
+    ));
+    expect(applySwitchAction).not.toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'restore-package-original',
+    }));
+
+    fireEvent.click(screen.getByRole('button', { name: `锁定 v${VERSION}` }));
+    await waitFor(() => expect(setPackageIntent).toHaveBeenCalledWith(
+      PACKAGE_ID,
+      { operation: 'pin', version: VERSION },
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: '准备移除' }));
+    await waitFor(() => expect(setPackageIntent).toHaveBeenCalledWith(
+      PACKAGE_ID,
+      { operation: 'remove' },
+    ));
+  });
+
+  it('loads only the selected entry bounded content detail', async () => {
+    const loadEntryContentDetail = vi.fn(async () => detail());
+    render(
+      <LocalPreviewNodeInspector
+        applyPackageContentAction={vi.fn(async () => true)}
+        applySwitchAction={vi.fn(async () => true)}
+        loadEntryContentDetail={loadEntryContentDetail}
+        node={node()}
+        setPackageIntent={vi.fn(async () => true)}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '查看正文差异' }));
+
+    await waitFor(() => expect(loadEntryContentDetail).toHaveBeenCalledWith(
+      { packageId: PACKAGE_ID, version: VERSION, entryId: ENTRY_ID },
+      { signal: expect.any(AbortSignal) },
+    ));
+    expect(await screen.findByRole('heading', { name: '正文' })).toBeInTheDocument();
+    expect(screen.getByText('local')).toBeInTheDocument();
+    expect(screen.getByText('original')).toBeInTheDocument();
+    expect(screen.queryByText(/sourceIndex|locator|marker/u)).not.toBeInTheDocument();
+  });
+
+  it('disables mutations while checking without presenting a verdict', () => {
+    render(
+      <LocalPreviewNodeInspector
+        applyPackageContentAction={vi.fn(async () => true)}
+        applySwitchAction={vi.fn(async () => true)}
+        checking
+        loadEntryContentDetail={vi.fn(async () => detail())}
+        node={node()}
+        setPackageIntent={vi.fn(async () => true)}
+      />,
+    );
+
+    expect(screen.getByText('正在核验本地内容；当前不提供有效或无效结论。'))
+      .toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '全部还原原版' })).toBeDisabled();
+    expect(screen.getByRole('switch', { name: `${ENTRY_ID}：启用` })).toBeDisabled();
+  });
+});

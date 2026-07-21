@@ -1,0 +1,134 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  deepFreezeLocalPreviewValue,
+  type LocalPreviewActualStateV1,
+  type VerifiedPinnedRegistryIndexV1,
+} from '@/modules/local-preview/domain';
+
+import { createLocalPreviewProjectionV1 } from './projection';
+
+const CORE_ID = 'daoyuan.core';
+const SOURCE_ID = 'dlc:daoyuan.history_source';
+const TARGET_ID = 'dlc:daoyuan.history_target';
+const MISSING_ID = 'dlc:daoyuan.history_missing';
+
+function actualPackage(id: string) {
+  return {
+    kind: 'package' as const,
+    id,
+    packageType: 'dlc' as const,
+    selectedRelease: {
+      version: '1.0.0',
+      artifactSha256: 'a'.repeat(64),
+      availability: 'available' as const,
+    },
+    observedReleases: [{
+      version: '1.0.0',
+      artifactSha256: 'a'.repeat(64),
+      availability: 'available' as const,
+    }],
+    enabled: true,
+    entries: [],
+    diagnostics: [],
+  };
+}
+
+function unsupportedActual(): LocalPreviewActualStateV1 {
+  return deepFreezeLocalPreviewValue({
+    coverage: 'partial',
+    cardContext: 'unsupported-card',
+    coreVersion: null,
+    cardManifestHash: null,
+    closureStatus: 'complete',
+    components: [],
+    packages: [actualPackage(SOURCE_ID), actualPackage(TARGET_ID)],
+    diagnostics: [{
+      code: 'CARD_MANIFEST_NAME_MISMATCH',
+      effect: 'no-verdict',
+    }],
+  }) as LocalPreviewActualStateV1;
+}
+
+function index(): VerifiedPinnedRegistryIndexV1 {
+  const wire = deepFreezeLocalPreviewValue({
+      cardManifests: [],
+      packages: [{
+        packageId: SOURCE_ID,
+        availability: 'available',
+        releases: [{
+          version: '1.0.0',
+          displayName: '历史来源',
+          dependencies: {
+            [CORE_ID]: '^5.2.0',
+            [MISSING_ID]: '^1.0.0',
+          },
+          conflicts: { [TARGET_ID]: '^1.0.0' },
+        }],
+      }, {
+        packageId: TARGET_ID,
+        availability: 'available',
+        releases: [{
+          version: '1.0.0',
+          displayName: '历史目标',
+          dependencies: { [CORE_ID]: '^5.2.0' },
+          conflicts: {},
+        }],
+      }],
+  });
+  return deepFreezeLocalPreviewValue({
+    identity: {
+      bytes: new Uint8Array([0x7b]),
+      byteLength: 1,
+      sha256: '1'.repeat(64),
+      canonicalJson: '{}',
+    },
+    wire,
+  }) as unknown as VerifiedPinnedRegistryIndexV1;
+}
+
+describe('local preview projection historical diagnostics', () => {
+  it('keeps unsupported cards no-verdict while exposing proven package facts', () => {
+    const projection = createLocalPreviewProjectionV1({
+      registryIndex: index(),
+      actual: unsupportedActual(),
+      closure: null,
+      packageIntents: new Map(),
+      sessionRevision: 1,
+      checking: false,
+      readOnly: false,
+      missingActualReason: 'pending-card-context',
+    });
+    const coreRelation = projection.graph.unresolvedRelations.find(
+      ({ targetOwnerId }) => targetOwnerId === CORE_ID,
+    );
+    const missingRelation = projection.graph.unresolvedRelations.find(
+      ({ targetOwnerId }) => targetOwnerId === MISSING_ID,
+    );
+
+    expect(projection.graph.verdict).toEqual({
+      status: 'no-verdict',
+      verdict: null,
+      reason: 'unsupported-card',
+      diagnosticCodes: [
+        'CARD_MANIFEST_NAME_MISMATCH',
+        'DECLARED_CONFLICT',
+        'DEPENDENCY_MISSING',
+      ],
+    });
+    expect(projection.overlay).toMatchObject({
+      state: 'no-verdict',
+      title: '暂时无法完成角色卡检查',
+    });
+    expect(projection.graph.edges.find(({ kind }) => kind === 'conflict'))
+      .toMatchObject({ verification: 'verified', attention: 'conflict' });
+    expect(coreRelation).toMatchObject({
+      verification: 'core-unverified',
+      attention: 'warning',
+    });
+    expect(missingRelation).toMatchObject({
+      verification: 'verified',
+      attention: 'blocked',
+    });
+  });
+});

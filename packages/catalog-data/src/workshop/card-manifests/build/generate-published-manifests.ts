@@ -3,7 +3,11 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { catalogDataPath } from '@daoyuan/catalog-data/paths';
-import type { CardManifestEnvelopeV1 } from '@daoyuan/catalog-data/workshop-card-manifests';
+import {
+  createCardManifestExactNameIndex,
+  type CardManifestEnvelopeV2,
+  type CardManifestExactNameIndex,
+} from '@daoyuan/catalog-data/workshop-card-manifests';
 
 import { buildCardManifestPresentationFromSource } from './presentation-builder';
 import { buildCardManifestFromSource } from './source-builder';
@@ -44,10 +48,18 @@ function readSource(catalogVersion: CatalogVersionKey): unknown {
 
 export function buildReviewedCardManifestEnvelope(
   catalogVersion: CatalogVersionKey,
-): CardManifestEnvelopeV1 {
+): CardManifestEnvelopeV2 {
   const source = readSource(catalogVersion);
   const plan = createReviewedCardManifestSourcePlan(source, catalogVersion);
   return buildCardManifestFromSource(source, plan);
+}
+
+export function buildReviewedCardManifestExactNameIndex(): CardManifestExactNameIndex {
+  return createCardManifestExactNameIndex(
+    PUBLISHED_CARD_MANIFEST_CATALOG_VERSIONS.map(
+      (catalogVersion) => buildReviewedCardManifestEnvelope(catalogVersion).data,
+    ),
+  );
 }
 
 export function renderPublishedCardManifestModule(
@@ -82,6 +94,7 @@ export function renderPublishedCardManifestPresentationModule(
 }
 
 export function writePublishedCardManifestModules(): void {
+  buildReviewedCardManifestExactNameIndex();
   fs.mkdirSync(OUTPUT_DIRECTORY, { recursive: true });
   fs.mkdirSync(PRESENTATION_OUTPUT_DIRECTORY, { recursive: true });
   for (const catalogVersion of PUBLISHED_CARD_MANIFEST_CATALOG_VERSIONS) {
@@ -99,6 +112,7 @@ export function writePublishedCardManifestModules(): void {
 }
 
 export function assertPublishedCardManifestModulesCurrent(): void {
+  buildReviewedCardManifestExactNameIndex();
   const staleArtifacts = PUBLISHED_CARD_MANIFEST_CATALOG_VERSIONS.flatMap(
     (catalogVersion) => {
       const expectedArtifacts = [

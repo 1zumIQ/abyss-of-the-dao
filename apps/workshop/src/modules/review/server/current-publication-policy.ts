@@ -1,9 +1,9 @@
 import 'server-only';
 
 import {
+  decodeTrustedCatalogSnapshotData,
   prePublicationPackageCandidateSchemaV1,
   resolvePrePublicationCandidate,
-  trustedCatalogSnapshotDataSchemaV1,
 } from '@/modules/resolution/domain';
 import type { SubmissionContentDataV1 } from '@/modules/validation/domain';
 
@@ -13,9 +13,9 @@ import type {
 
 export function resolveSubmissionPublicationCandidate(
   content: SubmissionContentDataV1,
-  catalog: FrozenWorkshopValidationCatalog['envelope']['data'],
+  catalog: unknown,
 ) {
-  const currentCatalog = trustedCatalogSnapshotDataSchemaV1.parse(catalog);
+  const currentCatalog = decodeTrustedCatalogSnapshotData(catalog);
   const candidate = prePublicationPackageCandidateSchemaV1.parse({
     id: content.package.id,
     type: content.package.type,
@@ -45,7 +45,7 @@ export function isSubmissionCurrentlyPublishable(
   catalog: FrozenWorkshopValidationCatalog,
 ): boolean {
   try {
-    const currentCatalog = trustedCatalogSnapshotDataSchemaV1.parse(catalog.envelope.data);
+    const currentCatalog = decodeTrustedCatalogSnapshotData(catalog.envelope.data);
     const currentPackage = currentCatalog.packages.find(({ id }) => id === content.package.id);
     if (currentPackage?.releases.some(({ version }) => version === content.package.version)) {
       return false;

@@ -60,7 +60,8 @@ it('retries a retryable step with a new runtime attempt and continues', async ()
     'plan_objects',
     'publish_assets',
     'build_artifact',
-    'finalize_publication',
+    'prepare_registry_publication',
+    'publish_registry_snapshot',
   ]);
   expect(service.recordExecutionFailure).not.toHaveBeenCalled();
 });

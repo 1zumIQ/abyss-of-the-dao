@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { TrustedCatalogSnapshotDataV1 } from '@/modules/resolution/domain';
+import type { TrustedCatalogSnapshotDataV2 } from '@/modules/resolution/domain';
 
 import { buildDymodArchive } from './archive-builder';
+import { decodeDymodArchiveVerificationContext } from './archive-closure';
 import {
   createDymodTestBuild,
   dymodTestSigningKeyId,
@@ -11,12 +12,13 @@ import {
 const unknownPackageId = `mod:pub_v1_${'f'.repeat(32)}.missing` as const;
 const knownPackageId = 'dlc:daoyuan.foundation' as const;
 
-function availablePackage(): TrustedCatalogSnapshotDataV1['packages'][number] {
+function availablePackage(): TrustedCatalogSnapshotDataV2['packages'][number] {
   return {
     availability: 'available',
     id: knownPackageId,
     type: 'dlc',
     releases: [{
+      availability: 'available',
       version: '1.0.0',
       artifactSha256: 'b'.repeat(64),
       blobIds: [],
@@ -28,6 +30,43 @@ function availablePackage(): TrustedCatalogSnapshotDataV1['packages'][number] {
 }
 
 describe('Dymod dependency and conflict target closure', () => {
+  it('migrates V1 verification contexts and rejects unknown future versions', () => {
+    const fixture = createDymodTestBuild();
+    const legacy = {
+      ...fixture.options.verificationContext,
+      schemaVersion: 1,
+      trustedCatalog: {
+        ...fixture.options.verificationContext.trustedCatalog,
+        packages: [{
+          availability: 'available',
+          id: knownPackageId,
+          type: 'dlc',
+          releases: [{
+            version: '1.0.0',
+            artifactSha256: 'b'.repeat(64),
+            blobIds: [],
+            dependencies: { 'daoyuan.core': '^5.2.0' },
+            conflicts: {},
+            entries: [],
+          }],
+        }],
+      },
+    };
+
+    expect(decodeDymodArchiveVerificationContext(legacy)).toMatchObject({
+      schemaVersion: 2,
+      trustedCatalog: {
+        packages: [{
+          releases: [{ availability: 'available', version: '1.0.0' }],
+        }],
+      },
+    });
+    expect(() => decodeDymodArchiveVerificationContext({
+      ...fixture.options.verificationContext,
+      schemaVersion: 3,
+    })).toThrow();
+  });
+
   it.each([
     ['dependency', { dependencies: { [unknownPackageId]: '^1.0.0' }, conflicts: {} }],
     ['conflict', { dependencies: { 'daoyuan.core': '^5.2.0' }, conflicts: { [unknownPackageId]: '^1.0.0' } }],
@@ -93,7 +132,7 @@ describe('Dymod dependency and conflict target closure', () => {
 
   it('recognizes a Unicode component present only in another trusted core manifest', async () => {
     const fixture = createDymodTestBuild();
-    const secondaryManifest: TrustedCatalogSnapshotDataV1['cardManifests'][number] = {
+    const secondaryManifest: TrustedCatalogSnapshotDataV2['cardManifests'][number] = {
       coreVersion: '5.1.0',
       cardManifestHash: `sha256:${'d'.repeat(64)}`,
       components: [{

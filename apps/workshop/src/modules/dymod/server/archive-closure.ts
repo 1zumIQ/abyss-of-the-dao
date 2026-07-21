@@ -32,8 +32,10 @@ import {
   type DymodEntryDocumentsV1,
 } from '@/modules/dymod/domain';
 import {
+  decodeTrustedCatalogSnapshotData,
   resolvePrePublicationCandidate,
   trustedCatalogSnapshotDataSchemaV1,
+  trustedCatalogSnapshotDataSchemaV2,
 } from '@/modules/resolution/domain';
 
 import { DymodArchiveError } from './archive-errors';
@@ -47,7 +49,7 @@ export type DymodArchiveContentFile = Readonly<{
   bytes: Uint8Array;
 }>;
 
-export const DymodArchiveVerificationContextSchemaVersion = 1 as const;
+export const DymodArchiveVerificationContextSchemaVersion = 2 as const;
 
 const exactPublicBlobOriginSchema = z.url().startsWith('https://').refine((value) => {
   try {
@@ -64,16 +66,52 @@ const exactPublicBlobOriginSchema = z.url().startsWith('https://').refine((value
 }, 'Expected an exact HTTPS origin without a path');
 
 export const dymodArchiveVerificationContextSchemaV1 = z.strictObject({
-  schemaVersion: z.literal(DymodArchiveVerificationContextSchemaVersion),
+  schemaVersion: z.literal(1),
   expectedPackage: packageIdentitySchemaV1,
   packageRecordId: z.uuidv7().refine((value) => value === value.toLowerCase()),
   publicBlobOrigin: exactPublicBlobOriginSchema,
   trustedCatalog: trustedCatalogSnapshotDataSchemaV1,
 });
 
-export type DymodArchiveVerificationContext = z.infer<
+export const dymodArchiveVerificationContextSchemaV2 = z.strictObject({
+  schemaVersion: z.literal(DymodArchiveVerificationContextSchemaVersion),
+  expectedPackage: packageIdentitySchemaV1,
+  packageRecordId: z.uuidv7().refine((value) => value === value.toLowerCase()),
+  publicBlobOrigin: exactPublicBlobOriginSchema,
+  trustedCatalog: trustedCatalogSnapshotDataSchemaV2,
+});
+
+export const dymodArchiveVerificationContextPersistedSchema =
+  z.discriminatedUnion('schemaVersion', [
+    dymodArchiveVerificationContextSchemaV1,
+    dymodArchiveVerificationContextSchemaV2,
+  ]);
+
+export type DymodArchiveVerificationContextV1 = z.infer<
   typeof dymodArchiveVerificationContextSchemaV1
 >;
+export type DymodArchiveVerificationContextV2 = z.infer<
+  typeof dymodArchiveVerificationContextSchemaV2
+>;
+export type DymodArchiveVerificationContext = z.infer<
+  typeof dymodArchiveVerificationContextPersistedSchema
+>;
+
+/** Reads known historical contexts and emits only the current V2 shape. */
+export function decodeDymodArchiveVerificationContext(
+  value: unknown,
+): DymodArchiveVerificationContextV2 {
+  const persisted = dymodArchiveVerificationContextPersistedSchema.parse(value);
+  return persisted.schemaVersion === DymodArchiveVerificationContextSchemaVersion
+    ? persisted
+    : dymodArchiveVerificationContextSchemaV2.parse({
+        ...persisted,
+        schemaVersion: DymodArchiveVerificationContextSchemaVersion,
+        trustedCatalog: decodeTrustedCatalogSnapshotData(
+          persisted.trustedCatalog,
+        ),
+      });
+}
 
 function sha256(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex');
@@ -352,13 +390,15 @@ function assertDependencyClosure(
 
 function parseVerificationContext(
   value: DymodArchiveVerificationContext,
-): DymodArchiveVerificationContext {
-  const result = dymodArchiveVerificationContextSchemaV1.safeParse(value);
-  if (!result.success) {
+): DymodArchiveVerificationContextV2 {
+  let result: DymodArchiveVerificationContextV2;
+  try {
+    result = decodeDymodArchiveVerificationContext(value);
+  } catch (error) {
     throw new DymodArchiveError(
       'RESOURCE_CLOSURE_INVALID',
       'Archive verification context is invalid',
-      { cause: result.error },
+      { cause: error },
     );
   }
   const freeze = (value: unknown, visited = new WeakSet<object>()): void => {
@@ -367,8 +407,8 @@ function parseVerificationContext(
     Object.values(value).forEach((child) => freeze(child, visited));
     Object.freeze(value);
   };
-  freeze(result.data);
-  return result.data;
+  freeze(result);
+  return result;
 }
 
 export function assertDymodArchiveClosure(

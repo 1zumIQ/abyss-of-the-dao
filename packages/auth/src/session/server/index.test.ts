@@ -93,6 +93,7 @@ describe('shared encrypted Discord session', () => {
       version: AUTH_SESSION_SCHEMA_VERSION,
       id: identity.id,
       sessionKey: 'legacy_session_key_1234',
+      issuedAt,
     });
 
     const future = await encryptSessionClaims({ schemaVersion: 99, data: {}, ...legacyClaims });

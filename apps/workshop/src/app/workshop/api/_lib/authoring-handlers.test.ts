@@ -350,6 +350,36 @@ describe('Workshop authoring HTTP handlers', () => {
     expect(updateBasic).toHaveBeenCalledTimes(2);
   });
 
+  it('maps decoded section-size failures to a stable structured 413 response', async () => {
+    const updateReadme = vi.fn<WorkshopAuthoringRequestService['updateReadme']>(async () => {
+      throw new WorkshopAuthoringError(
+        'AUTHORING_SECTION_TOO_LARGE',
+        'private section details',
+      );
+    });
+    const handlers = createWorkshopAuthoringHttpHandlers({
+      getRequestService: () => serviceWith({ updateReadme }),
+      environment,
+    });
+
+    const response = await handlers.updateReadme(
+      requestWith('PUT', `/workshop/api/drafts/${draftId}/readme`, {
+        schemaVersion: 1,
+        data: { draftId, expectedRevision: 3, readme: '# Snow' },
+      }),
+      parameters({ draftId }),
+    );
+
+    expect(response.status).toBe(413);
+    await expect(response.json()).resolves.toEqual({
+      schemaVersion: 1,
+      data: {
+        code: 'AUTHORING_SECTION_TOO_LARGE',
+        message: 'The Workshop authoring section exceeds its content size limit',
+      },
+    });
+  });
+
   it('enforces the README wire limit before service or body consumption', async () => {
     const updateReadme = vi.fn<WorkshopAuthoringRequestService['updateReadme']>(
       async () => saved,

@@ -16,6 +16,7 @@ import {
   readReviewQueuePage,
   ReviewPageAccessError,
 } from './_lib/page-data';
+import { reviewQueueRoute } from './_lib/routes';
 
 export const dynamic = 'force-dynamic';
 export const fetchCache = 'force-no-store';
@@ -52,7 +53,12 @@ export default async function WorkshopReviewQueuePage({
   const queue = await captureReviewPageAccess(() => readReviewQueuePage(query));
   if (queue instanceof ReviewPageAccessError) {
     if (queue.access === 'not_found') notFound();
-    return <ReviewAccessNotice kind={queue.access} />;
+    return (
+      <ReviewAccessNotice
+        kind={queue.access}
+        returnTo={reviewQueueRoute(query)}
+      />
+    );
   }
 
   const nextCursor = queue.nextCursor === null
