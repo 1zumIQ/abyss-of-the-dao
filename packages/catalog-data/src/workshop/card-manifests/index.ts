@@ -46,6 +46,7 @@ export {
   cardManifestExternalNodeSchemaV1,
   createCardManifestExactNameIndex,
   validateCardManifestCatalogIntegrity,
+  validateCardManifestCatalogTargetIntegrity,
   type CardManifestExactNameIndex,
   type CardManifestExactNameMatch,
   type CardManifestExternalNodeV1,
@@ -61,6 +62,7 @@ export {
   createPublishedCardManifestLoader,
   type PublishedCardManifestLoader,
   type PublishedCardManifestLoaderOptions,
+  type PublishedCardManifestReviewedSnapshot,
   type PublishedCardManifestSnapshot,
   type PublishedCardManifestExternalNodeInventories,
   type PublishedCardManifestSource,
@@ -92,6 +94,7 @@ export {
   loadPublishedCardManifest,
   loadPublishedCardManifestExactNameIndex,
   loadPublishedCardManifestPresentationSnapshot,
+  loadPublishedCardManifestReviewedSnapshot,
   loadPublishedCardManifestSnapshot,
   publishedCardCoreVersions,
 } from './published';

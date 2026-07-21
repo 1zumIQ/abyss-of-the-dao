@@ -5,6 +5,7 @@ import {
   cardManifestCodec,
   type CardCoreVersion,
   type CardManifestDataV2,
+  type CardManifestEnvelopeV2,
   type SourceContentHash,
 } from './contracts';
 import {
@@ -47,7 +48,20 @@ export type PublishedCardManifestLoader = Readonly<{
   coreVersions: readonly CardCoreVersion[];
   has(coreVersion: unknown): coreVersion is CardCoreVersion;
   load(coreVersion: unknown): Promise<CardManifestDataV2>;
+  loadReviewedSnapshot(
+    coreVersion: unknown,
+  ): Promise<PublishedCardManifestReviewedSnapshot>;
   loadSnapshot(coreVersion: unknown): Promise<PublishedCardManifestSnapshot>;
+}>;
+
+/**
+ * A schema-reviewed, current-version snapshot whose graph proof is intentionally
+ * deferred until the caller can join it with the exact package catalog.
+ */
+export type PublishedCardManifestReviewedSnapshot = Readonly<{
+  cardManifestHash: SourceContentHash;
+  envelope: CardManifestEnvelopeV2;
+  manifest: CardManifestDataV2;
 }>;
 
 export type PublishedCardManifestSnapshot = Readonly<{
@@ -127,16 +141,21 @@ export function createPublishedCardManifestLoader(
     && Object.hasOwn(registry, coreVersion)
   );
 
-  const snapshotPromises = new Map<CardCoreVersion, Promise<PublishedCardManifestSnapshot>>();
-  const loadSnapshot = (coreVersion: unknown): Promise<PublishedCardManifestSnapshot> => {
+  const reviewedSnapshotPromises = new Map<
+    CardCoreVersion,
+    Promise<PublishedCardManifestReviewedSnapshot>
+  >();
+  const loadReviewedSnapshot = (
+    coreVersion: unknown,
+  ): Promise<PublishedCardManifestReviewedSnapshot> => {
     if (!has(coreVersion)) {
       return Promise.reject(new UnsupportedCardCoreVersionError(coreVersion));
     }
 
-    const cached = snapshotPromises.get(coreVersion);
+    const cached = reviewedSnapshotPromises.get(coreVersion);
     if (cached) return cached;
 
-    const pending = (async (): Promise<PublishedCardManifestSnapshot> => {
+    const pending = (async (): Promise<PublishedCardManifestReviewedSnapshot> => {
       let rawManifest: unknown;
       try {
         const source = registry[coreVersion];
@@ -155,19 +174,41 @@ export function createPublishedCardManifestLoader(
         });
       }
 
-      let validatedManifest: CardManifestDataV2;
+      const envelope = deepFreezeManifest(cardManifestCodec.encode(decoded.data.data));
+      const cardManifestHash = await computeCardManifestHash(envelope);
+      return Object.freeze({
+        cardManifestHash,
+        envelope,
+        manifest: envelope.data,
+      });
+    })();
+    reviewedSnapshotPromises.set(coreVersion, pending);
+    return pending;
+  };
+
+  const snapshotPromises = new Map<CardCoreVersion, Promise<PublishedCardManifestSnapshot>>();
+  const loadSnapshot = (coreVersion: unknown): Promise<PublishedCardManifestSnapshot> => {
+    if (!has(coreVersion)) {
+      return Promise.reject(new UnsupportedCardCoreVersionError(coreVersion));
+    }
+
+    const cached = snapshotPromises.get(coreVersion);
+    if (cached) return cached;
+
+    const pending = (async (): Promise<PublishedCardManifestSnapshot> => {
+      const reviewed = await loadReviewedSnapshot(coreVersion);
       try {
-        validatedManifest = validateCardManifestCatalogIntegrity(
-          decoded.data.data,
+        const validatedManifest = validateCardManifestCatalogIntegrity(
+          reviewed.manifest,
           externalNodesByCoreVersion[coreVersion] ?? [],
         );
+        return Object.freeze({
+          cardManifestHash: reviewed.cardManifestHash,
+          manifest: deepFreezeManifest(validatedManifest),
+        });
       } catch (error) {
         throw new InvalidPublishedCardManifestError(coreVersion, { cause: error });
       }
-
-      const cardManifestHash = await computeCardManifestHash(decoded.data);
-      const manifest = deepFreezeManifest(validatedManifest);
-      return Object.freeze({ cardManifestHash, manifest });
     })();
     snapshotPromises.set(coreVersion, pending);
     return pending;
@@ -176,6 +217,7 @@ export function createPublishedCardManifestLoader(
   return Object.freeze({
     coreVersions,
     has,
+    loadReviewedSnapshot,
     loadSnapshot,
     async load(coreVersion: unknown): Promise<CardManifestDataV2> {
       return (await loadSnapshot(coreVersion)).manifest;

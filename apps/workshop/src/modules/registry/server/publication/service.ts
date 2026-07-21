@@ -66,6 +66,16 @@ import {
   type RegistryIndexCompositionBaseV1,
   type RegistryIndexPublicationCompositionV1,
 } from './index-composer';
+import type {
+  RegistryMetadataPublicationRequestKind,
+  RegistryMetadataQueueDrainResult,
+} from './metadata-queue';
+import type {
+  RegistryMaintenanceBaseV1,
+  RegistryMaintenancePreparationInputV1,
+  RegistryMaintenancePreparedRequestV1,
+  WorkshopRegistryMaintenancePublicationPort,
+} from './maintenance';
 import {
   RegistryImmutableObjectPublicationError,
   publishRegistryIndexObjectV1,
@@ -79,7 +89,6 @@ import {
   type RegistryPublicationFence,
   type RegistryPublicationHeadRead,
   type RegistryPublicationPersistence,
-  type RegistryPublicationRequestKind,
   type RegistryPublicationRequestRead,
   type RegistryReleasePackageProjectionRead,
   type RegistryPublicationSnapshotRead,
@@ -95,51 +104,9 @@ const REGISTRY_CURRENT_CACHE_MAX_AGE_SECONDS = 60;
 
 export type RegistryPublicationCardManifestLoader = () => Promise<readonly unknown[]>;
 
-export type RegistryMetadataPublicationRequestKind = Exclude<
-  RegistryPublicationRequestKind,
-  'release_published'
->;
-
-export type RegistryMetadataQueueDrainResult =
-  | Readonly<{ status: 'empty' }>
-  | Readonly<{
-      status: 'blocked';
-      requestId: string;
-      kind: RegistryPublicationRequestKind;
-      reason: 'release_workflow' | 'active_writer';
-      leaseExpiresAt: string | null;
-    }>
-  | Readonly<{
-      status: 'succeeded';
-      requestId: string;
-      kind: RegistryMetadataPublicationRequestKind;
-      generation: string;
-      changed: boolean;
-      recovery: 'committed' | 'recovered';
-    }>
-  | Readonly<{
-      status: 'failed' | 'reconciliation_required';
-      requestId: string;
-      kind: RegistryMetadataPublicationRequestKind;
-      failure: Readonly<{
-        code: string;
-        phase: 'prepare' | 'compose' | 'publish_objects' | 'sign' | 'switch_pointer' | 'reconcile';
-        retryable: boolean;
-      }>;
-    }>;
-
-/**
- * The owner-aligned consumer for public Registry metadata mutations. Release
- * requests remain owned by their Workflow because its core and Registry
- * ledgers must finalize in one transaction.
- */
-export interface WorkshopRegistryMetadataQueueDrainer {
-  drainNextMetadataRequest(): Promise<RegistryMetadataQueueDrainResult>;
-}
-
 export type WorkshopRegistryPublicationService =
   & WorkshopRegistryPublicationWorkflowStepService
-  & WorkshopRegistryMetadataQueueDrainer;
+  & WorkshopRegistryMaintenancePublicationPort;
 
 export type CreateWorkshopRegistryPublicationServiceOptions<Transaction> = Readonly<{
   registryPersistence: RegistryPublicationPersistence<Transaction>;
@@ -192,6 +159,38 @@ function canonicalSha256(value: unknown): string {
 
 function exactCanonical(left: unknown, right: unknown): boolean {
   return requireCanonicalJson(left) === requireCanonicalJson(right);
+}
+
+function nextMaintenanceRetryIncarnation(
+  request: RegistryPublicationRequestRead,
+  visitedRequestIds: Set<string>,
+): string {
+  if (request.status !== 'failed') {
+    throw serviceError(
+      'REGISTRY_MAINTENANCE_REQUEST_DIVERGED',
+      'source_integrity',
+      false,
+      'Registry maintenance retry lineage is invalid',
+    );
+  }
+  if (request.failure?.data.retryable !== true) {
+    throw serviceError(
+      'REGISTRY_MAINTENANCE_TERMINAL_FAILURE',
+      'finalization',
+      false,
+      'Registry maintenance stopped after a non-retryable failure',
+    );
+  }
+  if (visitedRequestIds.has(request.requestId)) {
+    throw serviceError(
+      'REGISTRY_MAINTENANCE_REQUEST_DIVERGED',
+      'source_integrity',
+      false,
+      'Registry maintenance retry lineage is invalid',
+    );
+  }
+  visitedRequestIds.add(request.requestId);
+  return request.requestId;
 }
 
 function unwrapPublicationResult<Value>(
@@ -832,7 +831,9 @@ export function createWorkshopRegistryPublicationService<Transaction>(
         claimScope: 'metadata',
       })
     ));
-    if (claimed.status === 'empty') return Object.freeze({ status: 'empty' });
+    if (claimed.status === 'empty') {
+      return Object.freeze({ status: 'empty' as const });
+    }
     if (claimed.status === 'reconciliation_required') {
       throw serviceError(
         'REGISTRY_METADATA_CLAIM_INVALID',
@@ -843,12 +844,12 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     }
     if (claimed.status === 'busy') {
       return Object.freeze({
-        status: 'blocked',
+        status: 'blocked' as const,
         requestId: claimed.requestId,
         kind: claimed.kind,
         reason: claimed.kind === 'release_published'
-          ? 'release_workflow'
-          : 'active_writer',
+          ? 'release_workflow' as const
+          : 'active_writer' as const,
         leaseExpiresAt: claimed.leaseExpiresAt,
       });
     }
@@ -881,6 +882,141 @@ export function createWorkshopRegistryPublicationService<Transaction>(
         leaseSeconds: REGISTRY_CLAIM_LEASE_SECONDS,
       },
     ));
+  }
+
+  async function readMaintenanceBase(): Promise<RegistryMaintenanceBaseV1> {
+    const durable = await runTransaction(async (transaction) => {
+      const head = await registryPersistence.readHead(
+        transaction,
+        blobPlatform.environment,
+      );
+      if (head === null) {
+        return Object.freeze({
+          head: null,
+          snapshot: null,
+          hasPublishedReleases: await registryPersistence.hasPublishedReleases(transaction),
+        });
+      }
+      const snapshot = await registryPersistence.readSnapshot(
+        transaction,
+        head.snapshotId,
+      );
+      if (snapshot === null) {
+        throw serviceError(
+          'REGISTRY_HEAD_INVALID',
+          'source_integrity',
+          false,
+          'The Registry durable head is incomplete',
+        );
+      }
+      return Object.freeze({ head, snapshot, hasPublishedReleases: true });
+    });
+
+    if (durable.head !== null && durable.snapshot !== null) {
+      const current = await readVerifiedCurrentIndex(durable.head, durable.snapshot);
+      return Object.freeze({
+        kind: 'current',
+        descriptor: current.pointer.descriptor,
+        descriptorHash: current.pointer.descriptorHash,
+        verifiedIndex: current.verifiedIndex,
+      });
+    }
+
+    const currentPointer = await readCurrentPointer();
+    if (currentPointer !== null || durable.hasPublishedReleases) {
+      throw serviceError(
+        'REGISTRY_BOOTSTRAP_REQUIRES_MIGRATION',
+        'configuration',
+        false,
+        'Registry bootstrap requires an explicit existing-history migration',
+      );
+    }
+    return Object.freeze({ kind: 'empty' });
+  }
+
+  async function prepareMaintenanceRequest(
+    input: RegistryMaintenancePreparationInputV1,
+  ): Promise<RegistryMaintenancePreparedRequestV1> {
+    const sourceEnvelope = registrySnapshotPublicationSourceCodec.encode(
+      registrySnapshotPublicationSourceCodec.decode(input.sourceEnvelope).data,
+    );
+    if (sourceEnvelope.data.kind === 'release_published') {
+      throw serviceError(
+        'REGISTRY_MAINTENANCE_REQUEST_INVALID',
+        'source_integrity',
+        false,
+        'Registry maintenance cannot prepare a release-owned request',
+      );
+    }
+
+    return runTransaction(async (transaction) => {
+      let retryIncarnation = 'initial';
+      const visitedRequestIds = new Set<string>();
+      for (;;) {
+        const idempotencyKey = `${input.idempotencyPrefix}:retry:${retryIncarnation}`;
+        if (idempotencyKey.length > 255) {
+          throw serviceError(
+            'REGISTRY_MAINTENANCE_REQUEST_INVALID',
+            'source_integrity',
+            false,
+            'Registry maintenance request identity is invalid',
+          );
+        }
+        const existing = await registryPersistence.readRequestByIdempotencyKey(
+          transaction,
+          { environment: blobPlatform.environment, idempotencyKey },
+        );
+        if (existing !== null) {
+          if (
+            existing.trustDomain !== signingKeys.trustDomain
+            || existing.kind !== sourceEnvelope.data.kind
+            || existing.sourceChangedAt !== input.sourceChangedAt
+            || !exactCanonical(existing.sourceEnvelope, sourceEnvelope)
+          ) {
+            throw serviceError(
+              'REGISTRY_MAINTENANCE_REQUEST_DIVERGED',
+              'source_integrity',
+              false,
+              'Registry maintenance request identity has different frozen facts',
+            );
+          }
+          if (existing.status !== 'failed') {
+            return Object.freeze({
+              requestId: existing.requestId,
+              kind: existing.kind as RegistryMetadataPublicationRequestKind,
+              status: existing.status,
+            });
+          }
+          retryIncarnation = nextMaintenanceRetryIncarnation(
+            existing,
+            visitedRequestIds,
+          );
+          continue;
+        }
+
+        const prepared = await registryPersistence.prepareRequest(transaction, {
+          requestId: generateId(),
+          environment: blobPlatform.environment,
+          trustDomain: signingKeys.trustDomain,
+          idempotencyKey,
+          sourceChangedAt: input.sourceChangedAt,
+          sourceEnvelope,
+          expectedHeadDescriptorHash: input.expectedHeadDescriptorHash,
+        });
+        if (prepared.request.status === 'failed') {
+          retryIncarnation = nextMaintenanceRetryIncarnation(
+            prepared.request,
+            visitedRequestIds,
+          );
+          continue;
+        }
+        return Object.freeze({
+          requestId: prepared.request.requestId,
+          kind: prepared.request.kind as RegistryMetadataPublicationRequestKind,
+          status: prepared.request.status,
+        });
+      }
+    });
   }
 
   async function loadCompositionBase(): Promise<Readonly<{
@@ -1962,6 +2098,8 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     prepareRegistryPublication,
     publishRegistrySnapshot,
     drainNextMetadataRequest,
+    readMaintenanceBase,
+    prepareMaintenanceRequest,
     classifyFailure,
     recordExecutionFailure,
   });

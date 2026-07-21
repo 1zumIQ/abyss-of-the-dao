@@ -24,16 +24,24 @@ import {
   withWorkshopDb,
 } from '@/platform/database/server';
 
-import { loadPublishedWorkshopRegistryCardCatalog } from '../card-catalog';
+import {
+  loadPublishedWorkshopRegistryCardCatalog,
+  loadPublishedWorkshopRegistryReviewedCardCatalog,
+} from '../card-catalog';
 import { createDrizzleRegistryPublicationPersistence } from './drizzle-persistence';
+import type { WorkshopRegistryMetadataQueueDrainer } from './metadata-queue';
+import {
+  createWorkshopRegistryMaintenanceService,
+  type WorkshopRegistryMaintenanceService,
+} from './maintenance';
 import {
   createWorkshopRegistryPublicationService,
-  type WorkshopRegistryMetadataQueueDrainer,
 } from './service';
 
 export type WorkshopRegistryPublicationRuntime = Readonly<{
   stepService: WorkshopRegistryPublicationWorkflowStepService;
   metadataQueueDrainer: WorkshopRegistryMetadataQueueDrainer;
+  maintenanceService: WorkshopRegistryMaintenanceService;
 }>;
 
 export function createWorkshopRegistryPublicationRuntime(
@@ -57,6 +65,9 @@ export function createWorkshopRegistryPublicationRuntime(
 
   assertWorkshopPublicationSigningKeyIsolation(signing.signingKeys, environment);
 
+  const loadCardManifests = async () => (
+    await loadPublishedWorkshopRegistryCardCatalog()
+  ).map(({ manifest }) => manifest);
   const service = createWorkshopRegistryPublicationService<
     WorkshopDatabaseTransaction
   >({
@@ -71,14 +82,19 @@ export function createWorkshopRegistryPublicationRuntime(
     signingKeys: signing.signingKeys,
     trustedPublicKeys: signing.trustedPublicKeys,
     contentBaseUrl: `${publication.publicOrigin}/`,
+    loadCardManifests,
+  });
+  const maintenanceService = createWorkshopRegistryMaintenanceService({
+    publication: service,
     loadCardManifests: async () => (
-      await loadPublishedWorkshopRegistryCardCatalog()
-    ).map(({ manifest }) => manifest),
+      await loadPublishedWorkshopRegistryReviewedCardCatalog()
+    ).map(({ envelope }) => envelope),
   });
 
   return Object.freeze({
     stepService: service,
     metadataQueueDrainer: service,
+    maintenanceService,
   });
 }
 
@@ -99,4 +115,9 @@ WorkshopRegistryPublicationWorkflowStepService {
 export function getWorkshopRegistryMetadataQueueDrainer():
 WorkshopRegistryMetadataQueueDrainer {
   return getWorkshopRegistryPublicationRuntime().metadataQueueDrainer;
+}
+
+export function getWorkshopRegistryMaintenanceService():
+WorkshopRegistryMaintenanceService {
+  return getWorkshopRegistryPublicationRuntime().maintenanceService;
 }

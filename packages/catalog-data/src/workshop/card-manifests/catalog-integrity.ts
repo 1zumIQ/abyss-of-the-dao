@@ -109,6 +109,12 @@ type CatalogNode = DependencyGraphNode & Readonly<{
   conflicts: Readonly<Record<string, string>>;
 }>;
 
+type CardManifestCatalogTargets = Readonly<{
+  manifest: CardManifestDataV2;
+  externalNodes: readonly CardManifestExternalNodeV1[];
+  nodes: readonly CatalogNode[];
+}>;
+
 function parseManifest(manifestInput: unknown): CardManifestDataV2 {
   const parsed = cardManifestDataSchemaV2.safeParse(manifestInput);
   if (parsed.success) return parsed.data;
@@ -132,18 +138,18 @@ function parseExternalNodes(
 }
 
 /**
- * Validates a complete, frozen resolver-node catalog for one CardManifest.
+ * Validates the structural and referential part of a CardManifest catalog.
  *
- * The manifest schema deliberately cannot prove package edges because package
- * releases live outside the manifest. Callers must provide the exact external
- * DLC/MOD release nodes used by the frozen catalog; an omitted inventory is an
- * empty inventory and therefore fails closed when the manifest has package
- * relations.
+ * This deliberately does not claim that an external package graph is acyclic
+ * or core-reachable. Callers that only know package identities (rather than an
+ * exact version selection) may use this boundary before deferring the graph
+ * proof to the resolver. Passing version-union package relations here would
+ * turn that incomplete inventory into a false graph.
  */
-export function validateCardManifestCatalogIntegrity(
+export function validateCardManifestCatalogTargetIntegrity(
   manifestInput: unknown,
   externalNodeInventoryInput: unknown = [],
-): CardManifestDataV2 {
+): CardManifestCatalogTargets {
   const manifest = parseManifest(manifestInput);
   const externalNodes = parseExternalNodes(externalNodeInventoryInput);
   const nodes: readonly CatalogNode[] = [
@@ -168,6 +174,27 @@ export function validateCardManifestCatalogIntegrity(
       }
     }
   }
+
+  return Object.freeze({ manifest, externalNodes, nodes });
+}
+
+/**
+ * Validates a complete, frozen resolver-node catalog for one CardManifest.
+ *
+ * The manifest schema deliberately cannot prove package edges because package
+ * releases live outside the manifest. Callers must provide the exact external
+ * DLC/MOD release nodes used by the frozen catalog; an omitted inventory is an
+ * empty inventory and therefore fails closed when the manifest has package
+ * relations.
+ */
+export function validateCardManifestCatalogIntegrity(
+  manifestInput: unknown,
+  externalNodeInventoryInput: unknown = [],
+): CardManifestDataV2 {
+  const { manifest, nodes } = validateCardManifestCatalogTargetIntegrity(
+    manifestInput,
+    externalNodeInventoryInput,
+  );
 
   const dependencyGraph = createKnownDependencyGraph(nodes);
   const cycle = findDependencyCycle(dependencyGraph);
