@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+
+import {
+  ValidationReport,
+  type ValidationReportProps,
+} from './ValidationReport';
+
+function renderReport(
+  evidence: ValidationReportProps['validation']['evidence'],
+): string {
+  return renderToStaticMarkup(
+    <ValidationReport
+      submissionId="01890d57-02d8-7cc1-98a1-123456789a01"
+      validation={{
+        rulesetVersion: 'workshop-v1',
+        summary: {
+          errorCount: 0,
+          warningCount: 0,
+          infoCount: 0,
+          gate: 'passed',
+        },
+        findingCount: 0,
+        evidence,
+      }}
+    />,
+  );
+}
+
+describe('ValidationReport review semantics', () => {
+  it('keeps a current submission report fixed and limits later checks to dynamic constraints', () => {
+    const markup = renderReport({ isStale: false, staleReasons: [] });
+
+    expect(markup).toContain('报告固定保存提交时规则集与目录得出的结果。');
+    expect(markup).toContain(
+      '批准与发布只会复查当前权限、版本唯一性与依赖目标可发布性，',
+    );
+    expect(markup).toContain('不会重新运行规则集或改写报告。');
+    expect(markup).not.toContain('按当时的规则再复检');
+    expect(markup).not.toContain('提交后已有变化');
+  });
+
+  it('explains stale evidence without promising a new-ruleset rerun or report rewrite', () => {
+    const markup = renderReport({
+      isStale: true,
+      staleReasons: ['ruleset_changed', 'catalog_changed'],
+    });
+
+    expect(markup).toContain('提交后已有变化');
+    expect(markup).toContain('当前校验规则已更新、依赖目录已更新；');
+    expect(markup).toContain(
+      '批准与发布只会复查当前权限、版本唯一性与依赖目标可发布性，',
+    );
+    expect(markup).toContain('不会按新规则集重新运行校验或改写报告。');
+    expect(markup).not.toContain('最终以批准时的复检为准');
+  });
+});
