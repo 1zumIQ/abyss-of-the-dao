@@ -9,13 +9,15 @@ import {
   packageTypeSchemaV1,
   packageNodeRefSchemaV1,
   componentNodeRefSchemaV1,
+  normalizeTrustedCatalogSnapshotData,
   resolverRequestDataSchemaV1,
   resolverIssueSchemaV1,
-  trustedCatalogSnapshotDataSchemaV1,
+  trustedCatalogSnapshotDataSchemaV2,
   trustedPackageReleaseSchemaV1,
   type ResolvedResponseDataV1,
   type TrustedCardManifestV1,
   type TrustedCatalogSnapshotDataV1,
+  type TrustedCatalogSnapshotDataV2,
 } from './contracts';
 import {
   analyzeSelectedDependencyGraph,
@@ -202,9 +204,9 @@ export type PrePublicationCandidateResolutionV1 = z.infer<
 
 function catalogWithCandidate(
   candidate: PrePublicationPackageCandidateV1,
-  snapshot: TrustedCatalogSnapshotDataV1,
-): TrustedCatalogSnapshotDataV1 {
-  return trustedCatalogSnapshotDataSchemaV1.parse({
+  snapshot: TrustedCatalogSnapshotDataV2,
+): TrustedCatalogSnapshotDataV2 {
+  return trustedCatalogSnapshotDataSchemaV2.parse({
     cardManifests: snapshot.cardManifests,
     packages: [
       ...snapshot.packages.filter(({ id }) => id !== candidate.id),
@@ -213,6 +215,7 @@ function catalogWithCandidate(
         id: candidate.id,
         type: candidate.type,
         releases: [{
+          availability: 'available',
           version: candidate.version,
           artifactSha256: CANDIDATE_ARTIFACT_PLACEHOLDER,
           blobIds: [],
@@ -227,7 +230,7 @@ function catalogWithCandidate(
 
 function selectedGraphNodes(
   candidate: PrePublicationPackageCandidateV1,
-  catalog: TrustedCatalogSnapshotDataV1,
+  catalog: TrustedCatalogSnapshotDataV2,
   manifest: TrustedCardManifestV1,
   response: ResolvedResponseDataV1,
 ): readonly SelectedResolutionNode[] {
@@ -257,6 +260,7 @@ function selectedGraphNodes(
       !workshopPackage
       || workshopPackage.availability !== 'available'
       || !release
+      || release.availability !== 'available'
       || workshopPackage.type !== selected.type
     ) {
       throw new TypeError('Resolved package is absent from the trusted catalog selection');
@@ -288,7 +292,7 @@ function safeDeclaration(
 
 function resolvedAttempt(
   candidate: PrePublicationPackageCandidateV1,
-  catalog: TrustedCatalogSnapshotDataV1,
+  catalog: TrustedCatalogSnapshotDataV2,
   manifest: TrustedCardManifestV1,
   response: ResolvedResponseDataV1,
 ): PrePublicationCandidateResolutionAttemptV1 {
@@ -325,10 +329,13 @@ function resolvedAttempt(
  */
 export function resolvePrePublicationCandidate(
   candidateValue: PrePublicationPackageCandidateV1,
-  snapshot: TrustedCatalogSnapshotDataV1,
+  snapshot: TrustedCatalogSnapshotDataV1 | TrustedCatalogSnapshotDataV2,
 ): PrePublicationCandidateResolutionV1 {
   const candidate = prePublicationPackageCandidateSchemaV1.parse(candidateValue);
-  const catalog = catalogWithCandidate(candidate, snapshot);
+  const catalog = catalogWithCandidate(
+    candidate,
+    normalizeTrustedCatalogSnapshotData(snapshot),
+  );
   const attempts = [...catalog.cardManifests]
     .sort((left, right) => semver.compare(left.coreVersion, right.coreVersion))
     .map((manifest): PrePublicationCandidateResolutionAttemptV1 => {

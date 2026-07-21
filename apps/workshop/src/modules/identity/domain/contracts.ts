@@ -1,4 +1,5 @@
 import { publisherIdSchema } from '@/modules/content/domain';
+import { discordPublicDisplayNameSchema } from '@daoyuan/auth/contracts';
 import { z } from 'zod';
 
 export const workshopProfileIdSchema = z.uuidv7();
@@ -6,6 +7,14 @@ export const workshopRoleGrantIdSchema = z.uuidv7();
 export const workshopSecurityAuditEventIdSchema = z.uuidv7();
 export const workshopProfileStatusSchema = z.enum(['active', 'banned']);
 export const workshopRoleSchema = z.enum(['moderator', 'admin']);
+export const workshopPublisherPublicProjectionRevisionSchema =
+  z.number().int().nonnegative().safe();
+
+export const workshopPublisherPublicProjectionSchema = z.strictObject({
+  publicDisplayName: discordPublicDisplayNameSchema,
+  publicProjectionRevision: workshopPublisherPublicProjectionRevisionSchema,
+  publicProjectionChangedAt: z.date(),
+});
 
 const uniqueRolesSchema = z.array(workshopRoleSchema).max(2).superRefine((roles, context) => {
   if (new Set(roles).size !== roles.length) {
@@ -43,6 +52,9 @@ export const workshopIdentityErrorCodeSchema = z.enum([
 
 export type WorkshopProfileStatus = z.infer<typeof workshopProfileStatusSchema>;
 export type WorkshopRole = z.infer<typeof workshopRoleSchema>;
+export type WorkshopPublisherPublicProjection = z.infer<
+  typeof workshopPublisherPublicProjectionSchema
+>;
 export type WorkshopActor = z.infer<typeof workshopActorSchema>;
 export type WorkshopCapability = z.infer<typeof workshopCapabilitySchema>;
 export type WorkshopIdentityErrorCode = z.infer<typeof workshopIdentityErrorCodeSchema>;

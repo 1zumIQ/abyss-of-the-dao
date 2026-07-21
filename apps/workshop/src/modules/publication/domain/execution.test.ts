@@ -9,9 +9,11 @@ import {
   publicationWorkflowClaimStepOutputCodec,
   publicationWorkflowFailureRecordStepResultCodec,
   publicationWorkflowFailureStepInputCodec,
-  publicationWorkflowFinalizeStepOutputCodec,
   publicationWorkflowInputCodec,
   publicationWorkflowPlanStepOutputCodec,
+  publicationWorkflowPrepareRegistryStepOutputCodec,
+  publicationWorkflowPublishRegistryStepInputCodec,
+  publicationWorkflowPublishRegistryStepOutputCodec,
   publicationWorkflowResultCodec,
   publicationWorkflowResultDataSchemaV1,
   publicationWorkflowStepOutcomeSchema,
@@ -22,6 +24,8 @@ const input = Object.freeze({
   attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37102',
 });
 const generation = 7;
+const workflowRunId = 'run-workshop-execution-contract';
+const registryRequestId = '019b1022-8a8e-7a86-96e8-3d458ac37104';
 const safeFailure = Object.freeze({
   code: 'PUBLICATION_BUILD_FAILED',
   classification: 'artifact_build' as const,
@@ -50,6 +54,21 @@ function expectDurableStepOutputContract<Data>(
   expect(legacyOutcome).toEqual(legacySnapshot);
   expect(() => codec.decode({ schemaVersion: 2, data: legacyOutcome })).toThrow();
   expect(() => codec.decode({ schemaVersion: 1, data: { status: 'unknown' } })).toThrow();
+}
+
+function expectCurrentOnlyStepOutputContract<Data>(
+  codec: TestEnvelopeCodec<Data>,
+  outcome: Data,
+): void {
+  const encoded = codec.encode(outcome);
+  expect(encoded).toEqual({ schemaVersion: 1, data: outcome });
+  expect(codec.decode({
+    ...encoded,
+    resumeRootField: 'ignored',
+    data: { ...encoded.data, resumeDataField: 'ignored' },
+  })).toEqual(encoded);
+  expect(() => codec.decode(outcome)).toThrow();
+  expect(() => codec.decode({ schemaVersion: 2, data: outcome })).toThrow();
 }
 
 describe('publication execution contracts', () => {
@@ -101,14 +120,20 @@ describe('publication execution contracts', () => {
   it('migrates V0 failure-step arguments while keeping failures strict', () => {
     const legacyArguments = Object.freeze([input, generation, safeFailure] as const);
     expect(publicationWorkflowFailureStepInputCodec.decode(legacyArguments)).toEqual({
-      schemaVersion: 1,
-      data: { ...input, generation, failure: safeFailure },
+      schemaVersion: 2,
+      data: {
+        ...input,
+        generation,
+        phase: { owner: 'core', phase: 'legacy_publication' },
+        failure: safeFailure,
+      },
     });
     expect(legacyArguments).toEqual([input, generation, safeFailure]);
 
     const encoded = publicationWorkflowFailureStepInputCodec.encode({
       ...input,
       generation,
+      phase: { owner: 'core', phase: 'plan_objects' },
       failure: safeFailure,
     });
     expect(publicationWorkflowFailureStepInputCodec.decode({
@@ -125,7 +150,53 @@ describe('publication execution contracts', () => {
     })).toThrow();
     expect(() => publicationWorkflowFailureStepInputCodec.decode({
       schemaVersion: 2,
-      data: encoded.data,
+      data: {
+        ...encoded.data,
+        phase: {
+          owner: 'registry',
+          phase: 'publish_registry_snapshot',
+          registryRequestId: null,
+        },
+      },
+    })).toThrow();
+  });
+
+  it('migrates V1 core failures and requires Registry request binding for publish', () => {
+    expect(publicationWorkflowFailureStepInputCodec.decode({
+      schemaVersion: 1,
+      data: { ...input, generation, failure: safeFailure },
+    })).toEqual({
+      schemaVersion: 2,
+      data: {
+        ...input,
+        generation,
+        phase: { owner: 'core', phase: 'legacy_publication' },
+        failure: safeFailure,
+      },
+    });
+    expect(publicationWorkflowFailureStepInputCodec.encode({
+      ...input,
+      generation,
+      phase: {
+        owner: 'registry',
+        phase: 'publish_registry_snapshot',
+        registryRequestId,
+      },
+      failure: safeFailure,
+    }).schemaVersion).toBe(2);
+    expect(() => publicationWorkflowFailureStepInputCodec.decode({
+      schemaVersion: 3,
+      data: { ...input, generation, failure: safeFailure },
+    })).toThrow();
+    expect(() => publicationWorkflowFailureStepInputCodec.encode({
+      ...input,
+      generation: null,
+      phase: {
+        owner: 'registry',
+        phase: 'prepare_registry_publication',
+        registryRequestId: null,
+      },
+      failure: safeFailure,
     })).toThrow();
   });
 
@@ -215,29 +286,92 @@ describe('publication execution contracts', () => {
       status: 'completed',
       value: { artifactSha256: 'a'.repeat(64), byteLength: 512 },
     });
-    expectDurableStepOutputContract(publicationWorkflowFinalizeStepOutputCodec, {
+    const fence = {
+      ...input,
+      generation,
+      workflowRunId,
+    };
+    expectCurrentOnlyStepOutputContract(
+      publicationWorkflowPrepareRegistryStepOutputCodec,
+      {
+        status: 'completed',
+        value: { fence, registryRequestId },
+      },
+    );
+    expectCurrentOnlyStepOutputContract(
+      publicationWorkflowPublishRegistryStepOutputCodec,
+      {
       status: 'completed',
       value: {
         releaseId: '019b1022-8a8e-7a86-96e8-3d458ac37103',
         changed: true,
+        recovery: 'committed',
       },
-    });
+      },
+    );
+  });
+
+  it('binds the publish step to the exact prepared fence and Registry request', () => {
+    const data = {
+      fence: { ...input, generation, workflowRunId },
+      registryRequestId,
+    };
+    const encoded = publicationWorkflowPublishRegistryStepInputCodec.encode(data);
+    expect(encoded).toEqual({ schemaVersion: 1, data });
+    expect(publicationWorkflowPublishRegistryStepInputCodec.decode({
+      ...encoded,
+      data: { ...encoded.data, additiveField: 'ignored' },
+    })).toEqual(encoded);
+    expect(() => publicationWorkflowPublishRegistryStepInputCodec.decode({
+      schemaVersion: 2,
+      data,
+    })).toThrow();
+    expect(() => publicationWorkflowPublishRegistryStepInputCodec.decode({
+      ...encoded,
+      data: {
+        ...data,
+        fence: { ...data.fence, providerDetail: 'secret' },
+      },
+    })).toThrow();
   });
 
   it('versions failure-record acknowledgements and migrates V0 void results', () => {
     const encoded = publicationWorkflowFailureRecordStepResultCodec.encode({
-      recorded: true,
+      status: 'recorded',
     });
-    expect(encoded).toEqual({ schemaVersion: 1, data: { recorded: true } });
+    expect(encoded).toEqual({ schemaVersion: 2, data: { status: 'recorded' } });
     expect(publicationWorkflowFailureRecordStepResultCodec.decode(undefined)).toEqual(encoded);
+    expect(publicationWorkflowFailureRecordStepResultCodec.decode({
+      schemaVersion: 1,
+      data: { recorded: true },
+    })).toEqual(encoded);
     expect(publicationWorkflowFailureRecordStepResultCodec.decode({
       ...encoded,
       resumeRootField: 'ignored',
       data: { ...encoded.data, resumeDataField: 'ignored' },
     })).toEqual(encoded);
     expect(() => publicationWorkflowFailureRecordStepResultCodec.decode({
+      schemaVersion: 3,
+      data: { status: 'recorded' },
+    })).toThrow();
+    expect(publicationWorkflowFailureRecordStepResultCodec.encode({
+      status: 'recovered_succeeded',
+      value: {
+        releaseId: '019b1022-8a8e-7a86-96e8-3d458ac37103',
+        changed: true,
+        recovery: 'recovered',
+      },
+    }).data.status).toBe('recovered_succeeded');
+    expect(() => publicationWorkflowFailureRecordStepResultCodec.decode({
       schemaVersion: 2,
-      data: { recorded: true },
+      data: {
+        status: 'recovered_succeeded',
+        value: {
+          releaseId: '019b1022-8a8e-7a86-96e8-3d458ac37103',
+          changed: true,
+          recovery: 'committed',
+        },
+      },
     })).toThrow();
   });
 

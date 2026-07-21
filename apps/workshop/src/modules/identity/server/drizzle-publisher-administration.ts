@@ -8,6 +8,7 @@ import {
   requireWorkshopCapability,
   workshopActorSchema,
   workshopPublisherAdministrationAuditCodec,
+  workshopPublisherReleaseHistoryItemSchemaV1,
   workshopSecurityAuditCodec,
   type WorkshopActor,
   type WorkshopPublisherAdminMutationResultV1,
@@ -521,6 +522,33 @@ function releaseCursorCondition(cursor: Readonly<{
   );
 }
 
+function releaseHistoryItemFromRow(row: Readonly<{
+  packageRecordId: string;
+  packageId: string;
+  version: string;
+  publishedAt: Date;
+  availabilityRevision: number;
+  availabilityUpdatedAt: Date;
+  deletedAt: Date | null;
+  updatedAt: Date;
+}>) {
+  const item = workshopPublisherReleaseHistoryItemSchemaV1.safeParse({
+    packageRecordId: row.packageRecordId,
+    packageId: row.packageId,
+    version: row.version,
+    publishedAt: row.publishedAt.toISOString(),
+    availability: row.deletedAt === null ? 'available' : 'withdrawn',
+    availabilityRevision: row.availabilityRevision,
+    availabilityUpdatedAt: row.availabilityUpdatedAt.toISOString(),
+    deletedAt: row.deletedAt?.toISOString() ?? null,
+    updatedAt: row.updatedAt.toISOString(),
+  });
+  if (!item.success) {
+    throw integrityFailure('Workshop package availability token is invalid');
+  }
+  return Object.freeze(item.data);
+}
+
 export function createDrizzleWorkshopPublisherAdministrationPersistence():
 WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
   const persistence: WorkshopPublisherAdministrationPersistence<
@@ -607,6 +635,8 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
           packageId: workshopPackageReleases.packageId,
           version: workshopPackageReleases.version,
           publishedAt: workshopPackageReleases.publishedAt,
+          availabilityRevision: workshopPackages.availabilityRevision,
+          availabilityUpdatedAt: workshopPackages.availabilityUpdatedAt,
           deletedAt: workshopPackages.deletedAt,
           updatedAt: workshopPackages.updatedAt,
         })
@@ -631,14 +661,7 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
       const cursorSource = rows.length > query.limit ? page.at(-1) : undefined;
       return Object.freeze({
         publisherId,
-        items: page.map((release) => Object.freeze({
-          packageRecordId: release.packageRecordId,
-          packageId: release.packageId,
-          version: release.version,
-          publishedAt: release.publishedAt.toISOString(),
-          deletedAt: release.deletedAt?.toISOString() ?? null,
-          updatedAt: release.updatedAt.toISOString(),
-        })),
+        items: page.map(releaseHistoryItemFromRow),
         nextCursor: cursorSource ? Object.freeze({
           packageId: cursorSource.packageId,
           version: cursorSource.version,

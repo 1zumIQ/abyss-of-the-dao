@@ -26,6 +26,16 @@ const finalDeliveryMigrationName = '20260719081820_workshop_v1_delivery.sql';
 const finalIntegrityMigrationName = '20260719091938_workshop_v1_integrity.sql';
 const rulesetEnvelopeCompatibilityMigrationName =
   '20260719105800_workshop_ruleset_envelope_compatibility.sql';
+const identitySnapshotProvenanceMigrationName =
+  '20260720162846_workshop_identity_snapshot_provenance.sql';
+const registryPersistenceMigrationName =
+  '20260720130258_white_dorian_gray.sql';
+const registryGuardMigrationName =
+  '20260720140444_eminent_susan_delgado.sql';
+const trustedCatalogV2MigrationName =
+  '20260720161134_workshop_trusted_catalog_v2.sql';
+const registryQueueOrdinalMigrationName =
+  '20260721020007_workshop_registry_queue_ordinal.sql';
 
 async function applyMigration(database: PGlite, migrationName: string): Promise<void> {
   const migration = await readFile(resolve(migrationDirectory, migrationName), 'utf8');
@@ -717,6 +727,154 @@ describe('Workshop managed image migration upgrade', () => {
       await database.close();
     }
   }, 30_000);
+});
+
+describe('Workshop Registry queue ordinal migration upgrade', () => {
+  it('backfills historical FIFO deterministically and advances the sequence', async () => {
+    const database = new PGlite();
+    const preQueueMigrations = [
+      ...preManagedImageMigrationNames,
+      managedImageMigrationName,
+      validationMigrationName,
+      reviewMigrationName,
+      reviewClaimLineageMigrationName,
+      ...publicationMigrationNames,
+      finalDeliveryMigrationName,
+      finalIntegrityMigrationName,
+      rulesetEnvelopeCompatibilityMigrationName,
+      registryPersistenceMigrationName,
+      registryGuardMigrationName,
+      trustedCatalogV2MigrationName,
+      identitySnapshotProvenanceMigrationName,
+    ] as const;
+    const requestIds = [
+      '01890d57-02d8-7cc1-98a1-123456789c21',
+      '01890d57-02d8-7cc1-98a1-123456789c23',
+      '01890d57-02d8-7cc1-98a1-123456789c22',
+    ] as const;
+    const sourceEnvelope = JSON.stringify({
+      schemaVersion: 1,
+      data: { kind: 'card_manifests_changed', cardManifests: [] },
+    });
+
+    try {
+      for (const migrationName of preQueueMigrations) {
+        await applyMigration(database, migrationName);
+      }
+      await database.query(`
+        insert into workshop_registry_publication_requests (
+          request_id, environment, trust_domain, kind, idempotency_key,
+          source_changed_at, source_envelope, source_hash, created_at, updated_at
+        ) values
+          ($1, 'preview', 'preview', 'card_manifests_changed', 'queue:first',
+            '2026-07-20T00:00:00.000Z', $4::jsonb, $5,
+            '2026-07-20T00:00:01.000Z', '2026-07-20T00:00:03.000Z'),
+          ($2, 'preview', 'preview', 'card_manifests_changed', 'queue:second',
+            '2026-07-20T00:00:00.000Z', $4::jsonb, $5,
+            '2026-07-20T00:00:01.000Z', '2026-07-20T00:00:03.000Z'),
+          ($3, 'preview', 'preview', 'card_manifests_changed', 'queue:third',
+            '2026-07-20T00:00:00.000Z', $4::jsonb, $5,
+            '2026-07-20T00:00:02.000Z', '2026-07-20T00:00:03.000Z')
+      `, [
+        requestIds[0],
+        requestIds[1],
+        requestIds[2],
+        sourceEnvelope,
+        'a'.repeat(64),
+      ]);
+
+      await applyMigration(database, registryQueueOrdinalMigrationName);
+
+      const backfilled = await database.query<{
+        request_id: string;
+        queue_ordinal: string;
+      }>(`
+        select request_id, queue_ordinal::text
+        from workshop_registry_publication_requests
+        order by queue_ordinal
+      `);
+      expect(backfilled.rows).toEqual([
+        { request_id: requestIds[0], queue_ordinal: '1' },
+        { request_id: requestIds[1], queue_ordinal: '2' },
+        { request_id: requestIds[2], queue_ordinal: '3' },
+      ]);
+
+      const newRequestId = '01890d57-02d8-7cc1-98a1-123456789c24';
+      await database.query(`
+        insert into workshop_registry_publication_requests (
+          request_id, environment, trust_domain, kind, idempotency_key,
+          source_changed_at, source_envelope, source_hash, created_at, updated_at
+        ) values (
+          $1, 'preview', 'preview', 'card_manifests_changed', 'queue:new',
+          '2026-07-20T00:00:00.000Z', $2::jsonb, $3,
+          '2026-07-19T00:00:00.000Z', '2026-07-20T00:00:03.000Z'
+        )
+      `, [newRequestId, sourceEnvelope, 'b'.repeat(64)]);
+      const inserted = await database.query<{ queue_ordinal: string }>(`
+        select queue_ordinal::text
+        from workshop_registry_publication_requests
+        where request_id = $1
+      `, [newRequestId]);
+      expect(inserted.rows).toEqual([{ queue_ordinal: '4' }]);
+    } finally {
+      await database.close();
+    }
+  }, 60_000);
+});
+
+describe('Workshop identity snapshot provenance migration', () => {
+  it('backfills existing snapshots from last seen and defaults new profiles safely', async () => {
+    const database = new PGlite();
+    const existingProfileId = '01890d57-02d8-7cc1-98a1-123456789abc';
+    const newProfileId = '01890d57-02d8-7cc1-98a1-123456789abd';
+    const previousObservation = new Date('2026-07-19T08:00:00.000Z');
+
+    try {
+      await applyMigration(database, preManagedImageMigrationNames[0]);
+      await database.query(`
+        insert into workshop_publisher_profiles (
+          profile_id, discord_subject_key, publisher_id,
+          last_known_username, last_known_display_name, last_seen_at
+        ) values ($1, $2, $3, 'snow', 'Snow', $4)
+      `, [
+        existingProfileId,
+        `dsk_v1_${'a'.repeat(64)}`,
+        `pub_v1_${'a'.repeat(32)}`,
+        previousObservation,
+      ]);
+
+      await applyMigration(database, identitySnapshotProvenanceMigrationName);
+
+      const migrated = await database.query<{ identity_snapshot_observed_at: Date }>(`
+        select identity_snapshot_observed_at
+        from workshop_publisher_profiles
+        where profile_id = $1
+      `, [existingProfileId]);
+      expect(new Date(migrated.rows[0]!.identity_snapshot_observed_at).toISOString())
+        .toBe(previousObservation.toISOString());
+
+      await database.query(`
+        insert into workshop_publisher_profiles (
+          profile_id, discord_subject_key, publisher_id,
+          last_known_username, last_known_display_name
+        ) values ($1, $2, $3, 'rain', 'Rain')
+      `, [
+        newProfileId,
+        `dsk_v1_${'b'.repeat(64)}`,
+        `pub_v1_${'b'.repeat(32)}`,
+      ]);
+      const inserted = await database.query<{
+        identity_snapshot_observed_at: Date | null;
+      }>(`
+        select identity_snapshot_observed_at
+        from workshop_publisher_profiles
+        where profile_id = $1
+      `, [newProfileId]);
+      expect(inserted.rows[0]?.identity_snapshot_observed_at).not.toBeNull();
+    } finally {
+      await database.close();
+    }
+  });
 });
 
 describe('Workshop V1 integrity migration', () => {

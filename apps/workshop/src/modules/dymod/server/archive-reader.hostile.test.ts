@@ -473,7 +473,7 @@ describe('hostile Dymod bytes and closure', () => {
       verificationContext: {
         ...fixture.options.verificationContext,
         unexpected: true,
-      } as ReadDymodArchiveOptions['verificationContext'],
+      } as unknown as ReadDymodArchiveOptions['verificationContext'],
     })).rejects.toMatchObject({ code: 'RESOURCE_CLOSURE_INVALID' });
 
     const dependencyDrift = structuredClone(built.manifest);

@@ -1,0 +1,54 @@
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+
+import {
+  consumerPackagePageCodec,
+  workshopPackagePagePath,
+} from '@/modules/registry/domain';
+import { ConsumerPackagePage } from '@/modules/registry/ui/client';
+
+import {
+  isPublicRegistryNotFound,
+  loadLatestPublicPackage,
+} from '../../../_lib/public-registry';
+import { createWorkshopPageMetadata } from '../../../_lib/workshop-metadata';
+
+interface PackagePageProps {
+  params: Promise<{ packageId: string }>;
+}
+
+async function packagePageData(packageId: string) {
+  try {
+    return await loadLatestPublicPackage(packageId);
+  } catch (error) {
+    if (isPublicRegistryNotFound(error)) notFound();
+    throw error;
+  }
+}
+
+export async function generateMetadata({ params }: PackagePageProps): Promise<Metadata> {
+  const { packageId } = await params;
+  const projection = await packagePageData(packageId);
+  const { detail } = consumerPackagePageCodec.decode(projection).data;
+  const latestRelease = detail.latestRelease;
+  return createWorkshopPageMetadata(
+    {
+      publicSiteOrigin: process.env.PUBLIC_SITE_ORIGIN,
+      vercelEnvironment: process.env.VERCEL_ENV,
+    },
+    workshopPackagePagePath(detail.packageId),
+    {
+      title: latestRelease?.displayName ?? detail.packageId,
+      description: latestRelease?.summary
+        ?? '这个 package 当前没有可安装版本，历史版本仅供只读诊断。',
+    },
+  );
+}
+
+export default async function PackagePage({ params }: PackagePageProps) {
+  const { packageId } = await params;
+  const projection = await packagePageData(packageId);
+  return (
+    <ConsumerPackagePage initialProjection={projection} packageId={packageId} />
+  );
+}

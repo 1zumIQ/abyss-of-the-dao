@@ -19,7 +19,9 @@ import {
   releasePublicationInputDataSchemaV1,
   releasePublicationInputEnvelopeSchemaV1,
 } from '@/modules/review/domain';
-import { trustedCatalogSnapshotEnvelopeSchemaV1 } from '@/modules/resolution/domain';
+import {
+  trustedCatalogSnapshotPersistedEnvelopeSchema,
+} from '@/modules/resolution/domain';
 
 import {
   packageReleaseIdSchema,
@@ -63,7 +65,7 @@ export const frozenPublicationPlanDataSchemaV2 = z.object({
   buildProfile: publicationBuildProfileSchemaV1,
   publicStoreIdentity: publicationPublicStoreIdentitySchema,
   publicOrigin: publicationPublicOriginSchema,
-  approvalCatalog: trustedCatalogSnapshotEnvelopeSchemaV1,
+  approvalCatalog: trustedCatalogSnapshotPersistedEnvelopeSchema,
   approvalCatalogHash: sha256Schema,
   frozenAt: z.iso.datetime({ offset: true }),
 }).superRefine((plan, context) => {

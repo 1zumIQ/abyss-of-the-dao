@@ -10,6 +10,7 @@ import {
 import {
   assertPublishedCardManifestModulesCurrent,
   buildReviewedCardManifestEnvelope,
+  buildReviewedCardManifestExactNameIndex,
 } from './generate-published-manifests';
 
 const EXPECTED_PUBLICATIONS = {
@@ -17,28 +18,28 @@ const EXPECTED_PUBLICATIONS = {
     catalogVersion: 'v49',
     componentCount: 5,
     entryCount: 279,
-    cardManifestHash: 'sha256:0e01701f252d284434af167a12b20cdf51a81e7e8c7885a0ea6fad455dce7de4',
+    cardManifestHash: 'sha256:8ea2ef6a3a6c8e71c94a7ccaad52e38c95d1f57c1c09dd7a878f5b96d4d72482',
     sourceContentHash: 'sha256:2f4cfd3c16aa111b7e83f86f1247b327105b5303e57b147155839808853489ff',
   },
   '5.0.0': {
     catalogVersion: 'v50',
     componentCount: 6,
     entryCount: 294,
-    cardManifestHash: 'sha256:c69bf73ebb6c58e37d9965cec53ae0ce26e8285b1051d39f471a48db86f82f64',
+    cardManifestHash: 'sha256:13d9673d3f35a84f9b5f1c34878fd84b34c5d122a50c34d41832e1b07c266121',
     sourceContentHash: 'sha256:414afc0f3e12d99e17833943147d2da32b0858b59a4dbf4fa9d4d59d267a65d7',
   },
   '5.1.0': {
     catalogVersion: 'v51',
     componentCount: 6,
     entryCount: 294,
-    cardManifestHash: 'sha256:c09dccb2936192775c757d25c848348a5a7e1ace39d5d0a6c0c4e5fd2bd13306',
+    cardManifestHash: 'sha256:3e9257f2474244df7f0adfc1b05fc73cf40fe1eaae88fbebf1fa2eae0fd55c77',
     sourceContentHash: 'sha256:9d84fb9d8fd8104710cc2cb7d0b4084846dd2f3bd3cbe9f2b196bcb2cb075065',
   },
   '5.2.0': {
     catalogVersion: 'v52',
     componentCount: 7,
     entryCount: 324,
-    cardManifestHash: 'sha256:553043727334329451d126aaa885154069b3cbd8564d0558808f0fc778d5db2b',
+    cardManifestHash: 'sha256:a315ace449915f652a4b96128bc45e63f32c5b8f7e7e8c75ad6b416c21f7c2f4',
     sourceContentHash: 'sha256:0122ff47543ad0ce9cfb9c098a269a286399a287811f9543266462edb04b7066',
   },
 } as const;
@@ -58,6 +59,17 @@ describe('published built-in CardManifests', () => {
     expect(isPublishedCardCoreVersion('5.3.0')).toBe(false);
   });
 
+  it('publishes one conflict-free exact formal name per reviewed core', () => {
+    const index = buildReviewedCardManifestExactNameIndex();
+
+    expect(index.entries).toEqual([
+      { coreVersion: '4.9.0', kind: 'formal', name: '《道渊》4.9版本' },
+      { coreVersion: '5.0.0', kind: 'formal', name: '《道渊》v5.0' },
+      { coreVersion: '5.1.0', kind: 'formal', name: '《道渊》v5.1' },
+      { coreVersion: '5.2.0', kind: 'formal', name: '《道渊》v5.2' },
+    ]);
+  });
+
   it.each(Object.entries(EXPECTED_PUBLICATIONS))(
     'loads immutable, full-coverage core %s with a locked manifest hash',
     async (coreVersion, expected) => {
@@ -70,6 +82,7 @@ describe('published built-in CardManifests', () => {
       expect(snapshot.cardManifestHash).toBe(expected.cardManifestHash);
       expect(snapshot.manifest.source).toMatchObject({
         catalogVersion: expected.catalogVersion,
+        aliases: [],
         contentHash: expected.sourceContentHash,
       });
       expect(snapshot.manifest.components).toHaveLength(expected.componentCount);

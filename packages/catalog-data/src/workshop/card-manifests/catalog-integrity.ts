@@ -2,10 +2,10 @@ import { z } from 'zod';
 
 import {
   DAOYUAN_CORE_COMPONENT_ID,
-  cardManifestDataSchemaV1,
+  cardManifestDataSchemaV2,
   externalResolverNodeIdSchema,
   resolverRelationMapSchemaV1,
-  type CardManifestDataV1,
+  type CardManifestDataV2,
 } from './contracts';
 import {
   createKnownDependencyGraph,
@@ -74,6 +74,33 @@ export class CardManifestCatalogIntegrityError extends Error {
   }
 }
 
+export class CardManifestNameConflictError extends Error {
+  readonly code = 'CARD_MANIFEST_NAME_CONFLICT' as const;
+
+  constructor(
+    readonly recognizedName: string,
+    readonly firstCoreVersion: string,
+    readonly secondCoreVersion: string,
+  ) {
+    super(
+      `CardManifest name ${JSON.stringify(recognizedName)} is registered by both `
+      + `${firstCoreVersion} and ${secondCoreVersion}`,
+    );
+    this.name = 'CardManifestNameConflictError';
+  }
+}
+
+export type CardManifestExactNameMatch = Readonly<{
+  coreVersion: string;
+  kind: 'formal' | 'alias';
+  name: string;
+}>;
+
+export type CardManifestExactNameIndex = Readonly<{
+  entries: readonly CardManifestExactNameMatch[];
+  find(name: unknown): CardManifestExactNameMatch | undefined;
+}>;
+
 export type CardManifestExternalNodeV1 = z.infer<
   typeof cardManifestExternalNodeSchemaV1
 >;
@@ -82,8 +109,14 @@ type CatalogNode = DependencyGraphNode & Readonly<{
   conflicts: Readonly<Record<string, string>>;
 }>;
 
-function parseManifest(manifestInput: unknown): CardManifestDataV1 {
-  const parsed = cardManifestDataSchemaV1.safeParse(manifestInput);
+type CardManifestCatalogTargets = Readonly<{
+  manifest: CardManifestDataV2;
+  externalNodes: readonly CardManifestExternalNodeV1[];
+  nodes: readonly CatalogNode[];
+}>;
+
+function parseManifest(manifestInput: unknown): CardManifestDataV2 {
+  const parsed = cardManifestDataSchemaV2.safeParse(manifestInput);
   if (parsed.success) return parsed.data;
   throw new CardManifestCatalogIntegrityError(
     'CardManifest is structurally invalid',
@@ -105,18 +138,18 @@ function parseExternalNodes(
 }
 
 /**
- * Validates a complete, frozen resolver-node catalog for one CardManifest.
+ * Validates the structural and referential part of a CardManifest catalog.
  *
- * The manifest schema deliberately cannot prove package edges because package
- * releases live outside the manifest. Callers must provide the exact external
- * DLC/MOD release nodes used by the frozen catalog; an omitted inventory is an
- * empty inventory and therefore fails closed when the manifest has package
- * relations.
+ * This deliberately does not claim that an external package graph is acyclic
+ * or core-reachable. Callers that only know package identities (rather than an
+ * exact version selection) may use this boundary before deferring the graph
+ * proof to the resolver. Passing version-union package relations here would
+ * turn that incomplete inventory into a false graph.
  */
-export function validateCardManifestCatalogIntegrity(
+export function validateCardManifestCatalogTargetIntegrity(
   manifestInput: unknown,
   externalNodeInventoryInput: unknown = [],
-): CardManifestDataV1 {
+): CardManifestCatalogTargets {
   const manifest = parseManifest(manifestInput);
   const externalNodes = parseExternalNodes(externalNodeInventoryInput);
   const nodes: readonly CatalogNode[] = [
@@ -142,6 +175,27 @@ export function validateCardManifestCatalogIntegrity(
     }
   }
 
+  return Object.freeze({ manifest, externalNodes, nodes });
+}
+
+/**
+ * Validates a complete, frozen resolver-node catalog for one CardManifest.
+ *
+ * The manifest schema deliberately cannot prove package edges because package
+ * releases live outside the manifest. Callers must provide the exact external
+ * DLC/MOD release nodes used by the frozen catalog; an omitted inventory is an
+ * empty inventory and therefore fails closed when the manifest has package
+ * relations.
+ */
+export function validateCardManifestCatalogIntegrity(
+  manifestInput: unknown,
+  externalNodeInventoryInput: unknown = [],
+): CardManifestDataV2 {
+  const { manifest, nodes } = validateCardManifestCatalogTargetIntegrity(
+    manifestInput,
+    externalNodeInventoryInput,
+  );
+
   const dependencyGraph = createKnownDependencyGraph(nodes);
   const cycle = findDependencyCycle(dependencyGraph);
   if (cycle) {
@@ -164,4 +218,56 @@ export function validateCardManifestCatalogIntegrity(
   }
 
   return manifest;
+}
+
+/**
+ * Builds the exact, case-sensitive name admission index for a full manifest
+ * catalog. Names are never normalized, parsed for versions, or inferred from
+ * source contents at this boundary.
+ */
+export function createCardManifestExactNameIndex(
+  manifestInputs: readonly unknown[],
+): CardManifestExactNameIndex {
+  const matchesByName = new Map<string, CardManifestExactNameMatch>();
+  const coreVersions = new Set<string>();
+
+  for (const manifestInput of manifestInputs) {
+    const manifest = parseManifest(manifestInput);
+    if (coreVersions.has(manifest.coreVersion)) {
+      throw new CardManifestCatalogIntegrityError(
+        `Duplicate CardManifest core version: ${manifest.coreVersion}`,
+      );
+    }
+    coreVersions.add(manifest.coreVersion);
+
+    const recognizedNames = [
+      { kind: 'formal' as const, name: manifest.source.formalName },
+      ...manifest.source.aliases.map((name) => ({ kind: 'alias' as const, name })),
+    ];
+    for (const { kind, name } of recognizedNames) {
+      const existing = matchesByName.get(name);
+      if (existing) {
+        throw new CardManifestNameConflictError(
+          name,
+          existing.coreVersion,
+          manifest.coreVersion,
+        );
+      }
+      matchesByName.set(name, Object.freeze({
+        coreVersion: manifest.coreVersion,
+        kind,
+        name,
+      }));
+    }
+  }
+
+  const entries = Object.freeze([...matchesByName.values()].sort((left, right) => (
+    left.name < right.name ? -1 : left.name > right.name ? 1 : 0
+  )));
+  return Object.freeze({
+    entries,
+    find(name: unknown): CardManifestExactNameMatch | undefined {
+      return typeof name === 'string' ? matchesByName.get(name) : undefined;
+    },
+  });
 }

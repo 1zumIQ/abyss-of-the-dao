@@ -1,0 +1,45 @@
+import 'server-only';
+
+import type { RegistryPublicationRequestKind } from './persistence';
+
+export type RegistryMetadataPublicationRequestKind = Exclude<
+  RegistryPublicationRequestKind,
+  'release_published'
+>;
+
+export type RegistryMetadataQueueDrainResult =
+  | Readonly<{ status: 'empty' }>
+  | Readonly<{
+      status: 'blocked';
+      requestId: string;
+      kind: RegistryPublicationRequestKind;
+      reason: 'release_workflow' | 'active_writer';
+      leaseExpiresAt: string | null;
+    }>
+  | Readonly<{
+      status: 'succeeded';
+      requestId: string;
+      kind: RegistryMetadataPublicationRequestKind;
+      generation: string;
+      changed: boolean;
+      recovery: 'committed' | 'recovered';
+    }>
+  | Readonly<{
+      status: 'failed' | 'reconciliation_required';
+      requestId: string;
+      kind: RegistryMetadataPublicationRequestKind;
+      failure: Readonly<{
+        code: string;
+        phase: 'prepare' | 'compose' | 'publish_objects' | 'sign' | 'switch_pointer' | 'reconcile';
+        retryable: boolean;
+      }>;
+    }>;
+
+/**
+ * The owner-aligned consumer for public Registry metadata mutations. Release
+ * requests remain owned by their Workflow because its core and Registry
+ * ledgers must finalize in one transaction.
+ */
+export interface WorkshopRegistryMetadataQueueDrainer {
+  drainNextMetadataRequest(): Promise<RegistryMetadataQueueDrainResult>;
+}

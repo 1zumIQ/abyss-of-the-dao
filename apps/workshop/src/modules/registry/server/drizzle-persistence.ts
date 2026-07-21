@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 import {
   workshopPackageReleaseAssets,
   workshopPackageReleaseAuthoringSnapshots,

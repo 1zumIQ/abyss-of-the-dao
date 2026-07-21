@@ -1,5 +1,7 @@
-import { workshopRegistryHttpHandlers } from '../../../../../_lib/runtime-handlers';
 import { createWorkshopRegistryHeadHandler } from '../../../../../_lib/head';
+import {
+  workshopMaterializedRegistryArtifactHttpHandler,
+} from '../../../../../_lib/materialized-artifact-runtime-handler';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -12,7 +14,7 @@ export function GET(
   request: Request,
   context: WorkshopRegistryArtifactRouteContext,
 ): Promise<Response> {
-  return workshopRegistryHttpHandlers.getArtifact(request, context.params);
+  return workshopMaterializedRegistryArtifactHttpHandler(request, context.params);
 }
 
 export const HEAD = createWorkshopRegistryHeadHandler(GET);

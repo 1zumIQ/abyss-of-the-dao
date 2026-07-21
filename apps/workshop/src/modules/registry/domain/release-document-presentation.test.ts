@@ -1,0 +1,658 @@
+import { describe, expect, it } from 'vitest';
+
+import { releaseDocumentWireSchemaV1 } from './release-document';
+import {
+  consumerReleaseAssetPageCodec,
+  consumerReleaseContentCodec,
+  consumerReleaseEntryDetailPageCodec,
+  consumerReleaseEntryPageCodec,
+  consumerReleaseReadmePageCodec,
+  consumerReleaseStyleDetailPageCodec,
+  consumerReleaseStylePageCodec,
+  projectConsumerReleaseAssetPage,
+  projectConsumerReleaseContent,
+  projectConsumerReleaseEntryDetailPage,
+  projectConsumerReleaseEntryPage,
+  projectConsumerReleaseReadmePage,
+  projectConsumerReleaseStyleDetailPage,
+  projectConsumerReleaseStylePage,
+} from './release-document-presentation';
+import { registryAvailablePackageSchemaV1 } from './snapshot-index';
+
+const packageId = 'dlc:daoyuan.presentation';
+const packageRecordId = '018f0000-0000-7000-8000-000000000001';
+const version = '1.0.0';
+const contentBaseUrl = 'https://workshop-content.example/';
+const artifactSha256 = 'a'.repeat(64);
+
+const entryId = (ordinal: number) => (
+  `entry_018f0000-0000-7000-8000-${String(ordinal).padStart(12, '0')}`
+);
+const assetId = (ordinal: number) => (
+  `asset_018f0000-0000-7000-8000-${String(ordinal).padStart(12, '0')}`
+);
+const assetSha = (ordinal: number) => ordinal.toString(16).padStart(64, '0');
+
+function fixture(availability: 'available' | 'yanked' = 'available') {
+  const entryIds = Array.from({ length: 81 }, (_, index) => entryId(index + 10));
+  const assets = Object.fromEntries(Array.from({ length: 51 }, (_, index) => {
+    const ordinal = index + 10;
+    const sha256 = assetSha(ordinal);
+    return [assetId(ordinal), {
+      label: `Asset ${ordinal}`,
+      path: `assets/image-${ordinal}.webp`,
+      pathname:
+        `packages/${packageRecordId}/releases/${version}/assets/${sha256}.webp`,
+      normalizerVersion: 'sharp-static-webp-v1',
+      blobId: `sha256:${sha256}`,
+      sha256,
+      byteLength: 128,
+      mediaType: 'image/webp',
+      width: 64,
+      height: 96,
+    }];
+  }));
+  const dependencies = Object.fromEntries([
+    ['daoyuan.core', '>=5.2.0 <6.0.0'],
+    ...Array.from({ length: 50 }, (_, index) => [
+      `dlc:daoyuan.dependency_${String(index).padStart(2, '0')}`,
+      '^1.0.0',
+    ]),
+  ]);
+  const document = releaseDocumentWireSchemaV1.parse({
+    schemaVersion: 1,
+    package: {
+      type: 'dlc',
+      id: packageId,
+      name: 'daoyuan.presentation',
+      version,
+      displayName: 'Presentation release',
+    },
+    summary: 'Bounded consumer presentation',
+    artifact: {
+      sha256: artifactSha256,
+      byteLength: 2_048,
+      mediaType: 'application/vnd.daoyuan.dymod+zip',
+    },
+    dependencies,
+    conflicts: {},
+    entries: Object.fromEntries(entryIds.map((currentEntryId) => [
+      currentEntryId,
+      {
+        type: 'regex',
+        defaultEnabled: true,
+        content: {
+          id: '00000000-0000-4000-8000-000000000001',
+          scriptName: 'Presentation release',
+          disabled: false,
+          runOnEdit: false,
+          findRegex: 'presentation',
+          trimStrings: [],
+          replaceString: 'bounded',
+          placement: [1],
+          substituteRegex: 0,
+          minDepth: null,
+          maxDepth: null,
+          markdownOnly: false,
+          promptOnly: false,
+        },
+      },
+    ])),
+    ordering: {
+      worldbookOrder: [],
+      regexOrder: entryIds,
+      styleOrder: [],
+    },
+    readme: ['Complete introduction', '界'.repeat(70_000), 'Private tail'].join('\n\n'),
+    styles: {},
+    assets,
+  });
+  const commonRelease = {
+    version,
+    availability,
+    displayName: document.package.displayName,
+    summary: document.summary,
+    publishedAt: '2026-07-20T00:00:00.000000Z',
+    counts: {
+      dependencies: Object.keys(document.dependencies).length,
+      conflicts: 0,
+      worldbookEntries: 0,
+      characterEntries: 0,
+      regexEntries: entryIds.length,
+      styles: 0,
+      assets: Object.keys(assets).length,
+    },
+    dependencies,
+    conflicts: {},
+    artifact: document.artifact,
+    releaseDocument: {
+      pathname: `packages/${packageRecordId}/releases/${version}/release-document.json`,
+      sha256: 'b'.repeat(64),
+      byteLength: 1_024,
+      mediaType: 'application/json',
+    },
+  } as const;
+  const release = availability === 'available'
+    ? {
+        ...commonRelease,
+        artifact: {
+          ...commonRelease.artifact,
+          pathname: `packages/${packageRecordId}/releases/${version}/artifact.dymod`,
+        },
+      }
+    : commonRelease;
+  const workshopPackage = registryAvailablePackageSchemaV1.parse({
+    packageId,
+    type: 'dlc',
+    availability: 'available',
+    publisher: null,
+    releases: [release],
+  });
+  return { document, workshopPackage };
+}
+
+function collectKeys(input: unknown, keys = new Set<string>()): Set<string> {
+  if (Array.isArray(input)) {
+    input.forEach((value) => collectKeys(value, keys));
+    return keys;
+  }
+  if (typeof input !== 'object' || input === null) return keys;
+  Object.entries(input).forEach(([key, value]) => {
+    keys.add(key);
+    collectKeys(value, keys);
+  });
+  return keys;
+}
+
+function worldbookContent(id: number, content: string) {
+  return {
+    id,
+    keys: ['道源', 'Tavern'],
+    secondary_keys: ['secondary scope'],
+    comment: `Worldbook ${id}`,
+    content,
+    constant: false,
+    selective: true,
+    insertion_order: 100,
+    enabled: true,
+    position: 'before_char' as const,
+    use_regex: true as const,
+    extensions: {
+      position: 0,
+      exclude_recursion: false,
+      display_index: 0,
+      probability: 100,
+      useProbability: true,
+      depth: 4,
+      selectiveLogic: 0,
+      outlet_name: '',
+      group: '',
+      group_override: false,
+      group_weight: 100,
+      prevent_recursion: false,
+      delay_until_recursion: false,
+      scan_depth: null,
+      match_whole_words: null,
+      use_group_scoring: false,
+      case_sensitive: null,
+      automation_id: '',
+      role: 0,
+      vectorized: false,
+      sticky: null,
+      cooldown: null,
+      delay: null,
+      match_persona_description: false,
+      match_character_description: true,
+      match_character_personality: false,
+      match_character_depth_prompt: true,
+      match_scenario: false,
+      match_creator_notes: false,
+      triggers: ['normal' as const, 'continue' as const],
+      ignore_budget: false,
+    },
+  };
+}
+
+describe('consumer ReleaseDocument presentation', () => {
+  it('cross-checks one exact release and returns only bounded presentation fields', () => {
+    const current = fixture();
+    const projection = projectConsumerReleaseContent(
+      contentBaseUrl,
+      current.workshopPackage,
+      version,
+      current.document,
+    );
+
+    expect(projection.readme).toMatchObject({
+      preview: 'Complete introduction',
+      truncated: true,
+    });
+    expect(projection.entries).toMatchObject({ totalCount: 81, truncated: true });
+    expect(projection.entries.items).toHaveLength(80);
+    expect(projection.assets).toMatchObject({ totalCount: 51, truncated: true });
+    expect(projection.assets.items).toHaveLength(50);
+    expect(projection.styles).toEqual({
+      items: [],
+      totalCount: 0,
+      truncated: false,
+    });
+    expect(projection.relations).toMatchObject({ totalCount: 51, truncated: true });
+    expect(
+      projection.relations.dependencies.length + projection.relations.conflicts.length,
+    ).toBe(50);
+
+    const keys = collectKeys(consumerReleaseContentCodec.encode(projection));
+    expect(keys).not.toContain('releaseDocument');
+    expect(keys).not.toContain('pathname');
+    expect(keys).not.toContain('url');
+    expect(keys).not.toContain('rawUrl');
+    expect(keys).not.toContain('completeArtifactUrl');
+    expect(keys).not.toContain('signingKeyId');
+    expect(keys).not.toContain('provider');
+  });
+
+  it('keeps yanked content readable without creating any install field', () => {
+    const current = fixture('yanked');
+    const projection = projectConsumerReleaseContent(
+      contentBaseUrl,
+      current.workshopPackage,
+      version,
+      current.document,
+    );
+
+    expect(projection.availability).toBe('yanked');
+    expect(collectKeys(projection)).not.toContain('downloadUrl');
+  });
+
+  it('pages every inventory item and only one selected entry body at a time', () => {
+    const current = fixture();
+    const secondEntryPage = projectConsumerReleaseEntryPage(
+      packageId,
+      version,
+      current.document,
+      80,
+    );
+    expect(secondEntryPage).toMatchObject({
+      offset: 80,
+      totalCount: 81,
+      nextOffset: null,
+    });
+    expect(secondEntryPage.items).toEqual([
+      expect.objectContaining({ entryId: entryId(90), ordinal: 80 }),
+    ]);
+    expect(consumerReleaseEntryPageCodec.decode(
+      consumerReleaseEntryPageCodec.encode(secondEntryPage),
+    ).data).toEqual(secondEntryPage);
+
+    const secondAssetPage = projectConsumerReleaseAssetPage(
+      contentBaseUrl,
+      packageId,
+      version,
+      current.document,
+      50,
+    );
+    expect(secondAssetPage).toMatchObject({
+      offset: 50,
+      totalCount: 51,
+      nextOffset: null,
+    });
+    expect(secondAssetPage.items).toHaveLength(1);
+    expect(collectKeys(secondAssetPage)).not.toContain('url');
+    expect(collectKeys(secondAssetPage)).not.toContain('pathname');
+    expect(consumerReleaseAssetPageCodec.decode(
+      consumerReleaseAssetPageCodec.encode(secondAssetPage),
+    ).data).toEqual(secondAssetPage);
+
+    const detailDocument = releaseDocumentWireSchemaV1.parse({
+      ...current.document,
+      entries: {
+        ...current.document.entries,
+        [entryId(10)]: {
+          ...current.document.entries[entryId(10)],
+          content: {
+            ...current.document.entries[entryId(10)]!.content,
+            replaceString: '界'.repeat(30_000),
+          },
+        },
+      },
+    });
+    const detail = projectConsumerReleaseEntryDetailPage(
+      packageId,
+      version,
+      detailDocument,
+      entryId(10),
+      0,
+    );
+    expect(detail.entryId).toBe(entryId(10));
+    expect(detail.page.nextOffset).not.toBeNull();
+    expect(new TextEncoder().encode(detail.page.source).byteLength)
+      .toBeLessThanOrEqual(64 * 1024);
+    expect(consumerReleaseEntryDetailPageCodec.decode(
+      consumerReleaseEntryDetailPageCodec.encode(detail),
+    ).data).toEqual(detail);
+  });
+
+  it('pages the complete normalized CSS inventory and one selected source', () => {
+    const current = fixture();
+    const stylePaths = Array.from(
+      { length: 81 },
+      (_, index) => `assets/style-${String(index).padStart(3, '0')}.css`,
+    );
+    const selectedPath = stylePaths[80]!;
+    const selectedSource = [
+      ':root {',
+      `  --private-token: "${'界'.repeat(30_000)}";`,
+      '}',
+    ].join('\n');
+    const document = releaseDocumentWireSchemaV1.parse({
+      ...current.document,
+      ordering: {
+        ...current.document.ordering,
+        styleOrder: stylePaths,
+      },
+      styles: Object.fromEntries(stylePaths.map((path) => [
+        path,
+        path === selectedPath ? selectedSource : `/* ${path} */`,
+      ])),
+    });
+
+    const secondPage = projectConsumerReleaseStylePage(
+      packageId,
+      version,
+      document,
+      80,
+    );
+    expect(secondPage).toMatchObject({
+      offset: 80,
+      totalCount: 81,
+      nextOffset: null,
+      items: [{ path: selectedPath, ordinal: 80 }],
+    });
+    expect(consumerReleaseStylePageCodec.decode(
+      consumerReleaseStylePageCodec.encode(secondPage),
+    ).data).toEqual(secondPage);
+    expect(() => consumerReleaseStylePageCodec.decode({
+      schemaVersion: 1,
+      data: {
+        ...secondPage,
+        items: secondPage.items.map((item) => ({ ...item, ordinal: 79 })),
+      },
+    })).toThrow();
+
+    let offset = 0;
+    let reconstructed = '';
+    let pageCount = 0;
+    for (;;) {
+      const detail = projectConsumerReleaseStyleDetailPage(
+        packageId,
+        version,
+        document,
+        selectedPath,
+        offset,
+      );
+      expect(detail.page.offset).toBe(offset);
+      expect(new TextEncoder().encode(detail.page.source).byteLength)
+        .toBeLessThanOrEqual(64 * 1024);
+      expect(consumerReleaseStyleDetailPageCodec.decode(
+        consumerReleaseStyleDetailPageCodec.encode(detail),
+      ).data).toEqual(detail);
+      reconstructed += detail.page.source;
+      pageCount += 1;
+      if (detail.page.nextOffset === null) break;
+      expect(detail.page.nextOffset).toBe(offset + detail.page.source.length);
+      offset = detail.page.nextOffset;
+    }
+
+    expect(pageCount).toBeGreaterThan(1);
+    expect(reconstructed).toBe(selectedSource);
+  });
+
+  it('pages complete pretty JSON for every normalized entry kind', () => {
+    const current = fixture();
+    const worldbookEntryId = entryId(1);
+    const characterEntryId = entryId(2);
+    const regexEntryId = entryId(3);
+    const document = releaseDocumentWireSchemaV1.parse({
+      ...current.document,
+      entries: {
+        [worldbookEntryId]: {
+          type: 'worldbook',
+          defaultEnabled: true,
+          content: worldbookContent(11, '界'.repeat(30_000)),
+        },
+        [characterEntryId]: {
+          type: 'character',
+          defaultEnabled: true,
+          content: {
+            displayName: '完整角色',
+            worldbook: worldbookContent(12, 'Character injection body'),
+            portraitVariants: [],
+          },
+        },
+        [regexEntryId]: {
+          type: 'regex',
+          defaultEnabled: true,
+          content: {
+            id: '00000000-0000-4000-8000-000000000001',
+            scriptName: 'Complete regex settings',
+            disabled: false,
+            runOnEdit: true,
+            findRegex: '/scope/gi',
+            trimStrings: ['trim me'],
+            replaceString: 'Regex injection body',
+            placement: [1, 2, 5],
+            substituteRegex: 2,
+            minDepth: -1,
+            maxDepth: 9,
+            markdownOnly: true,
+            promptOnly: false,
+          },
+        },
+      },
+      ordering: {
+        ...current.document.ordering,
+        worldbookOrder: [worldbookEntryId, characterEntryId],
+        regexOrder: [regexEntryId],
+      },
+    });
+
+    const decoded = new Map<string, unknown>();
+    const pageCounts = new Map<string, number>();
+    for (const selectedEntryId of [
+      worldbookEntryId,
+      characterEntryId,
+      regexEntryId,
+    ]) {
+      let offset = 0;
+      let source = '';
+      let pages = 0;
+      for (;;) {
+        const detail = projectConsumerReleaseEntryDetailPage(
+          packageId,
+          version,
+          document,
+          selectedEntryId,
+          offset,
+        );
+        expect(detail.page.offset).toBe(offset);
+        expect(new TextEncoder().encode(detail.page.source).byteLength)
+          .toBeLessThanOrEqual(64 * 1024);
+        source += detail.page.source;
+        pages += 1;
+        if (detail.page.nextOffset === null) break;
+        expect(detail.page.nextOffset).toBe(offset + detail.page.source.length);
+        offset = detail.page.nextOffset;
+      }
+      expect(source).toMatch(/^\{\n {2}"/u);
+      expect(JSON.parse(source)).toEqual(document.entries[selectedEntryId]?.content);
+      decoded.set(selectedEntryId, JSON.parse(source));
+      pageCounts.set(selectedEntryId, pages);
+    }
+
+    expect(pageCounts.get(worldbookEntryId)).toBeGreaterThan(1);
+    expect(decoded.get(worldbookEntryId)).toEqual(expect.objectContaining({
+      secondary_keys: ['secondary scope'],
+      insertion_order: 100,
+      position: 'before_char',
+      extensions: expect.objectContaining({
+        depth: 4,
+        match_character_description: true,
+        match_character_depth_prompt: true,
+        triggers: ['normal', 'continue'],
+      }),
+    }));
+    expect(decoded.get(characterEntryId)).toEqual(expect.objectContaining({
+      displayName: '完整角色',
+      worldbook: expect.objectContaining({
+        content: 'Character injection body',
+        extensions: expect.any(Object),
+      }),
+      portraitVariants: [],
+    }));
+    expect(decoded.get(regexEntryId)).toEqual(expect.objectContaining({
+      findRegex: '/scope/gi',
+      replaceString: 'Regex injection body',
+      placement: [1, 2, 5],
+      substituteRegex: 2,
+      minDepth: -1,
+      maxDepth: 9,
+      markdownOnly: true,
+      promptOnly: false,
+    }));
+  });
+
+  it('provides bounded raw README continuation pages without a server URL', () => {
+    const current = fixture();
+    const overview = projectConsumerReleaseContent(
+      contentBaseUrl,
+      current.workshopPackage,
+      version,
+      current.document,
+    );
+    const page = projectConsumerReleaseReadmePage(
+      packageId,
+      version,
+      current.document,
+      overview.readme.preview?.length ?? 0,
+    );
+    expect(page.page).toEqual(expect.objectContaining({
+      offset: overview.readme.preview?.length,
+      nextOffset: expect.any(Number),
+    }));
+    expect(collectKeys(page)).not.toContain('rawUrl');
+    expect(consumerReleaseReadmePageCodec.decode(
+      consumerReleaseReadmePageCodec.encode(page),
+    ).data).toEqual(page);
+  });
+
+  it('keeps text cursors on Unicode scalar boundaries', () => {
+    const current = fixture();
+    const source = `${'a'.repeat(65_535)}🧭tail`;
+    const document = releaseDocumentWireSchemaV1.parse({
+      ...current.document,
+      readme: source,
+    });
+
+    const first = projectConsumerReleaseReadmePage(
+      packageId,
+      version,
+      document,
+      0,
+    );
+    expect(first.page?.nextOffset).toBe(65_535);
+    expect(first.page?.source).toBe('a'.repeat(65_535));
+    const second = projectConsumerReleaseReadmePage(
+      packageId,
+      version,
+      document,
+      first.page?.nextOffset ?? 0,
+    );
+    expect(`${first.page?.source}${second.page?.source}`).toBe(source);
+    expect(second.page?.nextOffset).toBeNull();
+
+    expect(() => projectConsumerReleaseReadmePage(
+      packageId,
+      version,
+      document,
+      65_536,
+    )).toThrow();
+  });
+
+  it('fails closed on duplicated Index fact drift and unknown future views', () => {
+    const current = fixture();
+    const drifted = registryAvailablePackageSchemaV1.parse({
+      ...current.workshopPackage,
+      releases: [{
+        ...current.workshopPackage.releases[0],
+        dependencies: {
+          ...current.workshopPackage.releases[0].dependencies,
+          'daoyuan.core': '^9.0.0',
+        },
+      }],
+    });
+
+    expect(() => projectConsumerReleaseContent(
+      contentBaseUrl,
+      drifted,
+      version,
+      current.document,
+    )).toThrow();
+
+    const projection = projectConsumerReleaseContent(
+      contentBaseUrl,
+      current.workshopPackage,
+      version,
+      current.document,
+    );
+    const encoded = consumerReleaseContentCodec.encode(projection);
+    expect(consumerReleaseContentCodec.decode(encoded).data).toEqual(projection);
+    const sameVersionBeforeStyles = Object.fromEntries(
+      Object.entries(projection).filter(([key]) => key !== 'styles'),
+    );
+    expect(consumerReleaseContentCodec.decode({
+      schemaVersion: 1,
+      data: sameVersionBeforeStyles,
+    }).data.styles).toEqual({
+      items: [],
+      totalCount: 0,
+      truncated: false,
+    });
+    expect(() => consumerReleaseContentCodec.decode({
+      schemaVersion: 1,
+      data: {
+        ...projection,
+        styles: {
+          items: [{
+            path: 'assets/tampered.css',
+            ordinal: 1,
+            byteLength: 0,
+          }],
+          totalCount: 1,
+          truncated: false,
+        },
+      },
+    })).toThrow();
+    expect(consumerReleaseContentCodec.decode({
+      schemaVersion: 1,
+      data: { ...projection, optionalFutureField: 'ignored' },
+    }).data).toEqual(projection);
+    expect(() => consumerReleaseContentCodec.decode({
+      schemaVersion: 2,
+      data: projection,
+    })).toThrow();
+
+    const excessiveAstPreview = 'block\n\n'.repeat(3_000);
+    expect(() => consumerReleaseContentCodec.decode({
+      schemaVersion: 1,
+      data: {
+        ...projection,
+        readme: {
+          ...projection.readme,
+          preview: excessiveAstPreview,
+          totalByteLength: new TextEncoder().encode(excessiveAstPreview).byteLength,
+          truncated: false,
+        },
+      },
+    })).toThrow();
+  });
+});

@@ -4,6 +4,10 @@ export {
   createDrizzleWorkshopPackageGovernancePersistence,
 } from './drizzle-governance-persistence';
 export { createDrizzleWorkshopModerationPersistence } from './drizzle-persistence';
+export {
+  createDrizzleWorkshopPackageReleaseModerationPersistence,
+  createDrizzleWorkshopPackageReleaseReadPersistence,
+} from './drizzle-release-persistence';
 export type {
   WorkshopPackageGovernancePersistence,
 } from './governance-persistence';
@@ -27,6 +31,34 @@ export type {
   WorkshopRestorePackageRecord,
   WorkshopSoftDeletePackageRecord,
 } from './persistence';
+export type {
+  WorkshopPackageReleaseModerationPersistence,
+  WorkshopPackageReleaseModerationPersistenceFailureCode,
+  WorkshopPackageReleaseModerationPersistenceResult,
+  WorkshopPackageReleaseReadPersistence,
+  WorkshopRestorePackageReleaseRecord,
+  WorkshopYankPackageReleaseRecord,
+} from './release-persistence';
+export {
+  createWorkshopPackageReleaseModerationRequestService,
+  createWorkshopPackageReleaseReadRequestService,
+  type WorkshopPackageReleaseModerationRequestService,
+  type WorkshopPackageReleaseReadRequestService,
+  type WorkshopPackageReleaseSessionVerifier,
+} from './release-request-service';
+export {
+  createWorkshopPackageReleaseModerationRuntime,
+  createWorkshopPackageReleaseReadRuntime,
+  getWorkshopPackageReleaseModerationRequestService,
+  getWorkshopPackageReleaseReadRequestService,
+} from './release-runtime';
+export {
+  createWorkshopPackageReleaseModerationService,
+  createWorkshopPackageReleaseReadService,
+  type WorkshopPackageReleaseModerationClock,
+  type WorkshopPackageReleaseModerationService,
+  type WorkshopPackageReleaseReadService,
+} from './release-service';
 export {
   createWorkshopModerationRequestService,
   type WorkshopModerationRequestService,

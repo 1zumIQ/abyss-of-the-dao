@@ -18,6 +18,7 @@ import type {
   BuildDymodArchiveInput,
   BuildDymodArchiveOptions,
 } from './archive-builder';
+import type { DymodArchiveVerificationContextV2 } from './archive-closure';
 import {
   createEd25519DymodManifestSigner,
   createEd25519DymodManifestVerifier,
@@ -132,7 +133,10 @@ export function createDymodTestBuild(
   options: Readonly<{ assetCount?: number }> = {},
 ): Readonly<{
   input: BuildDymodArchiveInput;
-  options: BuildDymodArchiveOptions;
+  options: Readonly<
+    Omit<BuildDymodArchiveOptions, 'verificationContext'>
+    & { verificationContext: DymodArchiveVerificationContextV2 }
+  >;
   packageIdentity: PackageIdentityV1;
 }> {
   const assetCount = options.assetCount ?? 0;
@@ -197,7 +201,7 @@ export function createDymodTestBuild(
       signatureVerifier: signing.verifier,
       expectedSigningKeyId: dymodTestSigningKeyId,
       verificationContext: {
-        schemaVersion: 1,
+        schemaVersion: 2,
         expectedPackage: packageIdentity,
         packageRecordId: dymodTestPackageRecordId,
         publicBlobOrigin: dymodTestAssetOrigin,

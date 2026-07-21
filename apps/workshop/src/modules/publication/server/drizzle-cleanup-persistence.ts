@@ -17,11 +17,11 @@ import {
 
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
-  blobCleanupItemDataSchemaV1,
+  blobCleanupItemDataSchemaV2,
   publicationFailureCodec,
   publicationFailureDataSchemaV1,
   publicStoreIdentityForEnvironment,
-  type BlobCleanupItemDataV1,
+  type BlobCleanupItemDataV2,
   type PublicationFailureV1,
 } from '@/modules/publication/domain';
 import {
@@ -110,7 +110,7 @@ function destination(row: CleanupItemRow) {
   };
 }
 
-function mapItem(row: CleanupItemRow): BlobCleanupItemDataV1 {
+function mapItem(row: CleanupItemRow): BlobCleanupItemDataV2 {
   const object = row.kind === 'asset'
     ? {
         kind: 'asset' as const,
@@ -123,11 +123,18 @@ function mapItem(row: CleanupItemRow): BlobCleanupItemDataV1 {
         height: row.height,
         byteLength: row.byteLength,
       }
-    : {
+    : row.kind === 'artifact'
+      ? {
         kind: 'artifact' as const,
         sha256: row.sha256,
         byteLength: row.byteLength,
-      };
+      }
+      : {
+          kind: 'registry_release_document' as const,
+          sha256: row.sha256!,
+          byteLength: row.byteLength!,
+          mediaType: 'application/json' as const,
+        };
   const common = {
     cleanupItemId: row.cleanupItemId,
     cleanupBatchId: row.cleanupBatchId,
@@ -152,7 +159,7 @@ function mapItem(row: CleanupItemRow): BlobCleanupItemDataV1 {
     updatedAt: iso(row.updatedAt),
   };
   const failure = decodeFailureEnvelope(row.failureEnvelope, row.failureHash);
-  return blobCleanupItemDataSchemaV1.parse({
+  return blobCleanupItemDataSchemaV2.parse({
     ...common,
     status: row.status,
     nextAttemptAt: row.nextAttemptAt === null ? null : iso(row.nextAttemptAt),
@@ -379,7 +386,7 @@ WorkshopPublicationCleanupRuntimePersistence<WorkshopDatabaseTransaction> {
           continue;
         }
 
-        const claimedItems: BlobCleanupItemDataV1[] = [];
+        const claimedItems: BlobCleanupItemDataV2[] = [];
         for (const row of itemRows) {
           if (!dueItem(row, claimedAt)) continue;
           const claimedItem = destination(row) === null

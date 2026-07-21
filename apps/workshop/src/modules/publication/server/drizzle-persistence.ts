@@ -11,8 +11,10 @@ import {
   eq,
   inArray,
   isNull,
+  or,
   sql,
 } from 'drizzle-orm';
+import semver from 'semver';
 import { z } from 'zod';
 
 import {
@@ -21,6 +23,7 @@ import {
 } from '@/modules/assets/domain';
 import {
   cardComponentIdSchemaV1,
+  compareBinaryText,
   trustedCatalogSnapshotCodec,
 } from '@/modules/resolution/domain';
 import {
@@ -54,6 +57,7 @@ import {
   workshopPackages,
   workshopPackageVersionWorkflows,
   workshopPrivateImageObjects,
+  workshopPublisherProfiles,
   workshopPublicationAttempts,
   workshopPublicationBuilds,
   workshopReleasePublicationObjects,
@@ -65,6 +69,8 @@ import type { ServerOwnedBlobPathname } from '@/platform/blob';
 
 import type {
   ClaimPublicationAttemptResult,
+  CompletePublicationFinalizationRecord,
+  CompletePublicationFinalizationResult,
   FinalizePublicationRecord,
   FinalizePublicationResult,
   FreezePublicationBuildRecord,
@@ -75,6 +81,7 @@ import type {
   PublicationFence,
   PublicationFinalizationRead,
   PublicationFinalizationLock,
+  PublicationCurrentEligibilityLock,
   PublicationObjectPlanResult,
   PublicationObjectVerificationRecord,
   PublicationObjectWriteRecord,
@@ -83,6 +90,8 @@ import type {
   PublicationResolvedAssetSource,
   PublicationStatusRead,
   PublicationVerifiedAsset,
+  MaterializeReleaseRecord,
+  MaterializeReleaseResult,
   RecordPublicationFailureRecord,
   RegisterManualPublicationRetryRecord,
   RegisterManualPublicationRetryResult,
@@ -1514,10 +1523,310 @@ async function freezeBuild(
   }
 }
 
+type LockedPublicationPackageFacts = Readonly<{
+  sourcePackage: Readonly<{
+    packageRecordId: string;
+    packageId: string;
+    type: 'dlc' | 'mod';
+    ownerProfileId: string | null;
+    publisherId: string | null;
+    deletedAt: Date | null;
+  }>;
+  relationPackageRecords: Readonly<Record<string, string>>;
+}>;
+
+function publicationRelationTargetIds(
+  build: VerifiedPublicationEnvelope<PublicationBuildDataV1>,
+): readonly string[] {
+  const manifest = build.data.signedManifest.manifest.payload;
+  return [...new Set([
+    ...Object.keys(manifest.dependencies),
+    ...Object.keys(manifest.conflicts),
+  ].filter((targetId) => !cardComponentIdSchemaV1.safeParse(targetId).success))]
+    .sort(compareBinaryText);
+}
+
+/**
+ * Locks the mutable authority rows in their global order. The unlocked source
+ * hint is used only to discover the MOD owner profile; every identity fact is
+ * checked again after the package rows themselves are locked.
+ */
+async function lockPublicationPackageFacts(
+  transaction: WorkshopDatabaseTransaction,
+  build: VerifiedPublicationEnvelope<PublicationBuildDataV1>,
+  enforceCurrentEligibility: boolean,
+): Promise<PublicationPersistenceResult<LockedPublicationPackageFacts>> {
+  const lineage = build.data.buildPlan.data.sourceLineage;
+  const manifestPackage = build.data.signedManifest.manifest.payload.package;
+  const [sourceHint] = await transaction.select({
+    packageRecordId: workshopPackages.packageRecordId,
+    type: workshopPackages.type,
+    ownerProfileId: workshopPackages.ownerProfileId,
+  }).from(workshopPackages).where(eq(
+    workshopPackages.packageRecordId,
+    lineage.packageRecordId,
+  ));
+  if (!sourceHint) return failure('data_integrity');
+
+  const ownerProfile = sourceHint.type === 'mod' && sourceHint.ownerProfileId !== null
+    ? (await transaction.select({
+        profileId: workshopPublisherProfiles.profileId,
+        publisherId: workshopPublisherProfiles.publisherId,
+        status: workshopPublisherProfiles.status,
+      }).from(workshopPublisherProfiles).where(eq(
+        workshopPublisherProfiles.profileId,
+        sourceHint.ownerProfileId,
+      )).for('update'))[0]
+    : null;
+  if (sourceHint.type === 'mod' && ownerProfile === undefined) {
+    return failure('data_integrity');
+  }
+
+  const relationTargetIds = publicationRelationTargetIds(build);
+  const packageCondition = relationTargetIds.length === 0
+    ? eq(workshopPackages.packageRecordId, lineage.packageRecordId)
+    : or(
+        eq(workshopPackages.packageRecordId, lineage.packageRecordId),
+        inArray(workshopPackages.packageId, relationTargetIds),
+      )!;
+  const lockedPackages = await transaction.select({
+    packageRecordId: workshopPackages.packageRecordId,
+    packageId: workshopPackages.packageId,
+    type: workshopPackages.type,
+    ownerProfileId: workshopPackages.ownerProfileId,
+    publisherId: workshopPackages.publisherId,
+    deletedAt: workshopPackages.deletedAt,
+  }).from(workshopPackages).where(packageCondition).orderBy(
+    asc(workshopPackages.packageRecordId),
+  ).for('update');
+  const sourcePackage = lockedPackages.find(({ packageRecordId }) => (
+    packageRecordId === lineage.packageRecordId
+  ));
+  if (
+    sourcePackage?.packageId !== lineage.packageId
+    || sourcePackage.type !== manifestPackage.type
+    || sourcePackage.type !== sourceHint.type
+    || sourcePackage.ownerProfileId !== sourceHint.ownerProfileId
+  ) return failure('data_integrity');
+  if (sourcePackage.type === 'mod') {
+    if (
+      manifestPackage.type !== 'mod'
+      || ownerProfile === null
+      || ownerProfile === undefined
+      || sourcePackage.ownerProfileId !== ownerProfile.profileId
+      || sourcePackage.publisherId !== ownerProfile.publisherId
+      || manifestPackage.publisherId !== ownerProfile.publisherId
+    ) return failure('data_integrity');
+    if (enforceCurrentEligibility && ownerProfile.status !== 'active') {
+      return failure('state_conflict');
+    }
+  } else if (
+    sourcePackage.ownerProfileId !== null
+    || sourcePackage.publisherId !== null
+  ) {
+    return failure('data_integrity');
+  }
+
+  const relationPackageRecords = Object.freeze(Object.fromEntries(
+    lockedPackages.flatMap((row) => (
+      row.packageRecordId === lineage.packageRecordId || row.packageId === null
+        ? []
+        : [[row.packageId, row.packageRecordId] as const]
+    )),
+  ));
+  if (
+    Object.keys(relationPackageRecords).length !== relationTargetIds.length
+    || relationTargetIds.some((packageId) => relationPackageRecords[packageId] === undefined)
+  ) return failure('data_integrity');
+  if (enforceCurrentEligibility) {
+    if (sourcePackage.deletedAt !== null) return failure('state_conflict');
+    const dependencyTargetIds = Object.keys(
+      build.data.signedManifest.manifest.payload.dependencies,
+    ).filter((targetId) => !cardComponentIdSchemaV1.safeParse(targetId).success);
+    const packageById = new Map(lockedPackages.flatMap((row) => (
+      row.packageId === null ? [] : [[row.packageId, row] as const]
+    )));
+    if (dependencyTargetIds.some((targetId) => (
+      packageById.get(targetId)?.deletedAt !== null
+    ))) return failure('state_conflict');
+  }
+  return success(Object.freeze({
+    sourcePackage: Object.freeze({
+      ...sourcePackage,
+      packageId: lineage.packageId,
+    }),
+    relationPackageRecords,
+  }));
+}
+
+function exactExistingReleaseLineage(
+  row: Pick<
+    typeof workshopPackageReleases.$inferSelect,
+    | 'releaseId'
+    | 'releasePublicationId'
+    | 'approvalDecisionId'
+    | 'submissionId'
+    | 'packageRecordId'
+    | 'workItemId'
+    | 'snapshotId'
+    | 'snapshotHash'
+    | 'validationRunId'
+    | 'rulesetVersion'
+    | 'rulesetManifestHash'
+    | 'reportHash'
+    | 'contentHash'
+    | 'packageId'
+    | 'version'
+  >,
+  build: VerifiedPublicationEnvelope<PublicationBuildDataV1>,
+): boolean {
+  const lineage = build.data.buildPlan.data.sourceLineage;
+  return row.releaseId === build.data.buildPlan.data.plannedReleaseId
+    && row.releasePublicationId === lineage.releasePublicationId
+    && row.approvalDecisionId === lineage.approvalDecisionId
+    && row.submissionId === lineage.submissionId
+    && row.packageRecordId === lineage.packageRecordId
+    && row.workItemId === lineage.workItemId
+    && row.snapshotId === lineage.snapshotId
+    && row.snapshotHash === lineage.snapshotHash
+    && row.validationRunId === lineage.validationRunId
+    && row.rulesetVersion === lineage.rulesetVersion
+    && row.rulesetManifestHash === lineage.rulesetManifestHash
+    && row.reportHash === lineage.reportHash
+    && row.contentHash === lineage.contentHash
+    && row.packageId === lineage.packageId
+    && row.version === lineage.version;
+}
+
+async function lockCurrentEligibility(
+  transaction: WorkshopDatabaseTransaction,
+  fence: PublicationFence,
+  read: PublicationFinalizationRead,
+): Promise<PublicationPersistenceResult<PublicationCurrentEligibilityLock>> {
+  const packageFacts = await lockPublicationPackageFacts(
+    transaction,
+    read.build,
+    true,
+  );
+  if (!packageFacts.ok) return packageFacts;
+  if (!canonicalEqual(
+    packageFacts.value.relationPackageRecords,
+    read.relationPackageRecords,
+  )) return failure('data_integrity');
+
+  const plan = read.build.data.buildPlan.data;
+  const lineage = plan.sourceLineage;
+  if (lineage.releasePublicationId !== fence.releasePublicationId) {
+    return failure('data_integrity');
+  }
+  const packageDependencies = Object.entries(
+    read.build.data.signedManifest.manifest.payload.dependencies,
+  ).flatMap(([targetId, versionRange]) => {
+    if (cardComponentIdSchemaV1.safeParse(targetId).success) return [];
+    const packageRecordId = read.relationPackageRecords[targetId];
+    return packageRecordId === undefined
+      ? []
+      : [{ targetId, packageRecordId, versionRange }];
+  });
+  if (packageDependencies.length !== Object.keys(
+    read.build.data.signedManifest.manifest.payload.dependencies,
+  ).filter((targetId) => !cardComponentIdSchemaV1.safeParse(targetId).success).length) {
+    return failure('data_integrity');
+  }
+
+  const dependencyPackageRecordIds = packageDependencies.map(({ packageRecordId }) => (
+    packageRecordId
+  ));
+  const collisionCondition = or(
+    eq(workshopPackageReleases.releasePublicationId, fence.releasePublicationId),
+    eq(workshopPackageReleases.releaseId, plan.plannedReleaseId),
+    and(
+      eq(workshopPackageReleases.packageRecordId, lineage.packageRecordId),
+      eq(workshopPackageReleases.version, lineage.version),
+    ),
+    and(
+      eq(workshopPackageReleases.packageId, lineage.packageId),
+      eq(workshopPackageReleases.version, lineage.version),
+    ),
+    dependencyPackageRecordIds.length === 0
+      ? undefined
+      : inArray(workshopPackageReleases.packageRecordId, dependencyPackageRecordIds),
+  )!;
+  const lockedReleases = await transaction.select({
+    releaseId: workshopPackageReleases.releaseId,
+    releasePublicationId: workshopPackageReleases.releasePublicationId,
+    approvalDecisionId: workshopPackageReleases.approvalDecisionId,
+    submissionId: workshopPackageReleases.submissionId,
+    packageRecordId: workshopPackageReleases.packageRecordId,
+    workItemId: workshopPackageReleases.workItemId,
+    snapshotId: workshopPackageReleases.snapshotId,
+    snapshotHash: workshopPackageReleases.snapshotHash,
+    validationRunId: workshopPackageReleases.validationRunId,
+    rulesetVersion: workshopPackageReleases.rulesetVersion,
+    rulesetManifestHash: workshopPackageReleases.rulesetManifestHash,
+    reportHash: workshopPackageReleases.reportHash,
+    contentHash: workshopPackageReleases.contentHash,
+    packageId: workshopPackageReleases.packageId,
+    version: workshopPackageReleases.version,
+    yankedAt: workshopPackageReleases.yankedAt,
+  }).from(workshopPackageReleases).where(collisionCondition).orderBy(
+    asc(workshopPackageReleases.packageRecordId),
+    asc(workshopPackageReleases.releaseId),
+  ).for('update');
+
+  const sourceCollisions = lockedReleases.filter((row) => (
+    row.releasePublicationId === fence.releasePublicationId
+    || row.releaseId === plan.plannedReleaseId
+    || (
+      row.packageRecordId === lineage.packageRecordId
+      && row.version === lineage.version
+    )
+    || (row.packageId === lineage.packageId && row.version === lineage.version)
+  ));
+  if (
+    sourceCollisions.length > 1
+    || (
+      sourceCollisions.length === 1
+      && !exactExistingReleaseLineage(sourceCollisions[0]!, read.build)
+    )
+  ) return failure('state_conflict');
+
+  for (const dependency of packageDependencies) {
+    const satisfiable = lockedReleases.some((release) => (
+      release.packageRecordId === dependency.packageRecordId
+      && release.packageId === dependency.targetId
+      && release.yankedAt === null
+      && semver.satisfies(release.version, dependency.versionRange)
+    ));
+    if (!satisfiable) return failure('state_conflict');
+  }
+  return success(Object.freeze({ state: 'eligible' }));
+}
+
 async function readFinalization(
   transaction: WorkshopDatabaseTransaction,
   fence: PublicationFence,
 ): Promise<PublicationPersistenceResult<PublicationFinalizationRead>> {
+  const [unlockedBuildRow] = await transaction.select().from(
+    workshopPublicationBuilds,
+  ).where(eq(
+    workshopPublicationBuilds.releasePublicationId,
+    fence.releasePublicationId,
+  ));
+  if (!unlockedBuildRow) return failure('data_integrity');
+  let unlockedBuild: VerifiedPublicationEnvelope<PublicationBuildDataV1>;
+  try {
+    unlockedBuild = decodeBuildEnvelope(unlockedBuildRow);
+  } catch {
+    return failure('data_integrity');
+  }
+  const lockedPackageFacts = await lockPublicationPackageFacts(
+    transaction,
+    unlockedBuild,
+    false,
+  );
+  if (!lockedPackageFacts.ok) return lockedPackageFacts;
+
   const [existingRelease] = await transaction.select({
     releaseId: workshopPackageReleases.releaseId,
   }).from(workshopPackageReleases).where(eq(
@@ -1546,7 +1855,7 @@ async function readFinalization(
       transaction.select().from(workshopPublicationBuilds).where(eq(
         workshopPublicationBuilds.releasePublicationId,
         fence.releasePublicationId,
-      )),
+      )).for('update'),
       transaction.select().from(workshopSubmissions).where(eq(
         workshopSubmissions.submissionId,
         publication.submissionId,
@@ -1565,6 +1874,7 @@ async function readFinalization(
       || submission.payloadBytes !== submissionIdentity.payloadBytes
     ) return failure('data_integrity');
     const build = decodeBuildEnvelope(buildRow);
+    if (build.hash !== unlockedBuild.hash) return failure('data_integrity');
     const submissionContent = Object.freeze({
       data: submissionContentCodec.decode(submission.contentEnvelope).data,
       envelope: submission.contentEnvelope,
@@ -1591,36 +1901,12 @@ async function readFinalization(
       || build.data.buildPlan.data.plannedReleaseId !== plan.plannedReleaseId
     ) return failure('state_conflict');
 
-    const relationTargetIds = [...new Set([
-      ...Object.keys(build.data.signedManifest.manifest.payload.dependencies),
-      ...Object.keys(build.data.signedManifest.manifest.payload.conflicts),
-    ].filter((targetId) => !cardComponentIdSchemaV1.safeParse(targetId).success))].sort();
-    const targetRows = relationTargetIds.length === 0
-      ? []
-      : await transaction.select({
-          packageRecordId: workshopPackages.packageRecordId,
-          packageId: workshopPackages.packageId,
-          deletedAt: workshopPackages.deletedAt,
-        }).from(workshopPackages).where(inArray(
-          workshopPackages.packageId,
-          relationTargetIds,
-        )).orderBy(asc(workshopPackages.packageRecordId));
-    if (
-      targetRows.length !== relationTargetIds.length
-      || targetRows.some(({ packageId, deletedAt }) => (
-        packageId === null || (!existingRelease && deletedAt !== null)
-      ))
-    ) return failure('data_integrity');
-    const relationPackageRecords = Object.freeze(Object.fromEntries(targetRows.map((row) => [
-      row.packageId!,
-      row.packageRecordId,
-    ])));
     return success(Object.freeze({
       build,
       submissionContent,
       artifact: artifact as PublicationFinalizationRead['artifact'],
       assets: Object.freeze(assets),
-      relationPackageRecords,
+      relationPackageRecords: lockedPackageFacts.value.relationPackageRecords,
     }));
   } catch {
     return failure('data_integrity');
@@ -1631,23 +1917,245 @@ function sameReleaseReplay(
   row: typeof workshopPackageReleases.$inferSelect,
   release: PackageReleaseDataV1,
   build: VerifiedPublicationEnvelope<PublicationBuildDataV1>,
-  authoringSnapshotHash: string,
+  publication: PublicationRow,
 ): boolean {
   const content = release.authoringSnapshot.data.content.data;
+  const lineage = release.sourceLineage;
+  const manifest = build.data.signedManifest;
+  const buildWire = z.object({
+    data: z.object({
+      buildPlan: z.unknown(),
+      signedManifest: z.object({ manifest: z.unknown() }),
+    }),
+  }).safeParse(build.envelope);
+  if (!buildWire.success) return false;
   return row.releaseId === release.releaseId
     && row.releasePublicationId === release.releasePublicationId
     && row.buildId === build.data.buildId
-    && row.packageRecordId === release.sourceLineage.packageRecordId
-    && row.packageId === release.sourceLineage.packageId
-    && row.version === release.sourceLineage.version
+    && row.approvalDecisionId === lineage.approvalDecisionId
+    && row.submissionId === lineage.submissionId
+    && row.packageRecordId === lineage.packageRecordId
+    && row.workItemId === lineage.workItemId
+    && row.snapshotId === lineage.snapshotId
+    && row.snapshotHash === lineage.snapshotHash
+    && row.validationRunId === lineage.validationRunId
+    && row.rulesetVersion === lineage.rulesetVersion
+    && row.rulesetManifestHash === lineage.rulesetManifestHash
+    && row.reportHash === lineage.reportHash
+    && row.contentHash === lineage.contentHash
+    && row.packageId === lineage.packageId
+    && row.version === lineage.version
     && row.displayName === content.package.displayName
     && row.summary === content.summary
+    && row.baseReleaseId === lineage.baseReleaseId
+    && row.environment === release.environment
+    && canonicalEqual(row.buildPlanEnvelope, buildWire.data.data.buildPlan)
+    && row.buildPlanHash === publication.inputHash
+    && canonicalEqual(row.buildEnvelope, build.envelope)
     && row.buildHash === build.hash
-    && row.authoringSnapshotHash === authoringSnapshotHash
-    && row.manifestHash === build.data.signedManifest.sha256
+    && row.buildProfileHash === build.data.buildProfileHash
+    && row.authoringSnapshotHash === release.authoringSnapshotHash
+    && canonicalEqual(
+      row.manifestEnvelope,
+      buildWire.data.data.signedManifest.manifest,
+    )
+    && row.manifestHash === manifest.sha256
+    && row.manifestByteLength === manifest.byteLength
+    && row.signatureAlgorithm === manifest.signature.algorithm
+    && row.signingKeyId === manifest.signature.keyId
+    && row.trustDomain === manifest.signature.trustDomain
     && row.artifactObjectId === release.artifact.objectId
+    && row.artifactStoreIdentity === release.artifact.publicStoreIdentity
+    && row.artifactPathname === release.artifact.pathname
+    && row.artifactUrl === release.artifact.url
+    && row.artifactDownloadUrl === release.artifact.downloadUrl
+    && row.artifactEtag === release.artifact.etag
     && row.artifactSha256 === release.artifact.sha256
-    && row.artifactByteLength === release.artifact.byteLength;
+    && row.artifactByteLength === release.artifact.byteLength
+    && row.artifactContentType === release.artifact.contentType
+    && iso(row.publishedAt) === release.publishedAt;
+}
+
+async function sameReleaseProjectionReplay(
+  transaction: WorkshopDatabaseTransaction,
+  row: typeof workshopPackageReleases.$inferSelect,
+  release: PackageReleaseDataV1,
+  build: VerifiedPublicationEnvelope<PublicationBuildDataV1>,
+  publication: PublicationRow,
+): Promise<boolean> {
+  if (!sameReleaseReplay(row, release, build, publication)) return false;
+
+  const [authoringSnapshot] = await transaction.select().from(
+    workshopPackageReleaseAuthoringSnapshots,
+  ).where(and(
+    eq(workshopPackageReleaseAuthoringSnapshots.releaseId, release.releaseId),
+    eq(
+      workshopPackageReleaseAuthoringSnapshots.packageRecordId,
+      release.sourceLineage.packageRecordId,
+    ),
+  )).for('update');
+  if (
+    !authoringSnapshot
+    || authoringSnapshot.sourceSubmissionId !== release.sourceLineage.submissionId
+    || authoringSnapshot.sourceContentHash !== release.sourceLineage.contentHash
+    || !canonicalEqual(authoringSnapshot.snapshotEnvelope, release.authoringSnapshot)
+    || authoringSnapshot.snapshotHash !== release.authoringSnapshotHash
+    || iso(authoringSnapshot.createdAt) !== release.publishedAt
+  ) return false;
+
+  const relationRows = await transaction.select().from(
+    workshopPackageReleaseRelations,
+  ).where(eq(
+    workshopPackageReleaseRelations.releaseId,
+    release.releaseId,
+  )).orderBy(
+    asc(workshopPackageReleaseRelations.relationKind),
+    asc(workshopPackageReleaseRelations.targetId),
+  ).for('update');
+  if (relationRows.some(({ packageRecordId }) => (
+    packageRecordId !== release.sourceLineage.packageRecordId
+  ))) return false;
+  const persistedRelations = relationRows.map((relation) => ({
+    relationKind: relation.relationKind,
+    targetKind: relation.targetKind,
+    targetId: relation.targetId,
+    targetPackageRecordId: relation.targetPackageRecordId,
+    versionRange: relation.versionRange,
+  })).sort((left, right) => {
+    const leftKey = `${left.relationKind}\0${left.targetId}`;
+    const rightKey = `${right.relationKind}\0${right.targetId}`;
+    return leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0;
+  });
+  const expectedRelations = [...release.relations].sort((left, right) => {
+    const leftKey = `${left.relationKind}\0${left.targetId}`;
+    const rightKey = `${right.relationKind}\0${right.targetId}`;
+    return leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0;
+  });
+  if (!canonicalEqual(persistedRelations, expectedRelations)) return false;
+
+  const entryRows = await transaction.select().from(
+    workshopPackageReleaseEntries,
+  ).where(eq(
+    workshopPackageReleaseEntries.releaseId,
+    release.releaseId,
+  )).orderBy(asc(workshopPackageReleaseEntries.entryId)).for('update');
+  if (entryRows.some(({ packageRecordId }) => (
+    packageRecordId !== release.sourceLineage.packageRecordId
+  ))) return false;
+  const persistedEntries = entryRows.map((entry) => ({
+    entryId: `entry_${entry.entryId}`,
+    kind: entry.kind,
+    orderGroup: entry.orderGroup,
+    ordinal: entry.ordinal,
+    archivePath: entry.archivePath,
+    defaultEnabled: entry.defaultEnabled,
+    contentHash: entry.contentHash,
+    byteLength: entry.byteLength,
+  }));
+  const expectedEntries = [...release.entries].sort((left, right) => (
+    left.entryId < right.entryId ? -1 : left.entryId > right.entryId ? 1 : 0
+  ));
+  if (!canonicalEqual(persistedEntries, expectedEntries)) return false;
+
+  const assetRows = await transaction.select().from(
+    workshopPackageReleaseAssets,
+  ).where(eq(
+    workshopPackageReleaseAssets.releaseId,
+    release.releaseId,
+  )).orderBy(asc(workshopPackageReleaseAssets.assetId)).for('update');
+  if (assetRows.some(({ packageRecordId }) => (
+    packageRecordId !== release.sourceLineage.packageRecordId
+  ))) return false;
+  const persistedAssets = assetRows.map((asset) => ({
+    objectId: asset.objectId,
+    publicStoreIdentity: asset.storeIdentity,
+    pathname: asset.pathname,
+    url: asset.url,
+    downloadUrl: asset.downloadUrl,
+    etag: asset.etag,
+    assetId: `asset_${asset.assetId}`,
+    label: asset.label,
+    virtualPath: asset.virtualPath,
+    normalizerVersion: asset.normalizerVersion,
+    blobId: asset.blobId,
+    sha256: asset.sha256,
+    mimeType: asset.mimeType,
+    width: asset.width,
+    height: asset.height,
+    byteLength: asset.byteLength,
+  }));
+  const expectedAssets = [...release.assets].sort((left, right) => (
+    left.assetId < right.assetId ? -1 : left.assetId > right.assetId ? 1 : 0
+  )).map(({ contentType: _contentType, ...asset }) => asset);
+  return canonicalEqual(persistedAssets, expectedAssets);
+}
+
+function sameVerifiedReleaseObjectInventory(
+  release: PackageReleaseDataV1,
+  rows: readonly ObjectRow[],
+): boolean {
+  try {
+    const ledgers = rows.map(mapObject);
+    if (
+      ledgers.length !== release.assets.length + 1
+      || ledgers.some(({ status, destination, owner, environment }) => (
+        status !== 'verified'
+        || destination === null
+        || owner.packageRecordId !== release.sourceLineage.packageRecordId
+        || owner.packageId !== release.sourceLineage.packageId
+        || owner.version !== release.sourceLineage.version
+        || environment !== release.environment
+      ))
+      || ledgers.some((ledger) => (
+        ledger.buildPlanHash !== release.build.data.buildPlanHash
+        || ledger.objectInventoryHash !== release.build.data.objectInventoryHash
+        || ledger.publicOrigin !== release.build.data.buildPlan.data.publicOrigin
+      ))
+    ) return false;
+
+    const artifact = ledgers.find(({ object }) => object.kind === 'artifact');
+    if (
+      artifact === undefined
+      || artifact.object.kind !== 'artifact'
+      || artifact.destination === null
+      || artifact.objectId !== release.artifact.objectId
+      || artifact.publicStoreIdentity !== release.artifact.publicStoreIdentity
+      || artifact.pathname !== release.artifact.pathname
+      || artifact.destination.url !== release.artifact.url
+      || artifact.destination.downloadUrl !== release.artifact.downloadUrl
+      || artifact.destination.etag !== release.artifact.etag
+      || artifact.destination.contentType !== release.artifact.contentType
+      || artifact.object.sha256 !== release.artifact.sha256
+      || artifact.object.byteLength !== release.artifact.byteLength
+    ) return false;
+
+    const assetLedgers = new Map(ledgers.flatMap((ledger) => (
+      ledger.object.kind === 'asset' ? [[ledger.objectId, ledger] as const] : []
+    )));
+    return assetLedgers.size === release.assets.length
+      && release.assets.every((asset) => {
+        const ledger = assetLedgers.get(asset.objectId);
+        return ledger !== undefined
+          && ledger.object.kind === 'asset'
+          && ledger.destination !== null
+          && ledger.publicStoreIdentity === asset.publicStoreIdentity
+          && ledger.pathname === asset.pathname
+          && ledger.destination.url === asset.url
+          && ledger.destination.downloadUrl === asset.downloadUrl
+          && ledger.destination.etag === asset.etag
+          && ledger.destination.contentType === asset.contentType
+          && ledger.object.assetId === asset.assetId
+          && ledger.object.normalizerVersion === asset.normalizerVersion
+          && ledger.object.blobId === asset.blobId
+          && ledger.object.sha256 === asset.sha256
+          && ledger.object.mimeType === asset.mimeType
+          && ledger.object.width === asset.width
+          && ledger.object.height === asset.height
+          && ledger.object.byteLength === asset.byteLength;
+      });
+  } catch {
+    return false;
+  }
 }
 
 async function lockFinalization(
@@ -1655,31 +2163,16 @@ async function lockFinalization(
   fence: PublicationFence,
   read: PublicationFinalizationRead,
 ): Promise<PublicationPersistenceResult<PublicationFinalizationLock>> {
-  const lineage = read.build.data.buildPlan.data.sourceLineage;
-  const targetEntries = Object.entries(read.relationPackageRecords);
-  const packageRecordIds = [...new Set([
-    lineage.packageRecordId,
-    ...targetEntries.map(([, packageRecordId]) => packageRecordId),
-  ])].sort();
-  const lockedPackages = await transaction.select({
-    packageRecordId: workshopPackages.packageRecordId,
-    packageId: workshopPackages.packageId,
-    deletedAt: workshopPackages.deletedAt,
-  }).from(workshopPackages).where(inArray(
-    workshopPackages.packageRecordId,
-    packageRecordIds,
-  )).orderBy(asc(workshopPackages.packageRecordId)).for('update');
-  if (lockedPackages.length !== packageRecordIds.length) return failure('not_found');
-  const packageByRecord = new Map(lockedPackages.map((row) => [
-    row.packageRecordId,
-    row,
-  ]));
-  if (
-    packageByRecord.get(lineage.packageRecordId)?.packageId !== lineage.packageId
-    || targetEntries.some(([packageId, packageRecordId]) => (
-      packageByRecord.get(packageRecordId)?.packageId !== packageId
-    ))
-  ) return failure('state_conflict');
+  const packageFacts = await lockPublicationPackageFacts(
+    transaction,
+    read.build,
+    false,
+  );
+  if (!packageFacts.ok) return packageFacts;
+  if (!canonicalEqual(
+    packageFacts.value.relationPackageRecords,
+    read.relationPackageRecords,
+  )) return failure('data_integrity');
 
   const [existingRelease] = await transaction.select({
     publishedAt: workshopPackageReleases.publishedAt,
@@ -1690,7 +2183,7 @@ async function lockFinalization(
   if (existingRelease) {
     return success(Object.freeze({ publishedAt: iso(existingRelease.publishedAt) }));
   }
-  if (lockedPackages.some(({ deletedAt }) => deletedAt !== null)) {
+  if (packageFacts.value.sourcePackage.deletedAt !== null) {
     return failure('state_conflict');
   }
   const renewed = await renewLease(transaction, fence);
@@ -1700,33 +2193,43 @@ async function lockFinalization(
   }));
 }
 
-async function finalize(
+type ReleaseFinalizationContext = Readonly<{
+  release: PackageReleaseDataV1;
+  packages: readonly (typeof workshopPackages.$inferSelect)[];
+  publication: PublicationRow;
+  attempt: AttemptRow;
+  objects: readonly ObjectRow[];
+  existingRelease: typeof workshopPackageReleases.$inferSelect | null;
+  build: VerifiedPublicationEnvelope<PublicationBuildDataV1>;
+}>;
+
+/** Acquires the shared package -> publication -> attempt -> object -> release -> build lock order. */
+async function lockReleaseFinalizationContext(
   transaction: WorkshopDatabaseTransaction,
   record: FinalizePublicationRecord,
-): Promise<PublicationPersistenceResult<FinalizePublicationResult>> {
+): Promise<PublicationPersistenceResult<ReleaseFinalizationContext>> {
   let release: PackageReleaseDataV1;
   try {
     release = packageReleaseDataSchemaV1.parse(record.release);
+    if (canonicalHash(release.authoringSnapshot) !== release.authoringSnapshotHash) {
+      return failure('data_integrity');
+    }
   } catch {
     return failure('data_integrity');
   }
-  const targetPackageIds = release.relations.flatMap((relation) => (
+  const targetPackageRecordIds = release.relations.flatMap((relation) => (
     relation.targetKind === 'package' ? [relation.targetPackageRecordId] : []
   ));
   const packageRecordIds = [...new Set([
     release.sourceLineage.packageRecordId,
-    ...targetPackageIds,
-  ])].sort();
-  const lockedPackages = await transaction.select({
-    packageRecordId: workshopPackages.packageRecordId,
-    packageId: workshopPackages.packageId,
-    deletedAt: workshopPackages.deletedAt,
-  }).from(workshopPackages).where(inArray(
+    ...targetPackageRecordIds,
+  ])].sort(compareBinaryText);
+  const packages = await transaction.select().from(workshopPackages).where(inArray(
     workshopPackages.packageRecordId,
     packageRecordIds,
   )).orderBy(asc(workshopPackages.packageRecordId)).for('update');
-  if (lockedPackages.length !== packageRecordIds.length) return failure('not_found');
-  const packageByRecord = new Map(lockedPackages.map((row) => [row.packageRecordId, row]));
+  if (packages.length !== packageRecordIds.length) return failure('not_found');
+  const packageByRecord = new Map(packages.map((row) => [row.packageRecordId, row]));
   if (
     packageByRecord.get(release.sourceLineage.packageRecordId)?.packageId
       !== release.sourceLineage.packageId
@@ -1743,13 +2246,15 @@ async function finalize(
     record.fence.attemptId,
   );
   if (!attempt) return failure('not_found');
-  const objectRows = await transaction.select().from(
+  const objects = await transaction.select().from(
     workshopReleasePublicationObjects,
   ).where(eq(
     workshopReleasePublicationObjects.releasePublicationId,
     record.fence.releasePublicationId,
   )).orderBy(asc(workshopReleasePublicationObjects.ordinal)).for('update');
-  const [existing] = await transaction.select().from(workshopPackageReleases).where(eq(
+  const [existingRelease] = await transaction.select().from(
+    workshopPackageReleases,
+  ).where(eq(
     workshopPackageReleases.releasePublicationId,
     record.fence.releasePublicationId,
   )).for('update');
@@ -1759,38 +2264,74 @@ async function finalize(
     workshopPublicationBuilds.releasePublicationId,
     record.fence.releasePublicationId,
   )).for('update');
-  let persistedBuild: VerifiedPublicationEnvelope<PublicationBuildDataV1>;
+  let build: VerifiedPublicationEnvelope<PublicationBuildDataV1>;
   try {
     if (!persistedBuildRow) return failure('data_integrity');
-    persistedBuild = decodeBuildEnvelope(persistedBuildRow);
+    build = decodeBuildEnvelope(persistedBuildRow);
+    const plan = decodePlanEnvelope(publication);
+    const buildWire = z.object({
+      data: z.object({ buildPlan: z.unknown() }),
+    }).parse(build.envelope);
     if (
-      !canonicalEqual(persistedBuild.data, release.build.data)
-      || persistedBuild.data.buildPlanHash !== publication.inputHash
+      !canonicalEqual(build.data, release.build.data)
+      || !canonicalEqual(plan.envelope, buildWire.data.buildPlan)
+      || build.data.buildPlanHash !== publication.inputHash
+      || publication.plannedReleaseId !== release.releaseId
+      || build.data.attemptId !== record.fence.attemptId
+      || build.data.generation !== record.fence.generation
+      || attempt.generation !== record.fence.generation
+      || attempt.workflowRunId !== record.fence.workflowRunId
+      || persistedBuildRow.attemptId !== record.fence.attemptId
+      || persistedBuildRow.generation !== record.fence.generation
+      || persistedBuildRow.workflowRunId !== record.fence.workflowRunId
     ) return failure('data_integrity');
   } catch {
     return failure('data_integrity');
   }
-  if (existing) {
-    return sameReleaseReplay(
-      existing,
+  return success(Object.freeze({
+    release,
+    packages,
+    publication,
+    attempt,
+    objects,
+    existingRelease: existingRelease ?? null,
+    build,
+  }));
+}
+
+async function materializeRelease(
+  transaction: WorkshopDatabaseTransaction,
+  record: MaterializeReleaseRecord,
+): Promise<PublicationPersistenceResult<MaterializeReleaseResult>> {
+  const context = await lockReleaseFinalizationContext(transaction, record);
+  if (!context.ok) return context;
+  const {
+    release,
+    packages,
+    publication,
+    objects,
+    existingRelease,
+    build: persistedBuild,
+  } = context.value;
+  if (!sameVerifiedReleaseObjectInventory(release, objects)) {
+    return failure('data_integrity');
+  }
+  if (existingRelease) {
+    return await sameReleaseProjectionReplay(
+      transaction,
+      existingRelease,
       release,
       persistedBuild,
-      release.authoringSnapshotHash,
+      publication,
     )
-      ? success(Object.freeze({ releaseId: existing.releaseId, changed: false }))
+      ? success(Object.freeze({ releaseId: existingRelease.releaseId, changed: false }))
       : failure('data_integrity');
   }
-  if (lockedPackages.some(({ deletedAt }) => deletedAt !== null)) {
-    return failure('state_conflict');
-  }
-  if (
-    !exactFence(publication, record.fence)
-    || !await hasLiveFence(transaction, record.fence)
-    || attempt.status !== 'running'
-    || publication.plannedReleaseId !== release.releaseId
-    || objectRows.length === 0
-    || objectRows.some(({ status }) => status !== 'verified')
-  ) return failure('fence_lost');
+  const sourcePackage = packages.find(({ packageRecordId }) => (
+    packageRecordId === release.sourceLineage.packageRecordId
+  ));
+  if (sourcePackage === undefined) return failure('data_integrity');
+  if (sourcePackage.deletedAt !== null) return failure('state_conflict');
 
   const build = release.build.data;
   const lineage = release.sourceLineage;
@@ -1902,10 +2443,78 @@ async function finalize(
       })),
     );
   }
+  return success(Object.freeze({ releaseId: release.releaseId, changed: true }));
+}
+
+async function completeFinalization(
+  transaction: WorkshopDatabaseTransaction,
+  record: CompletePublicationFinalizationRecord,
+): Promise<PublicationPersistenceResult<CompletePublicationFinalizationResult>> {
+  const context = await lockReleaseFinalizationContext(transaction, record);
+  if (!context.ok) return context;
+  const {
+    release,
+    packages,
+    publication,
+    attempt,
+    objects,
+    existingRelease,
+    build,
+  } = context.value;
+  const sourcePackage = packages.find(({ packageRecordId }) => (
+    packageRecordId === release.sourceLineage.packageRecordId
+  ));
+  if (sourcePackage === undefined) return failure('data_integrity');
+  if (!existingRelease) return failure('state_conflict');
+  if (!sameVerifiedReleaseObjectInventory(release, objects)) {
+    return failure('data_integrity');
+  }
+  if (!await sameReleaseProjectionReplay(
+    transaction,
+    existingRelease,
+    release,
+    build,
+    publication,
+  )) return failure('data_integrity');
+
+  const [workflow] = await transaction.select().from(
+    workshopPackageVersionWorkflows,
+  ).where(and(
+    eq(
+      workshopPackageVersionWorkflows.packageRecordId,
+      release.sourceLineage.packageRecordId,
+    ),
+    eq(workshopPackageVersionWorkflows.workItemId, release.sourceLineage.workItemId),
+  )).for('update');
+  if (!workflow) return failure('not_found');
+
+  if (publication.status === 'succeeded') {
+    return attempt.status === 'succeeded'
+      && workflow.status === 'published'
+      && sourcePackage.firstPublishedAt !== null
+      ? success(Object.freeze({ releaseId: release.releaseId, changed: false }))
+      : failure('data_integrity');
+  }
+  if (
+    sourcePackage.deletedAt !== null
+    || workflow.status !== 'publishing'
+  ) return failure('state_conflict');
+  if (
+    !exactFence(publication, record.fence)
+    || !await hasLiveFence(transaction, record.fence)
+    || attempt.status !== 'running'
+    || attempt.generation !== record.fence.generation
+    || attempt.workflowRunId !== record.fence.workflowRunId
+    || publication.plannedReleaseId !== release.releaseId
+  ) return failure('fence_lost');
+
+  const lineage = release.sourceLineage;
   const publishedAt = new Date(release.publishedAt);
   const [packageUpdated] = await transaction.update(workshopPackages).set({
     firstPublishedAt: sql`coalesce(${workshopPackages.firstPublishedAt}, ${publishedAt})`,
-    updatedAt: publishedAt,
+    // Availability may have changed while this publication was running. Never
+    // move the aggregate clock behind that later authority transition.
+    updatedAt: sql`greatest(${workshopPackages.updatedAt}, ${publishedAt})`,
   }).where(and(
     eq(workshopPackages.packageRecordId, lineage.packageRecordId),
     isNull(workshopPackages.deletedAt),
@@ -1949,6 +2558,78 @@ async function finalize(
     throw new Error('Workshop publication finalization lost a locked invariant');
   }
   return success(Object.freeze({ releaseId: release.releaseId, changed: true }));
+}
+
+async function materializeReleasePreflight(
+  transaction: WorkshopDatabaseTransaction,
+  record: FinalizePublicationRecord,
+): Promise<PublicationPersistenceResult<FinalizePublicationResult>> {
+  const context = await lockReleaseFinalizationContext(transaction, record);
+  if (!context.ok) return context;
+  const {
+    release,
+    packages,
+    publication,
+    attempt,
+    objects,
+    existingRelease,
+    build,
+  } = context.value;
+  const sourcePackage = packages.find(({ packageRecordId }) => (
+    packageRecordId === release.sourceLineage.packageRecordId
+  ));
+  if (sourcePackage === undefined) return failure('data_integrity');
+  if (existingRelease && !sameVerifiedReleaseObjectInventory(release, objects)) {
+    return failure('data_integrity');
+  }
+  if (existingRelease && !await sameReleaseProjectionReplay(
+    transaction,
+    existingRelease,
+    release,
+    build,
+    publication,
+  )) return failure('data_integrity');
+  if (publication.status === 'succeeded') {
+    return existingRelease && attempt.status === 'succeeded'
+      ? success(Object.freeze({ releaseId: existingRelease.releaseId, changed: false }))
+      : failure('data_integrity');
+  }
+  if (sourcePackage.deletedAt !== null) {
+    return failure('state_conflict');
+  }
+  if (
+    !exactFence(publication, record.fence)
+    || !await hasLiveFence(transaction, record.fence)
+    || attempt.status !== 'running'
+    || attempt.generation !== record.fence.generation
+    || attempt.workflowRunId !== record.fence.workflowRunId
+    || publication.plannedReleaseId !== release.releaseId
+    || objects.length === 0
+    || objects.some(({ status }) => status !== 'verified')
+  ) return failure('fence_lost');
+  return success(Object.freeze({ releaseId: release.releaseId, changed: false }));
+}
+
+/** Temporary pre-Registry compatibility path; keep the old all-or-nothing contract. */
+async function finalize(
+  transaction: WorkshopDatabaseTransaction,
+  record: FinalizePublicationRecord,
+): Promise<PublicationPersistenceResult<FinalizePublicationResult>> {
+  const preflight = await materializeReleasePreflight(transaction, record);
+  if (!preflight.ok) return preflight;
+  const materialized = await materializeRelease(transaction, record);
+  if (!materialized.ok) return materialized;
+  const completed = await completeFinalization(transaction, record);
+  if (!completed.ok) {
+    if (materialized.value.changed) {
+      throw new Error('Workshop publication compatibility finalization must roll back');
+    }
+    return completed;
+  }
+  return success(Object.freeze({
+    releaseId: completed.value.releaseId,
+    changed: materialized.value.changed || completed.value.changed,
+  }));
 }
 
 async function recordFailure(
@@ -2073,7 +2754,10 @@ WorkshopPublicationPersistence<WorkshopDatabaseTransaction> {
     readArtifactBuild,
     freezeBuild,
     readFinalization,
+    lockCurrentEligibility,
     lockFinalization,
+    materializeRelease,
+    completeFinalization,
     finalize,
     recordFailure,
   });

@@ -9,7 +9,7 @@ import {
   MAX_PUBLIC_RELEASE_README_PREVIEW_BYTES,
 } from '@/modules/registry/domain';
 
-import { createPublicReleaseReadmePreview } from './service';
+import { createPublicReleaseReadmePreview } from './readme-preview';
 
 function unwrapDefault<Value>(value: unknown): Value {
   let current = value;

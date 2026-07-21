@@ -2,6 +2,7 @@ import 'server-only';
 
 import {
   BlobNotFoundError,
+  BlobPreconditionFailedError,
   del as vercelDel,
   get as vercelGet,
   head as vercelHead,
@@ -15,6 +16,7 @@ import {
 import { z } from 'zod';
 
 import {
+  buildRegistryCurrentBlobPathname,
   WorkshopBlobReadIntegrityError,
   type PutWorkshopBlobInput,
   type ServerOwnedBlobPathname,
@@ -25,6 +27,7 @@ import {
   type WorkshopBlobPlatformPort,
   type WorkshopBlobRead,
   type WorkshopBlobReadOptions,
+  type WorkshopRegistryCurrentPointerStorePort,
   type WorkshopBlobStorePort,
   type WorkshopBlobWriteResult,
   type WorkshopClientUploadRequest,
@@ -182,6 +185,21 @@ function parseProviderWriteResult(value: unknown): ProviderWriteResult {
   const parsed = providerBlobIdentitySchema.safeParse(value);
   if (!parsed.success) throw new WorkshopBlobProtocolError('provider');
   return parsed.data;
+}
+
+function requireRegistryCurrentProviderIdentity<
+  Result extends Readonly<{ pathname: string; contentType: string }>,
+>(
+  result: Result,
+  expectedPathname: ServerOwnedBlobPathname,
+): Result {
+  if (
+    result.pathname !== expectedPathname
+    || result.contentType !== 'application/json'
+  ) {
+    throw new WorkshopBlobProtocolError('provider');
+  }
+  return result;
 }
 
 async function parseProviderGetResult(value: unknown): Promise<ProviderGetResult | null> {
@@ -431,6 +449,45 @@ function mapWriteResult<Access extends WorkshopBlobAccess>(
     : common) as WorkshopBlobWriteResult<Access>;
 }
 
+async function readBlob<Access extends WorkshopBlobAccess>(
+  access: Access,
+  token: string,
+  operations: VercelBlobOperations,
+  pathname: ServerOwnedBlobPathname,
+  options: WorkshopBlobReadOptions | undefined,
+  useCache: boolean,
+): Promise<WorkshopBlobRead<Access> | null> {
+  const bodyTimeoutMs = requireBodyTimeout(options?.bodyTimeoutMs);
+  const bounded = createBoundedOperation([options?.signal]);
+  try {
+    bounded.signal.throwIfAborted();
+    const result = await parseProviderGetResult(await raceWithAbort(operations.get(pathname, {
+      access,
+      token,
+      useCache,
+      abortSignal: bounded.signal,
+    }), bounded.signal));
+    if (result === null || result.statusCode !== 200) {
+      bounded.dispose();
+      return null;
+    }
+    bounded.dispose();
+    return mapGetResult(
+      result,
+      access,
+      monitorBlobStream(
+        result.stream,
+        result.blob.size,
+        options?.signal,
+        bodyTimeoutMs,
+      ),
+    );
+  } catch (error) {
+    bounded.dispose();
+    throw error;
+  }
+}
+
 function createStore<Access extends WorkshopBlobAccess>(
   access: Access,
   token: string,
@@ -439,37 +496,14 @@ function createStore<Access extends WorkshopBlobAccess>(
   const useCache = access === 'public';
   return Object.freeze({
     access,
-    async get(pathname: ServerOwnedBlobPathname, options?: WorkshopBlobReadOptions) {
-      const bodyTimeoutMs = requireBodyTimeout(options?.bodyTimeoutMs);
-      const bounded = createBoundedOperation([options?.signal]);
-      try {
-        bounded.signal.throwIfAborted();
-        const result = await parseProviderGetResult(await raceWithAbort(operations.get(pathname, {
-          access,
-          token,
-          useCache,
-          abortSignal: bounded.signal,
-        }), bounded.signal));
-        if (result === null || result.statusCode !== 200) {
-          bounded.dispose();
-          return null;
-        }
-        bounded.dispose();
-        return mapGetResult(
-          result,
-          access,
-          monitorBlobStream(
-            result.stream,
-            result.blob.size,
-            options?.signal,
-            bodyTimeoutMs,
-          ),
-        );
-      } catch (error) {
-        bounded.dispose();
-        throw error;
-      }
-    },
+    get: (pathname: ServerOwnedBlobPathname, options?: WorkshopBlobReadOptions) => readBlob(
+      access,
+      token,
+      operations,
+      pathname,
+      options,
+      useCache,
+    ),
     async head(pathname: ServerOwnedBlobPathname, options?: WorkshopBlobOperationOptions) {
       return runBounded([options?.signal], async (signal) => {
         try {
@@ -506,6 +540,107 @@ function createStore<Access extends WorkshopBlobAccess>(
           ifMatch: options?.ifMatch,
         });
       });
+    },
+  });
+}
+
+export function createVercelRegistryCurrentPointerStore(
+  config: WorkshopRuntimeBlobConfig = resolveWorkshopRuntimeBlobConfig(),
+  operations: VercelBlobOperations = defaultOperations,
+): WorkshopRegistryCurrentPointerStorePort {
+  const pathname = buildRegistryCurrentBlobPathname();
+  const readFresh: WorkshopRegistryCurrentPointerStorePort['readFresh'] = async (options) => {
+    const blob = await readBlob(
+      'private',
+      config.privateToken,
+      operations,
+      pathname,
+      options,
+      false,
+    );
+    if (
+      blob === null
+      || (
+        blob.metadata.pathname === pathname
+        && blob.metadata.contentType === 'application/json'
+      )
+    ) return blob;
+
+    const protocolError = new WorkshopBlobProtocolError('provider');
+    try {
+      await blob.stream.cancel(protocolError);
+    } catch {
+      // The protocol error remains stable even when provider stream cleanup fails.
+    }
+    throw protocolError;
+  };
+
+  return Object.freeze({
+    readFresh,
+    async createIfAbsent(input) {
+      try {
+        const blob = await runBounded([input.signal], async (signal) => mapWriteResult(
+          requireRegistryCurrentProviderIdentity(
+            parseProviderWriteResult(await operations.put(pathname, input.body, {
+              access: 'private',
+              token: config.privateToken,
+              addRandomSuffix: false,
+              allowOverwrite: false,
+              cacheControlMaxAge: input.cacheControlMaxAge,
+              contentType: input.contentType,
+              maximumSizeInBytes: input.maximumSizeInBytes,
+              abortSignal: signal,
+            })),
+            pathname,
+          ),
+          'private',
+        ));
+        return Object.freeze({ status: 'created' as const, blob });
+      } catch (writeError) {
+        try {
+          const current = await readFresh({ signal: input.signal });
+          if (current === null) throw writeError;
+          try {
+            await current.stream.cancel(writeError);
+          } catch {
+            // A confirmed current object is still a conflict if stream cleanup fails.
+          }
+          return Object.freeze({ status: 'conflict' as const });
+        } catch {
+          // Preserve the original write failure when reconciliation cannot prove a conflict.
+          throw writeError;
+        }
+      }
+    },
+    async compareAndSwap(input) {
+      if (!providerTextSchema.safeParse(input.expectedEtag).success) {
+        throw new WorkshopBlobProtocolError('request');
+      }
+      try {
+        const blob = await runBounded([input.signal], async (signal) => mapWriteResult(
+          requireRegistryCurrentProviderIdentity(
+            parseProviderWriteResult(await operations.put(pathname, input.body, {
+              access: 'private',
+              token: config.privateToken,
+              addRandomSuffix: false,
+              allowOverwrite: true,
+              ifMatch: input.expectedEtag,
+              cacheControlMaxAge: input.cacheControlMaxAge,
+              contentType: input.contentType,
+              maximumSizeInBytes: input.maximumSizeInBytes,
+              abortSignal: signal,
+            })),
+            pathname,
+          ),
+          'private',
+        ));
+        return Object.freeze({ status: 'swapped' as const, blob });
+      } catch (error) {
+        if (error instanceof BlobPreconditionFailedError) {
+          return Object.freeze({ status: 'conflict' as const });
+        }
+        throw error;
+      }
     },
   });
 }

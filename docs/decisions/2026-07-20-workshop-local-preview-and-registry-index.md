@@ -1,10 +1,14 @@
 # ADR：Workshop 使用本地临时预览、物化 RegistrySnapshot 与本地求解
 
-> 状态：Accepted（尚未实施）
+> 状态：Accepted（V1 已实施）
 >
 > 日期：2026-07-20
 >
+> 实施完成：2026-07-21
+>
 > 稳定规范：[`../architecture/workshop-local-configuration-preview.md`](../architecture/workshop-local-configuration-preview.md)
+>
+> 求解器决策：[`2026-07-20-workshop-local-resolver-backend-checkpoint.md`](./2026-07-20-workshop-local-resolver-backend-checkpoint.md)
 >
 > 影响规范：[`../architecture/workshop-content-platform.md`](../architecture/workshop-content-platform.md)、[`../architecture/workshop-card-components.md`](../architecture/workshop-card-components.md)、[`../architecture/workshop-dymod-format.md`](../architecture/workshop-dymod-format.md)
 
@@ -46,7 +50,7 @@
 
 ### 7. 手写新的通用回溯、SAT/CDCL 或 PubGrub 求解内核
 
-拒绝。版本求解属于正确性关键能力。现有 `semver` 和 `@dagrejs/graphlib` 分别解决范围与最终图，但不是版本求解器；实施时应审计并优先采用成熟维护、browser Worker 兼容的 PubGrub/约束求解库，只保留薄领域 adapter。没有合适依赖时必须回到 ADR 检查点，不能静默扩张为自研通用求解器。
+拒绝。版本求解属于正确性关键能力。现有 `semver` 和 `@dagrejs/graphlib` 分别解决范围与最终图，但不是版本求解器；后续检查点已接受 Route A，以固定的 Rust `pubgrub 0.4.0` browser WASM kernel 承担通用算法，Workshop 只维护薄领域 adapter。该决定不允许静默扩张为自研通用求解器。
 
 ### 8. 把单一坏 Release 与整个 package 共用一种撤下状态
 
@@ -114,6 +118,8 @@ CardManifest 支持集合、正式 PackageRelease、PackageRelease yank/restore 
 
 V1 一个公开目录 mutation 对应一个 generation，不做时间窗口批处理。一个 PackageRelease 只有在 ReleaseDocument、artifact、Index 投影和 `current` 切换全部成功后才公开。
 
+未发布 package 的硬删除只可清理由该 package 产生、仍可证明位于公开前的 `release_published` reservation：`pending | failed` request 及 `building | failed` snapshot。`running`、`ready` 与 CAS 不明确状态必须返回可重试的进行中结果，已 `succeeded` 或进入 `current | superseded` 的历史不得删除。每个 ReleaseDocument ledger 先以独立 `registry_release_document` BlobCleanup identity 持久交接：`planned` 以空 destination 交接预期身份并由 worker 探测崩溃窗口对象，`written | verified` 交接完整 URL/ETag；随后才能按 snapshot、ReleaseDocument object、request 的 FK 顺序清理 ledger。BlobCleanup batch writer 使用当前 V2 envelope，reader 显式迁移 V1，未知未来版本失败关闭；全局 Index 留给独立 GC。该兼容清理不授权删除任何旧配置记录。
+
 公开列表、搜索、筛选、作者页、版本历史、详情首屏和 Server Component 都读取同一物化 Index，不另建请求时查询 Neon 的公开目录 read model。Neon 继续作为创作、审核、审计、发布状态和不可变 release 事实源；author/admin/review API 可以按权限直接读取 Neon。
 
 公开 SSR 只保证其自身读取物化 RegistrySnapshot，不与浏览器会话强制共享 generation。浏览器首次进入 Workshop 消费者界面时自行读取 `current.json`、验签并固定精确 Index；水合后的目录卡片、公开 publisher/作者页、package/release 详情、交互按钮、“预览”面板和配置详情都由这一版本重新投影并共享同一临时状态。SSR 可先显示另一代完整公共内容，但不能继续作为水合后交互的事实源。authoring、review 与 admin 工作台不加入该消费者会话。
@@ -130,7 +136,9 @@ V1 一个公开目录 mutation 对应一个 generation，不做时间窗口批�
 
 `generation` 是每个 trust domain 内 PostgreSQL sequence 产生的单调正十进制字符串；允许空洞。`indexSha256` 是内容身份；`schemaVersion` 只决定解释；ETag 只做 HTTP 验证。当前浏览器消费者会话固定 `trustDomain + generation + indexSha256`，会话内不静默漂移。
 
-V1 descriptor 固定有效期为 7 天并由浏览器每会话重新验证。每日 Cron Job 调用同一个 RegistrySnapshot publisher 做轻量续签：目录内容未变化时产生新的 generation、时间戳和签名，但复用相同 `indexSha256`，不重建 ReleaseDocument 或 artifact，也不增加运行时签名 API。浏览器不持久化最大 generation，因此不宣称完整 TUF rollback/freeze protection。未来 V2 插件安装/应用前必须持久化最大已接受 generation，或经新 ADR 采用等价方案。
+V1 descriptor 固定有效期为 7 天并由浏览器每会话重新验证。Production Deployment 上的 Vercel Cron 每 15 分钟调用同一个幂等维护入口；入口只在 descriptor 剩余有效期不超过 24 小时时轻量续签，所以没有目录变化时通常约每 6 天产生新的 generation、时间戳和签名，并复用相同 `indexSha256`，不重建 ReleaseDocument 或 artifact，也不增加运行时签名 API。Production 请求还通过固定内部 relay 同时维护稳定 Preview；Preview Deployment 自身不承担 Cron。浏览器不持久化最大 generation，因此不宣称完整 TUF rollback/freeze protection。未来 V2 插件安装/应用前必须持久化最大已接受 generation，或经新 ADR 采用等价方案。
+
+ReleasePublication Workflow 直接完成正式 release 对应的 Registry mutation；其它公开 metadata mutation 进入持久化队列，并由相同维护入口排空。CardManifest 变化、首次初始化和续签也复用该入口。根命令 `pnpm publish:registry:preview` 只调用稳定 Preview，`pnpm publish:registry:prod` 调用 Production 并由服务端同时 relay Preview；本地 `development` 与 Preview 共用同一 Neon/Blob，因此没有第三个 dev 发布命令。两个命令都是显式外部写操作，只触发幂等决策而不提供 `force`。缺失的 `current.json` 表示该 trust domain 尚未初始化；合法的空目录也必须先发布一份 signed RegistrySnapshot。
 
 ### 6. CDN locator、缓存与 last-known-good
 
@@ -188,9 +196,9 @@ available package 下识别出的 available/yanked ReleaseDocument 条目必须�
 
 这是确定性的 first-solution policy，不做全局最小变更优化，也不宣称结果“最优”。hard pin、hard exclusion 与未经用户删除的 `actual` package presence 是硬约束；其它候选先尝试当前精确版本，再按 SemVer 降序，MRV 相同时按完整 `packageId` 升序。界面只使用“需要处理”“将更换版本”等面向用户的文案，不展示 hard pin、actual/proposed、generation 或求解器内部术语。
 
-实施必须先审计成熟维护、browser Worker 兼容的 PubGrub/约束求解包；选定依赖登记到根 `pnpm` catalog，仅由 `apps/workshop` 声明。Workshop 只维护领域翻译、偏好和原因展示。`semver` 继续处理 range，`@dagrejs/graphlib` 继续处理最终图；现有朴素递归 resolver 只作为兼容 oracle，其外层算法被本 ADR 取代。
+求解后端采用后续 Accepted Route A：`apps/workshop/solver` 固定 Rust `1.92.0`、`pubgrub = 0.4.0`、`wasm-bindgen = 0.2.126` 和完整 `Cargo.lock`；已生成的 browser artifact 提交到 `apps/workshop/generated/resolver`，普通 Next/Vercel build 不安装 Rust。TypeScript 以 strict Zod 与 `semver` 把固定 Index 编译为有界离散候选，WASM 只执行 PubGrub 求解；`@dagrejs/graphlib` 继续处理最终已选图。上游 MPL-2.0 源码不被 vendor 或修改，升级必须重新完成依赖审计、差分/property tests、真实 Worker 与 production build 验证。
 
-不规定任意“100,000 candidate decisions”正确性上限。实现记录 decision、propagation、learned incompatibility、耗时和 peak memory，并用基准确定 operational watchdog。取消或资源不足返回 `resolution-incomplete`，绝不能表述为无解。
+不规定任意“100,000 candidate decisions”正确性上限。实现记录稳定 counters、耗时和单调 WebAssembly memory 的最终 byte length，并用迭代、deadline、取消与 Worker 生命周期执行 operational watchdog。取消、资源不足、Worker 失效或 malformed output 返回 `resolution-incomplete`，绝不能表述为无解。
 
 ### 10. V1 固定资源预算
 
@@ -236,7 +244,7 @@ V1 本地角色卡 JSON hard cap 为：UTF-8 文件 16 MiB、JSON 最大深度 3
 - V1 测试文件必须完整包含 Registry 可提供 ReleaseDocument 的已识别 PackageRelease 条目闭包；withdrawn tombstone 只能包级诊断且不能有效。文件仍无法证明外部世界书和全局/预设 Regex 环境，完整环境结论必须降级。
 - 新 generation 不会在已打开会话中自动出现；离线缓存可能是旧但一致的一代。
 - package withdrawal 与 release yank 必须在持久化、Index、公开详情和 resolver 候选中保持两个清晰范围。
-- 若找不到合适的 browser-compatible 求解库，实施必须暂停并重新决策，不能以赶进度为由自研通用内核。
+- Workshop 增加独占的 Rust/WASM build source boundary 和 MPL-2.0 依赖审计责任；生成物可复现门禁、false UNSAT 回归与差分/property tests 是升级前提。
 - 未来目录超过单文件预算，或 V2 需要强防回滚与 durable install lock 时，需要新的 ADR/schema。
 
 ## Migration
@@ -259,4 +267,4 @@ V1 本地角色卡 JSON hard cap 为：UTF-8 文件 16 MiB、JSON 最大深度 3
 - 通过 SourceBinding 覆盖率、近似名称或唯一候选现场推断 CardManifest。
 - repair 可以自动删除/停用导入包，或需要用户再进入一个“接受完整修复”状态才更新临时 `proposed`。
 
-当前代码与数据库仍可能包含这些能力。后续迁移必须盘点现有数据和 API 使用方，先建立 RegistrySnapshot publication 与读路径，再停止旧配置写入并安全退役入口。已有下载 redirect 可以迁移期兼容，但新客户端只信任 signed descriptor 与 Index locator。本 ADR 不授权自动删除数据、发布或部署。
+当前交付路径已经建立 RegistrySnapshot publication/read model、自动维护入口和 Preview/Production 显式发布命令，并停止旧配置运行时与配置写入口；数据库历史 schema 或记录仍可能存在。已有下载 redirect 只承担兼容职责，新客户端只信任 signed descriptor 与 Index locator。V1 不再写配置不等于可以删除既有配置：任何物理清理必须另行设计、审计并获得明确授权。本 ADR 对命令和运行边界的记录不授权实际执行发布、部署或自动删除数据。

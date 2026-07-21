@@ -1,0 +1,421 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import {
+  identifyReleaseDocument,
+  packageListQueryCodec,
+  registryIndexWireSchemaV1,
+  registrySnapshotDescriptorWireSchemaV1,
+  releaseDocumentWireSchemaV1,
+  type ReleaseDocumentWireV1,
+} from '@/modules/registry/domain';
+
+import {
+  createMaterializedRegistryPublicReader,
+} from './materialized-public-reader';
+import {
+  MaterializedReleaseDocumentReadError,
+  type MaterializedReleaseDocumentByteFetcher,
+} from './materialized-release-document';
+import type { MaterializedRegistrySnapshot } from './materialized-registry-reader';
+
+const publisherId = `pub_v1_${'a'.repeat(32)}`;
+const packageId = `mod:${publisherId}.public_reader`;
+const withdrawnPackageId = `mod:${publisherId}.withdrawn`;
+const packageRecordId = '018f0000-0000-7000-8000-000000000001';
+const entryId = 'entry_018f0000-0000-7000-8000-000000000002';
+const assetId = 'asset_018f0000-0000-7000-8000-000000000003';
+const contentBaseUrl = 'https://workshop-content.example/';
+const sha = (character: string) => character.repeat(64);
+
+function document(version: string, label: string): ReleaseDocumentWireV1 {
+  const assetSha256 = version === '2.0.0' ? sha('a') : sha('b');
+  return releaseDocumentWireSchemaV1.parse({
+    schemaVersion: 1,
+    package: {
+      type: 'mod',
+      id: packageId,
+      name: `${publisherId}.public_reader`,
+      version,
+      displayName: `${label} release`,
+      publisherId,
+    },
+    summary: `${label} materialized summary`,
+    artifact: {
+      sha256: version === '2.0.0' ? sha('c') : sha('d'),
+      byteLength: version === '2.0.0' ? 4_096 : 2_048,
+      mediaType: 'application/vnd.daoyuan.dymod+zip',
+    },
+    dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
+    conflicts: {},
+    entries: {
+      [entryId]: {
+        type: 'regex',
+        defaultEnabled: true,
+        content: {
+          id: '00000000-0000-4000-8000-000000000001',
+          scriptName: `${label} release`,
+          disabled: false,
+          runOnEdit: false,
+          findRegex: label,
+          trimStrings: [],
+          replaceString: 'verified',
+          placement: [1],
+          substituteRegex: 0,
+          minDepth: null,
+          maxDepth: null,
+          markdownOnly: false,
+          promptOnly: false,
+        },
+      },
+    },
+    ordering: {
+      worldbookOrder: [],
+      regexOrder: [entryId],
+      styleOrder: [],
+    },
+    readme: `# ${label}\n\nVerified README.`,
+    styles: {},
+    assets: {
+      [assetId]: {
+        label: `${label} cover`,
+        path: 'assets/cover.webp',
+        pathname:
+          `packages/${packageRecordId}/releases/${version}`
+          + `/assets/${assetSha256}.webp`,
+        normalizerVersion: 'sharp-static-webp-v1',
+        blobId: `sha256:${assetSha256}`,
+        sha256: assetSha256,
+        byteLength: 128,
+        mediaType: 'image/webp',
+        width: 64,
+        height: 96,
+      },
+    },
+  });
+}
+
+async function release(
+  current: ReleaseDocumentWireV1,
+  availability: 'available' | 'yanked',
+) {
+  const identity = await identifyReleaseDocument(current);
+  const version = current.package.version;
+  const common = {
+    version,
+    availability,
+    displayName: current.package.displayName,
+    summary: current.summary,
+    publishedAt: version === '2.0.0'
+      ? '2026-07-20T02:00:00.000Z'
+      : '2026-07-19T02:00:00.000Z',
+    counts: {
+      dependencies: 1,
+      conflicts: 0,
+      worldbookEntries: 0,
+      characterEntries: 0,
+      regexEntries: 1,
+      styles: 0,
+      assets: 1,
+    },
+    dependencies: current.dependencies,
+    conflicts: current.conflicts,
+    releaseDocument: {
+      pathname:
+        `packages/${packageRecordId}/releases/${version}/release-document.json`,
+      sha256: identity.sha256,
+      byteLength: identity.byteLength,
+      mediaType: 'application/json',
+    },
+    artifact: current.artifact,
+  } as const;
+  return {
+    projection: availability === 'available'
+      ? {
+          ...common,
+          artifact: {
+            ...common.artifact,
+            pathname:
+              `packages/${packageRecordId}/releases/${version}/artifact.dymod`,
+          },
+        }
+      : common,
+    identity,
+  } as const;
+}
+
+async function fixture(input: Readonly<{
+  allYanked?: boolean;
+  withdrawn?: boolean;
+}> = {}) {
+  const currentDocument = document('2.0.0', 'Historical');
+  const stableDocument = document('1.0.0', 'Stable');
+  const [current, stable] = await Promise.all([
+    release(currentDocument, 'yanked'),
+    release(stableDocument, input.allYanked ? 'yanked' : 'available'),
+  ]);
+  const packages = input.withdrawn
+    ? [{
+        packageId: withdrawnPackageId,
+        availability: 'withdrawn' as const,
+        releases: [{
+          version: '1.0.0',
+          artifact: { sha256: stableDocument.artifact.sha256 },
+          dependencies: stableDocument.dependencies,
+          conflicts: stableDocument.conflicts,
+        }],
+      }]
+    : [{
+        packageId,
+        type: 'mod' as const,
+        availability: 'available' as const,
+        publisher: {
+          publisherId,
+          currentDisplayName: 'Materialized publisher',
+          currentAvatarUrl: null,
+        },
+        releases: [current.projection, stable.projection],
+      }];
+  const index = registryIndexWireSchemaV1.parse({
+    schemaVersion: 1,
+    cardManifests: [],
+    packages,
+  });
+  const indexSha256 = sha('e');
+  const descriptor = registrySnapshotDescriptorWireSchemaV1.parse({
+    schemaVersion: 1,
+    trustDomain: 'preview',
+    generation: '42',
+    createdAt: '2026-07-20T00:00:00.000Z',
+    expiresAt: '2026-07-27T00:00:00.000Z',
+    contentBaseUrl,
+    indexPath: `workshop-static/registry/v1/indexes/${indexSha256}.json`,
+    indexSha256,
+    indexByteLength: 1,
+    signature: {
+      algorithm: 'Ed25519',
+      keyId: 'preview-registry-v1',
+      value: 'A'.repeat(86),
+    },
+  });
+  const snapshot = Object.freeze({ descriptor, index }) satisfies MaterializedRegistrySnapshot;
+  const bytesByUrl = new Map([
+    [
+      `${contentBaseUrl}${current.projection.releaseDocument.pathname}`,
+      current.identity.bytes,
+    ],
+    [
+      `${contentBaseUrl}${stable.projection.releaseDocument.pathname}`,
+      stable.identity.bytes,
+    ],
+  ]);
+  return { snapshot, bytesByUrl } as const;
+}
+
+function reader(
+  snapshot: MaterializedRegistrySnapshot,
+  fetchReleaseDocumentBytes: MaterializedReleaseDocumentByteFetcher,
+) {
+  return createMaterializedRegistryPublicReader({
+    loadSnapshot: async () => snapshot,
+    fetchReleaseDocumentBytes,
+  });
+}
+
+function fetchFrom(
+  bytesByUrl: ReadonlyMap<string, Uint8Array>,
+): MaterializedReleaseDocumentByteFetcher {
+  return async (url, options) => {
+    const bytes = bytesByUrl.get(url);
+    if (bytes === undefined || bytes.byteLength !== options.expectedByteLength) {
+      throw new TypeError('fixture object identity mismatch');
+    }
+    return bytes;
+  };
+}
+
+describe('materialized Registry public compatibility reader', () => {
+  it('serves available discovery and full RD-backed sections without Neon facts', async () => {
+    const current = await fixture();
+    const registry = reader(current.snapshot, fetchFrom(current.bytesByUrl));
+
+    await expect(registry.listPackages(packageListQueryCodec.encode({
+      query: null,
+      type: 'all',
+      cursor: null,
+      limit: 30,
+    }))).resolves.toMatchObject({
+      items: [{ packageId, latestRelease: { version: '1.0.0' } }],
+    });
+    await expect(registry.getLatestPackage({ packageId })).resolves.toMatchObject({
+      packageId,
+      latestRelease: {
+        version: '1.0.0',
+        availability: 'available',
+        hasReadme: true,
+        artifact: { downloadUrl: expect.stringContaining('/artifact') },
+      },
+    });
+    await expect(registry.getReleaseHistory({ packageId })).resolves.toMatchObject({
+      releases: [
+        { version: '2.0.0', availability: 'yanked' },
+        { version: '1.0.0', availability: 'available' },
+      ],
+    });
+    await expect(registry.getReleaseReadme({
+      packageId,
+      version: '1.0.0',
+    })).resolves.toMatchObject({ preview: '# Stable\n\nVerified README.' });
+    await expect(registry.getReleaseReadmeSource({
+      packageId,
+      version: '1.0.0',
+    })).resolves.toMatchObject({ readme: '# Stable\n\nVerified README.' });
+    await expect(registry.getReleaseEntries({
+      packageId,
+      version: '1.0.0',
+    })).resolves.toMatchObject({ entries: [{ entryId, ordinal: 0 }] });
+    await expect(registry.getReleaseAssets({
+      packageId,
+      version: '1.0.0',
+    })).resolves.toMatchObject({
+      assets: [{ assetId, url: expect.stringMatching(/^https:/u) }],
+    });
+    await expect(registry.getReleaseRelations({
+      packageId,
+      version: '1.0.0',
+    })).resolves.toMatchObject({
+      availability: 'available',
+      completeArtifactUrl: expect.stringContaining('/artifact'),
+    });
+  });
+
+  it('keeps yanked history readable while removing every install locator', async () => {
+    const current = await fixture();
+    const registry = reader(current.snapshot, fetchFrom(current.bytesByUrl));
+
+    await expect(registry.getExactRelease({
+      packageId,
+      version: '2.0.0',
+    })).resolves.toMatchObject({
+      availability: 'yanked',
+      artifact: { downloadUrl: null },
+    });
+    await expect(registry.getReleaseReadme({
+      packageId,
+      version: '2.0.0',
+    })).resolves.toMatchObject({ preview: '# Historical\n\nVerified README.' });
+    await expect(registry.getReleaseReadmeSource({
+      packageId,
+      version: '2.0.0',
+    })).resolves.toMatchObject({ readme: '# Historical\n\nVerified README.' });
+    await expect(registry.getReleaseEntries({
+      packageId,
+      version: '2.0.0',
+    })).resolves.toMatchObject({ entries: [{ entryId, ordinal: 0 }] });
+    await expect(registry.getReleaseAssets({
+      packageId,
+      version: '2.0.0',
+    })).resolves.toMatchObject({
+      assets: [{ assetId, url: expect.stringMatching(/^https:/u) }],
+    });
+    await expect(registry.getReleaseRelations({
+      packageId,
+      version: '2.0.0',
+    })).resolves.toMatchObject({
+      availability: 'yanked',
+      completeArtifactUrl: null,
+    });
+  });
+
+  it('keeps an all-yanked package addressable with no latest release', async () => {
+    const current = await fixture({ allYanked: true });
+    const registry = reader(current.snapshot, fetchFrom(current.bytesByUrl));
+
+    await expect(registry.getLatestPackage({ packageId })).resolves.toEqual({
+      packageId,
+      type: 'mod',
+      publisher: {
+        publisherId,
+        currentDisplayName: 'Materialized publisher',
+        currentAvatarUrl: null,
+      },
+      latestRelease: null,
+    });
+    await expect(registry.getExactRelease({
+      packageId,
+      version: '1.0.0',
+    })).resolves.toMatchObject({ availability: 'yanked' });
+  });
+
+  it('treats withdrawn packages as 404-compatible before fetching any RD', async () => {
+    const current = await fixture({ withdrawn: true });
+    const fetchReleaseDocumentBytes = vi.fn<MaterializedReleaseDocumentByteFetcher>();
+    const registry = reader(current.snapshot, fetchReleaseDocumentBytes);
+
+    await expect(registry.getLatestPackage({ packageId: withdrawnPackageId }))
+      .rejects.toMatchObject({ code: 'PACKAGE_NOT_FOUND' });
+    await expect(registry.getReleaseHistory({ packageId: withdrawnPackageId }))
+      .rejects.toMatchObject({ code: 'PACKAGE_NOT_FOUND' });
+    await expect(registry.getExactRelease({
+      packageId: withdrawnPackageId,
+      version: '1.0.0',
+    })).rejects.toMatchObject({ code: 'PACKAGE_NOT_FOUND' });
+    await expect(registry.getReleaseReadme({
+      packageId: withdrawnPackageId,
+      version: '1.0.0',
+    })).rejects.toMatchObject({ code: 'PACKAGE_NOT_FOUND' });
+    await expect(registry.getReleaseReadmeSource({
+      packageId: withdrawnPackageId,
+      version: '1.0.0',
+    })).rejects.toMatchObject({ code: 'PACKAGE_NOT_FOUND' });
+    await expect(registry.getReleaseEntries({
+      packageId: withdrawnPackageId,
+      version: '1.0.0',
+    })).rejects.toMatchObject({ code: 'PACKAGE_NOT_FOUND' });
+    await expect(registry.getReleaseAssets({
+      packageId: withdrawnPackageId,
+      version: '1.0.0',
+    })).rejects.toMatchObject({ code: 'PACKAGE_NOT_FOUND' });
+    await expect(registry.getReleaseRelations({
+      packageId: withdrawnPackageId,
+      version: '1.0.0',
+    })).rejects.toMatchObject({ code: 'PACKAGE_NOT_FOUND' });
+    expect(fetchReleaseDocumentBytes).not.toHaveBeenCalled();
+  });
+
+  it('pins each response to one generation and fails closed on RD hash or length drift', async () => {
+    const current = await fixture();
+    const loadSnapshot = vi.fn(async () => current.snapshot);
+    const fetchReleaseDocumentBytes = vi.fn(fetchFrom(current.bytesByUrl));
+    const registry = createMaterializedRegistryPublicReader({
+      loadSnapshot,
+      fetchReleaseDocumentBytes,
+    });
+
+    await expect(registry.getExactRelease({
+      packageId,
+      version: '1.0.0',
+    })).resolves.toMatchObject({ version: '1.0.0' });
+    expect(loadSnapshot).toHaveBeenCalledOnce();
+    expect(fetchReleaseDocumentBytes).toHaveBeenCalledOnce();
+
+    const stableUrl = [...current.bytesByUrl.keys()]
+      .find((url) => url.includes('/1.0.0/'))!;
+    const stableBytes = current.bytesByUrl.get(stableUrl)!;
+    const corrupted = Uint8Array.from(stableBytes);
+    corrupted[corrupted.byteLength - 1] ^= 1;
+    const corruptReader = reader(current.snapshot, async () => corrupted);
+    await expect(corruptReader.getExactRelease({
+      packageId,
+      version: '1.0.0',
+    })).rejects.toEqual(new MaterializedReleaseDocumentReadError());
+
+    const shortReader = reader(current.snapshot, async (_url, options) => {
+      expect(options.expectedByteLength).toBe(stableBytes.byteLength);
+      return stableBytes.slice(0, -1);
+    });
+    await expect(shortReader.getExactRelease({
+      packageId,
+      version: '1.0.0',
+    })).rejects.toEqual(new MaterializedReleaseDocumentReadError());
+  });
+});

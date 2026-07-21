@@ -1,12 +1,20 @@
-import { workshopConfigurationHttpHandlers } from './_lib/runtime-handlers';
+import {
+  workshopConfigurationReadRetired,
+  workshopConfigurationReadRetiredHead,
+  workshopConfigurationWriteRetired,
+} from './_lib/retirement';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export function GET(request: Request): Promise<Response> {
-  return workshopConfigurationHttpHandlers.list(request);
+export function GET(_request: Request): Response {
+  return workshopConfigurationReadRetired();
 }
 
-export function POST(request: Request): Promise<Response> {
-  return workshopConfigurationHttpHandlers.create(request);
+export function HEAD(_request: Request): Response {
+  return workshopConfigurationReadRetiredHead();
+}
+
+export function POST(_request: Request): Response {
+  return workshopConfigurationWriteRetired();
 }

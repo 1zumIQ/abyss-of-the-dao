@@ -1,5 +1,6 @@
 'use client';
 
+import { createDiscordAuthStartPath } from '@daoyuan/auth/contracts';
 import {
   createContext,
   useCallback,
@@ -196,9 +197,12 @@ function authStartUrl(
   returnTo: string,
   requestId?: string,
 ): string {
-  const params = new URLSearchParams({ surface, mode, returnTo });
-  if (requestId) params.set('requestId', requestId);
-  return new URL(`/api/auth/discord/start?${params.toString()}`, window.location.origin).toString();
+  return new URL(createDiscordAuthStartPath({
+    surface,
+    mode,
+    returnTo,
+    ...(requestId ? { requestId } : {}),
+  }), window.location.origin).toString();
 }
 
 function createAuthRequestId(): string {

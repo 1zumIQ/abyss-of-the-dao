@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { publicationPublicOriginSchema } from '@/modules/publication/domain';
-import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 import {
   resolveWorkshopRuntimeDatabaseConfig,
   withWorkshopDb,

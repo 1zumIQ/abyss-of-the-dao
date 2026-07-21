@@ -30,7 +30,7 @@ const NAV_ITEMS: readonly NavItem[] = [
   },
   {
     href: '/workshop/configurations' as Route,
-    label: '我的配置',
+    label: '本地预览',
     isActive: (pathname) => pathname.startsWith('/workshop/configurations'),
   },
   {

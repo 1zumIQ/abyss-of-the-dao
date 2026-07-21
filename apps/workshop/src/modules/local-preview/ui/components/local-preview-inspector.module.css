@@ -1,0 +1,215 @@
+.nodeInspector {
+  display: grid;
+  gap: var(--space-4);
+  padding: clamp(var(--space-4), 3vw, var(--space-6));
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--panel-soft);
+}
+
+.nodeInspector__empty {
+  min-height: clamp(10rem, 24dvh, 16rem);
+  place-content: center;
+  text-align: center;
+}
+
+.nodeInspector__empty h3,
+.nodeInspector__empty p,
+.nodeInspector__head h3,
+.nodeInspector__head p,
+.nodeInspector__message,
+.entryContentDiff__head h4,
+.entryContentDiff__notice,
+.entryContentField__head h5,
+.entryContentField__truncated {
+  margin: 0;
+}
+
+.nodeInspector__empty p,
+.nodeInspector__head p,
+.nodeInspector__message,
+.entryContentDiff__notice,
+.entryContentField__truncated {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.55;
+}
+
+.nodeInspector__head,
+.nodeInspector__identity,
+.nodeInspector__nodeActions,
+.nodeInspectorEntry__head,
+.nodeInspectorEntry__identity,
+.nodeInspectorEntry__actions,
+.entryContentDiff__head,
+.entryContentField__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.nodeInspector__identity,
+.nodeInspectorEntry__identity {
+  min-width: 0;
+  justify-content: flex-start;
+}
+
+.nodeInspector__head h3 {
+  margin-top: var(--space-1);
+  overflow-wrap: anywhere;
+  font-size: var(--text-lg);
+  font-weight: 650;
+}
+
+.nodeInspector__nodeActions,
+.nodeInspectorEntry__actions {
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.nodeInspector__switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.nodeInspector__entries {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.nodeInspectorEntry {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel-raised);
+}
+
+.nodeInspectorEntry__identity h4 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.nodeInspectorEntry__facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.nodeInspectorEntry__facts div {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.nodeInspectorEntry__facts dt {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.nodeInspectorEntry__facts dd {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.entryContentDiff {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border-inline-start: 0.1875rem solid var(--gold-bright);
+  border-radius: var(--radius-sm);
+  background: var(--panel-raised);
+}
+
+.entryContentDiff__head h4 {
+  margin-top: var(--space-2);
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.entryContentDiff__fields {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.entryContentField {
+  display: grid;
+  gap: var(--space-3);
+  padding-block-start: var(--space-3);
+  border-block-start: 0.0625rem solid var(--line);
+}
+
+.entryContentField__head h5 {
+  font-size: var(--text-sm);
+  font-weight: 650;
+}
+
+.entryContentField__values {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.entryContentField__values div {
+  min-width: 0;
+}
+
+.entryContentField__values dt {
+  margin-bottom: var(--space-1);
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.entryContentField__values dd {
+  margin: 0;
+}
+
+.entryContentField__values pre {
+  max-height: clamp(8rem, 24dvh, 16rem);
+  padding: var(--space-3);
+  margin: 0;
+  overflow: auto;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  background: var(--bg);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 48rem) {
+  .nodeInspector__head,
+  .nodeInspectorEntry__head,
+  .entryContentDiff__head {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .nodeInspector__nodeActions,
+  .nodeInspectorEntry__actions {
+    justify-content: flex-start;
+  }
+
+  .nodeInspectorEntry__facts,
+  .entryContentField__values {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

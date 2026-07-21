@@ -13,6 +13,7 @@ const environment = Object.freeze({
 });
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac39201';
 const actorProfileId = '019b1022-8a8e-7a86-96e8-3d458ac39202';
+const mutationId = '019b1022-8a8e-7a86-96e8-3d458ac39203';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const packageId = `mod:${publisherId}.snow`;
 const deletedAt = '2026-07-19T01:00:00.000Z';
@@ -36,44 +37,70 @@ function request(
 
 function deleteCommand(reason = 'Policy violation') {
   return {
-    schemaVersion: 1 as const,
+    schemaVersion: 2 as const,
     data: {
+      mutationId,
       packageRecordId,
-      expectedDeletedAt: null,
-      expectedUpdatedAt: '2026-07-19T00:00:00.000Z',
+      expectedAvailability: 'available' as const,
+      expectedAvailabilityRevision: 8,
+      expectedAvailabilityUpdatedAt: '2026-07-19T00:00:00.000Z',
       reason,
     },
   };
 }
 
-function restoreCommand(expectedDeletedAt = deletedAt) {
+function restoreCommand() {
+  return {
+    schemaVersion: 2 as const,
+    data: {
+      mutationId,
+      packageRecordId,
+      expectedAvailability: 'withdrawn' as const,
+      expectedAvailabilityRevision: 9,
+      expectedAvailabilityUpdatedAt: deletedAt,
+      reason: 'Appeal accepted',
+    },
+  };
+}
+
+function legacyRestoreCommand(expectedDeletedAt = deletedAt) {
   return {
     schemaVersion: 1 as const,
     data: {
       packageRecordId,
       expectedDeletedAt,
       expectedUpdatedAt: expectedDeletedAt,
-      reason: 'Appeal accepted',
+      reason: 'Legacy appeal accepted',
     },
   };
 }
 
 function service(): WorkshopModerationRequestService {
   return {
-    softDeletePackage: vi.fn(async () => ({
-      value: {
+    softDeletePackage: vi.fn(async (_request, command) => ({
+      sourceCommandSchemaVersion: command.schemaVersion,
+      mutationId: command.schemaVersion === 2 ? command.data.mutationId : null,
+      state: {
         packageRecordId,
         packageId,
+        availability: 'withdrawn' as const,
+        availabilityRevision: 9,
+        availabilityUpdatedAt: deletedAt,
         deletedAt,
         deletedByProfileId: actorProfileId,
         updatedAt: deletedAt,
       },
       changed: true,
     })),
-    restorePackage: vi.fn(async () => ({
-      value: {
+    restorePackage: vi.fn(async (_request, command) => ({
+      sourceCommandSchemaVersion: command.schemaVersion,
+      mutationId: command.schemaVersion === 2 ? command.data.mutationId : null,
+      state: {
         packageRecordId,
         packageId,
+        availability: 'available' as const,
+        availabilityRevision: 10,
+        availabilityUpdatedAt: '2026-07-19T02:00:00.000Z',
         deletedAt: null,
         deletedByProfileId: null,
         updatedAt: '2026-07-19T02:00:00.000Z',
@@ -101,11 +128,8 @@ function handlers(
 const params = Promise.resolve({ packageRecordId });
 
 describe('Workshop moderation HTTP handlers', () => {
-  it('soft-deletes a package through a private no-store V1 response', async () => {
-    const refreshPublicPackageCache = vi.fn(async (_mutation: unknown) => undefined);
-    const { handlers: http, routeService } = handlers(service(), {
-      refreshPublicPackageCache,
-    });
+  it('soft-deletes a package through a private same-origin V2 response', async () => {
+    const { handlers: http, routeService } = handlers();
     const response = await http.softDeletePackage(
       request(`/workshop/api/admin/packages/${packageRecordId}`, deleteCommand(), 'DELETE'),
       params,
@@ -114,16 +138,22 @@ describe('Workshop moderation HTTP handlers', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin');
     await expect(response.json()).resolves.toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
-        value: {
+        sourceCommandSchemaVersion: 2,
+        mutationId,
+        changed: true,
+        state: {
           packageRecordId,
           packageId,
+          availability: 'withdrawn',
+          availabilityRevision: 9,
+          availabilityUpdatedAt: deletedAt,
           deletedAt,
           updatedAt: deletedAt,
         },
-        changed: true,
       },
     });
     expect(routeService.softDeletePackage).toHaveBeenCalledWith(
@@ -131,23 +161,14 @@ describe('Workshop moderation HTTP handlers', () => {
       deleteCommand(),
       environment,
     );
-    expect(refreshPublicPackageCache).toHaveBeenCalledWith({
-      value: {
-        packageRecordId,
-        packageId,
-        deletedAt,
-        updatedAt: deletedAt,
-      },
-      changed: true,
-    });
   });
 
-  it('restores only with the exact V1 CAS command', async () => {
+  it('accepts an exact legacy V1 command while writing only the V2 response', async () => {
     const { handlers: http, routeService } = handlers();
     const response = await http.restorePackage(
       request(
         `/workshop/api/admin/packages/${packageRecordId}/restore`,
-        restoreCommand(),
+        legacyRestoreCommand(),
         'POST',
       ),
       params,
@@ -155,12 +176,21 @@ describe('Workshop moderation HTTP handlers', () => {
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
-      schemaVersion: 1,
-      data: { value: { deletedAt: null }, changed: true },
+      schemaVersion: 2,
+      data: {
+        sourceCommandSchemaVersion: 1,
+        mutationId: null,
+        state: {
+          availability: 'available',
+          availabilityRevision: 10,
+          deletedAt: null,
+        },
+        changed: true,
+      },
     });
     expect(routeService.restorePackage).toHaveBeenCalledWith(
       expect.any(Request),
-      restoreCommand(),
+      legacyRestoreCommand(),
       environment,
     );
   });
@@ -206,7 +236,7 @@ describe('Workshop moderation HTTP handlers', () => {
   it('fails closed for future versions, empty reasons, and path/body mismatches', async () => {
     const { handlers: http, routeService } = handlers();
     const inputs = [
-      { ...deleteCommand(), schemaVersion: 2 },
+      { ...deleteCommand(), schemaVersion: 3 },
       deleteCommand(''),
       {
         schemaVersion: 1,
@@ -217,7 +247,7 @@ describe('Workshop moderation HTTP handlers', () => {
         },
       },
       {
-        schemaVersion: 1,
+        schemaVersion: 2,
         data: {
           ...deleteCommand().data,
           packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac39299',
@@ -254,6 +284,7 @@ describe('Workshop moderation HTTP handlers', () => {
     );
     expect(absent.status).toBe(404);
     expect(unauthorized.status).toBe(404);
+    expect(absent.headers.get('cross-origin-resource-policy')).toBe('same-origin');
     await expect(absent.text()).resolves.toBe(await unauthorized.text());
   });
 
@@ -272,7 +303,28 @@ describe('Workshop moderation HTTP handlers', () => {
     );
     expect(response.status).toBe(409);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin');
     await expect(response.text()).resolves.not.toContain('private timestamp');
+  });
+
+  it('maps mutation ID reuse to a safe V1 error-lineage conflict', async () => {
+    const routeService = service();
+    vi.mocked(routeService.softDeletePackage).mockRejectedValueOnce(
+      new WorkshopModerationError('MUTATION_ID_CONFLICT', 'private command fingerprint'),
+    );
+    const response = await handlers(routeService).handlers.softDeletePackage(
+      request(`/workshop/api/admin/packages/${packageRecordId}`, deleteCommand(), 'DELETE'),
+      params,
+    );
+    expect(response.status).toBe(409);
+    expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin');
+    await expect(response.json()).resolves.toEqual({
+      schemaVersion: 1,
+      data: {
+        code: 'MUTATION_ID_CONFLICT',
+        message: 'The Workshop package moderation mutation ID is already in use',
+      },
+    });
   });
 
   it('maps a stale active-generation delete token to the same safe conflict', async () => {

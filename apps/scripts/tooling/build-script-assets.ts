@@ -419,9 +419,7 @@ function defaultAppOriginForBuild(): string {
     return DEFAULT_SCRIPT_PREVIEW_APP_ORIGIN;
   }
 
-  return configuredOrigin(process.env.VERCEL_BRANCH_URL)
-    ?? configuredOrigin(process.env.VERCEL_URL)
-    ?? DEFAULT_SCRIPT_APP_ORIGIN;
+  return configuredOrigin(process.env.VERCEL_BRANCH_URL) ?? DEFAULT_SCRIPT_APP_ORIGIN;
 }
 
 function configuredOrigin(value: string | undefined): string | undefined {

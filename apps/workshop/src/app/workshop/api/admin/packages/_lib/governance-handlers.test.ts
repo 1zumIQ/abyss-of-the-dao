@@ -28,6 +28,9 @@ function service(): WorkshopPackageGovernanceRequestService {
         packageType: 'dlc' as const,
         ownerPublisherId: null,
         firstPublishedAt: '2026-07-19T01:00:00.000Z',
+        availability: 'withdrawn' as const,
+        availabilityRevision: 3,
+        availabilityUpdatedAt: '2026-07-19T02:00:00.000Z',
         deletedAt: '2026-07-19T02:00:00.000Z',
         updatedAt: '2026-07-19T02:00:00.000Z',
         latestRelease: {
@@ -56,7 +59,13 @@ describe('Workshop package governance HTTP handlers', () => {
         packageId: 'dlc:daoyuan.snow',
       },
     });
-    expect(parseWorkshopPackageGovernanceQuery(request('?schemaVersion=2'))).toBeNull();
+    expect(parseWorkshopPackageGovernanceQuery(request('?schemaVersion=2'))).toEqual({
+      packageType: 'all',
+      deletion: 'all',
+      cursor: null,
+      limit: 50,
+    });
+    expect(parseWorkshopPackageGovernanceQuery(request('?schemaVersion=3'))).toBeNull();
     expect(parseWorkshopPackageGovernanceQuery(request(
       '?cursorPackageId=dlc%3Adaoyuan.snow',
     ))).toBeNull();
@@ -77,10 +86,17 @@ describe('Workshop package governance HTTP handlers', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin');
     await expect(response.json()).resolves.toMatchObject({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
-        items: [{ packageType: 'dlc', ownerPublisherId: null }],
+        items: [{
+          packageType: 'dlc',
+          ownerPublisherId: null,
+          availability: 'withdrawn',
+          availabilityRevision: 3,
+          availabilityUpdatedAt: '2026-07-19T02:00:00.000Z',
+        }],
       },
     });
     expect(routeService.listPublishedPackages).toHaveBeenCalledWith(
@@ -111,6 +127,7 @@ describe('Workshop package governance HTTP handlers', () => {
       environment,
     }).listPublishedPackages(request());
     expect(response.status).toBe(404);
+    expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin');
     await expect(response.text()).resolves.not.toContain('private role state');
   });
 });

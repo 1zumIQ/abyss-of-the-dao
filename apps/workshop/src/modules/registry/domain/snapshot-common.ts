@@ -1,0 +1,229 @@
+import { z } from 'zod';
+
+import {
+  dymodKeyIdSchema,
+  dymodSignatureAlgorithmSchema,
+  dymodSignatureValueSchema,
+  normalizedTextSchema,
+  packageVersionSchema,
+  publisherIdSchema,
+  semverRangeSchema,
+  sha256Schema,
+} from '@/modules/content/domain';
+import { dymodTrustDomainSchema } from '@/modules/dymod/domain';
+import {
+  packageIdSchemaV1,
+  resolutionNodeIdSchemaV1,
+} from '@/modules/resolution/domain';
+
+export const RegistrySnapshotDescriptorSchemaVersion = 1 as const;
+export const RegistryIndexSchemaVersion = 1 as const;
+export const ReleaseDocumentSchemaVersion = 1 as const;
+
+export const REGISTRY_SNAPSHOT_SIGNATURE_CONTEXT =
+  'daoyuan.workshop.registry-snapshot' as const;
+export const REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS =
+  7 * 24 * 60 * 60 * 1_000;
+export const REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES = 64 * 1_024;
+export const REGISTRY_CONTENT_BASE_URL_MAX_LENGTH = 2_048;
+
+export const REGISTRY_INDEX_MAX_CANONICAL_BYTES = 16 * 1_024 * 1_024;
+export const REGISTRY_INDEX_MAX_BROTLI_BYTES = 4 * 1_024 * 1_024;
+export const REGISTRY_INDEX_MAX_PACKAGES = 10_000;
+export const REGISTRY_INDEX_MAX_RELEASES = 10_000;
+export const REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE = 256;
+export const REGISTRY_INDEX_MAX_RELATION_EDGES = 100_000;
+export const REGISTRY_INDEX_MAX_CARD_MANIFESTS = 64;
+export const RELEASE_DOCUMENT_MAX_CANONICAL_BYTES = 12 * 1_024 * 1_024;
+export const REGISTRY_PREVIEW_MAX_RELEASES = 64;
+export const REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES = 32 * 1_024 * 1_024;
+export const REGISTRY_PREVIEW_MAX_ENTRIES = 4_096;
+export const REGISTRY_BUDGET_WARNING_RATIO = 0.75;
+
+export const registryGenerationSchema = z.string().regex(
+  /^[1-9][0-9]*$/u,
+  'Registry generation must be a positive decimal string',
+);
+
+export const registrySha256Schema = sha256Schema;
+export const registryByteLengthSchema = z.number().int().positive().safe();
+export const registryTrustDomainSchema = dymodTrustDomainSchema;
+
+export const registryContentBaseUrlSchema = z.url()
+  .max(REGISTRY_CONTENT_BASE_URL_MAX_LENGTH)
+  .refine((value) => {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'https:'
+      && parsed.username === ''
+      && parsed.password === ''
+      && parsed.search === ''
+      && parsed.hash === ''
+      && parsed.pathname.endsWith('/')
+      && parsed.toString() === value;
+  } catch {
+    return false;
+  }
+  }, 'Registry content base URL must be a canonical HTTPS directory URL');
+
+export const registryIndexPathnameSchemaV1 = z.string()
+  .max(512)
+  .regex(
+    /^workshop-static\/registry\/v1\/indexes\/[0-9a-f]{64}\.json$/u,
+    'Registry Index locator must use the V1 hash-addressed pathname',
+  );
+
+export const registryReleaseDocumentPathnameSchemaV1 = z.string()
+  .max(512)
+  .regex(
+    /^packages\/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/releases\/(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\/release-document\.json$/u,
+    'ReleaseDocument locator must use the immutable V1 release pathname',
+  );
+
+export const registryArtifactPathnameSchemaV1 = z.string()
+  .max(512)
+  .regex(
+    /^packages\/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/releases\/(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\/artifact\.dymod$/u,
+    'Artifact locator must use the immutable V1 release pathname',
+  );
+
+export const registryAssetPathnameSchemaV1 = z.string()
+  .max(512)
+  .regex(
+    /^packages\/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/releases\/(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\/assets\/[0-9a-f]{64}\.webp$/u,
+    'Release asset locator must use the immutable V1 content pathname',
+  );
+
+const registryReleaseLocatorPattern = /^packages\/(?<packageRecordId>[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/releases\/(?<version>(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))\/(?<resource>release-document\.json|artifact\.dymod|assets\/(?<assetSha256>[0-9a-f]{64})\.webp)$/u;
+
+export type RegistryReleaseLocatorPartsV1 = Readonly<{
+  packageRecordId: string;
+  version: string;
+  resource: 'release-document.json' | 'artifact.dymod' | `assets/${string}.webp`;
+  assetSha256: string | null;
+}>;
+
+export function parseRegistryReleaseLocatorPathnameV1(
+  pathname: string,
+): RegistryReleaseLocatorPartsV1 | null {
+  const groups = registryReleaseLocatorPattern.exec(pathname)?.groups;
+  if (!groups) return null;
+  return Object.freeze({
+    packageRecordId: groups.packageRecordId!,
+    version: groups.version!,
+    resource: groups.resource! as RegistryReleaseLocatorPartsV1['resource'],
+    assetSha256: groups.assetSha256 ?? null,
+  });
+}
+
+export const registrySignatureSchemaV1 = z.strictObject({
+  algorithm: dymodSignatureAlgorithmSchema,
+  keyId: dymodKeyIdSchema,
+  value: dymodSignatureValueSchema,
+});
+
+export const registryPackageAvailabilitySchemaV1 = z.enum([
+  'available',
+  'withdrawn',
+]);
+export const registryReleaseAvailabilitySchemaV1 = z.enum([
+  'available',
+  'yanked',
+]);
+
+export const registryArtifactIdentitySchemaV1 = z.strictObject({
+  sha256: registrySha256Schema,
+  byteLength: registryByteLengthSchema,
+  mediaType: z.literal('application/vnd.daoyuan.dymod+zip'),
+});
+
+export const registryAvailableArtifactSchemaV1 = z.strictObject({
+  ...registryArtifactIdentitySchemaV1.shape,
+  pathname: registryArtifactPathnameSchemaV1,
+});
+
+export const registryReleaseDocumentLocatorSchemaV1 = z.strictObject({
+  pathname: registryReleaseDocumentPathnameSchemaV1,
+  sha256: registrySha256Schema,
+  byteLength: registryByteLengthSchema.max(RELEASE_DOCUMENT_MAX_CANONICAL_BYTES),
+  mediaType: z.literal('application/json'),
+});
+
+export const registryPublisherSummarySchemaV1 = z.strictObject({
+  publisherId: publisherIdSchema,
+  currentDisplayName: normalizedTextSchema
+    .min(1)
+    .max(256)
+    .refine((value) => value === value.trim(), 'Display name must be canonical'),
+  currentAvatarUrl: z.null(),
+});
+
+export const registryRelationMapSchemaV1 = z.record(
+  z.string().min(1),
+  semverRangeSchema,
+).superRefine((relations, context) => {
+  for (const targetId of Object.keys(relations)) {
+    if (!resolutionNodeIdSchemaV1.safeParse(targetId).success) {
+      context.addIssue({
+        code: 'custom',
+        path: [targetId],
+        message: 'Registry relation target must be a CardComponent or package ID',
+      });
+    }
+  }
+});
+
+export const registryReleaseIdentitySchemaV1 = z.strictObject({
+  packageId: packageIdSchemaV1,
+  version: packageVersionSchema,
+  artifact: registryArtifactIdentitySchemaV1,
+});
+
+export function addRegistryRelationIssues(
+  value: Readonly<{
+    packageId: string;
+    dependencies: Readonly<Record<string, string>>;
+    conflicts: Readonly<Record<string, string>>;
+  }>,
+  context: z.RefinementCtx,
+  pathPrefix: readonly PropertyKey[] = [],
+): void {
+  if (Object.keys(value.dependencies).length === 0) {
+    context.addIssue({
+      code: 'custom',
+      path: [...pathPrefix, 'dependencies'],
+      message: 'A PackageRelease must declare a dependency path to daoyuan.core',
+    });
+  }
+  if (Object.hasOwn(value.dependencies, value.packageId)) {
+    context.addIssue({
+      code: 'custom',
+      path: [...pathPrefix, 'dependencies', value.packageId],
+      message: 'A PackageRelease cannot depend on itself',
+    });
+  }
+  if (Object.hasOwn(value.conflicts, value.packageId)) {
+    context.addIssue({
+      code: 'custom',
+      path: [...pathPrefix, 'conflicts', value.packageId],
+      message: 'A PackageRelease cannot conflict with itself',
+    });
+  }
+  for (const targetId of Object.keys(value.conflicts)) {
+    if (!Object.hasOwn(value.dependencies, targetId)) continue;
+    context.addIssue({
+      code: 'custom',
+      path: [...pathPrefix, 'conflicts', targetId],
+      message: 'A relation target cannot be both a dependency and a conflict',
+    });
+  }
+}
+
+export type RegistryTrustDomain = z.infer<typeof registryTrustDomainSchema>;
+export type RegistrySignatureV1 = z.infer<typeof registrySignatureSchemaV1>;
+export type RegistryArtifactIdentityV1 = z.infer<
+  typeof registryArtifactIdentitySchemaV1
+>;
+export type RegistryReleaseDocumentLocatorV1 = z.infer<
+  typeof registryReleaseDocumentLocatorSchemaV1
+>;

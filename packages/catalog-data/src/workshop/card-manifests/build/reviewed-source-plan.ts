@@ -111,6 +111,17 @@ const COMPONENT_IDS_BY_CATALOG_VERSION = {
   ],
 } as const satisfies Record<CatalogVersionKey, readonly V1CardComponentId[]>;
 
+const REVIEWED_CARD_SOURCE_BY_CATALOG_VERSION = {
+  v49: { catalogVersion: 'v49', formalName: '《道渊》4.9版本', aliases: [] },
+  v50: { catalogVersion: 'v50', formalName: '《道渊》v5.0', aliases: [] },
+  v51: { catalogVersion: 'v51', formalName: '《道渊》v5.1', aliases: [] },
+  v52: { catalogVersion: 'v52', formalName: '《道渊》v5.2', aliases: [] },
+} as const satisfies Record<CatalogVersionKey, Readonly<{
+  catalogVersion: CatalogVersionKey;
+  formalName: string;
+  aliases: readonly string[];
+}>>;
+
 export class ReviewedBuiltinEntrySourceError extends Error {
   readonly code = 'INVALID_REVIEWED_BUILTIN_ENTRY_SOURCE' as const;
 
@@ -196,6 +207,7 @@ export function createReviewedCardManifestSourcePlan(
 
   return cardManifestSourcePlanSchema.parse({
     coreVersion: getCatalogVersionRegistration(catalogVersion).coreVersion,
+    source: REVIEWED_CARD_SOURCE_BY_CATALOG_VERSION[catalogVersion],
     components,
     entries: orderedMappings.map(({ entry }) => ({
       entryId: entry.entryId,

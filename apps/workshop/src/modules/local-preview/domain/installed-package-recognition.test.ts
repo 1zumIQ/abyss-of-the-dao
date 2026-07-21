@@ -1,0 +1,518 @@
+import {
+  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+  RegistryIndexSchemaVersion,
+  encodeRegistryCanonicalJson,
+  registryIndexWireSchemaV1,
+  verifyRegistryCanonicalWireBytes,
+} from '@/modules/registry/domain';
+import { beforeAll, describe, expect, it } from 'vitest';
+
+import { decodeLocalSnapshotBytes } from './local-snapshot';
+import { recognizeInstalledPackageReleases } from './installed-package-recognition';
+import type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
+
+const encoder = new TextEncoder();
+
+const AVAILABLE_PACKAGE_ID = 'dlc:daoyuan.available_pack';
+const WITHDRAWN_PACKAGE_ID = 'dlc:daoyuan.withdrawn_pack';
+const PUBLISHER_ID = `pub_v1_${'1'.repeat(32)}`;
+const MOD_PACKAGE_ID = `mod:${PUBLISHER_ID}.community_pack`;
+
+const AVAILABLE_SHA = 'a'.repeat(64);
+const YANKED_SHA = 'b'.repeat(64);
+const WITHDRAWN_SHA = 'c'.repeat(64);
+const MOD_SHA = 'd'.repeat(64);
+
+const ENTRY_A = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
+const ENTRY_B = 'entry_01890d57-02d8-7cc1-98a1-123456789abd';
+const ENTRY_C = 'entry_01890d57-02d8-7cc1-98a1-123456789abe';
+const REGEX_SOURCE_ID = '01890d57-02d8-4cc1-98a1-123456789abc';
+
+function createAvailableRelease(input: Readonly<{
+  packageRecordId: string;
+  version: string;
+  artifactSha256: string;
+  availability: 'available' | 'yanked';
+}>) {
+  const base = {
+    version: input.version,
+    displayName: `Release ${input.version}`,
+    summary: `Summary ${input.version}`,
+    publishedAt: '2026-07-20T00:00:00.000Z',
+    counts: {
+      dependencies: 1,
+      conflicts: 0,
+      worldbookEntries: 1,
+      characterEntries: 0,
+      regexEntries: 0,
+      styles: 0,
+      assets: 0,
+    },
+    dependencies: { 'daoyuan.core': '^5.2.0' },
+    conflicts: {},
+    releaseDocument: {
+      pathname: `packages/${input.packageRecordId}/releases/${input.version}`
+        + '/release-document.json',
+      sha256: 'e'.repeat(64),
+      byteLength: 1_024,
+      mediaType: 'application/json',
+    },
+  } as const;
+
+  if (input.availability === 'yanked') {
+    return {
+      ...base,
+      availability: 'yanked',
+      artifact: {
+        sha256: input.artifactSha256,
+        byteLength: 2_048,
+        mediaType: 'application/vnd.daoyuan.dymod+zip',
+      },
+    } as const;
+  }
+  return {
+    ...base,
+    availability: 'available',
+    artifact: {
+      pathname: `packages/${input.packageRecordId}/releases/${input.version}`
+        + '/artifact.dymod',
+      sha256: input.artifactSha256,
+      byteLength: 2_048,
+      mediaType: 'application/vnd.daoyuan.dymod+zip',
+    },
+  } as const;
+}
+
+async function createVerifiedRegistryIndex(): Promise<VerifiedPinnedRegistryIndexV1> {
+  const index = registryIndexWireSchemaV1.parse({
+    schemaVersion: 1,
+    cardManifests: [],
+    packages: [{
+      packageId: AVAILABLE_PACKAGE_ID,
+      type: 'dlc',
+      availability: 'available',
+      publisher: null,
+      releases: [
+        createAvailableRelease({
+          packageRecordId: '01890d57-02d8-7cc1-98a1-123456789ab1',
+          version: '2.0.0',
+          artifactSha256: AVAILABLE_SHA,
+          availability: 'available',
+        }),
+        createAvailableRelease({
+          packageRecordId: '01890d57-02d8-7cc1-98a1-123456789ab1',
+          version: '1.0.0',
+          artifactSha256: YANKED_SHA,
+          availability: 'yanked',
+        }),
+      ],
+    }, {
+      packageId: WITHDRAWN_PACKAGE_ID,
+      availability: 'withdrawn',
+      releases: [{
+        version: '3.0.0',
+        artifact: { sha256: WITHDRAWN_SHA },
+        dependencies: { 'daoyuan.core': '^5.2.0' },
+        conflicts: {},
+      }],
+    }, {
+      packageId: MOD_PACKAGE_ID,
+      type: 'mod',
+      availability: 'available',
+      publisher: {
+        publisherId: PUBLISHER_ID,
+        currentDisplayName: 'Community Publisher',
+        currentAvatarUrl: null,
+      },
+      releases: [createAvailableRelease({
+        packageRecordId: '01890d57-02d8-7cc1-98a1-123456789ab2',
+        version: '1.2.3',
+        artifactSha256: MOD_SHA,
+        availability: 'available',
+      })],
+    }],
+  });
+  const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, index);
+  return verifyRegistryCanonicalWireBytes({
+    lineage: 'registry-index',
+    currentSchemaVersion: RegistryIndexSchemaVersion,
+    schema: registryIndexWireSchemaV1,
+    bytes: encoded.bytes,
+    maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+  });
+}
+
+let registryIndex: VerifiedPinnedRegistryIndexV1;
+
+beforeAll(async () => {
+  registryIndex = await createVerifiedRegistryIndex();
+});
+
+function marker(input: Readonly<{
+  packageId?: string;
+  version?: string;
+  artifactSha256Prefix?: string;
+  entryId?: string;
+  title?: string;
+  namespace?: 'DLC' | 'MOD';
+}> = {}): string {
+  const packageId = input.packageId ?? AVAILABLE_PACKAGE_ID;
+  const namespace = input.namespace
+    ?? (packageId.startsWith('mod:') ? 'MOD' : 'DLC');
+  return `[${namespace}][${input.title ?? 'Package title'}]`
+    + `[${input.version ?? '2.0.0'}]`
+    + `[${packageId}#${input.artifactSha256Prefix ?? AVAILABLE_SHA.slice(0, 16)}]`
+    + `[${input.entryId ?? ENTRY_A}]`;
+}
+
+function createSnapshot(input: Readonly<{
+  worldbooks?: readonly unknown[];
+  regexes?: readonly unknown[];
+}> = {}) {
+  return decodeLocalSnapshotBytes(encoder.encode(JSON.stringify({
+    data: {
+      name: 'Private local card',
+      character_book: { entries: input.worldbooks ?? [] },
+      extensions: { regex_scripts: input.regexes ?? [] },
+    },
+  })));
+}
+
+function worldbook(comment: unknown, id = 1): unknown {
+  return { id, comment, enabled: true, content: 'PRIVATE_WORLDBOOK_BODY' };
+}
+
+function regex(scriptName: unknown): unknown {
+  return {
+    id: REGEX_SOURCE_ID,
+    scriptName,
+    disabled: false,
+    findRegex: 'PRIVATE_REGEX_BODY',
+  };
+}
+
+describe('installed PackageRelease recognition', () => {
+  it('rejects a merely decoded Index as the marker identity authority', () => {
+    expect(() => recognizeInstalledPackageReleases(
+      createSnapshot(),
+      registryIndex.wire as never,
+    )).toThrow(expect.objectContaining({
+      code: 'VERIFIED_PINNED_REGISTRY_INDEX_REQUIRED',
+    }));
+  });
+
+  it('aggregates strict Worldbook and Regex markers by exact machine identity', () => {
+    const firstPrivateTitle = 'Private title alpha';
+    const secondPrivateTitle = 'Private title beta';
+    const result = recognizeInstalledPackageReleases(createSnapshot({
+      worldbooks: [worldbook(marker({
+        title: firstPrivateTitle,
+        entryId: ENTRY_B,
+      }))],
+      regexes: [regex(marker({
+        title: secondPrivateTitle,
+        entryId: ENTRY_A,
+      }))],
+    }), registryIndex);
+
+    expect(result).toEqual({
+      markerCount: 2,
+      releases: [{
+        packageId: AVAILABLE_PACKAGE_ID,
+        version: '2.0.0',
+        artifactSha256Prefix: AVAILABLE_SHA.slice(0, 16),
+        status: 'available',
+        artifactSha256: AVAILABLE_SHA,
+        analysisMode: 'full',
+        entryVerification: 'release-document-required',
+        entries: [{
+          entryId: ENTRY_A,
+          sources: [{ kind: 'regex', sourceIndex: 0 }],
+        }, {
+          entryId: ENTRY_B,
+          sources: [{ kind: 'worldbook', sourceIndex: 0 }],
+        }],
+        diagnostics: [],
+      }],
+    });
+    expect(JSON.stringify(result)).not.toContain(firstPrivateTitle);
+    expect(JSON.stringify(result)).not.toContain(secondPrivateTitle);
+    expect(JSON.stringify(result)).not.toContain('PRIVATE_WORLDBOOK_BODY');
+    expect(JSON.stringify(result)).not.toContain('PRIVATE_REGEX_BODY');
+    expect(Object.isFrozen(result)).toBe(true);
+    expect(Object.isFrozen(result.releases)).toBe(true);
+    expect(Object.isFrozen(result.releases[0]?.entries[0]?.sources)).toBe(true);
+  });
+
+  it('uses comment/scriptName independently of unrelated local locator failures', () => {
+    const result = recognizeInstalledPackageReleases(createSnapshot({
+      worldbooks: [worldbook(marker(), -1)],
+      regexes: [{
+        id: 'not-a-uuid',
+        scriptName: marker({ entryId: ENTRY_B }),
+        disabled: false,
+      }],
+    }), registryIndex);
+
+    expect(result.markerCount).toBe(2);
+    expect(result.releases[0]).toMatchObject({
+      status: 'available',
+      entries: [{ entryId: ENTRY_A }, { entryId: ENTRY_B }],
+    });
+  });
+
+  it('keeps yanked and withdrawn identities for history-only diagnosis', () => {
+    const result = recognizeInstalledPackageReleases(createSnapshot({
+      worldbooks: [
+        worldbook(marker({
+          version: '1.0.0',
+          artifactSha256Prefix: YANKED_SHA.slice(0, 16),
+        })),
+        worldbook(marker({
+          packageId: WITHDRAWN_PACKAGE_ID,
+          version: '3.0.0',
+          artifactSha256Prefix: WITHDRAWN_SHA.slice(0, 16),
+          entryId: ENTRY_B,
+        }), 2),
+      ],
+    }), registryIndex);
+
+    expect(result.releases).toMatchObject([{
+      packageId: AVAILABLE_PACKAGE_ID,
+      status: 'yanked',
+      artifactSha256: YANKED_SHA,
+      analysisMode: 'history-diagnostic-only',
+      entryVerification: 'release-document-required',
+    }, {
+      packageId: WITHDRAWN_PACKAGE_ID,
+      status: 'withdrawn',
+      artifactSha256: WITHDRAWN_SHA,
+      analysisMode: 'history-diagnostic-only',
+      entryVerification: 'unverified-withdrawn',
+    }]);
+  });
+
+  it('returns no-verdict for a strict identity absent from the fixed Index', () => {
+    const privateTitle = 'Release 2.0.0';
+    const result = recognizeInstalledPackageReleases(createSnapshot({
+      worldbooks: [worldbook(marker({
+        packageId: 'dlc:daoyuan.unknown_pack',
+        artifactSha256Prefix: 'f'.repeat(16),
+        title: privateTitle,
+      }))],
+    }), registryIndex);
+
+    expect(result.releases[0]).toEqual({
+      packageId: 'dlc:daoyuan.unknown_pack',
+      version: '2.0.0',
+      artifactSha256Prefix: 'f'.repeat(16),
+      status: 'not-in-snapshot',
+      artifactSha256: null,
+      analysisMode: 'unavailable',
+      entryVerification: 'unavailable',
+      entries: [{
+        entryId: ENTRY_A,
+        sources: [{ kind: 'worldbook', sourceIndex: 0 }],
+      }],
+      diagnostics: [{
+        code: 'PACKAGE_RELEASE_NOT_IN_SNAPSHOT',
+        effect: 'no-verdict',
+      }],
+    });
+    expect(JSON.stringify(result)).not.toContain(privateTitle);
+  });
+
+  it('does not promote an unknown exact version to another version of the package', () => {
+    const result = recognizeInstalledPackageReleases(createSnapshot({
+      worldbooks: [worldbook(marker({ version: '9.9.9' }))],
+    }), registryIndex);
+
+    expect(result.releases[0]).toMatchObject({
+      packageId: AVAILABLE_PACKAGE_ID,
+      version: '9.9.9',
+      status: 'not-in-snapshot',
+      artifactSha256: null,
+    });
+  });
+
+  it('blocks a known package and version with a contradictory artifact prefix', () => {
+    const result = recognizeInstalledPackageReleases(createSnapshot({
+      worldbooks: [worldbook(marker({
+        artifactSha256Prefix: '0'.repeat(16),
+      }))],
+    }), registryIndex);
+
+    expect(result.releases[0]).toMatchObject({
+      status: 'artifact-mismatch',
+      artifactSha256: null,
+      analysisMode: 'unavailable',
+      diagnostics: [{
+        code: 'PACKAGE_RELEASE_ARTIFACT_MISMATCH',
+        effect: 'blocking',
+      }],
+    });
+  });
+
+  it('keeps distinct prefixes as distinct groups and reports a package contradiction', () => {
+    const result = recognizeInstalledPackageReleases(createSnapshot({
+      worldbooks: [
+        worldbook(marker({ artifactSha256Prefix: '0'.repeat(16) })),
+        worldbook(marker({ entryId: ENTRY_B }), 2),
+      ],
+    }), registryIndex);
+
+    expect(result.releases).toHaveLength(2);
+    expect(result.releases.map((release) => release.artifactSha256Prefix)).toEqual([
+      '0'.repeat(16),
+      AVAILABLE_SHA.slice(0, 16),
+    ]);
+    for (const release of result.releases) {
+      expect(release.diagnostics).toContainEqual({
+        code: 'PACKAGE_RELEASE_PACKAGE_CONTRADICTION',
+        effect: 'blocking',
+      });
+    }
+  });
+
+  it('reports multiple exact releases of one package without collapsing versions', () => {
+    const result = recognizeInstalledPackageReleases(createSnapshot({
+      worldbooks: [
+        worldbook(marker({ entryId: ENTRY_B })),
+        worldbook(marker({
+          version: '1.0.0',
+          artifactSha256Prefix: YANKED_SHA.slice(0, 16),
+          entryId: ENTRY_C,
+        }), 2),
+      ],
+    }), registryIndex);
+
+    expect(result.releases.map(({ version, status }) => ({ version, status }))).toEqual([
+      { version: '1.0.0', status: 'yanked' },
+      { version: '2.0.0', status: 'available' },
+    ]);
+    expect(result.releases.every((release) => release.diagnostics.some((item) => (
+      item.code === 'PACKAGE_RELEASE_PACKAGE_CONTRADICTION'
+    )))).toBe(true);
+  });
+
+  it('detects duplicate and cross-source claims for the same entry', () => {
+    const result = recognizeInstalledPackageReleases(createSnapshot({
+      worldbooks: [worldbook(marker())],
+      regexes: [regex(marker())],
+    }), registryIndex);
+
+    expect(result.releases[0]?.entries).toEqual([{
+      entryId: ENTRY_A,
+      sources: [
+        { kind: 'worldbook', sourceIndex: 0 },
+        { kind: 'regex', sourceIndex: 0 },
+      ],
+    }]);
+    expect(result.releases[0]?.diagnostics).toEqual([{
+      code: 'PACKAGE_RELEASE_ENTRY_DUPLICATE',
+      effect: 'blocking',
+    }, {
+      code: 'PACKAGE_RELEASE_ENTRY_SOURCE_CONTRADICTION',
+      effect: 'blocking',
+    }]);
+  });
+
+  it('detects one stable entry ID claimed by different packages', () => {
+    const result = recognizeInstalledPackageReleases(createSnapshot({
+      worldbooks: [
+        worldbook(marker()),
+        worldbook(marker({
+          namespace: 'MOD',
+          packageId: MOD_PACKAGE_ID,
+          version: '1.2.3',
+          artifactSha256Prefix: MOD_SHA.slice(0, 16),
+        }), 2),
+      ],
+    }), registryIndex);
+
+    expect(result.releases).toHaveLength(2);
+    for (const release of result.releases) {
+      expect(release.diagnostics).toContainEqual({
+        code: 'PACKAGE_RELEASE_ENTRY_CONTRADICTION',
+        effect: 'blocking',
+      });
+      expect(release.diagnostics).not.toContainEqual(expect.objectContaining({
+        code: 'PACKAGE_RELEASE_PACKAGE_CONTRADICTION',
+      }));
+    }
+  });
+
+  it('ignores malformed, fuzzy, padded, and noncanonical marker-like names', () => {
+    const exact = marker();
+    const result = recognizeInstalledPackageReleases(createSnapshot({
+      worldbooks: [
+        worldbook('Release 2.0.0'),
+        worldbook(exact.toLowerCase(), 2),
+        worldbook(`prefix${exact}`, 3),
+        worldbook(`${exact}suffix`, 4),
+        worldbook(exact.replace(AVAILABLE_SHA.slice(0, 16), 'A'.repeat(16)), 5),
+        worldbook(exact.replace(AVAILABLE_SHA.slice(0, 16), AVAILABLE_SHA), 6),
+        worldbook(exact.replace('[DLC]', '[ DLC]'), 7),
+      ],
+    }), registryIndex);
+
+    expect(result).toEqual({ markerCount: 0, releases: [] });
+  });
+
+  it('keeps private marker text out of code-only diagnostics', () => {
+    const privateTitle = 'Private Secret Title';
+    const privateMalformedName = '[DLC][PRIVATE MALFORMED SECRET]';
+    const result = recognizeInstalledPackageReleases(createSnapshot({
+      worldbooks: [
+        worldbook(marker({
+          packageId: 'dlc:daoyuan.private_unknown',
+          artifactSha256Prefix: 'f'.repeat(16),
+          title: privateTitle,
+        })),
+        worldbook(privateMalformedName, 2),
+      ],
+    }), registryIndex);
+
+    const diagnostics = result.releases.flatMap((release) => release.diagnostics);
+    expect(diagnostics).toEqual([{
+      code: 'PACKAGE_RELEASE_NOT_IN_SNAPSHOT',
+      effect: 'no-verdict',
+    }]);
+    expect(JSON.stringify(diagnostics)).not.toContain(privateTitle);
+    expect(JSON.stringify(result)).not.toContain(privateMalformedName);
+  });
+
+  it('uses deterministic binary release, entry, source, and diagnostic ordering', () => {
+    const result = recognizeInstalledPackageReleases(createSnapshot({
+      worldbooks: [
+        worldbook(marker({
+          namespace: 'MOD',
+          packageId: MOD_PACKAGE_ID,
+          version: '1.2.3',
+          artifactSha256Prefix: MOD_SHA.slice(0, 16),
+          entryId: ENTRY_C,
+        })),
+        worldbook(marker({ entryId: ENTRY_B }), 2),
+        worldbook(marker({ entryId: ENTRY_A }), 3),
+      ],
+      regexes: [regex(marker({ entryId: ENTRY_A }))],
+    }), registryIndex);
+
+    expect(result.releases.map((release) => release.packageId)).toEqual([
+      AVAILABLE_PACKAGE_ID,
+      MOD_PACKAGE_ID,
+    ]);
+    expect(result.releases[0]?.entries.map((entry) => entry.entryId)).toEqual([
+      ENTRY_A,
+      ENTRY_B,
+    ]);
+    expect(result.releases[0]?.entries[0]?.sources).toEqual([
+      { kind: 'worldbook', sourceIndex: 2 },
+      { kind: 'regex', sourceIndex: 0 },
+    ]);
+    expect(result.releases[0]?.diagnostics.map((item) => item.code)).toEqual([
+      'PACKAGE_RELEASE_ENTRY_DUPLICATE',
+      'PACKAGE_RELEASE_ENTRY_SOURCE_CONTRADICTION',
+    ]);
+  });
+});

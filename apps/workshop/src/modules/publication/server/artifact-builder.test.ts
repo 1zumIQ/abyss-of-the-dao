@@ -16,7 +16,7 @@ import {
 } from '@/modules/dymod/server';
 import {
   trustedCatalogSnapshotCodec,
-  trustedCatalogSnapshotDataSchemaV1,
+  trustedCatalogSnapshotDataSchemaV2,
 } from '@/modules/resolution/domain';
 import {
   submissionContentCodec,
@@ -208,7 +208,7 @@ describe('publication artifact builder', () => {
     const input = fixture();
     const [manifest, ...remainingManifests] = input.trustedCatalog.cardManifests;
     expect(manifest).toBeDefined();
-    const driftedCatalog = trustedCatalogSnapshotDataSchemaV1.parse({
+    const driftedCatalog = trustedCatalogSnapshotDataSchemaV2.parse({
       ...input.trustedCatalog,
       cardManifests: [{
         ...manifest!,

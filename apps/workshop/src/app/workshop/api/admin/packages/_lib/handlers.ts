@@ -1,13 +1,12 @@
 import 'server-only';
 
 import {
-  restoreWorkshopPackageCommandSchemaV1,
-  softDeleteWorkshopPackageCommandSchemaV1,
   projectWorkshopPackageModerationHttpMutation,
+  restoreWorkshopPackageCommandInputSchema,
+  softDeleteWorkshopPackageCommandInputSchema,
   workshopModerationPackageRecordIdSchema,
-  workshopPackageModerationHttpResponseSchemaV1,
-  workshopPackageModerationMutationSchemaV1,
-  type WorkshopPackageModerationHttpMutationV1,
+  workshopPackageModerationHttpResponseCodec,
+  workshopPackageModerationMutationSchemaV2,
 } from '@/modules/moderation/domain';
 import type {
   WorkshopModerationRequestService,
@@ -23,7 +22,6 @@ import { z } from 'zod';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 
 import {
-  WORKSHOP_MODERATION_HTTP_SCHEMA_VERSION,
   WORKSHOP_MODERATION_NO_STORE_HEADERS,
   mapWorkshopModerationHttpError,
   workshopModerationHttpError,
@@ -42,9 +40,6 @@ export type WorkshopModerationHandlerDependencies = Readonly<{
     request: Request,
     environment: WorkshopEnvironment,
   ) => WorkshopBrowserMutationGuardResult;
-  refreshPublicPackageCache?: (
-    mutation: WorkshopPackageModerationHttpMutationV1,
-  ) => void | Promise<void>;
   environment: WorkshopEnvironment;
 }>;
 
@@ -98,7 +93,7 @@ export function createWorkshopModerationHttpHandlers(
     if (denied) return denied;
     const body = await parseWorkshopJson(
       request,
-      softDeleteWorkshopPackageCommandSchemaV1,
+      softDeleteWorkshopPackageCommandInputSchema,
     );
     if (!body.ok) return workshopModerationHttpError(body.code, body.status);
     if (body.value.data.packageRecordId !== parameters.packageRecordId) {
@@ -107,19 +102,19 @@ export function createWorkshopModerationHttpHandlers(
 
     try {
       const result = projectWorkshopPackageModerationHttpMutation(
-        workshopPackageModerationMutationSchemaV1.parse(
-        await dependencies.getRequestService().softDeletePackage(
-          request,
-          body.value,
-          dependencies.environment,
-        ),
+        workshopPackageModerationMutationSchemaV2.parse(
+          await dependencies.getRequestService().softDeletePackage(
+            request,
+            body.value,
+            dependencies.environment,
+          ),
         ),
       );
-      if (result.changed) await dependencies.refreshPublicPackageCache?.(result);
-      return workshopBrowserJsonResponse(workshopPackageModerationHttpResponseSchemaV1, {
-        schemaVersion: WORKSHOP_MODERATION_HTTP_SCHEMA_VERSION,
-        data: result,
-      }, { headers: WORKSHOP_MODERATION_NO_STORE_HEADERS });
+      return workshopBrowserJsonResponse(
+        workshopPackageModerationHttpResponseCodec.currentSchema,
+        workshopPackageModerationHttpResponseCodec.encode(result),
+        { headers: WORKSHOP_MODERATION_NO_STORE_HEADERS },
+      );
     } catch (error) {
       return mapWorkshopModerationHttpError(error);
     }
@@ -140,7 +135,7 @@ export function createWorkshopModerationHttpHandlers(
     if (denied) return denied;
     const body = await parseWorkshopJson(
       request,
-      restoreWorkshopPackageCommandSchemaV1,
+      restoreWorkshopPackageCommandInputSchema,
     );
     if (!body.ok) return workshopModerationHttpError(body.code, body.status);
     if (body.value.data.packageRecordId !== parameters.packageRecordId) {
@@ -149,19 +144,19 @@ export function createWorkshopModerationHttpHandlers(
 
     try {
       const result = projectWorkshopPackageModerationHttpMutation(
-        workshopPackageModerationMutationSchemaV1.parse(
-        await dependencies.getRequestService().restorePackage(
-          request,
-          body.value,
-          dependencies.environment,
-        ),
+        workshopPackageModerationMutationSchemaV2.parse(
+          await dependencies.getRequestService().restorePackage(
+            request,
+            body.value,
+            dependencies.environment,
+          ),
         ),
       );
-      if (result.changed) await dependencies.refreshPublicPackageCache?.(result);
-      return workshopBrowserJsonResponse(workshopPackageModerationHttpResponseSchemaV1, {
-        schemaVersion: WORKSHOP_MODERATION_HTTP_SCHEMA_VERSION,
-        data: result,
-      }, { headers: WORKSHOP_MODERATION_NO_STORE_HEADERS });
+      return workshopBrowserJsonResponse(
+        workshopPackageModerationHttpResponseCodec.currentSchema,
+        workshopPackageModerationHttpResponseCodec.encode(result),
+        { headers: WORKSHOP_MODERATION_NO_STORE_HEADERS },
+      );
     } catch (error) {
       return mapWorkshopModerationHttpError(error);
     }

@@ -5,10 +5,13 @@ import { getDownloadUrl } from '@vercel/blob';
 
 import {
   PUBLICATION_ASSET_CONTENT_TYPE,
+  REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
+  blobCleanupObjectUrlV2,
   publicationObjectUrl,
-  type BlobCleanupItemDataV1,
+  type BlobCleanupItemDataV2,
 } from '@/modules/publication/domain';
 import {
+  buildRegistryReleaseDocumentBlobPathname,
   buildReleaseImageBlobPathname,
   type WorkshopBlobMetadata,
   type WorkshopBlobPlatformPort,
@@ -49,10 +52,25 @@ const destination = Object.freeze({
   etag: 'cleanup-etag',
   contentType: PUBLICATION_ASSET_CONTENT_TYPE,
 });
+const releaseDocumentBytes = Buffer.from('{"schemaVersion":1,"data":{}}', 'utf8');
+const releaseDocumentSha256 = createHash('sha256')
+  .update(releaseDocumentBytes)
+  .digest('hex');
+const releaseDocumentPathname = buildRegistryReleaseDocumentBlobPathname({
+  packageRecordId: ids.packageRecord,
+  version: '1.0.0',
+});
+const releaseDocumentUrl = blobCleanupObjectUrlV2(publicOrigin, releaseDocumentPathname);
+const releaseDocumentDestination = Object.freeze({
+  url: releaseDocumentUrl,
+  downloadUrl: getDownloadUrl(releaseDocumentUrl),
+  etag: 'release-document-etag',
+  contentType: REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
+});
 
 function pendingItem(
-  overrides: Partial<BlobCleanupItemDataV1> = {},
-): BlobCleanupItemDataV1 {
+  overrides: Partial<BlobCleanupItemDataV2> = {},
+): BlobCleanupItemDataV2 {
   return {
     cleanupItemId: ids.item,
     cleanupBatchId: ids.batch,
@@ -90,44 +108,73 @@ function pendingItem(
     createdAt: '2026-07-19T01:00:00.000Z',
     updatedAt: '2026-07-19T01:00:00.000Z',
     ...overrides,
-  } as BlobCleanupItemDataV1;
+  } as BlobCleanupItemDataV2;
 }
 
-function deletingItem(item: BlobCleanupItemDataV1): BlobCleanupItemDataV1 {
+function deletingItem(item: BlobCleanupItemDataV2): BlobCleanupItemDataV2 {
   return {
     ...item,
     status: 'deleting',
-    destination,
+    destination: item.destination ?? destination,
     attemptCount: item.attemptCount + 1,
     nextAttemptAt: null,
     deletedAt: null,
     failure: null,
     updatedAt: '2026-07-19T01:00:00.010Z',
-  } as BlobCleanupItemDataV1;
+  } as BlobCleanupItemDataV2;
+}
+
+function pendingReleaseDocumentItem(
+  itemDestination: BlobCleanupItemDataV2['destination'] = releaseDocumentDestination,
+): BlobCleanupItemDataV2 {
+  return pendingItem({
+    sourceObjectId: ids.item2,
+    ordinal: 101,
+    buildPlanHash: null,
+    objectInventoryHash: null,
+    pathname: releaseDocumentPathname,
+    object: {
+      kind: 'registry_release_document',
+      sha256: releaseDocumentSha256,
+      byteLength: releaseDocumentBytes.byteLength,
+      mediaType: REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
+    },
+    destination: itemDestination,
+  });
 }
 
 function persistence(
   claims: readonly PublicationCleanupClaim[],
 ) {
+  const itemById = new Map(claims.flatMap((claim) => (
+    claim.kind === 'cleanup' ? claim.items : []
+  )).map((item) => [item.cleanupItemId, item]));
   const port: WorkshopPublicationCleanupRuntimePersistence<Transaction> = {
     claimWork: vi.fn(async () => claims),
     recordWorkflowRunsTerminal: vi.fn(async () => true),
     assertItemDeletable: vi.fn(async () => true),
     freezeItemDestination: vi.fn<
       WorkshopPublicationCleanupRuntimePersistence<Transaction>['freezeItemDestination']
-    >(async (_transaction, input) => ({
-      ...pendingItem(),
-      destination: input.destination,
-      updatedAt: input.updatedAt,
-    })),
+    >(async (_transaction, input) => {
+      const frozen = {
+        ...(itemById.get(input.cleanupItemId) ?? pendingItem()),
+        destination: input.destination,
+        updatedAt: input.updatedAt,
+      } as BlobCleanupItemDataV2;
+      itemById.set(input.cleanupItemId, frozen);
+      return frozen;
+    }),
     beginItemDeletion: vi.fn<
       WorkshopPublicationCleanupRuntimePersistence<Transaction>['beginItemDeletion']
-    >(async (_transaction, input) => deletingItem({
-      ...pendingItem(),
-      destination,
-      attemptCount: input.expectedAttemptCount,
-      updatedAt: input.updatedAt,
-    })),
+    >(async (_transaction, input) => {
+      const deleting = deletingItem({
+        ...(itemById.get(input.cleanupItemId) ?? pendingItem()),
+        attemptCount: input.expectedAttemptCount,
+        updatedAt: input.updatedAt,
+      });
+      itemById.set(input.cleanupItemId, deleting);
+      return deleting;
+    }),
     recordItemDeleted: vi.fn(async () => true),
     recordItemFailure: vi.fn(async () => true),
     completeBatch: vi.fn(async () => true),
@@ -154,9 +201,27 @@ function blobPlatform(
   initiallyExists: boolean,
   metadataUrl = url,
   payload: Uint8Array = bytes,
+  fixture: Readonly<{
+    pathname: typeof pathname;
+    contentType: string;
+    etag: string;
+  }> = {
+    pathname,
+    contentType: PUBLICATION_ASSET_CONTENT_TYPE,
+    etag: destination.etag,
+  },
 ) {
   let exists = initiallyExists;
-  const head = vi.fn(async () => exists ? metadata(metadataUrl) : null);
+  const fixtureMetadata = (): WorkshopBlobMetadata<'public'> => ({
+    ...metadata(metadataUrl),
+    pathname: fixture.pathname,
+    url: metadataUrl,
+    downloadUrl: getDownloadUrl(metadataUrl),
+    contentType: fixture.contentType,
+    etag: fixture.etag,
+    size: payload.byteLength,
+  });
+  const head = vi.fn(async () => exists ? fixtureMetadata() : null);
   const get = vi.fn(async () => exists ? {
     stream: new ReadableStream<Uint8Array>({
       start(controller) {
@@ -164,7 +229,7 @@ function blobPlatform(
         controller.close();
       },
     }),
-    metadata: metadata(metadataUrl),
+    metadata: fixtureMetadata(),
   } : null);
   const deleteObject = vi.fn<
     WorkshopBlobPlatformPort['publicStore']['delete']
@@ -186,7 +251,7 @@ function blobPlatform(
   };
 }
 
-function cleanupClaim(items: readonly BlobCleanupItemDataV1[]): PublicationCleanupClaim {
+function cleanupClaim(items: readonly BlobCleanupItemDataV2[]): PublicationCleanupClaim {
   return Object.freeze({
     kind: 'cleanup',
     cleanupBatchId: ids.batch,
@@ -308,6 +373,59 @@ describe('Workshop publication cleanup service', () => {
     expect(port.beginItemDeletion).toHaveBeenCalledWith(
       transaction,
       expect.objectContaining({ expectedAttemptCount: 0 }),
+    );
+  });
+
+  it('deletes a handed-off Registry ReleaseDocument with its JSON identity', async () => {
+    const item = pendingReleaseDocumentItem();
+    const port = persistence([cleanupClaim([item])]);
+    const blobs = blobPlatform(
+      true,
+      releaseDocumentUrl,
+      releaseDocumentBytes,
+      {
+        pathname: releaseDocumentPathname,
+        contentType: REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
+        etag: releaseDocumentDestination.etag,
+      },
+    );
+
+    await expect(service(port, blobs.platform).runCleanupBatch(4)).resolves.toMatchObject({
+      completedCount: 1,
+      failedCount: 0,
+    });
+    expect(blobs.deleteObject).toHaveBeenCalledWith(
+      releaseDocumentPathname,
+      expect.objectContaining({ ifMatch: releaseDocumentDestination.etag }),
+    );
+  });
+
+  it('recovers and deletes a Registry ReleaseDocument written before its ledger update', async () => {
+    const item = pendingReleaseDocumentItem(null);
+    const port = persistence([cleanupClaim([item])]);
+    const blobs = blobPlatform(
+      true,
+      releaseDocumentUrl,
+      releaseDocumentBytes,
+      {
+        pathname: releaseDocumentPathname,
+        contentType: REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
+        etag: releaseDocumentDestination.etag,
+      },
+    );
+
+    await expect(service(port, blobs.platform).runCleanupBatch(4)).resolves.toMatchObject({
+      completedCount: 1,
+      failedCount: 0,
+    });
+    expect(port.freezeItemDestination).toHaveBeenCalledWith(
+      transaction,
+      expect.objectContaining({ destination: releaseDocumentDestination }),
+    );
+    expect(blobs.get).toHaveBeenCalled();
+    expect(blobs.deleteObject).toHaveBeenCalledWith(
+      releaseDocumentPathname,
+      expect.objectContaining({ ifMatch: releaseDocumentDestination.etag }),
     );
   });
 

@@ -44,6 +44,7 @@ export async function readVerifiedAuthSession(
       displayName: requestSession.session.displayName,
       avatarHash: requestSession.session.avatarHash,
     },
+    issuedAt: requestSession.session.issuedAt,
   });
 }
 

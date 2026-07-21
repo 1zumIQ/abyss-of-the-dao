@@ -191,14 +191,14 @@ describe('character detail route', () => {
     expect(resolveMetadataBaseUrl()).toEqual(new URL('https://branch.example.vercel.app'));
   });
 
-  it('falls back to deployment URLs for preview metadata', () => {
+  it('ignores unique deployment URLs when a stable preview URL is unavailable', () => {
     vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
     vi.stubEnv('VERCEL_ENV', 'preview');
     vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', 'production.example.com');
     vi.stubEnv('VERCEL_BRANCH_URL', '');
     vi.stubEnv('VERCEL_URL', 'deployment.example.vercel.app');
 
-    expect(resolveMetadataBaseUrl()).toEqual(new URL('https://deployment.example.vercel.app'));
+    expect(resolveMetadataBaseUrl()).toEqual(new URL('https://production.example.com'));
   });
 
   it('prefers production URLs for metadata in production deployments', () => {
@@ -209,5 +209,14 @@ describe('character detail route', () => {
     vi.stubEnv('VERCEL_URL', 'deployment.example.vercel.app');
 
     expect(resolveMetadataBaseUrl()).toEqual(new URL('https://production.example.com'));
+  });
+
+  it('ignores unique deployment URLs when a stable production URL is unavailable', () => {
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
+    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', '');
+    vi.stubEnv('VERCEL_URL', 'deployment.example.vercel.app');
+
+    expect(resolveMetadataBaseUrl()).toEqual(new URL('https://daoyuan.vercel.app'));
   });
 });

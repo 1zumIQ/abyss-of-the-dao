@@ -13,8 +13,9 @@ import { assetIdSchema } from '@/modules/content/domain';
 import {
   buildDymodArchive,
   compileDymodContent,
-  dymodArchiveVerificationContextSchemaV1,
+  decodeDymodArchiveVerificationContext,
   type DymodArchiveVerificationContext,
+  type DymodArchiveVerificationContextV2,
   type DymodManifestSignatureVerifier,
   type DymodManifestSigner,
 } from '@/modules/dymod/server';
@@ -23,9 +24,10 @@ import {
   type DymodManifestV1,
 } from '@/modules/dymod/domain';
 import {
+  decodeTrustedCatalogSnapshotData,
   trustedCatalogSnapshotCodec,
-  trustedCatalogSnapshotDataSchemaV1,
   type TrustedCatalogSnapshotDataV1,
+  type TrustedCatalogSnapshotDataV2,
 } from '@/modules/resolution/domain';
 import {
   submissionContentCodec,
@@ -80,7 +82,7 @@ export type VerifiedPublicationAssetV1 = z.infer<
 export type BuildPublicationArtifactInput = Readonly<{
   buildPlan: VerifiedPublicationEnvelope<FrozenPublicationPlanV2>;
   submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentDataV1>;
-  trustedCatalog: TrustedCatalogSnapshotDataV1;
+  trustedCatalog: TrustedCatalogSnapshotDataV1 | TrustedCatalogSnapshotDataV2;
   assets: readonly VerifiedPublicationAssetV1[];
   verificationContext: DymodArchiveVerificationContext;
   manifestSigner: DymodManifestSigner;
@@ -138,9 +140,9 @@ function sourceMetadata(
 function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
   buildPlan: FrozenPublicationPlanV2;
   submissionContent: SubmissionContentDataV1;
-  trustedCatalog: TrustedCatalogSnapshotDataV1;
+  trustedCatalog: TrustedCatalogSnapshotDataV2;
   assets: readonly VerifiedPublicationAssetV1[];
-  verificationContext: DymodArchiveVerificationContext;
+  verificationContext: DymodArchiveVerificationContextV2;
 }> {
   try {
     const buildPlan = requireExecutablePublicationBuildPlan(
@@ -161,8 +163,8 @@ function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
     const submissionContent = submissionContentCodec.decode(
       input.submissionContent.envelope,
     ).data;
-    const trustedCatalog = trustedCatalogSnapshotDataSchemaV1.parse(input.trustedCatalog);
-    const verificationContext = dymodArchiveVerificationContextSchemaV1.parse(
+    const trustedCatalog = decodeTrustedCatalogSnapshotData(input.trustedCatalog);
+    const verificationContext = decodeDymodArchiveVerificationContext(
       input.verificationContext,
     );
     const assets = z.array(verifiedPublicationAssetSchemaV1).parse(input.assets);

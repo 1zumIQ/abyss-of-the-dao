@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   buildPrivateImageBlobPathname,
   buildQuarantineBlobPathname,
+  buildRegistryCurrentBlobPathname,
+  buildRegistryReleaseDocumentBlobPathname,
   buildReleaseArtifactBlobPathname,
   buildReleaseImageBlobPathname,
 } from './pathnames';
@@ -14,6 +16,12 @@ const uploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37f04';
 const sha256 = 'a'.repeat(64);
 
 describe('Workshop Blob pathname policy', () => {
+  it('builds the sole stable Registry current-pointer path', () => {
+    expect(buildRegistryCurrentBlobPathname()).toBe(
+      'workshop-static/registry/v1/current.json',
+    );
+  });
+
   it('builds isolated private quarantine and canonical object paths', () => {
     expect(buildQuarantineBlobPathname({ uploadIntentId })).toBe(
       `quarantine/${uploadIntentId}/source`,
@@ -29,6 +37,10 @@ describe('Workshop Blob pathname policy', () => {
   });
 
   it('builds the exact immutable public release paths', () => {
+    expect(buildRegistryReleaseDocumentBlobPathname({
+      packageRecordId,
+      version: '12.34.56',
+    })).toBe(`packages/${packageRecordId}/releases/12.34.56/release-document.json`);
     expect(buildReleaseImageBlobPathname({
       packageRecordId,
       version: '12.34.56',

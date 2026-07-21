@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CardManifestCatalogIntegrityError,
+  CardManifestNameConflictError,
+  createCardManifestExactNameIndex,
   validateCardManifestCatalogIntegrity,
+  validateCardManifestCatalogTargetIntegrity,
 } from './catalog-integrity';
 import { V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE } from './testing/v52-partial-manifest.fixture';
 
@@ -28,6 +31,28 @@ function manifestWithComponentRelations(
   return manifest;
 }
 
+function manifestForCatalog(
+  coreVersion: '5.1.0' | '5.2.0',
+  catalogVersion: 'v51' | 'v52',
+  formalName: string,
+  aliases: string[] = [],
+) {
+  const manifest = structuredClone(V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data);
+  return {
+    ...manifest,
+    coreVersion,
+    source: { ...manifest.source, catalogVersion, formalName, aliases },
+    components: manifest.components.map((component) => (
+      component.id === 'daoyuan.桃花灼灼'
+        ? {
+            ...component,
+            dependencies: { 'daoyuan.worldbook.core': '>=5.1.0 <6.0.0' },
+          }
+        : component
+    )),
+  };
+}
+
 describe('CardManifest frozen-catalog integrity', () => {
   it('accepts a complete built-in graph', () => {
     expect(validateCardManifestCatalogIntegrity(
@@ -47,6 +72,25 @@ describe('CardManifest frozen-catalog integrity', () => {
       manifest,
       [bridgeNode],
     )).not.toThrow();
+  });
+
+  it('validates cross-catalog targets without inventing a selected package graph', () => {
+    const manifest = manifestWithComponentRelations('daoyuan.聚宝乾坤', {
+      dependencies: { 'dlc:daoyuan.bridge': '^1.0.0' },
+    });
+    const cyclicBridge = {
+      ...bridgeNode,
+      dependencies: { 'daoyuan.聚宝乾坤': '>=5.2.0 <6.0.0' },
+    };
+
+    expect(validateCardManifestCatalogTargetIntegrity(
+      manifest,
+      [cyclicBridge],
+    ).manifest).toEqual(manifest);
+    expect(() => validateCardManifestCatalogIntegrity(
+      manifest,
+      [cyclicBridge],
+    )).toThrow('Resolver dependency cycle');
   });
 
   it('requires every dependency and conflict target to exist', () => {
@@ -88,5 +132,42 @@ describe('CardManifest frozen-catalog integrity', () => {
       manifest,
       [cyclicBridge],
     )).toThrow('Resolver dependency cycle');
+  });
+});
+
+describe('CardManifest exact name catalog', () => {
+  it('looks up only exact case-sensitive formal names and aliases', () => {
+    const index = createCardManifestExactNameIndex([
+      manifestForCatalog('5.2.0', 'v52', 'Formal Name', ['Alias Name']),
+    ]);
+
+    expect(index.entries.map(({ name }) => name)).toEqual(['Alias Name', 'Formal Name']);
+    expect(index.find('Formal Name')).toMatchObject({
+      coreVersion: '5.2.0',
+      kind: 'formal',
+    });
+    expect(index.find('Alias Name')).toMatchObject({
+      coreVersion: '5.2.0',
+      kind: 'alias',
+    });
+    expect(index.find('formal name')).toBeUndefined();
+    expect(index.find(' Formal Name')).toBeUndefined();
+  });
+
+  it.each([
+    ['formal/formal', 'Shared', [], 'Shared', []],
+    ['formal/alias', 'First', ['Shared'], 'Shared', []],
+    ['alias/alias', 'First', ['Shared'], 'Second', ['Shared']],
+  ])('rejects cross-manifest %s conflicts', (
+    _label,
+    firstFormal,
+    firstAliases,
+    secondFormal,
+    secondAliases,
+  ) => {
+    expect(() => createCardManifestExactNameIndex([
+      manifestForCatalog('5.2.0', 'v52', firstFormal, firstAliases),
+      manifestForCatalog('5.1.0', 'v51', secondFormal, secondAliases),
+    ])).toThrow(CardManifestNameConflictError);
   });
 });

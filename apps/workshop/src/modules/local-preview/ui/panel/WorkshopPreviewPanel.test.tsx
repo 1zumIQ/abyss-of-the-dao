@@ -1,0 +1,190 @@
+/** @vitest-environment jsdom */
+
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
+import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
+import { workshopPreviewWorkerViewStateSchemaV4 } from '@/modules/local-preview/worker';
+
+import { WorkshopPreviewPanel } from './WorkshopPreviewPanel';
+
+const testState = vi.hoisted(() => ({
+  pathname: '/workshop',
+  preview: null as WorkshopPreviewContextValue | null,
+  graphProjections: [] as unknown[],
+}));
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => testState.pathname,
+}));
+
+vi.mock('@/modules/local-preview/ui/session', () => ({
+  useWorkshopPreview: () => {
+    if (!testState.preview) throw new Error('Missing preview fixture');
+    return testState.preview;
+  },
+}));
+
+vi.mock('./WorkshopPreviewGraphSurface', () => ({
+  WorkshopPreviewGraphSurface: ({
+    active,
+    projection,
+  }: Readonly<{ active: boolean; projection: unknown }>) => {
+    if (!active) return null;
+    testState.graphProjections.push(projection);
+    return <section aria-label="共享依赖图" />;
+  },
+}));
+
+function createPreview(
+  transition: WorkshopPreviewContextValue['state']['transition'] = 'registry-ready',
+  reason: 'pending-card-context' | 'resolution-incomplete' = 'pending-card-context',
+): WorkshopPreviewContextValue {
+  const projection = createEmptyLocalPreviewProjectionV1(reason);
+  return {
+    actions: {
+      start: vi.fn(async () => true),
+      importCardFile: vi.fn(async () => true),
+      setPackageIntent: vi.fn(async () => true),
+      repair: vi.fn(async () => true),
+      undo: vi.fn(async () => true),
+      hydrateReleaseDocuments: vi.fn(async () => true),
+      applyDirectSwitch: vi.fn(async () => true),
+      applyPackageContent: vi.fn(async () => true),
+    },
+    consumerRegistry: {
+      query: vi.fn(async () => {
+        throw new Error('Consumer registry is not used by this panel');
+      }),
+    },
+    releaseContent: {
+      open: vi.fn(async () => {
+        throw new Error('Release content is not used by this panel');
+      }),
+      query: vi.fn(async () => {
+        throw new Error('Release content is not used by this panel');
+      }),
+    },
+    localDetails: {
+      loadNode: vi.fn(async () => {
+        throw new Error('No preview node is selected by this panel fixture');
+      }),
+      loadEntryContent: vi.fn(async () => {
+        throw new Error('No preview entry is selected by this panel fixture');
+      }),
+    },
+    error: null,
+    revision: 1,
+    registrySnapshotSource: 'current',
+    state: workshopPreviewWorkerViewStateSchemaV4.parse({
+      analysis: {
+        status: 'no-verdict',
+        verdict: null,
+        reason,
+      },
+      readOnly: false,
+      card: {
+        status: 'exact',
+        coverage: 'partial',
+        coreVersion: '5.2.0',
+        managedEntries: {
+          exact: 1,
+          modified: 0,
+          ambiguous: 0,
+          unmatched: 0,
+        },
+        diagnostics: [],
+      },
+      installedReleases: [],
+      packageIntents: [],
+      locks: 0,
+      exclusions: 0,
+      undoDepth: 0,
+      closure: null,
+      transition,
+      projection,
+    }),
+  };
+}
+
+describe('WorkshopPreviewPanel', () => {
+  beforeEach(() => {
+    testState.pathname = '/workshop';
+    testState.preview = createPreview();
+    testState.graphProjections.length = 0;
+  });
+
+  it('shares the Worker projection and does not invent a solver conclusion', () => {
+    render(<WorkshopPreviewPanel />);
+
+    expect(screen.getByRole('region', { name: '预览' })).toBeInTheDocument();
+    const toggle = screen.getByRole('button', { name: '展开预览' });
+    const controlledContent = document.getElementById(
+      toggle.getAttribute('aria-controls') ?? '',
+    );
+    expect(controlledContent).toBeInTheDocument();
+    expect(controlledContent).toHaveAttribute('hidden');
+    expect(screen.queryByRole('region', { name: '共享依赖图' })).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+
+    expect(controlledContent).not.toHaveAttribute('hidden');
+    expect(screen.getByRole('region', { name: '共享依赖图' })).toBeInTheDocument();
+    expect(testState.graphProjections).toEqual([testState.preview?.state.projection]);
+    expect(screen.getAllByText('等待角色卡').length).toBeGreaterThan(0);
+    expect(document.body).not.toHaveTextContent(/检查通过|无冲突/u);
+  });
+
+  it('automatically expands after a successful package intent transition', async () => {
+    const rendered = render(<WorkshopPreviewPanel />);
+    expect(screen.getByRole('button', { name: '展开预览' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+
+    testState.preview = createPreview('intent-updated');
+    rendered.rerender(<WorkshopPreviewPanel />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '收起预览' })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      );
+    });
+  });
+
+  it('runs dependency repair from the shared problem summary', () => {
+    testState.preview = createPreview('intent-updated', 'resolution-incomplete');
+    render(<WorkshopPreviewPanel />);
+    const expand = screen.queryByRole('button', { name: '展开预览' });
+    if (expand) fireEvent.click(expand);
+
+    fireEvent.click(screen.getByRole('button', { name: '尝试修复依赖' }));
+
+    expect(testState.preview.actions.repair).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves expanded state across consumer client navigations', () => {
+    const rendered = render(<WorkshopPreviewPanel />);
+    fireEvent.click(screen.getByRole('button', { name: '展开预览' }));
+
+    testState.pathname = '/workshop/packages/dlc%3Adaoyuan.winter';
+    rendered.rerender(<WorkshopPreviewPanel />);
+    testState.pathname = '/workshop/publishers/pub_v1_example';
+    rendered.rerender(<WorkshopPreviewPanel />);
+
+    expect(screen.getByRole('button', { name: '收起预览' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+  });
+
+  it('hides the duplicate dock on the full configuration route', () => {
+    testState.pathname = '/workshop/configurations';
+    render(<WorkshopPreviewPanel />);
+
+    expect(screen.queryByRole('region', { name: '预览' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: '共享依赖图' })).not.toBeInTheDocument();
+    expect(testState.graphProjections).toEqual([]);
+  });
+});

@@ -5,17 +5,53 @@ import {
   formatBytes,
   registryReleaseAssetsApiPath,
   registryReleaseEntriesApiPath,
-  type PublicReleaseAssetsV1,
-  type PublicReleaseEntriesV1,
   type PublicReleaseReadmeV1,
-  type PublicReleaseRelationsV1,
 } from '@/modules/registry/domain';
 import { RegistryBadge } from '@/modules/registry/ui';
 
 import { SafeReadme } from './SafeReadme';
 
-const MAX_RENDERED_RELEASE_ENTRIES = 80;
-const MAX_RENDERED_RELEASE_ASSETS = 50;
+type ReleaseEntriesSectionProjection = Readonly<{
+  packageId: string;
+  version: string;
+  entries: readonly Readonly<{
+    entryId: string;
+    kind: 'worldbook' | 'character' | 'regex';
+    ordinal: number;
+    defaultEnabled: boolean;
+  }>[];
+  totalCount: number;
+  truncated: boolean;
+}>;
+
+type ReleaseAssetsSectionProjection = Readonly<{
+  packageId: string;
+  version: string;
+  assets: readonly Readonly<{
+    assetId: string;
+    label: string;
+    path: string;
+    width: number;
+    height: number;
+    byteLength: number;
+  }>[];
+  totalCount: number;
+  truncated: boolean;
+}>;
+
+type ReleaseRelationsSectionProjection = Readonly<{
+  packageId: string;
+  version: string;
+  dependencies: readonly Readonly<{ targetId: string; range: string }>[];
+  conflicts: readonly Readonly<{ targetId: string; range: string }>[];
+  truncated: boolean;
+}> & (
+  | Readonly<{
+      availability: 'available';
+      completeArtifactUrl: string;
+    }>
+  | Readonly<{ availability: 'yanked' }>
+);
 
 export function ReleaseReadmeSection({
   readme,
@@ -61,14 +97,12 @@ export function ReleaseReadmeSection({
 
 export function ReleaseEntriesSection({
   projection,
-}: Readonly<{ projection: PublicReleaseEntriesV1 }>) {
-  const entries = projection.entries.slice(0, MAX_RENDERED_RELEASE_ENTRIES);
-  const truncated = entries.length < projection.entries.length;
+}: Readonly<{ projection: ReleaseEntriesSectionProjection }>) {
   return (
     <details className="c-pub-inventory">
       <summary>查看条目清单预览</summary>
       <ol>
-        {entries.map((entry) => (
+        {projection.entries.map((entry) => (
           <li key={entry.entryId}>
             <span>{entryKindLabels[entry.kind]}</span>
             <code>{entry.entryId}</code>
@@ -78,9 +112,9 @@ export function ReleaseEntriesSection({
           </li>
         ))}
       </ol>
-      {truncated ? (
+      {projection.truncated ? (
         <p>
-          页面最多渲染 {MAX_RENDERED_RELEASE_ENTRIES} 项。{' '}
+          页面展示 {projection.entries.length} / {projection.totalCount} 项。{' '}
           <a href={registryReleaseEntriesApiPath(
             projection.packageId,
             projection.version,
@@ -95,15 +129,13 @@ export function ReleaseEntriesSection({
 
 export function ReleaseAssetsSection({
   projection,
-}: Readonly<{ projection: PublicReleaseAssetsV1 }>) {
+}: Readonly<{ projection: ReleaseAssetsSectionProjection }>) {
   if (projection.assets.length === 0) return null;
-  const assets = projection.assets.slice(0, MAX_RENDERED_RELEASE_ASSETS);
-  const truncated = assets.length < projection.assets.length;
   return (
     <details className="c-pub-inventory">
       <summary>查看图片资源清单预览</summary>
       <ul>
-        {assets.map((asset) => (
+        {projection.assets.map((asset) => (
           <li key={asset.assetId}>
             <span>{asset.label}</span>
             <code>{asset.path}</code>
@@ -113,9 +145,9 @@ export function ReleaseAssetsSection({
           </li>
         ))}
       </ul>
-      {truncated ? (
+      {projection.truncated ? (
         <p>
-          页面最多渲染 {MAX_RENDERED_RELEASE_ASSETS} 项。{' '}
+          页面展示 {projection.assets.length} / {projection.totalCount} 项。{' '}
           <a href={registryReleaseAssetsApiPath(
             projection.packageId,
             projection.version,
@@ -130,7 +162,7 @@ export function ReleaseAssetsSection({
 
 export function ReleaseRelationsSection({
   projection,
-}: Readonly<{ projection: PublicReleaseRelationsV1 }>) {
+}: Readonly<{ projection: ReleaseRelationsSectionProjection }>) {
   return (
     <>
       <div className="c-pub-relations">
@@ -163,8 +195,14 @@ export function ReleaseRelationsSection({
       </div>
       {projection.truncated ? (
         <p className="c-pub-note">
-          关系较多，页面只展示有界预览。完整签名关系位于{' '}
-          <a href={projection.completeArtifactUrl}>发布物</a>中。
+          关系较多，页面只展示有界预览。{'completeArtifactUrl' in projection ? (
+            <>
+              完整签名关系位于{' '}
+              <a href={projection.completeArtifactUrl}>发布物</a>中。
+            </>
+          ) : (
+            '这个版本已撤回，页面不提供发布物安装入口。'
+          )}
         </p>
       ) : null}
     </>

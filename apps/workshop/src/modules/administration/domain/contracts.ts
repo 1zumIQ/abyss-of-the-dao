@@ -3,7 +3,8 @@ import { z } from 'zod';
 const sha256Schema = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 const sourceSchema = z.strictObject({
   catalogVersion: z.string().min(1).max(32),
-  cardName: z.string().min(1).max(256),
+  formalName: z.string().min(1).max(256),
+  aliases: z.array(z.string().min(1).max(256)),
   contentHash: sha256Schema,
 });
 

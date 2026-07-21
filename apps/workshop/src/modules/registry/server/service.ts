@@ -4,11 +4,7 @@ import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import type { PublishedCardManifestSnapshot } from '@daoyuan/catalog-data/workshop-card-manifests';
-import type { Nodes, Root } from 'mdast';
-import remarkGfm from 'remark-gfm';
-import remarkParse from 'remark-parse';
 import semver from 'semver';
-import { unified } from 'unified';
 import { z } from 'zod';
 
 import {
@@ -26,8 +22,6 @@ import {
 import { decodePersistedPublicationBuild } from '@/modules/publication/server';
 import {
   WorkshopRegistryError,
-  MAX_PUBLIC_RELEASE_README_PREVIEW_AST_NODES,
-  MAX_PUBLIC_RELEASE_README_PREVIEW_BYTES,
   MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS,
   MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS,
   artifactDownloadResponseDataSchemaV1,
@@ -35,9 +29,9 @@ import {
   decodePackageListCursor,
   encodeRegistryTargetsCursor,
   encodePackageListCursor,
-  packageDetailResponseCodec,
   packageListQueryCodec,
   packageListResponseDataSchemaV1,
+  publicPackageDetailSchemaV1,
   publicPackageListItemSchemaV1,
   publicPublisherDetailSchemaV1,
   publicPublisherSummarySchemaV1,
@@ -94,23 +88,14 @@ import type {
   WorkshopRegistryTargetPackageRead,
   WorkshopRegistryVisiblePackageRead,
 } from './persistence';
+import { createPublicReleaseReadmePreview } from './readme-preview';
+
+export { createPublicReleaseReadmePreview } from './readme-preview';
 
 const utf8Decoder = new TextDecoder('utf-8', {
   fatal: true,
   ignoreBOM: true,
 });
-const utf8Encoder = new TextEncoder();
-
-function unwrapDefaultExport<Value>(value: Value): Value {
-  if (typeof value === 'object' && value !== null && 'default' in value) {
-    return (value as { readonly default: Value }).default;
-  }
-  return value;
-}
-
-const readmePreviewParser = unified()
-  .use(unwrapDefaultExport(remarkParse))
-  .use(unwrapDefaultExport(remarkGfm));
 
 const immutableArtifactLocationSchema = z.url()
   .startsWith('https://')
@@ -469,57 +454,6 @@ function compiledReadme(verified: VerifiedReleaseProjection): string | null {
   }
   const readme = compiled.files.find(({ path }) => path === 'README.md');
   return readme ? utf8Decoder.decode(readme.bytes) : null;
-}
-
-export function createPublicReleaseReadmePreview(source: string | null): Readonly<{
-  preview: string | null;
-  previewTruncated: boolean;
-}> {
-  if (source === null) return Object.freeze({ preview: null, previewTruncated: false });
-  const bytes = utf8Encoder.encode(source);
-  const byteTruncated = bytes.byteLength > MAX_PUBLIC_RELEASE_README_PREVIEW_BYTES;
-  let byteEnd = Math.min(bytes.byteLength, MAX_PUBLIC_RELEASE_README_PREVIEW_BYTES);
-  let prefix = '';
-  while (byteEnd > 0) {
-    try {
-      prefix = utf8Decoder.decode(bytes.subarray(0, byteEnd));
-      break;
-    } catch {
-      byteEnd -= 1;
-    }
-  }
-
-  const tree = readmePreviewParser.parse(prefix) as Root;
-  const countNodes = (node: Nodes | Root): number => (
-    1 + ('children' in node
-      ? node.children.reduce((count, child) => count + countNodes(child), 0)
-      : 0)
-  );
-  let acceptedNodes = 1;
-  let acceptedChildren = 0;
-  let previewEnd = 0;
-  for (const child of tree.children) {
-    const childEnd = child.position?.end.offset;
-    if (
-      childEnd === undefined
-      || (byteTruncated && childEnd >= prefix.length)
-    ) break;
-    const childNodes = countNodes(child);
-    if (acceptedNodes + childNodes > MAX_PUBLIC_RELEASE_README_PREVIEW_AST_NODES) break;
-    acceptedNodes += childNodes;
-    acceptedChildren += 1;
-    previewEnd = childEnd;
-  }
-
-  const nodeTruncated = acceptedChildren < tree.children.length;
-  if (!byteTruncated && !nodeTruncated) {
-    return Object.freeze({ preview: source, previewTruncated: false });
-  }
-
-  return Object.freeze({
-    preview: prefix.slice(0, previewEnd),
-    previewTruncated: true,
-  });
 }
 
 function verifyExactRelease(
@@ -1102,12 +1036,12 @@ export function createWorkshopRegistryService<Transaction>(
       context.workshopPackage,
       latest.version,
     );
-    const detail = packageDetailResponseCodec.encode({
+    const detail = publicPackageDetailSchemaV1.parse({
       packageId,
       type: context.workshopPackage.type,
       publisher: publicPublisher(context.workshopPackage.publisher),
       latestRelease: projectReleaseOverview(release),
-    }).data;
+    });
     return Object.freeze({ detail, history: context.history });
   };
 

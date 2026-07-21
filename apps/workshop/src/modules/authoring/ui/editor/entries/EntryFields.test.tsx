@@ -1,12 +1,31 @@
+/** @vitest-environment jsdom */
+
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import {
   createBlankAuthoringDraft,
   createDraftEntry,
 } from '@/modules/authoring/domain';
+import {
+  draftWorldbookEntrySchemaV1,
+  worldbookEntrySchemaV1,
+  type DraftEntryV1,
+} from '@/modules/content/domain';
 
-import { WorldbookFields } from './EntryFields';
+import {
+  DraftMutationCoordinator,
+  DraftRevisionConflictError,
+  type DraftSectionAdapter,
+} from '../../state';
+
+import {
+  draftNumberInputError,
+  WorldbookFields,
+  type WorldbookFieldsProps,
+} from './EntryFields';
 import {
   WORLDBOOK_ADVANCED_FIELD_METADATA,
   worldbookAdvancedControlId,
@@ -16,7 +35,7 @@ import {
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab1';
 const idPrefix = 'entry-fields-test';
 
-function worldbookContent() {
+function worldbookContent(): WorldbookFieldsProps['content'] {
   const created = createDraftEntry(
     createBlankAuthoringDraft('Snow'),
     { type: 'worldbook', label: 'Snow lore' },
@@ -37,6 +56,42 @@ function worldbookContent() {
       delay_until_recursion: 3,
     },
   };
+}
+
+function WorldbookHarness({
+  initial = worldbookContent(),
+  onValue,
+}: Readonly<{
+  initial?: WorldbookFieldsProps['content'];
+  onValue?: (content: WorldbookFieldsProps['content']) => void;
+}>) {
+  const [content, setContent] = useState(initial);
+  return (
+    <WorldbookFields
+      content={content}
+      disabled={false}
+      idPrefix={idPrefix}
+      onChange={(next) => {
+        setContent(next);
+        onValue?.(next);
+      }}
+    />
+  );
+}
+
+type WorldbookEntryDraft = Extract<DraftEntryV1, { type: 'worldbook' }>;
+
+function worldbookEntryDraft(): WorldbookEntryDraft {
+  return { type: 'worldbook', content: worldbookContent() };
+}
+
+function entryCoordinator(adapter: DraftSectionAdapter<WorldbookEntryDraft>) {
+  const coordinator = new DraftMutationCoordinator({ draftId: 'draft-1', revision: 3 });
+  coordinator.register<WorldbookEntryDraft>(`entry:${entryId}`, {
+    revision: 3,
+    value: worldbookEntryDraft(),
+  }, adapter);
+  return coordinator;
 }
 
 describe('WorldbookFields advanced group summaries', () => {
@@ -117,5 +172,152 @@ describe('WorldbookFields advanced metadata', () => {
     expect(markup).toContain('data-language="text"');
     expect(markup).toContain('c-entries-fields__long-text');
     expect(markup).not.toContain('c-entries-fields__content');
+  });
+});
+
+describe('WorldbookFields Draft numeric input', () => {
+  it('writes a non-nullable empty string directly into the Draft value', () => {
+    let current = worldbookContent();
+    render(<WorldbookHarness onValue={(value) => { current = value; }} />);
+
+    const input = screen.getByRole('textbox', { name: '插入顺序' });
+    fireEvent.change(input, { target: { value: '' } });
+
+    expect(current.insertion_order).toBe('');
+    expect(input).toHaveValue('');
+  });
+
+  it('keeps nullable partial text but restores null when the control is cleared', () => {
+    let current = worldbookContent();
+    const initial = worldbookContent();
+    initial.extensions = { ...initial.extensions, scan_depth: 12 };
+    render(<WorldbookHarness initial={initial} onValue={(value) => { current = value; }} />);
+
+    const input = screen.getByRole('textbox', { name: '扫描深度' });
+    fireEvent.change(input, { target: { value: '1e' } });
+    expect(current.extensions.scan_depth).toBe('1e');
+
+    fireEvent.change(input, { target: { value: '' } });
+
+    expect(current.extensions.scan_depth).toBeNull();
+    expect(input).toHaveValue('');
+  });
+
+  it('preserves partial and invalid strings while deriving feedback after touch', () => {
+    let current = worldbookContent();
+    render(<WorldbookHarness onValue={(value) => { current = value; }} />);
+    const input = screen.getByRole('textbox', { name: '插入顺序' });
+
+    fireEvent.change(input, { target: { value: '1e' } });
+    expect(current.insertion_order).toBe('1e');
+    expect(screen.queryByText('请输入整数。')).not.toBeInTheDocument();
+
+    fireEvent.blur(input);
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('请输入整数。')).toBeInTheDocument();
+
+    fireEvent.change(input, { target: { value: '12' } });
+    expect(current.insertion_order).toBe('12');
+    expect(screen.queryByText('请输入整数。')).not.toBeInTheDocument();
+  });
+
+  it('keeps Draft decoding permissive while the release gate remains strict', () => {
+    const content = {
+      ...worldbookContent(),
+      insertion_order: '',
+      extensions: {
+        ...worldbookContent().extensions,
+        probability: '1e',
+        scan_depth: '',
+      },
+    };
+
+    expect(draftWorldbookEntrySchemaV1.safeParse(content).success).toBe(true);
+    expect(worldbookEntrySchemaV1.safeParse(content).success).toBe(false);
+  });
+
+  it('validates canonical integers and configured bounds without mutating their text', () => {
+    expect(draftNumberInputError('', { min: 0 })).toBe('请输入整数。');
+    expect(draftNumberInputError('-', { min: -1 })).toBe('请输入整数。');
+    expect(draftNumberInputError('01', { min: 0 })).toBe('请输入整数。');
+    expect(draftNumberInputError('-1', { min: -1, max: 9_999 })).toBeNull();
+    expect(draftNumberInputError(10_000, { max: 9_999 }))
+      .toBe('请输入不大于 9999 的整数。');
+    expect(draftNumberInputError('10000', { max: 9_999 }))
+      .toBe('请输入不大于 9999 的整数。');
+  });
+
+  it('autosaves and reloads an exact unfinished numeric string', async () => {
+    let persisted = worldbookEntryDraft();
+    let revision = 3;
+    const adapter: DraftSectionAdapter<WorldbookEntryDraft> = {
+      load: async () => ({ revision, value: persisted }),
+      save: async (value, expectedRevision) => {
+        expect(expectedRevision).toBe(revision);
+        persisted = value;
+        revision += 1;
+        return { revision, changed: true };
+      },
+    };
+    const coordinator = entryCoordinator(adapter);
+    const sectionId = `entry:${entryId}`;
+    const current = coordinator.read<WorldbookEntryDraft>(sectionId).value;
+    coordinator.update<WorldbookEntryDraft>(sectionId, {
+      ...current,
+      content: { ...current.content, insertion_order: '1e' },
+    });
+
+    await coordinator.flush(sectionId);
+
+    const reloaded = new DraftMutationCoordinator({ draftId: 'draft-1', revision });
+    reloaded.register(sectionId, await adapter.load(), adapter);
+    expect(reloaded.read<WorldbookEntryDraft>(sectionId).value.content.insertion_order)
+      .toBe('1e');
+  });
+
+  it('keeps a non-nullable empty numeric string through section navigation', () => {
+    const adapter: DraftSectionAdapter<WorldbookEntryDraft> = {
+      load: async () => ({ revision: 3, value: worldbookEntryDraft() }),
+      save: async (_value, expectedRevision) => ({
+        revision: expectedRevision + 1,
+        changed: true,
+      }),
+    };
+    const coordinator = entryCoordinator(adapter);
+    const sectionId = `entry:${entryId}`;
+    const current = coordinator.read<WorldbookEntryDraft>(sectionId).value;
+    coordinator.update<WorldbookEntryDraft>(sectionId, {
+      ...current,
+      content: { ...current.content, insertion_order: '' },
+    });
+    coordinator.unregister(sectionId);
+    coordinator.register(sectionId, { revision: 3, value: worldbookEntryDraft() }, adapter);
+
+    expect(coordinator.read<WorldbookEntryDraft>(sectionId).value.content.insertion_order)
+      .toBe('');
+  });
+
+  it('retains an invalid numeric string when a 409 blocks autosave', async () => {
+    const coordinator = entryCoordinator({
+      load: async () => ({ revision: 4, value: worldbookEntryDraft() }),
+      save: async () => {
+        throw new DraftRevisionConflictError();
+      },
+    });
+    const sectionId = `entry:${entryId}`;
+    const current = coordinator.read<WorldbookEntryDraft>(sectionId).value;
+    coordinator.update<WorldbookEntryDraft>(sectionId, {
+      ...current,
+      content: {
+        ...current.content,
+        extensions: { ...current.content.extensions, probability: 'latest' },
+      },
+    });
+
+    await expect(coordinator.flush(sectionId)).rejects.toThrow(DraftRevisionConflictError);
+    expect(coordinator.read<WorldbookEntryDraft>(sectionId)).toMatchObject({
+      state: 'conflict',
+      value: { content: { extensions: { probability: 'latest' } } },
+    });
   });
 });

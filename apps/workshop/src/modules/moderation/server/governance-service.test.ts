@@ -39,6 +39,9 @@ function persistence(): WorkshopPackageGovernancePersistence<typeof transaction>
         packageType: 'dlc' as const,
         ownerPublisherId: null,
         firstPublishedAt: '2026-07-19T00:00:00.000Z',
+        availability: 'available' as const,
+        availabilityRevision: 0,
+        availabilityUpdatedAt: '2026-07-19T00:00:00.000Z',
         deletedAt: null,
         updatedAt: '2026-07-19T00:00:00.000Z',
         latestRelease: {

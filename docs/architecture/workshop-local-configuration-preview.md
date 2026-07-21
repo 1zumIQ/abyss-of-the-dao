@@ -1,10 +1,14 @@
 # Workshop 本地配置预览与依赖检查规格
 
-> 状态：V1 测试阶段产品与架构边界已确认，尚未实施
+> 状态：V1 已实施并通过本地验证；尚未部署 Production
 >
 > 日期：2026-07-20
 >
+> 最近更新：2026-07-21
+>
 > 决策记录：[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
+>
+> 求解器决策：[`2026-07-20-workshop-local-resolver-backend-checkpoint.md`](../decisions/2026-07-20-workshop-local-resolver-backend-checkpoint.md)
 >
 > 上位平台：[`workshop-content-platform.md`](./workshop-content-platform.md)
 >
@@ -219,6 +223,8 @@ withdrawn package 是唯一的内容验证降级：Index tombstone 仍可用 pac
 
 ## 6. Registry Index
 
+本节锁定 RegistrySnapshot 的产品与发布语义；三个 strict lineage 的精确 JSON shape、JCS/signature/hash 链、确定性顺序和 V1 hard caps 统一以 [`workshop-registry-wire-v1.md`](./workshop-registry-wire-v1.md) 为事实源。
+
 ### 6.1 一个逻辑快照，三类不可变内容对象
 
 V1 采用类似 APT `Release + Packages + artifact` 的发布模型。一份 signed descriptor 描述一个逻辑 `RegistrySnapshot` 一致性代次并指向三类不可变内容对象；它不是一个把全部正文塞在一起的超大 JSON：
@@ -238,6 +244,8 @@ RegistrySnapshot
 `RegistrySnapshot` 是预先物化的一等发布物，不在请求路径中临时拼装。CardManifest 支持集合变化、PackageRelease 正式发布、PackageRelease yank/restore 以及 package withdraw/restore 都会触发新的确定性生成。发布器从当前正式 Git/Neon 事实构建并验证全部对象，写入不可覆盖位置并重新读取核对后，才原子切换 `current`；任何失败都继续公开上一份有效快照。
 
 V1 每次公开目录 mutation 对应一个新 generation，不做时间窗口批处理。单写者队列或数据库 CAS 必须串行化并发发布：下一次发布从当前 generation 构建，旧任务不能覆盖新指针。一个 PackageRelease 只有在其 ReleaseDocument、artifact、Index 投影全部写入并验证，且 `current` 切换成功后才算公开可见。
+
+未发布 package 的永久删除只能回收可证明仍处于发布前的 Registry reservation：request 必须是 `release_published` 且为 `pending | failed`，关联 snapshot 只能是 `building | failed`。`running`、`ready` 或指针 CAS 结果仍不明确时返回可重试的进行中冲突；`succeeded | current | superseded` 历史永久保留。删除 ledger 前，每个 ReleaseDocument 都必须交给独立 BlobCleanup：`planned` 记录预期 pathname/hash/byte length 并保留空 destination，让 worker 探测并清理由 Blob 写入与 ledger 更新之间崩溃产生的对象；`written | verified` 再原样冻结 URL 与 ETag。Index 是全局内容寻址对象，不随 package 删除。此流程不删除任何历史或现存用户配置数据。
 
 ### 6.2 签名描述符、代次和内容身份
 
@@ -264,7 +272,22 @@ HTTP 可以对后一个 URL 使用 Brotli `Content-Encoding`；`indexSha256` 始
 - `schemaVersion`：只选择解释和迁移规则。
 - `ETag`：只用于 HTTP 表示重新验证，不是领域身份或安全身份。
 
-每个 Workshop 消费者标签页在首次进入时获取并验签当时最新 descriptor，然后固定 `trustDomain + generation + indexSha256`，供公开目录、Package/Release 详情、“预览”面板和配置完整视图共同使用。标签页打开期间不轮询、不后台追踪新发布，也不静默换代；完整刷新才建立新会话。V1 校验签名、过期时间和会话内一致性，但浏览器不持久化“见过的最大 generation”，因此不得宣称具备完整 TUF rollback/freeze protection。descriptor 有效期固定为 7 天；同一个 RegistrySnapshot 发布器由 Cron Job 每日执行轻量续签。目录未变化时只产生新的 `generation + createdAt + expiresAt + signature` 并继续指向相同 `indexSha256`，不重建 Index、ReleaseDocument 或 artifact，也不增加运行时签名 API。未来会安装或应用内容的 V2 插件必须持久化每个 trust domain 已接受的最大 generation，或通过新的仓库安全 ADR 采用等价方案。
+每个 Workshop 消费者标签页在首次进入时获取并验签当时最新 descriptor，然后固定 `trustDomain + generation + indexSha256`，供公开目录、Package/Release 详情、“预览”面板和配置完整视图共同使用。标签页打开期间不轮询、不后台追踪新发布，也不静默换代；完整刷新才建立新会话。V1 校验签名、过期时间和会话内一致性，但浏览器不持久化“见过的最大 generation”，因此不得宣称具备完整 TUF rollback/freeze protection。descriptor 有效期固定为 7 天；Production Deployment 上的 Vercel Cron 每 15 分钟调用一次同一个幂等维护入口，但只有 descriptor 剩余有效期不超过 24 小时才轻量续签。因此在没有目录变化时通常约每 6 天产生一个新的 `generation + createdAt + expiresAt + signature`，继续指向相同 `indexSha256`，不重建 Index、ReleaseDocument 或 artifact，也不增加运行时签名 API。未来会安装或应用内容的 V2 插件必须持久化每个 trust domain 已接受的最大 generation，或通过新的仓库安全 ADR 采用等价方案。
+
+#### 发布触发与显式运维
+
+正式 PackageRelease 的 ReleasePublication Workflow 在 artifact、ReleaseDocument 与 Index 全部写入并验证后，直接调用串行 RegistrySnapshot publisher 完成本次目录 mutation；package/release 可见性变化和公开 publisher 投影变化进入同一持久化 metadata queue，由维护入口先排空。CardManifest 变化、首次初始化和 descriptor 续签也由该入口处理。所有来源最终共享同一套 reservation、单写者/CAS、确定性构建和原子 `current` 切换语义，不存在第二条“手工拼 Registry”路径。
+
+Production 的维护请求并行处理 Production，并通过固定内部 relay 处理稳定 Preview；Vercel Cron 只从 Production Deployment 发起。当前 Workshop 仍禁止 `main` 自动部署，因此在获得上线授权并恢复 Production Deployment 前，不应把自动 Cron 视为已经生效。需要显式初始化或维护时使用根命令：
+
+| 命令 | 作用域 | 本地 `apps/workshop/.env.local` 凭据 |
+| --- | --- | --- |
+| `pnpm publish:registry:preview` | 只调用稳定 Preview；本地 `development` 与 Preview 共用同一 Neon/Blob，所以不再提供 `dev` 命令 | `DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET`、`DAOYUAN_WORKSHOP_PREVIEW_PROTECTION_BYPASS_SECRET` |
+| `pnpm publish:registry:prod` | 调用 Production；Production 服务端同时 relay 稳定 Preview | `CRON_SECRET` |
+
+两个命令都调用固定 HTTPS maintenance endpoint，并从版本化 V1 Zod response envelope 解码结果；它们不接受 origin、请求正文或 `force` 参数。入口可能排空待处理 mutation、初始化 Registry、发布 CardManifest 变化、续签 descriptor，或者在已经最新时明确返回 `none`。命令会产生外部写入，只能显式执行，不能挂到 install、build、dev 或 deploy。
+
+`/workshop-static/registry/v1/current.json` 的 `404` 表示该 trust domain 尚未成功初始化，不表示“一个合法的空 Registry”。即使尚无任何正式 PackageRelease，初始化也必须发布一份经过签名、包含空 package 集合的有效 RegistrySnapshot；消费者只把这份 descriptor 视为可用的空目录。
 
 ### 6.3 Registry Index wire 内容
 
@@ -405,11 +428,14 @@ Daoyuan V1 只有“一个 package 选择一个 version”、硬合取 SemVer de
 
 这是一套确定性的 first-solution policy，不是全局“最小改动”优化器：hard pin、hard exclusion 与所有必须保留的 `actual` package 先形成不可违反的约束，但 `actual` package 不因此获得 root/manual/auto 领域分类；在这些约束内先尝试当前精确版本，再按上述稳定顺序返回第一个兼容方案。界面只展示“调整结果”或“建议调整”，不得向用户暴露 first-solution、root intent 或宣称“最优方案”。
 
-算法实现必须优先采用现有或成熟维护、可在 browser Worker 中运行、能满足确定性与解释需求的 PubGrub/约束求解依赖，不得直接手写新的通用 SAT/CDCL/PubGrub 内核。当前 workspace 已有 `semver` 和 `@dagrejs/graphlib`：前者继续负责范围解析与比较，后者继续负责最终图、循环和拓扑排序；二者都不是版本求解器，当前依赖集中也尚无 PubGrub/SAT 包。
+已接受的 Route A 使用 [`pubgrub 0.4.0`](https://github.com/pubgrub-rs/pubgrub/releases/tag/v0.4.0) 承担正确性关键算法，Workshop 只维护薄领域 bridge：
 
-实施前必须完成候选库的维护状态、许可证、供应链、bundle size、Worker 兼容性、确定性、取消能力和失败解释审计。选定的新依赖只能登记在根 `pnpm` catalog，并只由 `apps/workshop` 声明；Workshop 只编写 Registry Index 到求解库的薄领域 adapter、候选偏好和原因展示。若没有符合约束的成熟实现，必须暂停在实现设计检查点并新增 ADR，不得悄悄退回自研通用求解器。
+- TypeScript 以 strict Zod 和 `semver` 校验固定 Index，把 exact releases、依赖、冲突、pin/exclusion 与稳定候选偏好预编译为有界离散 IDs；WASM 不读取 Registry wire、SemVer 字符串或本地正文。
+- `apps/workshop/solver` 固定 Rust `1.92.0`、`pubgrub = 0.4.0`、`wasm-bindgen = 0.2.126` 和完整 `Cargo.lock`。上游 MPL-2.0 源码不被 vendor 或修改；版本升级必须重新完成 ADR 审计和全部 conformance gates。
+- `apps/workshop/generated/resolver` 保存已提交的 browser artifact，普通 Next/Vercel build 不安装 Rust。显式 `build:resolver-wasm` 负责再生，`verify:resolver-wasm` 负责格式、Clippy、Rust tests、locked release rebuild 与 artifact drift 检查。
+- WASM 只在 module Worker 首次真正求解时惰性加载。synthetic conflict nodes 只存在于 bridge 内部，失败通过版本化领域 reason schema 返回，不暴露 panic、任意内部 model 或 derivation 实现细节。
 
-不把“最多 100,000 次 candidate decision”写成协议正确性边界。实现应记录 decisions、propagations、learned incompatibilities、耗时与 peak memory，并通过代表性/对抗性基准确定 operational watchdog。用户取消、Worker 终止或资源耗尽统一返回 `resolution-incomplete`，绝不能冒充 `invalid/unsatisfiable`。
+现有 `semver` 继续负责严格范围解析与比较，`@dagrejs/graphlib` 继续负责已选版本的最终图、循环和拓扑排序。求解器记录稳定 counters、耗时和单调 WebAssembly memory 的最终 byte length，并使用迭代数、deadline、取消与 Worker 生命周期作为 operational watchdog。用户取消、Worker 终止、资源耗尽或 malformed output 统一返回 `resolution-incomplete`，绝不能冒充 `invalid/unsatisfiable`。
 
 ### 7.3 浏览器交互会话与 Worker 边界
 
@@ -465,8 +491,10 @@ CardManifest 正式名称或已登记 alias 精确匹配失败时，精确 Packa
 - 私有配置列表、详情、patch/delete CAS 和服务端升级 plan/apply。
 - 服务端基于用户请求运行 resolver。
 
-后续实现应复用现有 `semver`、`@dagrejs/graphlib`、Manifest/PackageRelease codec、签名 keyring 和图校验能力；现有朴素 resolver 可以作为行为兼容 oracle，但其按字典序选择节点、逐候选复制 Map 和时间顺序递归回溯的外层算法已被本规格取代。RegistrySnapshot/Index/ReleaseDocument 的公开 codec、发布器、Worker adapter 和成熟求解依赖仍尚未实施。
+当前实现已经移除服务端配置运行时与配置写 API，匿名消费者会话只在一个按需 Worker 中保留本地快照和临时方案；有界 JSON 解码、CardManifest/marker 精确识别、历史依赖诊断、ReleaseDocument 按需验真、条目内容差异、统一依赖图和跨消费者路由的同标签页状态均已接通。RegistrySnapshot/Index/ReleaseDocument 的版本化 codec、物化发布、浏览器验签固定代次、公共目录重投影，以及 package/release/publisher 治理事件也已实现。
 
-公开目录、列表与详情页最终必须改读已物化 RegistrySnapshot 协议。服务端可以读取当时的当前 generation 输出首屏只读内容；浏览器首次进入 Workshop 后自行获取、验签并固定一个 generation，在同一标签页的公开目录、详情、“预览”面板和配置完整视图间共享，并用它统一交互投影。现有从 Neon 动态生成公开详情或以运行时 `307` 下载 API 作为可见性权威的入口可以在迁移期保留兼容，但不能成为新客户端 locator 的权威；新 locator 只来自浏览器已验签 descriptor 与其固定 Index。
+候选版本搜索、添加、升级与 repair 已按 Accepted Route A 接通本地 WASM resolver。每个动作先求出 exact closure，再由主线程只按 Worker 签发的一次性计划获取并验证精确 ReleaseDocuments，最后在相同 `sessionRevision + actionId` 下原子 hydrate/commit；任何 fetch、hash、schema、identity、取消或过期失败都不提交部分方案。成功动作可以整次撤销，repair 与直接添加/换版共享同一两阶段路径。没有服务端 resolver、配置存储或正文上传 fallback。
 
-删除或迁移旧配置表、已有记录与兼容 API 属于单独实施计划；本文不授权破坏性清理，也不表示代码已经完成迁移。
+公开目录、列表与详情页已改读物化 RegistrySnapshot 协议。服务端读取当时的当前 generation 输出首屏只读内容；浏览器首次进入 Workshop 后自行获取、验签并固定一个 generation，在同一标签页的公开目录、详情、“预览”面板和配置完整视图间共享，并用它统一交互投影。运行时 `307` 下载 API 只保留兼容职责，不能成为新客户端 locator 的权威；新 locator 只来自浏览器已验签 descriptor 与其固定 Index。
+
+旧配置运行时、路由和写 API 已退出交付路径；删除旧配置表或已有记录仍属于单独实施计划。本文不授权破坏性数据清理。

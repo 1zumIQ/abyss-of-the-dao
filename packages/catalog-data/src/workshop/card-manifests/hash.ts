@@ -1,7 +1,7 @@
 import {
   cardManifestCodec,
   sourceContentHashSchema,
-  type CardManifestEnvelopeV1,
+  type CardManifestEnvelopeV2,
   type SourceContentHash,
 } from './contracts';
 import { canonicalizeJson } from './jcs';
@@ -12,7 +12,7 @@ import { canonicalizeJson } from './jcs';
  * embedded in CardManifest data.
  */
 export function canonicalizeCardManifest(manifestInput: unknown): string {
-  const normalizedEnvelope: CardManifestEnvelopeV1 = cardManifestCodec.encode(
+  const normalizedEnvelope: CardManifestEnvelopeV2 = cardManifestCodec.encode(
     cardManifestCodec.decode(manifestInput).data,
   );
   const canonical = canonicalizeJson(normalizedEnvelope);

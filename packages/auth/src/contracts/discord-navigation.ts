@@ -1,0 +1,123 @@
+import { z } from 'zod';
+
+export const AUTH_RETURN_TO_MAX_CHARS = 2_048;
+export const AUTH_RETURN_TO_MAX_PATHNAME_CHARS = 1_024;
+export const AUTH_RETURN_TO_MAX_SEARCH_CHARS = 1_536;
+export const AUTH_RETURN_TO_MAX_HASH_CHARS = 512;
+
+const AUTH_RETURN_TO_VALIDATION_ORIGIN = 'https://auth-return.daoyuan.invalid';
+const authSurfaceSchema = z.enum(['settings', 'prompt', 'embed']);
+const authWindowModeSchema = z.enum(['popup', 'redirect']);
+const authRequestIdSchema = z.string().regex(/^[A-Za-z0-9_-]{16,64}$/u);
+
+export type AuthReturnToPath = string & z.BRAND<'AuthReturnToPath'>;
+export type DiscordAuthSurface = z.infer<typeof authSurfaceSchema>;
+export type DiscordAuthWindowMode = z.infer<typeof authWindowModeSchema>;
+
+export type DiscordAuthStartPathInput = Readonly<{
+  surface: DiscordAuthSurface;
+  mode: DiscordAuthWindowMode;
+  returnTo: string;
+  requestId?: string;
+}>;
+
+function canonicalOrigin(value: string): string | null {
+  try {
+    const url = new URL(value);
+    if (
+      (url.protocol !== 'https:' && url.protocol !== 'http:')
+      || url.origin !== value
+      || url.pathname !== '/'
+      || url.search !== ''
+      || url.hash !== ''
+      || url.username !== ''
+      || url.password !== ''
+    ) {
+      return null;
+    }
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Canonicalizes a same-origin relative browser destination for an auth round
+ * trip. Absolute, scheme-relative, backslash, oversized, and invalid origins
+ * fail closed so callers can never turn the OAuth start route into an open
+ * redirect.
+ */
+export function normalizeAuthReturnTo(
+  value: unknown,
+  authOrigin = AUTH_RETURN_TO_VALIDATION_ORIGIN,
+): AuthReturnToPath | null {
+  if (
+    typeof value !== 'string'
+    || value.length === 0
+    || value.length > AUTH_RETURN_TO_MAX_CHARS
+    || !value.startsWith('/')
+    || value.startsWith('//')
+    || value.includes('\\')
+  ) {
+    return null;
+  }
+
+  const origin = canonicalOrigin(authOrigin);
+  if (!origin) return null;
+
+  try {
+    const url = new URL(value, origin);
+    const normalized = `${url.pathname}${url.search}${url.hash}`;
+    if (
+      url.origin !== origin
+      || url.pathname.length > AUTH_RETURN_TO_MAX_PATHNAME_CHARS
+      || url.search.length > AUTH_RETURN_TO_MAX_SEARCH_CHARS
+      || url.hash.length > AUTH_RETURN_TO_MAX_HASH_CHARS
+      || normalized.length > AUTH_RETURN_TO_MAX_CHARS
+    ) {
+      return null;
+    }
+    return normalized as AuthReturnToPath;
+  } catch {
+    return null;
+  }
+}
+
+export const authReturnToPathSchema = z.unknown().transform((value, context) => {
+  const normalized = normalizeAuthReturnTo(value);
+  if (normalized === null) {
+    context.addIssue({
+      code: 'custom',
+      message: 'Expected a bounded same-origin auth return path',
+    });
+    return z.NEVER;
+  }
+  return normalized;
+});
+
+const discordAuthStartPathInputSchema = z.strictObject({
+  surface: authSurfaceSchema,
+  mode: authWindowModeSchema,
+  returnTo: z.string(),
+  requestId: authRequestIdSchema.optional(),
+}).superRefine(({ mode, requestId, surface }, context) => {
+  if (surface === 'embed' && (mode !== 'popup' || requestId === undefined)) {
+    context.addIssue({
+      code: 'custom',
+      message: 'Embedded authentication requires a request-bound popup',
+    });
+  }
+});
+
+/** Builds the Wiki-owned cross-zone Discord OAuth start path exactly once. */
+export function createDiscordAuthStartPath(input: DiscordAuthStartPathInput): string {
+  const parsed = discordAuthStartPathInputSchema.parse(input);
+  const returnTo = authReturnToPathSchema.parse(parsed.returnTo);
+  const search = new URLSearchParams({
+    surface: parsed.surface,
+    mode: parsed.mode,
+    returnTo,
+  });
+  if (parsed.requestId) search.set('requestId', parsed.requestId);
+  return `/api/auth/discord/start?${search.toString()}`;
+}

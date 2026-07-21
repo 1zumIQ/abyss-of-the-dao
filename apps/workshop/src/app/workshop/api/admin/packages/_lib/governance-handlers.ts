@@ -2,9 +2,9 @@ import 'server-only';
 
 import {
   listWorkshopPackageGovernanceQuerySchemaV1,
-  WorkshopModerationProtocolSchemaVersion,
+  WorkshopPackageGovernanceSchemaVersion,
   workshopPackageGovernanceCursorSchemaV1,
-  workshopPackageGovernanceResponseSchemaV1,
+  workshopPackageGovernanceResponseCodec,
 } from '@/modules/moderation/domain';
 import type {
   WorkshopPackageGovernanceRequestService,
@@ -55,7 +55,8 @@ export function parseWorkshopPackageGovernanceQuery(request: Request) {
   const schemaVersion = values.get('schemaVersion');
   if (
     schemaVersion !== undefined
-    && schemaVersion !== String(WorkshopModerationProtocolSchemaVersion)
+    && schemaVersion !== '1'
+    && schemaVersion !== String(WorkshopPackageGovernanceSchemaVersion)
   ) return null;
 
   const hasCursorTime = values.has('cursorFirstPublishedAt');
@@ -96,10 +97,11 @@ export function createWorkshopPackageGovernanceHttpHandlers(
           query,
           dependencies.environment,
         );
-        return workshopBrowserJsonResponse(workshopPackageGovernanceResponseSchemaV1, {
-          schemaVersion: WorkshopModerationProtocolSchemaVersion,
-          data: model,
-        }, { headers: WORKSHOP_MODERATION_NO_STORE_HEADERS });
+        return workshopBrowserJsonResponse(
+          workshopPackageGovernanceResponseCodec.currentSchema,
+          workshopPackageGovernanceResponseCodec.encode(model),
+          { headers: WORKSHOP_MODERATION_NO_STORE_HEADERS },
+        );
       } catch (error) {
         return mapWorkshopModerationHttpError(error);
       }

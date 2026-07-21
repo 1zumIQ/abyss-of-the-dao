@@ -1,0 +1,298 @@
+import {
+  REGISTRY_PREVIEW_MAX_ENTRIES,
+  REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
+  REGISTRY_PREVIEW_MAX_RELEASES,
+  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
+  RegistryClientProfileLimitExceededError,
+  verifyReleaseDocumentBytesAgainstIndexReleaseV1,
+  type RegistryAvailablePackageV1,
+  type RegistryIndexWireV1,
+  type ReleaseDocumentWireV1,
+} from '@/modules/registry/domain';
+
+import {
+  requireVerifiedPinnedRegistryIndexV1,
+  type VerifiedPinnedRegistryIndexV1,
+} from './pinned-registry';
+
+export type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
+
+export type ExactPackageReleaseSelectionV1 = Readonly<{
+  packageId: string;
+  version: string;
+}>;
+
+/** Raw bytes fetched by the caller from the selected release's authenticated locator. */
+export type ExactReleaseDocumentBytesV1 = Readonly<{
+  packageId: string;
+  version: string;
+  bytes: Uint8Array;
+}>;
+
+export type HydratedReleaseDocumentV1 = Readonly<{
+  packageId: string;
+  version: string;
+  availability: 'available' | 'yanked';
+  document: ReleaseDocumentWireV1;
+}>;
+
+export type WithdrawnReleaseDocumentGapV1 = Readonly<{
+  packageId: string;
+  version: string;
+  verification: 'unverified-withdrawn';
+}>;
+
+export type ReleaseDocumentClosureBudgetUsageV1 = Readonly<{
+  releases: number;
+  releaseDocumentBytes: number;
+  entries: number;
+}>;
+
+type HydratedReleaseDocumentClosureBaseV1 = Readonly<{
+  registryIndexIdentity: Readonly<{
+    sha256: string;
+    byteLength: number;
+  }>;
+  releases: readonly HydratedReleaseDocumentV1[];
+  withdrawn: readonly WithdrawnReleaseDocumentGapV1[];
+  usage: ReleaseDocumentClosureBudgetUsageV1;
+}>;
+
+export type HydratedReleaseDocumentClosureV1 =
+  | (HydratedReleaseDocumentClosureBaseV1 & Readonly<{
+    status: 'complete';
+  }>)
+  | (HydratedReleaseDocumentClosureBaseV1 & Readonly<{
+    status: 'unverified-withdrawn';
+  }>);
+
+export const releaseDocumentClosureHydrationFailureReasons = [
+  'duplicate-selection',
+  'index-verification-required',
+  'selection-not-in-snapshot',
+  'duplicate-document',
+  'missing-document',
+  'unexpected-document',
+  'document-verification-failed',
+] as const;
+
+export type ReleaseDocumentClosureHydrationFailureReason =
+  typeof releaseDocumentClosureHydrationFailureReasons[number];
+
+/**
+ * Deliberately contains no package identity, locator, wire bytes, or nested
+ * verifier cause. Those values are public today, but keeping this boundary
+ * opaque prevents a future local-content caller from accidentally widening
+ * the browser privacy contract.
+ */
+export class ReleaseDocumentClosureHydrationError extends Error {
+  readonly code = 'RELEASE_DOCUMENT_CLOSURE_INVALID' as const;
+
+  constructor(readonly reason: ReleaseDocumentClosureHydrationFailureReason) {
+    super('ReleaseDocument closure hydration failed');
+    this.name = 'ReleaseDocumentClosureHydrationError';
+  }
+}
+
+type HydratableSelection = Readonly<{
+  package: RegistryAvailablePackageV1;
+  packageId: string;
+  version: string;
+  availability: 'available' | 'yanked';
+}>;
+
+type StableReleaseDocumentBytes = Readonly<{
+  packageId: string;
+  version: string;
+  bytes: Uint8Array;
+}>;
+
+function fail(reason: ReleaseDocumentClosureHydrationFailureReason): never {
+  throw new ReleaseDocumentClosureHydrationError(reason);
+}
+
+function createReleaseKey(packageId: string, version: string): string {
+  return `${packageId}\u0000${version}`;
+}
+
+function requireVerifiedPinnedIndex(input: unknown): RegistryIndexWireV1 {
+  try {
+    return requireVerifiedPinnedRegistryIndexV1(input).wire;
+  } catch {
+    fail('index-verification-required');
+  }
+}
+
+function assertClientProfileLimit(
+  budget: 'previewReleases' | 'previewReleaseDocumentBytes' | 'previewEntries',
+  actual: number,
+): void {
+  const limits = {
+    previewReleases: REGISTRY_PREVIEW_MAX_RELEASES,
+    previewReleaseDocumentBytes: REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
+    previewEntries: REGISTRY_PREVIEW_MAX_ENTRIES,
+  } as const;
+  const limit = limits[budget];
+  if (actual > limit) {
+    throw new RegistryClientProfileLimitExceededError(budget, actual, limit);
+  }
+}
+
+function resolveSelections(
+  index: RegistryIndexWireV1,
+  selections: readonly ExactPackageReleaseSelectionV1[],
+): Readonly<{
+  hydratable: readonly HydratableSelection[];
+  withdrawn: readonly WithdrawnReleaseDocumentGapV1[];
+}> {
+  assertClientProfileLimit('previewReleases', selections.length);
+
+  const selectedByPackageId = new Map<string, ExactPackageReleaseSelectionV1>();
+  for (const selection of selections) {
+    if (selectedByPackageId.has(selection.packageId)) fail('duplicate-selection');
+    selectedByPackageId.set(selection.packageId, selection);
+  }
+
+  const hydratable: HydratableSelection[] = [];
+  const withdrawn: WithdrawnReleaseDocumentGapV1[] = [];
+  let resolvedCount = 0;
+  for (const pkg of index.packages) {
+    const selection = selectedByPackageId.get(pkg.packageId);
+    if (!selection) continue;
+
+    if (pkg.availability === 'withdrawn') {
+      const release = pkg.releases.find(({ version }) => version === selection.version);
+      if (!release) fail('selection-not-in-snapshot');
+      resolvedCount += 1;
+      withdrawn.push(Object.freeze({
+        packageId: pkg.packageId,
+        version: release.version,
+        verification: 'unverified-withdrawn',
+      }));
+      continue;
+    }
+
+    const release = pkg.releases.find(({ version }) => version === selection.version);
+    if (!release) fail('selection-not-in-snapshot');
+    resolvedCount += 1;
+    hydratable.push(Object.freeze({
+      package: pkg,
+      packageId: pkg.packageId,
+      version: release.version,
+      availability: release.availability,
+    }));
+  }
+
+  if (resolvedCount !== selections.length) fail('selection-not-in-snapshot');
+  return Object.freeze({
+    hydratable: Object.freeze(hydratable),
+    withdrawn: Object.freeze(withdrawn),
+  });
+}
+
+function snapshotDocumentInputs(
+  inputs: readonly ExactReleaseDocumentBytesV1[],
+  expectedKeys: ReadonlySet<string>,
+): ReadonlyMap<string, StableReleaseDocumentBytes> {
+  if (inputs.length > REGISTRY_PREVIEW_MAX_RELEASES) fail('unexpected-document');
+
+  const inputsByRelease = new Map<string, StableReleaseDocumentBytes>();
+  let totalBytes = 0;
+  for (const input of inputs) {
+    const key = createReleaseKey(input.packageId, input.version);
+    if (inputsByRelease.has(key)) fail('duplicate-document');
+    if (!expectedKeys.has(key)) fail('unexpected-document');
+    if (!(input.bytes instanceof Uint8Array)) fail('document-verification-failed');
+    if (input.bytes.byteLength > RELEASE_DOCUMENT_MAX_CANONICAL_BYTES) {
+      fail('document-verification-failed');
+    }
+
+    totalBytes += input.bytes.byteLength;
+    assertClientProfileLimit('previewReleaseDocumentBytes', totalBytes);
+    inputsByRelease.set(key, Object.freeze({
+      packageId: input.packageId,
+      version: input.version,
+      bytes: Uint8Array.from(input.bytes),
+    }));
+  }
+
+  if (inputsByRelease.size !== expectedKeys.size) fail('missing-document');
+  return inputsByRelease;
+}
+
+/**
+ * Hydrates one solver-selected exact closure without performing network I/O.
+ *
+ * `index` must be the descriptor-bound verification handle owned by the current
+ * generation-pinned browser session, not a merely decoded Registry object.
+ * Every supplied byte sequence is rebound to that Index's exact ReleaseDocument
+ * hash, length, schema, package identity, release facts, and asset locator
+ * lineage before its body becomes visible to callers.
+ */
+export async function hydrateExactReleaseDocumentClosureV1(input: Readonly<{
+  index: VerifiedPinnedRegistryIndexV1;
+  selections: readonly ExactPackageReleaseSelectionV1[];
+  documents: readonly ExactReleaseDocumentBytesV1[];
+}>): Promise<HydratedReleaseDocumentClosureV1> {
+  const index = requireVerifiedPinnedIndex(input.index);
+  const resolved = resolveSelections(index, input.selections);
+  const expectedKeys = new Set(resolved.hydratable.map(({ packageId, version }) => (
+    createReleaseKey(packageId, version)
+  )));
+  const documentsByRelease = snapshotDocumentInputs(input.documents, expectedKeys);
+
+  const hydrated: HydratedReleaseDocumentV1[] = [];
+  let releaseDocumentBytes = 0;
+  let entries = 0;
+  for (const selection of resolved.hydratable) {
+    const key = createReleaseKey(selection.packageId, selection.version);
+    const documentInput = documentsByRelease.get(key);
+    if (!documentInput) fail('missing-document');
+
+    let verified: Awaited<ReturnType<
+      typeof verifyReleaseDocumentBytesAgainstIndexReleaseV1
+    >>;
+    try {
+      verified = await verifyReleaseDocumentBytesAgainstIndexReleaseV1(
+        selection.package,
+        selection.version,
+        documentInput.bytes,
+      );
+    } catch {
+      fail('document-verification-failed');
+    }
+
+    releaseDocumentBytes += verified.identity.byteLength;
+    assertClientProfileLimit(
+      'previewReleaseDocumentBytes',
+      releaseDocumentBytes,
+    );
+    entries += Object.keys(verified.wire.entries).length;
+    assertClientProfileLimit('previewEntries', entries);
+    hydrated.push(Object.freeze({
+      packageId: selection.packageId,
+      version: selection.version,
+      availability: selection.availability,
+      document: verified.wire,
+    }));
+  }
+
+  const usage = Object.freeze({
+    releases: input.selections.length,
+    releaseDocumentBytes,
+    entries,
+  });
+  const result = {
+    status: resolved.withdrawn.length === 0
+      ? 'complete'
+      : 'unverified-withdrawn',
+    releases: Object.freeze(hydrated),
+    withdrawn: resolved.withdrawn,
+    registryIndexIdentity: Object.freeze({
+      sha256: input.index.identity.sha256,
+      byteLength: input.index.identity.byteLength,
+    }),
+    usage,
+  } as const;
+  return Object.freeze(result);
+}

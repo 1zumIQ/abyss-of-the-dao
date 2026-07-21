@@ -2,9 +2,11 @@ import { vi, type Mocked } from 'vitest';
 
 import type {
   PublicationWorkflowClaimResult,
+  WorkshopRegistryPublicationWorkflowStepService,
   WorkshopPublicationWorkflowStepService,
 } from '@/modules/publication/domain';
 import {
+  installWorkshopRegistryPublicationWorkflowStepService,
   installWorkshopPublicationWorkflowStepService,
 } from './publication-workflow-step-service';
 
@@ -15,6 +17,8 @@ export const publicationWorkflowTestInput = Object.freeze({
 
 export const publicationWorkflowTestReleaseId =
   '019b1022-8a8e-7a86-96e8-3d458ac37103';
+export const publicationWorkflowTestRegistryRequestId =
+  '019b1022-8a8e-7a86-96e8-3d458ac37104';
 export const publicationWorkflowTestGeneration = 7;
 export const publicationWorkflowTestArtifactSha256 = 'a'.repeat(64);
 
@@ -32,11 +36,13 @@ export type PublicationWorkflowTestPhase =
   | 'plan_objects'
   | 'publish_assets'
   | 'build_artifact'
-  | 'finalize_publication'
+  | 'prepare_registry_publication'
+  | 'publish_registry_snapshot'
   | 'record_execution_failure';
 
 export type PublicationWorkflowTestContext = Readonly<{
   service: Mocked<WorkshopPublicationWorkflowStepService>;
+  registryService: Mocked<WorkshopRegistryPublicationWorkflowStepService>;
   order: PublicationWorkflowTestPhase[];
 }>;
 
@@ -68,7 +74,6 @@ export function installPublicationWorkflowTestContext(options: Readonly<{
       };
     }),
     finalizePublication: vi.fn(async () => {
-      order.push('finalize_publication');
       return {
         releaseId: publicationWorkflowTestReleaseId,
         changed: true,
@@ -80,6 +85,27 @@ export function installPublicationWorkflowTestContext(options: Readonly<{
     }),
   } as Mocked<WorkshopPublicationWorkflowStepService>;
 
+  const registryService = {
+    prepareRegistryPublication: vi.fn(async () => {
+      order.push('prepare_registry_publication');
+      return { registryRequestId: publicationWorkflowTestRegistryRequestId };
+    }),
+    publishRegistrySnapshot: vi.fn(async () => {
+      order.push('publish_registry_snapshot');
+      return {
+        releaseId: publicationWorkflowTestReleaseId,
+        changed: true,
+        recovery: 'committed' as const,
+      };
+    }),
+    classifyFailure: vi.fn(() => publicationWorkflowTestRetryableFailure),
+    recordExecutionFailure: vi.fn(async () => {
+      order.push('record_execution_failure');
+      return { status: 'recorded' as const };
+    }),
+  } as Mocked<WorkshopRegistryPublicationWorkflowStepService>;
+
   installWorkshopPublicationWorkflowStepService(service);
-  return Object.freeze({ service, order });
+  installWorkshopRegistryPublicationWorkflowStepService(registryService);
+  return Object.freeze({ service, registryService, order });
 }

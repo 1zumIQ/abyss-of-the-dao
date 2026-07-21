@@ -1,0 +1,210 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import {
+  createRegistrySnapshotProtectedSignatureBytesV1,
+  encodeRegistryCanonicalJson,
+  identifyRegistryIndex,
+  registrySnapshotDescriptorWireSchemaV1,
+} from '@/modules/registry/domain';
+
+import {
+  WorkshopMaterializedRegistryRuntimeConfigurationError,
+  createWorkshopMaterializedRegistryRuntime,
+  type WorkshopMaterializedRegistryFetch,
+} from './materialized-runtime';
+
+const publicSiteOrigin = 'http://127.0.0.1:3000';
+const currentUrl = `${publicSiteOrigin}/workshop-static/registry/v1/current.json`;
+const publicBlobOrigin = 'https://workshop-content.example';
+const contentBaseUrl = `${publicBlobOrigin}/`;
+const keyId = 'preview-registry-v1';
+
+function base64Url(bytes: Uint8Array): string {
+  return Buffer.from(bytes).toString('base64url');
+}
+
+function response(
+  bytes: Uint8Array,
+  declaredByteLength = bytes.byteLength,
+  headers: Readonly<Record<string, string>> = {},
+): Response {
+  return new Response(Uint8Array.from(bytes).buffer, {
+    headers: { 'content-length': String(declaredByteLength), ...headers },
+  });
+}
+
+async function signedChain() {
+  const keyPair = await globalThis.crypto.subtle.generateKey(
+    { name: 'Ed25519' },
+    true,
+    ['sign', 'verify'],
+  );
+  if (!('privateKey' in keyPair)) throw new TypeError('Expected Ed25519 key pair');
+  const rawPublicKey = new Uint8Array(await globalThis.crypto.subtle.exportKey(
+    'raw',
+    keyPair.publicKey,
+  ));
+  const index = { schemaVersion: 1, cardManifests: [], packages: [] } as const;
+  const indexIdentity = await identifyRegistryIndex(index);
+  const unsigned = {
+    schemaVersion: 1,
+    trustDomain: 'preview',
+    generation: '1',
+    createdAt: '2020-01-01T00:00:00.000Z',
+    expiresAt: '2020-01-08T00:00:00.000Z',
+    contentBaseUrl,
+    indexPath: `workshop-static/registry/v1/indexes/${indexIdentity.sha256}.json`,
+    indexSha256: indexIdentity.sha256,
+    indexByteLength: indexIdentity.byteLength,
+    signature: {
+      algorithm: 'Ed25519',
+      keyId,
+      value: 'A'.repeat(86),
+    },
+  } as const;
+  const signature = new Uint8Array(await globalThis.crypto.subtle.sign(
+    { name: 'Ed25519' },
+    keyPair.privateKey,
+    Uint8Array.from(
+      createRegistrySnapshotProtectedSignatureBytesV1(unsigned).bytes,
+    ).buffer,
+  ));
+  const descriptor = {
+    ...unsigned,
+    signature: { ...unsigned.signature, value: base64Url(signature) },
+  };
+  return {
+    rawPublicKey,
+    descriptorBytes: encodeRegistryCanonicalJson(
+      registrySnapshotDescriptorWireSchemaV1,
+      descriptor,
+    ).bytes,
+    indexBytes: indexIdentity.bytes,
+    indexUrl: `${contentBaseUrl}${unsigned.indexPath}`,
+  } as const;
+}
+
+function environment(rawPublicKey: Uint8Array) {
+  return {
+    PUBLIC_SITE_ORIGIN: publicSiteOrigin,
+    DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN: publicBlobOrigin,
+    DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY: JSON.stringify({
+      schemaVersion: 1,
+      data: {
+        trustDomain: 'preview',
+        keys: {
+          [keyId]: {
+            algorithm: 'Ed25519',
+            format: 'raw',
+            encoding: 'base64url',
+            value: base64Url(rawPublicKey),
+          },
+        },
+      },
+    }),
+    VERCEL_ENV: 'development',
+  } as const;
+}
+
+describe('Workshop materialized Registry SSR runtime', () => {
+  it('composes a signed current-to-Index read with bounded cache semantics', async () => {
+    const chain = await signedChain();
+    const fetchImplementation = vi.fn<WorkshopMaterializedRegistryFetch>(
+      async (url) => {
+        if (url === currentUrl) return response(chain.descriptorBytes);
+        if (url === chain.indexUrl) return response(chain.indexBytes);
+        return new Response(null, { status: 404 });
+      },
+    );
+    const runtime = createWorkshopMaterializedRegistryRuntime({
+      environment: environment(chain.rawPublicKey),
+      fetch: fetchImplementation,
+    });
+
+    await expect(runtime.loadSnapshot()).resolves.toMatchObject({
+      descriptor: { trustDomain: 'preview', contentBaseUrl },
+      index: { packages: [] },
+    });
+    expect(fetchImplementation.mock.calls).toEqual([
+      [currentUrl, { cache: 'no-store' }],
+      [chain.indexUrl, { cache: 'force-cache' }],
+    ]);
+  });
+
+  it.each([
+    'https://wiki.example/path',
+    'http://wiki.example',
+  ])('fails closed for an invalid public current origin', async (origin) => {
+    const chain = await signedChain();
+    expect(() => createWorkshopMaterializedRegistryRuntime({
+      environment: { ...environment(chain.rawPublicKey), PUBLIC_SITE_ORIGIN: origin },
+      fetch: vi.fn(),
+    })).toThrow(new WorkshopMaterializedRegistryRuntimeConfigurationError(
+      'PUBLIC_SITE_ORIGIN',
+    ));
+  });
+
+  it('rejects a declared current object larger than the descriptor budget', async () => {
+    const chain = await signedChain();
+    const fetchImplementation = vi.fn<WorkshopMaterializedRegistryFetch>(async () => (
+      response(chain.descriptorBytes, 65 * 1_024)
+    ));
+    const runtime = createWorkshopMaterializedRegistryRuntime({
+      environment: environment(chain.rawPublicKey),
+      fetch: fetchImplementation,
+    });
+
+    await expect(runtime.loadSnapshot()).rejects.toMatchObject({
+      code: 'MATERIALIZED_REGISTRY_READ_FAILED',
+    });
+    expect(fetchImplementation).toHaveBeenCalledOnce();
+  });
+
+  it('allows only immutable ReleaseDocument locators with exact response length', async () => {
+    const chain = await signedChain();
+    const bytes = new TextEncoder().encode('{}');
+    const documentUrl = `${contentBaseUrl}`
+      + 'packages/018f0000-0000-7000-8000-000000000001/'
+      + 'releases/1.0.0/release-document.json';
+    const fetchImplementation = vi.fn<WorkshopMaterializedRegistryFetch>(
+      async () => response(bytes),
+    );
+    const runtime = createWorkshopMaterializedRegistryRuntime({
+      environment: environment(chain.rawPublicKey),
+      fetch: fetchImplementation,
+    });
+
+    await expect(runtime.fetchReleaseDocumentBytes(documentUrl, {
+      cache: 'force-cache',
+      expectedByteLength: bytes.byteLength,
+    })).resolves.toEqual(bytes);
+    expect(fetchImplementation).toHaveBeenCalledWith(documentUrl, {
+      cache: 'force-cache',
+    });
+    await expect(runtime.fetchReleaseDocumentBytes(documentUrl, {
+      cache: 'force-cache',
+      expectedByteLength: bytes.byteLength + 1,
+    })).rejects.toThrow('Registry object length mismatch');
+    await expect(runtime.fetchReleaseDocumentBytes(
+      'https://attacker.example/release-document.json',
+      { cache: 'force-cache', expectedByteLength: bytes.byteLength },
+    )).rejects.toThrow('ReleaseDocument URL is invalid');
+  });
+
+  it('checks decoded immutable bytes when transport compression changes Content-Length', async () => {
+    const chain = await signedChain();
+    const bytes = new TextEncoder().encode('{"schemaVersion":1}');
+    const documentUrl = `${contentBaseUrl}`
+      + 'packages/018f0000-0000-7000-8000-000000000001/'
+      + 'releases/1.0.0/release-document.json';
+    const runtime = createWorkshopMaterializedRegistryRuntime({
+      environment: environment(chain.rawPublicKey),
+      fetch: async () => response(bytes, 5, { 'content-encoding': 'br' }),
+    });
+
+    await expect(runtime.fetchReleaseDocumentBytes(documentUrl, {
+      cache: 'force-cache',
+      expectedByteLength: bytes.byteLength,
+    })).resolves.toEqual(bytes);
+  });
+});

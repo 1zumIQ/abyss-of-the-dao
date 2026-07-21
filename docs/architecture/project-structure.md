@@ -4,11 +4,11 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-07-20
+> 最近更新：2026-07-21
 >
 > 适用范围：Wiki、Workshop、Scripts、Catalog、Catalog Data、Auth、Redis、Widget、测试、tooling 与部署
 >
-> 决策依据：[`2026-07-16-monorepo-turborepo-multi-zone.md`](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md)、[`2026-07-19-vitest-and-workflow-testing.md`](../decisions/2026-07-19-vitest-and-workflow-testing.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
+> 决策依据：[`2026-07-16-monorepo-turborepo-multi-zone.md`](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md)、[`2026-07-19-vitest-and-workflow-testing.md`](../decisions/2026-07-19-vitest-and-workflow-testing.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)、[`2026-07-20-workshop-local-resolver-backend-checkpoint.md`](../decisions/2026-07-20-workshop-local-resolver-backend-checkpoint.md)
 >
 > 被取代的单包决策：[`2026-07-15-modular-monolith.md`](../decisions/2026-07-15-modular-monolith.md)
 
@@ -129,6 +129,8 @@ Workshop 不拥有 Discord OAuth routes，不争用 Wiki 的 `/api/**`。服务�
 直接 Workshop origin 不共享 Wiki 的 `__Host-` cookie，且不得为调试降低该属性。带鉴权验证必须通过 Wiki 用户入口 `/workshop/**`。
 
 Workshop 的本地配置预览是 browser-owned 匿名能力：用户选择的角色卡、`LocalSnapshot`、SourceBinding 实际匹配值、正文与临时方案不得进入 `/workshop/api/**`、服务端日志或任何持久存储。Workshop 对所有用户只发布相同的 signed `RegistrySnapshot`：一个全量 Registry Index、每个精确 PackageRelease 的按需 ReleaseDocument 和独立 `.dymod` artifact。浏览器首次进入 Workshop 消费者界面时自行获取、验签并固定一代 Index；目录卡片、package/release 详情、可展开的“预览”面板和配置详情共享一个标签页内存状态与一个按需 Worker，全部依赖在同一合并图中检查。公开 SSR 可以独立读取当时的当前 generation，但水合后由浏览器固定 Index 统一投影；不使用 Lease、URL、Cookie 或服务端 session 强绑，也不存在运行时用户求解 API。详细边界见 [`workshop-local-configuration-preview.md`](./workshop-local-configuration-preview.md) 与 [`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)。
+
+本地版本求解器仍只属于 Workshop delivery unit：`apps/workshop/solver` 保存固定 Rust toolchain、Cargo workspace 与 PubGrub WASM bridge 源码，`apps/workshop/generated/resolver` 保存提交到 Git 的可复现 browser artifact。普通 Next/Vercel build 只消费生成物，不安装 Rust；显式 resolver build/verify command 才能再生并比对 artifact。TypeScript/Zod/semver adapter、Worker/session 与 UI 保持在 `apps/workshop/src/modules/local-preview`。只有未来出现第二个真实交付单元消费者时，稳定 contract 或纯 adapter 才能提取到 `packages/*`。
 
 ### 4.3 Scripts
 
@@ -387,9 +389,13 @@ pnpm test:workflow   # 只执行 Workshop Local World integration suite
 pnpm test:e2e        # Playwright browser E2E
 pnpm check           # typecheck + lint + test + 模块边界
 pnpm check:affected  # Husky：根级检查 + affected workspace + 全图模块边界
+pnpm publish:registry:preview # 显式维护稳定 Preview Registry
+pnpm publish:registry:prod    # 显式维护 Production，并 relay Preview
 ```
 
 现有业务命令名称保持兼容。Workspace 的 `build` 脚本只做真实构建，不递归调用 Turbo；根命令与 Vercel Build Command 才调用 Turbo。
+
+本地 `development` 与稳定 Preview 使用同一套 Workshop Neon/Blob，因此 Registry 只提供 Preview 与 Production 两个显式命令。它们调用各自固定的 HTTPS maintenance endpoint，执行与自动维护相同的幂等决策，不是强制重建命令；Preview 从 `apps/workshop/.env.local` 读取 Preview maintenance secret 与 Vercel protection bypass，Production 读取 `CRON_SECRET`。Production 服务端还会 relay 稳定 Preview。两个命令都可能产生外部写入，禁止进入 build、deploy 或其它隐式生命周期。
 
 `e2e/`、`playwright.config.ts`、根 `eslint.config.mjs` 与 `tooling/dev` 组成根级 verification unit，不伪装成可部署 workspace；`check:root` 负责其 TypeScript 与 ESLint，根 `typecheck`、`lint`、`check` 和 `check:affected` 都必须包含它。
 
@@ -413,7 +419,7 @@ apps/scripts
 
 Build Command 通过根 Turbo filter 构建目标 app 及 workspace 依赖。使用单一根 lockfile，不设置自定义 Next output directory。
 
-Wiki 与 Scripts 保持 `dev` 自动部署 Preview、`main` 自动部署 Production。Workshop 在生产目标尚未完成期间只保留 `dev` Preview，`apps/workshop/vercel.json` 必须显式禁止 `main` 自动部署。只有完成 Production migration、环境、主域路由与浏览器验收，并获得独立上线授权后，才能恢复该分支的自动生产部署。
+Wiki 与 Scripts 保持 `dev` 自动部署 Preview、`main` 自动部署 Production。Workshop 在生产目标尚未完成期间只保留 `dev` Preview，`apps/workshop/vercel.json` 必须显式禁止 `main` 自动部署。Registry、asset cleanup 与 publication cleanup 的 Vercel Cron 配置只会从 Production Deployment 运行；Production handler 再通过固定 relay 同时维护稳定 Preview。因此在 Workshop Production 尚未部署期间，Registry 初始化和维护依赖显式 Preview 命令，不能假定仓库中的 Cron 配置已经在远端运行。只有完成 Production migration、环境、主域路由与浏览器验收，并获得独立上线授权后，才能恢复该分支的自动生产部署。
 
 三个 app 分别本地 `vercel link`；`.vercel/project.json` 不提交。启动前按 `AGENTS.md` 复用已运行的 3000 端口服务；`X-Daoyuan-Zone` 用于确认端口所有者和排查 rewrite。
 
@@ -435,7 +441,7 @@ e2e/cross-zone
 apps/scripts/e2e
 ```
 
-根级 Wiki E2E 覆盖默认 zone 用户流程；`e2e/cross-zone` 验证 rewrite、hard navigation、zone disable、assetPrefix、cookie forwarding 与响应头。Workshop 已拥有 content、resolver、authoring、database 与 identity 的 colocated unit/integration tests；后续本地预览实现必须补充 signed RegistrySnapshot、原子 publication、应用内置浏览器信任根、LocalSnapshot/Manifest 精确名称匹配与输入 hard caps、严格 PackageRelease 名称与条目闭包、withdraw/yank 候选边界、消费者会话级 Worker 与过期结果隔离、目录/详情快捷添加和版本锁定、跨内部导航共享状态、合并依赖图与无解叠加、显式启用停用依赖、本地两阶段求解、统一差异/还原原版、snapshot expiry、资源预算与私有正文零网络边界测试。V1 文件适配器可以在本地、自动化测试和 Vercel Preview 中验证。真实主域名 Cookie 流程仍应通过 cross-zone 或 Workshop app-local browser E2E 验证，不能改用直接 upstream origin。
+根级 Wiki E2E 覆盖默认 zone 用户流程；`e2e/cross-zone` 验证 rewrite、hard navigation、zone disable、assetPrefix、cookie forwarding 与响应头。Workshop 已拥有 content、resolver、authoring、database 与 identity 的 colocated unit/integration tests；本地预览 suite 覆盖 signed RegistrySnapshot、原子 publication、应用内置浏览器信任根、LocalSnapshot/Manifest 精确名称匹配与输入 hard caps、严格 PackageRelease 名称与条目闭包、withdraw/yank 候选边界、消费者会话级 Worker 与过期结果隔离、目录/详情快捷添加和版本锁定、跨内部导航共享状态、合并依赖图与无解叠加、显式启用停用依赖、本地两阶段求解、统一差异/还原原版、snapshot expiry、资源预算与私有正文零网络边界。Rust/WASM 另有 false UNSAT、差分/property、确定性、取消/watchdog、真实 Worker runtime 与可复现 artifact tests。V1 文件适配器可以在本地、自动化测试和 Vercel Preview 中验证。真实主域名 Cookie 流程仍应通过 cross-zone 或 Workshop app-local browser E2E 验证，不能改用直接 upstream origin。
 
 边界验证分两层：
 

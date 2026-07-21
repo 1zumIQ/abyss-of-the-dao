@@ -6,12 +6,17 @@ export * from './archive-profile';
 export * from './archive-reader';
 export * from './archive-test-fixtures';
 export {
+  decodeDymodArchiveVerificationContext,
   DymodArchiveVerificationContextSchemaVersion,
+  dymodArchiveVerificationContextPersistedSchema,
   dymodArchiveVerificationContextSchemaV1,
+  dymodArchiveVerificationContextSchemaV2,
 } from './archive-closure';
 export type {
   DymodArchiveContentFile,
   DymodArchiveVerificationContext,
+  DymodArchiveVerificationContextV1,
+  DymodArchiveVerificationContextV2,
 } from './archive-closure';
 export * from './content-compiler';
 export * from './key-invariants';

@@ -1,20 +1,69 @@
 import 'server-only';
 
 import {
+  loadPublishedCardManifestReviewedSnapshot,
   loadPublishedCardManifestSnapshot,
   publishedCardCoreVersions,
+  type PublishedCardManifestReviewedSnapshot,
   type PublishedCardManifestSnapshot,
 } from '@daoyuan/catalog-data/workshop-card-manifests';
 
 import type { WorkshopRegistryCardCatalogLoader } from './service';
 
-const publishedCardCatalog: Promise<readonly PublishedCardManifestSnapshot[]> = Promise.all(
-  publishedCardCoreVersions.map((coreVersion) => (
-    loadPublishedCardManifestSnapshot(coreVersion)
-  )),
-);
+type PublishedWorkshopRegistryCardCatalogSources = Readonly<{
+  coreVersions: readonly string[];
+  loadSnapshot(coreVersion: string): Promise<PublishedCardManifestSnapshot>;
+  loadReviewedSnapshot(
+    coreVersion: string,
+  ): Promise<PublishedCardManifestReviewedSnapshot>;
+}>;
+
+/** Keeps the strict and deferred-integrity paths independently lazy. */
+export function createPublishedWorkshopRegistryCardCatalogLoaders(
+  sources: PublishedWorkshopRegistryCardCatalogSources,
+) {
+  let fullCatalog: Promise<readonly PublishedCardManifestSnapshot[]> | undefined;
+  let reviewedCatalog: Promise<
+    readonly PublishedCardManifestReviewedSnapshot[]
+  > | undefined;
+
+  return Object.freeze({
+    loadCardCatalog: (): Promise<readonly PublishedCardManifestSnapshot[]> => {
+      fullCatalog ??= Promise.all(
+        sources.coreVersions.map((coreVersion) => sources.loadSnapshot(coreVersion)),
+      );
+      return fullCatalog;
+    },
+    loadReviewedCardCatalog: (): Promise<
+      readonly PublishedCardManifestReviewedSnapshot[]
+    > => {
+      reviewedCatalog ??= Promise.all(
+        sources.coreVersions.map((coreVersion) => (
+          sources.loadReviewedSnapshot(coreVersion)
+        )),
+      );
+      return reviewedCatalog;
+    },
+  });
+}
+
+const publishedCatalogLoaders = createPublishedWorkshopRegistryCardCatalogLoaders({
+  coreVersions: publishedCardCoreVersions,
+  loadSnapshot: loadPublishedCardManifestSnapshot,
+  loadReviewedSnapshot: loadPublishedCardManifestReviewedSnapshot,
+});
 
 /** Loads the reviewed, Git-owned CardManifest catalog without database fallbacks. */
 export const loadPublishedWorkshopRegistryCardCatalog: WorkshopRegistryCardCatalogLoader = (
-  () => publishedCardCatalog
+  publishedCatalogLoaders.loadCardCatalog
+);
+
+/**
+ * Loads schema-reviewed envelopes for maintenance, which joins them with the
+ * fixed Registry Index before deciding whether a complete graph proof exists.
+ */
+export const loadPublishedWorkshopRegistryReviewedCardCatalog = (
+  (): Promise<readonly PublishedCardManifestReviewedSnapshot[]> => (
+    publishedCatalogLoaders.loadReviewedCardCatalog()
+  )
 );

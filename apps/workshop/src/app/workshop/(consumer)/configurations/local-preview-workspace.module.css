@@ -1,0 +1,30 @@
+.workspace {
+  display: grid;
+  gap: var(--space-6);
+  padding-bottom: var(--space-12);
+}
+
+.setupGrid {
+  display: grid;
+  grid-template-columns: minmax(17rem, 0.8fr) minmax(0, 1.2fr);
+  align-items: stretch;
+  gap: var(--space-4);
+}
+
+.projections {
+  display: grid;
+  gap: var(--space-6);
+}
+
+@media (max-width: 64rem) {
+  .setupGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 40rem) {
+  .workspace {
+    gap: var(--space-5);
+    padding-bottom: var(--space-8);
+  }
+}

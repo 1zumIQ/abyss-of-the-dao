@@ -19,7 +19,8 @@ export type WorkshopExistingProfileResolution = Omit<
 export type WorkshopProfileLookup = Readonly<{
   candidates: readonly DerivedDiscordSubjectKeyCandidate[];
   identitySnapshot: AuthIdentitySnapshot;
-  observedAt: Date;
+  identitySnapshotObservedAt: Date;
+  requestObservedAt: Date;
 }>;
 
 export type WorkshopProfileCreation = Readonly<{
@@ -49,6 +50,19 @@ export type WorkshopProfileMutation<Transaction, Result> = (
   actor: WorkshopActor,
   transaction: Transaction,
 ) => Promise<WorkshopMutationDecision<Result>>;
+
+/**
+ * Transaction-scoped bridge for the public Registry projection. Identity owns
+ * the profile update; the producer must freeze/enqueue its current authority in
+ * the same transaction or reject the update so the two durable facts cannot
+ * diverge.
+ */
+export interface WorkshopPublisherPublicProjectionProducer<Transaction> {
+  prepareCurrentPublisherProfile(
+    transaction: Transaction,
+    publisherId: string,
+  ): Promise<unknown>;
+}
 
 /**
  * Transaction-scoped query composition for an existing profile. The callback

@@ -32,7 +32,15 @@ export default async function PublisherAdministrationListPage({
   );
   if (publishers instanceof AdministrationPageAccessError) {
     if (publishers.access === 'not_found') notFound();
-    return <AdministrationAccessNotice />;
+    return (
+      <AdministrationAccessNotice
+        returnTo={publisherAdministrationListRoute({
+          cursor: query.cursor,
+          role: query.role,
+          status: query.status,
+        })}
+      />
+    );
   }
   const nextHref = publishers.nextCursor === null ? null : publisherAdministrationListRoute({
     cursor: publishers.nextCursor,

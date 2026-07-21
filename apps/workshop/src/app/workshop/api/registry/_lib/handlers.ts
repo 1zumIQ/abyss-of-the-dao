@@ -6,8 +6,8 @@ import { hasNoQueryParameters } from '@/app/workshop/api/_lib/http';
 import { packageVersionSchema, publisherIdSchema } from '@/modules/content/domain';
 import {
   WorkshopRegistryProtocolSchemaVersion,
-  exactReleaseDetailResponseEnvelopeSchemaV1,
-  packageDetailResponseEnvelopeSchemaV1,
+  exactReleaseDetailResponseCodec,
+  packageDetailResponseCodec,
   packageListResponseEnvelopeSchemaV1,
   publisherDetailResponseEnvelopeSchemaV1,
   registryArtifactDownloadApiPath,
@@ -15,21 +15,21 @@ import {
   registryTargetsResponseEnvelopeSchemaV1,
   releaseAssetsResponseEnvelopeSchemaV1,
   releaseEntriesResponseEnvelopeSchemaV1,
-  releaseHistoryResponseEnvelopeSchemaV1,
+  releaseHistoryResponseCodec,
   releaseReadmeResponseEnvelopeSchemaV1,
-  releaseRelationsResponseEnvelopeSchemaV1,
+  releaseRelationsResponseCodec,
   type PackageListQueryV1,
   type PackageListResponseDataV1,
   type PublisherPackageListQueryV1,
-  type PublicExactReleaseDetailV1,
-  type PublicPackageDetailV1,
+  type PublicExactReleaseDetailV2,
+  type PublicPackageDetailV2,
   type PublicPublisherDetailV1,
   type PublicReleaseAssetsV1,
   type PublicReleaseEntriesV1,
-  type PublicReleaseHistoryV1,
+  type PublicReleaseHistoryV2,
   type PublicReleaseReadmeSourceV1,
   type PublicReleaseReadmeV1,
-  type PublicReleaseRelationsV1,
+  type PublicReleaseRelationsV2,
   type RegistryTargetsQueryV1,
   type RegistryTargetsResponseDataV1,
 } from '@/modules/registry/domain';
@@ -40,12 +40,8 @@ import {
   workshopEncodedBrowserJsonResponse,
 } from '@/platform/browser-json';
 
-import {
-  WORKSHOP_REGISTRY_ARTIFACT_RESPONSE_HEADERS,
-  workshopRegistryArtifactResponseMetadataSchemaV1,
-  workshopRegistryArtifactRedirectSchemaV1,
-  type WorkshopRegistryArtifactRedirectV1,
-} from './contracts';
+import { createWorkshopRegistryArtifactHttpHandler } from './artifact-handler';
+import type { WorkshopRegistryArtifactRedirectV1 } from './contracts';
 import {
   WORKSHOP_REGISTRY_NO_STORE_HEADERS,
   mapWorkshopRegistryHttpError,
@@ -85,17 +81,17 @@ export type WorkshopRegistryRouteService = Readonly<{
     request: Request,
     input: WorkshopRegistryPackageInput,
     environment?: WorkshopEnvironment,
-  ) => Promise<PublicPackageDetailV1>;
+  ) => Promise<PublicPackageDetailV2>;
   getReleaseHistory: (
     request: Request,
     input: WorkshopRegistryPackageInput,
     environment?: WorkshopEnvironment,
-  ) => Promise<PublicReleaseHistoryV1>;
+  ) => Promise<PublicReleaseHistoryV2>;
   getExactRelease: (
     request: Request,
     input: WorkshopRegistryReleaseInput,
     environment?: WorkshopEnvironment,
-  ) => Promise<PublicExactReleaseDetailV1>;
+  ) => Promise<PublicExactReleaseDetailV2>;
   getReleaseReadme: (
     request: Request,
     input: WorkshopRegistryReleaseInput,
@@ -120,7 +116,7 @@ export type WorkshopRegistryRouteService = Readonly<{
     request: Request,
     input: WorkshopRegistryReleaseInput,
     environment?: WorkshopEnvironment,
-  ) => Promise<PublicReleaseRelationsV1>;
+  ) => Promise<PublicReleaseRelationsV2>;
   getPublisher: (
     request: Request,
     input: WorkshopRegistryPublisherInput,
@@ -162,15 +158,19 @@ async function readParameters<Parameters>(
 }
 
 function exactReleaseMatchesRequest(
-  release: PublicExactReleaseDetailV1,
+  release: PublicExactReleaseDetailV2,
   input: WorkshopRegistryReleaseInput,
 ): boolean {
   return release.packageId === input.packageId
     && release.version === input.version
-    && release.artifact.downloadUrl === registryArtifactDownloadApiPath(
-      input.packageId,
-      input.version,
-  );
+    && (
+      release.availability === 'yanked'
+        ? release.artifact.downloadUrl === null
+        : release.artifact.downloadUrl === registryArtifactDownloadApiPath(
+            input.packageId,
+            input.version,
+          )
+    );
 }
 
 function releasePartitionMatchesRequest(
@@ -182,34 +182,20 @@ function releasePartitionMatchesRequest(
 }
 
 function latestPackageMatchesRequest(
-  detail: PublicPackageDetailV1,
+  detail: PublicPackageDetailV2,
   input: WorkshopRegistryPackageInput,
 ): boolean {
   return detail.packageId === input.packageId
-    && detail.latestRelease.artifact.downloadUrl === registryArtifactDownloadApiPath(
-      detail.packageId,
-      detail.latestRelease.version,
+    && (
+      detail.latestRelease === null
+      || (
+        detail.latestRelease.availability === 'available'
+        && detail.latestRelease.artifact.downloadUrl === registryArtifactDownloadApiPath(
+          detail.packageId,
+          detail.latestRelease.version,
+        )
+      )
     );
-}
-
-function artifactRedirectHeaders(
-  redirect: WorkshopRegistryArtifactRedirectV1,
-): Headers {
-  const responseMetadata = workshopRegistryArtifactResponseMetadataSchemaV1.parse({
-    sha256: redirect.artifact.sha256,
-    byteLength: redirect.artifact.byteLength,
-  });
-
-  return new Headers({
-    ...WORKSHOP_REGISTRY_NO_STORE_HEADERS,
-    'Content-Length': '0',
-    Location: redirect.location,
-    'Referrer-Policy': 'no-referrer',
-    [WORKSHOP_REGISTRY_ARTIFACT_RESPONSE_HEADERS.sha256]: responseMetadata.sha256,
-    [WORKSHOP_REGISTRY_ARTIFACT_RESPONSE_HEADERS.byteLength]: String(
-      responseMetadata.byteLength,
-    ),
-  });
 }
 
 function rawReadmeHeaders(byteLength: number): Headers {
@@ -226,6 +212,17 @@ function rawReadmeHeaders(byteLength: number): Headers {
 export function createWorkshopRegistryHttpHandlers(
   dependencies: WorkshopRegistryHandlerDependencies,
 ) {
+  const getArtifact = createWorkshopRegistryArtifactHttpHandler({
+    environment: dependencies.environment,
+    getArtifactRedirect: (request, input, environment) => (
+      dependencies.getRequestService().getArtifactRedirect(
+        request,
+        input,
+        environment,
+      )
+    ),
+  });
+
   function disabled(): Response | null {
     return dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true'
       ? null
@@ -267,18 +264,21 @@ export function createWorkshopRegistryHttpHandlers(
     }
 
     try {
-      const envelope = encodeWorkshopBrowserJson(packageDetailResponseEnvelopeSchemaV1, {
-        schemaVersion: WorkshopRegistryProtocolSchemaVersion,
-        data: await dependencies.getRequestService().getLatestPackage(
+      const envelope = packageDetailResponseCodec.encode(
+        await dependencies.getRequestService().getLatestPackage(
           request,
           input,
           dependencies.environment,
         ),
-      });
-      if (!latestPackageMatchesRequest(envelope.value.data, input)) {
+      );
+      const encoded = encodeWorkshopBrowserJson(
+        packageDetailResponseCodec.currentSchema,
+        envelope,
+      );
+      if (!latestPackageMatchesRequest(encoded.value.data, input)) {
         throw new TypeError('Registry package detail does not match the request');
       }
-      return workshopEncodedBrowserJsonResponse(envelope, {
+      return workshopEncodedBrowserJsonResponse(encoded, {
         headers: WORKSHOP_REGISTRY_NO_STORE_HEADERS,
       });
     } catch (error) {
@@ -299,18 +299,21 @@ export function createWorkshopRegistryHttpHandlers(
     }
 
     try {
-      const envelope = encodeWorkshopBrowserJson(releaseHistoryResponseEnvelopeSchemaV1, {
-        schemaVersion: WorkshopRegistryProtocolSchemaVersion,
-        data: await dependencies.getRequestService().getReleaseHistory(
+      const envelope = releaseHistoryResponseCodec.encode(
+        await dependencies.getRequestService().getReleaseHistory(
           request,
           input,
           dependencies.environment,
         ),
-      });
-      if (envelope.value.data.packageId !== input.packageId) {
+      );
+      const encoded = encodeWorkshopBrowserJson(
+        releaseHistoryResponseCodec.currentSchema,
+        envelope,
+      );
+      if (encoded.value.data.packageId !== input.packageId) {
         throw new TypeError('Registry release history does not match the request');
       }
-      return workshopEncodedBrowserJsonResponse(envelope, {
+      return workshopEncodedBrowserJsonResponse(encoded, {
         headers: WORKSHOP_REGISTRY_NO_STORE_HEADERS,
       });
     } catch (error) {
@@ -331,18 +334,21 @@ export function createWorkshopRegistryHttpHandlers(
     }
 
     try {
-      const envelope = encodeWorkshopBrowserJson(exactReleaseDetailResponseEnvelopeSchemaV1, {
-        schemaVersion: WorkshopRegistryProtocolSchemaVersion,
-        data: await dependencies.getRequestService().getExactRelease(
+      const envelope = exactReleaseDetailResponseCodec.encode(
+        await dependencies.getRequestService().getExactRelease(
           request,
           input,
           dependencies.environment,
         ),
-      });
-      if (!exactReleaseMatchesRequest(envelope.value.data, input)) {
+      );
+      const encoded = encodeWorkshopBrowserJson(
+        exactReleaseDetailResponseCodec.currentSchema,
+        envelope,
+      );
+      if (!exactReleaseMatchesRequest(encoded.value.data, input)) {
         throw new TypeError('Registry release detail does not match the request');
       }
-      return workshopEncodedBrowserJsonResponse(envelope, {
+      return workshopEncodedBrowserJsonResponse(encoded, {
         headers: WORKSHOP_REGISTRY_NO_STORE_HEADERS,
       });
     } catch (error) {
@@ -494,24 +500,31 @@ export function createWorkshopRegistryHttpHandlers(
     }
 
     try {
-      const envelope = encodeWorkshopBrowserJson(releaseRelationsResponseEnvelopeSchemaV1, {
-        schemaVersion: WorkshopRegistryProtocolSchemaVersion,
-        data: await dependencies.getRequestService().getReleaseRelations(
+      const envelope = releaseRelationsResponseCodec.encode(
+        await dependencies.getRequestService().getReleaseRelations(
           request,
           input,
           dependencies.environment,
         ),
-      });
+      );
+      const encoded = encodeWorkshopBrowserJson(
+        releaseRelationsResponseCodec.currentSchema,
+        envelope,
+      );
       if (
-        !releasePartitionMatchesRequest(envelope.value.data, input)
-        || envelope.value.data.completeArtifactUrl !== registryArtifactDownloadApiPath(
-          input.packageId,
-          input.version,
+        !releasePartitionMatchesRequest(encoded.value.data, input)
+        || (
+          encoded.value.data.availability === 'yanked'
+            ? encoded.value.data.completeArtifactUrl !== null
+            : encoded.value.data.completeArtifactUrl !== registryArtifactDownloadApiPath(
+                input.packageId,
+                input.version,
+              )
         )
       ) {
         throw new TypeError('Registry release relations do not match the request');
       }
-      return workshopEncodedBrowserJsonResponse(envelope, {
+      return workshopEncodedBrowserJsonResponse(encoded, {
         headers: WORKSHOP_REGISTRY_NO_STORE_HEADERS,
       });
     } catch (error) {
@@ -603,44 +616,6 @@ export function createWorkshopRegistryHttpHandlers(
           dependencies.environment,
         ),
       }, { headers: WORKSHOP_REGISTRY_NO_STORE_HEADERS });
-    } catch (error) {
-      return mapWorkshopRegistryHttpError(error);
-    }
-  }
-
-  async function getArtifact(
-    request: Request,
-    params: Promise<DynamicParameters>,
-  ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const input = await readParameters(params, releaseParametersSchema);
-    if (!input) return workshopRegistryHttpError('NOT_FOUND');
-    if (
-      (request.method !== 'GET' && request.method !== 'HEAD')
-      || !hasNoQueryParameters(request)
-    ) {
-      return workshopRegistryHttpError('INVALID_REQUEST');
-    }
-
-    try {
-      const redirect = workshopRegistryArtifactRedirectSchemaV1.parse(
-        await dependencies.getRequestService().getArtifactRedirect(
-          request,
-          input,
-          dependencies.environment,
-        ),
-      );
-      if (
-        redirect.packageId !== input.packageId
-        || redirect.version !== input.version
-      ) {
-        throw new TypeError('Registry artifact does not match the request');
-      }
-      return new Response(null, {
-        status: 307,
-        headers: artifactRedirectHeaders(redirect),
-      });
     } catch (error) {
       return mapWorkshopRegistryHttpError(error);
     }

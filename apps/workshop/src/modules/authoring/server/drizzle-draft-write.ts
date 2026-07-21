@@ -1,6 +1,7 @@
 import 'server-only';
 
 import {
+  requireWorkshopAuthoringDraftSectionSizes,
   WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES,
   type SavedAuthoringDraft,
 } from '@/modules/authoring/domain';
@@ -341,6 +342,7 @@ export async function applyDraftUpdate<Result>(
   if (isPersistenceFailure(proposal)) return proposal;
 
   const proposedDraft = authoringDraftDataSchemaV1.parse(proposal.draft);
+  requireWorkshopAuthoringDraftSectionSizes(proposedDraft);
   const identityDelta = requireExactIdentityDelta(
     currentDraft,
     proposedDraft,

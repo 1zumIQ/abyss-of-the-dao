@@ -7,6 +7,9 @@ import {
   type AuthoringDraftDataV1,
 } from '@/modules/content/domain';
 import {
+  trustedCatalogSnapshotCodec,
+} from '@/modules/resolution/domain';
+import {
   projectValidationSnapshotToSubmissionContent,
   validationSnapshotDataSchemaV1,
   type ValidationAssetSourceV1,
@@ -190,8 +193,11 @@ function createSnapshot(
   revision: number,
   assetSources: Readonly<Record<string, ValidationAssetSourceV1>> = {},
   baseRelease: ValidationSnapshotDataV1['baseRelease'] = null,
+  trustedCatalogVersion: 1 | 2 = 1,
 ): EncodedSnapshot {
-  const trustedCatalog = { schemaVersion: 1 as const, data: createValidTrustedCatalog() };
+  const trustedCatalog = trustedCatalogVersion === 1
+    ? { schemaVersion: 1 as const, data: createValidTrustedCatalog() }
+    : trustedCatalogSnapshotCodec.encode(createValidTrustedCatalog());
   const data = validationSnapshotDataSchemaV1.parse({
     packageRecordId,
     packageId,
@@ -560,6 +566,30 @@ afterEach(async () => {
 });
 
 describe('Workshop validation and submission migration', () => {
+  it('accepts current trusted catalogs and rejects unknown future versions', async () => {
+    const encoded = createSnapshot(snapshotId, 0, {}, null, 2);
+    const futureEvidence = structuredClone(encoded.envelope) as unknown as {
+      data: { trustedCatalog: { schemaVersion: number } };
+    };
+    futureEvidence.data.trustedCatalog.schemaVersion = 3;
+    const stringVersionEvidence = structuredClone(encoded.envelope) as unknown as {
+      data: { trustedCatalog: { schemaVersion: number | string } };
+    };
+    stringVersionEvidence.data.trustedCatalog.schemaVersion = '2';
+
+    await expect(insertSnapshot(
+      encoded,
+      duplicateSnapshotId,
+      futureEvidence,
+    )).rejects.toThrow('Workshop validation snapshot is not an exact Draft projection');
+    await expect(insertSnapshot(
+      encoded,
+      duplicateSnapshotId,
+      stringVersionEvidence,
+    )).rejects.toThrow('Workshop validation snapshot is not an exact Draft projection');
+    await expect(insertSnapshot(encoded, snapshotId)).resolves.toBeUndefined();
+  });
+
   it('rejects incomplete envelopes without poisoning a ruleset identity', async () => {
     await expect(database.query(`
       insert into workshop_validation_rulesets (

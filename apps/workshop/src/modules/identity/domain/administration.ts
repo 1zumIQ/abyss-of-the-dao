@@ -166,13 +166,60 @@ export const workshopPublisherListResponseSchemaV1 = createEnvelopeSchema(
   workshopPublisherListReadModelSchemaV1,
 );
 
+export const workshopPackageAvailabilitySchemaV1 = z.enum([
+  'available',
+  'withdrawn',
+]);
+
+export const workshopPackageAvailabilityRevisionSchemaV1 =
+  z.number().int().nonnegative().safe();
+
 export const workshopPublisherReleaseHistoryItemSchemaV1 = z.object({
   packageRecordId: z.uuidv7(),
   packageId: normalizedTextSchema.min(1).max(512),
   version: normalizedTextSchema.min(1).max(128),
   publishedAt: z.iso.datetime({ offset: true }),
+  availability: workshopPackageAvailabilitySchemaV1,
+  availabilityRevision: workshopPackageAvailabilityRevisionSchemaV1,
+  availabilityUpdatedAt: z.iso.datetime({ offset: true }),
   deletedAt: z.iso.datetime({ offset: true }).nullable(),
   updatedAt: z.iso.datetime({ offset: true }),
+}).superRefine((item, context) => {
+  if ((item.deletedAt === null) !== (item.availability === 'available')) {
+    context.addIssue({
+      code: 'custom',
+      path: ['availability'],
+      message: 'Workshop package availability must match deletion state',
+    });
+  }
+  if (
+    (item.availabilityRevision % 2 === 0)
+    !== (item.availability === 'available')
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['availabilityRevision'],
+      message: 'Available package revisions must be even and withdrawn revisions odd',
+    });
+  }
+  if (Date.parse(item.updatedAt) < Date.parse(item.availabilityUpdatedAt)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['updatedAt'],
+      message: 'Workshop package update time must include its availability update',
+    });
+  }
+  if (
+    item.availability === 'withdrawn'
+    && item.deletedAt !== null
+    && Date.parse(item.deletedAt) !== Date.parse(item.availabilityUpdatedAt)
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['deletedAt'],
+      message: 'Workshop package withdrawal time must match its availability update',
+    });
+  }
 });
 
 export const workshopPublisherReleaseHistoryCursorSchemaV1 = z.object({

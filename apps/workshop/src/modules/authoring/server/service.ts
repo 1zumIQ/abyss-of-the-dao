@@ -32,6 +32,9 @@ import {
   reorderDraftStylesCommandSchemaV1,
   renameDraftAssetCommandSchemaV1,
   renamedDraftAssetSchemaV1,
+  requireWorkshopAuthoringEntrySize,
+  requireWorkshopAuthoringReadmeSize,
+  requireWorkshopAuthoringStyleSize,
   saveAuthoringDraftCommandSchemaV1,
   updateDraftEntry,
   updateDraftEntryCommandSchemaV1,
@@ -94,11 +97,12 @@ const failureMessages: Readonly<Record<WorkshopAuthoringErrorCode, string>> = {
   ASSET_NOT_FOUND: 'The requested Workshop asset does not exist',
   ASSET_PATH_CONFLICT: 'The requested Workshop asset path is already in use',
   ASSET_REFERENCE_PARSE_FAILED: 'The Workshop asset references could not be parsed safely',
+  AUTHORING_SECTION_TOO_LARGE: 'The Workshop authoring section exceeds its content size limit',
   MUTABLE_DRAFT_QUOTA_EXCEEDED: 'The publisher mutable draft quota would be exceeded',
   PACKAGE_NOT_FOUND: 'The requested Workshop package does not exist',
   PACKAGE_RELEASE_NOT_FOUND: 'The Workshop package has no published release',
   PACKAGE_RELEASE_DATA_INVALID: 'The latest Workshop release is invalid',
-  PACKAGE_WORKFLOW_ACTIVE: 'The Workshop package already has an active version workflow',
+  PACKAGE_WORKFLOW_ACTIVE: 'Workshop package work is still in progress; retry after it finishes',
   PACKAGE_ALREADY_PUBLISHED: 'A published Workshop package cannot be permanently deleted',
   PACKAGE_SLUG_CONFLICT: 'The Workshop package slug is already in use',
   PROFILE_USAGE_NOT_FOUND: 'The Workshop publisher usage record does not exist',
@@ -377,6 +381,7 @@ export function createWorkshopAuthoringService<Transaction>(
     async updateReadme(actor, transaction, rawCommand) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
       const command = updateDraftReadmeCommandSchemaV1.parse(rawCommand);
+      requireWorkshopAuthoringReadmeSize(command.data.readme);
       const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
         actor,
         draftId: command.data.draftId,
@@ -393,6 +398,7 @@ export function createWorkshopAuthoringService<Transaction>(
     async createStyle(actor, transaction, rawCommand) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
       const command = createDraftStyleCommandSchemaV1.parse(rawCommand);
+      requireWorkshopAuthoringStyleSize(command.data.content);
       const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
         actor,
         draftId: command.data.draftId,
@@ -409,6 +415,7 @@ export function createWorkshopAuthoringService<Transaction>(
     async updateStyle(actor, transaction, rawCommand) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
       const command = updateDraftStyleCommandSchemaV1.parse(rawCommand);
+      requireWorkshopAuthoringStyleSize(command.data.content);
       const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
         actor,
         draftId: command.data.draftId,
@@ -476,6 +483,7 @@ export function createWorkshopAuthoringService<Transaction>(
     async updateEntry(actor, transaction, rawCommand) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
       const command = updateDraftEntryCommandSchemaV1.parse(rawCommand);
+      requireWorkshopAuthoringEntrySize(command.data.entry);
       const mutation = unwrapPersistenceResult(await persistence.mutateDraft(transaction, {
         actor,
         draftId: command.data.draftId,

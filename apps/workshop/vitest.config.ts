@@ -34,7 +34,12 @@ export default defineConfig({
     // PGlite integration work is CPU-bound and shares the machine with other
     // workspace test pools during the root Turbo gate.
     testTimeout: 30_000,
-    include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
+    include: [
+      'src/**/*.test.ts',
+      'src/**/*.test.tsx',
+      'tooling/**/*.test.ts',
+      'tooling/**/*.test.tsx',
+    ],
     exclude: ['**/*.workflow.integration.test.ts'],
     setupFiles: ['@daoyuan/config/testing/vitest-setup'],
   },

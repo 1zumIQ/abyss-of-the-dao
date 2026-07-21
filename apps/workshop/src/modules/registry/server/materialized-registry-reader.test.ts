@@ -1,0 +1,327 @@
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { describe, expect, it, vi } from 'vitest';
+
+import {
+  createRegistrySnapshotProtectedSignatureBytesV1,
+  identifyRegistryIndex,
+  registrySnapshotDescriptorWireSchemaV1,
+  encodeRegistryCanonicalJson,
+  type RegistrySnapshotDescriptorWireV1,
+} from '@/modules/registry/domain';
+
+import {
+  MaterializedRegistryReadError,
+  createMaterializedRegistryReader,
+  type MaterializedRegistryByteFetcher,
+  type MaterializedRegistryBuiltInTrustRoot,
+} from './materialized-registry-reader';
+
+const currentUrl = 'https://wiki.example/workshop-static/registry/v1/current.json';
+const contentBaseUrl = 'https://workshop-content.example/';
+const keyId = 'workshop-preview-reader-v1';
+const utf8Encoder = new TextEncoder();
+
+const emptyIndex = {
+  schemaVersion: 1,
+  cardManifests: [],
+  packages: [],
+} as const;
+
+function encodeBase64Url(bytes: Uint8Array): string {
+  const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
+  return btoa(binary)
+    .replace(/\+/gu, '-')
+    .replace(/\//gu, '_')
+    .replace(/=+$/gu, '');
+}
+
+async function createSignedChain(
+  overrides: Partial<RegistrySnapshotDescriptorWireV1> = {},
+) {
+  const keyPair = await globalThis.crypto.subtle.generateKey(
+    { name: 'Ed25519' },
+    true,
+    ['sign', 'verify'],
+  );
+  if (!('privateKey' in keyPair)) throw new TypeError('Expected an Ed25519 key pair');
+
+  const indexIdentity = await identifyRegistryIndex(emptyIndex);
+  const unsignedDescriptor = {
+    schemaVersion: 1,
+    trustDomain: 'preview',
+    generation: '42',
+    createdAt: '2026-07-20T00:00:00.000Z',
+    expiresAt: '2026-07-27T00:00:00.000Z',
+    contentBaseUrl,
+    indexPath: `workshop-static/registry/v1/indexes/${indexIdentity.sha256}.json`,
+    indexSha256: indexIdentity.sha256,
+    indexByteLength: indexIdentity.byteLength,
+    signature: {
+      algorithm: 'Ed25519',
+      keyId,
+      value: 'A'.repeat(86),
+    },
+    ...overrides,
+  } satisfies RegistrySnapshotDescriptorWireV1;
+  const signature = new Uint8Array(await globalThis.crypto.subtle.sign(
+    { name: 'Ed25519' },
+    keyPair.privateKey,
+    Uint8Array.from(
+      createRegistrySnapshotProtectedSignatureBytesV1(unsignedDescriptor).bytes,
+    ).buffer,
+  ));
+  const descriptor = {
+    ...unsignedDescriptor,
+    signature: {
+      ...unsignedDescriptor.signature,
+      value: encodeBase64Url(signature),
+    },
+  } satisfies RegistrySnapshotDescriptorWireV1;
+  const rawPublicKey = new Uint8Array(await globalThis.crypto.subtle.exportKey(
+    'raw',
+    keyPair.publicKey,
+  ));
+
+  return {
+    descriptor,
+    descriptorBytes: encodeRegistryCanonicalJson(
+      registrySnapshotDescriptorWireSchemaV1,
+      descriptor,
+    ).bytes,
+    indexBytes: indexIdentity.bytes,
+    indexUrl: `${contentBaseUrl}${descriptor.indexPath}`,
+    rawPublicKey,
+  } as const;
+}
+
+function trustRoot(
+  rawPublicKey: Uint8Array,
+  overrides: Partial<MaterializedRegistryBuiltInTrustRoot> = {},
+): MaterializedRegistryBuiltInTrustRoot {
+  return {
+    trustDomain: 'preview',
+    contentBaseUrl,
+    keys: [{ keyId, rawPublicKey }],
+    ...overrides,
+  };
+}
+
+function chainFetcher(chain: Awaited<ReturnType<typeof createSignedChain>>) {
+  return vi.fn<MaterializedRegistryByteFetcher>(async (url) => {
+    if (url === currentUrl) return chain.descriptorBytes;
+    if (url === chain.indexUrl) return chain.indexBytes;
+    throw new Error(`private provider URL: ${url}`);
+  });
+}
+
+describe('materialized Registry SSR reader', () => {
+  it('loads exactly one signed generation and gives immutable bytes force-cache semantics', async () => {
+    const chain = await createSignedChain();
+    const fetchBytes = chainFetcher(chain);
+    const load = createMaterializedRegistryReader({
+      currentUrl,
+      fetchBytes,
+      builtInTrustRoot: trustRoot(chain.rawPublicKey),
+    });
+
+    const snapshot = await load();
+
+    expect(fetchBytes.mock.calls).toEqual([
+      [currentUrl, { cache: 'no-store' }],
+      [chain.indexUrl, { cache: 'force-cache' }],
+    ]);
+    expect(snapshot.descriptor).toEqual(chain.descriptor);
+    expect(snapshot.index).toEqual(emptyIndex);
+    expect(Object.isFrozen(snapshot)).toBe(true);
+    expect(Object.isFrozen(snapshot.descriptor)).toBe(true);
+    expect(Object.isFrozen(snapshot.descriptor.signature)).toBe(true);
+    expect(Object.isFrozen(snapshot.index)).toBe(true);
+    expect(Object.isFrozen(snapshot.index.packages)).toBe(true);
+  });
+
+  it('re-reads mutable current for every load without consulting another source', async () => {
+    const first = await createSignedChain({ generation: '42' });
+    const second = await createSignedChain({
+      generation: '43',
+      signature: {
+        algorithm: 'Ed25519',
+        keyId: 'workshop-preview-reader-v2',
+        value: 'A'.repeat(86),
+      },
+    });
+    let next = first;
+    const fetchBytes = vi.fn<MaterializedRegistryByteFetcher>(async (url) => {
+      if (url === currentUrl) {
+        const selected = next;
+        next = second;
+        return selected.descriptorBytes;
+      }
+      if (url === first.indexUrl) return first.indexBytes;
+      if (url === second.indexUrl) return second.indexBytes;
+      throw new Error('unexpected private source');
+    });
+    const keys = [
+      { keyId, rawPublicKey: first.rawPublicKey },
+      { keyId: second.descriptor.signature.keyId, rawPublicKey: second.rawPublicKey },
+    ];
+    const load = createMaterializedRegistryReader({
+      currentUrl,
+      fetchBytes,
+      builtInTrustRoot: { trustDomain: 'preview', contentBaseUrl, keys },
+    });
+
+    await expect(load()).resolves.toMatchObject({ descriptor: { generation: '42' } });
+    await expect(load()).resolves.toMatchObject({ descriptor: { generation: '43' } });
+
+    expect(fetchBytes.mock.calls.filter(([url]) => url === currentUrl)).toHaveLength(2);
+    expect(fetchBytes).toHaveBeenCalledTimes(4);
+  });
+
+  it('allows a correctly signed expired descriptor for read-only SSR', async () => {
+    const chain = await createSignedChain({
+      createdAt: '2020-01-01T00:00:00.000Z',
+      expiresAt: '2020-01-08T00:00:00.000Z',
+    });
+    const load = createMaterializedRegistryReader({
+      currentUrl,
+      fetchBytes: chainFetcher(chain),
+      builtInTrustRoot: trustRoot(chain.rawPublicKey),
+    });
+
+    await expect(load()).resolves.toMatchObject({
+      descriptor: { expiresAt: '2020-01-08T00:00:00.000Z' },
+    });
+  });
+
+  it('rejects a correctly signed generation before its start time', async () => {
+    const chain = await createSignedChain({
+      createdAt: '2099-01-01T00:00:00.000Z',
+      expiresAt: '2099-01-08T00:00:00.000Z',
+    });
+    const fetchBytes = chainFetcher(chain);
+    const load = createMaterializedRegistryReader({
+      currentUrl,
+      fetchBytes,
+      builtInTrustRoot: trustRoot(chain.rawPublicKey),
+    });
+
+    await expect(load()).rejects.toEqual(new MaterializedRegistryReadError());
+    expect(fetchBytes).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['hostile UTF-8', Uint8Array.from([0xc3, 0x28])],
+    ['duplicate members', utf8Encoder.encode('{"schemaVersion":1,"schemaVersion":1}')],
+  ])('rejects %s before consulting an immutable object', async (_name, bytes) => {
+    const chain = await createSignedChain();
+    const fetchBytes = vi.fn<MaterializedRegistryByteFetcher>().mockResolvedValue(bytes);
+    const load = createMaterializedRegistryReader({
+      currentUrl,
+      fetchBytes,
+      builtInTrustRoot: trustRoot(chain.rawPublicKey),
+    });
+
+    await expect(load()).rejects.toEqual(new MaterializedRegistryReadError());
+    expect(fetchBytes).toHaveBeenCalledOnce();
+  });
+
+  it('fails closed on unknown schema, signature, domain, key, or content base', async () => {
+    const chain = await createSignedChain();
+    const unknownSchemaBytes = utf8Encoder.encode(requireCanonicalJson({
+      ...chain.descriptor,
+      schemaVersion: 2,
+    }));
+    const cases: Array<readonly [
+      string,
+      Uint8Array,
+      MaterializedRegistryBuiltInTrustRoot,
+    ]> = [
+      ['unknown schema', unknownSchemaBytes, trustRoot(chain.rawPublicKey)],
+      [
+        'bad signature',
+        encodeRegistryCanonicalJson(registrySnapshotDescriptorWireSchemaV1, {
+          ...chain.descriptor,
+          signature: { ...chain.descriptor.signature, value: 'A'.repeat(86) },
+        }).bytes,
+        trustRoot(chain.rawPublicKey),
+      ],
+      [
+        'wrong trust domain',
+        chain.descriptorBytes,
+        trustRoot(chain.rawPublicKey, { trustDomain: 'production' }),
+      ],
+      [
+        'unknown key',
+        chain.descriptorBytes,
+        trustRoot(chain.rawPublicKey, {
+          keys: [{ keyId: 'another-key', rawPublicKey: chain.rawPublicKey }],
+        }),
+      ],
+      [
+        'wrong content base',
+        chain.descriptorBytes,
+        trustRoot(chain.rawPublicKey, {
+          contentBaseUrl: 'https://other-content.example/',
+        }),
+      ],
+    ];
+
+    for (const [, descriptorBytes, configuredTrustRoot] of cases) {
+      const fetchBytes = vi.fn<MaterializedRegistryByteFetcher>()
+        .mockResolvedValue(descriptorBytes);
+      const load = createMaterializedRegistryReader({
+        currentUrl,
+        fetchBytes,
+        builtInTrustRoot: configuredTrustRoot,
+      });
+
+      await expect(load()).rejects.toEqual(new MaterializedRegistryReadError());
+      expect(fetchBytes).toHaveBeenCalledOnce();
+    }
+  });
+
+  it('rejects a displaced Index and hides provider and verification detail', async () => {
+    const chain = await createSignedChain();
+    const wrongIndex = utf8Encoder.encode(requireCanonicalJson({
+      ...emptyIndex,
+      packages: [],
+      displaced: 'private payload',
+    }));
+    const fetchBytes = vi.fn<MaterializedRegistryByteFetcher>(async (url) => {
+      if (url === currentUrl) return chain.descriptorBytes;
+      if (url === chain.indexUrl) return wrongIndex;
+      throw new Error('secret database fallback');
+    });
+    const load = createMaterializedRegistryReader({
+      currentUrl,
+      fetchBytes,
+      builtInTrustRoot: trustRoot(chain.rawPublicKey),
+    });
+
+    const error = await load().catch((caught: unknown) => caught);
+
+    expect(error).toEqual(new MaterializedRegistryReadError());
+    expect(String(error)).not.toMatch(/private|secret|sha256|workshop-content/iu);
+    expect(fetchBytes).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not leak or retry an immutable fetch failure', async () => {
+    const chain = await createSignedChain();
+    const fetchBytes = vi.fn<MaterializedRegistryByteFetcher>(async (url) => {
+      if (url === currentUrl) return chain.descriptorBytes;
+      throw new Error(`private provider failure for ${url}`);
+    });
+    const load = createMaterializedRegistryReader({
+      currentUrl,
+      fetchBytes,
+      builtInTrustRoot: trustRoot(chain.rawPublicKey),
+    });
+
+    const error = await load().catch((caught: unknown) => caught);
+
+    expect(error).toEqual(new MaterializedRegistryReadError());
+    expect(error).not.toHaveProperty('cause');
+    expect(String(error)).not.toMatch(/private|provider|workshop-content/iu);
+    expect(fetchBytes).toHaveBeenCalledTimes(2);
+  });
+});

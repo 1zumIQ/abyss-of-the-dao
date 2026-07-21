@@ -1,18 +1,26 @@
-import { workshopConfigurationHttpHandlers } from '../_lib/runtime-handlers';
+import {
+  workshopConfigurationReadRetired,
+  workshopConfigurationReadRetiredHead,
+  workshopConfigurationWriteRetired,
+} from '../_lib/retirement';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 type Context = Readonly<{ params: Promise<{ configurationId: string }> }>;
 
-export function GET(request: Request, context: Context): Promise<Response> {
-  return workshopConfigurationHttpHandlers.get(request, context.params);
+export function GET(_request: Request, _context: Context): Response {
+  return workshopConfigurationReadRetired();
 }
 
-export function PATCH(request: Request, context: Context): Promise<Response> {
-  return workshopConfigurationHttpHandlers.patch(request, context.params);
+export function HEAD(_request: Request, _context: Context): Response {
+  return workshopConfigurationReadRetiredHead();
 }
 
-export function DELETE(request: Request, context: Context): Promise<Response> {
-  return workshopConfigurationHttpHandlers.delete(request, context.params);
+export function PATCH(_request: Request, _context: Context): Response {
+  return workshopConfigurationWriteRetired();
+}
+
+export function DELETE(_request: Request, _context: Context): Response {
+  return workshopConfigurationWriteRetired();
 }

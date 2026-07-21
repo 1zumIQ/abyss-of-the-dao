@@ -46,7 +46,9 @@ import {
   WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION,
   WORKSHOP_REVIEW_NO_STORE_HEADERS,
   mapWorkshopReviewHttpError,
+  workshopReviewHeadResponse,
   workshopReviewHttpError,
+  workshopReviewRawJsonResponse,
 } from './http';
 import { parseWorkshopReviewQueueQuery } from './query';
 
@@ -317,10 +319,20 @@ export function createWorkshopReviewHttpHandlers(
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
     const unavailable = disabled();
-    if (unavailable) return unavailable;
+    if (unavailable) return workshopReviewHeadResponse(request, unavailable);
     const parameters = await readParameters(params, submissionEntryParametersSchema);
-    if (!parameters) return workshopReviewHttpError('NOT_FOUND');
-    if (!hasNoQueryParameters(request)) return workshopReviewHttpError('INVALID_REQUEST');
+    if (!parameters) {
+      return workshopReviewHeadResponse(
+        request,
+        workshopReviewHttpError('NOT_FOUND'),
+      );
+    }
+    if (!hasNoQueryParameters(request)) {
+      return workshopReviewHeadResponse(
+        request,
+        workshopReviewHttpError('INVALID_REQUEST'),
+      );
+    }
 
     try {
       const entry = await dependencies.getRequestService().getSubmissionEntry(
@@ -329,7 +341,7 @@ export function createWorkshopReviewHttpHandlers(
         parameters.entryId,
         dependencies.environment,
       );
-      const response = workshopBrowserJsonResponse(
+      const response = workshopReviewRawJsonResponse(
         reviewSubmissionEntryRawTransportResponseSchemaV1,
         { schemaVersion: WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION, data: entry },
         {
@@ -339,11 +351,9 @@ export function createWorkshopReviewHttpHandlers(
           },
         },
       );
-      return request.method === 'HEAD'
-        ? new Response(null, { status: response.status, headers: response.headers })
-        : response;
+      return workshopReviewHeadResponse(request, response);
     } catch (error) {
-      return mapWorkshopReviewHttpError(error);
+      return workshopReviewHeadResponse(request, mapWorkshopReviewHttpError(error));
     }
   }
 
