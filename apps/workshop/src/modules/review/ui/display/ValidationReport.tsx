@@ -40,22 +40,25 @@ export function ValidationReport({
           <Badge variant={summary.gate === 'passed' ? 'secondary' : 'destructive'}>
             {summary.gate === 'passed' ? '已通过' : '已阻止'}
           </Badge>
-          {evidence.isStale ? <Badge variant="outline">规则已有更新</Badge> : null}
+          {evidence.isStale ? <Badge variant="outline">提交后已有变化</Badge> : null}
         </div>
       </div>
 
       <div className="c-panel__body c-review-section__body">
         {evidence.isStale ? (
           <p className="c-review-note c-review-note--warning">
-            报告基于提交时的规则与目录;
+            报告固定保存提交时规则集与目录得出的结果。当前
             {evidence.staleReasons.length > 0
-              ? `当前${evidence.staleReasons.map((reason) => staleReasonLabels[reason]).join('、')},`
+              ? `${evidence.staleReasons.map((reason) => staleReasonLabels[reason]).join('、')}；`
               : ''}
-            最终以批准时的复检为准。
+            批准与发布只会复查当前权限、版本唯一性与依赖目标可发布性，
+            不会按新规则集重新运行校验或改写报告。
           </p>
         ) : (
           <p className="c-review-note">
-            报告基于提交时的规则与目录生成;批准时会按当时的规则再复检一次。
+            报告固定保存提交时规则集与目录得出的结果。
+            批准与发布只会复查当前权限、版本唯一性与依赖目标可发布性，
+            不会重新运行规则集或改写报告。
           </p>
         )}
 
