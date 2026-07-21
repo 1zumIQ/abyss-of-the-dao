@@ -1,10 +1,12 @@
 # ADR：Workshop 使用本地临时预览、物化 RegistrySnapshot 与本地求解
 
-> 状态：Accepted（尚未实施）
+> 状态：Accepted（已实施至本地求解器后端检查点）
 >
 > 日期：2026-07-20
 >
 > 稳定规范：[`../architecture/workshop-local-configuration-preview.md`](../architecture/workshop-local-configuration-preview.md)
+>
+> 未决检查点：[`2026-07-20-workshop-local-resolver-backend-checkpoint.md`](./2026-07-20-workshop-local-resolver-backend-checkpoint.md)
 >
 > 影响规范：[`../architecture/workshop-content-platform.md`](../architecture/workshop-content-platform.md)、[`../architecture/workshop-card-components.md`](../architecture/workshop-card-components.md)、[`../architecture/workshop-dymod-format.md`](../architecture/workshop-dymod-format.md)
 

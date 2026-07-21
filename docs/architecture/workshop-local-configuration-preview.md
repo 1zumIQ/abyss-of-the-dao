@@ -1,10 +1,12 @@
 # Workshop 本地配置预览与依赖检查规格
 
-> 状态：V1 测试阶段产品与架构边界已确认，尚未实施
+> 状态：V1 已实施至本地求解器后端检查点；候选版本搜索等待 Accepted ADR
 >
 > 日期：2026-07-20
 >
 > 决策记录：[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
+>
+> 求解器检查点：[`2026-07-20-workshop-local-resolver-backend-checkpoint.md`](../decisions/2026-07-20-workshop-local-resolver-backend-checkpoint.md)
 >
 > 上位平台：[`workshop-content-platform.md`](./workshop-content-platform.md)
 >
@@ -469,8 +471,10 @@ CardManifest 正式名称或已登记 alias 精确匹配失败时，精确 Packa
 - 私有配置列表、详情、patch/delete CAS 和服务端升级 plan/apply。
 - 服务端基于用户请求运行 resolver。
 
-后续实现应复用现有 `semver`、`@dagrejs/graphlib`、Manifest/PackageRelease codec、签名 keyring 和图校验能力；现有朴素 resolver 可以作为行为兼容 oracle，但其按字典序选择节点、逐候选复制 Map 和时间顺序递归回溯的外层算法已被本规格取代。RegistrySnapshot/Index/ReleaseDocument 的公开 codec、发布器、Worker adapter 和成熟求解依赖仍尚未实施。
+当前实现已经移除服务端配置运行时与配置写 API，匿名消费者会话只在一个按需 Worker 中保留本地快照和临时方案；有界 JSON 解码、CardManifest/marker 精确识别、历史依赖诊断、ReleaseDocument 按需验真、条目内容差异、统一依赖图和跨消费者路由的同标签页状态均已接通。RegistrySnapshot/Index/ReleaseDocument 的版本化 codec、物化发布、浏览器验签固定代次、公共目录重投影，以及 package/release/publisher 治理事件也已实现。
 
-公开目录、列表与详情页最终必须改读已物化 RegistrySnapshot 协议。服务端可以读取当时的当前 generation 输出首屏只读内容；浏览器首次进入 Workshop 后自行获取、验签并固定一个 generation，在同一标签页的公开目录、详情、“预览”面板和配置完整视图间共享，并用它统一交互投影。现有从 Neon 动态生成公开详情或以运行时 `307` 下载 API 作为可见性权威的入口可以在迁移期保留兼容，但不能成为新客户端 locator 的权威；新 locator 只来自浏览器已验签 descriptor 与其固定 Index。
+候选版本搜索、添加、升级与 repair 的最终闭包仍停在 [`2026-07-20-workshop-local-resolver-backend-checkpoint.md`](../decisions/2026-07-20-workshop-local-resolver-backend-checkpoint.md)。检查点未被接受前，直接开关与历史诊断可以更新本地预览，但任何需要候选搜索的动作必须保持 `resolution-incomplete`，不得接回旧服务端 resolver、自研一个简化求解器或伪造有效 verdict。接受后应继续复用现有 `semver`、`@dagrejs/graphlib`、Manifest/PackageRelease codec、签名 keyring 和图校验能力，只增加被接受求解后端的薄领域 adapter、稳定候选偏好和原因展示。
 
-删除或迁移旧配置表、已有记录与兼容 API 属于单独实施计划；本文不授权破坏性清理，也不表示代码已经完成迁移。
+公开目录、列表与详情页已改读物化 RegistrySnapshot 协议。服务端读取当时的当前 generation 输出首屏只读内容；浏览器首次进入 Workshop 后自行获取、验签并固定一个 generation，在同一标签页的公开目录、详情、“预览”面板和配置完整视图间共享，并用它统一交互投影。运行时 `307` 下载 API 只保留兼容职责，不能成为新客户端 locator 的权威；新 locator 只来自浏览器已验签 descriptor 与其固定 Index。
+
+旧配置运行时、路由和写 API 已退出交付路径；删除旧配置表或已有记录仍属于单独实施计划。本文不授权破坏性数据清理。
