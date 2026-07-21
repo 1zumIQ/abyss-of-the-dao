@@ -56,8 +56,8 @@ type QuotaIntent = {
 type AuthorizationIntent = {
   activationDue: boolean;
   authorized: boolean;
+  phase: 'pressing' | 'released';
   settled: boolean;
-  shortPressPending: boolean;
 };
 
 type StopMode = 'flush' | 'cancel';
@@ -496,7 +496,7 @@ export function useApplauseLongPress({
     // only after the session key has been bound.
     beginQuotaIntent();
     attachStoreObservers();
-    if (intent.shortPressPending) {
+    if (intent.phase === 'released') {
       activateShortPress();
     } else if (intent.activationDue) {
       activateLongPress();
@@ -521,8 +521,8 @@ export function useApplauseLongPress({
     const intent: AuthorizationIntent = {
       activationDue: activationAlreadyDue,
       authorized: false,
+      phase: 'pressing',
       settled: false,
-      shortPressPending: false,
     };
     authorizationIntentRef.current = intent;
     updateState('arming');
@@ -554,7 +554,11 @@ export function useApplauseLongPress({
     clearActivationTimer();
     const intent = authorizationIntentRef.current;
     if (intent && !intent.settled) {
-      intent.shortPressPending = true;
+      intent.phase = 'released';
+      // pointerup commits the short press even when session discovery is still
+      // pending. Non-hover pointers emit pointerleave after pointerup, so the
+      // physical input must no longer remain eligible for leave cancellation.
+      inputRef.current = undefined;
       return;
     }
     if (intent?.authorized) activateShortPress();
@@ -671,16 +675,20 @@ export function useApplauseLongPress({
       if (stateRef.current === 'idle') return;
       stopGestureRef.current(stopModeForState(stateRef.current), locked);
     };
+    const stopCompetingGesture = (locked: boolean) => {
+      if (authorizationIntentRef.current?.phase === 'released') return;
+      stopCurrentGesture(locked);
+    };
     const onClaim = (event: Event) => {
       const detail = (event as CustomEvent<ApplauseLongPressClaimDetail>).detail;
       if (detail?.ownerId === ownerId || stateRef.current === 'idle') return;
-      stopCurrentGesture(true);
+      stopCompetingGesture(true);
     };
     const onDocumentPointerDown = (event: PointerEvent) => {
       if (stateRef.current === 'idle' || event.composedPath().includes(triggerRef.current as EventTarget)) {
         return;
       }
-      stopCurrentGesture(true);
+      stopCompetingGesture(true);
     };
     const onDocumentKeyDown = (event: KeyboardEvent) => {
       if (stateRef.current === 'idle') return;
@@ -695,7 +703,7 @@ export function useApplauseLongPress({
         && event.target !== triggerRef.current
         && !event.repeat
       ) {
-        stopCurrentGesture(true);
+        stopCompetingGesture(true);
       }
     };
     const onBlur = () => {

@@ -445,6 +445,36 @@ describe('ApplauseButton', () => {
     }
   });
 
+  it('still cancels a touch gesture that leaves before pointerup', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
+    try {
+      const store = createGestureStore(vi.fn(async () => quotaResponse(200)));
+      render(
+        <ApplauseProvider store={store} enableLifecycle={false}>
+          <ApplauseButton character={{ id: 2, name: '林若悠' }} />
+        </ApplauseProvider>,
+      );
+      const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
+
+      fireEvent.pointerDown(button, {
+        button: 0,
+        isPrimary: true,
+        pointerId: 4,
+        pointerType: 'touch',
+      });
+      fireEvent.pointerLeave(button, { pointerId: 4, pointerType: 'touch' });
+      fireEvent.pointerUp(button, { pointerId: 4, pointerType: 'touch' });
+      fireEvent.click(button);
+
+      expect(button).toHaveAttribute('data-hold-state', 'idle');
+      expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(0);
+      expect(document.querySelector('[data-applause-count-popover-open="true"]')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('takes over keyboard repeat and stops at the 80-click character quota', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
