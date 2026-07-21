@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import {
   workshopMaintenanceExecutionEnvironmentSchema as workshopMaintenanceEnvironmentSchema,
-} from '../../_lib/contracts';
+} from '@/platform/maintenance';
 
 export const WORKSHOP_ASSET_MAINTENANCE_BATCH_SIZE = 4;
 export const WORKSHOP_ASSET_MAINTENANCE_MAX_BATCHES = 4;

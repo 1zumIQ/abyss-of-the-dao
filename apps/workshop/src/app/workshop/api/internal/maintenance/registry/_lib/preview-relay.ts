@@ -8,7 +8,7 @@ import {
 import {
   workshopRegistryMaintenanceSummarySchemaV1,
   type WorkshopRegistryMaintenanceExecution,
-} from './contracts';
+} from '@/modules/registry/domain';
 
 const REGISTRY_MAINTENANCE_PATH = (
   '/workshop/api/internal/maintenance/registry'

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { WorkshopRegistryMaintenanceService } from '@/modules/registry/server';
 
 import * as maintenanceRoute from '../route';
-import type { WorkshopRegistryMaintenanceExecution } from './contracts';
+import type { WorkshopRegistryMaintenanceExecution } from '@/modules/registry/domain';
 import { createWorkshopRegistryMaintenanceHttpHandlers } from './handlers';
 
 const cronSecret = 'dGVzdC1vbmx5LWNyb24tc2VjcmV0LXdpdGgtc3VmZmljaWVudC1lbnRyb3B5';

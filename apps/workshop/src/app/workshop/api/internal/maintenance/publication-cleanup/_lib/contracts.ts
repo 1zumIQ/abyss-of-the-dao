@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import {
   workshopMaintenanceExecutionEnvironmentSchema as workshopPublicationCleanupEnvironmentSchema,
-} from '../../_lib/contracts';
+} from '@/platform/maintenance';
 
 export const WORKSHOP_PUBLICATION_CLEANUP_HTTP_SCHEMA_VERSION = 1 as const;
 export const WORKSHOP_PUBLICATION_CLEANUP_BATCH_SIZE = 4;

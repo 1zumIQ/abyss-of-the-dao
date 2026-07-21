@@ -2,7 +2,10 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import { workshopMaintenanceSecretSchema } from './transport';
+import {
+  workshopMaintenanceProtectionBypassSecretSchema,
+  workshopMaintenanceSecretSchema,
+} from '@/platform/maintenance';
 
 const PREVIEW_MAINTENANCE_ORIGIN_VARIABLE = 'WORKSHOP_PREVIEW_MAINTENANCE_ORIGIN' as const;
 const PREVIEW_MAINTENANCE_SECRET_VARIABLE = (
@@ -20,10 +23,6 @@ const RELAY_TIMEOUT_MS = 240_000;
 const RELAY_RESPONSE_MAX_BYTES = 32 * 1_024;
 
 const previewOriginSchema = z.literal(WORKSHOP_PREVIEW_MAINTENANCE_ORIGIN);
-const previewProtectionBypassSecretSchema = z.string()
-  .min(16)
-  .max(1_024)
-  .regex(/^[\x21-\x7e]+$/u);
 const maintenanceEndpointPathSchema = z.string().regex(
   /^\/workshop\/api\/internal\/maintenance\/[a-z0-9]+(?:-[a-z0-9]+)*$/u,
 );
@@ -80,7 +79,7 @@ export function resolveWorkshopPreviewMaintenanceRelayConfiguration(
   if (!cronSecret.success) {
     throw createError(CRON_SECRET_VARIABLE);
   }
-  const protectionBypassSecret = previewProtectionBypassSecretSchema.safeParse(
+  const protectionBypassSecret = workshopMaintenanceProtectionBypassSecretSchema.safeParse(
     environment[PREVIEW_PROTECTION_BYPASS_SECRET_VARIABLE],
   );
   if (!protectionBypassSecret.success) {

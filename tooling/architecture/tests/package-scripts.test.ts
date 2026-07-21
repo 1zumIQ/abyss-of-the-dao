@@ -304,6 +304,21 @@ describe('monorepo package scripts', () => {
     ]);
   });
 
+  it('exposes explicit Preview and Production Registry publication commands', () => {
+    expect(packageJson.scripts?.['publish:registry:preview']).toBe(
+      'pnpm --filter @daoyuan/workshop publish:registry:preview',
+    );
+    expect(packageJson.scripts?.['publish:registry:prod']).toBe(
+      'pnpm --filter @daoyuan/workshop publish:registry:prod',
+    );
+    expect(workshopPackageJson.scripts?.['publish:registry:preview']).toContain(
+      'publish-registry.ts preview',
+    );
+    expect(workshopPackageJson.scripts?.['publish:registry:prod']).toContain(
+      'publish-registry.ts prod',
+    );
+  });
+
   it('keeps unfinished Workshop off Production while retaining Preview', () => {
     expect(workshopVercelJson.git?.deploymentEnabled).toEqual({
       '*': false,

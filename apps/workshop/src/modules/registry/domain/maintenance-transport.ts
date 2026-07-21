@@ -2,8 +2,8 @@ import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import {
-  workshopMaintenanceExecutionEnvironmentSchema as workshopMaintenanceEnvironmentSchema,
-} from '../../_lib/contracts';
+  workshopMaintenanceExecutionEnvironmentSchema,
+} from '@/platform/maintenance';
 
 const registryMaintenanceInitialDrainSchemaV1 = z.strictObject({
   succeededCount: z.number().int().min(0).max(4),
@@ -39,7 +39,7 @@ export const workshopRegistryMaintenanceExecutionSchemaV1 = z.strictObject({
 export const workshopRegistryMaintenanceSummarySchemaV1 = createEnvelopeSchema(
   1,
   z.object({
-    environment: workshopMaintenanceEnvironmentSchema,
+    environment: workshopMaintenanceExecutionEnvironmentSchema,
     local: workshopRegistryMaintenanceExecutionSchemaV1,
     relayedPreview: workshopRegistryMaintenanceExecutionSchemaV1.nullable(),
   }),

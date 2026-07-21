@@ -5,7 +5,7 @@ import {
   resolveWorkshopPreviewMaintenanceRelayConfiguration as resolvePreviewRelayConfiguration,
   type WorkshopPreviewMaintenanceVariable,
 } from '../../_lib/preview-relay';
-import { workshopMaintenanceSecretSchema } from '../../_lib/transport';
+import { workshopMaintenanceSecretSchema } from '@/platform/maintenance';
 import {
   workshopAssetMaintenanceSummarySchemaV1,
   type WorkshopAssetMaintenanceExecution,
