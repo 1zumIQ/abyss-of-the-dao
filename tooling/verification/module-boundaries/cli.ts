@@ -12,6 +12,7 @@ export function validateModuleBoundaries(projectRoot = monorepoRoot): number {
     tsconfigPath: 'tsconfig.json',
     sourceRoots: [
       'apps/wiki/src',
+      'apps/workshop/generated',
       'apps/workshop/src',
       'apps/scripts/src',
       'packages/catalog/src',

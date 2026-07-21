@@ -219,12 +219,13 @@ impl From<SolverAbort> for IncompleteReason {
 }
 
 impl SolverModel {
-    fn from_input(input: SolveInput) -> Result<Self, RejectedReason> {
+    fn from_input(mut input: SolveInput) -> Result<Self, RejectedReason> {
         if input.schema_version != SCHEMA_VERSION {
             return Err(RejectedReason::UnsupportedSchema);
         }
         validate_limits(&input.limits)?;
         validate_input_shape(&input)?;
+        normalize_input(&mut input);
 
         let mut nodes = BTreeMap::new();
         for node in &input.nodes {
@@ -522,6 +523,27 @@ fn validate_limits(limits: &SolveLimits) -> Result<(), RejectedReason> {
     Ok(())
 }
 
+fn normalize_input(input: &mut SolveInput) {
+    normalize_constraints(&mut input.root_requirements);
+    input
+        .nodes
+        .sort_by(|left, right| left.node_id.cmp(&right.node_id));
+    for node in &mut input.nodes {
+        node.versions.sort_by_key(|version| version.version_id);
+        for version in &mut node.versions {
+            normalize_constraints(&mut version.dependencies);
+            normalize_constraints(&mut version.conflicts);
+        }
+    }
+}
+
+fn normalize_constraints(constraints: &mut [ConstraintInput]) {
+    for constraint in constraints.iter_mut() {
+        constraint.allowed_version_ids.sort_unstable();
+    }
+    constraints.sort_by(|left, right| left.node_id.cmp(&right.node_id));
+}
+
 fn validate_input_shape(input: &SolveInput) -> Result<(), RejectedReason> {
     if input.nodes.len() > MAX_NODES || input.root_requirements.len() > MAX_NODES {
         return Err(RejectedReason::InvalidInput);
@@ -685,18 +707,22 @@ fn solve(input_json: &str) -> SolveOutput {
     };
 
     match resolve(&model, ROOT_NODE_ID.to_owned(), 1_u32) {
-        Ok(solution) => SolveOutput::Resolved {
-            schema_version: SCHEMA_VERSION,
-            selections: solution
+        Ok(solution) => {
+            let mut selections = solution
                 .into_iter()
                 .filter(|(node_id, _)| !is_internal_node(node_id))
                 .map(|(node_id, version_id)| SelectionOutput {
                     node_id,
                     version_id,
                 })
-                .collect(),
-            metrics: model.metrics(),
-        },
+                .collect::<Vec<_>>();
+            selections.sort_by(|left, right| left.node_id.cmp(&right.node_id));
+            SolveOutput::Resolved {
+                schema_version: SCHEMA_VERSION,
+                selections,
+                metrics: model.metrics(),
+            }
+        }
         Err(PubGrubError::NoSolution(tree)) => {
             let mut reasons = BTreeSet::new();
             model.collect_reasons(&tree, &mut reasons);
@@ -915,6 +941,56 @@ mod tests {
             selected(solve(&serde_json::to_string(&first).unwrap())),
             selected(solve(&serde_json::to_string(&second).unwrap())),
         );
+    }
+
+    #[test]
+    fn normalizes_conflict_order_and_unsat_reasons() {
+        let first = input(
+            vec![
+                constraint("a", &[1]),
+                constraint("b", &[1]),
+                constraint("c", &[1]),
+            ],
+            vec![
+                node(
+                    "a",
+                    vec![version(
+                        1,
+                        vec![],
+                        vec![constraint("c", &[1]), constraint("b", &[1])],
+                    )],
+                    &[1],
+                ),
+                node("b", vec![version(1, vec![], vec![])], &[1]),
+                node("c", vec![version(1, vec![], vec![])], &[1]),
+            ],
+        );
+        let second = input(
+            vec![
+                constraint("c", &[1]),
+                constraint("b", &[1]),
+                constraint("a", &[1]),
+            ],
+            vec![
+                node("c", vec![version(1, vec![], vec![])], &[1]),
+                node("b", vec![version(1, vec![], vec![])], &[1]),
+                node(
+                    "a",
+                    vec![version(
+                        1,
+                        vec![],
+                        vec![constraint("b", &[1]), constraint("c", &[1])],
+                    )],
+                    &[1],
+                ),
+            ],
+        );
+
+        let reasons = |request: SolveInput| match solve(&serde_json::to_string(&request).unwrap()) {
+            SolveOutput::Unsatisfiable { reasons, .. } => reasons,
+            other => panic!("expected unsatisfiable result, got {other:?}"),
+        };
+        assert_eq!(reasons(first), reasons(second));
     }
 
     #[test]

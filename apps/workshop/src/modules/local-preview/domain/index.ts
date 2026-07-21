@@ -12,4 +12,6 @@ export * from './package-release-content';
 export * from './pinned-registry';
 export * from './proposal';
 export * from './release-document-closure';
+export * from './resolver';
+export * from './resolution-reason';
 export * from './verdict';

@@ -15,6 +15,11 @@ import {
   type LocalPreviewActualStateV1,
   type LocalPreviewManagedEntryKindV1,
 } from './actual-state';
+import {
+  LOCAL_PREVIEW_RESOLUTION_REASON_LIMIT_V1,
+  localPreviewResolutionReasonSchemaV1,
+  type LocalPreviewResolutionReasonV1,
+} from './resolution-reason';
 
 const componentIdSchema = z.string()
   .min(1)
@@ -110,6 +115,7 @@ export type LocalPreviewProposalResolutionStateV1 =
     status: 'unsatisfiable';
     diagnosticCodes: readonly LocalPreviewResolutionDiagnosticCode[];
     incompleteReason: null;
+    reasons?: readonly LocalPreviewResolutionReasonV1[];
   }>
   | Readonly<{
     status: 'incomplete';
@@ -203,6 +209,9 @@ export const localPreviewResolutionResultSchemaV1 = z.discriminatedUnion('status
     status: z.literal('unsatisfiable'),
     packages: z.array(z.never()).max(0),
     diagnosticCodes: stableDiagnosticCodesSchema.min(1),
+    reasons: z.array(localPreviewResolutionReasonSchemaV1)
+      .max(LOCAL_PREVIEW_RESOLUTION_REASON_LIMIT_V1)
+      .optional(),
   }),
   z.strictObject({
     status: z.literal('incomplete'),
@@ -216,27 +225,44 @@ export type LocalPreviewResolutionResultV1 = z.infer<
   typeof localPreviewResolutionResultSchemaV1
 >;
 
-export type LocalPreviewResolutionRequestV1 = Readonly<{
-  actionId: string;
-  sessionRevision: number;
-  operation: 'reconcile' | 'repair';
-  components: readonly Readonly<{
-    componentId: string;
-    version: string;
-    enabled: boolean | null;
-  }>[];
-  packages: readonly Readonly<{
-    packageId: string;
-    installedPreference: string | null;
-    proposedVersion: string | null;
-    hardPin: string | null;
-    enabled: boolean | null;
-    provenance: LocalPreviewPackageProvenanceV1;
-  }>[];
-  hardExclusions: readonly string[];
-}>;
+export const LocalPreviewResolutionRequestSchemaVersion = 1 as const;
 
-/** A thin, public-facts-only port for the future Rust/WASM resolver adapter. */
+export const localPreviewResolutionRequestSchemaV1 = z.strictObject({
+  schemaVersion: z.literal(LocalPreviewResolutionRequestSchemaVersion),
+  actionId: actionIdSchema,
+  sessionRevision: z.number().int().nonnegative().safe(),
+  operation: z.enum(['reconcile', 'repair']),
+  components: z.array(z.strictObject({
+    componentId: componentIdSchema,
+    version: packageVersionSchema,
+    enabled: z.boolean().nullable(),
+  })).max(128),
+  packages: z.array(z.strictObject({
+    packageId: packageIdSchemaV1,
+    installedPreference: packageVersionSchema.nullable(),
+    proposedVersion: packageVersionSchema.nullable(),
+    hardPin: packageVersionSchema.nullable(),
+    enabled: z.boolean().nullable(),
+    provenance: z.enum(['actual', 'user', 'solver']),
+  })).max(10_000),
+  hardExclusions: z.array(packageIdSchemaV1).max(10_000),
+}).superRefine((request, context) => {
+  for (const [key, values] of [
+    ['components', request.components.map(({ componentId }) => componentId)],
+    ['packages', request.packages.map(({ packageId }) => packageId)],
+    ['hardExclusions', request.hardExclusions],
+  ] as const) {
+    if (new Set(values).size !== values.length) {
+      context.addIssue({ code: 'custom', path: [key], message: `${key} must be unique` });
+    }
+  }
+});
+
+export type LocalPreviewResolutionRequestV1 = z.infer<
+  typeof localPreviewResolutionRequestSchemaV1
+>;
+
+/** A thin, public-facts-only port for the browser-local Rust/WASM adapter. */
 export type LocalPreviewResolverPortV1 = Readonly<{
   resolve(request: LocalPreviewResolutionRequestV1):
     Promise<LocalPreviewResolutionResultV1>;
@@ -973,6 +999,7 @@ function resolutionRequest(
     [pkg.id, pkg.selectedRelease?.version ?? null] as const
   )));
   return deepFreezeLocalPreviewValue({
+    schemaVersion: LocalPreviewResolutionRequestSchemaVersion,
     actionId,
     sessionRevision: state.sessionRevision + 1,
     operation: action.kind === 'repair' ? 'repair' : 'reconcile',
@@ -1138,7 +1165,12 @@ export async function executeLocalPreviewProposalActionV1(
     : result.status === 'resolved'
     ? Object.freeze({ status: 'resolved', diagnosticCodes, incompleteReason: null })
     : result.status === 'unsatisfiable'
-      ? Object.freeze({ status: 'unsatisfiable', diagnosticCodes, incompleteReason: null })
+      ? Object.freeze({
+          status: 'unsatisfiable',
+          diagnosticCodes,
+          incompleteReason: null,
+          ...(result.reasons === undefined ? {} : { reasons: result.reasons }),
+        })
       : Object.freeze({
           status: 'incomplete',
           diagnosticCodes,

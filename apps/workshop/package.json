@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "imports": {
+    "#resolver-wasm": "./generated/resolver/workshop_resolver.js",
     "#test/pglite-database": "./tooling/testing/pglite-database.ts"
   },
   "scripts": {
@@ -91,6 +92,7 @@
     "esbuild": "catalog:",
     "eslint": "catalog:",
     "eslint-config-next": "catalog:",
+    "fast-check": "catalog:",
     "jsdom": "catalog:",
     "tailwindcss": "catalog:",
     "tsx": "catalog:",

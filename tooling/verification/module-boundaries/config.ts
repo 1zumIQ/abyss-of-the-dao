@@ -1185,6 +1185,13 @@ const sharedAuthEntries: PublicEntryDefinition[] = [
 
 const workshopEntries: PublicEntryDefinition[] = [
   {
+    id: 'workshop.local-preview.resolver-wasm',
+    sourceRoot: 'apps/workshop/generated/resolver',
+    entryFile: 'apps/workshop/generated/resolver/workshop_resolver.js',
+    importPath: '#resolver-wasm',
+    runtimeKind: 'browser-safe',
+  },
+  {
     id: 'workshop.assets.domain',
     sourceRoot: 'apps/workshop/src/modules/assets/domain',
     entryFile: 'apps/workshop/src/modules/assets/domain/index.ts',
@@ -1794,6 +1801,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.identity.domain', to: 'shared-auth.contracts' },
   { from: 'workshop.local-preview.domain', to: 'workshop.content.domain' },
   { from: 'workshop.local-preview.domain', to: 'workshop.registry.domain' },
+  { from: 'workshop.local-preview.domain', to: 'workshop.resolution.domain' },
   {
     from: 'workshop.local-preview.domain',
     to: 'catalog-data.workshop-card-manifests',
@@ -1803,6 +1811,10 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.local-preview.client', to: 'workshop.registry.domain' },
   { from: 'workshop.local-preview.worker', to: 'schema.versioned-envelope' },
   { from: 'workshop.local-preview.worker', to: 'workshop.local-preview.domain' },
+  {
+    from: 'workshop.local-preview.worker',
+    to: 'workshop.local-preview.resolver-wasm',
+  },
   {
     from: 'workshop.local-preview.worker',
     to: 'workshop.local-preview.view-model',
@@ -1995,6 +2007,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'apps/scripts/src/app',
     'apps/scripts/src/modules',
     'apps/scripts/src/platform',
+    'apps/workshop/generated',
     'apps/workshop/src/app',
     'apps/workshop/src/modules',
     'apps/workshop/src/platform',
@@ -2012,6 +2025,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'apps/wiki/src/shared',
     'apps/scripts/src/modules',
     'apps/scripts/src/platform',
+    'apps/workshop/generated',
     'apps/workshop/src/modules',
     'apps/workshop/src/platform',
     'packages/catalog/src',
