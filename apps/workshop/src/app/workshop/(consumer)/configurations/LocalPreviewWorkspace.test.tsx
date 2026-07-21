@@ -125,6 +125,11 @@ function createPreview(
     actions,
     value: {
       actions,
+      consumerRegistry: {
+        query: vi.fn(async () => {
+          throw new Error('Consumer registry is not used by this view');
+        }),
+      },
       error: null,
       registrySnapshotSource: source,
       state,
@@ -145,13 +150,13 @@ describe('LocalPreviewWorkspace', () => {
 
   beforeEach(() => vi.clearAllMocks());
 
-  it('starts as an anonymous in-memory file shell without saved configuration UI', () => {
+  it('starts as an anonymous in-memory file shell without saved configuration UI', async () => {
     const preview = createPreview();
     render(<LocalPreviewWorkspaceView preview={preview.value} />);
 
     expect(screen.getByLabelText('选择 JSON 文件')).toBeEnabled();
     expect(screen.getByText('正文不发送网络请求')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '当前没有可显示的包或组件' }))
+    expect(await screen.findByRole('heading', { name: '当前没有可显示的包或组件' }))
       .toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '当前没有准备中的调整' }))
       .toBeInTheDocument();
