@@ -26,6 +26,14 @@ export const workshopPublisherProfiles = pgTable('workshop_publisher_profiles', 
   lastKnownUsername: text('last_known_username').notNull(),
   lastKnownDisplayName: text('last_known_display_name').notNull(),
   lastKnownAvatarHash: text('last_known_avatar_hash'),
+  publicDisplayName: text('public_display_name').notNull(),
+  publicProjectionRevision: bigint('public_projection_revision', { mode: 'number' })
+    .notNull()
+    .default(0),
+  publicProjectionChangedAt: timestamp('public_projection_changed_at', {
+    withTimezone: true,
+    mode: 'date',
+  }).notNull().defaultNow(),
   identitySnapshotObservedAt: timestamp('identity_snapshot_observed_at', {
     withTimezone: true,
     mode: 'date',
@@ -48,6 +56,27 @@ export const workshopPublisherProfiles = pgTable('workshop_publisher_profiles', 
   check(
     'workshop_publisher_profiles_security_revision_range',
     jsSafeNonnegativeIntegerCheck(table.securityRevision),
+  ),
+  check(
+    'workshop_publisher_profiles_public_display_name',
+    sql`${table.publicDisplayName} is not distinct from
+      workshop_try_public_display_name(${table.publicDisplayName})`,
+  ),
+  check(
+    'workshop_publisher_profiles_public_projection_source',
+    sql`${table.publicDisplayName} is not distinct from coalesce(
+      workshop_try_public_display_name(${table.lastKnownDisplayName}),
+      workshop_try_public_display_name(${table.lastKnownUsername})
+    )`,
+  ),
+  check(
+    'workshop_publisher_profiles_public_projection_revision_range',
+    jsSafeNonnegativeIntegerCheck(table.publicProjectionRevision),
+  ),
+  check(
+    'workshop_publisher_profiles_public_projection_time',
+    sql`${table.publicProjectionChangedAt} >= ${table.createdAt}
+      and ${table.updatedAt} >= ${table.publicProjectionChangedAt}`,
   ),
   unique('workshop_publisher_profiles_discord_subject_key_unique')
     .on(table.discordSubjectKey),
