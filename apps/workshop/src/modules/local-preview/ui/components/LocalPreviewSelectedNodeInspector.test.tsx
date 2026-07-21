@@ -1,0 +1,162 @@
+/** @vitest-environment jsdom */
+
+import { render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+import type {
+  LocalPreviewGraphViewModelV1,
+  LocalPreviewInteractionNodeV1,
+} from '@/modules/local-preview/ui/view-model';
+
+import {
+  LocalPreviewSelectedNodeInspector,
+  type LocalPreviewNodeDetailRequestV1,
+} from './LocalPreviewSelectedNodeInspector';
+
+const OWNER_ID = 'dlc:daoyuan.selected_node';
+const NODE_ID = `package:${OWNER_ID}`;
+
+function graph(): LocalPreviewGraphViewModelV1 {
+  return {
+    nodes: [{
+      nodeId: NODE_ID,
+      kind: 'package',
+      ownerId: OWNER_ID,
+      packageType: 'dlc',
+      title: '选择详情测试包',
+      required: false,
+      membership: { actual: true, proposed: true },
+      versions: { actual: '1.2.3', proposed: '1.2.3' },
+      enabled: { actual: true, proposed: true },
+      activity: { actual: 'active', proposed: 'active' },
+      availability: { actual: 'available', proposed: 'available' },
+      change: 'preserved',
+      changedEntryCount: 0,
+      hardPinned: false,
+      hardExcluded: false,
+      provenance: 'actual',
+      attention: 'none',
+      blocked: false,
+      diagnosticCodes: [],
+      statusTokens: ['actual', 'proposed'],
+      statusLabels: ['已安装'],
+      accessibleText: '选择详情测试包，已安装',
+    }],
+    edges: [],
+    unresolvedRelations: [],
+    verdict: {
+      status: 'no-verdict',
+      verdict: null,
+      reason: 'resolution-incomplete',
+      diagnosticCodes: [],
+    },
+    summary: {
+      nodeCount: 1,
+      edgeCount: 0,
+      addedNodes: 0,
+      removedNodes: 0,
+      changedNodes: 0,
+      conflictNodes: 0,
+      blockedNodes: 0,
+      unresolvedRelations: 0,
+      accessibleText: '依赖图共 1 个节点、0 条关系',
+    },
+  };
+}
+
+function node(): LocalPreviewInteractionNodeV1 {
+  return {
+    nodeId: NODE_ID,
+    kind: 'package',
+    ownerId: OWNER_ID,
+    title: '选择详情测试包',
+    packageType: 'dlc',
+    versions: { installed: '1.2.3', next: '1.2.3' },
+    membership: { installed: true, next: true },
+    hardPinned: false,
+    hardExcluded: false,
+    canPinVersion: true,
+    canChangeMembership: true,
+    required: false,
+    enabled: { installed: true, next: true },
+    editable: false,
+    canResetSwitchDefaults: false,
+    canRestoreAllOriginal: false,
+    contentStatus: 'exact',
+    entries: [],
+  };
+}
+
+const inertProps = {
+  applySwitchAction: vi.fn(async () => true),
+  applyPackageContentAction: vi.fn(async () => true),
+  loadEntryContentDetail: vi.fn(async () => {
+    throw new Error('No entry selected');
+  }),
+  setPackageIntent: vi.fn(async () => true),
+};
+
+describe('LocalPreviewSelectedNodeInspector', () => {
+  it('loads only a selected node and forwards no graph-wide private state', async () => {
+    const loadNodeDetail = vi.fn(async () => node());
+    const { rerender } = render(
+      <LocalPreviewSelectedNodeInspector
+        {...inertProps}
+        graph={graph()}
+        loadNodeDetail={loadNodeDetail}
+        revision={3}
+        selectedNodeId={null}
+      />,
+    );
+
+    expect(screen.getByText('选择一个节点查看详情')).toBeInTheDocument();
+    expect(loadNodeDetail).not.toHaveBeenCalled();
+
+    rerender(
+      <LocalPreviewSelectedNodeInspector
+        {...inertProps}
+        graph={graph()}
+        loadNodeDetail={loadNodeDetail}
+        revision={3}
+        selectedNodeId={NODE_ID}
+      />,
+    );
+
+    expect(screen.getByRole('status')).toHaveTextContent('正在读取节点详情');
+    await waitFor(() => expect(loadNodeDetail).toHaveBeenCalledWith(
+      { nodeKind: 'package', ownerId: OWNER_ID },
+      { signal: expect.any(AbortSignal) },
+    ));
+    expect(await screen.findByRole('heading', { name: '选择详情测试包' }))
+      .toBeInTheDocument();
+  });
+
+  it('aborts the selected-node request when selection is cleared', async () => {
+    const loadNodeDetail = vi.fn((
+      _request: LocalPreviewNodeDetailRequestV1,
+      _options: { signal: AbortSignal },
+    ) => new Promise<LocalPreviewInteractionNodeV1>(() => undefined));
+    const { rerender } = render(
+      <LocalPreviewSelectedNodeInspector
+        {...inertProps}
+        graph={graph()}
+        loadNodeDetail={loadNodeDetail}
+        revision={4}
+        selectedNodeId={NODE_ID}
+      />,
+    );
+    await waitFor(() => expect(loadNodeDetail).toHaveBeenCalledOnce());
+
+    rerender(
+      <LocalPreviewSelectedNodeInspector
+        {...inertProps}
+        graph={graph()}
+        loadNodeDetail={loadNodeDetail}
+        revision={4}
+        selectedNodeId={null}
+      />,
+    );
+
+    expect(loadNodeDetail.mock.calls[0]?.[1].signal.aborted).toBe(true);
+  });
+});

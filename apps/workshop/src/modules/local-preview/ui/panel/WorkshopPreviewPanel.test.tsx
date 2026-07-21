@@ -48,13 +48,32 @@ function createPreview(
       setPackageIntent: vi.fn(async () => true),
       undo: vi.fn(async () => true),
       hydrateReleaseDocuments: vi.fn(async () => true),
+      applyDirectSwitch: vi.fn(async () => true),
+      applyPackageContent: vi.fn(async () => true),
     },
     consumerRegistry: {
       query: vi.fn(async () => {
         throw new Error('Consumer registry is not used by this panel');
       }),
     },
+    releaseContent: {
+      open: vi.fn(async () => {
+        throw new Error('Release content is not used by this panel');
+      }),
+      query: vi.fn(async () => {
+        throw new Error('Release content is not used by this panel');
+      }),
+    },
+    localDetails: {
+      loadNode: vi.fn(async () => {
+        throw new Error('No preview node is selected by this panel fixture');
+      }),
+      loadEntryContent: vi.fn(async () => {
+        throw new Error('No preview entry is selected by this panel fixture');
+      }),
+    },
     error: null,
+    revision: 1,
     registrySnapshotSource: 'current',
     state: workshopPreviewWorkerViewStateSchemaV2.parse({
       analysis: {

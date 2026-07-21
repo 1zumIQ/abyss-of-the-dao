@@ -245,11 +245,11 @@ export type LocalPreviewResolverPortV1 = Readonly<{
 export const localPreviewReleaseDefaultsResultSchemaV1 = z.discriminatedUnion(
   'status',
   [
-    z.strictObject({
+    z.object({
       status: z.literal('complete'),
       releases: z.array(localPreviewExactReleaseSchemaV1),
     }),
-    z.strictObject({
+    z.object({
       status: z.literal('incomplete'),
       releases: z.array(z.never()).max(0),
       reason: z.enum([
@@ -312,6 +312,56 @@ export const localPreviewProposalActionSchemaV1 = z.discriminatedUnion('kind', [
 
 export type LocalPreviewProposalActionV1 = z.infer<
   typeof localPreviewProposalActionSchemaV1
+>;
+
+/**
+ * Direct switch mutations that remain meaningful before a resolver is wired.
+ *
+ * This is intentionally a separate lineage from `LocalPreviewProposalActionV1`:
+ * the latter represents actions followed by a resolver commit, while this
+ * contract can only commit the user's explicit switch change and must leave the
+ * proposal in `resolution-incomplete`.
+ */
+export const localPreviewDirectSwitchActionSchemaV1 = z.discriminatedUnion(
+  'kind',
+  [
+    z.object({
+      kind: z.literal('set-node-enabled'),
+      target: z.discriminatedUnion('kind', [
+        z.object({ kind: z.literal('component'), id: componentIdSchema }),
+        z.object({ kind: z.literal('package'), id: packageIdSchemaV1 }),
+      ]),
+      enabled: z.boolean(),
+    }),
+    z.object({
+      kind: z.literal('set-entry-enabled'),
+      owner: z.discriminatedUnion('kind', [
+        z.object({ kind: z.literal('component'), id: componentIdSchema }),
+        z.object({ kind: z.literal('package'), id: packageIdSchemaV1 }),
+      ]),
+      entryId: managedEntryIdSchema,
+      enabled: z.boolean(),
+    }),
+    z.object({
+      kind: z.literal('reset-node-switch-defaults'),
+      target: z.discriminatedUnion('kind', [
+        z.object({ kind: z.literal('component'), id: componentIdSchema }),
+        z.object({ kind: z.literal('package'), id: packageIdSchemaV1 }),
+      ]),
+    }),
+    z.object({
+      kind: z.literal('reset-entry-switch-default'),
+      owner: z.discriminatedUnion('kind', [
+        z.object({ kind: z.literal('component'), id: componentIdSchema }),
+        z.object({ kind: z.literal('package'), id: packageIdSchemaV1 }),
+      ]),
+      entryId: managedEntryIdSchema,
+    }),
+  ],
+);
+
+export type LocalPreviewDirectSwitchActionV1 = z.infer<
+  typeof localPreviewDirectSwitchActionSchemaV1
 >;
 
 export type LocalPreviewProposalInvariantErrorCode =
@@ -594,11 +644,79 @@ function replacePackage(
   ].sort((left, right) => compareBinaryText(left.id, right.id)));
 }
 
+function deriveProposedNodeEnabled(
+  entries: readonly LocalPreviewProposedEntryV1[],
+): boolean | null {
+  if (entries.some(({ enabled }) => enabled === true)) return true;
+  if (entries.length > 0 && entries.every(({ enabled }) => enabled === false)) {
+    return false;
+  }
+  return null;
+}
+
+function requireEditableEntries(
+  entries: readonly LocalPreviewProposedEntryV1[],
+): void {
+  if (
+    entries.length === 0
+    || entries.some(({ defaultEnabled, editable, kind }) => (
+      defaultEnabled === null || !editable || kind === 'unknown'
+    ))
+  ) {
+    fail('NODE_NOT_EDITABLE');
+  }
+}
+
+function replaceOwnerEntries(
+  state: Pick<LocalPreviewProposalSnapshotV1, 'components' | 'packages'>,
+  owner: Readonly<{ kind: 'component' | 'package'; id: string }>,
+  update: (
+    entries: readonly LocalPreviewProposedEntryV1[],
+  ) => readonly LocalPreviewProposedEntryV1[],
+): Pick<LocalPreviewProposalSnapshotV1, 'components' | 'packages'> {
+  const collection = owner.kind === 'component' ? state.components : state.packages;
+  const current = collection.find(({ id }) => id === owner.id);
+  if (!current) fail('NODE_UNKNOWN');
+  const entries = Object.freeze(update(current.entries));
+  const replacement = Object.freeze({
+    ...current,
+    enabled: deriveProposedNodeEnabled(entries),
+    entries,
+  });
+  return owner.kind === 'component'
+    ? {
+        components: state.components.map((component) => (
+          component.id === current.id
+            ? replacement as LocalPreviewProposedComponentV1
+            : component
+        )),
+        packages: state.packages,
+      }
+    : {
+        components: state.components,
+        packages: state.packages.map((pkg) => (
+          pkg.id === current.id
+            ? replacement as LocalPreviewProposedPackageV1
+            : pkg
+        )),
+      };
+}
+
 function applyDirectAction(
   state: LocalPreviewProposalStateV1,
   action: LocalPreviewProposalActionV1,
+  options: Readonly<{ allowUnsupportedSwitchMutation?: boolean }> = {},
 ): LocalPreviewProposalSnapshotV1 {
-  if (state.actual?.cardContext === 'unsupported-card') {
+  if (
+    state.actual?.cardContext === 'unsupported-card'
+    && !(
+      options.allowUnsupportedSwitchMutation === true
+      && (
+        action.kind === 'set-node-enabled'
+        || action.kind === 'set-entry-enabled'
+      )
+    )
+  ) {
     fail('CARD_CONTEXT_UNSUPPORTED');
   }
 
@@ -667,37 +785,31 @@ function applyDirectAction(
         const current = components.find(({ id }) => id === action.target.id);
         if (!current) fail('NODE_UNKNOWN');
         if (current.required && !action.enabled) fail('NODE_REQUIRED');
-        if (current.entries.some(({ defaultEnabled, editable }) => (
-          defaultEnabled === null || !editable
-        ))) {
-          fail('NODE_NOT_EDITABLE');
-        }
+        requireEditableEntries(current.entries);
+        const entries = Object.freeze(current.entries.map((entry) => Object.freeze({
+          ...entry,
+          enabled: action.enabled ? entry.defaultEnabled : false,
+        })));
         components = components.map((component) => component.id === current.id
           ? Object.freeze({
               ...component,
-              enabled: action.enabled,
-              entries: Object.freeze(component.entries.map((entry) => Object.freeze({
-                ...entry,
-                enabled: action.enabled ? entry.defaultEnabled : false,
-              }))),
+              enabled: deriveProposedNodeEnabled(entries),
+              entries,
             })
           : component);
       } else {
         const current = packages.find(({ id }) => id === action.target.id);
         if (!current) fail('NODE_UNKNOWN');
-        if (current.entries.some(({ defaultEnabled, editable }) => (
-          defaultEnabled === null || !editable
-        ))) {
-          fail('NODE_NOT_EDITABLE');
-        }
+        requireEditableEntries(current.entries);
+        const entries = Object.freeze(current.entries.map((entry) => Object.freeze({
+          ...entry,
+          enabled: action.enabled ? entry.defaultEnabled : false,
+        })));
         packages = packages.map((pkg) => pkg.id === current.id
           ? Object.freeze({
               ...pkg,
-              enabled: action.enabled,
-              entries: Object.freeze(pkg.entries.map((entry) => Object.freeze({
-                ...entry,
-                enabled: action.enabled ? entry.defaultEnabled : false,
-              }))),
+              enabled: deriveProposedNodeEnabled(entries),
+              entries,
             })
           : pkg);
       }
@@ -720,11 +832,19 @@ function applyDirectAction(
       )));
       if (action.owner.kind === 'component') {
         components = components.map((component) => component.id === owner.id
-          ? Object.freeze({ ...component, entries: updatedEntries })
+          ? Object.freeze({
+              ...component,
+              enabled: deriveProposedNodeEnabled(updatedEntries),
+              entries: updatedEntries,
+            })
           : component);
       } else {
         packages = packages.map((pkg) => pkg.id === owner.id
-          ? Object.freeze({ ...pkg, entries: updatedEntries })
+          ? Object.freeze({
+              ...pkg,
+              enabled: deriveProposedNodeEnabled(updatedEntries),
+              entries: updatedEntries,
+            })
           : pkg);
       }
       break;
@@ -741,6 +861,105 @@ function applyDirectAction(
     hardExclusions,
     resolution: uncheckedResolution(),
   }) as LocalPreviewProposalSnapshotV1;
+}
+
+function applyDirectSwitchAction(
+  state: LocalPreviewProposalStateV1,
+  action: LocalPreviewDirectSwitchActionV1,
+): LocalPreviewProposalSnapshotV1 {
+  if (
+    action.kind === 'set-node-enabled'
+    || action.kind === 'set-entry-enabled'
+  ) {
+    return applyDirectAction(state, action, {
+      allowUnsupportedSwitchMutation: true,
+    });
+  }
+
+  let components = state.components;
+  let packages = state.packages;
+  if (action.kind === 'reset-node-switch-defaults') {
+    const owner = action.target;
+    const collection = owner.kind === 'component' ? components : packages;
+    const current = collection.find(({ id }) => id === owner.id);
+    if (!current) fail('NODE_UNKNOWN');
+    requireEditableEntries(current.entries);
+    ({ components, packages } = replaceOwnerEntries(
+      { components, packages },
+      owner,
+      (entries) => entries.map((entry) => Object.freeze({
+        ...entry,
+        enabled: entry.defaultEnabled,
+      })),
+    ));
+  } else {
+    const owner = action.owner;
+    const collection = owner.kind === 'component' ? components : packages;
+    const current = collection.find(({ id }) => id === owner.id);
+    if (!current) fail('NODE_UNKNOWN');
+    const entry = current.entries.find(({ entryId }) => entryId === action.entryId);
+    if (!entry) fail('ENTRY_UNKNOWN');
+    if (!entry.editable || entry.defaultEnabled === null || entry.kind === 'unknown') {
+      fail('ENTRY_NOT_EDITABLE');
+    }
+    ({ components, packages } = replaceOwnerEntries(
+      { components, packages },
+      owner,
+      (entries) => entries.map((candidate) => (
+        candidate.entryId === action.entryId
+          ? Object.freeze({ ...candidate, enabled: candidate.defaultEnabled })
+          : candidate
+      )),
+    ));
+  }
+
+  return deepFreezeLocalPreviewValue({
+    actual: state.actual,
+    components,
+    packages,
+    hardPins: state.hardPins,
+    hardExclusions: state.hardExclusions,
+    resolution: Object.freeze({
+      status: 'incomplete' as const,
+      diagnosticCodes: Object.freeze([]),
+      incompleteReason: 'resolution-incomplete' as const,
+    }),
+  }) as LocalPreviewProposalSnapshotV1;
+}
+
+/**
+ * Commits one explicit switch mutation without invoking candidate search.
+ * Every result stays resolution-incomplete until the accepted solver adapter
+ * re-evaluates the whole proposal.
+ */
+export function applyLocalPreviewDirectSwitchActionV1(
+  state: LocalPreviewProposalStateV1,
+  input: Readonly<{
+    actionId: string;
+    action: LocalPreviewDirectSwitchActionV1;
+  }>,
+): LocalPreviewProposalStateV1 {
+  const actionId = actionIdSchema.safeParse(input.actionId);
+  const action = localPreviewDirectSwitchActionSchemaV1.safeParse(input.action);
+  if (!actionId.success || !action.success) fail('ACTION_INVALID');
+  if (state.usedActionIds.includes(actionId.data)) fail('ACTION_ID_REUSED');
+
+  const direct = applyDirectSwitchAction(state, action.data);
+  const frame: LocalPreviewProposalUndoFrameV1 = Object.freeze({
+    actionId: actionId.data,
+    before: snapshot(state),
+  });
+  return createState({
+    ...direct,
+    resolution: Object.freeze({
+      status: 'incomplete',
+      diagnosticCodes: Object.freeze([]),
+      incompleteReason: 'resolution-incomplete',
+    }),
+    sessionRevision: state.sessionRevision + 1,
+    usedActionIds: [...state.usedActionIds, actionId.data],
+    undoStack: [...state.undoStack, frame],
+  });
 }
 
 function resolutionRequest(

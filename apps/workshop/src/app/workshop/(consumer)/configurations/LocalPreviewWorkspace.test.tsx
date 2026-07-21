@@ -9,7 +9,10 @@ import {
 } from '@testing-library/react';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { VerifiedPinnedRegistryIndexV1 } from '@/modules/local-preview/domain';
+import {
+  deepFreezeLocalPreviewValue,
+  type VerifiedPinnedRegistryIndexV1,
+} from '@/modules/local-preview/domain';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 import {
   createEmptyLocalPreviewProjectionV1,
@@ -22,9 +25,14 @@ import { LocalPreviewWorkspaceView } from './LocalPreviewWorkspace';
 const selectedPackageId = 'dlc:daoyuan.winter';
 const selectedVersion = '2.0.0';
 
-const CARD_PROJECTION = createLocalPreviewProjectionV1({
-  registryIndex: {
-    wire: {
+const CARD_INDEX = deepFreezeLocalPreviewValue({
+  identity: {
+    bytes: new Uint8Array([0x7b]),
+    byteLength: 1,
+    sha256: '1'.repeat(64),
+    canonicalJson: '{}',
+  },
+  wire: deepFreezeLocalPreviewValue({
       cardManifests: [],
       packages: [{
         packageId: selectedPackageId,
@@ -40,8 +48,11 @@ const CARD_PROJECTION = createLocalPreviewProjectionV1({
           conflicts: {},
         }],
       }],
-    },
-  } as unknown as VerifiedPinnedRegistryIndexV1,
+  }),
+}) as unknown as VerifiedPinnedRegistryIndexV1;
+
+const CARD_PROJECTION = createLocalPreviewProjectionV1({
+  registryIndex: CARD_INDEX,
   actual: null,
   closure: null,
   packageIntents: new Map([[selectedPackageId, {
@@ -120,6 +131,8 @@ function createPreview(
     setPackageIntent: vi.fn(async () => true),
     undo: vi.fn(async () => true),
     hydrateReleaseDocuments: vi.fn(async () => true),
+    applyDirectSwitch: vi.fn(async () => true),
+    applyPackageContent: vi.fn(async () => true),
   };
   return {
     actions,
@@ -130,7 +143,24 @@ function createPreview(
           throw new Error('Consumer registry is not used by this view');
         }),
       },
+      releaseContent: {
+        open: vi.fn(async () => {
+          throw new Error('Release content is not used by this view');
+        }),
+        query: vi.fn(async () => {
+          throw new Error('Release content is not used by this view');
+        }),
+      },
+      localDetails: {
+        loadNode: vi.fn(async () => {
+          throw new Error('No preview node is selected by this fixture');
+        }),
+        loadEntryContent: vi.fn(async () => {
+          throw new Error('No preview entry is selected by this fixture');
+        }),
+      },
       error: null,
+      revision: 1,
       registrySnapshotSource: source,
       state,
     } satisfies WorkshopPreviewContextValue,

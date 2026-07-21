@@ -8,6 +8,8 @@ import {
   LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1,
   installedPackageReleaseRecognitionDiagnosticCodes,
   localCardManifestBindingDiagnosticCodes,
+  localPreviewDirectSwitchActionSchemaV1,
+  localPreviewPackageContentEntrySelectionSchemaV1,
 } from '@/modules/local-preview/domain';
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
@@ -23,7 +25,8 @@ import {
 import type { LocalPreviewNoVerdictReason } from '@/modules/local-preview/domain';
 
 export const WorkshopPreviewWorkerMessageSchemaVersionV1 = 1 as const;
-export const WorkshopPreviewWorkerMessageSchemaVersion = 2 as const;
+export const WorkshopPreviewWorkerMessageSchemaVersionV2 = 2 as const;
+export const WorkshopPreviewWorkerMessageSchemaVersion = 3 as const;
 
 export function createEmptyWorkshopPreviewWorkerProjectionV2(
   reason: LocalPreviewNoVerdictReason = 'pending-card-context',
@@ -155,6 +158,46 @@ export const workshopPreviewWorkerRequestDataSchemaV1 = z.discriminatedUnion(
 
 export const workshopPreviewWorkerRequestDataSchemaV2 =
   workshopPreviewWorkerRequestDataSchemaV1;
+
+const packageContentActionSchemaV1 = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('restore-entry-original'),
+    entryId: localPreviewPackageContentEntrySelectionSchemaV1.shape.entryId,
+  }),
+  z.object({ kind: z.literal('restore-package-original') }),
+]);
+
+/**
+ * V3 adds the actual-only verification and direct local-edit lane. These
+ * actions never invoke a resolver and therefore cannot produce a verdict.
+ */
+export const workshopPreviewWorkerRequestDataSchemaV3 = z.union([
+  workshopPreviewWorkerRequestDataSchemaV2,
+  z.discriminatedUnion('kind', [
+    z.object({
+      ...actionMetadataShape,
+      kind: z.literal('prepare-actual-release-documents'),
+    }),
+    z.object({
+      ...actionMetadataShape,
+      kind: z.literal('complete-actual-release-documents'),
+      requestId: releaseDocumentRequestIdSchema,
+      documents: releaseDocumentClosureBytesSchemaV1,
+    }),
+    z.object({
+      ...actionMetadataShape,
+      kind: z.literal('apply-direct-switch'),
+      action: localPreviewDirectSwitchActionSchemaV1,
+    }),
+    z.object({
+      ...actionMetadataShape,
+      kind: z.literal('apply-package-content'),
+      packageId: localPreviewPackageContentEntrySelectionSchemaV1.shape.packageId,
+      version: localPreviewPackageContentEntrySelectionSchemaV1.shape.version,
+      operation: packageContentActionSchemaV1,
+    }),
+  ]),
+]);
 
 const workerAnalysisReasonSchemaV1 = z.enum([
   'initializing',
@@ -334,6 +377,9 @@ export const workshopPreviewWorkerResponseDataSchemaV2 = z.discriminatedUnion(
   ],
 );
 
+export const workshopPreviewWorkerResponseDataSchemaV3 =
+  workshopPreviewWorkerResponseDataSchemaV2;
+
 const requestEnvelopeSchemaV1 = createEnvelopeSchema(
   WorkshopPreviewWorkerMessageSchemaVersionV1,
   workshopPreviewWorkerRequestDataSchemaV1,
@@ -345,13 +391,23 @@ const responseEnvelopeSchemaV1 = createEnvelopeSchema(
 );
 
 const requestEnvelopeSchemaV2 = createEnvelopeSchema(
-  WorkshopPreviewWorkerMessageSchemaVersion,
+  WorkshopPreviewWorkerMessageSchemaVersionV2,
   workshopPreviewWorkerRequestDataSchemaV2,
 );
 
 const responseEnvelopeSchemaV2 = createEnvelopeSchema(
-  WorkshopPreviewWorkerMessageSchemaVersion,
+  WorkshopPreviewWorkerMessageSchemaVersionV2,
   workshopPreviewWorkerResponseDataSchemaV2,
+);
+
+const requestEnvelopeSchemaV3 = createEnvelopeSchema(
+  WorkshopPreviewWorkerMessageSchemaVersion,
+  workshopPreviewWorkerRequestDataSchemaV3,
+);
+
+const responseEnvelopeSchemaV3 = createEnvelopeSchema(
+  WorkshopPreviewWorkerMessageSchemaVersion,
+  workshopPreviewWorkerResponseDataSchemaV3,
 );
 
 export type WorkshopPreviewWorkerRequestV1 = z.infer<
@@ -369,8 +425,14 @@ export type WorkshopPreviewWorkerErrorCodeV1 = z.infer<
 export type WorkshopPreviewWorkerRequestV2 = z.infer<
   typeof workshopPreviewWorkerRequestDataSchemaV2
 >;
+export type WorkshopPreviewWorkerRequestV3 = z.infer<
+  typeof workshopPreviewWorkerRequestDataSchemaV3
+>;
 export type WorkshopPreviewWorkerResponseV2 = z.infer<
   typeof workshopPreviewWorkerResponseDataSchemaV2
+>;
+export type WorkshopPreviewWorkerResponseV3 = z.infer<
+  typeof workshopPreviewWorkerResponseDataSchemaV3
 >;
 export type WorkshopPreviewWorkerViewStateV2 = z.infer<
   typeof workshopPreviewWorkerViewStateSchemaV2
@@ -379,8 +441,14 @@ export type WorkshopPreviewWorkerErrorCodeV2 = WorkshopPreviewWorkerErrorCodeV1;
 
 export function migrateWorkshopPreviewWorkerRequestV1ToCurrent(
   input: WorkshopPreviewWorkerRequestV1,
-): WorkshopPreviewWorkerRequestV2 {
-  return workshopPreviewWorkerRequestDataSchemaV2.parse(input);
+): WorkshopPreviewWorkerRequestV3 {
+  return workshopPreviewWorkerRequestDataSchemaV3.parse(input);
+}
+
+export function migrateWorkshopPreviewWorkerRequestV2ToCurrent(
+  input: WorkshopPreviewWorkerRequestV2,
+): WorkshopPreviewWorkerRequestV3 {
+  return workshopPreviewWorkerRequestDataSchemaV3.parse(input);
 }
 
 function migratedProjectionReason(
@@ -410,68 +478,88 @@ function migrateWorkshopPreviewWorkerViewStateV1ToCurrent(
 
 export function migrateWorkshopPreviewWorkerResponseV1ToCurrent(
   input: WorkshopPreviewWorkerResponseV1,
-): WorkshopPreviewWorkerResponseV2 {
+): WorkshopPreviewWorkerResponseV3 {
   if (input.kind === 'progress' || input.kind === 'state') {
-    return workshopPreviewWorkerResponseDataSchemaV2.parse({
+    return workshopPreviewWorkerResponseDataSchemaV3.parse({
       ...input,
       state: migrateWorkshopPreviewWorkerViewStateV1ToCurrent(input.state),
     });
   }
   if (input.kind === 'snapshot-expired') {
-    return workshopPreviewWorkerResponseDataSchemaV2.parse({
+    return workshopPreviewWorkerResponseDataSchemaV3.parse({
       ...input,
       sessionRevision: 0,
       actionId: 'legacy_snapshot_expired',
       state: migrateWorkshopPreviewWorkerViewStateV1ToCurrent(input.state),
     });
   }
-  return workshopPreviewWorkerResponseDataSchemaV2.parse(input);
+  return workshopPreviewWorkerResponseDataSchemaV3.parse(input);
+}
+
+export function migrateWorkshopPreviewWorkerResponseV2ToCurrent(
+  input: WorkshopPreviewWorkerResponseV2,
+): WorkshopPreviewWorkerResponseV3 {
+  return workshopPreviewWorkerResponseDataSchemaV3.parse(input);
 }
 
 const requestCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
-  dataSchema: workshopPreviewWorkerRequestDataSchemaV2,
+  dataSchema: workshopPreviewWorkerRequestDataSchemaV3,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
     requestEnvelopeSchemaV1,
     requestEnvelopeSchemaV2,
+    requestEnvelopeSchemaV3,
   ]),
-  migrate: (persisted) => persisted.schemaVersion === 1
-    ? migrateWorkshopPreviewWorkerRequestV1ToCurrent(persisted.data)
-    : persisted.data,
+  migrate: (persisted) => {
+    if (persisted.schemaVersion === 1) {
+      return migrateWorkshopPreviewWorkerRequestV1ToCurrent(persisted.data);
+    }
+    if (persisted.schemaVersion === 2) {
+      return migrateWorkshopPreviewWorkerRequestV2ToCurrent(persisted.data);
+    }
+    return persisted.data;
+  },
 });
 
 const responseCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
-  dataSchema: workshopPreviewWorkerResponseDataSchemaV2,
+  dataSchema: workshopPreviewWorkerResponseDataSchemaV3,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
     responseEnvelopeSchemaV1,
     responseEnvelopeSchemaV2,
+    responseEnvelopeSchemaV3,
   ]),
-  migrate: (persisted) => persisted.schemaVersion === 1
-    ? migrateWorkshopPreviewWorkerResponseV1ToCurrent(persisted.data)
-    : persisted.data,
+  migrate: (persisted) => {
+    if (persisted.schemaVersion === 1) {
+      return migrateWorkshopPreviewWorkerResponseV1ToCurrent(persisted.data);
+    }
+    if (persisted.schemaVersion === 2) {
+      return migrateWorkshopPreviewWorkerResponseV2ToCurrent(persisted.data);
+    }
+    return persisted.data;
+  },
 });
 
 export function encodeWorkshopPreviewWorkerRequest(
-  input: WorkshopPreviewWorkerRequestV2,
+  input: WorkshopPreviewWorkerRequestV3,
 ) {
   return requestCodec.encode(input);
 }
 
 export function decodeWorkshopPreviewWorkerRequest(
   input: unknown,
-): WorkshopPreviewWorkerRequestV2 {
+): WorkshopPreviewWorkerRequestV3 {
   return requestCodec.decode(input).data;
 }
 
 export function encodeWorkshopPreviewWorkerResponse(
-  input: WorkshopPreviewWorkerResponseV2,
+  input: WorkshopPreviewWorkerResponseV3,
 ) {
   return responseCodec.encode(input);
 }
 
 export function decodeWorkshopPreviewWorkerResponse(
   input: unknown,
-): WorkshopPreviewWorkerResponseV2 {
+): WorkshopPreviewWorkerResponseV3 {
   return responseCodec.decode(input).data;
 }

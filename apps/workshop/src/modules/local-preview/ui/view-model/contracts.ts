@@ -423,6 +423,7 @@ const diffEntryItemSchema = z.object({
   afterEnabled: optionalBooleanSchema,
   beforeDefaultEnabled: optionalBooleanSchema,
   afterDefaultEnabled: optionalBooleanSchema,
+  contentChangedFromInstalled: z.boolean().default(false),
   accessibleText: nonEmptyViewModelTextSchema,
 });
 const diffEntryGroupSchema = z.object({

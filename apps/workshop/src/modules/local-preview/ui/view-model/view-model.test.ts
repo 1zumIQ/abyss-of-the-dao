@@ -28,6 +28,18 @@ const CONTEXT_ID = 'dlc:daoyuan.context';
 const ENTRY_OLD = 'entry_01890d57-02d8-7cc1-98a1-123456789aba';
 const ENTRY_NEW = 'entry_01890d57-02d8-7cc1-98a1-123456789abb';
 
+function pinIndexFixture(wire: unknown): VerifiedPinnedRegistryIndexV1 {
+  return deepFreezeLocalPreviewValue({
+    identity: {
+      bytes: new Uint8Array([0x7b]),
+      byteLength: 1,
+      sha256: '1'.repeat(64),
+      canonicalJson: '{}',
+    },
+    wire,
+  }) as unknown as VerifiedPinnedRegistryIndexV1;
+}
+
 function entry(entryId: string, enabled: boolean) {
   return {
     entryId,
@@ -160,8 +172,7 @@ function release(
 }
 
 function verifiedIndex(): VerifiedPinnedRegistryIndexV1 {
-  return {
-    wire: {
+  return pinIndexFixture({
       cardManifests: [{
         coreVersion: '5.2.0',
         components: [{
@@ -196,8 +207,38 @@ function verifiedIndex(): VerifiedPinnedRegistryIndexV1 {
         availability: 'available',
         releases: [release('1.0.0', { [CORE_ID]: '^5.2.0' })],
       }],
-    },
-  } as unknown as VerifiedPinnedRegistryIndexV1;
+  });
+}
+
+function cyclicRangeIndex(): VerifiedPinnedRegistryIndexV1 {
+  const current = verifiedIndex();
+  return pinIndexFixture({
+      ...current.wire,
+      packages: current.wire.packages.map((pkg) => {
+        if (pkg.packageId === CHANGED_ID) {
+          return {
+            ...pkg,
+            releases: pkg.releases.map((candidate) => candidate.version === '2.0.0'
+              ? {
+                  ...candidate,
+                  dependencies: { [ADDED_ID]: '^2.0.0' },
+                  conflicts: {},
+                }
+              : candidate),
+          };
+        }
+        if (pkg.packageId === ADDED_ID) {
+          return {
+            ...pkg,
+            releases: pkg.releases.map((candidate) => ({
+              ...candidate,
+              dependencies: { [CHANGED_ID]: '^2.0.0' },
+            })),
+          };
+        }
+        return pkg;
+      }),
+  });
 }
 
 const verdict: LocalPreviewVerdictResultV1 = {
@@ -269,8 +310,7 @@ function contextState(
 }
 
 function contextIndex(): VerifiedPinnedRegistryIndexV1 {
-  return {
-    wire: {
+  return pinIndexFixture({
       cardManifests: [],
       packages: [{
         packageId: CONTEXT_ID,
@@ -280,8 +320,7 @@ function contextIndex(): VerifiedPinnedRegistryIndexV1 {
           displayName: '上下文测试包',
         }],
       }],
-    },
-  } as unknown as VerifiedPinnedRegistryIndexV1;
+  });
 }
 
 describe('local preview UI view models', () => {
@@ -406,6 +445,76 @@ describe('local preview UI view models', () => {
       state: 'checking',
       title: '正在检查',
       items: [expect.objectContaining({ code: 'DECLARED_CONFLICT' })],
+    });
+  });
+
+  it('binds historical missing, range, and cycle evidence to graph references', () => {
+    const proposal = state();
+    const missingVerdict: LocalPreviewVerdictResultV1 = {
+      status: 'no-verdict',
+      verdict: null,
+      reason: 'resolution-incomplete',
+      diagnosticCodes: ['DEPENDENCY_MISSING'],
+    };
+    const missingGraph = createLocalPreviewGraphViewModelV1({
+      state: proposal,
+      diff: createLocalPreviewDiffV1(proposal),
+      verdict: missingVerdict,
+      registryIndex: verifiedIndex(),
+    });
+    const missingRelation = missingGraph.unresolvedRelations.find(
+      ({ targetOwnerId }) => targetOwnerId === MISSING_ID,
+    );
+    const missingOverlay = createLocalPreviewDiagnosticOverlayViewModelV1({
+      graph: missingGraph,
+      verdict: missingVerdict,
+    });
+
+    expect(missingGraph.nodes.find(({ ownerId }) => ownerId === ADDED_ID))
+      .toMatchObject({
+        attention: 'blocked',
+        diagnosticCodes: expect.arrayContaining(['DEPENDENCY_MISSING']),
+      });
+    expect(missingOverlay.items.find(({ code }) => code === 'DEPENDENCY_MISSING'))
+      .toMatchObject({
+        nodeIds: [`package:${ADDED_ID}`],
+        unresolvedRelationIds: [missingRelation?.relationId],
+      });
+
+    const cyclicVerdict: LocalPreviewVerdictResultV1 = {
+      status: 'no-verdict',
+      verdict: null,
+      reason: 'resolution-incomplete',
+      diagnosticCodes: ['DEPENDENCY_CYCLE', 'DEPENDENCY_RANGE_UNSATISFIED'],
+    };
+    const cyclicGraph = createLocalPreviewGraphViewModelV1({
+      state: proposal,
+      diff: createLocalPreviewDiffV1(proposal),
+      verdict: cyclicVerdict,
+      registryIndex: cyclicRangeIndex(),
+    });
+    const cyclicOverlay = createLocalPreviewDiagnosticOverlayViewModelV1({
+      graph: cyclicGraph,
+      verdict: cyclicVerdict,
+    });
+    const cycleItem = cyclicOverlay.items.find(({ code }) => code === 'DEPENDENCY_CYCLE');
+    const rangeItem = cyclicOverlay.items.find(
+      ({ code }) => code === 'DEPENDENCY_RANGE_UNSATISFIED',
+    );
+
+    expect(cyclicGraph.edges.filter(({ statusLabels }) => (
+      statusLabels.includes('依赖形成循环')
+    ))).toHaveLength(2);
+    expect(cycleItem).toMatchObject({
+      nodeIds: [`package:${ADDED_ID}`, `package:${CHANGED_ID}`].sort(),
+      edgeIds: expect.arrayContaining([
+        `dependency:package:${ADDED_ID}->package:${CHANGED_ID}`,
+        `dependency:package:${CHANGED_ID}->package:${ADDED_ID}`,
+      ]),
+    });
+    expect(rangeItem).toMatchObject({
+      nodeIds: [`package:${ADDED_ID}`, `package:${CHANGED_ID}`].sort(),
+      edgeIds: [`dependency:package:${CHANGED_ID}->package:${ADDED_ID}`],
     });
   });
 

@@ -79,7 +79,7 @@ describe('Workshop preview Worker message protocol', () => {
 
   it('strips same-version additions and fails closed for future versions', () => {
     const decoded = decodeWorkshopPreviewWorkerRequest({
-      schemaVersion: 2,
+      schemaVersion: 3,
       ignoredEnvelopeMember: 'ignored',
       data: {
         kind: 'bootstrap-registry',
@@ -102,11 +102,11 @@ describe('Workshop preview Worker message protocol', () => {
     });
     expect('trustRoot' in decoded).toBe(false);
     expect(() => decodeWorkshopPreviewWorkerRequest({
-      schemaVersion: 3,
+      schemaVersion: 4,
       data: decoded,
     })).toThrow();
     expect(() => decodeWorkshopPreviewWorkerResponse({
-      schemaVersion: 3,
+      schemaVersion: 4,
       data: {
         kind: 'snapshot-expired',
         state: emptyState,
@@ -155,7 +155,91 @@ describe('Workshop preview Worker message protocol', () => {
     });
     if (response.kind !== 'state') throw new TypeError('Expected state response');
     expect(response.state.projection.graph.nodes).toEqual([]);
-    expect(encodeWorkshopPreviewWorkerResponse(response).schemaVersion).toBe(2);
+    expect(encodeWorkshopPreviewWorkerResponse(response).schemaVersion).toBe(3);
+  });
+
+  it('migrates V2 messages without widening their action contract', () => {
+    const request = decodeWorkshopPreviewWorkerRequest({
+      schemaVersion: 2,
+      data: {
+        kind: 'undo',
+        sessionRevision: 8,
+        actionId: 'legacy_v2',
+      },
+    });
+    const response = decodeWorkshopPreviewWorkerResponse({
+      schemaVersion: 2,
+      data: {
+        kind: 'state',
+        sessionRevision: 8,
+        actionId: 'legacy_v2',
+        state: emptyState,
+      },
+    });
+
+    expect(request).toEqual({
+      kind: 'undo',
+      sessionRevision: 8,
+      actionId: 'legacy_v2',
+    });
+    expect(response).toMatchObject({ kind: 'state', state: emptyState });
+    expect(encodeWorkshopPreviewWorkerRequest(request).schemaVersion).toBe(3);
+  });
+
+  it('round-trips actual verification and direct local-edit actions', () => {
+    const actions = [
+      {
+        kind: 'prepare-actual-release-documents',
+        sessionRevision: 9,
+        actionId: 'prepare_actual',
+      },
+      {
+        kind: 'complete-actual-release-documents',
+        sessionRevision: 9,
+        actionId: 'complete_actual',
+        requestId: 'actual_ticket',
+        documents: [{ bytes: new Uint8Array([1]) }],
+      },
+      {
+        kind: 'apply-direct-switch',
+        sessionRevision: 9,
+        actionId: 'switch_package',
+        action: {
+          kind: 'set-node-enabled',
+          target: {
+            kind: 'package',
+            id: 'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.clock',
+          },
+          enabled: false,
+          ignoredNestedMember: true,
+        },
+      },
+      {
+        kind: 'apply-package-content',
+        sessionRevision: 9,
+        actionId: 'restore_entry',
+        packageId: 'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.clock',
+        version: '1.2.3',
+        operation: {
+          kind: 'restore-entry-original',
+          entryId: 'entry_018f0000-0000-7000-8000-000000000001',
+          ignoredNestedMember: true,
+        },
+      },
+    ] as const;
+
+    const decoded = actions.map((data) => decodeWorkshopPreviewWorkerRequest({
+      schemaVersion: 3,
+      data,
+    }));
+
+    expect(decoded.map(({ kind }) => kind)).toEqual([
+      'prepare-actual-release-documents',
+      'complete-actual-release-documents',
+      'apply-direct-switch',
+      'apply-package-content',
+    ]);
+    expect(JSON.stringify(decoded)).not.toContain('ignoredNestedMember');
   });
 
   it('copies accepted byte views and enforces every cap before domain work', () => {
@@ -242,7 +326,7 @@ describe('Workshop preview Worker message protocol', () => {
 
   it('allowlists the React DTO and strips private-shaped additions recursively', () => {
     const decoded = decodeWorkshopPreviewWorkerResponse({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: {
         kind: 'state',
         sessionRevision: 3,

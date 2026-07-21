@@ -207,7 +207,14 @@ function checkingOverlay(): LocalPreviewDiagnosticOverlayViewModelV1 {
 
 describe('LocalPreviewGraph', () => {
   it('keeps the graph read-only while preserving keyboard focus and selection', () => {
-    render(<LocalPreviewGraph graph={graphFixture()} overlay={checkingOverlay()} />);
+    const onSelectedNodeIdChange = vi.fn();
+    render(
+      <LocalPreviewGraph
+        graph={graphFixture()}
+        onSelectedNodeIdChange={onSelectedNodeIdChange}
+        overlay={checkingOverlay()}
+      />,
+    );
 
     const props = mocks.latestProps;
     expect(props).not.toBeNull();
@@ -228,6 +235,7 @@ describe('LocalPreviewGraph', () => {
     graphNode.focus();
     expect(graphNode).toHaveFocus();
     fireEvent.keyDown(graphNode, { key: 'Enter' });
+    expect(onSelectedNodeIdChange).toHaveBeenCalledWith('component:daoyuan.core');
 
     const focusButton = screen.getByRole('button', { name: '聚焦选中项' });
     expect(focusButton).toBeEnabled();

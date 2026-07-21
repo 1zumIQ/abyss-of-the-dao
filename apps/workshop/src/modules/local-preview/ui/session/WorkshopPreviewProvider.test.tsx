@@ -1,10 +1,11 @@
 /** @vitest-environment jsdom */
 
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  WorkshopConsumerReleaseContentError,
   WorkshopPreviewSession,
   type WorkshopPreviewRegistrySnapshotSourceV1,
   type WorkshopPreviewWorkerLike,
@@ -110,12 +111,15 @@ function PreviewProbe({ location }: Readonly<{ location: string }>) {
 function ConsumerRegistryProbe({
   location,
   observedClients,
+  observedReleaseContentClients,
 }: Readonly<{
   location: string;
   observedClients: unknown[];
+  observedReleaseContentClients: unknown[];
 }>) {
   const preview = useWorkshopPreview();
   observedClients.push(preview.consumerRegistry);
+  observedReleaseContentClients.push(preview.releaseContent);
   return (
     <button
       type="button"
@@ -129,15 +133,36 @@ function ConsumerRegistryProbe({
   );
 }
 
+function ReleaseContentErrorProbe() {
+  const preview = useWorkshopPreview();
+  return (
+    <div>
+      <output data-testid="reason">{preview.state.analysis.reason}</output>
+      <button
+        type="button"
+        onClick={() => void preview.releaseContent.open(
+          'dlc:daoyuan.release_content_error',
+          '1.0.0',
+        ).catch(() => undefined)}
+      >
+        open content
+      </button>
+      {preview.error ? <p role="alert">{preview.error.message}</p> : null}
+    </div>
+  );
+}
+
 describe('Workshop preview React session boundary', () => {
-  it('keeps one stable readonly consumer query client across navigation', async () => {
+  it('keeps stable readonly consumer clients across navigation', async () => {
     const observedClients: unknown[] = [];
+    const observedReleaseContentClients: unknown[] = [];
     const queryConsumerRegistry = vi.fn(async () => ({
       kind: 'not-found' as const,
       resource: 'package' as const,
     }));
     const createSession: WorkshopPreviewSessionFactory = () => ({
       getSnapshot: () => READY_STATE,
+      getRevision: () => 1,
       getRegistrySnapshotSource: () => 'current',
       subscribe: () => () => undefined,
       connect: () => () => undefined,
@@ -146,13 +171,28 @@ describe('Workshop preview React session boundary', () => {
       setPackageIntent: async () => READY_STATE,
       undo: async () => READY_STATE,
       hydrateReleaseDocuments: async () => READY_STATE,
+      applyDirectSwitch: async () => READY_STATE,
+      applyPackageContent: async () => READY_STATE,
       queryConsumerRegistry,
+      openConsumerReleaseContent: async () => {
+        throw new Error('unused release content test seam');
+      },
+      queryConsumerReleaseContent: async () => {
+        throw new Error('unused release content test seam');
+      },
+      loadLocalPreviewNodeDetail: async () => {
+        throw new Error('unused local detail test seam');
+      },
+      loadLocalPreviewEntryContentDetail: async () => {
+        throw new Error('unused local entry detail test seam');
+      },
     });
     const view = render(
       <WorkshopPreviewSessionBoundary createSession={createSession}>
         <ConsumerRegistryProbe
           location="directory"
           observedClients={observedClients}
+          observedReleaseContentClients={observedReleaseContentClients}
         />
       </WorkshopPreviewSessionBoundary>,
     );
@@ -161,6 +201,7 @@ describe('Workshop preview React session boundary', () => {
         <ConsumerRegistryProbe
           location="package"
           observedClients={observedClients}
+          observedReleaseContentClients={observedReleaseContentClients}
         />
       </WorkshopPreviewSessionBoundary>,
     );
@@ -171,6 +212,54 @@ describe('Workshop preview React session boundary', () => {
       packageId: 'dlc:daoyuan.package',
     }));
     expect(new Set(observedClients).size).toBe(1);
+    expect(new Set(observedReleaseContentClients).size).toBe(1);
+  });
+
+  it('keeps consumer content failures outside preview action state', async () => {
+    const openConsumerReleaseContent = vi.fn(async () => {
+      throw new WorkshopConsumerReleaseContentError('CONTENT_NOT_LOADED');
+    });
+    const createSession: WorkshopPreviewSessionFactory = () => ({
+      getSnapshot: () => READY_STATE,
+      getRevision: () => 1,
+      getRegistrySnapshotSource: () => 'current',
+      subscribe: () => () => undefined,
+      connect: () => () => undefined,
+      start: async () => READY_STATE,
+      importCardFile: async () => READY_STATE,
+      setPackageIntent: async () => READY_STATE,
+      undo: async () => READY_STATE,
+      hydrateReleaseDocuments: async () => READY_STATE,
+      applyDirectSwitch: async () => READY_STATE,
+      applyPackageContent: async () => READY_STATE,
+      queryConsumerRegistry: async () => ({
+        kind: 'not-found',
+        resource: 'package',
+      }),
+      openConsumerReleaseContent,
+      queryConsumerReleaseContent: async () => {
+        throw new Error('unused release content test seam');
+      },
+      loadLocalPreviewNodeDetail: async () => {
+        throw new Error('unused local detail test seam');
+      },
+      loadLocalPreviewEntryContentDetail: async () => {
+        throw new Error('unused local entry detail test seam');
+      },
+    });
+    render(
+      <WorkshopPreviewSessionBoundary createSession={createSession}>
+        <ReleaseContentErrorProbe />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'open content' }));
+
+    await waitFor(() => expect(openConsumerReleaseContent).toHaveBeenCalled());
+    expect(screen.getByTestId('reason')).toHaveTextContent(
+      'pending-card-context',
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('survives StrictMode replay and child navigation, then ends on unmount', async () => {

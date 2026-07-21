@@ -48,6 +48,14 @@ export type WorkshopPreviewReleaseSelections = Parameters<
   WorkshopPreviewSession['hydrateReleaseDocuments']
 >[0];
 
+export type WorkshopPreviewDirectSwitchAction = Parameters<
+  WorkshopPreviewSession['applyDirectSwitch']
+>[0];
+
+export type WorkshopPreviewPackageContentAction = Parameters<
+  WorkshopPreviewSession['applyPackageContent']
+>[2];
+
 export type WorkshopPreviewActions = Readonly<{
   start(): Promise<boolean>;
   importCardFile(file: WorkshopPreviewCardFile): Promise<boolean>;
@@ -59,6 +67,12 @@ export type WorkshopPreviewActions = Readonly<{
   hydrateReleaseDocuments(
     selections: WorkshopPreviewReleaseSelections,
   ): Promise<boolean>;
+  applyDirectSwitch(action: WorkshopPreviewDirectSwitchAction): Promise<boolean>;
+  applyPackageContent(
+    packageId: string,
+    version: string,
+    operation: WorkshopPreviewPackageContentAction,
+  ): Promise<boolean>;
 }>;
 
 export type WorkshopConsumerRegistryClient = Readonly<{
@@ -67,16 +81,30 @@ export type WorkshopConsumerRegistryClient = Readonly<{
   ): Promise<WorkshopConsumerRegistryQueryResultV1>;
 }>;
 
+export type WorkshopConsumerReleaseContentClient = Readonly<{
+  open: WorkshopPreviewSession['openConsumerReleaseContent'];
+  query: WorkshopPreviewSession['queryConsumerReleaseContent'];
+}>;
+
+export type WorkshopLocalPreviewDetailsClient = Readonly<{
+  loadNode: WorkshopPreviewSession['loadLocalPreviewNodeDetail'];
+  loadEntryContent: WorkshopPreviewSession['loadLocalPreviewEntryContentDetail'];
+}>;
+
 export type WorkshopPreviewContextValue = Readonly<{
   state: WorkshopPreviewWorkerViewStateV2;
+  revision: number;
   registrySnapshotSource: WorkshopPreviewRegistrySnapshotSourceV1 | null;
   error: WorkshopPreviewUiError | null;
   actions: WorkshopPreviewActions;
   consumerRegistry: WorkshopConsumerRegistryClient;
+  releaseContent: WorkshopConsumerReleaseContentClient;
+  localDetails: WorkshopLocalPreviewDetailsClient;
 }>;
 
 type WorkshopPreviewSessionPort = Readonly<{
   getSnapshot(): WorkshopPreviewWorkerViewStateV2;
+  getRevision(): number;
   getRegistrySnapshotSource(): WorkshopPreviewRegistrySnapshotSourceV1 | null;
   subscribe(listener: () => void): () => void;
   connect(): () => void;
@@ -92,9 +120,22 @@ type WorkshopPreviewSessionPort = Readonly<{
   hydrateReleaseDocuments(
     selections: WorkshopPreviewReleaseSelections,
   ): Promise<WorkshopPreviewWorkerViewStateV2>;
+  applyDirectSwitch(
+    action: WorkshopPreviewDirectSwitchAction,
+  ): Promise<WorkshopPreviewWorkerViewStateV2>;
+  applyPackageContent(
+    packageId: string,
+    version: string,
+    operation: WorkshopPreviewPackageContentAction,
+  ): Promise<WorkshopPreviewWorkerViewStateV2>;
   queryConsumerRegistry(
     query: WorkshopConsumerRegistryQueryV1,
   ): Promise<WorkshopConsumerRegistryQueryResultV1>;
+  openConsumerReleaseContent: WorkshopConsumerReleaseContentClient['open'];
+  queryConsumerReleaseContent: WorkshopConsumerReleaseContentClient['query'];
+  loadLocalPreviewNodeDetail: WorkshopLocalPreviewDetailsClient['loadNode'];
+  loadLocalPreviewEntryContentDetail:
+    WorkshopLocalPreviewDetailsClient['loadEntryContent'];
 }>;
 
 export type WorkshopPreviewSessionFactory = () => WorkshopPreviewSessionPort;
@@ -124,11 +165,13 @@ Object.freeze(INITIAL_PREVIEW_STATE);
 
 type WorkshopPreviewReactSnapshot = Readonly<{
   state: WorkshopPreviewWorkerViewStateV2;
+  revision: number;
   registrySnapshotSource: WorkshopPreviewRegistrySnapshotSourceV1 | null;
 }>;
 
 const INITIAL_REACT_SNAPSHOT: WorkshopPreviewReactSnapshot = Object.freeze({
   state: INITIAL_PREVIEW_STATE,
+  revision: 0,
   registrySnapshotSource: null,
 });
 
@@ -190,6 +233,8 @@ class WorkshopPreviewReactStore {
   #snapshot = INITIAL_REACT_SNAPSHOT;
   readonly actions: WorkshopPreviewActions;
   readonly consumerRegistry: WorkshopConsumerRegistryClient;
+  readonly releaseContent: WorkshopConsumerReleaseContentClient;
+  readonly localDetails: WorkshopLocalPreviewDetailsClient;
 
   constructor(
     createSession: WorkshopPreviewSessionFactory,
@@ -209,21 +254,58 @@ class WorkshopPreviewReactStore {
       hydrateReleaseDocuments: (selections) => this.#runAction(
         (session) => session.hydrateReleaseDocuments(selections),
       ),
+      applyDirectSwitch: (action) => this.#runAction(
+        (session) => session.applyDirectSwitch(action),
+      ),
+      applyPackageContent: (packageId, version, operation) => this.#runAction(
+        (session) => session.applyPackageContent(
+          packageId,
+          version,
+          operation,
+        ),
+      ),
     });
     this.consumerRegistry = Object.freeze({
       query: (query) => this.getSession().queryConsumerRegistry(query),
+    });
+    this.releaseContent = Object.freeze({
+      open: (packageId, version, options) => (
+        this.getSession().openConsumerReleaseContent(packageId, version, options)
+      ),
+      query: (packageId, version, view, options) => (
+        this.getSession().queryConsumerReleaseContent(
+          packageId,
+          version,
+          view,
+          options,
+        )
+      ),
+    });
+    this.localDetails = Object.freeze({
+      loadNode: (input, options) => (
+        this.getSession().loadLocalPreviewNodeDetail(input, options)
+      ),
+      loadEntryContent: (input, options) => (
+        this.getSession().loadLocalPreviewEntryContentDetail(input, options)
+      ),
     });
   }
 
   readonly getSnapshot = (): WorkshopPreviewReactSnapshot => {
     if (!this.#session) return INITIAL_REACT_SNAPSHOT;
     const state = this.#session.getSnapshot();
+    const revision = this.#session.getRevision();
     const registrySnapshotSource = this.#session.getRegistrySnapshotSource();
     if (
       this.#snapshot.state !== state
+      || this.#snapshot.revision !== revision
       || this.#snapshot.registrySnapshotSource !== registrySnapshotSource
     ) {
-      this.#snapshot = Object.freeze({ state, registrySnapshotSource });
+      this.#snapshot = Object.freeze({
+        state,
+        revision,
+        registrySnapshotSource,
+      });
     }
     return this.#snapshot;
   };
@@ -307,6 +389,9 @@ export function WorkshopPreviewSessionBoundary({
     actions: store.actions,
     consumerRegistry: store.consumerRegistry,
     error,
+    releaseContent: store.releaseContent,
+    localDetails: store.localDetails,
+    revision: snapshot.revision,
     registrySnapshotSource: snapshot.registrySnapshotSource,
     state: snapshot.state,
   }), [error, snapshot, store]);

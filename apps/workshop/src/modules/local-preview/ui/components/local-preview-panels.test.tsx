@@ -141,6 +141,36 @@ describe('LocalPreviewUnifiedDiff', () => {
       .toBeInTheDocument();
   });
 
+  it('describes content restoration without pretending the switch changed', () => {
+    const base = changedDiff();
+    const group = base.groups[0]!;
+    const item = group.items[0]!;
+    const entryGroup = item.entryGroups[0]!;
+    const entry = entryGroup.items[0]!;
+    render(<LocalPreviewUnifiedDiff diff={{
+      ...base,
+      groups: [{
+        ...group,
+        items: [{
+          ...item,
+          beforeEnabled: true,
+          afterEnabled: true,
+          entryGroups: [{
+            ...entryGroup,
+            items: [{
+              ...entry,
+              beforeEnabled: true,
+              afterEnabled: true,
+              contentChangedFromInstalled: true,
+            }],
+          }],
+        }],
+      }],
+    }} />);
+
+    expect(screen.getByText('本地正文 → 原版正文')).toBeInTheDocument();
+  });
+
   it('renders a useful empty diff state', () => {
     render(<LocalPreviewUnifiedDiff diff={{
       groups: [],

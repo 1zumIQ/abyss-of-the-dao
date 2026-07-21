@@ -5,6 +5,10 @@ export {
   type WorkshopPreviewFilePickerProps,
 } from './WorkshopPreviewFilePicker';
 export {
+  WorkshopPreviewGraphExplorer,
+  type WorkshopPreviewGraphExplorerProps,
+} from './WorkshopPreviewGraphExplorer';
+export {
   WorkshopPreviewGraphSurface,
   type WorkshopPreviewGraphSurfaceProps,
 } from './WorkshopPreviewGraphSurface';

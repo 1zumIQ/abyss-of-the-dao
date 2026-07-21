@@ -290,6 +290,52 @@ function derivedConflictReferences(
   };
 }
 
+function derivedDependencyReferences(
+  graph: LocalPreviewGraphViewModelV1,
+  code:
+    | 'DEPENDENCY_MISSING'
+    | 'DEPENDENCY_RANGE_UNSATISFIED'
+    | 'DEPENDENCY_CYCLE',
+): ReturnType<typeof validReferences> {
+  const cycleNodeIds = new Set(graph.nodes
+    .filter(({ diagnosticCodes }) => diagnosticCodes.includes('DEPENDENCY_CYCLE'))
+    .map(({ nodeId }) => nodeId));
+  const nodeById = new Map(graph.nodes.map((node) => [node.nodeId, node] as const));
+  const edges = graph.edges.filter((edge) => {
+    if (edge.kind !== 'dependency') return false;
+    if (code === 'DEPENDENCY_CYCLE') {
+      return cycleNodeIds.has(edge.sourceNodeId)
+        && cycleNodeIds.has(edge.targetNodeId)
+        && edge.declarations.proposed.length > 0;
+    }
+    if (edge.satisfaction.proposed !== 'unsatisfied') return false;
+    const targetActivity = nodeById.get(edge.targetNodeId)?.activity.proposed;
+    return code === 'DEPENDENCY_MISSING'
+      ? targetActivity !== 'active'
+      : targetActivity === 'active';
+  });
+  const unresolved = code === 'DEPENDENCY_MISSING'
+    ? graph.unresolvedRelations.filter((relation) => (
+        relation.kind === 'dependency'
+        && relation.attention === 'blocked'
+        && relation.ranges.proposed !== null
+      ))
+    : [];
+  return {
+    nodeIds: uniqueSortedViewModelText([
+      ...graph.nodes
+        .filter(({ diagnosticCodes }) => diagnosticCodes.includes(code))
+        .map(({ nodeId }) => nodeId),
+      ...edges.flatMap(({ sourceNodeId, targetNodeId }) => [sourceNodeId, targetNodeId]),
+      ...unresolved.map(({ declaredByNodeId }) => declaredByNodeId),
+    ]),
+    edgeIds: uniqueSortedViewModelText(edges.map(({ edgeId }) => edgeId)),
+    unresolvedRelationIds: uniqueSortedViewModelText(
+      unresolved.map(({ relationId }) => relationId),
+    ),
+  };
+}
+
 function referencesForCode(
   graph: LocalPreviewGraphViewModelV1,
   code: LocalPreviewVerdictDiagnosticCode,
@@ -302,6 +348,13 @@ function referencesForCode(
     .map(({ nodeId }) => nodeId);
   if (code === 'DEPENDENCY_CONFLICT' || code === 'DECLARED_CONFLICT') {
     return derivedConflictReferences(graph);
+  }
+  if (
+    code === 'DEPENDENCY_MISSING'
+    || code === 'DEPENDENCY_RANGE_UNSATISFIED'
+    || code === 'DEPENDENCY_CYCLE'
+  ) {
+    return derivedDependencyReferences(graph, code);
   }
   if (code === 'UNAVAILABLE_PACKAGE_RELEASE') {
     nodeIds.push(...graph.nodes.filter(({ availability }) => (
