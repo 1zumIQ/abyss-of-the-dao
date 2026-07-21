@@ -9,6 +9,7 @@ import {
   createEmbedFocusRequestMessage,
   encodeDaoyuanEmbedMessage,
 } from '@daoyuan/catalog/embed/protocol';
+import { decodeExternalAuthHostCapability } from '@daoyuan/auth/contracts';
 
 type LegacyTermIndexV2 = TermIndex & { schemaVersion: 2 };
 
@@ -233,6 +234,7 @@ describe('DaoYuanTermWidget browser API', () => {
   afterEach(() => {
     window.DaoYuanTermWidget?.uninstall();
     document.body.replaceChildren();
+    Reflect.deleteProperty(window, '__TAURITAVERN__');
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -1503,6 +1505,34 @@ describe('DaoYuanTermWidget browser API', () => {
       );
       expect(document.querySelector('dao-modal-frame')).toBeNull();
       expectDaoTermControlFocused(term);
+    } finally {
+      restore();
+    }
+  });
+
+  it('announces external Auth after a term embed is ready in TauriTavern', async () => {
+    Object.defineProperty(window, '__TAURITAVERN__', {
+      configurable: true,
+      value: { abiVersion: 1, invoke: { safeInvoke: vi.fn() } },
+    });
+    const { iframeWindow, restore } = stubContentWindowForCreatedFrames();
+    try {
+      await installAndOpenModal();
+
+      window.dispatchEvent(new MessageEvent('message', {
+        data: { source: 'daoyuan-embed', version: 1, type: 'ready' },
+        origin: 'https://daoyuan.mayuworld.com',
+        source: iframeWindow,
+      }));
+
+      const capabilities = vi.mocked(iframeWindow.postMessage).mock.calls.flatMap(
+        ([value, targetOrigin]) => {
+          const decoded = decodeExternalAuthHostCapability(value);
+          return decoded ? [{ decoded, targetOrigin }] : [];
+        },
+      );
+      expect(capabilities).toHaveLength(1);
+      expect(capabilities[0]?.targetOrigin).toBe('https://daoyuan.mayuworld.com');
     } finally {
       restore();
     }

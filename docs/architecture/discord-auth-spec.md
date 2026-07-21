@@ -1,6 +1,6 @@
 # Discord 账户认证规格
 
-状态：2026-07-14 当前实现契约。本文是 DaoYuan 网站 Discord OAuth2、浏览器会话、嵌入式认证与账户隐私的权威来源。人物点赞额度的计数语义见 [`docs/architecture/applause-counter-spec.md`](./applause-counter-spec.md)。
+状态：2026-07-21 当前源码实现契约。Tauri external relay 尚未部署或发布 Scripts 资产。本文是 DaoYuan 网站 Discord OAuth2、浏览器会话、嵌入式认证与账户隐私的权威来源。人物点赞额度的计数语义见 [`docs/architecture/applause-counter-spec.md`](./applause-counter-spec.md)。
 
 ## 1. 目标与边界
 
@@ -82,9 +82,13 @@ Discord 官方 OAuth2 文档：<https://docs.discord.com/developers/topics/oauth
 
 - OAuth 始终从第二次明确点击打开独立授权窗口或外部浏览器，不尝试导航 SillyTavern 顶层页面。
 - 弹窗被拦截或外部窗口无法建立时，保留一个可再次点击的登录链接；不得把宿主页面导航离开。`window.open()` 返回空引用不单独视为失败，因为部分宿主仍会创建窗口但不返回可用引用。
-- callback 优先通过同源 `postMessage` 回传，并延迟关闭窗口以给 Safari 留出派发消息的时间；如果 OAuth 跨源跳转让 `window.opener` 丢失，则尝试同源 `BroadcastChannel`。两条窗口通道都不可用时，embed callback 仍在短延迟后关闭独立窗口，iframe 检测到窗口结束后依靠已获授权的 Storage Access 读取主会话，并对现有 `/api/auth/session` 做有界指数退避检查；服务端不新增 OAuth 结果存储。
+- 普通 HTTP(S) 宿主的 callback 优先通过同源 `postMessage` 回传，并延迟关闭窗口以给 Safari 留出派发消息的时间；如果 OAuth 跨源跳转让 `window.opener` 丢失，则尝试同源 `BroadcastChannel`。两条窗口通道都不可用时，embed callback 仍在短延迟后关闭独立窗口，iframe 检测到窗口结束后依靠已获授权的 Storage Access 读取主会话，并对现有 `/api/auth/session` 做有界指数退避检查。
 - `postMessage` 必须同时校验 `event.origin === location.origin` 和预期 `event.source`，发送时使用精确 DaoYuan origin，禁止 `*`。
 - `file:`、opaque/null origin 或不支持同源 BroadcastChannel 的环境只能使用外部登录与后续 Storage Access 重试，属于 best-effort；不得放宽消息来源校验。
+
+官方 Scripts runtime 只有在顶层窗口提供稳定的 TauriTavern host ABI 时，才向已验证的 DaoYuan iframe 宣告 external capability。此时 iframe 内第二次明确的登录点击使用独立接力：同源创建最长 5 分钟的 attempt，把不含 secret 的服务端 `startUrl` 交给父 runtime，并由顶层执行无 features 的 `window.open(startUrl, '_blank')`。该路径不调用 iframe `window.open()`、Storage Access，也不导航宿主页面；创建或消息失败时保留内联重试，不静默退回 Tauri WebView popup。
+
+external callback 把成功、取消或失败写入一次性 attempt，并只显示返回 TauriTavern 的静态说明，不依赖 opener、BroadcastChannel、Web Storage 或 `window.close()`。原 iframe 用内存中的 `pollSecret` 有界轮询；成功结果只读一次，并在原顶层分区写入现有 HttpOnly `Partitioned` embed Cookie。宿主消息只携带公开 start URL；仅当 WebKit 把父 origin 序列化为 `null` 时，iframe 可以用 `targetOrigin='*'` 回复，父侧仍严格验证 frame window、DaoYuan frame origin、bridge ID 与 URL policy。
 
 ## 4. 会话模型
 
@@ -154,7 +158,7 @@ type AuthSessionResponse =
 
 ## 5. Storage Access API 与 CHIPS
 
-applause embed 按以下顺序复用登录：
+普通 applause embed 按以下顺序复用登录：
 
 1. 如果已有 partitioned embed Cookie，直接确认会话。
 2. 如果浏览器报告当前页面已有 Storage Access，通过同源服务端操作验证主会话，并把同一个加密 token 同步到当前顶层站点的 partitioned embed Cookie；读取时主会话仍优先。
@@ -163,6 +167,8 @@ applause embed 按以下顺序复用登录：
 5. WebKit 的 Storage Access 是 per-page 状态，顶层页面刷新后活动访问权会重置，即使授权决定仍被浏览器记住。partitioned fallback 必须在授权生效期间完成同步，以便刷新后的第三方页面仍可被动恢复同一会话。
 6. 没有主会话或 Storage Access 被拒绝时，显示轻量登录 Dialog，不重放点赞。
 7. 明确点击嵌入登录后，OAuth callback 生成短期、一次性 opaque grant。已有 Storage Access 时 iframe 验证 callback 写入的主会话并同步 fallback；未获得 Storage Access 时才通过同源接口原子兑换 grant，在当前顶层分区设置 embed Cookie。grant 不得包含在 URL、日志或跨 origin 消息之外的长期存储中。
+
+收到已验证 Tauri external capability 时，第 7 步改用 external attempt，不申请 Storage Access，也不生成或传递 popup grant。两条路径最终都只写同一个 embed Cookie，并且登录成功都不重放已丢弃的点赞。
 
 官方 widget 创建 iframe 时必须包含：
 
@@ -190,6 +196,8 @@ Storage Access API 需要用户激活且受浏览器策略约束；CHIPS 是隔�
 | `GET /api/auth/discord/start` | 可选 | 创建 OAuth 状态并跳转 Discord |
 | `GET /api/auth/discord/callback` | OAuth state | 交换 code、签发会话、返回来源界面 |
 | `GET /api/auth/discord/avatar` | 必须 | 代理当前会话头像 |
+| `POST /api/auth/embed/external/attempt` | 同源浏览器 | 创建最长 5 分钟的 external attempt，返回公开 ID、内存 poll secret 与服务端 start URL |
+| `POST /api/auth/embed/external/attempt/result` | attempt secret | 查询并原子消费结果；成功时在当前顶层分区写入 embed Cookie |
 | `POST /api/auth/embed/bootstrap` | 一次性 grant | 原子兑换 grant，并在当前顶层分区写入 embed Cookie |
 | `PUT /api/auth/embed/fallback` | 有效主会话 | 验证主会话并把同一 token 同步到当前顶层分区的 embed Cookie；无有效主会话时清除陈旧 fallback |
 | `DELETE /api/auth/embed/fallback` | 可选 | 显式清退当前顶层分区的 embed Cookie |
@@ -197,7 +205,9 @@ Storage Access API 需要用户激活且受浏览器策略约束；CHIPS 是隔�
 
 所有认证响应使用 `Cache-Control: private, no-store` 和 `Vercel-CDN-Cache-Control: no-store`。会话变更用的 POST/PUT/DELETE 路由必须执行同源浏览器来源校验；embed grant 兑换、fallback 同步与清退只接受 DaoYuan iframe 发出的同源请求。认证路由不得启用宽泛 CORS。
 
-## 7. 嵌入 grant
+## 7. Embed 短期接力
+
+### 7.1 Popup grant
 
 - grant 使用至少 128 bit 随机值，Redis key 按部署环境隔离，TTL 最多 5 分钟。
 - Redis value 只保存已经加密的会话 token，不保存明文 Discord ID、guild 或 OAuth token。
@@ -205,9 +215,17 @@ Storage Access API 需要用户激活且受浏览器策略约束；CHIPS 是隔�
 - grant 缺失、过期、重复兑换或存储故障都 fail closed，不自动重试。
 - grant 优先通过同源 popup `postMessage` 或同源 `BroadcastChannel` 交付 iframe；通道不可用但已有 Storage Access 时，iframe 在 popup 关闭后验证主会话并同步 embed fallback，未交付的 grant 自然过期。不写 `localStorage`，不通过 URL query 返回 grant。
 
+### 7.2 Tauri external attempt
+
+- `attemptId` 与 `pollSecret` 分别由服务端生成至少 192 bit 和 256 bit 随机值；Redis 只保存 secret 的 SHA-256 digest，TTL 从创建起固定为 5 分钟。
+- 状态只能按 `created -> started -> completed -> delete` 转换。OAuth start 原子认领，callback 只完成 started attempt 且第一份结果获胜，所有转换保留原 TTL。
+- 成功结果只保存现有加密 session JWE，不保存 Discord ID、profile、guild 或 OAuth token；result route 验证 secret、原子 `GETDEL`、验证 JWE 后才写 embed Cookie，响应体不返回 token 或资料。
+- `pollSecret` 只存在于创建响应、原 iframe 内存和 result POST body，不进入 URL、postMessage、BroadcastChannel、Web Storage、Analytics 或日志。错误 secret、过期、重复消费、未来 schema 与 Redis 故障全部 fail closed。
+- HTTP 与 Auth bridge 都使用严格的 schema v1 envelope。`@daoyuan/auth/contracts` 只提供 browser-safe codec 和单方法宿主导航端口；OAuth、Redis 与 Cookie 签发仍由 Wiki 独占。
+
 ## 8. 跨标签页同步
 
-- 使用版本化、同源 `BroadcastChannel` 发送“认证状态已变化”和非识别性额度快照；额度消息可以包含账户总剩余量，以及已触达角色的 `characterId`、剩余量和 reset，但不包含点击事件或完整角色清单。跨标签页不轮询。仅 embed OAuth 的无 opener 兜底允许在 Storage Access 已授权且独立窗口结束后，对 `/api/auth/session` 做有界指数退避检查，并在结果通道先行完成时立即停止。
+- 使用版本化、同源 `BroadcastChannel` 发送“认证状态已变化”和非识别性额度快照；额度消息可以包含账户总剩余量，以及已触达角色的 `characterId`、剩余量和 reset，但不包含点击事件或完整角色清单。跨标签页不轮询。普通 embed OAuth 的无 opener 兜底可在 Storage Access 已授权且独立窗口结束后，对 `/api/auth/session` 做有界指数退避；Tauri external attempt 只在当前 iframe 的用户发起流程内轮询专用 result route，并以服务端过期时间为绝对截止。
 - 登录或退出消息不得包含 profile、Discord ID 或 session token。接收标签页重新请求 `/api/auth/session`。
 - 切换账户时，客户端以新的随机 `sessionKey` 绑定额度缓存；不匹配的 `sessionStorage` 快照与 pending 写入立即丢弃。
 - 通道不可用时静默退化为各标签页独立懒检查。
@@ -249,6 +267,7 @@ KV_REST_API_TOKEN=<Redis REST token>
 - 30 天固定到期、不滚动续期、退出与账户切换。
 - 主站桌面 popup、popup blocked fallback、移动端 current-tab、设置失败关闭与 toast、轻量登录 Dialog 恢复和错误内联。
 - embed 已有 partitioned Cookie、已有 Storage Access、用户手势授权、拒绝、无主会话、popup 无 opener、`window.open()` 空引用、grant 单次兑换和旧 WebView 退化。
+- 官方 Tauri host capability 的精确 source/origin/bridge/URL 校验、applause 与 term-widget 共用 adapter、external attempt 单次认领/完成/消费，以及 external 失败不退回 WebView popup。
 - Safari 第三方页面无 embed 会话但主站已登录时，可以在 Storage Access 授权后同步并使用主会话完成 applause；顶层页面刷新、活动 Storage Access 重置后，仍能通过同一顶层分区的 fallback 恢复会话。
 - popup 消息的精确 origin/source 校验，拒绝 `*`、null origin 与错误 source。
 - 未登录 POST/quota 为 `401`，公开榜单保持匿名可读。
@@ -261,4 +280,5 @@ KV_REST_API_TOKEN=<Redis REST token>
 
 - 旧 Vercel Deployment URL 如果仍运行匿名写入代码且仍持有 Redis 凭证，可以绕过新账户认证和额度；本版本不新增 deployment protection、Redis 写入栅栏或旧部署清理。
 - Storage Access、第三方 Cookie、弹窗与外部浏览器行为由宿主和浏览器策略控制。官方 widget 在现代浏览器尽可能兼容，旧 WebView 只 best-effort。
+- Tauri external relay 当前只在源码中实现；仍需部署 Wiki、显式发布两个 Scripts 资产，并在安装版 macOS TauriTavern 与真实 iOS 设备验证系统浏览器 opener 和目标 WKWebView 的 CHIPS 分区行为。
 - 当前不即时感知 Discord 授权撤销、封禁、退出其他设备或 guild 成员关系变化；固定会话可持续到 30 天到期或用户在本浏览器退出。

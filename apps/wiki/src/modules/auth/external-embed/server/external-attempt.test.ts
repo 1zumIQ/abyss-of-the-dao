@@ -1,0 +1,159 @@
+import { describe, expect, it, vi } from 'vitest';
+import type {
+  ExternalEmbedAttemptCompletion,
+  ExternalEmbedAttemptRepository,
+  ExternalEmbedAttemptState,
+} from './external-attempt-repository';
+import {
+  EXTERNAL_EMBED_AUTH_ATTEMPT_TTL_SECONDS,
+  claimExternalEmbedAuthAttempt,
+  completeExternalEmbedAuthAttempt,
+  createExternalEmbedAuthAttempt,
+  digestExternalAuthPollSecret,
+  pollExternalEmbedAuthAttempt,
+} from './external-attempt';
+
+class MemoryRepository implements ExternalEmbedAttemptRepository {
+  readonly attempts = new Map<string, ExternalEmbedAttemptState>();
+  readonly consumed: string[] = [];
+
+  async create(attemptId: string, secretDigest: string): Promise<boolean> {
+    if (this.attempts.has(attemptId)) return false;
+    this.attempts.set(attemptId, { status: 'created', secretDigest });
+    return true;
+  }
+
+  async claim(attemptId: string): Promise<boolean> {
+    const current = this.attempts.get(attemptId);
+    if (current?.status !== 'created') return false;
+    this.attempts.set(attemptId, { status: 'started', secretDigest: current.secretDigest });
+    return true;
+  }
+
+  async complete(attemptId: string, result: ExternalEmbedAttemptCompletion): Promise<boolean> {
+    const current = this.attempts.get(attemptId);
+    if (current?.status !== 'started') return false;
+    this.attempts.set(attemptId, {
+      status: 'completed',
+      secretDigest: current.secretDigest,
+      result,
+    });
+    return true;
+  }
+
+  async read(attemptId: string): Promise<ExternalEmbedAttemptState | null> {
+    return this.attempts.get(attemptId) ?? null;
+  }
+
+  async consume(attemptId: string): Promise<ExternalEmbedAttemptState | null> {
+    const current = this.attempts.get(attemptId) ?? null;
+    if (current) {
+      this.attempts.delete(attemptId);
+      this.consumed.push(attemptId);
+    }
+    return current;
+  }
+}
+
+const NOW = new Date('2026-07-21T08:00:00.000Z');
+
+describe('external embed Auth attempt', () => {
+  it('creates independent 192-bit and 256-bit values and a public start URL', async () => {
+    const repository = new MemoryRepository();
+    let fill = 0;
+    const created = await createExternalEmbedAuthAttempt(
+      '/embed/v52/characters/example?tab=profile#detail',
+      'https://daoyuan.example',
+      repository,
+      NOW,
+      (size) => Buffer.alloc(size, fill += 1),
+    );
+
+    expect(created.attemptId).toHaveLength(32);
+    expect(created.pollSecret).toHaveLength(43);
+    expect(created.expiresAt).toBe(new Date(
+      NOW.getTime() + EXTERNAL_EMBED_AUTH_ATTEMPT_TTL_SECONDS * 1_000,
+    ).toISOString());
+    const startUrl = new URL(created.startUrl);
+    expect(startUrl.origin).toBe('https://daoyuan.example');
+    expect(startUrl.pathname).toBe('/api/auth/discord/start');
+    expect(startUrl.searchParams.get('mode')).toBe('external');
+    expect(startUrl.searchParams.get('surface')).toBe('embed');
+    expect(startUrl.searchParams.get('attemptId')).toBe(created.attemptId);
+    expect(created.startUrl).not.toContain(created.pollSecret);
+    expect(repository.attempts.get(created.attemptId)).toEqual({
+      status: 'created',
+      secretDigest: digestExternalAuthPollSecret(created.pollSecret),
+    });
+  });
+
+  it('retries collisions without weakening entropy or replacing state', async () => {
+    const repository = new MemoryRepository();
+    const create = vi.spyOn(repository, 'create')
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+    let byte = 0;
+
+    const created = await createExternalEmbedAuthAttempt(
+      '/embed/applause',
+      'https://daoyuan.example',
+      repository,
+      NOW,
+      (size) => Buffer.alloc(size, byte += 1),
+    );
+
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(created.attemptId).toHaveLength(32);
+    expect(created.pollSecret).toHaveLength(43);
+  });
+
+  it('claims and completes only once, then consumes a matching result once', async () => {
+    const repository = new MemoryRepository();
+    const created = await createExternalEmbedAuthAttempt(
+      '/embed/applause',
+      'https://daoyuan.example',
+      repository,
+      NOW,
+      (size) => Buffer.alloc(size, size),
+    );
+
+    await expect(pollExternalEmbedAuthAttempt(
+      created.attemptId,
+      created.pollSecret,
+      repository,
+    )).resolves.toEqual({ kind: 'pending' });
+    await expect(claimExternalEmbedAuthAttempt(created.attemptId, repository)).resolves.toBe(true);
+    await expect(claimExternalEmbedAuthAttempt(created.attemptId, repository)).resolves.toBe(false);
+    await expect(completeExternalEmbedAuthAttempt(
+      created.attemptId,
+      { ok: true, sessionToken: 'encrypted-session' },
+      repository,
+    )).resolves.toBe(true);
+    await expect(completeExternalEmbedAuthAttempt(
+      created.attemptId,
+      { ok: false, error: 'failed' },
+      repository,
+    )).resolves.toBe(false);
+
+    await expect(pollExternalEmbedAuthAttempt(
+      created.attemptId,
+      'x'.repeat(43),
+      repository,
+    )).resolves.toEqual({ kind: 'invalid' });
+    expect(repository.consumed).toEqual([]);
+    await expect(pollExternalEmbedAuthAttempt(
+      created.attemptId,
+      created.pollSecret,
+      repository,
+    )).resolves.toEqual({
+      kind: 'completed',
+      result: { ok: true, sessionToken: 'encrypted-session' },
+    });
+    await expect(pollExternalEmbedAuthAttempt(
+      created.attemptId,
+      created.pollSecret,
+      repository,
+    )).resolves.toEqual({ kind: 'invalid' });
+    expect(repository.consumed).toEqual([created.attemptId]);
+  });
+});

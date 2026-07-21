@@ -72,4 +72,25 @@ describe('OAuth callback recovery response', () => {
     expect(html).toContain('const closeForSessionFallback = false');
     expect(html).toContain('if (delivered || closeForSessionFallback)');
   });
+
+  it('renders an external completion page without opener or browser storage transport', async () => {
+    const response = createOAuthCallbackResponse(CONFIG, {
+      state: 'a'.repeat(32),
+      verifier: 'v'.repeat(48),
+      surface: 'embed',
+      mode: 'external',
+      returnTo: '/embed/v52/characters/example',
+      attemptId: 'b'.repeat(32),
+    }, { ok: true });
+    const html = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(html).toContain('Discord 已连接，请返回 TauriTavern；当前页面可以关闭。');
+    expect(html).not.toContain('<script>');
+    expect(html).not.toContain('window.opener');
+    expect(html).not.toContain('BroadcastChannel');
+    expect(html).not.toContain('sessionStorage');
+    expect(html).not.toContain('b'.repeat(32));
+    expect(response.headers.get('content-security-policy')).not.toContain('script-src');
+  });
 });

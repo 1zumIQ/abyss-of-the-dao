@@ -14,6 +14,10 @@ import {
   createEmbedGrant,
   createRuntimeEmbedGrantRepository,
 } from '@/modules/auth/embed-session/server';
+import {
+  completeExternalEmbedAuthAttempt,
+  createRuntimeExternalEmbedAttemptRepository,
+} from '@/modules/auth/external-embed/server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -37,13 +41,28 @@ export async function GET(request: NextRequest) {
   const { cookieName, query, state } = context;
 
   if (query.kind !== 'success') {
+    const callbackResult = {
+      ok: false as const,
+      error: query.kind === 'error' && query.error === 'access_denied'
+        ? 'cancelled' as const
+        : 'failed' as const,
+    };
+    if (state.mode === 'external') {
+      try {
+        const completed = await completeExternalEmbedAuthAttempt(
+          state.attemptId,
+          callbackResult,
+          createRuntimeExternalEmbedAttemptRepository(config.environment),
+        );
+        if (!completed) callbackResult.error = 'failed';
+      } catch {
+        callbackResult.error = 'failed';
+      }
+    }
     const response = toNextResponse(createOAuthCallbackResponse(
       config,
       state,
-      {
-        ok: false,
-        error: query.kind === 'error' && query.error === 'access_denied' ? 'cancelled' : 'failed',
-      },
+      callbackResult,
     ));
     clearOAuthStateCookie(response, cookieName, config);
     return response;
@@ -52,6 +71,26 @@ export async function GET(request: NextRequest) {
   try {
     const identity = await exchangeDiscordCode(config, { code: query.code, verifier: state.verifier });
     const created = await createDiscordSessionToken(identity, config);
+    if (state.mode === 'external') {
+      let completed = false;
+      try {
+        completed = await completeExternalEmbedAuthAttempt(
+          state.attemptId,
+          { ok: true, sessionToken: created.token },
+          createRuntimeExternalEmbedAttemptRepository(config.environment),
+        );
+      } catch {
+        completed = false;
+      }
+      const response = toNextResponse(createOAuthCallbackResponse(
+        config,
+        state,
+        completed ? { ok: true } : { ok: false, error: 'failed' },
+      ));
+      setPrimarySessionCookie(response, created.token, config);
+      clearOAuthStateCookie(response, cookieName, config);
+      return response;
+    }
     const grant = state.surface === 'embed'
       ? await createEmbedGrant(
         created.token,
@@ -63,6 +102,17 @@ export async function GET(request: NextRequest) {
     clearOAuthStateCookie(response, cookieName, config);
     return response;
   } catch {
+    if (state.mode === 'external') {
+      try {
+        await completeExternalEmbedAuthAttempt(
+          state.attemptId,
+          { ok: false, error: 'failed' },
+          createRuntimeExternalEmbedAttemptRepository(config.environment),
+        );
+      } catch {
+        // The callback page remains fail-closed when the short-lived relay is unavailable.
+      }
+    }
     const response = toNextResponse(createOAuthCallbackResponse(
       config,
       state,

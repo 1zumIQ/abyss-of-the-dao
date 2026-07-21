@@ -1,0 +1,147 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  EXTERNAL_AUTH_FRAME_SOURCE,
+  decodeExternalAuthHostCapability,
+  encodeExternalAuthOpenRequest,
+} from '@daoyuan/auth/contracts';
+import {
+  createExternalAuthHostBridge,
+  isAllowedExternalAuthStartUrl,
+  isTauriTavernHost,
+} from './external-auth-host';
+
+const APP_ORIGIN = 'https://daoyuan.example';
+const ATTEMPT_ID = 'a'.repeat(32);
+
+function startUrl(overrides?: Record<string, string>): string {
+  const url = new URL('/api/auth/discord/start', APP_ORIGIN);
+  const params = {
+    surface: 'embed',
+    mode: 'external',
+    returnTo: '/embed/v52/characters/example',
+    attemptId: ATTEMPT_ID,
+    ...overrides,
+  };
+  for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
+  return url.toString();
+}
+
+function installTauriHost(): void {
+  Object.defineProperty(window, '__TAURITAVERN__', {
+    configurable: true,
+    value: { abiVersion: 1, invoke: { safeInvoke: vi.fn() } },
+  });
+}
+
+function dispatchFrameMessage(frameWindow: Window, data: unknown, origin = APP_ORIGIN): void {
+  window.dispatchEvent(new MessageEvent('message', {
+    data,
+    origin,
+    source: frameWindow,
+  }));
+}
+
+afterEach(() => {
+  Reflect.deleteProperty(window, '__TAURITAVERN__');
+  vi.restoreAllMocks();
+});
+
+describe('external Auth host bridge', () => {
+  it('advertises only through the stable TauriTavern host ABI', () => {
+    const frameWindow = { postMessage: vi.fn() } as unknown as Window;
+    expect(isTauriTavernHost(window)).toBe(false);
+    expect(createExternalAuthHostBridge({
+      surfaceWindow: window,
+      frameWindow,
+      appOrigin: APP_ORIGIN,
+    })).toBeUndefined();
+
+    installTauriHost();
+    const bridge = createExternalAuthHostBridge({
+      surfaceWindow: window,
+      frameWindow,
+      appOrigin: APP_ORIGIN,
+    });
+    bridge?.announce();
+
+    expect(frameWindow.postMessage).toHaveBeenCalledWith(expect.anything(), APP_ORIGIN);
+    const capability = decodeExternalAuthHostCapability(
+      vi.mocked(frameWindow.postMessage).mock.calls[0]?.[0],
+    );
+    expect(capability?.bridgeId).toMatch(/^[a-f0-9]{32}$/u);
+    bridge?.dispose();
+  });
+
+  it('opens a valid server URL with a two-argument blank target call', () => {
+    installTauriHost();
+    const frameWindow = { postMessage: vi.fn() } as unknown as Window;
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const bridge = createExternalAuthHostBridge({
+      surfaceWindow: window,
+      frameWindow,
+      appOrigin: APP_ORIGIN,
+    })!;
+    bridge.announce();
+    const capability = decodeExternalAuthHostCapability(
+      vi.mocked(frameWindow.postMessage).mock.calls[0]?.[0],
+    )!;
+    const href = startUrl();
+
+    dispatchFrameMessage(frameWindow, encodeExternalAuthOpenRequest({
+      source: EXTERNAL_AUTH_FRAME_SOURCE,
+      type: 'open-external-auth',
+      bridgeId: capability.bridgeId,
+      href,
+    }));
+
+    expect(open).toHaveBeenCalledWith(href, '_blank');
+    expect(open.mock.calls[0]).toHaveLength(2);
+    bridge.dispose();
+  });
+
+  it('rejects spoofed frames, origins, bridge IDs, and broadened URLs', () => {
+    installTauriHost();
+    const frameWindow = { postMessage: vi.fn() } as unknown as Window;
+    const navigator = { openExternalAuth: vi.fn() };
+    const bridge = createExternalAuthHostBridge({
+      surfaceWindow: window,
+      frameWindow,
+      appOrigin: APP_ORIGIN,
+      navigator,
+    })!;
+    bridge.announce();
+    const capability = decodeExternalAuthHostCapability(
+      vi.mocked(frameWindow.postMessage).mock.calls[0]?.[0],
+    )!;
+    const message = (href: string, bridgeId = capability.bridgeId) => (
+      encodeExternalAuthOpenRequest({
+        source: EXTERNAL_AUTH_FRAME_SOURCE,
+        type: 'open-external-auth',
+        bridgeId,
+        href,
+      })
+    );
+
+    dispatchFrameMessage({} as Window, message(startUrl()));
+    dispatchFrameMessage(frameWindow, message(startUrl()), 'https://evil.example');
+    dispatchFrameMessage(frameWindow, message(startUrl(), 'b'.repeat(32)));
+    dispatchFrameMessage(frameWindow, message('https://evil.example/api/auth/discord/start'));
+    dispatchFrameMessage(frameWindow, message(`${startUrl()}&extra=1`));
+    dispatchFrameMessage(frameWindow, message(startUrl({ mode: 'popup' })));
+    dispatchFrameMessage(frameWindow, message(startUrl({ returnTo: '/v52' })));
+
+    expect(navigator.openExternalAuth).not.toHaveBeenCalled();
+    bridge.dispose();
+  });
+});
+
+describe('external Auth start URL policy', () => {
+  it('accepts only one exact external embed query', () => {
+    expect(isAllowedExternalAuthStartUrl(startUrl(), APP_ORIGIN)).toBe(true);
+    expect(isAllowedExternalAuthStartUrl(`${startUrl()}#fragment`, APP_ORIGIN)).toBe(false);
+    expect(isAllowedExternalAuthStartUrl(startUrl({ attemptId: 'short' }), APP_ORIGIN)).toBe(false);
+    const duplicated = new URL(startUrl());
+    duplicated.searchParams.append('attemptId', ATTEMPT_ID);
+    expect(isAllowedExternalAuthStartUrl(duplicated.toString(), APP_ORIGIN)).toBe(false);
+  });
+});

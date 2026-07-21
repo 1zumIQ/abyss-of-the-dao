@@ -169,6 +169,13 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
       runtimeKind: 'server',
     },
     {
+      id: 'auth.external-embed.server',
+      sourceRoot: 'src/modules/auth/external-embed/server',
+      entryFile: 'src/modules/auth/external-embed/server/index.ts',
+      importPath: '@/modules/auth/external-embed/server',
+      runtimeKind: 'server',
+    },
+    {
       id: 'auth.server',
       sourceRoot: 'src/modules/auth/server',
       entryFile: 'src/modules/auth/server/index.ts',
@@ -813,6 +820,7 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
     { from: 'auth.config', to: 'shared.lib' },
     { from: 'auth.contracts', to: 'shared.lib' },
     { from: 'auth.client', to: 'auth.contracts' },
+    { from: 'auth.client', to: 'shared-auth.contracts' },
     { from: 'auth.client', to: 'shared.lib' },
     { from: 'auth.ui', to: 'auth.contracts' },
     { from: 'auth.ui', to: 'shared.lib' },
@@ -822,6 +830,7 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
     { from: 'auth.session.server', to: 'shared.lib' },
     { from: 'auth.discord-oauth.server', to: 'auth.config' },
     { from: 'auth.discord-oauth.server', to: 'auth.contracts' },
+    { from: 'auth.discord-oauth.server', to: 'shared-auth.contracts' },
     { from: 'auth.discord-oauth.server', to: 'platform.http' },
     { from: 'auth.discord-oauth.server', to: 'platform.http.server' },
     { from: 'auth.discord-oauth.server', to: 'shared.lib' },
@@ -831,6 +840,10 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
     { from: 'auth.embed-session.server', to: 'platform.http.server' },
     { from: 'auth.embed-session.server', to: 'platform.redis.server' },
     { from: 'auth.embed-session.server', to: 'shared.lib' },
+    { from: 'auth.external-embed.server', to: 'auth.session.server' },
+    { from: 'auth.external-embed.server', to: 'platform.http' },
+    { from: 'auth.external-embed.server', to: 'platform.redis.server' },
+    { from: 'auth.external-embed.server', to: 'shared-auth.contracts' },
     { from: 'auth.server', to: 'auth.config' },
     { from: 'auth.server', to: 'auth.contracts' },
     { from: 'auth.server', to: 'auth.session.server' },
@@ -1874,6 +1887,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.validation.server', to: 'workshop.publication.domain' },
 ];
 const sharedAuthAllowedEdges = [
+  { from: 'platform.embedded', to: 'shared-auth.contracts' },
   { from: 'shared-auth.session-server', to: 'shared-auth.contracts' },
   { from: 'shared-auth.session-server', to: 'shared-auth.session-config' },
   { from: 'shared-auth.principal-server', to: 'shared-auth.contracts' },

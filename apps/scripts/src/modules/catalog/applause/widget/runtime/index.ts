@@ -16,6 +16,10 @@ import {
   type ApplauseEmbedTarget,
   type ApplauseHostMessage,
 } from '@daoyuan/catalog/applause/protocol';
+import {
+  createExternalAuthHostBridge,
+  type ExternalAuthHostBridge,
+} from '@/platform/embedded';
 
 export const DAOYUAN_APPLAUSE_READY_TIMEOUT_MS = 12_000;
 export const DEFAULT_APPLAUSE_APP_ORIGIN = 'https://daoyuan.mayuworld.com';
@@ -139,6 +143,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
   private readonly observedWindowsByElement = new Map<DaoyuanApplauseElementPort, Window[]>();
   private readonly surfaceDocument: Document;
   private active?: ActiveOwner;
+  private externalAuthBridge?: ExternalAuthHostBridge;
   private frame?: HTMLIFrameElement;
   private host?: PopoverHost;
   private pending?: PendingGesture;
@@ -307,6 +312,14 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     (this.surfaceDocument.body ?? this.surfaceDocument.documentElement).append(host);
     this.host = host;
     this.frame = iframe;
+    const frameWindow = iframe.contentWindow;
+    if (frameWindow) {
+      this.externalAuthBridge = createExternalAuthHostBridge({
+        surfaceWindow: this.surfaceWindow,
+        frameWindow,
+        appOrigin: this.appOrigin,
+      });
+    }
     this.setState('loading');
     this.readyTimer = this.surfaceWindow.setTimeout(() => {
       this.failRuntime('ready-timeout', '点赞窗口连接超时。', true);
@@ -331,6 +344,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
       if (this.state === 'ready') return;
       this.clearReadyTimer();
       this.setState('ready');
+      this.externalAuthBridge?.announce();
       this.flushPending();
       return;
     }
@@ -546,6 +560,8 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
 
   private teardownFrame(): void {
     this.clearReadyTimer();
+    this.externalAuthBridge?.dispose();
+    this.externalAuthBridge = undefined;
     this.hideSurface();
     this.frame?.remove();
     this.host?.remove();

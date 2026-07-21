@@ -21,6 +21,7 @@ import {
   DEFAULT_VERSION_KEY,
   normalizeVersionKey,
 } from '@daoyuan/catalog/versioning';
+import { decodeExternalAuthHostCapability } from '@daoyuan/auth/contracts';
 import {
   getApplauseSurfaceRuntime,
   type DaoyuanApplauseElementPort,
@@ -51,6 +52,7 @@ afterAll(() => {
 
 afterEach(() => {
   document.body.innerHTML = '';
+  Reflect.deleteProperty(window, '__TAURITAVERN__');
   vi.useRealTimers();
   vi.clearAllMocks();
 });
@@ -78,6 +80,41 @@ describe('daoyuan applause V2 web component', () => {
     expect(iframe.getAttribute('allow')).toBe('storage-access');
     expect(runtimeHost.shadowRoot?.querySelector('style')?.textContent)
       .toContain('color-scheme: normal');
+  });
+
+  it('announces external Auth after the applause frame is ready in TauriTavern', () => {
+    Object.defineProperty(window, '__TAURITAVERN__', {
+      configurable: true,
+      value: { abiVersion: 1, invoke: { safeInvoke: vi.fn() } },
+    });
+    const descriptor = Object.getOwnPropertyDescriptor(
+      HTMLIFrameElement.prototype,
+      'contentWindow',
+    );
+    const frameWindow = { postMessage: vi.fn() } as unknown as Window;
+    Object.defineProperty(HTMLIFrameElement.prototype, 'contentWindow', {
+      configurable: true,
+      get: () => frameWindow,
+    });
+    try {
+      document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2" loading="eager">赞</${DAOYUAN_APPLAUSE_TAG}>`;
+      const iframe = getRuntimeFrame();
+
+      dispatchFrameMessage(iframe, createApplauseEmbedReadyMessage(getChannelId(iframe)));
+
+      const capabilities = vi.mocked(frameWindow.postMessage).mock.calls.flatMap(
+        ([value, targetOrigin]) => {
+          const decoded = decodeExternalAuthHostCapability(value);
+          return decoded ? [{ decoded, targetOrigin }] : [];
+        },
+      );
+      expect(capabilities).toHaveLength(1);
+      expect(capabilities[0]?.targetOrigin).toBe('https://daoyuan.mayuworld.com');
+    } finally {
+      if (descriptor) {
+        Object.defineProperty(HTMLIFrameElement.prototype, 'contentWindow', descriptor);
+      }
+    }
   });
 
   it('fails explicit invalid versions instead of falling back', () => {

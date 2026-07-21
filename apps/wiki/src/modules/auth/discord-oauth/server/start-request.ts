@@ -1,0 +1,83 @@
+import 'server-only';
+
+import {
+  isExternalAuthAttemptId,
+  isExternalAuthEmbedReturnTo,
+} from '@daoyuan/auth/contracts';
+import {
+  isAuthRequestId,
+  isAuthSurface,
+  isAuthWindowMode,
+  type AuthSurface,
+  type AuthWindowMode,
+} from '@/modules/auth/contracts';
+import { normalizeAuthReturnTo } from './oauth-state';
+
+export type DiscordOAuthStartRequest =
+  | {
+      surface: AuthSurface;
+      mode: AuthWindowMode;
+      returnTo: string;
+      requestId?: string;
+    }
+  | {
+      surface: 'embed';
+      mode: 'external';
+      returnTo: string;
+      attemptId: string;
+    };
+
+function hasOnlySingleValues(params: URLSearchParams, allowedKeys: ReadonlySet<string>): boolean {
+  const counts = new Map<string, number>();
+  for (const key of params.keys()) {
+    if (!allowedKeys.has(key)) return false;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return [...counts.values()].every((count) => count === 1);
+}
+
+export function parseDiscordOAuthStartRequest(
+  params: URLSearchParams,
+  authOrigin: string,
+): DiscordOAuthStartRequest | null {
+  const modeValue = params.get('mode');
+  if (modeValue === 'external') {
+    if (!hasOnlySingleValues(
+      params,
+      new Set(['mode', 'surface', 'returnTo', 'attemptId']),
+    )) return null;
+    const returnTo = normalizeAuthReturnTo(params.get('returnTo'), authOrigin);
+    const attemptId = params.get('attemptId');
+    if (
+      params.get('surface') !== 'embed'
+      || !returnTo
+      || !isExternalAuthEmbedReturnTo(returnTo)
+      || !isExternalAuthAttemptId(attemptId)
+    ) return null;
+    return { surface: 'embed', mode: 'external', returnTo, attemptId };
+  }
+
+  if (!hasOnlySingleValues(
+    params,
+    new Set(['mode', 'surface', 'returnTo', 'requestId']),
+  )) return null;
+  const surfaceValue = params.get('surface');
+  const returnTo = normalizeAuthReturnTo(params.get('returnTo'), authOrigin);
+  const requestIdValue = params.get('requestId');
+  const requestId = requestIdValue === null ? null : (
+    isAuthRequestId(requestIdValue) ? requestIdValue : null
+  );
+  if (
+    !isAuthSurface(surfaceValue)
+    || !isAuthWindowMode(modeValue)
+    || !returnTo
+    || (requestIdValue !== null && !requestId)
+    || (surfaceValue === 'embed' && (modeValue !== 'popup' || !requestId))
+  ) return null;
+  return {
+    surface: surfaceValue,
+    mode: modeValue,
+    returnTo,
+    ...(requestId ? { requestId } : {}),
+  };
+}

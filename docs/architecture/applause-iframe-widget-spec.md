@@ -2,6 +2,8 @@
 
 > 第三方只需要阅读 [`docs/guides/daoyuan-applause.md`](../guides/daoyuan-applause.md)。本文面向维护者，记录共享 iframe 的架构、安全、消息和运行时行为事实源。
 
+> Tauri external Auth relay 已在当前源码实现，但尚未部署 Wiki 或发布 Scripts 资产；真实 macOS/iOS Tauri 验证仍待完成。
+
 ## 目标与不变量
 
 `<daoyuan-applause>` 是可嵌入任意 HTTPS 页面和 Web App 的无头点赞控件。宿主负责按钮外观，DaoYuan 负责认证、额度、点赞写入、反馈 Popover 和认证 Modal。
@@ -59,6 +61,7 @@ SillyTavern `srcdoc` 中，它必须安装并执行于 Tavern 父 window 的 Jav
 - 将组件局部 anchor 与 pointer 坐标转换为 surface owner 视口坐标；
 - top-layer 打开、关闭、焦点恢复和祖先 window 的 scroll/resize 同步；
 - 严格的 `postMessage` source、origin、channel、owner 和 revision 校验。
+- 检测稳定的 TauriTavern host ABI，并为共享 iframe 安装可复用的 external Auth host adapter。
 
 发送给共享 iframe 的最终 `postMessage` 必须由 surface owner realm 执行，使 iframe 收到的
 `event.source` 恒等于其 `window.parent`。不得通过放宽 source 校验兼容嵌套状态栏。
@@ -75,7 +78,7 @@ SillyTavern `srcdoc` 中，它必须安装并执行于 Tavern 父 window 的 Jav
 
 路由不从 URL 接收 `version`、`characterId` 或实例 ID。共享 React 运行时通过校验后的消息接收当前目标，并负责：
 
-- Discord 会话、Storage Access 和 OAuth popup；
+- Discord 会话、Storage Access，以及普通 OAuth popup 或已验证的 Tauri external relay；
 - 短按、长按、额度和乐观写入状态机；
 - Feedback Popover 与 Auth Modal；
 - action、state、surface 和 error 结果。
@@ -264,6 +267,10 @@ allow-storage-access-by-user-activation
 
 Storage Access 不依赖父页面点击转移用户激活。需要授权时，由 iframe Auth Modal 内现有的 Discord 登录按钮在真实用户点击中调用 Storage Access 并打开 OAuth popup。
 
+官方 runtime 检测到稳定 TauriTavern ABI 时，使用独立 schema v1 Auth bridge 向同一个 iframe 宣告 capability。iframe 的第二次登录点击改为创建短期 attempt，并只把不含 `pollSecret` 的服务端 start URL 发回。runtime 必须同时验证精确 frame window、DaoYuan app origin、随机 bridge ID、固定 start pathname、唯一查询参数、external embed mode、attempt ID 与内部 `/embed/**` return path，之后才调用顶层 `window.open(startUrl, '_blank')`，且不得传第三个 features 参数。
+
+Auth bridge 不并入 Catalog applause protocol，不传递 session、grant、账户资料或 secret。普通浏览器不宣告 capability，继续使用既有 Storage Access + popup；external 创建或消息失败不降级为 Tauri WebView popup。最后一个实例销毁共享 iframe 时必须同步移除 bridge listener 和计时器。
+
 ## 性能与清理
 
 - 第一个有效实例接近视口时预热共享 iframe；首次输入会强制加载。
@@ -279,6 +286,7 @@ Storage Access 不依赖父页面点击转移用户激活。需要授权时，�
 - 独立 Dialog、Popover 和遮罩覆盖时不会发生隐形点赞劫持。
 - Feedback 打开后可在原按钮位置继续短按或长按；其余空白点击关闭且不穿透。
 - Auth 登录、Storage Access 和 popup 流程可用。
+- Tauri capability 只对稳定 host ABI 宣告，合法 external 请求只调用无 features 的顶层 opener，spoofed source/origin/bridge/URL 全部拒绝。
 - 短按、键盘、长按、首次 lazy auth、额度结算和旧 revision 拒绝均有回归测试。
 - 多实例页面只有一个 iframe，并且只有一个 active owner。
 - 真实 SillyTavern / JS-Slash-Runner fixture 与普通 HTTPS fixture 均通过。

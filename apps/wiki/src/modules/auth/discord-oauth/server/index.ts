@@ -35,3 +35,7 @@ export {
   oauthStateCookieName,
   type OAuthState,
 } from './oauth-state';
+export {
+  parseDiscordOAuthStartRequest,
+  type DiscordOAuthStartRequest,
+} from './start-request';

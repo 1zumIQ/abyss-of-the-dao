@@ -37,6 +37,16 @@ import {
   type AuthSurface,
   type AuthWindowMode,
 } from '@/modules/auth/contracts';
+import {
+  EXTERNAL_AUTH_FRAME_SOURCE,
+  decodeExternalAuthAttemptCreateResponse,
+  decodeExternalAuthAttemptResultResponse,
+  decodeExternalAuthHostCapability,
+  encodeExternalAuthAttemptCreateRequest,
+  encodeExternalAuthAttemptResultRequest,
+  encodeExternalAuthOpenRequest,
+  type ExternalAuthHostCapability,
+} from '@daoyuan/auth/contracts';
 
 export type AuthContextValue = {
   status: AuthStatus;
@@ -83,14 +93,35 @@ export type AuthProviderProps = {
   Dialogs?: ComponentType<AuthDialogsRenderProps>;
 };
 
-type AuthAttempt = {
-  popup: Window | null;
-  primarySessionProbe?: Promise<PrimarySessionAdoption>;
+type BaseAuthAttempt = {
   surface: AuthSurface;
-  storageAccess?: Promise<StorageAccessResult>;
-  requestId: string;
   status: 'pending' | 'settled' | 'cancelled';
 };
+
+type PopupAuthAttempt = BaseAuthAttempt & {
+  kind: 'popup';
+  popup: Window | null;
+  primarySessionProbe?: Promise<PrimarySessionAdoption>;
+  storageAccess?: Promise<StorageAccessResult>;
+  requestId: string;
+};
+
+type ExternalAuthAttempt = BaseAuthAttempt & {
+  kind: 'external';
+  abortController: AbortController;
+  surface: 'embed';
+};
+
+type AuthAttempt = PopupAuthAttempt | ExternalAuthAttempt;
+
+type ExternalAuthParentBridge = {
+  bridgeId: string;
+  parent: Window;
+  targetOrigin: string;
+};
+
+class ExternalAuthFlowError extends Error {}
+class ExternalAuthDeadlineError extends Error {}
 
 type AuthResultCompletion = {
   embedSessionReady?: boolean;
@@ -112,6 +143,7 @@ const EMBED_AUTH_RESULT_POLL_TIMEOUT_MS = 5 * 60 * 1_000;
 const EMBED_AUTH_RESULT_CLOSE_GRACE_MS = 8 * 1_000;
 const EMBED_AUTH_RESULT_POLL_INITIAL_DELAY_MS = 500;
 const EMBED_AUTH_RESULT_POLL_MAX_DELAY_MS = 2_000;
+const EXTERNAL_AUTH_ATTEMPT_MAX_TTL_MS = 6 * 60 * 1_000;
 const AUTH_RESULT_STORAGE_KEYS = [
   AUTH_SESSION_STORAGE_RESULT_KEY,
   LEGACY_AUTH_SESSION_STORAGE_RESULT_KEY,
@@ -174,6 +206,51 @@ function isAuthPopupClosed(popup: Window | null): boolean {
   if (!popup) return true;
   try {
     return popup.closed;
+  } catch {
+    return false;
+  }
+}
+
+function abortableDelay(delayMs: number, signal: AbortSignal): Promise<void> {
+  const abortReason = (): Error => (
+    signal.reason instanceof Error
+      ? signal.reason
+      : new DOMException('Auth attempt cancelled', 'AbortError')
+  );
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(abortReason());
+      return;
+    }
+    const onAbort = () => {
+      window.clearTimeout(timer);
+      reject(abortReason());
+    };
+    const timer = window.setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, delayMs);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === 'AbortError';
+}
+
+function postExternalAuthOpenRequest(
+  bridge: ExternalAuthParentBridge,
+  href: string,
+): boolean {
+  if (window.parent !== bridge.parent) return false;
+  try {
+    bridge.parent.postMessage(encodeExternalAuthOpenRequest({
+      source: EXTERNAL_AUTH_FRAME_SOURCE,
+      type: 'open-external-auth',
+      bridgeId: bridge.bridgeId,
+      href,
+    }), bridge.targetOrigin);
+    return true;
   } catch {
     return false;
   }
@@ -246,6 +323,7 @@ export function AuthProvider({
   const sessionRequestGenerationRef = useRef(0);
   const authChannelRef = useRef<BroadcastChannel | undefined>(undefined);
   const hasStorageAccessRef = useRef(false);
+  const externalAuthBridgeRef = useRef<ExternalAuthParentBridge | null>(null);
 
   const ensureEmbedStorageAccess = useCallback(async (): Promise<StorageAccessResult> => {
     if (!isEmbed || hasStorageAccessRef.current) {
@@ -363,7 +441,7 @@ export function AuthProvider({
   }, [reloadSession, synchronizeEmbedFallbackSession]);
 
   const ensurePrimarySessionAdopted = useCallback(async (
-    attempt: AuthAttempt,
+    attempt: PopupAuthAttempt,
   ): Promise<boolean> => {
     // The eager probe may have captured the primary cookie before OAuth replaced
     // it. Serialize behind that probe, then always synchronize the current
@@ -383,7 +461,11 @@ export function AuthProvider({
     attempt.status = 'cancelled';
     authAttemptRef.current = null;
     try {
-      attempt.popup?.close();
+      if (attempt.kind === 'external') {
+        attempt.abortController.abort(new DOMException('Auth attempt cancelled', 'AbortError'));
+      } else {
+        attempt.popup?.close();
+      }
     } catch {
       // A cross-origin popup opened by this document can still reject access
       // while navigating. The pending request is invalidated regardless.
@@ -433,10 +515,16 @@ export function AuthProvider({
         }
         return;
       }
-      const storageAccess = await attempt?.storageAccess;
+      const storageAccess = attempt?.kind === 'popup'
+        ? await attempt.storageAccess
+        : undefined;
       let embedSessionReady = completion.embedSessionReady ?? false;
       if (result.surface === 'embed' && storageAccess?.granted && !embedSessionReady) {
-        if (!attempt || !await ensurePrimarySessionAdopted(attempt)) {
+        if (
+          !attempt
+          || attempt.kind !== 'popup'
+          || !await ensurePrimarySessionAdopted(attempt)
+        ) {
           if (!isCurrentAttempt()) return;
           showPrompt('required', '主站会话切换失败，请重试');
           return;
@@ -498,7 +586,7 @@ export function AuthProvider({
     return true;
   }, [finishAuthResult]);
 
-  const waitForEmbedSession = useCallback(async (attempt: AuthAttempt) => {
+  const waitForEmbedSession = useCallback(async (attempt: PopupAuthAttempt) => {
     const deadline = Date.now() + EMBED_AUTH_RESULT_POLL_TIMEOUT_MS;
     let popupClosedAt: number | undefined;
     let delayMs = EMBED_AUTH_RESULT_POLL_INITIAL_DELAY_MS;
@@ -547,12 +635,136 @@ export function AuthProvider({
     }
   }, [ensurePrimarySessionAdopted, loadSession, settleAuthAttempt]);
 
+  const startExternalEmbedLogin = useCallback(async (
+    bridge: ExternalAuthParentBridge,
+    returnTo: string,
+  ) => {
+    const attempt: ExternalAuthAttempt = {
+      kind: 'external',
+      abortController: new AbortController(),
+      surface: 'embed',
+      status: 'pending',
+    };
+    authAttemptRef.current = attempt;
+    const fail = (message: string) => {
+      if (!isPendingAuthAttempt(authAttemptRef.current, attempt)) return;
+      attempt.status = 'settled';
+      authAttemptRef.current = null;
+      setPrompt((current) => ({ ...current, error: message, notice: undefined }));
+    };
+    let deadlineTimer: number | undefined;
+
+    try {
+      const createResponse = await fetch('/api/auth/embed/external/attempt', {
+        method: 'POST',
+        credentials: 'include',
+        cache: 'no-store',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(encodeExternalAuthAttemptCreateRequest({ returnTo })),
+        signal: attempt.abortController.signal,
+      });
+      const createValue: unknown = await createResponse.json().catch(() => null);
+      const created = decodeExternalAuthAttemptCreateResponse(createValue);
+      if (!createResponse.ok || !created) {
+        throw new ExternalAuthFlowError('登录服务暂时不可用，请稍后重试');
+      }
+      if (!isPendingAuthAttempt(authAttemptRef.current, attempt)) return;
+
+      const now = Date.now();
+      const deadline = Date.parse(created.expiresAt);
+      if (
+        !Number.isFinite(deadline)
+        || deadline <= now
+        || deadline > now + EXTERNAL_AUTH_ATTEMPT_MAX_TTL_MS
+      ) throw new ExternalAuthFlowError('登录接力已失效，请重新点击登录');
+      deadlineTimer = window.setTimeout(() => {
+        attempt.abortController.abort(new ExternalAuthDeadlineError('External Auth expired'));
+      }, deadline - now);
+      if (!postExternalAuthOpenRequest(bridge, created.startUrl)) {
+        throw new ExternalAuthFlowError('无法请求 TauriTavern 打开系统浏览器，请重试');
+      }
+      setPrompt((current) => ({
+        ...current,
+        error: undefined,
+        notice: '已在系统浏览器打开 Discord。完成后返回 TauriTavern，本页面会自动继续。',
+      }));
+
+      let delayMs = EMBED_AUTH_RESULT_POLL_INITIAL_DELAY_MS;
+      while (Date.now() < deadline) {
+        await abortableDelay(delayMs, attempt.abortController.signal);
+        if (!isPendingAuthAttempt(authAttemptRef.current, attempt)) return;
+        const response = await fetch('/api/auth/embed/external/attempt/result', {
+          method: 'POST',
+          credentials: 'include',
+          cache: 'no-store',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(encodeExternalAuthAttemptResultRequest({
+            attemptId: created.attemptId,
+            pollSecret: created.pollSecret,
+          })),
+          signal: attempt.abortController.signal,
+        });
+        const value: unknown = await response.json().catch(() => null);
+        const result = decodeExternalAuthAttemptResultResponse(value);
+        if (!response.ok || !result) {
+          throw new ExternalAuthFlowError(
+            response.status === 401
+              ? '登录接力已失效，请重新点击登录'
+              : '登录服务暂时不可用，请稍后重试',
+          );
+        }
+        if (result.status === 'pending') {
+          delayMs = Math.min(delayMs * 2, EMBED_AUTH_RESULT_POLL_MAX_DELAY_MS);
+          continue;
+        }
+        if (result.status === 'succeeded') {
+          settleAuthAttempt(attempt, {
+            type: AUTH_POPUP_MESSAGE_TYPE,
+            ok: true,
+            surface: 'embed',
+          }, { embedSessionReady: true });
+          return;
+        }
+        settleAuthAttempt(attempt, {
+          type: AUTH_POPUP_MESSAGE_TYPE,
+          ok: false,
+          surface: 'embed',
+          error: result.status === 'cancelled' ? 'cancelled' : 'failed',
+        });
+        return;
+      }
+      fail('登录结果等待超时，请重新点击登录');
+    } catch (error) {
+      if (attempt.abortController.signal.reason instanceof ExternalAuthDeadlineError) {
+        fail('登录结果等待超时，请重新点击登录');
+        return;
+      }
+      if (isAbortError(error) || attempt.abortController.signal.aborted) return;
+      fail(error instanceof ExternalAuthFlowError
+        ? error.message
+        : '登录服务暂时不可用，请稍后重试');
+    } finally {
+      if (deadlineTimer !== undefined) window.clearTimeout(deadlineTimer);
+    }
+  }, [settleAuthAttempt]);
+
   const startDiscordLogin = useCallback((surface: AuthSurface) => {
     cancelAuthAttempt();
     setSettingsError(undefined);
     setPrompt((current) => ({ ...current, error: undefined, notice: undefined }));
     const returnTo = currentReturnTo();
     const mustUsePopup = surface === 'embed';
+    const externalBridge = mustUsePopup ? externalAuthBridgeRef.current : null;
+    if (externalBridge) {
+      void startExternalEmbedLogin(externalBridge, returnTo);
+      return;
+    }
     const useRedirect = !mustUsePopup && isMobileOrEmbeddedBrowser();
     if (useRedirect) {
       storePendingRedirect({ surface, returnTo });
@@ -567,7 +779,8 @@ export function AuthProvider({
       window.location.assign(authStartUrl(surface, 'redirect', returnTo));
       return;
     }
-    const attempt: AuthAttempt = {
+    const attempt: PopupAuthAttempt = {
+      kind: 'popup',
       popup,
       surface,
       ...(storageAccess ? { storageAccess } : {}),
@@ -627,6 +840,7 @@ export function AuthProvider({
     cancelAuthAttempt,
     ensureEmbedStorageAccess,
     settleAuthAttempt,
+    startExternalEmbedLogin,
     waitForEmbedSession,
   ]);
 
@@ -651,6 +865,33 @@ export function AuthProvider({
       setSettingsError('退出失败，请稍后重试');
     }
   }, [applySession, broadcastSessionChange, invalidateSessionRequest]);
+
+  useEffect(() => {
+    if (!isEmbed || window.parent === window) return undefined;
+    const parent = window.parent;
+    let activeBridge: ExternalAuthParentBridge | null = null;
+    const onMessage = (event: MessageEvent<unknown>) => {
+      if (event.source !== parent) return;
+      const capability: ExternalAuthHostCapability | null = decodeExternalAuthHostCapability(
+        event.data,
+      );
+      if (!capability || event.origin.length === 0) return;
+      const bridge: ExternalAuthParentBridge = {
+        bridgeId: capability.bridgeId,
+        parent,
+        targetOrigin: event.origin === 'null' ? '*' : event.origin,
+      };
+      activeBridge = bridge;
+      externalAuthBridgeRef.current = bridge;
+    };
+    window.addEventListener('message', onMessage);
+    return () => {
+      window.removeEventListener('message', onMessage);
+      if (externalAuthBridgeRef.current === activeBridge) {
+        externalAuthBridgeRef.current = null;
+      }
+    };
+  }, [isEmbed]);
 
   useEffect(() => {
     if (!isEmbed || typeof document.hasStorageAccess !== 'function') return undefined;
@@ -690,6 +931,7 @@ export function AuthProvider({
       if (
         event.origin !== window.location.origin
         || !attempt
+        || attempt.kind !== 'popup'
         || !isPendingAuthAttempt(authAttemptRef.current, attempt)
         || !attempt.popup
         || event.source !== attempt.popup
@@ -738,6 +980,7 @@ export function AuthProvider({
       const value = decodeAuthResultChannelMessage(event.data);
       if (
         !attempt
+        || attempt.kind !== 'popup'
         || !isPendingAuthAttempt(authAttemptRef.current, attempt)
         || !value
       ) return;

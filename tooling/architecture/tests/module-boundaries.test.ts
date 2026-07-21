@@ -53,6 +53,7 @@ describe('module boundary verification', () => {
       'auth.session.server': 'server',
       'auth.discord-oauth.server': 'server',
       'auth.embed-session.server': 'server',
+      'auth.external-embed.server': 'server',
       'auth.server': 'server',
       'auth.server.principal': 'server',
       'shared-auth.contracts': 'browser-safe',
@@ -159,6 +160,10 @@ describe('module boundary verification', () => {
     expect([...edges]).toEqual(expect.arrayContaining([
       'auth.session.server -> auth.config',
       'auth.server -> auth.session.server',
+      'auth.client -> shared-auth.contracts',
+      'auth.discord-oauth.server -> shared-auth.contracts',
+      'auth.external-embed.server -> shared-auth.contracts',
+      'platform.embedded -> shared-auth.contracts',
       'shared-auth.session-server -> shared-auth.contracts',
       'shared-auth.principal-server -> shared-auth.session-server',
       'auth.config -> shared-auth.session-config',

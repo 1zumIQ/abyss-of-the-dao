@@ -47,7 +47,9 @@ export {
   fetchDiscordAvatar,
   normalizeAuthReturnTo,
   oauthStateCookieName,
+  parseDiscordOAuthStartRequest,
   readOAuthCallbackContext,
+  type DiscordOAuthStartRequest,
   type OAuthCallbackContext,
   type OAuthState,
 } from '@/modules/auth/discord-oauth/server';

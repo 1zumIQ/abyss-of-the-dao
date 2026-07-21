@@ -7,6 +7,7 @@ import { loadProjectRuntimeEnv } from '../runtime/runtime-env-loader';
 const REDIS_PROVIDER_TESTS = [
   'src/platform/redis/server/redis-store.provider.test.ts',
   'src/modules/auth/embed-session/server/redis/redis-embed-grant-repository.provider.test.ts',
+  'src/modules/auth/external-embed/server/redis/redis-external-attempt-repository.provider.test.ts',
   'src/modules/catalog/applause/server/redis/repository.provider.test.ts',
   'src/modules/catalog/sharing/server/share-repository.provider.test.ts',
 ] as const;
