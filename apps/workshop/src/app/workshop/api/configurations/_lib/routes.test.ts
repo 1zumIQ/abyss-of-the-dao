@@ -2,25 +2,6 @@ import { readFile } from 'node:fs/promises';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const legacyModuleLoads = vi.hoisted(() => ({
-  runtime: 0,
-  service: 0,
-}));
-
-vi.mock('./runtime-handlers', () => {
-  legacyModuleLoads.runtime += 1;
-  return {
-    workshopConfigurationHttpHandlers: {
-      list: vi.fn(),
-      get: vi.fn(),
-    },
-  };
-});
-vi.mock('@/modules/configuration/server', () => {
-  legacyModuleLoads.service += 1;
-  return { getWorkshopConfigurationRequestService: vi.fn() };
-});
-
 import * as detailRoute from '../[configurationId]/route';
 import * as upgradePlansRoute from '../[configurationId]/upgrade-plans/route';
 import * as upgradesRoute from '../[configurationId]/upgrades/route';
@@ -103,7 +84,6 @@ describe('retired Workshop configuration routes', () => {
         ).success,
       ).toBe(true);
     }
-    expect(legacyModuleLoads).toEqual({ runtime: 0, service: 0 });
   });
 
   it('returns bodyless HEAD responses with the exact GET metadata', async () => {
@@ -129,7 +109,6 @@ describe('retired Workshop configuration routes', () => {
       expect(headResponse.body).toBeNull();
       await expect(headResponse.text()).resolves.toBe('');
     }
-    expect(legacyModuleLoads).toEqual({ runtime: 0, service: 0 });
   });
 
   it('retires writes before body, query, origin, parameters, auth, or services', async () => {
@@ -185,7 +164,6 @@ describe('retired Workshop configuration routes', () => {
       expect(decoded.success).toBe(true);
       expect(request.bodyUsed).toBe(false);
     }
-    expect(legacyModuleLoads).toEqual({ runtime: 0, service: 0 });
   });
 
   it('keeps every retired route source-independent from legacy services', async () => {
