@@ -70,7 +70,7 @@ describe('module boundary verification', () => {
       'workshop.administration.domain': 'browser-safe',
       'workshop.administration.ui': 'client',
       'workshop.authoring.ui': 'client',
-      'workshop.configuration.styles': 'browser-safe',
+      'workshop.local-preview.styles': 'browser-safe',
       'workshop.moderation.domain': 'browser-safe',
       'workshop.moderation.server': 'server',
       'workshop.publication.domain': 'browser-safe',

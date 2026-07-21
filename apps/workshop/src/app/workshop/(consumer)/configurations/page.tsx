@@ -24,7 +24,7 @@ export default function WorkshopConfigurationsPage() {
         </div>
       </header>
 
-      <p className="c-config-note">
+      <p className="c-preview-privacy-note">
         文件只在当前浏览器内存中读取，不会上传或保存。刷新、关闭标签页或离开 Workshop
         消费者页面后，需要重新选择文件。
       </p>

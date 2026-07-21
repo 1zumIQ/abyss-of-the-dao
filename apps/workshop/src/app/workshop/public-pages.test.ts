@@ -247,16 +247,26 @@ describe('Workshop public page delivery', () => {
 
   it('serves configurations as one anonymous generation-independent local shell', () => {
     const page = routeSource('./(consumer)/configurations/page.tsx');
+    const loading = routeSource('./(consumer)/configurations/loading.tsx');
     const workspace = routeSource(
       './(consumer)/configurations/LocalPreviewWorkspace.tsx',
     );
     const legacyDetail = routeSource(
       './(consumer)/configurations/[configurationId]/page.tsx',
     );
+    const globalStyles = routeSource('../globals.css');
+    const previewStyles = routeSource(
+      '../../modules/local-preview/ui/local-preview.css',
+    );
 
     expect(page).toContain('LocalPreviewWorkspace');
+    expect(page).toContain('c-preview-privacy-note');
     expect(page).not.toContain('force-dynamic');
     expect(page).not.toContain('searchParams');
+    expect(loading).toContain('c-preview-skeleton');
+    expect(loading).toContain('c-preview-skeleton__head');
+    expect(loading).toContain('c-preview-skeleton__line');
+    expect(loading).toContain('c-preview-skeleton__panel');
     expect(workspace).toContain('useWorkshopPreview');
     expect(workspace).toContain('useEphemeralWorkshopPreviewFile(preview.actions)');
     expect(workspace).toContain("registrySnapshotSource === 'last-known-good'");
@@ -264,8 +274,13 @@ describe('Workshop public page delivery', () => {
     expect(workspace).not.toContain('localStorage');
     expect(workspace).not.toContain('sessionStorage');
     expect(legacyDetail).toContain("redirect('/workshop/configurations')");
+    expect(globalStyles).toContain(
+      '@import "../modules/local-preview/ui/local-preview.css";',
+    );
+    expect(previewStyles).toContain('.c-preview-privacy-note');
+    expect(previewStyles).toContain('.c-preview-skeleton');
 
-    for (const source of [page, workspace, legacyDetail]) {
+    for (const source of [page, loading, workspace, legacyDetail]) {
       expect(source).not.toContain('@/modules/configuration');
       expect(source).not.toContain('configuration-page');
       expect(source).not.toContain('loadWorkshopConfiguration');

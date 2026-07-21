@@ -1216,10 +1216,10 @@ const workshopEntries: PublicEntryDefinition[] = [
     runtimeKind: 'client',
   },
   {
-    id: 'workshop.configuration.styles',
-    sourceRoot: 'apps/workshop/src/modules/configuration/ui/configuration.css',
-    entryFile: 'apps/workshop/src/modules/configuration/ui/configuration.css',
-    importPath: '../modules/configuration/ui/configuration.css',
+    id: 'workshop.local-preview.styles',
+    sourceRoot: 'apps/workshop/src/modules/local-preview/ui/local-preview.css',
+    entryFile: 'apps/workshop/src/modules/local-preview/ui/local-preview.css',
+    importPath: '../modules/local-preview/ui/local-preview.css',
     runtimeKind: 'browser-safe',
   },
   {
