@@ -1,15 +1,15 @@
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
+import {
+  workshopMaintenanceExecutionEnvironmentSchema as workshopPublicationCleanupEnvironmentSchema,
+} from '../../_lib/contracts';
+
 export const WORKSHOP_PUBLICATION_CLEANUP_HTTP_SCHEMA_VERSION = 1 as const;
 export const WORKSHOP_PUBLICATION_CLEANUP_BATCH_SIZE = 4;
 export const WORKSHOP_PUBLICATION_CLEANUP_MAX_BATCHES = 4;
 
-export const workshopPublicationCleanupEnvironmentSchema = z.enum([
-  'development',
-  'preview',
-  'production',
-]);
+export { workshopPublicationCleanupEnvironmentSchema };
 
 export const workshopPublicationCleanupBatchResultSchemaV1 = z.object({
   claimedCount: z.number().int().min(0).max(
