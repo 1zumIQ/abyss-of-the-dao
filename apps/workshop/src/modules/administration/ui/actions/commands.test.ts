@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildPackageModerationMutation,
+  buildPackageReleaseModerationMutation,
   buildPublisherAdministrationMutation,
   canonicalizeAdministrationReason,
 } from './commands';
@@ -9,6 +10,7 @@ import {
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac39501';
 const mutationId = '019b1022-8a8e-7a86-96e8-3d458ac39502';
+const releaseId = '019b1022-8a8e-7a86-96e8-3d458ac39503';
 
 describe('Workshop administration UI commands', () => {
   it('builds status and role commands from the exact visible security state', () => {
@@ -97,5 +99,51 @@ describe('Workshop administration UI commands', () => {
   it('canonicalizes human reasons before domain validation', () => {
     expect(canonicalizeAdministrationReason('  Cafe\u0301\r\nreview  '))
       .toBe('Café\nreview');
+  });
+
+  it('builds V1 exact Release availability commands from the visible CAS token', () => {
+    expect(buildPackageReleaseModerationMutation({
+      action: 'yank',
+      availability: 'available',
+      availabilityRevision: 0,
+      availabilityUpdatedAt: '2026-07-19T00:00:00.000Z',
+      mutationId,
+      packageRecordId,
+      releaseId,
+      reason: 'Security review',
+    })).toMatchObject({
+      pathname: `/workshop/api/admin/packages/${packageRecordId}/releases/${releaseId}`,
+      method: 'DELETE',
+      body: {
+        schemaVersion: 1,
+        data: {
+          mutationId,
+          releaseId,
+          expectedAvailability: 'available',
+          expectedAvailabilityRevision: 0,
+        },
+      },
+    });
+
+    expect(buildPackageReleaseModerationMutation({
+      action: 'restore',
+      availability: 'yanked',
+      availabilityRevision: 1,
+      availabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
+      mutationId,
+      packageRecordId,
+      releaseId,
+      reason: 'Appeal accepted',
+    })).toMatchObject({
+      pathname: `/workshop/api/admin/packages/${packageRecordId}/releases/${releaseId}/restore`,
+      method: 'POST',
+      body: {
+        schemaVersion: 1,
+        data: {
+          expectedAvailability: 'yanked',
+          expectedAvailabilityRevision: 1,
+        },
+      },
+    });
   });
 });

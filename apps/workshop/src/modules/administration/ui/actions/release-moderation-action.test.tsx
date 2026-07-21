@@ -1,0 +1,243 @@
+/** @vitest-environment jsdom */
+
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  workshopPackageReleaseModerationHttpResponseCodec,
+} from '@/modules/moderation/domain';
+
+import { ReleaseModerationAction } from './release-moderation-action';
+
+const mocks = vi.hoisted(() => {
+  class MutationError extends Error {
+    constructor(
+      message: string,
+      readonly status: number | null = null,
+      readonly code: string | null = null,
+      readonly outcomeUnknown = false,
+    ) {
+      super(message);
+      this.name = 'WorkshopMutationError';
+    }
+  }
+
+  return {
+    MutationError,
+    refresh: vi.fn(),
+    sendMutation: vi.fn(),
+    uuidV7: vi.fn(),
+  };
+});
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ refresh: mocks.refresh }),
+}));
+vi.mock('uuid', () => ({ v7: mocks.uuidV7 }));
+vi.mock('@/modules/shell/ui', () => ({
+  sendWorkshopMutation: mocks.sendMutation,
+  WorkshopMutationError: mocks.MutationError,
+}));
+
+const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac39601';
+const releaseId = '019b1022-8a8e-7a86-96e8-3d458ac39602';
+const packageId = 'dlc:daoyuan.snow';
+const mutationIds = [
+  '019b1022-8a8e-7a86-96e8-3d458ac39603',
+  '019b1022-8a8e-7a86-96e8-3d458ac39604',
+] as const;
+const targetLabel = `${packageId} v1.2.3`;
+
+function releaseOutcome(input: Readonly<{
+  availability?: 'available' | 'yanked';
+  availabilityRevision?: number;
+  availabilityUpdatedAt?: string;
+  mutationId?: string;
+  packageRecordId?: string;
+}> = {}) {
+  const availability = input.availability ?? 'yanked';
+  const availabilityUpdatedAt = input.availabilityUpdatedAt
+    ?? '2026-07-19T01:00:00.000Z';
+  return {
+    schemaVersion: 1 as const,
+    data: {
+      mutationId: input.mutationId ?? mutationIds[0],
+      changed: true,
+      state: {
+        packageRecordId: input.packageRecordId ?? packageRecordId,
+        packageId,
+        releaseId,
+        version: '1.2.3',
+        publishedAt: '2026-07-19T00:00:00.000Z',
+        availability,
+        availabilityRevision: input.availabilityRevision ?? 1,
+        availabilityUpdatedAt,
+        yankedAt: availability === 'yanked' ? availabilityUpdatedAt : null,
+      },
+    },
+  };
+}
+
+function renderAction() {
+  return render(
+    <ReleaseModerationAction
+      availability="available"
+      availabilityRevision={0}
+      availabilityUpdatedAt="2026-07-19T00:00:00.000Z"
+      packageId={packageId}
+      packageRecordId={packageRecordId}
+      releaseId={releaseId}
+      version="1.2.3"
+    />,
+  );
+}
+
+function openAndFill(reason = 'Security review') {
+  fireEvent.click(screen.getByRole('button', { name: `撤下 ${targetLabel}` }));
+  const textarea = screen.getByRole('textbox', { name: '撤下原因' });
+  fireEvent.change(textarea, { target: { value: reason } });
+  return textarea;
+}
+
+function submit() {
+  fireEvent.click(screen.getByRole('button', { name: `确认撤下 ${targetLabel}` }));
+}
+
+beforeEach(() => {
+  mocks.uuidV7.mockReset();
+  mutationIds.forEach((id) => mocks.uuidV7.mockReturnValueOnce(id));
+  mocks.sendMutation.mockReset();
+  mocks.refresh.mockReset();
+});
+
+describe('ReleaseModerationAction', () => {
+  it('reuses its mutation ID only while the exact outcome is unknown', async () => {
+    mocks.sendMutation
+      .mockRejectedValueOnce(new mocks.MutationError('结果未知', null, null, true))
+      .mockResolvedValueOnce(releaseOutcome());
+    renderAction();
+    openAndFill();
+
+    submit();
+    await screen.findByText('结果未知');
+    submit();
+    await screen.findByText('Release 状态已登记，公开目录待同步。');
+
+    expect(mocks.sendMutation.mock.calls[1]?.[0].body)
+      .toEqual(mocks.sendMutation.mock.calls[0]?.[0].body);
+    expect(mocks.sendMutation.mock.calls[0]?.[0]).toMatchObject({
+      pathname: `/workshop/api/admin/packages/${packageRecordId}/releases/${releaseId}`,
+      method: 'DELETE',
+      body: {
+        schemaVersion: 1,
+        data: {
+          mutationId: mutationIds[0],
+          expectedAvailability: 'available',
+          expectedAvailabilityRevision: 0,
+        },
+      },
+      responseSchema: workshopPackageReleaseModerationHttpResponseCodec.decodedSchema,
+    });
+    expect(mocks.uuidV7).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes on conflict and requires an explicit confirmation of refreshed state', async () => {
+    mocks.sendMutation
+      .mockRejectedValueOnce(new mocks.MutationError(
+        'conflict',
+        409,
+        'RELEASE_STATE_CONFLICT',
+      ))
+      .mockResolvedValueOnce(releaseOutcome({
+        availability: 'available',
+        availabilityRevision: 2,
+        availabilityUpdatedAt: '2026-07-19T02:00:00.000Z',
+        mutationId: mutationIds[1],
+      }));
+    const view = renderAction();
+    openAndFill();
+
+    submit();
+    await screen.findByText('页面中的 Release 状态已变化，请刷新后重新确认。');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
+
+    view.rerender(
+      <ReleaseModerationAction
+        availability="yanked"
+        availabilityRevision={1}
+        availabilityUpdatedAt="2026-07-19T01:00:00.000Z"
+        packageId={packageId}
+        packageRecordId={packageRecordId}
+        releaseId={releaseId}
+        version="1.2.3"
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: `恢复 ${targetLabel}` }));
+    fireEvent.change(screen.getByRole('textbox', { name: '恢复原因' }), {
+      target: { value: 'Appeal accepted' },
+    });
+    fireEvent.click(screen.getByRole('button', {
+      name: `确认恢复 ${targetLabel}`,
+    }));
+    await screen.findByText('Release 状态已登记，公开目录待同步。');
+
+    expect(mocks.sendMutation.mock.calls[0]?.[0].body.data.mutationId)
+      .toBe(mutationIds[0]);
+    expect(mocks.sendMutation.mock.calls[1]?.[0]).toMatchObject({
+      body: {
+        data: {
+          expectedAvailability: 'yanked',
+          expectedAvailabilityRevision: 1,
+          mutationId: mutationIds[1],
+        },
+      },
+      method: 'POST',
+      pathname:
+        `/workshop/api/admin/packages/${packageRecordId}/releases/${releaseId}/restore`,
+    });
+    expect(mocks.refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the reason description/error accessible and prevents duplicate submits', async () => {
+    let settle!: (value: ReturnType<typeof releaseOutcome>) => void;
+    mocks.sendMutation.mockImplementationOnce(() => new Promise((resolve) => {
+      settle = resolve;
+    }));
+    renderAction();
+    const textarea = openAndFill('  Cafe\u0301\r\nreview  ');
+    const button = screen.getByRole('button', { name: `确认撤下 ${targetLabel}` });
+
+    expect(textarea.getAttribute('aria-describedby')).toBeTruthy();
+    fireEvent.click(button);
+    fireEvent.submit(button.closest('form') as HTMLFormElement);
+    expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
+    expect(mocks.sendMutation.mock.calls[0]?.[0].body.data.reason).toBe('Café\nreview');
+    expect(button).toBeDisabled();
+
+    settle(releaseOutcome());
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('keeps its mutation ID when a valid success belongs to another target', async () => {
+    mocks.sendMutation
+      .mockResolvedValueOnce(releaseOutcome({ packageRecordId: mutationIds[1] }))
+      .mockResolvedValueOnce(releaseOutcome());
+    renderAction();
+    openAndFill();
+
+    submit();
+    await screen.findByText('服务器返回的状态与当前请求不一致，正在重新读取状态。');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+
+    openAndFill();
+    submit();
+    await screen.findByText('Release 状态已登记，公开目录待同步。');
+
+    expect(mocks.sendMutation.mock.calls[1]?.[0].body)
+      .toEqual(mocks.sendMutation.mock.calls[0]?.[0].body);
+    expect(mocks.uuidV7).toHaveBeenCalledTimes(1);
+    expect(mocks.refresh).toHaveBeenCalledTimes(2);
+  });
+});

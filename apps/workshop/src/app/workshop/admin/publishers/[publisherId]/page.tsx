@@ -31,14 +31,6 @@ export default async function PublisherAdministrationDetailPage({
   const parsedPublisherId = publisherIdSchema.safeParse((await params).publisherId);
   const queries = parsePublisherAdministrationDetailQueries(await searchParams);
   if (!parsedPublisherId.success || !queries) notFound();
-  const data = await captureAdministrationPageAccess(
-    () => readPublisherAdministrationDetailPage(parsedPublisherId.data, queries),
-  );
-  if (data instanceof AdministrationPageAccessError) {
-    if (data.access === 'not_found') notFound();
-    return <AdministrationAccessNotice />;
-  }
-
   const publisherId = parsedPublisherId.data;
   const base = {
     punishmentCursorEventId: queries.punishments.cursor?.eventId,
@@ -49,6 +41,18 @@ export default async function PublisherAdministrationDetailPage({
     roleCursorEventId: queries.roles.cursor?.eventId,
     roleCursorOccurredAt: queries.roles.cursor?.occurredAt,
   };
+  const data = await captureAdministrationPageAccess(
+    () => readPublisherAdministrationDetailPage(publisherId, queries),
+  );
+  if (data instanceof AdministrationPageAccessError) {
+    if (data.access === 'not_found') notFound();
+    return (
+      <AdministrationAccessNotice
+        returnTo={publisherAdministrationDetailRoute(publisherId, base)}
+      />
+    );
+  }
+
   const nextHrefs = {
     punishments: data.punishments.nextCursor === null ? null : publisherAdministrationDetailRoute(
       publisherId,

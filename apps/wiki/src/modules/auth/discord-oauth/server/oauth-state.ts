@@ -6,6 +6,7 @@ import {
   createUnversionedLegacySchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
+import { normalizeAuthReturnTo } from '@daoyuan/auth/contracts';
 import { EncryptJWT, jwtDecrypt } from 'jose';
 import { z } from 'zod';
 import type { AuthSurface, AuthWindowMode } from '@/modules/auth/contracts';
@@ -51,16 +52,7 @@ function randomBase64Url(bytes: number): string {
   return randomBytes(bytes).toString('base64url');
 }
 
-export function normalizeAuthReturnTo(value: string | null, authOrigin: string): string | null {
-  if (!value || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return null;
-  try {
-    const url = new URL(value, authOrigin);
-    if (url.origin !== authOrigin) return null;
-    return `${url.pathname}${url.search}${url.hash}`;
-  } catch {
-    return null;
-  }
-}
+export { normalizeAuthReturnTo } from '@daoyuan/auth/contracts';
 
 export function createPkcePair(): { verifier: string; challenge: string } {
   const verifier = randomBase64Url(48);

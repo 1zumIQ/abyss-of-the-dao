@@ -1,8 +1,18 @@
+import { createDiscordAuthStartPath } from '@daoyuan/auth/contracts';
+
 type ReviewAccessNoticeProps = Readonly<{
   kind: 'authentication' | 'forbidden';
+  returnTo: string;
 }>;
 
-export function ReviewAccessNotice({ kind }: ReviewAccessNoticeProps) {
+export function ReviewAccessNotice({ kind, returnTo }: ReviewAccessNoticeProps) {
+  const loginHref = kind === 'authentication'
+    ? createDiscordAuthStartPath({
+        surface: 'prompt',
+        mode: 'redirect',
+        returnTo,
+      })
+    : null;
   return (
     <div className="l-container c-review-page">
       <div className="c-empty c-empty--full">
@@ -18,7 +28,7 @@ export function ReviewAccessNotice({ kind }: ReviewAccessNoticeProps) {
           {kind === 'authentication' ? (
             <a
               className="c-button c-button--outline c-button--lg"
-              href="/api/auth/discord/start?surface=prompt&mode=redirect&returnTo=/workshop/review"
+              href={loginHref!}
             >
               使用 Discord 登录
             </a>

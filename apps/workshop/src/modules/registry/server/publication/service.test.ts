@@ -660,6 +660,18 @@ function createHarness(options: Readonly<{
         currentDisplayName: publisherDisplayName,
         currentAvatarUrl: null,
       },
+      releases: [],
+      availability: 'available' as const,
+      availabilityRevision: 0,
+      availabilityUpdatedAt: NOW,
+      publisherAuthority: {
+        type: 'mod' as const,
+        publisher: {
+          publisherId,
+          publicProjectionRevision: 0,
+          publicProjectionChangedAt: NOW,
+        },
+      },
     }),
     lockPackageWithdrawalReservation: unsupported,
     hasPublishedReleases: async () => false,
@@ -859,6 +871,29 @@ function createHarness(options: Readonly<{
     setPublisherDisplayName: (displayName: string) => {
       publisherDisplayName = displayName;
     },
+    downgradePreparedRequestToV1: () => {
+      if (request?.source.kind !== 'release_published') {
+        throw new Error('missing release publication request');
+      }
+      const legacyEnvelope = {
+        schemaVersion: 1 as const,
+        data: {
+          kind: request.source.kind,
+          releasePublicationId: request.source.releasePublicationId,
+          plannedReleaseId: request.source.plannedReleaseId,
+          package: request.source.package,
+          release: request.source.release,
+        },
+      };
+      const legacySource = registrySnapshotPublicationSourceCodec.decode(legacyEnvelope);
+      request = {
+        ...request,
+        sourceEnvelope: legacyEnvelope,
+        source: legacySource.data,
+        sourceHash: sha256Canonical(legacyEnvelope),
+      };
+      return legacyEnvelope;
+    },
     rotateSigningKey: () => { activeSigningKey = nextSigningKey; },
     expireRegistryClaim: () => {
       if (request === null || request.status !== 'running') {
@@ -925,6 +960,31 @@ describe('Workshop Registry publication orchestration', () => {
       { operation: 'lock_current_eligibility', transactionId: 2 },
       { operation: 'lock_finalization', transactionId: 2 },
     ]);
+  });
+
+  it('replays an exact V1 request without rewriting its historical source', async () => {
+    const harness = createHarness();
+    const first = await harness.service.prepareRegistryPublication({ fence: harness.fence });
+    const legacyEnvelope = harness.downgradePreparedRequestToV1();
+
+    const replay = await harness.service.prepareRegistryPublication({ fence: harness.fence });
+    const published = await harness.service.publishRegistrySnapshot({
+      fence: harness.fence,
+      registryRequestId: replay.registryRequestId,
+    });
+
+    expect(replay).toEqual(first);
+    expect(published).toEqual({
+      releaseId: IDS.release,
+      changed: true,
+      recovery: 'committed',
+    });
+    expect(harness.preparedIdempotencyKeys).toHaveLength(1);
+    expect(harness.getRequest()).toMatchObject({
+      requestId: IDS.request,
+      sourceEnvelope: legacyEnvelope,
+      source: { sourceSchemaVersion: 1 },
+    });
   });
 
   it('linearizes the final eligibility check with sealing the snapshot ready', async () => {
@@ -1044,7 +1104,31 @@ describe('Workshop Registry publication orchestration', () => {
     const { published } = await prepareAndPublish(harness);
 
     expect(published).toEqual({ releaseId: IDS.release, changed: true, recovery: 'committed' });
-    expect(harness.getRequest()?.status).toBe('succeeded');
+    expect(harness.getRequest()).toMatchObject({
+      status: 'succeeded',
+      source: {
+        kind: 'release_published',
+        targetPackage: {
+          packageId,
+          type: 'mod',
+          availability: 'available',
+          publisher: {
+            publisherId,
+            currentDisplayName: 'Fixture publisher',
+            currentAvatarUrl: null,
+          },
+          releases: [{ version: '1.0.0', availability: 'available' }],
+        },
+        publisherAuthority: {
+          type: 'mod',
+          publisher: {
+            publisherId,
+            publicProjectionRevision: 0,
+            publicProjectionChangedAt: NOW,
+          },
+        },
+      },
+    });
     expect(harness.getSnapshot()?.status).toBe('current');
     expect(harness.getPointer()).not.toBeNull();
   });

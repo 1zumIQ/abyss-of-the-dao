@@ -4,6 +4,9 @@ import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
+  RegistryIndexSchemaVersion,
+  RegistrySnapshotDescriptorSchemaVersion,
+  ReleaseDocumentSchemaVersion,
   parseRegistryReleaseLocatorPathnameV1,
 } from './snapshot-common';
 import {
@@ -12,17 +15,19 @@ import {
 } from './snapshot-codec';
 import {
   decodeRegistrySnapshotDescriptorWire,
+  registrySnapshotDescriptorWireSchemaV1,
   type RegistrySnapshotDescriptorWireV1,
 } from './snapshot-descriptor';
 import {
-  decodeRegistryIndexWire,
   registryAvailablePackageSchemaV1,
+  registryIndexWireSchemaV1,
   type RegistryAvailablePackageReleaseV1,
   type RegistryAvailablePackageV1,
   type RegistryIndexWireV1,
 } from './snapshot-index';
 import {
   decodeReleaseDocumentWire,
+  releaseDocumentWireSchemaV1,
   type ReleaseDocumentWireV1,
 } from './release-document';
 
@@ -49,9 +54,10 @@ export async function decodeRegistrySnapshotDescriptorCanonicalBytesV1(
 ): Promise<VerifiedRegistryCanonicalWireBytes<RegistrySnapshotDescriptorWireV1>> {
   return verifyRegistryCanonicalWireBytes({
     lineage: 'snapshot-descriptor',
+    currentSchemaVersion: RegistrySnapshotDescriptorSchemaVersion,
+    schema: registrySnapshotDescriptorWireSchemaV1,
     bytes,
     maxCanonicalByteLength: REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-    decode: decodeRegistrySnapshotDescriptorWire,
   });
 }
 
@@ -66,13 +72,14 @@ export async function verifyRegistryIndexBytesAgainstDescriptorV1(
   const descriptor = decodeRegistrySnapshotDescriptorWire(descriptorInput);
   return verifyRegistryCanonicalWireBytes({
     lineage: 'registry-index',
+    currentSchemaVersion: RegistryIndexSchemaVersion,
+    schema: registryIndexWireSchemaV1,
     bytes,
     maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
     expectedIdentity: {
       byteLength: descriptor.indexByteLength,
       sha256: descriptor.indexSha256,
     },
-    decode: decodeRegistryIndexWire,
   });
 }
 
@@ -201,13 +208,14 @@ export async function verifyReleaseDocumentBytesAgainstIndexReleaseV1(
   const release = findIndexRelease(pkg, releaseVersion);
   const verified = await verifyRegistryCanonicalWireBytes({
     lineage: 'release-document',
+    currentSchemaVersion: ReleaseDocumentSchemaVersion,
+    schema: releaseDocumentWireSchemaV1,
     bytes,
     maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
     expectedIdentity: {
       byteLength: release.releaseDocument.byteLength,
       sha256: release.releaseDocument.sha256,
     },
-    decode: decodeReleaseDocumentWire,
   });
   assertReleaseDocumentMatchesIndexReleaseV1(pkg, releaseVersion, verified.wire);
   return verified;

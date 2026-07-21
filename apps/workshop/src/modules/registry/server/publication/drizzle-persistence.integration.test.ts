@@ -62,6 +62,42 @@ function releasePublishedSource(
   },
   conflicts: Readonly<Record<string, string>> = {},
 ) {
+  const publisher = {
+    publisherId,
+    currentDisplayName: 'Registry Adapter',
+    currentAvatarUrl: null,
+  } as const;
+  const release = {
+    version,
+    availability: 'available',
+    displayName: 'Registry Adapter',
+    summary: 'An exact Registry publication persistence fixture.',
+    publishedAt: '2026-07-20T00:00:00.000Z',
+    counts: {
+      dependencies: Object.keys(dependencies).length,
+      conflicts: Object.keys(conflicts).length,
+      worldbookEntries: 1,
+      characterEntries: 0,
+      regexEntries: 0,
+      styles: 0,
+      assets: 0,
+    },
+    dependencies,
+    conflicts,
+    releaseDocument: {
+      pathname:
+        `packages/${ids.packageRecord}/releases/${version}/release-document.json`,
+      sha256: releaseDocumentSha256,
+      byteLength: 256,
+      mediaType: 'application/json',
+    },
+    artifact: {
+      pathname: `packages/${ids.packageRecord}/releases/${version}/artifact.dymod`,
+      sha256: artifactSha256,
+      byteLength: 1_024,
+      mediaType: 'application/vnd.daoyuan.dymod+zip',
+    },
+  } as const;
   return registrySnapshotPublicationSourceCodec.encode({
     kind: 'release_published',
     releasePublicationId: ids.publication,
@@ -70,41 +106,22 @@ function releasePublishedSource(
       packageRecordId: ids.packageRecord,
       packageId,
       type: 'mod',
+      publisher,
+    },
+    release,
+    targetPackage: {
+      packageId,
+      type: 'mod',
+      availability: 'available',
+      publisher,
+      releases: [release],
+    },
+    publisherAuthority: {
+      type: 'mod',
       publisher: {
         publisherId,
-        currentDisplayName: 'Registry Adapter',
-        currentAvatarUrl: null,
-      },
-    },
-    release: {
-      version,
-      availability: 'available',
-      displayName: 'Registry Adapter',
-      summary: 'An exact Registry publication persistence fixture.',
-      publishedAt: '2026-07-20T00:00:00.000Z',
-      counts: {
-        dependencies: Object.keys(dependencies).length,
-        conflicts: Object.keys(conflicts).length,
-        worldbookEntries: 1,
-        characterEntries: 0,
-        regexEntries: 0,
-        styles: 0,
-        assets: 0,
-      },
-      dependencies,
-      conflicts,
-      releaseDocument: {
-        pathname:
-          `packages/${ids.packageRecord}/releases/${version}/release-document.json`,
-        sha256: releaseDocumentSha256,
-        byteLength: 256,
-        mediaType: 'application/json',
-      },
-      artifact: {
-        pathname: `packages/${ids.packageRecord}/releases/${version}/artifact.dymod`,
-        sha256: artifactSha256,
-        byteLength: 1_024,
-        mediaType: 'application/vnd.daoyuan.dymod+zip',
+        publicProjectionRevision: 0,
+        publicProjectionChangedAt: '2026-07-20T00:00:00.000Z',
       },
     },
   });
@@ -162,10 +179,12 @@ async function seedReleasePublication(): Promise<void> {
     await testDatabase.database.exec(`
       insert into workshop_publisher_profiles (
         profile_id, discord_subject_key, publisher_id,
-        last_known_username, last_known_display_name
+        last_known_username, last_known_display_name,
+        created_at, updated_at
       ) values (
         '${ids.profile}', 'dsk_v1_${'d'.repeat(64)}', '${publisherId}',
-        'registry-adapter', 'Registry Adapter'
+        'registry-adapter', 'Registry Adapter',
+        '2026-07-20T00:00:00.000Z', '2026-07-20T00:00:00.000Z'
       );
       insert into workshop_packages (
         package_record_id, type, slug, owner_profile_id, publisher_id,
@@ -227,7 +246,11 @@ function releaseRequestInput(
 
 async function readWithdrawalReservation() {
   return inTransaction((transaction) => (
-    persistence.lockPackageWithdrawalReservation(transaction, ids.packageRecord)
+    persistence.lockPackageWithdrawalReservation(transaction, {
+      packageRecordId: ids.packageRecord,
+      environment: 'preview',
+      trustDomain: 'preview',
+    })
   ));
 }
 

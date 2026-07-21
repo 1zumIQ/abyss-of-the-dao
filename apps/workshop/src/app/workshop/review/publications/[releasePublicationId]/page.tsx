@@ -14,6 +14,7 @@ import {
   readReviewPublicationPage,
   ReviewPageAccessError,
 } from '../../_lib/page-data';
+import { reviewPublicationRoute } from '../../_lib/routes';
 
 export const dynamic = 'force-dynamic';
 export const fetchCache = 'force-no-store';
@@ -37,7 +38,12 @@ export default async function ReviewPublicationPage({
   );
   if (publication instanceof ReviewPageAccessError) {
     if (publication.access === 'not_found') notFound();
-    return <ReviewAccessNotice kind={publication.access} />;
+    return (
+      <ReviewAccessNotice
+        kind={publication.access}
+        returnTo={reviewPublicationRoute(publicationId.data)}
+      />
+    );
   }
 
   return (

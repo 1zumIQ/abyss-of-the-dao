@@ -90,6 +90,11 @@ const fixtures: LintFixture[] = [
     file: 'tooling/architecture/tests/fixtures/public-mock.test.ts',
     code: "import { vi } from 'vitest';\nvi.mock('@daoyuan/catalog/applause/domain');\n",
   },
+  {
+    name: 'additional Workshop Registry public entry',
+    file: 'apps/workshop/src/modules/identity/server/runtime.ts',
+    code: "import { createWorkshopRegistryAvailabilityGovernanceProducer } from '@/modules/registry/server/governance';\nvoid createWorkshopRegistryAvailabilityGovernanceProducer;\n",
+  },
 ];
 
 const expectedViolations = new Map([

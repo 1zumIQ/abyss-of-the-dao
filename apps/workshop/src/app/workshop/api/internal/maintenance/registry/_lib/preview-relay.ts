@@ -56,16 +56,15 @@ export function createWorkshopPreviewRegistryMaintenanceRelay(
     environment: options.environment,
     fetchImplementation: options.fetchImplementation,
     createError: createRelayError,
-    decodePreviewExecution: (value) => {
-      const parsed = workshopRegistryMaintenanceSummarySchemaV1.safeParse(value);
+    responseSchema: workshopRegistryMaintenanceSummarySchemaV1,
+    projectPreviewExecution: (response) => {
       if (
-        !parsed.success
-        || parsed.data.data.environment !== 'preview'
-        || parsed.data.data.relayedPreview !== null
+        response.data.environment !== 'preview'
+        || response.data.relayedPreview !== null
       ) {
         throw createRelayError();
       }
-      return parsed.data.data.local;
+      return response.data.local;
     },
   });
 }

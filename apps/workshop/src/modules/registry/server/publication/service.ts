@@ -34,19 +34,22 @@ import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
+  ReleaseDocumentSchemaVersion,
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
-  decodeReleaseDocumentWire,
   encodeRegistryCanonicalJson,
   releaseDocumentWireSchemaV1,
   registryContentBaseUrlSchema,
+  registryAvailablePackageSchemaV1,
   registrySnapshotDescriptorWireSchemaV1,
   registrySnapshotPublicationSourceCodec,
+  registrySnapshotPublicationSourceEnvelopeSchemaV1,
   verifyRegistryCanonicalWireBytes,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
   type RegistryAvailablePackageV1,
   type RegistryIndexWireV1,
-  type RegistryReleasePublishedMutationV1,
+  type RegistryReleasePublishedMutationV2,
+  type RegistrySnapshotPublicationSourceReadData,
   type RegistrySnapshotDescriptorWireV1,
   type ReleaseDocumentWireV1,
   type VerifiedRegistryCanonicalWireBytes,
@@ -263,7 +266,7 @@ type CurrentPointerObservation = Readonly<{
 
 type ReleasePublicationProjection = Readonly<{
   finalization: PublicationFinalizationRead;
-  source: RegistryReleasePublishedMutationV1;
+  source: RegistryReleasePublishedMutationV2;
   sourceEnvelope: unknown;
   verifiedDocument: VerifiedRegistryCanonicalWireBytes<
     ReleaseDocumentWireV1
@@ -550,7 +553,9 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     kind: 'release_published';
     plannedReleaseId: string;
     releasePublicationId: string;
-    source: RegistryReleasePublishedMutationV1;
+    source: Extract<RegistrySnapshotPublicationSourceReadData, {
+      kind: 'release_published';
+    }>;
   }> {
     if (
       request.environment !== blobPlatform.environment
@@ -576,7 +581,9 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     index: RegistryIndexWireV1,
     request: RegistryPublicationRequestRead & Readonly<{
       kind: 'release_published';
-      source: RegistryReleasePublishedMutationV1;
+      source: Extract<RegistrySnapshotPublicationSourceReadData, {
+        kind: 'release_published';
+      }>;
     }>,
   ): void {
     const source = request.source;
@@ -664,11 +671,15 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     const lineage = finalization.build.data.buildPlan.data.sourceLineage;
     const packageProjection = await registryPersistence.readReleasePackageProjection(
       transaction,
-      lineage.packageRecordId,
+      {
+        packageRecordId: lineage.packageRecordId,
+        environment: blobPlatform.environment,
+      },
     );
     if (
       packageProjection === null
       || packageProjection.packageId !== lineage.packageId
+      || packageProjection.availability !== 'available'
     ) {
       throw serviceError(
         'REGISTRY_RELEASE_PACKAGE_INVALID',
@@ -685,9 +696,10 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     );
     const verifiedDocument = await verifyRegistryCanonicalWireBytes({
       lineage: 'release-document',
+      currentSchemaVersion: ReleaseDocumentSchemaVersion,
+      schema: releaseDocumentWireSchemaV1,
       bytes: documentBytes.bytes,
       maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-      decode: decodeReleaseDocumentWire,
     });
     return Object.freeze({
       finalization,
@@ -714,40 +726,87 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       version: lineage.version,
     });
     const artifact = finalization.artifact;
+    const release = {
+      version: document.package.version,
+      availability: 'available' as const,
+      displayName: document.package.displayName,
+      summary: document.summary,
+      publishedAt: frozenPublishedAt,
+      counts: countReleaseDocumentEntries(document),
+      dependencies: document.dependencies,
+      conflicts: document.conflicts,
+      releaseDocument: {
+        pathname: releaseDocumentPathname,
+        sha256: verifiedDocument.identity.sha256,
+        byteLength: verifiedDocument.identity.byteLength,
+        mediaType: 'application/json' as const,
+      },
+      artifact: {
+        pathname: artifact.pathname,
+        sha256: document.artifact.sha256,
+        byteLength: document.artifact.byteLength,
+        mediaType: document.artifact.mediaType,
+      },
+    };
+    const targetPackage = registryAvailablePackageSchemaV1.parse({
+      packageId: packageProjection.packageId,
+      type: packageProjection.type,
+      availability: 'available',
+      publisher: packageProjection.publisher,
+      releases: [release, ...packageProjection.releases],
+    });
+    const releasePackage = packageProjection.type === 'dlc'
+      ? {
+          packageRecordId: packageProjection.packageRecordId,
+          packageId: packageProjection.packageId,
+          type: 'dlc' as const,
+          publisher: null,
+        }
+      : {
+          packageRecordId: packageProjection.packageRecordId,
+          packageId: packageProjection.packageId,
+          type: 'mod' as const,
+          publisher: packageProjection.publisher,
+        };
     const source = registrySnapshotPublicationSourceCodec.encode({
       kind: 'release_published',
       releasePublicationId: lineage.releasePublicationId,
       plannedReleaseId: finalization.build.data.buildPlan.data.plannedReleaseId,
-      package: packageProjection,
-      release: {
-        version: document.package.version,
-        availability: 'available',
-        displayName: document.package.displayName,
-        summary: document.summary,
-        publishedAt: frozenPublishedAt,
-        counts: countReleaseDocumentEntries(document),
-        dependencies: document.dependencies,
-        conflicts: document.conflicts,
-        releaseDocument: {
-          pathname: releaseDocumentPathname,
-          sha256: verifiedDocument.identity.sha256,
-          byteLength: verifiedDocument.identity.byteLength,
-          mediaType: 'application/json',
-        },
-        artifact: {
-          pathname: artifact.pathname,
-          sha256: document.artifact.sha256,
-          byteLength: document.artifact.byteLength,
-          mediaType: document.artifact.mediaType,
-        },
-      },
+      package: releasePackage,
+      release,
+      targetPackage,
+      publisherAuthority: packageProjection.publisherAuthority,
     });
     return Object.freeze({
       finalization,
-      source: source.data as RegistryReleasePublishedMutationV1,
+      source: source.data as RegistryReleasePublishedMutationV2,
       sourceEnvelope: source,
       verifiedDocument,
     });
+  }
+
+  function releaseRequestMatchesProjection(
+    request: RegistryPublicationRequestRead,
+    projection: ReleasePublicationProjection,
+  ): boolean {
+    if (
+      request.kind !== 'release_published'
+      || request.source.kind !== 'release_published'
+    ) return false;
+    if (!('sourceSchemaVersion' in request.source)) {
+      return exactCanonical(request.sourceEnvelope, projection.sourceEnvelope);
+    }
+    const legacyEnvelope = registrySnapshotPublicationSourceEnvelopeSchemaV1.parse({
+      schemaVersion: 1,
+      data: {
+        kind: projection.source.kind,
+        releasePublicationId: projection.source.releasePublicationId,
+        plannedReleaseId: projection.source.plannedReleaseId,
+        package: projection.source.package,
+        release: projection.source.release,
+      },
+    });
+    return exactCanonical(request.sourceEnvelope, legacyEnvelope);
   }
 
   async function projectReleasePublicationInTransaction(
@@ -937,10 +996,13 @@ export function createWorkshopRegistryPublicationService<Transaction>(
   async function prepareMaintenanceRequest(
     input: RegistryMaintenancePreparationInputV1,
   ): Promise<RegistryMaintenancePreparedRequestV1> {
-    const sourceEnvelope = registrySnapshotPublicationSourceCodec.encode(
-      registrySnapshotPublicationSourceCodec.decode(input.sourceEnvelope).data,
-    );
-    if (sourceEnvelope.data.kind === 'release_published') {
+    const decodedSource = registrySnapshotPublicationSourceCodec.decode(
+      input.sourceEnvelope,
+    ).data;
+    if (
+      decodedSource.kind === 'release_published'
+      || 'sourceSchemaVersion' in decodedSource
+    ) {
       throw serviceError(
         'REGISTRY_MAINTENANCE_REQUEST_INVALID',
         'source_integrity',
@@ -948,6 +1010,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
         'Registry maintenance cannot prepare a release-owned request',
       );
     }
+    const sourceEnvelope = registrySnapshotPublicationSourceCodec.encode(decodedSource);
 
     return runTransaction(async (transaction) => {
       let retryIncarnation = 'initial';
@@ -1515,7 +1578,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
           facts,
           replay.source.release.publishedAt,
         );
-        if (!exactCanonical(replay.sourceEnvelope, projection.sourceEnvelope)) {
+        if (!releaseRequestMatchesProjection(replay, projection)) {
           throw serviceError(
             'REGISTRY_RELEASE_REQUEST_RECONCILIATION_REQUIRED',
             'source_integrity',
@@ -1551,10 +1614,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
           facts,
           nonterminal.request.source.release.publishedAt,
         );
-        if (!exactCanonical(
-          nonterminal.request.sourceEnvelope,
-          projection.sourceEnvelope,
-        )) {
+        if (!releaseRequestMatchesProjection(nonterminal.request, projection)) {
           throw serviceError(
             'REGISTRY_RELEASE_REQUEST_RECONCILIATION_REQUIRED',
             'source_integrity',
@@ -1611,7 +1671,6 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     const claimed = await claimRequest(input.registryRequestId, publicationFence.attemptId);
     requireReleaseRequestLineage(claimed.request, publicationFence);
     const frozenReleaseSource = claimed.request.source;
-    const frozenReleaseSourceEnvelope = claimed.request.sourceEnvelope;
 
     const existingSnapshot = await runTransaction((transaction) => (
       registryPersistence.readSnapshotByRequest(transaction, claimed.request.requestId)
@@ -1634,7 +1693,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       publicationFence,
       claimed.request.source.release.publishedAt,
     );
-    if (!exactCanonical(projection.sourceEnvelope, claimed.request.sourceEnvelope)) {
+    if (!releaseRequestMatchesProjection(claimed.request, projection)) {
       throw serviceError(
         'REGISTRY_RELEASE_SOURCE_DIVERGED',
         'source_integrity',
@@ -1707,10 +1766,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
           sealFacts,
           frozenReleaseSource.release.publishedAt,
         );
-        if (!exactCanonical(
-          sealProjection.sourceEnvelope,
-          frozenReleaseSourceEnvelope,
-        )) {
+        if (!releaseRequestMatchesProjection(claimed.request, sealProjection)) {
           throw serviceError(
             'REGISTRY_RELEASE_SOURCE_DIVERGED',
             'source_integrity',

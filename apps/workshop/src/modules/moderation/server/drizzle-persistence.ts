@@ -16,12 +16,13 @@ import {
   type WorkshopPackageModerationStateV2,
 } from '@/modules/moderation/domain';
 import type {
-  RegistryPackageWithdrawalReservationPersistence,
+  RegistryAvailabilityGovernanceProducer,
 } from '@/modules/registry/server';
 import {
   workshopPackageAuditEvents,
   workshopPackageReleases,
   workshopPackages,
+  workshopPublisherProfiles,
 } from '@/platform/database/schema';
 import {
   and,
@@ -42,6 +43,8 @@ import type {
 type WorkshopPackageModerationRow = Readonly<{
   packageRecordId: string;
   packageId: string | null;
+  packageType: 'dlc' | 'mod';
+  ownerProfileId: string | null;
   firstPublishedAt: Date | null;
   deletedAt: Date | null;
   deletedByProfileId: string | null;
@@ -86,6 +89,8 @@ function abortClaimedMutation(): never {
 const rowProjection = Object.freeze({
   packageRecordId: workshopPackages.packageRecordId,
   packageId: workshopPackages.packageId,
+  packageType: workshopPackages.type,
+  ownerProfileId: workshopPackages.ownerProfileId,
   firstPublishedAt: workshopPackages.firstPublishedAt,
   deletedAt: workshopPackages.deletedAt,
   deletedByProfileId: workshopPackages.deletedByProfileId,
@@ -95,23 +100,69 @@ const rowProjection = Object.freeze({
   updatedAt: workshopPackages.updatedAt,
 });
 
+type LockedPublishedPackage =
+  | Readonly<{ status: 'found'; row: WorkshopPackageModerationRow }>
+  | Readonly<{ status: 'not_found' }>
+  | Readonly<{ status: 'integrity' }>;
+
 async function lockPublishedPackage(
   transaction: WorkshopDatabaseTransaction,
   packageRecordId: string,
-): Promise<WorkshopPackageModerationRow | null> {
+): Promise<LockedPublishedPackage> {
+  const [hint] = await transaction.select({
+    packageType: workshopPackages.type,
+    ownerProfileId: workshopPackages.ownerProfileId,
+    packageId: workshopPackages.packageId,
+    firstPublishedAt: workshopPackages.firstPublishedAt,
+  }).from(workshopPackages).where(eq(
+    workshopPackages.packageRecordId,
+    packageRecordId,
+  ));
+  if (!hint || hint.firstPublishedAt === null || hint.packageId === null) {
+    return Object.freeze({ status: 'not_found' });
+  }
+  if (
+    (hint.packageType === 'mod' && hint.ownerProfileId === null)
+    || (hint.packageType === 'dlc' && hint.ownerProfileId !== null)
+  ) {
+    return Object.freeze({ status: 'integrity' });
+  }
+  const owner = hint.ownerProfileId === null
+    ? null
+    : (await transaction.select({
+        profileId: workshopPublisherProfiles.profileId,
+      }).from(workshopPublisherProfiles).where(eq(
+        workshopPublisherProfiles.profileId,
+        hint.ownerProfileId,
+      )).for('update'))[0] ?? null;
+  if (hint.packageType === 'mod' && owner === null) {
+    return Object.freeze({ status: 'integrity' });
+  }
+
   const [row] = await transaction.select(rowProjection)
     .from(workshopPackages)
     .where(eq(workshopPackages.packageRecordId, packageRecordId))
     .for('update');
 
-  if (!row || row.firstPublishedAt === null || row.packageId === null) return null;
+  if (!row || row.firstPublishedAt === null || row.packageId === null) {
+    return Object.freeze({ status: 'not_found' });
+  }
+  if (
+    row.packageType !== hint.packageType
+    || row.ownerProfileId !== (owner?.profileId ?? null)
+    || row.packageType === 'mod' && row.ownerProfileId === null
+  ) {
+    return Object.freeze({ status: 'integrity' });
+  }
   const [release] = await transaction.select({
     releaseId: workshopPackageReleases.releaseId,
   }).from(workshopPackageReleases).where(eq(
     workshopPackageReleases.packageRecordId,
     packageRecordId,
   )).limit(1);
-  return release ? row : null;
+  return release
+    ? Object.freeze({ status: 'found', row })
+    : Object.freeze({ status: 'not_found' });
 }
 
 function projectState(
@@ -378,20 +429,17 @@ async function mutatePackage(
   transaction: WorkshopDatabaseTransaction,
   action: WorkshopPackageModerationAction,
   record: WorkshopPackageModerationRecord,
-  withdrawalReservations: RegistryPackageWithdrawalReservationPersistence<
+  registryGovernance: RegistryAvailabilityGovernanceProducer<
     WorkshopDatabaseTransaction
   >,
 ): Promise<WorkshopModerationPersistenceResult> {
-  if (record.command.sourceCommandSchemaVersion === 2) {
-    const replay = await readExactReplay(transaction, action, record);
-    if (replay) return replay;
-  }
-
-  const row = await lockPublishedPackage(
+  const lockedPackage = await lockPublishedPackage(
     transaction,
     record.command.packageRecordId,
   );
-  if (!row) return notFound;
+  if (lockedPackage.status === 'not_found') return notFound;
+  if (lockedPackage.status === 'integrity') return integrityFailure;
+  const { row } = lockedPackage;
   if (record.command.sourceCommandSchemaVersion === 2) {
     const replay = await readExactReplay(transaction, action, record);
     if (replay) return replay;
@@ -409,12 +457,10 @@ async function mutatePackage(
       : stateConflict;
   }
 
-  if (action === 'soft_delete') {
-    const reservation = await withdrawalReservations
-      .lockPackageWithdrawalReservation(transaction, row.packageRecordId);
-    if (reservation.status === 'blocked') return stateConflict;
-    if (reservation.status === 'integrity') return integrityFailure;
-  }
+  const reservation = await registryGovernance
+    .lockPackageWithdrawalReservation(transaction, row.packageRecordId);
+  if (reservation.status === 'blocked') return stateConflict;
+  if (reservation.status === 'integrity') return integrityFailure;
 
   const availabilityRevision = nextAvailabilityRevision(row.availabilityRevision);
   if (availabilityRevision === null) return integrityFailure;
@@ -498,6 +544,10 @@ async function mutatePackage(
       claimMutationId: false,
     });
   }
+  await registryGovernance.prepareCurrentPackageAvailability(
+    transaction,
+    row.packageRecordId,
+  );
   return {
     ok: true,
     value: mutationResult(record.command, after, true),
@@ -505,7 +555,7 @@ async function mutatePackage(
 }
 
 export function createDrizzleWorkshopModerationPersistence(
-  withdrawalReservations: RegistryPackageWithdrawalReservationPersistence<
+  registryGovernance: RegistryAvailabilityGovernanceProducer<
     WorkshopDatabaseTransaction
   >,
 ): WorkshopModerationPersistence<WorkshopDatabaseTransaction> {
@@ -515,7 +565,7 @@ export function createDrizzleWorkshopModerationPersistence(
         transaction,
         'soft_delete',
         record,
-        withdrawalReservations,
+        registryGovernance,
       );
     },
 
@@ -524,7 +574,7 @@ export function createDrizzleWorkshopModerationPersistence(
         transaction,
         'restore',
         record,
-        withdrawalReservations,
+        registryGovernance,
       );
     },
   });

@@ -11,6 +11,10 @@ export type PublicEntryDefinition = {
   sourceRoot: string;
   entryFile: string;
   importPath: string;
+  additionalEntries?: readonly Readonly<{
+    entryFile: string;
+    importPath: string;
+  }>[];
   runtimeKind: ModuleRuntimeKind;
 };
 
@@ -1388,6 +1392,10 @@ const workshopEntries: PublicEntryDefinition[] = [
     sourceRoot: 'apps/workshop/src/modules/registry/server',
     entryFile: 'apps/workshop/src/modules/registry/server/index.ts',
     importPath: '@/modules/registry/server',
+    additionalEntries: [{
+      entryFile: 'apps/workshop/src/modules/registry/server/governance/index.ts',
+      importPath: '@/modules/registry/server/governance',
+    }],
     runtimeKind: 'server',
   },
   {
@@ -1825,6 +1833,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.administration.ui', to: 'ui.native-select' },
   { from: 'workshop.administration.ui', to: 'ui.separator' },
   { from: 'workshop.administration.ui', to: 'ui.textarea' },
+  { from: 'workshop.administration.ui', to: 'shared-auth.contracts' },
   { from: 'workshop.administration.ui', to: 'workshop.administration.domain' },
   { from: 'workshop.administration.ui', to: 'workshop.content.domain' },
   { from: 'workshop.administration.ui', to: 'workshop.identity.domain' },
@@ -1838,6 +1847,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.identity.server', to: 'shared-auth.principal-server' },
   { from: 'workshop.identity.server', to: 'shared-auth.session-config' },
   { from: 'workshop.identity.server', to: 'shared-auth.session-server' },
+  { from: 'workshop.identity.server', to: 'workshop.registry.server' },
   { from: 'workshop.moderation.domain', to: 'workshop.content.domain' },
   { from: 'workshop.moderation.domain', to: 'workshop.identity.domain' },
   { from: 'workshop.moderation.server', to: 'workshop.database.schema' },
@@ -1927,6 +1937,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.review.server', to: 'workshop.resolution.server' },
   { from: 'workshop.review.ui', to: 'ui.badge' },
   { from: 'workshop.review.ui', to: 'ui.separator' },
+  { from: 'workshop.review.ui', to: 'shared-auth.contracts' },
   { from: 'workshop.review.ui', to: 'workshop.content.domain' },
   { from: 'workshop.review.ui', to: 'workshop.publication.domain' },
   { from: 'workshop.review.ui', to: 'workshop.review.domain' },
@@ -1950,6 +1961,8 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.validation.server', to: 'workshop.publication.domain' },
 ];
 const sharedAuthAllowedEdges = [
+  { from: 'auth.client', to: 'shared-auth.contracts' },
+  { from: 'auth.discord-oauth.server', to: 'shared-auth.contracts' },
   { from: 'shared-auth.session-server', to: 'shared-auth.contracts' },
   { from: 'shared-auth.session-server', to: 'shared-auth.session-config' },
   { from: 'shared-auth.principal-server', to: 'shared-auth.contracts' },

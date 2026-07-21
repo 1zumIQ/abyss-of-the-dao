@@ -284,6 +284,132 @@ describe('Workshop Registry maintenance', () => {
     expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
   });
 
+  it('renews the pinned verified Index when manifest drift still requires a solver', async () => {
+    const [v51, v52] = await Promise.all([
+      loadPublishedCardManifest('5.1.0'),
+      loadPublishedCardManifest('5.2.0'),
+    ]);
+    const index = await composeRegistryBootstrapBaseV1({
+      cardManifests: [v51],
+      packages: [await packageFixture()],
+    });
+    const base = await currentBase(
+      index.verifiedIndex,
+      '2026-07-14T04:04:05.006Z',
+    );
+    const port = createPort({
+      base,
+      drainResults: [{ status: 'empty' }, succeeded('snapshot_renewal')],
+    });
+
+    await expect(createWorkshopRegistryMaintenanceService({
+      publication: port,
+      loadCardManifests: async () => [v51, v52],
+      now: () => NOW,
+    }).runMaintenance()).resolves.toMatchObject({
+      action: { kind: 'snapshot_renewal', generation: '2' },
+    });
+
+    expect(port.prepareMaintenanceRequest).toHaveBeenCalledOnce();
+    const preparation = port.prepareMaintenanceRequest.mock.calls[0]![0];
+    expect(preparation.expectedHeadDescriptorHash).toBe(base.descriptorHash);
+    expect(registrySnapshotPublicationSourceCodec.decode(
+      preparation.sourceEnvelope,
+    ).data).toEqual({
+      kind: 'snapshot_renewal',
+      indexIdentity: {
+        sha256: index.verifiedIndex.identity.sha256,
+        byteLength: index.verifiedIndex.identity.byteLength,
+      },
+    });
+  });
+
+  it('does not renew an expired descriptor', async () => {
+    const v51 = await loadPublishedCardManifest('5.1.0');
+    const index = await composeRegistryBootstrapBaseV1({
+      cardManifests: [v51],
+      packages: [await packageFixture()],
+    });
+    const port = createPort({
+      base: await currentBase(
+        index.verifiedIndex,
+        '2026-07-14T03:04:05.006Z',
+      ),
+      drainResults: [{ status: 'empty' }],
+    });
+
+    await expect(createWorkshopRegistryMaintenanceService({
+      publication: port,
+      loadCardManifests: async () => [v51],
+      now: () => NOW,
+    }).runMaintenance()).rejects.toMatchObject({
+      code: 'REGISTRY_MAINTENANCE_CURRENT_INVALID',
+      cause: { code: 'REGISTRY_SNAPSHOT_EXPIRED' },
+    });
+    expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
+  });
+
+  it('does not renew a current base whose verified Index bytes are invalid', async () => {
+    const v51 = await loadPublishedCardManifest('5.1.0');
+    const index = await composeRegistryBootstrapBaseV1({
+      cardManifests: [v51],
+      packages: [await packageFixture()],
+    });
+    const base = await currentBase(
+      index.verifiedIndex,
+      '2026-07-14T04:04:05.006Z',
+    );
+    const tamperedBytes = Uint8Array.from(base.verifiedIndex.identity.bytes);
+    tamperedBytes[tamperedBytes.byteLength - 1] ^= 1;
+    const port = createPort({
+      base: Object.freeze({
+        ...base,
+        verifiedIndex: Object.freeze({
+          ...base.verifiedIndex,
+          identity: Object.freeze({
+            ...base.verifiedIndex.identity,
+            bytes: tamperedBytes,
+          }),
+        }),
+      }),
+      drainResults: [{ status: 'empty' }],
+    });
+
+    await expect(createWorkshopRegistryMaintenanceService({
+      publication: port,
+      loadCardManifests: async () => [v51],
+      now: () => NOW,
+    }).runMaintenance()).rejects.toMatchObject({
+      code: 'REGISTRY_MAINTENANCE_CURRENT_INVALID',
+    });
+    expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
+  });
+
+  it('does not inspect mutable manifests after the publication port rejects an unverified head', async () => {
+    const v51 = await loadPublishedCardManifest('5.1.0');
+    const index = await composeRegistryBootstrapBaseV1({
+      cardManifests: [v51],
+      packages: [],
+    });
+    const port = createPort({
+      base: await currentBase(index.verifiedIndex),
+      drainResults: [{ status: 'empty' }],
+    });
+    const untrusted = Object.assign(new Error('untrusted current pointer'), {
+      code: 'REGISTRY_CURRENT_POINTER_UNTRUSTED',
+    });
+    port.readMaintenanceBase.mockRejectedValueOnce(untrusted);
+    const loadCardManifests = vi.fn(async () => [v51]);
+
+    await expect(createWorkshopRegistryMaintenanceService({
+      publication: port,
+      loadCardManifests,
+      now: () => NOW,
+    }).runMaintenance()).rejects.toBe(untrusted);
+    expect(loadCardManifests).not.toHaveBeenCalled();
+    expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
+  });
+
   it('stops after the bounded drain and never inspects mutable Git state', async () => {
     const v51 = await loadPublishedCardManifest('5.1.0');
     const index = await composeRegistryBootstrapBaseV1({

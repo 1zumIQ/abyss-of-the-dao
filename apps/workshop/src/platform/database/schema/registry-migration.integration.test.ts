@@ -14,12 +14,66 @@ const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const packageId = `mod:${publisherId}.registry`;
 const version = '1.0.0';
 const genericSourceEnvelope = '{"schemaVersion":1,"data":{"source":"test"}}';
+const governanceSourceChangedAt = '2026-07-21T04:30:00.000Z';
 const approvalDecisionId = '01890d57-02d8-7cc1-98a1-123456789c06';
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789c07';
 const workItemId = '01890d57-02d8-7cc1-98a1-123456789c08';
 const authoringSnapshotId = '01890d57-02d8-7cc1-98a1-123456789c09';
 const validationRunId = '01890d57-02d8-7cc1-98a1-123456789c10';
 const descriptorSignatureValue = 'A'.repeat(86);
+
+function createPublisherProfileSourceEnvelope(input: Readonly<{
+  schemaVersion: 1 | 2;
+  includeRevision?: boolean;
+  includeChangedAt?: boolean;
+}>): string {
+  return JSON.stringify({
+    schemaVersion: input.schemaVersion,
+    data: {
+      kind: 'publisher_profile_changed',
+      publisherId,
+      publisher: {
+        publisherId,
+        currentDisplayName: 'Registry Publisher',
+        currentAvatarUrl: null,
+      },
+      ...(input.schemaVersion === 2 && input.includeRevision !== false
+        ? { publicProjectionRevision: 3 }
+        : {}),
+      ...(input.schemaVersion === 2 && input.includeChangedAt !== false
+        ? { publicProjectionChangedAt: governanceSourceChangedAt }
+        : {}),
+    },
+  });
+}
+
+function createReleaseAvailabilitySourceEnvelope(input: Readonly<{
+  kind: 'release_yanked' | 'release_restored';
+  availabilityRevision: number;
+  schemaVersion?: 1 | 2;
+  includeUpdatedAt?: boolean;
+}>): string {
+  const schemaVersion = input.schemaVersion ?? 2;
+  return JSON.stringify({
+    schemaVersion,
+    data: {
+      kind: input.kind,
+      packageId,
+      version,
+      releaseId,
+      availabilityRevision: input.availabilityRevision,
+      ...(schemaVersion === 1 || input.includeUpdatedAt === false
+        ? {}
+        : { availabilityUpdatedAt: governanceSourceChangedAt }),
+      ...(input.kind === 'release_restored'
+        ? {
+            artifactPathname:
+              `packages/${packageRecordId}/releases/${version}/artifact.dymod`,
+          }
+        : {}),
+    },
+  });
+}
 
 type ReleasePublishedSourceOverrides = Readonly<{
   releasePublicationId?: string;
@@ -579,7 +633,9 @@ describe('Workshop Registry persistence migration', () => {
       ) values (
         '01890d57-02d8-7cc1-98a1-123456789c24', 'preview', 'preview',
         'publisher_profile_changed', 'publisher-profile:test',
-        statement_timestamp(), '${genericSourceEnvelope}', '${'e'.repeat(64)}'
+        '${governanceSourceChangedAt}',
+        '${createPublisherProfileSourceEnvelope({ schemaVersion: 1 })}',
+        '${'e'.repeat(64)}'
       )
     `);
     await expect(database.exec(`
@@ -621,6 +677,125 @@ describe('Workshop Registry persistence migration', () => {
           updated_at = updated_at + interval '1 second'
       where request_id = '${requestId}'
     `)).rejects.toThrow('Invalid Workshop Registry publication request transition');
+  });
+
+  it('fails closed on incomplete V2 governance source envelopes', async () => {
+    await seedPublishedRelease();
+
+    const insertReleaseAvailabilityRequest = async (input: Readonly<{
+      requestId: string;
+      idempotencyKey: string;
+      kind: 'release_yanked' | 'release_restored';
+      availabilityRevision: number;
+      sourceEnvelope: string;
+    }>): Promise<void> => {
+      await database.exec(`
+        insert into workshop_registry_publication_requests (
+          request_id, environment, trust_domain, kind, idempotency_key,
+          package_record_id, release_id, source_availability_revision,
+          source_changed_at, source_envelope, source_hash
+        ) values (
+          '${input.requestId}', 'preview', 'preview', '${input.kind}',
+          '${input.idempotencyKey}', '${packageRecordId}', '${releaseId}',
+          ${input.availabilityRevision}, '${governanceSourceChangedAt}',
+          '${input.sourceEnvelope}', '${'6'.repeat(64)}'
+        )
+      `);
+    };
+
+    await insertReleaseAvailabilityRequest({
+      requestId: '01890d57-02d8-7cc1-98a1-123456789c60',
+      idempotencyKey: 'release:yanked:v2',
+      kind: 'release_yanked',
+      availabilityRevision: 1,
+      sourceEnvelope: createReleaseAvailabilitySourceEnvelope({
+        kind: 'release_yanked',
+        availabilityRevision: 1,
+      }),
+    });
+    await insertReleaseAvailabilityRequest({
+      requestId: '01890d57-02d8-7cc1-98a1-123456789c61',
+      idempotencyKey: 'release:restored:v2',
+      kind: 'release_restored',
+      availabilityRevision: 2,
+      sourceEnvelope: createReleaseAvailabilitySourceEnvelope({
+        kind: 'release_restored',
+        availabilityRevision: 2,
+      }),
+    });
+
+    await expect(insertReleaseAvailabilityRequest({
+      requestId: '01890d57-02d8-7cc1-98a1-123456789c62',
+      idempotencyKey: 'release:yanked:missing-time',
+      kind: 'release_yanked',
+      availabilityRevision: 3,
+      sourceEnvelope: createReleaseAvailabilitySourceEnvelope({
+        kind: 'release_yanked',
+        availabilityRevision: 3,
+        includeUpdatedAt: false,
+      }),
+    })).rejects.toThrow('workshop_registry_requests_source_shape');
+    await expect(insertReleaseAvailabilityRequest({
+      requestId: '01890d57-02d8-7cc1-98a1-123456789c63',
+      idempotencyKey: 'release:restored:missing-time',
+      kind: 'release_restored',
+      availabilityRevision: 4,
+      sourceEnvelope: createReleaseAvailabilitySourceEnvelope({
+        kind: 'release_restored',
+        availabilityRevision: 4,
+        includeUpdatedAt: false,
+      }),
+    })).rejects.toThrow('workshop_registry_requests_source_shape');
+    await expect(insertReleaseAvailabilityRequest({
+      requestId: '01890d57-02d8-7cc1-98a1-123456789c64',
+      idempotencyKey: 'release:yanked:missing-lineage',
+      kind: 'release_yanked',
+      availabilityRevision: 5,
+      sourceEnvelope: JSON.stringify({
+        schemaVersion: 2,
+        data: { kind: 'release_yanked' },
+      }),
+    })).rejects.toThrow('workshop_registry_requests_source_shape');
+
+    const insertPublisherProfileRequest = async (input: Readonly<{
+      requestId: string;
+      idempotencyKey: string;
+      sourceEnvelope: string;
+    }>): Promise<void> => {
+      await database.exec(`
+        insert into workshop_registry_publication_requests (
+          request_id, environment, trust_domain, kind, idempotency_key,
+          source_changed_at, source_envelope, source_hash
+        ) values (
+          '${input.requestId}', 'preview', 'preview',
+          'publisher_profile_changed', '${input.idempotencyKey}',
+          '${governanceSourceChangedAt}', '${input.sourceEnvelope}',
+          '${'7'.repeat(64)}'
+        )
+      `);
+    };
+
+    await insertPublisherProfileRequest({
+      requestId: '01890d57-02d8-7cc1-98a1-123456789c65',
+      idempotencyKey: 'publisher-profile:v2',
+      sourceEnvelope: createPublisherProfileSourceEnvelope({ schemaVersion: 2 }),
+    });
+    await expect(insertPublisherProfileRequest({
+      requestId: '01890d57-02d8-7cc1-98a1-123456789c66',
+      idempotencyKey: 'publisher-profile:missing-revision',
+      sourceEnvelope: createPublisherProfileSourceEnvelope({
+        schemaVersion: 2,
+        includeRevision: false,
+      }),
+    })).rejects.toThrow('workshop_registry_requests_source_shape');
+    await expect(insertPublisherProfileRequest({
+      requestId: '01890d57-02d8-7cc1-98a1-123456789c67',
+      idempotencyKey: 'publisher-profile:missing-time',
+      sourceEnvelope: createPublisherProfileSourceEnvelope({
+        schemaVersion: 2,
+        includeChangedAt: false,
+      }),
+    })).rejects.toThrow('workshop_registry_requests_source_shape');
   });
 
   it('permits only availability CAS updates on immutable PackageRelease facts', async () => {
@@ -693,7 +868,12 @@ describe('Workshop Registry persistence migration', () => {
       ) values (
         '01890d57-02d8-7cc1-98a1-123456789c13', 'preview', 'preview',
         'release_yanked', 'release:yank:wrong-lineage', '${otherPackageRecordId}',
-        '${releaseId}', 1, statement_timestamp(), '${genericSourceEnvelope}',
+        '${releaseId}', 1, statement_timestamp(),
+        '${createReleaseAvailabilitySourceEnvelope({
+          kind: 'release_yanked',
+          availabilityRevision: 1,
+          schemaVersion: 1,
+        })}',
         '${'d'.repeat(64)}'
       )
     `)).rejects.toThrow('workshop_registry_requests_release_fk');

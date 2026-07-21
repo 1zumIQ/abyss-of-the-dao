@@ -7,8 +7,9 @@ import {
 import { z } from 'zod';
 
 import type {
+  RegistryAvailablePackageReleaseV1,
   RegistrySnapshotDescriptorWireV1,
-  RegistrySnapshotPublicationSourceDataV1,
+  RegistrySnapshotPublicationSourceReadData,
 } from '@/modules/registry/domain';
 
 export const RegistryPublicationFailureSchemaVersion = 1 as const;
@@ -116,7 +117,7 @@ export type RegistryPublicationRequestRead = Readonly<{
   sourceChangedAt: string;
   /** Exact persisted envelope whose canonical identity was verified. */
   sourceEnvelope: unknown;
-  source: RegistrySnapshotPublicationSourceDataV1;
+  source: RegistrySnapshotPublicationSourceReadData;
   sourceHash: string;
   /** Positive decimal FIFO identity allocated after the writer lock. */
   queueOrdinal: string;
@@ -374,6 +375,11 @@ export type RegistryReleasePackageProjectionRead =
     packageId: string;
     type: 'dlc';
     publisher: null;
+    releases: readonly RegistryAvailablePackageReleaseV1[];
+    availability: 'available' | 'withdrawn';
+    availabilityRevision: number;
+    availabilityUpdatedAt: string;
+    publisherAuthority: Readonly<{ type: 'dlc'; publisher: null }>;
   }>
   | Readonly<{
     packageRecordId: string;
@@ -384,6 +390,18 @@ export type RegistryReleasePackageProjectionRead =
       currentDisplayName: string;
       /** V1 has no Workshop-owned public avatar object. */
       currentAvatarUrl: null;
+    }>;
+    releases: readonly RegistryAvailablePackageReleaseV1[];
+    availability: 'available' | 'withdrawn';
+    availabilityRevision: number;
+    availabilityUpdatedAt: string;
+    publisherAuthority: Readonly<{
+      type: 'mod';
+      publisher: Readonly<{
+        publisherId: string;
+        publicProjectionRevision: number;
+        publicProjectionChangedAt: string;
+      }>;
     }>;
   }>;
 
@@ -425,7 +443,11 @@ export type RegistryPackageWithdrawalReservationRead =
 export type RegistryPackageWithdrawalReservationPersistence<Transaction> = Readonly<{
   lockPackageWithdrawalReservation(
     transaction: Transaction,
-    packageRecordId: string,
+    input: Readonly<{
+      packageRecordId: string;
+      environment: RegistryPublicationEnvironment;
+      trustDomain: RegistryPublicationEnvironment;
+    }>,
   ): Promise<RegistryPackageWithdrawalReservationRead>;
 }>;
 
@@ -527,11 +549,18 @@ export interface RegistryPublicationPersistence<Transaction> {
   }>>;
   readReleasePackageProjection(
     transaction: Transaction,
-    packageRecordId: string,
+    input: Readonly<{
+      packageRecordId: string;
+      environment: RegistryPublicationEnvironment;
+    }>,
   ): Promise<RegistryReleasePackageProjectionRead | null>;
   lockPackageWithdrawalReservation(
     transaction: Transaction,
-    packageRecordId: string,
+    input: Readonly<{
+      packageRecordId: string;
+      environment: RegistryPublicationEnvironment;
+      trustDomain: RegistryPublicationEnvironment;
+    }>,
   ): Promise<RegistryPackageWithdrawalReservationRead>;
   hasPublishedReleases(transaction: Transaction): Promise<boolean>;
   /**

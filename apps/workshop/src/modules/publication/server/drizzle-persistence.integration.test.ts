@@ -424,8 +424,11 @@ async function seedApprovedPublication(): Promise<void> {
     await database.query(`
       insert into workshop_publisher_profiles (
         profile_id, discord_subject_key, publisher_id,
-        last_known_username, last_known_display_name
-      ) values ($1, $2, $3, 'publisher', 'Publisher')
+        last_known_username, last_known_display_name, created_at, updated_at
+      ) values (
+        $1, $2, $3, 'publisher', 'Publisher',
+        '2026-07-19T00:00:00Z', '2026-07-19T00:00:00Z'
+      )
     `, [ids.profile, `dsk_v1_${'d'.repeat(64)}`, publisherId]);
     await database.query(
       'insert into workshop_profile_usage (profile_id) values ($1)',
@@ -774,6 +777,43 @@ const registryFixture = {
 } as const;
 
 function registryReleaseSource() {
+  const publisher = {
+    publisherId,
+    currentDisplayName: 'Publisher',
+    currentAvatarUrl: null,
+  } as const;
+  const release = {
+    version: draft.version,
+    availability: 'available',
+    displayName: 'Snow',
+    summary: 'A publication integration fixture.',
+    publishedAt: '2026-07-19T01:00:00.000Z',
+    counts: {
+      dependencies: 1,
+      conflicts: 0,
+      worldbookEntries: 1,
+      characterEntries: 0,
+      regexEntries: 0,
+      styles: 0,
+      assets: 0,
+    },
+    dependencies: { [relationTargetPackageId]: '^1.0.0' },
+    conflicts: {},
+    releaseDocument: {
+      pathname:
+        `packages/${ids.packageRecord}/releases/${draft.version}/release-document.json`,
+      sha256: 'c'.repeat(64),
+      byteLength: 256,
+      mediaType: 'application/json',
+    },
+    artifact: {
+      pathname: `packages/${ids.packageRecord}/releases/${draft.version}/artifact.dymod`,
+      sha256: 'd'.repeat(64),
+      byteLength: 1_024,
+      mediaType: 'application/vnd.daoyuan.dymod+zip',
+    },
+  } as const;
+
   return registrySnapshotPublicationSourceCodec.encode({
     kind: 'release_published',
     releasePublicationId: ids.publication,
@@ -782,41 +822,22 @@ function registryReleaseSource() {
       packageRecordId: ids.packageRecord,
       packageId,
       type: 'mod',
+      publisher,
+    },
+    release,
+    targetPackage: {
+      packageId,
+      type: 'mod',
+      availability: 'available',
+      publisher,
+      releases: [release],
+    },
+    publisherAuthority: {
+      type: 'mod',
       publisher: {
         publisherId,
-        currentDisplayName: 'Publisher',
-        currentAvatarUrl: null,
-      },
-    },
-    release: {
-      version: draft.version,
-      availability: 'available',
-      displayName: 'Snow',
-      summary: 'A publication integration fixture.',
-      publishedAt: '2026-07-19T01:00:00.000Z',
-      counts: {
-        dependencies: 1,
-        conflicts: 0,
-        worldbookEntries: 1,
-        characterEntries: 0,
-        regexEntries: 0,
-        styles: 0,
-        assets: 0,
-      },
-      dependencies: { [relationTargetPackageId]: '^1.0.0' },
-      conflicts: {},
-      releaseDocument: {
-        pathname:
-          `packages/${ids.packageRecord}/releases/${draft.version}/release-document.json`,
-        sha256: 'c'.repeat(64),
-        byteLength: 256,
-        mediaType: 'application/json',
-      },
-      artifact: {
-        pathname: `packages/${ids.packageRecord}/releases/${draft.version}/artifact.dymod`,
-        sha256: 'd'.repeat(64),
-        byteLength: 1_024,
-        mediaType: 'application/vnd.daoyuan.dymod+zip',
+        publicProjectionRevision: 0,
+        publicProjectionChangedAt: '2026-07-19T00:00:00.000Z',
       },
     },
   });

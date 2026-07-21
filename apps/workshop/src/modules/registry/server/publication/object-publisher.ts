@@ -5,8 +5,8 @@ import { getDownloadUrl } from '@vercel/blob';
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
+  RegistryIndexSchemaVersion,
   assertReleaseDocumentMatchesIndexReleaseV1,
-  decodeRegistryIndexWire,
   encodeRegistryCanonicalJson,
   registryIndexPathnameSchemaV1,
   registryIndexWireSchemaV1,
@@ -121,10 +121,11 @@ async function prepareRegistryIndex(
     const supplied = input.verifiedIndex;
     const verified = await verifyRegistryCanonicalWireBytes({
       lineage: 'registry-index',
+      currentSchemaVersion: RegistryIndexSchemaVersion,
+      schema: registryIndexWireSchemaV1,
       bytes: supplied.identity.bytes,
       maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
       expectedIdentity: supplied.identity,
-      decode: decodeRegistryIndexWire,
     });
     const suppliedWire = encodeRegistryCanonicalJson(
       registryIndexWireSchemaV1,
@@ -152,10 +153,11 @@ async function prepareRegistryIndex(
       maximumReadBytes: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
       verifyReadback: (bytes: Uint8Array) => verifyRegistryCanonicalWireBytes({
         lineage: 'registry-index',
+        currentSchemaVersion: RegistryIndexSchemaVersion,
+        schema: registryIndexWireSchemaV1,
         bytes,
         maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
         expectedIdentity: verified.identity,
-        decode: decodeRegistryIndexWire,
       }),
     });
   } catch (error) {

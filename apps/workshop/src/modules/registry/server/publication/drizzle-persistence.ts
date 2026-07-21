@@ -13,20 +13,21 @@ import {
 } from 'drizzle-orm';
 import { z } from 'zod';
 
-import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 import {
   decodeRegistrySnapshotDescriptorWire,
   encodeRegistryCanonicalJson,
+  registryAvailablePackageSchemaV1,
   registryByteLengthSchema,
   registryGenerationSchema,
   registryIndexPathnameSchemaV1,
-  registryReleasePublishedPackageSchemaV1,
   registrySha256Schema,
   registrySnapshotDescriptorWireSchemaV1,
   registrySnapshotPublicationSourceCodec,
   registryTrustDomainSchema,
-  type RegistrySnapshotPublicationSourceDataV1,
-  type RegistrySnapshotPublicationSourceEnvelopeV1,
+  type RegistrySnapshotPublicationSourceDataV2,
+  type RegistrySnapshotPublicationSourceEnvelopeV2,
+  type RegistrySnapshotPublicationSourceReadData,
 } from '@/modules/registry/domain';
 import {
   cardComponentIdSchemaV1,
@@ -36,7 +37,6 @@ import {
   workshopPackageReleaseRegistryStates,
   workshopPackageReleases,
   workshopPackages,
-  workshopPublisherProfiles,
   workshopReleasePublications,
   workshopRegistryHeads,
   workshopRegistryObjects,
@@ -75,6 +75,7 @@ import {
   type RegistryReleasePackageProjectionRead,
   type RegistryPublicationSnapshotRead,
 } from './persistence';
+import { createDrizzleRegistryAvailabilityAuthorityPersistence } from './drizzle-governance-producer';
 
 type RequestRow = typeof workshopRegistryPublicationRequests.$inferSelect;
 type ObjectRow = typeof workshopRegistryObjects.$inferSelect;
@@ -146,6 +147,12 @@ const nonterminalReleaseReadInputSchema = z.strictObject({
   environment: environmentSchema,
   trustDomain: registryTrustDomainSchema,
   releasePublicationId: uuidV7Schema,
+});
+
+const packageWithdrawalReservationInputSchema = z.strictObject({
+  packageRecordId: uuidV7Schema,
+  environment: environmentSchema,
+  trustDomain: registryTrustDomainSchema,
 });
 
 const fenceSchema = z.strictObject({
@@ -291,13 +298,13 @@ function canonicalHash(value: unknown): string {
 }
 
 function normalizeSource(input: unknown): Readonly<{
-  envelope: RegistrySnapshotPublicationSourceEnvelopeV1;
-  source: RegistrySnapshotPublicationSourceDataV1;
+  envelope: RegistrySnapshotPublicationSourceEnvelopeV2;
+  source: RegistrySnapshotPublicationSourceDataV2;
   hash: string;
 }> {
   try {
-    const decoded = registrySnapshotPublicationSourceCodec.decode(input);
-    const envelope = registrySnapshotPublicationSourceCodec.encode(decoded.data);
+    const current = registrySnapshotPublicationSourceCodec.currentSchema.parse(input);
+    const envelope = registrySnapshotPublicationSourceCodec.encode(current.data);
     return Object.freeze({
       envelope,
       source: envelope.data,
@@ -318,7 +325,7 @@ function decodeStoredSource(
   expectedHashInput: unknown,
 ): Readonly<{
   envelope: unknown;
-  source: RegistrySnapshotPublicationSourceDataV1;
+  source: RegistrySnapshotPublicationSourceReadData;
   hash: string;
 }> {
   try {
@@ -406,6 +413,16 @@ function decodeRequestRow(row: RequestRow): RegistryPublicationRequestRead {
     const source = decodeStoredSource(row.sourceEnvelope, row.sourceHash);
     if (source.source.kind !== row.kind) {
       throw new TypeError('Registry request kind mismatch');
+    }
+    const lineage = sourceLineage(source.source, row.packageRecordId);
+    if (
+      row.packageRecordId !== lineage.packageRecordId
+      || row.releaseId !== lineage.releaseId
+      || row.releasePublicationId !== lineage.releasePublicationId
+      || row.plannedReleaseId !== lineage.plannedReleaseId
+      || row.sourceAvailabilityRevision !== lineage.sourceAvailabilityRevision
+    ) {
+      throw new TypeError('Registry request source lineage mismatch');
     }
     const generation = row.allocatedGeneration === null
       ? null
@@ -855,7 +872,7 @@ function asNonterminalReleaseRequest(
 }
 
 function sourceLineage(
-  source: RegistrySnapshotPublicationSourceDataV1,
+  source: RegistrySnapshotPublicationSourceReadData,
   packageRecordIdInput: string | null | undefined,
 ): Readonly<{
   packageRecordId: string | null;
@@ -900,7 +917,9 @@ function sourceLineage(
         releaseId: null,
         releasePublicationId: null,
         plannedReleaseId: null,
-        sourceAvailabilityRevision: null,
+        sourceAvailabilityRevision: 'sourceSchemaVersion' in source
+          ? null
+          : source.availabilityRevision,
       });
     case 'release_yanked':
     case 'release_restored':
@@ -941,7 +960,7 @@ function assertExactRequestReplay(
     trustDomain: RegistryPublicationEnvironment;
     idempotencyKey: string;
     sourceChangedAt: string;
-    sourceEnvelope: RegistrySnapshotPublicationSourceEnvelopeV1;
+    sourceEnvelope: RegistrySnapshotPublicationSourceEnvelopeV2;
     sourceHash: string;
     lineage: ReturnType<typeof sourceLineage>;
   }>,
@@ -969,7 +988,7 @@ function assertExactRequestReplay(
 
 function assertExactReleaseDocument(
   object: RegistryPublicationObjectRead,
-  source: Extract<RegistrySnapshotPublicationSourceDataV1, {
+  source: Extract<RegistrySnapshotPublicationSourceReadData, {
     kind: 'release_published';
   }>,
   environment: RegistryPublicationEnvironment,
@@ -1029,13 +1048,15 @@ function assertExactIndexObject(
 }
 
 function sourcePackageId(
-  source: RegistrySnapshotPublicationSourceDataV1,
+  source: RegistrySnapshotPublicationSourceReadData,
 ): string | null {
   switch (source.kind) {
     case 'release_published':
       return source.package.packageId;
     case 'package_withdrawn':
-      return source.packageId;
+      return 'sourceSchemaVersion' in source
+        ? source.packageId
+        : source.package.packageId;
     case 'package_restored':
       return source.package.packageId;
     case 'release_yanked':
@@ -1047,7 +1068,7 @@ function sourcePackageId(
 }
 
 function releasePackageRelationIds(
-  source: RegistrySnapshotPublicationSourceDataV1,
+  source: RegistrySnapshotPublicationSourceReadData,
 ): readonly string[] {
   if (source.kind !== 'release_published') return Object.freeze([]);
   return Object.freeze([...new Set([
@@ -1059,7 +1080,7 @@ function releasePackageRelationIds(
 
 async function lockRequestSourcePackages(
   transaction: WorkshopDatabaseTransaction,
-  source: RegistrySnapshotPublicationSourceDataV1,
+  source: RegistrySnapshotPublicationSourceReadData,
   packageRecordId: string | null,
   relatedPackageRecordsInput: Readonly<Record<string, string>> | undefined,
 ): Promise<boolean> {
@@ -1208,6 +1229,7 @@ async function lockNonterminalReleaseRequest(
 async function prepareRequest(
   transaction: WorkshopDatabaseTransaction,
   inputValue: PrepareRegistryPublicationRequestInput,
+  publication: RegistryPublicationPersistence<WorkshopDatabaseTransaction>,
 ): Promise<PrepareRegistryPublicationRequestResult> {
   const input = parseInput(prepareInputSchema, inputValue);
   ensureExactEnvironment(input.environment, input.trustDomain);
@@ -1232,6 +1254,114 @@ async function prepareRequest(
     lineage,
   );
   if (replay !== null) return replay;
+
+  const authority = createDrizzleRegistryAvailabilityAuthorityPersistence(
+    input.environment,
+    publication,
+  );
+  if (normalized.source.kind === 'release_published') {
+    const current = await readReleasePackageProjection(
+      transaction,
+      {
+        packageRecordId: normalized.source.package.packageRecordId,
+        environment: input.environment,
+      },
+      publication,
+    );
+    if (current === null || current.availability !== 'available') {
+      throw persistenceError(
+        'state_conflict',
+        'Registry release package authority is not currently available',
+      );
+    }
+    const currentPackage = {
+      packageRecordId: current.packageRecordId,
+      packageId: current.packageId,
+      type: current.type,
+      publisher: current.publisher,
+    };
+    const currentTarget = registryAvailablePackageSchemaV1.parse({
+      packageId: current.packageId,
+      type: current.type,
+      availability: 'available',
+      publisher: current.publisher,
+      releases: [normalized.source.release, ...current.releases],
+    });
+    if (
+      !canonicalEqual(normalized.source.package, currentPackage)
+      || !canonicalEqual(
+        normalized.source.publisherAuthority,
+        current.publisherAuthority,
+      )
+      || !canonicalEqual(normalized.source.targetPackage, currentTarget)
+    ) {
+      throw persistenceError(
+        'state_conflict',
+        'Registry release target does not match current publisher and package authority',
+      );
+    }
+  }
+  if (normalized.source.kind === 'publisher_profile_changed') {
+    const current = await authority.readCurrentPublisherProfileTarget(
+      transaction,
+      normalized.source.publisherId,
+    );
+    if (
+      current === null
+      || current.sourceChangedAt !== input.sourceChangedAt
+      || !canonicalEqual(current.source, normalized.source)
+    ) {
+      throw persistenceError(
+        'state_conflict',
+        'Registry publisher profile source does not match current authority',
+      );
+    }
+  }
+  if (
+    normalized.source.kind === 'package_withdrawn'
+    || normalized.source.kind === 'package_restored'
+  ) {
+    const current = await authority.readCurrentPackageAvailabilityTarget(
+      transaction,
+      normalized.source.packageRecordId,
+    );
+    if (
+      current.sourceChangedAt !== input.sourceChangedAt
+      || !canonicalEqual(current.source, normalized.source)
+    ) {
+      throw persistenceError(
+        'state_conflict',
+        'Registry package availability source does not match current authority',
+      );
+    }
+  }
+  if (
+    normalized.source.kind === 'release_yanked'
+    || normalized.source.kind === 'release_restored'
+  ) {
+    if (input.packageRecordId === undefined || input.packageRecordId === null) {
+      throw persistenceError(
+        'invalid_input',
+        'Registry release availability source requires its package record',
+      );
+    }
+    const current = await authority.readCurrentReleaseAvailabilityTarget(
+      transaction,
+      {
+        packageRecordId: input.packageRecordId,
+        releaseId: normalized.source.releaseId,
+      },
+    );
+    if (
+      current.sourceChangedAt !== input.sourceChangedAt
+      || !canonicalEqual(current.source, normalized.source)
+    ) {
+      throw persistenceError(
+        'state_conflict',
+        'Registry release availability source does not match current authority',
+      );
+    }
+  }
 
   const packageFactsMatch = await lockRequestSourcePackages(
     transaction,
@@ -1324,7 +1454,10 @@ async function prepareRequest(
       packageRecordId: workshopPackageReleases.packageRecordId,
       packageId: workshopPackageReleases.packageId,
       version: workshopPackageReleases.version,
+      yankedAt: workshopPackageReleases.yankedAt,
       availabilityRevision: workshopPackageReleases.availabilityRevision,
+      availabilityUpdatedAt: workshopPackageReleases.availabilityUpdatedAt,
+      artifactPathname: workshopPackageReleases.artifactPathname,
     }).from(workshopPackageReleases).where(and(
       eq(workshopPackageReleases.releaseId, normalized.source.releaseId),
       eq(workshopPackageReleases.packageRecordId, lineage.packageRecordId!),
@@ -1334,10 +1467,49 @@ async function prepareRequest(
       || release.packageId !== normalized.source.packageId
       || release.version !== normalized.source.version
       || release.availabilityRevision !== normalized.source.availabilityRevision
+      || release.availabilityUpdatedAt.toISOString()
+        !== new Date(input.sourceChangedAt).toISOString()
+      || (normalized.source.kind === 'release_yanked') !== (release.yankedAt !== null)
+      || (
+        normalized.source.kind === 'release_restored'
+        && normalized.source.artifactPathname !== release.artifactPathname
+      )
     ) {
       throw persistenceError(
         'state_conflict',
         'Registry release availability source does not match current release facts',
+      );
+    }
+  }
+
+  if (
+    normalized.source.kind === 'package_withdrawn'
+    || normalized.source.kind === 'package_restored'
+  ) {
+    const [pkg] = await transaction.select({
+      packageId: workshopPackages.packageId,
+      deletedAt: workshopPackages.deletedAt,
+      availabilityRevision: workshopPackages.availabilityRevision,
+      availabilityUpdatedAt: workshopPackages.availabilityUpdatedAt,
+    }).from(workshopPackages).where(eq(
+      workshopPackages.packageRecordId,
+      normalized.source.packageRecordId,
+    )).limit(1).for('share');
+    const withdrawn = normalized.source.kind === 'package_withdrawn';
+    if (
+      pkg === undefined
+      || pkg.packageId !== normalized.source.package.packageId
+      || pkg.availabilityRevision !== normalized.source.availabilityRevision
+      || pkg.availabilityUpdatedAt.toISOString()
+        !== normalized.source.availabilityUpdatedAt
+      || pkg.availabilityUpdatedAt.toISOString()
+        !== new Date(input.sourceChangedAt).toISOString()
+      || withdrawn !== (pkg.deletedAt !== null)
+      || withdrawn !== (normalized.source.package.availability === 'withdrawn')
+    ) {
+      throw persistenceError(
+        'state_conflict',
+        'Registry package availability source does not match current package facts',
       );
     }
   }
@@ -2548,60 +2720,62 @@ async function finalizePostCas(
 
 async function readReleasePackageProjection(
   transaction: WorkshopDatabaseTransaction,
-  packageRecordIdInput: string,
+  input: Readonly<{
+    packageRecordId: string;
+    environment: RegistryPublicationEnvironment;
+  }>,
+  publication: RegistryPublicationPersistence<WorkshopDatabaseTransaction>,
 ): Promise<RegistryReleasePackageProjectionRead | null> {
-  const packageRecordId = parseInput(uuidV7Schema, packageRecordIdInput);
-  const [row] = await transaction.select({
-    packageRecordId: workshopPackages.packageRecordId,
-    packageId: workshopPackages.packageId,
-    type: workshopPackages.type,
-    publisherId: workshopPackages.publisherId,
-    ownerPublisherId: workshopPublisherProfiles.publisherId,
-    currentDisplayName: workshopPublisherProfiles.lastKnownDisplayName,
-  }).from(workshopPackages).leftJoin(
-    workshopPublisherProfiles,
-    eq(workshopPublisherProfiles.profileId, workshopPackages.ownerProfileId),
-  ).where(eq(workshopPackages.packageRecordId, packageRecordId)).limit(1);
-  if (row === undefined) return null;
-
-  try {
-    if (
-      row.type === 'mod'
-      && (row.publisherId === null || row.publisherId !== row.ownerPublisherId)
-    ) {
-      throw new TypeError('Registry MOD publisher lineage is incomplete');
+  const authority = await createDrizzleRegistryAvailabilityAuthorityPersistence(
+    input.environment,
+    publication,
+  ).readCurrentReleasePackageAuthorityBase(
+    transaction,
+    input.packageRecordId,
+  );
+  if (authority.package.type === 'dlc') {
+    if (authority.publisherAuthority.type !== 'dlc') {
+      throw persistenceError(
+        'data_integrity',
+        'Registry DLC publisher authority is invalid',
+      );
     }
-    return registryReleasePublishedPackageSchemaV1.parse(row.type === 'dlc'
-      ? {
-        packageRecordId: row.packageRecordId,
-        packageId: row.packageId,
-        type: 'dlc',
-        publisher: null,
-      }
-      : {
-        packageRecordId: row.packageRecordId,
-        packageId: row.packageId,
-        type: 'mod',
-        publisher: {
-          publisherId: row.publisherId,
-          currentDisplayName: row.currentDisplayName,
-          currentAvatarUrl: null,
-        },
-      });
-  } catch (error) {
+    return Object.freeze({
+      ...authority.package,
+      releases: authority.releases,
+      availability: authority.availability,
+      availabilityRevision: authority.availabilityRevision,
+      availabilityUpdatedAt: authority.availabilityUpdatedAt,
+      publisherAuthority: authority.publisherAuthority,
+    });
+  }
+  if (authority.publisherAuthority.type !== 'mod') {
     throw persistenceError(
       'data_integrity',
-      'Stored Registry package projection is invalid',
-      error,
+      'Registry MOD publisher authority is invalid',
     );
   }
+  return Object.freeze({
+    ...authority.package,
+    releases: authority.releases,
+    availability: authority.availability,
+    availabilityRevision: authority.availabilityRevision,
+    availabilityUpdatedAt: authority.availabilityUpdatedAt,
+    publisherAuthority: authority.publisherAuthority,
+  });
 }
 
 async function lockPackageWithdrawalReservation(
   transaction: WorkshopDatabaseTransaction,
-  packageRecordIdInput: string,
+  inputValue: Readonly<{
+    packageRecordId: string;
+    environment: RegistryPublicationEnvironment;
+    trustDomain: RegistryPublicationEnvironment;
+  }>,
 ): Promise<RegistryPackageWithdrawalReservationRead> {
-  const packageRecordId = parseInput(uuidV7Schema, packageRecordIdInput);
+  const input = parseInput(packageWithdrawalReservationInputSchema, inputValue);
+  ensureExactEnvironment(input.environment, input.trustDomain);
+  const packageRecordId = input.packageRecordId;
   const [lockedPackage] = await transaction.select({
     packageRecordId: workshopPackages.packageRecordId,
   }).from(workshopPackages).where(eq(
@@ -2617,6 +2791,8 @@ async function lockPackageWithdrawalReservation(
 
   const discoveredRequests = await transaction.select({
     requestId: workshopRegistryPublicationRequests.requestId,
+    environment: workshopRegistryPublicationRequests.environment,
+    trustDomain: workshopRegistryPublicationRequests.trustDomain,
     releasePublicationId: workshopRegistryPublicationRequests.releasePublicationId,
     status: workshopRegistryPublicationRequests.status,
   }).from(workshopRegistryPublicationRequests).where(and(
@@ -2624,6 +2800,18 @@ async function lockPackageWithdrawalReservation(
     eq(workshopRegistryPublicationRequests.kind, 'release_published'),
   )).orderBy(asc(workshopRegistryPublicationRequests.requestId));
   if (discoveredRequests.length === 0) return Object.freeze({ status: 'clear' });
+  if (discoveredRequests.some((request) => (
+    request.environment !== input.environment
+    || request.trustDomain !== input.trustDomain
+  ))) {
+    const discovered = discoveredRequests[0]!;
+    return Object.freeze({
+      status: 'integrity',
+      requestId: discovered.requestId,
+      requestStatus: discovered.status,
+      snapshotStatus: null,
+    });
+  }
 
   const releasePublicationIds = [...new Set(discoveredRequests.flatMap((request) => (
     request.releasePublicationId === null ? [] : [request.releasePublicationId]
@@ -2645,6 +2833,16 @@ async function lockPackageWithdrawalReservation(
     publication.releasePublicationId,
     publication,
   ]));
+  await transaction.select({
+    releaseId: workshopPackageReleases.releaseId,
+  }).from(workshopPackageReleases).where(eq(
+    workshopPackageReleases.packageRecordId,
+    packageRecordId,
+  )).orderBy(asc(workshopPackageReleases.releaseId)).for('update');
+
+  // Package/publication authority is locked before the global writer. Request
+  // and snapshot rows are locked only afterwards, matching claim/finalize.
+  await acquireWriterLock(transaction, input.trustDomain);
 
   const requestRows = await transaction.select().from(
     workshopRegistryPublicationRequests,
@@ -2795,7 +2993,7 @@ RegistryPublicationPersistence<WorkshopDatabaseTransaction> {
       () => lockNonterminalReleaseRequest(transaction, input),
     ),
     prepareRequest: (transaction, input) => protect(
-      () => prepareRequest(transaction, input),
+      () => prepareRequest(transaction, input, persistence),
     ),
     claimNextRequest: (transaction, input) => protect(
       () => claimNextRequest(transaction, input),
@@ -2861,8 +3059,8 @@ RegistryPublicationPersistence<WorkshopDatabaseTransaction> {
     readFinalizedPostCasReconciliationState: (transaction, requestId) => protect(
       () => readFinalizedPostCasReconciliationState(transaction, requestId),
     ),
-    readReleasePackageProjection: (transaction, packageRecordId) => protect(
-      () => readReleasePackageProjection(transaction, packageRecordId),
+    readReleasePackageProjection: (transaction, input) => protect(
+      () => readReleasePackageProjection(transaction, input, persistence),
     ),
     lockPackageWithdrawalReservation: (transaction, packageRecordId) => protect(
       () => lockPackageWithdrawalReservation(transaction, packageRecordId),

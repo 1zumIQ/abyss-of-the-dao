@@ -12,6 +12,11 @@ import {
 
 export type WorkshopDatabase = NeonDatabase<typeof schema>;
 
+/** Shared transaction shape; feature modules must not import it from Identity. */
+export type WorkshopDatabaseTransaction = Parameters<
+  Parameters<WorkshopDatabase['transaction']>[0]
+>[0];
+
 export type WorkshopDatabaseSession = Readonly<{
   db: WorkshopDatabase;
   close: () => Promise<void>;

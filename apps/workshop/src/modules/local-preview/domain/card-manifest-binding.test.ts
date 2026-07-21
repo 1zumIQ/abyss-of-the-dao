@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  decodeRegistryIndexWire,
+  RegistryIndexSchemaVersion,
   encodeRegistryCanonicalJson,
   registryIndexWireSchemaV1,
   verifyRegistryCanonicalWireBytes,
@@ -111,9 +111,10 @@ async function bind(
   const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, wire);
   const pinnedIndex = await verifyRegistryCanonicalWireBytes({
     lineage: 'registry-index',
+    currentSchemaVersion: RegistryIndexSchemaVersion,
+    schema: registryIndexWireSchemaV1,
     bytes: encoded.bytes,
     maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-    decode: decodeRegistryIndexWire,
   });
   return bindLocalSnapshotToCardManifest(
     decodeLocalSnapshotBytes(encode(card)),

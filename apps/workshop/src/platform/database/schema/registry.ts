@@ -136,7 +136,7 @@ export const workshopRegistryPublicationRequests = pgTable(
     check(
       'workshop_registry_requests_source',
       sql`${versionedObjectEnvelopeCheck(table.sourceEnvelope)}
-        and ${table.sourceEnvelope} ->> 'schemaVersion' = '1'
+        and ${table.sourceEnvelope} ->> 'schemaVersion' in ('1', '2')
         and ${sha256Check(table.sourceHash)}`,
     ),
     check(
@@ -145,7 +145,7 @@ export const workshopRegistryPublicationRequests = pgTable(
     ),
     check(
       'workshop_registry_requests_source_shape',
-      sql`case ${table.kind}
+      sql`(case ${table.kind}
         when 'release_published' then
           ${table.packageRecordId} is not null
           and ${table.releaseId} is null
@@ -168,20 +168,54 @@ export const workshopRegistryPublicationRequests = pgTable(
           and jsonb_typeof(
             ${table.sourceEnvelope} #> '{data,release,artifact,sha256}'
           ) = 'string'
+          and (
+            ${table.sourceEnvelope} ->> 'schemaVersion' = '1'
+            or (
+              ${table.sourceEnvelope} #>> '{data,targetPackage,availability}' = 'available'
+              and ${table.sourceEnvelope} #>> '{data,targetPackage,packageId}'
+                = ${table.sourceEnvelope} #>> '{data,package,packageId}'
+              and ${table.sourceEnvelope} #>> '{data,publisherAuthority,type}'
+                = ${table.sourceEnvelope} #>> '{data,package,type}'
+            )
+          )
         when 'package_withdrawn' then
           ${table.packageRecordId} is not null
           and ${table.releaseId} is null
           and ${table.releasePublicationId} is null
           and ${table.plannedReleaseId} is null
-          and ${table.sourceAvailabilityRevision} is null
           and ${table.sourceChangedAt} is not null
+          and ${table.sourceEnvelope} #>> '{data,kind}' = 'package_withdrawn'
+          and ${table.sourceEnvelope} #>> '{data,packageRecordId}'
+            = ${table.packageRecordId}::text
+          and case ${table.sourceEnvelope} ->> 'schemaVersion'
+            when '1' then
+              ${table.sourceAvailabilityRevision} is null
+              and jsonb_typeof(${table.sourceEnvelope} #> '{data,packageId}') = 'string'
+            when '2' then
+              ${table.sourceAvailabilityRevision} is not null
+              and ${table.sourceEnvelope} #>> '{data,availabilityRevision}'
+                = ${table.sourceAvailabilityRevision}::text
+              and ${table.sourceEnvelope} #>> '{data,package,availability}' = 'withdrawn'
+            else false
+          end
         when 'package_restored' then
           ${table.packageRecordId} is not null
           and ${table.releaseId} is null
           and ${table.releasePublicationId} is null
           and ${table.plannedReleaseId} is null
-          and ${table.sourceAvailabilityRevision} is null
           and ${table.sourceChangedAt} is not null
+          and ${table.sourceEnvelope} #>> '{data,kind}' = 'package_restored'
+          and ${table.sourceEnvelope} #>> '{data,packageRecordId}'
+            = ${table.packageRecordId}::text
+          and ${table.sourceEnvelope} #>> '{data,package,availability}' = 'available'
+          and case ${table.sourceEnvelope} ->> 'schemaVersion'
+            when '1' then ${table.sourceAvailabilityRevision} is null
+            when '2' then
+              ${table.sourceAvailabilityRevision} is not null
+              and ${table.sourceEnvelope} #>> '{data,availabilityRevision}'
+                = ${table.sourceAvailabilityRevision}::text
+            else false
+          end
         when 'release_yanked' then
           ${table.packageRecordId} is not null
           and ${table.releaseId} is not null
@@ -189,6 +223,22 @@ export const workshopRegistryPublicationRequests = pgTable(
           and ${table.plannedReleaseId} is null
           and ${table.sourceAvailabilityRevision} is not null
           and ${table.sourceChangedAt} is not null
+          and ${table.sourceEnvelope} #>> '{data,kind}' = 'release_yanked'
+          and ${table.sourceEnvelope} #>> '{data,releaseId}' = ${table.releaseId}::text
+          and ${table.sourceEnvelope} #>> '{data,availabilityRevision}'
+            = ${table.sourceAvailabilityRevision}::text
+          and case ${table.sourceEnvelope} ->> 'schemaVersion'
+            when '1' then true
+            when '2' then
+              jsonb_typeof(
+                ${table.sourceEnvelope} #> '{data,availabilityUpdatedAt}'
+              ) = 'string'
+              and (
+                ${table.sourceEnvelope} #>> '{data,availabilityUpdatedAt}'
+              )::timestamp with time zone = ${table.sourceChangedAt}
+              and ${table.sourceAvailabilityRevision} % 2 = 1
+            else false
+          end
         when 'release_restored' then
           ${table.packageRecordId} is not null
           and ${table.releaseId} is not null
@@ -196,6 +246,55 @@ export const workshopRegistryPublicationRequests = pgTable(
           and ${table.plannedReleaseId} is null
           and ${table.sourceAvailabilityRevision} is not null
           and ${table.sourceChangedAt} is not null
+          and ${table.sourceEnvelope} #>> '{data,kind}' = 'release_restored'
+          and ${table.sourceEnvelope} #>> '{data,releaseId}' = ${table.releaseId}::text
+          and ${table.sourceEnvelope} #>> '{data,availabilityRevision}'
+            = ${table.sourceAvailabilityRevision}::text
+          and case ${table.sourceEnvelope} ->> 'schemaVersion'
+            when '1' then true
+            when '2' then
+              jsonb_typeof(
+                ${table.sourceEnvelope} #> '{data,availabilityUpdatedAt}'
+              ) = 'string'
+              and (
+                ${table.sourceEnvelope} #>> '{data,availabilityUpdatedAt}'
+              )::timestamp with time zone = ${table.sourceChangedAt}
+              and ${table.sourceAvailabilityRevision} % 2 = 0
+            else false
+          end
+        when 'publisher_profile_changed' then
+          ${table.packageRecordId} is null
+          and ${table.releaseId} is null
+          and ${table.releasePublicationId} is null
+          and ${table.plannedReleaseId} is null
+          and ${table.sourceAvailabilityRevision} is null
+          and ${table.sourceChangedAt} is not null
+          and ${table.sourceEnvelope} #>> '{data,kind}'
+            = 'publisher_profile_changed'
+          and jsonb_typeof(
+            ${table.sourceEnvelope} #> '{data,publisherId}'
+          ) = 'string'
+          and ${table.sourceEnvelope} #>> '{data,publisher,publisherId}'
+            = ${table.sourceEnvelope} #>> '{data,publisherId}'
+          and case ${table.sourceEnvelope} ->> 'schemaVersion'
+            when '1' then true
+            when '2' then
+              jsonb_typeof(
+                ${table.sourceEnvelope} #> '{data,publicProjectionRevision}'
+              ) = 'number'
+              and ${table.sourceEnvelope} #>> '{data,publicProjectionRevision}'
+                ~ '^(0|[1-9][0-9]*)$'
+              and (
+                ${table.sourceEnvelope} #>> '{data,publicProjectionRevision}'
+              )::numeric between 0 and 9007199254740991
+              and jsonb_typeof(
+                ${table.sourceEnvelope} #> '{data,publicProjectionChangedAt}'
+              ) = 'string'
+              and (
+                ${table.sourceEnvelope} #>> '{data,publicProjectionChangedAt}'
+              )::timestamp with time zone = ${table.sourceChangedAt}
+            else false
+          end
         else
           ${table.packageRecordId} is null
           and ${table.releaseId} is null
@@ -203,7 +302,7 @@ export const workshopRegistryPublicationRequests = pgTable(
           and ${table.plannedReleaseId} is null
           and ${table.sourceAvailabilityRevision} is null
           and ${table.sourceChangedAt} is not null
-      end`,
+      end) is true`,
     ),
     check(
       'workshop_registry_requests_generation',

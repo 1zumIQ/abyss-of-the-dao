@@ -58,6 +58,10 @@ describe('PackageGovernance', () => {
     expect(screen.getByText('治理状态')).toBeInTheDocument();
     expect(screen.getByRole('option', { name: '可用' })).toBeInTheDocument();
     expect(screen.queryByText('公开状态')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '管理 Releases' })).toHaveAttribute(
+      'href',
+      `/workshop/admin/packages/${packageRecordId}`,
+    );
     expect(mocks.moderationAction).toHaveBeenCalledWith({
       availability: 'available',
       availabilityRevision: 8,

@@ -15,8 +15,10 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import semver from 'semver';
 
 import {
+  assertRegistrySnapshotDescriptorFreshAtV1,
   registryCardManifestSchemaV1,
   registrySnapshotPublicationSourceCodec,
+  verifyRegistryIndexBytesAgainstDescriptorV1,
   type RegistryCardManifestV1,
   type RegistryIndexWireV1,
   type RegistrySnapshotDescriptorWireV1,
@@ -91,6 +93,7 @@ export type WorkshopRegistryMaintenanceErrorCode =
   | 'REGISTRY_MAINTENANCE_RECONCILIATION_REQUIRED'
   | 'REGISTRY_MAINTENANCE_REQUEST_DIVERGED'
   | 'REGISTRY_MAINTENANCE_CATALOG_INVALID'
+  | 'REGISTRY_MAINTENANCE_CURRENT_INVALID'
   | 'REGISTRY_MAINTENANCE_RESOLVER_REQUIRED';
 
 export class WorkshopRegistryMaintenanceError extends Error {
@@ -118,11 +121,55 @@ type NormalizedCardManifestSet = Readonly<{
   manifests: readonly RegistryCardManifestV1[];
 }>;
 
+type CurrentRegistryMaintenanceBaseV1 = Extract<
+  RegistryMaintenanceBaseV1,
+  { kind: 'current' }
+>;
+
 function catalogError(error: unknown): WorkshopRegistryMaintenanceError {
   return new WorkshopRegistryMaintenanceError(
     'REGISTRY_MAINTENANCE_CATALOG_INVALID',
     { cause: error },
   );
+}
+
+function currentBaseError(error: unknown): WorkshopRegistryMaintenanceError {
+  return new WorkshopRegistryMaintenanceError(
+    'REGISTRY_MAINTENANCE_CURRENT_INVALID',
+    { cause: error },
+  );
+}
+
+async function verifyCurrentMaintenanceBase(
+  base: CurrentRegistryMaintenanceBaseV1,
+  observedAtEpochMilliseconds: number,
+): Promise<CurrentRegistryMaintenanceBaseV1> {
+  try {
+    assertRegistrySnapshotDescriptorFreshAtV1(
+      base.descriptor,
+      observedAtEpochMilliseconds,
+    );
+    const verifiedIndex = await verifyRegistryIndexBytesAgainstDescriptorV1(
+      base.descriptor,
+      base.verifiedIndex.identity.bytes,
+    );
+    const descriptorHash = createHash('sha256')
+      .update(requireCanonicalJson(base.descriptor), 'utf8')
+      .digest('hex');
+    if (
+      descriptorHash !== base.descriptorHash
+      || base.verifiedIndex.identity.sha256 !== verifiedIndex.identity.sha256
+      || base.verifiedIndex.identity.byteLength !== verifiedIndex.identity.byteLength
+      || base.verifiedIndex.identity.canonicalJson !== verifiedIndex.identity.canonicalJson
+      || requireCanonicalJson(base.verifiedIndex.wire)
+        !== verifiedIndex.identity.canonicalJson
+    ) {
+      throw new TypeError('Registry maintenance base identity is inconsistent');
+    }
+    return Object.freeze({ ...base, verifiedIndex });
+  } catch (error) {
+    throw currentBaseError(error);
+  }
 }
 
 function normalizeCardManifest(input: unknown): CardManifestDataV2 {
@@ -298,6 +345,47 @@ async function publishPreparedRequest(
   return result;
 }
 
+function isRenewalDue(
+  base: CurrentRegistryMaintenanceBaseV1,
+  observedAtEpochMilliseconds: number,
+): boolean {
+  return Date.parse(base.descriptor.expiresAt) - observedAtEpochMilliseconds
+    <= WORKSHOP_REGISTRY_RENEWAL_WINDOW_MILLISECONDS;
+}
+
+async function publishSnapshotRenewal(
+  publication: WorkshopRegistryMaintenancePublicationPort,
+  base: CurrentRegistryMaintenanceBaseV1,
+  initialDrain: RegistryMaintenanceInitialDrainSummaryV1,
+): Promise<RegistryMaintenanceExecutionV1> {
+  const prepared = await publication.prepareMaintenanceRequest({
+    idempotencyPrefix: maintenanceIdempotencyPrefix(
+      'snapshot-renewal',
+      base.descriptorHash,
+      base.verifiedIndex.identity.sha256,
+    ),
+    sourceChangedAt: base.descriptor.createdAt,
+    expectedHeadDescriptorHash: base.descriptorHash,
+    sourceEnvelope: registrySnapshotPublicationSourceCodec.encode({
+      kind: 'snapshot_renewal',
+      indexIdentity: {
+        sha256: base.verifiedIndex.identity.sha256,
+        byteLength: base.verifiedIndex.identity.byteLength,
+      },
+    }),
+  });
+  const published = await publishPreparedRequest(publication, prepared);
+  return Object.freeze({
+    initialDrain,
+    action: Object.freeze({
+      kind: 'snapshot_renewal',
+      requestId: published.requestId,
+      generation: published.generation,
+      recovery: published.recovery,
+    }),
+  });
+}
+
 export function createWorkshopRegistryMaintenanceService(
   options: CreateWorkshopRegistryMaintenanceServiceOptions,
 ): WorkshopRegistryMaintenanceService {
@@ -305,19 +393,38 @@ export function createWorkshopRegistryMaintenanceService(
 
   async function runMaintenance(): Promise<RegistryMaintenanceExecutionV1> {
     const initialDrain = await drainInitialQueue(options.publication);
-    const [base, target] = await Promise.all([
-      options.publication.readMaintenanceBase(),
-      options.loadCardManifests().then(createRegistryCardManifestSetV2),
-    ]);
+    const observedBase = await options.publication.readMaintenanceBase();
+    const target = createRegistryCardManifestSetV2(
+      await options.loadCardManifests(),
+    );
+    const observedAtEpochMilliseconds = Date.parse(now());
+    const base = observedBase.kind === 'current'
+      ? await verifyCurrentMaintenanceBase(
+          observedBase,
+          observedAtEpochMilliseconds,
+        )
+      : observedBase;
     const current = base.kind === 'current'
       ? createRegistryCardManifestSetV2(base.verifiedIndex.wire.cardManifests)
       : null;
 
     if (current?.hash !== target.hash) {
-      validateCardManifestDrift(
-        target,
-        base.kind === 'current' ? base.verifiedIndex.wire : null,
-      );
+      try {
+        validateCardManifestDrift(
+          target,
+          base.kind === 'current' ? base.verifiedIndex.wire : null,
+        );
+      } catch (error) {
+        if (
+          error instanceof WorkshopRegistryMaintenanceError
+          && error.code === 'REGISTRY_MAINTENANCE_RESOLVER_REQUIRED'
+          && base.kind === 'current'
+          && isRenewalDue(base, observedAtEpochMilliseconds)
+        ) {
+          return publishSnapshotRenewal(options.publication, base, initialDrain);
+        }
+        throw error;
+      }
       const sourceChangedAt = base.kind === 'current'
         ? base.descriptor.createdAt
         : BOOTSTRAP_SOURCE_CHANGED_AT;
@@ -354,41 +461,13 @@ export function createWorkshopRegistryMaintenanceService(
         'REGISTRY_MAINTENANCE_CATALOG_INVALID',
       );
     }
-    const renewalDue = Date.parse(base.descriptor.expiresAt) - Date.parse(now())
-      <= WORKSHOP_REGISTRY_RENEWAL_WINDOW_MILLISECONDS;
-    if (!renewalDue) {
+    if (!isRenewalDue(base, observedAtEpochMilliseconds)) {
       return Object.freeze({
         initialDrain,
         action: Object.freeze({ kind: 'none', reason: 'descriptor_fresh' }),
       });
     }
-
-    const prepared = await options.publication.prepareMaintenanceRequest({
-      idempotencyPrefix: maintenanceIdempotencyPrefix(
-        'snapshot-renewal',
-        base.descriptorHash,
-        base.verifiedIndex.identity.sha256,
-      ),
-      sourceChangedAt: base.descriptor.createdAt,
-      expectedHeadDescriptorHash: base.descriptorHash,
-      sourceEnvelope: registrySnapshotPublicationSourceCodec.encode({
-        kind: 'snapshot_renewal',
-        indexIdentity: {
-          sha256: base.verifiedIndex.identity.sha256,
-          byteLength: base.verifiedIndex.identity.byteLength,
-        },
-      }),
-    });
-    const published = await publishPreparedRequest(options.publication, prepared);
-    return Object.freeze({
-      initialDrain,
-      action: Object.freeze({
-        kind: 'snapshot_renewal',
-        requestId: published.requestId,
-        generation: published.generation,
-        recovery: published.recovery,
-      }),
-    });
+    return publishSnapshotRenewal(options.publication, base, initialDrain);
   }
 
   return Object.freeze({ runMaintenance });

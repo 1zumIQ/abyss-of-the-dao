@@ -1,6 +1,6 @@
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  decodeRegistryIndexWire,
+  RegistryIndexSchemaVersion,
   encodeRegistryCanonicalJson,
   registryIndexWireSchemaV1,
   verifyRegistryCanonicalWireBytes,
@@ -135,9 +135,10 @@ async function createVerifiedRegistryIndex(): Promise<VerifiedPinnedRegistryInde
   const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, index);
   return verifyRegistryCanonicalWireBytes({
     lineage: 'registry-index',
+    currentSchemaVersion: RegistryIndexSchemaVersion,
+    schema: registryIndexWireSchemaV1,
     bytes: encoded.bytes,
     maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-    decode: decodeRegistryIndexWire,
   });
 }
 

@@ -13,7 +13,7 @@ import {
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   registrySnapshotDescriptorWireSchemaV1,
   registrySnapshotPublicationSourceCodec,
-  type RegistrySnapshotPublicationSourceDataV1,
+  type RegistrySnapshotPublicationSourceDataV2,
 } from '@/modules/registry/domain';
 import type {
   PutWorkshopBlobInput,
@@ -117,7 +117,7 @@ function unsupported(): Promise<never> {
 }
 
 async function createHarness(options: Readonly<{
-  source?: RegistrySnapshotPublicationSourceDataV1;
+  source?: RegistrySnapshotPublicationSourceDataV2;
   pointerMode?: PointerMode;
   expiredRunningLease?: boolean;
 }> = {}) {
@@ -648,20 +648,19 @@ describe('Workshop Registry metadata queue drainer', () => {
   it('records a safe pre-CAS failure, preserves current, and consumes the terminal item', async () => {
     const pointerBefore = await createHarness({
       source: {
-        kind: 'publisher_profile_changed',
-        publisherId: `pub_v1_${'b'.repeat(32)}`,
-        publisher: {
-          publisherId: `pub_v1_${'b'.repeat(32)}`,
-          currentDisplayName: 'Missing publisher',
-          currentAvatarUrl: null,
-        },
+        kind: 'release_yanked',
+        packageId: 'dlc:daoyuan.missing',
+        version: '1.0.0',
+        releaseId: '018f1000-0000-7000-8000-000000000008',
+        availabilityRevision: 1,
+        availabilityUpdatedAt: NOW,
       },
     });
     const initialPointer = pointerBefore.getPointer();
 
     await expect(pointerBefore.service.drainNextMetadataRequest()).resolves.toMatchObject({
       status: 'failed',
-      kind: 'publisher_profile_changed',
+      kind: 'release_yanked',
       failure: {
         code: 'REGISTRY_CONTENT_PROJECTION_INVALID',
         phase: 'compose',
