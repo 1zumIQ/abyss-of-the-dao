@@ -35,6 +35,17 @@ export type VerifyPublishedLatestPackage = (
 
 type FetchPublicAsset = (url: string) => Promise<Response>;
 
+export function createCloudflarePurgePrefix(
+  assetOrigin: string,
+  channel: ScriptChannel,
+): string {
+  const url = new URL(`/scripts/${channel}/latest/`, `${assetOrigin.replace(/\/+$/u, '')}/`);
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    throw new Error(`Cloudflare purge requires an HTTP asset origin: ${assetOrigin}`);
+  }
+  return `${url.host}${url.pathname}`;
+}
+
 export async function verifyPublishedLatestPackage({
   assetOrigin,
   channel,

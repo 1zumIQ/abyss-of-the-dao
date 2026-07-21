@@ -29,6 +29,7 @@ import {
 } from './script-release-manifest';
 import {
   assertCloudflarePurgeSucceeded,
+  createCloudflarePurgePrefix,
   verifyPublishedLatestPackage,
   type VerifyPublishedLatestPackage,
 } from './script-cdn-delivery';
@@ -168,7 +169,11 @@ export async function publishScriptAssets(options: PublishScriptAssetsOptions): 
     }
   });
   const purgeLatestPrefix = options.purgeLatestPrefix ?? ((purgeChannel) => (
-    defaultPurgeLatestPrefix(purgeChannel, options.zoneId ?? process.env.CLOUDFLARE_ZONE_ID)
+    defaultPurgeLatestPrefix(
+      purgeChannel,
+      assetOrigin,
+      options.zoneId ?? process.env.CLOUDFLARE_ZONE_ID,
+    )
   ));
   const verifyLatestPackage = options.verifyLatestPackage ?? verifyPublishedLatestPackage;
   const log = options.log ?? ((message) => console.log(message));
@@ -629,13 +634,17 @@ async function defaultDownloadObject(bucket: string, key: string): Promise<Buffe
   }
 }
 
-async function defaultPurgeLatestPrefix(channel: ScriptChannel, zoneId: string | undefined): Promise<void> {
+async function defaultPurgeLatestPrefix(
+  channel: ScriptChannel,
+  assetOrigin: string,
+  zoneId: string | undefined,
+): Promise<void> {
   if (!zoneId) {
     throw new Error('CDN purge requires --zone-id or CLOUDFLARE_ZONE_ID');
   }
 
   const token = await wranglerAuthToken();
-  const prefix = `https://cdn.daoyuan.mayuworld.com/scripts/${channel}/latest/`;
+  const prefix = createCloudflarePurgePrefix(assetOrigin, channel);
   const response = await fetch(`https://api.cloudflare.com/client/v4/zones/${zoneId}/purge_cache`, {
     method: 'POST',
     headers: {
