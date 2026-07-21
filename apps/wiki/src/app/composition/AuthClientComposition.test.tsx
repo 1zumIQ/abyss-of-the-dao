@@ -61,6 +61,7 @@ function Probe() {
   return (
     <div>
       <output data-testid="auth-status">{auth.status}</output>
+      <output data-testid="auth-session-key">{auth.session?.sessionKey}</output>
       <button type="button" onClick={auth.openSettings}>open settings</button>
       <button
         type="button"
@@ -439,7 +440,7 @@ describe('AuthProvider', () => {
 
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
-      expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated');
+      expect(screen.getByTestId('auth-status')).toHaveTextContent(/^authenticated$/u);
     });
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/auth/embed/external/attempt',
@@ -803,11 +804,20 @@ describe('AuthProvider', () => {
       { authenticated: false },
       { authenticated: false },
       AUTHENTICATED_SESSION,
+      AUTHENTICATED_SESSION,
     ];
+    const fallbackAttempts: boolean[] = [];
+    let primarySessionReady = false;
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
-      if (String(input) === '/api/auth/session') return Response.json(sessions.shift());
+      if (String(input) === '/api/auth/session') {
+        const session = sessions.shift();
+        if (!session) throw new Error('Unexpected session request');
+        primarySessionReady = session.authenticated;
+        return Response.json(session);
+      }
       if (String(input) === '/api/auth/embed/fallback') {
-        return new Response(null, { status: 204 });
+        fallbackAttempts.push(primarySessionReady);
+        return new Response(null, { status: primarySessionReady ? 204 : 401 });
       }
       throw new Error(`Unexpected request ${String(input)}`);
     });
@@ -829,6 +839,7 @@ describe('AuthProvider', () => {
         expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/session'))
           .toHaveLength(2);
       });
+      expect(fallbackAttempts).toEqual([]);
 
       // The embed callback closes even when neither opener nor BroadcastChannel
       // can deliver a result, which releases the existing session polling path.
@@ -837,11 +848,12 @@ describe('AuthProvider', () => {
       await waitFor(() => {
         expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
       }, { timeout: 4_000 });
-      expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/session')).toHaveLength(3);
+      expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/session')).toHaveLength(4);
       expect(fetchMock.mock.calls.filter(([input, init]) => (
         String(input) === '/api/auth/embed/fallback'
         && init?.method === 'PUT'
-      ))).toHaveLength(2);
+      ))).toHaveLength(1);
+      expect(fallbackAttempts).toEqual([true]);
       expect(fetchMock).not.toHaveBeenCalledWith('/api/auth/embed/bootstrap', expect.objectContaining({
         method: 'POST',
       }));
@@ -926,12 +938,58 @@ describe('AuthProvider', () => {
     });
     expect(synchronizedAccounts).toEqual(['old', 'replacement']);
     expect(synchronizedFallback).toBe('replacement');
-    expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated');
+    expect(screen.getByTestId('auth-status')).toHaveTextContent(/^authenticated$/u);
+  });
+
+  it('commits the session synchronized after primary changes between discovery and fallback sync', async () => {
+    pathname = '/embed/applause';
+    Object.defineProperty(document, 'requestStorageAccess', {
+      configurable: true,
+      value: vi.fn().mockResolvedValue(undefined),
+    });
+    let currentPrimary: 'old' | 'replacement' = 'old';
+    let sessionRequestCount = 0;
+    const synchronizedAccounts: Array<'old' | 'replacement'> = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === '/api/auth/session') {
+        sessionRequestCount += 1;
+        if (sessionRequestCount === 1) return Response.json({ authenticated: false });
+        const visibleSession = currentPrimary === 'old'
+          ? AUTHENTICATED_SESSION
+          : REPLACEMENT_AUTHENTICATED_SESSION;
+        if (sessionRequestCount === 2) currentPrimary = 'replacement';
+        return Response.json(visibleSession);
+      }
+      if (url === '/api/auth/embed/fallback' && init?.method === 'PUT') {
+        synchronizedAccounts.push(currentPrimary);
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`Unexpected request ${url}`);
+    });
+    const popup = {
+      closed: false,
+      close: vi.fn(),
+      focus: vi.fn(),
+    };
+    vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
+    renderProvider();
+
+    await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
+    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+
+    expect(await screen.findByText('Discord 已连接')).toBeInTheDocument();
+    expect(synchronizedAccounts).toEqual(['replacement']);
+    expect(screen.getByTestId('auth-session-key'))
+      .toHaveTextContent(REPLACEMENT_AUTHENTICATED_SESSION.sessionKey);
   });
 
   it('keeps Safari third-party applause authenticated after adopting a primary session and reloading', async () => {
     pathname = '/embed/applause';
-    const requestStorageAccess = vi.fn().mockResolvedValue(undefined);
+    let storageAccessGranted = false;
+    const requestStorageAccess = vi.fn().mockImplementation(async () => {
+      storageAccessGranted = true;
+    });
     Object.defineProperty(document, 'requestStorageAccess', {
       configurable: true,
       value: requestStorageAccess,
@@ -940,7 +998,9 @@ describe('AuthProvider', () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       if (String(input) === '/api/auth/session') {
         return Response.json(
-          fallbackSynchronized ? AUTHENTICATED_SESSION : { authenticated: false },
+          storageAccessGranted || fallbackSynchronized
+            ? AUTHENTICATED_SESSION
+            : { authenticated: false },
         );
       }
       if (String(input) === '/api/auth/embed/fallback') {
@@ -977,6 +1037,7 @@ describe('AuthProvider', () => {
     // WebKit resets active Storage Access on a top-level reload. The synced
     // partitioned fallback remains available to this third-party site.
     firstPage.unmount();
+    storageAccessGranted = false;
     document.body.removeAttribute('data-auth-allowed');
     renderProvider();
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
@@ -998,6 +1059,7 @@ describe('AuthProvider', () => {
     });
     const sessions = [
       AUTHENTICATED_SESSION,
+      AUTHENTICATED_SESSION,
       { authenticated: false },
     ];
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
@@ -1010,11 +1072,11 @@ describe('AuthProvider', () => {
     renderProvider();
 
     await waitFor(() => {
-      expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated');
+      expect(screen.getByTestId('auth-status')).toHaveTextContent(/^authenticated$/u);
     });
     act(() => window.dispatchEvent(new Event('focus')));
     await waitFor(() => {
-      expect(screen.getByTestId('auth-status')).toHaveTextContent('unauthenticated');
+      expect(screen.getByTestId('auth-status')).toHaveTextContent(/^unauthenticated$/u);
     });
 
     expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/embed/fallback'))
@@ -1024,7 +1086,7 @@ describe('AuthProvider', () => {
       credentials: 'include',
     }));
     expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/session'))
-      .toHaveLength(2);
+      .toHaveLength(3);
   });
 
   it('maps an unrecoverable popup callback to its pending surface and shows an error toast', async () => {
