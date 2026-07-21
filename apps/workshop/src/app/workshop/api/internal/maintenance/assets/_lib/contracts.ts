@@ -1,14 +1,14 @@
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
+import {
+  workshopMaintenanceExecutionEnvironmentSchema as workshopMaintenanceEnvironmentSchema,
+} from '../../_lib/contracts';
+
 export const WORKSHOP_ASSET_MAINTENANCE_BATCH_SIZE = 4;
 export const WORKSHOP_ASSET_MAINTENANCE_MAX_BATCHES = 4;
 
-export const workshopMaintenanceEnvironmentSchema = z.enum([
-  'development',
-  'preview',
-  'production',
-]);
+export { workshopMaintenanceEnvironmentSchema };
 
 export const workshopAssetMaintenanceBatchSummarySchemaV1 = z.strictObject({
   batchesRun: z.number().int().min(1).max(WORKSHOP_ASSET_MAINTENANCE_MAX_BATCHES),

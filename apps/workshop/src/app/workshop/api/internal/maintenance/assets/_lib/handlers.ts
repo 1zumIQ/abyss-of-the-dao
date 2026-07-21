@@ -1,8 +1,5 @@
 import 'server-only';
 
-import { createHash, timingSafeEqual } from 'node:crypto';
-
-import { WORKSHOP_API_NO_STORE_HEADERS } from '@/app/workshop/api/_lib/http';
 import type {
   WorkshopImageAssetMaintenanceService,
   WorkshopImageMaintenanceBatchResult,
@@ -16,14 +13,15 @@ import {
   workshopAssetMaintenanceBatchSummarySchemaV1,
   workshopAssetMaintenanceExecutionSchemaV1,
   workshopAssetMaintenanceSummarySchemaV1,
-  workshopMaintenanceEnvironmentSchema,
   type WorkshopAssetMaintenanceBatchSummary,
   type WorkshopAssetMaintenanceExecution,
 } from './contracts';
+import type { WorkshopPreviewMaintenanceRelay } from './preview-relay';
 import {
-  workshopPreviewMaintenanceSecretSchema,
-  type WorkshopPreviewMaintenanceRelay,
-} from './preview-relay';
+  authorizeWorkshopMaintenanceRequest,
+  createPrivateWorkshopMaintenanceJsonResponse,
+  runWorkshopMaintenanceTargets,
+} from '../../_lib/transport';
 
 export {
   WORKSHOP_ASSET_MAINTENANCE_BATCH_SIZE,
@@ -62,54 +60,10 @@ const errorMessages = Object.freeze({
 } satisfies Readonly<Record<MaintenanceErrorCode, string>>);
 
 function errorResponse(code: MaintenanceErrorCode, status: number): Response {
-  return Response.json(maintenanceErrorSchemaV1.parse({
+  return createPrivateWorkshopMaintenanceJsonResponse(maintenanceErrorSchemaV1, {
     schemaVersion: 1,
     data: { code, message: errorMessages[code] },
-  }), {
-    status,
-    headers: WORKSHOP_API_NO_STORE_HEADERS,
-  });
-}
-
-function digestSecret(secret: string): Buffer {
-  return createHash('sha256').update(secret, 'utf8').digest();
-}
-
-function hasValidBearerSecret(request: Request, expectedSecret: string): boolean {
-  const authorization = request.headers.get('authorization');
-  if (!authorization?.startsWith('Bearer ')) return false;
-  const candidate = authorization.slice('Bearer '.length);
-  if (candidate.length === 0 || candidate.length > 256) return false;
-  return timingSafeEqual(digestSecret(candidate), digestSecret(expectedSecret));
-}
-
-function hasDistinctMaintenanceSecrets(
-  environment: Readonly<Record<string, string | undefined>>,
-  expectedSecret: string,
-): boolean {
-  const otherSecrets = [
-    ...(environment.VERCEL_ENV === 'preview'
-      ? [environment.CRON_SECRET]
-      : [environment.DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET]),
-    environment.DAOYUAN_WORKSHOP_PREVIEW_PROTECTION_BYPASS_SECRET,
-  ].filter((value): value is string => Boolean(value));
-  const configuredSecrets = [expectedSecret, ...otherSecrets];
-  return new Set(configuredSecrets).size === configuredSecrets.length;
-}
-
-function hasValidMaintenanceSecretScope(
-  environment: Readonly<Record<string, string | undefined>>,
-  executionEnvironment: 'development' | 'preview' | 'production',
-): boolean {
-  if (executionEnvironment !== 'preview') return true;
-  return !environment.CRON_SECRET
-    && !environment.DAOYUAN_WORKSHOP_PREVIEW_PROTECTION_BYPASS_SECRET;
-}
-
-function hasNoRequestBody(request: Request): boolean {
-  if (request.body !== null || request.headers.has('transfer-encoding')) return false;
-  const contentLength = request.headers.get('content-length');
-  return contentLength === null || /^\s*0\s*$/u.test(contentLength);
+  }, status);
 }
 
 const maintenanceBatchResultSchema = z.strictObject({
@@ -196,65 +150,33 @@ export function createWorkshopAssetMaintenanceHttpHandlers(
   dependencies: WorkshopAssetMaintenanceHandlerDependencies,
 ) {
   async function runMaintenance(request: Request): Promise<Response> {
-    const executionEnvironment = workshopMaintenanceEnvironmentSchema.safeParse(
-      dependencies.environment.VERCEL_ENV,
+    const authorization = authorizeWorkshopMaintenanceRequest(
+      request,
+      dependencies.environment,
     );
-    const secret = executionEnvironment.success && executionEnvironment.data === 'preview'
-      ? workshopPreviewMaintenanceSecretSchema.safeParse(
-        dependencies.environment.DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET,
-      )
-      : workshopPreviewMaintenanceSecretSchema.safeParse(
-        dependencies.environment.CRON_SECRET,
-      );
-    if (
-      dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true'
-      || !executionEnvironment.success
-      || !secret.success
-      || !hasDistinctMaintenanceSecrets(dependencies.environment, secret.data)
-      || !hasValidMaintenanceSecretScope(
-        dependencies.environment,
-        executionEnvironment.data,
-      )
-    ) {
-      return errorResponse('NOT_FOUND', 404);
-    }
-    if (!hasValidBearerSecret(request, secret.data)) {
-      return errorResponse('UNAUTHORIZED', 401);
-    }
-    if (
-      request.method !== 'GET'
-      || new URL(request.url).searchParams.size > 0
-      || !hasNoRequestBody(request)
-    ) {
-      return errorResponse('INVALID_REQUEST', 400);
+    if (!authorization.ok) {
+      return errorResponse(authorization.code, authorization.status);
     }
 
     try {
       const service = dependencies.getMaintenanceService();
       const runLocal = async () => runFairBoundedBatches(service);
-      let local: WorkshopAssetMaintenanceExecution;
-      let relayedPreview: WorkshopAssetMaintenanceExecution | null = null;
-      if (executionEnvironment.data === 'production') {
-        const [localResult, relayResult] = await Promise.allSettled([
-          runLocal(),
-          dependencies.relayPreviewMaintenance(),
-        ]);
-        if (localResult.status === 'rejected' || relayResult.status === 'rejected') {
-          throw new Error('Workshop asset maintenance did not complete');
-        }
-        local = localResult.value;
-        relayedPreview = relayResult.value;
-      } else {
-        local = await runLocal();
-      }
-      return Response.json(workshopAssetMaintenanceSummarySchemaV1.parse({
-        schemaVersion: 1,
-        data: {
-          environment: executionEnvironment.data,
-          local,
-          relayedPreview,
+      const { local, relayedPreview } = await runWorkshopMaintenanceTargets(
+        authorization.executionEnvironment,
+        runLocal,
+        dependencies.relayPreviewMaintenance,
+      );
+      return createPrivateWorkshopMaintenanceJsonResponse(
+        workshopAssetMaintenanceSummarySchemaV1,
+        {
+          schemaVersion: 1,
+          data: {
+            environment: authorization.executionEnvironment,
+            local,
+            relayedPreview,
+          },
         },
-      }), { headers: WORKSHOP_API_NO_STORE_HEADERS });
+      );
     } catch {
       return errorResponse('SERVICE_UNAVAILABLE', 503);
     }
