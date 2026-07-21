@@ -3,8 +3,16 @@ import { describe, expect, it, vi } from 'vitest';
 import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from '@/modules/local-preview/domain';
 import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
 import {
+  consumerDirectoryPageCodec,
+  packageListQueryCodec,
+} from '@/modules/registry/domain';
+import {
+  decodeWorkshopConsumerRegistryRequest,
   decodeWorkshopPreviewWorkerRequest,
+  encodeWorkshopConsumerRegistryResponse,
   encodeWorkshopPreviewWorkerResponse,
+  type WorkshopConsumerRegistryRequestV1,
+  type WorkshopConsumerRegistryResponseV1,
   workshopPreviewWorkerViewStateSchemaV2,
   type WorkshopPreviewWorkerRequestV2,
   type WorkshopPreviewWorkerResponseV2,
@@ -53,6 +61,7 @@ function createFakeWorker() {
   const messageErrors = new Set<WorkerListener>();
   const errors = new Set<ErrorListener>();
   const requests: WorkshopPreviewWorkerRequestV2[] = [];
+  const consumerRequests: WorkshopConsumerRegistryRequestV1[] = [];
   const transferCounts: number[] = [];
   let terminated = false;
 
@@ -72,7 +81,11 @@ function createFakeWorker() {
       const cloned = structuredClone(message, {
         transfer: [...transfer],
       });
-      requests.push(decodeWorkshopPreviewWorkerRequest(cloned));
+      try {
+        consumerRequests.push(decodeWorkshopConsumerRegistryRequest(cloned));
+      } catch {
+        requests.push(decodeWorkshopPreviewWorkerRequest(cloned));
+      }
     },
     terminate(): void {
       terminated = true;
@@ -82,11 +95,18 @@ function createFakeWorker() {
   return {
     worker,
     requests,
+    consumerRequests,
     transferCounts,
     isTerminated: () => terminated,
     emit(response: WorkshopPreviewWorkerResponseV2): void {
       const event = new MessageEvent('message', {
         data: encodeWorkshopPreviewWorkerResponse(response),
+      });
+      for (const listener of messages) listener(event);
+    },
+    emitConsumer(response: WorkshopConsumerRegistryResponseV1): void {
+      const event = new MessageEvent('message', {
+        data: encodeWorkshopConsumerRegistryResponse(response),
       });
       for (const listener of messages) listener(event);
     },
@@ -169,6 +189,137 @@ function createSessionOptions(fake: ReturnType<typeof createFakeWorker>) {
 }
 
 describe('Workshop preview client session', () => {
+  it('runs request-fenced Registry queries beside a pending mutation', async () => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const session = new WorkshopPreviewSession({
+      ...fixture.options,
+      lifecycleTarget: null,
+    });
+    const start = session.start();
+    await nextMicrotask();
+    fake.emit(responseFor(fake.requests[0]!));
+    await start;
+
+    const mutation = session.setPackageIntent(
+      'dlc:daoyuan.concurrent',
+      { operation: 'add-unlocked' },
+    );
+    await nextMicrotask();
+    const mutationRequest = fake.requests[1]!;
+    const checkingState = session.getSnapshot();
+    expect(checkingState.analysis.status).toBe('checking');
+
+    const query = session.queryConsumerRegistry({
+      kind: 'directory',
+      query: packageListQueryCodec.encode({
+        query: null,
+        type: 'all',
+        cursor: null,
+        limit: 30,
+      }),
+    });
+    await nextMicrotask();
+    expect(fake.requests).toHaveLength(2);
+    expect(mutationRequest.sessionRevision).toBe(2);
+    expect(fake.consumerRequests).toHaveLength(1);
+    const queryRequest = fake.consumerRequests[0]!;
+    const result = {
+      kind: 'directory' as const,
+      projection: consumerDirectoryPageCodec.encode({
+        items: [],
+        nextCursor: null,
+      }),
+    };
+
+    fake.emitConsumer({
+      channel: 'consumer-registry',
+      requestId: 'unrelated_request',
+      status: 'success',
+      result,
+    });
+    expect(session.getSnapshot()).toBe(checkingState);
+
+    fake.emitConsumer({
+      channel: 'consumer-registry',
+      requestId: queryRequest.requestId,
+      status: 'success',
+      result,
+    });
+    await expect(query).resolves.toEqual(result);
+    expect(session.getSnapshot()).toBe(checkingState);
+
+    const completedState = viewState({
+      packageIntents: [{
+        packageId: 'dlc:daoyuan.concurrent',
+        operation: 'add-unlocked',
+        version: null,
+      }],
+    });
+    fake.emit(responseFor(mutationRequest, completedState));
+    await expect(mutation).resolves.toEqual(completedState);
+  });
+
+  it('rejects pending Registry queries when the shared session ends', async () => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const session = new WorkshopPreviewSession({
+      ...fixture.options,
+      lifecycleTarget: null,
+    });
+    const start = session.start();
+    await nextMicrotask();
+    fake.emit(responseFor(fake.requests[0]!));
+    await start;
+    const query = session.queryConsumerRegistry({
+      kind: 'latest-package',
+      packageId: 'dlc:daoyuan.pending',
+    });
+    await nextMicrotask();
+
+    session.dispose();
+
+    await expect(query).rejects.toBeInstanceOf(
+      WorkshopPreviewSessionTerminatedError,
+    );
+  });
+
+  it('fails closed when a matching request ID returns the wrong page kind', async () => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const session = new WorkshopPreviewSession({
+      ...fixture.options,
+      lifecycleTarget: null,
+    });
+    const start = session.start();
+    await nextMicrotask();
+    fake.emit(responseFor(fake.requests[0]!));
+    await start;
+    const query = session.queryConsumerRegistry({
+      kind: 'latest-package',
+      packageId: 'dlc:daoyuan.mismatched',
+    });
+    await nextMicrotask();
+
+    fake.emitConsumer({
+      channel: 'consumer-registry',
+      requestId: fake.consumerRequests[0]!.requestId,
+      status: 'success',
+      result: {
+        kind: 'directory',
+        projection: consumerDirectoryPageCodec.encode({
+          items: [],
+          nextCursor: null,
+        }),
+      },
+    });
+
+    await expect(query).rejects.toBeInstanceOf(
+      WorkshopPreviewWorkerProtocolError,
+    );
+    expect(fake.isTerminated()).toBe(true);
+  });
+
   it('survives StrictMode effect replay and disposes after a genuine unmount', async () => {
     const fake = createFakeWorker();
     const lifecycle = createLifecycleTarget();

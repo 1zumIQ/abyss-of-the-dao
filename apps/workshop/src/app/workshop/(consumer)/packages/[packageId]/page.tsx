@@ -1,24 +1,17 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { Suspense } from 'react';
 
-import { workshopPackagePagePath } from '@/modules/registry/domain';
 import {
-  PackageReleaseView,
-  PackageWithoutInstallableReleaseView,
-} from '@/modules/registry/server-ui';
+  consumerPackagePageCodec,
+  workshopPackagePagePath,
+} from '@/modules/registry/domain';
+import { ConsumerPackagePage } from '@/modules/registry/ui/client';
 
 import {
   isPublicRegistryNotFound,
   loadLatestPublicPackage,
 } from '../../../_lib/public-registry';
 import { createWorkshopPageMetadata } from '../../../_lib/workshop-metadata';
-import {
-  PublicReleaseAssetsSection,
-  PublicReleaseEntriesSection,
-  PublicReleaseReadmeSection,
-  PublicReleaseRelationsSection,
-} from '../../../_components/PublicReleaseSections';
 
 interface PackagePageProps {
   params: Promise<{ packageId: string }>;
@@ -35,7 +28,8 @@ async function packagePageData(packageId: string) {
 
 export async function generateMetadata({ params }: PackagePageProps): Promise<Metadata> {
   const { packageId } = await params;
-  const { detail } = await packagePageData(packageId);
+  const projection = await packagePageData(packageId);
+  const { detail } = consumerPackagePageCodec.decode(projection).data;
   const latestRelease = detail.latestRelease;
   return createWorkshopPageMetadata(
     {
@@ -53,44 +47,8 @@ export async function generateMetadata({ params }: PackagePageProps): Promise<Me
 
 export default async function PackagePage({ params }: PackagePageProps) {
   const { packageId } = await params;
-  const { detail, history } = await packagePageData(packageId);
-  const release = detail.latestRelease;
-  if (release === null) {
-    return (
-      <PackageWithoutInstallableReleaseView
-        packageId={detail.packageId}
-        type={detail.type}
-        publisher={detail.publisher}
-        history={history}
-      />
-    );
-  }
+  const projection = await packagePageData(packageId);
   return (
-    <PackageReleaseView
-      release={release}
-      publisher={detail.publisher}
-      history={history}
-      isLatest
-      readme={(
-        <Suspense fallback={<p>正在加载版本说明…</p>}>
-          <PublicReleaseReadmeSection packageId={packageId} version={release.version} />
-        </Suspense>
-      )}
-      entries={(
-        <Suspense fallback={<p>正在加载条目清单…</p>}>
-          <PublicReleaseEntriesSection packageId={packageId} version={release.version} />
-        </Suspense>
-      )}
-      assets={(
-        <Suspense fallback={<p>正在加载资源清单…</p>}>
-          <PublicReleaseAssetsSection packageId={packageId} version={release.version} />
-        </Suspense>
-      )}
-      relations={(
-        <Suspense fallback={<p>正在加载依赖关系…</p>}>
-          <PublicReleaseRelationsSection packageId={packageId} version={release.version} />
-        </Suspense>
-      )}
-    />
+    <ConsumerPackagePage initialProjection={projection} packageId={packageId} />
   );
 }

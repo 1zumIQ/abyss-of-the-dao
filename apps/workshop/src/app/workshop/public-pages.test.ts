@@ -36,10 +36,12 @@ describe('Workshop public page delivery', () => {
     const source = routeSource('./_lib/public-registry.ts');
     const runtime = routeSource('../../modules/registry/server/materialized-runtime.ts');
     expect(source).toContain('loadWorkshopMaterializedRegistryContext');
-    expect(source).toContain('loadWorkshopMaterializedReleaseDocument');
-    expect(source).toContain('getLatestPackagePage');
-    expect(source).toContain('getExactReleasePage');
-    expect(source).toContain('getPublisherPage');
+    expect(source).toContain('getConsumerDirectoryPage');
+    expect(source).toContain('getConsumerPackagePage');
+    expect(source).toContain('getConsumerExactReleasePage');
+    expect(source).toContain('getConsumerPublisherPage');
+    expect(source).toContain('consumerDirectoryPageEnvelopeSchemaV1');
+    expect(source).not.toContain('loadWorkshopMaterializedReleaseDocument');
     expect(source).not.toContain('getWorkshopRegistryService');
     expect(source).not.toContain('Promise.all');
     expect(runtime).toContain('loadWorkshopMaterializedRegistryContext = cache(');
@@ -50,10 +52,13 @@ describe('Workshop public page delivery', () => {
 
   it('renders availability from the Index without inventing legacy release facts', () => {
     const releaseView = routeSource(
-      '../../modules/registry/server-ui/PackageReleaseView.tsx',
+      '../../modules/registry/ui/client/ConsumerReleaseView.tsx',
     );
-    const noInstallView = routeSource(
-      '../../modules/registry/server-ui/PackageWithoutInstallableReleaseView.tsx',
+    const packageClient = routeSource(
+      '../../modules/registry/ui/client/ConsumerPackagePage.tsx',
+    );
+    const intentActions = routeSource(
+      '../../modules/registry/ui/client/PackageIntentActions.tsx',
     );
     const history = routeSource('../../modules/registry/ui/ReleaseHistory.tsx');
     const packagePage = routeSource('./(consumer)/packages/[packageId]/page.tsx');
@@ -65,9 +70,11 @@ describe('Workshop public page delivery', () => {
     expect(releaseView).toContain('这个版本已撤回，禁止新安装');
     expect(releaseView).not.toContain('signingKeyId');
     expect(releaseView).not.toContain('hasReadme');
-    expect(noInstallView).toContain('没有可安装版本');
-    expect(packagePage).toContain('PackageWithoutInstallableReleaseView');
-    expect(exactPage).toContain('latestRelease?.version');
+    expect(releaseView).not.toContain('downloadUrl');
+    expect(packageClient).toContain('ConsumerPackageWithoutInstallableReleaseView');
+    expect(intentActions).toContain("availability === 'available'");
+    expect(packagePage).toContain('ConsumerPackagePage');
+    expect(exactPage).toContain('ConsumerExactReleasePage');
     expect(history).toContain('latestAvailableVersion');
     expect(history).not.toContain('index === 0');
   });
@@ -90,6 +97,27 @@ describe('Workshop public page delivery', () => {
       .toContain('loadLatestPublicPackage');
     expect(routeSource('./(consumer)/packages/[packageId]/releases/[version]/page.tsx'))
       .toContain('loadExactPublicPackageRelease');
+  });
+
+  it('keeps HTTP 404 rendering while allowing the pinned browser Index to recover', () => {
+    const notFound = routeSource('./(consumer)/not-found.tsx');
+    const recovery = routeSource(
+      '../../modules/registry/ui/client/ConsumerNotFoundRecovery.tsx',
+    );
+    expect(notFound).toContain('ConsumerNotFoundRecovery');
+    expect(notFound).toContain('<Suspense');
+    expect(recovery).toContain('initialProjection={null}');
+    expect(recovery).toContain('ConsumerPackagePage');
+    expect(recovery).toContain('ConsumerExactReleasePage');
+    expect(recovery).toContain('ConsumerPublisherPage');
+  });
+
+  it('submits public filters through the Next client router', () => {
+    const filters = routeSource('../../modules/registry/ui/DirectoryFilters.tsx');
+    expect(filters).toContain("import Form from 'next/form'");
+    expect(filters).toContain('<Form');
+    expect(filters).not.toContain('method="get"');
+    expect(filters).not.toContain('<form');
   });
 
   it('drops marketing hero copy and English eyebrows from public pages', () => {
@@ -210,7 +238,7 @@ describe('Workshop public page delivery', () => {
       "new URL('../../worker/workshop-preview.worker.ts', import.meta.url)",
     );
     expect(wiring).toContain(
-      "'workshop-static/registry/v1/current.json'",
+      "'/workshop-static/registry/v1/current.json'",
     );
     expect(wiring).toContain('handle.copyDescriptorBytes()');
     expect(wiring).toContain('handle.copyIndexBytes()');
@@ -230,7 +258,7 @@ describe('Workshop public page delivery', () => {
     expect(page).not.toContain('force-dynamic');
     expect(page).not.toContain('searchParams');
     expect(workspace).toContain('useWorkshopPreview');
-    expect(workspace).toContain('actions.importCardFile(file)');
+    expect(workspace).toContain('useEphemeralWorkshopPreviewFile(preview.actions)');
     expect(workspace).toContain("registrySnapshotSource === 'last-known-good'");
     expect(workspace).not.toContain('fetch(');
     expect(workspace).not.toContain('localStorage');

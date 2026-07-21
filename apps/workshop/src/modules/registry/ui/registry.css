@@ -119,6 +119,54 @@
   font-size: var(--text-xs);
 }
 
+.c-pub-card__actions {
+  position: relative;
+  z-index: 1;
+  padding-top: var(--space-3);
+  border-top: 0.0625rem solid var(--line);
+}
+
+.c-pub-card-action,
+.c-pub-release-actions {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.c-pub-split-action {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(7.5rem, auto);
+  gap: var(--space-2);
+}
+
+.c-pub-split-action__main,
+.c-pub-split-action__select {
+  min-height: 2.75rem;
+}
+
+.c-pub-split-action__select {
+  min-width: 0;
+}
+
+.c-pub-action-status {
+  display: grid;
+  margin: 0;
+  gap: 0.125rem;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: 1.55;
+}
+
+.c-pub-action-status > span:first-child {
+  color: var(--text-muted);
+}
+
+.c-pub-release-actions__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
 .c-pub-card__footer {
   position: relative;
   z-index: 1;
@@ -300,6 +348,14 @@ a.c-pub-byline:hover strong {
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, var(--gold) 48%, transparent);
   text-underline-offset: 0.2em;
+}
+
+.c-pub-proof-hash {
+  overflow-wrap: anywhere;
+}
+
+.c-pub-missing {
+  margin-block: var(--space-8);
 }
 
 /* ---- 面板内的小型空态(去掉外框与大留白) ---- */

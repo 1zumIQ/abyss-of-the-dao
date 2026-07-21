@@ -1,3 +1,4 @@
+import Form from 'next/form';
 import Link from 'next/link';
 
 import type { PublicDirectoryQuery } from '@/modules/registry/domain';
@@ -10,7 +11,7 @@ export function DirectoryFilters({ query }: DirectoryFiltersProps) {
   const active = query.query !== null || query.type !== 'all';
 
   return (
-    <form className="c-pub-filters" action="/workshop" method="get" role="search">
+    <Form className="c-pub-filters" action="/workshop" role="search">
       <div className="c-pub-filters__search">
         <label className="sr-only" htmlFor="workshop-query">搜索公开内容</label>
         <input
@@ -24,7 +25,12 @@ export function DirectoryFilters({ query }: DirectoryFiltersProps) {
         />
       </div>
       <label className="sr-only" htmlFor="workshop-type">内容类型</label>
-      <select className="c-select" id="workshop-type" name="type" defaultValue={query.type}>
+      <select
+        className="c-select"
+        id="workshop-type"
+        name="type"
+        defaultValue={query.type}
+      >
         <option value="all">全部类型</option>
         <option value="dlc">官方 DLC</option>
         <option value="mod">社区 MOD</option>
@@ -33,6 +39,6 @@ export function DirectoryFilters({ query }: DirectoryFiltersProps) {
       {active ? (
         <Link className="c-button c-button--ghost" href="/workshop">清除</Link>
       ) : null}
-    </form>
+    </Form>
   );
 }

@@ -5,9 +5,14 @@ import { z } from 'zod';
 import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from '@/modules/local-preview/domain';
 
 import {
+  decodeWorkshopConsumerRegistryResponse,
+  encodeWorkshopConsumerRegistryRequest,
   createEmptyWorkshopPreviewWorkerProjectionV2,
   decodeWorkshopPreviewWorkerResponse,
   encodeWorkshopPreviewWorkerRequest,
+  type WorkshopConsumerRegistryErrorCodeV1,
+  type WorkshopConsumerRegistryQueryResultV1,
+  type WorkshopConsumerRegistryQueryV1,
   workshopPreviewWorkerViewStateSchemaV2,
   type WorkshopPreviewWorkerErrorCodeV2,
   type WorkshopPreviewWorkerRequestV2,
@@ -131,6 +136,15 @@ export class WorkshopPreviewWorkerProtocolError extends Error {
   }
 }
 
+export class WorkshopConsumerRegistryQueryError extends Error {
+  readonly code = 'WORKSHOP_CONSUMER_REGISTRY_QUERY_FAILED' as const;
+
+  constructor(readonly workerCode: WorkshopConsumerRegistryErrorCodeV1) {
+    super('Workshop consumer Registry query could not be completed');
+    this.name = 'WorkshopConsumerRegistryQueryError';
+  }
+}
+
 type PendingStateAction = Readonly<{
   expected: 'state';
   sessionRevision: number;
@@ -148,6 +162,25 @@ type PendingFetchPlanAction = Readonly<{
 }>;
 
 type PendingAction = PendingStateAction | PendingFetchPlanAction;
+
+type PendingConsumerRegistryQuery = Readonly<{
+  query: WorkshopConsumerRegistryQueryV1;
+  resolve(result: WorkshopConsumerRegistryQueryResultV1): void;
+  reject(error: Error): void;
+}>;
+
+function consumerRegistryResultMatchesQuery(
+  query: WorkshopConsumerRegistryQueryV1,
+  result: WorkshopConsumerRegistryQueryResultV1,
+): boolean {
+  if (result.kind !== 'not-found') return result.kind === query.kind;
+  if (query.kind === 'publisher') return result.resource === 'publisher';
+  if (query.kind === 'latest-package') return result.resource === 'package';
+  if (query.kind === 'exact-release') {
+    return result.resource === 'package' || result.resource === 'release';
+  }
+  return false;
+}
 
 type WorkshopPreviewWorkerRequestPayload =
   WorkshopPreviewWorkerRequestV2 extends infer Request
@@ -283,6 +316,10 @@ export class WorkshopPreviewSession {
   readonly #lifecycleTarget: WorkshopPreviewLifecycleTarget | null;
   readonly #createActionId: () => string;
   readonly #listeners = new Set<() => void>();
+  readonly #pendingConsumerRegistryQueries = new Map<
+    string,
+    PendingConsumerRegistryQuery
+  >();
 
   #worker: WorkshopPreviewWorkerLike | null = null;
   #state = createEmptyState();
@@ -486,6 +523,40 @@ export class WorkshopPreviewSession {
     });
   }
 
+  async queryConsumerRegistry(
+    query: WorkshopConsumerRegistryQueryV1,
+  ): Promise<WorkshopConsumerRegistryQueryResultV1> {
+    await this.start();
+    if (this.#terminated || this.#worker === null) {
+      throw new WorkshopPreviewSessionTerminatedError();
+    }
+    let requestId = this.#createActionId();
+    let attempts = 1;
+    while (this.#pendingConsumerRegistryQueries.has(requestId)) {
+      if (attempts >= 8) {
+        throw new WorkshopPreviewWorkerProtocolError();
+      }
+      requestId = this.#createActionId();
+      attempts += 1;
+    }
+    const request = encodeWorkshopConsumerRegistryRequest({
+      channel: 'consumer-registry',
+      requestId,
+      query,
+    });
+    const completion = new Promise<WorkshopConsumerRegistryQueryResultV1>(
+      (resolve, reject) => {
+        this.#pendingConsumerRegistryQueries.set(requestId, {
+          query,
+          resolve,
+          reject,
+        });
+      },
+    );
+    this.#worker.postMessage(request);
+    return completion;
+  }
+
   dispose(): void {
     if (this.#terminated) return;
     this.#terminated = true;
@@ -497,6 +568,10 @@ export class WorkshopPreviewSession {
     this.#resourceAbortController = null;
     this.#pending?.reject(new WorkshopPreviewSessionTerminatedError());
     this.#pending = null;
+    for (const pending of this.#pendingConsumerRegistryQueries.values()) {
+      pending.reject(new WorkshopPreviewSessionTerminatedError());
+    }
+    this.#pendingConsumerRegistryQueries.clear();
     if (this.#worker) {
       this.#worker.removeEventListener('message', this.#onWorkerMessage);
       this.#worker.removeEventListener('error', this.#onWorkerError);
@@ -615,6 +690,34 @@ export class WorkshopPreviewSession {
 
   #handleWorkerMessage(input: unknown): void {
     if (this.#terminated) return;
+    try {
+      const consumerResponse = decodeWorkshopConsumerRegistryResponse(input);
+      const pending = this.#pendingConsumerRegistryQueries.get(
+        consumerResponse.requestId,
+      );
+      if (!pending) return;
+      this.#pendingConsumerRegistryQueries.delete(consumerResponse.requestId);
+      if (consumerResponse.status === 'error') {
+        pending.reject(new WorkshopConsumerRegistryQueryError(
+          consumerResponse.code,
+        ));
+      } else {
+        if (!consumerRegistryResultMatchesQuery(
+          pending.query,
+          consumerResponse.result,
+        )) {
+          const error = new WorkshopPreviewWorkerProtocolError();
+          pending.reject(error);
+          this.#endFromWorkerFailure(error);
+          return;
+        }
+        pending.resolve(freezeTree(consumerResponse.result));
+      }
+      return;
+    } catch {
+      // Preview actions use a separate protocol lineage on the same Worker.
+    }
+
     let response;
     try {
       response = decodeWorkshopPreviewWorkerResponse(input);
