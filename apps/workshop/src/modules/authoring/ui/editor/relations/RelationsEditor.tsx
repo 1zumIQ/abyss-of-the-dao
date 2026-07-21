@@ -36,7 +36,10 @@ import {
 } from '../../state';
 import { focusEditorElement, relationRegionIdForPointer } from '../navigation';
 
-type RelationsValue = Pick<WorkshopAuthoringEditorRelationsV1, 'dependencies' | 'conflicts'>;
+export type RelationsValue = Pick<
+  WorkshopAuthoringEditorRelationsV1,
+  'dependencies' | 'conflicts'
+>;
 type RelationKind = keyof RelationsValue;
 type RangeMode = 'fixed' | 'compatible' | 'custom';
 type RelationLocator = Readonly<{
@@ -48,38 +51,29 @@ type ResolvedAttempt = Extract<
   { status: 'resolved' }
 >;
 
-/**
- * 行内版本范围编辑的本地暂存。非法范围只保留在组件本地,不写入草稿
- * 协调器,因此永远不会触发自动保存或服务端 422;修正为合法范围后才提交。
- */
-export interface RelationRangeDraft {
-  readonly text: string;
-  readonly showError: boolean;
-}
-
-export type RelationRangeEdit =
-  | Readonly<{ kind: 'committed'; range: string }>
-  | Readonly<{ kind: 'held'; draft: RelationRangeDraft }>;
-
 export function isValidRelationRange(range: string): boolean {
-  return semver.validRange(range) !== null;
+  return range.length > 0 && semver.validRange(range) !== null;
 }
 
-/** 行内输入的版本范围闸门:合法 → 立即提交;非法 → 本地暂存。 */
-export function editRelationRange(
-  current: RelationRangeDraft | undefined,
-  next: string,
-): RelationRangeEdit {
-  if (isValidRelationRange(next)) return { kind: 'committed', range: next };
-  return { kind: 'held', draft: { text: next, showError: current?.showError ?? false } };
+/**
+ * Range text always belongs to the Draft coordinator. The component keeps only
+ * interaction state so an incomplete range survives autosave, navigation, and
+ * revision conflicts without becoming a second value source.
+ */
+export function relationRangeShowsError(range: string, touched: boolean): boolean {
+  return touched && !isValidRelationRange(range);
 }
 
-/** blur 时校验:暂存内容仍非法就显示行内错误;已合法或无暂存则清空。 */
-export function blurRelationRange(
-  current: RelationRangeDraft | undefined,
-): RelationRangeDraft | undefined {
-  if (!current || isValidRelationRange(current.text)) return undefined;
-  return { ...current, showError: true };
+export function updateRelationRangeValue(
+  value: RelationsValue,
+  kind: RelationKind,
+  targetId: string,
+  range: string,
+): RelationsValue {
+  return {
+    ...value,
+    [kind]: { ...value[kind], [targetId]: range },
+  };
 }
 
 function relationRangeDraftKey(kind: RelationKind, targetId: string): string {
@@ -307,7 +301,9 @@ export function RelationsEditor({
   const [customRange, setCustomRange] = useState('');
   const [searching, setSearching] = useState(false);
   const [searchMessage, setSearchMessage] = useState<string | null>(null);
-  const [rangeDrafts, setRangeDrafts] = useState<Readonly<Record<string, RelationRangeDraft>>>({});
+  const [touchedRangeKeys, setTouchedRangeKeys] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -362,43 +358,22 @@ export function RelationsEditor({
   }
 
   function changeRelationRange(relationKind: RelationKind, targetId: string, next: string) {
-    const key = relationRangeDraftKey(relationKind, targetId);
-    const edit = editRelationRange(rangeDrafts[key], next);
-    if (edit.kind === 'committed') {
-      setRangeDrafts((current) => {
-        if (!(key in current)) return current;
-        const remaining = { ...current };
-        delete remaining[key];
-        return remaining;
-      });
-      controller.update({
-        ...value,
-        [relationKind]: { ...value[relationKind], [targetId]: edit.range },
-      });
-      return;
-    }
-    setRangeDrafts((current) => ({ ...current, [key]: edit.draft }));
+    controller.update(updateRelationRangeValue(value, relationKind, targetId, next));
   }
 
   function blurRelationRangeInput(relationKind: RelationKind, targetId: string) {
     const key = relationRangeDraftKey(relationKind, targetId);
-    setRangeDrafts((current) => {
-      const draft = current[key];
-      if (!draft || draft.showError) return current;
-      const held = blurRelationRange(draft);
-      const next = { ...current };
-      if (held) next[key] = held;
-      else delete next[key];
-      return next;
-    });
+    setTouchedRangeKeys((current) => current.has(key)
+      ? current
+      : new Set(current).add(key));
   }
 
   function removeRelation(relationKind: RelationKind, targetId: string) {
     const key = relationRangeDraftKey(relationKind, targetId);
-    setRangeDrafts((current) => {
-      if (!(key in current)) return current;
-      const remaining = { ...current };
-      delete remaining[key];
+    setTouchedRangeKeys((current) => {
+      if (!current.has(key)) return current;
+      const remaining = new Set(current);
+      remaining.delete(key);
       return remaining;
     });
     const next = { ...value[relationKind] };
@@ -442,8 +417,10 @@ export function RelationsEditor({
                         kind: relationKind === 'dependencies' ? 'dependency' : 'conflict',
                         targetId,
                       };
-                      const draft = rangeDrafts[relationRangeDraftKey(relationKind, targetId)];
-                      const invalid = draft !== undefined;
+                      const touched = touchedRangeKeys.has(
+                        relationRangeDraftKey(relationKind, targetId),
+                      );
+                      const invalid = relationRangeShowsError(range, touched);
                       return (
                         <li className="c-relations-row" key={targetId}>
                           <div className="c-relations-row__target">
@@ -451,7 +428,7 @@ export function RelationsEditor({
                           </div>
                           <div className="c-relations-row__range">
                             <Input
-                              aria-describedby={draft?.showError ? relationRangeErrorId(locator) : undefined}
+                              aria-describedby={invalid ? relationRangeErrorId(locator) : undefined}
                               aria-invalid={invalid}
                               aria-label={`${targetId} 的版本范围`}
                               autoCapitalize="none"
@@ -464,15 +441,15 @@ export function RelationsEditor({
                                 event.currentTarget.value,
                               )}
                               spellCheck={false}
-                              value={draft?.text ?? range}
+                              value={range}
                             />
-                            {draft?.showError ? (
+                            {invalid ? (
                               <p
                                 className="c-relations-row__error"
                                 id={relationRangeErrorId(locator)}
                                 role="alert"
                               >
-                                无法解析的版本范围；此项只保留在本地，修正后才会自动保存。
+                                无法解析的版本范围；草稿会保留此输入，提交前必须修正。
                               </p>
                             ) : null}
                           </div>
