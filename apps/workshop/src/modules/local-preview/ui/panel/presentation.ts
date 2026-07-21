@@ -16,6 +16,16 @@ export function workshopPreviewSessionStatus(
       detail: '正在本地读取和核对内容，完成前不会给出有效或无效结论。',
     };
   }
+  if (state.analysis.status === 'verdict') {
+    return {
+      label: state.analysis.verdict === 'valid'
+        ? '检查通过'
+        : state.analysis.verdict === 'valid-with-warnings'
+          ? '需要确认'
+          : '需要处理',
+      detail: state.projection.overlay.description,
+    };
+  }
   if (state.analysis.reason === 'pending-card-context') {
     return {
       label: '等待角色卡',
@@ -46,12 +56,10 @@ export function workshopPreviewSessionStatus(
       detail: '本次检查没有形成完整结论，不会把中断误报为依赖冲突。',
     };
   }
-  if (state.analysis.reason === 'solver-not-implemented') {
-    return {
-      label: '尚无结论',
-      detail: '已读取本地摘要，完整依赖检查尚未形成可展示的结论。',
-    };
-  }
+  if (state.analysis.reason !== 'initializing') return {
+    label: state.projection.overlay.title,
+    detail: state.projection.overlay.description,
+  };
   return {
     label: '正在准备',
     detail: '正在建立本地预览会话。角色卡内容不会离开当前设备。',

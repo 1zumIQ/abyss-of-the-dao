@@ -22,11 +22,15 @@ import {
   createEmptyLocalPreviewProjectionV1,
   localPreviewProjectionSchemaV1,
 } from '@/modules/local-preview/ui/view-model';
-import type { LocalPreviewNoVerdictReason } from '@/modules/local-preview/domain';
+import {
+  localPreviewNoVerdictReasons,
+  type LocalPreviewNoVerdictReason,
+} from '@/modules/local-preview/domain';
 
 export const WorkshopPreviewWorkerMessageSchemaVersionV1 = 1 as const;
 export const WorkshopPreviewWorkerMessageSchemaVersionV2 = 2 as const;
-export const WorkshopPreviewWorkerMessageSchemaVersion = 3 as const;
+export const WorkshopPreviewWorkerMessageSchemaVersionV3 = 3 as const;
+export const WorkshopPreviewWorkerMessageSchemaVersion = 4 as const;
 
 export function createEmptyWorkshopPreviewWorkerProjectionV2(
   reason: LocalPreviewNoVerdictReason = 'pending-card-context',
@@ -199,6 +203,15 @@ export const workshopPreviewWorkerRequestDataSchemaV3 = z.union([
   ]),
 ]);
 
+/** V4 activates browser-local resolution and adds its explicit repair action. */
+export const workshopPreviewWorkerRequestDataSchemaV4 = z.union([
+  workshopPreviewWorkerRequestDataSchemaV3,
+  z.object({
+    ...actionMetadataShape,
+    kind: z.literal('repair'),
+  }),
+]);
+
 const workerAnalysisReasonSchemaV1 = z.enum([
   'initializing',
   'pending-card-context',
@@ -288,6 +301,36 @@ export const workshopPreviewWorkerViewStateSchemaV1 = z.object({
 export const workshopPreviewWorkerViewStateSchemaV2 =
   workshopPreviewWorkerViewStateSchemaV1.extend({
     projection: localPreviewProjectionSchemaV1,
+  });
+
+const workerAnalysisReasonSchemaV4 = z.enum([
+  ...localPreviewNoVerdictReasons,
+  'initializing',
+  'check-incomplete',
+  'ended-reload-required',
+]).exclude(['checking']);
+
+const workerAnalysisSchemaV4 = z.discriminatedUnion('status', [
+  z.object({
+    status: z.literal('checking'),
+    verdict: z.null(),
+    reason: z.literal('checking'),
+  }),
+  z.object({
+    status: z.literal('no-verdict'),
+    verdict: z.null(),
+    reason: workerAnalysisReasonSchemaV4,
+  }),
+  z.object({
+    status: z.literal('verdict'),
+    verdict: z.enum(['valid', 'valid-with-warnings', 'invalid']),
+    reason: z.null(),
+  }),
+]);
+
+export const workshopPreviewWorkerViewStateSchemaV4 =
+  workshopPreviewWorkerViewStateSchemaV2.omit({ analysis: true }).extend({
+    analysis: workerAnalysisSchemaV4,
   });
 
 export const workshopPreviewWorkerErrorCodeSchemaV1 = z.enum([
@@ -380,6 +423,43 @@ export const workshopPreviewWorkerResponseDataSchemaV2 = z.discriminatedUnion(
 export const workshopPreviewWorkerResponseDataSchemaV3 =
   workshopPreviewWorkerResponseDataSchemaV2;
 
+export const workshopPreviewWorkerResponseDataSchemaV4 = z.discriminatedUnion(
+  'kind',
+  [
+    z.object({
+      ...actionMetadataShape,
+      kind: z.literal('progress'),
+      state: workshopPreviewWorkerViewStateSchemaV4,
+    }),
+    z.object({
+      ...actionMetadataShape,
+      kind: z.literal('state'),
+      state: workshopPreviewWorkerViewStateSchemaV4,
+    }),
+    z.object({
+      ...actionMetadataShape,
+      kind: z.literal('error'),
+      code: workshopPreviewWorkerErrorCodeSchemaV1,
+    }),
+    z.object({
+      ...actionMetadataShape,
+      kind: z.literal('stale'),
+    }),
+    z.object({
+      ...actionMetadataShape,
+      kind: z.literal('release-document-fetch-plan'),
+      requestId: releaseDocumentRequestIdSchema,
+      resources: z.array(workerReleaseDocumentFetchResourceSchemaV1)
+        .max(REGISTRY_PREVIEW_MAX_RELEASES),
+    }),
+    z.object({
+      ...actionMetadataShape,
+      kind: z.literal('snapshot-expired'),
+      state: workshopPreviewWorkerViewStateSchemaV4,
+    }),
+  ],
+);
+
 const requestEnvelopeSchemaV1 = createEnvelopeSchema(
   WorkshopPreviewWorkerMessageSchemaVersionV1,
   workshopPreviewWorkerRequestDataSchemaV1,
@@ -401,13 +481,23 @@ const responseEnvelopeSchemaV2 = createEnvelopeSchema(
 );
 
 const requestEnvelopeSchemaV3 = createEnvelopeSchema(
-  WorkshopPreviewWorkerMessageSchemaVersion,
+  WorkshopPreviewWorkerMessageSchemaVersionV3,
   workshopPreviewWorkerRequestDataSchemaV3,
 );
 
 const responseEnvelopeSchemaV3 = createEnvelopeSchema(
-  WorkshopPreviewWorkerMessageSchemaVersion,
+  WorkshopPreviewWorkerMessageSchemaVersionV3,
   workshopPreviewWorkerResponseDataSchemaV3,
+);
+
+const requestEnvelopeSchemaV4 = createEnvelopeSchema(
+  WorkshopPreviewWorkerMessageSchemaVersion,
+  workshopPreviewWorkerRequestDataSchemaV4,
+);
+
+const responseEnvelopeSchemaV4 = createEnvelopeSchema(
+  WorkshopPreviewWorkerMessageSchemaVersion,
+  workshopPreviewWorkerResponseDataSchemaV4,
 );
 
 export type WorkshopPreviewWorkerRequestV1 = z.infer<
@@ -428,27 +518,42 @@ export type WorkshopPreviewWorkerRequestV2 = z.infer<
 export type WorkshopPreviewWorkerRequestV3 = z.infer<
   typeof workshopPreviewWorkerRequestDataSchemaV3
 >;
+export type WorkshopPreviewWorkerRequestV4 = z.infer<
+  typeof workshopPreviewWorkerRequestDataSchemaV4
+>;
 export type WorkshopPreviewWorkerResponseV2 = z.infer<
   typeof workshopPreviewWorkerResponseDataSchemaV2
 >;
 export type WorkshopPreviewWorkerResponseV3 = z.infer<
   typeof workshopPreviewWorkerResponseDataSchemaV3
 >;
+export type WorkshopPreviewWorkerResponseV4 = z.infer<
+  typeof workshopPreviewWorkerResponseDataSchemaV4
+>;
 export type WorkshopPreviewWorkerViewStateV2 = z.infer<
   typeof workshopPreviewWorkerViewStateSchemaV2
+>;
+export type WorkshopPreviewWorkerViewStateV4 = z.infer<
+  typeof workshopPreviewWorkerViewStateSchemaV4
 >;
 export type WorkshopPreviewWorkerErrorCodeV2 = WorkshopPreviewWorkerErrorCodeV1;
 
 export function migrateWorkshopPreviewWorkerRequestV1ToCurrent(
   input: WorkshopPreviewWorkerRequestV1,
-): WorkshopPreviewWorkerRequestV3 {
-  return workshopPreviewWorkerRequestDataSchemaV3.parse(input);
+): WorkshopPreviewWorkerRequestV4 {
+  return workshopPreviewWorkerRequestDataSchemaV4.parse(input);
 }
 
 export function migrateWorkshopPreviewWorkerRequestV2ToCurrent(
   input: WorkshopPreviewWorkerRequestV2,
-): WorkshopPreviewWorkerRequestV3 {
-  return workshopPreviewWorkerRequestDataSchemaV3.parse(input);
+): WorkshopPreviewWorkerRequestV4 {
+  return workshopPreviewWorkerRequestDataSchemaV4.parse(input);
+}
+
+export function migrateWorkshopPreviewWorkerRequestV3ToCurrent(
+  input: WorkshopPreviewWorkerRequestV3,
+): WorkshopPreviewWorkerRequestV4 {
+  return workshopPreviewWorkerRequestDataSchemaV4.parse(input);
 }
 
 function migratedProjectionReason(
@@ -476,39 +581,87 @@ function migrateWorkshopPreviewWorkerViewStateV1ToCurrent(
   });
 }
 
+function migrateWorkshopPreviewWorkerViewStateV2ToCurrent(
+  state: WorkshopPreviewWorkerViewStateV2,
+): WorkshopPreviewWorkerViewStateV4 {
+  const verdict = state.projection.graph.verdict;
+  const analysis = state.analysis.status === 'checking'
+    ? { status: 'checking' as const, verdict: null, reason: 'checking' as const }
+    : verdict.status === 'verdict'
+      ? {
+          status: 'verdict' as const,
+          verdict: verdict.verdict,
+          reason: null,
+        }
+      : {
+          status: 'no-verdict' as const,
+          verdict: null,
+          reason: state.analysis.reason === 'initializing'
+            || state.analysis.reason === 'check-incomplete'
+            || state.analysis.reason === 'ended-reload-required'
+            ? state.analysis.reason
+            : verdict.reason,
+        };
+  return workshopPreviewWorkerViewStateSchemaV4.parse({
+    ...state,
+    analysis,
+  });
+}
+
 export function migrateWorkshopPreviewWorkerResponseV1ToCurrent(
   input: WorkshopPreviewWorkerResponseV1,
-): WorkshopPreviewWorkerResponseV3 {
+): WorkshopPreviewWorkerResponseV4 {
   if (input.kind === 'progress' || input.kind === 'state') {
-    return workshopPreviewWorkerResponseDataSchemaV3.parse({
+    return workshopPreviewWorkerResponseDataSchemaV4.parse({
       ...input,
-      state: migrateWorkshopPreviewWorkerViewStateV1ToCurrent(input.state),
+      state: migrateWorkshopPreviewWorkerViewStateV2ToCurrent(
+        migrateWorkshopPreviewWorkerViewStateV1ToCurrent(input.state),
+      ),
     });
   }
   if (input.kind === 'snapshot-expired') {
-    return workshopPreviewWorkerResponseDataSchemaV3.parse({
+    return workshopPreviewWorkerResponseDataSchemaV4.parse({
       ...input,
       sessionRevision: 0,
       actionId: 'legacy_snapshot_expired',
-      state: migrateWorkshopPreviewWorkerViewStateV1ToCurrent(input.state),
+      state: migrateWorkshopPreviewWorkerViewStateV2ToCurrent(
+        migrateWorkshopPreviewWorkerViewStateV1ToCurrent(input.state),
+      ),
     });
   }
-  return workshopPreviewWorkerResponseDataSchemaV3.parse(input);
+  return workshopPreviewWorkerResponseDataSchemaV4.parse(input);
 }
 
 export function migrateWorkshopPreviewWorkerResponseV2ToCurrent(
   input: WorkshopPreviewWorkerResponseV2,
-): WorkshopPreviewWorkerResponseV3 {
-  return workshopPreviewWorkerResponseDataSchemaV3.parse(input);
+): WorkshopPreviewWorkerResponseV4 {
+  if (
+    input.kind === 'progress'
+    || input.kind === 'state'
+    || input.kind === 'snapshot-expired'
+  ) {
+    return workshopPreviewWorkerResponseDataSchemaV4.parse({
+      ...input,
+      state: migrateWorkshopPreviewWorkerViewStateV2ToCurrent(input.state),
+    });
+  }
+  return workshopPreviewWorkerResponseDataSchemaV4.parse(input);
+}
+
+export function migrateWorkshopPreviewWorkerResponseV3ToCurrent(
+  input: WorkshopPreviewWorkerResponseV3,
+): WorkshopPreviewWorkerResponseV4 {
+  return migrateWorkshopPreviewWorkerResponseV2ToCurrent(input);
 }
 
 const requestCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
-  dataSchema: workshopPreviewWorkerRequestDataSchemaV3,
+  dataSchema: workshopPreviewWorkerRequestDataSchemaV4,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
     requestEnvelopeSchemaV1,
     requestEnvelopeSchemaV2,
     requestEnvelopeSchemaV3,
+    requestEnvelopeSchemaV4,
   ]),
   migrate: (persisted) => {
     if (persisted.schemaVersion === 1) {
@@ -517,17 +670,21 @@ const requestCodec = createVersionedEnvelopeCodec({
     if (persisted.schemaVersion === 2) {
       return migrateWorkshopPreviewWorkerRequestV2ToCurrent(persisted.data);
     }
+    if (persisted.schemaVersion === 3) {
+      return migrateWorkshopPreviewWorkerRequestV3ToCurrent(persisted.data);
+    }
     return persisted.data;
   },
 });
 
 const responseCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
-  dataSchema: workshopPreviewWorkerResponseDataSchemaV3,
+  dataSchema: workshopPreviewWorkerResponseDataSchemaV4,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
     responseEnvelopeSchemaV1,
     responseEnvelopeSchemaV2,
     responseEnvelopeSchemaV3,
+    responseEnvelopeSchemaV4,
   ]),
   migrate: (persisted) => {
     if (persisted.schemaVersion === 1) {
@@ -536,30 +693,33 @@ const responseCodec = createVersionedEnvelopeCodec({
     if (persisted.schemaVersion === 2) {
       return migrateWorkshopPreviewWorkerResponseV2ToCurrent(persisted.data);
     }
+    if (persisted.schemaVersion === 3) {
+      return migrateWorkshopPreviewWorkerResponseV3ToCurrent(persisted.data);
+    }
     return persisted.data;
   },
 });
 
 export function encodeWorkshopPreviewWorkerRequest(
-  input: WorkshopPreviewWorkerRequestV3,
+  input: WorkshopPreviewWorkerRequestV4,
 ) {
   return requestCodec.encode(input);
 }
 
 export function decodeWorkshopPreviewWorkerRequest(
   input: unknown,
-): WorkshopPreviewWorkerRequestV3 {
+): WorkshopPreviewWorkerRequestV4 {
   return requestCodec.decode(input).data;
 }
 
 export function encodeWorkshopPreviewWorkerResponse(
-  input: WorkshopPreviewWorkerResponseV3,
+  input: WorkshopPreviewWorkerResponseV4,
 ) {
   return responseCodec.encode(input);
 }
 
 export function decodeWorkshopPreviewWorkerResponse(
   input: unknown,
-): WorkshopPreviewWorkerResponseV3 {
+): WorkshopPreviewWorkerResponseV4 {
   return responseCodec.decode(input).data;
 }

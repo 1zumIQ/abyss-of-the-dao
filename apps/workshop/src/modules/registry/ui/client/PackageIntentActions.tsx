@@ -6,11 +6,11 @@ import {
   useWorkshopPreview,
   type WorkshopPreviewPackageIntent,
 } from '@/modules/local-preview/ui/session';
-import type { WorkshopPreviewWorkerViewStateV2 } from '@/modules/local-preview/worker';
+import type { WorkshopPreviewWorkerViewStateV4 } from '@/modules/local-preview/worker';
 import type { ConsumerDirectoryItemV1 } from '@/modules/registry/domain';
 
-type PackageIntent = WorkshopPreviewWorkerViewStateV2['packageIntents'][number];
-type PackageNode = WorkshopPreviewWorkerViewStateV2['projection']['graph']['nodes'][number];
+type PackageIntent = WorkshopPreviewWorkerViewStateV4['packageIntents'][number];
+type PackageNode = WorkshopPreviewWorkerViewStateV4['projection']['graph']['nodes'][number];
 
 export type ConsumerPackageSelection = Readonly<{
   actualVersion: string | null;
@@ -22,7 +22,7 @@ export type ConsumerPackageSelection = Readonly<{
 }>;
 
 export function selectConsumerPackageSelection(
-  state: WorkshopPreviewWorkerViewStateV2,
+  state: WorkshopPreviewWorkerViewStateV4,
   packageId: string,
 ): ConsumerPackageSelection {
   const node: PackageNode | undefined = state.projection.graph.nodes.find((candidate) => (
@@ -83,7 +83,7 @@ function CatalogActionNote({
   if (status !== 'ready') return <span>正在核验本地目录，当前为只读内容</span>;
   if (!interactive) return <span>本地快照已过期，刷新后可继续调整</span>;
   if (unsupportedCard) return <span>当前角色卡版本不支持新增、切换或锁定内容</span>;
-  return <span>尚未生成依赖结论</span>;
+  return <span>调整会在当前设备完成依赖检查</span>;
 }
 
 export function DirectoryPackageIntentAction({

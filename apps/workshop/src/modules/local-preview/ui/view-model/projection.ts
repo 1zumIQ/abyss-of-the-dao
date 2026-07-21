@@ -12,6 +12,8 @@ import {
   type LocalPreviewPackageContentInventoryV1,
   type LocalPreviewProposalStateV1,
   type LocalPreviewProposedPackageV1,
+  type LocalPreviewResolutionReasonV1,
+  type LocalPreviewVerdictDiagnosticCode,
   type LocalPreviewVerdictResultV1,
   type VerifiedPinnedRegistryIndexV1,
 } from '@/modules/local-preview/domain';
@@ -20,9 +22,19 @@ import {
   localPreviewProjectionSchemaV1,
   type LocalPreviewProjectionV1,
 } from './contracts';
-import { createLocalPreviewDiagnosticOverlayViewModelV1 } from './diagnostic-overlay';
-import { createLocalPreviewGraphViewModelV1 } from './graph';
-import { freezeLocalPreviewViewModel } from './shared';
+import {
+  createLocalPreviewDiagnosticOverlayViewModelV1,
+  type LocalPreviewMinimumConflictSetV1,
+} from './diagnostic-overlay';
+import {
+  createLocalPreviewGraphViewModelV1,
+  type LocalPreviewGraphViewModelV1,
+} from './graph';
+import {
+  freezeLocalPreviewViewModel,
+  localPreviewViewModelNodeId,
+  uniqueSortedViewModelText,
+} from './shared';
 import { createLocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
 
 export type LocalPreviewDirectPackageIntentV1 = Readonly<{
@@ -201,11 +213,7 @@ export function createLocalPreviewEffectiveProposalStateV1(
   return createDirectProposalState(input);
 }
 
-/**
- * Entry changes are meaningful only after the proposed exact release document
- * has been authenticated. Package removal and unresolved selection therefore
- * stay package-level in this no-resolver milestone.
- */
+/** Entry changes are meaningful only after the exact release was authenticated. */
 function removeUnverifiedEntryChanges(
   diff: LocalPreviewDiffV1,
   closure: HydratedReleaseDocumentClosureV1 | null,
@@ -237,11 +245,67 @@ function removeUnverifiedEntryChanges(
   }) as LocalPreviewDiffV1;
 }
 
-function noResolverVerdict(
+function contentAndScopeDiagnostics(
+  state: LocalPreviewProposalStateV1,
+  packageContent: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>,
+): readonly Readonly<{
+  code: 'MODIFIED_LOCAL_CONTENT' | 'EXTERNAL_SCOPE_UNVERIFIED';
+}>[] {
+  const diagnostics: Array<Readonly<{
+    code: 'MODIFIED_LOCAL_CONTENT' | 'EXTERNAL_SCOPE_UNVERIFIED';
+  }>> = [];
+  if ([...packageContent.values()].some(({ entries }) => entries.some((entry) => (
+    entry.proposedContentStatus === 'modified-package-content'
+  )))) {
+    diagnostics.push(Object.freeze({ code: 'MODIFIED_LOCAL_CONTENT' }));
+  }
+  if (state.actual?.coverage === 'partial') {
+    diagnostics.push(Object.freeze({ code: 'EXTERNAL_SCOPE_UNVERIFIED' }));
+  }
+  return Object.freeze(diagnostics);
+}
+
+function exactClosureComplete(
+  state: LocalPreviewProposalStateV1,
+  closure: HydratedReleaseDocumentClosureV1 | null,
+): boolean {
+  if (state.resolution.status === 'unsatisfiable') return true;
+  if (state.resolution.status === 'incomplete') return false;
+  if (state.resolution.status === 'unchecked') {
+    if (state.actual?.closureStatus !== 'complete') return false;
+    const actual = new Map(state.actual.packages.map((pkg) => (
+      [pkg.id, pkg.selectedRelease] as const
+    )));
+    return actual.size === state.packages.length
+      && state.packages.every((pkg) => {
+        const release = actual.get(pkg.id);
+        return release !== undefined
+          && release !== null
+          && pkg.version === release.version
+          && pkg.artifactSha256 === release.artifactSha256;
+      });
+  }
+  if (closure?.status !== 'complete') return false;
+  const hydrated = new Set(closure.releases.map(({ packageId, version }) => (
+    releaseKey(packageId, version)
+  )));
+  return state.packages.every((pkg) => (
+    pkg.version !== null
+    && pkg.availability === 'available'
+    && hydrated.has(releaseKey(pkg.id, pkg.version))
+  )) && hydrated.size === state.packages.length;
+}
+
+function proposalVerdict(
   state: LocalPreviewProposalStateV1,
   input: Pick<
     LocalPreviewProjectionInputV1,
-    'checking' | 'readOnly' | 'missingActualReason' | 'registryIndex'
+    | 'checking'
+    | 'readOnly'
+    | 'missingActualReason'
+    | 'registryIndex'
+    | 'closure'
+    | 'packageContent'
   >,
 ): LocalPreviewVerdictResultV1 {
   const historicalDiagnostics = input.registryIndex
@@ -293,9 +357,71 @@ function noResolverVerdict(
   }
   return evaluateLocalPreviewVerdictV1({
     state,
-    phase: 'resolution-incomplete',
-    closureComplete: false,
-    diagnostics: historicalDiagnostics,
+    phase: 'complete',
+    closureComplete: exactClosureComplete(state, input.closure),
+    diagnostics: [
+      ...historicalDiagnostics,
+      ...contentAndScopeDiagnostics(state, input.packageContent ?? new Map()),
+    ],
+  });
+}
+
+function reasonNodeId(nodeId: string): string {
+  return localPreviewViewModelNodeId(
+    nodeId.startsWith('dlc:') || nodeId.startsWith('mod:')
+      ? 'package'
+      : 'component',
+    nodeId,
+  );
+}
+
+function reasonNodeIds(reason: LocalPreviewResolutionReasonV1): readonly string[] {
+  if (reason.kind === 'dependency-cycle') return reason.nodeIds.map(reasonNodeId);
+  if (reason.kind === 'dependency' || reason.kind === 'conflict') {
+    return [reasonNodeId(reason.sourceNodeId), reasonNodeId(reason.targetNodeId)];
+  }
+  return [reasonNodeId(reason.nodeId)];
+}
+
+function minimumConflictForState(
+  state: LocalPreviewProposalStateV1,
+  graph: LocalPreviewGraphViewModelV1,
+): LocalPreviewMinimumConflictSetV1 | null {
+  if (state.resolution.status !== 'unsatisfiable' || !state.resolution.reasons) {
+    return null;
+  }
+  const nodeIds = new Set(state.resolution.reasons.flatMap(reasonNodeIds));
+  const edgeIds = new Set<string>();
+  const unresolvedRelationIds = new Set<string>();
+  for (const reason of state.resolution.reasons) {
+    if (reason.kind !== 'dependency' && reason.kind !== 'conflict') continue;
+    const source = reasonNodeId(reason.sourceNodeId);
+    const target = reasonNodeId(reason.targetNodeId);
+    for (const edge of graph.edges) {
+      const matches = reason.kind === 'dependency'
+        ? edge.kind === 'dependency'
+          && edge.sourceNodeId === source
+          && edge.targetNodeId === target
+        : edge.kind === 'conflict'
+          && new Set([edge.sourceNodeId, edge.targetNodeId]).has(source)
+          && new Set([edge.sourceNodeId, edge.targetNodeId]).has(target);
+      if (matches) edgeIds.add(edge.edgeId);
+    }
+    for (const relation of graph.unresolvedRelations) {
+      if (
+        relation.kind === reason.kind
+        && relation.declaredByNodeId === source
+        && relation.targetNodeId === target
+      ) {
+        unresolvedRelationIds.add(relation.relationId);
+      }
+    }
+  }
+  return Object.freeze({
+    diagnosticCodes: state.resolution.diagnosticCodes as readonly LocalPreviewVerdictDiagnosticCode[],
+    nodeIds: uniqueSortedViewModelText(nodeIds),
+    edgeIds: uniqueSortedViewModelText(edgeIds),
+    unresolvedRelationIds: uniqueSortedViewModelText(unresolvedRelationIds),
   });
 }
 
@@ -312,7 +438,9 @@ function assembleProjection(
     diff,
     verdict,
     registryIndex,
+    packageContent,
   });
+  const minimumConflict = minimumConflictForState(state, graph);
   const projection = localPreviewProjectionSchemaV1.parse({
     kind,
     graph,
@@ -321,7 +449,11 @@ function assembleProjection(
       graph,
       packageContent,
     }),
-    overlay: createLocalPreviewDiagnosticOverlayViewModelV1({ graph, verdict }),
+    overlay: createLocalPreviewDiagnosticOverlayViewModelV1({
+      graph,
+      verdict,
+      minimumConflict,
+    }),
   });
   return freezeLocalPreviewViewModel(projection) as LocalPreviewProjectionV1;
 }
@@ -334,8 +466,11 @@ export function createLocalPreviewProjectionV1(
     createLocalPreviewDiffV1(state),
     input.closure,
   );
-  const kind: LocalPreviewProjectionV1['kind'] = input.packageIntents.size > 0
-    ? 'intent-overlay'
+  const verdict = proposalVerdict(state, input);
+  const kind: LocalPreviewProjectionV1['kind'] = verdict.status === 'verdict'
+    ? 'resolved'
+    : input.packageIntents.size > 0
+      ? 'intent-overlay'
     : input.actual === null
       ? 'empty'
       : 'actual-only';
@@ -343,7 +478,7 @@ export function createLocalPreviewProjectionV1(
     kind,
     state,
     diff,
-    noResolverVerdict(state, input),
+    verdict,
     input.registryIndex,
     input.packageContent,
   );

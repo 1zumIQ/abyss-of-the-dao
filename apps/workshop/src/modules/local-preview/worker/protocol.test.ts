@@ -18,7 +18,7 @@ import {
   encodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
   workshopPreviewWorkerViewStateSchemaV1,
-  workshopPreviewWorkerViewStateSchemaV2,
+  workshopPreviewWorkerViewStateSchemaV4,
 } from './protocol';
 
 const legacyEmptyState = workshopPreviewWorkerViewStateSchemaV1.parse({
@@ -38,7 +38,7 @@ const legacyEmptyState = workshopPreviewWorkerViewStateSchemaV1.parse({
   transition: null,
 });
 
-const emptyState = workshopPreviewWorkerViewStateSchemaV2.parse({
+const emptyState = workshopPreviewWorkerViewStateSchemaV4.parse({
   analysis: {
     status: 'no-verdict',
     verdict: null,
@@ -75,11 +75,19 @@ describe('Workshop preview Worker message protocol', () => {
     expect(response.schemaVersion).toBe(WorkshopPreviewWorkerMessageSchemaVersion);
     expect(decodeWorkshopPreviewWorkerRequest(request)).toEqual(request.data);
     expect(decodeWorkshopPreviewWorkerResponse(response)).toEqual(response.data);
+    expect(() => workshopPreviewWorkerViewStateSchemaV4.parse({
+      ...emptyState,
+      analysis: {
+        status: 'no-verdict',
+        verdict: null,
+        reason: 'checking',
+      },
+    })).toThrow();
   });
 
   it('strips same-version additions and fails closed for future versions', () => {
     const decoded = decodeWorkshopPreviewWorkerRequest({
-      schemaVersion: 3,
+      schemaVersion: 4,
       ignoredEnvelopeMember: 'ignored',
       data: {
         kind: 'bootstrap-registry',
@@ -102,11 +110,11 @@ describe('Workshop preview Worker message protocol', () => {
     });
     expect('trustRoot' in decoded).toBe(false);
     expect(() => decodeWorkshopPreviewWorkerRequest({
-      schemaVersion: 4,
+      schemaVersion: 5,
       data: decoded,
     })).toThrow();
     expect(() => decodeWorkshopPreviewWorkerResponse({
-      schemaVersion: 4,
+      schemaVersion: 5,
       data: {
         kind: 'snapshot-expired',
         state: emptyState,
@@ -155,7 +163,7 @@ describe('Workshop preview Worker message protocol', () => {
     });
     if (response.kind !== 'state') throw new TypeError('Expected state response');
     expect(response.state.projection.graph.nodes).toEqual([]);
-    expect(encodeWorkshopPreviewWorkerResponse(response).schemaVersion).toBe(3);
+    expect(encodeWorkshopPreviewWorkerResponse(response).schemaVersion).toBe(4);
   });
 
   it('migrates V2 messages without widening their action contract', () => {
@@ -183,7 +191,7 @@ describe('Workshop preview Worker message protocol', () => {
       actionId: 'legacy_v2',
     });
     expect(response).toMatchObject({ kind: 'state', state: emptyState });
-    expect(encodeWorkshopPreviewWorkerRequest(request).schemaVersion).toBe(3);
+    expect(encodeWorkshopPreviewWorkerRequest(request).schemaVersion).toBe(4);
   });
 
   it('round-trips actual verification and direct local-edit actions', () => {
@@ -240,6 +248,51 @@ describe('Workshop preview Worker message protocol', () => {
       'apply-package-content',
     ]);
     expect(JSON.stringify(decoded)).not.toContain('ignoredNestedMember');
+  });
+
+  it('round-trips V4 repair actions and final verdicts', () => {
+    const request = encodeWorkshopPreviewWorkerRequest({
+      kind: 'repair',
+      sessionRevision: 10,
+      actionId: 'repair_dependencies',
+    });
+    const state = workshopPreviewWorkerViewStateSchemaV4.parse({
+      ...emptyState,
+      analysis: {
+        status: 'verdict',
+        verdict: 'valid',
+        reason: null,
+      },
+      projection: {
+        ...emptyState.projection,
+        kind: 'resolved',
+        graph: {
+          ...emptyState.projection.graph,
+          verdict: {
+            status: 'verdict',
+            verdict: 'valid',
+            reason: null,
+            diagnosticCodes: [],
+          },
+        },
+        overlay: {
+          ...emptyState.projection.overlay,
+          state: 'clear',
+          title: '预览检查已完成',
+          description: '当前未发现需要处理的问题。',
+          accessibleText: '预览检查已完成。当前未发现需要处理的问题。',
+        },
+      },
+    });
+    const response = encodeWorkshopPreviewWorkerResponse({
+      kind: 'state',
+      sessionRevision: 10,
+      actionId: 'repair_dependencies',
+      state,
+    });
+
+    expect(decodeWorkshopPreviewWorkerRequest(request)).toEqual(request.data);
+    expect(decodeWorkshopPreviewWorkerResponse(response)).toEqual(response.data);
   });
 
   it('copies accepted byte views and enforces every cap before domain work', () => {

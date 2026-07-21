@@ -27,6 +27,13 @@ export function WorkshopPreviewSummary({
   const { actions, state } = preview;
   const status = workshopPreviewSessionStatus(state);
   const card = state.card;
+  const stableVerdict = state.projection.graph.verdict;
+  const canRepair = card?.status === 'exact' && (
+    stableVerdict.status === 'verdict'
+      ? stableVerdict.verdict === 'invalid'
+      : stableVerdict.reason === 'resolution-incomplete'
+        || stableVerdict.reason === 'closure-incomplete'
+  );
 
   return (
     <section
@@ -91,6 +98,15 @@ export function WorkshopPreviewSummary({
       ) : null}
 
       <div className={styles.summaryActions}>
+        {canRepair ? (
+          <Button
+            disabled={importing || state.readOnly || state.analysis.status === 'checking'}
+            onClick={() => void actions.repair()}
+            type="button"
+          >
+            尝试修复依赖
+          </Button>
+        ) : null}
         <Button
           disabled={importing || state.readOnly || state.undoDepth === 0}
           onClick={() => void actions.undo()}

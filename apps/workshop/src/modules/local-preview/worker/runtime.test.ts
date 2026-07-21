@@ -1,4 +1,13 @@
-import { describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { initSync, solve_json as solveJson } from '#resolver-wasm';
+
+import {
+  createJsonLocalPreviewSolverKernelV1,
+  type LocalPreviewSolverKernelV1,
+} from '@/modules/local-preview/domain';
 
 import {
   assertRegistrySnapshotDescriptorFreshAtV1,
@@ -30,8 +39,8 @@ import {
 import {
   decodeWorkshopPreviewWorkerResponse,
   encodeWorkshopPreviewWorkerRequest,
-  type WorkshopPreviewWorkerRequestV2,
-  type WorkshopPreviewWorkerResponseV2,
+  type WorkshopPreviewWorkerRequestV4,
+  type WorkshopPreviewWorkerResponseV4,
 } from './protocol';
 import {
   WorkshopPreviewWorkerRuntime,
@@ -50,6 +59,37 @@ const keyId = 'workshop-preview-worker-v1';
 const createdAt = '2026-07-20T00:00:00.000Z';
 const expiresAt = '2026-07-27T00:00:00.000Z';
 const encoder = new TextEncoder();
+let resolverKernel: LocalPreviewSolverKernelV1;
+const incompleteResolverKernel: LocalPreviewSolverKernelV1 = Object.freeze({
+  async solve() {
+    return {
+      schemaVersion: 1,
+      status: 'incomplete',
+      reason: 'resource-exhausted',
+      metrics: {
+        solverIterations: 0,
+        decisions: 0,
+        dependencyLookups: 0,
+        prioritizations: 0,
+        maxConflictCount: 0,
+        elapsedMs: 0,
+      },
+    };
+  },
+  memoryByteLength: () => null,
+});
+
+beforeAll(() => {
+  const wasmBytes = readFileSync(fileURLToPath(new URL(
+    '../../../../generated/resolver/workshop_resolver_bg.wasm',
+    import.meta.url,
+  )));
+  const memory = initSync({ module: wasmBytes }).memory;
+  resolverKernel = createJsonLocalPreviewSolverKernelV1({
+    solveJson,
+    memoryByteLength: () => memory.buffer.byteLength,
+  });
+});
 
 type SignedFixture = Awaited<ReturnType<typeof createSignedFixture>>;
 
@@ -90,6 +130,7 @@ async function sha256(bytes: Uint8Array): Promise<string> {
 async function createSignedFixture(
   packageCount = 1,
   releaseReadme = '',
+  includeCardManifest = false,
 ): Promise<Readonly<{
   descriptor: RegistrySnapshotDescriptorWireV1;
   descriptorBytes: Uint8Array<ArrayBuffer>;
@@ -195,7 +236,35 @@ async function createSignedFixture(
   });
   const index = {
     schemaVersion: 1,
-    cardManifests: [],
+    cardManifests: includeCardManifest ? [{
+      coreVersion: '5.2.0',
+      source: {
+        catalogVersion: 'v52',
+        formalName: 'PRIVATE_CARD_ALPHA',
+        aliases: [],
+        contentHash: `sha256:${'f'.repeat(64)}`,
+      },
+      components: [{
+        id: 'daoyuan.core',
+        displayName: '道源核心',
+        description: '',
+        required: true,
+        memberEntryIds: ['daoyuan.worldbook.core_lore'],
+        dependencies: {},
+        conflicts: {},
+      }],
+      entries: [{
+        entryId: 'daoyuan.worldbook.core_lore',
+        kind: 'worldbook',
+        defaultEnabled: true,
+        sourceBinding: {
+          sourceType: 'worldbook',
+          sourceId: 7,
+          sourceName: 'Core Lore',
+          contentHash: `sha256:${'e'.repeat(64)}`,
+        },
+      }],
+    }] : [],
     packages,
   } satisfies RegistryIndexWireV1;
   const indexIdentity = await identifyRegistryIndex(index);
@@ -277,13 +346,23 @@ function createAcceptancePort(
   };
 }
 
-function createCardBytes(privateSuffix = 'ALPHA'): Uint8Array<ArrayBuffer> {
+function createCardBytes(
+  privateSuffix = 'ALPHA',
+  includeCoreEntry = false,
+): Uint8Array<ArrayBuffer> {
   const marker = `[DLC][PRIVATE_TITLE_${privateSuffix}][${version}]`
     + `[${packageId}#${artifactSha256.slice(0, 16)}][${entryId}]`;
   return Uint8Array.from(encoder.encode(JSON.stringify({
     data: {
       name: `PRIVATE_CARD_${privateSuffix}`,
-      character_book: { entries: [] },
+      character_book: {
+        entries: includeCoreEntry ? [{
+          id: 7,
+          comment: 'Core Lore',
+          content: 'official',
+          enabled: true,
+        }] : [],
+      },
       extensions: {
         regex_scripts: [{
           id: '00000000-0000-4000-8000-000000000001',
@@ -341,10 +420,11 @@ function createHarness(options: Readonly<{
   now?: () => number;
   timer?: WorkshopPreviewWorkerTimer;
   acceptance?: WorkshopPreviewWorkerRegistryAcceptancePort;
+  resolverKernel?: LocalPreviewSolverKernelV1;
   onFirstCardMerge?: () => void | Promise<void>;
-  onResponse?(response: WorkshopPreviewWorkerResponseV2): void;
+  onResponse?(response: WorkshopPreviewWorkerResponseV4): void;
 }>) {
-  const responses: WorkshopPreviewWorkerResponseV2[] = [];
+  const responses: WorkshopPreviewWorkerResponseV4[] = [];
   const consumerResponses: WorkshopConsumerRegistryResponseV1[] = [];
   const contentResponses: WorkshopConsumerReleaseContentResponseV1[] = [];
   const runtime = new WorkshopPreviewWorkerRuntime({
@@ -365,6 +445,7 @@ function createHarness(options: Readonly<{
     },
     acceptRegistrySnapshotBytes: options.acceptance
       ?? createAcceptancePort(options.fixture),
+    resolverKernel: options.resolverKernel ?? incompleteResolverKernel,
     now: options.now ?? (() => Date.parse('2026-07-21T00:00:00.000Z')),
     timer: options.timer,
     hooks: options.onFirstCardMerge
@@ -380,14 +461,14 @@ function createHarness(options: Readonly<{
     async send(
       payload: WorkerRequestPayload,
       actionId = `action_${revision + 1}`,
-    ): Promise<WorkshopPreviewWorkerResponseV2[]> {
+    ): Promise<WorkshopPreviewWorkerResponseV4[]> {
       responses.length = 0;
       revision += 1;
       await runtime.handleMessage(encodeWorkshopPreviewWorkerRequest({
         ...payload,
         sessionRevision: revision,
         actionId,
-      } as WorkshopPreviewWorkerRequestV2));
+      } as WorkshopPreviewWorkerRequestV4));
       return [...responses];
     },
     request(
@@ -400,7 +481,7 @@ function createHarness(options: Readonly<{
         ...payload,
         sessionRevision: revision,
         actionId,
-      } as WorkshopPreviewWorkerRequestV2));
+      } as WorkshopPreviewWorkerRequestV4));
     },
     async query(
       query: WorkshopConsumerRegistryQueryV1,
@@ -428,13 +509,13 @@ function createHarness(options: Readonly<{
 }
 
 type WorkerRequestPayload =
-  WorkshopPreviewWorkerRequestV2 extends infer Request
-    ? Request extends WorkshopPreviewWorkerRequestV2
+  WorkshopPreviewWorkerRequestV4 extends infer Request
+    ? Request extends WorkshopPreviewWorkerRequestV4
       ? Omit<Request, 'sessionRevision' | 'actionId'>
       : never
     : never;
 
-function finalState(responses: readonly WorkshopPreviewWorkerResponseV2[]) {
+function finalState(responses: readonly WorkshopPreviewWorkerResponseV4[]) {
   const response = [...responses].reverse().find(({ kind }) => kind === 'state');
   if (!response || response.kind !== 'state') throw new TypeError('Expected state');
   return response.state;
@@ -950,6 +1031,91 @@ describe('Workshop preview Worker runtime', () => {
     expect(firstMerge).toHaveBeenCalledTimes(1);
   });
 
+  it('atomically commits a real WASM selection after document hydration', async () => {
+    const fixture = await createSignedFixture(1, '', true);
+    const harness = createHarness({ fixture, resolverKernel });
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+    await harness.send({
+      kind: 'import-card',
+      cardBytes: createCardBytes('ALPHA', true),
+    });
+    const actualPlanning = await harness.send({
+      kind: 'prepare-actual-release-documents',
+    });
+    const actualPlan = actualPlanning.find(
+      (response) => response.kind === 'release-document-fetch-plan',
+    );
+    if (!actualPlan || actualPlan.kind !== 'release-document-fetch-plan') {
+      throw new TypeError('Expected actual hydration plan');
+    }
+    const actualCompletion = await harness.send({
+      kind: 'complete-actual-release-documents',
+      requestId: actualPlan.requestId,
+      documents: [{ bytes: fixture.releaseDocumentBytes }],
+    });
+    const hydratedActual = finalState(actualCompletion);
+    expect(hydratedActual.closure).toMatchObject({ status: 'complete' });
+
+    const resolving = await harness.send({
+      kind: 'set-package-intent',
+      packageId,
+      intent: { operation: 'pin', version },
+    });
+    const plan = resolving.find(
+      (response) => response.kind === 'release-document-fetch-plan',
+    );
+    if (!plan || plan.kind !== 'release-document-fetch-plan') {
+      throw new TypeError('Expected resolver hydration plan');
+    }
+    expect(resolving.some(({ kind }) => kind === 'state')).toBe(false);
+    expect(plan.resources).toEqual([expect.objectContaining({
+      byteLength: fixture.releaseDocumentBytes.byteLength,
+    })]);
+
+    const proposalCompletion = await harness.send({
+      kind: 'complete-release-documents',
+      requestId: plan.requestId,
+      documents: [{ bytes: fixture.releaseDocumentBytes }],
+    });
+    const committed = finalState(proposalCompletion);
+    expect(committed).toMatchObject({
+      analysis: {
+        status: 'verdict',
+        verdict: 'valid-with-warnings',
+        reason: null,
+      },
+      packageIntents: [{
+        packageId,
+        operation: 'pin',
+        version,
+      }],
+      closure: { status: 'complete', releases: 1 },
+      undoDepth: 1,
+      projection: {
+        kind: 'resolved',
+        graph: {
+          nodes: expect.arrayContaining([expect.objectContaining({
+            ownerId: packageId,
+            versions: { actual: version, proposed: version },
+          })]),
+        },
+      },
+    });
+
+    const undone = finalState(await harness.send({ kind: 'undo' }));
+    expect(undone.packageIntents).toEqual([]);
+    expect(undone.projection.graph.nodes).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        ownerId: packageId,
+        versions: { actual: version, proposed: version },
+      }),
+    ]));
+  });
+
   it('keeps direct removal package-level until ReleaseDocument verification', async () => {
     const fixture = await createSignedFixture();
     const harness = createHarness({ fixture });
@@ -1067,10 +1233,7 @@ describe('Workshop preview Worker runtime', () => {
       },
     });
     expect(expired.state.projection.graph.nodes).toHaveLength(128);
-    expect(rejected.at(-1)).toEqual(expect.objectContaining({
-      kind: 'error',
-      code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
-    }));
+    expect(rejected.at(-1)).toEqual(expired);
   });
 
   it('restores the previous card when a replacement exceeds the projection profile', async () => {

@@ -21,10 +21,10 @@ import {
 } from '@/modules/local-preview/client';
 import {
   createEmptyWorkshopPreviewWorkerProjectionV2,
-  workshopPreviewWorkerViewStateSchemaV2,
+  workshopPreviewWorkerViewStateSchemaV4,
   type WorkshopConsumerRegistryQueryResultV1,
   type WorkshopConsumerRegistryQueryV1,
-  type WorkshopPreviewWorkerViewStateV2,
+  type WorkshopPreviewWorkerViewStateV4,
 } from '@/modules/local-preview/worker';
 import { createBrowserWorkshopPreviewSession } from './create-workshop-preview-session';
 
@@ -63,6 +63,7 @@ export type WorkshopPreviewActions = Readonly<{
     packageId: string,
     intent: WorkshopPreviewPackageIntent,
   ): Promise<boolean>;
+  repair(): Promise<boolean>;
   undo(): Promise<boolean>;
   hydrateReleaseDocuments(
     selections: WorkshopPreviewReleaseSelections,
@@ -92,7 +93,7 @@ export type WorkshopLocalPreviewDetailsClient = Readonly<{
 }>;
 
 export type WorkshopPreviewContextValue = Readonly<{
-  state: WorkshopPreviewWorkerViewStateV2;
+  state: WorkshopPreviewWorkerViewStateV4;
   revision: number;
   registrySnapshotSource: WorkshopPreviewRegistrySnapshotSourceV1 | null;
   error: WorkshopPreviewUiError | null;
@@ -103,31 +104,32 @@ export type WorkshopPreviewContextValue = Readonly<{
 }>;
 
 type WorkshopPreviewSessionPort = Readonly<{
-  getSnapshot(): WorkshopPreviewWorkerViewStateV2;
+  getSnapshot(): WorkshopPreviewWorkerViewStateV4;
   getRevision(): number;
   getRegistrySnapshotSource(): WorkshopPreviewRegistrySnapshotSourceV1 | null;
   subscribe(listener: () => void): () => void;
   connect(): () => void;
-  start(): Promise<WorkshopPreviewWorkerViewStateV2>;
+  start(): Promise<WorkshopPreviewWorkerViewStateV4>;
   importCardFile(
     file: WorkshopPreviewCardFile,
-  ): Promise<WorkshopPreviewWorkerViewStateV2>;
+  ): Promise<WorkshopPreviewWorkerViewStateV4>;
   setPackageIntent(
     packageId: string,
     intent: WorkshopPreviewPackageIntent,
-  ): Promise<WorkshopPreviewWorkerViewStateV2>;
-  undo(): Promise<WorkshopPreviewWorkerViewStateV2>;
+  ): Promise<WorkshopPreviewWorkerViewStateV4>;
+  repair(): Promise<WorkshopPreviewWorkerViewStateV4>;
+  undo(): Promise<WorkshopPreviewWorkerViewStateV4>;
   hydrateReleaseDocuments(
     selections: WorkshopPreviewReleaseSelections,
-  ): Promise<WorkshopPreviewWorkerViewStateV2>;
+  ): Promise<WorkshopPreviewWorkerViewStateV4>;
   applyDirectSwitch(
     action: WorkshopPreviewDirectSwitchAction,
-  ): Promise<WorkshopPreviewWorkerViewStateV2>;
+  ): Promise<WorkshopPreviewWorkerViewStateV4>;
   applyPackageContent(
     packageId: string,
     version: string,
     operation: WorkshopPreviewPackageContentAction,
-  ): Promise<WorkshopPreviewWorkerViewStateV2>;
+  ): Promise<WorkshopPreviewWorkerViewStateV4>;
   queryConsumerRegistry(
     query: WorkshopConsumerRegistryQueryV1,
   ): Promise<WorkshopConsumerRegistryQueryResultV1>;
@@ -140,7 +142,7 @@ type WorkshopPreviewSessionPort = Readonly<{
 
 export type WorkshopPreviewSessionFactory = () => WorkshopPreviewSessionPort;
 
-const INITIAL_PREVIEW_STATE = workshopPreviewWorkerViewStateSchemaV2.parse({
+const INITIAL_PREVIEW_STATE = workshopPreviewWorkerViewStateSchemaV4.parse({
   analysis: {
     status: 'no-verdict',
     verdict: null,
@@ -164,7 +166,7 @@ Object.freeze(INITIAL_PREVIEW_STATE.projection);
 Object.freeze(INITIAL_PREVIEW_STATE);
 
 type WorkshopPreviewReactSnapshot = Readonly<{
-  state: WorkshopPreviewWorkerViewStateV2;
+  state: WorkshopPreviewWorkerViewStateV4;
   revision: number;
   registrySnapshotSource: WorkshopPreviewRegistrySnapshotSourceV1 | null;
 }>;
@@ -250,6 +252,7 @@ class WorkshopPreviewReactStore {
       setPackageIntent: (packageId, intent) => this.#runAction(
         (session) => session.setPackageIntent(packageId, intent),
       ),
+      repair: () => this.#runAction((session) => session.repair()),
       undo: () => this.#runAction((session) => session.undo()),
       hydrateReleaseDocuments: (selections) => this.#runAction(
         (session) => session.hydrateReleaseDocuments(selections),
@@ -337,7 +340,7 @@ class WorkshopPreviewReactStore {
   async #runAction(
     operation: (
       session: WorkshopPreviewSessionPort,
-    ) => Promise<WorkshopPreviewWorkerViewStateV2>,
+    ) => Promise<WorkshopPreviewWorkerViewStateV4>,
   ): Promise<boolean> {
     const generation = ++this.#actionGeneration;
     if (this.#mounted) this.#setError(null);

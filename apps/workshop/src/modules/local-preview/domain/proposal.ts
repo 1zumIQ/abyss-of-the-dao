@@ -123,7 +123,7 @@ export type LocalPreviewProposalResolutionStateV1 =
     incompleteReason: LocalPreviewResolutionIncompleteReason;
   }>;
 
-type LocalPreviewProposalSnapshotV1 = Readonly<{
+export type LocalPreviewProposalSnapshotV1 = Readonly<{
   actual: LocalPreviewActualStateV1 | null;
   components: readonly LocalPreviewProposedComponentV1[];
   packages: readonly LocalPreviewProposedPackageV1[];
@@ -309,6 +309,10 @@ export const localPreviewProposalActionSchemaV1 = z.discriminatedUnion('kind', [
     release: localPreviewExactReleaseSchemaV1,
   }),
   z.strictObject({
+    kind: z.literal('pin-package'),
+    selection: localPreviewResolvedPackageSelectionSchemaV1,
+  }),
+  z.strictObject({
     kind: z.literal('remove-package'),
     packageId: packageIdSchemaV1,
   }),
@@ -333,6 +337,21 @@ export const localPreviewProposalActionSchemaV1 = z.discriminatedUnion('kind', [
     entryId: managedEntryIdSchema,
     enabled: z.boolean(),
   }),
+  z.strictObject({
+    kind: z.literal('reset-node-switch-defaults'),
+    target: z.discriminatedUnion('kind', [
+      z.strictObject({ kind: z.literal('component'), id: componentIdSchema }),
+      z.strictObject({ kind: z.literal('package'), id: packageIdSchemaV1 }),
+    ]),
+  }),
+  z.strictObject({
+    kind: z.literal('reset-entry-switch-default'),
+    owner: z.discriminatedUnion('kind', [
+      z.strictObject({ kind: z.literal('component'), id: componentIdSchema }),
+      z.strictObject({ kind: z.literal('package'), id: packageIdSchemaV1 }),
+    ]),
+    entryId: managedEntryIdSchema,
+  }),
   z.strictObject({ kind: z.literal('repair') }),
 ]);
 
@@ -341,12 +360,12 @@ export type LocalPreviewProposalActionV1 = z.infer<
 >;
 
 /**
- * Direct switch mutations that remain meaningful before a resolver is wired.
+ * Direct switch mutations that remain meaningful for unsupported cards.
  *
  * This is intentionally a separate lineage from `LocalPreviewProposalActionV1`:
  * the latter represents actions followed by a resolver commit, while this
- * contract can only commit the user's explicit switch change and must leave the
- * proposal in `resolution-incomplete`.
+ * contract is the narrow no-candidate-search path permitted for an
+ * `unsupported-card` and must leave the proposal in `resolution-incomplete`.
  */
 export const localPreviewDirectSwitchActionSchemaV1 = z.discriminatedUnion(
   'kind',
@@ -660,6 +679,27 @@ export function selectLocalPreviewActualStateV1(
   });
 }
 
+/**
+ * Replaces the provisional, Index-only actual baseline with its authenticated
+ * ReleaseDocument-backed form before any post-import user action can run.
+ */
+export function hydrateLocalPreviewActualStateV1(
+  state: LocalPreviewProposalStateV1,
+  actual: LocalPreviewActualStateV1,
+): LocalPreviewProposalStateV1 {
+  if (state.actual === null || state.undoStack.length > 0) {
+    fail('RESOLUTION_RESULT_INVALID');
+  }
+  const provisional = createState({
+    ...snapshot(state),
+    actual: null,
+    sessionRevision: state.sessionRevision,
+    usedActionIds: state.usedActionIds,
+    undoStack: [],
+  });
+  return selectLocalPreviewActualStateV1(provisional, actual);
+}
+
 function replacePackage(
   packages: readonly LocalPreviewProposedPackageV1[],
   replacement: LocalPreviewProposedPackageV1,
@@ -788,6 +828,32 @@ function applyDirectAction(
       hardExclusions = hardExclusions.filter((id) => id !== action.release.packageId);
       break;
     }
+    case 'pin-package': {
+      const current = packages.find(({ id }) => id === action.selection.packageId) ?? null;
+      const actual = state.actual?.packages.some(({ id }) => (
+        id === action.selection.packageId
+      )) ?? false;
+      packages = replacePackage(packages, Object.freeze({
+        kind: 'package' as const,
+        id: action.selection.packageId,
+        packageType: action.selection.packageType,
+        version: action.selection.version,
+        artifactSha256: action.selection.artifactSha256,
+        availability: 'available' as const,
+        enabled: current?.enabled ?? true,
+        entries: current?.entries ?? Object.freeze([]),
+        provenance: actual ? 'actual' as const : current?.provenance ?? 'user' as const,
+      }));
+      hardPins = Object.freeze([
+        ...hardPins.filter(({ packageId }) => packageId !== action.selection.packageId),
+        Object.freeze({
+          packageId: action.selection.packageId,
+          version: action.selection.version,
+        }),
+      ]);
+      hardExclusions = hardExclusions.filter((id) => id !== action.selection.packageId);
+      break;
+    }
     case 'remove-package': {
       const removed = packages.find(({ id }) => id === action.packageId);
       if (!removed) fail('NODE_UNKNOWN');
@@ -875,6 +941,43 @@ function applyDirectAction(
       }
       break;
     }
+    case 'reset-node-switch-defaults': {
+      const owner = action.target;
+      const collection = owner.kind === 'component' ? components : packages;
+      const current = collection.find(({ id }) => id === owner.id);
+      if (!current) fail('NODE_UNKNOWN');
+      requireEditableEntries(current.entries);
+      ({ components, packages } = replaceOwnerEntries(
+        { components, packages },
+        owner,
+        (entries) => entries.map((entry) => Object.freeze({
+          ...entry,
+          enabled: entry.defaultEnabled,
+        })),
+      ));
+      break;
+    }
+    case 'reset-entry-switch-default': {
+      const owner = action.owner;
+      const collection = owner.kind === 'component' ? components : packages;
+      const current = collection.find(({ id }) => id === owner.id);
+      if (!current) fail('NODE_UNKNOWN');
+      const entry = current.entries.find(({ entryId }) => entryId === action.entryId);
+      if (!entry) fail('ENTRY_UNKNOWN');
+      if (!entry.editable || entry.defaultEnabled === null || entry.kind === 'unknown') {
+        fail('ENTRY_NOT_EDITABLE');
+      }
+      ({ components, packages } = replaceOwnerEntries(
+        { components, packages },
+        owner,
+        (entries) => entries.map((candidate) => (
+          candidate.entryId === action.entryId
+            ? Object.freeze({ ...candidate, enabled: candidate.defaultEnabled })
+            : candidate
+        )),
+      ));
+      break;
+    }
     case 'repair':
       break;
   }
@@ -893,70 +996,15 @@ function applyDirectSwitchAction(
   state: LocalPreviewProposalStateV1,
   action: LocalPreviewDirectSwitchActionV1,
 ): LocalPreviewProposalSnapshotV1 {
-  if (
-    action.kind === 'set-node-enabled'
-    || action.kind === 'set-entry-enabled'
-  ) {
-    return applyDirectAction(state, action, {
-      allowUnsupportedSwitchMutation: true,
-    });
-  }
-
-  let components = state.components;
-  let packages = state.packages;
-  if (action.kind === 'reset-node-switch-defaults') {
-    const owner = action.target;
-    const collection = owner.kind === 'component' ? components : packages;
-    const current = collection.find(({ id }) => id === owner.id);
-    if (!current) fail('NODE_UNKNOWN');
-    requireEditableEntries(current.entries);
-    ({ components, packages } = replaceOwnerEntries(
-      { components, packages },
-      owner,
-      (entries) => entries.map((entry) => Object.freeze({
-        ...entry,
-        enabled: entry.defaultEnabled,
-      })),
-    ));
-  } else {
-    const owner = action.owner;
-    const collection = owner.kind === 'component' ? components : packages;
-    const current = collection.find(({ id }) => id === owner.id);
-    if (!current) fail('NODE_UNKNOWN');
-    const entry = current.entries.find(({ entryId }) => entryId === action.entryId);
-    if (!entry) fail('ENTRY_UNKNOWN');
-    if (!entry.editable || entry.defaultEnabled === null || entry.kind === 'unknown') {
-      fail('ENTRY_NOT_EDITABLE');
-    }
-    ({ components, packages } = replaceOwnerEntries(
-      { components, packages },
-      owner,
-      (entries) => entries.map((candidate) => (
-        candidate.entryId === action.entryId
-          ? Object.freeze({ ...candidate, enabled: candidate.defaultEnabled })
-          : candidate
-      )),
-    ));
-  }
-
-  return deepFreezeLocalPreviewValue({
-    actual: state.actual,
-    components,
-    packages,
-    hardPins: state.hardPins,
-    hardExclusions: state.hardExclusions,
-    resolution: Object.freeze({
-      status: 'incomplete' as const,
-      diagnosticCodes: Object.freeze([]),
-      incompleteReason: 'resolution-incomplete' as const,
-    }),
-  }) as LocalPreviewProposalSnapshotV1;
+  return applyDirectAction(state, action, {
+    allowUnsupportedSwitchMutation: true,
+  });
 }
 
 /**
  * Commits one explicit switch mutation without invoking candidate search.
- * Every result stays resolution-incomplete until the accepted solver adapter
- * re-evaluates the whole proposal.
+ * Every result stays resolution-incomplete because unsupported cards cannot
+ * enter candidate search.
  */
 export function applyLocalPreviewDirectSwitchActionV1(
   state: LocalPreviewProposalStateV1,
@@ -1122,16 +1170,26 @@ function applyResolvedSelection(
     }));
 }
 
-/** Executes one user action and commits one all-or-nothing resolver result. */
-export async function executeLocalPreviewProposalActionV1(
+export type PreparedLocalPreviewProposalActionV1 = Readonly<{
+  actionId: string;
+  before: LocalPreviewProposalStateV1;
+  direct: LocalPreviewProposalSnapshotV1;
+  result: LocalPreviewResolutionResultV1;
+}>;
+
+/**
+ * Runs candidate search without exposing or committing a partial selection.
+ * The opaque result stays inside the Worker until its exact ReleaseDocuments
+ * have been authenticated.
+ */
+export async function prepareLocalPreviewProposalActionV1(
   state: LocalPreviewProposalStateV1,
   input: Readonly<{
     actionId: string;
     action: LocalPreviewProposalActionV1;
     resolver: LocalPreviewResolverPortV1;
-    releaseDefaults: LocalPreviewReleaseDefaultsPortV1;
   }>,
-): Promise<LocalPreviewProposalStateV1> {
+): Promise<PreparedLocalPreviewProposalActionV1> {
   const actionId = actionIdSchema.safeParse(input.actionId);
   const action = localPreviewProposalActionSchemaV1.safeParse(input.action);
   if (!actionId.success || !action.success) fail('ACTION_INVALID');
@@ -1146,11 +1204,26 @@ export async function executeLocalPreviewProposalActionV1(
   if (result.status === 'resolved') {
     assertResolvedSelection(direct, result.packages);
   }
-  const hydrated = result.status === 'resolved'
-    ? localPreviewReleaseDefaultsResultSchemaV1.parse(
-        await input.releaseDefaults.hydrate(result.packages),
-      )
-    : null;
+  return deepFreezeLocalPreviewValue({
+    actionId: actionId.data,
+    before: state,
+    direct,
+    result,
+  }) as PreparedLocalPreviewProposalActionV1;
+}
+
+/** Commits a prepared action only after its selected release defaults are known. */
+export function commitPreparedLocalPreviewProposalActionV1(
+  prepared: PreparedLocalPreviewProposalActionV1,
+  releaseDefaults: LocalPreviewReleaseDefaultsResultV1 | null,
+): LocalPreviewProposalStateV1 {
+  const { actionId, before, direct, result } = prepared;
+  const hydrated = releaseDefaults === null
+    ? null
+    : localPreviewReleaseDefaultsResultSchemaV1.parse(releaseDefaults);
+  if (result.status === 'resolved' && hydrated === null) {
+    fail('RESOLUTION_RESULT_INVALID');
+  }
   if (result.status === 'resolved' && hydrated?.status === 'complete') {
     assertHydratedReleaseDefaults(result.packages, hydrated.releases);
   }
@@ -1180,17 +1253,34 @@ export async function executeLocalPreviewProposalActionV1(
     ? applyResolvedSelection(direct, hydrated.releases)
     : direct.packages;
   const frame: LocalPreviewProposalUndoFrameV1 = Object.freeze({
-    actionId: actionId.data,
-    before: snapshot(state),
+    actionId,
+    before: snapshot(before),
   });
   return createState({
     ...direct,
     packages,
     resolution,
-    sessionRevision: state.sessionRevision + 1,
-    usedActionIds: [...state.usedActionIds, actionId.data],
-    undoStack: [...state.undoStack, frame],
+    sessionRevision: before.sessionRevision + 1,
+    usedActionIds: [...before.usedActionIds, actionId],
+    undoStack: [...before.undoStack, frame],
   });
+}
+
+/** Executes one user action and commits one all-or-nothing resolver result. */
+export async function executeLocalPreviewProposalActionV1(
+  state: LocalPreviewProposalStateV1,
+  input: Readonly<{
+    actionId: string;
+    action: LocalPreviewProposalActionV1;
+    resolver: LocalPreviewResolverPortV1;
+    releaseDefaults: LocalPreviewReleaseDefaultsPortV1;
+  }>,
+): Promise<LocalPreviewProposalStateV1> {
+  const prepared = await prepareLocalPreviewProposalActionV1(state, input);
+  const hydrated = prepared.result.status === 'resolved'
+    ? await input.releaseDefaults.hydrate(prepared.result.packages)
+    : null;
+  return commitPreparedLocalPreviewProposalActionV1(prepared, hydrated);
 }
 
 /** Restores the whole prior action while advancing revision to stale old work. */

@@ -13,8 +13,8 @@ import {
 import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
-  workshopPreviewWorkerViewStateSchemaV2,
-  type WorkshopPreviewWorkerResponseV2,
+  workshopPreviewWorkerViewStateSchemaV4,
+  type WorkshopPreviewWorkerResponseV4,
 } from '@/modules/local-preview/worker';
 import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
 import {
@@ -27,7 +27,7 @@ import {
   resolveWorkshopRegistryCurrentUrl,
 } from './create-workshop-preview-session';
 
-const READY_STATE = workshopPreviewWorkerViewStateSchemaV2.parse({
+const READY_STATE = workshopPreviewWorkerViewStateSchemaV4.parse({
   analysis: {
     status: 'no-verdict',
     verdict: null,
@@ -75,7 +75,7 @@ function createRespondingWorker() {
     postMessage(message) {
       const request = decodeWorkshopPreviewWorkerRequest(message);
       requests.push(request.kind);
-      const response: WorkshopPreviewWorkerResponseV2 = {
+      const response: WorkshopPreviewWorkerResponseV4 = {
         kind: 'state',
         sessionRevision: request.sessionRevision,
         actionId: request.actionId,
@@ -169,6 +169,7 @@ describe('Workshop preview React session boundary', () => {
       start: async () => READY_STATE,
       importCardFile: async () => READY_STATE,
       setPackageIntent: async () => READY_STATE,
+      repair: async () => READY_STATE,
       undo: async () => READY_STATE,
       hydrateReleaseDocuments: async () => READY_STATE,
       applyDirectSwitch: async () => READY_STATE,
@@ -228,6 +229,7 @@ describe('Workshop preview React session boundary', () => {
       start: async () => READY_STATE,
       importCardFile: async () => READY_STATE,
       setPackageIntent: async () => READY_STATE,
+      repair: async () => READY_STATE,
       undo: async () => READY_STATE,
       hydrateReleaseDocuments: async () => READY_STATE,
       applyDirectSwitch: async () => READY_STATE,
