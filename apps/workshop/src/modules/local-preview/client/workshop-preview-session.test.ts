@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from '@/modules/local-preview/domain';
+import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
 import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
-  workshopPreviewWorkerViewStateSchemaV1,
-  type WorkshopPreviewWorkerRequestV1,
-  type WorkshopPreviewWorkerResponseV1,
-  type WorkshopPreviewWorkerViewStateV1,
+  workshopPreviewWorkerViewStateSchemaV2,
+  type WorkshopPreviewWorkerRequestV2,
+  type WorkshopPreviewWorkerResponseV2,
+  type WorkshopPreviewWorkerViewStateV2,
 } from '@/modules/local-preview/worker';
 
 import {
@@ -21,9 +23,9 @@ import {
 } from './workshop-preview-session';
 
 function viewState(
-  overrides: Partial<WorkshopPreviewWorkerViewStateV1> = {},
-): WorkshopPreviewWorkerViewStateV1 {
-  return workshopPreviewWorkerViewStateSchemaV1.parse({
+  overrides: Partial<WorkshopPreviewWorkerViewStateV2> = {},
+): WorkshopPreviewWorkerViewStateV2 {
+  return workshopPreviewWorkerViewStateSchemaV2.parse({
     analysis: {
       status: 'no-verdict',
       verdict: null,
@@ -38,6 +40,7 @@ function viewState(
     undoDepth: 0,
     closure: null,
     transition: null,
+    projection: createEmptyLocalPreviewProjectionV1(),
     ...overrides,
   });
 }
@@ -49,7 +52,7 @@ function createFakeWorker() {
   const messages = new Set<WorkerListener>();
   const messageErrors = new Set<WorkerListener>();
   const errors = new Set<ErrorListener>();
-  const requests: WorkshopPreviewWorkerRequestV1[] = [];
+  const requests: WorkshopPreviewWorkerRequestV2[] = [];
   const transferCounts: number[] = [];
   let terminated = false;
 
@@ -81,7 +84,7 @@ function createFakeWorker() {
     requests,
     transferCounts,
     isTerminated: () => terminated,
-    emit(response: WorkshopPreviewWorkerResponseV1): void {
+    emit(response: WorkshopPreviewWorkerResponseV2): void {
       const event = new MessageEvent('message', {
         data: encodeWorkshopPreviewWorkerResponse(response),
       });
@@ -123,9 +126,9 @@ function createLifecycleTarget() {
 }
 
 function responseFor(
-  request: WorkshopPreviewWorkerRequestV1,
-  state: WorkshopPreviewWorkerViewStateV1 = viewState(),
-): WorkshopPreviewWorkerResponseV1 {
+  request: WorkshopPreviewWorkerRequestV2,
+  state: WorkshopPreviewWorkerViewStateV2 = viewState(),
+): WorkshopPreviewWorkerResponseV2 {
   return {
     kind: 'state',
     sessionRevision: request.sessionRevision,
@@ -662,6 +665,123 @@ describe('Workshop preview client session', () => {
     fake.emit(responseFor(secondImportRequest));
     await expect(second).resolves.toEqual(expect.any(Object));
     expect(fake.requests.filter(({ kind }) => kind === 'import-card')).toHaveLength(1);
+  });
+
+  it('lets a newer package action supersede a pending file read', async () => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const session = new WorkshopPreviewSession({
+      ...fixture.options,
+      lifecycleTarget: null,
+    });
+    let resolveRead!: (buffer: ArrayBuffer) => void;
+    const imported = session.importCardFile({
+      size: 1,
+      arrayBuffer: () => new Promise<ArrayBuffer>((resolve) => {
+        resolveRead = resolve;
+      }),
+    });
+    const intent = session.setPackageIntent(
+      'dlc:daoyuan.newer_action',
+      { operation: 'add-unlocked' },
+    );
+    await nextMicrotask();
+    const bootstrap = fake.requests[0]!;
+    fake.emit(responseFor(bootstrap));
+    await nextMicrotask();
+    const intentRequest = fake.requests[1]!;
+    expect(intentRequest.kind).toBe('set-package-intent');
+    fake.emit(responseFor(intentRequest));
+    await intent;
+
+    resolveRead(new Uint8Array([1]).buffer);
+    await expect(imported).rejects.toBeInstanceOf(
+      WorkshopPreviewActionSupersededError,
+    );
+    expect(fake.requests.filter(({ kind }) => kind === 'import-card')).toHaveLength(0);
+  });
+
+  it('lets an invalid newer file selection supersede a pending file read', async () => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const workerFactory = vi.fn(fixture.options.workerFactory);
+    const session = new WorkshopPreviewSession({
+      ...fixture.options,
+      workerFactory,
+      lifecycleTarget: null,
+    });
+    let resolveRead!: (buffer: ArrayBuffer) => void;
+    const first = session.importCardFile({
+      size: 1,
+      arrayBuffer: () => new Promise<ArrayBuffer>((resolve) => {
+        resolveRead = resolve;
+      }),
+    });
+
+    await expect(session.importCardFile({
+      size: LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1.utf8Bytes + 1,
+      arrayBuffer: vi.fn(),
+    })).rejects.toBeInstanceOf(WorkshopPreviewWorkerActionError);
+    resolveRead(new Uint8Array([1]).buffer);
+    await expect(first).rejects.toBeInstanceOf(
+      WorkshopPreviewActionSupersededError,
+    );
+    expect(workerFactory).not.toHaveBeenCalled();
+  });
+
+  it('fences timer expiry with both the latest revision and action ID', async () => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const session = new WorkshopPreviewSession({
+      ...fixture.options,
+      lifecycleTarget: null,
+    });
+    const start = session.start();
+    await nextMicrotask();
+    const bootstrap = fake.requests[0]!;
+    fake.emit(responseFor(bootstrap));
+    await start;
+
+    const action = session.setPackageIntent(
+      'dlc:daoyuan.latest',
+      { operation: 'add-unlocked' },
+    );
+    await nextMicrotask();
+    const latest = fake.requests[1]!;
+    const latestState = viewState({
+      packageIntents: [{
+        packageId: 'dlc:daoyuan.latest',
+        operation: 'add-unlocked',
+        version: null,
+      }],
+    });
+    fake.emit(responseFor(latest, latestState));
+    await action;
+
+    const expiredState = viewState({
+      analysis: {
+        status: 'no-verdict',
+        verdict: null,
+        reason: 'snapshot-expired',
+      },
+      readOnly: true,
+      projection: createEmptyLocalPreviewProjectionV1('snapshot-expired'),
+    });
+    fake.emit({
+      kind: 'snapshot-expired',
+      sessionRevision: bootstrap.sessionRevision,
+      actionId: bootstrap.actionId,
+      state: expiredState,
+    });
+    expect(session.getSnapshot()).toEqual(latestState);
+
+    fake.emit({
+      kind: 'snapshot-expired',
+      sessionRevision: latest.sessionRevision,
+      actionId: latest.actionId,
+      state: expiredState,
+    });
+    expect(session.getSnapshot()).toEqual(expiredState);
   });
 
   it.each(['error', 'messageerror', 'invalid-message'] as const)(

@@ -5,13 +5,14 @@ import { z } from 'zod';
 import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from '@/modules/local-preview/domain';
 
 import {
+  createEmptyWorkshopPreviewWorkerProjectionV2,
   decodeWorkshopPreviewWorkerResponse,
   encodeWorkshopPreviewWorkerRequest,
-  workshopPreviewWorkerViewStateSchemaV1,
-  type WorkshopPreviewWorkerErrorCodeV1,
-  type WorkshopPreviewWorkerRequestV1,
-  type WorkshopPreviewWorkerResponseV1,
-  type WorkshopPreviewWorkerViewStateV1,
+  workshopPreviewWorkerViewStateSchemaV2,
+  type WorkshopPreviewWorkerErrorCodeV2,
+  type WorkshopPreviewWorkerRequestV2,
+  type WorkshopPreviewWorkerResponseV2,
+  type WorkshopPreviewWorkerViewStateV2,
 } from '@/modules/local-preview/worker';
 
 export const workshopPreviewRegistrySnapshotSourceSchemaV1 = z.enum([
@@ -42,7 +43,7 @@ export type WorkshopPreviewRegistryBytesPort = Readonly<{
   loadForWorker(): Promise<WorkshopPreviewRegistryBytesV1>;
 }>;
 
-type ReleaseDocumentFetchPlan = Extract<WorkshopPreviewWorkerResponseV1, {
+type ReleaseDocumentFetchPlan = Extract<WorkshopPreviewWorkerResponseV2, {
   kind: 'release-document-fetch-plan';
 }>;
 
@@ -115,7 +116,7 @@ export class WorkshopPreviewSessionTerminatedError extends Error {
 export class WorkshopPreviewWorkerActionError extends Error {
   readonly code = 'WORKSHOP_PREVIEW_WORKER_ACTION_FAILED' as const;
 
-  constructor(readonly workerCode: WorkshopPreviewWorkerErrorCodeV1) {
+  constructor(readonly workerCode: WorkshopPreviewWorkerErrorCodeV2) {
     super('Workshop preview check could not be completed');
     this.name = 'WorkshopPreviewWorkerActionError';
   }
@@ -134,7 +135,7 @@ type PendingStateAction = Readonly<{
   expected: 'state';
   sessionRevision: number;
   actionId: string;
-  resolve(state: WorkshopPreviewWorkerViewStateV1): void;
+  resolve(state: WorkshopPreviewWorkerViewStateV2): void;
   reject(error: Error): void;
 }>;
 
@@ -149,8 +150,8 @@ type PendingFetchPlanAction = Readonly<{
 type PendingAction = PendingStateAction | PendingFetchPlanAction;
 
 type WorkshopPreviewWorkerRequestPayload =
-  WorkshopPreviewWorkerRequestV1 extends infer Request
-    ? Request extends WorkshopPreviewWorkerRequestV1
+  WorkshopPreviewWorkerRequestV2 extends infer Request
+    ? Request extends WorkshopPreviewWorkerRequestV2
       ? Omit<Request, 'sessionRevision' | 'actionId'>
       : never
     : never;
@@ -171,8 +172,8 @@ function freezeTree<Value>(value: Value): Value {
   return value;
 }
 
-function createEmptyState(): WorkshopPreviewWorkerViewStateV1 {
-  return freezeTree(workshopPreviewWorkerViewStateSchemaV1.parse({
+function createEmptyState(): WorkshopPreviewWorkerViewStateV2 {
+  return freezeTree(workshopPreviewWorkerViewStateSchemaV2.parse({
     analysis: {
       status: 'no-verdict',
       verdict: null,
@@ -187,11 +188,12 @@ function createEmptyState(): WorkshopPreviewWorkerViewStateV1 {
     undoDepth: 0,
     closure: null,
     transition: null,
+    projection: createEmptyWorkshopPreviewWorkerProjectionV2(),
   }));
 }
 
-function createEndedState(): WorkshopPreviewWorkerViewStateV1 {
-  return freezeTree(workshopPreviewWorkerViewStateSchemaV1.parse({
+function createEndedState(): WorkshopPreviewWorkerViewStateV2 {
+  return freezeTree(workshopPreviewWorkerViewStateSchemaV2.parse({
     analysis: {
       status: 'no-verdict',
       verdict: null,
@@ -206,13 +208,14 @@ function createEndedState(): WorkshopPreviewWorkerViewStateV1 {
     undoDepth: 0,
     closure: null,
     transition: null,
+    projection: createEmptyWorkshopPreviewWorkerProjectionV2('snapshot-expired'),
   }));
 }
 
 function checkingState(
-  current: WorkshopPreviewWorkerViewStateV1,
-): WorkshopPreviewWorkerViewStateV1 {
-  return freezeTree(workshopPreviewWorkerViewStateSchemaV1.parse({
+  current: WorkshopPreviewWorkerViewStateV2,
+): WorkshopPreviewWorkerViewStateV2 {
+  return freezeTree(workshopPreviewWorkerViewStateSchemaV2.parse({
     ...current,
     analysis: {
       ...current.analysis,
@@ -224,11 +227,11 @@ function checkingState(
 }
 
 function incompleteState(
-  current: WorkshopPreviewWorkerViewStateV1,
-  workerCode: WorkshopPreviewWorkerErrorCodeV1,
-): WorkshopPreviewWorkerViewStateV1 {
+  current: WorkshopPreviewWorkerViewStateV2,
+  workerCode: WorkshopPreviewWorkerErrorCodeV2,
+): WorkshopPreviewWorkerViewStateV2 {
   const expired = workerCode === 'SNAPSHOT_EXPIRED' || workerCode === 'READ_ONLY';
-  return freezeTree(workshopPreviewWorkerViewStateSchemaV1.parse({
+  return freezeTree(workshopPreviewWorkerViewStateSchemaV2.parse({
     ...current,
     analysis: {
       status: 'no-verdict',
@@ -241,7 +244,7 @@ function incompleteState(
 }
 
 function transferableBuffers(
-  request: WorkshopPreviewWorkerRequestV1,
+  request: WorkshopPreviewWorkerRequestV2,
 ): readonly Transferable[] {
   const bytes: Uint8Array[] = [];
   if (request.kind === 'bootstrap-registry') {
@@ -286,7 +289,8 @@ export class WorkshopPreviewSession {
   #registrySnapshotSource: WorkshopPreviewRegistrySnapshotSourceV1 | null = null;
   #pending: PendingAction | null = null;
   #sessionRevision = 0;
-  #startPromise: Promise<WorkshopPreviewWorkerViewStateV1> | null = null;
+  #latestActionId: string | null = null;
+  #startPromise: Promise<WorkshopPreviewWorkerViewStateV2> | null = null;
   #resourceAbortController: AbortController | null = null;
   #connectionLeases = 0;
   #connectionGeneration = 0;
@@ -320,7 +324,7 @@ export class WorkshopPreviewSession {
     this.#createActionId = options.createActionId ?? defaultActionId;
   }
 
-  getSnapshot = (): WorkshopPreviewWorkerViewStateV1 => this.#state;
+  getSnapshot = (): WorkshopPreviewWorkerViewStateV2 => this.#state;
 
   getRegistrySnapshotSource = ():
     WorkshopPreviewRegistrySnapshotSourceV1 | null => (
@@ -357,7 +361,7 @@ export class WorkshopPreviewSession {
     };
   }
 
-  start(): Promise<WorkshopPreviewWorkerViewStateV1> {
+  start(): Promise<WorkshopPreviewWorkerViewStateV2> {
     if (this.#terminated) {
       return Promise.reject(new WorkshopPreviewSessionTerminatedError());
     }
@@ -369,7 +373,8 @@ export class WorkshopPreviewSession {
 
   async importCardFile(
     file: WorkshopPreviewCardFile,
-  ): Promise<WorkshopPreviewWorkerViewStateV1> {
+  ): Promise<WorkshopPreviewWorkerViewStateV2> {
+    const importGeneration = this.#supersedePendingCardImports();
     if (
       !Number.isSafeInteger(file.size)
       || file.size < 0
@@ -378,7 +383,6 @@ export class WorkshopPreviewSession {
       throw new WorkshopPreviewWorkerActionError('CARD_INVALID');
     }
     this.#ensureLifecycleRegistered();
-    const importGeneration = ++this.#cardImportGeneration;
     const bytes = new Uint8Array(await file.arrayBuffer());
     this.#assertCardImportCurrent(importGeneration);
     if (bytes.byteLength !== file.size) {
@@ -391,14 +395,14 @@ export class WorkshopPreviewSession {
 
   async importCardBytes(
     cardBytes: Uint8Array,
-  ): Promise<WorkshopPreviewWorkerViewStateV1> {
+  ): Promise<WorkshopPreviewWorkerViewStateV2> {
+    const importGeneration = this.#supersedePendingCardImports();
     if (
       !(cardBytes instanceof Uint8Array)
       || cardBytes.byteLength > LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1.utf8Bytes
     ) {
       throw new WorkshopPreviewWorkerActionError('CARD_INVALID');
     }
-    const importGeneration = ++this.#cardImportGeneration;
     const ownedBytes = Uint8Array.from(cardBytes);
     await this.#prepareImport();
     this.#assertCardImportCurrent(importGeneration);
@@ -414,19 +418,22 @@ export class WorkshopPreviewSession {
       | Readonly<{ operation: 'add-unlocked' }>
       | Readonly<{ operation: 'pin'; version: string }>
       | Readonly<{ operation: 'remove' | 'clear' }>,
-  ): Promise<WorkshopPreviewWorkerViewStateV1> {
+  ): Promise<WorkshopPreviewWorkerViewStateV2> {
+    this.#supersedePendingCardImports();
     await this.start();
     return this.#dispatch({ kind: 'set-package-intent', packageId, intent });
   }
 
-  async undo(): Promise<WorkshopPreviewWorkerViewStateV1> {
+  async undo(): Promise<WorkshopPreviewWorkerViewStateV2> {
+    this.#supersedePendingCardImports();
     await this.start();
     return this.#dispatch({ kind: 'undo' });
   }
 
   async hydrateReleaseDocuments(
     selections: readonly Readonly<{ packageId: string; version: string }>[],
-  ): Promise<WorkshopPreviewWorkerViewStateV1> {
+  ): Promise<WorkshopPreviewWorkerViewStateV2> {
+    this.#supersedePendingCardImports();
     await this.start();
     const plan = await this.#dispatchForFetchPlan({
       kind: 'prepare-release-documents',
@@ -498,11 +505,12 @@ export class WorkshopPreviewSession {
       this.#worker = null;
     }
     this.#registrySnapshotSource = null;
+    this.#latestActionId = null;
     this.#state = createEndedState();
     this.#notify();
   }
 
-  async #startInternal(): Promise<WorkshopPreviewWorkerViewStateV1> {
+  async #startInternal(): Promise<WorkshopPreviewWorkerViewStateV2> {
     const worker = this.#ensureWorker();
     let loaded: WorkshopPreviewRegistryBytesV1;
     try {
@@ -541,7 +549,7 @@ export class WorkshopPreviewSession {
 
   #dispatch(
     payload: WorkshopPreviewWorkerRequestPayload,
-  ): Promise<WorkshopPreviewWorkerViewStateV1> {
+  ): Promise<WorkshopPreviewWorkerViewStateV2> {
     return this.#dispatchInternal(payload, 'state');
   }
 
@@ -556,7 +564,7 @@ export class WorkshopPreviewSession {
   #dispatchInternal(
     payload: WorkshopPreviewWorkerRequestPayload,
     expected: 'state',
-  ): Promise<WorkshopPreviewWorkerViewStateV1>;
+  ): Promise<WorkshopPreviewWorkerViewStateV2>;
   #dispatchInternal(
     payload: WorkshopPreviewWorkerRequestPayload,
     expected: 'release-document-fetch-plan',
@@ -564,7 +572,7 @@ export class WorkshopPreviewSession {
   #dispatchInternal(
     payload: WorkshopPreviewWorkerRequestPayload,
     expected: PendingAction['expected'],
-  ): Promise<WorkshopPreviewWorkerViewStateV1 | ReleaseDocumentFetchPlan> {
+  ): Promise<WorkshopPreviewWorkerViewStateV2 | ReleaseDocumentFetchPlan> {
     const worker = this.#ensureWorker();
     this.#resourceAbortController?.abort();
     this.#resourceAbortController = null;
@@ -572,15 +580,16 @@ export class WorkshopPreviewSession {
     this.#pending = null;
     const sessionRevision = ++this.#sessionRevision;
     const actionId = this.#createActionId();
+    this.#latestActionId = actionId;
     const request = encodeWorkshopPreviewWorkerRequest({
       ...payload,
       sessionRevision,
       actionId,
-    } as WorkshopPreviewWorkerRequestV1);
+    } as WorkshopPreviewWorkerRequestV2);
     this.#setState(checkingState(this.#state));
 
     const completion = new Promise<
-      WorkshopPreviewWorkerViewStateV1 | ReleaseDocumentFetchPlan
+      WorkshopPreviewWorkerViewStateV2 | ReleaseDocumentFetchPlan
     >(
       (resolve, reject) => {
         this.#pending = expected === 'state'
@@ -618,6 +627,12 @@ export class WorkshopPreviewSession {
     }
 
     if (response.kind === 'snapshot-expired') {
+      if (
+        response.sessionRevision !== this.#sessionRevision
+        || response.actionId !== this.#latestActionId
+      ) {
+        return;
+      }
       this.#resourceAbortController?.abort();
       this.#resourceAbortController = null;
       this.#setState(freezeTree(response.state));
@@ -693,6 +708,11 @@ export class WorkshopPreviewSession {
     }
   }
 
+  #supersedePendingCardImports(): number {
+    this.#cardImportGeneration += 1;
+    return this.#cardImportGeneration;
+  }
+
   #assertCurrentResourceFetch(
     controller: AbortController,
     plan: ReleaseDocumentFetchPlan,
@@ -743,7 +763,7 @@ export class WorkshopPreviewSession {
     this.dispose();
   }
 
-  #setState(state: WorkshopPreviewWorkerViewStateV1): void {
+  #setState(state: WorkshopPreviewWorkerViewStateV2): void {
     this.#state = state;
     this.#notify();
   }

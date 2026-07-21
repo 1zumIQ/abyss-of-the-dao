@@ -15,6 +15,7 @@ import {
   localPreviewViewModelProfileV1,
 } from './profile';
 import { createLocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
+import { localPreviewProjectionSchemaV1 } from './contracts';
 
 const CORE_ID = 'daoyuan.core';
 const OPTIONAL_ID = 'daoyuan.optional';
@@ -408,6 +409,29 @@ describe('local preview UI view models', () => {
     });
   });
 
+  it('keeps unresolved dependencies warning-only while the source is unverified', () => {
+    const proposal = state();
+    const unverifiedProposal = deepFreezeLocalPreviewValue({
+      ...proposal,
+      packages: proposal.packages.map((pkg) => pkg.id === ADDED_ID
+        ? { ...pkg, enabled: null }
+        : pkg),
+    }) as LocalPreviewProposalStateV1;
+    const graph = createLocalPreviewGraphViewModelV1({
+      state: unverifiedProposal,
+      diff: createLocalPreviewDiffV1(unverifiedProposal),
+      verdict,
+      registryIndex: verifiedIndex(),
+    });
+
+    expect(graph.unresolvedRelations.find(
+      ({ targetOwnerId }) => targetOwnerId === MISSING_ID,
+    )).toMatchObject({
+      verification: 'verified',
+      attention: 'warning',
+    });
+  });
+
   it.each([
     ['pending', 'pending-card-context'],
     ['unsupported', 'unsupported-card'],
@@ -535,5 +559,156 @@ describe('local preview UI view models', () => {
         edgeIds: [],
       },
     })).toThrowError(LocalPreviewViewModelProfileError);
+  });
+
+  it('accepts the reserved resolved variant and rejects cross-model drift', () => {
+    const proposal = state();
+    const diff = createLocalPreviewDiffV1(proposal);
+    const graph = createLocalPreviewGraphViewModelV1({
+      state: proposal,
+      diff,
+      verdict,
+      registryIndex: verifiedIndex(),
+    });
+    const unified = createLocalPreviewUnifiedDiffViewModelV1({ diff, graph });
+    const overlay = createLocalPreviewDiagnosticOverlayViewModelV1({
+      graph,
+      verdict,
+    });
+    const resolved = {
+      kind: 'resolved' as const,
+      graph,
+      diff: unified,
+      overlay,
+    };
+
+    expect(localPreviewProjectionSchemaV1.parse(resolved).kind).toBe('resolved');
+    expect(() => localPreviewProjectionSchemaV1.parse({
+      ...resolved,
+      kind: 'actual-only',
+    })).toThrow();
+    expect(() => localPreviewProjectionSchemaV1.parse({
+      ...resolved,
+      overlay: {
+        ...overlay,
+        highlightedNodeIds: ['package:missing'],
+      },
+    })).toThrow();
+    expect(() => localPreviewProjectionSchemaV1.parse({
+      ...resolved,
+      diff: {
+        ...unified,
+        summary: {
+          ...unified.summary,
+          unchangedNodes: unified.summary.unchangedNodes + 1,
+        },
+      },
+    })).toThrow();
+
+    const nodeGroup = unified.groups.find(({ items }) => items.length > 0);
+    if (!nodeGroup) throw new TypeError('Expected a node diff group');
+    const wrongNodeGroupId = nodeGroup.groupId === 'added' ? 'removed' : 'added';
+    expect(() => localPreviewProjectionSchemaV1.parse({
+      ...resolved,
+      diff: {
+        ...unified,
+        groups: unified.groups.map((group) => group === nodeGroup
+          ? { ...group, groupId: wrongNodeGroupId }
+          : group),
+      },
+    })).toThrow();
+
+    const itemWithEntries = unified.groups
+      .flatMap(({ items }) => items)
+      .find(({ entryGroups }) => entryGroups.some(({ items }) => items.length > 0));
+    const entryGroup = itemWithEntries?.entryGroups.find(
+      ({ items }) => items.length > 0,
+    );
+    if (!itemWithEntries || !entryGroup) {
+      throw new TypeError('Expected an entry diff group');
+    }
+    const wrongEntryGroupId = entryGroup.groupId === 'added' ? 'removed' : 'added';
+    expect(() => localPreviewProjectionSchemaV1.parse({
+      ...resolved,
+      diff: {
+        ...unified,
+        groups: unified.groups.map((group) => ({
+          ...group,
+          items: group.items.map((item) => item === itemWithEntries
+            ? {
+              ...item,
+              entryGroups: item.entryGroups.map((candidate) => (
+                candidate === entryGroup
+                  ? { ...candidate, groupId: wrongEntryGroupId }
+                  : candidate
+              )),
+            }
+            : item),
+        })),
+      },
+    })).toThrow();
+
+    expect(() => localPreviewProjectionSchemaV1.parse({
+      ...resolved,
+      diff: {
+        ...unified,
+        groups: [],
+        summary: {
+          ...unified.summary,
+          hasChanges: false,
+          changedNodes: 0,
+          changedEntries: 0,
+          unchangedNodes: graph.nodes.length,
+        },
+      },
+    })).toThrow();
+
+    const versionedItem = unified.groups
+      .flatMap(({ items }) => items)
+      .find(({ beforeVersion }) => beforeVersion !== null);
+    if (!versionedItem) throw new TypeError('Expected a versioned diff item');
+    expect(() => localPreviewProjectionSchemaV1.parse({
+      ...resolved,
+      diff: {
+        ...unified,
+        groups: unified.groups.map((group) => ({
+          ...group,
+          items: group.items.map((item) => item === versionedItem
+            ? { ...item, beforeVersion: '9.9.9' }
+            : item),
+        })),
+      },
+    })).toThrow();
+
+    expect(() => localPreviewProjectionSchemaV1.parse({
+      ...resolved,
+      overlay: { ...overlay, state: 'clear' },
+    })).toThrow();
+    const firstOverlayItem = overlay.items[0];
+    if (!firstOverlayItem) throw new TypeError('Expected an overlay item');
+    expect(() => localPreviewProjectionSchemaV1.parse({
+      ...resolved,
+      overlay: {
+        ...overlay,
+        items: overlay.items.map((item) => item === firstOverlayItem
+          ? {
+            ...item,
+            severity: item.severity === 'blocked' ? 'warning' : 'blocked',
+          }
+          : item),
+      },
+    })).toThrow();
+    expect(() => localPreviewProjectionSchemaV1.parse({
+      ...resolved,
+      graph: {
+        ...graph,
+        verdict: {
+          status: 'verdict',
+          verdict: 'valid',
+          reason: null,
+          diagnosticCodes: graph.verdict.diagnosticCodes,
+        },
+      },
+    })).toThrow();
   });
 });
