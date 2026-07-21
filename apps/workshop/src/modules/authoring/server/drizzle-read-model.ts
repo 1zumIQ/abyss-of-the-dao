@@ -8,6 +8,8 @@ import {
   WORKSHOP_EDITOR_STYLE_MAX_BYTES,
   WORKSHOP_EDITOR_VALIDATION_FINDINGS_PAGE_SIZE,
   WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES,
+  workshopAuthoringCanonicalDocumentByteLength,
+  workshopAuthoringTextByteLength,
   workshopAuthoringAssetsReadModelSchemaV1,
   workshopAuthoringDashboardSchemaV1,
   workshopAuthoringEditorBasicSchemaV1,
@@ -68,7 +70,6 @@ import {
   workshopValidationRuns,
   workshopValidationSnapshots,
 } from '@/platform/database/schema';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   and,
   asc,
@@ -255,7 +256,7 @@ function integrityFailure(message: string): never {
 }
 
 function requireSectionBytes(section: string, value: unknown, limit: number): number {
-  const byteLength = Buffer.byteLength(requireCanonicalJson(value), 'utf8');
+  const byteLength = workshopAuthoringCanonicalDocumentByteLength(value);
   if (byteLength > limit) {
     throw new WorkshopAuthoringReadModelError(
       'AUTHORING_SECTION_TOO_LARGE',
@@ -266,7 +267,7 @@ function requireSectionBytes(section: string, value: unknown, limit: number): nu
 }
 
 function requireTextBytes(section: string, value: string, limit: number): number {
-  const byteLength = Buffer.byteLength(value, 'utf8');
+  const byteLength = workshopAuthoringTextByteLength(value);
   if (byteLength > limit) {
     throw new WorkshopAuthoringReadModelError(
       'AUTHORING_SECTION_TOO_LARGE',

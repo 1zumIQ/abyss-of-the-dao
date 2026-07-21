@@ -6,6 +6,7 @@ import { WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES } from '@/modules/assets/domain';
 import {
   WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES,
   projectSubmissionContentDataToAuthoringDraft,
+  requireWorkshopAuthoringDraftSectionSizes,
 } from '@/modules/authoring/domain';
 import { encodeAuthoringDraftForStorage } from '@/modules/content/server';
 import {
@@ -340,6 +341,7 @@ async function createDraftFromRejectedSubmissionInSavepoint(
   let projectedDraft;
   try {
     projectedDraft = projectSubmissionContentDataToAuthoringDraft(content);
+    requireWorkshopAuthoringDraftSectionSizes(projectedDraft);
   } catch {
     return failure('SUBMISSION_DATA_INVALID');
   }

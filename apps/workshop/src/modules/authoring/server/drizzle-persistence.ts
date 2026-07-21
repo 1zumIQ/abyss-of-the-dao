@@ -5,6 +5,7 @@ import {
   deleteDraftAsset,
   loadedAuthoringDraftSchemaV1,
   renameDraftAsset,
+  requireWorkshopAuthoringDraftSectionSizes,
   type AuthoringPackageListItem,
   type CreatedNextVersionDraft,
   type CreatedPackageDraft,
@@ -408,6 +409,11 @@ export function createDrizzleAuthoringPersistence(
           assets: releaseAssets,
         });
         if (!projectedDraft) return failure('PACKAGE_RELEASE_DATA_INVALID');
+        try {
+          requireWorkshopAuthoringDraftSectionSizes(projectedDraft);
+        } catch {
+          return failure('PACKAGE_RELEASE_DATA_INVALID');
+        }
         const encodedDraft = encodeAuthoringDraftForStorage(projectedDraft);
 
         if (lockedPackage.packageType === 'mod') {

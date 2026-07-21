@@ -7,6 +7,7 @@ import {
   createDraftEntry,
   projectRejectedSubmissionToAuthoringDraft,
 } from '@/modules/authoring/domain';
+import { DYMOD_MAX_ENTRY_DOCUMENT_BYTES } from '@/modules/dymod/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
@@ -77,6 +78,7 @@ type SeedOptions = Readonly<{
   privateBlobBytes?: number;
   privateBlobReservedBytes?: number;
   privateObjectSha256?: string;
+  entryContent?: string;
 }>;
 
 let testDatabase: WorkshopPGliteTestDatabase;
@@ -101,7 +103,10 @@ function packageIdentity(packageType: 'dlc' | 'mod') {
   } as const;
 }
 
-function createSubmissionEnvelope(packageType: 'dlc' | 'mod') {
+function createSubmissionEnvelope(
+  packageType: 'dlc' | 'mod',
+  entryContent = '',
+) {
   const fixtureDraft = createDraftEntry(
     createBlankAuthoringDraft('Snow Workshop'),
     { type: 'worldbook', label: 'Snow' },
@@ -113,6 +118,10 @@ function createSubmissionEnvelope(packageType: 'dlc' | 'mod') {
   ).draft;
   const fixtureEntry = fixtureDraft.entries[entryId];
   if (!fixtureEntry) throw new Error('Validation fixture must contain one entry');
+  const entry = {
+    ...fixtureEntry,
+    content: { ...fixtureEntry.content, content: entryContent },
+  };
   return submissionContentEnvelopeSchemaV1.parse({
     schemaVersion: 1,
     data: {
@@ -120,7 +129,7 @@ function createSubmissionEnvelope(packageType: 'dlc' | 'mod') {
       summary: 'A rejected package that is ready for revision.',
       dependencies: { 'daoyuan.core': '^5.2.0' },
       conflicts: { 'mod:legacy.snow': '<2.0.0' },
-      entries: { [entryId]: fixtureEntry },
+      entries: { [entryId]: entry },
       ordering: {
         worldbookOrder: [entryId],
         regexOrder: [],
@@ -184,7 +193,7 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
   const packageType = options.packageType ?? 'mod';
   const decisionOutcome = options.decisionOutcome ?? 'rejected';
   const workItemStatus = options.workItemStatus ?? 'rejected';
-  const envelope = createSubmissionEnvelope(packageType);
+  const envelope = createSubmissionEnvelope(packageType, options.entryContent);
   const encoded = encodeEnvelope(envelope);
   const packageId = packageIdentity(packageType).id;
   const objectSha256 = options.privateObjectSha256 ?? privateSha256;
@@ -577,6 +586,44 @@ describe('rejected submission authoring revision persistence', () => {
       status: 'draft',
       revision: 0,
       inherited_refs: 0,
+    });
+  });
+
+  it('rejects exact submission entry content that overflows the mutable Draft wrapper', async () => {
+    const emptyEnvelope = createSubmissionEnvelope('mod');
+    const emptyEntry = emptyEnvelope.data.entries[entryId];
+    if (!emptyEntry) throw new Error('Expected submission entry fixture');
+    const emptyContentBytes = Buffer.byteLength(
+      requireCanonicalJson(emptyEntry.content),
+      'utf8',
+    );
+    const entryContent = 'x'.repeat(
+      DYMOD_MAX_ENTRY_DOCUMENT_BYTES - emptyContentBytes,
+    );
+    const envelope = await seedRejectedSubmission({ entryContent });
+    const exactEntry = envelope.data.entries[entryId];
+    if (!exactEntry) throw new Error('Expected exact submission entry');
+    expect(Buffer.byteLength(requireCanonicalJson(exactEntry.content), 'utf8')).toBe(
+      DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
+    );
+    expect(Buffer.byteLength(requireCanonicalJson(exactEntry), 'utf8')).toBeGreaterThan(
+      DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
+    );
+
+    await expect(createRevision()).resolves.toEqual({
+      ok: false,
+      code: 'SUBMISSION_DATA_INVALID',
+    });
+    expect(await readCreationState()).toMatchObject({
+      workItemCount: 0,
+      draftCount: 0,
+      draftReferenceCount: 0,
+      submissionReferenceCount: 1,
+      objectReferenceCount: 1,
+      objectMutableReferenceCount: 0,
+      mutableDraftBytes: 0,
+      privateBlobBytes: 0,
+      contentEnvelope: null,
     });
   });
 
