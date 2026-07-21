@@ -1,3 +1,4 @@
+import { loadPublishedCardManifest } from '@daoyuan/catalog-data/workshop-card-manifests';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -10,6 +11,7 @@ import {
 import {
   packageListQueryCodec,
   publisherPackageListQueryCodec,
+  registryTargetsQueryCodec,
 } from './contracts';
 import { registryIndexWireSchemaV1 } from './snapshot-index';
 
@@ -203,6 +205,50 @@ describe('consumer Registry Index projections', () => {
     expect('pathname' in exactPage.release.artifact).toBe(false);
     expect('downloadUrl' in exactPage.release.artifact).toBe(false);
     expect(publisherPage.packages).toEqual({ items: [], nextCursor: null });
+  });
+
+  it('keeps packages with withdrawn dependencies public without breaking target search', async () => {
+    const base = indexFixture();
+    const blockedPackageId = 'dlc:daoyuan.blocked_by_withdrawn';
+    const blockedRecordId = recordId(50);
+    const blockedRelease = release(blockedRecordId, '1.0.0');
+    const index = registryIndexWireSchemaV1.parse({
+      ...base,
+      cardManifests: [await loadPublishedCardManifest('5.2.0')],
+      packages: [
+        ...base.packages,
+        {
+          packageId: blockedPackageId,
+          type: 'dlc',
+          availability: 'available',
+          publisher: null,
+          releases: [{
+            ...blockedRelease,
+            counts: {
+              ...blockedRelease.counts,
+              dependencies: 1,
+            },
+            dependencies: { [withdrawnPackageId]: '^1.0.0' },
+          }],
+        },
+      ].sort((left, right) => left.packageId < right.packageId ? -1 : 1),
+    });
+    const query = createPublicIndexQuery(index);
+
+    const directory = await query.listPackages(directoryQuery());
+    expect(directory.items.map(({ packageId }) => packageId)).toContain(
+      blockedPackageId,
+    );
+
+    const targets = await query.listTargets(registryTargetsQueryCodec.encode({
+      query: 'daoyuan',
+      cursor: null,
+      limit: 20,
+    }));
+    expect(targets.targets.length).toBeGreaterThan(0);
+    expect(targets.targets.map(({ targetId }) => targetId)).not.toContain(
+      blockedPackageId,
+    );
   });
 
   it('uses independent current-only codecs and rejects unknown future versions', async () => {
