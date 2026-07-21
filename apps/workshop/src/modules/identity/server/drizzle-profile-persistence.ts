@@ -15,8 +15,8 @@ import {
 import {
   findPostgresError,
   withWorkshopDb,
-  type WorkshopDatabase,
   type WorkshopDatabaseExecutor,
+  type WorkshopDatabaseTransaction,
 } from '@/platform/database/server';
 import {
   authIdentitySnapshotSchema,
@@ -37,11 +37,10 @@ import type {
   WorkshopProfilePersistence,
   WorkshopProfileResolution,
   WorkshopMutationDecision,
+  WorkshopPublisherPublicProjectionProducer,
 } from './profile-persistence';
 
-export type WorkshopDatabaseTransaction = Parameters<
-  Parameters<WorkshopDatabase['transaction']>[0]
->[0];
+export type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 
 type ActorProfileRow = Readonly<{
   profileId: string;
@@ -210,6 +209,9 @@ async function readCurrentActor(
 async function resolveExistingProfile(
   transaction: WorkshopDatabaseTransaction,
   lookup: ReturnType<typeof validateLookup>,
+  publicProjectionProducer?: WorkshopPublisherPublicProjectionProducer<
+    WorkshopDatabaseTransaction
+  >,
 ): Promise<WorkshopProfileResolution | null> {
   const matches = await findMatchingProfiles(transaction, lookup.candidates);
   if (matches.length > 1) {
@@ -290,6 +292,12 @@ async function resolveExistingProfile(
       'Workshop profile disappeared during identity resolution',
     );
   }
+  if (refreshPublicProjection && publicProjectionProducer !== undefined) {
+    await publicProjectionProducer.prepareCurrentPublisherProfile(
+      transaction,
+      updated.publisherId,
+    );
+  }
 
   return Object.freeze({
     actor: await readCurrentActor(transaction, updated),
@@ -353,13 +361,20 @@ async function throwCreationCollision(
 
 export function createDrizzleProfilePersistence(
   execute: WorkshopDatabaseExecutor = withWorkshopDb,
+  publicProjectionProducer?: WorkshopPublisherPublicProjectionProducer<
+    WorkshopDatabaseTransaction
+  >,
 ): WorkshopProfilePersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
     async findProfile(rawLookup) {
       const lookup = validateLookup(rawLookup);
       try {
         return await execute((database) => database.transaction(
-          (transaction) => resolveExistingProfile(transaction, lookup),
+          (transaction) => resolveExistingProfile(
+            transaction,
+            lookup,
+            publicProjectionProducer,
+          ),
         ));
       } catch (error) {
         return rethrowProfilePersistenceError(error);
@@ -373,7 +388,11 @@ export function createDrizzleProfilePersistence(
       const lookup = validateLookup(rawLookup);
       try {
         return await execute((database) => database.transaction(async (transaction) => {
-          const resolution = await resolveExistingProfile(transaction, lookup);
+          const resolution = await resolveExistingProfile(
+            transaction,
+            lookup,
+            publicProjectionProducer,
+          );
           if (!resolution) return null;
           const result = await callback(resolution.actor, transaction);
           return Object.freeze({
@@ -391,7 +410,11 @@ export function createDrizzleProfilePersistence(
       const creation = validateCreation(rawInput);
       try {
         return await execute((database) => database.transaction(async (transaction) => {
-          let resolution = await resolveExistingProfile(transaction, lookup);
+          let resolution = await resolveExistingProfile(
+            transaction,
+            lookup,
+            publicProjectionProducer,
+          );
 
           if (!resolution) {
             const [created] = await transaction
@@ -430,7 +453,11 @@ export function createDrizzleProfilePersistence(
                 lookupKeyRotated: false,
               });
             } else {
-              resolution = await resolveExistingProfile(transaction, lookup);
+              resolution = await resolveExistingProfile(
+                transaction,
+                lookup,
+                publicProjectionProducer,
+              );
               if (!resolution) {
                 return throwCreationCollision(transaction, creation);
               }

@@ -3,15 +3,13 @@ import 'server-only';
 import {
   readWorkshopDymodSigningConfiguration,
 } from '@/modules/dymod/server';
-import {
-  type WorkshopDatabaseTransaction,
-} from '@/modules/identity/server';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 import type {
   WorkshopRegistryPublicationWorkflowStepService,
 } from '@/modules/publication/domain';
 import {
-  createDrizzleWorkshopPublicationPersistence,
   assertWorkshopPublicationSigningKeyIsolation,
+  createDrizzleWorkshopPublicationPersistence,
   resolveWorkshopPublicationRuntimeConfiguration,
 } from '@/modules/publication/server';
 import {
@@ -19,16 +17,16 @@ import {
   createVercelRegistryCurrentPointerStore,
   resolveWorkshopRuntimeBlobConfig,
 } from '@/platform/blob/server';
-import {
-  resolveWorkshopRuntimeDatabaseConfig,
-  withWorkshopDb,
-} from '@/platform/database/server';
+import { resolveWorkshopRuntimeDatabaseConfig, withWorkshopDb } from '@/platform/database/server';
 
 import {
   loadPublishedWorkshopRegistryCardCatalog,
   loadPublishedWorkshopRegistryReviewedCardCatalog,
 } from '../card-catalog';
 import { createDrizzleRegistryPublicationPersistence } from './drizzle-persistence';
+export {
+  createWorkshopRegistryAvailabilityGovernanceProducer,
+} from './governance-runtime';
 import type { WorkshopRegistryMetadataQueueDrainer } from './metadata-queue';
 import {
   createWorkshopRegistryMaintenanceService,

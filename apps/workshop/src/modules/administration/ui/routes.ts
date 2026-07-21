@@ -2,10 +2,12 @@ import type { Route } from 'next';
 
 import { publisherIdSchema } from '@/modules/content/domain';
 import type {
+  WorkshopPackageReleaseGovernanceCursorV1,
   WorkshopPackageGovernanceCursorV1,
   WorkshopPackageGovernanceDeletionFilter,
   WorkshopPackageGovernanceTypeFilter,
 } from '@/modules/moderation/domain';
+import { workshopModerationPackageRecordIdSchema } from '@/modules/moderation/domain';
 
 export type PublisherAdministrationListRouteQuery = Readonly<{
   cursor?: string | null;
@@ -27,6 +29,10 @@ export type PackageGovernanceRouteQuery = Readonly<{
   cursor?: WorkshopPackageGovernanceCursorV1 | null;
   deletion?: WorkshopPackageGovernanceDeletionFilter;
   packageType?: WorkshopPackageGovernanceTypeFilter;
+}>;
+
+export type PackageReleaseGovernanceRouteQuery = Readonly<{
+  cursor?: WorkshopPackageReleaseGovernanceCursorV1 | null;
 }>;
 
 function withSearch(pathname: string, values: Readonly<Record<string, string | undefined>>): Route {
@@ -76,4 +82,20 @@ export function packageGovernanceRoute(
     cursorFirstPublishedAt: query.cursor?.firstPublishedAt,
     cursorPackageId: query.cursor?.packageId,
   });
+}
+
+export function packageReleaseGovernanceRoute(
+  rawPackageRecordId: string,
+  query: PackageReleaseGovernanceRouteQuery = {},
+): Route {
+  const packageRecordId = workshopModerationPackageRecordIdSchema.parse(
+    rawPackageRecordId,
+  );
+  return withSearch(
+    `/workshop/admin/packages/${encodeURIComponent(packageRecordId)}`,
+    {
+      cursorPublishedAt: query.cursor?.publishedAt,
+      cursorReleaseId: query.cursor?.releaseId,
+    },
+  );
 }

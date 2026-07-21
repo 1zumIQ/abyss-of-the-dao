@@ -8,8 +8,10 @@ import {
   type WorkshopPublisherDetailReadModelV1,
 } from '@/modules/identity/domain';
 import {
+  restoreWorkshopPackageReleaseCommandCodec,
   restoreWorkshopPackageCommandCodec,
   softDeleteWorkshopPackageCommandCodec,
+  yankWorkshopPackageReleaseCommandCodec,
 } from '@/modules/moderation/domain';
 
 export const publisherAdministrationOperationSchema = z.enum([
@@ -128,6 +130,56 @@ export function buildPackageModerationMutation(input: Readonly<{
     body: restoreWorkshopPackageCommandCodec.encode({
       ...base,
       expectedAvailability: 'withdrawn',
+    }),
+  });
+}
+
+export function buildPackageReleaseModerationMutation(input: Readonly<{
+  action: 'restore' | 'yank';
+  availability: 'available' | 'yanked';
+  availabilityRevision: number;
+  availabilityUpdatedAt: string;
+  mutationId: string;
+  packageRecordId: string;
+  releaseId: string;
+  reason: string;
+}>) {
+  const base = {
+    mutationId: input.mutationId,
+    packageRecordId: input.packageRecordId,
+    releaseId: input.releaseId,
+    expectedAvailabilityRevision: input.availabilityRevision,
+    expectedAvailabilityUpdatedAt: input.availabilityUpdatedAt,
+    reason: input.reason,
+  };
+  const releasePath = [
+    '/workshop/api/admin/packages',
+    encodeURIComponent(input.packageRecordId),
+    'releases',
+    encodeURIComponent(input.releaseId),
+  ].join('/');
+  if (input.action === 'yank') {
+    if (input.availability !== 'available') {
+      throw new TypeError('A yanked Workshop release cannot be yanked again');
+    }
+    return Object.freeze({
+      pathname: releasePath,
+      method: 'DELETE' as const,
+      body: yankWorkshopPackageReleaseCommandCodec.encode({
+        ...base,
+        expectedAvailability: 'available',
+      }),
+    });
+  }
+  if (input.availability !== 'yanked') {
+    throw new TypeError('An available Workshop release cannot be restored');
+  }
+  return Object.freeze({
+    pathname: `${releasePath}/restore`,
+    method: 'POST' as const,
+    body: restoreWorkshopPackageReleaseCommandCodec.encode({
+      ...base,
+      expectedAvailability: 'yanked',
     }),
   });
 }

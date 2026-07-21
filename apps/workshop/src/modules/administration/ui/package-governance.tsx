@@ -15,6 +15,7 @@ import type {
 
 import { PackageModerationAction } from './actions/package-moderation-action';
 import { formatAdministrationDateTime } from './format';
+import { packageReleaseGovernanceRoute } from './routes';
 
 const packageTypeLabels = Object.freeze({
   dlc: '官方 DLC',
@@ -112,6 +113,11 @@ export function PackageGovernance({
                 </dl>
               </div>
               <div className="c-admin-row__actions">
+                <Button asChild variant="outline">
+                  <Link href={packageReleaseGovernanceRoute(item.packageRecordId)}>
+                    管理 Releases
+                  </Link>
+                </Button>
                 <PackageModerationAction
                   availability={item.availability}
                   availabilityRevision={item.availabilityRevision}

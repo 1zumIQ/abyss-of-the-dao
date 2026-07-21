@@ -45,9 +45,10 @@ type WorkshopPreviewMaintenanceRelayErrorFactory = (
   variableName?: WorkshopPreviewMaintenanceVariable,
 ) => Error;
 
-type WorkshopPreviewMaintenanceRelayOptions<Execution> = Readonly<{
+type WorkshopPreviewMaintenanceRelayOptions<ResponsePayload, Execution> = Readonly<{
   endpointPath: string;
-  decodePreviewExecution: (value: unknown) => Execution;
+  responseSchema: z.ZodType<ResponsePayload>;
+  projectPreviewExecution: (response: ResponsePayload) => Execution;
   createError: WorkshopPreviewMaintenanceRelayErrorFactory;
   environment?: Readonly<Record<string, string | undefined>>;
   fetchImplementation?: typeof fetch;
@@ -156,8 +157,8 @@ async function readBoundedJson(
   }
 }
 
-export function createWorkshopPreviewMaintenanceRelay<Execution>(
-  options: WorkshopPreviewMaintenanceRelayOptions<Execution>,
+export function createWorkshopPreviewMaintenanceRelay<ResponsePayload, Execution>(
+  options: WorkshopPreviewMaintenanceRelayOptions<ResponsePayload, Execution>,
 ): () => Promise<Execution> {
   const environment = options.environment ?? process.env;
   const fetchImplementation = options.fetchImplementation ?? fetch;
@@ -199,9 +200,10 @@ export function createWorkshopPreviewMaintenanceRelay<Execution>(
     }
 
     try {
-      return options.decodePreviewExecution(
+      const responsePayload = options.responseSchema.parse(
         await readBoundedJson(response, options.createError),
       );
+      return options.projectPreviewExecution(responsePayload);
     } catch {
       throw options.createError();
     }

@@ -32,7 +32,15 @@ export default async function WorkshopPackageGovernancePage({
   );
   if (packages instanceof AdministrationPageAccessError) {
     if (packages.access === 'not_found') notFound();
-    return <AdministrationAccessNotice />;
+    return (
+      <AdministrationAccessNotice
+        returnTo={packageGovernanceRoute({
+          cursor: query.cursor,
+          deletion: query.deletion,
+          packageType: query.packageType,
+        })}
+      />
+    );
   }
   return (
     <AdministrationPage

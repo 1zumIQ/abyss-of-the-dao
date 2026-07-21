@@ -47,6 +47,36 @@ const mutationIds = [
   '019b1022-8a8e-7a86-96e8-3d458ac39504',
 ] as const;
 
+function packageOutcome(input: Readonly<{
+  availability?: 'available' | 'withdrawn';
+  availabilityRevision?: number;
+  availabilityUpdatedAt?: string;
+  mutationId?: string;
+  packageRecordId?: string;
+}> = {}) {
+  const availability = input.availability ?? 'withdrawn';
+  const availabilityUpdatedAt = input.availabilityUpdatedAt
+    ?? '2026-07-19T01:00:00.000Z';
+  return {
+    schemaVersion: 2 as const,
+    data: {
+      sourceResponseSchemaVersion: 2 as const,
+      sourceCommandSchemaVersion: 2 as const,
+      mutationId: input.mutationId ?? mutationIds[0],
+      changed: true,
+      state: {
+        packageRecordId: input.packageRecordId ?? packageRecordId,
+        packageId,
+        availability,
+        availabilityRevision: input.availabilityRevision ?? 9,
+        availabilityUpdatedAt,
+        deletedAt: availability === 'withdrawn' ? availabilityUpdatedAt : null,
+        updatedAt: availabilityUpdatedAt,
+      },
+    },
+  };
+}
+
 function renderAction() {
   return render(
     <PackageModerationAction
@@ -92,7 +122,7 @@ describe('PackageModerationAction', () => {
         null,
         true,
       ))
-      .mockResolvedValueOnce({});
+      .mockResolvedValueOnce(packageOutcome({ mutationId: mutationIds[1] }));
     renderAction();
     const textarea = openAndFill();
 
@@ -124,31 +154,60 @@ describe('PackageModerationAction', () => {
     expect(mocks.uuidV7).toHaveBeenCalledTimes(2);
   });
 
-  it('clears the identity after a 409 and requires explicit reconfirmation', async () => {
+  it('closes after a 409 and requires explicit confirmation of refreshed state', async () => {
     mocks.sendMutation
       .mockRejectedValueOnce(new mocks.MutationError(
         'conflict',
         409,
         'PACKAGE_STATE_CONFLICT',
       ))
-      .mockResolvedValueOnce({});
-    renderAction();
+      .mockResolvedValueOnce(packageOutcome({
+        availability: 'available',
+        availabilityRevision: 10,
+        availabilityUpdatedAt: '2026-07-19T02:00:00.000Z',
+        mutationId: mutationIds[1],
+      }));
+    const view = renderAction();
     openAndFill();
 
     submit();
     await screen.findByText('页面状态已变化，请刷新后重新确认。');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
     expect(mocks.refresh).toHaveBeenCalledTimes(1);
 
-    submit();
+    view.rerender(
+      <PackageModerationAction
+        availability="withdrawn"
+        availabilityRevision={9}
+        availabilityUpdatedAt="2026-07-19T01:00:00.000Z"
+        packageId={packageId}
+        packageRecordId={packageRecordId}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: `恢复 ${packageId}` }));
+    fireEvent.change(screen.getByRole('textbox', { name: '恢复原因' }), {
+      target: { value: 'Appeal accepted' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: `确认恢复 ${packageId}` }));
     await screen.findByText('状态已登记，公开目录待同步。');
     expect(mocks.sendMutation.mock.calls[0]?.[0].body.data.mutationId)
       .toBe(mutationIds[0]);
-    expect(mocks.sendMutation.mock.calls[1]?.[0].body.data.mutationId)
-      .toBe(mutationIds[1]);
+    expect(mocks.sendMutation.mock.calls[1]?.[0]).toMatchObject({
+      body: {
+        data: {
+          expectedAvailability: 'withdrawn',
+          expectedAvailabilityRevision: 9,
+          mutationId: mutationIds[1],
+        },
+      },
+      method: 'POST',
+      pathname: `/workshop/api/admin/packages/${packageRecordId}/restore`,
+    });
   });
 
   it('closes on success, refreshes, and announces that Registry synchronization is pending', async () => {
-    mocks.sendMutation.mockResolvedValueOnce({});
+    mocks.sendMutation.mockResolvedValueOnce(packageOutcome());
     renderAction();
     openAndFill('  Cafe\u0301\r\nreview  ');
 
@@ -169,8 +228,8 @@ describe('PackageModerationAction', () => {
   });
 
   it('associates its description and error with the textarea and suppresses duplicate submits', async () => {
-    let settle!: () => void;
-    mocks.sendMutation.mockImplementationOnce(() => new Promise<void>((resolve) => {
+    let settle!: (value: ReturnType<typeof packageOutcome>) => void;
+    mocks.sendMutation.mockImplementationOnce(() => new Promise((resolve) => {
       settle = resolve;
     }));
     renderAction();
@@ -189,24 +248,48 @@ describe('PackageModerationAction', () => {
     expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
     expect(submitButton).toBeDisabled();
 
-    settle();
+    settle(packageOutcome());
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
-  it('exposes a mutation-ID conflict as a linked field error', async () => {
+  it('closes and announces a mutation-ID conflict for explicit reconfirmation', async () => {
     mocks.sendMutation.mockRejectedValueOnce(new mocks.MutationError(
       'conflict',
       409,
       'MUTATION_ID_CONFLICT',
     ));
     renderAction();
-    const textarea = openAndFill();
+    openAndFill();
 
     submit();
     const error = await screen.findByText(
       '请求标识已被其他操作使用，请重新确认后再次提交。',
     );
-    expect(textarea).toHaveAttribute('aria-invalid', 'true');
-    expect(textarea.getAttribute('aria-describedby')?.split(' ')).toContain(error.id);
+    expect(error).toHaveAttribute('aria-live', 'polite');
+    expect(error).toHaveClass('c-admin-form__message--error');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps its mutation ID when a valid success belongs to another target', async () => {
+    mocks.sendMutation
+      .mockResolvedValueOnce(packageOutcome({ packageRecordId: mutationIds[1] }))
+      .mockResolvedValueOnce(packageOutcome());
+    renderAction();
+    openAndFill();
+
+    submit();
+    await screen.findByText('服务器返回的状态与当前请求不一致，正在重新读取状态。');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+
+    openAndFill();
+    submit();
+    await screen.findByText('状态已登记，公开目录待同步。');
+
+    expect(mocks.sendMutation.mock.calls[1]?.[0].body)
+      .toEqual(mocks.sendMutation.mock.calls[0]?.[0].body);
+    expect(mocks.uuidV7).toHaveBeenCalledTimes(1);
+    expect(mocks.refresh).toHaveBeenCalledTimes(2);
   });
 });

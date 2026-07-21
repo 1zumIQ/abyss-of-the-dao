@@ -679,7 +679,9 @@ describe('Workshop review decision migration', () => {
     );
     await expect(database.query(`
       delete from workshop_package_audit_events where event_id = $1
-    `, [auditEventId])).rejects.toThrow('review decisions are immutable');
+    `, [auditEventId])).rejects.toThrow(
+      'Workshop package audit event history is immutable',
+    );
   });
 
   it('enforces idempotency keys and keeps legacy publications non-executable', async () => {

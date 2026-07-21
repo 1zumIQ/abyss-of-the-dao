@@ -137,6 +137,13 @@ describe('module boundary verification', () => {
       'catalog.terms.popover.markdown': 'client',
       'shared.ui': 'client',
     });
+    expect(
+      moduleBoundaryConfig.publicEntries.find(({ id }) => id === 'workshop.registry.server')
+        ?.additionalEntries,
+    ).toContainEqual({
+      entryFile: 'apps/workshop/src/modules/registry/server/governance/index.ts',
+      importPath: '@/modules/registry/server/governance',
+    });
 
     const privateAreas = Object.fromEntries(moduleBoundaryConfig.privateAreas.map((area) => [
       area.id,
@@ -165,6 +172,8 @@ describe('module boundary verification', () => {
     expect([...edges]).toEqual(expect.arrayContaining([
       'auth.session.server -> auth.config',
       'auth.server -> auth.session.server',
+      'auth.client -> shared-auth.contracts',
+      'auth.discord-oauth.server -> shared-auth.contracts',
       'shared-auth.session-server -> shared-auth.contracts',
       'shared-auth.principal-server -> shared-auth.session-server',
       'auth.config -> shared-auth.session-config',
@@ -180,6 +189,8 @@ describe('module boundary verification', () => {
       'workshop.identity.server -> shared-auth.session-server',
       'workshop.identity.server -> workshop.content.domain',
       'workshop.identity.server -> workshop.database.server',
+      'workshop.identity.server -> workshop.registry.server',
+      'workshop.administration.ui -> shared-auth.contracts',
       'workshop.administration.ui -> workshop.administration.domain',
       'workshop.administration.ui -> workshop.identity.domain',
       'workshop.administration.ui -> workshop.moderation.domain',
@@ -280,6 +291,7 @@ describe('module boundary verification', () => {
       'workshop.moderation.server -> workshop.registry.server',
       'workshop.review.server -> workshop.resolution.server',
       'workshop.review.ui -> workshop.review.domain',
+      'workshop.review.ui -> shared-auth.contracts',
       'workshop.review.ui.client -> workshop.review.domain',
       'workshop.review.ui.client -> workshop.shell.ui',
       'workshop.shell.ui -> ui.button',
@@ -614,6 +626,10 @@ describe('module boundary verification', () => {
           sourceRoot: 'src/modules/catalog/b',
           entryFile: 'src/modules/catalog/b/index.ts',
           importPath: '@/modules/catalog/b',
+          additionalEntries: [{
+            entryFile: 'src/modules/catalog/b/read.ts',
+            importPath: '@/modules/catalog/b/read',
+          }],
           runtimeKind: 'browser-safe',
         },
       ],
@@ -622,6 +638,7 @@ describe('module boundary verification', () => {
     usingProject({
       'src/modules/catalog/a/index.ts': "import { value } from '@/modules/catalog/b/internal';\nexport { value };\n",
       'src/modules/catalog/b/index.ts': "export { value } from './internal';\n",
+      'src/modules/catalog/b/read.ts': "export { value } from './internal';\n",
       'src/modules/catalog/b/internal.ts': 'export const value = 1;\n',
     }, (projectRoot) => {
       const deepImport = evaluateModuleBoundaries(buildGraph(projectRoot), strictConfig);
@@ -640,6 +657,17 @@ describe('module boundary verification', () => {
 
       const publicEntry = evaluateModuleBoundaries(buildGraph(projectRoot), strictConfig);
       expect(publicEntry.issues).toEqual([]);
+
+      writeProjectFile(
+        projectRoot,
+        'src/modules/catalog/a/index.ts',
+        "import { value } from '@/modules/catalog/b/read';\nexport { value };\n",
+      );
+      const additionalPublicEntry = evaluateModuleBoundaries(
+        buildGraph(projectRoot),
+        strictConfig,
+      );
+      expect(additionalPublicEntry.issues).toEqual([]);
     });
   });
 

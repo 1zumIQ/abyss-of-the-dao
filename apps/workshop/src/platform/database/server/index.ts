@@ -8,6 +8,7 @@ export {
   type WorkshopDatabaseExecutor,
   type WorkshopDatabaseSession,
   type WorkshopDatabaseSessionFactory,
+  type WorkshopDatabaseTransaction,
 } from './client';
 export {
   resolveWorkshopRuntimeDatabaseConfig,

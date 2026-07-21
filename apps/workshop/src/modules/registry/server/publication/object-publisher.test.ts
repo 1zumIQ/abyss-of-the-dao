@@ -3,8 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
+  RegistryIndexSchemaVersion,
+  ReleaseDocumentSchemaVersion,
   decodeRegistryIndexWire,
-  decodeReleaseDocumentWire,
   encodeRegistryCanonicalJson,
   registryIndexWireSchemaV1,
   releaseDocumentWireSchemaV1,
@@ -54,9 +55,10 @@ async function verifiedIndex(
   const bytes = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, input).bytes;
   return verifyRegistryCanonicalWireBytes({
     lineage: 'registry-index',
+    currentSchemaVersion: RegistryIndexSchemaVersion,
+    schema: registryIndexWireSchemaV1,
     bytes,
     maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-    decode: decodeRegistryIndexWire,
   });
 }
 
@@ -121,9 +123,10 @@ async function createReleaseFixture(): Promise<ReleaseFixture> {
   ).bytes;
   const verifiedDocument = await verifyRegistryCanonicalWireBytes({
     lineage: 'release-document',
+    currentSchemaVersion: ReleaseDocumentSchemaVersion,
+    schema: releaseDocumentWireSchemaV1,
     bytes,
     maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-    decode: decodeReleaseDocumentWire,
   });
   const index = decodeRegistryIndexWire({
     schemaVersion: 1,

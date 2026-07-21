@@ -52,6 +52,19 @@ export type WorkshopProfileMutation<Transaction, Result> = (
 ) => Promise<WorkshopMutationDecision<Result>>;
 
 /**
+ * Transaction-scoped bridge for the public Registry projection. Identity owns
+ * the profile update; the producer must freeze/enqueue its current authority in
+ * the same transaction or reject the update so the two durable facts cannot
+ * diverge.
+ */
+export interface WorkshopPublisherPublicProjectionProducer<Transaction> {
+  prepareCurrentPublisherProfile(
+    transaction: Transaction,
+    publisherId: string,
+  ): Promise<unknown>;
+}
+
+/**
  * Transaction-scoped query composition for an existing profile. The callback
  * must remain read-only and perform its own capability check against the current
  * actor. Persistent writes must use WorkshopProfileMutation instead.

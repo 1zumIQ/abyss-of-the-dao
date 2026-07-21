@@ -1,0 +1,479 @@
+import { createHash } from 'node:crypto';
+
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import { registrySnapshotPublicationSourceCodec } from '@/modules/registry/domain';
+import {
+  createWorkshopPGliteTestDatabase,
+  type WorkshopPGliteTestDatabase,
+} from '#test/pglite-database';
+
+import { createDrizzleRegistryAvailabilityAuthorityPersistence } from './drizzle-governance-producer';
+import { createDrizzleRegistryPublicationPersistence } from './drizzle-persistence';
+
+const ids = {
+  profile: '019b1022-8a8e-7a86-96e8-3d458ac37101',
+  packageRecord: '019b1022-8a8e-7a86-96e8-3d458ac37102',
+  publication: '019b1022-8a8e-7a86-96e8-3d458ac37103',
+  release: '019b1022-8a8e-7a86-96e8-3d458ac37104',
+  request: '019b1022-8a8e-7a86-96e8-3d458ac37105',
+  releaseDocument: '019b1022-8a8e-7a86-96e8-3d458ac37106',
+  snapshot: '019b1022-8a8e-7a86-96e8-3d458ac37107',
+  indexObject: '019b1022-8a8e-7a86-96e8-3d458ac37108',
+  build: '019b1022-8a8e-7a86-96e8-3d458ac37109',
+  approval: '019b1022-8a8e-7a86-96e8-3d458ac37110',
+  submission: '019b1022-8a8e-7a86-96e8-3d458ac37111',
+  workItem: '019b1022-8a8e-7a86-96e8-3d458ac37112',
+  authoringSnapshot: '019b1022-8a8e-7a86-96e8-3d458ac37113',
+  validationRun: '019b1022-8a8e-7a86-96e8-3d458ac37114',
+  artifactObject: '019b1022-8a8e-7a86-96e8-3d458ac37115',
+} as const;
+
+const publisherId = `pub_v1_${'a'.repeat(32)}`;
+const packageId = `mod:${publisherId}.authority_fixture`;
+const version = '1.0.0';
+const publishedAt = '2026-07-20T01:00:00.000Z';
+const yankedAt = '2026-07-20T02:00:00.000Z';
+const publisherChangedAt = '2026-07-20T02:30:00.000Z';
+const packageRestoredAt = '2026-07-20T03:00:00.000Z';
+const releaseDocumentSha256 = 'b'.repeat(64);
+const artifactSha256 = 'c'.repeat(64);
+const indexSha256 = 'd'.repeat(64);
+
+const frozenPublisher = {
+  publisherId,
+  currentDisplayName: 'Original Publisher',
+  currentAvatarUrl: null,
+} as const;
+
+const frozenRelease = {
+  version,
+  availability: 'available',
+  displayName: 'Authority Fixture',
+  summary: 'A frozen release used to rebuild Registry authority.',
+  publishedAt,
+  counts: {
+    dependencies: 1,
+    conflicts: 0,
+    worldbookEntries: 1,
+    characterEntries: 0,
+    regexEntries: 0,
+    styles: 0,
+    assets: 0,
+  },
+  dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
+  conflicts: {},
+  releaseDocument: {
+    pathname:
+      `packages/${ids.packageRecord}/releases/${version}/release-document.json`,
+    sha256: releaseDocumentSha256,
+    byteLength: 256,
+    mediaType: 'application/json',
+  },
+  artifact: {
+    pathname: `packages/${ids.packageRecord}/releases/${version}/artifact.dymod`,
+    sha256: artifactSha256,
+    byteLength: 1_024,
+    mediaType: 'application/vnd.daoyuan.dymod+zip',
+  },
+} as const;
+
+const releaseSourceEnvelope = registrySnapshotPublicationSourceCodec.encode({
+  kind: 'release_published',
+  releasePublicationId: ids.publication,
+  plannedReleaseId: ids.release,
+  package: {
+    packageRecordId: ids.packageRecord,
+    packageId,
+    type: 'mod',
+    publisher: frozenPublisher,
+  },
+  release: frozenRelease,
+  targetPackage: {
+    packageId,
+    type: 'mod',
+    availability: 'available',
+    publisher: frozenPublisher,
+    releases: [frozenRelease],
+  },
+  publisherAuthority: {
+    type: 'mod',
+    publisher: {
+      publisherId,
+      publicProjectionRevision: 0,
+      publicProjectionChangedAt: publishedAt,
+    },
+  },
+});
+
+const releaseSourceHash = createHash('sha256')
+  .update(requireCanonicalJson(releaseSourceEnvelope), 'utf8')
+  .digest('hex');
+
+const descriptorEnvelope = {
+  schemaVersion: 1,
+  trustDomain: 'preview',
+  generation: '1',
+  createdAt: '2026-07-20T01:30:00.000Z',
+  expiresAt: '2026-07-27T01:30:00.000Z',
+  contentBaseUrl: 'https://preview.example/',
+  indexPath: `workshop-static/registry/v1/indexes/${indexSha256}.json`,
+  indexSha256,
+  indexByteLength: 512,
+  signature: {
+    algorithm: 'Ed25519',
+    keyId: 'preview-key',
+    value: 'A'.repeat(86),
+  },
+} as const;
+
+let testDatabase: WorkshopPGliteTestDatabase;
+const publication = createDrizzleRegistryPublicationPersistence();
+const authority = createDrizzleRegistryAvailabilityAuthorityPersistence(
+  'preview',
+  publication,
+);
+
+async function inTransaction<Value>(
+  operation: (transaction: WorkshopDatabaseTransaction) => Promise<Value>,
+): Promise<Value> {
+  return testDatabase.execute((database) => database.transaction(operation));
+}
+
+async function withReplicaRole(operation: () => Promise<void>): Promise<void> {
+  await testDatabase.database.exec('set session_replication_role = replica');
+  try {
+    await operation();
+  } finally {
+    await testDatabase.database.exec('set session_replication_role = origin');
+  }
+}
+
+async function seedSuccessfulReleaseLedger(): Promise<void> {
+  await withReplicaRole(async () => {
+    await testDatabase.database.query(`
+      insert into workshop_publisher_profiles (
+        profile_id, discord_subject_key, publisher_id,
+        last_known_username, last_known_display_name, public_display_name,
+        public_projection_revision, public_projection_changed_at,
+        identity_snapshot_observed_at, created_at, updated_at, last_seen_at
+      ) values (
+        $1, $2, $3, 'original-publisher', 'Original Publisher',
+        'Original Publisher', 0, $4, $4, $4, $4, $4
+      )
+    `, [
+      ids.profile,
+      `dsk_v1_${'e'.repeat(64)}`,
+      publisherId,
+      publishedAt,
+    ]);
+    await testDatabase.database.query(`
+      update workshop_publisher_profiles
+      set last_known_username = 'current-publisher',
+        last_known_display_name = 'Current Publisher',
+        public_display_name = 'Current Publisher',
+        public_projection_revision = 1,
+        public_projection_changed_at = $2,
+        identity_snapshot_observed_at = $2,
+        updated_at = $2,
+        last_seen_at = $2
+      where profile_id = $1
+    `, [ids.profile, publisherChangedAt]);
+    await testDatabase.database.query(`
+      insert into workshop_packages (
+        package_record_id, type, slug, owner_profile_id, publisher_id,
+        created_by_profile_id, first_published_at, availability_revision,
+        availability_updated_at, created_at, updated_at
+      ) values (
+        $1, 'mod', 'authority_fixture', $2, $3, $2, $4, 2, $5, $4, $5
+      )
+    `, [
+      ids.packageRecord,
+      ids.profile,
+      publisherId,
+      publishedAt,
+      packageRestoredAt,
+    ]);
+    await testDatabase.database.query(`
+      insert into workshop_package_releases (
+        release_id, release_publication_id, build_id, approval_decision_id,
+        submission_id, package_record_id, work_item_id, snapshot_id,
+        snapshot_hash, validation_run_id, ruleset_version,
+        ruleset_manifest_hash, report_hash, content_hash, package_id, version,
+        display_name, summary, environment, build_plan_envelope,
+        build_plan_hash, build_envelope, build_hash, build_profile_hash,
+        authoring_snapshot_hash, manifest_envelope, manifest_hash,
+        manifest_byte_length, signature_algorithm, signing_key_id,
+        trust_domain, artifact_object_id, artifact_store_identity,
+        artifact_pathname, artifact_url, artifact_download_url,
+        artifact_etag, artifact_sha256, artifact_byte_length,
+        artifact_content_type, published_at, yanked_at, yanked_by_profile_id,
+        availability_revision, availability_updated_at
+      ) values (
+        $1, $2, $3, $4, $5, $6, $7, $8,
+        $9, $10, 'workshop-v1', $11, $12, $13, $14, $15,
+        $16, $17, 'preview',
+        '{"schemaVersion":2,"data":{"configuration":"configured"}}'::jsonb,
+        $18, '{"schemaVersion":1,"data":{}}'::jsonb, $19, $20, $21,
+        '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
+        $22, 1, 'Ed25519', 'preview-key', 'preview', $23,
+        'workshop-preview-blob-public', $24, $25, $25, 'artifact-etag',
+        $26, 1024, 'application/vnd.daoyuan.dymod+zip', $27, $28, $29, 1, $28
+      )
+    `, [
+      ids.release,
+      ids.publication,
+      ids.build,
+      ids.approval,
+      ids.submission,
+      ids.packageRecord,
+      ids.workItem,
+      ids.authoringSnapshot,
+      '1'.repeat(64),
+      ids.validationRun,
+      '2'.repeat(64),
+      '3'.repeat(64),
+      '4'.repeat(64),
+      packageId,
+      version,
+      frozenRelease.displayName,
+      frozenRelease.summary,
+      '5'.repeat(64),
+      '6'.repeat(64),
+      '7'.repeat(64),
+      '8'.repeat(64),
+      '9'.repeat(64),
+      ids.artifactObject,
+      frozenRelease.artifact.pathname,
+      `https://preview.example/${frozenRelease.artifact.pathname}`,
+      artifactSha256,
+      publishedAt,
+      yankedAt,
+      ids.profile,
+    ]);
+    await testDatabase.database.query(`
+      insert into workshop_registry_publication_requests (
+        request_id, environment, trust_domain, kind, idempotency_key,
+        package_record_id, release_publication_id, planned_release_id,
+        source_availability_revision, source_changed_at, source_envelope,
+        source_hash, status, allocated_generation, completed_at
+      ) values (
+        $1, 'preview', 'preview', 'release_published', $2, $3, $4, $5,
+        0, $6, $7::jsonb, $8, 'succeeded', 1, $9
+      )
+    `, [
+      ids.request,
+      `release:${ids.publication}`,
+      ids.packageRecord,
+      ids.publication,
+      ids.release,
+      publishedAt,
+      JSON.stringify(releaseSourceEnvelope),
+      releaseSourceHash,
+      '2026-07-20T01:30:00.000Z',
+    ]);
+    await testDatabase.database.query(`
+      insert into workshop_registry_objects (
+        object_id, environment, trust_domain, store_identity, kind,
+        release_publication_id, planned_release_id, pathname,
+        canonical_sha256, canonical_byte_length, representation_sha256,
+        representation_byte_length, media_type, status, url, etag,
+        written_at, verified_at
+      ) values (
+        $1, 'preview', 'preview', 'workshop-preview-blob-public',
+        'release_document', $2, $3, $4, $5, 256, $5, 256,
+        'application/json', 'verified', $6, 'document-etag', $7, $7
+      )
+    `, [
+      ids.releaseDocument,
+      ids.publication,
+      ids.release,
+      frozenRelease.releaseDocument.pathname,
+      releaseDocumentSha256,
+      `https://preview.example/${frozenRelease.releaseDocument.pathname}`,
+      '2026-07-20T01:20:00.000Z',
+    ]);
+    await testDatabase.database.query(`
+      insert into workshop_registry_snapshots (
+        snapshot_id, request_id, environment, trust_domain, generation,
+        source_hash, index_object_id, index_pathname, index_sha256,
+        index_byte_length, status, descriptor_envelope, descriptor_hash,
+        signature_algorithm, signing_key_id, descriptor_created_at,
+        descriptor_expires_at, current_etag, objects_verified_at,
+        pointer_switched_at, published_at, recorded_at, updated_at
+      ) values (
+        $1, $2, 'preview', 'preview', 1, $3, $4, $5, $6, 512,
+        'current', $7::jsonb, $8, 'Ed25519', 'preview-key', $9, $10,
+        'current-etag', $9, $9, $9, $11, $9
+      )
+    `, [
+      ids.snapshot,
+      ids.request,
+      releaseSourceHash,
+      ids.indexObject,
+      descriptorEnvelope.indexPath,
+      indexSha256,
+      JSON.stringify(descriptorEnvelope),
+      'a'.repeat(64),
+      descriptorEnvelope.createdAt,
+      descriptorEnvelope.expiresAt,
+      '2026-07-20T01:10:00.000Z',
+    ]);
+    await testDatabase.database.query(`
+      insert into workshop_package_release_registry_states (
+        release_id, package_record_id, release_document_object_id,
+        first_visible_snapshot_id, first_visible_generation, first_visible_at
+      ) values ($1, $2, $3, $4, 1, $5)
+    `, [
+      ids.release,
+      ids.packageRecord,
+      ids.releaseDocument,
+      ids.snapshot,
+      descriptorEnvelope.createdAt,
+    ]);
+  });
+}
+
+beforeEach(async () => {
+  testDatabase = await createWorkshopPGliteTestDatabase();
+});
+
+afterEach(async () => {
+  await testDatabase.close();
+});
+
+describe('Drizzle Registry availability authority', () => {
+  it('rebuilds a restore target from successful history and current authority', async () => {
+    await seedSuccessfulReleaseLedger();
+
+    const base = await inTransaction((transaction) => (
+      authority.readCurrentReleasePackageAuthorityBase(
+        transaction,
+        ids.packageRecord,
+      )
+    ));
+    const target = await inTransaction((transaction) => (
+      authority.readCurrentPackageAvailabilityTarget(
+        transaction,
+        ids.packageRecord,
+      )
+    ));
+
+    expect(base).toMatchObject({
+      package: {
+        packageRecordId: ids.packageRecord,
+        packageId,
+        publisher: {
+          publisherId,
+          currentDisplayName: 'Current Publisher',
+        },
+      },
+      availability: 'available',
+      availabilityRevision: 2,
+      publisherAuthority: {
+        type: 'mod',
+        publisher: {
+          publisherId,
+          publicProjectionRevision: 1,
+          publicProjectionChangedAt: publisherChangedAt,
+        },
+      },
+      releases: [{
+        version,
+        availability: 'yanked',
+        artifact: {
+          sha256: artifactSha256,
+          byteLength: 1_024,
+          mediaType: 'application/vnd.daoyuan.dymod+zip',
+        },
+      }],
+    });
+    expect(base.releases[0]?.artifact).not.toHaveProperty('pathname');
+    expect(target).toMatchObject({
+      sourceChangedAt: packageRestoredAt,
+      source: {
+        kind: 'package_restored',
+        packageRecordId: ids.packageRecord,
+        availabilityRevision: 2,
+        availabilityUpdatedAt: packageRestoredAt,
+        package: {
+          packageId,
+          availability: 'available',
+          publisher: {
+            publisherId,
+            currentDisplayName: 'Current Publisher',
+          },
+          releases: [{ version, availability: 'yanked' }],
+        },
+      },
+    });
+  });
+
+  it('fails closed when successful release visibility history is missing', async () => {
+    await seedSuccessfulReleaseLedger();
+    await withReplicaRole(async () => {
+      await testDatabase.database.query(`
+        delete from workshop_package_release_registry_states
+        where release_id = $1
+      `, [ids.release]);
+    });
+
+    await expect(inTransaction((transaction) => (
+      authority.readCurrentPackageAvailabilityTarget(
+        transaction,
+        ids.packageRecord,
+      )
+    ))).rejects.toMatchObject({ code: 'data_integrity' });
+  });
+
+  it('fails closed when the verified ReleaseDocument ledger diverges', async () => {
+    await seedSuccessfulReleaseLedger();
+    await withReplicaRole(async () => {
+      await testDatabase.database.query(`
+        update workshop_registry_objects
+        set representation_sha256 = $2
+        where object_id = $1
+      `, [ids.releaseDocument, 'f'.repeat(64)]);
+    });
+
+    await expect(inTransaction((transaction) => (
+      authority.readCurrentReleasePackageAuthorityBase(
+        transaction,
+        ids.packageRecord,
+      )
+    ))).rejects.toMatchObject({ code: 'data_integrity' });
+  });
+
+  it('accepts the ownerless authority shape of a published DLC', async () => {
+    await seedSuccessfulReleaseLedger();
+    const dlcPackageId = 'dlc:daoyuan.authority_fixture';
+    await withReplicaRole(async () => {
+      await testDatabase.database.query(`
+        update workshop_packages
+        set type = 'dlc', owner_profile_id = null, publisher_id = null
+        where package_record_id = $1
+      `, [ids.packageRecord]);
+      await testDatabase.database.query(`
+        update workshop_package_releases
+        set package_id = $2
+        where package_record_id = $1
+      `, [ids.packageRecord, dlcPackageId]);
+    });
+
+    await expect(inTransaction((transaction) => (
+      authority.readCurrentReleaseAvailabilityTarget(transaction, {
+        packageRecordId: ids.packageRecord,
+        releaseId: ids.release,
+      })
+    ))).resolves.toMatchObject({
+      packageRecordId: ids.packageRecord,
+      source: {
+        kind: 'release_yanked',
+        packageId: dlcPackageId,
+        releaseId: ids.release,
+      },
+    });
+  });
+});

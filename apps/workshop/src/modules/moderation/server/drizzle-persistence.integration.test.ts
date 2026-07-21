@@ -15,6 +15,7 @@ import {
 import {
   createDrizzleRegistryPublicationPersistence,
   registryPublicationFailureCodec,
+  type RegistryAvailabilityGovernanceProducer,
 } from '@/modules/registry/server';
 import {
   createWorkshopPGliteTestDatabase,
@@ -80,6 +81,43 @@ const registryIndexHash = 'b'.repeat(64);
 const registryArtifactHash = 'c'.repeat(64);
 const registryDocumentHash = 'd'.repeat(64);
 
+const registryPublisher = {
+  publisherId: ownerPublisherId,
+  currentDisplayName: 'Owner',
+  currentAvatarUrl: null,
+} as const;
+const registryRelease = {
+  version: '1.0.0',
+  availability: 'available' as const,
+  displayName: 'Snow',
+  summary: 'Snow package',
+  publishedAt: '2026-07-19T00:00:00.000Z',
+  counts: {
+    dependencies: 1,
+    conflicts: 0,
+    worldbookEntries: 1,
+    characterEntries: 0,
+    regexEntries: 0,
+    styles: 0,
+    assets: 0,
+  },
+  dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
+  conflicts: {},
+  releaseDocument: {
+    pathname:
+      `packages/${ids.publishedPackage}/releases/1.0.0/release-document.json`,
+    sha256: registryDocumentHash,
+    byteLength: 256,
+    mediaType: 'application/json' as const,
+  },
+  artifact: {
+    pathname: `packages/${ids.publishedPackage}/releases/1.0.0/artifact.dymod`,
+    sha256: registryArtifactHash,
+    byteLength: 1_024,
+    mediaType: 'application/vnd.daoyuan.dymod+zip' as const,
+  },
+};
+
 const registryReleaseSourceEnvelope = registrySnapshotPublicationSourceCodec.encode({
   kind: 'release_published',
   releasePublicationId: ids.publication,
@@ -88,41 +126,22 @@ const registryReleaseSourceEnvelope = registrySnapshotPublicationSourceCodec.enc
     packageRecordId: ids.publishedPackage,
     packageId,
     type: 'mod',
+    publisher: registryPublisher,
+  },
+  release: registryRelease,
+  targetPackage: {
+    packageId,
+    type: 'mod',
+    availability: 'available',
+    publisher: registryPublisher,
+    releases: [registryRelease],
+  },
+  publisherAuthority: {
+    type: 'mod',
     publisher: {
       publisherId: ownerPublisherId,
-      currentDisplayName: 'Owner',
-      currentAvatarUrl: null,
-    },
-  },
-  release: {
-    version: '1.0.0',
-    availability: 'available',
-    displayName: 'Snow',
-    summary: 'Snow package',
-    publishedAt: '2026-07-19T00:00:00.000Z',
-    counts: {
-      dependencies: 1,
-      conflicts: 0,
-      worldbookEntries: 0,
-      characterEntries: 0,
-      regexEntries: 0,
-      styles: 0,
-      assets: 0,
-    },
-    dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
-    conflicts: {},
-    releaseDocument: {
-      pathname:
-        `packages/${ids.publishedPackage}/releases/1.0.0/release-document.json`,
-      sha256: registryDocumentHash,
-      byteLength: 256,
-      mediaType: 'application/json',
-    },
-    artifact: {
-      pathname: `packages/${ids.publishedPackage}/releases/1.0.0/artifact.dymod`,
-      sha256: registryArtifactHash,
-      byteLength: 1_024,
-      mediaType: 'application/vnd.daoyuan.dymod+zip',
+      publicProjectionRevision: 0,
+      publicProjectionChangedAt: '2026-07-19T00:00:00.000Z',
     },
   },
 });
@@ -187,6 +206,9 @@ let testDatabase: WorkshopPGliteTestDatabase;
 let database: WorkshopPGliteTestDatabase['database'];
 let generatedAuditIds: string[];
 let observedTimes: Date[];
+let registryReservationCalls: string[];
+let registryPrepareCalls: string[];
+let registryPrepareFailure: Error | null;
 
 function inTransaction<Result>(
   operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
@@ -197,11 +219,57 @@ function inTransaction<Result>(
 function moderation() {
   return createWorkshopModerationService(
     createDrizzleWorkshopModerationPersistence(
-      createDrizzleRegistryPublicationPersistence(),
+      recordingRegistryGovernanceProducer(),
     ),
     () => generatedAuditIds.shift() ?? ids.auditExtra,
     () => observedTimes.shift() ?? new Date('2026-07-19T06:00:00.000Z'),
   );
+}
+
+function recordingRegistryGovernanceProducer(): RegistryAvailabilityGovernanceProducer<
+  WorkshopDatabaseTransaction
+> {
+  const publication = createDrizzleRegistryPublicationPersistence();
+  return Object.freeze({
+    async lockPackageWithdrawalReservation(
+      transaction: WorkshopDatabaseTransaction,
+      packageRecordId: string,
+    ) {
+      registryReservationCalls.push(packageRecordId);
+      return publication.lockPackageWithdrawalReservation(transaction, {
+        packageRecordId,
+        environment: 'preview',
+        trustDomain: 'preview',
+      });
+    },
+
+    async prepareCurrentPackageAvailability(
+      _transaction: WorkshopDatabaseTransaction,
+      packageRecordId: string,
+    ) {
+      registryPrepareCalls.push(packageRecordId);
+      if (registryPrepareFailure !== null) throw registryPrepareFailure;
+      return {
+        requestId: ids.registryPendingRequest,
+        kind: 'package_withdrawn' as const,
+        status: 'pending' as const,
+      };
+    },
+
+    async prepareCurrentReleaseAvailability(
+      _transaction: WorkshopDatabaseTransaction,
+      _input: Readonly<{ packageRecordId: string; releaseId: string }>,
+    ) {
+      throw new Error('Release availability is outside moderation persistence');
+    },
+
+    async prepareCurrentPublisherProfile(
+      _transaction: WorkshopDatabaseTransaction,
+      _publisherId: string,
+    ) {
+      throw new Error('Publisher projection is outside moderation persistence');
+    },
+  });
 }
 
 function deleteCommand(
@@ -519,6 +587,9 @@ beforeEach(async () => {
     new Date('2026-07-19T03:00:00.000Z'),
     new Date('2026-07-19T04:00:00.000Z'),
   ];
+  registryReservationCalls = [];
+  registryPrepareCalls = [];
+  registryPrepareFailure = null;
 
   await database.exec('set session_replication_role = replica');
   try {
@@ -889,7 +960,7 @@ describe('Drizzle Workshop moderation persistence', () => {
     });
   });
 
-  it('replays the exact V2 outcome after response loss and a later ABA cycle', async () => {
+  it('purely replays the exact V2 outcome after response loss and a later ABA cycle', async () => {
     const service = moderation();
     const command = deleteCommandV2();
     const deleted = await inTransaction((transaction) => service.softDeletePackage(
@@ -908,11 +979,14 @@ describe('Drizzle Workshop moderation persistence', () => {
       },
     });
 
+    registryPrepareFailure = new Error('Terminal Registry failure must not affect replay');
     await expect(inTransaction((transaction) => service.softDeletePackage(
       moderator,
       transaction,
       command,
     ))).resolves.toEqual(deleted);
+    expect(registryPrepareCalls).toEqual([ids.publishedPackage]);
+    registryPrepareFailure = null;
 
     const restored = await inTransaction((transaction) => service.restorePackage(
       moderator,
@@ -938,6 +1012,14 @@ describe('Drizzle Workshop moderation persistence', () => {
       transaction,
       command,
     ))).resolves.toEqual(deleted);
+    expect(registryReservationCalls).toEqual([
+      ids.publishedPackage,
+      ids.publishedPackage,
+    ]);
+    expect(registryPrepareCalls).toEqual([
+      ids.publishedPackage,
+      ids.publishedPackage,
+    ]);
     expect(await readPackageAvailability()).toMatchObject({
       deleted_at: null,
       deleted_by_profile_id: null,
@@ -1335,6 +1417,26 @@ describe('Drizzle Workshop moderation persistence', () => {
     expect(await readPackageAvailability()).toMatchObject({
       deleted_at: null,
       availability_revision: 0,
+    });
+    expect(await readAudits()).toHaveLength(0);
+  });
+
+  it('rolls back the package transition and audit when Registry enqueue fails', async () => {
+    registryPrepareFailure = new Error('Registry enqueue failed');
+
+    await expect(inTransaction((transaction) => moderation().softDeletePackage(
+      moderator,
+      transaction,
+      deleteCommandV2(),
+    ))).rejects.toThrow('Registry enqueue failed');
+
+    expect(registryReservationCalls).toEqual([ids.publishedPackage]);
+    expect(registryPrepareCalls).toEqual([ids.publishedPackage]);
+    expect(await readPackageAvailability()).toMatchObject({
+      deleted_at: null,
+      deleted_by_profile_id: null,
+      availability_revision: 0,
+      availability_updated_at: new Date('2026-07-19T00:00:00.000Z'),
     });
     expect(await readAudits()).toHaveLength(0);
   });

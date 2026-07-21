@@ -200,13 +200,14 @@ export async function identifyRegistryCanonicalJson<Output>(
 
 export type RegistryCanonicalWireBytesVerificationOptions<Output> = Readonly<{
   lineage: RegistryWireLineage;
+  currentSchemaVersion: number;
+  schema: z.ZodType<Output>;
   bytes: Uint8Array;
   maxCanonicalByteLength: number;
   expectedIdentity?: Readonly<{
     byteLength: number;
     sha256: string;
   }>;
-  decode: (input: unknown) => Output;
 }>;
 
 export type VerifiedRegistryCanonicalWireBytes<Output> = Readonly<{
@@ -330,10 +331,11 @@ export async function verifyRegistryCanonicalWireBytes<Output>(
 ): Promise<VerifiedRegistryCanonicalWireBytes<Output>> {
   const {
     lineage,
+    currentSchemaVersion,
+    schema,
     bytes,
     maxCanonicalByteLength,
     expectedIdentity,
-    decode,
   } = options;
   if (!(bytes instanceof Uint8Array)) {
     throw new TypeError('Registry wire bytes must be a Uint8Array');
@@ -386,10 +388,11 @@ export async function verifyRegistryCanonicalWireBytes<Output>(
       { cause: error },
     );
   }
+  const jsonInput = z.json().parse(input);
 
   let canonicalJson: string;
   try {
-    canonicalJson = requireCanonicalJson(input);
+    canonicalJson = requireCanonicalJson(jsonInput);
   } catch (error) {
     throw new RegistryCanonicalWireBytesVerificationError(
       lineage,
@@ -410,7 +413,12 @@ export async function verifyRegistryCanonicalWireBytes<Output>(
       'non-canonical-json',
     );
   }
-  const wire = deepFreezeRegistryWire(decode(input));
+  const wire = deepFreezeRegistryWire(decodeCurrentRegistryWire(
+    lineage,
+    currentSchemaVersion,
+    schema,
+    jsonInput,
+  ));
   return Object.freeze({
     wire,
     identity: createRegistryCanonicalIdentityView(

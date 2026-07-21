@@ -32,12 +32,16 @@ import {
   type RegistryIndexBudgetUsageV1,
   type RegistryIndexWireV1,
   type RegistryPackageRestoredMutationV1,
+  type RegistryPackageRestoredMutationV2,
+  type RegistryPackageWithdrawnMutationV2,
   type RegistryPackageV1,
   type RegistryPublisherProfileChangedMutationV1,
+  type RegistryPublisherProfileChangedMutationV2,
   type RegistryReleasePublishedMutationV1,
+  type RegistryReleasePublishedMutationV2,
   type RegistryReleaseRestoredMutationV1,
   type RegistryReleaseYankedMutationV1,
-  type RegistrySnapshotPublicationSourceDataV1,
+  type RegistrySnapshotPublicationSourceReadData,
   type VerifiedRegistryCanonicalWireBytes,
 } from '@/modules/registry/domain';
 import { compareBinaryText } from '@/modules/resolution/domain';
@@ -82,7 +86,7 @@ export type RegistryIndexCompositionInputV1 = Readonly<{
 }>;
 
 type MaterializedRegistryIndexMutationKind = Exclude<
-  RegistrySnapshotPublicationSourceDataV1['kind'],
+  RegistrySnapshotPublicationSourceReadData['kind'],
   'snapshot_renewal'
 >;
 
@@ -234,6 +238,24 @@ function assertPackageRecordNotOwnedByAnotherPackage(
   }
 }
 
+function convergePublisherProjection(
+  index: RegistryIndexWireV1,
+  mutation: RegistryReleasePublishedMutationV2,
+): RegistryIndexWireV1 {
+  const incoming = mutation.package.publisher;
+  if (incoming === null) return index;
+  return {
+    ...index,
+    packages: index.packages.map((pkg): RegistryPackageV1 => (
+      pkg.availability === 'available'
+      && pkg.type === 'mod'
+      && pkg.publisher.publisherId === incoming.publisherId
+        ? { ...pkg, publisher: incoming }
+        : pkg
+    )),
+  };
+}
+
 function assertPublisherProjectionIsCurrent(
   index: RegistryIndexWireV1,
   mutation: RegistryReleasePublishedMutationV1,
@@ -288,15 +310,15 @@ function createPackageProjection(
   };
 }
 
-function overlayReleasePublished(
+function overlayLegacyReleasePublished(
   previous: RegistryIndexWireV1,
   mutation: RegistryReleasePublishedMutationV1,
 ): RegistryIndexWireV1 {
+  assertPublisherProjectionIsCurrent(previous, mutation);
   const packages: RegistryPackageV1[] = [...previous.packages];
   const packageIndex = packages.findIndex(
     (pkg) => pkg.packageId === mutation.package.packageId,
   );
-  assertPublisherProjectionIsCurrent(previous, mutation);
 
   if (packageIndex < 0) {
     assertPackageRecordNotOwnedByAnotherPackage(
@@ -325,6 +347,81 @@ function overlayReleasePublished(
   return { ...previous, packages };
 }
 
+function targetHistoryWithoutNewRelease(
+  mutation: RegistryReleasePublishedMutationV2,
+): Extract<RegistryPackageV1, { availability: 'withdrawn' }> | null {
+  const releases = mutation.targetPackage.releases.filter(
+    ({ version }) => version !== mutation.release.version,
+  );
+  if (releases.length === 0) return null;
+  return projectRegistryWithdrawnPackageV1({
+    ...mutation.targetPackage,
+    releases,
+  });
+}
+
+function overlayCurrentReleasePublished(
+  previous: RegistryIndexWireV1,
+  mutation: RegistryReleasePublishedMutationV2,
+): RegistryIndexWireV1 {
+  const converged = convergePublisherProjection(previous, mutation);
+  const packages = [...converged.packages];
+  const packageIndex = packages.findIndex(
+    (pkg) => pkg.packageId === mutation.package.packageId,
+  );
+  assertPackageRecordNotOwnedByAnotherPackage(
+    converged,
+    mutation.package.packageRecordId,
+    mutation.package.packageId,
+  );
+  assertPackageRecord(mutation.targetPackage, mutation.package.packageRecordId);
+
+  if (packageIndex < 0) {
+    if (
+      mutation.targetPackage.releases.length !== 1
+      || mutation.targetPackage.releases[0].version !== mutation.release.version
+    ) {
+      fail('restored-package-history-mismatch');
+    }
+    packages.push(mutation.targetPackage);
+  } else {
+    const existing = packages[packageIndex];
+    if (existing.availability === 'available'
+      && exactPackageProjection(existing, mutation.targetPackage)) {
+      return converged;
+    }
+    if (existing.releases.some(({ version }) => version === mutation.release.version)) {
+      fail('release-version-already-published');
+    }
+    const historicalTarget = targetHistoryWithoutNewRelease(mutation);
+    if (historicalTarget === null) fail('restored-package-history-mismatch');
+    const existingHistory = existing.availability === 'available'
+      ? projectRegistryWithdrawnPackageV1(existing)
+      : existing;
+    if (!exactPackageProjection(existingHistory, historicalTarget)) {
+      fail('restored-package-history-mismatch');
+    }
+    if (!semver.gt(mutation.release.version, existing.releases[0].version)) {
+      fail('release-version-not-newer');
+    }
+    packages[packageIndex] = mutation.targetPackage;
+  }
+
+  packages.sort((left, right) => compareBinaryText(left.packageId, right.packageId));
+  return { ...converged, packages };
+}
+
+function overlayReleasePublished(
+  previous: RegistryIndexWireV1,
+  mutation: Extract<RegistrySnapshotPublicationSourceReadData, {
+    kind: 'release_published';
+  }>,
+): RegistryIndexWireV1 {
+  return 'targetPackage' in mutation
+    ? overlayCurrentReleasePublished(previous, mutation)
+    : overlayLegacyReleasePublished(previous, mutation);
+}
+
 function overlayCardManifests(
   previous: RegistryIndexWireV1,
   cardManifests: readonly RegistryCardManifestV1[],
@@ -351,6 +448,25 @@ function overlayReleaseAvailability(
   previous: RegistryIndexWireV1,
   mutation: RegistryReleaseYankedMutationV1 | RegistryReleaseRestoredMutationV1,
 ): RegistryIndexWireV1 {
+  const existingPackage = previous.packages.find(
+    (pkg) => pkg.packageId === mutation.packageId,
+  );
+  if (existingPackage === undefined) fail('package-not-found');
+  if (existingPackage.availability === 'withdrawn') {
+    const tombstone = existingPackage.releases.find(
+      ({ version }) => version === mutation.version,
+    );
+    if (tombstone === undefined) fail('release-not-found');
+    if (mutation.kind === 'release_restored') {
+      const artifact = parseRegistryReleaseLocatorPathnameV1(
+        mutation.artifactPathname,
+      );
+      if (artifact?.version !== mutation.version) {
+        fail('restored-artifact-identity-mismatch');
+      }
+    }
+    return previous;
+  }
   const { packageIndex, pkg } = findAvailablePackage(previous, mutation.packageId);
   const releaseIndex = pkg.releases.findIndex(({ version }) => version === mutation.version);
   if (releaseIndex < 0) fail('release-not-found');
@@ -401,6 +517,86 @@ function overlayReleaseAvailability(
   return { ...previous, packages };
 }
 
+function overlayCurrentReleaseAvailability(
+  previous: RegistryIndexWireV1,
+  mutation: Extract<RegistrySnapshotPublicationSourceReadData, {
+    kind: 'release_yanked' | 'release_restored';
+  }> & Readonly<{ availabilityUpdatedAt: string }>,
+): RegistryIndexWireV1 {
+  const existingPackage = previous.packages.find(
+    (pkg) => pkg.packageId === mutation.packageId,
+  );
+  if (existingPackage === undefined) fail('package-not-found');
+  if (existingPackage.availability === 'withdrawn') {
+    const tombstone = existingPackage.releases.find(
+      ({ version }) => version === mutation.version,
+    );
+    if (tombstone === undefined) fail('release-not-found');
+    return previous;
+  }
+  const packageIndex = previous.packages.findIndex(
+    (pkg) => pkg.packageId === mutation.packageId,
+  );
+  const releaseIndex = existingPackage.releases.findIndex(
+    ({ version }) => version === mutation.version,
+  );
+  if (releaseIndex < 0) fail('release-not-found');
+  const release = existingPackage.releases[releaseIndex];
+
+  if (mutation.kind === 'release_yanked') {
+    if (release.availability === 'yanked') return previous;
+    const packages = [...previous.packages];
+    packages[packageIndex] = {
+      ...existingPackage,
+      releases: existingPackage.releases.map((candidate, index) => (
+        index === releaseIndex
+          ? {
+              ...release,
+              availability: 'yanked' as const,
+              artifact: {
+                sha256: release.artifact.sha256,
+                byteLength: release.artifact.byteLength,
+                mediaType: release.artifact.mediaType,
+              },
+            }
+          : candidate
+      )),
+    };
+    return { ...previous, packages };
+  }
+
+  const document = parseRegistryReleaseLocatorPathnameV1(
+    release.releaseDocument.pathname,
+  );
+  const artifact = parseRegistryReleaseLocatorPathnameV1(mutation.artifactPathname);
+  if (
+    artifact?.packageRecordId !== document?.packageRecordId
+    || artifact?.version !== release.version
+  ) {
+    fail('restored-artifact-identity-mismatch');
+  }
+  if (release.availability === 'available') {
+    if (release.artifact.pathname !== mutation.artifactPathname) {
+      fail('restored-artifact-identity-mismatch');
+    }
+    return previous;
+  }
+  const packages = [...previous.packages];
+  packages[packageIndex] = {
+    ...existingPackage,
+    releases: existingPackage.releases.map((candidate, index) => (
+      index === releaseIndex
+        ? {
+            ...release,
+            availability: 'available' as const,
+            artifact: { ...release.artifact, pathname: mutation.artifactPathname },
+          }
+        : candidate
+    )),
+  };
+  return { ...previous, packages };
+}
+
 function overlayPackageWithdrawn(
   previous: RegistryIndexWireV1,
   packageId: string,
@@ -419,6 +615,79 @@ function overlayPackageWithdrawn(
       conflicts: release.conflicts,
     })),
   };
+  return { ...previous, packages };
+}
+
+export function projectRegistryWithdrawnPackageV1(
+  pkg: RegistryAvailablePackageV1,
+): Extract<RegistryPackageV1, { availability: 'withdrawn' }> {
+  return {
+    packageId: pkg.packageId,
+    availability: 'withdrawn',
+    releases: pkg.releases.map((release) => ({
+      version: release.version,
+      artifact: { sha256: release.artifact.sha256 },
+      dependencies: release.dependencies,
+      conflicts: release.conflicts,
+    })),
+  };
+}
+
+function exactPackageProjection(
+  left: RegistryPackageV1,
+  right: RegistryPackageV1,
+): boolean {
+  return requireCanonicalJson(left) === requireCanonicalJson(right);
+}
+
+function overlayPackageTargetState(
+  previous: RegistryIndexWireV1,
+  mutation: RegistryPackageWithdrawnMutationV2 | RegistryPackageRestoredMutationV2,
+): RegistryIndexWireV1 {
+  const packageIndex = previous.packages.findIndex(
+    (pkg) => pkg.packageId === mutation.package.packageId,
+  );
+  if (packageIndex < 0) fail('package-not-found');
+  const existing = previous.packages[packageIndex];
+
+  if (exactPackageProjection(existing, mutation.package)) {
+    if (mutation.package.availability === 'available') {
+      assertPackageRecord(mutation.package, mutation.packageRecordId);
+    }
+    return previous;
+  }
+
+  if (mutation.package.availability === 'withdrawn') {
+    if (existing.availability !== 'available') {
+      fail('restored-package-history-mismatch');
+    }
+    assertPackageRecord(existing, mutation.packageRecordId);
+    if (!exactPackageProjection(
+      projectRegistryWithdrawnPackageV1(existing),
+      mutation.package,
+    )) {
+      fail('restored-package-history-mismatch');
+    }
+  } else {
+    assertPackageRecordNotOwnedByAnotherPackage(
+      previous,
+      mutation.packageRecordId,
+      mutation.package.packageId,
+    );
+    assertPackageRecord(mutation.package, mutation.packageRecordId);
+    const existingHistory = existing.availability === 'available'
+      ? projectRegistryWithdrawnPackageV1(existing)
+      : existing;
+    if (!exactPackageProjection(
+      existingHistory,
+      projectRegistryWithdrawnPackageV1(mutation.package),
+    )) {
+      fail('restored-package-history-mismatch');
+    }
+  }
+
+  const packages = [...previous.packages];
+  packages[packageIndex] = mutation.package;
   return { ...previous, packages };
 }
 
@@ -467,7 +736,8 @@ function overlayPackageRestored(
 
 function overlayPublisherProfile(
   previous: RegistryIndexWireV1,
-  mutation: RegistryPublisherProfileChangedMutationV1,
+  mutation: RegistryPublisherProfileChangedMutationV1
+    | RegistryPublisherProfileChangedMutationV2,
 ): RegistryIndexWireV1 {
   let matched = false;
   const packages = previous.packages.map((pkg): RegistryPackageV1 => {
@@ -479,13 +749,15 @@ function overlayPublisherProfile(
     matched = true;
     return { ...pkg, publisher: mutation.publisher };
   });
-  if (!matched) fail('publisher-profile-not-found');
+  if (!matched && !('publicProjectionRevision' in mutation)) {
+    fail('publisher-profile-not-found');
+  }
   return { ...previous, packages };
 }
 
 function assertReleaseExecutionIdentity(
   expectedInput: RegistryReleaseExecutionIdentityV1 | null,
-  source: RegistrySnapshotPublicationSourceDataV1,
+  source: RegistrySnapshotPublicationSourceReadData,
 ): void {
   if (source.kind !== 'release_published') {
     if (expectedInput !== null) fail('unexpected-release-execution-identity');
@@ -505,7 +777,9 @@ function assertReleaseExecutionIdentity(
 
 function overlayMutation(
   previous: RegistryIndexWireV1,
-  source: Exclude<RegistrySnapshotPublicationSourceDataV1, { kind: 'snapshot_renewal' }>,
+  source: Exclude<RegistrySnapshotPublicationSourceReadData, {
+    kind: 'snapshot_renewal';
+  }>,
 ): RegistryIndexWireV1 {
   switch (source.kind) {
     case 'release_published':
@@ -514,14 +788,23 @@ function overlayMutation(
       return overlayCardManifests(previous, source.cardManifests);
     case 'release_yanked':
     case 'release_restored':
+      if (!('sourceSchemaVersion' in source)) {
+        return overlayCurrentReleaseAvailability(previous, source);
+      }
       return overlayReleaseAvailability(previous, source);
     case 'package_withdrawn':
+      if (!('sourceSchemaVersion' in source)) {
+        return overlayPackageTargetState(previous, source);
+      }
       return overlayPackageWithdrawn(
         previous,
         source.packageId,
         source.packageRecordId,
       );
     case 'package_restored':
+      if (!('sourceSchemaVersion' in source)) {
+        return overlayPackageTargetState(previous, source);
+      }
       return overlayPackageRestored(previous, source);
     case 'publisher_profile_changed':
       return overlayPublisherProfile(previous, source);
@@ -594,9 +877,10 @@ async function materializeRegistryIndex(
     );
     const verifiedIndex = await verifyRegistryCanonicalWireBytes({
       lineage: 'registry-index',
+      currentSchemaVersion: RegistryIndexSchemaVersion,
+      schema: registryIndexWireSchemaV1,
       bytes: canonical,
       maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-      decode: decodeRegistryIndexWire,
     });
     return Object.freeze({ verifiedIndex, brotliBytes, budgetUsage });
   } catch (error) {
@@ -621,7 +905,9 @@ export async function composeRegistryBootstrapBaseV1(
 
 async function renewVerifiedIndex(
   base: RegistryIndexCompositionBaseV1,
-  source: Extract<RegistrySnapshotPublicationSourceDataV1, { kind: 'snapshot_renewal' }>,
+  source: Extract<RegistrySnapshotPublicationSourceReadData, {
+    kind: 'snapshot_renewal';
+  }>,
 ): Promise<RegistryIndexRenewalPublicationV1> {
   if (base.kind !== 'previous') fail('mutation-requires-previous-index');
   const { identity } = base.verifiedIndex;
@@ -634,10 +920,11 @@ async function renewVerifiedIndex(
   try {
     const verifiedIndex = await verifyRegistryCanonicalWireBytes({
       lineage: 'registry-index',
+      currentSchemaVersion: RegistryIndexSchemaVersion,
+      schema: registryIndexWireSchemaV1,
       bytes: identity.bytes,
       maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
       expectedIdentity: source.indexIdentity,
-      decode: decodeRegistryIndexWire,
     });
     inspectRegistryIndexBudgetsV1(verifiedIndex.wire, 0);
     return Object.freeze({ kind: 'snapshot_renewal', verifiedIndex });
@@ -650,7 +937,7 @@ async function renewVerifiedIndex(
 export async function composeRegistryIndexPublicationV1(
   input: RegistryIndexCompositionInputV1,
 ): Promise<RegistryIndexPublicationCompositionV1> {
-  let source: RegistrySnapshotPublicationSourceDataV1;
+  let source: RegistrySnapshotPublicationSourceReadData;
   try {
     source = registrySnapshotPublicationSourceCodec.decode(input.sourceEnvelope).data;
   } catch (error) {

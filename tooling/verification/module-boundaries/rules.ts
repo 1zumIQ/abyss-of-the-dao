@@ -39,10 +39,10 @@ type SourceArea = {
   id: string;
   sourceRoot: string;
   runtimeKind: ModuleRuntimeKind;
-  publicEntry?: {
+  publicEntries?: readonly {
     entryFile: string;
     importPath: string;
-  };
+  }[];
 };
 
 const serverSensitiveImports = new Set([
@@ -186,12 +186,14 @@ function findStrictArchitectureIssues(
   const allowedEdges = new Set(config.allowedEntryEdges.map((edge) => `${edge.from}\0${edge.to}`));
 
   for (const entry of config.publicEntries) {
-    if (!graph.nodes.has(path.resolve(graph.projectRoot, entry.entryFile))) {
-      issues.push({
-        rule: 'missing-public-entry',
-        from: entry.entryFile,
-        message: `Registered public entry ${entry.id} does not exist.`,
-      });
+    for (const publicEntry of publicEntriesOf(entry)) {
+      if (!graph.nodes.has(path.resolve(graph.projectRoot, publicEntry.entryFile))) {
+        issues.push({
+          rule: 'missing-public-entry',
+          from: publicEntry.entryFile,
+          message: `Registered public entry ${entry.id} does not exist.`,
+        });
+      }
     }
   }
 
@@ -377,7 +379,7 @@ function validatePublicTargetImport(
   targetArea: SourceArea,
   allowPrivate: boolean,
 ): BoundaryIssue[] {
-  if (!targetArea.publicEntry) {
+  if (!targetArea.publicEntries) {
     if (allowPrivate) return [];
     return [{
       rule: 'private-area-import',
@@ -386,15 +388,16 @@ function validatePublicTargetImport(
       message: `Cross-area import reaches private area ${targetArea.id}.`,
     }];
   }
-  if (
-    edge.specifier !== targetArea.publicEntry.importPath
-    || targetPath !== targetArea.publicEntry.entryFile
-  ) {
+  if (!targetArea.publicEntries.some((entry) => (
+    edge.specifier === entry.importPath && targetPath === entry.entryFile
+  ))) {
     return [{
       rule: 'deep-import',
       from: sourcePath,
       to: targetPath,
-      message: `Use the exact public entry ${targetArea.publicEntry.importPath}.`,
+      message: `Use an exact public entry: ${targetArea.publicEntries
+        .map(({ importPath }) => importPath)
+        .join(', ')}.`,
     }];
   }
   return [];
@@ -416,7 +419,7 @@ function validateAreaRuntime(
   }
   if (
     area.runtimeKind === 'client'
-    && area.publicEntry?.entryFile === file
+    && area.publicEntries?.some(({ entryFile }) => entryFile === file)
     && !node.directives.has('use client')
   ) {
     issues.push({ rule: 'runtime-boundary', from: file, message: 'Client public entry must declare use client.' });
@@ -446,10 +449,12 @@ function validateAreaRuntime(
 
 function validateConfig(graph: ImportGraph, config: ModuleBoundaryConfig): BoundaryIssue[] {
   const issues: BoundaryIssue[] = [];
+  const publicEntries = config.publicEntries.flatMap(publicEntriesOf);
   const values = [
     ...duplicates([...config.publicEntries, ...config.privateAreas].map((area) => area.id))
       .map((id) => `duplicate area id ${id}`),
-    ...duplicates(config.publicEntries.map((entry) => entry.importPath)).map((value) => `duplicate import path ${value}`),
+    ...duplicates(publicEntries.map((entry) => entry.importPath)).map((value) => `duplicate import path ${value}`),
+    ...duplicates(publicEntries.map((entry) => entry.entryFile)).map((value) => `duplicate entry file ${value}`),
     ...duplicates([...config.publicEntries, ...config.privateAreas].map((area) => area.sourceRoot))
       .map((value) => `duplicate source root ${value}`),
     ...duplicates(config.retiredSourceRoots.map(normalizeProjectPath))
@@ -480,10 +485,10 @@ function createSourceAreas(config: ModuleBoundaryConfig): SourceArea[] {
       id: entry.id,
       sourceRoot: normalizeProjectPath(entry.sourceRoot),
       runtimeKind: entry.runtimeKind,
-      publicEntry: {
-        entryFile: normalizeProjectPath(entry.entryFile),
-        importPath: entry.importPath,
-      },
+      publicEntries: publicEntriesOf(entry).map((publicEntry) => ({
+        entryFile: normalizeProjectPath(publicEntry.entryFile),
+        importPath: publicEntry.importPath,
+      })),
     })),
     ...config.privateAreas.map((area) => ({
       id: area.id,
@@ -491,6 +496,13 @@ function createSourceAreas(config: ModuleBoundaryConfig): SourceArea[] {
       runtimeKind: area.runtimeKind,
     })),
   ].sort((left, right) => right.sourceRoot.length - left.sourceRoot.length);
+}
+
+function publicEntriesOf(entry: ModuleBoundaryConfig['publicEntries'][number]) {
+  return [{
+    entryFile: entry.entryFile,
+    importPath: entry.importPath,
+  }, ...(entry.additionalEntries ?? [])];
 }
 
 function findArea(file: string, areas: readonly SourceArea[]): SourceArea | undefined {

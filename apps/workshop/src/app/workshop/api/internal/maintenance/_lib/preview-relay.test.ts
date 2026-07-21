@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 
 import {
   createWorkshopPreviewMaintenanceRelay,
@@ -66,7 +67,8 @@ describe('Workshop Preview maintenance relay transport', () => {
       environment: { VERCEL_ENV: 'preview' },
       fetchImplementation,
       createError,
-      decodePreviewExecution: () => 'preview',
+      responseSchema: z.literal('preview'),
+      projectPreviewExecution: (response) => response,
     });
 
     expect(relay).toEqual(expect.any(Function));

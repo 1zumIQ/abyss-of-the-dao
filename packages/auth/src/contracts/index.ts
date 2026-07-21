@@ -1,6 +1,20 @@
 import { isWellFormedUnicode } from '@daoyuan/schema/text';
 import { z } from 'zod';
 
+export {
+  AUTH_RETURN_TO_MAX_CHARS,
+  AUTH_RETURN_TO_MAX_HASH_CHARS,
+  AUTH_RETURN_TO_MAX_PATHNAME_CHARS,
+  AUTH_RETURN_TO_MAX_SEARCH_CHARS,
+  authReturnToPathSchema,
+  createDiscordAuthStartPath,
+  normalizeAuthReturnTo,
+  type AuthReturnToPath,
+  type DiscordAuthStartPathInput,
+  type DiscordAuthSurface,
+  type DiscordAuthWindowMode,
+} from './discord-navigation';
+
 export const discordSubjectSchema = z.string().regex(/^\d{1,32}$/u);
 export const discordUsernameSchema = z.string().min(1).max(80);
 export const discordDisplayNameSchema = z.string().min(1).max(100);

@@ -3,6 +3,9 @@ import { createHash } from 'node:crypto';
 import { EncryptJWT, jwtDecrypt } from 'jose';
 import type { DiscordOAuthRuntimeConfig } from '@/modules/auth/config';
 import {
+  AUTH_RETURN_TO_MAX_CHARS,
+} from '@daoyuan/auth/contracts';
+import {
   LEGACY_OAUTH_STATE_AUDIENCE,
   OAUTH_STATE_AUDIENCE,
   OAUTH_STATE_SCHEMA_VERSION,
@@ -108,6 +111,7 @@ describe('OAuth state and PKCE', () => {
     ['//evil.example', null],
     ['https://evil.example', null],
     ['/\\evil', null],
+    [`/${'a'.repeat(AUTH_RETURN_TO_MAX_CHARS)}`, null],
     ['', null],
   ])('normalizes returnTo %p', (input, expected) => {
     expect(normalizeAuthReturnTo(input, config.authOrigin)).toBe(expected);
