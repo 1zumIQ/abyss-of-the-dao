@@ -25,7 +25,11 @@ import {
   sha256CanonicalJson,
 } from '@/modules/validation/server';
 import { reviewDecisionDetailsCodec } from '@/modules/review/domain';
-import { trustedCatalogSnapshotDataSchemaV1 } from '@/modules/resolution/domain';
+import {
+  decodeTrustedCatalogSnapshotData,
+  trustedCatalogSnapshotCodec,
+  trustedCatalogSnapshotDataSchemaV1,
+} from '@/modules/resolution/domain';
 import * as workshopSchema from '@/platform/database/schema';
 import type { WorkshopDatabase } from '@/platform/database/server';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
@@ -659,7 +663,9 @@ describe('Workshop authoring private read models', () => {
       },
     });
     const encoded = encodeAuthoringDraftForStorage(draft);
-    const trustedCatalog = { schemaVersion: 1 as const, data: createTrustedCatalogFixture() };
+    const trustedCatalog = trustedCatalogSnapshotCodec.encode(
+      decodeTrustedCatalogSnapshotData(createTrustedCatalogFixture()),
+    );
     const snapshot = validationSnapshotDataSchemaV1.parse({
       packageRecordId: ids.package,
       packageId: `mod:${ownerPublisherId}.snow`,
