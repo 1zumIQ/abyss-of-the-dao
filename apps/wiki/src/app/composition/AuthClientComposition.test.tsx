@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
-  APPLAUSE_AUTH_REQUIRED_EVENT, ApplauseProvider, ApplauseStore, InertApplauseStore, useApplauseStore, type ApplauseQuotaSnapshot, type ApplauseStorePort, } from '@/modules/catalog/applause/client';
+  APPLAUSE_AUTH_REQUIRED_EVENT, ApplauseProvider, ApplauseStore, InertApplauseStore, claimApplauseLongPress, useApplauseStore, type ApplauseQuotaSnapshot, type ApplauseStorePort, } from '@/modules/catalog/applause/client';
 import {
   APPLAUSE_QUOTA_POLICY, getApplausePeriodEndMs, getBeijingPeriods, } from '@daoyuan/catalog/applause/domain';
 import { ApplauseButton } from '@/modules/catalog/applause/ui';
@@ -95,6 +95,38 @@ function quotaResponse(remaining: number): Response {
       RateLimit: `"${APPLAUSE_QUOTA_POLICY}";r=${remaining};t=${Math.max(1, Math.ceil((resetAtMs - dateMs) / 1000))}`,
     },
   });
+}
+
+function createPendingSessionApplauseStore(): {
+  resolveSession: (response: Response) => void;
+  store: ApplauseStore;
+} {
+  let settleSession: ((response: Response) => void) | undefined;
+  const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
+    if (String(input) === '/api/auth/session') {
+      return new Promise<Response>((resolve) => {
+        settleSession = resolve;
+      });
+    }
+    if (String(input) === '/api/v1/characters/applause/quota') {
+      return Promise.resolve(quotaResponse(200));
+    }
+    return new Promise<Response>(() => undefined);
+  });
+
+  return {
+    resolveSession(response) {
+      if (!settleSession) throw new Error('Session request has not started');
+      settleSession(response);
+    },
+    store: new ApplauseStore({
+      fetch: fetchMock as unknown as typeof fetch,
+      wallNow: Date.now,
+      monoNow: Date.now,
+      setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
+      clearTimeout: (timer) => clearTimeout(timer),
+    }),
+  };
 }
 
 class QuotaProbeStore extends InertApplauseStore {
@@ -1292,28 +1324,95 @@ describe('AuthProvider', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('preserves a released touch short press across competing interactions while restoring a session', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
+    const { resolveSession, store } = createPendingSessionApplauseStore();
+
+    try {
+      render(
+        <ApplauseProvider store={store} enableLifecycle={false}>
+          <AuthClientComposition>
+            <ApplauseButton character={{ id: 2, name: '林若悠' }} />
+          </AuthClientComposition>
+        </ApplauseProvider>,
+      );
+      const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
+
+      fireEvent.pointerDown(button, {
+        button: 0,
+        isPrimary: true,
+        pointerId: 1,
+        pointerType: 'touch',
+      });
+      fireEvent.pointerUp(button, { pointerId: 1, pointerType: 'touch' });
+      // Non-hover pointers must leave their target after pointerup. The
+      // released short press remains committed while session discovery runs.
+      fireEvent.pointerLeave(button, { pointerId: 1, pointerType: 'touch' });
+      fireEvent.click(button);
+
+      fireEvent.pointerDown(document.body, {
+        button: 0,
+        isPrimary: true,
+        pointerId: 2,
+        pointerType: 'touch',
+      });
+      act(() => claimApplauseLongPress('another-applause-control'));
+
+      expect(button).toHaveAttribute('data-hold-state', 'arming');
+      expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(0);
+
+      await act(async () => {
+        resolveSession(Response.json(AUTHENTICATED_SESSION));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+
+      expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(1);
+      expect(document.querySelector('[data-applause-count-popover-open="true"]'))
+        .toHaveAttribute('data-current-value', '+1');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('still lets a competing control cancel an unreleased press during session restoration', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
+    const { resolveSession, store } = createPendingSessionApplauseStore();
+
+    try {
+      render(
+        <ApplauseProvider store={store} enableLifecycle={false}>
+          <AuthClientComposition>
+            <ApplauseButton character={{ id: 2, name: '林若悠' }} />
+          </AuthClientComposition>
+        </ApplauseProvider>,
+      );
+      const button = screen.getByRole('button', { name: '为 林若悠 点赞' });
+
+      fireEvent.pointerDown(button, {
+        button: 0,
+        isPrimary: true,
+        pointerId: 3,
+        pointerType: 'touch',
+      });
+      act(() => claimApplauseLongPress('another-applause-control'));
+
+      expect(button).toHaveAttribute('data-hold-state', 'idle');
+      await act(async () => {
+        resolveSession(Response.json(AUTHENTICATED_SESSION));
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('preserves the first long press while lazily restoring an existing session', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-07-10T12:00:00.000Z'));
-    let resolveSession: ((response: Response) => void) | undefined;
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation((input) => {
-      if (String(input) === '/api/auth/session') {
-        return new Promise<Response>((resolve) => {
-          resolveSession = resolve;
-        });
-      }
-      if (String(input) === '/api/v1/characters/applause/quota') {
-        return Promise.resolve(quotaResponse(200));
-      }
-      return new Promise<Response>(() => undefined);
-    });
-    const store = new ApplauseStore({
-      fetch: fetchMock as unknown as typeof fetch,
-      wallNow: Date.now,
-      monoNow: Date.now,
-      setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
-      clearTimeout: (timer) => clearTimeout(timer),
-    });
+    const { resolveSession, store } = createPendingSessionApplauseStore();
 
     try {
       render(
@@ -1337,7 +1436,7 @@ describe('AuthProvider', () => {
       expect(store.getCharacterSnapshot(2).optimisticDelta).toBe(0);
 
       await act(async () => {
-        resolveSession?.(Response.json(AUTHENTICATED_SESSION));
+        resolveSession(Response.json(AUTHENTICATED_SESSION));
         await vi.advanceTimersByTimeAsync(0);
       });
 
