@@ -1,6 +1,8 @@
 import 'server-only';
 
 export * from './index-composer';
+export * from './maintenance';
+export * from './metadata-queue';
 export * from './object-publisher';
 export * from './drizzle-persistence';
 export * from './persistence';

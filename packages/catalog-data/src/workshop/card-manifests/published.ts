@@ -27,6 +27,9 @@ const publishedCardManifestPresentationLoader =
 export const publishedCardCoreVersions = publishedCardManifestLoader.coreVersions;
 export const isPublishedCardCoreVersion = publishedCardManifestLoader.has;
 export const loadPublishedCardManifest = publishedCardManifestLoader.load;
+export const loadPublishedCardManifestReviewedSnapshot = (
+  publishedCardManifestLoader.loadReviewedSnapshot
+);
 export const loadPublishedCardManifestSnapshot = publishedCardManifestLoader.loadSnapshot;
 let publishedCardManifestExactNameIndex: Promise<
   ReturnType<typeof createCardManifestExactNameIndex>

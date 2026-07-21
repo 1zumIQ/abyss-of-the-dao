@@ -97,6 +97,11 @@ describe('published CardManifest loader', () => {
       },
     );
 
+    await expect(loaderWithoutInventory.loadReviewedSnapshot('5.2.0'))
+      .resolves.toMatchObject({
+        envelope: externalManifest,
+        manifest: externalManifest.data,
+      });
     await expect(loaderWithoutInventory.load('5.2.0')).rejects.toBeInstanceOf(
       InvalidPublishedCardManifestError,
     );

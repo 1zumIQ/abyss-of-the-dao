@@ -5,6 +5,7 @@ import {
   CardManifestNameConflictError,
   createCardManifestExactNameIndex,
   validateCardManifestCatalogIntegrity,
+  validateCardManifestCatalogTargetIntegrity,
 } from './catalog-integrity';
 import { V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE } from './testing/v52-partial-manifest.fixture';
 
@@ -71,6 +72,25 @@ describe('CardManifest frozen-catalog integrity', () => {
       manifest,
       [bridgeNode],
     )).not.toThrow();
+  });
+
+  it('validates cross-catalog targets without inventing a selected package graph', () => {
+    const manifest = manifestWithComponentRelations('daoyuan.聚宝乾坤', {
+      dependencies: { 'dlc:daoyuan.bridge': '^1.0.0' },
+    });
+    const cyclicBridge = {
+      ...bridgeNode,
+      dependencies: { 'daoyuan.聚宝乾坤': '>=5.2.0 <6.0.0' },
+    };
+
+    expect(validateCardManifestCatalogTargetIntegrity(
+      manifest,
+      [cyclicBridge],
+    ).manifest).toEqual(manifest);
+    expect(() => validateCardManifestCatalogIntegrity(
+      manifest,
+      [cyclicBridge],
+    )).toThrow('Resolver dependency cycle');
   });
 
   it('requires every dependency and conflict target to exist', () => {

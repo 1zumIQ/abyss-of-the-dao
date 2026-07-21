@@ -209,6 +209,11 @@ export type PrepareRegistryPublicationRequestInput = Readonly<{
   idempotencyKey: string;
   sourceChangedAt: string;
   sourceEnvelope: unknown;
+  /**
+   * Optional owner-side CAS for maintenance producers. `null` means that no
+   * durable head may exist; a hash requires that exact finalized descriptor.
+   */
+  expectedHeadDescriptorHash?: string | null;
   /** Required only for release availability mutations. */
   packageRecordId?: string | null;
   /**

@@ -108,6 +108,7 @@ const prepareInputSchema = z.strictObject({
   idempotencyKey: idempotencyKeySchema,
   sourceChangedAt: isoTimestampSchema,
   sourceEnvelope: z.unknown(),
+  expectedHeadDescriptorHash: sha256Schema.nullish(),
   packageRecordId: uuidV7Schema.nullish(),
   relatedPackageRecords: z.record(
     z.string().trim().min(1).max(255),
@@ -1256,6 +1257,63 @@ async function prepareRequest(
       'state_conflict',
       'Registry request package facts do not match its frozen source',
     );
+  }
+
+  if (input.expectedHeadDescriptorHash !== undefined) {
+    const [queuedBeforeMaintenance] = await transaction.select({
+      requestId: workshopRegistryPublicationRequests.requestId,
+    }).from(workshopRegistryPublicationRequests).where(and(
+      eq(workshopRegistryPublicationRequests.environment, input.environment),
+      eq(workshopRegistryPublicationRequests.trustDomain, input.trustDomain),
+      inArray(workshopRegistryPublicationRequests.status, ['pending', 'running']),
+    )).orderBy(
+      asc(workshopRegistryPublicationRequests.queueOrdinal),
+      asc(workshopRegistryPublicationRequests.requestId),
+    ).limit(1).for('update');
+    if (queuedBeforeMaintenance !== undefined) {
+      throw persistenceError(
+        'state_conflict',
+        'Registry maintenance requires an empty serialized publication queue',
+      );
+    }
+    const [maintenanceHead] = await transaction.select()
+      .from(workshopRegistryHeads)
+      .where(eq(workshopRegistryHeads.environment, input.environment))
+      .limit(1)
+      .for('update');
+    if (
+      input.expectedHeadDescriptorHash === null
+        ? maintenanceHead !== undefined
+        : maintenanceHead?.descriptorHash !== input.expectedHeadDescriptorHash
+    ) {
+      throw persistenceError(
+        'state_conflict',
+        'Registry maintenance base changed before its request was prepared',
+      );
+    }
+    if (
+      normalized.source.kind === 'snapshot_renewal'
+      && maintenanceHead !== undefined
+    ) {
+      const [maintenanceSnapshot] = await transaction.select({
+        indexSha256: workshopRegistrySnapshots.indexSha256,
+        indexByteLength: workshopRegistrySnapshots.indexByteLength,
+        status: workshopRegistrySnapshots.status,
+      }).from(workshopRegistrySnapshots).where(
+        eq(workshopRegistrySnapshots.snapshotId, maintenanceHead.snapshotId),
+      ).limit(1).for('share');
+      if (
+        maintenanceSnapshot?.status !== 'current'
+        || maintenanceSnapshot.indexSha256 !== normalized.source.indexIdentity.sha256
+        || maintenanceSnapshot.indexByteLength
+          !== normalized.source.indexIdentity.byteLength
+      ) {
+        throw persistenceError(
+          'state_conflict',
+          'Registry renewal source does not match the current durable head',
+        );
+      }
+    }
   }
 
   if (

@@ -297,6 +297,10 @@ describe('monorepo package scripts', () => {
         path: '/workshop/api/internal/maintenance/publication-cleanup',
         schedule: '*/15 * * * *',
       },
+      {
+        path: '/workshop/api/internal/maintenance/registry',
+        schedule: '*/15 * * * *',
+      },
     ]);
   });
 
