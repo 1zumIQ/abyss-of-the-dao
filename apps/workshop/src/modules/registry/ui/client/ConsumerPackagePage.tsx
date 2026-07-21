@@ -31,7 +31,12 @@ export function ConsumerPackagePage({
   });
   const page = pinned.projection;
   if (page === null) {
-    return <ConsumerMissingContent checking={pinned.status === 'loading'} />;
+    return (
+      <ConsumerMissingContent
+        checking={pinned.status === 'loading'}
+        unavailable={pinned.unavailable}
+      />
+    );
   }
   const release = page.detail.latestRelease;
   const actions = release === null ? (

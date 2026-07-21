@@ -38,7 +38,12 @@ export function ConsumerDirectoryPage({
   });
   const result = pinned.projection;
   if (result === null) {
-    return <ConsumerMissingContent checking={pinned.status === 'loading'} />;
+    return (
+      <ConsumerMissingContent
+        checking={pinned.status === 'loading'}
+        unavailable={pinned.unavailable}
+      />
+    );
   }
   const hasActiveFilters = query.query !== null || query.type !== 'all';
 

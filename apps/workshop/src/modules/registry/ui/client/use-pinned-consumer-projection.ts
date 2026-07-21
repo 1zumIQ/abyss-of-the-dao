@@ -18,6 +18,11 @@ import {
   type ConsumerPublisherPageV1,
 } from '@/modules/registry/domain';
 
+import {
+  readPinnedConsumerRoute,
+  usePinnedConsumerRegistrySession,
+} from './pinned-consumer-registry-session';
+
 export type PinnedConsumerProjectionStatus =
   | 'loading'
   | 'ready'
@@ -29,9 +34,12 @@ export type PinnedConsumerProjection<Value> = Readonly<{
   source: 'server' | 'worker' | 'none';
   status: PinnedConsumerProjectionStatus;
   interactive: boolean;
+  unavailable: boolean;
 }>;
 
 type SettledProjection<Value> = Readonly<{
+  cacheRevision: number | null;
+  owner: 'server' | 'worker' | 'closed';
   routeKey: string;
   projection: Value | null;
   status: 'ready' | 'failed' | 'not-found';
@@ -56,6 +64,10 @@ function usePinnedConsumerProjection<Value>({
   const serverProjection = useMemo(() => (
     initialProjection === null ? null : decodeInitial(initialProjection)
   ), [decodeInitial, initialProjection]);
+  const {
+    session: pinnedSession,
+    snapshot: pinnedSnapshot,
+  } = usePinnedConsumerRegistrySession(consumerRegistry);
   const [settled, setSettled] = useState<SettledProjection<Value> | null>(null);
   const current = settled?.routeKey === routeKey ? settled : null;
 
@@ -64,14 +76,37 @@ function usePinnedConsumerProjection<Value>({
     void consumerRegistry.query(query).then((result) => {
       if (!currentRequest) return;
       const projection = decodeResult(result);
+      const cached = pinnedSession.rememberSuccess(
+        routeKey,
+        query.kind,
+        result,
+      );
       setSettled(Object.freeze({
+        cacheRevision: cached.revision,
+        owner: 'worker',
         routeKey,
         projection,
         status: projection === null ? 'not-found' : 'ready',
       }));
     }).catch(() => {
       if (!currentRequest) return;
+      const cached = pinnedSession.rememberFailure(routeKey, query.kind);
+      if (cached !== null) {
+        const projection = cached.result === null
+          ? null
+          : decodeResult(cached.result);
+        setSettled(Object.freeze({
+          cacheRevision: cached.revision,
+          owner: cached.status === 'closed' ? 'closed' : 'worker',
+          routeKey,
+          projection,
+          status: cached.status === 'not-found' ? 'not-found' : 'failed',
+        }));
+        return;
+      }
       setSettled(Object.freeze({
+        cacheRevision: null,
+        owner: 'server',
         routeKey,
         projection: serverProjection,
         status: 'failed',
@@ -80,16 +115,79 @@ function usePinnedConsumerProjection<Value>({
     return () => {
       currentRequest = false;
     };
-  }, [consumerRegistry, decodeResult, query, routeKey, serverProjection]);
+  }, [
+    consumerRegistry,
+    decodeResult,
+    pinnedSession,
+    query,
+    routeKey,
+    serverProjection,
+  ]);
 
-  if (current) {
+  const cached = readPinnedConsumerRoute(
+    pinnedSnapshot,
+    routeKey,
+    query.kind,
+  );
+  if (
+    current?.owner === 'worker'
+    && cached?.revision === current.cacheRevision
+  ) {
+    const ready = cached.status === 'ready';
     return Object.freeze({
       projection: current.projection,
-      source: current.status === 'failed'
-        ? serverProjection === null ? 'none' : 'server'
-        : current.projection === null ? 'none' : 'worker',
+      source: current.projection === null ? 'none' : 'worker',
+      status: cached.status === 'not-found'
+        ? 'not-found'
+        : ready ? 'ready' : 'failed',
+      interactive: ready && !state.readOnly,
+      unavailable: false,
+    });
+  }
+
+  if (cached !== null) {
+    const projection = cached.result === null
+      ? null
+      : decodeResult(cached.result);
+    if (cached.status === 'closed') {
+      return Object.freeze({
+        projection: null,
+        source: 'none',
+        status: 'failed',
+        interactive: false,
+        unavailable: true,
+      });
+    }
+    const cacheOnly = cached.status === 'ready';
+    return Object.freeze({
+      projection,
+      source: projection === null ? 'none' : 'worker',
+      status: cached.status === 'not-found'
+        ? 'not-found'
+        : cacheOnly ? 'loading' : 'failed',
+      interactive: false,
+      unavailable: false,
+    });
+  }
+
+  if (pinnedSnapshot.takeoverEstablished) {
+    const supersededServerFailure = current?.owner === 'server';
+    return Object.freeze({
+      projection: null,
+      source: 'none',
+      status: supersededServerFailure ? 'failed' : 'loading',
+      interactive: false,
+      unavailable: supersededServerFailure,
+    });
+  }
+
+  if (current?.owner === 'server') {
+    return Object.freeze({
+      projection: current.projection,
+      source: current.projection === null ? 'none' : 'server',
       status: current.status,
-      interactive: current.status === 'ready' && !state.readOnly,
+      interactive: false,
+      unavailable: false,
     });
   }
 
@@ -98,6 +196,7 @@ function usePinnedConsumerProjection<Value>({
     source: serverProjection === null ? 'none' : 'server',
     status: 'loading',
     interactive: false,
+    unavailable: false,
   });
 }
 

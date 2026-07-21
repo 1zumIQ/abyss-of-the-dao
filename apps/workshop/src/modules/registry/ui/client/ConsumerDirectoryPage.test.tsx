@@ -219,6 +219,51 @@ describe('consumer directory Registry takeover', () => {
     );
   });
 
+  it('fails closed instead of exposing a new SSR generation after takeover', async () => {
+    mockedPreview.query.mockResolvedValueOnce({
+      kind: 'directory',
+      projection: consumerDirectoryPageCodec.encode(
+        directoryPage('dlc:daoyuan.worker', 'Worker Pinned', '2.0.0'),
+      ),
+    });
+    const view = render(
+      <ConsumerDirectoryPage
+        initialProjection={consumerDirectoryPageCodec.encode(
+          directoryPage('dlc:daoyuan.server', 'Server Initial', '1.0.0'),
+        )}
+        query={query}
+      />,
+    );
+    await waitFor(() => {
+      expect(screen.getByText('Worker Pinned')).toBeInTheDocument();
+    });
+
+    let rejectNextRoute!: (reason: unknown) => void;
+    mockedPreview.query.mockReturnValueOnce(new Promise((_, reject) => {
+      rejectNextRoute = reject;
+    }));
+    view.rerender(
+      <ConsumerDirectoryPage
+        initialProjection={consumerDirectoryPageCodec.encode(
+          directoryPage('dlc:daoyuan.server_next', 'Server Next', '3.0.0'),
+        )}
+        query={{ ...query, query: 'next' }}
+      />,
+    );
+
+    expect(screen.getByText('正在检查当前标签页固定的本地目录快照。'))
+      .toBeInTheDocument();
+    expect(screen.queryByText('Worker Pinned')).not.toBeInTheDocument();
+    expect(screen.queryByText('Server Next')).not.toBeInTheDocument();
+
+    await act(async () => rejectNextRoute(new Error('snapshot unavailable')));
+    expect(screen.getByText('本地目录暂不可用')).toBeInTheDocument();
+    expect(screen.getByText(
+      '为避免显示不一致的内容版本，当前页面已停止使用服务器回退内容。请刷新后重试。',
+    )).toBeInTheDocument();
+    expect(screen.queryByText('Server Next')).not.toBeInTheDocument();
+  });
+
   it('retains the complete SSR projection read-only when Worker takeover fails', async () => {
     const serverPage = directoryPage('dlc:daoyuan.alpha', 'Alpha', '1.0.0');
     mockedPreview.query.mockRejectedValue(new Error('worker unavailable'));
