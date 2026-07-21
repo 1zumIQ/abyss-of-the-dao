@@ -1,6 +1,6 @@
 # Workshop Registry wire v1
 
-> 状态：V1 精确 wire 事实源
+> 状态：V1 精确 wire 事实源；发布与 build trust-root acceptance 已实施
 >
 > 决策日期：2026-07-20
 >
@@ -76,7 +76,7 @@ type RegistrySnapshotProtectedMessageV1 = {
 };
 ```
 
-`signature.value` 不签署自身；`algorithm` 与 `keyId` 被 protected message 覆盖。当前协议模块只提供 caller-selected raw key 的低层 Ed25519 primitive，以及显式注入观察时间的纯 freshness boundary；它不代表完整 snapshot acceptance。浏览器调用者仍必须从随 Workshop build 内置、按 trust domain 隔离的 allowlist 中用 `trustDomain + keyId` 选出 raw 32-byte Ed25519 公钥，再依次执行签名、`createdAt <= now < expiresAt`、generation pin 与内容链验证。build 内置信任根的实际装配属于 M22；descriptor 或 CDN 响应不能提供、替换或新增公钥。
+`signature.value` 不签署自身；`algorithm` 与 `keyId` 被 protected message 覆盖。协议 domain 模块只提供 caller-selected raw key 的低层 Ed25519 primitive，以及显式注入观察时间的纯 freshness boundary；它本身不代表完整 snapshot acceptance。浏览器 acceptance path 已从随 Workshop build 内联、按 trust domain 隔离的 allowlist 中用 `trustDomain + keyId` 选出 raw 32-byte Ed25519 公钥，再依次执行签名、`createdAt <= now < expiresAt`、generation pin 与内容链验证。调用方不能注入 trust root；descriptor 或 CDN 响应也不能提供、替换或新增公钥。
 
 ## 3. Registry Index v1
 
@@ -252,7 +252,7 @@ type ReleaseDocumentWireV1 = {
 
 读取顺序固定为：
 
-1. 读取 descriptor 原始 bytes；先执行 64 KiB cap、fatal UTF-8、唯一 object keys 与 exact RFC 8785 bytes 检查，再按其历史 strict wire schema 无损解析。从 build 内置信任根选择精确 `trustDomain + keyId` 公钥，以低层 primitive 验证历史 protected message，独立检查 freshness；最后才纯迁移并复验当前 descriptor。M18 只提供 primitive，build trust-root composition 仍待 M22。
+1. 读取 descriptor 原始 bytes；先执行 64 KiB cap、fatal UTF-8、唯一 object keys 与 exact RFC 8785 bytes 检查，再按其历史 strict wire schema 无损解析。从 build 内置信任根选择精确 `trustDomain + keyId` 公钥，以低层 primitive 验证历史 protected message，独立检查 freshness；最后才纯迁移并复验当前 descriptor。build trust-root composition 已固定在客户端 acceptance path，不能由运行时响应或调用方扩张。
 2. 读取 descriptor 指向的 Index 未压缩 bytes；先执行 16 MiB cap，并核对 byte length、唯一 object keys、RFC 8785 canonical bytes 与原始 bytes SHA-256；再按历史 strict Index schema 解析、纯迁移并复验当前 Index。
 3. 读取精确 closure 所需 ReleaseDocument 未压缩 bytes；先执行 12 MiB cap，并核对 Index 声明的 byte length、唯一 object keys、canonical bytes 与原始 bytes SHA-256；再按历史 strict ReleaseDocument schema 解析、纯迁移并复验当前文档；最后交叉核对 package/version/displayName/summary/artifact、relations、全部 counts 与 asset locator release identity。
 
