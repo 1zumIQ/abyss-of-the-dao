@@ -275,6 +275,7 @@ function createHarness(options: Readonly<{
   const prepareTransactions: Array<Readonly<{
     operation:
       | 'read_finalization'
+      | 'lock_current_eligibility'
       | 'lock_finalization'
       | 'lock_nonterminal_request'
       | 'prepare_request';
@@ -289,8 +290,11 @@ function createHarness(options: Readonly<{
   };
 
   const mutations: Array<Readonly<{ name: string; transactionId: number }>> = [];
+  const readyTransactions: number[] = [];
   const finalization = finalizationFixture();
   let lockedPublishedAt = PUBLISHED_AT;
+  let eligibilityCheckCount = 0;
+  let failEligibilityAt: number | null = null;
   const lockFinalization = vi.fn(async (transaction: Transaction) => {
     prepareTransactions.push({
       operation: 'lock_finalization',
@@ -323,6 +327,17 @@ function createHarness(options: Readonly<{
         transactionId: transaction.id,
       });
       return { ok: true as const, value: finalization };
+    },
+    lockCurrentEligibility: async (transaction: Transaction) => {
+      eligibilityCheckCount += 1;
+      prepareTransactions.push({
+        operation: 'lock_current_eligibility',
+        transactionId: transaction.id,
+      });
+      if (eligibilityCheckCount === failEligibilityAt) {
+        return { ok: false as const, code: 'state_conflict' as const };
+      }
+      return { ok: true as const, value: { state: 'eligible' as const } };
     },
     lockFinalization,
     materializeRelease: async (transaction: Transaction) => {
@@ -582,7 +597,8 @@ function createHarness(options: Readonly<{
       else indexObject = updated;
       return updated;
     },
-    recordSnapshotReady: async (_transaction, input) => {
+    recordSnapshotReady: async (transaction, input) => {
+      readyTransactions.push(transaction.id);
       if (snapshot === null) throw new Error('missing snapshot');
       const descriptor = registrySnapshotDescriptorWireSchemaV1.parse(input.descriptorEnvelope);
       snapshot = {
@@ -824,6 +840,7 @@ function createHarness(options: Readonly<{
     fence,
     retryFence,
     mutations,
+    readyTransactions,
     transactions,
     getRequest: () => request,
     getSnapshot: () => snapshot,
@@ -837,6 +854,8 @@ function createHarness(options: Readonly<{
     setPointerToSnapshot,
     setPointerMode: (mode: PointerMode) => { pointerMode = mode; },
     setPublishedAt: (publishedAt: string) => { lockedPublishedAt = publishedAt; },
+    failEligibilityAt: (check: number) => { failEligibilityAt = check; },
+    getEligibilityCheckCount: () => eligibilityCheckCount,
     setPublisherDisplayName: (displayName: string) => {
       publisherDisplayName = displayName;
     },
@@ -895,13 +914,42 @@ describe('Workshop Registry publication orchestration', () => {
 
     expect(replay).toEqual({ registryRequestId: IDS.request });
     expect(harness.getRequest()?.requestId).toBe(IDS.request);
-    expect(harness.lockFinalization).toHaveBeenCalledTimes(1);
+    expect(harness.lockFinalization).toHaveBeenCalledTimes(2);
     expect(harness.prepareTransactions).toEqual([
+      { operation: 'read_finalization', transactionId: 1 },
+      { operation: 'lock_current_eligibility', transactionId: 1 },
+      { operation: 'lock_finalization', transactionId: 1 },
+      { operation: 'lock_nonterminal_request', transactionId: 1 },
+      { operation: 'prepare_request', transactionId: 1 },
       { operation: 'read_finalization', transactionId: 2 },
+      { operation: 'lock_current_eligibility', transactionId: 2 },
       { operation: 'lock_finalization', transactionId: 2 },
-      { operation: 'lock_nonterminal_request', transactionId: 2 },
-      { operation: 'prepare_request', transactionId: 2 },
     ]);
+  });
+
+  it('linearizes the final eligibility check with sealing the snapshot ready', async () => {
+    const blocked = createHarness();
+    const prepared = await blocked.service.prepareRegistryPublication({
+      fence: blocked.fence,
+    });
+    blocked.failEligibilityAt(3);
+
+    await expect(blocked.service.publishRegistrySnapshot({
+      fence: blocked.fence,
+      registryRequestId: prepared.registryRequestId,
+    })).rejects.toMatchObject({
+      code: 'REGISTRY_PUBLICATION_STATE_INVALID',
+    });
+    expect(blocked.getEligibilityCheckCount()).toBe(3);
+    expect(blocked.getSnapshot()?.status).toBe('building');
+    expect(blocked.readyTransactions).toEqual([]);
+
+    const allowed = createHarness();
+    await prepareAndPublish(allowed);
+    const finalEligibility = allowed.prepareTransactions.filter(({ operation }) => (
+      operation === 'lock_current_eligibility'
+    )).at(-1);
+    expect(finalEligibility?.transactionId).toBe(allowed.readyTransactions.at(-1));
   });
 
   it('reuses an expired manual-retry predecessor and reconciles its ready snapshot', async () => {
