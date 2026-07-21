@@ -1,0 +1,498 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  releaseDocumentWireSchemaV1,
+  type ReleaseDocumentWireV1,
+} from '@/modules/registry/domain';
+
+import type { InstalledPackageReleaseRecognitionV1 } from './installed-package-recognition';
+import type { LocalSnapshotV1 } from './local-snapshot';
+import {
+  LOCAL_PREVIEW_PACKAGE_CONTENT_DETAIL_LIMITS_V1,
+  LocalPreviewPackageContentInvariantError,
+  createLocalPreviewPackageContentStateV1,
+  localPreviewPackageContentEntryDetailSchemaV1,
+  localPreviewPackageContentInventorySchemaV1,
+  projectLocalPreviewPackageContentEntryDetailV1,
+  projectLocalPreviewPackageContentInventoryV1,
+  resetLocalPreviewPackageEntrySwitchDefaultV1,
+  restoreAllLocalPreviewPackageContentV1,
+  restoreLocalPreviewPackageEntryOriginalV1,
+  synchronizeLocalPreviewPackageContentSwitchesV1,
+} from './package-release-content';
+import type { HydratedReleaseDocumentV1 } from './release-document-closure';
+
+const PACKAGE_ID = 'dlc:daoyuan.content_fixture';
+const VERSION = '1.2.3';
+const HASH = 'a'.repeat(64);
+const WORLDBOOK_ENTRY_ID = 'entry_018f0000-0000-7000-8000-000000000001';
+const CHARACTER_ENTRY_ID = 'entry_018f0000-0000-7000-8000-000000000002';
+const REGEX_ENTRY_ID = 'entry_018f0000-0000-7000-8000-000000000003';
+const REGEX_SOURCE_ID = '00000000-0000-4000-8000-000000000003';
+
+function worldbookSource(overrides: Readonly<Record<string, unknown>> = {}) {
+  return {
+    id: 12,
+    keys: ['DaoYuan'],
+    secondary_keys: [],
+    comment: 'Release title',
+    content: 'Original body',
+    constant: false,
+    selective: true,
+    insertion_order: 100,
+    enabled: true,
+    position: 'before_char',
+    use_regex: true,
+    extensions: {
+      position: 0,
+      exclude_recursion: false,
+      display_index: 0,
+      probability: 100,
+      useProbability: true,
+      depth: 4,
+      selectiveLogic: 0,
+      outlet_name: '',
+      group: '',
+      group_override: false,
+      group_weight: 100,
+      prevent_recursion: false,
+      delay_until_recursion: false,
+      scan_depth: null,
+      match_whole_words: null,
+      use_group_scoring: false,
+      case_sensitive: null,
+      automation_id: '',
+      role: 0,
+      vectorized: false,
+      sticky: null,
+      cooldown: null,
+      delay: null,
+      match_persona_description: false,
+      match_character_description: false,
+      match_character_personality: false,
+      match_character_depth_prompt: false,
+      match_scenario: false,
+      match_creator_notes: false,
+      triggers: ['normal'],
+      ignore_budget: false,
+    },
+    ...overrides,
+  };
+}
+
+function regexSource(overrides: Readonly<Record<string, unknown>> = {}) {
+  return {
+    id: REGEX_SOURCE_ID,
+    scriptName: 'Release title',
+    disabled: false,
+    runOnEdit: false,
+    findRegex: 'fixture',
+    trimStrings: [],
+    replaceString: 'Original replacement',
+    placement: [1],
+    substituteRegex: 0,
+    minDepth: null,
+    maxDepth: null,
+    markdownOnly: false,
+    promptOnly: false,
+    ...overrides,
+  };
+}
+
+function releaseDocument(): ReleaseDocumentWireV1 {
+  return releaseDocumentWireSchemaV1.parse({
+    schemaVersion: 1,
+    package: {
+      type: 'dlc',
+      id: PACKAGE_ID,
+      name: 'daoyuan.content_fixture',
+      version: VERSION,
+      displayName: 'Content fixture',
+    },
+    summary: 'Content comparison fixture',
+    artifact: {
+      sha256: HASH,
+      byteLength: 1_024,
+      mediaType: 'application/vnd.daoyuan.dymod+zip',
+    },
+    dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
+    conflicts: {},
+    entries: {
+      [WORLDBOOK_ENTRY_ID]: {
+        type: 'worldbook',
+        defaultEnabled: true,
+        content: worldbookSource(),
+      },
+      [CHARACTER_ENTRY_ID]: {
+        type: 'character',
+        defaultEnabled: true,
+        content: {
+          displayName: 'Character metadata stays outside the card entry',
+          worldbook: worldbookSource({
+            id: 13,
+            comment: 'Character release title',
+            content: 'Original character body',
+          }),
+          portraitVariants: [],
+        },
+      },
+      [REGEX_ENTRY_ID]: {
+        type: 'regex',
+        defaultEnabled: true,
+        content: regexSource(),
+      },
+    },
+    ordering: {
+      worldbookOrder: [WORLDBOOK_ENTRY_ID, CHARACTER_ENTRY_ID],
+      regexOrder: [REGEX_ENTRY_ID],
+      styleOrder: [],
+    },
+    readme: null,
+    styles: {},
+    assets: {},
+  });
+}
+
+function localWorldbook(
+  marker: string,
+  overrides: Readonly<Record<string, unknown>> = {},
+) {
+  const release = worldbookSource();
+  return {
+    ...release,
+    id: 991,
+    comment: marker,
+    enabled: false,
+    localOnly: 'must stay local',
+    extensions: {
+      ...release.extensions,
+      localOnly: 'preserve nested local extension',
+    },
+    ...overrides,
+  };
+}
+
+function snapshot(): LocalSnapshotV1 {
+  const worldbooks = [
+    localWorldbook('[DLC][private worldbook marker]'),
+    localWorldbook('[DLC][private character marker]', {
+      content: 'Privately modified character body',
+    }),
+  ];
+  const regexes = [regexSource({
+    id: '00000000-0000-4000-8000-000000000099',
+    scriptName: '[DLC][private regex marker]',
+    disabled: true,
+    replaceString: `Privately modified ${'界'.repeat(2_000)} tail-secret`,
+    localOnly: 'must stay local',
+  })];
+  return {
+    format: 'sillytavern-character-card-json',
+    coverage: 'partial',
+    raw: {
+      data: {
+        name: 'Fixture card',
+        character_book: { entries: worldbooks },
+        extensions: { regex_scripts: regexes },
+      },
+    },
+    projection: {
+      cardName: 'Fixture card',
+      worldbooks: worldbooks.map((entry, sourceIndex) => ({
+        kind: 'worldbook' as const,
+        sourceIndex,
+        locator: { sourceId: entry.id, sourceName: entry.comment },
+        enabled: entry.enabled,
+        diagnostics: [],
+      })),
+      regexes: regexes.map((entry, sourceIndex) => ({
+        kind: 'regex' as const,
+        sourceIndex,
+        locator: { sourceId: entry.id, sourceName: entry.scriptName },
+        enabled: !entry.disabled,
+        diagnostics: [],
+      })),
+    },
+    resourceUsage: {
+      utf8Bytes: 1,
+      jsonDepth: 1,
+      jsonNodes: 1,
+      maxStringUtf8Bytes: 1,
+      worldbookEntries: 2,
+      regexEntries: 1,
+      localEntries: 3,
+    },
+  } as unknown as LocalSnapshotV1;
+}
+
+function recognition(
+  omittedEntryId?: string,
+): InstalledPackageReleaseRecognitionV1 {
+  const claims = [
+    { entryId: WORLDBOOK_ENTRY_ID, kind: 'worldbook' as const, sourceIndex: 0 },
+    { entryId: CHARACTER_ENTRY_ID, kind: 'worldbook' as const, sourceIndex: 1 },
+    { entryId: REGEX_ENTRY_ID, kind: 'regex' as const, sourceIndex: 0 },
+  ].filter(({ entryId }) => entryId !== omittedEntryId);
+  return {
+    packageId: PACKAGE_ID,
+    version: VERSION,
+    artifactSha256Prefix: HASH.slice(0, 16),
+    artifactSha256: HASH,
+    status: 'available',
+    analysisMode: 'full',
+    entryVerification: 'release-document-required',
+    entries: claims.map(({ entryId, kind, sourceIndex }) => ({
+      entryId,
+      sources: [{ kind, sourceIndex }],
+    })),
+    diagnostics: [],
+  };
+}
+
+function hydratedRelease(): HydratedReleaseDocumentV1 {
+  return {
+    packageId: PACKAGE_ID,
+    version: VERSION,
+    availability: 'available',
+    document: releaseDocument(),
+  };
+}
+
+function createState(omittedEntryId?: string) {
+  return createLocalPreviewPackageContentStateV1({
+    snapshot: snapshot(),
+    recognition: recognition(omittedEntryId),
+    release: hydratedRelease(),
+  });
+}
+
+function expectInvariant(
+  operation: () => unknown,
+  code: LocalPreviewPackageContentInvariantError['code'],
+) {
+  expect(operation).toThrow(expect.objectContaining({ code }));
+}
+
+describe('local PackageRelease controlled content', () => {
+  it('compares normalized bodies while excluding locator, title, switch, and local extras', () => {
+    const state = createState();
+    const inventory = projectLocalPreviewPackageContentInventoryV1(state);
+
+    expect(inventory.entries).toEqual([
+      expect.objectContaining({
+        entryId: WORLDBOOK_ENTRY_ID,
+        actualContentStatus: 'exact',
+        actualEnabled: false,
+        defaultEnabled: true,
+        diagnostics: [],
+      }),
+      expect.objectContaining({
+        entryId: CHARACTER_ENTRY_ID,
+        kind: 'character',
+        actualContentStatus: 'modified-package-content',
+      }),
+      expect.objectContaining({
+        entryId: REGEX_ENTRY_ID,
+        actualContentStatus: 'modified-package-content',
+        actualEnabled: false,
+      }),
+    ]);
+    expect(localPreviewPackageContentInventorySchemaV1.parse(inventory)).toEqual(inventory);
+    const publicInventory = JSON.stringify(inventory);
+    expect(publicInventory).not.toContain('private worldbook marker');
+    expect(publicInventory).not.toContain('Privately modified');
+    expect(publicInventory).not.toContain('sourceIndex');
+    expect(Object.isFrozen(state)).toBe(true);
+    expect(Object.isFrozen(state.entries[0]?.actual.raw)).toBe(true);
+  });
+
+  it('restores one controlled body without changing its marker or current switch', () => {
+    const before = createState();
+    const restored = restoreLocalPreviewPackageEntryOriginalV1(
+      before,
+      CHARACTER_ENTRY_ID,
+    );
+    const beforeEntry = before.entries.find(({ entryId }) => entryId === CHARACTER_ENTRY_ID)!;
+    const restoredEntry = restored.entries.find(({ entryId }) => (
+      entryId === CHARACTER_ENTRY_ID
+    ))!;
+
+    expect(restoredEntry.proposed).toMatchObject({
+      enabled: false,
+      contentStatus: 'exact',
+      raw: {
+        id: 991,
+        comment: '[DLC][private character marker]',
+        enabled: false,
+        content: 'Original character body',
+        localOnly: 'must stay local',
+        extensions: { localOnly: 'preserve nested local extension' },
+      },
+    });
+    expect(beforeEntry.actual.raw).toMatchObject({
+      content: 'Privately modified character body',
+      enabled: false,
+    });
+    expect(beforeEntry.proposed.raw).toBe(beforeEntry.actual.raw);
+
+    const inventory = projectLocalPreviewPackageContentInventoryV1(restored);
+    expect(inventory.entries.find(({ entryId }) => entryId === CHARACTER_ENTRY_ID))
+      .toMatchObject({
+        proposedContentStatus: 'exact',
+        contentChangedFromActual: true,
+        proposedEnabled: false,
+        switchChangedFromActual: false,
+      });
+  });
+
+  it('resets the switch independently without restoring a modified body', () => {
+    const before = createState();
+    const reset = resetLocalPreviewPackageEntrySwitchDefaultV1(
+      before,
+      CHARACTER_ENTRY_ID,
+    );
+    const entry = reset.entries.find(({ entryId }) => entryId === CHARACTER_ENTRY_ID)!;
+
+    expect(entry.proposed).toMatchObject({
+      enabled: true,
+      contentStatus: 'modified-package-content',
+      raw: {
+        enabled: true,
+        content: 'Privately modified character body',
+      },
+    });
+    expect(projectLocalPreviewPackageContentInventoryV1(reset).entries.find(
+      ({ entryId }) => entryId === CHARACTER_ENTRY_ID,
+    )).toMatchObject({
+      contentChangedFromActual: false,
+      switchChangedFromActual: true,
+    });
+  });
+
+  it('restores the complete package body atomically while preserving every switch', () => {
+    const restored = restoreAllLocalPreviewPackageContentV1(createState());
+
+    expect(restored.entries.map(({ proposed }) => proposed.contentStatus)).toEqual([
+      'exact',
+      'exact',
+      'exact',
+    ]);
+    expect(restored.entries.map(({ proposed }) => proposed.enabled)).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    expect(restored.entries.find(({ entryId }) => entryId === REGEX_ENTRY_ID)?.proposed.raw)
+      .toMatchObject({
+        scriptName: '[DLC][private regex marker]',
+        disabled: true,
+        replaceString: 'Original replacement',
+        localOnly: 'must stay local',
+      });
+
+    const unavailable = createState(REGEX_ENTRY_ID);
+    expectInvariant(
+      () => restoreAllLocalPreviewPackageContentV1(unavailable),
+      'ENTRY_UNAVAILABLE',
+    );
+    expect(unavailable.entries.find(({ entryId }) => entryId === CHARACTER_ENTRY_ID)
+      ?.proposed.contentStatus).toBe('modified-package-content');
+  });
+
+  it('synchronizes an exact Proposal switch projection without touching content', () => {
+    const before = createState();
+    const synchronized = synchronizeLocalPreviewPackageContentSwitchesV1(before, [
+      { entryId: REGEX_ENTRY_ID, enabled: true },
+      { entryId: WORLDBOOK_ENTRY_ID, enabled: true },
+      { entryId: CHARACTER_ENTRY_ID, enabled: false },
+    ]);
+
+    expect(synchronized.entries.find(({ entryId }) => entryId === REGEX_ENTRY_ID)?.proposed)
+      .toMatchObject({
+        enabled: true,
+        contentStatus: 'modified-package-content',
+        raw: {
+          disabled: false,
+          replaceString: expect.stringContaining('Privately modified'),
+        },
+      });
+    expect(projectLocalPreviewPackageContentInventoryV1(synchronized).entries.find(
+      ({ entryId }) => entryId === REGEX_ENTRY_ID,
+    )).toMatchObject({ proposedEnabled: true, switchChangedFromActual: true });
+
+    expectInvariant(
+      () => synchronizeLocalPreviewPackageContentSwitchesV1(before, [
+        { entryId: REGEX_ENTRY_ID, enabled: true },
+      ]),
+      'SWITCH_IDENTITY_MISMATCH',
+    );
+    expectInvariant(
+      () => synchronizeLocalPreviewPackageContentSwitchesV1(before, [
+        { entryId: REGEX_ENTRY_ID, enabled: true },
+        { entryId: REGEX_ENTRY_ID, enabled: false },
+        { entryId: CHARACTER_ENTRY_ID, enabled: true },
+      ]),
+      'SWITCH_IDENTITY_MISMATCH',
+    );
+  });
+
+  it('projects a selected entry as a strictly bounded field-level envelope', () => {
+    const state = createState();
+    const detail = projectLocalPreviewPackageContentEntryDetailV1(state, REGEX_ENTRY_ID);
+    const replacement = detail.fields.find(({ fieldId }) => (
+      fieldId === 'regex.replaceString'
+    ))!;
+
+    expect(localPreviewPackageContentEntryDetailSchemaV1.parse(detail)).toEqual(detail);
+    expect(detail.fields).toHaveLength(10);
+    expect(detail.usage.previewUtf8Bytes).toBeLessThanOrEqual(
+      LOCAL_PREVIEW_PACKAGE_CONTENT_DETAIL_LIMITS_V1.totalPreviewUtf8Bytes,
+    );
+    expect(replacement).toMatchObject({
+      label: '替换正文',
+      actualChangedFromOriginal: true,
+      proposedChangedFromOriginal: true,
+      proposedChangedFromActual: false,
+      actual: { status: 'value', truncated: true },
+      original: { status: 'value', truncated: false },
+      proposed: { status: 'value', truncated: true },
+      truncated: true,
+    });
+    const serialized = JSON.stringify(detail);
+    expect(serialized).not.toContain('private regex marker');
+    expect(serialized).not.toContain(REGEX_SOURCE_ID);
+    expect(serialized).not.toContain('sourceIndex');
+    expect(serialized).not.toContain('tail-secret');
+  });
+
+  it('keeps unavailable entry details opaque and rejects raw identity mismatches', () => {
+    const unavailable = createState(REGEX_ENTRY_ID);
+    const detail = projectLocalPreviewPackageContentEntryDetailV1(
+      unavailable,
+      REGEX_ENTRY_ID,
+    );
+
+    expect(detail.entry).toMatchObject({
+      actualContentStatus: 'unverified',
+      diagnostics: [{
+        code: 'PACKAGE_RELEASE_ENTRY_CONTENT_UNVERIFIED',
+        effect: 'blocking',
+      }],
+    });
+    expect(detail.fields.every(({ actual, proposed }) => (
+      actual.status === 'unavailable' && proposed.status === 'unavailable'
+    ))).toBe(true);
+    expect(detail.fields.every(({ actualChangedFromOriginal }) => (
+      actualChangedFromOriginal === null
+    ))).toBe(true);
+
+    expectInvariant(
+      () => createLocalPreviewPackageContentStateV1({
+        snapshot: snapshot(),
+        recognition: { ...recognition(), version: '9.9.9' },
+        release: hydratedRelease(),
+      }),
+      'RELEASE_IDENTITY_MISMATCH',
+    );
+  });
+});

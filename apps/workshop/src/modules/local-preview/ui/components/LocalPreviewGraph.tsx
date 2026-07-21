@@ -42,6 +42,7 @@ export interface LocalPreviewGraphProps {
   graph: LocalPreviewGraphViewModelV1;
   overlay: LocalPreviewDiagnosticOverlayViewModelV1;
   className?: string;
+  onSelectedNodeIdChange?(nodeId: string | null): void;
 }
 
 type FlowSelection = Readonly<{
@@ -101,7 +102,11 @@ function validSelection(
 function LocalPreviewGraphCanvas({
   graph,
   overlay,
-}: Pick<LocalPreviewGraphProps, 'graph' | 'overlay'>) {
+  onSelectedNodeIdChange,
+}: Pick<
+  LocalPreviewGraphProps,
+  'graph' | 'overlay' | 'onSelectedNodeIdChange'
+>) {
   const flowInstance = useRef<ReactFlowInstance<
     LocalPreviewFlowNodeV1,
     LocalPreviewFlowEdgeV1
@@ -122,10 +127,17 @@ function LocalPreviewGraphCanvas({
   })), [currentSelection, layout.edges]);
 
   const handleNodesChange: OnNodesChange<LocalPreviewFlowNodeV1> = useCallback((changes) => {
+    const selected = [...changes].reverse().find((change) => (
+      change.type === 'select' && change.selected
+    ));
+    if (selected?.type === 'select') {
+      onSelectedNodeIdChange?.(selected.id);
+    } else if (changes.some((change) => (
+      change.type === 'select' && !change.selected
+    ))) {
+      onSelectedNodeIdChange?.(null);
+    }
     setSelection((current) => {
-      const selected = [...changes].reverse().find((change) => (
-        change.type === 'select' && change.selected
-      ));
       if (selected?.type === 'select') {
         const next = { kind: 'node' as const, id: selected.id };
         return sameSelection(current, next) ? current : next;
@@ -136,9 +148,12 @@ function LocalPreviewGraphCanvas({
         ? null
         : current;
     });
-  }, []);
+  }, [onSelectedNodeIdChange]);
 
   const handleEdgesChange: OnEdgesChange<LocalPreviewFlowEdgeV1> = useCallback((changes) => {
+    if (changes.some((change) => change.type === 'select' && change.selected)) {
+      onSelectedNodeIdChange?.(null);
+    }
     setSelection((current) => {
       const selected = [...changes].reverse().find((change) => (
         change.type === 'select' && change.selected
@@ -153,7 +168,7 @@ function LocalPreviewGraphCanvas({
         ? null
         : current;
     });
-  }, []);
+  }, [onSelectedNodeIdChange]);
 
   const handleInit = useCallback((instance: ReactFlowInstance<
     LocalPreviewFlowNodeV1,
@@ -265,6 +280,7 @@ export function LocalPreviewGraph({
   graph,
   overlay,
   className,
+  onSelectedNodeIdChange,
 }: LocalPreviewGraphProps) {
   const headingId = useId();
   return (
@@ -296,7 +312,11 @@ export function LocalPreviewGraph({
         </div>
       ) : (
         <ReactFlowProvider>
-          <LocalPreviewGraphCanvas graph={graph} overlay={overlay} />
+          <LocalPreviewGraphCanvas
+            graph={graph}
+            onSelectedNodeIdChange={onSelectedNodeIdChange}
+            overlay={overlay}
+          />
         </ReactFlowProvider>
       )}
 

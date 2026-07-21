@@ -6,6 +6,7 @@ import {
 } from './actual-state';
 import {
   LocalPreviewProposalInvariantError,
+  applyLocalPreviewDirectSwitchActionV1,
   createLocalPreviewProposalStateV1,
   executeLocalPreviewProposalActionV1,
   migrateLocalPreviewExactReleaseV1,
@@ -192,6 +193,115 @@ function resolvedPorts(
 }
 
 describe('local preview proposal state', () => {
+  it('commits explicit switch changes without invoking or impersonating a resolver', () => {
+    const before = createLocalPreviewProposalStateV1(actual());
+    const disabled = applyLocalPreviewDirectSwitchActionV1(before, {
+      actionId: 'disable-installed-package',
+      action: {
+        kind: 'set-node-enabled',
+        target: { kind: 'package', id: PACKAGE_ID },
+        enabled: false,
+      },
+    });
+
+    expect(disabled.packages[0]).toMatchObject({
+      id: PACKAGE_ID,
+      enabled: false,
+      entries: [
+        expect.objectContaining({ entryId: ENTRY_A, enabled: false }),
+        expect.objectContaining({ entryId: ENTRY_B, enabled: false }),
+      ],
+    });
+    expect(disabled.resolution).toEqual({
+      status: 'incomplete',
+      diagnosticCodes: [],
+      incompleteReason: 'resolution-incomplete',
+    });
+    expect(disabled.sessionRevision).toBe(1);
+    expect(undoLocalPreviewProposalActionV1(disabled).packages).toEqual(before.packages);
+  });
+
+  it('keeps switch-default reset separate from node enablement', () => {
+    const before = createLocalPreviewProposalStateV1(actual({ entryEnabled: false }));
+    const resetEntry = applyLocalPreviewDirectSwitchActionV1(before, {
+      actionId: 'reset-entry-switch',
+      action: {
+        kind: 'reset-entry-switch-default',
+        owner: { kind: 'package', id: PACKAGE_ID },
+        entryId: ENTRY_A,
+      },
+    });
+
+    expect(resetEntry.packages[0]?.entries).toEqual([
+      expect.objectContaining({ entryId: ENTRY_A, enabled: true }),
+      expect.objectContaining({ entryId: ENTRY_B, enabled: true }),
+    ]);
+
+    const disabled = applyLocalPreviewDirectSwitchActionV1(resetEntry, {
+      actionId: 'disable-before-reset-all',
+      action: {
+        kind: 'set-node-enabled',
+        target: { kind: 'package', id: PACKAGE_ID },
+        enabled: false,
+      },
+    });
+    const resetAll = applyLocalPreviewDirectSwitchActionV1(disabled, {
+      actionId: 'reset-package-switches',
+      action: {
+        kind: 'reset-node-switch-defaults',
+        target: { kind: 'package', id: PACKAGE_ID },
+      },
+    });
+    expect(resetAll.packages[0]).toMatchObject({
+      enabled: true,
+      entries: [
+        expect.objectContaining({ entryId: ENTRY_A, enabled: true }),
+        expect.objectContaining({ entryId: ENTRY_B, enabled: true }),
+      ],
+    });
+  });
+
+  it('allows exact package switches in unsupported-card history mode', () => {
+    const changed = applyLocalPreviewDirectSwitchActionV1(
+      createLocalPreviewProposalStateV1(unsupportedActual()),
+      {
+        actionId: 'unsupported-history-disable',
+        action: {
+          kind: 'set-node-enabled',
+          target: { kind: 'package', id: PACKAGE_ID },
+          enabled: false,
+        },
+      },
+    );
+
+    expect(changed.packages[0]).toMatchObject({ enabled: false });
+    expect(changed.resolution.status).toBe('incomplete');
+  });
+
+  it('does not expose switch controls before exact entry defaults are hydrated', () => {
+    const baseline = actual();
+    const withoutEntries = deepFreezeLocalPreviewValue({
+      ...baseline,
+      packages: baseline.packages.map((pkg) => ({
+        ...pkg,
+        entries: [],
+        enabled: null,
+      })),
+    }) as LocalPreviewActualStateV1;
+
+    expect(() => applyLocalPreviewDirectSwitchActionV1(
+      createLocalPreviewProposalStateV1(withoutEntries),
+      {
+        actionId: 'unhydrated-disable',
+        action: {
+          kind: 'set-node-enabled',
+          target: { kind: 'package', id: PACKAGE_ID },
+          enabled: false,
+        },
+      },
+    )).toThrowError(expect.objectContaining({ code: 'NODE_NOT_EDITABLE' }));
+  });
+
   it('imports actual as-is without upgrading, adding, removing, or changing switches', () => {
     const baseline = actual();
     const state = createLocalPreviewProposalStateV1(baseline);

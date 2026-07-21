@@ -1,6 +1,7 @@
 import type {
   LocalPreviewDiffV1,
   LocalPreviewEntryDiffV1,
+  LocalPreviewPackageContentInventoryV1,
   LocalPreviewNodeDiffV1,
 } from '@/modules/local-preview/domain';
 
@@ -40,6 +41,7 @@ export type LocalPreviewUnifiedEntryDiffItemV1 = Readonly<{
   afterEnabled: boolean | null;
   beforeDefaultEnabled: boolean | null;
   afterDefaultEnabled: boolean | null;
+  contentChangedFromInstalled?: boolean;
   accessibleText: string;
 }>;
 
@@ -87,6 +89,7 @@ export type LocalPreviewUnifiedDiffViewModelV1 = Readonly<{
 export type LocalPreviewUnifiedDiffViewModelInputV1 = Readonly<{
   diff: LocalPreviewDiffV1;
   graph?: LocalPreviewGraphViewModelV1 | null;
+  packageContent?: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>;
 }>;
 
 const nodeGroupLabels = {
@@ -99,14 +102,17 @@ const nodeGroupLabels = {
 const entryGroupLabels = {
   added: '新增条目',
   removed: '移除条目',
-  'enabled-changed': '开关调整',
+  'enabled-changed': '条目调整',
 } as const satisfies Readonly<Record<LocalPreviewUnifiedEntryDiffGroupIdV1, string>>;
 
 function nodeGroupId(
   node: LocalPreviewNodeDiffV1,
+  hasContentChanges: boolean,
 ): LocalPreviewUnifiedDiffGroupIdV1 | null {
   if (node.change !== 'unchanged') return node.change;
-  return node.enabledChanged || node.entries.some(({ change }) => change !== 'unchanged')
+  return node.enabledChanged
+    || hasContentChanges
+    || node.entries.some(({ change }) => change !== 'unchanged')
     ? 'settings-changed'
     : null;
 }
@@ -118,7 +124,10 @@ function entryAccessibleTitle(entry: LocalPreviewEntryDiffV1): string {
   return '内容条目';
 }
 
-function entryAccessibleText(entry: LocalPreviewEntryDiffV1): string {
+function entryAccessibleText(
+  entry: LocalPreviewEntryDiffV1,
+  contentChangedFromInstalled: boolean,
+): string {
   const title = entryAccessibleTitle(entry);
   if (entry.change === 'added') {
     return `新增${title}，${localPreviewEnabledLabel(entry.afterEnabled)}`;
@@ -126,32 +135,64 @@ function entryAccessibleText(entry: LocalPreviewEntryDiffV1): string {
   if (entry.change === 'removed') {
     return `移除${title}，原为${localPreviewEnabledLabel(entry.beforeEnabled)}`;
   }
-  return `${title}从${localPreviewEnabledLabel(entry.beforeEnabled)}调整为${localPreviewEnabledLabel(entry.afterEnabled)}`;
+  const switchDescription = entry.beforeEnabled === entry.afterEnabled
+    ? null
+    : `${title}从${localPreviewEnabledLabel(entry.beforeEnabled)}调整为${localPreviewEnabledLabel(entry.afterEnabled)}`;
+  const contentDescription = contentChangedFromInstalled
+    ? `${title}正文已在本次预览中还原为原版`
+    : null;
+  return [switchDescription, contentDescription].filter(Boolean).join('，');
 }
 
 function entryGroups(
   entries: readonly LocalPreviewEntryDiffV1[],
+  packageContent: LocalPreviewPackageContentInventoryV1 | undefined,
 ): readonly LocalPreviewUnifiedEntryDiffGroupV1[] {
+  const contentChanges = new Map(packageContent?.entries
+    .filter(({ contentChangedFromActual }) => contentChangedFromActual)
+    .map((entry) => [entry.entryId, entry] as const) ?? []);
   const changed = entries.filter((entry): entry is LocalPreviewEntryDiffV1 & Readonly<{
     change: LocalPreviewUnifiedEntryDiffGroupIdV1;
   }> => entry.change !== 'unchanged');
+  const changedByEntryId = new Map(changed.map((entry) => (
+    [entry.entryId, entry] as const
+  )));
+  for (const content of contentChanges.values()) {
+    if (changedByEntryId.has(content.entryId)) continue;
+    changedByEntryId.set(content.entryId, {
+      entryId: content.entryId,
+      kind: content.kind,
+      change: 'enabled-changed',
+      beforeEnabled: content.actualEnabled,
+      afterEnabled: content.proposedEnabled,
+      beforeDefaultEnabled: content.defaultEnabled,
+      afterDefaultEnabled: content.defaultEnabled,
+    });
+  }
   return localPreviewUnifiedEntryDiffGroupOrderV1.flatMap((groupId) => {
-    const items = changed
+    const items = [...changedByEntryId.values()]
       .filter(({ change }) => change === groupId)
       .sort((left, right) => (
         compareViewModelText(left.kind, right.kind)
         || compareViewModelText(left.entryId, right.entryId)
       ))
-      .map((entry): LocalPreviewUnifiedEntryDiffItemV1 => ({
-        entryId: entry.entryId,
-        kind: entry.kind,
-        change: entry.change,
-        beforeEnabled: entry.beforeEnabled,
-        afterEnabled: entry.afterEnabled,
-        beforeDefaultEnabled: entry.beforeDefaultEnabled,
-        afterDefaultEnabled: entry.afterDefaultEnabled,
-        accessibleText: entryAccessibleText(entry),
-      }));
+      .map((entry): LocalPreviewUnifiedEntryDiffItemV1 => {
+        const contentChangedFromInstalled = contentChanges.has(entry.entryId);
+        return {
+          entryId: entry.entryId,
+          kind: entry.kind,
+          change: entry.change,
+          beforeEnabled: entry.beforeEnabled,
+          afterEnabled: entry.afterEnabled,
+          beforeDefaultEnabled: entry.beforeDefaultEnabled,
+          afterDefaultEnabled: entry.afterDefaultEnabled,
+          contentChangedFromInstalled,
+          accessibleText: entryAccessibleText(
+            entry,
+            contentChangedFromInstalled,
+          ),
+        };
+      });
     return items.length > 0
       ? [{ groupId, label: entryGroupLabels[groupId], items }]
       : [];
@@ -173,7 +214,7 @@ function statusLabel(
   }
   return node.enabledChanged
     ? `将从${localPreviewEnabledLabel(node.beforeEnabled)}调整为${localPreviewEnabledLabel(node.afterEnabled)}`
-    : '条目开关已调整';
+    : '条目设置已调整';
 }
 
 function nodeAccessibleText(
@@ -204,14 +245,20 @@ export function createLocalPreviewUnifiedDiffViewModelV1(
     [nodeId, title] as const
   )));
   const items = input.diff.nodes.flatMap((node): LocalPreviewUnifiedNodeDiffItemV1[] => {
-    const groupId = nodeGroupId(node);
+    const packageContent = node.kind === 'package' && node.beforeVersion !== null
+      ? input.packageContent?.get(`${node.id}\u0000${node.beforeVersion}`)
+      : undefined;
+    const hasContentChanges = packageContent?.entries.some(
+      ({ contentChangedFromActual }) => contentChangedFromActual,
+    ) ?? false;
+    const groupId = nodeGroupId(node, hasContentChanges);
     if (groupId === null) return [];
     const nodeId = localPreviewViewModelNodeId(node.kind, node.id);
     const title = titleByNodeId.get(nodeId) ?? node.id;
     const accessibleTitle = title === node.id
       ? node.kind === 'package' ? '未识别的包' : '未识别的角色卡组件'
       : title;
-    const groups = entryGroups(node.entries);
+    const groups = entryGroups(node.entries, packageContent);
     const changedEntries = groups.reduce((count, group) => count + group.items.length, 0);
     const status = statusLabel(groupId, node);
     return [{
@@ -252,6 +299,7 @@ export function createLocalPreviewUnifiedDiffViewModelV1(
     (entryCount, group) => entryCount + group.items.length,
     0,
   ), 0);
+  assertLocalPreviewViewModelProfileV1('diffEntryItems', changedEntries);
   const unchangedNodes = input.diff.nodes.length - items.length;
   const summary = {
     hasChanges: items.length > 0,

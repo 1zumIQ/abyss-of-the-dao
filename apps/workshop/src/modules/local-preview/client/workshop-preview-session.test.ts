@@ -3,23 +3,37 @@ import { describe, expect, it, vi } from 'vitest';
 import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from '@/modules/local-preview/domain';
 import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
 import {
+  consumerReleaseContentCodec,
+  consumerReleaseAssetPageCodec,
+  consumerReleaseEntryDetailPageCodec,
+  consumerReleaseEntryPageCodec,
+  consumerReleaseStyleDetailPageCodec,
   consumerDirectoryPageCodec,
   packageListQueryCodec,
 } from '@/modules/registry/domain';
 import {
+  decodeWorkshopConsumerReleaseContentRequest,
   decodeWorkshopConsumerRegistryRequest,
+  decodeWorkshopLocalPreviewDetailRequest,
   decodeWorkshopPreviewWorkerRequest,
+  encodeWorkshopConsumerReleaseContentResponse,
   encodeWorkshopConsumerRegistryResponse,
+  encodeWorkshopLocalPreviewDetailResponse,
   encodeWorkshopPreviewWorkerResponse,
+  type WorkshopConsumerReleaseContentRequestV1,
+  type WorkshopConsumerReleaseContentResponseV1,
   type WorkshopConsumerRegistryRequestV1,
   type WorkshopConsumerRegistryResponseV1,
+  type WorkshopLocalPreviewDetailRequestV1,
+  type WorkshopLocalPreviewDetailResponseV1,
   workshopPreviewWorkerViewStateSchemaV2,
-  type WorkshopPreviewWorkerRequestV2,
-  type WorkshopPreviewWorkerResponseV2,
+  type WorkshopPreviewWorkerRequestV3,
+  type WorkshopPreviewWorkerResponseV3,
   type WorkshopPreviewWorkerViewStateV2,
 } from '@/modules/local-preview/worker';
 
 import {
+  WorkshopConsumerReleaseContentCancelledError,
   WorkshopPreviewActionSupersededError,
   WorkshopPreviewSession,
   WorkshopPreviewSessionTerminatedError,
@@ -60,8 +74,10 @@ function createFakeWorker() {
   const messages = new Set<WorkerListener>();
   const messageErrors = new Set<WorkerListener>();
   const errors = new Set<ErrorListener>();
-  const requests: WorkshopPreviewWorkerRequestV2[] = [];
+  const requests: WorkshopPreviewWorkerRequestV3[] = [];
   const consumerRequests: WorkshopConsumerRegistryRequestV1[] = [];
+  const contentRequests: WorkshopConsumerReleaseContentRequestV1[] = [];
+  const detailRequests: WorkshopLocalPreviewDetailRequestV1[] = [];
   const transferCounts: number[] = [];
   let terminated = false;
 
@@ -82,9 +98,17 @@ function createFakeWorker() {
         transfer: [...transfer],
       });
       try {
-        consumerRequests.push(decodeWorkshopConsumerRegistryRequest(cloned));
+        contentRequests.push(decodeWorkshopConsumerReleaseContentRequest(cloned));
       } catch {
-        requests.push(decodeWorkshopPreviewWorkerRequest(cloned));
+        try {
+          detailRequests.push(decodeWorkshopLocalPreviewDetailRequest(cloned));
+        } catch {
+          try {
+            consumerRequests.push(decodeWorkshopConsumerRegistryRequest(cloned));
+          } catch {
+            requests.push(decodeWorkshopPreviewWorkerRequest(cloned));
+          }
+        }
       }
     },
     terminate(): void {
@@ -96,9 +120,11 @@ function createFakeWorker() {
     worker,
     requests,
     consumerRequests,
+    contentRequests,
+    detailRequests,
     transferCounts,
     isTerminated: () => terminated,
-    emit(response: WorkshopPreviewWorkerResponseV2): void {
+    emit(response: WorkshopPreviewWorkerResponseV3): void {
       const event = new MessageEvent('message', {
         data: encodeWorkshopPreviewWorkerResponse(response),
       });
@@ -107,6 +133,18 @@ function createFakeWorker() {
     emitConsumer(response: WorkshopConsumerRegistryResponseV1): void {
       const event = new MessageEvent('message', {
         data: encodeWorkshopConsumerRegistryResponse(response),
+      });
+      for (const listener of messages) listener(event);
+    },
+    emitContent(response: WorkshopConsumerReleaseContentResponseV1): void {
+      const event = new MessageEvent('message', {
+        data: encodeWorkshopConsumerReleaseContentResponse(response),
+      });
+      for (const listener of messages) listener(event);
+    },
+    emitDetail(response: WorkshopLocalPreviewDetailResponseV1): void {
+      const event = new MessageEvent('message', {
+        data: encodeWorkshopLocalPreviewDetailResponse(response),
       });
       for (const listener of messages) listener(event);
     },
@@ -146,9 +184,9 @@ function createLifecycleTarget() {
 }
 
 function responseFor(
-  request: WorkshopPreviewWorkerRequestV2,
+  request: WorkshopPreviewWorkerRequestV3,
   state: WorkshopPreviewWorkerViewStateV2 = viewState(),
-): WorkshopPreviewWorkerResponseV2 {
+): WorkshopPreviewWorkerResponseV3 {
   return {
     kind: 'state',
     sessionRevision: request.sessionRevision,
@@ -189,6 +227,586 @@ function createSessionOptions(fake: ReturnType<typeof createFakeWorker>) {
 }
 
 describe('Workshop preview client session', () => {
+  it('automatically verifies actual ReleaseDocuments after a local import', async () => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const documentBytes = new Uint8Array([7, 8, 9]);
+    const fetchReleaseDocuments = vi.fn(async () => [documentBytes]);
+    const session = new WorkshopPreviewSession({
+      ...fixture.options,
+      registryResources: { fetchReleaseDocuments },
+      lifecycleTarget: null,
+    });
+    const start = session.start();
+    await nextMicrotask();
+    fake.emit(responseFor(fake.requests[0]!));
+    await start;
+
+    const imported = session.importCardBytes(new Uint8Array([1, 2, 3]));
+    await vi.waitFor(() => expect(fake.requests[1]?.kind).toBe('import-card'));
+    fake.emit(responseFor(fake.requests[1]!));
+    await vi.waitFor(() => {
+      expect(fake.requests[2]?.kind).toBe('prepare-actual-release-documents');
+    });
+    const prepare = fake.requests[2]!;
+    fake.emit({
+      kind: 'release-document-fetch-plan',
+      sessionRevision: prepare.sessionRevision,
+      actionId: prepare.actionId,
+      requestId: prepare.actionId,
+      resources: [{
+        url: 'https://workshop-content.example/release-document.json',
+        byteLength: documentBytes.byteLength,
+      }],
+    });
+    await vi.waitFor(() => {
+      expect(fake.requests[3]?.kind).toBe('complete-actual-release-documents');
+    });
+    fake.emit(responseFor(fake.requests[3]!, viewState({
+      transition: 'release-documents-hydrated',
+    })));
+
+    await expect(imported).resolves.toMatchObject({
+      transition: 'release-documents-hydrated',
+    });
+    expect(fetchReleaseDocuments).toHaveBeenCalledWith(
+      [{
+        url: 'https://workshop-content.example/release-document.json',
+        byteLength: documentBytes.byteLength,
+      }],
+      { signal: expect.any(AbortSignal) },
+    );
+  });
+
+  it('loads only request-bound local node details from the shared Worker', async () => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const session = new WorkshopPreviewSession({
+      ...fixture.options,
+      lifecycleTarget: null,
+    });
+    const start = session.start();
+    await nextMicrotask();
+    fake.emit(responseFor(fake.requests[0]!));
+    await start;
+
+    const packageId = 'dlc:daoyuan.local_detail';
+    const detail = session.loadLocalPreviewNodeDetail({
+      nodeKind: 'package',
+      ownerId: packageId,
+    });
+    await vi.waitFor(() => expect(fake.detailRequests).toHaveLength(1));
+    const request = fake.detailRequests[0]!;
+    expect(request).toMatchObject({
+      channel: 'local-preview-detail',
+      kind: 'node',
+      nodeKind: 'package',
+      ownerId: packageId,
+      sessionRevision: session.getRevision(),
+    });
+    fake.emitDetail({
+      channel: 'local-preview-detail',
+      requestId: request.requestId,
+      sessionRevision: request.sessionRevision,
+      status: 'success',
+      result: {
+        kind: 'node',
+        node: {
+          nodeId: `package:${packageId}`,
+          kind: 'package',
+          ownerId: packageId,
+          title: '本地详情',
+          packageType: 'dlc',
+          versions: { installed: '1.0.0', next: '1.0.0' },
+          membership: { installed: true, next: true },
+          hardPinned: false,
+          hardExcluded: false,
+          canPinVersion: true,
+          canChangeMembership: true,
+          required: false,
+          enabled: { installed: true, next: true },
+          editable: false,
+          canResetSwitchDefaults: false,
+          canRestoreAllOriginal: false,
+          contentStatus: 'exact',
+          entries: [],
+        },
+      },
+    });
+
+    await expect(detail).resolves.toMatchObject({
+      ownerId: packageId,
+      title: '本地详情',
+    });
+  });
+
+  it('fetches exact release content outside preview state and cancels per request', async () => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const releaseBytes = new Uint8Array([7, 8, 9]);
+    const fetchReleaseDocuments = vi.fn(async () => [releaseBytes]);
+    const session = new WorkshopPreviewSession({
+      ...fixture.options,
+      registryResources: { fetchReleaseDocuments },
+      lifecycleTarget: null,
+    });
+    const start = session.start();
+    await nextMicrotask();
+    fake.emit(responseFor(fake.requests[0]!));
+    await start;
+    const stableState = session.getSnapshot();
+
+    const packageId = 'dlc:daoyuan.lazy_content';
+    const version = '1.0.0';
+    const entryId = 'entry_018f0000-0000-7000-8000-000000000001';
+    const overview = {
+      packageId,
+      version,
+      availability: 'available' as const,
+      readme: {
+        preview: null,
+        totalByteLength: 0,
+        truncated: false,
+        allowedImageUrls: [],
+      },
+      entries: {
+        items: [{
+          entryId,
+          kind: 'regex' as const,
+          ordinal: 0,
+          defaultEnabled: true,
+        }],
+        totalCount: 1,
+        truncated: false,
+      },
+      assets: { items: [], totalCount: 0, truncated: false },
+      styles: {
+        items: [{
+          path: 'assets/private.css',
+          ordinal: 0,
+          byteLength: 21,
+        }],
+        totalCount: 1,
+        truncated: false,
+      },
+      relations: {
+        dependencies: [],
+        conflicts: [],
+        totalCount: 0,
+        truncated: false,
+      },
+    };
+    const opened = session.openConsumerReleaseContent(packageId, version);
+    await nextMicrotask();
+    const openRequest = fake.contentRequests.at(-1);
+    expect(openRequest).toMatchObject({ kind: 'open', packageId, version });
+    if (!openRequest) throw new TypeError('Expected open request');
+    fake.emitContent({
+      channel: 'consumer-release-content',
+      requestId: openRequest.requestId,
+      status: 'fetch',
+      continuationId: 'rd_1',
+      resource: {
+        url: 'https://workshop-content.example/release-document.json',
+        byteLength: releaseBytes.byteLength,
+      },
+    });
+    await nextMicrotask();
+    expect(fetchReleaseDocuments).toHaveBeenCalledWith(
+      [expect.objectContaining({ byteLength: releaseBytes.byteLength })],
+      { signal: expect.any(AbortSignal) },
+    );
+    const completeRequest = fake.contentRequests.at(-1);
+    expect(completeRequest).toMatchObject({
+      kind: 'complete',
+      continuationId: 'rd_1',
+    });
+    expect(fake.transferCounts.at(-1)).toBe(1);
+    fake.emitContent({
+      channel: 'consumer-release-content',
+      requestId: openRequest.requestId,
+      status: 'success',
+      result: {
+        kind: 'overview',
+        projection: consumerReleaseContentCodec.encode(overview),
+      },
+    });
+    await expect(opened).resolves.toEqual(overview);
+    expect(session.getSnapshot()).toBe(stableState);
+
+    const controller = new AbortController();
+    const page = session.queryConsumerReleaseContent(
+      packageId,
+      version,
+      { kind: 'entries', offset: 0 },
+      { signal: controller.signal },
+    );
+    await nextMicrotask();
+    const pageRequest = fake.contentRequests.at(-1);
+    expect(pageRequest?.kind).toBe('query');
+    controller.abort();
+    await expect(page).rejects.toBeInstanceOf(
+      WorkshopConsumerReleaseContentCancelledError,
+    );
+    expect(fake.contentRequests.at(-1)).toMatchObject({
+      kind: 'cancel',
+      requestId: pageRequest?.requestId,
+    });
+    expect(session.getSnapshot()).toBe(stableState);
+
+    const pageAgain = session.queryConsumerReleaseContent(
+      packageId,
+      version,
+      { kind: 'entries', offset: 0 },
+    );
+    await nextMicrotask();
+    const pageAgainRequest = fake.contentRequests.at(-1);
+    if (!pageAgainRequest) throw new TypeError('Expected page request');
+    fake.emitContent({
+      channel: 'consumer-release-content',
+      requestId: pageAgainRequest.requestId,
+      status: 'success',
+      result: {
+        kind: 'entries',
+        projection: consumerReleaseEntryPageCodec.encode({
+          packageId,
+          version,
+          offset: 0,
+          items: overview.entries.items,
+          totalCount: 1,
+          nextOffset: null,
+        }),
+      },
+    });
+    await expect(pageAgain).resolves.toEqual({
+      kind: 'entries',
+      projection: expect.objectContaining({ packageId, version }),
+    });
+
+    const styleDetail = session.queryConsumerReleaseContent(
+      packageId,
+      version,
+      { kind: 'style-detail', path: 'assets/private.css', offset: 0 },
+    );
+    await nextMicrotask();
+    const styleDetailRequest = fake.contentRequests.at(-1);
+    if (!styleDetailRequest) throw new TypeError('Expected style detail request');
+    fake.emitContent({
+      channel: 'consumer-release-content',
+      requestId: styleDetailRequest.requestId,
+      status: 'success',
+      result: {
+        kind: 'style-detail',
+        projection: consumerReleaseStyleDetailPageCodec.encode({
+          packageId,
+          version,
+          path: 'assets/private.css',
+          page: {
+            offset: 0,
+            source: ':root { color: red; }',
+            totalLength: 21,
+            totalByteLength: 21,
+            nextOffset: null,
+          },
+        }),
+      },
+    });
+    await expect(styleDetail).resolves.toEqual({
+      kind: 'style-detail',
+      projection: expect.objectContaining({
+        packageId,
+        version,
+        path: 'assets/private.css',
+      }),
+    });
+    expect(session.getSnapshot()).toBe(stableState);
+  });
+
+  it('does not retain pending requests when content input encoding fails', async () => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const session = new WorkshopPreviewSession({
+      ...fixture.options,
+      lifecycleTarget: null,
+    });
+    const start = session.start();
+    await nextMicrotask();
+    fake.emit(responseFor(fake.requests[0]!));
+    await start;
+
+    await expect(session.openConsumerReleaseContent('', '1.0.0')).rejects.toThrow();
+    for (let attempt = 0; attempt < 16; attempt += 1) {
+      await expect(session.queryConsumerReleaseContent(
+        'dlc:daoyuan.valid_after_invalid',
+        '1.0.0',
+        { kind: 'styles', offset: -1 },
+      )).rejects.toThrow();
+    }
+    expect(fake.contentRequests).toEqual([]);
+
+    const valid = session.queryConsumerReleaseContent(
+      'dlc:daoyuan.valid_after_invalid',
+      '1.0.0',
+      { kind: 'assets', offset: 0 },
+    );
+    await nextMicrotask();
+    const request = fake.contentRequests.at(-1);
+    if (!request) throw new TypeError('Expected valid content request');
+    fake.emitContent({
+      channel: 'consumer-release-content',
+      requestId: request.requestId,
+      status: 'success',
+      result: {
+        kind: 'assets',
+        projection: consumerReleaseAssetPageCodec.encode({
+          packageId: 'dlc:daoyuan.valid_after_invalid',
+          version: '1.0.0',
+          offset: 0,
+          items: [],
+          totalCount: 0,
+          nextOffset: null,
+        }),
+      },
+    });
+    await expect(valid).resolves.toEqual(expect.objectContaining({ kind: 'assets' }));
+  });
+
+  it('rejects every content request and aborts fetches on snapshot expiry', async () => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    let fetchSignal: AbortSignal | undefined;
+    const session = new WorkshopPreviewSession({
+      ...fixture.options,
+      lifecycleTarget: null,
+      registryResources: {
+        fetchReleaseDocuments: async (_resources, { signal }) => {
+          fetchSignal = signal;
+          return new Promise<readonly Uint8Array[]>(() => undefined);
+        },
+      },
+    });
+    const start = session.start();
+    await nextMicrotask();
+    fake.emit(responseFor(fake.requests[0]!));
+    await start;
+
+    const packageId = 'dlc:daoyuan.expiring_content';
+    const opened = session.openConsumerReleaseContent(packageId, '1.0.0');
+    await nextMicrotask();
+    const openRequest = fake.contentRequests.at(-1);
+    if (!openRequest) throw new TypeError('Expected open request');
+    fake.emitContent({
+      channel: 'consumer-release-content',
+      requestId: openRequest.requestId,
+      status: 'fetch',
+      continuationId: 'rd_expiring',
+      resource: {
+        url: 'https://workshop-content.example/release-document.json',
+        byteLength: 3,
+      },
+    });
+    await nextMicrotask();
+
+    const page = session.queryConsumerReleaseContent(
+      packageId,
+      '1.0.0',
+      { kind: 'entries', offset: 0 },
+    );
+    await nextMicrotask();
+    const pageRequest = fake.contentRequests.at(-1);
+    if (!pageRequest) throw new TypeError('Expected page request');
+    const openedRejection = expect(opened).rejects.toMatchObject({
+      workerCode: 'SNAPSHOT_EXPIRED',
+    });
+    const pageRejection = expect(page).rejects.toMatchObject({
+      workerCode: 'SNAPSHOT_EXPIRED',
+    });
+    fake.emitContent({
+      channel: 'consumer-release-content',
+      requestId: pageRequest.requestId,
+      status: 'error',
+      code: 'SNAPSHOT_EXPIRED',
+    });
+
+    await Promise.all([openedRejection, pageRejection]);
+    expect(fetchSignal?.aborted).toBe(true);
+    expect(fake.isTerminated()).toBe(false);
+  });
+
+  it('fails closed when a content page offset does not match its request', async () => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const session = new WorkshopPreviewSession({
+      ...fixture.options,
+      lifecycleTarget: null,
+    });
+    const start = session.start();
+    await nextMicrotask();
+    fake.emit(responseFor(fake.requests[0]!));
+    await start;
+
+    const packageId = 'dlc:daoyuan.offset_binding';
+    const query = session.queryConsumerReleaseContent(
+      packageId,
+      '1.0.0',
+      { kind: 'assets', offset: 1 },
+    );
+    await nextMicrotask();
+    const request = fake.contentRequests.at(-1);
+    if (!request) throw new TypeError('Expected content page request');
+    fake.emitContent({
+      channel: 'consumer-release-content',
+      requestId: request.requestId,
+      status: 'success',
+      result: {
+        kind: 'assets',
+        projection: consumerReleaseAssetPageCodec.encode({
+          packageId,
+          version: '1.0.0',
+          offset: 0,
+          items: [],
+          totalCount: 0,
+          nextOffset: null,
+        }),
+      },
+    });
+
+    await expect(query).rejects.toBeInstanceOf(WorkshopPreviewWorkerProtocolError);
+    expect(fake.isTerminated()).toBe(true);
+  });
+
+  it.each(['entry-detail', 'style-detail'] as const)(
+    'fails closed when a %s selector does not match its request',
+    async (kind) => {
+      const fake = createFakeWorker();
+      const fixture = createSessionOptions(fake);
+      const session = new WorkshopPreviewSession({
+        ...fixture.options,
+        lifecycleTarget: null,
+      });
+      const start = session.start();
+      await nextMicrotask();
+      fake.emit(responseFor(fake.requests[0]!));
+      await start;
+
+      const packageId = 'dlc:daoyuan.selector_binding';
+      const requestedEntryId = 'entry_018f0000-0000-7000-8000-000000000001';
+      const query = kind === 'entry-detail'
+        ? session.queryConsumerReleaseContent(packageId, '1.0.0', {
+            kind,
+            entryId: requestedEntryId,
+            offset: 0,
+          })
+        : session.queryConsumerReleaseContent(packageId, '1.0.0', {
+            kind,
+            path: 'assets/requested.css',
+            offset: 0,
+          });
+      await nextMicrotask();
+      const request = fake.contentRequests.at(-1);
+      if (!request) throw new TypeError('Expected content detail request');
+      if (kind === 'entry-detail') {
+        fake.emitContent({
+          channel: 'consumer-release-content',
+          requestId: request.requestId,
+          status: 'success',
+          result: {
+            kind,
+            projection: consumerReleaseEntryDetailPageCodec.encode({
+              packageId,
+              version: '1.0.0',
+              entryId: 'entry_018f0000-0000-7000-8000-000000000002',
+              kind: 'regex',
+              defaultEnabled: true,
+              page: {
+                offset: 0,
+                source: '{}',
+                totalLength: 2,
+                totalByteLength: 2,
+                nextOffset: null,
+              },
+            }),
+          },
+        });
+      } else {
+        fake.emitContent({
+          channel: 'consumer-release-content',
+          requestId: request.requestId,
+          status: 'success',
+          result: {
+            kind,
+            projection: consumerReleaseStyleDetailPageCodec.encode({
+              packageId,
+              version: '1.0.0',
+              path: 'assets/other.css',
+              page: {
+                offset: 0,
+                source: '',
+                totalLength: 0,
+                totalByteLength: 0,
+                nextOffset: null,
+              },
+            }),
+          },
+        });
+      }
+
+      await expect(query).rejects.toBeInstanceOf(
+        WorkshopPreviewWorkerProtocolError,
+      );
+      expect(fake.isTerminated()).toBe(true);
+    },
+  );
+
+  it('aborts an in-flight consumer content fetch on pagehide', async () => {
+    const fake = createFakeWorker();
+    const lifecycle = createLifecycleTarget();
+    const fixture = createSessionOptions(fake);
+    let fetchSignal: AbortSignal | undefined;
+    const session = new WorkshopPreviewSession({
+      ...fixture.options,
+      lifecycleTarget: lifecycle.target,
+      registryResources: {
+        fetchReleaseDocuments: async (_resources, options) => {
+          fetchSignal = options.signal;
+          return new Promise<readonly Uint8Array[]>(() => undefined);
+        },
+      },
+    });
+    const start = session.start();
+    await nextMicrotask();
+    fake.emit(responseFor(fake.requests[0]!));
+    await start;
+
+    const opened = session.openConsumerReleaseContent(
+      'dlc:daoyuan.pagehide_content',
+      '1.0.0',
+    );
+    await nextMicrotask();
+    const openRequest = fake.contentRequests.at(-1);
+    if (!openRequest) throw new TypeError('Expected open request');
+    fake.emitContent({
+      channel: 'consumer-release-content',
+      requestId: openRequest.requestId,
+      status: 'fetch',
+      continuationId: 'rd_pagehide',
+      resource: {
+        url: 'https://workshop-content.example/release-document.json',
+        byteLength: 3,
+      },
+    });
+    await nextMicrotask();
+    expect(fetchSignal).toBeInstanceOf(AbortSignal);
+
+    lifecycle.pageHide(true);
+
+    await expect(opened).rejects.toBeInstanceOf(
+      WorkshopPreviewSessionTerminatedError,
+    );
+    expect(fetchSignal?.aborted).toBe(true);
+    expect(fake.isTerminated()).toBe(true);
+  });
+
   it('runs request-fenced Registry queries beside a pending mutation', async () => {
     const fake = createFakeWorker();
     const fixture = createSessionOptions(fake);
@@ -814,6 +1432,21 @@ describe('Workshop preview client session', () => {
       WorkshopPreviewActionSupersededError,
     );
     fake.emit(responseFor(secondImportRequest));
+    await vi.waitFor(() => {
+      expect(fake.requests[2]?.kind).toBe('prepare-actual-release-documents');
+    });
+    const prepareActual = fake.requests[2]!;
+    fake.emit({
+      kind: 'release-document-fetch-plan',
+      sessionRevision: prepareActual.sessionRevision,
+      actionId: prepareActual.actionId,
+      requestId: prepareActual.actionId,
+      resources: [],
+    });
+    await vi.waitFor(() => {
+      expect(fake.requests[3]?.kind).toBe('complete-actual-release-documents');
+    });
+    fake.emit(responseFor(fake.requests[3]!));
     await expect(second).resolves.toEqual(expect.any(Object));
     expect(fake.requests.filter(({ kind }) => kind === 'import-card')).toHaveLength(1);
   });

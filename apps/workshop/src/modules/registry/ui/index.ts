@@ -8,3 +8,4 @@ export * from './PublisherPagination';
 export * from './PublisherProfile';
 export * from './RegistryBadge';
 export * from './ReleaseHistory';
+export * from './SafeReadme';

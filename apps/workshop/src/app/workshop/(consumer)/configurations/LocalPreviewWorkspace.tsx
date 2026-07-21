@@ -4,7 +4,7 @@ import { LocalPreviewUnifiedDiff } from '@/modules/local-preview/ui/components';
 import {
   useEphemeralWorkshopPreviewFile,
   WorkshopPreviewFilePicker,
-  WorkshopPreviewGraphSurface,
+  WorkshopPreviewGraphExplorer,
   WorkshopPreviewNotice,
   WorkshopPreviewSummary,
 } from '@/modules/local-preview/ui/panel';
@@ -45,10 +45,7 @@ export function LocalPreviewWorkspaceView({
             {preview.error.message}
           </WorkshopPreviewNotice>
         ) : null}
-        <WorkshopPreviewGraphSurface
-          active
-          projection={preview.state.projection}
-        />
+        <WorkshopPreviewGraphExplorer preview={preview} />
         <LocalPreviewUnifiedDiff diff={preview.state.projection.diff} />
       </div>
     </main>

@@ -17,6 +17,8 @@ import {
 } from '@/modules/registry/ui';
 import { PageIntro } from '@/modules/shell/static-ui';
 
+import { ConsumerReleaseDocument } from './ConsumerReleaseDocument';
+
 type ConsumerHistory = ConsumerPackagePageV1['history'];
 
 function RelationSummary({ release }: Readonly<{
@@ -186,6 +188,12 @@ export function ConsumerReleaseView({
               </dl>
             </div>
           </section>
+
+          <ConsumerReleaseDocument
+            key={`${release.packageId}@${release.version}`}
+            packageId={release.packageId}
+            version={release.version}
+          />
         </div>
 
         <aside className="c-pub-release__sidebar">

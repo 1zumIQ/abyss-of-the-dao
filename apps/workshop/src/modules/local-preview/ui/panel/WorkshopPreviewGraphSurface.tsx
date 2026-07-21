@@ -24,18 +24,21 @@ export interface WorkshopPreviewGraphSurfaceProps {
   active: boolean;
   projection: LocalPreviewProjectionV1;
   className?: string;
+  onSelectedNodeIdChange?(nodeId: string | null): void;
 }
 
 export function WorkshopPreviewGraphSurface({
   active,
   projection,
   className,
+  onSelectedNodeIdChange,
 }: WorkshopPreviewGraphSurfaceProps) {
   if (!active) return null;
   return (
     <LazyLocalPreviewGraph
       className={className}
       graph={projection.graph}
+      onSelectedNodeIdChange={onSelectedNodeIdChange}
       overlay={projection.overlay}
     />
   );

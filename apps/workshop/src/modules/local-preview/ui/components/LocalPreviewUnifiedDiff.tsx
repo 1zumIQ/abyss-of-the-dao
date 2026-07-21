@@ -40,7 +40,13 @@ function enabledTransition(item: LocalPreviewUnifiedNodeDiffItemV1): string {
 function entryTransition(item: LocalPreviewUnifiedEntryDiffItemV1): string {
   if (item.change === 'added') return `不存在 → ${enabledLabel(item.afterEnabled)}`;
   if (item.change === 'removed') return `${enabledLabel(item.beforeEnabled)} → 移除`;
-  return `${enabledLabel(item.beforeEnabled)} → ${enabledLabel(item.afterEnabled)}`;
+  const enabled = item.beforeEnabled === item.afterEnabled
+    ? null
+    : `${enabledLabel(item.beforeEnabled)} → ${enabledLabel(item.afterEnabled)}`;
+  const content = item.contentChangedFromInstalled
+    ? '本地正文 → 原版正文'
+    : null;
+  return [enabled, content].filter(Boolean).join('；');
 }
 
 function groupBadgeVariant(

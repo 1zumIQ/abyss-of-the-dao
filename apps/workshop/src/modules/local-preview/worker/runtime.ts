@@ -1,37 +1,78 @@
 import {
+  applyLocalPreviewDirectSwitchActionV1,
+  applyLocalPreviewPackageContentOperationV1,
   bindLocalSnapshotToCardManifest,
   createLocalPreviewActualStateV1,
+  createLocalPreviewPackageContentStateV1,
+  createLocalPreviewProposalStateV1,
   decodeLocalSnapshotBytes,
   hydrateExactReleaseDocumentClosureV1,
   isLocalSnapshotDecodeError,
+  projectLocalPreviewPackageContentEntryDetailV1,
+  projectLocalPreviewPackageContentInventoryV1,
   recognizeInstalledPackageReleases,
   ReleaseDocumentClosureHydrationError,
+  synchronizeLocalPreviewPackageContentSwitchesV1,
+  undoLocalPreviewProposalActionV1,
   type HydratedReleaseDocumentClosureV1,
   type InstalledPackageRecognitionV1,
   type LocalCardManifestBindingV1,
+  type LocalPreviewActualStateV1,
+  type LocalPreviewDirectSwitchActionV1,
+  type LocalPreviewPackageContentOperationV1,
+  type LocalPreviewPackageContentStateV1,
+  type LocalPreviewProposalStateV1,
   type LocalSnapshotV1,
   type VerifiedPinnedRegistryIndexV1,
 } from '@/modules/local-preview/domain';
 import {
+  consumerReleaseAssetPageCodec,
+  consumerReleaseContentCodec,
+  consumerReleaseEntryDetailPageCodec,
+  consumerReleaseEntryPageCodec,
+  consumerReleaseReadmePageCodec,
+  consumerReleaseStyleDetailPageCodec,
+  consumerReleaseStylePageCodec,
   createPublicIndexQuery,
   consumerDirectoryPageCodec,
   consumerExactReleasePageCodec,
   consumerPackagePageCodec,
   consumerPublisherPageCodec,
+  projectConsumerReleaseAssetPage,
+  projectConsumerReleaseContent,
+  projectConsumerReleaseEntryDetailPage,
+  projectConsumerReleaseEntryPage,
+  projectConsumerReleaseReadmePage,
+  projectConsumerReleaseStyleDetailPage,
+  projectConsumerReleaseStylePage,
   RegistryClientProfileLimitExceededError,
   RegistrySnapshotFreshnessError,
   WorkshopRegistryError,
   verifyRegistryIndexBytesAgainstDescriptorV1,
+  verifyReleaseDocumentBytesAgainstIndexReleaseV1,
+  REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
+  type ConsumerReleaseContentV1,
   type PublicIndexQuery,
+  type RegistryAvailablePackageV1,
+  type ReleaseDocumentWireV1,
   type RegistrySnapshotDescriptorWireV1,
 } from '@/modules/registry/domain';
 import {
   createEmptyLocalPreviewProjectionV1,
+  createLocalPreviewEffectiveProposalStateV1,
+  createLocalPreviewInteractionProjectionV1,
   createLocalPreviewProjectionV1,
   LocalPreviewViewModelProfileError,
+  type LocalPreviewInteractionProjectionV1,
   type LocalPreviewProjectionV1,
 } from '@/modules/local-preview/ui/view-model';
 
+import {
+  decodeWorkshopConsumerReleaseContentRequest,
+  encodeWorkshopConsumerReleaseContentResponse,
+  type WorkshopConsumerReleaseContentRequestV1,
+  type WorkshopConsumerReleaseContentResponseV1,
+} from './consumer-release-content-protocol';
 import {
   decodeWorkshopConsumerRegistryRequest,
   encodeWorkshopConsumerRegistryResponse,
@@ -40,12 +81,19 @@ import {
   type WorkshopConsumerRegistryResponseV1,
 } from './consumer-registry-protocol';
 import {
+  decodeWorkshopLocalPreviewDetailRequest,
+  encodeWorkshopLocalPreviewDetailResponse,
+  type WorkshopLocalPreviewDetailErrorCodeV1,
+  type WorkshopLocalPreviewDetailRequestV1,
+  type WorkshopLocalPreviewDetailResponseV1,
+} from './local-preview-detail-protocol';
+import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
   workshopPreviewWorkerViewStateSchemaV2,
   type WorkshopPreviewWorkerErrorCodeV2,
-  type WorkshopPreviewWorkerRequestV2,
-  type WorkshopPreviewWorkerResponseV2,
+  type WorkshopPreviewWorkerRequestV3,
+  type WorkshopPreviewWorkerResponseV3,
   type WorkshopPreviewWorkerViewStateV2,
 } from './protocol';
 
@@ -55,11 +103,25 @@ type PackageIntent = Readonly<{
 }>;
 
 type IntentUndo = Readonly<{
+  kind: 'intent';
   packageId: string;
   previousIntent: PackageIntent | undefined;
   previousLock: string | undefined;
   previousExcluded: boolean;
 }>;
+
+type DirectSwitchUndo = Readonly<{
+  kind: 'direct-switch';
+  previousPackageContent: LocalPreviewPackageContentStateV1 | null;
+}>;
+
+type PackageContentUndo = Readonly<{
+  kind: 'package-content';
+  key: string;
+  previousPackageContent: LocalPreviewPackageContentStateV1;
+}>;
+
+type WorkerUndo = IntentUndo | DirectSwitchUndo | PackageContentUndo;
 
 type RegistryState = Readonly<{
   descriptor: RegistrySnapshotDescriptorWireV1;
@@ -75,11 +137,31 @@ type PendingReleaseDocumentResource = Readonly<{
 }>;
 
 type PendingReleaseDocumentHydration = Readonly<{
+  lane: 'actual' | 'proposal';
   requestId: string;
   sessionEpoch: number;
   registry: RegistryState;
   selections: readonly Readonly<{ packageId: string; version: string }>[];
   resources: readonly PendingReleaseDocumentResource[];
+}>;
+
+type PendingConsumerReleaseContent = {
+  readonly requestId: string;
+  readonly continuationId: string;
+  readonly sessionEpoch: number;
+  readonly registry: RegistryState;
+  readonly workshopPackage: RegistryAvailablePackageV1;
+  readonly version: string;
+  readonly byteLength: number;
+};
+
+type CachedConsumerReleaseContent = Readonly<{
+  registry: RegistryState;
+  workshopPackage: RegistryAvailablePackageV1;
+  version: string;
+  document: ReleaseDocumentWireV1;
+  overview: ConsumerReleaseContentV1;
+  byteLength: number;
 }>;
 
 type WorkerActionCheckpoint = Readonly<{
@@ -90,10 +172,15 @@ type WorkerActionCheckpoint = Readonly<{
   binding: LocalCardManifestBindingV1 | null;
   recognition: InstalledPackageRecognitionV1 | null;
   closure: HydratedReleaseDocumentClosureV1 | null;
+  actualState: LocalPreviewActualStateV1 | null;
+  proposalState: LocalPreviewProposalStateV1 | null;
+  packageContent: readonly (
+    readonly [string, LocalPreviewPackageContentStateV1]
+  )[];
   packageIntents: readonly (readonly [string, PackageIntent])[];
   locks: readonly (readonly [string, string])[];
   exclusions: readonly string[];
-  undo: readonly IntentUndo[];
+  undo: readonly WorkerUndo[];
   actualReleases: readonly (readonly [string, string])[];
   proposedReleases: readonly (readonly [string, string | null])[];
   lastStableProjection: LocalPreviewProjectionV1;
@@ -156,6 +243,8 @@ export type WorkshopPreviewWorkerTimer = Readonly<{
 }>;
 
 const MAX_TIMER_DELAY = 2_147_483_647;
+const MAX_PENDING_CONSUMER_RELEASE_CONTENT = 16;
+const MAX_CACHED_CONSUMER_RELEASE_DOCUMENTS = 4;
 const defaultTimer: WorkshopPreviewWorkerTimer = Object.freeze({
   set: (callback, delayMilliseconds) => globalThis.setTimeout(
     callback,
@@ -174,6 +263,17 @@ function compareBinaryText(left: string, right: string): number {
 
 function copyIntent(intent: PackageIntent | undefined): PackageIntent | undefined {
   return intent ? Object.freeze({ ...intent }) : undefined;
+}
+
+function consumerReleaseContentKey(packageId: string, version: string): string {
+  return JSON.stringify([packageId, version]);
+}
+
+function localPreviewPackageContentKey(
+  packageId: string,
+  version: string,
+): string {
+  return `${packageId}\u0000${version}`;
 }
 
 export class WorkshopPreviewWorkerRuntime {
@@ -195,7 +295,11 @@ export class WorkshopPreviewWorkerRuntime {
   #binding: LocalCardManifestBindingV1 | null = null;
   #recognition: InstalledPackageRecognitionV1 | null = null;
   #closure: HydratedReleaseDocumentClosureV1 | null = null;
+  #actualState: LocalPreviewActualStateV1 | null = null;
+  #proposalState: LocalPreviewProposalStateV1 | null = null;
   #pendingHydration: PendingReleaseDocumentHydration | null = null;
+  #consumerReleaseContentSequence = 0;
+  #cachedConsumerReleaseDocumentBytes = 0;
   #readOnly = false;
   #lastStableProjection: LocalPreviewProjectionV1 =
     createEmptyLocalPreviewProjectionV1();
@@ -203,10 +307,26 @@ export class WorkshopPreviewWorkerRuntime {
   readonly #packageIntents = new Map<string, PackageIntent>();
   readonly #locks = new Map<string, string>();
   readonly #exclusions = new Set<string>();
-  readonly #undo = new Array<IntentUndo>();
+  readonly #undo = new Array<WorkerUndo>();
+  readonly #packageContent = new Map<
+    string,
+    LocalPreviewPackageContentStateV1
+  >();
   readonly #actualReleases = new Map<string, string>();
   readonly #proposedReleases = new Map<string, string | null>();
   readonly #seenActionIds = new Set<string>();
+  readonly #pendingConsumerReleaseContent = new Map<
+    string,
+    PendingConsumerReleaseContent
+  >();
+  readonly #verifyingConsumerReleaseContent = new Map<
+    string,
+    PendingConsumerReleaseContent
+  >();
+  readonly #cachedConsumerReleaseContent = new Map<
+    string,
+    CachedConsumerReleaseContent
+  >();
 
   constructor(options: WorkshopPreviewWorkerRuntimeOptions) {
     this.#postMessage = options.postMessage;
@@ -224,7 +344,14 @@ export class WorkshopPreviewWorkerRuntime {
     this.#binding = null;
     this.#recognition = null;
     this.#closure = null;
+    this.#actualState = null;
+    this.#proposalState = null;
     this.#pendingHydration = null;
+    this.#packageContent.clear();
+    this.#pendingConsumerReleaseContent.clear();
+    this.#verifyingConsumerReleaseContent.clear();
+    this.#cachedConsumerReleaseContent.clear();
+    this.#cachedConsumerReleaseDocumentBytes = 0;
     this.#packageIntents.clear();
     this.#locks.clear();
     this.#exclusions.clear();
@@ -238,6 +365,26 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   async handleMessage(input: unknown): Promise<boolean> {
+    let contentRequest: WorkshopConsumerReleaseContentRequestV1 | null = null;
+    try {
+      contentRequest = decodeWorkshopConsumerReleaseContentRequest(input);
+    } catch {
+      // Consumer catalog and preview actions use independent protocol lineages.
+    }
+    if (contentRequest !== null) {
+      return this.#handleConsumerReleaseContentRequest(contentRequest);
+    }
+
+    let detailRequest: WorkshopLocalPreviewDetailRequestV1 | null = null;
+    try {
+      detailRequest = decodeWorkshopLocalPreviewDetailRequest(input);
+    } catch {
+      // Selected preview details have their own bounded request lineage.
+    }
+    if (detailRequest !== null) {
+      return this.#handleLocalPreviewDetailRequest(detailRequest);
+    }
+
     let consumerRequest: WorkshopConsumerRegistryRequestV1 | null = null;
     try {
       consumerRequest = decodeWorkshopConsumerRegistryRequest(input);
@@ -248,7 +395,7 @@ export class WorkshopPreviewWorkerRuntime {
       return this.#handleConsumerRegistryRequest(consumerRequest);
     }
 
-    let request: WorkshopPreviewWorkerRequestV2;
+    let request: WorkshopPreviewWorkerRequestV3;
     try {
       request = decodeWorkshopPreviewWorkerRequest(input);
     } catch {
@@ -370,6 +517,87 @@ export class WorkshopPreviewWorkerRuntime {
     return true;
   }
 
+  #handleLocalPreviewDetailRequest(
+    request: WorkshopLocalPreviewDetailRequestV1,
+  ): boolean {
+    if (this.#disposed) return false;
+    this.#expireIfNecessary(true);
+    if (request.sessionRevision !== this.#latestRevision) {
+      this.#emitLocalPreviewDetail({
+        channel: 'local-preview-detail',
+        requestId: request.requestId,
+        sessionRevision: request.sessionRevision,
+        status: 'stale',
+      });
+      return true;
+    }
+
+    try {
+      if (request.kind === 'node') {
+        const interaction = this.#createInteractionProjection();
+        const node = interaction.nodes.find((candidate) => (
+          candidate.kind === request.nodeKind
+          && candidate.ownerId === request.ownerId
+        ));
+        if (!node) {
+          this.#emitLocalPreviewDetailError(request, 'PREVIEW_NOT_READY');
+          return true;
+        }
+        this.#emitLocalPreviewDetail({
+          channel: 'local-preview-detail',
+          requestId: request.requestId,
+          sessionRevision: request.sessionRevision,
+          status: 'success',
+          result: { kind: 'node', node },
+        });
+        return true;
+      }
+
+      const content = this.#packageContent.get(localPreviewPackageContentKey(
+        request.packageId,
+        request.version,
+      ));
+      if (!content) {
+        this.#emitLocalPreviewDetailError(request, 'PACKAGE_NOT_FOUND');
+        return true;
+      }
+      const inventory = projectLocalPreviewPackageContentInventoryV1(content);
+      const entry = inventory.entries.find((candidate) => (
+        candidate.entryId === request.entryId
+      ));
+      if (!entry) {
+        this.#emitLocalPreviewDetailError(request, 'ENTRY_NOT_FOUND');
+        return true;
+      }
+      if (entry.actualContentStatus === 'unverified') {
+        this.#emitLocalPreviewDetailError(request, 'CONTENT_UNVERIFIED');
+        return true;
+      }
+      this.#emitLocalPreviewDetail({
+        channel: 'local-preview-detail',
+        requestId: request.requestId,
+        sessionRevision: request.sessionRevision,
+        status: 'success',
+        result: {
+          kind: 'package-entry-content',
+          detail: projectLocalPreviewPackageContentEntryDetailV1(
+            content,
+            request.entryId,
+          ),
+        },
+      });
+    } catch (error) {
+      this.#emitLocalPreviewDetailError(
+        request,
+        error instanceof LocalPreviewViewModelProfileError
+          || error instanceof RegistryClientProfileLimitExceededError
+          ? 'CLIENT_PROFILE_LIMIT_EXCEEDED'
+          : 'INTERNAL',
+      );
+    }
+    return true;
+  }
+
   async #executeConsumerRegistryQuery(
     query: PublicIndexQuery,
     request: WorkshopConsumerRegistryRequestV1,
@@ -448,6 +676,386 @@ export class WorkshopPreviewWorkerRuntime {
     return null;
   }
 
+  async #handleConsumerReleaseContentRequest(
+    request: WorkshopConsumerReleaseContentRequestV1,
+  ): Promise<boolean> {
+    if (this.#disposed) return false;
+    const requestWasPending = this.#pendingConsumerReleaseContent.has(
+      request.requestId,
+    ) || this.#verifyingConsumerReleaseContent.has(request.requestId);
+    this.#expireIfNecessary(true);
+    if (request.kind === 'cancel') {
+      this.#pendingConsumerReleaseContent.delete(request.requestId);
+      this.#verifyingConsumerReleaseContent.delete(request.requestId);
+      return true;
+    }
+    if (request.kind === 'complete' && this.#readOnly) {
+      if (!requestWasPending) {
+        this.#emitConsumerReleaseContentError(
+          request.requestId,
+          'SNAPSHOT_EXPIRED',
+        );
+      }
+      return true;
+    }
+    const registry = this.#registry;
+    if (registry === null) {
+      this.#emitConsumerReleaseContentError(request.requestId, 'REGISTRY_NOT_READY');
+      return true;
+    }
+
+    if (request.kind === 'open') {
+      this.#openConsumerReleaseContent(registry, request);
+      return true;
+    }
+    if (request.kind === 'query') {
+      this.#queryConsumerReleaseContent(registry, request);
+      return true;
+    }
+
+    await this.#completeConsumerReleaseContent(registry, request);
+    return true;
+  }
+
+  #openConsumerReleaseContent(
+    registry: RegistryState,
+    request: Extract<WorkshopConsumerReleaseContentRequestV1, { kind: 'open' }>,
+  ): void {
+    if (
+      this.#pendingConsumerReleaseContent.has(request.requestId)
+      || this.#verifyingConsumerReleaseContent.has(request.requestId)
+    ) {
+      this.#emitConsumerReleaseContentError(
+        request.requestId,
+        'CLIENT_PROFILE_LIMIT_EXCEEDED',
+      );
+      return;
+    }
+    const key = consumerReleaseContentKey(request.packageId, request.version);
+    const cached = this.#cachedConsumerReleaseContent.get(key);
+    if (cached?.registry === registry) {
+      this.#cachedConsumerReleaseContent.delete(key);
+      this.#cachedConsumerReleaseContent.set(key, cached);
+      this.#emitConsumerReleaseContent({
+        channel: 'consumer-release-content',
+        requestId: request.requestId,
+        status: 'success',
+        result: {
+          kind: 'overview',
+          projection: consumerReleaseContentCodec.encode(cached.overview),
+        },
+      });
+      return;
+    }
+    if (this.#readOnly) {
+      this.#emitConsumerReleaseContentError(request.requestId, 'SNAPSHOT_EXPIRED');
+      return;
+    }
+
+    const workshopPackage = registry.index.wire.packages.find((candidate) => (
+      candidate.packageId === request.packageId
+    ));
+    if (!workshopPackage || workshopPackage.availability !== 'available') {
+      this.#emitConsumerReleaseContentError(request.requestId, 'RELEASE_NOT_FOUND');
+      return;
+    }
+    const release = workshopPackage.releases.find((candidate) => (
+      candidate.version === request.version
+    ));
+    if (!release) {
+      this.#emitConsumerReleaseContentError(request.requestId, 'RELEASE_NOT_FOUND');
+      return;
+    }
+    if (
+      this.#pendingConsumerReleaseContent.size
+        + this.#verifyingConsumerReleaseContent.size
+        >= MAX_PENDING_CONSUMER_RELEASE_CONTENT
+      || release.releaseDocument.byteLength
+        > REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES
+          - this.#consumerReleaseContentInFlightBytes()
+    ) {
+      this.#emitConsumerReleaseContentError(
+        request.requestId,
+        'CLIENT_PROFILE_LIMIT_EXCEEDED',
+      );
+      return;
+    }
+
+    const url = new URL(
+      release.releaseDocument.pathname,
+      registry.descriptor.contentBaseUrl,
+    ).toString();
+    if (url !== `${registry.descriptor.contentBaseUrl}${release.releaseDocument.pathname}`) {
+      this.#emitConsumerReleaseContentError(request.requestId, 'INTERNAL');
+      return;
+    }
+    const continuationId = `rd_${++this.#consumerReleaseContentSequence}`;
+    this.#pendingConsumerReleaseContent.set(request.requestId, {
+      requestId: request.requestId,
+      continuationId,
+      sessionEpoch: this.#sessionEpoch,
+      registry,
+      workshopPackage,
+      version: release.version,
+      byteLength: release.releaseDocument.byteLength,
+    });
+    this.#emitConsumerReleaseContent({
+      channel: 'consumer-release-content',
+      requestId: request.requestId,
+      status: 'fetch',
+      continuationId,
+      resource: {
+        url,
+        byteLength: release.releaseDocument.byteLength,
+      },
+    });
+  }
+
+  #consumerReleaseContentInFlightBytes(): number {
+    let total = 0;
+    for (const pending of this.#pendingConsumerReleaseContent.values()) {
+      total += pending.byteLength;
+    }
+    for (const verifying of this.#verifyingConsumerReleaseContent.values()) {
+      total += verifying.byteLength;
+    }
+    return total;
+  }
+
+  async #completeConsumerReleaseContent(
+    registry: RegistryState,
+    request: Extract<WorkshopConsumerReleaseContentRequestV1, { kind: 'complete' }>,
+  ): Promise<void> {
+    const verifying = this.#verifyingConsumerReleaseContent.get(
+      request.requestId,
+    );
+    if (verifying) {
+      this.#verifyingConsumerReleaseContent.delete(request.requestId);
+      this.#emitConsumerReleaseContentError(
+        request.requestId,
+        'RELEASE_DOCUMENT_INVALID',
+      );
+      return;
+    }
+    const pending = this.#pendingConsumerReleaseContent.get(request.requestId);
+    if (pending) this.#pendingConsumerReleaseContent.delete(request.requestId);
+    if (
+      !pending
+      || pending.registry !== registry
+      || pending.sessionEpoch !== this.#sessionEpoch
+      || pending.continuationId !== request.continuationId
+      || request.bytes.byteLength !== pending.byteLength
+    ) {
+      this.#emitConsumerReleaseContentError(
+        request.requestId,
+        'RELEASE_DOCUMENT_INVALID',
+      );
+      return;
+    }
+    this.#verifyingConsumerReleaseContent.set(request.requestId, pending);
+
+    try {
+      const verified = await verifyReleaseDocumentBytesAgainstIndexReleaseV1(
+        pending.workshopPackage,
+        pending.version,
+        request.bytes,
+      );
+      this.#expireIfNecessary(true);
+      if (
+        this.#disposed
+        || this.#readOnly
+        || this.#sessionEpoch !== pending.sessionEpoch
+        || this.#registry !== registry
+        || this.#verifyingConsumerReleaseContent.get(request.requestId) !== pending
+      ) {
+        return;
+      }
+      const overview = projectConsumerReleaseContent(
+        registry.descriptor.contentBaseUrl,
+        pending.workshopPackage,
+        pending.version,
+        verified.wire,
+      );
+      const cached = Object.freeze({
+        registry,
+        workshopPackage: pending.workshopPackage,
+        version: pending.version,
+        document: verified.wire,
+        overview,
+        byteLength: verified.identity.byteLength,
+      });
+      this.#cacheConsumerReleaseContent(cached);
+      this.#verifyingConsumerReleaseContent.delete(request.requestId);
+      this.#emitConsumerReleaseContent({
+        channel: 'consumer-release-content',
+        requestId: request.requestId,
+        status: 'success',
+        result: {
+          kind: 'overview',
+          projection: consumerReleaseContentCodec.encode(overview),
+        },
+      });
+    } catch {
+      if (
+        this.#verifyingConsumerReleaseContent.get(request.requestId) !== pending
+      ) return;
+      this.#verifyingConsumerReleaseContent.delete(request.requestId);
+      this.#emitConsumerReleaseContentError(
+        request.requestId,
+        'RELEASE_DOCUMENT_INVALID',
+      );
+    }
+  }
+
+  #queryConsumerReleaseContent(
+    registry: RegistryState,
+    request: Extract<WorkshopConsumerReleaseContentRequestV1, { kind: 'query' }>,
+  ): void {
+    const key = consumerReleaseContentKey(request.packageId, request.version);
+    const cached = this.#cachedConsumerReleaseContent.get(key);
+    if (!cached || cached.registry !== registry) {
+      this.#emitConsumerReleaseContentError(request.requestId, 'CONTENT_NOT_LOADED');
+      return;
+    }
+    try {
+      let result: Extract<WorkshopConsumerReleaseContentResponseV1, {
+        status: 'success';
+      }>['result'];
+      if (request.view.kind === 'entries') {
+        result = {
+          kind: 'entries',
+          projection: consumerReleaseEntryPageCodec.encode(
+            projectConsumerReleaseEntryPage(
+              request.packageId,
+              request.version,
+              cached.document,
+              request.view.offset,
+            ),
+          ),
+        };
+      } else if (request.view.kind === 'assets') {
+        result = {
+          kind: 'assets',
+          projection: consumerReleaseAssetPageCodec.encode(
+            projectConsumerReleaseAssetPage(
+              registry.descriptor.contentBaseUrl,
+              request.packageId,
+              request.version,
+              cached.document,
+              request.view.offset,
+            ),
+          ),
+        };
+      } else if (request.view.kind === 'styles') {
+        result = {
+          kind: 'styles',
+          projection: consumerReleaseStylePageCodec.encode(
+            projectConsumerReleaseStylePage(
+              request.packageId,
+              request.version,
+              cached.document,
+              request.view.offset,
+            ),
+          ),
+        };
+      } else if (request.view.kind === 'readme') {
+        result = {
+          kind: 'readme',
+          projection: consumerReleaseReadmePageCodec.encode(
+            projectConsumerReleaseReadmePage(
+              request.packageId,
+              request.version,
+              cached.document,
+              request.view.offset,
+            ),
+          ),
+        };
+      } else if (request.view.kind === 'entry-detail') {
+        result = {
+          kind: 'entry-detail',
+          projection: consumerReleaseEntryDetailPageCodec.encode(
+            projectConsumerReleaseEntryDetailPage(
+              request.packageId,
+              request.version,
+              cached.document,
+              request.view.entryId,
+              request.view.offset,
+            ),
+          ),
+        };
+      } else {
+        result = {
+          kind: 'style-detail',
+          projection: consumerReleaseStyleDetailPageCodec.encode(
+            projectConsumerReleaseStyleDetailPage(
+              request.packageId,
+              request.version,
+              cached.document,
+              request.view.path,
+              request.view.offset,
+            ),
+          ),
+        };
+      }
+      this.#cachedConsumerReleaseContent.delete(key);
+      this.#cachedConsumerReleaseContent.set(key, cached);
+      this.#emitConsumerReleaseContent({
+        channel: 'consumer-release-content',
+        requestId: request.requestId,
+        status: 'success',
+        result,
+      });
+    } catch {
+      this.#emitConsumerReleaseContentError(request.requestId, 'QUERY_INVALID');
+    }
+  }
+
+  #cacheConsumerReleaseContent(cached: CachedConsumerReleaseContent): void {
+    if (cached.byteLength > REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES) {
+      throw new RegistryClientProfileLimitExceededError(
+        'previewReleaseDocumentBytes',
+        cached.byteLength,
+        REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
+      );
+    }
+    const key = consumerReleaseContentKey(
+      cached.workshopPackage.packageId,
+      cached.version,
+    );
+    const replaced = this.#cachedConsumerReleaseContent.get(key);
+    if (replaced) {
+      this.#cachedConsumerReleaseDocumentBytes -= replaced.byteLength;
+      this.#cachedConsumerReleaseContent.delete(key);
+    }
+    while (
+      this.#cachedConsumerReleaseContent.size >= MAX_CACHED_CONSUMER_RELEASE_DOCUMENTS
+      || this.#cachedConsumerReleaseDocumentBytes + cached.byteLength
+        > REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES
+    ) {
+      const oldestKey = this.#cachedConsumerReleaseContent.keys().next().value;
+      if (typeof oldestKey !== 'string') break;
+      const oldest = this.#cachedConsumerReleaseContent.get(oldestKey);
+      this.#cachedConsumerReleaseContent.delete(oldestKey);
+      if (oldest) this.#cachedConsumerReleaseDocumentBytes -= oldest.byteLength;
+    }
+    this.#cachedConsumerReleaseContent.set(key, cached);
+    this.#cachedConsumerReleaseDocumentBytes += cached.byteLength;
+  }
+
+  #emitConsumerReleaseContentError(
+    requestId: string,
+    code: Extract<WorkshopConsumerReleaseContentResponseV1, {
+      status: 'error';
+    }>['code'],
+  ): void {
+    this.#emitConsumerReleaseContent({
+      channel: 'consumer-release-content',
+      requestId,
+      status: 'error',
+      code,
+    });
+  }
+
   #captureActionCheckpoint(): WorkerActionCheckpoint {
     return {
       sessionEpoch: this.#sessionEpoch,
@@ -457,6 +1065,9 @@ export class WorkshopPreviewWorkerRuntime {
       binding: this.#binding,
       recognition: this.#recognition,
       closure: this.#closure,
+      actualState: this.#actualState,
+      proposalState: this.#proposalState,
+      packageContent: [...this.#packageContent],
       packageIntents: [...this.#packageIntents],
       locks: [...this.#locks],
       exclusions: [...this.#exclusions],
@@ -473,6 +1084,12 @@ export class WorkshopPreviewWorkerRuntime {
     this.#binding = checkpoint.binding;
     this.#recognition = checkpoint.recognition;
     this.#closure = checkpoint.closure;
+    this.#actualState = checkpoint.actualState;
+    this.#proposalState = checkpoint.proposalState;
+    this.#packageContent.clear();
+    checkpoint.packageContent.forEach(([key, state]) => {
+      this.#packageContent.set(key, state);
+    });
     this.#packageIntents.clear();
     checkpoint.packageIntents.forEach(([packageId, intent]) => {
       this.#packageIntents.set(packageId, intent);
@@ -503,7 +1120,7 @@ export class WorkshopPreviewWorkerRuntime {
     }
   }
 
-  #acceptAction(request: WorkshopPreviewWorkerRequestV2): boolean {
+  #acceptAction(request: WorkshopPreviewWorkerRequestV3): boolean {
     if (request.sessionRevision <= this.#latestRevision) return false;
     this.#latestRevision = request.sessionRevision;
     this.#latestActionId = null;
@@ -516,25 +1133,27 @@ export class WorkshopPreviewWorkerRuntime {
     return true;
   }
 
-  #prepareAction(request: WorkshopPreviewWorkerRequestV2): void {
+  #prepareAction(request: WorkshopPreviewWorkerRequestV3): void {
     this.#expireIfNecessary(true);
     if (this.#readOnly) return;
+    const completesHydration = request.kind === 'complete-release-documents'
+      || request.kind === 'complete-actual-release-documents';
     if (
-      request.kind !== 'complete-release-documents'
+      !completesHydration
       || this.#pendingHydration?.requestId !== request.requestId
     ) {
       this.#pendingHydration = null;
     }
   }
 
-  #isCurrent(request: WorkshopPreviewWorkerRequestV2): boolean {
+  #isCurrent(request: WorkshopPreviewWorkerRequestV3): boolean {
     return !this.#disposed
       && request.sessionRevision === this.#latestRevision
       && request.actionId === this.#latestActionId;
   }
 
   async #execute(
-    request: WorkshopPreviewWorkerRequestV2,
+    request: WorkshopPreviewWorkerRequestV3,
     actionEpoch: number,
   ): Promise<WorkerExecutionOutcome> {
     if (request.kind === 'bootstrap-registry') {
@@ -562,11 +1181,26 @@ export class WorkshopPreviewWorkerRuntime {
       return { kind: 'state', transition: 'intent-updated' };
     }
     if (request.kind === 'undo') {
-      this.#undoIntent();
+      this.#undoAction();
       return { kind: 'state', transition: 'undo-applied' };
+    }
+    if (request.kind === 'apply-direct-switch') {
+      this.#applyDirectSwitch(request.actionId, request.action);
+      return { kind: 'state', transition: 'intent-updated' };
+    }
+    if (request.kind === 'apply-package-content') {
+      this.#applyPackageContent(
+        request.packageId,
+        request.version,
+        request.operation,
+      );
+      return { kind: 'state', transition: 'intent-updated' };
     }
     if (request.kind === 'prepare-release-documents') {
       return this.#prepareReleaseDocuments(request, actionEpoch);
+    }
+    if (request.kind === 'prepare-actual-release-documents') {
+      return this.#prepareActualReleaseDocuments(request, actionEpoch);
     }
 
     await this.#completeReleaseDocuments(request, actionEpoch);
@@ -574,7 +1208,7 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   async #bootstrapRegistry(
-    request: Extract<WorkshopPreviewWorkerRequestV2, {
+    request: Extract<WorkshopPreviewWorkerRequestV3, {
       kind: 'bootstrap-registry';
     }>,
     actionEpoch: number,
@@ -608,7 +1242,7 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   async #importCard(
-    request: Extract<WorkshopPreviewWorkerRequestV2, { kind: 'import-card' }>,
+    request: Extract<WorkshopPreviewWorkerRequestV3, { kind: 'import-card' }>,
     actionEpoch: number,
   ): Promise<'first-card-merged' | 'card-replaced'> {
     const registry = this.#registry;
@@ -652,12 +1286,13 @@ export class WorkshopPreviewWorkerRuntime {
     this.#closure = null;
     this.#hasImportedCard = true;
     this.#rebuildActualAndProposed();
+    this.#rebuildActualStateAndContent();
     return isFirstCard ? 'first-card-merged' : 'card-replaced';
   }
 
   #setPackageIntent(
     packageId: string,
-    intentInput: Extract<WorkshopPreviewWorkerRequestV2, {
+    intentInput: Extract<WorkshopPreviewWorkerRequestV3, {
       kind: 'set-package-intent';
     }>['intent'],
   ): void {
@@ -694,6 +1329,7 @@ export class WorkshopPreviewWorkerRuntime {
     }
 
     this.#undo.push(Object.freeze({
+      kind: 'intent',
       packageId,
       previousIntent: copyIntent(this.#packageIntents.get(packageId)),
       previousLock: this.#locks.get(packageId),
@@ -730,9 +1366,26 @@ export class WorkshopPreviewWorkerRuntime {
     this.#rebuildProposed();
   }
 
-  #undoIntent(): void {
+  #undoAction(): void {
     const undo = this.#undo.pop();
     if (!undo) throw new UndoUnavailableError();
+    if (undo.kind === 'direct-switch') {
+      if (!this.#proposalState) throw new UndoUnavailableError();
+      this.#proposalState = undoLocalPreviewProposalActionV1(
+        this.#proposalState,
+      );
+      if (undo.previousPackageContent) {
+        this.#packageContent.set(localPreviewPackageContentKey(
+          undo.previousPackageContent.packageId,
+          undo.previousPackageContent.version,
+        ), undo.previousPackageContent);
+      }
+      return;
+    }
+    if (undo.kind === 'package-content') {
+      this.#packageContent.set(undo.key, undo.previousPackageContent);
+      return;
+    }
     if (undo.previousIntent) {
       this.#packageIntents.set(undo.packageId, undo.previousIntent);
     } else {
@@ -752,15 +1405,68 @@ export class WorkshopPreviewWorkerRuntime {
     this.#rebuildProposed();
   }
 
+  #applyDirectSwitch(
+    actionId: string,
+    action: LocalPreviewDirectSwitchActionV1,
+  ): void {
+    const proposal = this.#proposalState;
+    if (!proposal) throw new CardAnalysisError();
+    const nextProposal = applyLocalPreviewDirectSwitchActionV1(proposal, {
+      actionId,
+      action,
+    });
+    const owner = action.kind === 'set-node-enabled'
+      || action.kind === 'reset-node-switch-defaults'
+      ? action.target
+      : action.owner;
+    let previousPackageContent: LocalPreviewPackageContentStateV1 | null = null;
+    if (owner.kind === 'package') {
+      const pkg = nextProposal.packages.find(({ id }) => id === owner.id);
+      if (!pkg || pkg.version === null) throw new PackageSelectionError();
+      const key = localPreviewPackageContentKey(pkg.id, pkg.version);
+      const content = this.#packageContent.get(key);
+      if (!content) throw new PackageSelectionError();
+      previousPackageContent = content;
+      this.#packageContent.set(
+        key,
+        synchronizeLocalPreviewPackageContentSwitchesV1(
+          content,
+          pkg.entries.map(({ entryId, enabled }) => ({ entryId, enabled })),
+        ),
+      );
+    }
+    this.#proposalState = nextProposal;
+    this.#undo.push(Object.freeze({
+      kind: 'direct-switch',
+      previousPackageContent,
+    }));
+  }
+
+  #applyPackageContent(
+    packageId: string,
+    version: string,
+    operation: LocalPreviewPackageContentOperationV1,
+  ): void {
+    const key = localPreviewPackageContentKey(packageId, version);
+    const current = this.#packageContent.get(key);
+    if (!current) throw new PackageSelectionError();
+    const next = applyLocalPreviewPackageContentOperationV1(current, operation);
+    this.#packageContent.set(key, next);
+    this.#undo.push(Object.freeze({
+      kind: 'package-content',
+      key,
+      previousPackageContent: current,
+    }));
+  }
+
   #prepareReleaseDocuments(
-    request: Extract<WorkshopPreviewWorkerRequestV2, {
+    request: Extract<WorkshopPreviewWorkerRequestV3, {
       kind: 'prepare-release-documents';
     }>,
     actionEpoch: number,
   ): Extract<WorkerExecutionOutcome, {
     kind: 'release-document-fetch-plan';
   }> {
-    const registry = this.#requireRegistry();
     const expectedSelections = new Map<string, string>();
     for (const [packageId, proposedVersion] of this.#proposedReleases) {
       if (proposedVersion === null) throw new PackageSelectionError();
@@ -769,7 +1475,6 @@ export class WorkshopPreviewWorkerRuntime {
     if (request.selections.length !== expectedSelections.size) {
       throw new PackageSelectionError();
     }
-    const resources: PendingReleaseDocumentResource[] = [];
     for (const selection of request.selections) {
       if (
         expectedSelections.get(selection.packageId) !== selection.version
@@ -777,6 +1482,48 @@ export class WorkshopPreviewWorkerRuntime {
         throw new PackageSelectionError();
       }
       expectedSelections.delete(selection.packageId);
+    }
+    return this.#prepareReleaseDocumentSelections(
+      request,
+      request.selections,
+      actionEpoch,
+      'proposal',
+    );
+  }
+
+  #prepareActualReleaseDocuments(
+    request: Extract<WorkshopPreviewWorkerRequestV3, {
+      kind: 'prepare-actual-release-documents';
+    }>,
+    actionEpoch: number,
+  ): Extract<WorkerExecutionOutcome, {
+    kind: 'release-document-fetch-plan';
+  }> {
+    if (!this.#snapshot || !this.#binding || !this.#recognition) {
+      throw new CardAnalysisError();
+    }
+    const selections = [...this.#actualReleases]
+      .sort(([left], [right]) => compareBinaryText(left, right))
+      .map(([packageId, version]) => Object.freeze({ packageId, version }));
+    return this.#prepareReleaseDocumentSelections(
+      request,
+      selections,
+      actionEpoch,
+      'actual',
+    );
+  }
+
+  #prepareReleaseDocumentSelections(
+    request: WorkshopPreviewWorkerRequestV3,
+    selections: readonly Readonly<{ packageId: string; version: string }>[],
+    actionEpoch: number,
+    lane: PendingReleaseDocumentHydration['lane'],
+  ): Extract<WorkerExecutionOutcome, {
+    kind: 'release-document-fetch-plan';
+  }> {
+    const registry = this.#requireRegistry();
+    const resources: PendingReleaseDocumentResource[] = [];
+    for (const selection of selections) {
       const pkg = registry.index.wire.packages.find(
         (candidate) => candidate.packageId === selection.packageId,
       );
@@ -803,10 +1550,11 @@ export class WorkshopPreviewWorkerRuntime {
     }
     this.#assertCommitFence(request, actionEpoch, registry);
     this.#pendingHydration = Object.freeze({
+      lane,
       requestId: request.actionId,
       sessionEpoch: actionEpoch,
       registry,
-      selections: Object.freeze(request.selections.map((selection) => (
+      selections: Object.freeze(selections.map((selection) => (
         Object.freeze({ ...selection })
       ))),
       resources: Object.freeze(resources),
@@ -821,8 +1569,8 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   async #completeReleaseDocuments(
-    request: Extract<WorkshopPreviewWorkerRequestV2, {
-      kind: 'complete-release-documents';
+    request: Extract<WorkshopPreviewWorkerRequestV3, {
+      kind: 'complete-release-documents' | 'complete-actual-release-documents';
     }>,
     actionEpoch: number,
   ): Promise<void> {
@@ -834,6 +1582,8 @@ export class WorkshopPreviewWorkerRuntime {
       || pending.sessionEpoch !== actionEpoch
       || pending.registry !== this.#registry
       || pending.resources.length !== request.documents.length
+      || (request.kind === 'complete-actual-release-documents')
+        !== (pending.lane === 'actual')
     ) {
       throw new PackageSelectionError();
     }
@@ -855,10 +1605,17 @@ export class WorkshopPreviewWorkerRuntime {
     });
     this.#assertCommitFence(request, actionEpoch, pending.registry);
     this.#closure = closure;
+    if (pending.lane === 'actual') {
+      this.#rebuildActualStateAndContent();
+    }
   }
 
   #clearTransientPlan(): void {
     this.#pendingHydration = null;
+    this.#closure = null;
+    this.#actualState = null;
+    this.#proposalState = null;
+    this.#packageContent.clear();
     this.#packageIntents.clear();
     this.#locks.clear();
     this.#exclusions.clear();
@@ -868,18 +1625,62 @@ export class WorkshopPreviewWorkerRuntime {
 
   #rebuildActualAndProposed(): void {
     this.#actualReleases.clear();
+    const releasesByPackageId = new Map<string, InstalledPackageRecognitionV1[
+      'releases'
+    ]>();
     for (const release of this.#recognition?.releases ?? []) {
+      const releases = releasesByPackageId.get(release.packageId) ?? [];
+      releasesByPackageId.set(release.packageId, [...releases, release]);
+    }
+    for (const [packageId, releases] of releasesByPackageId) {
+      const release = releases.length === 1 ? releases[0] : undefined;
       if (
-        release.status === 'available'
-        || release.status === 'yanked'
-        || release.status === 'withdrawn'
+        release
+        && (
+          release.status === 'available'
+          || release.status === 'yanked'
+          || release.status === 'withdrawn'
+        )
       ) {
-        if (!this.#actualReleases.has(release.packageId)) {
-          this.#actualReleases.set(release.packageId, release.version);
-        }
+        this.#actualReleases.set(packageId, release.version);
       }
     }
     this.#rebuildProposed();
+  }
+
+  #rebuildActualStateAndContent(): void {
+    if (!this.#snapshot || !this.#binding || !this.#recognition) {
+      this.#actualState = null;
+      this.#proposalState = null;
+      this.#packageContent.clear();
+      return;
+    }
+    const actual = createLocalPreviewActualStateV1({
+      snapshot: this.#snapshot,
+      binding: this.#binding,
+      recognition: this.#recognition,
+      closure: this.#closure,
+    });
+    this.#actualState = actual;
+    this.#proposalState = createLocalPreviewProposalStateV1(actual);
+    this.#packageContent.clear();
+    for (const release of this.#closure?.releases ?? []) {
+      const recognition = this.#recognition.releases.find((candidate) => (
+        candidate.packageId === release.packageId
+        && candidate.version === release.version
+        && candidate.status === release.availability
+      ));
+      if (!recognition) continue;
+      const content = createLocalPreviewPackageContentStateV1({
+        snapshot: this.#snapshot,
+        recognition,
+        release,
+      });
+      this.#packageContent.set(localPreviewPackageContentKey(
+        content.packageId,
+        content.version,
+      ), content);
+    }
   }
 
   #rebuildProposed(): void {
@@ -909,10 +1710,19 @@ export class WorkshopPreviewWorkerRuntime {
 
   #commitSnapshotExpiry(emit: boolean): void {
     if (!this.#registry || this.#readOnly) return;
+    const consumerRequestIds = new Set([
+      ...this.#pendingConsumerReleaseContent.keys(),
+      ...this.#verifyingConsumerReleaseContent.keys(),
+    ]);
     this.#readOnly = true;
     this.#pendingHydration = null;
     this.#sessionEpoch += 1;
+    this.#pendingConsumerReleaseContent.clear();
+    this.#verifyingConsumerReleaseContent.clear();
     this.#clearExpiryTimer();
+    for (const requestId of consumerRequestIds) {
+      this.#emitConsumerReleaseContentError(requestId, 'SNAPSHOT_EXPIRED');
+    }
     if (emit && this.#latestActionId !== null) {
       this.#emit({
         kind: 'snapshot-expired',
@@ -949,7 +1759,7 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   #assertCommitFence(
-    request: WorkshopPreviewWorkerRequestV2,
+    request: WorkshopPreviewWorkerRequestV3,
     actionEpoch: number,
     registry: RegistryState | null,
   ): void {
@@ -1069,18 +1879,21 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   #createProjection(): LocalPreviewProjectionV1 {
-    const actual = this.#snapshot && this.#binding && this.#recognition
-      ? createLocalPreviewActualStateV1({
-          snapshot: this.#snapshot,
-          binding: this.#binding,
-          recognition: this.#recognition,
-          closure: this.#closure,
-        })
-      : null;
-    return createLocalPreviewProjectionV1({
+    return createLocalPreviewProjectionV1(this.#createProjectionInput());
+  }
+
+  #createProjectionInput() {
+    const packageContent = new Map(
+      [...this.#packageContent].map(([key, content]) => (
+        [key, projectLocalPreviewPackageContentInventoryV1(content)] as const
+      )),
+    );
+    return {
       registryIndex: this.#registry?.index ?? null,
-      actual,
+      actual: this.#actualState,
+      proposalState: this.#proposalState,
       closure: this.#closure,
+      packageContent,
       packageIntents: this.#packageIntents,
       sessionRevision: Math.max(0, this.#latestRevision),
       checking: false,
@@ -1088,6 +1901,17 @@ export class WorkshopPreviewWorkerRuntime {
       missingActualReason: this.#snapshot !== null && this.#registry === null
         ? 'network-incomplete'
         : 'pending-card-context',
+    } as const;
+  }
+
+  #createInteractionProjection(): LocalPreviewInteractionProjectionV1 {
+    const input = this.#createProjectionInput();
+    const projection = createLocalPreviewProjectionV1(input);
+    return createLocalPreviewInteractionProjectionV1({
+      state: createLocalPreviewEffectiveProposalStateV1(input),
+      graph: projection.graph,
+      packageContent: input.packageContent,
+      readOnly: this.#readOnly,
     });
   }
 
@@ -1113,7 +1937,7 @@ export class WorkshopPreviewWorkerRuntime {
     return 'INTERNAL';
   }
 
-  #emit(response: WorkshopPreviewWorkerResponseV2): void {
+  #emit(response: WorkshopPreviewWorkerResponseV3): void {
     if (this.#disposed) return;
     this.#postMessage(encodeWorkshopPreviewWorkerResponse(response));
   }
@@ -1121,6 +1945,33 @@ export class WorkshopPreviewWorkerRuntime {
   #emitConsumerRegistry(response: WorkshopConsumerRegistryResponseV1): void {
     if (this.#disposed) return;
     this.#postMessage(encodeWorkshopConsumerRegistryResponse(response));
+  }
+
+  #emitConsumerReleaseContent(
+    response: WorkshopConsumerReleaseContentResponseV1,
+  ): void {
+    if (this.#disposed) return;
+    this.#postMessage(encodeWorkshopConsumerReleaseContentResponse(response));
+  }
+
+  #emitLocalPreviewDetail(
+    response: WorkshopLocalPreviewDetailResponseV1,
+  ): void {
+    if (this.#disposed) return;
+    this.#postMessage(encodeWorkshopLocalPreviewDetailResponse(response));
+  }
+
+  #emitLocalPreviewDetailError(
+    request: WorkshopLocalPreviewDetailRequestV1,
+    code: WorkshopLocalPreviewDetailErrorCodeV1,
+  ): void {
+    this.#emitLocalPreviewDetail({
+      channel: 'local-preview-detail',
+      requestId: request.requestId,
+      sessionRevision: request.sessionRevision,
+      status: 'error',
+      code,
+    });
   }
 }
 

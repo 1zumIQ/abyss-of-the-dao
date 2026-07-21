@@ -10,7 +10,7 @@ import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/ses
 import { workshopPreviewSessionStatus } from './presentation';
 import { useEphemeralWorkshopPreviewFile } from './useEphemeralWorkshopPreviewFile';
 import { WorkshopPreviewFilePicker } from './WorkshopPreviewFilePicker';
-import { WorkshopPreviewGraphSurface } from './WorkshopPreviewGraphSurface';
+import { WorkshopPreviewGraphExplorer } from './WorkshopPreviewGraphExplorer';
 import { WorkshopPreviewNotice } from './WorkshopPreviewNotice';
 import { WorkshopPreviewSummary } from './WorkshopPreviewSummary';
 import styles from './workshop-preview-panel.module.css';
@@ -82,10 +82,9 @@ export function WorkshopPreviewPanelContent({
                 preview={preview}
               />
             </div>
-            <WorkshopPreviewGraphSurface
-              active
-              className={styles.dockGraph}
-              projection={preview.state.projection}
+            <WorkshopPreviewGraphExplorer
+              graphClassName={styles.dockGraph}
+              preview={preview}
             />
             <div className={styles.dockActions}>
               <p>完整视图会展开调整差异和本地内容详情。</p>

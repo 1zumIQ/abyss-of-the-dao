@@ -16,6 +16,12 @@ import {
 } from '@/modules/registry/domain';
 
 import {
+  decodeWorkshopConsumerReleaseContentResponse,
+  encodeWorkshopConsumerReleaseContentRequest,
+  type WorkshopConsumerReleaseContentRequestV1,
+  type WorkshopConsumerReleaseContentResponseV1,
+} from './consumer-release-content-protocol';
+import {
   decodeWorkshopConsumerRegistryResponse,
   encodeWorkshopConsumerRegistryRequest,
   type WorkshopConsumerRegistryQueryV1,
@@ -38,6 +44,7 @@ const packageId = 'dlc:daoyuan.worker_fixture';
 const version = '2.0.0';
 const artifactSha256 = '2'.repeat(64);
 const entryId = 'entry_018f0000-0000-7000-8000-000000000001';
+const stylePath = 'assets/worker-fixture.css';
 const packageRecordId = '018f0000-0000-7000-8000-000000000002';
 const keyId = 'workshop-preview-worker-v1';
 const createdAt = '2026-07-20T00:00:00.000Z';
@@ -80,7 +87,10 @@ async function sha256(bytes: Uint8Array): Promise<string> {
   )).join('');
 }
 
-async function createSignedFixture(packageCount = 1): Promise<Readonly<{
+async function createSignedFixture(
+  packageCount = 1,
+  releaseReadme = '',
+): Promise<Readonly<{
   descriptor: RegistrySnapshotDescriptorWireV1;
   descriptorBytes: Uint8Array<ArrayBuffer>;
   indexBytes: Uint8Array<ArrayBuffer>;
@@ -128,10 +138,10 @@ async function createSignedFixture(packageCount = 1): Promise<Readonly<{
     ordering: {
       worldbookOrder: [],
       regexOrder: [entryId],
-      styleOrder: [],
+      styleOrder: [stylePath],
     },
-    readme: '',
-    styles: {},
+    readme: releaseReadme,
+    styles: { [stylePath]: 'PRIVATE_STYLE_BODY' },
     assets: {},
   } as const;
   const releaseDocument = encodeRegistryCanonicalJson(
@@ -162,7 +172,7 @@ async function createSignedFixture(packageCount = 1): Promise<Readonly<{
           worldbookEntries: 0,
           characterEntries: 0,
           regexEntries: 1,
-          styles: 0,
+          styles: 1,
           assets: 0,
         },
         dependencies: releaseDocumentInput.dependencies,
@@ -336,6 +346,7 @@ function createHarness(options: Readonly<{
 }>) {
   const responses: WorkshopPreviewWorkerResponseV2[] = [];
   const consumerResponses: WorkshopConsumerRegistryResponseV1[] = [];
+  const contentResponses: WorkshopConsumerReleaseContentResponseV1[] = [];
   const runtime = new WorkshopPreviewWorkerRuntime({
     postMessage(message) {
       try {
@@ -343,7 +354,13 @@ function createHarness(options: Readonly<{
         responses.push(response);
         options.onResponse?.(response);
       } catch {
-        consumerResponses.push(decodeWorkshopConsumerRegistryResponse(message));
+        try {
+          contentResponses.push(
+            decodeWorkshopConsumerReleaseContentResponse(message),
+          );
+        } catch {
+          consumerResponses.push(decodeWorkshopConsumerRegistryResponse(message));
+        }
       }
     },
     acceptRegistrySnapshotBytes: options.acceptance
@@ -359,6 +376,7 @@ function createHarness(options: Readonly<{
     runtime,
     responses,
     consumerResponses,
+    contentResponses,
     async send(
       payload: WorkerRequestPayload,
       actionId = `action_${revision + 1}`,
@@ -396,6 +414,15 @@ function createHarness(options: Readonly<{
       }));
       return [...consumerResponses];
     },
+    async content(
+      request: WorkshopConsumerReleaseContentRequestV1,
+    ): Promise<WorkshopConsumerReleaseContentResponseV1[]> {
+      contentResponses.length = 0;
+      await runtime.handleMessage(
+        encodeWorkshopConsumerReleaseContentRequest(request),
+      );
+      return [...contentResponses];
+    },
     currentRevision: () => revision,
   };
 }
@@ -414,6 +441,323 @@ function finalState(responses: readonly WorkshopPreviewWorkerResponseV2[]) {
 }
 
 describe('Workshop preview Worker runtime', () => {
+  it('lazily verifies and pages one exact public ReleaseDocument', async () => {
+    const fixture = await createSignedFixture();
+    const harness = createHarness({ fixture });
+    const beforeBootstrap = await harness.content({
+      channel: 'consumer-release-content',
+      requestId: 'content_before_bootstrap',
+      kind: 'open',
+      packageId,
+      version,
+    });
+    expect(beforeBootstrap).toEqual([expect.objectContaining({
+      status: 'error',
+      code: 'REGISTRY_NOT_READY',
+    })]);
+
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+    const revision = harness.currentRevision();
+    const planResponses = await harness.content({
+      channel: 'consumer-release-content',
+      requestId: 'content_open',
+      kind: 'open',
+      packageId,
+      version,
+    });
+    const plan = planResponses[0];
+    expect(plan).toEqual(expect.objectContaining({
+      status: 'fetch',
+      resource: {
+        url: `${contentBaseUrl}packages/${packageRecordId}/releases/${version}`
+          + '/release-document.json',
+        byteLength: fixture.releaseDocumentBytes.byteLength,
+      },
+    }));
+    if (!plan || plan.status !== 'fetch') throw new TypeError('Expected fetch plan');
+    expect(harness.currentRevision()).toBe(revision);
+
+    const completed = await harness.content({
+      channel: 'consumer-release-content',
+      requestId: 'content_open',
+      kind: 'complete',
+      continuationId: plan.continuationId,
+      bytes: fixture.releaseDocumentBytes,
+    });
+    expect(completed).toEqual([expect.objectContaining({
+      status: 'success',
+      result: expect.objectContaining({ kind: 'overview' }),
+    })]);
+    expect(JSON.stringify(completed)).not.toContain('PRIVATE_RELEASE_BODY');
+    expect(JSON.stringify(completed)).not.toContain('PRIVATE_STYLE_BODY');
+    expect(JSON.stringify(completed)).not.toContain('pathname');
+
+    const detail = await harness.content({
+      channel: 'consumer-release-content',
+      requestId: 'content_detail',
+      kind: 'query',
+      packageId,
+      version,
+      view: { kind: 'entry-detail', entryId, offset: 0 },
+    });
+    expect(detail).toEqual([expect.objectContaining({
+      status: 'success',
+      result: expect.objectContaining({ kind: 'entry-detail' }),
+    })]);
+    expect(JSON.stringify(detail)).toContain('PRIVATE_RELEASE_BODY');
+
+    const styleDetail = await harness.content({
+      channel: 'consumer-release-content',
+      requestId: 'content_style_detail',
+      kind: 'query',
+      packageId,
+      version,
+      view: { kind: 'style-detail', path: stylePath, offset: 0 },
+    });
+    expect(styleDetail).toEqual([expect.objectContaining({
+      status: 'success',
+      result: expect.objectContaining({ kind: 'style-detail' }),
+    })]);
+    expect(JSON.stringify(styleDetail)).toContain('PRIVATE_STYLE_BODY');
+
+    const cached = await harness.content({
+      channel: 'consumer-release-content',
+      requestId: 'content_cached',
+      kind: 'open',
+      packageId,
+      version,
+    });
+    expect(cached[0]?.status).toBe('success');
+    expect(harness.currentRevision()).toBe(revision);
+
+    const replay = await harness.content({
+      channel: 'consumer-release-content',
+      requestId: 'content_open',
+      kind: 'complete',
+      continuationId: plan.continuationId,
+      bytes: fixture.releaseDocumentBytes,
+    });
+    expect(replay).toEqual([expect.objectContaining({
+      status: 'error',
+      code: 'RELEASE_DOCUMENT_INVALID',
+    })]);
+  });
+
+  it('bounds aggregate ReleaseDocument fetch plans by in-flight bytes', async () => {
+    const fixture = await createSignedFixture(9, 'x'.repeat(3_900_000));
+    const harness = createHarness({ fixture });
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+
+    for (let packageIndex = 0; packageIndex < 8; packageIndex += 1) {
+      const opened = await harness.content({
+        channel: 'consumer-release-content',
+        requestId: `large_content_${packageIndex}`,
+        kind: 'open',
+        packageId: fixturePackageId(packageIndex),
+        version,
+      });
+      expect(opened).toEqual([expect.objectContaining({ status: 'fetch' })]);
+    }
+
+    expect(await harness.content({
+      channel: 'consumer-release-content',
+      requestId: 'large_content_8',
+      kind: 'open',
+      packageId: fixturePackageId(8),
+      version,
+    })).toEqual([expect.objectContaining({
+      status: 'error',
+      code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
+    })]);
+  });
+
+  it('expires pending and verifying content plans without a late success', async () => {
+    const fixture = await createSignedFixture();
+    let observedAt = Date.parse('2026-07-21T00:00:00.000Z');
+    const fakeTimer = createTimer();
+    const harness = createHarness({
+      fixture,
+      now: () => observedAt,
+      timer: fakeTimer.timer,
+    });
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+    const opened = await harness.content({
+      channel: 'consumer-release-content',
+      requestId: 'expires_while_verifying',
+      kind: 'open',
+      packageId,
+      version,
+    });
+    const plan = opened[0];
+    if (!plan || plan.status !== 'fetch') throw new TypeError('Expected fetch plan');
+
+    harness.contentResponses.length = 0;
+    const verifying = harness.runtime.handleMessage(
+      encodeWorkshopConsumerReleaseContentRequest({
+        channel: 'consumer-release-content',
+        requestId: 'expires_while_verifying',
+        kind: 'complete',
+        continuationId: plan.continuationId,
+        bytes: fixture.releaseDocumentBytes,
+      }),
+    );
+    await Promise.resolve();
+    observedAt = Date.parse(expiresAt);
+    fakeTimer.run();
+    await verifying;
+
+    expect(harness.contentResponses).toContainEqual(expect.objectContaining({
+      requestId: 'expires_while_verifying',
+      status: 'error',
+      code: 'SNAPSHOT_EXPIRED',
+    }));
+    expect(harness.contentResponses).not.toContainEqual(expect.objectContaining({
+      status: 'success',
+    }));
+
+    expect(await harness.content({
+      channel: 'consumer-release-content',
+      requestId: 'late_complete',
+      kind: 'complete',
+      continuationId: plan.continuationId,
+      bytes: fixture.releaseDocumentBytes,
+    })).toEqual([expect.objectContaining({
+      status: 'error',
+      code: 'SNAPSHOT_EXPIRED',
+    })]);
+  });
+
+  it('keeps verified cached content readable after snapshot expiry', async () => {
+    const fixture = await createSignedFixture();
+    let observedAt = Date.parse('2026-07-21T00:00:00.000Z');
+    const fakeTimer = createTimer();
+    const harness = createHarness({
+      fixture,
+      now: () => observedAt,
+      timer: fakeTimer.timer,
+    });
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+    const opened = await harness.content({
+      channel: 'consumer-release-content',
+      requestId: 'cache_before_expiry',
+      kind: 'open',
+      packageId,
+      version,
+    });
+    const plan = opened[0];
+    if (!plan || plan.status !== 'fetch') throw new TypeError('Expected fetch plan');
+    expect(await harness.content({
+      channel: 'consumer-release-content',
+      requestId: 'cache_before_expiry',
+      kind: 'complete',
+      continuationId: plan.continuationId,
+      bytes: fixture.releaseDocumentBytes,
+    })).toEqual([expect.objectContaining({ status: 'success' })]);
+
+    observedAt = Date.parse(expiresAt);
+    fakeTimer.run();
+
+    expect(await harness.content({
+      channel: 'consumer-release-content',
+      requestId: 'cached_after_expiry',
+      kind: 'open',
+      packageId,
+      version,
+    })).toEqual([expect.objectContaining({
+      status: 'success',
+      result: expect.objectContaining({ kind: 'overview' }),
+    })]);
+    expect(await harness.content({
+      channel: 'consumer-release-content',
+      requestId: 'cached_style_after_expiry',
+      kind: 'query',
+      packageId,
+      version,
+      view: { kind: 'style-detail', path: stylePath, offset: 0 },
+    })).toEqual([expect.objectContaining({
+      status: 'success',
+      result: expect.objectContaining({ kind: 'style-detail' }),
+    })]);
+    expect(await harness.content({
+      channel: 'consumer-release-content',
+      requestId: 'uncached_after_expiry',
+      kind: 'open',
+      packageId: 'dlc:daoyuan.not_cached',
+      version,
+    })).toEqual([expect.objectContaining({
+      status: 'error',
+      code: 'SNAPSHOT_EXPIRED',
+    })]);
+  });
+
+  it('consumes invalid ReleaseDocument continuations exactly once', async () => {
+    const fixture = await createSignedFixture();
+    const harness = createHarness({ fixture });
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+
+    for (const failure of ['wrong-length', 'wrong-continuation'] as const) {
+      const requestId = `content_${failure.replace('-', '_')}`;
+      const opened = await harness.content({
+        channel: 'consumer-release-content',
+        requestId,
+        kind: 'open',
+        packageId,
+        version,
+      });
+      const plan = opened[0];
+      if (!plan || plan.status !== 'fetch') {
+        throw new TypeError('Expected content fetch plan');
+      }
+      const invalid = await harness.content({
+        channel: 'consumer-release-content',
+        requestId,
+        kind: 'complete',
+        continuationId: failure === 'wrong-continuation'
+          ? 'rd_wrong'
+          : plan.continuationId,
+        bytes: failure === 'wrong-length'
+          ? fixture.releaseDocumentBytes.slice(0, -1)
+          : fixture.releaseDocumentBytes,
+      });
+      expect(invalid).toEqual([expect.objectContaining({
+        status: 'error',
+        code: 'RELEASE_DOCUMENT_INVALID',
+      })]);
+
+      const replay = await harness.content({
+        channel: 'consumer-release-content',
+        requestId,
+        kind: 'complete',
+        continuationId: plan.continuationId,
+        bytes: fixture.releaseDocumentBytes,
+      });
+      expect(replay).toEqual([expect.objectContaining({
+        status: 'error',
+        code: 'RELEASE_DOCUMENT_INVALID',
+      })]);
+    }
+  });
+
   it('queries the pinned Index without claiming or changing the mutation lane', async () => {
     const fixture = await createSignedFixture();
     let finishMerge!: () => void;
