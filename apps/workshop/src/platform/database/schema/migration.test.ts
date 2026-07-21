@@ -246,6 +246,10 @@ describe('Workshop database migration', () => {
     expect(migrationSql).toContain('workshop_role_grants_revoked_after_granted');
     expect(migrationSql).toContain('BEFORE UPDATE OR DELETE ON "workshop_role_grants"');
     expect(migrationSql).toContain('BEFORE UPDATE OR DELETE ON "workshop_publisher_profiles"');
+    expect(migrationSql).toContain('"identity_snapshot_observed_at" timestamp with time zone');
+    expect(migrationSql).toContain(
+      'SET "identity_snapshot_observed_at" = "last_seen_at"',
+    );
     expect(migrationSql).toContain('workshop_reject_security_audit_event_mutation');
     expect(migrationSql).toContain('BEFORE UPDATE OR DELETE ON "workshop_security_audit_events"');
   });
