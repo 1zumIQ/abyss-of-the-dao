@@ -24,6 +24,7 @@ fn main() -> Result<()> {
         .input_path(&wasm_path)
         .out_name("workshop_resolver")
         .typescript(true)
+        .omit_default_module_path(false)
         .remove_name_section(true)
         .remove_producers_section(true);
     bindgen
