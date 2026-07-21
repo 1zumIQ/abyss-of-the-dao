@@ -1109,7 +1109,11 @@ function knownCoreDependencyPath(
   targetId: string,
   manifests: readonly MaterializedCardManifest[],
   packageCandidates: readonly MaterializedPackageTargetCandidate[],
-) {
+): readonly Readonly<{
+  declaredById: string;
+  targetId: string;
+  range: string;
+}>[] | null {
   for (const manifest of [...manifests].sort((left, right) => (
     semver.rcompare(left.coreVersion, right.coreVersion)
   ))) {
@@ -1123,7 +1127,7 @@ function knownCoreDependencyPath(
       range,
     }));
   }
-  throw new TypeError('Registry target has no materialized dependency path to daoyuan.core');
+  return null;
 }
 
 /**
@@ -1448,17 +1452,20 @@ export function createPublicIndexQuery(
       const after = input.cursor === null
         ? null
         : await decodeRegistryTargetsCursor(input.cursor, cursorScope);
-      const selected = targetCandidates.filter((candidate) => (
-        (after === null || compareBinaryText(candidate.targetId, after.targetId) > 0)
-        && targetCandidateMatchesQuery(candidate, input.query)
-      ));
-      const page = selected.slice(0, input.limit);
-      const targets = page.map((candidate) => {
+      const selected = targetCandidates.flatMap((candidate) => {
+        if (
+          (after !== null && compareBinaryText(candidate.targetId, after.targetId) <= 0)
+          || !targetCandidateMatchesQuery(candidate, input.query)
+        ) return [];
         const path = knownCoreDependencyPath(
           candidate.targetId,
           index.cardManifests,
           packageTargetCandidates,
         );
+        return path === null ? [] : [{ candidate, path }];
+      });
+      const page = selected.slice(0, input.limit);
+      const targets = page.map(({ candidate, path }) => {
         if (candidate.kind === 'component') {
           return {
             ...candidate,
@@ -1481,7 +1488,7 @@ export function createPublicIndexQuery(
           knownCoreDependencyPath: path,
         };
       });
-      const last = page.at(-1);
+      const last = page.at(-1)?.candidate;
       const nextCursor = selected.length > input.limit && last
         ? await encodeRegistryTargetsCursor(
             { targetId: last.targetId },
