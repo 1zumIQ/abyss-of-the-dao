@@ -4,7 +4,7 @@
 @import "../modules/shell/ui/shell.css";
 @import "../modules/authoring/ui/dashboard/dashboard.css";
 @import "../modules/registry/ui/registry.css";
-@import "../modules/configuration/ui/configuration.css";
+@import "../modules/local-preview/ui/local-preview.css";
 
 @source "../**/*.{ts,tsx}";
 @source "../../../../packages/ui/src/**/*.{ts,tsx}";
