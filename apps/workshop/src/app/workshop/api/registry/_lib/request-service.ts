@@ -2,15 +2,15 @@ import 'server-only';
 
 import {
   packageListResponseDataSchemaV1,
-  publicExactReleaseDetailSchemaV1,
-  publicPackageDetailSchemaV1,
+  publicExactReleaseDetailSchemaV2,
+  publicPackageDetailSchemaV2,
   publicPublisherDetailSchemaV1,
   publicReleaseAssetsProjectionSchemaV1,
   publicReleaseEntriesProjectionSchemaV1,
-  publicReleaseHistorySchemaV1,
+  publicReleaseHistorySchemaV2,
   publicReleaseReadmeSchemaV1,
   publicReleaseReadmeSourceSchemaV1,
-  publicReleaseRelationsProjectionSchemaV1,
+  publicReleaseRelationsProjectionSchemaV2,
   registryTargetsResponseDataSchemaV1,
   type PackageListQueryV1,
   type PublisherPackageListQueryV1,
@@ -54,17 +54,17 @@ export function createWorkshopRegistryRequestService(
       );
     },
     async getLatestPackage(_request, input) {
-      return publicPackageDetailSchemaV1.parse(
+      return publicPackageDetailSchemaV2.parse(
         await registry.getLatestPackage(input),
       );
     },
     async getReleaseHistory(_request, input) {
-      return publicReleaseHistorySchemaV1.parse(
+      return publicReleaseHistorySchemaV2.parse(
         await registry.getReleaseHistory(input),
       );
     },
     async getExactRelease(_request, input) {
-      return publicExactReleaseDetailSchemaV1.parse(
+      return publicExactReleaseDetailSchemaV2.parse(
         await registry.getExactRelease(input),
       );
     },
@@ -89,7 +89,7 @@ export function createWorkshopRegistryRequestService(
       );
     },
     async getReleaseRelations(_request, input) {
-      return publicReleaseRelationsProjectionSchemaV1.parse(
+      return publicReleaseRelationsProjectionSchemaV2.parse(
         await registry.getReleaseRelations(input),
       );
     },

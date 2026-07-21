@@ -5,10 +5,13 @@ import { z } from 'zod';
 
 import { packageVersionSchema, publisherIdSchema } from '@/modules/content/domain';
 import {
+  MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS,
   REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
   WorkshopRegistryError,
   decodePackageListCursor,
+  decodeRegistryTargetsCursor,
   encodePackageListCursor,
+  encodeRegistryTargetsCursor,
   packageListQueryCodec,
   packageListResponseDataSchemaV1,
   publicPackageListItemSchemaV1,
@@ -16,6 +19,8 @@ import {
   publicPublisherSummarySchemaV1,
   publicReleaseSummarySchemaV1,
   publisherPackageListQueryCodec,
+  registryTargetsQueryCodec,
+  registryTargetsResponseDataSchemaV1,
   registryArtifactDownloadApiPath,
   registryArtifactDownloadPathSchemaV1,
   registryArtifactIdentitySchemaV1,
@@ -30,13 +35,18 @@ import {
   type PublicPackageListItemV1,
   type PublicPublisherDetailV1,
   type PublicPublisherSummaryV1,
+  type RegistryTargetsQueryV1,
+  type RegistryTargetsResponseDataV1,
   type RegistryAvailablePackageReleaseV1,
   type RegistryAvailablePackageV1,
 } from '@/modules/registry/domain';
 import {
+  cardComponentIdSchemaV1,
   compareBinaryText,
+  findSelectedDependencyPathToCore,
   packageIdSchemaV1,
   packageTypeSchemaV1,
+  type SelectedResolutionNode,
 } from '@/modules/resolution/domain';
 
 import type { MaterializedRegistrySnapshot } from './materialized-registry-reader';
@@ -385,6 +395,9 @@ export type MaterializedRegistryQuery = Readonly<{
     packageId: string,
     version: string,
   ) => MaterializedExactReleasePageV1;
+  listTargets: (
+    query: RegistryTargetsQueryV1,
+  ) => Promise<RegistryTargetsResponseDataV1>;
 }>;
 
 type AvailableIndexRelease = Extract<
@@ -571,6 +584,134 @@ function candidateIsAfterCursor(
   );
 }
 
+type MaterializedCardManifest = MaterializedRegistrySnapshot[
+  'index'
+]['cardManifests'][number];
+
+type MaterializedComponentTargetCandidate = Readonly<{
+  kind: 'component';
+  targetId: string;
+  displayName: string;
+  availableVersions: readonly string[];
+  availableVersionsTruncated: boolean;
+}>;
+
+type MaterializedPackageTargetCandidate = Readonly<{
+  kind: 'package';
+  targetId: string;
+  workshopPackage: RegistryAvailablePackageV1;
+  latestRelease: AvailableIndexRelease;
+  availableVersions: readonly string[];
+  availableVersionsTruncated: boolean;
+}>;
+
+type MaterializedTargetCandidate =
+  | MaterializedComponentTargetCandidate
+  | MaterializedPackageTargetCandidate;
+
+function componentTargetCandidates(
+  manifests: readonly MaterializedCardManifest[],
+): MaterializedComponentTargetCandidate[] {
+  const components = new Map<string, {
+    displayNames: Map<string, string>;
+    versions: Set<string>;
+  }>();
+  for (const manifest of manifests) {
+    for (const component of manifest.components) {
+      const existing = components.get(component.id) ?? {
+        displayNames: new Map<string, string>(),
+        versions: new Set<string>(),
+      };
+      existing.displayNames.set(manifest.coreVersion, component.displayName);
+      existing.versions.add(manifest.coreVersion);
+      components.set(component.id, existing);
+    }
+  }
+  return [...components.entries()].map(([rawTargetId, component]) => {
+    const targetId = cardComponentIdSchemaV1.parse(rawTargetId);
+    const versions = [...component.versions].sort(semver.rcompare);
+    const latestVersion = versions[0];
+    if (latestVersion === undefined) {
+      throw new TypeError('Registry component has no materialized version');
+    }
+    return Object.freeze({
+      kind: 'component' as const,
+      targetId,
+      displayName: component.displayNames.get(latestVersion) ?? targetId,
+      availableVersions: versions.slice(0, MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS),
+      availableVersionsTruncated:
+        versions.length > MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS,
+    });
+  });
+}
+
+function targetCandidateMatchesQuery(
+  candidate: MaterializedTargetCandidate,
+  query: string,
+): boolean {
+  const normalizedQuery = query.toLowerCase();
+  if (candidate.kind === 'component') {
+    return candidate.targetId.toLowerCase().includes(normalizedQuery)
+      || candidate.displayName.toLowerCase().includes(normalizedQuery);
+  }
+  return [
+    candidate.targetId,
+    candidate.latestRelease.displayName,
+    candidate.latestRelease.summary,
+    candidate.workshopPackage.publisher?.currentDisplayName,
+  ].some((value) => value?.toLowerCase().includes(normalizedQuery) === true);
+}
+
+function selectedTargetGraphNodes(
+  manifest: MaterializedCardManifest,
+  packageCandidates: readonly MaterializedPackageTargetCandidate[],
+): SelectedResolutionNode[] {
+  const rawNodes: SelectedResolutionNode[] = [
+    ...manifest.components.map((component) => ({
+      id: component.id,
+      kind: 'component' as const,
+      version: manifest.coreVersion,
+      dependencies: component.dependencies,
+      conflicts: component.conflicts,
+    })),
+    ...packageCandidates.map((candidate) => ({
+      id: candidate.targetId,
+      kind: candidate.workshopPackage.type,
+      version: candidate.latestRelease.version,
+      dependencies: candidate.latestRelease.dependencies,
+      conflicts: candidate.latestRelease.conflicts,
+    })),
+  ];
+  const knownIds = new Set(rawNodes.map(({ id }) => id));
+  return rawNodes.map((node) => ({
+    ...node,
+    dependencies: Object.fromEntries(Object.entries(node.dependencies).filter(
+      ([dependencyId]) => knownIds.has(dependencyId),
+    )),
+  }));
+}
+
+function knownCoreDependencyPath(
+  targetId: string,
+  manifests: readonly MaterializedCardManifest[],
+  packageCandidates: readonly MaterializedPackageTargetCandidate[],
+) {
+  for (const manifest of [...manifests].sort((left, right) => (
+    semver.rcompare(left.coreVersion, right.coreVersion)
+  ))) {
+    const nodes = selectedTargetGraphNodes(manifest, packageCandidates);
+    if (!nodes.some(({ id }) => id === targetId)) continue;
+    const path = findSelectedDependencyPathToCore(nodes, targetId);
+    if (path === null) continue;
+    return path.map(({ dependentId, dependencyId, range }) => ({
+      declaredById: dependentId,
+      targetId: dependencyId,
+      range,
+    }));
+  }
+  throw new TypeError('Registry target has no materialized dependency path to daoyuan.core');
+}
+
 /**
  * Creates a read-only projection over one already verified Registry generation.
  * The closure owns no persistence dependency and can therefore neither query
@@ -605,6 +746,33 @@ export function createMaterializedRegistryQuery(
     });
   }
   directoryCandidates.sort(compareDirectoryCandidates);
+
+  const packageTargetCandidates = directoryCandidates.map((candidate) => {
+    const availableVersions = candidate.package.releases
+      .filter((release): release is AvailableIndexRelease => (
+        release.availability === registryReleaseAvailabilitySchemaV1.enum.available
+      ))
+      .map(({ version }) => version);
+    return Object.freeze({
+      kind: 'package' as const,
+      targetId: candidate.package.packageId,
+      workshopPackage: candidate.package,
+      latestRelease: candidate.latestRelease,
+      availableVersions: availableVersions.slice(
+        0,
+        MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS,
+      ),
+      availableVersionsTruncated:
+        availableVersions.length > MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS,
+    });
+  });
+  const targetCandidates: MaterializedTargetCandidate[] = [
+    ...componentTargetCandidates(snapshot.index.cardManifests),
+    ...packageTargetCandidates,
+  ];
+  targetCandidates.sort((left, right) => (
+    compareBinaryText(left.targetId, right.targetId)
+  ));
 
   const requirePackage = (rawPackageId: string): RegistryAvailablePackageV1 => {
     const packageId = parsePackageId(rawPackageId);
@@ -766,6 +934,55 @@ export function createMaterializedRegistryQuery(
         release: exact(workshopPackage, rawVersion),
         history: history(workshopPackage),
       });
+    },
+
+    async listTargets(query) {
+      const input = registryTargetsQueryCodec.decode(query).data;
+      const cursorScope = { query: input.query };
+      const after = input.cursor === null
+        ? null
+        : await decodeRegistryTargetsCursor(input.cursor, cursorScope);
+      const selected = targetCandidates.filter((candidate) => (
+        (after === null || compareBinaryText(candidate.targetId, after.targetId) > 0)
+        && targetCandidateMatchesQuery(candidate, input.query)
+      ));
+      const page = selected.slice(0, input.limit);
+      const targets = page.map((candidate) => {
+        const path = knownCoreDependencyPath(
+          candidate.targetId,
+          snapshot.index.cardManifests,
+          packageTargetCandidates,
+        );
+        if (candidate.kind === 'component') {
+          return {
+            ...candidate,
+            knownCoreDependencyPath: path,
+          };
+        }
+        return {
+          kind: candidate.kind,
+          targetId: candidate.targetId,
+          type: candidate.workshopPackage.type,
+          latestRelease: {
+            version: candidate.latestRelease.version,
+            displayName: candidate.latestRelease.displayName,
+            summary: candidate.latestRelease.summary,
+            publishedAt: candidate.latestRelease.publishedAt,
+          },
+          publisher: publicPublisher(candidate.workshopPackage.publisher),
+          availableVersions: candidate.availableVersions,
+          availableVersionsTruncated: candidate.availableVersionsTruncated,
+          knownCoreDependencyPath: path,
+        };
+      });
+      const last = page.at(-1);
+      const nextCursor = selected.length > input.limit && last
+        ? await encodeRegistryTargetsCursor(
+            { targetId: last.targetId },
+            cursorScope,
+          )
+        : null;
+      return registryTargetsResponseDataSchemaV1.parse({ targets, nextCursor });
     },
   });
 }

@@ -19,6 +19,7 @@ const packageId = 'dlc:daoyuan.winter';
 const version = '1.2.0';
 const publishedAt = '2026-07-19T02:00:00.000Z';
 const artifactSha256 = 'c'.repeat(64);
+const signingKeyId = 'workshop-production-2026-01';
 
 const releaseSummary = {
   version,
@@ -30,6 +31,7 @@ const exactRelease = {
   packageId,
   type: 'dlc',
   version,
+  availability: 'available',
   displayName: releaseSummary.displayName,
   summary: releaseSummary.summary,
   contentCounts: { worldbook: 1, character: 0, regex: 0, assets: 0 },
@@ -41,7 +43,6 @@ const exactRelease = {
     contentType: 'application/octet-stream',
     downloadUrl: registryArtifactDownloadApiPath(packageId, version),
   },
-  signingKeyId: 'workshop-production-2026-01',
   publishedAt,
 } as const;
 
@@ -70,6 +71,7 @@ const assetsProjection = { packageId, version, assets: [] } as const;
 const relationsProjection = {
   packageId,
   version,
+  availability: 'available' as const,
   dependencies: [{ targetId: 'daoyuan.core' as const, range: '^5.2.0' }],
   conflicts: [],
   truncated: false,
@@ -111,7 +113,7 @@ function port(): WorkshopRegistryReadPort {
     getReleaseHistory: vi.fn(async () => ({
       packageId,
       type: 'dlc',
-      releases: [releaseSummary],
+      releases: [{ ...releaseSummary, availability: 'available' }],
     })),
     getExactRelease: vi.fn(async () => ({
       ...exactRelease,
@@ -162,7 +164,7 @@ function port(): WorkshopRegistryReadPort {
       packageId,
       version,
       artifact: exactRelease.artifact,
-      signingKeyId: exactRelease.signingKeyId,
+      signingKeyId,
       location: 'https://assets.example/packages/01890d57-02d8-7cc1-98a1-123456789abc/releases/1.2.0/artifact.dymod?download=1',
       providerToken: 'private',
     })),
@@ -187,7 +189,7 @@ describe('Workshop Registry request service', () => {
     });
   });
 
-  it('projects every port result through the public V1 schemas', async () => {
+  it('projects every port result through its current public schema', async () => {
     const readPort = port();
     const service = createWorkshopRegistryRequestService(readPort);
     const request = new Request('https://daoyuan.example/workshop/api/registry/packages');
@@ -210,7 +212,7 @@ describe('Workshop Registry request service', () => {
     await expect(service.getReleaseHistory(request, { packageId })).resolves.toEqual({
       packageId,
       type: 'dlc',
-      releases: [releaseSummary],
+      releases: [{ ...releaseSummary, availability: 'available' }],
     });
     await expect(service.getExactRelease(request, { packageId, version }))
       .resolves.toEqual(exactRelease);
@@ -250,7 +252,7 @@ describe('Workshop Registry request service', () => {
         packageId,
         version,
         artifact: exactRelease.artifact,
-        signingKeyId: exactRelease.signingKeyId,
+        signingKeyId,
         location: 'https://assets.example/packages/01890d57-02d8-7cc1-98a1-123456789abc/releases/1.2.0/artifact.dymod?download=1',
       });
 
@@ -273,7 +275,7 @@ describe('Workshop Registry request service', () => {
         packageId,
         version,
         artifact: { ...exactRelease.artifact, sha256: 'not-a-hash' },
-        signingKeyId: exactRelease.signingKeyId,
+        signingKeyId,
         location: 'https://assets.example/artifact.dymod',
       })),
     };

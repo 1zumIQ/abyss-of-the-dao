@@ -40,8 +40,19 @@ import {
   registryArtifactDownloadPathSchemaV1,
   registryReleaseReadmeRawPathSchemaV1,
 } from './routes';
+import { registryReleaseAvailabilitySchemaV1 } from './snapshot-common';
 
 export const WorkshopRegistryProtocolSchemaVersion = 1 as const;
+/**
+ * These four compatibility responses evolve independently from both the V1
+ * directory protocol and one another. They currently advance together because
+ * the materialized Registry migration adds the same availability boundary, but
+ * future changes to one response must not force unrelated response versions.
+ */
+export const WorkshopRegistryReleaseHistoryResponseSchemaVersion = 2 as const;
+export const WorkshopRegistryExactReleaseResponseSchemaVersion = 2 as const;
+export const WorkshopRegistryPackageDetailResponseSchemaVersion = 2 as const;
+export const WorkshopRegistryReleaseRelationsResponseSchemaVersion = 2 as const;
 export const MAX_PACKAGE_LIST_PAGE_SIZE = 100;
 export const DEFAULT_PACKAGE_LIST_PAGE_SIZE = 30;
 export const MAX_REGISTRY_TARGETS_PAGE_SIZE = 50;
@@ -357,11 +368,48 @@ export const releaseHistoryResponseEnvelopeSchemaV1 = createEnvelopeSchema(
   publicReleaseHistorySchemaV1,
 );
 
+export const publicReleaseHistoryItemSchemaV2 = z.object({
+  ...publicReleaseSummarySchemaV1.shape,
+  availability: registryReleaseAvailabilitySchemaV1,
+});
+
+export const publicReleaseHistorySchemaV2 = z.object({
+  packageId: packageIdSchemaV1,
+  type: packageTypeSchemaV1,
+  releases: z.array(publicReleaseHistoryItemSchemaV2)
+    .min(1)
+    .superRefine((releases, context) => {
+      addDuplicateIssues(
+        releases,
+        ({ version }) => version,
+        context,
+        'Release history versions must be unique',
+      );
+      addDescendingVersionIssues(releases, ({ version }) => version, context);
+    }),
+}).superRefine(validatePackageType);
+
+export const releaseHistoryResponseEnvelopeSchemaV2 = createEnvelopeSchema(
+  WorkshopRegistryReleaseHistoryResponseSchemaVersion,
+  publicReleaseHistorySchemaV2,
+);
+
 export const releaseHistoryResponseCodec = createVersionedEnvelopeCodec({
-  schemaVersion: WorkshopRegistryProtocolSchemaVersion,
-  dataSchema: publicReleaseHistorySchemaV1,
-  persistedSchema: releaseHistoryResponseEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
+  schemaVersion: WorkshopRegistryReleaseHistoryResponseSchemaVersion,
+  dataSchema: publicReleaseHistorySchemaV2,
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
+    releaseHistoryResponseEnvelopeSchemaV1,
+    releaseHistoryResponseEnvelopeSchemaV2,
+  ]),
+  migrate: (persisted) => persisted.schemaVersion === 1
+    ? {
+        ...persisted.data,
+        releases: persisted.data.releases.map((release) => ({
+          ...release,
+          availability: 'available' as const,
+        })),
+      }
+    : persisted.data,
 });
 
 export const publicReleaseRelationMapSchemaV1 = z.record(
@@ -441,6 +489,13 @@ export const artifactDownloadMetadataSchemaV1 = z.object({
   byteLength: z.number().int().positive().max(DYMOD_MAX_ARTIFACT_BYTES).safe(),
   contentType: z.literal('application/octet-stream'),
   downloadUrl: registryArtifactDownloadPathSchemaV1,
+});
+
+export const publicReleaseArtifactSchemaV2 = z.object({
+  sha256: sha256Schema,
+  byteLength: z.number().int().positive().max(DYMOD_MAX_ARTIFACT_BYTES).safe(),
+  contentType: z.literal('application/octet-stream'),
+  downloadUrl: registryArtifactDownloadPathSchemaV1.nullable(),
 });
 
 export const publicReleaseAssetsSchemaV1 = z.array(publicReleaseAssetSchemaV1)
@@ -528,16 +583,66 @@ export const publicReleaseOverviewSchemaV1 = z.object({
 /** @deprecated Use publicReleaseOverviewSchemaV1. */
 export const publicExactReleaseDetailSchemaV1 = publicReleaseOverviewSchemaV1;
 
+export const publicReleaseOverviewSchemaV2 = z.object({
+  packageId: packageIdSchemaV1,
+  type: packageTypeSchemaV1,
+  version: packageVersionSchema,
+  availability: registryReleaseAvailabilitySchemaV1,
+  displayName: packageTitleSchema,
+  summary: packageSummarySchema,
+  contentCounts: publicReleaseContentCountsSchemaV1,
+  relationCounts: publicReleaseRelationCountsSchemaV1,
+  hasReadme: z.boolean(),
+  artifact: publicReleaseArtifactSchemaV2,
+  publishedAt: z.iso.datetime({ offset: true }),
+}).superRefine((release, context) => {
+  validatePackageType(release, context);
+  const hasDownloadUrl = release.artifact.downloadUrl !== null;
+  if (
+    (release.availability === 'available' && !hasDownloadUrl)
+    || (release.availability === 'yanked' && hasDownloadUrl)
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['artifact', 'downloadUrl'],
+      message: 'Artifact download availability must match the release status',
+    });
+  }
+});
+
+export const publicExactReleaseDetailSchemaV2 = publicReleaseOverviewSchemaV2;
+
 export const exactReleaseDetailResponseEnvelopeSchemaV1 = createEnvelopeSchema(
   WorkshopRegistryProtocolSchemaVersion,
   publicExactReleaseDetailSchemaV1,
 );
 
+export const exactReleaseDetailResponseEnvelopeSchemaV2 = createEnvelopeSchema(
+  WorkshopRegistryExactReleaseResponseSchemaVersion,
+  publicExactReleaseDetailSchemaV2,
+);
+
+function migratePublicReleaseOverviewV1(
+  release: z.infer<typeof publicReleaseOverviewSchemaV1>,
+): z.infer<typeof publicReleaseOverviewSchemaV2> {
+  const { signingKeyId, ...current } = release;
+  void signingKeyId;
+  return publicReleaseOverviewSchemaV2.parse({
+    ...current,
+    availability: 'available',
+  });
+}
+
 export const exactReleaseDetailResponseCodec = createVersionedEnvelopeCodec({
-  schemaVersion: WorkshopRegistryProtocolSchemaVersion,
-  dataSchema: publicExactReleaseDetailSchemaV1,
-  persistedSchema: exactReleaseDetailResponseEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
+  schemaVersion: WorkshopRegistryExactReleaseResponseSchemaVersion,
+  dataSchema: publicExactReleaseDetailSchemaV2,
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
+    exactReleaseDetailResponseEnvelopeSchemaV1,
+    exactReleaseDetailResponseEnvelopeSchemaV2,
+  ]),
+  migrate: (persisted) => persisted.schemaVersion === 1
+    ? migratePublicReleaseOverviewV1(persisted.data)
+    : persisted.data,
 });
 
 const publicReleasePartitionIdentityShapeV1 = {
@@ -680,16 +785,68 @@ export const publicReleaseRelationsProjectionSchemaV1 = z.object({
   });
 });
 
+export const publicReleaseRelationsProjectionSchemaV2 = z.object({
+  ...publicReleasePartitionIdentityShapeV1,
+  availability: registryReleaseAvailabilitySchemaV1,
+  dependencies: publicReleaseRelationPreviewItemsSchemaV1,
+  conflicts: publicReleaseRelationPreviewItemsSchemaV1,
+  truncated: z.boolean(),
+  completeArtifactUrl: registryArtifactDownloadPathSchemaV1.nullable(),
+}).superRefine((projection, context) => {
+  if (
+    projection.dependencies.length + projection.conflicts.length
+      > MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS
+  ) {
+    context.addIssue({
+      code: 'custom',
+      message: 'Public release relation preview exceeds its item limit',
+    });
+  }
+  const dependencyIds = new Set(projection.dependencies.map(({ targetId }) => targetId));
+  projection.conflicts.forEach(({ targetId }, index) => {
+    if (!dependencyIds.has(targetId)) return;
+    context.addIssue({
+      code: 'custom',
+      path: ['conflicts', index, 'targetId'],
+      message: 'A release target cannot be both a dependency and a conflict',
+    });
+  });
+  const hasArtifactUrl = projection.completeArtifactUrl !== null;
+  if (
+    (projection.availability === 'available' && !hasArtifactUrl)
+    || (projection.availability === 'yanked' && hasArtifactUrl)
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['completeArtifactUrl'],
+      message: 'Complete artifact availability must match the release status',
+    });
+  }
+});
+
 export const releaseRelationsResponseEnvelopeSchemaV1 = createEnvelopeSchema(
   WorkshopRegistryProtocolSchemaVersion,
   publicReleaseRelationsProjectionSchemaV1,
 );
 
+export const releaseRelationsResponseEnvelopeSchemaV2 = createEnvelopeSchema(
+  WorkshopRegistryReleaseRelationsResponseSchemaVersion,
+  publicReleaseRelationsProjectionSchemaV2,
+);
+
 export const releaseRelationsResponseCodec = createVersionedEnvelopeCodec({
-  schemaVersion: WorkshopRegistryProtocolSchemaVersion,
-  dataSchema: publicReleaseRelationsProjectionSchemaV1,
-  persistedSchema: releaseRelationsResponseEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
+  schemaVersion: WorkshopRegistryReleaseRelationsResponseSchemaVersion,
+  dataSchema: publicReleaseRelationsProjectionSchemaV2,
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
+    releaseRelationsResponseEnvelopeSchemaV1,
+    releaseRelationsResponseEnvelopeSchemaV2,
+  ]),
+  migrate: (persisted) => persisted.schemaVersion === 1
+    ? {
+        ...persisted.data,
+        availability: 'available' as const,
+      }
+    : persisted.data,
 });
 
 export const publicPackageDetailSchemaV1 = z.object({
@@ -717,11 +874,48 @@ export const packageDetailResponseEnvelopeSchemaV1 = createEnvelopeSchema(
   publicPackageDetailSchemaV1,
 );
 
+export const publicPackageDetailSchemaV2 = z.object({
+  packageId: packageIdSchemaV1,
+  type: packageTypeSchemaV1,
+  publisher: publicPublisherSummarySchemaV1.nullable(),
+  latestRelease: publicReleaseOverviewSchemaV2.nullable(),
+}).superRefine((detail, context) => {
+  validatePackageType(detail, context);
+  validatePublisherProjection(detail, context);
+  if (detail.latestRelease === null) return;
+  if (
+    detail.latestRelease.packageId !== detail.packageId
+    || detail.latestRelease.type !== detail.type
+    || detail.latestRelease.availability !== 'available'
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['latestRelease'],
+      message: 'Latest release must be the highest available package release',
+    });
+  }
+});
+
+export const packageDetailResponseEnvelopeSchemaV2 = createEnvelopeSchema(
+  WorkshopRegistryPackageDetailResponseSchemaVersion,
+  publicPackageDetailSchemaV2,
+);
+
 export const packageDetailResponseCodec = createVersionedEnvelopeCodec({
-  schemaVersion: WorkshopRegistryProtocolSchemaVersion,
-  dataSchema: publicPackageDetailSchemaV1,
-  persistedSchema: packageDetailResponseEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
+  schemaVersion: WorkshopRegistryPackageDetailResponseSchemaVersion,
+  dataSchema: publicPackageDetailSchemaV2,
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
+    packageDetailResponseEnvelopeSchemaV1,
+    packageDetailResponseEnvelopeSchemaV2,
+  ]),
+  migrate: (persisted) => persisted.schemaVersion === 1
+    ? {
+        ...persisted.data,
+        latestRelease: migratePublicReleaseOverviewV1(
+          persisted.data.latestRelease,
+        ),
+      }
+    : persisted.data,
 });
 
 export const publicPublisherDetailSchemaV1 = z.object({
@@ -940,6 +1134,7 @@ export type PublicReleaseSummaryV1 = z.infer<typeof publicReleaseSummarySchemaV1
 export type PublicPackageListItemV1 = z.infer<typeof publicPackageListItemSchemaV1>;
 export type PackageListResponseDataV1 = z.infer<typeof packageListResponseDataSchemaV1>;
 export type PublicReleaseHistoryV1 = z.infer<typeof publicReleaseHistorySchemaV1>;
+export type PublicReleaseHistoryV2 = z.infer<typeof publicReleaseHistorySchemaV2>;
 export type PublicReleaseEntryV1 = z.infer<typeof publicReleaseEntrySchemaV1>;
 export type PublicReleaseAssetV1 = z.infer<typeof publicReleaseAssetSchemaV1>;
 export type ArtifactDownloadMetadataV1 = z.infer<typeof artifactDownloadMetadataSchemaV1>;
@@ -951,6 +1146,8 @@ export type PublicReleaseRelationCountsV1 = z.infer<
 >;
 export type PublicReleaseOverviewV1 = z.infer<typeof publicReleaseOverviewSchemaV1>;
 export type PublicExactReleaseDetailV1 = z.infer<typeof publicExactReleaseDetailSchemaV1>;
+export type PublicReleaseOverviewV2 = z.infer<typeof publicReleaseOverviewSchemaV2>;
+export type PublicExactReleaseDetailV2 = z.infer<typeof publicExactReleaseDetailSchemaV2>;
 export type PublicReleaseReadmeV1 = z.infer<typeof publicReleaseReadmeSchemaV1>;
 export type PublicReleaseReadmeSourceV1 = z.infer<
   typeof publicReleaseReadmeSourceSchemaV1
@@ -964,7 +1161,11 @@ export type PublicReleaseAssetsV1 = z.infer<
 export type PublicReleaseRelationsV1 = z.infer<
   typeof publicReleaseRelationsProjectionSchemaV1
 >;
+export type PublicReleaseRelationsV2 = z.infer<
+  typeof publicReleaseRelationsProjectionSchemaV2
+>;
 export type PublicPackageDetailV1 = z.infer<typeof publicPackageDetailSchemaV1>;
+export type PublicPackageDetailV2 = z.infer<typeof publicPackageDetailSchemaV2>;
 export type PublicPublisherDetailV1 = z.infer<typeof publicPublisherDetailSchemaV1>;
 export type RegistryTargetV1 = z.infer<typeof registryTargetSchemaV1>;
 export type ArtifactDownloadResponseDataV1 = z.infer<
