@@ -36,6 +36,8 @@ describe('releaseScriptAssets', () => {
         'build:script',
         '--channel',
         'preview',
+        '--canonical-origin',
+        'https://preview.example.com',
         '--asset-origin',
         'https://cdn.example.com',
         '--app-origin',
@@ -107,6 +109,39 @@ describe('releaseScriptAssets', () => {
       'publish:script',
     ]);
     expect(calls[2]).toEqual(expect.arrayContaining(['publish:script', '--allow-dirty']));
+    expect(calls[1]).toEqual(expect.arrayContaining([
+      'build:script',
+      '--canonical-origin',
+      'https://daoyuan.mayuworld.com',
+    ]));
+  });
+
+  it('allows preview releases to override the canonical origin explicitly', async () => {
+    const calls: string[][] = [];
+
+    await releaseScriptAssets({
+      argv: [
+        '--channel',
+        'preview',
+        '--app-origin',
+        'https://daoyuan-git-dev.example.vercel.app',
+        '--canonical-origin',
+        'https://canonical-preview.example.com',
+        '--no-purge',
+      ],
+      runPnpm: async (args) => {
+        calls.push(args);
+      },
+      getGitSha: async () => 'a1b2c3d4e5f6',
+      now: () => new Date('2026-07-07T15:30:22.000Z'),
+      log: () => undefined,
+    });
+
+    expect(calls[1]).toEqual(expect.arrayContaining([
+      'build:script',
+      '--canonical-origin',
+      'https://canonical-preview.example.com',
+    ]));
   });
 
   it('rejects a dirty production worktree before running any build step', async () => {
