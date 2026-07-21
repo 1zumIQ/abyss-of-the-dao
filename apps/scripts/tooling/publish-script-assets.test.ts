@@ -17,6 +17,8 @@ import {
   decodeScriptReleaseManifestJson,
 } from './script-release-manifest';
 
+const LEGACY_LATEST_CACHE_CONTROL = 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400';
+
 function legacyScriptReleaseManifestV1(
   channel: 'prod' | 'preview' = 'prod',
   releaseId = 'local',
@@ -33,7 +35,7 @@ function legacyScriptReleaseManifestV1(
       ? 'https://daoyuan.mayuworld.com'
       : 'https://daoyuan-git-dev.example.vercel.app',
     cache: {
-      latest: LATEST_CACHE_CONTROL,
+      latest: LEGACY_LATEST_CACHE_CONTROL,
       release: RELEASE_CACHE_CONTROL,
     },
     files: {
@@ -159,7 +161,13 @@ describe('publishScriptAssets', () => {
   it('uploads a complete release package before updating channel latest and purging latest', async () => {
     const outputRoot = makePackageRoot();
     const uploads: Array<{ key: string; cacheControl: string; contentType: string; bytes: string }> = [];
-    const purge = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    const deliveryEvents: string[] = [];
+    const purge = vi.fn(async () => {
+      deliveryEvents.push('purge');
+    });
+    const verifyLatestPackage = vi.fn(async () => {
+      deliveryEvents.push('verify');
+    });
 
     try {
       await publishScriptAssets({
@@ -179,6 +187,7 @@ describe('publishScriptAssets', () => {
         },
         objectExists: async (key) => uploads.some((upload) => upload.key === key),
         purgeLatestPrefix: purge,
+        verifyLatestPackage,
       });
     } finally {
       fs.rmSync(outputRoot, { recursive: true, force: true });
@@ -225,6 +234,15 @@ describe('publishScriptAssets', () => {
     });
     expect(decodeScriptReleaseManifestJson(uploadedManifestSource).data.gitSha).toBe('a1b2c3d4');
     expect(purge).toHaveBeenCalledWith('prod');
+    expect(verifyLatestPackage).toHaveBeenCalledWith(expect.objectContaining({
+      assetOrigin: 'https://cdn.daoyuan.mayuworld.com',
+      channel: 'prod',
+      files: expect.arrayContaining([
+        expect.objectContaining({ relativePath: 'daoyuan-term-widget.min.js' }),
+        expect.objectContaining({ relativePath: 'manifest.json' }),
+      ]),
+    }));
+    expect(deliveryEvents).toEqual(['purge', 'verify']);
   });
 
   it('rejects an unknown local manifest version before uploading any object', async () => {
@@ -419,7 +437,13 @@ describe('publishScriptAssets', () => {
       ['scripts/prod/releases/20260707153022-a1b2c3d/term-index/v52.json', Buffer.from(JSON.stringify(legacyTermIndexV1()))],
     ]);
     const uploads: Array<{ key: string; bytes: string; cacheControl: string }> = [];
-    const purge = vi.fn<() => Promise<void>>().mockResolvedValue(undefined);
+    const deliveryEvents: string[] = [];
+    const purge = vi.fn(async () => {
+      deliveryEvents.push('purge');
+    });
+    const verifyLatestPackage = vi.fn(async () => {
+      deliveryEvents.push('verify');
+    });
 
     await publishScriptAssets({
       channel: 'prod',
@@ -438,6 +462,7 @@ describe('publishScriptAssets', () => {
         });
       },
       purgeLatestPrefix: purge,
+      verifyLatestPackage,
     });
 
     expect(uploads.map((upload) => upload.key)).toEqual(expect.arrayContaining([
@@ -464,5 +489,13 @@ describe('publishScriptAssets', () => {
     });
     expect(decodeTermIndexJson(promotedTermIndex).schemaVersion).toBe(TERM_INDEX_SCHEMA_VERSION);
     expect(purge).toHaveBeenCalledWith('prod');
+    expect(verifyLatestPackage).toHaveBeenCalledWith(expect.objectContaining({
+      assetOrigin: 'https://cdn.daoyuan.mayuworld.com',
+      channel: 'prod',
+      files: expect.arrayContaining([
+        expect.objectContaining({ relativePath: 'manifest.json' }),
+      ]),
+    }));
+    expect(deliveryEvents).toEqual(['purge', 'verify']);
   });
 });

@@ -155,16 +155,6 @@
         "runtime": "nodejs"
       },
       "methods": [
-        "DELETE"
-      ],
-      "routePath": "/api/auth/embed/fallback"
-    },
-    {
-      "config": {
-        "dynamic": "force-dynamic",
-        "runtime": "nodejs"
-      },
-      "methods": [
         "GET"
       ],
       "routePath": "/api/auth/discord/avatar"
@@ -281,7 +271,38 @@
       "methods": [
         "POST"
       ],
+      "routePath": "/api/auth/embed/external/attempt"
+    },
+    {
+      "config": {
+        "dynamic": "force-dynamic",
+        "runtime": "nodejs"
+      },
+      "methods": [
+        "POST"
+      ],
+      "routePath": "/api/auth/embed/external/attempt/result"
+    },
+    {
+      "config": {
+        "dynamic": "force-dynamic",
+        "runtime": "nodejs"
+      },
+      "methods": [
+        "POST"
+      ],
       "routePath": "/api/auth/logout"
+    },
+    {
+      "config": {
+        "dynamic": "force-dynamic",
+        "runtime": "nodejs"
+      },
+      "methods": [
+        "PUT",
+        "DELETE"
+      ],
+      "routePath": "/api/auth/embed/fallback"
     },
     {
       "config": {
@@ -444,6 +465,16 @@
       "appPath": "/api/auth/embed/bootstrap/route",
       "kind": "route-handler",
       "routePath": "/api/auth/embed/bootstrap"
+    },
+    {
+      "appPath": "/api/auth/embed/external/attempt/result/route",
+      "kind": "route-handler",
+      "routePath": "/api/auth/embed/external/attempt/result"
+    },
+    {
+      "appPath": "/api/auth/embed/external/attempt/route",
+      "kind": "route-handler",
+      "routePath": "/api/auth/embed/external/attempt"
     },
     {
       "appPath": "/api/auth/embed/fallback/route",

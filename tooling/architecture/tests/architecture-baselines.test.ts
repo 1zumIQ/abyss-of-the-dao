@@ -3,7 +3,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ScriptReleaseManifest } from '../../../apps/scripts/tooling/build-script-assets';
-import { encodeScriptReleaseManifest } from '../../../apps/scripts/tooling/script-release-manifest';
+import {
+  LATEST_CACHE_CONTROL,
+  SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
+  encodeScriptReleaseManifest,
+} from '../../../apps/scripts/tooling/script-release-manifest';
 import { cssSemanticContract, discoverGlobalCssEntry } from '../src/css-contract';
 import {
   generatedCatalogLogicalKey,
@@ -205,11 +209,11 @@ describe('architecture baseline verification', () => {
     expect(stableJson(baseline.protocols)).toContain('"name": "ownerId"');
     expect(stableJson(baseline.protocols)).toContain('"name": "count"');
     expect(baseline.bundles.manifest).toEqual(expect.objectContaining({
-      schemaVersion: 2,
+      schemaVersion: SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
       channel: 'prod',
       sourceVersion: 'v52',
       cache: expect.objectContaining({
-        latest: 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400',
+        latest: LATEST_CACHE_CONTROL,
       }),
     }));
     const termIndexes = Object.fromEntries(
@@ -324,7 +328,7 @@ function fakeWidgetBuild(outputRoot: string, channelRoot: string): WidgetArtifac
     assetOrigin: 'https://assets.invalid',
     appOrigin: 'https://app.invalid',
     cache: {
-      latest: 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400',
+      latest: LATEST_CACHE_CONTROL,
       release: 'public, max-age=31536000, immutable',
     },
     files: {

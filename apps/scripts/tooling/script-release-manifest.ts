@@ -11,10 +11,12 @@ import {
 } from '@daoyuan/catalog/versioning';
 import { z } from 'zod';
 
-export const SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION = 2 as const;
+export const SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION = 3 as const;
 export const SCRIPT_CHANNELS = ['prod', 'preview'] as const;
-export const LATEST_CACHE_CONTROL = 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400';
+export const LATEST_CACHE_CONTROL = 'public, max-age=0, must-revalidate, s-maxage=300';
 export const RELEASE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
+
+const LEGACY_LATEST_CACHE_CONTROL = 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400';
 
 export type ScriptChannel = (typeof SCRIPT_CHANNELS)[number];
 
@@ -44,7 +46,7 @@ const termIndexPathSchema = z.string().refine(
   'Expected a registered term index path',
 );
 
-const scriptReleaseManifestFields = {
+const scriptReleaseManifestBaseFields = {
   channel: z.enum(SCRIPT_CHANNELS),
   releaseId: safeTokenSchema,
   gitSha: safeTokenSchema,
@@ -52,10 +54,6 @@ const scriptReleaseManifestFields = {
   generatedAt: generatedAtSchema,
   assetOrigin: originSchema,
   appOrigin: originSchema,
-  cache: z.object({
-    latest: z.literal(LATEST_CACHE_CONTROL),
-    release: z.literal(RELEASE_CACHE_CONTROL),
-  }),
   files: z.object({
     loader: z.literal('daoyuan-term-widget.js'),
     loaderMin: z.literal('daoyuan-term-widget.min.js'),
@@ -68,22 +66,47 @@ const scriptReleaseManifestFields = {
   }),
 } as const;
 
+const scriptReleaseManifestFields = {
+  ...scriptReleaseManifestBaseFields,
+  cache: z.object({
+    latest: z.literal(LATEST_CACHE_CONTROL),
+    release: z.literal(RELEASE_CACHE_CONTROL),
+  }),
+} as const;
+
+const legacyScriptReleaseManifestFields = {
+  ...scriptReleaseManifestBaseFields,
+  cache: z.object({
+    latest: z.literal(LEGACY_LATEST_CACHE_CONTROL),
+    release: z.literal(RELEASE_CACHE_CONTROL),
+  }),
+} as const;
+
 export const scriptReleaseManifestDataSchema = z.object(scriptReleaseManifestFields)
   .superRefine(validateScriptReleaseManifest);
 
 const scriptReleaseManifestV1Schema = z.object({
   schemaVersion: z.literal(1),
-  ...scriptReleaseManifestFields,
+  ...legacyScriptReleaseManifestFields,
 }).superRefine(validateScriptReleaseManifest);
 
+const scriptReleaseManifestV2DataSchema = z.object(legacyScriptReleaseManifestFields)
+  .superRefine(validateScriptReleaseManifest);
+
 const scriptReleaseManifestV2Schema = createEnvelopeSchema(
-  SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
+  2,
+  scriptReleaseManifestV2DataSchema,
+);
+
+const scriptReleaseManifestV3Schema = createEnvelopeSchema(
+  3,
   scriptReleaseManifestDataSchema,
 );
 
 const persistedScriptReleaseManifestSchema = z.discriminatedUnion('schemaVersion', [
   scriptReleaseManifestV1Schema,
   scriptReleaseManifestV2Schema,
+  scriptReleaseManifestV3Schema,
 ]);
 
 export type ScriptReleaseManifest = z.infer<typeof scriptReleaseManifestDataSchema>;
@@ -184,17 +207,14 @@ function migrateScriptReleaseManifest(
     return persisted.data;
   }
 
-  return {
-    channel: persisted.channel,
-    releaseId: persisted.releaseId,
-    gitSha: persisted.gitSha,
-    sourceVersion: persisted.sourceVersion,
-    generatedAt: persisted.generatedAt,
-    assetOrigin: persisted.assetOrigin,
-    appOrigin: persisted.appOrigin,
-    cache: persisted.cache,
-    files: persisted.files,
-  };
+  const legacy = persisted.schemaVersion === 1 ? persisted : persisted.data;
+  return scriptReleaseManifestDataSchema.parse({
+    ...legacy,
+    cache: {
+      ...legacy.cache,
+      latest: LATEST_CACHE_CONTROL,
+    },
+  });
 }
 
 function manifestDecodeError(schemaVersion: string, cause: unknown): Error {

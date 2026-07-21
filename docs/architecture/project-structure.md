@@ -148,6 +148,13 @@ Workshop 的本地配置预览是 browser-owned 匿名能力：用户选择的�
 - Fixture、性能测试页面与浏览器 E2E。
 - R2/CDN release、promotion、purge CLI。
 
+正式 CDN 将 `/scripts/{channel}/releases/{releaseId}/**` 作为不可变事实，使用一年
+`immutable` 缓存；`/scripts/{channel}/latest/**` 只是可变指针，浏览器必须每次重新验证，
+Cloudflare edge 最多缓存 5 分钟。CDN zone 必须用限定在该 `latest` 路径的 Cache Rule 将
+Browser TTL 设为 `respect_origin`，不得让 zone 级 4 小时默认值覆盖源站响应。正常 publish 在
+purge 后必须从无 query 的公网 URL 验证全部 latest 文件的字节、Content-Type 与 Cache-Control；
+验证失败即发布失败。`--no-purge` 只作为显式运维逃生口，不承诺 latest 立即收敛。
+
 配置：
 
 ```text
