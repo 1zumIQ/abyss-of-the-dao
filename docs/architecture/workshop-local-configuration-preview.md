@@ -272,7 +272,22 @@ HTTP 可以对后一个 URL 使用 Brotli `Content-Encoding`；`indexSha256` 始
 - `schemaVersion`：只选择解释和迁移规则。
 - `ETag`：只用于 HTTP 表示重新验证，不是领域身份或安全身份。
 
-每个 Workshop 消费者标签页在首次进入时获取并验签当时最新 descriptor，然后固定 `trustDomain + generation + indexSha256`，供公开目录、Package/Release 详情、“预览”面板和配置完整视图共同使用。标签页打开期间不轮询、不后台追踪新发布，也不静默换代；完整刷新才建立新会话。V1 校验签名、过期时间和会话内一致性，但浏览器不持久化“见过的最大 generation”，因此不得宣称具备完整 TUF rollback/freeze protection。descriptor 有效期固定为 7 天；同一个 RegistrySnapshot 发布器由 Cron Job 每日执行轻量续签。目录未变化时只产生新的 `generation + createdAt + expiresAt + signature` 并继续指向相同 `indexSha256`，不重建 Index、ReleaseDocument 或 artifact，也不增加运行时签名 API。未来会安装或应用内容的 V2 插件必须持久化每个 trust domain 已接受的最大 generation，或通过新的仓库安全 ADR 采用等价方案。
+每个 Workshop 消费者标签页在首次进入时获取并验签当时最新 descriptor，然后固定 `trustDomain + generation + indexSha256`，供公开目录、Package/Release 详情、“预览”面板和配置完整视图共同使用。标签页打开期间不轮询、不后台追踪新发布，也不静默换代；完整刷新才建立新会话。V1 校验签名、过期时间和会话内一致性，但浏览器不持久化“见过的最大 generation”，因此不得宣称具备完整 TUF rollback/freeze protection。descriptor 有效期固定为 7 天；Production Deployment 上的 Vercel Cron 每 15 分钟调用一次同一个幂等维护入口，但只有 descriptor 剩余有效期不超过 24 小时才轻量续签。因此在没有目录变化时通常约每 6 天产生一个新的 `generation + createdAt + expiresAt + signature`，继续指向相同 `indexSha256`，不重建 Index、ReleaseDocument 或 artifact，也不增加运行时签名 API。未来会安装或应用内容的 V2 插件必须持久化每个 trust domain 已接受的最大 generation，或通过新的仓库安全 ADR 采用等价方案。
+
+#### 发布触发与显式运维
+
+正式 PackageRelease 的 ReleasePublication Workflow 在 artifact、ReleaseDocument 与 Index 全部写入并验证后，直接调用串行 RegistrySnapshot publisher 完成本次目录 mutation；package/release 可见性变化和公开 publisher 投影变化进入同一持久化 metadata queue，由维护入口先排空。CardManifest 变化、首次初始化和 descriptor 续签也由该入口处理。所有来源最终共享同一套 reservation、单写者/CAS、确定性构建和原子 `current` 切换语义，不存在第二条“手工拼 Registry”路径。
+
+Production 的维护请求并行处理 Production，并通过固定内部 relay 处理稳定 Preview；Vercel Cron 只从 Production Deployment 发起。当前 Workshop 仍禁止 `main` 自动部署，因此在获得上线授权并恢复 Production Deployment 前，不应把自动 Cron 视为已经生效。需要显式初始化或维护时使用根命令：
+
+| 命令 | 作用域 | 本地 `apps/workshop/.env.local` 凭据 |
+| --- | --- | --- |
+| `pnpm publish:registry:preview` | 只调用稳定 Preview；本地 `development` 与 Preview 共用同一 Neon/Blob，所以不再提供 `dev` 命令 | `DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET`、`DAOYUAN_WORKSHOP_PREVIEW_PROTECTION_BYPASS_SECRET` |
+| `pnpm publish:registry:prod` | 调用 Production；Production 服务端同时 relay 稳定 Preview | `CRON_SECRET` |
+
+两个命令都调用固定 HTTPS maintenance endpoint，并从版本化 V1 Zod response envelope 解码结果；它们不接受 origin、请求正文或 `force` 参数。入口可能排空待处理 mutation、初始化 Registry、发布 CardManifest 变化、续签 descriptor，或者在已经最新时明确返回 `none`。命令会产生外部写入，只能显式执行，不能挂到 install、build、dev 或 deploy。
+
+`/workshop-static/registry/v1/current.json` 的 `404` 表示该 trust domain 尚未成功初始化，不表示“一个合法的空 Registry”。即使尚无任何正式 PackageRelease，初始化也必须发布一份经过签名、包含空 package 集合的有效 RegistrySnapshot；消费者只把这份 descriptor 视为可用的空目录。
 
 ### 6.3 Registry Index wire 内容
 

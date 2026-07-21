@@ -381,9 +381,13 @@ pnpm test:workflow   # 只执行 Workshop Local World integration suite
 pnpm test:e2e        # Playwright browser E2E
 pnpm check           # typecheck + lint + test + 模块边界
 pnpm check:affected  # Husky：根级检查 + affected workspace + 全图模块边界
+pnpm publish:registry:preview # 显式维护稳定 Preview Registry
+pnpm publish:registry:prod    # 显式维护 Production，并 relay Preview
 ```
 
 现有业务命令名称保持兼容。Workspace 的 `build` 脚本只做真实构建，不递归调用 Turbo；根命令与 Vercel Build Command 才调用 Turbo。
+
+本地 `development` 与稳定 Preview 使用同一套 Workshop Neon/Blob，因此 Registry 只提供 Preview 与 Production 两个显式命令。它们调用各自固定的 HTTPS maintenance endpoint，执行与自动维护相同的幂等决策，不是强制重建命令；Preview 从 `apps/workshop/.env.local` 读取 Preview maintenance secret 与 Vercel protection bypass，Production 读取 `CRON_SECRET`。Production 服务端还会 relay 稳定 Preview。两个命令都可能产生外部写入，禁止进入 build、deploy 或其它隐式生命周期。
 
 `e2e/`、`playwright.config.ts`、根 `eslint.config.mjs` 与 `tooling/dev` 组成根级 verification unit，不伪装成可部署 workspace；`check:root` 负责其 TypeScript 与 ESLint，根 `typecheck`、`lint`、`check` 和 `check:affected` 都必须包含它。
 
@@ -407,7 +411,7 @@ apps/scripts
 
 Build Command 通过根 Turbo filter 构建目标 app 及 workspace 依赖。使用单一根 lockfile，不设置自定义 Next output directory。
 
-Wiki 与 Scripts 保持 `dev` 自动部署 Preview、`main` 自动部署 Production。Workshop 在生产目标尚未完成期间只保留 `dev` Preview，`apps/workshop/vercel.json` 必须显式禁止 `main` 自动部署。只有完成 Production migration、环境、主域路由与浏览器验收，并获得独立上线授权后，才能恢复该分支的自动生产部署。
+Wiki 与 Scripts 保持 `dev` 自动部署 Preview、`main` 自动部署 Production。Workshop 在生产目标尚未完成期间只保留 `dev` Preview，`apps/workshop/vercel.json` 必须显式禁止 `main` 自动部署。Registry、asset cleanup 与 publication cleanup 的 Vercel Cron 配置只会从 Production Deployment 运行；Production handler 再通过固定 relay 同时维护稳定 Preview。因此在 Workshop Production 尚未部署期间，Registry 初始化和维护依赖显式 Preview 命令，不能假定仓库中的 Cron 配置已经在远端运行。只有完成 Production migration、环境、主域路由与浏览器验收，并获得独立上线授权后，才能恢复该分支的自动生产部署。
 
 三个 app 分别本地 `vercel link`；`.vercel/project.json` 不提交。启动前按 `AGENTS.md` 复用已运行的 3000 端口服务；`X-Daoyuan-Zone` 用于确认端口所有者和排查 rewrite。
 
