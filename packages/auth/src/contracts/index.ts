@@ -1,3 +1,4 @@
+import { isWellFormedUnicode } from '@daoyuan/schema/text';
 import { z } from 'zod';
 
 export const discordSubjectSchema = z.string().regex(/^\d{1,32}$/u);
@@ -6,6 +7,44 @@ export const discordDisplayNameSchema = z.string().min(1).max(100);
 export const discordAvatarHashSchema = z.string()
   .regex(/^(?:a_)?[a-f0-9]{1,128}$/u)
   .nullable();
+
+const forbiddenPublicDisplayNameCodePointPattern =
+  /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/u;
+
+/**
+ * Canonical public identity text. This is intentionally narrower than the raw
+ * Discord session snapshot: public projections must be safe to copy into
+ * signed Registry artifacts without changing their bytes or rendering order.
+ */
+export const discordPublicDisplayNameSchema = z.string()
+  .min(1)
+  .max(100)
+  .superRefine((value, context) => {
+    if (!isWellFormedUnicode(value)) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Public Discord display names must contain well-formed Unicode',
+      });
+    }
+    if (value !== value.trim()) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Public Discord display names must not contain surrounding whitespace',
+      });
+    }
+    if (value !== value.normalize('NFC')) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Public Discord display names must use NFC normalization',
+      });
+    }
+    if (forbiddenPublicDisplayNameCodePointPattern.test(value)) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Public Discord display names must not contain control characters',
+      });
+    }
+  });
 
 export const authPrincipalSchema = z.strictObject({
   provider: z.literal('discord'),
@@ -18,6 +57,34 @@ export const authIdentitySnapshotSchema = z.strictObject({
   avatarHash: discordAvatarHashSchema,
 });
 
+const discordPublicDisplayNameProjectionSchema = authIdentitySnapshotSchema.transform(
+  (snapshot, context) => {
+    for (const candidate of [snapshot.displayName, snapshot.username]) {
+      if (
+        !isWellFormedUnicode(candidate)
+        || forbiddenPublicDisplayNameCodePointPattern.test(candidate)
+      ) {
+        continue;
+      }
+      const projected = discordPublicDisplayNameSchema.safeParse(
+        candidate.trim().normalize('NFC'),
+      );
+      if (projected.success) return projected.data;
+    }
+    context.addIssue({
+      code: 'custom',
+      message: 'Discord identity has no safe public display name',
+    });
+    return z.NEVER;
+  },
+);
+
+export function deriveDiscordPublicDisplayName(
+  identitySnapshot: AuthIdentitySnapshot,
+): DiscordPublicDisplayName {
+  return discordPublicDisplayNameProjectionSchema.parse(identitySnapshot);
+}
+
 /** NumericDate from the authenticated session's protected JWT `iat` claim. */
 export const authSessionIssuedAtSchema = z.number().int().nonnegative().max(253_402_300_799);
 
@@ -29,4 +96,5 @@ export const verifiedAuthSessionSchema = z.strictObject({
 
 export type AuthPrincipal = z.infer<typeof authPrincipalSchema>;
 export type AuthIdentitySnapshot = z.infer<typeof authIdentitySnapshotSchema>;
+export type DiscordPublicDisplayName = z.infer<typeof discordPublicDisplayNameSchema>;
 export type VerifiedAuthSession = z.infer<typeof verifiedAuthSessionSchema>;

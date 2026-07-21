@@ -4,6 +4,7 @@ import {
   hasWorkshopCapability,
   requireWorkshopCapability,
   workshopActorSchema,
+  workshopPublisherPublicProjectionSchema,
   workshopSecurityAuditCodec,
   WorkshopIdentityError,
 } from '@/modules/identity/domain';
@@ -42,6 +43,37 @@ describe('Workshop identity and RBAC contracts', () => {
     }
     expect(failure).toBeInstanceOf(WorkshopIdentityError);
     expect(failure).toMatchObject({ code: 'PROFILE_BANNED' });
+  });
+
+  it('validates the canonical publisher public projection authority', () => {
+    const publicProjectionChangedAt = new Date('2026-07-21T01:00:00.000Z');
+    expect(workshopPublisherPublicProjectionSchema.parse({
+      publicDisplayName: '道友',
+      publicProjectionRevision: 3,
+      publicProjectionChangedAt,
+    })).toEqual({
+      publicDisplayName: '道友',
+      publicProjectionRevision: 3,
+      publicProjectionChangedAt,
+    });
+    expect(workshopPublisherPublicProjectionSchema.safeParse({
+      publicDisplayName: ' E\u0301clair ',
+      publicProjectionRevision: 3,
+      publicProjectionChangedAt,
+    }).success).toBe(false);
+    expect(workshopPublisherPublicProjectionSchema.safeParse({
+      publicDisplayName: '道友',
+      publicProjectionRevision: Number.MAX_SAFE_INTEGER + 1,
+      publicProjectionChangedAt,
+    }).success).toBe(false);
+    expect(workshopPublisherPublicProjectionSchema.safeParse({
+      publicDisplayName: '道友',
+      publicProjectionRevision: 3,
+      publicProjectionChangedAt,
+      username: 'private_discord_name',
+      avatarHash: 'private-avatar-hash',
+      discordSubject: '123456789012345678',
+    }).success).toBe(false);
   });
 
   it('uses a versioned audit envelope and rejects future versions', () => {

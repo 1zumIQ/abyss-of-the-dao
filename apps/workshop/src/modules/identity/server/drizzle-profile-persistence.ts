@@ -4,6 +4,7 @@ import {
   workshopActorSchema,
   WorkshopIdentityError,
   workshopProfileIdSchema,
+  workshopPublisherPublicProjectionSchema,
   type WorkshopActor,
 } from '@/modules/identity/domain';
 import {
@@ -19,6 +20,7 @@ import {
 } from '@/platform/database/server';
 import {
   authIdentitySnapshotSchema,
+  deriveDiscordPublicDisplayName,
   type AuthIdentitySnapshot,
 } from '@daoyuan/auth/contracts';
 import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm';
@@ -50,6 +52,9 @@ type ActorProfileRow = Readonly<{
 type ProfileRow = ActorProfileRow & Readonly<{
   discordSubjectKey: string;
   identitySnapshotObservedAt: Date;
+  publicDisplayName: string;
+  publicProjectionRevision: number;
+  publicProjectionChangedAt: Date;
   updatedAt: Date;
   lastSeenAt: Date;
 }>;
@@ -92,6 +97,7 @@ function validateLookup(lookup: WorkshopProfileLookup): Readonly<{
   candidates: readonly DerivedDiscordSubjectKeyCandidate[];
   activeDiscordSubjectKey: string;
   identitySnapshot: AuthIdentitySnapshot;
+  publicDisplayName: string;
   identitySnapshotObservedAt: Date;
   requestObservedAt: Date;
 }> {
@@ -123,10 +129,12 @@ function validateLookup(lookup: WorkshopProfileLookup): Readonly<{
       'Workshop identity observation time is invalid',
     );
   }
+  const identitySnapshot = authIdentitySnapshotSchema.parse(lookup.identitySnapshot);
   return Object.freeze({
     candidates: Object.freeze(candidates),
     activeDiscordSubjectKey: activeCandidates[0]!.discordSubjectKey,
-    identitySnapshot: authIdentitySnapshotSchema.parse(lookup.identitySnapshot),
+    identitySnapshot,
+    publicDisplayName: deriveDiscordPublicDisplayName(identitySnapshot),
     identitySnapshotObservedAt: new Date(lookup.identitySnapshotObservedAt),
     requestObservedAt: new Date(lookup.requestObservedAt),
   });
@@ -163,6 +171,9 @@ async function findMatchingProfiles(
       publisherId: workshopPublisherProfiles.publisherId,
       status: workshopPublisherProfiles.status,
       identitySnapshotObservedAt: workshopPublisherProfiles.identitySnapshotObservedAt,
+      publicDisplayName: workshopPublisherProfiles.publicDisplayName,
+      publicProjectionRevision: workshopPublisherProfiles.publicProjectionRevision,
+      publicProjectionChangedAt: workshopPublisherProfiles.publicProjectionChangedAt,
       updatedAt: workshopPublisherProfiles.updatedAt,
       lastSeenAt: workshopPublisherProfiles.lastSeenAt,
     })
@@ -215,6 +226,30 @@ async function resolveExistingProfile(
     lookup.identitySnapshotObservedAt.getTime()
     > profile.identitySnapshotObservedAt.getTime()
   );
+  const publicProjection = workshopPublisherPublicProjectionSchema.parse({
+    publicDisplayName: profile.publicDisplayName,
+    publicProjectionRevision: profile.publicProjectionRevision,
+    publicProjectionChangedAt: profile.publicProjectionChangedAt,
+  });
+  const refreshPublicProjection = (
+    refreshSnapshot
+    && lookup.publicDisplayName !== publicProjection.publicDisplayName
+  );
+  if (
+    refreshPublicProjection
+    && publicProjection.publicProjectionRevision === Number.MAX_SAFE_INTEGER
+  ) {
+    throw new WorkshopIdentityError(
+      'IDENTITY_CONFLICT',
+      'Workshop publisher public projection revision is exhausted',
+    );
+  }
+  const publicProjectionChangedAt = refreshPublicProjection
+    ? new Date(Math.max(
+        publicProjection.publicProjectionChangedAt.getTime() + 1,
+        lookup.requestObservedAt.getTime(),
+      ))
+    : publicProjection.publicProjectionChangedAt;
   const lastSeenAt = new Date(Math.max(
     profile.lastSeenAt.getTime(),
     lookup.requestObservedAt.getTime(),
@@ -222,6 +257,7 @@ async function resolveExistingProfile(
   const updatedAt = new Date(Math.max(
     profile.updatedAt.getTime(),
     lookup.requestObservedAt.getTime(),
+    publicProjectionChangedAt.getTime(),
   ));
   const [updated] = await transaction
     .update(workshopPublisherProfiles)
@@ -232,6 +268,11 @@ async function resolveExistingProfile(
         lastKnownDisplayName: lookup.identitySnapshot.displayName,
         lastKnownAvatarHash: lookup.identitySnapshot.avatarHash,
         identitySnapshotObservedAt: lookup.identitySnapshotObservedAt,
+      } : {}),
+      ...(refreshPublicProjection ? {
+        publicDisplayName: lookup.publicDisplayName,
+        publicProjectionRevision: publicProjection.publicProjectionRevision + 1,
+        publicProjectionChangedAt,
       } : {}),
       updatedAt,
       lastSeenAt,
@@ -362,6 +403,9 @@ export function createDrizzleProfilePersistence(
                 lastKnownUsername: lookup.identitySnapshot.username,
                 lastKnownDisplayName: lookup.identitySnapshot.displayName,
                 lastKnownAvatarHash: lookup.identitySnapshot.avatarHash,
+                publicDisplayName: lookup.publicDisplayName,
+                publicProjectionRevision: 0,
+                publicProjectionChangedAt: lookup.requestObservedAt,
                 identitySnapshotObservedAt: lookup.identitySnapshotObservedAt,
                 createdAt: lookup.requestObservedAt,
                 updatedAt: lookup.requestObservedAt,

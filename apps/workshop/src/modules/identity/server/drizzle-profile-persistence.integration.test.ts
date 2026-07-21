@@ -94,6 +94,29 @@ async function tableCount(table: string): Promise<number> {
   return Number(result.rows[0]?.count ?? 0);
 }
 
+async function readPublicProjection(targetProfileId = profileId): Promise<{
+  publicDisplayName: string;
+  publicProjectionRevision: number;
+  publicProjectionChangedAt: string;
+}> {
+  const result = await testDatabase.database.query<{
+    public_display_name: string;
+    public_projection_revision: number;
+    public_projection_changed_at: Date;
+  }>(`
+    select public_display_name, public_projection_revision::int,
+      public_projection_changed_at
+    from workshop_publisher_profiles
+    where profile_id = $1
+  `, [targetProfileId]);
+  const projection = result.rows[0]!;
+  return {
+    publicDisplayName: projection.public_display_name,
+    publicProjectionRevision: projection.public_projection_revision,
+    publicProjectionChangedAt: new Date(projection.public_projection_changed_at).toISOString(),
+  };
+}
+
 function identityService(
   generatedIds: readonly string[] = [profileId],
   databaseExecutor: WorkshopDatabaseExecutor = execute,
@@ -199,10 +222,11 @@ describe('Drizzle Workshop profile persistence', () => {
       insert into workshop_publisher_profiles (
         profile_id, discord_subject_key, publisher_id,
         last_known_username, last_known_display_name,
-        updated_at, last_seen_at
+        created_at, updated_at, last_seen_at
       ) values (
         '${profileId}', '${oldKey!.discordSubjectKey}', '${permanentPublisherId}',
-        'old_name', 'Old Name', '2026-07-17T00:00:00Z', '2026-07-17T00:00:00Z'
+        'old_name', 'Old Name', '2026-07-17T00:00:00Z',
+        '2026-07-17T00:00:00Z', '2026-07-17T00:00:00Z'
       );
       insert into workshop_role_grants (
         role_grant_id, profile_id, role, grant_source
@@ -263,6 +287,11 @@ describe('Drizzle Workshop profile persistence', () => {
     await expect(tableCount('workshop_publisher_profiles')).resolves.toBe(1);
     await expect(tableCount('workshop_profile_usage')).resolves.toBe(1);
     await expect(tableCount('workshop_packages')).resolves.toBe(1);
+    await expect(readPublicProjection()).resolves.toEqual({
+      publicDisplayName: 'Snow',
+      publicProjectionRevision: 0,
+      publicProjectionChangedAt: observedAt.toISOString(),
+    });
 
     const repeated = await service.withMutationActor(
       updatedSession,
@@ -276,6 +305,67 @@ describe('Drizzle Workshop profile persistence', () => {
     });
     await expect(tableCount('workshop_publisher_profiles')).resolves.toBe(1);
     await expect(tableCount('workshop_profile_usage')).resolves.toBe(1);
+    await expect(readPublicProjection()).resolves.toEqual({
+      publicDisplayName: 'Snow New',
+      publicProjectionRevision: 1,
+      publicProjectionChangedAt: new Date(observedAt.getTime() + 1).toISOString(),
+    });
+  });
+
+  it('does not advance public projection for avatar-only or canonical-equivalent refreshes', async () => {
+    const service = identityService([profileId], execute, () => observedAt);
+    await service.withMutationActor(
+      session,
+      config,
+      async () => commitWorkshopProfileMutation(undefined),
+    );
+    const avatarOnlySession = {
+      ...session,
+      identitySnapshot: {
+        ...session.identitySnapshot,
+        avatarHash: null,
+      },
+      issuedAt: Math.floor(updatedSessionObservedAt.getTime() / 1_000),
+    };
+    await identityService(
+      [secondProfileId],
+      execute,
+      () => new Date('2026-07-18T09:00:00.000Z'),
+    ).readActor(avatarOnlySession, config);
+    const canonicalEquivalentSession = {
+      ...session,
+      identitySnapshot: {
+        username: 'snow_new',
+        displayName: ' Snow ',
+        avatarHash: 'abcdef',
+      },
+      issuedAt: Math.floor(new Date('2026-07-18T07:45:00.000Z').getTime() / 1_000),
+    };
+    await identityService(
+      [thirdProfileId],
+      execute,
+      () => new Date('2026-07-18T10:00:00.000Z'),
+    ).readActor(canonicalEquivalentSession, config);
+
+    await expect(readPublicProjection()).resolves.toEqual({
+      publicDisplayName: 'Snow',
+      publicProjectionRevision: 0,
+      publicProjectionChangedAt: observedAt.toISOString(),
+    });
+    const rawSnapshot = await testDatabase.database.query<{
+      last_known_avatar_hash: string | null;
+      last_known_display_name: string;
+      last_known_username: string;
+    }>(`
+      select last_known_avatar_hash, last_known_display_name, last_known_username
+      from workshop_publisher_profiles
+      where profile_id = $1
+    `, [profileId]);
+    expect(rawSnapshot.rows).toEqual([{
+      last_known_avatar_hash: 'abcdef',
+      last_known_display_name: ' Snow ',
+      last_known_username: 'snow_new',
+    }]);
   });
 
   it('leaves the usage lock to the business package boundary', async () => {
@@ -416,11 +506,11 @@ describe('Drizzle Workshop profile persistence', () => {
       insert into workshop_publisher_profiles (
         profile_id, discord_subject_key, publisher_id,
         last_known_username, last_known_display_name,
-        identity_snapshot_observed_at, updated_at, last_seen_at
+        identity_snapshot_observed_at, created_at, updated_at, last_seen_at
       ) values (
         '${profileId}', '${oldKey!.discordSubjectKey}', '${permanentPublisherId}',
         'old_name', 'Old Name', '2026-07-17T00:00:00Z',
-        '2026-07-17T00:00:00Z', '2026-07-17T00:00:00Z'
+        '2026-07-17T00:00:00Z', '2026-07-17T00:00:00Z', '2026-07-17T00:00:00Z'
       );
       insert into workshop_profile_usage (profile_id) values ('${profileId}');
       insert into workshop_role_grants (
@@ -497,11 +587,12 @@ describe('Drizzle Workshop profile persistence', () => {
       insert into workshop_publisher_profiles (
         profile_id, discord_subject_key, publisher_id,
         last_known_username, last_known_display_name, last_known_avatar_hash,
-        identity_snapshot_observed_at, updated_at, last_seen_at
+        identity_snapshot_observed_at, created_at, updated_at, last_seen_at
       ) values (
         '${profileId}', '${oldKey!.discordSubjectKey}', '${permanentPublisherId}',
         'newer_name', 'Newer Name', 'abcdef',
-        '2026-07-19T00:00:00Z', '2026-07-19T00:00:00Z', '2026-07-19T00:00:00Z'
+        '2026-07-19T00:00:00Z', '2026-07-19T00:00:00Z',
+        '2026-07-19T00:00:00Z', '2026-07-19T00:00:00Z'
       );
       insert into workshop_profile_usage (profile_id) values ('${profileId}');
     `);
@@ -577,6 +668,11 @@ describe('Drizzle Workshop profile persistence', () => {
       .toBe(updatedSessionObservedAt.toISOString());
     expect(new Date(result.rows[0]!.last_seen_at).toISOString())
       .toBe(lateStaleRequestAt.toISOString());
+    await expect(readPublicProjection()).resolves.toEqual({
+      publicDisplayName: updatedSession.identitySnapshot.displayName,
+      publicProjectionRevision: 0,
+      publicProjectionChangedAt: firstRequestAt.toISOString(),
+    });
   });
 
   it('keeps one identity across staged-next rollout, activation and rollback configs', async () => {
