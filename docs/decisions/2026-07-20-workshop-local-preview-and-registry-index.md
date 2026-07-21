@@ -1,12 +1,14 @@
 # ADR：Workshop 使用本地临时预览、物化 RegistrySnapshot 与本地求解
 
-> 状态：Accepted（已实施至本地求解器后端检查点）
+> 状态：Accepted（V1 已实施）
 >
 > 日期：2026-07-20
 >
+> 实施完成：2026-07-21
+>
 > 稳定规范：[`../architecture/workshop-local-configuration-preview.md`](../architecture/workshop-local-configuration-preview.md)
 >
-> 未决检查点：[`2026-07-20-workshop-local-resolver-backend-checkpoint.md`](./2026-07-20-workshop-local-resolver-backend-checkpoint.md)
+> 求解器决策：[`2026-07-20-workshop-local-resolver-backend-checkpoint.md`](./2026-07-20-workshop-local-resolver-backend-checkpoint.md)
 >
 > 影响规范：[`../architecture/workshop-content-platform.md`](../architecture/workshop-content-platform.md)、[`../architecture/workshop-card-components.md`](../architecture/workshop-card-components.md)、[`../architecture/workshop-dymod-format.md`](../architecture/workshop-dymod-format.md)
 
@@ -48,7 +50,7 @@
 
 ### 7. 手写新的通用回溯、SAT/CDCL 或 PubGrub 求解内核
 
-拒绝。版本求解属于正确性关键能力。现有 `semver` 和 `@dagrejs/graphlib` 分别解决范围与最终图，但不是版本求解器；实施时应审计并优先采用成熟维护、browser Worker 兼容的 PubGrub/约束求解库，只保留薄领域 adapter。没有合适依赖时必须回到 ADR 检查点，不能静默扩张为自研通用求解器。
+拒绝。版本求解属于正确性关键能力。现有 `semver` 和 `@dagrejs/graphlib` 分别解决范围与最终图，但不是版本求解器；后续检查点已接受 Route A，以固定的 Rust `pubgrub 0.4.0` browser WASM kernel 承担通用算法，Workshop 只维护薄领域 adapter。该决定不允许静默扩张为自研通用求解器。
 
 ### 8. 把单一坏 Release 与整个 package 共用一种撤下状态
 
@@ -192,9 +194,9 @@ available package 下识别出的 available/yanked ReleaseDocument 条目必须�
 
 这是确定性的 first-solution policy，不做全局最小变更优化，也不宣称结果“最优”。hard pin、hard exclusion 与未经用户删除的 `actual` package presence 是硬约束；其它候选先尝试当前精确版本，再按 SemVer 降序，MRV 相同时按完整 `packageId` 升序。界面只使用“需要处理”“将更换版本”等面向用户的文案，不展示 hard pin、actual/proposed、generation 或求解器内部术语。
 
-实施必须先审计成熟维护、browser Worker 兼容的 PubGrub/约束求解包；选定依赖登记到根 `pnpm` catalog，仅由 `apps/workshop` 声明。Workshop 只维护领域翻译、偏好和原因展示。`semver` 继续处理 range，`@dagrejs/graphlib` 继续处理最终图；现有朴素递归 resolver 只作为兼容 oracle，其外层算法被本 ADR 取代。
+求解后端采用后续 Accepted Route A：`apps/workshop/solver` 固定 Rust `1.92.0`、`pubgrub = 0.4.0`、`wasm-bindgen = 0.2.126` 和完整 `Cargo.lock`；已生成的 browser artifact 提交到 `apps/workshop/generated/resolver`，普通 Next/Vercel build 不安装 Rust。TypeScript 以 strict Zod 与 `semver` 把固定 Index 编译为有界离散候选，WASM 只执行 PubGrub 求解；`@dagrejs/graphlib` 继续处理最终已选图。上游 MPL-2.0 源码不被 vendor 或修改，升级必须重新完成依赖审计、差分/property tests、真实 Worker 与 production build 验证。
 
-不规定任意“100,000 candidate decisions”正确性上限。实现记录 decision、propagation、learned incompatibility、耗时和 peak memory，并用基准确定 operational watchdog。取消或资源不足返回 `resolution-incomplete`，绝不能表述为无解。
+不规定任意“100,000 candidate decisions”正确性上限。实现记录稳定 counters、耗时和单调 WebAssembly memory 的最终 byte length，并用迭代、deadline、取消与 Worker 生命周期执行 operational watchdog。取消、资源不足、Worker 失效或 malformed output 返回 `resolution-incomplete`，绝不能表述为无解。
 
 ### 10. V1 固定资源预算
 
@@ -240,7 +242,7 @@ V1 本地角色卡 JSON hard cap 为：UTF-8 文件 16 MiB、JSON 最大深度 3
 - V1 测试文件必须完整包含 Registry 可提供 ReleaseDocument 的已识别 PackageRelease 条目闭包；withdrawn tombstone 只能包级诊断且不能有效。文件仍无法证明外部世界书和全局/预设 Regex 环境，完整环境结论必须降级。
 - 新 generation 不会在已打开会话中自动出现；离线缓存可能是旧但一致的一代。
 - package withdrawal 与 release yank 必须在持久化、Index、公开详情和 resolver 候选中保持两个清晰范围。
-- 若找不到合适的 browser-compatible 求解库，实施必须暂停并重新决策，不能以赶进度为由自研通用内核。
+- Workshop 增加独占的 Rust/WASM build source boundary 和 MPL-2.0 依赖审计责任；生成物可复现门禁、false UNSAT 回归与差分/property tests 是升级前提。
 - 未来目录超过单文件预算，或 V2 需要强防回滚与 durable install lock 时，需要新的 ADR/schema。
 
 ## Migration
@@ -263,4 +265,4 @@ V1 本地角色卡 JSON hard cap 为：UTF-8 文件 16 MiB、JSON 最大深度 3
 - 通过 SourceBinding 覆盖率、近似名称或唯一候选现场推断 CardManifest。
 - repair 可以自动删除/停用导入包，或需要用户再进入一个“接受完整修复”状态才更新临时 `proposed`。
 
-当前代码与数据库仍可能包含这些能力。后续迁移必须盘点现有数据和 API 使用方，先建立 RegistrySnapshot publication 与读路径，再停止旧配置写入并安全退役入口。已有下载 redirect 可以迁移期兼容，但新客户端只信任 signed descriptor 与 Index locator。V1 不再写配置不等于可以删除既有配置：任何物理清理必须另行设计、审计并获得明确授权。本 ADR 不授权自动删除数据、发布或部署。
+当前交付路径已经建立 RegistrySnapshot publication/read model，并停止旧配置运行时与配置写入口；数据库历史 schema 或记录仍可能存在。已有下载 redirect 只承担兼容职责，新客户端只信任 signed descriptor 与 Index locator。V1 不再写配置不等于可以删除既有配置：任何物理清理必须另行设计、审计并获得明确授权。本 ADR 不授权自动删除数据、发布或部署。
