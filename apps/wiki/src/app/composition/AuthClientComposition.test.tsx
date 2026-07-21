@@ -19,9 +19,17 @@ import {
   encodeAuthResultChannelMessage,
   encodeEmbedBootstrapRequest,
 } from '@/modules/auth/contracts';
+import {
+  EXTERNAL_AUTH_HOST_SOURCE,
+  decodeExternalAuthOpenRequest,
+  encodeExternalAuthAttemptCreateResponse,
+  encodeExternalAuthAttemptResultResponse,
+  encodeExternalAuthHostCapability,
+} from '@daoyuan/auth/contracts';
 import { AuthClientComposition } from './AuthClientComposition';
 
 let pathname = '/v52';
+const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
 
 vi.mock('next/navigation', () => ({
   usePathname: () => pathname,
@@ -197,6 +205,20 @@ function renderProvider(
   );
 }
 
+function advertiseExternalAuthCapability(parent: Window, bridgeId: string): void {
+  act(() => {
+    window.dispatchEvent(new MessageEvent('message', {
+      data: encodeExternalAuthHostCapability({
+        source: EXTERNAL_AUTH_HOST_SOURCE,
+        type: 'external-auth-capability',
+        bridgeId,
+      }),
+      origin: 'tauri://localhost',
+      source: parent,
+    }));
+  });
+}
+
 describe('AuthProvider', () => {
   beforeEach(() => {
     pathname = '/v52';
@@ -230,6 +252,10 @@ describe('AuthProvider', () => {
       configurable: true,
       value: undefined,
     });
+    if (originalParentDescriptor) {
+      Object.defineProperty(window, 'parent', originalParentDescriptor);
+    }
+    window.history.replaceState(null, '', '/');
   });
 
   it('keeps anonymous page loads passive until settings request the session', async () => {
@@ -343,6 +369,255 @@ describe('AuthProvider', () => {
     );
     expect(popup.focus).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('无法打开授权窗口，请允许弹窗后再次点击登录')).not.toBeInTheDocument();
+  });
+
+  it('uses the external relay when the verified parent advertises TauriTavern capability', async () => {
+    pathname = '/embed/v52/characters/example';
+    window.history.replaceState(null, '', pathname);
+    const parent = { postMessage: vi.fn() } as unknown as Window;
+    Object.defineProperty(window, 'parent', { configurable: true, value: parent });
+    const requestStorageAccess = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(document, 'requestStorageAccess', {
+      configurable: true,
+      value: requestStorageAccess,
+    });
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const attemptId = 'a'.repeat(32);
+    const pollSecret = 's'.repeat(43);
+    const bridgeId = 'b'.repeat(32);
+    const startUrl = `http://localhost:3000/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fembed%2Fv52%2Fcharacters%2Fexample&attemptId=${attemptId}`;
+    let authenticated = false;
+    let resolveResult: ((response: Response) => void) | undefined;
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/auth/session') {
+        return Response.json(authenticated ? AUTHENTICATED_SESSION : { authenticated: false });
+      }
+      if (url === '/api/auth/embed/external/attempt') {
+        return Response.json(encodeExternalAuthAttemptCreateResponse({
+          attemptId,
+          pollSecret,
+          expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
+          startUrl,
+        }), { status: 201 });
+      }
+      if (url === '/api/auth/embed/external/attempt/result') {
+        return new Promise<Response>((resolve) => {
+          resolveResult = resolve;
+        });
+      }
+      throw new Error(`Unexpected request ${url}`);
+    });
+    renderProvider();
+    advertiseExternalAuthCapability(parent, bridgeId);
+
+    await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
+    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+
+    expect(await screen.findByText(
+      '已在系统浏览器打开 Discord。完成后返回 TauriTavern，本页面会自动继续。',
+    )).toBeInTheDocument();
+    expect(requestStorageAccess).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+    expect(parent.postMessage).toHaveBeenCalledTimes(1);
+    expect(parent.postMessage).toHaveBeenCalledWith(expect.anything(), 'tauri://localhost');
+    const openRequest = decodeExternalAuthOpenRequest(
+      vi.mocked(parent.postMessage).mock.calls[0]?.[0],
+    );
+    expect(openRequest).toMatchObject({ bridgeId, href: startUrl });
+    expect(JSON.stringify(vi.mocked(parent.postMessage).mock.calls[0]?.[0]))
+      .not.toContain(pollSecret);
+
+    await waitFor(() => expect(resolveResult).toBeDefined());
+    authenticated = true;
+    await act(async () => {
+      resolveResult?.(Response.json(encodeExternalAuthAttemptResultResponse({
+        status: 'succeeded',
+      })));
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+      expect(screen.getByTestId('auth-status')).toHaveTextContent('authenticated');
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/auth/embed/external/attempt',
+      expect.objectContaining({ method: 'POST', credentials: 'include' }),
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/auth/embed/external/attempt/result',
+      expect.objectContaining({ method: 'POST', credentials: 'include' }),
+    );
+  });
+
+  it('does not fall back to WebView storage access or a popup when the external relay fails', async () => {
+    pathname = '/embed/applause';
+    window.history.replaceState(null, '', pathname);
+    const parent = { postMessage: vi.fn() } as unknown as Window;
+    Object.defineProperty(window, 'parent', { configurable: true, value: parent });
+    const requestStorageAccess = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(document, 'requestStorageAccess', {
+      configurable: true,
+      value: requestStorageAccess,
+    });
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/auth/session') {
+        return Response.json({ authenticated: false });
+      }
+      if (url === '/api/auth/embed/external/attempt') {
+        return Response.json({ error: 'unavailable' }, { status: 503 });
+      }
+      throw new Error(`Unexpected request ${url}`);
+    });
+    renderProvider();
+    advertiseExternalAuthCapability(parent, 'b'.repeat(32));
+
+    await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
+    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+
+    expect(await screen.findByText('登录服务暂时不可用，请稍后重试')).toBeInTheDocument();
+    expect(requestStorageAccess).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+    expect(parent.postMessage).not.toHaveBeenCalled();
+  });
+
+  it('settles an external cancellation inline without probing WebView storage', async () => {
+    pathname = '/embed/applause';
+    window.history.replaceState(null, '', pathname);
+    const parent = { postMessage: vi.fn() } as unknown as Window;
+    Object.defineProperty(window, 'parent', { configurable: true, value: parent });
+    const requestStorageAccess = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(document, 'requestStorageAccess', {
+      configurable: true,
+      value: requestStorageAccess,
+    });
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const attemptId = 'a'.repeat(32);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/auth/session') return Response.json({ authenticated: false });
+      if (url === '/api/auth/embed/external/attempt') {
+        return Response.json(encodeExternalAuthAttemptCreateResponse({
+          attemptId,
+          pollSecret: 's'.repeat(43),
+          expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
+          startUrl: `http://localhost:3000/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fembed%2Fapplause&attemptId=${attemptId}`,
+        }), { status: 201 });
+      }
+      if (url === '/api/auth/embed/external/attempt/result') {
+        return Response.json(encodeExternalAuthAttemptResultResponse({ status: 'cancelled' }));
+      }
+      throw new Error(`Unexpected request ${url}`);
+    });
+    renderProvider();
+    advertiseExternalAuthCapability(parent, 'b'.repeat(32));
+
+    await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
+    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+
+    expect(await screen.findByText('已取消 Discord 登录')).toBeInTheDocument();
+    expect(requestStorageAccess).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('aborts external polling when the login dialog is dismissed', async () => {
+    pathname = '/embed/applause';
+    window.history.replaceState(null, '', pathname);
+    const parent = { postMessage: vi.fn() } as unknown as Window;
+    Object.defineProperty(window, 'parent', { configurable: true, value: parent });
+    const attemptId = 'a'.repeat(32);
+    let attemptSignal: AbortSignal | undefined;
+    const resultFetch = vi.fn();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === '/api/auth/session') return Response.json({ authenticated: false });
+      if (url === '/api/auth/embed/external/attempt') {
+        attemptSignal = init?.signal ?? undefined;
+        return Response.json(encodeExternalAuthAttemptCreateResponse({
+          attemptId,
+          pollSecret: 's'.repeat(43),
+          expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
+          startUrl: `http://localhost:3000/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fembed%2Fapplause&attemptId=${attemptId}`,
+        }), { status: 201 });
+      }
+      if (url === '/api/auth/embed/external/attempt/result') {
+        resultFetch();
+        return Response.json(encodeExternalAuthAttemptResultResponse({ status: 'pending' }));
+      }
+      throw new Error(`Unexpected request ${url}`);
+    });
+    renderProvider();
+    advertiseExternalAuthCapability(parent, 'b'.repeat(32));
+
+    await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
+    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+    await screen.findByText(
+      '已在系统浏览器打开 Discord。完成后返回 TauriTavern，本页面会自动继续。',
+    );
+    await userEvent.click(screen.getByRole('button', { name: '关闭' }));
+
+    expect(attemptSignal?.aborted).toBe(true);
+    expect(resultFetch).not.toHaveBeenCalled();
+    expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+  });
+
+  it('aborts a hanging external poll at the server deadline', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-07-21T08:00:00.000Z'));
+    pathname = '/embed/applause';
+    window.history.replaceState(null, '', pathname);
+    const parent = { postMessage: vi.fn() } as unknown as Window;
+    Object.defineProperty(window, 'parent', { configurable: true, value: parent });
+    const attemptId = 'a'.repeat(32);
+    let pollSignal: AbortSignal | undefined;
+    const resultFetch = vi.fn();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === '/api/auth/session') return Response.json({ authenticated: false });
+      if (url === '/api/auth/embed/external/attempt') {
+        return Response.json(encodeExternalAuthAttemptCreateResponse({
+          attemptId,
+          pollSecret: 's'.repeat(43),
+          expiresAt: new Date(Date.now() + 1_000).toISOString(),
+          startUrl: `http://localhost:3000/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fembed%2Fapplause&attemptId=${attemptId}`,
+        }), { status: 201 });
+      }
+      if (url === '/api/auth/embed/external/attempt/result') {
+        resultFetch();
+        pollSignal = init?.signal ?? undefined;
+        return await new Promise<Response>((_resolve, reject) => {
+          pollSignal?.addEventListener('abort', () => {
+            reject(pollSignal?.reason instanceof Error
+              ? pollSignal.reason
+              : new Error('External poll aborted'));
+          }, { once: true });
+        });
+      }
+      throw new Error(`Unexpected request ${url}`);
+    });
+
+    try {
+      renderProvider();
+      advertiseExternalAuthCapability(parent, 'b'.repeat(32));
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'require applause' }));
+        await Promise.resolve();
+      });
+      fireEvent.click(screen.getByRole('button', { name: /使用 Discord 登录/u }));
+      await act(async () => {
+        await Promise.resolve();
+        await vi.advanceTimersByTimeAsync(1_001);
+      });
+
+      expect(resultFetch).toHaveBeenCalledTimes(1);
+      expect(pollSignal?.aborted).toBe(true);
+      expect(screen.getByText('登录结果等待超时，请重新点击登录')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('settles an embed OAuth cancellation without leaving the result wait notice', async () => {

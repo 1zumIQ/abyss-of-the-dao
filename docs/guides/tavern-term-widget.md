@@ -35,6 +35,10 @@ Character embeds reuse the same Discord-account applause contract as the main si
 - OAuth success returns an opaque, single-use grant to the iframe with exact `event.origin` and `event.source` checks. The iframe redeems it to create a `Partitioned` HttpOnly session for the current top-level site. Messages never use `*`.
 - OAuth success closes the lightweight dialog and shows “Discord 已连接”; it does not replay the discarded applause click. Cancel and failure remain inline and require an explicit retry.
 - Modern Storage Access API and CHIPS implementations are supported. Older WebViews, `file:` hosts, opaque origins, and external browsers that discard `window.opener` are best-effort only; compatibility never weakens origin checks.
+- When the official runtime detects the stable TauriTavern host ABI, both warmed and visible character frames receive the same capability-only Auth bridge. Warm-up never creates an attempt or opens a browser. The second explicit login click creates a five-minute relay and asks the top-level runtime to open the server-generated URL with `window.open(url, '_blank')`, without popup features; returning to TauriTavern completes the original partitioned embed session by bounded polling.
+- Relay creation or bridge rejection stays inline and never falls back to a sized WebView popup. The bridge carries no polling secret, grant, session, or account data and accepts only the exact Daoyuan external Auth URL policy.
+
+The Tauri relay is implemented in the current source but requires a Wiki deployment and an explicit term-widget Scripts release before users receive it. Installed macOS TauriTavern and a real iOS device still require release validation.
 
 The complete authentication, cookie, privacy, and fallback contract lives in [`docs/architecture/discord-auth-spec.md`](../architecture/discord-auth-spec.md).
 

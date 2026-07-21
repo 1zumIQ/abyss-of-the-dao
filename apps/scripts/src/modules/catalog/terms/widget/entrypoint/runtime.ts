@@ -47,6 +47,10 @@ import {
 } from '../highlighting/streaming-highlight-controller';
 import { createStreamingHighlightPainter } from '../highlighting/streaming-highlight-painter';
 import { z } from 'zod';
+import {
+  createExternalAuthHostBridge,
+  type ExternalAuthHostBridge,
+} from '@/platform/embedded';
 
 export type InstallOptions = {
   root?: Document | DocumentFragment | Element;
@@ -284,6 +288,7 @@ class DaoModalFrameElement extends HTMLElement {
   }
 
   private returnFocusElement?: HTMLElement;
+  private externalAuthBridge?: ExternalAuthHostBridge;
   private frameLoadTimeoutId?: number;
   private frameReadyTimeoutMs = DEFAULT_FRAME_READY_TIMEOUT_MS;
   private failure?: EmbedFrameFailureReason;
@@ -305,6 +310,7 @@ class DaoModalFrameElement extends HTMLElement {
   disconnectedCallback(): void {
     this.ownerDocument.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('message', this.handleMessage);
+    this.disposeExternalAuthBridge();
     this.clearFrameLoadTimeout();
     this.restoreFocus();
   }
@@ -482,6 +488,7 @@ class DaoModalFrameElement extends HTMLElement {
     this.iframeReady = true;
     this.clearFrameLoadTimeout();
     this.syncFrameState();
+    this.externalAuthBridge?.announce();
     if (!this.isWarming()) {
       this.postEmbedMessage('focus-request');
     }
@@ -643,6 +650,7 @@ class DaoModalFrameElement extends HTMLElement {
       return;
     }
 
+    this.disposeExternalAuthBridge();
     const frameState = this.resolveFrameState();
     const copy = resolveEmbedFrameCopy(this.getAttribute('lang'));
     const warming = this.isWarming();
@@ -934,6 +942,16 @@ class DaoModalFrameElement extends HTMLElement {
     const iframe = this.shadowRoot.querySelector<HTMLIFrameElement>('iframe');
     if (iframe) {
       iframe.addEventListener('error', this.handleFrameError);
+      const frameWindow = iframe.contentWindow;
+      const appOrigin = originForUrl(frameState.kind === 'fallback' ? '' : frameState.src);
+      const surfaceWindow = this.ownerDocument.defaultView;
+      if (frameWindow && appOrigin && surfaceWindow) {
+        this.externalAuthBridge = createExternalAuthHostBridge({
+          surfaceWindow,
+          frameWindow,
+          appOrigin,
+        });
+      }
       if (frameState.kind === 'loading') {
         this.scheduleFrameLoadTimeout();
       } else {
@@ -961,6 +979,11 @@ class DaoModalFrameElement extends HTMLElement {
     );
     this.syncPresentationState();
     this.syncFrameState(frameState);
+  }
+
+  private disposeExternalAuthBridge(): void {
+    this.externalAuthBridge?.dispose();
+    this.externalAuthBridge = undefined;
   }
 }
 

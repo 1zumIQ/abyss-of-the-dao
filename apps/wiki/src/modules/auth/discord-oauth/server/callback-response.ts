@@ -111,7 +111,7 @@ function recoveryScript(
   `;
 }
 
-function renderCallbackPage(view: CallbackView, script: string): Response {
+function renderCallbackPage(view: CallbackView, script?: string): Response {
   const html = `<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -127,7 +127,7 @@ function renderCallbackPage(view: CallbackView, script: string): Response {
 </head>
 <body>
   <main><h1>${view.title}</h1><p>${view.description}</p></main>
-  <script>${script}</script>
+  ${script ? `<script>${script}</script>` : ''}
 </body>
 </html>`;
   return new Response(html, {
@@ -135,7 +135,9 @@ function renderCallbackPage(view: CallbackView, script: string): Response {
     headers: {
       ...AUTH_NO_STORE_HEADERS,
       'Content-Type': 'text/html; charset=utf-8',
-      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+      'Content-Security-Policy': script
+        ? "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+        : "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
       'Referrer-Policy': 'no-referrer',
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
@@ -148,6 +150,17 @@ export function createOAuthCallbackResponse(
   state: OAuthState,
   result: OAuthCallbackResult,
 ): Response {
+  if (state.mode === 'external') {
+    const title = result.ok
+      ? 'Discord 已连接'
+      : result.error === 'cancelled' ? '已取消登录' : '连接失败';
+    const description = result.ok
+      ? 'Discord 已连接，请返回 TauriTavern；当前页面可以关闭。'
+      : result.error === 'cancelled'
+        ? '已取消 Discord 登录，请返回 TauriTavern 重试。'
+        : '登录接力未能完成，请返回 TauriTavern 重试。';
+    return renderCallbackPage({ title, description, succeeded: result.ok });
+  }
   const message: AuthResultMessage = {
     type: AUTH_POPUP_MESSAGE_TYPE,
     surface: state.surface,

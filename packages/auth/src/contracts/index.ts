@@ -1,5 +1,42 @@
 import { z } from 'zod';
 
+export {
+  EXTERNAL_AUTH_FRAME_SOURCE,
+  EXTERNAL_AUTH_HOST_SOURCE,
+  EXTERNAL_AUTH_SCHEMA_VERSION,
+  decodeExternalAuthAttemptCreateRequest,
+  decodeExternalAuthAttemptCreateResponse,
+  decodeExternalAuthAttemptResultRequest,
+  decodeExternalAuthAttemptResultResponse,
+  decodeExternalAuthHostCapability,
+  decodeExternalAuthOpenRequest,
+  encodeExternalAuthAttemptCreateRequest,
+  encodeExternalAuthAttemptCreateResponse,
+  encodeExternalAuthAttemptResultRequest,
+  encodeExternalAuthAttemptResultResponse,
+  encodeExternalAuthHostCapability,
+  encodeExternalAuthOpenRequest,
+  externalAuthAttemptCreateRequestCodec,
+  externalAuthAttemptCreateResponseCodec,
+  externalAuthAttemptIdSchema,
+  externalAuthAttemptResultRequestCodec,
+  externalAuthAttemptResultResponseCodec,
+  externalAuthBridgeIdSchema,
+  externalAuthEmbedReturnToSchema,
+  externalAuthHostCapabilityCodec,
+  externalAuthOpenRequestCodec,
+  externalAuthPollSecretSchema,
+  isExternalAuthAttemptId,
+  isExternalAuthEmbedReturnTo,
+  type ExternalAuthAttemptCreateRequest,
+  type ExternalAuthAttemptCreateResponse,
+  type ExternalAuthAttemptResultRequest,
+  type ExternalAuthAttemptResultResponse,
+  type ExternalAuthHostCapability,
+  type ExternalAuthNavigator,
+  type ExternalAuthOpenRequest,
+} from './external-embed-auth';
+
 export const discordSubjectSchema = z.string().regex(/^\d{1,32}$/u);
 export const discordUsernameSchema = z.string().min(1).max(80);
 export const discordDisplayNameSchema = z.string().min(1).max(100);

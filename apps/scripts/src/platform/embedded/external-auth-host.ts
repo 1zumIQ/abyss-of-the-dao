@@ -1,0 +1,166 @@
+import {
+  EXTERNAL_AUTH_HOST_SOURCE,
+  decodeExternalAuthOpenRequest,
+  encodeExternalAuthHostCapability,
+  isExternalAuthAttemptId,
+  isExternalAuthEmbedReturnTo,
+  type ExternalAuthNavigator,
+} from '@daoyuan/auth/contracts';
+
+export type ExternalAuthHostBridge = {
+  announce(): void;
+  dispose(): void;
+};
+
+export type ExternalAuthHostBridgeOptions = {
+  surfaceWindow: Window;
+  frameWindow: Window;
+  appOrigin: string;
+  navigator?: ExternalAuthNavigator;
+};
+
+type TauriTavernHostAbi = {
+  abiVersion?: unknown;
+  invoke?: { safeInvoke?: unknown };
+};
+
+type TauriTavernWindow = Window & {
+  __TAURITAVERN__?: TauriTavernHostAbi;
+};
+
+function normalizedHttpOrigin(value: string): string | null {
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
+export function isTauriTavernHost(surfaceWindow: Window): boolean {
+  const host = (surfaceWindow as TauriTavernWindow).__TAURITAVERN__;
+  return Boolean(
+    host
+    && typeof host === 'object'
+    && Number.isSafeInteger(host.abiVersion)
+    && Number(host.abiVersion) >= 1
+    && typeof host.invoke?.safeInvoke === 'function',
+  );
+}
+
+function createBridgeId(surfaceWindow: Window): string {
+  const bytes = new Uint8Array(16);
+  surfaceWindow.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function hasExactQuery(url: URL, expectedKeys: readonly string[]): boolean {
+  const keys = [...url.searchParams.keys()];
+  if (keys.length !== expectedKeys.length) return false;
+  const expected = new Set(expectedKeys);
+  return keys.every((key) => (
+    expected.has(key) && url.searchParams.getAll(key).length === 1
+  ));
+}
+
+export function isAllowedExternalAuthStartUrl(href: string, appOrigin: string): boolean {
+  const normalizedOrigin = normalizedHttpOrigin(appOrigin);
+  if (!normalizedOrigin) return false;
+  try {
+    const url = new URL(href);
+    if (
+      url.origin !== normalizedOrigin
+      || url.username
+      || url.password
+      || url.pathname !== '/api/auth/discord/start'
+      || url.hash
+      || !hasExactQuery(url, ['surface', 'mode', 'returnTo', 'attemptId'])
+      || url.searchParams.get('surface') !== 'embed'
+      || url.searchParams.get('mode') !== 'external'
+    ) return false;
+
+    const attemptId = url.searchParams.get('attemptId');
+    const returnTo = url.searchParams.get('returnTo');
+    if (!isExternalAuthAttemptId(attemptId) || !isExternalAuthEmbedReturnTo(returnTo)) {
+      return false;
+    }
+    const returnUrl = new URL(returnTo, normalizedOrigin);
+    return returnUrl.origin === normalizedOrigin
+      && `${returnUrl.pathname}${returnUrl.search}${returnUrl.hash}` === returnTo;
+  } catch {
+    return false;
+  }
+}
+
+function defaultNavigator(surfaceWindow: Window): ExternalAuthNavigator {
+  return {
+    openExternalAuth(href) {
+      surfaceWindow.open(href, '_blank');
+    },
+  };
+}
+
+export function createExternalAuthHostBridge({
+  surfaceWindow,
+  frameWindow,
+  appOrigin,
+  navigator = defaultNavigator(surfaceWindow),
+}: ExternalAuthHostBridgeOptions): ExternalAuthHostBridge | undefined {
+  const normalizedOrigin = normalizedHttpOrigin(appOrigin);
+  if (!normalizedOrigin || !isTauriTavernHost(surfaceWindow)) return undefined;
+
+  const bridgeId = createBridgeId(surfaceWindow);
+  const capability = encodeExternalAuthHostCapability({
+    source: EXTERNAL_AUTH_HOST_SOURCE,
+    type: 'external-auth-capability',
+    bridgeId,
+  });
+  const onMessage = (event: MessageEvent<unknown>) => {
+    if (event.source !== frameWindow || event.origin !== normalizedOrigin) return;
+    const message = decodeExternalAuthOpenRequest(event.data);
+    if (
+      !message
+      || message.bridgeId !== bridgeId
+      || !isAllowedExternalAuthStartUrl(message.href, normalizedOrigin)
+    ) return;
+    try {
+      navigator.openExternalAuth(message.href);
+    } catch {
+      // The frame keeps its bounded attempt and exposes a retryable timeout.
+    }
+  };
+  surfaceWindow.addEventListener('message', onMessage);
+
+  let disposed = false;
+  let deferredAnnouncement: number | undefined;
+  const postCapability = () => {
+    if (disposed) return;
+    try {
+      frameWindow.postMessage(capability, normalizedOrigin);
+    } catch {
+      // A detached or replaced frame can disappear between ready and announce.
+    }
+  };
+  return {
+    announce() {
+      postCapability();
+      if (disposed || deferredAnnouncement !== undefined) return;
+      // Embed children can publish their ready event before a parent AuthProvider
+      // effect subscribes. Repeat once in the next task after the mount commit.
+      deferredAnnouncement = surfaceWindow.setTimeout(() => {
+        deferredAnnouncement = undefined;
+        postCapability();
+      }, 0);
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      if (deferredAnnouncement !== undefined) {
+        surfaceWindow.clearTimeout(deferredAnnouncement);
+        deferredAnnouncement = undefined;
+      }
+      surfaceWindow.removeEventListener('message', onMessage);
+    },
+  };
+}

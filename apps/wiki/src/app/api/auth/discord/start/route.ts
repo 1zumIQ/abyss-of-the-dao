@@ -1,68 +1,41 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {
-  isAuthRequestId,
-  isAuthSurface,
-  isAuthWindowMode,
-  type AuthSurface,
-  type AuthWindowMode,
-} from '@/modules/auth/contracts';
-import {
   AUTH_NO_STORE_HEADERS,
   authError,
   authServiceUnavailable,
   createDiscordAuthorizeUrl,
   createOAuthState,
   createPkcePair,
-  normalizeAuthReturnTo,
   oauthStateCookieName,
+  parseDiscordOAuthStartRequest,
   readDiscordOAuthRuntimeConfig,
   setOAuthStateCookie,
 } from '@/modules/auth/server';
+import {
+  claimExternalEmbedAuthAttempt,
+  createRuntimeExternalEmbedAttemptRepository,
+} from '@/modules/auth/external-embed/server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-function parseSurface(value: string | null): AuthSurface | null {
-  return isAuthSurface(value) ? value : null;
-}
-
-function parseMode(value: string | null): AuthWindowMode | null {
-  return isAuthWindowMode(value) ? value : null;
-}
-
-function parseRequestId(value: string | null): string | null {
-  return isAuthRequestId(value) ? value : null;
-}
-
 export async function GET(request: NextRequest) {
   try {
     const config = readDiscordOAuthRuntimeConfig();
-    const params = request.nextUrl.searchParams;
-    if ([...params.keys()].some((key) => !['mode', 'surface', 'returnTo', 'requestId'].includes(key))) {
-      return authError('INVALID_REQUEST', 400);
-    }
-    const surface = parseSurface(params.get('surface'));
-    const mode = parseMode(params.get('mode'));
-    const requestIdValue = params.get('requestId');
-    const requestId = parseRequestId(requestIdValue);
-    const returnTo = normalizeAuthReturnTo(params.get('returnTo'), config.authOrigin);
-    if (
-      !surface
-      || !mode
-      || !returnTo
-      || (requestIdValue !== null && !requestId)
-      || (surface === 'embed' && (mode !== 'popup' || !requestId))
-    ) {
-      return authError('INVALID_REQUEST', 400);
-    }
+    const parsed = parseDiscordOAuthStartRequest(request.nextUrl.searchParams, config.authOrigin);
+    if (!parsed) return authError('INVALID_REQUEST', 400);
     const pkce = createPkcePair();
     const oauth = await createOAuthState({
-      surface,
-      mode,
-      returnTo,
+      ...parsed,
       verifier: pkce.verifier,
-      ...(requestId ? { requestId } : {}),
     }, config);
+    if (
+      parsed.mode === 'external'
+      && !await claimExternalEmbedAuthAttempt(
+        parsed.attemptId,
+        createRuntimeExternalEmbedAttemptRepository(config.environment),
+      )
+    ) return authError('INVALID_REQUEST', 400);
     const response = NextResponse.redirect(createDiscordAuthorizeUrl(config, {
       state: oauth.value.state,
       challenge: pkce.challenge,

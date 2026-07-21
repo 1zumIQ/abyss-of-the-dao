@@ -23,7 +23,7 @@
 5. 业务 UI 跟随领域；通用 UI 进入 `packages/ui`，Catalog UI 进入 `packages/catalog/src/<capability>/ui`。
 6. Catalog Data 依赖 Catalog domain，不允许 Catalog 反向依赖生成物或数据 adapter。
 7. Widget runtime 属于 Scripts 交付单元；共享的 Term/Applause contract 留在 Catalog。
-8. Auth 签发流程由 Wiki 独占；Wiki 与 Workshop 通过 `@daoyuan/auth` 共享 session contract、codec 与 server principal verifier，Workshop RBAC 仍完全属于 Workshop。
+8. Auth 签发流程由 Wiki 独占；Wiki、Scripts 与 Workshop 通过 `@daoyuan/auth` 共享 browser-safe contract，Wiki 与 Workshop 另共享 session verifier，Workshop RBAC 仍完全属于 Workshop。
 9. 所有跨 workspace import 使用显式 package exports；禁止 app-to-app import、filesystem deep import 和总 barrel。
 10. 路由、环境变量、任务、缓存、发布权限和模块边界必须由配置与验证工具执行。
 
@@ -91,7 +91,7 @@ turbo.json
 - `/*` 中未被更具体 zone 接管的路径。
 - `/api/auth/**`、`/api/v1/**` 与其它全局公开 API。
 - Catalog Gallery、Character Detail、Modal、Changelog、Publishing 与 Wiki 专属 UI。
-- Discord OAuth、session cookie 签发/清除、Embed Auth。
+- Discord OAuth、session cookie 签发/清除、Embed Auth，以及短期 Tauri external attempt 状态机。
 - Applause、Sharing 等服务端 composition 与 Redis Repository。
 - `/embed/**`、`/share/**`、Markdown、sitemap、robots 和 llms 表达。
 - Multi-Zone rewrites 与主域名 canonical。
@@ -143,6 +143,7 @@ Workshop 的本地配置预览是 browser-owned 匿名能力：用户选择的�
 它拥有：
 
 - Term Widget 与 Applause Widget runtime、custom elements 与 SillyTavern adapters。
+- 两个 Widget 共用的 Tauri external Auth host adapter；它只校验 capability/open 消息并调用宿主导航端口，不拥有 OAuth、attempt secret 或 Cookie。
 - Widget entrypoints、esbuild、term-index、manifest 与 contract validation。
 - Fixture、性能测试页面与浏览器 E2E。
 - R2/CDN release、promotion、purge CLI。
@@ -311,9 +312,9 @@ src/workshop/card-manifests/
 @daoyuan/auth/server/principal
 ```
 
-`contracts` 与 `session/config` 是 browser-safe 边界；配置 codec 使用 Zod 解析调用者显式传入的 environment，不在模块内读取 `process.env`。`session/server` 与 `server/principal` 是 `server-only` 边界，拥有共享 JWE session codec、历史版本兼容读取、Cookie source policy 与最小已验证 principal DTO。未知未来 session schema 必须失败，不能静默按当前版本解释。
+`contracts` 与 `session/config` 是 browser-safe 边界；前者同时提供 session DTO、Tauri external attempt HTTP codec、独立 Auth bridge codec 与单方法 `ExternalAuthNavigator` 端口，不包含 React、Next、Redis、Tauri 全局读取或 Cookie writer。配置 codec 使用 Zod 解析调用者显式传入的 environment，不在模块内读取 `process.env`。`session/server` 与 `server/principal` 是 `server-only` 边界，拥有共享 JWE session codec、历史版本兼容读取、Cookie source policy 与最小已验证 principal DTO。未知未来 session schema 必须失败，不能静默按当前版本解释。
 
-Wiki 独占 Discord OAuth、callback、primary/embed cookie 签发与清除、cookie lifecycle 和 embed grant。Wiki 的 app-local adapter 显式保留 primary + embed fallback，以维持既有点赞和嵌入行为；Workshop 使用 principal verifier 的 primary-only 默认策略，并与 Wiki 配置相同的 `DAOYUAN_AUTH_SESSION_SECRET`，在本地验证主域名 Cookie。
+Wiki 独占 Discord OAuth、callback、primary/embed cookie 签发与清除、cookie lifecycle、embed grant 与 external attempt Redis 状态机。Wiki 的 app-local adapter 显式保留 primary + embed fallback，以维持既有点赞和嵌入行为；Scripts 只消费 browser-safe bridge contract 并实现宿主导航，Workshop 使用 principal verifier 的 primary-only 默认策略，并与 Wiki 配置相同的 `DAOYUAN_AUTH_SESSION_SECRET`，在本地验证主域名 Cookie。未来 Workshop 若复用 external 导航端口，仍调用 Wiki `/api/auth/**`，不得复制 OAuth 或 Redis 状态机，也不得把 embed Cookie 当作 Workshop principal。
 
 `@daoyuan/auth` 不读取 Workshop PostgreSQL，也不拥有 `discordSubjectKey`、`publisherId`、profile、处罚或 RBAC。上述身份映射和每次 mutation 的当前角色检查都属于 `apps/workshop/src/modules/identity`；共享会话有效不等于拥有 Workshop 写权限。
 

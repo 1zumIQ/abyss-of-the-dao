@@ -338,6 +338,9 @@ importers:
 
   apps/scripts:
     dependencies:
+      '@daoyuan/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
       '@daoyuan/catalog':
         specifier: workspace:*
         version: link:../../packages/catalog

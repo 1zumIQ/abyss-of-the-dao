@@ -200,7 +200,9 @@ retryButton?.addEventListener('click', () => {
 - Feedback 打开后，透明 iframe 覆盖完整可视视口，但仍在原按钮位置提供同一个短按/长按入口；不会关闭反馈，也不会把事件穿透回宿主页面。
 - 只有在按钮锚点之外开始的新一轮空白 `pointerdown`，或按 Escape，才会关闭当前 iframe UI。
 - iframe 保持透明，并与宿主同步正常 `color-scheme`；宿主的 `overflow`、`transform`、hover 动画和普通 `z-index` 不会裁剪或改变其视口大小。
-- Auth Modal 在 iframe 内居中。Discord 登录按钮负责 Storage Access 和 OAuth popup；登录前未提交的点赞不会自动补发。
+- Auth Modal 在 iframe 内居中。普通浏览器由 Discord 登录按钮负责 Storage Access 和 OAuth popup；官方 Scripts runtime 检测到稳定 TauriTavern ABI 时，会在第二次点击后请求顶层打开无尺寸参数的系统浏览器，并在返回应用后自动完成当前分区的登录。两种路径都不会补发登录前丢弃的点赞。
+
+Tauri external relay 已在当前源码实现，但只有部署对应 Wiki 路由并显式发布新版 applause Scripts 资产后才会对用户生效；安装版 macOS 与真实 iOS 仍需发布前实机验证。
 
 ## 5. 接入要求与排错
 
@@ -208,6 +210,7 @@ retryButton?.addEventListener('click', () => {
 - CSP 需要允许 CDN 上的 DaoYuan WIKI 脚本，以及对应 DaoYuan WIKI origin 的 `/embed/applause` iframe。
 - 浏览器需要支持 Popover/top layer；不支持时组件报告 `unsupported-top-layer`，不会退回到容易被父级裁剪的 fixed iframe。
 - 宿主页不能读取 DaoYuan WIKI cookie、OAuth grant、session key 或账户标识。
+- 不要自行模拟 Tauri capability 或转发任意 URL。官方 runtime 只接受服务端生成的 DaoYuan external Auth URL，并严格校验 iframe window、origin 和一次性 bridge ID。
 
 常见错误：
 
@@ -223,4 +226,4 @@ retryButton?.addEventListener('click', () => {
 - 每个实例都有合法 `character-id`，slot 内没有交互元素（有交互元素可能会导致点赞失效）。
 - 已定义 focus、busy、disabled 和 blocked 状态的外观。
 - 在真实宿主页面验证 `overflow: hidden`、hover transform、父级点击层，以及 Feedback 打开后的再次短按、长按和空白关闭。
-- 验证 Discord 登录、Storage Access、OAuth popup，以及网络/CSP 失败时的重试入口。
+- 验证 Discord 登录、Storage Access、OAuth popup，以及网络/CSP 失败时的重试入口；Tauri 发布还必须分别验证 macOS 与真实 iOS 的系统浏览器打开、返回后登录和刷新恢复。

@@ -81,6 +81,54 @@ describe('OAuth state and PKCE', () => {
     await expect(decryptOAuthState(token, config, NOW)).resolves.toEqual(legacy);
   });
 
+  it('reads a v2 envelope during a rolling deployment', async () => {
+    const issuedAt = Math.floor(NOW.getTime() / 1000);
+    const legacy = {
+      state: 's'.repeat(32),
+      verifier: 'v'.repeat(48),
+      surface: 'embed' as const,
+      mode: 'popup' as const,
+      returnTo: '/embed/applause',
+      requestId: 'r'.repeat(32),
+    };
+    const token = await new EncryptJWT({ schemaVersion: 2, data: legacy })
+      .setProtectedHeader({ alg: 'dir', enc: 'A256GCM', typ: 'daoyuan-oauth-state+jwe' })
+      .setIssuer('daoyuan:development')
+      .setAudience(OAUTH_STATE_AUDIENCE)
+      .setIssuedAt(issuedAt)
+      .setExpirationTime(issuedAt + 10 * 60)
+      .encrypt(new Uint8Array(config.sessionSecret));
+
+    await expect(decryptOAuthState(token, config, NOW)).resolves.toEqual(legacy);
+  });
+
+  it('writes an external state without a popup channel or poll secret', async () => {
+    const created = await createOAuthState({
+      verifier: 'v'.repeat(48),
+      surface: 'embed',
+      mode: 'external',
+      returnTo: '/embed/v52/characters/example',
+      attemptId: 'a'.repeat(32),
+    }, config, NOW);
+    const { payload } = await jwtDecrypt(created.token, new Uint8Array(config.sessionSecret), {
+      issuer: 'daoyuan:development',
+      audience: OAUTH_STATE_AUDIENCE,
+      currentDate: NOW,
+    });
+
+    expect(payload).toMatchObject({
+      schemaVersion: OAUTH_STATE_SCHEMA_VERSION,
+      data: {
+        mode: 'external',
+        surface: 'embed',
+        attemptId: 'a'.repeat(32),
+      },
+    });
+    expect(JSON.stringify(payload)).not.toContain('requestId');
+    expect(JSON.stringify(payload)).not.toContain('pollSecret');
+    await expect(decryptOAuthState(created.token, config, NOW)).resolves.toEqual(created.value);
+  });
+
   it('rejects unknown future state instead of downgrading its legacy-looking fields', async () => {
     const issuedAt = Math.floor(NOW.getTime() / 1000);
     const token = await new EncryptJWT({
