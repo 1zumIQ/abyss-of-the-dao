@@ -235,6 +235,12 @@ export type MaterializedReleaseDocumentProjectionV1 = z.infer<
   typeof materializedReleaseDocumentProjectionSchemaV1
 >;
 
+export type VerifiedMaterializedReleaseDocumentV1 = Readonly<{
+  workshopPackage: RegistryAvailablePackageV1;
+  release: RegistryAvailablePackageReleaseV1;
+  document: ReleaseDocumentWireV1;
+}>;
+
 export class MaterializedReleaseDocumentReadError extends Error {
   readonly code = 'MATERIALIZED_RELEASE_DOCUMENT_READ_FAILED' as const;
 
@@ -449,6 +455,32 @@ export async function loadMaterializedReleaseDocumentProjection(
   rawVersion: string,
   fetchBytes: MaterializedReleaseDocumentByteFetcher,
 ): Promise<MaterializedReleaseDocumentProjectionV1> {
+  const verified = await loadVerifiedMaterializedReleaseDocument(
+    snapshot,
+    rawPackageId,
+    rawVersion,
+    fetchBytes,
+  );
+  return projectReleaseDocument(
+    snapshot,
+    verified.workshopPackage,
+    verified.release,
+    verified.document,
+  );
+}
+
+/**
+ * Loads one exact ReleaseDocument while retaining its already cross-checked
+ * Index identities for server-side compatibility projections. Callers must
+ * project from this returned unit instead of performing a second current
+ * pointer read.
+ */
+export async function loadVerifiedMaterializedReleaseDocument(
+  snapshot: MaterializedRegistrySnapshot,
+  rawPackageId: string,
+  rawVersion: string,
+  fetchBytes: MaterializedReleaseDocumentByteFetcher,
+): Promise<VerifiedMaterializedReleaseDocumentV1> {
   const workshopPackage = requireVisiblePackage(snapshot, rawPackageId);
   const release = requireRelease(workshopPackage, rawVersion);
   try {
@@ -465,7 +497,11 @@ export async function loadMaterializedReleaseDocumentProjection(
       release.version,
       bytes,
     );
-    return projectReleaseDocument(snapshot, workshopPackage, release, verified.wire);
+    return Object.freeze({
+      workshopPackage,
+      release,
+      document: verified.wire,
+    });
   } catch {
     throw new MaterializedReleaseDocumentReadError();
   }

@@ -1,3 +1,4 @@
+import { loadPublishedCardManifest } from '@daoyuan/catalog-data/workshop-card-manifests';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -6,6 +7,7 @@ import {
   publisherPackageListQueryCodec,
   registryIndexWireSchemaV1,
   registrySnapshotDescriptorWireSchemaV1,
+  registryTargetsQueryCodec,
 } from '@/modules/registry/domain';
 
 import {
@@ -384,6 +386,53 @@ describe('materialized Registry public query', () => {
     expectRegistryCode(
       () => registry.getExactRelease(alphaPackageId, '9.0.0'),
       'RELEASE_NOT_FOUND',
+    );
+  });
+
+  it('projects target search and core paths from the same Index generation', async () => {
+    const current = snapshot();
+    const manifest = await loadPublishedCardManifest('5.2.0');
+    const index = registryIndexWireSchemaV1.parse({
+      ...current.index,
+      cardManifests: [manifest],
+    });
+    const registry = createMaterializedRegistryQuery({ ...current, index });
+
+    const components = await registry.listTargets(registryTargetsQueryCodec.encode({
+      query: 'daoyuan.core',
+      cursor: null,
+      limit: 20,
+    }));
+    expect(components.targets).toContainEqual(expect.objectContaining({
+      kind: 'component',
+      targetId: 'daoyuan.core',
+      availableVersions: ['5.2.0'],
+      knownCoreDependencyPath: [],
+    }));
+
+    const packages = await registry.listTargets(registryTargetsQueryCodec.encode({
+      query: 'alpha',
+      cursor: null,
+      limit: 20,
+    }));
+    expect(packages.targets).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        kind: 'package',
+        targetId: alphaPackageId,
+        availableVersions: ['2.0.0', '1.0.0'],
+        knownCoreDependencyPath: [{
+          declaredById: alphaPackageId,
+          targetId: 'daoyuan.core',
+          range: '>=5.2.0 <6.0.0',
+        }],
+      }),
+    ]));
+    expect(packages.nextCursor).toBeNull();
+    expect(packages.targets.map(({ targetId }) => targetId)).not.toContain(
+      withdrawnPackageId,
+    );
+    expect(packages.targets.map(({ targetId }) => targetId)).not.toContain(
+      allYankedPackageId,
     );
   });
 });

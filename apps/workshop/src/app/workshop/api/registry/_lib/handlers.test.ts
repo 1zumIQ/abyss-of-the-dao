@@ -5,10 +5,10 @@ import {
   registryArtifactDownloadApiPath,
   registryReleaseReadmeRawApiPath,
   type PackageListResponseDataV1,
-  type PublicExactReleaseDetailV1,
-  type PublicPackageDetailV1,
+  type PublicExactReleaseDetailV2,
+  type PublicPackageDetailV2,
   type PublicPublisherDetailV1,
-  type PublicReleaseHistoryV1,
+  type PublicReleaseHistoryV2,
   type RegistryTargetsQueryV1,
 } from '@/modules/registry/domain';
 
@@ -48,11 +48,14 @@ const modReleaseSummary = Object.freeze({
   publishedAt: '2026-07-18T02:00:00.000Z',
 });
 
-function exactRelease(): PublicExactReleaseDetailV1 {
+const signingKeyId = 'workshop-production-2026-01';
+
+function exactRelease(): PublicExactReleaseDetailV2 {
   return {
     packageId,
     type: 'dlc',
     version,
+    availability: 'available',
     displayName: releaseSummary.displayName,
     summary: releaseSummary.summary,
     contentCounts: {
@@ -72,8 +75,14 @@ function exactRelease(): PublicExactReleaseDetailV1 {
       contentType: 'application/octet-stream',
       downloadUrl: registryArtifactDownloadApiPath(packageId, version),
     },
-    signingKeyId: 'workshop-production-2026-01',
     publishedAt,
+  };
+}
+
+function artifactDownloadMetadata() {
+  return {
+    ...exactRelease().artifact,
+    downloadUrl: registryArtifactDownloadApiPath(packageId, version),
   };
 }
 
@@ -89,7 +98,7 @@ function listData(): PackageListResponseDataV1 {
   };
 }
 
-function latestPackage(): PublicPackageDetailV1 {
+function latestPackage(): PublicPackageDetailV2 {
   return {
     packageId,
     type: 'dlc',
@@ -98,8 +107,12 @@ function latestPackage(): PublicPackageDetailV1 {
   };
 }
 
-function releaseHistory(): PublicReleaseHistoryV1 {
-  return { packageId, type: 'dlc', releases: [releaseSummary] };
+function releaseHistory(): PublicReleaseHistoryV2 {
+  return {
+    packageId,
+    type: 'dlc',
+    releases: [{ ...releaseSummary, availability: 'available' }],
+  };
 }
 
 function releaseReadme() {
@@ -134,6 +147,7 @@ function releaseRelations() {
   return {
     packageId,
     version,
+    availability: 'available' as const,
     dependencies: [{ targetId: 'daoyuan.core' as const, range: '^5.2.0' }],
     conflicts: [],
     truncated: false,
@@ -190,8 +204,8 @@ function serviceWith(
     getArtifactRedirect: async () => ({
       packageId,
       version,
-      artifact: exactRelease().artifact,
-      signingKeyId: exactRelease().signingKeyId,
+      artifact: artifactDownloadMetadata(),
+      signingKeyId,
       location: artifactLocation,
     }),
     ...overrides,
@@ -301,15 +315,15 @@ describe('Workshop Registry HTTP handlers', () => {
 
     expect(responses.map(({ status }) => status)).toEqual([200, 200, 200, 200, 200, 200]);
     await expect(responses[0].json()).resolves.toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: latestPackage(),
     });
     await expect(responses[1].json()).resolves.toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: releaseHistory(),
     });
     await expect(responses[2].json()).resolves.toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: exactRelease(),
     });
     await expect(responses[3].json()).resolves.toEqual({
@@ -330,6 +344,56 @@ describe('Workshop Registry HTTP handlers', () => {
     );
   });
 
+  it('serves yanked history read-only and an all-yanked package shell', async () => {
+    const yankedRelease = {
+      ...exactRelease(),
+      availability: 'yanked' as const,
+      artifact: { ...exactRelease().artifact, downloadUrl: null },
+    };
+    const yankedRelations = {
+      ...releaseRelations(),
+      availability: 'yanked' as const,
+      completeArtifactUrl: null,
+    };
+    const handlers = createWorkshopRegistryHttpHandlers({
+      environment,
+      getRequestService: () => serviceWith({
+        getLatestPackage: async () => ({
+          ...latestPackage(),
+          latestRelease: null,
+        }),
+        getExactRelease: async () => yankedRelease,
+        getReleaseRelations: async () => yankedRelations,
+      }),
+    });
+    const base = `/workshop/api/registry/packages/${encodeURIComponent(packageId)}`;
+    const [latest, exact, relations] = await Promise.all([
+      handlers.getLatestPackage(request(base), packageParams),
+      handlers.getExactRelease(
+        request(`${base}/releases/${version}`),
+        releaseParams,
+      ),
+      handlers.getReleaseRelations(
+        request(`${base}/releases/${version}/relations`),
+        releaseParams,
+      ),
+    ]);
+
+    expect([latest.status, exact.status, relations.status]).toEqual([200, 200, 200]);
+    await expect(latest.json()).resolves.toMatchObject({
+      schemaVersion: 2,
+      data: { latestRelease: null },
+    });
+    await expect(exact.json()).resolves.toEqual({
+      schemaVersion: 2,
+      data: yankedRelease,
+    });
+    await expect(relations.json()).resolves.toEqual({
+      schemaVersion: 2,
+      data: yankedRelations,
+    });
+  });
+
   it('serves independently bounded release sections from the exact release identity', async () => {
     const handlers = createWorkshopRegistryHttpHandlers({
       environment,
@@ -339,15 +403,15 @@ describe('Workshop Registry HTTP handlers', () => {
       packageId,
     )}/releases/${version}`;
     const sections = [
-      [handlers.getReleaseReadme, `${base}/readme`, releaseReadme()],
-      [handlers.getReleaseEntries, `${base}/entries`, releaseEntries()],
-      [handlers.getReleaseAssets, `${base}/assets`, releaseAssets()],
-      [handlers.getReleaseRelations, `${base}/relations`, releaseRelations()],
+      [handlers.getReleaseReadme, `${base}/readme`, 1, releaseReadme()],
+      [handlers.getReleaseEntries, `${base}/entries`, 1, releaseEntries()],
+      [handlers.getReleaseAssets, `${base}/assets`, 1, releaseAssets()],
+      [handlers.getReleaseRelations, `${base}/relations`, 2, releaseRelations()],
     ] as const;
 
-    for (const [handler, path, data] of sections) {
+    for (const [handler, path, schemaVersion, data] of sections) {
       const response = await handler(request(path), releaseParams);
-      const expected = JSON.stringify({ schemaVersion: 1, data });
+      const expected = JSON.stringify({ schemaVersion, data });
       expect(response.status).toBe(200);
       expect(response.headers.get('content-length')).toBe(String(
         Buffer.byteLength(expected, 'utf8'),
@@ -448,7 +512,7 @@ describe('Workshop Registry HTTP handlers', () => {
         getExactRelease: async () => ({
           schemaVersion: 2,
           data: exactRelease(),
-        } as unknown as PublicExactReleaseDetailV1),
+        } as unknown as PublicExactReleaseDetailV2),
       }),
     });
     const crossIdentityHandlers = createWorkshopRegistryHttpHandlers({
@@ -523,8 +587,8 @@ describe('Workshop Registry HTTP handlers', () => {
       >(async () => ({
         packageId,
         version,
-        artifact: exactRelease().artifact,
-        signingKeyId: exactRelease().signingKeyId,
+        artifact: artifactDownloadMetadata(),
+        signingKeyId,
         location: artifactLocation,
       }));
       const handlers = createWorkshopRegistryHttpHandlers({
@@ -579,10 +643,10 @@ describe('Workshop Registry HTTP handlers', () => {
           packageId,
           version: '1.1.0',
           artifact: {
-            ...exactRelease().artifact,
+            ...artifactDownloadMetadata(),
             downloadUrl: registryArtifactDownloadApiPath(packageId, '1.1.0'),
           },
-          signingKeyId: exactRelease().signingKeyId,
+          signingKeyId,
           location: artifactLocation,
         }),
       }),

@@ -16,10 +16,13 @@ import {
   packageListQueryCodec,
   packageListResponseCodec,
   publicExactReleaseDetailSchemaV1,
+  publicExactReleaseDetailSchemaV2,
   publicPackageListItemSchemaV1,
   publicReleaseAssetSchemaV1,
   publicReleaseHistorySchemaV1,
+  publicReleaseHistorySchemaV2,
   publicReleaseRelationsProjectionSchemaV1,
+  publicReleaseRelationsProjectionSchemaV2,
   publisherDetailResponseCodec,
   publisherPackageListQueryCodec,
   registryTargetSchemaV1,
@@ -35,6 +38,7 @@ import {
   sameOriginWorkshopApiUrlSchemaV1,
   workshopRegistryErrorCodeSchema,
   type PublicExactReleaseDetailV1,
+  type PublicExactReleaseDetailV2,
   type PublicPackageListItemV1,
   type PublicPublisherSummaryV1,
 } from './index';
@@ -103,6 +107,20 @@ const exactRelease: PublicExactReleaseDetailV1 = {
   publishedAt: latestRelease.publishedAt,
 };
 
+const exactReleaseV2: PublicExactReleaseDetailV2 = {
+  packageId: exactRelease.packageId,
+  type: exactRelease.type,
+  version: exactRelease.version,
+  availability: 'available',
+  displayName: exactRelease.displayName,
+  summary: exactRelease.summary,
+  contentCounts: exactRelease.contentCounts,
+  relationCounts: exactRelease.relationCounts,
+  hasReadme: exactRelease.hasReadme,
+  artifact: exactRelease.artifact,
+  publishedAt: exactRelease.publishedAt,
+};
+
 const releaseEntry = {
   entryId,
   kind: 'worldbook' as const,
@@ -123,7 +141,7 @@ const releaseAsset = {
   url: 'https://assets.example/packages/snow.webp',
 };
 
-describe('Workshop registry V1 public contracts', () => {
+describe('Workshop registry public contracts', () => {
   it('shares immutable release display bounds with authoring and artifacts', () => {
     expect(publicExactReleaseDetailSchemaV1.safeParse({
       ...exactRelease,
@@ -489,7 +507,98 @@ describe('Workshop registry V1 public contracts', () => {
     }).success).toBe(false);
   });
 
-  it('roundtrips every V1 envelope codec and rejects future versions', () => {
+  it('migrates historical release projections before emitting only V2', () => {
+    expect(exactReleaseDetailResponseCodec.decode({
+      schemaVersion: 1,
+      data: exactRelease,
+    })).toEqual({ schemaVersion: 2, data: exactReleaseV2 });
+    expect(packageDetailResponseCodec.decode({
+      schemaVersion: 1,
+      data: {
+        packageId,
+        type: 'mod',
+        publisher,
+        latestRelease: exactRelease,
+      },
+    })).toEqual({
+      schemaVersion: 2,
+      data: {
+        packageId,
+        type: 'mod',
+        publisher,
+        latestRelease: exactReleaseV2,
+      },
+    });
+    expect(releaseHistoryResponseCodec.decode({
+      schemaVersion: 1,
+      data: { packageId, type: 'mod', releases: [latestRelease] },
+    })).toEqual({
+      schemaVersion: 2,
+      data: {
+        packageId,
+        type: 'mod',
+        releases: [{ ...latestRelease, availability: 'available' }],
+      },
+    });
+    expect(releaseRelationsResponseCodec.decode({
+      schemaVersion: 1,
+      data: {
+        packageId,
+        version: exactRelease.version,
+        dependencies: [{ targetId: 'daoyuan.core', range: '^5.2.0' }],
+        conflicts: [],
+        truncated: false,
+        completeArtifactUrl: exactRelease.artifact.downloadUrl,
+      },
+    })).toEqual({
+      schemaVersion: 2,
+      data: {
+        packageId,
+        version: exactRelease.version,
+        availability: 'available',
+        dependencies: [{ targetId: 'daoyuan.core', range: '^5.2.0' }],
+        conflicts: [],
+        truncated: false,
+        completeArtifactUrl: exactRelease.artifact.downloadUrl,
+      },
+    });
+
+    expect(exactReleaseDetailResponseCodec.encode(exactReleaseV2))
+      .not.toHaveProperty('data.signingKeyId');
+    expect(exactReleaseDetailResponseCodec.safeDecode({
+      schemaVersion: 3,
+      data: exactReleaseV2,
+    }).success).toBe(false);
+  });
+
+  it('makes yanked detail and relation projections structurally read-only', () => {
+    const yanked = {
+      ...exactReleaseV2,
+      availability: 'yanked' as const,
+      artifact: { ...exactReleaseV2.artifact, downloadUrl: null },
+    };
+    expect(publicExactReleaseDetailSchemaV2.parse(yanked)).toEqual(yanked);
+    expect(publicExactReleaseDetailSchemaV2.safeParse({
+      ...yanked,
+      artifact: exactReleaseV2.artifact,
+    }).success).toBe(false);
+    expect(publicReleaseHistorySchemaV2.safeParse({
+      packageId,
+      type: 'mod',
+      releases: [{ ...latestRelease, availability: 'yanked' }],
+    }).success).toBe(true);
+    expect(publicReleaseRelationsProjectionSchemaV2.safeParse({
+      packageId,
+      version: exactRelease.version,
+      availability: 'yanked',
+      dependencies: [{ targetId: 'daoyuan.core', range: '^5.2.0' }],
+      conflicts: [],
+      truncated: false,
+      completeArtifactUrl: null,
+    }).success).toBe(true);
+  });
+
+  it('roundtrips every current envelope codec and rejects future versions', () => {
     const cases = [
       {
         name: 'package list query',
@@ -521,7 +630,7 @@ describe('Workshop registry V1 public contracts', () => {
           packageId,
           type: 'mod',
           publisher,
-          latestRelease: exactRelease,
+          latestRelease: exactReleaseV2,
         }),
         decode: (value: unknown) => packageDetailResponseCodec.safeDecode(value),
       },
@@ -530,13 +639,13 @@ describe('Workshop registry V1 public contracts', () => {
         encoded: releaseHistoryResponseCodec.encode({
           packageId,
           type: 'mod',
-          releases: [latestRelease],
+          releases: [{ ...latestRelease, availability: 'available' }],
         }),
         decode: (value: unknown) => releaseHistoryResponseCodec.safeDecode(value),
       },
       {
         name: 'exact release response',
-        encoded: exactReleaseDetailResponseCodec.encode(exactRelease),
+        encoded: exactReleaseDetailResponseCodec.encode(exactReleaseV2),
         decode: (value: unknown) => exactReleaseDetailResponseCodec.safeDecode(value),
       },
       {
@@ -574,6 +683,7 @@ describe('Workshop registry V1 public contracts', () => {
         encoded: releaseRelationsResponseCodec.encode({
           packageId,
           version: exactRelease.version,
+          availability: 'available',
           dependencies: [{ targetId: 'daoyuan.core', range: '^5.2.0' }],
           conflicts: [],
           truncated: false,
@@ -629,7 +739,7 @@ describe('Workshop registry V1 public contracts', () => {
       });
       expect(contract.decode({
         ...contract.encoded,
-        schemaVersion: 2,
+        schemaVersion: contract.encoded.schemaVersion + 1,
       }).success).toBe(false);
       expect(contract.decode({
         ...contract.encoded,

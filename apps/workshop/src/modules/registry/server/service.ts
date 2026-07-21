@@ -29,9 +29,9 @@ import {
   decodePackageListCursor,
   encodeRegistryTargetsCursor,
   encodePackageListCursor,
-  packageDetailResponseCodec,
   packageListQueryCodec,
   packageListResponseDataSchemaV1,
+  publicPackageDetailSchemaV1,
   publicPackageListItemSchemaV1,
   publicPublisherDetailSchemaV1,
   publicPublisherSummarySchemaV1,
@@ -1036,12 +1036,12 @@ export function createWorkshopRegistryService<Transaction>(
       context.workshopPackage,
       latest.version,
     );
-    const detail = packageDetailResponseCodec.encode({
+    const detail = publicPackageDetailSchemaV1.parse({
       packageId,
       type: context.workshopPackage.type,
       publisher: publicPublisher(context.workshopPackage.publisher),
       latestRelease: projectReleaseOverview(release),
-    }).data;
+    });
     return Object.freeze({ detail, history: context.history });
   };
 
