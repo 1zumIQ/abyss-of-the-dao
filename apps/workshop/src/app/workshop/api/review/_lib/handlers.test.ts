@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES } from '@/modules/assets/domain';
 import { WorkshopIdentityError } from '@/modules/identity/domain';
 import {
+  WORKSHOP_REVIEW_BROWSER_RESPONSE_MAX_BYTES,
   WorkshopReviewError,
   type ReviewDecisionTransportV1,
   type ReviewDiffMetadataTransportV1,
@@ -18,6 +19,7 @@ import {
   createWorkshopReviewHttpHandlers,
   type WorkshopReviewRouteService,
 } from './handlers';
+import { WORKSHOP_REVIEW_RAW_JSON_STREAM_CHUNK_BYTES } from './http';
 import { encodeWorkshopReviewQueueCursor } from './query';
 
 const ids = {
@@ -380,7 +382,7 @@ describe('Workshop review HTTP handlers', () => {
     const entry = {
       entryId: ids.entryId,
       type: 'worldbook' as const,
-      content: { text: '<script>&'.repeat(100_000) },
+      content: { text: '<script>&'.repeat(400_000) },
     };
     const style = `/* ${'<>&'.repeat(170_000)} */`;
     const getSubmissionReadme = vi.fn<
@@ -441,6 +443,9 @@ describe('Workshop review HTTP handlers', () => {
       .toBe(String(Buffer.byteLength(readme, 'utf8')));
 
     const expectedEntry = JSON.stringify({ schemaVersion: 1, data: entry });
+    expect(Buffer.byteLength(expectedEntry, 'utf8'))
+      .toBeGreaterThan(WORKSHOP_REVIEW_BROWSER_RESPONSE_MAX_BYTES);
+    expect(entryResponse.status).toBe(200);
     expect(await entryResponse.text()).toBe(expectedEntry);
     expect(entryResponse.headers.get('content-length'))
       .toBe(String(Buffer.byteLength(expectedEntry, 'utf8')));
@@ -465,6 +470,125 @@ describe('Workshop review HTTP handlers', () => {
     expectPrivateResponse(entryResponse);
     expectPrivateResponse(styleResponse);
   });
+
+  it('streams a near-8 MiB multibyte entry and reauthorizes GET and HEAD', async () => {
+    const frozenSubmissionMaxBytes = 8 * 1024 * 1024;
+    const entry = {
+      entryId: ids.entryId,
+      type: 'character' as const,
+      content: {
+        text: '界'.repeat(Math.floor((frozenSubmissionMaxBytes - 8 * 1024) / 3)),
+      },
+    };
+    const getSubmissionEntry = vi.fn<
+      WorkshopReviewRouteService['getSubmissionEntry']
+    >(async () => entry);
+    const handlers = createWorkshopReviewHttpHandlers({
+      getRequestService: () => serviceWith({ getSubmissionEntry }),
+      environment,
+    });
+    const parameters = () => Promise.resolve({
+      submissionId: ids.submissionId,
+      entryId: ids.entryId,
+    });
+
+    const response = await handlers.getSubmissionEntry(
+      request(`${submissionPath}/entries/${ids.entryId}`),
+      parameters(),
+    );
+    const head = await handlers.getSubmissionEntry(
+      request(`${submissionPath}/entries/${ids.entryId}`, { method: 'HEAD' }),
+      parameters(),
+    );
+
+    const expected = Buffer.from(JSON.stringify({
+      schemaVersion: 1,
+      data: entry,
+    }), 'utf8');
+    expect(expected.byteLength).toBeGreaterThan(frozenSubmissionMaxBytes - 16 * 1024);
+    expect(expected.byteLength).toBeLessThan(frozenSubmissionMaxBytes);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-length')).toBe(String(expected.byteLength));
+    expect(response.headers.get('content-type')).toBe('application/json; charset=utf-8');
+    expect(response.headers.get('content-security-policy'))
+      .toBe("default-src 'none'; sandbox");
+    expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin');
+    expectPrivateResponse(response);
+
+    const reader = response.body?.getReader();
+    expect(reader).toBeDefined();
+    const chunks: Uint8Array[] = [];
+    for (;;) {
+      const chunk = await reader!.read();
+      if (chunk.done) break;
+      chunks.push(chunk.value);
+    }
+    expect(chunks[0]?.byteLength).toBe(WORKSHOP_REVIEW_RAW_JSON_STREAM_CHUNK_BYTES);
+    expect(Buffer.concat(chunks).equals(expected)).toBe(true);
+
+    expect(head.status).toBe(200);
+    expect(head.body).toBeNull();
+    await expect(head.text()).resolves.toBe('');
+    expect(head.headers.get('content-length')).toBe(String(expected.byteLength));
+    expect(head.headers.get('content-type')).toBe('application/json; charset=utf-8');
+    expect(head.headers.get('content-security-policy'))
+      .toBe("default-src 'none'; sandbox");
+    expectPrivateResponse(head);
+    expect(getSubmissionEntry).toHaveBeenCalledTimes(2);
+    expect(getSubmissionEntry).toHaveBeenNthCalledWith(
+      1,
+      expect.any(Request),
+      { schemaVersion: 1, data: { submissionId: ids.submissionId } },
+      ids.entryId,
+      environment,
+    );
+    expect(getSubmissionEntry).toHaveBeenNthCalledWith(
+      2,
+      expect.any(Request),
+      { schemaVersion: 1, data: { submissionId: ids.submissionId } },
+      ids.entryId,
+      environment,
+    );
+  });
+
+  it.each(['GET', 'HEAD'] as const)(
+    'does not expose an entry when exact-submission authorization rejects %s',
+    async (method) => {
+      const getSubmissionEntry = vi.fn<
+        WorkshopReviewRouteService['getSubmissionEntry']
+      >(async () => {
+        throw new WorkshopReviewError(
+          'SUBMISSION_NOT_FOUND',
+          'private submission content',
+        );
+      });
+      const handlers = createWorkshopReviewHttpHandlers({
+        getRequestService: () => serviceWith({ getSubmissionEntry }),
+        environment,
+      });
+
+      const response = await handlers.getSubmissionEntry(
+        request(`${submissionPath}/entries/${ids.entryId}`, { method }),
+        Promise.resolve({
+          submissionId: ids.submissionId,
+          entryId: ids.entryId,
+        }),
+      );
+      const text = await response.text();
+
+      expect(response.status).toBe(404);
+      expect(text).not.toContain('private submission content');
+      expect(text).not.toContain(ids.entryId);
+      if (method === 'HEAD') expect(text).toBe('');
+      expectPrivateResponse(response);
+      expect(getSubmissionEntry).toHaveBeenCalledWith(
+        expect.any(Request),
+        { schemaVersion: 1, data: { submissionId: ids.submissionId } },
+        ids.entryId,
+        environment,
+      );
+    },
+  );
 
   it.each([true, false])('returns claim acquisition %s with create/replay status', async (changed) => {
     const acquireClaim = vi.fn<WorkshopReviewRouteService['acquireClaim']>(async () => ({
