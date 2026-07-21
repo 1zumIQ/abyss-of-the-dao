@@ -3,6 +3,7 @@
 export {
   WorkshopPreviewProvider,
   useWorkshopPreview,
+  type WorkshopConsumerRegistryClient,
   type WorkshopPreviewActions,
   type WorkshopPreviewContextValue,
   type WorkshopPreviewPackageIntent,

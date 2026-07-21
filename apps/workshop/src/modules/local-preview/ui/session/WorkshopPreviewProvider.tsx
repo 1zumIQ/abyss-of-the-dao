@@ -22,6 +22,8 @@ import {
 import {
   createEmptyWorkshopPreviewWorkerProjectionV2,
   workshopPreviewWorkerViewStateSchemaV2,
+  type WorkshopConsumerRegistryQueryResultV1,
+  type WorkshopConsumerRegistryQueryV1,
   type WorkshopPreviewWorkerViewStateV2,
 } from '@/modules/local-preview/worker';
 import { createBrowserWorkshopPreviewSession } from './create-workshop-preview-session';
@@ -59,11 +61,18 @@ export type WorkshopPreviewActions = Readonly<{
   ): Promise<boolean>;
 }>;
 
+export type WorkshopConsumerRegistryClient = Readonly<{
+  query(
+    query: WorkshopConsumerRegistryQueryV1,
+  ): Promise<WorkshopConsumerRegistryQueryResultV1>;
+}>;
+
 export type WorkshopPreviewContextValue = Readonly<{
   state: WorkshopPreviewWorkerViewStateV2;
   registrySnapshotSource: WorkshopPreviewRegistrySnapshotSourceV1 | null;
   error: WorkshopPreviewUiError | null;
   actions: WorkshopPreviewActions;
+  consumerRegistry: WorkshopConsumerRegistryClient;
 }>;
 
 type WorkshopPreviewSessionPort = Readonly<{
@@ -83,6 +92,9 @@ type WorkshopPreviewSessionPort = Readonly<{
   hydrateReleaseDocuments(
     selections: WorkshopPreviewReleaseSelections,
   ): Promise<WorkshopPreviewWorkerViewStateV2>;
+  queryConsumerRegistry(
+    query: WorkshopConsumerRegistryQueryV1,
+  ): Promise<WorkshopConsumerRegistryQueryResultV1>;
 }>;
 
 export type WorkshopPreviewSessionFactory = () => WorkshopPreviewSessionPort;
@@ -177,6 +189,7 @@ class WorkshopPreviewReactStore {
   #session: WorkshopPreviewSessionPort | null = null;
   #snapshot = INITIAL_REACT_SNAPSHOT;
   readonly actions: WorkshopPreviewActions;
+  readonly consumerRegistry: WorkshopConsumerRegistryClient;
 
   constructor(
     createSession: WorkshopPreviewSessionFactory,
@@ -196,6 +209,9 @@ class WorkshopPreviewReactStore {
       hydrateReleaseDocuments: (selections) => this.#runAction(
         (session) => session.hydrateReleaseDocuments(selections),
       ),
+    });
+    this.consumerRegistry = Object.freeze({
+      query: (query) => this.getSession().queryConsumerRegistry(query),
     });
   }
 
@@ -289,6 +305,7 @@ export function WorkshopPreviewSessionBoundary({
 
   const value = useMemo<WorkshopPreviewContextValue>(() => Object.freeze({
     actions: store.actions,
+    consumerRegistry: store.consumerRegistry,
     error,
     registrySnapshotSource: snapshot.registrySnapshotSource,
     state: snapshot.state,

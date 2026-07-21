@@ -1,8 +1,11 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
-import { workshopPublisherPagePath } from '@/modules/registry/domain';
-import { PublisherProfile } from '@/modules/registry/ui';
+import {
+  consumerPublisherPageCodec,
+  workshopPublisherPagePath,
+} from '@/modules/registry/domain';
+import { ConsumerPublisherPage } from '@/modules/registry/ui/client';
 
 import {
   isPublicRegistryNotFound,
@@ -31,7 +34,8 @@ export async function generateMetadata({
   const { publisherId } = await params;
   const rawCursor = (await searchParams).cursor;
   const cursor = typeof rawCursor === 'string' ? rawCursor : null;
-  const { publisher } = await publisherPageData(publisherId, cursor);
+  const projection = await publisherPageData(publisherId, cursor);
+  const { publisher } = consumerPublisherPageCodec.decode(projection).data;
   return createWorkshopPageMetadata(
     {
       publicSiteOrigin: process.env.PUBLIC_SITE_ORIGIN,
@@ -52,12 +56,12 @@ export default async function PublisherPage({
   const { publisherId } = await params;
   const rawCursor = (await searchParams).cursor;
   const cursor = typeof rawCursor === 'string' ? rawCursor : null;
-  const data = await publisherPageData(publisherId, cursor);
+  const projection = await publisherPageData(publisherId, cursor);
   return (
-    <PublisherProfile
-      publisher={data.publisher}
-      packages={data.packages.items}
-      nextCursor={data.packages.nextCursor}
+    <ConsumerPublisherPage
+      cursor={cursor}
+      initialProjection={projection}
+      publisherId={publisherId}
     />
   );
 }

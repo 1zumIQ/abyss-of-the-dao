@@ -19,6 +19,7 @@ import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/
 import {
   WorkshopPreviewSessionBoundary,
   useWorkshopPreview,
+  type WorkshopPreviewSessionFactory,
 } from './WorkshopPreviewProvider';
 import {
   createWorkshopPreviewRegistryBytesPort,
@@ -106,7 +107,72 @@ function PreviewProbe({ location }: Readonly<{ location: string }>) {
   );
 }
 
+function ConsumerRegistryProbe({
+  location,
+  observedClients,
+}: Readonly<{
+  location: string;
+  observedClients: unknown[];
+}>) {
+  const preview = useWorkshopPreview();
+  observedClients.push(preview.consumerRegistry);
+  return (
+    <button
+      type="button"
+      onClick={() => void preview.consumerRegistry.query({
+        kind: 'latest-package',
+        packageId: `dlc:daoyuan.${location}`,
+      })}
+    >
+      query {location}
+    </button>
+  );
+}
+
 describe('Workshop preview React session boundary', () => {
+  it('keeps one stable readonly consumer query client across navigation', async () => {
+    const observedClients: unknown[] = [];
+    const queryConsumerRegistry = vi.fn(async () => ({
+      kind: 'not-found' as const,
+      resource: 'package' as const,
+    }));
+    const createSession: WorkshopPreviewSessionFactory = () => ({
+      getSnapshot: () => READY_STATE,
+      getRegistrySnapshotSource: () => 'current',
+      subscribe: () => () => undefined,
+      connect: () => () => undefined,
+      start: async () => READY_STATE,
+      importCardFile: async () => READY_STATE,
+      setPackageIntent: async () => READY_STATE,
+      undo: async () => READY_STATE,
+      hydrateReleaseDocuments: async () => READY_STATE,
+      queryConsumerRegistry,
+    });
+    const view = render(
+      <WorkshopPreviewSessionBoundary createSession={createSession}>
+        <ConsumerRegistryProbe
+          location="directory"
+          observedClients={observedClients}
+        />
+      </WorkshopPreviewSessionBoundary>,
+    );
+    view.rerender(
+      <WorkshopPreviewSessionBoundary createSession={createSession}>
+        <ConsumerRegistryProbe
+          location="package"
+          observedClients={observedClients}
+        />
+      </WorkshopPreviewSessionBoundary>,
+    );
+
+    screen.getByRole('button', { name: 'query package' }).click();
+    await waitFor(() => expect(queryConsumerRegistry).toHaveBeenCalledWith({
+      kind: 'latest-package',
+      packageId: 'dlc:daoyuan.package',
+    }));
+    expect(new Set(observedClients).size).toBe(1);
+  });
+
   it('survives StrictMode replay and child navigation, then ends on unmount', async () => {
     const fakeWorker = createRespondingWorker();
     const registryLoad = vi.fn(async () => ({

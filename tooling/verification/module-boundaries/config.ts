@@ -1412,6 +1412,13 @@ const workshopEntries: PublicEntryDefinition[] = [
     runtimeKind: 'browser-safe',
   },
   {
+    id: 'workshop.registry.ui.client',
+    sourceRoot: 'apps/workshop/src/modules/registry/ui/client',
+    entryFile: 'apps/workshop/src/modules/registry/ui/client/index.ts',
+    importPath: '@/modules/registry/ui/client',
+    runtimeKind: 'client',
+  },
+  {
     id: 'workshop.registry.server-ui',
     sourceRoot: 'apps/workshop/src/modules/registry/server-ui',
     entryFile: 'apps/workshop/src/modules/registry/server-ui/index.ts',
@@ -1939,6 +1946,18 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.registry.server', to: 'workshop.resolution.domain' },
   { from: 'workshop.registry.ui', to: 'workshop.registry.domain' },
   { from: 'workshop.registry.ui', to: 'workshop.shell.static-ui' },
+  { from: 'workshop.registry.ui.client', to: 'ui.badge' },
+  {
+    from: 'workshop.registry.ui.client',
+    to: 'workshop.local-preview.session',
+  },
+  {
+    from: 'workshop.registry.ui.client',
+    to: 'workshop.local-preview.worker',
+  },
+  { from: 'workshop.registry.ui.client', to: 'workshop.registry.domain' },
+  { from: 'workshop.registry.ui.client', to: 'workshop.registry.ui' },
+  { from: 'workshop.registry.ui.client', to: 'workshop.shell.static-ui' },
   { from: 'workshop.registry.server-ui', to: 'workshop.registry.domain' },
   { from: 'workshop.registry.server-ui', to: 'workshop.registry.ui' },
   { from: 'workshop.registry.server-ui', to: 'workshop.shell.static-ui' },

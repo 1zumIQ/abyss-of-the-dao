@@ -13,9 +13,16 @@ import {
   type VerifiedPinnedRegistryIndexV1,
 } from '@/modules/local-preview/domain';
 import {
+  createPublicIndexQuery,
+  consumerDirectoryPageCodec,
+  consumerExactReleasePageCodec,
+  consumerPackagePageCodec,
+  consumerPublisherPageCodec,
   RegistryClientProfileLimitExceededError,
   RegistrySnapshotFreshnessError,
+  WorkshopRegistryError,
   verifyRegistryIndexBytesAgainstDescriptorV1,
+  type PublicIndexQuery,
   type RegistrySnapshotDescriptorWireV1,
 } from '@/modules/registry/domain';
 import {
@@ -25,6 +32,13 @@ import {
   type LocalPreviewProjectionV1,
 } from '@/modules/local-preview/ui/view-model';
 
+import {
+  decodeWorkshopConsumerRegistryRequest,
+  encodeWorkshopConsumerRegistryResponse,
+  type WorkshopConsumerRegistryQueryResultV1,
+  type WorkshopConsumerRegistryRequestV1,
+  type WorkshopConsumerRegistryResponseV1,
+} from './consumer-registry-protocol';
 import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
@@ -50,6 +64,7 @@ type IntentUndo = Readonly<{
 type RegistryState = Readonly<{
   descriptor: RegistrySnapshotDescriptorWireV1;
   index: VerifiedPinnedRegistryIndexV1;
+  query: PublicIndexQuery;
 }>;
 
 type PendingReleaseDocumentResource = Readonly<{
@@ -223,6 +238,16 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   async handleMessage(input: unknown): Promise<boolean> {
+    let consumerRequest: WorkshopConsumerRegistryRequestV1 | null = null;
+    try {
+      consumerRequest = decodeWorkshopConsumerRegistryRequest(input);
+    } catch {
+      // The preview action protocol is an intentionally separate lineage.
+    }
+    if (consumerRequest !== null) {
+      return this.#handleConsumerRegistryRequest(consumerRequest);
+    }
+
     let request: WorkshopPreviewWorkerRequestV2;
     try {
       request = decodeWorkshopPreviewWorkerRequest(input);
@@ -294,6 +319,133 @@ export class WorkshopPreviewWorkerRuntime {
       });
     }
     return true;
+  }
+
+  async #handleConsumerRegistryRequest(
+    request: WorkshopConsumerRegistryRequestV1,
+  ): Promise<boolean> {
+    if (this.#disposed) return false;
+    const registry = this.#registry;
+    if (registry === null) {
+      this.#emitConsumerRegistry({
+        channel: 'consumer-registry',
+        requestId: request.requestId,
+        status: 'error',
+        code: 'REGISTRY_NOT_READY',
+      });
+      return true;
+    }
+
+    try {
+      const result = await this.#executeConsumerRegistryQuery(
+        registry.query,
+        request,
+      );
+      if (this.#disposed || this.#registry !== registry) return true;
+      this.#emitConsumerRegistry({
+        channel: 'consumer-registry',
+        requestId: request.requestId,
+        status: 'success',
+        result,
+      });
+    } catch (error) {
+      if (this.#disposed || this.#registry !== registry) return true;
+      const notFound = this.#consumerRegistryNotFoundResult(request, error);
+      if (notFound !== null) {
+        this.#emitConsumerRegistry({
+          channel: 'consumer-registry',
+          requestId: request.requestId,
+          status: 'success',
+          result: notFound,
+        });
+        return true;
+      }
+      this.#emitConsumerRegistry({
+        channel: 'consumer-registry',
+        requestId: request.requestId,
+        status: 'error',
+        code: error instanceof WorkshopRegistryError ? 'QUERY_INVALID' : 'INTERNAL',
+      });
+    }
+    return true;
+  }
+
+  async #executeConsumerRegistryQuery(
+    query: PublicIndexQuery,
+    request: WorkshopConsumerRegistryRequestV1,
+  ): Promise<WorkshopConsumerRegistryQueryResultV1> {
+    if (request.query.kind === 'directory') {
+      return {
+        kind: 'directory',
+        projection: consumerDirectoryPageCodec.encode(
+          await query.getConsumerDirectoryPage(request.query.query),
+        ),
+      };
+    }
+    if (request.query.kind === 'publisher') {
+      return {
+        kind: 'publisher',
+        projection: consumerPublisherPageCodec.encode(
+          await query.getConsumerPublisherPage(
+            request.query.publisherId,
+            request.query.query,
+          ),
+        ),
+      };
+    }
+    if (request.query.kind === 'latest-package') {
+      return {
+        kind: 'latest-package',
+        projection: consumerPackagePageCodec.encode(
+          query.getConsumerPackagePage(request.query.packageId),
+        ),
+      };
+    }
+    return {
+      kind: 'exact-release',
+      projection: consumerExactReleasePageCodec.encode(
+        query.getConsumerExactReleasePage(
+          request.query.packageId,
+          request.query.version,
+        ),
+      ),
+    };
+  }
+
+  #consumerRegistryNotFoundResult(
+    request: WorkshopConsumerRegistryRequestV1,
+    error: unknown,
+  ): WorkshopConsumerRegistryQueryResultV1 | null {
+    if (!(error instanceof WorkshopRegistryError)) return null;
+    if (
+      request.query.kind === 'publisher'
+      && error.code === 'PUBLISHER_NOT_FOUND'
+    ) {
+      return {
+        kind: 'not-found',
+        resource: 'publisher',
+      };
+    }
+    if (
+      (request.query.kind === 'latest-package'
+        || request.query.kind === 'exact-release')
+      && error.code === 'PACKAGE_NOT_FOUND'
+    ) {
+      return {
+        kind: 'not-found',
+        resource: 'package',
+      };
+    }
+    if (
+      request.query.kind === 'exact-release'
+      && error.code === 'RELEASE_NOT_FOUND'
+    ) {
+      return {
+        kind: 'not-found',
+        resource: 'release',
+      };
+    }
+    return null;
   }
 
   #captureActionCheckpoint(): WorkerActionCheckpoint {
@@ -447,7 +599,11 @@ export class WorkshopPreviewWorkerRuntime {
       throw new RegistryAcceptanceError();
     }
     this.#assertCommitFence(request, actionEpoch, null);
-    this.#registry = Object.freeze({ descriptor: accepted.descriptor, index });
+    this.#registry = Object.freeze({
+      descriptor: accepted.descriptor,
+      index,
+      query: createPublicIndexQuery(index.wire),
+    });
     this.#scheduleExpiry();
   }
 
@@ -960,6 +1116,11 @@ export class WorkshopPreviewWorkerRuntime {
   #emit(response: WorkshopPreviewWorkerResponseV2): void {
     if (this.#disposed) return;
     this.#postMessage(encodeWorkshopPreviewWorkerResponse(response));
+  }
+
+  #emitConsumerRegistry(response: WorkshopConsumerRegistryResponseV1): void {
+    if (this.#disposed) return;
+    this.#postMessage(encodeWorkshopConsumerRegistryResponse(response));
   }
 }
 

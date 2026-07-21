@@ -6,6 +6,7 @@ import {
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   encodeRegistryCanonicalJson,
   identifyRegistryIndex,
+  packageListQueryCodec,
   registrySnapshotDescriptorWireSchemaV1,
   releaseDocumentWireSchemaV1,
   verifyRegistryIndexBytesAgainstDescriptorV1,
@@ -14,6 +15,12 @@ import {
   type RegistrySnapshotDescriptorWireV1,
 } from '@/modules/registry/domain';
 
+import {
+  decodeWorkshopConsumerRegistryResponse,
+  encodeWorkshopConsumerRegistryRequest,
+  type WorkshopConsumerRegistryQueryV1,
+  type WorkshopConsumerRegistryResponseV1,
+} from './consumer-registry-protocol';
 import {
   decodeWorkshopPreviewWorkerResponse,
   encodeWorkshopPreviewWorkerRequest,
@@ -328,11 +335,16 @@ function createHarness(options: Readonly<{
   onResponse?(response: WorkshopPreviewWorkerResponseV2): void;
 }>) {
   const responses: WorkshopPreviewWorkerResponseV2[] = [];
+  const consumerResponses: WorkshopConsumerRegistryResponseV1[] = [];
   const runtime = new WorkshopPreviewWorkerRuntime({
     postMessage(message) {
-      const response = decodeWorkshopPreviewWorkerResponse(message);
-      responses.push(response);
-      options.onResponse?.(response);
+      try {
+        const response = decodeWorkshopPreviewWorkerResponse(message);
+        responses.push(response);
+        options.onResponse?.(response);
+      } catch {
+        consumerResponses.push(decodeWorkshopConsumerRegistryResponse(message));
+      }
     },
     acceptRegistrySnapshotBytes: options.acceptance
       ?? createAcceptancePort(options.fixture),
@@ -346,6 +358,7 @@ function createHarness(options: Readonly<{
   return {
     runtime,
     responses,
+    consumerResponses,
     async send(
       payload: WorkerRequestPayload,
       actionId = `action_${revision + 1}`,
@@ -371,6 +384,18 @@ function createHarness(options: Readonly<{
         actionId,
       } as WorkshopPreviewWorkerRequestV2));
     },
+    async query(
+      query: WorkshopConsumerRegistryQueryV1,
+      requestId = 'consumer_request',
+    ): Promise<WorkshopConsumerRegistryResponseV1[]> {
+      consumerResponses.length = 0;
+      await runtime.handleMessage(encodeWorkshopConsumerRegistryRequest({
+        channel: 'consumer-registry',
+        requestId,
+        query,
+      }));
+      return [...consumerResponses];
+    },
     currentRevision: () => revision,
   };
 }
@@ -389,6 +414,106 @@ function finalState(responses: readonly WorkshopPreviewWorkerResponseV2[]) {
 }
 
 describe('Workshop preview Worker runtime', () => {
+  it('queries the pinned Index without claiming or changing the mutation lane', async () => {
+    const fixture = await createSignedFixture();
+    let finishMerge!: () => void;
+    const mergeStarted = new Promise<void>((resolve) => {
+      finishMerge = resolve;
+    });
+    let enterMerge!: () => void;
+    const enteredMerge = new Promise<void>((resolve) => {
+      enterMerge = resolve;
+    });
+    const harness = createHarness({
+      fixture,
+      onFirstCardMerge: async () => {
+        enterMerge();
+        await mergeStarted;
+      },
+    });
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+    const mutation = harness.request({
+      kind: 'import-card',
+      cardBytes: createCardBytes(),
+    });
+    await enteredMerge;
+    const revisionWhileMutationRuns = harness.currentRevision();
+
+    const queryResponses = await harness.query({
+      kind: 'directory',
+      query: packageListQueryCodec.encode({
+        query: null,
+        type: 'all',
+        cursor: null,
+        limit: 30,
+      }),
+    }, 'directory_during_mutation');
+
+    expect(harness.currentRevision()).toBe(revisionWhileMutationRuns);
+    expect(queryResponses).toEqual([expect.objectContaining({
+      channel: 'consumer-registry',
+      requestId: 'directory_during_mutation',
+      status: 'success',
+      result: expect.objectContaining({
+        kind: 'directory',
+        projection: expect.objectContaining({
+          schemaVersion: 1,
+          data: expect.objectContaining({
+            items: [expect.objectContaining({ packageId })],
+          }),
+        }),
+      }),
+    })]);
+
+    finishMerge();
+    await mutation;
+    const state = finalState(harness.responses);
+    expect(state.transition).toBe('first-card-merged');
+    expect(state.card).not.toBeNull();
+  });
+
+  it('returns request-scoped readiness and not-found results without preview state', async () => {
+    const fixture = await createSignedFixture();
+    const harness = createHarness({ fixture });
+
+    expect(await harness.query({
+      kind: 'latest-package',
+      packageId,
+    }, 'before_bootstrap')).toEqual([{
+      channel: 'consumer-registry',
+      requestId: 'before_bootstrap',
+      status: 'error',
+      code: 'REGISTRY_NOT_READY',
+    }]);
+    expect(harness.responses).toHaveLength(0);
+
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+    const bootstrapState = finalState(harness.responses);
+    const missingPackageId = 'dlc:daoyuan.not_in_pinned_index';
+    expect(await harness.query({
+      kind: 'exact-release',
+      packageId: missingPackageId,
+      version: '1.0.0',
+    }, 'missing_release')).toEqual([{
+      channel: 'consumer-registry',
+      requestId: 'missing_release',
+      status: 'success',
+      result: {
+        kind: 'not-found',
+        resource: 'package',
+      },
+    }]);
+    expect(finalState(harness.responses)).toEqual(bootstrapState);
+  });
+
   it('projects direct intent, preserves first-card intent, and resets only a committed replacement', async () => {
     const fixture = await createSignedFixture();
     const firstMerge = vi.fn();

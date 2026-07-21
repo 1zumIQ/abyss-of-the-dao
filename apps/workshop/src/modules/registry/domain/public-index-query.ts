@@ -467,6 +467,10 @@ const consumerReleaseRelationCountsSchemaV1 = z.object({
   conflicts: z.number().int().nonnegative().safe(),
 });
 
+const consumerArtifactIdentitySchemaV1 = z.object({
+  ...registryArtifactIdentitySchemaV1.shape,
+});
+
 const consumerReleaseHistoryItemSchemaV1 = z.object({
   ...publicReleaseSummarySchemaV1.shape,
   availability: registryReleaseAvailabilitySchemaV1,
@@ -522,7 +526,7 @@ const consumerExactReleaseCommonShapeV1 = {
   contentCounts: consumerReleaseContentCountsSchemaV1,
   relationCounts: consumerReleaseRelationCountsSchemaV1,
   relations: boundedReleaseRelationsSchemaV1,
-  artifact: registryArtifactIdentitySchemaV1,
+  artifact: consumerArtifactIdentitySchemaV1,
 } as const;
 
 function addConsumerExactReleaseIssues(

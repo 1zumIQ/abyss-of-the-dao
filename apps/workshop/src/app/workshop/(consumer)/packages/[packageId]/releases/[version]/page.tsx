@@ -1,21 +1,17 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { Suspense } from 'react';
 
-import { workshopExactReleasePagePath } from '@/modules/registry/domain';
-import { PackageReleaseView } from '@/modules/registry/server-ui';
+import {
+  consumerExactReleasePageCodec,
+  workshopExactReleasePagePath,
+} from '@/modules/registry/domain';
+import { ConsumerExactReleasePage } from '@/modules/registry/ui/client';
 
 import {
   isPublicRegistryNotFound,
   loadExactPublicPackageRelease,
 } from '../../../../../_lib/public-registry';
 import { createWorkshopPageMetadata } from '../../../../../_lib/workshop-metadata';
-import {
-  PublicReleaseAssetsSection,
-  PublicReleaseEntriesSection,
-  PublicReleaseReadmeSection,
-  PublicReleaseRelationsSection,
-} from '../../../../../_components/PublicReleaseSections';
 
 interface ExactReleasePageProps {
   params: Promise<{ packageId: string; version: string }>;
@@ -34,7 +30,8 @@ export async function generateMetadata({
   params,
 }: ExactReleasePageProps): Promise<Metadata> {
   const { packageId, version } = await params;
-  const { release } = await exactReleasePageData(packageId, version);
+  const projection = await exactReleasePageData(packageId, version);
+  const { release } = consumerExactReleasePageCodec.decode(projection).data;
   return createWorkshopPageMetadata(
     {
       publicSiteOrigin: process.env.PUBLIC_SITE_ORIGIN,
@@ -50,36 +47,15 @@ export async function generateMetadata({
 
 export default async function ExactReleasePage({ params }: ExactReleasePageProps) {
   const { packageId, version } = await params;
-  const { package: workshopPackage, release, history } = await exactReleasePageData(
+  const projection = await exactReleasePageData(
     packageId,
     version,
   );
   return (
-    <PackageReleaseView
-      release={release}
-      publisher={workshopPackage.publisher}
-      history={history}
-      isLatest={release.version === workshopPackage.latestRelease?.version}
-      readme={(
-        <Suspense fallback={<p>正在加载版本说明…</p>}>
-          <PublicReleaseReadmeSection packageId={packageId} version={version} />
-        </Suspense>
-      )}
-      entries={(
-        <Suspense fallback={<p>正在加载条目清单…</p>}>
-          <PublicReleaseEntriesSection packageId={packageId} version={version} />
-        </Suspense>
-      )}
-      assets={(
-        <Suspense fallback={<p>正在加载资源清单…</p>}>
-          <PublicReleaseAssetsSection packageId={packageId} version={version} />
-        </Suspense>
-      )}
-      relations={(
-        <Suspense fallback={<p>正在加载依赖关系…</p>}>
-          <PublicReleaseRelationsSection packageId={packageId} version={version} />
-        </Suspense>
-      )}
+    <ConsumerExactReleasePage
+      initialProjection={projection}
+      packageId={packageId}
+      version={version}
     />
   );
 }
