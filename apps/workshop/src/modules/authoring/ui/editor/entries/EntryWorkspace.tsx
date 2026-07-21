@@ -129,6 +129,7 @@ interface EntryEditorProps {
   focusPointer: string | null;
   initial: WorkshopAuthoringEntryReadModelV1;
   onDeleted: () => void;
+  onEntryCollectionMutationPendingChange: (pending: boolean) => void;
   textPosition: EditorTextPosition | null;
 }
 
@@ -138,8 +139,10 @@ function EntryEditor({
   focusPointer,
   initial,
   onDeleted,
+  onEntryCollectionMutationPendingChange,
   textPosition,
 }: EntryEditorProps) {
+  const coordinator = useDraftCoordinator();
   const adapter = useMemo(() => ({
     load: async () => {
       const loaded = await getEntry(initial.draftId, initial.entryId);
@@ -194,7 +197,11 @@ function EntryEditor({
   async function removeEntry() {
     if (pending) return;
     setPending('delete');
+    onEntryCollectionMutationPendingChange(true);
     try {
+      // Ordering is a real Draft section. Flush it before deleting so the
+      // structural mutation cannot invalidate an unsaved ordering document.
+      await coordinator.flush('entries');
       await controller.structural(
         (expectedRevision) => deleteEntry({ draftId: initial.draftId, entryId: initial.entryId, expectedRevision }),
         ['entries'],
@@ -202,6 +209,7 @@ function EntryEditor({
       setDeleteOpen(false);
       onDeleted();
     } finally {
+      onEntryCollectionMutationPendingChange(false);
       setPending(null);
     }
   }
@@ -209,7 +217,9 @@ function EntryEditor({
   async function convert(targetType: 'worldbook' | 'character', displayName?: string) {
     if (pending) return;
     setPending('convert');
+    onEntryCollectionMutationPendingChange(true);
     try {
+      await coordinator.flush('entries');
       await controller.structural(
         (expectedRevision) => convertEntry({
           draftId: initial.draftId,
@@ -222,6 +232,7 @@ function EntryEditor({
       );
       setConvertOpen(false);
     } finally {
+      onEntryCollectionMutationPendingChange(false);
       setPending(null);
     }
   }
@@ -475,19 +486,50 @@ export interface EntryWorkspaceProps {
 }
 
 type EntryListItem = WorkshopAuthoringEntryListV1['entries'][number];
-type OrderGroup = 'worldbook' | 'regex';
-type PendingOrder = Readonly<{
-  group: OrderGroup;
+type EntryCollectionValue = Readonly<{
+  entries: readonly EntryListItem[];
   regexOrder: readonly string[];
   worldbookOrder: readonly string[];
 }>;
+
+function entryCollectionValue(entries: readonly EntryListItem[]): EntryCollectionValue {
+  return {
+    entries,
+    worldbookOrder: entries
+      .filter((entry) => entry.type !== 'regex')
+      .map((entry) => entry.entryId),
+    regexOrder: entries
+      .filter((entry) => entry.type === 'regex')
+      .map((entry) => entry.entryId),
+  };
+}
+
+function orderedEntryItems(value: EntryCollectionValue): readonly EntryListItem[] {
+  const byId = new Map(value.entries.map((entry) => [entry.entryId, entry]));
+  const orderedIds = [...value.worldbookOrder, ...value.regexOrder];
+  const ordered = orderedIds.flatMap((entryId) => {
+    const entry = byId.get(entryId);
+    return entry ? [entry] : [];
+  });
+  const orderedSet = new Set(orderedIds);
+  return [
+    ...ordered,
+    ...value.entries.filter((entry) => !orderedSet.has(entry.entryId)),
+  ];
+}
+
+function entryOrdersEqual(left: EntryCollectionValue, right: EntryCollectionValue): boolean {
+  return left.worldbookOrder.length === right.worldbookOrder.length
+    && left.regexOrder.length === right.regexOrder.length
+    && left.worldbookOrder.every((entryId, index) => entryId === right.worldbookOrder[index])
+    && left.regexOrder.every((entryId, index) => entryId === right.regexOrder[index]);
+}
 
 interface EntryOrderGroupProps {
   allEntries: readonly EntryListItem[];
   contextId: string;
   disabled: boolean;
   entries: readonly EntryListItem[];
-  reordering: boolean;
   selectedEntryId: string | null;
   title: string;
   issueCountFor: (entryId: string) => number;
@@ -501,7 +543,6 @@ function EntryOrderGroup({
   contextId,
   disabled,
   entries,
-  reordering,
   selectedEntryId,
   title,
   issueCountFor,
@@ -533,7 +574,7 @@ function EntryOrderGroup({
                 key={entry.entryId}
                 id={entry.entryId}
                 className={selectedEntryId === entry.entryId ? 'is-selected' : undefined}
-                disabled={disabled || reordering}
+                disabled={disabled}
               >
                 {({ attributes, listeners, setActivatorNodeRef }) => (
                   <>
@@ -556,7 +597,7 @@ function EntryOrderGroup({
                         {...attributes}
                         {...listeners}
                         aria-label={`拖动排序 ${entry.label}`}
-                        disabled={disabled || reordering}
+                        disabled={disabled}
                       >↕</Button>
                       <Button type="button" size="icon-xs" variant="ghost" aria-label={`上移 ${entry.label}`} disabled={disabled || typeIndex === 0} onClick={() => onMove(entry.entryId, -1)}>↑</Button>
                       <Button type="button" size="icon-xs" variant="ghost" aria-label={`下移 ${entry.label}`} disabled={disabled || typeIndex === allEntries.length - 1} onClick={() => onMove(entry.entryId, 1)}>↓</Button>
@@ -578,14 +619,23 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const listAdapter = useMemo(() => ({
     load: async () => {
       const loaded = await getEntryList(initialList.draftId);
-      return { revision: loaded.revision, value: loaded.entries };
+      return { revision: loaded.revision, value: entryCollectionValue(loaded.entries) };
     },
-    save: async (_value: WorkshopAuthoringEntryListV1['entries'], expectedRevision: number) => ({ revision: expectedRevision, changed: false }),
+    save: (value: EntryCollectionValue, expectedRevision: number) => reorderEntries({
+      draftId: initialList.draftId,
+      expectedRevision,
+      worldbookOrder: value.worldbookOrder,
+      regexOrder: value.regexOrder,
+    }),
+    // This section owns ordering. Entry labels/types can legitimately refresh
+    // through an adjacent entry document without changing reorder semantics.
+    equal: entryOrdersEqual,
   }), [initialList.draftId]);
-  const listController = useDraftSection<WorkshopAuthoringEntryListV1['entries']>('entries', {
+  const listController = useDraftSection<EntryCollectionValue>('entries', {
     revision: initialList.revision,
-    value: initialList.entries,
+    value: entryCollectionValue(initialList.entries),
   }, listAdapter);
+  useAutosave(listController, 800);
   const [selected, setSelected] = useState(initialEntry);
   const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState<'all' | EntryType>('all');
@@ -594,31 +644,10 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const [newLabel, setNewLabel] = useState('');
   const [message, setMessage] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
-  const [orderOverride, setOrderOverride] = useState<Omit<PendingOrder, 'group'> | null>(null);
-  const [reorderError, setReorderError] = useState<string | null>(null);
-  const [reorderingGroup, setReorderingGroup] = useState<OrderGroup | null>(null);
+  const [entryCollectionMutationPending, setEntryCollectionMutationPending] = useState(false);
   const entryRequestSequence = useRef(0);
-  const orderState = useRef<{
-    inFlight: boolean;
-    pending: PendingOrder | null;
-    timer: number | null;
-  }>({ inFlight: false, pending: null, timer: null });
-  const serverEntries = listController.snapshot.value;
-  // 排序先做本地即时更新(override),防抖后的 PUT 成功重载前,列表按 override 展示。
-  const entries = useMemo(() => {
-    if (!orderOverride) return serverEntries;
-    const rank = new Map<string, number>();
-    orderOverride.worldbookOrder.forEach((entryId, index) => rank.set(entryId, index));
-    orderOverride.regexOrder.forEach((entryId, index) => {
-      rank.set(entryId, orderOverride.worldbookOrder.length + index);
-    });
-    return [...serverEntries].sort((left, right) => {
-      const leftRank = rank.get(left.entryId);
-      const rightRank = rank.get(right.entryId);
-      if (leftRank === undefined || rightRank === undefined) return 0;
-      return leftRank - rightRank;
-    });
-  }, [serverEntries, orderOverride]);
+  const listValue = listController.snapshot.value;
+  const entries = useMemo(() => orderedEntryItems(listValue), [listValue]);
   const worldbookEntries = entries.filter((entry) => entry.type !== 'regex');
   const regexEntries = entries.filter((entry) => entry.type === 'regex');
   const visibleEntries = entries.filter((entry) => (
@@ -628,6 +657,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const visibleWorldbookEntries = visibleEntries.filter((entry) => entry.type !== 'regex');
   const visibleRegexEntries = visibleEntries.filter((entry) => entry.type === 'regex');
   const filterActive = filter !== 'all' || query !== '';
+  const orderingDisabled = !editable || creating || entryCollectionMutationPending;
 
   const entryAreaIssues = useAuthoringFieldIssues({ area: 'entries' });
   const authoritativeIssueCounts = useMemo(() => {
@@ -657,74 +687,11 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     return () => window.cancelAnimationFrame(frame);
   }, [navigation?.entryId, navigation?.focusPointer]);
 
-  useEffect(() => () => {
-    if (orderState.current.timer !== null) window.clearTimeout(orderState.current.timer);
-  }, []);
-
   async function flushSelected() {
     if (!selected) return;
     const sectionId = `entry:${selected.entryId}`;
     const snapshot = coordinator.getSnapshot().sections[sectionId];
     if (snapshot && snapshot.generation !== snapshot.savedGeneration) await coordinator.flush(sectionId);
-  }
-
-  async function flushDirtyEntrySections() {
-    const snapshot = coordinator.getSnapshot();
-    for (const [sectionId, section] of Object.entries(snapshot.sections)) {
-      if (sectionId.startsWith('entry:') && section.generation !== section.savedGeneration) {
-        await coordinator.flush(sectionId);
-      }
-    }
-  }
-
-  function clearPendingOrder() {
-    if (orderState.current.timer !== null) window.clearTimeout(orderState.current.timer);
-    orderState.current.timer = null;
-    orderState.current.pending = null;
-    setOrderOverride(null);
-  }
-
-  // 800ms 防抖:合并连续拖动/上下移为一次 reorderEntries PUT;
-  // 飞行中的新操作只更新排队值,完成后以最新值再发一次。
-  async function persistPendingOrder() {
-    if (orderState.current.inFlight) return;
-    const pending = orderState.current.pending;
-    if (!pending) return;
-    orderState.current.inFlight = true;
-    setReorderingGroup(pending.group);
-    try {
-      await flushDirtyEntrySections();
-      await listController.structural((expectedRevision) => reorderEntries({
-        draftId: initialList.draftId,
-        expectedRevision,
-        worldbookOrder: pending.worldbookOrder,
-        regexOrder: pending.regexOrder,
-      }));
-      if (orderState.current.pending === pending) {
-        orderState.current.pending = null;
-        setOrderOverride(null);
-      }
-    } catch (error) {
-      // 回滚:列表回退到服务端顺序,并提示本次排序未保存。
-      orderState.current.pending = null;
-      setOrderOverride(null);
-      setReorderError(error instanceof Error ? error.message : '无法调整条目顺序');
-    } finally {
-      orderState.current.inFlight = false;
-      setReorderingGroup(null);
-      if (orderState.current.pending) void persistPendingOrder();
-    }
-  }
-
-  function scheduleOrderPersist(pending: PendingOrder) {
-    orderState.current.pending = pending;
-    setOrderOverride({ worldbookOrder: pending.worldbookOrder, regexOrder: pending.regexOrder });
-    setReorderError(null);
-    if (orderState.current.timer !== null) window.clearTimeout(orderState.current.timer);
-    orderState.current.timer = window.setTimeout(() => {
-      orderState.current.timer = null;
-      void persistPendingOrder();
-    }, 800);
   }
 
   async function selectEntry(entryId: string) {
@@ -768,8 +735,6 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         createdId = created.entryId;
         return created;
       });
-      // 列表已由 structural 重载为服务端权威顺序,未发送的本地排序不再适用。
-      clearPendingOrder();
       setNewLabel('');
       if (createdId) await selectEntry(createdId);
     } catch (error) {
@@ -780,6 +745,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   }
 
   function moveEntry(entryId: string, direction: -1 | 1) {
+    if (orderingDisabled) return;
     const item = entries.find((entry) => entry.entryId === entryId);
     if (!item) return;
     const worldbookOrder = worldbookEntries.map((entry) => entry.entryId);
@@ -787,14 +753,18 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     const order = item.type === 'regex' ? regexOrder : worldbookOrder;
     const next = moveByOffset(order, entryId, direction);
     if (!next) return;
-    scheduleOrderPersist({
-      group: item.type === 'regex' ? 'regex' : 'worldbook',
+    listController.update({
+      ...listValue,
       worldbookOrder: item.type === 'regex' ? worldbookOrder : next,
       regexOrder: item.type === 'regex' ? next : regexOrder,
     });
   }
 
   function moveEntryTo(activeId: string, overId: string) {
+    // A drag may have started just before a structural mutation disabled its
+    // handle. Guard the callback as well as the control so a late drop cannot
+    // dirty the pre-mutation collection while its authoritative reload lands.
+    if (orderingDisabled) return;
     const activeEntry = entries.find((entry) => entry.entryId === activeId);
     const overEntry = entries.find((entry) => entry.entryId === overId);
     if (!activeEntry || !overEntry || (activeEntry.type === 'regex') !== (overEntry.type === 'regex')) return;
@@ -802,8 +772,8 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     const regexOrder = regexEntries.map((entry) => entry.entryId);
     const next = reorderByIdentity(activeEntry.type === 'regex' ? regexOrder : worldbookOrder, activeId, overId);
     if (!next) return;
-    scheduleOrderPersist({
-      group: activeEntry.type === 'regex' ? 'regex' : 'worldbook',
+    listController.update({
+      ...listValue,
       worldbookOrder: activeEntry.type === 'regex' ? worldbookOrder : next,
       regexOrder: activeEntry.type === 'regex' ? next : regexOrder,
     });
@@ -822,8 +792,6 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   }
 
   function handleDeleted() {
-    // 删除后列表由服务端重载,未发送的本地排序(仍含被删条目)必须作废。
-    clearPendingOrder();
     entryRequestSequence.current += 1;
     setSelected(null);
     replaceEntryUrlParam(null);
@@ -868,8 +836,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                     <EntryOrderGroup
                       allEntries={worldbookEntries}
                       contextId="worldbook-entry-order-sortable"
-                      disabled={!editable}
-                      reordering={reorderingGroup === 'worldbook'}
+                      disabled={orderingDisabled}
                       entries={visibleWorldbookEntries}
                       selectedEntryId={selected?.entryId ?? null}
                       title="世界书与角色顺序"
@@ -883,8 +850,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                     <EntryOrderGroup
                       allEntries={regexEntries}
                       contextId="regex-entry-order-sortable"
-                      disabled={!editable}
-                      reordering={reorderingGroup === 'regex'}
+                      disabled={orderingDisabled}
                       entries={visibleRegexEntries}
                       selectedEntryId={selected?.entryId ?? null}
                       title="Regex 顺序"
@@ -897,7 +863,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                 </div>
               </>
             )}
-            {reorderError ? <p role="alert" className="c-entries-alert">{reorderError}</p> : null}
+            {listController.snapshot.message ? <p role="alert" className="c-entries-alert">{listController.snapshot.message}</p> : null}
           </div>
         </aside>
         <div className="c-entries-detail">
@@ -914,6 +880,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                 focusPointer={navigation?.focusPointer ?? null}
                 initial={selected}
                 onDeleted={handleDeleted}
+                onEntryCollectionMutationPendingChange={setEntryCollectionMutationPending}
                 textPosition={navigation?.textPosition ?? null}
               />
             </>

@@ -1,0 +1,380 @@
+/** @vitest-environment jsdom */
+
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  createBlankAuthoringDraft,
+  createDraftEntry,
+  type WorkshopAuthoringEntryListV1,
+  type WorkshopAuthoringEntryReadModelV1,
+} from '@/modules/authoring/domain';
+
+import {
+  DraftEditorProvider,
+  DraftRevisionConflictError,
+  useDraftCoordinatorSnapshot,
+} from '../../state';
+import { EntryWorkspace } from './EntryWorkspace';
+
+const api = vi.hoisted(() => ({
+  convertEntry: vi.fn(),
+  createEntry: vi.fn(),
+  createPortraitVariant: vi.fn(),
+  deleteEntry: vi.fn(),
+  deletePortraitVariant: vi.fn(),
+  getEntry: vi.fn(),
+  getEntryList: vi.fn(),
+  reorderEntries: vi.fn(),
+  updateEntry: vi.fn(),
+}));
+
+vi.mock('../../api', () => api);
+vi.mock('../AuthoringIssues', () => ({ useAuthoringFieldIssues: () => [] }));
+vi.mock('./EntryFields', () => ({
+  RegexFields: () => <div data-testid="regex-fields" />,
+  WorldbookFields: () => <div data-testid="worldbook-fields" />,
+}));
+
+const draftId = '019f7920-0000-7000-8000-000000000001';
+const entryA = 'entry_019f7920-0000-7000-8000-000000000002';
+const entryB = 'entry_019f7920-0000-7000-8000-000000000003';
+const entryC = 'entry_019f7920-0000-7000-8000-000000000004';
+const regexA = 'entry_019f7920-0000-7000-8000-000000000005';
+const regexB = 'entry_019f7920-0000-7000-8000-000000000006';
+const newEntryId = 'entry_019f7920-0000-7000-8000-000000000007';
+
+function deferred<Value>() {
+  let resolve!: (value: Value | PromiseLike<Value>) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<Value>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+  return { promise, reject, resolve };
+}
+
+const initialEntries: WorkshopAuthoringEntryListV1['entries'] = [
+  { entryId: entryA, type: 'worldbook', label: 'A', order: 0 },
+  { entryId: entryB, type: 'character', label: 'B', order: 1 },
+  { entryId: entryC, type: 'worldbook', label: 'C', order: 2 },
+  { entryId: regexA, type: 'regex', label: 'Regex A', order: 0 },
+  { entryId: regexB, type: 'regex', label: 'Regex B', order: 1 },
+];
+
+function entryList(
+  revision = 1,
+  entries: WorkshopAuthoringEntryListV1['entries'] = initialEntries,
+): WorkshopAuthoringEntryListV1 {
+  return { draftId, revision, entries };
+}
+
+function entryReadModel(
+  entryId: string,
+  label: string,
+  revision: number,
+): WorkshopAuthoringEntryReadModelV1 {
+  const created = createDraftEntry(
+    createBlankAuthoringDraft('Entry workspace test'),
+    { type: 'worldbook', label },
+    {
+      entryId: () => entryId,
+      regexId: () => '550e8400-e29b-41d4-a716-446655440000',
+      variantId: () => 'variant_019f7920-0000-7000-8000-000000000008',
+    },
+  );
+  const entry = created.draft.entries[entryId];
+  if (!entry) throw new TypeError('Expected an entry fixture');
+  return { draftId, revision, entryId, entry };
+}
+
+function CoordinatorProbe() {
+  const snapshot = useDraftCoordinatorSnapshot();
+  const entries = snapshot.sections.entries;
+  return (
+    <output
+      data-testid="coordinator"
+      data-blocked={String(snapshot.blocked)}
+      data-state={entries?.state ?? 'unregistered'}
+    />
+  );
+}
+
+function renderWorkspace(options: Readonly<{
+  initialEntry?: WorkshopAuthoringEntryReadModelV1 | null;
+  initialList?: WorkshopAuthoringEntryListV1;
+  onNavigate?: (event: React.MouseEvent<HTMLAnchorElement>) => void;
+}> = {}) {
+  const initialList = options.initialList ?? entryList();
+  return render(
+    <DraftEditorProvider draftId={draftId} revision={initialList.revision}>
+      <EntryWorkspace
+        assets={[]}
+        editable
+        initialEntry={options.initialEntry ?? null}
+        initialList={initialList}
+      />
+      <CoordinatorProbe />
+      {options.onNavigate ? (
+        <a href={`/workshop/drafts/${draftId}/basic`} onClick={options.onNavigate}>
+          基本信息
+        </a>
+      ) : null}
+    </DraftEditorProvider>,
+  );
+}
+
+function displayedEntryLabels(container: HTMLElement): readonly string[] {
+  return [...container.querySelectorAll('.c-entries-item__label')]
+    .map((element) => element.textContent ?? '');
+}
+
+beforeEach(() => {
+  window.history.replaceState({}, '', `/workshop/drafts/${draftId}/entries`);
+  api.reorderEntries.mockResolvedValue({ revision: 2, changed: true });
+  api.updateEntry.mockResolvedValue({ revision: 2, changed: true });
+  api.getEntryList.mockResolvedValue(entryList(2));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('EntryWorkspace ordering coordination', () => {
+  it('flushes a newly reordered list before replaying an immediate section navigation', async () => {
+    const onNavigate = vi.fn((event: React.MouseEvent<HTMLAnchorElement>) => {
+      event.preventDefault();
+    });
+    const { container } = renderWorkspace({ onNavigate });
+
+    fireEvent.click(screen.getByRole('button', { name: '下移 A' }));
+    expect(displayedEntryLabels(container).slice(0, 3)).toEqual(['B', 'A', 'C']);
+
+    fireEvent.click(screen.getByRole('link', { name: '基本信息' }));
+
+    await waitFor(() => expect(api.reorderEntries).toHaveBeenCalledWith({
+      draftId,
+      expectedRevision: 1,
+      worldbookOrder: [entryB, entryA, entryC],
+      regexOrder: [regexA, regexB],
+    }));
+    await waitFor(() => expect(onNavigate).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId('coordinator')).toHaveAttribute('data-state', 'clean');
+  });
+
+  it('coalesces consecutive worldbook and Regex moves into one latest-value save', async () => {
+    vi.useFakeTimers();
+    renderWorkspace();
+
+    fireEvent.click(screen.getByRole('button', { name: '下移 A' }));
+    fireEvent.click(screen.getByRole('button', { name: '下移 A' }));
+    fireEvent.click(screen.getByRole('button', { name: '下移 Regex A' }));
+
+    expect(api.reorderEntries).not.toHaveBeenCalled();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(800);
+    });
+
+    expect(api.reorderEntries).toHaveBeenCalledTimes(1);
+    expect(api.reorderEntries).toHaveBeenCalledWith({
+      draftId,
+      expectedRevision: 1,
+      worldbookOrder: [entryB, entryC, entryA],
+      regexOrder: [regexB, regexA],
+    });
+  });
+
+  it('retains the local order and globally blocks later autosaves after a 409', async () => {
+    api.reorderEntries.mockRejectedValueOnce(new DraftRevisionConflictError('草稿版本冲突'));
+    const onNavigate = vi.fn((event: React.MouseEvent<HTMLAnchorElement>) => {
+      event.preventDefault();
+    });
+    const { container } = renderWorkspace({ onNavigate });
+
+    fireEvent.click(screen.getByRole('button', { name: '下移 A' }));
+    fireEvent.click(screen.getByRole('link', { name: '基本信息' }));
+
+    await waitFor(() => expect(screen.getByTestId('coordinator')).toHaveAttribute(
+      'data-blocked',
+      'true',
+    ));
+    expect(screen.getByTestId('coordinator')).toHaveAttribute('data-state', 'conflict');
+    expect(displayedEntryLabels(container).slice(0, 3)).toEqual(['B', 'A', 'C']);
+    expect(api.reorderEntries).toHaveBeenCalledTimes(1);
+    expect(onNavigate).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: '下移 A' }));
+    expect(displayedEntryLabels(container).slice(0, 3)).toEqual(['B', 'C', 'A']);
+    expect(api.reorderEntries).toHaveBeenCalledTimes(1);
+  });
+
+  it('flushes ordering before create and reloads the combined entry section afterward', async () => {
+    api.createEntry.mockResolvedValue({
+      revision: 3,
+      changed: true,
+      entryId: newEntryId,
+    });
+    api.getEntryList.mockResolvedValue(entryList(3, [
+      initialEntries[1]!,
+      initialEntries[0]!,
+      initialEntries[2]!,
+      { entryId: newEntryId, type: 'worldbook', label: 'New', order: 3 },
+      initialEntries[3]!,
+      initialEntries[4]!,
+    ]));
+    api.getEntry.mockResolvedValue(entryReadModel(newEntryId, 'New', 3));
+    renderWorkspace();
+
+    fireEvent.click(screen.getByRole('button', { name: '下移 A' }));
+    fireEvent.change(screen.getByRole('textbox', { name: '新条目名称' }), {
+      target: { value: 'New' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '新建' }));
+
+    await waitFor(() => expect(api.createEntry).toHaveBeenCalledWith({
+      draftId,
+      expectedRevision: 2,
+      type: 'worldbook',
+      label: 'New',
+    }));
+    expect(api.reorderEntries).toHaveBeenCalledWith({
+      draftId,
+      expectedRevision: 1,
+      worldbookOrder: [entryB, entryA, entryC],
+      regexOrder: [regexA, regexB],
+    });
+    expect(api.reorderEntries.mock.invocationCallOrder[0]).toBeLessThan(
+      api.createEntry.mock.invocationCallOrder[0]!,
+    );
+    await waitFor(() => expect(api.getEntryList).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api.getEntry).toHaveBeenCalledWith(draftId, newEntryId));
+  });
+
+  it('freezes click ordering while create reloads the structurally changed collection', async () => {
+    vi.useFakeTimers();
+    const createResult = deferred<{
+      revision: number;
+      changed: boolean;
+      entryId: string;
+    }>();
+    api.createEntry.mockReturnValue(createResult.promise);
+    api.getEntryList.mockResolvedValue(entryList(2, [
+      ...initialEntries.slice(0, 3),
+      { entryId: newEntryId, type: 'worldbook', label: 'New', order: 3 },
+      ...initialEntries.slice(3),
+    ]));
+    api.getEntry.mockResolvedValue(entryReadModel(newEntryId, 'New', 2));
+    const { container } = renderWorkspace();
+
+    fireEvent.change(screen.getByRole('textbox', { name: '新条目名称' }), {
+      target: { value: 'New' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '新建' }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const moveButton = screen.getByRole('button', { name: '下移 A' });
+    expect(moveButton).toBeDisabled();
+    fireEvent.click(moveButton);
+    expect(displayedEntryLabels(container).slice(0, 3)).toEqual(['A', 'B', 'C']);
+
+    await act(async () => {
+      createResult.resolve({ revision: 2, changed: true, entryId: newEntryId });
+      await createResult.promise;
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await vi.waitFor(() => expect(api.getEntryList).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(displayedEntryLabels(container).slice(0, 4)).toEqual([
+      'A',
+      'B',
+      'C',
+      'New',
+    ]));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(800);
+    });
+    expect(api.reorderEntries).not.toHaveBeenCalled();
+  });
+
+  it('flushes ordering before delete and reloads the combined entry section afterward', async () => {
+    api.deleteEntry.mockResolvedValue({ revision: 3, changed: true });
+    api.getEntryList.mockResolvedValue(entryList(3, [
+      initialEntries[1]!,
+      initialEntries[2]!,
+      initialEntries[3]!,
+      initialEntries[4]!,
+    ]));
+    renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
+
+    fireEvent.click(screen.getByRole('button', { name: '下移 A' }));
+    fireEvent.click(screen.getByRole('button', { name: '删除条目' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', {
+      name: '删除条目',
+    }));
+
+    await waitFor(() => expect(api.deleteEntry).toHaveBeenCalledWith({
+      draftId,
+      entryId: entryA,
+      expectedRevision: 2,
+    }));
+    expect(api.reorderEntries).toHaveBeenCalledWith({
+      draftId,
+      expectedRevision: 1,
+      worldbookOrder: [entryB, entryA, entryC],
+      regexOrder: [regexA, regexB],
+    });
+    expect(api.reorderEntries.mock.invocationCallOrder[0]).toBeLessThan(
+      api.deleteEntry.mock.invocationCallOrder[0]!,
+    );
+    await waitFor(() => expect(api.getEntryList).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByText('删除条目？')).not.toBeInTheDocument());
+  });
+
+  it('freezes drag ordering while delete reloads the structurally changed collection', async () => {
+    vi.useFakeTimers();
+    const deleteResult = deferred<{ revision: number; changed: boolean }>();
+    api.deleteEntry.mockReturnValue(deleteResult.promise);
+    api.getEntryList.mockResolvedValue(entryList(2, [
+      initialEntries[1]!,
+      initialEntries[2]!,
+      initialEntries[3]!,
+      initialEntries[4]!,
+    ]));
+    const { container } = renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
+
+    fireEvent.click(screen.getByRole('button', { name: '删除条目' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', {
+      name: '删除条目',
+    }));
+    await vi.waitFor(() => expect(api.deleteEntry).toHaveBeenCalledTimes(1));
+
+    const dragHandle = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="拖动排序 A"]',
+    );
+    expect(dragHandle).not.toBeNull();
+    if (!dragHandle) throw new TypeError('Expected the entry drag handle');
+    expect(dragHandle).toBeDisabled();
+    fireEvent.keyDown(dragHandle, { code: 'Space', key: ' ' });
+    fireEvent.keyDown(dragHandle, { code: 'ArrowDown', key: 'ArrowDown' });
+    fireEvent.keyDown(dragHandle, { code: 'Space', key: ' ' });
+    fireEvent.pointerDown(dragHandle, { clientX: 1, clientY: 1, pointerId: 1 });
+    fireEvent.pointerMove(dragHandle, { clientX: 1, clientY: 20, pointerId: 1 });
+    fireEvent.pointerUp(dragHandle, { clientX: 1, clientY: 20, pointerId: 1 });
+    expect(displayedEntryLabels(container).slice(0, 3)).toEqual(['A', 'B', 'C']);
+
+    await act(async () => {
+      deleteResult.resolve({ revision: 2, changed: true });
+      await deleteResult.promise;
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    await vi.waitFor(() => expect(api.getEntryList).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(displayedEntryLabels(container).slice(0, 2)).toEqual(['B', 'C']));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(800);
+    });
+    expect(api.reorderEntries).not.toHaveBeenCalled();
+  });
+});
