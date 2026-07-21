@@ -330,6 +330,7 @@ describe('Workshop draft asset HTTP handlers', () => {
     ['DRAFT_REVISION_CONFLICT', 409],
     ['ASSET_PATH_CONFLICT', 409],
     ['ASSET_REFERENCE_PARSE_FAILED', 422],
+    ['AUTHORING_SECTION_TOO_LARGE', 413],
     ['MUTABLE_DRAFT_QUOTA_EXCEEDED', 413],
     ['DRAFT_DATA_INVALID', 503],
   ] as const)('maps %s to %s without leaking internal error details', async (code, status) => {

@@ -2,11 +2,21 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   createBlankAuthoringDraft,
+  createDraftEntry,
+  workshopAuthoringCanonicalDocumentByteLength,
   WorkshopAuthoringError,
 } from '@/modules/authoring/domain';
+import {
+  DYMOD_MAX_CSS_FILE_BYTES,
+  DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
+  DYMOD_MAX_README_BYTES,
+} from '@/modules/dymod/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 
-import type { WorkshopAuthoringPersistence } from './persistence';
+import type {
+  MutateAuthoringDraftRecord,
+  WorkshopAuthoringPersistence,
+} from './persistence';
 import { createWorkshopAuthoringService } from './service';
 
 const ids = [
@@ -27,6 +37,35 @@ const createCommand = {
   schemaVersion: 1,
   data: { displayName: 'Snow', slug: 'snow' },
 };
+
+function exactUtf8Bytes(byteLength: number): string {
+  const multibyteCharacters = Math.floor(byteLength / 3);
+  return `${'界'.repeat(multibyteCharacters)}${'x'.repeat(byteLength % 3)}`;
+}
+
+function exactWorldbookEntry() {
+  const created = createDraftEntry(
+    createBlankAuthoringDraft('Snow'),
+    { type: 'worldbook', label: 'Lore' },
+    {
+      entryId: () => `entry_${ids[0]}`,
+      regexId: () => '01890d57-02d8-4cc1-98a1-123456789abf',
+      variantId: () => `variant_${ids[1]}`,
+    },
+  );
+  const entry = created.draft.entries[`entry_${ids[0]}`];
+  if (!entry || entry.type !== 'worldbook') {
+    throw new Error('Expected a worldbook entry fixture');
+  }
+  const emptyBytes = workshopAuthoringCanonicalDocumentByteLength(entry);
+  return {
+    ...entry,
+    content: {
+      ...entry.content,
+      content: 'x'.repeat(DYMOD_MAX_ENTRY_DOCUMENT_BYTES - emptyBytes),
+    },
+  };
+}
 
 function persistenceWith(
   overrides: Partial<WorkshopAuthoringPersistence<typeof transaction>> = {},
@@ -363,6 +402,144 @@ describe('Workshop authoring service', () => {
       },
     })).resolves.toMatchObject({ revision: 6 });
 
+  });
+
+  it('enforces exact section limits after decoding and before persistence', async () => {
+    const seeded = createDraftEntry(
+      createBlankAuthoringDraft('Snow'),
+      { type: 'worldbook', label: 'Lore' },
+      {
+        entryId: () => `entry_${ids[0]}`,
+        regexId: () => '01890d57-02d8-4cc1-98a1-123456789abf',
+        variantId: () => `variant_${ids[1]}`,
+      },
+    );
+    let persistedDraft = seeded.draft;
+    let persistedRevision = 0;
+    let mutationCount = 0;
+    const service = createWorkshopAuthoringService(persistenceWith({
+      async mutateDraft<Result>(
+        _transaction: typeof transaction,
+        record: MutateAuthoringDraftRecord<Result>,
+      ) {
+        mutationCount += 1;
+        const mutation = record.reduce(persistedDraft);
+        persistedDraft = mutation.draft;
+        persistedRevision += 1;
+        return {
+          ok: true,
+          value: {
+            savedDraft: {
+              draftId: record.draftId,
+              revision: persistedRevision,
+              changed: true,
+              payloadBytes: 512,
+            },
+            result: mutation.result as Result,
+          },
+        };
+      },
+    }));
+    const exactReadme = exactUtf8Bytes(DYMOD_MAX_README_BYTES);
+    const exactStyle = exactUtf8Bytes(DYMOD_MAX_CSS_FILE_BYTES);
+    const exactEntry = exactWorldbookEntry();
+
+    await expect(service.updateReadme(actor, transaction, {
+      schemaVersion: 1,
+      data: {
+        draftId: ids[2],
+        expectedRevision: 0,
+        readme: exactReadme,
+      },
+    })).resolves.toMatchObject({ revision: 1 });
+    await expect(service.createStyle(actor, transaction, {
+      schemaVersion: 1,
+      data: {
+        draftId: ids[2],
+        expectedRevision: 1,
+        path: 'assets/theme.css',
+        content: exactStyle,
+      },
+    })).resolves.toMatchObject({ revision: 2 });
+    await expect(service.updateStyle(actor, transaction, {
+      schemaVersion: 1,
+      data: {
+        draftId: ids[2],
+        expectedRevision: 2,
+        path: 'assets/theme.css',
+        content: exactStyle,
+      },
+    })).resolves.toMatchObject({ revision: 3 });
+    await expect(service.updateEntry(actor, transaction, {
+      schemaVersion: 1,
+      data: {
+        draftId: ids[2],
+        entryId: `entry_${ids[0]}`,
+        expectedRevision: 3,
+        entry: exactEntry,
+      },
+    })).resolves.toMatchObject({ revision: 4 });
+    expect(mutationCount).toBe(4);
+    expect(persistedRevision).toBe(4);
+    expect(persistedDraft).toMatchObject({
+      readme: exactReadme,
+      styles: { 'assets/theme.css': exactStyle },
+      entries: { [`entry_${ids[0]}`]: exactEntry },
+    });
+    const persistedSnapshot = persistedDraft;
+
+    const oversizedCommands = [
+      () => service.updateReadme(actor, transaction, {
+        schemaVersion: 1,
+        data: {
+          draftId: ids[2],
+          expectedRevision: 4,
+          readme: `${exactReadme}x`,
+        },
+      }),
+      () => service.createStyle(actor, transaction, {
+        schemaVersion: 1,
+        data: {
+          draftId: ids[2],
+          expectedRevision: 4,
+          path: 'assets/second.css',
+          content: `${exactStyle}x`,
+        },
+      }),
+      () => service.updateStyle(actor, transaction, {
+        schemaVersion: 1,
+        data: {
+          draftId: ids[2],
+          expectedRevision: 4,
+          path: 'assets/theme.css',
+          content: `${exactStyle}x`,
+        },
+      }),
+      () => service.updateEntry(actor, transaction, {
+        schemaVersion: 1,
+        data: {
+          draftId: ids[2],
+          entryId: `entry_${ids[0]}`,
+          expectedRevision: 4,
+          entry: {
+            ...exactEntry,
+            content: {
+              ...exactEntry.content,
+              content: `${exactEntry.content.content}x`,
+            },
+          },
+        },
+      }),
+    ];
+
+    for (const execute of oversizedCommands) {
+      await expect(execute()).rejects.toMatchObject({
+        code: 'AUTHORING_SECTION_TOO_LARGE',
+      });
+    }
+    expect(mutationCount).toBe(4);
+    expect(persistedRevision).toBe(4);
+    expect(persistedDraft).toBe(persistedSnapshot);
   });
 
   it('validates first relation targets through the trusted catalog before Draft mutation', async () => {

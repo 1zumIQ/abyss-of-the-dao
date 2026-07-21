@@ -5,6 +5,8 @@ import {
   WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES,
   WorkshopAuthoringError,
   createBlankAuthoringDraft,
+  workshopAuthoringCanonicalDocumentByteLength,
+  workshopAuthoringTextByteLength,
   type CreatedPackageDraft,
 } from '@/modules/authoring/domain';
 import {
@@ -13,7 +15,15 @@ import {
 } from '@/modules/assets/domain';
 import type { DraftEntryV1 } from '@/modules/content/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import type {
+  WorkshopDatabaseTransaction,
+  WorkshopRequestIdentity,
+} from '@/modules/identity/server';
+import {
+  DYMOD_MAX_CSS_FILE_BYTES,
+  DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
+  DYMOD_MAX_README_BYTES,
+} from '@/modules/dymod/domain';
 import {
   PUBLICATION_BUILD_PROFILE_V1,
   publicationBuildPlanCodec,
@@ -35,6 +45,7 @@ import type {
   MutateAuthoringDraftRecord,
   MutateDraftAssetRecord,
 } from './persistence';
+import { createWorkshopAuthoringRequestService } from './request-service';
 import {
   createWorkshopAuthoringService,
   type WorkshopAuthoringService,
@@ -122,6 +133,7 @@ beforeEach(async () => {
     workItemId,
     draftId,
     entryId.slice('entry_'.length),
+    variantId.slice('variant_'.length),
   ][Symbol.iterator]();
   persistence = createDrizzleAuthoringPersistence();
   service = createWorkshopAuthoringService(
@@ -138,6 +150,32 @@ function inTransaction<Result>(
   operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
 ): Promise<Result> {
   return testDatabase.execute((db) => db.transaction(operation));
+}
+
+function requestIdentity(): WorkshopRequestIdentity<WorkshopDatabaseTransaction> {
+  return {
+    readActor: async () => actor,
+    async withExistingActor(_request, callback) {
+      return inTransaction(async (transaction) => ({
+        actor,
+        created: false,
+        lookupKeyRotated: false,
+        result: await callback(actor, transaction),
+      }));
+    },
+    async withMutationActor(_request, mutation) {
+      return inTransaction(async (transaction) => {
+        const decision = await mutation(actor, transaction);
+        if (decision.status === 'rollback') throw decision.error;
+        return {
+          actor,
+          created: false,
+          lookupKeyRotated: false,
+          result: decision.value,
+        };
+      });
+    },
+  };
 }
 
 function inLoggedTransaction<Result>(
@@ -203,6 +241,13 @@ function createRegexDraftEntry(): DraftEntryV1 {
       promptOnly: false,
     },
   };
+}
+
+function exactUtf8Text(prefix: string, byteLength: number): string {
+  const remainingBytes = byteLength - workshopAuthoringTextByteLength(prefix);
+  if (remainingBytes < 0) throw new Error('Fixture prefix exceeds its target byte length');
+  const multibyteCharacters = Math.floor(remainingBytes / 3);
+  return `${prefix}${'界'.repeat(multibyteCharacters)}${'x'.repeat(remainingBytes % 3)}`;
 }
 
 function createDraftAsset() {
@@ -926,6 +971,151 @@ describe('Drizzle Workshop authoring persistence', () => {
     }))).rejects.toMatchObject({
       code: 'DRAFT_REVISION_CONFLICT',
     } satisfies Partial<WorkshopAuthoringError>);
+  });
+
+  it('rejects server-generated entry growth beyond the exact canonical section limit', async () => {
+    await createInitialDraft();
+    await inTransaction((transaction) => service.createEntry(actor, transaction, {
+      schemaVersion: 1,
+      data: {
+        draftId,
+        expectedRevision: 0,
+        type: 'character',
+        label: 'Xiaoguang',
+      },
+    }));
+    const withCharacter = await readDraft();
+    const character = withCharacter.draft.entries[entryId];
+    if (!character || character.type !== 'character') throw new Error('Expected Character');
+    const emptyBytes = workshopAuthoringCanonicalDocumentByteLength(character);
+    const exactCharacter = {
+      ...character,
+      content: {
+        ...character.content,
+        worldbook: {
+          ...character.content.worldbook,
+          content: 'x'.repeat(DYMOD_MAX_ENTRY_DOCUMENT_BYTES - emptyBytes),
+        },
+      },
+    };
+    expect(workshopAuthoringCanonicalDocumentByteLength(exactCharacter)).toBe(
+      DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
+    );
+    await expect(inTransaction((transaction) => service.updateEntry(actor, transaction, {
+      schemaVersion: 1,
+      data: {
+        draftId,
+        entryId,
+        expectedRevision: 1,
+        entry: exactCharacter,
+      },
+    }))).resolves.toMatchObject({ revision: 2, changed: true });
+
+    await expect(inTransaction((transaction) => service.createPortraitVariant(
+      actor,
+      transaction,
+      {
+        schemaVersion: 1,
+        data: {
+          draftId,
+          entryId,
+          expectedRevision: 2,
+          label: 'Winter',
+        },
+      },
+    ))).rejects.toMatchObject({ code: 'AUTHORING_SECTION_TOO_LARGE' });
+
+    const afterRejectedGrowth = await readDraft();
+    expect(afterRejectedGrowth.revision).toBe(2);
+    expect(afterRejectedGrowth.draft.entries[entryId]).toEqual(exactCharacter);
+    expect(workshopAuthoringCanonicalDocumentByteLength(
+      afterRejectedGrowth.draft.entries[entryId],
+    )).toBe(DYMOD_MAX_ENTRY_DOCUMENT_BYTES);
+  });
+
+  it('rejects oversized full saves and asset rewrites without changing the Draft', async () => {
+    await createInitialDraft();
+    const readme = exactUtf8Text(
+      '![Legacy](assets/legacy.webp)\n\n',
+      DYMOD_MAX_README_BYTES,
+    );
+    const stylePath = 'assets/theme.css';
+    const style = `${exactUtf8Text(
+      '.hero { background: url("./legacy.webp") }\n/*',
+      DYMOD_MAX_CSS_FILE_BYTES - 2,
+    )}*/`;
+    const renamedPath = 'assets/archive_with_a_much_longer_name.webp';
+    expect(workshopAuthoringTextByteLength(readme)).toBe(DYMOD_MAX_README_BYTES);
+    expect(workshopAuthoringTextByteLength(style)).toBe(DYMOD_MAX_CSS_FILE_BYTES);
+    await expect(inTransaction((transaction) => applyDraftUpdate(
+      transaction,
+      { actor, draftId, expectedRevision: 0 },
+      ({ lockedDraft }) => ({
+        draft: {
+          ...lockedDraft.draft,
+          readme,
+          styles: { [stylePath]: style },
+          ordering: { ...lockedDraft.draft.ordering, styleOrder: [stylePath] },
+          assets: { [inheritedAssetId]: createInheritedDraftAsset() },
+        },
+        identityDelta: {
+          createdEntryIds: [],
+          deletedEntryIds: [],
+          createdAssetIds: [inheritedAssetId],
+          deletedAssetIds: [],
+        },
+        result: undefined,
+      }),
+    ))).resolves.toMatchObject({
+      ok: true,
+      value: { savedDraft: { revision: 1, changed: true } },
+    });
+
+    const exactDraft = await readDraft();
+    await expect(inTransaction((transaction) => service.saveDraft(actor, transaction, {
+      schemaVersion: 1,
+      data: {
+        draftId,
+        expectedRevision: 1,
+        draft: { ...exactDraft.draft, readme: `${readme}x` },
+      },
+    }))).rejects.toMatchObject({ code: 'AUTHORING_SECTION_TOO_LARGE' });
+    const requestService = createWorkshopAuthoringRequestService(requestIdentity(), service);
+    const rename = (expectedRevision: number) => requestService.renameAsset(
+      new Request('https://daoyuan.example/workshop/api/authoring'),
+      {
+        schemaVersion: 1,
+        data: {
+          draftId,
+          assetId: inheritedAssetId,
+          expectedRevision,
+          path: renamedPath,
+        },
+      },
+    );
+    await expect(rename(1)).rejects.toMatchObject({
+      code: 'AUTHORING_SECTION_TOO_LARGE',
+    });
+    await expect(inTransaction((transaction) => service.updateReadme(actor, transaction, {
+      schemaVersion: 1,
+      data: {
+        draftId,
+        expectedRevision: 1,
+        readme: null,
+      },
+    }))).resolves.toMatchObject({ revision: 2, changed: true });
+    await expect(rename(2)).rejects.toMatchObject({
+      code: 'AUTHORING_SECTION_TOO_LARGE',
+    });
+
+    await expect(readDraft()).resolves.toMatchObject({
+      revision: 2,
+      draft: {
+        readme: null,
+        styles: { [stylePath]: style },
+        assets: { [inheritedAssetId]: { path: 'assets/legacy.webp' } },
+      },
+    });
   });
 
   it('invokes a trusted reducer only after the locked revision matches', async () => {
@@ -1708,12 +1898,20 @@ describe('Drizzle Workshop authoring persistence', () => {
   it('rolls back an over-quota save without advancing revision', async () => {
     await createInitialDraft();
     const loaded = await readDraft();
+    const styles = Object.fromEntries(Array.from({ length: 17 }, (_, index) => [
+      `assets/quota_${index}.css`,
+      'x'.repeat(DYMOD_MAX_CSS_FILE_BYTES),
+    ]));
     await expect(inTransaction((transaction) => service.saveDraft(actor, transaction, {
       schemaVersion: 1,
       data: {
         draftId,
         expectedRevision: 0,
-        draft: { ...loaded.draft, readme: 'x'.repeat(8 * 1024 * 1024) },
+        draft: {
+          ...loaded.draft,
+          styles,
+          ordering: { ...loaded.draft.ordering, styleOrder: Object.keys(styles) },
+        },
       },
     }))).rejects.toMatchObject({ code: 'MUTABLE_DRAFT_QUOTA_EXCEEDED' });
 
