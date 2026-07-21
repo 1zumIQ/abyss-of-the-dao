@@ -112,6 +112,8 @@ const IDS = Object.freeze({
   snapshot: '018f0000-0000-7000-8000-000000000009',
   replayRequest: '018f0000-0000-7000-8000-00000000000a',
   replayObject: '018f0000-0000-7000-8000-00000000000b',
+  retryAttempt: '018f0000-0000-7000-8000-00000000000c',
+  retryWorkflow: '018f0000-0000-7000-8000-00000000000d',
 });
 
 const NOW = '2026-07-20T03:04:05.006Z';
@@ -228,6 +230,7 @@ function createHarness(options: Readonly<{
   pointerMode?: PointerMode;
   loseFirstPrepareResponse?: boolean;
 }> = {}) {
+  let pointerMode: PointerMode = options.pointerMode ?? 'normal';
   const keyPair = generateKeyPairSync('ed25519');
   const nextKeyPair = generateKeyPairSync('ed25519');
   const signingKey = Object.freeze({
@@ -270,7 +273,11 @@ function createHarness(options: Readonly<{
   let transactionId = 0;
   const transactions: Transaction[] = [];
   const prepareTransactions: Array<Readonly<{
-    operation: 'read_finalization' | 'lock_finalization' | 'prepare_request';
+    operation:
+      | 'read_finalization'
+      | 'lock_finalization'
+      | 'lock_nonterminal_request'
+      | 'prepare_request';
     transactionId: number;
   }>> = [];
   const runTransaction = async <Result>(
@@ -283,6 +290,7 @@ function createHarness(options: Readonly<{
 
   const mutations: Array<Readonly<{ name: string; transactionId: number }>> = [];
   const finalization = finalizationFixture();
+  let lockedPublishedAt = PUBLISHED_AT;
   const lockFinalization = vi.fn(async (transaction: Transaction) => {
     prepareTransactions.push({
       operation: 'lock_finalization',
@@ -290,7 +298,7 @@ function createHarness(options: Readonly<{
     });
     return {
       ok: true as const,
-      value: { publishedAt: PUBLISHED_AT },
+      value: { publishedAt: lockedPublishedAt },
     };
   });
   const publicationPersistence = {
@@ -339,6 +347,7 @@ function createHarness(options: Readonly<{
   let head: RegistryPublicationHeadRead | null = null;
   let didLosePrepareResponse = false;
   const preparedIdempotencyKeys: string[] = [];
+  let publisherDisplayName = 'Fixture publisher';
 
   const objectBase = (
     objectId: string,
@@ -371,6 +380,29 @@ function createHarness(options: Readonly<{
   });
 
   const registryPersistence = {
+    lockNonterminalReleaseRequest: async (transaction, input) => {
+      prepareTransactions.push({
+        operation: 'lock_nonterminal_request',
+        transactionId: transaction.id,
+      });
+      if (
+        request === null
+        || request.releasePublicationId !== input.releasePublicationId
+        || request.kind !== 'release_published'
+        || (request.status !== 'pending' && request.status !== 'running')
+        || request.plannedReleaseId === null
+      ) return { status: 'none' as const };
+      return {
+        status: 'found' as const,
+        request: {
+          ...request,
+          kind: request.kind,
+          status: request.status,
+          releasePublicationId: request.releasePublicationId,
+          plannedReleaseId: request.plannedReleaseId,
+        },
+      };
+    },
     prepareRequest: async (transaction, input) => {
       prepareTransactions.push({
         operation: 'prepare_request',
@@ -403,6 +435,7 @@ function createHarness(options: Readonly<{
           sourceEnvelope: input.sourceEnvelope,
           source: decoded.data,
           sourceHash: sha256Canonical(input.sourceEnvelope),
+          queueOrdinal: '1',
           status: 'pending',
           allocatedGeneration: null,
           attemptCount: 0,
@@ -436,25 +469,38 @@ function createHarness(options: Readonly<{
     },
     claimNextRequest: async (_transaction, input) => {
       if (request === null || input.expectedRequestId !== request.requestId) return { status: 'empty' as const };
+      const recovery = request.status === 'pending'
+        ? 'new' as const
+        : request.claimToken === input.claimToken
+          && request.claimedBy === input.claimedBy
+          ? 'resumed' as const
+          : 'taken_over' as const;
       request = {
         ...request,
         status: 'running',
         allocatedGeneration: request.allocatedGeneration ?? '1',
-        attemptCount: request.attemptCount || 1,
+        attemptCount: recovery === 'resumed'
+          ? request.attemptCount
+          : request.attemptCount + 1,
         claimToken: input.claimToken,
         claimedBy: input.claimedBy,
         leaseExpiresAt: '2026-07-20T03:14:05.006Z',
       };
       return {
         status: 'claimed' as const,
-        claim: { recovery: 'new' as const, request: request as RegistryPublicationRequestRead & {
+        claim: { recovery, request: request as RegistryPublicationRequestRead & {
           status: 'running'; allocatedGeneration: string; claimToken: string;
           claimedBy: string; leaseExpiresAt: string;
         } },
       };
     },
-    renewClaim: async () => {
-      if (request === null) throw new Error('missing request');
+    renewClaim: async (_transaction, input) => {
+      if (
+        request === null
+        || request.status !== 'running'
+        || request.claimToken !== input.claimToken
+        || request.claimedBy !== input.claimedBy
+      ) throw new Error('fence_lost');
       return request;
     },
     readRequest: async (_transaction, requestId) => request?.requestId === requestId ? request : null,
@@ -595,7 +641,7 @@ function createHarness(options: Readonly<{
       type: 'mod' as const,
       publisher: {
         publisherId,
-        currentDisplayName: 'Fixture publisher',
+        currentDisplayName: publisherDisplayName,
         currentAvatarUrl: null,
       },
     }),
@@ -677,7 +723,7 @@ function createHarness(options: Readonly<{
   const createIfAbsent = vi.fn<WorkshopRegistryCurrentPointerStorePort['createIfAbsent']>(
     async (input) => {
       const targetBytes = bytesFromBody(input.body);
-      if (options.pointerMode === 'unknown-conflict') {
+      if (pointerMode === 'unknown-conflict') {
         const target = await decodeRegistrySnapshotDescriptorCanonicalBytesV1(targetBytes);
         const unknown = createEd25519RegistrySnapshotDescriptorSignerV1(signingKey).sign({
           trustDomain: 'preview',
@@ -692,11 +738,11 @@ function createHarness(options: Readonly<{
         setPointer(unknown.identity.bytes);
         return { status: 'conflict' as const };
       }
-      if (options.pointerMode === 'previous-conflict') {
+      if (pointerMode === 'previous-conflict') {
         return { status: 'conflict' as const };
       }
       const committed = setPointer(targetBytes);
-      if (options.pointerMode === 'lost-response') {
+      if (pointerMode === 'lost-response') {
         throw new Error('current pointer response timed out after commit');
       }
       return {
@@ -750,6 +796,12 @@ function createHarness(options: Readonly<{
     generation: 1,
     workflowRunId: IDS.workflow,
   };
+  const retryFence = {
+    releasePublicationId: IDS.publication,
+    attemptId: IDS.retryAttempt,
+    generation: 2,
+    workflowRunId: IDS.retryWorkflow,
+  };
   const setUnknownPointer = () => {
     const unknown = createEd25519RegistrySnapshotDescriptorSignerV1(signingKey).sign({
       trustDomain: 'preview',
@@ -770,6 +822,7 @@ function createHarness(options: Readonly<{
   return {
     service,
     fence,
+    retryFence,
     mutations,
     transactions,
     getRequest: () => request,
@@ -782,7 +835,21 @@ function createHarness(options: Readonly<{
     prepareTransactions,
     setUnknownPointer,
     setPointerToSnapshot,
+    setPointerMode: (mode: PointerMode) => { pointerMode = mode; },
+    setPublishedAt: (publishedAt: string) => { lockedPublishedAt = publishedAt; },
+    setPublisherDisplayName: (displayName: string) => {
+      publisherDisplayName = displayName;
+    },
     rotateSigningKey: () => { activeSigningKey = nextSigningKey; },
+    expireRegistryClaim: () => {
+      if (request === null || request.status !== 'running') {
+        throw new Error('missing running request');
+      }
+      request = {
+        ...request,
+        leaseExpiresAt: '2026-07-20T03:04:05.005Z',
+      };
+    },
     markRequestFailed: () => {
       if (request === null) throw new Error('missing request');
       request = { ...request, status: 'failed' };
@@ -832,8 +899,95 @@ describe('Workshop Registry publication orchestration', () => {
     expect(harness.prepareTransactions).toEqual([
       { operation: 'read_finalization', transactionId: 2 },
       { operation: 'lock_finalization', transactionId: 2 },
+      { operation: 'lock_nonterminal_request', transactionId: 2 },
       { operation: 'prepare_request', transactionId: 2 },
     ]);
+  });
+
+  it('reuses an expired manual-retry predecessor and reconciles its ready snapshot', async () => {
+    const harness = createHarness({ pointerMode: 'previous-conflict' });
+    const first = await harness.service.prepareRegistryPublication({
+      fence: harness.fence,
+    });
+    await expect(harness.service.publishRegistrySnapshot({
+      fence: harness.fence,
+      registryRequestId: first.registryRequestId,
+    })).rejects.toThrow('current pointer update conflicted');
+    expect(harness.getSnapshot()?.status).toBe('ready');
+    expect(harness.getRequest()).toMatchObject({
+      requestId: IDS.request,
+      status: 'running',
+      claimToken: IDS.attempt,
+      attemptCount: 1,
+    });
+
+    harness.expireRegistryClaim();
+    harness.setPublishedAt('2026-07-20T03:00:00.001Z');
+    const retry = await harness.service.prepareRegistryPublication({
+      fence: harness.retryFence,
+    });
+    expect(retry).toEqual({ registryRequestId: IDS.request });
+    expect(harness.preparedIdempotencyKeys).toHaveLength(1);
+
+    // The old executor may have committed the descriptor immediately before
+    // losing its response. The new core Workflow attempt owns the fresh fence
+    // and safely completes both ledgers from the same durable request.
+    harness.setPointerToSnapshot();
+    harness.setPointerMode('normal');
+    await expect(harness.service.publishRegistrySnapshot({
+      fence: harness.retryFence,
+      registryRequestId: retry.registryRequestId,
+    })).resolves.toEqual({
+      releaseId: IDS.release,
+      changed: true,
+      recovery: 'recovered',
+    });
+    expect(harness.getRequest()).toMatchObject({
+      requestId: IDS.request,
+      status: 'succeeded',
+      attemptCount: 2,
+      source: { release: { publishedAt: PUBLISHED_AT } },
+    });
+  });
+
+  it('fails closed when a manual retry projects different frozen release facts', async () => {
+    const harness = createHarness();
+    await harness.service.prepareRegistryPublication({ fence: harness.fence });
+    harness.setPublisherDisplayName('Changed publisher');
+
+    const failure = await harness.service.prepareRegistryPublication({
+      fence: harness.retryFence,
+    }).catch((error: unknown) => error);
+
+    expect(harness.service.classifyFailure(
+      'prepare_registry_publication',
+      failure,
+    ).failure).toMatchObject({
+      code: 'REGISTRY_RELEASE_REQUEST_RECONCILIATION_REQUIRED',
+      classification: 'source_integrity',
+      retryable: false,
+    });
+    expect(harness.getRequest()?.requestId).toBe(IDS.request);
+    expect(harness.preparedIdempotencyKeys).toHaveLength(1);
+  });
+
+  it('creates a new manual-retry request only after the predecessor is terminal', async () => {
+    const harness = createHarness();
+    const first = await harness.service.prepareRegistryPublication({
+      fence: harness.fence,
+    });
+    harness.markRequestFailed();
+
+    const retry = await harness.service.prepareRegistryPublication({
+      fence: harness.retryFence,
+    });
+
+    expect(retry.registryRequestId).not.toBe(first.registryRequestId);
+    expect(harness.getRequest()).toMatchObject({
+      requestId: retry.registryRequestId,
+      status: 'pending',
+    });
+    expect(harness.preparedIdempotencyKeys).toHaveLength(2);
   });
 
   it('publishes the first release from an empty bootstrap and commits all ledgers', async () => {
@@ -868,6 +1022,7 @@ describe('Workshop Registry publication orchestration', () => {
     expect(harness.service.classifyFailure('publish_registry_snapshot', failure).failure)
       .toMatchObject({ code: 'REGISTRY_CURRENT_POINTER_CONFLICT', retryable: true });
     expect(harness.getRequest()?.status).toBe('running');
+    expect(harness.getRequest()?.claimToken).toBe(IDS.attempt);
     expect(harness.mutations).toEqual([]);
   });
 

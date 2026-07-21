@@ -661,10 +661,17 @@ export async function composeRegistryIndexPublicationV1(
   if (source.kind === 'snapshot_renewal') {
     return renewVerifiedIndex(input.base, source);
   }
-  if (input.base.kind === 'bootstrap' && source.kind !== 'release_published') {
+  if (
+    input.base.kind === 'bootstrap'
+    && source.kind !== 'release_published'
+    && source.kind !== 'card_manifests_changed'
+  ) {
     fail('bootstrap-only-supports-release-published');
   }
-  const previous = source.kind === 'release_published'
+  const previous = (
+    source.kind === 'release_published'
+    || source.kind === 'card_manifests_changed'
+  )
     ? input.base.verifiedIndex.wire
     : requirePreviousIndex(input.base);
   return verifyComposedIndex(overlayMutation(previous, source), source.kind);

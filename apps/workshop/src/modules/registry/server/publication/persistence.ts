@@ -118,6 +118,8 @@ export type RegistryPublicationRequestRead = Readonly<{
   sourceEnvelope: unknown;
   source: RegistrySnapshotPublicationSourceDataV1;
   sourceHash: string;
+  /** Positive decimal FIFO identity allocated after the writer lock. */
+  queueOrdinal: string;
   status: RegistryPublicationRequestStatus;
   allocatedGeneration: string | null;
   attemptCount: number;
@@ -225,18 +227,52 @@ export type PrepareRegistryPublicationRequestResult = Readonly<{
   releaseDocumentObject: RegistryPublicationObjectRead | null;
 }>;
 
-export type ClaimRegistryPublicationRequestInput = Readonly<{
+export type LockNonterminalRegistryReleaseRequestInput = Readonly<{
+  environment: RegistryPublicationEnvironment;
+  trustDomain: RegistryPublicationEnvironment;
+  releasePublicationId: string;
+}>;
+
+export type LockNonterminalRegistryReleaseRequestResult =
+  | Readonly<{ status: 'none' }>
+  | Readonly<{
+      status: 'found';
+      request: RegistryPublicationRequestRead & Readonly<{
+        kind: 'release_published';
+        status: 'pending' | 'running';
+        releasePublicationId: string;
+        plannedReleaseId: string;
+      }>;
+    }>
+  | Readonly<{
+      /** Historical duplicate nonterminal requests require explicit repair. */
+      status: 'reconciliation_required';
+      requestIds: readonly string[];
+    }>;
+
+type ClaimRegistryPublicationRequestBase = Readonly<{
   environment: RegistryPublicationEnvironment;
   trustDomain: RegistryPublicationEnvironment;
   claimedBy: string;
   claimToken: string;
   leaseSeconds: number;
-  /**
-   * Workflow-owned requests must never consume another FIFO item while
-   * recovering a durable step. Omit only for the generic queue consumer.
-   */
-  expectedRequestId?: string;
 }>;
+
+export type ClaimRegistryPublicationRequestInput =
+  | Readonly<ClaimRegistryPublicationRequestBase & {
+      claimScope: 'release';
+      /** Workflow retries may claim only their own exact durable request. */
+      expectedRequestId: string;
+    }>
+  | Readonly<ClaimRegistryPublicationRequestBase & {
+  /**
+   * Metadata drainers preserve strict FIFO but leave a release publication at
+   * the head of the queue for its owning Workflow, which alone can finalize
+   * the ReleasePublication and Registry ledgers atomically.
+   */
+      claimScope: 'metadata';
+      expectedRequestId?: never;
+    }>;
 
 export type RegistryPublicationClaim = Readonly<{
   recovery: 'new' | 'resumed' | 'taken_over';
@@ -254,7 +290,18 @@ export type ClaimRegistryPublicationRequestResult =
   | Readonly<{
       status: 'busy';
       requestId: string;
+      kind: RegistryPublicationRequestKind;
+      requestStatus: 'pending' | 'running';
       /** Pending FIFO blockers do not own a lease yet. */
+      leaseExpiresAt: string | null;
+    }>
+  | Readonly<{
+      /** A legacy successor cannot silently strand an expired release owner. */
+      status: 'reconciliation_required';
+      requestId: string;
+      expectedRequestId: string;
+      kind: 'release_published';
+      requestStatus: 'pending' | 'running';
       leaseExpiresAt: string | null;
     }>
   | Readonly<{ status: 'empty' }>;
@@ -382,6 +429,15 @@ export type RegistryPackageWithdrawalReservationPersistence<Transaction> = Reado
  * every mutating method is idempotent or throws a stable typed error.
  */
 export interface RegistryPublicationPersistence<Transaction> {
+  /**
+   * Acquires the Registry writer lock and returns the sole nonterminal request
+   * for one core ReleasePublication. Manual Workflow retries reuse that durable
+   * request and replace only its execution fence.
+   */
+  lockNonterminalReleaseRequest(
+    transaction: Transaction,
+    input: LockNonterminalRegistryReleaseRequestInput,
+  ): Promise<LockNonterminalRegistryReleaseRequestResult>;
   prepareRequest(
     transaction: Transaction,
     input: PrepareRegistryPublicationRequestInput,

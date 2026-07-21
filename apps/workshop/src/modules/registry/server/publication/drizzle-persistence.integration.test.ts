@@ -269,14 +269,24 @@ async function prepareGlobalRequest(
   }));
 }
 
-async function claim(claimToken: string) {
-  return inTransaction((transaction) => persistence.claimNextRequest(transaction, {
+async function claim(claimToken: string, releaseRequestId?: string) {
+  const base = {
     environment: 'preview',
     trustDomain: 'preview',
     claimedBy: 'registry-adapter-test',
     claimToken,
     leaseSeconds: 60,
-  }));
+  } as const;
+  return inTransaction((transaction) => persistence.claimNextRequest(
+    transaction,
+    releaseRequestId === undefined
+      ? { ...base, claimScope: 'metadata' }
+      : {
+          ...base,
+          claimScope: 'release',
+          expectedRequestId: releaseRequestId,
+        },
+  ));
 }
 
 async function publishObject(
@@ -480,7 +490,7 @@ describe('Drizzle Registry publication persistence', () => {
       snapshotStatus: null,
     });
 
-    const claimed = await claim(ids.claim1);
+    const claimed = await claim(ids.claim1, ids.request1);
     if (claimed.status !== 'claimed') throw new TypeError('Expected Registry claim');
     const fence = { requestId: ids.request1, claimToken: ids.claim1 };
     await expect(readWithdrawalReservation()).resolves.toMatchObject({
@@ -541,7 +551,7 @@ describe('Drizzle Registry publication persistence', () => {
       transaction,
       releaseRequestInput(ids.request1, ids.document1, 'release-terminal:no-snapshot'),
     ));
-    const claimed = await claim(ids.claim1);
+    const claimed = await claim(ids.claim1, ids.request1);
     if (claimed.status !== 'claimed') throw new TypeError('Expected Registry claim');
     await inTransaction((transaction) => persistence.recordPreCasFailure(transaction, {
       requestId: ids.request1,
@@ -564,7 +574,7 @@ describe('Drizzle Registry publication persistence', () => {
       transaction,
       releaseRequestInput(ids.request1, ids.document1, 'release-terminal:failed-snapshot'),
     ));
-    const claimed = await claim(ids.claim1);
+    const claimed = await claim(ids.claim1, ids.request1);
     if (claimed.status !== 'claimed') throw new TypeError('Expected Registry claim');
     const fence = { requestId: ids.request1, claimToken: ids.claim1 };
     await publishObject(fence, ids.document1);
@@ -610,7 +620,7 @@ describe('Drizzle Registry publication persistence', () => {
       transaction,
       releaseRequestInput(ids.request1, ids.document1, 'release-terminal:succeeded'),
     ));
-    const claimed = await claim(ids.claim1);
+    const claimed = await claim(ids.claim1, ids.request1);
     if (claimed.status !== 'claimed') throw new TypeError('Expected Registry claim');
     const fence = { requestId: ids.request1, claimToken: ids.claim1 };
     await publishObject(fence, ids.document1);
@@ -703,6 +713,40 @@ describe('Drizzle Registry publication persistence', () => {
       'card-manifests:second',
       '2026-07-20T00:00:01.000Z',
     );
+    // PostgreSQL transaction timestamps can be inverse to writer-lock order:
+    // an older transaction may wait longer and insert second. Preserve that
+    // historical shape and prove claim order follows the post-lock ordinal.
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.exec(`
+        update workshop_registry_publication_requests
+        set created_at = case request_id
+              when '${ids.request1}' then '2026-07-20T00:00:02.000Z'::timestamptz
+              else '2026-07-20T00:00:01.000Z'::timestamptz
+            end,
+            updated_at = '2026-07-20T00:00:03.000Z'::timestamptz
+        where request_id in ('${ids.request1}', '${ids.request2}')
+      `);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
+    const queue = await testDatabase.database.query<{
+      request_id: string;
+      queue_ordinal: string;
+      timestamp_inverts_next: boolean | null;
+    }>(`
+      select request_id, queue_ordinal::text,
+        created_at > lead(created_at) over (order by queue_ordinal)
+          as timestamp_inverts_next
+      from workshop_registry_publication_requests
+      where request_id in ('${ids.request1}', '${ids.request2}')
+      order by queue_ordinal
+    `);
+    expect(queue.rows.map(({ request_id }) => request_id)).toEqual([
+      ids.request1,
+      ids.request2,
+    ]);
+    expect(queue.rows[0]?.timestamp_inverts_next).toBe(true);
     await testDatabase.database.exec(`
       select setval('workshop_registry_generation_seq', 9007199254740991, true)
     `);
@@ -714,6 +758,7 @@ describe('Drizzle Registry publication persistence', () => {
         recovery: 'new',
         request: {
           requestId: ids.request1,
+          queueOrdinal: queue.rows[0]!.queue_ordinal,
           allocatedGeneration: '9007199254740992',
           attemptCount: 1,
         },
@@ -759,6 +804,242 @@ describe('Drizzle Registry publication persistence', () => {
       claimToken: ids.claim2,
       attemptCount: 2,
     });
+    await expect(inTransaction(
+      (transaction) => persistence.renewClaim(transaction, {
+        requestId: ids.request1,
+        claimToken: ids.claim1,
+        claimedBy: 'registry-adapter-test',
+        leaseSeconds: 60,
+      }),
+    )).rejects.toMatchObject({ code: 'fence_lost' });
+  });
+
+  it('lets the release owner resume a lost claim response before metadata advances', async () => {
+    await seedReleasePublication();
+    await inTransaction((transaction) => persistence.prepareRequest(transaction, {
+      ...releaseRequestInput(
+        ids.request1,
+        ids.document1,
+        'release-fifo:first',
+      ),
+      sourceChangedAt: '2026-07-20T00:00:00.000Z',
+    }));
+    await prepareGlobalRequest(
+      ids.request2,
+      'card-manifests:after-release',
+      '2026-07-20T00:00:01.000Z',
+    );
+
+    await expect(claim(ids.claim1)).resolves.toMatchObject({
+      status: 'busy',
+      requestId: ids.request1,
+      kind: 'release_published',
+      requestStatus: 'pending',
+    });
+    await expect(claim(ids.claim1, ids.request1)).resolves.toMatchObject({
+      status: 'claimed',
+      claim: { request: { requestId: ids.request1 } },
+    });
+    await expect(claim(ids.claim2)).resolves.toMatchObject({
+      status: 'busy',
+      requestId: ids.request1,
+      kind: 'release_published',
+      requestStatus: 'running',
+    });
+
+    // The first claim response may be lost after commit. Only the same release
+    // Workflow attempt can resume it; the metadata consumer never steals it.
+    await expect(claim(ids.claim1, ids.request1)).resolves.toMatchObject({
+      status: 'claimed',
+      claim: {
+        recovery: 'resumed',
+        request: { requestId: ids.request1, claimToken: ids.claim1 },
+      },
+    });
+    await inTransaction((transaction) => persistence.recordPreCasFailure(transaction, {
+      requestId: ids.request1,
+      claimToken: ids.claim1,
+      failureEnvelope: publicationFailure,
+    }));
+    await expect(claim(ids.claim2)).resolves.toMatchObject({
+      status: 'claimed',
+      claim: { request: { requestId: ids.request2 } },
+    });
+  });
+
+  it('locks one manual-retry predecessor and surfaces historical duplicate reconciliation', async () => {
+    await seedReleasePublication();
+    await inTransaction((transaction) => persistence.prepareRequest(transaction, {
+      ...releaseRequestInput(
+        ids.request1,
+        ids.document1,
+        'release-manual-retry:initial',
+      ),
+      sourceChangedAt: '2026-07-20T00:00:00.000Z',
+    }));
+
+    await expect(inTransaction((transaction) => (
+      persistence.lockNonterminalReleaseRequest(transaction, {
+        environment: 'preview',
+        trustDomain: 'preview',
+        releasePublicationId: ids.publication,
+      })
+    ))).resolves.toMatchObject({
+      status: 'found',
+      request: { requestId: ids.request1, status: 'pending' },
+    });
+    // This direct insert models a historical deployment that prepared a new
+    // attempt without first reusing the nonterminal request.
+    await inTransaction((transaction) => persistence.prepareRequest(transaction, {
+      ...releaseRequestInput(
+        ids.request2,
+        ids.index2,
+        'release-manual-retry:legacy-successor',
+      ),
+      sourceChangedAt: '2026-07-20T00:00:00.000Z',
+    }));
+    await expect(inTransaction((transaction) => (
+      persistence.lockNonterminalReleaseRequest(transaction, {
+        environment: 'preview',
+        trustDomain: 'preview',
+        releasePublicationId: ids.publication,
+      })
+    ))).resolves.toEqual({
+      status: 'reconciliation_required',
+      requestIds: [ids.request1, ids.request2],
+    });
+
+    await expect(claim(ids.claim2, ids.request2)).resolves.toMatchObject({
+      status: 'reconciliation_required',
+      requestId: ids.request1,
+      requestStatus: 'pending',
+    });
+    await expect(claim(ids.claim1, ids.request1)).resolves.toMatchObject({
+      status: 'claimed',
+      claim: { request: { requestId: ids.request1, claimToken: ids.claim1 } },
+    });
+    await expect(claim(ids.claim2, ids.request2)).resolves.toMatchObject({
+      status: 'reconciliation_required',
+      requestId: ids.request1,
+      requestStatus: 'running',
+    });
+    await testDatabase.database.exec('set session_replication_role = replica');
+    try {
+      await testDatabase.database.exec(`
+        update workshop_registry_publication_requests
+        set lease_expires_at = statement_timestamp() - interval '1 second'
+        where request_id = '${ids.request1}'
+      `);
+    } finally {
+      await testDatabase.database.exec('set session_replication_role = origin');
+    }
+
+    await expect(claim(ids.claim2)).resolves.toMatchObject({
+      status: 'busy',
+      requestId: ids.request1,
+      kind: 'release_published',
+    });
+    await expect(claim(ids.claim2, ids.request2)).resolves.toEqual({
+      status: 'reconciliation_required',
+      requestId: ids.request1,
+      expectedRequestId: ids.request2,
+      kind: 'release_published',
+      requestStatus: 'running',
+      leaseExpiresAt: expect.any(String),
+    });
+
+    // A fresh attempt that reuses R1 can take over; the old token is fenced.
+    await expect(claim(ids.claim2, ids.request1)).resolves.toMatchObject({
+      status: 'claimed',
+      claim: {
+        recovery: 'taken_over',
+        request: { requestId: ids.request1, claimToken: ids.claim2 },
+      },
+    });
+    await expect(inTransaction((transaction) => persistence.renewClaim(
+      transaction,
+      {
+        requestId: ids.request1,
+        claimToken: ids.claim1,
+        claimedBy: 'registry-adapter-test',
+        leaseSeconds: 60,
+      },
+    ))).rejects.toMatchObject({ code: 'fence_lost' });
+  });
+
+  it('blocks release workflow behind earlier metadata but skips its terminal failure', async () => {
+    await seedReleasePublication();
+    await prepareGlobalRequest(
+      ids.request1,
+      'card-manifests:before-release',
+      '2026-07-20T00:00:00.000Z',
+    );
+    await inTransaction((transaction) => persistence.prepareRequest(transaction, {
+      ...releaseRequestInput(
+        ids.request2,
+        ids.document1,
+        'release-fifo:second',
+      ),
+      sourceChangedAt: '2026-07-20T00:00:01.000Z',
+    }));
+
+    await expect(claim(ids.claim1, ids.request2)).resolves.toMatchObject({
+      status: 'busy',
+      requestId: ids.request1,
+      kind: 'card_manifests_changed',
+    });
+    const metadata = await claim(ids.claim1);
+    if (metadata.status !== 'claimed') throw new TypeError('Expected metadata claim');
+    await inTransaction((transaction) => persistence.recordPreCasFailure(transaction, {
+      requestId: ids.request1,
+      claimToken: ids.claim1,
+      failureEnvelope: publicationFailure,
+    }));
+
+    await expect(claim(ids.claim2, ids.request2)).resolves.toMatchObject({
+      status: 'claimed',
+      claim: { request: { requestId: ids.request2 } },
+    });
+  });
+
+  it('advances a new retry incarnation and later mutations past terminal failures', async () => {
+    await prepareGlobalRequest(
+      ids.request1,
+      'card-manifests:attempt-1',
+      '2026-07-20T00:00:00.000Z',
+    );
+    await prepareGlobalRequest(
+      ids.request2,
+      'card-manifests:attempt-2',
+      '2026-07-20T00:00:01.000Z',
+    );
+    await prepareGlobalRequest(
+      ids.request3,
+      'card-manifests:later-mutation',
+      '2026-07-20T00:00:02.000Z',
+    );
+
+    const first = await claim(ids.claim1);
+    if (first.status !== 'claimed') throw new TypeError('Expected first metadata claim');
+    await inTransaction((transaction) => persistence.recordPreCasFailure(transaction, {
+      requestId: ids.request1,
+      claimToken: ids.claim1,
+      failureEnvelope: publicationFailure,
+    }));
+
+    await expect(claim(ids.claim2)).resolves.toMatchObject({
+      status: 'claimed',
+      claim: { request: { requestId: ids.request2 } },
+    });
+    await inTransaction((transaction) => persistence.recordPreCasFailure(transaction, {
+      requestId: ids.request2,
+      claimToken: ids.claim2,
+      failureEnvelope: publicationFailure,
+    }));
+    await expect(claim(ids.claim3)).resolves.toMatchObject({
+      status: 'claimed',
+      claim: { request: { requestId: ids.request3 } },
+    });
   });
 
   it('persists object transitions and exposes exact bootstrap reconciliation facts', async () => {
@@ -772,7 +1053,7 @@ describe('Drizzle Registry publication persistence', () => {
       sourceEnvelope: releaseSource,
       releaseDocumentObjectId: ids.document1,
     }));
-    const claimed = await claim(ids.claim1);
+    const claimed = await claim(ids.claim1, ids.request1);
     if (claimed.status !== 'claimed') throw new TypeError('Expected Registry claim');
     const fence = { requestId: ids.request1, claimToken: ids.claim1 };
 

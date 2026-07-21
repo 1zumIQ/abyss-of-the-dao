@@ -594,4 +594,24 @@ describe('Registry Index publication composer v1', () => {
       packageId,
     })).rejects.toMatchObject({ reason: 'bootstrap-only-supports-release-published' });
   });
+
+  it('allows an official CardManifest mutation to establish the first Index', async () => {
+    const v51 = await loadPublishedCardManifest('5.1.0');
+    const v52 = await loadPublishedCardManifest('5.2.0');
+    const bootstrap = await composeRegistryBootstrapBaseV1({
+      cardManifests: [v51],
+      packages: [],
+    });
+
+    const composed = await composeMutation(bootstrap, {
+      kind: 'card_manifests_changed',
+      cardManifests: [v51, v52],
+    });
+
+    expect(composed.kind).toBe('card_manifests_changed');
+    expect(composed.verifiedIndex.wire.packages).toEqual([]);
+    expect(composed.verifiedIndex.wire.cardManifests.map(({ coreVersion }) => (
+      coreVersion
+    ))).toEqual(['5.1.0', '5.2.0']);
+  });
 });
