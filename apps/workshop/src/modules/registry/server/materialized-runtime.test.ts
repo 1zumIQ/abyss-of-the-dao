@@ -6,15 +6,13 @@ import {
   identifyRegistryIndex,
   registrySnapshotDescriptorWireSchemaV1,
 } from '@/modules/registry/domain';
+import type { WorkshopRegistryCurrentPointerStorePort } from '@/platform/blob';
 
 import {
-  WorkshopMaterializedRegistryRuntimeConfigurationError,
   createWorkshopMaterializedRegistryRuntime,
   type WorkshopMaterializedRegistryFetch,
 } from './materialized-runtime';
 
-const publicSiteOrigin = 'http://127.0.0.1:3000';
-const currentUrl = `${publicSiteOrigin}/workshop-static/registry/v1/current.json`;
 const publicBlobOrigin = 'https://workshop-content.example';
 const contentBaseUrl = `${publicBlobOrigin}/`;
 const keyId = 'preview-registry-v1';
@@ -31,6 +29,33 @@ function response(
   return new Response(Uint8Array.from(bytes).buffer, {
     headers: { 'content-length': String(declaredByteLength), ...headers },
   });
+}
+
+function currentPointerStore(
+  bytes: Uint8Array,
+  declaredByteLength = bytes.byteLength,
+): WorkshopRegistryCurrentPointerStorePort {
+  return {
+    readFresh: vi.fn<WorkshopRegistryCurrentPointerStorePort['readFresh']>(async () => ({
+      stream: new Response(Uint8Array.from(bytes)).body!,
+      metadata: {
+        pathname: 'workshop-static/registry/v1/current.json',
+        url: 'https://private-provider.example/current.json',
+        contentType: 'application/json',
+        contentDisposition: 'inline',
+        cacheControl: 'private, no-store',
+        etag: '"current"',
+        size: declaredByteLength,
+        uploadedAt: new Date('2026-07-20T00:00:00.000Z'),
+      },
+    })),
+    createIfAbsent: async () => {
+      throw new Error('not available in reader tests');
+    },
+    compareAndSwap: async () => {
+      throw new Error('not available in reader tests');
+    },
+  };
 }
 
 async function signedChain() {
@@ -86,7 +111,6 @@ async function signedChain() {
 
 function environment(rawPublicKey: Uint8Array) {
   return {
-    PUBLIC_SITE_ORIGIN: publicSiteOrigin,
     DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN: publicBlobOrigin,
     DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY: JSON.stringify({
       schemaVersion: 1,
@@ -109,9 +133,9 @@ function environment(rawPublicKey: Uint8Array) {
 describe('Workshop materialized Registry SSR runtime', () => {
   it('composes a signed current-to-Index read with bounded cache semantics', async () => {
     const chain = await signedChain();
+    const pointerStore = currentPointerStore(chain.descriptorBytes);
     const fetchImplementation = vi.fn<WorkshopMaterializedRegistryFetch>(
       async (url) => {
-        if (url === currentUrl) return response(chain.descriptorBytes);
         if (url === chain.indexUrl) return response(chain.indexBytes);
         return new Response(null, { status: 404 });
       },
@@ -119,45 +143,58 @@ describe('Workshop materialized Registry SSR runtime', () => {
     const runtime = createWorkshopMaterializedRegistryRuntime({
       environment: environment(chain.rawPublicKey),
       fetch: fetchImplementation,
+      currentPointerStore: pointerStore,
     });
 
     await expect(runtime.loadSnapshot()).resolves.toMatchObject({
       descriptor: { trustDomain: 'preview', contentBaseUrl },
       index: { packages: [] },
     });
+    expect(pointerStore.readFresh).toHaveBeenCalledWith({
+      bodyTimeoutMs: 30_000,
+    });
     expect(fetchImplementation.mock.calls).toEqual([
-      [currentUrl, { cache: 'no-store' }],
       [chain.indexUrl, { cache: 'force-cache' }],
     ]);
   });
 
-  it.each([
-    'https://wiki.example/path',
-    'http://wiki.example',
-  ])('fails closed for an invalid public current origin', async (origin) => {
+  it('does not route the private current pointer through PUBLIC_SITE_ORIGIN', async () => {
     const chain = await signedChain();
-    expect(() => createWorkshopMaterializedRegistryRuntime({
-      environment: { ...environment(chain.rawPublicKey), PUBLIC_SITE_ORIGIN: origin },
-      fetch: vi.fn(),
-    })).toThrow(new WorkshopMaterializedRegistryRuntimeConfigurationError(
-      'PUBLIC_SITE_ORIGIN',
-    ));
+    const fetchImplementation = vi.fn<WorkshopMaterializedRegistryFetch>(async (url) => {
+      if (url === chain.indexUrl) return response(chain.indexBytes);
+      throw new Error(`unexpected public request: ${url}`);
+    });
+    const runtime = createWorkshopMaterializedRegistryRuntime({
+      environment: {
+        ...environment(chain.rawPublicKey),
+        PUBLIC_SITE_ORIGIN: 'https://deployment-protected.example',
+      },
+      fetch: fetchImplementation,
+      currentPointerStore: currentPointerStore(chain.descriptorBytes),
+    });
+
+    await expect(runtime.loadSnapshot()).resolves.toMatchObject({
+      descriptor: { generation: '1' },
+    });
+    expect(fetchImplementation).toHaveBeenCalledOnce();
+    expect(fetchImplementation).toHaveBeenCalledWith(chain.indexUrl, {
+      cache: 'force-cache',
+    });
   });
 
   it('rejects a declared current object larger than the descriptor budget', async () => {
     const chain = await signedChain();
-    const fetchImplementation = vi.fn<WorkshopMaterializedRegistryFetch>(async () => (
-      response(chain.descriptorBytes, 65 * 1_024)
-    ));
+    const fetchImplementation = vi.fn<WorkshopMaterializedRegistryFetch>();
     const runtime = createWorkshopMaterializedRegistryRuntime({
       environment: environment(chain.rawPublicKey),
       fetch: fetchImplementation,
+      currentPointerStore: currentPointerStore(chain.descriptorBytes, 65 * 1_024),
     });
 
     await expect(runtime.loadSnapshot()).rejects.toMatchObject({
       code: 'MATERIALIZED_REGISTRY_READ_FAILED',
     });
-    expect(fetchImplementation).toHaveBeenCalledOnce();
+    expect(fetchImplementation).not.toHaveBeenCalled();
   });
 
   it('allows only immutable ReleaseDocument locators with exact response length', async () => {
