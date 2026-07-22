@@ -220,8 +220,9 @@ Workshop 权限只存在于 Workshop PostgreSQL：
 - 角色不进入固定 30 天会话，管理操作每次读取当前数据库权限。
 - `moderator` 或 `admin` 可以审核自己拥有的 MOD；V1 不要求 reviewer 与 `ownerProfileId` 不同，也不设置双人复核。
 - 第一阶段不依赖 Discord guild 或 Discord role，不扩大 OAuth/bot 权限。
-- 首位管理员通过受保护的部署配置或一次性迁移引导。
-- 角色变更和管理操作全部进入审计日志。
+- 首位管理员必须已经拥有惰性创建的 profile，并通过受保护的根级 `workshop:bootstrap-admin:preview|production` 命令按 `publisherId` 一次性引导；不接受 Discord ID，且默认 dry run、显式 `--apply` 才写入。
+- 首位管理员引导后，角色可以由当前 active admin 授予或撤销，也可以由拥有目标环境凭据的运维人员通过根级 `workshop:grant-moderator:*` / `workshop:grant-admin:*` 命令授予。运维入口不提供撤销，固定使用空 actor、`grantSource=operator` 和固定原因，并要求数据库中存在历史 bootstrap grant。
+- 角色变更和管理操作全部进入审计日志；运维授予与请求内 admin 授予复用同一套安全 revision、CAS 与不可变审计事务。
 
 ### 5.3 处罚边界
 

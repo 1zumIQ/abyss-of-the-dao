@@ -10,6 +10,7 @@ export const workshopRole = pgEnum('workshop_role', ['moderator', 'admin']);
 export const workshopRoleGrantSource = pgEnum('workshop_role_grant_source', [
   'bootstrap',
   'admin',
+  'operator',
 ]);
 
 export const workshopPackageType = pgEnum('workshop_package_type', ['dlc', 'mod']);

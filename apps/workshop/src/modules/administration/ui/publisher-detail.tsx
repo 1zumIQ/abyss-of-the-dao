@@ -3,11 +3,12 @@ import { Button } from '@daoyuan/ui/button';
 import Link from 'next/link';
 import type { Route } from 'next';
 
-import type {
-  WorkshopPublisherDetailReadModelV1,
-  WorkshopPublisherPunishmentHistoryReadModelV1,
-  WorkshopPublisherReleaseHistoryReadModelV1,
-  WorkshopPublisherRoleHistoryReadModelV1,
+import {
+  WORKSHOP_OPERATOR_ROLE_GRANT_REASON,
+  type WorkshopPublisherDetailReadModelV1,
+  type WorkshopPublisherPunishmentHistoryReadModelV1,
+  type WorkshopPublisherReleaseHistoryReadModelV1,
+  type WorkshopPublisherRoleHistoryReadModelV1,
 } from '@/modules/identity/domain';
 
 import { PackageModerationAction } from './actions/package-moderation-action';
@@ -281,7 +282,13 @@ export function PublisherDetail({
                   </div>
                   <p className="c-admin-audit__reason">{item.reason ?? '历史记录未保存原因'}</p>
                   <p className="c-admin-audit__actor c-mono">
-                    操作者：{item.actorPublisherId ?? '系统或已移除身份'}
+                    操作者：{item.actorPublisherId ?? (
+                      item.action === 'bootstrap'
+                        ? '系统引导'
+                        : item.reason === WORKSHOP_OPERATOR_ROLE_GRANT_REASON
+                          ? 'CLI 运维'
+                          : '系统或已移除身份'
+                    )}
                   </p>
                 </li>
               ))}

@@ -13,6 +13,8 @@ import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
 
 import type {
+  WorkshopAdminBootstrapPersistence,
+  WorkshopBootstrapAdminInspection,
   WorkshopBootstrapAdminResult,
   WorkshopRbacFailureCode,
   WorkshopRbacPersistence,
@@ -110,10 +112,18 @@ export function createWorkshopRbacService(
 
 /** Deployment tooling exposes only the one-time bootstrap capability. */
 export function createWorkshopAdminBootstrapService(
-  persistence: Pick<WorkshopRbacPersistence, 'bootstrapAdmin'>,
+  persistence: WorkshopAdminBootstrapPersistence,
   generateId: WorkshopRbacIdGenerator = uuidV7,
   now: WorkshopRbacClock = () => new Date(),
 ) {
+  const inspectBootstrapAdmin = async (
+    input: unknown,
+  ): Promise<WorkshopBootstrapAdminInspection> => {
+    const parsed = bootstrapAdminInputSchema.parse(input);
+    return unwrapRbacResult(await persistence.inspectBootstrapAdmin(
+      parsed.targetPublisherId,
+    ));
+  };
   const bootstrapAdmin = async (input: unknown): Promise<WorkshopBootstrapAdminResult> => {
     const parsed = bootstrapAdminInputSchema.parse(input);
     const ids = createIds(generateId);
@@ -123,5 +133,5 @@ export function createWorkshopAdminBootstrapService(
       occurredAt: now(),
     }));
   };
-  return Object.freeze({ bootstrapAdmin });
+  return Object.freeze({ bootstrapAdmin, inspectBootstrapAdmin });
 }

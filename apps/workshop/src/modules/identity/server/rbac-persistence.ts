@@ -63,6 +63,10 @@ export type WorkshopBootstrapAdminResult = Readonly<{
   roleGrantId: string;
 }>;
 
+export type WorkshopBootstrapAdminInspection = Readonly<{
+  targetProfileId: string;
+}>;
+
 export type WorkshopRbacResult<Value> =
   | Readonly<{ ok: true; value: Value }>
   | WorkshopRbacFailure;
@@ -77,6 +81,15 @@ export interface WorkshopRbacPersistence {
   setProfileStatus(
     record: WorkshopStatusMutationRecord,
   ): Promise<WorkshopRbacResult<WorkshopStatusMutationResult>>;
+  bootstrapAdmin(
+    record: WorkshopBootstrapAdminRecord,
+  ): Promise<WorkshopRbacResult<WorkshopBootstrapAdminResult>>;
+}
+
+export interface WorkshopAdminBootstrapPersistence {
+  inspectBootstrapAdmin(
+    targetPublisherId: string,
+  ): Promise<WorkshopRbacResult<WorkshopBootstrapAdminInspection>>;
   bootstrapAdmin(
     record: WorkshopBootstrapAdminRecord,
   ): Promise<WorkshopRbacResult<WorkshopBootstrapAdminResult>>;

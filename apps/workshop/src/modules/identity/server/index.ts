@@ -61,6 +61,8 @@ export {
   createDrizzleWorkshopAdminBootstrapPersistence,
 } from './drizzle-rbac-persistence';
 export {
+  type WorkshopAdminBootstrapPersistence,
+  type WorkshopBootstrapAdminInspection,
   type WorkshopBootstrapAdminRecord,
   type WorkshopBootstrapAdminResult,
 } from './rbac-persistence';
@@ -71,7 +73,14 @@ export {
 } from './rbac-service';
 export {
   createDrizzleWorkshopPublisherAdministrationPersistence,
+  createDrizzleWorkshopOperatorRoleGrantPersistence,
 } from './drizzle-publisher-administration';
+export {
+  createWorkshopOperatorRoleGrantService,
+  WORKSHOP_OPERATOR_ROLE_GRANT_REASON,
+  WorkshopOperatorRoleGrantError,
+  type WorkshopOperatorRoleGrantOutcome,
+} from './operator-role-grant';
 export {
   type WorkshopPublisherAdministrationAuditReplay,
   type WorkshopPublisherAdministrationPersistence,

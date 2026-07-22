@@ -26,6 +26,8 @@
     "db:migrate:preview": "drizzle-kit migrate --config=drizzle.preview.config.ts",
     "db:migrate:production": "drizzle-kit migrate --config=drizzle.production.config.ts",
     "db:bootstrap-admin": "NODE_OPTIONS=--conditions=react-server tsx tooling/identity/bootstrap-admin.ts",
+    "db:grant-moderator": "NODE_OPTIONS=--conditions=react-server tsx tooling/identity/grant-role.ts --role moderator",
+    "db:grant-admin": "NODE_OPTIONS=--conditions=react-server tsx tooling/identity/grant-role.ts --role admin",
     "publish:registry:preview": "tsx tooling/registry/publish-registry.ts preview",
     "publish:registry:prod": "tsx tooling/registry/publish-registry.ts prod"
   },

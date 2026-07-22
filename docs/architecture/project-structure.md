@@ -331,7 +331,7 @@ Workshop 身份密钥按分阶段部署轮换：先在全体实例仍使用旧 a
 
 session secret、lookup active/retained keys、publisher HMAC key 与 `.dymod` Ed25519 active/retained signing seeds 是四类独立 32-byte 密钥材料，所有实际值必须跨类别全量不复用。M11 的 Workshop server composition helper 对显式解码后的四类字节执行 constant-time fail-closed 检查；M12 发布 runtime 在创建 signer/Workflow adapter 时必须调用该组合入口，不能只依赖各自 config 内部的同类去重。Ed25519 private keyring 固定为一个 active seed 与最多 7 个 retry-only retained seeds；超过上限前必须先让最旧 key ID 的全部 frozen publication 成功或明确终止，才能移除其私钥，公钥仍永久保留。Ed25519 公钥不是 secret，但 public registry 的 key ID、trust domain 与由 private seed 派生的公钥仍必须完全匹配。
 
-首个 Workshop admin 只能对已经存在的 `publisherId` 显式运行 `pnpm --filter @daoyuan/workshop db:bootstrap-admin` 创建。`DAOYUAN_WORKSHOP_BOOTSTRAP_ADMIN_PUBLISHER_ID` 只属于该 CLI，不进入 build、dev 或请求时 allowlist；后续角色变更统一经过数据库当前权限检查与安全审计。
+首个 Workshop admin 只能对已经存在的 `publisherId` 显式运行根级 `workshop:bootstrap-admin:*` 命令创建，不接受 Discord ID。`DAOYUAN_WORKSHOP_BOOTSTRAP_ADMIN_PUBLISHER_ID` 只保留给原有无参数 CLI，不进入 build、dev 或请求时 allowlist。首位 admin 引导完成后，角色可以由当前 admin 在请求事务中授权，也可以由拥有目标环境凭据的运维人员运行根级 `workshop:grant-moderator:*` / `workshop:grant-admin:*` 命令授予；运维命令不能撤销角色，默认只 dry run，只有显式 `--apply` 才写入。运维授予固定记录 `grantSource=operator`、空 actor/grantor 与固定原因，仍复用同一套安全 revision、角色历史和安全审计事务。
 
 ## 8. Catalog Data 与公开 registry
 
@@ -391,11 +391,19 @@ pnpm check           # typecheck + lint + test + 模块边界
 pnpm check:affected  # Husky：根级检查 + affected workspace + 全图模块边界
 pnpm publish:registry:preview # 显式维护稳定 Preview Registry
 pnpm publish:registry:prod    # 显式维护 Production，并 relay Preview
+pnpm workshop:bootstrap-admin:preview --target <publisherId> [--apply]
+pnpm workshop:bootstrap-admin:production --target <publisherId> [--apply]
+pnpm workshop:grant-moderator:preview --target <publisherId> [--apply]
+pnpm workshop:grant-moderator:production --target <publisherId> [--apply]
+pnpm workshop:grant-admin:preview --target <publisherId> [--apply]
+pnpm workshop:grant-admin:production --target <publisherId> [--apply]
 ```
 
 现有业务命令名称保持兼容。Workspace 的 `build` 脚本只做真实构建，不递归调用 Turbo；根命令与 Vercel Build Command 才调用 Turbo。
 
 本地 `development` 与稳定 Preview 使用同一套 Workshop Neon/Blob，因此 Registry 只提供 Preview 与 Production 两个显式命令。它们调用各自固定的 HTTPS maintenance endpoint，执行与自动维护相同的幂等决策，不是强制重建命令；Preview 从 `apps/workshop/.env.local` 读取 Preview maintenance secret 与 Vercel protection bypass，Production 读取 `CRON_SECRET`。Production 服务端还会 relay 稳定 Preview。两个命令都可能产生外部写入，禁止进入 build、deploy 或其它隐式生命周期。
+
+Workshop 角色运维命令通过已 link 的 Workshop Vercel Project 显式读取对应 Preview 或 Production 环境变量；根命令隐藏 workspace filter 和环境注入细节。无 `--apply` 时只读取并校验目标、首位 admin 引导状态与预期结果，不分配 mutation ID、不写角色或审计；有 `--apply` 时才在所选环境的一个数据库事务中写入。命令只接受稳定持久化的 `publisherId`，身份 HMAC secret 的后续轮换不会改写它。
 
 `e2e/`、`playwright.config.ts`、根 `eslint.config.mjs` 与 `tooling/dev` 组成根级 verification unit，不伪装成可部署 workspace；`check:root` 负责其 TypeScript 与 ESLint，根 `typecheck`、`lint`、`check` 和 `check:affected` 都必须包含它。
 
