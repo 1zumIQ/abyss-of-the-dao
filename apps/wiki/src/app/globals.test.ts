@@ -76,14 +76,15 @@ describe('styles', () => {
   it('keeps the settings modal on solid project surfaces without glass effects', () => {
     const overlayRule = readRule('.c-dialog__overlay');
     const contentRule = readRule('.c-dialog__content');
-    const buttonRule = readRule('.c-auth-button');
+    const buttonRule = readRule('.c-settings-account__action');
 
     expect(overlayRule).toContain('background: var(--modal-backdrop);');
     expect(overlayRule).not.toContain('backdrop-filter:');
     expect(contentRule).toContain('background: var(--panel);');
     expect(contentRule).not.toContain('gradient(');
     expect(buttonRule).not.toContain('filter: brightness');
-    expect(readRule('.c-auth-button--discord')).toContain('background: var(--gold);');
+    expect(readRule('.c-settings-account__action--primary'))
+      .toContain('background: var(--gold);');
   });
 
   it('keeps applause embed auth surroundings transparent', () => {

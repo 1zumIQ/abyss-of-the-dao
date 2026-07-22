@@ -6,6 +6,7 @@ export type WorkshopNavIconName =
   | 'chevron'
   | 'close'
   | 'preview'
+  | 'settings'
   | 'wiki';
 
 export interface WorkshopNavIconProps extends SVGProps<SVGSVGElement> {
@@ -40,6 +41,12 @@ export function WorkshopNavIcon({ name, ...props }: WorkshopNavIconProps) {
           <path d="M13.75 5.25H6a2 2 0 0 0-2 2V18a2 2 0 0 0 2 2h10.75a2 2 0 0 0 2-2v-7.75" />
           <path d="m10 14 1.1-3.55 6.75-6.75a1.55 1.55 0 0 1 2.2 2.2l-6.75 6.75Z" />
           <path d="m16.75 4.8 2.2 2.2" />
+        </>
+      ) : null}
+      {name === 'settings' ? (
+        <>
+          <circle cx="12" cy="12" r="2.5" />
+          <path d="M19.25 13.5v-3l-2.1-.55a5.7 5.7 0 0 0-.55-1.3l1.1-1.9-2.15-2.15-1.9 1.1a5.7 5.7 0 0 0-1.3-.55L11.8 3h-3l-.55 2.15a5.7 5.7 0 0 0-1.3.55l-1.9-1.1L2.9 6.75 4 8.65a5.7 5.7 0 0 0-.55 1.3l-2.1.55v3l2.1.55A5.7 5.7 0 0 0 4 15.35l-1.1 1.9 2.15 2.15 1.9-1.1a5.7 5.7 0 0 0 1.3.55L8.8 21h3l.55-2.15a5.7 5.7 0 0 0 1.3-.55l1.9 1.1 2.15-2.15-1.1-1.9a5.7 5.7 0 0 0 .55-1.3Z" transform="translate(1.2) scale(.9 1)" />
         </>
       ) : null}
       {name === 'wiki' ? (

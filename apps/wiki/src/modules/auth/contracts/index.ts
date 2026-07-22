@@ -3,61 +3,43 @@ import {
   createUnversionedLegacySchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
+import {
+  AUTH_BROWSER_SCHEMA_VERSION,
+  authSessionResponseCodec,
+} from '@daoyuan/auth/contracts';
 import { z } from 'zod';
 
-export const AUTH_BROWSER_SCHEMA_VERSION = 2 as const;
-
-export const AUTH_SESSION_CHANNEL_NAME = 'daoyuan:auth';
 export const AUTH_RESULT_CHANNEL_NAME = 'daoyuan:auth-result-channel';
 export const AUTH_SESSION_STORAGE_RESULT_KEY = 'daoyuan:auth-result';
 export const AUTH_PENDING_REDIRECT_STORAGE_KEY = 'daoyuan:auth-pending-redirect';
 export const AUTH_POPUP_MESSAGE_TYPE = 'daoyuan:discord-auth-result';
 
-export const LEGACY_AUTH_SESSION_CHANNEL_NAME = 'daoyuan:auth:v1';
 export const LEGACY_AUTH_RESULT_CHANNEL_NAME = 'daoyuan:auth-result-channel:v1';
 export const LEGACY_AUTH_SESSION_STORAGE_RESULT_KEY = 'daoyuan:auth-result:v1';
 export const LEGACY_AUTH_PENDING_REDIRECT_STORAGE_KEY = 'daoyuan:auth-pending-redirect:v1';
 export const LEGACY_AUTH_POPUP_MESSAGE_TYPE = 'daoyuan:discord-auth-result:v1';
 
+export {
+  AUTH_BROWSER_SCHEMA_VERSION,
+  AUTH_SESSION_CHANNEL_NAME,
+  LEGACY_AUTH_SESSION_CHANNEL_NAME,
+  authSessionBroadcastCodec,
+  authSessionKeySchema,
+  authSessionResponseCodec,
+  decodeAuthSessionBroadcast,
+  decodeAuthSessionResponse,
+  encodeAuthSessionBroadcast,
+  encodeAuthSessionResponse,
+  isAuthSessionKey,
+  isAuthSessionResponse,
+  type AuthProfile,
+  type AuthSessionBroadcast,
+  type AuthSessionResponse,
+} from '@daoyuan/auth/contracts';
+
 const authSurfaceSchema = z.enum(['settings', 'prompt', 'embed']);
 const authWindowModeSchema = z.enum(['popup', 'redirect']);
-const authSessionKeySchema = z.string().regex(/^[A-Za-z0-9_-]{16,64}$/u);
 const authRequestIdSchema = z.string().regex(/^[A-Za-z0-9_-]{16,64}$/u);
-const canonicalIsoTimestampSchema = z.string().refine((value) => {
-  const timestamp = Date.parse(value);
-  return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value;
-}, { message: 'Expected a canonical ISO timestamp' });
-
-const authProfileSchema = z.object({
-  username: z.string(),
-  displayName: z.string(),
-  avatarUrl: z.literal('/api/auth/discord/avatar').nullable(),
-});
-
-const authSessionResponseDataSchema = z.discriminatedUnion('authenticated', [
-  z.object({ authenticated: z.literal(false) }),
-  z.object({
-    authenticated: z.literal(true),
-    profile: authProfileSchema,
-    sessionKey: authSessionKeySchema,
-    expiresAt: canonicalIsoTimestampSchema,
-  }),
-]);
-const authSessionResponseEnvelopeSchema = createEnvelopeSchema(
-  AUTH_BROWSER_SCHEMA_VERSION,
-  authSessionResponseDataSchema,
-);
-const authSessionResponsePersistedSchema = z.union([
-  authSessionResponseEnvelopeSchema,
-  createUnversionedLegacySchema(authSessionResponseDataSchema),
-]);
-
-export const authSessionResponseCodec = createVersionedEnvelopeCodec({
-  schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
-  dataSchema: authSessionResponseDataSchema,
-  persistedSchema: authSessionResponsePersistedSchema,
-  migrate: (persisted) => ('schemaVersion' in persisted ? persisted.data : persisted),
-});
 
 const authErrorCodeSchema = z.enum([
   'AUTH_UNAVAILABLE',
@@ -194,29 +176,6 @@ export const pendingAuthRedirectCodec = createVersionedEnvelopeCodec({
   migrate: (persisted) => ('schemaVersion' in persisted ? persisted.data : persisted),
 });
 
-const authSessionBroadcastDataSchema = z.object({
-  type: z.literal('session-changed'),
-});
-const authSessionBroadcastEnvelopeSchema = createEnvelopeSchema(
-  AUTH_BROWSER_SCHEMA_VERSION,
-  authSessionBroadcastDataSchema,
-);
-const legacyAuthSessionBroadcastSchema = z.object({
-  schemaVersion: z.literal(1),
-  type: z.literal('session-changed'),
-});
-const authSessionBroadcastPersistedSchema = z.union([
-  authSessionBroadcastEnvelopeSchema,
-  legacyAuthSessionBroadcastSchema,
-]);
-
-export const authSessionBroadcastCodec = createVersionedEnvelopeCodec({
-  schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
-  dataSchema: authSessionBroadcastDataSchema,
-  persistedSchema: authSessionBroadcastPersistedSchema,
-  migrate: () => ({ type: 'session-changed' as const }),
-});
-
 const embedBootstrapRequestDataSchema = z.object({ grant: z.string() });
 const embedBootstrapRequestEnvelopeSchema = createEnvelopeSchema(
   AUTH_BROWSER_SCHEMA_VERSION,
@@ -234,8 +193,6 @@ export const embedBootstrapRequestCodec = createVersionedEnvelopeCodec({
   migrate: (persisted) => ('schemaVersion' in persisted ? persisted.data : persisted),
 });
 
-export type AuthProfile = z.infer<typeof authProfileSchema>;
-export type AuthSessionResponse = z.infer<typeof authSessionResponseDataSchema>;
 export type AuthErrorCode = z.infer<typeof authErrorCodeSchema>;
 export type AuthErrorResponse = z.infer<typeof authErrorResponseDataSchema>;
 export type AuthSurface = z.infer<typeof authSurfaceSchema>;
@@ -246,7 +203,6 @@ export type AuthResultMessage = z.infer<typeof currentAuthResultMessageSchema>;
 export type ResolvedAuthResultMessage = AuthResultMessage & { surface: AuthSurface };
 export type AuthResultChannelMessage = z.infer<typeof authResultChannelDataSchema>;
 export type PendingAuthRedirect = z.infer<typeof pendingAuthRedirectDataSchema>;
-export type AuthSessionBroadcast = z.infer<typeof authSessionBroadcastDataSchema>;
 export type EmbedBootstrapRequestData = z.infer<typeof embedBootstrapRequestDataSchema>;
 
 export type AuthPromptState = {
@@ -264,16 +220,8 @@ export function isAuthWindowMode(value: unknown): value is AuthWindowMode {
   return authWindowModeSchema.safeParse(value).success;
 }
 
-export function isAuthSessionKey(value: unknown): value is string {
-  return authSessionKeySchema.safeParse(value).success;
-}
-
 export function isAuthRequestId(value: unknown): value is string {
   return authRequestIdSchema.safeParse(value).success;
-}
-
-export function encodeAuthSessionResponse(value: AuthSessionResponse) {
-  return authSessionResponseCodec.encode(value);
 }
 
 export function encodeAuthErrorResponse(error: AuthErrorCode) {
@@ -283,15 +231,6 @@ export function encodeAuthErrorResponse(error: AuthErrorCode) {
 export function decodeAuthErrorResponse(value: unknown): AuthErrorResponse | null {
   const decoded = authErrorResponseCodec.safeDecode(value);
   return decoded.success ? decoded.data.data : null;
-}
-
-export function decodeAuthSessionResponse(value: unknown): AuthSessionResponse | null {
-  const decoded = authSessionResponseCodec.safeDecode(value);
-  return decoded.success ? decoded.data.data : null;
-}
-
-export function isAuthSessionResponse(value: unknown): value is AuthSessionResponse {
-  return authSessionResponseDataSchema.safeParse(value).success;
 }
 
 export function encodeAuthResultMessage(value: AuthResultMessage) {
@@ -334,15 +273,6 @@ export function decodePendingAuthRedirect(value: unknown): PendingAuthRedirect |
 
 export function isPendingAuthRedirect(value: unknown): value is PendingAuthRedirect {
   return pendingAuthRedirectDataSchema.safeParse(value).success;
-}
-
-export function encodeAuthSessionBroadcast() {
-  return authSessionBroadcastCodec.encode({ type: 'session-changed' });
-}
-
-export function decodeAuthSessionBroadcast(value: unknown): AuthSessionBroadcast | null {
-  const decoded = authSessionBroadcastCodec.safeDecode(value);
-  return decoded.success ? decoded.data.data : null;
 }
 
 export function encodeEmbedBootstrapRequest(value: EmbedBootstrapRequestData) {

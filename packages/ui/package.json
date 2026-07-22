@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./account-settings-dialog": "./src/components/account-settings-dialog.tsx",
     "./badge": "./src/components/badge.tsx",
     "./breadcrumb": "./src/components/breadcrumb.tsx",
     "./button": "./src/components/button.tsx",
@@ -23,6 +24,7 @@
     "./toggle-group": "./src/components/toggle-group.tsx",
     "./cn": "./src/lib/cn.ts",
     "./tokens.css": "./src/styles/tokens.css",
+    "./account-settings-dialog.css": "./src/styles/account-settings-dialog.css",
     "./dialog.css": "./src/styles/dialog.css"
   },
   "scripts": {

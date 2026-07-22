@@ -21,6 +21,12 @@ export type DiscordAuthStartPathInput = Readonly<{
   requestId?: string;
 }>;
 
+type BrowserAuthLocation = Readonly<{
+  pathname: string;
+  search: string;
+  hash: string;
+}>;
+
 function canonicalOrigin(value: string): string | null {
   try {
     const url = new URL(value);
@@ -81,6 +87,23 @@ export function normalizeAuthReturnTo(
   } catch {
     return null;
   }
+}
+
+/** Preserves the complete browser location while applying the Auth return-path boundary. */
+export function normalizeAuthReturnToLocation(
+  location: BrowserAuthLocation,
+  authOrigin = AUTH_RETURN_TO_VALIDATION_ORIGIN,
+): AuthReturnToPath | null {
+  if (
+    (location.search !== '' && !location.search.startsWith('?'))
+    || (location.hash !== '' && !location.hash.startsWith('#'))
+  ) {
+    return null;
+  }
+  return normalizeAuthReturnTo(
+    `${location.pathname}${location.search}${location.hash}`,
+    authOrigin,
+  );
 }
 
 export const authReturnToPathSchema = z.unknown().transform((value, context) => {
