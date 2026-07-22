@@ -229,7 +229,6 @@ function publicUrlMatchesPathname(
       && parsed.pathname === `/${pathname}`
       && parsed.search === ''
       && parsed.hash === ''
-      && parsed.toString() === url
       && getDownloadUrl(url) === downloadUrl;
   } catch {
     return false;
