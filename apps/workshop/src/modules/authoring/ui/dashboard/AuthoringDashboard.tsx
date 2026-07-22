@@ -20,11 +20,11 @@ import {
   DASHBOARD_STAT_ITEMS,
   type DashboardStatFilter,
 } from './DashboardOverview';
+import { DashboardPackageRow } from './DashboardPackageRow';
 import {
-  DashboardPackageRow,
   DASHBOARD_STAGE_COPY,
   DASHBOARD_STAGE_OPTIONS,
-} from './DashboardPackageRow';
+} from './DashboardStatusProgress';
 import { createDlcPath, createModPath } from '../routes';
 
 // 审核/发布流水线仍处于瞬态、值得轮询刷新的阶段;等待人工审核不算瞬态。
