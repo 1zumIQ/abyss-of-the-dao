@@ -28,31 +28,94 @@
 .c-ed-topbar {
   position: sticky;
   z-index: 10;
-  top: var(--workshop-header-block-size);
-  display: flex;
+  top: calc(var(--workshop-header-block-size) + var(--space-2));
+  display: grid;
+  grid-template-columns: auto minmax(10rem, 18rem) minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: var(--space-3);
-  padding-block: var(--space-2);
-  border-bottom: 0.0625rem solid var(--line);
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  gap: var(--space-2);
+  padding: var(--space-2);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--panel-raised) 78%, transparent),
+    color-mix(in srgb, var(--panel) 92%, transparent)
+  );
+  box-shadow:
+    inset 0 -0.0625rem 0 color-mix(in srgb, var(--gold) 20%, transparent),
+    0 0.75rem 2rem rgba(0, 0, 0, 0.18);
   -webkit-backdrop-filter: blur(0.875rem);
   backdrop-filter: blur(0.875rem);
 }
 
+.c-ed-topbar::before {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: var(--space-3);
+  width: clamp(3rem, 18%, 7rem);
+  height: 0.0625rem;
+  background: linear-gradient(90deg, var(--gold-bright), transparent);
+  content: "";
+  pointer-events: none;
+}
+
 .c-ed-topbar__back {
-  flex: 0 0 auto;
-  color: var(--text-muted);
+  display: inline-flex;
+  min-height: 2rem;
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-md);
+  color: var(--gold-bright);
+  background: var(--gold-softer);
   font-size: var(--text-sm);
+  font-weight: 600;
   white-space: nowrap;
+  transition: color 140ms ease, background 140ms ease;
 }
 
 .c-ed-topbar__back:hover {
-  color: var(--text);
+  color: #f4dfa0;
+  background: var(--gold-soft);
 }
 
 .c-ed-topbar__select {
+  width: 100%;
   min-width: 0;
-  flex: 1 1 auto;
+}
+
+.c-ed-topbar__select > [data-slot="native-select"] {
+  border-color: var(--line-gold);
+  color: var(--gold-bright);
+  background: color-mix(in srgb, var(--gold-softer) 72%, var(--panel-raised));
+  box-shadow: inset 0 0.0625rem 0 color-mix(in srgb, var(--gold-bright) 11%, transparent);
+  font-weight: 600;
+}
+
+.c-ed-topbar__issues {
+  grid-column: 4;
+  border-color: transparent;
+  color: var(--gold-bright);
+  background: var(--gold-softer);
+}
+
+.c-ed-topbar__issues:hover:not(:disabled) {
+  border-color: transparent;
+  color: #f4dfa0;
+  background: var(--gold-soft);
+}
+
+.c-ed-topbar__issues-icon {
+  color: currentColor;
+}
+
+.c-ed-topbar__issues[data-has-issues="true"] .c-ed-topbar__issues-icon {
+  color: var(--error);
+}
+
+.c-ed-topbar__issues-value {
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---- 侧栏 ---- */
@@ -71,12 +134,19 @@
 
 .c-ed-back {
   display: none;
+  width: fit-content;
+  align-items: center;
+  gap: var(--space-2);
   color: var(--text-muted);
   font-size: var(--text-sm);
 }
 
 .c-ed-back:hover {
   color: var(--text);
+}
+
+.c-ed-back__icon {
+  flex: 0 0 auto;
 }
 
 .c-ed-heading {
@@ -225,11 +295,19 @@
 /* ---- 保存状态 ---- */
 .c-ed-save {
   display: inline-flex;
+  min-width: 0;
   align-items: center;
   gap: var(--space-2);
   color: var(--text-muted);
   font-size: var(--text-xs);
   line-height: 1.4;
+}
+
+.c-ed-save--compact {
+  grid-column: 5;
+  flex: 0 0 auto;
+  padding-inline: var(--space-1);
+  white-space: nowrap;
 }
 
 .c-ed-save__dot {
@@ -361,6 +439,56 @@
 
 /* ---- 移动端(<40rem):触控目标不低于 2.75rem ---- */
 @media (max-width: 40rem) {
+  .c-ed-shell {
+    gap: var(--space-5);
+    padding-block-start: var(--space-4);
+  }
+
+  .c-ed-topbar {
+    grid-template-columns: 2.75rem minmax(0, 1fr) auto auto;
+  }
+
+  .c-ed-topbar__back {
+    width: 2.75rem;
+    min-height: 2.75rem;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .c-ed-topbar__back .c-ed-back__label,
+  .c-ed-topbar__issues-label {
+    display: none;
+  }
+
+  .c-ed-topbar__select > [data-slot="native-select"] {
+    height: 2.75rem;
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+
+  .c-ed-topbar > .c-ed-topbar__issues {
+    grid-column: auto;
+    min-width: 2.75rem;
+    height: 2.75rem;
+    padding-inline: var(--space-2);
+  }
+
+  .c-ed-topbar > .c-ed-save--compact {
+    grid-column: auto;
+    min-height: 2.75rem;
+  }
+
+  .c-ed-heading__id {
+    align-items: flex-start;
+  }
+
+  .c-ed-heading__id > code.c-truncate {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
   .c-ed-copy {
     width: 2.75rem;
   }
@@ -391,7 +519,7 @@
   }
 
   .c-ed-back {
-    display: block;
+    display: inline-flex;
   }
 
   .c-ed-nav {

@@ -27,6 +27,27 @@ import { locatorLinkLabel } from './issue-presentation';
 
 const SEVERITY_COPY = { error: '错误', warning: '警告', info: '提示' } as const;
 
+function IssuesIcon() {
+  return (
+    <svg
+      className="c-ed-topbar__issues-icon"
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+    >
+      <circle cx="8" cy="8" r="5.75" stroke="currentColor" strokeWidth="1.5" />
+      <path
+        d="M8 4.75v3.5m0 2.5h.01"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 function validationStatus(
   validation: AuthoringValidationView | null,
   currentRevision: number,
@@ -86,6 +107,7 @@ export function AuthoringIssuesDrawer({ draftId, compact = false }: AuthoringIss
     loadMoreFindings,
   } = useAuthoringValidation();
   const stale = isAuthoringValidationStale(validation, coordinator.revision);
+  const triggerLabel = issues.length > 0 ? `${issues.length} 个问题` : '暂无问题';
   const groups = useMemo(
     () => EDITOR_SECTIONS
       .map((section) => ({
@@ -103,10 +125,23 @@ export function AuthoringIssuesDrawer({ draftId, compact = false }: AuthoringIss
           type="button"
           variant="outline"
           size={compact ? 'sm' : 'default'}
-          className={compact ? undefined : 'c-ed-issues-trigger'}
+          className={compact ? 'c-ed-topbar__issues' : 'c-ed-issues-trigger'}
+          aria-label={compact ? triggerLabel : undefined}
+          title={compact ? triggerLabel : undefined}
+          data-has-issues={issues.length > 0 ? 'true' : 'false'}
           disabled={issues.length === 0}
         >
-          {issues.length > 0 ? `${issues.length} 个问题` : '暂无问题'}
+          {compact ? (
+            <>
+              <IssuesIcon />
+              <span className="c-ed-topbar__issues-value" aria-hidden="true">
+                {issues.length > 0 ? issues.length : null}
+                <span className="c-ed-topbar__issues-label">
+                  {issues.length > 0 ? ' 个问题' : '暂无问题'}
+                </span>
+              </span>
+            </>
+          ) : triggerLabel}
         </Button>
       </WorkshopDrawerTrigger>
       <WorkshopDrawerContent

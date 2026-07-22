@@ -28,6 +28,33 @@ describe('authoring editor layout contracts', () => {
     );
   });
 
+  it('keeps the narrow editor toolbar readable without clipping status or package identity', () => {
+    const editor = source('./editor.css');
+
+    expect(editor).toContain(
+      'grid-template-columns: auto minmax(10rem, 18rem) minmax(0, 1fr) auto auto;',
+    );
+    expect(editor).toContain('grid-template-columns: 2.75rem minmax(0, 1fr) auto auto;');
+    expect(editor).toMatch(/\.c-ed-save--compact\s*\{[^}]*white-space: nowrap;/u);
+    expect(editor).toMatch(
+      /\.c-ed-heading__id > code\.c-truncate\s*\{[^}]*white-space: normal;[^}]*overflow-wrap: anywhere;/u,
+    );
+    expect(editor).toMatch(
+      /\.c-ed-topbar__select > \[data-slot="native-select"\]\s*\{[^}]*height: 2\.75rem;/u,
+    );
+  });
+
+  it('uses the Workshop gold hierarchy without framing the whole toolbar', () => {
+    const editor = source('./editor.css');
+
+    expect(editor).toMatch(/\.c-ed-topbar\s*\{[^}]*border: 0;[^}]*var\(--gold\)/u);
+    expect(editor).toMatch(/\.c-ed-topbar::before\s*\{[^}]*var\(--gold-bright\)/u);
+    expect(editor).toMatch(
+      /\.c-ed-topbar__select > \[data-slot="native-select"\]\s*\{[^}]*border-color: var\(--line-gold\);[^}]*color: var\(--gold-bright\);/u,
+    );
+    expect(editor).toMatch(/\.c-ed-topbar__issues\s*\{[^}]*border-color: transparent;/u);
+  });
+
   it('renders Registry search results as an anchored, scrollable combobox popup', () => {
     const relations = source('./relations/RelationsEditor.tsx');
     const styles = source('./relations/relations.css');
