@@ -10,7 +10,14 @@ import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 import type { Route } from 'next';
 import Link from 'next/link';
 import semver from 'semver';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 import type {
   WorkshopAuthoringEditorRelationsV1,
@@ -50,6 +57,8 @@ type ResolvedAttempt = Extract<
   WorkshopDraftResolutionPreviewAttemptV1,
   { status: 'resolved' }
 >;
+
+const RELATION_SEARCH_RESULTS_ID = 'relation-search-results';
 
 export function isValidRelationRange(range: string): boolean {
   return range.length > 0 && semver.validRange(range) !== null;
@@ -295,6 +304,7 @@ export function RelationsEditor({
   const [kind, setKind] = useState<RelationKind>('dependencies');
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<readonly RegistryTargetV1[]>([]);
+  const [resultsOpen, setResultsOpen] = useState(false);
   const [selected, setSelected] = useState<RegistryTargetV1 | null>(null);
   const [mode, setMode] = useState<RangeMode>('compatible');
   const [selectedVersion, setSelectedVersion] = useState('');
@@ -304,6 +314,8 @@ export function RelationsEditor({
   const [touchedRangeKeys, setTouchedRangeKeys] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchResultsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -328,6 +340,8 @@ export function RelationsEditor({
         setSearchMessage(null);
       }).catch((error: unknown) => {
         if (!active) return;
+        setResults([]);
+        setResultsOpen(false);
         setSearchMessage(error instanceof Error ? error.message : '无法搜索正式发布目标');
       }).finally(() => {
         if (active) setSearching(false);
@@ -343,6 +357,54 @@ export function RelationsEditor({
     ? rangeFor(selected, mode, customRange, selectedVersion)
     : '';
   const validCandidate = selected !== null && isValidRelationRange(candidateRange);
+  const searchResultsVisible = resultsOpen && results.length > 0;
+
+  function selectSearchResult(target: RegistryTargetV1) {
+    setSelected(target);
+    setSelectedVersion(latestVersion(target));
+    setResultsOpen(false);
+  }
+
+  function focusSearchResult(index: number) {
+    const options = searchResultsRef.current?.querySelectorAll<HTMLButtonElement>('[role="option"]');
+    if (!options || options.length === 0) return;
+    options[Math.max(0, Math.min(index, options.length - 1))]?.focus();
+  }
+
+  function handleSearchKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'ArrowDown' && searchResultsVisible) {
+      event.preventDefault();
+      focusSearchResult(0);
+    } else if (event.key === 'Escape' && resultsOpen) {
+      event.preventDefault();
+      setResultsOpen(false);
+    }
+  }
+
+  function handleSearchResultKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    const options = searchResultsRef.current
+      ? [...searchResultsRef.current.querySelectorAll<HTMLButtonElement>('[role="option"]')]
+      : [];
+    const index = options.indexOf(event.currentTarget);
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      focusSearchResult(index + 1);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (index <= 0) searchInputRef.current?.focus();
+      else focusSearchResult(index - 1);
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      focusSearchResult(0);
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      focusSearchResult(options.length - 1);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      searchInputRef.current?.focus();
+      setResultsOpen(false);
+    }
+  }
 
   function addRelation() {
     if (!selected || !validCandidate) return;
@@ -354,6 +416,7 @@ export function RelationsEditor({
     setSelectedVersion('');
     setQuery('');
     setResults([]);
+    setResultsOpen(false);
     setCustomRange('');
   }
 
@@ -489,54 +552,80 @@ export function RelationsEditor({
                 <NativeSelectOption value="custom">自定义范围</NativeSelectOption>
               </NativeSelect>
             </div>
-            <Field>
+            <Field className="c-relations-picker__search">
               <FieldLabel htmlFor="relation-search">搜索正式内容</FieldLabel>
-              <Input
-                autoComplete="off"
-                disabled={!editable}
-                id="relation-search"
-                onChange={(event) => {
-                  const nextQuery = event.currentTarget.value;
-                  setQuery(nextQuery);
-                  setSelected(null);
-                  if (nextQuery.trim().length < 2) {
-                    setResults([]);
-                    setSearching(false);
-                    setSearchMessage(null);
-                  } else {
-                    setSearching(true);
+              <div
+                className="c-relations-picker__search-control"
+                onBlur={(event) => {
+                  const nextTarget = event.relatedTarget;
+                  if (!(nextTarget instanceof Node) || !event.currentTarget.contains(nextTarget)) {
+                    setResultsOpen(false);
                   }
                 }}
-                placeholder="名称或 package ID"
-                value={query}
-              />
+              >
+                <Input
+                  aria-autocomplete="list"
+                  aria-controls={RELATION_SEARCH_RESULTS_ID}
+                  aria-expanded={searchResultsVisible}
+                  aria-haspopup="listbox"
+                  autoComplete="off"
+                  disabled={!editable}
+                  id="relation-search"
+                  onChange={(event) => {
+                    const nextQuery = event.currentTarget.value;
+                    setQuery(nextQuery);
+                    setSelected(null);
+                    setResults([]);
+                    setResultsOpen(nextQuery.trim().length >= 2);
+                    setSearchMessage(null);
+                    if (nextQuery.trim().length < 2) {
+                      setSearching(false);
+                    } else {
+                      setSearching(true);
+                    }
+                  }}
+                  onFocus={() => {
+                    if (results.length > 0) setResultsOpen(true);
+                  }}
+                  onKeyDown={handleSearchKeyDown}
+                  placeholder="名称或 package ID"
+                  ref={searchInputRef}
+                  role="combobox"
+                  value={query}
+                />
+                {searchResultsVisible ? (
+                  <div
+                    aria-label="Registry 搜索结果"
+                    className="c-relations-picker__results"
+                    id={RELATION_SEARCH_RESULTS_ID}
+                    ref={searchResultsRef}
+                    role="listbox"
+                  >
+                    {results.map((target) => (
+                      <button
+                        aria-selected={selected?.targetId === target.targetId}
+                        key={`${target.kind}:${target.targetId}`}
+                        onClick={() => selectSearchResult(target)}
+                        onKeyDown={handleSearchResultKeyDown}
+                        role="option"
+                        type="button"
+                      >
+                        <strong>{targetLabel(target)}</strong>
+                        <span>
+                          {target.kind === 'component'
+                            ? '内置组件'
+                            : `${target.type.toUpperCase()} · ${target.publisher?.currentDisplayName ?? '平台发布者'}`}
+                          {' · '}{latestVersion(target)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
               <FieldDescription>
                 {searching ? '正在搜索…' : '至少输入两个字符；草稿与待审内容不会出现在结果里。'}
               </FieldDescription>
             </Field>
-            {results.length > 0 ? (
-              <div aria-label="Registry 搜索结果" className="c-relations-picker__results">
-                {results.map((target) => (
-                  <button
-                    aria-pressed={selected?.targetId === target.targetId}
-                    key={`${target.kind}:${target.targetId}`}
-                    onClick={() => {
-                      setSelected(target);
-                      setSelectedVersion(latestVersion(target));
-                    }}
-                    type="button"
-                  >
-                    <strong>{targetLabel(target)}</strong>
-                    <span>
-                      {target.kind === 'component'
-                        ? '内置组件'
-                        : `${target.type.toUpperCase()} · ${target.publisher?.currentDisplayName ?? '平台发布者'}`}
-                      {' · '}{latestVersion(target)}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            ) : null}
             {selected ? (
               <div className="c-relations-picker__selection">
                 <div className="c-relations-picker__selection-head">

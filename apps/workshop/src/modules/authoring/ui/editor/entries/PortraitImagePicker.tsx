@@ -72,17 +72,17 @@ export function PortraitImagePicker({
           </>
         ) : (
           <span className="c-entries-picker__empty">
-            {value ? <>未知资源 <code className="c-mono">{value}</code></> : '不设置'}
+            {value ? <>找不到这张图片 <code className="c-mono">{value}</code></> : '选择图片'}
           </span>
         )}
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
-          <DialogTitle>选择图片资源</DialogTitle>
+          <DialogTitle>选择图片</DialogTitle>
           <DialogDescription className="c-ed-dialog__description">
-            只列出当前草稿的图片资源；URL 与内容哈希由平台管理。
+            选择一张已上传到这个草稿的图片。
           </DialogDescription>
-          <div className="c-entries-picker__grid" role="listbox" aria-label="草稿图片资源">
+          <div className="c-entries-picker__grid" role="listbox" aria-label="已上传的图片">
             <button
               type="button"
               role="option"
@@ -90,7 +90,7 @@ export function PortraitImagePicker({
               className="c-entries-picker__option c-entries-picker__option--clear"
               onClick={() => choose(null)}
             >
-              <span className="c-entries-picker__option-empty">不设置</span>
+              <span className="c-entries-picker__option-empty">不使用图片</span>
             </button>
             {assets.map((asset) => (
               <button
@@ -114,7 +114,7 @@ export function PortraitImagePicker({
             ))}
           </div>
           {assets.length === 0 ? (
-            <p className="c-entries-picker__none">草稿还没有图片资源，请先在「样式与资源」分区上传。</p>
+            <p className="c-entries-picker__none">还没有可用图片，请先到「图片与样式」上传。</p>
           ) : null}
         </DialogContent>
       </Dialog>

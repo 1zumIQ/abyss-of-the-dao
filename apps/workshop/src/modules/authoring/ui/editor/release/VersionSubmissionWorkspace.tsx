@@ -106,11 +106,11 @@ function canSubmitValidation(
 
 function releaseDescription(editor: WorkshopAuthoringEditorReadModelV1): string {
   if (editor.publication?.status === 'succeeded') return '正式版本已经发布。';
-  if (editor.publication?.status === 'failed') return '发布构建发生技术故障，原审核结论仍然有效。';
+  if (editor.publication?.status === 'failed') return '发布时遇到问题；审核结果仍然有效，稍后可以重试。';
   if (editor.publication?.status === 'pending' || editor.publication?.status === 'running') return '审核已通过，正式发布正在后台执行。';
   if (editor.rejection) return '审核员已驳回此版本；请根据反馈创建修订草稿。';
   if (editor.submission) return '已提交审核；审核期间当前草稿只读。';
-  return '完整校验通过后，提交会冻结当前内容与校验报告。';
+  return '完整检查通过后即可提交审核；提交后当前内容将暂时锁定。';
 }
 
 /* ---- 发布流水线(校验 → 审核 → 发布) ---- */
@@ -390,7 +390,7 @@ export function VersionSubmissionWorkspace({ diffContent, editor }: VersionSubmi
           <span className="c-stat__label">比较基线</span>
           <strong className="c-stat__value">{editor.baseRelease?.version ?? '首次发布'}</strong>
           <span className="c-stat__label">
-            {editor.baseRelease ? '差异与身份对齐自这一正式版本' : '没有上一正式版本'}
+            {editor.baseRelease ? '本次改动将与这个正式版本比较' : '这是第一个正式版本'}
           </span>
         </div>
         <div className="c-stat">
@@ -444,7 +444,7 @@ export function VersionSubmissionWorkspace({ diffContent, editor }: VersionSubmi
         </div>
         <div className="c-panel__body c-release-diff__body">
           <p className="c-release-diff__note">
-            与审核页展示同一份服务端差异；条目与图片按稳定身份对齐，长文本只统计行数与字节数，正文请到对应编辑分区核对。
+            这里汇总即将送审的改动。长文本只显示变化规模，需要核对正文时请回到对应编辑区。
           </p>
           <div className="c-release-diff__content">{diffContent}</div>
         </div>
@@ -454,7 +454,7 @@ export function VersionSubmissionWorkspace({ diffContent, editor }: VersionSubmi
         <div className="c-panel__head">
           <div className="c-release-validation__heading">
             <h3 className="c-panel__title" id="release-validation-title">完整校验</h3>
-            <p className="c-panel__meta">自动保存不会触发完整校验；提交前必须先通过。</p>
+            <p className="c-panel__meta">保存草稿时不会自动运行；提交审核前需要通过一次完整检查。</p>
           </div>
           <Badge variant={submitReady ? 'default' : 'outline'}>
             {validationStatus(validationState.validation, coordinator.revision)}

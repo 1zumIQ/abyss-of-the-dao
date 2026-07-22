@@ -106,7 +106,7 @@ describe('WorldbookFields advanced group summaries', () => {
     );
 
     // delay_until_recursion: 3 使「不延迟」与「递归次数 2」两项偏离默认。
-    expect(markup).toContain('已修改 2 项');
+    expect(markup).toContain('2 项已调整');
   });
 
   it('hides the modified count when every advanced field stays at its default', () => {
@@ -120,7 +120,23 @@ describe('WorldbookFields advanced group summaries', () => {
       />,
     );
 
-    expect(markup).not.toContain('已修改');
+    expect(markup).not.toContain('项已调整');
+  });
+
+  it('keeps the advanced area and each settings group collapsed until requested', () => {
+    render(<WorldbookHarness />);
+
+    const advancedSummary = screen.getByText('高级设置').closest('summary');
+    const activationSummary = screen.getByText('激活与递归').closest('summary');
+    expect(advancedSummary?.parentElement).not.toHaveAttribute('open');
+    expect(activationSummary?.parentElement).not.toHaveAttribute('open');
+
+    if (!advancedSummary || !activationSummary) throw new TypeError('Expected settings summaries');
+    fireEvent.click(advancedSummary);
+    fireEvent.click(activationSummary);
+
+    expect(advancedSummary.parentElement).toHaveAttribute('open');
+    expect(activationSummary.parentElement).toHaveAttribute('open');
   });
 });
 
@@ -193,7 +209,7 @@ describe('WorldbookFields Draft numeric input', () => {
     initial.extensions = { ...initial.extensions, scan_depth: 12 };
     render(<WorldbookHarness initial={initial} onValue={(value) => { current = value; }} />);
 
-    const input = screen.getByRole('textbox', { name: '扫描深度' });
+    const input = screen.getByRole('textbox', { name: '检查最近几条消息' });
     fireEvent.change(input, { target: { value: '1e' } });
     expect(current.extensions.scan_depth).toBe('1e');
 
