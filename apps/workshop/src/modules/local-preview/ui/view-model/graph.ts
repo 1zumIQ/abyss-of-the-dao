@@ -519,7 +519,9 @@ function edgeStatusLabels(
   if (change === 'added') labels.push(kind === 'dependency' ? '新增依赖' : '新增冲突声明');
   if (change === 'removed') labels.push(kind === 'dependency' ? '移除依赖' : '移除冲突声明');
   if (change === 'changed') labels.push('关系已调整');
-  if (activity === 'inactive') labels.push('未启用的关系');
+  if (activity === 'inactive') {
+    labels.push(kind === 'dependency' ? '依赖未生效' : '冲突声明未生效');
+  }
   if (verification === 'core-unverified') labels.push('角色卡关系待确认');
   if (dependencyCycle) labels.push('依赖形成循环');
   if (attention === 'conflict') labels.push('存在冲突');
@@ -744,7 +746,7 @@ function nodeStatusLabels(
   if (change === 'added') labels.push(kind === 'package' ? '准备安装' : '准备加入');
   if (change === 'removed') labels.push('将移除');
   if (change === 'version-changed') labels.push('将更换版本');
-  if (change === 'settings-changed') labels.push(enabled === false ? '将停用' : '已调整');
+  if (change === 'settings-changed') labels.push(enabled === false ? '停用' : '已调整');
   if (change === 'preserved') {
     labels.push(kind === 'package'
       ? enabled === false ? '已停用' : '已安装'

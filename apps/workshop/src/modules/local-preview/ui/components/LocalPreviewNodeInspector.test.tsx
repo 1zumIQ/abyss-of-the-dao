@@ -13,6 +13,8 @@ import { LocalPreviewNodeInspector } from './LocalPreviewNodeInspector';
 const PACKAGE_ID = 'dlc:daoyuan.inspector_test';
 const VERSION = '1.2.3';
 const ENTRY_ID = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
+const NAMED_ENTRY_ID = 'daoyuan.character.检查器测试条目';
+const ENTRY_TITLE = '检查器测试条目';
 
 function node(): LocalPreviewInteractionNodeV1 {
   return {
@@ -261,12 +263,47 @@ describe('LocalPreviewNodeInspector', () => {
 
     expect(screen.getByText(`${ENTRY_ID}-1`)).toBeInTheDocument();
     expect(screen.queryByText(`${ENTRY_ID}-7`)).not.toBeInTheDocument();
-    expect(screen.getByText('第 1 / 2 页，共 7 项')).toBeInTheDocument();
+    expect(screen.getByLabelText('检查器测试包条目分页'))
+      .toHaveTextContent('1 / 2 页7 项上一页下一页');
 
     fireEvent.click(screen.getByRole('button', { name: '下一页' }));
 
     expect(screen.queryByText(`${ENTRY_ID}-1`)).not.toBeInTheDocument();
     expect(screen.getByText(`${ENTRY_ID}-7`)).toBeInTheDocument();
-    expect(screen.getByText('第 2 / 2 页，共 7 项')).toBeInTheDocument();
+    expect(screen.getByLabelText('检查器测试包条目分页'))
+      .toHaveTextContent('2 / 2 页7 项上一页下一页');
+  });
+
+  it('shows readable entry titles and collapses unchanged facts into one summary', () => {
+    const baseNode = node();
+    const unchangedNode: LocalPreviewInteractionNodeV1 = {
+      ...baseNode,
+      entries: baseNode.entries.map((entry) => ({
+        ...entry,
+        entryId: NAMED_ENTRY_ID,
+        enabled: { installed: true, next: true, default: true },
+        content: {
+          ...entry.content,
+          installedStatus: 'exact',
+          nextStatus: 'exact',
+          canRestoreOriginal: false,
+        },
+      })),
+    };
+    render(
+      <LocalPreviewNodeInspector
+        applyPackageContentAction={vi.fn(async () => true)}
+        applySwitchAction={vi.fn(async () => true)}
+        loadEntryContentDetail={vi.fn(async () => detail())}
+        node={unchangedNode}
+        setPackageIntent={vi.fn(async () => true)}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: ENTRY_TITLE })).toBeInTheDocument();
+    expect(screen.queryByText(NAMED_ENTRY_ID)).not.toBeInTheDocument();
+    expect(screen.getByText('与原版一致')).toBeInTheDocument();
+    expect(screen.queryByText('已安装')).not.toBeInTheDocument();
+    expect(screen.queryByText('原版默认')).not.toBeInTheDocument();
   });
 });
