@@ -2,15 +2,6 @@
 
 import { normalizeAuthReturnToLocation } from '@daoyuan/auth/contracts';
 import { Button } from '@daoyuan/ui/button';
-import {
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from '@daoyuan/ui/sheet';
 import type { Route } from 'next';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -18,6 +9,15 @@ import { useState } from 'react';
 
 import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
 import { WorkshopNavIcon, type WorkshopNavIconName } from './WorkshopNavIcon';
+import {
+  WorkshopDrawer,
+  WorkshopDrawerClose,
+  WorkshopDrawerContent,
+  WorkshopDrawerDescription,
+  WorkshopDrawerTitle,
+  WorkshopDrawerTrigger,
+  WorkshopOverlayHeader,
+} from './WorkshopOverlay';
 
 interface NavItem {
   href: Route;
@@ -111,8 +111,8 @@ export function WorkshopHeader() {
               <Link href={{ pathname: '/workshop/dashboard' }}>创作中心</Link>
             </Button>
           ) : null}
-          <Sheet>
-            <SheetTrigger asChild>
+          <WorkshopDrawer>
+            <WorkshopDrawerTrigger asChild>
               <Button variant="outline" size="icon-sm" aria-label="打开导航菜单">
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                   <path
@@ -123,35 +123,23 @@ export function WorkshopHeader() {
                   />
                 </svg>
               </Button>
-            </SheetTrigger>
-            <SheetContent
-              side="right"
+            </WorkshopDrawerTrigger>
+            <WorkshopDrawerContent
               className="c-workshop-sheet"
               aria-label="导航菜单"
-              showCloseButton={false}
+              closeLabel="关闭导航菜单"
+              size="compact"
             >
-              <SheetHeader className="c-workshop-sheet__head">
-                <div className="c-workshop-sheet__intro">
-                  <SheetTitle className="c-workshop-sheet__title">创意工坊</SheetTitle>
-                  <SheetDescription className="c-workshop-sheet__description">
-                    浏览、发布和管理《道渊》的官方 DLC 与社区 MOD。
-                  </SheetDescription>
-                </div>
-                <SheetClose asChild>
-                  <Button
-                    className="c-workshop-sheet__close"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="关闭导航菜单"
-                  >
-                    <WorkshopNavIcon name="close" aria-hidden="true" />
-                  </Button>
-                </SheetClose>
-              </SheetHeader>
+              <WorkshopOverlayHeader>
+                <WorkshopDrawerTitle>创意工坊</WorkshopDrawerTitle>
+                <WorkshopDrawerDescription>
+                  浏览、发布和管理《道渊》的官方 DLC 与社区 MOD。
+                </WorkshopDrawerDescription>
+              </WorkshopOverlayHeader>
               <nav className="c-workshop-sheet__nav" aria-label="Workshop 移动端导航">
                 <div className="c-workshop-sheet__primary">
                   {NAV_ITEMS.map((item) => (
-                    <SheetClose asChild key={item.href}>
+                    <WorkshopDrawerClose asChild key={item.href}>
                       <Link
                         className="c-workshop-sheet__link"
                         href={item.href}
@@ -169,11 +157,11 @@ export function WorkshopHeader() {
                           aria-hidden="true"
                         />
                       </Link>
-                    </SheetClose>
+                    </WorkshopDrawerClose>
                   ))}
                 </div>
                 <div className="c-workshop-sheet__exit">
-                  <SheetClose asChild>
+                  <WorkshopDrawerClose asChild>
                     <button
                       type="button"
                       className="c-workshop-sheet__link"
@@ -192,8 +180,8 @@ export function WorkshopHeader() {
                         aria-hidden="true"
                       />
                     </button>
-                  </SheetClose>
-                  <SheetClose asChild>
+                  </WorkshopDrawerClose>
+                  <WorkshopDrawerClose asChild>
                     <a className="c-workshop-sheet__link" href="/">
                       <WorkshopNavIcon
                         className="c-workshop-sheet__link-icon"
@@ -207,11 +195,11 @@ export function WorkshopHeader() {
                         aria-hidden="true"
                       />
                     </a>
-                  </SheetClose>
+                  </WorkshopDrawerClose>
                 </div>
               </nav>
-            </SheetContent>
-          </Sheet>
+            </WorkshopDrawerContent>
+          </WorkshopDrawer>
         </div>
       </div>
       {settingsReturnTo ? (

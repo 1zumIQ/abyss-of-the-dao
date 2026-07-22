@@ -25,6 +25,7 @@ import {
   validationViewFromEditor,
   type AuthoringValidationView,
 } from './authoring-validation-state';
+import { validationFindingMessage } from './issue-presentation';
 
 const SEVERITY_ORDER = { error: 0, warning: 1, info: 2 } as const;
 
@@ -136,7 +137,7 @@ export function AuthoringIssuesProvider({
       id: `validation:${validationRunId ?? 'unknown'}:${finding.ruleId}:${finding.code}:${index}`,
       source: 'validation' as const,
       severity: finding.severity,
-      message: finding.message,
+      message: validationFindingMessage(finding),
       code: `${finding.ruleId} · ${finding.code}`,
       locator: finding.locator,
       currentForFields: validationCurrent,

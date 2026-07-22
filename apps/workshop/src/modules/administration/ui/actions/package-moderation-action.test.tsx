@@ -34,7 +34,8 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('uuid', () => ({ v7: mocks.uuidV7 }));
 
-vi.mock('@/modules/shell/ui', () => ({
+vi.mock('@/modules/shell/ui', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/modules/shell/ui')>()),
   sendWorkshopMutation: mocks.sendMutation,
   WorkshopMutationError: mocks.MutationError,
 }));

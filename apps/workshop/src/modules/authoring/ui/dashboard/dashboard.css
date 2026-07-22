@@ -637,24 +637,10 @@
 }
 
 /* ---- 删除确认对话框 ---- */
-.c-dashboard-dialog__description {
-  margin: var(--space-3) 0 0;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  line-height: 1.7;
-}
-
 .c-dashboard-dialog__id {
+  margin: 0;
   overflow-wrap: anywhere;
   font-size: var(--text-sm);
-}
-
-.c-dashboard-dialog__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-3);
-  margin-top: var(--space-6);
 }
 
 /* ---- 骨架屏(loading.tsx) ---- */

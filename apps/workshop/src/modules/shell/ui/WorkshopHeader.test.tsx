@@ -119,7 +119,10 @@ describe('WorkshopHeader', () => {
 
     const mobileDialog = await screen.findByRole('dialog');
 
-    expect(mobileDialog).toHaveClass('c-workshop-sheet');
+    expect(mobileDialog).toHaveClass(
+      'c-workshop-sheet',
+      'c-workshop-overlay__surface--drawer',
+    );
     expect(mobileDialog)
       .toHaveAccessibleDescription('浏览、发布和管理《道渊》的官方 DLC 与社区 MOD。');
     expect(within(mobileDialog).getByText('浏览、发布和管理《道渊》的官方 DLC 与社区 MOD。'))
@@ -182,6 +185,9 @@ describe('WorkshopHeader', () => {
     fireEvent.click(within(navigation).getByRole('button', { name: '设置' }));
 
     expect(await screen.findByRole('heading', { name: '设置' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveClass(
+      'c-workshop-overlay__surface--modal',
+    );
     expect(await screen.findByText('登录 Discord 后即可创建 MOD、编辑草稿并跟踪审核与发布进度。'))
       .toBeInTheDocument();
     const loginHref = screen.getByRole('link', { name: '使用 Discord 登录' })

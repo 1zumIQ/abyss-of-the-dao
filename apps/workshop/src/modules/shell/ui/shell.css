@@ -95,76 +95,6 @@
   gap: var(--space-2);
 }
 
-[data-slot="sheet-overlay"]:has(+ .c-workshop-sheet) {
-  background: color-mix(in srgb, var(--bg) 68%, transparent);
-  -webkit-backdrop-filter: blur(0.5rem);
-  backdrop-filter: blur(0.5rem);
-}
-
-.c-workshop-sheet[data-side="right"] {
-  inset-block: var(--space-3);
-  inset-inline: auto var(--space-3);
-  width: min(21rem, 70vw);
-  height: auto;
-  max-width: none;
-  overflow: hidden;
-  gap: 0;
-  border: 0.0625rem solid color-mix(in srgb, var(--gold) 28%, var(--line));
-  border-radius: var(--radius-xl);
-  background: color-mix(in srgb, var(--popover) 96%, var(--panel-raised));
-  box-shadow: -0.75rem 0 2.5rem rgb(0 0 0 / 34%);
-}
-
-.c-workshop-sheet__head {
-  min-height: 4.75rem;
-  align-items: flex-start;
-  justify-content: space-between;
-  flex-direction: row;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border-bottom: 0.0625rem solid var(--line-strong);
-}
-
-.c-workshop-sheet__intro {
-  display: grid;
-  min-width: 0;
-  gap: var(--space-1);
-}
-
-.c-workshop-sheet__title {
-  color: var(--text);
-  font-size: 1.125rem;
-  font-weight: 650;
-  letter-spacing: 0.02em;
-}
-
-.c-workshop-sheet__description {
-  max-width: 16rem;
-  color: var(--text-faint);
-  font-size: var(--text-sm);
-  line-height: 1.55;
-}
-
-.c-workshop-sheet__close[data-slot="button"] {
-  width: 2.75rem;
-  min-height: 2.75rem;
-  flex: 0 0 auto;
-  border: 0.0625rem solid var(--line-strong);
-  color: var(--text-muted);
-  background: transparent;
-}
-
-.c-workshop-sheet__close[data-slot="button"]:hover {
-  border-color: var(--line-gold);
-  color: var(--text);
-  background: var(--accent);
-}
-
-.c-workshop-sheet__close svg {
-  width: 1.125rem;
-  height: 1.125rem;
-}
-
 .c-workshop-sheet__nav {
   display: flex;
   min-height: 0;
@@ -278,8 +208,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-slot="sheet-overlay"]:has(+ .c-workshop-sheet),
-  .c-workshop-sheet,
   .c-workshop-sheet__link {
     transition-duration: 0.01ms;
     animation-duration: 0.01ms;

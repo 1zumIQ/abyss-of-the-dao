@@ -3,6 +3,7 @@
 @import "@daoyuan/ui/tokens.css";
 @import "@daoyuan/ui/dialog.css";
 @import "@daoyuan/ui/account-settings-dialog.css";
+@import "../modules/shell/ui/workshop-overlay.css";
 @import "../modules/shell/ui/primitives.css";
 @import "../modules/shell/ui/shell.css";
 @import "../modules/authoring/ui/dashboard/dashboard.css";
