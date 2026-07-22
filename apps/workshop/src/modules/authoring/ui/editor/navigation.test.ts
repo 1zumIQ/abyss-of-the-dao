@@ -1,3 +1,5 @@
+/** @vitest-environment jsdom */
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -10,6 +12,7 @@ import {
   basicFieldIdForPointer,
   entryRegionIdForPointer,
   entryFieldIdForPointer,
+  focusEditorElement,
   relationRegionIdForPointer,
   textOffsetAtPosition,
 } from './navigation';
@@ -88,5 +91,24 @@ describe('authoring editor navigation', () => {
   it('converts one-based line and column into a clamped textarea offset', () => {
     expect(textOffsetAtPosition('alpha\nbeta\ngamma', { line: 2, column: 3 })).toBe(8);
     expect(textOffsetAtPosition('alpha\nbeta', { line: 9, column: 99 })).toBe(10);
+  });
+
+  it('opens every collapsed settings level before focusing a linked field', () => {
+    document.body.innerHTML = `
+      <details id="advanced">
+        <details id="group">
+          <input id="target-field" />
+        </details>
+      </details>
+    `;
+    const target = document.getElementById('target-field');
+    if (!(target instanceof HTMLElement)) throw new TypeError('Expected target field');
+    target.scrollIntoView = () => undefined;
+
+    focusEditorElement('target-field');
+
+    expect(document.getElementById('advanced')).toHaveAttribute('open');
+    expect(document.getElementById('group')).toHaveAttribute('open');
+    expect(target).toHaveFocus();
   });
 });

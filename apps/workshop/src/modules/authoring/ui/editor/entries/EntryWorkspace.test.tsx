@@ -94,6 +94,25 @@ function entryReadModel(
   return { draftId, revision, entryId, entry };
 }
 
+function characterEntryReadModel(
+  entryId: string,
+  label: string,
+  revision: number,
+): WorkshopAuthoringEntryReadModelV1 {
+  const created = createDraftEntry(
+    createBlankAuthoringDraft('Character workspace test'),
+    { type: 'character', label },
+    {
+      entryId: () => entryId,
+      regexId: () => '550e8400-e29b-41d4-a716-446655440000',
+      variantId: () => 'variant_019f7920-0000-7000-8000-000000000008',
+    },
+  );
+  const entry = created.draft.entries[entryId];
+  if (!entry) throw new TypeError('Expected a character entry fixture');
+  return { draftId, revision, entryId, entry };
+}
+
 function CoordinatorProbe() {
   const snapshot = useDraftCoordinatorSnapshot();
   const entries = snapshot.sections.entries;
@@ -147,6 +166,15 @@ afterEach(() => {
 });
 
 describe('EntryWorkspace ordering coordination', () => {
+  it('uses author-facing copy for character portraits and their alternatives', () => {
+    renderWorkspace({ initialEntry: characterEntryReadModel(entryB, 'B', 1) });
+
+    expect(screen.getByText('从「图片与样式」中已经上传的图片里选择。')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('例如：微笑、夜晚或战斗服')).toBeInTheDocument();
+    expect(screen.getByText('可用于不同服装、表情或场景。')).toBeInTheDocument();
+    expect(screen.queryByText(/逻辑资源|内容哈希/u)).not.toBeInTheDocument();
+  });
+
   it('flushes a newly reordered list before replaying an immediate section navigation', async () => {
     const onNavigate = vi.fn((event: React.MouseEvent<HTMLAnchorElement>) => {
       event.preventDefault();
@@ -235,7 +263,7 @@ describe('EntryWorkspace ordering coordination', () => {
     fireEvent.change(screen.getByRole('textbox', { name: '新条目名称' }), {
       target: { value: 'New' },
     });
-    fireEvent.click(screen.getByRole('button', { name: '新建' }));
+    fireEvent.click(screen.getByRole('button', { name: '创建' }));
 
     await waitFor(() => expect(api.createEntry).toHaveBeenCalledWith({
       draftId,
@@ -275,7 +303,7 @@ describe('EntryWorkspace ordering coordination', () => {
     fireEvent.change(screen.getByRole('textbox', { name: '新条目名称' }), {
       target: { value: 'New' },
     });
-    fireEvent.click(screen.getByRole('button', { name: '新建' }));
+    fireEvent.click(screen.getByRole('button', { name: '创建' }));
     await act(async () => {
       await Promise.resolve();
     });

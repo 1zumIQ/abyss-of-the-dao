@@ -29,13 +29,13 @@ function validationStatus(
   validation: AuthoringValidationView | null,
   currentRevision: number,
 ): string {
-  if (!validation) return '尚未运行完整校验';
-  if (validation.purpose === 'submission_evidence') return '不可变的提交校验证据';
-  if (validation.status === 'queued') return '完整校验已排队';
-  if (validation.status === 'running') return '正在运行完整校验';
-  if (validation.status === 'failed') return `校验未完成：${validation.failure.message}`;
-  if (isAuthoringValidationStale(validation, currentRevision)) return '完整校验报告已过期';
-  return validation.summary.gate === 'passed' ? '当前完整校验已通过' : '当前完整校验未通过';
+  if (!validation) return '还没有进行完整检查';
+  if (validation.purpose === 'submission_evidence') return '提交时的检查结果（只读）';
+  if (validation.status === 'queued') return '正在等待检查';
+  if (validation.status === 'running') return '正在检查';
+  if (validation.status === 'failed') return `检查未完成：${validation.failure.message}`;
+  if (isAuthoringValidationStale(validation, currentRevision)) return '内容已更改，需要重新检查';
+  return validation.summary.gate === 'passed' ? '当前内容已通过检查' : '当前内容还有问题';
 }
 
 function IssueRow({ draftId, issue }: { draftId: string; issue: AuthoringIssue }) {

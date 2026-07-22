@@ -11,6 +11,10 @@
 
 /* ---- 布局骨架 ---- */
 .c-ed-shell {
+  --ed-viewport-content-block-size: calc(
+    100dvh - var(--workshop-header-block-size) - var(--space-6) - var(--space-6)
+  );
+
   display: grid;
   gap: var(--space-6);
   padding-block: var(--space-6);
@@ -24,7 +28,7 @@
 .c-ed-topbar {
   position: sticky;
   z-index: 10;
-  top: 3.75rem;
+  top: var(--workshop-header-block-size);
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -409,15 +413,15 @@
 
   .c-ed-side {
     position: sticky;
-    top: calc(3.75rem + var(--space-4));
+    top: calc(var(--workshop-header-block-size) + var(--space-6));
     display: block;
-    max-height: calc(100dvh - 5rem);
+    max-height: var(--ed-viewport-content-block-size);
     overflow-y: auto;
     scrollbar-width: thin;
   }
 
   .c-ed-side__body {
-    min-height: calc(100dvh - 5rem - var(--space-4));
+    min-height: var(--ed-viewport-content-block-size);
     padding-block-start: 0;
   }
 

@@ -293,7 +293,7 @@ function EntryEditor({
           <h3 id="entry-editor-title">
             {entry.type === 'regex' ? entry.content.scriptName : entry.type === 'character' ? entry.content.displayName : entry.content.comment}
           </h3>
-          <p className="c-entries-editor__id">稳定条目身份 <code className="c-mono">{initial.entryId}</code></p>
+          <p className="c-entries-editor__id">条目 ID <code className="c-mono">{initial.entryId}</code></p>
         </div>
         <div className="c-entries-editor__actions">
           {entry.type === 'worldbook' ? (
@@ -335,7 +335,7 @@ function EntryEditor({
               </li>
             ))}
           </ul>
-          {localIssues.length > 0 ? <span>即时 Schema 反馈不会创建完整校验。</span> : null}
+          {localIssues.length > 0 ? <span>这里先提示填写问题，提交前还会进行完整检查。</span> : null}
         </div>
       ) : null}
 
@@ -360,7 +360,7 @@ function EntryEditor({
       ) : (
         <div className="c-entries-character">
           <Field>
-            <FieldLabel htmlFor={`${idPrefix}-display-name`}>角色显示名称</FieldLabel>
+            <FieldLabel htmlFor={`${idPrefix}-display-name`}>角色名称</FieldLabel>
             <Input id={`${idPrefix}-display-name`} value={entry.content.displayName} maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH} disabled={!editable} onChange={(event) => controller.update({ ...entry, content: { ...entry.content, displayName: event.currentTarget.value } })} />
           </Field>
           <section className="c-entries-portraits" aria-labelledby={`entry-${initial.entryId}-portraits`}>
@@ -377,58 +377,69 @@ function EntryEditor({
                 disabled={!editable}
                 onChange={(portrait) => controller.update({ ...entry, content: { ...entry.content, portrait } })}
               />
-              <FieldDescription>只选择当前草稿的逻辑资源；URL 与内容哈希由平台管理。</FieldDescription>
+              <FieldDescription>从「图片与样式」中已经上传的图片里选择。</FieldDescription>
             </Field>
             <div className="c-entries-variants">
               {entry.content.portraitVariants.map((variant, index) => (
                 <div key={variant.id} className="c-entries-variant">
-                  <PortraitImagePicker
-                    id={`${idPrefix}-portrait-variant-${index}-image`}
-                    ariaLabel={`肖像变体 ${index + 1} 图片`}
-                    draftId={initial.draftId}
-                    assets={assets}
-                    value={variant.image}
-                    disabled={!editable}
-                    onChange={(image) => controller.update({
-                      ...entry,
-                      content: {
-                        ...entry.content,
-                        portraitVariants: entry.content.portraitVariants.map((candidate) => candidate.id === variant.id ? { ...candidate, image } : candidate),
-                      },
-                    })}
-                  />
-                  <Input
-                    id={`${idPrefix}-portrait-variant-${index}-label`}
-                    aria-label={`肖像变体 ${index + 1} 名称`}
-                    value={variant.label}
-                    maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH}
-                    disabled={!editable}
-                    onChange={(event) => controller.update({
-                      ...entry,
-                      content: {
-                        ...entry.content,
-                        portraitVariants: entry.content.portraitVariants.map((candidate) => candidate.id === variant.id ? { ...candidate, label: event.currentTarget.value } : candidate),
-                      },
-                    })}
-                  />
-                  <Button type="button" size="sm" variant="ghost" disabled={!editable || pending !== null} onClick={() => void removeVariant(variant.id).catch(() => undefined)}>删除变体</Button>
+                  <Field className="c-entries-variant__image">
+                    <FieldLabel id={`${idPrefix}-portrait-variant-${index}-image-label`}>图片</FieldLabel>
+                    <PortraitImagePicker
+                      id={`${idPrefix}-portrait-variant-${index}-image`}
+                      labelledBy={`${idPrefix}-portrait-variant-${index}-image-label`}
+                      ariaLabel={`备用肖像 ${index + 1} 图片`}
+                      draftId={initial.draftId}
+                      assets={assets}
+                      value={variant.image}
+                      disabled={!editable}
+                      onChange={(image) => controller.update({
+                        ...entry,
+                        content: {
+                          ...entry.content,
+                          portraitVariants: entry.content.portraitVariants.map((candidate) => candidate.id === variant.id ? { ...candidate, image } : candidate),
+                        },
+                      })}
+                    />
+                  </Field>
+                  <Field className="c-entries-variant__name">
+                    <FieldLabel htmlFor={`${idPrefix}-portrait-variant-${index}-label`}>备用肖像名称</FieldLabel>
+                    <Input
+                      id={`${idPrefix}-portrait-variant-${index}-label`}
+                      value={variant.label}
+                      maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH}
+                      disabled={!editable}
+                      placeholder="例如：战斗服"
+                      onChange={(event) => controller.update({
+                        ...entry,
+                        content: {
+                          ...entry.content,
+                          portraitVariants: entry.content.portraitVariants.map((candidate) => candidate.id === variant.id ? { ...candidate, label: event.currentTarget.value } : candidate),
+                        },
+                      })}
+                    />
+                  </Field>
+                  <Button type="button" size="sm" variant="ghost" disabled={!editable || pending !== null} onClick={() => void removeVariant(variant.id).catch(() => undefined)}>删除</Button>
                   <details className="c-entries-variant__advanced">
-                    <summary>高级信息</summary>
+                    <summary>查看 ID</summary>
                     <p className="c-entries-variant__id">
-                      平台变体 ID：<code className="c-mono">{variant.id}</code>
-                      <CopyValueButton label="复制平台变体 ID" value={variant.id} />
+                      备用肖像 ID：<code className="c-mono">{variant.id}</code>
+                      <CopyValueButton label="复制备用肖像 ID" value={variant.id} />
                     </p>
                   </details>
                 </div>
               ))}
               <div className="c-entries-variant c-entries-variant--new">
-                <Input aria-label="新肖像变体名称" value={variantLabel} maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH} disabled={!editable} placeholder="新变体名称" onChange={(event) => setVariantLabel(event.currentTarget.value)} />
-                <Button type="button" size="sm" variant="outline" disabled={!editable || !variantLabel || pending !== null} onClick={() => void addVariant().catch(() => undefined)}>{pending === 'variant' ? '正在处理…' : '添加变体'}</Button>
+                <div className="c-entries-variant__new-copy">
+                  <strong>添加备用肖像</strong>
+                  <span>可用于不同服装、表情或场景。</span>
+                </div>
+                <Input aria-label="备用肖像名称" value={variantLabel} maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH} disabled={!editable} placeholder="例如：微笑、夜晚或战斗服" onChange={(event) => setVariantLabel(event.currentTarget.value)} />
+                <Button type="button" size="sm" variant="outline" disabled={!editable || !variantLabel || pending !== null} onClick={() => void addVariant().catch(() => undefined)}>{pending === 'variant' ? '正在添加…' : '添加'}</Button>
               </div>
             </div>
           </section>
           <section aria-labelledby={`entry-${initial.entryId}-worldbook`}>
-            <div className="c-entries-subheading"><h4 id={`entry-${initial.entryId}-worldbook`}>角色世界书字段</h4><p>复用与普通世界书完全相同的字段结构。</p></div>
+            <div className="c-entries-subheading"><h4 id={`entry-${initial.entryId}-worldbook`}>角色知识</h4><p>这些内容会像普通世界书一样参与关键词匹配并注入对话。</p></div>
             <WorldbookFields
               idPrefix={`${idPrefix}-worldbook`}
               content={entry.content.worldbook}
@@ -442,7 +453,7 @@ function EntryEditor({
       )}
 
       <details className="c-entries-json">
-        <summary>查看只读结构化预览</summary>
+        <summary>查看条目数据（只读）</summary>
         <pre className="c-mono">{JSON.stringify(entry, null, 2)}</pre>
       </details>
       {controller.snapshot.message ? <p role="alert" className="c-entries-alert">{controller.snapshot.message}</p> : null}
@@ -800,6 +811,11 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const selectedLabel = selected
     ? entries.find((entry) => entry.entryId === selected.entryId)?.label ?? null
     : null;
+  const newEntryPlaceholder = newType === 'character'
+    ? '例如：雪见'
+    : newType === 'regex'
+      ? '例如：清理多余空行'
+      : '例如：北境传说';
 
   return (
     <section className="c-entries" aria-labelledby="entries-title">
@@ -816,8 +832,8 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
             <NativeSelect aria-label="新条目类型" value={newType} disabled={!editable || creating} onChange={(event) => setNewType(event.currentTarget.value as EntryType)}>
               <NativeSelectOption value="worldbook">世界书</NativeSelectOption><NativeSelectOption value="character">角色</NativeSelectOption><NativeSelectOption value="regex">Regex</NativeSelectOption>
             </NativeSelect>
-            <Input aria-label="新条目名称" value={newLabel} maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH} disabled={!editable || creating} placeholder="新条目名称" onChange={(event) => setNewLabel(event.currentTarget.value)} />
-            <Button type="button" size="sm" disabled={!editable || !newLabel || creating} onClick={() => void addEntry()}>{creating ? '正在创建…' : '新建'}</Button>
+            <Input aria-label="新条目名称" value={newLabel} maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH} disabled={!editable || creating} placeholder={newEntryPlaceholder} onChange={(event) => setNewLabel(event.currentTarget.value)} />
+            <Button type="button" size="sm" disabled={!editable || !newLabel || creating} onClick={() => void addEntry()}>{creating ? '正在创建…' : '创建'}</Button>
           </div>
           <div className="c-entries-browser__filters">
             <Input value={query} placeholder="搜索条目" aria-label="搜索条目" onChange={(event) => setQuery(event.currentTarget.value)} />

@@ -131,10 +131,12 @@ export function WorkshopHeader() {
               showCloseButton={false}
             >
               <SheetHeader className="c-workshop-sheet__head">
-                <SheetTitle className="c-workshop-sheet__title">创意工坊</SheetTitle>
-                <SheetDescription className="sr-only">
-                  选择创意工坊区域、设置账户或返回 Wiki。
-                </SheetDescription>
+                <div className="c-workshop-sheet__intro">
+                  <SheetTitle className="c-workshop-sheet__title">创意工坊</SheetTitle>
+                  <SheetDescription className="c-workshop-sheet__description">
+                    浏览、发布和管理《道渊》的官方 DLC 与社区 MOD。
+                  </SheetDescription>
+                </div>
                 <SheetClose asChild>
                   <Button
                     className="c-workshop-sheet__close"

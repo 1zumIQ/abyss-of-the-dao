@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 
-import { WorkshopFooter } from './WorkshopFooter';
 import { WorkshopHeader } from './WorkshopHeader';
 
 export interface WorkshopShellProps {
@@ -12,7 +11,6 @@ export function WorkshopShell({ children }: WorkshopShellProps) {
     <div className="c-workshop-shell">
       <WorkshopHeader />
       <main className="c-workshop-main">{children}</main>
-      <WorkshopFooter />
     </div>
   );
 }

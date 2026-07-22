@@ -123,11 +123,24 @@
   gap: var(--space-2);
 }
 
+.c-relations-picker__search-control {
+  position: relative;
+}
+
 .c-relations-picker__results {
+  position: absolute;
+  z-index: 20;
+  inset-block-start: calc(100% + var(--space-1));
+  inset-inline: 0;
   display: grid;
-  overflow: hidden;
+  max-height: min(24rem, 50dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-md);
+  background: var(--popover);
+  box-shadow: var(--shadow-md);
+  scrollbar-width: thin;
 }
 
 .c-relations-picker__results > button {
@@ -152,7 +165,15 @@
   background: var(--panel-raised);
 }
 
-.c-relations-picker__results > button[aria-pressed="true"] {
+.c-relations-picker__results > button:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: 0.125rem solid var(--ring);
+  outline-offset: -0.125rem;
+  background: var(--panel-raised);
+}
+
+.c-relations-picker__results > button[aria-selected="true"] {
   background: var(--gold-softer);
   box-shadow: inset 0 0 0 0.0625rem var(--line-gold);
 }

@@ -1,8 +1,10 @@
 /* Shared, provider-neutral account settings presentation.
    Apps retain ownership of session loading and login/logout behavior. */
 .c-account-settings-dialog__content {
-  width: min(calc(100vw - 5vw), 48rem);
-  padding: 0;
+  --dialog-content-width: min(calc(100vw - 5vw), 48rem);
+  --dialog-content-padding: 0;
+  --dialog-content-compact-width: min(calc(100vw - 1rem), 30rem);
+  --dialog-content-compact-padding: 0;
 }
 
 .c-settings-dialog__navigation-item:focus-visible,
@@ -319,10 +321,6 @@
 }
 
 @media (max-width: 45rem) {
-  .c-account-settings-dialog__content {
-    padding: 0;
-  }
-
   .c-settings-dialog__layout {
     grid-template-columns: 1fr;
     min-height: 0;

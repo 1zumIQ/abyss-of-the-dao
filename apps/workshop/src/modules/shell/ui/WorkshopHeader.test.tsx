@@ -121,7 +121,9 @@ describe('WorkshopHeader', () => {
 
     expect(mobileDialog).toHaveClass('c-workshop-sheet');
     expect(mobileDialog)
-      .toHaveAccessibleDescription('选择创意工坊区域、设置账户或返回 Wiki。');
+      .toHaveAccessibleDescription('浏览、发布和管理《道渊》的官方 DLC 与社区 MOD。');
+    expect(within(mobileDialog).getByText('浏览、发布和管理《道渊》的官方 DLC 与社区 MOD。'))
+      .toBeVisible();
     const mobileNavigation = await screen.findByRole('navigation', {
       name: 'Workshop 移动端导航',
     });
@@ -134,6 +136,8 @@ describe('WorkshopHeader', () => {
     expect(mobilePreviewLink).toHaveClass('c-workshop-sheet__link');
     expect(mobilePreviewLink.querySelector('.c-workshop-sheet__link-icon'))
       .toBeInTheDocument();
+    expect(within(mobileNavigation).getByRole('link', { name: '返回 Wiki' }))
+      .toHaveAttribute('href', '/');
     expect(within(mobileNavigation).queryByText('我的配置')).not.toBeInTheDocument();
 
     fireEvent.click(within(mobileDialog).getByRole('button', {

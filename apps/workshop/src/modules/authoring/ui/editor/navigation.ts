@@ -173,8 +173,9 @@ export function focusEditorElement(elementId: string | null): void {
   if (!elementId) return;
   const target = document.getElementById(elementId);
   if (!(target instanceof HTMLElement)) return;
-  const details = target.closest('details');
-  if (details) details.open = true;
+  for (let ancestor = target.parentElement; ancestor; ancestor = ancestor.parentElement) {
+    if (ancestor instanceof HTMLDetailsElement) ancestor.open = true;
+  }
   target.focus({ preventScroll: true });
   target.scrollIntoView({ block: 'center', behavior: 'smooth' });
 }
