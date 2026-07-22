@@ -61,6 +61,10 @@ const defaultOperations = Object.freeze({
   handleUpload: vercelHandleUpload,
 } satisfies VercelBlobOperations);
 
+const identityEncodingHeaders = Object.freeze({
+  'accept-encoding': 'identity',
+});
+
 export const WORKSHOP_BLOB_OPERATION_TIMEOUT_MS = 30_000;
 
 const blobPathnameSchema = z.string().min(1).max(1_024).regex(/^[^\u0000\r\n]+$/u);
@@ -465,6 +469,10 @@ async function readBlob<Access extends WorkshopBlobAccess>(
       access,
       token,
       useCache,
+      // The Blob CDN may Brotli-compress JSON without a Content-Length. In that
+      // case the SDK reports size 0 while fetch exposes the decompressed stream,
+      // defeating the adapter's exact streamed-size integrity check.
+      headers: identityEncodingHeaders,
       abortSignal: bounded.signal,
     }), bounded.signal));
     if (result === null || result.statusCode !== 200) {
