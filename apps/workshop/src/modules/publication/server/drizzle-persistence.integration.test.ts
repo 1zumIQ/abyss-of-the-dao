@@ -80,6 +80,12 @@ function publicationFixtureUuid(value: number): string {
   return `019b1022-8a8e-7a86-96e8-${value.toString(16).padStart(12, '0')}`;
 }
 
+function nextMillisecond(value: Date | string): Date {
+  const timestamp = typeof value === 'string' ? Date.parse(value) : value.getTime();
+  if (!Number.isFinite(timestamp)) throw new TypeError('Expected a valid fixture timestamp');
+  return new Date(timestamp + 1);
+}
+
 function canonicalHash(value: unknown): string {
   return createHash('sha256')
     .update(requireCanonicalJson(value), 'utf8')
@@ -1414,16 +1420,29 @@ describe('Drizzle Workshop publication runtime', () => {
     await services.stepService.publishAssets(fence);
     await services.stepService.buildAndPublishArtifact(fence);
 
-    const targetDeletedAt = new Date('2026-07-22T00:30:00.000Z');
-    await testDatabase.database.query(`
-      update workshop_packages
-      set deleted_at = $2,
-        deleted_by_profile_id = $3,
+    const [{ deleted_at: targetDeletedAt }] = (await testDatabase.database.query<{
+      deleted_at: Date;
+    }>(`
+      with transition as (
+        select package_record_id,
+          greatest(
+            statement_timestamp(),
+            availability_updated_at + interval '1 millisecond',
+            updated_at + interval '1 millisecond'
+          ) occurred_at
+        from workshop_packages
+        where package_record_id = $1
+      )
+      update workshop_packages package
+      set deleted_at = transition.occurred_at,
+        deleted_by_profile_id = $2,
         availability_revision = availability_revision + 1,
-        availability_updated_at = $2,
-        updated_at = $2
-      where package_record_id = $1
-    `, [relationTargetPackageRecordId, targetDeletedAt, ids.profile]);
+        availability_updated_at = transition.occurred_at,
+        updated_at = transition.occurred_at
+      from transition
+      where package.package_record_id = transition.package_record_id
+      returning package.deleted_at
+    `, [relationTargetPackageRecordId, ids.profile])).rows;
 
     const release = await inTransaction(async (transaction) => {
       const read = await persistence.readFinalization(transaction, fence);
@@ -1444,8 +1463,8 @@ describe('Drizzle Workshop publication runtime', () => {
     }]);
     const record = { fence, release } as const;
 
-    const sourceDeletedAt = new Date('2026-07-22T00:31:00.000Z');
-    const sourceRestoredAt = new Date('2026-07-22T00:32:00.000Z');
+    const sourceDeletedAt = nextMillisecond(release.publishedAt);
+    const sourceRestoredAt = nextMillisecond(sourceDeletedAt);
     await testDatabase.database.exec('set session_replication_role = replica');
     try {
       await testDatabase.database.query(`
