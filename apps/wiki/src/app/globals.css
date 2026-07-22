@@ -41,4 +41,5 @@
 @import "../modules/catalog/fortune/ui/fortune.css";
 @import "../modules/catalog/changelog/ui/changelog.css";
 @import "@daoyuan/ui/dialog.css";
+@import "@daoyuan/ui/account-settings-dialog.css";
 @import "../modules/auth/ui/auth.css";

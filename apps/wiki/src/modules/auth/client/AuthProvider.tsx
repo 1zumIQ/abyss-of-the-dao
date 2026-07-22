@@ -1,6 +1,9 @@
 'use client';
 
-import { createDiscordAuthStartPath } from '@daoyuan/auth/contracts';
+import {
+  createDiscordAuthStartPath,
+  normalizeAuthReturnToLocation,
+} from '@daoyuan/auth/contracts';
 import {
   createContext,
   useCallback,
@@ -180,7 +183,7 @@ const AuthContext = createContext<AuthContextValue>({
 });
 
 function currentReturnTo(): string {
-  return `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  return normalizeAuthReturnToLocation(window.location) ?? '/';
 }
 
 function isMobileOrEmbeddedBrowser(): boolean {

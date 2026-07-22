@@ -2,6 +2,24 @@ import { isWellFormedUnicode } from '@daoyuan/schema/text';
 import { z } from 'zod';
 
 export {
+  AUTH_BROWSER_SCHEMA_VERSION,
+  AUTH_SESSION_CHANNEL_NAME,
+  LEGACY_AUTH_SESSION_CHANNEL_NAME,
+  authSessionBroadcastCodec,
+  authSessionKeySchema,
+  authSessionResponseCodec,
+  decodeAuthSessionBroadcast,
+  decodeAuthSessionResponse,
+  encodeAuthSessionBroadcast,
+  encodeAuthSessionResponse,
+  isAuthSessionKey,
+  isAuthSessionResponse,
+  type AuthProfile,
+  type AuthSessionBroadcast,
+  type AuthSessionResponse,
+} from './browser-session';
+
+export {
   EXTERNAL_AUTH_FRAME_SOURCE,
   EXTERNAL_AUTH_HOST_SOURCE,
   EXTERNAL_AUTH_SCHEMA_VERSION,
@@ -46,6 +64,7 @@ export {
   authReturnToPathSchema,
   createDiscordAuthStartPath,
   normalizeAuthReturnTo,
+  normalizeAuthReturnToLocation,
   type AuthReturnToPath,
   type DiscordAuthStartPathInput,
   type DiscordAuthSurface,

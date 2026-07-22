@@ -1087,6 +1087,7 @@ const scriptsPackageLocations: Readonly<Record<string, { sourceRoot: string; ent
 };
 
 const uiEntryFiles = [
+  'account-settings-dialog',
   'badge',
   'breadcrumb',
   'button',
@@ -1128,6 +1129,13 @@ const uiEntries: PublicEntryDefinition[] = [
     sourceRoot: 'packages/ui/src/styles/tokens.css',
     entryFile: 'packages/ui/src/styles/tokens.css',
     importPath: '@daoyuan/ui/tokens.css',
+    runtimeKind: 'browser-safe',
+  },
+  {
+    id: 'ui.account-settings-dialog-styles',
+    sourceRoot: 'packages/ui/src/styles/account-settings-dialog.css',
+    entryFile: 'packages/ui/src/styles/account-settings-dialog.css',
+    importPath: '@daoyuan/ui/account-settings-dialog.css',
     runtimeKind: 'browser-safe',
   },
   {
@@ -1985,6 +1993,8 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.review.ui.client', to: 'workshop.publication.domain' },
   { from: 'workshop.review.ui.client', to: 'workshop.review.domain' },
   { from: 'workshop.review.ui.client', to: 'workshop.shell.ui' },
+  { from: 'workshop.shell.ui', to: 'shared-auth.contracts' },
+  { from: 'workshop.shell.ui', to: 'ui.account-settings-dialog' },
   { from: 'workshop.shell.ui', to: 'ui.button' },
   { from: 'workshop.shell.ui', to: 'ui.sheet' },
   { from: 'workshop.shell.ui', to: 'workshop.shell.static-ui' },
@@ -1992,6 +2002,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.validation.server', to: 'workshop.publication.domain' },
 ];
 const sharedAuthAllowedEdges = [
+  { from: 'auth.contracts', to: 'shared-auth.contracts' },
   { from: 'auth.client', to: 'shared-auth.contracts' },
   { from: 'auth.discord-oauth.server', to: 'shared-auth.contracts' },
   { from: 'auth.external-embed.server', to: 'shared-auth.contracts' },
@@ -2007,6 +2018,7 @@ const sharedAuthAllowedEdges = [
   { from: 'auth.server.principal', to: 'shared-auth.principal-server' },
   { from: 'auth.server.principal', to: 'shared-auth.session-config' },
   { from: 'auth.server.principal', to: 'shared-auth.session-server' },
+  { from: 'ui.account-settings-dialog', to: 'ui.dialog' },
 ];
 const schemaAllowedEdges = [
   ...[

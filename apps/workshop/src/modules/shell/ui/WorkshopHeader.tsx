@@ -1,5 +1,6 @@
 'use client';
 
+import { normalizeAuthReturnToLocation } from '@daoyuan/auth/contracts';
 import { Button } from '@daoyuan/ui/button';
 import {
   Sheet,
@@ -13,7 +14,9 @@ import {
 import type { Route } from 'next';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useState } from 'react';
 
+import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
 import { WorkshopNavIcon, type WorkshopNavIconName } from './WorkshopNavIcon';
 
 interface NavItem {
@@ -53,6 +56,15 @@ const NAV_ITEMS: readonly NavItem[] = [
 export function WorkshopHeader() {
   const pathname = usePathname() ?? '';
   const creatorActive = NAV_ITEMS[2].isActive(pathname);
+  const [settingsReturnTo, setSettingsReturnTo] = useState<string>();
+
+  function openAccountSettings(): void {
+    setSettingsReturnTo(normalizeAuthReturnToLocation(window.location) ?? '/workshop');
+  }
+
+  function changeAccountSettingsOpen(open: boolean): void {
+    if (!open) setSettingsReturnTo(undefined);
+  }
 
   return (
     <header className="c-workshop-header">
@@ -73,6 +85,14 @@ export function WorkshopHeader() {
             </Link>
           ))}
           <a className="c-workshop-nav-link" href="/">返回 Wiki</a>
+          <button
+            type="button"
+            className="c-workshop-nav-link c-workshop-nav-action"
+            aria-haspopup="dialog"
+            onClick={openAccountSettings}
+          >
+            设置
+          </button>
           {NAV_ITEMS.slice(2).map((item) => (
             <Link
               key={item.href}
@@ -113,7 +133,7 @@ export function WorkshopHeader() {
               <SheetHeader className="c-workshop-sheet__head">
                 <SheetTitle className="c-workshop-sheet__title">创意工坊</SheetTitle>
                 <SheetDescription className="sr-only">
-                  选择创意工坊区域或返回 Wiki。
+                  选择创意工坊区域、设置账户或返回 Wiki。
                 </SheetDescription>
                 <SheetClose asChild>
                   <Button
@@ -152,6 +172,26 @@ export function WorkshopHeader() {
                 </div>
                 <div className="c-workshop-sheet__exit">
                   <SheetClose asChild>
+                    <button
+                      type="button"
+                      className="c-workshop-sheet__link"
+                      aria-haspopup="dialog"
+                      onClick={openAccountSettings}
+                    >
+                      <WorkshopNavIcon
+                        className="c-workshop-sheet__link-icon"
+                        name="settings"
+                        aria-hidden="true"
+                      />
+                      <span>设置</span>
+                      <WorkshopNavIcon
+                        className="c-workshop-sheet__chevron"
+                        name="chevron"
+                        aria-hidden="true"
+                      />
+                    </button>
+                  </SheetClose>
+                  <SheetClose asChild>
                     <a className="c-workshop-sheet__link" href="/">
                       <WorkshopNavIcon
                         className="c-workshop-sheet__link-icon"
@@ -172,6 +212,13 @@ export function WorkshopHeader() {
           </Sheet>
         </div>
       </div>
+      {settingsReturnTo ? (
+        <WorkshopAccountSettingsDialog
+          open
+          onOpenChange={changeAccountSettingsOpen}
+          returnTo={settingsReturnTo}
+        />
+      ) : null}
     </header>
   );
 }

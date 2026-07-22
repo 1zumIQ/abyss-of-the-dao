@@ -63,6 +63,14 @@
   transition: color 140ms ease, background 140ms ease;
 }
 
+.c-workshop-nav-action {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+}
+
 .c-workshop-nav-link:hover {
   color: var(--text);
   background: var(--accent);
@@ -172,6 +180,16 @@
   transition: color 140ms ease, background 140ms ease;
 }
 
+.c-workshop-sheet__link:is(button) {
+  width: 100%;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  text-align: start;
+}
+
 .c-workshop-sheet__link::after {
   position: absolute;
   right: var(--space-5);
@@ -183,7 +201,7 @@
 }
 
 .c-workshop-sheet__primary .c-workshop-sheet__link:last-child::after,
-.c-workshop-sheet__exit .c-workshop-sheet__link::after {
+.c-workshop-sheet__exit .c-workshop-sheet__link:last-child::after {
   display: none;
 }
 

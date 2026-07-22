@@ -1,13 +1,14 @@
 'use client';
 
 import { DialogContent, DialogTitle } from '@daoyuan/ui/dialog';
+import { AccountSettingsDialog } from '@daoyuan/ui/account-settings-dialog';
 import { useCallback, useEffect, useLayoutEffect, type ReactNode, } from 'react';
 import { usePathname } from 'next/navigation';
 import {
   AuthProvider, useAuth, type AuthDialogsRenderProps, type AuthNotice, } from '@/modules/auth/client';
 import type { AuthSessionResponse } from '@/modules/auth/contracts';
 import {
-  AuthPromptDialog, SettingsDialog, type AuthDialogPrimitives, } from '@/modules/auth/ui';
+  AuthPromptDialog, type AuthDialogPrimitives, } from '@/modules/auth/ui';
 import {
   APPLAUSE_AUTH_REQUIRED_EVENT, APPLAUSE_SURFACE_DISMISS_EVENT, ApplauseCoreBoundary, useApplauseQuota, useApplauseStore, type ApplauseAuthRequiredDetail, } from '@/modules/catalog/applause/client';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
@@ -73,15 +74,28 @@ function CatalogAuthDialogs({ isEmbed, settings, prompt }: AuthDialogsRenderProp
           enabled={settings.open}
           publishedVersionKeys={PUBLISHED_VERSION_KEYS}
         >
-          <SettingsDialog
-            primitives={AUTH_DIALOG_PRIMITIVES}
-            {...settings}
+          <AccountSettingsDialog
+            open={settings.open}
+            onOpenChange={settings.onOpenChange}
+            providerLabel="Discord"
+            loading={settings.status === 'loading' || settings.status === 'unknown'}
+            account={settings.session ? {
+              identityKey: settings.session.sessionKey,
+              avatarUrl: settings.session.profile.avatarUrl,
+              avatarAlt: `${settings.session.profile.displayName} 的 Discord 头像`,
+              displayName: settings.session.profile.displayName,
+              secondaryLabel: `@${settings.session.profile.username}`,
+            } : undefined}
+            error={settings.error}
+            onLogin={settings.onLogin}
+            onLogout={settings.onLogout}
             accountSupplement={(
               <ApplauseSettingsQuota
                 enabled={settings.open && settings.status === 'authenticated' && Boolean(settings.session)}
               />
             )}
             disconnectedDescription="登录 Discord 后即可点赞。每日点赞额度会与账户绑定，每天自动刷新。"
+            privacyDescription="道渊 WIKI 只使用 Discord 的基础资料确认你的账户。"
           />
         </ApplauseCoreBoundary>
       ) : null}

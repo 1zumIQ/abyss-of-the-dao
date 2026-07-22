@@ -4,7 +4,7 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-07-20
+> 最近更新：2026-07-22
 >
 > 决策依据：[`2026-07-16-versioned-schema-envelopes.md`](../decisions/2026-07-16-versioned-schema-envelopes.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
 
@@ -59,7 +59,8 @@ Domain migration code reader 支持 flat v1 与 Envelope v2，encoder 只产生 
 | 边界 | 当前写入 | 历史读取 | 格式事实源 |
 | :--- | :--- | :--- | :--- |
 | Applause HTTP、Runtime Cache | Envelope v2 | flat v1 | `@daoyuan/catalog/applause/protocol` |
-| Auth session、OAuth state、HTTP error、浏览器消息 | Envelope v2 | v1 / 无版本 legacy | `apps/wiki/src/modules/auth` |
+| Auth browser session response、`session-changed` 消息 | Envelope v2 | v1 / 无版本 legacy | `@daoyuan/auth/contracts` |
+| Auth OAuth state、HTTP error 与其余浏览器消息 | Envelope v2 | v1 / 无版本 legacy | `apps/wiki/src/modules/auth` |
 | Redis account/source/global limiter | Envelope v2 | tuple / positional v1、legacy fields | `apps/wiki/src/modules/catalog/applause/server/redis` |
 | Redis Lua command/result ABI | Envelope v1 | positional legacy result | `redis/scripts/script-protocol.ts` |
 | 浏览器 quota / preferences / modal history 与 marker | Envelope v4 / v1 / v2、scalar Envelope v1 | v2-v3 / raw scalar-array / raw-flat-v1 | 各模块共置 codec |

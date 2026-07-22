@@ -4,7 +4,7 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-07-21
+> 最近更新：2026-07-22
 >
 > 适用范围：Wiki、Workshop、Scripts、Catalog、Catalog Data、Auth、Redis、Widget、测试、tooling 与部署
 >
@@ -240,7 +240,7 @@ X-Daoyuan-Zone: wiki | workshop | scripts
 - `cn()`。
 - semantic tokens。
 
-公开入口为逐组件子路径（例如 `@daoyuan/ui/button`、`@daoyuan/ui/dialog`、`@daoyuan/ui/field`），以及 `@daoyuan/ui/cn`、`@daoyuan/ui/tokens.css`、`@daoyuan/ui/dialog.css`。不提供根 barrel，也不预建尚无实现的 hooks 入口。
+公开入口为逐组件子路径（例如 `@daoyuan/ui/button`、`@daoyuan/ui/dialog`、`@daoyuan/ui/account-settings-dialog`、`@daoyuan/ui/field`），以及 `@daoyuan/ui/cn`、`@daoyuan/ui/tokens.css`、`@daoyuan/ui/dialog.css`、`@daoyuan/ui/account-settings-dialog.css`。不提供根 barrel，也不预建尚无实现的 hooks 入口。
 
 不拥有：
 
@@ -248,7 +248,7 @@ X-Daoyuan-Zone: wiki | workshop | scripts
 - `html`、`body`、页面背景、站点 Header 或应用布局。
 - Next router、App Router、环境变量或数据加载。
 
-共享 UI 使用源码直出的 JIT package，不生成 `dist`。交互组件逐文件声明 `"use client"`。组件自带的基础样式（如 `dialog.css` 的 `c-dialog__*`）保持业务中性，随包发布；app 侧只在模块 CSS 中叠加业务变体（如 wiki 的 `c-auth-dialog__content--prompt`）。
+共享 UI 使用源码直出的 JIT package，不生成 `dist`。交互组件逐文件声明 `"use client"`。组件自带的基础样式（如 `dialog.css` 的 `c-dialog__*`，以及 provider-neutral 的账户设置呈现）保持业务中性，随包发布；app 侧只在模块 CSS 中叠加业务变体（如 Wiki 的 `c-auth-dialog__content--prompt` 与赞数补充信息）。账户设置组件只接收已解码的展示 DTO、文案和动作/链接，不读取 Auth API、Cookie 或环境变量。
 
 ### 6.4 `@daoyuan/catalog`
 
@@ -321,7 +321,7 @@ src/workshop/card-manifests/
 @daoyuan/auth/server/principal
 ```
 
-`contracts` 与 `session/config` 是 browser-safe 边界；前者同时提供 session DTO、Tauri external attempt HTTP codec、独立 Auth bridge codec 与单方法 `ExternalAuthNavigator` 端口，不包含 React、Next、Redis、Tauri 全局读取或 Cookie writer。配置 codec 使用 Zod 解析调用者显式传入的 environment，不在模块内读取 `process.env`。`session/server` 与 `server/principal` 是 `server-only` 边界，拥有共享 JWE session codec、历史版本兼容读取、Cookie source policy 与最小已验证 principal DTO。未知未来 session schema 必须失败，不能静默按当前版本解释。
+`contracts` 与 `session/config` 是 browser-safe 边界；前者同时提供 session response DTO/codec、跨标签页 `session-changed` codec、Tauri external attempt HTTP codec、独立 Auth bridge codec 与单方法 `ExternalAuthNavigator` 端口，不包含 React、Next、Redis、Tauri 全局读取或 Cookie writer。配置 codec 使用 Zod 解析调用者显式传入的 environment，不在模块内读取 `process.env`。`session/server` 与 `server/principal` 是 `server-only` 边界，拥有共享 JWE session codec、历史版本兼容读取、Cookie source policy 与最小已验证 principal DTO。未知未来 session schema 必须失败，不能静默按当前版本解释。
 
 Wiki 独占 Discord OAuth、callback、primary/embed cookie 签发与清除、cookie lifecycle、embed grant 与 external attempt Redis 状态机。Wiki 的 app-local adapter 显式保留 primary + embed fallback，以维持既有点赞和嵌入行为；Scripts 只消费 browser-safe bridge contract 并实现宿主导航，Workshop 使用 principal verifier 的 primary-only 默认策略，并与 Wiki 配置相同的 `DAOYUAN_AUTH_SESSION_SECRET`，在本地验证主域名 Cookie。未来 Workshop 若复用 external 导航端口，仍调用 Wiki `/api/auth/**`，不得复制 OAuth 或 Redis 状态机，也不得把 embed Cookie 当作 Workshop principal。
 

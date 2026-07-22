@@ -1,8 +1,28 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import {
+  AUTH_SESSION_CHANNEL_NAME,
+  LEGACY_AUTH_SESSION_CHANNEL_NAME,
+  encodeAuthSessionBroadcast,
+} from '@daoyuan/auth/contracts';
 import { usePathname } from 'next/navigation';
-import { beforeEach, describe, expect, it, vi, type MockedFunction } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type MockedFunction,
+} from 'vitest';
 
 import { WorkshopHeader } from './WorkshopHeader';
 
@@ -12,9 +32,68 @@ vi.mock('next/navigation', () => ({
 
 const mockUsePathname = usePathname as MockedFunction<typeof usePathname>;
 
+type BroadcastMessageListener = (event: MessageEvent<unknown>) => void;
+
+class TestBroadcastChannel {
+  static instances: TestBroadcastChannel[] = [];
+
+  readonly name: string;
+  readonly listeners = new Set<BroadcastMessageListener>();
+  readonly postedMessages: unknown[] = [];
+
+  constructor(name: string) {
+    this.name = name;
+    TestBroadcastChannel.instances.push(this);
+  }
+
+  addEventListener(type: string, listener: EventListenerOrEventListenerObject): void {
+    if (type === 'message' && typeof listener === 'function') {
+      this.listeners.add(listener as BroadcastMessageListener);
+    }
+  }
+
+  removeEventListener(type: string, listener: EventListenerOrEventListenerObject): void {
+    if (type === 'message' && typeof listener === 'function') {
+      this.listeners.delete(listener as BroadcastMessageListener);
+    }
+  }
+
+  postMessage(message: unknown): void {
+    this.postedMessages.push(message);
+  }
+
+  close(): void {
+    this.listeners.clear();
+  }
+
+  dispatch(data: unknown): void {
+    const event = new MessageEvent('message', { data });
+    for (const listener of this.listeners) listener(event);
+  }
+}
+
+function sessionResponse(data: unknown): Response {
+  return new Response(JSON.stringify({ schemaVersion: 2, data }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+function getBroadcastChannel(name: string): TestBroadcastChannel {
+  const channel = TestBroadcastChannel.instances.find((candidate) => candidate.name === name);
+  if (!channel) throw new Error(`Missing BroadcastChannel ${name}`);
+  return channel;
+}
+
 describe('WorkshopHeader', () => {
   beforeEach(() => {
     mockUsePathname.mockReturnValue('/workshop/configurations');
+    window.history.replaceState(null, '', '/workshop/configurations');
+    TestBroadcastChannel.instances = [];
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('presents the configuration route as a local preview on desktop and mobile', async () => {
@@ -41,7 +120,8 @@ describe('WorkshopHeader', () => {
     const mobileDialog = await screen.findByRole('dialog');
 
     expect(mobileDialog).toHaveClass('c-workshop-sheet');
-    expect(mobileDialog).toHaveAccessibleDescription('选择创意工坊区域或返回 Wiki。');
+    expect(mobileDialog)
+      .toHaveAccessibleDescription('选择创意工坊区域、设置账户或返回 Wiki。');
     const mobileNavigation = await screen.findByRole('navigation', {
       name: 'Workshop 移动端导航',
     });
@@ -77,5 +157,113 @@ describe('WorkshopHeader', () => {
     expect(creatorLink).toHaveClass('c-workshop-nav-link');
     expect(creatorLink).toHaveAttribute('aria-current', 'page');
     expect(screen.getAllByRole('link', { name: '创作中心' })).toHaveLength(1);
+  });
+
+  it('opens shared account settings from the mobile sidebar without an eager session request', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/workshop/configurations?entry=entry-1#details',
+    );
+    const fetchMock = vi.fn().mockResolvedValue(sessionResponse({ authenticated: false }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<WorkshopHeader />);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: '打开导航菜单' }));
+    const navigation = await screen.findByRole('navigation', {
+      name: 'Workshop 移动端导航',
+    });
+    fireEvent.click(within(navigation).getByRole('button', { name: '设置' }));
+
+    expect(await screen.findByRole('heading', { name: '设置' })).toBeInTheDocument();
+    expect(await screen.findByText('登录 Discord 后即可创建 MOD、编辑草稿并跟踪审核与发布进度。'))
+      .toBeInTheDocument();
+    const loginHref = screen.getByRole('link', { name: '使用 Discord 登录' })
+      .getAttribute('href');
+    expect(loginHref).not.toBeNull();
+    expect(new URL(loginHref ?? '', window.location.origin).searchParams.get('returnTo'))
+      .toBe('/workshop/configurations?entry=entry-1#details');
+    expect(fetchMock).toHaveBeenCalledWith('/api/auth/session', expect.objectContaining({
+      method: 'GET',
+      credentials: 'same-origin',
+      cache: 'no-store',
+    }));
+  });
+
+  it('loads the connected account and logs out through the Wiki-owned route', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(sessionResponse({
+        authenticated: true,
+        profile: {
+          username: 'dao_user',
+          displayName: '道友',
+          avatarUrl: null,
+        },
+        sessionKey: 'a'.repeat(24),
+        expiresAt: '2026-08-14T00:00:00.000Z',
+      }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<WorkshopHeader />);
+    const desktopNavigation = screen.getByRole('navigation', {
+      name: 'Workshop 主导航',
+    });
+    fireEvent.click(within(desktopNavigation).getByRole('button', { name: '设置' }));
+
+    expect(await screen.findByText('道友')).toBeInTheDocument();
+    expect(screen.getByText('@dao_user')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '退出登录' }));
+
+    await waitFor(() => expect(screen.getByRole('link', { name: '使用 Discord 登录' }))
+      .toBeInTheDocument());
+    expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/auth/logout', expect.objectContaining({
+      method: 'POST',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      referrerPolicy: 'same-origin',
+    }));
+  });
+
+  it('refreshes an open dialog for current and legacy cross-tab session changes', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(sessionResponse({ authenticated: false }))
+      .mockResolvedValueOnce(sessionResponse({
+        authenticated: true,
+        profile: {
+          username: 'dao_user',
+          displayName: '道友',
+          avatarUrl: null,
+        },
+        sessionKey: 'a'.repeat(24),
+        expiresAt: '2026-08-14T00:00:00.000Z',
+      }))
+      .mockResolvedValueOnce(sessionResponse({ authenticated: false }));
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('BroadcastChannel', TestBroadcastChannel);
+
+    render(<WorkshopHeader />);
+    const desktopNavigation = screen.getByRole('navigation', {
+      name: 'Workshop 主导航',
+    });
+    fireEvent.click(within(desktopNavigation).getByRole('button', { name: '设置' }));
+    expect(await screen.findByRole('link', { name: '使用 Discord 登录' })).toBeInTheDocument();
+
+    await act(async () => {
+      getBroadcastChannel(AUTH_SESSION_CHANNEL_NAME).dispatch(encodeAuthSessionBroadcast());
+    });
+    expect(await screen.findByText('道友')).toBeInTheDocument();
+
+    await act(async () => {
+      getBroadcastChannel(LEGACY_AUTH_SESSION_CHANNEL_NAME).dispatch({
+        schemaVersion: 1,
+        type: 'session-changed',
+      });
+    });
+    await waitFor(() => expect(screen.getByRole('link', { name: '使用 Discord 登录' }))
+      .toBeInTheDocument());
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });
