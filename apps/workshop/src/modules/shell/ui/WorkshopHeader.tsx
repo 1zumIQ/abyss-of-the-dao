@@ -14,8 +14,11 @@ import type { Route } from 'next';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
+import { WorkshopNavIcon, type WorkshopNavIconName } from './WorkshopNavIcon';
+
 interface NavItem {
   href: Route;
+  icon: WorkshopNavIconName;
   label: string;
   isActive: (pathname: string) => boolean;
 }
@@ -23,6 +26,7 @@ interface NavItem {
 const NAV_ITEMS: readonly NavItem[] = [
   {
     href: '/workshop' as Route,
+    icon: 'catalog',
     label: '公开目录',
     isActive: (pathname) =>
       pathname === '/workshop' ||
@@ -31,11 +35,13 @@ const NAV_ITEMS: readonly NavItem[] = [
   },
   {
     href: '/workshop/configurations' as Route,
+    icon: 'preview',
     label: '本地预览',
     isActive: (pathname) => pathname.startsWith('/workshop/configurations'),
   },
   {
     href: '/workshop/dashboard' as Route,
+    icon: 'authoring',
     label: '创作中心',
     isActive: (pathname) =>
       pathname.startsWith('/workshop/dashboard') ||
@@ -102,27 +108,65 @@ export function WorkshopHeader() {
               side="right"
               className="c-workshop-sheet"
               aria-label="导航菜单"
+              showCloseButton={false}
             >
-              <SheetHeader>
-                <SheetTitle>创意工坊</SheetTitle>
+              <SheetHeader className="c-workshop-sheet__head">
+                <SheetTitle className="c-workshop-sheet__title">创意工坊</SheetTitle>
                 <SheetDescription className="sr-only">
                   选择创意工坊区域或返回 Wiki。
                 </SheetDescription>
+                <SheetClose asChild>
+                  <Button
+                    className="c-workshop-sheet__close"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="关闭导航菜单"
+                  >
+                    <WorkshopNavIcon name="close" aria-hidden="true" />
+                  </Button>
+                </SheetClose>
               </SheetHeader>
               <nav className="c-workshop-sheet__nav" aria-label="Workshop 移动端导航">
-                {NAV_ITEMS.map((item) => (
-                  <SheetClose asChild key={item.href}>
-                    <Link
-                      href={item.href}
-                      aria-current={item.isActive(pathname) ? 'page' : undefined}
-                    >
-                      {item.label}
-                    </Link>
+                <div className="c-workshop-sheet__primary">
+                  {NAV_ITEMS.map((item) => (
+                    <SheetClose asChild key={item.href}>
+                      <Link
+                        className="c-workshop-sheet__link"
+                        href={item.href}
+                        aria-current={item.isActive(pathname) ? 'page' : undefined}
+                      >
+                        <WorkshopNavIcon
+                          className="c-workshop-sheet__link-icon"
+                          name={item.icon}
+                          aria-hidden="true"
+                        />
+                        <span>{item.label}</span>
+                        <WorkshopNavIcon
+                          className="c-workshop-sheet__chevron"
+                          name="chevron"
+                          aria-hidden="true"
+                        />
+                      </Link>
+                    </SheetClose>
+                  ))}
+                </div>
+                <div className="c-workshop-sheet__exit">
+                  <SheetClose asChild>
+                    <a className="c-workshop-sheet__link" href="/">
+                      <WorkshopNavIcon
+                        className="c-workshop-sheet__link-icon"
+                        name="wiki"
+                        aria-hidden="true"
+                      />
+                      <span>返回 Wiki</span>
+                      <WorkshopNavIcon
+                        className="c-workshop-sheet__chevron"
+                        name="chevron"
+                        aria-hidden="true"
+                      />
+                    </a>
                   </SheetClose>
-                ))}
-                <SheetClose asChild>
-                  <a href="/">返回 Wiki</a>
-                </SheetClose>
+                </div>
               </nav>
             </SheetContent>
           </Sheet>

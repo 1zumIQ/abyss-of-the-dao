@@ -89,33 +89,172 @@
   gap: var(--space-2);
 }
 
-.c-workshop-sheet {
-  background-color: var(--popover);
+[data-slot="sheet-overlay"]:has(+ .c-workshop-sheet) {
+  background: color-mix(in srgb, var(--bg) 68%, transparent);
+  -webkit-backdrop-filter: blur(0.5rem);
+  backdrop-filter: blur(0.5rem);
 }
 
-.c-workshop-sheet__nav {
-  display: grid;
-  gap: var(--space-1);
-  padding-inline: var(--space-4);
+.c-workshop-sheet[data-side="right"] {
+  inset-block: var(--space-3);
+  inset-inline: auto var(--space-3);
+  width: min(21rem, 70vw);
+  height: auto;
+  max-width: none;
+  overflow: hidden;
+  gap: 0;
+  border: 0.0625rem solid color-mix(in srgb, var(--gold) 28%, var(--line));
+  border-radius: var(--radius-xl);
+  background: color-mix(in srgb, var(--popover) 96%, var(--panel-raised));
+  box-shadow: -0.75rem 0 2.5rem rgb(0 0 0 / 34%);
 }
 
-.c-workshop-sheet__nav a {
-  display: flex;
-  min-height: 2.75rem;
+.c-workshop-sheet__head {
+  min-height: 4.75rem;
   align-items: center;
-  padding-inline: var(--space-3);
-  border-radius: var(--radius-md);
-  color: var(--text);
-  font-size: var(--text-md);
+  justify-content: space-between;
+  flex-direction: row;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 0.0625rem solid var(--line-strong);
 }
 
-.c-workshop-sheet__nav a:hover {
+.c-workshop-sheet__title {
+  color: var(--text);
+  font-size: 1.125rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.c-workshop-sheet__close[data-slot="button"] {
+  width: 2.75rem;
+  min-height: 2.75rem;
+  flex: 0 0 auto;
+  border: 0.0625rem solid var(--line-strong);
+  color: var(--text-muted);
+  background: transparent;
+}
+
+.c-workshop-sheet__close[data-slot="button"]:hover {
+  border-color: var(--line-gold);
+  color: var(--text);
   background: var(--accent);
 }
 
-.c-workshop-sheet__nav a[aria-current="page"] {
+.c-workshop-sheet__close svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.c-workshop-sheet__nav {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.c-workshop-sheet__primary {
+  display: grid;
+  padding-block: var(--space-2);
+}
+
+.c-workshop-sheet__link {
+  position: relative;
+  display: flex;
+  min-height: 3.75rem;
+  align-items: center;
+  gap: var(--space-3);
+  padding-inline: var(--space-5) var(--space-4);
+  color: var(--text);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  transition: color 140ms ease, background 140ms ease;
+}
+
+.c-workshop-sheet__link::after {
+  position: absolute;
+  right: var(--space-5);
+  bottom: 0;
+  left: var(--space-5);
+  height: 0.0625rem;
+  background: var(--line);
+  content: "";
+}
+
+.c-workshop-sheet__primary .c-workshop-sheet__link:last-child::after,
+.c-workshop-sheet__exit .c-workshop-sheet__link::after {
+  display: none;
+}
+
+.c-workshop-sheet__link:hover {
+  background: var(--accent);
+}
+
+.c-workshop-sheet__link:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: -0.1875rem;
+}
+
+.c-workshop-sheet__link[aria-current="page"] {
   color: var(--gold-bright);
   background: var(--gold-softer);
+}
+
+.c-workshop-sheet__link[aria-current="page"]::before {
+  position: absolute;
+  inset-block: var(--space-2);
+  inset-inline-start: 0;
+  width: 0.1875rem;
+  border-radius: 0 var(--radius-full) var(--radius-full) 0;
+  background: var(--gold-bright);
+  content: "";
+}
+
+.c-workshop-sheet__link[aria-current="page"]::after {
+  opacity: 0;
+}
+
+.c-workshop-sheet__link > span {
+  flex: 1;
+}
+
+.c-workshop-sheet__link-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: 0 0 auto;
+  color: var(--text-muted);
+}
+
+.c-workshop-sheet__link[aria-current="page"] .c-workshop-sheet__link-icon {
+  color: currentcolor;
+}
+
+.c-workshop-sheet__link[aria-current="page"] .c-workshop-sheet__chevron {
+  color: currentcolor;
+}
+
+.c-workshop-sheet__chevron {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
+  color: var(--text-faint);
+  stroke-width: 1.6;
+}
+
+.c-workshop-sheet__exit {
+  margin-top: auto;
+  padding-block: var(--space-2);
+  border-top: 0.0625rem solid var(--line-strong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="sheet-overlay"]:has(+ .c-workshop-sheet),
+  .c-workshop-sheet,
+  .c-workshop-sheet__link {
+    transition-duration: 0.01ms;
+    animation-duration: 0.01ms;
+  }
 }
 
 /* ---- 主区与页脚 ---- */

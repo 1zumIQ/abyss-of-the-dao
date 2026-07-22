@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { usePathname } from 'next/navigation';
 import { beforeEach, describe, expect, it, vi, type MockedFunction } from 'vitest';
 
@@ -51,7 +51,15 @@ describe('WorkshopHeader', () => {
 
     expect(mobilePreviewLink).toHaveAttribute('href', '/workshop/configurations');
     expect(mobilePreviewLink).toHaveAttribute('aria-current', 'page');
+    expect(mobilePreviewLink).toHaveClass('c-workshop-sheet__link');
+    expect(mobilePreviewLink.querySelector('.c-workshop-sheet__link-icon'))
+      .toBeInTheDocument();
     expect(within(mobileNavigation).queryByText('我的配置')).not.toBeInTheDocument();
+
+    fireEvent.click(within(mobileDialog).getByRole('button', {
+      name: '关闭导航菜单',
+    }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('presents the authoring center as navigation instead of a duplicate CTA on its routes', () => {
