@@ -5,13 +5,20 @@ export default function AuthoringDashboardLoading() {
         <div className="c-skeleton c-dashboard-skel__title" />
         <div className="c-skeleton c-dashboard-skel__desc" />
       </div>
-      <div className="c-dashboard-skel__stats">
-        {Array.from({ length: 5 }, (_, index) => (
-          <div className="c-skeleton c-dashboard-skel__stat" key={index} />
-        ))}
+      <div className="c-dashboard-skel__overview">
+        <div className="c-dashboard-skel__stats">
+          {Array.from({ length: 5 }, (_, index) => (
+            <div className="c-skeleton c-dashboard-skel__stat" key={index} />
+          ))}
+        </div>
+        <div className="c-dashboard-skel__usage">
+          {Array.from({ length: 2 }, (_, index) => (
+            <div className="c-skeleton c-dashboard-skel__meter" key={index} />
+          ))}
+        </div>
       </div>
-      <div className="c-skeleton c-dashboard-skel__panel" />
-      <div className="c-dashboard-skel__rows">
+      <div className="c-dashboard-skel__workspace">
+        <div className="c-skeleton c-dashboard-skel__toolbar" />
         {Array.from({ length: 4 }, (_, index) => (
           <div className="c-skeleton c-dashboard-skel__row" key={index} />
         ))}

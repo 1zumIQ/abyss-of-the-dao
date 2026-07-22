@@ -2,76 +2,375 @@
 @import "@daoyuan/ui/dialog.css";
 
 /* ==========================================================================
-   作者创作中心(Vercel 风格行式列表)
-   只放 dashboard 专属结构样式;面板、统计卡、步骤点、菜单等直接用
-   primitives.css 的共享原语。
+   作者创作中心:紧凑 overview rail + 单一行式工作区。
+   Dashboard 只覆盖自身的信息密度与列布局,基础控件仍复用共享原语。
    ========================================================================== */
 
-/* ---- 行内列布局 ---- */
+.c-dashboard {
+  gap: var(--space-5);
+  padding-block-end: var(--space-8);
+}
+
+.c-dashboard__page-head {
+  padding-block: var(--space-8) var(--space-3);
+}
+
+.c-dashboard-tag {
+  height: 1.125rem;
+  padding-inline: 0.375rem;
+  border-color: var(--line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  background: transparent;
+  font-size: 0.625rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+
+.c-dashboard-tag[data-package-type="mod"] {
+  border-color: var(--line-gold);
+  color: var(--gold-bright);
+  background: var(--gold-softer);
+}
+
+.c-dashboard-tag[data-package-type="dlc"] {
+  border-color: color-mix(in srgb, var(--error) 48%, transparent);
+  color: var(--error);
+  background: color-mix(in srgb, var(--error-soft) 52%, transparent);
+}
+
+.c-dashboard-tag[data-kind="read-only"],
+.c-dashboard-tag[data-stage="removed"] {
+  border-color: var(--line);
+  color: var(--text-faint);
+  background: var(--muted);
+}
+
+.c-dashboard-tag[data-stage="draft"],
+.c-dashboard-tag[data-stage="validating"],
+.c-dashboard-tag[data-stage="approved"],
+.c-dashboard-tag[data-stage="publishing"] {
+  border-color: var(--line-gold);
+  color: var(--gold-bright);
+  background: var(--gold-softer);
+}
+
+.c-dashboard-tag[data-stage="submitted"],
+.c-dashboard-tag[data-stage="awaiting_review"] {
+  border-color: color-mix(in srgb, var(--info) 44%, transparent);
+  color: var(--info);
+  background: var(--info-soft);
+}
+
+.c-dashboard-tag[data-stage="rejected"],
+.c-dashboard-tag[data-stage="publish_failed"] {
+  border-color: color-mix(in srgb, var(--error) 48%, transparent);
+  color: var(--error);
+  background: var(--error-soft);
+}
+
+.c-dashboard-tag[data-stage="published"] {
+  border-color: color-mix(in srgb, var(--success) 44%, transparent);
+  color: var(--success);
+  background: var(--success-soft);
+}
+
+.c-dashboard-workspace > .c-empty {
+  padding-block: var(--space-6);
+}
+
+/* ---- 概览与用量:一条摘要带,避免统计卡 + 用量卡重复占高 ---- */
+.c-dashboard-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(21rem, 0.85fr);
+  overflow: hidden;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--panel) 82%, transparent);
+}
+
+.c-dashboard-overview__stats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: stretch;
+  padding: var(--space-2);
+}
+
+.c-dashboard-overview__stat {
+  display: flex;
+  min-width: 0;
+  min-height: 3rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 0.0625rem solid transparent;
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  background: transparent;
+  cursor: pointer;
+  font-size: var(--text-xs);
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+}
+
+.c-dashboard-overview__stat + .c-dashboard-overview__stat {
+  position: relative;
+}
+
+.c-dashboard-overview__stat + .c-dashboard-overview__stat::before {
+  position: absolute;
+  inset-block: 0.625rem;
+  inset-inline-start: calc(-1 * var(--space-1));
+  width: 0.0625rem;
+  background: var(--line);
+  content: "";
+}
+
+.c-dashboard-overview__stat:hover {
+  color: var(--text);
+  background: var(--panel-raised);
+}
+
+.c-dashboard-overview__stat[aria-pressed="true"] {
+  border-color: var(--line-gold);
+  color: var(--gold-bright);
+  background: var(--gold-softer);
+}
+
+.c-dashboard-overview__stat[aria-pressed="true"]::before,
+.c-dashboard-overview__stat[aria-pressed="true"] + .c-dashboard-overview__stat::before {
+  opacity: 0;
+}
+
+.c-dashboard-overview__stat-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-dashboard-overview__stat-icon {
+  width: 0.9375rem;
+  height: 0.9375rem;
+  flex: 0 0 auto;
+  color: var(--gold);
+  stroke-width: 1.75;
+}
+
+.c-dashboard-overview__stat-value {
+  flex: 0 0 auto;
+  color: var(--text);
+  font-size: var(--text-lg);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  line-height: 1;
+}
+
+.c-dashboard-overview__usage {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  border-inline-start: 0.0625rem solid var(--line);
+  background: color-mix(in srgb, var(--panel-soft) 72%, transparent);
+}
+
+.c-dashboard-overview__usage .c-meter {
+  min-width: 0;
+  gap: var(--space-2);
+}
+
+.c-dashboard-overview__usage .c-meter__head {
+  gap: var(--space-2);
+  line-height: 1.35;
+}
+
+.c-dashboard-overview__usage .c-meter__label,
+.c-dashboard-overview__usage .c-meter__value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-dashboard-overview__usage .c-meter__value {
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+}
+
+.c-dashboard-overview__usage .c-meter__track {
+  height: 0.25rem;
+}
+
+/* ---- 单一作品工作区 ---- */
+.c-dashboard-workspace {
+  overflow: hidden;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--panel) 84%, transparent);
+}
+
+.c-dashboard-toolbar {
+  min-height: 3.75rem;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 0.0625rem solid var(--line);
+}
+
+.c-dashboard-workspace > .c-empty {
+  border: 0;
+  border-radius: 0;
+}
+
+.c-dashboard-search {
+  flex: 1 1 18rem;
+  max-width: 28rem;
+}
+
+.c-dashboard-table {
+  --dashboard-columns: minmax(17rem, 1.55fr) minmax(8.5rem, 0.72fr) minmax(7.5rem, 0.62fr) minmax(6.5rem, 0.48fr) minmax(9rem, auto);
+}
+
+.c-dashboard-table__head,
+.c-dashboard-row {
+  display: grid;
+  grid-template-columns: var(--dashboard-columns);
+  align-items: center;
+  column-gap: var(--space-4);
+}
+
+.c-dashboard-table__head {
+  min-height: 2.25rem;
+  padding-inline: var(--space-4);
+  border-bottom: 0.0625rem solid var(--line);
+  color: var(--text-faint);
+  background: color-mix(in srgb, var(--panel-soft) 60%, transparent);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+.c-dashboard-row {
+  min-height: 4.75rem;
+  padding: var(--space-3) var(--space-4);
+  transition: background 140ms ease;
+}
+
+.c-dashboard-row:hover {
+  background: color-mix(in srgb, var(--panel-raised) 52%, transparent);
+}
+
+.c-dashboard-row + .c-dashboard-row {
+  border-top: 0.0625rem solid var(--line);
+}
+
+.c-dashboard-row__work {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.c-dashboard-row__cover {
+  position: relative;
+  display: grid;
+  width: 3rem;
+  aspect-ratio: 1;
+  flex: 0 0 auto;
+  overflow: hidden;
+  place-items: center;
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  background:
+    linear-gradient(145deg, color-mix(in srgb, var(--gold) 13%, transparent), transparent 62%),
+    var(--panel-raised);
+  font-family: var(--font-serif);
+  font-size: var(--text-lg);
+  font-weight: 650;
+}
+
+.c-dashboard-row__cover[data-package-type="dlc"] {
+  color: var(--gold-bright);
+  border-color: var(--line-gold);
+}
+
+.c-dashboard-row__cover::after {
+  position: absolute;
+  inset: auto 0 0;
+  height: 0.1875rem;
+  background: var(--gold);
+  content: "";
+  opacity: 0.5;
+}
+
 .c-dashboard-row__main {
   display: grid;
-  min-width: min(100%, 13rem);
-  flex: 1 1 16rem;
+  min-width: 0;
   gap: var(--space-1);
 }
 
 .c-dashboard-row__title {
   display: flex;
+  min-width: 0;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
 
 .c-dashboard-row__name {
+  min-width: 0;
   margin: 0;
+  overflow: hidden;
   font-size: var(--text-md);
   font-weight: 600;
-  line-height: 1.4;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .c-dashboard-row__id {
   max-width: 100%;
   color: var(--text-faint);
-  font-size: var(--text-xs);
+  font-size: 0.6875rem;
 }
 
 .c-dashboard-row__pipeline {
   display: flex;
-  flex: 0 0 auto;
+  min-width: 0;
   align-items: center;
   gap: var(--space-3);
 }
 
-.c-dashboard-row__meta {
+.c-dashboard-row__versions,
+.c-dashboard-row__updated {
   display: grid;
-  flex: 0 0 auto;
+  min-width: 0;
   gap: 0.125rem;
   color: var(--text-muted);
   font-size: var(--text-xs);
-  line-height: 1.5;
-  text-align: end;
+  line-height: 1.45;
   white-space: nowrap;
+}
+
+.c-dashboard-row__versions span + span {
+  color: var(--text-faint);
 }
 
 .c-dashboard-row__actions {
   display: flex;
-  flex: 0 0 auto;
+  min-width: 0;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-2);
-  margin-inline-start: auto;
-}
-
-/* 驳回行的摘要区占满整行,因此行容器始终允许换行。 */
-.c-dashboard-row--rejected {
-  flex-wrap: wrap;
 }
 
 /* ---- 驳回摘要 ---- */
 .c-dashboard-rejection {
   display: grid;
-  flex: 1 1 100%;
+  grid-column: 1 / -1;
   gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   border: 0.0625rem solid color-mix(in srgb, var(--error) 32%, transparent);
   border-radius: var(--radius-md);
   background: var(--error-soft);
@@ -97,29 +396,10 @@
   overflow-wrap: anywhere;
 }
 
-/* ---- 用量面板 ---- */
-.c-dashboard-quota__meters {
-  display: grid;
-  gap: var(--space-4);
-}
-
-@media (min-width: 40rem) {
-  .c-dashboard-quota__meters {
-    grid-template-columns: 1fr 1fr;
-    gap: var(--space-6);
-  }
-}
-
-/* ---- 工具条 ---- */
-.c-dashboard-search {
-  flex: 1 1 14rem;
-  max-width: 22rem;
-}
-
 /* ---- 溢出菜单触发器(文字按钮,不引图标库) ---- */
 .c-dashboard-menu-trigger {
   display: inline-grid;
-  width: 2rem;
+  width: 1.75rem;
   aspect-ratio: 1;
   flex: 0 0 auto;
   place-items: center;
@@ -178,8 +458,8 @@
   display: grid;
   width: min(var(--workshop-max), calc(100% - 2 * var(--workshop-gutter)));
   margin-inline: auto;
-  gap: var(--space-6);
-  padding-block: clamp(var(--space-6), 4vw, var(--space-10)) var(--space-8);
+  gap: var(--space-5);
+  padding-block: var(--space-8);
 }
 
 .c-dashboard-skel__head {
@@ -197,27 +477,56 @@
   height: 1rem;
 }
 
+.c-dashboard-skel__overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(21rem, 0.85fr);
+  overflow: hidden;
+  min-height: 4.125rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+}
+
+.c-dashboard-skel__stats,
+.c-dashboard-skel__usage {
+  display: grid;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+
 .c-dashboard-skel__stats {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.c-dashboard-skel__usage {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding-inline: var(--space-4);
+  border-inline-start: 0.0625rem solid var(--line);
+}
+
+.c-dashboard-skel__stat,
+.c-dashboard-skel__meter {
+  height: 2.5rem;
+}
+
+.c-dashboard-skel__workspace {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-  gap: var(--space-3);
+  overflow: hidden;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
 }
 
-.c-dashboard-skel__stat {
-  height: 4.5rem;
-}
-
-.c-dashboard-skel__panel {
-  height: 7.5rem;
-}
-
-.c-dashboard-skel__rows {
-  display: grid;
-  gap: var(--space-3);
+.c-dashboard-skel__toolbar {
+  height: 3.75rem;
+  border-bottom: 0.0625rem solid var(--line);
 }
 
 .c-dashboard-skel__row {
   height: 4.75rem;
+}
+
+.c-dashboard-skel__row + .c-dashboard-skel__row {
+  border-top: 0.0625rem solid var(--line);
 }
 
 /* ---- 创建流程(与创作中心共用页面骨架) ---- */
@@ -227,14 +536,112 @@
   padding-block-end: var(--space-8);
 }
 
-/* ---- 移动端(<40rem):触控目标不低于 2.75rem ---- */
-@media (max-width: 40rem) {
-  .c-dashboard-row__meta {
-    text-align: start;
+@media (max-width: 58rem) {
+  .c-dashboard-overview,
+  .c-dashboard-skel__overview {
+    grid-template-columns: 1fr;
+  }
+
+  .c-dashboard-overview__usage,
+  .c-dashboard-skel__usage {
+    border-block-start: 0.0625rem solid var(--line);
+    border-inline-start: 0;
+  }
+
+  .c-dashboard-table__head {
+    display: none;
+  }
+
+  .c-dashboard-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--space-2);
+  }
+
+  .c-dashboard-row__work {
+    grid-column: 1 / -1;
+  }
+
+  .c-dashboard-row__pipeline,
+  .c-dashboard-row__versions {
+    grid-column: 1;
+  }
+
+  .c-dashboard-row__updated,
+  .c-dashboard-row__actions {
+    grid-column: 2;
+    justify-self: end;
+  }
+
+  .c-dashboard-row__updated {
+    grid-row: 2;
   }
 
   .c-dashboard-row__actions {
+    grid-row: 3;
+  }
+}
+
+/* ---- 移动端(<40rem):摘要可横滑,触控目标不低于 2.75rem ---- */
+@media (max-width: 40rem) {
+  .c-dashboard {
+    gap: var(--space-4);
+  }
+
+  .c-dashboard__page-head {
+    padding-block: var(--space-6) var(--space-2);
+  }
+
+  .c-dashboard-overview__stats,
+  .c-dashboard-skel__stats {
+    grid-template-columns: repeat(5, minmax(5.5rem, 1fr));
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    scrollbar-width: thin;
+  }
+
+  .c-dashboard-overview__stat {
+    min-height: 2.75rem;
+    padding-inline: var(--space-2);
+  }
+
+  .c-dashboard-overview__usage,
+  .c-dashboard-skel__usage {
+    grid-template-columns: 1fr;
+    gap: var(--space-3);
+  }
+
+  .c-dashboard-toolbar {
+    padding: var(--space-3);
+  }
+
+  .c-dashboard-toolbar [data-slot="native-select-wrapper"] {
+    flex: 1 1 calc(50% - var(--space-2));
+  }
+
+  .c-dashboard-toolbar [data-slot="native-select"] {
+    min-height: 2.75rem;
+  }
+
+  .c-dashboard-toolbar .c-toolbar__spacer {
+    display: none;
+  }
+
+  .c-dashboard-row {
+    padding: var(--space-3);
+  }
+
+  .c-dashboard-row__cover {
+    width: 2.75rem;
+  }
+
+  .c-dashboard-row__updated {
+    justify-self: start;
+  }
+
+  .c-dashboard-row__actions {
+    grid-column: 1 / -1;
     width: 100%;
+    justify-content: stretch;
   }
 
   .c-dashboard-row__actions [data-slot="button"] {

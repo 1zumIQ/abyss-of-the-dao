@@ -70,9 +70,14 @@ describe('AuthoringDashboard', () => {
     expect(markup).toContain('审核中');
     expect(markup).toContain('已发布');
     expect(markup).toContain('aria-pressed');
+    expect(markup).toContain('c-dashboard-overview');
+    expect(markup).toContain('data-workshop-surface="workspace"');
     expect(markup).toContain('草稿内容');
     expect(markup).toContain('图片空间');
+    expect(markup).toContain('data-compact="true"');
     expect(markup).toContain('雪景增强');
+    expect(markup).toContain('c-dashboard-row__cover');
+    expect(markup).toContain('作品 / ID');
     expect(markup).toContain('mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow');
     expect(markup).toContain('官方 DLC');
     expect(markup).toContain('只读');

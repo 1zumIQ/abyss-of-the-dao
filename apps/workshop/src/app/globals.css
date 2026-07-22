@@ -1,4 +1,5 @@
 @import "tailwindcss" source(none);
+@import "../modules/shell/ui/tailwind-theme.css";
 @import "@daoyuan/ui/tokens.css";
 @import "../modules/shell/ui/primitives.css";
 @import "../modules/shell/ui/shell.css";
@@ -109,7 +110,7 @@
   --accent: rgba(242, 234, 216, 0.08);
   --accent-foreground: var(--text);
   --destructive: var(--red);
-  --border: var(--line);
+  --border: var(--line-strong);
   --input: rgba(242, 234, 216, 0.14);
   --ring: rgba(228, 200, 120, 0.5);
   --chart-1: var(--gold);
@@ -154,7 +155,6 @@ body {
 }
 
 a {
-  color: inherit;
   text-decoration: none;
 }
 

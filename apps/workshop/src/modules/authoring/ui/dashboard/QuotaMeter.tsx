@@ -3,6 +3,7 @@ export interface QuotaMeterProps {
   usedBytes: number;
   quotaBytes: number;
   detail: string;
+  compact?: boolean;
 }
 
 const BYTE_UNITS = ['B', 'KiB', 'MiB', 'GiB'] as const;
@@ -18,6 +19,7 @@ export function formatBytes(bytes: number): string {
 }
 
 export function QuotaMeter({
+  compact = false,
   detail,
   label,
   quotaBytes,
@@ -28,7 +30,7 @@ export function QuotaMeter({
     : Math.min(100, Math.max(0, (usedBytes / quotaBytes) * 100));
   const state = percentage >= 95 ? 'critical' : percentage >= 80 ? 'warning' : undefined;
   return (
-    <div className="c-meter" data-state={state}>
+    <div className="c-meter" data-compact={compact || undefined} data-state={state}>
       <div className="c-meter__head">
         <span className="c-meter__label">{label}</span>
         <span className="c-meter__value">
@@ -45,7 +47,7 @@ export function QuotaMeter({
       >
         <div className="c-meter__fill" style={{ inlineSize: `${percentage}%` }} />
       </div>
-      <p className="c-meter__detail">{detail}</p>
+      <p className={compact ? 'sr-only' : 'c-meter__detail'}>{detail}</p>
     </div>
   );
 }

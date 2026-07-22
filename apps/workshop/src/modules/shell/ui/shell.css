@@ -56,6 +56,7 @@
 }
 
 .c-workshop-nav-link {
+  position: relative;
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-md);
   color: var(--text-muted);
@@ -69,6 +70,16 @@
 
 .c-workshop-nav-link[aria-current="page"] {
   color: var(--gold-bright);
+}
+
+.c-workshop-nav-link[aria-current="page"]::after {
+  position: absolute;
+  inset-inline: var(--space-3);
+  bottom: -0.6875rem;
+  height: 0.125rem;
+  border-radius: var(--radius-full);
+  background: var(--gold-bright);
+  content: "";
 }
 
 /* ---- 移动端导航(汉堡 + 抽屉) ---- */
@@ -111,6 +122,11 @@
 .c-workshop-main {
   width: 100%;
   flex: 1;
+}
+
+/* 工作台 surface 将主导航保留为唯一全局出口,避免内容站页脚干扰操作。 */
+.c-workshop-shell:has([data-workshop-surface="workspace"]) .c-workshop-footer {
+  display: none;
 }
 
 .c-workshop-footer {

@@ -46,6 +46,7 @@ const NAV_ITEMS: readonly NavItem[] = [
 
 export function WorkshopHeader() {
   const pathname = usePathname() ?? '';
+  const creatorActive = NAV_ITEMS[2].isActive(pathname);
 
   return (
     <header className="c-workshop-header">
@@ -66,15 +67,24 @@ export function WorkshopHeader() {
             </Link>
           ))}
           <a className="c-workshop-nav-link" href="/">返回 Wiki</a>
-          <Button asChild size="sm">
-            <Link href={{ pathname: '/workshop/dashboard' }}>创作中心</Link>
-          </Button>
+          {NAV_ITEMS.slice(2).map((item) => (
+            <Link
+              key={item.href}
+              className="c-workshop-nav-link"
+              href={item.href}
+              aria-current={item.isActive(pathname) ? 'page' : undefined}
+            >
+              {item.label}
+            </Link>
+          ))}
         </nav>
 
         <div className="c-workshop-header__mobile">
-          <Button asChild size="sm">
-            <Link href={{ pathname: '/workshop/dashboard' }}>创作中心</Link>
-          </Button>
+          {!creatorActive ? (
+            <Button asChild size="sm">
+              <Link href={{ pathname: '/workshop/dashboard' }}>创作中心</Link>
+            </Button>
+          ) : null}
           <Sheet>
             <SheetTrigger asChild>
               <Button variant="outline" size="icon-sm" aria-label="打开导航菜单">
