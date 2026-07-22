@@ -73,6 +73,7 @@ describe('modal route navigation', () => {
     const changelogPageSource = readFileSync(changelogPagePath, 'utf8');
     const changelogSource = readFileSync(changelogTimelinePath, 'utf8');
     const changelogLinkPath = resolve(process.cwd(), 'src/modules/catalog/changelog/modal-opening/ChangelogCharacterLink.tsx');
+    const changelogLinkSource = readFileSync(changelogLinkPath, 'utf8');
     const changelogResolverPath = resolve(process.cwd(), 'src/modules/catalog/changelog/modal-opening/changelog-route-resolver.ts');
     const changelogResolverSource = readFileSync(changelogResolverPath, 'utf8');
 
@@ -82,6 +83,8 @@ describe('modal route navigation', () => {
     expect(changelogSource).toContain('function characterPathWithModal');
     expect(existsSync(changelogLinkPath)).toBe(true);
     expect(changelogSource).toContain('ChangelogCharacterLink');
+    expect(changelogLinkSource).toContain('IntentPrefetchLink');
+    expect(changelogLinkSource).not.toContain('IntersectionObserver');
     expect(changelogSource).toContain('resolveChangelogModalRoute(canonicalPath)');
     expect(changelogResolverSource).toContain('/changelog/(..)${route.version}/characters/');
     expect(changelogResolverSource).toContain('parseCanonicalModalRoute');
