@@ -19,6 +19,7 @@ import {
   writeTermSummaryFile,
 } from '@daoyuan/catalog-data/term-summaries';
 import { catalogDataPackageRoot } from '@daoyuan/catalog-data/paths';
+import { PREVIEW_DIAGNOSTICS_MARKER } from './script-loader-variant';
 
 const concreteVersions = ['v49', 'v50', 'v51', 'v52'] as const;
 
@@ -126,7 +127,7 @@ describe('buildScriptAssets', () => {
   it('writes readable and minified loader/runtime bundles as matched pairs', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
     const summaryRoot = makeStrictSummaryRoot();
-    const build = vi.fn(async (options: { outfile: string; minify: boolean }) => {
+    const build = vi.fn(async (options: { entryPoints: string[]; outfile: string; minify: boolean }) => {
       let contents: string;
       if (options.outfile.endsWith('daoyuan-term-widget.runtime.min.js')) {
         contents = 'min runtime bundle with autoInstall';
@@ -176,6 +177,44 @@ describe('buildScriptAssets', () => {
         outfile: paths.loaderMinBundle,
         minify: true,
       }));
+    } finally {
+      fs.rmSync(outputRoot, { recursive: true, force: true });
+      fs.rmSync(summaryRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('builds diagnostics only into readable and minified preview loaders', async () => {
+    const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
+    const summaryRoot = makeStrictSummaryRoot();
+    const build = vi.fn(async (options: { entryPoints: string[]; outfile: string }) => {
+      const entryPoint = options.entryPoints[0] ?? '';
+      const isPreviewLoader = entryPoint.endsWith('/preview-loader.ts');
+      const contents = isPreviewLoader
+        ? `preview loader ${PREVIEW_DIAGNOSTICS_MARKER}`
+        : 'runtime or applause bundle';
+      fs.mkdirSync(path.dirname(options.outfile), { recursive: true });
+      fs.writeFileSync(options.outfile, contents);
+    });
+
+    try {
+      await buildScriptAssets({
+        outputRoot,
+        summaryRoot,
+        channel: 'preview',
+        canonicalOrigin: 'https://preview.daoyuan.mayuworld.com',
+        assetOrigin: 'https://preview.scripts.daoyuan.mayuworld.com',
+        appOrigin: 'https://preview.daoyuan.mayuworld.com',
+        bundleBuilder: build,
+      });
+
+      const paths = getScriptOutputPaths(outputRoot, 'preview');
+      expect(fs.readFileSync(paths.loaderBundle, 'utf8')).toContain(PREVIEW_DIAGNOSTICS_MARKER);
+      expect(fs.readFileSync(paths.loaderMinBundle, 'utf8')).toContain(PREVIEW_DIAGNOSTICS_MARKER);
+      const loaderCalls = build.mock.calls
+        .map(([options]) => options)
+        .filter((options) => options.outfile === paths.loaderBundle || options.outfile === paths.loaderMinBundle);
+      expect(loaderCalls).toHaveLength(2);
+      expect(loaderCalls.every((options) => options.entryPoints[0]?.endsWith('/preview-loader.ts'))).toBe(true);
     } finally {
       fs.rmSync(outputRoot, { recursive: true, force: true });
       fs.rmSync(summaryRoot, { recursive: true, force: true });

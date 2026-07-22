@@ -4,6 +4,7 @@ import {
   resolveTrustedEmbedOrigins,
   runtimeTrustedEmbedOrigins,
 } from './embed-origin-policy';
+import { termIndexUrlFor } from './runtime-url';
 import {
   resolveEmbedSource,
   resolveEmbedFrameState,
@@ -1761,13 +1762,7 @@ function defaultTermIndexUrl(indexVersion: string, origin: string, hasExplicitOr
   if (hasExplicitOrigin) {
     return `${origin}/scripts/prod/latest/term-index/${indexVersion}.json`;
   }
-
-  const url = new URL(import.meta.url);
-  url.pathname = url.pathname.replace(
-    /\/daoyuan-term-widget(?:\.runtime)?(?:\.min)?\.js$/,
-    `/term-index/${indexVersion}.json`,
-  );
-  return url.href;
+  return termIndexUrlFor(import.meta.url, indexVersion);
 }
 
 function copyOwnershipAttributes(source: Element, target: Element): void {

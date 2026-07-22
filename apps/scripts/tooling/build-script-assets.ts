@@ -42,6 +42,7 @@ import {
   type ScriptChannel,
   type ScriptReleaseManifest,
 } from './script-release-manifest';
+import { assertTermWidgetLoaderVariant } from './script-loader-variant';
 
 export {
   LATEST_CACHE_CONTROL,
@@ -177,17 +178,30 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
 
   if (options.bundleWidget !== false) {
     const build = options.bundleBuilder ?? (await import('esbuild')).build;
+    const loaderEntryPoint = channel === 'preview'
+      ? 'src/modules/catalog/terms/widget/entrypoint/preview-loader.ts'
+      : 'src/modules/catalog/terms/widget/entrypoint/loader.ts';
     const bundles = [
       ['src/entrypoints/term-widget-runtime.ts', paths.runtimeBundle, false],
       ['src/entrypoints/term-widget-runtime.ts', paths.runtimeMinBundle, true],
-      ['src/modules/catalog/terms/widget/entrypoint/loader.ts', paths.loaderBundle, false],
-      ['src/modules/catalog/terms/widget/entrypoint/loader.ts', paths.loaderMinBundle, true],
+      [loaderEntryPoint, paths.loaderBundle, false],
+      [loaderEntryPoint, paths.loaderMinBundle, true],
       ['src/entrypoints/applause-widget.ts', paths.applauseBundle, false],
       ['src/entrypoints/applause-widget.ts', paths.applauseMinBundle, true],
     ] as const;
     for (const [entryPoint, outfile, minify] of bundles) {
       await buildWidgetBundle(build, entryPoint, outfile, minify);
     }
+    assertTermWidgetLoaderVariant(channel, [
+      {
+        relativePath: path.basename(paths.loaderBundle),
+        bytes: fs.readFileSync(paths.loaderBundle),
+      },
+      {
+        relativePath: path.basename(paths.loaderMinBundle),
+        bytes: fs.readFileSync(paths.loaderMinBundle),
+      },
+    ]);
   }
 
   const manifest = createScriptReleaseManifest({

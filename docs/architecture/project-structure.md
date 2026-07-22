@@ -145,6 +145,7 @@ Workshop 的本地配置预览是 browser-owned 匿名能力：用户选择的�
 它拥有：
 
 - Term Widget 与 Applause Widget runtime、custom elements 与 SillyTavern adapters。
+- Term Widget 的 channel-aware loader composition：Production loader 只安装 Widget；Preview loader 在复用同一 runtime 的同时挂载可拖动、可复制的宿主页面诊断面板。
 - 两个 Widget 共用的 Tauri external Auth host adapter；它只校验 capability/open 消息并调用宿主导航端口，不拥有 OAuth、attempt secret 或 Cookie。
 - Widget entrypoints、esbuild、term-index、manifest 与 contract validation。
 - Fixture、性能测试页面与浏览器 E2E。
@@ -156,6 +157,13 @@ Cloudflare edge 最多缓存 5 分钟。CDN zone 必须用限定在该 `latest` 
 Browser TTL 设为 `respect_origin`，不得让 zone 级 4 小时默认值覆盖源站响应。正常 publish 在
 purge 后必须从无 query 的公网 URL 验证全部 latest 文件的字节、Content-Type 与 Cache-Control；
 验证失败即发布失败。`--no-purge` 只作为显式运维逃生口，不承诺 latest 立即收敛。
+
+Term Widget 的 Preview 诊断能力属于 loader 变体，不复制或分叉 runtime。`preview` 的可读与压缩
+loader、不可变 release 和 latest 指针都必须包含诊断标记；`prod` 的两个 loader 必须不含诊断代码。
+`build:script` 在生成产物后验证该隔离，`publish:script` 在任何上传或 promotion 写入前再次验证，
+因此旧的无诊断 Preview release 不能重新 promotion 到当前 latest。诊断面板只读取当前浏览器中的
+公开运行时状态、DOM 计数和公开 term-index，不上传聊天正文；它直接挂载到可访问的宿主页面，使用
+独立命名空间、低于“道渊配置小助手”的层级和隔离的点击/拖拽事件。
 
 配置：
 
