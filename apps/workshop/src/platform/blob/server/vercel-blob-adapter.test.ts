@@ -111,7 +111,7 @@ function operationMocks(): {
 }
 
 describe('Vercel Blob adapter', () => {
-  it('binds public/private tokens, access, and cache policy at construction', async () => {
+  it('binds credentials, cache policy, and identity encoding at construction', async () => {
     const mocks = operationMocks();
     const platform = createVercelBlobPlatform(config, mocks.operations);
 
@@ -122,12 +122,14 @@ describe('Vercel Blob adapter', () => {
       access: 'public',
       token: 'public-token',
       useCache: true,
+      headers: { 'accept-encoding': 'identity' },
       abortSignal: expect.any(AbortSignal),
     });
     expect(mocks.get).toHaveBeenNthCalledWith(2, pathname, {
       access: 'private',
       token: 'private-token',
       useCache: false,
+      headers: { 'accept-encoding': 'identity' },
       abortSignal: expect.any(AbortSignal),
     });
     expect(platform).toMatchObject({
@@ -269,6 +271,7 @@ describe('Vercel Blob adapter', () => {
       access: 'private',
       token: 'private-token',
       useCache: false,
+      headers: { 'accept-encoding': 'identity' },
       abortSignal: expect.any(AbortSignal),
     });
     expect(cancel).toHaveBeenCalledWith(writeError);
@@ -459,6 +462,7 @@ describe('Vercel Blob adapter', () => {
       access: 'private',
       token: 'private-token',
       useCache: false,
+      headers: { 'accept-encoding': 'identity' },
       abortSignal: expect.any(AbortSignal),
     });
     expect(mocks.get.mock.calls[0]?.[1]).not.toMatchObject({ token: 'public-token' });
