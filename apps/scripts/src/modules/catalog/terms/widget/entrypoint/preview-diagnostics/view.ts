@@ -1,0 +1,784 @@
+import {
+  concludePreviewDiagnostics,
+  formatPreviewDiagnosticsReport,
+  type PreviewDiagnosticsSnapshot,
+} from './model';
+
+export const PREVIEW_DIAGNOSTICS_MARKER = 'data-daoyuan-term-preview-diagnostics';
+export const PREVIEW_DIAGNOSTICS_BUBBLE_ID = 'dao-term-preview-diagnostics-bubble';
+export const PREVIEW_DIAGNOSTICS_PANEL_ID = 'dao-term-preview-diagnostics-panel';
+export const PREVIEW_DIAGNOSTICS_STYLE_ID = 'dao-term-preview-diagnostics-style';
+export const PREVIEW_DIAGNOSTICS_CLEANUP_KEY = '__DaoYuanTermWidgetPreviewDiagnosticsCleanup__';
+
+const POSITION_STORAGE_KEY = '__daoyuan_term_widget_preview_diagnostics_position_v1__';
+
+type PreviewDiagnosticsHostWindow = Window & {
+  __DaoYuanTermWidgetPreviewDiagnosticsCleanup__?: () => void;
+};
+
+export type PreviewDiagnosticsViewOptions = {
+  targetWindow: Window;
+  onRetry(): void | Promise<void>;
+  onRefresh(): void | Promise<void>;
+};
+
+export type PreviewDiagnosticsView = {
+  bubble: HTMLButtonElement;
+  render(snapshot: PreviewDiagnosticsSnapshot): void;
+  dispose(): void;
+};
+
+type DragOptions = {
+  ignoreInteractiveDescendants?: boolean;
+  onMoveEnd?(): void;
+  onTap?(): void;
+};
+
+type DragState = {
+  pointerId?: number;
+  startX: number;
+  startY: number;
+  startLeft: number;
+  startTop: number;
+  moved: boolean;
+};
+
+export async function mountPreviewDiagnosticsView({
+  targetWindow,
+  onRetry,
+  onRefresh,
+}: PreviewDiagnosticsViewOptions): Promise<PreviewDiagnosticsView> {
+  const document = targetWindow.document;
+  const body = await waitForDocumentBody(targetWindow);
+  const hostWindow = targetWindow as PreviewDiagnosticsHostWindow;
+
+  try {
+    hostWindow[PREVIEW_DIAGNOSTICS_CLEANUP_KEY]?.();
+  } catch {
+    // A stale preview diagnostic surface must not block the next loader run.
+  }
+
+  for (const id of [
+    PREVIEW_DIAGNOSTICS_STYLE_ID,
+    PREVIEW_DIAGNOSTICS_BUBBLE_ID,
+    PREVIEW_DIAGNOSTICS_PANEL_ID,
+  ]) {
+    document.getElementById(id)?.remove();
+  }
+
+  const style = document.createElement('style');
+  style.id = PREVIEW_DIAGNOSTICS_STYLE_ID;
+  style.setAttribute(PREVIEW_DIAGNOSTICS_MARKER, '');
+  style.textContent = previewDiagnosticsCss();
+  (document.head ?? document.documentElement).append(style);
+
+  const bubble = document.createElement('button');
+  bubble.id = PREVIEW_DIAGNOSTICS_BUBBLE_ID;
+  bubble.type = 'button';
+  bubble.textContent = '诊';
+  bubble.title = '点击打开诊断，按住拖动';
+  bubble.setAttribute('aria-label', '打开 DaoYuan Preview 诊断');
+  bubble.setAttribute('aria-controls', PREVIEW_DIAGNOSTICS_PANEL_ID);
+  bubble.setAttribute('aria-expanded', 'false');
+  bubble.dataset.state = 'loading';
+
+  const panel = document.createElement('section');
+  panel.id = PREVIEW_DIAGNOSTICS_PANEL_ID;
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-modal', 'false');
+  panel.setAttribute('aria-label', 'DaoYuan Term Widget Preview 诊断');
+  panel.setAttribute('aria-hidden', 'true');
+
+  const header = element(document, 'header', 'dao-term-preview-diagnostics__header');
+  const title = element(document, 'strong', 'dao-term-preview-diagnostics__title');
+  title.textContent = 'DaoYuan Preview 诊断';
+  const retryButton = actionButton(document, '重测', 'retry');
+  const closeButton = actionButton(document, '×', 'close');
+  closeButton.setAttribute('aria-label', '关闭诊断面板');
+  header.append(title, retryButton, closeButton);
+
+  const bodyElement = element(document, 'div', 'dao-term-preview-diagnostics__body');
+  const status = element(document, 'div', 'dao-term-preview-diagnostics__status');
+  status.setAttribute('role', 'status');
+  const summary = element(document, 'div', 'dao-term-preview-diagnostics__summary');
+  const report = document.createElement('textarea');
+  report.className = 'dao-term-preview-diagnostics__report';
+  report.readOnly = true;
+  report.spellcheck = false;
+  report.setAttribute('aria-label', '诊断结果');
+  const actions = element(document, 'div', 'dao-term-preview-diagnostics__actions');
+  const copyButton = actionButton(document, '复制诊断结果', 'copy');
+  copyButton.classList.add('dao-term-preview-diagnostics__button--primary');
+  const refreshButton = actionButton(document, '刷新高亮', 'refresh');
+  actions.append(copyButton, refreshButton);
+  const note = element(document, 'p', 'dao-term-preview-diagnostics__note');
+  note.textContent = '按钮和面板标题均可拖动；诊断器位于右侧，层级低于“道渊配置小助手”。';
+  bodyElement.append(status, summary, report, actions, note);
+  panel.append(header, bodyElement);
+  body.append(bubble, panel);
+
+  let currentReport = '';
+  let panelWasMoved = false;
+
+  const render = (snapshot: PreviewDiagnosticsSnapshot): void => {
+    const conclusion = concludePreviewDiagnostics(snapshot);
+    currentReport = formatPreviewDiagnosticsReport(snapshot);
+    bubble.dataset.state = conclusion.severity;
+    status.dataset.state = conclusion.severity;
+    status.textContent = conclusion.message;
+    summary.textContent = [
+      `API: ${snapshot.state.runtimeReady ? '已就绪' : '未就绪'}`,
+      `实例: ${snapshot.state.instanceId ?? '无'}`,
+      `消息正文: ${snapshot.environment.rootCount}`,
+      `候选消息: ${snapshot.environment.eligibleMessageCount}`,
+      `高亮: ${snapshot.environment.highlightCount}`,
+    ].join('　');
+    if (document.activeElement !== report) {
+      report.value = currentReport;
+    }
+    retryButton.disabled = snapshot.state.loaderStatus === 'loading';
+    refreshButton.disabled = !snapshot.state.runtimeReady;
+  };
+
+  const viewport = (): { width: number; height: number } => ({
+    width: targetWindow.innerWidth || document.documentElement.clientWidth,
+    height: targetWindow.innerHeight || document.documentElement.clientHeight,
+  });
+  const rootRem = (): number => {
+    const value = Number.parseFloat(targetWindow.getComputedStyle(document.documentElement).fontSize);
+    return Number.isFinite(value) ? value : 16;
+  };
+  const clampElement = (target: HTMLElement, margin = rootRem() / 2): void => {
+    const bounds = viewport();
+    const rect = target.getBoundingClientRect();
+    const safeMargin = Math.max(
+      0,
+      Math.min(margin, (bounds.width - rect.width) / 2, (bounds.height - rect.height) / 2),
+    );
+    const left = Math.max(
+      safeMargin,
+      Math.min(rect.left, bounds.width - rect.width - safeMargin),
+    );
+    const top = Math.max(
+      safeMargin,
+      Math.min(rect.top, bounds.height - rect.height - safeMargin),
+    );
+    setFixedPosition(target, left, top);
+  };
+  const saveBubblePosition = (): void => {
+    try {
+      const rect = bubble.getBoundingClientRect();
+      targetWindow.localStorage.setItem(POSITION_STORAGE_KEY, JSON.stringify({
+        left: rect.left,
+        top: rect.top,
+      }));
+    } catch {
+      // Storage can be unavailable in sandboxed or opaque iframe contexts.
+    }
+  };
+  const restoreBubblePosition = (): void => {
+    try {
+      const parsed: unknown = JSON.parse(
+        targetWindow.localStorage.getItem(POSITION_STORAGE_KEY) ?? 'null',
+      );
+      if (!isSavedPosition(parsed)) {
+        return;
+      }
+      setFixedPosition(bubble, parsed.left, parsed.top);
+      clampElement(bubble);
+    } catch {
+      // Keep the CSS default position when storage is unavailable or malformed.
+    }
+  };
+  const positionPanel = (): void => {
+    const bounds = viewport();
+    const bubbleRect = bubble.getBoundingClientRect();
+    const gap = rootRem() / 2;
+    const margin = rootRem() / 2;
+    const panelRect = panel.getBoundingClientRect();
+    let left = bubbleRect.left - panelRect.width - gap;
+    if (left < margin) {
+      left = bubbleRect.right + gap;
+    }
+    if (left + panelRect.width > bounds.width - margin) {
+      left = margin;
+    }
+    const top = Math.max(
+      margin,
+      Math.min(bubbleRect.top - margin, bounds.height - panelRect.height - margin),
+    );
+    setFixedPosition(panel, left, top);
+  };
+  const openPanel = (): void => {
+    panel.dataset.open = 'true';
+    panel.setAttribute('aria-hidden', 'false');
+    bubble.dataset.panelOpen = 'true';
+    bubble.setAttribute('aria-expanded', 'true');
+    if (panelWasMoved) {
+      clampElement(panel);
+    } else {
+      positionPanel();
+    }
+  };
+  const closePanel = (): void => {
+    delete panel.dataset.open;
+    panel.setAttribute('aria-hidden', 'true');
+    delete bubble.dataset.panelOpen;
+    bubble.setAttribute('aria-expanded', 'false');
+  };
+  const togglePanel = (): void => {
+    if (panel.dataset.open === 'true') {
+      closePanel();
+    } else {
+      openPanel();
+    }
+  };
+
+  const stopBubbleDrag = makeDraggable(targetWindow, bubble, bubble, {
+    onTap: togglePanel,
+    onMoveEnd: () => {
+      saveBubblePosition();
+      if (panel.dataset.open === 'true' && !panelWasMoved) {
+        positionPanel();
+      }
+    },
+  });
+  const stopPanelDrag = makeDraggable(targetWindow, panel, header, {
+    ignoreInteractiveDescendants: true,
+    onMoveEnd: () => {
+      panelWasMoved = true;
+    },
+  });
+
+  const stopPanelClick = (event: MouseEvent): void => event.stopPropagation();
+  const stopBubbleClick = (event: MouseEvent): void => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (event.detail === 0) {
+      togglePanel();
+    }
+  };
+  const handleRetry = (): void => {
+    void runAction(retryButton, '重测中…', '重测', onRetry);
+  };
+  const handleRefresh = (): void => {
+    void runAction(refreshButton, '刷新中…', '刷新高亮', onRefresh);
+  };
+  const handleCopy = (): void => {
+    void copyReport({
+      sourceWindow: window,
+      targetWindow,
+      report,
+      value: currentReport,
+      button: copyButton,
+    });
+  };
+  const handleResize = (): void => {
+    clampElement(bubble);
+    if (panel.dataset.open === 'true') {
+      clampElement(panel);
+    }
+  };
+
+  panel.addEventListener('click', stopPanelClick);
+  bubble.addEventListener('click', stopBubbleClick);
+  retryButton.addEventListener('click', handleRetry);
+  refreshButton.addEventListener('click', handleRefresh);
+  copyButton.addEventListener('click', handleCopy);
+  closeButton.addEventListener('click', closePanel);
+  targetWindow.addEventListener('resize', handleResize);
+  targetWindow.visualViewport?.addEventListener('resize', handleResize);
+  restoreBubblePosition();
+
+  const dispose = (): void => {
+    stopBubbleDrag();
+    stopPanelDrag();
+    panel.removeEventListener('click', stopPanelClick);
+    bubble.removeEventListener('click', stopBubbleClick);
+    retryButton.removeEventListener('click', handleRetry);
+    refreshButton.removeEventListener('click', handleRefresh);
+    copyButton.removeEventListener('click', handleCopy);
+    closeButton.removeEventListener('click', closePanel);
+    targetWindow.removeEventListener('resize', handleResize);
+    targetWindow.visualViewport?.removeEventListener('resize', handleResize);
+    bubble.remove();
+    panel.remove();
+    style.remove();
+  };
+
+  return {
+    bubble,
+    render,
+    dispose,
+  };
+}
+
+export function installPreviewDiagnosticsCleanup(targetWindow: Window, cleanup: () => void): void {
+  const hostWindow = targetWindow as PreviewDiagnosticsHostWindow;
+  hostWindow[PREVIEW_DIAGNOSTICS_CLEANUP_KEY] = () => {
+    cleanup();
+    try {
+      delete hostWindow[PREVIEW_DIAGNOSTICS_CLEANUP_KEY];
+    } catch {
+      // Deleting expandos is best-effort in unusual WebView Window proxies.
+    }
+  };
+}
+
+function previewDiagnosticsCss(): string {
+  return `
+#${PREVIEW_DIAGNOSTICS_BUBBLE_ID} {
+  all: initial !important;
+  position: fixed !important;
+  top: 42vh !important;
+  right: .875rem !important;
+  left: auto !important;
+  box-sizing: border-box !important;
+  display: flex !important;
+  width: 3rem !important;
+  height: 3rem !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border: .125rem solid #d8b45c !important;
+  border-radius: 50% !important;
+  background: #111827 !important;
+  color: #fff4c2 !important;
+  box-shadow: 0 .25rem 1.125rem rgb(0 0 0 / 55%), 0 0 1rem rgb(216 180 92 / 35%) !important;
+  font: 700 1.25rem/1 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+  cursor: move !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  -webkit-tap-highlight-color: transparent !important;
+  touch-action: none !important;
+  pointer-events: auto !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  transform: none !important;
+  z-index: 999990 !important;
+}
+
+#${PREVIEW_DIAGNOSTICS_BUBBLE_ID}[data-state="success"] {
+  border-color: #52d273 !important;
+  box-shadow: 0 .25rem 1.125rem rgb(0 0 0 / 55%), 0 0 1.125rem rgb(82 210 115 / 45%) !important;
+}
+
+#${PREVIEW_DIAGNOSTICS_BUBBLE_ID}[data-state="warning"] {
+  border-color: #ffb020 !important;
+}
+
+#${PREVIEW_DIAGNOSTICS_BUBBLE_ID}[data-state="error"] {
+  border-color: #ff5d5d !important;
+}
+
+#${PREVIEW_DIAGNOSTICS_PANEL_ID} {
+  all: initial !important;
+  position: fixed !important;
+  top: .5rem !important;
+  left: .5rem !important;
+  box-sizing: border-box !important;
+  display: none !important;
+  width: min(24rem, calc(100vw - 1rem)) !important;
+  max-height: calc(100vh - 1rem) !important;
+  max-height: calc(100dvh - 1rem) !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  border: .0625rem solid #596271 !important;
+  border-radius: .75rem !important;
+  background: #111318 !important;
+  color: #edf0f5 !important;
+  box-shadow: 0 .875rem 3.125rem rgb(0 0 0 / 72%) !important;
+  font: .8125rem/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+  text-align: left !important;
+  pointer-events: auto !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  transform: none !important;
+  z-index: 999989 !important;
+}
+
+#${PREVIEW_DIAGNOSTICS_PANEL_ID}[data-open="true"] {
+  display: flex !important;
+}
+
+#${PREVIEW_DIAGNOSTICS_PANEL_ID},
+#${PREVIEW_DIAGNOSTICS_PANEL_ID} * {
+  box-sizing: border-box !important;
+}
+
+#${PREVIEW_DIAGNOSTICS_PANEL_ID} .dao-term-preview-diagnostics__header {
+  display: flex !important;
+  flex: 0 0 auto !important;
+  align-items: center !important;
+  gap: .5rem !important;
+  padding: .6875rem .75rem !important;
+  border-bottom: .0625rem solid #343a45 !important;
+  background: #171a21 !important;
+  cursor: move !important;
+  touch-action: none !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+#${PREVIEW_DIAGNOSTICS_PANEL_ID} .dao-term-preview-diagnostics__title {
+  all: initial !important;
+  flex: 1 1 auto !important;
+  color: #fff !important;
+  font: 700 .9375rem/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+}
+
+#${PREVIEW_DIAGNOSTICS_PANEL_ID} .dao-term-preview-diagnostics__body {
+  display: block !important;
+  overflow: auto !important;
+  padding: .75rem !important;
+}
+
+#${PREVIEW_DIAGNOSTICS_PANEL_ID} .dao-term-preview-diagnostics__status {
+  display: block !important;
+  margin: 0 0 .625rem !important;
+  padding: .5rem .625rem !important;
+  border: .0625rem solid #46505e !important;
+  border-radius: .5rem !important;
+  background: #1b2028 !important;
+  color: #dce3ee !important;
+}
+
+#${PREVIEW_DIAGNOSTICS_PANEL_ID} .dao-term-preview-diagnostics__status[data-state="success"] {
+  border-color: #347f49 !important;
+}
+
+#${PREVIEW_DIAGNOSTICS_PANEL_ID} .dao-term-preview-diagnostics__status[data-state="warning"] {
+  border-color: #8a6116 !important;
+}
+
+#${PREVIEW_DIAGNOSTICS_PANEL_ID} .dao-term-preview-diagnostics__status[data-state="error"] {
+  border-color: #944040 !important;
+}
+
+#${PREVIEW_DIAGNOSTICS_PANEL_ID} .dao-term-preview-diagnostics__summary {
+  display: block !important;
+  margin: 0 0 .625rem !important;
+  color: #b9c2d0 !important;
+  white-space: pre-wrap !important;
+}
+
+#${PREVIEW_DIAGNOSTICS_PANEL_ID} .dao-term-preview-diagnostics__report {
+  display: block !important;
+  width: 100% !important;
+  height: clamp(13rem, 42vh, 26rem) !important;
+  height: clamp(13rem, 42dvh, 26rem) !important;
+  resize: vertical !important;
+  overflow: auto !important;
+  margin: 0 0 .625rem !important;
+  padding: .625rem !important;
+  border: .0625rem solid #444d5a !important;
+  border-radius: .5rem !important;
+  background: #090b0f !important;
+  color: #d8e0ea !important;
+  -webkit-text-fill-color: #d8e0ea !important;
+  font: .75rem/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace !important;
+  white-space: pre !important;
+}
+
+#${PREVIEW_DIAGNOSTICS_PANEL_ID} .dao-term-preview-diagnostics__actions {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: .5rem !important;
+}
+
+#${PREVIEW_DIAGNOSTICS_PANEL_ID} .dao-term-preview-diagnostics__button {
+  all: initial !important;
+  box-sizing: border-box !important;
+  min-height: 2.125rem !important;
+  padding: .375rem .75rem !important;
+  border: .0625rem solid #596577 !important;
+  border-radius: .5rem !important;
+  background: #252b35 !important;
+  color: #f2f5f9 !important;
+  font: 600 .8125rem/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+  cursor: pointer !important;
+  touch-action: manipulation !important;
+}
+
+#${PREVIEW_DIAGNOSTICS_PANEL_ID} .dao-term-preview-diagnostics__button:disabled {
+  cursor: wait !important;
+  opacity: .55 !important;
+}
+
+#${PREVIEW_DIAGNOSTICS_PANEL_ID} .dao-term-preview-diagnostics__button--primary {
+  border-color: #b6903d !important;
+  background: #9b772c !important;
+  color: #fff !important;
+}
+
+#${PREVIEW_DIAGNOSTICS_PANEL_ID} .dao-term-preview-diagnostics__note {
+  all: initial !important;
+  display: block !important;
+  margin: .5625rem 0 0 !important;
+  color: #818b9b !important;
+  font: .6875rem/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+}
+
+@media (max-width: 30rem) {
+  #${PREVIEW_DIAGNOSTICS_BUBBLE_ID}[data-panel-open="true"] {
+    visibility: hidden !important;
+    pointer-events: none !important;
+  }
+}
+`;
+}
+
+function actionButton(document: Document, text: string, action: string): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'dao-term-preview-diagnostics__button';
+  button.dataset.action = action;
+  button.textContent = text;
+  return button;
+}
+
+function element<K extends keyof HTMLElementTagNameMap>(
+  document: Document,
+  tagName: K,
+  className: string,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tagName);
+  node.className = className;
+  return node;
+}
+
+async function waitForDocumentBody(targetWindow: Window): Promise<HTMLElement> {
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    if (targetWindow.document.body) {
+      return targetWindow.document.body;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error('Preview diagnostics could not find the visible document.body within 10000ms.');
+}
+
+function makeDraggable(
+  targetWindow: Window,
+  target: HTMLElement,
+  handle: HTMLElement,
+  options: DragOptions,
+): () => void {
+  const document = targetWindow.document;
+  const PointerEventConstructor = (targetWindow as Window & {
+    PointerEvent?: typeof PointerEvent;
+  }).PointerEvent;
+  const hasPointerEvents = typeof PointerEventConstructor === 'function';
+  let drag: DragState | undefined;
+
+  const start = (event: MouseEvent | PointerEvent | TouchEvent): void => {
+    if (event.type === 'mousedown' && 'button' in event && event.button !== 0) {
+      return;
+    }
+    const eventTarget = event.target;
+    const closest = eventTarget && typeof (eventTarget as Element).closest === 'function'
+      ? (eventTarget as Element).closest.bind(eventTarget as Element)
+      : undefined;
+    if (
+      options.ignoreInteractiveDescendants
+      && closest?.('button, input, textarea, select, a')
+    ) {
+      return;
+    }
+    const point = eventPoint(event);
+    const rect = target.getBoundingClientRect();
+    drag = {
+      pointerId: 'pointerId' in event ? event.pointerId : undefined,
+      startX: point.x,
+      startY: point.y,
+      startLeft: rect.left,
+      startTop: rect.top,
+      moved: false,
+    };
+    if ('pointerId' in event && handle.setPointerCapture) {
+      try {
+        handle.setPointerCapture(event.pointerId);
+      } catch {
+        // Some WebViews expose setPointerCapture but reject synthetic pointers.
+      }
+    }
+    preventAndStop(event);
+  };
+
+  const move = (event: MouseEvent | PointerEvent | TouchEvent): void => {
+    if (!drag) {
+      return;
+    }
+    if (
+      'pointerId' in event
+      && drag.pointerId !== undefined
+      && event.pointerId !== drag.pointerId
+    ) {
+      return;
+    }
+    const point = eventPoint(event);
+    const deltaX = point.x - drag.startX;
+    const deltaY = point.y - drag.startY;
+    if (!drag.moved && Math.hypot(deltaX, deltaY) < 5) {
+      return;
+    }
+    drag.moved = true;
+    const width = target.offsetWidth || target.getBoundingClientRect().width;
+    const height = target.offsetHeight || target.getBoundingClientRect().height;
+    const left = Math.max(0, Math.min(
+      drag.startLeft + deltaX,
+      targetWindow.innerWidth - width,
+    ));
+    const top = Math.max(0, Math.min(
+      drag.startTop + deltaY,
+      targetWindow.innerHeight - height,
+    ));
+    setFixedPosition(target, left, top);
+    preventAndStop(event);
+  };
+
+  const end = (event: MouseEvent | PointerEvent | TouchEvent): void => {
+    if (!drag) {
+      return;
+    }
+    const didMove = drag.moved;
+    const cancelled = event.type.endsWith('cancel');
+    drag = undefined;
+    preventAndStop(event);
+    if (didMove) {
+      options.onMoveEnd?.();
+    } else if (!cancelled) {
+      options.onTap?.();
+    }
+  };
+
+  if (hasPointerEvents) {
+    handle.addEventListener('pointerdown', start);
+    document.addEventListener('pointermove', move, { passive: false });
+    document.addEventListener('pointerup', end, { passive: false });
+    document.addEventListener('pointercancel', end, { passive: false });
+  } else {
+    handle.addEventListener('mousedown', start);
+    handle.addEventListener('touchstart', start, { passive: false });
+    document.addEventListener('mousemove', move, { passive: false });
+    document.addEventListener('touchmove', move, { passive: false });
+    document.addEventListener('mouseup', end, { passive: false });
+    document.addEventListener('touchend', end, { passive: false });
+    document.addEventListener('touchcancel', end, { passive: false });
+  }
+
+  return () => {
+    if (hasPointerEvents) {
+      handle.removeEventListener('pointerdown', start);
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', end);
+      document.removeEventListener('pointercancel', end);
+    } else {
+      handle.removeEventListener('mousedown', start);
+      handle.removeEventListener('touchstart', start);
+      document.removeEventListener('mousemove', move);
+      document.removeEventListener('touchmove', move);
+      document.removeEventListener('mouseup', end);
+      document.removeEventListener('touchend', end);
+      document.removeEventListener('touchcancel', end);
+    }
+  };
+}
+
+function eventPoint(event: MouseEvent | PointerEvent | TouchEvent): { x: number; y: number } {
+  if ('touches' in event) {
+    const touch = event.touches[0] ?? event.changedTouches[0];
+    if (touch) {
+      return { x: touch.clientX, y: touch.clientY };
+    }
+  }
+  const pointer = event as MouseEvent | PointerEvent;
+  return { x: pointer.clientX, y: pointer.clientY };
+}
+
+function preventAndStop(event: Event): void {
+  if (event.cancelable) {
+    event.preventDefault();
+  }
+  event.stopPropagation();
+}
+
+function setFixedPosition(target: HTMLElement, left: number, top: number): void {
+  target.style.setProperty('left', `${left}px`, 'important');
+  target.style.setProperty('top', `${top}px`, 'important');
+  target.style.setProperty('right', 'auto', 'important');
+  target.style.setProperty('bottom', 'auto', 'important');
+}
+
+async function runAction(
+  button: HTMLButtonElement,
+  pendingLabel: string,
+  idleLabel: string,
+  action: () => void | Promise<void>,
+): Promise<void> {
+  button.disabled = true;
+  button.textContent = pendingLabel;
+  try {
+    await action();
+  } finally {
+    button.disabled = false;
+    button.textContent = idleLabel;
+  }
+}
+
+async function copyReport({
+  sourceWindow,
+  targetWindow,
+  report,
+  value,
+  button,
+}: {
+  sourceWindow: Window;
+  targetWindow: Window;
+  report: HTMLTextAreaElement;
+  value: string;
+  button: HTMLButtonElement;
+}): Promise<void> {
+  report.value = value;
+  report.focus();
+  report.select();
+  report.setSelectionRange(0, value.length);
+
+  let copied = false;
+  try {
+    copied = typeof targetWindow.document.execCommand === 'function'
+      && targetWindow.document.execCommand('copy');
+  } catch {
+    copied = false;
+  }
+
+  if (!copied) {
+    for (const clipboard of [targetWindow.navigator.clipboard, sourceWindow.navigator.clipboard]) {
+      if (typeof clipboard?.writeText !== 'function') {
+        continue;
+      }
+      try {
+        await clipboard.writeText(value);
+        copied = true;
+        break;
+      } catch {
+        // Try the next realm, then leave the report selected for manual copy.
+      }
+    }
+  }
+
+  button.textContent = copied ? '已复制' : '复制失败，结果已全选';
+  targetWindow.setTimeout(() => {
+    button.textContent = '复制诊断结果';
+  }, 1_800);
+}
+
+function isSavedPosition(value: unknown): value is { left: number; top: number } {
+  if (!value || typeof value !== 'object') {
+    return false;
+  }
+  const record = value as Record<string, unknown>;
+  return typeof record.left === 'number'
+    && Number.isFinite(record.left)
+    && typeof record.top === 'number'
+    && Number.isFinite(record.top);
+}

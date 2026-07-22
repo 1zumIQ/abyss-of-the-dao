@@ -5,7 +5,10 @@ import {
   installTavernBridge,
 } from './tavern-window-bridge';
 import { injectWindowModule } from '@/platform/embedded';
-import { runtimeModuleUrlFor } from '../../entrypoint/runtime-url';
+import {
+  runtimeModuleUrlFor,
+  termIndexUrlFor,
+} from '../../entrypoint/runtime-url';
 import type { TavernBridge } from './scan-eligibility';
 
 describe('daoyuan term widget loader helpers', () => {
@@ -14,6 +17,18 @@ describe('daoyuan term widget loader helpers', () => {
       .toBe('http://127.0.0.1:3000/scripts/prod/latest/daoyuan-term-widget.runtime.js');
     expect(runtimeModuleUrlFor('https://cdn.daoyuan.mayuworld.com/scripts/prod/latest/daoyuan-term-widget.min.js?v=20260706'))
       .toBe('https://cdn.daoyuan.mayuworld.com/scripts/prod/latest/daoyuan-term-widget.runtime.min.js?v=20260706');
+  });
+
+  it('resolves the term index next to loader and runtime bundle URLs', () => {
+    expect(termIndexUrlFor(
+      'https://cdn.daoyuan.mayuworld.com/scripts/preview/latest/daoyuan-term-widget.min.js?v=20260722',
+    )).toBe(
+      'https://cdn.daoyuan.mayuworld.com/scripts/preview/latest/term-index/latest.json?v=20260722',
+    );
+    expect(termIndexUrlFor(
+      'http://127.0.0.1:3000/scripts/preview/latest/daoyuan-term-widget.runtime.js',
+      'v52',
+    )).toBe('http://127.0.0.1:3000/scripts/preview/latest/term-index/v52.json');
   });
 
   it('captures JS-Slash-Runner Tavern Helper APIs from the script iframe window', () => {
