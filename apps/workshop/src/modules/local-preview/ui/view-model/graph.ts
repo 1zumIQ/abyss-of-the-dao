@@ -333,7 +333,7 @@ function accessibleNodeTitle(
 ): string {
   const title = nodeTitle(node, index);
   if (title !== node.ownerId) return title;
-  return node.kind === 'package' ? '未识别的包' : '未识别的角色卡组件';
+  return node.kind === 'package' ? '未识别的扩展' : '未识别的角色卡组件';
 }
 
 function relationFacts(

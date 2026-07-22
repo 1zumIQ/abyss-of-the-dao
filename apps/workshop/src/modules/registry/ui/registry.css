@@ -6,16 +6,6 @@
    本模块为 browser-safe,不可引用 @daoyuan/ui 的 client 组件)。
    ========================================================================== */
 
-/* ---- 发布保障胶囊(目录页头下方) ---- */
-.c-pub-proofs {
-  display: flex;
-  flex-wrap: wrap;
-  margin: 0;
-  padding: 0;
-  gap: var(--space-2);
-  list-style: none;
-}
-
 /* ---- 目录筛选工具条 ---- */
 .c-pub-filters {
   display: flex;
@@ -348,10 +338,6 @@ a.c-pub-byline:hover strong {
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, var(--gold) 48%, transparent);
   text-underline-offset: 0.2em;
-}
-
-.c-pub-proof-hash {
-  overflow-wrap: anywhere;
 }
 
 .c-pub-missing {

@@ -46,7 +46,7 @@ function RelationSummary({ release }: Readonly<{
         </section>
       ))}
       {release.relations.truncated ? (
-        <p className="c-pub-note">这里只展示有界关系摘要，完整关系在本地检查时读取。</p>
+        <p className="c-pub-note">还有更多关系，将在本地预览中显示。</p>
       ) : null}
     </div>
   );
@@ -90,9 +90,9 @@ export function ConsumerReleaseView({
 
       {release.availability === 'yanked' ? (
         <section className="c-empty c-pub-empty" role="status" aria-label="版本安装状态">
-          <h2 className="c-empty__title">这个版本已撤回，禁止新安装</h2>
+          <h2 className="c-empty__title">这个版本已撤回</h2>
           <p className="c-empty__description">
-            页面只保留历史事实；已安装的本地版本仍可移出配置。
+            不能再选择这个版本。如果已经安装，仍可在本地预览中移除。
           </p>
         </section>
       ) : null}
@@ -138,7 +138,6 @@ export function ConsumerReleaseView({
           <section className="c-panel" aria-labelledby="release-content-title">
             <div className="c-panel__head">
               <h2 className="c-panel__title" id="release-content-title">内容构成</h2>
-              <span className="c-panel__meta">来自固定目录索引</span>
             </div>
             <div className="c-panel__body l-stack">
               <div className="c-stats">
@@ -149,9 +148,6 @@ export function ConsumerReleaseView({
                   </div>
                 ))}
               </div>
-              <p className="c-pub-note">
-                README、条目正文与资源清单不进入全量目录索引；本地检查只会按精确闭包读取并验证需要的版本文档。
-              </p>
             </div>
           </section>
 
@@ -165,27 +161,6 @@ export function ConsumerReleaseView({
             </div>
             <div className="c-panel__body">
               <RelationSummary release={release} />
-            </div>
-          </section>
-
-          <section className="c-panel" aria-labelledby="artifact-proof-title">
-            <div className="c-panel__head">
-              <h2 className="c-panel__title" id="artifact-proof-title">可验证发布物</h2>
-            </div>
-            <div className="c-panel__body l-stack">
-              <p className="c-pub-note">
-                V1 的目录选择只调整本地临时方案，不会自动下载或安装发布物。
-              </p>
-              <dl className="c-facts">
-                <div className="c-facts__row">
-                  <dt>SHA-256</dt>
-                  <dd><code className="c-pub-proof-hash">{release.artifact.sha256}</code></dd>
-                </div>
-                <div className="c-facts__row">
-                  <dt>Content-Type</dt>
-                  <dd><code>{release.artifact.mediaType}</code></dd>
-                </div>
-              </dl>
             </div>
           </section>
 
@@ -230,10 +205,10 @@ export function ConsumerPackageWithoutInstallableReleaseView({
       </nav>
       <PageIntro
         title={packageId}
-        description="这个 package 的正式版本均已撤回，当前没有可选择版本。"
+        description="这个扩展的所有版本均已撤回，当前没有可选择版本。"
         actions={actions}
       />
-      <section className="c-panel c-pub-identity" aria-label="Package 信息">
+      <section className="c-panel c-pub-identity" aria-label="扩展信息">
         <div className="c-pub-identity__main">
           <div className="c-pub-identity__badges">
             <PackageTypeBadge type={type} />
@@ -247,7 +222,7 @@ export function ConsumerPackageWithoutInstallableReleaseView({
         <section className="c-empty" role="status">
           <h2 className="c-empty__title">没有可选择版本</h2>
           <p className="c-empty__description">
-            版本历史仅用于只读诊断；所有已撤回版本都禁止新加入或锁定。
+            你仍可查看版本历史，但不能再加入或锁定这些版本。
           </p>
         </section>
         <aside className="c-pub-release__sidebar">

@@ -186,10 +186,12 @@ describe('LocalPreviewWorkspace', () => {
     render(<LocalPreviewWorkspaceView preview={preview.value} />);
 
     expect(screen.getByLabelText('选择 JSON 文件')).toBeEnabled();
-    expect(screen.getByText('正文不发送网络请求')).toBeInTheDocument();
-    expect(await screen.findByRole('heading', { name: '当前没有可显示的包或组件' }))
+    expect(screen.getByText('SillyTavern 角色卡 JSON，最大 16 MiB'))
       .toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: '当前没有准备中的调整' }))
+    expect(screen.queryByText('正文不发送网络请求')).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '暂无内容' }))
+      .toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '还没有调整' }))
       .toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/Discord|配额|保存配置|创建配置/u);
   });
@@ -257,11 +259,11 @@ describe('LocalPreviewWorkspace', () => {
     const preview = createPreview(CARD_STATE);
     render(<LocalPreviewWorkspaceView preview={preview.value} />);
 
-    expect(screen.getByText('已识别角色卡')).toBeInTheDocument();
+    expect(screen.getByText('已读取')).toBeInTheDocument();
     expect(screen.getAllByText('冬日扩展').length).toBeGreaterThan(0);
     expect(screen.getByText('准备加入 v2.0.0')).toBeInTheDocument();
-    expect(screen.getAllByText('尚无结论').length).toBeGreaterThan(0);
-    expect(screen.queryByText('当前没有准备中的调整')).not.toBeInTheDocument();
+    expect(screen.getAllByText('尚未完成').length).toBeGreaterThan(0);
+    expect(screen.queryByText('还没有调整')).not.toBeInTheDocument();
     expect(screen.queryByText('依赖关系详情尚未准备完成')).not.toBeInTheDocument();
     expect(screen.queryByText('检查通过')).not.toBeInTheDocument();
   });
@@ -272,7 +274,7 @@ describe('LocalPreviewWorkspace', () => {
 
     expect(screen.getByText('暂时无法检查更新，正在使用上次成功读取的内容。'))
       .toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '撤销上次调整' }));
+    fireEvent.click(screen.getByRole('button', { name: '撤销调整' }));
     expect(preview.actions.undo).toHaveBeenCalledTimes(1);
   });
 
@@ -289,6 +291,6 @@ describe('LocalPreviewWorkspace', () => {
     render(<LocalPreviewWorkspaceView preview={preview.value} />);
 
     expect(screen.getByLabelText('刷新后重新选择')).toBeDisabled();
-    expect(screen.getByRole('button', { name: '撤销上次调整' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '撤销调整' })).toBeDisabled();
   });
 });

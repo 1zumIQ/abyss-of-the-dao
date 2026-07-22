@@ -14,27 +14,27 @@ import { LocalPreviewUnifiedDiff } from './LocalPreviewUnifiedDiff';
 function conflictOverlay(): LocalPreviewDiagnosticOverlayViewModelV1 {
   return {
     state: 'conflict',
-    title: '发现需要处理的冲突',
-    description: '图中只高亮已证明的最小冲突关系。',
+    title: '发现冲突',
+    description: '请处理下方标出的冲突。',
     ariaLive: 'polite',
     items: [{
       code: 'DECLARED_CONFLICT',
       severity: 'blocked',
-      title: '启用的内容命中冲突声明',
-      description: '冲突关系已在合并图中标出。',
+      title: '启用的内容互相冲突',
+      description: '请查看图中标出的关系。',
       nodeIds: ['package:one', 'package:two'],
       edgeIds: ['conflict:one<->two'],
       unresolvedRelationIds: [],
-      accessibleText: '启用的内容命中冲突声明。冲突关系已在合并图中标出。',
+      accessibleText: '启用的内容互相冲突。请查看图中标出的关系。',
     }, {
       code: 'UNAVAILABLE_PACKAGE_RELEASE',
       severity: 'blocked',
-      title: '方案中仍有不可用的包版本',
-      description: '不可用版本不能形成新的有效方案。',
+      title: '选择中包含不可用版本',
+      description: '请移除不可用的版本。',
       nodeIds: ['package:other'],
       edgeIds: [],
       unresolvedRelationIds: [],
-      accessibleText: '方案中仍有不可用的包版本。',
+      accessibleText: '选择中包含不可用版本。',
     }],
     minimumConflict: {
       explicit: true,
@@ -45,7 +45,7 @@ function conflictOverlay(): LocalPreviewDiagnosticOverlayViewModelV1 {
     highlightedNodeIds: ['package:one', 'package:other', 'package:two'],
     highlightedEdgeIds: ['conflict:one<->two'],
     highlightedUnresolvedRelationIds: [],
-    accessibleText: '发现需要处理的冲突。图中只高亮已证明的最小冲突关系。',
+    accessibleText: '发现冲突。请处理下方标出的冲突。',
   };
 }
 
@@ -96,22 +96,21 @@ function changedDiff(): LocalPreviewUnifiedDiffViewModelV1 {
 }
 
 describe('LocalPreviewDiagnosticOverlay', () => {
-  it('labels the proven minimum conflict without hiding independent blockers', () => {
+  it('shows every actionable conflict without exposing proof internals', () => {
     const { container } = render(
       <LocalPreviewDiagnosticOverlay overlay={conflictOverlay()} />,
     );
 
     expect(screen.getByRole('status')).toHaveAttribute('aria-live', 'polite');
-    expect(screen.getByText('已证明的最小冲突范围：2 个节点，1 条可见关系，0 条待确认关系'))
-      .toBeInTheDocument();
+    expect(screen.queryByText(/最小冲突|节点|可见关系/u)).not.toBeInTheDocument();
     expect(container.querySelector('[data-diagnostic-code="DECLARED_CONFLICT"]'))
       .toBeInTheDocument();
     expect(container.querySelector('[data-diagnostic-code="UNAVAILABLE_PACKAGE_RELEASE"]'))
       .toBeInTheDocument();
-    expect(screen.getAllByText('阻断')).toHaveLength(2);
+    expect(screen.getAllByText('需处理')).toHaveLength(2);
   });
 
-  it('does not describe derived conflict references as a proven minimum', () => {
+  it('keeps derived conflict bookkeeping out of user copy', () => {
     const overlay = conflictOverlay();
     render(<LocalPreviewDiagnosticOverlay overlay={{
       ...overlay,
@@ -121,11 +120,8 @@ describe('LocalPreviewDiagnosticOverlay', () => {
       },
     }} />);
 
-    expect(screen.getByText('当前冲突范围：2 个节点，1 条可见关系，0 条待确认关系'))
-      .toBeInTheDocument();
-    expect(screen.getByText('图中标出当前发现的冲突关系；尚未取得可收窄的最小冲突证明。'))
-      .toBeInTheDocument();
-    expect(screen.queryByText(/已证明的最小冲突范围/)).not.toBeInTheDocument();
+    expect(screen.getByText('请处理下方标出的冲突。')).toBeInTheDocument();
+    expect(screen.queryByText(/冲突范围|最小冲突|证明/u)).not.toBeInTheDocument();
   });
 });
 
@@ -183,9 +179,9 @@ describe('LocalPreviewUnifiedDiff', () => {
       },
     }} />);
 
-    expect(screen.getByRole('heading', { name: '当前没有准备中的调整' }))
+    expect(screen.getByRole('heading', { name: '还没有调整' }))
       .toBeInTheDocument();
-    expect(screen.getByText('选择 package、版本或开关后，变化会统一显示在这里。'))
+    expect(screen.getByText('调整版本或开关后，变化会显示在这里。'))
       .toBeInTheDocument();
   });
 });

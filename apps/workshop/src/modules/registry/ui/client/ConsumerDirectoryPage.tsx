@@ -1,6 +1,5 @@
 'use client';
 
-import { Badge } from '@daoyuan/ui/badge';
 import { useMemo } from 'react';
 
 import {
@@ -54,14 +53,8 @@ export function ConsumerDirectoryPage({
     >
       <PageIntro
         title="公开目录"
-        description="浏览《道渊》官方 DLC 与社区 MOD，并把选择加入本标签页的本地预览。"
+        description="浏览官方 DLC 和社区 MOD，选择后可查看它们与当前角色卡是否兼容。"
       />
-      <ul className="c-pub-proofs" aria-label="发布保障">
-        <li><Badge variant="outline">审核发布</Badge></li>
-        <li><Badge variant="outline">语义化版本依赖</Badge></li>
-        <li><Badge variant="outline">Ed25519 签名</Badge></li>
-        <li><Badge variant="outline">不可变归档</Badge></li>
-      </ul>
       <DirectoryFilters key={routeKey} query={query} />
       <section className="l-stack" aria-labelledby="workshop-directory-title">
         <div className="c-pub-list-head">

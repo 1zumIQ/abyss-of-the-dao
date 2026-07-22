@@ -184,19 +184,19 @@ const UI_ERRORS = Object.freeze({
   }),
   registryUnavailable: Object.freeze({
     code: 'registry-unavailable',
-    message: '暂时无法读取可验证的公开内容；仍可导入角色卡进行通用只读预览。',
+    message: '暂时无法加载公开目录，仍可查看角色卡中的已安装内容。',
   }),
   snapshotExpired: Object.freeze({
     code: 'snapshot-expired',
-    message: '本次内容快照已过期，请刷新页面后重试。',
+    message: '内容已更新，请刷新页面后重试。',
   }),
   sessionEnded: Object.freeze({
     code: 'session-ended',
-    message: '本地预览会话已结束，请刷新页面后重试。',
+    message: '预览已结束，请刷新页面后重试。',
   }),
   checkIncomplete: Object.freeze({
     code: 'check-incomplete',
-    message: '本次本地检查未能完成，请重试。',
+    message: '检查没有完成，请重试。',
   }),
 } satisfies Record<string, WorkshopPreviewUiError>);
 

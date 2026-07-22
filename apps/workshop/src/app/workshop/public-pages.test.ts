@@ -67,7 +67,7 @@ describe('Workshop public page delivery', () => {
     );
 
     expect(releaseView).toContain("release.availability === 'available'");
-    expect(releaseView).toContain('这个版本已撤回，禁止新安装');
+    expect(releaseView).toContain('这个版本已撤回');
     expect(releaseView).not.toContain('signingKeyId');
     expect(releaseView).not.toContain('hasReadme');
     expect(releaseView).not.toContain('downloadUrl');

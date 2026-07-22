@@ -75,23 +75,36 @@ export function LocalPreviewSelectedNodeInspector({
   const requestKey = selectedGraphNode === null
     ? null
     : `${revision}\u0000${selectedGraphNode.nodeId}`;
+  const selectedNodeKind = selectedGraphNode?.kind ?? null;
+  const selectedOwnerId = selectedGraphNode?.ownerId ?? null;
   const [state, setState] = useState<SelectedNodeState>(() => ({
     requestKey: requestKey ?? '',
     status: 'loading',
     node: null,
   }));
+  const retainedState = state.status === 'ready'
+    && state.node.nodeId === selectedGraphNode?.nodeId
+    ? state
+    : null;
   const visibleState = requestKey === null
     ? null
     : state.requestKey === requestKey
       ? state
-      : { requestKey, status: 'loading' as const, node: null };
+      : retainedState ?? { requestKey, status: 'loading' as const, node: null };
+  const detailRefreshing = visibleState?.status === 'ready'
+    && visibleState.requestKey !== requestKey;
 
   useEffect(() => {
-    if (selectedGraphNode === null || requestKey === null) return;
+    if (
+      selectedNodeKind === null
+      || selectedOwnerId === null
+      || requestKey === null
+      || checking
+    ) return;
     const controller = new AbortController();
     void loadNodeDetail({
-      nodeKind: selectedGraphNode.kind,
-      ownerId: selectedGraphNode.ownerId,
+      nodeKind: selectedNodeKind,
+      ownerId: selectedOwnerId,
     }, { signal: controller.signal }).then(
       (node) => {
         if (controller.signal.aborted) return;
@@ -107,7 +120,7 @@ export function LocalPreviewSelectedNodeInspector({
       },
     );
     return () => controller.abort();
-  }, [loadNodeDetail, requestKey, selectedGraphNode]);
+  }, [checking, loadNodeDetail, requestKey, selectedNodeKind, selectedOwnerId]);
 
   if (visibleState === null) {
     return (
@@ -124,16 +137,15 @@ export function LocalPreviewSelectedNodeInspector({
   if (visibleState.status === 'loading') {
     return (
       <section className={styles.nodeInspector} role="status">
-        <h3>正在读取节点详情</h3>
-        <p>只会从 Worker 读取这一项的受限投影。</p>
+        <h3>正在读取详情</h3>
       </section>
     );
   }
   if (visibleState.status === 'failed') {
     return (
       <section className={styles.nodeInspector} role="alert">
-        <h3>节点详情暂时不可用</h3>
-        <p>依赖图仍然可用；可以重新选择节点后再试。</p>
+        <h3>暂时无法读取详情</h3>
+        <p>请重新选择后再试。</p>
       </section>
     );
   }
@@ -141,7 +153,7 @@ export function LocalPreviewSelectedNodeInspector({
     <LocalPreviewNodeInspector
       applyPackageContentAction={applyPackageContentAction}
       applySwitchAction={applySwitchAction}
-      checking={checking}
+      checking={checking || detailRefreshing}
       loadEntryContentDetail={loadEntryContentDetail}
       node={visibleState.node}
       setPackageIntent={setPackageIntent}

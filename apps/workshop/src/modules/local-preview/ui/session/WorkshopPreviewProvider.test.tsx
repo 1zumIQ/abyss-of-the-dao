@@ -377,7 +377,7 @@ describe('Workshop preview React session boundary', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(
-        '暂时无法读取可验证的公开内容',
+        '暂时无法加载公开目录',
       );
     });
     expect(document.body).not.toHaveTextContent(privateDetail);

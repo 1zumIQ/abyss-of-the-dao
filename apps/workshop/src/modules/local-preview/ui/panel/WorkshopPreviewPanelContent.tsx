@@ -87,7 +87,7 @@ export function WorkshopPreviewPanelContent({
               preview={preview}
             />
             <div className={styles.dockActions}>
-              <p>完整视图会展开调整差异和本地内容详情。</p>
+              <p>在完整预览中查看每项调整。</p>
               <Button asChild variant="outline">
                 <Link href="/workshop/configurations">查看完整预览</Link>
               </Button>

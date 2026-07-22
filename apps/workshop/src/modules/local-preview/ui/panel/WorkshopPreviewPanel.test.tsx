@@ -159,7 +159,7 @@ describe('WorkshopPreviewPanel', () => {
     const expand = screen.queryByRole('button', { name: '展开预览' });
     if (expand) fireEvent.click(expand);
 
-    fireEvent.click(screen.getByRole('button', { name: '尝试修复依赖' }));
+    fireEvent.click(screen.getByRole('button', { name: '尝试自动处理' }));
 
     expect(testState.preview.actions.repair).toHaveBeenCalledTimes(1);
   });

@@ -76,7 +76,7 @@ export function ReleaseReadmeSection({
             ) : null}
             {readme.previewTruncated ? (
               <p className="c-pub-note">
-                README 较长，页面仅展示安全的块级预览。{' '}
+                版本说明较长。{' '}
                 <a href={readme.rawUrl} target="_blank" rel="noopener noreferrer">
                   查看完整 Markdown 原文
                 </a>
@@ -195,14 +195,10 @@ export function ReleaseRelationsSection({
       </div>
       {projection.truncated ? (
         <p className="c-pub-note">
-          关系较多，页面只展示有界预览。{'completeArtifactUrl' in projection ? (
-            <>
-              完整签名关系位于{' '}
-              <a href={projection.completeArtifactUrl}>发布物</a>中。
-            </>
-          ) : (
-            '这个版本已撤回，页面不提供发布物安装入口。'
-          )}
+          还有更多关系。
+          {'completeArtifactUrl' in projection
+            ? ' 可在下载内容中查看。'
+            : ' 这个版本已撤回。'}
         </p>
       ) : null}
     </>

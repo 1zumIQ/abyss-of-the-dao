@@ -13,7 +13,7 @@ const LazyLocalPreviewGraph = dynamic<LocalPreviewGraphProps>(
   {
     loading: () => (
       <div className={styles.graphLoading} role="status">
-        正在载入依赖图
+        正在加载关系图
       </div>
     ),
     ssr: false,
