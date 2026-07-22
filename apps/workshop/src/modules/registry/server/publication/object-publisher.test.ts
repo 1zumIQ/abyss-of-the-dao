@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { getDownloadUrl } from '@vercel/blob';
 
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
@@ -337,6 +338,26 @@ describe('Registry immutable canonical object publisher', () => {
     })).resolves.toMatchObject({ disposition: 'replayed' });
     expect(harness.put).toHaveBeenCalledOnce();
     expect(harness.get).toHaveBeenCalledOnce();
+  });
+
+  it('accepts provider URLs whose DNS hostname uses mixed case', async () => {
+    const verified = await verifiedIndex();
+    const pathname = indexPathname(verified);
+    const harness = createPublicStore();
+    const url = `https://Workshop-Public.example/${pathname}`;
+    storeObject(harness.objects, pathname, verified.identity.bytes, {
+      url,
+      downloadUrl: getDownloadUrl(url),
+    });
+
+    await expect(publishRegistryIndexObjectV1({
+      store: harness.store,
+      pathname,
+      verifiedIndex: verified,
+    })).resolves.toMatchObject({
+      disposition: 'replayed',
+      destination: { url },
+    });
   });
 
   it('recovers a lost PUT response only from an exact verified object', async () => {
