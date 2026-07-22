@@ -15,6 +15,7 @@ import {
   type ReactNode,
 } from 'react';
 
+import { cn } from '@daoyuan/ui/cn';
 import { Dialog, DialogContent, DialogTitle } from '@daoyuan/ui/dialog';
 
 export type AccountSettingsIdentity = Readonly<{
@@ -23,6 +24,14 @@ export type AccountSettingsIdentity = Readonly<{
   avatarAlt: string;
   displayName: string;
   secondaryLabel: string;
+}>;
+
+export type AccountSettingsDialogClassNames = Readonly<{
+  closeButton?: string;
+  content?: string;
+  header?: string;
+  overlay?: string;
+  title?: string;
 }>;
 
 type AccountSettingsLoginAction =
@@ -47,6 +56,7 @@ type AccountSettingsDialogCommonProps = Readonly<{
   loadingLabel?: ReactNode;
   loginLabel?: ReactNode;
   logoutLabel?: ReactNode;
+  classNames?: AccountSettingsDialogClassNames;
 }>;
 
 export type AccountSettingsDialogProps = AccountSettingsDialogCommonProps
@@ -130,6 +140,7 @@ export function AccountSettingsDialog({
   logoutLabel = '退出登录',
   loginHref,
   onLogin,
+  classNames,
 }: AccountSettingsDialogProps) {
   const accountTitleId = useId();
 
@@ -137,10 +148,12 @@ export function AccountSettingsDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         aria-describedby={undefined}
-        className="c-account-settings-dialog__content"
+        className={cn('c-account-settings-dialog__content', classNames?.content)}
+        closeButtonClassName={classNames?.closeButton}
+        overlayClassName={classNames?.overlay}
       >
-        <div className="c-settings-dialog__header">
-          <DialogTitle>{title}</DialogTitle>
+        <div className={cn('c-settings-dialog__header', classNames?.header)}>
+          <DialogTitle className={classNames?.title}>{title}</DialogTitle>
         </div>
         <div className="c-settings-dialog__layout">
           <nav className="c-settings-dialog__navigation" aria-label="设置分区">

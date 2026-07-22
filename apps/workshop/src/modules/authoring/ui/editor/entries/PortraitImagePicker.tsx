@@ -1,14 +1,16 @@
 'use client';
 
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from '@daoyuan/ui/dialog';
 import { useState } from 'react';
 
 import type { WorkshopAuthoringAssetDescriptorV1 } from '@/modules/authoring/domain';
+import {
+  WorkshopModal,
+  WorkshopModalContent,
+  WorkshopModalDescription,
+  WorkshopModalTitle,
+  WorkshopOverlayBody,
+  WorkshopOverlayHeader,
+} from '@/modules/shell/ui';
 
 import { draftAssetPreviewPath } from '../../api';
 
@@ -76,48 +78,52 @@ export function PortraitImagePicker({
           </span>
         )}
       </button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <DialogTitle>选择图片</DialogTitle>
-          <DialogDescription className="c-ed-dialog__description">
-            选择一张已上传到这个草稿的图片。
-          </DialogDescription>
-          <div className="c-entries-picker__grid" role="listbox" aria-label="已上传的图片">
-            <button
-              type="button"
-              role="option"
-              aria-selected={value === null}
-              className="c-entries-picker__option c-entries-picker__option--clear"
-              onClick={() => choose(null)}
-            >
-              <span className="c-entries-picker__option-empty">不使用图片</span>
-            </button>
-            {assets.map((asset) => (
+      <WorkshopModal open={open} onOpenChange={setOpen}>
+        <WorkshopModalContent>
+          <WorkshopOverlayHeader>
+            <WorkshopModalTitle>选择图片</WorkshopModalTitle>
+            <WorkshopModalDescription>
+              选择一张已上传到这个草稿的图片。
+            </WorkshopModalDescription>
+          </WorkshopOverlayHeader>
+          <WorkshopOverlayBody>
+            <div className="c-entries-picker__grid" role="listbox" aria-label="已上传的图片">
               <button
-                key={asset.assetId}
                 type="button"
                 role="option"
-                aria-selected={value === asset.assetId}
-                className="c-entries-picker__option"
-                onClick={() => choose(asset.assetId)}
+                aria-selected={value === null}
+                className="c-entries-picker__option c-entries-picker__option--clear"
+                onClick={() => choose(null)}
               >
-                {/* eslint-disable-next-line @next/next/no-img-element -- 预览路由需要浏览器携带鉴权 cookie,next/image 优化器无法转发。 */}
-                <img
-                  className="c-entries-picker__option-thumb"
-                  src={draftAssetPreviewPath(draftId, asset.assetId)}
-                  alt=""
-                  loading="lazy"
-                />
-                <span className="c-entries-picker__option-name">{asset.label}</span>
-                <span className="c-entries-picker__option-path c-mono">{asset.path}</span>
+                <span className="c-entries-picker__option-empty">不使用图片</span>
               </button>
-            ))}
-          </div>
-          {assets.length === 0 ? (
-            <p className="c-entries-picker__none">还没有可用图片，请先到「图片与样式」上传。</p>
-          ) : null}
-        </DialogContent>
-      </Dialog>
+              {assets.map((asset) => (
+                <button
+                  key={asset.assetId}
+                  type="button"
+                  role="option"
+                  aria-selected={value === asset.assetId}
+                  className="c-entries-picker__option"
+                  onClick={() => choose(asset.assetId)}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element -- 预览路由需要浏览器携带鉴权 cookie,next/image 优化器无法转发。 */}
+                  <img
+                    className="c-entries-picker__option-thumb"
+                    src={draftAssetPreviewPath(draftId, asset.assetId)}
+                    alt=""
+                    loading="lazy"
+                  />
+                  <span className="c-entries-picker__option-name">{asset.label}</span>
+                  <span className="c-entries-picker__option-path c-mono">{asset.path}</span>
+                </button>
+              ))}
+            </div>
+            {assets.length === 0 ? (
+              <p className="c-entries-picker__none">还没有可用图片，请先到「图片与样式」上传。</p>
+            ) : null}
+          </WorkshopOverlayBody>
+        </WorkshopModalContent>
+      </WorkshopModal>
     </div>
   );
 }

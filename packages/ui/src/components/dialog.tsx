@@ -20,25 +20,34 @@ function DialogOverlay({
   return <DialogPrimitive.Overlay className={cn('c-dialog__overlay', className)} {...props} />;
 }
 
+export type DialogContentProps = React.ComponentProps<typeof DialogPrimitive.Content> & {
+  closeButtonClassName?: string;
+  closeLabel?: string;
+  onBackdropClick?: () => void;
+  overlayClassName?: string;
+  showCloseButton?: boolean;
+};
+
 function DialogContent({
   children,
   className,
+  closeButtonClassName,
   closeLabel = '关闭',
   onBackdropClick,
+  overlayClassName,
   showCloseButton = true,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> & {
-  closeLabel?: string;
-  onBackdropClick?: () => void;
-  showCloseButton?: boolean;
-}) {
+}: DialogContentProps) {
   return (
     <DialogPortal>
-      <DialogOverlay onPointerDown={onBackdropClick} />
+      <DialogOverlay className={overlayClassName} onPointerDown={onBackdropClick} />
       <DialogPrimitive.Content className={cn('c-dialog__content', className)} {...props}>
         {children}
         {showCloseButton ? (
-          <DialogPrimitive.Close className="c-dialog__close" aria-label={closeLabel}>
+          <DialogPrimitive.Close
+            className={cn('c-dialog__close', closeButtonClassName)}
+            aria-label={closeLabel}
+          >
             <X aria-hidden="true" />
           </DialogPrimitive.Close>
         ) : null}

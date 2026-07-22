@@ -1,0 +1,167 @@
+/* Workshop overlay family: shared chrome, distinct centered-modal and right-drawer geometry. */
+.c-dialog__overlay.c-workshop-overlay__backdrop,
+[data-slot="sheet-overlay"].c-workshop-overlay__backdrop {
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  -webkit-backdrop-filter: blur(0.375rem);
+  backdrop-filter: blur(0.375rem);
+}
+
+.c-dialog__content.c-workshop-overlay__surface,
+[data-slot="sheet-content"].c-workshop-overlay__surface {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 0;
+  overflow: hidden;
+  border: 0.0625rem solid color-mix(in srgb, var(--gold) 24%, var(--line-strong));
+  border-radius: var(--radius-xl);
+  color: var(--text);
+  background: color-mix(in srgb, var(--panel) 96%, var(--panel-raised));
+  box-shadow: 0 1.5rem 3.5rem rgb(0 0 0 / 46%);
+}
+
+.c-workshop-overlay__surface--modal {
+  --dialog-content-padding: 0;
+  --dialog-content-compact-padding: 0;
+}
+
+.c-workshop-overlay__surface--drawer[data-side="right"] {
+  --workshop-drawer-width: 28rem;
+
+  inset-block: var(--space-3);
+  inset-inline: auto var(--space-3);
+  width: min(var(--workshop-drawer-width), calc(100vw - 2 * var(--space-3)));
+  height: calc(100dvh - 2 * var(--space-3));
+  max-width: none;
+}
+
+.c-workshop-overlay__surface--drawer-compact[data-side="right"] {
+  --workshop-drawer-width: 21rem;
+}
+
+.c-workshop-overlay__header {
+  display: grid;
+  min-height: 5rem;
+  flex: 0 0 auto;
+  align-content: center;
+  gap: var(--space-1);
+  padding: var(--space-5) var(--space-16) var(--space-5) var(--space-6);
+  border-bottom: 0.0625rem solid color-mix(in srgb, var(--gold) 26%, var(--line));
+  background: color-mix(in srgb, var(--panel-raised) 86%, var(--panel));
+}
+
+.c-dialog__title.c-workshop-overlay__title,
+[data-slot="sheet-title"].c-workshop-overlay__title {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-serif);
+  font-size: var(--text-xl);
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  line-height: 1.35;
+}
+
+.c-workshop-overlay__description {
+  max-width: 40rem;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.65;
+}
+
+.c-workshop-overlay__body {
+  display: grid;
+  min-height: 0;
+  align-content: start;
+  gap: var(--space-5);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-6);
+}
+
+.c-workshop-overlay__footer {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-6);
+  border-top: 0.0625rem solid var(--line);
+  background: color-mix(in srgb, var(--panel-soft) 82%, var(--panel));
+}
+
+.c-dialog__close.c-workshop-overlay__close,
+[data-slot="sheet-close"].c-workshop-overlay__close {
+  top: var(--space-4);
+  right: var(--space-4);
+  width: 2.75rem;
+  height: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0.0625rem solid transparent;
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  background: transparent;
+}
+
+.c-dialog__close.c-workshop-overlay__close:hover,
+[data-slot="sheet-close"].c-workshop-overlay__close:hover {
+  border-color: var(--line-gold);
+  color: var(--text);
+  background: var(--accent);
+}
+
+.c-dialog__close.c-workshop-overlay__close:focus-visible,
+[data-slot="sheet-close"].c-workshop-overlay__close:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.1875rem;
+  box-shadow: none;
+}
+
+.c-dialog__close.c-workshop-overlay__close svg,
+[data-slot="sheet-close"].c-workshop-overlay__close svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+@media (max-width: 40rem) {
+  .c-workshop-overlay__surface--drawer[data-side="right"] {
+    inset-block: var(--space-2);
+    inset-inline-end: var(--space-2);
+    width: calc(100vw - 2 * var(--space-2));
+    height: calc(100dvh - 2 * var(--space-2));
+  }
+
+  .c-workshop-overlay__header {
+    min-height: 4.5rem;
+    padding: var(--space-4) var(--space-16) var(--space-4) var(--space-4);
+  }
+
+  .c-dialog__title.c-workshop-overlay__title,
+  [data-slot="sheet-title"].c-workshop-overlay__title {
+    font-size: var(--text-lg);
+  }
+
+  .c-workshop-overlay__body {
+    padding: var(--space-4);
+  }
+
+  .c-workshop-overlay__footer {
+    padding: var(--space-4);
+  }
+
+  .c-workshop-overlay__footer [data-slot="button"] {
+    min-height: 2.75rem;
+    flex: 1 1 auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-dialog__overlay.c-workshop-overlay__backdrop,
+  [data-slot="sheet-overlay"].c-workshop-overlay__backdrop,
+  .c-dialog__content.c-workshop-overlay__surface,
+  [data-slot="sheet-content"].c-workshop-overlay__surface {
+    transition-duration: 0.01ms;
+    animation-duration: 0.01ms;
+  }
+}

@@ -1,13 +1,6 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from '@daoyuan/ui/dialog';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -17,6 +10,16 @@ import type {
   WorkshopAuthoringDashboardPackageV1,
 } from '@/modules/authoring/domain';
 import { packagePageRoute } from '@/modules/registry/domain';
+import {
+  WorkshopModal,
+  WorkshopModalClose,
+  WorkshopModalContent,
+  WorkshopModalDescription,
+  WorkshopModalTitle,
+  WorkshopOverlayBody,
+  WorkshopOverlayFooter,
+  WorkshopOverlayHeader,
+} from '@/modules/shell/ui';
 
 import {
   createNextVersionDraft,
@@ -240,22 +243,26 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
           <p className="c-dashboard-rejection__reason">{rejection.reasonExcerpt}</p>
         </div>
       ) : null}
-      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-        <DialogContent>
-          <DialogTitle>删除这份草稿？</DialogTitle>
-          <DialogDescription className="c-dashboard-dialog__description">
-            「{item.displayName || item.slug}」从未发布。删除后无法恢复，其技术名称会被释放，之后可以再次使用。
-          </DialogDescription>
-          <p className="c-dashboard-dialog__id c-mono c-faint">{item.packageId}</p>
-          {deleteError ? (
-            <p className="c-dashboard-message c-dashboard-message--error" role="alert">
-              {deleteError}
-            </p>
-          ) : null}
-          <div className="c-dashboard-dialog__actions">
-            <DialogClose asChild>
+      <WorkshopModal open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <WorkshopModalContent>
+          <WorkshopOverlayHeader>
+            <WorkshopModalTitle>删除这份草稿？</WorkshopModalTitle>
+            <WorkshopModalDescription>
+              「{item.displayName || item.slug}」从未发布。删除后无法恢复，其技术名称会被释放，之后可以再次使用。
+            </WorkshopModalDescription>
+          </WorkshopOverlayHeader>
+          <WorkshopOverlayBody>
+            <p className="c-dashboard-dialog__id c-mono c-faint">{item.packageId}</p>
+            {deleteError ? (
+              <p className="c-dashboard-message c-dashboard-message--error" role="alert">
+                {deleteError}
+              </p>
+            ) : null}
+          </WorkshopOverlayBody>
+          <WorkshopOverlayFooter>
+            <WorkshopModalClose asChild>
               <Button type="button" variant="outline">取消</Button>
-            </DialogClose>
+            </WorkshopModalClose>
             <Button
               type="button"
               variant="destructive"
@@ -264,9 +271,9 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
             >
               {pending === 'delete' ? '正在删除…' : '确认删除'}
             </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+          </WorkshopOverlayFooter>
+        </WorkshopModalContent>
+      </WorkshopModal>
     </>
   );
 }

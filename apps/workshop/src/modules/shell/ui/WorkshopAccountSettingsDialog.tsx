@@ -12,6 +12,8 @@ import {
 import { AccountSettingsDialog } from '@daoyuan/ui/account-settings-dialog';
 import { useEffect, useRef, useState } from 'react';
 
+import { WORKSHOP_MODAL_CHROME_CLASSES } from './WorkshopOverlay';
+
 type AuthenticatedSession = Extract<AuthSessionResponse, { authenticated: true }>;
 
 const AUTH_SESSION_CHANNEL_NAMES = [
@@ -153,6 +155,7 @@ export function WorkshopAccountSettingsDialog({
 
   return (
     <AccountSettingsDialog
+      classNames={WORKSHOP_MODAL_CHROME_CLASSES}
       open={open}
       onOpenChange={onOpenChange}
       providerLabel="Discord"

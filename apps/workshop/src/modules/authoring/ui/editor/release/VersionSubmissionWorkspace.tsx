@@ -30,7 +30,7 @@ import {
   isAuthoringValidationStale,
   type AuthoringValidationView,
 } from '../authoring-validation-state';
-import { locatorLinkLabel } from '../issue-presentation';
+import { locatorLinkLabel, validationFindingMessage } from '../issue-presentation';
 
 const SEVERITY_COPY = { error: '错误', warning: '警告', info: '提示' } as const;
 
@@ -422,12 +422,15 @@ export function VersionSubmissionWorkspace({ diffContent, editor }: VersionSubmi
           {editor.rejection.feedback.length > 0 ? (
             <ul className="c-release-rejection__list">
               {editor.rejection.feedback.map((feedback) => (
-                <li className="c-release-rejection__item" key={feedback.feedbackId}>
+                <li
+                  className="c-release-rejection__item"
+                  data-feedback-code={feedback.code}
+                  key={feedback.feedbackId}
+                >
                   <p className="c-release-rejection__message">{feedback.message}</p>
                   <div className="c-release-rejection__meta">
-                    <code>{feedback.code}</code>
                     <Link href={validationLocatorPath(editor.draft.draftId, feedback.locator)}>
-                      {locatorLinkLabel(feedback.locator)}
+                      前往{locatorLinkLabel(feedback.locator)}
                     </Link>
                   </div>
                 </li>
@@ -507,19 +510,24 @@ export function VersionSubmissionWorkspace({ diffContent, editor }: VersionSubmi
             ) : (
               <ul className="c-ed-issues__list">
                 {validationState.findings.map((finding, index) => (
-                  <li className="c-ed-issues__item" key={`${finding.ruleId}:${finding.code}:${index}`}>
+                  <li
+                    className="c-ed-issues__item"
+                    data-issue-code={`${finding.ruleId} · ${finding.code}`}
+                    key={`${finding.ruleId}:${finding.code}:${index}`}
+                  >
                     <div className="c-ed-issues__meta">
                       <Badge variant={finding.severity === 'error' ? 'destructive' : 'outline'}>
                         {SEVERITY_COPY[finding.severity]}
                       </Badge>
                     </div>
-                    <p className="c-ed-issues__message">{finding.message}</p>
-                    <p className="c-ed-issues__code">{finding.ruleId} · {finding.code}</p>
+                    <p className="c-ed-issues__message">
+                      {validationFindingMessage(finding)}
+                    </p>
                     <Link
                       className="c-ed-issues__link"
                       href={validationLocatorPath(editor.draft.draftId, finding.locator)}
                     >
-                      {locatorLinkLabel(finding.locator)}
+                      前往{locatorLinkLabel(finding.locator)}
                     </Link>
                   </li>
                 ))}

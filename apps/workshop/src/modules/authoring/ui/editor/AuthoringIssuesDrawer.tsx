@@ -2,17 +2,19 @@
 
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
-import {
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from '@daoyuan/ui/sheet';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
+
+import {
+  WorkshopDrawer,
+  WorkshopDrawerClose,
+  WorkshopDrawerContent,
+  WorkshopDrawerDescription,
+  WorkshopDrawerTitle,
+  WorkshopDrawerTrigger,
+  WorkshopOverlayBody,
+  WorkshopOverlayHeader,
+} from '@/modules/shell/ui';
 
 import { EDITOR_SECTIONS, editorSectionForLocator, validationLocatorPath } from '../routes';
 import { useDraftCoordinatorSnapshot } from '../state';
@@ -40,26 +42,25 @@ function validationStatus(
 
 function IssueRow({ draftId, issue }: { draftId: string; issue: AuthoringIssue }) {
   return (
-    <li className="c-ed-issues__item">
+    <li className="c-ed-issues__item" data-issue-code={issue.code}>
       <div className="c-ed-issues__meta">
         <Badge variant={issue.severity === 'error' ? 'destructive' : 'outline'}>
           {SEVERITY_COPY[issue.severity]}
         </Badge>
         {issue.source === 'review' ? <Badge variant="outline">人工审核</Badge> : null}
+        {!issue.currentForFields && issue.source === 'validation' ? (
+          <Badge variant="outline">结果已过期</Badge>
+        ) : null}
       </div>
       <p className="c-ed-issues__message">{issue.message}</p>
-      <p className="c-ed-issues__code">
-        {issue.code}
-        {!issue.currentForFields && issue.source === 'validation' ? ' · 已过期' : ''}
-      </p>
-      <SheetClose asChild>
+      <WorkshopDrawerClose asChild>
         <Link
           className="c-ed-issues__link"
           href={validationLocatorPath(draftId, issue.locator)}
         >
-          {locatorLinkLabel(issue.locator)}
+          前往{locatorLinkLabel(issue.locator)}
         </Link>
-      </SheetClose>
+      </WorkshopDrawerClose>
     </li>
   );
 }
@@ -70,7 +71,7 @@ export interface AuthoringIssuesDrawerProps {
   compact?: boolean;
 }
 
-/** 「N 个问题」 trigger + right-side sheet listing issues grouped by section. */
+/** 「N 个问题」入口 + 右侧问题抽屉，按编辑区分组展示。 */
 export function AuthoringIssuesDrawer({ draftId, compact = false }: AuthoringIssuesDrawerProps) {
   const [open, setOpen] = useState(false);
   const coordinator = useDraftCoordinatorSnapshot();
@@ -96,8 +97,8 @@ export function AuthoringIssuesDrawer({ draftId, compact = false }: AuthoringIss
   );
 
   return (
-    <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger asChild>
+    <WorkshopDrawer open={open} onOpenChange={setOpen}>
+      <WorkshopDrawerTrigger asChild>
         <Button
           type="button"
           variant="outline"
@@ -107,20 +108,24 @@ export function AuthoringIssuesDrawer({ draftId, compact = false }: AuthoringIss
         >
           {issues.length > 0 ? `${issues.length} 个问题` : '暂无问题'}
         </Button>
-      </SheetTrigger>
-      <SheetContent side="right" className="c-ed-issues" aria-label="问题清单">
-        <SheetHeader className="c-ed-issues__head">
-          <SheetTitle>问题清单</SheetTitle>
-          <SheetDescription>
+      </WorkshopDrawerTrigger>
+      <WorkshopDrawerContent
+        className="c-ed-issues"
+        aria-label="问题清单"
+        closeLabel="关闭问题清单"
+      >
+        <WorkshopOverlayHeader>
+          <WorkshopDrawerTitle>问题清单</WorkshopDrawerTitle>
+          <WorkshopDrawerDescription>
             {validationStatus(validation, coordinator.revision)}
-          </SheetDescription>
-        </SheetHeader>
-        {stale ? (
-          <p className="c-ed-note c-ed-note--warning" role="status">
-            内容已在最近一次校验后发生变化，建议到「版本与提交」重新校验。
-          </p>
-        ) : null}
-        <div className="c-ed-issues__body">
+          </WorkshopDrawerDescription>
+        </WorkshopOverlayHeader>
+        <WorkshopOverlayBody className="c-ed-issues__body">
+          {stale ? (
+            <p className="c-ed-note c-ed-note--warning" role="status">
+              内容已在最近一次检查后发生变化，请到「版本与提交」重新检查。
+            </p>
+          ) : null}
           {groups.length === 0 ? (
             <div className="c-empty">
               <p className="c-empty__title">当前没有校验问题</p>
@@ -151,8 +156,8 @@ export function AuthoringIssuesDrawer({ draftId, compact = false }: AuthoringIss
               {loadingMore ? '正在载入…' : `载入其余问题（已显示 ${findings.length} / ${totalFindings}）`}
             </Button>
           ) : null}
-        </div>
-      </SheetContent>
-    </Sheet>
+        </WorkshopOverlayBody>
+      </WorkshopDrawerContent>
+    </WorkshopDrawer>
   );
 }

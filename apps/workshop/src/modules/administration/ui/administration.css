@@ -200,23 +200,11 @@
 }
 
 /* ---- 治理确认对话框 ---- */
-.c-admin-dialog__description {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  line-height: 1.7;
-}
-
 .c-admin-dialog__form {
-  display: grid;
-  gap: var(--space-4);
-  margin-top: var(--space-4);
-}
-
-.c-admin-dialog__actions {
   display: flex;
-  justify-content: flex-end;
-  gap: var(--space-2);
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
 }
 
 /* ---- 发布者的 Release 子列表 ---- */
@@ -567,7 +555,6 @@
 
   .c-admin-filters [data-slot="button"],
   .c-admin-row__actions [data-slot="button"],
-  .c-admin-dialog__actions [data-slot="button"],
   .c-admin-pagination [data-slot="button"],
   .c-admin-form__footer [data-slot="button"] {
     min-height: 2.75rem;
@@ -584,10 +571,6 @@
   }
 
   .c-admin-row__actions [data-slot="button"] {
-    flex: 1;
-  }
-
-  .c-admin-dialog__actions [data-slot="button"] {
     flex: 1;
   }
 }

@@ -27,7 +27,9 @@ describe('ConfirmDialog', () => {
     const onConfirm = vi.fn();
     render(<ConfirmHarness onConfirm={onConfirm} />);
 
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveClass(
+      'c-workshop-overlay__surface--modal',
+    );
     expect(screen.getByText('版本冲突')).toBeInTheDocument();
     expect(screen.getByText('这份草稿已在其他地方被修改。')).toBeInTheDocument();
     expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
