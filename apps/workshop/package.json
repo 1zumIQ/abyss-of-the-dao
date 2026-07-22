@@ -47,6 +47,7 @@
     "@dnd-kit/sortable": "catalog:",
     "@dnd-kit/utilities": "catalog:",
     "@neondatabase/serverless": "catalog:",
+    "@radix-ui/react-dropdown-menu": "catalog:",
     "@uiw/react-codemirror": "catalog:",
     "@vercel/blob": "catalog:",
     "@xyflow/react": "catalog:",

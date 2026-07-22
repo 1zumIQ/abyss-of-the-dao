@@ -10,7 +10,7 @@ import {
 } from '@daoyuan/ui/dialog';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, type MouseEvent } from 'react';
+import { useState } from 'react';
 
 import type {
   WorkshopAuthoringDashboardActionV1,
@@ -25,6 +25,11 @@ import {
   getSubmissionRejection,
 } from '../api';
 import { draftEditorPath } from '../routes';
+import {
+  DashboardActionMenu,
+  DashboardActionMenuItem,
+  DashboardActionMenuSeparator,
+} from './DashboardActionMenu';
 import { formatAbsoluteTime, formatRelativeTime } from './format';
 
 type PendingAction = 'next_version' | 'revise' | 'delete' | null;
@@ -56,10 +61,6 @@ const ACTION_LABELS: Readonly<Record<WorkshopAuthoringDashboardActionV1['kind'],
   release: '查看正式版本',
   next_version: '创建下一版本',
 };
-
-function closeMenu(event: MouseEvent<HTMLElement>) {
-  event.currentTarget.closest('details')?.removeAttribute('open');
-}
 
 export interface DashboardPackageActionsProps {
   item: WorkshopAuthoringDashboardPackageV1;
@@ -174,71 +175,55 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
     <>
       <div className="c-dashboard-row__actions">
         {primaryAction && !primaryInRejection ? renderPrimary(primaryAction) : null}
-        <details className="c-menu">
-          <summary
-            className="c-dashboard-menu-trigger"
-            aria-label={`${item.displayName || item.slug} 的更多操作`}
-          >
-            •••
-          </summary>
-          <div className="c-menu__panel">
-            {item.latestRelease ? (
-              <Link
-                className="c-menu__item"
-                href={packagePageRoute(item.packageId)}
-                onClick={closeMenu}
-              >
-                查看公开页
-              </Link>
-            ) : (
-              <button className="c-menu__item" type="button" disabled>
-                查看公开页（尚未发布）
-              </button>
-            )}
-            {nextVersionAction && item.stage === 'published' ? (
-              <button
-                className="c-menu__item"
-                type="button"
-                disabled={pending !== null}
-                onClick={(event) => {
-                  closeMenu(event);
-                  void nextVersion(nextVersionAction.packageRecordId);
+        <DashboardActionMenu label={`${item.displayName || item.slug} 的更多操作`}>
+          {item.latestRelease ? (
+            <DashboardActionMenuItem asChild>
+              <Link href={packagePageRoute(item.packageId)}>查看公开页</Link>
+            </DashboardActionMenuItem>
+          ) : (
+            <DashboardActionMenuItem disabled>
+              查看公开页（尚未发布）
+            </DashboardActionMenuItem>
+          )}
+          {nextVersionAction && item.stage === 'published' ? (
+            <DashboardActionMenuItem
+              disabled={pending !== null}
+              onSelect={() => {
+                void nextVersion(nextVersionAction.packageRecordId);
+              }}
+            >
+              {pending === 'next_version' ? '正在创建…' : '创建下一版本'}
+            </DashboardActionMenuItem>
+          ) : null}
+          {createdByProfileId ? (
+            <DashboardActionMenuItem
+              onSelect={(event) => {
+                event.preventDefault();
+                void copyProfileId(createdByProfileId);
+              }}
+            >
+              复制创建者档案 ID
+            </DashboardActionMenuItem>
+          ) : null}
+          {copied ? <p className="c-menu__note">已复制到剪贴板。</p> : null}
+          {showProfileId && createdByProfileId ? (
+            <p className="c-menu__note c-mono">{createdByProfileId}</p>
+          ) : null}
+          {deletable ? (
+            <>
+              <DashboardActionMenuSeparator />
+              <DashboardActionMenuItem
+                className="c-menu__item--danger"
+                onSelect={() => {
+                  setDeleteError(null);
+                  setDeleteOpen(true);
                 }}
               >
-                {pending === 'next_version' ? '正在创建…' : '创建下一版本'}
-              </button>
-            ) : null}
-            {createdByProfileId ? (
-              <button
-                className="c-menu__item"
-                type="button"
-                onClick={() => void copyProfileId(createdByProfileId)}
-              >
-                复制创建者档案 ID
-              </button>
-            ) : null}
-            {copied ? <p className="c-menu__note">已复制到剪贴板。</p> : null}
-            {showProfileId && createdByProfileId ? (
-              <p className="c-menu__note c-mono">{createdByProfileId}</p>
-            ) : null}
-            {deletable ? (
-              <>
-                <div className="c-menu__separator" role="separator" />
-                <button
-                  className="c-menu__item c-menu__item--danger"
-                  type="button"
-                  onClick={(event) => {
-                    closeMenu(event);
-                    setDeleteError(null);
-                    setDeleteOpen(true);
-                  }}
-                >
-                  删除草稿
-                </button>
-              </>
-            ) : null}
-          </div>
-        </details>
+                删除草稿
+              </DashboardActionMenuItem>
+            </>
+          ) : null}
+        </DashboardActionMenu>
         {message ? (
           <p className="c-dashboard-message c-dashboard-message--error" role="alert">{message}</p>
         ) : null}
