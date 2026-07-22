@@ -81,6 +81,11 @@ describe('AuthoringDashboard', () => {
     expect(markup).toContain('雪景增强');
     expect(markup).toContain('c-dashboard-row__cover');
     expect(markup).toContain('作品 / ID');
+    expect(markup).toContain('c-dashboard-progress');
+    expect(markup).toContain('发布进度：草稿');
+    expect(markup).toContain('编辑草稿');
+    expect(markup).toContain('提交审核');
+    expect(markup).toContain('发布上线');
     expect(markup).toContain('mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow');
     expect(markup).toContain('官方 DLC');
     expect(markup).toContain('只读');
