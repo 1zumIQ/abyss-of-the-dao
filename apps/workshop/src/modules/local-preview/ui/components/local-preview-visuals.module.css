@@ -22,6 +22,48 @@
   line-height: 1.3;
 }
 
+.previewGraph__titleBlock {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+}
+
+.previewGraph__sessionStats {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.previewGraph__sessionStats > div {
+  display: inline-flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 0.35rem;
+  padding: 0.18rem 0.5rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: 999rem;
+  background: var(--panel-soft);
+  font-size: var(--text-xs);
+  line-height: 1.25;
+}
+
+.previewGraph__sessionStats dt {
+  color: var(--text-faint);
+}
+
+.previewGraph__sessionStats dd {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .previewGraph__head p,
 .unifiedDiff__head p {
   max-width: 46rem;
@@ -59,6 +101,14 @@
   border: 0.0625rem solid var(--line-strong);
   border-radius: var(--radius-lg);
   background: var(--panel-soft);
+}
+
+.previewGraph[data-compact="true"] {
+  gap: var(--space-3);
+}
+
+.previewGraph[data-compact="true"] .previewGraph__canvas {
+  height: clamp(18rem, 42dvh, 28rem);
 }
 
 .previewGraph__canvas :global(.react-flow) {
@@ -164,8 +214,8 @@
   height: 100%;
   box-sizing: border-box;
   align-content: start;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
+  gap: 0.4rem;
+  padding: 0.65rem 0.75rem;
   overflow: hidden;
   border: 0.0625rem solid var(--line-strong);
   border-radius: var(--radius-md);
@@ -223,7 +273,17 @@
   gap: var(--space-2);
 }
 
+.previewGraphNode__meta {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-1);
+  overflow: hidden;
+}
+
 .previewGraphNode__kind {
+  flex: 0 0 auto;
   border-radius: var(--radius-sm);
 }
 
@@ -238,10 +298,20 @@
   white-space: nowrap;
 }
 
+.previewGraphNode__titleRow {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
 .previewGraphNode__title {
+  min-width: 0;
+  flex: 1 1 auto;
   margin: 0;
   overflow: hidden;
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
   font-weight: 650;
   line-height: 1.35;
   text-overflow: ellipsis;
@@ -251,20 +321,30 @@
 .previewGraphNode__statuses {
   display: flex;
   min-width: 0;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-2);
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  gap: var(--space-1);
   padding: 0;
   margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  line-height: 1.35;
+  overflow: hidden;
   list-style: none;
 }
 
-.previewGraphNode__statuses li + li::before {
-  margin-inline-end: var(--space-2);
-  color: var(--text-faint);
-  content: "/";
+.previewGraphNode__statuses li {
+  display: flex;
+  min-width: 0;
+}
+
+.previewGraphNode__status {
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 auto;
+  height: 1.15rem;
+  padding-inline: 0.4rem;
+  overflow: hidden;
+  font-size: 0.625rem;
+  text-overflow: ellipsis;
 }
 
 .previewGraphNode__handle {

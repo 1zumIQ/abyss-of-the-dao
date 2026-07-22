@@ -88,7 +88,11 @@ export function WorkshopHeader() {
                 </svg>
               </Button>
             </SheetTrigger>
-            <SheetContent side="right" aria-label="导航菜单">
+            <SheetContent
+              side="right"
+              className="c-workshop-sheet"
+              aria-label="导航菜单"
+            >
               <SheetHeader>
                 <SheetTitle>创意工坊</SheetTitle>
                 <SheetDescription className="sr-only">

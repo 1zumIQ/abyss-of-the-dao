@@ -28,6 +28,8 @@ export function LocalPreviewGraphNode({
   selected,
 }: NodeProps<LocalPreviewFlowNodeV1>) {
   const { viewModel, highlighted } = data;
+  const visibleStatusLabels = viewModel.statusLabels.slice(0, 1);
+  const hiddenStatusCount = viewModel.statusLabels.length - visibleStatusLabels.length;
   return (
     <article
       className={cn(styles.previewGraphNode, selected && styles.previewGraphNodeSelected)}
@@ -45,25 +47,47 @@ export function LocalPreviewGraphNode({
         type="target"
       />
       <div className={styles.previewGraphNode__head}>
-        <Badge
-          className={styles.previewGraphNode__kind}
-          variant={viewModel.kind === 'component' ? 'secondary' : 'outline'}
-        >
-          {kindLabel(viewModel)}
-        </Badge>
-        <span className={styles.previewGraphNode__version}>
-          {versionLabel(viewModel.versions.actual, viewModel.versions.proposed)}
-        </span>
+        <div className={styles.previewGraphNode__meta}>
+          <Badge
+            className={styles.previewGraphNode__kind}
+            variant={viewModel.kind === 'component' ? 'secondary' : 'outline'}
+          >
+            {kindLabel(viewModel)}
+          </Badge>
+          <span className={styles.previewGraphNode__version}>
+            {versionLabel(viewModel.versions.actual, viewModel.versions.proposed)}
+          </span>
+        </div>
+        <ul className={styles.previewGraphNode__statuses} aria-label="节点状态">
+          {visibleStatusLabels.map((label) => (
+            <li key={label}>
+              <Badge
+                className={styles.previewGraphNode__status}
+                variant={viewModel.attention === 'blocked' || viewModel.attention === 'conflict'
+                  ? 'destructive'
+                  : 'outline'}
+              >
+                {label}
+              </Badge>
+            </li>
+          ))}
+          {hiddenStatusCount > 0 ? (
+            <li>
+              <Badge className={styles.previewGraphNode__status} variant="outline">
+                +{hiddenStatusCount}
+              </Badge>
+            </li>
+          ) : null}
+        </ul>
       </div>
-      <h3 className={styles.previewGraphNode__title}>{viewModel.title}</h3>
-      <ul className={styles.previewGraphNode__statuses} aria-label="节点状态">
-        {viewModel.statusLabels.map((label) => (
-          <li key={label}>{label}</li>
-        ))}
+      <div className={styles.previewGraphNode__titleRow}>
+        <h3 className={styles.previewGraphNode__title}>{viewModel.title}</h3>
         {viewModel.changedEntryCount > 0 ? (
-          <li>{viewModel.changedEntryCount} 个条目变化</li>
+          <Badge className={styles.previewGraphNode__status} variant="secondary">
+            {viewModel.changedEntryCount} 个条目变化
+          </Badge>
         ) : null}
-      </ul>
+      </div>
       <Handle
         aria-hidden="true"
         className={styles.previewGraphNode__handle}

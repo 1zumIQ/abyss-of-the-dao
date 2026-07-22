@@ -239,4 +239,34 @@ describe('LocalPreviewNodeInspector', () => {
     expect(screen.getAllByText('已启用')).not.toHaveLength(0);
     expect(screen.queryByText('查看内容变化')).not.toBeInTheDocument();
   });
+
+  it('paginates large entry sets without rendering every control at once', () => {
+    const baseNode = node();
+    const paginatedNode: LocalPreviewInteractionNodeV1 = {
+      ...baseNode,
+      entries: Array.from({ length: 7 }, (_, index) => ({
+        ...baseNode.entries[0]!,
+        entryId: `${ENTRY_ID}-${index + 1}`,
+      })),
+    };
+    render(
+      <LocalPreviewNodeInspector
+        applyPackageContentAction={vi.fn(async () => true)}
+        applySwitchAction={vi.fn(async () => true)}
+        loadEntryContentDetail={vi.fn(async () => detail())}
+        node={paginatedNode}
+        setPackageIntent={vi.fn(async () => true)}
+      />,
+    );
+
+    expect(screen.getByText(`${ENTRY_ID}-1`)).toBeInTheDocument();
+    expect(screen.queryByText(`${ENTRY_ID}-7`)).not.toBeInTheDocument();
+    expect(screen.getByText('第 1 / 2 页，共 7 项')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+
+    expect(screen.queryByText(`${ENTRY_ID}-1`)).not.toBeInTheDocument();
+    expect(screen.getByText(`${ENTRY_ID}-7`)).toBeInTheDocument();
+    expect(screen.getByText('第 2 / 2 页，共 7 项')).toBeInTheDocument();
+  });
 });

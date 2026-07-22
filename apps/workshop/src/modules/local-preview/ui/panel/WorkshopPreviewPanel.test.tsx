@@ -13,6 +13,8 @@ const testState = vi.hoisted(() => ({
   pathname: '/workshop',
   preview: null as WorkshopPreviewContextValue | null,
   graphProjections: [] as unknown[],
+  graphHeaderStats: [] as unknown[],
+  graphCompactValues: [] as boolean[],
 }));
 
 vi.mock('next/navigation', () => ({
@@ -29,10 +31,19 @@ vi.mock('@/modules/local-preview/ui/session', () => ({
 vi.mock('./WorkshopPreviewGraphSurface', () => ({
   WorkshopPreviewGraphSurface: ({
     active,
+    compact,
+    headerStats,
     projection,
-  }: Readonly<{ active: boolean; projection: unknown }>) => {
+  }: Readonly<{
+    active: boolean;
+    compact: boolean;
+    headerStats: unknown;
+    projection: unknown;
+  }>) => {
     if (!active) return null;
     testState.graphProjections.push(projection);
+    testState.graphHeaderStats.push(headerStats);
+    testState.graphCompactValues.push(compact);
     return <section aria-label="共享依赖图" />;
   },
 }));
@@ -113,6 +124,8 @@ describe('WorkshopPreviewPanel', () => {
     testState.pathname = '/workshop';
     testState.preview = createPreview();
     testState.graphProjections.length = 0;
+    testState.graphHeaderStats.length = 0;
+    testState.graphCompactValues.length = 0;
   });
 
   it('shares the Worker projection and does not invent a solver conclusion', () => {
@@ -131,6 +144,19 @@ describe('WorkshopPreviewPanel', () => {
     expect(controlledContent).not.toHaveAttribute('hidden');
     expect(screen.getByRole('region', { name: '共享依赖图' })).toBeInTheDocument();
     expect(testState.graphProjections).toEqual([testState.preview?.state.projection]);
+    expect(testState.graphCompactValues).toEqual([true]);
+    expect(testState.graphHeaderStats).toEqual([[
+      { label: '角色卡', value: '已读取' },
+      { label: '核心', value: 'v5.2.0' },
+      { label: '已安装', value: '0' },
+      { label: '调整', value: '0' },
+      { label: '锁定', value: '0' },
+      { label: '移除', value: '0' },
+    ]]);
+    expect(screen.queryByLabelText('选择 JSON 文件')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '选择角色卡' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '选择图中的内容查看详情' }))
+      .not.toBeInTheDocument();
     expect(screen.getAllByText('等待角色卡').length).toBeGreaterThan(0);
     expect(document.body).not.toHaveTextContent(/检查通过|无冲突/u);
   });

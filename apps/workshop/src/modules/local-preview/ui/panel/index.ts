@@ -1,6 +1,10 @@
 'use client';
 
 export {
+  WorkshopPreviewActions,
+  type WorkshopPreviewActionsProps,
+} from './WorkshopPreviewActions';
+export {
   WorkshopPreviewFilePicker,
   type WorkshopPreviewFilePickerProps,
 } from './WorkshopPreviewFilePicker';
@@ -21,10 +25,6 @@ export {
   WorkshopPreviewPanelContent,
   type WorkshopPreviewPanelContentProps,
 } from './WorkshopPreviewPanelContent';
-export {
-  WorkshopPreviewSummary,
-  type WorkshopPreviewSummaryProps,
-} from './WorkshopPreviewSummary';
 export {
   useEphemeralWorkshopPreviewFile,
   type EphemeralWorkshopPreviewFileSelection,

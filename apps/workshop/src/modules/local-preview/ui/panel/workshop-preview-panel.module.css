@@ -16,7 +16,7 @@
 }
 
 .dock[data-expanded="true"] {
-  width: min(58rem, calc(100% - 2 * var(--workshop-gutter)));
+  width: min(54rem, calc(100% - 2 * var(--workshop-gutter)));
 }
 
 .dockHead {
@@ -59,22 +59,15 @@
 .dockBody {
   display: grid;
   max-height: calc(100dvh - 10rem);
-  padding: var(--space-4);
+  padding: var(--space-3);
   overflow-y: auto;
-  gap: var(--space-4);
+  gap: var(--space-3);
   border-top: 0.0625rem solid var(--line);
   overscroll-behavior: contain;
 }
 
-.dockSetup {
-  display: grid;
-  grid-template-columns: minmax(15rem, 0.8fr) minmax(0, 1.2fr);
-  align-items: stretch;
-  gap: var(--space-3);
-}
-
 .dockGraph {
-  padding: var(--space-4);
+  padding: var(--space-3);
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--panel);
@@ -109,16 +102,14 @@
   background: var(--warning-soft);
 }
 
-.filePanel,
-.summaryPanel {
+.filePanel {
   min-width: 0;
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--panel);
 }
 
-.filePanel,
-.summaryPanel {
+.filePanel {
   display: grid;
   align-content: start;
 }
@@ -161,6 +152,33 @@
 
 .filePanel[data-compact="true"] .fileBody {
   padding-block-start: var(--space-4);
+}
+
+.filePanel[data-compact="true"] {
+  display: flex;
+  min-height: 4.75rem;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+}
+
+.filePanel[data-compact="true"] .componentHead {
+  flex: 1 1 auto;
+  padding: 0;
+  border: 0;
+}
+
+.filePanel[data-compact="true"] .fileBody {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0;
+}
+
+.filePanel[data-compact="true"] .replaceNote {
+  flex: 0 1 12rem;
+  margin: 0;
 }
 
 .filePicker {
@@ -229,116 +247,24 @@
   line-height: 1.6;
 }
 
-.cardFacts {
-  display: grid;
-  margin: 0;
-  padding: var(--space-5);
-  gap: var(--space-3);
-}
-
-.summaryPanel[data-compact="true"] .cardFacts {
-  padding-block-end: var(--space-3);
-}
-
-.cardFacts > div {
+.previewActions {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--space-4);
-}
-
-.cardFacts dt,
-.sessionStats dt,
-.entrySummary dt {
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-}
-
-.cardFacts dd,
-.sessionStats dd,
-.entrySummary dd {
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.cardFacts dd {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  text-align: end;
-  font-size: var(--text-sm);
-}
-
-.sessionStats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin: 0;
-  padding: 0 var(--space-5) var(--space-5);
-  gap: var(--space-2);
-}
-
-.sessionStats > div {
-  display: grid;
-  min-width: 0;
-  padding: var(--space-3);
-  gap: var(--space-1);
-  border-radius: var(--radius-md);
-  background: var(--panel-soft);
-}
-
-.sessionStats dd {
-  color: var(--text);
-  font-size: var(--text-lg);
-  font-weight: 650;
-  line-height: 1.2;
-}
-
-.entrySummary {
-  display: grid;
-  margin-inline: var(--space-5);
-  padding: var(--space-4);
   gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-md);
   background: var(--panel-soft);
 }
 
-.entrySummary h3 {
-  margin: 0;
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-
-.entrySummary dl {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin: 0;
-  gap: var(--space-3);
-}
-
-.entrySummary dl > div {
-  display: grid;
-  gap: var(--space-1);
-}
-
-.entrySummary dd {
-  font-size: var(--text-md);
-  font-weight: 600;
-}
-
-.summaryActions {
+.previewActions__buttons {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  margin-top: auto;
-  padding: var(--space-5);
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
-.summaryPanel[data-compact="true"] .summaryActions {
-  padding-block-start: 0;
-}
-
-.summaryActions span {
+.previewActions > span {
   color: var(--text-faint);
   font-size: var(--text-xs);
 }
@@ -353,12 +279,6 @@
   color: var(--text-muted);
   background: var(--panel-soft);
   font-size: var(--text-sm);
-}
-
-@media (max-width: 64rem) {
-  .dockSetup {
-    grid-template-columns: 1fr;
-  }
 }
 
 @media (max-width: 40rem) {
@@ -376,7 +296,8 @@
   .dockHead,
   .dockActions,
   .componentHead,
-  .summaryActions {
+  .filePanel[data-compact="true"],
+  .previewActions {
     align-items: stretch;
     flex-direction: column;
   }
@@ -390,9 +311,13 @@
     width: 100%;
   }
 
-  .sessionStats,
-  .entrySummary dl {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .filePanel[data-compact="true"] .fileBody {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .filePanel[data-compact="true"] .replaceNote {
+    flex-basis: auto;
   }
 }
 

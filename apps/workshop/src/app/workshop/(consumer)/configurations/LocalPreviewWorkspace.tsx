@@ -6,7 +6,6 @@ import {
   WorkshopPreviewFilePicker,
   WorkshopPreviewGraphExplorer,
   WorkshopPreviewNotice,
-  WorkshopPreviewSummary,
 } from '@/modules/local-preview/ui/panel';
 import {
   useWorkshopPreview,
@@ -29,14 +28,11 @@ export function LocalPreviewWorkspaceView({
           暂时无法检查更新，正在使用上次成功读取的内容。
         </WorkshopPreviewNotice>
       ) : null}
-      <div className={styles.setupGrid}>
+      <div className={styles.setupBar}>
         <WorkshopPreviewFilePicker
+          compact
           preview={preview}
           selection={selection}
-        />
-        <WorkshopPreviewSummary
-          importing={selection.importing}
-          preview={preview}
         />
       </div>
       <div className={styles.projections}>
@@ -45,7 +41,7 @@ export function LocalPreviewWorkspaceView({
             {preview.error.message}
           </WorkshopPreviewNotice>
         ) : null}
-        <WorkshopPreviewGraphExplorer preview={preview} />
+        <WorkshopPreviewGraphExplorer busy={selection.importing} preview={preview} />
         <LocalPreviewUnifiedDiff diff={preview.state.projection.diff} />
       </div>
     </main>

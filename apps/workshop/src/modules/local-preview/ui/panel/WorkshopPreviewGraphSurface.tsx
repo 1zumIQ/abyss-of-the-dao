@@ -2,7 +2,10 @@
 
 import dynamic from 'next/dynamic';
 
-import type { LocalPreviewGraphProps } from '@/modules/local-preview/ui/components';
+import type {
+  LocalPreviewGraphHeaderStat,
+  LocalPreviewGraphProps,
+} from '@/modules/local-preview/ui/components';
 import type { LocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
 
 import styles from './workshop-preview-panel.module.css';
@@ -24,6 +27,8 @@ export interface WorkshopPreviewGraphSurfaceProps {
   active: boolean;
   projection: LocalPreviewProjectionV1;
   className?: string;
+  compact?: boolean;
+  headerStats?: readonly LocalPreviewGraphHeaderStat[];
   onSelectedNodeIdChange?(nodeId: string | null): void;
 }
 
@@ -31,13 +36,17 @@ export function WorkshopPreviewGraphSurface({
   active,
   projection,
   className,
+  compact = false,
+  headerStats = [],
   onSelectedNodeIdChange,
 }: WorkshopPreviewGraphSurfaceProps) {
   if (!active) return null;
   return (
     <LazyLocalPreviewGraph
       className={className}
+      compact={compact}
       graph={projection.graph}
+      headerStats={headerStats}
       onSelectedNodeIdChange={onSelectedNodeIdChange}
       overlay={projection.overlay}
     />

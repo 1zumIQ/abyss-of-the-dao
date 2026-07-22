@@ -262,6 +262,8 @@ describe('LocalPreviewWorkspace', () => {
     expect(screen.getByText('已读取')).toBeInTheDocument();
     expect(screen.getAllByText('冬日扩展').length).toBeGreaterThan(0);
     expect(screen.getByText('准备加入 v2.0.0')).toBeInTheDocument();
+    expect(screen.getByLabelText('本地预览统计'))
+      .toHaveTextContent('角色卡已读取核心v5.2.0已安装1调整1锁定1移除0');
     expect(screen.getAllByText('尚未完成').length).toBeGreaterThan(0);
     expect(screen.queryByText('还没有调整')).not.toBeInTheDocument();
     expect(screen.queryByText('依赖关系详情尚未准备完成')).not.toBeInTheDocument();
