@@ -5,17 +5,23 @@ import { useState } from 'react';
 import { LocalPreviewSelectedNodeInspector } from '@/modules/local-preview/ui/components';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 
+import { workshopPreviewHeaderStats } from './presentation';
+import { WorkshopPreviewActions } from './WorkshopPreviewActions';
 import { WorkshopPreviewGraphSurface } from './WorkshopPreviewGraphSurface';
 
 export interface WorkshopPreviewGraphExplorerProps {
   preview: WorkshopPreviewContextValue;
   graphClassName?: string;
+  busy?: boolean;
+  compact?: boolean;
 }
 
 /** Shared graph/detail controller for the dock and the full preview route. */
 export function WorkshopPreviewGraphExplorer({
   preview,
   graphClassName,
+  busy = false,
+  compact = false,
 }: WorkshopPreviewGraphExplorerProps) {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
 
@@ -24,20 +30,25 @@ export function WorkshopPreviewGraphExplorer({
       <WorkshopPreviewGraphSurface
         active
         className={graphClassName}
+        compact={compact}
+        headerStats={workshopPreviewHeaderStats(preview.state)}
         onSelectedNodeIdChange={setSelectedNodeId}
         projection={preview.state.projection}
       />
-      <LocalPreviewSelectedNodeInspector
-        applyPackageContentAction={preview.actions.applyPackageContent}
-        applySwitchAction={preview.actions.applyDirectSwitch}
-        checking={preview.state.analysis.status === 'checking'}
-        graph={preview.state.projection.graph}
-        loadEntryContentDetail={preview.localDetails.loadEntryContent}
-        loadNodeDetail={preview.localDetails.loadNode}
-        revision={preview.revision}
-        selectedNodeId={selectedNodeId}
-        setPackageIntent={preview.actions.setPackageIntent}
-      />
+      <WorkshopPreviewActions busy={busy} preview={preview} />
+      {!compact || selectedNodeId !== null ? (
+        <LocalPreviewSelectedNodeInspector
+          applyPackageContentAction={preview.actions.applyPackageContent}
+          applySwitchAction={preview.actions.applyDirectSwitch}
+          checking={busy || preview.state.analysis.status === 'checking'}
+          graph={preview.state.projection.graph}
+          loadEntryContentDetail={preview.localDetails.loadEntryContent}
+          loadNodeDetail={preview.localDetails.loadNode}
+          revision={preview.revision}
+          selectedNodeId={selectedNodeId}
+          setPackageIntent={preview.actions.setPackageIntent}
+        />
+      ) : null}
     </>
   );
 }

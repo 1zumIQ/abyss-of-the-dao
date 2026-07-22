@@ -17,16 +17,16 @@ export const localPreviewGraphLayoutSettingsV1 = Object.freeze({
   rankdir: 'LR',
   ranker: 'network-simplex',
   acyclicer: 'greedy',
-  nodesep: 48,
+  nodesep: 40,
   edgesep: 24,
-  ranksep: 96,
+  ranksep: 80,
   marginx: 24,
   marginy: 24,
 } as const);
 
 export const localPreviewGraphNodeSizeV1 = Object.freeze({
-  width: 272,
-  height: 128,
+  width: 248,
+  height: 84,
 } as const);
 
 export type LocalPreviewFlowNodeDataV1 = Record<string, unknown> & Readonly<{

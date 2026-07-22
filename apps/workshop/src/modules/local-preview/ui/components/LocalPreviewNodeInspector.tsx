@@ -49,6 +49,13 @@ const entryKindLabels = Object.freeze({
   unknown: '未知条目',
 });
 
+const ENTRY_PAGE_SIZE = 6;
+
+type EntryPageState = Readonly<{
+  nodeId: string;
+  page: number;
+}>;
+
 function enabledLabel(value: boolean | null): string {
   if (value === true) return '已启用';
   if (value === false) return '已停用';
@@ -83,6 +90,10 @@ export function LocalPreviewNodeInspector({
   const [pendingOperation, setPendingOperation] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [selectedDetailEntryId, setSelectedDetailEntryId] = useState<string | null>(null);
+  const [entryPageState, setEntryPageState] = useState<EntryPageState>({
+    nodeId: '',
+    page: 0,
+  });
   const selectedDetailEntry = node?.entries.find(({ entryId }) => (
     entryId === selectedDetailEntryId
   )) ?? null;
@@ -145,6 +156,15 @@ export function LocalPreviewNodeInspector({
     : checking
       ? '正在更新预览…'
       : message;
+  const entryPageCount = Math.max(1, Math.ceil(node.entries.length / ENTRY_PAGE_SIZE));
+  const requestedEntryPage = entryPageState.nodeId === node.nodeId
+    ? entryPageState.page
+    : 0;
+  const entryPage = Math.min(requestedEntryPage, entryPageCount - 1);
+  const visibleEntries = node.entries.slice(
+    entryPage * ENTRY_PAGE_SIZE,
+    (entryPage + 1) * ENTRY_PAGE_SIZE,
+  );
 
   return (
     <section aria-labelledby={headingId} className={styles.nodeInspector}>
@@ -191,9 +211,9 @@ export function LocalPreviewNodeInspector({
               {enabledLabel(node.enabled.next)}
             </Button>
           ) : (
-            <span className={styles.nodeInspector__switchStatus}>
+            <Badge className={styles.nodeInspector__switchStatus} variant="outline">
               {node.required ? '始终启用' : enabledLabel(node.enabled.next)}
-            </span>
+            </Badge>
           )}
           {node.canResetSwitchDefaults ? (
             <Button
@@ -312,7 +332,7 @@ export function LocalPreviewNodeInspector({
       ) : null}
 
       <div className={styles.nodeInspector__entries}>
-        {node.entries.map((entry) => {
+        {visibleEntries.map((entry) => {
           const entryMutationDisabled = mutationDisabled
             || !entry.editable
             || entry.enabled.next === null;
@@ -323,36 +343,60 @@ export function LocalPreviewNodeInspector({
                   <Badge variant="outline">{entryKindLabels[entry.kind]}</Badge>
                   <h4>{entry.entryId}</h4>
                 </div>
-                {entry.editable && entry.enabled.next !== null ? (
-                  <Button
-                    aria-checked={entry.enabled.next === true}
-                    aria-label={`${entry.entryId}开关`}
-                    disabled={entryMutationDisabled}
-                    onClick={() => {
-                      const checked = entry.enabled.next !== true;
-                      void runMutation(
-                        `entry-switch:${node.nodeId}:${entry.entryId}`,
-                        () => applySwitchAction({
-                          kind: 'set-entry-enabled',
-                          owner: { kind: node.kind, id: node.ownerId },
-                          entryId: entry.entryId,
-                          enabled: checked,
-                        }),
-                        checked ? '已启用条目。' : '已停用条目。',
-                      );
-                    }}
-                    role="switch"
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    {enabledLabel(entry.enabled.next)}
-                  </Button>
-                ) : (
-                  <span className={styles.nodeInspector__switchStatus}>
-                    {enabledLabel(entry.enabled.next)}
-                  </span>
-                )}
+                <div className={styles.nodeInspectorEntry__headActions}>
+                  {entry.editable && entry.enabled.next !== null ? (
+                    <Button
+                      aria-checked={entry.enabled.next === true}
+                      aria-label={`${entry.entryId}开关`}
+                      disabled={entryMutationDisabled}
+                      onClick={() => {
+                        const checked = entry.enabled.next !== true;
+                        void runMutation(
+                          `entry-switch:${node.nodeId}:${entry.entryId}`,
+                          () => applySwitchAction({
+                            kind: 'set-entry-enabled',
+                            owner: { kind: node.kind, id: node.ownerId },
+                            entryId: entry.entryId,
+                            enabled: checked,
+                          }),
+                          checked ? '已启用条目。' : '已停用条目。',
+                        );
+                      }}
+                      role="switch"
+                      size="sm"
+                      type="button"
+                      variant="outline"
+                    >
+                      {enabledLabel(entry.enabled.next)}
+                    </Button>
+                  ) : (
+                    <Badge className={styles.nodeInspector__switchStatus} variant="outline">
+                      {enabledLabel(entry.enabled.next)}
+                    </Badge>
+                  )}
+                  {entry.canResetSwitchDefault ? (
+                    <Button
+                      aria-label={`恢复${entry.entryId}默认开关`}
+                      disabled={mutationDisabled}
+                      onClick={() => {
+                        void runMutation(
+                          `reset-entry:${node.nodeId}:${entry.entryId}`,
+                          () => applySwitchAction({
+                            kind: 'reset-entry-switch-default',
+                            owner: { kind: node.kind, id: node.ownerId },
+                            entryId: entry.entryId,
+                          }),
+                          '已恢复默认开关。',
+                        );
+                      }}
+                      size="sm"
+                      type="button"
+                      variant="outline"
+                    >
+                      恢复默认
+                    </Button>
+                  ) : null}
+                </div>
               </div>
 
               <dl className={styles.nodeInspectorEntry__facts}>
@@ -371,28 +415,6 @@ export function LocalPreviewNodeInspector({
               </dl>
 
               <div className={styles.nodeInspectorEntry__actions}>
-                {entry.canResetSwitchDefault ? (
-                  <Button
-                    aria-label={`恢复${entry.entryId}默认开关`}
-                    disabled={mutationDisabled}
-                    onClick={() => {
-                      void runMutation(
-                        `reset-entry:${node.nodeId}:${entry.entryId}`,
-                        () => applySwitchAction({
-                          kind: 'reset-entry-switch-default',
-                          owner: { kind: node.kind, id: node.ownerId },
-                          entryId: entry.entryId,
-                        }),
-                        '已恢复默认开关。',
-                      );
-                    }}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    恢复默认开关
-                  </Button>
-                ) : null}
                 {node.kind === 'package' && entry.content.canRestoreOriginal ? (
                   <Button
                     disabled={mutationDisabled}
@@ -437,6 +459,46 @@ export function LocalPreviewNodeInspector({
           );
         })}
       </div>
+
+      {entryPageCount > 1 ? (
+        <nav aria-label={`${node.title}条目分页`} className={styles.nodeInspector__pagination}>
+          <span>
+            第 {entryPage + 1} / {entryPageCount} 页，共 {node.entries.length} 项
+          </span>
+          <div>
+            <Button
+              disabled={entryPage === 0}
+              onClick={() => {
+                setEntryPageState({
+                  nodeId: node.nodeId,
+                  page: entryPage - 1,
+                });
+                setSelectedDetailEntryId(null);
+              }}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              上一页
+            </Button>
+            <Button
+              disabled={entryPage === entryPageCount - 1}
+              onClick={() => {
+                setEntryPageState({
+                  nodeId: node.nodeId,
+                  page: entryPage + 1,
+                });
+                setSelectedDetailEntryId(null);
+              }}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              下一页
+            </Button>
+          </div>
+        </nav>
+      ) : null}
 
       {detailRequest ? (
         <LocalPreviewEntryContentDiff

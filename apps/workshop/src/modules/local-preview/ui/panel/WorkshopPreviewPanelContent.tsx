@@ -8,11 +8,8 @@ import { useId } from 'react';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 
 import { workshopPreviewSessionStatus } from './presentation';
-import { useEphemeralWorkshopPreviewFile } from './useEphemeralWorkshopPreviewFile';
-import { WorkshopPreviewFilePicker } from './WorkshopPreviewFilePicker';
 import { WorkshopPreviewGraphExplorer } from './WorkshopPreviewGraphExplorer';
 import { WorkshopPreviewNotice } from './WorkshopPreviewNotice';
-import { WorkshopPreviewSummary } from './WorkshopPreviewSummary';
 import styles from './workshop-preview-panel.module.css';
 
 export interface WorkshopPreviewPanelContentProps {
@@ -28,7 +25,6 @@ export function WorkshopPreviewPanelContent({
 }: WorkshopPreviewPanelContentProps) {
   const headingId = useId();
   const contentId = useId();
-  const selection = useEphemeralWorkshopPreviewFile(preview.actions);
   const status = workshopPreviewSessionStatus(preview.state);
 
   return (
@@ -70,19 +66,8 @@ export function WorkshopPreviewPanelContent({
                 {preview.error.message}
               </WorkshopPreviewNotice>
             ) : null}
-            <div className={styles.dockSetup}>
-              <WorkshopPreviewFilePicker
-                compact
-                preview={preview}
-                selection={selection}
-              />
-              <WorkshopPreviewSummary
-                compact
-                importing={selection.importing}
-                preview={preview}
-              />
-            </div>
             <WorkshopPreviewGraphExplorer
+              compact
               graphClassName={styles.dockGraph}
               preview={preview}
             />

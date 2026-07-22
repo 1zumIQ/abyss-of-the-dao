@@ -11,6 +11,7 @@ export {
 } from './LocalPreviewEntryContentDiff';
 export {
   LocalPreviewGraph,
+  type LocalPreviewGraphHeaderStat,
   type LocalPreviewGraphProps,
 } from './LocalPreviewGraph';
 export {

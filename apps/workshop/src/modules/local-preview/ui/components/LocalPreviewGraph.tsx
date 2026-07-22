@@ -42,8 +42,15 @@ export interface LocalPreviewGraphProps {
   graph: LocalPreviewGraphViewModelV1;
   overlay: LocalPreviewDiagnosticOverlayViewModelV1;
   className?: string;
+  compact?: boolean;
+  headerStats?: readonly LocalPreviewGraphHeaderStat[];
   onSelectedNodeIdChange?(nodeId: string | null): void;
 }
+
+export type LocalPreviewGraphHeaderStat = Readonly<{
+  label: string;
+  value: string;
+}>;
 
 type FlowSelection = Readonly<{
   kind: 'node' | 'edge';
@@ -281,6 +288,8 @@ export function LocalPreviewGraph({
   graph,
   overlay,
   className,
+  compact = false,
+  headerStats = [],
   onSelectedNodeIdChange,
 }: LocalPreviewGraphProps) {
   const headingId = useId();
@@ -288,11 +297,22 @@ export function LocalPreviewGraph({
     <section
       aria-labelledby={headingId}
       className={cn(styles.previewGraph, className)}
+      data-compact={compact || undefined}
       data-state={overlay.state}
     >
       <div className={styles.previewGraph__head}>
-        <div>
+        <div className={styles.previewGraph__titleBlock}>
           <h2 id={headingId}>依赖关系</h2>
+          {headerStats.length > 0 ? (
+            <dl className={styles.previewGraph__sessionStats} aria-label="本地预览统计">
+              {headerStats.map((stat) => (
+                <div key={stat.label}>
+                  <dt>{stat.label}</dt>
+                  <dd>{stat.value}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : null}
         </div>
         <div className={styles.previewGraph__counts} aria-label="依赖图统计">
           <Badge variant="outline">{graph.summary.nodeCount} 项内容</Badge>
