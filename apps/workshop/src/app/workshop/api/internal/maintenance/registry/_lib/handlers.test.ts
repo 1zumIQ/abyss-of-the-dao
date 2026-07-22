@@ -51,6 +51,7 @@ describe('Workshop Registry maintenance HTTP handler', () => {
       },
       getMaintenanceService,
       relayPreviewMaintenance: vi.fn(),
+      reportFailure: vi.fn(),
     });
 
     const response = await handlers.runMaintenance(request());
@@ -70,6 +71,7 @@ describe('Workshop Registry maintenance HTTP handler', () => {
       },
       getMaintenanceService,
       relayPreviewMaintenance: vi.fn(),
+      reportFailure: vi.fn(),
     });
     const bodyRequest = new Request(
       'https://workshop.example/workshop/api/internal/maintenance/registry',
@@ -99,6 +101,7 @@ describe('Workshop Registry maintenance HTTP handler', () => {
       },
       getMaintenanceService: () => service(async () => execution),
       relayPreviewMaintenance: relay,
+      reportFailure: vi.fn(),
     });
 
     const response = await handlers.runMaintenance(request());
@@ -132,6 +135,7 @@ describe('Workshop Registry maintenance HTTP handler', () => {
       },
       getMaintenanceService: () => service(() => local),
       relayPreviewMaintenance: relay,
+      reportFailure: vi.fn(),
     });
 
     const pending = handlers.runMaintenance(request());
@@ -143,6 +147,7 @@ describe('Workshop Registry maintenance HTTP handler', () => {
     finishLocal?.(execution);
     await expect(pending).resolves.toMatchObject({ status: 200 });
 
+    const reportFailure = vi.fn();
     const failedRelay = createWorkshopRegistryMaintenanceHttpHandlers({
       environment: {
         DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
@@ -155,9 +160,14 @@ describe('Workshop Registry maintenance HTTP handler', () => {
       relayPreviewMaintenance: async () => {
         throw new Error('private relay failure');
       },
+      reportFailure,
     });
     const failure = await failedRelay.runMaintenance(request());
     expect(failure.status).toBe(503);
     await expect(failure.text()).resolves.not.toContain('private relay failure');
+    expect(reportFailure).toHaveBeenCalledWith(
+      expect.any(Request),
+      expect.objectContaining({ message: 'Workshop maintenance targets did not complete' }),
+    );
   });
 });
