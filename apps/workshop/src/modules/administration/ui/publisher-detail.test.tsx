@@ -87,12 +87,15 @@ function releaseHistory(
   };
 }
 
-function props(releases = releaseHistory()) {
+function props(
+  releases = releaseHistory(),
+  roles = roleHistory,
+) {
   return {
     publisher,
     punishments,
     releases,
-    roleHistory,
+    roleHistory: roles,
     nextHrefs: { punishments: null, releases: null, roles: null },
   } as const;
 }
@@ -125,5 +128,34 @@ describe('PublisherDetail package governance', () => {
     })))).toThrow(
       'Publisher release history contains inconsistent package availability tokens',
     );
+  });
+
+  it('distinguishes privileged CLI grants from the system bootstrap actor', () => {
+    render(<PublisherDetail {...props(releaseHistory(), {
+      ...roleHistory,
+      currentRoles: ['admin'],
+      items: [{
+        eventId: '0198a111-2222-7333-8444-555555555551',
+        actorPublisherId: null,
+        action: 'granted',
+        role: 'admin',
+        reason: 'Privileged CLI role grant',
+        beforeRoles: [],
+        afterRoles: ['admin'],
+        occurredAt: '2026-07-22T05:00:00.000Z',
+      }, {
+        eventId: '0198a111-2222-7333-8444-555555555552',
+        actorPublisherId: null,
+        action: 'bootstrap',
+        role: 'admin',
+        reason: null,
+        beforeRoles: null,
+        afterRoles: null,
+        occurredAt: '2026-07-21T05:00:00.000Z',
+      }],
+    })} />);
+
+    expect(screen.getByText('操作者：CLI 运维')).toBeInTheDocument();
+    expect(screen.getByText('操作者：系统引导')).toBeInTheDocument();
   });
 });

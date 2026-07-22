@@ -31,6 +31,8 @@ export const WORKSHOP_PUBLISHER_ROLE_GRANTED_AUDIT_EVENT_TYPE =
   'workshop.publisher_role_granted' as const;
 export const WORKSHOP_PUBLISHER_ROLE_REVOKED_AUDIT_EVENT_TYPE =
   'workshop.publisher_role_revoked' as const;
+export const WORKSHOP_OPERATOR_ROLE_GRANT_REASON =
+  'Privileged CLI role grant' as const;
 
 export const workshopAdminReasonSchema = labelSchema
   .max(WORKSHOP_ADMIN_REASON_MAX_CHARS);

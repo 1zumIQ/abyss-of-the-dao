@@ -44,6 +44,13 @@ const packageAvailabilityMigrationSql = readFileSync(
   ),
   'utf8',
 );
+const operatorRoleGrantMigrationSql = readFileSync(
+  resolve(
+    migrationDirectory,
+    '20260722052912_workshop_operator_role_grants.sql',
+  ),
+  'utf8',
+);
 
 describe('Workshop database migration', () => {
   it('keeps a timestamped forward-only migration history', () => {
@@ -251,6 +258,18 @@ describe('Workshop database migration', () => {
     );
     expect(packageAvailabilityMigrationSql).not.toMatch(
       /SET availability_updated_at = (?:now\(\)|updated_at|first_published_at)/u,
+    );
+    expect(operatorRoleGrantMigrationSql).toContain(
+      `ALTER TYPE "public"."workshop_role_grant_source" ADD VALUE 'operator'`,
+    );
+    expect(operatorRoleGrantMigrationSql).toContain(
+      'DROP CONSTRAINT "workshop_role_grants_source_actor"',
+    );
+    expect(operatorRoleGrantMigrationSql).toContain(
+      '"workshop_role_grants"."grant_source"::text = \'operator\'',
+    );
+    expect(operatorRoleGrantMigrationSql).toContain(
+      '"workshop_role_grants"."granted_by_profile_id" is null',
     );
   });
 

@@ -20,6 +20,7 @@ import {
 import { and, asc, eq, isNull, or, sql } from 'drizzle-orm';
 
 import type {
+  WorkshopAdminBootstrapPersistence,
   WorkshopBootstrapAdminRecord,
   WorkshopGrantRoleRecord,
   WorkshopRbacFailure,
@@ -135,6 +136,32 @@ async function advanceSecurityRevision(
   if (updated?.securityRevision !== securityRevision) {
     throw new Error('Workshop security revision changed during the legacy RBAC mutation');
   }
+}
+
+async function inspectBootstrapAdminTarget(
+  transaction: WorkshopTransaction,
+  targetPublisherId: string,
+  lockTarget: boolean,
+) {
+  const [historicalAdminGrant] = await transaction
+    .select({ roleGrantId: workshopRoleGrants.roleGrantId })
+    .from(workshopRoleGrants)
+    .where(eq(workshopRoleGrants.role, 'admin'))
+    .limit(1);
+  if (historicalAdminGrant) return failure('BOOTSTRAP_ALREADY_COMPLETED');
+
+  const targetQuery = transaction
+    .select({
+      profileId: workshopPublisherProfiles.profileId,
+      status: workshopPublisherProfiles.status,
+      securityRevision: workshopPublisherProfiles.securityRevision,
+    })
+    .from(workshopPublisherProfiles)
+    .where(eq(workshopPublisherProfiles.publisherId, targetPublisherId));
+  const [targetProfile] = lockTarget ? await targetQuery.for('update') : await targetQuery;
+  if (!targetProfile) return failure('TARGET_PROFILE_NOT_FOUND');
+  if (targetProfile.status !== 'active') return failure('PROFILE_BANNED');
+  return { ok: true as const, value: targetProfile };
 }
 
 async function insertSecurityAudit(
@@ -382,24 +409,13 @@ export function createDrizzleWorkshopRbacPersistence(
           'LOCK TABLE "public"."workshop_role_grants" IN SHARE ROW EXCLUSIVE MODE',
         ));
 
-        const [historicalAdminGrant] = await transaction
-          .select({ roleGrantId: workshopRoleGrants.roleGrantId })
-          .from(workshopRoleGrants)
-          .where(eq(workshopRoleGrants.role, 'admin'))
-          .limit(1);
-        if (historicalAdminGrant) return failure('BOOTSTRAP_ALREADY_COMPLETED');
-
-        const [targetProfile] = await transaction
-          .select({
-            profileId: workshopPublisherProfiles.profileId,
-            status: workshopPublisherProfiles.status,
-            securityRevision: workshopPublisherProfiles.securityRevision,
-          })
-          .from(workshopPublisherProfiles)
-          .where(eq(workshopPublisherProfiles.publisherId, record.targetPublisherId))
-          .for('update');
-        if (!targetProfile) return failure('TARGET_PROFILE_NOT_FOUND');
-        if (targetProfile.status !== 'active') return failure('PROFILE_BANNED');
+        const target = await inspectBootstrapAdminTarget(
+          transaction,
+          record.targetPublisherId,
+          true,
+        );
+        if (!target.ok) return target;
+        const targetProfile = target.value;
 
         await transaction.insert(workshopRoleGrants).values({
           roleGrantId: record.roleGrantId,
@@ -437,7 +453,23 @@ export function createDrizzleWorkshopRbacPersistence(
 /** Public composition for deployment tooling cannot grant, revoke, or ban. */
 export function createDrizzleWorkshopAdminBootstrapPersistence(
   execute: WorkshopDatabaseExecutor = withWorkshopDb,
-): Pick<WorkshopRbacPersistence, 'bootstrapAdmin'> {
+): WorkshopAdminBootstrapPersistence {
   const persistence = createDrizzleWorkshopRbacPersistence(execute);
-  return Object.freeze({ bootstrapAdmin: persistence.bootstrapAdmin });
+  return Object.freeze({
+    bootstrapAdmin: persistence.bootstrapAdmin,
+    inspectBootstrapAdmin(targetPublisherId: string) {
+      return execute((database) => database.transaction(async (transaction) => {
+        const target = await inspectBootstrapAdminTarget(
+          transaction,
+          targetPublisherId,
+          false,
+        );
+        if (!target.ok) return target;
+        return {
+          ok: true as const,
+          value: { targetProfileId: target.value.profileId },
+        };
+      }));
+    },
+  });
 }

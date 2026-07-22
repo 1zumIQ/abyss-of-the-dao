@@ -139,12 +139,15 @@ export const workshopRoleGrants = pgTable('workshop_role_grants', {
   check(
     'workshop_role_grants_source_actor',
     sql`(
-      ${table.grantSource} = 'bootstrap'
+      ${table.grantSource}::text = 'bootstrap'
       and ${table.role} = 'admin'
       and ${table.grantedByProfileId} is null
     ) or (
-      ${table.grantSource} = 'admin'
+      ${table.grantSource}::text = 'admin'
       and ${table.grantedByProfileId} is not null
+    ) or (
+      ${table.grantSource}::text = 'operator'
+      and ${table.grantedByProfileId} is null
     )`,
   ),
   check(
