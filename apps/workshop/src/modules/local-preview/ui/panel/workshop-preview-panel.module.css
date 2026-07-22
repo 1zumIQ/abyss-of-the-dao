@@ -222,22 +222,6 @@
   white-space: nowrap;
 }
 
-.privacyFacts {
-  display: grid;
-  margin: 0 var(--space-5);
-  padding: var(--space-4) 0 0;
-  gap: var(--space-2);
-  border-top: 0.0625rem solid var(--line);
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  line-height: 1.5;
-  list-style-position: inside;
-}
-
-.privacyFacts li::marker {
-  color: var(--gold);
-}
-
 .replaceNote {
   margin: var(--space-4) var(--space-5) var(--space-5);
   color: var(--warning);

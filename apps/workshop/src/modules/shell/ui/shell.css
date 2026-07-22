@@ -34,41 +34,13 @@
   display: inline-flex;
   min-width: 0;
   align-items: center;
-  gap: var(--space-3);
 }
 
-.c-workshop-brand__mark {
-  display: grid;
-  width: 2rem;
-  aspect-ratio: 1;
-  flex: 0 0 auto;
-  place-items: center;
-  border: 0.0625rem solid var(--line-gold);
-  border-radius: 50%;
-  color: var(--gold-bright);
-  background: linear-gradient(145deg, rgba(228, 200, 120, 0.12), rgba(133, 173, 149, 0.05));
-  font-family: var(--font-serif);
-  font-size: 1rem;
-  font-weight: 700;
-}
-
-.c-workshop-brand__copy {
-  display: grid;
-  gap: 0.0625rem;
-}
-
-.c-workshop-brand__copy strong {
+.c-workshop-brand strong {
   color: var(--text);
   font-size: var(--text-md);
   font-weight: 650;
   letter-spacing: 0.04em;
-}
-
-.c-workshop-brand__copy small {
-  color: var(--text-faint);
-  font-size: 0.625rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 /* ---- 桌面导航 ---- */
@@ -180,10 +152,6 @@
 
   .c-workshop-header__mobile {
     display: flex;
-  }
-
-  .c-workshop-brand__copy small {
-    display: none;
   }
 
   .c-workshop-footer__inner {

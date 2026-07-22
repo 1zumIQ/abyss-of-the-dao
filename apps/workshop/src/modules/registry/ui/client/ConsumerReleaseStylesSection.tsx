@@ -38,7 +38,7 @@ export function ConsumerReleaseStylesSection({
   return (
     <section className="c-pub-content__section" aria-labelledby={`${regionId}-styles`}>
       <div className="c-pub-content__section-head">
-        <h3 id={`${regionId}-styles`}>样式资源</h3>
+        <h3 id={`${regionId}-styles`}>样式</h3>
         <RegistryBadge tone="outline">{page.totalCount} 项</RegistryBadge>
       </div>
       <ol className="c-pub-content__styles" start={page.offset + 1}>
@@ -83,10 +83,10 @@ export function ConsumerReleaseStylesSection({
         <div className="c-pub-content__detail" id={`${regionId}-style-detail`}>
           <div className="c-pub-content__section-head">
             <h4><code>{detail.path}</code></h4>
-            <RegistryBadge tone="outline">标准化 CSS</RegistryBadge>
+            <RegistryBadge tone="outline">CSS</RegistryBadge>
           </div>
           <ConsumerReleaseTextFragment
-            caption={`CSS 原文片段（每段最多 64 KiB） · ${formatBytes(detail.page.totalByteLength)}`}
+            caption={`样式代码，${formatBytes(detail.page.totalByteLength)}`}
             nextOffset={detail.page.nextOffset}
             pending={pendingDetail}
             previousAvailable={detailOffsetCount > 1}

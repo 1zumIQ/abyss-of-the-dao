@@ -299,7 +299,7 @@ function nodeEntries(
         detailAvailable,
         canRestoreOriginal,
       },
-      accessibleText: `${entryId}，当前${installedEnabled === true ? '启用' : installedEnabled === false ? '停用' : '状态待确认'}，调整后${nextEnabled === true ? '启用' : nextEnabled === false ? '停用' : '状态待确认'}，内容${nextStatus === 'modified' ? '有本地修改' : nextStatus === 'exact' ? '与原版一致' : '尚未完成核验'}`,
+      accessibleText: `${entryId}，当前${installedEnabled === true ? '启用' : installedEnabled === false ? '停用' : '状态待确认'}，调整后${nextEnabled === true ? '启用' : nextEnabled === false ? '停用' : '状态待确认'}，内容${nextStatus === 'modified' ? '有本地修改' : nextStatus === 'exact' ? '与原版一致' : '尚未确认'}`,
     };
   }));
 }

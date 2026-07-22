@@ -61,7 +61,7 @@ export function ConsumerReleaseEntriesSection({
                   ? onDetailHide()
                   : onDetailShow(entry.entryId)}
               >
-                {selected ? '收起正文' : '查看正文与设置'}
+                {selected ? '收起内容' : '查看内容与设置'}
               </button>
             </li>
           );
@@ -88,7 +88,7 @@ export function ConsumerReleaseEntriesSection({
             <RegistryBadge tone="outline">{entryKindLabels[detail.kind]}</RegistryBadge>
           </div>
           <ConsumerReleaseTextFragment
-            caption="当前只投影这一条目的可见片段"
+            caption="内容较长时可继续翻页查看"
             nextOffset={detail.page.nextOffset}
             pending={pendingDetail}
             previousAvailable={detailOffsetCount > 1}

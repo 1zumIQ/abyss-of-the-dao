@@ -8,7 +8,6 @@ export function WorkshopFooter() {
         </div>
         <nav aria-label="页脚导航">
           <a href="/">《道渊》Wiki</a>
-          <a href="/workshop/api/registry/dymod-keys">签名公钥</a>
         </nav>
       </div>
     </footer>

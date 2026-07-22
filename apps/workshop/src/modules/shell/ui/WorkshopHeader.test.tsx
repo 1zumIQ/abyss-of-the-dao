@@ -20,6 +20,11 @@ describe('WorkshopHeader', () => {
   it('presents the configuration route as a local preview on desktop and mobile', async () => {
     render(<WorkshopHeader />);
 
+    expect(screen.getByRole('link', { name: '创意工坊' }))
+      .toHaveAttribute('href', '/workshop');
+    expect(screen.queryByText('道')).not.toBeInTheDocument();
+    expect(screen.queryByText('DaoYuan Workshop')).not.toBeInTheDocument();
+
     const desktopNavigation = screen.getByRole('navigation', {
       name: 'Workshop 主导航',
     });

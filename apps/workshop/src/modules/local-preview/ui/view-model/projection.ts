@@ -466,10 +466,11 @@ export function createLocalPreviewProjectionV1(
     createLocalPreviewDiffV1(state),
     input.closure,
   );
+  const hasDirectChanges = Object.values(diff.summary).some((count) => count > 0);
   const verdict = proposalVerdict(state, input);
   const kind: LocalPreviewProjectionV1['kind'] = verdict.status === 'verdict'
     ? 'resolved'
-    : input.packageIntents.size > 0
+    : input.packageIntents.size > 0 || hasDirectChanges
       ? 'intent-overlay'
     : input.actual === null
       ? 'empty'

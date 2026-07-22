@@ -230,6 +230,8 @@ describe('LocalPreviewGraph', () => {
     });
     expect(props?.ariaLabelConfig['controls.zoomIn.ariaLabel']).toBe('放大依赖图');
     expect(screen.getByTestId('flow-controls')).toHaveAttribute('data-show-interactive', 'false');
+    expect(screen.queryByRole('button', { name: '定位选中项' }))
+      .not.toBeInTheDocument();
 
     const graphNode = screen.getByRole('button', { name: '道源核心，已启用' });
     graphNode.focus();
@@ -237,7 +239,7 @@ describe('LocalPreviewGraph', () => {
     fireEvent.keyDown(graphNode, { key: 'Enter' });
     expect(onSelectedNodeIdChange).toHaveBeenCalledWith('component:daoyuan.core');
 
-    const focusButton = screen.getByRole('button', { name: '聚焦选中项' });
+    const focusButton = screen.getByRole('button', { name: '定位选中项' });
     expect(focusButton).toBeEnabled();
     fireEvent.click(focusButton);
     expect(mocks.fitView).toHaveBeenCalledWith(expect.objectContaining({
@@ -262,6 +264,6 @@ describe('LocalPreviewGraph', () => {
 
     expect(screen.queryByRole('application', { name: '本地配置依赖图' }))
       .not.toBeInTheDocument();
-    expect(screen.getByText('当前没有可显示的包或组件')).toBeInTheDocument();
+    expect(screen.getByText('暂无内容')).toBeInTheDocument();
   });
 });

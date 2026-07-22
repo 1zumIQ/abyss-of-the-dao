@@ -52,7 +52,7 @@ export function describeConsumerPackageSelection(
       ? '调整后版本待检查'
       : `调整后 v${selection.proposedVersion}`
     : '调整后不安装';
-  return `${actual} · ${proposed}`;
+  return `${actual}，${proposed}`;
 }
 
 function usePackageIntentCommand(packageId: string) {
@@ -79,11 +79,11 @@ function CatalogActionNote({
   interactive: boolean;
   status: 'loading' | 'ready' | 'failed' | 'not-found';
 }>) {
-  if (status === 'failed') return <span>本地目录不可用，当前为只读内容</span>;
-  if (status !== 'ready') return <span>正在核验本地目录，当前为只读内容</span>;
-  if (!interactive) return <span>本地快照已过期，刷新后可继续调整</span>;
-  if (unsupportedCard) return <span>当前角色卡版本不支持新增、切换或锁定内容</span>;
-  return <span>调整会在当前设备完成依赖检查</span>;
+  if (status === 'failed') return <span>暂时无法调整，请刷新后重试</span>;
+  if (status !== 'ready') return <span>正在加载</span>;
+  if (!interactive) return <span>内容已更新，请刷新页面</span>;
+  if (unsupportedCard) return <span>当前角色卡版本暂不支持调整扩展</span>;
+  return null;
 }
 
 export function DirectoryPackageIntentAction({
@@ -112,18 +112,18 @@ export function DirectoryPackageIntentAction({
     mainIntent = selection.actual
       ? { operation: 'clear' }
       : { operation: 'add-unlocked' };
-    mainLabel = '取消锁定 · 优先最新版';
+    mainLabel = '改为自动选择版本';
   } else if (addUnlocked) {
-    mainLabel = '已加入 · 优先最新版';
+    mainLabel = '已加入，自动选择版本';
   } else if (selection.actual) {
     mainLabel = `已安装 v${selection.actualVersion ?? '未知'}`;
   } else if (selection.proposed) {
     mainLabel = selection.proposedVersion === null
-      ? '已在方案中 · 版本待检查'
-      : `已在方案中 v${selection.proposedVersion}`;
+      ? '已加入，版本待检查'
+      : `已加入 v${selection.proposedVersion}`;
   } else {
     mainIntent = { operation: 'add-unlocked' };
-    mainLabel = '+ 优先最新版';
+    mainLabel = '加入预览';
   }
 
   return (
@@ -214,7 +214,7 @@ export function ExactReleaseIntentActions({
               : { operation: 'add-unlocked' },
           )}
         >
-          取消锁定 · 优先最新版
+          改为自动选择版本
         </button>
       );
     } else if (selected) {
@@ -233,7 +233,7 @@ export function ExactReleaseIntentActions({
         >
           {selection.actual || selection.proposed
             ? `切换到 v${version}`
-            : `+ 加入 v${version}`}
+            : `加入 v${version}`}
         </button>
       );
     }
