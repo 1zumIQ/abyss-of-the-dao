@@ -208,6 +208,9 @@ describe('ReleaseModerationAction', () => {
     const textarea = openAndFill('  Cafe\u0301\r\nreview  ');
     const button = screen.getByRole('button', { name: `确认撤下 ${targetLabel}` });
 
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+      '此操作只改变精确 Release 的公开可用性，不会删除版本或制品；即使内容包已下架，仍可独立治理该版本。原因会写入不可变审计记录。',
+    );
     expect(textarea.getAttribute('aria-describedby')).toBeTruthy();
     fireEvent.click(button);
     fireEvent.submit(button.closest('form') as HTMLFormElement);

@@ -5,6 +5,7 @@ import {
   Dialog,
   DialogClose,
   DialogContent,
+  DialogDescription,
   DialogTitle,
 } from '@daoyuan/ui/dialog';
 import Link from 'next/link';
@@ -257,9 +258,9 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
       <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <DialogContent>
           <DialogTitle>删除这份草稿？</DialogTitle>
-          <p className="c-dashboard-dialog__description">
+          <DialogDescription className="c-dashboard-dialog__description">
             「{item.displayName || item.slug}」从未发布。删除后无法恢复，其技术名称会被释放，之后可以再次使用。
-          </p>
+          </DialogDescription>
           <p className="c-dashboard-dialog__id c-mono c-faint">{item.packageId}</p>
           {deleteError ? (
             <p className="c-dashboard-message c-dashboard-message--error" role="alert">

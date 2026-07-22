@@ -5,6 +5,7 @@ import {
   Sheet,
   SheetClose,
   SheetContent,
+  SheetDescription,
   SheetHeader,
   SheetTitle,
   SheetTrigger,
@@ -94,6 +95,9 @@ export function WorkshopHeader() {
             <SheetContent side="right" aria-label="导航菜单">
               <SheetHeader>
                 <SheetTitle>创意工坊</SheetTitle>
+                <SheetDescription className="sr-only">
+                  选择创意工坊区域或返回 Wiki。
+                </SheetDescription>
               </SheetHeader>
               <nav className="c-workshop-sheet__nav" aria-label="Workshop 移动端导航">
                 {NAV_ITEMS.map((item) => (

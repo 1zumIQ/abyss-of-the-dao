@@ -54,6 +54,10 @@ function DialogTitle({
   return <DialogPrimitive.Title className={cn('c-dialog__title', className)} {...props} />;
 }
 
+function DialogDescription(props: React.ComponentProps<typeof DialogPrimitive.Description>) {
+  return <DialogPrimitive.Description {...props} />;
+}
+
 function DialogClose(props: React.ComponentProps<typeof DialogPrimitive.Close>) {
   return <DialogPrimitive.Close {...props} />;
 }
@@ -62,5 +66,6 @@ export {
   Dialog,
   DialogClose,
   DialogContent,
+  DialogDescription,
   DialogTitle,
 };

@@ -5,6 +5,7 @@ import {
   Dialog,
   DialogClose,
   DialogContent,
+  DialogDescription,
   DialogTitle,
 } from '@daoyuan/ui/dialog';
 import { Field, FieldDescription, FieldLabel } from '@daoyuan/ui/field';
@@ -41,17 +42,16 @@ export function ModerationReasonDialog({
   targetLabel: string;
   title: string;
 }>) {
-  const dialogDescriptionId = `${reasonId}-dialog-description`;
   const reasonDescriptionId = `${reasonId}-description`;
   const reasonErrorId = `${reasonId}-error`;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent aria-describedby={dialogDescriptionId}>
+      <DialogContent>
         <DialogTitle>{title}</DialogTitle>
-        <p className="c-admin-dialog__description" id={dialogDescriptionId}>
+        <DialogDescription className="c-admin-dialog__description">
           {description}
-        </p>
+        </DialogDescription>
         <form
           aria-busy={pending || undefined}
           className="c-admin-dialog__form"

@@ -237,6 +237,9 @@ describe('PackageModerationAction', () => {
     const submitButton = screen.getByRole('button', { name: `确认下架 ${packageId}` });
     const descriptionId = textarea.getAttribute('aria-describedby');
 
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+      '此操作会登记内容包治理状态，不会删除任何版本与文件；公开目录会通过后续 Registry 生成同步，原因会写入不可变审计记录。',
+    );
     expect(descriptionId).toBeTruthy();
     expect(document.getElementById(descriptionId ?? '')).toHaveTextContent(
       '提交时会核对页面读取时的内容状态',

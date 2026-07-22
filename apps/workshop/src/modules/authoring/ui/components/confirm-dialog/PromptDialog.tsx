@@ -5,6 +5,7 @@ import {
   Dialog,
   DialogClose,
   DialogContent,
+  DialogDescription,
   DialogTitle,
 } from '@daoyuan/ui/dialog';
 import { Input } from '@daoyuan/ui/input';
@@ -14,7 +15,7 @@ export interface PromptDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  description?: string;
+  description: string;
   confirmLabel?: string;
   cancelLabel?: string;
   destructive?: boolean;
@@ -74,7 +75,9 @@ export function PromptDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogTitle>{title}</DialogTitle>
-        {description ? <p className="c-ed-dialog__description">{description}</p> : null}
+        <DialogDescription className="c-ed-dialog__description">
+          {description}
+        </DialogDescription>
         <div className="c-ed-dialog__field">
           <label className="c-ed-dialog__label" htmlFor={inputId}>
             {label}
