@@ -3,6 +3,7 @@
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogTitle,
 } from '@daoyuan/ui/dialog';
 import { useState } from 'react';
@@ -78,9 +79,9 @@ export function PortraitImagePicker({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogTitle>选择图片资源</DialogTitle>
-          <p className="c-ed-dialog__description">
+          <DialogDescription className="c-ed-dialog__description">
             只列出当前草稿的图片资源；URL 与内容哈希由平台管理。
-          </p>
+          </DialogDescription>
           <div className="c-entries-picker__grid" role="listbox" aria-label="草稿图片资源">
             <button
               type="button"

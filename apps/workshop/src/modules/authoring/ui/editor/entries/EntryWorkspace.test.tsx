@@ -54,6 +54,12 @@ function deferred<Value>() {
   return { promise, reject, resolve };
 }
 
+async function waitForWithFakeTimers(assertion: () => void): Promise<void> {
+  // vi.waitFor advances fake timers while polling. Keep that clock movement
+  // inside React's transaction so every resulting UI update is observable.
+  await act(() => vi.waitFor(assertion));
+}
+
 const initialEntries: WorkshopAuthoringEntryListV1['entries'] = [
   { entryId: entryA, type: 'worldbook', label: 'A', order: 0 },
   { entryId: entryB, type: 'character', label: 'B', order: 1 },
@@ -348,7 +354,7 @@ describe('EntryWorkspace ordering coordination', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', {
       name: '删除条目',
     }));
-    await vi.waitFor(() => expect(api.deleteEntry).toHaveBeenCalledTimes(1));
+    await waitForWithFakeTimers(() => expect(api.deleteEntry).toHaveBeenCalledTimes(1));
 
     const dragHandle = container.querySelector<HTMLButtonElement>(
       'button[aria-label="拖动排序 A"]',
@@ -370,8 +376,10 @@ describe('EntryWorkspace ordering coordination', () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    await vi.waitFor(() => expect(api.getEntryList).toHaveBeenCalledTimes(1));
-    await vi.waitFor(() => expect(displayedEntryLabels(container).slice(0, 2)).toEqual(['B', 'C']));
+    await waitForWithFakeTimers(() => expect(api.getEntryList).toHaveBeenCalledTimes(1));
+    await waitForWithFakeTimers(() => {
+      expect(displayedEntryLabels(container).slice(0, 2)).toEqual(['B', 'C']);
+    });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(800);
     });

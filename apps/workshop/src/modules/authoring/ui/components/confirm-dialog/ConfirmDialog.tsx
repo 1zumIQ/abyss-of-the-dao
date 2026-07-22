@@ -5,6 +5,7 @@ import {
   Dialog,
   DialogClose,
   DialogContent,
+  DialogDescription,
   DialogTitle,
 } from '@daoyuan/ui/dialog';
 
@@ -12,7 +13,7 @@ export interface ConfirmDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  description?: string;
+  description: string;
   confirmLabel?: string;
   cancelLabel?: string;
   destructive?: boolean;
@@ -39,7 +40,9 @@ export function ConfirmDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogTitle>{title}</DialogTitle>
-        {description ? <p className="c-ed-dialog__description">{description}</p> : null}
+        <DialogDescription className="c-ed-dialog__description">
+          {description}
+        </DialogDescription>
         <div className="c-ed-dialog__actions">
           <DialogClose asChild>
             <Button type="button" variant="outline" disabled={busy}>

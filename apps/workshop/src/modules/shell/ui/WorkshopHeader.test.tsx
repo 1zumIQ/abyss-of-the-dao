@@ -33,6 +33,9 @@ describe('WorkshopHeader', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '打开导航菜单' }));
 
+    expect(await screen.findByRole('dialog')).toHaveAccessibleDescription(
+      '选择创意工坊区域或返回 Wiki。',
+    );
     const mobileNavigation = await screen.findByRole('navigation', {
       name: 'Workshop 移动端导航',
     });
