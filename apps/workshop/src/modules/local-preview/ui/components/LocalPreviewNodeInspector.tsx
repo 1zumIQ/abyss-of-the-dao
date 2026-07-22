@@ -233,11 +233,13 @@ export function LocalPreviewNodeInspector({
     <section aria-labelledby={headingId} className={styles.nodeInspector}>
       <div className={styles.nodeInspector__head}>
         <div className={styles.nodeInspector__identity}>
-          <Badge variant={node.kind === 'component' ? 'secondary' : 'outline'}>
-            {nodeKindLabel(node)}
-          </Badge>
-          <div>
-            <h3 id={headingId}>{node.title}</h3>
+          <div className={styles.nodeInspector__meta}>
+            <Badge
+              className={styles.nodeInspector__kind}
+              variant={node.kind === 'component' ? 'secondary' : 'outline'}
+            >
+              {nodeKindLabel(node)}
+            </Badge>
             <p>
               {node.versions.installed === null
                 ? '尚未安装'
@@ -247,6 +249,7 @@ export function LocalPreviewNodeInspector({
                 : ''}
             </p>
           </div>
+          <h3 id={headingId}>{node.title}</h3>
         </div>
         <div className={styles.nodeInspector__nodeActions}>
           {nodeSwitchAvailable ? (
@@ -413,7 +416,9 @@ export function LocalPreviewNodeInspector({
             >
               <div className={styles.nodeInspectorEntry__head}>
                 <div className={styles.nodeInspectorEntry__identity}>
-                  <Badge variant="outline">{entryKindLabels[entry.kind]}</Badge>
+                  <Badge className={styles.nodeInspectorEntry__kind} variant="outline">
+                    {entryKindLabels[entry.kind]}
+                  </Badge>
                   <h4 title={entry.entryId}>{title}</h4>
                 </div>
                 <div className={styles.nodeInspectorEntry__headActions}>
@@ -437,7 +442,7 @@ export function LocalPreviewNodeInspector({
                         );
                       }}
                       role="switch"
-                      size="sm"
+                      size="xs"
                       type="button"
                       variant="outline"
                     >
@@ -450,7 +455,10 @@ export function LocalPreviewNodeInspector({
                       {enabledLabel(entry.enabled.next)}
                     </Button>
                   ) : (
-                    <Badge className={styles.nodeInspector__switchStatus} variant="outline">
+                    <Badge
+                      className={`${styles.nodeInspector__switchStatus} ${styles.nodeInspectorEntry__switchStatus}`}
+                      variant="outline"
+                    >
                       <LocalPreviewStatusPoint
                         className={styles.nodeInspectorEntry__statePoint}
                         decorative
@@ -475,7 +483,7 @@ export function LocalPreviewNodeInspector({
                           '已恢复默认开关。',
                         );
                       }}
-                      size="sm"
+                      size="xs"
                       type="button"
                       variant="outline"
                     >
