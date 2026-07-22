@@ -16,6 +16,10 @@ import {
   LocalPreviewEntryContentDiff,
   type LocalPreviewEntryContentDetailRequestV1,
 } from './LocalPreviewEntryContentDiff';
+import {
+  LocalPreviewStatusPoint,
+  type LocalPreviewStatusPointTone,
+} from './LocalPreviewStatusPoint';
 import styles from './local-preview-inspector.module.css';
 
 export interface LocalPreviewNodeInspectorProps {
@@ -56,10 +60,22 @@ type EntryPageState = Readonly<{
   page: number;
 }>;
 
+type EntryFact = Readonly<{
+  label: string;
+  value: string;
+  summary?: true;
+}>;
+
 function enabledLabel(value: boolean | null): string {
   if (value === true) return '已启用';
   if (value === false) return '已停用';
   return '待确认';
+}
+
+function enabledTone(value: boolean | null): LocalPreviewStatusPointTone {
+  if (value === true) return 'positive';
+  if (value === false) return 'negative';
+  return 'neutral';
 }
 
 function contentStatusLabel(
@@ -71,6 +87,53 @@ function contentStatusLabel(
   if (status === 'pending-verification') return '内容检查中';
   if (status === 'not-applicable') return '内容状态可用';
   return '内容无法确认';
+}
+
+function entryTitle(entry: LocalPreviewInteractionEntryV1): string {
+  const kindSeparator = `.${entry.kind}.`;
+  const kindIndex = entry.entryId.indexOf(kindSeparator);
+  if (kindIndex < 0) return entry.entryId;
+  const title = entry.entryId.slice(kindIndex + kindSeparator.length);
+  return title.length > 0 ? title : entry.entryId;
+}
+
+function entryFacts(entry: LocalPreviewInteractionEntryV1): readonly EntryFact[] {
+  const facts: EntryFact[] = [];
+  const installed = entry.enabled.installed;
+  const next = entry.enabled.next;
+  const originalDefault = entry.enabled.default;
+
+  if (installed !== next) {
+    facts.push({
+      label: '开关',
+      value: `${enabledLabel(installed)} → ${enabledLabel(next)}`,
+    });
+  }
+  if (
+    originalDefault !== null
+    && originalDefault !== next
+    && (installed === next || originalDefault !== installed)
+  ) {
+    facts.push({
+      label: '原版默认',
+      value: enabledLabel(originalDefault),
+    });
+  }
+  if (entry.content.nextStatus !== 'exact') {
+    facts.push({
+      label: '内容',
+      value: contentStatusLabel(entry.content.nextStatus),
+    });
+  }
+
+  if (facts.length > 0) return facts;
+  return [{
+    label: '状态',
+    value: originalDefault !== null && originalDefault === next
+      ? '与原版一致'
+      : '内容与原版一致',
+    summary: true,
+  }];
 }
 
 function nodeKindLabel(node: LocalPreviewInteractionNodeV1): string {
@@ -336,18 +399,29 @@ export function LocalPreviewNodeInspector({
           const entryMutationDisabled = mutationDisabled
             || !entry.editable
             || entry.enabled.next === null;
+          const title = entryTitle(entry);
+          const facts = entryFacts(entry);
+          const unchanged = facts.length === 1 && facts[0]?.summary === true;
           return (
-            <article className={styles.nodeInspectorEntry} key={entry.entryId}>
+            <article
+              className={styles.nodeInspectorEntry}
+              data-enabled={entry.enabled.next === null
+                ? 'unknown'
+                : entry.enabled.next ? 'true' : 'false'}
+              data-state={unchanged ? 'unchanged' : 'changed'}
+              key={entry.entryId}
+            >
               <div className={styles.nodeInspectorEntry__head}>
                 <div className={styles.nodeInspectorEntry__identity}>
                   <Badge variant="outline">{entryKindLabels[entry.kind]}</Badge>
-                  <h4>{entry.entryId}</h4>
+                  <h4 title={entry.entryId}>{title}</h4>
                 </div>
                 <div className={styles.nodeInspectorEntry__headActions}>
                   {entry.editable && entry.enabled.next !== null ? (
                     <Button
                       aria-checked={entry.enabled.next === true}
-                      aria-label={`${entry.entryId}开关`}
+                      aria-label={`${title}开关`}
+                      className={styles.nodeInspectorEntry__switch}
                       disabled={entryMutationDisabled}
                       onClick={() => {
                         const checked = entry.enabled.next !== true;
@@ -367,16 +441,28 @@ export function LocalPreviewNodeInspector({
                       type="button"
                       variant="outline"
                     >
+                      <LocalPreviewStatusPoint
+                        className={styles.nodeInspectorEntry__statePoint}
+                        decorative
+                        label={enabledLabel(entry.enabled.next)}
+                        tone={enabledTone(entry.enabled.next)}
+                      />
                       {enabledLabel(entry.enabled.next)}
                     </Button>
                   ) : (
                     <Badge className={styles.nodeInspector__switchStatus} variant="outline">
+                      <LocalPreviewStatusPoint
+                        className={styles.nodeInspectorEntry__statePoint}
+                        decorative
+                        label={enabledLabel(entry.enabled.next)}
+                        tone={enabledTone(entry.enabled.next)}
+                      />
                       {enabledLabel(entry.enabled.next)}
                     </Badge>
                   )}
                   {entry.canResetSwitchDefault ? (
                     <Button
-                      aria-label={`恢复${entry.entryId}默认开关`}
+                      aria-label={`恢复${title}默认开关`}
                       disabled={mutationDisabled}
                       onClick={() => {
                         void runMutation(
@@ -400,18 +486,14 @@ export function LocalPreviewNodeInspector({
               </div>
 
               <dl className={styles.nodeInspectorEntry__facts}>
-                <div>
-                  <dt>已安装</dt>
-                  <dd>{enabledLabel(entry.enabled.installed)}</dd>
-                </div>
-                <div>
-                  <dt>原版默认</dt>
-                  <dd>{enabledLabel(entry.enabled.default)}</dd>
-                </div>
-                <div>
-                  <dt>内容</dt>
-                  <dd>{contentStatusLabel(entry.content.nextStatus)}</dd>
-                </div>
+                {facts.map((fact) => (
+                  <div key={fact.label}>
+                    <dt className={fact.summary ? 'sr-only' : undefined}>{fact.label}</dt>
+                    <dd className={fact.summary ? styles.nodeInspectorEntry__summary : undefined}>
+                      {fact.value}
+                    </dd>
+                  </div>
+                ))}
               </dl>
 
               <div className={styles.nodeInspectorEntry__actions}>
@@ -462,10 +544,13 @@ export function LocalPreviewNodeInspector({
 
       {entryPageCount > 1 ? (
         <nav aria-label={`${node.title}条目分页`} className={styles.nodeInspector__pagination}>
-          <span>
-            第 {entryPage + 1} / {entryPageCount} 页，共 {node.entries.length} 项
-          </span>
-          <div>
+          <div className={styles.nodeInspector__paginationMeta} aria-live="polite">
+            <span>
+              <strong>{entryPage + 1}</strong> / {entryPageCount} 页
+            </span>
+            <span>{node.entries.length} 项</span>
+          </div>
+          <div className={styles.nodeInspector__paginationActions}>
             <Button
               disabled={entryPage === 0}
               onClick={() => {

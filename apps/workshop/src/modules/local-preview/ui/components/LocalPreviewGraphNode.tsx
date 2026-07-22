@@ -5,6 +5,10 @@ import { cn } from '@daoyuan/ui/cn';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 
 import type { LocalPreviewFlowNodeV1 } from './local-preview-graph-layout';
+import {
+  LocalPreviewStatusPoint,
+  type LocalPreviewStatusPointTone,
+} from './LocalPreviewStatusPoint';
 import styles from './local-preview-visuals.module.css';
 
 function kindLabel(node: LocalPreviewFlowNodeV1['data']['viewModel']): string {
@@ -23,13 +27,36 @@ function versionLabel(
   return `v${actual} → v${proposed}`;
 }
 
+function nodeState(
+  node: LocalPreviewFlowNodeV1['data']['viewModel'],
+): Readonly<{ label: string; tone: LocalPreviewStatusPointTone }> {
+  if (
+    node.membership.proposed === false
+    || node.enabled.proposed === false
+    || node.activity.proposed === 'inactive'
+  ) {
+    return {
+      label: node.membership.proposed === false ? '移除' : '停用',
+      tone: 'negative',
+    };
+  }
+  if (
+    node.membership.proposed === true
+    && node.enabled.proposed !== null
+    && node.activity.proposed === 'active'
+  ) {
+    return { label: '已启用', tone: 'positive' };
+  }
+  return { label: '状态待确认', tone: 'neutral' };
+}
+
 export function LocalPreviewGraphNode({
   data,
   selected,
 }: NodeProps<LocalPreviewFlowNodeV1>) {
   const { viewModel, highlighted } = data;
-  const visibleStatusLabels = viewModel.statusLabels.slice(0, 1);
-  const hiddenStatusCount = viewModel.statusLabels.length - visibleStatusLabels.length;
+  const state = nodeState(viewModel);
+  const secondaryStatusLabels = viewModel.statusLabels.slice(1);
   return (
     <article
       className={cn(styles.previewGraphNode, selected && styles.previewGraphNodeSelected)}
@@ -59,7 +86,14 @@ export function LocalPreviewGraphNode({
           </span>
         </div>
         <ul className={styles.previewGraphNode__statuses} aria-label="节点状态">
-          {visibleStatusLabels.map((label) => (
+          <li>
+            <LocalPreviewStatusPoint
+              className={styles.previewGraphNode__statePoint}
+              label={state.label}
+              tone={state.tone}
+            />
+          </li>
+          {secondaryStatusLabels.map((label) => (
             <li key={label}>
               <Badge
                 className={styles.previewGraphNode__status}
@@ -71,13 +105,6 @@ export function LocalPreviewGraphNode({
               </Badge>
             </li>
           ))}
-          {hiddenStatusCount > 0 ? (
-            <li>
-              <Badge className={styles.previewGraphNode__status} variant="outline">
-                +{hiddenStatusCount}
-              </Badge>
-            </li>
-          ) : null}
         </ul>
       </div>
       <div className={styles.previewGraphNode__titleRow}>

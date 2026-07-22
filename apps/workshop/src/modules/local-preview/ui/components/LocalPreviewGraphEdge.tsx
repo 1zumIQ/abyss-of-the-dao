@@ -11,6 +11,33 @@ import {
 import type { LocalPreviewFlowEdgeV1 } from './local-preview-graph-layout';
 import styles from './local-preview-visuals.module.css';
 
+function InactiveRelationMark({
+  highlighted,
+  labelX,
+  labelY,
+}: Readonly<{
+  highlighted: boolean;
+  labelX: number;
+  labelY: number;
+}>) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        styles.previewGraphEdge__inactiveMark,
+        highlighted && styles.previewGraphEdge__inactiveMarkHighlighted,
+      )}
+      style={{
+        transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
+      }}
+    >
+      <svg aria-hidden="true" viewBox="0 0 20 20">
+        <path d="M5.25 5.25 14.75 14.75M14.75 5.25 5.25 14.75" />
+      </svg>
+    </span>
+  );
+}
+
 export function LocalPreviewGraphEdge({
   id,
   data,
@@ -36,6 +63,8 @@ export function LocalPreviewGraphEdge({
   });
   const viewModel = data?.viewModel;
   if (!viewModel) return null;
+  const inactive = viewModel.activity.proposed === 'inactive';
+  const highlighted = Boolean(data.highlighted || selected);
 
   return (
     <>
@@ -45,28 +74,37 @@ export function LocalPreviewGraphEdge({
           viewModel.kind === 'conflict' && styles.previewGraphEdgeConflict,
           viewModel.change === 'added' && styles.previewGraphEdgeAdded,
           viewModel.change === 'removed' && styles.previewGraphEdgeRemoved,
-          (data.highlighted || selected) && styles.previewGraphEdgeHighlighted,
+          inactive && styles.previewGraphEdgeInactive,
+          highlighted && styles.previewGraphEdgeHighlighted,
         )}
         id={id}
         interactionWidth={interactionWidth}
-        markerEnd={markerEnd}
+        markerEnd={inactive ? undefined : markerEnd}
         path={path}
       />
       <EdgeLabelRenderer>
-        <span
-          aria-hidden="true"
-          className={cn(
-            styles.previewGraphEdge__label,
-            (data.highlighted || selected) && styles.previewGraphEdge__labelHighlighted,
-          )}
-          data-attention={viewModel.attention}
-          data-kind={viewModel.kind}
-          style={{
-            transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
-          }}
-        >
-          {viewModel.statusLabels[0]}
-        </span>
+        {inactive ? (
+          <InactiveRelationMark
+            highlighted={highlighted}
+            labelX={labelX}
+            labelY={labelY}
+          />
+        ) : (
+          <span
+            aria-hidden="true"
+            className={cn(
+              styles.previewGraphEdge__label,
+              highlighted && styles.previewGraphEdge__labelHighlighted,
+            )}
+            data-attention={viewModel.attention}
+            data-kind={viewModel.kind}
+            style={{
+              transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
+            }}
+          >
+            {viewModel.statusLabels[0]}
+          </span>
+        )}
       </EdgeLabelRenderer>
     </>
   );

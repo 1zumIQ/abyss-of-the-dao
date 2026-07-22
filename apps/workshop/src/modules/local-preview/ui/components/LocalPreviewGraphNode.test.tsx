@@ -41,16 +41,40 @@ const viewModel: LocalPreviewGraphNodeViewModelV1 = {
 };
 
 describe('LocalPreviewGraphNode', () => {
-  it('keeps status pills beside metadata instead of giving them a separate row', () => {
+  it('uses a state point and keeps attention pills beside metadata', () => {
     render(LocalPreviewGraphNode({
       data: { viewModel, highlighted: false },
       selected: false,
-    } as NodeProps<LocalPreviewFlowNodeV1>));
+    } as unknown as NodeProps<LocalPreviewFlowNodeV1>));
 
     const statuses = screen.getByRole('list', { name: '节点状态' });
     const heading = screen.getByRole('heading', { name: '道源核心' });
+    const statePoint = screen.getByRole('img', { name: '已启用' });
 
-    expect(statuses.parentElement).toHaveTextContent('组件v5.2.0组件已启用+1');
+    expect(statePoint).toHaveAttribute('data-tone', 'positive');
+    expect(statuses).toHaveTextContent('需要确认');
+    expect(statuses).not.toHaveTextContent('组件已启用');
+    expect(statuses).not.toHaveTextContent('+1');
     expect(heading.parentElement).toHaveTextContent('道源核心3 个条目变化');
+  });
+
+  it('uses a red state point instead of the pending-disable copy', () => {
+    render(LocalPreviewGraphNode({
+      data: {
+        viewModel: {
+          ...viewModel,
+          enabled: { actual: true, proposed: false },
+          activity: { actual: 'active', proposed: 'inactive' },
+          statusLabels: ['停用', '需要确认'],
+        },
+        highlighted: false,
+      },
+      selected: false,
+    } as unknown as NodeProps<LocalPreviewFlowNodeV1>));
+
+    expect(screen.getByRole('img', { name: '停用' }))
+      .toHaveAttribute('data-tone', 'negative');
+    expect(screen.queryByText('将停用')).not.toBeInTheDocument();
+    expect(screen.getByText('需要确认')).toBeInTheDocument();
   });
 });
