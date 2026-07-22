@@ -53,4 +53,21 @@ describe('WorkshopHeader', () => {
     expect(mobilePreviewLink).toHaveAttribute('aria-current', 'page');
     expect(within(mobileNavigation).queryByText('我的配置')).not.toBeInTheDocument();
   });
+
+  it('presents the authoring center as navigation instead of a duplicate CTA on its routes', () => {
+    mockUsePathname.mockReturnValue('/workshop/dashboard');
+
+    render(<WorkshopHeader />);
+
+    const desktopNavigation = screen.getByRole('navigation', {
+      name: 'Workshop 主导航',
+    });
+    const creatorLink = within(desktopNavigation).getByRole('link', {
+      name: '创作中心',
+    });
+
+    expect(creatorLink).toHaveClass('c-workshop-nav-link');
+    expect(creatorLink).toHaveAttribute('aria-current', 'page');
+    expect(screen.getAllByRole('link', { name: '创作中心' })).toHaveLength(1);
+  });
 });
