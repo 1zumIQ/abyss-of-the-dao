@@ -1,3 +1,6 @@
+// @vitest-environment jsdom
+
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 
@@ -85,7 +88,7 @@ describe('AuthoringDashboard', () => {
     expect(markup).toContain('c-dashboard-rejection');
     expect(markup).toContain('简介需要补充安装说明。');
     expect(markup).toContain('处理驳回');
-    expect(markup).toContain('复制创建者档案 ID');
+    expect(markup).toContain('官方扩展 的更多操作');
     expect(markup).not.toContain('创建者审计');
     expect(markup).not.toContain('discordSubjectKey');
     expect(markup).not.toContain('lastKnownDisplayName');
@@ -117,8 +120,28 @@ describe('AuthoringDashboard', () => {
     const markup = renderToStaticMarkup(<AuthoringDashboard dashboard={dashboard} />);
 
     expect(markup).not.toContain('被移除的作品');
-    expect(markup).toContain('删除草稿');
-    expect(markup).toContain('查看公开页（尚未发布）');
+    expect(markup).toContain('雪景增强 的更多操作');
+  });
+
+  it('opens package actions in an accessible portal menu', () => {
+    const dashboard = {
+      ...createUnprovisionedAuthoringDashboard(),
+      packages: [dashboardPackage({})],
+    };
+
+    render(<AuthoringDashboard dashboard={dashboard} />);
+
+    const trigger = screen.getByRole('button', { name: '雪景增强 的更多操作' });
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('menu')).toHaveClass('c-dashboard-menu__panel');
+    expect(screen.getByRole('menuitem', { name: '查看公开页（尚未发布）' }))
+      .toHaveAttribute('data-disabled');
+    expect(screen.getByRole('menuitem', { name: '删除草稿' }))
+      .toHaveClass('c-menu__item--danger');
   });
 
   it('renders the empty state with creation and directory links', () => {
