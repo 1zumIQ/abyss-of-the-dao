@@ -1,5 +1,4 @@
 import { Badge } from '@daoyuan/ui/badge';
-import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import type {
@@ -7,12 +6,12 @@ import type {
   WorkshopAuthoringValidationFindingsPageV1,
 } from '@/modules/authoring/domain';
 
-import { authoringDashboardPath } from '../routes';
 import { DraftEditorProvider } from '../state';
 import { AuthoringIssuesProvider } from './AuthoringIssues';
 import { AuthoringIssuesDrawer } from './AuthoringIssuesDrawer';
 import { AutosaveStatus } from './AutosaveStatus';
 import { CopyPackageId } from './CopyPackageId';
+import { EditorBackLink } from './EditorBackLink';
 import { EditorSectionNav } from './EditorSectionNav';
 import { EditorSectionSelect } from './EditorSectionSelect';
 
@@ -66,17 +65,13 @@ export function DraftEditorShell({ children, editor, initialFindings }: DraftEdi
         <div className="c-ed-shell l-container">
           <aside className="c-ed-side">
             <div className="c-ed-topbar">
-              <Link className="c-ed-topbar__back" href={authoringDashboardPath}>
-                ← 创作中心
-              </Link>
+              <EditorBackLink className="c-ed-topbar__back" />
               <EditorSectionSelect draftId={editor.draft.draftId} />
               <AuthoringIssuesDrawer draftId={editor.draft.draftId} compact />
               <AutosaveStatus compact />
             </div>
             <div className="c-ed-side__body">
-              <Link className="c-ed-back" href={authoringDashboardPath}>
-                ← 创作中心
-              </Link>
+              <EditorBackLink className="c-ed-back" />
               <header className="c-ed-heading">
                 <h1 className="c-ed-heading__title">{editorTitle(editor)}</h1>
                 <CopyPackageId packageId={editor.package.packageId} />
