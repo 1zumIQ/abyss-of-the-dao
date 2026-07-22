@@ -793,6 +793,7 @@ const legacyModuleBoundaryConfig: ModuleBoundaryConfig = {
     { from: 'catalog.changelog.modal-opening', to: 'catalog.modal.contracts' },
     { from: 'catalog.changelog.modal-opening', to: 'catalog.modal.client' },
     { from: 'catalog.changelog.modal-opening', to: 'catalog.modal.routes' },
+    { from: 'catalog.changelog.modal-opening', to: 'shared.ui' },
 
     { from: 'catalog.publishing.server', to: 'catalog.versioning' },
     { from: 'catalog.publishing.server', to: 'catalog.data.server' },

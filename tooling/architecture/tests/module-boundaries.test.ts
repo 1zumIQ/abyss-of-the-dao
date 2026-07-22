@@ -321,6 +321,7 @@ describe('module boundary verification', () => {
       'catalog.sharing.modal-opening -> catalog.modal.client',
       'catalog.gallery.modal-opening -> catalog.modal.client',
       'catalog.changelog.modal-opening -> catalog.modal.client',
+      'catalog.changelog.modal-opening -> shared.ui',
       'catalog.publishing.server -> catalog.sharing.server',
     ]));
     expect([...edges]
