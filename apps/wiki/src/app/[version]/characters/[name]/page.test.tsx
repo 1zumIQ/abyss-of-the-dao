@@ -61,18 +61,24 @@ describe('character detail route', () => {
     expect(source).not.toContain('includeAliases: true');
   });
 
-  it('keeps Vercel observability instrumentation in the root layout only', () => {
+  it('composes Vercel observability once from the root layout', () => {
     const rootLayoutSource = readFileSync(join(root, 'src/app/layout.tsx'), 'utf8');
+    const analyticsCompositionSource = readFileSync(
+      join(root, 'src/app/composition/WikiAnalytics.tsx'),
+      'utf8',
+    );
     const pageSources = [
       'src/app/[version]/(gallery)/page.tsx',
       'src/app/share/share-page.tsx',
       'src/app/[version]/characters/[name]/page.tsx',
     ].map((path) => readFileSync(join(root, path), 'utf8'));
 
-    expect(rootLayoutSource).toContain("from '@vercel/analytics/next'");
+    expect(rootLayoutSource).toContain("from './composition/WikiAnalytics'");
     expect(rootLayoutSource).toContain("from '@vercel/speed-insights/next'");
     expect(rootLayoutSource).toContain('<SpeedInsights />');
-    expect(rootLayoutSource).toContain('<Analytics />');
+    expect(rootLayoutSource).toContain('<WikiAnalytics />');
+    expect(analyticsCompositionSource).toContain("from '@vercel/analytics/next'");
+    expect(analyticsCompositionSource).toContain('<Analytics beforeSend={beforeSend} />');
     expect(pageSources.join('\n')).not.toContain('@vercel/analytics');
     expect(pageSources.join('\n')).not.toContain('@vercel/speed-insights');
   });
