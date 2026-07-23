@@ -1,4 +1,5 @@
 export {
+  authEnvironmentSchema,
   parseAuthSessionRuntimeConfigSchema,
 } from '@daoyuan/auth/session/config';
 export type {

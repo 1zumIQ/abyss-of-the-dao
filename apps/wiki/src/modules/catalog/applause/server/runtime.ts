@@ -3,7 +3,7 @@ import 'server-only';
 import { getCache } from '@vercel/functions';
 import { after } from 'next/server';
 import { readAuthPrincipal } from '@/modules/auth/server/principal';
-import { readAuthSessionRuntimeConfig } from '@/modules/auth/server';
+import { readDpopConsumerRuntimeConfig } from '@/modules/auth/server';
 import {
   RedisDpopSecurityRepository,
   authenticateDpopConsumerRequest,
@@ -122,7 +122,7 @@ export function getApplauseRuntimeServices(
       if (hasDpopCredential) {
         let authConfig;
         try {
-          authConfig = readAuthSessionRuntimeConfig();
+          authConfig = readDpopConsumerRuntimeConfig();
         } catch {
           return { unavailable: true };
         }

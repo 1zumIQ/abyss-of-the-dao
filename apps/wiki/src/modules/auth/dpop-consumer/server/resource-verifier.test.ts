@@ -25,6 +25,7 @@ const NOW = new Date('2026-07-23T08:00:00.000Z');
 const CONFIG = {
   environment: 'development' as AuthEnvironment,
   sessionSecret: Buffer.alloc(32, 4),
+  authOrigin: 'https://wiki.example',
 };
 const SUBJECT = 'b'.repeat(64);
 
@@ -82,12 +83,13 @@ function request(
   proofValue: string,
   input: {
     method?: string;
+    origin?: string;
     path?: string;
     accessToken?: string;
   } = {},
 ): Request {
   return new Request(
-    `https://wiki.example${input.path ?? '/api/v1/characters/applause/quota?characterId=52'}`,
+    `${input.origin ?? 'https://wiki.example'}${input.path ?? '/api/v1/characters/applause/quota?characterId=52'}`,
     {
       method: input.method ?? 'GET',
       headers: {
@@ -126,6 +128,25 @@ describe('DPoP protected applause resource verifier', () => {
       120,
       60,
     );
+  });
+
+  it('binds htu to the canonical public origin behind a local reverse proxy', async () => {
+    const value = await credential();
+    const repository = securityRepository();
+    const result = await authenticateDpopConsumerRequest(
+      request(value, await proof(value), {
+        origin: 'http://localhost:49462',
+      }),
+      CONFIG,
+      repository,
+      NOW,
+    );
+
+    expect(result).toEqual({
+      kind: 'authenticated',
+      subject: SUBJECT,
+      policyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+    });
   });
 
   it.each([
