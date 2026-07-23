@@ -461,8 +461,25 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
 }
 
 let browserClient: WorkshopTavernBridgeClient | null = null;
+const SERVER_BRIDGE_CLIENT: WorkshopTavernBridgeClient = Object.freeze({
+  connect: () => () => undefined,
+  getSnapshot: () => UNAVAILABLE_STATE,
+  getServerSnapshot: () => UNAVAILABLE_STATE,
+  subscribe: () => () => undefined,
+  captureSnapshot: () => Promise.reject(new Error(
+    'Workshop Tavern controller is unavailable',
+  )),
+  prepareApply: () => Promise.reject(new Error(
+    'Workshop Tavern controller is unavailable',
+  )),
+  applyPrepared: () => Promise.reject(new Error(
+    'Workshop Tavern controller is unavailable',
+  )),
+  cancelPrepared: () => Promise.resolve(),
+});
 
 export function getBrowserWorkshopTavernBridgeClient(): WorkshopTavernBridgeClient {
+  if (typeof window === 'undefined') return SERVER_BRIDGE_CLIENT;
   browserClient ??= createWorkshopTavernBridgeClient({ targetWindow: window });
   return browserClient;
 }

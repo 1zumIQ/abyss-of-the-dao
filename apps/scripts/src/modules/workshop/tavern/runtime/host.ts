@@ -36,6 +36,7 @@ type ModalElements = Readonly<{
   status: HTMLParagraphElement;
   frameSlot: HTMLDivElement;
   reloadButton: HTMLButtonElement;
+  dispose(): void;
 }>;
 
 type HostState = {
@@ -252,10 +253,19 @@ function createModal(document: Document, state: HostState): ModalElements {
   root.addEventListener('click', (event) => {
     if (event.target === root) closeModal(state);
   });
-  document.addEventListener('keydown', (event) => {
+  const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Escape' && !root.hidden) closeModal(state);
-  });
-  return { root, dialog, closeButton, status, frameSlot, reloadButton };
+  };
+  document.addEventListener('keydown', onKeyDown);
+  return {
+    root,
+    dialog,
+    closeButton,
+    status,
+    frameSlot,
+    reloadButton,
+    dispose: () => document.removeEventListener('keydown', onKeyDown),
+  };
 }
 
 function ensureButton(document: Document, state: HostState): HTMLButtonElement {
@@ -477,6 +487,7 @@ function createApi(
     uninstall(): void {
       if (!state.dismissible) return;
       terminateSession(state, 'closed');
+      state.modal?.dispose();
       state.modal?.root.remove();
       state.modal = null;
       document.getElementById(WORKSHOP_TAVERN_BUTTON_ID)?.remove();

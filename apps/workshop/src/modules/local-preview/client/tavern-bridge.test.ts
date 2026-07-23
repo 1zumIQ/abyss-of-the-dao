@@ -2,10 +2,15 @@ import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
+  type WorkshopTavernApplyPlanV1,
+  type WorkshopTavernArtifactTransferV1,
 } from '@daoyuan/catalog/embed/protocol';
 import { describe, expect, it } from 'vitest';
 
-import { createWorkshopTavernBridgeClient } from './tavern-bridge';
+import {
+  createWorkshopTavernBridgeClient,
+  getBrowserWorkshopTavernBridgeClient,
+} from './tavern-bridge';
 
 type WindowListener = (event: MessageEvent<unknown> | PageTransitionEvent) => void;
 
@@ -86,7 +91,58 @@ function snapshot(actionId: string) {
   });
 }
 
+const artifactSha256 = 'a'.repeat(64);
+const releaseDocumentSha256 = 'b'.repeat(64);
+
+function plan(): WorkshopTavernApplyPlanV1 {
+  return {
+    snapshotId: 'snapshot_0123456789',
+    registry: {
+      trustDomain: 'preview',
+      generation: '1',
+      indexSha256: 'c'.repeat(64),
+    },
+    packages: [{
+      release: {
+        packageId: 'mod:publisher.example',
+        version: '1.0.0',
+        artifact: {
+          sha256: artifactSha256,
+          byteLength: 4,
+          mediaType: 'application/vnd.daoyuan.dymod+zip',
+        },
+        releaseDocumentSha256,
+      },
+      entries: [],
+    }],
+    worldbookEntries: [],
+    regexes: [],
+    primarySwitches: [],
+  };
+}
+
+function artifact(): WorkshopTavernArtifactTransferV1 {
+  return {
+    release: {
+      ...plan().packages[0].release,
+      signingKeyId: 'test-signing-key',
+    },
+    releaseDocumentBytes: new Uint8Array([1, 2, 3]),
+    artifactBytes: new Uint8Array([4, 5, 6, 7]),
+  };
+}
+
 describe('Workshop Tavern iframe bridge', () => {
+  it('renders as unavailable without touching window during SSR', async () => {
+    const bridge = getBrowserWorkshopTavernBridgeClient();
+
+    expect(bridge.getSnapshot()).toEqual({ status: 'unavailable' });
+    expect(bridge.getServerSnapshot()).toEqual({ status: 'unavailable' });
+    await expect(bridge.captureSnapshot()).rejects.toThrow(
+      'Workshop Tavern controller is unavailable',
+    );
+  });
+
   it('binds the exact parent source/origin and captures through the transferred port', async () => {
     const harness = createWindowHarness();
     const actions = [
@@ -156,5 +212,92 @@ describe('Workshop Tavern iframe bridge', () => {
 
     expect(bridge.getSnapshot()).toEqual({ status: 'connecting' });
     disconnect();
+  });
+
+  it('transfers artifact buffers exactly once without cloning them into the iframe', async () => {
+    const harness = createWindowHarness();
+    const actions = [
+      'handshake_0123456789',
+      'prepare_0123456789',
+    ];
+    const bridge = createWorkshopTavernBridgeClient({
+      targetWindow: harness.target,
+      createActionId: () => actions.shift()!,
+    });
+    const disconnect = bridge.connect();
+    const channel = new MessageChannel();
+    const received: WorkshopTavernArtifactTransferV1[] = [];
+    channel.port2.addEventListener('message', (event) => {
+      const decoded = workshopTavernFrameMessageCodec.decode(event.data);
+      if (decoded.data.type === 'handshake') {
+        channel.port2.postMessage(ready(decoded.data.actionId));
+        return;
+      }
+      if (decoded.data.type !== 'prepare-apply') return;
+      received.push(...decoded.data.artifacts);
+      channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
+        source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+        channelId,
+        sessionNonce,
+        type: 'prepared',
+        actionId: decoded.data.actionId,
+        snapshotId: decoded.data.plan.snapshotId,
+        previewId: 'preview_0123456789',
+        planHash: 'd'.repeat(64),
+      }));
+    });
+    channel.port2.start();
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [channel.port1],
+      data: ready(),
+    } as unknown as MessageEvent<unknown>);
+    await waitForBridgeStatus(bridge, 'ready');
+
+    const transfer = artifact();
+    await expect(bridge.prepareApply(plan(), [transfer])).resolves.toMatchObject({
+      snapshotId: 'snapshot_0123456789',
+      previewId: 'preview_0123456789',
+    });
+
+    expect(transfer.releaseDocumentBytes.byteLength).toBe(0);
+    expect(transfer.artifactBytes.byteLength).toBe(0);
+    expect([...received[0].releaseDocumentBytes]).toEqual([1, 2, 3]);
+    expect([...received[0].artifactBytes]).toEqual([4, 5, 6, 7]);
+    disconnect();
+    channel.port2.close();
+  });
+
+  it('invalidates the port and pending capability on pagehide', async () => {
+    const harness = createWindowHarness();
+    const bridge = createWorkshopTavernBridgeClient({
+      targetWindow: harness.target,
+    });
+    const disconnect = bridge.connect();
+    const channel = new MessageChannel();
+    channel.port2.addEventListener('message', (event) => {
+      const decoded = workshopTavernFrameMessageCodec.decode(event.data);
+      if (decoded.data.type === 'handshake') {
+        channel.port2.postMessage(ready(decoded.data.actionId));
+      }
+    });
+    channel.port2.start();
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [channel.port1],
+      data: ready(),
+    } as unknown as MessageEvent<unknown>);
+    await waitForBridgeStatus(bridge, 'ready');
+
+    harness.dispatch('pagehide', {} as PageTransitionEvent);
+
+    expect(bridge.getSnapshot()).toEqual({ status: 'unavailable' });
+    await expect(bridge.captureSnapshot()).rejects.toThrow(
+      'Workshop Tavern controller is unavailable',
+    );
+    disconnect();
+    channel.port2.close();
   });
 });
