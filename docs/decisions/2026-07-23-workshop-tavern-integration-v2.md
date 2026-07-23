@@ -5,6 +5,8 @@
 > 日期：2026-07-23
 >
 > 详细规格：[`../architecture/workshop-tavern-integration-v2.md`](../architecture/workshop-tavern-integration-v2.md)
+>
+> Patch 1 ADR：[`2026-07-24-workshop-v2-patch-1-private-artifact-delivery.md`](./2026-07-24-workshop-v2-patch-1-private-artifact-delivery.md)
 
 ## Context
 
@@ -88,9 +90,11 @@ V2 继续使用 `/workshop/configurations` 页面和 V1 availability/resolver，
 13. preview/apply 使用严格 Snapshot CAS。controller 让已确认计划绑定完整
     snapshot 与规范 plan identity，并在首次写入前重新读取、精确比较；任何
     漂移都拒绝整次 apply，禁止自动 rebase。
-14. Workshop iframe 获取固定 Registry generation 对应的公开原始 bytes；
-    Scripts controller 作为本地执行器对最终输入独立执行现有发布格式、哈希、
-    签名、ZIP 文件闭包与资源上限校验，只应用自己解码的对象。
+14. Workshop iframe 匿名获取固定 Registry generation 对应的 descriptor、
+    Index 与 ReleaseDocument；`.dymod` 获取边界由 Patch 1 修订为登录后取得
+    private Blob 的 exact-path、GET-only、短期签名 URL。Scripts controller
+    作为本地执行器对最终 bytes 独立执行现有发布格式、哈希、签名、ZIP 文件
+    闭包与资源上限校验，只应用自己解码的对象。
 15. Tavern 不提供跨世界书、角色绑定和 Regex 的事务，V2 不增加 durable
     operation journal。apply 首次失败后停止，不自动续跑或回滚；已有
     installation 的 ledger 只在其它目标写入并回读成功后提交，首次安装采用
@@ -265,8 +269,10 @@ D-005 的已确认后果：
 
 D-006 的已确认后果：
 
-- iframe 只代理固定 Registry generation 的公开原始 bytes；其解码对象不能
-  直接成为 Tavern 写入输入。
+- iframe 匿名代理固定 Registry generation 的公开 descriptor、Index 与
+  ReleaseDocument；`.dymod` 必须经 Patch 1 登录入口取得 private Blob 短期
+  URL。签名 URL 与凭据不进入 controller 协议，其解码对象也不能直接成为
+  Tavern 写入输入。
 - controller 作为本地执行器的最终输入校验方，独立核对 Registry /
   ReleaseDocument / artifact identity、签名、ZIP 闭包、Schema 与资源上限，
   并只应用自己归一化的领域对象。
@@ -275,6 +281,8 @@ D-006 的已确认后果：
   且明确不在威胁模型内。
 - 实现不增加混淆、自校验、远程证明、代码签名、防调试或权限加固。已有纯
   verifier 在出现第二个真实消费者后按最小边界复用即可。
+- Patch 1 只阻止匿名直链与永久 hotlink；短期 URL 在过期前可复制，已下载
+  bytes 可再分发，不增加 DRM、逐用户加密或 per-URL revoke store。
 
 D-007 的已确认后果：
 
