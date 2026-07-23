@@ -106,7 +106,7 @@ type AuthPlanDecision =
   | { kind: "indeterminate"; reason: "capability-unknown" };
 ```
 
-`ConsumerPolicyId` 必须由服务端登记表的 key 派生，不能退化为任意 `string`，也不能由 URL、宿主消息或任意客户端 scope 输入产生。Cookie plan 永远不携带 `consumerPolicyId`；只有 `kind: "dpop-consumer"` 的 plan 保留已登记 ID。`session: "dpop"` 只有在 `accessClass: "consumer"`、policy 已登记且实现了对应 endpoint 时才是合法输出；它不代表完整浏览器会话。当前唯一登记值是 `wiki.applause.v1`，不能借此构造通用 token framework。
+`ConsumerPolicyId` 必须由服务端登记表的 key 派生，不能退化为任意 `string`，也不能由 URL、宿主消息或任意客户端 scope 输入产生。Cookie plan 永远不携带 `consumerPolicyId`；只有 `kind: "dpop-consumer"` 的 plan 保留已登记 ID。`session: "dpop"` 只有在 `accessClass: "consumer"`、policy 已登记且实现了对应 endpoint 时才是合法输出；它不代表完整浏览器会话。当前运行时唯一登记值是 `wiki.applause.v1`；DPoP v2 + Patch 1 目标批次再加入 `workshop.artifact-download.v1`，不能借任一 policy 构造通用 token framework。
 
 `capability-unknown` 只是纯 policy 对“尚无权威能力证据”的内部结果，不是可直接显示给用户的错误码。实际 probe 失败必须保留下面定义的 `stage + reason`，Coordinator 不得把它重新折叠为一个无原因的 `unknown`。
 
@@ -293,10 +293,14 @@ Probe 只在现有 credential 验证失败、且用户明确发起新的登录�
 | Wiki 顶层 | primary Cookie | primary Cookie |
 | 普通浏览器 Wiki iframe | 可回传的 embed Cookie；可用时通过 Storage Access 采用 primary 并同步当前上下文 | 同左，不自动使用 DPoP |
 | Tauri Wiki iframe | 可回传的 embed Cookie | 可回传的 embed Cookie；不能回传时可选择已登记 DPoP plan |
-| Workshop 顶层 | primary Cookie only | primary Cookie；暂无 token endpoint |
-| Workshop Tavern iframe | 可回传的 embed Cookie；不能回传时提示错误并要求打开精确顶层 Workshop 路径；管理入口始终打开新的顶层页面 | 可回传的 embed Cookie；只有显式 embed API 可在不能回传时选择 DPoP |
+| Workshop 顶层 | primary Cookie only | primary Cookie；顶层不因 Patch 1 主动选择 DPoP |
+| Workshop Tavern iframe | 可回传的 embed Cookie；不能回传时提示错误并要求打开精确顶层 Workshop 路径；管理入口始终打开新的顶层页面 | 可回传的 embed Cookie；Patch 1 目标仅允许 `workshop.artifact-download.v1` 在不能回传时选择 DPoP |
 
-公开数据不需要 AuthPlan。Workshop 公开 Registry、ReleaseDocument、`.dymod`、公开图片、本地 Registry 验签、LocalSnapshot、预览和求解继续匿名，公共下载保持 `credentials: "omit"`。
+公开数据不需要 AuthPlan。Workshop Registry、ReleaseDocument、公开图片、本地
+Registry 验签、LocalSnapshot、预览和求解继续匿名。当前运行时的 `.dymod`
+public artifact 在 Patch 1 切换前仍保持 `credentials: "omit"`；目标 Patch 1
+把正式 `.dymod` 改为本节登记的登录保护 consumer，不得把当前匿名下载描述为
+目标行为。
 
 决策树固定为：
 
@@ -554,7 +558,8 @@ Cookie 只产生已验证 Discord principal。Workshop 仍在每次请求中读�
 | --- | :---: | :---: | :---: | :---: |
 | Wiki 公开页面与榜单 | 是 | 忽略 | 忽略 | 禁止 |
 | Wiki 点赞、额度与显式低敏感账户投影 | 否 | 是 | 是 | 可按 endpoint 登记 |
-| Workshop 公开 Registry、ReleaseDocument、`.dymod`、公开图片 | 是 | 忽略 | 忽略 | 禁止 |
+| Workshop 公开 Registry、ReleaseDocument、公开图片 | 是 | 忽略 | 忽略 | 禁止 |
+| Workshop 已发布 `.dymod`（Patch 1 目标） | 否 | 是 | 是 | 仅 `workshop.artifact-download.v1` |
 | Workshop 本地 Registry 验签、LocalSnapshot、预览与求解 | 是 | 不需要 | 不需要 | 禁止 |
 | Workshop 显式登记的低至中风险 embed consumer API | 否 | 是 | 是 | 可选兜底 |
 | Workshop 作者 dashboard、草稿、版本、private asset、上传授权 | 否 | 是 | 是 | 禁止 |
@@ -563,6 +568,12 @@ Cookie 只产生已验证 Discord principal。Workshop 仍在每次请求中读�
 | Workshop internal maintenance/publish relay | 否 | 禁止 | 禁止 | 用户凭据禁止 |
 
 Workshop Cookie-only 高风险闭包至少包括 `/workshop/api/authoring/**`、`drafts/**`、`assets/**`、`validation-runs/**`、`submissions/**`、`review/**`、`admin/**`，以及对应 Server Component、raw text、JSON、私有图片和下载入口。所有这些入口必须在进入业务 service 前拒绝用户 Bearer/DPoP，不能因为 GET、HEAD、图片标签或“只读”而降级。
+
+上表的 `.dymod` 行是 Patch 1 的目标边界，不代表迁移已经发生。当前 Index v1 与
+public artifact route 在 Patch 1 完整切换前仍按既有匿名行为运行；目标实现必须
+先完成 private Store 副本、Workshop 签发 service 与 Index v2，再移除 public
+artifact。不得在同一环境中把“public artifact 仍可匿名读取”与“登录保护已经
+生效”同时表述为完成。
 
 `POST /workshop/api/assets/uploads` 的浏览器上传授权与 provider callback 必须使用不同 credential composition；实现时拆分 route，或在读取用户 identity 前严格区分 provider 协议。provider credential 不是 consumer token，也不能成为其它 Workshop route 的认证先例。
 
@@ -588,10 +599,19 @@ Workshop 的嵌入 shell、审核页和其它非管理页面中，所有进入 `
 Workshop consumer allowlist 初始为空。公开 Registry 不增加鉴权，退役 `/workshop/api/configurations/**` 不复活。只有同时满足以下条件的 endpoint 才能在本文件登记：
 
 - 只代表当前普通消费者，不代表作者、审核员或管理员；
-- 不读取草稿、private Blob、submission、审核材料、角色/处罚历史或他人状态；
+- 不读取草稿、submission、审核材料、未发布 artifact、authoring private
+  asset、quarantine、角色/处罚历史或他人状态；
 - 不改变 package、release、Registry、发布者状态、角色、处罚或上传授权；
 - mutation 后果可恢复或最大损失有界，并有幂等、配额和限流；
 - 使用独立 audience、最小 scope 和精确 route allowlist，禁止路径/方法通配。
+
+物理位于 private Store 的对象不自动属于上述高风险闭包。Patch 1 中已经发布、
+公开列入 current Registry 的正式 `.dymod`，可以由
+`workshop.artifact-download.v1` 请求 Workshop 服务端签发短期读取能力；
+DPoP principal 不使用 DPoP credential 直接读取 Blob、不能选择 pathname，也
+不接收独立 private object fact/Store credential；最终短期 URL 可能包含
+provider pathname，但该路径本身不是授权。该例外不得扩张到任何未发布或
+authoring private object。
 
 服务端 `consumerPolicies` 登记表是 method/path、audience、scope、TTL、配额和限流的唯一事实源。客户端只提交 plan 中已经登记的 `consumerPolicyId` 与 adapter 生成的 `jkt`，不得提交 audience、scope、TTL 或 route pattern。callback 消费绑定 attempt 后，服务端只按登记表生成 token claims 并写入 `cnf.jkt`；资源服务器同时验证 policy、token claims、精确 method/path 与 DPoP proof 的 key binding。
 
@@ -609,6 +629,54 @@ Workshop consumer allowlist 初始为空。公开 Registry 不增加鉴权，退
 
 这些值只由 Wiki server 登记表写入或执行。attempt create/result 请求只携带版本化绑定和内存 poll secret；任何客户端 `audience`、`scope`、TTL、method/path、配额或限流字段都会被拒绝。资源 query 继续由既有 applause request schema 验证，不能扩大登记 path。
 
+已确认但尚未实施的第二个 policy 是
+`workshop.artifact-download.v1`：
+
+| 固定项 | 目标登记值 |
+| --- | --- |
+| method + path | `GET` 或 `HEAD /workshop/api/registry/packages/:packageId/releases/:version/artifact`；两种 method 分别精确登记，动态段使用既有 canonical schema |
+| audience | `urn:daoyuan:workshop:artifact-download:v1` |
+| scope | `workshop:artifact:read` |
+| grant / access token TTL | DPoP v2 共享 grant 固定 30 天；access token 固定 300 秒 |
+| proof freshness / clock skew | 最长 60 秒，允许 5 秒时钟偏差；`jti` replay key 保留 71 秒 |
+| consumer request limit | 每个 policy-scoped subject 每 60 秒最多 120 次；Cookie/DPoP 共用 |
+| method 语义 | `GET` 是唯一 Blob URL 签发和下载计数路径；`HEAD` 只做已鉴权预检 |
+| `GET` 成功响应 | `200` 专用版本化 JSON Envelope；不返回 `Location`，Blob 由浏览器以无 Cookie/Auth/DPoP headers 的独立请求读取 |
+| 最大损失 | 可取得并再分发全部 current Registry 中可安装的已发布 `.dymod`；不含未发布内容、写操作或 RBAC |
+
+该 policy 只授权同源 Workshop 服务端签发 endpoint。Workshop 在服务端重新验证
+current Registry、limiter 与计数 authority 后，使用本环境 credential 签发
+exact-path、`GET`-only、300 秒 private Blob URL。token 不直接授权 provider，
+也不允许客户端提交 pathname、operation、TTL 或可安装结论。Wiki token mint
+与 Workshop resource verifier 必须消费
+`@daoyuan/auth/server/dpop-consumer` 的同一规范 policy definition；Wiki 拥有
+OAuth/grant/token 签发，Workshop 拥有 Registry/Blob/计数业务组合。
+
+成功 `GET` 使用 Workshop Registry domain 的独立下载能力 Envelope lineage，
+包含 package/exact version/artifact identity、signing key、absolute HTTPS
+`download.url` 与 `validUntil`。当前 artifact response 中表示 canonical
+同源 API path 的 `artifact.downloadUrl` 不得改解释为 presigned URL。浏览器
+从 `unknown` 解码并核对当前固定 artifact identity 后，以
+`credentials: "omit"`、`referrerPolicy: "no-referrer"` 且无 Cookie、
+`Authorization`、`DPoP` headers 的独立 GET 请求 Blob。DPoP access token/proof
+只存在 canonical Workshop 首跳，不进入 provider 或后续 redirect。
+
+`HEAD` 仍验证 Cookie 或 access token、method-bound DPoP proof、canonical
+resource、共享 consumer limiter 与 current Registry 可安装性，但成功只返回
+`200` 空响应和现有公开 artifact identity headers。它不调用 Blob signer 或
+下载计数 authority，不返回 `Location`、presigned URL、`validUntil`、private
+pathname 或 Store metadata，也不产生 `artifact_url_issued`。只有 `GET`
+执行上述 signer 与计数组合。
+
+应用层 subject limiter 固定为该 policy 独立 keyspace 的 `GET + HEAD 120/60s`；
+Cookie 与 DPoP 归一为同一稳定 subject，不能通过切换 transport 获取新额度。
+Workshop Vercel Project 另在认证前为精确 artifact path 配置 `GET/HEAD` method
+allow、`IP+JA4 50/10s` fixed-window edge limit，以及 Preview/Production 两条
+默认关闭、环境隔离的 emergency stop。边缘层不是认证或 consumer policy
+authority；其 deny/`429` 不得被 Auth facade 解读为 `reauth-required`，也不
+删除 Cookie、grant 或 access-token generation。emergency stop 只阻断新的
+Workshop 入口，不能撤销已经签发且尚未过期的 Blob URL。
+
 Fallback 使用 [RFC 9449](https://www.rfc-editor.org/rfc/rfc9449.html) 定义的 sender-constrained DPoP consumer token；裸用户 Bearer 不作为 fallback。资源请求必须同时携带 `Authorization: DPoP <access-token>` 与当前请求的 `DPoP` proof。资源服务器验证 token、proof、public-key binding、`htm`、`htu`、`iat`、`jti`、`ath`、audience、scope、有效期与重放后，只把 token 内的伪名化 applause account subject 交给既有 quota/write service；重试也生成新 proof。有效 proof 本身不是身份或授权。该 principal 不能转换为浏览器 session 或 `WorkshopActor`，也不能调用 authoring、review、publication、governance 或 administration service。
 
 Consumer token 固定短期有效、不滚动续期、不签发 refresh token。退出不主动撤销已经签发的 token，风险由短 TTL、最小 audience/scope、配额和限流约束。DPoP key/token 只存在原 iframe 或受控 native runtime 内存，不进入 URL、Cookie、IndexedDB、Web Storage、BroadcastChannel、Analytics、日志、Tavern 父页面或 `/api/auth/session`。页面导航、刷新或执行上下文销毁即丢弃 key/token，不为同页 redirect 增加客户端持久化。`sessionKey` 即使继续作为会话代际标识出现在 session DTO 中，也不是 credential，不能作为 token、grant 或 DPoP key。
@@ -617,7 +685,13 @@ Consumer token 固定短期有效、不滚动续期、不签发 refresh token。
 
 不可导出 key 能降低“只泄漏 access token”后的跨环境重放，但不能阻止同一 WebView 执行上下文中的 XSS 调用签名 key。该剩余风险是 DPoP 仍被限制在低至中风险 consumer endpoint、而不进入 Workshop 高风险能力的原因之一。
 
-后续 consumer 的 endpoint、audience、scope、TTL、proof/replay 策略、配额和最大损失必须继续直接补充到本文与 route matrix，不再创建第二份认证 spec。机器 `/workshop/api/internal/maintenance/**` 的 Bearer secret 使用独立配置、reader、route composition 和日志分类，不进入用户 DPoP 分支。
+后续 consumer 的 endpoint、audience、scope、TTL、proof/replay 策略、配额和
+最大损失必须继续直接补充到本文与 route matrix，不再创建第二份认证 spec。
+`workshop.artifact-download.v1` 的冻结 grant allowlist、旧 grant 一次明确重
+登录和资源 `401` 有界恢复见 `auth-dpop-v2.md`；该目标在 Wiki registry、
+Workshop route 与 browser policy 同时启用前保持不可达。机器
+`/workshop/api/internal/maintenance/**` 的 Bearer secret 使用独立配置、reader、
+route composition 和日志分类，不进入用户 DPoP 分支。
 
 ## 5. Storage Access API 与 CHIPS
 
@@ -653,7 +727,7 @@ Storage Access API 需要用户激活且受浏览器策略约束；CHIPS 是隔�
 - <https://privacysandbox.google.com/cookies/chips>
 - <https://developer.android.com/reference/androidx/webkit/ProcessGlobalConfig#setPartitionedCookiesEnabled(android.content.Context,boolean)>
 
-当前 policy 按以下事实执行：旧实现可能忽略未知 `Partitioned` 属性并按普通第三方 Cookie 处理；宿主也可以关闭相关能力。单独看到 `Set-Cookie` 或 OAuth callback 成功不是能力探针，必须由第 3.1.4 节的无权限 probe 确认 Cookie 在当前嵌入上下文完成往返。能回传时继续使用 Cookie 登录，无论底层是否真正分区；不能回传时才按匿名、allowlisted DPoP consumer 或高风险顶层 Workshop 三分支处理。OAuth 后得到 `cookie-missing` 只表示已选 Cookie 计划失败，不能再触发 token exchange；创作、审核和管理员能力始终失败关闭。只有受信 Tauri Wiki iframe 的 `wiki.applause.v1` consumer 分支能创建 DPoP key、attempt 和 token。
+当前 policy 按以下事实执行：旧实现可能忽略未知 `Partitioned` 属性并按普通第三方 Cookie 处理；宿主也可以关闭相关能力。单独看到 `Set-Cookie` 或 OAuth callback 成功不是能力探针，必须由第 3.1.4 节的无权限 probe 确认 Cookie 在当前嵌入上下文完成往返。能回传时继续使用 Cookie 登录，无论底层是否真正分区；不能回传时才按匿名、allowlisted DPoP consumer 或高风险顶层 Workshop 三分支处理。OAuth 后得到 `cookie-missing` 只表示已选 Cookie 计划失败，不能再触发 token exchange；创作、审核和管理员能力始终失败关闭。当前运行时只有受信 Tauri Wiki iframe 的 `wiki.applause.v1` consumer 分支能创建 DPoP key、attempt 和 token；DPoP v2 + Patch 1 目标在相同能力探测与授权前选路约束下，额外允许 Workshop Tavern iframe 的 `workshop.artifact-download.v1` 分支。
 
 AndroidX 的 `setPartitionedCookiesEnabled` 与对应 startup feature 检查可以用于宿主诊断，或在明确不支持时提前返回 unavailable；它们不进入核心 policy，也不能替代目标 iframe 的实际往返。
 
@@ -668,7 +742,7 @@ AndroidX 的 `setPartitionedCookiesEnabled` 与对应 startup feature 检查可�
 | `POST /api/auth/embed/cookie-probe` | 无身份、同源浏览器 | 以 Envelope v1 发出 60 秒无权限随机 challenge Cookie，再确认当前嵌入上下文是否精确回传并立即清除 |
 | `POST /api/auth/embed/external/attempt` | 同源浏览器 | 创建最长 5 分钟的 external attempt，返回公开 ID、内存 poll secret 与服务端 start URL |
 | `POST /api/auth/embed/external/attempt/result` | attempt secret | 查询并原子消费结果；成功时在当前顶层分区写入 embed Cookie |
-| `POST /api/auth/dpop/attempt` | 无身份、同源浏览器 | 接受 `wiki.applause.v1` 的 Envelope v1 `attemptId + consumerPolicyId + jkt` 绑定，创建最长 5 分钟的一次性 attempt |
+| `POST /api/auth/dpop/attempt` | 无身份、同源浏览器 | 当前接受 `wiki.applause.v1`；DPoP v2 + Patch 1 目标也接受已联合启用的 `workshop.artifact-download.v1`。两者都使用 Envelope v1 `attemptId + consumerPolicyId + jkt` 绑定并创建最长 5 分钟的一次性 attempt |
 | `POST /api/auth/dpop/attempt/result` | 绑定 attempt + 内存 poll secret | 查询并原子消费 DPoP callback 结果；成功时按服务端 policy 签发 5 分钟、`cnf.jkt` 绑定的 consumer token，不写 session Cookie |
 | `POST /api/auth/embed/bootstrap` | 一次性 grant | 原子兑换 grant，并在当前顶层分区写入 embed Cookie |
 | `PUT /api/auth/embed/fallback` | 有效主会话 | 验证主会话并把同一 token 同步到当前顶层分区的 embed Cookie；无有效主会话时清除陈旧 fallback |
@@ -676,6 +750,8 @@ AndroidX 的 `setPartitionedCookiesEnabled` 与对应 startup feature 检查可�
 | `POST /api/auth/logout` | 可选 | 清除主会话与当前分区 embed 会话 |
 | `POST /api/v1/characters/applause` | Cookie session 或 `wiki.applause.v1` DPoP | 执行既有点赞 request schema、账户/角色配额和 consumer 限流 |
 | `GET\|HEAD /api/v1/characters/applause/quota` | Cookie session 或 `wiki.applause.v1` DPoP | 返回既有账户/角色额度 headers；query 仍由既有严格 schema 约束 |
+| `GET /workshop/api/registry/packages/:packageId/releases/:version/artifact` | Patch 1 目标：primary/embed Cookie 或 `workshop.artifact-download.v1` DPoP | Workshop 验证 current Registry 后签发 exact-path、GET-only、300 秒 private Blob URL 并执行下载计数，再返回 `200` 专用能力 Envelope；浏览器以无 Cookie/Auth/DPoP headers 的独立请求读取 Blob，当前运行时仍以 Patch 1 迁移状态为准 |
+| `HEAD /workshop/api/registry/packages/:packageId/releases/:version/artifact` | Patch 1 目标：primary/embed Cookie 或 `workshop.artifact-download.v1` DPoP | 只做鉴权、limiter 与 current Registry 预检；返回 `200` 空响应和公开 identity headers，不调用 signer/计数且不返回 `Location` |
 
 所有认证响应使用 `Cache-Control: private, no-store` 和 `Vercel-CDN-Cache-Control: no-store`。会话变更用的 POST/PUT/DELETE 路由必须执行同源浏览器来源校验；embed grant 兑换、fallback 同步与清退只接受 DaoYuan iframe 发出的同源请求。认证路由不得启用宽泛 CORS。
 
@@ -797,7 +873,11 @@ KV_REST_API_TOKEN=<Redis REST token>
 - facade 的 fake-port contract tests 分别替换 capability、navigation、same-origin Wiki HTTP、credential/session 与 clock；每个 port 只观察自己的输入输出，测试中不需要 React、Next runtime、真实 Cookie、Discord、Redis 或 Workshop 数据库。
 - presenter table test 必须穷尽每个 `stage + reason + 必要 surface/transport`，逐项锁定第 8 节的 severity、精确文案和语义恢复动作；新增 failure variant 而没有映射时必须在类型检查或测试中失败。Wiki 与 Workshop wrapper contract test 只允许改变 toast/Dialog/页内位置，不得覆盖文案、降级 action、执行任意 URL 或把主动 abort 显示成故障。
 - 对每个 surface/access class 组合做 `selectAuthPlan()` table test；输入不包含 OS、浏览器或版本，Workshop 高风险永远不能产生 DPoP plan，未登记 consumer policy 或 `dpopKey !== "available"` 也不能产生 DPoP plan。
-- Cookie plan 永远没有 `consumerPolicyId`；DPoP plan 只能使用登记的 `wiki.applause.v1`，未知或 Workshop policy 必须成为不可达分支。
+- Cookie plan 永远没有 `consumerPolicyId`；当前运行时的 DPoP plan 只能使用
+  `wiki.applause.v1`。Patch 1 启用批次必须把
+  `workshop.artifact-download.v1` 同时加入共享 contract、Wiki registry、
+  Workshop verifier 与 browser policy；在四者同时就绪前该目标 policy 仍是
+  不可达分支，未知 policy 始终失败关闭。
 - DPoP attempt 的 HTTP、Redis 与 OAuth state 表示都使用同一个 Envelope v1 codec；覆盖当前 encoder/decoder、未知字段剥离、损坏输入与未知未来版本失败关闭，不接受 flat `{ schemaVersion, attemptId, consumerPolicyId, jkt }`。
 - DPoP callback 的 `consumerPolicyId` 或 `jkt` 与绑定 attempt 不一致时失败关闭；attempt 不得被换绑、重复消费或降级成未绑定 token mint。
 - Token 的精确 method/path、audience、scope、TTL、配额和限流只能来自服务端 `consumerPolicies` 登记表；客户端传入同名字段、额外 scope 或不同 audience 时必须被拒绝，而不是覆盖登记值。
@@ -820,6 +900,18 @@ KV_REST_API_TOKEN=<Redis REST token>
 - 将 TauriTavern 切到后台后在 5 分钟以内返回：已完成 callback 时应继续成功；超过服务端 `expiresAt` 再返回：显示等待超时或接力失效，不显示断网。
 - 覆盖 Discord 取消、callback exchange/User DTO 失败、错误 `pollSecret`、attempt 重复 start/完成/消费，并确认只有第一份完成结果和第一次有效消费生效。
 - Workshop route drift test 必须把新增 route 分类为 anonymous、Cookie-only high-risk、allowlisted consumer 或 isolated machine；高风险 GET/HEAD/raw/image、公共 Registry/Blob 和 maintenance Bearer 都不能继承用户 DPoP verifier。
+- artifact `HEAD` 必须使用 `HEAD` 绑定的新 DPoP proof 并消耗与 `GET` 相同的
+  policy limiter，但不能调用 Blob signer/下载计数、不能继承 `GET` 的
+  `Location`，也不能产生 `artifact_url_issued`；signer 或计数 authority 故障
+  不得使合法预检失败。
+- artifact `GET` 必须返回 `200` 专用能力 Envelope，不允许 canonical
+  Cookie/DPoP 请求跨源 `3xx`；Blob 第二跳固定
+  `credentials: "omit" + no-referrer` 且无 Cookie/Auth/DPoP headers，未知或
+  未来 Envelope、identity 不匹配、已过期能力都失败关闭。
+- Cookie/DPoP transport 混用和 `GET`/`HEAD` 切换不能绕过同一 Workshop policy
+  subject `120/60s`；独立 edge `IP+JA4 50/10s` 不改变 subject、grant 或业务
+  计数。两条默认关闭的 environment-specific emergency stop 只覆盖精确
+  artifact path，启停和 readback 不得联动另一环境或改动其它 Firewall 规则。
 - Workshop 管理页面 header test 覆盖 `/workshop/admin` 与嵌套路径的成功、登录提示、无权限、未找到和错误 document，断言单一有效 CSP 含 `frame-ancestors 'none'` 且 `X-Frame-Options` 精确为 `DENY`；管理 API 仍覆盖 Cookie、RBAC 与来源拒绝，不能把页面响应头当作 API 鉴权。
 - 浏览器验收从允许嵌入的 Workshop 页面点击管理入口，断言链接使用受约束 href、`target="_blank"` 与 `rel="noopener noreferrer"`，在新的顶层 browsing context 落到精确管理路径且 `window.opener === null`，原 Tavern 页面保持不变；直接把管理 document 放入任意 iframe 必须被浏览器拒绝渲染。宿主 sandbox 或浏览器策略阻止新页面时只显示可显式打开的精确顶层链接，不在 frame 内移除或绕过响应头。
 - 新顶层管理页只有 Tavern embed Cookie、没有 primary 时必须保持未认证并进入 Wiki 顶层登录；不得读取或兑换原分区 Cookie，不得在 URL、opener/message 或新增 relay 中传递 session/grant。顶层登录成功后回到精确管理 `returnTo` 并重新执行 profile/RBAC。

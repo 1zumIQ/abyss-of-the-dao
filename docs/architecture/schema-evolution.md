@@ -4,7 +4,7 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-07-23
+> 最近更新：2026-07-24
 >
 > 决策依据：[`2026-07-16-versioned-schema-envelopes.md`](../decisions/2026-07-16-versioned-schema-envelopes.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
 
@@ -77,8 +77,9 @@ Domain migration code reader 支持 flat v1 与 Envelope v2，encoder 只产生 
 | Script release manifest / public applause registry | Envelope v3 / Envelope v2 | flat v1、Envelope v2 / flat v1 | 各自公开 codec |
 | Workshop `.dymod` manifest | strict signed root v1 | 显式登记的历史 strict schema | `workshop-dymod-format.md` / `apps/workshop/src/modules/dymod/domain` |
 | Workshop signed RegistrySnapshot descriptor | strict signed v1 codec、raw canonical decoder、低层签名 primitive 与 freshness boundary；build trust-root/acceptance composition 待 M22 | 首版无历史版本 | `workshop-registry-wire-v1.md` / `registry/domain/snapshot-descriptor.ts` |
-| Workshop Registry Index | strict canonical v1 codec、raw length/hash verifier 与 descriptor linkage；writer/read-path composition 待后续里程碑 | 首版无历史版本 | `workshop-registry-wire-v1.md` / `registry/domain/snapshot-index.ts` |
+| Workshop Registry Index | 当前 strict canonical v1；Patch 1 目标 writer v2 移除 public artifact pathname（尚未实施） | v2 reader 先按历史 strict v1 验证 hash/schema/identity，再迁移；未知未来版本失败关闭 | `workshop-registry-wire-v1.md` / `workshop-v2-patch-1-private-artifact-delivery.md` / `registry/domain/snapshot-index.ts` |
 | Workshop ReleaseDocument | strict canonical v1 codec、raw length/hash verifier 与 Index release cross-check；writer/read-path composition 待后续里程碑 | 首版无历史版本 | `workshop-registry-wire-v1.md` / `registry/domain/release-document.ts` |
+| Workshop private artifact 下载能力响应 | 目标 Envelope v1（Patch 1 尚未实施） | 首版无历史版本；未知未来版本失败关闭 | `workshop-v2-patch-1-private-artifact-delivery.md` / 目标 `registry/domain` capability response codec |
 | Workshop V1 本地角色卡输入 | 不写入；已实现本地有界 JSON 解码、Zod 投影、严格 marker/Index 身份识别与 descriptor-bound ReleaseDocument 闭包（非 Envelope） | 当前第三方 SillyTavern 结构 | `workshop-local-configuration-preview.md` / `local-preview/domain/*` |
 | Workshop V2 `LocalSnapshotProvider` | 目标 Envelope v1（V2 尚未实施） | 首版无历史版本 | `workshop-local-configuration-preview.md` / 插件消息 contract |
 | 第三方 Catalog source JSON | Zod 归一化视图（非 Envelope） | 当前第三方结构 | `packages/catalog-data/src/source/source-json.ts` |

@@ -17,6 +17,9 @@
 - DPoP 只进入显式登记的低至中风险 consumer；
 - access token 保持短期；
 - 高风险 Workshop 能力继续要求现有 Cookie principal、RBAC 与 route 门禁；
+- 已发布 `.dymod` 即使物理存放在 private Store，也可以作为独立低至中风险
+  consumer 由 Workshop 服务端签发短期读取能力；这不授权任何未发布或
+  authoring private object；
 - 升级可以要求重新登录，但旧 IndexedDB 数据不能让重新登录也无法恢复；
 - 不要求用户手工清除 IndexedDB、`localStorage`、站点数据或应用数据；
 - 不为了持久化 DPoP 建立通用设备管理或新的认证框架。
@@ -119,7 +122,30 @@ BroadcastChannel 不可用或消息丢失时，操作前与生命周期恢复时
 
 服务端不保存单 grant 记录，也不承诺单 grant 即时撤销。正常退出清除内存并将 IndexedDB `active` 原子替换为新的匿名 generation，再通知其它正常同源上下文 best-effort 清除。签名 grant 可能保持密码学有效直到固定截止，但移除绑定私钥后正常客户端无法使用。
 
-这一权衡只允许显式登记的低至中风险 consumer。当前包括 `wiki.applause.v1`；未来 Workshop 安装等 consumer 必须先完成自己的风险、资源和业务恢复契约。DPoP v2 不能转换为 `WorkshopActor`，也不能获得创作、审核、发布、角色或管理权限。
+这一权衡只允许显式登记的低至中风险 consumer。当前运行时包括
+`wiki.applause.v1`；已接受但尚未实施的
+`workshop.artifact-download.v1` 只允许请求 Workshop 服务端为 current
+Registry 中可安装的已发布 `.dymod` 签发 exact-path、`GET`-only、300 秒
+private Blob URL。DPoP principal 不直接访问 Blob provider，不接收 private
+object fact 或 Store credential，也不能选择 pathname、转换为 `WorkshopActor`
+或获得创作、审核、发布、角色、管理及任何未发布内容能力。最终短期 URL 可能
+包含 provider pathname，但该路径本身不是授权。
+
+该 policy 可分别验证 `GET` 与 `HEAD` proof，但只有 `GET` 能调用 Blob signer、
+下载计数 authority 并产生 `artifact_url_issued`。`HEAD` 仍执行鉴权、canonical
+resource、共享 limiter 与 current Registry 检查，只返回不含 `Location` 或
+任何下载能力的 `200` 空预检响应。
+
+成功 `GET` 固定返回 `200` 专用下载能力 Envelope，不把带 DPoP 的 canonical
+Workshop 请求跨源重定向。浏览器从 `unknown` 解码并核对 artifact identity，
+再以 `credentials: "omit"`、`no-referrer` 且无 Cookie/Auth/DPoP headers 的
+独立请求读取 Blob；短期 capability 不进入 Auth 持久 credential。
+
+应用层按稳定 policy-scoped subject 对 Cookie/DPoP、`GET`/`HEAD` 合计执行
+独立 `120/60s`。Workshop Project 的 exact-method rule、`IP+JA4 50/10s`
+edge limit 和 Preview/Production 两条默认关闭 emergency stop 只属于前置成本/
+运维边界，不进入 grant claims 或共享 Auth policy。edge deny/`429` 不得废弃
+grant；emergency stop 也不能撤销此前已经签发且尚未过期的 URL。
 
 ### 4. 升级必须可自恢复
 
@@ -180,6 +206,9 @@ DPoP 登录只有在新 bundle transaction 提交后才成功，不允许退化�
 - 固定 grant 让 access-token renewal 不写 IndexedDB，也不需要处理 grant 轮换的双有效或崩溃恢复。
 - access token 按需取得且没有后台 timer 或提前刷新参数；临界到期由既定的单次 resource `401` 恢复覆盖。
 - 单一 key/grant 避免用户为 applause 与同风险 Workshop consumer 分别登录；冻结 allowlist 又防止旧 grant 随服务端新增 policy 静默扩权。
+- 已发布 artifact 的 private Store placement 与 Workshop 高风险私有业务内容
+  被明确分级；前者可以经已登记签发 endpoint 使用 DPoP，后者仍为 Cookie/RBAC
+  闭包。
 - 服务端可以按签名代际废弃一组 grant，不承担覆盖最长 30 天的历史验证窗口；代价是受影响客户端需要重新登录一次。
 - 兼容恢复不会在宿主启动时弹出系统浏览器；它需要一次明确登录操作，但成功后不要求用户重复最初的业务动作。
 - grant exchange 不演变为通用 token server；所有成功与错误都通过一个窄版本化 codec 驱动确定的凭据生命周期。
@@ -197,6 +226,23 @@ DPoP 登录只有在新 bundle transaction 提交后才成功，不允许退化�
 
 ## Implementation boundary
 
-实施复用现有 `@daoyuan/auth/contracts`、browser facade/coordinator、窄 ports 与 Wiki-owned server routes。IndexedDB repository、credential lifecycle 与 proof adapter 留在 browser auth；grant/token/replay/policy 留在 Wiki。Scripts host bridge 不接收 credential，Workshop 首版不新增 DPoP principal。不得为 v2 新建 auth service、token framework、设备管理、跨 app source import 或第二套状态机。
+实施复用现有 `@daoyuan/auth/contracts`、browser facade/coordinator 与窄 ports。
+IndexedDB repository、credential lifecycle 与 proof adapter 留在 browser auth；
+OAuth、grant、token exchange 与签发 authority 留在 Wiki。Wiki 与 Workshop
+共同需要的 policy definition、token/proof verifier primitive 和窄 replay port
+进入显式 `@daoyuan/auth/server/dpop-consumer` export；Wiki 从同一规范定义
+mint token，Workshop 从同一规范定义验证 artifact resource proof，并独占
+Registry/Blob/计数业务组合、下载能力 Envelope 与 Workshop Project Firewall
+tooling。Firewall 不进入共享 Auth package。Scripts host bridge 不接收
+credential。不得为 v2 新建 auth service、通用 token framework、设备管理、
+跨 app source import 或第二套状态机。
 
-Production 发布前必须在 Android WebView 114/TauriTavern 验证不可导出 CryptoKey 跨宿主重启仍可签名、静默 exchange、主动退出、`reauth-required` 一次重登恢复、generation 竞态、无 BroadcastChannel 和失败语义。未来 Workshop consumer 仍需按真实 endpoint 单独登记，不是本 ADR 的未决实现框架。
+Production 发布前必须在 Android WebView 114/TauriTavern 验证不可导出
+CryptoKey 跨宿主重启仍可签名、静默 exchange、主动退出、
+`reauth-required` 一次重登恢复、generation 竞态、无 BroadcastChannel 和失败
+语义。`workshop.artifact-download.v1` 已按真实 endpoint 在目标规格登记，并
+必须额外完成旧 grant 一次重登录、private artifact 服务端签发和跨 policy
+拒绝验收；还必须证明 `HEAD` 不调用 signer/计数、不返回 `Location` 且不产生
+`artifact_url_issued`，`GET` 的 DPoP headers 不进入 Blob 第二跳，subject
+`120/60s` 与 edge `IP+JA4 50/10s` 不能互相替代，两个环境的 emergency stop
+不会联动或清除 grant。其它未来 Workshop consumer 仍需单独决策。

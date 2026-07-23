@@ -180,7 +180,7 @@ MOD-{{name}}-{{regex}}
 
 作者不能为正式 release 填写任意第三方图片 URL，也不能覆盖服务端生成字段。
 
-原始图片通过受限客户端令牌直传当前环境的 private Blob Store quarantine，不能被草稿直接引用。Workshop 使用 `sharp` 规范化为 private 静态 WebP 并删除原始对象。首版、新增或替换图片使用 `draft_private` source binding；从最新正式 release 创建续版时，未修改图片使用 `inherited_release` binding，严格指向本 package `baseReleaseId` 中匹配的 `assetId + blobId`，不复制回 private Store。submission 冻结 `virtualPath -> assetId -> blobId` 映射及已验证来源。管理员批准后，发布构建器从当前环境 public/private Store 重新验证冻结对象，将完全相同的字节写入新 release 自己的 `packages/{packageRecordId}/releases/{version}/assets/{sha256}.webp`，并把归档写入同一 release 前缀的 `artifact.dymod`；正式 `.dymod` 不得包含 source binding、base release、private pathname 或临时访问地址。
+原始图片通过受限客户端令牌直传当前环境的 private Blob Store quarantine，不能被草稿直接引用。Workshop 使用 `sharp` 规范化为 private 静态 WebP 并删除原始对象。首版、新增或替换图片使用 `draft_private` source binding；从最新正式 release 创建续版时，未修改图片使用 `inherited_release` binding，严格指向本 package `baseReleaseId` 中匹配的 `assetId + blobId`，不复制回 private Store。submission 冻结 `virtualPath -> assetId -> blobId` 映射及已验证来源。管理员批准后，发布构建器从当前环境 public/private Store 重新验证冻结对象，将完全相同的图片字节写入 public Store 的新 release `packages/{packageRecordId}/releases/{version}/assets/{sha256}.webp`，并按 Patch 1 目标把归档写入 private Store 的同一逻辑 release 前缀 `artifact.dymod`；正式 `.dymod` 不得包含 source binding、base release、private pathname 或临时访问地址。
 
 资源版本关系只按 `assetId` 跨 PackageRelease 匹配，不为单个资源分配 SemVer。后续 release 可以保留同一 `assetId` 并改变 `assets[assetId].path`、`blobId` 或两者；这分别表示改名和内容替换。每个历史 release 已冻结的路径、内容、public URL 与 Blob 都保持不可变，所谓“覆盖新版本”只覆盖当前可变草稿中的资源映射。
 
@@ -703,7 +703,7 @@ type EntryOrdering = {
 3. 使用 `remark`、`remark-gfm`、`postcss` 与 `postcss-value-parser` 解析 README/CSS，把命中冻结映射的 package 相对图片路径改写为对应 public URL。
 4. 对最终 JSON、Markdown、CSS、Unicode、换行和文件顺序执行确定性规范化，并使用 6.5 的唯一 ZIP build profile；不得继承 ZIP library 或运行环境默认 metadata。
 5. 生成 manifest `payload.files` 哈希表，使用 Workshop Ed25519 私钥签署规范化后的 protected message，把结果写入同一文件的 `signature.value`。
-6. 组装归档，先用同一个 hostile reader 对内存中的完整 artifact 自检，再计算 artifact SHA-256，并把相同 bytes 写入当前环境 public Store 的 `packages/{packageRecordId}/releases/{version}/artifact.dymod`；builder 专用校验不能代替 reader 自检。
+6. 组装归档，先用同一个 hostile reader 对内存中的完整 artifact 自检，再计算 artifact SHA-256；Patch 1 目标把相同 bytes 写入当前环境 private Store 的 `packages/{packageRecordId}/releases/{version}/artifact.dymod`，当前 V1 public writer 只保留到逐环境迁移完成；builder 专用校验不能代替 reader 自检。
 7. 从同一冻结输入生成一份 canonical ReleaseDocument，验证 12 MiB/client profile、hash、identity 与 artifact/relations 交叉约束，写入并重新读取精确不可变对象；图片 bytes 不进入该文档。
 8. 在 Neon 事务中冻结 PackageRelease 与 authoring snapshot 事实，但保持只对 publication/admin 可见；取得 RegistrySnapshot 单写者/CAS，基于当前 generation 加入这次唯一目录 mutation，构建并验证完整 Index，签名下一代 descriptor，写入所有不可变对象后原子切换 `current`。
 9. 重新读取 `current` 并确认 `trustDomain + generation + indexSha256` 后，把 PackageRelease 记录为公开、保存 generation，并将 ReleasePublication 标记为 `succeeded`。公开页面只读 Index，因此第 8 步切换前不会提前发现该 release。
@@ -712,7 +712,7 @@ ReleasePublication 使用 `pending | running | failed | succeeded`，每次尝�
 
 Vercel Workflows 是发布执行引擎，不是领域事实源。审核请求在启动后保存该次 `workflowRunId`；启动失败则保留 `pending` 状态供同一入口重试。Workflow 首步必须在 Neon 中原子取得执行权，保证重复启动和自动步骤重试不会重复创建正式 release。Workflow 运行日志用于运维诊断，ApprovalDecision、ReleasePublication、每次发布尝试、PackageRelease 与审计仍以 Neon 记录为准。
 
-任何 public 写入前，Workflow 必须为 ReleasePublication 持久化完整 ReleasePublicationObject 清单，冻结内部 `packageRecordId` 前缀、环境/Store、pathname、对象类型及已知哈希/长度，并让每项按 `planned -> written -> verified` 推进。artifact 的哈希可以在确定性构建后补齐，但其固定 pathname 必须在首次 public 写入前进入清单。这样写入前后崩溃都可以按相同目标继续验证，也能在未形成首个 PackageRelease 的 package 被硬删除后完整清理。
+任何正式 public/private 对象写入前，Workflow 必须为 ReleasePublication 持久化完整 ReleasePublicationObject 清单，冻结内部 `packageRecordId` 前缀、环境/Store、pathname、对象类型及已知哈希/长度，并让每项按 `planned -> written -> verified` 推进。artifact 的哈希可以在确定性构建后补齐，但其固定 private Store/pathname 必须在首次写入前进入清单。这样写入前后崩溃都可以按相同目标继续验证，也能在未形成首个 PackageRelease 的 package 被硬删除后完整清理。
 
 步骤输入输出只传 `releasePublicationId`、数据库主键、哈希和其它小型元数据。图片、README、CSS 与 artifact 字节由步骤按冻结 binding 直接读取当前环境 Neon/Blob，不能放入 Workflow payload；人工审核也不建模为 Workflow hook。Production 与 Preview 运行只能访问各自绑定的数据库与 Blob Store/前缀。
 
@@ -783,7 +783,7 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 
 - 管理员可以 yank 或 restore 一个精确 release；操作写最小审计并生成新 generation，但不改写或重新签名该 release、ReleaseDocument、`.dymod`、图片或其它 Blob。
 - yanked release 保留在版本历史和精确详情中，并明确标记为禁止新安装。Index 保留历史展示摘要、完整 solver 事实、artifact identity 与只读 ReleaseDocument locator，用于识别和检查本地历史安装。
-- yanked release 不进入新版本搜索、用户 exact pin 或新的有效闭包，也不再公开发现 artifact 安装 locator；既有可见性受控下载/redirect 入口不得为它继续产生安装跳转。已知不可变对象 URL 或 cache 仍可能访问，因此 yank 不是访问控制。
+- yanked release 不进入新版本搜索、用户 exact pin 或新的有效闭包，也不再公开发现 artifact 安装 locator；既有可见性受控下载入口不得继续为它签发能力。当前 V1 历史 public URL/cache 无法追溯撤回；Patch 1 下 yank 前已签发且尚未过期的 300 秒 URL 仍可能访问，因此 yank 不撤销已经交付的 bytes 或 capability。
 - 本地严格名称识别出的 yanked release 继续按真实精确版本参与历史依赖、冲突和 core 诊断。导入检查不得偷偷换版本；只有用户明确升级、降级或点击“修复依赖”后，resolver 才能提出同 package 的其它 `available` release，且全部变化必须进入统一差异视图。
 - yank 不影响同 package 的其它 available release，也不级联隐藏依赖者。没有其它可用版本满足约束时返回可解释失败，yanked release 不能为了凑出结果重新成为候选。
 
@@ -815,7 +815,7 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 - `manifest.json.payload` 保存 package、entries、文件路径与哈希、Blob 引用等全部被签数据。
 - `manifest.json.signature` 保存 Ed25519 algorithm、key ID 和签名值。
 - 签名覆盖 RFC 8785 规范化后的严格 protected message：固定 `context`、根 `schemaVersion`、`signature.algorithm`、`signature.keyId` 与完整 `payload`；只有 `signature.value` 不签自身。
-- artifact ZIP 的整体 SHA-256 在归档构建完成后计算并存入 PackageRelease 与 Registry Index，不写回归档形成循环。现有公开下载端点的 `GET` 与 `HEAD` 可以在迁移期完成 package/release 可见性校验后返回空 body `307`，并用稳定响应头 `X-Daoyuan-Artifact-SHA256: <64 位小写十六进制>` 与 `X-Daoyuan-Artifact-Byte-Length: <十进制字节数>` 描述目标；这些值不描述空重定向响应自身，因此不得用 `Digest`、`Content-Digest` 或 `ETag` 冒充目标表示元数据。新客户端 locator 的权威只来自 signed RegistrySnapshot/Index，运行时 redirect 不得成为第二套目录或可见性事实源。
+- artifact ZIP 的整体 SHA-256 在归档构建完成后计算并存入 PackageRelease 与 Registry Index，不写回归档形成循环。现有公开下载端点的 `GET` 与 `HEAD` 可以在 Patch 1 切换前完成 package/release 可见性校验后返回空 body `307`，并用稳定响应头 `X-Daoyuan-Artifact-SHA256: <64 位小写十六进制>` 与 `X-Daoyuan-Artifact-Byte-Length: <十进制字节数>` 描述目标；这些值不描述空重定向响应自身，因此不得用 `Digest`、`Content-Digest` 或 `ETag` 冒充目标表示元数据。Patch 1 的目标 private artifact route 只允许 `GET` 签发和计数，并返回 `200` 专用下载能力 Envelope；浏览器再以 `credentials: "omit"`、无 Cookie/Auth/DPoP headers 的独立 GET 读取 Blob。`HEAD` 改为不含 `Location` 的已鉴权 `200` 空预检，并继续使用上述两个公开 identity headers。新客户端 locator 的权威只来自 signed RegistrySnapshot/Index，运行时响应不得成为第二套目录或可见性事实源。
 
 ### DYM4：每个内容条目使用独立 JSON 文件
 
@@ -1037,11 +1037,11 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 
 ### DYM30：Workshop 对象存储使用 Vercel Blob
 
-- 状态：已确认
-- Workshop 作者上传图片、正式图片、ReleaseDocument 和 `.dymod` artifact 使用当前环境受控的对象存储/CDN；Production 与 Preview 各自拥有隔离的 public/private Store。private Store 保存 quarantine、草稿、submission 和审核对象，public Store 保存 ReleasePublication 的正式目标图片、ReleaseDocument 与 `.dymod`。目标 bytes 可以在 publication 中预先写入，但只有 signed RegistrySnapshot `current` 切换后才成为公开可发现 release；首发未完成便硬删除时按独立 cleanup 记录回收。
+- 状态：已确认（Patch 1 存储修订尚未实施）
+- Workshop 作者上传图片、正式图片、ReleaseDocument 和 `.dymod` artifact 使用当前环境受控的对象存储/CDN；Production 与 Preview 各自拥有隔离的 public/private Store。private Store 保存 quarantine、草稿、submission、审核对象，以及 Patch 1 目标中的正式 `.dymod`；public Store 保存 ReleasePublication 的正式目标图片与 ReleaseDocument。当前 V1 的 public `.dymod` 只保留到逐环境迁移和 cleanup 完成。目标 bytes 可以在 publication 中预先写入，但只有 signed RegistrySnapshot `current` 切换后才成为公开可发现 release；首发未完成便硬删除时按独立 cleanup 记录回收。
 - Workshop Vercel Blob 与现有角色卡图片、Scripts artifact 的 R2/CDN 显式发布管线相互独立；Workshop 运行时不得写入或复用现有 R2 release bucket。
-- 正式图片写入当前环境 public Store 的 `packages/{packageRecordId}/releases/{version}/assets/{sha256}.webp`，`.dymod` 写入同一前缀的 `artifact.dymod`；发布后不得原地覆盖。
-- Neon 保存 Blob pathname、URL、哈希、大小、媒体元数据与引用关系，Vercel Blob 只拥有二进制对象。
+- 正式图片写入当前环境 public Store 的 `packages/{packageRecordId}/releases/{version}/assets/{sha256}.webp`，`.dymod` 写入当前环境 private Store 的同一逻辑前缀 `artifact.dymod`；发布后不得原地覆盖。
+- Neon 保存 Blob Store identity、pathname、稳定 provider object identity、哈希、大小、媒体元数据与引用关系；不得持久化 private artifact 的短期签名 URL。Vercel Blob 只拥有二进制对象。
 
 ### DYM31：新草稿资源私有，继承资源复用基线正式对象
 
@@ -1120,12 +1120,12 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 - 草稿 mutation 必须在 revision CAS 的同一事务中原子检查并更新 PostgreSQL 逻辑用量；超额写入失败且不得部分保存。private Blob 配额继续根据 Neon 中的对象归属、引用和 `byteLength` 原子预留，不能依赖 Blob 列表推算。
 - submission 冻结、审核预览与正式发布使用同一规范字节；批准时按已验证的 public 基线或 private 草稿来源读取，只重新验证并复制到当前 `packageRecordId/version` 前缀的哈希 pathname，不再次编码。
 - private 规范对象最后一个 draft/submission 引用移除 7 天后才算可回收孤儿；仍被任何草稿或审核快照引用的对象不清理。
-- Neon 引用关系和 `active -> pending_delete -> deleted` 状态是 GC 事实源；删除前再次验证零引用，失败可重试。public 已发布对象永久保留，只在同一 release 内按内容哈希去重，不跨 release 复用物理对象。
+- Neon 引用关系和 `active -> pending_delete -> deleted` 状态是 GC 事实源；删除前再次验证零引用，失败可重试。public/private 的正式已发布对象永久保留，只在同一 release 内按内容哈希去重，不跨 release 复用物理对象。
 
 ### DYM40：正式 Blob 按 package/release 分区
 
-- 状态：已确认
-- 正式对象统一位于当前环境 public Store 的 `packages/{packageRecordId}/releases/{version}/`；图片位于 `assets/{sha256}.webp`，归档固定为 `artifact.dymod`。
+- 状态：已确认（Patch 1 存储修订尚未实施）
+- 正式对象在 public/private Store 中共享逻辑前缀 `packages/{packageRecordId}/releases/{version}/`；public 图片位于 `assets/{sha256}.webp`，private 归档固定为 `artifact.dymod`。Store 是对象身份的一部分，不能仅凭相同 pathname 混用。
 - Production 与 Preview 通过不同 Store 和不同令牌隔离，pathname 不重复编码环境。Store 只能由部署配置选择，不能来自请求或用户输入。
 - `packageRecordId` 只能来自 package 创建时生成且永不复用的内部 UUIDv7，`version` 只能来自服务端验证后的 release identity；不能使用展示名、公开 package ID 或作者输入的任意路径，正式版本固定为 `x.y.z`。
 - 同一 release 的相同图片哈希只保存一次；不同 release 即使内容相同也分别保存对象，保证目录能够完整表达该 release 的实际存储用量和归属。
@@ -1147,11 +1147,11 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 
 ### DYM42：两个 Neon 数据库与四个 Blob Store
 
-- 状态：已确认
+- 状态：已确认（Patch 1 存储修订尚未实施）
 - Production 与 Preview 使用两个独立 Neon 数据库和独立连接配置；运行时只持有当前环境连接，不支持动态选择数据库或跨环境查询。两库使用同一套 schema 定义，但分别迁移和记录版本。
 - Production 使用 `workshop-blob-public` 与 `workshop-blob-private`；Preview 使用 `workshop-preview-blob-public` 与 `workshop-preview-blob-private`。四个 Store 均位于 `hkg1` 并连接到 Workshop 项目的对应 Vercel 环境。
 - 每个部署环境只注入自己的 public/private Store 令牌；Preview 凭证不能访问 Production Store。Store ID 和令牌值不写入仓库或 `.dymod`。
-- private Store 保存原始 quarantine、草稿新增/替换后的规范图片、submission private 引用和审核资源；public Store 保存正式图片与 `.dymod`，也作为同 package 下一版本未修改图片的只读继承来源。跨 Store 发布只能发生在同一 environment 内。
+- private Store 保存原始 quarantine、草稿新增/替换后的规范图片、submission private 引用、审核资源与 Patch 1 目标中的正式 `.dymod`；public Store 保存正式图片，并作为同 package 下一版本未修改图片的只读继承来源。跨 Store 发布只能发生在同一 environment 内。
 - 全部 Blob 操作经过统一路径策略，业务用例不得接收或拼接完整 pathname；Store 选择只能来自部署配置。
 - Production 与 Preview 使用不同的 Ed25519 发布密钥和 `keyId`；Preview 不得持有 Production 私钥。
 - 数据库和 Blob 用量、引用及环境归属仍以当前环境 Neon 数据库中的关系记录为事实源，前缀遍历只用于运维核对。

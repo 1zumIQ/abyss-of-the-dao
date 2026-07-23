@@ -52,7 +52,7 @@ Workshop 是 DaoYuan 角色卡生态的创意工坊平台，而不是通用 Sill
 - 可选依赖、peer dependency、recommend、provide 或 replace 等扩展依赖语义。
 - MOD 共同维护者、所有权转移、组织发布者或 Workshop fork 功能。
 
-第一阶段在当前 Workshop 消费者标签页内存中保留一次本地快照、共享临时方案和结构化 resolver/检查结果；目录、package/release 详情、预览与配置详情之间的内部导航沿用该状态，刷新、关闭或离开消费者界面后全部丢失。服务端只发布对所有用户相同的 signed RegistrySnapshot（完整 Index、按 release 的 ReleaseDocument 与 `.dymod`），不创建或保存用户配置，也不提供运行时求解 API。未来 V2 插件读取完整 SillyTavern 状态并受控应用方案，但不属于 V1。
+第一阶段在当前 Workshop 消费者标签页内存中保留一次本地快照、共享临时方案和结构化 resolver/检查结果；目录、package/release 详情、预览与配置详情之间的内部导航沿用该状态，刷新、关闭或离开消费者界面后全部丢失。服务端只向所有用户发布相同的 signed RegistrySnapshot（完整 Index 与按 release 的 ReleaseDocument），不创建或保存用户配置，也不提供运行时求解 API。当前 V1 `.dymod` 仍是 public artifact；Patch 1 目标把相同正式 bytes 迁入 private Store，并只通过登录保护的 canonical Workshop 入口签发短期读取能力。未来 V2 插件读取完整 SillyTavern 状态并受控应用方案，但不属于 V1。
 
 ## 3. 核心术语
 
@@ -141,7 +141,7 @@ flowchart LR
   Blob --> Publisher
   Publisher --> RegistrySnapshot
   Publisher --> ReleaseDocument["不可变 ReleaseDocument"]
-  Publisher --> Dymod["签名的公开 .dymod"]
+  Publisher --> Dymod["签名的 private .dymod（Patch 1）"]
 ```
 
 Multi-Zone 划分路由、构建和部署；登录 Cookie 共享，但业务状态保持独立：
@@ -150,7 +150,8 @@ Multi-Zone 划分路由、构建和部署；登录 Cookie 共享，但业务状�
 - Workshop 拥有 `/workshop/**` 与 `/workshop/api/**`。
 - 用户必须通过 Wiki 主域名访问 `/workshop/**`；直接 Workshop upstream origin 不降低 Cookie 安全属性。
 - Workshop 不通过 HTTP 调用 Wiki 获取当前用户，而是通过共享 server-only verifier 本地验证同一会话。
-- 本地配置预览和 Registry Index 匿名可用，不依赖共享登录；共享会话只保护创作、审核和管理写操作。
+- 本地配置预览、Registry Index、ReleaseDocument 和正式图片匿名可用；共享
+  登录保护创作、审核、管理写操作，以及 Patch 1 的 `.dymod` 短期能力签发入口。
 - Workshop 成为第二个真实 Auth 消费者后，共享 session contracts、codec 和 principal verifier 进入 `packages/auth`；Wiki OAuth delivery adapter 仍留在 Wiki。
 - `packages/auth` 不读取 Workshop PostgreSQL，也不承载 Workshop RBAC。
 - Wiki 点赞继续使用自己的 Redis 数据路径，不依赖 Workshop 数据库可用性。
@@ -484,11 +485,21 @@ type PublicPackageListItem = {
 - README 页面预览同时受 UTF-8 source bytes 与 Markdown block/AST node 数量约束，截断只能发生在完整 UTF-8 字符和 Markdown block 边界，并明确显示“预览已截断”。合法的 2 MiB README 全文不进入 React tree；完整原文由绑定 exact release、服从相同软删除可见性规则的 `text/markdown; charset=utf-8` 响应提供，并带 `nosniff`、安全 `Content-Disposition`、准确长度和 HEAD。relations 与 inventories 的页面渲染也必须分页或使用明确 hard cap 并提供完整数据入口，不能因原始 JSON 小于 3.5 MB 就无界创建 React/HTML 节点。
 - release yank/restore 的新 generation 更新版本历史、候选资格和 locator 投影，但不重写历史 ReleaseDocument/artifact。package withdraw 的新 generation 把它从目录、搜索、作者页和详情中排除，只在 Index 中保留不可选择、无 locator 的最小 tombstone；恢复后沿用原 `publishedAt`，不会伪装成一次新 PackageRelease。
 
-V1 不建立 Workshop 点赞、评论、排行榜或下载计数：
+当前 V1 不建立 Workshop 点赞、评论、排行榜或下载计数；Patch 1 只修订下载
+计数这一项：
 
 - Wiki 点赞额度和数据路径继续独立，不映射为 Workshop 热度。
-- `.dymod` 与图片可以经过公开 Blob/CDN 缓存，服务端请求数不能代表真实安装或使用量，因此不保存误导性的 download count。
-- 目录排序只有最新发布顺序，不预留隐藏的 popularity score。
+- 图片和公开 Registry 可以经过 public Blob/CDN 缓存；private `.dymod` 也由
+  Blob/CDN 交付，因此任何 bytes 请求、Range、cache hit、controller 或 Tavern
+  结果都不能代表真实安装或使用量。
+- Patch 1 的 durable download count 只统计成功
+  `artifact_url_issued`：已鉴权 `GET` 通过应用 limiter/current Registry、
+  signer 与计数 authority，并即将返回 `200` 下载能力 Envelope。它是“成功
+  签发能力次数”的明确产品指标，不是传输或安装证明；详细去重、公开排行与
+  缓存契约只见
+  [`workshop-v2-patch-1-private-artifact-delivery.md`](./workshop-v2-patch-1-private-artifact-delivery.md)。
+- 既有目录默认排序继续只有最新发布顺序；Patch 1 的下载排行使用独立查询 API，
+  不暗中改变目录排序或预留隐藏 popularity score。
 
 公开目录与详情的服务端事实读取在一次渲染内固定 RegistrySnapshot generation。Next.js 可以缓存从同一 Index 派生的规范化 query/type/cursor 投影，但不能把 cache 当作第二套目录；正式发布、release yank/restore、package withdraw/restore 或公开 publisher 投影变化均通过新 generation 原子生效。草稿、审核和管理员查询直接读权限控制后的 Neon，且不复用公开缓存。Workshop 消费者 client layout 另行拥有一个跨目录、package/release 详情、预览和配置详情的浏览器会话；它自行验签并固定 Index，水合后把公共展示与交互统一投影到该版本。服务端首屏与浏览器会话不需要页面级 Lease，也不得长期并列形成两套版本事实。
 
@@ -525,7 +536,7 @@ Workshop 编辑器是 `.dymod` 的权威创作入口。作者操作领域字段�
 - 平台签名
 - 发布审核字段
 
-每个 WorkshopPackage 创建时获得一个永不复用的内部 UUIDv7 `packageRecordId`，作为 PostgreSQL package 主键与 Blob 存储命名空间。公开 package ID 仍是 `dlc:${name}` 或 `mod:${publisherId}.${slug}`，公开 release 仍由不可变 `packageId + version` 唯一标识。`packageRecordId` 不参与对外身份或鉴权，但会作为已签名 public Blob URL 的路径段被观察到；它不是秘密。PostgreSQL 内部 `releaseId` 仍不进入公开 `.dymod`。
+每个 WorkshopPackage 创建时获得一个永不复用的内部 UUIDv7 `packageRecordId`，作为 PostgreSQL package 主键与 Blob 存储命名空间。公开 package ID 仍是 `dlc:${name}` 或 `mod:${publisherId}.${slug}`，公开 release 仍由不可变 `packageId + version` 唯一标识。`packageRecordId` 不参与对外身份或鉴权，但会作为正式图片 URL、当前 V1 public artifact URL，以及 Patch 1 的短期 private artifact capability 的路径段被观察到；它不是秘密。PostgreSQL 内部 `releaseId` 仍不进入公开 `.dymod`。
 
 编辑器排序使用 `@dnd-kit` 的 pointer、touch 与 keyboard 输入，以稳定 `entryId` 维护相互独立的 `worldbookOrder`（Worldbook + Character）和 `regexOrder` 两个域；每次排序仍走整份 draft 的全局 revision CAS，并保留上移/下移控件。脏草稿的同文档、可取消且可拦截 traverse 在 Navigation API 路径以 `destination.key` 固定目标并通过 `info` 重放，在 fallback 路径只解释同一页面会话写入的 history marker；跨文档导航只由 `beforeunload` 兜底。真实 Chromium E2E 必须在测试自有的 `127.0.0.1:0` 端口覆盖 Forward、跨两项 `history.go(-2)`、保存中连续 Back、`409` 冲突的取消/接受，以及 popstate fallback 共五个场景。
 
@@ -569,7 +580,7 @@ ReleasePublication 的执行引擎固定为 [Vercel Workflows](https://vercel.co
 
 Workflow 的首个持久化步骤必须通过 Neon 条件更新取得执行权，随后把资源复制与验证、README/CSS 编译、归档签名、最终对象验证和 PackageRelease 事务确认拆成可重试的幂等步骤。自动步骤重试属于同一运行，人工重试创建新的运行记录但仍复用同一 ReleasePublication 与冻结输入。不可重试的身份、哈希或目标对象不一致必须停止运行，不能被自动重试解释为可覆盖冲突。
 
-首次写入 public Store 前，Workflow 必须先在 Neon 为 ReleasePublication 建立完整的目标对象账本。每项 ReleasePublicationObject 固定保存环境/Store、内部 `packageRecordId`、pathname、对象类型、状态 `planned | written | verified`，以及当时已知的预期哈希与字节数；artifact 的哈希在确定性构建完成、写入前补齐。这样进程无论在 Blob 写入前还是写入后中断，都有确定路径可以重试、验证或清理。
+首次写入任一正式 public/private Store 前，Workflow 必须先在 Neon 为 ReleasePublication 建立完整的目标对象账本。每项 ReleasePublicationObject 固定保存环境/Store、内部 `packageRecordId`、pathname、对象类型、状态 `planned | written | verified`，以及当时已知的预期哈希与字节数；artifact 的哈希在确定性构建完成、写入前补齐。这样进程无论在 Blob 写入前还是写入后中断，都有确定路径可以重试、验证或清理。
 
 Workflow 输入输出只传 `releasePublicationId`、数据库主键、哈希和小型结果元数据；图片、README、CSS 与 artifact 字节由步骤直接读取当前环境的 Neon/Blob，禁止经过 Workflow payload。Production 与 Preview 的 Workflow 只能连接各自环境的 Neon 数据库和 Blob 前缀/Store，不能凭传入 ID 跨环境读取。人工审批已在 Workflow 启动前完成，不使用 Workflow hook 承载 reviewer 决策。
 
@@ -579,7 +590,7 @@ PackageRelease 的 artifact、ReleaseDocument 与正式图片先全部写入并�
 
 同一个 DLC/MOD package 的版本工作流在 V1 串行执行：任一时刻最多存在一个未完成的 draft/submission/publication。submission 进入 `submitted` 后，作者不能再创建或编辑下一版本；当前 submission 发布或驳回后才能创建下一份草稿。`approved`、`publishing` 与 `publish_failed` 仍属于未完成工作流。Neon 使用覆盖这些状态的部分唯一约束阻止并发请求绕过该规则。首发前删除整个 package 是终止并删除这份 aggregate，不是绕过串行规则创建下一版本。
 
-已发布 package 创建下一版本时，服务端只允许以当前最高 SemVer 的最新正式 PackageRelease 为基线，在同一事务中克隆全部可编辑内容并保存内部 `baseReleaseId`。`entryId`、`assetId`、顺序和其它稳定身份必须沿用，作者再基于该草稿修改内容并选择更高 SemVer。克隆和版本差异都读取 Neon 中随 PackageRelease 冻结的 authoring snapshot，其中保留 README/CSS 相对虚拟路径；不能从已经编译 public URL 的 `.dymod` 反向还原。V1 不允许选择历史 release、创建空白续版、建立版本分支或执行 rebase；`baseReleaseId` 只用于 PostgreSQL 中的血缘、差异和审核，不进入公开 `.dymod`。驳回后的修订草稿继续从被驳回 submission 派生并沿用原基线。
+已发布 package 创建下一版本时，服务端只允许以当前最高 SemVer 的最新正式 PackageRelease 为基线，在同一事务中克隆全部可编辑内容并保存内部 `baseReleaseId`。`entryId`、`assetId`、顺序和其它稳定身份必须沿用，作者再基于该草稿修改内容并选择更高 SemVer。克隆和版本差异都读取 Neon 中随 PackageRelease 冻结的 authoring snapshot，其中保留 README/CSS 相对虚拟路径；不能从已编译发布的 `.dymod` 反向还原。V1 不允许选择历史 release、创建空白续版、建立版本分支或执行 rebase；`baseReleaseId` 只用于 PostgreSQL 中的血缘、差异和审核，不进入正式 `.dymod`。驳回后的修订草稿继续从被驳回 submission 派生并沿用原基线。
 
 ### 8.3 V1 建立可扩展校验系统
 
@@ -656,7 +667,7 @@ submission 保存其来源 `validationRunId`、`rulesetVersion` 和报告引用�
 - 合法输入先 `.autoOrient()`，再以 `fit: "inside"`、最长边 4096、`withoutEnlargement: true` 规范化为剥离全部元数据且保留透明通道的静态 WebP。规范结果超过 8 MiB 时拒绝，不发布不确定的自动降质循环。
 - 首版草稿中新增图片使用规范化 private WebP；从最新正式 release 创建下一版本时，未修改图片只保存服务端受控的 `inherited_release` binding，指向本 package `baseReleaseId` 中完全匹配的 `assetId + blobId`，不复制二进制。新增或替换图片使用 `draft_private` binding。submission 同时冻结内容、`virtualPath -> assetId -> blobId` 映射和已验证来源。规范化成功后立即删除原始 quarantine 对象；未完成或处理失败的 quarantine 对象最多保留 24 小时。
 - 服务端针对规范 WebP 计算 SHA-256、宽高、媒体类型和字节数；审核看到的必须是这些最终字节。
-- 正式图片固定写入当前环境 public Store 的 `packages/{packageRecordId}/releases/{version}/assets/{sha256}.webp`，正式归档固定写入同一前缀的 `artifact.dymod`；`packageRecordId` 必须是 package 创建时生成且永不复用的内部 UUIDv7，`version` 必须来自已验证的 release identity，二者都不能使用展示标题或作者提供的任意路径片段。
+- 正式图片固定写入当前环境 public Store 的 `packages/{packageRecordId}/releases/{version}/assets/{sha256}.webp`；Patch 1 目标把正式归档写入当前环境 private Store 的同一逻辑前缀 `artifact.dymod`，当前 V1 public writer 只保留到逐环境迁移完成。`packageRecordId` 必须是 package 创建时生成且永不复用的内部 UUIDv7，`version` 必须来自已验证的 release identity，二者都不能使用展示标题或作者提供的任意路径片段。
 - 同一 release 最多包含 100 个图片引用；按不同 `blobId` 去重后的规范图片总字节数不得超过 100 MiB。
 - 每个 profile 的 private Blob 创作配额为 128 MiB，按其 quarantine 与可变 draft 当前引用的不同 private 对象计费；从 `baseReleaseId` 继承的 public 正式图片不计入作者 private 配额。已冻结 submission 的 private 审计保留对象不因作者后续编辑重复计费，但仍受平台风控和 `banned` 管理。
 - 正式对象只在同一 release 内按内容哈希去重，不跨 release 或 package 复用物理对象；private 对象也不跨作者进行可观察的存在性去重。
@@ -666,7 +677,7 @@ submission 保存其来源 `validationRunId`、`rulesetVersion` 和报告引用�
 - 已发布 public 图片永久保留，不进入 orphan GC；同一 release 内按最终内容哈希去重，不同 release 即使内容相同也保存独立对象，且任何已发布对象都不得原地覆盖。
 - 管理员软删除整个 MOD/DLC 时，相关 release artifact、Blob 与引用全部保留，不进入清理流程。
 - Blob URL、哈希和元数据进入签名覆盖范围。
-- 重命名当前草稿资源时必须使用 draft revision CAS，在同一 mutation 中保留 `assetId`、更新虚拟路径，并通过 Markdown/CSS AST 把所有当前引用改写为相对于各自文件的新路径；Character 引用不变。替换图片内容只更新同一 `assetId` 的当前 `blobId`。历史 submission、release、public Blob 和 `.dymod` 永不被这两种操作覆盖。
+- 重命名当前草稿资源时必须使用 draft revision CAS，在同一 mutation 中保留 `assetId`、更新虚拟路径，并通过 Markdown/CSS AST 把所有当前引用改写为相对于各自文件的新路径；Character 引用不变。替换图片内容只更新同一 `assetId` 的当前 `blobId`。历史 submission、release、正式图片 Blob 和 `.dymod` 永不被这两种操作覆盖。
 - 草稿 source binding 是严格判别联合，作者不能填写 Store、pathname 或 URL。`inherited_release` 必须属于同 package 的 `baseReleaseId` 并与该 release 冻结的 `assetId + blobId` 完全一致；`draft_private` 必须属于当前环境且当前 profile/package 有权引用。路径改名保留来源，图片替换才切换为新的 private 对象。
 - 作者删除草稿图片时不因存在引用而阻止删除。该 mutation 必须使用当前 `expectedRevision`，并在同一次原子保存中删除资源映射、清空 Character 肖像选择，以及通过 Markdown/CSS AST 清空当前 README/CSS 中命中该资源的目标；保留周围作者文本并产生可定位的校验错误。待审 submission 和历史 release 不受影响。
 
@@ -989,28 +1000,32 @@ private Store 保存：
 - 短期 private quarantine 原始上传。
 - 草稿中新上传或替换后生成的规范 private 图片，以及 submission 对这些对象的不可变引用。
 - 必要的审核快照或派生预览资源。
+- Patch 1 目标中的正式签名 `.dymod`；当前 V1 public artifact 只保留到逐环境
+  迁移和 cleanup 完成。
 
 public Store 保存：
 
 - ReleasePublication 按内部 package/release 命名空间规划的正式目标图片，以及最终确认后永久保留的正式图片。
-- 发布构建生成的签名 `.dymod` 目标对象；只有 PackageRelease 最终事务成功后才成为目录与 API 中的正式 artifact，未完成首发硬删除后按独立 cleanup 记录回收。
 
-数据库保存对象键、公开 URL、哈希、大小、媒体元数据和引用关系，不把图片二进制写入 PostgreSQL。
+数据库保存 Store identity、对象键、稳定 provider object identity、正式图片
+公开 URL、哈希、大小、媒体元数据和引用关系，不把图片或 `.dymod` 二进制写入
+PostgreSQL，也不持久化 private artifact 的短期签名 URL。
 
-正式图片与 `.dymod` 以不可变 release 为对象归属边界：
+正式图片与 `.dymod` 以不可变 release 为对象归属边界，但分属不同 Store：
 
 ```text
-packages/{packageRecordId}/releases/{version}/
-├─ artifact.dymod
-└─ assets/
-   └─ {sha256}.webp
+public Store
+└─ packages/{packageRecordId}/releases/{version}/assets/{sha256}.webp
+
+private Store
+└─ packages/{packageRecordId}/releases/{version}/artifact.dymod
 ```
 
-部署环境通过各自唯一的 Store 令牌选择物理 Store，pathname 不再重复包含 `production/` 或 `preview/`。`packageRecordId` 来自 WorkshopPackage 的内部 UUIDv7 主键，`version` 来自已验证的 release；两者均由服务端提供，不能借展示标题或任意输入逃逸前缀。公开 package ID 不作为存储路径段，因此首发失败后删除并重新使用相同 slug 也不会复用旧命名空间。同一 release 内相同哈希只写一个图片对象，不跨 release 复用对象。发布后不原地覆盖任何 pathname。
+部署环境通过各自唯一的 Store 令牌选择物理 Store，pathname 不再重复包含 `production/` 或 `preview/`，Store identity 仍是对象身份的一部分。`packageRecordId` 来自 WorkshopPackage 的内部 UUIDv7 主键，`version` 来自已验证的 release；两者均由服务端提供，不能借展示标题或任意输入逃逸前缀。公开 package ID 不作为存储路径段，因此首发失败后删除并重新使用相同 slug 也不会复用旧命名空间。同一 release 内相同哈希只写一个图片对象，不跨 release 复用对象。发布后不原地覆盖任何 pathname。
 
 客户端直传授权只能写入当前部署所连接 private Store 的 quarantine 前缀；private Store 的长期读写令牌只存在于 Workshop 服务端，浏览器只能得到短期受限上传令牌，public Store 与 private Store 不共用读写令牌。业务代码只提供 package、release、draft、submission 或对象 ID，由统一路径策略生成 pathname，不能从请求或用户输入选择 Store、环境或完整 pathname。
 
-Production 构建器只接受 Production Neon 中已验证的 source binding，并只能从 Production public Store 的 `baseReleaseId` 对象或 Production private Store 对象读取，最终发布到 Production public Store；Preview 同理。由于四个 Store 使用不同令牌，Preview 运行时在凭证层无法读取或改写 Production Blob。
+Production 构建器只接受 Production Neon 中已验证的 source binding，并只能从 Production public Store 的 `baseReleaseId` 对象或 Production private Store 对象读取；正式图片发布到 Production public Store，Patch 1 正式 `.dymod` 发布到 Production private Store，Preview 同理。由于四个 Store 使用不同令牌，Preview 运行时在凭证层无法读取或改写 Production Blob。
 
 Preview 使用独立签名密钥和 `keyId`，不得持有 Production 发布私钥；Blob Store 隔离不能代替发布签名密钥隔离。
 
@@ -1021,8 +1036,8 @@ Preview 使用独立签名密钥和 `keyId`，不得持有 Production 发布私�
 - 原始上传先进入不可引用的 private quarantine；规范化成功后立即删除，失败或未完成对象在 24 小时后回收。
 - 作者草稿与冻结 submission 可以引用经服务端验证的两种来源：本 package `baseReleaseId` 已有的 public 正式 WebP，或本草稿新增/替换的 private 规范 WebP。浏览器不能把任意 public URL 声明为继承资源。
 - 作者和管理员只能通过 Workshop 会话鉴权后的接口预览 private Blob；继承图片本身已经是对应历史 release 的公开资源，但编辑器仍以资源身份展示，不暴露可编辑 URL 字段。
-- 审核批准后，发布构建器按冻结来源从当前环境 public/private Store 读取并重新验证对象，把每个实际使用图片的相同字节写入新 release 自己的 `packages/{packageRecordId}/releases/{version}/assets/{sha256}.webp`，把 `.dymod` 写入同一前缀的 `artifact.dymod`，再生成只引用这些新 public URL 的签名 manifest。
-- 零引用 private 规范对象连续保留 7 天后按 Neon 两阶段状态回收；仍被草稿或 submission 引用的对象不回收，正式 public Blob 永不进入草稿回收流程。
+- 审核批准后，发布构建器按冻结来源从当前环境 public/private Store 读取并重新验证对象，把每个实际使用图片的相同字节写入 public Store 的新 release `packages/{packageRecordId}/releases/{version}/assets/{sha256}.webp`，把 `.dymod` 写入 private Store 的同一逻辑前缀 `artifact.dymod`，再生成只引用这些新 public 图片 URL 的签名 manifest。
+- 零引用 private 规范草稿对象连续保留 7 天后按 Neon 两阶段状态回收；仍被草稿或 submission 引用的对象不回收，正式 public 图片和 private `.dymod` 都永不进入草稿回收流程。
 - private pathname 或临时访问地址不得进入 `.dymod`、公开 API、HTML 缓存或审核日志正文。
 
 ### 12.4 Redis
@@ -1078,7 +1093,7 @@ Redis 丢失不能导致 package、release、审核、Workshop 角色或 Blob �
 - package、草稿、提交、审核、release、`.dymod` artifact、Blob 和引用全部保留。
 - 管理员后台仍可查看已删除内容，并可通过清空删除标记恢复。
 - 删除与恢复都写入最小审计日志，不复制被删内容快照。
-- 公开页面、API 与既有下载端点都将 withdrawn package 视为不存在并返回 `404`；管理员授权视图除外。已知不可变对象 URL 或缓存可能仍可访问，withdrawal 不充当物理删除或访问控制。
+- 公开页面、API 与既有下载端点都将 withdrawn package 视为不存在并返回 `404`；管理员授权视图除外。已知 public 图片 URL/cache 和 withdrawal 前已经签发且尚未过期的 private artifact URL 仍可能访问；withdrawal 不充当追溯物理删除或即时撤销。
 - 已公开的 release 图片 Blob URL 继续可访问，以保留不可变历史 artifact 并尊重客户端缓存；Workshop 不再主动展示软删除 package 的 Blob 链接。
 - 软删除不级联隐藏、删除或改写依赖该 package 的其它 DLC/MOD。依赖者继续拥有公开页面和历史下载，但新的 resolver 求解返回结构化“前置不可用”错误，不能生成有效结果。
 - 恢复被删除 package 后，只有仍为 `available` 的正式 releases 恢复候选资格；既有 yanked releases 保持不可选择。只要其它版本约束仍满足，依赖者无需重发版本，并在客户端加载新 generation 后恢复可解。
@@ -1088,7 +1103,7 @@ Redis 丢失不能导致 package、release、审核、Workshop 角色或 Blob �
 - PackageRelease 保存 `yankedAt` 与 `yankedBy`，公开投影为 `available | yanked`；管理员可以恢复，操作写入最小审计并生成新 RegistrySnapshot generation。
 - yank 不删除、不修改或重新签名 release、ReleaseDocument、`.dymod`、图片或其它 Blob，也不改变 SemVer。
 - yanked release 保留在 package 版本历史和精确详情中，明确显示“已撤回，禁止新安装”。Index 保留其展示摘要、完整历史求解事实、artifact identity 和只读 ReleaseDocument locator，以便检查本地历史安装。
-- yanked release 不进入版本候选、不允许新 exact pin，并且不公开发现 artifact 安装 locator；既有可见性受控下载/redirect 入口不得继续为它产生安装跳转。已知不可变对象 URL 或 cache 仍可能访问；yank 不是访问控制。
+- yanked release 不进入版本候选、不允许新 exact pin，并且不公开发现 artifact 安装 locator；既有可见性受控下载入口不得继续为它签发能力。已知 public 图片 URL/cache 和 yank 前已经签发且尚未过期的 private artifact URL 仍可能访问；yank 不撤销已交付 bytes 或现有 300 秒 capability。
 - 名称协议识别出的本地 yanked release 继续参与真实历史依赖与冲突分析，但不能成为新的有效 closure；有效方案必须升级或降级到同 package 的其它 available release。
 - yank 不影响同 package 的其它 available release，也不级联隐藏依赖者。若没有其它可用版本满足约束，resolver 返回可解释失败。
 

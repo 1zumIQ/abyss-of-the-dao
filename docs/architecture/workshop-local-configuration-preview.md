@@ -77,7 +77,10 @@ Mod 自带 Regex 只安装到角色级作用域并由插件管理。其它已有
 - Workshop 不执行角色卡或包中的 Regex、MVU、HTML、JavaScript 或 CSS。预览必须使用安全纯文本或既有受限渲染边界。
 - V1 配置预览匿名可用，不要求 Discord 登录。登录态只服务作者创作、审核和管理能力。
 
-服务端只公开与所有用户相同的 signed RegistrySnapshot 及其不可变 Index、ReleaseDocument 和 artifact。V1 不提供配置写 API，也不提供接收最小归一化用户状态的运行时求解 API。
+服务端只向所有用户公开相同的 signed RegistrySnapshot 及其不可变 Index 与
+ReleaseDocument。当前 V1 artifact 仍是 public；Patch 1 目标只公开 artifact
+identity，并把 `.dymod` bytes 改为登录后从 private Store 取得短期能力。V1
+不提供配置写 API，也不提供接收最小归一化用户状态的运行时求解 API。
 
 ## 3. LocalSnapshot 与覆盖范围
 
@@ -234,12 +237,13 @@ RegistrySnapshot
 ├─ signed current descriptor
 ├─ registry-index.json (HTTP Brotli)
 ├─ release-documents/{exact PackageRelease}.json (HTTP Brotli)
-└─ packages/{exact PackageRelease}/artifact.dymod
+└─ private packages/{exact PackageRelease}/artifact.dymod（Patch 1）
 ```
 
 - `Registry Index` 是唯一的全量求解与公开目录摘要索引。
 - `ReleaseDocument` 是一个精确 `PackageRelease` 的完整、非二进制、不可变内容文档，进入拟议精确闭包后按需读取。
-- `.dymod` 是未来实际安装使用的独立签名归档；V1 预览不得自动下载它。
+- `.dymod` 是未来实际安装使用的独立签名归档；V1 预览不得自动下载它。Patch 1
+  只改变 bytes 的访问边界，不把 artifact 或用户状态塞入 Registry JSON。
 
 `RegistrySnapshot` 是预先物化的一等发布物，不在请求路径中临时拼装。CardManifest 支持集合变化、PackageRelease 正式发布、PackageRelease yank/restore 以及 package withdraw/restore 都会触发新的确定性生成。发布器从当前正式 Git/Neon 事实构建并验证全部对象，写入不可覆盖位置并重新读取核对后，才原子切换 `current`；任何失败都继续公开上一份有效快照。
 
@@ -306,7 +310,12 @@ RegistryIndex
 ```
 
 - CardManifest 保留构建期评审的正式名称/别名精确集合、SourceBinding、内置组件/条目定义和官方默认；Index 不携带运行时推断阈值或模糊匹配规则。
-- 可用 package 的 `available` release 投影只保存求解事实、轻量展示字段，以及 ReleaseDocument/artifact 的规范相对 pathname、SHA-256、byte length 和 media type。
+- 可用 package 的 `available` release 投影保存求解事实、轻量展示字段、
+  ReleaseDocument 的规范相对 pathname，以及 ReleaseDocument/artifact 的
+  SHA-256、byte length 和 media type。当前 Index v1 的 artifact relative
+  pathname 保持原 public locator 语义；Patch 1 Index v2 移除该字段，客户端只
+  从 `packageId + exact version` 构造 canonical Workshop 安装入口，绝不公开
+  private pathname 或短期 URL。
 - `yanked` release 保留历史展示、全部求解事实、artifact identity 以及只读 ReleaseDocument identity/locator，但不提供可发现的 artifact 安装 locator，也不能进入候选搜索。
 - PackageRelease 的完整 entries、`defaultEnabled`、ordering、Worldbook/Character/Regex 正文、README/CSS 正文、图片二进制、`.dymod` 文件表、authoring snapshot、草稿与审核字段不进入 Index。
 - public 列表、搜索、筛选、作者页、版本历史与详情页首屏摘要都读取物化 Index。不得另建一个请求时查询 Neon 的公开目录 read model；Neon 继续服务创作、审核、审计和发布事实。
@@ -330,7 +339,11 @@ RegistryIndex
 ### 6.5 CDN、缓存和离线降级
 
 - `current.json` 使用 strong ETag；每个新的 Workshop 消费者标签页会话必须条件重新验证。它只指向已经完整发布并验证的对象。配置页 SSR 只提供不依赖具体 Registry generation 的页面外壳，公开 SSR 也不能代替浏览器选择或验证交互快照。
-- hash-addressed Index 使用 `Cache-Control: public, max-age=31536000, immutable`。ReleaseDocument 与 artifact 同样使用不可覆盖路径和长期公共缓存。
+- hash-addressed Index 与 ReleaseDocument 使用
+  `Cache-Control: public, max-age=31536000, immutable`。当前 V1 public artifact
+  在 Patch 1 切换前沿用长期公共缓存；目标 private `.dymod` 不再属于该 public
+  cache contract，Workshop 能力 Envelope 固定 `private, no-store`，Blob 只在
+  短期签名 capability 下由 provider/CDN 交付。
 - 签名描述符固定一个当前环境的 canonical `contentBaseUrl`。Index 只携带同源规范相对 pathname，不接受作者提供的任意完整 URL；客户端以 descriptor base 解析并在读取后核对 hash/length/media type。
 - 现有 `packages/{packageRecordId}/releases/{version}/...` 路径可以保留；同一路径永不复用或覆盖，因此不要求把 hash 再写入 pathname。hash 仍是内容验证权威。
 - 新 generation 随正式发布动态产生，但每一代物理对象都是静态不可变的。CDN 暂时返回旧的、仍在有效期内的完整签名 generation 是允许的；当前会话不得静默切换。
@@ -352,7 +365,7 @@ V1 使用两个不同范围的状态：
 
 - 只有 `available` package 下的 `available` release 能进入新版本搜索、用户 exact pin 或新的有效求解结果。
 - 本地名称识别出的 `yanked` release 仍是 `actual` 中的精确历史安装状态，继续参与依赖、冲突和 core 诊断，但本次求解不能继续选择它；有效 `proposed` 必须升级或降级到同 package 的其它 `available` release。
-- `yanked` release 保留在版本历史和精确详情中并显示撤回提示。Index 保留完整历史求解事实和只读 ReleaseDocument locator，以便验证本地内容；artifact 安装 locator 从公开发现中移除，既有可见性受控下载/redirect 入口也不再产生安装跳转。已知不可变对象 URL 或 cache 仍可能访问。
+- `yanked` release 保留在版本历史和精确详情中并显示撤回提示。Index 保留完整历史求解事实和只读 ReleaseDocument locator，以便验证本地内容；artifact 安装 locator 从公开发现中移除，既有可见性受控下载入口也不再签发能力。当前 V1 的历史 public URL/cache 无法追溯撤回；Patch 1 下 yank 前已签发且尚未过期的 300 秒 URL 仍可能访问。
 - `withdrawn` package 的全部 release 一起退出候选。它从目录、搜索、作者页、详情与 locator 发现中消失，精确公开详情返回 `404`；Index 只保留 `packageId`、历史 versions、artifact hash、dependencies/conflicts 和 core compatibility 的最小 tombstone，不含展示文案或任何 locator。
 - 本地识别出的 withdrawn 历史安装仍可使用 tombstone 做依赖与冲突诊断，但不能形成新有效结果；有效方案必须移除/替换该 package，或等待恢复。
 - 草稿、submission、从未正式发布的 package 完全不进入公开 Index。

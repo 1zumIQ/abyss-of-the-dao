@@ -8,6 +8,12 @@
 
 本文只固定 `RegistrySnapshot descriptor`、`Registry Index` 与 `ReleaseDocument` 的 V1 JSON、密码学身份、确定性顺序和资源预算，不增加新的产品能力。三者是独立的 strict schema lineage，当前版本均为 JSON number `1`，V1 没有历史 wire。
 
+Patch 1 不会原地改写本文件中 `AvailableReleaseV1.artifact.pathname` 的 public
+locator 语义。其目标 Registry Index v2 移除该字段，只保留 artifact identity；
+reader 先按本文件完整验证历史 v1，再迁移到当前内存模型。private pathname、
+Store identity 和短期 URL 永远不进入任何 public Registry wire。目标边界见
+[`workshop-v2-patch-1-private-artifact-delivery.md`](./workshop-v2-patch-1-private-artifact-delivery.md)。
+
 实现事实源位于 `apps/workshop/src/modules/registry/domain/snapshot-*.ts` 与 `release-document.ts`。下文引用的 CardManifest、entry 和内容 primitive 均使用其 owning module 的当前公开 Zod schema，不复制第二套正文格式。
 
 ## 1. 共同 primitive

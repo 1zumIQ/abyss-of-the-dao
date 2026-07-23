@@ -178,8 +178,15 @@ D-001 的已确认后果：
   保持可用。
 - V2 可以为 Tavern surface 增加受约束的导航外壳和 modal 协作，但不得复制
   Registry、账户、authoring、review 或 publication 业务实现。
-- iframe 登录仍依赖统一认证规格中尚待实施的 embed Cookie target policy；
-  authoring、review 与 publication 仍逐请求执行 Workshop profile/RBAC。
+- 普通 Workshop principal reader 的 `primary → embed` Cookie source policy
+  已在当前源码实施；具体部署与目标 WebView 往返仍须独立验收。authoring、
+  review 与 publication 继续逐请求执行 Workshop profile/RBAC。
+- Cookie 无法回传时，只有 Patch 1 的
+  `workshop.artifact-download.v1` 可以使用 DPoP fallback 请求服务端签发已发布
+  artifact；只有 `GET` 签发并计数，并以 `200` 专用能力 Envelope 交给 iframe，
+  再由 iframe 以无 Cookie/Auth/DPoP headers 的独立请求读取 Blob。`HEAD` 只做
+  不含 `Location` 的已鉴权预检。该例外不创建 `WorkshopActor`，不扩张到其它
+  Workshop 能力。
 - `/workshop/admin/**` document 保持反嵌入，使用精确、隔离 opener 的顶层
   链接；这不放宽管理 API 的 Cookie、RBAC 或来源校验。
 
@@ -271,8 +278,16 @@ D-006 的已确认后果：
 
 - iframe 匿名代理固定 Registry generation 的公开 descriptor、Index 与
   ReleaseDocument；`.dymod` 必须经 Patch 1 登录入口取得 private Blob 短期
-  URL。签名 URL 与凭据不进入 controller 协议，其解码对象也不能直接成为
-  Tavern 写入输入。
+  URL。Workshop 首跳返回 `200` 专用能力 Envelope，Blob 第二跳固定
+  `credentials: "omit" + no-referrer` 且无 Cookie/Auth/DPoP headers。签名 URL
+  与凭据不进入 controller 协议，其解码对象也不能直接成为 Tavern 写入输入。
+- canonical artifact `HEAD` 与 `GET` 共用鉴权、limiter 与 current Registry
+  检查，但只返回无 `Location` 的空预检响应；它不调用 signer/计数，也不产生
+  `artifact_url_issued`。
+- Workshop 应用按稳定 Cookie/DPoP subject 对 `GET + HEAD` 合计执行独立
+  `120/60s`；Workshop Project 再叠加 exact-method、`IP+JA4 50/10s` edge
+  limit 和 Preview/Production 两条默认关闭 emergency stop。边缘规则不进入
+  controller/Auth 协议，也不能撤销已签发 URL。
 - controller 作为本地执行器的最终输入校验方，独立核对 Registry /
   ReleaseDocument / artifact identity、签名、ZIP 闭包、Schema 与资源上限，
   并只应用自己归一化的领域对象。

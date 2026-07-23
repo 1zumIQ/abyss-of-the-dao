@@ -56,7 +56,9 @@ DRM 阻止已登录用户转发已经取得的内容。因此需要把“展示�
 
 接受。Workshop server 验证登录与 release 可安装性，再使用本环境 private
 Store credential 签发绑定单一 pathname、`GET` operation 和绝对过期时间的
-URL。浏览器直接从 Blob 读取，controller 只接收并验证原始 bytes。
+URL。Workshop `GET` 以 `200` 版本化 JSON Envelope 交付该能力，浏览器再以
+`credentials: "omit"`、无 Cookie/Auth/DPoP headers 的独立请求从 Blob 读取；
+controller 只接收并验证原始 bytes。
 
 ### 4. DRM、设备绑定或逐用户加密 artifact
 
@@ -70,7 +72,9 @@ URL。浏览器直接从 Blob 读取，controller 只接收并验证原始 bytes
 2. 正式 `artifact.dymod` 改存当前环境 private Blob Store；public Store 不再
    保留可匿名读取的正式 artifact。
 3. canonical Workshop 安装入口必须先验证允许的 DaoYuan 登录会话，再确认
-   exact release 当前允许安装，并签发 exact-path、GET-only、短期 URL。
+   exact release 当前允许安装，并签发 exact-path、GET-only、短期 URL。成功
+   `GET` 返回 `200` 专用下载能力 Envelope，不返回 `Location` 或跨源 `3xx`；
+   浏览器使用无 DaoYuan credential 的独立 Blob GET。
 4. 签名 URL、delegation token、client signing token 与 private Store
    credential 不进入公开 wire、HTML/RSC、持久浏览器缓存、Tavern 协议、日志
    或遥测。
@@ -98,15 +102,27 @@ URL。浏览器直接从 Blob 读取，controller 只接收并验证原始 bytes
     和精确动态 route matcher。它直接复用既有 Auth coordinator、attempt、
     token、proof、replay 与 typed outcome 代码，但不能复用
     `wiki.applause.v1` 的权限；两个 policy 的 token 必须互相拒绝。
-13. app-neutral DPoP server 机制由 `@daoyuan/auth` 共享，Wiki 保留 applause
-    policy，Workshop 保留 artifact policy 与 Blob 签发。不得 app-to-app
-    source import，也不得复制第二套 Workshop token coordinator。
+13. DPoP token/proof verifier、policy schema 与
+    `workshop.artifact-download.v1` 的唯一规范定义由
+    `@daoyuan/auth/server/dpop-consumer` 共享。Wiki 独占 OAuth、grant、token
+    exchange、access-token mint 与全局 registry composition；Workshop 从同一
+    定义装配 resource verifier，并独占 current Registry、limiter、计数和 Blob
+    签发。不得 app-to-app source import、复制 claims 常量或建立第二套
+    Workshop token coordinator。
 14. 与 applause 普通 consumer 一致，下载只要求已验证的 consumer subject，
     不读取或创建 Workshop profile，也不执行 Workshop RBAC。
 15. private Blob URL 从服务端签发时刻起固定有效 300 秒，不滚动、不续租。
     过期后的新 GET、Range 或重试必须重新经过 canonical 安装入口的完整鉴权
     与可安装性检查；不要求为过期前已被 Blob 接受的 response 建立中途断流
     通道。
+    DPoP 的授权对象只是 canonical Workshop 服务端签发 endpoint；DPoP
+    principal 不使用 DPoP credential 直接访问 Blob provider，不能选择
+    pathname，也不接收独立 private object fact、Store identity 或任何签名
+    credential。最终短期 URL 可能包含 provider pathname，但该路径本身不是
+    授权。`workshop.artifact-download.v1` 与 DPoP
+    v2 共用固定 30 天 grant，使用独立 300 秒 access token、最长 60 秒 resource
+    proof freshness、5 秒时钟偏差与 71 秒 replay claim。旧 grant 不含新 policy
+    时必须经用户明确同意重新登录一次，不能本地扩张 allowlist 或循环 OAuth。
 16. 签发 service 只接受服务端 current Registry 的权威可安装事实，不接受旧
     generation、resolver 结果、客户端计划或先前响应携带的授权结论。版本能否
     下载完全继承既有 Workshop 上架、下架、恢复和 artifact loader 规则；
@@ -140,6 +156,29 @@ URL。浏览器直接从 Blob 读取，controller 只接收并验证原始 bytes
     只投影当前 available 且至少有一个 available release 的 package；
     withdrawn package 的单包 API 返回 `404`，available 但全部 release yanked
     的 package 可读取单包累计值但不进入排行。恢复后原累计值重新可见。
+23. artifact `HEAD` 是已鉴权预检，不是签发别名。它与 `GET` 共用精确 policy、
+    method-bound DPoP proof、canonical resource、consumer limiter 与 current
+    Registry 检查；成功时返回 `200` 空响应和公开 artifact identity headers，
+    但不调用 Blob signer 或下载计数 authority，不返回 `Location`、presigned
+    URL、`validUntil` 或 private object metadata，也不产生
+    `artifact_url_issued`。只有 `GET` 能签发和计数。Patch 1 必须替换当前会
+    执行完整 `GET` 并继承其 `307 Location` 的通用 GET-to-HEAD 投影。
+24. `GET` 的下载能力 wire 使用 Workshop Registry domain 拥有的独立 Envelope
+    v1，固定包含 package、exact version、artifact identity、signing key、
+    absolute HTTPS `download.url` 与 `validUntil`。它不能把当前
+    `artifactDownloadResponseCodec` 中代表 canonical 同源 API path 的
+    `artifact.downloadUrl` 原地改成 presigned URL。浏览器从 `unknown` 解码并
+    核对当前计划 identity 后，以 `credentials: "omit"`、
+    `referrerPolicy: "no-referrer"` 且无 Cookie、`Authorization`、`DPoP`
+    headers 的独立 GET 获取 Blob；短期 URL 只留在当前操作内存。
+25. artifact 入口采用双层、互不替代的防滥用边界。Workshop 应用层把 Cookie
+    与 DPoP 归一为同一稳定 policy-scoped subject，`GET + HEAD` 合计
+    `120/60s`，并使用与 applause 隔离的 policy/keyspace。Workshop Vercel
+    Project 另配置精确 route 的 `GET/HEAD` method allow、`IP + JA4`
+    `50/10s` fixed-window edge limit，以及 Preview、Production 各一条默认
+    `active: false` 的 exact-route emergency stop。emergency stop 必须按环境
+    显式启停，普通结构同步保留其线上激活值；它只阻断新入口，不能撤销已签发
+    且尚未过期的 URL。
 
 本 ADR 取代上位 Workshop V2 D-006 中“`.dymod` 是 public immutable bytes、
 iframe 以 `credentials: "omit"` 获取 artifact”的部分。D-006 的本地最终
@@ -148,8 +187,9 @@ iframe 以 `credentials: "omit"` 获取 artifact”的部分。D-006 的本地�
 ## Migration
 
 每个环境必须先把所有仍可安装 release 的精确 artifact 写入并验证到 private
-Store，再部署鉴权签发入口和发布 Index v2。只有新链路验收完成后，才能按
-独立 cleanup 计划移除 public Store 中相同 `.dymod`。
+Store，再为对应 Workshop Project 以 dry-run、显式 apply 授权和发布后回读
+装配精确 Firewall，然后部署鉴权签发入口和发布 Index v2。只有新链路验收
+完成后，才能按独立 cleanup 计划移除 public Store 中相同 `.dymod`。
 
 切换不是追溯保密：曾经公开的 URL、第三方缓存或用户已经保存的 bytes 无法
 远程撤回。Preview 与 Production 分别迁移，不共享 credential、对象或签名
@@ -173,9 +213,13 @@ URL。本 ADR 不授权执行 Blob 复制、删除、Registry 发布或部署。
   artifact。
 - Registry Index 需要从 v1 演进到 v2，并保留历史 reader/migration。
 - 安装流程新增登录、签名服务可用性、URL expiry 和重试失败状态。
+- Workshop Registry domain 需要新增专用下载能力 Envelope codec，browser
+  需要把带 Cookie/DPoP 的同源签发首跳与无凭据的 Blob 第二跳明确分开。
 - 统一认证登记表需要加入 Workshop download consumer；目前位于 Wiki 的
   app-neutral DPoP server 机制需要收敛到两个 delivery unit 共同消费的
   `@daoyuan/auth` 边界。
+- Workshop Project 需要拥有精确 method、边缘限流和两条环境隔离 emergency
+  stop 的本地清单、同步与回读验证工具；远端 apply 仍需独立授权。
 - 下载排行需要独立的持久聚合与查询投影，不能从短期限流状态推导。
 - 分页和单 package 查询需要稳定排序、版本化 Envelope、Runtime Cache
   snapshot 与 CDN page cache，但不增加任何前端 surface。
@@ -195,14 +239,23 @@ URL。本 ADR 不授权执行 Blob 复制、删除、Registry 发布或部署。
   或实际使用。
 - 不得在计数 authority 失败时先交付签名 URL，再依赖日志、`after()`、outbox
   或客户端 callback 补计。
+- 不得让 artifact `HEAD` 进入 signer、计数或 `GET` redirect/response
+  projection，也不得在预检响应中携带任何下载能力。
+- 不得让带 Cookie、`Authorization` 或 `DPoP` 的 canonical Workshop 请求自动
+  跨源跳转到 Blob；不得把现有 canonical API `downloadUrl` 字段偷换为
+  presigned URL。
 - 不得用 applause token 下载 artifact，也不得用 download token 调用
   applause 或任何 Workshop 创作、审核、发布、治理和管理接口。
+- 不得把边缘 `IP+JA4` limiter 当作 consumer subject 或授权，也不得因 WAF
+  deny/`429` 清除 Cookie、grant 或猜测 `reauth-required`。
+- 不得用一个环境的 emergency stop 操作联动另一环境，普通 WAF 结构同步也
+  不得意外改变 emergency stop 的当前激活值。
 - 不得让 Tavern controller 接收 Cookie、session、签名 token 或 private
   Store credential。
 - provider、Registry 或鉴权失败时不得回退 public artifact URL。
 
 ## Implementation status
 
-本 ADR 与配套规格的 P1-D001 至 P1-D012 已全部确认，目前只记录目标边界。
+本 ADR 与配套规格的 P1-D001 至 P1-D015 已全部确认，目前只记录目标边界。
 代码、Index v2、数据迁移、Preview 验收和 Production 发布均尚未由本文完成
 或授权。
