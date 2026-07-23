@@ -128,12 +128,16 @@ function createPreview(
   const actions = {
     start: vi.fn(async () => true),
     importCardFile: vi.fn(async () => true),
+    importTavernSnapshot: vi.fn(async () => true),
     setPackageIntent: vi.fn(async () => true),
     repair: vi.fn(async () => true),
     undo: vi.fn(async () => true),
     hydrateReleaseDocuments: vi.fn(async () => true),
     applyDirectSwitch: vi.fn(async () => true),
     applyPackageContent: vi.fn(async () => true),
+    prepareTavernApply: vi.fn(async () => null),
+    applyTavernPrepared: vi.fn(async () => true),
+    cancelTavernPrepared: vi.fn(async () => undefined),
   };
   return {
     actions,

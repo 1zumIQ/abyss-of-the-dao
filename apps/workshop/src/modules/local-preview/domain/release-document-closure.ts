@@ -34,6 +34,8 @@ export type HydratedReleaseDocumentV1 = Readonly<{
   version: string;
   availability: 'available' | 'yanked';
   document: ReleaseDocumentWireV1;
+  /** Defensive copy of the exact Index-authenticated canonical wire bytes. */
+  canonicalBytes: Uint8Array;
 }>;
 
 export type WithdrawnReleaseDocumentGapV1 = Readonly<{
@@ -269,11 +271,15 @@ export async function hydrateExactReleaseDocumentClosureV1(input: Readonly<{
     );
     entries += Object.keys(verified.wire.entries).length;
     assertClientProfileLimit('previewEntries', entries);
+    const canonicalBytes = Uint8Array.from(documentInput.bytes);
     hydrated.push(Object.freeze({
       packageId: selection.packageId,
       version: selection.version,
       availability: selection.availability,
       document: verified.wire,
+      get canonicalBytes() {
+        return Uint8Array.from(canonicalBytes);
+      },
     }));
   }
 

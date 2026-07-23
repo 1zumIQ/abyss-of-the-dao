@@ -1,0 +1,149 @@
+import {
+  workshopTavernApplyPlanSchemaV1,
+  workshopTavernReleaseIdentitySchemaV1,
+} from '@daoyuan/catalog/embed/protocol';
+import {
+  createEnvelopeSchema,
+  createVersionedEnvelopeCodec,
+} from '@daoyuan/schema/versioned-envelope';
+import { z } from 'zod';
+
+import {
+  REGISTRY_PREVIEW_MAX_RELEASES,
+  REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
+  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
+} from '@/modules/registry/domain';
+
+export const WorkshopTavernApplyWorkerSchemaVersion = 1 as const;
+export const WORKSHOP_TAVERN_APPLY_WORKER_SOURCE =
+  'daoyuan-workshop-tavern-apply-worker' as const;
+
+const requestIdSchema = z.string()
+  .min(8)
+  .max(128)
+  .regex(/^[A-Za-z0-9_-]+$/u);
+const snapshotIdSchema = z.string()
+  .min(8)
+  .max(128)
+  .regex(/^[A-Za-z0-9_-]+$/u);
+const sessionRevisionSchema = z.number().int().nonnegative().safe();
+const releaseDocumentBytesSchema = z.custom<Uint8Array>(
+  (value) => value instanceof Uint8Array
+    && value.byteLength > 0
+    && value.byteLength <= RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
+  'Expected bounded ReleaseDocument bytes',
+);
+
+export const workshopTavernApplyWorkerRequestDataSchemaV1 = z.strictObject({
+  source: z.literal(WORKSHOP_TAVERN_APPLY_WORKER_SOURCE),
+  type: z.literal('create-apply-plan'),
+  requestId: requestIdSchema,
+  snapshotId: snapshotIdSchema,
+  sessionRevision: sessionRevisionSchema,
+});
+
+export const workshopTavernPrimarySwitchDraftSchemaV1 = z.strictObject({
+  sourceIndex: z.number().int().nonnegative().safe(),
+  enabled: z.boolean(),
+});
+
+export const workshopTavernReleaseDocumentTransferSchemaV1 = z.strictObject({
+  release: workshopTavernReleaseIdentitySchemaV1,
+  bytes: releaseDocumentBytesSchema,
+});
+
+const releaseDocumentTransfersSchemaV1 = z.unknown().superRefine(
+  (input: unknown, context) => {
+    if (!Array.isArray(input)) return;
+    let bytes = 0;
+    for (const value of input) {
+      if (typeof value !== 'object' || value === null) continue;
+      const candidate = (value as Readonly<Record<string, unknown>>).bytes;
+      if (candidate instanceof Uint8Array) bytes += candidate.byteLength;
+    }
+    if (bytes > REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Tavern apply ReleaseDocuments exceed the client profile',
+      });
+    }
+  },
+).pipe(
+  z.array(workshopTavernReleaseDocumentTransferSchemaV1)
+    .max(REGISTRY_PREVIEW_MAX_RELEASES),
+);
+
+export const workshopTavernApplyPlanDraftSchemaV1 =
+  workshopTavernApplyPlanSchemaV1
+  .omit({ primarySwitches: true })
+  .extend({
+    primarySwitches: z.array(workshopTavernPrimarySwitchDraftSchemaV1)
+      .max(4_096),
+  });
+
+export const workshopTavernApplyPlanWorkerResponseSchemaV1 = z.strictObject({
+  source: z.literal(WORKSHOP_TAVERN_APPLY_WORKER_SOURCE),
+  type: z.literal('apply-plan'),
+  requestId: requestIdSchema,
+  sessionRevision: sessionRevisionSchema,
+  plan: workshopTavernApplyPlanDraftSchemaV1,
+  releaseDocuments: releaseDocumentTransfersSchemaV1,
+});
+
+export const workshopTavernApplyWorkerErrorResponseSchemaV1 = z.strictObject({
+  source: z.literal(WORKSHOP_TAVERN_APPLY_WORKER_SOURCE),
+  type: z.literal('error'),
+  requestId: requestIdSchema,
+  sessionRevision: sessionRevisionSchema,
+  code: z.enum([
+    'not-ready',
+    'not-valid',
+    'snapshot-invalid',
+    'plan-invalid',
+  ]),
+});
+
+export const workshopTavernApplyWorkerResponseDataSchemaV1 =
+  z.discriminatedUnion('type', [
+    workshopTavernApplyPlanWorkerResponseSchemaV1,
+    workshopTavernApplyWorkerErrorResponseSchemaV1,
+  ]);
+
+const requestEnvelopeSchemaV1 = createEnvelopeSchema(
+  WorkshopTavernApplyWorkerSchemaVersion,
+  workshopTavernApplyWorkerRequestDataSchemaV1,
+);
+const responseEnvelopeSchemaV1 = createEnvelopeSchema(
+  WorkshopTavernApplyWorkerSchemaVersion,
+  workshopTavernApplyWorkerResponseDataSchemaV1,
+);
+
+export const workshopTavernApplyWorkerRequestCodec =
+  createVersionedEnvelopeCodec({
+    schemaVersion: WorkshopTavernApplyWorkerSchemaVersion,
+    dataSchema: workshopTavernApplyWorkerRequestDataSchemaV1,
+    persistedSchema: requestEnvelopeSchemaV1,
+    migrate: (persisted) => persisted.data,
+  });
+
+export const workshopTavernApplyWorkerResponseCodec =
+  createVersionedEnvelopeCodec({
+    schemaVersion: WorkshopTavernApplyWorkerSchemaVersion,
+    dataSchema: workshopTavernApplyWorkerResponseDataSchemaV1,
+    persistedSchema: responseEnvelopeSchemaV1,
+    migrate: (persisted) => persisted.data,
+  });
+
+export type WorkshopTavernApplyWorkerRequestV1 = z.infer<
+  typeof workshopTavernApplyWorkerRequestDataSchemaV1
+>;
+export type WorkshopTavernApplyWorkerResponseV1 = z.infer<
+  typeof workshopTavernApplyWorkerResponseDataSchemaV1
+>;
+export type WorkshopTavernApplyPlanDraftV1 = z.infer<
+  typeof workshopTavernApplyPlanDraftSchemaV1
+>;
+export type WorkshopTavernApplyPlanWorkerResponseV1 = Extract<
+  WorkshopTavernApplyWorkerResponseV1,
+  { type: 'apply-plan' }
+>;

@@ -26,6 +26,7 @@ type ActiveSession = {
   port: MessagePort;
   controller: WorkshopTavernController;
   iframe: HTMLIFrameElement;
+  stopCharacterChange: () => void;
 };
 
 type ModalElements = Readonly<{
@@ -39,6 +40,7 @@ type ModalElements = Readonly<{
 
 type HostState = {
   registration: WorkshopTavernRuntimeRegistration;
+  publicKeyRegistry: unknown;
   generation: number;
   active: ActiveSession | null;
   modal: ModalElements | null;
@@ -46,6 +48,21 @@ type HostState = {
   dismissible: boolean;
   bridge: unknown;
 };
+
+type WorkshopTavernLifecycleBridge = Readonly<{
+  onChatChanged(listener: () => void): Readonly<{ stop(): void }>;
+}>;
+
+function lifecycleBridge(value: unknown): WorkshopTavernLifecycleBridge {
+  if (
+    typeof value !== 'object'
+    || value === null
+    || typeof (value as { onChatChanged?: unknown }).onChatChanged !== 'function'
+  ) {
+    throw new TypeError('Workshop Tavern lifecycle bridge is incompatible');
+  }
+  return value as WorkshopTavernLifecycleBridge;
+}
 
 function randomToken(prefix: string): string {
   const bytes = new Uint8Array(18);
@@ -260,6 +277,7 @@ function ensureButton(document: Document, state: HostState): HTMLButtonElement {
 function terminateSession(state: HostState, reason: 'closed' | 'reloaded'): void {
   const session = state.active;
   if (!session) return;
+  session.stopCharacterChange();
   session.controller.invalidate();
   session.port.close();
   session.iframe.remove();
@@ -307,6 +325,16 @@ function updateApplyState(
       : message.partial
         ? '操作失败，本地状态可能已部分改变'
         : '操作未完成';
+  } else if (message.type === 'session-invalidated') {
+    state.dismissible = true;
+    modal.closeButton.disabled = false;
+    modal.status.textContent = message.reason === 'character-changed'
+      ? '当前角色已切换，请显式加载当前角色'
+      : '当前本地会话已失效';
+    modal.reloadButton.textContent = message.reason === 'character-changed'
+      ? '加载当前角色'
+      : '重新加载会话';
+    modal.reloadButton.hidden = false;
   }
 }
 
@@ -315,6 +343,7 @@ function startSession(state: HostState): void {
   if (!modal || modal.root.hidden) return;
   terminateSession(state, 'closed');
   modal.reloadButton.hidden = true;
+  modal.reloadButton.textContent = '重新加载';
   modal.status.textContent = '正在连接本地控制器';
   state.dismissible = true;
   modal.closeButton.disabled = false;
@@ -323,7 +352,7 @@ function startSession(state: HostState): void {
   iframe.className = 'daoyuan-workshop-host-frame';
   iframe.title = 'DaoYuan Workshop';
   iframe.referrerPolicy = 'no-referrer';
-  iframe.allow = 'clipboard-write';
+  iframe.allow = 'clipboard-write; storage-access';
   iframe.src = `${state.registration.workshopOrigin}`
     + '/workshop/configurations?tavernSurface=1';
   modal.frameSlot.replaceChildren(iframe);
@@ -333,12 +362,20 @@ function startSession(state: HostState): void {
   const portChannel = new MessageChannel();
   const controller = new WorkshopTavernController({
     adapter: createSillyTavernWorkshopAdapter(state.bridge),
-    artifactVerifier: createWorkshopTransportArtifactVerifier(),
+    artifactVerifier: createWorkshopTransportArtifactVerifier(
+      state.publicKeyRegistry,
+    ),
     channelId,
     sessionNonce,
     releaseId: state.registration.releaseId,
     generation: state.generation,
   });
+  const postControllerMessage = (message: WorkshopTavernHostMessageV1): void => {
+    if (state.active !== session) return;
+    updateApplyState(state, message);
+    session.port.postMessage(workshopTavernHostMessageCodec.encode(message));
+  };
+  let stopCharacterChange = (): void => {};
   const session: ActiveSession = {
     generation: state.generation,
     channelId,
@@ -346,18 +383,21 @@ function startSession(state: HostState): void {
     port: portChannel.port1,
     controller,
     iframe,
+    stopCharacterChange: () => stopCharacterChange(),
   };
   state.active = session;
+  const subscription = lifecycleBridge(state.bridge).onChatChanged(() => {
+    if (state.active !== session || session.generation !== state.generation) return;
+    void controller.handleCharacterChange(postControllerMessage);
+  });
+  stopCharacterChange = () => subscription.stop();
+  void controller.pinCurrentCharacter(postControllerMessage);
 
   portChannel.port1.addEventListener('message', (event: MessageEvent<unknown>) => {
     if (state.active !== session || session.generation !== state.generation) return;
     const decoded = workshopTavernFrameMessageCodec.safeDecode(event.data);
     if (!decoded.success) return;
-    void controller.handle(decoded.data.data, (message) => {
-      if (state.active !== session) return;
-      updateApplyState(state, message);
-      session.port.postMessage(workshopTavernHostMessageCodec.encode(message));
-    });
+    void controller.handle(decoded.data.data, postControllerMessage);
   });
   portChannel.port1.start();
 
@@ -387,9 +427,13 @@ function startSession(state: HostState): void {
   }, { once: true });
 }
 
-function createApi(initial: WorkshopTavernRuntimeRegistration): WorkshopTavernHostApi {
+function createApi(
+  initial: WorkshopTavernRuntimeRegistration,
+  publicKeyRegistry: unknown,
+): WorkshopTavernHostApi {
   const state: HostState = {
     registration: normalizeRegistration(initial),
+    publicKeyRegistry,
     generation: 0,
     active: null,
     modal: null,
@@ -406,7 +450,15 @@ function createApi(initial: WorkshopTavernRuntimeRegistration): WorkshopTavernHo
         WORKSHOP_TAVERN_BRIDGE_KEY
       ];
       if (bridge === undefined) throw new TypeError('Workshop Tavern bridge is absent');
-      state.registration = normalizeRegistration(registration);
+      const normalized = normalizeRegistration(registration);
+      if (
+        normalized.channel !== state.registration.channel
+        || normalized.workshopOrigin !== state.registration.workshopOrigin
+      ) {
+        throw new TypeError(
+          'Workshop bootstrap does not match the loaded controller',
+        );
+      }
       state.bridge = bridge;
       state.generation += 1;
       ensureStyles(document);
@@ -436,6 +488,7 @@ function createApi(initial: WorkshopTavernRuntimeRegistration): WorkshopTavernHo
 export function installWorkshopTavernHost(
   registration: WorkshopTavernRuntimeRegistration,
   targetWindow: Window = window,
+  publicKeyRegistry: unknown = null,
 ): WorkshopTavernHostApi {
   const target = targetWindow as Window & {
     [WORKSHOP_TAVERN_HOST_API_KEY]?: WorkshopTavernHostApi;
@@ -448,7 +501,7 @@ export function installWorkshopTavernHost(
   if (targetWindow !== window) {
     throw new TypeError('Workshop controller must execute in the target window');
   }
-  const api = createApi(registration);
+  const api = createApi(registration, publicKeyRegistry);
   target[WORKSHOP_TAVERN_HOST_API_KEY] = api;
   api.registerBridge(registration);
   return api;

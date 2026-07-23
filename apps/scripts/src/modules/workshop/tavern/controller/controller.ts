@@ -565,9 +565,14 @@ function assertPlanClosure(
 
 function sameRelease(
   left: WorkshopTavernArtifactTransferV1['release'],
-  right: WorkshopTavernArtifactTransferV1['release'],
+  right: WorkshopTavernApplyPlanV1['packages'][number]['release'],
 ): boolean {
-  return sameJson(left, right);
+  return sameJson({
+    packageId: left.packageId,
+    version: left.version,
+    artifact: left.artifact,
+    releaseDocumentSha256: left.releaseDocumentSha256,
+  }, right);
 }
 
 function assertArtifactSet(
@@ -758,6 +763,7 @@ export class WorkshopTavernController {
   #capture: CaptureRecord | null = null;
   #prepared: PreparedRecord | null = null;
   #applyingInstallationId: string | null = null;
+  #sessionCharacterId: string | null = null;
   #closed = false;
   readonly #outcomes = new Map<string, ApplyOutcome>();
 
@@ -776,6 +782,33 @@ export class WorkshopTavernController {
     this.#closed = true;
     this.#capture = null;
     this.#prepared = null;
+  }
+
+  async pinCurrentCharacter(emit: Emit): Promise<void> {
+    if (this.#closed || this.#sessionCharacterId !== null) return;
+    try {
+      const characterId = await this.#adapter.getCurrentCharacterId();
+      if (this.#closed) return;
+      this.#sessionCharacterId = characterId;
+    } catch {
+      this.#invalidateForCharacterChange(emit);
+    }
+  }
+
+  async handleCharacterChange(emit: Emit): Promise<void> {
+    if (this.#closed) return;
+    const pinned = this.#sessionCharacterId;
+    if (pinned === null) {
+      await this.pinCurrentCharacter(emit);
+      return;
+    }
+    try {
+      const characterId = await this.#adapter.getCurrentCharacterId();
+      if (this.#closed || this.#sessionCharacterId !== pinned) return;
+      if (characterId !== pinned) this.#invalidateForCharacterChange(emit);
+    } catch {
+      this.#invalidateForCharacterChange(emit);
+    }
   }
 
   async handle(input: unknown, emit: Emit): Promise<void> {
@@ -827,6 +860,12 @@ export class WorkshopTavernController {
     installationHint?: string,
   ): Promise<CaptureRecord> {
     const state = await this.#adapter.capture();
+    if (
+      this.#sessionCharacterId === null
+      || state.characterId !== this.#sessionCharacterId
+    ) {
+      throw new TypeError('Workshop Tavern session character changed');
+    }
     const ownership = inspectManagedWorldbook(state);
     const diagnostics = [...ownership.diagnostics];
     let blocked = ownership.blocked;
@@ -884,6 +923,8 @@ export class WorkshopTavernController {
     emit: Emit,
   ): Promise<void> {
     try {
+      await this.pinCurrentCharacter(emit);
+      if (this.#closed) return;
       const capture = await this.#captureCurrent();
       this.#capture = capture;
       this.#prepared = null;
@@ -1126,6 +1167,16 @@ export class WorkshopTavernController {
       actionId,
       code,
       partial,
+    });
+  }
+
+  #invalidateForCharacterChange(emit: Emit): void {
+    if (this.#closed) return;
+    this.invalidate();
+    this.#emit(emit, {
+      type: 'session-invalidated',
+      actionId: this.#createOpaqueId(),
+      reason: 'character-changed',
     });
   }
 }

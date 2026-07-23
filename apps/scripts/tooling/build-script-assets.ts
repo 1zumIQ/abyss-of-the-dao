@@ -6,6 +6,7 @@ import {
   TERM_INDEX_LATEST_VERSION_KEY,
   type VersionKey,
 } from '@daoyuan/catalog/versioning';
+import { workshopDymodPublicKeyRegistryEnvelopeSchemaV1 } from '@daoyuan/catalog/embed/protocol';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
 import type { LoreRecord } from '@daoyuan/catalog/lore/domain';
 import {
@@ -75,6 +76,7 @@ export type BuildScriptAssetsOptions = {
   now?: () => Date;
   bundleWidget?: boolean;
   allowBaselineTermSummaries?: boolean;
+  dymodPublicKeyRegistry?: unknown;
   bundleBuilder?: (options: {
     entryPoints: string[];
     outfile: string;
@@ -143,6 +145,18 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
     )).toISOString();
   const releaseId = options.releaseId ?? 'local';
   const gitSha = options.gitSha ?? 'local';
+  const workshopDefinitions = options.bundleWidget === false
+    ? undefined
+    : workshopBuildDefinitions(
+        channel,
+        releaseId,
+        appOrigin,
+        readWorkshopDymodPublicKeyRegistry(
+          channel,
+          releaseId,
+          options.dymodPublicKeyRegistry,
+        ),
+      );
   const paths = getScriptOutputPaths(outputRoot, channel);
   const termIndexes: Array<{ version: VersionKey; serializedIndex: string }> = [];
 
@@ -203,25 +217,25 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
         'src/entrypoints/workshop-bootstrap.ts',
         paths.workshopBundle,
         false,
-        workshopBuildDefinitions(channel, releaseId, appOrigin),
+        workshopDefinitions,
       ],
       [
         'src/entrypoints/workshop-bootstrap.ts',
         paths.workshopMinBundle,
         true,
-        workshopBuildDefinitions(channel, releaseId, appOrigin),
+        workshopDefinitions,
       ],
       [
         'src/entrypoints/workshop-controller.ts',
         paths.workshopControllerBundle,
         false,
-        workshopBuildDefinitions(channel, releaseId, appOrigin),
+        workshopDefinitions,
       ],
       [
         'src/entrypoints/workshop-controller.ts',
         paths.workshopControllerMinBundle,
         true,
-        workshopBuildDefinitions(channel, releaseId, appOrigin),
+        workshopDefinitions,
       ],
     ] as const;
     for (const [entryPoint, outfile, minify, define] of bundles) {
@@ -275,12 +289,57 @@ function workshopBuildDefinitions(
   channel: ScriptChannel,
   releaseId: string,
   workshopOrigin: string,
+  publicKeyRegistry: unknown,
 ): Record<string, string> {
   return {
     __DAOYUAN_WORKSHOP_APP_ORIGIN__: JSON.stringify(workshopOrigin),
     __DAOYUAN_WORKSHOP_CHANNEL__: JSON.stringify(channel),
+    __DAOYUAN_WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY__:
+      JSON.stringify(publicKeyRegistry),
     __DAOYUAN_WORKSHOP_RELEASE_ID__: JSON.stringify(releaseId),
   };
+}
+
+function readWorkshopDymodPublicKeyRegistry(
+  channel: ScriptChannel,
+  releaseId: string,
+  configured: unknown,
+): unknown {
+  let input = configured;
+  if (input === undefined) {
+    const raw =
+      process.env.DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY;
+    if (raw !== undefined && raw !== '') {
+      try {
+        input = JSON.parse(raw) as unknown;
+      } catch {
+        throw new Error(
+          'Workshop controller public key registry is invalid',
+        );
+      }
+    }
+  }
+  if (input === undefined) {
+    if (releaseId === 'local') return null;
+    throw new Error(
+      'Workshop controller public key registry is required for release builds',
+    );
+  }
+  const parsed = workshopDymodPublicKeyRegistryEnvelopeSchemaV1.safeParse(
+    input,
+  );
+  const expectedTrustDomain = channel === 'prod'
+    ? 'production'
+    : 'preview';
+  if (
+    !parsed.success
+    || parsed.data.data.trustDomain !== expectedTrustDomain
+  ) {
+    throw new Error(
+      'Workshop controller public key registry does not match its channel',
+    );
+  }
+  return parsed.data;
 }
 
 function readGeneratedAt(version: VersionKey, datasetRoot: string): string {

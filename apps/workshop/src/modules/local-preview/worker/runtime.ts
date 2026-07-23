@@ -108,6 +108,13 @@ import {
   type WorkshopPreviewWorkerResponseV4,
   type WorkshopPreviewWorkerViewStateV4,
 } from './protocol';
+import { createWorkshopTavernApplyPlanDraft } from './tavern-apply-plan';
+import {
+  workshopTavernApplyWorkerRequestCodec,
+  workshopTavernApplyWorkerResponseCodec,
+  type WorkshopTavernApplyWorkerRequestV1,
+  type WorkshopTavernApplyWorkerResponseV1,
+} from './tavern-apply-protocol';
 
 type PackageIntent = Readonly<{
   operation: 'add-unlocked' | 'pin' | 'remove';
@@ -250,7 +257,7 @@ export type WorkshopPreviewWorkerAnalysisHooksV1 = Readonly<{
 }>;
 
 export type WorkshopPreviewWorkerRuntimeOptions = Readonly<{
-  postMessage(message: unknown): void;
+  postMessage(message: unknown, transfer?: readonly Transferable[]): void;
   acceptRegistrySnapshotBytes: WorkshopPreviewWorkerRegistryAcceptancePort;
   resolverKernel: LocalPreviewSolverKernelV1;
   now?: () => number;
@@ -401,6 +408,17 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   async handleMessage(input: unknown): Promise<boolean> {
+    let tavernApplyRequest: WorkshopTavernApplyWorkerRequestV1 | null = null;
+    try {
+      tavernApplyRequest =
+        workshopTavernApplyWorkerRequestCodec.decode(input).data;
+    } catch {
+      // Tavern application planning has an independent protocol lineage.
+    }
+    if (tavernApplyRequest !== null) {
+      return this.#handleTavernApplyRequest(tavernApplyRequest);
+    }
+
     let contentRequest: WorkshopConsumerReleaseContentRequestV1 | null = null;
     try {
       contentRequest = decodeWorkshopConsumerReleaseContentRequest(input);
@@ -499,6 +517,82 @@ export class WorkshopPreviewWorkerRuntime {
         sessionRevision: request.sessionRevision,
         actionId: request.actionId,
         code: this.#classifyError(error),
+      });
+    }
+    return true;
+  }
+
+  #handleTavernApplyRequest(
+    request: WorkshopTavernApplyWorkerRequestV1,
+  ): boolean {
+    if (this.#disposed) return false;
+    this.#expireIfNecessary(true);
+    const registry = this.#registry;
+    const snapshot = this.#snapshot;
+    const binding = this.#binding;
+    const recognition = this.#recognition;
+    const proposal = this.#proposalState;
+    const closure = this.#closure;
+    if (
+      this.#readOnly
+      || request.sessionRevision !== this.#latestRevision
+      || registry === null
+      || snapshot === null
+      || binding === null
+      || recognition === null
+      || proposal === null
+      || closure === null
+    ) {
+      this.#emitTavernApply({
+        source: request.source,
+        type: 'error',
+        requestId: request.requestId,
+        sessionRevision: request.sessionRevision,
+        code: request.sessionRevision === this.#latestRevision
+          ? 'not-ready'
+          : 'snapshot-invalid',
+      });
+      return true;
+    }
+
+    try {
+      const verdict = this.#createProjection().graph.verdict;
+      if (verdict.status !== 'verdict' || verdict.verdict !== 'valid') {
+        this.#emitTavernApply({
+          source: request.source,
+          type: 'error',
+          requestId: request.requestId,
+          sessionRevision: request.sessionRevision,
+          code: 'not-valid',
+        });
+        return true;
+      }
+      const response = createWorkshopTavernApplyPlanDraft({
+        requestId: request.requestId,
+        snapshotId: request.snapshotId,
+        sessionRevision: request.sessionRevision,
+        descriptor: registry.descriptor,
+        index: registry.index.wire,
+        snapshot,
+        binding,
+        recognition,
+        proposal,
+        closure,
+      });
+      this.#emitTavernApply(
+        response,
+        response.releaseDocuments.map(({ bytes }) => bytes.buffer)
+          .filter((buffer): buffer is ArrayBuffer => (
+            buffer instanceof ArrayBuffer
+          )),
+      );
+    } catch {
+      this.#emitTavernApply({
+        source: request.source,
+        type: 'error',
+        requestId: request.requestId,
+        sessionRevision: request.sessionRevision,
+        code: 'plan-invalid',
       });
     }
     return true;
@@ -2256,6 +2350,17 @@ export class WorkshopPreviewWorkerRuntime {
     this.#postMessage(encodeWorkshopLocalPreviewDetailResponse(response));
   }
 
+  #emitTavernApply(
+    response: WorkshopTavernApplyWorkerResponseV1,
+    transfer: readonly Transferable[] = [],
+  ): void {
+    if (this.#disposed) return;
+    this.#postMessage(
+      workshopTavernApplyWorkerResponseCodec.encode(response),
+      transfer,
+    );
+  }
+
   #emitLocalPreviewDetailError(
     request: WorkshopLocalPreviewDetailRequestV1,
     code: WorkshopLocalPreviewDetailErrorCodeV1,
@@ -2287,7 +2392,7 @@ export type WorkshopPreviewWorkerHost = Readonly<{
     type: 'message',
     listener: (event: MessageEvent<unknown>) => void,
   ): void;
-  postMessage(message: unknown): void;
+  postMessage(message: unknown, transfer?: readonly Transferable[]): void;
 }>;
 
 export function attachWorkshopPreviewWorker(
@@ -2296,7 +2401,7 @@ export function attachWorkshopPreviewWorker(
 ): () => void {
   const runtime = new WorkshopPreviewWorkerRuntime({
     ...options,
-    postMessage: (message) => host.postMessage(message),
+    postMessage: (message, transfer) => host.postMessage(message, transfer),
   });
   const onMessage = (event: MessageEvent<unknown>): void => {
     void runtime.handleMessage(event.data);

@@ -6,6 +6,7 @@ import {
   WorkshopPreviewFilePicker,
   WorkshopPreviewGraphExplorer,
   WorkshopPreviewNotice,
+  WorkshopTavernSnapshotPicker,
 } from '@/modules/local-preview/ui/panel';
 import {
   useWorkshopPreview,
@@ -29,6 +30,7 @@ export function LocalPreviewWorkspaceView({
         </WorkshopPreviewNotice>
       ) : null}
       <div className={styles.setupBar}>
+        <WorkshopTavernSnapshotPicker preview={preview} />
         <WorkshopPreviewFilePicker
           compact
           preview={preview}

@@ -44,6 +44,7 @@ export type WorkshopTavernCharacterBindings = z.infer<
 export type CapturedWorkshopTavernState = z.infer<typeof captureSchema>;
 
 export type WorkshopTavernAdapter = Readonly<{
+  getCurrentCharacterId(): Promise<string>;
   capture(): Promise<CapturedWorkshopTavernState>;
   replaceCharacterRegexes(regexes: readonly WorkshopTavernRegexV1[]): Promise<void>;
   replaceWorldbook(
@@ -274,10 +275,14 @@ export function createSillyTavernWorkshopAdapter(
   const host = requireHost(source);
 
   return Object.freeze({
-    async capture(): Promise<CapturedWorkshopTavernState> {
-      const characterId = characterIdSchema.parse(
+    async getCurrentCharacterId(): Promise<string> {
+      return characterIdSchema.parse(
         await withDeadline(host.getCurrentCharacterId()),
       );
+    },
+
+    async capture(): Promise<CapturedWorkshopTavernState> {
+      const characterId = await this.getCurrentCharacterId();
       const cardName = z.string().max(1_024).parse(
         await withDeadline(host.getCurrentCharacterName()),
       );
