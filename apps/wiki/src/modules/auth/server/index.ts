@@ -31,11 +31,14 @@ export {
   AUTH_SESSION_TTL_SECONDS,
   createDiscordSessionToken,
   decryptDiscordSessionToken,
+  inspectRequestSession,
   readPrimaryRequestSession,
   readRequestSession,
   toAuthSessionResponse,
   type DiscordSession,
   type RequestSession,
+  type RequestSessionInspection,
+  type RequestSessionUnauthenticatedReason,
 } from '@/modules/auth/session/server';
 export {
   createDiscordAuthorizeUrl,

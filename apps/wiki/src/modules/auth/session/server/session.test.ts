@@ -7,6 +7,7 @@ import {
   LEGACY_AUTH_SESSION_AUDIENCE,
   createDiscordSessionToken,
   decryptDiscordSessionToken,
+  inspectRequestSession,
   readPrimaryRequestSession,
   readRequestSession,
   toAuthSessionResponse,
@@ -148,5 +149,26 @@ describe('encrypted Discord session', () => {
       session: { id: '987654321098765432' },
     });
     await expect(readPrimaryRequestSession(fallbackRequest, config(), NOW)).resolves.toBeNull();
+  });
+
+  it('exposes the unauthenticated reason through the Wiki session inspector', async () => {
+    await expect(inspectRequestSession(
+      new Request('http://127.0.0.1:3000/api/auth/session'),
+      config(),
+      NOW,
+    )).resolves.toEqual({
+      authenticated: false,
+      reason: 'cookie-missing',
+    });
+    await expect(inspectRequestSession(
+      new Request('http://127.0.0.1:3000/api/auth/session', {
+        headers: { Cookie: 'daoyuan-session-development=corrupt' },
+      }),
+      config(),
+      NOW,
+    )).resolves.toEqual({
+      authenticated: false,
+      reason: 'session-invalid',
+    });
   });
 });

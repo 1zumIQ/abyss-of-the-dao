@@ -17,6 +17,7 @@ import {
   LEGACY_AUTH_POPUP_MESSAGE_TYPE,
   LEGACY_AUTH_SESSION_STORAGE_RESULT_KEY,
   encodeAuthResultChannelMessage,
+  encodeAuthSessionResponse,
   encodeEmbedBootstrapRequest,
 } from '@/modules/auth/contracts';
 import {
@@ -448,7 +449,7 @@ describe('AuthProvider', () => {
     await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
 
     expect(await screen.findByText(
-      '已在系统浏览器打开 Discord。完成后返回 TauriTavern，本页面会自动继续。',
+      '已请求系统浏览器打开 Discord。完成授权后返回 TauriTavern，本页面会自动继续。',
     )).toBeInTheDocument();
     expect(requestStorageAccess).not.toHaveBeenCalled();
     expect(open).not.toHaveBeenCalled();
@@ -484,6 +485,257 @@ describe('AuthProvider', () => {
     );
   });
 
+  it('confirms the external result with a fresh session read after a cross-tab refresh', async () => {
+    pathname = '/embed/applause';
+    window.history.replaceState(null, '', pathname);
+    const channel = mockAuthSessionChannel();
+    const parent = { postMessage: vi.fn() } as unknown as Window;
+    Object.defineProperty(window, 'parent', { configurable: true, value: parent });
+    const attemptId = 'a'.repeat(32);
+    let resolveResult: ((response: Response) => void) | undefined;
+    let sessionRequestCount = 0;
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/auth/session') {
+        sessionRequestCount += 1;
+        if (sessionRequestCount === 1) return Response.json({ authenticated: false });
+        if (sessionRequestCount === 2) return Response.json(AUTHENTICATED_SESSION);
+        return Response.json(encodeAuthSessionResponse({
+          authenticated: false,
+          reason: 'cookie-missing',
+        }));
+      }
+      if (url === '/api/auth/embed/external/attempt') {
+        return Response.json(encodeExternalAuthAttemptCreateResponse({
+          attemptId,
+          pollSecret: 's'.repeat(43),
+          expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
+          startUrl: `http://localhost:3000/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fembed%2Fapplause&attemptId=${attemptId}`,
+        }), { status: 201 });
+      }
+      if (url === '/api/auth/embed/external/attempt/result') {
+        return new Promise<Response>((resolve) => {
+          resolveResult = resolve;
+        });
+      }
+      throw new Error(`Unexpected request ${url}`);
+    });
+
+    try {
+      renderProvider();
+      advertiseExternalAuthCapability(parent, 'b'.repeat(32));
+
+      await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
+      await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+      await waitFor(() => expect(resolveResult).toBeDefined());
+
+      await act(async () => {
+        channel.emit({ schemaVersion: 1, type: 'session-changed' });
+        await Promise.resolve();
+      });
+      await waitFor(() => {
+        expect(screen.getByTestId('auth-session-key'))
+          .toHaveTextContent(AUTHENTICATED_SESSION.sessionKey);
+      });
+
+      await act(async () => {
+        resolveResult?.(Response.json(encodeExternalAuthAttemptResultResponse({
+          status: 'succeeded',
+        })));
+        await Promise.resolve();
+      });
+
+      expect(await screen.findByText(
+        'Discord 授权已完成，但 TauriTavern 没能保存登录状态。请更新 TauriTavern 或系统 WebView 后再试。',
+      )).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: '登录后点赞' })).toBeInTheDocument();
+      expect(screen.getByTestId('auth-status')).toHaveTextContent('unauthenticated');
+      expect(screen.queryByText('Discord 已连接')).not.toBeInTheDocument();
+      expect(sessionRequestCount).toBe(3);
+      expect(fetchMock.mock.calls.filter(([input]) => (
+        String(input) === '/api/auth/session'
+      ))).toHaveLength(3);
+    } finally {
+      channel.restore();
+    }
+  });
+
+  it('aborts external final session confirmation when the prompt is dismissed', async () => {
+    pathname = '/embed/applause';
+    window.history.replaceState(null, '', pathname);
+    const parent = { postMessage: vi.fn() } as unknown as Window;
+    Object.defineProperty(window, 'parent', { configurable: true, value: parent });
+    const attemptId = 'a'.repeat(32);
+    let sessionRequestCount = 0;
+    let finalSessionSignal: AbortSignal | undefined;
+    let markFinalSessionStarted: (() => void) | undefined;
+    const finalSessionStarted = new Promise<void>((resolve) => {
+      markFinalSessionStarted = resolve;
+    });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === '/api/auth/session') {
+        sessionRequestCount += 1;
+        if (sessionRequestCount === 1) return Response.json({ authenticated: false });
+        finalSessionSignal = init?.signal ?? undefined;
+        markFinalSessionStarted?.();
+        return new Promise<Response>((_resolve, reject) => {
+          finalSessionSignal?.addEventListener('abort', () => {
+            reject(finalSessionSignal?.reason instanceof Error
+              ? finalSessionSignal.reason
+              : new DOMException('Auth attempt cancelled', 'AbortError'));
+          }, { once: true });
+        });
+      }
+      if (url === '/api/auth/embed/external/attempt') {
+        return Response.json(encodeExternalAuthAttemptCreateResponse({
+          attemptId,
+          pollSecret: 's'.repeat(43),
+          expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
+          startUrl: `http://localhost:3000/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fembed%2Fapplause&attemptId=${attemptId}`,
+        }), { status: 201 });
+      }
+      if (url === '/api/auth/embed/external/attempt/result') {
+        return Response.json(encodeExternalAuthAttemptResultResponse({ status: 'succeeded' }));
+      }
+      throw new Error(`Unexpected request ${url}`);
+    });
+
+    renderProvider();
+    advertiseExternalAuthCapability(parent, 'b'.repeat(32));
+
+    await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
+    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+    await act(async () => {
+      await finalSessionStarted;
+    });
+
+    expect(finalSessionSignal?.aborted).toBe(false);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: '关闭' }));
+      await Promise.resolve();
+    });
+
+    expect(finalSessionSignal?.aborted).toBe(true);
+    expect(screen.queryByRole('heading', { name: '登录后点赞' })).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId('auth-status')).toHaveTextContent('unauthenticated');
+    });
+  });
+
+  it.each([
+    {
+      name: '网络中断',
+      finalSession: () => Promise.reject(new TypeError('offline')),
+      expectedMessage: '暂时无法连接登录服务。请检查网络后再试。',
+      expectedStatus: 'error',
+    },
+    {
+      name: '登录请求已失效',
+      finalSession: () => Promise.resolve(new Response(null, { status: 400 })),
+      expectedMessage: '这次登录请求已经失效，请重新登录。',
+      expectedStatus: 'error',
+    },
+    {
+      name: '登录已失效',
+      finalSession: () => Promise.resolve(new Response(null, { status: 401 })),
+      expectedMessage: '这次登录已经失效，请重新登录。',
+      expectedStatus: 'error',
+    },
+    {
+      name: '当前页面无权继续',
+      finalSession: () => Promise.resolve(new Response(null, { status: 403 })),
+      expectedMessage: '当前页面无法继续登录。请刷新页面后再试。',
+      expectedStatus: 'error',
+    },
+    {
+      name: '服务端暂时不可用',
+      finalSession: () => Promise.resolve(new Response('<html>unavailable</html>', { status: 503 })),
+      expectedMessage: '登录服务暂时不可用，请稍后再试。',
+      expectedStatus: 'error',
+    },
+    {
+      name: '其它非成功响应',
+      finalSession: () => Promise.resolve(new Response(null, { status: 409 })),
+      expectedMessage: '登录请求没有成功。请刷新页面后再试。',
+      expectedStatus: 'error',
+    },
+    {
+      name: 'JSON 无法解析',
+      finalSession: () => Promise.resolve(new Response('{', {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })),
+      expectedMessage: '登录结果没有正确传回来。请刷新页面后再试。',
+      expectedStatus: 'error',
+    },
+    {
+      name: '响应不符合会话协议',
+      finalSession: () => Promise.resolve(Response.json({ unexpected: true })),
+      expectedMessage: '登录结果没有正确传回来。请刷新页面后再试。',
+      expectedStatus: 'error',
+    },
+    {
+      name: '当前应用没有收到 Cookie',
+      finalSession: () => Promise.resolve(Response.json(encodeAuthSessionResponse({
+        authenticated: false,
+        reason: 'cookie-missing',
+      }))),
+      expectedMessage: 'Discord 授权已完成，但 TauriTavern 没能保存登录状态。请更新 TauriTavern 或系统 WebView 后再试。',
+      expectedStatus: 'unauthenticated',
+    },
+    {
+      name: 'Cookie 中的会话无效',
+      finalSession: () => Promise.resolve(Response.json(encodeAuthSessionResponse({
+        authenticated: false,
+        reason: 'session-invalid',
+      }))),
+      expectedMessage: 'Discord 授权已完成，但登录状态没有生效。请重新登录。',
+      expectedStatus: 'unauthenticated',
+    },
+  ])('shows a specific user-facing error when final session confirmation hits $name', async ({
+    finalSession,
+    expectedMessage,
+    expectedStatus,
+  }) => {
+    pathname = '/embed/applause';
+    window.history.replaceState(null, '', pathname);
+    const parent = { postMessage: vi.fn() } as unknown as Window;
+    Object.defineProperty(window, 'parent', { configurable: true, value: parent });
+    const attemptId = 'a'.repeat(32);
+    let sessionRequestCount = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/auth/session') {
+        sessionRequestCount += 1;
+        if (sessionRequestCount === 1) return Response.json({ authenticated: false });
+        return await finalSession();
+      }
+      if (url === '/api/auth/embed/external/attempt') {
+        return Response.json(encodeExternalAuthAttemptCreateResponse({
+          attemptId,
+          pollSecret: 's'.repeat(43),
+          expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
+          startUrl: `http://localhost:3000/api/auth/discord/start?surface=embed&mode=external&returnTo=%2Fembed%2Fapplause&attemptId=${attemptId}`,
+        }), { status: 201 });
+      }
+      if (url === '/api/auth/embed/external/attempt/result') {
+        return Response.json(encodeExternalAuthAttemptResultResponse({ status: 'succeeded' }));
+      }
+      throw new Error(`Unexpected request ${url}`);
+    });
+    renderProvider();
+    advertiseExternalAuthCapability(parent, 'b'.repeat(32));
+
+    await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
+    await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
+
+    expect(await screen.findByText(expectedMessage, {}, { timeout: 3_000 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '登录后点赞' })).toBeInTheDocument();
+    expect(screen.getByTestId('auth-status')).toHaveTextContent(expectedStatus);
+    expect(screen.queryByText('Discord 已连接')).not.toBeInTheDocument();
+  });
+
   it('does not fall back to WebView storage access or a popup when the external relay fails', async () => {
     pathname = '/embed/applause';
     window.history.replaceState(null, '', pathname);
@@ -511,7 +763,7 @@ describe('AuthProvider', () => {
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
     await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
 
-    expect(await screen.findByText('登录服务暂时不可用，请稍后重试')).toBeInTheDocument();
+    expect(await screen.findByText('登录服务暂时不可用，请稍后再试。')).toBeInTheDocument();
     expect(requestStorageAccess).not.toHaveBeenCalled();
     expect(open).not.toHaveBeenCalled();
     expect(parent.postMessage).not.toHaveBeenCalled();
@@ -588,7 +840,7 @@ describe('AuthProvider', () => {
     await userEvent.click(screen.getByRole('button', { name: 'require applause' }));
     await userEvent.click(await screen.findByRole('button', { name: /使用 Discord 登录/u }));
     await screen.findByText(
-      '已在系统浏览器打开 Discord。完成后返回 TauriTavern，本页面会自动继续。',
+      '已请求系统浏览器打开 Discord。完成授权后返回 TauriTavern，本页面会自动继续。',
     );
     await userEvent.click(screen.getByRole('button', { name: '关闭' }));
 
@@ -647,7 +899,9 @@ describe('AuthProvider', () => {
 
       expect(resultFetch).toHaveBeenCalledTimes(1);
       expect(pollSignal?.aborted).toBe(true);
-      expect(screen.getByText('登录结果等待超时，请重新点击登录')).toBeInTheDocument();
+      expect(screen.getByText(
+        '等待授权结果超时。请确认已完成 Discord 授权，然后重新登录。',
+      )).toBeInTheDocument();
     } finally {
       vi.useRealTimers();
     }
@@ -721,6 +975,66 @@ describe('AuthProvider', () => {
       expect(screen.queryByText(/正在等待授权结果/u)).not.toBeInTheDocument();
       expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/auth/session').length)
         .toBeGreaterThan(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    {
+      name: '网络中断',
+      sessionProbe: () => Promise.reject(new TypeError('offline')),
+      expectedMessage: '暂时无法连接登录服务。请检查网络后再试。',
+    },
+    {
+      name: '服务暂时不可用',
+      sessionProbe: () => Promise.resolve(new Response(null, { status: 503 })),
+      expectedMessage: '登录服务暂时不可用，请稍后再试。',
+    },
+    {
+      name: '响应无法识别',
+      sessionProbe: () => Promise.resolve(Response.json({ unexpected: true })),
+      expectedMessage: '登录结果没有正确传回来。请刷新页面后再试。',
+    },
+  ])('preserves $name from a closed popup session probe', async ({
+    sessionProbe,
+    expectedMessage,
+  }) => {
+    vi.useFakeTimers();
+    pathname = '/embed/v52/characters/example';
+    let sessionRequestCount = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input) !== '/api/auth/session') {
+        throw new Error(`Unexpected request ${String(input)}`);
+      }
+      sessionRequestCount += 1;
+      if (sessionRequestCount === 1) return Response.json({ authenticated: false });
+      return await sessionProbe();
+    });
+    const popup = {
+      closed: false,
+      close: vi.fn(),
+      focus: vi.fn(),
+    };
+    vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
+
+    try {
+      renderProvider();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'require applause' }));
+        await Promise.resolve();
+      });
+      fireEvent.click(screen.getByRole('button', { name: /使用 Discord 登录/u }));
+      popup.closed = true;
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(600);
+      });
+
+      expect(screen.getByText(expectedMessage)).toBeInTheDocument();
+      expect(screen.queryByText('已取消 Discord 登录')).not.toBeInTheDocument();
+      expect(screen.getByTestId('auth-status')).toHaveTextContent('error');
+      expect(sessionRequestCount).toBe(2);
     } finally {
       vi.useRealTimers();
     }
