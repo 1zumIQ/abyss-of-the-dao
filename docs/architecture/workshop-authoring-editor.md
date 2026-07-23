@@ -4,7 +4,11 @@
 >
 > 日期：2026-07-20
 >
+> 最近更新：2026-07-23
+>
 > 上位架构：[`workshop-content-platform.md`](./workshop-content-platform.md)
+>
+> 认证与嵌入鉴权：[`discord-auth-spec.md`](./discord-auth-spec.md)
 >
 > 发布格式：[`workshop-dymod-format.md`](./workshop-dymod-format.md)
 

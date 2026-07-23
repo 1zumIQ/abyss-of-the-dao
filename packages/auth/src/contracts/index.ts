@@ -8,6 +8,7 @@ export {
   authSessionBroadcastCodec,
   authSessionKeySchema,
   authSessionResponseCodec,
+  authSessionUnauthenticatedReasonSchema,
   decodeAuthSessionBroadcast,
   decodeAuthSessionResponse,
   encodeAuthSessionBroadcast,
@@ -17,6 +18,7 @@ export {
   type AuthProfile,
   type AuthSessionBroadcast,
   type AuthSessionResponse,
+  type AuthSessionUnauthenticatedReason,
 } from './browser-session';
 
 export {

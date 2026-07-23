@@ -23,8 +23,29 @@ const authProfileSchema = z.object({
   avatarUrl: z.literal('/api/auth/discord/avatar').nullable(),
 });
 
+export const authSessionUnauthenticatedReasonSchema = z.enum([
+  'cookie-missing',
+  'session-invalid',
+  'unknown',
+]);
+
 const authSessionResponseDataSchema = z.discriminatedUnion('authenticated', [
-  z.object({ authenticated: z.literal(false) }),
+  z.object({
+    authenticated: z.literal(false),
+    reason: authSessionUnauthenticatedReasonSchema,
+  }),
+  z.object({
+    authenticated: z.literal(true),
+    profile: authProfileSchema,
+    sessionKey: authSessionKeySchema,
+    expiresAt: canonicalIsoTimestampSchema,
+  }),
+]);
+const compatibleAuthSessionResponseDataSchema = z.discriminatedUnion('authenticated', [
+  z.object({
+    authenticated: z.literal(false),
+    reason: authSessionUnauthenticatedReasonSchema.optional(),
+  }),
   z.object({
     authenticated: z.literal(true),
     profile: authProfileSchema,
@@ -34,18 +55,29 @@ const authSessionResponseDataSchema = z.discriminatedUnion('authenticated', [
 ]);
 const authSessionResponseEnvelopeSchema = createEnvelopeSchema(
   AUTH_BROWSER_SCHEMA_VERSION,
-  authSessionResponseDataSchema,
+  compatibleAuthSessionResponseDataSchema,
 );
 const authSessionResponsePersistedSchema = z.union([
   authSessionResponseEnvelopeSchema,
-  createUnversionedLegacySchema(authSessionResponseDataSchema),
+  createUnversionedLegacySchema(compatibleAuthSessionResponseDataSchema),
 ]);
+
+type CompatibleAuthSessionResponse = z.infer<typeof compatibleAuthSessionResponseDataSchema>;
+
+function normalizeAuthSessionResponse(
+  response: CompatibleAuthSessionResponse,
+): AuthSessionResponse {
+  if (response.authenticated) return response;
+  return { authenticated: false, reason: response.reason ?? 'unknown' };
+}
 
 export const authSessionResponseCodec = createVersionedEnvelopeCodec({
   schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
   dataSchema: authSessionResponseDataSchema,
   persistedSchema: authSessionResponsePersistedSchema,
-  migrate: (persisted) => ('schemaVersion' in persisted ? persisted.data : persisted),
+  migrate: (persisted) => normalizeAuthSessionResponse(
+    'schemaVersion' in persisted ? persisted.data : persisted,
+  ),
 });
 
 const authSessionBroadcastDataSchema = z.object({
@@ -72,6 +104,9 @@ export const authSessionBroadcastCodec = createVersionedEnvelopeCodec({
 });
 
 export type AuthProfile = z.infer<typeof authProfileSchema>;
+export type AuthSessionUnauthenticatedReason = z.infer<
+  typeof authSessionUnauthenticatedReasonSchema
+>;
 export type AuthSessionResponse = z.infer<typeof authSessionResponseDataSchema>;
 export type AuthSessionBroadcast = z.infer<typeof authSessionBroadcastDataSchema>;
 

@@ -33,8 +33,26 @@ describe('shared browser session contracts', () => {
     });
     expect(decodeAuthSessionResponse(encoded)).toEqual(authenticated);
     expect(decodeAuthSessionResponse({ authenticated: false, ignored: true }))
-      .toEqual({ authenticated: false });
+      .toEqual({ authenticated: false, reason: 'unknown' });
+    expect(decodeAuthSessionResponse({
+      schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
+      data: { authenticated: false },
+    })).toEqual({ authenticated: false, reason: 'unknown' });
   });
+
+  it.each(['cookie-missing', 'session-invalid', 'unknown'] as const)(
+    'round-trips the unauthenticated reason %s through the codec',
+    (reason) => {
+      const response = { authenticated: false as const, reason };
+      const encoded = encodeAuthSessionResponse(response);
+
+      expect(encoded).toEqual({
+        schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
+        data: response,
+      });
+      expect(decodeAuthSessionResponse(encoded)).toEqual(response);
+    },
+  );
 
   it('fails closed for malformed and unknown-future session responses', () => {
     expect(decodeAuthSessionResponse({ authenticated: true })).toBeNull();
