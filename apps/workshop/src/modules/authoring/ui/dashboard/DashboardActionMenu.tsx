@@ -1,5 +1,6 @@
 'use client';
 
+import { Button } from '@daoyuan/ui/button';
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
 import type { ComponentProps, ReactNode } from 'react';
 
@@ -11,12 +12,20 @@ interface DashboardActionMenuProps {
 export function DashboardActionMenu({ children, label }: DashboardActionMenuProps) {
   return (
     <DropdownMenuPrimitive.Root>
-      <DropdownMenuPrimitive.Trigger className="c-dashboard-menu-trigger" aria-label={label}>
-        <span className="c-dashboard-menu-trigger__dots" aria-hidden="true">
-          <span />
-          <span />
-          <span />
-        </span>
+      <DropdownMenuPrimitive.Trigger asChild>
+        <Button
+          className="c-dashboard-menu-trigger"
+          type="button"
+          size="icon"
+          variant="ghost"
+          aria-label={label}
+        >
+          <span className="c-dashboard-menu-trigger__dots" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+          </span>
+        </Button>
       </DropdownMenuPrimitive.Trigger>
       <DropdownMenuPrimitive.Portal>
         <DropdownMenuPrimitive.Content

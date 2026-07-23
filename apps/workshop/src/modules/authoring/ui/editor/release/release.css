@@ -182,20 +182,52 @@
 }
 
 /* ---- 完整校验 ---- */
-.c-release-validation__heading {
+.c-release-validation__head {
   display: grid;
-  gap: var(--space-1);
+  align-items: center;
+  grid-template-areas:
+    "title status actions"
+    "meta meta meta";
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  column-gap: var(--space-2);
+  row-gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+}
+
+.c-release-validation__heading,
+.c-release-validation__controls {
+  display: contents;
+}
+
+.c-release-validation__heading > .c-panel__title {
+  grid-area: title;
+  min-width: 0;
+}
+
+.c-release-validation__heading > .c-panel__meta {
+  grid-area: meta;
+  min-width: 0;
+  margin: 0;
+}
+
+.c-release-validation__controls > [data-slot="badge"] {
+  grid-area: status;
+  justify-self: end;
 }
 
 .c-release-validation__body {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
 }
 
 .c-release-validation__actions {
+  grid-area: actions;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3);
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
 }
 
 .c-release-validation__poll {
@@ -225,11 +257,20 @@
 .c-release-validation__findings {
   display: grid;
   justify-items: start;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
 .c-release-validation__findings > .c-ed-issues__list {
   width: 100%;
+}
+
+.c-release-validation__findings .c-ed-issues__item {
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+}
+
+.c-release-validation__findings .c-ed-issues__link {
+  min-height: 2rem;
 }
 
 .c-release-validation__empty {
@@ -291,8 +332,21 @@
     min-height: 2.75rem;
   }
 
+  .c-release-validation__head {
+    grid-template-areas:
+      "title status"
+      "meta meta"
+      "actions actions";
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--space-2);
+  }
+
   .c-release-validation__actions [data-slot="button"] {
     flex: 1 1 auto;
+  }
+
+  .c-release-validation__findings .c-ed-issues__link {
+    min-height: 2.75rem;
   }
 }
 
