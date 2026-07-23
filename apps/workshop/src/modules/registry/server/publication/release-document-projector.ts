@@ -4,8 +4,9 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import {
   packageReleaseAuthoringSnapshotDataSchemaV1,
-  publicationObjectLedgerDataSchemaV1,
-  type VerifiedPublicationObjectLedgerDataV1,
+  privateStoreIdentityForEnvironment,
+  publicationObjectLedgerDataSchemaV2,
+  type VerifiedPublicationObjectLedgerDataV2,
 } from '@/modules/publication/domain';
 import {
   decodePersistedPublicationBuild,
@@ -40,10 +41,12 @@ function equalCanonical(left: unknown, right: unknown): boolean {
 function parseVerifiedArtifact(
   input: PublicationFinalizationRead['artifact'],
 ): PublicationFinalizationRead['artifact'] {
-  const ledger = publicationObjectLedgerDataSchemaV1.parse(input);
+  const ledger = publicationObjectLedgerDataSchemaV2.parse(input);
   if (
     ledger.status !== 'verified'
     || ledger.object.kind !== 'artifact'
+    || ledger.store !== 'private'
+    || ledger.destination?.store !== 'private'
     || ledger.object.sha256 === null
     || ledger.object.byteLength === null
   ) {
@@ -55,8 +58,13 @@ function parseVerifiedArtifact(
 function parseVerifiedAsset(
   input: PublicationFinalizationRead['assets'][number],
 ): PublicationFinalizationRead['assets'][number] {
-  const ledger = publicationObjectLedgerDataSchemaV1.parse(input);
-  if (ledger.status !== 'verified' || ledger.object.kind !== 'asset') return fail();
+  const ledger = publicationObjectLedgerDataSchemaV2.parse(input);
+  if (
+    ledger.status !== 'verified'
+    || ledger.object.kind !== 'asset'
+    || ledger.store !== 'public'
+    || ledger.destination?.store !== 'public'
+  ) return fail();
   return ledger as PublicationFinalizationRead['assets'][number];
 }
 
@@ -98,7 +106,7 @@ function requireFrozenPublicationFacts(
 
   const artifact = parseVerifiedArtifact(read.artifact);
   const assets = Object.freeze(read.assets.map(parseVerifiedAsset));
-  const ledgers: readonly VerifiedPublicationObjectLedgerDataV1[] = [
+  const ledgers: readonly VerifiedPublicationObjectLedgerDataV2[] = [
     ...assets,
     artifact,
   ];
@@ -136,7 +144,11 @@ function requireFrozenPublicationFacts(
       || ledger.owner.packageId !== lineage.packageId
       || ledger.owner.version !== lineage.version
       || ledger.environment !== plan.environment
-      || ledger.publicStoreIdentity !== plan.publicStoreIdentity
+      || ledger.storeIdentity !== (
+        ledger.store === 'public'
+          ? plan.publicStoreIdentity
+          : privateStoreIdentityForEnvironment(plan.environment)
+      )
       || ledger.publicOrigin !== plan.publicOrigin
     ) {
       return fail();

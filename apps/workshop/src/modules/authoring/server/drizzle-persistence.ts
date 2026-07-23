@@ -779,12 +779,9 @@ export function createDrizzleAuthoringPersistence(
       if (
         cleanupHandoff
         && registryHandoff.disposition === 'cleanup'
-        && (
-          cleanupHandoff.environment !== registryHandoff.environment
-          || cleanupHandoff.storeIdentity !== registryHandoff.storeIdentity
-        )
+        && cleanupHandoff.environment !== registryHandoff.environment
       ) {
-        throw new Error('Package cleanup handoffs cross an environment Store boundary');
+        throw new Error('Package cleanup handoffs cross an environment boundary');
       }
 
       const packageUsage = await lockWorkshopPackageUsage(

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   identifyReleaseDocument,
   packageListQueryCodec,
-  registryIndexWireSchemaV1,
+  decodeRegistryIndexWire,
   registrySnapshotDescriptorWireSchemaV1,
   releaseDocumentWireSchemaV1,
   type ReleaseDocumentWireV1,
@@ -175,7 +175,7 @@ async function fixture(input: Readonly<{
         },
         releases: [current.projection, stable.projection],
       }];
-  const index = registryIndexWireSchemaV1.parse({
+  const index = decodeRegistryIndexWire({
     schemaVersion: 1,
     cardManifests: [],
     packages,

@@ -1,42 +1,165 @@
 import 'server-only';
 
 import {
-  createMaterializedArtifactRedirectLoader,
+  createArtifactConsumerAuthenticator,
+  createArtifactDownloadService,
+  createMaterializedArtifactAdmissionLoader,
+  createPrivateArtifactSigner,
+  createRedisArtifactDownloadAuthority,
+  createUpstashArtifactRedisBoundary,
   getWorkshopMaterializedRegistryRuntime,
+  readArtifactRedisConfig,
+  readDrizzlePrivateArtifactFact,
+  type ArtifactConsumerAuthenticator,
+  type ArtifactConsumerLimiter,
+  type ArtifactDownloadCountAuthority,
   type MaterializedRegistryReader,
+  type PrivateArtifactFactV1,
+  type PrivateArtifactSigner,
 } from '@/modules/registry/server';
+import {
+  createVercelBlobPlatform,
+  resolveWorkshopRuntimeBlobConfig,
+} from '@/platform/blob/server';
+import {
+  withWorkshopDb,
+} from '@/platform/database/server';
 
 import {
-  createWorkshopRegistryArtifactHttpHandler,
-  type WorkshopRegistryArtifactHandlerDependencies,
-} from './artifact-handler';
+  createWorkshopPrivateArtifactHttpHandlers,
+} from './private-artifact-handler';
+import {
+  workshopRegistryHttpError,
+} from './http';
 
-type MaterializedArtifactRuntimeHandlerDependencies = Readonly<{
-  environment: WorkshopRegistryArtifactHandlerDependencies['environment'];
-  loadSnapshot: MaterializedRegistryReader;
-  now?: () => number;
-}>;
+type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
-/**
- * Composes the compatibility redirect over one verified Registry generation.
- * The injected snapshot reader is the only request-time data dependency.
- */
-export function createWorkshopMaterializedRegistryArtifactHttpHandler(
-  dependencies: MaterializedArtifactRuntimeHandlerDependencies,
+function deploymentEnvironment(
+  environment: WorkshopEnvironment,
+): 'preview' | 'production' {
+  return environment.VERCEL_ENV === 'production' ? 'production' : 'preview';
+}
+
+export function createWorkshopMaterializedRegistryArtifactHttpHandlers(
+  dependencies: Readonly<{
+    environment: WorkshopEnvironment;
+    loadSnapshot: MaterializedRegistryReader;
+    loadPrivateFact: (input: Readonly<{
+      packageId: string;
+      version: string;
+    }>) => Promise<PrivateArtifactFactV1 | null>;
+    authenticate: ArtifactConsumerAuthenticator;
+    limiter: ArtifactConsumerLimiter;
+    counts: ArtifactDownloadCountAuthority;
+    signer: PrivateArtifactSigner;
+    now?: () => number;
+  }>,
 ) {
-  const loadArtifactRedirect = createMaterializedArtifactRedirectLoader({
-    loadSnapshot: dependencies.loadSnapshot,
+  const service = createArtifactDownloadService({
+    loadAdmission: createMaterializedArtifactAdmissionLoader({
+      loadSnapshot: dependencies.loadSnapshot,
+      now: dependencies.now,
+    }),
+    loadPrivateFact: dependencies.loadPrivateFact,
+    signer: dependencies.signer,
+    counts: dependencies.counts,
     now: dependencies.now,
   });
-
-  return createWorkshopRegistryArtifactHttpHandler({
+  return createWorkshopPrivateArtifactHttpHandlers({
     environment: dependencies.environment,
-    getArtifactRedirect: (_request, input) => loadArtifactRedirect(input),
+    authenticate: dependencies.authenticate,
+    limiter: dependencies.limiter,
+    service,
   });
 }
 
-export const workshopMaterializedRegistryArtifactHttpHandler =
-  createWorkshopMaterializedRegistryArtifactHttpHandler({
-    environment: process.env,
-    loadSnapshot: () => getWorkshopMaterializedRegistryRuntime().loadSnapshot(),
+function createRuntimeHandlers(
+  environment: WorkshopEnvironment = process.env,
+) {
+  const target = deploymentEnvironment(environment);
+  const blobConfig = resolveWorkshopRuntimeBlobConfig(environment);
+  if (blobConfig.environment !== target) {
+    throw new TypeError('Workshop artifact Blob environment is inconsistent');
+  }
+  // Constructing the platform validates public/private token isolation. Only
+  // the private token is passed to the signer.
+  createVercelBlobPlatform(blobConfig);
+  const redis = createRedisArtifactDownloadAuthority({
+    environment: target,
+    redis: createUpstashArtifactRedisBoundary(readArtifactRedisConfig(environment)),
   });
+  const now = Date.now;
+  return createWorkshopMaterializedRegistryArtifactHttpHandlers({
+    environment,
+    loadSnapshot: () => getWorkshopMaterializedRegistryRuntime().loadSnapshot(),
+    loadPrivateFact: (input) => withWorkshopDb(
+      (database) => database.transaction(
+        (transaction) => readDrizzlePrivateArtifactFact(transaction, {
+          ...input,
+          environment: target,
+        }),
+      ),
+      environment,
+    ),
+    authenticate: createArtifactConsumerAuthenticator(),
+    limiter: redis.limiter,
+    counts: redis.counts,
+    signer: createPrivateArtifactSigner({
+      token: blobConfig.privateToken,
+      now,
+    }),
+    now,
+  });
+}
+
+let runtimeHandlers: ReturnType<
+  typeof createWorkshopMaterializedRegistryArtifactHttpHandlers
+> | undefined;
+
+function getRuntimeHandlers() {
+  runtimeHandlers ??= createRuntimeHandlers();
+  return runtimeHandlers;
+}
+
+export const workshopMaterializedRegistryArtifactHttpHandlers = Object.freeze({
+  GET(request: Request, params: Promise<Readonly<Record<string, string>>>) {
+    if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+      return Promise.resolve(workshopRegistryHttpError('NOT_FOUND', {
+        'Referrer-Policy': 'no-referrer',
+      }));
+    }
+    try {
+      return getRuntimeHandlers().GET(request, params);
+    } catch {
+      return Promise.resolve(new Response(null, {
+        status: 503,
+        headers: {
+          'Cache-Control': 'private, no-store',
+          'Referrer-Policy': 'no-referrer',
+          'Retry-After': '5',
+          'Vercel-CDN-Cache-Control': 'no-store',
+        },
+      }));
+    }
+  },
+  HEAD(request: Request, params: Promise<Readonly<Record<string, string>>>) {
+    if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+      return Promise.resolve(workshopRegistryHttpError('NOT_FOUND', {
+        'Referrer-Policy': 'no-referrer',
+      }));
+    }
+    try {
+      return getRuntimeHandlers().HEAD(request, params);
+    } catch {
+      return Promise.resolve(new Response(null, {
+        status: 503,
+        headers: {
+          'Cache-Control': 'private, no-store',
+          'Referrer-Policy': 'no-referrer',
+          'Retry-After': '5',
+          'Vercel-CDN-Cache-Control': 'no-store',
+        },
+      }));
+    }
+  },
+});

@@ -19,11 +19,12 @@ import {
   type RegistrySnapshotDescriptorWireV1,
 } from './snapshot-descriptor';
 import {
-  registryAvailablePackageSchemaV1,
-  registryIndexWireSchemaV1,
-  type RegistryAvailablePackageReleaseV1,
-  type RegistryAvailablePackageV1,
-  type RegistryIndexWireV1,
+  decodeRegistryAvailablePackage,
+  decodeRegistryIndexWire,
+  registryIndexWireSchemaV2,
+  type RegistryAvailablePackageReleaseV2,
+  type RegistryAvailablePackageV2,
+  type RegistryIndex,
 } from './snapshot-index';
 import {
   decodeReleaseDocumentWire,
@@ -68,12 +69,13 @@ export async function decodeRegistrySnapshotDescriptorCanonicalBytesV1(
 export async function verifyRegistryIndexBytesAgainstDescriptorV1(
   descriptorInput: unknown,
   bytes: Uint8Array,
-): Promise<VerifiedRegistryCanonicalWireBytes<RegistryIndexWireV1>> {
+): Promise<VerifiedRegistryCanonicalWireBytes<RegistryIndex>> {
   const descriptor = decodeRegistrySnapshotDescriptorWire(descriptorInput);
   return verifyRegistryCanonicalWireBytes({
     lineage: 'registry-index',
     currentSchemaVersion: RegistryIndexSchemaVersion,
-    schema: registryIndexWireSchemaV1,
+    schema: registryIndexWireSchemaV2,
+    decode: decodeRegistryIndexWire,
     bytes,
     maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
     expectedIdentity: {
@@ -92,17 +94,17 @@ function canonicalValuesEqual(left: unknown, right: unknown): boolean {
 }
 
 function findIndexRelease(
-  pkg: RegistryAvailablePackageV1,
+  pkg: RegistryAvailablePackageV2,
   releaseVersion: string,
-): RegistryAvailablePackageReleaseV1 {
+): RegistryAvailablePackageReleaseV2 {
   const release = pkg.releases.find(({ version }) => version === releaseVersion);
   if (!release) fail('package-release-not-found');
   return release;
 }
 
 function expectedPackageIdentity(
-  pkg: RegistryAvailablePackageV1,
-  release: RegistryAvailablePackageReleaseV1,
+  pkg: RegistryAvailablePackageV2,
+  release: RegistryAvailablePackageReleaseV2,
 ) {
   const shared = {
     type: pkg.type,
@@ -142,11 +144,11 @@ export function assertReleaseDocumentMatchesIndexReleaseV1(
   releaseVersion: string,
   documentInput: unknown,
 ): Readonly<{
-  package: RegistryAvailablePackageV1;
-  release: RegistryAvailablePackageReleaseV1;
+  package: RegistryAvailablePackageV2;
+  release: RegistryAvailablePackageReleaseV2;
   document: ReleaseDocumentWireV1;
 }> {
-  const pkg = registryAvailablePackageSchemaV1.parse(packageInput);
+  const pkg = decodeRegistryAvailablePackage(packageInput);
   const release = findIndexRelease(pkg, releaseVersion);
   const document = decodeReleaseDocumentWire(documentInput);
 
@@ -204,7 +206,7 @@ export async function verifyReleaseDocumentBytesAgainstIndexReleaseV1(
   releaseVersion: string,
   bytes: Uint8Array,
 ): Promise<VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV1>> {
-  const pkg = registryAvailablePackageSchemaV1.parse(packageInput);
+  const pkg = decodeRegistryAvailablePackage(packageInput);
   const release = findIndexRelease(pkg, releaseVersion);
   const verified = await verifyRegistryCanonicalWireBytes({
     lineage: 'release-document',

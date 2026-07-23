@@ -3,7 +3,6 @@ import {
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   assertRegistrySnapshotDescriptorFreshAtV1,
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
-  migrateRegistryIndexWireToCurrent,
   migrateRegistrySnapshotDescriptorWireToCurrent,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
@@ -236,7 +235,7 @@ async function verifyCompleteSnapshotBytes(
     verifiedDescriptor.descriptor,
     indexBytes,
   );
-  const index = deepFreeze(migrateRegistryIndexWireToCurrent(verifiedIndex.wire));
+  const index = deepFreeze(verifiedIndex.wire);
   return Object.freeze({
     handle: createSnapshotHandle(
       verifiedDescriptor.descriptor,

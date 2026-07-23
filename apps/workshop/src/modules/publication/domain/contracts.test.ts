@@ -28,9 +28,9 @@ import {
   releaseAssetPathname,
   requireExecutablePublicationBuildPlan,
   type FrozenPublicationPlanV2,
-  type PackageReleaseDataV1,
+  type PackageReleasePrivateDataV2,
   type PublicationAttemptDataV1,
-  type PublicationObjectLedgerDataV1,
+  type PublicationObjectLedgerDataV2,
 } from './index';
 
 const ids = Object.freeze({
@@ -175,7 +175,8 @@ function assetObject(status: 'planned' | 'written' | 'verified' = 'verified') {
     objectInventoryHash: hashes.inventory,
     owner: { packageRecordId: ids.packageRecord, packageId, version },
     environment: 'preview' as const,
-    publicStoreIdentity: 'workshop-preview-blob-public' as const,
+    store: 'public' as const,
+    storeIdentity: 'workshop-preview-blob-public' as const,
     publicOrigin: origin,
     pathname,
     object: {
@@ -199,9 +200,10 @@ function assetObject(status: 'planned' | 'written' | 'verified' = 'verified') {
       destination: null,
       writtenAt: null,
       verifiedAt: null,
-    } satisfies PublicationObjectLedgerDataV1;
+    } satisfies PublicationObjectLedgerDataV2;
   }
   const destination = {
+    store: 'public' as const,
     url,
     downloadUrl: providerDownloadUrl(url),
     etag: 'etag-preview-asset-1',
@@ -214,7 +216,7 @@ function assetObject(status: 'planned' | 'written' | 'verified' = 'verified') {
       destination,
       writtenAt: times.started,
       verifiedAt: null,
-    } satisfies PublicationObjectLedgerDataV1;
+    } satisfies PublicationObjectLedgerDataV2;
   }
   return {
     ...common,
@@ -222,7 +224,7 @@ function assetObject(status: 'planned' | 'written' | 'verified' = 'verified') {
     destination,
     writtenAt: times.started,
     verifiedAt: times.finished,
-  } satisfies PublicationObjectLedgerDataV1;
+  } satisfies PublicationObjectLedgerDataV2;
 }
 
 function worldbook() {
@@ -274,13 +276,12 @@ function worldbook() {
   };
 }
 
-function releaseFixture(): PackageReleaseDataV1 {
+function releaseFixture(): PackageReleasePrivateDataV2 {
   const assetPath = 'assets/snow.webp';
   const archivePath = `worldbooks/${entryId}.json`;
   const assetPathname = releaseAssetPathname(ids.packageRecord, version, assetSha);
   const assetUrl = publicationObjectUrl(origin, assetPathname);
   const artifactPathname = releaseArtifactPathname(ids.packageRecord, version);
-  const artifactUrl = publicationObjectUrl(origin, artifactPathname);
   const packageIdentity = {
     type: 'mod' as const,
     id: packageId,
@@ -420,11 +421,10 @@ function releaseFixture(): PackageReleaseDataV1 {
       byteLength: 512,
     }],
     artifact: {
+      access: 'private',
       objectId: ids.artifactObject,
-      publicStoreIdentity: 'workshop-preview-blob-public',
+      storeIdentity: 'workshop-preview-blob-private',
       pathname: artifactPathname,
-      url: artifactUrl,
-      downloadUrl: providerDownloadUrl(artifactUrl),
       etag: 'etag-preview-artifact-1',
       contentType: PUBLICATION_ARTIFACT_CONTENT_TYPE,
       sha256: hashes.artifact,
@@ -661,11 +661,13 @@ describe('publication object ledger', () => {
     expectOrdinaryEnvelopeCompatibility(publicationObjectLedgerCodec, envelope);
     const artifactPathname = releaseArtifactPathname(ids.packageRecord, version);
     expect(publicationObjectLedgerCodec.currentSchema.safeParse({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
         ...assetObject('planned'),
         objectId: ids.artifactObject,
         ordinal: 1,
+        store: 'private',
+        storeIdentity: 'workshop-preview-blob-private',
         pathname: artifactPathname,
         object: { kind: 'artifact', sha256: null, byteLength: null },
       },
@@ -675,7 +677,7 @@ describe('publication object ledger', () => {
   it('rejects wrong download URLs, MIME types, and incomplete written artifacts', () => {
     const verified = assetObject();
     expect(publicationObjectLedgerCodec.currentSchema.safeParse({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
         ...verified,
         destination: {
@@ -685,22 +687,72 @@ describe('publication object ledger', () => {
       },
     }).success).toBe(false);
     expect(publicationObjectLedgerCodec.currentSchema.safeParse({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
         ...verified,
         destination: { ...verified.destination, contentType: PUBLICATION_ARTIFACT_CONTENT_TYPE },
       },
     }).success).toBe(false);
     expect(publicationObjectLedgerCodec.currentSchema.safeParse({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
         ...assetObject('written'),
         objectId: ids.artifactObject,
         ordinal: 1,
+        store: 'private',
+        storeIdentity: 'workshop-preview-blob-private',
         pathname: releaseArtifactPathname(ids.packageRecord, version),
         object: { kind: 'artifact', sha256: null, byteLength: null },
       },
     }).success).toBe(false);
+  });
+
+  it('migrates historical public artifact identity without allowing a new public writer', () => {
+    const pathname = releaseArtifactPathname(ids.packageRecord, version);
+    const url = publicationObjectUrl(origin, pathname);
+    const historical = {
+      objectId: ids.artifactObject,
+      releasePublicationId: ids.releasePublication,
+      ordinal: 1,
+      buildPlanHash: hashes.plan,
+      objectInventoryHash: hashes.inventory,
+      owner: { packageRecordId: ids.packageRecord, packageId, version },
+      environment: 'preview' as const,
+      publicStoreIdentity: 'workshop-preview-blob-public' as const,
+      publicOrigin: origin,
+      pathname,
+      object: {
+        kind: 'artifact' as const,
+        sha256: hashes.artifact,
+        byteLength: 4_096,
+      },
+      status: 'verified' as const,
+      destination: {
+        url,
+        downloadUrl: providerDownloadUrl(url),
+        etag: 'legacy-artifact-etag',
+        contentType: PUBLICATION_ARTIFACT_CONTENT_TYPE,
+      },
+      createdAt: times.created,
+      updatedAt: times.finished,
+      writtenAt: times.started,
+      verifiedAt: times.finished,
+    };
+
+    const migrated = publicationObjectLedgerCodec.decode({
+      schemaVersion: 1,
+      data: historical,
+    });
+    expect(migrated).toMatchObject({
+      schemaVersion: 2,
+      data: {
+        store: 'public',
+        storeIdentity: 'workshop-preview-blob-public',
+        destination: { store: 'public' },
+      },
+    });
+    expect(publicationObjectLedgerCodec.currentSchema.safeParse(migrated).success)
+      .toBe(false);
   });
 });
 
@@ -785,7 +837,8 @@ describe('publication cleanup handoff', () => {
       buildPlanHash: ledger.buildPlanHash,
       objectInventoryHash: ledger.objectInventoryHash,
       environment: ledger.environment,
-      publicStoreIdentity: ledger.publicStoreIdentity,
+      store: ledger.store,
+      storeIdentity: ledger.storeIdentity,
       publicOrigin: ledger.publicOrigin,
       owner: ledger.owner,
       pathname: ledger.pathname,
@@ -800,18 +853,27 @@ describe('publication cleanup handoff', () => {
       failure: null,
     };
     expect(blobCleanupItemCodec.currentSchema.safeParse({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: item,
     }).success).toBe(false);
     const pendingItem = { ...item, status: 'pending' as const };
     expect(blobCleanupItemCodec.currentSchema.safeParse({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: pendingItem,
     }).success).toBe(true);
+    const {
+      store,
+      storeIdentity,
+      ...historicalPendingItem
+    } = pendingItem;
+    expect(store).toBe('public');
     expect(blobCleanupItemCodec.decode({
-      schemaVersion: 1,
-      data: pendingItem,
-    })).toEqual({ schemaVersion: 2, data: pendingItem });
+      schemaVersion: 2,
+      data: {
+        ...historicalPendingItem,
+        publicStoreIdentity: storeIdentity,
+      },
+    })).toEqual({ schemaVersion: 3, data: pendingItem });
     expectOrdinaryEnvelopeCompatibility(
       blobCleanupItemCodec,
       blobCleanupItemCodec.encode(pendingItem),
@@ -827,17 +889,19 @@ describe('publication cleanup handoff', () => {
       ...item,
       status: 'pending' as const,
       destination: {
-        ...verified.destination,
+        store: 'public' as const,
         url: actualProviderUrl,
         downloadUrl: providerDownloadUrl(actualProviderUrl),
+        etag: verified.destination.etag,
+        contentType: verified.destination.contentType,
       },
     };
     expect(blobCleanupItemCodec.currentSchema.safeParse({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: recovered,
     }).success).toBe(true);
     expect(blobCleanupItemCodec.currentSchema.safeParse({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: {
         ...recovered,
         destination: {
@@ -860,7 +924,8 @@ describe('publication cleanup handoff', () => {
       buildPlanHash: null,
       objectInventoryHash: null,
       environment: 'preview' as const,
-      publicStoreIdentity: 'workshop-preview-blob-public' as const,
+      store: 'public' as const,
+      storeIdentity: 'workshop-preview-blob-public' as const,
       publicOrigin: origin,
       owner: {
         packageRecordId: ids.packageRecord,
@@ -875,6 +940,7 @@ describe('publication cleanup handoff', () => {
         mediaType: REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
       },
       destination: {
+        store: 'public' as const,
         url: `${origin}/${pathname}`,
         downloadUrl: providerDownloadUrl(`${origin}/${pathname}`),
         etag: 'release-document-etag',
@@ -890,15 +956,15 @@ describe('publication cleanup handoff', () => {
     };
 
     expect(blobCleanupItemCodec.encode(releaseDocument)).toEqual({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: releaseDocument,
     });
     expect(blobCleanupItemCodec.currentSchema.safeParse({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: { ...releaseDocument, buildPlanHash: hashes.plan },
     }).success).toBe(false);
     expect(blobCleanupItemCodec.safeDecode({
-      schemaVersion: 3,
+      schemaVersion: 4,
       data: releaseDocument,
     }).success).toBe(false);
   });
@@ -925,11 +991,11 @@ describe('PackageRelease closure', () => {
   it('rejects manifest relation drift and duplicate blob identity', () => {
     const release = releaseFixture();
     expect(packageReleaseCodec.currentSchema.safeParse({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: { ...release, relations: [] },
     }).success).toBe(false);
     expect(packageReleaseCodec.currentSchema.safeParse({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: { ...release, assets: [...release.assets, release.assets[0]] },
     }).success).toBe(false);
   });
@@ -941,7 +1007,7 @@ describe('PackageRelease closure', () => {
     if (asset?.source.kind !== 'inherited_release') throw new Error('Invalid test fixture');
     asset.source.releaseId = ids.targetPackageRecord;
     expect(packageReleaseCodec.currentSchema.safeParse({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: { ...release, authoringSnapshot: snapshot },
     }).success).toBe(false);
   });

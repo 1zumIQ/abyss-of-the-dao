@@ -38,8 +38,8 @@ import {
   registryReleaseAvailabilitySchemaV1,
 } from './snapshot-common';
 import type {
-  RegistryAvailablePackageReleaseV1,
-  RegistryAvailablePackageV1,
+  RegistryAvailablePackageReleaseV2,
+  RegistryAvailablePackageV2,
 } from './snapshot-index';
 import { assertReleaseDocumentMatchesIndexReleaseV1 } from './snapshot-verification';
 
@@ -1058,7 +1058,7 @@ function releaseRelationCandidates(
 function projectReleaseRelations(
   packageId: string,
   version: string,
-  availability: RegistryAvailablePackageReleaseV1['availability'],
+  availability: RegistryAvailablePackageReleaseV2['availability'],
   document: ReleaseDocumentWireV1,
 ): MaterializedReleaseRelationsV1 {
   const candidates = releaseRelationCandidates(document);
@@ -1087,7 +1087,7 @@ function projectReleaseRelations(
 
 export function projectMaterializedReleaseDocument(
   contentBaseUrl: string,
-  workshopPackageInput: RegistryAvailablePackageV1,
+  workshopPackageInput: RegistryAvailablePackageV2,
   releaseVersion: string,
   documentInput: ReleaseDocumentWireV1,
 ): MaterializedReleaseDocumentProjectionV1 {
@@ -1138,7 +1138,7 @@ export function projectMaterializedReleaseDocument(
  */
 export function projectConsumerReleaseContent(
   contentBaseUrl: string,
-  workshopPackageInput: RegistryAvailablePackageV1,
+  workshopPackageInput: RegistryAvailablePackageV2,
   releaseVersion: string,
   documentInput: ReleaseDocumentWireV1,
 ): ConsumerReleaseContentV1 {

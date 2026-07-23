@@ -202,6 +202,11 @@ export type RegistryCanonicalWireBytesVerificationOptions<Output> = Readonly<{
   lineage: RegistryWireLineage;
   currentSchemaVersion: number;
   schema: z.ZodType<Output>;
+  /**
+   * Optional lineage reader used when historical wire versions must first be
+   * verified as received and then migrated into the current in-memory model.
+   */
+  decode?: (input: unknown) => Output;
   bytes: Uint8Array;
   maxCanonicalByteLength: number;
   expectedIdentity?: Readonly<{
@@ -336,6 +341,7 @@ export async function verifyRegistryCanonicalWireBytes<Output>(
     bytes,
     maxCanonicalByteLength,
     expectedIdentity,
+    decode,
   } = options;
   if (!(bytes instanceof Uint8Array)) {
     throw new TypeError('Registry wire bytes must be a Uint8Array');
@@ -413,12 +419,16 @@ export async function verifyRegistryCanonicalWireBytes<Output>(
       'non-canonical-json',
     );
   }
-  const wire = deepFreezeRegistryWire(decodeCurrentRegistryWire(
-    lineage,
-    currentSchemaVersion,
-    schema,
-    jsonInput,
-  ));
+  const wire = deepFreezeRegistryWire(
+    decode
+      ? decode(jsonInput)
+      : decodeCurrentRegistryWire(
+        lineage,
+        currentSchemaVersion,
+        schema,
+        jsonInput,
+      ),
+  );
   return Object.freeze({
     wire,
     identity: createRegistryCanonicalIdentityView(

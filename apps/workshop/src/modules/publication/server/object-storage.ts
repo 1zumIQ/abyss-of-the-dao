@@ -41,6 +41,15 @@ export type PublicationPublicBlobDestination = Readonly<{
   byteLength: number;
 }>;
 
+export type PublicationPrivateBlobDestination = Readonly<{
+  pathname: ServerOwnedBlobPathname;
+  /** Stable provider object metadata; never a signed read capability. */
+  url: string;
+  etag: string;
+  contentType: string;
+  byteLength: number;
+}>;
+
 export type VerifiedPublicationBlob = Readonly<{
   bytes: Buffer;
   metadata: WorkshopBlobMetadata;
@@ -48,6 +57,10 @@ export type VerifiedPublicationBlob = Readonly<{
 
 export type VerifiedPublicationPublicBlob = VerifiedPublicationBlob & Readonly<{
   destination: PublicationPublicBlobDestination;
+}>;
+
+export type VerifiedPublicationPrivateBlob = VerifiedPublicationBlob & Readonly<{
+  destination: PublicationPrivateBlobDestination;
 }>;
 
 export type PublicationObjectStorageErrorCode =
@@ -100,6 +113,21 @@ function publicUrlMatches(
       && parsed.toString() === url
       && parsedDownload.toString() === downloadUrl
       && getDownloadUrl(url) === downloadUrl;
+  } catch {
+    return false;
+  }
+}
+
+function privateObjectUrlMatches(url: string, pathname: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:'
+      && parsed.username === ''
+      && parsed.password === ''
+      && parsed.pathname === `/${pathname}`
+      && parsed.search === ''
+      && parsed.hash === ''
+      && parsed.toString() === url;
   } catch {
     return false;
   }
@@ -269,13 +297,107 @@ export async function putImmutablePublicationObject(
   });
 }
 
+export type PutImmutablePrivatePublicationObjectInput = Readonly<{
+  store: WorkshopBlobStorePort<'private'>;
+  identity: PublicationBlobIdentity;
+  body: Exclude<WorkshopBlobBody, Blob>;
+  cacheControlMaxAge: number;
+  signal?: AbortSignal;
+  validate?: (
+    bytes: Uint8Array,
+    metadata: WorkshopBlobMetadata<'private'>,
+  ) => void | Promise<void>;
+}>;
+
+/**
+ * Idempotently creates and fully reads back one private artifact. The stable
+ * provider URL is retained only as server-side object metadata; no delegation
+ * or presigned read capability is created by publication.
+ */
+export async function putImmutablePrivatePublicationObject(
+  input: PutImmutablePrivatePublicationObjectInput,
+): Promise<VerifiedPublicationPrivateBlob> {
+  requireIdentity(input.identity);
+  if (input.identity.url !== undefined || input.identity.downloadUrl !== undefined) {
+    throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
+  }
+  const bytes = bodyBytes(input.body);
+  if (
+    bytes.byteLength !== input.identity.byteLength
+    || sha256(bytes) !== input.identity.sha256
+  ) {
+    throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
+  }
+
+  let existing = await input.store.head(input.identity.pathname, { signal: input.signal });
+  let writeFailure: unknown;
+  if (existing === null) {
+    try {
+      const written = await input.store.put({
+        pathname: input.identity.pathname,
+        body: Buffer.from(bytes),
+        contentType: input.identity.contentType,
+        cacheControlMaxAge: input.cacheControlMaxAge,
+        maximumSizeInBytes: input.identity.byteLength,
+        signal: input.signal,
+      });
+      if (
+        written.pathname !== input.identity.pathname
+        || written.contentType !== input.identity.contentType
+        || !privateObjectUrlMatches(written.url, input.identity.pathname)
+      ) {
+        throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
+      }
+    } catch (error) {
+      writeFailure = error;
+    }
+    existing = await input.store.head(input.identity.pathname, { signal: input.signal });
+    if (existing === null && writeFailure !== undefined) {
+      throw new Error('Private publication Blob write failed before the object became visible', {
+        cause: writeFailure,
+      });
+    }
+    if (existing === null) throw new PublicationObjectStorageError('OBJECT_NOT_FOUND');
+  }
+  if (
+    !metadataMatches(existing, input.identity)
+    || !privateObjectUrlMatches(existing.url, input.identity.pathname)
+  ) {
+    throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT', {
+      cause: writeFailure,
+    });
+  }
+
+  const verified = await readAndVerify(input.store, input.identity, input.signal);
+  if (
+    verified.metadata.etag !== existing.etag
+    || !privateObjectUrlMatches(verified.metadata.url, input.identity.pathname)
+  ) {
+    throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
+  }
+  await input.validate?.(
+    verified.bytes,
+    verified.metadata as WorkshopBlobMetadata<'private'>,
+  );
+  return Object.freeze({
+    ...verified,
+    destination: Object.freeze({
+      pathname: input.identity.pathname,
+      url: verified.metadata.url,
+      etag: verified.metadata.etag,
+      contentType: input.identity.contentType,
+      byteLength: input.identity.byteLength,
+    }),
+  });
+}
+
 export type DeleteVerifiedPublicationObjectResult = Readonly<{
   changed: boolean;
 }>;
 
 /** Conditionally deletes only bytes that still match the cleanup ledger. */
 export async function deleteVerifiedPublicationObject(input: Readonly<{
-  store: WorkshopBlobStorePort<'public'>;
+  store: WorkshopBlobStorePort;
   identity: PublicationBlobIdentity;
   signal?: AbortSignal;
 }>): Promise<DeleteVerifiedPublicationObjectResult> {

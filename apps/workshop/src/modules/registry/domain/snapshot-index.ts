@@ -6,6 +6,7 @@ import {
   compareCardSourceNamesBinary,
   managedEntryDefinitionSchemaV1,
 } from '@daoyuan/catalog-data/workshop-card-manifests';
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import semver from 'semver';
 import { z } from 'zod';
 
@@ -26,6 +27,7 @@ import {
   REGISTRY_INDEX_MAX_RELEASES,
   REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
   RegistryIndexSchemaVersion,
+  RegistryIndexSchemaVersionV1,
   addRegistryRelationIssues,
   registryArtifactIdentitySchemaV1,
   registryAvailableArtifactSchemaV1,
@@ -39,8 +41,8 @@ import {
 } from './snapshot-common';
 import {
   createLosslessCanonicalWireSchema,
-  decodeCurrentRegistryWire,
   identifyRegistryCanonicalJson,
+  UnsupportedRegistryWireSchemaVersionError,
   type RegistryCanonicalIdentity,
 } from './snapshot-codec';
 
@@ -113,9 +115,33 @@ export const registryAvailablePackageReleaseSchemaV1 = z.union([
   registryYankedReleaseSchemaV1,
 ]);
 
+const registryAvailableReleaseSchemaV2 = z.strictObject({
+  ...registryReleasePresentationShapeV1,
+  availability: z.literal(registryReleaseAvailabilitySchemaV1.enum.available),
+  artifact: registryArtifactIdentitySchemaV1,
+});
+
+const registryYankedReleaseSchemaV2 = z.strictObject({
+  ...registryReleasePresentationShapeV1,
+  availability: z.literal(registryReleaseAvailabilitySchemaV1.enum.yanked),
+  artifact: registryArtifactIdentitySchemaV1,
+});
+
+export const registryAvailablePackageReleaseSchemaV2 = z.union([
+  registryAvailableReleaseSchemaV2,
+  registryYankedReleaseSchemaV2,
+]);
+
 const availablePackageShapeV1 = {
   availability: z.literal(registryPackageAvailabilitySchemaV1.enum.available),
   releases: z.array(registryAvailablePackageReleaseSchemaV1)
+    .min(1)
+    .max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
+} as const;
+
+const availablePackageShapeV2 = {
+  availability: z.literal(registryPackageAvailabilitySchemaV1.enum.available),
+  releases: z.array(registryAvailablePackageReleaseSchemaV2)
     .min(1)
     .max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
 } as const;
@@ -143,10 +169,36 @@ const registryAvailableModPackageSchemaV1 = z.strictObject({
   }
 });
 
+const registryAvailableDlcPackageSchemaV2 = z.strictObject({
+  ...availablePackageShapeV2,
+  packageId: dlcPackageSchemaV1.shape.id,
+  type: z.literal('dlc'),
+  publisher: z.null(),
+}).superRefine(addAvailablePackageIssues);
+
+const registryAvailableModPackageSchemaV2 = z.strictObject({
+  ...availablePackageShapeV2,
+  packageId: modPackageSchemaV1.shape.id,
+  type: z.literal('mod'),
+  publisher: registryPublisherSummarySchemaV1,
+}).superRefine((value, context) => {
+  addAvailablePackageIssues(value, context);
+  if (!value.packageId.startsWith(`mod:${value.publisher.publisherId}.`)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['publisher', 'publisherId'],
+      message: 'MOD publisher must match its public package ID',
+    });
+  }
+});
+
 function addAvailablePackageIssues(
   value: Readonly<{
     packageId: string;
-    releases: readonly z.infer<typeof registryAvailablePackageReleaseSchemaV1>[];
+    releases: readonly z.infer<
+      typeof registryAvailablePackageReleaseSchemaV1
+      | typeof registryAvailablePackageReleaseSchemaV2
+    >[];
   }>,
   context: z.RefinementCtx,
 ): void {
@@ -205,7 +257,7 @@ function addAvailablePackageIssues(
         message: 'ReleaseDocument locator version must match its PackageRelease',
       });
     }
-    if (release.availability === 'available') {
+    if (release.availability === 'available' && 'pathname' in release.artifact) {
       const artifactLocator = parseRegistryReleaseLocatorPathnameV1(
         release.artifact.pathname,
       );
@@ -226,6 +278,11 @@ function addAvailablePackageIssues(
 export const registryAvailablePackageSchemaV1 = z.union([
   registryAvailableDlcPackageSchemaV1,
   registryAvailableModPackageSchemaV1,
+]);
+
+export const registryAvailablePackageSchemaV2 = z.union([
+  registryAvailableDlcPackageSchemaV2,
+  registryAvailableModPackageSchemaV2,
 ]);
 
 export const registryWithdrawnReleaseTombstoneSchemaV1 = z.strictObject({
@@ -272,13 +329,37 @@ export const registryPackageSchemaV1 = z.union([
   registryWithdrawnPackageSchemaV1,
 ]);
 
+export const registryPackageSchemaV2 = z.union([
+  registryAvailablePackageSchemaV2,
+  registryWithdrawnPackageSchemaV1,
+]);
+
 const registryIndexObjectSchemaV1 = z.strictObject({
-  schemaVersion: z.literal(RegistryIndexSchemaVersion),
+  schemaVersion: z.literal(RegistryIndexSchemaVersionV1),
   cardManifests: z.array(registryCardManifestSchemaV1)
     .max(REGISTRY_INDEX_MAX_CARD_MANIFESTS),
   packages: z.array(registryPackageSchemaV1)
     .max(REGISTRY_INDEX_MAX_PACKAGES),
-}).superRefine((index, context) => {
+}).superRefine(addRegistryIndexIssues);
+
+const registryIndexObjectSchemaV2 = z.strictObject({
+  schemaVersion: z.literal(RegistryIndexSchemaVersion),
+  cardManifests: z.array(registryCardManifestSchemaV1)
+    .max(REGISTRY_INDEX_MAX_CARD_MANIFESTS),
+  packages: z.array(registryPackageSchemaV2)
+    .max(REGISTRY_INDEX_MAX_PACKAGES),
+}).superRefine(addRegistryIndexIssues);
+
+function addRegistryIndexIssues(
+  index: Readonly<{
+    cardManifests: readonly z.infer<typeof registryCardManifestSchemaV1>[];
+    packages: readonly (
+      z.infer<typeof registryPackageSchemaV1>
+      | z.infer<typeof registryPackageSchemaV2>
+    )[];
+  }>,
+  context: z.RefinementCtx,
+): void {
   const cardNameOwner = new Map<string, number>();
   const publisherSummaries = new Map<string, Readonly<{
     currentDisplayName: string;
@@ -368,10 +449,15 @@ const registryIndexObjectSchemaV1 = z.strictObject({
       message: `Registry Index cannot contain more than ${REGISTRY_INDEX_MAX_RELATION_EDGES} relation edges`,
     });
   }
-});
+}
 
 export const registryIndexWireSchemaV1 = createLosslessCanonicalWireSchema(
   registryIndexObjectSchemaV1,
+  { maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES },
+);
+
+export const registryIndexWireSchemaV2 = createLosslessCanonicalWireSchema(
+  registryIndexObjectSchemaV2,
   { maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES },
 );
 
@@ -382,28 +468,96 @@ export type RegistryAvailablePackageReleaseV1 = z.infer<
 export type RegistryAvailablePackageV1 = z.infer<
   typeof registryAvailablePackageSchemaV1
 >;
+export type RegistryAvailablePackageReleaseV2 = z.infer<
+  typeof registryAvailablePackageReleaseSchemaV2
+>;
+export type RegistryAvailablePackageV2 = z.infer<
+  typeof registryAvailablePackageSchemaV2
+>;
 export type RegistryPackageV1 = z.infer<typeof registryPackageSchemaV1>;
+export type RegistryPackageV2 = z.infer<typeof registryPackageSchemaV2>;
 export type RegistryIndexWireV1 = z.infer<typeof registryIndexWireSchemaV1>;
-export type RegistryIndex = RegistryIndexWireV1;
+export type RegistryIndexWireV2 = z.infer<typeof registryIndexWireSchemaV2>;
+export type RegistryIndex = RegistryIndexWireV2;
 
-export function decodeRegistryIndexWire(input: unknown): RegistryIndexWireV1 {
-  return decodeCurrentRegistryWire(
-    'registry-index',
-    RegistryIndexSchemaVersion,
-    registryIndexWireSchemaV1,
-    input,
+export function migrateRegistryAvailablePackageReleaseV1ToCurrent(
+  input: RegistryAvailablePackageReleaseV1,
+): RegistryAvailablePackageReleaseV2 {
+  const historical = registryAvailablePackageReleaseSchemaV1.parse(input);
+  return registryAvailablePackageReleaseSchemaV2.parse({
+    ...historical,
+    artifact: {
+      sha256: historical.artifact.sha256,
+      byteLength: historical.artifact.byteLength,
+      mediaType: historical.artifact.mediaType,
+    },
+  });
+}
+
+export function migrateRegistryAvailablePackageV1ToCurrent(
+  input: RegistryAvailablePackageV1,
+): RegistryAvailablePackageV2 {
+  const historical = registryAvailablePackageSchemaV1.parse(input);
+  return registryAvailablePackageSchemaV2.parse({
+    ...historical,
+    releases: historical.releases.map(
+      migrateRegistryAvailablePackageReleaseV1ToCurrent,
+    ),
+  });
+}
+
+export function decodeRegistryAvailablePackage(
+  input: unknown,
+): RegistryAvailablePackageV2 {
+  const current = registryAvailablePackageSchemaV2.safeParse(input);
+  if (current.success) return current.data;
+  return migrateRegistryAvailablePackageV1ToCurrent(
+    registryAvailablePackageSchemaV1.parse(input),
   );
 }
 
-/** V1 is the first lineage version, so its pure migration is intentionally identity-only. */
+function requireRegistryIndexSchemaVersion(input: unknown): number {
+  requireCanonicalJson(input);
+  const probe = z.object({
+    schemaVersion: z.number().int().positive(),
+  }).parse(input);
+  return probe.schemaVersion;
+}
+
+export function decodeRegistryIndexWire(input: unknown): RegistryIndex {
+  const schemaVersion = requireRegistryIndexSchemaVersion(input);
+  if (schemaVersion === RegistryIndexSchemaVersionV1) {
+    return migrateRegistryIndexWireToCurrent(
+      registryIndexWireSchemaV1.parse(input),
+    );
+  }
+  if (schemaVersion === RegistryIndexSchemaVersion) {
+    return registryIndexWireSchemaV2.parse(input);
+  }
+  throw new UnsupportedRegistryWireSchemaVersionError(
+    'registry-index',
+    schemaVersion,
+  );
+}
+
+/** Historical v1 bytes are immutable; migration removes only the public artifact locator. */
 export function migrateRegistryIndexWireToCurrent(
   wire: RegistryIndexWireV1,
 ): RegistryIndex {
-  return registryIndexWireSchemaV1.parse(wire);
+  const historical = registryIndexWireSchemaV1.parse(wire);
+  return registryIndexWireSchemaV2.parse({
+    schemaVersion: RegistryIndexSchemaVersion,
+    cardManifests: historical.cardManifests,
+    packages: historical.packages.map((pkg) => (
+      pkg.availability === 'withdrawn'
+        ? pkg
+        : migrateRegistryAvailablePackageV1ToCurrent(pkg)
+    )),
+  });
 }
 
 export function identifyRegistryIndex(
   input: unknown,
 ): Promise<RegistryCanonicalIdentity> {
-  return identifyRegistryCanonicalJson(registryIndexWireSchemaV1, input);
+  return identifyRegistryCanonicalJson(registryIndexWireSchemaV2, input);
 }

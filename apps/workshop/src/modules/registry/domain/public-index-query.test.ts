@@ -13,7 +13,9 @@ import {
   publisherPackageListQueryCodec,
   registryTargetsQueryCodec,
 } from './contracts';
-import { registryIndexWireSchemaV1 } from './snapshot-index';
+import {
+  decodeRegistryIndexWire,
+} from './snapshot-index';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const featuredPackageId = 'dlc:daoyuan.featured';
@@ -113,7 +115,7 @@ function indexFixture() {
       releases,
     };
   });
-  return registryIndexWireSchemaV1.parse({
+  return decodeRegistryIndexWire({
     schemaVersion: 1,
     cardManifests: [],
     packages: [
@@ -212,7 +214,7 @@ describe('consumer Registry Index projections', () => {
     const blockedPackageId = 'dlc:daoyuan.blocked_by_withdrawn';
     const blockedRecordId = recordId(50);
     const blockedRelease = release(blockedRecordId, '1.0.0');
-    const index = registryIndexWireSchemaV1.parse({
+    const index = decodeRegistryIndexWire({
       ...base,
       cardManifests: [await loadPublishedCardManifest('5.2.0')],
       packages: [
@@ -224,6 +226,11 @@ describe('consumer Registry Index projections', () => {
           publisher: null,
           releases: [{
             ...blockedRelease,
+            artifact: {
+              sha256: blockedRelease.artifact.sha256,
+              byteLength: blockedRelease.artifact.byteLength,
+              mediaType: blockedRelease.artifact.mediaType,
+            },
             counts: {
               ...blockedRelease.counts,
               dependencies: 1,

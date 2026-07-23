@@ -16,8 +16,8 @@ import {
   type MaterializedReleaseDocumentProjectionV1,
   type MaterializedReleaseEntriesV1,
   type MaterializedReleaseRelationsV1,
-  type RegistryAvailablePackageReleaseV1,
-  type RegistryAvailablePackageV1,
+  type RegistryAvailablePackageReleaseV2,
+  type RegistryAvailablePackageV2,
   type ReleaseDocumentWireV1,
 } from '@/modules/registry/domain';
 import { packageIdSchemaV1 } from '@/modules/resolution/domain';
@@ -50,8 +50,8 @@ export type MaterializedReleaseDocumentByteFetcher = (
 ) => Promise<Uint8Array>;
 
 export type VerifiedMaterializedReleaseDocumentV1 = Readonly<{
-  workshopPackage: RegistryAvailablePackageV1;
-  release: RegistryAvailablePackageReleaseV1;
+  workshopPackage: RegistryAvailablePackageV2;
+  release: RegistryAvailablePackageReleaseV2;
   document: ReleaseDocumentWireV1;
 }>;
 
@@ -73,7 +73,7 @@ function registryNotFound(
 function requireVisiblePackage(
   snapshot: MaterializedRegistrySnapshot,
   rawPackageId: string,
-): RegistryAvailablePackageV1 {
+): RegistryAvailablePackageV2 {
   const packageId = packageIdSchemaV1.safeParse(rawPackageId);
   if (!packageId.success) throw registryNotFound('PACKAGE_NOT_FOUND');
   const workshopPackage = snapshot.index.packages.find((candidate) => (
@@ -86,9 +86,9 @@ function requireVisiblePackage(
 }
 
 function requireRelease(
-  workshopPackage: RegistryAvailablePackageV1,
+  workshopPackage: RegistryAvailablePackageV2,
   rawVersion: string,
-): RegistryAvailablePackageReleaseV1 {
+): RegistryAvailablePackageReleaseV2 {
   const version = packageVersionSchema.safeParse(rawVersion);
   if (!version.success) throw registryNotFound('RELEASE_NOT_FOUND');
   const release = workshopPackage.releases.find((candidate) => (

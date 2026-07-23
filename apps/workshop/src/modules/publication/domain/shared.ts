@@ -34,12 +34,27 @@ export const publicationPublicStoreIdentitySchema = z.enum([
   'workshop-preview-blob-public',
 ]);
 
+export const publicationPrivateStoreIdentitySchema = z.enum([
+  'workshop-blob-private',
+  'workshop-preview-blob-private',
+]);
+
+export const publicationStoreIdentitySchema = z.union([
+  publicationPublicStoreIdentitySchema,
+  publicationPrivateStoreIdentitySchema,
+]);
+
 export const PUBLICATION_PUBLIC_STORE_BY_ENVIRONMENT = Object.freeze({
   production: 'workshop-blob-public',
   preview: 'workshop-preview-blob-public',
 } as const);
 
-export const publicationStoreSchema = z.literal('public');
+export const PUBLICATION_PRIVATE_STORE_BY_ENVIRONMENT = Object.freeze({
+  production: 'workshop-blob-private',
+  preview: 'workshop-preview-blob-private',
+} as const);
+
+export const publicationStoreSchema = z.enum(['public', 'private']);
 export const releasePublicationStatusSchema = z.enum([
   'pending',
   'running',
@@ -240,6 +255,21 @@ export function publicStoreIdentityForEnvironment(
   return PUBLICATION_PUBLIC_STORE_BY_ENVIRONMENT[environment];
 }
 
+export function privateStoreIdentityForEnvironment(
+  environment: z.infer<typeof publicationEnvironmentSchema>,
+): z.infer<typeof publicationPrivateStoreIdentitySchema> {
+  return PUBLICATION_PRIVATE_STORE_BY_ENVIRONMENT[environment];
+}
+
+export function publicationStoreIdentityForEnvironment(
+  environment: z.infer<typeof publicationEnvironmentSchema>,
+  store: z.infer<typeof publicationStoreSchema>,
+): z.infer<typeof publicationStoreIdentitySchema> {
+  return store === 'public'
+    ? publicStoreIdentityForEnvironment(environment)
+    : privateStoreIdentityForEnvironment(environment);
+}
+
 export const publicationObjectOwnerSchemaV1 = z.strictObject({
   packageRecordId: z.uuidv7(),
   packageId: publicationPackageIdSchema,
@@ -256,6 +286,10 @@ export type PublicationEnvironment = z.infer<typeof publicationEnvironmentSchema
 export type PublicationPublicStoreIdentity = z.infer<
   typeof publicationPublicStoreIdentitySchema
 >;
+export type PublicationPrivateStoreIdentity = z.infer<
+  typeof publicationPrivateStoreIdentitySchema
+>;
+export type PublicationStoreIdentity = z.infer<typeof publicationStoreIdentitySchema>;
 export type PublicationFailureV1 = z.infer<typeof publicationFailureDataSchemaV1>;
 export type ReleasePublicationStatus = z.infer<typeof releasePublicationStatusSchema>;
 export type PublicationAttemptStatus = z.infer<typeof publicationAttemptStatusSchema>;

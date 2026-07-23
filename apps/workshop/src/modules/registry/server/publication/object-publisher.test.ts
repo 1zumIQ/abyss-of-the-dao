@@ -8,11 +8,11 @@ import {
   ReleaseDocumentSchemaVersion,
   decodeRegistryIndexWire,
   encodeRegistryCanonicalJson,
-  registryIndexWireSchemaV1,
+  registryIndexWireSchemaV2,
   releaseDocumentWireSchemaV1,
   verifyRegistryCanonicalWireBytes,
-  type RegistryAvailablePackageV1,
-  type RegistryIndexWireV1,
+  type RegistryAvailablePackageV2,
+  type RegistryIndex,
   type ReleaseDocumentWireV1,
   type VerifiedRegistryCanonicalWireBytes,
 } from '@/modules/registry/domain';
@@ -51,13 +51,13 @@ function cloneBytes(bytes: Uint8Array): Uint8Array {
 }
 
 async function verifiedIndex(
-  input: unknown = { schemaVersion: 1, cardManifests: [], packages: [] },
-): Promise<VerifiedRegistryCanonicalWireBytes<RegistryIndexWireV1>> {
-  const bytes = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, input).bytes;
+  input: unknown = { schemaVersion: 2, cardManifests: [], packages: [] },
+): Promise<VerifiedRegistryCanonicalWireBytes<RegistryIndex>> {
+  const bytes = encodeRegistryCanonicalJson(registryIndexWireSchemaV2, input).bytes;
   return verifyRegistryCanonicalWireBytes({
     lineage: 'registry-index',
     currentSchemaVersion: RegistryIndexSchemaVersion,
-    schema: registryIndexWireSchemaV1,
+    schema: registryIndexWireSchemaV2,
     bytes,
     maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   });
@@ -114,7 +114,7 @@ const releaseDocument = {
 
 type ReleaseFixture = Readonly<{
   verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV1>;
-  indexPackage: RegistryAvailablePackageV1;
+  indexPackage: RegistryAvailablePackageV2;
 }>;
 
 async function createReleaseFixture(): Promise<ReleaseFixture> {
@@ -282,7 +282,7 @@ function storeObject(
 }
 
 function indexPathname(
-  verified: VerifiedRegistryCanonicalWireBytes<RegistryIndexWireV1>,
+  verified: VerifiedRegistryCanonicalWireBytes<RegistryIndex>,
 ): ServerOwnedBlobPathname {
   return asPath(
     `workshop-static/registry/v1/indexes/${verified.identity.sha256}.json`,
@@ -449,7 +449,7 @@ describe('Registry immutable canonical object publisher', () => {
         byteLength: noncanonicalBytes.byteLength,
         sha256: sha('1'),
       },
-    } as VerifiedRegistryCanonicalWireBytes<RegistryIndexWireV1>;
+    } as VerifiedRegistryCanonicalWireBytes<RegistryIndex>;
     const oversized = {
       wire: valid.wire,
       identity: {
@@ -458,7 +458,7 @@ describe('Registry immutable canonical object publisher', () => {
         byteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES + 1,
         sha256: sha('2'),
       },
-    } as VerifiedRegistryCanonicalWireBytes<RegistryIndexWireV1>;
+    } as VerifiedRegistryCanonicalWireBytes<RegistryIndex>;
 
     for (const forged of [noncanonical, oversized]) {
       try {
@@ -514,7 +514,7 @@ describe('Registry immutable canonical object publisher', () => {
         ...release,
         summary: 'Different authenticated summary',
       })),
-    } as RegistryAvailablePackageV1;
+    } as RegistryAvailablePackageV2;
 
     await expect(publishReleaseDocumentObjectV1({
       store: harness.store,

@@ -20,7 +20,7 @@ import {
   registrySnapshotPublicationSourceCodec,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   type RegistryCardManifestV1,
-  type RegistryIndexWireV1,
+  type RegistryIndex,
   type RegistrySnapshotDescriptorWireV1,
   type VerifiedRegistryCanonicalWireBytes,
 } from '@/modules/registry/domain';
@@ -42,7 +42,7 @@ export type RegistryMaintenanceBaseV1 =
       kind: 'current';
       descriptor: RegistrySnapshotDescriptorWireV1;
       descriptorHash: string;
-      verifiedIndex: VerifiedRegistryCanonicalWireBytes<RegistryIndexWireV1>;
+      verifiedIndex: VerifiedRegistryCanonicalWireBytes<RegistryIndex>;
     }>;
 
 export type RegistryMaintenancePreparedRequestV1 = Readonly<{
@@ -204,7 +204,7 @@ export function createRegistryCardManifestSetV2(
 }
 
 function packageTargetStubs(
-  index: RegistryIndexWireV1,
+  index: RegistryIndex,
 ): readonly CardManifestExternalNodeV1[] {
   return Object.freeze(index.packages.map(({ packageId }) => ({
     id: packageId,
@@ -215,7 +215,7 @@ function packageTargetStubs(
 
 function assertPackageRelationTargets(
   manifests: readonly RegistryCardManifestV1[],
-  index: RegistryIndexWireV1,
+  index: RegistryIndex,
 ): void {
   const packageIds = new Set(index.packages.map(({ packageId }) => packageId));
   const componentVersions = new Map<string, string[]>();
@@ -252,7 +252,7 @@ function assertPackageRelationTargets(
 
 function validateCardManifestDrift(
   target: NormalizedCardManifestSet,
-  currentIndex: RegistryIndexWireV1 | null,
+  currentIndex: RegistryIndex | null,
 ): void {
   try {
     if (currentIndex === null || currentIndex.packages.length === 0) {

@@ -340,9 +340,14 @@ function packageRelationPublicationFacts() {
   });
 }
 
-type StoredObject = Readonly<{
+type PublicStoredObject = Readonly<{
   bytes: Buffer;
   metadata: WorkshopBlobMetadata<'public'>;
+}>;
+
+type PrivateStoredObject = Readonly<{
+  bytes: Buffer;
+  metadata: WorkshopBlobMetadata<'private'>;
 }>;
 
 function stream(bytes: Uint8Array): ReadableStream<Uint8Array> {
@@ -362,15 +367,16 @@ function bodyBytes(input: PutWorkshopBlobInput['body']): Buffer {
 }
 
 function createBlobPlatform(): WorkshopBlobPlatformPort {
-  const objects = new Map<string, StoredObject>();
+  const publicObjects = new Map<string, PublicStoredObject>();
+  const privateObjects = new Map<string, PrivateStoredObject>();
   const publicStore: WorkshopBlobStorePort<'public'> = Object.freeze({
     access: 'public',
     async get(pathname) {
-      const object = objects.get(pathname);
+      const object = publicObjects.get(pathname);
       return object ? { stream: stream(object.bytes), metadata: object.metadata } : null;
     },
     async head(pathname) {
-      return objects.get(pathname)?.metadata ?? null;
+      return publicObjects.get(pathname)?.metadata ?? null;
     },
     async put(input) {
       const bytes = bodyBytes(input.body);
@@ -386,7 +392,7 @@ function createBlobPlatform(): WorkshopBlobPlatformPort {
         size: bytes.byteLength,
         uploadedAt: new Date(),
       }) satisfies WorkshopBlobMetadata<'public'>;
-      objects.set(input.pathname, Object.freeze({ bytes, metadata }));
+      publicObjects.set(input.pathname, Object.freeze({ bytes, metadata }));
       return Object.freeze({
         pathname: input.pathname,
         url,
@@ -397,19 +403,55 @@ function createBlobPlatform(): WorkshopBlobPlatformPort {
       });
     },
     async delete(pathname, options) {
-      const current = objects.get(pathname);
-      if (current && options?.ifMatch === current.metadata.etag) objects.delete(pathname);
+      const current = publicObjects.get(pathname);
+      if (current && options?.ifMatch === current.metadata.etag) {
+        publicObjects.delete(pathname);
+      }
+    },
+  });
+  const privateStore: WorkshopBlobStorePort<'private'> = Object.freeze({
+    access: 'private',
+    async get(pathname) {
+      const object = privateObjects.get(pathname);
+      return object ? { stream: stream(object.bytes), metadata: object.metadata } : null;
+    },
+    async head(pathname) {
+      return privateObjects.get(pathname)?.metadata ?? null;
+    },
+    async put(input) {
+      const bytes = bodyBytes(input.body);
+      const url = `https://private.example/${input.pathname}`;
+      const metadata = Object.freeze({
+        pathname: input.pathname,
+        url,
+        contentType: input.contentType,
+        contentDisposition: 'attachment',
+        cacheControl: `private, max-age=${input.cacheControlMaxAge}`,
+        etag: `etag-${createHash('sha256').update(bytes).digest('hex').slice(0, 16)}`,
+        size: bytes.byteLength,
+        uploadedAt: new Date(),
+      }) satisfies WorkshopBlobMetadata<'private'>;
+      privateObjects.set(input.pathname, Object.freeze({ bytes, metadata }));
+      return Object.freeze({
+        pathname: input.pathname,
+        url,
+        contentType: input.contentType,
+        contentDisposition: metadata.contentDisposition,
+        etag: metadata.etag,
+      });
+    },
+    async delete(pathname, options) {
+      const current = privateObjects.get(pathname);
+      if (current && options?.ifMatch === current.metadata.etag) {
+        privateObjects.delete(pathname);
+      }
     },
   });
   return Object.freeze({
     environment: 'preview',
     publicStore,
     privateStore: Object.freeze({
-      access: 'private' as const,
-      async get() { return null; },
-      async head() { return null; },
-      async put() { throw new Error('Private publication test writes are disabled'); },
-      async delete() { return undefined; },
+      ...privateStore,
       async handleUpload() { throw new Error('Private publication test uploads are disabled'); },
     }),
   });

@@ -57,6 +57,14 @@ const publicationStoreCheck = (environment: unknown, storeIdentity: unknown) => 
   or (${environment} = 'preview' and ${storeIdentity} = 'workshop-preview-blob-public')
 )`;
 
+const publicationPrivateStoreCheck = (
+  environment: unknown,
+  storeIdentity: unknown,
+) => sql`(
+  (${environment} = 'production' and ${storeIdentity} = 'workshop-blob-private')
+  or (${environment} = 'preview' and ${storeIdentity} = 'workshop-preview-blob-private')
+)`;
+
 export const workshopReleasePublications = pgTable('workshop_release_publications', {
   releasePublicationId: uuid('release_publication_id').primaryKey(),
   approvalDecisionId: uuid('approval_decision_id').notNull(),
@@ -473,7 +481,7 @@ export const workshopReleasePublicationObjects = pgTable(
     kind: workshopPublicationObjectKind('kind').notNull(),
     assetId: uuid('asset_id'),
     environment: workshopBlobEnvironment('environment').notNull(),
-    store: text('store').notNull().default('public'),
+    store: text('store', { enum: ['public', 'private'] }).notNull().default('public'),
     storeIdentity: text('store_identity').notNull(),
     publicOrigin: text('public_origin').notNull(),
     pathname: text('pathname').notNull(),
@@ -512,8 +520,19 @@ export const workshopReleasePublicationObjects = pgTable(
     check('workshop_release_publication_objects_version_format', packageVersionCheck(table.version)),
     check(
       'workshop_release_publication_objects_store',
-      sql`${table.store} = 'public'
-        and ${publicationStoreCheck(table.environment, table.storeIdentity)}`,
+      sql`((
+        ${table.kind} = 'asset'
+        and ${table.store} = 'public'
+        and ${publicationStoreCheck(table.environment, table.storeIdentity)}
+      ) or (
+        ${table.kind} = 'artifact'
+        and (
+          (${table.store} = 'public'
+            and ${publicationStoreCheck(table.environment, table.storeIdentity)})
+          or (${table.store} = 'private'
+            and ${publicationPrivateStoreCheck(table.environment, table.storeIdentity)})
+        )
+      )) is true`,
     ),
     check(
       'workshop_release_publication_objects_pathname',
@@ -569,7 +588,8 @@ export const workshopReleasePublicationObjects = pgTable(
       ) or (
         ${table.status} = 'written'
         and ${table.url} is not null
-        and ${table.downloadUrl} is not null
+        and ((${table.store} = 'public' and ${table.downloadUrl} is not null)
+          or (${table.store} = 'private' and ${table.downloadUrl} is null))
         and ${table.etag} is not null
         and ${table.contentType} is not null
         and ${table.writtenAt} is not null
@@ -577,7 +597,8 @@ export const workshopReleasePublicationObjects = pgTable(
       ) or (
         ${table.status} = 'verified'
         and ${table.url} is not null
-        and ${table.downloadUrl} is not null
+        and ((${table.store} = 'public' and ${table.downloadUrl} is not null)
+          or (${table.store} = 'private' and ${table.downloadUrl} is null))
         and ${table.etag} is not null
         and ${table.contentType} is not null
         and ${table.writtenAt} is not null
@@ -759,10 +780,13 @@ export const workshopPackageReleases = pgTable('workshop_package_releases', {
   signingKeyId: text('signing_key_id').notNull(),
   trustDomain: text('trust_domain').notNull(),
   artifactObjectId: uuid('artifact_object_id').notNull(),
+  artifactStore: text('artifact_store', {
+    enum: ['public', 'private'],
+  }).notNull().default('public'),
   artifactStoreIdentity: text('artifact_store_identity').notNull(),
   artifactPathname: text('artifact_pathname').notNull(),
   artifactUrl: text('artifact_url').notNull(),
-  artifactDownloadUrl: text('artifact_download_url').notNull(),
+  artifactDownloadUrl: text('artifact_download_url'),
   artifactEtag: text('artifact_etag').notNull(),
   artifactSha256: text('artifact_sha256').notNull(),
   artifactByteLength: bigint('artifact_byte_length', { mode: 'number' }).notNull(),
@@ -825,7 +849,14 @@ export const workshopPackageReleases = pgTable('workshop_package_releases', {
       and ${table.signatureAlgorithm} = 'Ed25519'
       and char_length(${table.signingKeyId}) between 1 and 64
       and ${table.trustDomain} = ${table.environment}::text
-      and ${publicationStoreCheck(table.environment, table.artifactStoreIdentity)}
+      and (
+        (${table.artifactStore} = 'public'
+          and ${publicationStoreCheck(table.environment, table.artifactStoreIdentity)}
+          and ${table.artifactDownloadUrl} is not null)
+        or (${table.artifactStore} = 'private'
+          and ${publicationPrivateStoreCheck(table.environment, table.artifactStoreIdentity)}
+          and ${table.artifactDownloadUrl} is null)
+      )
       and ${table.artifactPathname} = 'packages/' || ${table.packageRecordId}::text
         || '/releases/' || ${table.version} || '/artifact.dymod'`,
   ),
@@ -1165,8 +1196,10 @@ export const workshopBlobCleanupBatches = pgTable('workshop_blob_cleanup_batches
   check('workshop_blob_cleanup_batches_id_v7', uuidV7Check(table.cleanupBatchId)),
   check(
     'workshop_blob_cleanup_batches_store',
-    sql`${table.store} = 'public'
-      and ${publicationStoreCheck(table.environment, table.storeIdentity)}`,
+    sql`((${table.store} = 'public'
+        and ${publicationStoreCheck(table.environment, table.storeIdentity)})
+      or (${table.store} = 'mixed'
+        and ${table.storeIdentity} = 'workshop-publication-mixed-v1'))`,
   ),
   check(
     'workshop_blob_cleanup_batches_counts',
@@ -1270,8 +1303,16 @@ export const workshopBlobCleanupItems = pgTable('workshop_blob_cleanup_items', {
   check('workshop_blob_cleanup_items_id_v7', uuidV7Check(table.cleanupItemId)),
   check(
     'workshop_blob_cleanup_items_store',
-    sql`${table.store} = 'public'
-      and ${publicationStoreCheck(table.environment, table.storeIdentity)}`,
+    sql`((${table.kind} in ('asset', 'registry_release_document')
+        and ${table.store} = 'public'
+        and ${publicationStoreCheck(table.environment, table.storeIdentity)})
+      or (${table.kind} = 'artifact'
+        and (
+          (${table.store} = 'public'
+            and ${publicationStoreCheck(table.environment, table.storeIdentity)})
+          or (${table.store} = 'private'
+            and ${publicationPrivateStoreCheck(table.environment, table.storeIdentity)})
+        )))`,
   ),
     check(
       'workshop_blob_cleanup_items_source_identity',
@@ -1319,8 +1360,12 @@ export const workshopBlobCleanupItems = pgTable('workshop_blob_cleanup_items', {
         or (${table.url} ~ '^https://[^/?#]+/'
           and right(${table.url}, octet_length(${table.pathname}) + 1)
             = '/' || ${table.pathname}
-          and split_part(${table.downloadUrl}, '?', 1) = ${table.url}
-          and position('?' in ${table.downloadUrl}) > 0
+          and (
+            (${table.store} = 'public'
+              and split_part(${table.downloadUrl}, '?', 1) = ${table.url}
+              and position('?' in ${table.downloadUrl}) > 0)
+            or (${table.store} = 'private' and ${table.downloadUrl} is null)
+          )
           and ${table.etag} is not null
           and ${table.contentType} = case
             when ${table.kind} = 'asset' then 'image/webp'
