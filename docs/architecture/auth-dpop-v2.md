@@ -18,16 +18,103 @@ DPoP v2 让无法可靠回传 Cookie 的 TauriTavern/WebView 消费者在关闭�
 DPoP v2 只服务于服务端显式登记的低至中风险 consumer policy：
 
 - 当前已实现的 `wiki.applause.v1`；
-- 未来单独设计、实现并登记的 Workshop 非高风险 consumer，例如有界且可恢复的安装操作。
+- 已确认但尚未实施的 `workshop.artifact-download.v1`，用于 Cookie 无法回传的
+  受支持嵌入上下文请求 Workshop 服务端为当前可安装的正式 `.dymod` 签发
+  短期下载能力。
 
-“未来可能用于安装”不是当前授权。任何新增 consumer 必须先在本规格登记精确 method/path、audience、scope、grant/access TTL、最大业务损失、配额、限流、幂等与恢复语义，再由对应服务端 route composition 显式启用。
+目标文档中的 policy 登记不是当前运行时授权。任何新增 consumer 必须先在本
+规格登记精确 method/path、audience、scope、grant/access TTL、最大业务损失、
+配额、限流、幂等与恢复语义，再由 Wiki 签发侧与对应资源服务的 route
+composition 分阶段显式启用。
 
 DPoP v2 不得：
 
 - 转换为 Cookie session 或 `WorkshopActor`；
-- 读取或修改草稿、private Blob、submission、审核材料、发布状态、角色、处罚或管理员状态；
+- 读取或修改草稿、submission、审核材料、未发布 artifact、作者 private asset、
+  quarantine、发布状态、角色、处罚或管理员状态；
 - 授予作者、审核员、发布者、角色管理或管理员能力；
 - 通过路径、方法、audience 或 scope 通配形成通用用户 Bearer/DPoP 框架。
+
+Blob 的物理存储等级不单独决定 DPoP 风险等级。Patch 1 把已经发布、公开列入
+Registry 的正式 `.dymod` 放入 private Store，只是为了阻止匿名永久直链；
+该对象仍可通过以下唯一例外由低至中风险 consumer 取得：
+
+1. DPoP principal 只调用 canonical Workshop artifact endpoint，不直接用
+   DPoP credential 调用 Blob provider，也不能选择 pathname，或接收独立的
+   private object fact、Store identity、delegation token、client signing token
+   或 Store credential；最终短期 URL 可能包含 provider pathname，但 pathname
+   本身不是授权；
+2. Workshop 服务端重新验证 token/proof、current Registry 可安装性、限流与
+   下载计数 authority 后，才使用本环境凭据在服务端签发一个 exact-path、
+   `GET`-only、固定 300 秒的 private Blob URL，并以 `200` 版本化 JSON
+   Envelope 返回，不用跨源 `3xx`；
+3. 客户端从 `unknown` 解码并核对 artifact identity，随后以
+   `credentials: "omit"`、`no-referrer` 且无 Cookie、`Authorization`、
+   `DPoP` headers 的独立请求使用该短期 Bearer capability 读取已发布 bytes。
+   URL 在到期前可复制，
+   已下载明文可再分发，退出不会撤销已签发 URL；这些限制属于 Patch 1 已接受
+   的普通 consumer 威胁模型；
+4. 该例外不扩张到同一 private Store 中的草稿、submission、quarantine、
+   authoring asset 或任何未发布对象，也不允许客户端选择 pathname、Store、
+   operation、TTL 或 Registry 可安装结论。
+
+### 2.1 `workshop.artifact-download.v1` 目标登记
+
+该 policy 与 `wiki.applause.v1` 使用同一份持久 key/grant，但 access token、
+audience、scope、route、限流与资源服务完全隔离。目标登记固定为：
+
+| 固定项 | 登记值 |
+| --- | --- |
+| method + resource | `GET` 或 `HEAD /workshop/api/registry/packages/:packageId/releases/:version/artifact`；两种 method 分别精确登记，动态段必须通过既有 canonical schema |
+| audience | `urn:daoyuan:workshop:artifact-download:v1` |
+| scope | `workshop:artifact:read` |
+| access class | `consumer` |
+| grant / access token TTL | grant 固定 30 天且不滚动；access token 固定 300 秒且只在内存 |
+| resource proof freshness / clock skew | 最长 60 秒，允许 5 秒时钟偏差；每次请求使用新 `jti`，replay claim 保留 71 秒 |
+| consumer request limit | 每个 policy-scoped consumer subject 每 60 秒最多 120 次；Cookie 与 DPoP 共用额度 |
+| method 语义 | `GET` 是唯一能力签发路径；`HEAD` 只做已鉴权预检，不调用 Blob signer 或下载计数 authority |
+| 业务计数幂等 | 仅成功 `GET` 可以产生 `artifact_url_issued`；北京时间同一自然日内，同一 subject 对同一 `packageId + exactVersion + artifactSha256` 最多贡献一次 |
+| 恢复 | URL 到期重新完整鉴权；resource `401` 只执行第 6.3 节的一次 exchange + 一次原请求重试；未知 `GET` 结果不自动重放签发 |
+
+`HEAD` 仍必须验证 access token、method-bound DPoP proof、canonical path、共享
+consumer limiter 与 current Registry 可安装性；因此它不是匿名元数据旁路，也
+消耗同一 policy 的 request limit。成功时只返回 `200` 空响应、现有公开 artifact
+identity headers、`Cache-Control: private, no-store`、
+`Vercel-CDN-Cache-Control: no-store` 与
+`Referrer-Policy: no-referrer`。它不得返回 `Location`、presigned URL、
+`validUntil`、private pathname 或 Store metadata，不得调用 Blob signer、下载
+计数 authority，也不得产生 `artifact_url_issued`。其 request shape、认证、
+限流与 current Registry 失败状态和 `GET` 在签发边界前一致；signer 或计数
+authority 的可用性不影响 `HEAD`。
+
+成功 `GET` 只把 DPoP 用在 canonical Workshop 首跳。其下载能力响应使用
+Workshop Registry domain 拥有的独立 Envelope lineage，固定返回
+package/exact version/artifact identity、signing key、absolute HTTPS
+`download.url` 与 `validUntil`，不返回 `Location`、private pathname 或 Store
+metadata。现有 artifact response 中表示 canonical 同源 API path 的
+`artifact.downloadUrl` 不得被偷换为 presigned URL。Blob 第二跳不经过 Auth
+facade 的 resource adapter，也不得复制首跳 headers；这样 provider 或其后续
+redirect 永远不会收到 DaoYuan Cookie/access token/proof。
+
+该 policy 的 `120/60s` 是 Workshop 应用层按稳定 subject 计算的唯一身份限流，
+Cookie 与 DPoP 共用、`GET` 与 `HEAD` 合计，并与 applause 使用独立 keyspace。
+Workshop Project 还在认证前叠加 exact-route `GET/HEAD` method rule 与
+`IP+JA4 50/10s` fixed-window edge limit，并为 Preview、Production 各保留一条
+默认关闭的 exact-route emergency stop。边缘层不是 consumer policy
+authority；其 deny 或 `429` 不得清除 grant、触发 `reauth-required` 或改变
+应用限流状态。emergency stop 只阻断新签发，不能撤销已经签发且仍在 300 秒
+内的 Blob URL。
+
+最大业务损失按 Patch 1 的已确认产品边界接受：持有合法 DPoP grant 与绑定私钥
+的已登录 consumer，可以在 grant 最长 30 天生命周期内按 current Registry 和
+上述限流反复请求全部当前可安装的已发布 `.dymod`，并可转发 300 秒 URL 或已
+下载明文。系统不承诺 DRM、逐用户加密、单 grant 服务端撤销或阻止再分发；其
+最大权限不包含任何未发布内容、写操作、Workshop profile/RBAC 或治理能力。
+
+旧 grant 的冻结 allowlist 不会自动获得本 policy。客户端首次请求时必须按
+第 3.3 节保留旧 bundle，并在用户明确同意后完成一次 OAuth；只有新 credential
+transaction 提交后才继续原下载意图一次。不得用本地字符串修改 allowlist，
+也不得因为 policy 缺失废弃仍可用于其它 consumer 的旧 bundle。
 
 ## 3. 已确认的凭据模型
 
@@ -257,6 +344,12 @@ DPoP v2 复用现有短期、单次消费的 DPoP attempt relay，不建立新�
 
 登录开始前，客户端读取当前持久 generation，生成候选 P-256 key pair，并用 public-key thumbprint 创建绑定 attempt。poll secret 只存在当前登录运行上下文内存；attempt 继续固定 5 分钟有效。
 
+attempt 继续绑定触发本次登录的一个精确 `consumerPolicyId`。联合启用 Patch 1
+前它只能是 `wiki.applause.v1`；联合启用后也可以是
+`workshop.artifact-download.v1`。该 initiating policy 只绑定登录意图和 route
+eligibility，不由客户端决定 grant 权限集合；callback 仍按服务端当前 registry
+冻结全部允许持久授权的低至中风险 policy。
+
 Discord OAuth callback 成功取得身份后，服务端必须：
 
 1. 从服务端 registry 选择当前允许持久授权的精确 `consumerPolicyIds`；
@@ -297,7 +390,7 @@ attempt/create/result HTTP codec 继续以 `schemaVersion: 1` 作为首次正式
       "schemaVersion": 1,
       "data": {
         "attemptId": "<attempt id>",
-        "consumerPolicyId": "wiki.applause.v1",
+        "consumerPolicyId": "<initiating registered policy ID>",
         "jkt": "<public-key thumbprint>"
       }
     },
@@ -326,7 +419,7 @@ DPoP: <proof>
   "schemaVersion": 1,
   "data": {
     "grant": "<30-day signed grant JWT>",
-    "consumerPolicyId": "wiki.applause.v1"
+    "consumerPolicyId": "<selected grant policy ID>"
   }
 }
 ```
@@ -361,7 +454,7 @@ renewal proof 不包含 `ath`。`ath` 只用于携带 access token 的受保护�
 {
   "schemaVersion": 1,
   "data": {
-    "consumerPolicyId": "wiki.applause.v1",
+    "consumerPolicyId": "<selected grant policy ID>",
     "tokenType": "DPoP",
     "accessToken": "<5-minute access token>",
     "expiresAt": "<canonical ISO timestamp>"
@@ -417,20 +510,49 @@ DPoP v2 扩展现有认证组件，不建立第二套认证框架：
 
 - `@daoyuan/auth/contracts`：拥有 attempt/result、token exchange success/error 与 `ConsumerPolicyId` 的 browser-safe Zod codec；所有 HTTP/Redis 边界从 `unknown` 解码。
 - `@daoyuan/auth/browser`：在现有 facade/coordinator 下拥有 DPoP persistent-state codec、credential lifecycle、窄 storage port、IndexedDB default adapter、Web Crypto proof adapter、内存 access-token cache 和既有 session broadcast 集成。浏览器存储同样从 `unknown` 解码；不得建立第二个 auth coordinator 或 React 持久状态机。
-- `apps/wiki`：独占 Discord callback、grant mint/verify、attempt relay、token exchange route、consumer registry、access-token mint/verify、proof replay claim 与 resource verifier。服务端 secret 和签名实现不得进入 browser package。
+- `@daoyuan/auth/server/dpop-consumer`：在 Wiki 与 Workshop 成为两个真实服务端
+  消费者时，拥有 server-only 的 policy definition schema、共享 policy 的唯一
+  规范定义、grant/access-token codec、key derivation、token/proof verifier
+  primitive 与窄 replay/clock port；不读取环境变量、Redis、Registry、Blob 或
+  任一 app source。
+- `apps/wiki`：独占 Discord callback、grant mint/verify、attempt relay、
+  `POST /api/auth/dpop/token`、access-token mint 和面向 OAuth/grant 的全局
+  consumer registry composition。Wiki 从共享 server export 注册
+  `workshop.artifact-download.v1`，不能复制或改写其 claims；服务端 secret、
+  签发 route 与 provider 状态不得进入 browser package。
 - `apps/scripts`：只打包和交付共享 browser client、Widget integration 与既有 external-auth host adapter；host bridge 仍只打开受约束 URL，不接收 credential。
-- `apps/workshop`：当前不增加 DPoP route 或 principal reader。未来真实 Workshop consumer 出现时，先登记 policy；只有届时至少两个 delivery unit 需要同一 server runtime，才把相应 verifier 提取为显式 `@daoyuan/*` server export。
+- `apps/workshop`：拥有 artifact endpoint 的 route composition、共享
+  `workshop.artifact-download.v1` resource verifier 的装配、resource replay /
+  limiter / 计数 repository、current Registry authority、private object fact
+  与 Blob 签发，以及 Workshop Project 的 exact-route Firewall manifest、
+  dry-run/sync/readback 工具。它只把验证后的普通 consumer subject 交给下载
+  service，不创建 `WorkshopActor`，也不拥有 OAuth、grant 或 access-token
+  签发；Firewall 规则不进入共享 Auth policy。
 
 不新增 auth service、token service package、storage package、grant manager、设备 UI 或跨 app source import。持久 store 的 compare-and-swap 与版本迁移收敛在一个 browser-owned repository abstraction；UI 只消费 facade 的类型化状态和动作。
 
 ## 8. 发布与回滚门禁
 
-Wiki Auth server 与 Scripts CDN 是独立交付单元。DPoP v2 必须按以下顺序发布：
+Wiki Auth、Workshop 与 Scripts CDN 是独立交付单元。DPoP v2 与 Workshop
+artifact policy 必须分阶段启用：
 
-1. 先部署 Wiki server，使 grant 签发、attempt relay、`POST /api/auth/dpop/token`、resource verifier 和稳定错误 Envelope 同时可用；
-2. 在尚未改变 Production Scripts `latest` 前验证 Wiki deployment 的全部 v2 contract；
-3. 显式发布 Preview Scripts，并在真实目标 Android WebView/TauriTavern 中完成持久 key、重启恢复、登录、退出、`reauth-required` 和点赞闭环；
-4. Preview 门禁通过后，才允许显式执行 Production Scripts release。
+1. 先部署 Wiki server，使 grant 签发、attempt relay、
+   `POST /api/auth/dpop/token`、`wiki.applause.v1` 与稳定错误 Envelope 同时可用；
+2. 在目标 Workshop Project 先 dry-run 并经独立远端授权装配 exact method、
+   `IP+JA4 50/10s` 与两条环境隔离 emergency stop，回读并确认其它规则、draft
+   与优先级未漂移；再部署包含共享 verifier 与 artifact route composition 的
+   Workshop，但在 Wiki grant registry 和客户端 policy 中保持
+   `workshop.artifact-download.v1` 不可达；Cookie 下载路径可独立验收；
+3. 确认目标环境 Workshop route、shared policy definition、Registry/Blob
+   signer、replay/limiter/计数 authority 均就绪后，再由 Wiki 与 browser policy
+   的同一发布批次启用 Workshop policy；旧 grant 按冻结 allowlist 触发一次
+   明确重登录；
+4. 在尚未改变 Production Scripts `latest` 前验证 Wiki + Workshop deployment
+   的全部 v2 contract；
+5. 显式发布 Preview Scripts，并在真实目标 Android WebView/TauriTavern 中完成
+   持久 key、重启恢复、登录、退出、`reauth-required`、点赞与 private artifact
+   下载闭环；
+6. Preview 门禁通过后，才允许显式执行 Production Scripts release。
 
 Production v2 Scripts 一旦发布，首个完整支持 DPoP v2 的 Wiki deployment 就成为服务端 rollback floor。Wiki 只能回滚到仍完整支持本规格的 deployment，或通过向前修复恢复；不得回滚到缺少 v2 attempt grant、token exchange 或稳定错误语义的 pre-v2 deployment。
 
@@ -466,6 +588,25 @@ v2 不增加 v1 fallback、客户端/服务端协议协商、双 writer 或覆�
 - IndexedDB transaction/open/clone failure 返回 `storage-unavailable`，不出现内存或 Web Storage 降级；
 - grant 损坏、过期或服务端不再支持时，一次明确重新登录能够原子替换并恢复，无需清除浏览器存储；
 - 新 policy 不在旧 allowlist 时保留旧 bundle直到新登录提交，server-side `consumer-not-authorized` 不触发重复登录。
+- `workshop.artifact-download.v1` 的共享 policy definition 被 Wiki token mint
+  与 Workshop resource verifier 同时消费；任一侧不能覆盖 method、audience、
+  scope、TTL 或 route。
+- DPoP 可以为 current Registry 中可安装的已发布 private-store `.dymod` 请求
+  服务端签发能力，但不能读取未发布 private object、选择
+  pathname/operation/TTL、创建 `WorkshopActor` 或把 token 用于其它 Workshop
+  route。
+- artifact `GET` 成功返回 `200` 专用能力 Envelope 而非跨源 `3xx`；浏览器
+  从 `unknown` 解码并核对固定 artifact identity，Blob 第二跳使用
+  `credentials: "omit"`、`no-referrer` 且没有 Cookie/Auth/DPoP headers。
+- artifact `HEAD` 仍验证 `HEAD` proof、canonical resource、共享 limiter 与
+  current Registry，但不调用 signer/计数、不返回 `Location`，也不产生
+  `artifact_url_issued`；只有 `GET` 签发和计数。
+- 同一稳定 subject 以 Cookie/DPoP 混用或在 `GET`/`HEAD` 间切换时仍合计受
+  Workshop policy `120/60s` 限制；edge `IP+JA4 50/10s` 独立生效，不能成为
+  subject/quota authority。Preview/Production emergency stop 默认为关闭，
+  显式启停只影响目标环境且不会使客户端销毁持久 grant。
+- 旧 grant 缺少 Workshop policy 时只要求一次明确重登录；新 transaction 成功
+  后原下载意图最多继续一次，旧 applause 能力在提交前保持可用。
 
 ### 9.3 目标 WebView 与发布证据
 
@@ -482,4 +623,7 @@ Production Scripts release 前，必须在实际支持范围内的 Android WebVi
 
 ## 10. 明确留待未来
 
-Workshop 安装等 consumer 尚未实现，也不属于 DPoP v2 首版交付。未来只有出现具体 endpoint、风险与授权含义后，才补充 policy、route composition、配额、幂等和最大损失；明显不同的风险再另行决定是否拆 grant。当前不预建抽象。
+`workshop.artifact-download.v1` 已由 Patch 1 提供具体 endpoint、风险、限流、
+幂等、恢复和最大损失，因此属于与 DPoP v2 并行实现、分阶段启用的已登记目标，
+但仍不代表当前运行时可达。未来其它 Workshop consumer 仍须逐项登记；风险或
+用户授权含义明显不同的能力再另行决定是否拆 grant，当前不预建多凭据抽象。

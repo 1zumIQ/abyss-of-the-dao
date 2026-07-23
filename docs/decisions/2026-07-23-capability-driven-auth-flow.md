@@ -24,7 +24,13 @@
 同时存在四项产品边界：
 
 - Workshop 创作、私有资源、提交、审核、发布、角色和管理员能力允许使用当前 Tavern iframe 中完成实际往返的 Wiki embed Cookie，再由 Workshop profile/RBAC 判断权限；不得引入用户 Bearer/DPoP 分支。管理页面本身例外：`/workshop/admin/**` document 只允许顶层打开，但这不改变底层 Cookie principal、RBAC 或接口来源检查。
-- Cookie 无法在当前嵌入上下文回传时，明确登记的低至中风险消费者接口可以保留 DPoP 兼容路径；公开 Registry 继续匿名，Workshop 当前 consumer allowlist 为空。
+- Cookie 无法在当前嵌入上下文回传时，明确登记的低至中风险消费者接口可以
+  保留 DPoP 兼容路径；公开 Registry 继续匿名。Workshop 当前运行时 consumer
+  allowlist 为空；Patch 1 已确认的目标 allowlist 只增加
+  `workshop.artifact-download.v1`，用于请求 Workshop 服务端为 current Registry
+  中可安装的已发布 `.dymod` 签发短期 private Blob URL。canonical Workshop
+  首跳以 `200` 专用能力 Envelope 返回；浏览器再以无 Cookie/Auth/DPoP headers
+  的独立请求读取 Blob，不允许带 credential 的跨源自动 redirect。
 - Embed Cookie 往返 probe 只证明 Cookie 能在当前上下文返回，不证明浏览器执行 CHIPS 分区隔离，也不证明顶层父页面身份或可信度。产品接受旧实现可能把它作为普通第三方 Cookie 保存，以及任意父页面对创作、审核和发布界面的点击劫持、视觉覆盖、输入诱导与宿主控制风险；不增加父页面 allowlist 或 frame attestation。管理页面通过浏览器原生反嵌入响应头单独收紧，不把该限制伪装成父页面身份认证。
 - 主站退出不枚举其它 CHIPS 分区，也不增加服务端撤销状态；不可见 primary Cookie 的 Tavern 分区可以继续拥有完整 Workshop 管理权限直到固定 30 天会话到期。这是为避免引入撤销存储、跨分区同步与每请求撤销检查复杂度而接受的产品权衡。
 
@@ -98,7 +104,14 @@ narrow ports → browser / same-origin Wiki HTTP / host adapters
 
 - Cookie 能回传时，使用共享 Wiki Cookie 登录并生成 Workshop Discord principal，再由 Workshop profile/RBAC 判断实际权限。
 - 同一请求同时带有两个有效但账户不同的 primary/embed Cookie 时，primary 固定代表当前浏览器账户并胜出；不增加冲突状态或双 profile 查询。显式 adoption 把 primary 同步到当前可见 embed 分区，普通读取不写 Cookie，也不触碰其它顶层分区。
-- Cookie 不能回传时，公开内容继续匿名；显式登记的低至中风险 consumer endpoint 可以选择 DPoP，但 DPoP 不能转换为 `WorkshopActor`。Workshop allowlist 为空；当前唯一 consumer 是 Wiki 的 `POST /api/v1/characters/applause` 与 `GET|HEAD /api/v1/characters/applause/quota`，不因此创建通用 Bearer/DPoP framework。
+- Cookie 不能回传时，公开内容继续匿名；显式登记的低至中风险 consumer
+  endpoint 可以选择 DPoP，但 DPoP 不能转换为 `WorkshopActor`。当前运行时
+  Workshop allowlist 为空，唯一 consumer 是 Wiki applause；Patch 1 目标增加
+  `workshop.artifact-download.v1`，且只授权 canonical Workshop 服务端签发
+  endpoint，不直接授权 Blob provider、未发布内容或其它 Workshop route。
+  应用按稳定 Cookie/DPoP subject 对 `GET + HEAD` 合计执行独立 `120/60s`；
+  Workshop Project 的 `IP+JA4 50/10s` edge limit 与环境 emergency stop 只是
+  前置成本/运维边界，不进入 Auth policy 或 grant。
 - Cookie 不能回传时，Workshop 创作、私有资源、提交、审核、发布、角色和管理员能力禁止 DPoP，必须显示明确错误并要求用户打开精确顶层 Workshop 页面。
 - Embed Cookie 往返 probe 和同源 iframe 请求都不证明 CHIPS 隔离或父页面可信；产品接受普通第三方 Cookie、任意父页面控制和点击劫持创作、审核与发布界面的风险，不增加新的父页面信任状态。
 - `/workshop/admin/**` 的所有 document 响应必须同时包含 `Content-Security-Policy: frame-ancestors 'none'` 与 `X-Frame-Options: DENY`；已有 CSP 合并 `frame-ancestors` 指令，不能用第二个 CSP header 覆盖其它指令。嵌入界面的管理入口使用受约束相对 URL、`target="_blank"` 与 `rel="noopener noreferrer"` 打开新的顶层 Workshop 页面，不替换 Tavern 宿主页面。两个响应头和新顶层链接只负责阻止管理 UI 被嵌入，不能替代 Cookie 验证、每请求 RBAC、同源 mutation guard 或精确接口来源检查。
@@ -134,7 +147,12 @@ Coordinator 只依赖 adapter ports，不读取 UA、不直接调用 React、不
 - 从嵌入页面打开的新顶层 Workshop 不继承或兑换 Tavern embed Cookie；缺少 primary 时重新执行 Wiki 顶层登录，保持 `noopener` 且不增加接力状态。
 - 不提供跨 CHIPS 分区的即时退出，即使剩余分区持有 Workshop 管理权限，也是有意接受的兼容取舍。
 - 不证明或限制 Workshop iframe 父页面身份；创作、审核和发布界面的点击劫持与宿主控制风险由产品显式接受，管理 document 则通过 `frame-ancestors 'none'` 与 `DENY` 禁止嵌入。
-- external Cookie result v1 保持 Cookie-only；DPoP 使用独立 Envelope v1 attempt/result，且只为 Wiki applause consumer 签发受限凭据。Workshop principal 已按 primary 优先、embed fallback 执行，管理 document 额外要求 primary，Workshop 不接受 DPoP。
+- external Cookie result v1 保持 Cookie-only；DPoP 使用独立版本化
+  attempt/result。当前运行时只为 Wiki applause consumer 签发受限凭据；
+  DPoP v2 + Patch 1 的目标批次可以额外为
+  `workshop.artifact-download.v1` 签发 policy-scoped token。Workshop principal
+  已按 primary 优先、embed fallback 执行，管理 document 额外要求 primary；
+  Workshop 除已发布 artifact 服务端签发 endpoint 外不接受 DPoP。
 
 ## Migration
 

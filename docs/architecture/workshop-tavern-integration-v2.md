@@ -122,12 +122,20 @@ V2 在不改变 V1 Registry、ReleaseDocument、resolver 与 `actual` /
 ### 3.5 iframe 与认证
 
 - Workshop V2 继承 `discord-auth-spec.md` 的目标 surface policy，不另建一套
-  登录协议。当前 Workshop principal reader 仍是 primary-only；在目标
-  embed Cookie policy 完成并验收前，不能宣称 Tavern iframe 已支持完整登录
-  后能力。
-- 目标 policy 中，实际 iframe 上下文能回传 Cookie 时，Workshop 仍逐请求
-  执行 profile/RBAC；Cookie 本身不授予任何 Workshop 角色。不能回传时，
-  Workshop 高风险能力不得降级到用户 Bearer/DPoP。
+  登录协议。当前源码的普通 Workshop principal reader 已按
+  `primary → embed` 固定顺序实施；具体 Preview/Production 是否已经部署以及
+  目标 Tavern/WebView 是否能够完成 Cookie 往返，仍须独立核验。管理顶层页面
+  继续只读取 primary Cookie。
+- 实际 iframe 上下文能回传 Cookie 时，Workshop 仍逐请求执行 profile/RBAC；
+  Cookie 本身不授予任何 Workshop 角色。不能回传时，只有 Patch 1 明确登记的
+  `workshop.artifact-download.v1` 普通 consumer 可以使用 DPoP fallback，请求
+  Workshop 服务端为 current Registry 中可安装的已发布 `.dymod` 签发短期
+  private Blob URL。DPoP 不直接访问 Blob provider，不创建 `WorkshopActor`；
+  只有 canonical artifact `GET` 签发并计数，再以 `200` 专用能力 Envelope
+  交给 iframe；iframe 使用无 Cookie/Auth/DPoP headers 的独立请求读取 Blob。
+  `HEAD` 只执行相同鉴权、limiter 与 Registry 预检且不返回 `Location`；
+  Workshop 创作、submission、review、publication、governance 与管理能力仍
+  不得降级到用户 Bearer/DPoP。
 - `/workshop/admin/**` document 始终拒绝 iframe，使用
   `frame-ancestors 'none'` 与 `X-Frame-Options: DENY`。嵌入页面中的管理
   入口只能以隔离 opener 的新顶层页面打开。
@@ -649,7 +657,16 @@ controller 是**本地执行器的最终输入校验方**。下载授权的详�
 
 1. iframe 仍匿名获取并验证 descriptor、Index 与 ReleaseDocument；获取
    `.dymod` 时必须调用 canonical Workshop 安装入口，由服务端验证登录和
-   release 可安装性后签发 exact-path、GET-only、短期 private Blob URL。
+   release 可安装性后，仅在 `GET` 签发 exact-path、GET-only、短期 private
+   Blob URL 并计数，再返回 `200` 专用版本化 JSON Envelope。iframe 从
+   `unknown` 解码并核对当前 artifact identity，以 `credentials: "omit"`、
+   `no-referrer` 且无 Cookie、`Authorization`、`DPoP` headers 的独立 GET
+   读取 Blob。`HEAD` 只做已鉴权预检，不调用 signer/计数，也不返回
+   `Location`。
+   Workshop 应用按稳定 Cookie/DPoP subject 对 `GET + HEAD` 合计执行独立
+   `120/60s`；Workshop Project 另叠加 exact-method、`IP+JA4 50/10s` edge
+   limit 和 Preview/Production 两条默认关闭 emergency stop。这些边缘规则
+   不进入 Auth/controller 协议，也不能撤销已经签发的 URL。
 2. iframe 只通过有界、一次性的 transferable buffer 传递原始 bytes 与所选
    公开 identity，不把签名 URL、credential 或自己解码出的 Worldbook/Regex
    正文当成可信执行输入。
