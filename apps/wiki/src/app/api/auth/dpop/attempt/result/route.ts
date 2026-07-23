@@ -5,7 +5,6 @@ import {
 } from '@daoyuan/auth/contracts';
 import {
   createRuntimeDpopAttemptRepository,
-  mintDpopConsumerAccessToken,
   parseDpopAttemptResultRequest,
   pollDpopConsumerAttempt,
 } from '@/modules/auth/dpop-consumer/server';
@@ -44,15 +43,10 @@ export async function POST(request: Request) {
     if (polled.kind === 'pending') return resultJson({ status: 'pending' });
     if (!polled.result.ok) return resultJson({ status: polled.result.error });
 
-    const minted = await mintDpopConsumerAccessToken(
-      parsed.attempt,
-      polled.result.subject,
-      config,
-    );
     return resultJson({
       status: 'succeeded',
       attempt: parsed.attempt,
-      ...minted,
+      grant: polled.result.grant,
     });
   } catch {
     return authServiceUnavailable();

@@ -1,12 +1,19 @@
 import { expect, test } from '@playwright/test';
 import {
   boundDpopAttemptCodec,
+  dpopTokenExchangeRequestCodec,
   dpopAttemptResultRequestCodec,
+  DPOP_GRANT_AUDIENCE,
+  DPOP_GRANT_SCHEMA_VERSION,
+  DPOP_GRANT_TYPE,
   embedCookieProbeRequestCodec,
   encodeAuthSessionResponse,
   encodeDpopAttemptCreateResponse,
   encodeDpopAttemptResultResponse,
+  encodeDpopTokenExchangeSuccess,
   encodeEmbedCookieProbeResponse,
+  WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+  WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
   type BoundDpopAttemptEnvelope,
 } from '@daoyuan/auth/contracts';
 import { build } from 'esbuild';
@@ -18,7 +25,7 @@ const TERM_BUNDLE_PATH = '/__e2e__/daoyuan-term-external-auth.js';
 const DPOP_FIXTURE_PATH = '/__e2e__/daoyuan-dpop-browser-acceptance.js';
 const ATTEMPT_ID = 'a'.repeat(32);
 const POLL_SECRET = 's'.repeat(43);
-const DPOP_ACCESS_TOKEN = 'dpop-access-token-for-browser-e2e';
+const DPOP_ACCESS_TOKEN = 'access.payload.signature';
 
 test('Tauri widgets open external Auth and resume their embed sessions', async ({ baseURL, page }) => {
   if (!baseURL) throw new Error('Expected a Playwright baseURL.');
@@ -189,18 +196,26 @@ test('Tauri widgets open external Auth and resume their embed sessions', async (
 
 test('Tauri applause binds a real browser DPoP proof after an explicit Cookie miss', async ({
   baseURL,
+  context,
   page,
 }) => {
   if (!baseURL) throw new Error('Expected a Playwright baseURL.');
   const appOrigin = new URL(baseURL).origin;
   const fixtureBundle = await buildE2eBundle('e2e/fixtures/dpop-browser-acceptance.ts');
   const protectedRequests: import('@playwright/test').Request[] = [];
+  const exchangeProofs: string[] = [];
   let boundAttempt: BoundDpopAttemptEnvelope | undefined;
 
-  await page.route(`**${DPOP_FIXTURE_PATH}`, async (route) => {
+  await context.addInitScript(() => {
+    Object.defineProperty(globalThis, 'BroadcastChannel', {
+      configurable: true,
+      value: undefined,
+    });
+  });
+  await context.route(`**${DPOP_FIXTURE_PATH}`, async (route) => {
     await route.fulfill({ body: fixtureBundle, contentType: 'text/javascript; charset=utf-8' });
   });
-  await page.route('**/api/auth/session', async (route) => {
+  await context.route('**/api/auth/session', async (route) => {
     await route.fulfill({
       contentType: 'application/json',
       body: JSON.stringify(encodeAuthSessionResponse({
@@ -209,7 +224,7 @@ test('Tauri applause binds a real browser DPoP proof after an explicit Cookie mi
       })),
     });
   });
-  await page.route('**/api/auth/embed/cookie-probe', async (route) => {
+  await context.route('**/api/auth/embed/cookie-probe', async (route) => {
     const decoded = embedCookieProbeRequestCodec.safeDecode(
       route.request().postDataJSON() as unknown,
     );
@@ -226,7 +241,7 @@ test('Tauri applause binds a real browser DPoP proof after an explicit Cookie mi
       )),
     });
   });
-  await page.route('**/api/auth/dpop/attempt', async (route) => {
+  await context.route('**/api/auth/dpop/attempt', async (route) => {
     const decoded = boundDpopAttemptCodec.currentSchema.safeParse(
       route.request().postDataJSON() as unknown,
     );
@@ -247,7 +262,7 @@ test('Tauri applause binds a real browser DPoP proof after an explicit Cookie mi
       })),
     });
   });
-  await page.route('**/api/auth/dpop/attempt/result', async (route) => {
+  await context.route('**/api/auth/dpop/attempt/result', async (route) => {
     const decoded = dpopAttemptResultRequestCodec.currentSchema.safeParse(
       route.request().postDataJSON() as unknown,
     );
@@ -260,14 +275,37 @@ test('Tauri applause binds a real browser DPoP proof after an explicit Cookie mi
       body: JSON.stringify(encodeDpopAttemptResultResponse({
         status: 'succeeded',
         attempt: decoded.data.data.attempt,
-        accessToken: DPOP_ACCESS_TOKEN,
-        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        grant: dpopGrant(decoded.data.data.attempt.data.jkt),
       })),
     });
   });
-  await page.route('**/api/v1/characters/applause/quota**', async (route) => {
+  await context.route('**/api/auth/dpop/token', async (route) => {
+    const decoded = dpopTokenExchangeRequestCodec.safeDecode(
+      route.request().postDataJSON() as unknown,
+    );
+    if (!decoded.success) {
+      await route.fulfill({ status: 400 });
+      return;
+    }
+    const exchangeProof = await route.request().headerValue('dpop');
+    if (!exchangeProof) {
+      await route.fulfill({ status: 400 });
+      return;
+    }
+    exchangeProofs.push(exchangeProof);
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify(encodeDpopTokenExchangeSuccess({
+        consumerPolicyId: decoded.data.data.consumerPolicyId,
+        tokenType: 'DPoP',
+        accessToken: DPOP_ACCESS_TOKEN,
+        expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+      })),
+    });
+  });
+  await context.route('**/api/v1/characters/applause/quota**', async (route) => {
     protectedRequests.push(route.request());
-    await route.fulfill({ status: 401 });
+    await route.fulfill({ status: 204 });
   });
 
   await page.goto('/v52');
@@ -286,7 +324,8 @@ test('Tauri applause binds a real browser DPoP proof after an explicit Cookie mi
     return runner();
   });
 
-  expect(result.resourceStatus).toBe(401);
+  expect(result.resourceStatus).toBe(204);
+  expect(result.keyExtractable).toBe(false);
   expect(boundAttempt).toMatchObject({
     schemaVersion: 1,
     data: {
@@ -345,6 +384,70 @@ test('Tauri applause binds a real browser DPoP proof after an explicit Cookie mi
 
   expect(result.persistedValues.join('\n')).not.toContain(DPOP_ACCESS_TOKEN);
   expect(result.persistedValues.join('\n')).not.toContain('p'.repeat(43));
+
+  await page.close();
+  const rebuiltPage = await context.newPage();
+  await rebuiltPage.goto('/v52');
+  await rebuiltPage.setContent(`
+    <!doctype html>
+    <script type="module" src="${new URL(DPOP_FIXTURE_PATH, appOrigin).href}"></script>
+  `);
+  await rebuiltPage.waitForFunction(() => (
+    typeof window.startDpopBrowserRestoreAcceptance === 'function'
+    && typeof window.finishDpopBrowserRestoreAcceptance === 'function'
+  ));
+  const restored = await rebuiltPage.evaluate(async () => {
+    const runner = window.startDpopBrowserRestoreAcceptance;
+    if (!runner) throw new Error('DPoP restore fixture did not initialize.');
+    return runner();
+  });
+
+  expect(restored).toMatchObject({
+    authorizationCount: 2,
+    broadcastChannelUnavailable: true,
+    generation: result.generation,
+    keyExtractable: false,
+    restoredSignatureValid: true,
+  });
+  expect(exchangeProofs).toHaveLength(1);
+
+  const converged = await rebuiltPage.evaluate(async () => {
+    const runner = window.finishDpopBrowserRestoreAcceptance;
+    if (!runner) throw new Error('DPoP restore continuation did not initialize.');
+    return runner();
+  });
+  expect(converged).toMatchObject({
+    resourceStatus: 204,
+    authorizationCountAfterFocus: 0,
+  });
+  expect(converged.operationGeneration).not.toBe(result.generation);
+  expect(exchangeProofs).toHaveLength(2);
+  expect(protectedRequests).toHaveLength(2);
+
+  const exchangePayloads = exchangeProofs.map((value) => (
+    decodeJwtPart(value.split('.')[1])
+  ));
+  expect(exchangePayloads).toEqual([
+    expect.objectContaining({
+      htm: 'POST',
+      htu: `${appOrigin}/api/auth/dpop/token`,
+      jti: expect.any(String),
+      iat: expect.any(Number),
+    }),
+    expect.objectContaining({
+      htm: 'POST',
+      htu: `${appOrigin}/api/auth/dpop/token`,
+      jti: expect.any(String),
+      iat: expect.any(Number),
+    }),
+  ]);
+  expect(exchangePayloads.every((payload) => (
+    typeof payload === 'object'
+    && payload !== null
+    && !('ath' in payload)
+  ))).toBe(true);
+  expect((exchangePayloads[0] as { jti: string }).jti)
+    .not.toBe((exchangePayloads[1] as { jti: string }).jti);
 });
 
 function buildWidgetBundle(entryPoint: string): Promise<string> {
@@ -385,4 +488,29 @@ async function readExternalAuthOpens(page: import('@playwright/test').Page) {
 function decodeJwtPart(value: string | undefined): unknown {
   if (!value) return null;
   return JSON.parse(Buffer.from(value, 'base64url').toString('utf8')) as unknown;
+}
+
+function encodeJwtPart(value: unknown): string {
+  return Buffer.from(JSON.stringify(value), 'utf8').toString('base64url');
+}
+
+function dpopGrant(jkt: string): string {
+  const issuedAt = Math.floor(Date.now() / 1_000);
+  return [
+    encodeJwtPart({ alg: 'HS256', typ: DPOP_GRANT_TYPE }),
+    encodeJwtPart({
+      schemaVersion: DPOP_GRANT_SCHEMA_VERSION,
+      iss: 'daoyuan:development',
+      aud: DPOP_GRANT_AUDIENCE,
+      sub: 'a'.repeat(64),
+      iat: issuedAt,
+      exp: issuedAt + 30 * 24 * 60 * 60,
+      consumerPolicyIds: [
+        WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+        WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+      ],
+      cnf: { jkt },
+    }),
+    'signature',
+  ].join('.');
 }

@@ -6,6 +6,9 @@ import type {
   BoundDpopAttemptEnvelope,
   DpopAttemptCreateResponse,
   DpopAttemptResultResponse,
+  DpopTokenExchangeError,
+  DpopTokenExchangeRequest,
+  DpopTokenExchangeSuccess,
   ExternalAuthAttemptCreateResponse,
   ExternalAuthAttemptResultResponse,
   PendingAuthRedirect,
@@ -30,10 +33,56 @@ export type AuthDpopKeyBinding = Readonly<{
 }>;
 
 export type AuthDpopProofInput = Readonly<{
-  accessToken: string;
   method: string;
   url: string;
+  accessToken?: string;
 }>;
+
+export type AuthDpopPersistentCredential = Readonly<{
+  privateKey: CryptoKey;
+  publicJwk: JsonWebKey;
+  grant: string;
+}>;
+
+export type AuthDpopPersistentState = Readonly<{
+  schemaVersion: 1;
+  generation: string;
+  credential: AuthDpopPersistentCredential | null;
+}>;
+
+export type AuthDpopStorageFailure = Readonly<{
+  kind: 'failure';
+  reason: 'storage-unavailable';
+}>;
+
+export type AuthDpopStorageReadResult =
+  | Readonly<{ kind: 'success'; state: AuthDpopPersistentState }>
+  | AuthDpopStorageFailure;
+
+export type AuthDpopStorageMutationResult =
+  | Readonly<{ kind: 'committed'; state: AuthDpopPersistentState }>
+  | Readonly<{ kind: 'superseded'; state: AuthDpopPersistentState }>
+  | AuthDpopStorageFailure;
+
+export type AuthDpopStoragePort = Readonly<{
+  isSupported(): boolean;
+  read(): Promise<AuthDpopStorageReadResult>;
+  writeCredential(
+    expectedGeneration: string,
+    credential: AuthDpopPersistentCredential,
+  ): Promise<AuthDpopStorageMutationResult>;
+  clear(expectedGeneration?: string): Promise<AuthDpopStorageMutationResult>;
+}>;
+
+export type AuthDpopTokenExchangeResult =
+  | Readonly<{ kind: 'success'; value: DpopTokenExchangeSuccess }>
+  | Readonly<{
+      kind: 'error';
+      status: number;
+      error: DpopTokenExchangeError;
+      retryAfterSeconds?: number;
+    }>
+  | Readonly<{ kind: 'failure'; failure: AuthAdapterFailure }>;
 
 export type AuthDpopConsumerPort = Readonly<{
   isSupported(): boolean;
@@ -69,6 +118,11 @@ export type AuthHttpPort = Readonly<{
     pollSecret: string,
     signal: AbortSignal,
   ): Promise<AuthHttpResult<DpopAttemptResultResponse>>;
+  exchangeDpopToken(
+    request: DpopTokenExchangeRequest,
+    proof: string,
+    signal?: AbortSignal,
+  ): Promise<AuthDpopTokenExchangeResult>;
 }>;
 
 export type AuthPopupHandle = object;
@@ -148,6 +202,7 @@ export type AuthClockPort = Readonly<{
 
 export type BrowserAuthPorts = Readonly<{
   dpop: AuthDpopConsumerPort;
+  dpopStorage: AuthDpopStoragePort;
   http: AuthHttpPort;
   navigation: AuthNavigationPort;
   storageAccess: AuthStorageAccessPort;

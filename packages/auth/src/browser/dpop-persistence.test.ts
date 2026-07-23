@@ -1,0 +1,295 @@
+import { webcrypto } from 'node:crypto';
+import { IDBFactory } from 'fake-indexeddb';
+import { describe, expect, it } from 'vitest';
+
+import {
+  DPOP_GRANT_AUDIENCE,
+  DPOP_GRANT_SCHEMA_VERSION,
+  DPOP_GRANT_TTL_SECONDS,
+  DPOP_GRANT_TYPE,
+  WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+  WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+} from '@daoyuan/auth/contracts';
+import type { AuthDpopPersistentCredential } from './ports';
+import {
+  DPOP_ACTIVE_STATE_KEY,
+  DPOP_DATABASE_NAME,
+  DPOP_DATABASE_VERSION,
+  DPOP_STATE_STORE_NAME,
+  createDefaultDpopStoragePort,
+  decodeDpopGrantMetadata,
+  decodeDpopPersistentState,
+} from './dpop-persistence';
+
+const crypto = webcrypto as unknown as Crypto;
+
+function encodedJson(value: unknown): string {
+  return Buffer.from(JSON.stringify(value), 'utf8').toString('base64url');
+}
+
+async function thumbprint(publicJwk: JsonWebKey): Promise<string> {
+  const canonical = JSON.stringify({
+    crv: publicJwk.crv,
+    kty: publicJwk.kty,
+    x: publicJwk.x,
+    y: publicJwk.y,
+  });
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(canonical),
+  );
+  return Buffer.from(digest).toString('base64url');
+}
+
+function grant(jkt: string, now = Date.now()): string {
+  const issuedAt = Math.floor(now / 1_000);
+  return [
+    encodedJson({ alg: 'HS256', typ: DPOP_GRANT_TYPE }),
+    encodedJson({
+      schemaVersion: DPOP_GRANT_SCHEMA_VERSION,
+      iss: 'daoyuan:preview',
+      aud: DPOP_GRANT_AUDIENCE,
+      sub: 'a'.repeat(64),
+      iat: issuedAt,
+      exp: issuedAt + DPOP_GRANT_TTL_SECONDS,
+      consumerPolicyIds: [
+        WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+        WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+      ],
+      cnf: { jkt },
+    }),
+    'signature',
+  ].join('.');
+}
+
+async function credential(now = Date.now()): Promise<AuthDpopPersistentCredential> {
+  const key = await crypto.subtle.generateKey(
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    false,
+    ['sign', 'verify'],
+  ) as CryptoKeyPair;
+  const exported = await crypto.subtle.exportKey('jwk', key.publicKey);
+  const publicJwk = {
+    crv: exported.crv,
+    kty: exported.kty,
+    x: exported.x,
+    y: exported.y,
+  };
+  return {
+    privateKey: key.privateKey,
+    publicJwk,
+    grant: grant(await thumbprint(publicJwk), now),
+  };
+}
+
+function openDatabase(
+  factory: IDBFactory,
+  name = DPOP_DATABASE_NAME,
+  version = DPOP_DATABASE_VERSION,
+  upgrade?: (database: IDBDatabase) => void,
+): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = factory.open(name, version);
+    request.addEventListener('upgradeneeded', () => upgrade?.(request.result));
+    request.addEventListener('success', () => resolve(request.result));
+    request.addEventListener('error', () => reject(request.error));
+  });
+}
+
+function transactionDone(transaction: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    transaction.addEventListener('complete', () => resolve());
+    transaction.addEventListener('abort', () => reject(transaction.error));
+    transaction.addEventListener('error', () => reject(transaction.error));
+  });
+}
+
+async function readRaw(
+  factory: IDBFactory,
+  key: IDBValidKey,
+): Promise<unknown> {
+  const database = await openDatabase(factory);
+  const transaction = database.transaction(DPOP_STATE_STORE_NAME, 'readonly');
+  const done = transactionDone(transaction);
+  const request = transaction.objectStore(DPOP_STATE_STORE_NAME).get(key);
+  const value = await new Promise<unknown>((resolve, reject) => {
+    request.addEventListener('success', () => resolve(request.result));
+    request.addEventListener('error', () => reject(request.error));
+  });
+  await done;
+  database.close();
+  return value;
+}
+
+describe('persistent DPoP browser credential', () => {
+  it('strictly decodes the grant and persistent record lineages', async () => {
+    const value = await credential();
+    const state = {
+      schemaVersion: 1,
+      generation: crypto.randomUUID(),
+      credential: value,
+    };
+
+    expect(decodeDpopGrantMetadata(value.grant)).toMatchObject({
+      consumerPolicyIds: [
+        WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+        WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+      ],
+    });
+    expect(decodeDpopPersistentState(state)?.state).toEqual(state);
+    expect(decodeDpopPersistentState({ ...state, token: 'forbidden' })).toBeNull();
+    expect(decodeDpopPersistentState({
+      ...state,
+      credential: { ...value, accessToken: 'forbidden' },
+    })).toBeNull();
+    expect(decodeDpopGrantMetadata(`${value.grant}.future`)).toBeNull();
+  });
+
+  it('atomically persists a non-exportable key and restores it for signing', async () => {
+    const factory = new IDBFactory() as unknown as IDBFactory;
+    const first = createDefaultDpopStoragePort({ indexedDB: factory, crypto });
+    const baseline = await first.read();
+    expect(baseline.kind).toBe('success');
+    if (baseline.kind !== 'success') return;
+
+    const value = await credential();
+    expect(value.privateKey.extractable).toBe(false);
+    expect(value.privateKey.usages).toEqual(['sign']);
+    await expect(crypto.subtle.exportKey('jwk', value.privateKey))
+      .rejects.toThrow();
+
+    const installed = await first.writeCredential(
+      baseline.state.generation,
+      value,
+    );
+    expect(installed.kind).toBe('committed');
+
+    const rebuilt = createDefaultDpopStoragePort({ indexedDB: factory, crypto });
+    const restored = await rebuilt.read();
+    expect(restored.kind).toBe('success');
+    if (restored.kind !== 'success' || !restored.state.credential) return;
+    expect(restored.state.generation).not.toBe(baseline.state.generation);
+    expect(restored.state.credential.privateKey.extractable).toBe(false);
+
+    const message = new TextEncoder().encode('restored-key-can-sign');
+    const signature = await crypto.subtle.sign(
+      { name: 'ECDSA', hash: 'SHA-256' },
+      restored.state.credential.privateKey,
+      message,
+    );
+    expect(signature.byteLength).toBe(64);
+    expect(Object.keys(await readRaw(factory, DPOP_ACTIVE_STATE_KEY) as object).sort())
+      .toEqual(['credential', 'generation', 'schemaVersion']);
+  });
+
+  it('keeps a structurally valid expired grant for typed server reauthentication', async () => {
+    const factory = new IDBFactory() as unknown as IDBFactory;
+    const repository = createDefaultDpopStoragePort({ indexedDB: factory, crypto });
+    const baseline = await repository.read();
+    expect(baseline.kind).toBe('success');
+    if (baseline.kind !== 'success') return;
+
+    const expired = await credential(
+      Date.now() - (DPOP_GRANT_TTL_SECONDS + 60) * 1_000,
+    );
+    const installed = await repository.writeCredential(
+      baseline.state.generation,
+      expired,
+    );
+    expect(installed.kind).toBe('committed');
+
+    const restored = await createDefaultDpopStoragePort({
+      indexedDB: factory,
+      crypto,
+    }).read();
+    expect(restored).toMatchObject({
+      kind: 'success',
+      state: {
+        credential: {
+          grant: expired.grant,
+        },
+      },
+    });
+    expect(decodeDpopGrantMetadata(expired.grant)?.expiresAt)
+      .toBeLessThan(Math.floor(Date.now() / 1_000));
+  });
+
+  it('allows only one concurrent generation compare-and-swap winner', async () => {
+    const factory = new IDBFactory() as unknown as IDBFactory;
+    const repository = createDefaultDpopStoragePort({ indexedDB: factory, crypto });
+    const baseline = await repository.read();
+    expect(baseline.kind).toBe('success');
+    if (baseline.kind !== 'success') return;
+
+    const [left, right] = await Promise.all([
+      repository.writeCredential(baseline.state.generation, await credential()),
+      repository.writeCredential(baseline.state.generation, await credential()),
+    ]);
+    expect([left.kind, right.kind].sort()).toEqual(['committed', 'superseded']);
+    const current = await repository.read();
+    expect(current.kind).toBe('success');
+    if (current.kind !== 'success') return;
+    expect(current.state.credential).not.toBeNull();
+
+    await expect(repository.clear(baseline.state.generation)).resolves
+      .toMatchObject({ kind: 'superseded' });
+    const cleared = await repository.clear(current.state.generation);
+    expect(cleared).toMatchObject({
+      kind: 'committed',
+      state: { credential: null },
+    });
+  });
+
+  it('repairs only the active record and recreates only its own malformed database', async () => {
+    const factory = new IDBFactory() as unknown as IDBFactory;
+    const repository = createDefaultDpopStoragePort({ indexedDB: factory, crypto });
+    await repository.read();
+    const database = await openDatabase(factory);
+    const transaction = database.transaction(DPOP_STATE_STORE_NAME, 'readwrite');
+    transaction.objectStore(DPOP_STATE_STORE_NAME).put(
+      { schemaVersion: 99, credential: 'broken' },
+      DPOP_ACTIVE_STATE_KEY,
+    );
+    transaction.objectStore(DPOP_STATE_STORE_NAME).put({ keep: true }, 'unrelated');
+    await transactionDone(transaction);
+    database.close();
+
+    const repaired = await repository.read();
+    expect(repaired).toMatchObject({
+      kind: 'success',
+      state: { credential: null },
+    });
+    expect(await readRaw(factory, 'unrelated')).toEqual({ keep: true });
+
+    const malformedFactory = new IDBFactory() as unknown as IDBFactory;
+    const unrelated = await openDatabase(
+      malformedFactory,
+      'unrelated-business-data',
+      1,
+      (db) => db.createObjectStore('records'),
+    );
+    unrelated.close();
+    const malformed = await openDatabase(
+      malformedFactory,
+      DPOP_DATABASE_NAME,
+      1,
+      (db) => db.createObjectStore('wrong-store'),
+    );
+    malformed.close();
+
+    const recovered = await createDefaultDpopStoragePort({
+      indexedDB: malformedFactory,
+      crypto,
+    }).read();
+    expect(recovered).toMatchObject({
+      kind: 'success',
+      state: { credential: null },
+    });
+    const unrelatedStillExists = await openDatabase(
+      malformedFactory,
+      'unrelated-business-data',
+    );
+    expect(unrelatedStillExists.objectStoreNames.contains('records')).toBe(true);
+    unrelatedStillExists.close();
+  });
+});

@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
+import { decodeJwt, decodeProtectedHeader } from 'jose';
 import {
+  DPOP_GRANT_AUDIENCE,
+  DPOP_GRANT_SCHEMA_VERSION,
+  DPOP_GRANT_TYPE,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+  WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
   encodeBoundDpopAttempt,
 } from '@daoyuan/auth/contracts';
 import {
@@ -170,7 +175,7 @@ describe('/api/auth/discord/callback external mode', () => {
     expect(repository.complete).not.toHaveBeenCalled();
   });
 
-  it('stores only the pseudonymous DPoP consumer identity and writes no session Cookie', async () => {
+  it('stores only a bound persistent grant and writes no session Cookie', async () => {
     vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(Response.json({
         access_token: 'discord-token-1234',
@@ -187,10 +192,28 @@ describe('/api/auth/discord/callback external mode', () => {
     const response = await GET(await dpopCallbackRequest({ code: 'discord_code' }));
     const completion = dpopRepository.complete.mock.calls[0]?.[1];
 
-    expect(completion).toEqual({
+    expect(completion).toMatchObject({
       ok: true,
-      subject: expect.stringMatching(/^[a-f0-9]{64}$/u),
+      grant: expect.stringMatching(/^[^.]+\.[^.]+\.[^.]+$/u),
     });
+    const grant = completion?.grant as string;
+    expect(decodeProtectedHeader(grant)).toEqual({
+      alg: 'HS256',
+      typ: DPOP_GRANT_TYPE,
+    });
+    const claims = decodeJwt(grant);
+    expect(claims).toMatchObject({
+      schemaVersion: DPOP_GRANT_SCHEMA_VERSION,
+      iss: 'daoyuan:production',
+      aud: DPOP_GRANT_AUDIENCE,
+      sub: expect.stringMatching(/^[a-f0-9]{64}$/u),
+      consumerPolicyIds: [
+        WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+        WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+      ],
+      cnf: { jkt: DPOP_ATTEMPT.data.jkt },
+    });
+    expect(claims.exp).toBe((claims.iat as number) + 30 * 24 * 60 * 60);
     expect(response.status).toBe(200);
     expect(await response.text()).toContain('授权已完成，请返回原页面继续点赞');
     const setCookie = response.headers.get('set-cookie') ?? '';

@@ -74,13 +74,13 @@ describe('Redis DPoP attempt repository', () => {
 
     await expect(repository.complete(
       ATTEMPT,
-      { ok: true, subject: 'b'.repeat(64) },
+      { ok: true, grant: 'grant.payload.signature' },
     )).resolves.toBe(true);
     expect(store.executions[1]).toHaveBeenCalledWith(
       [`daoyuan:auth:preview:dpop-attempt:v1:${ATTEMPT.data.attemptId}`],
       [
         JSON.stringify(ATTEMPT),
-        JSON.stringify({ ok: true, subject: 'b'.repeat(64) }),
+        JSON.stringify({ ok: true, grant: 'grant.payload.signature' }),
       ],
     );
   });

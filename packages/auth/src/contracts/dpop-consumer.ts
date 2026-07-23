@@ -6,6 +6,10 @@ import {
 import { z } from 'zod';
 
 export const DPOP_CONSUMER_SCHEMA_VERSION = 1 as const;
+export const DPOP_GRANT_SCHEMA_VERSION = 1 as const;
+export const DPOP_GRANT_TYPE = 'daoyuan-dpop-grant+jwt' as const;
+export const DPOP_GRANT_AUDIENCE = 'urn:daoyuan:auth:dpop-grant:v1' as const;
+export const DPOP_GRANT_TTL_SECONDS = 30 * 24 * 60 * 60;
 export const WIKI_APPLAUSE_CONSUMER_POLICY_ID = 'wiki.applause.v1' as const;
 export const WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID =
   'workshop.artifact-download.v1' as const;
@@ -65,8 +69,7 @@ const dpopAttemptResultResponseDataSchema = z.discriminatedUnion('status', [
   z.strictObject({
     status: z.literal('succeeded'),
     attempt: boundDpopAttemptEnvelopeSchema,
-    accessToken: z.string().min(16).max(4_096),
-    expiresAt: canonicalIsoTimestampSchema,
+    grant: dpopCompactJwtSchema,
   }),
 ]);
 
@@ -247,4 +250,30 @@ export function isWikiApplauseConsumerRequest(method: string, path: string): boo
     return normalizedMethod === 'GET' || normalizedMethod === 'HEAD';
   }
   return false;
+}
+
+const WORKSHOP_ARTIFACT_PATH =
+  /^\/workshop\/api\/registry\/packages\/[^/]+\/releases\/[^/]+\/artifact$/u;
+
+export function isDpopConsumerRequest(
+  consumerPolicyId: ConsumerPolicyId,
+  method: string,
+  pathWithQuery: string,
+): boolean {
+  if (consumerPolicyId === WIKI_APPLAUSE_CONSUMER_POLICY_ID) {
+    return isWikiApplauseConsumerRequest(method, pathWithQuery);
+  }
+  let url: URL;
+  try {
+    url = new URL(pathWithQuery, CONSUMER_REQUEST_BASE);
+  } catch {
+    return false;
+  }
+  return (
+    url.origin === CONSUMER_REQUEST_BASE
+    && url.search === ''
+    && url.hash === ''
+    && (method.toUpperCase() === 'GET' || method.toUpperCase() === 'HEAD')
+    && WORKSHOP_ARTIFACT_PATH.test(url.pathname)
+  );
 }

@@ -20,4 +20,10 @@ export interface DpopSecurityRepository {
     maxRequests: number,
     windowSeconds: number,
   ): Promise<DpopRateLimitResult>;
+  consumeExchange(
+    policyId: ConsumerPolicyId,
+    subject: string,
+    maxRequests: number,
+    windowSeconds: number,
+  ): Promise<DpopRateLimitResult>;
 }

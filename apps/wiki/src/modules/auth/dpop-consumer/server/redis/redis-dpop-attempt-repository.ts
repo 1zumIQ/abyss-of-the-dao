@@ -2,6 +2,7 @@ import 'server-only';
 
 import {
   boundDpopAttemptCodec,
+  dpopCompactJwtSchema,
   type BoundDpopAttemptEnvelope,
 } from '@daoyuan/auth/contracts';
 import {
@@ -26,7 +27,7 @@ export const DPOP_ATTEMPT_REDIS_SCHEMA_VERSION = 1 as const;
 
 const secretDigestSchema = z.string().regex(/^[a-f0-9]{64}$/u);
 const completionSchema = z.discriminatedUnion('ok', [
-  z.strictObject({ ok: z.literal(true), subject: z.string().regex(/^[a-f0-9]{64}$/u) }),
+  z.strictObject({ ok: z.literal(true), grant: dpopCompactJwtSchema }),
   z.strictObject({ ok: z.literal(false), error: z.enum(['cancelled', 'failed']) }),
 ]);
 const dpopAttemptStateSchema = z.discriminatedUnion('status', [

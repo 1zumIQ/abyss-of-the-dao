@@ -14,9 +14,9 @@ export type ConsumerPolicy = DpopConsumerPolicy;
 export { WIKI_APPLAUSE_CONSUMER_POLICY };
 
 /**
- * DPoP v1 keeps only applause reachable until the v2 grant exchange and
- * browser credential transaction are installed. The policy value itself is
- * already owned by the shared server export.
+ * Wiki's resource registry deliberately exposes only applause. The OAuth
+ * grant registry is composed separately and may authorize policies whose
+ * protected resources belong to another delivery unit.
  */
 export function getConsumerPolicy(policyId: ConsumerPolicyId): ConsumerPolicy {
   if (policyId !== WIKI_APPLAUSE_CONSUMER_POLICY_ID) {
