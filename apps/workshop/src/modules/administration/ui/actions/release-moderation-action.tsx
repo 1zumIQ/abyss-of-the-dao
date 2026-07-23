@@ -80,7 +80,7 @@ export function ReleaseModerationAction({
     try {
       reason = canonicalizeAdministrationReason(rawReason);
     } catch {
-      setError('Release 治理操作未完成，请检查原因格式后重试。');
+      setError('版本状态修改失败，请检查原因后重试。');
       return;
     }
     const fingerprint = JSON.stringify({
@@ -112,7 +112,7 @@ export function ReleaseModerationAction({
       });
       const response = await sendWorkshopMutation({
         ...mutation,
-        operationLabel: action === 'yank' ? 'Release 撤下操作' : 'Release 恢复操作',
+        operationLabel: action === 'yank' ? '撤下版本' : '恢复版本',
         responseSchema:
           workshopPackageReleaseModerationHttpResponseCodec.decodedSchema,
       });
@@ -132,7 +132,7 @@ export function ReleaseModerationAction({
       reusableIdentity.current = null;
       setOpen(false);
       setNotice({
-        message: 'Release 状态已登记，公开目录待同步。',
+        message: '版本状态已保存，公开目录稍后同步。',
         tone: 'success',
       });
       router.refresh();
@@ -154,14 +154,14 @@ export function ReleaseModerationAction({
             ? mutationError.message
             : mutationIdConflict
               ? '请求标识已被其他操作使用，请重新确认后再次提交。'
-              : '页面中的 Release 状态已变化，请刷新后重新确认。',
+              : '页面中的版本状态已变化，请刷新后重新确认。',
           tone: 'error',
         });
         router.refresh();
       } else {
         setError(mutationError instanceof WorkshopMutationError
           ? mutationError.message
-          : 'Release 治理操作未完成，请检查原因格式后重试。');
+          : '版本状态修改失败，请检查原因后重试。');
       }
     } finally {
       pendingSubmission.current = false;
@@ -182,18 +182,18 @@ export function ReleaseModerationAction({
       <ModerationReasonDialog
         confirmLabel={action === 'yank' ? '确认撤下' : '确认恢复'}
         confirmVariant={action === 'yank' ? 'destructive' : 'default'}
-        description="此操作只改变精确 Release 的公开可用性，不会删除版本或制品；即使内容包已下架，仍可独立治理该版本。原因会写入不可变审计记录。"
+        description="此操作只会修改这个版本是否公开，不会删除版本或文件；即使内容包已下架，也可以单独调整这个版本。操作原因会保存在记录中。"
         error={error}
         onOpenChange={changeOpen}
         onSubmit={(event) => { void submit(event); }}
         open={open}
         pending={pending}
         pendingLabel="正在提交…"
-        reasonDescription="提交时会核对页面读取时的 Release 修订号与更新时间；冲突时需刷新后重新确认。"
+        reasonDescription="提交时会确认当前版本状态没有变化；如果已变化，请刷新后再试。"
         reasonId={reasonId}
         reasonLabel={action === 'yank' ? '撤下原因' : '恢复原因'}
         targetLabel={targetLabel}
-        title={action === 'yank' ? '撤下 Release' : '恢复 Release'}
+        title={action === 'yank' ? '撤下版本' : '恢复版本'}
       />
       <ModerationActionNotice notice={notice} />
     </>

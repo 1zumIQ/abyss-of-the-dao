@@ -15,13 +15,11 @@ export function AdministrationPage({
   lead,
   section,
   children,
-  showAdminLinks = true,
 }: Readonly<{
   title: string;
   lead: string;
   section?: AdministrationSection;
   children: ReactNode;
-  showAdminLinks?: boolean;
 }>) {
   return (
     <div className="l-container l-stack l-stack--lg">
@@ -46,26 +44,22 @@ export function AdministrationPage({
             className="c-segmented__item"
             href={packageGovernanceRoute()}
           >
-            内容治理
+            内容管理
           </Link>
-          {showAdminLinks ? (
-            <>
-              <Link
-                aria-current={section === 'publishers' ? 'page' : undefined}
-                className="c-segmented__item"
-                href={publisherAdministrationListRoute()}
-              >
-                发布者治理
-              </Link>
-              <Link
-                aria-current={section === 'card-manifests' ? 'page' : undefined}
-                className="c-segmented__item"
-                href={cardManifestAdministrationRoute()}
-              >
-                CardManifest
-              </Link>
-            </>
-          ) : null}
+          <Link
+            aria-current={section === 'publishers' ? 'page' : undefined}
+            className="c-segmented__item"
+            href={publisherAdministrationListRoute()}
+          >
+            发布者管理
+          </Link>
+          <Link
+            aria-current={section === 'card-manifests' ? 'page' : undefined}
+            className="c-segmented__item"
+            href={cardManifestAdministrationRoute()}
+          >
+            卡片清单
+          </Link>
         </div>
       </nav>
       {children}

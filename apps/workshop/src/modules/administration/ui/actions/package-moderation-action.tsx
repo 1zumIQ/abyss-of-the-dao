@@ -76,7 +76,7 @@ export function PackageModerationAction({
     try {
       reason = canonicalizeAdministrationReason(rawReason);
     } catch {
-      setError('内容治理操作未完成，请检查原因格式后重试。');
+      setError('内容状态修改失败，请检查原因后重试。');
       return;
     }
     const fingerprint = JSON.stringify({
@@ -150,7 +150,7 @@ export function PackageModerationAction({
       } else {
         setError(mutationError instanceof WorkshopMutationError
           ? mutationError.message
-          : '内容治理操作未完成，请检查原因格式后重试。');
+          : '内容状态修改失败，请检查原因后重试。');
       }
     } finally {
       pendingSubmission.current = false;
@@ -171,7 +171,7 @@ export function PackageModerationAction({
       <ModerationReasonDialog
         confirmLabel={action === 'soft-delete' ? '确认下架' : '确认恢复'}
         confirmVariant={action === 'soft-delete' ? 'destructive' : 'default'}
-        description="此操作会登记内容包治理状态，不会删除任何版本与文件；公开目录会通过后续 Registry 生成同步，原因会写入不可变审计记录。"
+        description="此操作只会修改内容包是否公开，不会删除任何版本或文件。公开目录会随后同步，操作原因会保存在记录中。"
         error={error}
         onOpenChange={changeOpen}
         onSubmit={(event) => { void submit(event); }}

@@ -83,7 +83,7 @@ export default async function PublisherAdministrationDetailPage({
 
   return (
     <AdministrationPage
-      lead="所有状态和角色变更都会重新校验当前管理员权限，并核对页面读取到的状态版本号。"
+      lead="每次修改账号状态或权限时，系统都会重新检查当前管理员权限，并确认页面内容没有过期。"
       section="publishers"
       title="发布者详情"
     >

@@ -49,9 +49,9 @@ export default async function PublisherAdministrationListPage({
   });
   return (
     <AdministrationPage
-      lead="查看当前发布者状态、角色、发布历史与审计记录，并执行最小必要的治理操作。"
+      lead="查看发布者的账号状态、权限、发布记录和操作记录，并根据需要调整。"
       section="publishers"
-      title="发布者治理"
+      title="发布者管理"
     >
       <PublisherList
         nextHref={nextHref}

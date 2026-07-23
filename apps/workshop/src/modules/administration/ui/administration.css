@@ -2,7 +2,7 @@
 @import "@daoyuan/ui/dialog.css";
 
 /* ==========================================================================
-   管理区(内容治理 / 发布者治理 / CardManifest 校验)
+   管理区(内容管理 / 发布者管理 / 卡片清单检查)
    布局容器、页头、面板、事实列表、空态、分段选择器、骨架屏等直接使用
    primitives.css 共享原语;此处只放管理区专属结构。
    命名:.c-admin-<块>__<元素>--<变体>;断点仅 40rem / 64rem。
@@ -30,6 +30,10 @@
 }
 
 /* ---- 筛选工具条(GET 表单,参数名即查询契约) ---- */
+.c-admin-filters {
+  align-items: flex-end;
+}
+
 .c-admin-filters__field {
   display: grid;
   gap: var(--space-1);
@@ -172,7 +176,7 @@
   line-height: 1.7;
 }
 
-/* ---- 治理表单 ---- */
+/* ---- 管理表单 ---- */
 .c-admin-form {
   display: grid;
   gap: var(--space-4);
@@ -199,7 +203,7 @@
   color: var(--success);
 }
 
-/* ---- 治理确认对话框 ---- */
+/* ---- 管理确认对话框 ---- */
 .c-admin-dialog__form {
   display: flex;
   min-height: 0;

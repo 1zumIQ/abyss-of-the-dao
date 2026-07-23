@@ -48,11 +48,11 @@ export function CardManifestCatalog({
         <div className="c-panel__head">
           <h2 className="c-panel__title" id="card-manifest-versions-title">Core 版本</h2>
           <span className="c-panel__meta">
-            共 {view.items.length} 个已发布版本，均通过发布时的完整性校验
+            共 {view.items.length} 个已发布版本，均已完成发布检查
           </span>
         </div>
         <div className="c-panel__body">
-          <ul aria-label="CardManifest Core 版本" className="c-admin-versions">
+          <ul aria-label="卡片清单 Core 版本" className="c-admin-versions">
             {view.items.map((item) => (
               <li key={item.coreVersion}>
                 <Link
@@ -77,7 +77,7 @@ export function CardManifestCatalog({
             {selected.source.formalName}
           </h2>
           <div className="c-admin-badges">
-            <Badge variant="secondary">完整性校验通过</Badge>
+            <Badge variant="secondary">检查通过</Badge>
             <Badge variant="outline">只读</Badge>
           </div>
         </div>
@@ -105,7 +105,7 @@ export function CardManifestCatalog({
             <CopyableHash label="源内容校验值" value={selected.source.contentHash} />
           </dl>
           <p className="c-admin-note">
-            这里展示发布内容的清单与校验值，供核对；修改只能通过代码仓库评审。
+            这里展示发布内容的清单与校验值，方便核对；如需修改，请通过代码评审。
           </p>
         </div>
       </section>

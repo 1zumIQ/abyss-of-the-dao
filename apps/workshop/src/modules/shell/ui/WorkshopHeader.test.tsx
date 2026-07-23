@@ -110,9 +110,14 @@ describe('WorkshopHeader', () => {
     const desktopPreviewLink = within(desktopNavigation).getByRole('link', {
       name: '本地预览',
     });
+    const desktopGovernanceLink = within(desktopNavigation).getByRole('link', {
+      name: '管理中心',
+    });
 
     expect(desktopPreviewLink).toHaveAttribute('href', '/workshop/configurations');
     expect(desktopPreviewLink).toHaveAttribute('aria-current', 'page');
+    expect(desktopGovernanceLink).toHaveAttribute('href', '/workshop/admin/packages');
+    expect(desktopGovernanceLink).not.toHaveAttribute('aria-current');
     expect(within(desktopNavigation).queryByText('我的配置')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '打开导航菜单' }));
@@ -133,11 +138,17 @@ describe('WorkshopHeader', () => {
     const mobilePreviewLink = within(mobileNavigation).getByRole('link', {
       name: '本地预览',
     });
+    const mobileGovernanceLink = within(mobileNavigation).getByRole('link', {
+      name: '管理中心',
+    });
 
     expect(mobilePreviewLink).toHaveAttribute('href', '/workshop/configurations');
     expect(mobilePreviewLink).toHaveAttribute('aria-current', 'page');
     expect(mobilePreviewLink).toHaveClass('c-workshop-sheet__link');
     expect(mobilePreviewLink.querySelector('.c-workshop-sheet__link-icon'))
+      .toBeInTheDocument();
+    expect(mobileGovernanceLink).toHaveAttribute('href', '/workshop/admin/packages');
+    expect(mobileGovernanceLink.querySelector('.c-workshop-sheet__link-icon'))
       .toBeInTheDocument();
     expect(within(mobileNavigation).getByRole('link', { name: '返回 Wiki' }))
       .toHaveAttribute('href', '/');
@@ -164,6 +175,22 @@ describe('WorkshopHeader', () => {
     expect(creatorLink).toHaveClass('c-workshop-nav-link');
     expect(creatorLink).toHaveAttribute('aria-current', 'page');
     expect(screen.getAllByRole('link', { name: '创作中心' })).toHaveLength(1);
+  });
+
+  it('marks the Workshop governance entry active across administration routes', () => {
+    mockUsePathname.mockReturnValue('/workshop/admin/publishers');
+
+    render(<WorkshopHeader />);
+
+    const desktopNavigation = screen.getByRole('navigation', {
+      name: 'Workshop 主导航',
+    });
+    const governanceLink = within(desktopNavigation).getByRole('link', {
+      name: '管理中心',
+    });
+
+    expect(governanceLink).toHaveAttribute('href', '/workshop/admin/packages');
+    expect(governanceLink).toHaveAttribute('aria-current', 'page');
   });
 
   it('opens shared account settings from the mobile sidebar without an eager session request', async () => {
