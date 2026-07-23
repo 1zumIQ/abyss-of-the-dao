@@ -272,7 +272,7 @@ pnpm build
 pnpm validate:architecture-baselines
 ```
 
-浏览器验收至少覆盖：
+浏览器验收至少覆盖桌面与 375px CSS viewport；375px 是当前 Gallery 的最小移动端验收宽度：
 
 1. 首次打开时只出现一条响应式骨架，不出现全宽巨型单卡或第二行骨架。
 2. 桌面和移动端 ready 首行人数等于实际列数，框只出现一次。
