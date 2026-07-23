@@ -75,16 +75,6 @@ export function useGalleryOrdering({
   );
 
   return useMemo(() => {
-    if (shuffleSeed === undefined) {
-      return {
-        characters: [],
-        featuredRow: featureEnabled && orderingWeeklyRanking.state !== 'failed'
-          ? { state: 'loading' as const }
-          : undefined,
-        appliedMode: 'random' as const,
-      };
-    }
-
     const featuredTop = orderingWeeklyRanking.featuredTopByVersion?.[version];
     const galleryFeaturedTop: GalleryFeaturedTop | undefined = featuredTop?.state === 'ready'
       ? {
@@ -103,10 +93,20 @@ export function useGalleryOrdering({
         }
         : undefined;
 
+    if (shuffleSeed === undefined && mode !== 'legacy') {
+      return {
+        characters: [],
+        featuredRow: featureEnabled && orderingWeeklyRanking.state !== 'failed'
+          ? { state: 'loading' as const }
+          : undefined,
+        appliedMode: 'random' as const,
+      };
+    }
+
     return orderGalleryCharacters(candidates, {
       mode,
       query,
-      shuffleSeed,
+      shuffleSeed: shuffleSeed ?? 0,
       weeklyRanking: orderingWeeklyRanking,
       featuredTop: galleryFeaturedTop,
       featuredColumnCount,

@@ -4,12 +4,17 @@ import {
 } from '@/modules/catalog/applause/client';
 import {
   compareWeeklyCharacters,
+  realmSortWeight,
   selectTopWeeklyCharacters,
 } from '@daoyuan/catalog/character/domain';
-import type { GalleryCharacter, GalleryFeaturedRow } from '@/modules/catalog/gallery/contracts';
+import type {
+  GalleryCharacter,
+  GalleryFeaturedRow,
+  GalleryOrderMode,
+} from '@/modules/catalog/gallery/contracts';
 import { characterSearchRelevance } from './character-search';
 
-export type GalleryOrderMode = 'discovery' | 'ranked';
+export type { GalleryOrderMode } from '@/modules/catalog/gallery/contracts';
 
 export interface WeeklyRanking {
   state: 'idle' | 'loading' | 'ready' | 'failed';
@@ -39,7 +44,7 @@ export interface GalleryOrderingOptions {
 export interface GalleryOrderingResult {
   characters: GalleryCharacter[];
   featuredRow?: GalleryFeaturedRow;
-  appliedMode: 'random' | 'ranked';
+  appliedMode: 'legacy' | 'random' | 'ranked';
 }
 
 function mixUint32(value: number): number {
@@ -100,6 +105,28 @@ function rankedOrder(
   });
 }
 
+function legacyOrder(
+  characters: readonly GalleryCharacter[],
+  query: string,
+): GalleryCharacter[] {
+  const relevance = new Map<GalleryCharacter, number>();
+  for (const character of characters) {
+    relevance.set(character, characterSearchRelevance(character, query));
+  }
+
+  return [...characters].sort((a, b) => {
+    const relevanceDelta = relevance.get(a)! - relevance.get(b)!;
+    if (relevanceDelta !== 0) return relevanceDelta;
+
+    const realmDelta = realmSortWeight(a.realmTier) - realmSortWeight(b.realmTier);
+    if (realmDelta !== 0) return realmDelta;
+
+    const nameDelta = a.name.localeCompare(b.name, 'zh-CN');
+    if (nameDelta !== 0) return nameDelta;
+    return a.id - b.id;
+  });
+}
+
 function isKnownColumnCount(value: number | undefined): value is number {
   return Number.isSafeInteger(value) && (value ?? 0) > 0;
 }
@@ -133,23 +160,27 @@ export function orderGalleryCharacters(
   candidates: readonly GalleryCharacter[],
   options: GalleryOrderingOptions,
 ): GalleryOrderingResult {
-  const randomCharacters = stableRandomOrder(candidates, options.shuffleSeed);
+  const isLegacy = options.mode === 'legacy';
+  const fallbackCharacters = isLegacy
+    ? legacyOrder(candidates, options.query)
+    : stableRandomOrder(candidates, options.shuffleSeed);
+  const fallbackMode = isLegacy ? 'legacy' as const : 'random' as const;
 
-  if (!options.featureEnabled && options.mode === 'discovery') {
-    return { characters: randomCharacters, appliedMode: 'random' };
+  if (!options.featureEnabled && options.mode !== 'ranked') {
+    return { characters: fallbackCharacters, appliedMode: fallbackMode };
   }
 
   if (options.weeklyRanking.state === 'idle' || options.weeklyRanking.state === 'loading') {
     return {
-      characters: randomCharacters,
+      characters: fallbackCharacters,
       ...(options.featureEnabled ? { featuredRow: { state: 'loading' as const } } : {}),
-      appliedMode: 'random',
+      appliedMode: fallbackMode,
     };
   }
 
   const weeklyCounts = completeWeeklyCounts(candidates, options.weeklyRanking);
   if (!weeklyCounts) {
-    return { characters: randomCharacters, appliedMode: 'random' };
+    return { characters: fallbackCharacters, appliedMode: fallbackMode };
   }
 
   if (!options.featureEnabled) {
@@ -159,16 +190,17 @@ export function orderGalleryCharacters(
         appliedMode: 'ranked',
       };
     }
-    return { characters: randomCharacters, appliedMode: 'random' };
+    return { characters: fallbackCharacters, appliedMode: fallbackMode };
   }
 
   const orderedCharacters = options.mode === 'ranked'
     ? rankedOrder(candidates, options.query, weeklyCounts)
-    : randomCharacters;
+    : fallbackCharacters;
+  const appliedMode = options.mode === 'ranked' ? 'ranked' as const : fallbackMode;
   if (options.featuredTop?.state !== 'ready') {
     return {
       characters: orderedCharacters,
-      appliedMode: options.mode === 'ranked' ? 'ranked' : 'random',
+      appliedMode,
     };
   }
 
@@ -176,7 +208,7 @@ export function orderGalleryCharacters(
     return {
       characters: orderedCharacters,
       featuredRow: { state: 'loading' },
-      appliedMode: options.mode === 'ranked' ? 'ranked' : 'random',
+      appliedMode,
     };
   }
 
@@ -194,7 +226,7 @@ export function orderGalleryCharacters(
   if (featuredCharacters.length === 0) {
     return {
       characters: orderedCharacters,
-      appliedMode: options.mode === 'ranked' ? 'ranked' : 'random',
+      appliedMode,
     };
   }
   const featuredIds = new Set(featuredCharacters.map((character) => character.id));
@@ -207,6 +239,6 @@ export function orderGalleryCharacters(
       count: featuredCharacters.length,
       source: options.featuredTop.source,
     },
-    appliedMode: options.mode === 'ranked' ? 'ranked' : 'random',
+    appliedMode,
   };
 }
