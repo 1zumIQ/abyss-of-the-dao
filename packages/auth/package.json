@@ -8,6 +8,7 @@
     "./contracts": "./src/contracts/index.ts",
     "./session/config": "./src/session/config.ts",
     "./session/server": "./src/session/server/index.ts",
+    "./server/dpop-consumer": "./src/server/dpop-consumer/index.ts",
     "./server/principal": "./src/server/principal.ts"
   },
   "scripts": {

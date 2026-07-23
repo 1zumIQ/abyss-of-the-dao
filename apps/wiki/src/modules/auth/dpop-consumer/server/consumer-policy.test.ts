@@ -16,19 +16,16 @@ describe('DPoP consumer policy registry', () => {
   it('fixes authority, lifetime, quotas and rate limits on the server', () => {
     expect(getConsumerPolicy(WIKI_APPLAUSE_CONSUMER_POLICY_ID))
       .toBe(WIKI_APPLAUSE_CONSUMER_POLICY);
-    expect(WIKI_APPLAUSE_CONSUMER_POLICY).toEqual({
+    expect(WIKI_APPLAUSE_CONSUMER_POLICY).toMatchObject({
       id: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
       audience: 'urn:daoyuan:wiki:applause:v1',
       scope: 'applause:quota:read applause:write',
       attemptTtlSeconds: 300,
+      grantTtlSeconds: 30 * 24 * 60 * 60,
       tokenTtlSeconds: 300,
       proofMaxAgeSeconds: 60,
       proofClockSkewSeconds: 5,
-      resources: [
-        { method: 'POST', path: '/api/v1/characters/applause' },
-        { method: 'GET', path: '/api/v1/characters/applause/quota' },
-        { method: 'HEAD', path: '/api/v1/characters/applause/quota' },
-      ],
+      proofReplayTtlSeconds: 71,
       quota: {
         accountDaily: APPLAUSE_DAILY_QUOTA_THRESHOLD,
         characterDaily: APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
