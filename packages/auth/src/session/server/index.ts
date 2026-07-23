@@ -89,6 +89,18 @@ export type RequestSession = Readonly<{
   source: AuthSessionSource;
 }>;
 
+export type RequestSessionUnauthenticatedReason = 'cookie-missing' | 'session-invalid';
+
+export type RequestSessionInspection =
+  | Readonly<{
+    authenticated: true;
+    requestSession: RequestSession;
+  }>
+  | Readonly<{
+    authenticated: false;
+    reason: RequestSessionUnauthenticatedReason;
+  }>;
+
 function issuerFor(config: AuthSessionRuntimeConfig): string {
   return `daoyuan:${config.environment}`;
 }
@@ -169,24 +181,42 @@ function readCookie(header: string | null, name: string): string | null {
   return value || null;
 }
 
+export async function inspectRequestSession(
+  request: Request,
+  config: AuthSessionRuntimeConfig,
+  now = new Date(),
+  sources: readonly AuthSessionSource[] = AUTH_SESSION_PRIMARY_ONLY,
+): Promise<RequestSessionInspection> {
+  const cookieHeader = request.headers.get('cookie');
+  let foundSessionCookie = false;
+  for (const source of sources) {
+    const cookieName = source === 'primary' ? config.primaryCookieName : config.embedCookieName;
+    const token = readCookie(cookieHeader, cookieName);
+    if (!token) continue;
+    foundSessionCookie = true;
+    try {
+      const session = await decryptDiscordSessionToken(token, config, now);
+      return {
+        authenticated: true,
+        requestSession: { source, token, session },
+      };
+    } catch {
+      // Each allowed source is independently authenticated; a corrupt primary
+      // only permits fallback when the caller explicitly enabled embed sources.
+    }
+  }
+  return {
+    authenticated: false,
+    reason: foundSessionCookie ? 'session-invalid' : 'cookie-missing',
+  };
+}
+
 export async function readRequestSession(
   request: Request,
   config: AuthSessionRuntimeConfig,
   now = new Date(),
   sources: readonly AuthSessionSource[] = AUTH_SESSION_PRIMARY_ONLY,
 ): Promise<RequestSession | null> {
-  const cookieHeader = request.headers.get('cookie');
-  for (const source of sources) {
-    const cookieName = source === 'primary' ? config.primaryCookieName : config.embedCookieName;
-    const token = readCookie(cookieHeader, cookieName);
-    if (!token) continue;
-    try {
-      const session = await decryptDiscordSessionToken(token, config, now);
-      return { source, token, session };
-    } catch {
-      // Each allowed source is independently authenticated; a corrupt primary
-      // only permits fallback when the caller explicitly enabled embed sources.
-    }
-  }
-  return null;
+  const inspection = await inspectRequestSession(request, config, now, sources);
+  return inspection.authenticated ? inspection.requestSession : null;
 }

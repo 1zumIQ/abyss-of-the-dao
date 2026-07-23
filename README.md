@@ -26,6 +26,8 @@ Wiki 与 Scripts 只能通过 `@daoyuan/catalog-data/server` 或其它显式 pac
 - [Monorepo、Multi-Zone 与模块边界规范](./docs/architecture/project-structure.md)
 - [pnpm Monorepo、Turborepo 与 Multi-Zones ADR](./docs/decisions/2026-07-16-monorepo-turborepo-multi-zone.md)
 - [模块化单体历史 ADR](./docs/decisions/2026-07-15-modular-monolith.md)
+- [Discord 账户认证与嵌入流程规格](./docs/architecture/discord-auth-spec.md)
+- [能力驱动认证流程 ADR](./docs/decisions/2026-07-23-capability-driven-auth-flow.md)
 - [Workshop 内容平台架构](./docs/architecture/workshop-content-platform.md)
 - [Workshop 本地配置预览与依赖检查规格](./docs/architecture/workshop-local-configuration-preview.md)
 - [Workshop 本地临时预览、RegistrySnapshot 与本地求解 ADR](./docs/decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
