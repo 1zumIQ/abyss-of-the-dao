@@ -163,8 +163,11 @@ describe('WorldbookFields advanced metadata', () => {
 
       expect(controlId).toBe(`${idPrefix}-${metadata.controlSuffix}`);
       expect(markup).toContain(`id="${controlId}"`);
-      expect(markup).toContain(`aria-describedby="${descriptionId}"`);
+      expect(markup).toContain(
+        `aria-describedby="${descriptionId} ${controlId}-default"`,
+      );
       expect(markup).toContain(`id="${descriptionId}"`);
+      expect(markup).toContain(`id="${controlId}-default"`);
       expect(markup).toContain(metadata.meaning);
       expect(markup).toContain(metadata.defaultValue);
       expect(markup).toContain(metadata.validRange);

@@ -120,6 +120,14 @@ describe('Workshop public page delivery', () => {
     expect(filters).not.toContain('<form');
   });
 
+  it('keeps public filters in one compact responsive row', () => {
+    const styles = routeSource('../../modules/registry/ui/registry.css');
+    expect(styles).toContain('flex-wrap: nowrap');
+    expect(styles).toContain('.c-pub-filters__search');
+    expect(styles).toContain('min-width: 0');
+    expect(styles).toContain('width: clamp(6.5rem, 24vw, 7.5rem)');
+  });
+
   it('drops marketing hero copy and English eyebrows from public pages', () => {
     const sources = [
       routeSource('./(consumer)/page.tsx'),

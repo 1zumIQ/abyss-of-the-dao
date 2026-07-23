@@ -434,7 +434,7 @@ function EntryEditor({
                   <span>可用于不同服装、表情或场景。</span>
                 </div>
                 <Input aria-label="备用肖像名称" value={variantLabel} maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH} disabled={!editable} placeholder="例如：微笑、夜晚或战斗服" onChange={(event) => setVariantLabel(event.currentTarget.value)} />
-                <Button type="button" size="sm" variant="outline" disabled={!editable || !variantLabel || pending !== null} onClick={() => void addVariant().catch(() => undefined)}>{pending === 'variant' ? '正在添加…' : '添加'}</Button>
+                <Button type="button" variant="outline" disabled={!editable || !variantLabel || pending !== null} onClick={() => void addVariant().catch(() => undefined)}>{pending === 'variant' ? '正在添加…' : '添加'}</Button>
               </div>
             </div>
           </section>

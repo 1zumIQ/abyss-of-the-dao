@@ -123,7 +123,7 @@ export function AuthoringIssuesDrawer({ draftId, compact = false }: AuthoringIss
       <WorkshopDrawerTrigger asChild>
         <Button
           type="button"
-          variant="outline"
+          variant={compact ? 'ghost' : 'outline'}
           size={compact ? 'sm' : 'default'}
           className={compact ? 'c-ed-topbar__issues' : 'c-ed-issues-trigger'}
           aria-label={compact ? triggerLabel : undefined}

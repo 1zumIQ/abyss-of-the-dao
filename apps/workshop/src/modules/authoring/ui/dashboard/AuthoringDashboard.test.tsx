@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 
@@ -81,6 +81,17 @@ describe('AuthoringDashboard', () => {
     expect(markup).toContain('雪景增强');
     expect(markup).toContain('c-dashboard-row__cover');
     expect(markup).toContain('作品 / ID');
+    expect(markup).toContain('正式版本');
+    expect(markup).toContain('c-dashboard-row__stage-meta');
+    expect(markup).toContain('c-dashboard-row__version');
+    expect(markup).toContain('data-kind="version"');
+    expect(markup).toContain('>v1.0.0</span>');
+    expect(markup).toContain('c-dashboard-row__meta');
+    expect(markup).toContain('>正式</span><strong>未发布</strong>');
+    expect(markup).not.toContain('草稿 v1.0.0');
+    expect(markup).toContain('更新时间');
+    expect(markup).toContain('c-dashboard-row__updated');
+    expect(markup).toContain('复制作品 ID');
     expect(markup).toContain('c-dashboard-progress');
     expect(markup).toContain('发布进度：草稿');
     expect(markup).toContain('编辑草稿');
@@ -138,6 +149,7 @@ describe('AuthoringDashboard', () => {
 
     const trigger = screen.getByRole('button', { name: '雪景增强 的更多操作' });
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(trigger).toHaveAttribute('data-variant', 'ghost');
 
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
 
@@ -147,6 +159,63 @@ describe('AuthoringDashboard', () => {
       .toHaveAttribute('data-disabled');
     expect(screen.getByRole('menuitem', { name: '删除草稿' }))
       .toHaveClass('c-menu__item--danger');
+  });
+
+  it('copies a package ID from its row', async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    render(
+      <AuthoringDashboard
+        dashboard={{
+          ...createUnprovisionedAuthoringDashboard(),
+          packages: [dashboardPackage({})],
+        }}
+      />,
+    );
+
+    const copyButton = screen.getByRole('button', { name: '复制作品 ID' });
+    expect(copyButton).toHaveAttribute('data-variant', 'ghost');
+    fireEvent.click(copyButton);
+
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith(
+        'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow',
+      );
+    });
+    expect(screen.getByRole('button', { name: '已复制' })).toBeInTheDocument();
+  });
+
+  it('filters packages from the compact view configuration menu', () => {
+    const dashboard = {
+      ...createUnprovisionedAuthoringDashboard(),
+      packages: [
+        dashboardPackage({}),
+        dashboardPackage({
+          packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac39009',
+          packageId: 'dlc:daoyuan.official',
+          packageType: 'dlc',
+          slug: 'official',
+          displayName: '官方扩展',
+        }),
+      ],
+    };
+
+    render(<AuthoringDashboard dashboard={dashboard} />);
+
+    const trigger = screen.getByRole('button', {
+      name: '筛选与排序，全部类型 / 全部状态 / 最近更新',
+    });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '官方 DLC' }));
+
+    expect(screen.queryByText('雪景增强')).not.toBeInTheDocument();
+    expect(screen.getByText('官方扩展')).toBeInTheDocument();
+    expect(trigger).toHaveAccessibleName('筛选与排序，官方 DLC / 全部状态 / 最近更新');
+    expect(screen.getByRole('menu')).toBeInTheDocument();
   });
 
   it('renders the empty state with creation and directory links', () => {
