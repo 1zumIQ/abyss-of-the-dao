@@ -1,0 +1,426 @@
+import {
+  createEnvelopeSchema,
+  createVersionedEnvelopeCodec,
+} from '@daoyuan/schema/versioned-envelope';
+import { z } from 'zod';
+
+// This protocol is the stable browser boundary shared by Workshop and Scripts.
+export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 1 as const;
+export const WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE =
+  'daoyuan-workshop-frame' as const;
+export const WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE =
+  'daoyuan-workshop-host' as const;
+
+export const WORKSHOP_TAVERN_PROTOCOL_LIMITS = Object.freeze({
+  artifacts: 256,
+  diagnostics: 256,
+  entries: 4_096,
+  identifier: 256,
+  packages: 256,
+  text: 512 * 1_024,
+  worldbooks: 256,
+} as const);
+
+const safeTokenSchema = z.string()
+  .min(8)
+  .max(128)
+  .regex(/^[a-zA-Z0-9_-]+$/u);
+const opaqueIdSchema = safeTokenSchema;
+const actionIdSchema = safeTokenSchema;
+const lowercaseUuidV4Schema = z.uuidv4().refine(
+  (value) => value === value.toLowerCase(),
+  'Expected a lowercase UUIDv4',
+);
+const lowercaseSha256Schema = z.string().regex(/^[0-9a-f]{64}$/u);
+const boundedIdentifierSchema = z.string()
+  .min(1)
+  .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier)
+  .refine(
+    (value) => value === value.trim() && !/[\p{Cc}\p{Cs}]/u.test(value),
+    'Expected a trimmed identifier without control characters',
+  );
+const boundedTextSchema = z.string()
+  .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.text);
+const positiveSafeIntegerSchema = z.number().int().positive().safe();
+const nonNegativeSafeIntegerSchema = z.number().int().nonnegative().safe();
+const nullablePositiveSafeIntegerSchema = positiveSafeIntegerSchema.nullable();
+const registryGenerationSchema = z.string().regex(/^[1-9][0-9]*$/u);
+const transferableBytesSchema = z.custom<Uint8Array>(
+  (value) => value instanceof Uint8Array
+    && value.byteLength > 0
+    && value.byteLength <= 128 * 1_024 * 1_024,
+  'Expected bounded transferable bytes',
+);
+
+export const workshopTavernRegistryIdentitySchemaV1 = z.strictObject({
+  trustDomain: z.enum(['production', 'preview']),
+  generation: registryGenerationSchema,
+  indexSha256: lowercaseSha256Schema,
+});
+
+export const workshopTavernArtifactIdentitySchemaV1 = z.strictObject({
+  sha256: lowercaseSha256Schema,
+  byteLength: positiveSafeIntegerSchema,
+  mediaType: z.literal('application/vnd.daoyuan.dymod+zip'),
+});
+
+export const workshopTavernReleaseIdentitySchemaV1 = z.strictObject({
+  packageId: boundedIdentifierSchema,
+  version: boundedIdentifierSchema,
+  artifact: workshopTavernArtifactIdentitySchemaV1,
+  releaseDocumentSha256: lowercaseSha256Schema,
+  signingKeyId: boundedIdentifierSchema,
+});
+
+const worldbookKeywordSchema = z.string().max(4_096);
+const worldbookKeywordsSchema = z.array(worldbookKeywordSchema).max(256);
+
+export const workshopTavernWorldbookEntrySchemaV1 = z.strictObject({
+  uid: nonNegativeSafeIntegerSchema,
+  name: z.string().max(1_024),
+  enabled: z.boolean(),
+  strategy: z.strictObject({
+    type: z.enum(['constant', 'selective', 'vectorized']),
+    keys: worldbookKeywordsSchema,
+    keysSecondary: z.strictObject({
+      logic: z.enum(['and_any', 'and_all', 'not_all', 'not_any']),
+      keys: worldbookKeywordsSchema,
+    }),
+    scanDepth: z.union([
+      z.literal('same_as_global'),
+      nonNegativeSafeIntegerSchema,
+    ]),
+  }),
+  position: z.strictObject({
+    type: z.enum([
+      'before_character_definition',
+      'after_character_definition',
+      'before_example_messages',
+      'after_example_messages',
+      'before_author_note',
+      'after_author_note',
+      'at_depth',
+      'outlet',
+    ]),
+    role: z.enum(['system', 'assistant', 'user']),
+    depth: nonNegativeSafeIntegerSchema,
+    order: z.number().int().safe(),
+  }),
+  content: boundedTextSchema,
+  probability: z.number().int().min(0).max(100),
+  recursion: z.strictObject({
+    preventIncoming: z.boolean(),
+    preventOutgoing: z.boolean(),
+    delayUntil: nullablePositiveSafeIntegerSchema,
+  }),
+  effect: z.strictObject({
+    sticky: nullablePositiveSafeIntegerSchema,
+    cooldown: nullablePositiveSafeIntegerSchema,
+    delay: nullablePositiveSafeIntegerSchema,
+  }),
+});
+
+export const workshopTavernRegexSchemaV1 = z.strictObject({
+  id: lowercaseUuidV4Schema,
+  scriptName: z.string().max(1_024),
+  enabled: z.boolean(),
+  findRegex: boundedTextSchema,
+  replaceString: boundedTextSchema,
+  trimStrings: z.array(z.string().max(4_096)).max(256),
+  source: z.strictObject({
+    userInput: z.boolean(),
+    aiOutput: z.boolean(),
+    slashCommand: z.boolean(),
+    worldInfo: z.boolean(),
+    reasoning: z.boolean(),
+  }),
+  destination: z.strictObject({
+    display: z.boolean(),
+    prompt: z.boolean(),
+  }),
+  runOnEdit: z.boolean(),
+  minDepth: z.number().int().safe().nullable(),
+  maxDepth: z.number().int().safe().nullable(),
+});
+
+const workshopTavernManagedEntryIdentitySchemaV1 = z.strictObject({
+  packageId: boundedIdentifierSchema,
+  version: boundedIdentifierSchema,
+  artifactSha256: lowercaseSha256Schema,
+  entryId: boundedIdentifierSchema,
+  kind: z.enum(['worldbook', 'character', 'regex']),
+});
+
+export const workshopTavernSnapshotWorldbookEntrySchemaV1 = z.strictObject({
+  sourceId: opaqueIdSchema,
+  source: z.enum(['primary', 'managed-additional']),
+  managed: workshopTavernManagedEntryIdentitySchemaV1.nullable(),
+  entry: workshopTavernWorldbookEntrySchemaV1,
+});
+
+export const workshopTavernSnapshotRegexSchemaV1 = z.strictObject({
+  sourceId: opaqueIdSchema,
+  managed: workshopTavernManagedEntryIdentitySchemaV1
+    .extend({ regexId: lowercaseUuidV4Schema })
+    .nullable(),
+  regex: workshopTavernRegexSchemaV1,
+});
+
+export const workshopTavernInstallationSummarySchemaV1 = z.strictObject({
+  installationId: lowercaseUuidV4Schema,
+  revision: positiveSafeIntegerSchema,
+  registry: workshopTavernRegistryIdentitySchemaV1,
+  planHash: lowercaseSha256Schema,
+  packages: z.array(z.strictObject({
+    packageId: boundedIdentifierSchema,
+    version: boundedIdentifierSchema,
+    artifactSha256: lowercaseSha256Schema,
+    releaseDocumentSha256: lowercaseSha256Schema,
+    entries: z.array(z.strictObject({
+      entryId: boundedIdentifierSchema,
+      kind: z.enum(['worldbook', 'character', 'regex']),
+      regexId: lowercaseUuidV4Schema.optional(),
+    })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+  })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
+});
+
+export const workshopTavernSnapshotSchemaV1 = z.strictObject({
+  snapshotId: opaqueIdSchema,
+  cardName: z.string().max(1_024),
+  installation: workshopTavernInstallationSummarySchemaV1.nullable(),
+  worldbookEntries: z.array(workshopTavernSnapshotWorldbookEntrySchemaV1)
+    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+  regexes: z.array(workshopTavernSnapshotRegexSchemaV1)
+    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+  diagnostics: z.array(z.strictObject({
+    code: z.enum([
+      'host-incompatible',
+      'installation-drift',
+      'orphan-binding-marker',
+      'ownership-ambiguous',
+      'primary-worldbook-unreadable',
+      'resource-limit-exceeded',
+    ]),
+  })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.diagnostics),
+});
+
+export const workshopTavernPlanPackageSchemaV1 = z.strictObject({
+  release: workshopTavernReleaseIdentitySchemaV1,
+  entries: z.array(z.strictObject({
+    entryId: boundedIdentifierSchema,
+    kind: z.enum(['worldbook', 'character', 'regex']),
+    enabled: z.boolean(),
+    regexId: lowercaseUuidV4Schema.optional(),
+  })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+});
+
+const workshopTavernWorldbookPlanEntrySchemaV1 = z.strictObject({
+  identity: workshopTavernManagedEntryIdentitySchemaV1,
+  entry: workshopTavernWorldbookEntrySchemaV1.omit({ uid: true }),
+});
+
+const workshopTavernRegexPlanEntrySchemaV1 = z.strictObject({
+  identity: workshopTavernManagedEntryIdentitySchemaV1.extend({
+    kind: z.literal('regex'),
+  }),
+  regex: workshopTavernRegexSchemaV1,
+});
+
+export const workshopTavernApplyPlanSchemaV1 = z.strictObject({
+  snapshotId: opaqueIdSchema,
+  registry: workshopTavernRegistryIdentitySchemaV1,
+  packages: z.array(workshopTavernPlanPackageSchemaV1)
+    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
+  worldbookEntries: z.array(workshopTavernWorldbookPlanEntrySchemaV1)
+    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+  regexes: z.array(workshopTavernRegexPlanEntrySchemaV1)
+    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+  primarySwitches: z.array(z.strictObject({
+    sourceId: opaqueIdSchema,
+    enabled: z.boolean(),
+  })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+});
+
+export const workshopTavernArtifactTransferSchemaV1 = z.strictObject({
+  release: workshopTavernReleaseIdentitySchemaV1,
+  releaseDocumentBytes: transferableBytesSchema,
+  artifactBytes: transferableBytesSchema,
+});
+
+const frameMessageBase = {
+  source: z.literal(WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE),
+  channelId: safeTokenSchema,
+  sessionNonce: safeTokenSchema,
+};
+
+const hostMessageBase = {
+  source: z.literal(WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE),
+  channelId: safeTokenSchema,
+  sessionNonce: safeTokenSchema,
+};
+
+export const workshopTavernFrameMessageDataSchemaV1 = z.discriminatedUnion(
+  'type',
+  [
+    z.strictObject({
+      ...frameMessageBase,
+      type: z.literal('handshake'),
+      actionId: actionIdSchema,
+    }),
+    z.strictObject({
+      ...frameMessageBase,
+      type: z.literal('capture-snapshot'),
+      actionId: actionIdSchema,
+    }),
+    z.strictObject({
+      ...frameMessageBase,
+      type: z.literal('prepare-apply'),
+      actionId: actionIdSchema,
+      plan: workshopTavernApplyPlanSchemaV1,
+      artifacts: z.array(workshopTavernArtifactTransferSchemaV1)
+        .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.artifacts),
+    }),
+    z.strictObject({
+      ...frameMessageBase,
+      type: z.literal('apply-prepared'),
+      actionId: actionIdSchema,
+      previewId: opaqueIdSchema,
+    }),
+    z.strictObject({
+      ...frameMessageBase,
+      type: z.literal('cancel'),
+      actionId: actionIdSchema,
+    }),
+  ],
+);
+
+const workshopTavernFailureCodeSchemaV1 = z.enum([
+  'busy',
+  'cancelled',
+  'host-incompatible',
+  'input-invalid',
+  'ownership-ambiguous',
+  'partial-apply',
+  'replay',
+  'session-invalid',
+  'stale',
+  'verification-failed',
+  'write-failed',
+]);
+
+export const workshopTavernHostMessageDataSchemaV1 = z.discriminatedUnion(
+  'type',
+  [
+    z.strictObject({
+      ...hostMessageBase,
+      type: z.literal('ready'),
+      actionId: actionIdSchema,
+      releaseId: boundedIdentifierSchema,
+      generation: positiveSafeIntegerSchema,
+      capabilities: z.strictObject({
+        captureSnapshot: z.literal(true),
+        prepareApply: z.literal(true),
+        applyPrepared: z.literal(true),
+        transferableArtifacts: z.literal(true),
+      }),
+    }),
+    z.strictObject({
+      ...hostMessageBase,
+      type: z.literal('snapshot'),
+      actionId: actionIdSchema,
+      snapshot: workshopTavernSnapshotSchemaV1,
+    }),
+    z.strictObject({
+      ...hostMessageBase,
+      type: z.literal('prepared'),
+      actionId: actionIdSchema,
+      snapshotId: opaqueIdSchema,
+      previewId: opaqueIdSchema,
+      planHash: lowercaseSha256Schema,
+    }),
+    z.strictObject({
+      ...hostMessageBase,
+      type: z.literal('apply-state'),
+      actionId: actionIdSchema,
+      state: z.enum(['preflight', 'mutating', 'verifying']),
+      dismissible: z.boolean(),
+    }),
+    z.strictObject({
+      ...hostMessageBase,
+      type: z.literal('result'),
+      actionId: actionIdSchema,
+      snapshotId: opaqueIdSchema,
+      partial: z.literal(false),
+    }),
+    z.strictObject({
+      ...hostMessageBase,
+      type: z.literal('failure'),
+      actionId: actionIdSchema,
+      code: workshopTavernFailureCodeSchemaV1,
+      partial: z.boolean(),
+    }),
+    z.strictObject({
+      ...hostMessageBase,
+      type: z.literal('session-invalidated'),
+      actionId: actionIdSchema,
+      reason: z.enum(['character-changed', 'closed', 'reloaded']),
+    }),
+  ],
+);
+
+const workshopTavernFrameMessageEnvelopeSchemaV1 = createEnvelopeSchema(
+  WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
+  workshopTavernFrameMessageDataSchemaV1,
+);
+const workshopTavernHostMessageEnvelopeSchemaV1 = createEnvelopeSchema(
+  WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
+  workshopTavernHostMessageDataSchemaV1,
+);
+
+export const workshopTavernFrameMessageCodec = createVersionedEnvelopeCodec({
+  schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
+  dataSchema: workshopTavernFrameMessageDataSchemaV1,
+  persistedSchema: workshopTavernFrameMessageEnvelopeSchemaV1,
+  migrate: (persisted) => persisted.data,
+});
+
+export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
+  schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
+  dataSchema: workshopTavernHostMessageDataSchemaV1,
+  persistedSchema: workshopTavernHostMessageEnvelopeSchemaV1,
+  migrate: (persisted) => persisted.data,
+});
+
+export type WorkshopTavernRegistryIdentityV1 = z.infer<
+  typeof workshopTavernRegistryIdentitySchemaV1
+>;
+export type WorkshopTavernArtifactIdentityV1 = z.infer<
+  typeof workshopTavernArtifactIdentitySchemaV1
+>;
+export type WorkshopTavernReleaseIdentityV1 = z.infer<
+  typeof workshopTavernReleaseIdentitySchemaV1
+>;
+export type WorkshopTavernWorldbookEntryV1 = z.infer<
+  typeof workshopTavernWorldbookEntrySchemaV1
+>;
+export type WorkshopTavernRegexV1 = z.infer<
+  typeof workshopTavernRegexSchemaV1
+>;
+export type WorkshopTavernInstallationSummaryV1 = z.infer<
+  typeof workshopTavernInstallationSummarySchemaV1
+>;
+export type WorkshopTavernSnapshotV1 = z.infer<
+  typeof workshopTavernSnapshotSchemaV1
+>;
+export type WorkshopTavernApplyPlanV1 = z.infer<
+  typeof workshopTavernApplyPlanSchemaV1
+>;
+export type WorkshopTavernArtifactTransferV1 = z.infer<
+  typeof workshopTavernArtifactTransferSchemaV1
+>;
+export type WorkshopTavernFrameMessageV1 = z.infer<
+  typeof workshopTavernFrameMessageDataSchemaV1
+>;
+export type WorkshopTavernHostMessageV1 = z.infer<
+  typeof workshopTavernHostMessageDataSchemaV1
+>;
