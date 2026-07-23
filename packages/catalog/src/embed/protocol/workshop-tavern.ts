@@ -69,8 +69,87 @@ export const workshopTavernReleaseIdentitySchemaV1 = z.strictObject({
   version: boundedIdentifierSchema,
   artifact: workshopTavernArtifactIdentitySchemaV1,
   releaseDocumentSha256: lowercaseSha256Schema,
-  signingKeyId: boundedIdentifierSchema,
 });
+
+export const workshopTavernTransferredReleaseIdentitySchemaV1 =
+  workshopTavernReleaseIdentitySchemaV1.extend({
+    signingKeyId: boundedIdentifierSchema,
+  });
+
+const workshopManagedEntryMarkerSchemaV1 = z.strictObject({
+  title: z.string().min(1).max(256).refine(
+    (value) => !value.includes('[') && !value.includes(']'),
+  ),
+  packageType: z.enum(['dlc', 'mod']),
+  packageId: boundedIdentifierSchema,
+  version: boundedIdentifierSchema,
+  artifactSha256Prefix: z.string().regex(/^[0-9a-f]{16}$/u),
+  entryId: boundedIdentifierSchema,
+}).superRefine((marker, context) => {
+  if (!marker.packageId.startsWith(`${marker.packageType}:`)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['packageType'],
+      message: 'Marker namespace does not match package ID',
+    });
+  }
+});
+
+export type WorkshopManagedEntryMarkerV1 = z.infer<
+  typeof workshopManagedEntryMarkerSchemaV1
+>;
+
+function splitWorkshopManagedEntryMarker(
+  value: string,
+): readonly string[] | null {
+  if (!value.startsWith('[') || !value.endsWith(']')) return null;
+  const segments: string[] = [];
+  let cursor = 0;
+  while (cursor < value.length) {
+    if (value[cursor] !== '[') return null;
+    const end = value.indexOf(']', cursor + 1);
+    if (end <= cursor + 1) return null;
+    segments.push(value.slice(cursor + 1, end));
+    cursor = end + 1;
+  }
+  return segments.length === 5 ? segments : null;
+}
+
+export function parseWorkshopManagedEntryMarkerV1(
+  input: unknown,
+): WorkshopManagedEntryMarkerV1 | null {
+  if (typeof input !== 'string') return null;
+  const segments = splitWorkshopManagedEntryMarker(input);
+  if (!segments) return null;
+  const [namespace, title, version, artifactClaim, entryId] = segments;
+  const separator = artifactClaim.indexOf('#');
+  if (
+    separator <= 0
+    || separator !== artifactClaim.lastIndexOf('#')
+    || separator === artifactClaim.length - 1
+  ) {
+    return null;
+  }
+  const parsed = workshopManagedEntryMarkerSchemaV1.safeParse({
+    title,
+    packageType: namespace.toLowerCase(),
+    version,
+    packageId: artifactClaim.slice(0, separator),
+    artifactSha256Prefix: artifactClaim.slice(separator + 1),
+    entryId,
+  });
+  return parsed.success ? parsed.data : null;
+}
+
+export function formatWorkshopManagedEntryMarkerV1(
+  input: WorkshopManagedEntryMarkerV1,
+): string {
+  const marker = workshopManagedEntryMarkerSchemaV1.parse(input);
+  return `[${marker.packageType.toUpperCase()}][${marker.title}]`
+    + `[${marker.version}]`
+    + `[${marker.packageId}#${marker.artifactSha256Prefix}]`
+    + `[${marker.entryId}]`;
+}
 
 const worldbookKeywordSchema = z.string().max(4_096);
 const worldbookKeywordsSchema = z.array(worldbookKeywordSchema).max(256);
@@ -242,7 +321,7 @@ export const workshopTavernApplyPlanSchemaV1 = z.strictObject({
 });
 
 export const workshopTavernArtifactTransferSchemaV1 = z.strictObject({
-  release: workshopTavernReleaseIdentitySchemaV1,
+  release: workshopTavernTransferredReleaseIdentitySchemaV1,
   releaseDocumentBytes: transferableBytesSchema,
   artifactBytes: transferableBytesSchema,
 });
@@ -399,6 +478,9 @@ export type WorkshopTavernArtifactIdentityV1 = z.infer<
 >;
 export type WorkshopTavernReleaseIdentityV1 = z.infer<
   typeof workshopTavernReleaseIdentitySchemaV1
+>;
+export type WorkshopTavernTransferredReleaseIdentityV1 = z.infer<
+  typeof workshopTavernTransferredReleaseIdentitySchemaV1
 >;
 export type WorkshopTavernWorldbookEntryV1 = z.infer<
   typeof workshopTavernWorldbookEntrySchemaV1

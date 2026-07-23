@@ -1,0 +1,325 @@
+import { createHash } from 'node:crypto';
+
+import {
+  formatWorkshopManagedEntryMarkerV1,
+  workshopTavernApplyPlanSchemaV1,
+  type WorkshopTavernApplyPlanV1,
+  type WorkshopTavernArtifactTransferV1,
+} from '@daoyuan/catalog/embed/protocol';
+import {
+  createWorkshopDymodTransportVerifier,
+  projectWorkshopDymodWorldbookToTavernV1,
+  type WorkshopDymodPublicKeyRegistryEnvelopeV1,
+  type WorkshopReleaseDocumentV1,
+} from '@daoyuan/catalog/embed/protocol';
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { beforeAll, describe, expect, it } from 'vitest';
+
+import { buildDymodArchive } from './archive-builder';
+import {
+  createDymodTestBuild,
+  createDymodTestWorldbook,
+  dymodTestEntryId,
+  dymodTestSigningKeyId,
+} from './archive-test-fixtures';
+
+const indexSha256 = 'c'.repeat(64);
+const rawPublicKey =
+  '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo';
+const encoder = new TextEncoder();
+
+function sha256(bytes: Uint8Array): string {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+function canonicalBytes(value: unknown): Uint8Array {
+  return encoder.encode(requireCanonicalJson(value));
+}
+
+function registry(
+  trustDomain: 'production' | 'preview' = 'preview',
+): WorkshopDymodPublicKeyRegistryEnvelopeV1 {
+  return {
+    schemaVersion: 1,
+    data: {
+      trustDomain,
+      keys: {
+        [dymodTestSigningKeyId]: {
+          algorithm: 'Ed25519',
+          format: 'raw',
+          encoding: 'base64url',
+          value: rawPublicKey,
+        },
+      },
+    },
+  };
+}
+
+type VerifierFixture = Readonly<{
+  plan: WorkshopTavernApplyPlanV1;
+  transfer: WorkshopTavernArtifactTransferV1;
+  releaseDocument: WorkshopReleaseDocumentV1;
+}>;
+
+async function createVerifierFixture(assetCount = 0): Promise<VerifierFixture> {
+  const source = createDymodTestBuild({ assetCount });
+  const built = await buildDymodArchive(source.input, source.options);
+  const artifact = {
+    sha256: built.artifactSha256,
+    byteLength: built.artifactBytes.byteLength,
+    mediaType: 'application/vnd.daoyuan.dymod+zip' as const,
+  };
+  const blobs = new Map(source.input.manifestPayloadSource.blobs.map((blob) => [
+    blob.blobId,
+    blob,
+  ]));
+  const assets = Object.fromEntries(Object.entries(
+    source.input.manifestPayloadSource.assets,
+  ).map(([assetId, asset]) => {
+    const blob = blobs.get(asset.blobId);
+    if (!blob) throw new TypeError('Fixture asset Blob is unavailable');
+    return [assetId, {
+      label: asset.label,
+      path: asset.path,
+      pathname: new URL(blob.url).pathname.slice(1),
+      normalizerVersion: 'sharp-static-webp-v1' as const,
+      blobId: blob.blobId,
+      sha256: blob.sha256,
+      byteLength: blob.byteLength,
+      mediaType: blob.mimeType,
+      width: blob.width,
+      height: blob.height,
+    }] as const;
+  }));
+  const readmeFile = source.input.files.find(({ path }) => path === 'README.md');
+  const releaseDocument: WorkshopReleaseDocumentV1 = {
+    schemaVersion: 1,
+    package: source.packageIdentity,
+    summary: 'Snow',
+    artifact,
+    dependencies: source.input.manifestPayloadSource.dependencies,
+    conflicts: source.input.manifestPayloadSource.conflicts,
+    entries: {
+      [dymodTestEntryId]: {
+        type: 'worldbook',
+        defaultEnabled: true,
+        content: createDymodTestWorldbook(),
+      },
+    },
+    ordering: source.input.manifestPayloadSource.ordering,
+    readme: readmeFile
+      ? new TextDecoder().decode(readmeFile.bytes)
+      : null,
+    styles: {},
+    assets,
+  };
+  const releaseDocumentBytes = canonicalBytes(releaseDocument);
+  const release = {
+    packageId: source.packageIdentity.id,
+    version: source.packageIdentity.version,
+    artifact,
+    releaseDocumentSha256: sha256(releaseDocumentBytes),
+  };
+  const marker = formatWorkshopManagedEntryMarkerV1({
+    title: source.packageIdentity.displayName,
+    packageType: source.packageIdentity.type,
+    packageId: source.packageIdentity.id,
+    version: source.packageIdentity.version,
+    artifactSha256Prefix: artifact.sha256.slice(0, 16),
+    entryId: dymodTestEntryId,
+  });
+  const plan = workshopTavernApplyPlanSchemaV1.parse({
+    snapshotId: 'snapshot_fixture_0001',
+    registry: {
+      trustDomain: 'preview',
+      generation: '1',
+      indexSha256,
+    },
+    packages: [{
+      release,
+      entries: [{
+        entryId: dymodTestEntryId,
+        kind: 'worldbook',
+        enabled: true,
+      }],
+    }],
+    worldbookEntries: [{
+      identity: {
+        packageId: source.packageIdentity.id,
+        version: source.packageIdentity.version,
+        artifactSha256: artifact.sha256,
+        entryId: dymodTestEntryId,
+        kind: 'worldbook',
+      },
+      entry: projectWorkshopDymodWorldbookToTavernV1(
+        createDymodTestWorldbook(),
+        marker,
+        true,
+      ),
+    }],
+    regexes: [],
+    primarySwitches: [],
+  });
+  return {
+    plan,
+    releaseDocument,
+    transfer: {
+      release: { ...release, signingKeyId: dymodTestSigningKeyId },
+      releaseDocumentBytes,
+      artifactBytes: built.artifactBytes,
+    },
+  };
+}
+
+function withReleaseDocument(
+  fixture: VerifierFixture,
+  value: unknown,
+): VerifierFixture {
+  const releaseDocumentBytes = canonicalBytes(value);
+  const releaseDocumentSha256 = sha256(releaseDocumentBytes);
+  return {
+    ...fixture,
+    plan: {
+      ...fixture.plan,
+      packages: fixture.plan.packages.map((pkg) => ({
+        ...pkg,
+        release: { ...pkg.release, releaseDocumentSha256 },
+      })),
+    },
+    transfer: {
+      ...fixture.transfer,
+      release: { ...fixture.transfer.release, releaseDocumentSha256 },
+      releaseDocumentBytes,
+    },
+  };
+}
+
+describe('Scripts DYM transport verifier against Workshop artifacts', () => {
+  let fixture: VerifierFixture;
+  let assetFixture: VerifierFixture;
+
+  beforeAll(async () => {
+    [fixture, assetFixture] = await Promise.all([
+      createVerifierFixture(),
+      createVerifierFixture(1),
+    ]);
+  });
+
+  it('accepts an archive built and signed by the Workshop publication path', async () => {
+    const verifier = createWorkshopDymodTransportVerifier(registry());
+    await expect(verifier.verify({
+      plan: fixture.plan,
+      artifacts: [fixture.transfer],
+    })).resolves.toBeUndefined();
+  });
+
+  it('accepts the exact signed README and image resource closure', async () => {
+    await expect(createWorkshopDymodTransportVerifier(registry()).verify({
+      plan: assetFixture.plan,
+      artifacts: [assetFixture.transfer],
+    })).resolves.toBeUndefined();
+  });
+
+  it('rejects the wrong trust domain or public key', async () => {
+    const wrongKey = structuredClone(registry());
+    wrongKey.data.keys[dymodTestSigningKeyId]!.value =
+      `A${rawPublicKey.slice(1)}`;
+
+    await expect(createWorkshopDymodTransportVerifier(
+      registry('production'),
+    ).verify({
+      plan: fixture.plan,
+      artifacts: [fixture.transfer],
+    })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
+    await expect(createWorkshopDymodTransportVerifier(wrongKey).verify({
+      plan: fixture.plan,
+      artifacts: [fixture.transfer],
+    })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
+  });
+
+  it('rejects non-canonical and future ReleaseDocuments', async () => {
+    const text = new TextDecoder().decode(fixture.transfer.releaseDocumentBytes);
+    const paddedBytes = encoder.encode(`${text}\n`);
+    const paddedHash = sha256(paddedBytes);
+    const padded = {
+      ...fixture,
+      plan: {
+        ...fixture.plan,
+        packages: fixture.plan.packages.map((pkg) => ({
+          ...pkg,
+          release: { ...pkg.release, releaseDocumentSha256: paddedHash },
+        })),
+      },
+      transfer: {
+        ...fixture.transfer,
+        release: {
+          ...fixture.transfer.release,
+          releaseDocumentSha256: paddedHash,
+        },
+        releaseDocumentBytes: paddedBytes,
+      },
+    };
+    const future = withReleaseDocument(fixture, {
+      ...fixture.releaseDocument,
+      schemaVersion: 2,
+    });
+    const verifier = createWorkshopDymodTransportVerifier(registry());
+
+    await expect(verifier.verify({
+      plan: padded.plan,
+      artifacts: [padded.transfer],
+    })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
+    await expect(verifier.verify({
+      plan: future.plan,
+      artifacts: [future.transfer],
+    })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
+  });
+
+  it('rejects plan semantics not authenticated by the release', async () => {
+    const tamperedPlan = structuredClone(fixture.plan);
+    tamperedPlan.worldbookEntries[0]!.entry.content = 'Injected content';
+
+    await expect(createWorkshopDymodTransportVerifier(registry()).verify({
+      plan: tamperedPlan,
+      artifacts: [fixture.transfer],
+    })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
+  });
+
+  it('rejects artifact corruption even when outer hashes are recomputed', async () => {
+    const artifactBytes = Uint8Array.from(fixture.transfer.artifactBytes);
+    artifactBytes[Math.floor(artifactBytes.byteLength / 2)]! ^= 0x01;
+    const artifactSha256 = sha256(artifactBytes);
+    const releaseDocument = {
+      ...fixture.releaseDocument,
+      artifact: {
+        ...fixture.releaseDocument.artifact,
+        sha256: artifactSha256,
+      },
+    };
+    const updated = withReleaseDocument(fixture, releaseDocument);
+    const plan = structuredClone(updated.plan);
+    plan.packages[0]!.release.artifact.sha256 = artifactSha256;
+    plan.worldbookEntries[0]!.identity.artifactSha256 = artifactSha256;
+    plan.worldbookEntries[0]!.entry.name =
+      plan.worldbookEntries[0]!.entry.name.replace(
+        fixture.releaseDocument.artifact.sha256.slice(0, 16),
+        artifactSha256.slice(0, 16),
+      );
+    const transfer = {
+      ...updated.transfer,
+      release: {
+        ...updated.transfer.release,
+        artifact: {
+          ...updated.transfer.release.artifact,
+          sha256: artifactSha256,
+        },
+      },
+      artifactBytes,
+    };
+
+    await expect(createWorkshopDymodTransportVerifier(registry()).verify({
+      plan,
+      artifacts: [transfer],
+    })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
+  });
+});

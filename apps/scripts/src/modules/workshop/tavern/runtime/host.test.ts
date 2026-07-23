@@ -20,11 +20,11 @@ class FakeMessageChannel {
   readonly port2 = new FakeMessagePort();
 }
 
-function installBridge(): void {
+function installBridge(onStop: () => void = () => undefined): void {
   const noArgs = () => undefined;
   Object.assign(window as unknown as Record<string, unknown>, {
     [WORKSHOP_TAVERN_BRIDGE_KEY]: {
-      getCurrentCharacterId: noArgs,
+      getCurrentCharacterId: () => 'character.png',
       getCurrentCharacterName: noArgs,
       getWorldbookNames: noArgs,
       getCharWorldbookNames: noArgs,
@@ -33,6 +33,7 @@ function installBridge(): void {
       replaceTavernRegexes: noArgs,
       createOrReplaceWorldbook: noArgs,
       rebindCharWorldbooks: noArgs,
+      onChatChanged: () => ({ stop: onStop }),
     },
   });
 }
@@ -91,6 +92,23 @@ describe('Workshop Tavern parent host', () => {
       const reload = [...(modal?.querySelectorAll('button') ?? [])]
         .find((button) => button.textContent === '重新加载');
       expect(reload?.hidden).toBe(false);
+    } finally {
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
+  it('cleans the prior character-change listener on hot reload', () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    const stopped: string[] = [];
+    try {
+      installBridge(() => stopped.push('stopped'));
+      const api = installWorkshopTavernHost(registration('release-1'));
+      document.getElementById(buttonId)?.click();
+
+      api.registerBridge(registration('release-2'));
+
+      expect(stopped).toEqual(['stopped']);
     } finally {
       Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }

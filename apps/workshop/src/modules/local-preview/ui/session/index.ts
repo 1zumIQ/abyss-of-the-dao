@@ -20,3 +20,4 @@ export {
   type WorkshopPreviewUiError,
   type WorkshopPreviewUiErrorCode,
 } from './WorkshopPreviewProvider';
+export { WorkshopTavernBridgeLifecycle } from './WorkshopTavernBridgeLifecycle';

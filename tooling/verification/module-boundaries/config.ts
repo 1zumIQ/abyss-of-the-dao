@@ -1866,9 +1866,13 @@ const catalogDataAllowedEdges = [
     to: 'catalog-data.workshop-card-manifests',
   },
   { from: 'workshop.local-preview.client', to: 'workshop.local-preview.domain' },
+  { from: 'workshop.local-preview.client', to: 'catalog.modal.embed.protocol' },
+  { from: 'workshop.local-preview.client', to: 'workshop.dymod.domain' },
   { from: 'workshop.local-preview.client', to: 'workshop.local-preview.worker' },
   { from: 'workshop.local-preview.client', to: 'workshop.registry.domain' },
   { from: 'workshop.local-preview.worker', to: 'schema.versioned-envelope' },
+  { from: 'workshop.local-preview.worker', to: 'catalog.modal.embed.protocol' },
+  { from: 'workshop.local-preview.worker', to: 'workshop.content.domain' },
   { from: 'workshop.local-preview.worker', to: 'workshop.local-preview.domain' },
   {
     from: 'workshop.local-preview.worker',
@@ -1885,6 +1889,7 @@ const catalogDataAllowedEdges = [
     to: 'workshop.local-preview.domain',
   },
   { from: 'workshop.local-preview.session', to: 'workshop.local-preview.client' },
+  { from: 'workshop.local-preview.session', to: 'catalog.modal.embed.protocol' },
   { from: 'workshop.local-preview.session', to: 'workshop.local-preview.worker' },
   { from: 'workshop.local-preview.session', to: 'workshop.registry.client' },
   { from: 'workshop.local-preview.components', to: 'workshop.local-preview.view-model' },
@@ -1892,6 +1897,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.local-preview.components', to: 'ui.button' },
   { from: 'workshop.local-preview.components', to: 'ui.cn' },
   { from: 'workshop.local-preview.panel', to: 'workshop.local-preview.components' },
+  { from: 'workshop.local-preview.panel', to: 'workshop.local-preview.client' },
   { from: 'workshop.local-preview.panel', to: 'workshop.local-preview.session' },
   { from: 'workshop.local-preview.panel', to: 'workshop.local-preview.view-model' },
   { from: 'workshop.local-preview.panel', to: 'ui.badge' },
@@ -2043,6 +2049,10 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.validation.server', to: 'workshop.publication.domain' },
 ];
 const sharedAuthAllowedEdges = [
+  {
+    from: 'workshop.content.server',
+    to: 'catalog.modal.embed.protocol',
+  },
   {
     from: 'scripts.workshop.tavern',
     to: 'catalog.modal.embed.protocol',

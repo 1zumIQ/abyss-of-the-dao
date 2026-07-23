@@ -191,6 +191,7 @@ describe('buildScriptAssets', () => {
         define: expect.objectContaining({
           __DAOYUAN_WORKSHOP_APP_ORIGIN__: '"http://127.0.0.1:3000"',
           __DAOYUAN_WORKSHOP_CHANNEL__: '"prod"',
+          __DAOYUAN_WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY__: 'null',
           __DAOYUAN_WORKSHOP_RELEASE_ID__: '"local"',
         }),
       }));

@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { controllerUrlForBootstrap } from './bootstrap';
+import {
+  controllerUrlForBootstrap,
+  createWorkshopTavernBridge,
+} from './bootstrap';
 
 describe('Workshop Tavern bootstrap URL', () => {
   it.each([
@@ -24,5 +27,35 @@ describe('Workshop Tavern bootstrap URL', () => {
     expect(() => controllerUrlForBootstrap(
       'https://cdn.example.com/scripts/prod/latest/other.js',
     )).toThrow('not canonical');
+  });
+});
+
+describe('Workshop Tavern lifecycle bridge', () => {
+  it('exposes a narrow chat-change subscription and preserves cleanup', () => {
+    const stop = vi.fn();
+    const listener = vi.fn();
+    const eventOn = vi.fn(() => ({ stop }));
+    const source = {
+      eventOn,
+      getCurrentCharacterId: vi.fn(),
+      getCurrentCharacterName: vi.fn(),
+      getWorldbookNames: vi.fn(),
+      getCharWorldbookNames: vi.fn(),
+      getWorldbook: vi.fn(),
+      getTavernRegexes: vi.fn(),
+      replaceTavernRegexes: vi.fn(),
+      createOrReplaceWorldbook: vi.fn(),
+      rebindCharWorldbooks: vi.fn(),
+    } as unknown as Window;
+
+    const bridge = createWorkshopTavernBridge(source);
+    const subscription = (
+      bridge.onChatChanged as (callback: () => void) => { stop(): void }
+    )(listener);
+    subscription.stop();
+
+    expect(eventOn).toHaveBeenCalledWith('chat_id_changed', listener);
+    expect(stop).toHaveBeenCalledOnce();
+    expect(bridge).not.toHaveProperty('eventOn');
   });
 });

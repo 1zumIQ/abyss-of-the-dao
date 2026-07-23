@@ -75,6 +75,10 @@ class FakeAdapter implements WorkshopTavernAdapter {
   readonly calls: string[] = [];
   failRebind = false;
 
+  async getCurrentCharacterId(): Promise<string> {
+    return this.state.characterId;
+  }
+
   async capture(): Promise<CapturedWorkshopTavernState> {
     return clone(this.state);
   }
@@ -155,7 +159,6 @@ function plan(snapshotId: string): WorkshopTavernApplyPlanV1 {
           mediaType: 'application/vnd.daoyuan.dymod+zip',
         },
         releaseDocumentSha256,
-        signingKeyId: 'test-signing-key',
       },
       entries: [{
         entryId,
@@ -182,7 +185,10 @@ function artifactTransfer(
   selectedPlan: WorkshopTavernApplyPlanV1,
 ): WorkshopTavernArtifactTransferV1 {
   return {
-    release: selectedPlan.packages[0].release,
+    release: {
+      ...selectedPlan.packages[0].release,
+      signingKeyId: 'test-signing-key',
+    },
     releaseDocumentBytes: new Uint8Array([1, 2, 3]),
     artifactBytes: new Uint8Array([4, 5, 6, 7]),
   };
@@ -216,6 +222,54 @@ async function prepare(
 }
 
 describe('Workshop Tavern controller', () => {
+  it('pins the modal session and permanently invalidates a role switch', async () => {
+    const harness = createHarness();
+    await harness.controller.pinCurrentCharacter(
+      (event) => harness.emitted.push(event),
+    );
+    await capture(harness);
+    harness.adapter.state = {
+      ...harness.adapter.state,
+      characterId: 'other-character.png',
+    };
+
+    await harness.controller.handleCharacterChange(
+      (event) => harness.emitted.push(event),
+    );
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'session-invalidated',
+      reason: 'character-changed',
+    });
+    harness.adapter.state = {
+      ...harness.adapter.state,
+      characterId: 'character-avatar.png',
+    };
+    await harness.send({
+      ...frameBase(),
+      type: 'capture-snapshot',
+      actionId: 'action_capture_0002',
+    });
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'session-invalid',
+      partial: false,
+    });
+  });
+
+  it('ignores a chat reload while the pinned character is unchanged', async () => {
+    const harness = createHarness();
+    await harness.controller.pinCurrentCharacter(
+      (event) => harness.emitted.push(event),
+    );
+    await harness.controller.handleCharacterChange(
+      (event) => harness.emitted.push(event),
+    );
+    await capture(harness);
+
+    expect(harness.emitted.at(-1)?.type).toBe('snapshot');
+  });
+
   it('installs once in commit order and returns the replayed outcome', async () => {
     const harness = createHarness();
     const snapshot = await capture(harness);
@@ -262,6 +316,28 @@ describe('Workshop Tavern controller', () => {
     expect(harness.emitted.at(-1)).toMatchObject({
       type: 'failure',
       code: 'stale',
+      partial: false,
+    });
+    expect(harness.adapter.calls).toEqual([]);
+  });
+
+  it('never mutates Tavern state when artifact verification fails', async () => {
+    const harness = createHarness();
+    const snapshot = await capture(harness);
+    const selectedPlan = plan(snapshot.snapshotId);
+    harness.verify.mockRejectedValueOnce(new Error('fixture verification failure'));
+
+    await harness.send({
+      ...frameBase(),
+      type: 'prepare-apply',
+      actionId: 'action_prepare_0002',
+      plan: selectedPlan,
+      artifacts: [artifactTransfer(selectedPlan)],
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'verification-failed',
       partial: false,
     });
     expect(harness.adapter.calls).toEqual([]);

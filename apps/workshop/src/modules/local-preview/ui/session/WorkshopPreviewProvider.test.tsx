@@ -168,12 +168,16 @@ describe('Workshop preview React session boundary', () => {
       connect: () => () => undefined,
       start: async () => READY_STATE,
       importCardFile: async () => READY_STATE,
+      importCardBytes: async () => READY_STATE,
       setPackageIntent: async () => READY_STATE,
       repair: async () => READY_STATE,
       undo: async () => READY_STATE,
       hydrateReleaseDocuments: async () => READY_STATE,
       applyDirectSwitch: async () => READY_STATE,
       applyPackageContent: async () => READY_STATE,
+      createTavernApplyPlan: async () => {
+        throw new Error('unused Tavern apply test seam');
+      },
       queryConsumerRegistry,
       openConsumerReleaseContent: async () => {
         throw new Error('unused release content test seam');
@@ -228,12 +232,16 @@ describe('Workshop preview React session boundary', () => {
       connect: () => () => undefined,
       start: async () => READY_STATE,
       importCardFile: async () => READY_STATE,
+      importCardBytes: async () => READY_STATE,
       setPackageIntent: async () => READY_STATE,
       repair: async () => READY_STATE,
       undo: async () => READY_STATE,
       hydrateReleaseDocuments: async () => READY_STATE,
       applyDirectSwitch: async () => READY_STATE,
       applyPackageContent: async () => READY_STATE,
+      createTavernApplyPlan: async () => {
+        throw new Error('unused Tavern apply test seam');
+      },
       queryConsumerRegistry: async () => ({
         kind: 'not-found',
         resource: 'package',

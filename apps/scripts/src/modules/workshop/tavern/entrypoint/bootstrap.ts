@@ -30,6 +30,10 @@ const requiredBridgeFunctions = [
   'rebindCharWorldbooks',
 ] as const;
 
+type TavernEventSubscription = Readonly<{
+  stop(): void;
+}>;
+
 function findParent(sourceWindow: Window): Window | undefined {
   return findAccessibleParentWindow(
     sourceWindow,
@@ -37,7 +41,9 @@ function findParent(sourceWindow: Window): Window | undefined {
   );
 }
 
-function createBridge(sourceWindow: Window): Readonly<Record<string, unknown>> {
+export function createWorkshopTavernBridge(
+  sourceWindow: Window,
+): Readonly<Record<string, unknown>> {
   const source = sourceWindow as Window & Record<string, unknown>;
   const bridge: Record<string, unknown> = {};
   for (const name of requiredBridgeFunctions) {
@@ -47,6 +53,30 @@ function createBridge(sourceWindow: Window): Readonly<Record<string, unknown>> {
     }
     bridge[name] = candidate.bind(sourceWindow);
   }
+  const eventOn = source.eventOn;
+  if (typeof eventOn !== 'function') {
+    throw new TypeError('JS-Slash-Runner capability is missing: eventOn');
+  }
+  bridge.onChatChanged = (listener: unknown): TavernEventSubscription => {
+    if (typeof listener !== 'function') {
+      throw new TypeError('Workshop chat listener must be a function');
+    }
+    const subscription: unknown = eventOn.call(
+      sourceWindow,
+      'chat_id_changed',
+      listener,
+    );
+    if (
+      typeof subscription !== 'object'
+      || subscription === null
+      || typeof (subscription as { stop?: unknown }).stop !== 'function'
+    ) {
+      throw new TypeError('JS-Slash-Runner event subscription is incompatible');
+    }
+    return Object.freeze({
+      stop: (subscription as { stop(): void }).stop.bind(subscription),
+    });
+  };
   return Object.freeze(bridge);
 }
 
@@ -75,7 +105,7 @@ export async function bootstrapWorkshopTavern(
     throw new TypeError('Accessible SillyTavern parent window was not found');
   }
   (targetWindow as Window & Record<string, unknown>)[WORKSHOP_TAVERN_BRIDGE_KEY] =
-    createBridge(options.sourceWindow);
+    createWorkshopTavernBridge(options.sourceWindow);
 
   const existing = hostApi(targetWindow);
   if (existing) {

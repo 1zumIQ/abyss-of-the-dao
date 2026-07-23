@@ -62,6 +62,7 @@
       "dependsOn": ["^build", "build:data"],
       "env": [
         "NEXT_PUBLIC_CANONICAL_ORIGIN",
+        "DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY",
         "NEXT_PUBLIC_SCRIPT_APP_ORIGIN",
         "NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN",
         "NEXT_PUBLIC_SITE_URL",
