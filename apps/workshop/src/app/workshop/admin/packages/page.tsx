@@ -44,10 +44,9 @@ export default async function WorkshopPackageGovernancePage({
   }
   return (
     <AdministrationPage
-      lead="查看并治理全部已发布的 MOD 与 DLC；操作登记可恢复的治理状态，签名公开目录由后续 Registry 生成同步。"
+      lead="查看和管理已发布的 MOD 与 DLC。下架或恢复操作都可以撤销，公开目录会随后同步。"
       section="packages"
-      showAdminLinks={false}
-      title="内容治理"
+      title="内容管理"
     >
       <PackageGovernance
         deletion={query.deletion}

@@ -10,6 +10,6 @@ describe('ReviewPage navigation', () => {
     );
 
     expect(markup).toContain('href="/workshop/admin/packages"');
-    expect(markup).toContain('内容治理');
+    expect(markup).toContain('内容管理');
   });
 });

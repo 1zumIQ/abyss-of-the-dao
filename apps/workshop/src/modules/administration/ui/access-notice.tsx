@@ -17,7 +17,7 @@ export function AdministrationAccessNotice({
     <section className="c-empty c-empty--full">
       <h1 className="c-empty__title">登录后继续管理</h1>
       <p className="c-empty__description">
-        管理区使用与 Wiki 相同的 Discord 主会话，并在每次读取和写入时重新校验当前管理员权限。
+        管理区和 Wiki 使用同一个 Discord 登录状态。每次查看或修改时，系统都会确认你仍有管理员权限。
       </p>
       <div className="c-empty__action">
         <Button asChild size="lg">

@@ -61,10 +61,9 @@ export default async function WorkshopPackageReleaseGovernancePage({
 
   return (
     <AdministrationPage
-      lead="查看并独立治理精确 Release 的公开可用性；版本与制品不可变，状态变化会进入审计和 Registry 发布队列。"
+      lead="单独设置各个正式版本是否公开。版本文件不会被修改，状态变化会记录并同步到公开目录。"
       section="packages"
-      showAdminLinks={false}
-      title="Release 治理"
+      title="版本管理"
     >
       <ReleaseGovernance
         nextHref={releases.nextCursor

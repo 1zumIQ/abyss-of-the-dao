@@ -45,7 +45,7 @@ export function PackageGovernance({
           </NativeSelect>
         </label>
         <label className="c-admin-filters__field">
-          <span>治理状态</span>
+          <span>上架状态</span>
           <NativeSelect defaultValue={deletion} name="deletion">
             <NativeSelectOption value="all">全部状态</NativeSelectOption>
             <NativeSelectOption value="active">可用</NativeSelectOption>
@@ -59,7 +59,7 @@ export function PackageGovernance({
         <div className="c-empty">
           <p className="c-empty__title">没有符合条件的内容</p>
           <p className="c-empty__description">
-            当前筛选条件下没有已发布内容，调整内容类型或治理状态试试。
+            当前筛选条件下没有已发布内容，调整内容类型或上架状态再试。
           </p>
         </div>
       ) : (
@@ -83,7 +83,7 @@ export function PackageGovernance({
                 </p>
                 <dl className="c-admin-facts">
                   <div className="c-admin-facts__item">
-                    <dt>最新 Release</dt>
+                    <dt>最新版本</dt>
                     <dd>v{item.latestRelease.version}</dd>
                   </div>
                   <div className="c-admin-facts__item">
@@ -91,7 +91,7 @@ export function PackageGovernance({
                     <dd>{formatAdministrationDateTime(item.latestRelease.publishedAt)}</dd>
                   </div>
                   <div className="c-admin-facts__item">
-                    <dt>Release 数</dt>
+                    <dt>版本数</dt>
                     <dd>{item.releaseCount}</dd>
                   </div>
                   <div className="c-admin-facts__item">
@@ -99,7 +99,7 @@ export function PackageGovernance({
                     <dd>{formatAdministrationDateTime(item.firstPublishedAt)}</dd>
                   </div>
                   <div className="c-admin-facts__item">
-                    <dt>治理状态更新</dt>
+                    <dt>状态更新时间</dt>
                     <dd>{formatAdministrationDateTime(item.availabilityUpdatedAt)}</dd>
                   </div>
                   <div className="c-admin-facts__item">
@@ -115,7 +115,7 @@ export function PackageGovernance({
               <div className="c-admin-row__actions">
                 <Button asChild variant="outline">
                   <Link href={packageReleaseGovernanceRoute(item.packageRecordId)}>
-                    管理 Releases
+                    管理版本
                   </Link>
                 </Button>
                 <PackageModerationAction

@@ -51,6 +51,14 @@ const NAV_ITEMS: readonly NavItem[] = [
       pathname.startsWith('/workshop/drafts') ||
       pathname.startsWith('/workshop/create'),
   },
+  {
+    href: '/workshop/admin/packages' as Route,
+    icon: 'governance',
+    label: '管理中心',
+    isActive: (pathname) =>
+      pathname.startsWith('/workshop/admin') ||
+      pathname.startsWith('/workshop/review'),
+  },
 ];
 
 export function WorkshopHeader() {

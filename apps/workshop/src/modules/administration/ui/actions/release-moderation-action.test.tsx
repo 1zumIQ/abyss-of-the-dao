@@ -122,7 +122,7 @@ describe('ReleaseModerationAction', () => {
     submit();
     await screen.findByText('结果未知');
     submit();
-    await screen.findByText('Release 状态已登记，公开目录待同步。');
+    await screen.findByText('版本状态已保存，公开目录稍后同步。');
 
     expect(mocks.sendMutation.mock.calls[1]?.[0].body)
       .toEqual(mocks.sendMutation.mock.calls[0]?.[0].body);
@@ -159,7 +159,7 @@ describe('ReleaseModerationAction', () => {
     openAndFill();
 
     submit();
-    await screen.findByText('页面中的 Release 状态已变化，请刷新后重新确认。');
+    await screen.findByText('页面中的版本状态已变化，请刷新后重新确认。');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
 
@@ -181,7 +181,7 @@ describe('ReleaseModerationAction', () => {
     fireEvent.click(screen.getByRole('button', {
       name: `确认恢复 ${targetLabel}`,
     }));
-    await screen.findByText('Release 状态已登记，公开目录待同步。');
+    await screen.findByText('版本状态已保存，公开目录稍后同步。');
 
     expect(mocks.sendMutation.mock.calls[0]?.[0].body.data.mutationId)
       .toBe(mutationIds[0]);
@@ -210,7 +210,7 @@ describe('ReleaseModerationAction', () => {
     const button = screen.getByRole('button', { name: `确认撤下 ${targetLabel}` });
 
     expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
-      '此操作只改变精确 Release 的公开可用性，不会删除版本或制品；即使内容包已下架，仍可独立治理该版本。原因会写入不可变审计记录。',
+      '此操作只会修改这个版本是否公开，不会删除版本或文件；即使内容包已下架，也可以单独调整这个版本。操作原因会保存在记录中。',
     );
     expect(textarea.getAttribute('aria-describedby')).toBeTruthy();
     fireEvent.click(button);
@@ -237,7 +237,7 @@ describe('ReleaseModerationAction', () => {
 
     openAndFill();
     submit();
-    await screen.findByText('Release 状态已登记，公开目录待同步。');
+    await screen.findByText('版本状态已保存，公开目录稍后同步。');
 
     expect(mocks.sendMutation.mock.calls[1]?.[0].body)
       .toEqual(mocks.sendMutation.mock.calls[0]?.[0].body);

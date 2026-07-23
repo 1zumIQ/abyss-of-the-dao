@@ -84,12 +84,12 @@ export function PublisherSecurityActions({
       });
       await sendWorkshopMutation({
         ...mutation,
-        operationLabel: '发布者治理操作',
+        operationLabel: '发布者状态或权限调整',
         responseSchema: workshopPublisherAdminMutationResponseSchemaV1,
       });
       reusableIdentity.current = null;
       form.reset();
-      setMessage({ kind: 'success', text: '治理操作已写入审计，正在刷新当前状态。' });
+      setMessage({ kind: 'success', text: '操作已记录，正在刷新当前状态。' });
       router.refresh();
     } catch (error) {
       const conflict = error instanceof WorkshopMutationError && error.status === 409;
@@ -99,7 +99,7 @@ export function PublisherSecurityActions({
           ? '页面状态已变化，正在刷新…'
           : error instanceof WorkshopMutationError
             ? error.message
-            : '治理操作未完成，请检查原因格式后重试。',
+            : '操作未完成，请检查原因后重试。',
       });
       if (conflict) router.refresh();
     } finally {
@@ -117,7 +117,7 @@ export function PublisherSecurityActions({
       onSubmit={(event) => { void submit(event); }}
     >
       <Field>
-        <FieldLabel htmlFor="publisher-administration-operation">治理操作</FieldLabel>
+        <FieldLabel htmlFor="publisher-administration-operation">要执行的操作</FieldLabel>
         <NativeSelect
           defaultValue={publisher.status === 'active' ? 'status:ban' : 'status:unban'}
           disabled={pending}
@@ -145,15 +145,15 @@ export function PublisherSecurityActions({
           id="publisher-administration-reason"
           maxLength={2000}
           name="reason"
-          placeholder="记录清晰、可审计的治理原因"
+          placeholder="说明这次调整的原因"
           required
           rows={4}
         />
-        <FieldDescription>原因会进入不可变安全审计，不会显示在公开发布者页面。</FieldDescription>
+        <FieldDescription>原因会保存在安全操作记录中，不会显示在公开发布者页面。</FieldDescription>
       </Field>
       <div className="c-admin-form__footer">
         <Button disabled={pending} type="submit" variant="destructive">
-          {pending ? '正在提交…' : '确认治理操作'}
+          {pending ? '正在提交…' : '确认修改'}
         </Button>
         {message ? (
           <p

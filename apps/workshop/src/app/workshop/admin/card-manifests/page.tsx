@@ -40,9 +40,9 @@ export default async function CardManifestAdministrationPage({
   }
   return (
     <AdministrationPage
-      lead="核对随代码仓库发布的 Core 清单、组件、条目绑定与内容校验值；变更只通过代码仓库评审。"
+      lead="检查随代码发布的 Core 清单、组件、条目对应关系和内容校验值；如需修改，请通过代码评审。"
       section="card-manifests"
-      title="CardManifest 校验"
+      title="卡片清单检查"
     >
       <CardManifestCatalog view={view} />
     </AdministrationPage>
