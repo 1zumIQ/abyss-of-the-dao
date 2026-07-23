@@ -31,6 +31,7 @@ import {
   registryArtifactPathnameSchemaV1,
   registryAssetPathnameSchemaV1,
   registryIndexPathnameSchemaV1,
+  registryIndexWireSchemaV1,
   registryReleaseDocumentPathnameSchemaV1,
   registrySnapshotDescriptorWireSchemaV1,
   type RegistrySnapshotSignatureVerificationKey,
@@ -257,7 +258,12 @@ async function createCanonicalHashChain() {
       releases: [availableRelease, index.packages[0].releases[1]],
     }],
   };
-  const indexIdentity = await identifyRegistryIndex(linkedIndex);
+  const currentLinkedIndex = decodeRegistryIndexWire(linkedIndex);
+  const currentPackage = currentLinkedIndex.packages[0];
+  if (currentPackage.availability !== 'available') {
+    throw new TypeError('Expected an available Registry fixture');
+  }
+  const indexIdentity = await identifyRegistryIndex(currentLinkedIndex);
   const linkedDescriptor = {
     ...descriptor,
     indexPath: `workshop-static/registry/v1/indexes/${indexIdentity.sha256}.json`,
@@ -266,7 +272,8 @@ async function createCanonicalHashChain() {
   };
   return {
     descriptor: linkedDescriptor,
-    index: linkedIndex,
+    index: currentLinkedIndex,
+    indexPackage: currentPackage,
     indexBytes: indexIdentity.bytes,
     releaseDocumentBytes: documentIdentity.bytes,
   } as const;
@@ -276,10 +283,13 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
   it('decodes all three strict current lineages and enters explicit identity migrations', () => {
     const descriptorWire = decodeRegistrySnapshotDescriptorWire(descriptor);
     const indexWire = decodeRegistryIndexWire(index);
+    const historicalIndexWire = registryIndexWireSchemaV1.parse(index);
     const releaseDocumentWire = decodeReleaseDocumentWire(releaseDocument);
 
     expect(migrateRegistrySnapshotDescriptorWireToCurrent(descriptorWire)).toEqual(descriptor);
-    expect(migrateRegistryIndexWireToCurrent(indexWire)).toEqual(index);
+    expect(migrateRegistryIndexWireToCurrent(historicalIndexWire)).toEqual(indexWire);
+    expect(indexWire.schemaVersion).toBe(2);
+    expect(indexWire.packages[0].releases[0].artifact).not.toHaveProperty('pathname');
     expect(migrateReleaseDocumentWireToCurrent(releaseDocumentWire)).toEqual(releaseDocument);
   });
 
@@ -339,7 +349,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       byteLength: chain.releaseDocumentBytes.byteLength,
       sha256: releaseDocumentSha256,
     });
-    expect(chain.index.packages[0].releases[0].releaseDocument).toMatchObject({
+    expect(chain.indexPackage.releases[0].releaseDocument).toMatchObject({
       byteLength: chain.releaseDocumentBytes.byteLength,
       sha256: releaseDocumentSha256,
     });
@@ -476,7 +486,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       reason: 'byte-limit-exceeded',
     });
     await expect(verifyReleaseDocumentBytesAgainstIndexReleaseV1(
-      chain.index.packages[0],
+      chain.indexPackage,
       '2.0.0',
       new Uint8Array(RELEASE_DOCUMENT_MAX_CANONICAL_BYTES + 1),
     )).rejects.toMatchObject({
@@ -504,15 +514,15 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       JSON.stringify(releaseDocument, null, 2),
     );
     const packageForRawRepresentation = {
-      ...chain.index.packages[0],
+      ...chain.indexPackage,
       releases: [{
-        ...chain.index.packages[0].releases[0],
+        ...chain.indexPackage.releases[0],
         releaseDocument: {
-          ...chain.index.packages[0].releases[0].releaseDocument,
+          ...chain.indexPackage.releases[0].releaseDocument,
           sha256: await sha256Hex(nonCanonicalDocumentBytes),
           byteLength: nonCanonicalDocumentBytes.byteLength,
         },
-      }, chain.index.packages[0].releases[1]],
+      }, chain.indexPackage.releases[1]],
     };
     await expect(verifyReleaseDocumentBytesAgainstIndexReleaseV1(
       packageForRawRepresentation,
@@ -550,14 +560,14 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     }, chain.indexBytes)).rejects.toMatchObject({ reason: 'byte-length-mismatch' });
 
     const packageWithWrongDocumentHash = {
-      ...chain.index.packages[0],
+      ...chain.indexPackage,
       releases: [{
-        ...chain.index.packages[0].releases[0],
+        ...chain.indexPackage.releases[0],
         releaseDocument: {
-          ...chain.index.packages[0].releases[0].releaseDocument,
+          ...chain.indexPackage.releases[0].releaseDocument,
           sha256: sha('f'),
         },
-      }, chain.index.packages[0].releases[1]],
+      }, chain.indexPackage.releases[1]],
     };
     await expect(verifyReleaseDocumentBytesAgainstIndexReleaseV1(
       packageWithWrongDocumentHash,
@@ -566,15 +576,15 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     )).rejects.toMatchObject({ reason: 'sha256-mismatch' });
 
     const packageWithWrongDocumentLength = {
-      ...chain.index.packages[0],
+      ...chain.indexPackage,
       releases: [{
-        ...chain.index.packages[0].releases[0],
+        ...chain.indexPackage.releases[0],
         releaseDocument: {
-          ...chain.index.packages[0].releases[0].releaseDocument,
+          ...chain.indexPackage.releases[0].releaseDocument,
           byteLength:
-            chain.index.packages[0].releases[0].releaseDocument.byteLength + 1,
+            chain.indexPackage.releases[0].releaseDocument.byteLength + 1,
         },
-      }, chain.index.packages[0].releases[1]],
+      }, chain.indexPackage.releases[1]],
     };
     await expect(verifyReleaseDocumentBytesAgainstIndexReleaseV1(
       packageWithWrongDocumentLength,
@@ -724,14 +734,17 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
   });
 
   it.each([
-    ['snapshot descriptor', decodeRegistrySnapshotDescriptorWire, descriptor],
-    ['Registry Index', decodeRegistryIndexWire, index],
-    ['ReleaseDocument', decodeReleaseDocumentWire, releaseDocument],
-  ] as const)('fails closed for an unknown future %s schema', (_name, decode, value) => {
-    expect(() => decode({ ...value, schemaVersion: 2 })).toThrow(
-      UnsupportedRegistryWireSchemaVersionError,
-    );
-  });
+    ['snapshot descriptor', decodeRegistrySnapshotDescriptorWire, descriptor, 2],
+    ['Registry Index', decodeRegistryIndexWire, index, 3],
+    ['ReleaseDocument', decodeReleaseDocumentWire, releaseDocument, 2],
+  ] as const)(
+    'fails closed for an unknown future %s schema',
+    (_name, decode, value, futureVersion) => {
+      expect(() => decode({ ...value, schemaVersion: futureVersion })).toThrow(
+        UnsupportedRegistryWireSchemaVersionError,
+      );
+    },
+  );
 
   it('rejects unknown members at any cryptographic wire depth', () => {
     const unknownNestedMember = structuredClone(index) as unknown as {
@@ -1280,13 +1293,14 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
   });
 
   it('produces stable RFC 8785 canonical identities independent of object insertion order', async () => {
+    const currentIndex = decodeRegistryIndexWire(index);
     const reorderedIndex = {
-      packages: index.packages,
-      cardManifests: index.cardManifests,
-      schemaVersion: index.schemaVersion,
+      packages: currentIndex.packages,
+      cardManifests: currentIndex.cardManifests,
+      schemaVersion: currentIndex.schemaVersion,
     };
     const [first, second, documentIdentity] = await Promise.all([
-      identifyRegistryIndex(index),
+      identifyRegistryIndex(currentIndex),
       identifyRegistryIndex(reorderedIndex),
       identifyReleaseDocument(releaseDocument),
     ]);

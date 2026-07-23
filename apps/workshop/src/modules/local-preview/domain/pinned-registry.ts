@@ -1,11 +1,11 @@
 import type {
-  RegistryIndexWireV1,
+  RegistryIndex,
   VerifiedRegistryCanonicalWireBytes,
 } from '@/modules/registry/domain';
 
 /** Descriptor-bound Registry Index verification handle for one browser session. */
 export type VerifiedPinnedRegistryIndexV1 =
-  VerifiedRegistryCanonicalWireBytes<RegistryIndexWireV1>;
+  VerifiedRegistryCanonicalWireBytes<RegistryIndex>;
 
 export class VerifiedPinnedRegistryIndexRequiredError extends Error {
   readonly code = 'VERIFIED_PINNED_REGISTRY_INDEX_REQUIRED' as const;

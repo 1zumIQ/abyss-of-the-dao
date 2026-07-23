@@ -7,8 +7,9 @@ import { describe, expect, it } from 'vitest';
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   RegistryIndexSchemaVersion,
+  decodeRegistryIndexWire,
   encodeRegistryCanonicalJson,
-  registryIndexWireSchemaV1,
+  registryIndexWireSchemaV2,
   registrySnapshotPublicationSourceCodec,
   registrySnapshotPublicationSourceEnvelopeSchemaV1,
   verifyRegistryCanonicalWireBytes,
@@ -142,6 +143,14 @@ function withdrawnPackage(available = modPackage({})) {
   } as const;
 }
 
+function indexV2Package(pkg: RegistryAvailablePackageV1) {
+  return decodeRegistryIndexWire({
+    schemaVersion: 1,
+    cardManifests: [],
+    packages: [pkg],
+  }).packages[0];
+}
+
 function releasePublishedSource(
   base: RegistryIndexCompositionBaseV1,
   version: string,
@@ -158,7 +167,22 @@ function releasePublishedSource(
     ({ packageId: candidateId }) => candidateId === packageId,
   );
   const previousReleases = existing?.availability === 'available'
-    ? existing.releases.filter(({ version: candidate }) => candidate !== version)
+    ? existing.releases
+      .filter(({ version: candidate }) => candidate !== version)
+      .map((candidate) => (
+        candidate.availability === 'available'
+          ? {
+              ...candidate,
+              artifact: {
+                ...candidate.artifact,
+                pathname: candidate.releaseDocument.pathname.replace(
+                  /release-document\.json$/u,
+                  'artifact.dymod',
+                ),
+              },
+            }
+          : candidate
+      ))
     : [];
   const targetPackage = options.targetPackage ?? {
     packageId,
@@ -227,8 +251,8 @@ async function verifiedIndex(
   packages: readonly unknown[],
   cardManifests: readonly unknown[] = [],
 ) {
-  const index = {
-    schemaVersion: RegistryIndexSchemaVersion,
+  const index = decodeRegistryIndexWire({
+    schemaVersion: 1,
     cardManifests: [...cardManifests].sort((left, right) => semver.compare(
       (left as { coreVersion: string }).coreVersion,
       (right as { coreVersion: string }).coreVersion,
@@ -238,12 +262,12 @@ async function verifiedIndex(
         (right as { packageId: string }).packageId,
       )
     )),
-  };
-  const canonical = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, index);
+  });
+  const canonical = encodeRegistryCanonicalJson(registryIndexWireSchemaV2, index);
   return verifyRegistryCanonicalWireBytes({
     lineage: 'registry-index',
     currentSchemaVersion: RegistryIndexSchemaVersion,
-    schema: registryIndexWireSchemaV1,
+    schema: registryIndexWireSchemaV2,
     bytes: canonical.bytes,
     maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   });
@@ -593,10 +617,10 @@ describe('Registry Index publication composer v1', () => {
     );
     expect(restored.verifiedIndex.wire.packages[0].releases[0]).toMatchObject({
       availability: 'available',
-      artifact: {
-        pathname: `packages/${packageRecordId}/releases/1.0.0/artifact.dymod`,
-      },
     });
+    expect(
+      restored.verifiedIndex.wire.packages[0].releases[0].artifact,
+    ).not.toHaveProperty('pathname');
     await expect(composeMutation(base, {
       kind: 'release_restored',
       packageId,
@@ -659,7 +683,9 @@ describe('Registry Index publication composer v1', () => {
         package: original,
       },
     );
-    expect(restored.verifiedIndex.wire.packages[0]).toEqual(original);
+    expect(restored.verifiedIndex.wire.packages[0]).toEqual(
+      indexV2Package(original),
+    );
 
     const alreadyAvailable = await composeMutation(base, {
       kind: 'package_restored',
@@ -728,7 +754,9 @@ describe('Registry Index publication composer v1', () => {
       { kind: 'previous', verifiedIndex: legacyWithdrawn.verifiedIndex },
       { kind: 'package_restored', packageRecordId, package: original },
     );
-    expect(legacyRestored.verifiedIndex.wire.packages[0]).toEqual(original);
+    expect(legacyRestored.verifiedIndex.wire.packages[0]).toEqual(
+      indexV2Package(original),
+    );
   });
 
   it('updates every current package for one publisher and converges an empty target', async () => {

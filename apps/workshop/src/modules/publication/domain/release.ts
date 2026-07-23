@@ -45,13 +45,15 @@ import {
   publicationObjectUrl,
   publicationObjectUrlSchema,
   publicationPackageIdSchema,
+  publicationPrivateStoreIdentitySchema,
   publicationPublicStoreIdentitySchema,
+  privateStoreIdentityForEnvironment,
   releaseArtifactPathname,
   releaseAssetPathname,
 } from './shared';
 
 export const PackageReleaseAuthoringSnapshotSchemaVersion = 1 as const;
-export const PackageReleaseSchemaVersion = 1 as const;
+export const PackageReleaseSchemaVersion = 2 as const;
 
 /**
  * Versioned published authoring source. It keeps relative README/CSS paths and
@@ -193,6 +195,27 @@ export const packageReleaseArtifactMetadataSchemaV1 = z.strictObject({
     });
   }
 });
+
+export const packageReleasePrivateArtifactMetadataSchemaV2 = z.strictObject({
+  access: z.literal('private'),
+  objectId: publicationObjectIdSchema,
+  storeIdentity: publicationPrivateStoreIdentitySchema,
+  pathname: publicationObjectPathnameSchema,
+  etag: publicationEtagSchema,
+  contentType: z.literal(PUBLICATION_ARTIFACT_CONTENT_TYPE),
+  sha256: sha256Schema,
+  byteLength: z.number().int().positive().max(DYMOD_MAX_ARTIFACT_BYTES).safe(),
+});
+
+export const packageReleaseLegacyPublicArtifactMetadataSchemaV2 = z.strictObject({
+  access: z.literal('legacy_public'),
+  ...packageReleaseArtifactMetadataSchemaV1.shape,
+});
+
+export const packageReleaseReadArtifactMetadataSchemaV2 = z.union([
+  packageReleasePrivateArtifactMetadataSchemaV2,
+  packageReleaseLegacyPublicArtifactMetadataSchemaV2,
+]);
 
 export const packageReleaseAssetMetadataSchemaV1 = z.strictObject({
   ...packageReleaseObjectIdentityShapeV1,
@@ -508,16 +531,123 @@ export const packageReleaseDataSchemaV1 = z.object({
   }
 });
 
+function addForwardedIssues(
+  result: z.ZodSafeParseResult<unknown>,
+  context: z.RefinementCtx,
+  omitArtifactIssues = false,
+): void {
+  if (result.success) return;
+  for (const issue of result.error.issues) {
+    if (omitArtifactIssues && issue.path[0] === 'artifact') continue;
+    context.addIssue({
+      code: 'custom',
+      path: issue.path,
+      message: issue.message,
+    });
+  }
+}
+
+export const packageReleasePrivateDataSchemaV2 = z.object({
+  ...packageReleaseDataSchemaV1.shape,
+  artifact: packageReleasePrivateArtifactMetadataSchemaV2,
+}).superRefine((release, context) => {
+  const plan = release.build.data.buildPlan.data;
+  const expectedPathname = releaseArtifactPathname(
+    release.sourceLineage.packageRecordId,
+    release.sourceLineage.version,
+  );
+  if (
+    release.artifact.objectId !== release.build.data.artifactObjectId
+    || release.artifact.storeIdentity !== privateStoreIdentityForEnvironment(
+      release.environment,
+    )
+    || release.artifact.pathname !== expectedPathname
+    || release.artifact.sha256 !== release.build.data.artifact.sha256
+    || release.artifact.byteLength !== release.build.data.artifact.byteLength
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['artifact'],
+      message: 'Private PackageRelease artifact must match its verified build and environment',
+    });
+  }
+
+  // Reuse the established release closure checks while replacing only the V1
+  // public artifact locator that those historical checks expect.
+  const legacyUrl = publicationObjectUrl(plan.publicOrigin, expectedPathname);
+  addForwardedIssues(packageReleaseDataSchemaV1.safeParse({
+    ...release,
+    artifact: {
+      objectId: release.artifact.objectId,
+      publicStoreIdentity: plan.publicStoreIdentity,
+      pathname: expectedPathname,
+      url: legacyUrl,
+      downloadUrl: `${legacyUrl}?download=1`,
+      etag: release.artifact.etag,
+      contentType: release.artifact.contentType,
+      sha256: release.artifact.sha256,
+      byteLength: release.artifact.byteLength,
+    },
+  }), context, true);
+});
+
+const packageReleaseLegacyPublicDataSchemaV2 = z.object({
+  ...packageReleaseDataSchemaV1.shape,
+  artifact: packageReleaseLegacyPublicArtifactMetadataSchemaV2,
+}).superRefine((release, context) => {
+  const { access, ...artifact } = release.artifact;
+  void access;
+  addForwardedIssues(packageReleaseDataSchemaV1.safeParse({
+    ...release,
+    artifact,
+  }), context);
+});
+
+export const packageReleaseReadDataSchemaV2 = z.union([
+  packageReleasePrivateDataSchemaV2,
+  packageReleaseLegacyPublicDataSchemaV2,
+]);
+
 export const packageReleaseEnvelopeSchemaV1 = createEnvelopeSchema(
-  PackageReleaseSchemaVersion,
+  1,
   packageReleaseDataSchemaV1,
 );
 
-export const packageReleaseCodec = createVersionedEnvelopeCodec({
+export const packageReleaseEnvelopeSchemaV2 = createEnvelopeSchema(
+  PackageReleaseSchemaVersion,
+  packageReleasePrivateDataSchemaV2,
+);
+
+const packageReleaseReadCodec = createVersionedEnvelopeCodec({
   schemaVersion: PackageReleaseSchemaVersion,
-  dataSchema: packageReleaseDataSchemaV1,
-  persistedSchema: packageReleaseEnvelopeSchemaV1,
+  dataSchema: packageReleaseReadDataSchemaV2,
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
+    packageReleaseEnvelopeSchemaV1,
+    packageReleaseEnvelopeSchemaV2,
+  ]),
+  migrate: (persisted) => persisted.schemaVersion === 1
+    ? {
+        ...persisted.data,
+        artifact: {
+          access: 'legacy_public' as const,
+          ...persisted.data.artifact,
+        },
+      }
+    : persisted.data,
+});
+
+const packageReleaseWriterCodec = createVersionedEnvelopeCodec({
+  schemaVersion: PackageReleaseSchemaVersion,
+  dataSchema: packageReleasePrivateDataSchemaV2,
+  persistedSchema: packageReleaseEnvelopeSchemaV2,
   migrate: (persisted) => persisted.data,
+});
+
+export const packageReleaseCodec = Object.freeze({
+  ...packageReleaseReadCodec,
+  currentSchema: packageReleaseWriterCodec.currentSchema,
+  encode: packageReleaseWriterCodec.encode,
+  encodeJson: packageReleaseWriterCodec.encodeJson,
 });
 
 export type PackageReleaseAuthoringSnapshotDataV1 = z.infer<
@@ -534,3 +664,7 @@ export type PackageReleaseAssetMetadataV1 = z.infer<
   typeof packageReleaseAssetMetadataSchemaV1
 >;
 export type PackageReleaseDataV1 = z.infer<typeof packageReleaseDataSchemaV1>;
+export type PackageReleasePrivateDataV2 = z.infer<
+  typeof packageReleasePrivateDataSchemaV2
+>;
+export type PackageReleaseDataV2 = z.infer<typeof packageReleaseReadDataSchemaV2>;

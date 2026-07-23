@@ -25,10 +25,10 @@ import {
   type SelectedResolutionNode,
 } from '@/modules/resolution/domain';
 import type {
-  RegistryAvailablePackageReleaseV1,
-  RegistryAvailablePackageV1,
+  RegistryAvailablePackageReleaseV2,
+  RegistryAvailablePackageV2,
   RegistryCardManifestV1,
-  RegistryIndexWireV1,
+  RegistryIndex,
 } from '@/modules/registry/domain';
 
 import type { LocalPreviewSolverKernelV1 } from './kernel';
@@ -45,7 +45,7 @@ const DEFAULT_MAX_SOLVER_ITERATIONS = 2_000_000;
 const DEFAULT_MAX_DURATION_MS = 5_000;
 
 type AvailableRelease = Extract<
-  RegistryAvailablePackageReleaseV1,
+  RegistryAvailablePackageReleaseV2,
   { availability: 'available' }
 >;
 
@@ -61,7 +61,7 @@ type CatalogNode = Readonly<{
   nodeId: string;
   kind: 'component' | 'dlc' | 'mod' | 'unknown-package';
   versions: readonly CatalogVersion[];
-  packageRecord: RegistryAvailablePackageV1 | null;
+  packageRecord: RegistryAvailablePackageV2 | null;
 }>;
 
 type CompiledSolverInput = Readonly<{
@@ -117,7 +117,7 @@ function relationKey(
 }
 
 function selectedManifest(
-  index: RegistryIndexWireV1,
+  index: RegistryIndex,
   request: LocalPreviewResolutionRequestV1,
 ): RegistryCardManifestV1 | null {
   if (request.components.length === 0) return null;
@@ -145,7 +145,7 @@ function selectedManifest(
 }
 
 function createPackageCatalogNode(
-  pkg: RegistryIndexWireV1['packages'][number],
+  pkg: RegistryIndex['packages'][number],
 ): CatalogNode {
   if (pkg.availability === 'withdrawn') {
     return Object.freeze({
@@ -191,7 +191,7 @@ function createComponentCatalogNode(
 }
 
 function collectReferencedNodeIds(
-  index: RegistryIndexWireV1,
+  index: RegistryIndex,
   manifest: RegistryCardManifestV1 | null,
   request: LocalPreviewResolutionRequestV1,
 ): string[] {
@@ -233,7 +233,7 @@ function candidateIdsForRange(
 }
 
 function compileSolverInput(
-  index: RegistryIndexWireV1,
+  index: RegistryIndex,
   request: LocalPreviewResolutionRequestV1,
   limits: Readonly<{ maxSolverIterations: number; maxDurationMs: number }>,
   cancelRequested: boolean,

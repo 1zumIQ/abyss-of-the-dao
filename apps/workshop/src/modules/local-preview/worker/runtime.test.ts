@@ -20,7 +20,7 @@ import {
   releaseDocumentWireSchemaV1,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
-  type RegistryIndexWireV1,
+  type RegistryIndex,
   type RegistrySnapshotDescriptorWireV1,
 } from '@/modules/registry/domain';
 
@@ -221,8 +221,6 @@ async function createSignedFixture(
         artifact: {
           ...releaseDocumentInput.artifact,
           sha256: indexedArtifactSha256,
-          pathname: `packages/${indexedPackageRecordId}/releases/${version}`
-            + '/artifact.dymod',
         },
         releaseDocument: {
           pathname: `packages/${indexedPackageRecordId}/releases/${version}`
@@ -232,10 +230,10 @@ async function createSignedFixture(
           mediaType: 'application/json',
         },
       }],
-    } satisfies RegistryIndexWireV1['packages'][number];
+    } satisfies RegistryIndex['packages'][number];
   });
   const index = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     cardManifests: includeCardManifest ? [{
       coreVersion: '5.2.0',
       source: {
@@ -266,7 +264,7 @@ async function createSignedFixture(
       }],
     }] : [],
     packages,
-  } satisfies RegistryIndexWireV1;
+  } satisfies RegistryIndex;
   const indexIdentity = await identifyRegistryIndex(index);
   const keyPair = await globalThis.crypto.subtle.generateKey(
     { name: 'Ed25519' },

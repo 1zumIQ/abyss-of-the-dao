@@ -7,7 +7,7 @@ import {
   registryTrustDomainSchema,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
-  type RegistryIndexWireV1,
+  type RegistryIndex,
   type RegistrySnapshotDescriptorWireV1,
   type RegistryTrustDomain,
 } from '@/modules/registry/domain';
@@ -40,7 +40,7 @@ export type MaterializedRegistryBuiltInTrustRoot = Readonly<{
 
 export type MaterializedRegistrySnapshot = Readonly<{
   descriptor: RegistrySnapshotDescriptorWireV1;
-  index: RegistryIndexWireV1;
+  index: RegistryIndex;
 }>;
 
 export type MaterializedRegistryReader = () => Promise<MaterializedRegistrySnapshot>;

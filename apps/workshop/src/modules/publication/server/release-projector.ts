@@ -9,9 +9,9 @@ import {
 } from '@/modules/resolution/domain';
 import {
   packageReleaseAuthoringSnapshotCodec,
-  packageReleaseDataSchemaV1,
+  packageReleasePrivateDataSchemaV2,
   publicationBuildCodec,
-  type PackageReleaseDataV1,
+  type PackageReleasePrivateDataV2,
   type PackageReleaseEntryV1,
   type PackageReleaseRelationV1,
 } from '@/modules/publication/domain';
@@ -115,13 +115,15 @@ function projectEntries(
 export function projectPackageRelease(
   read: PublicationFinalizationRead,
   publishedAt: string,
-): PackageReleaseDataV1 {
+): PackageReleasePrivateDataV2 {
   try {
     const build = read.build.data;
     const plan = build.buildPlan.data;
     const lineage = plan.sourceLineage;
     const artifactDestination = read.artifact.destination;
-    if (artifactDestination === null) throw new PublicationReleaseProjectionError();
+    if (artifactDestination?.store !== 'private') {
+      throw new PublicationReleaseProjectionError();
+    }
 
     const releaseAssets = Object.fromEntries(read.assets.map(({ object }) => [
       object.assetId,
@@ -150,12 +152,12 @@ export function projectPackageRelease(
     )).map((ledger) => {
       const destination = ledger.destination;
       const authoringAsset = manifestAssets[ledger.object.assetId];
-      if (destination === null || authoringAsset === undefined) {
+      if (destination?.store !== 'public' || authoringAsset === undefined) {
         throw new PublicationReleaseProjectionError();
       }
       return {
         objectId: ledger.objectId,
-        publicStoreIdentity: ledger.publicStoreIdentity,
+        publicStoreIdentity: ledger.storeIdentity,
         pathname: ledger.pathname,
         url: destination.url,
         downloadUrl: destination.downloadUrl,
@@ -174,7 +176,7 @@ export function projectPackageRelease(
       };
     });
 
-    return packageReleaseDataSchemaV1.parse({
+    return packageReleasePrivateDataSchemaV2.parse({
       releaseId: plan.plannedReleaseId,
       releasePublicationId: lineage.releasePublicationId,
       sourceLineage: lineage,
@@ -185,11 +187,10 @@ export function projectPackageRelease(
       relations: projectRelations(read),
       entries: projectEntries(read),
       artifact: {
+        access: 'private',
         objectId: read.artifact.objectId,
-        publicStoreIdentity: read.artifact.publicStoreIdentity,
+        storeIdentity: read.artifact.storeIdentity,
         pathname: read.artifact.pathname,
-        url: artifactDestination.url,
-        downloadUrl: artifactDestination.downloadUrl,
         etag: artifactDestination.etag,
         contentType: artifactDestination.contentType,
         sha256: read.artifact.object.sha256,

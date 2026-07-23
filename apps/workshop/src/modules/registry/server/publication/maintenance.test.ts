@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   registrySnapshotPublicationSourceCodec,
-  type RegistryIndexWireV1,
+  type RegistryIndex,
   type VerifiedRegistryCanonicalWireBytes,
 } from '@/modules/registry/domain';
 
@@ -31,7 +31,7 @@ const IDS = Object.freeze({
 const NOW = '2026-07-21T03:04:05.006Z';
 const CONTENT_BASE = 'https://workshop-content.example/';
 
-type VerifiedIndex = VerifiedRegistryCanonicalWireBytes<RegistryIndexWireV1>;
+type VerifiedIndex = VerifiedRegistryCanonicalWireBytes<RegistryIndex>;
 
 async function currentBase(
   verifiedIndex: VerifiedIndex,

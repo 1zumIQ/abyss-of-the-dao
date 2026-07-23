@@ -59,6 +59,7 @@ import {
 } from './errors';
 import { verifyNormalizedPublicationImage } from './image-verifier';
 import {
+  putImmutablePrivatePublicationObject,
   putImmutablePublicationObject,
   readVerifiedPublicationSource,
 } from './object-storage';
@@ -390,6 +391,7 @@ export function createWorkshopPublicationService<Transaction>(
           ),
         });
         const destination = {
+          store: 'public',
           url: verified.destination.url,
           downloadUrl: verified.destination.downloadUrl,
           etag: verified.destination.etag,
@@ -542,10 +544,6 @@ export function createWorkshopPublicationService<Transaction>(
         });
       }
       await renewFence(fence);
-      const url = publicationObjectUrl(
-        frozen.artifact.publicOrigin,
-        frozen.artifact.pathname,
-      );
       const artifactPathname = buildReleaseArtifactBlobPathname({
         packageRecordId: frozen.artifact.owner.packageRecordId,
         version: frozen.artifact.owner.version,
@@ -556,15 +554,13 @@ export function createWorkshopPublicationService<Transaction>(
           retryable: false,
         });
       }
-      const verified = await putImmutablePublicationObject({
-        store: blobPlatform.publicStore,
+      const verified = await putImmutablePrivatePublicationObject({
+        store: blobPlatform.privateStore,
         identity: {
           pathname: artifactPathname,
           sha256: built.artifactSha256,
           byteLength: built.artifactByteLength,
           contentType: PUBLICATION_ARTIFACT_CONTENT_TYPE,
-          url,
-          downloadUrl: getDownloadUrl(url),
         },
         body: Buffer.from(built.artifactBytes),
         cacheControlMaxAge: PUBLICATION_CACHE_CONTROL_MAX_AGE,
@@ -578,8 +574,8 @@ export function createWorkshopPublicationService<Transaction>(
         },
       });
       const destination = {
+        store: 'private',
         url: verified.destination.url,
-        downloadUrl: verified.destination.downloadUrl,
         etag: verified.destination.etag,
         contentType: PUBLICATION_ARTIFACT_CONTENT_TYPE,
       } as const;

@@ -5,7 +5,7 @@ import {
   WorkshopRegistryError,
   packageListQueryCodec,
   publisherPackageListQueryCodec,
-  registryIndexWireSchemaV1,
+  decodeRegistryIndexWire,
   registrySnapshotDescriptorWireSchemaV1,
   registryTargetsQueryCodec,
 } from '@/modules/registry/domain';
@@ -89,7 +89,7 @@ function release(
 }
 
 function snapshot(): MaterializedRegistrySnapshot {
-  const index = registryIndexWireSchemaV1.parse({
+  const index = decodeRegistryIndexWire({
     schemaVersion: 1,
     cardManifests: [],
     packages: [
@@ -312,12 +312,12 @@ describe('materialized Registry public query', () => {
     expect(available).toMatchObject({
       availability: 'available',
       artifact: {
-        pathname: `packages/${records.alpha}/releases/2.0.0/artifact.dymod`,
         downloadUrl:
           `/workshop/api/registry/packages/${encodeURIComponent(alphaPackageId)}`
           + '/releases/2.0.0/artifact',
       },
     });
+    expect('pathname' in available.artifact).toBe(false);
   });
 
   it('keeps an all-yanked available package exact-addressable but out of discovery', async () => {
@@ -392,7 +392,7 @@ describe('materialized Registry public query', () => {
   it('projects target search and core paths from the same Index generation', async () => {
     const current = snapshot();
     const manifest = await loadPublishedCardManifest('5.2.0');
-    const index = registryIndexWireSchemaV1.parse({
+    const index = decodeRegistryIndexWire({
       ...current.index,
       cardManifests: [manifest],
     });

@@ -5,8 +5,8 @@ import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   RegistryClientProfileLimitExceededError,
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
-  type RegistryAvailablePackageV1,
-  type RegistryIndexWireV1,
+  type RegistryAvailablePackageV2,
+  type RegistryIndex,
   type ReleaseDocumentWireV1,
 } from '@/modules/registry/domain';
 
@@ -95,7 +95,7 @@ export class ReleaseDocumentClosureHydrationError extends Error {
 }
 
 type HydratableSelection = Readonly<{
-  package: RegistryAvailablePackageV1;
+  package: RegistryAvailablePackageV2;
   packageId: string;
   version: string;
   availability: 'available' | 'yanked';
@@ -115,7 +115,7 @@ function createReleaseKey(packageId: string, version: string): string {
   return `${packageId}\u0000${version}`;
 }
 
-function requireVerifiedPinnedIndex(input: unknown): RegistryIndexWireV1 {
+function requireVerifiedPinnedIndex(input: unknown): RegistryIndex {
   try {
     return requireVerifiedPinnedRegistryIndexV1(input).wire;
   } catch {
@@ -139,7 +139,7 @@ function assertClientProfileLimit(
 }
 
 function resolveSelections(
-  index: RegistryIndexWireV1,
+  index: RegistryIndex,
   selections: readonly ExactPackageReleaseSelectionV1[],
 ): Readonly<{
   hydratable: readonly HydratableSelection[];
@@ -226,8 +226,8 @@ function snapshotDocumentInputs(
  * `index` must be the descriptor-bound verification handle owned by the current
  * generation-pinned browser session, not a merely decoded Registry object.
  * Every supplied byte sequence is rebound to that Index's exact ReleaseDocument
- * hash, length, schema, package identity, release facts, and asset locator
- * lineage before its body becomes visible to callers.
+ * hash, length, schema, package identity, release facts, and artifact identity
+ * before its body becomes visible to callers.
  */
 export async function hydrateExactReleaseDocumentClosureV1(input: Readonly<{
   index: VerifiedPinnedRegistryIndexV1;

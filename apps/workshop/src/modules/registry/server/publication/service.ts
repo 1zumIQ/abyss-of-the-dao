@@ -37,6 +37,7 @@ import {
   ReleaseDocumentSchemaVersion,
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   encodeRegistryCanonicalJson,
+  migrateRegistryAvailablePackageReleaseV1ToCurrent,
   releaseDocumentWireSchemaV1,
   registryContentBaseUrlSchema,
   registryAvailablePackageSchemaV1,
@@ -46,8 +47,8 @@ import {
   verifyRegistryCanonicalWireBytes,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
-  type RegistryAvailablePackageV1,
-  type RegistryIndexWireV1,
+  type RegistryAvailablePackageV2,
+  type RegistryIndex,
   type RegistryReleasePublishedMutationV2,
   type RegistrySnapshotPublicationSourceReadData,
   type RegistrySnapshotDescriptorWireV1,
@@ -428,7 +429,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     snapshot: RegistryPublicationSnapshotRead,
   ): Promise<Readonly<{
     pointer: CurrentPointerObservation;
-    verifiedIndex: VerifiedRegistryCanonicalWireBytes<RegistryIndexWireV1>;
+    verifiedIndex: VerifiedRegistryCanonicalWireBytes<RegistryIndex>;
   }>> {
     const pointer = await readCurrentPointer();
     if (
@@ -482,7 +483,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
 
   async function readVerifiedHistoricalIndex(
     snapshot: RegistryPublicationSnapshotRead,
-  ): Promise<VerifiedRegistryCanonicalWireBytes<RegistryIndexWireV1>> {
+  ): Promise<VerifiedRegistryCanonicalWireBytes<RegistryIndex>> {
     const descriptor = snapshot.descriptor;
     if (
       snapshot.status !== 'superseded'
@@ -578,7 +579,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
   }
 
   function requireReleaseVisibleInIndex(
-    index: RegistryIndexWireV1,
+    index: RegistryIndex,
     request: RegistryPublicationRequestRead & Readonly<{
       kind: 'release_published';
       source: Extract<RegistrySnapshotPublicationSourceReadData, {
@@ -587,19 +588,22 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     }>,
   ): void {
     const source = request.source;
-    const pkg = index.packages.find((candidate): candidate is RegistryAvailablePackageV1 => (
+    const pkg = index.packages.find((candidate): candidate is RegistryAvailablePackageV2 => (
       candidate.availability === 'available'
       && candidate.packageId === source.package.packageId
     ));
     const release = pkg?.releases.find(({ version }) => (
       version === source.release.version
     ));
+    const expectedRelease = migrateRegistryAvailablePackageReleaseV1ToCurrent(
+      source.release,
+    );
     if (
       pkg === undefined
       || pkg.type !== source.package.type
       || !exactCanonical(pkg.publisher, source.package.publisher)
       || release === undefined
-      || !exactCanonical(release, source.release)
+      || !exactCanonical(release, expectedRelease)
     ) {
       throw serviceError(
         'REGISTRY_FINALIZED_RELEASE_MISSING',
@@ -1520,7 +1524,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
         'Registry current pointer state requires reconciliation',
       );
     }
-    let verifiedIndex: VerifiedRegistryCanonicalWireBytes<RegistryIndexWireV1>;
+    let verifiedIndex: VerifiedRegistryCanonicalWireBytes<RegistryIndex>;
     if (state.snapshot.status === 'current') {
       if (state.head === null) {
         throw serviceError(
@@ -1722,7 +1726,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     }
 
     const indexPackage = composition.verifiedIndex.wire.packages.find(
-      (pkg): pkg is RegistryAvailablePackageV1 => (
+      (pkg): pkg is RegistryAvailablePackageV2 => (
         pkg.availability === 'available'
         && pkg.packageId === projection.source.package.packageId
       ),

@@ -13,10 +13,9 @@ import {
   packageReleaseCodec,
   publicationBuildCodec,
   publicationBuildPlanCodec,
-  publicationObjectUrl,
   releaseArtifactPathname,
   type FrozenPublicationPlanV2,
-  type PackageReleaseDataV1,
+  type PackageReleasePrivateDataV2,
 } from '@/modules/publication/domain';
 import { submissionContentCodec } from '@/modules/validation/domain';
 import {
@@ -50,10 +49,6 @@ function canonicalJson(value: unknown): string {
 
 function canonicalHash(value: unknown): string {
   return createHash('sha256').update(canonicalJson(value), 'utf8').digest('hex');
-}
-
-function providerDownloadUrl(url: string): string {
-  return `${url}?download=1`;
 }
 
 function packageId(slug: string): `mod:${string}` {
@@ -114,7 +109,7 @@ function createRelease(input: Readonly<{
   packageRecordId: string;
   slug: string;
   version: string;
-}>): PackageReleaseDataV1 {
+}>): PackageReleasePrivateDataV2 {
   const id = (offset: number) => uuid(input.sequence * 32 + offset);
   const resolvedPackageId = packageId(input.slug);
   const entryUuid = id(11);
@@ -185,7 +180,6 @@ function createRelease(input: Readonly<{
     input.packageRecordId,
     input.version,
   );
-  const artifactUrl = publicationObjectUrl(publicOrigin, artifactPathname);
   const manifest = {
     schemaVersion: 1 as const,
     payload: {
@@ -256,7 +250,7 @@ function createRelease(input: Readonly<{
     environment: 'preview',
     content,
   });
-  return packageReleaseCodec.decode(packageReleaseCodec.encode({
+  return packageReleaseCodec.encode({
     releaseId,
     releasePublicationId,
     sourceLineage,
@@ -282,11 +276,10 @@ function createRelease(input: Readonly<{
       byteLength: 512,
     }],
     artifact: {
+      access: 'private',
       objectId: artifactObjectId,
-      publicStoreIdentity: 'workshop-preview-blob-public',
+      storeIdentity: 'workshop-preview-blob-private',
       pathname: artifactPathname,
-      url: artifactUrl,
-      downloadUrl: providerDownloadUrl(artifactUrl),
       etag: `etag-${input.slug}`,
       contentType: 'application/octet-stream',
       sha256: artifactSha256,
@@ -294,14 +287,14 @@ function createRelease(input: Readonly<{
     },
     assets: [],
     publishedAt,
-  })).data;
+  }).data;
 }
 
 let testDatabase: WorkshopPGliteTestDatabase;
-let availableRelease: PackageReleaseDataV1;
-let deletedRelease: PackageReleaseDataV1;
+let availableRelease: PackageReleasePrivateDataV2;
+let deletedRelease: PackageReleasePrivateDataV2;
 
-async function insertRelease(release: PackageReleaseDataV1): Promise<void> {
+async function insertRelease(release: PackageReleasePrivateDataV2): Promise<void> {
   const lineage = release.sourceLineage;
   const build = release.build.data;
   const manifest = build.signedManifest;
@@ -315,7 +308,7 @@ async function insertRelease(release: PackageReleaseDataV1): Promise<void> {
       build_hash, build_profile_hash, authoring_snapshot_hash,
       manifest_envelope, manifest_hash, manifest_byte_length,
       signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
-      artifact_store_identity, artifact_pathname, artifact_url,
+      artifact_store, artifact_store_identity, artifact_pathname, artifact_url,
       artifact_download_url, artifact_etag, artifact_sha256,
       artifact_byte_length, artifact_content_type, published_at,
       display_name, summary
@@ -323,7 +316,7 @@ async function insertRelease(release: PackageReleaseDataV1): Promise<void> {
       $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
       $15, $16, $17, $18, $19::jsonb, $20, $21::jsonb, $22, $23, $24,
       $25::jsonb, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35,
-      $36, $37, $38, $39, $40, $41, $42
+      $36, $37, $38, $39, $40, $41, $42, $43
     )
   `, [
     release.releaseId,
@@ -357,10 +350,11 @@ async function insertRelease(release: PackageReleaseDataV1): Promise<void> {
     manifest.signature.keyId,
     manifest.signature.trustDomain,
     release.artifact.objectId,
-    release.artifact.publicStoreIdentity,
+    'private',
+    release.artifact.storeIdentity,
     release.artifact.pathname,
-    release.artifact.url,
-    release.artifact.downloadUrl,
+    `https://private-workshop-store.example/${release.artifact.pathname}`,
+    null,
     release.artifact.etag,
     release.artifact.sha256,
     release.artifact.byteLength,

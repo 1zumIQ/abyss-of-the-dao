@@ -65,7 +65,7 @@ import {
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
   type ConsumerReleaseContentV1,
   type PublicIndexQuery,
-  type RegistryAvailablePackageV1,
+  type RegistryAvailablePackageV2,
   type ReleaseDocumentWireV1,
   type RegistrySnapshotDescriptorWireV1,
 } from '@/modules/registry/domain';
@@ -187,14 +187,14 @@ type PendingConsumerReleaseContent = {
   readonly continuationId: string;
   readonly sessionEpoch: number;
   readonly registry: RegistryState;
-  readonly workshopPackage: RegistryAvailablePackageV1;
+  readonly workshopPackage: RegistryAvailablePackageV2;
   readonly version: string;
   readonly byteLength: number;
 };
 
 type CachedConsumerReleaseContent = Readonly<{
   registry: RegistryState;
-  workshopPackage: RegistryAvailablePackageV1;
+  workshopPackage: RegistryAvailablePackageV2;
   version: string;
   document: ReleaseDocumentWireV1;
   overview: ConsumerReleaseContentV1;

@@ -4,7 +4,8 @@ import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   RegistryIndexSchemaVersion,
   encodeRegistryCanonicalJson,
-  registryIndexWireSchemaV1,
+  decodeRegistryIndexWire,
+  registryIndexWireSchemaV2,
   verifyRegistryCanonicalWireBytes,
 } from '@/modules/registry/domain';
 
@@ -103,16 +104,16 @@ async function bind(
   card: ReturnType<typeof createCard>,
   manifests: readonly unknown[] = [createManifest()],
 ) {
-  const wire = registryIndexWireSchemaV1.parse({
+  const wire = decodeRegistryIndexWire({
     schemaVersion: 1,
     cardManifests: manifests,
     packages: [],
   });
-  const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, wire);
+  const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV2, wire);
   const pinnedIndex = await verifyRegistryCanonicalWireBytes({
     lineage: 'registry-index',
     currentSchemaVersion: RegistryIndexSchemaVersion,
-    schema: registryIndexWireSchemaV1,
+    schema: registryIndexWireSchemaV2,
     bytes: encoded.bytes,
     maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   });
@@ -124,7 +125,7 @@ async function bind(
 
 describe('V1 exact local CardManifest binding', () => {
   it('rejects a merely decoded Registry Index as an identity authority', async () => {
-    const bareIndex = registryIndexWireSchemaV1.parse({
+    const bareIndex = decodeRegistryIndexWire({
       schemaVersion: 1,
       cardManifests: [createManifest()],
       packages: [],

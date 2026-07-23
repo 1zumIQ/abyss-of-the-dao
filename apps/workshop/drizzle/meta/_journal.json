@@ -141,6 +141,13 @@
       "when": 1784698152397,
       "tag": "20260722052912_workshop_operator_role_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1784838953170,
+      "tag": "20260723203553_workshop-private-artifacts",
+      "breakpoints": true
     }
   ]
 }

@@ -17,7 +17,8 @@ import {
 } from '@/modules/resolution/domain';
 
 export const RegistrySnapshotDescriptorSchemaVersion = 1 as const;
-export const RegistryIndexSchemaVersion = 1 as const;
+export const RegistryIndexSchemaVersionV1 = 1 as const;
+export const RegistryIndexSchemaVersion = 2 as const;
 export const ReleaseDocumentSchemaVersion = 1 as const;
 
 export const REGISTRY_SNAPSHOT_SIGNATURE_CONTEXT =

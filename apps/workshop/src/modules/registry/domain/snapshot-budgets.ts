@@ -16,7 +16,7 @@ import {
 import { encodeRegistryCanonicalJson } from './snapshot-codec';
 import {
   decodeRegistryIndexWire,
-  registryIndexWireSchemaV1,
+  registryIndexWireSchemaV2,
 } from './snapshot-index';
 import {
   decodeReleaseDocumentWire,
@@ -161,7 +161,7 @@ export function inspectRegistryIndexBudgetsV1(
   }
   const index = decodeRegistryIndexWire(indexInput);
   const indexCanonicalBytes = encodeRegistryCanonicalJson(
-    registryIndexWireSchemaV1,
+    registryIndexWireSchemaV2,
     index,
   ).byteLength;
   const packages = index.packages.length;

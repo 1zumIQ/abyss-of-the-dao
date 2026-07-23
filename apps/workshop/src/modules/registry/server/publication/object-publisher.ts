@@ -9,13 +9,13 @@ import {
   assertReleaseDocumentMatchesIndexReleaseV1,
   encodeRegistryCanonicalJson,
   registryIndexPathnameSchemaV1,
-  registryIndexWireSchemaV1,
+  registryIndexWireSchemaV2,
   registryReleaseDocumentPathnameSchemaV1,
   releaseDocumentWireSchemaV1,
   verifyRegistryCanonicalWireBytes,
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
-  type RegistryAvailablePackageV1,
-  type RegistryIndexWireV1,
+  type RegistryAvailablePackageV2,
+  type RegistryIndex,
   type ReleaseDocumentWireV1,
   type VerifiedRegistryCanonicalWireBytes,
 } from '@/modules/registry/domain';
@@ -73,7 +73,7 @@ export type PublishedRegistryImmutableObjectV1 = Readonly<{
 export type PublishRegistryIndexObjectV1Input = Readonly<{
   store: WorkshopBlobStorePort<'public'>;
   pathname: ServerOwnedBlobPathname;
-  verifiedIndex: VerifiedRegistryCanonicalWireBytes<RegistryIndexWireV1>;
+  verifiedIndex: VerifiedRegistryCanonicalWireBytes<RegistryIndex>;
   signal?: AbortSignal;
 }>;
 
@@ -82,7 +82,7 @@ export type PublishReleaseDocumentObjectV1Input = Readonly<{
   pathname: ServerOwnedBlobPathname;
   verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV1>;
   /** The exact package projection from the pinned Index being published. */
-  indexPackage: RegistryAvailablePackageV1;
+  indexPackage: RegistryAvailablePackageV2;
   releaseVersion: string;
   signal?: AbortSignal;
 }>;
@@ -91,13 +91,13 @@ type PreparedRegistryObjectV1 = Readonly<{
   kind: RegistryPublishedObjectKind;
   pathname: ServerOwnedBlobPathname;
   verified: VerifiedRegistryCanonicalWireBytes<
-    RegistryIndexWireV1 | ReleaseDocumentWireV1
+    RegistryIndex | ReleaseDocumentWireV1
   >;
   maximumReadBytes: number;
   verifyReadback: (
     bytes: Uint8Array,
   ) => Promise<VerifiedRegistryCanonicalWireBytes<
-    RegistryIndexWireV1 | ReleaseDocumentWireV1
+    RegistryIndex | ReleaseDocumentWireV1
   >>;
 }>;
 
@@ -122,13 +122,13 @@ async function prepareRegistryIndex(
     const verified = await verifyRegistryCanonicalWireBytes({
       lineage: 'registry-index',
       currentSchemaVersion: RegistryIndexSchemaVersion,
-      schema: registryIndexWireSchemaV1,
+      schema: registryIndexWireSchemaV2,
       bytes: supplied.identity.bytes,
       maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
       expectedIdentity: supplied.identity,
     });
     const suppliedWire = encodeRegistryCanonicalJson(
-      registryIndexWireSchemaV1,
+      registryIndexWireSchemaV2,
       supplied.wire,
     );
     if (
@@ -154,7 +154,7 @@ async function prepareRegistryIndex(
       verifyReadback: (bytes: Uint8Array) => verifyRegistryCanonicalWireBytes({
         lineage: 'registry-index',
         currentSchemaVersion: RegistryIndexSchemaVersion,
-        schema: registryIndexWireSchemaV1,
+        schema: registryIndexWireSchemaV2,
         bytes,
         maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
         expectedIdentity: verified.identity,

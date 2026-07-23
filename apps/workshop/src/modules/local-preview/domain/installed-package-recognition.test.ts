@@ -2,7 +2,8 @@ import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   RegistryIndexSchemaVersion,
   encodeRegistryCanonicalJson,
-  registryIndexWireSchemaV1,
+  decodeRegistryIndexWire,
+  registryIndexWireSchemaV2,
   verifyRegistryCanonicalWireBytes,
 } from '@/modules/registry/domain';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -84,7 +85,7 @@ function createAvailableRelease(input: Readonly<{
 }
 
 async function createVerifiedRegistryIndex(): Promise<VerifiedPinnedRegistryIndexV1> {
-  const index = registryIndexWireSchemaV1.parse({
+  const index = decodeRegistryIndexWire({
     schemaVersion: 1,
     cardManifests: [],
     packages: [{
@@ -132,11 +133,11 @@ async function createVerifiedRegistryIndex(): Promise<VerifiedPinnedRegistryInde
       })],
     }],
   });
-  const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, index);
+  const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV2, index);
   return verifyRegistryCanonicalWireBytes({
     lineage: 'registry-index',
     currentSchemaVersion: RegistryIndexSchemaVersion,
-    schema: registryIndexWireSchemaV1,
+    schema: registryIndexWireSchemaV2,
     bytes: encoded.bytes,
     maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   });

@@ -1,0 +1,181 @@
+import 'server-only';
+
+import { z } from 'zod';
+
+import {
+  artifactDownloadCapabilityResponseEnvelopeSchemaV1,
+  registryArtifactDownloadApiPath,
+} from '@/modules/registry/domain';
+import {
+  type ArtifactConsumerAuthenticator,
+  type ArtifactConsumerLimiter,
+  type ArtifactDownloadService,
+} from '@/modules/registry/server';
+import { packageIdSchemaV1 } from '@/modules/resolution/domain';
+import { packageVersionSchema } from '@/modules/content/domain';
+import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+
+import {
+  WORKSHOP_REGISTRY_ARTIFACT_RESPONSE_HEADERS,
+} from './contracts';
+import {
+  WORKSHOP_REGISTRY_NO_STORE_HEADERS,
+  mapWorkshopRegistryHttpError,
+  workshopRegistryHttpError,
+} from './http';
+
+type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
+type DynamicParameters = Readonly<Record<string, string>>;
+
+const artifactParametersSchema = z.strictObject({
+  packageId: packageIdSchemaV1,
+  version: packageVersionSchema,
+});
+
+function privateHeaders(): Headers {
+  return new Headers({
+    ...WORKSHOP_REGISTRY_NO_STORE_HEADERS,
+    'Referrer-Policy': 'no-referrer',
+  });
+}
+
+async function readParameters(
+  params: Promise<DynamicParameters>,
+): Promise<z.infer<typeof artifactParametersSchema> | null> {
+  try {
+    const parsed = artifactParametersSchema.safeParse(await params);
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+function hasCanonicalRequestShape(
+  request: Request,
+  method: 'GET' | 'HEAD',
+  packageId: string,
+  version: string,
+): boolean {
+  try {
+    const url = new URL(request.url);
+    return request.method === method
+      && url.search === ''
+      && url.hash === ''
+      && url.pathname === registryArtifactDownloadApiPath(packageId, version)
+      && !request.headers.has('content-length')
+      && !request.headers.has('transfer-encoding')
+      && request.body === null;
+  } catch {
+    return false;
+  }
+}
+
+export function createWorkshopPrivateArtifactHttpHandlers(dependencies: Readonly<{
+  environment: WorkshopEnvironment;
+  authenticate: ArtifactConsumerAuthenticator;
+  limiter: ArtifactConsumerLimiter;
+  service: ArtifactDownloadService;
+}>) {
+  async function handle(
+    method: 'GET' | 'HEAD',
+    request: Request,
+    params: Promise<DynamicParameters>,
+  ): Promise<Response> {
+    if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+      return workshopRegistryHttpError('NOT_FOUND');
+    }
+    const input = await readParameters(params);
+    if (
+      input === null
+      || !hasCanonicalRequestShape(
+        request,
+        method,
+        input.packageId,
+        input.version,
+      )
+    ) {
+      return workshopRegistryHttpError('INVALID_REQUEST');
+    }
+
+    const requestUrl = new URL(request.url);
+    const authentication = await dependencies.authenticate(request, {
+      method,
+      canonicalUrl: `${requestUrl.origin}${requestUrl.pathname}`,
+    }, dependencies.environment);
+    if (authentication.kind === 'unauthenticated') {
+      return workshopRegistryHttpError('UNAUTHORIZED', {
+        'Referrer-Policy': 'no-referrer',
+      });
+    }
+    if (authentication.kind === 'unavailable') {
+      return workshopRegistryHttpError('SERVICE_UNAVAILABLE', {
+        'Referrer-Policy': 'no-referrer',
+        'Retry-After': '5',
+      });
+    }
+
+    let admission;
+    try {
+      admission = await dependencies.limiter.admit(
+        authentication.principal.identifier,
+      );
+    } catch {
+      return workshopRegistryHttpError('SERVICE_UNAVAILABLE', {
+        'Referrer-Policy': 'no-referrer',
+        'Retry-After': '5',
+      });
+    }
+    if (!admission.allowed) {
+      return workshopRegistryHttpError('RATE_LIMITED', {
+        'Referrer-Policy': 'no-referrer',
+        'Retry-After': String(admission.retryAfterSeconds),
+      });
+    }
+
+    try {
+      if (method === 'HEAD') {
+        const preflight = await dependencies.service.preflight(input);
+        const headers = privateHeaders();
+        headers.set('Content-Length', '0');
+        headers.set(
+          WORKSHOP_REGISTRY_ARTIFACT_RESPONSE_HEADERS.sha256,
+          preflight.artifact.sha256,
+        );
+        headers.set(
+          WORKSHOP_REGISTRY_ARTIFACT_RESPONSE_HEADERS.byteLength,
+          String(preflight.artifact.byteLength),
+        );
+        return new Response(null, { status: 200, headers });
+      }
+
+      const capability = await dependencies.service.issue({
+        ...input,
+        consumerIdentifier: authentication.principal.identifier,
+      });
+      return workshopBrowserJsonResponse(
+        artifactDownloadCapabilityResponseEnvelopeSchemaV1,
+        {
+          schemaVersion: 1,
+          data: capability,
+        },
+        { status: 200, headers: privateHeaders() },
+      );
+    } catch (error) {
+      const response = mapWorkshopRegistryHttpError(error);
+      if (response.status !== 503) return response;
+      return workshopRegistryHttpError('SERVICE_UNAVAILABLE', {
+        'Referrer-Policy': 'no-referrer',
+        'Retry-After': '5',
+      });
+    }
+  }
+
+  return Object.freeze({
+    GET: (request: Request, params: Promise<DynamicParameters>) => (
+      handle('GET', request, params)
+    ),
+    HEAD: (request: Request, params: Promise<DynamicParameters>) => (
+      handle('HEAD', request, params)
+    ),
+  });
+}

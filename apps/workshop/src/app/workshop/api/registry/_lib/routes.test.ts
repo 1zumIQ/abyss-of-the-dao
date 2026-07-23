@@ -120,7 +120,7 @@ describe('Workshop Registry Route Handler wiring', () => {
     expect('POST' in artifactRoute).toBe(false);
   });
 
-  it('keeps artifact redirects on the materialized Index-only boundary', () => {
+  it('keeps public admission on the Index and private location in its ledger', () => {
     const routeSource = readFileSync(new URL(
       '../packages/[packageId]/releases/[version]/artifact/route.ts',
       import.meta.url,
@@ -139,14 +139,16 @@ describe('Workshop Registry Route Handler wiring', () => {
     expect(routeSource).not.toContain('runtime-handlers');
     expect(runtimeSource).toContain('getWorkshopMaterializedRegistryRuntime');
     expect(runtimeSource).toContain('loadSnapshot');
+    expect(runtimeSource).toContain('readDrizzlePrivateArtifactFact');
+    expect(runtimeSource).toContain('createPrivateArtifactSigner');
     expect(projectionSource).toContain('assertRegistrySnapshotDescriptorFreshAtV1');
+    expect(projectionSource).not.toContain('withWorkshopDb');
+    expect(projectionSource).not.toContain('drizzle');
+    expect(projectionSource).not.toContain('@/platform/blob');
     expect(boundarySource).not.toContain('getWorkshopRegistryService');
     expect(boundarySource).not.toContain('getRequestService');
-    expect(boundarySource).not.toContain('withWorkshopDb');
-    expect(boundarySource).not.toContain('drizzle');
     expect(boundarySource).not.toContain('loadWorkshopMaterializedReleaseDocument');
     expect(boundarySource).not.toContain('fetchReleaseDocumentBytes');
-    expect(boundarySource).not.toContain('@/platform/blob');
   });
 
   it('keeps every compatibility read on the materialized Index/RD boundary', () => {

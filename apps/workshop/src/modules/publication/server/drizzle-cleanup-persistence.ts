@@ -17,11 +17,10 @@ import {
 
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
-  blobCleanupItemDataSchemaV2,
+  blobCleanupItemDataSchemaV3,
   publicationFailureCodec,
   publicationFailureDataSchemaV1,
-  publicStoreIdentityForEnvironment,
-  type BlobCleanupItemDataV2,
+  type BlobCleanupItemDataV3,
   type PublicationFailureV1,
 } from '@/modules/publication/domain';
 import {
@@ -98,19 +97,29 @@ const cleanupIncompleteFailure = safeFailure(
 function destination(row: CleanupItemRow) {
   if (
     row.url === null
-    || row.downloadUrl === null
     || row.etag === null
     || row.contentType === null
   ) return null;
-  return {
-    url: row.url,
-    downloadUrl: row.downloadUrl,
-    etag: row.etag,
-    contentType: row.contentType,
-  };
+  if (row.store === 'public') {
+    return row.downloadUrl === null ? null : {
+      store: 'public' as const,
+      url: row.url,
+      downloadUrl: row.downloadUrl,
+      etag: row.etag,
+      contentType: row.contentType,
+    };
+  }
+  return row.store === 'private' && row.downloadUrl === null
+    ? {
+        store: 'private' as const,
+        url: row.url,
+        etag: row.etag,
+        contentType: row.contentType,
+      }
+    : null;
 }
 
-function mapItem(row: CleanupItemRow): BlobCleanupItemDataV2 {
+function mapItem(row: CleanupItemRow): BlobCleanupItemDataV3 {
   const object = row.kind === 'asset'
     ? {
         kind: 'asset' as const,
@@ -144,7 +153,8 @@ function mapItem(row: CleanupItemRow): BlobCleanupItemDataV2 {
     buildPlanHash: row.buildPlanHash,
     objectInventoryHash: row.objectInventoryHash,
     environment: row.environment,
-    publicStoreIdentity: row.storeIdentity,
+    store: row.store,
+    storeIdentity: row.storeIdentity,
     publicOrigin: row.publicOrigin,
     owner: {
       packageRecordId: row.ownerPackageRecordId,
@@ -159,7 +169,7 @@ function mapItem(row: CleanupItemRow): BlobCleanupItemDataV2 {
     updatedAt: iso(row.updatedAt),
   };
   const failure = decodeFailureEnvelope(row.failureEnvelope, row.failureHash);
-  return blobCleanupItemDataSchemaV2.parse({
+  return blobCleanupItemDataSchemaV3.parse({
     ...common,
     status: row.status,
     nextAttemptAt: row.nextAttemptAt === null ? null : iso(row.nextAttemptAt),
@@ -274,10 +284,6 @@ WorkshopPublicationCleanupRuntimePersistence<WorkshopDatabaseTransaction> {
         workshopBlobCleanupBatches,
       ).where(and(
         eq(workshopBlobCleanupBatches.environment, input.environment),
-        eq(
-          workshopBlobCleanupBatches.storeIdentity,
-          publicStoreIdentityForEnvironment(input.environment),
-        ),
         or(
           and(
             eq(workshopBlobCleanupBatches.status, 'waiting_for_workflows'),
@@ -386,7 +392,7 @@ WorkshopPublicationCleanupRuntimePersistence<WorkshopDatabaseTransaction> {
           continue;
         }
 
-        const claimedItems: BlobCleanupItemDataV2[] = [];
+        const claimedItems: BlobCleanupItemDataV3[] = [];
         for (const row of itemRows) {
           if (!dueItem(row, claimedAt)) continue;
           const claimedItem = destination(row) === null
@@ -476,7 +482,9 @@ WorkshopPublicationCleanupRuntimePersistence<WorkshopDatabaseTransaction> {
       ) return null;
       const [updated] = await transaction.update(workshopBlobCleanupItems).set({
         url: input.destination.url,
-        downloadUrl: input.destination.downloadUrl,
+        downloadUrl: input.destination.store === 'public'
+          ? input.destination.downloadUrl
+          : null,
         etag: input.destination.etag,
         contentType: input.destination.contentType,
         updatedAt: sql`greatest(${new Date(input.updatedAt)},

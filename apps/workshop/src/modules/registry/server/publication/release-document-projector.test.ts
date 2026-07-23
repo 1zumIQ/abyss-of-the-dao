@@ -12,7 +12,7 @@ import {
   PUBLICATION_ASSET_CONTENT_TYPE,
   publicationBuildCodec,
   publicationBuildPlanCodec,
-  publicationObjectLedgerDataSchemaV1,
+  publicationObjectLedgerDataSchemaV2,
   publicationObjectUrl,
   releaseArtifactPathname,
   releaseAssetPathname,
@@ -247,7 +247,7 @@ function verifiedAssetLedger(
 ): PublicationFinalizationRead['assets'][number] {
   const pathname = releaseAssetPathname(ids.packageRecord, version, sha256);
   const url = publicationObjectUrl(publicOrigin, pathname);
-  const parsed = publicationObjectLedgerDataSchemaV1.parse({
+  const parsed = publicationObjectLedgerDataSchemaV2.parse({
     objectId,
     releasePublicationId: ids.releasePublication,
     ordinal,
@@ -255,7 +255,8 @@ function verifiedAssetLedger(
     objectInventoryHash: inventoryHash,
     owner: { packageRecordId: ids.packageRecord, packageId, version },
     environment: 'preview',
-    publicStoreIdentity: 'workshop-preview-blob-public',
+    store: 'public',
+    storeIdentity: 'workshop-preview-blob-public',
     publicOrigin,
     pathname,
     object: {
@@ -271,6 +272,7 @@ function verifiedAssetLedger(
     },
     status: 'verified',
     destination: {
+      store: 'public',
       url,
       downloadUrl: `${url}?download=1`,
       etag: `etag-${assetId}`,
@@ -289,8 +291,8 @@ function verifiedAssetLedger(
 
 function verifiedArtifactLedger(): PublicationFinalizationRead['artifact'] {
   const pathname = releaseArtifactPathname(ids.packageRecord, version);
-  const url = publicationObjectUrl(publicOrigin, pathname);
-  const parsed = publicationObjectLedgerDataSchemaV1.parse({
+  const url = `https://private-workshop-store.example/${pathname}`;
+  const parsed = publicationObjectLedgerDataSchemaV2.parse({
     objectId: ids.artifactObject,
     releasePublicationId: ids.releasePublication,
     ordinal: 2,
@@ -298,7 +300,8 @@ function verifiedArtifactLedger(): PublicationFinalizationRead['artifact'] {
     objectInventoryHash: inventoryHash,
     owner: { packageRecordId: ids.packageRecord, packageId, version },
     environment: 'preview',
-    publicStoreIdentity: 'workshop-preview-blob-public',
+    store: 'private',
+    storeIdentity: 'workshop-preview-blob-private',
     publicOrigin,
     pathname,
     object: {
@@ -308,8 +311,8 @@ function verifiedArtifactLedger(): PublicationFinalizationRead['artifact'] {
     },
     status: 'verified',
     destination: {
+      store: 'private',
       url,
-      downloadUrl: `${url}?download=1`,
       etag: 'etag-artifact',
       contentType: PUBLICATION_ARTIFACT_CONTENT_TYPE,
     },

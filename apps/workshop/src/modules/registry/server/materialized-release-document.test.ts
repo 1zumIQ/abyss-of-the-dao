@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   identifyReleaseDocument,
-  registryIndexWireSchemaV1,
+  decodeRegistryIndexWire,
   registrySnapshotDescriptorWireSchemaV1,
   releaseDocumentWireSchemaV1,
   type ReleaseDocumentWireV1,
@@ -135,7 +135,7 @@ async function fixture(input: Readonly<{
         },
       }
     : commonRelease;
-  const index = registryIndexWireSchemaV1.parse({
+  const index = decodeRegistryIndexWire({
     schemaVersion: 1,
     cardManifests: [],
     packages: [{
@@ -289,7 +289,7 @@ describe('materialized ReleaseDocument SSR projection', () => {
 
   it('treats withdrawn and missing packages as absent before any object read', async () => {
     const current = await fixture();
-    const withdrawnIndex = registryIndexWireSchemaV1.parse({
+    const withdrawnIndex = decodeRegistryIndexWire({
       schemaVersion: 1,
       cardManifests: [],
       packages: [{

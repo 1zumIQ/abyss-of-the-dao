@@ -17,7 +17,8 @@ import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 import {
   decodeRegistrySnapshotDescriptorWire,
   encodeRegistryCanonicalJson,
-  registryAvailablePackageSchemaV1,
+  migrateRegistryAvailablePackageV1ToCurrent,
+  registryAvailablePackageSchemaV2,
   registryByteLengthSchema,
   registryGenerationSchema,
   registryIndexPathnameSchemaV1,
@@ -1260,10 +1261,11 @@ async function prepareRequest(
     publication,
   );
   if (normalized.source.kind === 'release_published') {
+    const source = normalized.source;
     const current = await readReleasePackageProjection(
       transaction,
       {
-        packageRecordId: normalized.source.package.packageRecordId,
+        packageRecordId: source.package.packageRecordId,
         environment: input.environment,
       },
       publication,
@@ -1280,20 +1282,32 @@ async function prepareRequest(
       type: current.type,
       publisher: current.publisher,
     };
-    const currentTarget = registryAvailablePackageSchemaV1.parse({
+    const normalizedTarget = migrateRegistryAvailablePackageV1ToCurrent(
+      source.targetPackage,
+    );
+    const normalizedRelease = normalizedTarget.releases.find(
+      ({ version }) => version === source.release.version,
+    );
+    if (normalizedRelease === undefined) {
+      throw persistenceError(
+        'data_integrity',
+        'Registry release target does not contain its frozen release',
+      );
+    }
+    const currentTarget = registryAvailablePackageSchemaV2.parse({
       packageId: current.packageId,
       type: current.type,
       availability: 'available',
       publisher: current.publisher,
-      releases: [normalized.source.release, ...current.releases],
+      releases: [normalizedRelease, ...current.releases],
     });
     if (
-      !canonicalEqual(normalized.source.package, currentPackage)
+      !canonicalEqual(source.package, currentPackage)
       || !canonicalEqual(
-        normalized.source.publisherAuthority,
+        source.publisherAuthority,
         current.publisherAuthority,
       )
-      || !canonicalEqual(normalized.source.targetPackage, currentTarget)
+      || !canonicalEqual(normalizedTarget, currentTarget)
     ) {
       throw persistenceError(
         'state_conflict',
