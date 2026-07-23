@@ -19,6 +19,9 @@ describe('Gallery modal routes', () => {
     expect(buildGalleryModalBackgroundSearch(
       '?q=%E6%9E%97&gender=%E5%A5%B3&sort=ranked&share=x&fragment=y',
     )).toBe('?q=%E6%9E%97&gender=%E5%A5%B3&sort=ranked');
+    expect(buildGalleryModalBackgroundSearch(
+      '?sort=legacy&share=x',
+    )).toBe('?sort=legacy');
 
     expect(resolveGalleryModalRoute(
       '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',

@@ -190,6 +190,124 @@
   background: rgba(228, 200, 120, 0.1);
 }
 
+.c-filter-panel__sort-control {
+  --sort-control-height: 1.75rem;
+  --sort-control-border-width: 0.0625rem;
+  --sort-control-indicator-size: 1.375rem;
+  --sort-control-indicator-center: calc(100% / 6);
+
+  position: relative;
+  isolation: isolate;
+  flex: 0 0 auto;
+  width: calc((var(--sort-control-height) * 3) - (var(--sort-control-border-width) * 4));
+  height: var(--sort-control-height);
+  padding: 0;
+  overflow: hidden;
+  border: var(--sort-control-border-width) solid rgba(211, 177, 99, 0.2);
+  border-radius: calc(var(--sort-control-height) / 2);
+  background: rgba(9, 12, 8, 0.72);
+  box-shadow:
+    inset 0 0.0625rem 0.125rem rgba(0, 0, 0, 0.48),
+    0 0.125rem 0.375rem rgba(0, 0, 0, 0.18);
+  backdrop-filter: blur(0.5rem) saturate(130%);
+  -webkit-backdrop-filter: blur(0.5rem) saturate(130%);
+}
+
+.c-filter-panel__sort-control::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  top: 50%;
+  left: calc(var(--sort-control-indicator-center) - (var(--sort-control-indicator-size) / 2));
+  width: var(--sort-control-indicator-size);
+  height: var(--sort-control-indicator-size);
+  border-radius: 50%;
+  background: var(--gold-bright);
+  box-shadow: 0 0.0625rem 0.1875rem rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  transform: translateY(-50%);
+  will-change: left;
+  transition:
+    left 280ms cubic-bezier(0.34, 1.24, 0.64, 1),
+    background-color 180ms ease,
+    opacity 180ms ease;
+}
+
+.c-filter-panel__sort-control[data-sort-mode="discovery"]::before {
+  --sort-control-indicator-center: 50%;
+}
+
+.c-filter-panel__sort-control[data-sort-mode="ranked"]::before {
+  --sort-control-indicator-center: calc(100% * 5 / 6);
+}
+
+.c-filter-panel__sort-control[data-sort-mode="ranked"][data-ranking-state="failed"]::before {
+  opacity: 0.52;
+}
+
+.c-filter-panel__sort-option {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: rgba(228, 200, 120, 0.62);
+  background: transparent;
+  box-shadow: none;
+  transition:
+    color 180ms ease,
+    opacity 180ms ease;
+}
+
+.c-filter-panel__sort-option:hover {
+  color: var(--gold-bright);
+  background: transparent;
+}
+
+.c-filter-panel__sort-option[data-state="on"] {
+  color: #171a14;
+  background: transparent;
+  box-shadow: none;
+}
+
+.c-filter-panel__sort-option:focus-visible {
+  outline: 0.0625rem solid var(--gold-bright);
+  outline-offset: -0.0625rem;
+}
+
+.c-filter-panel__sort-option svg {
+  width: 0.8125rem;
+  height: 0.8125rem;
+  stroke-width: 2.25;
+  opacity: 0.76;
+  transform: scale(0.9);
+  transition:
+    opacity 180ms ease,
+    transform 240ms cubic-bezier(0.2, 0.82, 0.2, 1);
+}
+
+.c-filter-panel__sort-option[data-state="on"] svg {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.c-filter-panel__sort-option:active svg {
+  transform: scale(0.8);
+}
+
+.c-filter-panel__sort-option.is-unavailable[data-state="on"] {
+  color: var(--text-muted);
+  background: transparent;
+  opacity: 0.82;
+}
+
 .c-filter-panel__toolbar-meta,
 .c-filter-panel__toolbar-status,
 .c-filter-panel__actions,
@@ -258,7 +376,6 @@
 
 .c-filter-panel__scroll-top,
 .c-filter-panel__portrait-default,
-.c-filter-panel__ranked-sort,
 .c-filter-panel__favorites {
   flex: 0 0 auto;
   width: auto;
@@ -301,34 +418,12 @@
 
 .c-image-version-control__heading svg,
 .c-filter-panel__scroll-top svg,
-.c-filter-panel__ranked-sort svg,
 .c-filter-panel__favorites svg,
 .c-filter-panel__favorites-filter svg {
   flex: none;
   width: 0.95rem;
   height: 0.95rem;
   color: var(--gold-bright);
-}
-
-.c-filter-panel__ranked-sort {
-  color: var(--gold-bright);
-  border-color: transparent;
-  background: transparent;
-  transition:
-    color 180ms ease,
-    background-color 180ms ease,
-    opacity 180ms ease;
-}
-
-.c-filter-panel__ranked-sort.is-active {
-  color: #f0bd64;
-  background: transparent;
-}
-
-.c-filter-panel__ranked-sort.is-unavailable {
-  color: var(--text-muted);
-  background: transparent;
-  opacity: 0.72;
 }
 
 .c-filter-panel__portrait-default {
@@ -378,6 +473,14 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .c-filter-panel__sort-control::before {
+    transition: none;
+  }
+
+  .c-filter-panel__sort-option svg {
+    transition: none;
+  }
+
   .c-filter-panel__portrait-default-face {
     transform: none !important;
     transition: opacity 220ms ease;
@@ -970,4 +1073,3 @@
 .c-character-card__title-line h2 {
   flex: 0 1 auto;
 }
-

@@ -14,10 +14,13 @@ import {
   type RealmTier,
   type World,
 } from '@daoyuan/catalog/character/domain';
-import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
+import {
+  GALLERY_ORDER_MODES,
+  type GalleryCharacter,
+  type GalleryOrderMode,
+} from '@/modules/catalog/gallery/contracts';
 import { versionPath } from '@daoyuan/catalog/versioning';
 import { filterCharacters } from './filter-characters';
-import { type GalleryOrderMode } from './gallery-ordering';
 import { normalizeSearchQuery } from '@daoyuan/catalog/search';
 import { buildGalleryModalBackgroundSearch } from '@/modules/catalog/gallery/modal-opening';
 import type { ModalInteractionVariant } from '@/modules/catalog/modal/client';
@@ -35,7 +38,6 @@ type UseGalleryFiltersInput = {
 
 const QUERY_URL_UPDATES = throttle(300);
 const RESET_QUERY_URL_UPDATES = throttle(50);
-const GALLERY_ORDER_MODES = ['discovery', 'ranked'] as const satisfies readonly GalleryOrderMode[];
 
 function useQueryStateSet<T extends string>(
   key: string,
@@ -102,7 +104,8 @@ function readPreservedSearchBoolean(params: URLSearchParams | null, key: string)
 
 function readPreservedOrderMode(params: URLSearchParams | null): GalleryOrderMode | undefined {
   if (!params?.has('sort')) return undefined;
-  return params.get('sort') === 'ranked' ? 'ranked' : 'discovery';
+  const value = params.get('sort');
+  return value === 'legacy' || value === 'ranked' ? value : 'discovery';
 }
 
 function hasDefaultSearchSet<T extends string>(
@@ -156,7 +159,7 @@ function buildGalleryBackgroundSearchFromFilters({
   appendNonDefaultSearchSet(params, 'realm', realms, REALM_TIERS);
   appendNonDefaultSearchSet(params, 'affiliation', affiliations, AFFILIATIONS);
   if (favoritesOnly) params.set('favorites', 'true');
-  if (orderMode === 'ranked') params.set('sort', 'ranked');
+  if (orderMode !== 'discovery') params.set('sort', orderMode);
 
   return buildGalleryModalBackgroundSearch(params);
 }

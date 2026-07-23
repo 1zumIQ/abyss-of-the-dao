@@ -130,21 +130,46 @@ describe('styles', () => {
     expect(readRule('.c-filter-panel__desktop .c-filter-group__realm-options .c-filter-option')).toContain('width: 100%;');
   });
 
-  it('keeps filter status and view toggles on one compact row', () => {
+  it('keeps filter status compact and presents sorting as a flat connected control', () => {
     expect(readRule('.c-filter-panel')).toContain('grid-template-rows: auto minmax(0, 1fr);');
     expect(readRule('.c-filter-panel__toolbar')).toContain('align-self: start;');
     expect(readRule('.c-filter-panel__toolbar')).toContain('align-content: start;');
     expect(readRule('.c-filter-panel__toolbar-status')).toContain('display: flex;');
     expect(readRule('.c-filter-panel__toolbar-status')).toContain('align-items: center;');
     expect(readRule('.c-filter-panel__toolbar-status')).toContain('justify-content: space-between;');
-    expect(styles).toContain('.c-filter-panel__scroll-top,\n.c-filter-panel__portrait-default,\n.c-filter-panel__ranked-sort,\n.c-filter-panel__favorites');
+    expect(styles).toContain('.c-filter-panel__scroll-top,\n.c-filter-panel__portrait-default,\n.c-filter-panel__favorites');
     expect(readRulesWithSelectorPrefix('.c-filter-panel__portrait-default').join('\n')).toContain('white-space: nowrap;');
     expect(readRulesWithSelectorPrefix('.c-filter-panel__portrait-default').join('\n')).toContain('min-height: 1.875rem;');
     expect(readRule('.c-filter-panel__favorites')).toContain('white-space: nowrap;');
     expect(readRule('.c-filter-panel__favorites')).toContain('min-height: 1.875rem;');
-    expect(styles).toContain('.c-filter-panel__scroll-top svg,\n.c-filter-panel__ranked-sort svg,\n.c-filter-panel__favorites svg');
-    expect(readRule('.c-filter-panel__ranked-sort.is-active')).toContain('background: transparent;');
-    expect(readRule('.c-filter-panel__ranked-sort.is-unavailable')).toContain('background: transparent;');
+    expect(styles).toContain('.c-filter-panel__scroll-top svg,\n.c-filter-panel__favorites svg');
+    const sortControlRule = readRule('.c-filter-panel__sort-control');
+    expect(sortControlRule).toContain('--sort-control-height: 1.75rem;');
+    expect(sortControlRule).toContain('--sort-control-border-width: 0.0625rem;');
+    expect(sortControlRule).toContain('--sort-control-indicator-size: 1.375rem;');
+    expect(sortControlRule).toContain('width: calc((var(--sort-control-height) * 3) - (var(--sort-control-border-width) * 4));');
+    expect(sortControlRule).toContain('height: var(--sort-control-height);');
+    expect(sortControlRule).toContain('padding: 0;');
+    expect(sortControlRule).toContain('border-radius: calc(var(--sort-control-height) / 2);');
+    expect(readRule('.c-filter-panel__sort-control::before')).toContain(
+      'left: calc(var(--sort-control-indicator-center) - (var(--sort-control-indicator-size) / 2));',
+    );
+    expect(readRule('.c-filter-panel__sort-control::before')).toContain('width: var(--sort-control-indicator-size);');
+    expect(readRule('.c-filter-panel__sort-control::before')).toContain('height: var(--sort-control-indicator-size);');
+    expect(readRule('.c-filter-panel__sort-control::before')).toContain('border-radius: 50%;');
+    expect(readRule('.c-filter-panel__sort-control::before')).toContain('background: var(--gold-bright);');
+    expect(readRule('.c-filter-panel__sort-control::before')).not.toContain('gradient(');
+    expect(readRule('.c-filter-panel__sort-control::before')).toContain('left 280ms cubic-bezier(0.34, 1.24, 0.64, 1)');
+    expect(readRule('.c-filter-panel__sort-control[data-sort-mode="discovery"]::before')).toContain('--sort-control-indicator-center: 50%;');
+    expect(readRule('.c-filter-panel__sort-control[data-sort-mode="ranked"]::before')).toContain(
+      '--sort-control-indicator-center: calc(100% * 5 / 6);',
+    );
+    expect(readRule('.c-filter-panel__sort-option')).toContain('flex: 1 1 0;');
+    expect(readRule('.c-filter-panel__sort-option')).toContain('place-items: center;');
+    expect(readRule('.c-filter-panel__sort-option[data-state="on"] svg')).toContain('transform: scale(1);');
+    expect(readRule('.c-filter-panel__sort-option:active svg')).toContain('transform: scale(0.8);');
+    expect(readRule('.c-filter-panel__sort-option[data-state="on"]')).toContain('color: #171a14;');
+    expect(readRule('.c-filter-panel__sort-option.is-unavailable[data-state="on"]')).toContain('color: var(--text-muted);');
     expect(readRule('.c-filter-panel__search-reset-addon')).toContain('padding-right: 0.4375rem;');
     expect(readRule('.c-filter-panel__search-reset')).toContain('color: var(--text-muted);');
   });

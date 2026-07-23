@@ -5,10 +5,27 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@daoyuan/ui/select';
 import { Separator } from '@daoyuan/ui/separator';
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle, SheetTrigger } from '@daoyuan/ui/sheet';
+import { ToggleGroup, ToggleGroupItem } from '@daoyuan/ui/toggle-group';
+import { cn } from '@daoyuan/ui/cn';
 import { type ReactNode, useId, useState, useEffect } from 'react';
-import { ArrowUpToLine, ChevronDown, Flame, Image as ImageIcon, RotateCcw, Search, SlidersHorizontal, Star } from 'lucide-react';
+import {
+  ArrowUpToLine,
+  ChevronDown,
+  Flame,
+  Image as ImageIcon,
+  ListOrdered,
+  RotateCcw,
+  Search,
+  Shuffle,
+  SlidersHorizontal,
+  Star,
+} from 'lucide-react';
 import { Badge } from '@daoyuan/ui/badge';
 import { VERSION_LABELS, VERSION_SELECTOR_ORDER, type VersionKey } from '@daoyuan/catalog/versioning';
+import {
+  GALLERY_ORDER_MODES,
+  type GalleryOrderMode,
+} from '@/modules/catalog/gallery/contracts';
 import {
   AFFILIATIONS,
   GENDERS,
@@ -38,9 +55,9 @@ interface FilterPanelProps {
   onAffiliationsChange: (value: Set<Affiliation>) => void;
   favoritesOnly: boolean;
   onFavoritesOnlyChange: (value: boolean) => void;
-  rankedSortEnabled: boolean;
+  orderMode: GalleryOrderMode;
   rankingState: 'idle' | 'loading' | 'ready' | 'failed';
-  onRankedSortEnabledChange: (value: boolean) => void;
+  onOrderModeChange: (value: GalleryOrderMode) => void;
   defaultPortraitVariant: PortraitVariant;
   onDefaultPortraitVariantChange: (value: PortraitVariant) => void;
   hasPortraitVariants: boolean;
@@ -82,7 +99,7 @@ const AFFILIATION_GROUPS = [
 
 export function FilterPanel(props: FilterPanelProps) {
   const { activeFilterCount } = props;
-  const hasNonDefaultView = activeFilterCount > 0 || props.rankedSortEnabled;
+  const hasNonDefaultView = activeFilterCount > 0 || props.orderMode !== 'discovery';
   const [isPinned, setIsPinned] = useState(false);
 
   useEffect(() => {
@@ -144,15 +161,15 @@ export function FilterPanel(props: FilterPanelProps) {
             >
               <ArrowUpToLine aria-hidden="true" />
             </Button>
+            <SortModeControl
+              mode={props.orderMode}
+              rankingState={props.rankingState}
+              onModeChange={props.onOrderModeChange}
+            />
             <PortraitDefaultToggle
               defaultPortraitVariant={props.defaultPortraitVariant}
               onDefaultPortraitVariantChange={props.onDefaultPortraitVariantChange}
               disabled={!props.hasPortraitVariants}
-            />
-            <RankedSortToggle
-              enabled={props.rankedSortEnabled}
-              state={props.rankingState}
-              onEnabledChange={props.onRankedSortEnabledChange}
             />
             <FavoritesToggle id="toolbar-favorites-only" favoritesOnly={props.favoritesOnly} onFavoritesOnlyChange={props.onFavoritesOnlyChange} />
           </div>
@@ -321,47 +338,95 @@ function FavoritesToggle({
   );
 }
 
-function RankedSortToggle({
-  enabled,
-  state,
-  onEnabledChange,
+const SORT_OPTIONS = [
+  {
+    value: 'legacy',
+    label: '传统排序',
+    title: '传统排序：搜索相关性、境界和中文名',
+    icon: ListOrdered,
+  },
+  {
+    value: 'discovery',
+    label: '随机排序',
+    title: '随机排序：稳定随机展示人物',
+    icon: Shuffle,
+  },
+  {
+    value: 'ranked',
+    label: '热度周榜排序',
+    title: '热度周榜排序：搜索相关性、本周热度、境界和中文名',
+    icon: Flame,
+  },
+] as const satisfies readonly {
+  value: GalleryOrderMode;
+  label: string;
+  title: string;
+  icon: typeof ListOrdered;
+}[];
+
+function isGalleryOrderMode(value: string): value is GalleryOrderMode {
+  return GALLERY_ORDER_MODES.some((mode) => mode === value);
+}
+
+function SortModeControl({
+  mode,
+  rankingState,
+  onModeChange,
 }: {
-  enabled: boolean;
-  state: FilterPanelProps['rankingState'];
-  onEnabledChange: (value: boolean) => void;
+  mode: GalleryOrderMode;
+  rankingState: FilterPanelProps['rankingState'];
+  onModeChange: (value: GalleryOrderMode) => void;
 }) {
   const statusId = useId();
-  const isPending = state === 'idle' || state === 'loading';
-  const status = !enabled
+  const isPending = rankingState === 'idle' || rankingState === 'loading';
+  const status = mode !== 'ranked'
     ? ''
     : isPending
-      ? '完整排序准备中'
-      : state === 'failed'
+      ? '热度周榜准备中'
+      : rankingState === 'failed'
         ? '本周热度暂不可用'
-        : '已启用完整排序';
+        : '已启用热度周榜排序';
 
   return (
     <>
-      <Button
-        id="toolbar-ranked-sort"
-        type="button"
-        role="switch"
-        variant="ghost"
-        size="icon-sm"
-        className={[
-          'c-filter-panel__ranked-sort',
-          enabled ? 'is-active' : '',
-          enabled && state === 'failed' ? 'is-unavailable' : '',
-        ].filter(Boolean).join(' ')}
-        onClick={() => onEnabledChange(!enabled)}
-        aria-checked={enabled}
-        aria-busy={enabled && isPending}
-        aria-describedby={status ? statusId : undefined}
-        aria-label="按相关性、本周热度、境界和中文名排序"
-        title={status || '按相关性、本周热度、境界和中文名排序'}
+      <ToggleGroup
+        type="single"
+        value={mode}
+        variant="outline"
+        size="sm"
+        spacing={0}
+        className="c-filter-panel__sort-control"
+        aria-label="人物排序方式"
+        data-sort-mode={mode}
+        data-ranking-state={rankingState}
+        onValueChange={(value) => {
+          if (isGalleryOrderMode(value)) onModeChange(value);
+        }}
       >
-        <Flame aria-hidden="true" fill={enabled ? 'currentColor' : 'none'} />
-      </Button>
+        {SORT_OPTIONS.map((option) => {
+          const Icon = option.icon;
+          const isWeekly = option.value === 'ranked';
+          const isSelected = option.value === mode;
+          const title = isWeekly && isSelected && status ? status : option.title;
+
+          return (
+            <ToggleGroupItem
+              key={option.value}
+              value={option.value}
+              className={cn(
+                'c-filter-panel__sort-option',
+                isWeekly && rankingState === 'failed' && 'is-unavailable',
+              )}
+              aria-label={option.label}
+              aria-busy={isWeekly && isSelected && isPending}
+              aria-describedby={isWeekly && isSelected && status ? statusId : undefined}
+              title={title}
+            >
+              <Icon aria-hidden="true" />
+            </ToggleGroupItem>
+          );
+        })}
+      </ToggleGroup>
       {status ? <span id={statusId} className="sr-only" aria-live="polite">{status}</span> : null}
     </>
   );

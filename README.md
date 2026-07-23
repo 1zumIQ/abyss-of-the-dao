@@ -33,7 +33,7 @@ Wiki 与 Scripts 只能通过 `@daoyuan/catalog-data/server` 或其它显式 pac
 - [Workshop 本地临时预览、RegistrySnapshot 与本地求解 ADR](./docs/decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
 - [DaoYuan Applause 第三方接入](./docs/guides/daoyuan-applause.md)
 - [DaoYuan Applause iframe Widget 规范](./docs/architecture/applause-iframe-widget-spec.md)
-- [Gallery 发现与综合排序架构](./docs/architecture/gallery-ordering-architecture.md)
+- [Gallery 传统、随机与周榜排序架构](./docs/architecture/gallery-ordering-architecture.md)
 - [人物点赞与热度统计 V1 规格](./docs/architecture/applause-counter-spec.md)
 - [人物点赞 V1 运维与本地验证](./docs/operations/applause-counter-operations.md)
 

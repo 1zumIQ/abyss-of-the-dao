@@ -132,6 +132,74 @@ describe('gallery discovery ordering', () => {
   });
 });
 
+describe('gallery legacy ordering', () => {
+  it('restores the legacy relevance, realm, Chinese name, then id order', () => {
+    const legacyCandidates = [
+      character(1, '宗门乙', '金丹期'),
+      character(2, '宗门甲', '元婴期'),
+      character(3, '同级乙', '筑基期', { aliases: ['宗门弟子'] }),
+      character(4, '同级甲', '筑基期', { aliases: ['宗门长老'] }),
+      character(5, '正文人物', '凡人', { searchText: '正文人物 曾加入宗门' }),
+      character(6, '低境界', '炼气期', { affiliation: '宗门' }),
+    ];
+    const result = orderGalleryCharacters(legacyCandidates, options({
+      mode: 'legacy',
+      query: '宗门',
+      weeklyRanking: { state: 'failed' },
+      featureEnabled: false,
+    }));
+
+    expect(result.characters.map((item) => item.name)).toEqual([
+      '宗门乙',
+      '宗门甲',
+      '低境界',
+      '同级甲',
+      '同级乙',
+      '正文人物',
+    ]);
+    expect(result.appliedMode).toBe('legacy');
+    expect(result.featuredRow).toBeUndefined();
+  });
+
+  it('pins the shared weekly top row before the legacy tail', () => {
+    const result = orderGalleryCharacters(candidates, options({
+      mode: 'legacy',
+      featuredTop: {
+        state: 'ready',
+        source: 'previous',
+        characterIds: [5, 3, 1],
+      },
+    }));
+
+    expect(ids(result)).toEqual([5, 3, 1, 2, 4, 6]);
+    expect(result.featuredRow).toEqual({ state: 'ready', count: 3, source: 'previous' });
+    expect(result.appliedMode).toBe('legacy');
+  });
+
+  it('keeps the legacy tail while the shared top row is loading', () => {
+    const result = orderGalleryCharacters(candidates, options({
+      mode: 'legacy',
+      weeklyRanking: { state: 'loading' },
+    }));
+
+    expect(ids(result)).toEqual([2, 4, 1, 3, 6, 5]);
+    expect(result.featuredRow).toEqual({ state: 'loading' });
+    expect(result.appliedMode).toBe('legacy');
+  });
+
+  it('removes featured semantics in filtered views without changing legacy order', () => {
+    const result = orderGalleryCharacters(candidates, options({
+      mode: 'legacy',
+      weeklyRanking: { state: 'loading' },
+      featureEnabled: false,
+    }));
+
+    expect(ids(result)).toEqual([2, 4, 1, 3, 6, 5]);
+    expect(result.featuredRow).toBeUndefined();
+    expect(result.appliedMode).toBe('legacy');
+  });
+});
+
 describe('gallery ranked ordering', () => {
   it('orders by relevance, weekly count, realm, Chinese name, then id', () => {
     const rankedCandidates = [
