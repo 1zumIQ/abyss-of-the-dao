@@ -4,11 +4,11 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-07-22
+> 最近更新：2026-07-23
 >
 > 适用范围：Wiki、Workshop、Scripts、Catalog、Catalog Data、Auth、Redis、Widget、测试、tooling 与部署
 >
-> 决策依据：[`2026-07-16-monorepo-turborepo-multi-zone.md`](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md)、[`2026-07-19-vitest-and-workflow-testing.md`](../decisions/2026-07-19-vitest-and-workflow-testing.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)、[`2026-07-20-workshop-local-resolver-backend-checkpoint.md`](../decisions/2026-07-20-workshop-local-resolver-backend-checkpoint.md)
+> 决策依据：[`2026-07-16-monorepo-turborepo-multi-zone.md`](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md)、[`2026-07-19-vitest-and-workflow-testing.md`](../decisions/2026-07-19-vitest-and-workflow-testing.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)、[`2026-07-20-workshop-local-resolver-backend-checkpoint.md`](../decisions/2026-07-20-workshop-local-resolver-backend-checkpoint.md)、[`2026-07-23-capability-driven-auth-flow.md`](../decisions/2026-07-23-capability-driven-auth-flow.md)
 >
 > 被取代的单包决策：[`2026-07-15-modular-monolith.md`](../decisions/2026-07-15-modular-monolith.md)
 
@@ -124,9 +124,11 @@ DAOYUAN_WORKSHOP_ZONE_ENABLED = true | false
 
 发布 runtime 额外读取 `DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN` 作为当前环境 public Blob Store 的信任边界。Production 与 Preview 使用同名变量但注入各自不同的值，本地开发只使用 Preview 值；该值必须是没有 path、query、fragment 或尾部 `/` 的 canonical HTTPS origin。runtime 不能从 Blob token、Store ID 或对象返回 URL 猜测 origin，也不能跨环境回退。
 
-Workshop 不拥有 Discord OAuth routes，不争用 Wiki 的 `/api/**`。服务端通过共享 principal verifier 本地验证主域名的 primary session cookie，不通过 HTTP 回调 Wiki Auth API，也不接受 embed cookie 作为 Workshop 身份来源。
+Workshop 不拥有 Discord OAuth routes，不争用 Wiki 的 `/api/**`。服务端通过共享 principal verifier 本地验证 Cookie，不通过 HTTP 回调 Wiki Auth API；当前实现与目标 source/risk policy 只维护在 [`discord-auth-spec.md`](./discord-auth-spec.md)。
 
 直接 Workshop origin 不共享 Wiki 的 `__Host-` cookie，且不得为调试降低该属性。带鉴权验证必须通过 Wiki 用户入口 `/workshop/**`。
+
+Workshop 拥有 `/workshop/admin` 与 `/workshop/admin/**` document 的顶层页面边界。目标实现必须在 Workshop 响应上统一发送含 `frame-ancestors 'none'` 的单一 `Content-Security-Policy` 和 `X-Frame-Options: DENY`；Wiki Multi-Zone 用户入口不得剥离、覆盖或放宽 upstream 头。允许嵌入的 Workshop 页面把管理入口渲染为受约束站内 href、`target="_blank"` 与 `rel="noopener noreferrer"`，在不替换 Tavern 宿主页面的情况下创建隔离 opener 的新顶层页面。这只是 document 反嵌入：Cookie principal、Workshop profile/RBAC、同源 mutation guard 与 `/workshop/api/admin/**` 的精确来源检查继续由原边界执行。
 
 Workshop 的本地配置预览是 browser-owned 匿名能力：用户选择的角色卡、`LocalSnapshot`、SourceBinding 实际匹配值、正文与临时方案不得进入 `/workshop/api/**`、服务端日志或任何持久存储。Workshop 对所有用户只发布相同的 signed `RegistrySnapshot`：一个全量 Registry Index、每个精确 PackageRelease 的按需 ReleaseDocument 和独立 `.dymod` artifact。浏览器首次进入 Workshop 消费者界面时自行获取、验签并固定一代 Index；目录卡片、package/release 详情、可展开的“预览”面板和配置详情共享一个标签页内存状态与一个按需 Worker，全部依赖在同一合并图中检查。公开 SSR 可以独立读取当时的当前 generation，但水合后由浏览器固定 Index 统一投影；不使用 Lease、URL、Cookie 或服务端 session 强绑，也不存在运行时用户求解 API。详细边界见 [`workshop-local-configuration-preview.md`](./workshop-local-configuration-preview.md) 与 [`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)。
 
@@ -247,6 +249,7 @@ X-Daoyuan-Zone: wiki | workshop | scripts
 - shadcn/Radix 基础组件。
 - `cn()`。
 - semantic tokens。
+- Wiki 与 Workshop 共用的 provider-neutral 账户设置弹窗纯 UI。
 
 公开入口为逐组件子路径（例如 `@daoyuan/ui/button`、`@daoyuan/ui/dialog`、`@daoyuan/ui/account-settings-dialog`、`@daoyuan/ui/field`），以及 `@daoyuan/ui/cn`、`@daoyuan/ui/tokens.css`、`@daoyuan/ui/dialog.css`、`@daoyuan/ui/account-settings-dialog.css`。不提供根 barrel，也不预建尚无实现的 hooks 入口。
 
@@ -331,7 +334,7 @@ src/workshop/card-manifests/
 
 `contracts` 与 `session/config` 是 browser-safe 边界；前者同时提供 session response DTO/codec、跨标签页 `session-changed` codec、Tauri external attempt HTTP codec、独立 Auth bridge codec 与单方法 `ExternalAuthNavigator` 端口，不包含 React、Next、Redis、Tauri 全局读取或 Cookie writer。配置 codec 使用 Zod 解析调用者显式传入的 environment，不在模块内读取 `process.env`。`session/server` 与 `server/principal` 是 `server-only` 边界，拥有共享 JWE session codec、历史版本兼容读取、Cookie source policy 与最小已验证 principal DTO。未知未来 session schema 必须失败，不能静默按当前版本解释。
 
-Wiki 独占 Discord OAuth、callback、primary/embed cookie 签发与清除、cookie lifecycle、embed grant 与 external attempt Redis 状态机。Wiki 的 app-local adapter 显式保留 primary + embed fallback，以维持既有点赞和嵌入行为；Scripts 只消费 browser-safe bridge contract 并实现宿主导航，Workshop 使用 principal verifier 的 primary-only 默认策略，并与 Wiki 配置相同的 `DAOYUAN_AUTH_SESSION_SECRET`，在本地验证主域名 Cookie。未来 Workshop 若复用 external 导航端口，仍调用 Wiki `/api/auth/**`，不得复制 OAuth 或 Redis 状态机，也不得把 embed Cookie 当作 Workshop principal。
+Wiki 独占 Discord OAuth、callback、primary/embed Cookie lifecycle、embed grant、external attempt、policy/coordinator 与认证 adapters；Scripts 只实现受约束的宿主导航。Workshop 登录按钮调用 Wiki 拥有的认证入口，返回后重新权威读取共享会话，再由自己的 identity/RBAC 生成 actor；当前 reader 是 primary-only，目标可接受 primary 或 embed Cookie，高风险能力仍为 Cookie-only。Wiki 与 Workshop 只通过 `@daoyuan/ui/account-settings-dialog` 共用纯弹窗外观，各自 wrapper 提供展示 DTO、文案和动作；Workshop 不导入或复制 Wiki 认证状态机。Workshop 调用 Wiki 入口不构成认证 core 的第二个 app consumer，只有未来另一个 delivery unit 必须自行执行完整认证生命周期时才重新评估提取稳定 core。详细 surface、fallback 与已接受限制只见 [`discord-auth-spec.md`](./discord-auth-spec.md) 和对应 [ADR](../decisions/2026-07-23-capability-driven-auth-flow.md)。
 
 `@daoyuan/auth` 不读取 Workshop PostgreSQL，也不拥有 `discordSubjectKey`、`publisherId`、profile、处罚或 RBAC。上述身份映射和每次 mutation 的当前角色检查都属于 `apps/workshop/src/modules/identity`；共享会话有效不等于拥有 Workshop 写权限。
 

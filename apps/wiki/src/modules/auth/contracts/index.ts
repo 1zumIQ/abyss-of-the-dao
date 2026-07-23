@@ -26,6 +26,7 @@ export {
   authSessionBroadcastCodec,
   authSessionKeySchema,
   authSessionResponseCodec,
+  authSessionUnauthenticatedReasonSchema,
   decodeAuthSessionBroadcast,
   decodeAuthSessionResponse,
   encodeAuthSessionBroadcast,
@@ -35,6 +36,7 @@ export {
   type AuthProfile,
   type AuthSessionBroadcast,
   type AuthSessionResponse,
+  type AuthSessionUnauthenticatedReason,
 } from '@daoyuan/auth/contracts';
 
 const authSurfaceSchema = z.enum(['settings', 'prompt', 'embed']);

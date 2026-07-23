@@ -145,7 +145,10 @@ describe('browser-safe auth session responses', () => {
       data: authenticated,
     });
     expect(decodeAuthSessionResponse(encoded)).toEqual(authenticated);
-    expect(decodeAuthSessionResponse({ authenticated: false })).toEqual({ authenticated: false });
+    expect(decodeAuthSessionResponse({ authenticated: false })).toEqual({
+      authenticated: false,
+      reason: 'unknown',
+    });
   });
 
   it('strips unknown identity fields at decode and encode boundaries', () => {

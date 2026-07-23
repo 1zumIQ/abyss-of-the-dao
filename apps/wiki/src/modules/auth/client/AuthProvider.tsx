@@ -118,6 +118,33 @@ type ExternalAuthAttempt = BaseAuthAttempt & {
 
 type AuthAttempt = PopupAuthAttempt | ExternalAuthAttempt;
 
+type AuthenticatedSession = Extract<AuthSessionResponse, { authenticated: true }>;
+type UnauthenticatedSessionReason = Extract<
+  AuthSessionResponse,
+  { authenticated: false }
+>['reason'];
+
+type AuthRequestFailure =
+  | { kind: 'network-error' }
+  | { kind: 'http-error'; status: number }
+  | { kind: 'invalid-response' };
+
+type AuthJsonRequestResult<Value> =
+  | { kind: 'success'; value: Value }
+  | AuthRequestFailure;
+
+type AuthSessionLoadOutcome =
+  | { kind: 'authenticated'; session: AuthenticatedSession }
+  | { kind: 'unauthenticated'; reason: UnauthenticatedSessionReason }
+  | { kind: 'superseded' }
+  | AuthRequestFailure;
+
+type AuthSessionLoadOptions = Readonly<{
+  force?: boolean;
+  signal?: AbortSignal;
+  requireFreshResponse?: boolean;
+}>;
+
 type ExternalAuthParentBridge = {
   bridgeId: string;
   parent: Window;
@@ -157,19 +184,91 @@ const AUTH_PENDING_REDIRECT_STORAGE_KEYS = [
   LEGACY_AUTH_PENDING_REDIRECT_STORAGE_KEY,
 ] as const;
 
-async function fetchAuthSessionSnapshot(): Promise<AuthSessionResponse | undefined> {
+async function requestAuthJson<Value>(
+  input: RequestInfo | URL,
+  init: RequestInit,
+  decode: (value: unknown) => Value | null,
+): Promise<AuthJsonRequestResult<Value>> {
+  let response: Response;
   try {
-    const response = await fetch('/api/auth/session', {
-      credentials: 'include',
-      cache: 'no-store',
-      headers: { Accept: 'application/json' },
-    });
-    const value: unknown = await response.json().catch(() => null);
-    if (!response.ok) return undefined;
-    return decodeAuthSessionResponse(value) ?? undefined;
-  } catch {
-    return undefined;
+    response = await fetch(input, init);
+  } catch (error) {
+    if (init.signal?.aborted) throw error;
+    return { kind: 'network-error' };
   }
+  if (!response.ok) return { kind: 'http-error', status: response.status };
+
+  let value: unknown;
+  try {
+    value = await response.json();
+  } catch (error) {
+    if (init.signal?.aborted) throw error;
+    return { kind: 'invalid-response' };
+  }
+  try {
+    const decoded = decode(value);
+    return decoded === null
+      ? { kind: 'invalid-response' }
+      : { kind: 'success', value: decoded };
+  } catch {
+    return { kind: 'invalid-response' };
+  }
+}
+
+function fetchAuthSessionSnapshot(
+  signal?: AbortSignal,
+): Promise<AuthJsonRequestResult<AuthSessionResponse>> {
+  return requestAuthJson('/api/auth/session', {
+    credentials: 'include',
+    cache: 'no-store',
+    headers: { Accept: 'application/json' },
+    ...(signal ? { signal } : {}),
+  }, decodeAuthSessionResponse);
+}
+
+function authHttpErrorMessage(status: number): string {
+  if (status === 400) return '这次登录请求已经失效，请重新登录。';
+  if (status === 401) return '这次登录已经失效，请重新登录。';
+  if (status === 403) return '当前页面无法继续登录。请刷新页面后再试。';
+  if (status >= 500) return '登录服务暂时不可用，请稍后再试。';
+  return '登录请求没有成功。请刷新页面后再试。';
+}
+
+function authRequestFailureMessage(failure: AuthRequestFailure): string {
+  switch (failure.kind) {
+    case 'network-error':
+      return '暂时无法连接登录服务。请检查网络后再试。';
+    case 'http-error':
+      return authHttpErrorMessage(failure.status);
+    case 'invalid-response':
+      return '登录结果没有正确传回来。请刷新页面后再试。';
+  }
+}
+
+function isAuthRequestFailure(
+  outcome: AuthSessionLoadOutcome,
+): outcome is AuthRequestFailure {
+  return outcome.kind === 'network-error'
+    || outcome.kind === 'http-error'
+    || outcome.kind === 'invalid-response';
+}
+
+function authSessionCompletionErrorMessage(
+  outcome: Exclude<AuthSessionLoadOutcome, { kind: 'authenticated' }>,
+  isExternal: boolean,
+): string {
+  if (outcome.kind === 'unauthenticated') {
+    if (outcome.reason === 'cookie-missing') {
+      return isExternal
+        ? 'Discord 授权已完成，但 TauriTavern 没能保存登录状态。请更新 TauriTavern 或系统 WebView 后再试。'
+        : 'Discord 授权已完成，但浏览器没能保存登录状态。请允许网站保存登录信息后再试。';
+    }
+    return 'Discord 授权已完成，但登录状态没有生效。请重新登录。';
+  }
+  if (outcome.kind === 'superseded') {
+    return 'Discord 授权已完成，但登录状态没有生效。请重新登录。';
+  }
+  return authRequestFailureMessage(outcome);
 }
 
 const AuthContext = createContext<AuthContextValue>({
@@ -340,7 +439,7 @@ export function AuthProvider({
   const [settingsError, setSettingsError] = useState<string>();
   const [prompt, setPrompt] = useState<AuthPromptState>({ open: false, reason: 'required' });
   const sessionRef = useRef<typeof session>(undefined);
-  const loadPromiseRef = useRef<Promise<typeof session> | undefined>(undefined);
+  const loadPromiseRef = useRef<Promise<AuthSessionLoadOutcome> | undefined>(undefined);
   const primarySessionAdoptionRef = useRef<Promise<PrimarySessionAdoption> | undefined>(undefined);
   const authAttemptRef = useRef<AuthAttempt | null>(null);
   const sessionRequestGenerationRef = useRef(0);
@@ -380,22 +479,43 @@ export function AuthProvider({
     return undefined;
   }, [onSessionChange]);
 
-  const loadSession = useCallback((force = false): Promise<typeof session> => {
-    if (!force && sessionRef.current) return Promise.resolve(sessionRef.current);
-    if (loadPromiseRef.current) return loadPromiseRef.current;
+  const loadSession = useCallback(({
+    force = false,
+    signal,
+    requireFreshResponse = false,
+  }: AuthSessionLoadOptions = {}): Promise<AuthSessionLoadOutcome> => {
+    if (!force && sessionRef.current) {
+      return Promise.resolve({ kind: 'authenticated', session: sessionRef.current });
+    }
+    if (!requireFreshResponse && loadPromiseRef.current) return loadPromiseRef.current;
     const sessionRequestGeneration = sessionRequestGenerationRef.current;
     setStatus('loading');
-    const request = fetchAuthSessionSnapshot().then((snapshot) => {
-      if (sessionRequestGeneration !== sessionRequestGenerationRef.current) return sessionRef.current;
-      if (!snapshot) {
-        setStatus('error');
-        return undefined;
+    const request = fetchAuthSessionSnapshot(signal).then((result): AuthSessionLoadOutcome => {
+      if (sessionRequestGeneration !== sessionRequestGenerationRef.current) {
+        return !requireFreshResponse && sessionRef.current
+          ? { kind: 'authenticated', session: sessionRef.current }
+          : { kind: 'superseded' };
       }
-      return applySession(snapshot);
+      if (result.kind !== 'success') {
+        setStatus('error');
+        return result;
+      }
+      if (result.value.authenticated) {
+        applySession(result.value);
+        return { kind: 'authenticated', session: result.value };
+      }
+      applySession(result.value);
+      return { kind: 'unauthenticated', reason: result.value.reason };
+    }).catch((error: unknown): AuthSessionLoadOutcome => {
+      if (!signal?.aborted) throw error;
+      if (sessionRequestGeneration === sessionRequestGenerationRef.current) {
+        setStatus(sessionRef.current ? 'authenticated' : 'unauthenticated');
+      }
+      return { kind: 'superseded' };
     }).finally(() => {
       if (loadPromiseRef.current === request) loadPromiseRef.current = undefined;
     });
-    loadPromiseRef.current = request;
+    if (!requireFreshResponse) loadPromiseRef.current = request;
     return request;
   }, [applySession]);
 
@@ -404,9 +524,11 @@ export function AuthProvider({
     loadPromiseRef.current = undefined;
   }, []);
 
-  const reloadSession = useCallback(() => {
+  const reloadSession = useCallback((
+    options: Omit<AuthSessionLoadOptions, 'force'> = {},
+  ) => {
     invalidateSessionRequest();
-    return loadSession(true);
+    return loadSession({ ...options, force: true });
   }, [invalidateSessionRequest, loadSession]);
 
   const broadcastSessionChange = useCallback(() => {
@@ -452,7 +574,7 @@ export function AuthProvider({
       // fallback 401 responses. Discovery stays passive because this endpoint
       // can also resolve an embed fallback; the PUT remains the primary authority.
       const visibleSession = await fetchAuthSessionSnapshot();
-      if (!visibleSession?.authenticated) {
+      if (visibleSession.kind !== 'success' || !visibleSession.value.authenticated) {
         return { fallbackSynchronized: false, sessionReady: false };
       }
 
@@ -463,7 +585,7 @@ export function AuthProvider({
       const synchronizedSession = await reloadSession();
       return {
         fallbackSynchronized,
-        sessionReady: fallbackSynchronized && Boolean(synchronizedSession),
+        sessionReady: fallbackSynchronized && synchronizedSession.kind === 'authenticated',
       };
     })().finally(() => {
       if (primarySessionAdoptionRef.current === adoption) {
@@ -522,9 +644,14 @@ export function AuthProvider({
     // V2 embed gestures arrive through postMessage and cannot transfer browser
     // user activation. Session discovery stays passive here; the existing
     // in-frame Discord button requests Storage Access during its real click.
-    const resolved = await loadSession();
-    if (resolved) return true;
-    showPrompt('required');
+    const outcome = await loadSession();
+    if (outcome.kind === 'authenticated') return true;
+    showPrompt(
+      'required',
+      isAuthRequestFailure(outcome)
+        ? authRequestFailureMessage(outcome)
+        : undefined,
+    );
     return false;
   }, [loadSession, showPrompt]);
 
@@ -560,7 +687,7 @@ export function AuthProvider({
           || !await ensurePrimarySessionAdopted(attempt)
         ) {
           if (!isCurrentAttempt()) return;
-          showPrompt('required', '主站会话切换失败，请重试');
+          showPrompt('required', '登录状态没有同步成功，请重新登录。');
           return;
         }
         embedSessionReady = true;
@@ -572,19 +699,30 @@ export function AuthProvider({
           showPrompt(
             'required',
             storageAccess?.granted
-              ? '已获得主站会话访问，但登录状态暂时不可用，请重试'
-              : 'Discord 已连接，但嵌入会话建立失败，请重试',
+              ? 'Discord 授权已完成，但登录状态没有生效。请重新登录。'
+              : 'Discord 授权已完成，但浏览器没能保存登录状态。请允许网站保存登录信息后再试。',
           );
           return;
         }
       }
       if (!isCurrentAttempt()) return;
-      const resolved = embedSessionReady
-        ? sessionRef.current ?? await reloadSession()
-        : await reloadSession();
+      let sessionOutcome: AuthSessionLoadOutcome;
+      if (attempt?.kind === 'external') {
+        sessionOutcome = await reloadSession({
+          signal: attempt.abortController.signal,
+          requireFreshResponse: true,
+        });
+      } else if (embedSessionReady && sessionRef.current) {
+        sessionOutcome = { kind: 'authenticated', session: sessionRef.current };
+      } else {
+        sessionOutcome = await reloadSession();
+      }
       if (!isCurrentAttempt()) return;
-      if (!resolved) {
-        const message = 'Discord 已连接，但 WIKI 暂时没能完成登录，请再试一次';
+      if (sessionOutcome.kind !== 'authenticated') {
+        const message = authSessionCompletionErrorMessage(
+          sessionOutcome,
+          attempt?.kind === 'external',
+        );
         if (result.surface === 'settings') setSettingsError(message);
         else showPrompt('required', message);
         return;
@@ -620,6 +758,17 @@ export function AuthProvider({
     return true;
   }, [finishAuthResult]);
 
+  const failAuthAttempt = useCallback((
+    attempt: AuthAttempt,
+    message: string,
+  ): boolean => {
+    if (!isPendingAuthAttempt(authAttemptRef.current, attempt)) return false;
+    attempt.status = 'settled';
+    authAttemptRef.current = null;
+    showPrompt('required', message);
+    return true;
+  }, [showPrompt]);
+
   const waitForEmbedSession = useCallback(async (attempt: PopupAuthAttempt) => {
     const deadline = Date.now() + EMBED_AUTH_RESULT_POLL_TIMEOUT_MS;
     let popupClosedAt: number | undefined;
@@ -633,11 +782,13 @@ export function AuthProvider({
       popupClosedAt ??= Date.now();
 
       const storageAccess = await attempt.storageAccess;
+      let sessionOutcome: AuthSessionLoadOutcome | undefined;
       let resolved: boolean;
       if (storageAccess?.granted) {
         resolved = await ensurePrimarySessionAdopted(attempt);
       } else {
-        resolved = Boolean(await loadSession(true));
+        sessionOutcome = await loadSession({ force: true });
+        resolved = sessionOutcome.kind === 'authenticated';
       }
       if (!isPendingAuthAttempt(authAttemptRef.current, attempt)) return;
       if (resolved) {
@@ -646,6 +797,10 @@ export function AuthProvider({
           ok: true,
           surface: 'embed',
         }, { embedSessionReady: true });
+        return;
+      }
+      if (sessionOutcome && isAuthRequestFailure(sessionOutcome)) {
+        failAuthAttempt(attempt, authRequestFailureMessage(sessionOutcome));
         return;
       }
       if (Date.now() - popupClosedAt >= EMBED_AUTH_RESULT_CLOSE_GRACE_MS) {
@@ -663,11 +818,11 @@ export function AuthProvider({
     if (isPendingAuthAttempt(authAttemptRef.current, attempt)) {
       setPrompt((current) => ({
         ...current,
-        error: '登录结果等待超时，请重新点击登录',
+        error: '等待授权结果超时。请确认已完成 Discord 授权，然后重新登录。',
         notice: undefined,
       }));
     }
-  }, [ensurePrimarySessionAdopted, loadSession, settleAuthAttempt]);
+  }, [ensurePrimarySessionAdopted, failAuthAttempt, loadSession, settleAuthAttempt]);
 
   const startExternalEmbedLogin = useCallback(async (
     bridge: ExternalAuthParentBridge,
@@ -680,16 +835,10 @@ export function AuthProvider({
       status: 'pending',
     };
     authAttemptRef.current = attempt;
-    const fail = (message: string) => {
-      if (!isPendingAuthAttempt(authAttemptRef.current, attempt)) return;
-      attempt.status = 'settled';
-      authAttemptRef.current = null;
-      setPrompt((current) => ({ ...current, error: message, notice: undefined }));
-    };
     let deadlineTimer: number | undefined;
 
     try {
-      const createResponse = await fetch('/api/auth/embed/external/attempt', {
+      const createResult = await requestAuthJson('/api/auth/embed/external/attempt', {
         method: 'POST',
         credentials: 'include',
         cache: 'no-store',
@@ -699,12 +848,11 @@ export function AuthProvider({
         },
         body: JSON.stringify(encodeExternalAuthAttemptCreateRequest({ returnTo })),
         signal: attempt.abortController.signal,
-      });
-      const createValue: unknown = await createResponse.json().catch(() => null);
-      const created = decodeExternalAuthAttemptCreateResponse(createValue);
-      if (!createResponse.ok || !created) {
-        throw new ExternalAuthFlowError('登录服务暂时不可用，请稍后重试');
+      }, decodeExternalAuthAttemptCreateResponse);
+      if (createResult.kind !== 'success') {
+        throw new ExternalAuthFlowError(authRequestFailureMessage(createResult));
       }
+      const created = createResult.value;
       if (!isPendingAuthAttempt(authAttemptRef.current, attempt)) return;
 
       const now = Date.now();
@@ -713,24 +861,24 @@ export function AuthProvider({
         !Number.isFinite(deadline)
         || deadline <= now
         || deadline > now + EXTERNAL_AUTH_ATTEMPT_MAX_TTL_MS
-      ) throw new ExternalAuthFlowError('登录接力已失效，请重新点击登录');
+      ) throw new ExternalAuthFlowError('这次登录已经失效，请重新登录。');
       deadlineTimer = window.setTimeout(() => {
         attempt.abortController.abort(new ExternalAuthDeadlineError('External Auth expired'));
       }, deadline - now);
       if (!postExternalAuthOpenRequest(bridge, created.startUrl)) {
-        throw new ExternalAuthFlowError('无法请求 TauriTavern 打开系统浏览器，请重试');
+        throw new ExternalAuthFlowError('TauriTavern 没能打开系统浏览器。请再试一次。');
       }
       setPrompt((current) => ({
         ...current,
         error: undefined,
-        notice: '已在系统浏览器打开 Discord。完成后返回 TauriTavern，本页面会自动继续。',
+        notice: '已请求系统浏览器打开 Discord。完成授权后返回 TauriTavern，本页面会自动继续。',
       }));
 
       let delayMs = EMBED_AUTH_RESULT_POLL_INITIAL_DELAY_MS;
       while (Date.now() < deadline) {
         await abortableDelay(delayMs, attempt.abortController.signal);
         if (!isPendingAuthAttempt(authAttemptRef.current, attempt)) return;
-        const response = await fetch('/api/auth/embed/external/attempt/result', {
+        const resultResponse = await requestAuthJson('/api/auth/embed/external/attempt/result', {
           method: 'POST',
           credentials: 'include',
           cache: 'no-store',
@@ -743,16 +891,11 @@ export function AuthProvider({
             pollSecret: created.pollSecret,
           })),
           signal: attempt.abortController.signal,
-        });
-        const value: unknown = await response.json().catch(() => null);
-        const result = decodeExternalAuthAttemptResultResponse(value);
-        if (!response.ok || !result) {
-          throw new ExternalAuthFlowError(
-            response.status === 401
-              ? '登录接力已失效，请重新点击登录'
-              : '登录服务暂时不可用，请稍后重试',
-          );
+        }, decodeExternalAuthAttemptResultResponse);
+        if (resultResponse.kind !== 'success') {
+          throw new ExternalAuthFlowError(authRequestFailureMessage(resultResponse));
         }
+        const result = resultResponse.value;
         if (result.status === 'pending') {
           delayMs = Math.min(delayMs * 2, EMBED_AUTH_RESULT_POLL_MAX_DELAY_MS);
           continue;
@@ -773,20 +916,26 @@ export function AuthProvider({
         });
         return;
       }
-      fail('登录结果等待超时，请重新点击登录');
+      failAuthAttempt(
+        attempt,
+        '等待授权结果超时。请确认已完成 Discord 授权，然后重新登录。',
+      );
     } catch (error) {
       if (attempt.abortController.signal.reason instanceof ExternalAuthDeadlineError) {
-        fail('登录结果等待超时，请重新点击登录');
+        failAuthAttempt(
+          attempt,
+          '等待授权结果超时。请确认已完成 Discord 授权，然后重新登录。',
+        );
         return;
       }
       if (isAbortError(error) || attempt.abortController.signal.aborted) return;
-      fail(error instanceof ExternalAuthFlowError
+      failAuthAttempt(attempt, error instanceof ExternalAuthFlowError
         ? error.message
-        : '登录服务暂时不可用，请稍后重试');
+        : '登录请求没有成功。请刷新页面后再试。');
     } finally {
       if (deadlineTimer !== undefined) window.clearTimeout(deadlineTimer);
     }
-  }, [settleAuthAttempt]);
+  }, [failAuthAttempt, settleAuthAttempt]);
 
   const startDiscordLogin = useCallback((surface: AuthSurface) => {
     cancelAuthAttempt();
@@ -893,7 +1042,7 @@ export function AuthProvider({
       const response = await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
       if (response.status !== 204) throw new Error('Logout failed');
       invalidateSessionRequest();
-      applySession({ authenticated: false });
+      applySession({ authenticated: false, reason: 'unknown' });
       broadcastSessionChange();
     } catch {
       setSettingsError('退出失败，请稍后重试');
@@ -1074,7 +1223,7 @@ export function AuthProvider({
 
   const expireSession = useCallback(() => {
     invalidateSessionRequest();
-    applySession({ authenticated: false });
+    applySession({ authenticated: false, reason: 'unknown' });
     showPrompt('expired');
   }, [applySession, invalidateSessionRequest, showPrompt]);
 

@@ -1,8 +1,8 @@
 import {
   authJson,
   authServiceUnavailable,
+  inspectRequestSession,
   readAuthSessionRuntimeConfig,
-  readRequestSession,
   toAuthSessionResponse,
 } from '@/modules/auth/server';
 import { encodeAuthSessionResponse } from '@/modules/auth/contracts';
@@ -13,10 +13,10 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: Request) {
   try {
     const config = readAuthSessionRuntimeConfig();
-    const requestSession = await readRequestSession(request, config);
-    const session = requestSession
-      ? toAuthSessionResponse(requestSession.session)
-      : { authenticated: false as const };
+    const inspection = await inspectRequestSession(request, config);
+    const session = inspection.authenticated
+      ? toAuthSessionResponse(inspection.requestSession.session)
+      : { authenticated: false as const, reason: inspection.reason };
     return authJson(encodeAuthSessionResponse(session));
   } catch {
     return authServiceUnavailable();
