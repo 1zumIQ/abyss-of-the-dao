@@ -4,13 +4,17 @@
 >
 > 日期：2026-07-20
 >
-> 最近更新：2026-07-21
+> 最近更新：2026-07-23
 >
 > 适用范围：Workshop、共享登录会话、DaoYuan 角色卡组件、本地配置预览、DLC/MOD 创作、版本与依赖解析、审核、Blob 资源、`.dymod` 发布物
 >
 > 仓库与 Multi-Zone 的现行事实源：[`project-structure.md`](./project-structure.md)
 >
 > MOD 创作器专项：[`workshop-authoring-editor.md`](./workshop-authoring-editor.md)
+>
+> 认证与嵌入鉴权：[`discord-auth-spec.md`](./discord-auth-spec.md)
+>
+> 认证编排 ADR：[`2026-07-23-capability-driven-auth-flow.md`](../decisions/2026-07-23-capability-driven-auth-flow.md)
 >
 > 本地配置预览专项：[`workshop-local-configuration-preview.md`](./workshop-local-configuration-preview.md)
 >
@@ -54,12 +58,14 @@ Workshop 是 DaoYuan 角色卡生态的创意工坊平台，而不是通用 Sill
 
 ### 3.1 共享 DaoYuan 登录会话
 
-Wiki 与 Workshop 共用 Wiki 签发的 Discord 登录 Cookie，但不共用 PostgreSQL 权限状态：
+Wiki 与 Workshop 共用 Wiki 签发的 Discord 登录 Cookie，但不共用 PostgreSQL 权限状态。当前 Workshop runtime 仍是 primary-only；目标 Cookie source、嵌入 fallback 与风险矩阵只维护在 [`discord-auth-spec.md`](./discord-auth-spec.md)：
 
 - Wiki 从加密会话取得 Discord subject，用现有 HMAC 与 Redis 处理点赞身份和额度。
 - Wiki 点赞不查询 Workshop PostgreSQL，也不受 Workshop 用户、角色或处罚状态影响。
-- Workshop 从同一 Cookie 验证 Discord principal，再在自己的 PostgreSQL 中查找发布者资料、包所有权和 RBAC。
+- Workshop 从共享 Cookie 验证 Discord principal，再在自己的 PostgreSQL 中查找发布者资料、包所有权和 RBAC。
 - Discord OAuth、callback 和 Cookie lifecycle 仍由 Wiki 路由拥有；OAuth 成功不依赖 Workshop PostgreSQL。
+- Wiki 与 Workshop 只共享 `@daoyuan/ui/account-settings-dialog` 的纯弹窗外观，各自 wrapper 提供会话 DTO、文案和动作；共享 UI 不读取会话或发起 OAuth。
+- Workshop 登录按钮调用 Wiki 拥有的认证入口。返回 Workshop 后必须重新权威读取共享会话，再执行 profile/RBAC；认证成功不等于拥有创作、审核、发布或管理员权限。
 
 ### 3.2 `CardManifest`
 
@@ -223,6 +229,7 @@ Workshop 权限只存在于 Workshop PostgreSQL：
 - 首位管理员必须已经拥有惰性创建的 profile，并通过受保护的根级 `workshop:bootstrap-admin:preview|production` 命令按 `publisherId` 一次性引导；不接受 Discord ID，且默认 dry run、显式 `--apply` 才写入。
 - 首位管理员引导后，角色可以由当前 active admin 授予或撤销，也可以由拥有目标环境凭据的运维人员通过根级 `workshop:grant-moderator:*` / `workshop:grant-admin:*` 命令授予。运维入口不提供撤销，固定使用空 actor、`grantSource=operator` 和固定原因，并要求数据库中存在历史 bootstrap grant。
 - 角色变更和管理操作全部进入审计日志；运维授予与请求内 admin 授予复用同一套安全 revision、CAS 与不可变审计事务。
+- 目标认证策略实施后，`/workshop/admin` 与所有嵌套管理 document 只允许顶层渲染：响应统一包含 `Content-Security-Policy` 的 `frame-ancestors 'none'` 指令和 `X-Frame-Options: DENY`，允许嵌入页面中的管理入口使用受约束站内 href、`target="_blank"` 与 `rel="noopener noreferrer"` 打开隔离 opener 的新顶层页面，不替换 Tavern 宿主页面。这不改变共享 Cookie 或 RBAC；页面读取与 `/workshop/api/admin/**` mutation 仍分别重新验证当前 profile/角色、`banned`、来源、CAS 和审计。
 
 ### 5.3 处罚边界
 
@@ -1148,4 +1155,4 @@ RegistrySnapshot descriptor、Registry Index 与 ReleaseDocument 是三个独立
 
 ## 17. 确认状态
 
-平台领域、`.dymod`、CardComponent、MOD/DLC 创作器与本地配置预览架构均已确认。创作器的详细事实源是 [`workshop-authoring-editor.md`](./workshop-authoring-editor.md)，本地快照、RegistrySnapshot/Index/ReleaseDocument、Worker、本地求解和统一差异视图的详细事实源是 [`workshop-local-configuration-preview.md`](./workshop-local-configuration-preview.md)。浏览器本地快照、物化 Registry、ReleaseDocument、统一预览、旧配置运行时退出、发布治理，以及 Accepted Route A 的候选版本搜索、两阶段 hydration、原子提交、repair 与整次撤销均已实施；本地配置预览当前没有剩余 V1 产品边界阻塞项。`resolution-incomplete` 只保留为取消、超时、资源耗尽、网络或验证失败时的无结论运行状态，不再表示后端尚未实现。文档与代码进度仍不授权部署、发布或删除旧配置数据。
+平台领域、`.dymod`、CardComponent、MOD/DLC 创作器与本地配置预览架构均已确认。创作器的详细事实源是 [`workshop-authoring-editor.md`](./workshop-authoring-editor.md)，本地快照、RegistrySnapshot/Index/ReleaseDocument、Worker、本地求解和统一差异视图的详细事实源是 [`workshop-local-configuration-preview.md`](./workshop-local-configuration-preview.md)，嵌入 Cookie、DPoP consumer 与 surface policy 只维护在统一 [`discord-auth-spec.md`](./discord-auth-spec.md)。浏览器本地快照、物化 Registry、ReleaseDocument、统一预览、旧配置运行时退出、发布治理，以及 Accepted Route A 的候选版本搜索、两阶段 hydration、原子提交、repair 与整次撤销均已实施；能力驱动认证编排仍是待实施目标。`resolution-incomplete` 只保留为取消、超时、资源耗尽、网络或验证失败时的无结论运行状态，不再表示后端尚未实现。文档与代码进度仍不授权部署、发布或删除旧配置数据。
