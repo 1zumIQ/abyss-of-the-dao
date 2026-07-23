@@ -47,7 +47,7 @@ const dpopResourceProofPayloadSchema = dpopProofBasePayloadSchema.extend({
 }).strict();
 const dpopExchangeProofPayloadSchema = dpopProofBasePayloadSchema.strict();
 
-type DpopProofVerification =
+export type DpopProofVerification =
   | Readonly<{ kind: 'verified'; jkt: string; proofId: string }>
   | Readonly<{ kind: 'invalid' }>
   | Readonly<{ kind: 'unavailable' }>;

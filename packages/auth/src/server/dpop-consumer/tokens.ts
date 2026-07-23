@@ -4,6 +4,9 @@ import { hkdfSync } from 'node:crypto';
 import {
   consumerPolicyIdSchema,
   dpopJwkThumbprintSchema,
+  DPOP_GRANT_AUDIENCE,
+  DPOP_GRANT_SCHEMA_VERSION,
+  DPOP_GRANT_TYPE,
   type ConsumerPolicyId,
 } from '@daoyuan/auth/contracts';
 import {
@@ -18,16 +21,26 @@ import {
   type DpopConsumerPolicy,
 } from './policy';
 
-export const DPOP_GRANT_SCHEMA_VERSION = 1 as const;
 export const DPOP_ACCESS_TOKEN_SCHEMA_VERSION = 1 as const;
-export const DPOP_GRANT_TYPE = 'daoyuan-dpop-grant+jwt' as const;
 export const DPOP_ACCESS_TOKEN_TYPE = 'daoyuan-dpop-access+jwt' as const;
-export const DPOP_GRANT_AUDIENCE = 'urn:daoyuan:auth:dpop-grant:v1' as const;
+export {
+  DPOP_GRANT_AUDIENCE,
+  DPOP_GRANT_SCHEMA_VERSION,
+  DPOP_GRANT_TYPE,
+};
 export const DPOP_GRANT_KEY_SALT = 'daoyuan-dpop-grant-key:v1' as const;
 export const DPOP_ACCESS_TOKEN_KEY_SALT = 'daoyuan-dpop-access-key:v1' as const;
 
 const pseudonymousSubjectSchema = z.string().regex(/^[a-f0-9]{64}$/u);
 const accessTokenIdSchema = z.string().regex(/^[A-Za-z0-9_-]{32}$/u);
+const dpopGrantHeaderSchema = z.strictObject({
+  alg: z.literal('HS256'),
+  typ: z.literal(DPOP_GRANT_TYPE),
+});
+const dpopAccessTokenHeaderSchema = z.strictObject({
+  alg: z.literal('HS256'),
+  typ: z.literal(DPOP_ACCESS_TOKEN_TYPE),
+});
 const sortedConsumerPolicyIdsSchema = z.array(consumerPolicyIdSchema)
   .min(1)
   .max(16)
@@ -106,12 +119,20 @@ function deriveDpopTokenKey(
   salt: string,
 ): Uint8Array {
   authEnvironmentSchema.parse(config.environment);
-  if (!(config.sessionSecret instanceof Uint8Array) || config.sessionSecret.byteLength !== 32) {
+  if (
+    !ArrayBuffer.isView(config.sessionSecret)
+    || config.sessionSecret.byteLength !== 32
+  ) {
     throw new Error('DPoP signing key unavailable');
   }
+  const sessionSecret = new Uint8Array(
+    config.sessionSecret.buffer,
+    config.sessionSecret.byteOffset,
+    config.sessionSecret.byteLength,
+  );
   return new Uint8Array(hkdfSync(
     'sha256',
-    config.sessionSecret,
+    sessionSecret,
     Buffer.from(salt, 'utf8'),
     Buffer.from(`environment:${config.environment}`, 'utf8'),
     32,
@@ -191,10 +212,7 @@ export async function verifyDpopGrant(
       currentDate: now,
       clockTolerance: 1,
     });
-    if (
-      verified.protectedHeader.typ !== DPOP_GRANT_TYPE
-      || verified.protectedHeader.alg !== 'HS256'
-    ) return null;
+    if (!dpopGrantHeaderSchema.safeParse(verified.protectedHeader).success) return null;
     const parsed = dpopGrantClaimsSchema.safeParse(verified.payload);
     if (!parsed.success) return null;
     const payload = parsed.data;
@@ -235,10 +253,9 @@ export async function verifyDpopAccessToken(
         clockTolerance: 1,
       },
     );
-    if (
-      verified.protectedHeader.typ !== DPOP_ACCESS_TOKEN_TYPE
-      || verified.protectedHeader.alg !== 'HS256'
-    ) return null;
+    if (!dpopAccessTokenHeaderSchema.safeParse(verified.protectedHeader).success) {
+      return null;
+    }
     const parsed = dpopAccessTokenClaimsSchema.safeParse(verified.payload);
     if (!parsed.success) return null;
     const payload = parsed.data;

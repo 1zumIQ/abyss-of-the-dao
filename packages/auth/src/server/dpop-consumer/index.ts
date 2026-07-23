@@ -49,4 +49,5 @@ export {
   authenticateDpopConsumerRequest,
   verifyDpopGrantExchangeProof,
   type DpopConsumerAuthentication,
+  type DpopProofVerification,
 } from './verifier';

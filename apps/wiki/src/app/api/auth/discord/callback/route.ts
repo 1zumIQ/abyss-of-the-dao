@@ -21,6 +21,7 @@ import {
 import {
   completeDpopConsumerAttempt,
   createRuntimeDpopAttemptRepository,
+  mintDpopConsumerGrant,
 } from '@/modules/auth/dpop-consumer/server';
 import {
   getApplauseAccountIdentifier,
@@ -95,9 +96,14 @@ export async function GET(request: NextRequest) {
       const subject = getApplauseAccountIdentifier(identity.id, applauseConfig);
       let completed = false;
       try {
+        const grant = await mintDpopConsumerGrant(
+          state.attempt,
+          subject,
+          config,
+        );
         completed = await completeDpopConsumerAttempt(
           state.attempt,
-          { ok: true, subject },
+          { ok: true, grant },
           createRuntimeDpopAttemptRepository(config.environment),
         );
       } catch {

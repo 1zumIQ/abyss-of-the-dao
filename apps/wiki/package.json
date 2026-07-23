@@ -79,6 +79,7 @@
     "@vitejs/plugin-react": "catalog:",
     "eslint": "catalog:",
     "eslint-config-next": "catalog:",
+    "fake-indexeddb": "catalog:",
     "jsdom": "catalog:",
     "postcss": "catalog:",
     "typescript": "catalog:",

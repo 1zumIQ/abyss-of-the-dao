@@ -57,6 +57,9 @@ export type AuthFailureStage =
   | 'oauth-callback'
   | 'result-poll'
   | 'credential-establishment'
+  | 'credential-storage'
+  | 'grant-exchange'
+  | 'resource-request'
   | 'session-confirmation';
 
 export type AuthAdapterFailure =
@@ -84,7 +87,12 @@ export type AuthAdapterFailure =
         | 'navigation-unavailable'
         | 'cookie-missing'
         | 'session-invalid'
-        | 'session-superseded';
+        | 'session-superseded'
+        | 'storage-unavailable'
+        | 'reauth-required'
+        | 'consumer-not-authorized'
+        | 'resource-unauthorized'
+        | 'rate-limited';
     }>
   | Readonly<{
       kind: 'terminal';

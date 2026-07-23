@@ -37,11 +37,12 @@ describe('Redis DPoP replay and rate-limit repository', () => {
     expect(key).not.toContain('proof_jti');
   });
 
-  it('uses a server-timed fixed window and fails closed on malformed results', async () => {
+  it('uses separate server-timed resource and exchange windows', async () => {
     const store = redisStore();
     const repository = new RedisDpopSecurityRepository(store, { environment: 'production' });
     store.execute
       .mockResolvedValueOnce([121, 17])
+      .mockResolvedValueOnce([1, 60])
       .mockResolvedValueOnce(['bad']);
 
     await expect(repository.consumeRequest(
@@ -50,6 +51,18 @@ describe('Redis DPoP replay and rate-limit repository', () => {
       120,
       60,
     )).resolves.toEqual({ allowed: false, retryAfterSeconds: 17 });
+    expect(store.execute).toHaveBeenNthCalledWith(1, [
+      `daoyuan:auth:production:dpop-rate:v1:${WIKI_APPLAUSE_CONSUMER_POLICY_ID}:${'b'.repeat(64)}`,
+    ], ['60']);
+    await expect(repository.consumeExchange(
+      WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+      'b'.repeat(64),
+      120,
+      60,
+    )).resolves.toEqual({ allowed: true, retryAfterSeconds: 0 });
+    expect(store.execute).toHaveBeenNthCalledWith(2, [
+      `daoyuan:auth:production:dpop-exchange-rate:v1:${WIKI_APPLAUSE_CONSUMER_POLICY_ID}:${'b'.repeat(64)}`,
+    ], ['60']);
     expect(store.createScript).toHaveBeenCalledWith(DPOP_RATE_LIMIT_SCRIPT);
     await expect(repository.consumeRequest(
       WIKI_APPLAUSE_CONSUMER_POLICY_ID,

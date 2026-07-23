@@ -5,7 +5,7 @@ import type {
 } from '@daoyuan/auth/contracts';
 
 export type DpopAttemptCompletion =
-  | { ok: true; subject: string }
+  | { ok: true; grant: string }
   | { ok: false; error: 'cancelled' | 'failed' };
 
 export type DpopAttemptState =

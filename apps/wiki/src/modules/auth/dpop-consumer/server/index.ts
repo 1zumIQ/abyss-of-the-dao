@@ -13,6 +13,10 @@ export {
   type ConsumerPolicy,
 } from './consumer-policy';
 export {
+  DPOP_PERSISTENT_CONSUMER_POLICY_IDS,
+  getPersistentDpopConsumerPolicy,
+} from './consumer-registry';
+export {
   claimDpopConsumerAttempt,
   completeDpopConsumerAttempt,
   createDpopConsumerAttempt,
@@ -24,9 +28,11 @@ export type {
   DpopAttemptRepository,
   DpopAttemptState,
 } from './dpop-attempt-repository';
+export { mintDpopConsumerGrant } from './grant';
 export {
   parseDpopAttemptCreateRequest,
   parseDpopAttemptResultRequest,
+  parseDpopTokenExchangeRequest,
 } from './dpop-request';
 export type {
   DpopRateLimitResult,
@@ -36,6 +42,10 @@ export {
   authenticateDpopConsumerRequest,
   type DpopConsumerAuthentication,
 } from './resource-verifier';
+export {
+  exchangeDpopConsumerToken,
+  type DpopTokenExchangeResult,
+} from './token-exchange';
 export {
   RedisDpopAttemptRepository,
   createRuntimeDpopAttemptRepository,

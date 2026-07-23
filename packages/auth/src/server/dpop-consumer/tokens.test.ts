@@ -92,6 +92,10 @@ describe('shared DPoP token primitives', () => {
       ...CONFIG,
       environment: 'production',
     }, CLOCK)).resolves.toBeNull();
+    const extendedHeader = await new SignJWT(claims)
+      .setProtectedHeader({ alg: 'HS256', typ: DPOP_GRANT_TYPE, kid: 'forbidden' })
+      .sign(deriveDpopGrantKey(CONFIG));
+    await expect(verifyDpopGrant(extendedHeader, CONFIG, CLOCK)).resolves.toBeNull();
   });
 
   it('binds access-token claims to exactly one shared policy', async () => {

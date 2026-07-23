@@ -55,12 +55,12 @@ describe('/api/auth/dpop/attempt/result', () => {
     vi.unstubAllEnvs();
   });
 
-  it('consumes success once and returns a short bound token without a Cookie', async () => {
+  it('consumes success once and returns only the bound grant without a Cookie', async () => {
     const completed = {
       status: 'completed' as const,
       attempt: ATTEMPT,
       secretDigest: createHash('sha256').update(POLL_SECRET).digest('hex'),
-      result: { ok: true as const, subject: 'b'.repeat(64) },
+      result: { ok: true as const, grant: 'grant.payload.signature' },
     };
     repository.read.mockResolvedValueOnce(completed);
     repository.consume.mockResolvedValueOnce(completed);
@@ -74,10 +74,8 @@ describe('/api/auth/dpop/attempt/result', () => {
     expect(decoded).toMatchObject({
       status: 'succeeded',
       attempt: ATTEMPT,
-      accessToken: expect.any(String),
+      grant: 'grant.payload.signature',
     });
-    expect(Date.parse(decoded!.status === 'succeeded' ? decoded!.expiresAt : ''))
-      .toBeGreaterThan(Date.now());
     expect(repository.consume).toHaveBeenCalledTimes(1);
   });
 

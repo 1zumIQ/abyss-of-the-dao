@@ -137,8 +137,10 @@ export function createDefaultDpopConsumerPort(
       if (
         !htu
         || !Number.isFinite(options.now())
-        || input.accessToken.length < 1
-        || input.accessToken.length > 4_096
+        || (
+          input.accessToken !== undefined
+          && (input.accessToken.length < 1 || input.accessToken.length > 4_096)
+        )
       ) return signingFailure();
       try {
         const header = utf8ToBase64Url(JSON.stringify({
@@ -151,7 +153,9 @@ export function createDefaultDpopConsumerPort(
           htm: input.method.toUpperCase(),
           htu,
           iat: Math.floor(options.now() / 1_000),
-          ath: await sha256(crypto, input.accessToken),
+          ...(input.accessToken === undefined
+            ? {}
+            : { ath: await sha256(crypto, input.accessToken) }),
         }));
         const signingInput = `${header}.${payload}`;
         const signature = new Uint8Array(await crypto.subtle.sign(

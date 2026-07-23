@@ -22,7 +22,7 @@ const ATTEMPT = encodeBoundDpopAttempt({
   consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   jkt: 'j'.repeat(43),
 });
-const SUBJECT = 'b'.repeat(64);
+const GRANT = 'grant.payload.signature';
 
 class MemoryRepository implements DpopAttemptRepository {
   state?: DpopAttemptState;
@@ -109,12 +109,12 @@ describe('bound DPoP consumer attempt', () => {
     });
     await expect(completeDpopConsumerAttempt(
       mismatchedJkt,
-      { ok: true, subject: SUBJECT },
+      { ok: true, grant: GRANT },
       repository,
     )).resolves.toBe(false);
     await expect(completeDpopConsumerAttempt(
       ATTEMPT,
-      { ok: true, subject: SUBJECT },
+      { ok: true, grant: GRANT },
       repository,
     )).resolves.toBe(true);
     await expect(completeDpopConsumerAttempt(
@@ -129,7 +129,7 @@ describe('bound DPoP consumer attempt', () => {
       repository,
     )).resolves.toEqual({
       kind: 'completed',
-      result: { ok: true, subject: SUBJECT },
+      result: { ok: true, grant: GRANT },
     });
     await expect(pollDpopConsumerAttempt(
       ATTEMPT,

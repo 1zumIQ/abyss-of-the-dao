@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { webcrypto } from 'node:crypto';
+import { IDBFactory } from 'fake-indexeddb';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
@@ -14,6 +15,9 @@ import {
   AUTH_RESULT_CHANNEL_NAME,
   AUTH_POPUP_MESSAGE_TYPE,
   AUTH_SESSION_STORAGE_RESULT_KEY,
+  DPOP_GRANT_AUDIENCE,
+  DPOP_GRANT_SCHEMA_VERSION,
+  DPOP_GRANT_TYPE,
   LEGACY_AUTH_PENDING_REDIRECT_STORAGE_KEY,
   LEGACY_AUTH_POPUP_MESSAGE_TYPE,
   LEGACY_AUTH_SESSION_STORAGE_RESULT_KEY,
@@ -22,6 +26,7 @@ import {
   encodeAuthSessionResponse,
   encodeDpopAttemptCreateResponse,
   encodeDpopAttemptResultResponse,
+  encodeDpopTokenExchangeSuccess,
   encodeEmbedBootstrapRequest,
   encodeEmbedCookieProbeResponse,
   type BoundDpopAttemptEnvelope,
@@ -37,6 +42,10 @@ import { AuthClientComposition } from './AuthClientComposition';
 
 let pathname = '/v52';
 const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
+const originalIndexedDbDescriptor = Object.getOwnPropertyDescriptor(
+  globalThis,
+  'indexedDB',
+);
 
 vi.mock('next/navigation', () => ({
   usePathname: () => pathname,
@@ -62,6 +71,27 @@ const REPLACEMENT_AUTHENTICATED_SESSION = {
   },
   sessionKey: 'replacement_auth_session_key_5678',
 } as const;
+
+function dpopGrant(jkt: string): string {
+  const encoded = (value: unknown) => (
+    Buffer.from(JSON.stringify(value), 'utf8').toString('base64url')
+  );
+  const issuedAt = Math.floor(Date.now() / 1_000);
+  return [
+    encoded({ alg: 'HS256', typ: DPOP_GRANT_TYPE }),
+    encoded({
+      schemaVersion: DPOP_GRANT_SCHEMA_VERSION,
+      iss: 'daoyuan:development',
+      aud: DPOP_GRANT_AUDIENCE,
+      sub: 'a'.repeat(64),
+      iat: issuedAt,
+      exp: issuedAt + 30 * 24 * 60 * 60,
+      consumerPolicyIds: [WIKI_APPLAUSE_CONSUMER_POLICY_ID],
+      cnf: { jkt },
+    }),
+    'signature',
+  ].join('.');
+}
 
 function Probe() {
   const auth = useAuth();
@@ -276,6 +306,11 @@ function advertiseExternalAuthCapability(parent: Window, bridgeId: string): void
 
 describe('AuthProvider', () => {
   beforeEach(() => {
+    if (originalIndexedDbDescriptor) {
+      Object.defineProperty(globalThis, 'indexedDB', originalIndexedDbDescriptor);
+    } else {
+      Reflect.deleteProperty(globalThis, 'indexedDB');
+    }
     pathname = '/v52';
     document.body.removeAttribute('data-auth-allowed');
     document.body.removeAttribute('data-consumer-allowed');
@@ -300,6 +335,11 @@ describe('AuthProvider', () => {
       vi.useRealTimers();
     }
     vi.restoreAllMocks();
+    if (originalIndexedDbDescriptor) {
+      Object.defineProperty(globalThis, 'indexedDB', originalIndexedDbDescriptor);
+    } else {
+      Reflect.deleteProperty(globalThis, 'indexedDB');
+    }
     Object.defineProperty(document, 'requestStorageAccess', {
       configurable: true,
       value: undefined,
@@ -507,7 +547,11 @@ describe('AuthProvider', () => {
     );
   });
 
-  it('binds a memory-only DPoP authorization to the applause consumer', async () => {
+  it('binds a persistent DPoP authorization to the applause consumer', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: new IDBFactory(),
+    });
     pathname = '/embed/applause';
     window.history.replaceState(null, '', pathname);
     const parent = { postMessage: vi.fn() } as unknown as Window;
@@ -560,7 +604,14 @@ describe('AuthProvider', () => {
         return Response.json(encodeDpopAttemptResultResponse({
           status: 'succeeded',
           attempt: createdAttempt,
-          accessToken: 'dpop-access-token-value',
+          grant: dpopGrant(createdAttempt.data.jkt),
+        }));
+      }
+      if (url === '/api/auth/dpop/token') {
+        return Response.json(encodeDpopTokenExchangeSuccess({
+          consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+          tokenType: 'DPoP',
+          accessToken: 'access.header.signature',
           expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
         }));
       }
@@ -600,7 +651,7 @@ describe('AuthProvider', () => {
         String(input) === 'http://localhost:3000/api/v1/characters/applause/quota'
       ));
       const headers = new Headers(quotaCall?.[1]?.headers);
-      expect(headers.get('Authorization')).toBe('DPoP dpop-access-token-value');
+      expect(headers.get('Authorization')).toBe('DPoP access.header.signature');
       expect(headers.get('DPoP')).toMatch(/^[^.]+\.[^.]+\.[^.]+$/u);
       expect(quotaCall?.[1]?.credentials).toBe('omit');
       expect(window.sessionStorage.length).toBe(0);
