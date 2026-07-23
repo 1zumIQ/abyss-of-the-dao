@@ -2,18 +2,22 @@ import 'server-only';
 
 export {
   AuthConfigError,
+  readDpopConsumerRuntimeConfig,
   readAuthSessionRuntimeConfig,
   readDiscordOAuthRuntimeConfig,
   type AuthEnvironment,
   type AuthSessionRuntimeConfig,
+  type DpopConsumerRuntimeConfig,
   type DiscordOAuthRuntimeConfig,
 } from './config';
 export {
   parseAuthSessionRuntimeConfigSchema,
+  parseDpopConsumerRuntimeConfigSchema,
   parseDiscordOAuthRuntimeConfigSchema,
   type AuthOwnedDiscordOAuthRuntimeConfig,
   type AuthOwnedSessionRuntimeConfig,
   type AuthRuntimeEnvVariable,
+  type DpopConsumerRuntimeEnvVariable,
 } from '@/modules/auth/config';
 export {
   AUTH_NO_STORE_HEADERS,

@@ -20,6 +20,7 @@ import { matchConsumerPolicyResource } from './consumer-policy';
 type DpopVerifierConfig = Readonly<{
   environment: AuthEnvironment;
   sessionSecret: Uint8Array;
+  authOrigin: string;
 }>;
 
 export type DpopConsumerAuthentication =
@@ -79,16 +80,6 @@ function readAuthorization(request: Request): {
   return { accessToken: match[1], proof };
 }
 
-function requestHtu(request: Request): string | null {
-  try {
-    const url = new URL(request.url);
-    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
-    return `${url.origin}${url.pathname}`;
-  } catch {
-    return null;
-  }
-}
-
 export async function authenticateDpopConsumerRequest(
   request: Request,
   config: DpopVerifierConfig,
@@ -99,6 +90,9 @@ export async function authenticateDpopConsumerRequest(
   try {
     requestUrl = new URL(request.url);
   } catch {
+    return { kind: 'unauthorized' };
+  }
+  if (requestUrl.protocol !== 'https:' && requestUrl.protocol !== 'http:') {
     return { kind: 'unauthorized' };
   }
   const policy = matchConsumerPolicyResource(
@@ -126,8 +120,8 @@ export async function authenticateDpopConsumerRequest(
       currentDate: now,
     });
     const proof = dpopProofPayloadSchema.safeParse(verified.payload);
-    const expectedHtu = requestHtu(request);
-    if (!proof.success || !expectedHtu) return { kind: 'unauthorized' };
+    if (!proof.success) return { kind: 'unauthorized' };
+    const expectedHtu = `${config.authOrigin}${requestUrl.pathname}`;
 
     const nowSeconds = Math.floor(now.getTime() / 1_000);
     const earliest = nowSeconds
