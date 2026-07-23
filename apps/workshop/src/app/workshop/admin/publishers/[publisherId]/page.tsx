@@ -6,8 +6,8 @@ import {
   AdministrationAccessNotice,
   AdministrationPage,
   PublisherDetail,
-  publisherAdministrationDetailRoute,
 } from '@/modules/administration/ui';
+import { publisherAdministrationDetailRoute } from '@/modules/administration/routes';
 
 import {
   AdministrationPageAccessError,

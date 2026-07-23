@@ -15,6 +15,10 @@ import {
   claimExternalEmbedAuthAttempt,
   createRuntimeExternalEmbedAttemptRepository,
 } from '@/modules/auth/external-embed/server';
+import {
+  claimDpopConsumerAttempt,
+  createRuntimeDpopAttemptRepository,
+} from '@/modules/auth/dpop-consumer/server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -25,10 +29,21 @@ export async function GET(request: NextRequest) {
     const parsed = parseDiscordOAuthStartRequest(request.nextUrl.searchParams, config.authOrigin);
     if (!parsed) return authError('INVALID_REQUEST', 400);
     const pkce = createPkcePair();
-    const oauth = await createOAuthState({
-      ...parsed,
-      verifier: pkce.verifier,
-    }, config);
+    const stateInput = parsed.mode === 'dpop'
+      ? await claimDpopConsumerAttempt(
+          parsed.attemptId,
+          createRuntimeDpopAttemptRepository(config.environment),
+        ).then((attempt) => attempt
+          ? {
+              surface: 'embed' as const,
+              mode: 'dpop' as const,
+              returnTo: '/embed/applause' as const,
+              attempt,
+              verifier: pkce.verifier,
+            }
+          : null)
+      : { ...parsed, verifier: pkce.verifier };
+    if (!stateInput) return authError('INVALID_REQUEST', 400);
     if (
       parsed.mode === 'external'
       && !await claimExternalEmbedAuthAttempt(
@@ -36,6 +51,7 @@ export async function GET(request: NextRequest) {
         createRuntimeExternalEmbedAttemptRepository(config.environment),
       )
     ) return authError('INVALID_REQUEST', 400);
+    const oauth = await createOAuthState(stateInput, config);
     const response = NextResponse.redirect(createDiscordAuthorizeUrl(config, {
       state: oauth.value.state,
       challenge: pkce.challenge,

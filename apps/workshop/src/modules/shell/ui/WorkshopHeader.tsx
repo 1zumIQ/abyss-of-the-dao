@@ -64,6 +64,7 @@ const NAV_ITEMS: readonly NavItem[] = [
 export function WorkshopHeader() {
   const pathname = usePathname() ?? '';
   const creatorActive = NAV_ITEMS[2].isActive(pathname);
+  const insideAdministration = pathname.startsWith('/workshop/admin');
   const [settingsReturnTo, setSettingsReturnTo] = useState<string>();
 
   function openAccountSettings(): void {
@@ -107,6 +108,11 @@ export function WorkshopHeader() {
               className="c-workshop-nav-link"
               href={item.href}
               aria-current={item.isActive(pathname) ? 'page' : undefined}
+              {...(
+                item.href.startsWith('/workshop/admin') && !insideAdministration
+                  ? { target: '_blank', rel: 'noopener noreferrer' }
+                  : {}
+              )}
             >
               {item.label}
             </Link>
@@ -152,6 +158,11 @@ export function WorkshopHeader() {
                         className="c-workshop-sheet__link"
                         href={item.href}
                         aria-current={item.isActive(pathname) ? 'page' : undefined}
+                        {...(
+                          item.href.startsWith('/workshop/admin') && !insideAdministration
+                            ? { target: '_blank', rel: 'noopener noreferrer' }
+                            : {}
+                        )}
                       >
                         <WorkshopNavIcon
                           className="c-workshop-sheet__link-icon"

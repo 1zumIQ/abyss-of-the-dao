@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { webcrypto } from 'node:crypto';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
@@ -16,10 +17,15 @@ import {
   LEGACY_AUTH_PENDING_REDIRECT_STORAGE_KEY,
   LEGACY_AUTH_POPUP_MESSAGE_TYPE,
   LEGACY_AUTH_SESSION_STORAGE_RESULT_KEY,
+  WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   encodeAuthResultChannelMessage,
   encodeAuthSessionResponse,
+  encodeDpopAttemptCreateResponse,
+  encodeDpopAttemptResultResponse,
   encodeEmbedBootstrapRequest,
-} from '@/modules/auth/contracts';
+  encodeEmbedCookieProbeResponse,
+  type BoundDpopAttemptEnvelope,
+} from '@daoyuan/auth/contracts';
 import {
   EXTERNAL_AUTH_HOST_SOURCE,
   decodeExternalAuthOpenRequest,
@@ -74,6 +80,21 @@ function Probe() {
       >
         require applause
       </button>
+      <button
+        type="button"
+        onClick={() => {
+          void Promise.resolve(
+            auth.requireConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID),
+          ).then((allowed) => {
+            document.body.dataset.consumerAllowed = String(allowed);
+          });
+        }}
+      >
+        require applause consumer
+      </button>
+      <output data-testid="consumer-authorizations">
+        {auth.consumerAuthorizations.length}
+      </output>
     </div>
   );
 }
@@ -257,6 +278,7 @@ describe('AuthProvider', () => {
   beforeEach(() => {
     pathname = '/v52';
     document.body.removeAttribute('data-auth-allowed');
+    document.body.removeAttribute('data-consumer-allowed');
     window.sessionStorage.clear();
     Object.defineProperty(document, 'requestStorageAccess', {
       configurable: true,
@@ -483,6 +505,110 @@ describe('AuthProvider', () => {
       '/api/auth/embed/external/attempt/result',
       expect.objectContaining({ method: 'POST', credentials: 'include' }),
     );
+  });
+
+  it('binds a memory-only DPoP authorization to the applause consumer', async () => {
+    pathname = '/embed/applause';
+    window.history.replaceState(null, '', pathname);
+    const parent = { postMessage: vi.fn() } as unknown as Window;
+    Object.defineProperty(window, 'parent', { configurable: true, value: parent });
+    const originalCrypto = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
+    Object.defineProperty(globalThis, 'crypto', {
+      configurable: true,
+      value: webcrypto,
+    });
+    const bridgeId = 'b'.repeat(32);
+    let createdAttempt: BoundDpopAttemptEnvelope | undefined;
+    let cookieProbeCount = 0;
+    const store = new ApplauseStore(undefined, []);
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url === '/api/auth/session') {
+        return Response.json(encodeAuthSessionResponse({
+          authenticated: false,
+          reason: 'cookie-missing',
+        }));
+      }
+      if (url === '/api/auth/embed/cookie-probe') {
+        cookieProbeCount += 1;
+        return Response.json(encodeEmbedCookieProbeResponse(
+          cookieProbeCount === 1
+            ? {
+                operation: 'issued',
+                challenge: 'c'.repeat(43),
+              }
+            : {
+                operation: 'confirmed',
+                cookieRoundTrip: 'unavailable',
+              },
+        ));
+      }
+      if (url === '/api/auth/dpop/attempt') {
+        createdAttempt = JSON.parse(String(init?.body)) as BoundDpopAttemptEnvelope;
+        return Response.json(encodeDpopAttemptCreateResponse({
+          attempt: createdAttempt,
+          pollSecret: 'p'.repeat(43),
+          expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
+          startUrl: (
+            `http://localhost:3000/api/auth/discord/start?mode=dpop`
+            + `&attemptId=${createdAttempt.data.attemptId}`
+          ),
+        }), { status: 201 });
+      }
+      if (url === '/api/auth/dpop/attempt/result') {
+        if (!createdAttempt) throw new Error('DPoP attempt was not created');
+        return Response.json(encodeDpopAttemptResultResponse({
+          status: 'succeeded',
+          attempt: createdAttempt,
+          accessToken: 'dpop-access-token-value',
+          expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
+        }));
+      }
+      if (url === 'http://localhost:3000/api/v1/characters/applause/quota') {
+        return quotaResponse(200);
+      }
+      throw new Error(`Unexpected request ${url}`);
+    });
+
+    try {
+      renderProvider(store);
+      advertiseExternalAuthCapability(parent, bridgeId);
+      await userEvent.click(screen.getByRole('button', {
+        name: 'require applause consumer',
+      }));
+      await userEvent.click(await screen.findByRole('button', {
+        name: /使用 Discord 登录/u,
+      }));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('consumer-authorizations')).toHaveTextContent('1');
+      });
+      expect(screen.getByTestId('auth-status')).toHaveTextContent('unauthenticated');
+      expect(parent.postMessage).toHaveBeenCalledWith(
+        expect.anything(),
+        'tauri://localhost',
+      );
+      const openRequest = decodeExternalAuthOpenRequest(
+        vi.mocked(parent.postMessage).mock.calls.at(-1)?.[0],
+      );
+      expect(openRequest?.href).toMatch(
+        /^http:\/\/localhost:3000\/api\/auth\/discord\/start\?mode=dpop&attemptId=/u,
+      );
+
+      await store.ensureQuota();
+      const quotaCall = fetchMock.mock.calls.find(([input]) => (
+        String(input) === 'http://localhost:3000/api/v1/characters/applause/quota'
+      ));
+      const headers = new Headers(quotaCall?.[1]?.headers);
+      expect(headers.get('Authorization')).toBe('DPoP dpop-access-token-value');
+      expect(headers.get('DPoP')).toMatch(/^[^.]+\.[^.]+\.[^.]+$/u);
+      expect(quotaCall?.[1]?.credentials).toBe('omit');
+      expect(window.sessionStorage.length).toBe(0);
+    } finally {
+      if (originalCrypto) {
+        Object.defineProperty(globalThis, 'crypto', originalCrypto);
+      }
+    }
   });
 
   it('confirms the external result with a fresh session read after a cross-tab refresh', async () => {
@@ -1557,7 +1683,7 @@ describe('AuthProvider', () => {
   it('uses the shared session transition when applause reports an expired login', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json(AUTHENTICATED_SESSION));
     const store = new InertApplauseStore();
-    const bindAuthSession = vi.spyOn(store, 'bindAuthSession');
+    const bindAuthorization = vi.spyOn(store, 'bindAuthorization');
     renderProvider(store);
 
     await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
@@ -1570,7 +1696,7 @@ describe('AuthProvider', () => {
     });
 
     expect(await screen.findByRole('heading', { name: '登录已过期' })).toBeInTheDocument();
-    expect(bindAuthSession).toHaveBeenLastCalledWith(undefined);
+    expect(bindAuthorization).toHaveBeenLastCalledWith();
   });
 
   it('checks auth only after an applause intent and opens the lightweight prompt', async () => {

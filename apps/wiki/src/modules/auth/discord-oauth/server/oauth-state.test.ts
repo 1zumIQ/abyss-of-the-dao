@@ -4,6 +4,8 @@ import { EncryptJWT, jwtDecrypt } from 'jose';
 import type { DiscordOAuthRuntimeConfig } from '@/modules/auth/config';
 import {
   AUTH_RETURN_TO_MAX_CHARS,
+  WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+  encodeBoundDpopAttempt,
 } from '@daoyuan/auth/contracts';
 import {
   LEGACY_OAUTH_STATE_AUDIENCE,
@@ -129,6 +131,40 @@ describe('OAuth state and PKCE', () => {
     });
     expect(JSON.stringify(payload)).not.toContain('requestId');
     expect(JSON.stringify(payload)).not.toContain('pollSecret');
+    await expect(decryptOAuthState(created.token, config, NOW)).resolves.toEqual(created.value);
+  });
+
+  it('binds DPoP OAuth state to the same versioned attempt without a poll secret', async () => {
+    const attempt = encodeBoundDpopAttempt({
+      attemptId: 'a'.repeat(32),
+      consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+      jkt: 'j'.repeat(43),
+    });
+    const created = await createOAuthState({
+      verifier: 'v'.repeat(48),
+      surface: 'embed',
+      mode: 'dpop',
+      returnTo: '/embed/applause',
+      attempt,
+    }, config, NOW);
+    const { payload } = await jwtDecrypt(created.token, new Uint8Array(config.sessionSecret), {
+      issuer: 'daoyuan:development',
+      audience: OAUTH_STATE_AUDIENCE,
+      currentDate: NOW,
+    });
+
+    expect(payload).toMatchObject({
+      schemaVersion: OAUTH_STATE_SCHEMA_VERSION,
+      data: {
+        mode: 'dpop',
+        surface: 'embed',
+        returnTo: '/embed/applause',
+        attempt,
+      },
+    });
+    expect(JSON.stringify(payload)).not.toContain('pollSecret');
+    expect(JSON.stringify(payload)).not.toContain('scope');
+    expect(JSON.stringify(payload)).not.toContain('audience');
     await expect(decryptOAuthState(created.token, config, NOW)).resolves.toEqual(created.value);
   });
 

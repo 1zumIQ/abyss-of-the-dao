@@ -26,6 +26,17 @@ function startUrl(overrides?: Record<string, string>): string {
   return url.toString();
 }
 
+function dpopStartUrl(overrides?: Record<string, string>): string {
+  const url = new URL('/api/auth/discord/start', APP_ORIGIN);
+  const params = {
+    mode: 'dpop',
+    attemptId: ATTEMPT_ID,
+    ...overrides,
+  };
+  for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
+  return url.toString();
+}
+
 function installTauriHost(): void {
   Object.defineProperty(window, '__TAURITAVERN__', {
     configurable: true,
@@ -143,5 +154,21 @@ describe('external Auth start URL policy', () => {
     const duplicated = new URL(startUrl());
     duplicated.searchParams.append('attemptId', ATTEMPT_ID);
     expect(isAllowedExternalAuthStartUrl(duplicated.toString(), APP_ORIGIN)).toBe(false);
+  });
+
+  it('accepts only the bound DPoP attempt locator without client policy fields', () => {
+    expect(isAllowedExternalAuthStartUrl(dpopStartUrl(), APP_ORIGIN)).toBe(true);
+    expect(isAllowedExternalAuthStartUrl(
+      `${dpopStartUrl()}&consumerPolicyId=wiki.applause.v1`,
+      APP_ORIGIN,
+    )).toBe(false);
+    expect(isAllowedExternalAuthStartUrl(
+      `${dpopStartUrl()}&scope=applause%3Awrite`,
+      APP_ORIGIN,
+    )).toBe(false);
+    expect(isAllowedExternalAuthStartUrl(dpopStartUrl({ attemptId: 'short' }), APP_ORIGIN))
+      .toBe(false);
+    expect(isAllowedExternalAuthStartUrl(`${dpopStartUrl()}#fragment`, APP_ORIGIN))
+      .toBe(false);
   });
 });

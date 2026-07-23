@@ -23,6 +23,7 @@ import {
 } from '@/modules/identity/domain';
 import {
   getWorkshopPublisherAdministrationRequestService,
+  hasWorkshopPrimarySession,
   workshopRequestIdentity,
 } from '@/modules/identity/server';
 import {
@@ -49,6 +50,15 @@ export async function captureAdministrationPageAccess<T>(
   } catch (error) {
     if (error instanceof AdministrationPageAccessError) return error;
     throw error;
+  }
+}
+
+export async function requirePrimaryAdministrationSession(
+  request: Request,
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+): Promise<void> {
+  if (!await hasWorkshopPrimarySession(request, environment)) {
+    throw new AdministrationPageAccessError('authentication');
   }
 }
 
@@ -84,9 +94,11 @@ async function createPageRequest(pathname: string): Promise<Request> {
 export const readPublisherAdministrationListPage = privateWorkshopPageLoader(async (
   query: ListWorkshopPublishersQueryV1,
 ): Promise<WorkshopPublisherListReadModelV1> => {
+  const request = await createPageRequest('/workshop/admin/publishers');
   try {
+    await requirePrimaryAdministrationSession(request);
     return await getWorkshopPublisherAdministrationRequestService().listPublishers(
-      await createPageRequest('/workshop/admin/publishers'),
+      request,
       query,
     );
   } catch (error) {
@@ -111,21 +123,23 @@ export const readPublisherAdministrationDetailPage = privateWorkshopPageLoader(a
 ): Promise<PublisherAdministrationDetailPageData> => {
   const service = getWorkshopPublisherAdministrationRequestService();
   const pathname = `/workshop/admin/publishers/${encodeURIComponent(publisherId)}`;
+  const request = await createPageRequest(pathname);
   try {
+    await requirePrimaryAdministrationSession(request);
     const [publisher, punishments, releases, roleHistory] = await Promise.all([
-      service.getPublisher(await createPageRequest(pathname), publisherId),
+      service.getPublisher(request, publisherId),
       service.listPunishments(
-        await createPageRequest(pathname),
+        request,
         publisherId,
         queries.punishments,
       ),
       service.listReleases(
-        await createPageRequest(pathname),
+        request,
         publisherId,
         queries.releases,
       ),
       service.listRoleHistory(
-        await createPageRequest(pathname),
+        request,
         publisherId,
         queries.roles,
       ),
@@ -151,6 +165,7 @@ export const readCardManifestAdministrationPage = privateWorkshopPageLoader(asyn
 ): Promise<CardManifestAdministrationViewV1> => {
   const request = await createPageRequest('/workshop/admin/card-manifests');
   try {
+    await requirePrimaryAdministrationSession(request);
     const actor = await workshopRequestIdentity.readActor(request);
     if (!actor) throw new AdministrationPageAccessError('authentication');
     requireWorkshopCapability(actor, 'manage_dlc');

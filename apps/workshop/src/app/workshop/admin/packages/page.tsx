@@ -5,8 +5,8 @@ import {
   AdministrationAccessNotice,
   AdministrationPage,
   PackageGovernance,
-  packageGovernanceRoute,
 } from '@/modules/administration/ui';
+import { packageGovernanceRoute } from '@/modules/administration/routes';
 
 import {
   AdministrationPageAccessError,

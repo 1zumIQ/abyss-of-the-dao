@@ -1,5 +1,6 @@
 'use client';
 
+export * from './access-notice';
 export * from './claim-control';
 export * from './commands';
 export * from './decision-form';

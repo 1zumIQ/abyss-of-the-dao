@@ -9,7 +9,6 @@ import {
 import {
   isReviewClaimControlVisible,
   PublicationStatus,
-  ReviewAccessNotice,
   ReviewDecision,
   ReviewDiffSummary,
   ReviewNotice,
@@ -21,6 +20,7 @@ import {
 } from '@/modules/review/ui';
 import {
   PublicationRetry,
+  ReviewAccessNotice,
   ReviewClaimControl,
   ReviewDecisionForm,
 } from '@/modules/review/ui/client';

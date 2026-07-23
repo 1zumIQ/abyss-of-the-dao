@@ -60,9 +60,11 @@ Domain migration code reader 支持 flat v1 与 Envelope v2，encoder 只产生 
 | :--- | :--- | :--- | :--- |
 | Applause HTTP、Runtime Cache | Envelope v2 | flat v1 | `@daoyuan/catalog/applause/protocol` |
 | Auth browser session response、`session-changed` 消息 | Envelope v2 | v1 / 无版本 legacy | `@daoyuan/auth/contracts` |
-| Auth OAuth state、HTTP error 与其余浏览器消息 | Envelope v2 | v1 / 无版本 legacy | `apps/wiki/src/modules/auth` |
-| Auth embed Cookie 往返 probe（目标，尚未实施） | Envelope v1 | 首版无历史版本 | `@daoyuan/auth/contracts` / `discord-auth-spec.md` |
-| Auth DPoP consumer attempt（目标，尚未实施） | Envelope v1 | 首版无历史版本 | `apps/wiki/src/modules/auth` / `discord-auth-spec.md` |
+| Auth OAuth state | Envelope v4 | Envelope v3、v2 / 无版本 legacy | `apps/wiki/src/modules/auth/discord-oauth/server` |
+| Auth HTTP error 与其余浏览器消息 | Envelope v2 | v1 / 无版本 legacy | `@daoyuan/auth/contracts` / `apps/wiki/src/modules/auth` |
+| Auth embed Cookie 往返 probe | Envelope v1 | 首版无历史版本 | `@daoyuan/auth/contracts` / `discord-auth-spec.md` |
+| Auth DPoP consumer attempt/result（HTTP、Redis、OAuth state 绑定） | Envelope v1 | 首版无历史版本；flat 输入拒绝 | `@daoyuan/auth/contracts` / `apps/wiki/src/modules/auth/dpop-consumer` |
+| Auth DPoP access token claims | JWT payload `schemaVersion: 1` | 首版无历史版本 | `apps/wiki/src/modules/auth/dpop-consumer/server/access-token.ts` |
 | Redis account/source/global limiter | Envelope v2 | tuple / positional v1、legacy fields | `apps/wiki/src/modules/catalog/applause/server/redis` |
 | Redis Lua command/result ABI | Envelope v1 | positional legacy result | `redis/scripts/script-protocol.ts` |
 | 浏览器 quota / preferences / modal history 与 marker | Envelope v4 / v1 / v2、scalar Envelope v1 | v2-v3 / raw scalar-array / raw-flat-v1 | 各模块共置 codec |

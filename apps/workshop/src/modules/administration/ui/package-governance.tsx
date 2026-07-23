@@ -15,7 +15,7 @@ import type {
 
 import { PackageModerationAction } from './actions/package-moderation-action';
 import { formatAdministrationDateTime } from './format';
-import { packageReleaseGovernanceRoute } from './routes';
+import { packageReleaseGovernanceRoute } from '@/modules/administration/routes';
 
 const packageTypeLabels = Object.freeze({
   dlc: '官方 DLC',

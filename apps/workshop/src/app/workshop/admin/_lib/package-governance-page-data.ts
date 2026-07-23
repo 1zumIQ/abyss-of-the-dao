@@ -14,7 +14,10 @@ import {
 } from '@/modules/moderation/server';
 
 import { privateWorkshopPageLoader } from '../../_lib/private-page-loader';
-import { AdministrationPageAccessError } from './page-data';
+import {
+  AdministrationPageAccessError,
+  requirePrimaryAdministrationSession,
+} from './page-data';
 
 async function createPageRequest(): Promise<Request> {
   const incoming = await headers();
@@ -30,9 +33,11 @@ async function createPageRequest(): Promise<Request> {
 export const readPackageGovernancePage = privateWorkshopPageLoader(async (
   query: ListWorkshopPackageGovernanceQueryV1,
 ): Promise<WorkshopPackageGovernanceReadModelV2> => {
+  const request = await createPageRequest();
   try {
+    await requirePrimaryAdministrationSession(request);
     return await getWorkshopPackageGovernanceRequestService().listPublishedPackages(
-      await createPageRequest(),
+      request,
       query,
     );
   } catch (error) {

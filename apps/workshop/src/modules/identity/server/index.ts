@@ -51,6 +51,7 @@ export {
 export {
   createWorkshopRequestIdentity,
   hasWorkshopPrimarySession,
+  hasWorkshopSession,
   type WorkshopRequestIdentity,
 } from './request-actor';
 export {

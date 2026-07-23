@@ -1,9 +1,13 @@
 import 'server-only';
 
 export {
+  clearEmbedCookieProbe,
   clearEmbedSessionCookie,
   clearOAuthStateCookie,
   clearSessionCookies,
+  embedCookieProbeName,
+  EMBED_COOKIE_PROBE_TTL_SECONDS,
+  setEmbedCookieProbe,
   setEmbedSessionCookie,
   setOAuthStateCookie,
   setPrimarySessionCookie,

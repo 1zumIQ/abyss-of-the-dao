@@ -20,7 +20,14 @@ export function ReviewPage({ title, lead, children, busy = false }: ReviewPagePr
         </div>
         <nav className="c-review-context-nav" aria-label="审核工作台导航">
           <a className="c-button c-button--outline c-button--sm" href="/workshop/review">审核队列</a>
-          <a className="c-button c-button--outline c-button--sm" href="/workshop/admin/packages">内容管理</a>
+          <a
+            className="c-button c-button--outline c-button--sm"
+            href="/workshop/admin/packages"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            内容管理
+          </a>
           <a className="c-button c-button--outline c-button--sm" href="/workshop/dashboard">创作中心</a>
         </nav>
       </header>

@@ -6,7 +6,7 @@ import {
   cardManifestAdministrationRoute,
   packageGovernanceRoute,
   publisherAdministrationListRoute,
-} from './routes';
+} from '@/modules/administration/routes';
 
 export type AdministrationSection = 'card-manifests' | 'packages' | 'publishers';
 

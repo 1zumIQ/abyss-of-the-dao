@@ -7,9 +7,9 @@ import type {
   WorkshopPackageReleaseGovernanceReadModelV1,
 } from '@/modules/moderation/domain';
 
+import { packageGovernanceRoute } from '@/modules/administration/routes';
 import { ReleaseModerationAction } from './actions/release-moderation-action';
 import { formatAdministrationDateTime } from './format';
-import { packageGovernanceRoute } from './routes';
 
 export function ReleaseGovernance({
   nextHref,

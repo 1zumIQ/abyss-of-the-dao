@@ -16,7 +16,7 @@ import {
   roleLabel,
   statusLabel,
 } from './format';
-import { publisherAdministrationDetailRoute } from './routes';
+import { publisherAdministrationDetailRoute } from '@/modules/administration/routes';
 
 export function PublisherList({
   publishers,

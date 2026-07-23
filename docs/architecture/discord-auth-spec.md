@@ -1,6 +1,6 @@
 # Discord 账户认证规格
 
-状态：2026-07-23 单一权威规格。未标记“目标”“未来”或“迁移验收”的条款描述当前源码契约；第 3.1 节、第 4.4 节、第 8 节以及其它显式标记的目标段落/迁移验收清单，是已接受但尚待渐进实施的认证编排、故障语义与 Workshop surface policy，不得表述成已上线能力。Tauri external relay 已在源码中实现；某个运行环境是否已生效，必须同时核对该环境的 Wiki 部署和匹配的 applause、term-widget Scripts 资产发布记录，不能仅从仓库源码推断。人物点赞额度的计数语义见 [`applause-counter-spec.md`](./applause-counter-spec.md)，架构决策与迁移理由见 [`2026-07-23-capability-driven-auth-flow.md`](../decisions/2026-07-23-capability-driven-auth-flow.md)。
+状态：2026-07-23 单一权威规格。共享 browser facade、能力驱动 Cookie/DPoP policy、Workshop Cookie source policy 与管理 document 边界已在当前源码实施；某个运行环境是否已生效，仍必须同时核对对应 Wiki/Workshop 部署和匹配的 applause、term-widget Scripts 资产发布记录，不能仅从仓库源码推断。标记“未来”或“迁移验收”的条款仍不是已上线能力。人物点赞额度的计数语义见 [`applause-counter-spec.md`](./applause-counter-spec.md)，架构决策与迁移理由见 [`2026-07-23-capability-driven-auth-flow.md`](../decisions/2026-07-23-capability-driven-auth-flow.md)。
 
 ## 1. 目标与边界
 
@@ -44,9 +44,7 @@ Gallery 人物卡片、站内人物 Modal、独立人物页和人物 embed 共�
 
 ## 3. 认证编排与 OAuth2 流程
 
-### 3.1 目标：能力驱动的统一认证编排
-
-当前 `AuthProvider`、popup、Storage Access 和 Tauri external flow 的行为继续由后续小节描述。本节锁定迁移后的共同架构；在对应阶段完成前，不得把目标类型或流程描述成已上线能力。
+### 3.1 能力驱动的统一认证编排
 
 #### 3.1.1 正交维度与计划
 
@@ -74,8 +72,10 @@ type AuthCapabilities = {
 type AuthNavigation = "redirect" | "popup" | "external-browser";
 
 const consumerPolicies = {
-  // 首个真实 endpoint 出现时再加入。
-  // "workshop.consumer.example.v1": { ... }
+  "wiki.applause.v1": {
+    audience: "urn:daoyuan:wiki:applause:v1",
+    scope: "applause:quota:read applause:write",
+  },
 } as const;
 
 type ConsumerPolicyId = keyof typeof consumerPolicies;
@@ -106,7 +106,7 @@ type AuthPlanDecision =
   | { kind: "indeterminate"; reason: "capability-unknown" };
 ```
 
-`ConsumerPolicyId` 必须由服务端登记表的 key 派生，不能退化为任意 `string`，也不能由 URL、宿主消息或任意客户端 scope 输入产生。Cookie plan 永远不携带 `consumerPolicyId`；只有 `kind: "dpop-consumer"` 的 plan 保留已登记 ID。`session: "dpop"` 只有在 `accessClass: "consumer"`、policy 已登记且实现了对应 endpoint 时才是合法输出；它不代表完整浏览器会话。当前登记表为空，因此 `ConsumerPolicyId` 是 `never`，也不能构造 DPoP plan；不为未来可能性创建空的 token framework。
+`ConsumerPolicyId` 必须由服务端登记表的 key 派生，不能退化为任意 `string`，也不能由 URL、宿主消息或任意客户端 scope 输入产生。Cookie plan 永远不携带 `consumerPolicyId`；只有 `kind: "dpop-consumer"` 的 plan 保留已登记 ID。`session: "dpop"` 只有在 `accessClass: "consumer"`、policy 已登记且实现了对应 endpoint 时才是合法输出；它不代表完整浏览器会话。当前唯一登记值是 `wiki.applause.v1`，不能借此构造通用 token framework。
 
 `capability-unknown` 只是纯 policy 对“尚无权威能力证据”的内部结果，不是可直接显示给用户的错误码。实际 probe 失败必须保留下面定义的 `stage + reason`，Coordinator 不得把它重新折叠为一个无原因的 `unknown`。
 
@@ -141,7 +141,7 @@ type AuthenticatedContext =
       authorizationClass: "full-session";
     }
   | {
-      kind: "consumer-dpop";
+      kind: "dpop-consumer";
       transport: "dpop";
       consumerPolicyId: ConsumerPolicyId;
       authorizationClass: "consumer";
@@ -246,9 +246,9 @@ function presentAuthTerminal(
 | `BrowserNavigationAdapter` | redirect/popup 导航、popup 生命周期与同源结果通知 |
 | `ExternalBrowserAdapter` | 使用受约束 Tauri ABI 打开 start URL，并管理 external attempt 轮询 |
 | `CookieSessionAdapter` | 建立 primary/embed Cookie，并执行最终 session probe |
-| `DpopConsumerAdapter` | 仅在出现真实 allowlisted endpoint 后实现 key、token 与 proof；不得生成完整 Workshop actor |
+| `DpopConsumerAdapter` | 为已登记 consumer 生成当前流程独占的不可导出 key、短期 token proof 与精确资源请求；不得生成完整 Workshop actor |
 
-Adapter 返回结构化结果，不显示 toast、不改变策略、不自动调用其它 adapter。所有 Auth HTTP 调用都必须使用同一套 success/failure 语义，包括返回 JSON 的 attempt/session，以及无响应体的 bootstrap、fallback、logout 等 `204` 路由：`204` 明确返回结构化 success，断网、`401/403`、`5xx` 和无效响应返回对应 `AuthAdapterFailure`；不得保留 `boolean` 旁路。same-origin Wiki HTTP adapter 只消费 `@daoyuan/auth/contracts` 的版本化协议和固定 route contract，不包含 provider secret 或服务端状态。Scripts 只实现 host navigation port；OAuth、attempt、Cookie 与未来 DPoP mint/exchange 仍由 Wiki server 拥有。
+Adapter 返回结构化结果，不显示 toast、不改变策略、不自动调用其它 adapter。所有 Auth HTTP 调用都必须使用同一套 success/failure 语义，包括返回 JSON 的 attempt/session，以及无响应体的 bootstrap、fallback、logout 等 `204` 路由：`204` 明确返回结构化 success，断网、`401/403`、`5xx` 和无效响应返回对应 `AuthAdapterFailure`；不得保留 `boolean` 旁路。same-origin Wiki HTTP adapter 只消费 `@daoyuan/auth/contracts` 的版本化协议和固定 route contract，不包含 provider secret 或服务端状态。Scripts 只实现 host navigation port；OAuth、attempt、Cookie 与 DPoP mint/verification 仍由 Wiki server 拥有。
 
 结果通知不需要单独的 capability、policy 或 fallback 链。redirect 在当前上下文接收 callback；popup callback 可以 best-effort 同时通知精确 opener 和同源 BroadcastChannel，接收方按当前 flow generation 去重并最终验证会话；external browser 使用现有 attempt 轮询。仅不依赖当前页面内存状态的 Cookie plan 可以在 popup 被拦截、且 OAuth 请求尚未真正打开时改用 redirect。DPoP plan 的不可导出 key 属于当前 flow 的内存状态，因此禁止同页 redirect；popup 被拦截时返回类型化 `navigation-unavailable`，提示允许弹窗或改用顶层登录，不自动切换导航或 credential。Tauri external 只有在原 WebView 保持存活、继续持有 key 并轮询同一个绑定 attempt 时才能承载 DPoP。
 
@@ -265,7 +265,7 @@ type BoundDpopAttemptEnvelope = {
 };
 ```
 
-服务端保存或签入一次性 OAuth attempt 的绑定事实只有 `attemptId + consumerPolicyId + jkt`。HTTP、Redis 与 OAuth state 中出现的每一份 attempt 都从 `unknown` 经同一个 Zod Envelope codec 解码；writer 只产生 Envelope v1，未知未来版本失败关闭，不允许手写 flat JSON 或用类型断言跳过 decoder。创建、认领、callback 消费与 token mint 必须引用同一个 attempt；callback 提交的 policy 或 `jkt` 与 attempt 不一致时失败关闭。DaoYuan 是 consumer token 的签发者，Discord 只是上游身份提供方，因此不要求 Discord 支持 `dpop_jkt`；等价的授权流程绑定由 DaoYuan 自己的版本化 OAuth state/attempt 完成。在首个真实 endpoint 出现前，不增加 key probe、token route 或通用 bearer 层。
+服务端保存或签入一次性 OAuth attempt 的绑定事实只有 `attemptId + consumerPolicyId + jkt`。HTTP、Redis 与 OAuth state 中出现的每一份 attempt 都从 `unknown` 经同一个 Zod Envelope codec 解码；writer 只产生 Envelope v1，未知未来版本失败关闭，不允许手写 flat JSON 或用类型断言跳过 decoder。创建、认领、callback 消费与 token mint 必须引用同一个 attempt；callback 提交的 policy 或 `jkt` 与 attempt 不一致时失败关闭。DaoYuan 是 consumer token 的签发者，Discord 只是上游身份提供方，因此不要求 Discord 支持 `dpop_jkt`；等价的授权流程绑定由 DaoYuan 自己的版本化 OAuth state/attempt 完成。当前实现只覆盖首个真实 `wiki.applause.v1` policy，不增加通用 bearer 层。
 
 #### 3.1.4 授权前能力探测与 fallback
 
@@ -317,7 +317,7 @@ Cookie 不能回传
 
 Wiki 与 Workshop 是 `@daoyuan/auth/browser` 的两个真实消费者。该显式 browser-safe 子路径内部按 `policy`、`coordinator`、`failure-presenter`、`ports/adapters` 和 public facade 分责，但只公开一个高层流程入口、不可变状态/结果与最小 port types；禁止 filesystem deep import，也不提供可以任意拼装状态转换的根 barrel、插件注册表或 service locator。core 不依赖 React、Next、Discord、Redis、Cookie API 或 Workshop 数据库；所有 I/O 只能通过窄 port 进入。
 
-Wiki 独占 Discord provider、OAuth start/callback、PKCE、attempt/grant 存储、same-origin Auth HTTP route、Cookie writer 和未来 consumer token route。共享 browser client 只调用这些协议，不成为认证 authority。Wiki 和 Workshop 只复用 `@daoyuan/ui/account-settings-dialog` 的纯呈现组件；共享 UI 不读取 session、不调用认证 API、不拥有 pending/authenticated 状态机，也不依赖 `@daoyuan/auth/browser`。两端各自用 app-local wrapper 提供 DTO 和动作，并调用同一个 browser facade；wrapper 只能选择 presenter 结果的显示位置，不能覆盖认证文案或恢复动作。Workshop wrapper 只提供 surface、受约束的 Workshop `returnTo` 与 host navigation port，不传 OAuth URL、scope、Cookie、RBAC 或自定义 fallback。
+Wiki 独占 Discord provider、OAuth start/callback、PKCE、attempt/grant 存储、same-origin Auth HTTP route、Cookie writer 和 consumer token route。共享 browser client 只调用这些协议，不成为认证 authority。Wiki 和 Workshop 只复用 `@daoyuan/ui/account-settings-dialog` 的纯呈现组件；共享 UI 不读取 session、不调用认证 API、不拥有 pending/authenticated 状态机，也不依赖 `@daoyuan/auth/browser`。两端各自用 app-local wrapper 提供 DTO 和动作，并调用同一个 browser facade；wrapper 只能选择 presenter 结果的显示位置，不能覆盖认证文案或恢复动作。Workshop wrapper 只提供 surface、受约束的 Workshop `returnTo` 与 host navigation port，不传 OAuth URL、scope、Cookie、RBAC 或自定义 fallback。
 
 Wiki 与通过主域名 `/workshop/**` 进入的 Workshop 是同一浏览器 origin 下的两个 Multi-Zone delivery unit，不是跨 origin 应用。目标入口不得为了跨 zone 调用而硬导航或重新加载当前 Workshop document；Workshop iframe、其中的内存状态和当前顶层 Cookie 分区保持不变。若流程需要建立 embed Cookie，最终 bootstrap/确认请求必须落在原 Workshop iframe 所在的顶层分区中。认证完成后，Workshop 重新权威读取共享会话，然后使用自己的 profile/RBAC 生成 actor；登录成功本身不授予任何 Workshop 角色。直接 Workshop upstream origin 不属于这条同源用户入口契约，也不共享主域名 `__Host-` Cookie。
 
@@ -328,7 +328,7 @@ Workshop 不复制或导入 Wiki app source，也不维护第二套 pending/auth
 1. **结构等价里程碑**：characterization tests 锁定当前 redirect、popup、Storage Access 和 external flow 的成功、取消、超时、后台恢复、网络错误与安全拒绝；在 `@daoyuan/auth/browser` 内抽出纯 `selectAuthPlan()`、唯一 coordinator、窄 ports 与 facade，先迁移 Wiki wrapper。此里程碑不得加入 embed probe、改变 Cookie source policy、让 Workshop 接受 embed principal 或实现 DPoP；等价验收通过后才删除 Wiki 对应旧分支。
 2. **策略变更里程碑**：在结构等价基线稳定后让 Workshop wrapper 消费同一个 facade，加入授权前 embed Cookie 往返 probe，并执行本节固定决策树；Workshop embed principal、原 document/内存状态保留、route drift、RBAC 与已接受的父页面/退出限制在此里程碑单独验收。
 
-只有出现第一个真实 allowlisted consumer endpoint 时，才在策略变更里程碑中实现 DPoP adapter 和对应 contract；它必须接入现有 facade 的窄 port，不能另建 token coordinator。
+首个 allowlisted consumer 已按下文 `wiki.applause.v1` 登记并接入现有 facade 的窄 port；后续 consumer 仍必须先有真实、精确、低至中风险资源，不能另建 token coordinator 或提前抽象通用框架。
 
 核心 policy 不读取“操作系统 × 浏览器 × 版本”表。确有必要的临时兼容处理只放在对应 adapter 内，并记录删除条件；不建立独立兼容策略框架。
 
@@ -391,7 +391,7 @@ Discord 官方 OAuth2 文档：<https://docs.discord.com/developers/topics/oauth
 1. 用户点击后，iframe 使用同源 `POST /api/auth/embed/external/attempt` 发送 external Auth Envelope v1，`data` 只包含规范化的内部 `/embed/**` `returnTo`。该请求必须通过浏览器来源证明与严格 JSON/schema 解码。
 2. 服务端在环境隔离的 Redis 中创建固定 5 分钟 TTL 的 `created` attempt，返回 `201` Envelope v1：公开 `attemptId`、只能留在 iframe 内存的 `pollSecret`、绝对 `expiresAt` 和服务端构造的 `startUrl`。`pollSecret` 不得进入 URL、bridge、Web Storage、Analytics 或日志。
 3. iframe 通过 bridge 只把 `startUrl` 交给父 runtime。runtime 重新校验其 origin、固定 pathname、唯一参数集、`surface=embed`、`mode=external`、`attemptId` 和内部 `returnTo`，然后才调用两参数 `window.open(startUrl, '_blank')`。它不返回任何 secret，也不把 Auth bridge 变成通用外链 opener。当前 bridge 没有宿主 opener ACK，iframe 只能确认打开请求已发给父 runtime，不得向用户声称系统浏览器已经成功打开。
-4. 系统浏览器请求 `GET /api/auth/discord/start?surface=embed&mode=external&...`。start 先严格校验参数，在服务端内存中生成 PKCE verifier/challenge 与 OAuth state v3，并原子把对应 attempt 从 `created` 认领为 `started`；只有认领成功才以 `302` 导航 Discord 并把 state Cookie 写入浏览器。对应的加密 HttpOnly、`SameSite=Lax` state Cookie 最多有效 10 分钟，state 记录 `attemptId` 但不记录 `pollSecret`。
+4. 系统浏览器请求 `GET /api/auth/discord/start?surface=embed&mode=external&...`。start 先严格校验参数，在服务端内存中生成 PKCE verifier/challenge 与 OAuth state v4，并原子把对应 attempt 从 `created` 认领为 `started`；只有认领成功才以 `302` 导航 Discord 并把 state Cookie 写入浏览器。对应的加密 HttpOnly、`SameSite=Lax` state Cookie 最多有效 10 分钟，external state 记录 `attemptId` 但不记录 `pollSecret`；DPoP state 则记录完整绑定 Envelope，同样不记录 poll secret。
 5. Discord 授权请求仍使用 `identify guilds`、PKCE S256 和一次性 state；重复、过期或状态错误的 attempt 不得再进入 Discord。
 
 #### 3.5.3 callback 与两个 Cookie jar
@@ -474,9 +474,9 @@ HttpOnly; Secure; SameSite=None; Partitioned; Path=/; Max-Age=2592000
 - `Partitioned` Cookie 按顶层站点隔离，同一个 Discord 账户在不同 SillyTavern origin 中需要各自建立嵌入会话上下文。
 - 本地 `http://127.0.0.1:3000` 与 `http://localhost:3000` 使用非 `__Host-`、非 Secure 的 development Cookie 名称；不得把该降级带到 Preview 或 Production。
 - 客户端 JavaScript不能读取任何会话 Cookie。
-- 当前 Workshop principal reader 仍是 primary-only；按已接受目标实施后，创作、审核和管理员能力可以接受主 Cookie 或在实际 Tavern 嵌入上下文完成往返的 embed Cookie，但仍拒绝用户 Bearer/DPoP。
+- Workshop principal reader 接受主 Cookie 或在实际 Tavern 嵌入上下文完成往返的 embed Cookie；高风险能力仍拒绝用户 Bearer/DPoP，管理 document 额外要求顶层可见的 primary Cookie。
 - 系统浏览器 Cookie、Wiki 顶层建立的分区和 Android `CookieManager` 面向 Wiki URL 注入的 Cookie 都不是 Tavern 嵌入分区。外部授权返回后仍必须由实际 iframe 请求写 Cookie 并通过 session probe 确认。
-- 目标实施后，不得只按 WebView 版本推断 Cookie 能否回传；必须以实际嵌入上下文的 probe 往返为准。该探测不额外证明浏览器是否真正执行 CHIPS 分区隔离。
+- 不得只按 WebView 版本推断 Cookie 能否回传；必须以实际嵌入上下文的 probe 往返为准。该探测不额外证明浏览器是否真正执行 CHIPS 分区隔离。
 
 ### 4.3 对外会话 Envelope
 
@@ -528,13 +528,13 @@ type AuthSessionResponseWire = {
 
 本节的 Cookie session 响应、BroadcastChannel 与浏览器存储都不得包含 Discord ID、guild、HMAC identifier、Discord access token、session JWE 或消费者 access token。头像通过需要有效会话的同源代理路由返回，浏览器不直接获得包含 Discord ID 的 CDN URL。未来受限 consumer token 只能由独立的 no-store exchange 返回并留在原 iframe/native broker 内存，不能由 `/api/auth/session`、BroadcastChannel 或 storage 传递。
 
-### 4.4 目标：资源服务器凭据与 Workshop 风险边界
+### 4.4 资源服务器凭据与 Workshop 风险边界
 
 本节是第 3.1 节计划选择器在服务端的强制边界，不能只依赖客户端隐藏入口。
 
 #### 4.4.1 Cookie principal
 
-目标 Workshop Cookie reader 沿用共享 verifier 的简单来源优先级：
+Workshop Cookie reader 沿用共享 verifier 的简单来源优先级：
 
 1. primary Cookie 有效时使用 primary。
 2. primary 缺失或无效时检查 embed Cookie；embed 有效时使用 embed。
@@ -595,13 +595,27 @@ Workshop consumer allowlist 初始为空。公开 Registry 不增加鉴权，退
 
 服务端 `consumerPolicies` 登记表是 method/path、audience、scope、TTL、配额和限流的唯一事实源。客户端只提交 plan 中已经登记的 `consumerPolicyId` 与 adapter 生成的 `jkt`，不得提交 audience、scope、TTL 或 route pattern。callback 消费绑定 attempt 后，服务端只按登记表生成 token claims 并写入 `cnf.jkt`；资源服务器同时验证 policy、token claims、精确 method/path 与 DPoP proof 的 key binding。
 
-目标 fallback 使用 [RFC 9449](https://www.rfc-editor.org/rfc/rfc9449.html) 定义的 sender-constrained DPoP consumer token；裸用户 Bearer 不作为 fallback。资源请求必须同时携带 `Authorization: DPoP <access-token>` 与当前请求的 `DPoP` proof。资源服务器验证 token、proof、public-key binding、`htm`、`htu`、`iat`、`jti`、`ath`、audience、scope、有效期与重放后，只生成受限 consumer principal；重试也生成新 proof。有效 proof 本身不是身份或授权。该 principal 不能转换为 `WorkshopActor`，也不能调用 authoring、review、publication、governance 或 administration service。
+当前唯一 consumer policy 是 `wiki.applause.v1`：
+
+| 固定项 | 登记值 |
+| --- | --- |
+| method + path | `POST /api/v1/characters/applause`；`GET` 或 `HEAD /api/v1/characters/applause/quota` |
+| audience | `urn:daoyuan:wiki:applause:v1` |
+| scope | `applause:quota:read applause:write` |
+| attempt / access token TTL | 各 300 秒；不滚动 |
+| proof freshness / clock skew | 最长 60 秒，允许 5 秒时钟偏差；`jti` replay key 保留 71 秒 |
+| 业务配额 | 账户每日 200、单角色每日 80、单批最多 100 |
+| consumer request limit | 每个 consumer subject 每 60 秒最多 120 次 |
+
+这些值只由 Wiki server 登记表写入或执行。attempt create/result 请求只携带版本化绑定和内存 poll secret；任何客户端 `audience`、`scope`、TTL、method/path、配额或限流字段都会被拒绝。资源 query 继续由既有 applause request schema 验证，不能扩大登记 path。
+
+Fallback 使用 [RFC 9449](https://www.rfc-editor.org/rfc/rfc9449.html) 定义的 sender-constrained DPoP consumer token；裸用户 Bearer 不作为 fallback。资源请求必须同时携带 `Authorization: DPoP <access-token>` 与当前请求的 `DPoP` proof。资源服务器验证 token、proof、public-key binding、`htm`、`htu`、`iat`、`jti`、`ath`、audience、scope、有效期与重放后，只把 token 内的伪名化 applause account subject 交给既有 quota/write service；重试也生成新 proof。有效 proof 本身不是身份或授权。该 principal 不能转换为浏览器 session 或 `WorkshopActor`，也不能调用 authoring、review、publication、governance 或 administration service。
 
 Consumer token 固定短期有效、不滚动续期、不签发 refresh token。退出不主动撤销已经签发的 token，风险由短 TTL、最小 audience/scope、配额和限流约束。DPoP key/token 只存在原 iframe 或受控 native runtime 内存，不进入 URL、Cookie、IndexedDB、Web Storage、BroadcastChannel、Analytics、日志、Tavern 父页面或 `/api/auth/session`。页面导航、刷新或执行上下文销毁即丢弃 key/token，不为同页 redirect 增加客户端持久化。`sessionKey` 即使继续作为会话代际标识出现在 session DTO 中，也不是 credential，不能作为 token、grant 或 DPoP key。
 
 不可导出 key 能降低“只泄漏 access token”后的跨环境重放，但不能阻止同一 WebView 执行上下文中的 XSS 调用签名 key。该剩余风险是 DPoP 仍被限制在低至中风险 consumer endpoint、而不进入 Workshop 高风险能力的原因之一。
 
-具体 endpoint、audience、scope、TTL、proof/replay 策略、配额和最大损失在首次实施时直接补充到本文与 route matrix，不再创建第二份认证 spec。机器 `/workshop/api/internal/maintenance/**` 的 Bearer secret 使用独立配置、reader、route composition 和日志分类，不进入用户 DPoP 分支。
+后续 consumer 的 endpoint、audience、scope、TTL、proof/replay 策略、配额和最大损失必须继续直接补充到本文与 route matrix，不再创建第二份认证 spec。机器 `/workshop/api/internal/maintenance/**` 的 Bearer secret 使用独立配置、reader、route composition 和日志分类，不进入用户 DPoP 分支。
 
 ## 5. Storage Access API 与 CHIPS
 
@@ -637,7 +651,7 @@ Storage Access API 需要用户激活且受浏览器策略约束；CHIPS 是隔�
 - <https://privacysandbox.google.com/cookies/chips>
 - <https://developer.android.com/reference/androidx/webkit/ProcessGlobalConfig#setPartitionedCookiesEnabled(android.content.Context,boolean)>
 
-目标 policy 实施后：旧实现可能忽略未知 `Partitioned` 属性并按普通第三方 Cookie 处理；宿主也可以关闭相关能力。单独看到 `Set-Cookie` 或 OAuth callback 成功不是能力探针，必须由第 3.1.4 节的无权限 probe 确认 Cookie 在当前嵌入上下文完成往返。能回传时继续使用 Cookie 登录，无论底层是否真正分区；不能回传时才按匿名、allowlisted DPoP consumer 或高风险顶层 Workshop 三分支处理。OAuth 后得到 `cookie-missing` 只表示已选 Cookie 计划失败，不能再触发 token exchange；创作、审核和管理员能力始终失败关闭。
+当前 policy 按以下事实执行：旧实现可能忽略未知 `Partitioned` 属性并按普通第三方 Cookie 处理；宿主也可以关闭相关能力。单独看到 `Set-Cookie` 或 OAuth callback 成功不是能力探针，必须由第 3.1.4 节的无权限 probe 确认 Cookie 在当前嵌入上下文完成往返。能回传时继续使用 Cookie 登录，无论底层是否真正分区；不能回传时才按匿名、allowlisted DPoP consumer 或高风险顶层 Workshop 三分支处理。OAuth 后得到 `cookie-missing` 只表示已选 Cookie 计划失败，不能再触发 token exchange；创作、审核和管理员能力始终失败关闭。只有受信 Tauri Wiki iframe 的 `wiki.applause.v1` consumer 分支能创建 DPoP key、attempt 和 token。
 
 AndroidX 的 `setPartitionedCookiesEnabled` 与对应 startup feature 检查可以用于宿主诊断，或在明确不支持时提前返回 unavailable；它们不进入核心 policy，也不能替代目标 iframe 的实际往返。
 
@@ -649,16 +663,21 @@ AndroidX 的 `setPartitionedCookiesEnabled` 与对应 startup feature 检查可�
 | `GET /api/auth/discord/start` | 可选 | 创建 OAuth 状态并跳转 Discord |
 | `GET /api/auth/discord/callback` | OAuth state | 交换 code、签发会话、返回来源界面 |
 | `GET /api/auth/discord/avatar` | 必须 | 代理当前会话头像 |
+| `POST /api/auth/embed/cookie-probe` | 无身份、同源浏览器 | 以 Envelope v1 发出 60 秒无权限随机 challenge Cookie，再确认当前嵌入上下文是否精确回传并立即清除 |
 | `POST /api/auth/embed/external/attempt` | 同源浏览器 | 创建最长 5 分钟的 external attempt，返回公开 ID、内存 poll secret 与服务端 start URL |
 | `POST /api/auth/embed/external/attempt/result` | attempt secret | 查询并原子消费结果；成功时在当前顶层分区写入 embed Cookie |
+| `POST /api/auth/dpop/attempt` | 无身份、同源浏览器 | 接受 `wiki.applause.v1` 的 Envelope v1 `attemptId + consumerPolicyId + jkt` 绑定，创建最长 5 分钟的一次性 attempt |
+| `POST /api/auth/dpop/attempt/result` | 绑定 attempt + 内存 poll secret | 查询并原子消费 DPoP callback 结果；成功时按服务端 policy 签发 5 分钟、`cnf.jkt` 绑定的 consumer token，不写 session Cookie |
 | `POST /api/auth/embed/bootstrap` | 一次性 grant | 原子兑换 grant，并在当前顶层分区写入 embed Cookie |
 | `PUT /api/auth/embed/fallback` | 有效主会话 | 验证主会话并把同一 token 同步到当前顶层分区的 embed Cookie；无有效主会话时清除陈旧 fallback |
 | `DELETE /api/auth/embed/fallback` | 可选 | 显式清退当前顶层分区的 embed Cookie |
 | `POST /api/auth/logout` | 可选 | 清除主会话与当前分区 embed 会话 |
+| `POST /api/v1/characters/applause` | Cookie session 或 `wiki.applause.v1` DPoP | 执行既有点赞 request schema、账户/角色配额和 consumer 限流 |
+| `GET\|HEAD /api/v1/characters/applause/quota` | Cookie session 或 `wiki.applause.v1` DPoP | 返回既有账户/角色额度 headers；query 仍由既有严格 schema 约束 |
 
 所有认证响应使用 `Cache-Control: private, no-store` 和 `Vercel-CDN-Cache-Control: no-store`。会话变更用的 POST/PUT/DELETE 路由必须执行同源浏览器来源校验；embed grant 兑换、fallback 同步与清退只接受 DaoYuan iframe 发出的同源请求。认证路由不得启用宽泛 CORS。
 
-上表是当前已实施的 Cookie-only route 契约。DPoP consumer fallback 不得把 access token 字段追加进 external result v1；它必须在授权前由第 3.1 节的 policy 选定，并使用新的版本化 attempt/result contract，只能签发第 4.4 节登记的低至中风险消费者凭据。
+DPoP consumer fallback 不把 access token 字段追加进 external result v1；它在授权前由第 3.1 节的 policy 选定，并使用独立版本化 attempt/result contract，只签发第 4.4 节登记的低至中风险消费者凭据。OAuth callback 的 DPoP 分支只完成绑定 attempt，不创建会话 JWE、不写 primary/embed Cookie；Scripts 只校验并打开精确 `mode=dpop&attemptId=...` start URL，不接收 token、proof 或 poll secret。
 
 ## 7. Embed 短期接力
 
@@ -677,9 +696,9 @@ AndroidX 的 `setPartitionedCookiesEnabled` 与对应 startup feature 检查可�
 - 成功结果只保存现有加密 session JWE，不保存 Discord ID、profile、guild 或 OAuth token；result route 验证 secret、原子 `GETDEL`、验证 JWE 后才写 embed Cookie，响应体不返回 token 或资料。
 - `pollSecret` 只存在于创建响应、原 iframe 内存和 result POST body，不进入 URL、postMessage、BroadcastChannel、Web Storage、Analytics 或日志。错误 secret、过期、重复消费、未来 schema 与 Redis 故障全部 fail closed。
 - HTTP 与 Auth bridge 都使用 external Auth Envelope v1。`@daoyuan/auth/contracts` 只提供 browser-safe codec 和单方法宿主导航端口；OAuth、Redis 与 Cookie 签发仍由 Wiki 独占。
-- v1 result 被消费后不能因为目标 WebView 丢弃 Cookie 而重新取回 session JWE，也不能再切换到 DPoP。未来 DPoP plan 必须在授权前选定并使用独立版本化 contract；不得改变本节 v1 reader 的含义。
+- v1 result 被消费后不能因为目标 WebView 丢弃 Cookie 而重新取回 session JWE，也不能再切换到 DPoP。DPoP plan 必须在授权前选定并使用独立版本化 contract；不得改变本节 v1 reader 的含义。
 
-## 8. 目标：用户可见的故障分类
+## 8. 用户可见的故障分类
 
 认证客户端必须先保留传输、HTTP、数据格式、Cookie 落盘和会话验证这五层的原始结果，再映射为用户能采取行动的文案。不得再用 `undefined`、单一 boolean 或同一句“暂时没能完成登录”抹平这些结果。用户文案不显示 Envelope、JSON、CHIPS、JWE、Redis 等实现术语，也不暴露内部错误正文。
 
@@ -769,14 +788,14 @@ KV_REST_API_TOKEN=<Redis REST token>
 
 ### 12.2 迁移验收：最小复现矩阵
 
-以下是目标认证编排的实施门禁，不表示当前源码已经覆盖。每个故障分支都要断言“内部分类 + 用户文案 + 可重试状态”，不只断言有错误文字：
+以下是当前认证编排的实施门禁。共享 browser facade、Cookie probe、首个 DPoP consumer、Workshop Cookie source policy 与管理 document 边界均已在本地源码实施；每个故障分支都要断言“内部分类 + 用户文案 + 可重试状态”，不只断言有错误文字：
 
 - `@daoyuan/auth/browser` 的导出与依赖边界测试必须证明只有显式 `./browser` 子路径可达 public facade、不可变状态/结果和最小 port types；内部 policy/coordinator/adapters 不可通过 deep import 访问，browser import graph 不得到达 React、Next、`server-only`、Cookie/JWE writer、Redis、任一 app source 或 `@daoyuan/ui`。
 - Wiki 与 Workshop wrapper 必须通过同一个 browser facade conformance suite；wrapper 只能提供 surface、受约束 `returnTo`、host navigation port、展示回调和完成后的权威 session/RBAC 动作，不能各自实现 popup/grant/bootstrap/session confirmation、错误归类或 fallback 状态机。
 - facade 的 fake-port contract tests 分别替换 capability、navigation、same-origin Wiki HTTP、credential/session 与 clock；每个 port 只观察自己的输入输出，测试中不需要 React、Next runtime、真实 Cookie、Discord、Redis 或 Workshop 数据库。
 - presenter table test 必须穷尽每个 `stage + reason + 必要 surface/transport`，逐项锁定第 8 节的 severity、精确文案和语义恢复动作；新增 failure variant 而没有映射时必须在类型检查或测试中失败。Wiki 与 Workshop wrapper contract test 只允许改变 toast/Dialog/页内位置，不得覆盖文案、降级 action、执行任意 URL 或把主动 abort 显示成故障。
 - 对每个 surface/access class 组合做 `selectAuthPlan()` table test；输入不包含 OS、浏览器或版本，Workshop 高风险永远不能产生 DPoP plan，未登记 consumer policy 或 `dpopKey !== "available"` 也不能产生 DPoP plan。
-- Cookie plan 永远没有 `consumerPolicyId`；DPoP plan 在没有已登记 `ConsumerPolicyId` 时无法构造，当前空登记表必须使其成为不可达分支。
+- Cookie plan 永远没有 `consumerPolicyId`；DPoP plan 只能使用登记的 `wiki.applause.v1`，未知或 Workshop policy 必须成为不可达分支。
 - DPoP attempt 的 HTTP、Redis 与 OAuth state 表示都使用同一个 Envelope v1 codec；覆盖当前 encoder/decoder、未知字段剥离、损坏输入与未知未来版本失败关闭，不接受 flat `{ schemaVersion, attemptId, consumerPolicyId, jkt }`。
 - DPoP callback 的 `consumerPolicyId` 或 `jkt` 与绑定 attempt 不一致时失败关闭；attempt 不得被换绑、重复消费或降级成未绑定 token mint。
 - Token 的精确 method/path、audience、scope、TTL、配额和限流只能来自服务端 `consumerPolicies` 登记表；客户端传入同名字段、额外 scope 或不同 audience 时必须被拒绝，而不是覆盖登记值。
@@ -803,7 +822,7 @@ KV_REST_API_TOKEN=<Redis REST token>
 - 浏览器验收从允许嵌入的 Workshop 页面点击管理入口，断言链接使用受约束 href、`target="_blank"` 与 `rel="noopener noreferrer"`，在新的顶层 browsing context 落到精确管理路径且 `window.opener === null`，原 Tavern 页面保持不变；直接把管理 document 放入任意 iframe 必须被浏览器拒绝渲染。宿主 sandbox 或浏览器策略阻止新页面时只显示可显式打开的精确顶层链接，不在 frame 内移除或绕过响应头。
 - 新顶层管理页只有 Tavern embed Cookie、没有 primary 时必须保持未认证并进入 Wiki 顶层登录；不得读取或兑换原分区 Cookie，不得在 URL、opener/message 或新增 relay 中传递 session/grant。顶层登录成功后回到精确管理 `returnTo` 并重新执行 profile/RBAC。
 
-### 12.3 当前流程与目标迁移的全面验收
+### 12.3 全面验收
 
 以下是当前流程回归与目标迁移完成后的联合验收要求，不表示某个远程环境已经完成真机验证。至少覆盖：
 
@@ -829,5 +848,5 @@ KV_REST_API_TOKEN=<Redis REST token>
 - Storage Access、第三方 Cookie、弹窗与外部浏览器行为由宿主和浏览器策略控制。官方 widget 在现代浏览器尽可能兼容，旧 WebView 只 best-effort。
 - Tauri external relay 已在当前源码实现，但每个运行环境只有在 Wiki 路由已部署、且 applause 与 term-widget 都显式发布了匹配资产后才能声称对该环境生效。仓库文档不代替远程部署/发布回读；安装版 macOS TauriTavern、真实 iOS 设备与目标 WebView/WKWebView 的 opener、后台恢复和 CHIPS 分区行为仍需在对应发布候选上独立验收。
 - 当前不即时感知 Discord 授权撤销、封禁、退出其他设备或 guild 成员关系变化；固定会话可持续到 30 天到期或用户在本浏览器退出。
-- 目标 Workshop embed principal 实施后，退出只能清除当前浏览器上下文可见的主 Cookie 和当前 CHIPS 分区；不支持或当前不可见 primary Cookie 的其它 Tavern 分区可能继续持有完整 Workshop Cookie principal，并保留创作、审核、发布、角色和管理员权限直到固定 30 天 Cookie 到期，或在该分区再次登录/退出时被覆盖。产品再次确认接受这一结果，以保持认证服务无额外撤销状态，并避免撤销存储、跨分区同步与每请求查询的复杂度；不新增服务端撤销表、`sessionKey` 撤销标记、每请求撤销查询或跨分区同步。
-- 目标 Workshop embed principal 实施后，创作、审核和发布 iframe 仍可以运行在任意父页面中，产品明确接受其点击劫持、视觉覆盖、输入诱导和宿主控制风险；本版本不增加父页面 allowlist、frame attestation 或额外宿主信任状态。`/workshop/admin/**` document 不在此接受范围内，必须由 `frame-ancestors 'none'` 与 `X-Frame-Options: DENY` 禁止嵌入，并通过隔离 opener 的新顶层页面链接进入。
+- Workshop 退出只能清除当前浏览器上下文可见的主 Cookie 和当前 CHIPS 分区；不支持或当前不可见 primary Cookie 的其它 Tavern 分区可能继续持有完整 Workshop Cookie principal，并保留创作、审核、发布、角色和管理员权限直到固定 30 天 Cookie 到期，或在该分区再次登录/退出时被覆盖。产品再次确认接受这一结果，以保持认证服务无额外撤销状态，并避免撤销存储、跨分区同步与每请求查询的复杂度；不新增服务端撤销表、`sessionKey` 撤销标记、每请求撤销查询或跨分区同步。
+- Workshop 创作、审核和发布 iframe 仍可以运行在任意父页面中，产品明确接受其点击劫持、视觉覆盖、输入诱导和宿主控制风险；本版本不增加父页面 allowlist、frame attestation 或额外宿主信任状态。`/workshop/admin/**` document 不在此接受范围内，必须由 `frame-ancestors 'none'` 与 `X-Frame-Options: DENY` 禁止嵌入，并通过隔离 opener 的新顶层页面链接进入。

@@ -1,6 +1,7 @@
 import 'server-only';
 
 import {
+  dpopAttemptIdSchema,
   isExternalAuthAttemptId,
   isExternalAuthEmbedReturnTo,
 } from '@daoyuan/auth/contracts';
@@ -10,7 +11,7 @@ import {
   isAuthWindowMode,
   type AuthSurface,
   type AuthWindowMode,
-} from '@/modules/auth/contracts';
+} from '@daoyuan/auth/contracts';
 import { normalizeAuthReturnTo } from './oauth-state';
 
 export type DiscordOAuthStartRequest =
@@ -24,6 +25,10 @@ export type DiscordOAuthStartRequest =
       surface: 'embed';
       mode: 'external';
       returnTo: string;
+      attemptId: string;
+    }
+  | {
+      mode: 'dpop';
       attemptId: string;
     };
 
@@ -41,6 +46,13 @@ export function parseDiscordOAuthStartRequest(
   authOrigin: string,
 ): DiscordOAuthStartRequest | null {
   const modeValue = params.get('mode');
+  if (modeValue === 'dpop') {
+    if (!hasOnlySingleValues(params, new Set(['mode', 'attemptId']))) return null;
+    const attemptId = params.get('attemptId');
+    return dpopAttemptIdSchema.safeParse(attemptId).success
+      ? { mode: 'dpop', attemptId: attemptId! }
+      : null;
+  }
   if (modeValue === 'external') {
     if (!hasOnlySingleValues(
       params,

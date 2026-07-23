@@ -1,8 +1,8 @@
-import { Button } from '@daoyuan/ui/button';
 import type { Metadata } from 'next';
 
 import { AuthoringDashboard } from '@/modules/authoring/ui';
 import { createUnprovisionedAuthoringDashboard } from '@/modules/authoring/domain';
+import { WorkshopLoginAction } from '@/modules/shell/ui';
 
 import {
   loadAuthoringDashboard,
@@ -28,9 +28,10 @@ export default async function AuthoringDashboardPage() {
           Workshop 使用道渊 Discord 账号登录，登录后即可创建 MOD、编辑草稿并跟踪审核与发布进度。
         </p>
         <div className="c-empty__action">
-          <Button asChild size="lg">
-            <a href="/api/auth/discord/start?surface=prompt&mode=redirect&returnTo=%2Fworkshop%2Fdashboard">使用 Discord 登录</a>
-          </Button>
+          <WorkshopLoginAction
+            className="c-button c-button--lg"
+            returnTo="/workshop/dashboard"
+          />
         </div>
       </section>
     );

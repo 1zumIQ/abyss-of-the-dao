@@ -1,11 +1,24 @@
 import { expect, test } from '@playwright/test';
+import {
+  boundDpopAttemptCodec,
+  dpopAttemptResultRequestCodec,
+  embedCookieProbeRequestCodec,
+  encodeAuthSessionResponse,
+  encodeDpopAttemptCreateResponse,
+  encodeDpopAttemptResultResponse,
+  encodeEmbedCookieProbeResponse,
+  type BoundDpopAttemptEnvelope,
+} from '@daoyuan/auth/contracts';
 import { build } from 'esbuild';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 
 const BUNDLE_PATH = '/__e2e__/daoyuan-applause-external-auth.js';
 const TERM_BUNDLE_PATH = '/__e2e__/daoyuan-term-external-auth.js';
+const DPOP_FIXTURE_PATH = '/__e2e__/daoyuan-dpop-browser-acceptance.js';
 const ATTEMPT_ID = 'a'.repeat(32);
 const POLL_SECRET = 's'.repeat(43);
+const DPOP_ACCESS_TOKEN = 'dpop-access-token-for-browser-e2e';
 
 test('Tauri widgets open external Auth and resume their embed sessions', async ({ baseURL, page }) => {
   if (!baseURL) throw new Error('Expected a Playwright baseURL.');
@@ -15,6 +28,7 @@ test('Tauri widgets open external Auth and resume their embed sessions', async (
     buildWidgetBundle('term-widget-runtime.ts'),
   ]);
   let authenticated = false;
+  let externalAttemptCompleted = false;
 
   await page.addInitScript(() => {
     Object.defineProperty(window, '__TAURITAVERN__', {
@@ -76,6 +90,13 @@ test('Tauri widgets open external Auth and resume their embed sessions', async (
     });
   });
   await page.route('**/api/auth/embed/external/attempt/result', async (route) => {
+    if (!externalAttemptCompleted) {
+      await route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify({ schemaVersion: 1, data: { status: 'pending' } }),
+      });
+      return;
+    }
     authenticated = true;
     await route.fulfill({
       contentType: 'application/json',
@@ -118,11 +139,13 @@ test('Tauri widgets open external Auth and resume their embed sessions', async (
   expect(applauseOpen).toMatchObject({ target: '_blank', args: 2 });
   expect(applauseOpen!.href).not.toContain(POLL_SECRET);
   await expect(authFrame.getByText(
-    '已在系统浏览器打开 Discord。完成后返回 TauriTavern，本页面会自动继续。',
+    '已请求系统浏览器打开 Discord。完成授权后返回 TauriTavern，本页面会自动继续。',
   )).toBeVisible();
+  externalAttemptCompleted = true;
   await expect(authFrame.getByRole('heading', { name: '登录后点赞' })).toBeHidden();
 
   authenticated = false;
+  externalAttemptCompleted = false;
   await page.goto('/v52');
   await page.setContent(`
     <!doctype html>
@@ -160,14 +183,186 @@ test('Tauri widgets open external Auth and resume their embed sessions', async (
   expect(termStartUrl.searchParams.get('returnTo'))
     .toBe('/embed/v52/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
   expect(termOpen).toMatchObject({ target: '_blank', args: 2 });
+  externalAttemptCompleted = true;
   await expect(termFrame.getByRole('heading', { name: '登录后点赞' })).toBeHidden();
 });
 
-async function buildWidgetBundle(entryPoint: string): Promise<string> {
+test('Tauri applause binds a real browser DPoP proof after an explicit Cookie miss', async ({
+  baseURL,
+  page,
+}) => {
+  if (!baseURL) throw new Error('Expected a Playwright baseURL.');
+  const appOrigin = new URL(baseURL).origin;
+  const fixtureBundle = await buildE2eBundle('e2e/fixtures/dpop-browser-acceptance.ts');
+  const protectedRequests: import('@playwright/test').Request[] = [];
+  let boundAttempt: BoundDpopAttemptEnvelope | undefined;
+
+  await page.route(`**${DPOP_FIXTURE_PATH}`, async (route) => {
+    await route.fulfill({ body: fixtureBundle, contentType: 'text/javascript; charset=utf-8' });
+  });
+  await page.route('**/api/auth/session', async (route) => {
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify(encodeAuthSessionResponse({
+        authenticated: false,
+        reason: 'unknown',
+      })),
+    });
+  });
+  await page.route('**/api/auth/embed/cookie-probe', async (route) => {
+    const decoded = embedCookieProbeRequestCodec.safeDecode(
+      route.request().postDataJSON() as unknown,
+    );
+    if (!decoded.success) {
+      await route.fulfill({ status: 400 });
+      return;
+    }
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify(encodeEmbedCookieProbeResponse(
+        decoded.data.data.operation === 'issue'
+          ? { operation: 'issued', challenge: 'c'.repeat(43) }
+          : { operation: 'confirmed', cookieRoundTrip: 'unavailable' },
+      )),
+    });
+  });
+  await page.route('**/api/auth/dpop/attempt', async (route) => {
+    const decoded = boundDpopAttemptCodec.currentSchema.safeParse(
+      route.request().postDataJSON() as unknown,
+    );
+    if (!decoded.success) {
+      await route.fulfill({ status: 400 });
+      return;
+    }
+    boundAttempt = decoded.data;
+    await route.fulfill({
+      status: 201,
+      contentType: 'application/json',
+      body: JSON.stringify(encodeDpopAttemptCreateResponse({
+        attempt: decoded.data,
+        pollSecret: 'p'.repeat(43),
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        startUrl: `${appOrigin}/api/auth/discord/start`
+          + `?mode=dpop&attemptId=${decoded.data.data.attemptId}`,
+      })),
+    });
+  });
+  await page.route('**/api/auth/dpop/attempt/result', async (route) => {
+    const decoded = dpopAttemptResultRequestCodec.currentSchema.safeParse(
+      route.request().postDataJSON() as unknown,
+    );
+    if (!decoded.success) {
+      await route.fulfill({ status: 400 });
+      return;
+    }
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify(encodeDpopAttemptResultResponse({
+        status: 'succeeded',
+        attempt: decoded.data.data.attempt,
+        accessToken: DPOP_ACCESS_TOKEN,
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      })),
+    });
+  });
+  await page.route('**/api/v1/characters/applause/quota**', async (route) => {
+    protectedRequests.push(route.request());
+    await route.fulfill({ status: 401 });
+  });
+
+  await page.goto('/v52');
+  await page.setContent(`
+    <!doctype html>
+    <script type="module" src="${new URL(DPOP_FIXTURE_PATH, appOrigin).href}"></script>
+  `);
+  await page.waitForFunction(() => (
+    typeof (window as Window & {
+      runDpopBrowserAcceptance?: unknown;
+    }).runDpopBrowserAcceptance === 'function'
+  ));
+  const result = await page.evaluate(async () => {
+    const runner = window.runDpopBrowserAcceptance;
+    if (!runner) throw new Error('DPoP browser fixture did not initialize.');
+    return runner();
+  });
+
+  expect(result.resourceStatus).toBe(401);
+  expect(boundAttempt).toMatchObject({
+    schemaVersion: 1,
+    data: {
+      consumerPolicyId: 'wiki.applause.v1',
+      jkt: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/u),
+    },
+  });
+  const openedUrl = new URL(result.openedUrl);
+  expect(openedUrl.origin).toBe(appOrigin);
+  expect(openedUrl.pathname).toBe('/api/auth/discord/start');
+  expect([...openedUrl.searchParams.keys()].sort()).toEqual(['attemptId', 'mode']);
+  expect(openedUrl.searchParams.get('mode')).toBe('dpop');
+  expect(openedUrl.searchParams.get('attemptId')).toBe(boundAttempt?.data.attemptId);
+
+  expect(protectedRequests).toHaveLength(1);
+  const protectedRequest = protectedRequests[0]!;
+  const protectedUrl = new URL(protectedRequest.url());
+  expect(protectedRequest.method()).toBe('GET');
+  expect(protectedUrl.pathname).toBe('/api/v1/characters/applause/quota');
+  expect(protectedUrl.searchParams.get('characterId')).toBe('2');
+  const authorization = await protectedRequest.headerValue('authorization');
+  const proof = await protectedRequest.headerValue('dpop');
+  expect(authorization).toBe(`DPoP ${DPOP_ACCESS_TOKEN}`);
+  expect(proof).not.toBeNull();
+
+  const [encodedHeader, encodedPayload, encodedSignature] = proof!.split('.');
+  const header: unknown = decodeJwtPart(encodedHeader);
+  const payload: unknown = decodeJwtPart(encodedPayload);
+  expect(header).toMatchObject({
+    typ: 'dpop+jwt',
+    alg: 'ES256',
+    jwk: {
+      kty: 'EC',
+      crv: 'P-256',
+      x: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/u),
+      y: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/u),
+    },
+  });
+  expect(payload).toMatchObject({
+    htm: 'GET',
+    htu: `${appOrigin}/api/v1/characters/applause/quota`,
+    ath: createHash('sha256').update(DPOP_ACCESS_TOKEN).digest('base64url'),
+    jti: expect.any(String),
+    iat: expect.any(Number),
+  });
+  expect(Buffer.from(encodedSignature ?? '', 'base64url')).toHaveLength(64);
+  if (
+    !header
+    || typeof header !== 'object'
+    || !('jwk' in header)
+    || !header.jwk
+    || typeof header.jwk !== 'object'
+  ) throw new Error('Expected a public DPoP JWK.');
+  expect(createHash('sha256').update(JSON.stringify(header.jwk)).digest('base64url'))
+    .toBe(boundAttempt?.data.jkt);
+
+  expect(result.persistedValues.join('\n')).not.toContain(DPOP_ACCESS_TOKEN);
+  expect(result.persistedValues.join('\n')).not.toContain('p'.repeat(43));
+});
+
+function buildWidgetBundle(entryPoint: string): Promise<string> {
+  return buildBrowserBundle(
+    path.join(process.cwd(), 'apps/scripts/src/entrypoints', entryPoint),
+    entryPoint,
+  );
+}
+
+function buildE2eBundle(entryPoint: string): Promise<string> {
+  return buildBrowserBundle(path.join(process.cwd(), entryPoint), entryPoint);
+}
+
+async function buildBrowserBundle(entryPoint: string, label: string): Promise<string> {
   const result = await build({
     absWorkingDir: process.cwd(),
     bundle: true,
-    entryPoints: [path.join(process.cwd(), 'apps/scripts/src/entrypoints', entryPoint)],
+    entryPoints: [entryPoint],
     format: 'esm',
     minify: false,
     sourcemap: false,
@@ -175,7 +370,7 @@ async function buildWidgetBundle(entryPoint: string): Promise<string> {
     write: false,
   });
   const output = result.outputFiles?.[0];
-  if (!output) throw new Error(`Failed to build the ${entryPoint} browser fixture.`);
+  if (!output) throw new Error(`Failed to build the ${label} browser fixture.`);
   return output.text;
 }
 
@@ -185,4 +380,9 @@ async function readExternalAuthOpens(page: import('@playwright/test').Page) {
       __externalAuthOpens?: Array<{ href: string; target: string; args: number }>;
     }).__externalAuthOpens ?? []
   ));
+}
+
+function decodeJwtPart(value: string | undefined): unknown {
+  if (!value) return null;
+  return JSON.parse(Buffer.from(value, 'base64url').toString('utf8')) as unknown;
 }

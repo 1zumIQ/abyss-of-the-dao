@@ -1,0 +1,719 @@
+import {
+  AUTH_BROWSER_SCHEMA_VERSION,
+  AUTH_PENDING_REDIRECT_STORAGE_KEY,
+  AUTH_RESULT_CHANNEL_NAME,
+  AUTH_SESSION_CHANNEL_NAME,
+  AUTH_SESSION_STORAGE_RESULT_KEY,
+  EXTERNAL_AUTH_FRAME_SOURCE,
+  EXTERNAL_AUTH_SCHEMA_VERSION,
+  EMBED_COOKIE_PROBE_SCHEMA_VERSION,
+  DPOP_CONSUMER_SCHEMA_VERSION,
+  LEGACY_AUTH_PENDING_REDIRECT_STORAGE_KEY,
+  LEGACY_AUTH_RESULT_CHANNEL_NAME,
+  LEGACY_AUTH_SESSION_CHANNEL_NAME,
+  LEGACY_AUTH_SESSION_STORAGE_RESULT_KEY,
+  createDiscordAuthStartPath,
+  decodeAuthResultChannelMessage,
+  decodeAuthSessionBroadcast,
+  decodeAuthSessionResponse,
+  decodeExternalAuthAttemptCreateResponse,
+  decodeExternalAuthAttemptResultResponse,
+  decodeExternalAuthHostCapability,
+  decodeEmbedCookieProbeResponse,
+  decodeDpopAttemptCreateResponse,
+  decodeDpopAttemptResultResponse,
+  decodePendingAuthRedirect,
+  encodeAuthSessionBroadcast,
+  encodeEmbedBootstrapRequest,
+  encodeEmbedCookieProbeRequest,
+  encodeDpopAttemptResultRequest,
+  encodeExternalAuthAttemptCreateRequest,
+  encodeExternalAuthAttemptResultRequest,
+  encodeExternalAuthOpenRequest,
+  encodePendingAuthRedirect,
+  normalizeAuthReturnToLocation,
+  resolveAuthResultMessage,
+  type AuthSessionResponse,
+  type AuthSurface as ProtocolAuthSurface,
+  type AuthWindowMode,
+  type ExternalAuthAttemptCreateResponse,
+  type ExternalAuthAttemptResultResponse,
+  type EmbedCookieProbeResponse,
+  type BoundDpopAttemptEnvelope,
+  type DpopAttemptCreateResponse,
+  type DpopAttemptResultResponse,
+  type PendingAuthRedirect,
+  type ResolvedAuthResultMessage,
+} from '@daoyuan/auth/contracts';
+import { z } from 'zod';
+
+import { createDefaultDpopConsumerPort } from './dpop-adapter';
+import type {
+  AuthAdapterFailure,
+  AuthFailureStage,
+} from './types';
+import type {
+  AuthClockPort,
+  AuthExternalBrowserPort,
+  AuthHttpPort,
+  AuthHttpResult,
+  AuthLifecyclePort,
+  AuthNavigationPort,
+  AuthPopupHandle,
+  AuthSessionBroadcastPort,
+  AuthStorageAccessPort,
+  BrowserAuthPorts,
+  ExternalAuthBridge,
+} from './ports';
+
+const AUTH_POPUP_NAME = 'daoyuan-discord-oauth';
+const AUTH_POPUP_FEATURES = 'popup=yes,width=520,height=720,resizable=yes,scrollbars=yes';
+const AUTH_RESULT_STORAGE_KEYS = [
+  AUTH_SESSION_STORAGE_RESULT_KEY,
+  LEGACY_AUTH_SESSION_STORAGE_RESULT_KEY,
+] as const;
+const AUTH_PENDING_REDIRECT_STORAGE_KEYS = [
+  AUTH_PENDING_REDIRECT_STORAGE_KEY,
+  LEGACY_AUTH_PENDING_REDIRECT_STORAGE_KEY,
+] as const;
+const envelopeVersionSchema = z.object({
+  schemaVersion: z.number().int().positive(),
+});
+const jsonValueSchema = z.json();
+
+function mapHttpFailure(stage: AuthFailureStage, status: number): AuthAdapterFailure {
+  if (status === 400) return { kind: 'terminal', stage, reason: 'invalid-request' };
+  if (status === 401) return { kind: 'terminal', stage, reason: 'unauthorized' };
+  if (status === 403) return { kind: 'terminal', stage, reason: 'forbidden' };
+  if (status >= 500) return { kind: 'retryable', stage, reason: 'server-unavailable' };
+  return { kind: 'terminal', stage, reason: 'unexpected-http-status', status };
+}
+
+function classifyDecodedFailure(
+  stage: AuthFailureStage,
+  value: unknown,
+  currentSchemaVersion: number,
+): AuthAdapterFailure {
+  const envelope = envelopeVersionSchema.safeParse(value);
+  return envelope.success && envelope.data.schemaVersion > currentSchemaVersion
+    ? { kind: 'terminal', stage, reason: 'unsupported-schema' }
+    : { kind: 'terminal', stage, reason: 'invalid-schema' };
+}
+
+async function requestJson<Value>(
+  input: RequestInfo | URL,
+  init: RequestInit,
+  stage: AuthFailureStage,
+  currentSchemaVersion: number,
+  decode: (value: unknown) => Value | null,
+): Promise<AuthHttpResult<Value>> {
+  let response: Response;
+  try {
+    response = await fetch(input, init);
+  } catch (error) {
+    if (init.signal?.aborted) throw error;
+    return { kind: 'failure', failure: { kind: 'retryable', stage, reason: 'network' } };
+  }
+  if (!response.ok) {
+    return { kind: 'failure', failure: mapHttpFailure(stage, response.status) };
+  }
+
+  let value: z.infer<typeof jsonValueSchema>;
+  try {
+    value = jsonValueSchema.parse(await response.json());
+  } catch (error) {
+    if (init.signal?.aborted) throw error;
+    return {
+      kind: 'failure',
+      failure: { kind: 'terminal', stage, reason: 'response-not-json' },
+    };
+  }
+  try {
+    const decoded = decode(value);
+    return decoded === null
+      ? {
+          kind: 'failure',
+          failure: classifyDecodedFailure(stage, value, currentSchemaVersion),
+        }
+      : { kind: 'success', value: decoded };
+  } catch {
+    return {
+      kind: 'failure',
+      failure: classifyDecodedFailure(stage, value, currentSchemaVersion),
+    };
+  }
+}
+
+async function requestEmpty(
+  input: RequestInfo | URL,
+  init: RequestInit,
+  stage: AuthFailureStage,
+): Promise<AuthHttpResult<undefined>> {
+  let response: Response;
+  try {
+    response = await fetch(input, init);
+  } catch (error) {
+    if (init.signal?.aborted) throw error;
+    return { kind: 'failure', failure: { kind: 'retryable', stage, reason: 'network' } };
+  }
+  return response.status === 204
+    ? { kind: 'success', value: undefined }
+    : { kind: 'failure', failure: mapHttpFailure(stage, response.status) };
+}
+
+function createHttpPort(): AuthHttpPort {
+  return Object.freeze({
+    readSession(signal) {
+      return requestJson<AuthSessionResponse>(
+        '/api/auth/session',
+        {
+          credentials: 'include',
+          cache: 'no-store',
+          headers: { Accept: 'application/json' },
+          ...(signal ? { signal } : {}),
+        },
+        'session-confirmation',
+        AUTH_BROWSER_SCHEMA_VERSION,
+        decodeAuthSessionResponse,
+      );
+    },
+    async probeEmbedCookie(signal) {
+      const issued = await requestJson<EmbedCookieProbeResponse>(
+        '/api/auth/embed/cookie-probe',
+        {
+          method: 'POST',
+          credentials: 'include',
+          cache: 'no-store',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(encodeEmbedCookieProbeRequest({
+            operation: 'issue',
+          })),
+          signal,
+        },
+        'capability-probe',
+        EMBED_COOKIE_PROBE_SCHEMA_VERSION,
+        decodeEmbedCookieProbeResponse,
+      );
+      if (issued.kind === 'failure') return issued;
+      if (issued.value.operation !== 'issued') {
+        return {
+          kind: 'failure',
+          failure: {
+            kind: 'terminal',
+            stage: 'capability-probe',
+            reason: 'invalid-schema',
+          },
+        };
+      }
+      const confirmed = await requestJson<EmbedCookieProbeResponse>(
+        '/api/auth/embed/cookie-probe',
+        {
+          method: 'POST',
+          credentials: 'include',
+          cache: 'no-store',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(encodeEmbedCookieProbeRequest({
+            operation: 'confirm',
+            challenge: issued.value.challenge,
+          })),
+          signal,
+        },
+        'capability-probe',
+        EMBED_COOKIE_PROBE_SCHEMA_VERSION,
+        decodeEmbedCookieProbeResponse,
+      );
+      if (confirmed.kind === 'failure') return confirmed;
+      if (confirmed.value.operation !== 'confirmed') {
+        return {
+          kind: 'failure',
+          failure: {
+            kind: 'terminal',
+            stage: 'capability-probe',
+            reason: 'invalid-schema',
+          },
+        };
+      }
+      return confirmed.value.cookieRoundTrip === 'available'
+        ? { kind: 'success', value: 'available' }
+        : {
+            kind: 'failure',
+            failure: {
+              kind: 'capability-unavailable',
+              reason: 'cookie-roundtrip-missed',
+            },
+          };
+    },
+    bootstrapEmbedSession(grant, signal) {
+      return requestEmpty('/api/auth/embed/bootstrap', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(encodeEmbedBootstrapRequest({ grant })),
+        signal,
+      }, 'credential-establishment');
+    },
+    synchronizeEmbedFallback(signal) {
+      return requestEmpty('/api/auth/embed/fallback', {
+        method: 'PUT',
+        credentials: 'include',
+        signal,
+      }, 'credential-establishment');
+    },
+    logout(signal) {
+      return requestEmpty('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'include',
+        signal,
+      }, 'credential-establishment');
+    },
+    createExternalAttempt(returnTo, signal) {
+      return requestJson<ExternalAuthAttemptCreateResponse>(
+        '/api/auth/embed/external/attempt',
+        {
+          method: 'POST',
+          credentials: 'include',
+          cache: 'no-store',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(encodeExternalAuthAttemptCreateRequest({ returnTo })),
+          signal,
+        },
+        'attempt-create',
+        EXTERNAL_AUTH_SCHEMA_VERSION,
+        decodeExternalAuthAttemptCreateResponse,
+      );
+    },
+    pollExternalAttempt(attemptId, pollSecret, signal) {
+      return requestJson<ExternalAuthAttemptResultResponse>(
+        '/api/auth/embed/external/attempt/result',
+        {
+          method: 'POST',
+          credentials: 'include',
+          cache: 'no-store',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(encodeExternalAuthAttemptResultRequest({
+            attemptId,
+            pollSecret,
+          })),
+          signal,
+        },
+        'result-poll',
+        EXTERNAL_AUTH_SCHEMA_VERSION,
+        decodeExternalAuthAttemptResultResponse,
+      );
+    },
+    createDpopAttempt(attempt: BoundDpopAttemptEnvelope, signal) {
+      return requestJson<DpopAttemptCreateResponse>(
+        '/api/auth/dpop/attempt',
+        {
+          method: 'POST',
+          credentials: 'include',
+          cache: 'no-store',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(attempt),
+          signal,
+        },
+        'attempt-create',
+        DPOP_CONSUMER_SCHEMA_VERSION,
+        decodeDpopAttemptCreateResponse,
+      );
+    },
+    pollDpopAttempt(attempt, pollSecret, signal) {
+      return requestJson<DpopAttemptResultResponse>(
+        '/api/auth/dpop/attempt/result',
+        {
+          method: 'POST',
+          credentials: 'include',
+          cache: 'no-store',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(encodeDpopAttemptResultRequest({
+            attempt,
+            pollSecret,
+          })),
+          signal,
+        },
+        'result-poll',
+        DPOP_CONSUMER_SCHEMA_VERSION,
+        decodeDpopAttemptResultResponse,
+      );
+    },
+  });
+}
+
+function currentReturnTo(): string {
+  return normalizeAuthReturnToLocation(window.location) ?? '/';
+}
+
+function isMobileOrEmbeddedBrowser(): boolean {
+  const userAgent = navigator.userAgent;
+  const ipadDesktopMode = /Macintosh/iu.test(userAgent) && navigator.maxTouchPoints > 1;
+  return ipadDesktopMode
+    || /Android|iPhone|iPad|iPod|Mobile|; wv\)|WebView|FBAN|FBAV|Instagram|Line\//iu.test(userAgent)
+    || (
+      typeof window.matchMedia === 'function'
+      && window.matchMedia('(pointer: coarse)').matches
+      && window.innerWidth < 768
+    );
+}
+
+function storePendingRedirect(pending: PendingAuthRedirect): void {
+  try {
+    window.sessionStorage.setItem(
+      AUTH_PENDING_REDIRECT_STORAGE_KEY,
+      JSON.stringify(encodePendingAuthRedirect(pending)),
+    );
+    window.sessionStorage.removeItem(LEGACY_AUTH_PENDING_REDIRECT_STORAGE_KEY);
+  } catch {
+    // The validated server state still handles the normal redirect flow.
+  }
+}
+
+function readPendingRedirect(): PendingAuthRedirect | undefined {
+  for (const storageKey of AUTH_PENDING_REDIRECT_STORAGE_KEYS) {
+    try {
+      const raw = window.sessionStorage.getItem(storageKey);
+      if (!raw) continue;
+      const value: unknown = JSON.parse(raw);
+      const decoded = decodePendingAuthRedirect(value);
+      if (decoded) return decoded;
+    } catch {
+      // A corrupt current record must not hide a readable legacy record.
+    }
+  }
+  return undefined;
+}
+
+function readStoredRedirectResult(): ResolvedAuthResultMessage | null {
+  try {
+    const pending = readPendingRedirect();
+    for (const storageKey of AUTH_RESULT_STORAGE_KEYS) {
+      const raw = window.sessionStorage.getItem(storageKey);
+      if (!raw) continue;
+      let value: unknown;
+      try {
+        value = JSON.parse(raw);
+      } catch {
+        continue;
+      }
+      const result = resolveAuthResultMessage(value, pending?.surface);
+      if (!result) continue;
+      for (const key of AUTH_RESULT_STORAGE_KEYS) window.sessionStorage.removeItem(key);
+      for (const key of AUTH_PENDING_REDIRECT_STORAGE_KEYS) window.sessionStorage.removeItem(key);
+      return result;
+    }
+  } catch {
+    // The HttpOnly session remains available to a later explicit session read.
+  }
+  return null;
+}
+
+function createNavigationPort(): AuthNavigationPort {
+  return Object.freeze({
+    currentOrigin: () => window.location.origin,
+    currentReturnTo,
+    prefersRedirect: isMobileOrEmbeddedBrowser,
+    createRequestId() {
+      const bytes = new Uint8Array(16);
+      window.crypto.getRandomValues(bytes);
+      return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+    },
+    createStartUrl(
+      surface: ProtocolAuthSurface,
+      mode: AuthWindowMode,
+      returnTo: string,
+      requestId?: string,
+    ): string {
+      return new URL(createDiscordAuthStartPath({
+        surface,
+        mode,
+        returnTo,
+        ...(requestId ? { requestId } : {}),
+      }), window.location.origin).toString();
+    },
+    reservePopup(): AuthPopupHandle | null {
+      try {
+        return window.open('', AUTH_POPUP_NAME, AUTH_POPUP_FEATURES);
+      } catch {
+        return null;
+      }
+    },
+    navigatePopup(popup, url) {
+      try {
+        (popup as Window).location.replace(url);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    openPopup(url): AuthPopupHandle | null {
+      try {
+        return window.open(url, AUTH_POPUP_NAME, AUTH_POPUP_FEATURES);
+      } catch {
+        return null;
+      }
+    },
+    focusPopup(popup) {
+      try {
+        (popup as Window).focus();
+      } catch {
+        // Best effort while a cross-origin popup is navigating.
+      }
+    },
+    closePopup(popup) {
+      try {
+        (popup as Window).close();
+      } catch {
+        // The generation is still cancelled even if the popup rejects access.
+      }
+    },
+    isPopupClosed(popup) {
+      if (!popup) return true;
+      try {
+        return (popup as Window).closed;
+      } catch {
+        return false;
+      }
+    },
+    isPopupSource(popup, source) {
+      return source === popup;
+    },
+    assign(url) {
+      window.location.assign(url);
+    },
+    storePendingRedirect,
+    readStoredRedirectResult,
+    subscribeWindowMessages(listener) {
+      const onMessage = (event: MessageEvent<unknown>) => {
+        listener({ data: event.data, origin: event.origin, source: event.source });
+      };
+      window.addEventListener('message', onMessage);
+      return () => window.removeEventListener('message', onMessage);
+    },
+    subscribeResultChannel(listener) {
+      const channels: BroadcastChannel[] = [];
+      const onMessage = (event: MessageEvent<unknown>) => {
+        const decoded = decodeAuthResultChannelMessage(event.data);
+        if (decoded) listener(decoded);
+      };
+      for (const channelName of [AUTH_RESULT_CHANNEL_NAME, LEGACY_AUTH_RESULT_CHANNEL_NAME]) {
+        try {
+          const channel = new BroadcastChannel(channelName);
+          channel.addEventListener('message', onMessage);
+          channels.push(channel);
+        } catch {
+          // The opener transport can still deliver the callback result.
+        }
+      }
+      return () => {
+        for (const channel of channels) {
+          channel.removeEventListener('message', onMessage);
+          channel.close();
+        }
+      };
+    },
+  });
+}
+
+function createStorageAccessPort(): AuthStorageAccessPort {
+  let granted = false;
+  return Object.freeze({
+    async query() {
+      if (granted) return true;
+      if (typeof document.hasStorageAccess !== 'function') return false;
+      try {
+        granted = await document.hasStorageAccess();
+        return granted;
+      } catch {
+        return false;
+      }
+    },
+    async request() {
+      if (granted) return { attempted: false, granted: true };
+      if (typeof document.requestStorageAccess !== 'function') {
+        return { attempted: false, granted: false };
+      }
+      try {
+        await document.requestStorageAccess();
+        granted = true;
+        return { attempted: true, granted: true };
+      } catch {
+        return { attempted: true, granted: false };
+      }
+    },
+  });
+}
+
+function createExternalBrowserPort(): AuthExternalBrowserPort {
+  let activeBridge: ExternalAuthBridge | null = null;
+  const listeners = new Set<(bridge: ExternalAuthBridge) => void>();
+  let listening = false;
+  const parent = (): Window => window.parent;
+  const onMessage = (event: MessageEvent<unknown>) => {
+    if (event.source !== parent()) return;
+    const capability = decodeExternalAuthHostCapability(event.data);
+    if (!capability || event.origin.length === 0) return;
+    const bridge: ExternalAuthBridge = Object.freeze({
+      bridgeId: capability.bridgeId,
+      parent: event.source as object,
+      targetOrigin: event.origin === 'null' ? '*' : event.origin,
+    });
+    activeBridge = bridge;
+    for (const listener of listeners) listener(bridge);
+  };
+  return Object.freeze({
+    currentCapability: () => activeBridge,
+    open(bridge, href) {
+      if (parent() !== bridge.parent) return false;
+      try {
+        parent().postMessage(encodeExternalAuthOpenRequest({
+          source: EXTERNAL_AUTH_FRAME_SOURCE,
+          type: 'open-external-auth',
+          bridgeId: bridge.bridgeId,
+          href,
+        }), bridge.targetOrigin);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    subscribeCapability(listener) {
+      listeners.add(listener);
+      if (!listening) {
+        listening = true;
+        window.addEventListener('message', onMessage);
+      }
+      return () => {
+        listeners.delete(listener);
+        if (listening && listeners.size === 0) {
+          listening = false;
+          window.removeEventListener('message', onMessage);
+          activeBridge = null;
+        }
+      };
+    },
+  });
+}
+
+function createSessionBroadcastPort(): AuthSessionBroadcastPort {
+  let activeChannel: BroadcastChannel | undefined;
+  return Object.freeze({
+    broadcast() {
+      try {
+        if (activeChannel) {
+          activeChannel.postMessage(encodeAuthSessionBroadcast());
+          return;
+        }
+        const channel = new BroadcastChannel(AUTH_SESSION_CHANNEL_NAME);
+        channel.postMessage(encodeAuthSessionBroadcast());
+        channel.close();
+      } catch {
+        // Other documents will lazily re-check without BroadcastChannel.
+      }
+    },
+    subscribe(listener) {
+      const channels: BroadcastChannel[] = [];
+      const onMessage = (event: MessageEvent<unknown>) => {
+        if (decodeAuthSessionBroadcast(event.data)) listener();
+      };
+      for (const channelName of [AUTH_SESSION_CHANNEL_NAME, LEGACY_AUTH_SESSION_CHANNEL_NAME]) {
+        try {
+          const channel = new BroadcastChannel(channelName);
+          channel.addEventListener('message', onMessage);
+          channels.push(channel);
+          if (channelName === AUTH_SESSION_CHANNEL_NAME) activeChannel = channel;
+        } catch {
+          // An explicit session read still works without cross-document refresh.
+        }
+      }
+      return () => {
+        if (activeChannel && channels.includes(activeChannel)) activeChannel = undefined;
+        for (const channel of channels) {
+          channel.removeEventListener('message', onMessage);
+          channel.close();
+        }
+      };
+    },
+  });
+}
+
+function createLifecyclePort(): AuthLifecyclePort {
+  return Object.freeze({
+    isEmbeddedContext: () => window.parent !== window,
+    isVisible: () => document.visibilityState !== 'hidden',
+    subscribeVisible(listener) {
+      const onVisible = () => {
+        if (document.visibilityState !== 'hidden') listener();
+      };
+      window.addEventListener('focus', onVisible);
+      document.addEventListener('visibilitychange', onVisible);
+      return () => {
+        window.removeEventListener('focus', onVisible);
+        document.removeEventListener('visibilitychange', onVisible);
+      };
+    },
+  });
+}
+
+function createClockPort(): AuthClockPort {
+  return Object.freeze({
+    now: Date.now,
+    setTimeout(callback, delayMs) {
+      return window.setTimeout(callback, delayMs);
+    },
+    clearTimeout(timer) {
+      window.clearTimeout(timer as number);
+    },
+    delay(delayMs, signal) {
+      const abortReason = (): Error => (
+        signal.reason instanceof Error
+          ? signal.reason
+          : new DOMException('Auth attempt cancelled', 'AbortError')
+      );
+      return new Promise((resolve, reject) => {
+        if (signal.aborted) {
+          reject(abortReason());
+          return;
+        }
+        const onAbort = () => {
+          window.clearTimeout(timer);
+          reject(abortReason());
+        };
+        const timer = window.setTimeout(() => {
+          signal.removeEventListener('abort', onAbort);
+          resolve();
+        }, delayMs);
+        signal.addEventListener('abort', onAbort, { once: true });
+      });
+    },
+  });
+}
+
+export function createDefaultBrowserAuthPorts(): BrowserAuthPorts {
+  return Object.freeze({
+    dpop: createDefaultDpopConsumerPort(),
+    http: createHttpPort(),
+    navigation: createNavigationPort(),
+    storageAccess: createStorageAccessPort(),
+    externalBrowser: createExternalBrowserPort(),
+    sessionBroadcast: createSessionBroadcastPort(),
+    lifecycle: createLifecyclePort(),
+    clock: createClockPort(),
+  });
+}

@@ -1,0 +1,116 @@
+import { describe, expect, it, vi, type Mocked } from 'vitest';
+
+import {
+  WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+  encodeBoundDpopAttempt,
+} from '@daoyuan/auth/contracts';
+import type { RedisStore } from '@/platform/redis/server';
+import {
+  CLAIM_DPOP_ATTEMPT_SCRIPT,
+  COMPLETE_DPOP_ATTEMPT_SCRIPT,
+  RedisDpopAttemptRepository,
+} from './redis-dpop-attempt-repository';
+
+const ATTEMPT = encodeBoundDpopAttempt({
+  attemptId: 'a'.repeat(32),
+  consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+  jkt: 'j'.repeat(43),
+});
+
+function redisStore(): Mocked<RedisStore> & { sources: string[]; executions: ReturnType<typeof vi.fn>[] } {
+  const sources: string[] = [];
+  const executions: ReturnType<typeof vi.fn>[] = [];
+  const store = {
+    sources,
+    executions,
+    get: vi.fn(async () => null),
+    setIfAbsentWithExpiry: vi.fn(async () => true),
+    getAndDelete: vi.fn(async () => null),
+    hmget: vi.fn(async () => []),
+    createScript: vi.fn((source: string) => {
+      sources.push(source);
+      const execute = vi.fn(async () => 1);
+      executions.push(execute);
+      return { execute };
+    }),
+  };
+  return store as unknown as Mocked<RedisStore> & {
+    sources: string[];
+    executions: ReturnType<typeof vi.fn>[];
+  };
+}
+
+describe('Redis DPoP attempt repository', () => {
+  it('persists the current binding Envelope and uses atomic KEEPTTL transitions', async () => {
+    const store = redisStore();
+    const repository = new RedisDpopAttemptRepository(store, { environment: 'preview' });
+    const digest = 'd'.repeat(64);
+
+    await expect(repository.create(ATTEMPT, digest, 300)).resolves.toBe(true);
+    expect(store.setIfAbsentWithExpiry).toHaveBeenCalledWith(
+      `daoyuan:auth:preview:dpop-attempt:v1:${ATTEMPT.data.attemptId}`,
+      {
+        schemaVersion: 1,
+        data: {
+          status: 'created',
+          attempt: ATTEMPT,
+          secretDigest: digest,
+        },
+      },
+      { seconds: 300 },
+    );
+    expect(store.sources).toEqual([
+      CLAIM_DPOP_ATTEMPT_SCRIPT,
+      COMPLETE_DPOP_ATTEMPT_SCRIPT,
+    ]);
+    expect(store.sources.every((source) => source.includes("'KEEPTTL'"))).toBe(true);
+
+    store.executions[0].mockResolvedValueOnce(JSON.stringify(ATTEMPT));
+    await expect(repository.claim(ATTEMPT.data.attemptId)).resolves.toEqual(ATTEMPT);
+    expect(store.executions[0]).toHaveBeenCalledWith(
+      [`daoyuan:auth:preview:dpop-attempt:v1:${ATTEMPT.data.attemptId}`],
+      [ATTEMPT.data.attemptId],
+    );
+
+    await expect(repository.complete(
+      ATTEMPT,
+      { ok: true, subject: 'b'.repeat(64) },
+    )).resolves.toBe(true);
+    expect(store.executions[1]).toHaveBeenCalledWith(
+      [`daoyuan:auth:preview:dpop-attempt:v1:${ATTEMPT.data.attemptId}`],
+      [
+        JSON.stringify(ATTEMPT),
+        JSON.stringify({ ok: true, subject: 'b'.repeat(64) }),
+      ],
+    );
+  });
+
+  it('rejects future state and mismatched completed binding when reading', async () => {
+    const store = redisStore();
+    const repository = new RedisDpopAttemptRepository(store, { environment: 'production' });
+    store.get
+      .mockResolvedValueOnce({
+        schemaVersion: 99,
+        data: {
+          status: 'started',
+          attempt: ATTEMPT,
+          secretDigest: 'd'.repeat(64),
+        },
+      })
+      .mockResolvedValueOnce({
+        schemaVersion: 1,
+        data: {
+          status: 'completed',
+          attempt: {
+            ...ATTEMPT,
+            data: { ...ATTEMPT.data, jkt: 'wrong' },
+          },
+          secretDigest: 'd'.repeat(64),
+          result: { ok: false, error: 'failed' },
+        },
+      });
+
+    await expect(repository.read(ATTEMPT.data.attemptId)).resolves.toBeNull();
+    await expect(repository.read(ATTEMPT.data.attemptId)).resolves.toBeNull();
+  });
+});

@@ -48,6 +48,7 @@ type AccountSettingsDialogCommonProps = Readonly<{
   disconnectedDescription: ReactNode;
   privacyDescription: ReactNode;
   error?: string;
+  errorAction?: ReactNode;
   logoutPending?: boolean;
   onLogout(): void;
   title?: ReactNode;
@@ -130,6 +131,7 @@ export function AccountSettingsDialog({
   disconnectedDescription,
   privacyDescription,
   error,
+  errorAction,
   logoutPending = false,
   onLogout,
   title = '设置',
@@ -217,6 +219,7 @@ export function AccountSettingsDialog({
               </div>
             )}
             {error ? <p className="c-settings-account__error" role="alert">{error}</p> : null}
+            {errorAction}
           </section>
         </div>
       </DialogContent>
