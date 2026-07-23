@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   WORKSHOP_TAVERN_BRIDGE_KEY,
@@ -110,6 +110,29 @@ describe('Workshop Tavern parent host', () => {
 
       expect(stopped).toEqual(['stopped']);
     } finally {
+      Object.assign(globalThis, { MessageChannel: originalMessageChannel });
+    }
+  });
+
+  it('releases modal document listeners before reinstalling the singleton UI', () => {
+    const originalMessageChannel = globalThis.MessageChannel;
+    Object.assign(globalThis, { MessageChannel: FakeMessageChannel });
+    const removeEventListener = vi.spyOn(document, 'removeEventListener');
+    try {
+      installBridge();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      document.getElementById(buttonId)?.click();
+
+      api.uninstall();
+      api.registerBridge(registration('release-2'));
+
+      expect(removeEventListener).toHaveBeenCalledWith(
+        'keydown',
+        expect.any(Function),
+      );
+      expect(document.querySelectorAll(`#${buttonId}`)).toHaveLength(1);
+    } finally {
+      removeEventListener.mockRestore();
       Object.assign(globalThis, { MessageChannel: originalMessageChannel });
     }
   });

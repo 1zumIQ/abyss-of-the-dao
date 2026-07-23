@@ -1,0 +1,707 @@
+import { expect, test, type Page } from '@playwright/test';
+import { createHash } from 'node:crypto';
+import {
+  createServer,
+  type IncomingHttpHeaders,
+  type IncomingMessage,
+  type ServerResponse,
+} from 'node:http';
+import type { AddressInfo } from 'node:net';
+import path from 'node:path';
+import { build } from 'esbuild';
+
+const packageId =
+  'mod:pub_v1_0123456789abcdef0123456789abcdef.private_fetch';
+const version = '1.2.3';
+const signingKeyId = 'workshop-signing-key';
+const privateArtifactUrl =
+  'https://private-blob.example/artifact.dymod?token=private-secret';
+const artifactBytes = new Uint8Array([9, 8, 7, 6]);
+const releaseDocumentBytes = new TextEncoder().encode('release-document');
+
+function sha256(bytes: Uint8Array): string {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+const artifactSha256 = sha256(artifactBytes);
+const releaseDocumentSha256 = sha256(releaseDocumentBytes);
+
+type RecordedRequest = Readonly<{
+  method: string;
+  url: string;
+  headers: IncomingHttpHeaders;
+}>;
+
+type FixtureServer = Readonly<{
+  origin: string;
+  close(): Promise<void>;
+}>;
+
+let workshopBrowserBundle = '';
+let clientServer: FixtureServer;
+let hostServer: FixtureServer;
+const capabilityRequests: RecordedRequest[] = [];
+
+function send(
+  response: ServerResponse,
+  status: number,
+  contentType: string,
+  body: string | Uint8Array,
+): void {
+  const bytes = typeof body === 'string' ? Buffer.from(body) : Buffer.from(body);
+  response.writeHead(status, {
+    'Cache-Control': 'no-store',
+    'Content-Length': String(bytes.byteLength),
+    'Content-Type': contentType,
+  });
+  response.end(bytes);
+}
+
+async function startServer(
+  handler: (request: IncomingMessage, response: ServerResponse) => void,
+): Promise<FixtureServer> {
+  const server = createServer(handler);
+  await new Promise<void>((resolve, reject) => {
+    server.listen(0, '127.0.0.1', resolve).once('error', reject);
+  });
+  const address = server.address() as AddressInfo;
+  return {
+    origin: `http://127.0.0.1:${address.port}`,
+    close: () => new Promise<void>((resolve, reject) => {
+      server.close((error) => {
+        if (error) reject(error);
+        else resolve();
+      });
+    }),
+  };
+}
+
+function workshopClientHtml(): string {
+  return `<!doctype html>
+    <html lang="en">
+      <head><meta charset="utf-8"><title>Workshop browser client</title></head>
+      <body>
+        <script src="/workshop-browser-e2e.js"></script>
+        <script>
+          const actions = ['handshake_0123456789', 'prepare_0123456789'];
+          const bridge = WorkshopE2E.createWorkshopTavernBridgeClient({
+            targetWindow: window,
+            createActionId: () => actions.shift(),
+          });
+          const fixture = {
+            bridge,
+            status: bridge.getSnapshot(),
+            async transfer() {
+              const transfer = {
+                release: {
+                  packageId: 'mod:publisher.example',
+                  version: '1.0.0',
+                  artifact: {
+                    sha256: '${'a'.repeat(64)}',
+                    byteLength: 4,
+                    mediaType: 'application/vnd.daoyuan.dymod+zip',
+                  },
+                  releaseDocumentSha256: '${'b'.repeat(64)}',
+                  signingKeyId: 'test-signing-key',
+                },
+                releaseDocumentBytes: new Uint8Array([1, 2, 3]),
+                artifactBytes: new Uint8Array([4, 5, 6, 7]),
+              };
+              const prepared = await bridge.prepareApply({
+                snapshotId: 'snapshot_0123456789',
+                registry: {
+                  trustDomain: 'preview',
+                  generation: '1',
+                  indexSha256: '${'c'.repeat(64)}',
+                },
+                packages: [{
+                  release: {
+                    packageId: transfer.release.packageId,
+                    version: transfer.release.version,
+                    artifact: transfer.release.artifact,
+                    releaseDocumentSha256:
+                      transfer.release.releaseDocumentSha256,
+                  },
+                  entries: [],
+                }],
+                worldbookEntries: [],
+                regexes: [],
+                primarySwitches: [],
+              }, [transfer]);
+              return {
+                detachedArtifactBytes: transfer.artifactBytes.byteLength,
+                detachedReleaseDocumentBytes:
+                  transfer.releaseDocumentBytes.byteLength,
+                prepared,
+              };
+            },
+          };
+          bridge.subscribe(() => {
+            fixture.status = bridge.getSnapshot();
+          });
+          bridge.connect();
+          window.__workshopBridgeFixture = fixture;
+        </script>
+      </body>
+    </html>`;
+}
+
+function bridgeHostHtml(): string {
+  return `<!doctype html>
+    <html lang="en">
+      <head><meta charset="utf-8"><title>Workshop bridge host</title></head>
+      <body>
+        <iframe title="Workshop bridge client" src="${clientServer.origin}/bridge-client"></iframe>
+        <script>
+          const state = { artifactBytes: [], releaseDocumentBytes: [] };
+          window.__workshopBridgeHost = state;
+          const iframe = document.querySelector('iframe');
+          iframe.addEventListener('load', () => {
+            const channel = new MessageChannel();
+            channel.port1.addEventListener('message', (event) => {
+              const message = event.data.data;
+              if (message.type === 'handshake') {
+                channel.port1.postMessage({
+                  schemaVersion: 1,
+                  data: {
+                    source: 'daoyuan-workshop-host',
+                    channelId: 'channel_0123456789',
+                    sessionNonce: 'session_0123456789',
+                    type: 'ready',
+                    actionId: message.actionId,
+                    releaseId: 'release-1',
+                    generation: 1,
+                    capabilities: {
+                      captureSnapshot: true,
+                      prepareApply: true,
+                      applyPrepared: true,
+                      transferableArtifacts: true,
+                    },
+                  },
+                });
+                return;
+              }
+              if (message.type !== 'prepare-apply') return;
+              state.releaseDocumentBytes =
+                Array.from(message.artifacts[0].releaseDocumentBytes);
+              state.artifactBytes =
+                Array.from(message.artifacts[0].artifactBytes);
+              channel.port1.postMessage({
+                schemaVersion: 1,
+                data: {
+                  source: 'daoyuan-workshop-host',
+                  channelId: 'channel_0123456789',
+                  sessionNonce: 'session_0123456789',
+                  type: 'prepared',
+                  actionId: message.actionId,
+                  snapshotId: message.plan.snapshotId,
+                  previewId: 'preview_0123456789',
+                  planHash: '${'d'.repeat(64)}',
+                },
+              });
+            });
+            channel.port1.start();
+            iframe.contentWindow.postMessage({
+              schemaVersion: 1,
+              data: {
+                source: 'daoyuan-workshop-host',
+                channelId: 'channel_0123456789',
+                sessionNonce: 'session_0123456789',
+                type: 'ready',
+                actionId: 'connect_0123456789',
+                releaseId: 'release-1',
+                generation: 1,
+                capabilities: {
+                  captureSnapshot: true,
+                  prepareApply: true,
+                  applyPrepared: true,
+                  transferableArtifacts: true,
+                },
+              },
+            }, '${clientServer.origin}', [channel.port2]);
+          }, { once: true });
+        </script>
+      </body>
+    </html>`;
+}
+
+function tavernHostHtml(): string {
+  return `<!doctype html>
+    <html lang="zh-CN">
+      <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>JS-Slash-Runner Tavern fixture</title>
+      </head>
+      <body>
+        <main id="chat" tabindex="-1">Tavern fixture chat</main>
+      </body>
+    </html>`;
+}
+
+test.beforeAll(async () => {
+  const workshopRoot = path.resolve('apps/workshop');
+  const bundle = await build({
+    absWorkingDir: workshopRoot,
+    bundle: true,
+    format: 'iife',
+    globalName: 'WorkshopE2E',
+    platform: 'browser',
+    target: 'chrome111',
+    tsconfig: path.join(workshopRoot, 'tsconfig.json'),
+    write: false,
+    stdin: {
+      contents: [
+        "export { createWorkshopTavernBridgeClient } from './src/modules/local-preview/client/tavern-bridge';",
+        "export { createWorkshopPrivateArtifactClient } from './src/modules/local-preview/client/private-artifact-fetch';",
+      ].join('\n'),
+      resolveDir: workshopRoot,
+      sourcefile: 'workshop-browser-e2e.ts',
+    },
+  });
+  workshopBrowserBundle = bundle.outputFiles[0]?.text ?? '';
+  if (workshopBrowserBundle === '') {
+    throw new Error('Workshop browser fixture bundle was not created');
+  }
+
+  clientServer = await startServer((request, response) => {
+    const pathname = new URL(
+      request.url ?? '/',
+      'http://fixture.invalid',
+    ).pathname;
+    if (pathname === '/workshop-browser-e2e.js') {
+      send(response, 200, 'text/javascript; charset=utf-8', workshopBrowserBundle);
+      return;
+    }
+    if (pathname === '/bridge-client' || pathname === '/private-client') {
+      send(response, 200, 'text/html; charset=utf-8', workshopClientHtml());
+      return;
+    }
+    if (pathname.endsWith('/artifact')) {
+      capabilityRequests.push({
+        method: request.method ?? '',
+        url: request.url ?? '',
+        headers: request.headers,
+      });
+      send(response, 200, 'application/json', JSON.stringify({
+        schemaVersion: 1,
+        data: {
+          packageId,
+          version,
+          artifact: {
+            sha256: artifactSha256,
+            byteLength: artifactBytes.byteLength,
+            mediaType: 'application/vnd.daoyuan.dymod+zip',
+          },
+          signingKeyId,
+          download: {
+            url: privateArtifactUrl,
+            validUntil: '2026-07-24T12:05:00.000Z',
+          },
+        },
+      }));
+      return;
+    }
+    send(response, 404, 'text/plain; charset=utf-8', 'not found');
+  });
+
+  hostServer = await startServer((_request, response) => {
+    const pathname = new URL(
+      _request.url ?? '/',
+      'http://fixture.invalid',
+    ).pathname;
+    if (pathname === '/bridge-host') {
+      send(response, 200, 'text/html; charset=utf-8', bridgeHostHtml());
+      return;
+    }
+    if (pathname === '/tavern-host') {
+      send(response, 200, 'text/html; charset=utf-8', tavernHostHtml());
+      return;
+    }
+    send(response, 404, 'text/plain; charset=utf-8', 'not found');
+  });
+});
+
+test.afterAll(async () => {
+  await Promise.all([clientServer.close(), hostServer.close()]);
+});
+
+type BrowserBridgeFixture = Readonly<{
+  status: Readonly<{ status: string }>;
+  transfer(): Promise<Readonly<{
+    detachedArtifactBytes: number;
+    detachedReleaseDocumentBytes: number;
+    prepared: Readonly<{
+      snapshotId: string;
+      previewId: string;
+    }>;
+  }>>;
+}>;
+
+test('real browser binds the cross-origin parent and transfers artifact ownership', async ({ page }) => {
+  await page.goto(`${hostServer.origin}/bridge-host`);
+  const child = page.frame({ url: `${clientServer.origin}/bridge-client` });
+  if (!child) throw new Error('Missing Workshop bridge fixture iframe');
+
+  await expect.poll(() => child.evaluate(() => (
+    (window as typeof window & {
+      __workshopBridgeFixture: BrowserBridgeFixture;
+    }).__workshopBridgeFixture.status.status
+  ))).toBe('ready');
+
+  const result = await child.evaluate(() => (
+    (window as typeof window & {
+      __workshopBridgeFixture: BrowserBridgeFixture;
+    }).__workshopBridgeFixture.transfer()
+  ));
+  expect(result).toMatchObject({
+    detachedArtifactBytes: 0,
+    detachedReleaseDocumentBytes: 0,
+    prepared: {
+      snapshotId: 'snapshot_0123456789',
+      previewId: 'preview_0123456789',
+    },
+  });
+  await expect.poll(() => page.evaluate(() => (
+    (window as typeof window & {
+      __workshopBridgeHost: {
+        artifactBytes: number[];
+        releaseDocumentBytes: number[];
+      };
+    }).__workshopBridgeHost
+  ))).toEqual({
+    artifactBytes: [4, 5, 6, 7],
+    releaseDocumentBytes: [1, 2, 3],
+  });
+});
+
+type BrowserArtifactClient = Readonly<{
+  download(input: Readonly<{
+    release: unknown;
+    releaseDocumentBytes: Uint8Array;
+  }>): Promise<Readonly<{
+    artifactBytes: Uint8Array;
+    releaseDocumentBytes: Uint8Array;
+  }>>;
+}>;
+
+test('real browser Blob hop omits Cookie, Auth, DPoP, and referrer', async ({
+  context,
+  page,
+}) => {
+  capabilityRequests.length = 0;
+  await context.addCookies([
+    {
+      name: 'workshop_session',
+      value: 'private-session',
+      url: `${clientServer.origin}/`,
+    },
+    {
+      name: 'blob_session',
+      value: 'must-not-leak',
+      url: 'https://private-blob.example/',
+    },
+  ]);
+  const blobRequests: Array<Readonly<{
+    url: string;
+    headers: Record<string, string>;
+  }>> = [];
+  await page.route('https://private-blob.example/**', async (route) => {
+    blobRequests.push({
+      url: route.request().url(),
+      headers: await route.request().allHeaders(),
+    });
+    await route.fulfill({
+      status: 200,
+      headers: {
+        'Access-Control-Allow-Origin': clientServer.origin,
+        'Cache-Control': 'no-store',
+        'Content-Length': String(artifactBytes.byteLength),
+        'Content-Type': 'application/vnd.daoyuan.dymod+zip',
+      },
+      body: Buffer.from(artifactBytes),
+    });
+  });
+  await page.goto(`${clientServer.origin}/private-client`);
+
+  const output = await page.evaluate(async ({
+    expectedArtifactSha256,
+    expectedReleaseDocumentSha256,
+    packageId: selectedPackageId,
+    releaseDocument,
+    version: selectedVersion,
+  }) => {
+    const api = (window as typeof window & {
+      WorkshopE2E: {
+        createWorkshopPrivateArtifactClient(options: Readonly<{
+          authorizeRequest(request: Request): Request;
+          now(): number;
+        }>): BrowserArtifactClient;
+      };
+    }).WorkshopE2E;
+    const client = api.createWorkshopPrivateArtifactClient({
+      authorizeRequest(request) {
+        const headers = new Headers(request.headers);
+        headers.set('Authorization', 'DPoP browser-access-token');
+        headers.set('DPoP', 'browser-proof');
+        return new Request(request, { headers });
+      },
+      now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+    });
+    const result = await client.download({
+      release: {
+        packageId: selectedPackageId,
+        version: selectedVersion,
+        artifact: {
+          sha256: expectedArtifactSha256,
+          byteLength: 4,
+          mediaType: 'application/vnd.daoyuan.dymod+zip',
+        },
+        releaseDocumentSha256: expectedReleaseDocumentSha256,
+      },
+      releaseDocumentBytes: Uint8Array.from(releaseDocument),
+    });
+    return {
+      artifactBytes: [...result.artifactBytes],
+      releaseDocumentBytes: [...result.releaseDocumentBytes],
+    };
+  }, {
+    expectedArtifactSha256: artifactSha256,
+    expectedReleaseDocumentSha256: releaseDocumentSha256,
+    packageId,
+    releaseDocument: [...releaseDocumentBytes],
+    version,
+  });
+
+  expect(output).toEqual({
+    artifactBytes: [...artifactBytes],
+    releaseDocumentBytes: [...releaseDocumentBytes],
+  });
+  expect(capabilityRequests).toHaveLength(1);
+  expect(capabilityRequests[0]).toMatchObject({
+    method: 'GET',
+  });
+  expect(capabilityRequests[0]?.headers.authorization)
+    .toBe('DPoP browser-access-token');
+  expect(capabilityRequests[0]?.headers.dpop).toBe('browser-proof');
+  expect(capabilityRequests[0]?.headers.cookie)
+    .toContain('workshop_session=private-session');
+  expect(blobRequests).toHaveLength(1);
+  expect(blobRequests[0]?.url).toBe(privateArtifactUrl);
+  expect(blobRequests[0]?.headers.authorization).toBeUndefined();
+  expect(blobRequests[0]?.headers.dpop).toBeUndefined();
+  expect(blobRequests[0]?.headers.cookie).toBeUndefined();
+  expect(blobRequests[0]?.headers.referer).toBeUndefined();
+});
+
+type TavernFixture = {
+  characterId: string;
+  calls: Record<string, number>;
+  emitChatChanged(): void;
+};
+
+async function installWorkshopBootstrap(
+  page: Page,
+  bundleUrl: string,
+): Promise<void> {
+  await page.evaluate(async (url) => {
+    type Subscription = Readonly<{ stop(): void }>;
+    type FixtureState = TavernFixture & {
+      cardName: string;
+      bindings: { primary: string | null; additional: string[] };
+      listeners: Set<() => void>;
+      regexes: unknown[];
+      worldbooks: Record<string, unknown[]>;
+    };
+    const target = window as typeof window & {
+      __workshopTavernFixture?: FixtureState;
+    };
+    const fixture = target.__workshopTavernFixture ?? {
+      characterId: 'character-avatar.png',
+      cardName: '桃幽',
+      bindings: { primary: null, additional: [] },
+      calls: {},
+      listeners: new Set<() => void>(),
+      regexes: [],
+      worldbooks: {},
+      emitChatChanged() {
+        for (const listener of this.listeners) listener();
+      },
+    };
+    target.__workshopTavernFixture = fixture;
+    const count = (name: string) => {
+      fixture.calls[name] = (fixture.calls[name] ?? 0) + 1;
+    };
+    let runner = document.querySelector<HTMLIFrameElement>(
+      'iframe[data-js-slash-runner]',
+    );
+    if (!runner) {
+      runner = document.createElement('iframe');
+      runner.dataset.jsSlashRunner = '';
+      runner.hidden = true;
+      document.body.append(runner);
+    }
+    const runnerWindow = runner.contentWindow as Window & Record<string, unknown>;
+    Object.assign(runnerWindow, {
+      getCurrentCharacterId() {
+        count('getCurrentCharacterId');
+        return fixture.characterId;
+      },
+      getCurrentCharacterName() {
+        count('getCurrentCharacterName');
+        return fixture.cardName;
+      },
+      getWorldbookNames() {
+        count('getWorldbookNames');
+        return Object.keys(fixture.worldbooks);
+      },
+      getCharWorldbookNames() {
+        count('getCharWorldbookNames');
+        return structuredClone(fixture.bindings);
+      },
+      getWorldbook(name: string) {
+        count('getWorldbook');
+        return structuredClone(fixture.worldbooks[name] ?? []);
+      },
+      getTavernRegexes() {
+        count('getTavernRegexes');
+        return structuredClone(fixture.regexes);
+      },
+      replaceTavernRegexes(regexes: unknown[]) {
+        count('replaceTavernRegexes');
+        fixture.regexes = structuredClone(regexes);
+      },
+      createOrReplaceWorldbook(name: string, entries: unknown[]) {
+        count('createOrReplaceWorldbook');
+        fixture.worldbooks[name] = structuredClone(entries);
+      },
+      rebindCharWorldbooks(
+        _character: string,
+        bindings: FixtureState['bindings'],
+      ) {
+        count('rebindCharWorldbooks');
+        fixture.bindings = structuredClone(bindings);
+      },
+      eventOn(event: string, listener: () => void): Subscription {
+        count('eventOn');
+        if (event !== 'chat_id_changed') {
+          throw new Error('Unexpected fixture event');
+        }
+        fixture.listeners.add(listener);
+        return {
+          stop() {
+            count('stop');
+            fixture.listeners.delete(listener);
+          },
+        };
+      },
+    });
+    const runnerDocument = runner.contentDocument;
+    if (!runnerDocument) throw new Error('Missing JS-Slash-Runner document');
+    const script = runnerDocument.createElement('script');
+    script.type = 'module';
+    script.src = url;
+    await new Promise<void>((resolve, reject) => {
+      script.addEventListener('load', () => resolve(), { once: true });
+      script.addEventListener(
+        'error',
+        () => reject(new Error('Workshop bootstrap failed to load')),
+        { once: true },
+      );
+      runnerDocument.head.append(script);
+    });
+  }, bundleUrl);
+}
+
+test('JS-Slash-Runner fixture owns one modal across reload, role switch, and uninstall', async ({
+  baseURL,
+  page,
+}) => {
+  if (!baseURL) throw new Error('Playwright base URL is unavailable');
+  await page.goto(`${hostServer.origin}/tavern-host`);
+  const bootstrapUrl = new URL(
+    '/scripts/prod/latest/daoyuan-workshop.min.js',
+    baseURL,
+  );
+
+  bootstrapUrl.search = '?fixture=1';
+  await installWorkshopBootstrap(page, bootstrapUrl.toString());
+  bootstrapUrl.search = '?fixture=2';
+  await installWorkshopBootstrap(page, bootstrapUrl.toString());
+  const button = page.locator('#daoyuan-workshop-open-button');
+  await expect(button).toHaveCount(1);
+  await expect(button).toBeVisible();
+
+  await button.click();
+  const modal = page.locator('#daoyuan-workshop-modal');
+  const workshopFrame = modal.locator('iframe[title="DaoYuan Workshop"]');
+  await expect(modal).toBeVisible();
+  await expect(workshopFrame).toHaveCount(1);
+  await expect(workshopFrame).toHaveAttribute(
+    'src',
+    `${new URL(baseURL).origin}/workshop/configurations?tavernSurface=1`,
+  );
+  const dialogBounds = await modal.locator('[role="dialog"]').boundingBox();
+  expect(dialogBounds?.width).toBe(page.viewportSize()?.width);
+  expect(dialogBounds?.height).toBe(page.viewportSize()?.height);
+
+  const surface = page.frameLocator(
+    '#daoyuan-workshop-modal iframe[title="DaoYuan Workshop"]',
+  );
+  await expect(surface.getByRole('heading', { name: 'Tavern 当前角色' }))
+    .toBeVisible();
+  await expect(surface.getByText('已连接本地 Tavern，可以读取当前角色。'))
+    .toBeVisible();
+  await surface.getByRole('button', { name: '读取当前角色' }).click();
+  await expect.poll(() => page.evaluate(() => (
+    (window as typeof window & {
+      __workshopTavernFixture: TavernFixture;
+    }).__workshopTavernFixture.calls.getWorldbookNames ?? 0
+  ))).toBeGreaterThan(0);
+
+  bootstrapUrl.search = '?fixture=3';
+  await installWorkshopBootstrap(page, bootstrapUrl.toString());
+  await expect(workshopFrame).toHaveCount(0);
+  await expect(modal).toContainText('控制器已重新加载');
+  await modal.getByRole('button', { name: '重新加载' }).click();
+  await expect(workshopFrame).toHaveCount(1);
+  await expect(page.frameLocator(
+    '#daoyuan-workshop-modal iframe[title="DaoYuan Workshop"]',
+  ).getByText('已连接本地 Tavern，可以读取当前角色。')).toBeVisible();
+
+  await page.evaluate(() => {
+    const fixture = (window as typeof window & {
+      __workshopTavernFixture: TavernFixture;
+    }).__workshopTavernFixture;
+    fixture.characterId = 'other-character.png';
+    fixture.emitChatChanged();
+  });
+  await expect(modal).toContainText('当前角色已切换');
+  await modal.getByRole('button', { name: '加载当前角色' }).click();
+  await expect(workshopFrame).toHaveCount(1);
+  await expect(page.frameLocator(
+    '#daoyuan-workshop-modal iframe[title="DaoYuan Workshop"]',
+  ).getByText('已连接本地 Tavern，可以读取当前角色。')).toBeVisible();
+
+  await modal.getByRole('button', { name: '关闭' }).click();
+  await expect(modal).toBeHidden();
+  await expect(button).toBeFocused();
+  await button.click();
+  await expect(modal).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(modal).toBeHidden();
+  await expect(button).toBeFocused();
+
+  await page.evaluate(() => {
+    (window as typeof window & {
+      DaoYuanWorkshop: { uninstall(): void };
+    }).DaoYuanWorkshop.uninstall();
+  });
+  await expect(page.locator('#daoyuan-workshop-open-button')).toHaveCount(0);
+  await expect(page.locator('#daoyuan-workshop-modal')).toHaveCount(0);
+  await expect(page.locator('#daoyuan-workshop-host-styles')).toHaveCount(0);
+
+  bootstrapUrl.search = '?fixture=4';
+  await installWorkshopBootstrap(page, bootstrapUrl.toString());
+  await expect(page.locator('#daoyuan-workshop-open-button')).toHaveCount(1);
+});
