@@ -613,6 +613,8 @@ Fallback 使用 [RFC 9449](https://www.rfc-editor.org/rfc/rfc9449.html) 定义�
 
 Consumer token 固定短期有效、不滚动续期、不签发 refresh token。退出不主动撤销已经签发的 token，风险由短 TTL、最小 audience/scope、配额和限流约束。DPoP key/token 只存在原 iframe 或受控 native runtime 内存，不进入 URL、Cookie、IndexedDB、Web Storage、BroadcastChannel、Analytics、日志、Tavern 父页面或 `/api/auth/session`。页面导航、刷新或执行上下文销毁即丢弃 key/token，不为同页 redirect 增加客户端持久化。`sessionKey` 即使继续作为会话代际标识出现在 session DTO 中，也不是 credential，不能作为 token、grant 或 DPoP key。
 
+持久化 DPoP grant 是尚未实施的 v2 目标，单独由 [`auth-dpop-v2.md`](./auth-dpop-v2.md) 与对应 ADR 定义。在该迁移实现并通过发布门禁前，本节的全内存 v1 行为仍是运行时权威；不能仅因目标文档存在就声称 IndexedDB grant、静默 renewal 或 30 天 DPoP 登录已经上线。
+
 不可导出 key 能降低“只泄漏 access token”后的跨环境重放，但不能阻止同一 WebView 执行上下文中的 XSS 调用签名 key。该剩余风险是 DPoP 仍被限制在低至中风险 consumer endpoint、而不进入 Workshop 高风险能力的原因之一。
 
 后续 consumer 的 endpoint、audience、scope、TTL、proof/replay 策略、配额和最大损失必须继续直接补充到本文与 route matrix，不再创建第二份认证 spec。机器 `/workshop/api/internal/maintenance/**` 的 Bearer secret 使用独立配置、reader、route composition 和日志分类，不进入用户 DPoP 分支。
