@@ -4,9 +4,11 @@
 >
 > 日期：2026-07-23
 >
-> 最近更新：2026-07-23
+> 最近更新：2026-07-24
 >
 > 配套 ADR：[`2026-07-23-workshop-tavern-integration-v2.md`](../decisions/2026-07-23-workshop-tavern-integration-v2.md)
+>
+> Patch 1：[`workshop-v2-patch-1-private-artifact-delivery.md`](./workshop-v2-patch-1-private-artifact-delivery.md)
 >
 > 上位规格：[`workshop-local-configuration-preview.md`](./workshop-local-configuration-preview.md)、[`workshop-dymod-format.md`](./workshop-dymod-format.md)
 >
@@ -87,9 +89,9 @@ V2 在不改变 V1 Registry、ReleaseDocument、resolver 与 `actual` /
   hash、`SourceBinding` 实际定位值和本地安装登记均是用户私有数据。
 - 上述数据不得进入 Workshop/Wiki HTTP 请求、Neon、Redis、Blob、Runtime
   Cache、日志、分析或遥测。
-- Workshop 可以按现有公开协议获取相同的 RegistrySnapshot、Index、
-  ReleaseDocument、图片和 `.dymod`；不得把本地快照作为获取这些公开资源的
-  请求参数。
+- Workshop 可以匿名获取相同的 RegistrySnapshot、Index、ReleaseDocument
+  和正式图片；`.dymod` 按 Patch 1 只允许登录后从 private Blob 的短期签名
+  URL 获取。不得把本地快照作为获取公开资源或 artifact 授权的请求参数。
 - Workshop 不执行角色卡、本地内容或 package 中的 Regex、MVU、HTML、
   JavaScript 或 CSS；预览继续使用纯文本或既有受限渲染边界。
 
@@ -180,9 +182,9 @@ Workshop iframe
 ```
 
 Tavern API capability 留在 Scripts controller，不把函数、对象引用、Cookie
-或秘密暴露给 Workshop iframe。iframe 负责展示、获取公开 artifact 原始
-bytes、产生确定性计划和请求用户确认；controller 对最终输入和本地事实独立
-校验后执行最小写入。
+或秘密暴露给 Workshop iframe。iframe 负责展示、通过 Patch 1 登录入口获取
+private artifact 原始 bytes、产生确定性计划和请求用户确认；controller 对
+最终输入和本地事实独立校验后执行最小写入。
 
 跨 iframe 协议只表达有界的业务操作，例如读取本地快照、准备/应用已确认
 方案和取消。它不得逐个映射 `getWorldbook`、`createOrReplaceWorldbook`、
@@ -279,7 +281,8 @@ controller、验证代码、配置公钥或其它同权限本地代码后，可�
 - JS-Slash-Runner 脚本 iframe、普通浏览器 fixture 与目标 Tavern/WebView；
 - 脚本重复执行、按钮重复安装、热重载与卸载；
 - modal 打开、关闭、焦点恢复、窄屏、键盘和失败 fallback；
-- 匿名、已登录、登录失败、Cookie 不可回传、退出和 session 过期；
+- 匿名、已登录、登录失败、Cookie 不可回传、退出、session 过期，以及 private
+  artifact URL 有效、过期和越权；
 - 当前角色无主世界书、已有多个副世界书、名称碰撞与角色切换；
 - 全新安装、卸载、升级、降级、启停、撤销、依赖修复与无解；
 - apply 前漂移、apply 中断、Tavern API 失败和重启恢复；
@@ -298,7 +301,7 @@ controller、验证代码、配置公钥或其它同权限本地代码后，可�
 | D-003 | 副世界书数量、命名、归属与绑定生命周期 | 已确认 | 每卡一本；实际绑定 + 关系词条；空书保留；稳定 ID 名称 |
 | D-004 | durable 安装登记与实际内容事实源 | 已确认 | 独立关系/ledger 词条；标准 Envelope；永不进入 prompt |
 | D-005 | LocalSnapshot / preview / apply 消息与并发模型 | 已确认 | 精确 snapshot CAS；漂移后整次拒绝 |
-| D-006 | `.dymod` 获取、验签与解包 | 已确认 | iframe 传原始 bytes；本地执行器做最终输入校验 |
+| D-006 | `.dymod` 获取、验签与解包 | 已确认（Patch 1 修订获取边界） | 登录后 private Blob 短期 URL；iframe 传原始 bytes；controller 最终校验 |
 | D-007 | 安装、升级、卸载的原子性与故障恢复 | 已确认 | 无 durable journal；首错停止并暴露漂移 |
 | D-008 | package/条目/主世界书投影开关语义 | 已确认 | V1 重置语义；不安全投影阻断整个方案 |
 | D-009 | 角色切换、脚本热重载与 iframe 生命周期 | 已确认 | 角色切换阻断；parent 单例；写入后暂禁关闭 |
@@ -640,15 +643,16 @@ D-005 不虚构宿主不存在的原生事务。
 
 状态：**已确认**。
 
-Workshop iframe 是公开 immutable bytes 的获取方，Scripts controller 是
-**本地执行器的最终输入校验方**：
+Workshop iframe 是登录保护的 private artifact bytes 获取方，Scripts
+controller 是**本地执行器的最终输入校验方**。下载授权的详细事实源是
+[`workshop-v2-patch-1-private-artifact-delivery.md`](./workshop-v2-patch-1-private-artifact-delivery.md)：
 
-1. iframe 按当前 preview 固定的 Registry generation 和其中的精确 locator，
-   以 `credentials: "omit"` 获取 descriptor、Index、ReleaseDocument 与
-   `.dymod` 原始 bytes；获取过程服从既有 deadline、redirect policy 和资源
-   上限。
+1. iframe 仍匿名获取并验证 descriptor、Index 与 ReleaseDocument；获取
+   `.dymod` 时必须调用 canonical Workshop 安装入口，由服务端验证登录和
+   release 可安装性后签发 exact-path、GET-only、短期 private Blob URL。
 2. iframe 只通过有界、一次性的 transferable buffer 传递原始 bytes 与所选
-   公开 identity，不把自己解码出的 Worldbook/Regex 正文当成可信执行输入。
+   公开 identity，不把签名 URL、credential 或自己解码出的 Worldbook/Regex
+   正文当成可信执行输入。
 3. controller 从 `unknown` 开始，使用随本地执行器发布的公开验证配置，独立
    核对 iframe 指定的固定 Registry identity、ReleaseDocument 和 artifact
    完整 SHA-256、`.dymod` 历史 manifest 原文签名、严格 ZIP profile、文件
@@ -662,6 +666,7 @@ Workshop iframe 是公开 immutable bytes 的获取方，Scripts controller 是
 
 本项的安全目标仅限于：
 
+- 阻止未登录用户通过永久 public Blob URL 直接获取新的 `.dymod`；
 - 防止 Registry、ReleaseDocument 与 `.dymod` 版本或哈希错配；
 - 防止网络、CDN、远程页面或其它远程供应链环节用未发布或被修改的 bytes
   替换用户所选的已签名 PackageRelease；
@@ -671,6 +676,8 @@ Workshop iframe 是公开 immutable bytes 的获取方，Scripts controller 是
 公钥配置、JS-Slash-Runner、Tavern 或同权限扩展/本地代码被用户修改后，均可
 绕过本地校验；这是本地所有者的控制范围，不属于 V2 威胁模型。实现不增加
 混淆、自校验、远程证明、代码签名、防调试、权限加固或其它本地防篡改设计。
+短期 URL 在过期前也是可复制的 Bearer capability；Patch 1 不阻止已登录用户
+转发 URL 或已经下载的明文 `.dymod`。
 
 未选择“controller 从 Tavern origin 直接下载”作为主路径，因为它额外依赖
 目标 Tavern/WebView 的 CORS 与 redirect 能力；也已拒绝直接信任 iframe

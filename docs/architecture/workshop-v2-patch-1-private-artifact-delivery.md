@@ -1,0 +1,505 @@
+# Workshop V2 Patch 1：登录保护的私有 `.dymod` 交付规格
+
+> 状态：已确认（P1-D001 至 P1-D012；尚未实现）
+>
+> 日期：2026-07-24
+>
+> 最近更新：2026-07-24
+>
+> 配套 ADR：[`2026-07-24-workshop-v2-patch-1-private-artifact-delivery.md`](../decisions/2026-07-24-workshop-v2-patch-1-private-artifact-delivery.md)
+>
+> V2 总规格：[`workshop-tavern-integration-v2.md`](./workshop-tavern-integration-v2.md)
+>
+> 认证事实源：[`discord-auth-spec.md`](./discord-auth-spec.md)
+>
+> Registry wire：[`workshop-registry-wire-v1.md`](./workshop-registry-wire-v1.md)
+
+本文定义 Workshop V2 Patch 1 如何把正式 `.dymod` 从匿名 public Blob
+交付改为“登录后取得 private Blob 短期签名 URL”。Patch 1 只改变正式
+artifact 的存储和下载边界，不改变公开目录、作者创作、审核、PackageRelease
+身份、`.dymod` 签名格式、浏览器 resolver 或 Tavern 本地写入模型。
+
+本文记录的是目标设计，不代表代码、数据迁移、Preview 或 Production 已经
+完成。尚未确认的决策保留在第 10 节；后续每确认一项就同步更新本文与配套
+ADR，不在实现中临时猜测。
+
+## 1. 已确认目标
+
+1. RegistrySnapshot descriptor、Registry Index、ReleaseDocument、README、
+   正式图片和其它展示内容继续位于当前环境 public Blob Store，匿名可读。
+2. 每个正式 PackageRelease 的完整 `artifact.dymod` 改写入当前环境 private
+   Blob Store。知道 private pathname 或对象 URL 本身不能读取 bytes。
+3. 普通 MOD/DLC 下载与 V2 安装入口都必须先验证有效 DaoYuan 登录，再为该
+   精确 artifact 签发短期 URL。
+4. 签名 URL 只允许读取一个精确 pathname，最小 operation 为 `GET`，并带
+   明确绝对过期时间。不得签发 store wildcard、目录前缀或写操作能力。
+5. 公开页面、Index、ReleaseDocument、RSC props、HTML、浏览器持久缓存和
+   日志不得包含 private Store credential、delegation token、client signing
+   token 或仍有效的 presigned URL。
+6. 本方案只阻止匿名直接下载、永久 hotlink 和未登录批量抓取。它不阻止已
+   登录用户在有效期内复制临时 URL，也不阻止用户转发已经下载的明文
+   `.dymod`。
+7. 不增加 DRM、设备绑定、逐用户加密、在线解密、远程证明、客户端防调试或
+   本地不可篡改设计。
+8. 下载属于普通 consumer 请求，不是 Workshop 创作、审核、发布或管理能力。
+   它复用 `wiki.applause.v1` 已有的非高风险请求认证流程，不创建第二套认证
+   coordinator。
+
+## 2. 存储边界
+
+Production 与 Preview 继续各自使用一个 public Store 和一个 private Store，
+且只注入本环境凭据：
+
+| 对象 | Store | 可发现性 | 读取方式 |
+| --- | --- | --- | --- |
+| Registry descriptor / Index | public | 公开 | 匿名 HTTPS |
+| ReleaseDocument | public | 公开 | 匿名 HTTPS |
+| README 与正式图片 | public | 公开 | 匿名 HTTPS |
+| `artifact.dymod` | private | 只通过安装 API | 登录后取得短期签名 URL |
+| 草稿、submission、quarantine | private | 非公开 | 既有作者/审核接口 |
+
+正式图片与 `.dymod` 可以继续使用相同的逻辑 release 前缀，但位于不同物理
+Store：
+
+```text
+public Store
+└─ packages/{packageRecordId}/releases/{version}/
+   ├─ release-document.json
+   └─ assets/{sha256}.webp
+
+private Store
+└─ packages/{packageRecordId}/releases/{version}/artifact.dymod
+```
+
+pathname 不是秘密，也不承担授权。授权只来自 private Store 的访问控制和有界
+短期签名。Production 与 Preview 的 private Store credential、签名 token 和
+对象不能互相读取或回退。
+
+发布构建器继续确定性生成并自检同一 `.dymod` bytes，但把 artifact 写入
+private Store，把 ReleaseDocument 和图片写入 public Store。PackageRelease
+只有在两边对象都写入、回读并核对 hash、length、media type、store identity
+与 pathname 后，才能进入新的 signed Registry generation。任一边失败都不
+切换 `current`。
+
+数据库和发布对象账本保存稳定的 private object identity、store identity、
+pathname、hash、length、content type 与 provider metadata；不得持久化任何
+短期签名 URL。cleanup 继续以 Neon 账本为事实源，不从 Blob `list()` 推断。
+
+## 3. Public Registry 与 wire 演进
+
+公开 Registry 继续对所有用户发布相同目录、展示和 resolver 事实，不按登录
+状态生成两套 Index，也不把 Workshop session 绑定到 Registry generation。
+
+现有 Registry Index v1 把 available release 的 `artifact.pathname` 定义为
+相对 descriptor `contentBaseUrl` 的 public locator。把同一个字段改解释成
+private Store pathname 会破坏现有 reader，禁止原地偷换语义。
+
+Patch 1 因此要求显式演进 Registry Index：
+
+- Index v2 的 available/yanked artifact 都只公开不可变 identity：
+  `sha256 + byteLength + mediaType`；
+- Index v2 不公开可直接读取的 artifact pathname、private object URL 或短期
+  签名 URL；
+- public Workshop API/UI 可以按 `packageId + version` 生成 canonical 同源
+  安装入口，但该入口不是 Blob locator；
+- private pathname 与 store identity 由 Workshop server 的已验证发布事实
+  解析，不能由请求 body、query、客户端 URL 或作者字段选择；
+- ReleaseDocument 继续交叉携带相同 artifact identity，不复制访问凭据。
+
+Registry v1 已写出的 bytes 保持不可变。新 writer 只产生当前 Index v2；reader
+必须先按历史 v1 wire 验证 hash/schema/identity，再纯迁移为当前内存模型。
+未知未来版本失败关闭。descriptor 与 ReleaseDocument 是否需要独立升版，只
+由它们自身 wire 是否改变决定，不能为了“版本看起来一致”联动升级。
+
+## 4. 下载与安装流程
+
+目标流程固定为：
+
+```text
+Workshop iframe / browser
+  └─ 请求 canonical 同源 artifact 安装入口
+       ├─ 校验 Workshop zone 与 request shape
+       ├─ 验证允许的 DaoYuan 登录会话
+       ├─ 执行统一 consumer limiter admission
+       ├─ 读取服务端当前权威、完整的 Registry generation
+       ├─ 按既有 Workshop 规则确认 package/release 当前可安装
+       ├─ 忽略旧 generation 或客户端计划携带的授权结论
+       ├─ 绑定当前可安装事实中的 artifact identity
+       ├─ 解析 server-owned private store + exact pathname
+       ├─ 签发 exact-path + GET-only + short-expiry URL
+       ├─ 由计数 authority 原子确认日去重并更新累计值
+       └─ 返回 no-store 安装响应
+            └─ 浏览器直接读取 private Blob bytes
+                 ├─ 核对 length 与 SHA-256
+                 └─ 把原始 bytes 交给 Scripts controller 最终验签/解包
+```
+
+### 4.1 普通 consumer 鉴权
+
+artifact 安装入口固定归类为统一认证规格中的 `accessClass: "consumer"`，
+其身份获取与 `wiki.applause.v1` 完全使用同一条流程：
+
+1. 先确认当前上下文可用的 Cookie session；服务端读取顺序固定为
+   `primary → embed`，合法 primary 始终优先。
+2. Cookie 无法在当前受支持的嵌入上下文完成往返时，允许既有
+   sender-constrained DPoP consumer fallback。
+3. Cookie 与 DPoP 都只还原为已验证的普通 DaoYuan consumer subject；它们
+   不创建或提升为 `WorkshopActor`，也不获得 authoring、review、publication、
+   governance 或 administration 权限。
+4. 两条路径进入同一个 artifact 可安装性检查与签名 URL 签发 service，不能
+   因认证 transport 不同而产生两套下载业务逻辑。
+
+客户端必须直接复用 `@daoyuan/auth/browser` 的既有 `AuthProvider` /
+`AuthFlowCoordinator`、Cookie probe、external OAuth 与 DPoP adapter，只以新的
+Workshop consumer policy ID 请求当前精确资源。服务端 Cookie 路径直接复用
+`readVerifiedAuthSession(..., {
+sources: AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK
+})` 的现有语义。
+
+DPoP 的 attempt、token、proof、replay、typed outcome 与资源验证机制也必须从
+现有 `wiki.applause.v1` 实现中提取并复用。由于 Wiki 与 Workshop 两个 delivery
+unit 都会消费这部分 app-neutral runtime，公共机制归属 `@daoyuan/auth`；Wiki
+保留 applause policy/配额映射，Workshop 保留 artifact policy、Registry
+authority 与 Blob 签发。禁止从 `apps/workshop` 导入 `apps/wiki` 源码，也禁止
+复制一份 Workshop 专用 token coordinator。
+
+Workshop 必须登记独立的 `workshop.artifact-download.v1` consumer policy：
+
+| 固定项 | Patch 1 值 |
+| --- | --- |
+| method + resource | `GET` 或 `HEAD /workshop/api/registry/packages/:packageId/releases/:version/artifact`；动态段必须通过既有 canonical schema |
+| audience | `urn:daoyuan:workshop:artifact-download:v1` |
+| scope | `workshop:artifact:read` |
+| access class | `consumer` |
+| Cookie source | `primary → embed` |
+| Cookie 不可回传时 | 受支持嵌入上下文允许 DPoP fallback |
+
+独立 policy 是最小权限隔离，不是第二套流程。`wiki.applause.v1` token 必须被
+Workshop artifact endpoint 拒绝；`workshop.artifact-download.v1` token 也
+必须被 applause、其它 Workshop API 与管理 API 拒绝。客户端不得提交或扩大
+audience、scope、method、route、TTL 或签名 URL 权限。该新增 policy 落地时
+必须同步更新统一认证规格与服务端登记表；本文不把当前仅登记 applause 的
+运行时代码误写成已经完成。
+
+未登录、Cookie/DPoP 无效或认证依赖不可用时，入口失败关闭且不调用 Blob
+签名。认证响应继续使用统一认证的 typed outcome 与 `private, no-store`
+边界。
+
+签发入口直接复用 applause consumer limiter 的实现与参数，但使用
+`workshop.artifact-download.v1` 独立 policy/keyspace：
+
+- Cookie 与 DPoP 都先归一为同一个稳定、policy-scoped consumer subject；
+- 每个 subject 每 60 秒最多接受 120 次签发请求；
+- 超限统一返回 `429` 与准确 `Retry-After`，不调用 Registry authority 或
+  Blob 签名；
+- Cookie 与 DPoP 共享同一配额，切换认证 transport 不能获得新额度；
+- Workshop download 流量不消耗 applause 的 policy quota，反之亦然；
+- 复用现有 limiter primitive、原子窗口和 typed outcome，不复制第二套实现。
+
+该 limiter 只保护签发入口和下游 provider，不定义下载排行。排行榜必须使用
+独立、持久的聚合事实，不能读取临时 rate-limit bucket 冒充业务计数。
+
+### 4.2 Artifact 签发
+
+安装入口必须：
+
+- 只接受 canonical `packageId + exact version`，拒绝任意 Blob URL/pathname；
+- 在签发前从服务端当前权威 Registry 重新取得该 release 的可安装结论；
+- 不信任旧 Registry generation、resolver 结果、客户端计划、页面展示状态或
+  先前签发结果中的 `available` / `installable` 值；
+- 使用当前部署环境唯一 private Store credential；
+- 把 URL scope 限定到一个精确 artifact pathname 和 `GET`；
+- `validUntil` 固定为服务端签发时刻之后 300 秒；客户端不能提交 TTL，服务端
+  不能滚动延长或续租现有 URL；
+- 返回 `Cache-Control: private, no-store`、
+  `Vercel-CDN-Cache-Control: no-store` 与 `Referrer-Policy: no-referrer`；
+- 对未登录返回 `401`；release 能否下载完全沿用既有 Workshop 上架、下架与
+  当前 Registry 投影规则，当前规则判定不可安装时返回不带 locator 的稳定
+  失败；provider/signing 不可用时失败关闭；
+- 不在失败正文、日志、trace、分析或遥测中记录 private URL、query token、
+  store ID、pathname 或 provider 原始错误。
+
+短期签名 URL 是 Bearer capability，不是持续回查 Workshop session 的连接。
+它在过期前可以被复制和重复使用；退出登录不会主动撤销已经签发的 URL。该
+限制属于已确认威胁模型，不增加 per-URL revoke store 或单次消费数据库。
+
+签发 service 不新增一份 `available` / `yanked` / `withdrawn` 状态表。它必须
+直接复用现有 current-snapshot artifact loader/projector 的可安装性判定，或
+把该判定小范围提取为 Registry server 内唯一的可复用 authority。Patch 1 只
+把判定成功后的 public locator 投影替换为 server-owned private object fact
+与短期签名；原有 Workshop 上架、下架、恢复和精确版本可安装规则保持不变。
+
+URL 过期后，客户端只能重新请求 Workshop 安装入口。重新签发必须再次验证
+登录、release 可安装性和当前环境，不得延长旧 URL、降级为 public locator
+或让客户端提交旧 token 换新 token。
+
+300 秒只约束每个新的 private Blob HTTP 请求是否仍可凭该 URL 被接受。已经
+在过期前被 Blob 接受的 response 不要求 Workshop 建立中途断流通道；过期后
+发生的重试、Range 或新 GET 必须失败，客户端再从 canonical 安装入口重新
+鉴权和签发。Patch 1 不增加 URL refresh endpoint、续租状态或后台保活。
+
+### 4.3 下载排行原始事件
+
+下载排行的服务端原始事件固定为 `artifact_url_issued`：请求已经通过认证、
+consumer limiter 与 current Registry 可安装性检查，private Blob signer
+成功返回并经服务端校验为当前 exact artifact 的 300 秒 URL，计数 authority
+已经原子确认该 subject/artifact 当日资格并完成必要的累计更新，Workshop
+即将返回成功签发响应。
+
+以下情况不产生该事件：
+
+- 未登录、认证无效、consumer 超限或依赖不可用；
+- package/release 按 current Registry 的既有规则不可安装；
+- private object fact 不匹配、signer 失败或签发结果校验失败；
+- 计数 authority 不可用、原子去重/聚合失败或返回非法结果；
+- 浏览器随后对 Blob 的 GET、Range、重试、缓存命中、过期或传输失败；
+- controller 验签、解包、计划确认或 Tavern 写入成功/失败。
+
+因此公开所称“下载次数”的精确定义是“成功签发下载能力的计数”，不是完整
+bytes 传输证明、安装完成数或使用量。客户端不提交计数事件，也不通过完成
+callback 增加次数；签发 service 从自己的已验证 consumer subject、
+`packageId + exact version + artifact identity` 构造服务端事件。公开查询只
+暴露聚合结果，不暴露 consumer subject、签名 URL 或逐用户历史。
+
+排行计数按北京时间自然日去重。签发 service 使用与 Cookie/DPoP transport
+无关的同一 consumer subject，并以：
+
+```text
+beijingDay + consumerSubject + packageId + exactVersion + artifactSha256
+```
+
+作为计数资格。该组合在同一自然日第一次成功 `artifact_url_issued` 时为聚合
+值贡献 `1`；重复点击、并发签发、URL 过期重签、Range 或 transport 切换都
+不能再次贡献。次日第一次成功签发可以再次计数；同一 package 的不同 exact
+version / artifact 在同一天各自拥有独立资格。
+
+资格判定与聚合增量必须在服务端原子完成，直接复用 applause 已有的北京时间
+period 与 account-day 原子状态模式；不能用进程内 Set、先读后写或客户端
+idempotency key。去重 subject 只用于服务端 policy-scoped HMAC/Redis key，
+不得公开 Discord ID 或可跨 policy 关联的身份。
+
+计数 authority 属于签发成功条件，不是 `after()`、日志或 best-effort
+analytics。signer 可以先在服务端内存产生候选 URL，但只有计数 authority
+成功返回权威结果后才能把 URL 写入响应。计数读取、去重或聚合失败时返回稳定
+`503 SERVICE_UNAVAILABLE` 与有界 `Retry-After`，丢弃候选 URL，不写入响应、
+日志或重试上下文，也不产生 `artifact_url_issued`。不增加 outbox、异步补计
+或客户端完成回调。
+
+该 fail-closed 边界只适用于 limiter/计数 durable authority。公开排行查询的
+Runtime Cache/CDN 仍只是可丢失的读优化：缓存故障正常回源，不能阻断一个
+健康 authority 的查询。
+
+### 4.4 下载量查询 API 与缓存
+
+主排行主体固定为稳定 `packageId`，把该 MOD/DLC 全部 exact version /
+artifact 的有效计数相加。同一 subject 在同一天下载同一 package 的两个不同
+exact artifact，会按已确认的 artifact 级去重规则分别为 package 聚合贡献
+一次。Patch 1 不建立 exact-version 排行。
+
+Patch 1 只提供匿名公开 API，不增加 Workshop 前端组件、榜单页面、排序控件或
+客户端 store：
+
+```text
+GET|HEAD /workshop/api/registry/downloads/rankings?ps={pageSize}&pn={pageNumber}
+GET|HEAD /workshop/api/registry/packages/{packageId}/downloads
+```
+
+分页排行只接受 `ps` 与 `pn` 两个 query 参数；两者都是 canonical 十进制正
+整数，`ps` 最大 `100`。缺失、重复、空值、前导零、超限、额外参数或会造成
+安全整数 offset 溢出的组合返回稳定 `400`。超出最后一页返回成功空 `items`，
+不把大页号映射回最后一页。单 package endpoint 不接受 query，并以既有
+canonical `packageId` schema 校验 path。
+
+两个 API writer 都只产生当前版本 Envelope。分页响应固定为：
+
+```text
+asOf + pn + ps + totalItems
++ items[{ rank, packageId, downloadCount }]
+```
+
+`downloadCount` 是该 package 全部版本的历史累计有效签发数；排序固定为
+`downloadCount DESC`，相同计数按 `packageId` binary ascending，`rank` 是该
+稳定全序中的一基位置。单 package 响应固定为
+`asOf + packageId + downloadCount`。两个接口都不接受 period/window/sort
+参数，也不返回 day/week/month/year 维度。HEAD 与 GET 使用完全相同的参数、
+快照、状态码与缓存语义，但不返回 body。
+
+公开可见性直接继承既有 Registry 投影，不为排行维护第二套状态：
+
+- durable aggregate 按稳定 `packageId` 保留历史累计值，release yank、package
+  withdraw、恢复或当前没有可安装版本都不清零、不搬移计数；
+- 主排行只包含当前 public Registry 中 `available` 且至少有一个
+  `available` release 的 package；
+- withdrawn 或不存在的 package 不进入排行，单 package API 按既有公开详情
+  语义返回 `404`，不借计数接口重新暴露 tombstone；
+- package 仍为 available、但全部 release 已 yanked 时不进入主排行；由于其
+  精确历史详情仍公开，单 package API 继续返回累计 `downloadCount`；
+- package 恢复或重新拥有可安装 release 后，原累计值重新进入主排行，不从零
+  开始，也不补算隐藏期间不存在的签发事件。
+
+缓存边界直接参考 applause rankings：
+
+1. durable aggregate 是唯一 authority；Next.js/Vercel Runtime Cache 与 CDN
+   都只是公开读优化，缓存故障必须回源，不能改变计数或 API 可用性。
+2. Runtime Cache 保存一份已解码再编码的当前版本规范排行快照，不按 `pn/ps`
+   为每页重复读取 durable store；分页 API 从同一快照稳定排序后切片，单
+   package API 从同一快照按 `packageId` 精确投影。
+3. Runtime Cache key 至少绑定 schema version、部署环境以及影响公开 package
+   投影的 Registry identity；未知、未来或不匹配快照失败关闭并回源。并发
+   miss 使用同一个 in-process singleflight。
+4. Runtime Cache value 复用 HTTP response codec；读取把外部值视为 `unknown`
+   并经 Zod/versioned Envelope 解码，writer 只写当前版本。后台 cache write
+   使用 `after()`，失败不把成功的 authority read 改成失败响应。
+5. Runtime Cache 与 CDN 共用从 authority `asOf` 开始的 15 秒传播预算：
+   最多 11 秒 public `s-maxage`，最后 4 秒保留给整数秒 Age、cache miss 与
+   前台传输。排行是历史累计总量，没有自然 period 换代或 period cache key。
+6. 成功响应使用
+   `Cache-Control: public, max-age=0, must-revalidate`、
+   `Vercel-CDN-Cache-Control: public, s-maxage={0..11}`、环境隔离的
+   `Vercel-Cache-Tag` 与 authority-age metadata。`s-maxage=0` 时使用
+   `no-store`，不能发送已经过传播预算的 snapshot。
+7. CDN 按 canonical path/query 缓存最终分页或单 package HTTP 响应；Runtime
+   Cache namespace、tag 与 key 使用 Workshop download 专属前缀，不与
+   applause、Preview 或 Production 共享。
+8. 这些匿名聚合响应不进入 Service Worker、浏览器持久存储或 auth/session
+   cache，也不返回 consumer subject、逐用户去重状态或签名 URL。
+
+## 5. V2 iframe 与本地 controller
+
+Workshop iframe 仍是 artifact 网络获取方；Scripts controller 不接收 Cookie、
+session、presigned URL、delegation token 或 private Store credential，也不
+从 Tavern origin 直接访问 Blob。
+
+iframe 只把已经取得的原始 `.dymod` bytes 和固定公开 identity 通过既有有界
+transferable buffer 协议交给 controller。controller 继续独立验证：
+
+- 固定 Registry identity 与 ReleaseDocument/artifact identity；
+- artifact 完整 SHA-256 与 byte length；
+- `.dymod` 历史 manifest 原文 Ed25519 签名；
+- strict ZIP profile、文件闭包、ordering、schema 与 hard caps。
+
+成功下载不等于允许 Tavern 写入；controller 的 snapshot CAS、ownership、
+preview/plan binding 与 D-007 首错停止模型保持不变。presigned URL、下载时间
+和 Workshop account 不进入 Tavern ledger 或 `planHash`。
+
+不需要新 artifact bytes 的纯卸载、关闭或本地修复是否仍要求在线登录，由
+既有计划输入决定：Patch 1 不为了证明在线而下载无关 artifact。任何真正发起
+private `.dymod` 获取的路径都必须经过本规格的登录入口。
+
+## 6. 缓存与 URL 泄漏边界
+
+- public Registry、ReleaseDocument 与图片继续使用既有 public immutable
+  cache policy。
+- private `.dymod` 可以由 Vercel Blob 在有效签名 URL 下提供 CDN 读取，但
+  private object 本身不能因缓存变成匿名 public。
+- Workshop API、HTML/RSC、Service Worker、Cache Storage、`localStorage`、
+  IndexedDB 和应用日志不得持久化仍有效的签名 URL。
+- 业务状态只保存 artifact hash/length 和公开 package/release identity；
+  重试时重新请求安装入口，不从持久化 URL 恢复。
+- redirect/JSON 响应和 Blob 请求都使用 `no-referrer`；Workshop 不把签名
+  URL 作为站内导航、分享链接、analytics 属性或错误上下文。
+
+浏览器或用户已经取得的 `.dymod` bytes 不可被远程撤回。Patch 1 不把浏览器
+HTTP cache、内存 buffer 或用户文件系统描述成平台可撤销存储。
+
+## 7. 迁移与兼容
+
+Patch 1 实现不能只把新入口加登录，同时继续把相同 `.dymod` 留在 public
+Store；那只是隐藏入口，不满足已确认目标。
+
+每个环境的切换顺序至少为：
+
+1. 为已发布 release 写入并验证 private Store artifact 副本；
+2. 部署能够读取 private publication fact、验证登录并签发 exact URL 的
+   Workshop runtime；
+3. 发布不再暴露 public artifact locator 的 Registry Index v2；
+4. 验证匿名 direct URL 失败、登录签发成功、过期 URL 失败和 controller
+   验签成功；
+5. 再按独立、可恢复的 cleanup 计划移除仍存在的 public artifact 对象。
+
+既有 public URL、第三方缓存或用户已经下载的 bytes 无法获得追溯保密性。
+Patch 1 只保证切换完成后的新匿名读取被 private Store 拒绝，不声称撤回历史
+公开内容。
+
+Preview 与 Production 分别迁移、分别验收，不跨环境复制 credential 或签名
+URL。本文不授权执行 Blob 复制、删除、Registry 发布、部署或 Production
+切换。
+
+## 8. 验收标准
+
+最低验收矩阵包括：
+
+- 匿名请求 canonical 安装入口返回 `401`，不产生 Blob 签名调用；
+- primary Cookie、embed Cookie 与合法
+  `workshop.artifact-download.v1` DPoP consumer 都进入同一个 artifact
+  authority 与签发 service；
+- applause DPoP token 不能下载 artifact，Workshop download token 不能调用
+  applause 或任何 Workshop 高风险接口；
+- Cookie 不可回传的受支持嵌入上下文直接复用现有 consumer DPoP flow，不出现
+  第二套 OAuth、token coordinator 或自定义 Bearer；
+- 只有 pathname 的匿名 private Blob 请求不能读取 bytes；
+- 登录请求只能取得所选 exact release 的 GET URL，不能扩大到其它 pathname、
+  HEAD/PUT/DELETE 或 Store；
+- URL 在服务端签发后的 300 秒有效期内读取正确 bytes，过期后的新 GET、Range
+  或重试失败；
+- URL、delegation/client signing token 与 private credential 不进入公开
+  Registry、ReleaseDocument、HTML/RSC、浏览器持久存储、日志或错误正文；
+- available release 可以下载；yanked、withdrawn、missing release 不签发；
+- 在旧 generation 或旧客户端计划仍把版本标为可安装、但服务端 current
+  Registry 已按既有规则判定不可安装时，不签发 URL；
+- 上架、下架、恢复后的签发结果与既有 Workshop artifact loader 对同一
+  current Registry 的判断一致，不在 Blob 签发层维护第二套状态规则；
+- 只有即将返回成功签发响应的请求产生 `artifact_url_issued`；认证、限流、
+  availability、signer、计数 authority 或结果校验失败均不产生；
+- 计数 authority 故障返回 `503` 且响应不含 `Location`、签名 URL 或 private
+  locator；不能先交付 URL 再异步补计；
+- Blob GET/Range、传输结果、controller 或 Tavern 操作不会额外增加签发计数；
+- 同一 subject 对同一 `packageId + exactVersion + artifactSha256` 在北京时间
+  同一自然日最多贡献一次，Cookie/DPoP 切换或并发请求不能绕过去重；
+- 排行分页 API 只接受有界 `ps/pn`，单 package API 返回同一快照中的精确
+  `packageId` 下载量；两者均无前端依赖；
+- 排行固定按历史累计 `downloadCount DESC, packageId ASC`，分页与单 package
+  响应都没有 period/sort 参数或日周月年字段；
+- Runtime Cache miss/写入失败回源 durable aggregate；CDN 与 Runtime Cache
+  共用 `15s = 11s shared + 4s headroom` 传播预算；
+- withdrawn package 的单包计数为 `404`；available 但全部 release yanked 的
+  package 只允许单包计数读取、不进入排行；恢复后沿用原累计值；
+- public Registry、README、ReleaseDocument 和图片仍可匿名读取；
+- Production/Preview credential 与对象严格隔离；
+- 下载 bytes 的 length/hash 与 Registry identity 一致；
+- controller 对篡改、错 release、坏签名、坏 ZIP、超限或未来 schema 继续
+  失败关闭；
+- provider/signing/Registry 不可用时不回退 public URL 或服务端无鉴权代理；
+- 迁移验收确认 public Store 不再保留可匿名读取的正式 `.dymod`。
+
+## 9. 明确不做
+
+- 不阻止已登录用户复制短期 URL 或转发已下载 `.dymod`。
+- 不把 package 变成付费 entitlement、订阅、许可证或设备席位模型。
+- 不新增 DRM、逐用户 artifact、账户水印或设备绑定密钥。
+- 不把 `.dymod` bytes 代理穿过 Next.js Function 作为默认下载路径。
+- 不让 Tavern controller 持有 DaoYuan 登录凭据或 Blob credential。
+- 下载排行不等于安装次数、活跃使用量或 Tavern 实际写入次数，不能用于授权
+  或改变 release 可安装性。
+- 不因 private artifact 改变 `.dymod` Ed25519 平台签名语义。
+
+## 10. Patch 1 决策登记
+
+| ID | 决策 | 状态 | 当前建议 |
+| --- | --- | --- | --- |
+| P1-D001 | 展示与 artifact Store 边界 | 已确认 | 展示 public；`.dymod` private |
+| P1-D002 | 下载授权形式 | 已确认 | 登录后 exact-path、GET-only、短期签名 URL |
+| P1-D003 | 防盗威胁模型 | 已确认 | 防匿名直链/抓取；不防登录用户再分发 |
+| P1-D004 | Registry locator 演进 | 已确认 | Index v2 移除 public artifact pathname |
+| P1-D005 | 普通下载的认证等级与 fallback | 已确认 | 与 `wiki.applause.v1` 一致：consumer；primary → embed Cookie，必要时 DPoP；复用既有代码 |
+| P1-D006 | 是否要求 Workshop profile/RBAC | 已确认 | 与普通 applause consumer 一致：不读取或创建 Workshop profile，不执行 RBAC |
+| P1-D007 | 签名 URL TTL | 已确认 | 服务端签发后固定 300 秒，不滚动；过期后重新完整鉴权 |
+| P1-D008 | 当前可安装事实的 authority | 已确认（继承既有规则） | 只信服务端 current Registry；版本资格完全沿用现有 Workshop 上下架规则，不新增决策 |
+| P1-D009 | 最小防滥用边界 | 已确认 | 复用 applause limiter；每 subject 每 60 秒 120 次，Cookie/DPoP 共用，`429 + Retry-After` |
+| P1-D010 | 下载次数排行 | 已确认 | `packageId` 历史累计总量；仅 `ps/pn` 分页排行 API + 单包计数 API；无 period/前端；复用 applause 缓存 |
+| P1-D011 | 下架与历史计数的公开可见性 | 已确认 | 计数保留；排行与单包 API 继承现有 public Registry 可见性，恢复后沿用累计值 |
+| P1-D012 | 计数 authority 故障时是否签发 | 已确认 | fail closed：返回 `503` 且不交付签名 URL；Runtime Cache/CDN 故障仍回源 |
+
+Patch 1 的 P1-D001 至 P1-D012 已全部确认。HTTP adapter、Zod codec、provider
+调用和测试夹具等能由现有仓库能力推导的实现细节，不升级成额外产品决策；若
+后续扩大产品或安全边界，再追加新的显式 decision。
