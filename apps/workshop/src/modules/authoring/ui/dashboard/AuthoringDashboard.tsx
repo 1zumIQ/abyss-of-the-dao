@@ -2,7 +2,6 @@
 
 import { Button } from '@daoyuan/ui/button';
 import { Input } from '@daoyuan/ui/input';
-import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
@@ -20,11 +19,13 @@ import {
   DASHBOARD_STAT_ITEMS,
   type DashboardStatFilter,
 } from './DashboardOverview';
-import { DashboardPackageRow } from './DashboardPackageRow';
 import {
-  DASHBOARD_STAGE_COPY,
-  DASHBOARD_STAGE_OPTIONS,
-} from './DashboardStatusProgress';
+  DashboardFilterMenu,
+  type DashboardSort,
+  type DashboardStageFilter,
+  type DashboardTypeFilter,
+} from './DashboardFilterMenu';
+import { DashboardPackageRow } from './DashboardPackageRow';
 import { createDlcPath, createModPath } from '../routes';
 
 // 审核/发布流水线仍处于瞬态、值得轮询刷新的阶段;等待人工审核不算瞬态。
@@ -43,9 +44,9 @@ export function AuthoringDashboard({ dashboard }: AuthoringDashboardProps) {
   const router = useRouter();
   const [activeStat, setActiveStat] = useState<DashboardStatFilter | null>(null);
   const [search, setSearch] = useState('');
-  const [stageFilter, setStageFilter] = useState<'all' | WorkshopAuthoringDashboardStageV1>('all');
-  const [typeFilter, setTypeFilter] = useState<'all' | 'mod' | 'dlc'>('all');
-  const [sort, setSort] = useState<'updated' | 'name'>('updated');
+  const [stageFilter, setStageFilter] = useState<DashboardStageFilter>('all');
+  const [typeFilter, setTypeFilter] = useState<DashboardTypeFilter>('all');
+  const [sort, setSort] = useState<DashboardSort>('updated');
 
   const hasTransient = dashboard.packages.some((item) => TRANSIENT_STAGES.has(item.stage));
   useEffect(() => {
@@ -163,43 +164,19 @@ export function AuthoringDashboard({ dashboard }: AuthoringDashboardProps) {
               placeholder="搜索名称或 ID"
               aria-label="搜索作品"
             />
-            <NativeSelect
-              size="sm"
-              value={stageFilter}
-              onChange={(event) => setStageFilter(
-                event.currentTarget.value as 'all' | WorkshopAuthoringDashboardStageV1,
-              )}
-              aria-label="按状态筛选"
-            >
-              <NativeSelectOption value="all">全部状态</NativeSelectOption>
-              {DASHBOARD_STAGE_OPTIONS.map((stage) => (
-                <NativeSelectOption key={stage} value={stage}>
-                  {DASHBOARD_STAGE_COPY[stage]}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-            <NativeSelect
-              size="sm"
-              value={typeFilter}
-              onChange={(event) => setTypeFilter(
-                event.currentTarget.value as 'all' | 'mod' | 'dlc',
-              )}
-              aria-label="按类型筛选"
-            >
-              <NativeSelectOption value="all">全部类型</NativeSelectOption>
-              <NativeSelectOption value="mod">MOD</NativeSelectOption>
-              <NativeSelectOption value="dlc">官方 DLC</NativeSelectOption>
-            </NativeSelect>
             <div className="c-toolbar__spacer" />
-            <NativeSelect
-              size="sm"
-              value={sort}
-              onChange={(event) => setSort(event.currentTarget.value as 'updated' | 'name')}
-              aria-label="排序方式"
-            >
-              <NativeSelectOption value="updated">最近更新</NativeSelectOption>
-              <NativeSelectOption value="name">名称</NativeSelectOption>
-            </NativeSelect>
+            <DashboardFilterMenu
+              onClearFilters={() => {
+                setStageFilter('all');
+                setTypeFilter('all');
+              }}
+              onSortChange={setSort}
+              onStageChange={setStageFilter}
+              onTypeChange={setTypeFilter}
+              sort={sort}
+              stage={stageFilter}
+              type={typeFilter}
+            />
           </div>
           {visiblePackages.length === 0 ? (
             <div className="c-empty">
@@ -229,8 +206,8 @@ export function AuthoringDashboard({ dashboard }: AuthoringDashboardProps) {
               <div className="c-dashboard-table__head" aria-hidden="true">
                 <span>作品 / ID</span>
                 <span>状态进度</span>
-                <span>版本 / 发布</span>
-                <span>最近更新</span>
+                <span>正式版本</span>
+                <span>更新时间</span>
                 <span>操作</span>
               </div>
               {visiblePackages.map((item) => (

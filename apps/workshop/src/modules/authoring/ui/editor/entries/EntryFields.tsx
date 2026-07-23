@@ -41,13 +41,13 @@ function AdvancedFieldDescription({ controlId, field }: Readonly<{
   return (
     <FieldDescription id={`${controlId}-description`} className="c-entries-field-meta">
       <span>{metadata.meaning}</span>
-      <span className="c-entries-field-meta__facts">
-        <span>默认：{metadata.defaultValue}</span>
-        <span aria-hidden="true">·</span>
-        <span>{metadata.validRange}</span>
-      </span>
+      <span className="c-entries-field-meta__range">{metadata.validRange}</span>
     </FieldDescription>
   );
+}
+
+function advancedFieldDescribedBy(controlId: string): string {
+  return `${controlId}-description ${controlId}-default`;
 }
 
 function AdvancedFieldCopy({ controlId, field, label }: Readonly<{
@@ -59,6 +59,37 @@ function AdvancedFieldCopy({ controlId, field, label }: Readonly<{
     <div className="c-entries-advanced-field__copy">
       <FieldLabel htmlFor={controlId}>{label}</FieldLabel>
       <AdvancedFieldDescription controlId={controlId} field={field} />
+    </div>
+  );
+}
+
+function AdvancedFieldControl({
+  boolean = false,
+  children,
+  controlId,
+  feedback = null,
+  field,
+}: Readonly<{
+  boolean?: boolean;
+  children: ReactNode;
+  controlId: string;
+  feedback?: ReactNode;
+  field: WorldbookAdvancedFieldKey;
+}>) {
+  return (
+    <div
+      className={`c-entries-advanced-field__control${boolean
+        ? ' c-entries-advanced-field__control--boolean'
+        : ''}`}
+    >
+      {children}
+      <span
+        className="c-entries-advanced-field__default"
+        id={`${controlId}-default`}
+      >
+        默认：{WORLDBOOK_ADVANCED_FIELD_METADATA[field].defaultValue}
+      </span>
+      {feedback}
     </div>
   );
 }
@@ -75,15 +106,15 @@ function BooleanField({ advancedField, checked, disabled, label, name, onChange 
     return (
       <Field className="c-entries-advanced-field">
         <AdvancedFieldCopy controlId={name} field={advancedField} label={label} />
-        <div className="c-entries-advanced-field__control c-entries-advanced-field__control--boolean">
+        <AdvancedFieldControl boolean controlId={name} field={advancedField}>
           <Checkbox
             id={name}
-            aria-describedby={`${name}-description`}
+            aria-describedby={advancedFieldDescribedBy(name)}
             checked={checked}
             disabled={disabled}
             onCheckedChange={(value) => onChange(value === true)}
           />
-        </div>
+        </AdvancedFieldControl>
       </Field>
     );
   }
@@ -132,7 +163,9 @@ function NumberField({ advancedField, description, disabled, label, max, min, na
   onClear?: () => void;
   value: number | string | null;
 }>) {
-  const baseDescriptionId = advancedField || description ? `${name}-description` : undefined;
+  const baseDescriptionId = advancedField
+    ? advancedFieldDescribedBy(name)
+    : description ? `${name}-description` : undefined;
   const errorId = `${name}-error`;
   const [touched, setTouched] = useState(false);
   const error = touched ? draftNumberInputError(value, { min, max }) : null;
@@ -162,10 +195,13 @@ function NumberField({ advancedField, description, disabled, label, max, min, na
     return (
       <Field className="c-entries-advanced-field" data-invalid={error ? true : undefined}>
         <AdvancedFieldCopy controlId={name} field={advancedField} label={label} />
-        <div className="c-entries-advanced-field__control">
+        <AdvancedFieldControl
+          controlId={name}
+          feedback={error ? <FieldError id={errorId}>{error}</FieldError> : null}
+          field={advancedField}
+        >
           {input}
-          {error ? <FieldError id={errorId}>{error}</FieldError> : null}
-        </div>
+        </AdvancedFieldControl>
       </Field>
     );
   }
@@ -191,10 +227,10 @@ function NullableBooleanField({ advancedField, disabled, label, name, onChange, 
   return (
     <Field className="c-entries-advanced-field">
       <AdvancedFieldCopy controlId={name} field={advancedField} label={label} />
-      <div className="c-entries-advanced-field__control">
+      <AdvancedFieldControl controlId={name} field={advancedField}>
         <NativeSelect
           id={name}
-          aria-describedby={`${name}-description`}
+          aria-describedby={advancedFieldDescribedBy(name)}
           value={value === null ? 'default' : String(value)}
           disabled={disabled}
           onChange={(event) => onChange(event.currentTarget.value === 'default' ? null : event.currentTarget.value === 'true')}
@@ -203,7 +239,7 @@ function NullableBooleanField({ advancedField, disabled, label, name, onChange, 
           <NativeSelectOption value="true">开启</NativeSelectOption>
           <NativeSelectOption value="false">关闭</NativeSelectOption>
         </NativeSelect>
-      </div>
+      </AdvancedFieldControl>
     </Field>
   );
 }
@@ -222,17 +258,17 @@ function AdvancedSelectField({ children, disabled, field, idPrefix, label, onCha
   return (
     <Field className="c-entries-advanced-field">
       <AdvancedFieldCopy controlId={controlId} field={field} label={label} />
-      <div className="c-entries-advanced-field__control">
+      <AdvancedFieldControl controlId={controlId} field={field}>
         <NativeSelect
           id={controlId}
-          aria-describedby={`${controlId}-description`}
+          aria-describedby={advancedFieldDescribedBy(controlId)}
           value={value}
           disabled={disabled}
           onChange={(event) => onChange(event.currentTarget.value)}
         >
           {children}
         </NativeSelect>
-      </div>
+      </AdvancedFieldControl>
     </Field>
   );
 }
@@ -250,16 +286,16 @@ function AdvancedTextField({ disabled, field, idPrefix, label, onChange, value }
   return (
     <Field className="c-entries-advanced-field">
       <AdvancedFieldCopy controlId={controlId} field={field} label={label} />
-      <div className="c-entries-advanced-field__control">
+      <AdvancedFieldControl controlId={controlId} field={field}>
         <Input
           id={controlId}
-          aria-describedby={`${controlId}-description`}
+          aria-describedby={advancedFieldDescribedBy(controlId)}
           value={value}
           maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH}
           disabled={disabled}
           onChange={(event) => onChange(event.currentTarget.value)}
         />
-      </div>
+      </AdvancedFieldControl>
     </Field>
   );
 }
