@@ -3,14 +3,21 @@ import { describe, expect, it } from 'vitest';
 import {
   DPOP_CONSUMER_SCHEMA_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+  WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
   decodeBoundDpopAttempt,
   decodeDpopAttemptCreateResponse,
   decodeDpopAttemptResultRequest,
   decodeDpopAttemptResultResponse,
+  decodeDpopTokenExchangeError,
+  decodeDpopTokenExchangeRequest,
+  decodeDpopTokenExchangeSuccess,
   encodeBoundDpopAttempt,
   encodeDpopAttemptCreateResponse,
   encodeDpopAttemptResultRequest,
   encodeDpopAttemptResultResponse,
+  encodeDpopTokenExchangeError,
+  encodeDpopTokenExchangeRequest,
+  encodeDpopTokenExchangeSuccess,
   isWikiApplauseConsumerRequest,
 } from './dpop-consumer';
 
@@ -83,6 +90,37 @@ describe('DPoP consumer contracts', () => {
     expect(decodeDpopAttemptResultResponse({
       schemaVersion: DPOP_CONSUMER_SCHEMA_VERSION + 1,
       data: { status: 'pending' },
+    })).toBeNull();
+  });
+
+  it('round-trips the browser-safe grant exchange success and typed failures', () => {
+    const grant = 'grant.header.signature';
+    const accessToken = 'access.header.signature';
+    const request = encodeDpopTokenExchangeRequest({
+      grant,
+      consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+    });
+    const success = encodeDpopTokenExchangeSuccess({
+      consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+      tokenType: 'DPoP',
+      accessToken,
+      expiresAt: '2026-07-24T08:05:00.000Z',
+    });
+    const failure = encodeDpopTokenExchangeError({ error: 'reauth-required' });
+
+    expect(decodeDpopTokenExchangeRequest(request)).toEqual(request.data);
+    expect(decodeDpopTokenExchangeSuccess(success)).toEqual(success.data);
+    expect(decodeDpopTokenExchangeError(failure)).toEqual(failure.data);
+    expect(decodeDpopTokenExchangeRequest({
+      schemaVersion: 1,
+      data: {
+        ...request.data,
+        audience: 'client-controlled',
+      },
+    })).toBeNull();
+    expect(decodeDpopTokenExchangeError({
+      schemaVersion: 2,
+      data: failure.data,
     })).toBeNull();
   });
 
