@@ -150,6 +150,7 @@ describe('styles', () => {
     expect(sortControlRule).toContain('height: var(--sort-control-height);');
     expect(sortControlRule).toContain('padding: 0;');
     expect(sortControlRule).toContain('border-radius: calc(var(--sort-control-height) / 2);');
+    expect(sortControlRule).toContain('background: var(--background);');
     expect(readRule('.c-filter-panel__sort-control::before')).toContain(
       'left: calc(var(--sort-control-indicator-center) - (var(--sort-control-indicator-size) / 2));',
     );

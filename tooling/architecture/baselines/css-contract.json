@@ -5,7 +5,7 @@
         "stylesheets": [
           "6b49da8482fa11619e4709fc998d564226d94a80e1e1107244fd9d97bbcded1b",
           "f742d770829950c94d1abd56a38e8a83b1fd2493467c0f51e609eea9b11baeea",
-          "ce43d40daef77a28ea1e9a22a4ec4834640a9b1a90610f2e1d15101d1d5125a7"
+          "b632d21d080aaf38740aca7437ab39e5ed43c1453d829239d2cd6f8047077e9e"
         ]
       }
     ],
@@ -15883,14 +15883,14 @@
                 "value": "calc(var(--sort-control-height) / 2)"
               },
               {
+                "property": "background",
+                "type": "declaration",
+                "value": "var(--background)"
+              },
+              {
                 "property": "-webkit-backdrop-filter",
                 "type": "declaration",
                 "value": "blur(.5rem)saturate(130%)"
-              },
-              {
-                "property": "background",
-                "type": "declaration",
-                "value": "#090c08b8"
               },
               {
                 "property": "flex",
@@ -44737,7 +44737,7 @@
           "media": 63,
           "rules": 1822
         },
-        "semanticSha256": "ce43d40daef77a28ea1e9a22a4ec4834640a9b1a90610f2e1d15101d1d5125a7"
+        "semanticSha256": "b632d21d080aaf38740aca7437ab39e5ed43c1453d829239d2cd6f8047077e9e"
       },
       {
         "ast": [
