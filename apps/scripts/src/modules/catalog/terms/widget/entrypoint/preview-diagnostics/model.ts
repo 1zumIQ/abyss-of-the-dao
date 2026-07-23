@@ -4,6 +4,10 @@ import type {
   TermWidgetLoaderTarget,
   TermWidgetRuntimeLoadMode,
 } from '../loader-core';
+import {
+  inspectAbortTimeoutCapabilities,
+  type AbortTimeoutStrategy,
+} from '../abort-timeout';
 
 export type PreviewDiagnosticSeverity = 'loading' | 'success' | 'warning' | 'error';
 
@@ -48,6 +52,9 @@ export type PreviewDiagnosticsEnvironment = {
   features: {
     moduleScript: boolean;
     fetch: boolean;
+    abortController: boolean;
+    abortSignalTimeout: boolean;
+    abortTimeoutStrategy: AbortTimeoutStrategy;
     customElements: boolean;
     shadowRoot: boolean;
     attachShadow: boolean;
@@ -138,6 +145,7 @@ export function readPreviewDiagnosticsEnvironment(
   const eligibleMessageCount = messages.filter(isDomEligibleTavernMessage).length;
   const highlights = Array.from(document.querySelectorAll('dao-term'));
   const configHelper = document.querySelector('#bp-switch-bubble, .bp-switch-bubble');
+  const abortTimeout = inspectAbortTimeoutCapabilities(targetWindow);
 
   return {
     pageUrl: String(targetWindow.location?.href ?? ''),
@@ -169,6 +177,9 @@ export function readPreviewDiagnosticsEnvironment(
     features: {
       moduleScript: 'noModule' in document.createElement('script'),
       fetch: typeof targetWindow.fetch === 'function',
+      abortController: abortTimeout.abortController,
+      abortSignalTimeout: abortTimeout.abortSignalTimeout,
+      abortTimeoutStrategy: abortTimeout.strategy,
       customElements: typeof targetWindow.customElements !== 'undefined',
       shadowRoot: typeof constructors.ShadowRoot !== 'undefined',
       attachShadow: typeof constructors.HTMLElement?.prototype?.attachShadow === 'function',
@@ -305,6 +316,9 @@ export function formatPreviewDiagnosticsReport(
     '[运行时能力]',
     `module script: ${environment.features.moduleScript}`,
     `fetch: ${environment.features.fetch}`,
+    `AbortController: ${environment.features.abortController}`,
+    `AbortSignal.timeout: ${environment.features.abortSignalTimeout}`,
+    `索引超时策略: ${abortTimeoutStrategyLabel(environment.features.abortTimeoutStrategy)}`,
     `customElements: ${environment.features.customElements}`,
     `ShadowRoot: ${environment.features.shadowRoot}`,
     `HTMLElement.attachShadow: ${environment.features.attachShadow}`,
@@ -321,6 +335,17 @@ export function formatPreviewDiagnosticsReport(
       ? state.errors.map((error) => `${error.stage}: ${error.message}`).join('\n')
       : '无',
   ].join('\n');
+}
+
+function abortTimeoutStrategyLabel(strategy: AbortTimeoutStrategy): string {
+  switch (strategy) {
+    case 'abort-signal-timeout':
+      return 'AbortSignal.timeout 原生实现';
+    case 'abort-controller-fallback':
+      return 'AbortController + setTimeout 兼容回退';
+    case 'unavailable':
+      return '不可用';
+  }
 }
 
 function rectanglesOverlap(first: DOMRect, second: DOMRect): boolean {

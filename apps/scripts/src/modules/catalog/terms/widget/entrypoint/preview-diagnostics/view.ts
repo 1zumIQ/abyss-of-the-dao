@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import {
   concludePreviewDiagnostics,
   formatPreviewDiagnosticsReport,
@@ -11,6 +12,10 @@ export const PREVIEW_DIAGNOSTICS_STYLE_ID = 'dao-term-preview-diagnostics-style'
 export const PREVIEW_DIAGNOSTICS_CLEANUP_KEY = '__DaoYuanTermWidgetPreviewDiagnosticsCleanup__';
 
 const POSITION_STORAGE_KEY = '__daoyuan_term_widget_preview_diagnostics_position_v1__';
+const savedPositionSchema = z.object({
+  left: z.number().finite(),
+  top: z.number().finite(),
+});
 
 type PreviewDiagnosticsHostWindow = Window & {
   __DaoYuanTermWidgetPreviewDiagnosticsCleanup__?: () => void;
@@ -181,10 +186,11 @@ export async function mountPreviewDiagnosticsView({
       const parsed: unknown = JSON.parse(
         targetWindow.localStorage.getItem(POSITION_STORAGE_KEY) ?? 'null',
       );
-      if (!isSavedPosition(parsed)) {
+      const position = savedPositionSchema.safeParse(parsed);
+      if (!position.success) {
         return;
       }
-      setFixedPosition(bubble, parsed.left, parsed.top);
+      setFixedPosition(bubble, position.data.left, position.data.top);
       clampElement(bubble);
     } catch {
       // Keep the CSS default position when storage is unavailable or malformed.
@@ -770,15 +776,4 @@ async function copyReport({
   targetWindow.setTimeout(() => {
     button.textContent = '复制诊断结果';
   }, 1_800);
-}
-
-function isSavedPosition(value: unknown): value is { left: number; top: number } {
-  if (!value || typeof value !== 'object') {
-    return false;
-  }
-  const record = value as Record<string, unknown>;
-  return typeof record.left === 'number'
-    && Number.isFinite(record.left)
-    && typeof record.top === 'number'
-    && Number.isFinite(record.top);
 }
