@@ -65,6 +65,35 @@ describe('preview diagnostics model', () => {
       message: 'loader 失败：Failed to load module',
     });
   });
+
+  it('reports the AbortController timeout fallback when native timeout is missing', () => {
+    const timeoutDescriptor = Object.getOwnPropertyDescriptor(window.AbortSignal, 'timeout');
+    Object.defineProperty(window.AbortSignal, 'timeout', {
+      configurable: true,
+      value: undefined,
+    });
+
+    try {
+      const state = createPreviewDiagnosticsState();
+      const environment = readPreviewDiagnosticsEnvironment(window);
+      const report = formatPreviewDiagnosticsReport({ state, environment });
+
+      expect(environment.features).toMatchObject({
+        abortController: true,
+        abortSignalTimeout: false,
+        abortTimeoutStrategy: 'abort-controller-fallback',
+      });
+      expect(report).toContain('AbortController: true');
+      expect(report).toContain('AbortSignal.timeout: false');
+      expect(report).toContain('索引超时策略: AbortController + setTimeout 兼容回退');
+    } finally {
+      if (timeoutDescriptor) {
+        Object.defineProperty(window.AbortSignal, 'timeout', timeoutDescriptor);
+      } else {
+        Reflect.deleteProperty(window.AbortSignal, 'timeout');
+      }
+    }
+  });
 });
 
 function viRect(

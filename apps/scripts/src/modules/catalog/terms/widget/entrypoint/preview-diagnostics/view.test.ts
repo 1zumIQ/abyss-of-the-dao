@@ -25,6 +25,39 @@ afterEach(() => {
 });
 
 describe('preview diagnostics view', () => {
+  it('restores only finite numeric coordinates from storage', async () => {
+    localStorage.setItem(
+      '__daoyuan_term_widget_preview_diagnostics_position_v1__',
+      JSON.stringify({ left: 72, top: 96 }),
+    );
+
+    mountedView = await mountPreviewDiagnosticsView({
+      targetWindow: window,
+      onRetry: vi.fn(),
+      onRefresh: vi.fn(),
+    });
+
+    expect(mountedView.bubble.style.left).not.toBe('');
+    expect(mountedView.bubble.style.top).not.toBe('');
+    mountedView.dispose();
+    mountedView = undefined;
+    document.body.innerHTML = '';
+    document.head.querySelector(`#${PREVIEW_DIAGNOSTICS_STYLE_ID}`)?.remove();
+
+    localStorage.setItem(
+      '__daoyuan_term_widget_preview_diagnostics_position_v1__',
+      JSON.stringify({ left: '72', top: 96 }),
+    );
+    mountedView = await mountPreviewDiagnosticsView({
+      targetWindow: window,
+      onRetry: vi.fn(),
+      onRefresh: vi.fn(),
+    });
+
+    expect(mountedView.bubble.style.left).toBe('');
+    expect(mountedView.bubble.style.top).toBe('');
+  });
+
   it('mounts an isolated, draggable panel and does not close the configuration helper', async () => {
     document.body.innerHTML = `
       <main id="chat">
