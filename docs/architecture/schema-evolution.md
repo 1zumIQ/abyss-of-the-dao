@@ -4,7 +4,7 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-07-22
+> 最近更新：2026-07-23
 >
 > 决策依据：[`2026-07-16-versioned-schema-envelopes.md`](../decisions/2026-07-16-versioned-schema-envelopes.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
 
@@ -61,6 +61,7 @@ Domain migration code reader 支持 flat v1 与 Envelope v2，encoder 只产生 
 | Applause HTTP、Runtime Cache | Envelope v2 | flat v1 | `@daoyuan/catalog/applause/protocol` |
 | Auth browser session response、`session-changed` 消息 | Envelope v2 | v1 / 无版本 legacy | `@daoyuan/auth/contracts` |
 | Auth OAuth state、HTTP error 与其余浏览器消息 | Envelope v2 | v1 / 无版本 legacy | `apps/wiki/src/modules/auth` |
+| Auth embed Cookie 往返 probe（目标，尚未实施） | Envelope v1 | 首版无历史版本 | `@daoyuan/auth/contracts` / `discord-auth-spec.md` |
 | Auth DPoP consumer attempt（目标，尚未实施） | Envelope v1 | 首版无历史版本 | `apps/wiki/src/modules/auth` / `discord-auth-spec.md` |
 | Redis account/source/global limiter | Envelope v2 | tuple / positional v1、legacy fields | `apps/wiki/src/modules/catalog/applause/server/redis` |
 | Redis Lua command/result ABI | Envelope v1 | positional legacy result | `redis/scripts/script-protocol.ts` |

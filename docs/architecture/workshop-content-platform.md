@@ -64,8 +64,9 @@ Wiki 与 Workshop 共用 Wiki 签发的 Discord 登录 Cookie，但不共用 Pos
 - Wiki 点赞不查询 Workshop PostgreSQL，也不受 Workshop 用户、角色或处罚状态影响。
 - Workshop 从共享 Cookie 验证 Discord principal，再在自己的 PostgreSQL 中查找发布者资料、包所有权和 RBAC。
 - Discord OAuth、callback 和 Cookie lifecycle 仍由 Wiki 路由拥有；OAuth 成功不依赖 Workshop PostgreSQL。
-- Wiki 与 Workshop 只共享 `@daoyuan/ui/account-settings-dialog` 的纯弹窗外观，各自 wrapper 提供会话 DTO、文案和动作；共享 UI 不读取会话或发起 OAuth。
-- Workshop 登录按钮调用 Wiki 拥有的认证入口。返回 Workshop 后必须重新权威读取共享会话，再执行 profile/RBAC；认证成功不等于拥有创作、审核、发布或管理员权限。
+- 只有纯弹窗外观进入 `@daoyuan/ui/account-settings-dialog`；Wiki 与 Workshop 通过目标 `@daoyuan/auth/browser` facade 复用无 React 的 policy、coordinator、类型化失败、穷尽 presenter 与协议客户端。两个 package 不互相依赖；presenter 统一产生精确文案和语义恢复动作，各 app wrapper 只提供会话 DTO、surface、受约束 `returnTo` 和动作，并选择 toast、Dialog 或页内呈现位置，不能改写或折叠认证错误。
+- Workshop 登录按钮在同一主域名 origin 内调用共享 browser facade，再由 facade 调用 Wiki 拥有的认证入口；不硬导航或重新加载当前 Workshop document，原 iframe、页内内存状态与顶层 Cookie 分区保持不变。认证完成后必须重新权威读取共享会话，再执行 profile/RBAC；共享 client 不读取或缓存 `WorkshopActor`，认证成功不等于拥有创作、审核、发布或管理员权限。
+- 同一请求若同时携带不同账户的有效 primary/embed Cookie，primary 固定胜出；不创建账户冲突状态或双 profile 查询。显式 adoption 只把当前可见 embed 分区同步为 primary，普通 Workshop 读取不写 Cookie，也不触碰其它 Tavern 分区。
 
 ### 3.2 `CardManifest`
 
@@ -230,6 +231,7 @@ Workshop 权限只存在于 Workshop PostgreSQL：
 - 首位管理员引导后，角色可以由当前 active admin 授予或撤销，也可以由拥有目标环境凭据的运维人员通过根级 `workshop:grant-moderator:*` / `workshop:grant-admin:*` 命令授予。运维入口不提供撤销，固定使用空 actor、`grantSource=operator` 和固定原因，并要求数据库中存在历史 bootstrap grant。
 - 角色变更和管理操作全部进入审计日志；运维授予与请求内 admin 授予复用同一套安全 revision、CAS 与不可变审计事务。
 - 目标认证策略实施后，`/workshop/admin` 与所有嵌套管理 document 只允许顶层渲染：响应统一包含 `Content-Security-Policy` 的 `frame-ancestors 'none'` 指令和 `X-Frame-Options: DENY`，允许嵌入页面中的管理入口使用受约束站内 href、`target="_blank"` 与 `rel="noopener noreferrer"` 打开隔离 opener 的新顶层页面，不替换 Tavern 宿主页面。这不改变共享 Cookie 或 RBAC；页面读取与 `/workshop/api/admin/**` mutation 仍分别重新验证当前 profile/角色、`banned`、来源、CAS 和审计。
+- 新顶层管理页只接受 primary Cookie，不把原 Tavern 分区 embed Cookie 通过 opener/message、URL grant、Cookie 复制或新 relay 转成 primary。缺少 primary 时调用 Wiki 顶层登录，保留精确管理 `returnTo`；成功后重新读取 Workshop profile/RBAC。
 
 ### 5.3 处罚边界
 
