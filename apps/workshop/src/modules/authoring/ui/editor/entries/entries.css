@@ -374,14 +374,11 @@
 .c-entries-field-meta {
   display: grid;
   margin: 0;
-  gap: 0.25rem;
-  line-height: 1.55;
+  gap: 0.125rem;
+  line-height: 1.5;
 }
 
-.c-entries-field-meta__facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
+.c-entries-field-meta__range {
   color: var(--text-faint);
   font-size: var(--text-xs);
 }
@@ -391,7 +388,7 @@
   align-items: center;
   grid-template-columns: minmax(0, 1fr) minmax(10rem, 16rem);
   gap: var(--space-4);
-  padding: var(--space-3) 0;
+  padding: var(--space-2) 0;
   border-bottom: 0.0625rem solid var(--line);
 }
 
@@ -409,16 +406,34 @@
   display: grid;
   width: 100%;
   min-width: 0;
-  gap: var(--space-2);
+  align-content: center;
+  align-self: center;
+  justify-items: start;
+  gap: var(--space-1);
 }
 
 .c-entries-advanced-field__control > [data-slot="native-select-wrapper"] {
   width: 100%;
 }
 
+.c-entries-advanced-field__control > [data-slot="input"],
+.c-entries-advanced-field__control > [data-slot="field-error"] {
+  width: 100%;
+}
+
+.c-entries-advanced-field__default {
+  width: 100%;
+  justify-self: stretch;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  text-align: end;
+  white-space: nowrap;
+}
+
 .c-entries-advanced-field__control--boolean {
-  width: auto;
-  justify-self: end;
+  width: 100%;
+  justify-self: stretch;
 }
 
 /* ---- 高级设置分组 ---- */
@@ -956,6 +971,7 @@
   }
 
   .c-entries-advanced-field__control--boolean {
+    width: auto;
     justify-self: start;
   }
 

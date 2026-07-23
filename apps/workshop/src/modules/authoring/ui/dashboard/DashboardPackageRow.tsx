@@ -4,6 +4,7 @@ import type {
   WorkshopAuthoringDashboardPackageV1,
   WorkshopAuthoringDashboardStageV1,
 } from '@/modules/authoring/domain';
+import { CopyTextButton } from '@/modules/authoring/ui/components/CopyTextButton';
 
 import { DashboardPackageActions } from './DashboardPackageActions';
 import {
@@ -52,35 +53,56 @@ export function DashboardPackageRow({ item }: DashboardPackageRowProps) {
               {item.packageType === 'dlc' ? '官方 DLC' : 'MOD'}
             </Badge>
             <h3 className="c-dashboard-row__name">{item.displayName || item.slug}</h3>
-            <Badge
-              className="c-dashboard-tag"
-              data-stage={item.stage}
-              variant={stageBadgeVariant(item.stage)}
-            >
-              {DASHBOARD_STAGE_COPY[item.stage]}
-            </Badge>
+            <span className="c-dashboard-row__stage-meta">
+              <Badge
+                className="c-dashboard-tag"
+                data-stage={item.stage}
+                variant={stageBadgeVariant(item.stage)}
+              >
+                {DASHBOARD_STAGE_COPY[item.stage]}
+              </Badge>
+              <Badge
+                className="c-dashboard-tag c-dashboard-row__version"
+                data-kind="version"
+                variant="outline"
+              >
+                {item.version ? `v${item.version}` : '版本未定'}
+              </Badge>
+            </span>
             {item.isReadOnly ? (
               <Badge className="c-dashboard-tag" data-kind="read-only" variant="outline">
                 只读
               </Badge>
             ) : null}
           </div>
-          <p className="c-dashboard-row__id c-mono c-truncate" title={item.packageId}>
-            {item.packageId}
+          <p className="c-dashboard-row__id">
+            <code className="c-mono c-truncate" title={item.packageId}>
+              {item.packageId}
+            </code>
+            <CopyTextButton
+              className="c-dashboard-row__copy"
+              label="复制作品 ID"
+              variant="ghost"
+              value={item.packageId}
+            />
           </p>
         </div>
       </div>
       <div className="c-dashboard-row__pipeline">
         <DashboardStatusProgress stage={item.stage} />
       </div>
-      <div className="c-dashboard-row__versions">
-        <span>草稿 v{item.version ?? '—'}</span>
-        <span>正式 {item.latestRelease?.version ?? '未发布'}</span>
-      </div>
-      <div className="c-dashboard-row__updated">
-        <time dateTime={item.lastChangedAt} title={formatAbsoluteTime(item.lastChangedAt)}>
+      <div className="c-dashboard-row__meta">
+        <time
+          className="c-dashboard-row__updated"
+          dateTime={item.lastChangedAt}
+          title={formatAbsoluteTime(item.lastChangedAt)}
+        >
           {formatRelativeTime(item.lastChangedAt)}
         </time>
+        <div className="c-dashboard-row__release">
+          <span>正式</span>
+          <strong>{item.latestRelease ? `v${item.latestRelease.version}` : '未发布'}</strong>
+        </div>
       </div>
       <DashboardPackageActions item={item} />
     </div>

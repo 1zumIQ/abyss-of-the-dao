@@ -454,33 +454,37 @@ export function VersionSubmissionWorkspace({ diffContent, editor }: VersionSubmi
       </section>
 
       <section aria-labelledby="release-validation-title" className="c-panel c-release-validation">
-        <div className="c-panel__head">
+        <div className="c-panel__head c-release-validation__head">
           <div className="c-release-validation__heading">
             <h3 className="c-panel__title" id="release-validation-title">完整校验</h3>
             <p className="c-panel__meta">保存草稿时不会自动运行；提交审核前需要通过一次完整检查。</p>
           </div>
-          <Badge variant={submitReady ? 'default' : 'outline'}>
-            {validationStatus(validationState.validation, coordinator.revision)}
-          </Badge>
+          <div className="c-release-validation__controls">
+            <Badge variant={submitReady ? 'default' : 'outline'}>
+              {validationStatus(validationState.validation, coordinator.revision)}
+            </Badge>
+            <div className="c-release-validation__actions">
+              <Button
+                disabled={!editor.permissions.canValidate || pending !== null}
+                onClick={() => void validate()}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                {pending === 'validation' ? '正在校验…' : '开始校验'}
+              </Button>
+              <Button
+                disabled={!editor.permissions.canSubmit || pending !== null}
+                onClick={() => void submit()}
+                size="sm"
+                type="button"
+              >
+                {pending === 'submit' ? '正在提交…' : '提交审核'}
+              </Button>
+            </div>
+          </div>
         </div>
         <div className="c-panel__body c-release-validation__body">
-          <div className="c-release-validation__actions">
-            <Button
-              disabled={!editor.permissions.canValidate || pending !== null}
-              onClick={() => void validate()}
-              type="button"
-              variant="outline"
-            >
-              {pending === 'validation' ? '正在校验…' : '开始校验'}
-            </Button>
-            <Button
-              disabled={!editor.permissions.canSubmit || pending !== null}
-              onClick={() => void submit()}
-              type="button"
-            >
-              {pending === 'submit' ? '正在提交…' : '提交审核'}
-            </Button>
-          </div>
           {isAuthoringValidationStale(validationState.validation, coordinator.revision) ? (
             <p className="c-ed-note c-ed-note--warning">
               这份校验报告已过期，不能用于提交；请针对当前内容重新校验。

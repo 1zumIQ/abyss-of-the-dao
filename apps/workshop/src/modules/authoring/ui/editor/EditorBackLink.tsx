@@ -1,15 +1,17 @@
+import { Button } from '@daoyuan/ui/button';
 import Link from 'next/link';
 
 import { authoringDashboardPath } from '../routes';
 
 export interface EditorBackLinkProps {
   className: string;
+  appearance?: 'link' | 'ghost';
 }
 
 /** Shared editor escape hatch; the mobile variant hides only the visual label. */
-export function EditorBackLink({ className }: EditorBackLinkProps) {
-  return (
-    <Link className={className} href={authoringDashboardPath} aria-label="返回创作中心">
+export function EditorBackLink({ appearance = 'link', className }: EditorBackLinkProps) {
+  const content = (
+    <>
       <svg
         className="c-ed-back__icon"
         width="16"
@@ -27,6 +29,22 @@ export function EditorBackLink({ className }: EditorBackLinkProps) {
         />
       </svg>
       <span className="c-ed-back__label">创作中心</span>
+    </>
+  );
+
+  if (appearance === 'ghost') {
+    return (
+      <Button asChild className={className} size="sm" variant="ghost">
+        <Link href={authoringDashboardPath} aria-label="返回创作中心">
+          {content}
+        </Link>
+      </Button>
+    );
+  }
+
+  return (
+    <Link className={className} href={authoringDashboardPath} aria-label="返回创作中心">
+      {content}
     </Link>
   );
 }
