@@ -4,9 +4,9 @@ import { notFound } from 'next/navigation';
 import {
   AdministrationAccessNotice,
   AdministrationPage,
-  cardManifestAdministrationRoute,
   CardManifestCatalog,
 } from '@/modules/administration/ui';
+import { cardManifestAdministrationRoute } from '@/modules/administration/routes';
 
 import {
   AdministrationPageAccessError,

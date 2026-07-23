@@ -1,7 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
+import {
+  WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+  encodeBoundDpopAttempt,
+} from '@daoyuan/auth/contracts';
 
 const repository = vi.hoisted(() => ({
+  create: vi.fn(),
+  claim: vi.fn(),
+  complete: vi.fn(),
+  read: vi.fn(),
+  consume: vi.fn(),
+}));
+const dpopRepository = vi.hoisted(() => ({
   create: vi.fn(),
   claim: vi.fn(),
   complete: vi.fn(),
@@ -13,11 +24,20 @@ vi.mock('@/modules/auth/external-embed/server', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/modules/auth/external-embed/server')>(),
   createRuntimeExternalEmbedAttemptRepository: () => repository,
 }));
+vi.mock('@/modules/auth/dpop-consumer/server', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/modules/auth/dpop-consumer/server')>(),
+  createRuntimeDpopAttemptRepository: () => dpopRepository,
+}));
 
 import { GET } from './route';
 
 const ORIGIN = 'https://daoyuan.mayuworld.com';
 const ATTEMPT_ID = 'a'.repeat(32);
+const DPOP_ATTEMPT = encodeBoundDpopAttempt({
+  attemptId: ATTEMPT_ID,
+  consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+  jkt: 'j'.repeat(43),
+});
 
 function startRequest(query: Record<string, string>): NextRequest {
   const url = new URL('/api/auth/discord/start', ORIGIN);
@@ -33,6 +53,7 @@ describe('/api/auth/discord/start external mode', () => {
     vi.stubEnv('DAOYUAN_DISCORD_CLIENT_ID', '123456789012345678');
     vi.stubEnv('DAOYUAN_DISCORD_CLIENT_SECRET', 'discord-secret');
     repository.claim.mockResolvedValue(true);
+    dpopRepository.claim.mockResolvedValue(DPOP_ATTEMPT);
   });
 
   afterEach(() => {
@@ -80,5 +101,30 @@ describe('/api/auth/discord/start external mode', () => {
 
     expect(response.status).toBe(302);
     expect(repository.claim).not.toHaveBeenCalled();
+  });
+
+  it('claims and binds a DPoP attempt before redirecting into Discord', async () => {
+    const response = await GET(startRequest({
+      mode: 'dpop',
+      attemptId: ATTEMPT_ID,
+    }));
+
+    expect(response.status).toBe(302);
+    expect(dpopRepository.claim).toHaveBeenCalledWith(ATTEMPT_ID);
+    expect(repository.claim).not.toHaveBeenCalled();
+    expect(response.headers.get('set-cookie')).toContain('__Host-daoyuan-oauth-');
+  });
+
+  it('fails closed when the DPoP attempt is expired or already claimed', async () => {
+    dpopRepository.claim.mockResolvedValueOnce(null);
+
+    const response = await GET(startRequest({
+      mode: 'dpop',
+      attemptId: ATTEMPT_ID,
+    }));
+
+    expect(response.status).toBe(400);
+    expect(response.headers.get('location')).toBeNull();
+    expect(response.headers.get('set-cookie')).toBeNull();
   });
 });

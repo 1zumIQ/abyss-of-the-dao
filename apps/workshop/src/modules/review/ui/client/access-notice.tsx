@@ -1,4 +1,6 @@
-import { createDiscordAuthStartPath } from '@daoyuan/auth/contracts';
+'use client';
+
+import { WorkshopLoginAction } from '@/modules/shell/ui';
 
 type ReviewAccessNoticeProps = Readonly<{
   kind: 'authentication' | 'forbidden';
@@ -6,13 +8,6 @@ type ReviewAccessNoticeProps = Readonly<{
 }>;
 
 export function ReviewAccessNotice({ kind, returnTo }: ReviewAccessNoticeProps) {
-  const loginHref = kind === 'authentication'
-    ? createDiscordAuthStartPath({
-        surface: 'prompt',
-        mode: 'redirect',
-        returnTo,
-      })
-    : null;
   return (
     <div className="l-container c-review-page">
       <div className="c-empty c-empty--full">
@@ -21,17 +16,15 @@ export function ReviewAccessNotice({ kind, returnTo }: ReviewAccessNoticeProps) 
         </h1>
         <p className="c-empty__description">
           {kind === 'authentication'
-            ? '审核工作台使用与 Wiki 相同的 Discord 主会话,并在每次读取与操作时重新校验权限。'
+            ? '审核工作台使用与 Wiki 相同的 Discord 登录会话，并在每次读取与操作时重新校验权限。'
             : '社区 MOD 需要 moderator 或 admin;官方 DLC 仅限当前有效的 admin。'}
         </p>
         <div className="c-empty__action">
           {kind === 'authentication' ? (
-            <a
+            <WorkshopLoginAction
               className="c-button c-button--outline c-button--lg"
-              href={loginHref!}
-            >
-              使用 Discord 登录
-            </a>
+              returnTo={returnTo}
+            />
           ) : (
             <a className="c-button c-button--outline c-button--lg" href="/workshop">返回 Workshop</a>
           )}

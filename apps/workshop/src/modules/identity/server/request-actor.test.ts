@@ -29,6 +29,7 @@ import {
 import {
   createWorkshopRequestIdentity,
   hasWorkshopPrimarySession,
+  hasWorkshopSession,
 } from './request-actor';
 
 const actor: WorkshopActor = {
@@ -61,11 +62,20 @@ function environment(
   };
 }
 
-async function tokenFor(environmentValues: Readonly<Record<string, string>>) {
-  return createDiscordSessionToken({
+async function tokenFor(
+  environmentValues: Readonly<Record<string, string>>,
+  identity: Readonly<{
+    id: string;
+    username: string;
+    displayName: string;
+  }> = {
     id: '123456789012345678',
     username: 'snow',
     displayName: 'Snow',
+  },
+) {
+  return createDiscordSessionToken({
+    ...identity,
     avatarHash: null,
   }, readAuthSessionRuntimeConfig(environmentValues), sessionIssuedAt);
 }
@@ -126,7 +136,7 @@ function createFakeService() {
 }
 
 describe('Workshop request identity composition', () => {
-  it('detects a verified primary session without provisioning a Workshop profile', async () => {
+  it('keeps primary-only document checks separate from the Workshop fallback order', async () => {
     const configEnvironment = environment();
     const { token } = await tokenFor(configEnvironment);
     const primaryRequest = new Request('http://127.0.0.1:3001/workshop/dashboard', {
@@ -138,9 +148,11 @@ describe('Workshop request identity composition', () => {
 
     await expect(hasWorkshopPrimarySession(primaryRequest, configEnvironment)).resolves.toBe(true);
     await expect(hasWorkshopPrimarySession(embedRequest, configEnvironment)).resolves.toBe(false);
+    await expect(hasWorkshopSession(primaryRequest, configEnvironment)).resolves.toBe(true);
+    await expect(hasWorkshopSession(embedRequest, configEnvironment)).resolves.toBe(true);
   });
 
-  it('ignores an embed-only session and does not require identity config for public reads', async () => {
+  it('accepts an embed-only session for Workshop profile reads', async () => {
     const configEnvironment = environment();
     const { token } = await tokenFor(configEnvironment);
     const request = new Request('http://127.0.0.1:3001/workshop', {
@@ -149,29 +161,32 @@ describe('Workshop request identity composition', () => {
     const fake = createFakeService();
     const requestIdentity = createWorkshopRequestIdentity(fake.service);
 
-    await expect(requestIdentity.readActor(request, {
-      VERCEL_ENV: configEnvironment.VERCEL_ENV,
-      DAOYUAN_AUTH_SESSION_SECRET: configEnvironment.DAOYUAN_AUTH_SESSION_SECRET,
-    })).resolves.toBeNull();
-    expect(fake.readActor).not.toHaveBeenCalled();
+    await expect(requestIdentity.readActor(request, configEnvironment)).resolves.toEqual(actor);
+    expect(fake.readActor).toHaveBeenCalledWith(
+      expect.objectContaining({
+        principal: { provider: 'discord', subject: '123456789012345678' },
+      }),
+      expect.any(Object),
+    );
   });
 
-  it('keeps existing-profile callbacks primary-only and skips config for embed sessions', async () => {
+  it('runs existing-profile callbacks for a verified embed session', async () => {
     const configEnvironment = environment();
     const { token } = await tokenFor(configEnvironment);
     const request = new Request('http://127.0.0.1:3001/workshop/api/dlc', {
       headers: { Cookie: `daoyuan-embed-session-development=${token}` },
     });
     const fake = createFakeService();
-    const callback = vi.fn(async () => 'must-not-run');
+    const callback = vi.fn(async () => 'embed-result');
     const requestIdentity = createWorkshopRequestIdentity(fake.service);
 
-    await expect(requestIdentity.withExistingActor(request, callback, {
-      VERCEL_ENV: configEnvironment.VERCEL_ENV,
-      DAOYUAN_AUTH_SESSION_SECRET: configEnvironment.DAOYUAN_AUTH_SESSION_SECRET,
-    })).resolves.toBeNull();
-    expect(callback).not.toHaveBeenCalled();
-    expect(fake.existingActorCallCount()).toBe(0);
+    await expect(requestIdentity.withExistingActor(
+      request,
+      callback,
+      configEnvironment,
+    )).resolves.toMatchObject({ result: 'embed-result' });
+    expect(callback).toHaveBeenCalledWith(actor, expect.any(Object));
+    expect(fake.existingActorCallCount()).toBe(1);
     expect(fake.mutationCallCount()).toBe(0);
   });
 
@@ -216,7 +231,7 @@ describe('Workshop request identity composition', () => {
     expect(fake.mutationCallCount()).toBe(0);
   });
 
-  it('accepts only the shared primary cookie and passes a minimal verified session onward', async () => {
+  it('accepts the shared primary cookie and passes a minimal verified session onward', async () => {
     const configEnvironment = environment();
     const { token } = await tokenFor(configEnvironment);
     const request = new Request('http://127.0.0.1:3001/workshop', {
@@ -243,7 +258,7 @@ describe('Workshop request identity composition', () => {
     );
   });
 
-  it('does not fall back to a valid embed cookie when the primary cookie is corrupt', async () => {
+  it('falls back to a valid embed cookie when the primary cookie is corrupt', async () => {
     const configEnvironment = environment();
     const { token } = await tokenFor(configEnvironment);
     const request = new Request('http://127.0.0.1:3001/workshop', {
@@ -254,8 +269,91 @@ describe('Workshop request identity composition', () => {
     const fake = createFakeService();
     const requestIdentity = createWorkshopRequestIdentity(fake.service);
 
-    await expect(requestIdentity.readActor(request, configEnvironment)).resolves.toBeNull();
-    expect(fake.readActor).not.toHaveBeenCalled();
+    await expect(requestIdentity.readActor(request, configEnvironment)).resolves.toEqual(actor);
+    expect(fake.readActor).toHaveBeenCalledWith(
+      expect.objectContaining({
+        principal: { provider: 'discord', subject: '123456789012345678' },
+      }),
+      expect.any(Object),
+    );
+  });
+
+  it('uses a valid primary account before a different valid embed account', async () => {
+    const configEnvironment = environment();
+    const { token: primaryToken } = await tokenFor(configEnvironment, {
+      id: '123456789012345678',
+      username: 'primary',
+      displayName: 'Primary',
+    });
+    const { token: embedToken } = await tokenFor(configEnvironment, {
+      id: '987654321098765432',
+      username: 'embed',
+      displayName: 'Embed',
+    });
+    const request = new Request('http://127.0.0.1:3001/workshop', {
+      headers: {
+        Cookie: [
+          `daoyuan-session-development=${primaryToken}`,
+          `daoyuan-embed-session-development=${embedToken}`,
+        ].join('; '),
+      },
+    });
+    const fake = createFakeService();
+    const requestIdentity = createWorkshopRequestIdentity(fake.service);
+
+    await expect(requestIdentity.readActor(request, configEnvironment)).resolves.toEqual(actor);
+    expect(fake.readActor).toHaveBeenCalledWith(
+      expect.objectContaining({
+        principal: { provider: 'discord', subject: '123456789012345678' },
+        identitySnapshot: expect.objectContaining({ username: 'primary' }),
+      }),
+      expect.any(Object),
+    );
+  });
+
+  it('re-verifies the session and Workshop profile on every request read', async () => {
+    const configEnvironment = environment();
+    const { token } = await tokenFor(configEnvironment);
+    const fake = createFakeService();
+    const requestIdentity = createWorkshopRequestIdentity(fake.service);
+    const firstRequest = new Request('http://127.0.0.1:3001/workshop/api/drafts', {
+      headers: { Cookie: `daoyuan-embed-session-development=${token}` },
+    });
+    const secondRequest = new Request('http://127.0.0.1:3001/workshop/api/drafts', {
+      headers: { Cookie: `daoyuan-embed-session-development=${token}` },
+    });
+
+    await expect(requestIdentity.readActor(firstRequest, configEnvironment)).resolves.toEqual(actor);
+    await expect(requestIdentity.readActor(secondRequest, configEnvironment)).resolves.toEqual(actor);
+    expect(fake.readActor).toHaveBeenCalledTimes(2);
+  });
+
+  it('accepts a verified embed Cookie for high-risk mutations without accepting DPoP', async () => {
+    const configEnvironment = environment();
+    const { token } = await tokenFor(configEnvironment);
+    const fake = createFakeService();
+    const requestIdentity = createWorkshopRequestIdentity(fake.service);
+    const embedRequest = new Request('http://127.0.0.1:3001/workshop/api/drafts', {
+      headers: { Cookie: `daoyuan-embed-session-development=${token}` },
+    });
+    const dpopRequest = new Request('http://127.0.0.1:3001/workshop/api/drafts', {
+      headers: {
+        Authorization: 'DPoP consumer-token',
+        DPoP: 'proof',
+      },
+    });
+
+    await expect(requestIdentity.withMutationActor(
+      embedRequest,
+      async () => commitWorkshopProfileMutation('updated'),
+      configEnvironment,
+    )).resolves.toMatchObject({ result: 'updated' });
+    await expect(requestIdentity.withMutationActor(
+      dpopRequest,
+      async () => commitWorkshopProfileMutation('must-not-run'),
+      configEnvironment,
+    )).rejects.toMatchObject({ code: 'AUTHENTICATION_REQUIRED' });
+    expect(fake.mutationCallCount()).toBe(1);
   });
 
   it('fails an unauthenticated mutation before reading Workshop identity keys', async () => {

@@ -21,6 +21,10 @@ export {
   type AuthSessionUnauthenticatedReason,
 } from './browser-session';
 
+export * from './browser-flow';
+export * from './dpop-consumer';
+export * from './embed-cookie-probe';
+
 export {
   EXTERNAL_AUTH_FRAME_SOURCE,
   EXTERNAL_AUTH_HOST_SOURCE,

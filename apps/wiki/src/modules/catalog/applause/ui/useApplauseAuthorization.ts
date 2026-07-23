@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAuth } from '@/modules/auth/client';
+import { WIKI_APPLAUSE_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
 
 /**
  * De-duplicates one embedded or first-party authentication attempt and drops
@@ -11,7 +12,11 @@ export function useApplauseAuthorization(identity: number): {
   authorize: () => boolean | Promise<boolean>;
   busy: boolean;
 } {
-  const { requireSession, session } = useAuth();
+  const {
+    consumerAuthorizations,
+    requireConsumer,
+    session,
+  } = useAuth();
   const identityRef = useRef(identity);
   const attemptRef = useRef(0);
   const promiseRef = useRef<Promise<boolean> | undefined>(undefined);
@@ -36,12 +41,19 @@ export function useApplauseAuthorization(identity: number): {
   useEffect(() => invalidate, [invalidate]);
 
   const authorize = useCallback((): boolean | Promise<boolean> => {
-    if (session) return true;
+    if (
+      session
+      || consumerAuthorizations.some(
+        (authorization) => (
+          authorization.consumerPolicyId === WIKI_APPLAUSE_CONSUMER_POLICY_ID
+        ),
+      )
+    ) return true;
     if (promiseRef.current) return promiseRef.current;
 
     const attempt = attemptRef.current + 1;
     attemptRef.current = attempt;
-    const result = requireSession();
+    const result = requireConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
     if (typeof result === 'boolean') return result;
 
     setBusy(true);
@@ -55,7 +67,7 @@ export function useApplauseAuthorization(identity: number): {
       });
     promiseRef.current = request;
     return request;
-  }, [requireSession, session]);
+  }, [consumerAuthorizations, requireConsumer, session]);
 
   return { authorize, busy };
 }

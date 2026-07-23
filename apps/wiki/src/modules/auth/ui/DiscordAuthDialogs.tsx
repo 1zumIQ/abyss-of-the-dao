@@ -7,7 +7,7 @@ import {
   ShieldCheck,
   UserRound,
 } from 'lucide-react';
-import type { AuthPromptState } from '@/modules/auth/contracts';
+import type { AuthPromptState } from '@daoyuan/auth/contracts';
 
 type DialogRootProps = {
   children?: ReactNode;

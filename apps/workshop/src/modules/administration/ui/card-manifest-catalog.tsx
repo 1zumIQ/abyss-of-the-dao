@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 
 import type { CardManifestAdministrationViewV1 } from '@/modules/administration/domain';
-import { cardManifestAdministrationRoute } from './routes';
+import { cardManifestAdministrationRoute } from '@/modules/administration/routes';
 
 function CopyableHash({
   label,

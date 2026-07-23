@@ -25,7 +25,7 @@ import {
   workshopAuthoringReadModelRequestService,
   workshopDraftResolutionPreviewRequestService,
 } from '@/modules/authoring/server';
-import { hasWorkshopPrimarySession } from '@/modules/identity/server';
+import { hasWorkshopSession } from '@/modules/identity/server';
 import {
   assertWorkshopBrowserJsonSize,
   parseWorkshopBrowserJsonForRsc,
@@ -67,7 +67,7 @@ export const loadAuthoringDashboard = privateWorkshopPageLoader(cache(async () =
 )));
 
 export const loadAuthoringSessionPresence = privateWorkshopPageLoader(cache(async () => (
-  hasWorkshopPrimarySession(await pageRequest('/workshop/dashboard'))
+  hasWorkshopSession(await pageRequest('/workshop/dashboard'))
 )));
 
 export const loadEditorShell = privateWorkshopPageLoader(cache(async (draftId: string) => (

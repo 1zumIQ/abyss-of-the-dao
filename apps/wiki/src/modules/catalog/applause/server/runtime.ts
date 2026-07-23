@@ -3,6 +3,11 @@ import 'server-only';
 import { getCache } from '@vercel/functions';
 import { after } from 'next/server';
 import { readAuthPrincipal } from '@/modules/auth/server/principal';
+import { readAuthSessionRuntimeConfig } from '@/modules/auth/server';
+import {
+  RedisDpopSecurityRepository,
+  authenticateDpopConsumerRequest,
+} from '@/modules/auth/dpop-consumer/server';
 import type { ApplauseRepository } from '@/modules/catalog/applause/application';
 import {
   createUpstashRedisStore,
@@ -34,7 +39,12 @@ export type ApplauseRuntimeServices = {
   repository: ApplauseRepository;
   rankingSnapshots: ApplauseRankingSnapshots;
   identifySource(header: string | null): { identifier: string; unknown: boolean };
-  authenticateAccount(request: Request): Promise<{ identifier: string } | null>;
+  authenticateAccount(request: Request): Promise<
+    | { identifier: string }
+    | { rateLimited: true; retryAfterSeconds: number }
+    | { unavailable: true }
+    | null
+  >;
 };
 
 let cachedServices: ApplauseRuntimeServices | undefined;
@@ -74,6 +84,9 @@ export function getApplauseRuntimeServices(
   const repository = new RedisApplauseRepository(redisStore, {
     keyspace: createApplauseStorageKeyspace(config.environment),
   });
+  const dpopSecurityRepository = new RedisDpopSecurityRepository(redisStore, {
+    environment: config.environment,
+  });
   const rankingCache = createVercelRuntimeRankingCache({
     environment: config.environment,
     featuredTopDatasetFingerprint: catalog.featuredTopDatasetFingerprint,
@@ -104,6 +117,34 @@ export function getApplauseRuntimeServices(
       return getApplauseSourceIdentifier(header, config.ipHmacSecret);
     },
     async authenticateAccount(request) {
+      const hasDpopCredential = request.headers.has('authorization')
+        || request.headers.has('dpop');
+      if (hasDpopCredential) {
+        let authConfig;
+        try {
+          authConfig = readAuthSessionRuntimeConfig();
+        } catch {
+          return { unavailable: true };
+        }
+        const authentication = await authenticateDpopConsumerRequest(
+          request,
+          authConfig,
+          dpopSecurityRepository,
+        );
+        switch (authentication.kind) {
+          case 'authenticated':
+            return { identifier: authentication.subject };
+          case 'unauthorized':
+            return null;
+          case 'rate-limited':
+            return {
+              rateLimited: true,
+              retryAfterSeconds: authentication.retryAfterSeconds,
+            };
+          case 'unavailable':
+            return { unavailable: true };
+        }
+      }
       const principal = await readAuthPrincipal(request);
       return principal
         ? { identifier: getApplauseAccountIdentifier(principal.subject, config) }

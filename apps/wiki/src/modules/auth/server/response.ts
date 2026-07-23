@@ -6,7 +6,7 @@ import {
   type AuthErrorCode,
   type AuthErrorResponse,
   type AuthSessionResponse,
-} from '@/modules/auth/contracts';
+} from '@daoyuan/auth/contracts';
 import type { SchemaEnvelope } from '@daoyuan/schema/versioned-envelope';
 
 export const AUTH_NO_STORE_HEADERS: Readonly<Record<string, string>> = Object.freeze({

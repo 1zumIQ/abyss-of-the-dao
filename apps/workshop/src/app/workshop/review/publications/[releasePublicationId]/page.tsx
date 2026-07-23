@@ -4,10 +4,12 @@ import { notFound } from 'next/navigation';
 import { releasePublicationIdSchema } from '@/modules/review/domain';
 import {
   PublicationStatus,
-  ReviewAccessNotice,
   ReviewPage,
 } from '@/modules/review/ui';
-import { PublicationRetry } from '@/modules/review/ui/client';
+import {
+  PublicationRetry,
+  ReviewAccessNotice,
+} from '@/modules/review/ui/client';
 
 import {
   captureReviewPageAccess,

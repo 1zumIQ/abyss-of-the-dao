@@ -6,7 +6,9 @@ import { useCallback, useEffect, useLayoutEffect, type ReactNode, } from 'react'
 import { usePathname } from 'next/navigation';
 import {
   AuthProvider, useAuth, type AuthDialogsRenderProps, type AuthNotice, } from '@/modules/auth/client';
-import type { AuthSessionResponse } from '@/modules/auth/contracts';
+import {
+  WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+} from '@daoyuan/auth/contracts';
 import {
   AuthPromptDialog, type AuthDialogPrimitives, } from '@/modules/auth/ui';
 import {
@@ -27,7 +29,9 @@ function ApplauseAuthRequiredBridge() {
   useEffect(() => {
     const onAuthRequired = (event: Event) => {
       const detail = (event as CustomEvent<ApplauseAuthRequiredDetail>).detail;
-      if (detail?.reason === 'expired') expireSession();
+      if (detail?.reason === 'expired') {
+        expireSession(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+      }
     };
     document.addEventListener(APPLAUSE_AUTH_REQUIRED_EVENT, onAuthRequired);
     return () => document.removeEventListener(APPLAUSE_AUTH_REQUIRED_EVENT, onAuthRequired);
@@ -37,12 +41,42 @@ function ApplauseAuthRequiredBridge() {
 }
 
 function ApplauseSessionBridge() {
-  const { session } = useAuth();
+  const {
+    consumerAuthorizations,
+    fetchConsumer,
+    session,
+  } = useAuth();
   const store = useApplauseStore();
+  const consumerAuthorization = consumerAuthorizations.find(
+    (authorization) => (
+      authorization.consumerPolicyId === WIKI_APPLAUSE_CONSUMER_POLICY_ID
+    ),
+  );
 
   useLayoutEffect(() => {
-    store.bindAuthSession(session?.sessionKey);
-  }, [session?.sessionKey, store]);
+    if (session) {
+      store.bindAuthSession(session.sessionKey);
+      return;
+    }
+    if (consumerAuthorization) {
+      store.bindAuthorization({
+        authorizationId: consumerAuthorization.authorizationId,
+        fetch: (input, init) => fetchConsumer(
+          WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+          input,
+          init,
+        ),
+        persistence: 'memory-only',
+      });
+      return;
+    }
+    store.bindAuthorization();
+  }, [
+    consumerAuthorization,
+    fetchConsumer,
+    session,
+    store,
+  ]);
 
   return null;
 }
@@ -110,19 +144,12 @@ function CatalogAuthDialogs({ isEmbed, settings, prompt }: AuthDialogsRenderProp
 
 export function AuthClientComposition({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const applauseStore = useApplauseStore();
   const { showToast } = useToast();
   const isEmbed = pathname.startsWith('/embed/');
 
   const notify = useCallback((notice: AuthNotice) => {
     showToast(notice);
   }, [showToast]);
-
-  const bindApplauseSession = useCallback((
-    session: Extract<AuthSessionResponse, { authenticated: true }> | undefined,
-  ) => {
-    applauseStore.bindAuthSession(session?.sessionKey);
-  }, [applauseStore]);
 
   const dismissApplauseSurface = useCallback(() => {
     document.dispatchEvent(new Event(APPLAUSE_SURFACE_DISMISS_EVENT));
@@ -133,7 +160,6 @@ export function AuthClientComposition({ children }: { children: ReactNode }) {
       isEmbed={isEmbed}
       notify={notify}
       onPromptDismiss={dismissApplauseSurface}
-      onSessionChange={bindApplauseSession}
       Dialogs={CatalogAuthDialogs}
     >
       <ApplauseSessionBridge />

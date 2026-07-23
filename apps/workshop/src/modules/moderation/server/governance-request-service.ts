@@ -4,7 +4,7 @@ import {
   WorkshopIdentityError,
 } from '@/modules/identity/domain';
 import {
-  hasWorkshopPrimarySession,
+  hasWorkshopSession,
   type WorkshopRequestIdentity,
 } from '@/modules/identity/server';
 import type {
@@ -46,7 +46,7 @@ function governanceForbidden(): WorkshopIdentityError {
 export function createWorkshopPackageGovernanceRequestService<Transaction>(
   identity: WorkshopRequestIdentity<Transaction>,
   governance: WorkshopPackageGovernanceService<Transaction>,
-  hasVerifiedSession: WorkshopPackageGovernanceSessionVerifier = hasWorkshopPrimarySession,
+  hasVerifiedSession: WorkshopPackageGovernanceSessionVerifier = hasWorkshopSession,
 ): WorkshopPackageGovernanceRequestService {
   return Object.freeze({
     async listPublishedPackages(request, query, environment) {

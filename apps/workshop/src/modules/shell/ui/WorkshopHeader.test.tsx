@@ -12,6 +12,7 @@ import {
   AUTH_SESSION_CHANNEL_NAME,
   LEGACY_AUTH_SESSION_CHANNEL_NAME,
   encodeAuthSessionBroadcast,
+  encodeEmbedCookieProbeResponse,
 } from '@daoyuan/auth/contracts';
 import { usePathname } from 'next/navigation';
 import {
@@ -31,6 +32,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 const mockUsePathname = usePathname as MockedFunction<typeof usePathname>;
+const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
 
 type BroadcastMessageListener = (event: MessageEvent<unknown>) => void;
 
@@ -79,6 +81,20 @@ function sessionResponse(data: unknown): Response {
   });
 }
 
+function probeResponse(data: Parameters<typeof encodeEmbedCookieProbeResponse>[0]): Response {
+  return new Response(JSON.stringify(encodeEmbedCookieProbeResponse(data)), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+function embedWindow(): void {
+  Object.defineProperty(window, 'parent', {
+    configurable: true,
+    value: { postMessage: vi.fn() },
+  });
+}
+
 function getBroadcastChannel(name: string): TestBroadcastChannel {
   const channel = TestBroadcastChannel.instances.find((candidate) => candidate.name === name);
   if (!channel) throw new Error(`Missing BroadcastChannel ${name}`);
@@ -93,6 +109,9 @@ describe('WorkshopHeader', () => {
   });
 
   afterEach(() => {
+    if (originalParentDescriptor) {
+      Object.defineProperty(window, 'parent', originalParentDescriptor);
+    }
     vi.unstubAllGlobals();
   });
 
@@ -117,6 +136,8 @@ describe('WorkshopHeader', () => {
     expect(desktopPreviewLink).toHaveAttribute('href', '/workshop/configurations');
     expect(desktopPreviewLink).toHaveAttribute('aria-current', 'page');
     expect(desktopGovernanceLink).toHaveAttribute('href', '/workshop/admin/packages');
+    expect(desktopGovernanceLink).toHaveAttribute('target', '_blank');
+    expect(desktopGovernanceLink).toHaveAttribute('rel', 'noopener noreferrer');
     expect(desktopGovernanceLink).not.toHaveAttribute('aria-current');
     expect(within(desktopNavigation).queryByText('我的配置')).not.toBeInTheDocument();
 
@@ -148,6 +169,8 @@ describe('WorkshopHeader', () => {
     expect(mobilePreviewLink.querySelector('.c-workshop-sheet__link-icon'))
       .toBeInTheDocument();
     expect(mobileGovernanceLink).toHaveAttribute('href', '/workshop/admin/packages');
+    expect(mobileGovernanceLink).toHaveAttribute('target', '_blank');
+    expect(mobileGovernanceLink).toHaveAttribute('rel', 'noopener noreferrer');
     expect(mobileGovernanceLink.querySelector('.c-workshop-sheet__link-icon'))
       .toBeInTheDocument();
     expect(within(mobileNavigation).getByRole('link', { name: '返回 Wiki' }))
@@ -191,6 +214,8 @@ describe('WorkshopHeader', () => {
 
     expect(governanceLink).toHaveAttribute('href', '/workshop/admin/packages');
     expect(governanceLink).toHaveAttribute('aria-current', 'page');
+    expect(governanceLink).not.toHaveAttribute('target');
+    expect(governanceLink).not.toHaveAttribute('rel');
   });
 
   it('opens shared account settings from the mobile sidebar without an eager session request', async () => {
@@ -201,6 +226,12 @@ describe('WorkshopHeader', () => {
     );
     const fetchMock = vi.fn().mockResolvedValue(sessionResponse({ authenticated: false }));
     vi.stubGlobal('fetch', fetchMock);
+    const openMock = vi.fn().mockReturnValue({
+      closed: false,
+      close: vi.fn(),
+      focus: vi.fn(),
+    });
+    vi.stubGlobal('open', openMock);
 
     render(<WorkshopHeader />);
     expect(fetchMock).not.toHaveBeenCalled();
@@ -217,14 +248,14 @@ describe('WorkshopHeader', () => {
     );
     expect(await screen.findByText('登录 Discord 后即可创建 MOD、编辑草稿并跟踪审核与发布进度。'))
       .toBeInTheDocument();
-    const loginHref = screen.getByRole('link', { name: '使用 Discord 登录' })
-      .getAttribute('href');
-    expect(loginHref).not.toBeNull();
-    expect(new URL(loginHref ?? '', window.location.origin).searchParams.get('returnTo'))
+    fireEvent.click(screen.getByRole('button', { name: '使用 Discord 登录' }));
+    expect(openMock).toHaveBeenCalledTimes(1);
+    const loginHref = openMock.mock.calls[0]?.[0];
+    expect(typeof loginHref).toBe('string');
+    expect(new URL(String(loginHref), window.location.origin).searchParams.get('returnTo'))
       .toBe('/workshop/configurations?entry=entry-1#details');
     expect(fetchMock).toHaveBeenCalledWith('/api/auth/session', expect.objectContaining({
-      method: 'GET',
-      credentials: 'same-origin',
+      credentials: 'include',
       cache: 'no-store',
     }));
   });
@@ -254,13 +285,11 @@ describe('WorkshopHeader', () => {
     expect(screen.getByText('@dao_user')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '退出登录' }));
 
-    await waitFor(() => expect(screen.getByRole('link', { name: '使用 Discord 登录' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: '使用 Discord 登录' }))
       .toBeInTheDocument());
     expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/auth/logout', expect.objectContaining({
       method: 'POST',
-      credentials: 'same-origin',
-      cache: 'no-store',
-      referrerPolicy: 'same-origin',
+      credentials: 'include',
     }));
   });
 
@@ -286,7 +315,7 @@ describe('WorkshopHeader', () => {
       name: 'Workshop 主导航',
     });
     fireEvent.click(within(desktopNavigation).getByRole('button', { name: '设置' }));
-    expect(await screen.findByRole('link', { name: '使用 Discord 登录' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: '使用 Discord 登录' })).toBeInTheDocument();
 
     await act(async () => {
       getBroadcastChannel(AUTH_SESSION_CHANNEL_NAME).dispatch(encodeAuthSessionBroadcast());
@@ -299,8 +328,111 @@ describe('WorkshopHeader', () => {
         type: 'session-changed',
       });
     });
-    await waitFor(() => expect(screen.getByRole('link', { name: '使用 Discord 登录' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: '使用 Discord 登录' }))
       .toBeInTheDocument());
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('probes the current embed attempt before navigating the reserved OAuth popup', async () => {
+    embedWindow();
+    const challenge = 'p'.repeat(43);
+    const popup = {
+      closed: false,
+      close: vi.fn(),
+      focus: vi.fn(),
+      location: { replace: vi.fn() },
+    };
+    const openMock = vi.fn().mockReturnValue(popup);
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === '/api/auth/session') {
+        return sessionResponse({ authenticated: false, reason: 'cookie-missing' });
+      }
+      const body = JSON.parse(String(init?.body)) as {
+        data?: { operation?: string };
+      };
+      return body.data?.operation === 'issue'
+        ? probeResponse({ operation: 'issued', challenge })
+        : probeResponse({ operation: 'confirmed', cookieRoundTrip: 'available' });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('open', openMock);
+
+    render(<WorkshopHeader />);
+    const desktopNavigation = screen.getByRole('navigation', {
+      name: 'Workshop 主导航',
+    });
+    fireEvent.click(within(desktopNavigation).getByRole('button', { name: '设置' }));
+    fireEvent.click(await screen.findByRole('button', { name: '使用 Discord 登录' }));
+
+    await waitFor(() => expect(popup.location.replace).toHaveBeenCalledTimes(1));
+    const startUrl = popup.location.replace.mock.calls[0]?.[0];
+    expect(new URL(String(startUrl)).searchParams.get('returnTo'))
+      .toBe('/workshop/configurations');
+    expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual([
+      '/api/auth/session',
+      '/api/auth/session',
+      '/api/auth/embed/cookie-probe',
+      '/api/auth/embed/cookie-probe',
+    ]);
+  });
+
+  it('does not cache an unavailable embed Cookie capability across login attempts', async () => {
+    embedWindow();
+    const challenge = 'u'.repeat(43);
+    const popups: Array<{
+      closed: boolean;
+      close: ReturnType<typeof vi.fn>;
+      focus: ReturnType<typeof vi.fn>;
+      location: { replace: ReturnType<typeof vi.fn> };
+    }> = [];
+    const openMock = vi.fn(() => {
+      const popup = {
+        closed: false,
+        close: vi.fn(),
+        focus: vi.fn(),
+        location: { replace: vi.fn() },
+      };
+      popups.push(popup);
+      return popup;
+    });
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === '/api/auth/session') {
+        return sessionResponse({ authenticated: false, reason: 'cookie-missing' });
+      }
+      const body = JSON.parse(String(init?.body)) as {
+        data?: { operation?: string };
+      };
+      return body.data?.operation === 'issue'
+        ? probeResponse({ operation: 'issued', challenge })
+        : probeResponse({ operation: 'confirmed', cookieRoundTrip: 'unavailable' });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('open', openMock);
+
+    render(<WorkshopHeader />);
+    const desktopNavigation = screen.getByRole('navigation', {
+      name: 'Workshop 主导航',
+    });
+    fireEvent.click(within(desktopNavigation).getByRole('button', { name: '设置' }));
+    const login = await screen.findByRole('button', { name: '使用 Discord 登录' });
+    fireEvent.click(login);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      '当前嵌入环境没有回传 Workshop 登录信息，请在顶层 Workshop 打开此页面。',
+    );
+    const recovery = screen.getByRole('link', {
+      name: '在顶层打开当前 Workshop 页面',
+    });
+    expect(recovery).toHaveAttribute('href', '/workshop/configurations');
+    expect(recovery).toHaveAttribute('target', '_blank');
+    expect(recovery).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(popups[0]?.location.replace).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: '使用 Discord 登录' }));
+    await waitFor(() => expect(openMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(fetchMock.mock.calls.filter(
+      ([input]) => String(input) === '/api/auth/embed/cookie-probe',
+    )).toHaveLength(4));
+    expect(popups[1]?.location.replace).not.toHaveBeenCalled();
   });
 });

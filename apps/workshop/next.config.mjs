@@ -151,15 +151,24 @@ const nextConfig = {
     root: monorepoRoot,
   },
   async headers() {
-    return [{
-      source: '/:path*',
-      headers: [
-        { key: 'X-Daoyuan-Zone', value: 'workshop' },
-        ...(!publicPagesIndexable
-          ? [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }]
-          : []),
-      ],
-    }];
+    return [
+      {
+        source: '/:path*',
+        headers: [
+          { key: 'X-Daoyuan-Zone', value: 'workshop' },
+          ...(!publicPagesIndexable
+            ? [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }]
+            : []),
+        ],
+      },
+      {
+        source: '/workshop/admin/:path*',
+        headers: [
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+          { key: 'X-Frame-Options', value: 'DENY' },
+        ],
+      },
+    ];
   },
 };
 

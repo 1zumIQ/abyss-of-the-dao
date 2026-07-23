@@ -2,10 +2,10 @@ import { unstable_noStore as noStore } from 'next/cache';
 import { notFound } from 'next/navigation';
 
 import {
-  ReviewAccessNotice,
   ReviewPage,
   ReviewQueue,
 } from '@/modules/review/ui';
+import { ReviewAccessNotice } from '@/modules/review/ui/client';
 import {
   encodeWorkshopReviewQueueCursor,
   parseWorkshopReviewQueueQuery,

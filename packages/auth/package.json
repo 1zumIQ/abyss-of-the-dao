@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./browser": "./src/browser/index.ts",
     "./contracts": "./src/contracts/index.ts",
     "./session/config": "./src/session/config.ts",
     "./session/server": "./src/session/server/index.ts",

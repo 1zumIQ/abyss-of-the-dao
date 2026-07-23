@@ -7,9 +7,9 @@ import {
 import {
   AdministrationAccessNotice,
   AdministrationPage,
-  packageReleaseGovernanceRoute,
   ReleaseGovernance,
 } from '@/modules/administration/ui';
+import { packageReleaseGovernanceRoute } from '@/modules/administration/routes';
 
 import {
   AdministrationPageAccessError,

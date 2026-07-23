@@ -58,6 +58,7 @@
     "dev:clean": "pnpm kill 3000 && pnpm kill 3001 && pnpm kill 3002 && pnpm exec tsx tooling/dev/rotate-next-dev-cache.ts && pnpm dev"
   },
   "devDependencies": {
+    "@daoyuan/auth": "workspace:*",
     "@daoyuan/catalog": "workspace:*",
     "@daoyuan/config": "workspace:*",
     "@daoyuan/verification": "workspace:*",

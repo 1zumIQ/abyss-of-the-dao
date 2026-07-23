@@ -124,11 +124,11 @@ DAOYUAN_WORKSHOP_ZONE_ENABLED = true | false
 
 发布 runtime 额外读取 `DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN` 作为当前环境 public Blob Store 的信任边界。Production 与 Preview 使用同名变量但注入各自不同的值，本地开发只使用 Preview 值；该值必须是没有 path、query、fragment 或尾部 `/` 的 canonical HTTPS origin。runtime 不能从 Blob token、Store ID 或对象返回 URL 猜测 origin，也不能跨环境回退。
 
-Workshop 不拥有 Discord OAuth routes，不争用 Wiki 的 `/api/**`。服务端通过共享 principal verifier 本地验证 Cookie，不通过 HTTP 回调 Wiki Auth API；当前实现与目标 source/risk policy 只维护在 [`discord-auth-spec.md`](./discord-auth-spec.md)。
+Workshop 不拥有 Discord OAuth routes，不争用 Wiki 的 `/api/**`。服务端通过共享 principal verifier 本地验证 Cookie，不通过 HTTP 回调 Wiki Auth API；当前 source/risk policy 只维护在 [`discord-auth-spec.md`](./discord-auth-spec.md)。
 
 直接 Workshop origin 不共享 Wiki 的 `__Host-` cookie，且不得为调试降低该属性。带鉴权验证必须通过 Wiki 用户入口 `/workshop/**`。
 
-Workshop 拥有 `/workshop/admin` 与 `/workshop/admin/**` document 的顶层页面边界。目标实现必须在 Workshop 响应上统一发送含 `frame-ancestors 'none'` 的单一 `Content-Security-Policy` 和 `X-Frame-Options: DENY`；Wiki Multi-Zone 用户入口不得剥离、覆盖或放宽 upstream 头。允许嵌入的 Workshop 页面把管理入口渲染为受约束站内 href、`target="_blank"` 与 `rel="noopener noreferrer"`，在不替换 Tavern 宿主页面的情况下创建隔离 opener 的新顶层页面。这只是 document 反嵌入：Cookie principal、Workshop profile/RBAC、同源 mutation guard 与 `/workshop/api/admin/**` 的精确来源检查继续由原边界执行。
+Workshop 拥有 `/workshop/admin` 与 `/workshop/admin/**` document 的顶层页面边界。Workshop 响应统一发送含 `frame-ancestors 'none'` 的单一 `Content-Security-Policy` 和 `X-Frame-Options: DENY`；Wiki Multi-Zone 用户入口不得剥离、覆盖或放宽 upstream 头。允许嵌入的 Workshop 页面把管理入口渲染为受约束站内 href、`target="_blank"` 与 `rel="noopener noreferrer"`，在不替换 Tavern 宿主页面的情况下创建隔离 opener 的新顶层页面。这只是 document 反嵌入：Cookie principal、Workshop profile/RBAC、同源 mutation guard 与 `/workshop/api/admin/**` 的精确来源检查继续由原边界执行。
 
 该新顶层页面只读取 primary Cookie。Tavern 分区的 embed Cookie 不通过 opener/message、URL grant、Cookie 复制或新增服务端 relay 提升为 primary；缺少 primary 时调用 Wiki 顶层登录并以受约束 `returnTo` 回到精确管理路径，随后重新读取 Workshop profile/RBAC。
 
@@ -329,21 +329,21 @@ src/workshop/card-manifests/
 
 ```text
 @daoyuan/auth/contracts
-@daoyuan/auth/browser                # 目标认证重构完成后
+@daoyuan/auth/browser
 @daoyuan/auth/session/config
 @daoyuan/auth/session/server
 @daoyuan/auth/server/principal
 ```
 
-`contracts` 与 `session/config` 是 browser-safe 边界；前者同时提供 session response DTO/codec、跨标签页 `session-changed` codec、Tauri external attempt HTTP codec、独立 Auth bridge codec 与单方法 `ExternalAuthNavigator` 端口，不包含 React、Next、Redis、Tauri 全局读取或 Cookie writer。目标 `browser` 子路径由 Wiki 与 Workshop 共同消费，内部高内聚地分为 pure policy、唯一 coordinator、穷尽 failure presenter、窄 ports/adapters 与 public facade；只公开 facade、不可变状态/结果和最小 port types，禁止从内部文件 deep import。presenter 只把类型化 failure 与必要 surface/transport 映射为稳定 severity、精确文案和语义恢复动作，不渲染 UI、不执行导航。`browser` 不依赖 React、Next、provider secret、Redis、Workshop identity/RBAC、`@daoyuan/ui` 或 server-only 模块，也不提供插件注册表、service locator 或任意状态机拼装入口。架构测试必须从 `./browser` 入口检查完整 import graph，拒绝到达 `server-only`、Cookie/JWE writer、任一 app source 或上述 UI/runtime 依赖。配置 codec 使用 Zod 解析调用者显式传入的 environment，不在模块内读取 `process.env`。`session/server` 与 `server/principal` 是 `server-only` 边界，拥有共享 JWE session codec、历史版本兼容读取、Cookie source policy 与最小已验证 principal DTO。未知未来 session schema 必须失败，不能静默按当前版本解释。
+`contracts` 与 `session/config` 是 browser-safe 边界；前者同时提供 session response DTO/codec、跨标签页 `session-changed` codec、Tauri external attempt HTTP codec、独立 Auth bridge codec 与单方法 `ExternalAuthNavigator` 端口，不包含 React、Next、Redis、Tauri 全局读取或 Cookie writer。`browser` 子路径由 Wiki 与 Workshop 共同消费，内部高内聚地分为 pure policy、唯一 coordinator、穷尽 failure presenter、窄 ports/adapters 与 public facade；只公开 facade、不可变状态/结果和最小 port types，禁止从内部文件 deep import。presenter 只把类型化 failure 与必要 surface/transport 映射为稳定 severity、精确文案和语义恢复动作，不渲染 UI、不执行导航。`browser` 不依赖 React、Next、provider secret、Redis、Workshop identity/RBAC、`@daoyuan/ui` 或 server-only 模块，也不提供插件注册表、service locator 或任意状态机拼装入口。架构测试必须从 `./browser` 入口检查完整 import graph，拒绝到达 `server-only`、Cookie/JWE writer、任一 app source 或上述 UI/runtime 依赖。配置 codec 使用 Zod 解析调用者显式传入的 environment，不在模块内读取 `process.env`。`session/server` 与 `server/principal` 是 `server-only` 边界，拥有共享 JWE session codec、历史版本兼容读取、Cookie source policy 与最小已验证 principal DTO。未知未来 session schema 必须失败，不能静默按当前版本解释。
 
-Wiki 独占 Discord provider、OAuth start/callback、PKCE、primary/embed Cookie lifecycle、embed grant、external attempt、same-origin Auth HTTP routes 和未来 consumer token routes；`@daoyuan/auth/browser` 只是这些协议的共享客户端，不成为认证 authority。Scripts 只实现受约束的宿主导航。通过主域名 `/workshop/**` 进入的 Workshop 与 Wiki 处于同一浏览器 origin，delivery unit 边界不构成浏览器跨源边界。Workshop 登录按钮调用共享 facade、再由其调用 Wiki 认证入口，不得硬导航或重新加载当前 Workshop document；原 iframe、页内内存状态与顶层 Cookie 分区保持不变，embed Cookie 的最终 bootstrap/确认落在该原分区。完成后 Workshop 重新权威读取共享会话，再由自己的 identity/RBAC 生成 actor；当前 reader 是 primary-only，目标可接受 primary 或 embed Cookie，高风险能力仍为 Cookie-only。直接 Workshop upstream origin 不参与此共享登录契约，也不共享主域名 `__Host-` Cookie。
+Wiki 独占 Discord provider、OAuth start/callback、PKCE、primary/embed Cookie lifecycle、embed grant、external/DPoP attempt、same-origin Auth HTTP routes 和 consumer token routes；`@daoyuan/auth/browser` 只是这些协议的共享客户端，不成为认证 authority。当前唯一 DPoP consumer policy 是 Wiki applause quota/write；其 attempt、token mint、proof verifier 和 Redis replay/rate-limit repository 位于 Wiki `modules/auth/dpop-consumer/server`，资源 service 仍复用既有 applause 配额与写入边界。Scripts 只实现受约束的宿主导航，除了精确 Cookie external URL 外只允许 `mode=dpop&attemptId=...`，不接收 token、proof、poll secret 或策略字段。通过主域名 `/workshop/**` 进入的 Workshop 与 Wiki 处于同一浏览器 origin，delivery unit 边界不构成浏览器跨源边界。Workshop 登录按钮调用共享 facade、再由其调用 Wiki 认证入口，不得硬导航或重新加载当前 Workshop document；原 iframe、页内内存状态与顶层 Cookie 分区保持不变，embed Cookie 的最终 bootstrap/确认落在该原分区。完成后 Workshop 重新权威读取共享会话，再由自己的 identity/RBAC 生成 actor；reader 接受 primary 或 embed Cookie，高风险能力仍为 Cookie-only，管理 document 额外要求 primary。直接 Workshop upstream origin 不参与此共享登录契约，也不共享主域名 `__Host-` Cookie。
 
 只有弹窗呈现进入 `@daoyuan/ui/account-settings-dialog`；认证生命周期与 failure presenter 进入 `@daoyuan/auth/browser`，两个 package 不互相依赖。Wiki 与 Workshop 各自 wrapper 只提供展示 DTO、surface、受约束 `returnTo` 与动作，不导入 Wiki app source，不复制认证状态机，也不把 OAuth URL、scope、Cookie 或 Workshop 权限传入共享 client。wrapper 只能选择 presenter 结果显示在 toast、Dialog 或页内，不能覆盖精确文案、合并分类或把语义 action 改成任意导航。详细 surface、fallback 与已接受限制只见 [`discord-auth-spec.md`](./discord-auth-spec.md) 和对应 [ADR](../decisions/2026-07-23-capability-driven-auth-flow.md)。
 
 `@daoyuan/auth` 不读取 Workshop PostgreSQL，也不拥有 `discordSubjectKey`、`publisherId`、profile、处罚或 RBAC。上述身份映射和每次 mutation 的当前角色检查都属于 `apps/workshop/src/modules/identity`；共享会话有效不等于拥有 Workshop 写权限。
 
-目标 Workshop session source policy 保持无状态固定优先级：有效 primary 胜过有效 embed，即使两者 Discord subject 不同；primary 缺失或无效才回退合法 embed。普通读取不比较两个 profile、不产生冲突 DTO，也不写 Cookie；只有显式 primary-session adoption 把当前可见 embed Cookie 同步为 primary，不能枚举或修改其它顶层分区。
+Workshop session source policy 保持无状态固定优先级：有效 primary 胜过有效 embed，即使两者 Discord subject 不同；primary 缺失或无效才回退合法 embed。普通读取不比较两个 profile、不产生冲突 DTO，也不写 Cookie；只有显式 primary-session adoption 把当前可见 embed Cookie 同步为 primary，不能枚举或修改其它顶层分区。
 
 Workshop 身份密钥按分阶段部署轮换：先在全体实例仍使用旧 active lookup key 时把新 key 作为 staged retained candidate 加入，确认配置收敛后再把新 key 切为 active 并保留旧 key，直到休眠 profile 完成惰性迁移。轮换期间的任何回滚也必须同时保留两代 lookup key。lookup active key 与 publisher HMAC key 禁止在同一次滚动部署中同时换代，否则新旧实例可能为首次写入的同一 Discord subject 生成两套互不冲突的身份。
 

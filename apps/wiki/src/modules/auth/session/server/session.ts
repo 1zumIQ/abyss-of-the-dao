@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { AuthSessionResponse } from '@/modules/auth/contracts';
+import type { AuthSessionResponse } from '@daoyuan/auth/contracts';
 import type { AuthSessionRuntimeConfig } from '@/modules/auth/config';
 import {
   AUTH_SESSION_PRIMARY_ONLY,

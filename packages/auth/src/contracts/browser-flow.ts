@@ -6,7 +6,7 @@ import {
 import {
   AUTH_BROWSER_SCHEMA_VERSION,
   authSessionResponseCodec,
-} from '@daoyuan/auth/contracts';
+} from './browser-session';
 import { z } from 'zod';
 
 export const AUTH_RESULT_CHANNEL_NAME = 'daoyuan:auth-result-channel';
@@ -18,26 +18,6 @@ export const LEGACY_AUTH_RESULT_CHANNEL_NAME = 'daoyuan:auth-result-channel:v1';
 export const LEGACY_AUTH_SESSION_STORAGE_RESULT_KEY = 'daoyuan:auth-result:v1';
 export const LEGACY_AUTH_PENDING_REDIRECT_STORAGE_KEY = 'daoyuan:auth-pending-redirect:v1';
 export const LEGACY_AUTH_POPUP_MESSAGE_TYPE = 'daoyuan:discord-auth-result:v1';
-
-export {
-  AUTH_BROWSER_SCHEMA_VERSION,
-  AUTH_SESSION_CHANNEL_NAME,
-  LEGACY_AUTH_SESSION_CHANNEL_NAME,
-  authSessionBroadcastCodec,
-  authSessionKeySchema,
-  authSessionResponseCodec,
-  authSessionUnauthenticatedReasonSchema,
-  decodeAuthSessionBroadcast,
-  decodeAuthSessionResponse,
-  encodeAuthSessionBroadcast,
-  encodeAuthSessionResponse,
-  isAuthSessionKey,
-  isAuthSessionResponse,
-  type AuthProfile,
-  type AuthSessionBroadcast,
-  type AuthSessionResponse,
-  type AuthSessionUnauthenticatedReason,
-} from '@daoyuan/auth/contracts';
 
 const authSurfaceSchema = z.enum(['settings', 'prompt', 'embed']);
 const authWindowModeSchema = z.enum(['popup', 'redirect']);

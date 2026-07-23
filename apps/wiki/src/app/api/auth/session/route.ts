@@ -5,7 +5,7 @@ import {
   readAuthSessionRuntimeConfig,
   toAuthSessionResponse,
 } from '@/modules/auth/server';
-import { encodeAuthSessionResponse } from '@/modules/auth/contracts';
+import { encodeAuthSessionResponse } from '@daoyuan/auth/contracts';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

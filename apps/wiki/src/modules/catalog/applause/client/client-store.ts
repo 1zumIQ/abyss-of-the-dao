@@ -45,9 +45,10 @@ import {
   type ApplauseQuotaSessionRecord,
   type ApplauseQuotaSnapshot,
 } from './quota';
-import { isAuthSessionKey } from '@/modules/auth/contracts';
+import { isAuthSessionKey } from '@daoyuan/auth/contracts';
 import type {
   ApplauseAuthority,
+  ApplauseAuthorizationBinding,
   ApplauseCharacterSnapshot,
   ApplauseClientEnvironment,
   ApplauseGlobalSnapshot,
@@ -67,6 +68,7 @@ import { announceApplauseAuthRequired } from './auth-events';
 
 export type {
   ApplauseAuthority,
+  ApplauseAuthorizationBinding,
   ApplauseCharacterSnapshot,
   ApplauseClientEnvironment,
   ApplauseGlobalSnapshot,
@@ -125,9 +127,9 @@ type CharacterEntry = {
 };
 
 type PendingBatch = {
+  authorizationId: string;
   increments: ApplauseIncrement[];
   generation: number;
-  sessionKey: string;
 };
 
 type LongPressSessionState = ApplauseLongPressSession & {
@@ -415,7 +417,9 @@ export class ApplauseStore implements ApplauseStorePort {
   >();
   private quotaChannel?: ApplauseBroadcastChannel;
   private readonly quotaStorage?: ApplauseSessionStorage;
-  private authSessionKey?: string;
+  private authorizationId?: string;
+  private authorizationFetch: ApplauseAuthorizationBinding['fetch'];
+  private authorizationPersistence: ApplauseAuthorizationBinding['persistence'] = 'memory-only';
   private restoredQuotaSession?: ApplauseQuotaSessionRecord;
 
   constructor(
@@ -423,6 +427,7 @@ export class ApplauseStore implements ApplauseStorePort {
     private readonly publishedVersionKeys: readonly string[] = [],
   ) {
     this.quotaStorage = env.sessionStorage;
+    this.authorizationFetch = env.fetch;
     this.restoreQuotaSession();
   }
 
@@ -447,7 +452,7 @@ export class ApplauseStore implements ApplauseStorePort {
 
   private hasWriteSessionForCharacter(characterId: number): boolean {
     return Boolean(
-      this.authSessionKey
+      this.authorizationId
       && getActiveApplauseCharacterById(characterId)
     );
   }
@@ -537,7 +542,12 @@ export class ApplauseStore implements ApplauseStorePort {
   }
 
   private persistQuotaSession(): void {
-    if (!this.quotaRequest || !this.authSessionKey) {
+    if (
+      !this.quotaRequest
+      || !this.authorizationId
+      || this.authorizationPersistence !== 'session'
+      || !isAuthSessionKey(this.authorizationId)
+    ) {
       this.removeQuotaSession();
       return;
     }
@@ -547,7 +557,7 @@ export class ApplauseStore implements ApplauseStorePort {
       ? quotaAuthorityToValue(this.localQuota)
       : undefined;
     const record: ApplauseQuotaSessionRecord = {
-      sessionKey: this.authSessionKey,
+      sessionKey: this.authorizationId,
       request: {
         ...this.quotaRequest,
         hasLocalAuthority: Boolean(localSnapshot),
@@ -636,23 +646,44 @@ export class ApplauseStore implements ApplauseStorePort {
     });
   }
 
-  bindAuthSession = (sessionKey?: string): void => {
-    const normalized = isAuthSessionKey(sessionKey)
-      ? sessionKey
-      : undefined;
-    if (normalized === this.authSessionKey) return;
+  bindAuthorization = (binding?: ApplauseAuthorizationBinding): void => {
+    const normalized = binding?.authorizationId.trim() || undefined;
+    const nextFetch = binding?.fetch ?? this.env.fetch;
+    const nextPersistence = binding?.persistence ?? 'memory-only';
+    if (
+      normalized === this.authorizationId
+      && nextFetch === this.authorizationFetch
+      && nextPersistence === this.authorizationPersistence
+    ) return;
     this.clearAllOptimistic(true);
     const restored = this.restoredQuotaSession;
     this.restoredQuotaSession = undefined;
     this.resetQuotaForAuthChange(false);
-    this.authSessionKey = normalized;
-    if (normalized && restored?.sessionKey === normalized) {
+    this.authorizationId = normalized;
+    this.authorizationFetch = nextFetch;
+    this.authorizationPersistence = nextPersistence;
+    if (
+      normalized
+      && nextPersistence === 'session'
+      && restored?.sessionKey === normalized
+    ) {
       this.applyRestoredQuotaSession(restored);
       this.scheduleQuotaReset();
     }
     this.notifyQuota();
     this.notifyGlobal();
     this.refreshWeeklyAfterAuthChange();
+  };
+
+  bindAuthSession = (sessionKey?: string): void => {
+    const normalized = isAuthSessionKey(sessionKey) ? sessionKey : undefined;
+    this.bindAuthorization(normalized
+      ? {
+          authorizationId: normalized,
+          fetch: this.env.fetch,
+          persistence: 'session',
+        }
+      : undefined);
   };
 
   private quotaIsExhausted(): boolean {
@@ -1291,8 +1322,25 @@ export class ApplauseStore implements ApplauseStorePort {
     }
   }
 
+  private async activeAuthorizationFetch(
+    input: string,
+    init?: RequestInit,
+    timeoutMs = ACTIVE_REQUEST_TIMEOUT_MS,
+  ): Promise<Response> {
+    const controller = new AbortController();
+    const timer = this.env.setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await this.authorizationFetch(input, {
+        ...init,
+        signal: controller.signal,
+      });
+    } finally {
+      this.env.clearTimeout(timer);
+    }
+  }
+
   private broadcastLocalQuota(): void {
-    if (!this.localQuota) return;
+    if (!this.localQuota || this.authorizationPersistence !== 'session') return;
     const message = encodeApplauseQuotaBroadcastMessage(
       quotaAuthorityToValue(this.localQuota),
     );
@@ -1304,6 +1352,7 @@ export class ApplauseStore implements ApplauseStorePort {
   }
 
   private broadcastLocalCharacterQuota(characterId: number): void {
+    if (this.authorizationPersistence !== 'session') return;
     const authority = this.localCharacterQuotas.get(characterId);
     if (!authority) return;
     const message = encodeApplauseQuotaBroadcastMessage(
@@ -1463,6 +1512,7 @@ export class ApplauseStore implements ApplauseStorePort {
   }
 
   private acceptQuotaBroadcast(event: MessageEvent): void {
+    if (this.authorizationPersistence !== 'session') return;
     const message = parseApplauseQuotaBroadcastMessage(event.data);
     if (!message) return;
     const wallNow = this.env.wallNow();
@@ -1522,7 +1572,7 @@ export class ApplauseStore implements ApplauseStorePort {
 
   prefetchQuota = (characterId?: number): Promise<ApplauseQuotaPrefetchResult> => {
     this.expireQuotaIfNeeded(false);
-    if (!this.authSessionKey) return Promise.resolve({ state: 'unavailable' });
+    if (!this.authorizationId) return Promise.resolve({ state: 'unavailable' });
     if (characterId !== undefined && !getActiveApplauseCharacterById(characterId)) {
       return Promise.resolve({ state: 'unavailable' });
     }
@@ -1590,8 +1640,8 @@ export class ApplauseStore implements ApplauseStorePort {
     this.persistQuotaSession();
     this.scheduleQuotaReset();
 
-    const sessionKey = this.authSessionKey;
-    const request = this.fetchQuota(sessionKey, characterId).finally(() => {
+    const authorizationId = this.authorizationId;
+    const request = this.fetchQuota(authorizationId, characterId).finally(() => {
       if (characterId === undefined) {
         if (this.quotaRequestPromise === request) this.quotaRequestPromise = undefined;
       } else if (this.characterQuotaRequestPromises.get(characterId) === request) {
@@ -1604,15 +1654,15 @@ export class ApplauseStore implements ApplauseStorePort {
   };
 
   private async fetchQuota(
-    sessionKey: string,
+    authorizationId: string,
     characterId?: number,
   ): Promise<ApplauseQuotaPrefetchResult> {
     try {
       const path = characterId === undefined
         ? '/api/v1/characters/applause/quota'
         : `/api/v1/characters/applause/quota?characterId=${characterId}`;
-      const response = await this.activeFetch(path);
-      if (this.authSessionKey !== sessionKey) return { state: 'unavailable' };
+      const response = await this.activeAuthorizationFetch(path);
+      if (this.authorizationId !== authorizationId) return { state: 'unavailable' };
       if (response.status === 401) {
         this.handleUnauthorized();
         return { state: 'unavailable' };
@@ -1664,7 +1714,7 @@ export class ApplauseStore implements ApplauseStorePort {
         ...(snapshot.character ? { characterRemaining: snapshot.character.remaining } : {}),
       };
     } catch {
-      if (this.authSessionKey === sessionKey) {
+      if (this.authorizationId === authorizationId) {
         if (characterId === undefined) this.markQuotaStale();
         else this.markCharacterQuotaStale(characterId);
       }
@@ -2511,8 +2561,8 @@ export class ApplauseStore implements ApplauseStorePort {
   }
 
   private sealBatch(): PendingBatch | null {
-    const sessionKey = this.authSessionKey;
-    if (!sessionKey) return null;
+    const authorizationId = this.authorizationId;
+    if (!authorizationId) return null;
     const singleCharacterBatch = this.singleCharacterBatch;
     if (singleCharacterBatch) {
       const entry = this.entry(singleCharacterBatch.characterId);
@@ -2538,9 +2588,9 @@ export class ApplauseStore implements ApplauseStorePort {
       this.notifyQuota();
       this.cursorAfterId = singleCharacterBatch.characterId;
       return {
+        authorizationId,
         increments: [{ characterId: singleCharacterBatch.characterId, delta }],
         generation: this.networkGeneration,
-        sessionKey,
       };
     }
     const pendingIds = this.pendingEntries().map(([characterId]) => characterId).sort((a, b) => a - b);
@@ -2576,7 +2626,7 @@ export class ApplauseStore implements ApplauseStorePort {
     if (increments.length === 0) return null;
     this.notifyQuota();
     this.cursorAfterId = lastVisitedId;
-    return { increments, generation: this.networkGeneration, sessionKey };
+    return { authorizationId, increments, generation: this.networkGeneration };
   }
 
   private async drain(keepalive = false): Promise<void> {
@@ -2659,11 +2709,11 @@ export class ApplauseStore implements ApplauseStorePort {
         ...(keepalive ? { keepalive: true } : {}),
       };
       const response = keepalive
-        ? await this.env.fetch('/api/v1/characters/applause', init)
-        : await this.activeFetch('/api/v1/characters/applause', init);
+        ? await this.authorizationFetch('/api/v1/characters/applause', init)
+        : await this.activeAuthorizationFetch('/api/v1/characters/applause', init);
       // A server-side script may have committed before a 5xx was produced or
       // its response was lost. The old quota can no longer remain authoritative.
-      if (response.status >= 500 && batch.sessionKey === this.authSessionKey) {
+      if (response.status >= 500 && batch.authorizationId === this.authorizationId) {
         this.markQuotaStale();
         for (const { characterId } of batch.increments) {
           this.markCharacterQuotaStale(characterId);
@@ -2684,7 +2734,7 @@ export class ApplauseStore implements ApplauseStorePort {
         // Counts are public and monotonic, so a stale account response can
         // still improve them. Quota and held work belong to the account that
         // issued the request and must never cross an auth-session boundary.
-        if (batch.sessionKey !== this.authSessionKey) return;
+        if (batch.authorizationId !== this.authorizationId) return;
         if (authorities) {
           const accepted = this.acceptLocalAuthorities(authorities);
           const missingCharacterAuthority = batch.increments.some(
@@ -2721,7 +2771,7 @@ export class ApplauseStore implements ApplauseStorePort {
         return;
       }
       if (response.status === 401) {
-        if (batch.sessionKey === this.authSessionKey) this.handleUnauthorized();
+        if (batch.authorizationId === this.authorizationId) this.handleUnauthorized();
         return;
       }
       if (batch.generation !== this.networkGeneration) return;
@@ -2766,8 +2816,8 @@ export class ApplauseStore implements ApplauseStorePort {
       }
     } catch {
       // Fetch rejection/abort does not prove the server-side script did not run.
-      if (batch.sessionKey === this.authSessionKey) this.markQuotaStale();
-      if (batch.sessionKey === this.authSessionKey) {
+      if (batch.authorizationId === this.authorizationId) this.markQuotaStale();
+      if (batch.authorizationId === this.authorizationId) {
         for (const { characterId } of batch.increments) {
           this.markCharacterQuotaStale(characterId);
         }

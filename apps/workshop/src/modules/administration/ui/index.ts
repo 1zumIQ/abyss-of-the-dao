@@ -9,4 +9,4 @@ export * from './package-governance';
 export * from './publisher-detail';
 export * from './publisher-list';
 export * from './release-governance';
-export * from './routes';
+export * from '@/modules/administration/routes';

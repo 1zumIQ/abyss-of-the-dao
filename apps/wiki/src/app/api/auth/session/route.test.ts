@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { AUTH_BROWSER_SCHEMA_VERSION, decodeAuthSessionResponse } from '@/modules/auth/contracts';
+import { AUTH_BROWSER_SCHEMA_VERSION, decodeAuthSessionResponse } from '@daoyuan/auth/contracts';
 
 const inspectRequestSession = vi.hoisted(() => vi.fn());
 

@@ -66,6 +66,26 @@ describe('Discord OAuth start request', () => {
     }), ORIGIN)).toBeNull();
   });
 
+  it('accepts a DPoP start only by its opaque attempt ID', () => {
+    expect(parseDiscordOAuthStartRequest(params({
+      mode: 'dpop',
+      attemptId: ATTEMPT_ID,
+    }), ORIGIN)).toEqual({
+      mode: 'dpop',
+      attemptId: ATTEMPT_ID,
+    });
+    expect(parseDiscordOAuthStartRequest(params({
+      mode: 'dpop',
+      attemptId: ATTEMPT_ID,
+      scope: 'admin',
+    }), ORIGIN)).toBeNull();
+    expect(parseDiscordOAuthStartRequest(params({
+      mode: 'dpop',
+      attemptId: ATTEMPT_ID,
+      surface: 'embed',
+    }), ORIGIN)).toBeNull();
+  });
+
   it('rejects duplicate and unknown query fields', () => {
     const duplicate = params({
       surface: 'embed',
