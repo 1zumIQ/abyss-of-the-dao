@@ -16,8 +16,9 @@ describe('FilterPanel', () => {
     expect(container.querySelector('select[name="gallery-version"]')).not.toBeNull();
   });
 
-  it('places the ranked sort switch between portrait default and favorites-only', () => {
-    const onRankedSortEnabledChange = vi.fn();
+  it('renders an icon-only three-way sort control immediately after scroll-to-top', async () => {
+    const user = userEvent.setup();
+    const onOrderModeChange = vi.fn();
     render(
       <FilterPanel
         query=""
@@ -32,9 +33,9 @@ describe('FilterPanel', () => {
         onAffiliationsChange={vi.fn()}
         favoritesOnly={false}
         onFavoritesOnlyChange={vi.fn()}
-        rankedSortEnabled={false}
+        orderMode="discovery"
         rankingState="ready"
-        onRankedSortEnabledChange={onRankedSortEnabledChange}
+        onOrderModeChange={onOrderModeChange}
         defaultPortraitVariant="male"
         onDefaultPortraitVariantChange={vi.fn()}
         hasPortraitVariants
@@ -47,24 +48,39 @@ describe('FilterPanel', () => {
       />,
     );
 
+    const sortControl = screen.getByRole('group', { name: '人物排序方式' });
+    const legacy = within(sortControl).getByRole('radio', { name: '传统排序' });
+    const discovery = within(sortControl).getByRole('radio', { name: '随机排序' });
+    const ranked = within(sortControl).getByRole('radio', { name: '热度周榜排序' });
+    const scrollTop = screen.getByRole('button', { name: '返回顶部' });
     const portraitToggle = screen.getByRole('button', { name: '立绘默认显示男版' });
-    const rankedSortToggle = screen.getByRole('switch', { name: '按相关性、本周热度、境界和中文名排序' });
-    const favoritesToggle = document.getElementById('toolbar-favorites-only');
 
     expect(portraitToggle).toHaveTextContent('♂');
-    expect(rankedSortToggle).toHaveAttribute('aria-checked', 'false');
-    expect(favoritesToggle).not.toBeNull();
+    expect(sortControl).toHaveAttribute('data-sort-mode', 'discovery');
+    expect(sortControl).not.toHaveTextContent(/传统|随机|周榜/);
+    expect(legacy).toHaveAttribute('aria-checked', 'false');
+    expect(discovery).toHaveAttribute('aria-checked', 'true');
+    expect(ranked).toHaveAttribute('aria-checked', 'false');
+    expect(scrollTop.parentElement).toBe(sortControl.parentElement);
     expect(
-      portraitToggle.compareDocumentPosition(rankedSortToggle) & Node.DOCUMENT_POSITION_FOLLOWING,
+      scrollTop.compareDocumentPosition(sortControl) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
-      rankedSortToggle.compareDocumentPosition(favoritesToggle!) & Node.DOCUMENT_POSITION_FOLLOWING,
+      sortControl.compareDocumentPosition(portraitToggle) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+
+    await user.click(discovery);
+    expect(onOrderModeChange).not.toHaveBeenCalled();
+
+    await user.click(legacy);
+    await user.click(ranked);
+    expect(onOrderModeChange).toHaveBeenNthCalledWith(1, 'legacy');
+    expect(onOrderModeChange).toHaveBeenNthCalledWith(2, 'ranked');
   });
 
-  it('keeps an unavailable active ranked switch operable for turning off', async () => {
+  it('keeps an unavailable active weekly segment operable for switching away', async () => {
     const user = userEvent.setup();
-    const onRankedSortEnabledChange = vi.fn();
+    const onOrderModeChange = vi.fn();
     render(
       <FilterPanel
         query=""
@@ -79,9 +95,9 @@ describe('FilterPanel', () => {
         onAffiliationsChange={vi.fn()}
         favoritesOnly={false}
         onFavoritesOnlyChange={vi.fn()}
-        rankedSortEnabled
+        orderMode="ranked"
         rankingState="failed"
-        onRankedSortEnabledChange={onRankedSortEnabledChange}
+        onOrderModeChange={onOrderModeChange}
         defaultPortraitVariant="male"
         onDefaultPortraitVariantChange={vi.fn()}
         hasPortraitVariants
@@ -94,15 +110,15 @@ describe('FilterPanel', () => {
       />,
     );
 
-    const toggle = screen.getByRole('switch', { name: '按相关性、本周热度、境界和中文名排序' });
+    const toggle = screen.getByRole('radio', { name: '热度周榜排序' });
     expect(toggle).toHaveAttribute('aria-checked', 'true');
     expect(toggle).toHaveAttribute('title', '本周热度暂不可用');
     expect(screen.getByText('本周热度暂不可用')).toHaveClass('sr-only');
     expect(toggle).not.toBeDisabled();
     expect(screen.queryByText('1 项筛选')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '重置' })).not.toBeInTheDocument();
-    await user.click(toggle);
-    expect(onRankedSortEnabledChange).toHaveBeenCalledWith(false);
+    await user.click(screen.getByRole('radio', { name: '随机排序' }));
+    expect(onOrderModeChange).toHaveBeenCalledWith('discovery');
   });
 
   it('embeds reset at the end of search only when search or filters are active', async () => {
@@ -121,9 +137,9 @@ describe('FilterPanel', () => {
       onAffiliationsChange: vi.fn(),
       favoritesOnly: false,
       onFavoritesOnlyChange: vi.fn(),
-      rankedSortEnabled: false,
+      orderMode: 'discovery',
       rankingState: 'ready',
-      onRankedSortEnabledChange: vi.fn(),
+      onOrderModeChange: vi.fn(),
       defaultPortraitVariant: 'male',
       onDefaultPortraitVariantChange: vi.fn(),
       hasPortraitVariants: true,
