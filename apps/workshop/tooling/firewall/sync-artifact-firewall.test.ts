@@ -1,0 +1,156 @@
+import { describe, expect, it, vi, type Mock } from 'vitest';
+
+import {
+  WORKSHOP_ARTIFACT_FIREWALL_RULES,
+  type FirewallConfiguration,
+  type FirewallRule,
+} from './artifact-firewall-config';
+import {
+  decodeFirewallOverview,
+  syncWorkshopArtifactFirewall,
+  type FirewallOverview,
+  type FirewallSyncDependencies,
+} from './sync-artifact-firewall';
+
+const unrelatedRule: FirewallRule = {
+  id: 'unrelated',
+  name: 'Unrelated rule',
+  active: true,
+  conditionGroup: [{
+    conditions: [{ type: 'path', op: 'pre', value: '/unrelated' }],
+  }],
+  action: { mitigate: { action: 'deny' } },
+  providerMetadata: { revision: 1 },
+};
+
+function managedRules(): FirewallRule[] {
+  return WORKSHOP_ARTIFACT_FIREWALL_RULES.map((rule, index) => ({
+    ...rule,
+    id: `managed-${index}`,
+  }));
+}
+
+function config(rules: FirewallRule[]): FirewallConfiguration {
+  return {
+    id: 'active',
+    projectKey: 'project#active',
+    version: 7,
+    updatedAt: '2026-07-24T00:00:00.000Z',
+    changes: [],
+    firewallEnabled: true,
+    unknownSetting: { preserve: true },
+    rules,
+  };
+}
+
+function draft(rules: FirewallRule[]): FirewallConfiguration {
+  return {
+    ...config(rules),
+    id: 'draft',
+    projectKey: 'project#draft',
+    version: 'draft',
+    changes: [{ action: 'rules.update' }],
+  };
+}
+
+function overview(
+  active: FirewallConfiguration,
+  pending: FirewallConfiguration | null = null,
+): FirewallOverview {
+  return { active, draft: pending };
+}
+
+function dependencies(
+  overviews: FirewallOverview[],
+): FirewallSyncDependencies & {
+  addRule: Mock;
+  editRule: Mock;
+  publish: Mock;
+  log: Mock;
+} {
+  return {
+    readOverview: vi.fn(() => {
+      const value = overviews.shift();
+      if (!value) throw new Error('Unexpected overview read');
+      return value;
+    }),
+    addRule: vi.fn(),
+    editRule: vi.fn(),
+    publish: vi.fn(),
+    log: vi.fn(),
+  };
+}
+
+describe('Workshop artifact Firewall synchronization', () => {
+  it('decodes unknown provider fields without dropping them', () => {
+    const input = overview(config([unrelatedRule]));
+    expect(decodeFirewallOverview(input)).toEqual(input);
+  });
+
+  it('defaults to a read-only dry run', () => {
+    const current = managedRules();
+    current[0] = { ...current[0]!, active: false };
+    const deps = dependencies([overview(config(current))]);
+
+    syncWorkshopArtifactFirewall(false, deps);
+
+    expect(deps.log).toHaveBeenCalledWith(expect.stringContaining('1 to update'));
+    expect(deps.editRule).not.toHaveBeenCalled();
+    expect(deps.addRule).not.toHaveBeenCalled();
+    expect(deps.publish).not.toHaveBeenCalled();
+  });
+
+  it('fails on an existing draft and leaves it untouched', () => {
+    const active = config(managedRules());
+    const deps = dependencies([overview(active, draft(active.rules))]);
+
+    expect(() => syncWorkshopArtifactFirewall(false, deps))
+      .toThrow('left untouched');
+    expect(deps.editRule).not.toHaveBeenCalled();
+    expect(deps.publish).not.toHaveBeenCalled();
+  });
+
+  it('publishes verified structural drift without changing emergency state', () => {
+    const current = managedRules();
+    current[0] = { ...current[0]!, active: false };
+    current[2] = { ...current[2]!, active: true };
+    const desired = managedRules();
+    desired[2] = { ...desired[2]!, active: true };
+    const before = config([unrelatedRule, ...current]);
+    const staged = draft([unrelatedRule, ...desired]);
+    const after = {
+      ...config([unrelatedRule, ...desired]),
+      id: 'published',
+      version: 8,
+    };
+    const deps = dependencies([
+      overview(before),
+      overview(before, staged),
+      overview(after),
+    ]);
+
+    syncWorkshopArtifactFirewall(true, deps);
+
+    expect(deps.editRule).toHaveBeenCalledWith(
+      'managed-0',
+      WORKSHOP_ARTIFACT_FIREWALL_RULES[0],
+    );
+    expect(deps.publish).toHaveBeenCalledOnce();
+    expect(desired[2]!.active).toBe(true);
+  });
+
+  it('refuses a concurrent unrelated draft mutation before publish', () => {
+    const current = managedRules();
+    current[0] = { ...current[0]!, active: false };
+    const before = config([unrelatedRule, ...current]);
+    const changed = {
+      ...draft([unrelatedRule, ...managedRules()]),
+      unknownSetting: { preserve: false },
+    };
+    const deps = dependencies([overview(before), overview(before, changed)]);
+
+    expect(() => syncWorkshopArtifactFirewall(true, deps))
+      .toThrow('unrelated rule changed');
+    expect(deps.publish).not.toHaveBeenCalled();
+  });
+});

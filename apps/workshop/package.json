@@ -29,7 +29,9 @@
     "db:grant-moderator": "NODE_OPTIONS=--conditions=react-server tsx tooling/identity/grant-role.ts --role moderator",
     "db:grant-admin": "NODE_OPTIONS=--conditions=react-server tsx tooling/identity/grant-role.ts --role admin",
     "publish:registry:preview": "tsx tooling/registry/publish-registry.ts preview",
-    "publish:registry:prod": "tsx tooling/registry/publish-registry.ts prod"
+    "publish:registry:prod": "tsx tooling/registry/publish-registry.ts prod",
+    "sync:artifact:waf": "tsx tooling/firewall/sync-artifact-firewall.ts",
+    "set:artifact:waf-emergency": "tsx tooling/firewall/set-artifact-emergency.ts"
   },
   "dependencies": {
     "@codemirror/lang-css": "catalog:",
