@@ -60,6 +60,22 @@
 
 这不是新建一个通用认证框架。可执行类型、错误语义和精确 surface/route 矩阵只维护在权威认证规格中；ADR 不复制第二份协议。
 
+Wiki 与 Workshop 已经是同一浏览器 origin 下的两个真实认证客户端，因此稳定的非 React 客户端内核提取到显式子路径 `@daoyuan/auth/browser`。模块依赖方向固定为：
+
+```text
+Wiki / Workshop app-local wrapper
+        ↓
+@daoyuan/auth/browser public facade
+        ↓
+coordinator → pure policy
+        ↓
+narrow ports → browser / same-origin Wiki HTTP / host adapters
+        ↓
+@daoyuan/auth/contracts
+```
+
+`browser` 只公开单一流程 facade、不可变状态/结果类型和最小 ports；policy、coordinator、穷尽 failure presenter、默认 adapters 与状态转换保持包内高内聚模块，不通过深路径分别暴露成可任意拼装的框架。core 不读取 React、Next、全局 UA、Cookie、Redis 或 Workshop 数据库；浏览器与网络副作用只能存在于对应 adapter。Wiki 与 Workshop wrapper 不重新实现状态机、错误分类/文案/恢复动作、popup/grant/bootstrap 或 session confirmation。
+
 `AuthPlan` 使用必要的判别分支：Cookie plan 不携带 consumer policy；DPoP plan 必须携带从服务端登记表派生的 `ConsumerPolicyId`，不能使用任意 `string`。纯 policy 选择 DPoP 时密钥尚未生成，因此 plan 不携带 `jkt`；运行时绑定属于 adapter 和版本化 attempt。
 
 结果通知属于导航 adapter：redirect 使用当前上下文，popup 可以 best-effort 同时通知 opener 与同源 BroadcastChannel，external browser 使用现有 attempt 轮询。它们只是同一结果的交付方式，不是 policy capability，也不产生另一套 fallback 状态机。
@@ -67,6 +83,8 @@
 ### 2. 会话传输在授权前选定
 
 协调器先运行短期、无身份、无权限的 embed Cookie 往返 probe，再调用 policy。往返成功的唯一安全含义是“服务端发出的 Cookie 能在当前嵌入上下文后续请求中返回”；即使响应带有 `Partitioned` 属性，也不据此声称浏览器真正执行跨站分区隔离。旧实现忽略该属性并按普通第三方 Cookie 保存时同样属于“可回传”。操作系统、浏览器、WebView 版本和 native 配置只用于诊断或提前识别明确不可用，不能替代实际往返。
+
+协调器总是先验证现有 credential；已有合法 session 时不运行 probe。只有用户明确发起新的登录且当前 credential 不可用时才探测。Probe 结果不跨 attempt 缓存、不写 Web Storage/IndexedDB/额外 Cookie、module/global cache 或服务端 capability 状态；同一 active generation 只合并一个 in-flight 请求，终止后丢弃，下一次明确登录重新探测。
 
 只有合法当前 probe Envelope 明确确认 Cookie 未回传，或经精确 bridge/source/config 校验的官方宿主明确报告不支持，才能产生 `capability-unavailable` 并在 OAuth 前选择另一种允许的会话传输。`unknown` 不是可见错误码；断网、deadline、`5xx`、非 JSON、非法/未来 schema、`400/401/403` 与其它状态必须保留各自的 `stage + reason`，显示对应文案并停在认证前，不能折叠成笼统“无法确认”，也不能选择 DPoP。网络错误只重试当前阶段，OAuth、权限、来源和 schema 错误直接失败。开始 OAuth 后 Cookie/DPoP 不再互换，Cookie 建立或最终验证失败也不能兑换 DPoP。
 
@@ -79,18 +97,20 @@
 精确 surface policy 只见权威认证规格。原则是：
 
 - Cookie 能回传时，使用共享 Wiki Cookie 登录并生成 Workshop Discord principal，再由 Workshop profile/RBAC 判断实际权限。
+- 同一请求同时带有两个有效但账户不同的 primary/embed Cookie 时，primary 固定代表当前浏览器账户并胜出；不增加冲突状态或双 profile 查询。显式 adoption 把 primary 同步到当前可见 embed 分区，普通读取不写 Cookie，也不触碰其它顶层分区。
 - Cookie 不能回传时，公开内容继续匿名；显式登记的低至中风险 consumer endpoint 可以选择 DPoP，但 DPoP 不能转换为 `WorkshopActor`。Workshop 当前 allowlist 为空，因此现在不创建 key probe、token route 或通用 Bearer/DPoP framework。
 - Cookie 不能回传时，Workshop 创作、私有资源、提交、审核、发布、角色和管理员能力禁止 DPoP，必须显示明确错误并要求用户打开精确顶层 Workshop 页面。
 - Embed Cookie 往返 probe 和同源 iframe 请求都不证明 CHIPS 隔离或父页面可信；产品接受普通第三方 Cookie、任意父页面控制和点击劫持创作、审核与发布界面的风险，不增加新的父页面信任状态。
 - `/workshop/admin/**` 的所有 document 响应必须同时包含 `Content-Security-Policy: frame-ancestors 'none'` 与 `X-Frame-Options: DENY`；已有 CSP 合并 `frame-ancestors` 指令，不能用第二个 CSP header 覆盖其它指令。嵌入界面的管理入口使用受约束相对 URL、`target="_blank"` 与 `rel="noopener noreferrer"` 打开新的顶层 Workshop 页面，不替换 Tavern 宿主页面。两个响应头和新顶层链接只负责阻止管理 UI 被嵌入，不能替代 Cookie 验证、每请求 RBAC、同源 mutation guard 或精确接口来源检查。
+- 新顶层 Workshop 只使用其可见的 primary Cookie；原 Tavern 分区的 embed Cookie 不经 opener、message、URL grant、Cookie 复制或新 relay 提升为 primary。缺少 primary 时由新页面调用 Wiki 顶层登录并返回精确管理路径，然后重新执行 RBAC。
 
 ### 4. 所有权与提取时机
 
-Coordinator 只依赖 adapter ports，不读取 UA、不直接调用 React、不拼 OAuth URL、不写 Cookie、不访问 Redis，也不实现 Workshop RBAC。Wiki 继续拥有 Discord OAuth、callback、attempt、Cookie、policy/coordinator、现有 adapters 和未来的 consumer token routes；Scripts 只拥有受约束的 host navigation port；Workshop 拥有自己的 Cookie reader、profile/RBAC 和 route policy。
+Coordinator 只依赖 adapter ports，不读取 UA、不直接调用 React、不拼 OAuth URL、不写 Cookie、不访问 Redis，也不实现 Workshop RBAC。`AuthPlanPolicy`、`AuthFlowCoordinator`、统一失败类型和 browser-safe adapter contracts 归 `@daoyuan/auth/browser`；Wiki 与 Workshop 通过同一个 facade 消费，不能分别维护 fork。Wiki 继续独占 Discord provider、OAuth start/callback、PKCE、attempt/grant 存储、same-origin Auth HTTP route、Cookie writer 和未来的 consumer token routes；共享浏览器客户端只是这些 Wiki 路由的调用方，不成为认证 authority。Scripts 只拥有受约束的 host navigation port；Workshop 拥有自己的 Cookie reader、profile/RBAC 和 route policy。
 
-Wiki 与 Workshop 只共享 `@daoyuan/ui/account-settings-dialog` 的简洁、provider-neutral 弹窗外观。该组件只接收展示 DTO、文案和动作/链接，不读取 session、不发起 OAuth、不写 Cookie，也不执行 policy。Wiki 与 Workshop 各自保留轻量 wrapper；Wiki wrapper 接入实际认证流程，Workshop wrapper 的登录按钮只调用 Wiki 拥有的认证入口。认证返回 Workshop 后，Workshop 必须重新权威读取共享会话，再按自己的 profile/RBAC 生成 actor 和判断权限。
+只有纯呈现进入 `@daoyuan/ui/account-settings-dialog`：该组件只接收展示 DTO、文案和动作，不读取 session、不发起 OAuth、不写 Cookie，也不执行 policy。非 React 认证内核进入 `@daoyuan/auth/browser`，两者不能互相依赖。Wiki 与 Workshop 各自保留轻量 wrapper；登录按钮调用共享 facade，facade 再调用 Wiki 拥有的认证入口。主域名 `/workshop/**` 与 Wiki 是同一浏览器 origin 下的两个 Multi-Zone delivery unit，因此调用入口不得硬导航或重新加载当前 Workshop document；原 iframe、页内内存状态与顶层 Cookie 分区必须保持不变，embed Cookie 的最终 bootstrap/确认落在该原分区。认证完成后，Workshop 必须重新权威读取共享会话，再按自己的 profile/RBAC 生成 actor 和判断权限；直接 Workshop upstream origin 不属于此用户入口契约。
 
-Policy、coordinator 与 adapters 保持 Wiki app-local。Workshop 调用 Wiki 认证入口不构成认证 core 的第二个 app consumer，也不得复制 Wiki React 状态机或 OAuth server；只有未来另一个 delivery unit 必须自行执行完整认证生命周期时，才重新评估提取已经稳定的 provider-neutral core。
+共享包不拥有任何 app shell、Dialog 开关、toast、Workshop return route 选择、profile 或 RBAC。纯 presenter 根据类型化 failure 与已选 surface/transport 统一返回 severity、精确中文文案和语义恢复动作；wrapper 只能选择 toast、Dialog 或页内位置并渲染 actions，需要执行的重试、重新登录或顶层打开必须回到 facade 的受限 command，不得覆盖文案、合并分类或自行导航任意 URL。app wrapper 只把 surface、受约束 `returnTo`、host navigation port 和类型化状态交给 facade/UI；不得传入任意 OAuth URL、scope、Cookie 值或自定义状态转换。没有第二个实现、服务定位器、插件注册表或通用依赖注入容器。
 
 ### 5. 接受跨分区退出限制
 
@@ -103,10 +123,15 @@ Policy、coordinator 与 adapters 保持 Wiki app-local。Workshop 调用 Wiki �
 - redirect、popup、external browser、Cookie 和未来 DPoP 共用同一个生命周期、取消与超时语义，不再各自复制状态机；共享生命周期不表示任意 credential 都能使用任意导航，DPoP 明确排除同页 redirect。
 - 导航结果通知留在 adapter 内，不再形成单独的策略维度或 adapter 链。
 - 探测会增加一次无权限往返；它换来在授权前确定 transport，避免用户完成 OAuth 后才试探性降级。
+- Probe 不在页面、浏览器或服务端保留 capability cache；每次新的显式登录使用当前事实，同一 active generation 内仅合并重复请求。
 - 网络抖动不会把 Cookie 流程偷偷切换为 token；可恢复重试与安全降级具有不同语义。
 - Probe 的网络、deadline、服务端、HTTP 与解码故障保留稳定低基数错误码和阶段，UI 按分类给出不同原因与下一步；主动取消不伪装成任何故障。
 - DPoP 的 key/proof/token 复杂度只在首个真实低至中风险 endpoint 出现时实现，不进入 Workshop 高风险业务服务。
 - DPoP plan 保留服务端登记的 consumer policy，运行时 key 只与该 plan 的同一个 attempt 绑定；客户端不成为 audience/scope 的策略事实源。
+- Wiki 与 Workshop 使用同一个 `@daoyuan/auth/browser` facade；共享的是认证生命周期和协议客户端，不是 React UI、Discord provider、Cookie authority 或 Workshop 权限逻辑。
+- 所有认证失败由同一个纯 presenter 穷尽映射为稳定分类、精确文案和受限恢复动作；各 app 只决定呈现位置，不能产生语义漂移。
+- primary 与 embed 账户不一致时不建立新的冲突模型；primary 优先，当前 embed 分区只在显式 adoption 时向 primary 收敛。
+- 从嵌入页面打开的新顶层 Workshop 不继承或兑换 Tavern embed Cookie；缺少 primary 时重新执行 Wiki 顶层登录，保持 `noopener` 且不增加接力状态。
 - 不提供跨 CHIPS 分区的即时退出，即使剩余分区持有 Workshop 管理权限，也是有意接受的兼容取舍。
 - 不证明或限制 Workshop iframe 父页面身份；创作、审核和发布界面的点击劫持与宿主控制风险由产品显式接受，管理 document 则通过 `frame-ancestors 'none'` 与 `DENY` 禁止嵌入。
 - 当前 runtime 不会因本 ADR 自动改变：Tauri external 仍是 Cookie-only v1，Workshop principal 仍是 primary-only，DPoP 尚未实现。
@@ -115,9 +140,9 @@ Policy、coordinator 与 adapters 保持 Wiki app-local。Workshop 调用 Wiki �
 
 迁移分成两个独立里程碑，不能在同一“重构”变更中混合验收：
 
-1. **结构等价里程碑**：用 characterization tests 锁住当前 redirect、popup、Storage Access 和 external attempt 的成功、取消、网络错误、超时、后台恢复与来源拒绝行为；抽出纯 `selectAuthPlan()` 并引入统一 coordinator，逐个迁移现有 browser 与 Tauri external Cookie flow。此里程碑不得加入 probe、改变 Cookie source policy、让 Workshop 接受 embed principal 或实现 DPoP；等价验收通过后才删除旧分支。
-2. **策略变更里程碑**：在结构等价基线稳定后加入 embed Cookie 往返 probe，并按“可回传 Cookie / 匿名公开内容 / allowlisted DPoP consumer / 高风险顶层 Workshop”决策树改变 source/risk policy。Workshop embed principal、管理 document 的双重反嵌入响应头与顶层链接、对应 route drift/RBAC/来源检查回归及已接受限制在此里程碑单独验收。
+1. **结构等价里程碑**：用 characterization tests 锁住当前 redirect、popup、Storage Access 和 external attempt 的成功、取消、网络错误、超时、后台恢复与来源拒绝行为；在 `@daoyuan/auth/browser` 内建立纯 policy、唯一 coordinator、窄 ports 与单一 facade，先让 Wiki wrapper 迁入并证明等价，再删除 Wiki 旧分支。此里程碑不得加入 probe、改变 Cookie source policy、让 Workshop 接受 embed principal 或实现 DPoP。
+2. **策略变更里程碑**：在结构等价基线稳定后让 Workshop wrapper 使用同一个 facade，加入 embed Cookie 往返 probe，并按“可回传 Cookie / 匿名公开内容 / allowlisted DPoP consumer / 高风险顶层 Workshop”决策树改变 source/risk policy。Workshop embed principal、原 document/内存状态保留、管理 document 的双重反嵌入响应头与顶层链接、对应 route drift/RBAC/来源检查回归及已接受限制在此里程碑单独验收。
 
-只有首个真实 allowlisted consumer endpoint 出现时，才在策略变更里程碑中实现带 `ConsumerPolicyId` 的 DPoP plan、`attemptId + consumerPolicyId + jkt` 绑定 attempt 和 token/resource verifier。Workshop 继续调用 Wiki 认证入口；只有另一个 delivery unit 必须自行执行完整认证生命周期时才重新评估提取共享 core。
+只有首个真实 allowlisted consumer endpoint 出现时，才在策略变更里程碑中实现带 `ConsumerPolicyId` 的 DPoP plan、`attemptId + consumerPolicyId + jkt` 绑定 attempt 和 token/resource verifier。DPoP 继续通过相同 facade 和窄 adapter port 接入，不能建立第二套 token coordinator。
 
 DPoP 最小测试锁定五个不变量：Cookie plan 没有 `consumerPolicyId`；没有已登记 policy 时无法构造 DPoP plan；DPoP plan 不能选择同页 redirect，popup 被拦截时也不能持久化 key 或自动降级；callback 的 policy 或 `jkt` 与 attempt 不一致时失败关闭；token 的 method/path、audience、scope、TTL、配额和限流只能来自服务端登记表。
