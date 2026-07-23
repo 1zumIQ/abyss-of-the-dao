@@ -1066,10 +1066,18 @@ const catalogPackageLocations: Readonly<Record<string, { sourceRoot: string; ent
   },
 };
 
-const scriptsPackageLocations: Readonly<Record<string, { sourceRoot: string; entryFile: string }>> = {
+const scriptsPackageLocations: Readonly<Record<string, {
+  sourceRoot: string;
+  entryFile: string;
+  additionalEntries?: PublicEntryDefinition['additionalEntries'];
+}>> = {
   'platform.embedded': {
     sourceRoot: 'apps/scripts/src/platform/embedded',
     entryFile: 'apps/scripts/src/platform/embedded/index.ts',
+    additionalEntries: [{
+      entryFile: 'apps/scripts/src/platform/embedded/loader.ts',
+      importPath: '@/platform/embedded/loader',
+    }],
   },
   'catalog.terms.widget': {
     sourceRoot: 'apps/scripts/src/modules/catalog/terms/widget',
@@ -1603,6 +1611,23 @@ migratedPublicEntries.push({
 
 migratedPublicEntries.push(
   {
+    id: 'scripts.workshop.tavern',
+    sourceRoot: 'apps/scripts/src/modules/workshop/tavern',
+    entryFile: 'apps/scripts/src/modules/workshop/tavern/index.ts',
+    importPath: '@/modules/workshop/tavern',
+    additionalEntries: [
+      {
+        entryFile: 'apps/scripts/src/modules/workshop/tavern/entrypoint/index.ts',
+        importPath: '@/modules/workshop/tavern/entrypoint',
+      },
+      {
+        entryFile: 'apps/scripts/src/modules/workshop/tavern/runtime/index.ts',
+        importPath: '@/modules/workshop/tavern/runtime',
+      },
+    ],
+    runtimeKind: 'widget',
+  },
+  {
     id: 'catalog-data.artifacts',
     sourceRoot: 'packages/catalog-data/src/artifacts.ts',
     entryFile: 'packages/catalog-data/src/artifacts.ts',
@@ -2015,6 +2040,11 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.validation.server', to: 'workshop.publication.domain' },
 ];
 const sharedAuthAllowedEdges = [
+  {
+    from: 'scripts.workshop.tavern',
+    to: 'catalog.modal.embed.protocol',
+  },
+  { from: 'scripts.workshop.tavern', to: 'platform.embedded' },
   { from: 'shared-auth.browser', to: 'shared-auth.contracts' },
   { from: 'auth.client', to: 'shared-auth.browser' },
   { from: 'auth.client', to: 'shared-auth.contracts' },

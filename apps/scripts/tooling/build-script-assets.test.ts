@@ -116,6 +116,10 @@ describe('buildScriptAssets', () => {
         runtimeMin: 'daoyuan-term-widget.runtime.min.js',
         applause: 'daoyuan-applause.js',
         applauseMin: 'daoyuan-applause.min.js',
+        workshop: 'daoyuan-workshop.js',
+        workshopMin: 'daoyuan-workshop.min.js',
+        workshopController: 'daoyuan-workshop-controller.js',
+        workshopControllerMin: 'daoyuan-workshop-controller.min.js',
         termIndexLatest: 'term-index/latest.json',
       });
     } finally {
@@ -162,13 +166,17 @@ describe('buildScriptAssets', () => {
       expect(fs.existsSync(paths.runtimeMinBundle)).toBe(true);
       expect(fs.existsSync(paths.applauseBundle)).toBe(true);
       expect(fs.existsSync(paths.applauseMinBundle)).toBe(true);
+      expect(fs.existsSync(paths.workshopBundle)).toBe(true);
+      expect(fs.existsSync(paths.workshopMinBundle)).toBe(true);
+      expect(fs.existsSync(paths.workshopControllerBundle)).toBe(true);
+      expect(fs.existsSync(paths.workshopControllerMinBundle)).toBe(true);
       expect(fs.readFileSync(paths.loaderBundle, 'utf8')).toContain('daoyuan-term-widget.runtime.js');
       expect(fs.readFileSync(paths.loaderMinBundle, 'utf8')).toContain('daoyuan-term-widget.runtime.min.js');
       expect(fs.readFileSync(paths.runtimeBundle, 'utf8')).toContain('autoInstall');
       expect(fs.readFileSync(paths.runtimeMinBundle, 'utf8')).toContain('autoInstall');
       expect(fs.readFileSync(paths.applauseBundle, 'utf8')).toContain('daoyuan-applause');
       expect(fs.readFileSync(paths.applauseMinBundle, 'utf8')).toContain('daoyuan-applause');
-      expect(build).toHaveBeenCalledTimes(6);
+      expect(build).toHaveBeenCalledTimes(10);
       expect(build).toHaveBeenCalledWith(expect.objectContaining({
         outfile: paths.loaderBundle,
         minify: false,
@@ -176,6 +184,15 @@ describe('buildScriptAssets', () => {
       expect(build).toHaveBeenCalledWith(expect.objectContaining({
         outfile: paths.loaderMinBundle,
         minify: true,
+      }));
+      expect(build).toHaveBeenCalledWith(expect.objectContaining({
+        outfile: paths.workshopControllerMinBundle,
+        minify: true,
+        define: expect.objectContaining({
+          __DAOYUAN_WORKSHOP_APP_ORIGIN__: '"http://127.0.0.1:3000"',
+          __DAOYUAN_WORKSHOP_CHANNEL__: '"prod"',
+          __DAOYUAN_WORKSHOP_RELEASE_ID__: '"local"',
+        }),
       }));
     } finally {
       fs.rmSync(outputRoot, { recursive: true, force: true });

@@ -221,6 +221,7 @@ export async function publishScriptAssets(options: PublishScriptAssetsOptions): 
     assetOrigin,
     appOrigin,
     includeApplause: sourceManifest.files.applause !== undefined,
+    includeWorkshop: sourceManifest.files.workshop !== undefined,
   });
   const filesWithManifest = replaceManifestFile(
     rewriteTermIndexFiles(files, { assetOrigin, appOrigin }),
@@ -555,12 +556,24 @@ function manifestFilePaths(manifest: ScriptReleaseManifest): string[] {
   const applauseFiles = files.applause && files.applauseMin
     ? [files.applause, files.applauseMin]
     : [];
+  const workshopFiles = files.workshop
+    && files.workshopMin
+    && files.workshopController
+    && files.workshopControllerMin
+    ? [
+      files.workshop,
+      files.workshopMin,
+      files.workshopController,
+      files.workshopControllerMin,
+    ]
+    : [];
   return [
     files.loader,
     files.loaderMin,
     files.runtime,
     files.runtimeMin,
     ...applauseFiles,
+    ...workshopFiles,
     files.termIndexLatest,
     ...files.termIndexes,
     'manifest.json',

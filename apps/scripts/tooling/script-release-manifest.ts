@@ -11,7 +11,7 @@ import {
 } from '@daoyuan/catalog/versioning';
 import { z } from 'zod';
 
-export const SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION = 3 as const;
+export const SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION = 4 as const;
 export const SCRIPT_CHANNELS = ['prod', 'preview'] as const;
 export const LATEST_CACHE_CONTROL = 'public, max-age=0, must-revalidate, s-maxage=300';
 export const RELEASE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
@@ -61,6 +61,10 @@ const scriptReleaseManifestBaseFields = {
     runtimeMin: z.literal('daoyuan-term-widget.runtime.min.js'),
     applause: z.literal('daoyuan-applause.js').optional(),
     applauseMin: z.literal('daoyuan-applause.min.js').optional(),
+    workshop: z.literal('daoyuan-workshop.js').optional(),
+    workshopMin: z.literal('daoyuan-workshop.min.js').optional(),
+    workshopController: z.literal('daoyuan-workshop-controller.js').optional(),
+    workshopControllerMin: z.literal('daoyuan-workshop-controller.min.js').optional(),
     termIndexLatest: z.literal('term-index/latest.json'),
     termIndexes: z.array(termIndexPathSchema).min(1),
   }),
@@ -103,10 +107,16 @@ const scriptReleaseManifestV3Schema = createEnvelopeSchema(
   scriptReleaseManifestDataSchema,
 );
 
+const scriptReleaseManifestV4Schema = createEnvelopeSchema(
+  SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
+  scriptReleaseManifestDataSchema,
+);
+
 const persistedScriptReleaseManifestSchema = z.discriminatedUnion('schemaVersion', [
   scriptReleaseManifestV1Schema,
   scriptReleaseManifestV2Schema,
   scriptReleaseManifestV3Schema,
+  scriptReleaseManifestV4Schema,
 ]);
 
 export type ScriptReleaseManifest = z.infer<typeof scriptReleaseManifestDataSchema>;
@@ -136,6 +146,7 @@ export function createScriptReleaseManifest({
   assetOrigin,
   appOrigin,
   includeApplause = true,
+  includeWorkshop = true,
 }: {
   channel: ScriptChannel;
   releaseId: string;
@@ -144,6 +155,7 @@ export function createScriptReleaseManifest({
   assetOrigin: string;
   appOrigin: string;
   includeApplause?: boolean;
+  includeWorkshop?: boolean;
 }): ScriptReleaseManifest {
   return scriptReleaseManifestDataSchema.parse({
     channel,
@@ -165,6 +177,12 @@ export function createScriptReleaseManifest({
       ...(includeApplause ? {
         applause: 'daoyuan-applause.js' as const,
         applauseMin: 'daoyuan-applause.min.js' as const,
+      } : {}),
+      ...(includeWorkshop ? {
+        workshop: 'daoyuan-workshop.js' as const,
+        workshopMin: 'daoyuan-workshop.min.js' as const,
+        workshopController: 'daoyuan-workshop-controller.js' as const,
+        workshopControllerMin: 'daoyuan-workshop-controller.min.js' as const,
       } : {}),
       termIndexLatest: 'term-index/latest.json',
       termIndexes: PUBLISHED_VERSION_KEYS.map((version) => `term-index/${version}.json`),
@@ -240,6 +258,10 @@ function validateScriptReleaseManifest(
     files: {
       applause?: 'daoyuan-applause.js';
       applauseMin?: 'daoyuan-applause.min.js';
+      workshop?: 'daoyuan-workshop.js';
+      workshopMin?: 'daoyuan-workshop.min.js';
+      workshopController?: 'daoyuan-workshop-controller.js';
+      workshopControllerMin?: 'daoyuan-workshop-controller.min.js';
       termIndexes: string[];
     };
   },
@@ -250,6 +272,22 @@ function validateScriptReleaseManifest(
       code: 'custom',
       path: ['files'],
       message: 'Script release manifest must declare both applause files',
+    });
+  }
+  const workshopFiles = [
+    manifest.files.workshop,
+    manifest.files.workshopMin,
+    manifest.files.workshopController,
+    manifest.files.workshopControllerMin,
+  ];
+  if (
+    workshopFiles.some((value) => value === undefined)
+    && workshopFiles.some((value) => value !== undefined)
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['files'],
+      message: 'Script release manifest must declare all Workshop files',
     });
   }
 

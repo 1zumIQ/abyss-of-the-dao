@@ -80,6 +80,7 @@ export type BuildScriptAssetsOptions = {
     outfile: string;
     absWorkingDir: string;
     bundle: boolean;
+    define?: Record<string, string>;
     format: 'esm';
     target: string;
     sourcemap: boolean;
@@ -100,6 +101,16 @@ export function getScriptOutputPaths(outputRoot = projectRoot, channel: ScriptCh
     runtimeMinBundle: path.join(channelRoot, 'daoyuan-term-widget.runtime.min.js'),
     applauseBundle: path.join(channelRoot, 'daoyuan-applause.js'),
     applauseMinBundle: path.join(channelRoot, 'daoyuan-applause.min.js'),
+    workshopBundle: path.join(channelRoot, 'daoyuan-workshop.js'),
+    workshopMinBundle: path.join(channelRoot, 'daoyuan-workshop.min.js'),
+    workshopControllerBundle: path.join(
+      channelRoot,
+      'daoyuan-workshop-controller.js',
+    ),
+    workshopControllerMinBundle: path.join(
+      channelRoot,
+      'daoyuan-workshop-controller.min.js',
+    ),
     manifest: path.join(channelRoot, 'manifest.json'),
   };
 }
@@ -182,15 +193,39 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
       ? 'src/modules/catalog/terms/widget/entrypoint/preview-loader.ts'
       : 'src/modules/catalog/terms/widget/entrypoint/loader.ts';
     const bundles = [
-      ['src/entrypoints/term-widget-runtime.ts', paths.runtimeBundle, false],
-      ['src/entrypoints/term-widget-runtime.ts', paths.runtimeMinBundle, true],
-      [loaderEntryPoint, paths.loaderBundle, false],
-      [loaderEntryPoint, paths.loaderMinBundle, true],
-      ['src/entrypoints/applause-widget.ts', paths.applauseBundle, false],
-      ['src/entrypoints/applause-widget.ts', paths.applauseMinBundle, true],
+      ['src/entrypoints/term-widget-runtime.ts', paths.runtimeBundle, false, undefined],
+      ['src/entrypoints/term-widget-runtime.ts', paths.runtimeMinBundle, true, undefined],
+      [loaderEntryPoint, paths.loaderBundle, false, undefined],
+      [loaderEntryPoint, paths.loaderMinBundle, true, undefined],
+      ['src/entrypoints/applause-widget.ts', paths.applauseBundle, false, undefined],
+      ['src/entrypoints/applause-widget.ts', paths.applauseMinBundle, true, undefined],
+      [
+        'src/entrypoints/workshop-bootstrap.ts',
+        paths.workshopBundle,
+        false,
+        workshopBuildDefinitions(channel, releaseId, appOrigin),
+      ],
+      [
+        'src/entrypoints/workshop-bootstrap.ts',
+        paths.workshopMinBundle,
+        true,
+        workshopBuildDefinitions(channel, releaseId, appOrigin),
+      ],
+      [
+        'src/entrypoints/workshop-controller.ts',
+        paths.workshopControllerBundle,
+        false,
+        workshopBuildDefinitions(channel, releaseId, appOrigin),
+      ],
+      [
+        'src/entrypoints/workshop-controller.ts',
+        paths.workshopControllerMinBundle,
+        true,
+        workshopBuildDefinitions(channel, releaseId, appOrigin),
+      ],
     ] as const;
-    for (const [entryPoint, outfile, minify] of bundles) {
-      await buildWidgetBundle(build, entryPoint, outfile, minify);
+    for (const [entryPoint, outfile, minify, define] of bundles) {
+      await buildWidgetBundle(build, entryPoint, outfile, minify, define);
     }
     assertTermWidgetLoaderVariant(channel, [
       {
@@ -221,17 +256,31 @@ async function buildWidgetBundle(
   entryPoint: string,
   outfile: string,
   minify: boolean,
+  define?: Record<string, string>,
 ): Promise<void> {
   await build({
     entryPoints: [path.join(projectRoot, entryPoint)],
     outfile,
     absWorkingDir: projectRoot,
     bundle: true,
+    define,
     format: 'esm',
     target: 'es2022',
     sourcemap: false,
     minify,
   });
+}
+
+function workshopBuildDefinitions(
+  channel: ScriptChannel,
+  releaseId: string,
+  workshopOrigin: string,
+): Record<string, string> {
+  return {
+    __DAOYUAN_WORKSHOP_APP_ORIGIN__: JSON.stringify(workshopOrigin),
+    __DAOYUAN_WORKSHOP_CHANNEL__: JSON.stringify(channel),
+    __DAOYUAN_WORKSHOP_RELEASE_ID__: JSON.stringify(releaseId),
+  };
 }
 
 function readGeneratedAt(version: VersionKey, datasetRoot: string): string {
