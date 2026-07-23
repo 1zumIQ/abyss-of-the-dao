@@ -13,7 +13,10 @@ import {
 } from '@/modules/catalog/gallery/ui';
 import { PUBLISHED_VERSION_KEYS, versionPath } from '@daoyuan/catalog/versioning';
 import { type VersionKey } from '@daoyuan/catalog/versioning';
-import type { GalleryData } from '@/modules/catalog/gallery/contracts';
+import type {
+  GalleryData,
+  GalleryOrderMode,
+} from '@/modules/catalog/gallery/contracts';
 import { useUserPreferences } from '@/modules/catalog/preferences/client';
 import { useModalInteraction } from '@/modules/catalog/modal/client';
 import { useRouteModalCoordinator } from '@/modules/catalog/modal/client';
@@ -201,9 +204,9 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     router.replace(versionPath(nextVersion));
   }, [router, setDefaultVersion, version]);
 
-  const changeRankedSort = useCallback((enabled: boolean) => {
-    if (enabled) void applauseStore.refreshWeeklyRanking();
-    void setOrderMode(enabled ? 'ranked' : 'discovery');
+  const changeOrderMode = useCallback((nextMode: GalleryOrderMode) => {
+    if (nextMode === 'ranked') void applauseStore.refreshWeeklyRanking();
+    void setOrderMode(nextMode);
   }, [applauseStore, setOrderMode]);
 
   if (fromHome === 'true' && (!isVersionHydrated || defaultVersion !== version)) {
@@ -291,9 +294,9 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
           onAffiliationsChange={setAffiliations}
           favoritesOnly={favoritesOnly}
           onFavoritesOnlyChange={setFavoritesOnly}
-          rankedSortEnabled={orderMode === 'ranked'}
+          orderMode={orderMode}
           rankingState={weeklyRanking.state}
-          onRankedSortEnabledChange={changeRankedSort}
+          onOrderModeChange={changeOrderMode}
           defaultPortraitVariant={defaultPortraitVariant}
           onDefaultPortraitVariantChange={setDefaultPortraitVariant}
           hasPortraitVariants={hasPortraitVariants}

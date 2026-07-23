@@ -25,6 +25,7 @@ import type {
   GalleryCharacter,
   GalleryData,
   GalleryFeaturedRow,
+  GalleryOrderMode,
 } from '@/modules/catalog/gallery/contracts';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
@@ -49,9 +50,9 @@ vi.mock('../ui/FilterPanel', () => ({
     defaultPortraitVariant,
     onDefaultPortraitVariantChange,
     hasPortraitVariants,
-    rankedSortEnabled,
+    orderMode,
     rankingState,
-    onRankedSortEnabledChange,
+    onOrderModeChange,
     onResetFilters,
   }: {
     query: string;
@@ -61,9 +62,9 @@ vi.mock('../ui/FilterPanel', () => ({
     defaultPortraitVariant: 'male' | 'female';
     onDefaultPortraitVariantChange: (value: 'male' | 'female') => void;
     hasPortraitVariants: boolean;
-    rankedSortEnabled: boolean;
+    orderMode: GalleryOrderMode;
     rankingState: string;
-    onRankedSortEnabledChange: (value: boolean) => void;
+    onOrderModeChange: (value: GalleryOrderMode) => void;
     onResetFilters: () => void;
   }) => (
     <div
@@ -72,6 +73,7 @@ vi.mock('../ui/FilterPanel', () => ({
       data-result-count={resultCount}
       data-total-count={totalCount}
       data-ranking-state={rankingState}
+      data-order-mode={orderMode}
     >
       <input
         aria-label="gallery search"
@@ -87,15 +89,32 @@ vi.mock('../ui/FilterPanel', () => ({
       >
         ♂
       </button>
-      <button
-        type="button"
-        role="switch"
-        aria-label="ranked sort"
-        aria-checked={rankedSortEnabled}
-        onClick={() => onRankedSortEnabledChange(!rankedSortEnabled)}
-      >
-        ranked sort
-      </button>
+      <div role="group" aria-label="人物排序方式">
+        <button
+          type="button"
+          aria-label="传统"
+          aria-pressed={orderMode === 'legacy'}
+          onClick={() => onOrderModeChange('legacy')}
+        >
+          传统
+        </button>
+        <button
+          type="button"
+          aria-label="随机"
+          aria-pressed={orderMode === 'discovery'}
+          onClick={() => onOrderModeChange('discovery')}
+        >
+          随机
+        </button>
+        <button
+          type="button"
+          aria-label="周榜"
+          aria-pressed={orderMode === 'ranked'}
+          onClick={() => onOrderModeChange('ranked')}
+        >
+          周榜
+        </button>
+      </div>
       <button id="toolbar-favorites-only" type="button">收藏</button>
       <button type="button" onClick={onResetFilters}>reset filters</button>
     </div>
@@ -412,13 +431,56 @@ describe('GalleryClient', () => {
     const names = Array.from(screen.getByTestId('character-grid').querySelectorAll('[data-testid^="open-"]'))
       .map((node) => node.textContent);
     expect(names).toEqual(['林若悠', '韩立', '乔梦玉']);
-    expect(screen.getByRole('switch', { name: 'ranked sort' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('button', { name: '周榜' })).toHaveAttribute('aria-pressed', 'true');
 
     await user.click(screen.getByTestId('open-林若悠'));
     expect(pushMock).toHaveBeenCalledWith(
       '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?sort=ranked',
       { scroll: false },
     );
+  });
+
+  it('restores legacy sorting, injects the weekly top row, and preserves modal scope', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, '', '/v51?sort=legacy');
+    const store = createWeeklyRankingStore(new Map([
+      [qiao.id, 50],
+      [lin.id, 30],
+      [han.id, 20],
+    ]));
+
+    renderGallery(undefined, store);
+    await user.click(screen.getByTestId('measure-grid-2'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-order-mode', 'legacy');
+      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-state', 'ready');
+      expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-count', '2');
+    });
+    expect(screen.getByRole('button', { name: '传统' })).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(screen.getByTestId('open-林若悠'));
+    expect(pushMock).toHaveBeenCalledWith(
+      '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?sort=legacy',
+      { scroll: false },
+    );
+  });
+
+  it('writes legacy sorting to the URL and clears it when returning to random', async () => {
+    const user = userEvent.setup();
+    renderGallery();
+
+    await user.click(screen.getByRole('button', { name: '传统' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-order-mode', 'legacy');
+      expect(window.location.search).toBe('?sort=legacy');
+    });
+
+    await user.click(screen.getByRole('button', { name: '随机' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-order-mode', 'discovery');
+      expect(window.location.search).toBe('');
+    });
   });
 
   it('shows the historical fallback toast and renders the current Top N in an active ranked gallery', async () => {
@@ -504,7 +566,7 @@ describe('GalleryClient', () => {
       .map((node) => node.textContent);
     expect(names).toEqual(['乔梦玉', '林若悠', '韩立']);
     expect(new Set(names).size).toBe(3);
-    expect(screen.getByRole('switch', { name: 'ranked sort' })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByRole('button', { name: '随机' })).toHaveAttribute('aria-pressed', 'true');
     expect(window.location.search).not.toContain('sort');
   });
 
@@ -524,7 +586,7 @@ describe('GalleryClient', () => {
       expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-state', 'ready');
       expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-count', '2');
     });
-    expect(screen.getByRole('switch', { name: 'ranked sort' })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByRole('button', { name: '随机' })).toHaveAttribute('aria-pressed', 'true');
     expect(window.location.search).not.toContain('sort');
   });
 
@@ -610,9 +672,9 @@ describe('GalleryClient', () => {
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
-    await user.click(screen.getByRole('switch', { name: 'ranked sort' }));
+    await user.click(screen.getByRole('button', { name: '周榜' }));
     await waitFor(() => {
-      expect(screen.getByRole('switch', { name: 'ranked sort' })).toHaveAttribute('aria-checked', 'true');
+      expect(screen.getByRole('button', { name: '周榜' })).toHaveAttribute('aria-pressed', 'true');
       expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-ranking-state', 'failed');
       expect(window.location.search).toBe('?sort=ranked');
       expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -627,11 +689,11 @@ describe('GalleryClient', () => {
     renderGallery();
 
     await waitFor(() => {
-      expect(screen.getByRole('switch', { name: 'ranked sort' })).toHaveAttribute('aria-checked', 'true');
+      expect(screen.getByRole('button', { name: '周榜' })).toHaveAttribute('aria-pressed', 'true');
     });
     await user.click(screen.getByRole('button', { name: 'reset filters' }));
     await waitFor(() => {
-      expect(screen.getByRole('switch', { name: 'ranked sort' })).toHaveAttribute('aria-checked', 'false');
+      expect(screen.getByRole('button', { name: '随机' })).toHaveAttribute('aria-pressed', 'true');
       expect(window.location.search).not.toContain('sort');
     });
   });
@@ -642,7 +704,7 @@ describe('GalleryClient', () => {
 
     renderGallery();
 
-    expect(screen.getByRole('switch', { name: 'ranked sort' })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByRole('button', { name: '随机' })).toHaveAttribute('aria-pressed', 'true');
     await user.click(await screen.findByTestId('open-林若悠'));
     expect(pushMock).toHaveBeenCalledWith(
       '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
