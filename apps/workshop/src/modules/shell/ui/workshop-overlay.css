@@ -28,15 +28,62 @@
 .c-workshop-overlay__surface--drawer[data-side="right"] {
   --workshop-drawer-width: 28rem;
 
-  inset-block: var(--space-3);
-  inset-inline: auto var(--space-3);
-  width: min(var(--workshop-drawer-width), calc(100vw - 2 * var(--space-3)));
-  height: calc(100dvh - 2 * var(--space-3));
+  /* Anchored flush to the right edge of the viewport and spanning the full viewport height,
+     so the surface reads as a side drawer sliding in from the right rather than a centered
+     floating dialog. The leading (left) edge keeps the rounded corner; the anchored right
+     edge is flat and borderless, with a directional shadow that bleeds only onto the
+     underlying content. */
+  inset-block: 0;
+  inset-inline: auto 0;
+  width: min(var(--workshop-drawer-width), 100vw);
+  height: 100dvh;
   max-width: none;
+  border-radius: 0;
+  border-top-left-radius: var(--radius-xl);
+  border-bottom-left-radius: var(--radius-xl);
+  border-right-width: 0;
+  box-shadow:
+    -0.75rem 0 2.25rem rgb(0 0 0 / 42%),
+    0 0 0 0.0625rem var(--line-strong);
 }
 
 .c-workshop-overlay__surface--drawer-compact[data-side="right"] {
   --workshop-drawer-width: 21rem;
+}
+
+/* Travel the full panel width offscreen so the enter/exit motion clearly reads as a slide
+   from/to the right edge, instead of shadcn's default ~0.625rem tilt that fades like a
+   modal. */
+@keyframes c-workshop-overlay-drawer-in {
+  from {
+    transform: translate3d(102%, 0, 0);
+    opacity: 0;
+  }
+
+  to {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes c-workshop-overlay-drawer-out {
+  from {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+
+  to {
+    transform: translate3d(102%, 0, 0);
+    opacity: 0;
+  }
+}
+
+[data-slot="sheet-content"].c-workshop-overlay__surface--drawer[data-side="right"][data-state="open"] {
+  animation: c-workshop-overlay-drawer-in 240ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+[data-slot="sheet-content"].c-workshop-overlay__surface--drawer[data-side="right"][data-state="closed"] {
+  animation: c-workshop-overlay-drawer-out 180ms cubic-bezier(0.45, 0.05, 0.55, 0.95);
 }
 
 .c-workshop-overlay__header {
@@ -126,10 +173,13 @@
 
 @media (max-width: 40rem) {
   .c-workshop-overlay__surface--drawer[data-side="right"] {
-    inset-block: var(--space-2);
-    inset-inline-end: var(--space-2);
-    width: calc(100vw - 2 * var(--space-2));
-    height: calc(100dvh - 2 * var(--space-2));
+    /* Stay anchored to the top/bottom/right edges of the viewport; leave a thin visible
+       strip on the left so the drawer still reads as sliding in from the right rather than
+       filling the entire screen like a centered modal. */
+    inset-block: 0;
+    inset-inline-end: 0;
+    width: calc(100vw - var(--space-4));
+    height: 100dvh;
   }
 
   .c-workshop-overlay__header {
@@ -162,6 +212,11 @@
   .c-dialog__content.c-workshop-overlay__surface,
   [data-slot="sheet-content"].c-workshop-overlay__surface {
     transition-duration: 0.01ms;
+    animation-duration: 0.01ms;
+  }
+
+  [data-slot="sheet-content"].c-workshop-overlay__surface--drawer[data-side="right"][data-state="open"],
+  [data-slot="sheet-content"].c-workshop-overlay__surface--drawer[data-side="right"][data-state="closed"] {
     animation-duration: 0.01ms;
   }
 }
