@@ -1,8 +1,7 @@
 import 'server-only';
 
 import {
-  cardManifestAdministrationResponseSchemaV1,
-  WorkshopCardManifestAdministrationSchemaVersion,
+  cardManifestAdministrationResponseCodec,
   type CardManifestAdministrationViewV1,
 } from '@/modules/administration/domain';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
@@ -54,11 +53,8 @@ export function createWorkshopCardManifestAdminHttpHandlers(
         const view = await dependencies.readView(coreVersion);
         if (!view) return workshopPublisherAdminHttpError('NOT_FOUND');
         return workshopBrowserJsonResponse(
-          cardManifestAdministrationResponseSchemaV1,
-          {
-            schemaVersion: WorkshopCardManifestAdministrationSchemaVersion,
-            data: view,
-          },
+          cardManifestAdministrationResponseCodec.currentSchema,
+          cardManifestAdministrationResponseCodec.encode(view),
           { headers: WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS },
         );
       } catch (error) {

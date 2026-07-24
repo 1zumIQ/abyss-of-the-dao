@@ -17,40 +17,27 @@ function projectManifestSummary(snapshot: PublishedCardManifestSnapshot) {
   return {
     coreVersion: snapshot.manifest.coreVersion,
     cardManifestHash: snapshot.cardManifestHash,
-    source: snapshot.manifest.source,
+    source: {
+      catalogVersion: snapshot.manifest.source.catalogVersion,
+      formalName: snapshot.manifest.source.formalName,
+      aliases: [...snapshot.manifest.source.aliases],
+      contentHash: snapshot.manifest.source.contentHash,
+    },
     componentCount: snapshot.manifest.components.length,
     entryCount: snapshot.manifest.entries.length,
   };
 }
 
-export async function readCardManifestAdministrationView(
-  requestedCoreVersion?: string,
-): Promise<CardManifestAdministrationViewV1 | null> {
-  const selectedVersion = requestedCoreVersion
-    ?? publishedCardCoreVersions.at(-1);
-  if (!selectedVersion || !isPublishedCardCoreVersion(selectedVersion)) {
-    return null;
-  }
-  const [selected, ...otherSnapshots] = await Promise.all([
-    loadPublishedCardManifestSnapshot(selectedVersion),
-    ...publishedCardCoreVersions
-      .filter((version) => version !== selectedVersion)
-      .map((version) => loadPublishedCardManifestSnapshot(version)),
-  ]);
-  const snapshotsByVersion = new Map(
-    [selected, ...otherSnapshots].map((snapshot) => [
-      snapshot.manifest.coreVersion,
-      snapshot,
-    ]),
-  );
+export function projectCardManifestAdministrationView(
+  selected: PublishedCardManifestSnapshot,
+  snapshotsInPublishedOrder: readonly PublishedCardManifestSnapshot[],
+): CardManifestAdministrationViewV1 {
   const entriesById = new Map(
     selected.manifest.entries.map((entry) => [entry.entryId, entry]),
   );
   return cardManifestAdministrationViewSchemaV1.parse({
     schemaVersion: WorkshopCardManifestAdministrationSchemaVersion,
-    items: publishedCardCoreVersions.map((version) => (
-      projectManifestSummary(snapshotsByVersion.get(version)!)
-    )),
+    items: snapshotsInPublishedOrder.map(projectManifestSummary),
     selected: {
       ...projectManifestSummary(selected),
       validation: 'loader-and-codec-valid',
@@ -65,10 +52,51 @@ export async function readCardManifestAdministrationView(
         conflicts: Object.entries(component.conflicts)
           .sort(([left], [right]) => left.localeCompare(right))
           .map(([targetId, range]) => ({ targetId, range })),
-        entries: component.memberEntryIds.map(
-          (entryId) => entriesById.get(entryId)!,
-        ),
+        entries: component.memberEntryIds.map((entryId) => {
+          const entry = entriesById.get(entryId);
+          if (!entry) {
+            throw new TypeError(`CardComponent references unknown entry: ${entryId}`);
+          }
+          return {
+            entryId: entry.entryId,
+            kind: entry.kind,
+            defaultEnabled: entry.defaultEnabled,
+            sourceBinding: {
+              sourceType: entry.sourceBinding.sourceType,
+              sourceId: entry.sourceBinding.sourceId,
+              sourceName: entry.sourceBinding.sourceName,
+              contentHash: entry.sourceBinding.contentHash,
+            },
+          };
+        }),
       })),
     },
   });
+}
+
+export async function readCardManifestAdministrationView(
+  requestedCoreVersion?: string,
+): Promise<CardManifestAdministrationViewV1 | null> {
+  const selectedVersion = requestedCoreVersion
+    ?? publishedCardCoreVersions.at(-1);
+  if (!selectedVersion || !isPublishedCardCoreVersion(selectedVersion)) {
+    return null;
+  }
+  const snapshotsInPublishedOrder = await Promise.all(
+    publishedCardCoreVersions.map(loadPublishedCardManifestSnapshot),
+  );
+  const snapshotsByVersion = new Map(
+    snapshotsInPublishedOrder.map((snapshot) => [
+      snapshot.manifest.coreVersion,
+      snapshot,
+    ]),
+  );
+  const selected = snapshotsByVersion.get(selectedVersion);
+  if (!selected) {
+    throw new TypeError(`Published CardManifest is unavailable: ${selectedVersion}`);
+  }
+  return projectCardManifestAdministrationView(
+    selected,
+    snapshotsInPublishedOrder,
+  );
 }

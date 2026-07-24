@@ -1,4 +1,14 @@
+import {
+  loadPublishedCardManifestSnapshot,
+} from '@daoyuan/catalog-data/workshop-card-manifests';
 import { describe, expect, it, vi } from 'vitest';
+
+import {
+  cardManifestAdministrationResponseCodec,
+} from '@/modules/administration/domain';
+import {
+  readCardManifestAdministrationView,
+} from '@/modules/administration/server';
 
 import { createWorkshopCardManifestAdminHttpHandlers } from './handlers';
 
@@ -8,7 +18,7 @@ const summary = {
   coreVersion: '5.2.0',
   cardManifestHash: hash,
   source: {
-    catalogVersion: '2026.07',
+    catalogVersion: 'v52',
     formalName: 'DaoYuan',
     aliases: ['道渊'],
     contentHash: hash,
@@ -87,6 +97,28 @@ describe('Card Manifest administration GET', () => {
 
     expect(response.status).toBe(503);
     expect(readView).not.toHaveBeenCalled();
+  });
+
+  it('returns 200 through the real server projector for richer catalog snapshots', async () => {
+    const snapshot = await loadPublishedCardManifestSnapshot('5.1.0');
+    expect(snapshot.manifest.entries.some(
+      ({ sourceBinding }) => sourceBinding.tavernObservableHash !== undefined,
+    )).toBe(true);
+    const handlers = createWorkshopCardManifestAdminHttpHandlers({
+      environment,
+      requireAccess: vi.fn(async () => undefined),
+      readView: readCardManifestAdministrationView,
+    });
+
+    const response = await handlers.getCardManifest(new Request(
+      'https://daoyuan.example/workshop/api/admin/card-manifests?coreVersion=5.1.0',
+    ));
+    const raw = await response.json() as unknown;
+
+    expect(response.status).toBe(200);
+    expect(cardManifestAdministrationResponseCodec.safeDecode(raw).success)
+      .toBe(true);
+    expect(JSON.stringify(raw)).not.toContain('tavernObservableHash');
   });
 
   it.each([

@@ -1968,6 +1968,10 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.administration.ui', to: 'workshop.moderation.domain' },
   { from: 'workshop.administration.ui', to: 'workshop.shell.ui' },
   {
+    from: 'workshop.administration.domain',
+    to: 'catalog-data.workshop-card-manifests',
+  },
+  {
     from: 'workshop.administration.server',
     to: 'catalog-data.workshop-card-manifests',
   },

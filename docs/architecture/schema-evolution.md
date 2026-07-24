@@ -77,6 +77,7 @@ Domain migration code reader 支持 flat v1 与 Envelope v2，encoder 只产生 
 | Image manifest | Envelope v4 | flat v1-v3 | `packages/catalog-data/src/images/sync-r2-images.ts` |
 | Script release manifest / public applause registry | Envelope v3 / Envelope v2 | flat v1、Envelope v2 / flat v1 | 各自公开 codec |
 | Workshop `.dymod` manifest | strict signed root v1 | 显式登记的历史 strict schema | `workshop-dymod-format.md` / `apps/workshop/src/modules/dymod/domain` |
+| Workshop CardManifest 管理响应 | Envelope v1（data 为 view v1） | SWR 迁移前的 flat view v1 | `apps/workshop/src/modules/administration/domain/contracts.ts` |
 | Workshop signed RegistrySnapshot descriptor | strict signed v1 codec、raw canonical decoder、低层签名 primitive 与 freshness boundary；build trust-root/acceptance composition 待 M22 | 首版无历史版本 | `workshop-registry-wire-v1.md` / `registry/domain/snapshot-descriptor.ts` |
 | Workshop Registry Index | 当前 strict canonical v1；Patch 1 目标 writer v2 移除 public artifact pathname（尚未实施） | v2 reader 先按历史 strict v1 验证 hash/schema/identity，再迁移；未知未来版本失败关闭 | `workshop-registry-wire-v1.md` / `workshop-v2-patch-1-private-artifact-delivery.md` / `registry/domain/snapshot-index.ts` |
 | Workshop ReleaseDocument | strict canonical v1 codec、raw length/hash verifier 与 Index release cross-check；writer/read-path composition 待后续里程碑 | 首版无历史版本 | `workshop-registry-wire-v1.md` / `registry/domain/release-document.ts` |

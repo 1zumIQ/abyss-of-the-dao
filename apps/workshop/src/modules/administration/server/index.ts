@@ -4,4 +4,7 @@ export {
   requireCardManifestAdministrationAccess,
   requirePrimaryAdministrationSession,
 } from './access-policy';
-export { readCardManifestAdministrationView } from './card-manifest';
+export {
+  projectCardManifestAdministrationView,
+  readCardManifestAdministrationView,
+} from './card-manifest';
