@@ -100,7 +100,7 @@ export function createWorkshopPrivateArtifactHttpHandlers(dependencies: Readonly
     const requestUrl = new URL(request.url);
     const authentication = await dependencies.authenticate(request, {
       method,
-      canonicalUrl: `${requestUrl.origin}${requestUrl.pathname}`,
+      canonicalPath: requestUrl.pathname,
     }, dependencies.environment);
     if (authentication.kind === 'unauthenticated') {
       return workshopRegistryHttpError('UNAUTHORIZED', {

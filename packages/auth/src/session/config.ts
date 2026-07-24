@@ -41,6 +41,14 @@ export type AuthSessionRuntimeEnvVariable =
   | 'VERCEL_ENV'
   | 'DAOYUAN_AUTH_SESSION_SECRET';
 
+export type AuthOriginRuntimeConfig = Readonly<{
+  authOrigin: string;
+}>;
+
+export type AuthOriginRuntimeEnvVariable =
+  | 'VERCEL_ENV'
+  | 'DAOYUAN_AUTH_ORIGIN';
+
 export class AuthSessionConfigurationError extends Error {
   readonly code = 'AUTH_SESSION_CONFIGURATION_INVALID';
 
@@ -48,6 +56,54 @@ export class AuthSessionConfigurationError extends Error {
     super('Authentication session runtime is unavailable');
     this.name = 'AuthSessionConfigurationError';
   }
+}
+
+function parseAuthOrigin(
+  value: string | undefined,
+  environment: AuthEnvironment | null,
+): string | null {
+  if (!value || value.trim() !== value) return null;
+  try {
+    const url = new URL(value);
+    if (
+      url.origin !== value
+      || url.username
+      || url.password
+      || url.pathname !== '/'
+      || url.search
+      || url.hash
+    ) return null;
+    if (url.protocol === 'https:') return url.origin;
+    const isLoopback = url.hostname === '127.0.0.1'
+      || url.hostname === 'localhost'
+      || url.hostname === '[::1]';
+    return environment === 'development' && url.protocol === 'http:' && isLoopback
+      ? url.origin
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+export function parseAuthOriginRuntimeConfigSchema(
+  environment: Readonly<Record<string, string | undefined>>,
+): ConfigSchemaResult<AuthOriginRuntimeConfig, AuthOriginRuntimeEnvVariable> {
+  const invalidVariables: AuthOriginRuntimeEnvVariable[] = [];
+  const authEnvironment = authEnvironmentSchema.safeParse(environment.VERCEL_ENV);
+  const authOrigin = parseAuthOrigin(
+    environment.DAOYUAN_AUTH_ORIGIN,
+    authEnvironment.success ? authEnvironment.data : null,
+  );
+
+  if (!authEnvironment.success) invalidVariables.push('VERCEL_ENV');
+  if (!authOrigin) invalidVariables.push('DAOYUAN_AUTH_ORIGIN');
+  if (!authOrigin || invalidVariables.length > 0) {
+    return { config: null, invalidVariables };
+  }
+  return {
+    config: Object.freeze({ authOrigin }),
+    invalidVariables,
+  };
 }
 
 function decodeSessionSecret(value: string): Uint8Array {

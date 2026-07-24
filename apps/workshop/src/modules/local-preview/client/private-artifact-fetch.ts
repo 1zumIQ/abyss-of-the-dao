@@ -16,13 +16,10 @@ import {
 const CAPABILITY_RESPONSE_MAX_BYTES = 16 * 1_024;
 const DYMOD_MEDIA_TYPE = 'application/vnd.daoyuan.dymod+zip';
 
-export type WorkshopArtifactCapabilityRequestAuthorizer = (
-  request: Request,
-  context: Readonly<{
-    method: 'GET';
-    canonicalUrl: string;
-  }>,
-) => Request | Promise<Request>;
+export type WorkshopArtifactCapabilityFetch = (
+  input: string | URL,
+  init: RequestInit,
+) => Promise<Response>;
 
 export type WorkshopPrivateArtifactFetch = (
   input: RequestInfo | URL,
@@ -159,29 +156,6 @@ async function readBoundedBytes(
   return bytes;
 }
 
-function assertAuthorizedCanonicalRequest(
-  input: unknown,
-  canonicalUrl: string,
-): Request {
-  if (
-    !(input instanceof Request)
-    || input.url !== canonicalUrl
-    || input.method !== 'GET'
-    || input.body !== null
-  ) {
-    throw new WorkshopPrivateArtifactReadError();
-  }
-  return new Request(canonicalUrl, {
-    method: 'GET',
-    credentials: 'include',
-    redirect: 'error',
-    referrerPolicy: 'no-referrer',
-    cache: 'no-store',
-    signal: input.signal,
-    headers: input.headers,
-  });
-}
-
 function capabilityMatchesRelease(
   release: WorkshopTavernReleaseIdentityV1,
   capability: ReturnType<
@@ -195,17 +169,12 @@ function capabilityMatchesRelease(
     && capability.artifact.mediaType === release.artifact.mediaType;
 }
 
-/**
- * The authorizer is the only seam that the shared browser DPoP facade needs
- * to fill after its policy work lands. This module owns no policy identifier,
- * claims, token cache, or OAuth coordination.
- */
 export function createWorkshopPrivateArtifactClient(options: Readonly<{
   origin?: string;
   fetch?: WorkshopPrivateArtifactFetch;
-  authorizeRequest?: WorkshopArtifactCapabilityRequestAuthorizer;
+  fetchCapability: WorkshopArtifactCapabilityFetch;
   now?: () => number;
-}> = {}): WorkshopPrivateArtifactClient {
+}>): WorkshopPrivateArtifactClient {
   const origin = exactOrigin(
     options.origin
       ?? (typeof location === 'undefined' ? '' : location.origin),
@@ -234,7 +203,7 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
           ),
           origin,
         ).toString();
-        const canonicalRequest = new Request(canonicalUrl, {
+        const capabilityResponse = await options.fetchCapability(canonicalUrl, {
           method: 'GET',
           credentials: 'include',
           redirect: 'error',
@@ -243,16 +212,6 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
           signal: rawInput.signal,
           headers: { Accept: 'application/json' },
         });
-        const authorized = assertAuthorizedCanonicalRequest(
-          options.authorizeRequest
-            ? await options.authorizeRequest(canonicalRequest, {
-              method: 'GET',
-              canonicalUrl,
-            })
-            : canonicalRequest,
-          canonicalUrl,
-        );
-        const capabilityResponse = await requestFetch(authorized);
         if (
           !capabilityResponse.ok
           || capabilityResponse.status !== 200

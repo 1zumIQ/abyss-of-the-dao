@@ -103,6 +103,7 @@
     "eslint-config-next": "catalog:",
     "fast-check": "catalog:",
     "jsdom": "catalog:",
+    "jose": "catalog:",
     "tailwindcss": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",

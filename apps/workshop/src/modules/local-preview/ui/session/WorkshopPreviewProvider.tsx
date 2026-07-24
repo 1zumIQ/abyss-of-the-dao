@@ -6,6 +6,11 @@ import {
   type WorkshopTavernSnapshotV1,
 } from '@daoyuan/catalog/embed/protocol';
 import {
+  WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+  type ConsumerPolicyId,
+} from '@daoyuan/auth/contracts';
+import type { BrowserAuthFacade } from '@daoyuan/auth/browser';
+import {
   createContext,
   useContext,
   useEffect,
@@ -25,6 +30,7 @@ import {
   encodeWorkshopTavernSnapshotForLocalPreview,
   getBrowserWorkshopTavernBridgeClient,
   type WorkshopPrivateArtifactClient,
+  type WorkshopArtifactCapabilityFetch,
   type WorkshopPreviewCardFile,
   type WorkshopPreviewRegistrySnapshotSourceV1,
   type WorkshopPreviewSession,
@@ -38,6 +44,7 @@ import {
   type WorkshopConsumerRegistryQueryV1,
   type WorkshopPreviewWorkerViewStateV4,
 } from '@/modules/local-preview/worker';
+import { useWorkshopBrowserAuth } from '@/modules/shell/ui';
 import { createBrowserWorkshopPreviewSession } from './create-workshop-preview-session';
 
 export type WorkshopPreviewUiErrorCode =
@@ -165,6 +172,29 @@ type WorkshopPreviewSessionPort = Readonly<{
 
 export type WorkshopPreviewSessionFactory = () => WorkshopPreviewSessionPort;
 
+export type WorkshopPreviewArtifactAuthorizationPort = Readonly<{
+  require(): Promise<boolean>;
+  fetchCapability: WorkshopArtifactCapabilityFetch;
+}>;
+
+export function createWorkshopPreviewArtifactAuthorizationPort(input: Readonly<{
+  facade: Pick<BrowserAuthFacade, 'fetchConsumer'>;
+  requestConsumerAuthorization(
+    consumerPolicyId: ConsumerPolicyId,
+  ): Promise<boolean>;
+}>): WorkshopPreviewArtifactAuthorizationPort {
+  return Object.freeze({
+    fetchCapability: (resource, init) => input.facade.fetchConsumer(
+      WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+      resource,
+      init,
+    ),
+    require: () => input.requestConsumerAuthorization(
+      WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+    ),
+  });
+}
+
 const INITIAL_PREVIEW_STATE = workshopPreviewWorkerViewStateSchemaV4.parse({
   analysis: {
     status: 'no-verdict',
@@ -252,6 +282,8 @@ function toPrivacySafeError(error: unknown): WorkshopPreviewUiError | null {
 class WorkshopPreviewReactStore {
   readonly #createSession: WorkshopPreviewSessionFactory;
   readonly #setError: (error: WorkshopPreviewUiError | null) => void;
+  readonly #artifactAuthorization:
+    WorkshopPreviewArtifactAuthorizationPort | null;
   #actionGeneration = 0;
   #mounted = false;
   #session: WorkshopPreviewSessionPort | null = null;
@@ -273,9 +305,11 @@ class WorkshopPreviewReactStore {
   constructor(
     createSession: WorkshopPreviewSessionFactory,
     setError: (error: WorkshopPreviewUiError | null) => void,
+    artifactAuthorization: WorkshopPreviewArtifactAuthorizationPort | null,
   ) {
     this.#createSession = createSession;
     this.#setError = setError;
+    this.#artifactAuthorization = artifactAuthorization;
     this.actions = Object.freeze({
       start: () => this.#runAction((session) => session.start()),
       importCardFile: (file) => {
@@ -446,10 +480,25 @@ class WorkshopPreviewReactStore {
         snapshot,
         draft,
       );
-      this.#artifactClient ??= createWorkshopPrivateArtifactClient();
+      let artifactClient: WorkshopPrivateArtifactClient | null = null;
+      if (preparation.downloads.length > 0) {
+        const artifactAuthorization = this.#artifactAuthorization;
+        if (!artifactAuthorization || !await artifactAuthorization.require()) {
+          return null;
+        }
+        artifactClient = this.#artifactClient ??= createWorkshopPrivateArtifactClient({
+          fetchCapability: artifactAuthorization.fetchCapability,
+        });
+      }
+      this.#assertTavernPreparationCurrent(
+        generation,
+        sessionRevision,
+        bridgeState,
+      );
       const artifacts: WorkshopTavernArtifactTransferV1[] = [];
       for (const download of preparation.downloads) {
-        artifacts.push(await this.#artifactClient.download({
+        if (!artifactClient) throw new WorkshopPreviewWorkerProtocolError();
+        artifacts.push(await artifactClient.download({
           ...download,
           signal: controller.signal,
         }));
@@ -588,17 +637,20 @@ const WorkshopPreviewContext = createContext<WorkshopPreviewContextValue | null>
 type WorkshopPreviewSessionBoundaryProps = Readonly<{
   children: ReactNode;
   createSession: WorkshopPreviewSessionFactory;
+  artifactAuthorization?: WorkshopPreviewArtifactAuthorizationPort;
 }>;
 
 /** Internal injection seam used to verify the real session lifecycle. */
 export function WorkshopPreviewSessionBoundary({
   children,
   createSession,
+  artifactAuthorization,
 }: WorkshopPreviewSessionBoundaryProps) {
   const [error, setError] = useState<WorkshopPreviewUiError | null>(null);
   const [store] = useState(() => new WorkshopPreviewReactStore(
     createSession,
     setError,
+    artifactAuthorization ?? null,
   ));
   const snapshot = useSyncExternalStore(
     store.subscribe,
@@ -629,8 +681,17 @@ export function WorkshopPreviewSessionBoundary({
 export function WorkshopPreviewProvider({ children }: Readonly<{
   children: ReactNode;
 }>) {
+  const auth = useWorkshopBrowserAuth();
+  const artifactAuthorization = useMemo<
+    WorkshopPreviewArtifactAuthorizationPort
+  >(() => createWorkshopPreviewArtifactAuthorizationPort({
+    facade: auth.facade,
+    requestConsumerAuthorization: auth.requestConsumerAuthorization,
+  }), [auth.facade, auth.requestConsumerAuthorization]);
+
   return (
     <WorkshopPreviewSessionBoundary
+      artifactAuthorization={artifactAuthorization}
       createSession={createBrowserWorkshopPreviewSession}
     >
       {children}

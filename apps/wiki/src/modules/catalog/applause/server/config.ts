@@ -3,6 +3,9 @@ import 'server-only';
 import { createHmac } from 'node:crypto';
 import ipaddr from 'ipaddr.js';
 import {
+  derivePseudonymousConsumerSubject,
+} from '@daoyuan/auth/server/dpop-consumer';
+import {
   parseApplauseRuntimeConfigSchema,
   type ApplauseEnvironment,
 } from '@daoyuan/catalog/applause/protocol';
@@ -36,8 +39,10 @@ export function getApplauseAccountIdentifier(
   discordSubject: string,
   config: Pick<ApplauseRuntimeConfig, 'environment' | 'ipHmacSecret'>,
 ): string {
-  const message = `applause-discord-account:v1\0${config.environment}\0${discordSubject}`;
-  return createHmac('sha256', config.ipHmacSecret).update(message).digest('hex');
+  return derivePseudonymousConsumerSubject(discordSubject, {
+    environment: config.environment,
+    hmacSecret: config.ipHmacSecret,
+  });
 }
 
 export function normalizeTrustedVercelIp(value: string | null): string | null {

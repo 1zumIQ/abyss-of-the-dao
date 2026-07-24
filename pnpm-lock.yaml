@@ -824,6 +824,9 @@ importers:
       fast-check:
         specifier: 'catalog:'
         version: 4.9.0
+      jose:
+        specifier: 'catalog:'
+        version: 6.2.3
       jsdom:
         specifier: 'catalog:'
         version: 29.1.1

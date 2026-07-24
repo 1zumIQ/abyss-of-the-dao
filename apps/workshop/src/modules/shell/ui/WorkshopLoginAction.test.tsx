@@ -22,6 +22,7 @@ import {
 } from 'vitest';
 
 import { WorkshopLoginAction } from './WorkshopLoginAction';
+import { WorkshopBrowserAuthProvider } from './useWorkshopBrowserAuth';
 
 vi.mock('next/navigation', () => ({
   useRouter: vi.fn(),
@@ -74,10 +75,12 @@ describe('WorkshopLoginAction', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     render(
-      <WorkshopLoginAction
-        className="c-button"
-        returnTo="/workshop/admin/packages?status=active#current"
-      />,
+      <WorkshopBrowserAuthProvider>
+        <WorkshopLoginAction
+          className="c-button"
+          returnTo="/workshop/admin/packages?status=active#current"
+        />
+      </WorkshopBrowserAuthProvider>,
     );
     fireEvent.click(screen.getByRole('button', { name: '使用 Discord 登录' }));
 

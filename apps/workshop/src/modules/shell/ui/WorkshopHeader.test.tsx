@@ -26,6 +26,7 @@ import {
 } from 'vitest';
 
 import { WorkshopHeader } from './WorkshopHeader';
+import { WorkshopBrowserAuthProvider } from './useWorkshopBrowserAuth';
 
 vi.mock('next/navigation', () => ({
   usePathname: vi.fn(),
@@ -101,6 +102,14 @@ function getBroadcastChannel(name: string): TestBroadcastChannel {
   return channel;
 }
 
+function renderHeader() {
+  return render(
+    <WorkshopBrowserAuthProvider>
+      <WorkshopHeader />
+    </WorkshopBrowserAuthProvider>,
+  );
+}
+
 describe('WorkshopHeader', () => {
   beforeEach(() => {
     mockUsePathname.mockReturnValue('/workshop/configurations');
@@ -116,7 +125,7 @@ describe('WorkshopHeader', () => {
   });
 
   it('presents the configuration route as a local preview on desktop and mobile', async () => {
-    render(<WorkshopHeader />);
+    renderHeader();
 
     expect(screen.getByRole('link', { name: '创意工坊' }))
       .toHaveAttribute('href', '/workshop');
@@ -186,7 +195,7 @@ describe('WorkshopHeader', () => {
   it('presents the authoring center as navigation instead of a duplicate CTA on its routes', () => {
     mockUsePathname.mockReturnValue('/workshop/dashboard');
 
-    render(<WorkshopHeader />);
+    renderHeader();
 
     const desktopNavigation = screen.getByRole('navigation', {
       name: 'Workshop 主导航',
@@ -203,7 +212,7 @@ describe('WorkshopHeader', () => {
   it('marks the Workshop governance entry active across administration routes', () => {
     mockUsePathname.mockReturnValue('/workshop/admin/publishers');
 
-    render(<WorkshopHeader />);
+    renderHeader();
 
     const desktopNavigation = screen.getByRole('navigation', {
       name: 'Workshop 主导航',
@@ -233,7 +242,7 @@ describe('WorkshopHeader', () => {
     });
     vi.stubGlobal('open', openMock);
 
-    render(<WorkshopHeader />);
+    renderHeader();
     expect(fetchMock).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: '打开导航菜单' }));
@@ -275,7 +284,7 @@ describe('WorkshopHeader', () => {
       .mockResolvedValueOnce(new Response(null, { status: 204 }));
     vi.stubGlobal('fetch', fetchMock);
 
-    render(<WorkshopHeader />);
+    renderHeader();
     const desktopNavigation = screen.getByRole('navigation', {
       name: 'Workshop 主导航',
     });
@@ -310,7 +319,7 @@ describe('WorkshopHeader', () => {
     vi.stubGlobal('fetch', fetchMock);
     vi.stubGlobal('BroadcastChannel', TestBroadcastChannel);
 
-    render(<WorkshopHeader />);
+    renderHeader();
     const desktopNavigation = screen.getByRole('navigation', {
       name: 'Workshop 主导航',
     });
@@ -357,7 +366,7 @@ describe('WorkshopHeader', () => {
     vi.stubGlobal('fetch', fetchMock);
     vi.stubGlobal('open', openMock);
 
-    render(<WorkshopHeader />);
+    renderHeader();
     const desktopNavigation = screen.getByRole('navigation', {
       name: 'Workshop 主导航',
     });
@@ -409,7 +418,7 @@ describe('WorkshopHeader', () => {
     vi.stubGlobal('fetch', fetchMock);
     vi.stubGlobal('open', openMock);
 
-    render(<WorkshopHeader />);
+    renderHeader();
     const desktopNavigation = screen.getByRole('navigation', {
       name: 'Workshop 主导航',
     });
