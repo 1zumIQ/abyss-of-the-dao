@@ -70,6 +70,7 @@ Domain migration code reader 支持 flat v1 与 Envelope v2，encoder 只产生 
 | 浏览器 quota / preferences / modal history 与 marker | Envelope v4 / v1 / v2、scalar Envelope v1 | v2-v3 / raw scalar-array / raw-flat-v1 | 各模块共置 codec |
 | Share payload / migration code | Envelope v2 | flat v1 | `sharing/server` / `preferences/migration` |
 | Applause iframe / modal iframe `postMessage` | Envelope v3 / v2 | flat v2 / flat v1 | `@daoyuan/catalog/applause/protocol` / `@daoyuan/catalog/embed/protocol` |
+| Workshop Tavern iframe / controller `postMessage` | Envelope v2 | Envelope v1 | `@daoyuan/catalog/embed/protocol` |
 | Dataset index | Envelope v3 | flat v2 | `@daoyuan/catalog-data/artifacts` |
 | Character、Lore、Fortune、Changelog artifact | Envelope v2 | flat v1 / raw array | `@daoyuan/catalog-data/artifacts` |
 | Term index / term summaries | Envelope v3 / v2 | flat v1-v2 / flat v1 | `@daoyuan/catalog/terms/index` / `@daoyuan/catalog-data/term-summaries` |

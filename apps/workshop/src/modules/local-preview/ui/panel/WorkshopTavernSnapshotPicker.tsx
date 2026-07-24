@@ -8,11 +8,13 @@ import {
 
 import {
   getBrowserWorkshopTavernBridgeClient,
+  presentWorkshopTavernActionError,
   type WorkshopTavernApplyStateV1,
   type WorkshopTavernPreparedApplyV1,
 } from '@/modules/local-preview/client';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 
+import { WorkshopPreviewNotice } from './WorkshopPreviewNotice';
 import styles from './workshop-preview-panel.module.css';
 
 type PreparedState = Readonly<{
@@ -28,6 +30,7 @@ export function WorkshopTavernSnapshotPicker({ preview }: Readonly<{
   const [capturing, setCapturing] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const [applying, setApplying] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [prepared, setPrepared] = useState<PreparedState | null>(null);
   const [applyState, setApplyState] =
     useState<WorkshopTavernApplyStateV1 | null>(null);
@@ -49,10 +52,13 @@ export function WorkshopTavernSnapshotPicker({ preview }: Readonly<{
 
   async function capture(): Promise<void> {
     if (state.status !== 'ready' || capturing) return;
+    setActionError(null);
     setCapturing(true);
     try {
       const snapshot = await bridge.captureSnapshot();
       await preview.actions.importTavernSnapshot(snapshot);
+    } catch (error) {
+      setActionError(presentWorkshopTavernActionError('capture', error));
     } finally {
       setCapturing(false);
     }
@@ -60,6 +66,7 @@ export function WorkshopTavernSnapshotPicker({ preview }: Readonly<{
 
   async function prepare(): Promise<void> {
     if (state.status !== 'ready' || preparing || applying) return;
+    setActionError(null);
     setPreparing(true);
     try {
       const next = await preview.actions.prepareTavernApply();
@@ -69,6 +76,8 @@ export function WorkshopTavernSnapshotPicker({ preview }: Readonly<{
         releaseId: state.releaseId,
         generation: state.generation,
       } : null);
+    } catch (error) {
+      setActionError(presentWorkshopTavernActionError('prepare', error));
     } finally {
       setPreparing(false);
     }
@@ -76,6 +85,7 @@ export function WorkshopTavernSnapshotPicker({ preview }: Readonly<{
 
   async function apply(): Promise<void> {
     if (state.status !== 'ready' || !preparedPreview || applying) return;
+    setActionError(null);
     setApplying(true);
     setApplyState(null);
     try {
@@ -85,6 +95,8 @@ export function WorkshopTavernSnapshotPicker({ preview }: Readonly<{
       )) {
         setPrepared(null);
       }
+    } catch (error) {
+      setActionError(presentWorkshopTavernActionError('apply', error));
     } finally {
       setApplying(false);
     }
@@ -93,7 +105,12 @@ export function WorkshopTavernSnapshotPicker({ preview }: Readonly<{
   async function cancel(): Promise<void> {
     setPrepared(null);
     setApplyState(null);
-    await preview.actions.cancelTavernPrepared();
+    setActionError(null);
+    try {
+      await preview.actions.cancelTavernPrepared();
+    } catch (error) {
+      setActionError(presentWorkshopTavernActionError('cancel', error));
+    }
   }
 
   const status = state.status === 'ready'
@@ -114,6 +131,11 @@ export function WorkshopTavernSnapshotPicker({ preview }: Readonly<{
       </div>
       {state.status === 'ready' ? (
         <div className={styles.fileBody}>
+          {actionError ? (
+            <WorkshopPreviewNotice role="alert" tone="warning">
+              {actionError}
+            </WorkshopPreviewNotice>
+          ) : null}
           <Button
             disabled={
               capturing

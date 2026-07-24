@@ -2,8 +2,8 @@ import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernArtifactTransferV1,
-  type WorkshopTavernFrameMessageV1,
-  type WorkshopTavernHostMessageV1,
+  type WorkshopTavernFrameMessage,
+  type WorkshopTavernHostMessage,
   type WorkshopTavernRegexV1,
 } from '@daoyuan/catalog/embed/protocol';
 import { describe, expect, it, vi } from 'vitest';
@@ -12,8 +12,12 @@ import type {
   CapturedWorkshopTavernState,
   WorkshopTavernAdapter,
   WorkshopTavernCharacterBindings,
+  WorkshopTavernOwnershipScan,
+  WorkshopTavernWorldbookProjection,
 } from '../adapters';
+import { WorkshopTavernAdapterError } from '../adapters';
 import {
+  WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
   WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
   decodeWorkshopTavernLedgerEntry,
   type WorkshopTavernHostWorldbookEntryV1,
@@ -79,7 +83,10 @@ function entry(
 }
 
 class FakeAdapter implements WorkshopTavernAdapter {
-  state: CapturedWorkshopTavernState = {
+  state: Omit<
+    CapturedWorkshopTavernState,
+    'worldbookNames' | 'ownershipWorldbooks'
+  > = {
     characterId: 'character-avatar.png',
     cardName: 'Character',
     bindings: { primary: null, additional: [] },
@@ -89,13 +96,49 @@ class FakeAdapter implements WorkshopTavernAdapter {
 
   readonly calls: string[] = [];
   failRebind = false;
+  scanError: unknown = null;
 
   async getCurrentCharacterId(): Promise<string> {
     return this.state.characterId;
   }
 
-  async capture(): Promise<CapturedWorkshopTavernState> {
-    return clone(this.state);
+  async scanOwnership(): Promise<WorkshopTavernOwnershipScan> {
+    if (this.scanError !== null) throw this.scanError;
+    return clone({
+      characterId: this.state.characterId,
+      cardName: this.state.cardName,
+      bindings: this.state.bindings,
+      worldbookNames: this.state.worldbooks.map(({ name }) => name),
+      ownershipWorldbooks: this.state.worldbooks.map((worldbook) => ({
+        name: worldbook.name,
+        controls: worldbook.entries.flatMap((candidate) => {
+          const kind = candidate.name === WORKSHOP_TAVERN_BINDING_ENTRY_NAME
+            ? 'binding' as const
+            : candidate.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME
+              ? 'ledger' as const
+              : null;
+          return kind === null
+            ? []
+            : [{ kind, status: 'valid' as const, entry: candidate }];
+        }),
+      })),
+    });
+  }
+
+  async readCurrentCharacterBindings(): Promise<WorkshopTavernCharacterBindings> {
+    return clone(this.state.bindings);
+  }
+
+  async readWorldbook(name: string): Promise<WorkshopTavernWorldbookProjection> {
+    const worldbook = this.state.worldbooks.find(
+      (candidate) => candidate.name === name,
+    );
+    if (!worldbook) throw new Error('Fixture Worldbook is unavailable');
+    return clone(worldbook);
+  }
+
+  async readCharacterRegexes(): Promise<readonly WorkshopTavernRegexV1[]> {
+    return clone(this.state.regexes);
   }
 
   async replaceCharacterRegexes(
@@ -141,8 +184,8 @@ function createHarness(adapter = new FakeAdapter()) {
     createOpaqueId: () => `opaque_${String(++nextId).padStart(8, '0')}`,
     createInstallationId: () => installationId,
   });
-  const emitted: WorkshopTavernHostMessageV1[] = [];
-  const send = async (message: WorkshopTavernFrameMessageV1) => {
+  const emitted: WorkshopTavernHostMessage[] = [];
+  const send = async (message: WorkshopTavernFrameMessage) => {
     await controller.handle(message, (event) => emitted.push(event));
   };
   return { adapter, controller, emitted, send, verify };
@@ -344,6 +387,40 @@ describe('Workshop Tavern controller', () => {
     await capture(harness);
 
     expect(harness.emitted.at(-1)?.type).toBe('snapshot');
+  });
+
+  it('emits safe capture diagnostics without host content', async () => {
+    const adapter = new FakeAdapter();
+    adapter.scanError = new WorkshopTavernAdapterError(
+      {
+        stage: 'content-projection',
+        field: 'worldbook-entry.strategy.keys-secondary.logic',
+      },
+      { cause: new Error('secret正文 from Private Worldbook') },
+    );
+    const harness = createHarness(adapter);
+
+    await harness.send({
+      ...frameBase(),
+      type: 'capture-snapshot',
+      actionId: 'action_capture_diagnostic_01',
+    });
+
+    expect(harness.emitted.at(-1)).toEqual({
+      source: 'daoyuan-workshop-host',
+      channelId,
+      sessionNonce,
+      type: 'failure',
+      actionId: 'action_capture_diagnostic_01',
+      code: 'host-incompatible',
+      partial: false,
+      diagnostic: {
+        stage: 'content-projection',
+        field: 'worldbook-entry.strategy.keys-secondary.logic',
+      },
+    });
+    expect(JSON.stringify(harness.emitted.at(-1)))
+      .not.toMatch(/secret|正文|Private Worldbook/u);
   });
 
   it('installs once in commit order and returns the replayed outcome', async () => {
