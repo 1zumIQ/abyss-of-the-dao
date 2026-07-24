@@ -8,6 +8,7 @@ import { usePathname } from 'next/navigation';
 
 import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
 import { WorkshopNavIcon, type WorkshopNavIconName } from './WorkshopNavIcon';
+import { WorkshopTavernConnectionBadge } from './WorkshopTavernConnectionBadge';
 import {
   WorkshopDrawer,
   WorkshopDrawerClose,
@@ -76,9 +77,12 @@ export function WorkshopHeader() {
   return (
     <header className="c-workshop-header">
       <div className="c-workshop-header__inner">
-        <Link className="c-workshop-brand" href="/workshop">
-          <strong>创意工坊</strong>
-        </Link>
+        <div className="c-workshop-header__brand">
+          <Link className="c-workshop-brand" href="/workshop">
+            <strong>创意工坊</strong>
+          </Link>
+          <WorkshopTavernConnectionBadge />
+        </div>
 
         <nav className="c-workshop-header__nav" aria-label="Workshop 主导航">
           {NAV_ITEMS.slice(0, 2).map((item) => (

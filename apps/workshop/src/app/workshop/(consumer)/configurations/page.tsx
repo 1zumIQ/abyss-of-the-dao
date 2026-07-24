@@ -24,10 +24,6 @@ export default function WorkshopConfigurationsPage() {
         </div>
       </header>
 
-      <p className="c-preview-privacy-note">
-        文件仅用于本次预览，不会上传。刷新页面后需重新选择。
-      </p>
-
       <LocalPreviewWorkspace />
     </div>
   );

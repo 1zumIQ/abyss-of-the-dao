@@ -28,6 +28,14 @@
   gap: var(--space-6);
 }
 
+/* 品牌标识 + Tavern 连接状态徽标：iframe 中埋点 */
+.c-workshop-header__brand {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-3);
+}
+
 .c-workshop-brand {
   display: inline-flex;
   min-width: 0;
@@ -39,6 +47,26 @@
   font-size: var(--text-md);
   font-weight: 650;
   letter-spacing: 0.04em;
+}
+
+/* ---- Tavern 连接状态徽标(只有 embed 模式才出现) ---- */
+.c-workshop-header__connection {
+  flex: 0 0 auto;
+  text-transform: none;
+  letter-spacing: 0.01em;
+}
+
+.c-workshop-header__connection[data-state="connecting"] {
+  color: var(--text-muted);
+}
+
+.c-workshop-header__connection[data-state="ready"] {
+  color: var(--gold-bright);
+  border-color: color-mix(in srgb, var(--gold) 48%, transparent);
+}
+
+.c-workshop-header__connection[data-state="invalidated"] {
+  color: var(--error);
 }
 
 /* ---- 桌面导航 ---- */

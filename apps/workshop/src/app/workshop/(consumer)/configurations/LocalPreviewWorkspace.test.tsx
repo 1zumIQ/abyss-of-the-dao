@@ -299,4 +299,32 @@ describe('LocalPreviewWorkspace', () => {
     expect(screen.getByLabelText('刷新后重新选择')).toBeDisabled();
     expect(screen.getByRole('button', { name: '撤销调整' })).toBeDisabled();
   });
+
+  it('hides manual JSON import inside a Tavern iframe so the bridge path stays the single source of truth', () => {
+    // Pretend this Workshop surface lives inside a parent Tavern iframe.
+    // The tavern-bridge client still can't talk to anyone in unit tests, but
+    // the embed-mode switch flips the consumer UI to the Tavern bridge picker
+    // and refuses to render the manual JSON file picker at the same time.
+    const originalParent = Object.getOwnPropertyDescriptor(window, 'parent');
+    Object.defineProperty(window, 'parent', {
+      configurable: true,
+      value: { postMessage: vi.fn() },
+    });
+    try {
+      const preview = createPreview();
+      render(<LocalPreviewWorkspaceView preview={preview.value} />);
+
+      expect(screen.queryByLabelText('选择 JSON 文件')).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: '选择角色卡' }))
+        .not.toBeInTheDocument();
+      expect(screen.queryByText('SillyTavern 角色卡 JSON，最大 16 MiB'))
+        .not.toBeInTheDocument();
+    } finally {
+      if (originalParent) {
+        Object.defineProperty(window, 'parent', originalParent);
+      } else {
+        Reflect.deleteProperty(window, 'parent');
+      }
+    }
+  });
 });

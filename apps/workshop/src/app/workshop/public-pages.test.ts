@@ -268,7 +268,6 @@ describe('Workshop public page delivery', () => {
     );
 
     expect(page).toContain('LocalPreviewWorkspace');
-    expect(page).toContain('c-preview-privacy-note');
     expect(page).not.toContain('force-dynamic');
     expect(page).not.toContain('searchParams');
     expect(loading).toContain('c-preview-skeleton');
@@ -285,7 +284,6 @@ describe('Workshop public page delivery', () => {
     expect(globalStyles).toContain(
       '@import "../modules/local-preview/ui/local-preview.css";',
     );
-    expect(previewStyles).toContain('.c-preview-privacy-note');
     expect(previewStyles).toContain('.c-preview-skeleton');
 
     for (const source of [page, loading, workspace, legacyDetail]) {
