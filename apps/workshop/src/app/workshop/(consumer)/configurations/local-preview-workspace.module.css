@@ -1,6 +1,6 @@
 .workspace {
   display: grid;
-  gap: var(--space-6);
+  gap: var(--space-4);
   padding-bottom: var(--space-12);
 }
 
@@ -10,12 +10,12 @@
 
 .projections {
   display: grid;
-  gap: var(--space-6);
+  gap: var(--space-4);
 }
 
 @media (max-width: 40rem) {
   .workspace {
-    gap: var(--space-5);
+    gap: var(--space-4);
     padding-bottom: var(--space-8);
   }
 }

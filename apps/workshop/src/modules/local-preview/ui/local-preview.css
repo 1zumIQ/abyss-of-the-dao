@@ -1,17 +1,5 @@
 /* Local-preview route chrome; component internals remain locally scoped CSS modules. */
 
-.c-preview-privacy-note {
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border: 0.0625rem solid var(--line);
-  border-inline-start: 0.1875rem solid var(--gold);
-  border-radius: var(--radius-md);
-  background: var(--gold-softer);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  line-height: 1.7;
-}
-
 .c-preview-skeleton {
   display: grid;
   gap: var(--space-4);

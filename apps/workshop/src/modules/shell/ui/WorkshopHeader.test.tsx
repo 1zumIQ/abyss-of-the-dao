@@ -28,6 +28,34 @@ import {
 import { WorkshopHeader } from './WorkshopHeader';
 import { WorkshopBrowserAuthProvider } from './useWorkshopBrowserAuth';
 
+const bridgeStub = vi.hoisted(() => ({
+  state: { status: 'unavailable' } as Readonly<{
+    status:
+      | 'unavailable'
+      | 'connecting'
+      | 'ready'
+      | 'invalidated';
+    releaseId?: string;
+    generation?: number;
+    reason?: string;
+  }>,
+}));
+
+vi.mock('@/modules/local-preview/client', async (importOriginal) => {
+  const actual = await importOriginal<
+    typeof import('@/modules/local-preview/client')
+  >();
+  return {
+    ...actual,
+    getBrowserWorkshopTavernBridgeClient: () => ({
+      connect: () => () => undefined,
+      getSnapshot: () => bridgeStub.state,
+      getServerSnapshot: () => bridgeStub.state,
+      subscribe: () => () => undefined,
+    }),
+  };
+});
+
 vi.mock('next/navigation', () => ({
   usePathname: vi.fn(),
 }));
@@ -115,6 +143,7 @@ describe('WorkshopHeader', () => {
     mockUsePathname.mockReturnValue('/workshop/configurations');
     window.history.replaceState(null, '', '/workshop/configurations');
     TestBroadcastChannel.instances = [];
+    bridgeStub.state = { status: 'unavailable' };
   });
 
   afterEach(() => {
@@ -443,5 +472,23 @@ describe('WorkshopHeader', () => {
       ([input]) => String(input) === '/api/auth/embed/cookie-probe',
     )).toHaveLength(4));
     expect(popups[1]?.location.replace).not.toHaveBeenCalled();
+  });
+
+  it('shows a Tavern connection badge next to the brand when the bridge is live and hides it otherwise', () => {
+    // Independent site / unavailable: the badge is omitted entirely.
+    renderHeader();
+    expect(screen.queryByText('Tavern 已连接')).not.toBeInTheDocument();
+    expect(screen.queryByText('Tavern 已失效')).not.toBeInTheDocument();
+
+    // Once Tavern announces itself as ready, a concise badge appears adjacent
+    // to the brand symbol so users can see the live connection without needing
+    // to drop into the local-preview surface.
+    bridgeStub.state = { status: 'ready', releaseId: 'release-1', generation: 1 };
+    renderHeader();
+
+    const badge = screen.getByText('Tavern 已连接');
+    expect(badge).toBeInTheDocument();
+    expect(badge.closest('.c-workshop-header__connection'))
+      .toHaveAttribute('data-state', 'ready');
   });
 });

@@ -46,6 +46,12 @@ export function WorkshopPreviewFilePicker({
         </div>
       </div>
 
+      <p className={styles.fileName} aria-live="polite">
+        {selectedFileName
+          ? `已读取：${selectedFileName}`
+          : hasCard ? '当前会话已读取角色卡' : '尚未选择文件'}
+      </p>
+
       <div className={styles.fileBody}>
         <label
           className={styles.filePicker}
@@ -72,11 +78,6 @@ export function WorkshopPreviewFilePicker({
           ref={inputRef}
           type="file"
         />
-        <p className={styles.fileName} aria-live="polite">
-          {selectedFileName
-            ? `已读取：${selectedFileName}`
-            : hasCard ? '当前会话已读取角色卡' : '尚未选择文件'}
-        </p>
       </div>
 
       {hasCard ? (

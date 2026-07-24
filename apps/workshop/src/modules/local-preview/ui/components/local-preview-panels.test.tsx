@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import type {
@@ -46,6 +46,21 @@ function conflictOverlay(): LocalPreviewDiagnosticOverlayViewModelV1 {
     highlightedEdgeIds: ['conflict:one<->two'],
     highlightedUnresolvedRelationIds: [],
     accessibleText: '发现冲突。请处理下方标出的冲突。',
+  };
+}
+
+function clearOverlay(): LocalPreviewDiagnosticOverlayViewModelV1 {
+  return {
+    state: 'clear',
+    title: '检查通过',
+    description: '没有发现需要处理的问题。',
+    ariaLive: 'polite',
+    items: [],
+    minimumConflict: null,
+    highlightedNodeIds: [],
+    highlightedEdgeIds: [],
+    highlightedUnresolvedRelationIds: [],
+    accessibleText: '检查通过。没有发现需要处理的问题。',
   };
 }
 
@@ -122,6 +137,46 @@ describe('LocalPreviewDiagnosticOverlay', () => {
 
     expect(screen.getByText('请处理下方标出的冲突。')).toBeInTheDocument();
     expect(screen.queryByText(/冲突范围|最小冲突|证明/u)).not.toBeInTheDocument();
+  });
+
+  it('collapses the diagnostic description and item list behind the toggle by default when there is nothing actionable', () => {
+    const overlay = clearOverlay();
+    render(<LocalPreviewDiagnosticOverlay overlay={overlay} />);
+
+    const header = screen.getByRole('status');
+    expect(header).toHaveAttribute('data-state', 'clear');
+    expect(header).not.toHaveAttribute('data-expanded');
+    // verdict summary line is always rendered so AT users know the verdict;
+    // description and items live behind the toggle so the clear verdict keeps
+    // a one-line footprint instead of always-on prose.
+    expect(screen.getByRole('heading', { name: '检查通过' })).toBeInTheDocument();
+    expect(screen.queryByText('没有发现需要处理的问题。')).not.toBeInTheDocument();
+
+    const toggle = screen.getByRole('button', { name: '展开' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+
+    expect(screen.getByText('没有发现需要处理的问题。')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '收起' }))
+      .toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('expands action-required verdicts by default but still folds back on demand', () => {
+    render(<LocalPreviewDiagnosticOverlay overlay={conflictOverlay()} />);
+
+    const header = screen.getByRole('status');
+    expect(header).toHaveAttribute('data-state', 'conflict');
+    expect(header).toHaveAttribute('data-expanded', 'true');
+    expect(screen.getByText('请处理下方标出的冲突。')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '收起' }))
+      .toHaveAttribute('aria-expanded', 'true');
+
+    const toggle = screen.getByRole('button', { name: '收起' });
+    fireEvent.click(toggle);
+
+    expect(header).not.toHaveAttribute('data-expanded');
+    expect(screen.queryByText('请处理下方标出的冲突。')).not.toBeInTheDocument();
+    expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
   });
 });
 
