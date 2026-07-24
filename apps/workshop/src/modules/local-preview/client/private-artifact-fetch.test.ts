@@ -74,29 +74,33 @@ async function fixture() {
 }
 
 describe('Workshop private artifact client', () => {
-  it('uses an authorizable canonical first hop and a credential-free Blob hop', async () => {
+  it('uses the shared capability fetch for the first hop and no credentials for Blob', async () => {
     const data = await fixture();
-    const requests: Request[] = [];
-    const fetch = vi.fn(async (input: RequestInfo | URL) => {
-      const request = input as Request;
-      requests.push(request);
-      return requests.length === 1
-        ? response(data.capabilityBytes, 'application/json')
-        : response(
-          data.artifactBytes,
-          'application/vnd.daoyuan.dymod+zip',
-        );
+    const capabilityRequests: Request[] = [];
+    const blobRequests: Request[] = [];
+    const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      blobRequests.push(
+        input instanceof Request ? input : new Request(input, init),
+      );
+      return response(
+        data.artifactBytes,
+        'application/vnd.daoyuan.dymod+zip',
+      );
     });
-    const authorizeRequest = vi.fn(async (request: Request) => {
-      const headers = new Headers(request.headers);
+    const fetchCapability = vi.fn(async (
+      input: string | URL,
+      init: RequestInit,
+    ) => {
+      const headers = new Headers(init.headers);
       headers.set('Authorization', 'DPoP access-token');
       headers.set('DPoP', 'proof');
-      return new Request(request, { headers });
+      capabilityRequests.push(new Request(input, { ...init, headers }));
+      return response(data.capabilityBytes, 'application/json');
     });
     const client = createWorkshopPrivateArtifactClient({
       origin,
       fetch,
-      authorizeRequest,
+      fetchCapability,
       now: () => Date.parse('2026-07-24T12:00:00.000Z'),
     });
 
@@ -109,19 +113,20 @@ describe('Workshop private artifact client', () => {
       artifactBytes: data.artifactBytes,
     });
 
-    expect(authorizeRequest).toHaveBeenCalledOnce();
-    expect(requests[0]?.url).toBe(
+    expect(fetchCapability).toHaveBeenCalledOnce();
+    expect(capabilityRequests[0]?.url).toBe(
       `${origin}${registryArtifactDownloadApiPath(packageId, version)}`,
     );
-    expect(requests[0]?.credentials).toBe('include');
-    expect(requests[0]?.headers.get('Authorization')).toBe('DPoP access-token');
-    expect(requests[1]?.url).toBe(signingUrl);
-    expect(requests[1]?.credentials).toBe('omit');
-    expect(requests[1]?.referrerPolicy).toBe('no-referrer');
-    expect(requests[1]?.redirect).toBe('error');
-    expect(requests[1]?.headers.get('Authorization')).toBeNull();
-    expect(requests[1]?.headers.get('DPoP')).toBeNull();
-    expect(requests[1]?.headers.get('Cookie')).toBeNull();
+    expect(capabilityRequests[0]?.credentials).toBe('include');
+    expect(capabilityRequests[0]?.headers.get('Authorization'))
+      .toBe('DPoP access-token');
+    expect(blobRequests[0]?.url).toBe(signingUrl);
+    expect(blobRequests[0]?.credentials).toBe('omit');
+    expect(blobRequests[0]?.referrerPolicy).toBe('no-referrer');
+    expect(blobRequests[0]?.redirect).toBe('error');
+    expect(blobRequests[0]?.headers.get('Authorization')).toBeNull();
+    expect(blobRequests[0]?.headers.get('DPoP')).toBeNull();
+    expect(blobRequests[0]?.headers.get('Cookie')).toBeNull();
   });
 
   it('fails closed on stale or mismatched capabilities before the Blob hop', async () => {
@@ -146,6 +151,7 @@ describe('Workshop private artifact client', () => {
     const client = createWorkshopPrivateArtifactClient({
       origin,
       fetch,
+      fetchCapability: fetch,
       now: () => Date.parse('2026-07-24T12:00:00.000Z'),
     });
 
@@ -164,6 +170,7 @@ describe('Workshop private artifact client', () => {
     const client = createWorkshopPrivateArtifactClient({
       origin,
       fetch,
+      fetchCapability: fetch,
       now: () => Date.parse('2026-07-24T12:00:00.000Z'),
     });
 
@@ -187,6 +194,7 @@ describe('Workshop private artifact client', () => {
     const client = createWorkshopPrivateArtifactClient({
       origin,
       fetch,
+      fetchCapability: fetch,
       now: () => Date.parse('2026-07-24T12:00:00.000Z'),
     });
 

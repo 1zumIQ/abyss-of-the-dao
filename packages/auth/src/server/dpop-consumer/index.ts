@@ -17,6 +17,7 @@ export {
   type DpopConsumerResource,
 } from './policy';
 export {
+  createDpopProofReplayKey,
   SYSTEM_DPOP_CONSUMER_CLOCK,
   type DpopConsumerClockPort,
   type DpopConsumerReplayClaim,
@@ -51,3 +52,6 @@ export {
   type DpopConsumerAuthentication,
   type DpopProofVerification,
 } from './verifier';
+export {
+  derivePseudonymousConsumerSubject,
+} from './subject';

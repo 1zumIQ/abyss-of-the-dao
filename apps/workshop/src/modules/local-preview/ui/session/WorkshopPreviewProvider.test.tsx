@@ -1,6 +1,9 @@
 /** @vitest-environment jsdom */
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+} from '@daoyuan/auth/contracts';
 import { StrictMode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -18,6 +21,7 @@ import {
 } from '@/modules/local-preview/worker';
 import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
 import {
+  createWorkshopPreviewArtifactAuthorizationPort,
   WorkshopPreviewSessionBoundary,
   useWorkshopPreview,
   type WorkshopPreviewSessionFactory,
@@ -43,6 +47,30 @@ const READY_STATE = workshopPreviewWorkerViewStateSchemaV4.parse({
   closure: null,
   transition: null,
   projection: createEmptyLocalPreviewProjectionV1(),
+});
+
+describe('Workshop artifact browser authorization', () => {
+  it('pins authorization and resource fetches to the shared Workshop policy', async () => {
+    const fetchConsumer = vi.fn(async () => new Response(null, { status: 200 }));
+    const requestConsumerAuthorization = vi.fn(async () => true);
+    const port = createWorkshopPreviewArtifactAuthorizationPort({
+      facade: { fetchConsumer },
+      requestConsumerAuthorization,
+    });
+
+    await expect(port.require()).resolves.toBe(true);
+    await expect(port.fetchCapability('https://workshop.example/artifact', {
+      method: 'GET',
+    })).resolves.toHaveProperty('status', 200);
+    expect(requestConsumerAuthorization).toHaveBeenCalledWith(
+      WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+    );
+    expect(fetchConsumer).toHaveBeenCalledWith(
+      WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+      'https://workshop.example/artifact',
+      { method: 'GET' },
+    );
+  });
 });
 
 type MessageListener = (event: MessageEvent<unknown>) => void;

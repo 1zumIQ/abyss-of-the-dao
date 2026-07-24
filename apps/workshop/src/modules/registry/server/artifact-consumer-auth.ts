@@ -4,6 +4,9 @@ import { createHmac } from 'node:crypto';
 
 import { readVerifiedAuthSession } from '@daoyuan/auth/server/principal';
 import {
+  derivePseudonymousConsumerSubject,
+} from '@daoyuan/auth/server/dpop-consumer';
+import {
   AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
 } from '@daoyuan/auth/session/server';
 import {
@@ -12,7 +15,7 @@ import {
 
 export type ArtifactConsumerResource = Readonly<{
   method: 'GET' | 'HEAD';
-  canonicalUrl: string;
+  canonicalPath: string;
 }>;
 
 export type ArtifactConsumerDpopResult =
@@ -20,10 +23,6 @@ export type ArtifactConsumerDpopResult =
   | Readonly<{ kind: 'unauthenticated' }>
   | Readonly<{ kind: 'unavailable' }>;
 
-/**
- * Narrow seam consumed from @daoyuan/auth/server/dpop-consumer after dpop-v2
- * lands. It deliberately contains no policy constants or token claims.
- */
 export type ArtifactConsumerDpopVerifier = (
   request: Request,
   resource: ArtifactConsumerResource,
@@ -86,7 +85,13 @@ export function createArtifactConsumerAuthenticator(options: Readonly<{
           kind: 'authenticated',
           principal: Object.freeze({
             identifier: identifier(
-              session.principal.subject,
+              derivePseudonymousConsumerSubject(
+                session.principal.subject,
+                {
+                  environment: subjectConfig.environment,
+                  hmacSecret: subjectConfig.ipHmacSecret,
+                },
+              ),
               target,
               subjectConfig.ipHmacSecret,
             ),

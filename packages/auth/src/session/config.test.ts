@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  parseAuthOriginRuntimeConfigSchema,
   parseAuthSessionRuntimeConfigSchema,
   readAuthSessionRuntimeConfig,
 } from '@daoyuan/auth/session/config';
@@ -45,5 +46,36 @@ describe('shared Auth session configuration', () => {
     } catch (error) {
       expect(String(error)).not.toContain(malformed);
     }
+  });
+
+  it.each([
+    ['production', 'https://daoyuan.example'],
+    ['preview', 'https://preview.daoyuan.example'],
+    ['development', 'http://127.0.0.1:3000'],
+    ['development', 'http://localhost:3000'],
+  ] as const)('accepts the canonical %s Auth origin %s', (environment, authOrigin) => {
+    expect(parseAuthOriginRuntimeConfigSchema({
+      VERCEL_ENV: environment,
+      DAOYUAN_AUTH_ORIGIN: authOrigin,
+    })).toEqual({
+      config: { authOrigin },
+      invalidVariables: [],
+    });
+  });
+
+  it.each([
+    ['production', 'http://daoyuan.example'],
+    ['preview', 'http://127.0.0.1:3000'],
+    ['development', 'http://192.0.2.1:3000'],
+    ['development', 'https://daoyuan.example/'],
+    ['development', ' https://daoyuan.example'],
+  ] as const)('rejects the non-canonical %s Auth origin %s', (environment, authOrigin) => {
+    expect(parseAuthOriginRuntimeConfigSchema({
+      VERCEL_ENV: environment,
+      DAOYUAN_AUTH_ORIGIN: authOrigin,
+    })).toEqual({
+      config: null,
+      invalidVariables: ['DAOYUAN_AUTH_ORIGIN'],
+    });
   });
 });

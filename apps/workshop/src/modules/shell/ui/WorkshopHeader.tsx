@@ -5,7 +5,6 @@ import { Button } from '@daoyuan/ui/button';
 import type { Route } from 'next';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState } from 'react';
 
 import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
 import { WorkshopNavIcon, type WorkshopNavIconName } from './WorkshopNavIcon';
@@ -18,6 +17,7 @@ import {
   WorkshopDrawerTrigger,
   WorkshopOverlayHeader,
 } from './WorkshopOverlay';
+import { useWorkshopBrowserAuth } from './useWorkshopBrowserAuth';
 
 interface NavItem {
   href: Route;
@@ -65,14 +65,12 @@ export function WorkshopHeader() {
   const pathname = usePathname() ?? '';
   const creatorActive = NAV_ITEMS[2].isActive(pathname);
   const insideAdministration = pathname.startsWith('/workshop/admin');
-  const [settingsReturnTo, setSettingsReturnTo] = useState<string>();
+  const auth = useWorkshopBrowserAuth();
 
   function openAccountSettings(): void {
-    setSettingsReturnTo(normalizeAuthReturnToLocation(window.location) ?? '/workshop');
-  }
-
-  function changeAccountSettingsOpen(open: boolean): void {
-    if (!open) setSettingsReturnTo(undefined);
+    auth.openSettings(
+      normalizeAuthReturnToLocation(window.location) ?? '/workshop',
+    );
   }
 
   return (
@@ -221,11 +219,23 @@ export function WorkshopHeader() {
           </WorkshopDrawer>
         </div>
       </div>
-      {settingsReturnTo ? (
+      {auth.dialog ? (
         <WorkshopAccountSettingsDialog
+          key={auth.dialog.kind === 'consumer'
+            ? auth.dialog.consumerPolicyId
+            : 'settings'}
           open
-          onOpenChange={changeAccountSettingsOpen}
-          returnTo={settingsReturnTo}
+          onOpenChange={(open) => {
+            if (!open) auth.closeDialog();
+          }}
+          returnTo={auth.dialog.returnTo}
+          {...(auth.dialog.kind === 'consumer'
+            ? {
+                consumerPolicyId: auth.dialog.consumerPolicyId,
+                initialError: auth.dialog.initialError,
+                onConsumerAuthorized: auth.completeConsumerAuthorization,
+              }
+            : {})}
         />
       ) : null}
     </header>

@@ -7,3 +7,4 @@ export * from './WorkshopHeader';
 export * from './WorkshopLoginAction';
 export * from './WorkshopOverlay';
 export * from './WorkshopShell';
+export * from './useWorkshopBrowserAuth';

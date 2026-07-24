@@ -4,6 +4,7 @@ import {
   type AuthRecoveryAction,
   type BrowserAuthLoginResult,
 } from '@daoyuan/auth/browser';
+import type { ConsumerPolicyId } from '@daoyuan/auth/contracts';
 import { AccountSettingsDialog } from '@daoyuan/ui/account-settings-dialog';
 import {
   useCallback,
@@ -21,15 +22,21 @@ export type WorkshopAccountSettingsDialogProps = Readonly<{
   open: boolean;
   onOpenChange(open: boolean): void;
   returnTo: string;
+  consumerPolicyId?: ConsumerPolicyId;
+  initialError?: string;
+  onConsumerAuthorized?(): void;
 }>;
 
 export function WorkshopAccountSettingsDialog({
   open,
   onOpenChange,
   returnTo,
+  consumerPolicyId,
+  initialError,
+  onConsumerAuthorized,
 }: WorkshopAccountSettingsDialogProps) {
   const { facade, snapshot } = useWorkshopBrowserAuth();
-  const [error, setError] = useState<string>();
+  const [error, setError] = useState<string | undefined>(initialError);
   const [recoveryActions, setRecoveryActions] = useState<
     readonly AuthRecoveryAction[]
   >([]);
@@ -49,6 +56,13 @@ export function WorkshopAccountSettingsDialog({
         case 'authenticated':
           setError(undefined);
           setRecoveryActions([]);
+          if (consumerPolicyId) onConsumerAuthorized?.();
+          return;
+        case 'authorized':
+          if (result.authorization.consumerPolicyId !== consumerPolicyId) return;
+          setError(undefined);
+          setRecoveryActions([]);
+          onConsumerAuthorized?.();
           return;
         case 'failure':
           applyFailure(result);
@@ -61,7 +75,12 @@ export function WorkshopAccountSettingsDialog({
           return;
       }
     });
-  }, [applyFailure, facade]);
+  }, [
+    applyFailure,
+    consumerPolicyId,
+    facade,
+    onConsumerAuthorized,
+  ]);
 
   useEffect(() => {
     let active = true;
@@ -72,14 +91,25 @@ export function WorkshopAccountSettingsDialog({
       };
     }
     void facade.loadSession().then((result) => {
-      if (!active || result.kind !== 'failure') return;
-      setError(result.presentation.message);
-      setRecoveryActions(result.presentation.actions);
+      if (!active) return;
+      if (result.kind === 'authenticated') {
+        if (consumerPolicyId) onConsumerAuthorized?.();
+        return;
+      }
+      if (result.kind === 'failure') {
+        setError(result.presentation.message);
+        setRecoveryActions(result.presentation.actions);
+      }
     });
     return () => {
       active = false;
     };
-  }, [facade, open]);
+  }, [
+    consumerPolicyId,
+    facade,
+    onConsumerAuthorized,
+    open,
+  ]);
 
   async function logout(): Promise<void> {
     setLogoutPending(true);
@@ -113,7 +143,9 @@ export function WorkshopAccountSettingsDialog({
         displayName: session.profile.displayName,
         secondaryLabel: `@${session.profile.username}`,
       } : undefined}
-      disconnectedDescription="登录 Discord 后即可创建 MOD、编辑草稿并跟踪审核与发布进度。"
+      disconnectedDescription={consumerPolicyId
+        ? '重新登录 Discord 后即可继续下载并应用所选 Workshop 内容。'
+        : '登录 Discord 后即可创建 MOD、编辑草稿并跟踪审核与发布进度。'}
       privacyDescription="道渊只使用 Discord 的基础资料确认你的账户。"
       error={error}
       errorAction={showTopLevelRecovery ? (
@@ -130,6 +162,12 @@ export function WorkshopAccountSettingsDialog({
       onLogin={() => {
         setError(undefined);
         setRecoveryActions([]);
+        if (consumerPolicyId) {
+          facade.startConsumerLogin(consumerPolicyId, {
+            returnTo: safeReturnTo,
+          });
+          return;
+        }
         facade.startLogin('settings', { returnTo: safeReturnTo });
       }}
       onLogout={() => {

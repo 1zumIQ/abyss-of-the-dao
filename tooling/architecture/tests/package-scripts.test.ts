@@ -269,6 +269,7 @@ describe('monorepo package scripts', () => {
       expect(turboConfig.tasks?.[taskName]?.passThroughEnv).toEqual(
         expect.arrayContaining([
           ...requiredDevelopmentEnvironment,
+          'DAOYUAN_AUTH_ORIGIN',
           'DAOYUAN_AUTH_SESSION_SECRET',
           'DAOYUAN_WORKSHOP_DISCORD_SUBJECT_HMAC_KEYRING',
           'DAOYUAN_WORKSHOP_DYMOD_SIGNING_KEYRING',

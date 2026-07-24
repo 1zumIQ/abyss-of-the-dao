@@ -1,5 +1,8 @@
 import { readVerifiedAuthSession } from '@daoyuan/auth/server/principal';
 import {
+  derivePseudonymousConsumerSubject,
+} from '@daoyuan/auth/server/dpop-consumer';
+import {
   AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
 } from '@daoyuan/auth/session/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,14 +22,16 @@ const environment = Object.freeze({
 });
 const resource = Object.freeze({
   method: 'GET' as const,
-  canonicalUrl:
-    `https://workshop.example/workshop/api/registry/packages/${
+  canonicalPath:
+    `/workshop/api/registry/packages/${
       encodeURIComponent(`mod:pub_v1_${'a'.repeat(32)}.auth`)
     }/releases/1.0.0/artifact`,
 });
 
 function request(headers?: HeadersInit) {
-  return new Request(resource.canonicalUrl, { headers });
+  return new Request(`https://workshop.example${resource.canonicalPath}`, {
+    headers,
+  });
 }
 
 function verifiedSession(subject: string) {
@@ -87,7 +92,10 @@ describe('artifact consumer authentication composition', () => {
     const dpop = await createArtifactConsumerAuthenticator({
       dpopVerifier: async () => ({
         kind: 'authenticated',
-        subject: 'stable-subject',
+        subject: derivePseudonymousConsumerSubject('stable-subject', {
+          environment: 'preview',
+          hmacSecret: Buffer.alloc(32, 7),
+        }),
       }),
     })(
       request({

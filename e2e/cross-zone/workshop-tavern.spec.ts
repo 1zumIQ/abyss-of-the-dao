@@ -434,17 +434,20 @@ test('real browser Blob hop omits Cookie, Auth, DPoP, and referrer', async ({
     const api = (window as typeof window & {
       WorkshopE2E: {
         createWorkshopPrivateArtifactClient(options: Readonly<{
-          authorizeRequest(request: Request): Request;
+          fetchCapability(
+            input: string | URL,
+            init: RequestInit,
+          ): Promise<Response>;
           now(): number;
         }>): BrowserArtifactClient;
       };
     }).WorkshopE2E;
     const client = api.createWorkshopPrivateArtifactClient({
-      authorizeRequest(request) {
-        const headers = new Headers(request.headers);
+      fetchCapability(input, init) {
+        const headers = new Headers(init.headers);
         headers.set('Authorization', 'DPoP browser-access-token');
         headers.set('DPoP', 'browser-proof');
-        return new Request(request, { headers });
+        return fetch(input, { ...init, headers });
       },
       now: () => Date.parse('2026-07-24T12:00:00.000Z'),
     });

@@ -2,6 +2,7 @@ import 'server-only';
 
 export * from './card-catalog';
 export * from './artifact-consumer-auth';
+export * from './artifact-consumer-dpop';
 export * from './artifact-download-metrics';
 export * from './artifact-download-service';
 export * from './drizzle-published-signing-key-id-reader';

@@ -1,7 +1,7 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
 import type { ConsumerPolicyId } from '@daoyuan/auth/contracts';
+import { createDpopProofReplayKey } from '@daoyuan/auth/server/dpop-consumer';
 import { z } from 'zod';
 import type { AuthEnvironment } from '@/modules/auth/session/server';
 import {
@@ -52,11 +52,13 @@ export class RedisDpopSecurityRepository implements DpopSecurityRepository {
     if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds < 1 || ttlSeconds > 300) {
       throw new Error('DPoP security store unavailable');
     }
-    const digest = createHash('sha256')
-      .update(`${policyId}\0${jkt}\0${proofId}`, 'utf8')
-      .digest('hex');
     return this.store.setIfAbsentWithExpiry(
-      `daoyuan:auth:${this.config.environment}:dpop-proof:v1:${digest}`,
+      createDpopProofReplayKey(this.config.environment, {
+        policyId,
+        jkt,
+        proofId,
+        ttlSeconds,
+      }),
       '1',
       { seconds: ttlSeconds },
     );

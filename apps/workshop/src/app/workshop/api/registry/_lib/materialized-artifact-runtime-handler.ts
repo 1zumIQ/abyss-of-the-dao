@@ -1,11 +1,18 @@
 import 'server-only';
 
 import {
+  readAuthSessionRuntimeConfig,
+} from '@daoyuan/auth/session/config';
+
+import {
   createArtifactConsumerAuthenticator,
+  createArtifactConsumerDpopVerifier,
+  createArtifactDpopReplayPort,
   createArtifactDownloadService,
   createMaterializedArtifactAdmissionLoader,
   createPrivateArtifactSigner,
   createRedisArtifactDownloadAuthority,
+  createUpstashArtifactDpopReplayStore,
   createUpstashArtifactRedisBoundary,
   getWorkshopMaterializedRegistryRuntime,
   readArtifactRedisConfig,
@@ -84,9 +91,15 @@ function createRuntimeHandlers(
   // Constructing the platform validates public/private token isolation. Only
   // the private token is passed to the signer.
   createVercelBlobPlatform(blobConfig);
+  const redisConfig = readArtifactRedisConfig(environment);
+  const authEnvironment = readAuthSessionRuntimeConfig(environment).environment;
   const redis = createRedisArtifactDownloadAuthority({
     environment: target,
-    redis: createUpstashArtifactRedisBoundary(readArtifactRedisConfig(environment)),
+    redis: createUpstashArtifactRedisBoundary(redisConfig),
+  });
+  const dpopReplay = createArtifactDpopReplayPort({
+    environment: authEnvironment,
+    store: createUpstashArtifactDpopReplayStore(redisConfig),
   });
   const now = Date.now;
   return createWorkshopMaterializedRegistryArtifactHttpHandlers({
@@ -101,7 +114,12 @@ function createRuntimeHandlers(
       ),
       environment,
     ),
-    authenticate: createArtifactConsumerAuthenticator(),
+    authenticate: createArtifactConsumerAuthenticator({
+      dpopVerifier: createArtifactConsumerDpopVerifier({
+        environment,
+        replay: dpopReplay,
+      }),
+    }),
     limiter: redis.limiter,
     counts: redis.counts,
     signer: createPrivateArtifactSigner({

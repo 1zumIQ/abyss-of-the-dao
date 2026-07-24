@@ -68,6 +68,7 @@ describe('environment examples', () => {
 
     expect(workshop.get('PUBLIC_SITE_ORIGIN')).toBe('http://127.0.0.1:3000');
     expect(workshop.get('VERCEL_ENV')).toBe('development');
+    expect(workshop.get('DAOYUAN_AUTH_ORIGIN')).toBe('http://127.0.0.1:3000');
     for (const key of [
       'DAOYUAN_AUTH_SESSION_SECRET',
       'DAOYUAN_WORKSHOP_DISCORD_SUBJECT_HMAC_KEYRING',
