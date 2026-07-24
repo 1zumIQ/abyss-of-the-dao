@@ -38,6 +38,7 @@ export function WorkshopPreviewFilePicker({
       aria-labelledby={headingId}
       className={styles.filePanel}
       data-compact={compact || undefined}
+      data-has-card={hasCard || undefined}
     >
       <div className={styles.componentHead}>
         <div>

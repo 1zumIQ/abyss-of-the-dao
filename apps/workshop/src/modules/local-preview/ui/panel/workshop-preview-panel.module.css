@@ -185,6 +185,11 @@
   align-self: end;
 }
 
+.filePanel[data-compact="true"]:not([data-has-card]) .fileName {
+  grid-area: 1 / 2 / 3 / 3;
+  align-self: center;
+}
+
 .filePanel[data-compact="true"] .replaceNote {
   grid-area: note;
   align-self: start;
@@ -346,6 +351,11 @@
     align-self: start;
     padding-block-start: 0.1rem;
     text-align: end;
+  }
+
+  .filePanel[data-compact="true"]:not([data-has-card]) .fileName {
+    grid-area: filename;
+    align-self: start;
   }
 }
 

@@ -178,6 +178,18 @@ describe('WorkshopHeader', () => {
     expect(desktopGovernanceLink).toHaveAttribute('rel', 'noopener noreferrer');
     expect(desktopGovernanceLink).not.toHaveAttribute('aria-current');
     expect(within(desktopNavigation).queryByText('我的配置')).not.toBeInTheDocument();
+    expect(Array.from(desktopNavigation.children).map(
+      (item) => item.textContent?.trim(),
+    )).toEqual([
+      '公开目录',
+      '本地预览',
+      '创作中心',
+      '管理中心',
+      '设置',
+      '返回 Wiki',
+    ]);
+    expect(within(desktopNavigation).getByRole('link', { name: '返回 Wiki' }))
+      .toHaveClass('c-workshop-nav-link--wiki');
 
     fireEvent.click(screen.getByRole('button', { name: '打开导航菜单' }));
 
@@ -219,6 +231,28 @@ describe('WorkshopHeader', () => {
       name: '关闭导航菜单',
     }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('hides the Wiki exit from desktop and mobile navigation inside Tavern', async () => {
+    embedWindow();
+    renderHeader();
+
+    const desktopNavigation = screen.getByRole('navigation', {
+      name: 'Workshop 主导航',
+    });
+    expect(within(desktopNavigation).queryByRole('link', { name: '返回 Wiki' }))
+      .not.toBeInTheDocument();
+    expect(within(desktopNavigation).getByRole('button', { name: '设置' }))
+      .toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '打开导航菜单' }));
+    const mobileNavigation = await screen.findByRole('navigation', {
+      name: 'Workshop 移动端导航',
+    });
+    expect(within(mobileNavigation).queryByRole('link', { name: '返回 Wiki' }))
+      .not.toBeInTheDocument();
+    expect(within(mobileNavigation).getByRole('button', { name: '设置' }))
+      .toBeInTheDocument();
   });
 
   it('presents the authoring center as navigation instead of a duplicate CTA on its routes', () => {

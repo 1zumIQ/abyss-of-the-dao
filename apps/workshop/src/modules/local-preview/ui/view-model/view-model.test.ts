@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createLocalPreviewDiffV1,
   deepFreezeLocalPreviewValue,
+  type LocalPreviewPackageContentInventoryV1,
   type LocalPreviewProposalStateV1,
   type LocalPreviewVerdictResultV1,
   type VerifiedPinnedRegistryIndexV1,
@@ -366,6 +367,62 @@ describe('local preview UI view models', () => {
     ]);
     expect(Object.isFrozen(graph)).toBe(true);
     expect(Object.isFrozen(graph.nodes[0])).toBe(true);
+  });
+
+  it('binds a local content warning to its affected package', () => {
+    const proposal = contextState('unsupported');
+    const packageContent: LocalPreviewPackageContentInventoryV1 = {
+      schemaVersion: 1,
+      packageId: CONTEXT_ID,
+      version: '1.0.0',
+      availability: 'available',
+      entries: [{
+        detailId: ENTRY_OLD,
+        entryId: ENTRY_OLD,
+        kind: 'regex',
+        actualContentStatus: 'modified-package-content',
+        proposedContentStatus: 'modified-package-content',
+        contentChangedFromActual: false,
+        actualEnabled: true,
+        proposedEnabled: true,
+        defaultEnabled: true,
+        switchChangedFromActual: false,
+        diagnostics: [{
+          code: 'PACKAGE_RELEASE_ENTRY_CONTENT_MODIFIED',
+          effect: 'warning',
+        }],
+      }],
+    };
+    const contentVerdict: LocalPreviewVerdictResultV1 = {
+      status: 'no-verdict',
+      verdict: null,
+      reason: 'unsupported-card',
+      diagnosticCodes: [
+        'CARD_MANIFEST_NAME_MISMATCH',
+        'MODIFIED_LOCAL_CONTENT',
+      ],
+    };
+    const graph = createLocalPreviewGraphViewModelV1({
+      state: proposal,
+      diff: createLocalPreviewDiffV1(proposal),
+      verdict: contentVerdict,
+      registryIndex: contextIndex(),
+      packageContent: new Map([[
+        `${CONTEXT_ID}\u00001.0.0`,
+        packageContent,
+      ]]),
+    });
+    const overlay = createLocalPreviewDiagnosticOverlayViewModelV1({
+      graph,
+      verdict: contentVerdict,
+    });
+
+    expect(graph.nodes[0]).toMatchObject({
+      diagnosticCodes: ['MODIFIED_LOCAL_CONTENT'],
+      statusLabels: expect.arrayContaining(['内容需留意']),
+    });
+    expect(overlay.items.find(({ code }) => code === 'MODIFIED_LOCAL_CONTENT'))
+      .toMatchObject({ nodeIds: [`package:${CONTEXT_ID}`] });
   });
 
   it('groups one unified diff and keeps conflict evidence minimal and stable', () => {

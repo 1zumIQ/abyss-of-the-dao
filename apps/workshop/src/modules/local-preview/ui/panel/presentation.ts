@@ -26,9 +26,11 @@ export function workshopPreviewSessionStatus(
       label: state.analysis.verdict === 'valid'
         ? '检查通过'
         : state.analysis.verdict === 'valid-with-warnings'
-          ? '需要确认'
+          ? '检查通过'
           : '需要处理',
-      detail: state.projection.overlay.description,
+      detail: state.analysis.verdict === 'valid-with-warnings'
+        ? state.projection.overlay.title
+        : state.projection.overlay.description,
     };
   }
   if (state.analysis.reason === 'pending-card-context') {
