@@ -249,6 +249,9 @@ catalogs:
     sharp:
       specifier: 0.34.5
       version: 0.34.5
+    swr:
+      specifier: ^2.4.1
+      version: 2.4.2
     tailwind-merge:
       specifier: ^3.6.0
       version: 3.6.0
@@ -745,6 +748,9 @@ importers:
       sharp:
         specifier: 'catalog:'
         version: 0.34.5
+      swr:
+        specifier: 'catalog:'
+        version: 2.4.2(react@19.2.7)
       unified:
         specifier: 'catalog:'
         version: 11.0.5
@@ -8497,6 +8503,11 @@ packages:
   supports-preserve-symlinks-flag@1.0.0:
     resolution: {integrity: sha512-ot0WnXS9fgdkgIcePe6RHNk1WA8+muPa6cSjeR3V8K27q9BB1rTE3R1p7Hv0z1ZyAc8s6Vvv8DIyWf681MAt0w==}
     engines: {node: '>= 0.4'}
+
+  swr@2.4.2:
+    resolution: {integrity: sha512-ej644Y2bvkIajfR32KGeSSdBXQW+ScjGjkybZgSE7kFpk9eGnV44XY9FJylXi+W75pavSX1PVNB57W5EbhGIYw==}
+    peerDependencies:
+      react: ^16.11.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
 
   symbol-tree@3.2.4:
     resolution: {integrity: sha512-9QNk5KwDF+Bvz+PyObkmSYjI5ksVUYtjW7AU22r2NKcfLJcXp96hkDWU3+XndOsUb+AQ9QhfzfCT2O+CNWT5Tw==}
@@ -17075,6 +17086,12 @@ snapshots:
       supports-color: 10.2.2
 
   supports-preserve-symlinks-flag@1.0.0: {}
+
+  swr@2.4.2(react@19.2.7):
+    dependencies:
+      dequal: 2.0.3
+      react: 19.2.7
+      use-sync-external-store: 1.6.0(react@19.2.7)
 
   symbol-tree@3.2.4: {}
 

@@ -7,6 +7,7 @@ import { createWorkshopAuthoringReadHttpHandlers } from './authoring-read-handle
 const origin = 'https://daoyuan.example';
 const environment = Object.freeze({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' });
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abe';
+const noSession = vi.fn(async () => false);
 
 function serviceWith(
   overrides: Partial<WorkshopAuthoringReadModelRequestService> = {},
@@ -35,6 +36,7 @@ describe('Workshop authoring read HTTP handlers', () => {
     const getRequestService = vi.fn<() => WorkshopAuthoringReadModelRequestService>();
     const handlers = createWorkshopAuthoringReadHttpHandlers({
       getRequestService,
+      hasSession: noSession,
       environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
     });
     let parametersRead = false;
@@ -69,6 +71,7 @@ describe('Workshop authoring read HTTP handlers', () => {
     >(async () => serviceResult);
     const handlers = createWorkshopAuthoringReadHttpHandlers({
       getRequestService: () => serviceWith({ getEditorBasic }),
+      hasSession: noSession,
       environment,
     });
     const request = new Request(`${origin}/workshop/api/drafts/${draftId}/basic`);
@@ -87,6 +90,7 @@ describe('Workshop authoring read HTTP handlers', () => {
     >(async () => null);
     const handlers = createWorkshopAuthoringReadHttpHandlers({
       getRequestService: () => serviceWith({ getEditorBasic }),
+      hasSession: noSession,
       environment,
     });
 
@@ -105,6 +109,7 @@ describe('Workshop authoring read HTTP handlers', () => {
     >(async () => null);
     const handlers = createWorkshopAuthoringReadHttpHandlers({
       getRequestService: () => serviceWith({ getValidationFindings }),
+      hasSession: noSession,
       environment,
     });
 
@@ -128,5 +133,39 @@ describe('Workshop authoring read HTTP handlers', () => {
     expect(unknown.status).toBe(400);
     expect(getValidationFindings).toHaveBeenCalledTimes(1);
     expect(getValidationFindings.mock.calls[0]?.[1]).toEqual({ draftId, offset: 100 });
+  });
+
+  it('distinguishes an authenticated unprovisioned author from a signed-out browser', async () => {
+    const getDashboard = vi.fn<
+      WorkshopAuthoringReadModelRequestService['getDashboard']
+    >(async () => null);
+    const authenticated = createWorkshopAuthoringReadHttpHandlers({
+      getRequestService: () => serviceWith({ getDashboard }),
+      hasSession: vi.fn(async () => true),
+      environment,
+    });
+    const signedOut = createWorkshopAuthoringReadHttpHandlers({
+      getRequestService: () => serviceWith({ getDashboard }),
+      hasSession: noSession,
+      environment,
+    });
+    const dashboardRequest = () => new Request(
+      `${origin}/workshop/api/authoring/dashboard`,
+    );
+
+    const authenticatedResponse = await authenticated.getDashboard(
+      dashboardRequest(),
+    );
+    const signedOutResponse = await signedOut.getDashboard(dashboardRequest());
+
+    expect(authenticatedResponse.status).toBe(200);
+    await expect(authenticatedResponse.json()).resolves.toMatchObject({
+      schemaVersion: 1,
+      data: {
+        packages: [],
+        permissions: { canCreateMod: true, canCreateDlc: false },
+      },
+    });
+    expect(signedOutResponse.status).toBe(401);
   });
 });

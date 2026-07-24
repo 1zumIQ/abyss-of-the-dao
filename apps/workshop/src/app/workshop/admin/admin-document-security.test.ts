@@ -39,16 +39,21 @@ describe('Workshop administration document boundary', () => {
     )).toHaveLength(1);
   });
 
-  it('requires primary authentication before every administration document service', () => {
-    const generalPageData = source('./_lib/page-data.ts');
-    const packagePageData = source('./_lib/package-governance-page-data.ts');
-    const releasePageData = source('./_lib/package-release-governance-page-data.ts');
-
-    expect(generalPageData.match(/requirePrimaryAdministrationSession\(/gu))
-      .toHaveLength(4);
-    expect(packagePageData.match(/requirePrimaryAdministrationSession\(/gu))
-      .toHaveLength(1);
-    expect(releasePageData.match(/requirePrimaryAdministrationSession\(/gu))
-      .toHaveLength(1);
+  it('wires the primary-only policy into every administration JSON service', () => {
+    const primaryOnlyRuntimes = [
+      source('../api/admin/_lib/runtime-handlers.ts'),
+      source('../api/admin/packages/_lib/runtime-handlers.ts'),
+      source('../api/admin/packages/_lib/governance-runtime-handlers.ts'),
+      source('../api/admin/packages/_lib/release-runtime-handlers.ts'),
+    ];
+    for (const runtime of primaryOnlyRuntimes) {
+      expect(runtime).toContain(
+        'requirePrimarySession: requirePrimaryAdministrationSession',
+      );
+    }
+    expect(source('../api/admin/card-manifests/_lib/runtime-handlers.ts'))
+      .toContain('requireAccess: requireCardManifestAdministrationAccess');
+    expect(source('../../../modules/administration/server/access-policy.ts'))
+      .toContain('hasWorkshopPrimarySession(request, environment)');
   });
 });

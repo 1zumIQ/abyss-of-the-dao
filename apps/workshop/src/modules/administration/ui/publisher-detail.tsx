@@ -77,11 +77,13 @@ export function PublisherDetail({
   releases,
   roleHistory,
   nextHrefs,
+  onReadModelChanged,
 }: Readonly<{
   publisher: WorkshopPublisherDetailReadModelV1;
   punishments: WorkshopPublisherPunishmentHistoryReadModelV1;
   releases: WorkshopPublisherReleaseHistoryReadModelV1;
   roleHistory: WorkshopPublisherRoleHistoryReadModelV1;
+  onReadModelChanged?: () => void | Promise<unknown>;
   nextHrefs: Readonly<{
     punishments: Route | null;
     releases: Route | null;
@@ -148,7 +150,10 @@ export function PublisherDetail({
             每次操作都会核对页面显示的状态版本号与角色，状态已被他人改变时会要求刷新重试；
             填写的原因会保存在操作记录中，不会在公开发布者页面展示。
           </p>
-          <PublisherSecurityActions publisher={publisher} />
+          <PublisherSecurityActions
+            onReadModelChanged={onReadModelChanged}
+            publisher={publisher}
+          />
         </div>
       </section>
 
@@ -204,6 +209,7 @@ export function PublisherDetail({
                       availability={group.availability}
                       availabilityRevision={group.availabilityRevision}
                       availabilityUpdatedAt={group.availabilityUpdatedAt}
+                      onReadModelChanged={onReadModelChanged}
                       packageId={group.packageId}
                       packageRecordId={group.packageRecordId}
                     />

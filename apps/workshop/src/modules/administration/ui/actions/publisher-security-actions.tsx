@@ -7,7 +7,6 @@ import {
   NativeSelectOption,
 } from '@daoyuan/ui/native-select';
 import { Textarea } from '@daoyuan/ui/textarea';
-import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { v7 as uuidV7 } from 'uuid';
 
@@ -32,14 +31,15 @@ type ReusableMutationIdentity = Readonly<{
 }>;
 
 export function PublisherSecurityActions({
+  onReadModelChanged,
   publisher,
 }: Readonly<{
+  onReadModelChanged?: () => void | Promise<unknown>;
   publisher: Pick<
     WorkshopPublisherDetailReadModelV1,
     'publisherId' | 'roles' | 'securityRevision' | 'status'
   >;
 }>) {
-  const router = useRouter();
   const reusableIdentity = useRef<ReusableMutationIdentity | null>(null);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<Readonly<{
@@ -90,7 +90,7 @@ export function PublisherSecurityActions({
       reusableIdentity.current = null;
       form.reset();
       setMessage({ kind: 'success', text: '操作已记录，正在刷新当前状态。' });
-      router.refresh();
+      await onReadModelChanged?.();
     } catch (error) {
       const conflict = error instanceof WorkshopMutationError && error.status === 409;
       setMessage({
@@ -101,7 +101,7 @@ export function PublisherSecurityActions({
             ? error.message
             : '操作未完成，请检查原因后重试。',
       });
-      if (conflict) router.refresh();
+      if (conflict) await onReadModelChanged?.();
     } finally {
       setPending(false);
     }

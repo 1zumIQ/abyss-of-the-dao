@@ -12,9 +12,17 @@ vi.mock('next/navigation', () => ({
 }));
 
 let AuthoringDashboard: typeof import('./AuthoringDashboard').AuthoringDashboard;
+let hasTransientDashboardStage:
+  typeof import('./AuthoringDashboard').hasTransientDashboardStage;
+let authoringDashboardRefreshInterval:
+  typeof import('./AuthoringDashboard').authoringDashboardRefreshInterval;
 
 beforeAll(async () => {
-  ({ AuthoringDashboard } = await import('./AuthoringDashboard'));
+  ({
+    AuthoringDashboard,
+    authoringDashboardRefreshInterval,
+    hasTransientDashboardStage,
+  } = await import('./AuthoringDashboard'));
 });
 
 function dashboardPackage(
@@ -40,6 +48,29 @@ function dashboardPackage(
 }
 
 describe('AuthoringDashboard', () => {
+  it.each([
+    'validating',
+    'submitted',
+    'approved',
+    'publishing',
+  ] as const)('polls only while a package is in the %s machine stage', (stage) => {
+    expect(hasTransientDashboardStage({
+      ...createUnprovisionedAuthoringDashboard(),
+      packages: [dashboardPackage({ stage })],
+    })).toBe(true);
+    expect(authoringDashboardRefreshInterval({
+      ...createUnprovisionedAuthoringDashboard(),
+      packages: [dashboardPackage({ stage })],
+    })).toBe(5_000);
+    const stable = {
+      ...createUnprovisionedAuthoringDashboard(),
+      packages: [dashboardPackage({ stage: 'draft' })],
+    };
+    expect(hasTransientDashboardStage(stable)).toBe(false);
+    expect(authoringDashboardRefreshInterval(stable)).toBe(0);
+    expect(authoringDashboardRefreshInterval(undefined)).toBe(0);
+  });
+
   it('renders the overview with clickable stats, quota meters and package rows', () => {
     const dashboard = {
       ...createUnprovisionedAuthoringDashboard(),

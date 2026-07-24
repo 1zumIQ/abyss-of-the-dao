@@ -2,8 +2,8 @@
 
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { useSWRConfig } from 'swr';
 
 import {
   acquireReviewClaimTransportCommandSchemaV1,
@@ -12,6 +12,7 @@ import {
   WorkshopReviewProtocolSchemaVersion,
   type ReviewClaimTransportV1,
 } from '@/modules/review/domain';
+import { workshopDataInvalidations } from '@/modules/client-data';
 
 import { sendWorkshopMutation, WorkshopMutationError } from '@/modules/shell/ui';
 
@@ -33,7 +34,7 @@ export function ReviewClaimControl({
   mutationToken,
   initialClaim,
 }: ReviewClaimControlProps) {
-  const router = useRouter();
+  const { mutate } = useSWRConfig();
   const [claim, setClaim] = useState(initialClaim);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -53,7 +54,9 @@ export function ReviewClaimControl({
       });
       setClaim(response.data.advisoryClaim);
       setMessage('领取状态已更新。最终操作仍会重新校验权限。');
-      router.refresh();
+      for (const key of workshopDataInvalidations.reviewClaimChanged(submissionId)) {
+        void mutate(key);
+      }
     } catch (error) {
       setMessage(
         error instanceof WorkshopMutationError
@@ -86,7 +89,9 @@ export function ReviewClaimControl({
       });
       setClaim(response.data.advisoryClaim);
       setMessage('已释放领取。');
-      router.refresh();
+      for (const key of workshopDataInvalidations.reviewClaimChanged(submissionId)) {
+        void mutate(key);
+      }
     } catch (error) {
       setMessage(
         error instanceof WorkshopMutationError

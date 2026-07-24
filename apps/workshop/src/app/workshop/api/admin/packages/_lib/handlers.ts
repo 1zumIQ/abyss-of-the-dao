@@ -36,6 +36,10 @@ const packageParametersSchema = z.object({
 
 export type WorkshopModerationHandlerDependencies = Readonly<{
   getRequestService: () => WorkshopModerationRequestService;
+  requirePrimarySession: (
+    request: Request,
+    environment: WorkshopEnvironment,
+  ) => Promise<void>;
   evaluateMutationRequest: (
     request: Request,
     environment: WorkshopEnvironment,
@@ -78,12 +82,26 @@ export function createWorkshopModerationHttpHandlers(
     );
   }
 
+  async function assertPrimarySession(request: Request): Promise<Response | null> {
+    try {
+      await dependencies.requirePrimarySession(
+        request,
+        dependencies.environment,
+      );
+      return null;
+    } catch (error) {
+      return mapWorkshopModerationHttpError(error);
+    }
+  }
+
   async function softDeletePackage(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
+    const unauthenticated = await assertPrimarySession(request);
+    if (unauthenticated) return unauthenticated;
     const parameters = await readParameters(params);
     if (!parameters) return workshopModerationHttpError('NOT_FOUND');
     if (!hasNoQueryParameters(request)) {
@@ -126,6 +144,8 @@ export function createWorkshopModerationHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
+    const unauthenticated = await assertPrimarySession(request);
+    if (unauthenticated) return unauthenticated;
     const parameters = await readParameters(params);
     if (!parameters) return workshopModerationHttpError('NOT_FOUND');
     if (!hasNoQueryParameters(request)) {

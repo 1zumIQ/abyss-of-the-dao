@@ -62,6 +62,10 @@ export type WorkshopAdminBrowserMutationBoundary = Readonly<{
 
 export type WorkshopPublisherAdminHandlerDependencies = Readonly<{
   getRequestService: () => WorkshopPublisherAdministrationRequestService;
+  requirePrimarySession: (
+    request: Request,
+    environment: WorkshopEnvironment,
+  ) => Promise<void>;
   mutationBoundary: WorkshopAdminBrowserMutationBoundary;
   environment: WorkshopEnvironment;
 }>;
@@ -189,9 +193,23 @@ export function createWorkshopPublisherAdminHttpHandlers(
     }
   }
 
+  async function assertPrimarySession(request: Request): Promise<Response | null> {
+    try {
+      await dependencies.requirePrimarySession(
+        request,
+        dependencies.environment,
+      );
+      return null;
+    } catch (error) {
+      return mapWorkshopPublisherAdminHttpError(error);
+    }
+  }
+
   async function listPublishers(request: Request): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
+    const unauthenticated = await assertPrimarySession(request);
+    if (unauthenticated) return unauthenticated;
     const query = parsePublisherListQuery(request);
     if (!query) return workshopPublisherAdminHttpError('INVALID_REQUEST');
     try {
@@ -215,6 +233,8 @@ export function createWorkshopPublisherAdminHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
+    const unauthenticated = await assertPrimarySession(request);
+    if (unauthenticated) return unauthenticated;
     const parameters = await readParameters(params, publisherParametersSchema);
     if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
     if (!hasNoQueryParameters(request)) {
@@ -241,6 +261,8 @@ export function createWorkshopPublisherAdminHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
+    const unauthenticated = await assertPrimarySession(request);
+    if (unauthenticated) return unauthenticated;
     const parameters = await readParameters(params, publisherParametersSchema);
     if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
     const query = parseHistoryQuery(request);
@@ -267,6 +289,8 @@ export function createWorkshopPublisherAdminHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
+    const unauthenticated = await assertPrimarySession(request);
+    if (unauthenticated) return unauthenticated;
     const parameters = await readParameters(params, publisherParametersSchema);
     if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
     const query = parseReleaseHistoryQuery(request);
@@ -293,6 +317,8 @@ export function createWorkshopPublisherAdminHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
+    const unauthenticated = await assertPrimarySession(request);
+    if (unauthenticated) return unauthenticated;
     const parameters = await readParameters(params, publisherParametersSchema);
     if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
     const query = parseHistoryQuery(request);
@@ -319,6 +345,8 @@ export function createWorkshopPublisherAdminHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
+    const unauthenticated = await assertPrimarySession(request);
+    if (unauthenticated) return unauthenticated;
     const denied = assertMutationBoundary(request);
     if (denied) return denied;
     const parameters = await readParameters(params, publisherParametersSchema);
@@ -356,6 +384,8 @@ export function createWorkshopPublisherAdminHttpHandlers(
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
+    const unauthenticated = await assertPrimarySession(request);
+    if (unauthenticated) return unauthenticated;
     const denied = assertMutationBoundary(request);
     if (denied) return denied;
     const parameters = await readParameters(params, publisherRoleParametersSchema);

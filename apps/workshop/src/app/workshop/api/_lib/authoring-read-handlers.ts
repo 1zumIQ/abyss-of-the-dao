@@ -1,6 +1,7 @@
 import 'server-only';
 
 import {
+  createUnprovisionedAuthoringDashboard,
   workshopAuthoringAssetsReadModelSchemaV1,
   workshopAuthoringDashboardSchemaV1,
   workshopAuthoringEditorBasicSchemaV1,
@@ -47,6 +48,10 @@ const findingsOffsetSchema = z.coerce.number().int().nonnegative().safe();
 
 export type WorkshopAuthoringReadHandlerDependencies = Readonly<{
   getRequestService: () => WorkshopAuthoringReadModelRequestService;
+  hasSession: (
+    request: Request,
+    environment: WorkshopEnvironment,
+  ) => Promise<boolean>;
   environment: WorkshopEnvironment;
 }>;
 
@@ -139,6 +144,15 @@ export function createWorkshopAuthoringReadHttpHandlers(
         dependencies.environment,
       );
       if (result === null) {
+        if (await dependencies.hasSession(
+          request,
+          dependencies.environment,
+        )) {
+          return workshopAuthoringDataResponse(
+            workshopAuthoringDashboardSchemaV1,
+            createUnprovisionedAuthoringDashboard(),
+          );
+        }
         return workshopAuthoringHttpError('AUTHENTICATION_REQUIRED', 401);
       }
       const parsed = workshopAuthoringDashboardSchemaV1.safeParse(result);

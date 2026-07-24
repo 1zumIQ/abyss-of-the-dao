@@ -25,11 +25,13 @@ const packageTypeLabels = Object.freeze({
 export function PackageGovernance({
   deletion,
   nextHref,
+  onReadModelChanged,
   packageType,
   packages,
 }: Readonly<{
   deletion: WorkshopPackageGovernanceDeletionFilter;
   nextHref: Route | null;
+  onReadModelChanged?: () => void | Promise<unknown>;
   packageType: WorkshopPackageGovernanceTypeFilter;
   packages: WorkshopPackageGovernanceReadModelV2;
 }>) {
@@ -122,6 +124,7 @@ export function PackageGovernance({
                   availability={item.availability}
                   availabilityRevision={item.availabilityRevision}
                   availabilityUpdatedAt={item.availabilityUpdatedAt}
+                  onReadModelChanged={onReadModelChanged}
                   packageId={item.packageId}
                   packageRecordId={item.packageRecordId}
                 />
