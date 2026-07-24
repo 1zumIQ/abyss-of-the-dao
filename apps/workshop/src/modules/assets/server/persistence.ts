@@ -114,6 +114,14 @@ export type NormalizeImageClaim = Readonly<{
   existingObject: PersistedPrivateImageObject | null;
 }>;
 
+export type ReservedImageClaim = Readonly<{
+  kind: 'reserved';
+  uploadIntentId: string;
+  environment: 'preview' | 'production';
+  quarantinePathname: ServerOwnedBlobPathname;
+  declaredByteLength: number;
+}>;
+
 export type ReadyImageClaim = Readonly<{
   kind: 'ready';
   uploadIntentId: string;
@@ -305,7 +313,9 @@ export interface WorkshopImageAssetPersistence<Transaction> {
   claimNormalization(
     transaction: Transaction,
     record: ClaimImageNormalizationRecord,
-  ): Promise<WorkshopImagePersistenceResult<NormalizeImageClaim | ReadyImageClaim>>;
+  ): Promise<WorkshopImagePersistenceResult<
+    NormalizeImageClaim | ReadyImageClaim | ReservedImageClaim
+  >>;
   planNormalizedImage(
     transaction: Transaction,
     record: PlanNormalizedImageRecord,

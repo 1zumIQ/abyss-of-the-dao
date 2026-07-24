@@ -246,9 +246,27 @@ describe('Workshop image asset request service', () => {
         return { actor, created: false, lookupKeyRotated: false, result };
       },
     };
-    const claimNormalization = vi.fn(async () => {
+    let normalizationClaimCount = 0;
+    const claimNormalization = vi.fn<
+      WorkshopImageAssetService<typeof transaction>['claimNormalization']
+    >(async () => {
       order.push('normalization-claimed');
-      return { leaseId: 'claim' };
+      normalizationClaimCount += 1;
+      if (normalizationClaimCount === 1) {
+        return {
+          kind: 'reserved',
+          uploadIntentId,
+          environment: 'preview',
+          quarantinePathname: pathname,
+          declaredByteLength: 1,
+        };
+      }
+      return { kind: 'claimed', leaseId: 'claim' } as never;
+    });
+    const reconcileReservedUpload = vi.fn<
+      WorkshopImageAssetService<typeof transaction>['reconcileReservedUpload']
+    >(async () => {
+      order.push('upload-reconciled');
     });
     const completeNormalization = vi.fn<
       WorkshopImageAssetService<typeof transaction>['completeNormalization']
@@ -273,6 +291,7 @@ describe('Workshop image asset request service', () => {
       identity,
       {
         claimNormalization,
+        reconcileReservedUpload,
         completeNormalization,
         getPreviewDescriptor,
         openPreview,
@@ -289,12 +308,23 @@ describe('Workshop image asset request service', () => {
     expect(order).toEqual([
       'normalization-claimed',
       'normalization-transaction-ended',
+      'upload-reconciled',
+      'normalization-claimed',
+      'normalization-transaction-ended',
       'normalization-completed',
       'preview-authorized',
       'preview-transaction-ended',
       'preview-opened',
     ]);
     expect(completeNormalization.mock.calls[0]?.[1]).toEqual({
+      signal: request.signal,
+    });
+    expect(reconcileReservedUpload.mock.calls[0]?.[0]).toMatchObject({
+      kind: 'reserved',
+      uploadIntentId,
+      quarantinePathname: pathname,
+    });
+    expect(reconcileReservedUpload.mock.calls[0]?.[1]).toEqual({
       signal: request.signal,
     });
     expect(openPreview).toHaveBeenCalledTimes(1);
