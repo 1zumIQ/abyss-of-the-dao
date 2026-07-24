@@ -1305,6 +1305,46 @@ describe('Workshop preview Worker runtime', () => {
     expect(JSON.stringify(imported)).not.toContain('PRIVATE_');
   });
 
+  it('imports structured Tavern snapshots and reports their captured coverage', async () => {
+    const fixture = await createSignedFixture();
+    const harness = createHarness({ fixture });
+
+    const imported = await harness.send({
+      kind: 'import-tavern-snapshot',
+      snapshot: {
+        snapshotId: 'snapshot_0123456789',
+        cardName: 'Character',
+        installation: null,
+        worldbookEntries: [],
+        regexes: [],
+        externalRegexes: [],
+        coverage: {
+          primaryWorldbook: true,
+          managedWorldbooks: true,
+          characterRegexes: true,
+          globalRegexes: true,
+          presetRegexes: true,
+          runtime: true,
+          extensions: true,
+        },
+        environment: {
+          runtime: {
+            sillyTavernVersion: '1.18.0',
+            tavernHelperVersion: '4.8.19',
+          },
+          extensions: [],
+        },
+        diagnostics: [],
+      },
+    });
+
+    expect(finalState(imported).card).toMatchObject({
+      status: 'generic',
+      coverage: 'complete',
+    });
+    expect(JSON.stringify(imported)).not.toContain('snapshot_0123456789');
+  });
+
   it('issues one-use authenticated ReleaseDocument fetch plans and keeps closure on expiry', async () => {
     const fixture = await createSignedFixture();
     let observedAt = Date.parse('2026-07-21T00:00:00.000Z');

@@ -1779,6 +1779,10 @@ const catalogDataAllowedEdges = [
     from: 'catalog-data.workshop-card-manifest-build',
     to: 'catalog-data.workshop-card-manifests',
   },
+  {
+    from: 'catalog-data.workshop-card-manifest-build',
+    to: 'catalog.modal.embed.protocol',
+  },
   { from: 'catalog-data.workshop-card-manifest-build', to: 'catalog.versioning' },
   { from: 'catalog-data.workshop-card-manifest-build', to: 'catalog-data.paths' },
   {
@@ -1896,6 +1900,10 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.identity.domain', to: 'workshop.content.domain' },
   { from: 'workshop.identity.domain', to: 'shared-auth.contracts' },
   { from: 'workshop.local-preview.domain', to: 'workshop.content.domain' },
+  {
+    from: 'workshop.local-preview.domain',
+    to: 'catalog.modal.embed.protocol',
+  },
   { from: 'workshop.local-preview.domain', to: 'workshop.registry.domain' },
   { from: 'workshop.local-preview.domain', to: 'workshop.resolution.domain' },
   {

@@ -1,10 +1,9 @@
 'use client';
 
 import { Badge } from '@daoyuan/ui/badge';
-import { useSyncExternalStore } from 'react';
 
 import {
-  getBrowserWorkshopTavernBridgeClient,
+  useWorkshopRuntimeEnvironment,
   type WorkshopTavernBridgeState,
 } from '@/modules/local-preview/client';
 
@@ -48,18 +47,13 @@ export function workshopTavernConnectionLabel(
  * so this component stays a thin projection of its state.
  */
 export function WorkshopTavernConnectionBadge() {
-  const bridge = getBrowserWorkshopTavernBridgeClient();
-  const state = useSyncExternalStore(
-    bridge.subscribe,
-    bridge.getSnapshot,
-    bridge.getServerSnapshot,
-  );
-  const summary = workshopTavernConnectionLabel(state.status);
+  const environment = useWorkshopRuntimeEnvironment();
+  const summary = workshopTavernConnectionLabel(environment.tavern.status);
   if (!summary) return null;
   return (
     <Badge
       className="c-workshop-header__connection"
-      data-state={state.status}
+      data-state={environment.tavern.status}
       variant={summary.variant}
     >
       {summary.label}

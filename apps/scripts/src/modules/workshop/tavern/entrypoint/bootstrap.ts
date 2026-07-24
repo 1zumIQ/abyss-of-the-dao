@@ -30,6 +30,15 @@ const requiredBridgeFunctions = [
   'rebindCharWorldbooks',
 ] as const;
 
+const optionalBridgeFunctions = [
+  'getCharacter',
+  'getTavernVersion',
+  'getTavernHelperVersion',
+  'getExtensionType',
+  'getExtensionStatus',
+  'isInstalledExtension',
+] as const;
+
 type TavernEventSubscription = Readonly<{
   stop(): void;
 }>;
@@ -52,6 +61,12 @@ export function createWorkshopTavernBridge(
       throw new TypeError(`JS-Slash-Runner capability is missing: ${name}`);
     }
     bridge[name] = candidate.bind(sourceWindow);
+  }
+  for (const name of optionalBridgeFunctions) {
+    const candidate = source[name];
+    if (typeof candidate === 'function') {
+      bridge[name] = candidate.bind(sourceWindow);
+    }
   }
   const eventOn = source.eventOn;
   if (typeof eventOn !== 'function') {

@@ -1,6 +1,8 @@
 import {
   workshopTavernRegexSchemaV1,
   workshopTavernWorldbookEntrySchemaV1,
+  createWorkshopTavernObservableEntryV1,
+  type WorkshopTavernObservableEntryV1,
   type WorkshopTavernRegexV1,
   type WorkshopTavernWorldbookEntryV1,
 } from '../workshop-tavern';
@@ -32,6 +34,10 @@ const logicByLocalValue = Object.freeze([
   'not_any',
   'and_all',
 ] as const);
+const workshopDymodWorldbookObservableSourceSchemaV1 =
+  workshopDymodWorldbookEntrySchemaV1.strip();
+const workshopDymodRegexObservableSourceSchemaV1 =
+  workshopDymodRegexEntrySchemaV1.strip();
 
 function incompatible(): never {
   throw new TypeError(
@@ -49,6 +55,112 @@ function recursionDelay(
   if (value === false) return null;
   if (value === true) return 1;
   return value;
+}
+
+function projectWorldbookFields(
+  source: WorkshopDymodWorldbookEntryV1,
+): Omit<WorkshopTavernWorldbookEntryV1, 'uid' | 'name' | 'enabled'> {
+  const extensions = source.extensions;
+  const position = positionByLocalValue[extensions.position];
+  const role = roleByLocalValue[extensions.role];
+  const logic = logicByLocalValue[extensions.selectiveLogic];
+  if (!position || !role || !logic) incompatible();
+  return workshopTavernWorldbookEntrySchemaV1.omit({
+    uid: true,
+    name: true,
+    enabled: true,
+  }).parse({
+    strategy: {
+      type: extensions.vectorized
+        ? 'vectorized'
+        : source.constant
+          ? 'constant'
+          : 'selective',
+      keys: [...source.keys],
+      keysSecondary: {
+        logic,
+        keys: [...source.secondary_keys],
+      },
+      scanDepth: extensions.scan_depth ?? 'same_as_global',
+    },
+    position: {
+      type: position,
+      role,
+      depth: extensions.depth,
+      order: source.insertion_order,
+    },
+    content: source.content,
+    probability: extensions.useProbability
+      ? extensions.probability
+      : 100,
+    recursion: {
+      preventIncoming: extensions.exclude_recursion,
+      preventOutgoing: extensions.prevent_recursion,
+      delayUntil: recursionDelay(extensions.delay_until_recursion),
+    },
+    effect: {
+      sticky: positive(extensions.sticky),
+      cooldown: positive(extensions.cooldown),
+      delay: positive(extensions.delay),
+    },
+  });
+}
+
+function projectRegexFields(
+  source: WorkshopDymodRegexEntryV1,
+): Omit<WorkshopTavernRegexV1, 'id' | 'scriptName' | 'enabled'> {
+  return workshopTavernRegexSchemaV1.omit({
+    id: true,
+    scriptName: true,
+    enabled: true,
+  }).parse({
+    findRegex: source.findRegex,
+    replaceString: source.replaceString,
+    trimStrings: [...source.trimStrings],
+    source: {
+      userInput: source.placement.includes(1),
+      aiOutput: source.placement.includes(2),
+      slashCommand: source.placement.includes(3),
+      worldInfo: source.placement.includes(5),
+      reasoning: source.placement.includes(6),
+    },
+    destination: {
+      display: source.markdownOnly,
+      prompt: source.promptOnly,
+    },
+    runOnEdit: source.runOnEdit,
+    minDepth: source.minDepth,
+    maxDepth: source.maxDepth,
+  });
+}
+
+/**
+ * Projects only behavior that the normalized Tavern reader can observe.
+ * Source locators, labels, switches, and lossless-only source fields are
+ * intentionally absent so this projection can be used as a stable identity.
+ */
+export function projectWorkshopDymodWorldbookObservableV1(
+  rawSource: unknown,
+): WorkshopTavernObservableEntryV1 {
+  const source = workshopDymodWorldbookObservableSourceSchemaV1.parse(rawSource);
+  return createWorkshopTavernObservableEntryV1({
+    kind: 'worldbook',
+    content: projectWorldbookFields(source),
+  });
+}
+
+/**
+ * Regex substitution mode is not exposed by the normalized Tavern reader and
+ * therefore does not participate in observable identity.
+ */
+export function projectWorkshopDymodRegexObservableV1(
+  rawSource: unknown,
+): WorkshopTavernObservableEntryV1 {
+  const source = workshopDymodRegexObservableSourceSchemaV1.parse(rawSource);
+  return createWorkshopTavernObservableEntryV1({
+    kind: 'regex',
+    content: projectRegexFields(source),
+  });
 }
 
 /**
@@ -99,47 +211,11 @@ export function projectWorkshopDymodWorldbookToTavernV1(
 ): Omit<WorkshopTavernWorldbookEntryV1, 'uid'> {
   const source = workshopDymodWorldbookEntrySchemaV1.parse(rawSource);
   assertWorkshopDymodWorldbookTavernProjectable(source);
-  const position = positionByLocalValue[source.extensions.position];
-  const role = roleByLocalValue[source.extensions.role];
-  const logic = logicByLocalValue[source.extensions.selectiveLogic];
-  if (!position || !role || !logic) incompatible();
   const projected = workshopTavernWorldbookEntrySchemaV1.omit({ uid: true })
     .parse({
       name: marker,
       enabled,
-      strategy: {
-        type: source.extensions.vectorized
-          ? 'vectorized'
-          : source.constant
-            ? 'constant'
-            : 'selective',
-        keys: [...source.keys],
-        keysSecondary: {
-          logic,
-          keys: [...source.secondary_keys],
-        },
-        scanDepth: source.extensions.scan_depth ?? 'same_as_global',
-      },
-      position: {
-        type: position,
-        role,
-        depth: source.extensions.depth,
-        order: source.insertion_order,
-      },
-      content: source.content,
-      probability: source.extensions.useProbability
-        ? source.extensions.probability
-        : 100,
-      recursion: {
-        preventIncoming: source.extensions.exclude_recursion,
-        preventOutgoing: source.extensions.prevent_recursion,
-        delayUntil: recursionDelay(source.extensions.delay_until_recursion),
-      },
-      effect: {
-        sticky: positive(source.extensions.sticky),
-        cooldown: positive(source.extensions.cooldown),
-        delay: positive(source.extensions.delay),
-      },
+      ...projectWorldbookFields(source),
     });
   return projected;
 }
@@ -156,22 +232,6 @@ export function projectWorkshopDymodRegexToTavernV1(
     id,
     scriptName: marker,
     enabled,
-    findRegex: source.findRegex,
-    replaceString: source.replaceString,
-    trimStrings: [...source.trimStrings],
-    source: {
-      userInput: source.placement.includes(1),
-      aiOutput: source.placement.includes(2),
-      slashCommand: source.placement.includes(3),
-      worldInfo: source.placement.includes(5),
-      reasoning: source.placement.includes(6),
-    },
-    destination: {
-      display: source.markdownOnly,
-      prompt: source.promptOnly,
-    },
-    runOnEdit: source.runOnEdit,
-    minDepth: source.minDepth,
-    maxDepth: source.maxDepth,
+    ...projectRegexFields(source),
   });
 }

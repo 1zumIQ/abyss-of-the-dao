@@ -1,14 +1,16 @@
 'use client';
 
+import type { ReactNode } from 'react';
+
 import {
-  useSyncExternalStore,
-  type ReactNode,
-} from 'react';
+  getServerWorkshopRuntimeEnvironment,
+  getWorkshopRuntimeEnvironment,
+  resolveWorkshopRuntimeSurface,
+  useWorkshopRuntimeEnvironment,
+  type WorkshopRuntimeSurface,
+} from '@/modules/local-preview/client';
 
-export type WorkshopEmbedMode = 'embed' | 'independent';
-
-const EMBED: WorkshopEmbedMode = 'embed';
-const INDEPENDENT: WorkshopEmbedMode = 'independent';
+export type WorkshopEmbedMode = WorkshopRuntimeSurface;
 
 /**
  * Resolve the deployment surface that is hosting Workshop at runtime.
@@ -23,21 +25,19 @@ const INDEPENDENT: WorkshopEmbedMode = 'independent';
  * cases and read a fresh verdict without invalidating module state.
  */
 export function resolveWorkshopEmbedMode(
-  source: Pick<Window, 'parent'> = typeof window === 'undefined' ? undefined! : window,
+  source: Pick<Window, 'parent'> | undefined =
+    typeof window === 'undefined' ? undefined : window,
 ): WorkshopEmbedMode {
-  if (typeof source === 'undefined') return INDEPENDENT;
-  return source.parent === source ? INDEPENDENT : EMBED;
+  return resolveWorkshopRuntimeSurface(source);
 }
 
 export function getWorkshopEmbedMode(): WorkshopEmbedMode {
-  return resolveWorkshopEmbedMode();
+  return getWorkshopRuntimeEnvironment().surface;
 }
 
 export function getServerWorkshopEmbedMode(): WorkshopEmbedMode {
-  return INDEPENDENT;
+  return getServerWorkshopRuntimeEnvironment().surface;
 }
-
-const noOpSubscribe = (): (() => void) => () => undefined;
 
 /**
  * Embed-versus-independent evaluation hook for shared Workshop UI.
@@ -50,11 +50,7 @@ const noOpSubscribe = (): (() => void) => () => undefined;
  * between cases get a fresh response without invalidating module state.
  */
 export function useWorkshopEmbedMode(): WorkshopEmbedMode {
-  return useSyncExternalStore(
-    noOpSubscribe,
-    getWorkshopEmbedMode,
-    getServerWorkshopEmbedMode,
-  );
+  return useWorkshopRuntimeEnvironment().surface;
 }
 
 /**

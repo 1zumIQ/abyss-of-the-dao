@@ -1,5 +1,6 @@
 'use client';
 
+import type { WorkshopTavernSnapshotV1 } from '@daoyuan/catalog/embed/protocol';
 import { z } from 'zod';
 
 import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from '@/modules/local-preview/domain';
@@ -691,6 +692,25 @@ export class WorkshopPreviewSession {
     const state = await this.#dispatch({
       kind: 'import-card',
       cardBytes: ownedBytes,
+    });
+    if (this.#registrySnapshotSource === null) return state;
+    const hydrated = await this.#hydrateActualReleaseDocuments();
+    this.#assertCardImportCurrent(importGeneration);
+    return hydrated.packageIntents.length > 0
+      && hydrated.card?.status !== 'unsupported-card'
+      ? this.#resolveProposal({ kind: 'repair' })
+      : hydrated;
+  }
+
+  async importTavernSnapshot(
+    snapshot: WorkshopTavernSnapshotV1,
+  ): Promise<WorkshopPreviewWorkerViewStateV4> {
+    const importGeneration = this.#supersedePendingCardImports();
+    await this.#prepareImport();
+    this.#assertCardImportCurrent(importGeneration);
+    const state = await this.#dispatch({
+      kind: 'import-tavern-snapshot',
+      snapshot,
     });
     if (this.#registrySnapshotSource === null) return state;
     const hydrated = await this.#hydrateActualReleaseDocuments();

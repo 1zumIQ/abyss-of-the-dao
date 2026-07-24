@@ -2,18 +2,32 @@ import { describe, expect, it } from 'vitest';
 
 import type { LocalCardManifestBindingV1 } from './card-manifest-binding';
 import type { InstalledPackageRecognitionV1 } from './installed-package-recognition';
-import type { LocalSnapshotV1 } from './local-snapshot';
+import {
+  LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
+  type LocalSnapshotV1,
+} from './local-snapshot';
 import type { HydratedReleaseDocumentClosureV1 } from './release-document-closure';
 import { createLocalPreviewActualStateV1 } from './actual-state';
 
 const PACKAGE_ID = 'dlc:daoyuan.preview_fixture';
 const ENTRY_ID = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 const HASH = 'a'.repeat(64);
+const COMPLETE_COVERAGE = Object.freeze({
+  primaryWorldbook: true,
+  managedWorldbooks: true,
+  characterRegexes: true,
+  globalRegexes: true,
+  presetRegexes: true,
+  runtime: true,
+  extensions: true,
+});
 
 function snapshot(): LocalSnapshotV1 {
   return Object.freeze({
     format: 'sillytavern-character-card-json',
-    coverage: 'partial',
+    coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
+    environment: Object.freeze({ runtime: null, extensions: [] }),
+    externalRegexes: Object.freeze([]),
     raw: Object.freeze({ data: Object.freeze({}) }),
     projection: Object.freeze({
       cardName: 'Fixture card',
@@ -47,7 +61,7 @@ function snapshot(): LocalSnapshotV1 {
 function exactBinding(): LocalCardManifestBindingV1 {
   return Object.freeze({
     status: 'exact',
-    coverage: 'partial',
+    coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     coreVersion: '5.2.0',
     cardManifestHash: `sha256:${'b'.repeat(64)}`,
     matchedNameKind: 'formal',
@@ -205,6 +219,44 @@ describe('local preview actual state', () => {
     expect(JSON.stringify(actual)).not.toContain('private');
   });
 
+  it('propagates a missing Tavern observable hash without claiming content changed', () => {
+    const baseline = exactBinding();
+    const binding = Object.freeze({
+      ...baseline,
+      entries: Object.freeze([
+        Object.freeze({
+          ...baseline.entries[0]!,
+          status: 'unverified' as const,
+          diagnostics: Object.freeze([Object.freeze({
+            code: 'CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING' as const,
+          })]),
+        }),
+        baseline.entries[1]!,
+      ]),
+    }) as LocalCardManifestBindingV1;
+    const actual = createLocalPreviewActualStateV1({
+      snapshot: snapshot(),
+      binding,
+      recognition: recognition(),
+      closure: closure(),
+    });
+
+    expect(actual.components[0]?.entries[0]).toMatchObject({
+      bindingStatus: 'unverified',
+      diagnostics: [{
+        code: 'CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING',
+        effect: 'warning',
+      }],
+    });
+    expect(actual.diagnostics).toContainEqual({
+      code: 'CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING',
+      effect: 'warning',
+    });
+    expect(actual.diagnostics).not.toContainEqual(expect.objectContaining({
+      code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED',
+    }));
+  });
+
   it('fails closed when an identified release lacks its authenticated document', () => {
     const actual = createLocalPreviewActualStateV1({
       snapshot: snapshot(),
@@ -247,6 +299,89 @@ describe('local preview actual state', () => {
     expect(actual.packages[0]?.observedReleases).toHaveLength(2);
     expect(actual.diagnostics).toContainEqual({
       code: 'PACKAGE_RELEASE_PACKAGE_CONTRADICTION',
+      effect: 'blocking',
+    });
+  });
+
+  it('turns declared extension and external Regex observations into stable diagnostics', () => {
+    const environmentSnapshot = Object.freeze({
+      ...snapshot(),
+      coverage: COMPLETE_COVERAGE,
+      environment: Object.freeze({
+        runtime: Object.freeze({
+          sillyTavernVersion: '1.18.0',
+          tavernHelperVersion: '4.7.0',
+        }),
+        extensions: Object.freeze([Object.freeze({
+          id: 'JS-Slash-Runner',
+          versionRange: '>=4.8.14',
+          installed: true,
+          enabled: true,
+          type: 'local',
+          version: '4.7.0',
+          upToDate: false,
+        })]),
+      }),
+      externalRegexes: Object.freeze([Object.freeze({
+        scope: 'global',
+        regex: Object.freeze({
+          id: 'private',
+          enabled: true,
+        }),
+      })]),
+    }) as unknown as LocalSnapshotV1;
+
+    const actual = createLocalPreviewActualStateV1({
+      snapshot: environmentSnapshot,
+      binding: Object.freeze({
+        ...exactBinding(),
+        coverage: COMPLETE_COVERAGE,
+      }) as LocalCardManifestBindingV1,
+      recognition: recognition(),
+      closure: closure(),
+    });
+
+    expect(actual.diagnostics).toEqual(expect.arrayContaining([
+      {
+        code: 'TAVERN_EXTENSION_VERSION_UNSUPPORTED',
+        effect: 'blocking',
+      },
+      {
+        code: 'TAVERN_EXTENSION_UPDATE_AVAILABLE',
+        effect: 'warning',
+      },
+      {
+        code: 'TAVERN_EXTERNAL_REGEX_ID_CONFLICT',
+        effect: 'warning',
+      },
+    ]));
+
+    const missing = createLocalPreviewActualStateV1({
+      snapshot: Object.freeze({
+        ...environmentSnapshot,
+        externalRegexes: Object.freeze([]),
+        environment: Object.freeze({
+          ...environmentSnapshot.environment,
+          extensions: Object.freeze([Object.freeze({
+            id: 'JS-Slash-Runner',
+            versionRange: '>=4.8.14',
+            installed: false,
+            enabled: false,
+            type: null,
+            version: null,
+            upToDate: null,
+          })]),
+        }),
+      }) as unknown as LocalSnapshotV1,
+      binding: Object.freeze({
+        ...exactBinding(),
+        coverage: COMPLETE_COVERAGE,
+      }) as LocalCardManifestBindingV1,
+      recognition: recognition(),
+      closure: closure(),
+    });
+    expect(missing.diagnostics).toContainEqual({
+      code: 'TAVERN_EXTENSION_MISSING',
       effect: 'blocking',
     });
   });

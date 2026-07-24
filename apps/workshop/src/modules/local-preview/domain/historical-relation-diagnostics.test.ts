@@ -8,6 +8,7 @@ import {
   deepFreezeLocalPreviewValue,
   type LocalPreviewActualStateV1,
 } from './actual-state';
+import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from './local-snapshot';
 import type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
 import type { LocalPreviewProposalStateV1 } from './proposal';
 
@@ -79,7 +80,7 @@ function proposalState(
     diagnostics: [],
   }] : [];
   const actual: LocalPreviewActualStateV1 = {
-    coverage: 'partial',
+    coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     cardContext,
     coreVersion: cardContext === 'exact' ? '5.2.0' : null,
     cardManifestHash: cardContext === 'exact' ? `sha256:${'f'.repeat(64)}` : null,

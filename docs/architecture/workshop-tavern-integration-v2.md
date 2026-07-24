@@ -1043,7 +1043,8 @@ V2 不增加独立的 `protocolVersion`、版本范围协商或旧 adapter。所
   Controller reload 后按 D-009b 失效；历史 decoder 不复活旧 session。
 - failure response 只携带固定枚举的安全阶段/字段诊断；世界书名、角色 ID、
   正文、关键词、宿主异常文本和 decoder 明细不得进入 iframe 消息、日志或
-  遥测。当前 v2 reader 显式迁移不含该可选诊断的 v1 failure。
+  遥测。当前 v3 reader 显式迁移 v1 failure 及缺少 capability coverage、
+  外部 Regex 和环境状态的 v2 snapshot；当前 writer 只写 v3。
 
 已拒绝单独增加 `protocolVersion`，也拒绝维护历史 writer、双向 Schema 兼容
 或旧状态机。`schemaVersion` 的单向 reader 兼容已满足当前演进需要。
@@ -1241,6 +1242,21 @@ CardManifest/SourceBinding 精确匹配、已安装 release 识别、内容检�
 Worldbook/Regex/Card 字段、当前开关及归一化安装身份；通过受约束协议交给
 iframe，并由 Workshop Worker 只在当前消费者 modal session 内存中处理。
 不得进入 HTTP、持久存储、日志、错误上报或遥测。
+
+每次 capture 同时按实际成功采集的 facet 生成 capability coverage：主世界书、
+受控额外世界书、角色/全局/预设 Regex、Tavern 运行时和已声明扩展状态分别
+记录，不用固定 `partial` 代替证据。全局/预设 Regex 只传递冲突检查需要的
+有界投影；角色卡声明的扩展传递安装、启用、版本和更新状态。某个可选 host
+能力缺失或读取失败只把对应 facet 标为未覆盖，不抹掉其它已验证结果；只有
+全部规定 facet 成功采集时才可声明覆盖完整。
+
+CardManifest 的原始 `contentHash` 保留为 source JSON 的完整身份与构建证据；
+Tavern 内容匹配使用单独的 `tavernObservableHash`。该 hash 由 source projector
+和 Tavern projector 各自生成同一版本的显式可观测语义投影后计算，不从
+Tavern DTO 反向拼装 V1 JSON；locator、名称、开关及 Tavern API 不可观测字段
+均不参与内容身份。固定的历史 Registry generation 若缺少该 additive 字段，
+条目保持已定位但内容身份为 `unverified`，并以 Registry 元数据缺失诊断提示；
+不得将其判为 `modified`，也不得为兼容旧 generation 恢复 V1 反向拼装。
 
 角色 locator、`characterId`、原始关系/ledger Envelope、`snapshotHash`、
 无关 Tavern 字段和 Tavern API/capability 仍留在 controller。精确字段表与

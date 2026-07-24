@@ -5,7 +5,7 @@ import {
 import { z } from 'zod';
 
 // This protocol is the stable browser boundary shared by Workshop and Scripts.
-export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 2 as const;
+export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 3 as const;
 export const WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE =
   'daoyuan-workshop-frame' as const;
 export const WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE =
@@ -222,6 +222,104 @@ export const workshopTavernRegexSchemaV1 = z.strictObject({
   maxDepth: z.number().int().safe().nullable(),
 });
 
+export const WORKSHOP_TAVERN_OBSERVABLE_HASH_DOMAIN_V1 =
+  'daoyuan.workshop.tavern-observable.v1' as const;
+export const WORKSHOP_TAVERN_HELPER_EXTENSION_ID =
+  'JS-Slash-Runner' as const;
+export const WORKSHOP_TAVERN_HELPER_VERSION_RANGE =
+  '>=4.8.14' as const;
+
+const workshopTavernWorldbookObservableContentSchemaV1 =
+  workshopTavernWorldbookEntrySchemaV1.omit({
+    uid: true,
+    name: true,
+    enabled: true,
+  });
+const workshopTavernRegexObservableContentSchemaV1 =
+  workshopTavernRegexSchemaV1.omit({
+    id: true,
+    scriptName: true,
+    enabled: true,
+  });
+
+export const workshopTavernObservableEntrySchemaV1 =
+  z.discriminatedUnion('kind', [
+    z.strictObject({
+      kind: z.literal('worldbook'),
+      content: workshopTavernWorldbookObservableContentSchemaV1,
+    }),
+    z.strictObject({
+      kind: z.literal('regex'),
+      content: workshopTavernRegexObservableContentSchemaV1,
+    }),
+  ]);
+
+export type WorkshopTavernObservableEntryV1 = z.infer<
+  typeof workshopTavernObservableEntrySchemaV1
+>;
+
+export function createWorkshopTavernObservableEntryV1(
+  input:
+    | Readonly<{
+      kind: 'worldbook';
+      content: z.input<typeof workshopTavernWorldbookObservableContentSchemaV1>;
+    }>
+    | Readonly<{
+      kind: 'regex';
+      content: z.input<typeof workshopTavernRegexObservableContentSchemaV1>;
+    }>,
+): WorkshopTavernObservableEntryV1 {
+  return workshopTavernObservableEntrySchemaV1.parse(input);
+}
+
+export function projectWorkshopTavernWorldbookObservableV1(
+  input: WorkshopTavernWorldbookEntryV1,
+): WorkshopTavernObservableEntryV1 {
+  const parsed = workshopTavernWorldbookEntrySchemaV1.parse(input);
+  return createWorkshopTavernObservableEntryV1({
+    kind: 'worldbook',
+    content: {
+      strategy: parsed.strategy,
+      position: parsed.position,
+      content: parsed.content,
+      probability: parsed.probability,
+      recursion: parsed.recursion,
+      effect: parsed.effect,
+    },
+  });
+}
+
+export function projectWorkshopTavernRegexObservableV1(
+  input: WorkshopTavernRegexV1,
+): WorkshopTavernObservableEntryV1 {
+  const parsed = workshopTavernRegexSchemaV1.parse(input);
+  return createWorkshopTavernObservableEntryV1({
+    kind: 'regex',
+    content: {
+      findRegex: parsed.findRegex,
+      replaceString: parsed.replaceString,
+      trimStrings: parsed.trimStrings,
+      source: parsed.source,
+      destination: parsed.destination,
+      runOnEdit: parsed.runOnEdit,
+      minDepth: parsed.minDepth,
+      maxDepth: parsed.maxDepth,
+    },
+  });
+}
+
+export function workshopTavernObservableHashPayloadV1(
+  entry: WorkshopTavernObservableEntryV1,
+): Readonly<{
+  domain: typeof WORKSHOP_TAVERN_OBSERVABLE_HASH_DOMAIN_V1;
+  entry: WorkshopTavernObservableEntryV1;
+}> {
+  return Object.freeze({
+    domain: WORKSHOP_TAVERN_OBSERVABLE_HASH_DOMAIN_V1,
+    entry: workshopTavernObservableEntrySchemaV1.parse(entry),
+  });
+}
+
 const workshopTavernManagedEntryIdentitySchemaV1 = z.strictObject({
   packageId: boundedIdentifierSchema,
   version: boundedIdentifierSchema,
@@ -244,6 +342,71 @@ export const workshopTavernSnapshotRegexSchemaV1 = z.strictObject({
     .nullable(),
   regex: workshopTavernRegexSchemaV1,
 });
+
+export const workshopTavernSnapshotCoverageSchemaV1 = z.strictObject({
+  primaryWorldbook: z.boolean(),
+  managedWorldbooks: z.boolean(),
+  characterRegexes: z.boolean(),
+  globalRegexes: z.boolean(),
+  presetRegexes: z.boolean(),
+  runtime: z.boolean(),
+  extensions: z.boolean(),
+});
+
+export type WorkshopTavernSnapshotCoverageV1 = z.infer<
+  typeof workshopTavernSnapshotCoverageSchemaV1
+>;
+
+export const WORKSHOP_TAVERN_LEGACY_SNAPSHOT_COVERAGE_V1 =
+  Object.freeze<WorkshopTavernSnapshotCoverageV1>({
+    primaryWorldbook: true,
+    managedWorldbooks: true,
+    characterRegexes: true,
+    globalRegexes: false,
+    presetRegexes: false,
+    runtime: false,
+    extensions: false,
+  });
+
+export const workshopTavernExternalRegexSchemaV1 = z.strictObject({
+  scope: z.enum(['global', 'preset']),
+  regex: workshopTavernRegexSchemaV1,
+});
+
+export type WorkshopTavernExternalRegexV1 = z.infer<
+  typeof workshopTavernExternalRegexSchemaV1
+>;
+
+export const workshopTavernRuntimeEnvironmentSchemaV1 = z.strictObject({
+  sillyTavernVersion: boundedIdentifierSchema,
+  tavernHelperVersion: boundedIdentifierSchema,
+});
+
+export const workshopTavernDeclaredExtensionSchemaV1 = z.strictObject({
+  id: boundedIdentifierSchema,
+  versionRange: z.string().min(1).max(128),
+  installed: z.boolean(),
+  enabled: z.boolean(),
+  type: z.enum(['local', 'global', 'system']).nullable(),
+  version: boundedIdentifierSchema.nullable(),
+  upToDate: z.boolean().nullable(),
+});
+
+export const workshopTavernEnvironmentSchemaV1 = z.strictObject({
+  runtime: workshopTavernRuntimeEnvironmentSchemaV1.nullable(),
+  extensions: z.array(workshopTavernDeclaredExtensionSchemaV1)
+    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
+});
+
+export type WorkshopTavernEnvironmentV1 = z.infer<
+  typeof workshopTavernEnvironmentSchemaV1
+>;
+
+const EMPTY_WORKSHOP_TAVERN_ENVIRONMENT_V1 =
+  Object.freeze<WorkshopTavernEnvironmentV1>({
+    runtime: null,
+    extensions: [],
+  });
 
 export const workshopTavernInstallationSummarySchemaV1 = z.strictObject({
   installationId: lowercaseUuidV4Schema,
@@ -271,6 +434,16 @@ export const workshopTavernSnapshotSchemaV1 = z.strictObject({
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
   regexes: z.array(workshopTavernSnapshotRegexSchemaV1)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+  externalRegexes: z.array(workshopTavernExternalRegexSchemaV1)
+    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries)
+    .optional()
+    .default([]),
+  coverage: workshopTavernSnapshotCoverageSchemaV1
+    .optional()
+    .default(WORKSHOP_TAVERN_LEGACY_SNAPSHOT_COVERAGE_V1),
+  environment: workshopTavernEnvironmentSchemaV1
+    .optional()
+    .default(EMPTY_WORKSHOP_TAVERN_ENVIRONMENT_V1),
   diagnostics: z.array(z.strictObject({
     code: z.enum([
       'host-incompatible',
@@ -504,6 +677,11 @@ export const workshopTavernHostMessageDataSchemaV2 = z.discriminatedUnion(
   ],
 );
 
+export const workshopTavernFrameMessageDataSchemaV3 =
+  workshopTavernFrameMessageDataSchemaV2;
+export const workshopTavernHostMessageDataSchemaV3 =
+  workshopTavernHostMessageDataSchemaV2;
+
 const workshopTavernFrameMessageEnvelopeSchemaV1 = createEnvelopeSchema(
   1,
   workshopTavernFrameMessageDataSchemaV1,
@@ -513,36 +691,46 @@ const workshopTavernHostMessageEnvelopeSchemaV1 = createEnvelopeSchema(
   workshopTavernHostMessageDataSchemaV1,
 );
 const workshopTavernFrameMessageEnvelopeSchemaV2 = createEnvelopeSchema(
-  WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
+  2,
   workshopTavernFrameMessageDataSchemaV2,
 );
 const workshopTavernHostMessageEnvelopeSchemaV2 = createEnvelopeSchema(
-  WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
+  2,
   workshopTavernHostMessageDataSchemaV2,
+);
+const workshopTavernFrameMessageEnvelopeSchemaV3 = createEnvelopeSchema(
+  WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
+  workshopTavernFrameMessageDataSchemaV3,
+);
+const workshopTavernHostMessageEnvelopeSchemaV3 = createEnvelopeSchema(
+  WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
+  workshopTavernHostMessageDataSchemaV3,
 );
 
 export const workshopTavernFrameMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
-  dataSchema: workshopTavernFrameMessageDataSchemaV2,
+  dataSchema: workshopTavernFrameMessageDataSchemaV3,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
     workshopTavernFrameMessageEnvelopeSchemaV1,
     workshopTavernFrameMessageEnvelopeSchemaV2,
+    workshopTavernFrameMessageEnvelopeSchemaV3,
   ]),
   migrate: (
     persisted,
-  ): z.infer<typeof workshopTavernFrameMessageDataSchemaV2> => persisted.data,
+  ): z.infer<typeof workshopTavernFrameMessageDataSchemaV3> => persisted.data,
 });
 
 export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
-  dataSchema: workshopTavernHostMessageDataSchemaV2,
+  dataSchema: workshopTavernHostMessageDataSchemaV3,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
     workshopTavernHostMessageEnvelopeSchemaV1,
     workshopTavernHostMessageEnvelopeSchemaV2,
+    workshopTavernHostMessageEnvelopeSchemaV3,
   ]),
   migrate: (
     persisted,
-  ): z.infer<typeof workshopTavernHostMessageDataSchemaV2> => persisted.data,
+  ): z.infer<typeof workshopTavernHostMessageDataSchemaV3> => persisted.data,
 });
 
 export type WorkshopTavernRegistryIdentityV1 = z.infer<
@@ -585,8 +773,8 @@ export type WorkshopTavernFailureDiagnosticV2 = z.infer<
   typeof workshopTavernFailureDiagnosticSchemaV2
 >;
 export type WorkshopTavernFrameMessage = z.infer<
-  typeof workshopTavernFrameMessageDataSchemaV2
+  typeof workshopTavernFrameMessageDataSchemaV3
 >;
 export type WorkshopTavernHostMessage = z.infer<
-  typeof workshopTavernHostMessageDataSchemaV2
+  typeof workshopTavernHostMessageDataSchemaV3
 >;

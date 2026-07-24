@@ -85,6 +85,48 @@ describe('Workshop preview Worker message protocol', () => {
     })).toThrow();
   });
 
+  it('carries a bounded Tavern snapshot without reverse character-card bytes', () => {
+    const encoded = encodeWorkshopPreviewWorkerRequest({
+      kind: 'import-tavern-snapshot',
+      sessionRevision: 5,
+      actionId: 'action_5',
+      snapshot: {
+        snapshotId: 'snapshot_0123456789',
+        cardName: 'Character',
+        installation: null,
+        worldbookEntries: [],
+        regexes: [],
+        externalRegexes: [],
+        coverage: {
+          primaryWorldbook: true,
+          managedWorldbooks: true,
+          characterRegexes: true,
+          globalRegexes: true,
+          presetRegexes: true,
+          runtime: true,
+          extensions: true,
+        },
+        environment: {
+          runtime: {
+            sillyTavernVersion: '1.18.0',
+            tavernHelperVersion: '4.8.19',
+          },
+          extensions: [],
+        },
+        diagnostics: [],
+      },
+    });
+
+    expect(decodeWorkshopPreviewWorkerRequest(encoded)).toMatchObject({
+      kind: 'import-tavern-snapshot',
+      snapshot: {
+        cardName: 'Character',
+        coverage: { globalRegexes: true, extensions: true },
+      },
+    });
+    expect(encoded.data).not.toHaveProperty('cardBytes');
+  });
+
   it('strips same-version additions and fails closed for future versions', () => {
     const decoded = decodeWorkshopPreviewWorkerRequest({
       schemaVersion: 4,
@@ -147,6 +189,7 @@ describe('Workshop preview Worker message protocol', () => {
             managedEntries: {
               exact: 0,
               modified: 0,
+              unverified: 0,
               ambiguous: 0,
               unmatched: 0,
             },
@@ -396,6 +439,7 @@ describe('Workshop preview Worker message protocol', () => {
             managedEntries: {
               exact: 0,
               modified: 0,
+              unverified: 0,
               ambiguous: 0,
               unmatched: 0,
             },

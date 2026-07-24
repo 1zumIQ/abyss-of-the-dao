@@ -18,28 +18,28 @@ const EXPECTED_PUBLICATIONS = {
     catalogVersion: 'v49',
     componentCount: 5,
     entryCount: 279,
-    cardManifestHash: 'sha256:8ea2ef6a3a6c8e71c94a7ccaad52e38c95d1f57c1c09dd7a878f5b96d4d72482',
+    cardManifestHash: 'sha256:907147195892e26d6fd8056ef47648af645015cfa9c02c6fb4013d44c2d937db',
     sourceContentHash: 'sha256:2f4cfd3c16aa111b7e83f86f1247b327105b5303e57b147155839808853489ff',
   },
   '5.0.0': {
     catalogVersion: 'v50',
     componentCount: 6,
     entryCount: 294,
-    cardManifestHash: 'sha256:13d9673d3f35a84f9b5f1c34878fd84b34c5d122a50c34d41832e1b07c266121',
+    cardManifestHash: 'sha256:846da859c548c7a5e8e04089f7ff005eddbacfa07b41c407c3828373151d1705',
     sourceContentHash: 'sha256:414afc0f3e12d99e17833943147d2da32b0858b59a4dbf4fa9d4d59d267a65d7',
   },
   '5.1.0': {
     catalogVersion: 'v51',
     componentCount: 6,
     entryCount: 294,
-    cardManifestHash: 'sha256:3e9257f2474244df7f0adfc1b05fc73cf40fe1eaae88fbebf1fa2eae0fd55c77',
+    cardManifestHash: 'sha256:7c2a3b83f17f1e1e38474c9556e6b9144a87b1b2775ff6991ee290565af9ff4b',
     sourceContentHash: 'sha256:9d84fb9d8fd8104710cc2cb7d0b4084846dd2f3bd3cbe9f2b196bcb2cb075065',
   },
   '5.2.0': {
     catalogVersion: 'v52',
     componentCount: 7,
     entryCount: 324,
-    cardManifestHash: 'sha256:a315ace449915f652a4b96128bc45e63f32c5b8f7e7e8c75ad6b416c21f7c2f4',
+    cardManifestHash: 'sha256:e5b098fceae813206c06fc5a62738013b8a0d439d90c29f42de8eecedaa675c5',
     sourceContentHash: 'sha256:0122ff47543ad0ce9cfb9c098a269a286399a287811f9543266462edb04b7066',
   },
 } as const;
@@ -87,6 +87,11 @@ describe('published built-in CardManifests', () => {
       });
       expect(snapshot.manifest.components).toHaveLength(expected.componentCount);
       expect(snapshot.manifest.entries).toHaveLength(expected.entryCount);
+      expect(snapshot.manifest.entries.every(({ sourceBinding }) => (
+        /^sha256:[0-9a-f]{64}$/u.test(
+          sourceBinding.tavernObservableHash ?? '',
+        )
+      ))).toBe(true);
       expect(snapshot.manifest).toEqual(rebuilt.data);
       expect(Object.isFrozen(snapshot.manifest)).toBe(true);
       expect(Object.isFrozen(snapshot.manifest.entries)).toBe(true);

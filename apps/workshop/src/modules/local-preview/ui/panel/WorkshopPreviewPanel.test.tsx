@@ -106,6 +106,7 @@ function createPreview(
         managedEntries: {
           exact: 1,
           modified: 0,
+          unverified: 0,
           ambiguous: 0,
           unmatched: 0,
         },

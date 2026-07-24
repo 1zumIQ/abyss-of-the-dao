@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
   createLocalPreviewDiffV1,
   deepFreezeLocalPreviewValue,
   type LocalPreviewPackageContentInventoryV1,
@@ -54,7 +55,7 @@ function entry(entryId: string, enabled: boolean) {
 
 function state(): LocalPreviewProposalStateV1 {
   const actual = {
-    coverage: 'partial' as const,
+    coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     cardContext: 'exact' as const,
     coreVersion: '5.2.0',
     cardManifestHash: `sha256:${'f'.repeat(64)}`,

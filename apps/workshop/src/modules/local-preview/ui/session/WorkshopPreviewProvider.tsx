@@ -27,7 +27,6 @@ import {
   WorkshopPreviewWorkerProtocolError,
   createWorkshopPrivateArtifactClient,
   createWorkshopTavernApplyPreparation,
-  encodeWorkshopTavernSnapshotForLocalPreview,
   getBrowserWorkshopTavernBridgeClient,
   type WorkshopPrivateArtifactClient,
   type WorkshopArtifactCapabilityFetch,
@@ -141,6 +140,9 @@ type WorkshopPreviewSessionPort = Readonly<{
   ): Promise<WorkshopPreviewWorkerViewStateV4>;
   importCardBytes(
     bytes: Uint8Array,
+  ): Promise<WorkshopPreviewWorkerViewStateV4>;
+  importTavernSnapshot(
+    snapshot: WorkshopTavernSnapshotV1,
   ): Promise<WorkshopPreviewWorkerViewStateV4>;
   setPackageIntent(
     packageId: string,
@@ -445,9 +447,7 @@ class WorkshopPreviewReactStore {
       return false;
     }
     const success = await this.#runAction(
-      (session) => session.importCardBytes(
-        encodeWorkshopTavernSnapshotForLocalPreview(snapshot),
-      ),
+      (session) => session.importTavernSnapshot(snapshot),
     );
     if (success) this.#tavernSnapshot = snapshot;
     return success;

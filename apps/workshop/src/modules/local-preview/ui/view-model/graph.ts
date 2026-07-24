@@ -746,6 +746,7 @@ function nodeWarningLabel(
   if (categories.has('matching')) return '条目待确认';
   if (categories.has('relation')) return '关系需留意';
   if (categories.has('content')) return '内容需留意';
+  if (categories.has('environment')) return '环境需留意';
   if (categories.has('coverage')) return '检查范围有限';
   if (availability === 'unresolved') return '版本待确认';
   return '关系待确认';

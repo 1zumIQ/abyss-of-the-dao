@@ -7,9 +7,11 @@ import {
   createLocalPreviewPackageContentStateV1,
   createLocalPreviewProposalStateV1,
   createLocalPreviewResolverV1,
+  createLocalSnapshotFromWorkshopTavern,
   decodeLocalSnapshotBytes,
   hydrateExactReleaseDocumentClosureV1,
   hydrateLocalPreviewActualStateV1,
+  isLocalSnapshotCoverageComplete,
   isLocalSnapshotDecodeError,
   LocalPreviewPackageContentInvariantError,
   LocalPreviewProposalInvariantError,
@@ -1306,6 +1308,16 @@ export class WorkshopPreviewWorkerRuntime {
         transition: await this.#importCard(request, actionEpoch),
       };
     }
+    if (request.kind === 'import-tavern-snapshot') {
+      return {
+        kind: 'state',
+        transition: await this.#importSnapshot(
+          request,
+          actionEpoch,
+          createLocalSnapshotFromWorkshopTavern(request.snapshot),
+        ),
+      };
+    }
     if (request.kind === 'set-package-intent') {
       return this.#executePackageIntent(request, actionEpoch);
     }
@@ -1390,9 +1402,17 @@ export class WorkshopPreviewWorkerRuntime {
     request: Extract<WorkshopPreviewWorkerRequestV4, { kind: 'import-card' }>,
     actionEpoch: number,
   ): Promise<'first-card-merged' | 'card-replaced'> {
+    const snapshot = decodeLocalSnapshotBytes(request.cardBytes);
+    return this.#importSnapshot(request, actionEpoch, snapshot);
+  }
+
+  async #importSnapshot(
+    request: WorkshopPreviewWorkerRequestV4,
+    actionEpoch: number,
+    snapshot: LocalSnapshotV1,
+  ): Promise<'first-card-merged' | 'card-replaced'> {
     const registry = this.#registry;
     const isFirstCard = !this.#hasImportedCard;
-    const snapshot = decodeLocalSnapshotBytes(request.cardBytes);
     const [binding, recognition] = registry
       ? await Promise.all([
         bindLocalSnapshotToCardManifest(snapshot, registry.index),
@@ -2166,6 +2186,7 @@ export class WorkshopPreviewWorkerRuntime {
     const entryCounts = {
       exact: 0,
       modified: 0,
+      unverified: 0,
       ambiguous: 0,
       unmatched: 0,
     };
@@ -2176,14 +2197,18 @@ export class WorkshopPreviewWorkerRuntime {
       : this.#binding === null
         ? {
           status: 'generic',
-          coverage: this.#snapshot.coverage,
+          coverage: isLocalSnapshotCoverageComplete(this.#snapshot.coverage)
+            ? 'complete'
+            : 'partial',
           coreVersion: null,
           managedEntries: entryCounts,
           diagnostics: [],
         }
       : {
         status: this.#binding.status,
-        coverage: this.#binding.coverage,
+        coverage: isLocalSnapshotCoverageComplete(this.#binding.coverage)
+          ? 'complete'
+          : 'partial',
         coreVersion: this.#binding.coreVersion,
         managedEntries: entryCounts,
         diagnostics: [
