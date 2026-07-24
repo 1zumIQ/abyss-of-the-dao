@@ -3,8 +3,8 @@ import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   workshopTavernApplyPlanSchemaV1,
   workshopTavernArtifactTransferSchemaV1,
-  workshopTavernFrameMessageDataSchemaV2,
-  workshopTavernHostMessageDataSchemaV2,
+  workshopTavernFrameMessageDataSchemaV3,
+  workshopTavernHostMessageDataSchemaV3,
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernFailureDiagnosticV2,
@@ -493,6 +493,9 @@ function createSnapshotProjection(
       : null,
     worldbookEntries,
     regexes,
+    externalRegexes: [...state.externalRegexes],
+    coverage: state.coverage,
+    environment: state.environment,
     diagnostics,
   };
 }
@@ -828,7 +831,7 @@ export class WorkshopTavernController {
   }
 
   async handle(input: unknown, emit: Emit): Promise<void> {
-    const decoded = workshopTavernFrameMessageDataSchemaV2.safeParse(input);
+    const decoded = workshopTavernFrameMessageDataSchemaV3.safeParse(input);
     if (!decoded.success) return;
     const message = decoded.data;
     if (
@@ -898,15 +901,44 @@ export class WorkshopTavernController {
         });
       }
     }
-    const [worldbooks, regexes] = await Promise.all([
+    const [worldbooks, regexes, optionalCaptures] = await Promise.all([
       Promise.all([...projectedWorldbookNames].map(
         (name) => this.#adapter.readWorldbook(name),
       )),
       this.#adapter.readCharacterRegexes(),
+      Promise.allSettled([
+        this.#adapter.readGlobalRegexes(),
+        this.#adapter.readPresetRegexes(),
+        this.#adapter.readEnvironment(),
+      ] as const),
+    ]);
+    const [globalRegexCapture, presetRegexCapture, environmentCapture] =
+      optionalCaptures;
+    const globalRegexes = globalRegexCapture.status === 'fulfilled'
+      ? globalRegexCapture.value
+      : Object.freeze([]);
+    const presetRegexes = presetRegexCapture.status === 'fulfilled'
+      ? presetRegexCapture.value
+      : Object.freeze([]);
+    const environment = environmentCapture.status === 'fulfilled'
+      ? environmentCapture.value.environment
+      : Object.freeze({ runtime: null, extensions: [] });
+    const environmentCoverage = environmentCapture.status === 'fulfilled'
+      ? environmentCapture.value.coverage
+      : Object.freeze({ runtime: false, extensions: false });
+    const externalRegexes = Object.freeze([
+      ...globalRegexes.map((regex) => Object.freeze({
+        scope: 'global' as const,
+        regex,
+      })),
+      ...presetRegexes.map((regex) => Object.freeze({
+        scope: 'preset' as const,
+        regex,
+      })),
     ]);
     const projectedEntryCount = worldbooks.reduce(
       (count, worldbook) => count + worldbook.entries.length,
-      regexes.length,
+      regexes.length + externalRegexes.length,
     );
     if (projectedEntryCount > WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries) {
       throw new WorkshopTavernAdapterError({
@@ -918,6 +950,17 @@ export class WorkshopTavernController {
       ...scan,
       worldbooks: Object.freeze(worldbooks),
       regexes: Object.freeze(regexes),
+      externalRegexes,
+      environment,
+      coverage: Object.freeze({
+        primaryWorldbook: true,
+        managedWorldbooks: true,
+        characterRegexes: true,
+        globalRegexes: globalRegexCapture.status === 'fulfilled',
+        presetRegexes: presetRegexCapture.status === 'fulfilled',
+        runtime: environmentCoverage.runtime,
+        extensions: environmentCoverage.extensions,
+      }),
     });
     const diagnostics = [...ownership.diagnostics];
     let blocked = ownership.blocked;
@@ -1270,7 +1313,7 @@ export class WorkshopTavernController {
     emit: Emit,
     message: WorkshopTavernHostMessageBody,
   ): void {
-    emit(workshopTavernHostMessageDataSchemaV2.parse({
+    emit(workshopTavernHostMessageDataSchemaV3.parse({
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
       channelId: this.#channelId,
       sessionNonce: this.#sessionNonce,

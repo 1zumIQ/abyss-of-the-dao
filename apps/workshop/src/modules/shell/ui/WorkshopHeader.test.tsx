@@ -53,6 +53,15 @@ vi.mock('@/modules/local-preview/client', async (importOriginal) => {
       getServerSnapshot: () => bridgeStub.state,
       subscribe: () => () => undefined,
     }),
+    useWorkshopRuntimeEnvironment: () => {
+      const surface = window.parent === window ? 'independent' : 'embed';
+      return {
+        surface,
+        tavern: surface === 'embed'
+          ? bridgeStub.state
+          : { status: 'unavailable' },
+      };
+    },
   };
 });
 
@@ -527,6 +536,7 @@ describe('WorkshopHeader', () => {
     // Once Tavern announces itself as ready, a concise badge appears adjacent
     // to the brand symbol so users can see the live connection without needing
     // to drop into the local-preview surface.
+    embedWindow();
     bridgeStub.state = { status: 'ready', releaseId: 'release-1', generation: 1 };
     renderHeader();
 

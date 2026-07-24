@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
   applyLocalPreviewDirectSwitchActionV1,
   createLocalPreviewProposalStateV1,
   deepFreezeLocalPreviewValue,
@@ -38,7 +39,7 @@ function actualPackage(id: string) {
 
 function unsupportedActual(): LocalPreviewActualStateV1 {
   return deepFreezeLocalPreviewValue({
-    coverage: 'partial',
+    coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     cardContext: 'unsupported-card',
     coreVersion: null,
     cardManifestHash: null,

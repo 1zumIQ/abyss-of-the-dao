@@ -307,7 +307,13 @@ describe('Workshop preview client session', () => {
       status: 'exact' as const,
       coverage: 'partial' as const,
       coreVersion: '5.2.0',
-      managedEntries: { exact: 1, modified: 0, ambiguous: 0, unmatched: 0 },
+      managedEntries: {
+        exact: 1,
+        modified: 0,
+        unverified: 0,
+        ambiguous: 0,
+        unmatched: 0,
+      },
       diagnostics: [],
     };
     const imported = session.importCardBytes(new Uint8Array([1]));
@@ -1231,7 +1237,13 @@ describe('Workshop preview client session', () => {
         status: 'generic',
         coverage: 'partial',
         coreVersion: null,
-        managedEntries: { exact: 0, modified: 0, ambiguous: 0, unmatched: 0 },
+        managedEntries: {
+          exact: 0,
+          modified: 0,
+          unverified: 0,
+          ambiguous: 0,
+          unmatched: 0,
+        },
         diagnostics: [],
       },
     });

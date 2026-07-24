@@ -109,7 +109,7 @@ Workshop `entryId` 与 SillyTavern 条目自身的 `id` 是不同层次：DLC/MO
 
 ### 3.8 `LocalSnapshot`
 
-当前设备读取到的完整原始角色卡及其经过验证的只读投影。V1 来自用户选择的角色卡 JSON，覆盖范围为 `partial`；未来 V2 由 SillyTavern 插件提供主世界书、插件受控额外世界书和实际生效 Regex，覆盖范围可以为 `complete`。原始正文只存在于插件或当前浏览器内存。
+当前设备读取到的完整原始角色卡及其经过验证的只读投影。文件导入只能覆盖角色卡 JSON 内的主世界书与角色 Regex；Tavern capture 则按本次实际成功采集的主世界书、受控额外世界书、角色/全局/预设 Regex、运行时和扩展状态生成逐项 capability coverage，不使用固定 `partial` 标签。只有全部规定能力都成功采集时，依赖与冲突分析才可声明覆盖完整；缺失能力只降级相应检查。原始正文只存在于插件或当前浏览器内存。
 
 ### 3.9 `RegistryIndex`
 
@@ -342,7 +342,8 @@ V1 临时方案必须以刚读取的真实本地角色卡为初始状态，不�
         "sourceType": "worldbook",
         "sourceId": 293,
         "sourceName": "人物详情：桃幽",
-        "contentHash": "sha256:..."
+        "contentHash": "sha256:...",
+        "tavernObservableHash": "sha256:..."
       }
     }
   ]
@@ -358,7 +359,7 @@ V1 临时方案必须以刚读取的真实本地角色卡为初始状态，不�
 - 5.1 与 5.2 使用两份独立 `CardManifest`；相同 `entryId` 表示同一稳定条目，但每份清单只携带本版本的定位信息。
 - Character 的底层类型仍是 Worldbook；V1 `CharacterEntry` 包含完整 `WorldbookEntry`、Workshop 展示名、可选主肖像和命名肖像变体，不复制或改写源 Worldbook 条目。
 - 内置 `entryId` 不编码所属 CardComponent 或 core 版本；组件成员调整只修改对应 `CardManifest`，条目身份和源 SillyTavern 名称均保持不变。
-- 用户运行时先按稳定 locator 匹配：Worldbook 同时检查源数字 ID 与原始 comment，Regex 检查 UUID 与 scriptName。定位成功后再比较规范内容哈希，用于区分 `exact` 与 `modified`；正文修改不改变条目归属。
+- 用户运行时先按稳定 locator 匹配：Worldbook 同时检查源数字 ID 与原始 comment，Regex 检查 UUID 与 scriptName。文件导入以原始 V1 源记录的 `contentHash` 比较完整源身份；Tavern capture 以显式可观测投影的 `tavernObservableHash` 比较内容身份，不得从 Tavern DTO 反向拼装 V1 JSON。locator、名称、开关和 Tavern 未暴露字段不进入该 hash；可观测行为变化仍用于区分 `exact` 与 `modified`，正文修改不改变条目归属。历史 Registry generation 若尚未携带 `tavernObservableHash`，已定位条目必须标为 `unverified` 并提示目录元数据待更新，不能把“缺少比较基准”误报为 `modified`，也不能回退到 V1 反向拼装。
 - 定位证据矛盾或存在多个候选时标记 `ambiguous`，无可靠候选时标记 `unmatched`。两者都原样保留并提示，只降级相关组件，不使其它可靠匹配内容失效。
 - 与本次调整无关的 `ambiguous/unmatched` 是 warning；准备修改但定位不唯一的目标是 blocking error。现场不得按数组位置或模糊相似度静默回退。
 
@@ -871,7 +872,7 @@ type EntryOrdering = {
 
 精确交互、隐私和降级契约由 [`workshop-local-configuration-preview.md`](./workshop-local-configuration-preview.md) 统一维护。本节保留依赖平台需要遵守的总边界：
 
-- V1 用户明确选择完整角色卡 JSON；原始快照只存在于当前浏览器内存，覆盖范围标记为 `partial`。独立额外世界书、全局 Regex 和预设 Regex 统一显示 `unverified`，不能宣称完整无冲突。
+- V1 用户明确选择完整角色卡 JSON；原始快照只存在于当前浏览器内存，其 coverage 明确只覆盖主世界书与角色 Regex，独立额外世界书、全局 Regex、预设 Regex、运行时和扩展状态保持未验证。Tavern capture 按各采集 facet 的实际成功结果生成 coverage：已采集的全局/预设 Regex 参与只读冲突检查，角色卡声明的扩展参与安装、启用、版本范围与状态检查；只有全部规定 facet 完整时才移除外部作用域未验证提示。
 - V1 输入在领域匹配前执行有界解码：UTF-8 文件最多 16 MiB、JSON 深度 32、Worldbook 与 Regex 条目合计 4,096、JSON 总节点 200,000、任一字符串 4 MiB；超过任一项拒绝整份输入，不截断也不上传服务端。
 - V1 文件适配器用于本地、自动化测试和 Vercel Preview 验证；测试角色卡约定包含本次检查涉及的全量 Worldbook 与 Regex。严格名称协议从 Worldbook `comment` / Regex `scriptName` 恢复精确已安装 PackageRelease；它们作为普通已选节点参与依赖和冲突分析，不推断主动或传递安装来源。
 - 临时方案的 `actual` 来自真实本地开关与名称识别出的 exact PackageRelease，`proposed` 初始与其一致。导入只检查真实版本，绝不自动升级或降级；CardManifest/Release 默认只用于对照、显式重置和首次加入内容，不能覆盖用户现状。重新读取后所有已识别 package 都是同一种普通已安装节点，不保存或猜测主动/传递来源；当前 exact version 只是 installed preference，除非用户本次显式选择，否则不是 hard pin。

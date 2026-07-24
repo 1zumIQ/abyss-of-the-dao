@@ -35,8 +35,10 @@ describe('Workshop Tavern lifecycle bridge', () => {
     const stop = vi.fn();
     const listener = vi.fn();
     const eventOn = vi.fn(() => ({ stop }));
+    const getTavernVersion = vi.fn(() => '1.18.0');
     const source = {
       eventOn,
+      getTavernVersion,
       getCurrentCharacterId: vi.fn(),
       getCurrentCharacterName: vi.fn(),
       getWorldbookNames: vi.fn(),
@@ -56,6 +58,9 @@ describe('Workshop Tavern lifecycle bridge', () => {
 
     expect(eventOn).toHaveBeenCalledWith('chat_id_changed', listener);
     expect(stop).toHaveBeenCalledOnce();
+    expect(bridge.getTavernVersion).toEqual(expect.any(Function));
+    expect((bridge.getTavernVersion as () => string)()).toBe('1.18.0');
+    expect(getTavernVersion).toHaveBeenCalledOnce();
     expect(bridge).not.toHaveProperty('eventOn');
   });
 });

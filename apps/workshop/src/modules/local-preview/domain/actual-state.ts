@@ -1,4 +1,6 @@
+import type { WorkshopTavernSnapshotCoverageV1 } from '@daoyuan/catalog/embed/protocol';
 import type { ManagedEntryDefinitionV1 } from '@daoyuan/catalog-data/workshop-card-manifests';
+import semver from 'semver';
 
 import type { ReleaseDocumentEntryV1 } from '@/modules/registry/domain';
 
@@ -22,6 +24,7 @@ import type {
 export const localPreviewActualDiagnosticCodes = [
   'CARD_MANIFEST_NAME_MISMATCH',
   'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED',
+  'CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING',
   'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
   'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED',
   'CARD_MANIFEST_ENTRY_ENABLED_INVALID',
@@ -37,6 +40,12 @@ export const localPreviewActualDiagnosticCodes = [
   'PACKAGE_RELEASE_ENTRY_KIND_MISMATCH',
   'PACKAGE_RELEASE_ENTRY_ENABLED_INVALID',
   'PACKAGE_RELEASE_WITHDRAWN_UNVERIFIED',
+  'TAVERN_EXTENSION_MISSING',
+  'TAVERN_EXTENSION_DISABLED',
+  'TAVERN_EXTENSION_VERSION_UNSUPPORTED',
+  'TAVERN_EXTENSION_STATUS_UNVERIFIED',
+  'TAVERN_EXTENSION_UPDATE_AVAILABLE',
+  'TAVERN_EXTERNAL_REGEX_ID_CONFLICT',
 ] as const;
 
 export type LocalPreviewActualDiagnosticCode =
@@ -102,7 +111,7 @@ export type LocalPreviewActualPackageV1 = Readonly<{
 }>;
 
 export type LocalPreviewActualStateV1 = Readonly<{
-  coverage: 'partial';
+  coverage: WorkshopTavernSnapshotCoverageV1;
   cardContext: 'exact' | 'unsupported-card';
   coreVersion: string | null;
   cardManifestHash: string | null;
@@ -119,6 +128,7 @@ export type LocalPreviewActualStateV1 = Readonly<{
 const actualDiagnosticEffects = {
   CARD_MANIFEST_NAME_MISMATCH: 'no-verdict',
   CARD_MANIFEST_ENTRY_CONTENT_MODIFIED: 'warning',
+  CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING: 'warning',
   CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS: 'warning',
   CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED: 'warning',
   CARD_MANIFEST_ENTRY_ENABLED_INVALID: 'warning',
@@ -134,6 +144,12 @@ const actualDiagnosticEffects = {
   PACKAGE_RELEASE_ENTRY_KIND_MISMATCH: 'blocking',
   PACKAGE_RELEASE_ENTRY_ENABLED_INVALID: 'blocking',
   PACKAGE_RELEASE_WITHDRAWN_UNVERIFIED: 'no-verdict',
+  TAVERN_EXTENSION_MISSING: 'blocking',
+  TAVERN_EXTENSION_DISABLED: 'blocking',
+  TAVERN_EXTENSION_VERSION_UNSUPPORTED: 'blocking',
+  TAVERN_EXTENSION_STATUS_UNVERIFIED: 'warning',
+  TAVERN_EXTENSION_UPDATE_AVAILABLE: 'warning',
+  TAVERN_EXTERNAL_REGEX_ID_CONFLICT: 'warning',
 } as const satisfies Readonly<Record<
   LocalPreviewActualDiagnosticCode,
   LocalPreviewActualDiagnosticEffect
@@ -467,6 +483,49 @@ function closureStatus(
   return 'complete';
 }
 
+function tavernEnvironmentDiagnosticCodes(
+  snapshot: LocalSnapshotV1,
+): readonly LocalPreviewActualDiagnosticCode[] {
+  const codes: LocalPreviewActualDiagnosticCode[] = [];
+  if (snapshot.coverage.extensions) {
+    for (const extension of snapshot.environment.extensions) {
+      if (!extension.installed) {
+        codes.push('TAVERN_EXTENSION_MISSING');
+        continue;
+      }
+      if (!extension.enabled) codes.push('TAVERN_EXTENSION_DISABLED');
+      if (
+        extension.version === null
+        || semver.valid(extension.version) === null
+      ) {
+        codes.push('TAVERN_EXTENSION_STATUS_UNVERIFIED');
+      } else if (!semver.satisfies(extension.version, extension.versionRange)) {
+        codes.push('TAVERN_EXTENSION_VERSION_UNSUPPORTED');
+      }
+      if (extension.type === null || extension.upToDate === null) {
+        codes.push('TAVERN_EXTENSION_STATUS_UNVERIFIED');
+      } else if (!extension.upToDate) {
+        codes.push('TAVERN_EXTENSION_UPDATE_AVAILABLE');
+      }
+    }
+  }
+
+  const characterRegexIds = new Set(snapshot.projection.regexes.flatMap(
+    ({ locator }) => locator === null ? [] : [locator.sourceId],
+  ));
+  if (snapshot.externalRegexes.some(({ scope, regex }) => (
+    regex.enabled
+    && (
+      (scope === 'global' && snapshot.coverage.globalRegexes)
+      || (scope === 'preset' && snapshot.coverage.presetRegexes)
+    )
+    && characterRegexIds.has(regex.id)
+  ))) {
+    codes.push('TAVERN_EXTERNAL_REGEX_ID_CONFLICT');
+  }
+  return Object.freeze(codes);
+}
+
 /**
  * Builds the immutable local truth used as the sole baseline for V1 proposals.
  * This function never performs candidate search or mutates imported switches.
@@ -489,6 +548,7 @@ export function createLocalPreviewActualStateV1(input: Readonly<{
     ...packageProjection.packages.flatMap(({ diagnostics }) => (
       diagnostics.map(({ code }) => code)
     )),
+    ...tavernEnvironmentDiagnosticCodes(input.snapshot),
   ];
   const result: LocalPreviewActualStateV1 = {
     coverage: input.snapshot.coverage,

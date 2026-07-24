@@ -4,7 +4,6 @@ import type {
   LocalPreviewVerdictResultV1,
 } from '@/modules/local-preview/domain';
 
-import type { LocalPreviewGraphViewModelV1 } from './graph';
 import { assertLocalPreviewViewModelProfileV1 } from './profile';
 import {
   compareViewModelText,
@@ -54,8 +53,49 @@ export type LocalPreviewDiagnosticOverlayViewModelV1 = Readonly<{
   accessibleText: string;
 }>;
 
+/**
+ * Minimal graph read model consumed by diagnostics. Keeping this structural
+ * port here prevents the overlay and full graph projector from depending on
+ * each other's implementation modules.
+ */
+export type LocalPreviewDiagnosticGraphV1 = Readonly<{
+  nodes: readonly Readonly<{
+    nodeId: string;
+    diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[];
+    activity: Readonly<{
+      proposed: 'absent' | 'active' | 'inactive' | 'unverified';
+    }>;
+    availability: Readonly<{
+      proposed: string | null;
+    }>;
+  }>[];
+  edges: readonly Readonly<{
+    edgeId: string;
+    kind: 'dependency' | 'conflict';
+    sourceNodeId: string;
+    targetNodeId: string;
+    attention: 'none' | 'warning' | 'blocked' | 'conflict';
+    declarations: Readonly<{
+      proposed: readonly unknown[];
+    }>;
+    satisfaction: Readonly<{
+      proposed: 'absent' | 'inactive' | 'satisfied' | 'unsatisfied'
+        | 'conflicting' | 'unverified';
+    }>;
+  }>[];
+  unresolvedRelations: readonly Readonly<{
+    relationId: string;
+    kind: 'dependency' | 'conflict';
+    declaredByNodeId: string;
+    attention: 'none' | 'warning' | 'blocked' | 'conflict';
+    ranges: Readonly<{
+      proposed: string | null;
+    }>;
+  }>[];
+}>;
+
 export type LocalPreviewDiagnosticOverlayInputV1 = Readonly<{
-  graph: LocalPreviewGraphViewModelV1;
+  graph: LocalPreviewDiagnosticGraphV1;
   verdict: LocalPreviewVerdictResultV1;
   minimumConflict?: LocalPreviewMinimumConflictSetV1 | null;
 }>;
@@ -71,6 +111,7 @@ export const localPreviewDiagnosticCategoryLabelsV1 = {
   content: '内容状态',
   matching: '条目识别',
   relation: '依赖关系',
+  environment: '运行环境',
   coverage: '检查范围',
 } as const;
 
@@ -89,6 +130,12 @@ export const localPreviewDiagnosticPresentationV1 = {
     severity: 'warning',
     title: '内置内容有改动',
     description: '这些改动会保留，调整前请先确认内容。',
+  },
+  CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING: {
+    category: 'coverage',
+    severity: 'warning',
+    title: '目录缺少 Tavern 内容指纹',
+    description: '当前 Registry 无法核验这些内置内容；更新 Registry 后可恢复精确检查。',
   },
   CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS: {
     category: 'matching',
@@ -179,6 +226,42 @@ export const localPreviewDiagnosticPresentationV1 = {
     severity: 'blocked',
     title: '无法确认已撤回的版本',
     description: '这个版本不能加入新的调整。',
+  },
+  TAVERN_EXTENSION_MISSING: {
+    category: 'environment',
+    severity: 'blocked',
+    title: '缺少角色卡所需插件',
+    description: '请先在 SillyTavern 中安装角色卡声明的插件。',
+  },
+  TAVERN_EXTENSION_DISABLED: {
+    category: 'environment',
+    severity: 'blocked',
+    title: '角色卡所需插件未启用',
+    description: '请先在 SillyTavern 中启用对应插件。',
+  },
+  TAVERN_EXTENSION_VERSION_UNSUPPORTED: {
+    category: 'environment',
+    severity: 'blocked',
+    title: '插件版本不兼容',
+    description: '请更新或更换为角色卡支持的插件版本。',
+  },
+  TAVERN_EXTENSION_STATUS_UNVERIFIED: {
+    category: 'environment',
+    severity: 'warning',
+    title: '插件状态未完整确认',
+    description: '已读取插件，但无法确认它的版本或安装状态。',
+  },
+  TAVERN_EXTENSION_UPDATE_AVAILABLE: {
+    category: 'environment',
+    severity: 'warning',
+    title: '插件有可用更新',
+    description: '当前版本可继续检查，建议在使用前更新。',
+  },
+  TAVERN_EXTERNAL_REGEX_ID_CONFLICT: {
+    category: 'environment',
+    severity: 'warning',
+    title: 'Regex 标识发生冲突',
+    description: '全局或预设 Regex 与角色卡 Regex 使用了相同标识。',
   },
   DEPENDENCY_UNSATISFIABLE: {
     category: 'relation',
@@ -274,7 +357,7 @@ export const localPreviewDiagnosticPresentationV1 = {
     category: 'coverage',
     severity: 'warning',
     title: '请在 SillyTavern 中确认效果',
-    description: '角色卡之外的插件和运行环境无法在这里检查。',
+    description: '当前 Tavern 未提供完整的 Regex、插件或运行环境状态。',
   },
 } as const satisfies Readonly<Record<
   LocalPreviewVerdictDiagnosticCode,
@@ -298,7 +381,7 @@ const noVerdictPresentation = {
 >>;
 
 function validReferences(
-  graph: LocalPreviewGraphViewModelV1,
+  graph: LocalPreviewDiagnosticGraphV1,
   minimumConflict: LocalPreviewMinimumConflictSetV1,
 ): Readonly<{
   nodeIds: readonly string[];
@@ -318,7 +401,7 @@ function validReferences(
 }
 
 function derivedConflictReferences(
-  graph: LocalPreviewGraphViewModelV1,
+  graph: LocalPreviewDiagnosticGraphV1,
 ): Readonly<{
   nodeIds: readonly string[];
   edgeIds: readonly string[];
@@ -335,7 +418,7 @@ function derivedConflictReferences(
 }
 
 function derivedDependencyReferences(
-  graph: LocalPreviewGraphViewModelV1,
+  graph: LocalPreviewDiagnosticGraphV1,
   code:
     | 'DEPENDENCY_MISSING'
     | 'DEPENDENCY_RANGE_UNSATISFIED'
@@ -381,7 +464,7 @@ function derivedDependencyReferences(
 }
 
 function referencesForCode(
-  graph: LocalPreviewGraphViewModelV1,
+  graph: LocalPreviewDiagnosticGraphV1,
   code: LocalPreviewVerdictDiagnosticCode,
   explicitCodes: ReadonlySet<LocalPreviewVerdictDiagnosticCode>,
   explicit: ReturnType<typeof validReferences> | null,

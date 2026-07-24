@@ -92,10 +92,28 @@ class FakeAdapter implements WorkshopTavernAdapter {
     bindings: { primary: null, additional: [] },
     worldbooks: [],
     regexes: [],
+    externalRegexes: [],
+    environment: {
+      runtime: {
+        sillyTavernVersion: '1.18.0',
+        tavernHelperVersion: '4.8.19',
+      },
+      extensions: [],
+    },
+    coverage: {
+      primaryWorldbook: true,
+      managedWorldbooks: true,
+      characterRegexes: true,
+      globalRegexes: true,
+      presetRegexes: true,
+      runtime: true,
+      extensions: true,
+    },
   };
 
   readonly calls: string[] = [];
   failRebind = false;
+  failGlobalRegex = false;
   scanError: unknown = null;
 
   async getCurrentCharacterId(): Promise<string> {
@@ -139,6 +157,29 @@ class FakeAdapter implements WorkshopTavernAdapter {
 
   async readCharacterRegexes(): Promise<readonly WorkshopTavernRegexV1[]> {
     return clone(this.state.regexes);
+  }
+
+  async readGlobalRegexes(): Promise<readonly WorkshopTavernRegexV1[]> {
+    if (this.failGlobalRegex) throw new Error('fixture global Regex failure');
+    return clone(this.state.externalRegexes
+      .filter(({ scope }) => scope === 'global')
+      .map(({ regex }) => regex));
+  }
+
+  async readPresetRegexes(): Promise<readonly WorkshopTavernRegexV1[]> {
+    return clone(this.state.externalRegexes
+      .filter(({ scope }) => scope === 'preset')
+      .map(({ regex }) => regex));
+  }
+
+  async readEnvironment() {
+    return clone({
+      environment: this.state.environment,
+      coverage: {
+        runtime: this.state.coverage.runtime,
+        extensions: this.state.coverage.extensions,
+      },
+    });
   }
 
   async replaceCharacterRegexes(
@@ -387,6 +428,28 @@ describe('Workshop Tavern controller', () => {
     await capture(harness);
 
     expect(harness.emitted.at(-1)?.type).toBe('snapshot');
+  });
+
+  it('derives snapshot coverage from the capabilities captured this time', async () => {
+    const adapter = new FakeAdapter();
+    adapter.failGlobalRegex = true;
+    const harness = createHarness(adapter);
+
+    const snapshot = await capture(harness);
+
+    expect(snapshot.coverage).toEqual({
+      primaryWorldbook: true,
+      managedWorldbooks: true,
+      characterRegexes: true,
+      globalRegexes: false,
+      presetRegexes: true,
+      runtime: true,
+      extensions: true,
+    });
+    expect(snapshot.environment.runtime).toEqual({
+      sillyTavernVersion: '1.18.0',
+      tavernHelperVersion: '4.8.19',
+    });
   });
 
   it('emits safe capture diagnostics without host content', async () => {

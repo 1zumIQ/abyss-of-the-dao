@@ -97,6 +97,7 @@ const CARD_STATE = workshopPreviewWorkerViewStateSchemaV4.parse({
     managedEntries: {
       exact: 7,
       modified: 2,
+      unverified: 0,
       ambiguous: 1,
       unmatched: 0,
     },

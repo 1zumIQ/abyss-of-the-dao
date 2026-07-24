@@ -10,16 +10,26 @@ import {
   type LocalPreviewExactReleaseV1,
   type LocalPreviewProposalStateV1,
 } from './proposal';
+import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from './local-snapshot';
 import { evaluateLocalPreviewVerdictV1 } from './verdict';
 
 const PACKAGE_ID = 'dlc:daoyuan.verdict';
 const ENTRY_ID = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 const HASH_A = 'a'.repeat(64);
 const HASH_B = 'b'.repeat(64);
+const COMPLETE_COVERAGE = Object.freeze({
+  primaryWorldbook: true,
+  managedWorldbooks: true,
+  characterRegexes: true,
+  globalRegexes: true,
+  presetRegexes: true,
+  runtime: true,
+  extensions: true,
+});
 
 function actual(overrides: Partial<LocalPreviewActualStateV1> = {}): LocalPreviewActualStateV1 {
   return deepFreezeLocalPreviewValue({
-    coverage: 'partial',
+    coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     cardContext: 'exact',
     coreVersion: '5.2.0',
     cardManifestHash: `sha256:${'a'.repeat(64)}`,
@@ -120,6 +130,21 @@ describe('local preview verdict', () => {
       diagnosticCodes: [],
     });
     expect(Object.isFrozen(result)).toBe(true);
+  });
+
+  it('returns a clean verdict when every Tavern environment capability was captured', () => {
+    expect(evaluateLocalPreviewVerdictV1({
+      state: createLocalPreviewProposalStateV1(actual({
+        coverage: COMPLETE_COVERAGE,
+      })),
+      phase: 'complete',
+      closureComplete: true,
+    })).toEqual({
+      status: 'verdict',
+      verdict: 'valid',
+      reason: null,
+      diagnosticCodes: [],
+    });
   });
 
   it('classifies completed blocking checks as invalid and warnings as non-blocking', () => {

@@ -4,6 +4,7 @@ import {
   deepFreezeLocalPreviewValue,
   type LocalPreviewActualStateV1,
 } from './actual-state';
+import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from './local-snapshot';
 import {
   LocalPreviewProposalInvariantError,
   applyLocalPreviewDirectSwitchActionV1,
@@ -33,7 +34,7 @@ function actual(options: Readonly<{
 }> = {}): LocalPreviewActualStateV1 {
   const includePackage = options.includePackage ?? true;
   return deepFreezeLocalPreviewValue({
-    coverage: 'partial',
+    coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     cardContext: 'exact',
     coreVersion: '5.2.0',
     cardManifestHash: `sha256:${HASH_C}`,

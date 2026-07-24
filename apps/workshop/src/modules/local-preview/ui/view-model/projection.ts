@@ -4,6 +4,7 @@ import {
   createLocalPreviewProposalStateV1,
   deepFreezeLocalPreviewValue,
   evaluateLocalPreviewVerdictV1,
+  isLocalSnapshotCoverageComplete,
   migrateLocalPreviewExactReleaseV1,
   type HydratedReleaseDocumentClosureV1,
   type LocalPreviewActualStateV1,
@@ -259,7 +260,10 @@ function contentAndScopeDiagnostics(
   )))) {
     diagnostics.push(Object.freeze({ code: 'MODIFIED_LOCAL_CONTENT' }));
   }
-  if (state.actual?.coverage === 'partial') {
+  if (
+    state.actual
+    && !isLocalSnapshotCoverageComplete(state.actual.coverage)
+  ) {
     diagnostics.push(Object.freeze({ code: 'EXTERNAL_SCOPE_UNVERIFIED' }));
   }
   return Object.freeze(diagnostics);

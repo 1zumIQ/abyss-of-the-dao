@@ -24,9 +24,13 @@ vi.mock('@/modules/local-preview/client', async (importOriginal) => {
   >();
   return {
     ...actual,
-    getBrowserWorkshopTavernBridgeClient: () => {
+    useWorkshopRuntimeEnvironment: () => {
       if (!testState.bridge) throw new Error('Missing bridge fixture');
-      return testState.bridge;
+      const tavern = testState.bridge.getSnapshot();
+      return {
+        surface: tavern.status === 'unavailable' ? 'independent' : 'embed',
+        tavern,
+      };
     },
   };
 });

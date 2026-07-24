@@ -128,6 +128,23 @@ describe('WorkshopTavernSnapshotPicker', () => {
       installation: null,
       worldbookEntries: [],
       regexes: [],
+      externalRegexes: [],
+      coverage: {
+        primaryWorldbook: true,
+        managedWorldbooks: true,
+        characterRegexes: true,
+        globalRegexes: true,
+        presetRegexes: true,
+        runtime: true,
+        extensions: true,
+      },
+      environment: {
+        runtime: {
+          sillyTavernVersion: '1.18.0',
+          tavernHelperVersion: '4.8.19',
+        },
+        extensions: [],
+      },
       diagnostics: [],
     }));
 
