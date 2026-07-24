@@ -8,8 +8,29 @@ import {
   type EdgeProps,
 } from '@xyflow/react';
 
+import type { LocalPreviewGraphEdgeViewModelV1 } from '@/modules/local-preview/ui/view-model';
+
 import type { LocalPreviewFlowEdgeV1 } from './local-preview-graph-layout';
 import styles from './local-preview-visuals.module.css';
+
+function primaryRelationLabel(
+  viewModel: LocalPreviewGraphEdgeViewModelV1,
+): string {
+  if (viewModel.attention === 'conflict') return '存在冲突';
+  if (viewModel.attention === 'blocked') {
+    return viewModel.statusLabels.includes('依赖形成循环')
+      ? '依赖形成循环'
+      : '需要处理';
+  }
+  if (viewModel.attention === 'warning') {
+    return viewModel.verification === 'core-unverified'
+      ? '角色卡关系待确认'
+      : '关系待确认';
+  }
+  return viewModel.statusLabels[0] ?? (
+    viewModel.kind === 'dependency' ? '依赖关系' : '冲突关系'
+  );
+}
 
 function InactiveRelationMark({
   highlighted,
@@ -102,7 +123,7 @@ export function LocalPreviewGraphEdge({
               transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
             }}
           >
-            {viewModel.statusLabels[0]}
+            {primaryRelationLabel(viewModel)}
           </span>
         )}
       </EdgeLabelRenderer>

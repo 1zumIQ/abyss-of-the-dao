@@ -1,13 +1,15 @@
 import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   workshopTavernApplyPlanSchemaV1,
   workshopTavernArtifactTransferSchemaV1,
-  workshopTavernFrameMessageDataSchemaV1,
-  workshopTavernHostMessageDataSchemaV1,
+  workshopTavernFrameMessageDataSchemaV2,
+  workshopTavernHostMessageDataSchemaV2,
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernArtifactTransferV1,
-  type WorkshopTavernFrameMessageV1,
-  type WorkshopTavernHostMessageV1,
+  type WorkshopTavernFailureDiagnosticV2,
+  type WorkshopTavernFrameMessage,
+  type WorkshopTavernHostMessage,
   type WorkshopTavernRegexV1,
   type WorkshopTavernSnapshotV1,
 } from '@daoyuan/catalog/embed/protocol';
@@ -16,7 +18,9 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import type {
   CapturedWorkshopTavernState,
   WorkshopTavernAdapter,
+  WorkshopTavernOwnershipScan,
 } from '../adapters';
+import { WorkshopTavernAdapterError } from '../adapters';
 import {
   WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
   WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
@@ -34,10 +38,10 @@ import {
 const SNAPSHOT_HASH_DOMAIN = 'daoyuan.workshop.tavern.snapshot.v1';
 const PLAN_HASH_DOMAIN = 'daoyuan.workshop.tavern.plan.v1';
 
-type Emit = (message: WorkshopTavernHostMessageV1) => void;
+type Emit = (message: WorkshopTavernHostMessage) => void;
 type WorkshopTavernHostMessageBody =
-  WorkshopTavernHostMessageV1 extends infer Message
-    ? Message extends WorkshopTavernHostMessageV1
+  WorkshopTavernHostMessage extends infer Message
+    ? Message extends WorkshopTavernHostMessage
       ? Omit<Message, 'source' | 'channelId' | 'sessionNonce'>
       : never
     : never;
@@ -105,8 +109,9 @@ type ApplyOutcome =
   | Readonly<{ kind: 'result'; snapshotId: string }>
   | Readonly<{
     kind: 'failure';
-    code: Extract<WorkshopTavernHostMessageV1, { type: 'failure' }>['code'];
+    code: Extract<WorkshopTavernHostMessage, { type: 'failure' }>['code'];
     partial: boolean;
+    diagnostic?: WorkshopTavernFailureDiagnosticV2;
   }>;
 
 type PlanEntryIdentity = Readonly<{
@@ -134,6 +139,19 @@ async function domainHash(domain: string, value: unknown): Promise<string> {
   const input = new TextEncoder().encode(requireCanonicalJson({ domain, value }));
   const digest = await globalThis.crypto.subtle.digest('SHA-256', input);
   return bytesToHex(new Uint8Array(digest));
+}
+
+function safeFailureDiagnostic(
+  error: unknown,
+  fallback: WorkshopTavernFailureDiagnosticV2,
+  preserveAdapterStage = true,
+): WorkshopTavernFailureDiagnosticV2 {
+  if (!(error instanceof WorkshopTavernAdapterError)) return fallback;
+  const stage = preserveAdapterStage
+    ? error.diagnostic.stage
+    : fallback.stage;
+  const field = error.diagnostic.field ?? fallback.field;
+  return field === undefined ? { stage } : { stage, field };
 }
 
 function randomToken(): string {
@@ -186,7 +204,7 @@ function findWorldbook(
 }
 
 function inspectManagedWorldbook(
-  state: CapturedWorkshopTavernState,
+  state: WorkshopTavernOwnershipScan,
 ): Readonly<{
   managed: ManagedWorldbook | null;
   diagnostics: WorkshopTavernSnapshotV1['diagnostics'];
@@ -196,21 +214,29 @@ function inspectManagedWorldbook(
   const ownershipCandidates: ManagedWorldbook[] = [];
   let blocked = false;
 
-  for (const worldbook of state.worldbooks) {
-    const namedBindings = worldbook.entries.filter(
-      (entry) => entry.name === WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
+  for (const worldbook of state.ownershipWorldbooks) {
+    const namedBindings = worldbook.controls.filter(
+      (entry) => entry.kind === 'binding',
     );
-    const namedLedgers = worldbook.entries.filter(
-      (entry) => entry.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
+    const namedLedgers = worldbook.controls.filter(
+      (entry) => entry.kind === 'ledger',
     );
     const decodedBindings = namedBindings
-      .map((entry) => ({ entry, data: decodeWorkshopTavernBindingEntry(entry) }))
+      .filter((candidate) => candidate.status === 'valid')
+      .map(({ entry }) => ({
+        entry,
+        data: decodeWorkshopTavernBindingEntry(entry),
+      }))
       .filter((value): value is {
         entry: WorkshopTavernHostWorldbookEntryV1;
         data: WorkshopTavernCharacterBindingV1;
       } => value.data !== null);
     const decodedLedgers = namedLedgers
-      .map((entry) => ({ entry, data: decodeWorkshopTavernLedgerEntry(entry) }))
+      .filter((candidate) => candidate.status === 'valid')
+      .map(({ entry }) => ({
+        entry,
+        data: decodeWorkshopTavernLedgerEntry(entry),
+      }))
       .filter((value): value is {
         entry: WorkshopTavernHostWorldbookEntryV1;
         data: WorkshopTavernInstallationLedgerV1;
@@ -741,16 +767,6 @@ function primaryWorldbookTargets(
   }));
 }
 
-function findManagedWorldbookByInstallation(
-  state: CapturedWorkshopTavernState,
-  installationId: string,
-): ManagedWorldbook | null {
-  const inspected = inspectManagedWorldbook(state);
-  return inspected.managed?.binding.installationId === installationId
-    ? inspected.managed
-    : null;
-}
-
 export class WorkshopTavernController {
   readonly #adapter: WorkshopTavernAdapter;
   readonly #artifactVerifier: WorkshopTavernArtifactVerifier;
@@ -812,7 +828,7 @@ export class WorkshopTavernController {
   }
 
   async handle(input: unknown, emit: Emit): Promise<void> {
-    const decoded = workshopTavernFrameMessageDataSchemaV1.safeParse(input);
+    const decoded = workshopTavernFrameMessageDataSchemaV2.safeParse(input);
     if (!decoded.success) return;
     const message = decoded.data;
     if (
@@ -859,14 +875,50 @@ export class WorkshopTavernController {
   async #captureCurrent(
     installationHint?: string,
   ): Promise<CaptureRecord> {
-    const state = await this.#adapter.capture();
+    const scan = await this.#adapter.scanOwnership();
     if (
       this.#sessionCharacterId === null
-      || state.characterId !== this.#sessionCharacterId
+      || scan.characterId !== this.#sessionCharacterId
     ) {
       throw new TypeError('Workshop Tavern session character changed');
     }
-    const ownership = inspectManagedWorldbook(state);
+    const ownership = inspectManagedWorldbook(scan);
+    const projectedWorldbookNames = new Set<string>();
+    if (scan.bindings.primary !== null) {
+      projectedWorldbookNames.add(scan.bindings.primary);
+    }
+    if (ownership.managed !== null) {
+      projectedWorldbookNames.add(ownership.managed.name);
+    }
+    for (const name of projectedWorldbookNames) {
+      if (!scan.worldbookNames.includes(name)) {
+        throw new WorkshopTavernAdapterError({
+          stage: 'content-projection',
+          field: 'worldbook',
+        });
+      }
+    }
+    const [worldbooks, regexes] = await Promise.all([
+      Promise.all([...projectedWorldbookNames].map(
+        (name) => this.#adapter.readWorldbook(name),
+      )),
+      this.#adapter.readCharacterRegexes(),
+    ]);
+    const projectedEntryCount = worldbooks.reduce(
+      (count, worldbook) => count + worldbook.entries.length,
+      regexes.length,
+    );
+    if (projectedEntryCount > WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries) {
+      throw new WorkshopTavernAdapterError({
+        stage: 'content-projection',
+        field: 'snapshot',
+      });
+    }
+    const state: CapturedWorkshopTavernState = Object.freeze({
+      ...scan,
+      worldbooks: Object.freeze(worldbooks),
+      regexes: Object.freeze(regexes),
+    });
     const diagnostics = [...ownership.diagnostics];
     let blocked = ownership.blocked;
     if (
@@ -883,7 +935,7 @@ export class WorkshopTavernController {
     const targetName = workshopTavernWorldbookName(installationId);
     if (
       ownership.managed === null
-      && state.worldbooks.some((worldbook) => worldbook.name === targetName)
+      && state.worldbookNames.includes(targetName)
     ) {
       diagnostics.push({ code: 'ownership-ambiguous' });
       blocked = true;
@@ -917,7 +969,7 @@ export class WorkshopTavernController {
   }
 
   async #captureSnapshot(
-    message: Extract<WorkshopTavernFrameMessageV1, {
+    message: Extract<WorkshopTavernFrameMessage, {
       type: 'capture-snapshot';
     }>,
     emit: Emit,
@@ -933,26 +985,42 @@ export class WorkshopTavernController {
         actionId: message.actionId,
         snapshot: capture.snapshot,
       });
-    } catch {
-      this.#emitFailure(emit, message.actionId, 'host-incompatible', false);
+    } catch (error) {
+      this.#emitFailure(
+        emit,
+        message.actionId,
+        'host-incompatible',
+        false,
+        safeFailureDiagnostic(error, { stage: 'content-projection' }),
+      );
     }
   }
 
   async #prepare(
-    message: Extract<WorkshopTavernFrameMessageV1, {
+    message: Extract<WorkshopTavernFrameMessage, {
       type: 'prepare-apply';
     }>,
     emit: Emit,
   ): Promise<void> {
+    let failureDiagnostic: WorkshopTavernFailureDiagnosticV2 = {
+      stage: 'action-input',
+      field: 'plan',
+    };
     try {
       const capture = this.#capture;
       if (!capture) throw new TypeError('Snapshot is unavailable');
       const plan = workshopTavernApplyPlanSchemaV1.parse(message.plan);
+      failureDiagnostic = { stage: 'action-input', field: 'artifacts' };
       const artifacts = message.artifacts.map((artifact) => (
         workshopTavernArtifactTransferSchemaV1.parse(artifact)
       ));
+      failureDiagnostic = { stage: 'action-input', field: 'plan' };
       assertPlanClosure(capture, plan);
       assertArtifactSet(capture, plan, artifacts);
+      failureDiagnostic = {
+        stage: 'artifact-verification',
+        field: 'artifacts',
+      };
       await this.#artifactVerifier.verify({ plan, artifacts });
       const planHash = await domainHash(PLAN_HASH_DOMAIN, plan);
       const previewId = this.#createOpaqueId();
@@ -969,14 +1037,20 @@ export class WorkshopTavernController {
         previewId,
         planHash,
       });
-    } catch {
+    } catch (error) {
       this.#prepared = null;
-      this.#emitFailure(emit, message.actionId, 'verification-failed', false);
+      this.#emitFailure(
+        emit,
+        message.actionId,
+        'verification-failed',
+        false,
+        safeFailureDiagnostic(error, failureDiagnostic),
+      );
     }
   }
 
   async #apply(
-    message: Extract<WorkshopTavernFrameMessageV1, {
+    message: Extract<WorkshopTavernFrameMessage, {
       type: 'apply-prepared';
     }>,
     emit: Emit,
@@ -991,7 +1065,13 @@ export class WorkshopTavernController {
           partial: false,
         });
       } else {
-        this.#emitFailure(emit, message.actionId, prior.code, prior.partial);
+        this.#emitFailure(
+          emit,
+          message.actionId,
+          prior.code,
+          prior.partial,
+          prior.diagnostic,
+        );
       }
       return;
     }
@@ -1015,6 +1095,10 @@ export class WorkshopTavernController {
     });
 
     let mutated = false;
+    let failureDiagnostic: WorkshopTavernFailureDiagnosticV2 = {
+      stage: 'apply-preflight',
+      field: 'snapshot',
+    };
     try {
       const preflight = await this.#captureCurrent(
         prepared.capture.installationId,
@@ -1028,9 +1112,16 @@ export class WorkshopTavernController {
           kind: 'failure',
           code: 'stale',
           partial: false,
+          diagnostic: failureDiagnostic,
         };
         this.#outcomes.set(message.actionId, outcome);
-        this.#emitFailure(emit, message.actionId, outcome.code, outcome.partial);
+        this.#emitFailure(
+          emit,
+          message.actionId,
+          outcome.code,
+          outcome.partial,
+          outcome.diagnostic,
+        );
         return;
       }
 
@@ -1044,11 +1135,13 @@ export class WorkshopTavernController {
 
       const targetRegexes = buildTargetRegexes(prepared);
       if (!sameJson(targetRegexes, prepared.capture.state.regexes)) {
+        failureDiagnostic = { stage: 'apply-write', field: 'regexes' };
         mutated = true;
         await this.#adapter.replaceCharacterRegexes(targetRegexes);
         if (this.#closed) throw new TypeError('Controller session was invalidated');
-        const readback = await this.#adapter.capture();
-        if (!sameJson(readback.regexes, targetRegexes)) {
+        failureDiagnostic = { stage: 'apply-readback', field: 'regexes' };
+        const readback = await this.#adapter.readCharacterRegexes();
+        if (!sameJson(readback, targetRegexes)) {
           throw new TypeError('Regex readback mismatch');
         }
       }
@@ -1056,11 +1149,13 @@ export class WorkshopTavernController {
       for (const [name, entries] of primaryWorldbookTargets(prepared)) {
         const current = findWorldbook(prepared.capture.state, name);
         if (current && sameJson(current.entries, entries)) continue;
+        failureDiagnostic = { stage: 'apply-write', field: 'worldbook' };
         mutated = true;
         await this.#adapter.replaceWorldbook(name, entries);
         if (this.#closed) throw new TypeError('Controller session was invalidated');
-        const readback = findWorldbook(await this.#adapter.capture(), name);
-        if (!readback || !sameJson(readback.entries, entries)) {
+        failureDiagnostic = { stage: 'apply-readback', field: 'worldbook' };
+        const readback = await this.#adapter.readWorldbook(name);
+        if (!sameJson(readback.entries, entries)) {
           throw new TypeError('Primary Worldbook readback mismatch');
         }
       }
@@ -1068,31 +1163,42 @@ export class WorkshopTavernController {
       const managedEntries = buildManagedWorldbook(prepared);
       const managedName = prepared.capture.managedWorldbook?.name
         ?? workshopTavernWorldbookName(prepared.capture.installationId);
+      failureDiagnostic = { stage: 'apply-write', field: 'worldbook' };
       mutated = true;
       await this.#adapter.replaceWorldbook(managedName, managedEntries);
       if (this.#closed) throw new TypeError('Controller session was invalidated');
-      let readback = await this.#adapter.capture();
-      const readbackWorldbook = findWorldbook(readback, managedName);
-      if (!readbackWorldbook || !sameJson(readbackWorldbook.entries, managedEntries)) {
+      failureDiagnostic = { stage: 'apply-readback', field: 'worldbook' };
+      const readbackWorldbook = await this.#adapter.readWorldbook(managedName);
+      if (!sameJson(readbackWorldbook.entries, managedEntries)) {
         throw new TypeError('Managed Worldbook readback mismatch');
       }
 
       if (prepared.capture.managedWorldbook === null) {
+        failureDiagnostic = {
+          stage: 'apply-readback',
+          field: 'worldbook-bindings',
+        };
+        let readbackBindings = await this.#adapter.readCurrentCharacterBindings();
         const additional = [
-          ...readback.bindings.additional.filter((name) => name !== managedName),
+          ...readbackBindings.additional.filter((name) => name !== managedName),
           managedName,
         ];
+        failureDiagnostic = {
+          stage: 'apply-write',
+          field: 'worldbook-bindings',
+        };
         mutated = true;
         await this.#adapter.rebindCurrentCharacter({
-          ...readback.bindings,
+          ...readbackBindings,
           additional,
         });
         if (this.#closed) throw new TypeError('Controller session was invalidated');
-        readback = await this.#adapter.capture();
-        if (
-          readback.characterId !== prepared.capture.characterId
-          || !readback.bindings.additional.includes(managedName)
-        ) {
+        failureDiagnostic = {
+          stage: 'apply-readback',
+          field: 'worldbook-bindings',
+        };
+        readbackBindings = await this.#adapter.readCurrentCharacterBindings();
+        if (!readbackBindings.additional.includes(managedName)) {
           throw new TypeError('Character binding readback mismatch');
         }
       }
@@ -1103,21 +1209,25 @@ export class WorkshopTavernController {
         state: 'verifying',
         dismissible: false,
       });
-      const finalManaged = findManagedWorldbookByInstallation(
-        readback,
+      failureDiagnostic = {
+        stage: 'apply-final-verification',
+        field: 'snapshot',
+      };
+      const finalCapture = await this.#captureCurrent(
         prepared.capture.installationId,
       );
+      const finalManaged = finalCapture.managedWorldbook?.binding.installationId
+        === prepared.capture.installationId
+        ? finalCapture.managedWorldbook
+        : null;
       if (
         !finalManaged
         || finalManaged.ledger.revision !== prepared.capture.expectedRevision + 1
         || finalManaged.ledger.planHash !== prepared.planHash
-        || !validateExistingInventory(readback, finalManaged)
+        || !validateExistingInventory(finalCapture.state, finalManaged)
       ) {
         throw new TypeError('Final installation verification failed');
       }
-      const finalCapture = await this.#captureCurrent(
-        prepared.capture.installationId,
-      );
       this.#capture = finalCapture;
       const outcome: ApplyOutcome = {
         kind: 'result',
@@ -1130,15 +1240,27 @@ export class WorkshopTavernController {
         snapshotId: outcome.snapshotId,
         partial: false,
       });
-    } catch {
+    } catch (error) {
+      const diagnostic = safeFailureDiagnostic(
+        error,
+        failureDiagnostic,
+        false,
+      );
       const outcome: ApplyOutcome = {
         kind: 'failure',
         code: mutated ? 'partial-apply' : 'write-failed',
         partial: mutated,
+        diagnostic,
       };
       this.#outcomes.set(message.actionId, outcome);
       this.#capture = null;
-      this.#emitFailure(emit, message.actionId, outcome.code, outcome.partial);
+      this.#emitFailure(
+        emit,
+        message.actionId,
+        outcome.code,
+        outcome.partial,
+        outcome.diagnostic,
+      );
     } finally {
       this.#applyingInstallationId = null;
     }
@@ -1148,7 +1270,7 @@ export class WorkshopTavernController {
     emit: Emit,
     message: WorkshopTavernHostMessageBody,
   ): void {
-    emit(workshopTavernHostMessageDataSchemaV1.parse({
+    emit(workshopTavernHostMessageDataSchemaV2.parse({
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
       channelId: this.#channelId,
       sessionNonce: this.#sessionNonce,
@@ -1159,14 +1281,16 @@ export class WorkshopTavernController {
   #emitFailure(
     emit: Emit,
     actionId: string,
-    code: Extract<WorkshopTavernHostMessageV1, { type: 'failure' }>['code'],
+    code: Extract<WorkshopTavernHostMessage, { type: 'failure' }>['code'],
     partial: boolean,
+    diagnostic?: WorkshopTavernFailureDiagnosticV2,
   ): void {
     this.#emit(emit, {
       type: 'failure',
       actionId,
       code,
       partial,
+      ...(diagnostic === undefined ? {} : { diagnostic }),
     });
   }
 

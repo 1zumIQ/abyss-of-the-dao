@@ -323,7 +323,7 @@ export function LocalPreviewGraph({
         </div>
       </div>
 
-      <LocalPreviewDiagnosticOverlay overlay={overlay} />
+      <LocalPreviewDiagnosticOverlay nodes={graph.nodes} overlay={overlay} />
 
       {graph.nodes.length === 0 ? (
         <div className={styles.previewGraph__empty}>

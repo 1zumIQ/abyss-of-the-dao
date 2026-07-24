@@ -28,6 +28,34 @@ import {
 import { WorkshopHeader } from './WorkshopHeader';
 import { WorkshopBrowserAuthProvider } from './useWorkshopBrowserAuth';
 
+const bridgeStub = vi.hoisted(() => ({
+  state: { status: 'unavailable' } as Readonly<{
+    status:
+      | 'unavailable'
+      | 'connecting'
+      | 'ready'
+      | 'invalidated';
+    releaseId?: string;
+    generation?: number;
+    reason?: string;
+  }>,
+}));
+
+vi.mock('@/modules/local-preview/client', async (importOriginal) => {
+  const actual = await importOriginal<
+    typeof import('@/modules/local-preview/client')
+  >();
+  return {
+    ...actual,
+    getBrowserWorkshopTavernBridgeClient: () => ({
+      connect: () => () => undefined,
+      getSnapshot: () => bridgeStub.state,
+      getServerSnapshot: () => bridgeStub.state,
+      subscribe: () => () => undefined,
+    }),
+  };
+});
+
 vi.mock('next/navigation', () => ({
   usePathname: vi.fn(),
 }));
@@ -115,6 +143,7 @@ describe('WorkshopHeader', () => {
     mockUsePathname.mockReturnValue('/workshop/configurations');
     window.history.replaceState(null, '', '/workshop/configurations');
     TestBroadcastChannel.instances = [];
+    bridgeStub.state = { status: 'unavailable' };
   });
 
   afterEach(() => {
@@ -149,6 +178,18 @@ describe('WorkshopHeader', () => {
     expect(desktopGovernanceLink).toHaveAttribute('rel', 'noopener noreferrer');
     expect(desktopGovernanceLink).not.toHaveAttribute('aria-current');
     expect(within(desktopNavigation).queryByText('我的配置')).not.toBeInTheDocument();
+    expect(Array.from(desktopNavigation.children).map(
+      (item) => item.textContent?.trim(),
+    )).toEqual([
+      '公开目录',
+      '本地预览',
+      '创作中心',
+      '管理中心',
+      '设置',
+      '返回 Wiki',
+    ]);
+    expect(within(desktopNavigation).getByRole('link', { name: '返回 Wiki' }))
+      .toHaveClass('c-workshop-nav-link--wiki');
 
     fireEvent.click(screen.getByRole('button', { name: '打开导航菜单' }));
 
@@ -190,6 +231,28 @@ describe('WorkshopHeader', () => {
       name: '关闭导航菜单',
     }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('hides the Wiki exit from desktop and mobile navigation inside Tavern', async () => {
+    embedWindow();
+    renderHeader();
+
+    const desktopNavigation = screen.getByRole('navigation', {
+      name: 'Workshop 主导航',
+    });
+    expect(within(desktopNavigation).queryByRole('link', { name: '返回 Wiki' }))
+      .not.toBeInTheDocument();
+    expect(within(desktopNavigation).getByRole('button', { name: '设置' }))
+      .toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '打开导航菜单' }));
+    const mobileNavigation = await screen.findByRole('navigation', {
+      name: 'Workshop 移动端导航',
+    });
+    expect(within(mobileNavigation).queryByRole('link', { name: '返回 Wiki' }))
+      .not.toBeInTheDocument();
+    expect(within(mobileNavigation).getByRole('button', { name: '设置' }))
+      .toBeInTheDocument();
   });
 
   it('presents the authoring center as navigation instead of a duplicate CTA on its routes', () => {
@@ -443,5 +506,23 @@ describe('WorkshopHeader', () => {
       ([input]) => String(input) === '/api/auth/embed/cookie-probe',
     )).toHaveLength(4));
     expect(popups[1]?.location.replace).not.toHaveBeenCalled();
+  });
+
+  it('shows a Tavern connection badge next to the brand when the bridge is live and hides it otherwise', () => {
+    // Independent site / unavailable: the badge is omitted entirely.
+    renderHeader();
+    expect(screen.queryByText('Tavern 已连接')).not.toBeInTheDocument();
+    expect(screen.queryByText('Tavern 已失效')).not.toBeInTheDocument();
+
+    // Once Tavern announces itself as ready, a concise badge appears adjacent
+    // to the brand symbol so users can see the live connection without needing
+    // to drop into the local-preview surface.
+    bridgeStub.state = { status: 'ready', releaseId: 'release-1', generation: 1 };
+    renderHeader();
+
+    const badge = screen.getByText('Tavern 已连接');
+    expect(badge).toBeInTheDocument();
+    expect(badge.closest('.c-workshop-header__connection'))
+      .toHaveAttribute('data-state', 'ready');
   });
 });

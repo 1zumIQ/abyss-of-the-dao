@@ -445,6 +445,12 @@ capture 时，controller 可以通过 `getWorldbookNames()` 在本地枚举、�
 与无关宿主字段留在 controller；识别、内容 diff 和冲突检查所需的规范
 Worldbook 字段只按 D-015a 的有界 `LocalSnapshot` 投影进入 iframe/Worker。
 
+全局 ownership 扫描与当前角色内容投影是两个独立阶段：前者仍读取全部
+世界书，但只严格解码固定名称的绑定关系/ledger 控制词条，并把同名但损坏的
+控制词条保留为 ownership 歧义证据；后者只严格投影当前主世界书、已证明
+ownership 的副世界书和当前角色 Regex。无关世界书的正文结构或合法历史默认
+字段不能阻断当前角色读取，也不能因为内容投影收窄而漏掉孤儿 marker。
+
 绑定关系词条与 ledger 词条使用不同的数字 UID；UID 只需在当前书内唯一并由
 adapter 创建后保留，不承担任何 identity。副世界书物理名称由 D-003e 确定，
 空书保留由 D-003d 确定，Envelope 与 prompt 隔离要求由 D-004 确定。
@@ -1035,6 +1041,9 @@ V2 不增加独立的 `protocolVersion`、版本范围协商或旧 adapter。所
   执行 capture/Tavern mutation，并提示完整重载 Tavern 取得 `latest`；
 - snapshot、preview、plan、request 和 response 是 session-scoped 临时消息，
   Controller reload 后按 D-009b 失效；历史 decoder 不复活旧 session。
+- failure response 只携带固定枚举的安全阶段/字段诊断；世界书名、角色 ID、
+  正文、关键词、宿主异常文本和 decoder 明细不得进入 iframe 消息、日志或
+  遥测。当前 v2 reader 显式迁移不含该可选诊断的 v1 failure。
 
 已拒绝单独增加 `protocolVersion`，也拒绝维护历史 writer、双向 Schema 兼容
 或旧状态机。`schemaVersion` 的单向 reader 兼容已满足当前演进需要。

@@ -36,8 +36,8 @@ const viewModel: LocalPreviewGraphNodeViewModelV1 = {
   blocked: false,
   diagnosticCodes: [],
   statusTokens: ['actual', 'proposed'],
-  statusLabels: ['组件已启用', '需要确认'],
-  accessibleText: '道源核心，组件已启用，需要确认',
+  statusLabels: ['组件已启用', '关系待确认'],
+  accessibleText: '道源核心，组件已启用，关系待确认',
 };
 
 describe('LocalPreviewGraphNode', () => {
@@ -52,7 +52,7 @@ describe('LocalPreviewGraphNode', () => {
     const statePoint = screen.getByRole('img', { name: '已启用' });
 
     expect(statePoint).toHaveAttribute('data-tone', 'positive');
-    expect(statuses).toHaveTextContent('需要确认');
+    expect(statuses).toHaveTextContent('关系待确认');
     expect(statuses).not.toHaveTextContent('组件已启用');
     expect(statuses).not.toHaveTextContent('+1');
     expect(heading.parentElement).toHaveTextContent('道源核心3 个条目变化');
@@ -65,7 +65,7 @@ describe('LocalPreviewGraphNode', () => {
           ...viewModel,
           enabled: { actual: true, proposed: false },
           activity: { actual: 'active', proposed: 'inactive' },
-          statusLabels: ['停用', '需要确认'],
+          statusLabels: ['停用', '关系待确认'],
         },
         highlighted: false,
       },
@@ -75,6 +75,6 @@ describe('LocalPreviewGraphNode', () => {
     expect(screen.getByRole('img', { name: '停用' }))
       .toHaveAttribute('data-tone', 'negative');
     expect(screen.queryByText('将停用')).not.toBeInTheDocument();
-    expect(screen.getByText('需要确认')).toBeInTheDocument();
+    expect(screen.getByText('关系待确认')).toBeInTheDocument();
   });
 });

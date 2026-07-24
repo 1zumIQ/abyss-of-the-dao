@@ -1,5 +1,6 @@
 import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+  WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
   type WorkshopTavernApplyPlanV1,
@@ -8,6 +9,7 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import {
+  WorkshopTavernBridgeActionError,
   createWorkshopTavernBridgeClient,
   getBrowserWorkshopTavernBridgeClient,
 } from './tavern-bridge';
@@ -189,6 +191,67 @@ describe('Workshop Tavern iframe bridge', () => {
     channel.port2.close();
   });
 
+  it('preserves safe controller diagnostics on rejected actions', async () => {
+    const harness = createWindowHarness();
+    const actions = [
+      'handshake_0123456789',
+      'capture_0123456789',
+    ];
+    const bridge = createWorkshopTavernBridgeClient({
+      targetWindow: harness.target,
+      createActionId: () => actions.shift()!,
+    });
+    const disconnect = bridge.connect();
+    const channel = new MessageChannel();
+    channel.port2.addEventListener('message', (event) => {
+      const decoded = workshopTavernFrameMessageCodec.decode(event.data);
+      if (decoded.data.type === 'handshake') {
+        channel.port2.postMessage(ready(decoded.data.actionId));
+      } else if (decoded.data.type === 'capture-snapshot') {
+        channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
+          source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+          channelId,
+          sessionNonce,
+          type: 'failure',
+          actionId: decoded.data.actionId,
+          code: 'host-incompatible',
+          partial: false,
+          diagnostic: {
+            stage: 'content-projection',
+            field: 'worldbook-entry.strategy.keys-secondary.logic',
+          },
+        }));
+      }
+    });
+    channel.port2.start();
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [channel.port1],
+      data: ready(),
+    } as unknown as MessageEvent<unknown>);
+    await waitForBridgeStatus(bridge, 'ready');
+
+    const error = await bridge.captureSnapshot().catch(
+      (reason: unknown) => reason,
+    );
+
+    expect(error).toBeInstanceOf(WorkshopTavernBridgeActionError);
+    expect(error).toMatchObject({
+      controllerCode: 'host-incompatible',
+      partial: false,
+      diagnostic: {
+        stage: 'content-projection',
+        field: 'worldbook-entry.strategy.keys-secondary.logic',
+      },
+    });
+    expect((error as Error).message).toBe(
+      'Workshop Tavern controller action failed',
+    );
+    disconnect();
+    channel.port2.close();
+  });
+
   it('ignores wrong sources, null origins, missing ports, and future envelopes', () => {
     const harness = createWindowHarness();
     const bridge = createWorkshopTavernBridgeClient({
@@ -204,7 +267,10 @@ describe('Workshop Tavern iframe bridge', () => {
         source: harness.parent,
         origin: 'https://tavern.example',
         ports: [new MessageChannel().port1],
-        data: { ...ready(), schemaVersion: 2 },
+        data: {
+          ...ready(),
+          schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION + 1,
+        },
       },
     ]) {
       harness.dispatch('message', event as unknown as MessageEvent<unknown>);
