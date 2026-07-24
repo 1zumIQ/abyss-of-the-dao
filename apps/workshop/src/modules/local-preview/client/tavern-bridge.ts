@@ -6,7 +6,8 @@ import {
   workshopTavernHostMessageCodec,
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernArtifactTransferV1,
-  type WorkshopTavernHostMessageV1,
+  type WorkshopTavernFailureDiagnosticV2,
+  type WorkshopTavernHostMessage,
   type WorkshopTavernSnapshotV1,
 } from '@daoyuan/catalog/embed/protocol';
 
@@ -62,10 +63,11 @@ export class WorkshopTavernBridgeActionError extends Error {
 
   constructor(
     readonly controllerCode: Extract<
-      WorkshopTavernHostMessageV1,
+      WorkshopTavernHostMessage,
       { type: 'failure' }
     >['code'],
     readonly partial: boolean,
+    readonly diagnostic?: WorkshopTavernFailureDiagnosticV2,
   ) {
     super('Workshop Tavern controller action failed');
     this.name = 'WorkshopTavernBridgeActionError';
@@ -264,6 +266,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         pending.reject(new WorkshopTavernBridgeActionError(
           message.code,
           message.partial,
+          message.diagnostic,
         ));
       }
       return;

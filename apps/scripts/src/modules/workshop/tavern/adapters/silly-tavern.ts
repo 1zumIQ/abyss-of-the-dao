@@ -2,11 +2,16 @@ import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   workshopTavernRegexSchemaV1,
   workshopTavernWorldbookEntrySchemaV1,
+  type WorkshopTavernFailureDiagnosticV2,
   type WorkshopTavernRegexV1,
 } from '@daoyuan/catalog/embed/protocol';
 import { z } from 'zod';
 
-import type { WorkshopTavernHostWorldbookEntryV1 } from '../domain';
+import {
+  WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
+  WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
+  type WorkshopTavernHostWorldbookEntryV1,
+} from '../domain';
 
 const HOST_OPERATION_TIMEOUT_MS = 20_000;
 
@@ -23,29 +28,46 @@ const characterBindingsSchema = z.strictObject({
   additional: z.array(worldbookNameSchema)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.worldbooks),
 });
-const capturedWorldbookSchema = z.strictObject({
-  name: worldbookNameSchema,
-  entries: z.array(z.custom<WorkshopTavernHostWorldbookEntryV1>())
-    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
-});
-const captureSchema = z.strictObject({
-  characterId: characterIdSchema,
-  cardName: z.string().max(1_024),
-  bindings: characterBindingsSchema,
-  worldbooks: z.array(capturedWorldbookSchema)
-    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.worldbooks),
-  regexes: z.array(workshopTavernRegexSchemaV1)
-    .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
-});
-
 export type WorkshopTavernCharacterBindings = z.infer<
   typeof characterBindingsSchema
 >;
-export type CapturedWorkshopTavernState = z.infer<typeof captureSchema>;
+export type WorkshopTavernControlEntryScan =
+  | Readonly<{
+    kind: 'binding' | 'ledger';
+    status: 'valid';
+    entry: WorkshopTavernHostWorldbookEntryV1;
+  }>
+  | Readonly<{
+    kind: 'binding' | 'ledger';
+    status: 'invalid';
+  }>;
+export type WorkshopTavernOwnershipWorldbookScan = Readonly<{
+  name: string;
+  controls: readonly WorkshopTavernControlEntryScan[];
+}>;
+export type WorkshopTavernOwnershipScan = Readonly<{
+  characterId: string;
+  cardName: string;
+  bindings: WorkshopTavernCharacterBindings;
+  worldbookNames: readonly string[];
+  ownershipWorldbooks: readonly WorkshopTavernOwnershipWorldbookScan[];
+}>;
+export type WorkshopTavernWorldbookProjection = Readonly<{
+  name: string;
+  entries: readonly WorkshopTavernHostWorldbookEntryV1[];
+}>;
+export type CapturedWorkshopTavernState =
+  WorkshopTavernOwnershipScan & Readonly<{
+    worldbooks: readonly WorkshopTavernWorldbookProjection[];
+    regexes: readonly WorkshopTavernRegexV1[];
+  }>;
 
 export type WorkshopTavernAdapter = Readonly<{
   getCurrentCharacterId(): Promise<string>;
-  capture(): Promise<CapturedWorkshopTavernState>;
+  scanOwnership(): Promise<WorkshopTavernOwnershipScan>;
+  readCurrentCharacterBindings(): Promise<WorkshopTavernCharacterBindings>;
+  readWorldbook(name: string): Promise<WorkshopTavernWorldbookProjection>;
+  readCharacterRegexes(): Promise<readonly WorkshopTavernRegexV1[]>;
   replaceCharacterRegexes(regexes: readonly WorkshopTavernRegexV1[]): Promise<void>;
   replaceWorldbook(
     name: string,
@@ -53,6 +75,18 @@ export type WorkshopTavernAdapter = Readonly<{
   ): Promise<void>;
   rebindCurrentCharacter(bindings: WorkshopTavernCharacterBindings): Promise<void>;
 }>;
+
+export class WorkshopTavernAdapterError extends Error {
+  readonly code = 'WORKSHOP_TAVERN_ADAPTER_INCOMPATIBLE' as const;
+
+  constructor(
+    readonly diagnostic: WorkshopTavernFailureDiagnosticV2,
+    options?: ErrorOptions,
+  ) {
+    super('Workshop Tavern host data is incompatible', options);
+    this.name = 'WorkshopTavernAdapterError';
+  }
+}
 
 type HostFunction = (...args: unknown[]) => unknown;
 
@@ -91,52 +125,48 @@ function requireHost(value: unknown): SillyTavernHost {
   return value as SillyTavernHost;
 }
 
-function normalizeKeyword(value: unknown): string {
-  if (typeof value === 'string') return z.string().max(4_096).parse(value);
+function normalizeKeyword(value: unknown): unknown {
+  if (typeof value === 'string') return value;
   if (
     isRecord(value)
     && typeof value.source === 'string'
     && typeof value.flags === 'string'
     && /^[dgimsuvy]*$/u.test(value.flags)
   ) {
-    return z.string().max(4_096).parse(`/${value.source}/${value.flags}`);
+    return `/${value.source}/${value.flags}`;
   }
-  throw new TypeError('Worldbook keyword is not serializable');
-}
-
-function arrayOfUnknown(value: unknown): readonly unknown[] {
-  if (!Array.isArray(value)) throw new TypeError('Expected an array');
   return value;
 }
 
-function nestedRecord(
-  value: Readonly<Record<string, unknown>>,
-  key: string,
-): Readonly<Record<string, unknown>> {
-  const nested = value[key];
-  if (!isRecord(nested)) throw new TypeError(`Expected ${key}`);
-  return nested;
+function normalizeKeywords(value: unknown): unknown {
+  return Array.isArray(value) ? value.map(normalizeKeyword) : value;
+}
+
+function recordOrEmpty(value: unknown): Readonly<Record<string, unknown>> {
+  return isRecord(value) ? value : {};
 }
 
 function normalizeWorldbookEntry(
   input: unknown,
+  diagnostic: WorkshopTavernFailureDiagnosticV2,
 ): WorkshopTavernHostWorldbookEntryV1 {
-  if (!isRecord(input)) throw new TypeError('Worldbook entry is invalid');
-  const strategy = nestedRecord(input, 'strategy');
-  const secondary = nestedRecord(strategy, 'keys_secondary');
-  const position = nestedRecord(input, 'position');
-  const recursion = nestedRecord(input, 'recursion');
-  const effect = nestedRecord(input, 'effect');
-  const entry = workshopTavernWorldbookEntrySchemaV1.parse({
-    uid: input.uid,
-    name: input.name,
-    enabled: input.enabled,
+  const raw = recordOrEmpty(input);
+  const strategy = recordOrEmpty(raw.strategy);
+  const secondary = recordOrEmpty(strategy.keys_secondary);
+  const position = recordOrEmpty(raw.position);
+  const recursion = recordOrEmpty(raw.recursion);
+  const effect = recordOrEmpty(raw.effect);
+  const parsed = workshopTavernWorldbookEntrySchemaV1.safeParse({
+    uid: raw.uid,
+    name: raw.name,
+    enabled: raw.enabled,
     strategy: {
       type: strategy.type,
-      keys: arrayOfUnknown(strategy.keys).map(normalizeKeyword),
+      keys: normalizeKeywords(strategy.keys),
       keysSecondary: {
-        logic: secondary.logic,
-        keys: arrayOfUnknown(secondary.keys).map(normalizeKeyword),
+        // SillyTavern treats a missing legacy selectiveLogic as AND_ANY.
+        logic: secondary.logic ?? 'and_any',
+        keys: normalizeKeywords(secondary.keys),
       },
       scanDepth: strategy.scan_depth,
     },
@@ -146,8 +176,8 @@ function normalizeWorldbookEntry(
       depth: position.depth,
       order: position.order,
     },
-    content: input.content,
-    probability: input.probability,
+    content: raw.content,
+    probability: raw.probability,
     recursion: {
       preventIncoming: recursion.prevent_incoming,
       preventOutgoing: recursion.prevent_outgoing,
@@ -159,23 +189,40 @@ function normalizeWorldbookEntry(
       delay: effect.delay,
     },
   });
-  const extra = isRecord(input.extra)
-    ? Object.freeze({ [String('daoyuanWorkshop')]: input.extra.daoyuanWorkshop })
+  if (!parsed.success) {
+    const field = parsed.error.issues.some(
+      (issue) => issue.path.join('.')
+        === 'strategy.keysSecondary.logic',
+    )
+      ? 'worldbook-entry.strategy.keys-secondary.logic' as const
+      : diagnostic.field;
+    throw new WorkshopTavernAdapterError(
+      field === undefined ? diagnostic : { ...diagnostic, field },
+      { cause: parsed.error },
+    );
+  }
+  const extra = isRecord(raw.extra)
+    ? Object.freeze({ [String('daoyuanWorkshop')]: raw.extra.daoyuanWorkshop })
     : undefined;
-  return extra === undefined ? entry : Object.freeze({ ...entry, extra });
+  return extra === undefined
+    ? parsed.data
+    : Object.freeze({ ...parsed.data, extra });
 }
 
-function normalizeRegex(input: unknown): WorkshopTavernRegexV1 {
-  if (!isRecord(input)) throw new TypeError('Regex is invalid');
-  const source = nestedRecord(input, 'source');
-  const destination = nestedRecord(input, 'destination');
-  return workshopTavernRegexSchemaV1.parse({
-    id: input.id,
-    scriptName: input.script_name,
-    enabled: input.enabled,
-    findRegex: input.find_regex,
-    replaceString: input.replace_string,
-    trimStrings: input.trim_strings,
+function normalizeRegex(
+  input: unknown,
+  diagnostic: WorkshopTavernFailureDiagnosticV2,
+): WorkshopTavernRegexV1 {
+  const raw = recordOrEmpty(input);
+  const source = recordOrEmpty(raw.source);
+  const destination = recordOrEmpty(raw.destination);
+  const parsed = workshopTavernRegexSchemaV1.safeParse({
+    id: raw.id,
+    scriptName: raw.script_name,
+    enabled: raw.enabled,
+    findRegex: raw.find_regex,
+    replaceString: raw.replace_string,
+    trimStrings: raw.trim_strings,
     source: {
       userInput: source.user_input,
       aiOutput: source.ai_output,
@@ -187,10 +234,14 @@ function normalizeRegex(input: unknown): WorkshopTavernRegexV1 {
       display: destination.display,
       prompt: destination.prompt,
     },
-    runOnEdit: input.run_on_edit,
-    minDepth: input.min_depth,
-    maxDepth: input.max_depth,
+    runOnEdit: raw.run_on_edit,
+    minDepth: raw.min_depth,
+    maxDepth: raw.max_depth,
   });
+  if (!parsed.success) {
+    throw new WorkshopTavernAdapterError(diagnostic, { cause: parsed.error });
+  }
+  return parsed.data;
 }
 
 function toHostWorldbookEntry(
@@ -269,6 +320,27 @@ async function withDeadline<Value>(
   }
 }
 
+async function withDiagnostic<Value>(
+  diagnostic: WorkshopTavernFailureDiagnosticV2,
+  operation: () => Promise<Value>,
+): Promise<Value> {
+  try {
+    return await operation();
+  } catch (error) {
+    if (error instanceof WorkshopTavernAdapterError) throw error;
+    throw new WorkshopTavernAdapterError(diagnostic, { cause: error });
+  }
+}
+
+function controlEntryKind(
+  input: unknown,
+): 'binding' | 'ledger' | null {
+  if (!isRecord(input)) return null;
+  if (input.name === WORKSHOP_TAVERN_BINDING_ENTRY_NAME) return 'binding';
+  if (input.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME) return 'ledger';
+  return null;
+}
+
 export function createSillyTavernWorkshopAdapter(
   source: unknown,
 ): WorkshopTavernAdapter {
@@ -276,55 +348,148 @@ export function createSillyTavernWorkshopAdapter(
 
   return Object.freeze({
     async getCurrentCharacterId(): Promise<string> {
-      return characterIdSchema.parse(
-        await withDeadline(host.getCurrentCharacterId()),
+      return withDiagnostic(
+        { stage: 'character-session', field: 'character-id' },
+        async () => characterIdSchema.parse(
+          await withDeadline(host.getCurrentCharacterId()),
+        ),
       );
     },
 
-    async capture(): Promise<CapturedWorkshopTavernState> {
-      const characterId = await this.getCurrentCharacterId();
-      const cardName = z.string().max(1_024).parse(
-        await withDeadline(host.getCurrentCharacterName()),
-      );
-      const bindings = characterBindingsSchema.parse(
-        await withDeadline(host.getCharWorldbookNames('current')),
-      );
-      const names = z.array(worldbookNameSchema)
-        .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.worldbooks)
-        .parse(await withDeadline(host.getWorldbookNames()));
-      if (new Set(names).size !== names.length) {
-        throw new TypeError('Worldbook names are not unique');
-      }
-
-      let entryCount = 0;
-      const worldbooks = [];
-      for (const name of names) {
-        const rawEntries = arrayOfUnknown(
-          await withDeadline(host.getWorldbook(name as never)),
-        );
-        entryCount += rawEntries.length;
-        if (entryCount > WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries) {
-          throw new TypeError('Worldbook entry limit exceeded');
-        }
-        worldbooks.push({
-          name,
-          entries: rawEntries.map(normalizeWorldbookEntry),
-        });
-      }
-      const regexes = arrayOfUnknown(
-        await withDeadline(host.getTavernRegexes({
-          type: 'character',
-          name: 'current',
-        })),
-      ).map(normalizeRegex);
-
-      return captureSchema.parse({
+    async scanOwnership(): Promise<WorkshopTavernOwnershipScan> {
+      const [
         characterId,
         cardName,
         bindings,
-        worldbooks,
-        regexes,
+        names,
+      ] = await Promise.all([
+        this.getCurrentCharacterId(),
+        withDiagnostic(
+          { stage: 'character-session', field: 'card-name' },
+          async () => z.string().max(1_024).parse(
+            await withDeadline(host.getCurrentCharacterName()),
+          ),
+        ),
+        withDiagnostic(
+          { stage: 'ownership-scan', field: 'worldbook-bindings' },
+          async () => characterBindingsSchema.parse(
+            await withDeadline(host.getCharWorldbookNames('current')),
+          ),
+        ),
+        withDiagnostic(
+          { stage: 'ownership-scan', field: 'worldbook-names' },
+          async () => z.array(worldbookNameSchema)
+            .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.worldbooks)
+            .parse(await withDeadline(host.getWorldbookNames())),
+        ),
+      ]);
+      if (new Set(names).size !== names.length) {
+        throw new WorkshopTavernAdapterError({
+          stage: 'ownership-scan',
+          field: 'worldbook-names',
+        });
+      }
+
+      let entryCount = 0;
+      const ownershipWorldbooks: WorkshopTavernOwnershipWorldbookScan[] = [];
+      for (const name of names) {
+        const rawEntries = await withDiagnostic(
+          { stage: 'ownership-scan', field: 'worldbook-control-entry' },
+          async () => z.array(z.unknown()).parse(
+            await withDeadline(host.getWorldbook(name as never)),
+          ),
+        );
+        entryCount += rawEntries.length;
+        if (entryCount > WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries) {
+          throw new WorkshopTavernAdapterError({
+            stage: 'ownership-scan',
+            field: 'worldbook-control-entry',
+          });
+        }
+        const controls: WorkshopTavernControlEntryScan[] = [];
+        for (const rawEntry of rawEntries) {
+          const kind = controlEntryKind(rawEntry);
+          if (kind === null) continue;
+          try {
+            controls.push({
+              kind,
+              status: 'valid',
+              entry: normalizeWorldbookEntry(rawEntry, {
+                stage: 'ownership-scan',
+                field: 'worldbook-control-entry',
+              }),
+            });
+          } catch (error) {
+            if (!(error instanceof WorkshopTavernAdapterError)) throw error;
+            controls.push({ kind, status: 'invalid' });
+          }
+        }
+        ownershipWorldbooks.push(Object.freeze({
+          name,
+          controls: Object.freeze(controls),
+        }));
+      }
+
+      return Object.freeze({
+        characterId,
+        cardName,
+        bindings,
+        worldbookNames: Object.freeze([...names]),
+        ownershipWorldbooks: Object.freeze(ownershipWorldbooks),
       });
+    },
+
+    async readCurrentCharacterBindings(): Promise<WorkshopTavernCharacterBindings> {
+      return withDiagnostic(
+        { stage: 'content-projection', field: 'worldbook-bindings' },
+        async () => characterBindingsSchema.parse(
+          await withDeadline(host.getCharWorldbookNames('current')),
+        ),
+      );
+    },
+
+    async readWorldbook(name: string): Promise<WorkshopTavernWorldbookProjection> {
+      const parsedName = await withDiagnostic(
+        { stage: 'content-projection', field: 'worldbook' },
+        async () => worldbookNameSchema.parse(name),
+      );
+      return withDiagnostic(
+        { stage: 'content-projection', field: 'worldbook-entry' },
+        async () => {
+          const rawEntries = z.array(z.unknown())
+            .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries)
+            .parse(
+              await withDeadline(host.getWorldbook(parsedName as never)),
+            );
+          return Object.freeze({
+            name: parsedName,
+            entries: Object.freeze(rawEntries.map((entry) => (
+              normalizeWorldbookEntry(entry, {
+                stage: 'content-projection',
+                field: 'worldbook-entry',
+              })
+            ))),
+          });
+        },
+      );
+    },
+
+    async readCharacterRegexes(): Promise<readonly WorkshopTavernRegexV1[]> {
+      return withDiagnostic(
+        { stage: 'content-projection', field: 'character-regex' },
+        async () => {
+          const rawRegexes = z.array(z.unknown())
+            .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries)
+            .parse(await withDeadline(host.getTavernRegexes({
+              type: 'character',
+              name: 'current',
+            })));
+          return Object.freeze(rawRegexes.map((regex) => normalizeRegex(
+            regex,
+            { stage: 'content-projection', field: 'character-regex' },
+          )));
+        },
+      );
     },
 
     async replaceCharacterRegexes(

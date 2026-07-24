@@ -38,6 +38,7 @@ export function WorkshopPreviewFilePicker({
       aria-labelledby={headingId}
       className={styles.filePanel}
       data-compact={compact || undefined}
+      data-has-card={hasCard || undefined}
     >
       <div className={styles.componentHead}>
         <div>
@@ -45,6 +46,12 @@ export function WorkshopPreviewFilePicker({
           <p id={descriptionId}>SillyTavern 角色卡 JSON，最大 16 MiB</p>
         </div>
       </div>
+
+      <p className={styles.fileName} aria-live="polite">
+        {selectedFileName
+          ? `已读取：${selectedFileName}`
+          : hasCard ? '当前会话已读取角色卡' : '尚未选择文件'}
+      </p>
 
       <div className={styles.fileBody}>
         <label
@@ -72,11 +79,6 @@ export function WorkshopPreviewFilePicker({
           ref={inputRef}
           type="file"
         />
-        <p className={styles.fileName} aria-live="polite">
-          {selectedFileName
-            ? `已读取：${selectedFileName}`
-            : hasCard ? '当前会话已读取角色卡' : '尚未选择文件'}
-        </p>
       </div>
 
       {hasCard ? (

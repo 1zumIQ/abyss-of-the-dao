@@ -21,7 +21,10 @@ export {
   type WorkshopPreviewNoticeProps,
 } from './WorkshopPreviewNotice';
 export { WorkshopPreviewPanel } from './WorkshopPreviewPanel';
-export { WorkshopTavernSnapshotPicker } from './WorkshopTavernSnapshotPicker';
+export {
+  WorkshopTavernSnapshotPicker,
+  type WorkshopTavernSnapshotPickerRenderProps,
+} from './WorkshopTavernSnapshotPicker';
 export {
   WorkshopPreviewPanelContent,
   type WorkshopPreviewPanelContentProps,

@@ -1,6 +1,23 @@
+.pageHeadCopy {
+  width: 100%;
+  max-width: none;
+}
+
+.pageTitleRow {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.pageTitleAction {
+  flex: 0 0 auto;
+}
+
 .workspace {
   display: grid;
-  gap: var(--space-6);
+  gap: var(--space-4);
   padding-bottom: var(--space-12);
 }
 
@@ -10,12 +27,12 @@
 
 .projections {
   display: grid;
-  gap: var(--space-6);
+  gap: var(--space-4);
 }
 
 @media (max-width: 40rem) {
   .workspace {
-    gap: var(--space-5);
+    gap: var(--space-4);
     padding-bottom: var(--space-8);
   }
 }

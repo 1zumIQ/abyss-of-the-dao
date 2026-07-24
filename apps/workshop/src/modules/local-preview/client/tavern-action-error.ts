@@ -1,0 +1,98 @@
+'use client';
+
+import type {
+  WorkshopTavernFailureDiagnosticV2,
+} from '@daoyuan/catalog/embed/protocol';
+
+import { WorkshopTavernBridgeActionError } from './tavern-bridge';
+
+export type WorkshopTavernAction =
+  | 'capture'
+  | 'prepare'
+  | 'apply'
+  | 'cancel';
+
+const actionLabels: Record<WorkshopTavernAction, string> = {
+  capture: '读取当前角色',
+  prepare: '准备应用',
+  apply: '应用到 Tavern',
+  cancel: '取消应用',
+};
+
+const controllerCodeMessages: Record<
+  WorkshopTavernBridgeActionError['controllerCode'],
+  string
+> = {
+  busy: '另一个本地操作仍在进行。',
+  cancelled: '本地操作已取消。',
+  'host-incompatible': '本地 Tavern 数据无法安全读取。',
+  'input-invalid': '提交给本地控制器的数据无效。',
+  'ownership-ambiguous': '无法唯一确认 DaoYuan 管理的本地内容。',
+  'partial-apply': '写入中途失败，本地状态可能已部分改变。',
+  replay: '本次操作已失效，不能重复执行。',
+  'session-invalid': '本地 Tavern 会话已失效。',
+  stale: '本地状态已变化，需要重新读取并预览。',
+  'verification-failed': '安装内容或应用计划验证失败。',
+  'write-failed': 'Tavern 写入未完成。',
+};
+
+const stageLabels: Record<
+  WorkshopTavernFailureDiagnosticV2['stage'],
+  string
+> = {
+  'character-session': '角色会话',
+  'ownership-scan': '全局 ownership 扫描',
+  'content-projection': '当前角色内容投影',
+  'action-input': '操作输入校验',
+  'artifact-verification': '安装内容验证',
+  'apply-preflight': '应用前复核',
+  'apply-write': '本地写入',
+  'apply-readback': '写入回读',
+  'apply-final-verification': '最终状态核对',
+};
+
+const fieldLabels: Record<
+  NonNullable<WorkshopTavernFailureDiagnosticV2['field']>,
+  string
+> = {
+  'character-id': '当前角色标识',
+  'card-name': '角色名称',
+  'worldbook-bindings': '角色世界书绑定',
+  'worldbook-names': '世界书索引',
+  'worldbook-control-entry': 'ownership 控制词条',
+  'worldbook-entry': '世界书词条',
+  'worldbook-entry.strategy.keys-secondary.logic': '世界书副关键词逻辑',
+  'character-regex': '当前角色 Regex',
+  plan: '应用计划',
+  artifacts: '安装内容',
+  snapshot: '本地快照',
+  worldbook: '世界书',
+  regexes: '角色 Regex',
+};
+
+function formatDiagnostic(
+  diagnostic: WorkshopTavernFailureDiagnosticV2 | undefined,
+): string {
+  if (diagnostic === undefined) return '';
+  const field = diagnostic.field === undefined
+    ? ''
+    : `，字段：${fieldLabels[diagnostic.field]}`;
+  return ` 诊断阶段：${stageLabels[diagnostic.stage]}${field}。`;
+}
+
+export function presentWorkshopTavernActionError(
+  action: WorkshopTavernAction,
+  error: unknown,
+): string {
+  const actionLabel = actionLabels[action];
+  if (!(error instanceof WorkshopTavernBridgeActionError)) {
+    return `${actionLabel}失败：操作未完成，请重试；`
+      + '若会话已刷新，请重新打开 Workshop。';
+  }
+  const partial = error.partial && error.controllerCode !== 'partial-apply'
+    ? ' 本地状态可能已部分改变。'
+    : '';
+  return `${actionLabel}失败：${controllerCodeMessages[error.controllerCode]}`
+    + formatDiagnostic(error.diagnostic)
+    + partial;
+}

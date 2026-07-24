@@ -16,6 +16,7 @@ import type {
 } from '@/modules/local-preview/domain';
 import { analyzeLocalPreviewHistoricalRelationsV1 } from '@/modules/local-preview/domain';
 
+import { localPreviewDiagnosticPresentationV1 } from './diagnostic-overlay';
 import {
   compareViewModelText,
   freezeLocalPreviewViewModel,
@@ -526,7 +527,7 @@ function edgeStatusLabels(
   if (dependencyCycle) labels.push('依赖形成循环');
   if (attention === 'conflict') labels.push('存在冲突');
   if (attention === 'blocked') labels.push('需要处理');
-  if (attention === 'warning' && labels.length === 0) labels.push('需要确认');
+  if (attention === 'warning' && labels.length === 0) labels.push('关系待确认');
   if (labels.length === 0) labels.push(kind === 'dependency' ? '依赖关系' : '冲突关系');
   return Object.freeze(labels);
 }
@@ -735,12 +736,28 @@ function strongestAttention(
     ?? 'none';
 }
 
+function nodeWarningLabel(
+  diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[],
+  availability: LocalPreviewProposedPackageV1['availability'] | null,
+): string {
+  const categories = new Set(diagnosticCodes.map(
+    (code) => localPreviewDiagnosticPresentationV1[code].category,
+  ));
+  if (categories.has('matching')) return '条目待确认';
+  if (categories.has('relation')) return '关系需留意';
+  if (categories.has('content')) return '内容需留意';
+  if (categories.has('coverage')) return '检查范围有限';
+  if (availability === 'unresolved') return '版本待确认';
+  return '关系待确认';
+}
+
 function nodeStatusLabels(
   kind: LocalPreviewViewModelNodeKindV1,
   change: LocalPreviewGraphNodeChangeV1,
   enabled: boolean | null,
   hardPinned: boolean,
   attention: LocalPreviewGraphAttentionV1,
+  warningLabel: string,
 ): readonly string[] {
   const labels: string[] = [];
   if (change === 'added') labels.push(kind === 'package' ? '准备安装' : '准备加入');
@@ -755,7 +772,7 @@ function nodeStatusLabels(
   if (hardPinned) labels.push('版本已锁定');
   if (attention === 'conflict') labels.push('存在冲突');
   if (attention === 'blocked') labels.push('需要处理');
-  if (attention === 'warning') labels.push('需要确认');
+  if (attention === 'warning') labels.push(warningLabel);
   return Object.freeze(labels);
 }
 
@@ -930,18 +947,22 @@ export function createLocalPreviewGraphViewModelV1(
     const proposed = proposedNodes.get(nodeId);
     if (!actual && !proposed) throw new TypeError('Local preview graph node is missing');
     const representative = proposed ?? actual!;
-    const contentChangedEntryIds = diff.kind === 'package'
+    const packageContent = diff.kind === 'package'
       && diff.beforeVersion !== null
-      ? input.packageContent
-        ?.get(`${diff.id}\u0000${diff.beforeVersion}`)
-        ?.entries.filter(({ contentChangedFromActual }) => contentChangedFromActual)
-        .map(({ entryId }) => entryId) ?? []
-      : [];
+      ? input.packageContent?.get(`${diff.id}\u0000${diff.beforeVersion}`)
+      : undefined;
+    const contentChangedEntryIds = packageContent
+      ?.entries.filter(({ contentChangedFromActual }) => contentChangedFromActual)
+      .map(({ entryId }) => entryId) ?? [];
+    const hasModifiedLocalContent = packageContent?.entries.some(({ proposedContentStatus }) => (
+      proposedContentStatus === 'modified-package-content'
+    )) ?? false;
     const change = nodeChange(diff, contentChangedEntryIds.length > 0);
     const proposedActualCodes = proposedNodeDiagnosticCodes(diff, input.state);
     const proposedCodes = uniqueSortedViewModelText([
       ...proposedActualCodes,
       ...(relationCodesByNodeId.get(nodeId) ?? []),
+      ...(hasModifiedLocalContent ? ['MODIFIED_LOCAL_CONTENT' as const] : []),
     ]) as readonly LocalPreviewVerdictDiagnosticCode[];
     const proposedDiagnostics = (actual?.diagnostics ?? []).filter(({ code }) => (
       proposedActualCodes.includes(code)
@@ -953,6 +974,7 @@ export function createLocalPreviewGraphViewModelV1(
       diff.kind === 'component'
         ? diagnosticAttention(actual?.diagnostics ?? [])
         : diagnosticAttention(proposedDiagnostics),
+      hasModifiedLocalContent ? 'warning' : 'none',
       packageAvailabilityAttention(availability),
       ...(incidentAttention.get(nodeId) ?? []),
     ]);
@@ -962,6 +984,7 @@ export function createLocalPreviewGraphViewModelV1(
       proposed?.enabled ?? null,
       diff.hardPinned,
       attention,
+      nodeWarningLabel(proposedCodes, availability),
     );
     return {
       nodeId,
