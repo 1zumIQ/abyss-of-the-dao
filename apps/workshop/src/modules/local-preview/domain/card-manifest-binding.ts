@@ -352,7 +352,7 @@ export async function bindLocalSnapshotToCardManifest(
   pinnedIndex: VerifiedPinnedRegistryIndexV1,
 ): Promise<LocalCardManifestBindingV1> {
   const manifests = requireVerifiedPinnedRegistryIndexV1(pinnedIndex)
-    .wire.cardManifests;
+    .current.cardManifests;
   const nameIndex = createCardManifestExactNameIndex(manifests);
   const nameMatch = nameIndex.find(snapshot.projection.cardName);
   if (!nameMatch) return createUnsupportedCardBinding(snapshot);

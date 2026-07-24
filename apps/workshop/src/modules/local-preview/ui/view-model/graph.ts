@@ -317,12 +317,12 @@ function nodeTitle(
 ): string {
   if (!index) return node.ownerId;
   if (node.kind === 'component') {
-    return index.wire.cardManifests
+    return index.current.cardManifests
       .find(({ coreVersion }) => coreVersion === node.version)
       ?.components.find(({ id }) => id === node.ownerId)
       ?.displayName ?? node.ownerId;
   }
-  const pkg = index.wire.packages.find(({ packageId }) => packageId === node.ownerId);
+  const pkg = index.current.packages.find(({ packageId }) => packageId === node.ownerId);
   if (!pkg || pkg.availability !== 'available') return node.ownerId;
   return pkg.releases.find(({ version }) => version === node.version)?.displayName
     ?? node.ownerId;

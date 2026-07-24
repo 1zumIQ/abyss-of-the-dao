@@ -235,7 +235,7 @@ async function verifyCompleteSnapshotBytes(
     verifiedDescriptor.descriptor,
     indexBytes,
   );
-  const index = deepFreeze(verifiedIndex.wire);
+  const index = deepFreeze(verifiedIndex.current);
   return Object.freeze({
     handle: createSnapshotHandle(
       verifiedDescriptor.descriptor,

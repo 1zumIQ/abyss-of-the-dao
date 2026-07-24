@@ -79,7 +79,7 @@ function proposedPackageForPin(
   closure: HydratedReleaseDocumentClosureV1 | null,
   actualPackageIds: ReadonlySet<string>,
 ): LocalPreviewProposedPackageV1 {
-  const registryPackage = registryIndex.wire.packages.find(
+  const registryPackage = registryIndex.current.packages.find(
     (candidate) => candidate.packageId === packageId,
   );
   if (

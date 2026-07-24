@@ -26,13 +26,15 @@ const selectedPackageId = 'dlc:daoyuan.winter';
 const selectedVersion = '2.0.0';
 
 const CARD_INDEX = deepFreezeLocalPreviewValue({
+  sourceSchemaVersion: 2,
   identity: {
     bytes: new Uint8Array([0x7b]),
     byteLength: 1,
     sha256: '1'.repeat(64),
     canonicalJson: '{}',
   },
-  wire: deepFreezeLocalPreviewValue({
+  current: deepFreezeLocalPreviewValue({
+      schemaVersion: 2,
       cardManifests: [],
       packages: [{
         packageId: selectedPackageId,

@@ -167,7 +167,7 @@ export function createMaterializedRegistryReader(
 
       return Object.freeze({
         descriptor,
-        index: verifiedIndex.wire,
+        index: verifiedIndex.current,
       });
     } catch {
       // Never expose provider URLs, response bodies, key IDs, or verifier detail

@@ -1,11 +1,8 @@
-import type {
-  RegistryIndex,
-  VerifiedRegistryCanonicalWireBytes,
-} from '@/modules/registry/domain';
+import type { VerifiedRegistryIndex } from '@/modules/registry/domain';
 
 /** Descriptor-bound Registry Index verification handle for one browser session. */
 export type VerifiedPinnedRegistryIndexV1 =
-  VerifiedRegistryCanonicalWireBytes<RegistryIndex>;
+  VerifiedRegistryIndex;
 
 export class VerifiedPinnedRegistryIndexRequiredError extends Error {
   readonly code = 'VERIFIED_PINNED_REGISTRY_INDEX_REQUIRED' as const;
@@ -46,7 +43,8 @@ export function requireVerifiedPinnedRegistryIndexV1(
     || input === null
     || !Object.isFrozen(input)
     || !('identity' in input)
-    || !('wire' in input)
+    || !('current' in input)
+    || !('sourceSchemaVersion' in input)
   ) {
     throw new VerifiedPinnedRegistryIndexRequiredError();
   }
@@ -56,7 +54,11 @@ export function requireVerifiedPinnedRegistryIndexV1(
     typeof identity !== 'object'
     || identity === null
     || !Object.isFrozen(identity)
-    || !isDeepFrozenJson(candidate.wire)
+    || !isDeepFrozenJson(candidate.current)
+    || (
+      candidate.sourceSchemaVersion !== 1
+      && candidate.sourceSchemaVersion !== 2
+    )
     || !(identity.bytes instanceof Uint8Array)
     || identity.bytes.byteLength !== identity.byteLength
     || !Number.isSafeInteger(identity.byteLength)

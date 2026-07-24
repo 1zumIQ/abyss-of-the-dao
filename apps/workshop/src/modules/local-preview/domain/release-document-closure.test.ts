@@ -416,7 +416,7 @@ describe('exact ReleaseDocument closure hydration', () => {
     const fixture = await createDeterministicFixture();
     const unverifiedIndex = Object.freeze({
       ...fixture.index,
-      wire: decodeRegistryIndexWire(fixture.index.wire),
+      current: decodeRegistryIndexWire(fixture.index.current),
     });
 
     await expect(hydrateExactReleaseDocumentClosureV1({

@@ -5,19 +5,19 @@ import { getDownloadUrl } from '@vercel/blob';
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-  RegistryIndexSchemaVersion,
   assertReleaseDocumentMatchesIndexReleaseV1,
   encodeRegistryCanonicalJson,
   registryIndexPathnameSchemaV1,
   registryIndexWireSchemaV2,
   registryReleaseDocumentPathnameSchemaV1,
   releaseDocumentWireSchemaV1,
-  verifyRegistryCanonicalWireBytes,
+  verifyRegistryIndexCanonicalBytes,
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
+  type RegistryCanonicalIdentity,
   type RegistryAvailablePackageV2,
-  type RegistryIndex,
   type ReleaseDocumentWireV1,
   type VerifiedRegistryCanonicalWireBytes,
+  type VerifiedRegistryIndex,
 } from '@/modules/registry/domain';
 import {
   readWorkshopBlobWithinLimit,
@@ -73,7 +73,7 @@ export type PublishedRegistryImmutableObjectV1 = Readonly<{
 export type PublishRegistryIndexObjectV1Input = Readonly<{
   store: WorkshopBlobStorePort<'public'>;
   pathname: ServerOwnedBlobPathname;
-  verifiedIndex: VerifiedRegistryCanonicalWireBytes<RegistryIndex>;
+  verifiedIndex: VerifiedRegistryIndex;
   signal?: AbortSignal;
 }>;
 
@@ -87,27 +87,37 @@ export type PublishReleaseDocumentObjectV1Input = Readonly<{
   signal?: AbortSignal;
 }>;
 
-type PreparedRegistryObjectV1 = Readonly<{
-  kind: RegistryPublishedObjectKind;
+type PreparedRegistryIndexObjectV1 = Readonly<{
+  kind: 'index';
   pathname: ServerOwnedBlobPathname;
-  verified: VerifiedRegistryCanonicalWireBytes<
-    RegistryIndex | ReleaseDocumentWireV1
-  >;
+  verified: VerifiedRegistryIndex;
   maximumReadBytes: number;
   verifyReadback: (
     bytes: Uint8Array,
-  ) => Promise<VerifiedRegistryCanonicalWireBytes<
-    RegistryIndex | ReleaseDocumentWireV1
-  >>;
+  ) => Promise<VerifiedRegistryIndex>;
 }>;
+
+type PreparedReleaseDocumentObjectV1 = Readonly<{
+  kind: 'release-document';
+  pathname: ServerOwnedBlobPathname;
+  verified: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV1>;
+  maximumReadBytes: number;
+  verifyReadback: (
+    bytes: Uint8Array,
+  ) => Promise<VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV1>>;
+}>;
+
+type PreparedRegistryObjectV1 =
+  | PreparedRegistryIndexObjectV1
+  | PreparedReleaseDocumentObjectV1;
 
 function fail(reason: RegistryImmutableObjectPublicationFailure): never {
   throw new RegistryImmutableObjectPublicationError(reason);
 }
 
 function canonicalIdentityMatches(
-  expected: VerifiedRegistryCanonicalWireBytes<unknown>,
-  actual: VerifiedRegistryCanonicalWireBytes<unknown>,
+  expected: Readonly<{ identity: RegistryCanonicalIdentity }>,
+  actual: Readonly<{ identity: RegistryCanonicalIdentity }>,
 ): boolean {
   return expected.identity.sha256 === actual.identity.sha256
     && expected.identity.byteLength === actual.identity.byteLength
@@ -119,21 +129,22 @@ async function prepareRegistryIndex(
 ): Promise<PreparedRegistryObjectV1> {
   try {
     const supplied = input.verifiedIndex;
-    const verified = await verifyRegistryCanonicalWireBytes({
-      lineage: 'registry-index',
-      currentSchemaVersion: RegistryIndexSchemaVersion,
-      schema: registryIndexWireSchemaV2,
-      bytes: supplied.identity.bytes,
-      maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-      expectedIdentity: supplied.identity,
-    });
-    const suppliedWire = encodeRegistryCanonicalJson(
+    const verified = await verifyRegistryIndexCanonicalBytes(
+      supplied.identity.bytes,
+      supplied.identity,
+    );
+    const suppliedCurrent = encodeRegistryCanonicalJson(
       registryIndexWireSchemaV2,
-      supplied.wire,
+      supplied.current,
+    );
+    const verifiedCurrent = encodeRegistryCanonicalJson(
+      registryIndexWireSchemaV2,
+      verified.current,
     );
     if (
       !canonicalIdentityMatches(supplied, verified)
-      || suppliedWire.canonicalJson !== verified.identity.canonicalJson
+      || supplied.sourceSchemaVersion !== verified.sourceSchemaVersion
+      || suppliedCurrent.canonicalJson !== verifiedCurrent.canonicalJson
     ) {
       return fail('invalid-canonical-input');
     }
@@ -151,14 +162,10 @@ async function prepareRegistryIndex(
       pathname: authenticatedPathname,
       verified,
       maximumReadBytes: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-      verifyReadback: (bytes: Uint8Array) => verifyRegistryCanonicalWireBytes({
-        lineage: 'registry-index',
-        currentSchemaVersion: RegistryIndexSchemaVersion,
-        schema: registryIndexWireSchemaV2,
+      verifyReadback: (bytes: Uint8Array) => verifyRegistryIndexCanonicalBytes(
         bytes,
-        maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-        expectedIdentity: verified.identity,
-      }),
+        verified.identity,
+      ),
     });
   } catch (error) {
     if (error instanceof RegistryImmutableObjectPublicationError) throw error;
