@@ -209,7 +209,12 @@ function bodyBytes(input: PutWorkshopBlobInput): Uint8Array {
   throw new TypeError('Test publisher only accepts bounded non-Blob bodies');
 }
 
-type PutMode = 'normal' | 'lost-response' | 'reject' | 'wrong-response';
+type PutMode =
+  | 'normal'
+  | 'lost-response'
+  | 'reject'
+  | 'wrong-response'
+  | 'normalized-write-url';
 
 function createPublicStore(mode: PutMode = 'normal') {
   const objects = new Map<string, StoredObject>();
@@ -219,7 +224,13 @@ function createPublicStore(mode: PutMode = 'normal') {
     if (objects.has(input.pathname)) throw rejection;
 
     const bytes = bodyBytes(input);
-    const metadata = metadataFor(input.pathname, bytes);
+    const readbackUrl = mode === 'normalized-write-url'
+      ? `https://Workshop-Public.example/${input.pathname}`
+      : publicUrl(input.pathname);
+    const metadata = metadataFor(input.pathname, bytes, {
+      url: readbackUrl,
+      downloadUrl: getDownloadUrl(readbackUrl),
+    });
     objects.set(input.pathname, Object.freeze({ bytes, metadata }));
     if (mode === 'lost-response') throw rejection;
     if (mode === 'wrong-response') {
@@ -232,10 +243,13 @@ function createPublicStore(mode: PutMode = 'normal') {
         etag: metadata.etag,
       };
     }
+    const writtenUrl = mode === 'normalized-write-url'
+      ? publicUrl(input.pathname)
+      : metadata.url;
     return {
       pathname: metadata.pathname,
-      url: metadata.url,
-      downloadUrl: metadata.downloadUrl,
+      url: writtenUrl,
+      downloadUrl: getDownloadUrl(writtenUrl),
       contentType: metadata.contentType,
       contentDisposition: metadata.contentDisposition,
       etag: metadata.etag,
@@ -379,6 +393,25 @@ describe('Registry immutable canonical object publisher', () => {
       disposition: 'replayed',
       destination: { url },
     });
+  });
+
+  it('accepts equivalent provider write and readback URL spellings', async () => {
+    const verified = await verifiedIndex();
+    const pathname = indexPathname(verified);
+    const harness = createPublicStore('normalized-write-url');
+
+    await expect(publishRegistryIndexObjectV1({
+      store: harness.store,
+      pathname,
+      verifiedIndex: verified,
+    })).resolves.toMatchObject({
+      disposition: 'created',
+      destination: {
+        url: `https://Workshop-Public.example/${pathname}`,
+      },
+    });
+    expect(harness.put).toHaveBeenCalledOnce();
+    expect(harness.get).toHaveBeenCalledOnce();
   });
 
   it('recovers a lost PUT response only from an exact verified object', async () => {

@@ -259,6 +259,14 @@ function cacheControlMatches(cacheControl: string): boolean {
   );
 }
 
+function sameUrl(left: string, right: string): boolean {
+  try {
+    return new URL(left).href === new URL(right).href;
+  } catch {
+    return false;
+  }
+}
+
 function metadataMatches(
   metadata: WorkshopBlobMetadata<'public'>,
   prepared: PreparedRegistryObjectV1,
@@ -279,8 +287,8 @@ function metadataMatches(
     && (
       written === undefined
       || (
-        metadata.url === written.url
-        && metadata.downloadUrl === written.downloadUrl
+        sameUrl(metadata.url, written.url)
+        && sameUrl(metadata.downloadUrl, written.downloadUrl)
         && metadata.etag === written.etag
         && metadata.contentDisposition === written.contentDisposition
       )

@@ -35,6 +35,7 @@ export const WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS = 4;
 export const WORKSHOP_REGISTRY_RENEWAL_WINDOW_MILLISECONDS = 24 * 60 * 60 * 1_000;
 
 const BOOTSTRAP_SOURCE_CHANGED_AT = '1970-01-01T00:00:00.000Z';
+const REGISTRY_MAINTENANCE_IDEMPOTENCY_EPOCH = 2;
 
 export type RegistryMaintenanceBaseV1 =
   | Readonly<{ kind: 'empty' }>
@@ -285,7 +286,10 @@ function maintenanceIdempotencyPrefix(
   baseIdentity: string,
   targetHash: string,
 ): string {
-  return `maintenance:${kind}:base:${baseIdentity}:target:${targetHash}`;
+  return (
+    `maintenance:v${REGISTRY_MAINTENANCE_IDEMPOTENCY_EPOCH}:`
+    + `${kind}:base:${baseIdentity}:target:${targetHash}`
+  );
 }
 
 function queueFailure(result: RegistryMetadataQueueDrainResult): never {
