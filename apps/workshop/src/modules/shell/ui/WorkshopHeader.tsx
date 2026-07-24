@@ -66,9 +66,9 @@ const NAV_ITEMS: readonly NavItem[] = [
 export function WorkshopHeader() {
   const pathname = usePathname() ?? '';
   const creatorActive = NAV_ITEMS[2].isActive(pathname);
-  const insideAdministration = pathname.startsWith('/workshop/admin');
   const auth = useWorkshopBrowserAuth();
   const embedMode = useWorkshopEmbedMode();
+  const openAdministrationInNewWindow = embedMode === 'embed';
 
   function openAccountSettings(): void {
     auth.openSettings(
@@ -94,7 +94,7 @@ export function WorkshopHeader() {
               href={item.href}
               aria-current={item.isActive(pathname) ? 'page' : undefined}
               {...(
-                item.href.startsWith('/workshop/admin') && !insideAdministration
+                item.href.startsWith('/workshop/admin') && openAdministrationInNewWindow
                   ? { target: '_blank', rel: 'noopener noreferrer' }
                   : {}
               )}
@@ -160,7 +160,8 @@ export function WorkshopHeader() {
                         href={item.href}
                         aria-current={item.isActive(pathname) ? 'page' : undefined}
                         {...(
-                          item.href.startsWith('/workshop/admin') && !insideAdministration
+                          item.href.startsWith('/workshop/admin') &&
+                          openAdministrationInNewWindow
                             ? { target: '_blank', rel: 'noopener noreferrer' }
                             : {}
                         )}
