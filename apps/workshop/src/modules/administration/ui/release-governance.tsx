@@ -13,9 +13,11 @@ import { formatAdministrationDateTime } from './format';
 
 export function ReleaseGovernance({
   nextHref,
+  onReadModelChanged,
   releases,
 }: Readonly<{
   nextHref: Route | null;
+  onReadModelChanged?: () => void | Promise<unknown>;
   releases: WorkshopPackageReleaseGovernanceReadModelV1;
 }>) {
   const pkg = releases.package;
@@ -126,6 +128,7 @@ export function ReleaseGovernance({
                       availability={release.availability}
                       availabilityRevision={release.availabilityRevision}
                       availabilityUpdatedAt={release.availabilityUpdatedAt}
+                      onReadModelChanged={onReadModelChanged}
                       packageId={pkg.packageId}
                       packageRecordId={pkg.packageRecordId}
                       releaseId={release.releaseId}

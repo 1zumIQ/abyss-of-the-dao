@@ -12,7 +12,6 @@ import Link from 'next/link';
 import semver from 'semver';
 import {
   type KeyboardEvent,
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -22,25 +21,27 @@ import {
 import type {
   WorkshopAuthoringEditorRelationsV1,
   WorkshopDraftResolutionPreviewAttemptV1,
-  WorkshopDraftResolutionPreviewV1,
 } from '@/modules/authoring/domain';
+import { WorkshopDataError } from '@/modules/client-data';
 import {
   workshopPackagePagePath,
   type RegistryTargetV1,
 } from '@/modules/registry/domain';
 
 import {
-  getDraftResolutionPreview,
   getRelationsSection,
   saveRelationsSection,
-  searchRegistryTargets,
-  WorkshopAuthoringApiError,
 } from '../../api';
 import {
-  DraftRevisionConflictError,
   useAutosave,
+  useDraftCoordinatorSnapshot,
   useDraftSection,
 } from '../../state';
+import {
+  isDraftProjectionSafe,
+  useDraftResolutionPreviewProjection,
+  useRegistryTargetSearch,
+} from '../data';
 import { focusEditorElement, relationRegionIdForPointer } from '../navigation';
 
 export type RelationsValue = Pick<
@@ -243,7 +244,6 @@ function ResolvedAttemptDetails({ attempt }: { attempt: ResolvedAttempt }) {
 
 export interface RelationsEditorProps {
   initial: WorkshopAuthoringEditorRelationsV1;
-  initialPreview: WorkshopDraftResolutionPreviewV1 | null;
   editable: boolean;
   packageId: string;
   focusPointer?: string | null;
@@ -255,31 +255,8 @@ export function RelationsEditor({
   focusPointer = null,
   focusRelation = null,
   initial,
-  initialPreview,
   packageId,
 }: RelationsEditorProps) {
-  const [preview, setPreview] = useState(initialPreview);
-  const [previewMessage, setPreviewMessage] = useState<string | null>(
-    initialPreview ? null : '草稿仍有未完成字段；补全后会使用真实 Registry 重新解析。',
-  );
-  const refreshPreview = useCallback(async (expectedRevision: number) => {
-    try {
-      const nextPreview = await getDraftResolutionPreview(initial.draftId);
-      if (nextPreview.revision !== expectedRevision) {
-        throw new DraftRevisionConflictError('依赖预览对应的草稿版本已变化');
-      }
-      setPreview(nextPreview);
-      setPreviewMessage(null);
-    } catch (error) {
-      if (error instanceof DraftRevisionConflictError) throw error;
-      setPreview(null);
-      setPreviewMessage(
-        error instanceof WorkshopAuthoringApiError && error.status === 422
-          ? '草稿仍有未完成字段；补全后会使用真实 Registry 重新解析。'
-          : error instanceof Error ? error.message : '暂时无法生成依赖预览',
-      );
-    }
-  }, [initial.draftId]);
   const adapter = useMemo(() => ({
     load: async () => {
       const loaded = await getRelationsSection(initial.draftId);
@@ -288,34 +265,64 @@ export function RelationsEditor({
         value: { dependencies: loaded.dependencies, conflicts: loaded.conflicts },
       };
     },
-    save: async (value: RelationsValue, expectedRevision: number) => {
-      const result = await saveRelationsSection(initial.draftId, expectedRevision, value);
-      await refreshPreview(result.revision);
-      return result;
-    },
+    save: (value: RelationsValue, expectedRevision: number) => (
+      saveRelationsSection(initial.draftId, expectedRevision, value)
+    ),
     equal: relationsEqual,
-  }), [initial.draftId, refreshPreview]);
+  }), [initial.draftId]);
   const controller = useDraftSection<RelationsValue>('relations', {
     revision: initial.revision,
     value: { dependencies: initial.dependencies, conflicts: initial.conflicts },
   }, adapter);
   useAutosave(controller);
+  const coordinator = useDraftCoordinatorSnapshot();
+  const previewState = useDraftResolutionPreviewProjection(
+    initial.draftId,
+    coordinator,
+  );
+  const preview = previewState.data ?? null;
+  const projectionSafe = isDraftProjectionSafe(coordinator);
+  const previewMessage = !projectionSafe
+    ? null
+    : previewState.error instanceof WorkshopDataError
+      && previewState.error.status === 422
+      ? '草稿仍有未完成字段；补全后会使用真实 Registry 重新解析。'
+      : previewState.error instanceof Error
+        ? previewState.error.message
+        : previewState.isLoading
+          ? '正在使用真实 Registry 生成解析预览…'
+          : null;
   const value = controller.snapshot.value;
   const [kind, setKind] = useState<RelationKind>('dependencies');
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<readonly RegistryTargetV1[]>([]);
   const [resultsOpen, setResultsOpen] = useState(false);
   const [selected, setSelected] = useState<RegistryTargetV1 | null>(null);
   const [mode, setMode] = useState<RangeMode>('compatible');
   const [selectedVersion, setSelectedVersion] = useState('');
   const [customRange, setCustomRange] = useState('');
-  const [searching, setSearching] = useState(false);
-  const [searchMessage, setSearchMessage] = useState<string | null>(null);
   const [touchedRangeKeys, setTouchedRangeKeys] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchResultsRef = useRef<HTMLDivElement>(null);
+  const searchState = useRegistryTargetSearch(query);
+  const normalizedQuery = query.normalize('NFC').trim();
+  const results = useMemo(
+    () => searchState.normalizedQuery === normalizedQuery
+      ? (searchState.data ?? []).filter(({ targetId }) => targetId !== packageId)
+      : [],
+    [
+      normalizedQuery,
+      packageId,
+      searchState.data,
+      searchState.normalizedQuery,
+    ],
+  );
+  const searching = normalizedQuery.length >= 2
+    && (searchState.isLoading || searchState.isValidating);
+  const searchMessage = searchState.error instanceof Error
+    ? searchState.error.message
+    : searchState.error ? '无法搜索正式发布目标' : null;
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -327,31 +334,6 @@ export function RelationsEditor({
     });
     return () => window.cancelAnimationFrame(frame);
   }, [focusPointer, focusRelation]);
-
-  useEffect(() => {
-    if (query.trim().length < 2) {
-      return undefined;
-    }
-    let active = true;
-    const timeout = window.setTimeout(() => {
-      void searchRegistryTargets(query).then((targets) => {
-        if (!active) return;
-        setResults(targets.filter(({ targetId }) => targetId !== packageId));
-        setSearchMessage(null);
-      }).catch((error: unknown) => {
-        if (!active) return;
-        setResults([]);
-        setResultsOpen(false);
-        setSearchMessage(error instanceof Error ? error.message : '无法搜索正式发布目标');
-      }).finally(() => {
-        if (active) setSearching(false);
-      });
-    }, 280);
-    return () => {
-      active = false;
-      window.clearTimeout(timeout);
-    };
-  }, [packageId, query]);
 
   const candidateRange = selected
     ? rangeFor(selected, mode, customRange, selectedVersion)
@@ -415,7 +397,6 @@ export function RelationsEditor({
     setSelected(null);
     setSelectedVersion('');
     setQuery('');
-    setResults([]);
     setResultsOpen(false);
     setCustomRange('');
   }
@@ -575,14 +556,7 @@ export function RelationsEditor({
                     const nextQuery = event.currentTarget.value;
                     setQuery(nextQuery);
                     setSelected(null);
-                    setResults([]);
                     setResultsOpen(nextQuery.trim().length >= 2);
-                    setSearchMessage(null);
-                    if (nextQuery.trim().length < 2) {
-                      setSearching(false);
-                    } else {
-                      setSearching(true);
-                    }
                   }}
                   onFocus={() => {
                     if (results.length > 0) setResultsOpen(true);
@@ -697,7 +671,7 @@ export function RelationsEditor({
         <div className="c-panel__head">
           <h3 className="c-panel__title" id="relations-preview-title">Registry 解析预览</h3>
           <Badge variant={preview?.resolvable ? 'default' : 'outline'}>
-            {controller.snapshot.state === 'dirty' || controller.snapshot.state === 'saving'
+            {!projectionSafe
               ? '等待保存后刷新'
               : preview?.resolvable ? '可解析' : '需处理'}
           </Badge>

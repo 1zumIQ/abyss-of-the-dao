@@ -47,6 +47,10 @@ const LIMIT_PATTERN = /^(?:[1-9]|[1-4]\d|50)$/u;
 export type WorkshopPackageReleaseHandlerDependencies = Readonly<{
   getModerationRequestService: () => WorkshopPackageReleaseModerationRequestService;
   getReadRequestService: () => WorkshopPackageReleaseReadRequestService;
+  requirePrimarySession: (
+    request: Request,
+    environment: WorkshopEnvironment,
+  ) => Promise<void>;
   evaluateMutationRequest: (
     request: Request,
     environment: WorkshopEnvironment,
@@ -129,10 +133,26 @@ export function parseWorkshopPackageReleaseGovernanceQuery(request: Request) {
 export function createWorkshopPackageReleaseHttpHandlers(
   dependencies: WorkshopPackageReleaseHandlerDependencies,
 ) {
-  function unavailable(request: Request): Response | null {
+  async function assertPrimarySession(
+    request: Request,
+  ): Promise<Response | null> {
+    try {
+      await dependencies.requirePrimarySession(
+        request,
+        dependencies.environment,
+      );
+      return null;
+    } catch (error) {
+      return mapWorkshopModerationHttpError(error);
+    }
+  }
+
+  async function unavailable(request: Request): Promise<Response | null> {
     if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
       return workshopModerationHttpError('NOT_FOUND');
     }
+    const unauthenticated = await assertPrimarySession(request);
+    if (unauthenticated) return unauthenticated;
     const boundary = dependencies.evaluateMutationRequest(
       request,
       dependencies.environment,
@@ -149,7 +169,7 @@ export function createWorkshopPackageReleaseHttpHandlers(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
-    const denied = unavailable(request);
+    const denied = await unavailable(request);
     if (denied) return denied;
     const parameters = await readParameters(params);
     if (!parameters) return workshopModerationHttpError('NOT_FOUND');
@@ -192,7 +212,7 @@ export function createWorkshopPackageReleaseHttpHandlers(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
-    const denied = unavailable(request);
+    const denied = await unavailable(request);
     if (denied) return denied;
     const parameters = await readParameters(params);
     if (!parameters) return workshopModerationHttpError('NOT_FOUND');
@@ -238,6 +258,8 @@ export function createWorkshopPackageReleaseHttpHandlers(
     if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
       return workshopModerationHttpError('NOT_FOUND');
     }
+    const unauthenticated = await assertPrimarySession(request);
+    if (unauthenticated) return unauthenticated;
     const parameters = await readPackageParameters(params);
     if (!parameters) return workshopModerationHttpError('NOT_FOUND');
     const query = parseWorkshopPackageReleaseGovernanceQuery(request);

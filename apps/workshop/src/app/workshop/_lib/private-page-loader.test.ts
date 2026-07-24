@@ -49,28 +49,14 @@ describe('private Workshop page loader', () => {
       }));
   });
 
-  it('protects every private authoring, review, and administration leaf loader', () => {
+  it('protects every remaining private authoring leaf loader', () => {
     const authoring = source('./authoring-page.ts');
-    const review = source('../review/_lib/page-data.ts');
-    const administration = source('../admin/_lib/page-data.ts');
 
     const authoringLoaders = authoring.match(/^export const load\w+ = .+$/gm) ?? [];
-    const reviewLoaders = review.match(/^export const read\w+ = .+$/gm) ?? [];
-    const administrationLoaders = administration.match(
-      /^export const read\w+ = .+$/gm,
-    ) ?? [];
 
     expect(authoringLoaders).not.toHaveLength(0);
-    expect(reviewLoaders).not.toHaveLength(0);
-    expect(administrationLoaders).not.toHaveLength(0);
     expect(authoringLoaders.every((line) => (
       line.includes('privateWorkshopPageLoader(cache(')
-    ))).toBe(true);
-    expect(reviewLoaders.every((line) => (
-      line.includes('privateWorkshopPageLoader(')
-    ))).toBe(true);
-    expect(administrationLoaders.every((line) => (
-      line.includes('privateWorkshopPageLoader(')
     ))).toBe(true);
   });
 });

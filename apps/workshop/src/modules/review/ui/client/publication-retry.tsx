@@ -1,12 +1,13 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { useSWRConfig } from 'swr';
 import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
 
 import { releasePublicationStatusSchema } from '@/modules/publication/domain';
+import { workshopDataInvalidations } from '@/modules/client-data';
 
 import { retryPublicationUiCommandSchema } from './commands';
 import { sendWorkshopMutation, WorkshopMutationError } from '@/modules/shell/ui';
@@ -29,7 +30,7 @@ export function PublicationRetry({
   releasePublicationId,
   canRetry,
 }: PublicationRetryProps) {
-  const router = useRouter();
+  const { mutate } = useSWRConfig();
   const [clientRequestId, setClientRequestId] = useState(() => uuidV7());
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -49,7 +50,10 @@ export function PublicationRetry({
       });
       setClientRequestId(uuidV7());
       setMessage('重试已登记；发布任务将在持久化状态上继续执行。');
-      router.refresh();
+      await Promise.all(
+        workshopDataInvalidations.reviewPublicationRetried(releasePublicationId)
+          .map((key) => mutate(key)),
+      );
     } catch (error) {
       setMessage(
         error instanceof WorkshopMutationError

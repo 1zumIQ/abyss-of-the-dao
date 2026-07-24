@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
+
+export const WorkshopCardManifestAdministrationSchemaVersion = 1 as const;
 
 const sha256Schema = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 const sourceSchema = z.strictObject({
@@ -51,6 +54,12 @@ export const cardManifestAdministrationViewSchemaV1 = z.strictObject({
     components: z.array(componentSchema),
   }),
 });
+
+export const cardManifestAdministrationResponseSchemaV1 =
+  createEnvelopeSchema(
+    WorkshopCardManifestAdministrationSchemaVersion,
+    cardManifestAdministrationViewSchemaV1,
+  );
 
 export type CardManifestAdministrationViewV1 = z.infer<
   typeof cardManifestAdministrationViewSchemaV1

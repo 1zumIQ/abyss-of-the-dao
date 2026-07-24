@@ -21,6 +21,10 @@ type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
 export type WorkshopPackageGovernanceHandlerDependencies = Readonly<{
   getRequestService: () => WorkshopPackageGovernanceRequestService;
+  requirePrimarySession: (
+    request: Request,
+    environment: WorkshopEnvironment,
+  ) => Promise<void>;
   environment: WorkshopEnvironment;
 }>;
 
@@ -88,6 +92,14 @@ export function createWorkshopPackageGovernanceHttpHandlers(
     async listPublishedPackages(request: Request): Promise<Response> {
       if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
         return workshopModerationHttpError('NOT_FOUND');
+      }
+      try {
+        await dependencies.requirePrimarySession(
+          request,
+          dependencies.environment,
+        );
+      } catch (error) {
+        return mapWorkshopModerationHttpError(error);
       }
       const query = parseWorkshopPackageGovernanceQuery(request);
       if (!query) return workshopModerationHttpError('INVALID_REQUEST');

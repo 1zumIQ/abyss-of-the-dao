@@ -1,7 +1,6 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { v7 as uuidV7 } from 'uuid';
 
@@ -36,6 +35,7 @@ export function ReleaseModerationAction({
   availability,
   availabilityRevision,
   availabilityUpdatedAt,
+  onReadModelChanged,
   packageId,
   packageRecordId,
   releaseId,
@@ -44,12 +44,12 @@ export function ReleaseModerationAction({
   availability: 'available' | 'yanked';
   availabilityRevision: number;
   availabilityUpdatedAt: string;
+  onReadModelChanged?: () => void | Promise<unknown>;
   packageId: string;
   packageRecordId: string;
   releaseId: string;
   version: string;
 }>) {
-  const router = useRouter();
   const pendingSubmission = useRef(false);
   const reusableIdentity = useRef<ReusableMutationIdentity | null>(null);
   const [open, setOpen] = useState(false);
@@ -135,7 +135,7 @@ export function ReleaseModerationAction({
         message: '版本状态已保存，公开目录稍后同步。',
         tone: 'success',
       });
-      router.refresh();
+      await onReadModelChanged?.();
     } catch (mutationError) {
       const conflict = mutationError instanceof WorkshopMutationError
         && mutationError.status === 409;
@@ -157,7 +157,7 @@ export function ReleaseModerationAction({
               : '页面中的版本状态已变化，请刷新后重新确认。',
           tone: 'error',
         });
-        router.refresh();
+        await onReadModelChanged?.();
       } else {
         setError(mutationError instanceof WorkshopMutationError
           ? mutationError.message

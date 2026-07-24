@@ -16,6 +16,7 @@ const occurredAt = '2026-07-19T04:00:00.000Z';
 const enabledEnvironment = Object.freeze({
   DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
 });
+const allowPrimarySession = vi.fn(async () => undefined);
 
 const summary = Object.freeze({
   publisherId,
@@ -121,6 +122,7 @@ describe('Workshop publisher administration HTTP handlers', () => {
     const evaluate = vi.fn(() => ({ ok: true as const }));
     const handlers = createWorkshopPublisherAdminHttpHandlers({
       getRequestService,
+      requirePrimarySession: allowPrimarySession,
       mutationBoundary: { evaluate },
       environment: {},
     });
@@ -148,6 +150,7 @@ describe('Workshop publisher administration HTTP handlers', () => {
     const service = createService();
     const handlers = createWorkshopPublisherAdminHttpHandlers({
       getRequestService: () => service,
+      requirePrimarySession: allowPrimarySession,
       mutationBoundary: {
         evaluate: () => ({ ok: false, reason: 'ORIGIN_FORBIDDEN' }),
       },
@@ -178,6 +181,7 @@ describe('Workshop publisher administration HTTP handlers', () => {
     const service = createService();
     const handlers = createWorkshopPublisherAdminHttpHandlers({
       getRequestService: () => service,
+      requirePrimarySession: allowPrimarySession,
       mutationBoundary: { evaluate: () => ({ ok: true }) },
       environment: enabledEnvironment,
     });
@@ -265,11 +269,13 @@ describe('Workshop publisher administration HTTP handlers', () => {
     });
     const forbiddenHandlers = createWorkshopPublisherAdminHttpHandlers({
       getRequestService: () => forbiddenService,
+      requirePrimarySession: allowPrimarySession,
       mutationBoundary: { evaluate: () => ({ ok: true }) },
       environment: enabledEnvironment,
     });
     const missingHandlers = createWorkshopPublisherAdminHttpHandlers({
       getRequestService: () => missingService,
+      requirePrimarySession: allowPrimarySession,
       mutationBoundary: { evaluate: () => ({ ok: true }) },
       environment: enabledEnvironment,
     });
@@ -305,6 +311,7 @@ describe('Workshop publisher administration HTTP handlers', () => {
     });
     const handlers = createWorkshopPublisherAdminHttpHandlers({
       getRequestService: () => service,
+      requirePrimarySession: allowPrimarySession,
       mutationBoundary: { evaluate: () => ({ ok: true }) },
       environment: enabledEnvironment,
     });
@@ -340,6 +347,7 @@ describe('Workshop publisher administration HTTP handlers', () => {
     });
     const handlers = createWorkshopPublisherAdminHttpHandlers({
       getRequestService: () => leakingService,
+      requirePrimarySession: allowPrimarySession,
       mutationBoundary: { evaluate: () => ({ ok: true }) },
       environment: enabledEnvironment,
     });

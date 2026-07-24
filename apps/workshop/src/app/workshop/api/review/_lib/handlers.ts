@@ -22,6 +22,8 @@ import {
   reviewQueueTransportResponseSchemaV1,
   reviewSubmissionDetailTransportResponseSchemaV1,
   reviewSubmissionEntryRawTransportResponseSchemaV1,
+  reviewSubmissionSectionQuerySchemaV1,
+  reviewSubmissionSectionTransportResponseSchemaV1,
   type AcquireReviewClaimTransportCommandV1,
   type AuthorSubmissionRejectionTransportV1,
   type CreateAuthorRejectedRevisionCommandV1,
@@ -33,6 +35,8 @@ import {
   type ReviewQueueTransportV1,
   type ReviewSubmissionDetailTransportV1,
   type ReviewSubmissionEntryRawTransportV1,
+  type ReviewSubmissionSectionQueryV1,
+  type ReviewSubmissionSectionTransportV1,
 } from '@/modules/review/domain';
 import {
   hasNoQueryParameters,
@@ -131,6 +135,12 @@ export type WorkshopReviewRouteService = Readonly<{
     command: GetReviewSubmissionCommandV1,
     environment?: WorkshopEnvironment,
   ) => Promise<ReviewSubmissionDetailTransportV1>;
+  getSubmissionSection: (
+    request: Request,
+    command: GetReviewSubmissionCommandV1,
+    query: ReviewSubmissionSectionQueryV1,
+    environment?: WorkshopEnvironment,
+  ) => Promise<ReviewSubmissionSectionTransportV1>;
   getSubmissionReadme: (
     request: Request,
     command: GetReviewSubmissionCommandV1,
@@ -213,6 +223,49 @@ function submissionCommand(submissionId: string): GetReviewSubmissionCommandV1 {
   });
 }
 
+function parseSubmissionSectionQuery(
+  request: Request,
+): ReviewSubmissionSectionQueryV1 | null {
+  const search = new URL(request.url).searchParams;
+  const values = new Map<string, string>();
+  for (const [key, value] of search) {
+    if (values.has(key)) return null;
+    values.set(key, value);
+  }
+  const allowed = new Set(['section', 'offset', 'entryId', 'path']);
+  if ([...values.keys()].some((key) => !allowed.has(key))) return null;
+  const kind = values.get('section');
+  if (!kind) return null;
+  const allowedByKind: Readonly<Record<string, ReadonlySet<string>>> = {
+    package: new Set(['section']),
+    relations: new Set(['section', 'offset']),
+    entries: new Set(['section', 'offset']),
+    entry: new Set(['section', 'entryId']),
+    readme: new Set(['section']),
+    styles: new Set(['section', 'offset']),
+    style: new Set(['section', 'path']),
+    assets: new Set(['section', 'offset']),
+    validation: new Set(['section', 'offset']),
+    feedback: new Set(['section', 'offset']),
+  };
+  const allowedForKind = allowedByKind[kind];
+  if (
+    !allowedForKind
+    || [...values.keys()].some((key) => !allowedForKind.has(key))
+  ) {
+    return null;
+  }
+  const offset = values.get('offset');
+  if (offset !== undefined && !/^(?:0|[1-9]\d*)$/u.test(offset)) return null;
+  const parsed = reviewSubmissionSectionQuerySchemaV1.safeParse({
+    kind,
+    ...(offset === undefined ? {} : { offset: Number(offset) }),
+    ...(values.has('entryId') ? { entryId: values.get('entryId') } : {}),
+    ...(values.has('path') ? { path: values.get('path') } : {}),
+  });
+  return parsed.success ? parsed.data : null;
+}
+
 export function createWorkshopReviewHttpHandlers(
   dependencies: WorkshopReviewHandlerDependencies,
 ) {
@@ -278,6 +331,37 @@ export function createWorkshopReviewHttpHandlers(
         schemaVersion: WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION,
         data: detail,
       }, { headers: WORKSHOP_REVIEW_NO_STORE_HEADERS });
+    } catch (error) {
+      return mapWorkshopReviewHttpError(error);
+    }
+  }
+
+  async function getSubmissionSection(
+    request: Request,
+    params: Promise<DynamicParameters>,
+  ): Promise<Response> {
+    const unavailable = disabled();
+    if (unavailable) return unavailable;
+    const parameters = await readParameters(params, submissionParametersSchema);
+    if (!parameters) return workshopReviewHttpError('NOT_FOUND');
+    const query = parseSubmissionSectionQuery(request);
+    if (!query) return workshopReviewHttpError('INVALID_REQUEST');
+
+    try {
+      const section = await dependencies.getRequestService().getSubmissionSection(
+        request,
+        submissionCommand(parameters.submissionId),
+        query,
+        dependencies.environment,
+      );
+      return workshopBrowserJsonResponse(
+        reviewSubmissionSectionTransportResponseSchemaV1,
+        {
+          schemaVersion: WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION,
+          data: section,
+        },
+        { headers: WORKSHOP_REVIEW_NO_STORE_HEADERS },
+      );
     } catch (error) {
       return mapWorkshopReviewHttpError(error);
     }
@@ -651,6 +735,7 @@ export function createWorkshopReviewHttpHandlers(
   return Object.freeze({
     listQueue,
     getSubmission,
+    getSubmissionSection,
     getSubmissionReadme,
     getSubmissionEntry,
     getSubmissionStyle,

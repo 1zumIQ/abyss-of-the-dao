@@ -3,8 +3,7 @@
 import { Button } from '@daoyuan/ui/button';
 import { Input } from '@daoyuan/ui/input';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import type {
   WorkshopAuthoringDashboardStageV1,
@@ -28,7 +27,7 @@ import {
 import { DashboardPackageRow } from './DashboardPackageRow';
 import { createDlcPath, createModPath } from '../routes';
 
-// 审核/发布流水线仍处于瞬态、值得轮询刷新的阶段;等待人工审核不算瞬态。
+// 与数据面契约一致，只轮询校验、提交落库、批准交接与发布中的瞬态阶段。
 const TRANSIENT_STAGES: ReadonlySet<WorkshopAuthoringDashboardStageV1> = new Set([
   'validating',
   'submitted',
@@ -36,24 +35,28 @@ const TRANSIENT_STAGES: ReadonlySet<WorkshopAuthoringDashboardStageV1> = new Set
   'publishing',
 ]);
 
+export function hasTransientDashboardStage(
+  dashboard: WorkshopAuthoringDashboardV1,
+): boolean {
+  return dashboard.packages.some((item) => TRANSIENT_STAGES.has(item.stage));
+}
+
+export function authoringDashboardRefreshInterval(
+  dashboard: WorkshopAuthoringDashboardV1 | undefined,
+): number {
+  return dashboard && hasTransientDashboardStage(dashboard) ? 5_000 : 0;
+}
+
 export interface AuthoringDashboardProps {
   dashboard: WorkshopAuthoringDashboardV1;
 }
 
 export function AuthoringDashboard({ dashboard }: AuthoringDashboardProps) {
-  const router = useRouter();
   const [activeStat, setActiveStat] = useState<DashboardStatFilter | null>(null);
   const [search, setSearch] = useState('');
   const [stageFilter, setStageFilter] = useState<DashboardStageFilter>('all');
   const [typeFilter, setTypeFilter] = useState<DashboardTypeFilter>('all');
   const [sort, setSort] = useState<DashboardSort>('updated');
-
-  const hasTransient = dashboard.packages.some((item) => TRANSIENT_STAGES.has(item.stage));
-  useEffect(() => {
-    if (!hasTransient) return undefined;
-    const timer = window.setInterval(() => router.refresh(), 5000);
-    return () => window.clearInterval(timer);
-  }, [hasTransient, router]);
 
   const statFilter = DASHBOARD_STAT_ITEMS.find((item) => item.key === activeStat) ?? null;
   const visiblePackages = useMemo(() => {

@@ -15,15 +15,9 @@ import {
   workshopAuthoringReadmeReadModelSchemaV1,
   workshopAuthoringStyleListSchemaV1,
   workshopAuthoringStyleReadModelSchemaV1,
-  workshopAuthoringValidationFindingsPageSchemaV1,
-  workshopDraftResolutionPreviewSchemaV1,
 } from '@/modules/authoring/domain';
 import {
-  WorkshopAuthoringDraftDiffError,
-  WorkshopDraftResolutionPreviewError,
-  workshopAuthoringDraftDiffRequestService,
   workshopAuthoringReadModelRequestService,
-  workshopDraftResolutionPreviewRequestService,
 } from '@/modules/authoring/server';
 import { hasWorkshopSession } from '@/modules/identity/server';
 import {
@@ -32,7 +26,6 @@ import {
 } from '@/platform/browser-json';
 
 import { privateWorkshopPageLoader } from './private-page-loader';
-import { projectWorkshopAuthoringDraftDiffForRsc } from './authoring-diff-page-data';
 
 async function pageRequest(pathname: string): Promise<Request> {
   const incoming = await headers();
@@ -100,21 +93,6 @@ export const loadEditorRelations = privateWorkshopPageLoader(cache(async (draftI
   )
 )));
 
-export const loadDraftResolutionPreview = privateWorkshopPageLoader(cache(async (draftId: string) => {
-  try {
-    return await readOptional(
-      workshopDraftResolutionPreviewRequestService.getResolutionPreview(
-        await pageRequest(`/workshop/drafts/${encodeURIComponent(draftId)}/relations`),
-        draftId,
-      ),
-      workshopDraftResolutionPreviewSchemaV1,
-    );
-  } catch (error) {
-    if (error instanceof WorkshopDraftResolutionPreviewError) return null;
-    throw error;
-  }
-}));
-
 export const loadEntryList = privateWorkshopPageLoader(cache(async (draftId: string) => (
   readOptional(
     workshopAuthoringReadModelRequestService.getEntryList(
@@ -174,33 +152,3 @@ export const loadEditorAssets = privateWorkshopPageLoader(cache(async (draftId: 
     workshopAuthoringAssetsReadModelSchemaV1,
   )
 )));
-
-export const loadValidationFindings = privateWorkshopPageLoader(cache(async (draftId: string, offset: number = 0) => (
-  readOptional(
-    workshopAuthoringReadModelRequestService.getValidationFindings(
-      await pageRequest(`/workshop/drafts/${encodeURIComponent(draftId)}/release`),
-      { draftId, offset },
-    ),
-    workshopAuthoringValidationFindingsPageSchemaV1,
-  )
-)));
-
-export const loadDraftDiff = privateWorkshopPageLoader(cache(async (draftId: string) => {
-  try {
-    const result = await workshopAuthoringDraftDiffRequestService.getDraftDiff(
-      await pageRequest(`/workshop/drafts/${encodeURIComponent(draftId)}/release`),
-      draftId,
-    );
-    return result === null
-      ? null
-      : projectWorkshopAuthoringDraftDiffForRsc(result);
-  } catch (error) {
-    if (
-      error instanceof WorkshopAuthoringDraftDiffError
-      && error.code === 'DRAFT_DIFF_CURRENT_INVALID'
-    ) {
-      return null;
-    }
-    throw error;
-  }
-}));

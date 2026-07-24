@@ -25,6 +25,7 @@ const ids = {
   release: '019b1022-8a8e-7a86-96e8-3d458ac39804',
 } as const;
 const packageId = 'dlc:daoyuan.snow';
+const allowPrimarySession = vi.fn(async () => undefined);
 
 function command() {
   return yankWorkshopPackageReleaseCommandCodec.encode({
@@ -104,6 +105,8 @@ function handlers(
       evaluateMutationRequest: () => ({ ok: true }),
       environment,
       ...overrides,
+      requirePrimarySession:
+        overrides.requirePrimarySession ?? allowPrimarySession,
     }),
   };
 }

@@ -74,6 +74,7 @@
     "server-only": "catalog:",
     "semver": "catalog:",
     "sharp": "catalog:",
+    "swr": "catalog:",
     "unified": "catalog:",
     "unist-util-visit": "catalog:",
     "uuid": "catalog:",

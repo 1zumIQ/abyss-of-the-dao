@@ -1,0 +1,119 @@
+'use client';
+
+import { z } from 'zod';
+
+const errorEnvelopeSchema = z.object({
+  data: z.object({
+    code: z.string(),
+    message: z.string().min(1),
+  }),
+});
+
+export type WorkshopDataErrorKind = 'decode' | 'http' | 'network';
+
+export class WorkshopDataError extends Error {
+  constructor(
+    readonly kind: WorkshopDataErrorKind,
+    message: string,
+    readonly status: number | null = null,
+    readonly code: string | null = null,
+    readonly retryAfterMilliseconds: number | null = null,
+  ) {
+    super(message);
+    this.name = 'WorkshopDataError';
+  }
+}
+
+export function parseRetryAfterMilliseconds(
+  value: string | null,
+  now = Date.now(),
+): number | null {
+  if (value === null) return null;
+  const normalized = value.trim();
+  if (/^\d+$/u.test(normalized)) {
+    return Number(normalized) * 1_000;
+  }
+  const date = Date.parse(normalized);
+  if (!Number.isFinite(date)) return null;
+  return Math.max(0, date - now);
+}
+
+export function isRetryableWorkshopDataError(error: unknown): boolean {
+  return error instanceof WorkshopDataError
+    && (error.kind === 'network' || error.status === 503);
+}
+
+async function readUnknownJson(response: Response): Promise<unknown> {
+  try {
+    return await response.json() as unknown;
+  } catch {
+    throw new WorkshopDataError(
+      'decode',
+      '服务器返回了无法识别的 Workshop 数据',
+      response.status,
+    );
+  }
+}
+
+export async function requestWorkshopData<Value>(
+  pathname: string,
+  schema: z.ZodType<Value>,
+): Promise<Value> {
+  let response: Response;
+  try {
+    response = await fetch(pathname, {
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    });
+  } catch {
+    throw new WorkshopDataError('network', '网络连接中断，请稍后重试');
+  }
+
+  if (!response.ok) {
+    let raw: unknown = null;
+    try {
+      raw = await response.json() as unknown;
+    } catch {
+      // Status and Retry-After remain authoritative even when an intermediary
+      // returns an empty or non-JSON error body.
+    }
+    const parsed = errorEnvelopeSchema.safeParse(raw);
+    throw new WorkshopDataError(
+      'http',
+      parsed.success ? parsed.data.data.message : 'Workshop 服务暂时不可用',
+      response.status,
+      parsed.success ? parsed.data.data.code : null,
+      parseRetryAfterMilliseconds(response.headers.get('Retry-After')),
+    );
+  }
+
+  const raw = await readUnknownJson(response);
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) {
+    throw new WorkshopDataError(
+      'decode',
+      '服务器返回了不兼容的 Workshop 数据',
+      response.status,
+    );
+  }
+  return parsed.data;
+}
+
+export function workshopDataAccessKind(
+  error: unknown,
+): 'authentication' | 'forbidden' | 'not_found' | null {
+  if (!(error instanceof WorkshopDataError)) return null;
+  if (error.status === 401) return 'authentication';
+  if (error.status === 403) return 'forbidden';
+  if (error.status === 404) return 'not_found';
+  return null;
+}
+
+/**
+ * Access failures always withdraw a cached private projection, even when SWR
+ * still exposes the last successful value beside the revalidation error.
+ */
+export function shouldWithdrawWorkshopData(error: unknown): boolean {
+  return workshopDataAccessKind(error) !== null;
+}
