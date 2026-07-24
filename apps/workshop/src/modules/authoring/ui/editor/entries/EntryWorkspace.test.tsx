@@ -23,10 +23,15 @@ const api = vi.hoisted(() => ({
   createPortraitVariant: vi.fn(),
   deleteEntry: vi.fn(),
   deletePortraitVariant: vi.fn(),
+  draftAssetPreviewPath: vi.fn((targetDraftId: string, assetId: string) => (
+    `/workshop/api/drafts/${targetDraftId}/assets/${assetId}/preview`
+  )),
+  getAssets: vi.fn(),
   getEntry: vi.fn(),
   getEntryList: vi.fn(),
   reorderEntries: vi.fn(),
   updateEntry: vi.fn(),
+  uploadAndAttachImage: vi.fn(),
 }));
 
 vi.mock('../../api', () => api);
@@ -43,6 +48,7 @@ const entryC = 'entry_019f7920-0000-7000-8000-000000000004';
 const regexA = 'entry_019f7920-0000-7000-8000-000000000005';
 const regexB = 'entry_019f7920-0000-7000-8000-000000000006';
 const newEntryId = 'entry_019f7920-0000-7000-8000-000000000007';
+const portraitAssetId = 'asset_019f7920-0000-7000-8000-000000000009';
 
 function deferred<Value>() {
   let resolve!: (value: Value | PromiseLike<Value>) => void;
@@ -134,7 +140,7 @@ function renderWorkspace(options: Readonly<{
   return render(
     <DraftEditorProvider draftId={draftId} revision={initialList.revision}>
       <EntryWorkspace
-        assets={[]}
+        assets={{ draftId, revision: initialList.revision, assets: [] }}
         editable
         initialEntry={options.initialEntry ?? null}
         initialList={initialList}
@@ -159,6 +165,7 @@ beforeEach(() => {
   api.reorderEntries.mockResolvedValue({ revision: 2, changed: true });
   api.updateEntry.mockResolvedValue({ revision: 2, changed: true });
   api.getEntryList.mockResolvedValue(entryList(2));
+  api.getAssets.mockResolvedValue({ draftId, revision: 1, assets: [] });
 });
 
 afterEach(() => {
@@ -173,7 +180,65 @@ describe('EntryWorkspace ordering coordination', () => {
     expect(screen.getByPlaceholderText('例如：微笑、夜晚或战斗服')).toBeInTheDocument();
     expect(screen.getByText('可用于不同服装、表情或场景。')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '添加' })).toHaveAttribute('data-size', 'default');
+    expect(screen.getByRole('button', { name: '创建' })).toHaveAttribute('data-size', 'default');
     expect(screen.queryByText(/逻辑资源|内容哈希/u)).not.toBeInTheDocument();
+  });
+
+  it('quickly uploads the default portrait path and selects the attached image', async () => {
+    const asset = {
+      assetId: portraitAssetId,
+      label: '角色主肖像',
+      path: 'assets/portrait.webp',
+      source: 'draft_private' as const,
+      mimeType: 'image/webp' as const,
+      width: 768,
+      height: 1024,
+      byteLength: 12_345,
+      previewTarget: {
+        kind: 'draft_asset' as const,
+        draftId,
+        assetId: portraitAssetId,
+      },
+    };
+    api.uploadAndAttachImage.mockImplementation(async (input) => {
+      input.onProgress?.(100);
+      return {
+        normalized: {},
+        attached: {
+          draftId,
+          assetId: portraitAssetId,
+          revision: 2,
+          status: 'attached',
+        },
+      };
+    });
+    api.getAssets.mockResolvedValue({ draftId, revision: 2, assets: [asset] });
+    renderWorkspace({ initialEntry: characterEntryReadModel(entryB, 'B', 1) });
+
+    fireEvent.click(screen.getByRole('button', { name: '主肖像' }));
+    expect(screen.getByRole('button', { name: '选择主肖像图片' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '上传' })).toBeDisabled();
+
+    const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
+    fireEvent.drop(screen.getByRole('button', { name: '选择主肖像图片' }), {
+      dataTransfer: { files: [file] },
+    });
+    expect(screen.getByText('portrait.png')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '上传' }));
+
+    await waitFor(() => expect(api.uploadAndAttachImage).toHaveBeenCalledWith({
+      file,
+      draftId,
+      expectedRevision: 1,
+      operation: {
+        kind: 'create',
+        label: '角色主肖像',
+        path: 'assets/portrait.webp',
+      },
+      onProgress: expect.any(Function),
+    }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: '选择主肖像图片' })).not.toBeInTheDocument());
+    expect(screen.getByText('角色主肖像')).toBeInTheDocument();
   });
 
   it('flushes a newly reordered list before replaying an immediate section navigation', async () => {

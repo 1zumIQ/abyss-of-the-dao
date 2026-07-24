@@ -30,7 +30,6 @@ import {
   createStyle,
   deleteAsset,
   deleteStyle,
-  getAssets,
   getStyle,
   getStyleList,
   draftAssetPreviewPath,
@@ -53,6 +52,7 @@ import {
 import { useAutosave, useDraftCoordinator, useDraftSection } from '../../state';
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
 import { assetRegionIdForPointer, focusEditorElement } from '../navigation';
+import { useDraftAssets } from '../use-draft-assets';
 import {
   WORKSHOP_IMAGE_ACCEPT,
   assetPathError,
@@ -233,17 +233,7 @@ export function AssetStylesWorkspace({
   styles,
 }: AssetStylesWorkspaceProps) {
   const coordinator = useDraftCoordinator();
-  const assetAdapter = useMemo(() => ({
-    load: async () => {
-      const loaded = await getAssets(assets.draftId);
-      return { revision: loaded.revision, value: loaded.assets };
-    },
-    save: async (_value: readonly WorkshopAuthoringAssetDescriptorV1[], expectedRevision: number) => ({ revision: expectedRevision, changed: false }),
-  }), [assets.draftId]);
-  const assetController = useDraftSection<readonly WorkshopAuthoringAssetDescriptorV1[]>('assets', {
-    revision: assets.revision,
-    value: assets.assets,
-  }, assetAdapter);
+  const assetController = useDraftAssets(assets);
   const styleListAdapter = useMemo(() => ({
     load: async () => {
       const loaded = await getStyleList(styles.draftId);
