@@ -6,7 +6,7 @@ import { VersionSubmissionWorkspace } from '@/modules/authoring/ui';
 import {
   assertAuthoringBrowserProps,
   loadEditorShell,
-} from '../../../_lib/authoring-page';
+} from '../../../../_lib/authoring-page';
 
 export const metadata: Metadata = { title: '版本与提交 · Workshop 编辑器' };
 

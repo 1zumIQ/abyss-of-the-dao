@@ -25,7 +25,7 @@ describe('Workshop authoring RSC prop budget', () => {
 
   it('keeps findings out of the Draft shell Flight payload', () => {
     const layoutSource = readFileSync(
-      new URL('../drafts/[draftId]/layout.tsx', import.meta.url),
+      new URL('../(private)/drafts/[draftId]/layout.tsx', import.meta.url),
       'utf8',
     );
 

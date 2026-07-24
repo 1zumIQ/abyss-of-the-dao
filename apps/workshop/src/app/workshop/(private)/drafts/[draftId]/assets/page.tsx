@@ -13,7 +13,7 @@ import {
   loadEditorShell,
   loadStyle,
   loadStyleList,
-} from '../../../_lib/authoring-page';
+} from '../../../../_lib/authoring-page';
 
 export const metadata: Metadata = { title: '图片与样式 · Workshop 编辑器' };
 

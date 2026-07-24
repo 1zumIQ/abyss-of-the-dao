@@ -6,7 +6,7 @@ import { PackageCreateForm } from '@/modules/authoring/ui';
 import {
   loadAuthoringDashboard,
   loadAuthoringSessionPresence,
-} from '../_lib/authoring-page';
+} from '../../_lib/authoring-page';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: '创建 MOD · DaoYuan Workshop' };

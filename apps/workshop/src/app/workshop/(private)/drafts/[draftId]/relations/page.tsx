@@ -8,7 +8,7 @@ import {
   assertAuthoringBrowserProps,
   loadEditorRelations,
   loadEditorShell,
-} from '../../../_lib/authoring-page';
+} from '../../../../_lib/authoring-page';
 
 export const metadata: Metadata = { title: '依赖与冲突 · Workshop 编辑器' };
 

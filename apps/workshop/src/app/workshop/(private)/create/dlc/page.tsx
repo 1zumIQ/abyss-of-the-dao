@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 
 import { PackageCreateForm } from '@/modules/authoring/ui';
 
-import { loadAuthoringDashboard } from '../../_lib/authoring-page';
+import { loadAuthoringDashboard } from '../../../_lib/authoring-page';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: '创建官方 DLC · DaoYuan Workshop' };

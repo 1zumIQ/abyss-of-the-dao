@@ -16,7 +16,7 @@ afterEach(() => vi.unstubAllEnvs());
 describe('Workshop administration document boundary', () => {
   it('applies one anti-framing policy before any administration page result', async () => {
     vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', 'false');
-    const configModuleUrl = new URL('../../../../next.config.mjs', import.meta.url);
+    const configModuleUrl = new URL('../../../../../next.config.mjs', import.meta.url);
     configModuleUrl.searchParams.set('admin-document-security', String(Date.now()));
     const configModule = await import(configModuleUrl.href) as {
       default: (
@@ -41,19 +41,19 @@ describe('Workshop administration document boundary', () => {
 
   it('wires the primary-only policy into every administration JSON service', () => {
     const primaryOnlyRuntimes = [
-      source('../api/admin/_lib/runtime-handlers.ts'),
-      source('../api/admin/packages/_lib/runtime-handlers.ts'),
-      source('../api/admin/packages/_lib/governance-runtime-handlers.ts'),
-      source('../api/admin/packages/_lib/release-runtime-handlers.ts'),
+      source('../../api/admin/_lib/runtime-handlers.ts'),
+      source('../../api/admin/packages/_lib/runtime-handlers.ts'),
+      source('../../api/admin/packages/_lib/governance-runtime-handlers.ts'),
+      source('../../api/admin/packages/_lib/release-runtime-handlers.ts'),
     ];
     for (const runtime of primaryOnlyRuntimes) {
       expect(runtime).toContain(
         'requirePrimarySession: requirePrimaryAdministrationSession',
       );
     }
-    expect(source('../api/admin/card-manifests/_lib/runtime-handlers.ts'))
+    expect(source('../../api/admin/card-manifests/_lib/runtime-handlers.ts'))
       .toContain('requireAccess: requireCardManifestAdministrationAccess');
-    expect(source('../../../modules/administration/server/access-policy.ts'))
+    expect(source('../../../../modules/administration/server/access-policy.ts'))
       .toContain('hasWorkshopPrimarySession(request, environment)');
   });
 });

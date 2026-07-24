@@ -9,7 +9,7 @@ import {
   loadEditorAssets,
   loadEditorReadme,
   loadEditorShell,
-} from '../../../_lib/authoring-page';
+} from '../../../../_lib/authoring-page';
 
 export const metadata: Metadata = { title: 'README · Workshop 编辑器' };
 

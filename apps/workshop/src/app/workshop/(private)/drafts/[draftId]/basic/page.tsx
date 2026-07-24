@@ -8,7 +8,7 @@ import {
   assertAuthoringBrowserProps,
   loadEditorBasic,
   loadEditorShell,
-} from '../../../_lib/authoring-page';
+} from '../../../../_lib/authoring-page';
 
 export const metadata: Metadata = { title: '基本信息 · Workshop 编辑器' };
 
