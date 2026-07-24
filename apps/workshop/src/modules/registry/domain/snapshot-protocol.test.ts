@@ -38,6 +38,7 @@ import {
   migrateRegistryIndexWireToCurrent,
   migrateRegistrySnapshotDescriptorWireToCurrent,
   migrateReleaseDocumentWireToCurrent,
+  verifyRegistryIndexCanonicalBytes,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
@@ -293,6 +294,24 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     expect(migrateReleaseDocumentWireToCurrent(releaseDocumentWire)).toEqual(releaseDocument);
   });
 
+  it('keeps historical canonical identity separate from the migrated current Index', async () => {
+    const historical = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, index);
+    const verified = await verifyRegistryIndexCanonicalBytes(historical.bytes);
+
+    expect(verified).toMatchObject({
+      sourceSchemaVersion: 1,
+      current: { schemaVersion: 2 },
+      identity: {
+        canonicalJson: historical.canonicalJson,
+        byteLength: historical.byteLength,
+      },
+    });
+    expect(verified.identity.canonicalJson).toContain('"schemaVersion":1');
+    expect(verified.current.packages[0].releases[0].artifact)
+      .not.toHaveProperty('pathname');
+    expect(Object.isFrozen(verified.current)).toBe(true);
+  });
+
   it('verifies a real canonical descriptor to Index to ReleaseDocument hash chain', async () => {
     const chain = await createCanonicalHashChain();
     const signed = await createSignedDescriptor(chain.descriptor);
@@ -323,7 +342,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       chain.indexBytes,
     );
     const verifiedDocument = await verifyReleaseDocumentBytesAgainstIndexReleaseV1(
-      verifiedIndex.wire.packages[0],
+      verifiedIndex.current.packages[0],
       '2.0.0',
       chain.releaseDocumentBytes,
     );
@@ -354,8 +373,8 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       sha256: releaseDocumentSha256,
     });
     expect(verifiedDocument.wire.package.id).toBe(packageId);
-    expect(Object.isFrozen(verifiedIndex.wire)).toBe(true);
-    expect(Object.isFrozen(verifiedIndex.wire.packages[0].releases[0])).toBe(true);
+    expect(Object.isFrozen(verifiedIndex.current)).toBe(true);
+    expect(Object.isFrozen(verifiedIndex.current.packages[0].releases[0])).toBe(true);
 
     const mutableBytes = Uint8Array.from(chain.indexBytes);
     const pendingVerification = verifyRegistryIndexBytesAgainstDescriptorV1(

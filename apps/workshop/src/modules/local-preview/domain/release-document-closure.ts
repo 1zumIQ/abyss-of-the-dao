@@ -119,7 +119,7 @@ function createReleaseKey(packageId: string, version: string): string {
 
 function requireVerifiedPinnedIndex(input: unknown): RegistryIndex {
   try {
-    return requireVerifiedPinnedRegistryIndexV1(input).wire;
+    return requireVerifiedPinnedRegistryIndexV1(input).current;
   } catch {
     fail('index-verification-required');
   }

@@ -29,7 +29,7 @@ import {
   registryPackageSchemaV1,
   registryPackageSchemaV2,
   registrySnapshotPublicationSourceCodec,
-  verifyRegistryCanonicalWireBytes,
+  verifyRegistryIndexCanonicalBytes,
   type RegistryAvailablePackageV2,
   type RegistryAvailablePackageV1,
   type RegistryCardManifestV1,
@@ -47,7 +47,7 @@ import {
   type RegistryReleaseRestoredMutationV1,
   type RegistryReleaseYankedMutationV1,
   type RegistrySnapshotPublicationSourceReadData,
-  type VerifiedRegistryCanonicalWireBytes,
+  type VerifiedRegistryIndex,
 } from '@/modules/registry/domain';
 import { compareBinaryText } from '@/modules/resolution/domain';
 
@@ -65,11 +65,11 @@ export type RegistryReleaseExecutionIdentityV1 = z.infer<
 export type RegistryIndexCompositionBaseV1 =
   | Readonly<{
     kind: 'previous';
-    verifiedIndex: VerifiedRegistryCanonicalWireBytes<RegistryIndex>;
+    verifiedIndex: VerifiedRegistryIndex;
   }>
   | Readonly<{
     kind: 'bootstrap';
-    verifiedIndex: VerifiedRegistryCanonicalWireBytes<RegistryIndex>;
+    verifiedIndex: VerifiedRegistryIndex;
   }>;
 
 export type RegistryIndexBootstrapInputV1 = Readonly<{
@@ -79,7 +79,7 @@ export type RegistryIndexBootstrapInputV1 = Readonly<{
 
 export type RegistryIndexBootstrapBaseV1 = Readonly<{
   kind: 'bootstrap';
-  verifiedIndex: VerifiedRegistryCanonicalWireBytes<RegistryIndex>;
+  verifiedIndex: VerifiedRegistryIndex;
   brotliBytes: Uint8Array;
   budgetUsage: RegistryIndexBudgetUsageV1;
 }>;
@@ -97,14 +97,14 @@ type MaterializedRegistryIndexMutationKind = Exclude<
 
 export type RegistryIndexComposedPublicationV1 = Readonly<{
   kind: MaterializedRegistryIndexMutationKind;
-  verifiedIndex: VerifiedRegistryCanonicalWireBytes<RegistryIndex>;
+  verifiedIndex: VerifiedRegistryIndex;
   brotliBytes: Uint8Array;
   budgetUsage: RegistryIndexBudgetUsageV1;
 }>;
 
 export type RegistryIndexRenewalPublicationV1 = Readonly<{
   kind: 'snapshot_renewal';
-  verifiedIndex: VerifiedRegistryCanonicalWireBytes<RegistryIndex>;
+  verifiedIndex: VerifiedRegistryIndex;
 }>;
 
 export type RegistryIndexPublicationCompositionV1 =
@@ -229,7 +229,7 @@ function requirePreviousIndex(
   base: RegistryIndexCompositionBaseV1,
 ): RegistryIndex {
   if (base.kind !== 'previous') fail('mutation-requires-previous-index');
-  return base.verifiedIndex.wire;
+  return base.verifiedIndex.current;
 }
 
 function parsePackageRecordId(release: RegistryAvailablePackageV2['releases'][number]): string {
@@ -896,7 +896,7 @@ async function verifyComposedIndex(
 async function materializeRegistryIndex(
   input: RegistryIndex,
 ): Promise<Readonly<{
-  verifiedIndex: VerifiedRegistryCanonicalWireBytes<RegistryIndex>;
+  verifiedIndex: VerifiedRegistryIndex;
   brotliBytes: Uint8Array;
   budgetUsage: RegistryIndexBudgetUsageV1;
 }>> {
@@ -915,13 +915,7 @@ async function materializeRegistryIndex(
       encoded,
       brotliBytes.byteLength,
     );
-    const verifiedIndex = await verifyRegistryCanonicalWireBytes({
-      lineage: 'registry-index',
-      currentSchemaVersion: RegistryIndexSchemaVersion,
-      schema: registryIndexWireSchemaV2,
-      bytes: canonical,
-      maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-    });
+    const verifiedIndex = await verifyRegistryIndexCanonicalBytes(canonical);
     return Object.freeze({ verifiedIndex, brotliBytes, budgetUsage });
   } catch (error) {
     if (error instanceof RegistryIndexCompositionError) throw error;
@@ -958,15 +952,11 @@ async function renewVerifiedIndex(
     fail('renewal-index-identity-mismatch');
   }
   try {
-    const verifiedIndex = await verifyRegistryCanonicalWireBytes({
-      lineage: 'registry-index',
-      currentSchemaVersion: RegistryIndexSchemaVersion,
-      schema: registryIndexWireSchemaV2,
-      bytes: identity.bytes,
-      maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-      expectedIdentity: source.indexIdentity,
-    });
-    inspectRegistryIndexBudgetsV1(verifiedIndex.wire, 0);
+    const verifiedIndex = await verifyRegistryIndexCanonicalBytes(
+      identity.bytes,
+      source.indexIdentity,
+    );
+    inspectRegistryIndexBudgetsV1(verifiedIndex.current, 0);
     return Object.freeze({ kind: 'snapshot_renewal', verifiedIndex });
   } catch (error) {
     fail('renewal-index-invalid', { cause: error });
@@ -999,7 +989,7 @@ export async function composeRegistryIndexPublicationV1(
     source.kind === 'release_published'
     || source.kind === 'card_manifests_changed'
   )
-    ? input.base.verifiedIndex.wire
+    ? input.base.verifiedIndex.current
     : requirePreviousIndex(input.base);
   return verifyComposedIndex(overlayMutation(previous, source), source.kind);
 }

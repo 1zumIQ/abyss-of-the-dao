@@ -4,14 +4,15 @@ import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-  RegistryIndexSchemaVersion,
   RegistrySnapshotDescriptorSchemaVersion,
   ReleaseDocumentSchemaVersion,
   parseRegistryReleaseLocatorPathnameV1,
 } from './snapshot-common';
 import {
   verifyRegistryCanonicalWireBytes,
+  verifyRegistryVersionedCanonicalWireBytes,
   type VerifiedRegistryCanonicalWireBytes,
+  type VerifiedRegistryVersionedCanonicalWireBytes,
 } from './snapshot-codec';
 import {
   decodeRegistrySnapshotDescriptorWire,
@@ -20,11 +21,11 @@ import {
 } from './snapshot-descriptor';
 import {
   decodeRegistryAvailablePackage,
-  decodeRegistryIndexWire,
-  registryIndexWireSchemaV2,
+  decodeRegistryIndexVersionedWire,
   type RegistryAvailablePackageReleaseV2,
   type RegistryAvailablePackageV2,
   type RegistryIndex,
+  type RegistryIndexWireSchemaVersion,
 } from './snapshot-index';
 import {
   decodeReleaseDocumentWire,
@@ -50,6 +51,11 @@ export class RegistrySnapshotLinkageVerificationError extends Error {
   }
 }
 
+export type VerifiedRegistryIndex = VerifiedRegistryVersionedCanonicalWireBytes<
+  RegistryIndexWireSchemaVersion,
+  RegistryIndex
+>;
+
 export async function decodeRegistrySnapshotDescriptorCanonicalBytesV1(
   bytes: Uint8Array,
 ): Promise<VerifiedRegistryCanonicalWireBytes<RegistrySnapshotDescriptorWireV1>> {
@@ -69,19 +75,27 @@ export async function decodeRegistrySnapshotDescriptorCanonicalBytesV1(
 export async function verifyRegistryIndexBytesAgainstDescriptorV1(
   descriptorInput: unknown,
   bytes: Uint8Array,
-): Promise<VerifiedRegistryCanonicalWireBytes<RegistryIndex>> {
+): Promise<VerifiedRegistryIndex> {
   const descriptor = decodeRegistrySnapshotDescriptorWire(descriptorInput);
-  return verifyRegistryCanonicalWireBytes({
+  return verifyRegistryIndexCanonicalBytes(bytes, {
+    byteLength: descriptor.indexByteLength,
+    sha256: descriptor.indexSha256,
+  });
+}
+
+export async function verifyRegistryIndexCanonicalBytes(
+  bytes: Uint8Array,
+  expectedIdentity?: Readonly<{
+    byteLength: number;
+    sha256: string;
+  }>,
+): Promise<VerifiedRegistryIndex> {
+  return verifyRegistryVersionedCanonicalWireBytes({
     lineage: 'registry-index',
-    currentSchemaVersion: RegistryIndexSchemaVersion,
-    schema: registryIndexWireSchemaV2,
-    decode: decodeRegistryIndexWire,
+    decode: decodeRegistryIndexVersionedWire,
     bytes,
     maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-    expectedIdentity: {
-      byteLength: descriptor.indexByteLength,
-      sha256: descriptor.indexSha256,
-    },
+    expectedIdentity,
   });
 }
 

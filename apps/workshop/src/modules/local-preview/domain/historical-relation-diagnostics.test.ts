@@ -117,8 +117,8 @@ function proposalState(
 }
 
 function registryIndex(packages: readonly PackageFixture[]): VerifiedPinnedRegistryIndexV1 {
-  const wire = deepFreezeLocalPreviewValue({
-    schemaVersion: 1,
+  const current = deepFreezeLocalPreviewValue({
+    schemaVersion: 2,
     cardManifests: [{
       coreVersion: '5.2.0',
       components: [{
@@ -140,13 +140,14 @@ function registryIndex(packages: readonly PackageFixture[]): VerifiedPinnedRegis
     })),
   });
   return deepFreezeLocalPreviewValue({
+    sourceSchemaVersion: 2,
     identity: {
       bytes: new Uint8Array([0x7b]),
       byteLength: 1,
       sha256: '1'.repeat(64),
       canonicalJson: '{}',
     },
-    wire,
+    current,
   }) as unknown as VerifiedPinnedRegistryIndexV1;
 }
 

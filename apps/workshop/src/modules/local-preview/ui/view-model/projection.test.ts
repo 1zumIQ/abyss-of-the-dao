@@ -54,7 +54,8 @@ function unsupportedActual(): LocalPreviewActualStateV1 {
 }
 
 function index(): VerifiedPinnedRegistryIndexV1 {
-  const wire = deepFreezeLocalPreviewValue({
+  const current = deepFreezeLocalPreviewValue({
+      schemaVersion: 2,
       cardManifests: [],
       packages: [{
         packageId: SOURCE_ID,
@@ -80,13 +81,14 @@ function index(): VerifiedPinnedRegistryIndexV1 {
       }],
   });
   return deepFreezeLocalPreviewValue({
+    sourceSchemaVersion: 2,
     identity: {
       bytes: new Uint8Array([0x7b]),
       byteLength: 1,
       sha256: '1'.repeat(64),
       canonicalJson: '{}',
     },
-    wire,
+    current,
   }) as unknown as VerifiedPinnedRegistryIndexV1;
 }
 

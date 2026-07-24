@@ -646,7 +646,7 @@ export function createLocalPreviewResolverV1(input: Readonly<{
   maxDurationMs?: number;
   isCancelled?: () => boolean;
 }>): LocalPreviewResolverV1 {
-  const registryIndex = requireVerifiedPinnedRegistryIndexV1(input.registryIndex).wire;
+  const registryIndex = requireVerifiedPinnedRegistryIndexV1(input.registryIndex).current;
   const limits = Object.freeze({
     maxSolverIterations: input.maxSolverIterations ?? DEFAULT_MAX_SOLVER_ITERATIONS,
     maxDurationMs: input.maxDurationMs ?? DEFAULT_MAX_DURATION_MS,

@@ -7,12 +7,10 @@ import {
 } from '@daoyuan/catalog/embed/protocol';
 import { canonicalizeJson } from '@daoyuan/catalog-data/workshop-card-manifests';
 import {
-  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  RegistryIndexSchemaVersion,
   encodeRegistryCanonicalJson,
   decodeRegistryIndexWire,
   registryIndexWireSchemaV2,
-  verifyRegistryCanonicalWireBytes,
+  verifyRegistryIndexCanonicalBytes,
 } from '@/modules/registry/domain';
 
 import {
@@ -132,13 +130,7 @@ async function bind(
     packages: [],
   });
   const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV2, wire);
-  const pinnedIndex = await verifyRegistryCanonicalWireBytes({
-    lineage: 'registry-index',
-    currentSchemaVersion: RegistryIndexSchemaVersion,
-    schema: registryIndexWireSchemaV2,
-    bytes: encoded.bytes,
-    maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  });
+  const pinnedIndex = await verifyRegistryIndexCanonicalBytes(encoded.bytes);
   return bindLocalSnapshotToCardManifest(
     decodeLocalSnapshotBytes(encode(card)),
     pinnedIndex,
@@ -300,13 +292,7 @@ describe('V1 exact local CardManifest binding', () => {
       registryIndexWireSchemaV2,
       wire,
     );
-    const pinnedIndex = await verifyRegistryCanonicalWireBytes({
-      lineage: 'registry-index',
-      currentSchemaVersion: RegistryIndexSchemaVersion,
-      schema: registryIndexWireSchemaV2,
-      bytes: encodedIndex.bytes,
-      maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-    });
+    const pinnedIndex = await verifyRegistryIndexCanonicalBytes(encodedIndex.bytes);
 
     const result = await bindLocalSnapshotToCardManifest(snapshot, pinnedIndex);
 
@@ -327,13 +313,7 @@ describe('V1 exact local CardManifest binding', () => {
       registryIndexWireSchemaV2,
       wire,
     );
-    const pinnedIndex = await verifyRegistryCanonicalWireBytes({
-      lineage: 'registry-index',
-      currentSchemaVersion: RegistryIndexSchemaVersion,
-      schema: registryIndexWireSchemaV2,
-      bytes: encodedIndex.bytes,
-      maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-    });
+    const pinnedIndex = await verifyRegistryIndexCanonicalBytes(encodedIndex.bytes);
 
     const result = await bindLocalSnapshotToCardManifest(snapshot, pinnedIndex);
 

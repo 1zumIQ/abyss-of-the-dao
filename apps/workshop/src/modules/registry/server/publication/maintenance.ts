@@ -22,7 +22,7 @@ import {
   type RegistryCardManifestV1,
   type RegistryIndex,
   type RegistrySnapshotDescriptorWireV1,
-  type VerifiedRegistryCanonicalWireBytes,
+  type VerifiedRegistryIndex,
 } from '@/modules/registry/domain';
 
 import type {
@@ -42,7 +42,7 @@ export type RegistryMaintenanceBaseV1 =
       kind: 'current';
       descriptor: RegistrySnapshotDescriptorWireV1;
       descriptorHash: string;
-      verifiedIndex: VerifiedRegistryCanonicalWireBytes<RegistryIndex>;
+      verifiedIndex: VerifiedRegistryIndex;
     }>;
 
 export type RegistryMaintenancePreparedRequestV1 = Readonly<{
@@ -161,8 +161,9 @@ async function verifyCurrentMaintenanceBase(
       || base.verifiedIndex.identity.sha256 !== verifiedIndex.identity.sha256
       || base.verifiedIndex.identity.byteLength !== verifiedIndex.identity.byteLength
       || base.verifiedIndex.identity.canonicalJson !== verifiedIndex.identity.canonicalJson
-      || requireCanonicalJson(base.verifiedIndex.wire)
-        !== verifiedIndex.identity.canonicalJson
+      || base.verifiedIndex.sourceSchemaVersion !== verifiedIndex.sourceSchemaVersion
+      || requireCanonicalJson(base.verifiedIndex.current)
+        !== requireCanonicalJson(verifiedIndex.current)
     ) {
       throw new TypeError('Registry maintenance base identity is inconsistent');
     }
@@ -405,14 +406,14 @@ export function createWorkshopRegistryMaintenanceService(
         )
       : observedBase;
     const current = base.kind === 'current'
-      ? createRegistryCardManifestSetV2(base.verifiedIndex.wire.cardManifests)
+      ? createRegistryCardManifestSetV2(base.verifiedIndex.current.cardManifests)
       : null;
 
     if (current?.hash !== target.hash) {
       try {
         validateCardManifestDrift(
           target,
-          base.kind === 'current' ? base.verifiedIndex.wire : null,
+          base.kind === 'current' ? base.verifiedIndex.current : null,
         );
       } catch (error) {
         if (

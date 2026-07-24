@@ -5,14 +5,13 @@ import semver from 'semver';
 import { describe, expect, it } from 'vitest';
 
 import {
-  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  RegistryIndexSchemaVersion,
   decodeRegistryIndexWire,
   encodeRegistryCanonicalJson,
+  registryIndexWireSchemaV1,
   registryIndexWireSchemaV2,
   registrySnapshotPublicationSourceCodec,
   registrySnapshotPublicationSourceEnvelopeSchemaV1,
-  verifyRegistryCanonicalWireBytes,
+  verifyRegistryIndexCanonicalBytes,
   type RegistryAvailablePackageV1,
   type RegistrySnapshotPublicationSourceDataV1,
 } from '@/modules/registry/domain';
@@ -163,7 +162,7 @@ function releasePublishedSource(
   const recordId = options.recordId ?? packageRecordId;
   const currentPublisher = publisher(publisherId, options.publisherDisplayName);
   const nextRelease = release(version, { recordId });
-  const existing = base.verifiedIndex.wire.packages.find(
+  const existing = base.verifiedIndex.current.packages.find(
     ({ packageId: candidateId }) => candidateId === packageId,
   );
   const previousReleases = existing?.availability === 'available'
@@ -264,13 +263,7 @@ async function verifiedIndex(
     )),
   });
   const canonical = encodeRegistryCanonicalJson(registryIndexWireSchemaV2, index);
-  return verifyRegistryCanonicalWireBytes({
-    lineage: 'registry-index',
-    currentSchemaVersion: RegistryIndexSchemaVersion,
-    schema: registryIndexWireSchemaV2,
-    bytes: canonical.bytes,
-    maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  });
+  return verifyRegistryIndexCanonicalBytes(canonical.bytes);
 }
 
 async function previousBase(
@@ -365,14 +358,14 @@ describe('Registry Index publication composer v1', () => {
       .toBe(retriedBootstrap.verifiedIndex.identity.sha256);
     expect(bootstrap.verifiedIndex.identity.bytes)
       .toEqual(retriedBootstrap.verifiedIndex.identity.bytes);
-    expect(bootstrap.verifiedIndex.wire.packages).toHaveLength(2);
+    expect(bootstrap.verifiedIndex.current.packages).toHaveLength(2);
 
     const result = await composeRelease(bootstrap, '1.0.0');
     expect(result.kind).toBe('release_published');
     if (result.kind === 'snapshot_renewal') throw new TypeError('Expected mutation');
-    expect(result.verifiedIndex.wire.cardManifests.map(({ coreVersion }) => coreVersion))
+    expect(result.verifiedIndex.current.cardManifests.map(({ coreVersion }) => coreVersion))
       .toEqual(['5.1.0', '5.2.0']);
-    expect(result.verifiedIndex.wire.packages.map(({ packageId: id }) => id)).toEqual([
+    expect(result.verifiedIndex.current.packages.map(({ packageId: id }) => id)).toEqual([
       'dlc:daoyuan.bootstrap_fixture',
       packageId,
       `mod:${secondPublisherId}.bootstrap_mod`,
@@ -388,13 +381,13 @@ describe('Registry Index publication composer v1', () => {
       packages: [],
     });
 
-    expect(bootstrap.verifiedIndex.wire).toMatchObject({
+    expect(bootstrap.verifiedIndex.current).toMatchObject({
       cardManifests: [{ coreVersion: '5.1.0' }],
       packages: [],
     });
 
     const firstRelease = await composeRelease(bootstrap, '1.0.0');
-    expect(firstRelease.verifiedIndex.wire.packages.map(({ packageId: id }) => id))
+    expect(firstRelease.verifiedIndex.current.packages.map(({ packageId: id }) => id))
       .toEqual([packageId]);
   });
 
@@ -428,11 +421,11 @@ describe('Registry Index publication composer v1', () => {
     ]);
     const result = await composeRelease(base, '4.0.0');
 
-    expect(result.verifiedIndex.wire.packages.map(({ packageId: id }) => id)).toEqual([
+    expect(result.verifiedIndex.current.packages.map(({ packageId: id }) => id)).toEqual([
       packageId,
       `mod:${secondPublisherId}.zeta_fixture`,
     ]);
-    expect(result.verifiedIndex.wire.packages[0].releases.map(({ version }) => version))
+    expect(result.verifiedIndex.current.packages[0].releases.map(({ version }) => version))
       .toEqual(['4.0.0', '3.0.0', '1.0.0']);
   });
 
@@ -470,7 +463,7 @@ describe('Registry Index publication composer v1', () => {
       '1.0.0',
       { publisherDisplayName: 'Changed publisher' },
     );
-    expect(renamed.verifiedIndex.wire.packages).toMatchObject([
+    expect(renamed.verifiedIndex.current.packages).toMatchObject([
       { packageId, publisher: { currentDisplayName: 'Changed publisher' } },
       { packageId: sibling.packageId, publisher: { currentDisplayName: 'Changed publisher' } },
     ]);
@@ -498,7 +491,7 @@ describe('Registry Index publication composer v1', () => {
       },
     );
 
-    expect(result.verifiedIndex.wire.packages).toMatchObject([
+    expect(result.verifiedIndex.current.packages).toMatchObject([
       {
         packageId,
         availability: 'available',
@@ -517,7 +510,7 @@ describe('Registry Index publication composer v1', () => {
       await previousBase([modPackage({ versions: ['3.0.0', '1.0.0'] })]),
       '4.0.0',
     );
-    expect(historical.verifiedIndex.wire.packages[0].releases.map(({ version }) => version))
+    expect(historical.verifiedIndex.current.packages[0].releases.map(({ version }) => version))
       .toEqual(['4.0.0', '3.0.0', '1.0.0']);
 
     await expect(composeLegacyRelease(
@@ -561,7 +554,7 @@ describe('Registry Index publication composer v1', () => {
       cardManifests: [v52, v51],
     });
     expect(result.kind).toBe('card_manifests_changed');
-    expect(result.verifiedIndex.wire.cardManifests.map(({ coreVersion }) => coreVersion))
+    expect(result.verifiedIndex.current.cardManifests.map(({ coreVersion }) => coreVersion))
       .toEqual(['5.1.0', '5.2.0']);
 
     await expect(composeMutation(base, {
@@ -583,7 +576,7 @@ describe('Registry Index publication composer v1', () => {
       availabilityRevision: 1,
       availabilityUpdatedAt,
     });
-    const yankedPackage = yanked.verifiedIndex.wire.packages[0];
+    const yankedPackage = yanked.verifiedIndex.current.packages[0];
     if (yankedPackage.availability !== 'available') throw new TypeError('Expected package');
     const yankedRelease = yankedPackage.releases[0];
     expect(yankedRelease.availability).toBe('yanked');
@@ -615,11 +608,11 @@ describe('Registry Index publication composer v1', () => {
         artifactPathname: `packages/${packageRecordId}/releases/1.0.0/artifact.dymod`,
       },
     );
-    expect(restored.verifiedIndex.wire.packages[0].releases[0]).toMatchObject({
+    expect(restored.verifiedIndex.current.packages[0].releases[0]).toMatchObject({
       availability: 'available',
     });
     expect(
-      restored.verifiedIndex.wire.packages[0].releases[0].artifact,
+      restored.verifiedIndex.current.packages[0].releases[0].artifact,
     ).not.toHaveProperty('pathname');
     await expect(composeMutation(base, {
       kind: 'release_restored',
@@ -659,7 +652,7 @@ describe('Registry Index publication composer v1', () => {
       availabilityUpdatedAt,
       package: tombstone,
     });
-    expect(withdrawn.verifiedIndex.wire.packages[0]).toEqual(tombstone);
+    expect(withdrawn.verifiedIndex.current.packages[0]).toEqual(tombstone);
 
     const alreadyWithdrawn = await composeMutation(
       { kind: 'previous', verifiedIndex: withdrawn.verifiedIndex },
@@ -683,7 +676,7 @@ describe('Registry Index publication composer v1', () => {
         package: original,
       },
     );
-    expect(restored.verifiedIndex.wire.packages[0]).toEqual(
+    expect(restored.verifiedIndex.current.packages[0]).toEqual(
       indexV2Package(original),
     );
 
@@ -754,7 +747,7 @@ describe('Registry Index publication composer v1', () => {
       { kind: 'previous', verifiedIndex: legacyWithdrawn.verifiedIndex },
       { kind: 'package_restored', packageRecordId, package: original },
     );
-    expect(legacyRestored.verifiedIndex.wire.packages[0]).toEqual(
+    expect(legacyRestored.verifiedIndex.current.packages[0]).toEqual(
       indexV2Package(original),
     );
   });
@@ -778,7 +771,7 @@ describe('Registry Index publication composer v1', () => {
       publicProjectionChangedAt: publisherProjectionChangedAt,
       publisher: changedPublisher,
     });
-    const matchingDisplayNames = result.verifiedIndex.wire.packages.flatMap((pkg) => (
+    const matchingDisplayNames = result.verifiedIndex.current.packages.flatMap((pkg) => (
       pkg.availability === 'available'
       && pkg.type === 'mod'
       && pkg.publisher.publisherId === publisherId
@@ -815,7 +808,7 @@ describe('Registry Index publication composer v1', () => {
 
     expect(result.kind).toBe('snapshot_renewal');
     expect(result.verifiedIndex).not.toBe(previous);
-    expect(result.verifiedIndex.wire).not.toBe(previous.wire);
+    expect(result.verifiedIndex.current).not.toBe(previous.current);
     expect(result.verifiedIndex.identity.bytes).not.toBe(previous.identity.bytes);
     expect(result.verifiedIndex.identity).toEqual(previous.identity);
 
@@ -831,6 +824,34 @@ describe('Registry Index publication composer v1', () => {
       },
       source,
     )).rejects.toMatchObject({ reason: 'renewal-index-invalid' });
+  });
+
+  it('renews historical V1 bytes without rewriting their immutable identity', async () => {
+    const historical = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, {
+      schemaVersion: 1,
+      cardManifests: [],
+      packages: [modPackage({})],
+    });
+    const previous = await verifyRegistryIndexCanonicalBytes(historical.bytes);
+    const result = await composeMutation(
+      { kind: 'previous', verifiedIndex: previous },
+      {
+        kind: 'snapshot_renewal',
+        indexIdentity: {
+          sha256: previous.identity.sha256,
+          byteLength: previous.identity.byteLength,
+        },
+      },
+    );
+
+    expect(result.verifiedIndex).toMatchObject({
+      sourceSchemaVersion: 1,
+      current: { schemaVersion: 2 },
+      identity: {
+        sha256: previous.identity.sha256,
+        canonicalJson: historical.canonicalJson,
+      },
+    });
   });
 
   it('rejects an oversized full package target before composition', async () => {
@@ -876,8 +897,8 @@ describe('Registry Index publication composer v1', () => {
     });
 
     expect(composed.kind).toBe('card_manifests_changed');
-    expect(composed.verifiedIndex.wire.packages).toEqual([]);
-    expect(composed.verifiedIndex.wire.cardManifests.map(({ coreVersion }) => (
+    expect(composed.verifiedIndex.current.packages).toEqual([]);
+    expect(composed.verifiedIndex.current.cardManifests.map(({ coreVersion }) => (
       coreVersion
     ))).toEqual(['5.1.0', '5.2.0']);
   });

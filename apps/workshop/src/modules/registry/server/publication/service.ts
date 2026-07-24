@@ -54,6 +54,7 @@ import {
   type RegistrySnapshotDescriptorWireV1,
   type ReleaseDocumentWireV1,
   type VerifiedRegistryCanonicalWireBytes,
+  type VerifiedRegistryIndex,
 } from '@/modules/registry/domain';
 import {
   buildRegistryReleaseDocumentBlobPathname,
@@ -429,7 +430,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     snapshot: RegistryPublicationSnapshotRead,
   ): Promise<Readonly<{
     pointer: CurrentPointerObservation;
-    verifiedIndex: VerifiedRegistryCanonicalWireBytes<RegistryIndex>;
+    verifiedIndex: VerifiedRegistryIndex;
   }>> {
     const pointer = await readCurrentPointer();
     if (
@@ -483,7 +484,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
 
   async function readVerifiedHistoricalIndex(
     snapshot: RegistryPublicationSnapshotRead,
-  ): Promise<VerifiedRegistryCanonicalWireBytes<RegistryIndex>> {
+  ): Promise<VerifiedRegistryIndex> {
     const descriptor = snapshot.descriptor;
     if (
       snapshot.status !== 'superseded'
@@ -1524,7 +1525,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
         'Registry current pointer state requires reconciliation',
       );
     }
-    let verifiedIndex: VerifiedRegistryCanonicalWireBytes<RegistryIndex>;
+    let verifiedIndex: VerifiedRegistryIndex;
     if (state.snapshot.status === 'current') {
       if (state.head === null) {
         throw serviceError(
@@ -1541,7 +1542,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     } else {
       verifiedIndex = await readVerifiedHistoricalIndex(state.snapshot);
     }
-    requireReleaseVisibleInIndex(verifiedIndex.wire, request);
+    requireReleaseVisibleInIndex(verifiedIndex.current, request);
     return publicationWorkflowRecoveredRegistryResultSchema.parse({
       releaseId: request.plannedReleaseId,
       changed: false,
@@ -1725,7 +1726,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       );
     }
 
-    const indexPackage = composition.verifiedIndex.wire.packages.find(
+    const indexPackage = composition.verifiedIndex.current.packages.find(
       (pkg): pkg is RegistryAvailablePackageV2 => (
         pkg.availability === 'available'
         && pkg.packageId === projection.source.package.packageId

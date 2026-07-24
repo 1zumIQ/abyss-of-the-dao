@@ -198,15 +198,8 @@ export async function identifyRegistryCanonicalJson<Output>(
   return createRegistryCanonicalIdentityView(canonicalJson, stableBytes, sha256);
 }
 
-export type RegistryCanonicalWireBytesVerificationOptions<Output> = Readonly<{
+type RegistryCanonicalWireBytesVerificationBaseOptions = Readonly<{
   lineage: RegistryWireLineage;
-  currentSchemaVersion: number;
-  schema: z.ZodType<Output>;
-  /**
-   * Optional lineage reader used when historical wire versions must first be
-   * verified as received and then migrated into the current in-memory model.
-   */
-  decode?: (input: unknown) => Output;
   bytes: Uint8Array;
   maxCanonicalByteLength: number;
   expectedIdentity?: Readonly<{
@@ -215,8 +208,38 @@ export type RegistryCanonicalWireBytesVerificationOptions<Output> = Readonly<{
   }>;
 }>;
 
+export type RegistryCanonicalWireBytesVerificationOptions<Output> =
+  RegistryCanonicalWireBytesVerificationBaseOptions & Readonly<{
+    currentSchemaVersion: number;
+    schema: z.ZodType<Output>;
+  }>;
+
+export type RegistryVersionedCanonicalWireBytesVerificationOptions<
+  Version extends number,
+  Current,
+> = RegistryCanonicalWireBytesVerificationBaseOptions & Readonly<{
+  decode: (input: unknown) => Readonly<{
+    sourceSchemaVersion: Version;
+    current: Current;
+  }>;
+}>;
+
 export type VerifiedRegistryCanonicalWireBytes<Output> = Readonly<{
   wire: Output;
+  identity: RegistryCanonicalIdentity;
+}>;
+
+export type VerifiedRegistryVersionedCanonicalWireBytes<
+  Version extends number,
+  Current,
+> = Readonly<{
+  sourceSchemaVersion: Version;
+  current: Current;
+  identity: RegistryCanonicalIdentity;
+}>;
+
+type VerifiedRegistryCanonicalJsonInput = Readonly<{
+  input: unknown;
   identity: RegistryCanonicalIdentity;
 }>;
 
@@ -308,7 +331,7 @@ function deepFreezeRegistryWire<Output>(wire: Output): Output {
 }
 
 function assertExpectedRegistryCanonicalIdentity(
-  expectedIdentity: RegistryCanonicalWireBytesVerificationOptions<unknown>['expectedIdentity'],
+  expectedIdentity: RegistryCanonicalWireBytesVerificationBaseOptions['expectedIdentity'],
 ): void {
   if (expectedIdentity === undefined) return;
   if (
@@ -325,23 +348,14 @@ function registryBytesEqual(left: Uint8Array, right: Uint8Array): boolean {
     && left.every((byte, index) => byte === right[index]);
 }
 
-/**
- * Validates the received representation before any Zod clone or migration can
- * erase wire evidence. The defensive cap, expected raw length, and expected raw
- * digest are checked before UTF-8/JSON work. Strict decoding happens only after
- * the received bytes exactly equal the RFC 8785 UTF-8 representation.
- */
-export async function verifyRegistryCanonicalWireBytes<Output>(
-  options: RegistryCanonicalWireBytesVerificationOptions<Output>,
-): Promise<VerifiedRegistryCanonicalWireBytes<Output>> {
+async function verifyRegistryCanonicalJsonInput(
+  options: RegistryCanonicalWireBytesVerificationBaseOptions,
+): Promise<VerifiedRegistryCanonicalJsonInput> {
   const {
     lineage,
-    currentSchemaVersion,
-    schema,
     bytes,
     maxCanonicalByteLength,
     expectedIdentity,
-    decode,
   } = options;
   if (!(bytes instanceof Uint8Array)) {
     throw new TypeError('Registry wire bytes must be a Uint8Array');
@@ -419,22 +433,48 @@ export async function verifyRegistryCanonicalWireBytes<Output>(
       'non-canonical-json',
     );
   }
-  const wire = deepFreezeRegistryWire(
-    decode
-      ? decode(jsonInput)
-      : decodeCurrentRegistryWire(
-        lineage,
-        currentSchemaVersion,
-        schema,
-        jsonInput,
-      ),
-  );
   return Object.freeze({
-    wire,
+    input: jsonInput,
     identity: createRegistryCanonicalIdentityView(
       canonicalJson,
       stableBytes,
       sha256,
     ),
+  });
+}
+
+/**
+ * Validates the received representation before any Zod clone can erase wire
+ * evidence, then decodes a lineage whose raw wire is already the current model.
+ */
+export async function verifyRegistryCanonicalWireBytes<Output>(
+  options: RegistryCanonicalWireBytesVerificationOptions<Output>,
+): Promise<VerifiedRegistryCanonicalWireBytes<Output>> {
+  const verified = await verifyRegistryCanonicalJsonInput(options);
+  const wire = deepFreezeRegistryWire(decodeCurrentRegistryWire(
+    options.lineage,
+    options.currentSchemaVersion,
+    options.schema,
+    verified.input,
+  ));
+  return Object.freeze({ wire, identity: verified.identity });
+}
+
+/**
+ * Keeps immutable raw identity separate from the current in-memory model for a
+ * lineage that supports historical wire versions.
+ */
+export async function verifyRegistryVersionedCanonicalWireBytes<
+  Version extends number,
+  Current,
+>(
+  options: RegistryVersionedCanonicalWireBytesVerificationOptions<Version, Current>,
+): Promise<VerifiedRegistryVersionedCanonicalWireBytes<Version, Current>> {
+  const verified = await verifyRegistryCanonicalJsonInput(options);
+  const decoded = options.decode(verified.input);
+  return Object.freeze({
+    sourceSchemaVersion: decoded.sourceSchemaVersion,
+    current: deepFreezeRegistryWire(decoded.current),
+    identity: verified.identity,
   });
 }

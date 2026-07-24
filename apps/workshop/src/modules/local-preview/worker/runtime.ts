@@ -574,7 +574,7 @@ export class WorkshopPreviewWorkerRuntime {
         snapshotId: request.snapshotId,
         sessionRevision: request.sessionRevision,
         descriptor: registry.descriptor,
-        index: registry.index.wire,
+        index: registry.index.current,
         snapshot,
         binding,
         recognition,
@@ -884,7 +884,7 @@ export class WorkshopPreviewWorkerRuntime {
       return;
     }
 
-    const workshopPackage = registry.index.wire.packages.find((candidate) => (
+    const workshopPackage = registry.index.current.packages.find((candidate) => (
       candidate.packageId === request.packageId
     ));
     if (!workshopPackage || workshopPackage.availability !== 'available') {
@@ -1393,7 +1393,7 @@ export class WorkshopPreviewWorkerRuntime {
     this.#registry = Object.freeze({
       descriptor: accepted.descriptor,
       index,
-      query: createPublicIndexQuery(index.wire),
+      query: createPublicIndexQuery(index.current),
     });
     this.#scheduleExpiry();
   }
@@ -1462,7 +1462,7 @@ export class WorkshopPreviewWorkerRuntime {
     actionEpoch: number,
   ): Promise<WorkerExecutionOutcome> {
     const registry = this.#requireRegistry();
-    const pkg = registry.index.wire.packages.find(
+    const pkg = registry.index.current.packages.find(
       (candidate) => candidate.packageId === request.packageId,
     );
     if (!pkg) throw new PackageSelectionError();
@@ -1897,7 +1897,7 @@ export class WorkshopPreviewWorkerRuntime {
     const registry = this.#requireRegistry();
     const resources: PendingReleaseDocumentResource[] = [];
     for (const selection of selections) {
-      const pkg = registry.index.wire.packages.find(
+      const pkg = registry.index.current.packages.find(
         (candidate) => candidate.packageId === selection.packageId,
       );
       if (!pkg) throw new PackageSelectionError();

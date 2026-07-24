@@ -461,6 +461,14 @@ export const registryIndexWireSchemaV2 = createLosslessCanonicalWireSchema(
   { maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES },
 );
 
+export const registryIndexPersistedWireSchema = createLosslessCanonicalWireSchema(
+  z.discriminatedUnion('schemaVersion', [
+    registryIndexObjectSchemaV1,
+    registryIndexObjectSchemaV2,
+  ]),
+  { maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES },
+);
+
 export type RegistryCardManifestV1 = z.infer<typeof registryCardManifestSchemaV1>;
 export type RegistryAvailablePackageReleaseV1 = z.infer<
   typeof registryAvailablePackageReleaseSchemaV1
@@ -478,7 +486,16 @@ export type RegistryPackageV1 = z.infer<typeof registryPackageSchemaV1>;
 export type RegistryPackageV2 = z.infer<typeof registryPackageSchemaV2>;
 export type RegistryIndexWireV1 = z.infer<typeof registryIndexWireSchemaV1>;
 export type RegistryIndexWireV2 = z.infer<typeof registryIndexWireSchemaV2>;
+export type RegistryIndexPersistedWire = z.infer<
+  typeof registryIndexPersistedWireSchema
+>;
+export type RegistryIndexWireSchemaVersion =
+  RegistryIndexPersistedWire['schemaVersion'];
 export type RegistryIndex = RegistryIndexWireV2;
+export type DecodedRegistryIndex = Readonly<{
+  sourceSchemaVersion: RegistryIndexWireSchemaVersion;
+  current: RegistryIndex;
+}>;
 
 export function migrateRegistryAvailablePackageReleaseV1ToCurrent(
   input: RegistryAvailablePackageReleaseV1,
@@ -524,20 +541,41 @@ function requireRegistryIndexSchemaVersion(input: unknown): number {
   return probe.schemaVersion;
 }
 
-export function decodeRegistryIndexWire(input: unknown): RegistryIndex {
+function decodeRegistryIndexPersistedWire(input: unknown): RegistryIndexPersistedWire {
+  const parsed = registryIndexPersistedWireSchema.safeParse(input);
+  if (parsed.success) return parsed.data;
+
   const schemaVersion = requireRegistryIndexSchemaVersion(input);
-  if (schemaVersion === RegistryIndexSchemaVersionV1) {
-    return migrateRegistryIndexWireToCurrent(
-      registryIndexWireSchemaV1.parse(input),
+  if (
+    schemaVersion !== RegistryIndexSchemaVersionV1
+    && schemaVersion !== RegistryIndexSchemaVersion
+  ) {
+    throw new UnsupportedRegistryWireSchemaVersionError(
+      'registry-index',
+      schemaVersion,
     );
   }
-  if (schemaVersion === RegistryIndexSchemaVersion) {
-    return registryIndexWireSchemaV2.parse(input);
+  return registryIndexPersistedWireSchema.parse(input);
+}
+
+export function decodeRegistryIndexVersionedWire(
+  input: unknown,
+): DecodedRegistryIndex {
+  const persisted = decodeRegistryIndexPersistedWire(input);
+  if (persisted.schemaVersion === RegistryIndexSchemaVersionV1) {
+    return Object.freeze({
+      sourceSchemaVersion: persisted.schemaVersion,
+      current: migrateRegistryIndexWireToCurrent(persisted),
+    });
   }
-  throw new UnsupportedRegistryWireSchemaVersionError(
-    'registry-index',
-    schemaVersion,
-  );
+  return Object.freeze({
+    sourceSchemaVersion: persisted.schemaVersion,
+    current: registryIndexWireSchemaV2.parse(persisted),
+  });
+}
+
+export function decodeRegistryIndexWire(input: unknown): RegistryIndex {
+  return decodeRegistryIndexVersionedWire(input).current;
 }
 
 /** Historical v1 bytes are immutable; migration removes only the public artifact locator. */

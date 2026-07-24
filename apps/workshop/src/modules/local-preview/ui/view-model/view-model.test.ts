@@ -30,15 +30,16 @@ const CONTEXT_ID = 'dlc:daoyuan.context';
 const ENTRY_OLD = 'entry_01890d57-02d8-7cc1-98a1-123456789aba';
 const ENTRY_NEW = 'entry_01890d57-02d8-7cc1-98a1-123456789abb';
 
-function pinIndexFixture(wire: unknown): VerifiedPinnedRegistryIndexV1 {
+function pinIndexFixture(current: unknown): VerifiedPinnedRegistryIndexV1 {
   return deepFreezeLocalPreviewValue({
+    sourceSchemaVersion: 2,
     identity: {
       bytes: new Uint8Array([0x7b]),
       byteLength: 1,
       sha256: '1'.repeat(64),
       canonicalJson: '{}',
     },
-    wire,
+    current,
   }) as unknown as VerifiedPinnedRegistryIndexV1;
 }
 
@@ -215,8 +216,8 @@ function verifiedIndex(): VerifiedPinnedRegistryIndexV1 {
 function cyclicRangeIndex(): VerifiedPinnedRegistryIndexV1 {
   const current = verifiedIndex();
   return pinIndexFixture({
-      ...current.wire,
-      packages: current.wire.packages.map((pkg) => {
+      ...current.current,
+      packages: current.current.packages.map((pkg) => {
         if (pkg.packageId === CHANGED_ID) {
           return {
             ...pkg,
