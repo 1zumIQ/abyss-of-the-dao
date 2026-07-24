@@ -822,7 +822,7 @@
   display: grid;
   margin-top: var(--space-4);
   align-items: center;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
 
@@ -883,6 +883,11 @@
 .c-entries-picker__quick-action {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+}
+
+.c-entries-picker__quick-action [data-slot="button"] {
+  min-width: 6rem;
 }
 
 .c-entries-picker__quick-input {
