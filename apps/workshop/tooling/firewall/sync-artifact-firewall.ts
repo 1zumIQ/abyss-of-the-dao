@@ -51,9 +51,12 @@ const configurationSchema = z.object({
   rules: z.array(ruleSchema),
 }).loose();
 const overviewSchema = z.object({
-  active: configurationSchema,
+  active: configurationSchema.nullable(),
   draft: configurationSchema.nullable(),
-});
+}).transform(({ active, draft }) => ({
+  active: active ?? { rules: [] },
+  draft,
+}));
 
 export function decodeFirewallOverview(input: unknown): FirewallOverview {
   return overviewSchema.parse(input) as FirewallOverview;

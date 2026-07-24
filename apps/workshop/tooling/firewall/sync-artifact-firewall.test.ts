@@ -87,6 +87,18 @@ describe('Workshop artifact Firewall synchronization', () => {
     expect(decodeFirewallOverview(input)).toEqual(input);
   });
 
+  it('treats a project without an active Firewall configuration as empty', () => {
+    expect(decodeFirewallOverview({
+      active: null,
+      draft: null,
+      bypass: [],
+      attackMode: { enabled: false },
+    })).toEqual({
+      active: { rules: [] },
+      draft: null,
+    });
+  });
+
   it('defaults to a read-only dry run', () => {
     const current = managedRules();
     current[0] = { ...current[0]!, active: false };
