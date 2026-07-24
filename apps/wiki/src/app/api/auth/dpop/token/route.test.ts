@@ -1,0 +1,116 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+  decodeDpopTokenExchangeError,
+  decodeDpopTokenExchangeSuccess,
+  encodeDpopTokenExchangeRequest,
+  type DpopTokenExchangeError,
+} from '@daoyuan/auth/contracts';
+
+const exchange = vi.hoisted(() => vi.fn());
+const repository = vi.hoisted(() => ({
+  claimProof: vi.fn(),
+  consumeRequest: vi.fn(),
+  consumeExchange: vi.fn(),
+}));
+
+vi.mock('@/modules/auth/dpop-consumer/server', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/modules/auth/dpop-consumer/server')>(),
+  createRuntimeDpopSecurityRepository: () => repository,
+  exchangeDpopConsumerToken: exchange,
+}));
+
+import { POST } from './route';
+
+function request(body: unknown = encodeDpopTokenExchangeRequest({
+  grant: 'grant.payload.signature',
+  consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+})): Request {
+  return new Request('https://wiki.internal/api/auth/dpop/token', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      DPoP: 'proof.header.signature',
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+describe('/api/auth/dpop/token', () => {
+  beforeEach(() => {
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.stubEnv('DAOYUAN_AUTH_SESSION_SECRET', Buffer.alloc(32, 3).toString('base64'));
+    vi.stubEnv('DAOYUAN_AUTH_ORIGIN', 'https://preview.daoyuan.example');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('returns a no-store success envelope without setting a Cookie', async () => {
+    exchange.mockResolvedValue({
+      kind: 'success',
+      value: {
+        consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+        tokenType: 'DPoP',
+        accessToken: 'access.payload.signature',
+        expiresAt: '2026-07-24T08:05:00.000Z',
+      },
+    });
+
+    const response = await POST(request());
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    expect(response.headers.get('set-cookie')).toBeNull();
+    expect(decodeDpopTokenExchangeSuccess(await response.json())).toEqual({
+      consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+      tokenType: 'DPoP',
+      accessToken: 'access.payload.signature',
+      expiresAt: '2026-07-24T08:05:00.000Z',
+    });
+  });
+
+  it('rejects malformed or oversized boundary input with invalid-request', async () => {
+    const malformed = await POST(request({ schemaVersion: 99, data: {} }));
+    expect(malformed.status).toBe(400);
+    expect(decodeDpopTokenExchangeError(await malformed.json()))
+      .toEqual({ error: 'invalid-request' });
+    expect(exchange).not.toHaveBeenCalled();
+
+    const oversized = await POST(new Request(
+      'https://wiki.internal/api/auth/dpop/token',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': '9000',
+        },
+        body: '{}',
+      },
+    ));
+    expect(oversized.status).toBe(400);
+  });
+
+  it.each([
+    ['invalid-dpop-proof', 400],
+    ['reauth-required', 401],
+    ['consumer-not-authorized', 403],
+    ['rate-limited', 429],
+    ['service-unavailable', 503],
+  ] as const)('maps %s to the exact typed status', async (error, status) => {
+    exchange.mockResolvedValue({
+      kind: 'error',
+      error: error satisfies DpopTokenExchangeError,
+      ...(error === 'rate-limited' ? { retryAfterSeconds: 19 } : {}),
+    });
+
+    const response = await POST(request());
+    expect(response.status).toBe(status);
+    expect(response.headers.get('cache-control')).toContain('no-store');
+    expect(decodeDpopTokenExchangeError(await response.json())).toEqual({ error });
+    expect(response.headers.get('retry-after')).toBe(
+      error === 'rate-limited' ? '19' : null,
+    );
+  });
+});

@@ -3,8 +3,10 @@ import 'server-only';
 import {
   boundDpopAttemptCodec,
   dpopAttemptResultRequestCodec,
+  dpopTokenExchangeRequestCodec,
   type BoundDpopAttemptEnvelope,
   type DpopAttemptResultRequest,
+  type DpopTokenExchangeRequest,
 } from '@daoyuan/auth/contracts';
 import {
   contentLengthExceedsLimit,
@@ -94,5 +96,14 @@ export async function parseDpopAttemptResultRequest(
   const guarded = policyOverrideGuardSchema.safeParse(value);
   if (!guarded.success) return null;
   const decoded = dpopAttemptResultRequestCodec.safeDecode(guarded.data);
+  return decoded.success ? decoded.data.data : null;
+}
+
+export async function parseDpopTokenExchangeRequest(
+  request: Request,
+): Promise<DpopTokenExchangeRequest | null> {
+  const value = await readDpopBody(request);
+  if (value === null) return null;
+  const decoded = dpopTokenExchangeRequestCodec.safeDecode(value);
   return decoded.success ? decoded.data.data : null;
 }

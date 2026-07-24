@@ -62,7 +62,8 @@ export class RedisDpopSecurityRepository implements DpopSecurityRepository {
     );
   }
 
-  async consumeRequest(
+  private async consumeRateLimit(
+    namespace: 'dpop-rate:v1' | 'dpop-exchange-rate:v1',
     policyId: ConsumerPolicyId,
     subject: string,
     maxRequests: number,
@@ -79,7 +80,7 @@ export class RedisDpopSecurityRepository implements DpopSecurityRepository {
     ) throw new Error('DPoP security store unavailable');
     const parsed = rateResultSchema.safeParse(await this.rateLimitScript.execute(
       [
-        `daoyuan:auth:${this.config.environment}:dpop-rate:v1:${policyId}:${subject}`,
+        `daoyuan:auth:${this.config.environment}:${namespace}:${policyId}:${subject}`,
       ],
       [String(windowSeconds)],
     ));
@@ -89,6 +90,36 @@ export class RedisDpopSecurityRepository implements DpopSecurityRepository {
       allowed: count <= maxRequests,
       retryAfterSeconds: count <= maxRequests ? 0 : retryAfterSeconds,
     };
+  }
+
+  consumeRequest(
+    policyId: ConsumerPolicyId,
+    subject: string,
+    maxRequests: number,
+    windowSeconds: number,
+  ): Promise<DpopRateLimitResult> {
+    return this.consumeRateLimit(
+      'dpop-rate:v1',
+      policyId,
+      subject,
+      maxRequests,
+      windowSeconds,
+    );
+  }
+
+  consumeExchange(
+    policyId: ConsumerPolicyId,
+    subject: string,
+    maxRequests: number,
+    windowSeconds: number,
+  ): Promise<DpopRateLimitResult> {
+    return this.consumeRateLimit(
+      'dpop-exchange-rate:v1',
+      policyId,
+      subject,
+      maxRequests,
+      windowSeconds,
+    );
   }
 }
 

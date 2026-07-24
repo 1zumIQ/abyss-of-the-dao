@@ -3,6 +3,7 @@ import 'server-only';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
   boundDpopAttemptCodec,
+  dpopCompactJwtSchema,
   dpopPollSecretSchema,
   type BoundDpopAttemptEnvelope,
   type DpopAttemptCreateResponse,
@@ -13,7 +14,7 @@ import type {
   DpopAttemptRepository,
   DpopAttemptState,
 } from './dpop-attempt-repository';
-import { getConsumerPolicy } from './consumer-policy';
+import { getPersistentDpopConsumerPolicy } from './consumer-registry';
 
 type RandomBytes = (size: number) => Uint8Array;
 
@@ -22,7 +23,6 @@ export type DpopAttemptPollResult =
   | { kind: 'completed'; result: DpopAttemptCompletion }
   | { kind: 'invalid' };
 
-const subjectSchema = z.string().regex(/^[a-f0-9]{64}$/u);
 const secretDigestSchema = z.string().regex(/^[a-f0-9]{64}$/u);
 
 function digestPollSecret(pollSecret: string): string {
@@ -62,7 +62,8 @@ export async function createDpopConsumerAttempt(
   getRandomBytes: RandomBytes = randomBytes,
 ): Promise<DpopAttemptCreateResponse> {
   const attempt = boundDpopAttemptCodec.decode(attemptValue);
-  const policy = getConsumerPolicy(attempt.data.consumerPolicyId);
+  const policy = getPersistentDpopConsumerPolicy(attempt.data.consumerPolicyId);
+  if (!policy) throw new Error('DPoP consumer policy unavailable');
   const pollSecret = Buffer.from(getRandomBytes(32)).toString('base64url');
   if (!dpopPollSecretSchema.safeParse(pollSecret).success) {
     throw new Error('DPoP attempt unavailable');
@@ -102,7 +103,7 @@ export function completeDpopConsumerAttempt(
 ): Promise<boolean> {
   const decoded = boundDpopAttemptCodec.safeDecode(attemptValue);
   if (!decoded.success) return Promise.resolve(false);
-  if (result.ok && !subjectSchema.safeParse(result.subject).success) {
+  if (result.ok && !dpopCompactJwtSchema.safeParse(result.grant).success) {
     return Promise.resolve(false);
   }
   return repository.complete(decoded.data, result);
