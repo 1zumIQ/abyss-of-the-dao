@@ -52,11 +52,12 @@ function createPreview(
   importTavernSnapshot: WorkshopPreviewContextValue[
     'actions'
   ]['importTavernSnapshot'] = vi.fn(async () => true),
+  hasCard = false,
 ): WorkshopPreviewContextValue {
   return {
     revision: 1,
     state: {
-      card: null,
+      card: hasCard ? {} : null,
       readOnly: false,
       analysis: {
         status: 'no-verdict',
@@ -71,6 +72,19 @@ function createPreview(
       cancelTavernPrepared: vi.fn(async () => undefined),
     },
   } as unknown as WorkshopPreviewContextValue;
+}
+
+function renderPicker(preview: WorkshopPreviewContextValue) {
+  return render(
+    <WorkshopTavernSnapshotPicker preview={preview}>
+      {({ action, details }) => (
+        <>
+          <div>{action}</div>
+          <div>{details}</div>
+        </>
+      )}
+    </WorkshopTavernSnapshotPicker>,
+  );
 }
 
 describe('WorkshopTavernSnapshotPicker', () => {
@@ -92,7 +106,7 @@ describe('WorkshopTavernSnapshotPicker', () => {
       ),
     ));
 
-    render(<WorkshopTavernSnapshotPicker preview={createPreview()} />);
+    renderPicker(createPreview());
     fireEvent.click(screen.getByRole('button', { name: '读取当前角色' }));
 
     const alert = await screen.findByRole('alert');
@@ -117,16 +131,36 @@ describe('WorkshopTavernSnapshotPicker', () => {
       diagnostics: [],
     }));
 
-    render(
-      <WorkshopTavernSnapshotPicker
-        preview={createPreview(importSnapshot)}
-      />,
-    );
+    renderPicker(createPreview(importSnapshot));
     fireEvent.click(screen.getByRole('button', { name: '读取当前角色' }));
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent('操作未完成');
     });
     expect(screen.getByRole('alert')).not.toHaveTextContent('secret正文');
+  });
+
+  it('turns the primary capture action into an outline reload action after loading', () => {
+    testState.bridge = createBridge(vi.fn());
+    const view = renderPicker(createPreview());
+
+    expect(screen.getByRole('button', { name: '读取当前角色' }))
+      .toHaveAttribute('data-variant', 'default');
+
+    view.rerender(
+      <WorkshopTavernSnapshotPicker preview={createPreview(undefined, true)}>
+        {({ action, details }) => (
+          <>
+            <div>{action}</div>
+            <div>{details}</div>
+          </>
+        )}
+      </WorkshopTavernSnapshotPicker>,
+    );
+
+    expect(screen.getByRole('button', { name: '重新加载' }))
+      .toHaveAttribute('data-variant', 'outline');
+    expect(screen.queryByRole('region', { name: 'Tavern 当前角色' }))
+      .not.toBeInTheDocument();
   });
 });
