@@ -2,7 +2,7 @@ import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
-  type WorkshopTavernHostMessageV1,
+  type WorkshopTavernHostMessage,
 } from '@daoyuan/catalog/embed/protocol';
 
 import { createSillyTavernWorkshopAdapter } from '../adapters';
@@ -315,7 +315,7 @@ function openModal(state: HostState): void {
 
 function updateApplyState(
   state: HostState,
-  message: WorkshopTavernHostMessageV1,
+  message: WorkshopTavernHostMessage,
 ): void {
   const modal = state.modal;
   if (!modal) return;
@@ -380,7 +380,7 @@ function startSession(state: HostState): void {
     releaseId: state.registration.releaseId,
     generation: state.generation,
   });
-  const postControllerMessage = (message: WorkshopTavernHostMessageV1): void => {
+  const postControllerMessage = (message: WorkshopTavernHostMessage): void => {
     if (state.active !== session) return;
     updateApplyState(state, message);
     session.port.postMessage(workshopTavernHostMessageCodec.encode(message));
