@@ -219,6 +219,7 @@ describe('module boundary verification', () => {
       'workshop.administration.ui -> workshop.moderation.domain',
       'workshop.administration.ui -> workshop.administration.routes',
       'workshop.administration.ui -> workshop.shell.ui',
+      'workshop.administration.domain -> catalog-data.workshop-card-manifests',
       'workshop.administration.server -> catalog-data.workshop-card-manifests',
       'workshop.administration.server -> workshop.administration.domain',
       'workshop.administration.server -> workshop.identity.domain',

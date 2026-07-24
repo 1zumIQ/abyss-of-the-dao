@@ -1,7 +1,7 @@
 'use client';
 
 import {
-  cardManifestAdministrationResponseSchemaV1,
+  cardManifestAdministrationResponseCodec,
   type CardManifestAdministrationViewV1,
 } from '@/modules/administration/domain';
 import {
@@ -195,6 +195,6 @@ export async function getAdministrationCardManifest(
   if (coreVersion) search.set('coreVersion', coreVersion);
   return (await requestWorkshopData(
     withSearch('/workshop/api/admin/card-manifests', search),
-    cardManifestAdministrationResponseSchemaV1,
+    cardManifestAdministrationResponseCodec.decodedSchema,
   )).data;
 }
