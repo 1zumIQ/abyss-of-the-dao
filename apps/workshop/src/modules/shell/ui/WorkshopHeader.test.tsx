@@ -174,8 +174,8 @@ describe('WorkshopHeader', () => {
     expect(desktopPreviewLink).toHaveAttribute('href', '/workshop/configurations');
     expect(desktopPreviewLink).toHaveAttribute('aria-current', 'page');
     expect(desktopGovernanceLink).toHaveAttribute('href', '/workshop/admin/packages');
-    expect(desktopGovernanceLink).toHaveAttribute('target', '_blank');
-    expect(desktopGovernanceLink).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(desktopGovernanceLink).not.toHaveAttribute('target');
+    expect(desktopGovernanceLink).not.toHaveAttribute('rel');
     expect(desktopGovernanceLink).not.toHaveAttribute('aria-current');
     expect(within(desktopNavigation).queryByText('我的配置')).not.toBeInTheDocument();
     expect(Array.from(desktopNavigation.children).map(
@@ -219,8 +219,8 @@ describe('WorkshopHeader', () => {
     expect(mobilePreviewLink.querySelector('.c-workshop-sheet__link-icon'))
       .toBeInTheDocument();
     expect(mobileGovernanceLink).toHaveAttribute('href', '/workshop/admin/packages');
-    expect(mobileGovernanceLink).toHaveAttribute('target', '_blank');
-    expect(mobileGovernanceLink).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(mobileGovernanceLink).not.toHaveAttribute('target');
+    expect(mobileGovernanceLink).not.toHaveAttribute('rel');
     expect(mobileGovernanceLink.querySelector('.c-workshop-sheet__link-icon'))
       .toBeInTheDocument();
     expect(within(mobileNavigation).getByRole('link', { name: '返回 Wiki' }))
@@ -240,6 +240,11 @@ describe('WorkshopHeader', () => {
     const desktopNavigation = screen.getByRole('navigation', {
       name: 'Workshop 主导航',
     });
+    const desktopGovernanceLink = within(desktopNavigation).getByRole('link', {
+      name: '管理中心',
+    });
+    expect(desktopGovernanceLink).toHaveAttribute('target', '_blank');
+    expect(desktopGovernanceLink).toHaveAttribute('rel', 'noopener noreferrer');
     expect(within(desktopNavigation).queryByRole('link', { name: '返回 Wiki' }))
       .not.toBeInTheDocument();
     expect(within(desktopNavigation).getByRole('button', { name: '设置' }))
@@ -249,6 +254,11 @@ describe('WorkshopHeader', () => {
     const mobileNavigation = await screen.findByRole('navigation', {
       name: 'Workshop 移动端导航',
     });
+    const mobileGovernanceLink = within(mobileNavigation).getByRole('link', {
+      name: '管理中心',
+    });
+    expect(mobileGovernanceLink).toHaveAttribute('target', '_blank');
+    expect(mobileGovernanceLink).toHaveAttribute('rel', 'noopener noreferrer');
     expect(within(mobileNavigation).queryByRole('link', { name: '返回 Wiki' }))
       .not.toBeInTheDocument();
     expect(within(mobileNavigation).getByRole('button', { name: '设置' }))
