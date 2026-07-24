@@ -197,11 +197,12 @@ describe('Workshop public page delivery', () => {
 
     for (const nonConsumerLayout of [
       './layout.tsx',
-      './admin/layout.tsx',
-      './create/layout.tsx',
-      './dashboard/layout.tsx',
-      './drafts/layout.tsx',
-      './review/layout.tsx',
+      './(private)/layout.tsx',
+      './(private)/admin/layout.tsx',
+      './(private)/create/layout.tsx',
+      './(private)/dashboard/layout.tsx',
+      './(private)/drafts/layout.tsx',
+      './(private)/review/layout.tsx',
     ]) {
       expect(routeSource(nonConsumerLayout)).not.toContain(
         'WorkshopPreviewProvider',
@@ -227,6 +228,33 @@ describe('Workshop public page delivery', () => {
       './(consumer)/configurations/[configurationId]/page.tsx',
     ]) {
       expect(routeExists(consumerOwner)).toBe(true);
+    }
+  });
+
+  it('isolates session-scoped private data from the anonymous preview runtime', () => {
+    const rootLayout = routeSource('./layout.tsx');
+    const consumerLayout = routeSource('./(consumer)/layout.tsx');
+    const privateLayout = routeSource('./(private)/layout.tsx');
+
+    expect(rootLayout).toContain('WorkshopTavernBridgeLifecycle');
+    expect(rootLayout).not.toContain('WorkshopDataScopeBridge');
+    expect(consumerLayout).toContain('WorkshopPreviewProvider');
+    expect(consumerLayout).not.toContain('WorkshopDataScopeBridge');
+    expect(privateLayout.match(/<WorkshopDataScopeBridge>/gu)).toHaveLength(1);
+
+    for (const privateRoute of [
+      'admin',
+      'create',
+      'dashboard',
+      'drafts',
+      'review',
+    ]) {
+      const groupedLayout = `./(private)/${privateRoute}/layout.tsx`;
+      expect(routeExists(groupedLayout)).toBe(true);
+      expect(routeSource(groupedLayout)).not.toContain(
+        'WorkshopDataScopeBridge',
+      );
+      expect(routeExists(`./${privateRoute}/layout.tsx`)).toBe(false);
     }
   });
 

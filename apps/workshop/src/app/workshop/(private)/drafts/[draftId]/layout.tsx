@@ -6,7 +6,7 @@ import { DraftEditorShell } from '@/modules/authoring/ui';
 import {
   assertAuthoringBrowserProps,
   loadEditorShell,
-} from '../../_lib/authoring-page';
+} from '../../../_lib/authoring-page';
 
 export const dynamic = 'force-dynamic';
 

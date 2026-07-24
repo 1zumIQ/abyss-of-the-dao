@@ -13,7 +13,7 @@ import {
   loadEditorShell,
   loadEntry,
   loadEntryList,
-} from '../../../_lib/authoring-page';
+} from '../../../../_lib/authoring-page';
 
 export const metadata: Metadata = { title: '内容条目 · Workshop 编辑器' };
 

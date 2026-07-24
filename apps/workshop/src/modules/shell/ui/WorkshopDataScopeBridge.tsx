@@ -15,8 +15,9 @@ function createOpaqueScopeKey(_sessionRevision: unknown): string {
 
 /**
  * This is the only client-data component that observes the auth lifecycle.
- * Resource hooks remain credential-agnostic; a session application replaces
- * the complete in-memory SWR cache by remounting its provider.
+ * Private resource hooks remain credential-agnostic; a session application
+ * replaces their complete in-memory SWR cache by remounting the scoped route
+ * subtree. Anonymous preview and bridge lifecycles must stay outside.
  */
 export function WorkshopDataScopeBridge({
   children,
