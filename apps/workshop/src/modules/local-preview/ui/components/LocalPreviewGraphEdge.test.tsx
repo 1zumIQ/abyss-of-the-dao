@@ -21,6 +21,7 @@ import { LocalPreviewGraphEdge } from './LocalPreviewGraphEdge';
 
 function viewModel(
   proposedActivity: LocalPreviewGraphEdgeViewModelV1['activity']['proposed'],
+  overrides: Partial<LocalPreviewGraphEdgeViewModelV1> = {},
 ): LocalPreviewGraphEdgeViewModelV1 {
   return {
     edgeId: 'dependency:component:a->component:b',
@@ -46,15 +47,17 @@ function viewModel(
     attention: 'none',
     statusLabels: [proposedActivity === 'inactive' ? '依赖未生效' : '依赖关系'],
     accessibleText: '依赖：组件 A 与组件 B',
+    ...overrides,
   };
 }
 
 function props(
   proposedActivity: LocalPreviewGraphEdgeViewModelV1['activity']['proposed'],
+  overrides: Partial<LocalPreviewGraphEdgeViewModelV1> = {},
 ): EdgeProps<LocalPreviewFlowEdgeV1> {
   return {
     id: 'dependency:component:a->component:b',
-    data: { viewModel: viewModel(proposedActivity), highlighted: false },
+    data: { viewModel: viewModel(proposedActivity, overrides), highlighted: false },
     interactionWidth: 24,
     markerEnd: 'url(#arrow)',
     selected: false,
@@ -84,5 +87,16 @@ describe('LocalPreviewGraphEdge', () => {
     expect(screen.getByTestId('base-edge')).toHaveAttribute('data-marker-end', 'url(#arrow)');
     expect(screen.getByText('依赖关系')).toBeInTheDocument();
     expect(container.querySelector('svg[viewBox="0 0 20 20"]')).not.toBeInTheDocument();
+  });
+
+  it('prioritizes the reason a relation needs attention over its change label', () => {
+    render(<LocalPreviewGraphEdge {...props('unverified', {
+      attention: 'warning',
+      verification: 'core-unverified',
+      statusLabels: ['新增依赖', '角色卡关系待确认'],
+    })} />);
+
+    expect(screen.getByText('角色卡关系待确认')).toBeInTheDocument();
+    expect(screen.queryByText('新增依赖')).not.toBeInTheDocument();
   });
 });

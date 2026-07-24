@@ -19,6 +19,7 @@ import {
   WorkshopOverlayHeader,
 } from './WorkshopOverlay';
 import { useWorkshopBrowserAuth } from './useWorkshopBrowserAuth';
+import { useWorkshopEmbedMode } from './useWorkshopEmbedMode';
 
 interface NavItem {
   href: Route;
@@ -67,6 +68,7 @@ export function WorkshopHeader() {
   const creatorActive = NAV_ITEMS[2].isActive(pathname);
   const insideAdministration = pathname.startsWith('/workshop/admin');
   const auth = useWorkshopBrowserAuth();
+  const embedMode = useWorkshopEmbedMode();
 
   function openAccountSettings(): void {
     auth.openSettings(
@@ -85,26 +87,7 @@ export function WorkshopHeader() {
         </div>
 
         <nav className="c-workshop-header__nav" aria-label="Workshop 主导航">
-          {NAV_ITEMS.slice(0, 2).map((item) => (
-            <Link
-              key={item.href}
-              className="c-workshop-nav-link"
-              href={item.href}
-              aria-current={item.isActive(pathname) ? 'page' : undefined}
-            >
-              {item.label}
-            </Link>
-          ))}
-          <a className="c-workshop-nav-link" href="/">返回 Wiki</a>
-          <button
-            type="button"
-            className="c-workshop-nav-link c-workshop-nav-action"
-            aria-haspopup="dialog"
-            onClick={openAccountSettings}
-          >
-            设置
-          </button>
-          {NAV_ITEMS.slice(2).map((item) => (
+          {NAV_ITEMS.map((item) => (
             <Link
               key={item.href}
               className="c-workshop-nav-link"
@@ -119,6 +102,22 @@ export function WorkshopHeader() {
               {item.label}
             </Link>
           ))}
+          <button
+            type="button"
+            className="c-workshop-nav-link c-workshop-nav-action"
+            aria-haspopup="dialog"
+            onClick={openAccountSettings}
+          >
+            设置
+          </button>
+          {embedMode === 'independent' ? (
+            <a
+              className="c-workshop-nav-link c-workshop-nav-link--wiki"
+              href="/"
+            >
+              返回 Wiki
+            </a>
+          ) : null}
         </nav>
 
         <div className="c-workshop-header__mobile">
@@ -202,21 +201,26 @@ export function WorkshopHeader() {
                       />
                     </button>
                   </WorkshopDrawerClose>
-                  <WorkshopDrawerClose asChild>
-                    <a className="c-workshop-sheet__link" href="/">
-                      <WorkshopNavIcon
-                        className="c-workshop-sheet__link-icon"
-                        name="wiki"
-                        aria-hidden="true"
-                      />
-                      <span>返回 Wiki</span>
-                      <WorkshopNavIcon
-                        className="c-workshop-sheet__chevron"
-                        name="chevron"
-                        aria-hidden="true"
-                      />
-                    </a>
-                  </WorkshopDrawerClose>
+                  {embedMode === 'independent' ? (
+                    <WorkshopDrawerClose asChild>
+                      <a
+                        className="c-workshop-sheet__link c-workshop-sheet__link--wiki"
+                        href="/"
+                      >
+                        <WorkshopNavIcon
+                          className="c-workshop-sheet__link-icon"
+                          name="wiki"
+                          aria-hidden="true"
+                        />
+                        <span>返回 Wiki</span>
+                        <WorkshopNavIcon
+                          className="c-workshop-sheet__chevron"
+                          name="chevron"
+                          aria-hidden="true"
+                        />
+                      </a>
+                    </WorkshopDrawerClose>
+                  ) : null}
                 </div>
               </nav>
             </WorkshopDrawerContent>

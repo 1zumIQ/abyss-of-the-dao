@@ -546,6 +546,18 @@
   flex: 0 0 auto;
 }
 
+.diagnosticOverlay__toggle[data-tone="warning"] {
+  border-color: color-mix(in srgb, var(--warning) 48%, var(--line));
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning-soft) 72%, transparent);
+}
+
+.diagnosticOverlay__toggleCount {
+  min-width: 1.25rem;
+  padding-inline: 0.35rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .diagnosticOverlay__items {
   display: grid;
   padding: 0;
@@ -577,6 +589,11 @@
   margin-top: var(--space-1);
   color: var(--text-muted);
   line-height: 1.55;
+}
+
+.diagnosticOverlay__items .diagnosticOverlay__subject {
+  color: var(--text-faint);
+  font-size: 0.6875rem;
 }
 
 .unifiedDiff {
