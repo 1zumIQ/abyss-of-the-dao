@@ -6,7 +6,6 @@ import { DraftEditorShell } from '@/modules/authoring/ui';
 import {
   assertAuthoringBrowserProps,
   loadEditorShell,
-  loadValidationFindings,
 } from '../../_lib/authoring-page';
 
 export const dynamic = 'force-dynamic';
@@ -15,9 +14,6 @@ export default async function DraftLayout({ children, params }: { children: Reac
   const { draftId } = await params;
   const editor = await loadEditorShell(draftId);
   if (!editor) notFound();
-  const findings = editor.validation?.status === 'completed'
-    ? await loadValidationFindings(draftId)
-    : null;
-  const props = assertAuthoringBrowserProps({ editor, initialFindings: findings });
+  const props = assertAuthoringBrowserProps({ editor });
   return <DraftEditorShell {...props}>{children}</DraftEditorShell>;
 }

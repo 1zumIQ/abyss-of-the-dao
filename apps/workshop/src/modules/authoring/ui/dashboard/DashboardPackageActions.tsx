@@ -4,11 +4,13 @@ import { Button } from '@daoyuan/ui/button';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { useSWRConfig } from 'swr';
 
 import type {
   WorkshopAuthoringDashboardActionV1,
   WorkshopAuthoringDashboardPackageV1,
 } from '@/modules/authoring/domain';
+import { workshopDataInvalidations } from '@/modules/client-data';
 import { packagePageRoute } from '@/modules/registry/domain';
 import {
   WorkshopModal,
@@ -71,6 +73,7 @@ export interface DashboardPackageActionsProps {
 
 export function DashboardPackageActions({ item }: DashboardPackageActionsProps) {
   const router = useRouter();
+  const { mutate } = useSWRConfig();
   const [pending, setPending] = useState<PendingAction>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -96,8 +99,10 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
     setMessage(null);
     try {
       const draft = await createNextVersionDraft(packageRecordId);
+      for (const key of workshopDataInvalidations.authoringPackageChanged()) {
+        void mutate(key);
+      }
       router.push(draftEditorPath(draft.draftId, 'basic'));
-      router.refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '暂时无法创建下一版本');
       setPending(null);
@@ -113,8 +118,10 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
         submissionId,
         rejectionDetails.revisionCasToken,
       );
+      for (const key of workshopDataInvalidations.authoringPackageChanged()) {
+        void mutate(key);
+      }
       router.push(draftEditorPath(draft.draftId, 'basic'));
-      router.refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '暂时无法创建修订草稿');
       setPending(null);
@@ -127,7 +134,10 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
     try {
       await deleteUnpublishedPackage(item.packageRecordId);
       setDeleteOpen(false);
-      router.refresh();
+      await Promise.all(
+        workshopDataInvalidations.authoringPackageChanged()
+          .map((key) => mutate(key)),
+      );
       setPending(null);
     } catch (error) {
       setDeleteError(error instanceof Error ? error.message : '暂时无法删除草稿');

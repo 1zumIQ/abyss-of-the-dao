@@ -6,7 +6,6 @@ import { RelationsEditor } from '@/modules/authoring/ui';
 
 import {
   assertAuthoringBrowserProps,
-  loadDraftResolutionPreview,
   loadEditorRelations,
   loadEditorShell,
 } from '../../../_lib/authoring-page';
@@ -24,17 +23,13 @@ export default async function DraftRelationsPage({
     params,
     searchParams.then(decodeEditorNavigationSearchParams),
   ]);
-  const [relations, editor, resolutionPreview] = await Promise.all([
+  const [relations, editor] = await Promise.all([
     loadEditorRelations(draftId),
     loadEditorShell(draftId),
-    loadDraftResolutionPreview(draftId),
   ]);
   if (!relations || !editor) notFound();
   const props = assertAuthoringBrowserProps({
     initial: relations,
-    initialPreview: resolutionPreview?.revision === relations.revision
-      ? resolutionPreview
-      : null,
     editable: editor.permissions.canEdit && !editor.draft.frozen,
     packageId: editor.package.packageId,
     focusPointer: navigation.focusPointer,
