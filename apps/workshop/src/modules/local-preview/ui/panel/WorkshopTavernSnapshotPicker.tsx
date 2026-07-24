@@ -2,6 +2,7 @@
 
 import { Button } from '@daoyuan/ui/button';
 import {
+  type ReactNode,
   useState,
   useSyncExternalStore,
 } from 'react';
@@ -24,7 +25,16 @@ type PreparedState = Readonly<{
   generation: number;
 }>;
 
-export function WorkshopTavernSnapshotPicker({ preview }: Readonly<{
+export interface WorkshopTavernSnapshotPickerRenderProps {
+  action: ReactNode;
+  details: ReactNode;
+}
+
+export function WorkshopTavernSnapshotPicker({
+  children,
+  preview,
+}: Readonly<{
+  children(props: WorkshopTavernSnapshotPickerRenderProps): ReactNode;
   preview: WorkshopPreviewContextValue;
 }>) {
   const [capturing, setCapturing] = useState(false);
@@ -41,7 +51,6 @@ export function WorkshopTavernSnapshotPicker({ preview }: Readonly<{
     bridge.getServerSnapshot,
   );
 
-  if (state.status === 'unavailable') return null;
   const preparedPreview = prepared
     && state.status === 'ready'
     && prepared.revision === preview.revision
@@ -113,50 +122,48 @@ export function WorkshopTavernSnapshotPicker({ preview }: Readonly<{
     }
   }
 
-  const status = state.status === 'ready'
-    ? preview.state.card === null
-      ? '已连接本地 Tavern，可以读取当前角色。'
-      : '当前会话已读取 Tavern 角色；角色切换后请重新读取。'
-    : state.status === 'connecting'
-      ? '正在连接本地 Tavern controller。'
-      : '本地 Tavern 会话已失效，请在父窗口重新加载。';
+  const hasCard = preview.state.card !== null;
+  const action = state.status === 'ready' ? (
+    <Button
+      disabled={
+        capturing
+        || preparing
+        || applying
+        || preview.state.readOnly
+      }
+      onClick={() => {
+        void capture();
+      }}
+      type="button"
+      variant={hasCard ? 'outline' : 'default'}
+    >
+      {capturing ? '正在读取' : hasCard ? '重新加载' : '读取当前角色'}
+    </Button>
+  ) : state.status === 'connecting' ? (
+    <Button disabled type="button" variant="outline">
+      正在连接
+    </Button>
+  ) : state.status === 'invalidated' ? (
+    <Button disabled type="button" variant="destructive">
+      会话已失效
+    </Button>
+  ) : null;
 
-  return (
-    <section className={styles.filePanel} aria-label="Tavern 当前角色">
-      <div className={styles.componentHead}>
-        <div>
-          <h2>Tavern 当前角色</h2>
-          <p aria-live="polite">{status}</p>
-        </div>
-      </div>
-      {state.status === 'ready' ? (
-        <div className={styles.fileBody}>
-          {actionError ? (
-            <WorkshopPreviewNotice role="alert" tone="warning">
-              {actionError}
-            </WorkshopPreviewNotice>
-          ) : null}
-          <Button
-            disabled={
-              capturing
-              || preparing
-              || applying
-              || preview.state.readOnly
-            }
-            onClick={() => {
-              void capture();
-            }}
-            type="button"
-            variant="outline"
-          >
-            {capturing ? '正在读取' : '读取当前角色'}
-          </Button>
-          <p className={styles.fileName}>
-            本地内容只进入当前 iframe 与 Worker 内存。
-          </p>
-          {preview.state.analysis.status === 'verdict'
-            && preview.state.analysis.verdict === 'valid'
-            && preparedPreview === null ? (
+  const canPrepare = state.status === 'ready'
+    && preview.state.analysis.status === 'verdict'
+    && preview.state.analysis.verdict === 'valid'
+    && preparedPreview === null;
+  const details = actionError || canPrepare || preparedPreview ? (
+    <>
+      {actionError ? (
+        <WorkshopPreviewNotice role="alert" tone="warning">
+          {actionError}
+        </WorkshopPreviewNotice>
+      ) : null}
+      {canPrepare || preparedPreview ? (
+        <section aria-label="Tavern 应用操作" className={styles.previewActions}>
+          <div className={styles.previewActions__buttons}>
+            {canPrepare ? (
               <Button
                 disabled={capturing || preparing || applying}
                 onClick={() => {
@@ -167,45 +174,47 @@ export function WorkshopTavernSnapshotPicker({ preview }: Readonly<{
                 {preparing ? '正在验证安装内容' : '准备应用到 Tavern'}
               </Button>
             ) : null}
-          {preparedPreview ? (
-            <div className={styles.fileBody}>
-              <p className={styles.fileName}>
-                已锁定本次预览（{preparedPreview.planHash.slice(0, 12)}…），确认后才会写入。
-              </p>
-              {applyState ? (
-                <p aria-live="polite" className={styles.fileName}>
-                  {applyState.state === 'preflight'
-                    ? '正在重新检查本地状态'
-                    : applyState.state === 'mutating'
-                      ? '正在写入 Tavern，请勿关闭'
-                      : '正在核对写入结果'}
-                </p>
-              ) : null}
-              <Button
-                disabled={applying}
-                onClick={() => {
-                  void apply();
-                }}
-                type="button"
-              >
-                {applying ? '正在应用' : '确认应用'}
-              </Button>
-              {applyState?.dismissible !== false ? (
+            {preparedPreview ? (
+              <>
                 <Button
                   disabled={applying}
                   onClick={() => {
-                    void cancel();
+                    void apply();
                   }}
                   type="button"
-                  variant="outline"
                 >
-                  取消
+                  {applying ? '正在应用' : '确认应用'}
                 </Button>
-              ) : null}
-            </div>
+                {applyState?.dismissible !== false ? (
+                  <Button
+                    disabled={applying}
+                    onClick={() => {
+                      void cancel();
+                    }}
+                    type="button"
+                    variant="outline"
+                  >
+                    取消
+                  </Button>
+                ) : null}
+              </>
+            ) : null}
+          </div>
+          {preparedPreview ? (
+            <span aria-live="polite">
+              {applyState
+                ? applyState.state === 'preflight'
+                  ? '正在重新检查本地状态'
+                  : applyState.state === 'mutating'
+                    ? '正在写入 Tavern，请勿关闭'
+                    : '正在核对写入结果'
+                : `已锁定本次预览（${preparedPreview.planHash.slice(0, 12)}…）`}
+            </span>
           ) : null}
-        </div>
+        </section>
       ) : null}
-    </section>
-  );
+    </>
+  ) : null;
+
+  return children({ action, details });
 }

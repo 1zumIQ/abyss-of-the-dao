@@ -15,15 +15,6 @@ export const metadata: Metadata = {
 export default function WorkshopConfigurationsPage() {
   return (
     <div className="l-container l-stack l-stack--lg">
-      <header className="c-page-head">
-        <div className="c-page-head__copy">
-          <h1 className="c-page-head__title">本地配置预览</h1>
-          <p className="c-page-head__description">
-            选择角色卡，查看已安装内容和可以进行的调整。
-          </p>
-        </div>
-      </header>
-
       <LocalPreviewWorkspace />
     </div>
   );
