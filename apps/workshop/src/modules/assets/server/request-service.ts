@@ -198,11 +198,25 @@ export function createWorkshopImageAssetRequestService<Transaction>(
     },
 
     async normalizeUpload(request, command, environment) {
-      const claim = await withMutation(
+      let claim = await withMutation(
         request,
         environment,
         (actor, transaction) => assets.claimNormalization(actor, transaction, command),
       );
+      if (claim.kind === 'reserved') {
+        await assets.reconcileReservedUpload(claim, { signal: request.signal });
+        claim = await withMutation(
+          request,
+          environment,
+          (actor, transaction) => assets.claimNormalization(actor, transaction, command),
+        );
+      }
+      if (claim.kind === 'reserved') {
+        throw new WorkshopImageError(
+          'UPLOAD_INTENT_STATE_CONFLICT',
+          'The image upload could not advance to normalization',
+        );
+      }
       return assets.completeNormalization(claim, { signal: request.signal });
     },
 

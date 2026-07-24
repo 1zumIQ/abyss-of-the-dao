@@ -212,6 +212,137 @@ function inTransaction<Result>(
 }
 
 describe('Drizzle Workshop managed image lifecycle', () => {
+  it('self-confirms a callbackless reserved upload and deletes its raw Blob after normalization',
+    async () => {
+      const source = await sharp({
+        create: {
+          width: 8,
+          height: 6,
+          channels: 4,
+          background: { r: 12, g: 34, b: 56, alpha: 0.75 },
+        },
+      }).png().toBuffer();
+      const ids = [
+        uploadIntentId,
+        privateObjectId,
+        retryLeaseId,
+        leaseId,
+      ][Symbol.iterator]();
+      const currentTime = new Date();
+      const blob = createMemoryBlobPlatform();
+      const service = createWorkshopImageAssetService({
+        persistence: createDrizzleWorkshopImageAssetPersistence(),
+        blobPlatform: blob.platform,
+        uploadCallbackUrl: 'https://workshop.example/workshop/api/assets/uploads',
+        runTransaction: inTransaction,
+        generateId: () => ids.next().value!,
+        now: () => new Date(currentTime),
+      });
+      const begun = await inTransaction((transaction) => service.beginUpload(
+        actor,
+        transaction,
+        {
+          schemaVersion: 1,
+          data: { draftId, clientRequestId, declaredByteLength: source.byteLength },
+        },
+      ));
+      blob.seed(begun.data.serverChosenUploadPathname, source, 'image/png');
+
+      const reserved = await inTransaction((transaction) => service.claimNormalization(
+        actor,
+        transaction,
+        { schemaVersion: 1, data: { uploadIntentId } },
+      ));
+      expect(reserved).toMatchObject({
+        kind: 'reserved',
+        uploadIntentId,
+        quarantinePathname: begun.data.serverChosenUploadPathname,
+        declaredByteLength: source.byteLength,
+      });
+      if (reserved.kind !== 'reserved') throw new Error('Expected reserved claim');
+
+      await service.reconcileReservedUpload(reserved);
+      await service.reconcileReservedUpload(reserved);
+
+      const claim = await inTransaction((transaction) => service.claimNormalization(
+        actor,
+        transaction,
+        { schemaVersion: 1, data: { uploadIntentId } },
+      ));
+      expect(claim).toMatchObject({ kind: 'claimed', leaseId });
+      if (claim.kind === 'reserved') throw new Error('Unexpected reserved claim');
+      await expect(service.completeNormalization(claim)).resolves.toMatchObject({
+        data: { uploadIntentId, status: 'ready', mimeType: 'image/webp' },
+      });
+
+      expect(blob.has(begun.data.serverChosenUploadPathname)).toBe(false);
+      const intent = await database.query<{
+        state: string;
+        uploaded_byte_length: number | null;
+        uploaded_content_type: string | null;
+      }>(`
+        select state, uploaded_byte_length, uploaded_content_type
+        from workshop_image_upload_intents where upload_intent_id = $1
+      `, [uploadIntentId], { rowMode: 'object' });
+      expect(intent.rows[0]).toMatchObject({
+        state: 'ready',
+        uploaded_byte_length: source.byteLength,
+        uploaded_content_type: 'image/png',
+      });
+    });
+
+  it('reclaims a callbackless reserved upload and its raw Blob at the quarantine TTL',
+    async () => {
+      const source = Buffer.from([137]);
+      let currentTime = new Date();
+      const ids = [uploadIntentId, privateObjectId, leaseId][Symbol.iterator]();
+      const blob = createMemoryBlobPlatform();
+      const service = createWorkshopImageAssetService({
+        persistence: createDrizzleWorkshopImageAssetPersistence(),
+        blobPlatform: blob.platform,
+        uploadCallbackUrl: 'https://workshop.example/workshop/api/assets/uploads',
+        runTransaction: inTransaction,
+        generateId: () => ids.next().value!,
+        now: () => new Date(currentTime),
+      });
+      const begun = await inTransaction((transaction) => service.beginUpload(
+        actor,
+        transaction,
+        {
+          schemaVersion: 1,
+          data: { draftId, clientRequestId, declaredByteLength: source.byteLength },
+        },
+      ));
+      blob.seed(begun.data.serverChosenUploadPathname, source, 'image/png');
+
+      currentTime = new Date(begun.data.expiresAt);
+      await expect(service.runExpiryBatch()).resolves.toEqual({
+        claimedCount: 1,
+        completedCount: 1,
+        failedCount: 0,
+      });
+
+      expect(blob.has(begun.data.serverChosenUploadPathname)).toBe(false);
+      const intent = await database.query<{
+        state: string;
+        raw_deleted_at: Date | null;
+        raw_reconciled_at: Date | null;
+        reserved_bytes: number;
+      }>(`
+        select i.state, i.raw_deleted_at, i.raw_reconciled_at,
+          u.private_blob_reserved_bytes as reserved_bytes
+        from workshop_image_upload_intents i
+        join workshop_profile_usage u on u.profile_id = i.owner_profile_id
+        where i.upload_intent_id = $1
+      `, [uploadIntentId], { rowMode: 'object' });
+      expect(intent.rows[0]).toMatchObject({
+        state: 'expired',
+        raw_deleted_at: currentTime,
+        raw_reconciled_at: currentTime,
+        reserved_bytes: 0,
+      });
+    });
+
   it('finalizes despite best-effort raw delete failure and keeps raw charged through attach', async () => {
     const source = await sharp({
       create: {
@@ -314,6 +445,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       { schemaVersion: 1, data: { uploadIntentId } },
     ));
     expect(firstClaim.kind).toBe('claimed');
+    if (firstClaim.kind === 'reserved') throw new Error('Unexpected reserved claim');
     blob.failNextDelete();
     await expect(service.completeNormalization(firstClaim)).resolves.toMatchObject({
       data: { uploadIntentId, status: 'ready', mimeType: 'image/webp' },
@@ -646,6 +778,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       transaction,
       { schemaVersion: 1, data: { uploadIntentId: readyUploadIntentId } },
     ));
+    if (claim.kind === 'reserved') throw new Error('Unexpected reserved claim');
     await service.completeNormalization(claim);
 
     currentTime = new Date(begun.data.expiresAt);
@@ -731,6 +864,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       transaction,
       { schemaVersion: 1, data: { uploadIntentId: failedUploadIntentId } },
     ));
+    if (claim.kind === 'reserved') throw new Error('Unexpected reserved claim');
     await expect(service.completeNormalization(claim)).rejects.toMatchObject({
       code: 'SOURCE_DECODE_FAILED',
     });
@@ -899,6 +1033,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       { schemaVersion: 1, data: { uploadIntentId: secondUploadIntentId } },
     ));
     expect(claim).toMatchObject({ kind: 'claimed', leaseId: secondLeaseId });
+    if (claim.kind === 'reserved') throw new Error('Unexpected reserved claim');
     const pausedPut = blob.pauseNextPut();
     const completion = service.completeNormalization(claim);
     await pausedPut.started;

@@ -57,6 +57,7 @@ import type {
   PrivateImagePreviewDescriptor,
   ReadyImageClaim,
   RecordUploadCallbackRecord,
+  ReservedImageClaim,
   UploadCallbackDescriptor,
   WorkshopImageAssetPersistence,
   WorkshopImagePersistenceFailure,
@@ -823,6 +824,16 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         return mapReadyClaim(intent, existingObject);
       }
       if (intent.expiresAt <= record.claimedAt) return failure('UPLOAD_INTENT_EXPIRED');
+      if (intent.state === 'reserved') {
+        if (existingObject) return failure('UPLOAD_INTENT_STATE_CONFLICT');
+        return success(Object.freeze({
+          kind: 'reserved',
+          uploadIntentId: intent.uploadIntentId,
+          environment: intent.environment,
+          quarantinePathname: asServerOwnedPathname(intent.quarantinePathname),
+          declaredByteLength: intent.declaredByteLength,
+        }) satisfies ReservedImageClaim);
+      }
       if (intent.state === 'processing' && intent.leaseExpiresAt! > record.claimedAt) {
         return failure('UPLOAD_INTENT_STATE_CONFLICT');
       }

@@ -55,6 +55,9 @@ import type {
   PersistedPrivateImageObject,
   PrivateImagePreviewDescriptor,
   ReadyImageClaim,
+  ReservedImageClaim,
+  UploadCallbackDescriptor,
+  UploadedImageObjectMetadata,
   WorkshopImageAssetPersistence,
   WorkshopImagePersistenceResult,
 } from './persistence';
@@ -235,7 +238,11 @@ export type WorkshopImageAssetService<Transaction> = Readonly<{
     actor: WorkshopActor,
     transaction: Transaction,
     command: unknown,
-  ) => Promise<NormalizeImageClaim | ReadyImageClaim>;
+  ) => Promise<NormalizeImageClaim | ReadyImageClaim | ReservedImageClaim>;
+  reconcileReservedUpload: (
+    claim: ReservedImageClaim,
+    options?: WorkshopBlobOperationOptions,
+  ) => Promise<void>;
   completeNormalization: (
     claim: NormalizeImageClaim | ReadyImageClaim,
     options?: WorkshopBlobOperationOptions,
@@ -481,6 +488,41 @@ export function createWorkshopImageAssetService<Transaction>(
     }
   }
 
+  async function inspectUploadedQuarantine(
+    descriptor: Pick<UploadCallbackDescriptor, 'quarantinePathname' | 'declaredByteLength'>,
+    operationOptions?: WorkshopBlobOperationOptions,
+  ): Promise<UploadedImageObjectMetadata | null> {
+    operationOptions?.signal?.throwIfAborted();
+    const uploaded = await blobPlatform.privateStore.head(
+      descriptor.quarantinePathname,
+      operationOptions,
+    );
+    if (!uploaded) return null;
+
+    const mediaType = workshopSourceImageMediaTypeSchema.safeParse(uploaded.contentType);
+    if (!mediaType.success) {
+      throw new WorkshopImageError(
+        'SOURCE_MEDIA_TYPE_UNSUPPORTED',
+        'The uploaded object media type is not supported',
+      );
+    }
+    if (
+      uploaded.pathname !== descriptor.quarantinePathname
+      || uploaded.size !== descriptor.declaredByteLength
+    ) {
+      throw new WorkshopImageError(
+        'UPLOAD_DECLARED_SIZE_MISMATCH',
+        'The uploaded object does not match its declared size or server-owned path',
+      );
+    }
+    return Object.freeze({
+      pathname: uploaded.pathname,
+      byteLength: uploaded.size,
+      contentType: mediaType.data,
+      etag: uploaded.etag,
+    });
+  }
+
   async function putOrVerifyNormalizedImage(
     claim: NormalizeImageClaim,
     normalized: NormalizedWorkshopImage,
@@ -646,28 +688,12 @@ export function createWorkshopImageAssetService<Transaction>(
           uploadIntentId,
         )
       )));
-      const uploaded = await blobPlatform.privateStore.head(descriptor.quarantinePathname);
-      if (!uploaded) {
+      const metadata = await inspectUploadedQuarantine(descriptor);
+      if (!metadata) {
         if (descriptor.rawReconciledAt !== null) return;
         throw new WorkshopImageError(
           'QUARANTINE_OBJECT_NOT_FOUND',
           'The signed upload callback has no quarantine object',
-        );
-      }
-      const mediaType = workshopSourceImageMediaTypeSchema.safeParse(uploaded.contentType);
-      if (!mediaType.success) {
-        throw new WorkshopImageError(
-          'SOURCE_MEDIA_TYPE_UNSUPPORTED',
-          'The uploaded object media type is not supported',
-        );
-      }
-      if (
-        uploaded.pathname !== descriptor.quarantinePathname
-        || uploaded.size !== descriptor.declaredByteLength
-      ) {
-        throw new WorkshopImageError(
-          'UPLOAD_DECLARED_SIZE_MISMATCH',
-          'The uploaded object does not match its declared size or server-owned path',
         );
       }
       if (descriptor.rawReconciledAt !== null) {
@@ -682,12 +708,7 @@ export function createWorkshopImageAssetService<Transaction>(
         {
           environment: blobPlatform.environment,
           uploadIntentId,
-          metadata: {
-            pathname: uploaded.pathname,
-            byteLength: uploaded.size,
-            contentType: mediaType.data,
-            etag: uploaded.etag,
-          },
+          metadata,
           uploadedAt: now(),
         },
       )));
@@ -705,6 +726,25 @@ export function createWorkshopImageAssetService<Transaction>(
         claimedAt,
         leaseExpiresAt: new Date(claimedAt.getTime() + NORMALIZATION_LEASE_MS),
       }));
+    },
+
+    async reconcileReservedUpload(claim, operationOptions) {
+      const metadata = await inspectUploadedQuarantine(claim, operationOptions);
+      if (!metadata) {
+        throw new WorkshopImageError(
+          'QUARANTINE_OBJECT_NOT_FOUND',
+          'The uploaded quarantine object is not available yet',
+        );
+      }
+      unwrap(await runTransaction((transaction) => persistence.recordUploadCallback(
+        transaction,
+        {
+          environment: claim.environment,
+          uploadIntentId: claim.uploadIntentId,
+          metadata,
+          uploadedAt: now(),
+        },
+      )));
     },
 
     async completeNormalization(claim, operationOptions) {

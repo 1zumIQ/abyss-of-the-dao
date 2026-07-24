@@ -11,6 +11,7 @@ export type {
   NormalizeImageClaim,
   PrivateImagePreviewDescriptor,
   ReadyImageClaim,
+  ReservedImageClaim,
   WorkshopImageAssetPersistence,
   WorkshopImagePersistenceResult,
 } from './persistence';

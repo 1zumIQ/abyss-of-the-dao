@@ -20,6 +20,7 @@ import type {
   NormalizeImageClaim,
   PersistedPrivateImageObject,
   PrivateImagePreviewDescriptor,
+  ReservedImageClaim,
   WorkshopImageAssetPersistence,
 } from './persistence';
 import { createWorkshopImageAssetService } from './service';
@@ -42,6 +43,14 @@ const claim: NormalizeImageClaim = Object.freeze({
   uploadedEtag: 'source-etag',
   expiresAt: new Date('2030-01-01T00:00:00.000Z'),
   existingObject: null,
+});
+
+const reservedClaim: ReservedImageClaim = Object.freeze({
+  kind: 'reserved',
+  uploadIntentId: claim.uploadIntentId,
+  environment: claim.environment,
+  quarantinePathname: claim.quarantinePathname,
+  declaredByteLength: claim.declaredByteLength,
 });
 
 const normalizedBytes = Buffer.from('normalized');
@@ -148,6 +157,89 @@ function expiredCleanupCandidate(index: number): ExpiredUploadCleanup {
     privateObject: null,
   });
 }
+
+describe('Workshop reserved upload reconciliation', () => {
+  it('confirms the server-owned quarantine object before recording it as uploaded', async () => {
+    const controller = new AbortController();
+    const head = vi.fn(async () => ({
+      pathname: reservedClaim.quarantinePathname,
+      url: 'https://private-blob.example/source',
+      contentType: 'image/png',
+      contentDisposition: 'inline',
+      cacheControl: 'private, no-store',
+      etag: 'source-etag',
+      size: reservedClaim.declaredByteLength,
+      uploadedAt: new Date(0),
+    }));
+    const recordUploadCallback = vi.fn(async () => ({
+      ok: true as const,
+      value: undefined,
+    }));
+    const blob = blobPlatform({ head });
+    const service = serviceWith(
+      { recordUploadCallback },
+      blob.platform,
+      async () => ({ bytes: normalizedBytes, metadata: normalizedMetadata }),
+    );
+
+    await service.reconcileReservedUpload(reservedClaim, { signal: controller.signal });
+
+    expect(head).toHaveBeenCalledWith(
+      reservedClaim.quarantinePathname,
+      { signal: controller.signal },
+    );
+    expect(recordUploadCallback).toHaveBeenCalledWith(undefined, {
+      environment: reservedClaim.environment,
+      uploadIntentId: reservedClaim.uploadIntentId,
+      metadata: {
+        pathname: reservedClaim.quarantinePathname,
+        byteLength: reservedClaim.declaredByteLength,
+        contentType: 'image/png',
+        etag: 'source-etag',
+      },
+      uploadedAt: new Date('2029-01-01T00:00:00.000Z'),
+    });
+  });
+
+  it.each([
+    {
+      contentType: 'application/octet-stream',
+      size: reservedClaim.declaredByteLength,
+      code: 'SOURCE_MEDIA_TYPE_UNSUPPORTED',
+    },
+    {
+      contentType: 'image/png',
+      size: reservedClaim.declaredByteLength + 1,
+      code: 'UPLOAD_DECLARED_SIZE_MISMATCH',
+    },
+  ])('rejects quarantine metadata that fails $code validation', async ({
+    contentType,
+    size,
+    code,
+  }) => {
+    const recordUploadCallback = vi.fn();
+    const blob = blobPlatform({
+      head: vi.fn(async () => ({
+        pathname: reservedClaim.quarantinePathname,
+        url: 'https://private-blob.example/source',
+        contentType,
+        contentDisposition: 'inline',
+        cacheControl: 'private, no-store',
+        etag: 'source-etag',
+        size,
+        uploadedAt: new Date(0),
+      })),
+    });
+    const service = serviceWith(
+      { recordUploadCallback },
+      blob.platform,
+      async () => ({ bytes: normalizedBytes, metadata: normalizedMetadata }),
+    );
+
+    await expect(service.reconcileReservedUpload(reservedClaim)).rejects.toMatchObject({ code });
+    expect(recordUploadCallback).not.toHaveBeenCalled();
+  });
+});
 
 describe('Workshop image normalization lease fencing', () => {
   it('does not delete raw bytes when deterministic failure loses its lease CAS', async () => {
