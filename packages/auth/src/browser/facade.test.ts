@@ -3,11 +3,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AUTH_BROWSER_SCHEMA_VERSION,
   AUTH_POPUP_MESSAGE_TYPE,
+  DPOP_GRANT_AUDIENCE,
+  DPOP_GRANT_SCHEMA_VERSION,
+  DPOP_GRANT_TTL_SECONDS,
+  DPOP_GRANT_TYPE,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+  WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+  decodeDpopTokenExchangeError,
   encodeAuthResultMessage,
   encodeBoundDpopAttempt,
   type AuthResultChannelMessage,
   type AuthSessionResponse,
+  type BoundDpopAttemptEnvelope,
   type DpopAttemptCreateResponse,
   type DpopAttemptResultResponse,
   type ExternalAuthAttemptCreateResponse,
@@ -15,6 +22,7 @@ import {
 } from '@daoyuan/auth/contracts';
 import { createBrowserAuthFacade, type BrowserAuthFacade } from './facade';
 import type {
+  AuthDpopPersistentState,
   AuthHttpResult,
   AuthWindowMessage,
   BrowserAuthPorts,
@@ -49,6 +57,58 @@ const UNAUTHENTICATED_SESSION = {
   reason: 'cookie-missing',
 } as const satisfies AuthSessionResponse;
 
+function encodedJson(value: unknown): string {
+  return Buffer.from(JSON.stringify(value), 'utf8').toString('base64url');
+}
+
+function dpopGrant(
+  jkt = 'j'.repeat(43),
+  consumerPolicyIds: readonly (
+    | typeof WIKI_APPLAUSE_CONSUMER_POLICY_ID
+    | typeof WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID
+  )[] = [WIKI_APPLAUSE_CONSUMER_POLICY_ID],
+  issuedAt = Math.floor(Date.now() / 1_000),
+): string {
+  return [
+    encodedJson({ alg: 'HS256', typ: DPOP_GRANT_TYPE }),
+    encodedJson({
+      schemaVersion: DPOP_GRANT_SCHEMA_VERSION,
+      iss: 'daoyuan:preview',
+      aud: DPOP_GRANT_AUDIENCE,
+      sub: 'a'.repeat(64),
+      iat: issuedAt,
+      exp: issuedAt + DPOP_GRANT_TTL_SECONDS,
+      consumerPolicyIds,
+      cnf: { jkt },
+    }),
+    'signature',
+  ].join('.');
+}
+
+function persistentDpopState(
+  generation = '00000000-0000-4000-8000-000000000002',
+  consumerPolicyIds: readonly (
+    | typeof WIKI_APPLAUSE_CONSUMER_POLICY_ID
+    | typeof WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID
+  )[] = [WIKI_APPLAUSE_CONSUMER_POLICY_ID],
+  issuedAt = Math.floor(Date.now() / 1_000),
+): AuthDpopPersistentState {
+  return {
+    schemaVersion: 1,
+    generation,
+    credential: {
+      privateKey: {} as CryptoKey,
+      publicJwk: {
+        kty: 'EC',
+        crv: 'P-256',
+        x: 'x'.repeat(43),
+        y: 'y'.repeat(43),
+      },
+      grant: dpopGrant('j'.repeat(43), consumerPolicyIds, issuedAt),
+    },
+  };
+}
+
 function success<Value>(value: Value): AuthHttpResult<Value> {
   return { kind: 'success', value };
 }
@@ -68,6 +128,13 @@ function createHarness() {
   let storedResult: ReturnType<
     BrowserAuthPorts['navigation']['readStoredRedirectResult']
   > = null;
+  let dpopState: AuthDpopPersistentState = {
+    schemaVersion: 1,
+    generation: '00000000-0000-4000-8000-000000000001',
+    credential: null,
+  };
+  let dpopGeneration = 1;
+  let dpopStorageSupported = true;
 
   const readSession = vi.fn<
     BrowserAuthPorts['http']['readSession']
@@ -110,9 +177,19 @@ function createHarness() {
   >(async (attempt) => success({
     status: 'succeeded',
     attempt,
-    accessToken: 'dpop-access-token-value',
-    expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
+    grant: dpopGrant(),
   } satisfies DpopAttemptResultResponse));
+  const exchangeDpopToken = vi.fn<
+    BrowserAuthPorts['http']['exchangeDpopToken']
+  >(async (request) => ({
+    kind: 'success',
+    value: {
+      consumerPolicyId: request.consumerPolicyId,
+      tokenType: 'DPoP',
+      accessToken: 'access.header.signature',
+      expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
+    },
+  }));
   const createDpopKey = vi.fn<
     BrowserAuthPorts['dpop']['createKey']
   >(async () => success({
@@ -163,6 +240,40 @@ function createHarness() {
   const broadcast = vi.fn<
     BrowserAuthPorts['sessionBroadcast']['broadcast']
   >();
+  const readDpopStorage = vi.fn<
+    BrowserAuthPorts['dpopStorage']['read']
+  >(async () => ({ kind: 'success', state: dpopState }));
+  const writeDpopCredential = vi.fn<
+    BrowserAuthPorts['dpopStorage']['writeCredential']
+  >(async (expectedGeneration, credential) => {
+    if (dpopState.generation !== expectedGeneration) {
+      return { kind: 'superseded', state: dpopState };
+    }
+    dpopGeneration += 1;
+    dpopState = {
+      schemaVersion: 1,
+      generation: `00000000-0000-4000-8000-${String(dpopGeneration).padStart(12, '0')}`,
+      credential,
+    };
+    return { kind: 'committed', state: dpopState };
+  });
+  const clearDpopStorage = vi.fn<
+    BrowserAuthPorts['dpopStorage']['clear']
+  >(async (expectedGeneration) => {
+    if (
+      expectedGeneration !== undefined
+      && dpopState.generation !== expectedGeneration
+    ) {
+      return { kind: 'superseded', state: dpopState };
+    }
+    dpopGeneration += 1;
+    dpopState = {
+      schemaVersion: 1,
+      generation: `00000000-0000-4000-8000-${String(dpopGeneration).padStart(12, '0')}`,
+      credential: null,
+    };
+    return { kind: 'committed', state: dpopState };
+  });
 
   const ports: BrowserAuthPorts = {
     dpop: {
@@ -170,6 +281,12 @@ function createHarness() {
       createKey: createDpopKey,
       createProof: createDpopProof,
       request: dpopRequest,
+    },
+    dpopStorage: {
+      isSupported: () => dpopStorageSupported,
+      read: readDpopStorage,
+      writeCredential: writeDpopCredential,
+      clear: clearDpopStorage,
     },
     http: {
       readSession,
@@ -181,6 +298,7 @@ function createHarness() {
       pollExternalAttempt,
       createDpopAttempt,
       pollDpopAttempt,
+      exchangeDpopToken,
     },
     navigation: {
       currentOrigin: () => 'https://wiki.example',
@@ -287,9 +405,14 @@ function createHarness() {
     pollExternalAttempt,
     createDpopAttempt,
     pollDpopAttempt,
+    logout,
     createDpopKey,
     createDpopProof,
     dpopRequest,
+    exchangeDpopToken,
+    readDpopStorage,
+    writeDpopCredential,
+    clearDpopStorage,
     openExternal,
     broadcast,
     setEmbedded(value: boolean) {
@@ -309,6 +432,15 @@ function createHarness() {
     ) {
       storedResult = value;
     },
+    setDpopState(value: AuthDpopPersistentState) {
+      dpopState = value;
+    },
+    getDpopState() {
+      return dpopState;
+    },
+    setDpopStorageSupported(value: boolean) {
+      dpopStorageSupported = value;
+    },
     emitWindowMessage(message: AuthWindowMessage) {
       onWindowMessage?.(message);
     },
@@ -325,7 +457,7 @@ function createHarness() {
 }
 
 async function flushMicrotasks(): Promise<void> {
-  for (let index = 0; index < 20; index += 1) {
+  for (let index = 0; index < 50; index += 1) {
     await Promise.resolve();
   }
 }
@@ -824,6 +956,202 @@ describe('browser Auth facade characterization', () => {
     expect(facade.getSnapshot().consumerAuthorizations).toHaveLength(1);
   });
 
+  it('restores only the persistent bundle and converges before operations without a broadcast', async () => {
+    const harness = createHarness();
+    harness.setDpopState(persistentDpopState(
+      '00000000-0000-4000-8000-000000000010',
+      [
+        WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+        WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+      ],
+    ));
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    const { facade } = startFacade(harness, 'wiki-iframe');
+    await flushMicrotasks();
+
+    expect(facade.getSnapshot().consumerAuthorizations).toHaveLength(2);
+    expect(harness.exchangeDpopToken).not.toHaveBeenCalled();
+    expect(harness.createDpopProof).not.toHaveBeenCalled();
+    await expect(facade.requireConsumer(
+      WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+    )).resolves.toMatchObject({ kind: 'authorized' });
+    expect(harness.exchangeDpopToken).not.toHaveBeenCalled();
+
+    await facade.fetchConsumer(
+      WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+      '/api/v1/characters/applause/quota',
+    );
+    expect(harness.exchangeDpopToken).toHaveBeenCalledTimes(1);
+
+    harness.setDpopState(persistentDpopState(
+      '00000000-0000-4000-8000-000000000011',
+      [
+        WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+        WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+      ],
+    ));
+    await facade.fetchConsumer(
+      WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+      '/api/v1/characters/applause/quota',
+    );
+    expect(harness.exchangeDpopToken).toHaveBeenCalledTimes(2);
+
+    harness.setDpopState(persistentDpopState(
+      '00000000-0000-4000-8000-000000000012',
+      [WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID],
+    ));
+    harness.emitVisible();
+    await flushMicrotasks();
+    expect(facade.getSnapshot().consumerAuthorizations).toEqual([
+      expect.objectContaining({
+        consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+        authorizationId: '00000000-0000-4000-8000-000000000012',
+      }),
+    ]);
+  });
+
+  it('preserves an old allowlist until one explicit re-login atomically replaces it', async () => {
+    const harness = createHarness();
+    harness.setEmbedded(true);
+    harness.setExternalBridge({
+      bridgeId: 'b'.repeat(32),
+      parent: {},
+      targetOrigin: 'tauri://localhost',
+    });
+    harness.setDpopState(persistentDpopState());
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    harness.probeEmbedCookie.mockResolvedValue({
+      kind: 'failure',
+      failure: {
+        kind: 'capability-unavailable',
+        reason: 'cookie-roundtrip-missed',
+      },
+    });
+    harness.pollDpopAttempt.mockImplementation(async (attempt) => success({
+      status: 'succeeded',
+      attempt,
+      grant: dpopGrant(attempt.data.jkt, [
+        WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+        WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+      ]),
+    }));
+    const { facade, results } = startFacade(harness, 'wiki-iframe');
+    await flushMicrotasks();
+
+    await expect(facade.requireConsumer(
+      WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+    )).resolves.toMatchObject({
+      kind: 'failure',
+      failure: { reason: 'consumer-not-authorized' },
+    });
+    expect(harness.getDpopState().credential).not.toBeNull();
+    expect(harness.createDpopAttempt).not.toHaveBeenCalled();
+
+    facade.startConsumerLogin(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID);
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(500);
+    await flushMicrotasks();
+
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({
+      kind: 'authorized',
+      context: {
+        consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+      },
+    });
+    expect(harness.createDpopAttempt).toHaveBeenCalledTimes(1);
+    expect(harness.writeDpopCredential).toHaveBeenCalledTimes(1);
+    await expect(facade.requireConsumer(
+      WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+    )).resolves.toMatchObject({ kind: 'authorized' });
+  });
+
+  it('lets only one concurrent login win the captured generation CAS', async () => {
+    const harness = createHarness();
+    harness.setEmbedded(true);
+    harness.setExternalBridge({
+      bridgeId: 'b'.repeat(32),
+      parent: {},
+      targetOrigin: 'tauri://localhost',
+    });
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    harness.probeEmbedCookie.mockResolvedValue({
+      kind: 'failure',
+      failure: {
+        kind: 'capability-unavailable',
+        reason: 'cookie-roundtrip-missed',
+      },
+    });
+    const first = startFacade(harness, 'wiki-iframe');
+    const second = startFacade(harness, 'wiki-iframe');
+
+    first.facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+    second.facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(500);
+    await flushMicrotasks();
+
+    const results = [...first.results, ...second.results];
+    expect(results).toHaveLength(2);
+    expect(results.filter((result) => result.kind === 'authorized')).toHaveLength(1);
+    expect(results).toContainEqual(expect.objectContaining({
+      kind: 'failure',
+      failure: expect.objectContaining({
+        stage: 'credential-storage',
+        reason: 'session-superseded',
+      }),
+    }));
+    expect(harness.writeDpopCredential).toHaveBeenCalledTimes(2);
+    expect(harness.broadcast).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops a late OAuth grant after logout advances the generation', async () => {
+    const harness = createHarness();
+    harness.setEmbedded(true);
+    harness.setExternalBridge({
+      bridgeId: 'b'.repeat(32),
+      parent: {},
+      targetOrigin: 'tauri://localhost',
+    });
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    harness.probeEmbedCookie.mockResolvedValue({
+      kind: 'failure',
+      failure: {
+        kind: 'capability-unavailable',
+        reason: 'cookie-roundtrip-missed',
+      },
+    });
+    let resolvePoll: (
+      result: AuthHttpResult<DpopAttemptResultResponse>,
+    ) => void = () => undefined;
+    let polledAttempt: BoundDpopAttemptEnvelope | undefined;
+    harness.pollDpopAttempt.mockImplementationOnce((attempt) => {
+      polledAttempt = attempt;
+      return new Promise((resolve) => {
+        resolvePoll = resolve;
+      });
+    });
+    const { facade, results } = startFacade(harness, 'wiki-iframe');
+
+    facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(500);
+    await flushMicrotasks();
+    expect(polledAttempt).toBeDefined();
+
+    await facade.logout();
+    resolvePoll(success({
+      status: 'succeeded',
+      attempt: polledAttempt!,
+      grant: dpopGrant(polledAttempt!.data.jkt),
+    }));
+    await flushMicrotasks();
+
+    expect(results).toEqual([]);
+    expect(harness.writeDpopCredential).not.toHaveBeenCalled();
+    expect(harness.getDpopState().credential).toBeNull();
+  });
+
   it('does not choose DPoP for probe network/schema failures or an ordinary Wiki iframe', async () => {
     const harness = createHarness();
     harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
@@ -876,10 +1204,19 @@ describe('browser Auth facade characterization', () => {
       WIKI_APPLAUSE_CONSUMER_POLICY_ID,
       '/api/v1/characters/applause/quota?characterId=52',
     );
-    expect(harness.createDpopProof).toHaveBeenCalledWith(
+    expect(harness.createDpopProof).toHaveBeenNthCalledWith(
+      1,
       expect.any(Object),
       {
-        accessToken: 'dpop-access-token-value',
+        method: 'POST',
+        url: 'https://wiki.example/api/auth/dpop/token',
+      },
+    );
+    expect(harness.createDpopProof).toHaveBeenNthCalledWith(
+      2,
+      expect.any(Object),
+      {
+        accessToken: 'access.header.signature',
         method: 'GET',
         url: 'https://wiki.example/api/v1/characters/applause/quota?characterId=52',
       },
@@ -892,11 +1229,341 @@ describe('browser Auth facade characterization', () => {
       }),
     );
     const headers = harness.dpopRequest.mock.calls[0]?.[1]?.headers as Headers;
-    expect(headers.get('Authorization')).toBe('DPoP dpop-access-token-value');
+    expect(headers.get('Authorization')).toBe('DPoP access.header.signature');
     expect(headers.get('DPoP')).toBe('signed-dpop-proof');
 
     await facade.logout();
     expect(facade.getSnapshot().consumerAuthorizations).toEqual([]);
+  });
+
+  it('clears a persistent bundle when an authoritative Cookie session is confirmed', async () => {
+    const harness = createHarness();
+    harness.setDpopState(persistentDpopState());
+    const { facade } = startFacade(harness, 'wiki-iframe');
+    await flushMicrotasks();
+
+    await expect(facade.loadSession({ force: true })).resolves
+      .toMatchObject({ kind: 'authenticated' });
+
+    expect(harness.clearDpopStorage).toHaveBeenCalledWith(
+      '00000000-0000-4000-8000-000000000002',
+    );
+    expect(harness.broadcast).toHaveBeenCalledTimes(1);
+    expect(harness.getDpopState().credential).toBeNull();
+    expect(facade.getSnapshot()).toMatchObject({
+      status: 'authenticated',
+      consumerAuthorizations: [],
+    });
+  });
+
+  it('commits persistent logout before the Cookie request and broadcasts once', async () => {
+    const harness = createHarness();
+    harness.setDpopState(persistentDpopState());
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    const { facade } = startFacade(harness, 'wiki-iframe');
+    await flushMicrotasks();
+
+    await expect(facade.logout()).resolves.toEqual({ kind: 'success' });
+
+    expect(harness.clearDpopStorage).toHaveBeenCalledTimes(1);
+    expect(harness.logout).toHaveBeenCalledTimes(1);
+    expect(harness.broadcast).toHaveBeenCalledTimes(1);
+    expect(harness.getDpopState().credential).toBeNull();
+    expect(facade.getSnapshot().consumerAuthorizations).toEqual([]);
+  });
+
+  it('preserves Cookie-only logout when persistent DPoP storage is unsupported', async () => {
+    const harness = createHarness();
+    harness.setDpopStorageSupported(false);
+    const { facade } = startFacade(harness);
+
+    await expect(facade.logout()).resolves.toEqual({ kind: 'success' });
+
+    expect(harness.clearDpopStorage).not.toHaveBeenCalled();
+    expect(harness.logout).toHaveBeenCalledTimes(1);
+    expect(harness.broadcast).toHaveBeenCalledTimes(1);
+  });
+
+  it('invalidates the bundle only for an exact decoded reauth-required response', async () => {
+    const harness = createHarness();
+    harness.setDpopState(persistentDpopState());
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    harness.exchangeDpopToken.mockResolvedValue({
+      kind: 'error',
+      status: 401,
+      error: 'reauth-required',
+    });
+    const { facade } = startFacade(harness, 'wiki-iframe');
+    await flushMicrotasks();
+
+    const response = await facade.fetchConsumer(
+      WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+      '/api/v1/characters/applause/quota',
+    );
+
+    expect(response.status).toBe(401);
+    expect(decodeDpopTokenExchangeError(await response.json()))
+      .toEqual({ error: 'reauth-required' });
+    expect(harness.clearDpopStorage).toHaveBeenCalledWith(
+      '00000000-0000-4000-8000-000000000002',
+    );
+    expect(harness.getDpopState().credential).toBeNull();
+    expect(harness.broadcast).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps an expired bundle until exchange decodes reauth-required', async () => {
+    const harness = createHarness();
+    const expiredIssuedAt = Math.floor(Date.now() / 1_000)
+      - DPOP_GRANT_TTL_SECONDS
+      - 60;
+    harness.setDpopState(persistentDpopState(
+      '00000000-0000-4000-8000-000000000040',
+      [WIKI_APPLAUSE_CONSUMER_POLICY_ID],
+      expiredIssuedAt,
+    ));
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    const { facade } = startFacade(harness, 'wiki-iframe');
+    await flushMicrotasks();
+
+    expect(facade.getSnapshot().consumerAuthorizations).toEqual([]);
+    await expect(facade.requireConsumer(
+      WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+    )).resolves.toMatchObject({
+      kind: 'failure',
+      failure: { reason: 'reauth-required' },
+    });
+    expect(harness.exchangeDpopToken).not.toHaveBeenCalled();
+    expect(harness.clearDpopStorage).not.toHaveBeenCalled();
+    expect(harness.getDpopState().credential).not.toBeNull();
+
+    harness.exchangeDpopToken.mockResolvedValue({
+      kind: 'error',
+      status: 401,
+      error: 'reauth-required',
+    });
+    const response = await facade.fetchConsumer(
+      WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+      '/api/v1/characters/applause/quota',
+    );
+
+    expect(response.status).toBe(401);
+    expect(harness.clearDpopStorage).toHaveBeenCalledWith(
+      '00000000-0000-4000-8000-000000000040',
+    );
+    expect(harness.getDpopState().credential).toBeNull();
+  });
+
+  it('does not resume a rejected generation when the anonymous commit fails', async () => {
+    const harness = createHarness();
+    harness.setDpopState(persistentDpopState());
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    harness.exchangeDpopToken.mockResolvedValue({
+      kind: 'error',
+      status: 401,
+      error: 'reauth-required',
+    });
+    harness.clearDpopStorage.mockResolvedValue({
+      kind: 'failure',
+      reason: 'storage-unavailable',
+    });
+    const { facade } = startFacade(harness, 'wiki-iframe');
+    await flushMicrotasks();
+
+    const failedCommit = await facade.fetchConsumer(
+      WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+      '/api/v1/characters/applause/quota',
+    );
+    expect(failedCommit.status).toBe(503);
+    expect(facade.getSnapshot().consumerAuthorizations).toEqual([]);
+
+    const nextOperation = await facade.fetchConsumer(
+      WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+      '/api/v1/characters/applause/quota',
+    );
+    expect(nextOperation.status).toBe(401);
+    expect(harness.exchangeDpopToken).toHaveBeenCalledTimes(1);
+    expect(harness.getDpopState().credential).not.toBeNull();
+  });
+
+  it('reports storage failure without claiming DPoP login or logout success', async () => {
+    const loginHarness = createHarness();
+    loginHarness.setEmbedded(true);
+    loginHarness.setExternalBridge({
+      bridgeId: 'b'.repeat(32),
+      parent: {},
+      targetOrigin: 'tauri://localhost',
+    });
+    loginHarness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    loginHarness.probeEmbedCookie.mockResolvedValue({
+      kind: 'failure',
+      failure: {
+        kind: 'capability-unavailable',
+        reason: 'cookie-roundtrip-missed',
+      },
+    });
+    loginHarness.writeDpopCredential.mockResolvedValue({
+      kind: 'failure',
+      reason: 'storage-unavailable',
+    });
+    const login = startFacade(loginHarness, 'wiki-iframe');
+    login.facade.startConsumerLogin(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(500);
+    await flushMicrotasks();
+
+    expect(login.results[0]).toMatchObject({
+      kind: 'failure',
+      failure: {
+        stage: 'credential-storage',
+        reason: 'storage-unavailable',
+      },
+    });
+    expect(login.facade.getSnapshot().consumerAuthorizations).toEqual([]);
+    expect(loginHarness.broadcast).not.toHaveBeenCalled();
+
+    const logoutHarness = createHarness();
+    logoutHarness.setDpopState(persistentDpopState(
+      '00000000-0000-4000-8000-000000000030',
+    ));
+    logoutHarness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    logoutHarness.clearDpopStorage.mockResolvedValue({
+      kind: 'failure',
+      reason: 'storage-unavailable',
+    });
+    const logout = startFacade(logoutHarness, 'wiki-iframe');
+    await flushMicrotasks();
+
+    await expect(logout.facade.logout()).resolves.toMatchObject({
+      kind: 'failure',
+      failure: {
+        stage: 'credential-storage',
+        reason: 'storage-unavailable',
+      },
+    });
+    expect(logoutHarness.logout).not.toHaveBeenCalled();
+    expect(logoutHarness.broadcast).not.toHaveBeenCalled();
+    expect(logout.facade.getSnapshot().consumerAuthorizations).toEqual([]);
+  });
+
+  it('preserves the bundle for mismatched errors and local proof failures', async () => {
+    const mismatched = createHarness();
+    mismatched.setDpopState(persistentDpopState());
+    mismatched.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    mismatched.exchangeDpopToken.mockResolvedValue({
+      kind: 'error',
+      status: 403,
+      error: 'reauth-required',
+    });
+    const first = startFacade(mismatched, 'wiki-iframe');
+    await flushMicrotasks();
+
+    const response = await first.facade.fetchConsumer(
+      WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+      '/api/v1/characters/applause/quota',
+    );
+    expect(response.status).toBe(403);
+    expect(mismatched.clearDpopStorage).not.toHaveBeenCalled();
+    expect(mismatched.getDpopState().credential).not.toBeNull();
+
+    const signingFailure = createHarness();
+    signingFailure.setDpopState(persistentDpopState(
+      '00000000-0000-4000-8000-000000000020',
+    ));
+    signingFailure.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    signingFailure.createDpopProof.mockResolvedValue({
+      kind: 'failure',
+      failure: {
+        kind: 'terminal',
+        stage: 'credential-establishment',
+        reason: 'invalid-credential',
+      },
+    });
+    const second = startFacade(signingFailure, 'wiki-iframe');
+    await flushMicrotasks();
+
+    const unavailable = await second.facade.fetchConsumer(
+      WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+      '/api/v1/characters/applause/quota',
+    );
+    expect(unavailable.status).toBe(503);
+    expect(signingFailure.exchangeDpopToken).not.toHaveBeenCalled();
+    expect(signingFailure.clearDpopStorage).not.toHaveBeenCalled();
+    expect(signingFailure.getDpopState().credential).not.toBeNull();
+
+    const resourceSigningFailure = createHarness();
+    resourceSigningFailure.setDpopState(persistentDpopState(
+      '00000000-0000-4000-8000-000000000021',
+    ));
+    resourceSigningFailure.readSession.mockResolvedValue(
+      success(UNAUTHENTICATED_SESSION),
+    );
+    resourceSigningFailure.createDpopProof
+      .mockResolvedValueOnce(success('exchange-proof'))
+      .mockResolvedValueOnce({
+        kind: 'failure',
+        failure: {
+          kind: 'terminal',
+          stage: 'credential-establishment',
+          reason: 'invalid-credential',
+        },
+      });
+    const third = startFacade(resourceSigningFailure, 'wiki-iframe');
+    await flushMicrotasks();
+
+    const resourceUnavailable = await third.facade.fetchConsumer(
+      WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+      '/api/v1/characters/applause/quota',
+    );
+    expect(resourceUnavailable.status).toBe(503);
+    expect(resourceSigningFailure.exchangeDpopToken).toHaveBeenCalledTimes(1);
+    expect(resourceSigningFailure.dpopRequest).not.toHaveBeenCalled();
+    expect(resourceSigningFailure.clearDpopStorage).not.toHaveBeenCalled();
+    expect(resourceSigningFailure.getDpopState().credential).not.toBeNull();
+  });
+
+  it('retries invalid exchange proof once and then stops without clearing the bundle', async () => {
+    const harness = createHarness();
+    harness.setDpopState(persistentDpopState());
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    harness.exchangeDpopToken.mockResolvedValue({
+      kind: 'error',
+      status: 400,
+      error: 'invalid-dpop-proof',
+    });
+    const { facade } = startFacade(harness, 'wiki-iframe');
+    await flushMicrotasks();
+
+    const response = await facade.fetchConsumer(
+      WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+      '/api/v1/characters/applause/quota',
+    );
+
+    expect(response.status).toBe(400);
+    expect(harness.exchangeDpopToken).toHaveBeenCalledTimes(2);
+    expect(harness.createDpopProof).toHaveBeenCalledTimes(2);
+    expect(harness.clearDpopStorage).not.toHaveBeenCalled();
+    expect(harness.getDpopState().credential).not.toBeNull();
+  });
+
+  it('bounds resource 401 recovery to one exchange and one original-request retry', async () => {
+    const harness = createHarness();
+    harness.setDpopState(persistentDpopState());
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    harness.dpopRequest.mockResolvedValue(new Response(null, { status: 401 }));
+    const { facade } = startFacade(harness, 'wiki-iframe');
+    await flushMicrotasks();
+
+    const response = await facade.fetchConsumer(
+      WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+      '/api/v1/characters/applause/quota',
+    );
+
+    expect(response.status).toBe(401);
+    expect(harness.exchangeDpopToken).toHaveBeenCalledTimes(2);
+    expect(harness.dpopRequest).toHaveBeenCalledTimes(2);
+    expect(harness.createDpopProof).toHaveBeenCalledTimes(4);
+    expect(harness.clearDpopStorage).not.toHaveBeenCalled();
+    expect(harness.getDpopState().credential).not.toBeNull();
   });
 
   it('rejects a create response whose server binding differs from the current key', async () => {

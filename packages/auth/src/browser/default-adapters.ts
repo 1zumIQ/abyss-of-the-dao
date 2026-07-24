@@ -22,11 +22,14 @@ import {
   decodeEmbedCookieProbeResponse,
   decodeDpopAttemptCreateResponse,
   decodeDpopAttemptResultResponse,
+  decodeDpopTokenExchangeError,
+  decodeDpopTokenExchangeSuccess,
   decodePendingAuthRedirect,
   encodeAuthSessionBroadcast,
   encodeEmbedBootstrapRequest,
   encodeEmbedCookieProbeRequest,
   encodeDpopAttemptResultRequest,
+  encodeDpopTokenExchangeRequest,
   encodeExternalAuthAttemptCreateRequest,
   encodeExternalAuthAttemptResultRequest,
   encodeExternalAuthOpenRequest,
@@ -42,12 +45,16 @@ import {
   type BoundDpopAttemptEnvelope,
   type DpopAttemptCreateResponse,
   type DpopAttemptResultResponse,
+  type DpopTokenExchangeError,
+  type DpopTokenExchangeRequest,
+  type DpopTokenExchangeSuccess,
   type PendingAuthRedirect,
   type ResolvedAuthResultMessage,
 } from '@daoyuan/auth/contracts';
 import { z } from 'zod';
 
 import { createDefaultDpopConsumerPort } from './dpop-adapter';
+import { createDefaultDpopStoragePort } from './dpop-persistence';
 import type {
   AuthAdapterFailure,
   AuthFailureStage,
@@ -57,6 +64,7 @@ import type {
   AuthExternalBrowserPort,
   AuthHttpPort,
   AuthHttpResult,
+  AuthDpopTokenExchangeResult,
   AuthLifecyclePort,
   AuthNavigationPort,
   AuthPopupHandle,
@@ -353,6 +361,105 @@ function createHttpPort(): AuthHttpPort {
         DPOP_CONSUMER_SCHEMA_VERSION,
         decodeDpopAttemptResultResponse,
       );
+    },
+    async exchangeDpopToken(
+      request: DpopTokenExchangeRequest,
+      proof: string,
+      signal?: AbortSignal,
+    ): Promise<AuthDpopTokenExchangeResult> {
+      let response: Response;
+      try {
+        response = await fetch('/api/auth/dpop/token', {
+          method: 'POST',
+          credentials: 'omit',
+          cache: 'no-store',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            DPoP: proof,
+          },
+          body: JSON.stringify(encodeDpopTokenExchangeRequest(request)),
+          ...(signal ? { signal } : {}),
+        });
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        return {
+          kind: 'failure',
+          failure: {
+            kind: 'retryable',
+            stage: 'grant-exchange',
+            reason: 'network',
+          },
+        };
+      }
+      let value: z.infer<typeof jsonValueSchema>;
+      try {
+        value = jsonValueSchema.parse(await response.json());
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        return {
+          kind: 'failure',
+          failure: {
+            kind: 'terminal',
+            stage: 'grant-exchange',
+            reason: 'response-not-json',
+          },
+        };
+      }
+      if (response.ok) {
+        const decoded: DpopTokenExchangeSuccess | null =
+          decodeDpopTokenExchangeSuccess(value);
+        return decoded
+          ? { kind: 'success', value: decoded }
+          : {
+              kind: 'failure',
+              failure: classifyDecodedFailure(
+                'grant-exchange',
+                value,
+                DPOP_CONSUMER_SCHEMA_VERSION,
+              ),
+            };
+      }
+      const decoded = decodeDpopTokenExchangeError(value);
+      if (!decoded) {
+        return {
+          kind: 'failure',
+          failure: classifyDecodedFailure(
+            'grant-exchange',
+            value,
+            DPOP_CONSUMER_SCHEMA_VERSION,
+          ),
+        };
+      }
+      const expectedStatus: Readonly<Record<DpopTokenExchangeError, number>> = {
+        'invalid-request': 400,
+        'invalid-dpop-proof': 400,
+        'reauth-required': 401,
+        'consumer-not-authorized': 403,
+        'rate-limited': 429,
+        'service-unavailable': 503,
+      };
+      if (response.status !== expectedStatus[decoded.error]) {
+        return {
+          kind: 'failure',
+          failure: {
+            kind: 'terminal',
+            stage: 'grant-exchange',
+            reason: 'unexpected-http-status',
+            status: response.status,
+          },
+        };
+      }
+      const retryAfter = Number.parseInt(response.headers.get('retry-after') ?? '', 10);
+      return {
+        kind: 'error',
+        status: response.status,
+        error: decoded.error,
+        ...(decoded.error === 'rate-limited' && Number.isSafeInteger(retryAfter)
+          && retryAfter > 0
+          ? { retryAfterSeconds: retryAfter }
+          : {}),
+      };
     },
   });
 }
@@ -708,6 +815,7 @@ function createClockPort(): AuthClockPort {
 export function createDefaultBrowserAuthPorts(): BrowserAuthPorts {
   return Object.freeze({
     dpop: createDefaultDpopConsumerPort(),
+    dpopStorage: createDefaultDpopStoragePort(),
     http: createHttpPort(),
     navigation: createNavigationPort(),
     storageAccess: createStorageAccessPort(),

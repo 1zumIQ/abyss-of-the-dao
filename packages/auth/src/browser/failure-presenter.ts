@@ -83,6 +83,11 @@ function presentCapabilityProbeFailure(
     case 'cookie-missing':
     case 'session-invalid':
     case 'session-superseded':
+    case 'storage-unavailable':
+    case 'reauth-required':
+    case 'consumer-not-authorized':
+    case 'resource-unauthorized':
+    case 'rate-limited':
       return null;
   }
 }
@@ -204,6 +209,36 @@ export function presentAuthFailure(
             message: '没能连接 Discord，请再试一次',
             actions: ['restart-login'],
           };
+    case 'storage-unavailable':
+      return {
+        severity: 'error',
+        message: '当前环境无法安全保存登录凭据。请更新系统 WebView 或宿主后重试。',
+        actions: ['update-host', 'retry-current-stage'],
+      };
+    case 'reauth-required':
+      return {
+        severity: 'info',
+        message: '本地登录凭据已失效，请重新使用 Discord 登录。',
+        actions: ['restart-login'],
+      };
+    case 'consumer-not-authorized':
+      return {
+        severity: 'error',
+        message: '当前登录凭据没有这项权限。请明确重新登录后再试。',
+        actions: ['restart-login'],
+      };
+    case 'resource-unauthorized':
+      return {
+        severity: 'error',
+        message: '服务端没有接受这次授权请求。请稍后重试。',
+        actions: ['retry-current-stage'],
+      };
+    case 'rate-limited':
+      return {
+        severity: 'error',
+        message: '请求过于频繁，请稍后再试。',
+        actions: ['retry-current-stage'],
+      };
   }
 }
 
@@ -214,4 +249,3 @@ export function presentUserCancelled(): AuthTerminalPresentation {
     actions: ['none'],
   };
 }
-

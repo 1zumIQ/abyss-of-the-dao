@@ -1,8 +1,9 @@
 import {
   AUTH_POPUP_MESSAGE_TYPE,
   decodeBoundDpopAttempt,
+  encodeDpopTokenExchangeError,
   encodeBoundDpopAttempt,
-  isWikiApplauseConsumerRequest,
+  isDpopConsumerRequest,
   normalizeAuthReturnTo,
   resolveAuthResultMessage,
   type AuthSessionResponse,
@@ -14,10 +15,16 @@ import {
 } from '@daoyuan/auth/contracts';
 import { AuthFlowCoordinator, type AuthFlowHandle } from './coordinator';
 import { createDefaultBrowserAuthPorts } from './default-adapters';
+import {
+  decodeDpopGrantMetadata,
+  type DpopGrantMetadata,
+} from './dpop-persistence';
 import { presentAuthFailure, presentUserCancelled } from './failure-presenter';
 import { selectAuthPlan } from './policy';
 import type {
   AuthHttpResult,
+  AuthDpopPersistentCredential,
+  AuthDpopPersistentState,
   AuthDpopKeyHandle,
   AuthPopupHandle,
   BrowserAuthPorts,
@@ -97,11 +104,16 @@ type ExternalAttempt = {
 
 type BrowserAttempt = PopupAttempt | ExternalAttempt;
 
-type DpopCredential = Readonly<{
+type DpopAccessCredential = Readonly<{
   accessToken: string;
-  authorization: BrowserConsumerAuthorization;
+  expiresAt: number;
+  generation: string;
   key: AuthDpopKeyHandle;
 }>;
+
+type DpopExchangeOutcome =
+  | Readonly<{ kind: 'success'; credential: DpopAccessCredential }>
+  | Readonly<{ kind: 'response'; response: Response }>;
 
 export type BrowserAuthFacadeOptions = Readonly<{
   surface: AuthSurface;
@@ -267,7 +279,17 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     consumerAuthorizations: [],
     flow: { generation: 0, phase: 'idle' },
   };
-  readonly #consumerCredentials = new Map<ConsumerPolicyId, DpopCredential>();
+  readonly #consumerCredentials = new Map<ConsumerPolicyId, DpopAccessCredential>();
+  readonly #consumerExchangePromises = new Map<
+    ConsumerPolicyId,
+    Promise<DpopExchangeOutcome>
+  >();
+  #persistentDpopState: AuthDpopPersistentState | undefined;
+  #persistentDpopMetadata: DpopGrantMetadata | undefined;
+  #rejectedPersistentDpopGeneration: string | undefined;
+  #persistentDpopRead: Promise<
+    AuthDpopPersistentState | AuthAdapterFailure
+  > | undefined;
   #session: AuthenticatedSession | undefined;
   #sessionRequestGeneration = 0;
   #loadPromise: Promise<SessionLoadOutcome> | undefined;
@@ -372,9 +394,13 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       }),
       this.#ports.sessionBroadcast.subscribe(() => {
         void this.#reloadSession();
+        void this.#refreshPersistentDpopState();
       }),
       this.#ports.externalBrowser.subscribeCapability(() => undefined),
       this.#ports.lifecycle.subscribeVisible(() => {
+        if (this.#ports.lifecycle.isVisible()) {
+          void this.#refreshPersistentDpopState();
+        }
         if (
           this.#isEmbeddedSurface()
           && this.#ports.lifecycle.isVisible()
@@ -384,6 +410,8 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         }
       }),
     ];
+
+    void this.#refreshPersistentDpopState();
 
     if (this.#adoptGrantedStorageAccessOnStart && this.#isEmbeddedSurface()) {
       this.#discoverStorageAccess();
@@ -415,13 +443,14 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     this.#primarySessionAdoption = undefined;
     this.#logoutController?.abort(new DOMException('Auth facade disposed', 'AbortError'));
     this.#logoutController = undefined;
-    this.#clearConsumerCredentials();
+    this.#dropDpopMemory();
   }
 
   setSurface(surface: AuthSurface): void {
     if (surface === this.#surface) return;
     this.#coordinator.cancel('replaced');
     this.#clearConsumerCredentials();
+    this.#consumerExchangePromises.clear();
     this.#surface = surface;
     if (
       this.#started
@@ -482,8 +511,23 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         },
       };
     }
-    const credential = this.#validConsumerCredential(consumerPolicyId);
-    if (credential) {
+    let observedSession: SessionLoadOutcome | undefined;
+    if (this.#snapshot.status !== 'unauthenticated') {
+      const session = await this.#loadSession();
+      observedSession = session;
+      if (session.kind === 'authenticated') return this.#publicConsumerResult(session);
+      if (session.kind === 'failure') return this.#publicConsumerResult(session);
+    }
+    const persistent = await this.#refreshPersistentDpopState();
+    if ('kind' in persistent) {
+      return {
+        kind: 'failure',
+        failure: persistent,
+        presentation: presentAuthFailure(persistent, this.#presentationContext()),
+      };
+    }
+    const authorization = this.#persistentConsumerAuthorization(consumerPolicyId);
+    if (authorization) {
       return {
         kind: 'authorized',
         context: {
@@ -492,11 +536,28 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           authorizationClass: 'consumer',
           consumerPolicyId,
         },
-        authorization: credential.authorization,
+        authorization,
+      };
+    }
+    if (persistent.credential && this.#persistentDpopMetadata) {
+      const reason = this.#persistentDpopMetadata.consumerPolicyIds.includes(
+        consumerPolicyId,
+      )
+        ? 'reauth-required'
+        : 'consumer-not-authorized';
+      const failure: AuthAdapterFailure = {
+        kind: 'terminal',
+        stage: 'grant-exchange',
+        reason,
+      };
+      return {
+        kind: 'failure',
+        failure,
+        presentation: presentAuthFailure(failure, this.#presentationContext()),
       };
     }
 
-    const outcome = await this.#loadSession();
+    const outcome = observedSession ?? await this.#loadSession();
     if (outcome.kind === 'authenticated') {
       return {
         kind: 'authorized',
@@ -696,7 +757,11 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     const method = (init.method ?? 'GET').toUpperCase();
     if (
       url.origin !== origin
-      || !isWikiApplauseConsumerRequest(method, `${url.pathname}${url.search}`)
+      || !isDpopConsumerRequest(
+        consumerPolicyId,
+        method,
+        `${url.pathname}${url.search}`,
+      )
     ) {
       return new Response(null, { status: 403 });
     }
@@ -718,25 +783,50 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       });
     }
 
-    const credential = this.#validConsumerCredential(consumerPolicyId);
-    if (!credential) return new Response(null, { status: 401 });
-    const proof = await this.#ports.dpop.createProof(credential.key, {
-      accessToken: credential.accessToken,
-      method,
-      url: url.toString(),
-    });
-    if (proof.kind === 'failure') {
-      this.#removeConsumerCredential(consumerPolicyId);
-      return new Response(null, { status: 401 });
+    if (this.#snapshot.status !== 'unauthenticated') {
+      const session = await this.#loadSession();
+      if (session.kind === 'authenticated') {
+        return this.#ports.dpop.request(url.toString(), {
+          ...requestInit,
+          credentials: 'include',
+        });
+      }
+      if (session.kind === 'failure' || session.kind === 'superseded') {
+        return new Response(null, { status: 503 });
+      }
     }
-    headers.set('Authorization', `DPoP ${credential.accessToken}`);
-    headers.set('DPoP', proof.value);
-    const response = await this.#ports.dpop.request(url.toString(), {
-      ...requestInit,
-      credentials: 'omit',
-      headers,
-    });
-    if (response.status === 401) this.#removeConsumerCredential(consumerPolicyId);
+
+    const persistent = await this.#refreshPersistentDpopState();
+    if ('kind' in persistent) return new Response(null, { status: 503 });
+    if (!persistent.credential) return new Response(null, { status: 401 });
+    if (
+      !this.#persistentDpopMetadata?.consumerPolicyIds.includes(consumerPolicyId)
+    ) {
+      return this.#tokenExchangeErrorResponse('consumer-not-authorized', 403);
+    }
+
+    const exchanged = await this.#exchangeDpopAccessToken(consumerPolicyId);
+    if (exchanged.kind === 'response') return exchanged.response;
+    let credential = exchanged.credential;
+    let response = await this.#sendDpopConsumerRequest(
+      credential,
+      url,
+      requestInit,
+    );
+    if (response.status !== 401) return response;
+
+    const current = this.#consumerCredentials.get(consumerPolicyId);
+    if (current?.accessToken === credential.accessToken) {
+      this.#removeConsumerCredential(consumerPolicyId);
+    }
+    const recovery = await this.#exchangeDpopAccessToken(consumerPolicyId);
+    if (recovery.kind === 'response') return recovery.response;
+    credential = recovery.credential;
+    response = await this.#sendDpopConsumerRequest(
+      credential,
+      url,
+      requestInit,
+    );
     return response;
   }
 
@@ -747,16 +837,37 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
   expireSession(): void {
     this.#invalidateSessionRequest();
     this.#clearConsumerCredentials();
-    this.#applySession({ authenticated: false, reason: 'unknown' });
+    void this.#applySession({ authenticated: false, reason: 'unknown' });
   }
 
   async logout(): Promise<BrowserAuthLogoutResult> {
     this.#coordinator.cancel('replaced');
-    this.#clearConsumerCredentials();
+    const rejectedGeneration = this.#persistentDpopState?.generation;
+    this.#dropDpopMemory();
     this.#logoutController?.abort(new DOMException('Logout replaced', 'AbortError'));
     const controller = new AbortController();
     this.#logoutController = controller;
     let outcome: AuthHttpResult<undefined>;
+    let broadcasted = false;
+    if (this.#ports.dpopStorage.isSupported()) {
+      const cleared = await this.#ports.dpopStorage.clear();
+      if (cleared.kind === 'failure') {
+        if (rejectedGeneration) {
+          this.#rejectPersistentDpopGeneration(rejectedGeneration);
+        }
+        const failure = this.#storageFailure();
+        return {
+          kind: 'failure',
+          failure,
+          presentation: presentAuthFailure(failure, this.#presentationContext()),
+        };
+      }
+      this.#adoptPersistentDpopState(cleared.state);
+      if (cleared.kind === 'committed') {
+        this.#ports.sessionBroadcast.broadcast();
+        broadcasted = true;
+      }
+    }
     try {
       outcome = await this.#ports.http.logout(controller.signal);
     } catch (error) {
@@ -785,8 +896,8 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       };
     }
     this.#invalidateSessionRequest();
-    this.#applySession({ authenticated: false, reason: 'unknown' });
-    this.#ports.sessionBroadcast.broadcast();
+    void this.#applySession({ authenticated: false, reason: 'unknown' });
+    if (!broadcasted) this.#ports.sessionBroadcast.broadcast();
     return { kind: 'success' };
   }
 
@@ -951,6 +1062,12 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       attempt.meta = meta;
       this.#flowMeta.set(flow.generation, meta);
       flow.transition('establishing-session');
+      const baseline = await this.#refreshPersistentDpopState();
+      if (!flow.isActive()) return;
+      if ('kind' in baseline) {
+        flow.fail(baseline);
+        return;
+      }
       const keyResult = await this.#ports.dpop.createKey();
       if (!flow.isActive()) return;
       if (keyResult.kind === 'failure') {
@@ -1052,12 +1169,14 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           return;
         }
 
-        const tokenDeadline = validFutureDeadline(
-          polled.value.expiresAt,
-          this.#ports.clock.now(),
-        );
+        const grantMetadata = decodeDpopGrantMetadata(polled.value.grant);
+        const grantNowSeconds = Math.floor(this.#ports.clock.now() / 1_000);
         if (
-          tokenDeadline === null
+          grantMetadata === null
+          || grantMetadata.issuedAt > grantNowSeconds + 1
+          || grantMetadata.expiresAt <= grantNowSeconds
+          || grantMetadata.jkt !== binding.jkt
+          || !grantMetadata.consumerPolicyIds.includes(consumerPolicyId)
           || !sameBoundDpopAttempt(polled.value.attempt, binding)
         ) {
           flow.fail({
@@ -1067,17 +1186,55 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           });
           return;
         }
-        const authorization = Object.freeze({
-          consumerPolicyId,
-          authorizationId: binding.attemptId,
-          expiresAt: polled.value.expiresAt,
-        }) satisfies BrowserConsumerAuthorization;
-        this.#consumerCredentials.set(consumerPolicyId, Object.freeze({
-          accessToken: polled.value.accessToken,
-          authorization,
-          key: keyResult.value.key,
-        }));
-        this.#syncConsumerAuthorizations();
+        const credential = Object.freeze({
+          privateKey: keyResult.value.key.privateKey,
+          publicJwk: keyResult.value.key.publicJwk,
+          grant: polled.value.grant,
+        }) satisfies AuthDpopPersistentCredential;
+        const installed = await this.#ports.dpopStorage.writeCredential(
+          baseline.generation,
+          credential,
+        );
+        if (!flow.isActive()) {
+          if (installed.kind === 'committed') {
+            const restored = baseline.credential
+              ? await this.#ports.dpopStorage.writeCredential(
+                  installed.state.generation,
+                  baseline.credential,
+                )
+              : await this.#ports.dpopStorage.clear(installed.state.generation);
+            if (restored.kind !== 'failure') {
+              this.#adoptPersistentDpopState(restored.state);
+            } else {
+              this.#dropDpopMemory();
+            }
+          }
+          return;
+        }
+        if (installed.kind === 'failure') {
+          flow.fail(this.#storageFailure());
+          return;
+        }
+        if (installed.kind === 'superseded') {
+          this.#adoptPersistentDpopState(installed.state);
+          flow.fail({
+            kind: 'terminal',
+            stage: 'credential-storage',
+            reason: 'session-superseded',
+          });
+          return;
+        }
+        this.#adoptPersistentDpopState(installed.state);
+        this.#ports.sessionBroadcast.broadcast();
+        const authorization = this.#persistentConsumerAuthorization(consumerPolicyId);
+        if (!authorization) {
+          flow.fail({
+            kind: 'terminal',
+            stage: 'credential-storage',
+            reason: 'invalid-credential',
+          });
+          return;
+        }
         attempt.resultAccepted = true;
         flow.complete({
           kind: 'authorized',
@@ -1854,7 +2011,9 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     if (!requireFreshResponse && this.#loadPromise) return this.#loadPromise;
     const generation = this.#sessionRequestGeneration;
     this.#setSessionStatus('loading');
-    const request = this.#ports.http.readSession(signal).then((result): SessionLoadOutcome => {
+    const request = this.#ports.http.readSession(signal).then(async (
+      result,
+    ): Promise<SessionLoadOutcome> => {
       if (generation !== this.#sessionRequestGeneration) {
         return !requireFreshResponse && this.#session
           ? { kind: 'authenticated', session: this.#session }
@@ -1865,10 +2024,10 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         return result;
       }
       if (result.value.authenticated) {
-        this.#applySession(result.value);
+        await this.#applySession(result.value);
         return { kind: 'authenticated', session: result.value };
       }
-      this.#applySession(result.value);
+      await this.#applySession(result.value);
       return { kind: 'unauthenticated', reason: result.value.reason };
     }).catch((error: unknown): SessionLoadOutcome => {
       if (!signal?.aborted && !isAbortError(error)) throw error;
@@ -1895,7 +2054,23 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     this.#loadPromise = undefined;
   }
 
-  #applySession(response: AuthSessionResponse): void {
+  async #applySession(response: AuthSessionResponse): Promise<void> {
+    if (response.authenticated) {
+      const persistent = await this.#refreshPersistentDpopState();
+      if ('kind' in persistent) {
+        this.#dropDpopMemory();
+      } else if (persistent.credential) {
+        const cleared = await this.#ports.dpopStorage.clear(persistent.generation);
+        if (cleared.kind === 'failure') {
+          this.#rejectPersistentDpopGeneration(persistent.generation);
+        } else {
+          this.#adoptPersistentDpopState(cleared.state);
+          if (cleared.kind === 'committed') {
+            this.#ports.sessionBroadcast.broadcast();
+          }
+        }
+      }
+    }
     this.#session = response.authenticated ? response : undefined;
     if (response.authenticated) this.#consumerCredentials.clear();
     this.#snapshot = {
@@ -1965,17 +2140,19 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     const expiresAt = Date.parse(this.#session.expiresAt);
     if (Number.isFinite(expiresAt) && expiresAt > this.#ports.clock.now()) return true;
     this.#invalidateSessionRequest();
-    this.#applySession({ authenticated: false, reason: 'session-invalid' });
+    void this.#applySession({ authenticated: false, reason: 'session-invalid' });
     return false;
   }
 
   #validConsumerCredential(
     consumerPolicyId: ConsumerPolicyId,
-  ): DpopCredential | undefined {
+  ): DpopAccessCredential | undefined {
     const credential = this.#consumerCredentials.get(consumerPolicyId);
     if (!credential) return undefined;
-    const expiresAt = Date.parse(credential.authorization.expiresAt);
-    if (Number.isFinite(expiresAt) && expiresAt > this.#ports.clock.now()) {
+    if (
+      credential.generation === this.#persistentDpopState?.generation
+      && credential.expiresAt > this.#ports.clock.now()
+    ) {
       return credential;
     }
     this.#removeConsumerCredential(consumerPolicyId);
@@ -1983,23 +2160,28 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
   }
 
   #removeConsumerCredential(consumerPolicyId: ConsumerPolicyId): void {
-    if (!this.#consumerCredentials.delete(consumerPolicyId)) return;
-    this.#syncConsumerAuthorizations();
+    this.#consumerCredentials.delete(consumerPolicyId);
   }
 
   #clearConsumerCredentials(): void {
-    if (this.#consumerCredentials.size === 0) return;
     this.#consumerCredentials.clear();
-    this.#syncConsumerAuthorizations();
   }
 
   #currentConsumerAuthorizations(): readonly BrowserConsumerAuthorization[] {
-    return Object.freeze(
-      Array.from(
-        this.#consumerCredentials.values(),
-        (credential) => credential.authorization,
-      ),
-    );
+    const state = this.#persistentDpopState;
+    const metadata = this.#persistentDpopMetadata;
+    if (
+      !state?.credential
+      || !metadata
+      || metadata.expiresAt * 1_000 <= this.#ports.clock.now()
+    ) return Object.freeze([]);
+    return Object.freeze(metadata.consumerPolicyIds.map((consumerPolicyId) => (
+      Object.freeze({
+        consumerPolicyId,
+        authorizationId: state.generation,
+        expiresAt: new Date(metadata.expiresAt * 1_000).toISOString(),
+      })
+    )));
   }
 
   #syncConsumerAuthorizations(): void {
@@ -2008,6 +2190,276 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       consumerAuthorizations: this.#currentConsumerAuthorizations(),
     };
     this.#emitSnapshot();
+  }
+
+  #storageFailure(): AuthAdapterFailure {
+    return {
+      kind: 'terminal',
+      stage: 'credential-storage',
+      reason: 'storage-unavailable',
+    };
+  }
+
+  #refreshPersistentDpopState(): Promise<
+    AuthDpopPersistentState | AuthAdapterFailure
+  > {
+    if (this.#persistentDpopRead) return this.#persistentDpopRead;
+    const request = this.#ports.dpopStorage.read().then((result) => {
+      if (result.kind === 'failure') return this.#storageFailure();
+      return this.#adoptPersistentDpopState(result.state);
+    }).catch(() => this.#storageFailure()).finally(() => {
+      if (this.#persistentDpopRead === request) this.#persistentDpopRead = undefined;
+    });
+    this.#persistentDpopRead = request;
+    return request;
+  }
+
+  #adoptPersistentDpopState(
+    state: AuthDpopPersistentState,
+  ): AuthDpopPersistentState {
+    if (
+      this.#rejectedPersistentDpopGeneration
+      && state.generation !== this.#rejectedPersistentDpopGeneration
+    ) {
+      this.#rejectedPersistentDpopGeneration = undefined;
+    }
+    const adopted = (
+      state.generation === this.#rejectedPersistentDpopGeneration
+      && state.credential
+    )
+      ? Object.freeze({ ...state, credential: null })
+      : state;
+    const changed = adopted.generation !== this.#persistentDpopState?.generation;
+    if (changed) {
+      this.#consumerCredentials.clear();
+      this.#consumerExchangePromises.clear();
+    }
+    this.#persistentDpopState = adopted;
+    this.#persistentDpopMetadata = adopted.credential
+      ? decodeDpopGrantMetadata(adopted.credential.grant)
+        ?? undefined
+      : undefined;
+    if (changed) this.#syncConsumerAuthorizations();
+    return adopted;
+  }
+
+  #rejectPersistentDpopGeneration(generation: string): void {
+    this.#rejectedPersistentDpopGeneration = generation;
+    this.#dropDpopMemory();
+  }
+
+  #dropDpopMemory(): void {
+    const hadState = this.#persistentDpopState !== undefined
+      || this.#consumerCredentials.size > 0;
+    this.#persistentDpopRead = undefined;
+    this.#persistentDpopState = undefined;
+    this.#persistentDpopMetadata = undefined;
+    this.#consumerCredentials.clear();
+    this.#consumerExchangePromises.clear();
+    if (hadState) this.#syncConsumerAuthorizations();
+  }
+
+  #persistentConsumerAuthorization(
+    consumerPolicyId: ConsumerPolicyId,
+  ): BrowserConsumerAuthorization | undefined {
+    const state = this.#persistentDpopState;
+    const metadata = this.#persistentDpopMetadata;
+    if (
+      !state?.credential
+      || !metadata
+      || metadata.expiresAt * 1_000 <= this.#ports.clock.now()
+      || !metadata.consumerPolicyIds.includes(consumerPolicyId)
+    ) return undefined;
+    return Object.freeze({
+      consumerPolicyId,
+      authorizationId: state.generation,
+      expiresAt: new Date(metadata.expiresAt * 1_000).toISOString(),
+    });
+  }
+
+  #tokenExchangeErrorResponse(
+    error: Parameters<typeof encodeDpopTokenExchangeError>[0]['error'],
+    status: number,
+    retryAfterSeconds?: number,
+  ): Response {
+    const headers = new Headers({
+      'Cache-Control': 'no-store',
+      Pragma: 'no-cache',
+    });
+    if (retryAfterSeconds !== undefined) {
+      headers.set('Retry-After', String(retryAfterSeconds));
+    }
+    return Response.json(encodeDpopTokenExchangeError({ error }), {
+      status,
+      headers,
+    });
+  }
+
+  #exchangeDpopAccessToken(
+    consumerPolicyId: ConsumerPolicyId,
+  ): Promise<DpopExchangeOutcome> {
+    const cached = this.#validConsumerCredential(consumerPolicyId);
+    if (cached) return Promise.resolve({ kind: 'success', credential: cached });
+    const active = this.#consumerExchangePromises.get(consumerPolicyId);
+    if (active) return active;
+    const exchange = this.#runDpopAccessTokenExchange(consumerPolicyId)
+      .finally(() => {
+        if (this.#consumerExchangePromises.get(consumerPolicyId) === exchange) {
+          this.#consumerExchangePromises.delete(consumerPolicyId);
+        }
+      });
+    this.#consumerExchangePromises.set(consumerPolicyId, exchange);
+    return exchange;
+  }
+
+  async #runDpopAccessTokenExchange(
+    consumerPolicyId: ConsumerPolicyId,
+  ): Promise<DpopExchangeOutcome> {
+    const persistent = await this.#refreshPersistentDpopState();
+    if ('kind' in persistent) {
+      return {
+        kind: 'response',
+        response: this.#tokenExchangeErrorResponse('service-unavailable', 503),
+      };
+    }
+    const metadata = this.#persistentDpopMetadata;
+    if (!persistent.credential || !metadata) {
+      return {
+        kind: 'response',
+        response: this.#tokenExchangeErrorResponse('reauth-required', 401),
+      };
+    }
+    if (!metadata.consumerPolicyIds.includes(consumerPolicyId)) {
+      return {
+        kind: 'response',
+        response: this.#tokenExchangeErrorResponse('consumer-not-authorized', 403),
+      };
+    }
+    const generation = persistent.generation;
+    const key: AuthDpopKeyHandle = Object.freeze({
+      privateKey: persistent.credential.privateKey,
+      publicJwk: persistent.credential.publicJwk,
+    });
+    const exchangeUrl = new URL(
+      '/api/auth/dpop/token',
+      this.#ports.navigation.currentOrigin(),
+    ).toString();
+
+    for (let proofAttempt = 0; proofAttempt < 2; proofAttempt += 1) {
+      const proof = await this.#ports.dpop.createProof(key, {
+        method: 'POST',
+        url: exchangeUrl,
+      });
+      if (proof.kind === 'failure') {
+        return {
+          kind: 'response',
+          response: this.#tokenExchangeErrorResponse('service-unavailable', 503),
+        };
+      }
+      const exchanged = await this.#ports.http.exchangeDpopToken({
+        grant: persistent.credential.grant,
+        consumerPolicyId,
+      }, proof.value);
+      const latest = await this.#refreshPersistentDpopState();
+      if ('kind' in latest || latest.generation !== generation) {
+        return { kind: 'response', response: new Response(null, { status: 409 }) };
+      }
+      if (exchanged.kind === 'success') {
+        const expiresAt = Date.parse(exchanged.value.expiresAt);
+        const now = this.#ports.clock.now();
+        if (
+          exchanged.value.consumerPolicyId !== consumerPolicyId
+          || !Number.isFinite(expiresAt)
+          || expiresAt <= now
+          || expiresAt > now + 301_000
+        ) {
+          return {
+            kind: 'response',
+            response: this.#tokenExchangeErrorResponse('service-unavailable', 503),
+          };
+        }
+        const credential = Object.freeze({
+          accessToken: exchanged.value.accessToken,
+          expiresAt,
+          generation,
+          key,
+        }) satisfies DpopAccessCredential;
+        this.#consumerCredentials.set(consumerPolicyId, credential);
+        return { kind: 'success', credential };
+      }
+      if (
+        exchanged.kind === 'error'
+        && exchanged.error === 'invalid-dpop-proof'
+        && proofAttempt === 0
+      ) {
+        continue;
+      }
+      if (
+        exchanged.kind === 'error'
+        && exchanged.status === 401
+        && exchanged.error === 'reauth-required'
+      ) {
+        const cleared = await this.#ports.dpopStorage.clear(generation);
+        if (cleared.kind === 'failure') {
+          this.#rejectPersistentDpopGeneration(generation);
+          return {
+            kind: 'response',
+            response: this.#tokenExchangeErrorResponse('service-unavailable', 503),
+          };
+        }
+        this.#adoptPersistentDpopState(cleared.state);
+        if (cleared.kind === 'committed') this.#ports.sessionBroadcast.broadcast();
+        if (cleared.kind === 'superseded') {
+          return { kind: 'response', response: new Response(null, { status: 409 }) };
+        }
+      }
+      if (exchanged.kind === 'error') {
+        return {
+          kind: 'response',
+          response: this.#tokenExchangeErrorResponse(
+            exchanged.error,
+            exchanged.status,
+            exchanged.retryAfterSeconds,
+          ),
+        };
+      }
+      return {
+        kind: 'response',
+        response: this.#tokenExchangeErrorResponse('service-unavailable', 503),
+      };
+    }
+    return {
+      kind: 'response',
+      response: this.#tokenExchangeErrorResponse('invalid-dpop-proof', 400),
+    };
+  }
+
+  async #sendDpopConsumerRequest(
+    credential: DpopAccessCredential,
+    url: URL,
+    init: RequestInit,
+  ): Promise<Response> {
+    if (credential.generation !== this.#persistentDpopState?.generation) {
+      return new Response(null, { status: 409 });
+    }
+    const proof = await this.#ports.dpop.createProof(credential.key, {
+      accessToken: credential.accessToken,
+      method: init.method ?? 'GET',
+      url: url.toString(),
+    });
+    if (proof.kind === 'failure') return new Response(null, { status: 503 });
+    if (credential.generation !== this.#persistentDpopState?.generation) {
+      return new Response(null, { status: 409 });
+    }
+    const headers = new Headers(init.headers);
+    headers.set('Authorization', `DPoP ${credential.accessToken}`);
+    headers.set('DPoP', proof.value);
+    return this.#ports.dpop.request(url.toString(), {
+      ...init,
+      credentials: 'omit',
+      redirect: 'error',
+      headers,
+    });
   }
 
   #presentationContext(): Parameters<typeof presentAuthFailure>[1] {

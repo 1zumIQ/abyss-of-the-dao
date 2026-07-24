@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
-  encodeBoundDpopAttempt,
 } from '@daoyuan/auth/contracts';
 import type { AuthEnvironment } from '@/modules/auth/session/server';
 import {
@@ -18,18 +17,15 @@ const CONFIG = {
   environment: 'development' as AuthEnvironment,
   sessionSecret: Buffer.alloc(32, 4),
 };
-const ATTEMPT = encodeBoundDpopAttempt({
-  attemptId: 'a'.repeat(32),
-  consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
-  jkt: 'j'.repeat(43),
-});
+const JKT = 'j'.repeat(43);
 const SUBJECT = 'b'.repeat(64);
 
 describe('DPoP consumer access token', () => {
   it('mints only server-registered claims with a fixed short TTL and jkt binding', async () => {
     const minted = await mintDpopConsumerAccessToken(
-      ATTEMPT,
+      WIKI_APPLAUSE_CONSUMER_POLICY,
       SUBJECT,
+      JKT,
       CONFIG,
       NOW,
       () => Buffer.alloc(24, 6),
@@ -47,7 +43,7 @@ describe('DPoP consumer access token', () => {
       sub: SUBJECT,
       consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
       scope: WIKI_APPLAUSE_CONSUMER_POLICY.scope,
-      cnf: { jkt: ATTEMPT.data.jkt },
+      cnf: { jkt: JKT },
       iat: NOW.getTime() / 1_000,
       exp: NOW.getTime() / 1_000 + WIKI_APPLAUSE_CONSUMER_POLICY.tokenTtlSeconds,
       jti: Buffer.alloc(24, 6).toString('base64url'),
@@ -59,7 +55,13 @@ describe('DPoP consumer access token', () => {
   });
 
   it('verifies the exact policy audience/scope and rejects tampering or expiry', async () => {
-    const minted = await mintDpopConsumerAccessToken(ATTEMPT, SUBJECT, CONFIG, NOW);
+    const minted = await mintDpopConsumerAccessToken(
+      WIKI_APPLAUSE_CONSUMER_POLICY,
+      SUBJECT,
+      JKT,
+      CONFIG,
+      NOW,
+    );
 
     await expect(verifyDpopConsumerAccessToken(
       minted.accessToken,
@@ -68,11 +70,14 @@ describe('DPoP consumer access token', () => {
       NOW,
     )).resolves.toMatchObject({
       subject: SUBJECT,
-      jkt: ATTEMPT.data.jkt,
+      jkt: JKT,
       policyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
     });
+    const [header, payload, signature] = minted.accessToken.split('.');
+    const tampered = `${header}.${payload}.`
+      + `${signature?.startsWith('a') ? 'b' : 'a'}${signature?.slice(1)}`;
     await expect(verifyDpopConsumerAccessToken(
-      `${minted.accessToken.slice(0, -1)}x`,
+      tampered,
       WIKI_APPLAUSE_CONSUMER_POLICY,
       CONFIG,
       NOW,

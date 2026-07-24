@@ -3,14 +3,22 @@ import { describe, expect, it } from 'vitest';
 import {
   DPOP_CONSUMER_SCHEMA_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+  WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
   decodeBoundDpopAttempt,
   decodeDpopAttemptCreateResponse,
   decodeDpopAttemptResultRequest,
   decodeDpopAttemptResultResponse,
+  decodeDpopTokenExchangeError,
+  decodeDpopTokenExchangeRequest,
+  decodeDpopTokenExchangeSuccess,
   encodeBoundDpopAttempt,
   encodeDpopAttemptCreateResponse,
   encodeDpopAttemptResultRequest,
   encodeDpopAttemptResultResponse,
+  encodeDpopTokenExchangeError,
+  encodeDpopTokenExchangeRequest,
+  encodeDpopTokenExchangeSuccess,
+  isDpopConsumerRequest,
   isWikiApplauseConsumerRequest,
 } from './dpop-consumer';
 
@@ -55,8 +63,7 @@ describe('DPoP consumer contracts', () => {
     const succeeded = encodeDpopAttemptResultResponse({
       status: 'succeeded',
       attempt: binding,
-      accessToken: 'token-value-long-enough',
-      expiresAt: '2026-07-23T08:05:00.000Z',
+      grant: 'grant.header.signature',
     });
 
     expect(decodeDpopAttemptCreateResponse(created)).toEqual(created.data);
@@ -84,6 +91,46 @@ describe('DPoP consumer contracts', () => {
       schemaVersion: DPOP_CONSUMER_SCHEMA_VERSION + 1,
       data: { status: 'pending' },
     })).toBeNull();
+    expect(decodeDpopAttemptResultResponse({
+      schemaVersion: DPOP_CONSUMER_SCHEMA_VERSION,
+      data: {
+        status: 'succeeded',
+        attempt: encodeBoundDpopAttempt(ATTEMPT),
+        accessToken: 'legacy.header.signature',
+        expiresAt: '2026-07-23T08:05:00.000Z',
+      },
+    })).toBeNull();
+  });
+
+  it('round-trips the browser-safe grant exchange success and typed failures', () => {
+    const grant = 'grant.header.signature';
+    const accessToken = 'access.header.signature';
+    const request = encodeDpopTokenExchangeRequest({
+      grant,
+      consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+    });
+    const success = encodeDpopTokenExchangeSuccess({
+      consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+      tokenType: 'DPoP',
+      accessToken,
+      expiresAt: '2026-07-24T08:05:00.000Z',
+    });
+    const failure = encodeDpopTokenExchangeError({ error: 'reauth-required' });
+
+    expect(decodeDpopTokenExchangeRequest(request)).toEqual(request.data);
+    expect(decodeDpopTokenExchangeSuccess(success)).toEqual(success.data);
+    expect(decodeDpopTokenExchangeError(failure)).toEqual(failure.data);
+    expect(decodeDpopTokenExchangeRequest({
+      schemaVersion: 1,
+      data: {
+        ...request.data,
+        audience: 'client-controlled',
+      },
+    })).toBeNull();
+    expect(decodeDpopTokenExchangeError({
+      schemaVersion: 2,
+      data: failure.data,
+    })).toBeNull();
   });
 
   it.each([
@@ -96,5 +143,19 @@ describe('DPoP consumer contracts', () => {
     ['GET', '/workshop/api/authoring/drafts', false],
   ] as const)('pins %s %s to the first consumer policy', (method, path, expected) => {
     expect(isWikiApplauseConsumerRequest(method, path)).toBe(expected);
+  });
+
+  it.each([
+    ['GET', '/workshop/api/registry/packages/pkg/releases/v1/artifact', true],
+    ['HEAD', '/workshop/api/registry/packages/pkg/releases/v1/artifact', true],
+    ['POST', '/workshop/api/registry/packages/pkg/releases/v1/artifact', false],
+    ['GET', '/workshop/api/registry/packages/pkg/releases/v1/artifact?raw=1', false],
+    ['GET', '/workshop/api/registry/packages/pkg/releases/v1/files', false],
+  ] as const)('pins %s %s to the Workshop policy', (method, path, expected) => {
+    expect(isDpopConsumerRequest(
+      WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+      method,
+      path,
+    )).toBe(expected);
   });
 });

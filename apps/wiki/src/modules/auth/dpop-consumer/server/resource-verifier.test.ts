@@ -8,7 +8,6 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
-  encodeBoundDpopAttempt,
 } from '@daoyuan/auth/contracts';
 import type { AuthEnvironment } from '@/modules/auth/session/server';
 import {
@@ -17,6 +16,7 @@ import {
 import type {
   DpopSecurityRepository,
 } from './dpop-security-repository';
+import { WIKI_APPLAUSE_CONSUMER_POLICY } from './consumer-policy';
 import {
   authenticateDpopConsumerRequest,
 } from './resource-verifier';
@@ -33,6 +33,7 @@ function securityRepository(): DpopSecurityRepository {
   return {
     claimProof: vi.fn(async () => true),
     consumeRequest: vi.fn(async () => ({ allowed: true, retryAfterSeconds: 0 })),
+    consumeExchange: vi.fn(async () => ({ allowed: true, retryAfterSeconds: 0 })),
   };
 }
 
@@ -42,12 +43,13 @@ async function credential() {
   });
   const publicJwk = await exportJWK(publicKey);
   const jkt = await calculateJwkThumbprint(publicJwk, 'sha256');
-  const attempt = encodeBoundDpopAttempt({
-    attemptId: 'a'.repeat(32),
-    consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+  const minted = await mintDpopConsumerAccessToken(
+    WIKI_APPLAUSE_CONSUMER_POLICY,
+    SUBJECT,
     jkt,
-  });
-  const minted = await mintDpopConsumerAccessToken(attempt, SUBJECT, CONFIG, NOW);
+    CONFIG,
+    NOW,
+  );
   return { accessToken: minted.accessToken, privateKey, publicJwk, jkt };
 }
 

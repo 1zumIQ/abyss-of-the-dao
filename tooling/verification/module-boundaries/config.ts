@@ -1210,6 +1210,13 @@ const sharedAuthEntries: PublicEntryDefinition[] = [
     importPath: '@daoyuan/auth/server/principal',
     runtimeKind: 'server',
   },
+  {
+    id: 'shared-auth.dpop-consumer-server',
+    sourceRoot: 'packages/auth/src/server/dpop-consumer',
+    entryFile: 'packages/auth/src/server/dpop-consumer/index.ts',
+    importPath: '@daoyuan/auth/server/dpop-consumer',
+    runtimeKind: 'server',
+  },
 ];
 
 const workshopEntries: PublicEntryDefinition[] = [
@@ -2076,6 +2083,9 @@ const sharedAuthAllowedEdges = [
   { from: 'shared-auth.principal-server', to: 'shared-auth.contracts' },
   { from: 'shared-auth.principal-server', to: 'shared-auth.session-config' },
   { from: 'shared-auth.principal-server', to: 'shared-auth.session-server' },
+  { from: 'shared-auth.dpop-consumer-server', to: 'shared-auth.contracts' },
+  { from: 'shared-auth.dpop-consumer-server', to: 'shared-auth.session-config' },
+  { from: 'auth.dpop-consumer.server', to: 'shared-auth.dpop-consumer-server' },
   { from: 'auth.config', to: 'shared-auth.session-config' },
   { from: 'auth.session.server', to: 'shared-auth.session-server' },
   { from: 'auth.server.principal', to: 'shared-auth.contracts' },

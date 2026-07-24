@@ -6,12 +6,24 @@ import {
 import { z } from 'zod';
 
 export const DPOP_CONSUMER_SCHEMA_VERSION = 1 as const;
+export const DPOP_GRANT_SCHEMA_VERSION = 1 as const;
+export const DPOP_GRANT_TYPE = 'daoyuan-dpop-grant+jwt' as const;
+export const DPOP_GRANT_AUDIENCE = 'urn:daoyuan:auth:dpop-grant:v1' as const;
+export const DPOP_GRANT_TTL_SECONDS = 30 * 24 * 60 * 60;
 export const WIKI_APPLAUSE_CONSUMER_POLICY_ID = 'wiki.applause.v1' as const;
+export const WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID =
+  'workshop.artifact-download.v1' as const;
 
-export const consumerPolicyIdSchema = z.literal(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+export const consumerPolicyIdSchema = z.enum([
+  WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+  WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+]);
 export const dpopAttemptIdSchema = z.string().regex(/^[A-Za-z0-9_-]{32,64}$/u);
 export const dpopJwkThumbprintSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/u);
 export const dpopPollSecretSchema = z.string().regex(/^[A-Za-z0-9_-]{43,86}$/u);
+export const dpopCompactJwtSchema = z.string()
+  .regex(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/u)
+  .max(4_096);
 
 const canonicalIsoTimestampSchema = z.string().refine((value) => {
   const timestamp = Date.parse(value);
@@ -57,8 +69,7 @@ const dpopAttemptResultResponseDataSchema = z.discriminatedUnion('status', [
   z.strictObject({
     status: z.literal('succeeded'),
     attempt: boundDpopAttemptEnvelopeSchema,
-    accessToken: z.string().min(16).max(4_096),
-    expiresAt: canonicalIsoTimestampSchema,
+    grant: dpopCompactJwtSchema,
   }),
 ]);
 
@@ -82,6 +93,39 @@ export const dpopAttemptResultResponseCodec = currentCodec(
   dpopAttemptResultResponseDataSchema,
 );
 
+export const dpopTokenExchangeErrorSchema = z.enum([
+  'invalid-request',
+  'invalid-dpop-proof',
+  'reauth-required',
+  'consumer-not-authorized',
+  'rate-limited',
+  'service-unavailable',
+]);
+
+const dpopTokenExchangeRequestDataSchema = z.strictObject({
+  grant: dpopCompactJwtSchema,
+  consumerPolicyId: consumerPolicyIdSchema,
+});
+const dpopTokenExchangeSuccessDataSchema = z.strictObject({
+  consumerPolicyId: consumerPolicyIdSchema,
+  tokenType: z.literal('DPoP'),
+  accessToken: dpopCompactJwtSchema,
+  expiresAt: canonicalIsoTimestampSchema,
+});
+const dpopTokenExchangeErrorDataSchema = z.strictObject({
+  error: dpopTokenExchangeErrorSchema,
+});
+
+export const dpopTokenExchangeRequestCodec = currentCodec(
+  dpopTokenExchangeRequestDataSchema,
+);
+export const dpopTokenExchangeSuccessCodec = currentCodec(
+  dpopTokenExchangeSuccessDataSchema,
+);
+export const dpopTokenExchangeErrorCodec = currentCodec(
+  dpopTokenExchangeErrorDataSchema,
+);
+
 export type ConsumerPolicyId = z.infer<typeof consumerPolicyIdSchema>;
 export type BoundDpopAttempt = z.infer<typeof boundDpopAttemptDataSchema>;
 export type BoundDpopAttemptEnvelope = SchemaEnvelope<
@@ -96,6 +140,16 @@ export type DpopAttemptResultRequest = z.infer<
 >;
 export type DpopAttemptResultResponse = z.infer<
   typeof dpopAttemptResultResponseDataSchema
+>;
+export type DpopTokenExchangeError = z.infer<typeof dpopTokenExchangeErrorSchema>;
+export type DpopTokenExchangeRequest = z.infer<
+  typeof dpopTokenExchangeRequestDataSchema
+>;
+export type DpopTokenExchangeSuccess = z.infer<
+  typeof dpopTokenExchangeSuccessDataSchema
+>;
+export type DpopTokenExchangeErrorResponse = z.infer<
+  typeof dpopTokenExchangeErrorDataSchema
 >;
 
 function decodedData<T>(
@@ -142,6 +196,38 @@ export function decodeDpopAttemptResultResponse(
   return decodedData(dpopAttemptResultResponseCodec.safeDecode(value));
 }
 
+export function encodeDpopTokenExchangeRequest(value: DpopTokenExchangeRequest) {
+  return dpopTokenExchangeRequestCodec.encode(value);
+}
+
+export function decodeDpopTokenExchangeRequest(
+  value: unknown,
+): DpopTokenExchangeRequest | null {
+  return decodedData(dpopTokenExchangeRequestCodec.safeDecode(value));
+}
+
+export function encodeDpopTokenExchangeSuccess(value: DpopTokenExchangeSuccess) {
+  return dpopTokenExchangeSuccessCodec.encode(value);
+}
+
+export function decodeDpopTokenExchangeSuccess(
+  value: unknown,
+): DpopTokenExchangeSuccess | null {
+  return decodedData(dpopTokenExchangeSuccessCodec.safeDecode(value));
+}
+
+export function encodeDpopTokenExchangeError(
+  value: DpopTokenExchangeErrorResponse,
+) {
+  return dpopTokenExchangeErrorCodec.encode(value);
+}
+
+export function decodeDpopTokenExchangeError(
+  value: unknown,
+): DpopTokenExchangeErrorResponse | null {
+  return decodedData(dpopTokenExchangeErrorCodec.safeDecode(value));
+}
+
 const CONSUMER_REQUEST_BASE = 'https://daoyuan.invalid';
 
 export function isWikiApplauseConsumerRequest(method: string, path: string): boolean {
@@ -164,4 +250,30 @@ export function isWikiApplauseConsumerRequest(method: string, path: string): boo
     return normalizedMethod === 'GET' || normalizedMethod === 'HEAD';
   }
   return false;
+}
+
+const WORKSHOP_ARTIFACT_PATH =
+  /^\/workshop\/api\/registry\/packages\/[^/]+\/releases\/[^/]+\/artifact$/u;
+
+export function isDpopConsumerRequest(
+  consumerPolicyId: ConsumerPolicyId,
+  method: string,
+  pathWithQuery: string,
+): boolean {
+  if (consumerPolicyId === WIKI_APPLAUSE_CONSUMER_POLICY_ID) {
+    return isWikiApplauseConsumerRequest(method, pathWithQuery);
+  }
+  let url: URL;
+  try {
+    url = new URL(pathWithQuery, CONSUMER_REQUEST_BASE);
+  } catch {
+    return false;
+  }
+  return (
+    url.origin === CONSUMER_REQUEST_BASE
+    && url.search === ''
+    && url.hash === ''
+    && (method.toUpperCase() === 'GET' || method.toUpperCase() === 'HEAD')
+    && WORKSHOP_ARTIFACT_PATH.test(url.pathname)
+  );
 }
