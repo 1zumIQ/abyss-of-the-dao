@@ -53,6 +53,25 @@ function draft(rules: FirewallRule[]): FirewallConfiguration {
   };
 }
 
+function initialDraft(
+  rules: FirewallRule[],
+  changes: unknown[] = WORKSHOP_ARTIFACT_FIREWALL_RULES.map((rule) => ({
+    action: 'rules.insert',
+    value: { name: rule.name },
+  })),
+): FirewallConfiguration {
+  return {
+    id: 'draft',
+    projectKey: 'project#draft',
+    version: 1,
+    updatedAt: '2026-07-24T00:00:00.000Z',
+    changes,
+    firewallEnabled: true,
+    providerDefault: { materialized: true },
+    rules,
+  };
+}
+
 function overview(
   active: FirewallConfiguration,
   pending: FirewallConfiguration | null = null,
@@ -119,6 +138,47 @@ describe('Workshop artifact Firewall synchronization', () => {
     expect(() => syncWorkshopArtifactFirewall(false, deps))
       .toThrow('left untouched');
     expect(deps.editRule).not.toHaveBeenCalled();
+    expect(deps.publish).not.toHaveBeenCalled();
+  });
+
+  it('publishes the exact managed rules when Vercel materializes an empty config', () => {
+    const before = { rules: [] };
+    const desired = managedRules();
+    const staged = initialDraft(desired);
+    const after = {
+      ...staged,
+      id: 'published',
+      projectKey: 'project#active',
+      changes: [],
+    };
+    const deps = dependencies([
+      overview(before),
+      overview(before, staged),
+      overview(after),
+    ]);
+
+    syncWorkshopArtifactFirewall(true, deps);
+
+    expect(deps.addRule).toHaveBeenCalledTimes(4);
+    expect(deps.publish).toHaveBeenCalledOnce();
+  });
+
+  it('rejects an unrelated change while Vercel materializes an empty config', () => {
+    const before = { rules: [] };
+    const staged = initialDraft(managedRules(), [
+      ...WORKSHOP_ARTIFACT_FIREWALL_RULES.map((rule) => ({
+        action: 'rules.insert',
+        value: { name: rule.name },
+      })),
+      { action: 'firewallEnabled', value: false },
+    ]);
+    const deps = dependencies([
+      overview(before),
+      overview(before, staged),
+    ]);
+
+    expect(() => syncWorkshopArtifactFirewall(true, deps))
+      .toThrow('initial Firewall draft contains an unrelated change');
     expect(deps.publish).not.toHaveBeenCalled();
   });
 
