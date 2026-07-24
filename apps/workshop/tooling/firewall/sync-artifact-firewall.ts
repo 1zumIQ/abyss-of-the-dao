@@ -50,6 +50,12 @@ const ruleSchema = z.object({
 const configurationSchema = z.object({
   rules: z.array(ruleSchema),
 }).loose();
+const initialManagedRuleChangesSchema = z.array(z.object({
+  action: z.literal('rules.insert'),
+  value: z.object({
+    name: z.string(),
+  }).loose(),
+}).loose()).length(WORKSHOP_ARTIFACT_FIREWALL_RULE_NAMES.size);
 const overviewSchema = z.object({
   active: configurationSchema.nullable(),
   draft: configurationSchema.nullable(),
@@ -116,10 +122,47 @@ function isEmergencyName(name: string): boolean {
     || name === WORKSHOP_ARTIFACT_EMERGENCY_RULE_NAME.production;
 }
 
+function isSyntheticEmptyConfiguration(
+  configuration: FirewallConfiguration,
+): boolean {
+  return configuration.rules.length === 0
+    && Object.keys(configuration).every((key) => key === 'rules');
+}
+
+function assertInitialManagedRuleDraft(
+  configuration: FirewallConfiguration,
+): void {
+  const changes = initialManagedRuleChangesSchema.safeParse(
+    configuration.changes,
+  );
+  const changedRuleNames = changes.success
+    ? new Set(changes.data.map(({ value }) => value.name))
+    : null;
+  if (
+    changedRuleNames === null
+    || changedRuleNames.size !== WORKSHOP_ARTIFACT_FIREWALL_RULE_NAMES.size
+    || [...WORKSHOP_ARTIFACT_FIREWALL_RULE_NAMES].some(
+      (name) => !changedRuleNames.has(name),
+    )
+    || configuration.rules.length !== WORKSHOP_ARTIFACT_FIREWALL_RULE_NAMES.size
+    || configuration.rules.some(
+      ({ name }) => !WORKSHOP_ARTIFACT_FIREWALL_RULE_NAMES.has(name),
+    )
+  ) {
+    throw new Error(
+      'The initial Firewall draft contains an unrelated change',
+    );
+  }
+}
+
 export function assertArtifactFirewallMigrationPreserved(
   before: FirewallConfiguration,
   after: FirewallConfiguration,
 ): void {
+  if (isSyntheticEmptyConfiguration(before)) {
+    assertInitialManagedRuleDraft(after);
+    return;
+  }
   if (
     firewallPreservationFingerprint(before)
     !== firewallPreservationFingerprint(after)
@@ -219,7 +262,7 @@ export function syncWorkshopArtifactFirewall(
   if (!planComplete(planWorkshopArtifactFirewallRules(readback.active.rules))) {
     throw new Error('Published Firewall is missing required rules');
   }
-  assertArtifactFirewallMigrationPreserved(before, readback.active);
+  assertArtifactFirewallMigrationPreserved(staged.draft, readback.active);
   dependencies.log('Published and verified all four artifact Firewall rules.');
 }
 
