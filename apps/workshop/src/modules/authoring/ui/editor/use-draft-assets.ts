@@ -1,0 +1,30 @@
+'use client';
+
+import { useMemo } from 'react';
+
+import type { WorkshopAuthoringAssetsReadModelV1 } from '@/modules/authoring/domain';
+
+import { getAssets } from '../api';
+import { useDraftSection } from '../state';
+
+/**
+ * 草稿图片集合的共享协调边界。
+ * 图片上传、替换、重命名和删除都通过同一个 section 串行化并在写入后刷新。
+ */
+export function useDraftAssets(initial: WorkshopAuthoringAssetsReadModelV1) {
+  const adapter = useMemo(() => ({
+    load: async () => {
+      const loaded = await getAssets(initial.draftId);
+      return { revision: loaded.revision, value: loaded.assets };
+    },
+    save: async (
+      _value: WorkshopAuthoringAssetsReadModelV1['assets'],
+      expectedRevision: number,
+    ) => ({ revision: expectedRevision, changed: false }),
+  }), [initial.draftId]);
+
+  return useDraftSection<WorkshopAuthoringAssetsReadModelV1['assets']>('assets', {
+    revision: initial.revision,
+    value: initial.assets,
+  }, adapter);
+}

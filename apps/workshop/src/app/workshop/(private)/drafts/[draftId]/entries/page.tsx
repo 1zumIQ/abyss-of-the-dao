@@ -39,7 +39,7 @@ export default async function DraftEntriesPage({ params, searchParams }: {
   const props = assertAuthoringBrowserProps({
     initialList: list,
     initialEntry,
-    assets: assets.assets,
+    assets,
     editable: editor.permissions.canEdit && !editor.draft.frozen,
     navigation,
   });

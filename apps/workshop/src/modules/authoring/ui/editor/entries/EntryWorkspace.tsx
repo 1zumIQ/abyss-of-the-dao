@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import type {
   EditorNavigationState,
   EditorTextPosition,
-  WorkshopAuthoringAssetDescriptorV1,
+  WorkshopAuthoringAssetsReadModelV1,
   WorkshopAuthoringEntryListV1,
   WorkshopAuthoringEntryReadModelV1,
 } from '@/modules/authoring/domain';
@@ -39,6 +39,7 @@ import {
   getEntryList,
   reorderEntries,
   updateEntry,
+  uploadAndAttachImage,
 } from '../../api';
 import {
   useAutosave,
@@ -47,8 +48,6 @@ import {
   useDraftSection,
 } from '../../state';
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
-import { RegexFields, WorldbookFields } from './EntryFields';
-import { PortraitImagePicker } from './PortraitImagePicker';
 import { localEntryIssues } from '../local-validation';
 import {
   entryRegionIdForPointer,
@@ -56,6 +55,9 @@ import {
   focusEditorElement,
   focusTextPosition,
 } from '../navigation';
+import { useDraftAssets } from '../use-draft-assets';
+import { RegexFields, WorldbookFields } from './EntryFields';
+import { PortraitImagePicker } from './PortraitImagePicker';
 
 import './entries.css';
 
@@ -124,12 +126,17 @@ function CopyValueButton({ label, value }: Readonly<{ label: string; value: stri
 }
 
 interface EntryEditorProps {
-  assets: readonly WorkshopAuthoringAssetDescriptorV1[];
+  assets: WorkshopAuthoringAssetsReadModelV1['assets'];
   editable: boolean;
   focusPointer: string | null;
   initial: WorkshopAuthoringEntryReadModelV1;
   onDeleted: () => void;
   onEntryCollectionMutationPendingChange: (pending: boolean) => void;
+  onUploadPortrait: (
+    file: File,
+    path: string,
+    onProgress: (percentage: number) => void,
+  ) => Promise<string>;
   textPosition: EditorTextPosition | null;
 }
 
@@ -140,6 +147,7 @@ function EntryEditor({
   initial,
   onDeleted,
   onEntryCollectionMutationPendingChange,
+  onUploadPortrait,
   textPosition,
 }: EntryEditorProps) {
   const coordinator = useDraftCoordinator();
@@ -375,6 +383,7 @@ function EntryEditor({
                 assets={assets}
                 value={entry.content.portrait}
                 disabled={!editable}
+                onQuickUpload={onUploadPortrait}
                 onChange={(portrait) => controller.update({ ...entry, content: { ...entry.content, portrait } })}
               />
               <FieldDescription>从「图片与样式」中已经上传的图片里选择。</FieldDescription>
@@ -489,7 +498,7 @@ function EntryEditor({
 }
 
 export interface EntryWorkspaceProps {
-  assets: readonly WorkshopAuthoringAssetDescriptorV1[];
+  assets: WorkshopAuthoringAssetsReadModelV1;
   editable: boolean;
   initialEntry: WorkshopAuthoringEntryReadModelV1 | null;
   initialList: WorkshopAuthoringEntryListV1;
@@ -627,6 +636,7 @@ function EntryOrderGroup({
 export function EntryWorkspace({ assets, editable, initialEntry, initialList, navigation }: EntryWorkspaceProps) {
   const coordinator = useDraftCoordinator();
   const coordinatorSnapshot = useDraftCoordinatorSnapshot();
+  const assetController = useDraftAssets(assets);
   const listAdapter = useMemo(() => ({
     load: async () => {
       const loaded = await getEntryList(initialList.draftId);
@@ -658,6 +668,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const [entryCollectionMutationPending, setEntryCollectionMutationPending] = useState(false);
   const entryRequestSequence = useRef(0);
   const listValue = listController.snapshot.value;
+  const assetItems = assetController.snapshot.value;
   const entries = useMemo(() => orderedEntryItems(listValue), [listValue]);
   const worldbookEntries = entries.filter((entry) => entry.type !== 'regex');
   const regexEntries = entries.filter((entry) => entry.type === 'regex');
@@ -755,6 +766,30 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     }
   }
 
+  async function uploadPortrait(
+    file: File,
+    path: string,
+    onProgress: (percentage: number) => void,
+  ): Promise<string> {
+    const existing = assetItems.find((asset) => asset.path === path);
+    let uploadedAssetId = existing?.assetId ?? '';
+    await assetController.structural(async (expectedRevision) => {
+      const outcome = await uploadAndAttachImage({
+        file,
+        draftId: assets.draftId,
+        expectedRevision,
+        operation: existing
+          ? { kind: 'replace', assetId: existing.assetId }
+          : { kind: 'create', label: '角色主肖像', path },
+        onProgress,
+      });
+      uploadedAssetId = outcome.attached.assetId;
+      return { revision: outcome.attached.revision };
+    });
+    if (!uploadedAssetId) throw new Error('图片已上传，但无法读取资源标识');
+    return uploadedAssetId;
+  }
+
   function moveEntry(entryId: string, direction: -1 | 1) {
     if (orderingDisabled) return;
     const item = entries.find((entry) => entry.entryId === entryId);
@@ -833,7 +868,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
               <NativeSelectOption value="worldbook">世界书</NativeSelectOption><NativeSelectOption value="character">角色</NativeSelectOption><NativeSelectOption value="regex">Regex</NativeSelectOption>
             </NativeSelect>
             <Input aria-label="新条目名称" value={newLabel} maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH} disabled={!editable || creating} placeholder={newEntryPlaceholder} onChange={(event) => setNewLabel(event.currentTarget.value)} />
-            <Button type="button" size="sm" disabled={!editable || !newLabel || creating} onClick={() => void addEntry()}>{creating ? '正在创建…' : '创建'}</Button>
+            <Button type="button" disabled={!editable || !newLabel || creating} onClick={() => void addEntry()}>{creating ? '正在创建…' : '创建'}</Button>
           </div>
           <div className="c-entries-browser__filters">
             <Input value={query} placeholder="搜索条目" aria-label="搜索条目" onChange={(event) => setQuery(event.currentTarget.value)} />
@@ -891,12 +926,13 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
               </div>
               <EntryEditor
                 key={selected.entryId}
-                assets={assets}
+                assets={assetItems}
                 editable={editable}
                 focusPointer={navigation?.focusPointer ?? null}
                 initial={selected}
                 onDeleted={handleDeleted}
                 onEntryCollectionMutationPendingChange={setEntryCollectionMutationPending}
+                onUploadPortrait={uploadPortrait}
                 textPosition={navigation?.textPosition ?? null}
               />
             </>

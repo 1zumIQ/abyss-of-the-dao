@@ -13,6 +13,7 @@ import {
 } from '@/modules/shell/ui';
 
 import { draftAssetPreviewPath } from '../../api';
+import { PortraitQuickUpload } from './PortraitQuickUpload';
 
 import './entries.css';
 
@@ -24,6 +25,11 @@ export interface PortraitImagePickerProps {
   id: string;
   labelledBy?: string;
   onChange: (assetId: string | null) => void;
+  onQuickUpload?: (
+    file: File,
+    path: string,
+    onProgress: (percentage: number) => void,
+  ) => Promise<string>;
   value: string | null;
 }
 
@@ -39,6 +45,7 @@ export function PortraitImagePicker({
   id,
   labelledBy,
   onChange,
+  onQuickUpload,
   value,
 }: PortraitImagePickerProps) {
   const [open, setOpen] = useState(false);
@@ -83,10 +90,21 @@ export function PortraitImagePicker({
           <WorkshopOverlayHeader>
             <WorkshopModalTitle>选择图片</WorkshopModalTitle>
             <WorkshopModalDescription>
-              选择一张已上传到这个草稿的图片。
+              上传新图片，或从草稿图片库中选择。
             </WorkshopModalDescription>
           </WorkshopOverlayHeader>
           <WorkshopOverlayBody>
+            {onQuickUpload ? (
+              <PortraitQuickUpload
+                disabled={disabled}
+                onUpload={onQuickUpload}
+                onUploaded={choose}
+              />
+            ) : null}
+            <div className="c-entries-picker__library-head">
+              <strong>草稿图片库</strong>
+              <span>{assets.length} 张</span>
+            </div>
             <div className="c-entries-picker__grid" role="listbox" aria-label="已上传的图片">
               <button
                 type="button"
@@ -118,9 +136,6 @@ export function PortraitImagePicker({
                 </button>
               ))}
             </div>
-            {assets.length === 0 ? (
-              <p className="c-entries-picker__none">还没有可用图片，请先到「图片与样式」上传。</p>
-            ) : null}
           </WorkshopOverlayBody>
         </WorkshopModalContent>
       </WorkshopModal>
