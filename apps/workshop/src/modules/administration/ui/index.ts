@@ -5,6 +5,7 @@ import './administration.css';
 export * from './access-notice';
 export * from './admin-page';
 export * from './card-manifest-catalog';
+export * from './data';
 export * from './package-governance';
 export * from './publisher-detail';
 export * from './publisher-list';

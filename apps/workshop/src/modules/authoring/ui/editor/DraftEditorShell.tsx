@@ -3,7 +3,6 @@ import type { ReactNode } from 'react';
 
 import type {
   WorkshopAuthoringEditorReadModelV1,
-  WorkshopAuthoringValidationFindingsPageV1,
 } from '@/modules/authoring/domain';
 
 import { DraftEditorProvider } from '../state';
@@ -43,11 +42,10 @@ function editorTitle(editor: WorkshopAuthoringEditorReadModelV1): string {
 
 export interface DraftEditorShellProps {
   editor: WorkshopAuthoringEditorReadModelV1;
-  initialFindings: WorkshopAuthoringValidationFindingsPageV1 | null;
   children: ReactNode;
 }
 
-export function DraftEditorShell({ children, editor, initialFindings }: DraftEditorShellProps) {
+export function DraftEditorShell({ children, editor }: DraftEditorShellProps) {
   const readOnly = !editor.permissions.canEdit || editor.draft.frozen;
   return (
     <DraftEditorProvider draftId={editor.draft.draftId} revision={editor.draft.revision}>
@@ -60,7 +58,6 @@ export function DraftEditorShell({ children, editor, initialFindings }: DraftEdi
           editor.validation?.staleReasons.join(',') ?? '',
         ].join(':')}
         editor={editor}
-        initialFindings={initialFindings}
       >
         <div className="c-ed-shell l-container">
           <aside className="c-ed-side">

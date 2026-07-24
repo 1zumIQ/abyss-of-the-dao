@@ -23,15 +23,17 @@ describe('Workshop authoring RSC prop budget', () => {
     );
   });
 
-  it('checks the Draft shell after editor and findings projections are composed', () => {
+  it('keeps findings out of the Draft shell Flight payload', () => {
     const layoutSource = readFileSync(
       new URL('../drafts/[draftId]/layout.tsx', import.meta.url),
       'utf8',
     );
 
     expect(layoutSource).toContain(
-      'const props = assertAuthoringBrowserProps({ editor, initialFindings: findings });',
+      'const props = assertAuthoringBrowserProps({ editor });',
     );
     expect(layoutSource).toContain('<DraftEditorShell {...props}>');
+    expect(layoutSource).not.toContain('initialFindings');
+    expect(layoutSource).not.toContain('loadValidationFindings');
   });
 });

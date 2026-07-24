@@ -5,6 +5,7 @@ import {
   getWorkshopPackageReleaseReadRequestService,
 } from '@/modules/moderation/server';
 import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
+import { requirePrimaryAdministrationSession } from '@/modules/administration/server';
 
 import {
   createWorkshopPackageReleaseHttpHandlers,
@@ -15,6 +16,7 @@ export const workshopPackageReleaseHttpHandlers =
     getModerationRequestService:
       getWorkshopPackageReleaseModerationRequestService,
     getReadRequestService: getWorkshopPackageReleaseReadRequestService,
+    requirePrimarySession: requirePrimaryAdministrationSession,
     evaluateMutationRequest: evaluateWorkshopBrowserMutation,
     environment: process.env,
   });

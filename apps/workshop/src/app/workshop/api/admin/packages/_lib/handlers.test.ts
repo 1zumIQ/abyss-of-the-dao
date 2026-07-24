@@ -17,6 +17,7 @@ const mutationId = '019b1022-8a8e-7a86-96e8-3d458ac39203';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const packageId = `mod:${publisherId}.snow`;
 const deletedAt = '2026-07-19T01:00:00.000Z';
+const allowPrimarySession = vi.fn(async () => undefined);
 
 function request(
   pathname: string,
@@ -121,6 +122,8 @@ function handlers(
       evaluateMutationRequest: () => ({ ok: true }),
       environment,
       ...overrides,
+      requirePrimarySession:
+        overrides.requirePrimarySession ?? allowPrimarySession,
     }),
   };
 }
@@ -203,6 +206,7 @@ describe('Workshop moderation HTTP handlers', () => {
     }));
     const disabled = createWorkshopModerationHttpHandlers({
       getRequestService,
+      requirePrimarySession: allowPrimarySession,
       evaluateMutationRequest,
       environment: { ...environment, DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
     });
@@ -216,6 +220,7 @@ describe('Workshop moderation HTTP handlers', () => {
 
     const enabled = createWorkshopModerationHttpHandlers({
       getRequestService,
+      requirePrimarySession: allowPrimarySession,
       evaluateMutationRequest,
       environment,
     });

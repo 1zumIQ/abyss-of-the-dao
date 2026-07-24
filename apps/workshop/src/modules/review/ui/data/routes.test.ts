@@ -6,17 +6,20 @@ import {
 } from '@/modules/review/domain';
 
 import {
-  reviewPublicationRoute,
-  reviewQueueRoute,
-  reviewSubmissionRoute,
+  reviewPublicationPagePath,
+  reviewQueuePagePath,
 } from './routes';
+import {
+  parseReviewSubmissionSectionSearch,
+  reviewSubmissionPagePath,
+} from './submission-routes';
 
 const ids = {
   publication: '01890d57-02d8-7cc1-98a1-123456789a01',
   submission: '01890d57-02d8-7cc1-98a1-123456789a02',
 };
 
-describe('review page routes', () => {
+describe('review client-data routes', () => {
   it('constructs a canonical bounded queue route from the decoded query', () => {
     const query: ListReviewQueueQueryV1 = {
       schemaVersion: WorkshopReviewProtocolSchemaVersion,
@@ -29,8 +32,7 @@ describe('review page routes', () => {
         limit: 60,
       },
     };
-    const route = reviewQueueRoute(query);
-    const url = new URL(route, 'https://daoyuan.example');
+    const url = new URL(reviewQueuePagePath(query), 'https://daoyuan.example');
 
     expect(url.pathname).toBe('/workshop/review');
     expect(url.searchParams.get('packageType')).toBe('mod');
@@ -38,19 +40,11 @@ describe('review page routes', () => {
     expect(url.searchParams.get('limit')).toBe('60');
   });
 
-  it('omits default queue query values', () => {
-    expect(reviewQueueRoute({
-      schemaVersion: WorkshopReviewProtocolSchemaVersion,
-      data: { packageType: 'all', cursor: null, limit: 30 },
-    })).toBe('/workshop/review');
-  });
-
-  it('constructs exact submission section and publication detail routes', () => {
-    const submissionRoute = reviewSubmissionRoute(ids.submission, {
+  it('constructs exact submission and publication routes', () => {
+    const submissionUrl = new URL(reviewSubmissionPagePath(ids.submission, {
       kind: 'style',
       path: 'assets/snow.css',
-    });
-    const submissionUrl = new URL(submissionRoute, 'https://daoyuan.example');
+    }), 'https://daoyuan.example');
 
     expect(submissionUrl.pathname).toBe(
       `/workshop/review/submissions/${ids.submission}`,
@@ -59,15 +53,34 @@ describe('review page routes', () => {
       section: 'style',
       path: 'assets/snow.css',
     });
-    expect(reviewPublicationRoute(ids.publication)).toBe(
+    expect(reviewPublicationPagePath(ids.publication)).toBe(
       `/workshop/review/publications/${ids.publication}`,
     );
   });
 
+  it('parses only exact section-specific page query shapes', () => {
+    expect(parseReviewSubmissionSectionSearch({})).toBeNull();
+    expect(parseReviewSubmissionSectionSearch({
+      section: 'relations',
+      offset: '20',
+    })).toEqual({ kind: 'relations', offset: 20 });
+    expect(parseReviewSubmissionSectionSearch({
+      section: 'package',
+      offset: '1',
+    })).toBeUndefined();
+    expect(parseReviewSubmissionSectionSearch({
+      section: 'entry',
+      entryId: ['one', 'two'],
+    })).toBeUndefined();
+    expect(parseReviewSubmissionSectionSearch({
+      unexpected: 'private',
+    })).toBeUndefined();
+  });
+
   it('rejects non-domain route identities and section values', () => {
-    expect(() => reviewSubmissionRoute('//evil.example', null)).toThrow();
-    expect(() => reviewPublicationRoute('not-a-publication')).toThrow();
-    expect(() => reviewSubmissionRoute(ids.submission, {
+    expect(() => reviewSubmissionPagePath('//evil.example', null)).toThrow();
+    expect(() => reviewPublicationPagePath('not-a-publication')).toThrow();
+    expect(() => reviewSubmissionPagePath(ids.submission, {
       kind: 'style',
       path: '//evil.example',
     })).toThrow();

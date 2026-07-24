@@ -15,8 +15,6 @@ import {
   encodeWorkshopBrowserJson,
 } from '@/platform/browser-json';
 
-import { projectWorkshopAuthoringDraftDiffForRsc } from '../../_lib/authoring-diff-page-data';
-
 import { createWorkshopAuthoringDiffHttpHandlers } from './authoring-diff-handlers';
 
 const origin = 'https://daoyuan.example';
@@ -223,14 +221,14 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
       Promise.resolve({ draftId }),
     );
     const body = await response.json();
-    const rsc = projectWorkshopAuthoringDraftDiffForRsc(internal);
+    const transport = projectWorkshopAuthoringDraftDiffTransport(internal);
     const apiSerialized = JSON.stringify(body);
-    const rscSerialized = JSON.stringify(rsc);
+    const transportSerialized = JSON.stringify(transport);
 
     expect(response.status).toBe(200);
     expect(Number(response.headers.get('content-length'))).toBeLessThan(10_000);
-    expect(body.data).toEqual(rsc);
-    expect(rsc.diff).toMatchObject({
+    expect(body.data).toEqual(transport);
+    expect(transport.diff).toMatchObject({
       entryChanges: [
         { kind: 'added', entryId: entryIds.added, afterType: 'worldbook', afterIndex: 0 },
         { kind: 'removed', entryId: entryIds.removed, beforeType: 'regex', beforeIndex: 1 },
@@ -265,11 +263,11 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
       'STYLE_BODY_SECRET_',
     ]) {
       expect(apiSerialized).not.toContain(secret);
-      expect(rscSerialized).not.toContain(secret);
+      expect(transportSerialized).not.toContain(secret);
     }
     for (const forbiddenField of ['"content":', '"parts":', '"value":', '"blobId":']) {
       expect(apiSerialized).not.toContain(forbiddenField);
-      expect(rscSerialized).not.toContain(forbiddenField);
+      expect(transportSerialized).not.toContain(forbiddenField);
     }
   });
 

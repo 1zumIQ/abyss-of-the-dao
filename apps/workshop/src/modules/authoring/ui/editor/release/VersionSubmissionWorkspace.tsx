@@ -6,17 +6,22 @@ import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useSWRConfig } from 'swr';
 
 import type {
   WorkshopAuthoringEditorReadModelV1,
 } from '@/modules/authoring/domain';
+import {
+  workshopDataInvalidations,
+  WorkshopDataError,
+} from '@/modules/client-data';
+import { ReviewDiff } from '@/modules/review/ui';
 
 import {
   createNextVersionDraft,
   deleteUnpublishedPackage,
   getEditorShell,
-  getValidationRun,
   startValidation,
   submitDraft,
 } from '../../api';
@@ -25,6 +30,18 @@ import { useDraftCoordinatorSnapshot, useDraftSection } from '../../state';
 import { ConfirmDialog } from '../../components/confirm-dialog';
 import { formatAbsoluteTime, formatRelativeTime } from '../../dashboard/format';
 import { useAuthoringValidation } from '../AuthoringIssues';
+import {
+  isDraftProjectionSafe,
+  useDraftDiffProjection,
+  useValidationRunPolling,
+} from '../data';
+export {
+  VALIDATION_POLL_BACKOFF_FACTOR,
+  VALIDATION_POLL_INITIAL_DELAY_MS,
+  VALIDATION_POLL_MAX_DELAY_MS,
+  VALIDATION_POLL_MAX_ERRORS,
+  validationPollDelay,
+} from '../data';
 import {
   isAuthoringValidationCurrent,
   isAuthoringValidationStale,
@@ -47,19 +64,6 @@ const WORKFLOW_STATUS_COPY: Readonly<Record<
   publish_failed: '发布故障',
   published: '已发布',
 };
-
-/* ---- 校验状态轮询:1500ms 起,×1.5 退避,封顶 6s;连续 3 次错误停止 ---- */
-export const VALIDATION_POLL_INITIAL_DELAY_MS = 1_500;
-export const VALIDATION_POLL_BACKOFF_FACTOR = 1.5;
-export const VALIDATION_POLL_MAX_DELAY_MS = 6_000;
-export const VALIDATION_POLL_MAX_ERRORS = 3;
-
-/** 第 attempt 次(0 起)轮询前的等待毫秒数。 */
-export function validationPollDelay(attempt: number): number {
-  const scaled = VALIDATION_POLL_INITIAL_DELAY_MS
-    * VALIDATION_POLL_BACKOFF_FACTOR ** Math.max(0, attempt);
-  return Math.min(Math.round(scaled), VALIDATION_POLL_MAX_DELAY_MS);
-}
 
 type ReleaseWorkflowValue = Pick<
   WorkshopAuthoringEditorReadModelV1,
@@ -186,30 +190,38 @@ export function releasePipelineSteps(
 }
 
 export interface VersionSubmissionWorkspaceProps {
-  diffContent: ReactNode;
   editor: WorkshopAuthoringEditorReadModelV1;
 }
 
-export function VersionSubmissionWorkspace({ diffContent, editor }: VersionSubmissionWorkspaceProps) {
+export function VersionSubmissionWorkspace({
+  editor: initialEditor,
+}: VersionSubmissionWorkspaceProps) {
   const router = useRouter();
+  const { mutate } = useSWRConfig();
   const coordinator = useDraftCoordinatorSnapshot();
   const validationState = useAuthoringValidation();
   const { replaceValidationRun } = validationState;
   const adapter = useMemo(() => ({
     load: async () => {
-      const loaded = await getEditorShell(editor.draft.draftId);
+      const loaded = await getEditorShell(initialEditor.draft.draftId);
       return { revision: loaded.draft.revision, value: releaseWorkflowValue(loaded) };
     },
     save: async (_value: ReleaseWorkflowValue, expectedRevision: number) => ({ revision: expectedRevision, changed: false }),
-  }), [editor.draft.draftId]);
+  }), [initialEditor.draft.draftId]);
   const releaseController = useDraftSection<ReleaseWorkflowValue>('release', {
-    revision: editor.draft.revision,
-    value: releaseWorkflowValue(editor),
+    revision: initialEditor.draft.revision,
+    value: releaseWorkflowValue(initialEditor),
   }, adapter);
+  const editor = {
+    ...initialEditor,
+    ...releaseController.snapshot.value,
+    draft: {
+      ...initialEditor.draft,
+      frozen: releaseController.snapshot.value.frozen,
+    },
+  };
   const [pending, setPending] = useState<'validation' | 'submit' | 'delete' | 'next' | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [pollFailure, setPollFailure] = useState<string | null>(null);
-  const [pollRetryToken, setPollRetryToken] = useState(0);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const pollingRunId = validationState.validation?.purpose === 'draft_gate'
     && (
@@ -218,42 +230,26 @@ export function VersionSubmissionWorkspace({ diffContent, editor }: VersionSubmi
     )
     ? validationState.validation.validationRunId
     : null;
-
+  const validationPoll = useValidationRunPolling(
+    editor.draft.draftId,
+    pollingRunId,
+  );
   useEffect(() => {
-    if (!pollingRunId) return undefined;
-    let active = true;
-    let timeout: number | undefined;
-    let attempt = 0;
-    let consecutiveErrors = 0;
-    const schedule = () => {
-      timeout = window.setTimeout(() => {
-        void getValidationRun(pollingRunId).then((next) => {
-          if (!active) return;
-          consecutiveErrors = 0;
-          setPollFailure(null);
-          replaceValidationRun(next);
-          if (next.status === 'queued' || next.status === 'running') {
-            attempt += 1;
-            schedule();
-          }
-        }).catch((error: unknown) => {
-          if (!active) return;
-          consecutiveErrors += 1;
-          if (consecutiveErrors >= VALIDATION_POLL_MAX_ERRORS) {
-            setPollFailure(error instanceof Error ? error.message : '无法刷新校验状态');
-            return;
-          }
-          attempt += 1;
-          schedule();
-        });
-      }, validationPollDelay(attempt));
-    };
-    schedule();
-    return () => {
-      active = false;
-      if (timeout !== undefined) window.clearTimeout(timeout);
-    };
-  }, [pollingRunId, replaceValidationRun, pollRetryToken]);
+    if (validationPoll.data) replaceValidationRun(validationPoll.data);
+  }, [replaceValidationRun, validationPoll.data]);
+  const diffState = useDraftDiffProjection(editor.draft.draftId, coordinator);
+  const projectionSafe = isDraftProjectionSafe(coordinator);
+  const pollFailure = validationPoll.stopped
+    ? validationPoll.error instanceof Error
+      ? validationPoll.error.message
+      : '无法刷新校验状态'
+    : null;
+
+  function revalidateAuthoringDashboard() {
+    for (const key of workshopDataInvalidations.authoringPackageChanged()) {
+      void mutate(key);
+    }
+  }
 
   async function validate() {
     setPending('validation');
@@ -264,6 +260,7 @@ export function VersionSubmissionWorkspace({ diffContent, editor }: VersionSubmi
         validationState.replaceValidationRun(nextRun);
         return { revision: nextRun.revision };
       });
+      revalidateAuthoringDashboard();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '无法启动完整校验');
     } finally {
@@ -286,10 +283,10 @@ export function VersionSubmissionWorkspace({ diffContent, editor }: VersionSubmi
         }
         if (outcome.outcome === 'submitted') {
           setMessage('已提交审核；当前草稿已冻结为只读。');
-          router.refresh();
         }
         return { revision: outcome.validation.revision };
       });
+      revalidateAuthoringDashboard();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '无法提交审核');
     } finally {
@@ -302,8 +299,8 @@ export function VersionSubmissionWorkspace({ diffContent, editor }: VersionSubmi
     setMessage(null);
     try {
       await deleteUnpublishedPackage(editor.package.packageRecordId);
+      revalidateAuthoringDashboard();
       router.push(authoringDashboardPath);
-      router.refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '无法删除 package');
       setPending(null);
@@ -316,8 +313,8 @@ export function VersionSubmissionWorkspace({ diffContent, editor }: VersionSubmi
     setMessage(null);
     try {
       const created = await createNextVersionDraft(editor.package.packageRecordId);
+      revalidateAuthoringDashboard();
       router.push(draftEditorPath(created.draftId, 'basic'));
-      router.refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '无法创建下一版本');
       setPending(null);
@@ -449,7 +446,26 @@ export function VersionSubmissionWorkspace({ diffContent, editor }: VersionSubmi
           <p className="c-release-diff__note">
             这里汇总即将送审的改动。长文本只显示变化规模，需要核对正文时请回到对应编辑区。
           </p>
-          <div className="c-release-diff__content">{diffContent}</div>
+          <div className="c-release-diff__content">
+            {!projectionSafe ? (
+              <p className="c-ed-note">
+                保存并确认当前编辑内容后会刷新版本差异。
+              </p>
+            ) : diffState.data ? (
+              <ReviewDiff diff={diffState.data.diff} />
+            ) : diffState.isLoading ? (
+              <p className="c-ed-note">正在生成版本差异…</p>
+            ) : (
+              <p className="c-ed-note c-ed-note--warning">
+                {diffState.error instanceof WorkshopDataError
+                  && (diffState.error.status === 404 || diffState.error.status === 422)
+                  ? '草稿还没有补全发行信息与内容条目，暂时无法生成版本差异；补全后即可查看，其它校验与编辑操作不受影响。'
+                  : diffState.error instanceof Error
+                    ? diffState.error.message
+                    : '暂时无法生成版本差异。'}
+              </p>
+            )}
+          </div>
         </div>
       </section>
 
@@ -496,8 +512,7 @@ export function VersionSubmissionWorkspace({ diffContent, editor }: VersionSubmi
               <button
                 className="c-release-validation__retry"
                 onClick={() => {
-                  setPollFailure(null);
-                  setPollRetryToken((token) => token + 1);
+                  validationPoll.retry();
                 }}
                 type="button"
               >
