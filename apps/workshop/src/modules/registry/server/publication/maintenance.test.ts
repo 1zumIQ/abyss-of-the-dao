@@ -528,10 +528,10 @@ describe('Workshop Registry maintenance', () => {
     const toBPreparation = toB.prepareMaintenanceRequest.mock.calls[0]![0];
     const backToAPreparation = backToA.prepareMaintenanceRequest.mock.calls[0]![0];
     expect(toBPreparation.idempotencyPrefix).toBe(
-      `maintenance:card-manifests:base:${baseA.descriptorHash}:target:${setB.hash}`,
+      `maintenance:v2:card-manifests:base:${baseA.descriptorHash}:target:${setB.hash}`,
     );
     expect(backToAPreparation.idempotencyPrefix).toBe(
-      `maintenance:card-manifests:base:${baseB.descriptorHash}:target:${setA.hash}`,
+      `maintenance:v2:card-manifests:base:${baseB.descriptorHash}:target:${setA.hash}`,
     );
     expect(registrySnapshotPublicationSourceCodec.decode(
       backToAPreparation.sourceEnvelope,
