@@ -52,7 +52,9 @@ export function DashboardPackageRow({ item }: DashboardPackageRowProps) {
             >
               {item.packageType === 'dlc' ? '官方 DLC' : 'MOD'}
             </Badge>
-            <h3 className="c-dashboard-row__name">{item.displayName || item.slug}</h3>
+            <h3 className="c-dashboard-row__name" title={item.displayName || item.slug}>
+              {item.displayName || item.slug}
+            </h3>
             <span className="c-dashboard-row__stage-meta">
               <Badge
                 className="c-dashboard-tag"

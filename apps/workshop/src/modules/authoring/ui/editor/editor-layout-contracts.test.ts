@@ -74,7 +74,7 @@ describe('authoring editor layout contracts', () => {
     const editor = source('./editor.css');
 
     expect(editor).toMatch(
-      /\.c-ed-topbar\s*\{[^}]*--ed-topbar-control-block-size: 2\.25rem;[^}]*padding: 0\.125rem var\(--space-1\);[^}]*border: 0\.0625rem solid var\(--line\);[^}]*border-radius: var\(--radius-sm\);/u,
+      /\.c-ed-topbar\s*\{[^}]*--ed-topbar-control-block-size: 2\.25rem;[^}]*padding: var\(--space-1\);[^}]*border: 0\.0625rem solid var\(--line\);[^}]*border-radius: var\(--radius-sm\);/u,
     );
     expect(editor).not.toContain('.c-ed-topbar::before');
     expect(editor).toMatch(

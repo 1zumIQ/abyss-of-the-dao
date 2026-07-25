@@ -61,7 +61,8 @@
   grid-template-columns: auto minmax(10rem, 18rem) minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--space-1);
-  padding: 0.125rem var(--space-1);
+  /* 内边距需容纳子控件 3px 的 focus-visible 圆环,否则被 overflow 截断 */
+  padding: var(--space-1);
   overflow: hidden;
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-sm);
