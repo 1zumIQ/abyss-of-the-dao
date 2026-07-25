@@ -1895,6 +1895,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.authoring.ui', to: 'ui.input' },
   { from: 'workshop.authoring.ui', to: 'ui.native-select' },
   { from: 'workshop.authoring.ui', to: 'ui.popover' },
+  { from: 'workshop.authoring.ui', to: 'ui.select' },
   { from: 'workshop.authoring.ui', to: 'ui.separator' },
   { from: 'workshop.authoring.ui', to: 'ui.textarea' },
   { from: 'workshop.authoring.ui', to: 'workshop.assets.domain' },
