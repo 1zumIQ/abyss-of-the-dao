@@ -11,15 +11,22 @@ const workspace = source('./VersionSubmissionWorkspace.tsx');
 const styles = source('./release.css');
 
 describe('authoring release layout contracts', () => {
-  it('splits main content and the status rail into two dimensions on desktop', () => {
-    expect(workspace).toContain('<div className="c-release__layout">');
-    expect(workspace).toContain('<div className="c-release__main">');
-    expect(workspace).toContain('<div className="c-release__aside">');
+  it('leads with a full-width pipeline strip, then main + aside, then the diff row', () => {
+    expect(workspace.indexOf('c-release-pipeline')).toBeLessThan(
+      workspace.indexOf('c-release__main'),
+    );
+    expect(workspace).toContain('c-release__layout--solo');
     expect(styles).toMatch(
       /\.c-release__layout\s*\{[^}]*display: grid;[^}]*align-items: start;[^}]*gap: var\(--space-4\);/u,
     );
     expect(styles).toMatch(
-      /@media \(min-width: 64rem\)[\s\S]*?\.c-release__layout\s*\{[^}]*grid-template-areas:\s*"main aside"\s*"diff diff";[^}]*grid-template-columns: minmax\(0, 1fr\) minmax\(20rem, 26rem\);/u,
+      /@media \(min-width: 64rem\)[\s\S]*?\.c-release__layout\s*\{[^}]*grid-template-areas:\s*"pipeline pipeline"\s*"main aside"\s*"diff diff";[^}]*grid-template-columns: minmax\(0, 1fr\) minmax\(20rem, 24rem\);/u,
+    );
+    expect(styles).toMatch(
+      /@media \(min-width: 64rem\)[\s\S]*?\.c-release__layout--solo\s*\{[^}]*grid-template-areas:\s*"pipeline pipeline"\s*"main main"\s*"diff diff";/u,
+    );
+    expect(styles).toMatch(
+      /@media \(min-width: 64rem\)[\s\S]*?\.c-release-pipeline\s*\{[^}]*grid-area: pipeline;/u,
     );
     expect(styles).toMatch(
       /@media \(min-width: 64rem\)[\s\S]*?\.c-release__main\s*\{[^}]*grid-area: main;/u,
@@ -32,25 +39,25 @@ describe('authoring release layout contracts', () => {
     );
   });
 
-  it('caps the diff as a full-row scrollable preview with the embedded frame stripped', () => {
-    expect(workspace).toContain('<section aria-labelledby="release-diff-title" className="c-panel c-release-diff">');
+  it('lays the pipeline strip out as track + three aligned fact columns by container width', () => {
+    expect(workspace).toContain('<div className="c-release-pipeline__track">');
     expect(styles).toMatch(
-      /\.c-release-diff__content\s*\{[^}]*max-height: min\(42rem, 75dvh\);[^}]*overflow: auto;/u,
+      /\.c-release-pipeline\s*\{[^}]*container-type: inline-size;/u,
     );
     expect(styles).toMatch(
-      /\.c-release-diff \.c-review-section\s*\{[^}]*border: 0;[^}]*background: transparent;/u,
+      /\.c-release-pipeline__body\s*\{[^}]*align-items: stretch;/u,
     );
     expect(styles).toMatch(
-      /\.c-release-diff \.c-review-section__head\s*\{[^}]*display: none;/u,
+      /\.c-release-pipeline__track\s*\{[^}]*align-content: center;[^}]*justify-items: stretch;/u,
     );
     expect(styles).toMatch(
-      /\.c-release \.c-release-diff \.c-review-section__body\s*\{[^}]*padding: 0;/u,
+      /\.c-release-pipeline \.c-dashboard-progress\s*\{[^}]*width: 100%;/u,
     );
     expect(styles).toMatch(
-      /\.c-release-diff \.c-stat\s*\{[^}]*padding: var\(--space-2\) var\(--space-3\);/u,
+      /@container \(min-width: 44rem\)[\s\S]*?\.c-release-pipeline__body\s*\{[^}]*grid-template-columns: minmax\(0, 2fr\) minmax\(0, 3fr\);/u,
     );
     expect(styles).toMatch(
-      /\.c-release-diff \.c-review-card,\s*\.c-release-diff \.c-review-change\s*\{[^}]*padding: var\(--space-2\) var\(--space-3\);/u,
+      /@container \(min-width: 44rem\)[\s\S]*?\.c-release-facts\s*\{[^}]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/u,
     );
   });
 
@@ -110,6 +117,15 @@ describe('authoring release layout contracts', () => {
     );
   });
 
+  it('densifies validation findings into one capped table of single-line rows', () => {
+    expect(styles).toMatch(
+      /\.c-release-validation__findings > \.c-ed-issues__list\s*\{[^}]*max-height: 20rem;[^}]*overflow: auto;/u,
+    );
+    expect(styles).toMatch(
+      /@container \(min-width: 30rem\)[\s\S]*?\.c-release-validation__findings \.c-ed-issues__item\s*\{[^}]*grid-template-columns: auto minmax\(0, 1fr\) auto;/u,
+    );
+  });
+
   it('stacks danger rows by container width with a compact single line above 30rem', () => {
     expect(styles).toMatch(
       /\.c-release-danger\s*\{[^}]*container-type: inline-size;/u,
@@ -118,7 +134,24 @@ describe('authoring release layout contracts', () => {
       /\.c-release-danger__row\s*\{[^}]*grid-template-areas:\s*"copy"\s*"action";[^}]*padding: var\(--space-2\) var\(--space-3\);/u,
     );
     expect(styles).toMatch(
-      /@container \(min-width: 30rem\)[\s\S]*?\.c-release-danger__row\s*\{[^}]*grid-template-areas:\s*"copy action";[^}]*grid-template-columns: minmax\(0, 1fr\) auto;[^}]*padding: var\(--space-2\) var\(--space-4\);/u,
+      /@container \(min-width: 30rem\)[\s\S]*?\.c-release-danger__row\s*\{[^}]*grid-template-areas: "copy action";[^}]*grid-template-columns: minmax\(0, 1fr\) auto;[^}]*padding: var\(--space-2\) var\(--space-4\);/u,
+    );
+  });
+
+  it('embeds the compact review diff with its own frame stripped', () => {
+    expect(workspace).toContain(
+      "import { ReviewDiffCompact } from '@/modules/review/ui/client';",
+    );
+    expect(workspace).toContain('<ReviewDiffCompact');
+    expect(workspace).not.toContain('<ReviewDiff ');
+    expect(styles).toMatch(
+      /\.c-release-diff \.c-review-section\s*\{[^}]*border: 0;[^}]*background: transparent;/u,
+    );
+    expect(styles).toMatch(
+      /\.c-release-diff \.c-review-section__head\s*\{[^}]*display: none;/u,
+    );
+    expect(styles).toMatch(
+      /\.c-release \.c-release-diff \.c-review-section__body\s*\{[^}]*padding: 0;/u,
     );
   });
 

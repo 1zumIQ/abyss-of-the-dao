@@ -58,7 +58,7 @@ describe('releasePipelineSteps', () => {
       currentRevision: 3,
       ...NO_FLOW,
     });
-    expect(steps[0]).toMatchObject({ state: 'done', detail: '校验通过' });
+    expect(steps[0]).toMatchObject({ state: 'done', detail: null });
   });
 
   it('marks a queued run as current', () => {
@@ -67,17 +67,16 @@ describe('releasePipelineSteps', () => {
       currentRevision: 3,
       ...NO_FLOW,
     });
-    expect(steps[0]).toMatchObject({ state: 'current', detail: '校验排队中' });
+    expect(steps[0]).toMatchObject({ state: 'current', detail: null });
   });
 
-  it('asks for a re-run when the report no longer matches the draft', () => {
+  it('leaves validation status copy to the complete validation card', () => {
     const steps = releasePipelineSteps({
       validation: completedValidation({ matchesDraftRevision: false }),
       currentRevision: 4,
       ...NO_FLOW,
     });
-    expect(steps[0]?.state).toBe('current');
-    expect(steps[0]?.detail).toContain('已过期');
+    expect(steps[0]).toMatchObject({ state: 'current', detail: null });
   });
 
   it('lights the review step with the submission time once submitted', () => {

@@ -1,8 +1,8 @@
 /* ==========================================================================
    版本与提交分区
    命名:.c-release-<块>__<元素>--<变体>;单位一律 rem。
-   布局:≥64rem grid areas 两行两列(主内容 + 状态栏,版本差异占整行并限高滚动);
-   面板内行布局用容器查询(≥30rem 切单行),与视口断点无关。
+   布局:发布流水线横带占首行,主内容(校验) + 状态栏(危险操作)两列,
+   版本差异占整行;面板内行布局用容器查询,与视口断点无关。
    ========================================================================== */
 
 /* ---- 分区骨架 ---- */
@@ -13,7 +13,6 @@
 
 .c-release__head {
   display: grid;
-  max-width: 46rem;
   gap: var(--space-2);
 }
 
@@ -25,14 +24,27 @@
   line-height: 1.3;
 }
 
-.c-release__head > p {
+/* 副标题与状态说明同行排列,头部不再纵向堆叠。 */
+.c-release__head-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+}
+
+.c-release__head-meta p {
   margin: 0;
   color: var(--text-muted);
   font-size: var(--text-sm);
-  line-height: 1.7;
+  line-height: 1.6;
 }
 
-/* ---- 二维布局:左列主内容,右列状态与操作 ---- */
+.c-release__head-note {
+  padding-inline-start: var(--space-3);
+  border-inline-start: 0.125rem solid var(--info);
+}
+
+/* ---- 二维布局:流水线横带 → 主内容 + 状态栏 → 版本差异整行 ---- */
 .c-release__layout {
   display: grid;
   align-items: start;
@@ -53,14 +65,28 @@
   padding: var(--space-3) var(--space-4);
 }
 
-/* ---- 发布流水线(复用 dashboard 进度条) ---- */
+/* ---- 发布流水线(整行横带;复用 dashboard 进度条) ---- */
+.c-release-pipeline {
+  container-type: inline-size;
+}
+
 .c-release-pipeline__body {
   display: grid;
-  gap: var(--space-3);
+  align-items: stretch;
+  gap: var(--space-3) var(--space-6);
+}
+
+.c-release-pipeline__track {
+  display: grid;
+  min-width: 0;
+  align-content: center;
+  justify-items: stretch;
+  gap: var(--space-2);
 }
 
 /* dashboard 进度条在移动端默认靠右(dashboard 行布局),面板内恢复靠左。 */
 .c-release-pipeline .c-dashboard-progress {
+  width: 100%;
   margin-inline-start: 0;
 }
 
@@ -80,19 +106,24 @@
   color: var(--text-faint);
 }
 
+/* 宽面板:左轨道(进度条 + 当前阶段),右事实三列。 */
+@container (min-width: 44rem) {
+  .c-release-pipeline__body {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+}
+
 /* ---- 版本事实(草稿版本/比较基线/最新正式版本) ---- */
 .c-release-facts {
   display: grid;
   margin: 0;
-  border-top: 0.0625rem solid var(--line);
 }
 
 .c-release-facts__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-1) var(--space-3);
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 0.125rem;
   padding: var(--space-2) 0;
 }
 
@@ -101,7 +132,6 @@
 }
 
 .c-release-facts__row > dt {
-  flex: 0 0 auto;
   color: var(--text-muted);
   font-size: var(--text-xs);
   white-space: nowrap;
@@ -111,9 +141,7 @@
   display: grid;
   min-width: 0;
   margin: 0;
-  justify-items: end;
   gap: 0.125rem;
-  text-align: end;
 }
 
 .c-release-facts__row > dd > strong {
@@ -127,6 +155,24 @@
   font-size: var(--text-xs);
   line-height: 1.5;
   overflow-wrap: anywhere;
+}
+
+/* 宽面板:三列等宽,列间竖向分隔线,值严格对齐。 */
+@container (min-width: 44rem) {
+  .c-release-facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  .c-release-facts__row {
+    padding: 0;
+  }
+
+  .c-release-facts__row + .c-release-facts__row {
+    padding-inline-start: var(--space-3);
+    border-top: 0;
+    border-inline-start: 0.0625rem solid var(--line);
+  }
 }
 
 /* ---- 驳回反馈 ---- */
@@ -208,7 +254,7 @@
   text-underline-offset: 0.2em;
 }
 
-/* ---- 版本差异(整行;内嵌 ReviewDiff 去掉重复框架并收紧密度) ---- */
+/* ---- 版本差异(整行;内嵌 ReviewDiffCompact 去掉重复框架) ---- */
 .c-release-diff__body {
   display: grid;
   gap: var(--space-3);
@@ -221,14 +267,11 @@
   line-height: 1.7;
 }
 
-/* 差异是预览:限高内部滚动,页面高度不被长差异顶开。 */
 .c-release-diff__content {
   min-width: 0;
-  max-height: min(42rem, 75dvh);
-  overflow: auto;
 }
 
-/* ReviewDiff 自带 c-panel 外壳与标题头,嵌入本面板时剥掉,避免卡片套卡片。 */
+/* 紧凑差异组件自带 c-panel 外壳与标题头,嵌入本面板时剥掉,避免卡片套卡片。 */
 .c-release-diff .c-review-section {
   border: 0;
   border-radius: 0;
@@ -242,31 +285,6 @@
 .c-release .c-release-diff .c-review-section__body {
   padding: 0;
   gap: var(--space-3);
-}
-
-/* 内嵌密度:统计卡、变更卡、提示条统一收紧一档。 */
-.c-release-diff .c-stats {
-  grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr));
-  gap: var(--space-2);
-}
-
-.c-release-diff .c-stat {
-  padding: var(--space-2) var(--space-3);
-  gap: 0.125rem;
-}
-
-.c-release-diff .c-stat__value {
-  font-size: var(--text-md);
-}
-
-.c-release-diff .c-review-card,
-.c-release-diff .c-review-change {
-  padding: var(--space-2) var(--space-3);
-  gap: var(--space-2);
-}
-
-.c-release-diff .c-review-note {
-  padding: var(--space-2) var(--space-3);
 }
 
 /* ---- 完整校验(容器查询:窄面板头部分三行,≥30rem 压缩为两行) ---- */
@@ -332,10 +350,6 @@
   .c-release-validation__actions [data-slot="button"] {
     flex: 0 0 auto;
   }
-
-  .c-release-validation__findings .c-ed-issues__item {
-    padding: var(--space-2) var(--space-4);
-  }
 }
 
 .c-release-validation__body {
@@ -367,23 +381,43 @@
   background: var(--panel-raised);
 }
 
+/* ---- 校验发现:合并为一张限高表,行内三项(徽标 | 信息 | 定位链接) ---- */
 .c-release-validation__findings {
   display: grid;
-  justify-items: start;
   gap: var(--space-2);
 }
 
 .c-release-validation__findings > .c-ed-issues__list {
-  width: 100%;
+  max-height: 20rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  gap: 0;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
 }
 
 .c-release-validation__findings .c-ed-issues__item {
   gap: var(--space-1);
   padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.c-release-validation__findings .c-ed-issues__item + .c-ed-issues__item {
+  border-top: 0.0625rem solid var(--line);
 }
 
 .c-release-validation__findings .c-ed-issues__link {
   min-height: 2rem;
+}
+
+@container (min-width: 30rem) {
+  .c-release-validation__findings .c-ed-issues__item {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
 }
 
 .c-release-validation__empty {
@@ -471,13 +505,26 @@
   }
 }
 
-/* ---- 桌面(≥64rem):主内容 + 状态栏两列,版本差异占整行 ---- */
+/* ---- 桌面(≥64rem):流水线横带首行,主内容 + 状态栏两列,版本差异整行 ---- */
 @media (min-width: 64rem) {
   .c-release__layout {
     grid-template-areas:
+      "pipeline pipeline"
       "main aside"
       "diff diff";
-    grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem);
+    grid-template-columns: minmax(0, 1fr) minmax(20rem, 24rem);
+  }
+
+  /* 无危险操作时主内容占满第二行。 */
+  .c-release__layout--solo {
+    grid-template-areas:
+      "pipeline pipeline"
+      "main main"
+      "diff diff";
+  }
+
+  .c-release-pipeline {
+    grid-area: pipeline;
   }
 
   .c-release__main {
