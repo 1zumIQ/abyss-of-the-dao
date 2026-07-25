@@ -377,7 +377,7 @@ function requireUploadCallbackUrl(value: string): string {
     || url.hostname === '127.0.0.1'
     || url.hostname === '[::1]';
   if (
-    url.pathname !== '/workshop/api/assets/uploads'
+    url.pathname !== '/workshop/api/internal/blob/upload-completed'
     || url.search !== ''
     || url.hash !== ''
     || url.username !== ''

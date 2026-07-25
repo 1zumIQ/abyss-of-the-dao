@@ -14,6 +14,7 @@ catalog:
   '@dnd-kit/sortable': ^10.0.0
   '@dnd-kit/utilities': ^3.2.2
   '@electric-sql/pglite': ^0.5.4
+  '@flags-sdk/vercel': 1.4.5
   '@neondatabase/serverless': ^1.1.0
   canonicalize: ^2.1.0
   '@eslint/compat': ^2.1.0
@@ -54,6 +55,7 @@ catalog:
   drizzle-orm: ^0.45.2
   esbuild: ^0.28.0
   fast-check: ^4.9.0
+  flags: 4.2.3
   fake-indexeddb: ^6.2.5
   eslint: ^9.39.5
   eslint-config-next: ^16.2.9
@@ -130,6 +132,7 @@ minimumReleaseAgeExclude:
   - '@vercel/node@5.8.25'
   - '@vercel/static-build@2.11.7'
   - vercel@56.2.1
+  - flags@4.2.3
 
 patchedDependencies:
   decode-named-character-reference@1.3.0: patches/decode-named-character-reference@1.3.0.patch

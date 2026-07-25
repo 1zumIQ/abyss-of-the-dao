@@ -31,50 +31,53 @@ import {
 
 const uploadPathnameSchema = z.string().min(1).max(1_024).regex(/^[^\u0000\r\n]+$/u);
 const uploadProtocolTextSchema = z.string().max(4_096);
-const clientUploadBodyValidationSchema = z.discriminatedUnion('type', [
-  z.strictObject({
-    type: z.literal('blob.generate-client-token'),
-    payload: z.strictObject({
+const generateClientTokenBodyValidationSchema = z.strictObject({
+  type: z.literal('blob.generate-client-token'),
+  payload: z.strictObject({
+    pathname: uploadPathnameSchema,
+    clientPayload: uploadProtocolTextSchema.nullable(),
+    multipart: z.boolean(),
+  }),
+});
+const uploadCompletedBodyValidationSchema = z.strictObject({
+  type: z.literal('blob.upload-completed'),
+  payload: z.strictObject({
+    blob: z.strictObject({
       pathname: uploadPathnameSchema,
-      clientPayload: uploadProtocolTextSchema.nullable(),
-      multipart: z.boolean(),
+      url: z.url(),
+      downloadUrl: z.url(),
+      contentType: z.string().min(1).max(255),
+      contentDisposition: z.string().min(1).max(1_024),
+      etag: z.string().min(1).max(1_024),
     }),
+    tokenPayload: uploadProtocolTextSchema.min(1),
   }),
-  z.strictObject({
-    type: z.literal('blob.upload-completed'),
-    payload: z.strictObject({
-      blob: z.strictObject({
-        pathname: uploadPathnameSchema,
-        url: z.url(),
-        downloadUrl: z.url(),
-        contentType: z.string().min(1).max(255),
-        contentDisposition: z.string().min(1).max(1_024),
-        etag: z.string().min(1).max(1_024),
-      }),
-      tokenPayload: uploadProtocolTextSchema.min(1),
-    }),
-  }),
-]);
+});
 // The Blob callback signature covers JSON.stringify(body), so validate the original
 // object without rebuilding its property order before the SDK verifies the signature.
-const clientUploadBodySchema = z.preprocess(
+const generateClientTokenBodySchema = z.preprocess(
   (value) => ({ original: value, candidate: value }),
   z.strictObject({
     original: z.unknown(),
-    candidate: clientUploadBodyValidationSchema,
+    candidate: generateClientTokenBodyValidationSchema,
+  }),
+).transform(({ original }) => original);
+const uploadCompletedBodySchema = z.preprocess(
+  (value) => ({ original: value, candidate: value }),
+  z.strictObject({
+    original: z.unknown(),
+    candidate: uploadCompletedBodyValidationSchema,
   }),
 ).transform(({ original }) => original);
 
-const clientUploadResultSchema = z.discriminatedUnion('type', [
-  z.strictObject({
-    type: z.literal('blob.generate-client-token'),
-    clientToken: z.string().min(1).max(16_384),
-  }),
-  z.strictObject({
-    type: z.literal('blob.upload-completed'),
-    response: z.literal('ok'),
-  }),
-]);
+const generateClientTokenResultSchema = z.strictObject({
+  type: z.literal('blob.generate-client-token'),
+  clientToken: z.string().min(1).max(16_384),
+});
+const uploadCompletedResultSchema = z.strictObject({
+  type: z.literal('blob.upload-completed'),
+  response: z.literal('ok'),
+});
 
 const readableByteStreamSchema = z.custom<ReadableStream<Uint8Array>>(
   (value) => value instanceof ReadableStream,
@@ -184,21 +187,45 @@ export function createWorkshopAssetHttpHandlers(
     }
   }
 
-  async function handleUpload(request: Request): Promise<Response> {
+  async function generateUploadToken(request: Request): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
     if (!hasNoQueryParameters(request)) {
       return workshopAssetError('INVALID_REQUEST', 400);
     }
-    const body = await parseWorkshopAssetJson(request, clientUploadBodySchema);
+    const body = await parseWorkshopAssetJson(
+      request,
+      generateClientTokenBodySchema,
+    );
     if (!body.ok) return workshopAssetError(body.code, body.status);
     try {
-      const result = await dependencies.getRequestService().handleUpload(
+      const result = await dependencies.getRequestService().generateUploadToken(
         request,
         body.value,
         dependencies.environment,
       );
-      return workshopBrowserJsonResponse(clientUploadResultSchema, result, {
+      return workshopBrowserJsonResponse(generateClientTokenResultSchema, result, {
+        headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
+      });
+    } catch (error) {
+      return mapWorkshopAssetError(error);
+    }
+  }
+
+  async function completeUpload(request: Request): Promise<Response> {
+    const unavailable = disabled();
+    if (unavailable) return unavailable;
+    if (!hasNoQueryParameters(request)) {
+      return workshopAssetError('INVALID_REQUEST', 400);
+    }
+    const body = await parseWorkshopAssetJson(request, uploadCompletedBodySchema);
+    if (!body.ok) return workshopAssetError(body.code, body.status);
+    try {
+      const result = await dependencies.getRequestService().completeUpload(
+        request,
+        body.value,
+      );
+      return workshopBrowserJsonResponse(uploadCompletedResultSchema, result, {
         headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
       });
     } catch (error) {
@@ -368,7 +395,8 @@ export function createWorkshopAssetHttpHandlers(
 
   return Object.freeze({
     beginUpload,
-    handleUpload,
+    generateUploadToken,
+    completeUpload,
     normalizeUpload,
     attachImage,
     getDraftAssetPreview,

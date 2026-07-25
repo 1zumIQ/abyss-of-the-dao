@@ -138,7 +138,8 @@ function serviceWith(
     persistence: persistence as WorkshopImageAssetPersistence<void>,
     blobPlatform: platform,
     runTransaction: async (operation) => operation(undefined),
-    uploadCallbackUrl: 'https://workshop.example/workshop/api/assets/uploads',
+    uploadCallbackUrl:
+      'https://workshop.example/workshop/api/internal/blob/upload-completed',
     normalizeImage,
     now: () => new Date('2029-01-01T00:00:00.000Z'),
     maintenanceItemTimeoutMs,

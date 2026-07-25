@@ -233,7 +233,8 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       const service = createWorkshopImageAssetService({
         persistence: createDrizzleWorkshopImageAssetPersistence(),
         blobPlatform: blob.platform,
-        uploadCallbackUrl: 'https://workshop.example/workshop/api/assets/uploads',
+        uploadCallbackUrl:
+          'https://workshop.example/workshop/api/internal/blob/upload-completed',
         runTransaction: inTransaction,
         generateId: () => ids.next().value!,
         now: () => new Date(currentTime),
@@ -300,7 +301,8 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       const service = createWorkshopImageAssetService({
         persistence: createDrizzleWorkshopImageAssetPersistence(),
         blobPlatform: blob.platform,
-        uploadCallbackUrl: 'https://workshop.example/workshop/api/assets/uploads',
+        uploadCallbackUrl:
+          'https://workshop.example/workshop/api/internal/blob/upload-completed',
         runTransaction: inTransaction,
         generateId: () => ids.next().value!,
         now: () => new Date(currentTime),
@@ -378,7 +380,8 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     const service = createWorkshopImageAssetService({
       persistence,
       blobPlatform: blob.platform,
-      uploadCallbackUrl: 'https://workshop.example/workshop/api/assets/uploads',
+      uploadCallbackUrl:
+        'https://workshop.example/workshop/api/internal/blob/upload-completed',
       runTransaction: inTransaction,
       generateId: () => ids.next().value!,
       now: () => new Date(currentTime),
@@ -427,7 +430,8 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     expect(policy).toMatchObject({
       maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
       tokenPayload: uploadIntentId,
-      callbackUrl: 'https://workshop.example/workshop/api/assets/uploads',
+      callbackUrl:
+        'https://workshop.example/workshop/api/internal/blob/upload-completed',
     });
     blob.seed(begun.data.serverChosenUploadPathname, source, 'image/png');
     await service.recordUploadCallback({ uploadIntentId });
@@ -754,7 +758,8 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     const service = createWorkshopImageAssetService({
       persistence: createDrizzleWorkshopImageAssetPersistence(),
       blobPlatform: blob.platform,
-      uploadCallbackUrl: 'https://workshop.example/workshop/api/assets/uploads',
+      uploadCallbackUrl:
+        'https://workshop.example/workshop/api/internal/blob/upload-completed',
       runTransaction: inTransaction,
       generateId: () => ids.next().value!,
       now: () => new Date(currentTime),
@@ -836,7 +841,8 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     const service = createWorkshopImageAssetService({
       persistence: createDrizzleWorkshopImageAssetPersistence(),
       blobPlatform: blob.platform,
-      uploadCallbackUrl: 'https://workshop.example/workshop/api/assets/uploads',
+      uploadCallbackUrl:
+        'https://workshop.example/workshop/api/internal/blob/upload-completed',
       runTransaction: inTransaction,
       generateId: () => ids.next().value!,
       now: () => new Date(currentTime),
@@ -998,7 +1004,8 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     const service = createWorkshopImageAssetService({
       persistence: createDrizzleWorkshopImageAssetPersistence(),
       blobPlatform: blob.platform,
-      uploadCallbackUrl: 'https://workshop.example/workshop/api/assets/uploads',
+      uploadCallbackUrl:
+        'https://workshop.example/workshop/api/internal/blob/upload-completed',
       runTransaction: inTransaction,
       generateId: () => ids.next().value!,
       now: () => new Date(currentTime),
