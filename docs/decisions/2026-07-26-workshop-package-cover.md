@@ -1,6 +1,6 @@
 # ADR：Workshop PackageRelease 增加公开封面
 
-> 状态：Proposed（D-001 至 D-019 已确认，访谈继续）
+> 状态：Proposed（D-001 至 D-025 已确认；D-022 取代 D-012、D-013，访谈继续）
 >
 > 日期：2026-07-26
 >
@@ -119,24 +119,15 @@ manifest、ReleaseDocument 或 Registry Index，也不改变资源计数。
 移除使用确认交互并说明已有引用会被清空。窄屏把同一信息和动作自然折叠，不创建第二套
 移动端流程。
 
-### D-012：历史 release 只重新投影，不重写
+### D-012：历史 release 重新投影（已由 D-022 取代）
 
-新 Registry generation 对现有不可变 PackageRelease 应用同一展示选择规则：
-历史 `assets/cover.webp`、首张历史图片、标题占位 SVG。生成 generation 不要求重新
-发版，不重新编码、复制或改写历史图片及任何 release 对象。
+早期讨论假设保留历史 release 并只生成新 Registry 投影。上线数据策略随后改为清空
+历史 release，因此不实现该投影或兼容流程。
 
-若功能上线前的历史 release 已经使用 `assets/cover.webp`，该对象仍按路径身份作为
-显式封面并原样展示。新的有损 profile 只约束功能上线后的可变封面写入，不能反向修改
-已经发布的内容身份。
+### D-013：只保证旧 cover 路径不存在（已由 D-022 取代）
 
-### D-013：不设计旧 cover 路径迁移
-
-仓库维护者在上线前保证现有可变 Draft 与历史 PackageRelease 均未占用
-`assets/cover.webp`。实现不扫描或迁移旧草稿，不识别“旧格式封面”，不自动转码，
-也不为不存在的数据增加兼容状态和提示。
-
-新规则只约束功能上线后的 cover mutation。历史 release 仍可按首张图片或标题占位图
-获得目录缩略图。
+早期前提只排除既有 `assets/cover.webp`。D-022 将前提收紧为清空全部 Draft 图片和
+历史 release。
 
 ### D-014：上传用途只存在于 upload intent
 
@@ -159,14 +150,13 @@ ReleaseDocument 会制造 N+1 请求并破坏固定快照查询边界。下一�
 
 locator 只包含寻址、内容身份、字节数、媒体类型和固有尺寸，不包含完整图片清单、
 显式/回退来源、`coverAssetId` 或占位 SVG。目录投影把它解析为
-`{ url, width, height } | null`；URL 必须由同一已认证 descriptor 的
+`{ url, width, height, blurDataURL } | null`；URL 必须由同一已认证 descriptor 的
 `contentBaseUrl` 解析。package 详情与精确 release 详情不接收该字段。
 
 Registry Index、publication source、公开 package list、consumer directory 与
 consumer publisher 按各自 lineage 显式升级；ReleaseDocument 也升级以冻结旧
 normalizer 枚举并接受新的 cover normalizer 字面量。旧 wire 继续受支持且迁移时使用
-`thumbnail: null`。上线的新 generation 必须从不可变 release 事实完整 bootstrap，
-从而为历史 release 计算首图回退；不能只把缺少 asset 事实的旧 Index 原样迁移。
+`thumbnail: null`，但上线数据已经清空，不增加历史图片重建。
 
 ### D-016：图片加载失败只做当前卡片回退
 
@@ -201,6 +191,59 @@ Workshop 是独立 Multi-Zone，优化端点固定为
 卡片图片不设置 `preload`、`loading="eager"` 或 `fetchPriority="high"`。目录在不同
 视口下同时存在多张等尺寸图片，没有稳定的单一 hero/LCP 候选；首卡或首行优先级会增加
 列表位置特例，却不能保证命中真实 LCP。
+
+### D-020：图片加载阶段使用 blur placeholder
+
+真实 thumbnail 使用 Next Image 的 `placeholder="blur"`，不使用空白、shimmer 或
+加载阶段的标题占位 SVG。远程图片必须显式提供受信任的 `blurDataURL`。
+
+### D-021：Sharp 规范化同步生成真实 LQIP
+
+`blurDataURL` 必须来自实际被展示的图片。普通图片与显式封面都在现有 Sharp 规范化
+过程中，从同一份已经自动校正方向的像素输入生成最长边约 10px 的小图并编码为 Base64
+data URL。这样首图回退不需要另一套流程，也不在发布或目录请求时二次下载新图片。
+
+LQIP 作为有长度上限的 metadata 随私有规范图片和不可变 release asset 冻结，不创建
+额外 Blob、pathname、内容引用或清理生命周期。Registry 只把最终被选中的一项复制到
+`thumbnail.blurDataURL`；其它 assets 的 LQIP 不进入 Index。
+
+该方案采用 Vercel `with-vercel-blob` 示例的边界：Sharp 生成约 10px 的真实 Base64
+预览，Next Image 负责响应式正式图片；不同点是 DaoYuan 在已有规范化阶段生成，无需
+重新获取 Blob。
+
+### D-022：上线前清空所有旧图片与历史 release
+
+仓库维护者在启用本功能前清空全部现有 Draft 图片和全部历史 PackageRelease。因此
+实现不扫描或迁移旧图片，不读取历史 asset 补 LQIP，不回填 release metadata，也不为
+旧 Registry generation 增加图片 bootstrap。
+
+清空动作属于上线运维前提，不由应用自动执行。D-022 取代 D-012 与 D-013；本规范只
+处理功能上线后新规范化和新发布的图片。
+
+### D-023：LQIP 统一编码为 WebP
+
+普通图片和显式封面的 LQIP 最长边均不超过 10px，固定使用 Sharp WebP
+`quality: 70`、`effort: 6`，并保存为 `data:image/webp;base64,...`。不沿用参考
+示例的 JPEG 编码；统一 WebP 与现有图片管线一致，并保留透明通道，无需增加透明图片
+分支。
+
+### D-024：LQIP 失败复用统一上传失败清理
+
+LQIP 是规范化结果的必填 metadata。主 WebP 成功但 LQIP 生成或校验失败时，整次
+normalization 以既有 `NORMALIZATION_FAILED` 失败，不允许 ready image 缺少
+`blurDataURL`。
+
+失败处理沿用现有上传状态机和维护流程：`failNormalization` 原子地把 upload intent
+标为 failed、撤销 lease 并安排 cleanup；quarantine 原图由 leased upload cleanup
+清除，已经 plan 但没有引用的规范图片由 private image GC 清除。规范化请求不立即删除
+Blob，也不增加 LQIP 专属重试或补偿状态。替换操作尚未进入 attach，旧 Draft asset
+因此保持不变。
+
+### D-025：限制 blurDataURL 为 2,048 字符
+
+持久化及跨进程 schema 将 `blurDataURL` 限制为最多 `2_048` 个字符。Base64 data URL
+是 ASCII，因此该字符上限也约束其 JSON UTF-8 字节量。生成结果超过上限时按 D-024
+令整次规范化失败，不截断、不降级为无 blur 的 ready image。
 
 ## Considered options
 
@@ -241,20 +284,6 @@ ReleaseDocument、manifest、资源计数与历史不可变对象；UI 已能从
 拒绝。大 dropzone、图片库和资源管理操作会降低基本信息密度并重复“图片与 CSS”
 工作区；紧凑触发器加现有上传弹层已经覆盖新增、替换和预览。
 
-### 要求历史 package 重新发布封面版本
-
-拒绝。目录缩略图是 Registry 对现有不可变 release 事实的轻量投影；强制重新发版会
-制造没有内容变化的 SemVer、重复审核和 Blob，而历史资源已经足够执行稳定回退。
-
-### 重新压缩历史 cover
-
-拒绝。任何转码都会改变 `blobId`、SHA-256、公开对象和签名内容，违反 PackageRelease
-不可变性。
-
-### 为旧无损 cover 增加草稿迁移
-
-拒绝。上线前置条件保证该状态不存在；迁移、兼容校验和修复 UI 都不会服务真实数据。
-
 ### 目录按卡片获取 ReleaseDocument
 
 拒绝。目录和本地预览都已经围绕单个固定 Registry generation 构建；逐卡读取完整
@@ -291,6 +320,16 @@ ReleaseDocument 会引入 N+1 网络请求、额外失败状态和快照边界�
 拒绝。卡片列表不是单 hero 布局，桌面和移动端的潜在 LCP 不同；统一懒加载比维护首项
 优先级启发式更简单、稳定。
 
+### 使用通用颜色作为 blurDataURL
+
+拒绝。加载占位必须预览真实图片；通用颜色虽然更小，却不能满足该视觉语义。现有 Sharp
+规范化已经持有解码像素，可以在不增加网络读取或 Blob 的前提下生成真实 LQIP。
+
+### 为 LQIP 创建独立 Blob
+
+拒绝。约 10px 的 Base64 字符串足以直接随 thumbnail metadata 传输；单独对象会增加
+上传、寻址、引用计数、清理与发布闭包，却没有独立消费场景。
+
 ## Consequences so far
 
 - 作者可能需要上传相同原图两次。
@@ -302,8 +341,8 @@ ReleaseDocument 会引入 N+1 网络请求、额外失败状态和快照边界�
   占位图。
 - 标题占位图是 `PackageCard` 的纯展示，不需要进入任何公开 wire schema。
 - 首页目录与发布者页共享同一 `PackageCard` 展示；详情页面不受影响。
-- 新 generation 可以让历史 release 获得缩略图，但不得改写历史内容对象。
-- 上线依赖一次由维护者完成的数据前置检查，应用不承担旧 cover 迁移。
+- 上线前由维护者清空全部 Draft 图片和历史 release；应用不承担扫描、迁移、回填或
+  历史 LQIP 生成。
 - 上传 intent、ReleaseDocument、publication source、Registry Index、公开列表及
   consumer 目录投影需要各自按既有 Schema lineage 演进。
 - Registry Index 只增加一个最终 thumbnail locator；不会因目录封面承载完整 asset
@@ -312,3 +351,5 @@ ReleaseDocument 会引入 N+1 网络请求、额外失败状态和快照边界�
 - 卡片继续只有一个主要详情链接；真实缩略图统一由 Next Image 渲染。
 - Workshop 图片优化端点归属自己的 Multi-Zone 路径，输出质量固定为 75。
 - 目录不引入首卡或首行图片加载优先级特例。
+- 真实 thumbnail 的加载态使用 Next Image blur placeholder。
+- 每个规范化 asset 都携带真实 LQIP，但 Registry 只投影最终 thumbnail 的短字符串。

@@ -111,27 +111,41 @@ hero。
 所有目录卡片沿用 Next Image 默认懒加载。首张和首行图片不设置 `preload`、
 `loading="eager"`、`fetchPriority="high"` 或按视口猜测优先级的特例。
 
+真实 thumbnail 加载期间使用 Next Image 的 `placeholder="blur"`。远程图片所需的
+`blurDataURL` 必须是真实 thumbnail 的低清预览，不能用通用颜色、标题占位图或未验证
+URL 的浏览器响应代替。
+
+普通图片和显式封面都在现有 Sharp 规范化过程中，从同一份已校正方向的像素输入顺带
+生成最长边不超过 `10px` 的 LQIP。LQIP 固定使用 WebP `quality: 70`、`effort: 6`，
+并编码为 `data:image/webp;base64,...`。所有图片都生成是因为任意普通 asset 都可能
+成为稳定首图回退。主 WebP 与 LQIP 在同一服务端处理内完成，不在发布或目录读取时
+重新下载图片。
+
+`blurDataURL` 是最长 `2_048` 个字符的图片 metadata：随规范化结果进入私有图片对象，
+并在发布后随对应 release asset metadata 冻结。它不创建第二个 Blob，不拥有 pathname、
+hash、引用计数或独立生命周期，也不计入图片 Blob 配额。Registry generation 只把最终
+被选为 thumbnail 的一项复制进 thumbnail metadata；未选中 assets 的 LQIP 不进入
+Registry Index。生成结果超过上限视为规范化失败。
+
+LQIP 是图片规范化成功的必要产物。主 WebP 已生成但 LQIP 生成或校验失败时，整个
+normalization 以既有 `NORMALIZATION_FAILED` 失败，不产生可 attach 的 ready image。
+该失败复用统一上传失败收口：upload intent 标记为 failed 并撤销 normalization lease，
+quarantine 原图交给既有 leased upload cleanup，已规划但未引用的规范图片交给既有
+private image GC。请求内不另做立即删除，不增加 LQIP 专用补偿任务；替换上传在 attach
+前失败，因此原 Draft asset 保持不变。
+
 真实缩略图在当前卡片中加载失败时，立即改为同一套标题占位 SVG。该回退只属于本次
 客户端渲染：不自动重试，不持久化失败状态，不修改 Registry，也不影响其它卡片或后续
 页面加载。
 
-## 6. 历史 PackageRelease
+## 6. 上线数据前提
 
-新 Registry generation 会为全部历史不可变 PackageRelease 重新投影目录缩略图：
+上线前由仓库维护者清空全部现有 Draft 图片和全部历史 PackageRelease。本功能从没有
+旧图片数据的状态启用，不增加旧图片扫描、草稿迁移、历史 release 回填、旧 cover
+识别、LQIP 补生成或历史 asset 读取流程。
 
-1. 有 `assets/cover.webp` 时原样使用该历史对象；
-2. 否则使用 `assetId` 二进制升序的第一张历史图片；
-3. 完全没有图片时，客户端生成标题占位 SVG。
-
-该投影不要求作者发布新版本，不重新编码或复制历史图片，也不改写 PackageRelease、
-ReleaseDocument、`.dymod`、Blob 或审核记录。历史 release 即使在本功能上线前已经
-使用 `assets/cover.webp`，也按路径身份直接展示其原字节；历史不可变性优先于追溯
-应用新的有损 profile。
-
-上线前由仓库维护者保证现有可变 Draft 与历史 PackageRelease 均未占用
-`assets/cover.webp`。本功能不增加旧路径扫描、草稿迁移、旧无损 cover 识别、
-自动转码或兼容提示；实现只约束功能上线后的新 mutation。历史 PackageRelease 的
-首图与无图回退仍按本节规则生效。
+清空数据是上线运维前置动作，不由本功能代码自动执行。功能上线后创建的所有图片和
+PackageRelease 才受本文的 cover、LQIP 与 thumbnail 规则约束。
 
 ## 7. 上传与规范化协议
 
@@ -163,21 +177,21 @@ attach 时再次按最终目标校验：
 PackageRelease 上增加单个最终 `thumbnail`：
 
 - 有显式封面或首图回退时，`thumbnail` 是该不可变 WebP 的轻量 locator，包含
-  `pathname`、`sha256`、`byteLength`、`mediaType`、`width` 与 `height`；
+  `pathname`、`sha256`、`byteLength`、`mediaType`、`width`、`height` 与真实
+  `blurDataURL`；
 - 完全没有图片时为 `null`，由客户端生成标题占位 SVG；
 - 不携带图片清单、显式/回退来源枚举、`coverAssetId` 或占位图内容。
 
 locator 在 generation 生成时从 ReleaseDocument 对应的不可变 asset 投影；选择完成后
 显式封面与首图使用相同结构。公开目录与发布者列表只接收解析后的
-`thumbnail: { url, width, height } | null`，其中 `url` 由已认证 descriptor 的
-`contentBaseUrl` 和 locator `pathname` 严格解析，卡片不自行猜测存储 origin。
+`thumbnail: { url, width, height, blurDataURL } | null`，其中 `url` 由已认证
+descriptor 的 `contentBaseUrl` 和 locator `pathname` 严格解析，卡片不自行猜测
+存储 origin。
 
 这是严格 wire 变更：
 
-- Registry Index 升级版本，并继续显式读取、迁移旧 Index；旧 Index 在纯迁移时只能
-  得到 `thumbnail: null`；
-- 上线时从现有不可变 release 事实完整 bootstrap 一次新 generation，为全部历史
-  release 重新计算 thumbnail，而不是把旧 Index 直接改写后发布；
+- Registry Index 升级版本，并按既有 wire lineage 继续显式读取旧 Index；上线时的
+  release catalog 已由维护者清空，不执行历史 thumbnail/LQIP bootstrap；
 - publication source、公开 package list、consumer directory 与 consumer publisher
   envelope 随字段演进；旧目录响应迁移为 `thumbnail: null`；
 - ReleaseDocument 的下一版本冻结旧 normalizer 枚举并加入新的 cover
