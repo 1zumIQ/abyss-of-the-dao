@@ -6,8 +6,7 @@ import { decodeEditorNavigationSearchParams } from '@/modules/authoring/domain';
 
 import {
   assertAuthoringBrowserProps,
-  loadEditorBasic,
-  loadEditorShell,
+  loadEditorPageBundle,
 } from '../../../../_lib/authoring-page';
 
 export const metadata: Metadata = { title: '基本信息 · Workshop 编辑器' };
@@ -18,11 +17,11 @@ export default async function DraftBasicPage({ params, searchParams }: {
 }) {
   const { draftId } = await params;
   const navigation = decodeEditorNavigationSearchParams(await searchParams);
-  const [basic, editor] = await Promise.all([loadEditorBasic(draftId), loadEditorShell(draftId)]);
-  if (!basic || !editor) notFound();
+  const bundle = await loadEditorPageBundle(draftId);
+  if (!bundle) notFound();
   const props = assertAuthoringBrowserProps({
-    initial: basic,
-    editable: editor.permissions.canEdit && !editor.draft.frozen,
+    initial: bundle.getBasic(),
+    editable: bundle.editor.permissions.canEdit && !bundle.editor.draft.frozen,
     focusPointer: navigation.focusPointer,
   });
   return <BasicInformationForm {...props} />;

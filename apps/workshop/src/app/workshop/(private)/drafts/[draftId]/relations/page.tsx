@@ -6,8 +6,7 @@ import { RelationsEditor } from '@/modules/authoring/ui';
 
 import {
   assertAuthoringBrowserProps,
-  loadEditorRelations,
-  loadEditorShell,
+  loadEditorPageBundle,
 } from '../../../../_lib/authoring-page';
 
 export const metadata: Metadata = { title: '依赖与冲突 · Workshop 编辑器' };
@@ -23,13 +22,11 @@ export default async function DraftRelationsPage({
     params,
     searchParams.then(decodeEditorNavigationSearchParams),
   ]);
-  const [relations, editor] = await Promise.all([
-    loadEditorRelations(draftId),
-    loadEditorShell(draftId),
-  ]);
-  if (!relations || !editor) notFound();
+  const bundle = await loadEditorPageBundle(draftId);
+  if (!bundle) notFound();
+  const { editor } = bundle;
   const props = assertAuthoringBrowserProps({
-    initial: relations,
+    initial: bundle.getRelations(),
     editable: editor.permissions.canEdit && !editor.draft.frozen,
     packageId: editor.package.packageId,
     focusPointer: navigation.focusPointer,

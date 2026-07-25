@@ -1524,6 +1524,103 @@ function orderedEntries(draft: AuthoringDraftDataV1) {
   });
 }
 
+function readEditorBasic(context: LoadedDraftContext) {
+  const basic = {
+    version: context.draft.version,
+    displayName: context.draft.displayName,
+    summary: context.draft.summary,
+  };
+  requireSectionBytes('basic information', basic, WORKSHOP_EDITOR_BASIC_MAX_BYTES);
+  return boundedResponse('basic information', workshopAuthoringEditorBasicSchemaV1.parse({
+    draftId: context.row.draftId,
+    revision: context.row.revision,
+    ...basic,
+    updatedAt: context.row.draftUpdatedAt.toISOString(),
+  }));
+}
+
+function readEditorRelations(context: LoadedDraftContext) {
+  const relations = {
+    dependencies: context.draft.dependencies,
+    conflicts: context.draft.conflicts,
+  };
+  requireSectionBytes('relations', relations, WORKSHOP_EDITOR_RELATIONS_MAX_BYTES);
+  return boundedResponse('relations', workshopAuthoringEditorRelationsSchemaV1.parse({
+    draftId: context.row.draftId,
+    revision: context.row.revision,
+    ...relations,
+  }));
+}
+
+function readEntryList(context: LoadedDraftContext) {
+  return boundedResponse('entry list', workshopAuthoringEntryListSchemaV1.parse({
+    draftId: context.row.draftId,
+    revision: context.row.revision,
+    entries: orderedEntries(context.draft),
+  }));
+}
+
+function readEntry(context: LoadedDraftContext, rawEntryId: string) {
+  const entryId = entryIdSchema.parse(rawEntryId);
+  const entry = context.draft.entries[entryId];
+  if (!entry) return null;
+  requireSectionBytes('entry', entry, WORKSHOP_EDITOR_ENTRY_MAX_BYTES);
+  return boundedResponse('entry', workshopAuthoringEntryReadModelSchemaV1.parse({
+    draftId: context.row.draftId,
+    revision: context.row.revision,
+    entryId,
+    entry,
+  }));
+}
+
+function readReadme(context: LoadedDraftContext) {
+  const byteLength = context.draft.readme === null
+    ? 0
+    : requireTextBytes(
+        'README',
+        context.draft.readme,
+        WORKSHOP_EDITOR_README_MAX_BYTES,
+      );
+  return boundedResponse('README', workshopAuthoringReadmeReadModelSchemaV1.parse({
+    draftId: context.row.draftId,
+    revision: context.row.revision,
+    readme: context.draft.readme,
+    byteLength,
+  }));
+}
+
+function readStyleList(context: LoadedDraftContext) {
+  return boundedResponse('style list', workshopAuthoringStyleListSchemaV1.parse({
+    draftId: context.row.draftId,
+    revision: context.row.revision,
+    styles: context.draft.ordering.styleOrder.map((path, order) => {
+      const content = context.draft.styles[path];
+      if (content === undefined) {
+        return integrityFailure('Workshop style ordering references a missing file');
+      }
+      return { path, order, byteLength: Buffer.byteLength(content, 'utf8') };
+    }),
+  }));
+}
+
+function readStyle(context: LoadedDraftContext, rawPath: string) {
+  const path = draftStylePathSchemaV1.parse(rawPath);
+  const content = context.draft.styles[path];
+  if (content === undefined) return null;
+  const byteLength = requireTextBytes(
+    'CSS file',
+    content,
+    WORKSHOP_EDITOR_STYLE_MAX_BYTES,
+  );
+  return boundedResponse('CSS file', workshopAuthoringStyleReadModelSchemaV1.parse({
+    draftId: context.row.draftId,
+    revision: context.row.revision,
+    path,
+    content,
+    byteLength,
+  }));
+}
+
 async function loadContextSection(
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
@@ -1697,6 +1794,17 @@ async function loadAssetDescriptors(
   }).sort((left, right) => left.path.localeCompare(right.path));
 }
 
+async function readAssets(
+  transaction: WorkshopDatabaseTransaction,
+  context: LoadedDraftContext,
+) {
+  return boundedResponse('assets', workshopAuthoringAssetsReadModelSchemaV1.parse({
+    draftId: context.row.draftId,
+    revision: context.row.revision,
+    assets: await loadAssetDescriptors(transaction, context),
+  }));
+}
+
 export type CreateDrizzleWorkshopAuthoringReadModelOptions = Readonly<{
   validationCatalog?: WorkshopValidationCatalogPort<WorkshopDatabaseTransaction>;
 }>;
@@ -1720,125 +1828,73 @@ WorkshopAuthoringReadModel<WorkshopDatabaseTransaction> {
       return context ? readEditorShell(context) : null;
     },
 
+    async readEditorPageBundle(transaction, actor, draftId) {
+      const context = await loadEditorContext(
+        transaction,
+        actor,
+        draftId,
+        validationCatalog,
+      );
+      if (!context) return null;
+      return Object.freeze({
+        editor: readEditorShell(context),
+        assets: await readAssets(transaction, context),
+        getBasic: () => readEditorBasic(context),
+        getRelations: () => readEditorRelations(context),
+        getEntryList: () => readEntryList(context),
+        getEntry: (entryId: string) => readEntry(context, entryId),
+        getReadme: () => readReadme(context),
+        getStyleList: () => readStyleList(context),
+        getStyle: (path: string) => readStyle(context, path),
+      });
+    },
+
     async readEditorBasic(transaction, actor, draftId) {
       const context = await loadContextSection(transaction, actor, draftId);
       if (!context) return null;
-      const basic = {
-        version: context.draft.version,
-        displayName: context.draft.displayName,
-        summary: context.draft.summary,
-      };
-      requireSectionBytes('basic information', basic, WORKSHOP_EDITOR_BASIC_MAX_BYTES);
-      return boundedResponse('basic information', workshopAuthoringEditorBasicSchemaV1.parse({
-        draftId: context.row.draftId,
-        revision: context.row.revision,
-        ...basic,
-        updatedAt: context.row.draftUpdatedAt.toISOString(),
-      }));
+      return readEditorBasic(context);
     },
 
     async readEditorRelations(transaction, actor, draftId) {
       const context = await loadContextSection(transaction, actor, draftId);
       if (!context) return null;
-      const relations = {
-        dependencies: context.draft.dependencies,
-        conflicts: context.draft.conflicts,
-      };
-      requireSectionBytes('relations', relations, WORKSHOP_EDITOR_RELATIONS_MAX_BYTES);
-      return boundedResponse('relations', workshopAuthoringEditorRelationsSchemaV1.parse({
-        draftId: context.row.draftId,
-        revision: context.row.revision,
-        ...relations,
-      }));
+      return readEditorRelations(context);
     },
 
     async readEntryList(transaction, actor, draftId) {
       const context = await loadContextSection(transaction, actor, draftId);
       if (!context) return null;
-      return boundedResponse('entry list', workshopAuthoringEntryListSchemaV1.parse({
-        draftId: context.row.draftId,
-        revision: context.row.revision,
-        entries: orderedEntries(context.draft),
-      }));
+      return readEntryList(context);
     },
 
     async readEntry(transaction, actor, address) {
-      const entryId = entryIdSchema.parse(address.entryId);
       const context = await loadContextSection(transaction, actor, address.draftId);
       if (!context) return null;
-      const entry = context.draft.entries[entryId];
-      if (!entry) return null;
-      requireSectionBytes('entry', entry, WORKSHOP_EDITOR_ENTRY_MAX_BYTES);
-      return boundedResponse('entry', workshopAuthoringEntryReadModelSchemaV1.parse({
-        draftId: context.row.draftId,
-        revision: context.row.revision,
-        entryId,
-        entry,
-      }));
+      return readEntry(context, address.entryId);
     },
 
     async readReadme(transaction, actor, draftId) {
       const context = await loadContextSection(transaction, actor, draftId);
       if (!context) return null;
-      const byteLength = context.draft.readme === null
-        ? 0
-        : requireTextBytes(
-            'README',
-            context.draft.readme,
-            WORKSHOP_EDITOR_README_MAX_BYTES,
-          );
-      return boundedResponse('README', workshopAuthoringReadmeReadModelSchemaV1.parse({
-        draftId: context.row.draftId,
-        revision: context.row.revision,
-        readme: context.draft.readme,
-        byteLength,
-      }));
+      return readReadme(context);
     },
 
     async readStyleList(transaction, actor, draftId) {
       const context = await loadContextSection(transaction, actor, draftId);
       if (!context) return null;
-      return boundedResponse('style list', workshopAuthoringStyleListSchemaV1.parse({
-        draftId: context.row.draftId,
-        revision: context.row.revision,
-        styles: context.draft.ordering.styleOrder.map((path, order) => {
-          const content = context.draft.styles[path];
-          if (content === undefined) {
-            return integrityFailure('Workshop style ordering references a missing file');
-          }
-          return { path, order, byteLength: Buffer.byteLength(content, 'utf8') };
-        }),
-      }));
+      return readStyleList(context);
     },
 
     async readStyle(transaction, actor, address) {
-      const path = draftStylePathSchemaV1.parse(address.path);
       const context = await loadContextSection(transaction, actor, address.draftId);
       if (!context) return null;
-      const content = context.draft.styles[path];
-      if (content === undefined) return null;
-      const byteLength = requireTextBytes(
-        'CSS file',
-        content,
-        WORKSHOP_EDITOR_STYLE_MAX_BYTES,
-      );
-      return boundedResponse('CSS file', workshopAuthoringStyleReadModelSchemaV1.parse({
-        draftId: context.row.draftId,
-        revision: context.row.revision,
-        path,
-        content,
-        byteLength,
-      }));
+      return readStyle(context, address.path);
     },
 
     async readAssets(transaction, actor, draftId) {
       const context = await loadContextSection(transaction, actor, draftId);
       if (!context) return null;
-      return boundedResponse('assets', workshopAuthoringAssetsReadModelSchemaV1.parse({
-        draftId: context.row.draftId,
-        revision: context.row.revision,
-        assets: await loadAssetDescriptors(transaction, context),
-      }));
+      return readAssets(transaction, context);
     },
 
     async readValidationFindings(transaction, actor, address) {

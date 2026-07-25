@@ -27,7 +27,12 @@ export function EditorSectionSelect({ draftId }: EditorSectionSelectProps) {
       value={selected}
       aria-label="切换编辑分区"
       onChange={(event) => {
-        router.push(draftEditorPath(draftId, event.target.value as DraftEditorSection));
+        const href = draftEditorPath(
+          draftId,
+          event.target.value as DraftEditorSection,
+        );
+        router.prefetch(href);
+        router.push(href);
       }}
     >
       {EDITOR_SECTION_GROUPS.map((group) => (

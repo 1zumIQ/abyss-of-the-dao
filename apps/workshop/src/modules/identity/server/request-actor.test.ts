@@ -20,11 +20,13 @@ import type {
   WorkshopExistingActorOutcome,
   WorkshopIdentityMutationOutcome,
   WorkshopIdentityService,
+  WorkshopReadOnlyActorOutcome,
 } from './profile-service';
 import {
   commitWorkshopProfileMutation,
   type WorkshopExistingProfileCallback,
   type WorkshopProfileMutation,
+  type WorkshopReadOnlyProfileCallback,
 } from './profile-persistence';
 import {
   createWorkshopRequestIdentity,
@@ -86,12 +88,24 @@ function createFakeService() {
     _config: WorkshopIdentityKeyConfig,
   ) => actor);
   let mutationCallCount = 0;
+  let readOnlyActorCallCount = 0;
   let existingActorCallCount = 0;
   let existingActorSession: VerifiedAuthSession | undefined;
   let existingActorConfig: WorkshopIdentityKeyConfig | undefined;
   let existingActorCallback: unknown;
   const service: WorkshopIdentityService<object> = {
     readActor,
+    async withReadOnlyActor<Result>(
+      _verifiedSession: VerifiedAuthSession,
+      _identityConfig: WorkshopIdentityKeyConfig,
+      callback: WorkshopReadOnlyProfileCallback<object, Result>,
+    ): Promise<WorkshopReadOnlyActorOutcome<Result>> {
+      readOnlyActorCallCount += 1;
+      return {
+        actor,
+        result: await callback(actor, {}),
+      };
+    },
     async withExistingActor<Result>(
       verifiedSession: VerifiedAuthSession,
       identityConfig: WorkshopIdentityKeyConfig,
@@ -126,6 +140,7 @@ function createFakeService() {
   };
   return {
     readActor,
+    readOnlyActorCallCount: () => readOnlyActorCallCount,
     existingActorCallCount: () => existingActorCallCount,
     existingActorSession: () => existingActorSession,
     existingActorConfig: () => existingActorConfig,
@@ -187,6 +202,27 @@ describe('Workshop request identity composition', () => {
     )).resolves.toMatchObject({ result: 'embed-result' });
     expect(callback).toHaveBeenCalledWith(actor, expect.any(Object));
     expect(fake.existingActorCallCount()).toBe(1);
+    expect(fake.mutationCallCount()).toBe(0);
+  });
+
+  it('routes verified GET composition through the read-only actor path', async () => {
+    const configEnvironment = environment();
+    const { token } = await tokenFor(configEnvironment);
+    const request = new Request('http://127.0.0.1:3001/workshop/drafts/example', {
+      headers: { Cookie: `daoyuan-session-development=${token}` },
+    });
+    const fake = createFakeService();
+    const callback = vi.fn(async () => 'read-result');
+    const requestIdentity = createWorkshopRequestIdentity(fake.service);
+
+    await expect(requestIdentity.withReadOnlyActor(
+      request,
+      callback,
+      configEnvironment,
+    )).resolves.toEqual({ actor, result: 'read-result' });
+    expect(callback).toHaveBeenCalledWith(actor, expect.any(Object));
+    expect(fake.readOnlyActorCallCount()).toBe(1);
+    expect(fake.existingActorCallCount()).toBe(0);
     expect(fake.mutationCallCount()).toBe(0);
   });
 

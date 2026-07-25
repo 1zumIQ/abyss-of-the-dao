@@ -68,6 +68,20 @@ describe('authoring editor layout contracts', () => {
     );
   });
 
+  it('prefetches editor sections only after desktop or mobile navigation intent', () => {
+    const navigation = source('./EditorSectionNav.tsx');
+    const select = source('./EditorSectionSelect.tsx');
+
+    expect(navigation).toContain('prefetch={prefetch}');
+    expect(navigation).toContain('onFocus={signalIntent}');
+    expect(navigation).toContain('onPointerEnter={signalIntent}');
+    expect(navigation).toContain('onTouchStart={signalIntent}');
+    expect(navigation).toContain('useLinkStatus');
+    expect(select.indexOf('router.prefetch(href);')).toBeLessThan(
+      select.indexOf('router.push(href);'),
+    );
+  });
+
   it('uses a compact neutral frame without a highlighted top edge or excess title spacing', () => {
     const shell = source('./DraftEditorShell.tsx');
     const issues = source('./AuthoringIssuesDrawer.tsx');
