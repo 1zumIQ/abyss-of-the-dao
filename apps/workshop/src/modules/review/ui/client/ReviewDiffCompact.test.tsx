@@ -111,8 +111,11 @@ describe('ReviewDiffCompact', () => {
 
     expect(markup).toContain('aria-selected="true"');
     expect(markup).toContain('/displayName');
-    expect(markup).toContain('&quot;Old snow&quot;');
-    expect(markup).toContain('&quot;Snow&quot;');
+    expect(markup).toContain('>Old snow</code>');
+    expect(markup).toContain('>Snow</code>');
+    expect(markup).not.toContain('&quot;Old snow&quot;');
+    expect(markup).not.toContain('&quot;Snow&quot;');
+    expect(markup).toContain('c-review-compact__row--value');
     expect(markup).toContain('当前显示 1 / 2 项包字段变更');
     // 非激活分区不渲染内容。
     expect(markup).not.toContain('daoyuan.core');

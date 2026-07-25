@@ -38,13 +38,13 @@ function KindGlyph({ kind }: Readonly<{ kind: ChangeKind }>) {
 
 function formatScalar(value: AuthorVisibleScalar): string {
   if (value === null) return 'null';
-  if (typeof value === 'string') return JSON.stringify(value);
+  if (typeof value === 'string') return JSON.stringify(value).slice(1, -1);
   return String(value);
 }
 
 function ValueChangeRow({ change }: Readonly<{ change: AuthorVisibleValueChange }>) {
   return (
-    <li className="c-review-compact__row">
+    <li className="c-review-compact__row c-review-compact__row--value">
       <KindGlyph kind={change.kind} />
       <code className="c-mono c-review-compact__pointer" title={change.pointer || '/'}>
         {change.pointer || '/'}
