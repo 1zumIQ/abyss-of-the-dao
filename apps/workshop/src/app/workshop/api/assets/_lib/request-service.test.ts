@@ -24,6 +24,7 @@ const uploadIntentId = '01890d57-02d8-7cc1-98a1-123456789abd';
 const pathname = `quarantine/${uploadIntentId}/source` as ServerOwnedBlobPathname;
 const uploadCallbackUrl =
   'https://daoyuan.example/workshop/api/internal/blob/upload-completed';
+const declaredByteLength = 1_787_736;
 const request = new Request('https://daoyuan.example/workshop/api/assets/uploads', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
@@ -107,14 +108,14 @@ describe('Workshop image asset request service', () => {
     >(async () => ({
       pathname,
       allowedContentTypes: ['image/jpeg', 'image/png', 'image/webp'],
-      maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+      maximumSizeInBytes: declaredByteLength,
       validUntil: 601_000,
       tokenPayload: uploadIntentId,
       callbackUrl: uploadCallbackUrl,
     }));
     const handleUpload = vi.fn(async (input: WorkshopClientUploadRequest) => {
       const policy = await input.authorize(pathname, uploadIntentId, false);
-      expect(policy.maximumSizeInBytes).toBe(WORKSHOP_RAW_IMAGE_MAX_BYTES);
+      expect(policy.maximumSizeInBytes).toBe(declaredByteLength);
       return {
         type: 'blob.generate-client-token' as const,
         clientToken: 'opaque-client-token',
@@ -237,9 +238,10 @@ describe('Workshop image asset request service', () => {
   });
 
   it.each([
-    WORKSHOP_RAW_IMAGE_MAX_BYTES - 1,
+    0,
+    1.5,
     WORKSHOP_RAW_IMAGE_MAX_BYTES + 1,
-  ])('rejects a non-canonical client upload size limit of %i bytes', async (
+  ])('rejects an invalid client upload size limit of %i bytes', async (
     maximumSizeInBytes,
   ) => {
     const authorizeUpload = vi.fn<

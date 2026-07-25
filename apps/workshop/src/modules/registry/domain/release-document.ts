@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
 import {
-  WORKSHOP_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
+  workshopImageNormalizerVersionSchema,
 } from '@/modules/assets/domain';
 import {
   assetIdSchema,
@@ -86,7 +86,7 @@ export const releaseDocumentAssetSchemaV1 = z.strictObject({
     .refine((value) => value === value.trim(), 'Asset label must be canonical'),
   path: assetPathSchemaV1,
   pathname: registryAssetPathnameSchemaV1,
-  normalizerVersion: z.literal(WORKSHOP_IMAGE_NORMALIZER_VERSION),
+  normalizerVersion: workshopImageNormalizerVersionSchema,
   blobId: blobIdSchema,
   sha256: sha256Schema,
   byteLength: registryByteLengthSchema.max(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES),

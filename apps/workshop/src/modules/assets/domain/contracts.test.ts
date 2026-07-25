@@ -14,6 +14,7 @@ import {
   normalizedPrivateImageMetadataSchemaV1,
   privateImagePreviewMetadataSchemaV1,
   WORKSHOP_IMAGE_NORMALIZER_VERSION,
+  WORKSHOP_IMAGE_NORMALIZER_VERSIONS,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   workshopImageErrorSchemaV1,
@@ -263,15 +264,26 @@ describe('Workshop image protocol V1', () => {
 
   it('binds internal blob identity to normalized bytes metadata', () => {
     const sha256 = 'a'.repeat(64);
+    for (const normalizerVersion of WORKSHOP_IMAGE_NORMALIZER_VERSIONS) {
+      expect(normalizedPrivateImageMetadataSchemaV1.safeParse({
+        normalizerVersion,
+        blobId: `sha256:${sha256}`,
+        sha256,
+        mimeType: 'image/webp',
+        width: 1,
+        height: 1,
+        byteLength: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+      }).success).toBe(true);
+    }
     expect(normalizedPrivateImageMetadataSchemaV1.safeParse({
-      normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+      normalizerVersion: 'sharp-static-future-webp-v3',
       blobId: `sha256:${sha256}`,
       sha256,
       mimeType: 'image/webp',
       width: 1,
       height: 1,
-      byteLength: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-    }).success).toBe(true);
+      byteLength: 1,
+    }).success).toBe(false);
     expect(normalizedPrivateImageMetadataSchemaV1.safeParse({
       normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
       blobId: `sha256:${'b'.repeat(64)}`,

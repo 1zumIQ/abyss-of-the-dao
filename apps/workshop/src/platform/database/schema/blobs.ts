@@ -31,9 +31,6 @@ import { jsSafePositiveIntegerCheck, uuidV7Check } from './shared';
 const WORKSHOP_RAW_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 const WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE = 4_096;
 const WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
-const NORMALIZATION_PEAK_MAX_BYTES =
-  WORKSHOP_RAW_IMAGE_MAX_BYTES + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
-
 export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents', {
   uploadIntentId: uuid('upload_intent_id').primaryKey(),
   clientRequestId: uuid('client_request_id').notNull(),
@@ -123,19 +120,22 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
   check(
     'workshop_upload_intents_reserved_bytes_range',
     sql`(${table.state} = 'reserved'
-        and ${table.reservedBytes} = ${sql.raw(String(NORMALIZATION_PEAK_MAX_BYTES))})
+        and ${table.reservedBytes}
+          = ${table.declaredByteLength} + ${sql.raw(String(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES))})
       or (${table.state} in ('uploaded', 'processing')
-        and ${table.reservedBytes} = ${sql.raw(String(NORMALIZATION_PEAK_MAX_BYTES))})
+        and ${table.reservedBytes}
+          = ${table.declaredByteLength} + ${sql.raw(String(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES))})
       or (${table.state} in ('ready', 'attached') and (
         (${table.rawReconciledAt} is null
-          and ${table.reservedBytes} = ${sql.raw(String(WORKSHOP_RAW_IMAGE_MAX_BYTES))})
+          and ${table.reservedBytes} = ${table.declaredByteLength})
         or (${table.rawReconciledAt} is not null and ${table.reservedBytes} = 0)
       ))
       or (${table.state} in ('failed', 'expired') and (
         ${table.reservedBytes} = 0
         or ${table.reservedBytes} = ${sql.raw(String(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES))}
-        or ${table.reservedBytes} = ${sql.raw(String(WORKSHOP_RAW_IMAGE_MAX_BYTES))}
-        or ${table.reservedBytes} = ${sql.raw(String(NORMALIZATION_PEAK_MAX_BYTES))}
+        or ${table.reservedBytes} = ${table.declaredByteLength}
+        or ${table.reservedBytes}
+          = ${table.declaredByteLength} + ${sql.raw(String(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES))}
       ))`,
   ),
   check(
@@ -385,7 +385,10 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
   check('workshop_private_images_mime', sql`${table.mimeType} = 'image/webp'`),
   check(
     'workshop_private_images_normalizer_version',
-    sql`${table.normalizerVersion} = 'sharp-static-webp-v1'`,
+    sql`${table.normalizerVersion} in (
+      'sharp-static-webp-v1',
+      'sharp-static-lossless-webp-v2'
+    )`,
   ),
   check(
     'workshop_private_images_dimensions',

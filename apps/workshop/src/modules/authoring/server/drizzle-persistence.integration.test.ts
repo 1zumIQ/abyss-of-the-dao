@@ -11,7 +11,6 @@ import {
 } from '@/modules/authoring/domain';
 import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-  WORKSHOP_RAW_IMAGE_MAX_BYTES,
 } from '@/modules/assets/domain';
 import type { DraftEntryV1 } from '@/modules/content/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
@@ -278,7 +277,7 @@ function createInheritedDraftAsset() {
 }
 
 async function seedActivePrivateAssetReference(): Promise<void> {
-  const peakReservationBytes = WORKSHOP_RAW_IMAGE_MAX_BYTES
+  const peakReservationBytes = 1024
     + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
   await database.exec(`
     begin;
@@ -311,7 +310,7 @@ async function seedActivePrivateAssetReference(): Promise<void> {
       '${assetBlobId}', '${'f'.repeat(64)}', 'sharp-static-webp-v1', 64, 64, 4096
     );
     update workshop_profile_usage
-    set private_blob_reserved_bytes = ${WORKSHOP_RAW_IMAGE_MAX_BYTES},
+    set private_blob_reserved_bytes = 1024,
         private_blob_bytes = 4096
     where profile_id = '${profileId}';
     update workshop_private_image_objects
@@ -319,7 +318,7 @@ async function seedActivePrivateAssetReference(): Promise<void> {
         etag = 'image-etag', unreferenced_at = now(), updated_at = now()
     where private_object_id = '${privateObjectId}';
     update workshop_image_upload_intents
-    set state = 'ready', reserved_bytes = ${WORKSHOP_RAW_IMAGE_MAX_BYTES},
+    set state = 'ready', reserved_bytes = 1024,
         lease_id = null, lease_acquired_at = null, lease_expires_at = null,
         ready_at = now(), cleanup_next_attempt_at = now() + interval '8 minutes',
         updated_at = now()
@@ -2433,7 +2432,7 @@ describe('Drizzle Workshop authoring persistence', () => {
     const imageAssetId = '01890d57-02d8-7cc1-98a1-123456789ad3';
     const normalizationLeaseId = '01890d57-02d8-7cc1-98a1-123456789ad4';
     const sha256 = 'e'.repeat(64);
-    const peakReservationBytes = WORKSHOP_RAW_IMAGE_MAX_BYTES
+    const peakReservationBytes = 1024
       + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
     await database.exec(`
       begin;
@@ -2465,7 +2464,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         'sha256:${sha256}', '${sha256}', 'sharp-static-webp-v1', 64, 64, 4096
       );
       update workshop_profile_usage
-      set private_blob_reserved_bytes = ${WORKSHOP_RAW_IMAGE_MAX_BYTES},
+      set private_blob_reserved_bytes = 1024,
           private_blob_bytes = 4096
       where profile_id = '${profileId}';
       update workshop_private_image_objects
@@ -2473,7 +2472,7 @@ describe('Drizzle Workshop authoring persistence', () => {
           etag = 'image-etag', unreferenced_at = now(), updated_at = now()
       where private_object_id = '${imageObjectId}';
       update workshop_image_upload_intents
-      set state = 'ready', reserved_bytes = ${WORKSHOP_RAW_IMAGE_MAX_BYTES},
+      set state = 'ready', reserved_bytes = 1024,
           lease_id = null, lease_acquired_at = null, lease_expires_at = null,
           ready_at = now(), cleanup_next_attempt_at = now() + interval '8 minutes',
           updated_at = now()

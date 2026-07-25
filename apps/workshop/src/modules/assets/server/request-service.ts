@@ -135,7 +135,9 @@ function validateClientUploadPolicy(
     policy.pathname !== expected.pathname
     || policy.tokenPayload !== expected.uploadIntentId
     || policy.callbackUrl !== expected.uploadCallbackUrl
-    || policy.maximumSizeInBytes !== WORKSHOP_RAW_IMAGE_MAX_BYTES
+    || !Number.isSafeInteger(policy.maximumSizeInBytes)
+    || policy.maximumSizeInBytes <= 0
+    || policy.maximumSizeInBytes > WORKSHOP_RAW_IMAGE_MAX_BYTES
     || policy.validUntil <= expected.now
     || policy.validUntil > expected.now + CLIENT_UPLOAD_TOKEN_MAX_AGE_MS
     || mediaTypes.length !== permittedTypes.length

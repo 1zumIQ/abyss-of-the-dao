@@ -10,6 +10,9 @@ const packageRecordId = '01890d57-02d8-7cc1-98a1-123456789abd';
 const workItemId = '01890d57-02d8-7cc1-98a1-123456789abe';
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abf';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
+const normalizedImageReservationBytes = 8_388_608;
+const imageUploadPeakReservationBytes = (declaredByteLength: number) =>
+  declaredByteLength + normalizedImageReservationBytes;
 
 let database: PGlite;
 let testDatabase: WorkshopPGliteTestDatabase;
@@ -261,7 +264,8 @@ describe('Workshop PostgreSQL foundation', () => {
       ) values (
         '${uploadIntentId}', '${clientRequestId}', '${profileId}',
         '${packageRecordId}', '${draftId}',
-        'preview', 'processing', 'quarantine/${uploadIntentId}/source', 1024, 18874368,
+        'preview', 'processing', 'quarantine/${uploadIntentId}/source',
+        1024, ${imageUploadPeakReservationBytes(1024)},
         1024, 'image/png', 'raw-etag-1', now(),
         '${privateObjectId}', '01890d57-02d8-7cc1-98a1-123456789ad9',
         now(), now() + interval '5 minutes', 1,
@@ -269,7 +273,7 @@ describe('Workshop PostgreSQL foundation', () => {
         now() + interval '24 hours'
       );
       update workshop_profile_usage
-      set private_blob_reserved_bytes = 18874368
+      set private_blob_reserved_bytes = ${imageUploadPeakReservationBytes(1024)}
       where profile_id = '${profileId}';
       insert into workshop_private_image_objects (
         private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
@@ -284,7 +288,7 @@ describe('Workshop PostgreSQL foundation', () => {
       );
       begin;
       update workshop_profile_usage
-      set private_blob_reserved_bytes = 10485760, private_blob_bytes = 4096
+      set private_blob_reserved_bytes = 1024, private_blob_bytes = 4096
       where profile_id = '${profileId}';
       update workshop_private_image_objects
       set state = 'active', blob_url = 'https://private.example/${privateObjectId}',
@@ -292,7 +296,7 @@ describe('Workshop PostgreSQL foundation', () => {
           updated_at = statement_timestamp()
       where private_object_id = '${privateObjectId}';
       update workshop_image_upload_intents
-      set state = 'ready', reserved_bytes = 10485760,
+      set state = 'ready', reserved_bytes = 1024,
           lease_id = null, lease_acquired_at = null, lease_expires_at = null,
           ready_at = statement_timestamp(),
           cleanup_next_attempt_at = upload_token_expires_at + interval '3 minutes',
@@ -344,7 +348,8 @@ describe('Workshop PostgreSQL foundation', () => {
         '01890d57-02d8-7cc1-98a1-123456789ad6', '${clientRequestId}', '${profileId}',
         '${packageRecordId}', '${draftId}',
         'preview', 'quarantine/01890d57-02d8-7cc1-98a1-123456789ad6/source',
-        1024, 18874368, '01890d57-02d8-7cc1-98a1-123456789ad7',
+        1024, ${imageUploadPeakReservationBytes(1024)},
+        '01890d57-02d8-7cc1-98a1-123456789ad7',
         now() + interval '5 minutes', now() + interval '24 hours',
         now() + interval '24 hours'
       )
@@ -428,7 +433,7 @@ describe('Workshop PostgreSQL foundation', () => {
       ) values ('${draftId}', '${assetId}', '${privateObjectId}', '${packageRecordId}')
     `)).rejects.toThrow('quota is insufficient for re-reference');
     await database.exec(`
-      update workshop_profile_usage set private_blob_reserved_bytes = 10485760
+      update workshop_profile_usage set private_blob_reserved_bytes = 1024
       where profile_id = '${profileId}';
       insert into workshop_draft_private_image_references (
         draft_id, asset_id, private_object_id, package_record_id
@@ -535,7 +540,8 @@ describe('Workshop PostgreSQL foundation', () => {
       ) values (
         '${uploadIntentId}', '${clientRequestId}', '${profileId}',
         '${packageRecordId}', '${draftId}',
-        'preview', 'processing', 'quarantine/${uploadIntentId}/source', 2048, 18874368,
+        'preview', 'processing', 'quarantine/${uploadIntentId}/source',
+        2048, ${imageUploadPeakReservationBytes(2048)},
         2048, 'image/webp', 'raw-etag-2', now(),
         '${privateObjectId}', '01890d57-02d8-7cc1-98a1-123456789ae9',
         now(), now() + interval '5 minutes', 1,
@@ -543,7 +549,7 @@ describe('Workshop PostgreSQL foundation', () => {
         now() + interval '24 hours'
       );
       update workshop_profile_usage
-      set private_blob_reserved_bytes = 18874368
+      set private_blob_reserved_bytes = ${imageUploadPeakReservationBytes(2048)}
       where profile_id = '${profileId}';
       insert into workshop_private_image_objects (
         private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
@@ -558,7 +564,7 @@ describe('Workshop PostgreSQL foundation', () => {
       );
       begin;
       update workshop_profile_usage
-      set private_blob_reserved_bytes = 10485760, private_blob_bytes = 2048
+      set private_blob_reserved_bytes = 2048, private_blob_bytes = 2048
       where profile_id = '${profileId}';
       update workshop_private_image_objects
       set state = 'active', blob_url = 'https://private.example/${privateObjectId}',
@@ -566,7 +572,7 @@ describe('Workshop PostgreSQL foundation', () => {
           updated_at = statement_timestamp()
       where private_object_id = '${privateObjectId}';
       update workshop_image_upload_intents
-      set state = 'ready', reserved_bytes = 10485760,
+      set state = 'ready', reserved_bytes = 2048,
           lease_id = null, lease_acquired_at = null, lease_expires_at = null,
           ready_at = statement_timestamp(),
           cleanup_next_attempt_at = upload_token_expires_at + interval '3 minutes',
@@ -581,7 +587,7 @@ describe('Workshop PostgreSQL foundation', () => {
     `);
     const plannedUploadIntentId = '01890d57-02d8-7cc1-98a1-123456789af0';
     const plannedPrivateObjectId = '01890d57-02d8-7cc1-98a1-123456789af1';
-    const plannedReservation = 18_874_368;
+    const plannedReservation = imageUploadPeakReservationBytes(4096);
     const plannedSha256 = '8'.repeat(64);
     await database.exec(`
       insert into workshop_image_upload_intents (
@@ -601,7 +607,7 @@ describe('Workshop PostgreSQL foundation', () => {
         now() + interval '24 hours'
       );
       update workshop_profile_usage
-      set private_blob_reserved_bytes = ${plannedReservation + 10_485_760}
+      set private_blob_reserved_bytes = ${plannedReservation + 2048}
       where profile_id = '${profileId}';
       insert into workshop_private_image_objects (
         private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
@@ -668,7 +674,7 @@ describe('Workshop PostgreSQL foundation', () => {
       package_record_id: null,
       state: 'planned',
       reserved_bytes: plannedReservation,
-      private_blob_reserved_bytes: plannedReservation + 10_485_760,
+      private_blob_reserved_bytes: plannedReservation + 2048,
     }]);
 
     await expect(database.exec(`
@@ -728,7 +734,7 @@ describe('Workshop PostgreSQL foundation', () => {
       set private_blob_reserved_bytes = private_blob_reserved_bytes - 8388608
       where profile_id = '${profileId}';
       update workshop_image_upload_intents
-      set reserved_bytes = 10485760, updated_at = statement_timestamp()
+      set reserved_bytes = 4096, updated_at = statement_timestamp()
       where upload_intent_id = '${plannedUploadIntentId}';
       commit;
     `);
@@ -752,9 +758,9 @@ describe('Workshop PostgreSQL foundation', () => {
     `, [plannedPrivateObjectId]);
     expect(cleanupLedger.rows).toEqual([{
       state: 'abandoned',
-      reserved_bytes: 10_485_760,
+      reserved_bytes: 4096,
       private_blob_bytes: 0,
-      private_blob_reserved_bytes: 20_971_520,
+      private_blob_reserved_bytes: 6144,
       reconciled_at: null,
       delete_next_attempt_at: expect.any(Date),
     }]);

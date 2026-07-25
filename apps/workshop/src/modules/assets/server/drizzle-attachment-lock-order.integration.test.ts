@@ -7,7 +7,6 @@ import {
 } from '@/modules/authoring/server';
 import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-  WORKSHOP_RAW_IMAGE_MAX_BYTES,
 } from '@/modules/assets/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
@@ -182,7 +181,7 @@ async function seedReadyPrivateImage(input: Readonly<{
   leaseId: string;
   sha256: string;
 }>): Promise<void> {
-  const peakReservationBytes = WORKSHOP_RAW_IMAGE_MAX_BYTES
+  const peakReservationBytes = SOURCE_BYTES
     + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
   await database.exec(`
     begin;
@@ -225,7 +224,7 @@ async function seedReadyPrivateImage(input: Readonly<{
         etag = 'image-etag', unreferenced_at = now(), updated_at = now()
     where private_object_id = '${input.privateObjectId}';
     update workshop_image_upload_intents
-    set state = 'ready', reserved_bytes = ${WORKSHOP_RAW_IMAGE_MAX_BYTES},
+    set state = 'ready', reserved_bytes = ${SOURCE_BYTES},
         lease_id = null, lease_acquired_at = null, lease_expires_at = null,
         ready_at = now(), cleanup_next_attempt_at = now() + interval '8 minutes',
         updated_at = now()
@@ -343,12 +342,12 @@ describe('DLC private image reference lock order', () => {
         {
           profile_id: profileId,
           private_blob_bytes: NORMALIZED_BYTES,
-          private_blob_reserved_bytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+          private_blob_reserved_bytes: SOURCE_BYTES,
         },
         {
           profile_id: otherProfileId,
           private_blob_bytes: 0,
-          private_blob_reserved_bytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+          private_blob_reserved_bytes: SOURCE_BYTES,
         },
       ],
     });
