@@ -2,6 +2,7 @@
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import type { WorkshopAuthoringDashboardPackageV1 } from '@/modules/authoring/domain';
@@ -9,6 +10,14 @@ import { createUnprovisionedAuthoringDashboard } from '@/modules/authoring/domai
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}));
+vi.mock('next/link', () => ({
+  default: ({
+    children,
+    ...props
+  }: ComponentProps<'a'>) => (
+    <a data-next-link="" {...props}>{children}</a>
+  ),
 }));
 
 let AuthoringDashboard: typeof import('./AuthoringDashboard').AuthoringDashboard;
@@ -190,6 +199,20 @@ describe('AuthoringDashboard', () => {
       .toHaveAttribute('data-disabled');
     expect(screen.getByRole('menuitem', { name: '删除草稿' }))
       .toHaveClass('c-menu__item--danger');
+  });
+
+  it('uses client navigation for the primary package action', () => {
+    render(
+      <AuthoringDashboard
+        dashboard={{
+          ...createUnprovisionedAuthoringDashboard(),
+          packages: [dashboardPackage({})],
+        }}
+      />,
+    );
+
+    expect(screen.getByRole('link', { name: '继续编辑' }))
+      .toHaveAttribute('data-next-link');
   });
 
   it('copies a package ID from its row', async () => {

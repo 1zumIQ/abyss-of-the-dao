@@ -1,6 +1,7 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
+import type { Route } from 'next';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -42,7 +43,7 @@ type PendingAction = 'next_version' | 'revise' | 'delete' | null;
 function actionHref(
   action: Exclude<WorkshopAuthoringDashboardActionV1, { kind: 'next_version' | 'revise' }>,
   item: WorkshopAuthoringDashboardPackageV1,
-): string {
+): Route {
   switch (action.kind) {
     case 'edit':
       return draftEditorPath(action.draftId, 'basic');
@@ -179,7 +180,7 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
     }
     return (
       <Button asChild size="sm">
-        <a href={actionHref(action, item)}>{ACTION_LABELS[action.kind]}</a>
+        <Link href={actionHref(action, item)}>{ACTION_LABELS[action.kind]}</Link>
       </Button>
     );
   }
