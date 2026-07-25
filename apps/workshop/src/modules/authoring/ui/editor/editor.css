@@ -26,19 +26,23 @@
 
 /* ---- 分区切换状态:侧栏与协调器保持挂载,避免整块内容 skeleton 闪烁 ---- */
 .c-ed-section-loading {
+  display: grid;
+  min-block-size: clamp(14rem, 50dvh, 24rem);
+  place-items: center;
+  opacity: 0;
+  animation: ed-section-loading-reveal 160ms ease 120ms forwards;
+}
+
+.c-ed-section-loading__content {
   display: inline-flex;
-  width: fit-content;
   align-items: center;
   gap: var(--space-2);
-  margin-block: var(--space-2);
   padding: var(--space-2) var(--space-3);
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-full);
   color: var(--text-muted);
   background: var(--panel-raised);
   font-size: var(--text-sm);
-  opacity: 0;
-  animation: ed-section-loading-reveal 160ms ease 120ms forwards;
 }
 
 .c-ed-section-loading__indicator {
@@ -578,6 +582,10 @@
 @media (min-width: 64rem) {
   .c-ed-shell {
     grid-template-columns: 16rem minmax(0, 1fr);
+  }
+
+  .c-ed-section-loading {
+    min-block-size: var(--ed-viewport-content-block-size);
   }
 
   .c-ed-topbar {
