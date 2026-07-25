@@ -1106,8 +1106,7 @@
     grid-template-columns: auto minmax(0, 1fr);
   }
 
-  /* NativeSelect 包装器默认 w-fit,这里强制占满控件列。 */
-  .c-entries-fields__position > [data-slot="native-select-wrapper"] {
+  .c-entries-fields__position > [data-slot="select-trigger"] {
     width: 100%;
   }
 

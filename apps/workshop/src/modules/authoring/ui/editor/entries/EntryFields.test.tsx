@@ -205,6 +205,27 @@ describe('WorldbookFields advanced metadata', () => {
   });
 });
 
+describe('WorldbookFields insertion position', () => {
+  it('selects and retains a non-default insertion position', async () => {
+    let current = worldbookContent();
+    render(<WorldbookHarness onValue={(value) => { current = value; }} />);
+
+    const position = screen.getByRole('combobox', { name: '插入位置' });
+    expect(position).toHaveTextContent('角色定义之前');
+
+    fireEvent.pointerDown(position, {
+      button: 0,
+      ctrlKey: false,
+      pointerType: 'mouse',
+    });
+    fireEvent.click(await screen.findByRole('option', { name: '指定深度' }));
+
+    expect(current.extensions.position).toBe(4);
+    expect(current.position).toBe('after_char');
+    expect(position).toHaveTextContent('指定深度');
+  });
+});
+
 describe('WorldbookFields Draft numeric input', () => {
   it('writes a non-nullable empty string directly into the Draft value', () => {
     let current = worldbookContent();
