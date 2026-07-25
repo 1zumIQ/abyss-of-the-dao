@@ -773,6 +773,7 @@
   align-items: center;
   gap: var(--space-1);
   overflow-x: auto;
+  overflow-y: hidden;
   border-block-end: 0.0625rem solid var(--line);
   scrollbar-width: thin;
 }
@@ -928,6 +929,16 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.c-review-compact__row--value .c-review-compact__pointer {
+  max-width: 60%;
+  flex: 0 0 auto;
+}
+
+.c-review-compact__row--value .c-review-compact__values {
+  flex: 1 1 0;
+  justify-content: flex-end;
 }
 
 .c-review-compact__arrow {
