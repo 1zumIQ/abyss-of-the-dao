@@ -24,6 +24,32 @@
   min-width: 0;
 }
 
+/* ---- 分区切换骨架:由 [draftId]/loading.tsx 渲染,侧栏与协调器保持挂载 ---- */
+.c-ed-section-loading {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.c-ed-section-loading__heading {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.c-ed-section-loading__title {
+  width: min(16rem, 52%);
+  height: 1.75rem;
+}
+
+.c-ed-section-loading__description {
+  width: min(28rem, 78%);
+  height: 1rem;
+}
+
+.c-ed-section-loading__panel {
+  min-height: min(28rem, 52dvh);
+  border-radius: var(--radius-lg);
+}
+
 /* ---- 顶部条(<64rem;桌面隐藏) ---- */
 .c-ed-topbar {
   --ed-topbar-control-block-size: 2.25rem;

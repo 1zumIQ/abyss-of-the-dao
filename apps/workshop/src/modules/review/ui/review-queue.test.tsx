@@ -1,9 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { ReviewQueueTransportV1 } from '@/modules/review/domain';
 
 import { ReviewQueue } from './review-queue';
+
+vi.mock('next/link', () => ({
+  default: ({
+    children,
+    ...props
+  }: ComponentProps<'a'>) => (
+    <a data-next-link="" {...props}>{children}</a>
+  ),
+}));
 
 const ids = Object.freeze({
   submissionId: '01890d57-02d8-7cc1-98a1-123456789a01',
@@ -46,6 +56,7 @@ describe('ReviewQueue capability filters', () => {
 
     expect(markup).toContain('/workshop/review?packageType=mod');
     expect(markup).not.toContain('/workshop/review?packageType=dlc');
+    expect(markup).toContain('data-next-link');
   });
 
   it('offers the DLC filter when the server projects that capability', () => {
