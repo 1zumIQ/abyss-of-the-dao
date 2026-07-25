@@ -4,6 +4,13 @@ import { Checkbox } from '@daoyuan/ui/checkbox';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@daoyuan/ui/select';
 import { Textarea } from '@daoyuan/ui/textarea';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
@@ -582,12 +589,11 @@ export function WorldbookFields({
             <FieldLabel htmlFor={`${idPrefix}-position`}>插入位置</FieldLabel>
             <HelpHint label="插入位置">选择这段内容在对话上下文中的插入位置。</HelpHint>
           </div>
-          <NativeSelect
-            id={`${idPrefix}-position`}
+          <Select
             value={String(extension.position)}
             disabled={disabled}
-            onChange={(event) => {
-              const position = Number(event.currentTarget.value);
+            onValueChange={(value) => {
+              const position = Number(value);
               onChange({
                 ...content,
                 position: position === 0 ? 'before_char' : 'after_char',
@@ -595,15 +601,20 @@ export function WorldbookFields({
               });
             }}
           >
-            <NativeSelectOption value="0">角色定义之前</NativeSelectOption>
-            <NativeSelectOption value="1">角色定义之后</NativeSelectOption>
-            <NativeSelectOption value="2">作者注释之前</NativeSelectOption>
-            <NativeSelectOption value="3">作者注释之后</NativeSelectOption>
-            <NativeSelectOption value="4">指定深度</NativeSelectOption>
-            <NativeSelectOption value="5">示例消息之前</NativeSelectOption>
-            <NativeSelectOption value="6">示例消息之后</NativeSelectOption>
-            <NativeSelectOption value="7">指定出口</NativeSelectOption>
-          </NativeSelect>
+            <SelectTrigger id={`${idPrefix}-position`}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="0">角色定义之前</SelectItem>
+              <SelectItem value="1">角色定义之后</SelectItem>
+              <SelectItem value="2">作者注释之前</SelectItem>
+              <SelectItem value="3">作者注释之后</SelectItem>
+              <SelectItem value="4">指定深度</SelectItem>
+              <SelectItem value="5">示例消息之前</SelectItem>
+              <SelectItem value="6">示例消息之后</SelectItem>
+              <SelectItem value="7">指定出口</SelectItem>
+            </SelectContent>
+          </Select>
         </Field>
       </div>
 
