@@ -226,10 +226,3 @@ export function worldbookAdvancedControlId(
 ): string {
   return `${idPrefix}-${WORLDBOOK_ADVANCED_FIELD_METADATA[field].controlSuffix}`;
 }
-
-export function worldbookAdvancedDescriptionId(
-  idPrefix: string,
-  field: WorldbookAdvancedFieldKey,
-): string {
-  return `${worldbookAdvancedControlId(idPrefix, field)}-description`;
-}

@@ -16,6 +16,7 @@
     "./label": "./src/components/label.tsx",
     "./native-select": "./src/components/native-select.tsx",
     "./navigation-menu": "./src/components/navigation-menu.tsx",
+    "./popover": "./src/components/popover.tsx",
     "./select": "./src/components/select.tsx",
     "./separator": "./src/components/separator.tsx",
     "./sheet": "./src/components/sheet.tsx",

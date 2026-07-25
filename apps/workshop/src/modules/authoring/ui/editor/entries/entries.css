@@ -280,7 +280,18 @@
   gap: var(--space-2);
 }
 
-.c-entries-editor__title h3 {
+.c-entries-editor__title-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-entries-editor__title-row [data-slot="badge"] {
+  flex: 0 0 auto;
+}
+
+.c-entries-editor__title-row h3 {
   margin: 0;
   font-size: var(--text-lg);
   font-weight: 650;
@@ -381,6 +392,48 @@
 .c-entries-field-meta__range {
   color: var(--text-faint);
   font-size: var(--text-xs);
+}
+
+/* ---- 帮助提示(? + popover) ---- */
+.c-entries-field-label-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-entries-help-hint {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  padding: 0;
+  border: 0.0625rem solid var(--line);
+  border-radius: 50%;
+  color: var(--text-muted);
+  background: transparent;
+  font-size: var(--text-xs);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.c-entries-help-hint:hover {
+  border-color: var(--line-strong);
+  color: var(--gold-bright);
+}
+
+.c-entries-help-hint:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.0625rem;
+}
+
+.c-entries-help-hint__content {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.6;
 }
 
 .c-entries-advanced-field {
@@ -701,15 +754,7 @@
 }
 
 .c-entries-subheading {
-  display: grid;
-  gap: var(--space-1);
   margin-bottom: var(--space-3);
-}
-
-.c-entries-subheading p {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
 }
 
 .c-entries-variants {
@@ -1027,6 +1072,43 @@
 
   .c-entries-character {
     gap: var(--space-4);
+  }
+
+  /* 基础选项 3/2/1 排布:复选框三人同行;数字字段标签与输入框同行、两人一行;
+     插入位置独占一行,标签 + 帮助提示与撑满剩余宽度的下拉框同列。 */
+  .c-entries-fields__grid--compact {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .c-entries-fields__grid--compact > [data-orientation="horizontal"] {
+    grid-column: span 2;
+  }
+
+  .c-entries-fields__grid--compact > *:not([data-orientation="horizontal"]):not(.c-entries-fields__position) {
+    grid-column: span 3;
+  }
+
+  /* Field 默认是 flex 列布局,这里改用 grid 让控件列稳定撑满剩余宽度。 */
+  .c-entries-fields__number {
+    display: grid;
+    align-items: center;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .c-entries-fields__number > [data-slot="field-error"] {
+    grid-column: 1 / -1;
+  }
+
+  .c-entries-fields__position {
+    display: grid;
+    align-items: center;
+    grid-column: 1 / -1;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  /* NativeSelect 包装器默认 w-fit,这里强制占满控件列。 */
+  .c-entries-fields__position > [data-slot="native-select-wrapper"] {
+    width: 100%;
   }
 
   .c-entries-editor__head {
