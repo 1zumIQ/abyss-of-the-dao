@@ -107,6 +107,7 @@ export {
 } from './rejected-revision';
 export {
   WorkshopAuthoringReadModelError,
+  type WorkshopAuthoringEditorPageBundle,
   type WorkshopAuthoringEntryAddress,
   type WorkshopAuthoringReadModel,
   type WorkshopAuthoringReadModelErrorCode,

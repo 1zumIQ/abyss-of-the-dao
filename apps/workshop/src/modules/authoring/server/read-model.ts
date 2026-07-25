@@ -49,6 +49,24 @@ export type WorkshopAuthoringValidationFindingsAddress = Readonly<{
   offset: number;
 }>;
 
+/**
+ * Request-local source shared by the editor layout and its active leaf page.
+ * Asset metadata is resolved while the database transaction is open; section
+ * projections stay lazy so an oversized sibling section cannot break the
+ * section the author is currently opening.
+ */
+export type WorkshopAuthoringEditorPageBundle = Readonly<{
+  editor: WorkshopAuthoringEditorReadModelV1;
+  assets: WorkshopAuthoringAssetsReadModelV1;
+  getBasic: () => WorkshopAuthoringEditorBasicV1;
+  getRelations: () => WorkshopAuthoringEditorRelationsV1;
+  getEntryList: () => WorkshopAuthoringEntryListV1;
+  getEntry: (entryId: string) => WorkshopAuthoringEntryReadModelV1 | null;
+  getReadme: () => WorkshopAuthoringReadmeReadModelV1;
+  getStyleList: () => WorkshopAuthoringStyleListV1;
+  getStyle: (path: string) => WorkshopAuthoringStyleReadModelV1 | null;
+}>;
+
 export interface WorkshopAuthoringReadModel<Transaction> {
   readDashboard(
     transaction: Transaction,
@@ -59,6 +77,11 @@ export interface WorkshopAuthoringReadModel<Transaction> {
     actor: WorkshopActor,
     draftId: string,
   ): Promise<WorkshopAuthoringEditorReadModelV1 | null>;
+  readEditorPageBundle(
+    transaction: Transaction,
+    actor: WorkshopActor,
+    draftId: string,
+  ): Promise<WorkshopAuthoringEditorPageBundle | null>;
   readEditorBasic(
     transaction: Transaction,
     actor: WorkshopActor,

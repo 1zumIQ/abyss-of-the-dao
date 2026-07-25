@@ -1,8 +1,8 @@
 'use client';
 
-import Link from 'next/link';
+import Link, { useLinkStatus } from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useMemo } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 
 import { EDITOR_SECTION_GROUPS, draftEditorPath, type DraftEditorSection } from '../routes';
 import { useDraftCoordinatorSnapshot } from '../state';
@@ -17,6 +17,44 @@ function currentSection(pathname: string): DraftEditorSection {
 
 export interface EditorSectionNavProps {
   draftId: string;
+}
+
+function EditorSectionNavigationHint() {
+  const { pending } = useLinkStatus();
+  return (
+    <span
+      className={`c-ed-nav__pending${pending ? ' is-pending' : ''}`}
+      aria-hidden="true"
+    />
+  );
+}
+
+function EditorSectionLink({
+  children,
+  current,
+  href,
+}: {
+  children: ReactNode;
+  current: boolean;
+  href: ReturnType<typeof draftEditorPath>;
+}) {
+  const [prefetch, setPrefetch] = useState(false);
+  const signalIntent = () => setPrefetch(true);
+
+  return (
+    <Link
+      className="c-ed-nav__link"
+      href={href}
+      prefetch={prefetch}
+      aria-current={current ? 'page' : undefined}
+      onFocus={signalIntent}
+      onPointerEnter={signalIntent}
+      onTouchStart={signalIntent}
+    >
+      {children}
+      <EditorSectionNavigationHint />
+    </Link>
+  );
 }
 
 /** Grouped sidebar navigation: label, per-section issue count, unsaved dot. */
@@ -38,10 +76,9 @@ export function EditorSectionNav({ draftId }: EditorSectionNavProps) {
               const unsaved = sectionHasUnsavedChanges(coordinator.sections, id);
               return (
                 <li key={id}>
-                  <Link
-                    className="c-ed-nav__link"
+                  <EditorSectionLink
                     href={draftEditorPath(draftId, id)}
-                    aria-current={selected === id ? 'page' : undefined}
+                    current={selected === id}
                   >
                     <span className="c-ed-nav__label">{label}</span>
                     {unsaved ? (
@@ -52,7 +89,7 @@ export function EditorSectionNav({ draftId }: EditorSectionNavProps) {
                         {count}
                       </span>
                     ) : null}
-                  </Link>
+                  </EditorSectionLink>
                 </li>
               );
             })}
