@@ -493,13 +493,8 @@
   font-size: var(--text-sm);
 }
 
-/* ---- 移动端(<40rem):触控目标不低于 2.75rem ---- */
+/* ---- 移动端(<40rem):问题定位链接保留较大的触控目标 ---- */
 @media (max-width: 40rem) {
-  .c-release [data-slot="button"],
-  .c-release-validation__retry {
-    min-height: 2.75rem;
-  }
-
   .c-release-validation__findings .c-ed-issues__link {
     min-height: 2.75rem;
   }

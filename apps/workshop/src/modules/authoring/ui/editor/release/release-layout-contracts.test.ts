@@ -164,9 +164,9 @@ describe('authoring release layout contracts', () => {
     );
   });
 
-  it('keeps mobile touch targets at least 2.75rem tall', () => {
-    expect(styles).toMatch(
-      /@media \(max-width: 40rem\)[\s\S]*?\.c-release \[data-slot="button"\],\s*\.c-release-validation__retry\s*\{[^}]*min-height: 2\.75rem;/u,
+  it('keeps mobile issue links large without enlarging standard buttons', () => {
+    expect(styles).not.toMatch(
+      /@media \(max-width: 40rem\)[\s\S]*?\.c-release \[data-slot="button"\][^{]*\{[^}]*min-height: 2\.75rem;/u,
     );
     expect(styles).toMatch(
       /@media \(max-width: 40rem\)[\s\S]*?\.c-release-validation__findings \.c-ed-issues__link\s*\{[^}]*min-height: 2\.75rem;/u,

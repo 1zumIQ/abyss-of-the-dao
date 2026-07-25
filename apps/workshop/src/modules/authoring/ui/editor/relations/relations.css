@@ -473,7 +473,6 @@
 @media (max-width: 40rem) {
   .c-relations-row__remove,
   .c-relations-add__mode [data-slot="native-select"],
-  .c-relations-add__actions [data-slot="button"],
   .c-relations-add__results > button {
     min-height: 2.75rem;
   }

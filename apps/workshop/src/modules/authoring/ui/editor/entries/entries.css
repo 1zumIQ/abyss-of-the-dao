@@ -1120,10 +1120,6 @@
     justify-content: flex-start;
   }
 
-  .c-entries-editor__actions [data-slot="button"] {
-    min-height: 2.75rem;
-  }
-
   .c-entries-advanced > summary,
   .c-entries-advanced-group > summary {
     grid-template-columns: minmax(0, 1fr);
@@ -1159,7 +1155,6 @@
 
   .c-entries-picker__quick-action [data-slot="button"] {
     width: 100%;
-    min-height: 2.75rem;
   }
 }
 

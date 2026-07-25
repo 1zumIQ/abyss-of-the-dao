@@ -44,6 +44,11 @@
   dropzone；封面模式不渲染图片库。
 - 移除前必须显示确认，并说明若封面同时被 Character、README 或 CSS 使用，现有资源
   删除语义会清空这些引用。窄屏只把同一行自然折叠为纵向，不改变操作或信息。
+- 当前封面预览使用 Next Image Component；由于 Draft preview URL 依赖同源浏览器
+  鉴权 cookie，该处设置 `unoptimized` 直接请求预览路由。这个私有编辑器例外不改变
+  公开目录必须经过 Next Image 优化器、`quality={75}` 的规则。
+- 封面控件只呈现 `assets/cover.webp` 的显式状态。路径不存在时显示“未设置显式封面”
+  及一行回退规则说明；即使 Draft 已有其它图片，也不在此处预览或选择自动首图。
 
 ## 3. 资源身份
 
@@ -92,6 +97,8 @@ hero。
 `PackageCard` 顶部使用通栏 `16:9` 媒体位。真实图片使用
 `object-fit: cover` 和默认居中位置；标题占位 SVG 使用相同比例。编辑器不保存裁切
 矩形、焦点位置或卡片专用构图参数，作者需要调整构图时重新上传外部处理后的封面。
+标题占位 SVG 中的装饰性标题最多显示两行，超出时显示省略号；这项视觉截断不改变
+卡片下方完整标题文本。
 
 媒体位与标题使用现有覆盖整张卡片的同一个 package 详情链接，不新增第二个链接或键盘
 焦点。真实 thumbnail 使用 Next.js `Image` 组件，在相对定位的 `16:9` 容器中通过
@@ -165,7 +172,9 @@ attach 时再次按最终目标校验：
 因此不能先把任意图片规范化为封面 profile，再通过普通资源操作挂到其它路径。该用途
 不会进入 Draft asset、submission、`.dymod` manifest 或 PackageRelease；发布对象只
 按现有方式冻结实际 `normalizerVersion`。新的封面规范化版本使用独立、不可变的版本
-字面量，现有无损版本不改变语义。
+字面量，现有无损版本继续使用 `sharp-static-webp-v1`。LQIP 是新版 metadata schema
+的必填字段，不通过升级普通图片 `normalizerVersion` 表达；上线前不存在需要区分的
+旧普通图片记录。
 
 上传协议按现有版本化 envelope 演进；历史 V1 普通上传缺少 `purpose` 时只迁移为
 `asset`，不能迁移为 `cover`。这项协议兼容不构成旧 cover 数据迁移。
@@ -187,6 +196,10 @@ locator 在 generation 生成时从 ReleaseDocument 对应的不可变 asset 投
 `thumbnail: { url, width, height, blurDataURL } | null`，其中 `url` 由已认证
 descriptor 的 `contentBaseUrl` 和 locator `pathname` 严格解析，卡片不自行猜测
 存储 origin。
+
+只有 release 确实没有任何图片时才能输出 `thumbnail: null`。如果已选择到 thumbnail
+asset，但其 `blurDataURL` 缺失、前缀错误或超过长度上限，则 Registry generation /
+publication 必须 fail closed；不得丢弃图片后伪装成合法无图发布。
 
 这是严格 wire 变更：
 
