@@ -212,6 +212,92 @@ describe('Drizzle Workshop profile persistence', () => {
     });
   });
 
+  it('runs read-only actor queries without locking or updating the profile row', async () => {
+    const [, oldKey] = deriveDiscordSubjectKeyCandidates(
+      session.principal.subject,
+      config,
+    );
+    const permanentPublisherId = `pub_v1_${'a'.repeat(32)}`;
+    const persistedAt = '2026-07-17T00:00:00Z';
+    await testDatabase.database.exec(`
+      insert into workshop_publisher_profiles (
+        profile_id, discord_subject_key, publisher_id,
+        last_known_username, last_known_display_name,
+        identity_snapshot_observed_at, created_at, updated_at, last_seen_at
+      ) values (
+        '${profileId}', '${oldKey!.discordSubjectKey}', '${permanentPublisherId}',
+        'old_name', 'Old Name', '${persistedAt}', '${persistedAt}',
+        '${persistedAt}', '${persistedAt}'
+      );
+      insert into workshop_role_grants (
+        role_grant_id, profile_id, role, grant_source
+      ) values ('${roleGrantId}', '${profileId}', 'admin', 'bootstrap');
+    `);
+    const queries: string[] = [];
+    const service = identityService(
+      [profileId],
+      createQueryLoggingExecutor(queries),
+      () => observedAt,
+    );
+
+    await expect(service.withReadOnlyActor(
+      updatedSession,
+      config,
+      async (resolvedActor) => resolvedActor.profileId,
+    )).resolves.toEqual({
+      actor: {
+        profileId,
+        publisherId: permanentPublisherId,
+        status: 'active',
+        roles: ['admin'],
+      },
+      result: profileId,
+    });
+
+    const profileQueries = queries.filter((query) => (
+      /from "workshop_publisher_profiles"/iu.test(query)
+    ));
+    expect(profileQueries).toHaveLength(1);
+    expect(profileQueries[0]).not.toMatch(/for update/iu);
+    expect(queries).not.toEqual(expect.arrayContaining([
+      expect.stringMatching(/update "workshop_publisher_profiles"/iu),
+    ]));
+
+    const profiles = await testDatabase.database.query<{
+      discord_subject_key: string;
+      last_known_username: string;
+      last_seen_at: Date;
+      status: string;
+    }>(`
+      select discord_subject_key, last_known_username, last_seen_at, status
+      from workshop_publisher_profiles
+      where profile_id = $1
+    `, [profileId]);
+    expect(profiles.rows).toHaveLength(1);
+    expect(profiles.rows[0]).toMatchObject({
+      discord_subject_key: oldKey!.discordSubjectKey,
+      last_known_username: 'old_name',
+      status: 'active',
+    });
+    expect(new Date(profiles.rows[0]!.last_seen_at).toISOString())
+      .toBe('2026-07-17T00:00:00.000Z');
+
+    await expect(identityService().withReadOnlyActor(
+      updatedSession,
+      config,
+      async (_resolvedActor, transaction) => transaction
+        .update(workshopPublisherProfiles)
+        .set({ status: 'banned' })
+        .where(eq(workshopPublisherProfiles.profileId, profileId)),
+    )).rejects.toBeDefined();
+    const afterRejectedWrite = await testDatabase.database.query<{ status: string }>(`
+      select status
+      from workshop_publisher_profiles
+      where profile_id = $1
+    `, [profileId]);
+    expect(afterRejectedWrite.rows).toEqual([{ status: 'active' }]);
+  });
+
   it('rolls back lookup rotation when an existing-actor query fails', async () => {
     const [, oldKey] = deriveDiscordSubjectKeyCandidates(
       session.principal.subject,

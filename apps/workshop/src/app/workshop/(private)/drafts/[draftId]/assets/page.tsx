@@ -9,10 +9,7 @@ import {
 
 import {
   assertAuthoringBrowserProps,
-  loadEditorAssets,
-  loadEditorShell,
-  loadStyle,
-  loadStyleList,
+  loadEditorPageBundle,
 } from '../../../../_lib/authoring-page';
 
 export const metadata: Metadata = { title: '图片与样式 · Workshop 编辑器' };
@@ -23,19 +20,17 @@ export default async function DraftAssetsPage({ params, searchParams }: {
 }) {
   const { draftId } = await params;
   const navigation = decodeEditorNavigationSearchParams(await searchParams);
-  const [assets, styles, editor] = await Promise.all([
-    loadEditorAssets(draftId),
-    loadStyleList(draftId),
-    loadEditorShell(draftId),
-  ]);
-  if (!assets || !styles || !editor) notFound();
+  const bundle = await loadEditorPageBundle(draftId);
+  if (!bundle) notFound();
+  const { assets } = bundle;
+  const styles = bundle.getStyleList();
   const requestedStyle = navigation.stylePath;
   const selectedPath = requestedStyle
     ? styles.styles.some((style: WorkshopAuthoringStyleListV1['styles'][number]) => style.path === requestedStyle)
       ? requestedStyle
       : null
     : styles.styles[0]?.path ?? null;
-  const selectedStyle = selectedPath ? await loadStyle(draftId, selectedPath) : null;
+  const selectedStyle = selectedPath ? bundle.getStyle(selectedPath) : null;
   const selectedAssetId = navigation.assetId
     && assets.assets.some((asset) => asset.assetId === navigation.assetId)
     ? navigation.assetId
@@ -47,7 +42,7 @@ export default async function DraftAssetsPage({ params, searchParams }: {
     assetFocusPointer: navigation.focusPointer,
     selectedStyle,
     styleTextPosition: navigation.textPosition,
-    editable: editor.permissions.canEdit && !editor.draft.frozen,
+    editable: bundle.editor.permissions.canEdit && !bundle.editor.draft.frozen,
   });
   return <AssetStylesWorkspace {...props} />;
 }

@@ -6,9 +6,7 @@ import { decodeEditorNavigationSearchParams } from '@/modules/authoring/domain';
 
 import {
   assertAuthoringBrowserProps,
-  loadEditorAssets,
-  loadEditorReadme,
-  loadEditorShell,
+  loadEditorPageBundle,
 } from '../../../../_lib/authoring-page';
 
 export const metadata: Metadata = { title: 'README · Workshop 编辑器' };
@@ -19,16 +17,12 @@ export default async function DraftReadmePage({ params, searchParams }: {
 }) {
   const { draftId } = await params;
   const navigation = decodeEditorNavigationSearchParams(await searchParams);
-  const [readme, assets, editor] = await Promise.all([
-    loadEditorReadme(draftId),
-    loadEditorAssets(draftId),
-    loadEditorShell(draftId),
-  ]);
-  if (!readme || !assets || !editor) notFound();
+  const bundle = await loadEditorPageBundle(draftId);
+  if (!bundle) notFound();
   const props = assertAuthoringBrowserProps({
-    initial: readme,
-    assets: assets.assets,
-    editable: editor.permissions.canEdit && !editor.draft.frozen,
+    initial: bundle.getReadme(),
+    assets: bundle.assets.assets,
+    editable: bundle.editor.permissions.canEdit && !bundle.editor.draft.frozen,
     textPosition: navigation.textPosition,
   });
   return <ReadmeEditor {...props} />;

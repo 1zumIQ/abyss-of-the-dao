@@ -38,6 +38,8 @@ import type {
   WorkshopProfileResolution,
   WorkshopMutationDecision,
   WorkshopPublisherPublicProjectionProducer,
+  WorkshopReadOnlyProfileCallback,
+  WorkshopReadOnlyProfileOutcome,
 } from './profile-persistence';
 
 export type { WorkshopDatabaseTransaction } from '@/platform/database/server';
@@ -159,10 +161,10 @@ function rethrowProfilePersistenceError(error: unknown): never {
   throw error;
 }
 
-async function findMatchingProfiles(
+function matchingProfilesQuery(
   transaction: WorkshopDatabaseTransaction,
   candidates: readonly DerivedDiscordSubjectKeyCandidate[],
-): Promise<readonly ProfileRow[]> {
+) {
   return transaction
     .select({
       profileId: workshopPublisherProfiles.profileId,
@@ -181,8 +183,21 @@ async function findMatchingProfiles(
       workshopPublisherProfiles.discordSubjectKey,
       candidates.map((candidate) => candidate.discordSubjectKey),
     ))
-    .orderBy(asc(workshopPublisherProfiles.profileId))
-    .for('update');
+    .orderBy(asc(workshopPublisherProfiles.profileId));
+}
+
+async function readMatchingProfiles(
+  transaction: WorkshopDatabaseTransaction,
+  candidates: readonly DerivedDiscordSubjectKeyCandidate[],
+): Promise<readonly ProfileRow[]> {
+  return matchingProfilesQuery(transaction, candidates);
+}
+
+async function lockMatchingProfiles(
+  transaction: WorkshopDatabaseTransaction,
+  candidates: readonly DerivedDiscordSubjectKeyCandidate[],
+): Promise<readonly ProfileRow[]> {
+  return matchingProfilesQuery(transaction, candidates).for('update');
 }
 
 async function readCurrentActor(
@@ -206,6 +221,24 @@ async function readCurrentActor(
   });
 }
 
+async function resolveReadOnlyProfile(
+  transaction: WorkshopDatabaseTransaction,
+  lookup: ReturnType<typeof validateLookup>,
+) {
+  const matches = await readMatchingProfiles(transaction, lookup.candidates);
+  if (matches.length > 1) {
+    throw new WorkshopIdentityError(
+      'IDENTITY_CONFLICT',
+      'Multiple Workshop profiles match the verified Discord identity',
+    );
+  }
+  const profile = matches[0];
+  if (!profile) return null;
+  return Object.freeze({
+    actor: await readCurrentActor(transaction, profile),
+  });
+}
+
 async function resolveExistingProfile(
   transaction: WorkshopDatabaseTransaction,
   lookup: ReturnType<typeof validateLookup>,
@@ -213,7 +246,7 @@ async function resolveExistingProfile(
     WorkshopDatabaseTransaction
   >,
 ): Promise<WorkshopProfileResolution | null> {
-  const matches = await findMatchingProfiles(transaction, lookup.candidates);
+  const matches = await lockMatchingProfiles(transaction, lookup.candidates);
   if (matches.length > 1) {
     throw new WorkshopIdentityError(
       'IDENTITY_CONFLICT',
@@ -375,6 +408,29 @@ export function createDrizzleProfilePersistence(
             lookup,
             publicProjectionProducer,
           ),
+        ));
+      } catch (error) {
+        return rethrowProfilePersistenceError(error);
+      }
+    },
+
+    async withReadOnlyProfile<Result>(
+      rawLookup: WorkshopProfileLookup,
+      callback: WorkshopReadOnlyProfileCallback<WorkshopDatabaseTransaction, Result>,
+    ): Promise<WorkshopReadOnlyProfileOutcome<Result> | null> {
+      const lookup = validateLookup(rawLookup);
+      try {
+        return await execute((database) => database.transaction(
+          async (transaction) => {
+            const resolution = await resolveReadOnlyProfile(transaction, lookup);
+            if (!resolution) return null;
+            const result = await callback(resolution.actor, transaction);
+            return Object.freeze({ resolution, result });
+          },
+          {
+            isolationLevel: 'repeatable read',
+            accessMode: 'read only',
+          },
         ));
       } catch (error) {
         return rethrowProfilePersistenceError(error);

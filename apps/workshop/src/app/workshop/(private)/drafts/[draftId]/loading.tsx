@@ -3,14 +3,11 @@ export default function DraftEditorSectionLoading() {
     <div
       className="c-ed-section-loading"
       role="status"
-      aria-label="正在读取编辑分区"
+      aria-live="polite"
+      aria-label="正在打开编辑分区"
     >
-      <div className="c-ed-section-loading__heading" aria-hidden="true">
-        <div className="c-skeleton c-ed-section-loading__title" />
-        <div className="c-skeleton c-ed-section-loading__description" />
-      </div>
-      <div className="c-skeleton c-ed-section-loading__panel" aria-hidden="true" />
-      <span className="sr-only">正在读取编辑分区…</span>
+      <span className="c-ed-section-loading__indicator" aria-hidden="true" />
+      <span>正在打开编辑分区…</span>
     </div>
   );
 }

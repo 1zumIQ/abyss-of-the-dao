@@ -8,7 +8,10 @@ describe('DraftEditorSectionLoading', () => {
     const markup = renderToStaticMarkup(<DraftEditorSectionLoading />);
 
     expect(markup).toContain('class="c-ed-section-loading"');
-    expect(markup).toContain('aria-label="正在读取编辑分区"');
+    expect(markup).toContain('aria-label="正在打开编辑分区"');
+    expect(markup).toContain('正在打开编辑分区…');
+    expect(markup).not.toContain('c-skeleton');
+    expect(markup).not.toContain('c-ed-section-loading__panel');
     expect(markup).not.toContain('class="c-ed-shell');
     expect(markup).not.toContain('class="l-container');
   });
