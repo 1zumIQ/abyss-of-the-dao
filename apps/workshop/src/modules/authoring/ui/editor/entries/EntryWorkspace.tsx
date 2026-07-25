@@ -2,7 +2,7 @@
 
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
-import { Field, FieldDescription, FieldLabel } from '@daoyuan/ui/field';
+import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
@@ -29,6 +29,7 @@ import {
   ConfirmDialog,
   PromptDialog,
 } from '../../components/confirm-dialog';
+import { HelpHint } from '../../components/help-hint';
 import {
   convertEntry,
   createEntry,
@@ -297,10 +298,12 @@ function EntryEditor({
     >
       <header className="c-entries-editor__head">
         <div className="c-entries-editor__title">
-          <Badge variant="outline">{TYPE_COPY[entry.type]}</Badge>
-          <h3 id="entry-editor-title">
-            {entry.type === 'regex' ? entry.content.scriptName : entry.type === 'character' ? entry.content.displayName : entry.content.comment}
-          </h3>
+          <div className="c-entries-editor__title-row">
+            <h3 id="entry-editor-title">
+              {entry.type === 'regex' ? entry.content.scriptName : entry.type === 'character' ? entry.content.displayName : entry.content.comment}
+            </h3>
+            <Badge variant="outline">{TYPE_COPY[entry.type]}</Badge>
+          </div>
           <p className="c-entries-editor__id">条目 ID <code className="c-mono">{initial.entryId}</code></p>
         </div>
         <div className="c-entries-editor__actions">
@@ -377,7 +380,10 @@ function EntryEditor({
               <Button type="button" size="sm" variant="outline" disabled={!editable || pending !== null} onClick={() => setVariantOpen(true)}>添加备用肖像</Button>
             </div>
             <Field>
-              <FieldLabel id={`${idPrefix}-portrait-label`}>主肖像</FieldLabel>
+              <div className="c-entries-field-label-row">
+                <FieldLabel id={`${idPrefix}-portrait-label`}>主肖像</FieldLabel>
+                <HelpHint label="主肖像">从「图片与样式」中已经上传的图片里选择。</HelpHint>
+              </div>
               <PortraitImagePicker
                 id={`${idPrefix}-portrait`}
                 labelledBy={`${idPrefix}-portrait-label`}
@@ -389,7 +395,6 @@ function EntryEditor({
                 onQuickUpload={onUploadPortrait}
                 onChange={(portrait) => controller.update({ ...entry, content: { ...entry.content, portrait } })}
               />
-              <FieldDescription>从「图片与样式」中已经上传的图片里选择。</FieldDescription>
             </Field>
             <div className="c-entries-variants">
               {entry.content.portraitVariants.map((variant, index) => (
@@ -443,7 +448,12 @@ function EntryEditor({
             </div>
           </section>
           <section aria-labelledby={`entry-${initial.entryId}-worldbook`}>
-            <div className="c-entries-subheading"><h4 id={`entry-${initial.entryId}-worldbook`}>角色知识</h4><p>这些内容会像普通世界书一样参与关键词匹配并注入对话。</p></div>
+            <div className="c-entries-subheading">
+              <div className="c-entries-field-label-row">
+                <h4 id={`entry-${initial.entryId}-worldbook`}>角色知识</h4>
+                <HelpHint label="角色知识">这些内容会像普通世界书一样参与关键词匹配并注入对话。</HelpHint>
+              </div>
+            </div>
             <WorldbookFields
               idPrefix={`${idPrefix}-worldbook`}
               content={entry.content.worldbook}

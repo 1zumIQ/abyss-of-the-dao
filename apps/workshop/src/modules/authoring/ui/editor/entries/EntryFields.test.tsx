@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
@@ -29,7 +29,6 @@ import {
 import {
   WORLDBOOK_ADVANCED_FIELD_METADATA,
   worldbookAdvancedControlId,
-  worldbookAdvancedDescriptionId,
 } from './advanced-field-metadata';
 
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab1';
@@ -141,7 +140,7 @@ describe('WorldbookFields advanced group summaries', () => {
 });
 
 describe('WorldbookFields advanced metadata', () => {
-  it('keeps every advanced control linked to meaning, default, and valid range copy', () => {
+  it('keeps every advanced control linked to its default copy and tucks descriptions into help hints', () => {
     const markup = renderToStaticMarkup(
       <WorldbookFields
         content={worldbookContent()}
@@ -156,26 +155,38 @@ describe('WorldbookFields advanced metadata', () => {
         idPrefix,
         field as keyof typeof WORLDBOOK_ADVANCED_FIELD_METADATA,
       );
-      const descriptionId = worldbookAdvancedDescriptionId(
-        idPrefix,
-        field as keyof typeof WORLDBOOK_ADVANCED_FIELD_METADATA,
-      );
 
       expect(controlId).toBe(`${idPrefix}-${metadata.controlSuffix}`);
       expect(markup).toContain(`id="${controlId}"`);
-      expect(markup).toContain(
-        `aria-describedby="${descriptionId} ${controlId}-default"`,
-      );
-      expect(markup).toContain(`id="${descriptionId}"`);
+      expect(markup).toContain(`aria-describedby="${controlId}-default"`);
       expect(markup).toContain(`id="${controlId}-default"`);
-      expect(markup).toContain(metadata.meaning);
       expect(markup).toContain(metadata.defaultValue);
-      expect(markup).toContain(metadata.validRange);
+      // 说明文案收进 ? popover,不再常驻静态标记。
+      expect(markup).not.toContain(metadata.meaning);
+      expect(markup).not.toContain(metadata.validRange);
     }
 
     expect(new Set(
       Object.values(WORLDBOOK_ADVANCED_FIELD_METADATA).map(({ controlSuffix }) => controlSuffix),
     ).size).toBe(Object.keys(WORLDBOOK_ADVANCED_FIELD_METADATA).length);
+  });
+
+  it('reveals the meaning and valid range copy inside the help hint popover', async () => {
+    vi.stubGlobal('ResizeObserver', class {
+      observe() { /* jsdom 无布局,空实现即可。 */ }
+      unobserve() { /* jsdom 无布局,空实现即可。 */ }
+      disconnect() { /* jsdom 无布局,空实现即可。 */ }
+    });
+    try {
+      render(<WorldbookHarness />);
+
+      fireEvent.click(screen.getByRole('button', { name: '查看随机激活说明' }));
+
+      expect(await screen.findByText(WORLDBOOK_ADVANCED_FIELD_METADATA.useProbability.meaning)).toBeInTheDocument();
+      expect(screen.getByText(WORLDBOOK_ADVANCED_FIELD_METADATA.useProbability.validRange)).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('uses the shared inert long-text editor for reusable Worldbook content', () => {

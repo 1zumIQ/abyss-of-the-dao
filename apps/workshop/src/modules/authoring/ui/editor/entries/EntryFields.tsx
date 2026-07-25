@@ -19,6 +19,7 @@ import {
   TextCodeEditor,
   type TextCodeEditorHandle,
 } from '../../components/text-code-editor';
+import { HelpHint } from '../../components/help-hint';
 import {
   WORLDBOOK_ADVANCED_FIELD_METADATA,
   worldbookAdvancedControlId,
@@ -32,22 +33,8 @@ type WorldbookDraft = Extract<DraftEntryV1, { type: 'worldbook' }>['content'];
 type WorldbookExtensionsDraft = WorldbookDraft['extensions'];
 type RegexDraft = Extract<DraftEntryV1, { type: 'regex' }>['content'];
 
-function AdvancedFieldDescription({ controlId, field }: Readonly<{
-  controlId: string;
-  field: WorldbookAdvancedFieldKey;
-}>) {
-  const metadata = WORLDBOOK_ADVANCED_FIELD_METADATA[field];
-
-  return (
-    <FieldDescription id={`${controlId}-description`} className="c-entries-field-meta">
-      <span>{metadata.meaning}</span>
-      <span className="c-entries-field-meta__range">{metadata.validRange}</span>
-    </FieldDescription>
-  );
-}
-
 function advancedFieldDescribedBy(controlId: string): string {
-  return `${controlId}-description ${controlId}-default`;
+  return `${controlId}-default`;
 }
 
 function AdvancedFieldCopy({ controlId, field, label }: Readonly<{
@@ -55,10 +42,17 @@ function AdvancedFieldCopy({ controlId, field, label }: Readonly<{
   field: WorldbookAdvancedFieldKey;
   label: string;
 }>) {
+  const metadata = WORLDBOOK_ADVANCED_FIELD_METADATA[field];
+
   return (
     <div className="c-entries-advanced-field__copy">
-      <FieldLabel htmlFor={controlId}>{label}</FieldLabel>
-      <AdvancedFieldDescription controlId={controlId} field={field} />
+      <div className="c-entries-field-label-row">
+        <FieldLabel htmlFor={controlId}>{label}</FieldLabel>
+        <HelpHint label={label}>
+          <span className="c-entries-field-meta">{metadata.meaning}</span>
+          <span className="c-entries-field-meta__range">{metadata.validRange}</span>
+        </HelpHint>
+      </div>
     </div>
   );
 }
@@ -151,8 +145,9 @@ export function draftNumberInputError(
  * Draft data and may be empty, partial, or invalid while editing. Only touched
  * and derived error state stay local to the control.
  */
-function NumberField({ advancedField, description, disabled, label, max, min, name, onChange, onClear, value }: Readonly<{
+function NumberField({ advancedField, className, description, disabled, label, max, min, name, onChange, onClear, value }: Readonly<{
   advancedField?: WorldbookAdvancedFieldKey;
+  className?: string;
   description?: string;
   disabled: boolean;
   label: string;
@@ -207,7 +202,7 @@ function NumberField({ advancedField, description, disabled, label, max, min, na
   }
 
   return (
-    <Field data-invalid={error ? true : undefined}>
+    <Field className={className} data-invalid={error ? true : undefined}>
       <FieldLabel htmlFor={name}>{label}</FieldLabel>
       {input}
       {description ? <FieldDescription id={baseDescriptionId}>{description}</FieldDescription> : null}
@@ -535,24 +530,28 @@ export function WorldbookFields({
     <div className="c-entries-fields">
       <div className="c-entries-fields__grid">
         <Field>
-          <FieldLabel htmlFor={`${idPrefix}-keys`}>主要关键词</FieldLabel>
+          <div className="c-entries-field-label-row">
+            <FieldLabel htmlFor={`${idPrefix}-keys`}>主要关键词</FieldLabel>
+            <HelpHint label="主要关键词">命中任一主要关键词时激活。</HelpHint>
+          </div>
           <KeywordChips
             id={`${idPrefix}-keys`}
             values={content.keys}
             disabled={disabled}
             onChange={(keys) => onChange({ ...content, keys: [...keys] })}
           />
-          <FieldDescription>命中任一主要关键词时激活。</FieldDescription>
         </Field>
         <Field>
-          <FieldLabel htmlFor={`${idPrefix}-secondary-keys`}>次要关键词</FieldLabel>
+          <div className="c-entries-field-label-row">
+            <FieldLabel htmlFor={`${idPrefix}-secondary-keys`}>次要关键词</FieldLabel>
+            <HelpHint label="次要关键词">“选择性”开启时参与组合判断。</HelpHint>
+          </div>
           <KeywordChips
             id={`${idPrefix}-secondary-keys`}
             values={content.secondary_keys}
             disabled={disabled}
             onChange={(secondary_keys) => onChange({ ...content, secondary_keys: [...secondary_keys] })}
           />
-          <FieldDescription>“选择性”开启时参与组合判断。</FieldDescription>
         </Field>
       </div>
       <Field>
@@ -576,9 +575,13 @@ export function WorldbookFields({
         <BooleanField name={`${idPrefix}-enabled`} label="启用条目" checked={content.enabled} disabled={disabled} onChange={(enabled) => onChange({ ...content, enabled })} />
         <BooleanField name={`${idPrefix}-constant`} label="始终激活" checked={content.constant} disabled={disabled} onChange={(constant) => onChange({ ...content, constant })} />
         <BooleanField name={`${idPrefix}-selective`} label="选择性匹配" checked={content.selective} disabled={disabled} onChange={(selective) => onChange({ ...content, selective })} />
-        <NumberField name={`${idPrefix}-order`} label="插入顺序" min={0} max={9999} value={content.insertion_order} disabled={disabled} onChange={(value) => onChange({ ...content, insertion_order: value })} />
-        <Field>
-          <FieldLabel htmlFor={`${idPrefix}-position`}>插入位置</FieldLabel>
+        <NumberField className="c-entries-fields__number" name={`${idPrefix}-order`} label="插入顺序" min={0} max={9999} value={content.insertion_order} disabled={disabled} onChange={(value) => onChange({ ...content, insertion_order: value })} />
+        <NumberField className="c-entries-fields__number" name={`${idPrefix}-display-index`} label="显示序号" min={0} value={extension.display_index} disabled={disabled} onChange={(value) => setExtension('display_index', value)} />
+        <Field className="c-entries-fields__position">
+          <div className="c-entries-field-label-row">
+            <FieldLabel htmlFor={`${idPrefix}-position`}>插入位置</FieldLabel>
+            <HelpHint label="插入位置">选择这段内容在对话上下文中的插入位置。</HelpHint>
+          </div>
           <NativeSelect
             id={`${idPrefix}-position`}
             value={String(extension.position)}
@@ -601,9 +604,7 @@ export function WorldbookFields({
             <NativeSelectOption value="6">示例消息之后</NativeSelectOption>
             <NativeSelectOption value="7">指定出口</NativeSelectOption>
           </NativeSelect>
-          <FieldDescription>选择这段内容在对话上下文中的插入位置。</FieldDescription>
         </Field>
-        <NumberField name={`${idPrefix}-display-index`} label="显示序号" min={0} value={extension.display_index} disabled={disabled} onChange={(value) => setExtension('display_index', value)} />
       </div>
 
       <details className="c-entries-advanced">
