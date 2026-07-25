@@ -106,7 +106,7 @@ describe('authoring editor layout contracts', () => {
     expect(relations).toContain('role="combobox"');
     expect(relations).toContain('role="listbox"');
     expect(relations).toContain('role="option"');
-    expect(styles).toMatch(/\.c-relations-picker__results\s*\{[^}]*position: absolute;/u);
+    expect(styles).toMatch(/\.c-relations-add__results\s*\{[^}]*position: absolute;/u);
     expect(styles).toContain('max-height: min(24rem, 50dvh);');
     expect(styles).toContain('overflow-y: auto;');
   });
