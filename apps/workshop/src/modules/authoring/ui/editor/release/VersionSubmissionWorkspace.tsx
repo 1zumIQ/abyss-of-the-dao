@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSWRConfig } from 'swr';
 
 import type {
+  WorkshopAuthoringDashboardStageV1,
   WorkshopAuthoringEditorReadModelV1,
 } from '@/modules/authoring/domain';
 import {
@@ -28,6 +29,7 @@ import {
 import { authoringDashboardPath, draftEditorPath, validationLocatorPath } from '../../routes';
 import { useDraftCoordinatorSnapshot, useDraftSection } from '../../state';
 import { ConfirmDialog } from '../../components/confirm-dialog';
+import { DashboardStatusProgress } from '../../dashboard/DashboardStatusProgress';
 import { formatAbsoluteTime, formatRelativeTime } from '../../dashboard/format';
 import { useAuthoringValidation } from '../AuthoringIssues';
 import {
@@ -189,6 +191,20 @@ export function releasePipelineSteps(
   return [validationStep(input), reviewStep(input), publishStep(input)];
 }
 
+/* 映射到 dashboard 流水线阶段;草稿校验进行中时按「正在校验」展示。 */
+function releaseDashboardStage(
+  workflowStatus: WorkshopAuthoringEditorReadModelV1['workflowStatus'],
+  validation: AuthoringValidationView | null,
+): WorkshopAuthoringDashboardStageV1 {
+  if (
+    validation?.purpose === 'draft_gate'
+    && (validation.status === 'queued' || validation.status === 'running')
+  ) {
+    return 'validating';
+  }
+  return workflowStatus;
+}
+
 export interface VersionSubmissionWorkspaceProps {
   editor: WorkshopAuthoringEditorReadModelV1;
 }
@@ -329,6 +345,10 @@ export function VersionSubmissionWorkspace({
     rejection: editor.rejection,
     publication: editor.publication,
   });
+  const lastStep = steps[steps.length - 1];
+  const pipelineDetail = steps.find(
+    (step) => step.state === 'current' || step.state === 'failed',
+  ) ?? (lastStep?.state === 'done' ? lastStep : null);
 
   return (
     <div className="c-release">
@@ -338,281 +358,288 @@ export function VersionSubmissionWorkspace({
         <p className="c-ed-note" role="note">{releaseDescription(editor)}</p>
       </header>
 
-      <section aria-labelledby="release-pipeline-title" className="c-panel c-release-pipeline">
-        <div className="c-panel__head">
-          <h3 className="c-panel__title" id="release-pipeline-title">发布流水线</h3>
-          <Badge variant="outline">{WORKFLOW_STATUS_COPY[editor.workflowStatus]}</Badge>
+      <div className="c-release__layout">
+        <div className="c-release__main">
+          {editor.rejection ? (
+            <section aria-labelledby="release-rejection-title" className="c-release-rejection">
+              <div className="c-release-rejection__head">
+                <Badge variant="destructive">人工审核</Badge>
+                <h3 className="c-release-rejection__title" id="release-rejection-title">驳回反馈</h3>
+              </div>
+              <p className="c-release-rejection__reason">{editor.rejection.reason}</p>
+              {editor.rejection.feedback.length > 0 ? (
+                <ul className="c-release-rejection__list">
+                  {editor.rejection.feedback.map((feedback) => (
+                    <li
+                      className="c-release-rejection__item"
+                      data-feedback-code={feedback.code}
+                      key={feedback.feedbackId}
+                    >
+                      <p className="c-release-rejection__message">{feedback.message}</p>
+                      <div className="c-release-rejection__meta">
+                        <Link href={validationLocatorPath(editor.draft.draftId, feedback.locator)}>
+                          前往{locatorLinkLabel(feedback.locator)}
+                        </Link>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </section>
+          ) : null}
+
+          <section aria-labelledby="release-validation-title" className="c-panel c-release-validation">
+            <div className="c-panel__head c-release-validation__head">
+              <div className="c-release-validation__heading">
+                <h3 className="c-panel__title" id="release-validation-title">完整校验</h3>
+                <p className="c-panel__meta">保存草稿时不会自动运行；提交审核前需要通过一次完整检查。</p>
+              </div>
+              <div className="c-release-validation__controls">
+                <Badge variant={submitReady ? 'default' : 'outline'}>
+                  {validationStatus(validationState.validation, coordinator.revision)}
+                </Badge>
+                <div className="c-release-validation__actions">
+                  <Button
+                    disabled={!editor.permissions.canValidate || pending !== null}
+                    onClick={() => void validate()}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    {pending === 'validation' ? '正在校验…' : '开始校验'}
+                  </Button>
+                  <Button
+                    disabled={!editor.permissions.canSubmit || pending !== null}
+                    onClick={() => void submit()}
+                    size="sm"
+                    type="button"
+                  >
+                    {pending === 'submit' ? '正在提交…' : '提交审核'}
+                  </Button>
+                </div>
+              </div>
+            </div>
+            <div className="c-panel__body c-release-validation__body">
+              {isAuthoringValidationStale(validationState.validation, coordinator.revision) ? (
+                <p className="c-ed-note c-ed-note--warning">
+                  这份校验报告已过期，不能用于提交；请针对当前内容重新校验。
+                </p>
+              ) : null}
+              {pollFailure ? (
+                <div className="c-ed-note c-ed-note--warning c-release-validation__poll" role="alert">
+                  <span>连续多次无法刷新校验状态：{pollFailure}</span>
+                  <button
+                    className="c-release-validation__retry"
+                    onClick={() => {
+                      validationPoll.retry();
+                    }}
+                    type="button"
+                  >
+                    重试
+                  </button>
+                </div>
+              ) : null}
+              {message ? (
+                <p className="c-release-error" role="alert">{message}</p>
+              ) : null}
+              <div className="c-release-validation__findings">
+                {validationState.findings.length === 0 ? (
+                  <p className="c-release-validation__empty">没有可展示的问题。</p>
+                ) : (
+                  <ul className="c-ed-issues__list">
+                    {validationState.findings.map((finding, index) => (
+                      <li
+                        className="c-ed-issues__item"
+                        data-issue-code={`${finding.ruleId} · ${finding.code}`}
+                        key={`${finding.ruleId}:${finding.code}:${index}`}
+                      >
+                        <div className="c-ed-issues__meta">
+                          <Badge variant={finding.severity === 'error' ? 'destructive' : 'outline'}>
+                            {SEVERITY_COPY[finding.severity]}
+                          </Badge>
+                        </div>
+                        <p className="c-ed-issues__message">
+                          {validationFindingMessage(finding)}
+                        </p>
+                        <Link
+                          className="c-ed-issues__link"
+                          href={validationLocatorPath(editor.draft.draftId, finding.locator)}
+                        >
+                          前往{locatorLinkLabel(finding.locator)}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {validationState.loadError ? (
+                  <p className="c-release-error" role="alert">{validationState.loadError}</p>
+                ) : null}
+                {validationState.nextOffset !== null ? (
+                  <Button
+                    disabled={validationState.loadingMore}
+                    onClick={() => void validationState.loadMoreFindings()}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    {validationState.loadingMore
+                      ? '正在载入…'
+                      : `载入更多问题（已显示 ${validationState.findings.length} / ${validationState.totalFindings}）`}
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          </section>
         </div>
-        <ol className="c-release-steps">
-          {steps.map((step) => (
-            <li className="c-release-step" data-state={step.state} key={step.id}>
-              <span
-                aria-hidden="true"
-                className="c-steps__dot"
-                data-state={step.state === 'pending' ? undefined : step.state}
+
+        <div className="c-release__aside">
+          <section aria-labelledby="release-pipeline-title" className="c-panel c-release-pipeline">
+            <div className="c-panel__head">
+              <h3 className="c-panel__title" id="release-pipeline-title">发布流水线</h3>
+              <Badge variant="outline">{WORKFLOW_STATUS_COPY[editor.workflowStatus]}</Badge>
+            </div>
+            <div className="c-panel__body c-release-pipeline__body">
+              <DashboardStatusProgress
+                stage={releaseDashboardStage(editor.workflowStatus, validationState.validation)}
               />
-              <div className="c-release-step__body">
-                <strong className="c-release-step__label">{step.label}</strong>
-                <span className="c-release-step__detail">
-                  {step.detail}
-                  {step.timestamp ? (
+              {pipelineDetail ? (
+                <p className="c-release-pipeline__detail" data-state={pipelineDetail.state}>
+                  {pipelineDetail.detail}
+                  {pipelineDetail.timestamp ? (
                     <>
                       {' '}
-                      <time dateTime={step.timestamp} title={formatAbsoluteTime(step.timestamp)}>
-                        {formatRelativeTime(step.timestamp)}
+                      <time
+                        dateTime={pipelineDetail.timestamp}
+                        title={formatAbsoluteTime(pipelineDetail.timestamp)}
+                      >
+                        {formatRelativeTime(pipelineDetail.timestamp)}
                       </time>
                     </>
                   ) : null}
-                </span>
+                </p>
+              ) : null}
+              {editor.publication?.failure ? (
+                <p className="c-ed-note c-ed-note--warning c-release-pipeline__failure" role="alert">
+                  {editor.publication.failure.safeMessage}
+                </p>
+              ) : null}
+              <dl className="c-release-facts">
+                <div className="c-release-facts__row">
+                  <dt>当前草稿版本</dt>
+                  <dd>
+                    <strong>第 {coordinator.revision} 版</strong>
+                    <span className="c-release-facts__meta">
+                      {editor.contentSummary.entryCount} 条目 · {editor.contentSummary.assetCount} 图片 · {editor.contentSummary.styleCount} CSS
+                    </span>
+                  </dd>
+                </div>
+                <div className="c-release-facts__row">
+                  <dt>比较基线</dt>
+                  <dd>
+                    <strong>{editor.baseRelease?.version ?? '首次发布'}</strong>
+                    <span className="c-release-facts__meta">
+                      {editor.baseRelease ? '改动将与此版本比较' : '这是第一个正式版本'}
+                    </span>
+                  </dd>
+                </div>
+                <div className="c-release-facts__row">
+                  <dt>最新正式版本</dt>
+                  <dd>
+                    <strong>{editor.latestRelease?.version ?? '尚未发布'}</strong>
+                    <span className="c-release-facts__meta">
+                      {editor.latestRelease
+                        ? <>
+                            发布于{' '}
+                            <time
+                              dateTime={editor.latestRelease.publishedAt}
+                              title={formatAbsoluteTime(editor.latestRelease.publishedAt)}
+                            >
+                              {formatRelativeTime(editor.latestRelease.publishedAt)}
+                            </time>
+                          </>
+                        : '公开目录中还没有此作品'}
+                    </span>
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          </section>
+
+          {editor.permissions.canCreateNextVersion || editor.permissions.canDeletePackage ? (
+            <section aria-labelledby="release-danger-title" className="c-panel c-release-danger">
+              <div className="c-panel__head">
+                <h3 className="c-panel__title" id="release-danger-title">危险操作</h3>
               </div>
-            </li>
-          ))}
-        </ol>
-        {editor.publication?.failure ? (
-          <p className="c-ed-note c-ed-note--warning c-release-pipeline__failure" role="alert">
-            {editor.publication.failure.safeMessage}
-          </p>
-        ) : null}
-      </section>
-
-      <div className="c-stats c-release-overview">
-        <div className="c-stat">
-          <span className="c-stat__label">当前草稿版本</span>
-          <strong className="c-stat__value">第 {coordinator.revision} 版</strong>
-          <span className="c-stat__label">
-            {editor.contentSummary.entryCount} 条目 · {editor.contentSummary.assetCount} 图片 · {editor.contentSummary.styleCount} CSS
-          </span>
-        </div>
-        <div className="c-stat">
-          <span className="c-stat__label">比较基线</span>
-          <strong className="c-stat__value">{editor.baseRelease?.version ?? '首次发布'}</strong>
-          <span className="c-stat__label">
-            {editor.baseRelease ? '本次改动将与这个正式版本比较' : '这是第一个正式版本'}
-          </span>
-        </div>
-        <div className="c-stat">
-          <span className="c-stat__label">最新正式版本</span>
-          <strong className="c-stat__value">{editor.latestRelease?.version ?? '尚未发布'}</strong>
-          <span className="c-stat__label">
-            {editor.latestRelease
-              ? <>
-                  发布于{' '}
-                  <time
-                    dateTime={editor.latestRelease.publishedAt}
-                    title={formatAbsoluteTime(editor.latestRelease.publishedAt)}
-                  >
-                    {formatRelativeTime(editor.latestRelease.publishedAt)}
-                  </time>
-                </>
-              : '公开目录中还没有此作品'}
-          </span>
-        </div>
-      </div>
-
-      {editor.rejection ? (
-        <section aria-labelledby="release-rejection-title" className="c-release-rejection">
-          <div className="c-release-rejection__head">
-            <Badge variant="destructive">人工审核</Badge>
-            <h3 className="c-release-rejection__title" id="release-rejection-title">驳回反馈</h3>
-          </div>
-          <p className="c-release-rejection__reason">{editor.rejection.reason}</p>
-          {editor.rejection.feedback.length > 0 ? (
-            <ul className="c-release-rejection__list">
-              {editor.rejection.feedback.map((feedback) => (
-                <li
-                  className="c-release-rejection__item"
-                  data-feedback-code={feedback.code}
-                  key={feedback.feedbackId}
-                >
-                  <p className="c-release-rejection__message">{feedback.message}</p>
-                  <div className="c-release-rejection__meta">
-                    <Link href={validationLocatorPath(editor.draft.draftId, feedback.locator)}>
-                      前往{locatorLinkLabel(feedback.locator)}
-                    </Link>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </section>
-      ) : null}
-
-      <section aria-labelledby="release-diff-title" className="c-panel c-release-diff">
-        <div className="c-panel__head">
-          <h3 className="c-panel__title" id="release-diff-title">版本差异</h3>
-          <Badge variant="outline">与审核页一致</Badge>
-        </div>
-        <div className="c-panel__body c-release-diff__body">
-          <p className="c-release-diff__note">
-            这里汇总即将送审的改动。长文本只显示变化规模，需要核对正文时请回到对应编辑区。
-          </p>
-          <div className="c-release-diff__content">
-            {!projectionSafe ? (
-              <p className="c-ed-note">
-                保存并确认当前编辑内容后会刷新版本差异。
-              </p>
-            ) : diffState.data ? (
-              <ReviewDiff diff={diffState.data.diff} />
-            ) : diffState.isLoading ? (
-              <p className="c-ed-note">正在生成版本差异…</p>
-            ) : (
-              <p className="c-ed-note c-ed-note--warning">
-                {diffState.error instanceof WorkshopDataError
-                  && (diffState.error.status === 404 || diffState.error.status === 422)
-                  ? '草稿还没有补全发行信息与内容条目，暂时无法生成版本差异；补全后即可查看，其它校验与编辑操作不受影响。'
-                  : diffState.error instanceof Error
-                    ? diffState.error.message
-                    : '暂时无法生成版本差异。'}
-              </p>
-            )}
-          </div>
-        </div>
-      </section>
-
-      <section aria-labelledby="release-validation-title" className="c-panel c-release-validation">
-        <div className="c-panel__head c-release-validation__head">
-          <div className="c-release-validation__heading">
-            <h3 className="c-panel__title" id="release-validation-title">完整校验</h3>
-            <p className="c-panel__meta">保存草稿时不会自动运行；提交审核前需要通过一次完整检查。</p>
-          </div>
-          <div className="c-release-validation__controls">
-            <Badge variant={submitReady ? 'default' : 'outline'}>
-              {validationStatus(validationState.validation, coordinator.revision)}
-            </Badge>
-            <div className="c-release-validation__actions">
-              <Button
-                disabled={!editor.permissions.canValidate || pending !== null}
-                onClick={() => void validate()}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                {pending === 'validation' ? '正在校验…' : '开始校验'}
-              </Button>
-              <Button
-                disabled={!editor.permissions.canSubmit || pending !== null}
-                onClick={() => void submit()}
-                size="sm"
-                type="button"
-              >
-                {pending === 'submit' ? '正在提交…' : '提交审核'}
-              </Button>
-            </div>
-          </div>
-        </div>
-        <div className="c-panel__body c-release-validation__body">
-          {isAuthoringValidationStale(validationState.validation, coordinator.revision) ? (
-            <p className="c-ed-note c-ed-note--warning">
-              这份校验报告已过期，不能用于提交；请针对当前内容重新校验。
-            </p>
-          ) : null}
-          {pollFailure ? (
-            <div className="c-ed-note c-ed-note--warning c-release-validation__poll" role="alert">
-              <span>连续多次无法刷新校验状态：{pollFailure}</span>
-              <button
-                className="c-release-validation__retry"
-                onClick={() => {
-                  validationPoll.retry();
-                }}
-                type="button"
-              >
-                重试
-              </button>
-            </div>
-          ) : null}
-          {message ? (
-            <p className="c-release-error" role="alert">{message}</p>
-          ) : null}
-          <div className="c-release-validation__findings">
-            {validationState.findings.length === 0 ? (
-              <p className="c-release-validation__empty">没有可展示的问题。</p>
-            ) : (
-              <ul className="c-ed-issues__list">
-                {validationState.findings.map((finding, index) => (
-                  <li
-                    className="c-ed-issues__item"
-                    data-issue-code={`${finding.ruleId} · ${finding.code}`}
-                    key={`${finding.ruleId}:${finding.code}:${index}`}
-                  >
-                    <div className="c-ed-issues__meta">
-                      <Badge variant={finding.severity === 'error' ? 'destructive' : 'outline'}>
-                        {SEVERITY_COPY[finding.severity]}
-                      </Badge>
+              <div className="c-release-danger__list">
+                {editor.permissions.canCreateNextVersion ? (
+                  <div className="c-release-danger__row">
+                    <div className="c-release-danger__copy">
+                      <strong>创建下一版本</strong>
+                      <p>基于最新正式版本开启下一份草稿；不影响当前内容。</p>
                     </div>
-                    <p className="c-ed-issues__message">
-                      {validationFindingMessage(finding)}
-                    </p>
-                    <Link
-                      className="c-ed-issues__link"
-                      href={validationLocatorPath(editor.draft.draftId, finding.locator)}
+                    <Button
+                      disabled={pending !== null}
+                      onClick={() => void nextVersion()}
+                      type="button"
+                      variant="outline"
                     >
-                      前往{locatorLinkLabel(finding.locator)}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {validationState.loadError ? (
-              <p className="c-release-error" role="alert">{validationState.loadError}</p>
-            ) : null}
-            {validationState.nextOffset !== null ? (
-              <Button
-                disabled={validationState.loadingMore}
-                onClick={() => void validationState.loadMoreFindings()}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                {validationState.loadingMore
-                  ? '正在载入…'
-                  : `载入更多问题（已显示 ${validationState.findings.length} / ${validationState.totalFindings}）`}
-              </Button>
-            ) : null}
-          </div>
+                      {pending === 'next' ? '正在创建…' : '创建下一版本'}
+                    </Button>
+                  </div>
+                ) : null}
+                {editor.permissions.canDeletePackage ? (
+                  <div className="c-release-danger__row">
+                    <div className="c-release-danger__copy">
+                      <strong>删除草稿与 package</strong>
+                      <p>仅可删除从未发布的内容；删除后无法恢复。</p>
+                    </div>
+                    <Button
+                      disabled={pending !== null}
+                      onClick={() => setDeleteDialogOpen(true)}
+                      type="button"
+                      variant="destructive"
+                    >
+                      删除草稿与 package
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+            </section>
+          ) : null}
         </div>
-      </section>
 
-      {editor.permissions.canCreateNextVersion || editor.permissions.canDeletePackage ? (
-        <section aria-labelledby="release-danger-title" className="c-panel c-release-danger">
+        <section aria-labelledby="release-diff-title" className="c-panel c-release-diff">
           <div className="c-panel__head">
-            <h3 className="c-panel__title" id="release-danger-title">危险操作</h3>
+            <h3 className="c-panel__title" id="release-diff-title">版本差异</h3>
+            <Badge variant="outline">与审核页一致</Badge>
           </div>
-          <div className="c-release-danger__list">
-            {editor.permissions.canCreateNextVersion ? (
-              <div className="c-release-danger__row">
-                <div className="c-release-danger__copy">
-                  <strong>创建下一版本</strong>
-                  <p>基于最新正式版本开启下一份草稿；不影响当前内容。</p>
-                </div>
-                <Button
-                  disabled={pending !== null}
-                  onClick={() => void nextVersion()}
-                  type="button"
-                  variant="outline"
-                >
-                  {pending === 'next' ? '正在创建…' : '创建下一版本'}
-                </Button>
-              </div>
-            ) : null}
-            {editor.permissions.canDeletePackage ? (
-              <div className="c-release-danger__row">
-                <div className="c-release-danger__copy">
-                  <strong>删除草稿与 package</strong>
-                  <p>仅可删除从未发布的内容；删除后无法恢复。</p>
-                </div>
-                <Button
-                  disabled={pending !== null}
-                  onClick={() => setDeleteDialogOpen(true)}
-                  type="button"
-                  variant="destructive"
-                >
-                  删除草稿与 package
-                </Button>
-              </div>
-            ) : null}
+          <div className="c-panel__body c-release-diff__body">
+            <p className="c-release-diff__note">
+              这里汇总即将送审的改动。长文本只显示变化规模，需要核对正文时请回到对应编辑区。
+            </p>
+            <div className="c-release-diff__content">
+              {!projectionSafe ? (
+                <p className="c-ed-note">
+                  保存并确认当前编辑内容后会刷新版本差异。
+                </p>
+              ) : diffState.data ? (
+                <ReviewDiff diff={diffState.data.diff} />
+              ) : diffState.isLoading ? (
+                <p className="c-ed-note">正在生成版本差异…</p>
+              ) : (
+                <p className="c-ed-note c-ed-note--warning">
+                  {diffState.error instanceof WorkshopDataError
+                    && (diffState.error.status === 404 || diffState.error.status === 422)
+                    ? '草稿还没有补全发行信息与内容条目，暂时无法生成版本差异；补全后即可查看，其它校验与编辑操作不受影响。'
+                    : diffState.error instanceof Error
+                      ? diffState.error.message
+                      : '暂时无法生成版本差异。'}
+                </p>
+              )}
+            </div>
           </div>
         </section>
-      ) : null}
+      </div>
 
       <ConfirmDialog
         busy={pending === 'delete'}
