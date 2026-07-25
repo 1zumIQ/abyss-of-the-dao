@@ -17,7 +17,7 @@ import {
   workshopDataInvalidations,
   WorkshopDataError,
 } from '@/modules/client-data';
-import { ReviewDiff } from '@/modules/review/ui';
+import { ReviewDiffCompact } from '@/modules/review/ui/client';
 
 import {
   createNextVersionDraft,
@@ -126,7 +126,7 @@ export interface ReleasePipelineStep {
   readonly id: 'validation' | 'review' | 'publish';
   readonly label: string;
   readonly state: ReleasePipelineStepState;
-  readonly detail: string;
+  readonly detail: string | null;
   readonly timestamp: string | null;
 }
 
@@ -140,24 +140,29 @@ export interface ReleasePipelineInput {
 
 function validationStep(input: ReleasePipelineInput): ReleasePipelineStep {
   const { validation, currentRevision } = input;
-  const base = { id: 'validation', label: '校验', timestamp: null } as const;
-  if (!validation) return { ...base, state: 'pending', detail: '尚未运行完整校验' };
-  if (validation.status === 'queued') return { ...base, state: 'current', detail: '校验排队中' };
-  if (validation.status === 'running') return { ...base, state: 'current', detail: '正在校验' };
+  const base = {
+    id: 'validation',
+    label: '校验',
+    detail: null,
+    timestamp: null,
+  } as const;
+  if (!validation) return { ...base, state: 'pending' };
+  if (validation.status === 'queued') return { ...base, state: 'current' };
+  if (validation.status === 'running') return { ...base, state: 'current' };
   if (validation.status === 'failed') {
-    return { ...base, state: 'failed', detail: `校验服务故障：${validation.failure.message}` };
+    return { ...base, state: 'failed' };
   }
   if (validation.purpose === 'submission_evidence') {
     return validation.summary.gate === 'passed'
-      ? { ...base, state: 'done', detail: '提交时校验通过' }
-      : { ...base, state: 'failed', detail: '提交时校验未通过' };
+      ? { ...base, state: 'done' }
+      : { ...base, state: 'failed' };
   }
   if (isAuthoringValidationStale(validation, currentRevision)) {
-    return { ...base, state: 'current', detail: '报告已过期，需要重新校验' };
+    return { ...base, state: 'current' };
   }
   return validation.summary.gate === 'passed'
-    ? { ...base, state: 'done', detail: '校验通过' }
-    : { ...base, state: 'failed', detail: '校验未通过' };
+    ? { ...base, state: 'done' }
+    : { ...base, state: 'failed' };
 }
 
 function reviewStep(input: ReleasePipelineInput): ReleasePipelineStep {
@@ -338,6 +343,7 @@ export function VersionSubmissionWorkspace({
   }
 
   const submitReady = canSubmitValidation(validationState.validation, coordinator.revision);
+  const showDangerOps = editor.permissions.canCreateNextVersion || editor.permissions.canDeletePackage;
   const steps = releasePipelineSteps({
     validation: validationState.validation,
     currentRevision: coordinator.revision,
@@ -347,18 +353,97 @@ export function VersionSubmissionWorkspace({
   });
   const lastStep = steps[steps.length - 1];
   const pipelineDetail = steps.find(
-    (step) => step.state === 'current' || step.state === 'failed',
+    (step) => (
+      step.detail !== null
+      && (step.state === 'current' || step.state === 'failed')
+    ),
   ) ?? (lastStep?.state === 'done' ? lastStep : null);
 
   return (
     <div className="c-release">
       <header className="c-release__head">
         <h2 id="release-title">版本与提交</h2>
-        <p>校验、提交审核，并跟踪发布进度。</p>
-        <p className="c-ed-note" role="note">{releaseDescription(editor)}</p>
+        <div className="c-release__head-meta">
+          <p>校验、提交审核，并跟踪发布进度。</p>
+          <p className="c-release__head-note" role="note">{releaseDescription(editor)}</p>
+        </div>
       </header>
 
-      <div className="c-release__layout">
+      <div className={`c-release__layout${showDangerOps ? '' : ' c-release__layout--solo'}`}>
+        <section aria-labelledby="release-pipeline-title" className="c-panel c-release-pipeline">
+          <div className="c-panel__head">
+            <h3 className="c-panel__title" id="release-pipeline-title">发布流水线</h3>
+            <Badge variant="outline">{WORKFLOW_STATUS_COPY[editor.workflowStatus]}</Badge>
+          </div>
+          <div className="c-panel__body c-release-pipeline__body">
+            <div className="c-release-pipeline__track">
+              <DashboardStatusProgress
+                stage={releaseDashboardStage(editor.workflowStatus, validationState.validation)}
+              />
+              {pipelineDetail ? (
+                <p className="c-release-pipeline__detail" data-state={pipelineDetail.state}>
+                  {pipelineDetail.detail}
+                  {pipelineDetail.timestamp ? (
+                    <>
+                      {' '}
+                      <time
+                        dateTime={pipelineDetail.timestamp}
+                        title={formatAbsoluteTime(pipelineDetail.timestamp)}
+                      >
+                        {formatRelativeTime(pipelineDetail.timestamp)}
+                      </time>
+                    </>
+                  ) : null}
+                </p>
+              ) : null}
+              {editor.publication?.failure ? (
+                <p className="c-ed-note c-ed-note--warning c-release-pipeline__failure" role="alert">
+                  {editor.publication.failure.safeMessage}
+                </p>
+              ) : null}
+            </div>
+            <dl className="c-release-facts">
+              <div className="c-release-facts__row">
+                <dt>当前草稿版本</dt>
+                <dd>
+                  <strong>第 {coordinator.revision} 版</strong>
+                  <span className="c-release-facts__meta">
+                    {editor.contentSummary.entryCount} 条目 · {editor.contentSummary.assetCount} 图片 · {editor.contentSummary.styleCount} CSS
+                  </span>
+                </dd>
+              </div>
+              <div className="c-release-facts__row">
+                <dt>比较基线</dt>
+                <dd>
+                  <strong>{editor.baseRelease?.version ?? '首次发布'}</strong>
+                  <span className="c-release-facts__meta">
+                    {editor.baseRelease ? '改动将与此版本比较' : '这是第一个正式版本'}
+                  </span>
+                </dd>
+              </div>
+              <div className="c-release-facts__row">
+                <dt>最新正式版本</dt>
+                <dd>
+                  <strong>{editor.latestRelease?.version ?? '尚未发布'}</strong>
+                  <span className="c-release-facts__meta">
+                    {editor.latestRelease
+                      ? <>
+                          发布于{' '}
+                          <time
+                            dateTime={editor.latestRelease.publishedAt}
+                            title={formatAbsoluteTime(editor.latestRelease.publishedAt)}
+                          >
+                            {formatRelativeTime(editor.latestRelease.publishedAt)}
+                          </time>
+                        </>
+                      : '公开目录中还没有此作品'}
+                  </span>
+                </dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+
         <div className="c-release__main">
           {editor.rejection ? (
             <section aria-labelledby="release-rejection-title" className="c-release-rejection">
@@ -492,80 +577,8 @@ export function VersionSubmissionWorkspace({
           </section>
         </div>
 
-        <div className="c-release__aside">
-          <section aria-labelledby="release-pipeline-title" className="c-panel c-release-pipeline">
-            <div className="c-panel__head">
-              <h3 className="c-panel__title" id="release-pipeline-title">发布流水线</h3>
-              <Badge variant="outline">{WORKFLOW_STATUS_COPY[editor.workflowStatus]}</Badge>
-            </div>
-            <div className="c-panel__body c-release-pipeline__body">
-              <DashboardStatusProgress
-                stage={releaseDashboardStage(editor.workflowStatus, validationState.validation)}
-              />
-              {pipelineDetail ? (
-                <p className="c-release-pipeline__detail" data-state={pipelineDetail.state}>
-                  {pipelineDetail.detail}
-                  {pipelineDetail.timestamp ? (
-                    <>
-                      {' '}
-                      <time
-                        dateTime={pipelineDetail.timestamp}
-                        title={formatAbsoluteTime(pipelineDetail.timestamp)}
-                      >
-                        {formatRelativeTime(pipelineDetail.timestamp)}
-                      </time>
-                    </>
-                  ) : null}
-                </p>
-              ) : null}
-              {editor.publication?.failure ? (
-                <p className="c-ed-note c-ed-note--warning c-release-pipeline__failure" role="alert">
-                  {editor.publication.failure.safeMessage}
-                </p>
-              ) : null}
-              <dl className="c-release-facts">
-                <div className="c-release-facts__row">
-                  <dt>当前草稿版本</dt>
-                  <dd>
-                    <strong>第 {coordinator.revision} 版</strong>
-                    <span className="c-release-facts__meta">
-                      {editor.contentSummary.entryCount} 条目 · {editor.contentSummary.assetCount} 图片 · {editor.contentSummary.styleCount} CSS
-                    </span>
-                  </dd>
-                </div>
-                <div className="c-release-facts__row">
-                  <dt>比较基线</dt>
-                  <dd>
-                    <strong>{editor.baseRelease?.version ?? '首次发布'}</strong>
-                    <span className="c-release-facts__meta">
-                      {editor.baseRelease ? '改动将与此版本比较' : '这是第一个正式版本'}
-                    </span>
-                  </dd>
-                </div>
-                <div className="c-release-facts__row">
-                  <dt>最新正式版本</dt>
-                  <dd>
-                    <strong>{editor.latestRelease?.version ?? '尚未发布'}</strong>
-                    <span className="c-release-facts__meta">
-                      {editor.latestRelease
-                        ? <>
-                            发布于{' '}
-                            <time
-                              dateTime={editor.latestRelease.publishedAt}
-                              title={formatAbsoluteTime(editor.latestRelease.publishedAt)}
-                            >
-                              {formatRelativeTime(editor.latestRelease.publishedAt)}
-                            </time>
-                          </>
-                        : '公开目录中还没有此作品'}
-                    </span>
-                  </dd>
-                </div>
-              </dl>
-            </div>
-          </section>
-
-          {editor.permissions.canCreateNextVersion || editor.permissions.canDeletePackage ? (
+        {showDangerOps ? (
+          <div className="c-release__aside">
             <section aria-labelledby="release-danger-title" className="c-panel c-release-danger">
               <div className="c-panel__head">
                 <h3 className="c-panel__title" id="release-danger-title">危险操作</h3>
@@ -605,8 +618,8 @@ export function VersionSubmissionWorkspace({
                 ) : null}
               </div>
             </section>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
 
         <section aria-labelledby="release-diff-title" className="c-panel c-release-diff">
           <div className="c-panel__head">
@@ -623,7 +636,7 @@ export function VersionSubmissionWorkspace({
                   保存并确认当前编辑内容后会刷新版本差异。
                 </p>
               ) : diffState.data ? (
-                <ReviewDiff diff={diffState.data.diff} />
+                <ReviewDiffCompact diff={diffState.data.diff} />
               ) : diffState.isLoading ? (
                 <p className="c-ed-note">正在生成版本差异…</p>
               ) : (
