@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+
 import { WorkshopLoginAction } from '@/modules/shell/ui';
 
 type ReviewAccessNoticeProps = Readonly<{
@@ -26,7 +28,9 @@ export function ReviewAccessNotice({ kind, returnTo }: ReviewAccessNoticeProps) 
               returnTo={returnTo}
             />
           ) : (
-            <a className="c-button c-button--outline c-button--lg" href="/workshop">返回 Workshop</a>
+            <Link className="c-button c-button--outline c-button--lg" href="/workshop">
+              返回 Workshop
+            </Link>
           )}
         </div>
       </div>

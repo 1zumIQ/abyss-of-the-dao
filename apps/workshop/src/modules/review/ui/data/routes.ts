@@ -1,4 +1,5 @@
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import type { Route } from 'next';
 
 import {
   listReviewQueueQuerySchemaV1,
@@ -47,8 +48,8 @@ export function reviewQueueApiPath(query: ListReviewQueueQueryV1): string {
   return withSearch('/workshop/api/review/submissions', queueSearch(query));
 }
 
-export function reviewQueuePagePath(query: ListReviewQueueQueryV1): string {
-  return withSearch('/workshop/review', queueSearch(query));
+export function reviewQueuePagePath(query: ListReviewQueueQueryV1): Route {
+  return withSearch('/workshop/review', queueSearch(query)) as Route;
 }
 
 export function reviewSubmissionApiPath(submissionId: string): string {
@@ -69,12 +70,12 @@ export function reviewPublicationApiPath(
 
 export function reviewPublicationPagePath(
   releasePublicationId: string,
-): string {
+): Route {
   return `/workshop/review/publications/${
     encodeURIComponent(
       releasePublicationIdSchema.parse(releasePublicationId),
     )
-  }`;
+  }` as Route;
 }
 
 export function reviewSubmissionSectionApiPath(

@@ -1,5 +1,4 @@
 import {
-  reviewSubmissionIdSchema,
   reviewSubmissionSectionQuerySchemaV1,
   type ReviewSubmissionSectionQueryV1,
 } from '@/modules/review/domain';
@@ -51,21 +50,4 @@ export function parseReviewSubmissionSectionSearch(
     ...(kind === 'style' ? { path: values.get('path') } : {}),
   });
   return parsed.success ? parsed.data : undefined;
-}
-
-export function reviewSubmissionPagePath(
-  rawSubmissionId: string,
-  rawSection: ReviewSubmissionSectionQueryV1 | null,
-): string {
-  const submissionId = reviewSubmissionIdSchema.parse(rawSubmissionId);
-  const pathname = `/workshop/review/submissions/${
-    encodeURIComponent(submissionId)
-  }`;
-  if (rawSection === null) return pathname;
-  const section = reviewSubmissionSectionQuerySchemaV1.parse(rawSection);
-  const search = new URLSearchParams({ section: section.kind });
-  if ('offset' in section) search.set('offset', String(section.offset));
-  if (section.kind === 'entry') search.set('entryId', section.entryId);
-  if (section.kind === 'style') search.set('path', section.path);
-  return `${pathname}?${search.toString()}`;
 }

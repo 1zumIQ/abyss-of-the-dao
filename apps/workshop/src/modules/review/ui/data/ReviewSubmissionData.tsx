@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import {
@@ -20,6 +21,7 @@ import {
   isReviewClaimControlVisible,
   ReviewNotice,
   ReviewPage,
+  reviewSubmissionPagePath,
 } from '@/modules/review/ui';
 import {
   PublicationRetry,
@@ -34,7 +36,7 @@ import {
   useReviewSubmission,
   useReviewSubmissionSection,
 } from './hooks';
-import { reviewSubmissionPagePath } from './submission-routes';
+import { reviewPublicationPagePath } from './routes';
 
 export function ReviewSubmissionData({
   sectionQuery,
@@ -208,11 +210,9 @@ export function ReviewSubmissionData({
                 />
               </PublicationStatus>
               <ReviewNotice>
-                <a href={`/workshop/review/publications/${
-                  publication.releasePublicationId
-                }`}>
+                <Link href={reviewPublicationPagePath(publication.releasePublicationId)}>
                   打开独立发布记录
-                </a>
+                </Link>
               </ReviewNotice>
             </>
           ) : null}

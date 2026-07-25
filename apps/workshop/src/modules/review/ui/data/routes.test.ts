@@ -4,6 +4,10 @@ import {
   WorkshopReviewProtocolSchemaVersion,
   type ListReviewQueueQueryV1,
 } from '@/modules/review/domain';
+import {
+  reviewQueueFilterPath,
+  reviewSubmissionPagePath,
+} from '@/modules/review/ui';
 
 import {
   reviewPublicationPagePath,
@@ -11,7 +15,6 @@ import {
 } from './routes';
 import {
   parseReviewSubmissionSectionSearch,
-  reviewSubmissionPagePath,
 } from './submission-routes';
 
 const ids = {
@@ -38,6 +41,8 @@ describe('review client-data routes', () => {
     expect(url.searchParams.get('packageType')).toBe('mod');
     expect(url.searchParams.get('cursor')).toMatch(/^[A-Za-z0-9_-]+$/u);
     expect(url.searchParams.get('limit')).toBe('60');
+    expect(reviewQueueFilterPath('all')).toBe('/workshop/review');
+    expect(reviewQueueFilterPath('mod')).toBe('/workshop/review?packageType=mod');
   });
 
   it('constructs exact submission and publication routes', () => {
@@ -56,6 +61,10 @@ describe('review client-data routes', () => {
     expect(reviewPublicationPagePath(ids.publication)).toBe(
       `/workshop/review/publications/${ids.publication}`,
     );
+    expect(reviewSubmissionPagePath(ids.submission, {
+      kind: 'relations',
+      offset: 0,
+    })).toBe(`/workshop/review/submissions/${ids.submission}?section=relations`);
   });
 
   it('parses only exact section-specific page query shapes', () => {

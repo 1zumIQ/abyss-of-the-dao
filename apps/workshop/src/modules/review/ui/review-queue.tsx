@@ -1,12 +1,19 @@
+import type { Route } from 'next';
+import Link from 'next/link';
+
 import { ReviewBadge as Badge } from './display/ReviewBadge';
 import { formatAbsoluteTime, formatRelativeTime } from './display/format';
+import {
+  reviewQueueFilterPath,
+  reviewSubmissionPagePath,
+} from './routes';
 
 import type { ReviewQueueTransportV1 } from '@/modules/review/domain';
 
 type ReviewQueueProps = Readonly<{
   queue: ReviewQueueTransportV1;
   packageType: 'all' | 'dlc' | 'mod';
-  nextHref: string | null;
+  nextHref: Route | null;
 }>;
 
 const typeLabels = Object.freeze({ dlc: '官方 DLC', mod: '社区 MOD' });
@@ -18,14 +25,14 @@ export function ReviewQueue({ queue, packageType, nextHref }: ReviewQueueProps) 
       <div className="c-toolbar">
         <nav className="c-review-filters" aria-label="审核类型筛选">
           {availableFilters.map((type) => (
-            <a
+            <Link
               aria-current={packageType === type ? 'page' : undefined}
               className="c-review-chip"
-              href={type === 'all' ? '/workshop/review' : `/workshop/review?packageType=${type}`}
+              href={reviewQueueFilterPath(type)}
               key={type}
             >
               {type === 'all' ? '全部' : typeLabels[type]}
-            </a>
+            </Link>
           ))}
         </nav>
         <span className="c-toolbar__spacer" />
@@ -67,12 +74,12 @@ export function ReviewQueue({ queue, packageType, nextHref }: ReviewQueueProps) 
                 </div>
               </div>
               <div className="c-review-row__actions">
-                <a
+                <Link
                   className="c-button c-button--outline"
-                  href={`/workshop/review/submissions/${item.submissionId}`}
+                  href={reviewSubmissionPagePath(item.submissionId, null)}
                 >
                   打开审核
-                </a>
+                </Link>
               </div>
             </li>
           ))}
@@ -81,7 +88,9 @@ export function ReviewQueue({ queue, packageType, nextHref }: ReviewQueueProps) 
 
       {nextHref ? (
         <div className="c-review-pagination">
-          <a className="c-button c-button--outline c-button--lg" href={nextHref}>下一页</a>
+          <Link className="c-button c-button--outline c-button--lg" href={nextHref}>
+            下一页
+          </Link>
         </div>
       ) : null}
     </section>
