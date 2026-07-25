@@ -1012,7 +1012,7 @@ describe('Workshop validation and submission migration', () => {
     await database.exec(`
       begin;
       update workshop_profile_usage
-      set private_blob_reserved_bytes = 18874368
+      set private_blob_reserved_bytes = 8392704
       where profile_id = '${profileId}';
       insert into workshop_image_upload_intents (
         upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
@@ -1023,7 +1023,7 @@ describe('Workshop validation and submission migration', () => {
       ) values (
         '${uploadIntentId}', '${clientRequestId}', '${profileId}', '${packageRecordId}',
         '${draftId}', 'preview', 'processing', 'quarantine/${uploadIntentId}/source',
-        4096, 18874368, 4096, 'image/png', 'raw-etag-m9', statement_timestamp(),
+        4096, 8392704, 4096, 'image/png', 'raw-etag-m9', statement_timestamp(),
         '${privateObjectId}', '${normalizationLeaseId}', statement_timestamp(),
         statement_timestamp() + interval '5 minutes', 1,
         statement_timestamp() + interval '5 minutes',
@@ -1043,7 +1043,7 @@ describe('Workshop validation and submission migration', () => {
       );
       begin;
       update workshop_profile_usage
-      set private_blob_reserved_bytes = 10485760, private_blob_bytes = 4096
+      set private_blob_reserved_bytes = 4096, private_blob_bytes = 4096
       where profile_id = '${profileId}';
       update workshop_private_image_objects
       set state = 'active', blob_url = 'https://private.example/${privateObjectId}',
@@ -1051,7 +1051,7 @@ describe('Workshop validation and submission migration', () => {
           updated_at = statement_timestamp()
       where private_object_id = '${privateObjectId}';
       update workshop_image_upload_intents
-      set state = 'ready', reserved_bytes = 10485760,
+      set state = 'ready', reserved_bytes = 4096,
           lease_id = null, lease_acquired_at = null, lease_expires_at = null,
           ready_at = statement_timestamp(),
           cleanup_next_attempt_at = upload_token_expires_at + interval '3 minutes',

@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { WorkshopAuthoringError } from '@/modules/authoring/domain';
-import { WORKSHOP_RAW_IMAGE_MAX_BYTES } from '@/modules/assets/domain';
 import { DYMOD_MAX_ENTRY_DOCUMENT_BYTES } from '@/modules/dymod/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
@@ -332,7 +331,7 @@ async function seedActivePrivateImage(): Promise<void> {
       set private_blob_reserved_bytes = private_blob_reserved_bytes + $1,
           private_blob_bytes = private_blob_bytes + 4096
       where profile_id = $2
-    `, [WORKSHOP_RAW_IMAGE_MAX_BYTES, ids.owner]);
+    `, [4096, ids.owner]);
     await database.query(`
       insert into workshop_image_upload_intents (
         upload_intent_id, client_request_id, owner_profile_id, package_record_id,
@@ -357,7 +356,7 @@ async function seedActivePrivateImage(): Promise<void> {
       ids.packageRecord,
       ids.draft,
       `quarantine/${ids.uploadIntent}/source`,
-      WORKSHOP_RAW_IMAGE_MAX_BYTES,
+      4096,
       ids.privateObject,
     ]);
     await database.query(`

@@ -388,7 +388,10 @@ const releaseAssetSchema = z.strictObject({
   pathname: z.string().max(512).regex(
     /^packages\/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/releases\/(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\/assets\/[0-9a-f]{64}\.webp$/u,
   ),
-  normalizerVersion: z.literal('sharp-static-webp-v1'),
+  normalizerVersion: z.enum([
+    'sharp-static-webp-v1',
+    'sharp-static-lossless-webp-v2',
+  ]),
   blobId: blobIdSchema,
   sha256: sha256Schema,
   byteLength: z.number().int().positive()

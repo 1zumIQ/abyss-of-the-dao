@@ -21,7 +21,12 @@ export const WORKSHOP_RELEASE_MAX_IMAGE_COUNT = 100;
 export const WORKSHOP_RELEASE_MAX_IMAGE_BYTES = 100 * 1024 * 1024;
 export const WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES = 128 * 1024 * 1024;
 
-export const WORKSHOP_IMAGE_NORMALIZER_VERSION = 'sharp-static-webp-v1' as const;
+export const WORKSHOP_IMAGE_NORMALIZER_VERSIONS = [
+  'sharp-static-webp-v1',
+  'sharp-static-lossless-webp-v2',
+] as const;
+export const WORKSHOP_IMAGE_NORMALIZER_VERSION =
+  'sharp-static-lossless-webp-v2' as const;
 export const WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE = 'image/webp' as const;
 
 export const WORKSHOP_IMAGE_NORMALIZER_OPTIONS = Object.freeze({
@@ -35,16 +40,8 @@ export const WORKSHOP_IMAGE_NORMALIZER_OPTIONS = Object.freeze({
     fastShrinkOnLoad: true,
   }),
   webp: Object.freeze({
-    quality: 90,
-    alphaQuality: 100,
     effort: 6,
-    lossless: false,
-    nearLossless: false,
-    smartSubsample: true,
-    smartDeblock: false,
-    minSize: false,
-    mixed: false,
-    preset: 'picture' as const,
+    lossless: true,
   }),
 });
 
@@ -56,6 +53,9 @@ export const WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES = [
 
 export const workshopSourceImageMediaTypeSchema = z.enum(
   WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
+);
+export const workshopImageNormalizerVersionSchema = z.enum(
+  WORKSHOP_IMAGE_NORMALIZER_VERSIONS,
 );
 
 export const workshopImageUploadIntentIdSchema = z.uuidv7();
@@ -169,7 +169,7 @@ export const normalizedImageUploadSchemaV1 = createEnvelopeSchema(
   z.object({
     uploadIntentId: workshopImageUploadIntentIdSchema,
     status: z.literal('ready'),
-    normalizerVersion: z.literal(WORKSHOP_IMAGE_NORMALIZER_VERSION),
+    normalizerVersion: workshopImageNormalizerVersionSchema,
     mimeType: z.literal(WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE),
     width: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE),
     height: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE),
@@ -199,7 +199,7 @@ export const privateImagePreviewMetadataSchemaV1 = createEnvelopeSchema(
 );
 
 export const normalizedPrivateImageMetadataSchemaV1 = z.strictObject({
-  normalizerVersion: z.literal(WORKSHOP_IMAGE_NORMALIZER_VERSION),
+  normalizerVersion: workshopImageNormalizerVersionSchema,
   blobId: blobIdSchema,
   sha256: sha256Schema,
   mimeType: z.literal(WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE),

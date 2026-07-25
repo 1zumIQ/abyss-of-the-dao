@@ -411,7 +411,26 @@ describe('Workshop asset HTTP handlers', () => {
     expect([...response.headers.keys()]).not.toContain('x-blob-pathname');
   });
 
-  it('quotes strong HTTP ETags and rejects an unsafe provider ETag', async () => {
+  it('preserves an already quoted strong HTTP ETag', async () => {
+    const getPreview = vi.fn<WorkshopImageAssetRequestService['getPreview']>(async () => ({
+      stream: new Blob([new Uint8Array([1])]).stream(),
+      metadata: { size: 1, etag: '"already-quoted"' },
+    }));
+    const handlers = createWorkshopAssetHttpHandlers({
+      getRequestService: () => serviceWith({ getPreview }),
+      environment,
+    });
+
+    const response = await handlers.getPrivatePreview(
+      new Request(`https://daoyuan.example/workshop/api/assets/private/${privateObjectId}`),
+      Promise.resolve({ privateObjectId }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('etag')).toBe('"already-quoted"');
+  });
+
+  it('rejects an unsafe provider ETag and cancels its stream', async () => {
     let cancelled = false;
     const getPreview = vi.fn<WorkshopImageAssetRequestService['getPreview']>(async () => ({
       stream: new ReadableStream<Uint8Array>({
@@ -419,7 +438,7 @@ describe('Workshop asset HTTP handlers', () => {
           cancelled = true;
         },
       }),
-      metadata: { size: 1, etag: '"already-quoted"' },
+      metadata: { size: 1, etag: 'unsafe"etag' },
     }));
     const handlers = createWorkshopAssetHttpHandlers({
       getRequestService: () => serviceWith({ getPreview }),

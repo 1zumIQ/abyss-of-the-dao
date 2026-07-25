@@ -4,7 +4,6 @@ import {
   normalizedPrivateImageMetadataSchemaV1,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
-  WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WorkshopImageError,
   workshopSourceImageMediaTypeSchema,
   type WorkshopImageErrorCode,
@@ -1981,7 +1980,7 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         .for('update');
       if (!object || object.pendingDeleteAt === null) return false;
       const nextIntentReservedBytes = intent?.rawReconciledAt === null
-        ? WORKSHOP_RAW_IMAGE_MAX_BYTES
+        ? intent.declaredByteLength
         : 0;
       const releasedReservationBytes = object.state === 'abandoning' && intent !== undefined
         ? intent.reservedBytes - nextIntentReservedBytes

@@ -224,7 +224,9 @@ type ReleaseDocumentWireV1 = {
     label: NormalizedDisplayName;
     path: AssetVirtualPath;
     pathname: RelativePathname;
-    normalizerVersion: "sharp-static-webp-v1";
+    normalizerVersion:
+      | "sharp-static-webp-v1"
+      | "sharp-static-lossless-webp-v2";
     blobId: `sha256:${Sha256Hex}`;
     sha256: Sha256Hex;
     byteLength: PositiveSafeInteger;

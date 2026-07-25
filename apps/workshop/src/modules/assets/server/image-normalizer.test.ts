@@ -107,6 +107,22 @@ describe('normalizeWorkshopImage', () => {
     expect(outputMetadata.hasAlpha).toBe(true);
   });
 
+  it('uses lossless WebP encoding without changing decoded source pixels', async () => {
+    const source = await createImage('png', 7, 5);
+    const sourcePixels = await sharp(source).ensureAlpha().raw().toBuffer();
+    const normalized = await normalizeWorkshopImage({
+      bytes: source,
+      declaredMediaType: 'image/png',
+    });
+    const normalizedPixels = await sharp(normalized.bytes).ensureAlpha().raw().toBuffer();
+
+    expect(WORKSHOP_IMAGE_NORMALIZER_OPTIONS.webp).toEqual({
+      effort: 6,
+      lossless: true,
+    });
+    expect(normalizedPixels.equals(sourcePixels)).toBe(true);
+  });
+
   it('uses a fixed inside resize configuration for oversized input', async () => {
     const source = await createImage('png', 5_000, 10);
     const normalized = await normalizeWorkshopImage({

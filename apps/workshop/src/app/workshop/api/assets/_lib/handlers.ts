@@ -89,7 +89,13 @@ const privatePreviewStreamSchema = z.strictObject({
 const privatePreviewReadSchema = z.strictObject({
   stream: readableByteStreamSchema,
   metadata: z.strictObject({
-    etag: z.string().min(1).max(1_024).regex(/^[!#-~]+$/u),
+    etag: z.string().min(1).max(1_024).refine(
+      (value) => (
+        /^[!#-~]+$/u.test(value)
+        || /^"[\u0021\u0023-\u007e]*"$/u.test(value)
+      ),
+      'Private image ETag must be a strong HTTP entity tag or opaque provider token',
+    ),
     size: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES).safe(),
   }).passthrough(),
 }).passthrough();
@@ -110,6 +116,10 @@ const PRIVATE_PREVIEW_HEADERS = Object.freeze({
   'Content-Security-Policy': "default-src 'none'; sandbox",
   'Cross-Origin-Resource-Policy': 'same-origin',
 } satisfies Readonly<Record<string, string>>);
+
+function previewEtagHeader(etag: string): string {
+  return etag.startsWith('"') ? etag : `"${etag}"`;
+}
 
 type DynamicParameter = Readonly<Record<string, string>>;
 export type WorkshopAssetHandlerDependencies = Readonly<{
@@ -338,7 +348,7 @@ export function createWorkshopAssetHttpHandlers(
           ...PRIVATE_PREVIEW_HEADERS,
           'Content-Type': WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
           'Content-Length': String(preview.metadata.size),
-          ETag: `"${preview.metadata.etag}"`,
+          ETag: previewEtagHeader(preview.metadata.etag),
         },
       });
     } catch (error) {
@@ -385,7 +395,7 @@ export function createWorkshopAssetHttpHandlers(
           ...PRIVATE_PREVIEW_HEADERS,
           'Content-Type': WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
           'Content-Length': String(preview.metadata.size),
-          ETag: `"${preview.metadata.etag}"`,
+          ETag: previewEtagHeader(preview.metadata.etag),
         },
       });
     } catch (error) {

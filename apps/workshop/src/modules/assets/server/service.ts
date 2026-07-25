@@ -62,8 +62,6 @@ import type {
   WorkshopImagePersistenceResult,
 } from './persistence';
 
-const NORMALIZATION_PEAK_RESERVATION_BYTES =
-  WORKSHOP_RAW_IMAGE_MAX_BYTES + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
 const CLIENT_UPLOAD_TOKEN_TTL_MS = 10 * 60 * 1_000;
 // The 15-minute maintenance cadence needs margin below the hard 24-hour retention ceiling.
 const QUARANTINE_TTL_MS = 23 * 60 * 60 * 1_000;
@@ -125,6 +123,10 @@ const DETERMINISTIC_NORMALIZATION_FAILURE_CODES: ReadonlySet<WorkshopImageErrorC
   'NORMALIZED_SIZE_EXCEEDED',
   'NORMALIZATION_FAILED',
 ]);
+
+function normalizationPeakReservationBytes(declaredByteLength: number): number {
+  return declaredByteLength + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
+}
 
 export type WorkshopImageTransactionRunner<Transaction> = <Result>(
   operation: (transaction: Transaction) => Promise<Result>,
@@ -643,7 +645,7 @@ export function createWorkshopImageAssetService<Transaction>(
         uploadIntentId,
         privateObjectId,
         quarantinePathname: buildQuarantineBlobPathname({ uploadIntentId }),
-        reservedBytes: NORMALIZATION_PEAK_RESERVATION_BYTES,
+        reservedBytes: normalizationPeakReservationBytes(command.data.declaredByteLength),
         createdAt,
         uploadTokenExpiresAt: new Date(createdAt.getTime() + CLIENT_UPLOAD_TOKEN_TTL_MS),
         expiresAt: new Date(createdAt.getTime() + QUARANTINE_TTL_MS),
@@ -673,7 +675,7 @@ export function createWorkshopImageAssetService<Transaction>(
       return Object.freeze({
         pathname: intent.quarantinePathname,
         allowedContentTypes: WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
-        maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+        maximumSizeInBytes: intent.declaredByteLength,
         validUntil: intent.uploadTokenExpiresAt.getTime(),
         tokenPayload: intent.uploadIntentId,
         callbackUrl: uploadCallbackUrl,

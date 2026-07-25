@@ -109,7 +109,7 @@ async function installActivePrivateAsset(input: Readonly<{
   await testDatabase.database.exec(`
     begin;
     update workshop_profile_usage
-    set private_blob_reserved_bytes = private_blob_reserved_bytes + 18874368
+    set private_blob_reserved_bytes = private_blob_reserved_bytes + 8392704
     where profile_id = '${profileId}';
     insert into workshop_image_upload_intents (
       upload_intent_id, client_request_id, owner_profile_id, package_record_id,
@@ -122,7 +122,7 @@ async function installActivePrivateAsset(input: Readonly<{
       '${input.uploadIntentId}', '${input.clientRequestId}', '${profileId}',
       '${validationTestIds.packageRecordId}', '${validationTestIds.draftId}',
       'preview', 'processing', 'quarantine/${input.uploadIntentId}/source',
-      4096, 18874368, 4096, 'image/png', 'raw-etag-${input.assetId}',
+      4096, 8392704, 4096, 'image/png', 'raw-etag-${input.assetId}',
       statement_timestamp(), '${input.privateObjectId}', '${input.leaseId}',
       statement_timestamp(), statement_timestamp() + interval '5 minutes', 1,
       statement_timestamp() + interval '5 minutes',
@@ -152,7 +152,7 @@ async function installActivePrivateAsset(input: Readonly<{
         updated_at = statement_timestamp()
     where private_object_id = '${input.privateObjectId}';
     update workshop_image_upload_intents
-    set state = 'ready', reserved_bytes = 10485760,
+    set state = 'ready', reserved_bytes = 4096,
         lease_id = null, lease_acquired_at = null, lease_expires_at = null,
         ready_at = statement_timestamp(),
         cleanup_next_attempt_at = upload_token_expires_at + interval '3 minutes',

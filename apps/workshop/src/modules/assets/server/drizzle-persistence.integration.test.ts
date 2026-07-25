@@ -409,7 +409,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       from workshop_profile_usage where profile_id = $1
     `, [profileId], { rowMode: 'object' });
     expect(Number(reservationBeforeCallback.rows[0]!.reserved)).toBe(
-      WORKSHOP_RAW_IMAGE_MAX_BYTES + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+      source.byteLength + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
     );
     await expect(inTransaction((transaction) => service.beginUpload(
       actor,
@@ -428,7 +428,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       { requestedPathname: begun.data.serverChosenUploadPathname, uploadIntentId },
     ));
     expect(policy).toMatchObject({
-      maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+      maximumSizeInBytes: source.byteLength,
       tokenPayload: uploadIntentId,
       callbackUrl:
         'https://workshop.example/workshop/api/internal/blob/upload-completed',
@@ -440,7 +440,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       from workshop_profile_usage where profile_id = $1
     `, [profileId], { rowMode: 'object' });
     expect(Number(reservationAfterCallback.rows[0]!.reserved)).toBe(
-      WORKSHOP_RAW_IMAGE_MAX_BYTES + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+      source.byteLength + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
     );
 
     const firstClaim = await inTransaction((transaction) => service.claimNormalization(
@@ -472,7 +472,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     expect(ready.rows[0]).toMatchObject({
       state: 'ready',
       object_state: 'active',
-      reserved: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+      reserved: source.byteLength,
     });
     expect(Number(ready.rows[0]!.actual)).toBeGreaterThan(0);
     expect(ready.rows[0]!.raw_deleted_at).toBeNull();
@@ -622,8 +622,8 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       raw_deleted_at: null,
       raw_reconciled_at: null,
     });
-    expect(Number(rawLedger.rows[0]!.reserved_bytes)).toBe(WORKSHOP_RAW_IMAGE_MAX_BYTES);
-    expect(Number(rawLedger.rows[0]!.usage_reserved)).toBe(WORKSHOP_RAW_IMAGE_MAX_BYTES);
+    expect(Number(rawLedger.rows[0]!.reserved_bytes)).toBe(source.byteLength);
+    expect(Number(rawLedger.rows[0]!.usage_reserved)).toBe(source.byteLength);
     expect(blob.has(begun.data.serverChosenUploadPathname)).toBe(false);
 
     blob.seed(begun.data.serverChosenUploadPathname, source, 'image/png');
@@ -936,10 +936,10 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       raw_deleted_at: null,
     });
     expect(Number(swept.rows[0]!.reserved_bytes)).toBe(
-      WORKSHOP_RAW_IMAGE_MAX_BYTES + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+      source.byteLength + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
     );
     expect(Number(swept.rows[0]!.usage_reserved)).toBe(
-      WORKSHOP_RAW_IMAGE_MAX_BYTES + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+      source.byteLength + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
     );
     expect(swept.rows[0]!.cleanup_next_attempt_at).not.toBeNull();
 

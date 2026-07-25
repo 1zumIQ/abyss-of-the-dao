@@ -36,6 +36,29 @@ const trustedCatalogV2MigrationName =
   '20260720161134_workshop_trusted_catalog_v2.sql';
 const registryQueueOrdinalMigrationName =
   '20260721020007_workshop_registry_queue_ordinal.sql';
+const losslessImageMigrationName =
+  '20260725123954_lethal_fallen_one.sql';
+const preLosslessImageMigrationNames = [
+  ...preManagedImageMigrationNames,
+  managedImageMigrationName,
+  validationMigrationName,
+  reviewMigrationName,
+  reviewClaimLineageMigrationName,
+  ...publicationMigrationNames,
+  finalDeliveryMigrationName,
+  finalIntegrityMigrationName,
+  rulesetEnvelopeCompatibilityMigrationName,
+  registryPersistenceMigrationName,
+  registryGuardMigrationName,
+  trustedCatalogV2MigrationName,
+  identitySnapshotProvenanceMigrationName,
+  registryQueueOrdinalMigrationName,
+  '20260721025859_workshop_package_availability.sql',
+  '20260721035809_spotty_ogun.sql',
+  '20260721045306_yummy_mongu.sql',
+  '20260722052912_workshop_operator_role_grants.sql',
+  '20260723203553_workshop-private-artifacts.sql',
+] as const;
 
 async function applyMigration(database: PGlite, migrationName: string): Promise<void> {
   const migration = await readFile(resolve(migrationDirectory, migrationName), 'utf8');
@@ -1029,4 +1052,137 @@ describe('Workshop V1 integrity migration', () => {
       await database.close();
     }
   }, 30_000);
+});
+
+describe('Workshop lossless image migration', () => {
+  it('rebalances legacy upload reservations without changing stored image usage', async () => {
+    const database = new PGlite();
+    const profileId = '01890d57-02d8-7cc1-98a1-123456789ba0';
+    const packageRecordId = '01890d57-02d8-7cc1-98a1-123456789ba1';
+    const workItemId = '01890d57-02d8-7cc1-98a1-123456789ba2';
+    const draftId = '01890d57-02d8-7cc1-98a1-123456789ba3';
+    const declaredByteLength = 1_787_736;
+    const oldPeakReservationBytes = 18_874_368;
+    const oldRawReservationBytes = 10_485_760;
+    const normalizedReservationBytes = 8_388_608;
+
+    try {
+      for (const migrationName of preLosslessImageMigrationNames) {
+        await applyMigration(database, migrationName);
+      }
+      await database.exec(`
+        insert into workshop_publisher_profiles (
+          profile_id, discord_subject_key, publisher_id,
+          last_known_username, last_known_display_name
+        ) values (
+          '${profileId}', 'dsk_v1_${'b'.repeat(64)}',
+          'pub_v1_${'c'.repeat(32)}', 'lossless', 'Lossless'
+        );
+        insert into workshop_profile_usage (
+          profile_id, private_blob_bytes, private_blob_reserved_bytes
+        ) values (
+          '${profileId}', 91428, ${oldPeakReservationBytes * 2 + oldRawReservationBytes}
+        );
+        insert into workshop_packages (
+          package_record_id, type, slug, owner_profile_id,
+          publisher_id, created_by_profile_id
+        ) values (
+          '${packageRecordId}', 'mod', 'lossless', '${profileId}',
+          'pub_v1_${'c'.repeat(32)}', '${profileId}'
+        );
+        insert into workshop_package_version_workflows (
+          work_item_id, package_record_id, created_by_profile_id
+        ) values ('${workItemId}', '${packageRecordId}', '${profileId}');
+        insert into workshop_authoring_drafts (
+          draft_id, work_item_id, content_envelope, content_hash, payload_bytes,
+          created_by_profile_id, updated_by_profile_id
+        ) values (
+          '${draftId}', '${workItemId}', '{"schemaVersion":1,"data":{}}',
+          '${'d'.repeat(64)}', 29, '${profileId}', '${profileId}'
+        );
+        insert into workshop_image_upload_intents (
+          upload_intent_id, client_request_id, owner_profile_id, package_record_id,
+          draft_id, environment, quarantine_pathname, declared_byte_length,
+          reserved_bytes, private_object_id, upload_token_expires_at,
+          expires_at, raw_reconcile_until_at
+        ) values
+          (
+            '01890d57-02d8-7cc1-98a1-123456789ba4',
+            '01890d57-02d8-7cc1-98a1-123456789ba5',
+            '${profileId}', '${packageRecordId}', '${draftId}', 'preview',
+            'quarantine/01890d57-02d8-7cc1-98a1-123456789ba4/source',
+            ${declaredByteLength}, ${oldPeakReservationBytes},
+            '01890d57-02d8-7cc1-98a1-123456789ba6',
+            statement_timestamp() + interval '10 minutes',
+            statement_timestamp() + interval '23 hours',
+            statement_timestamp() + interval '23 hours'
+          ),
+          (
+            '01890d57-02d8-7cc1-98a1-123456789ba7',
+            '01890d57-02d8-7cc1-98a1-123456789ba8',
+            '${profileId}', '${packageRecordId}', '${draftId}', 'preview',
+            'quarantine/01890d57-02d8-7cc1-98a1-123456789ba7/source',
+            ${declaredByteLength}, ${oldPeakReservationBytes},
+            '01890d57-02d8-7cc1-98a1-123456789ba9',
+            statement_timestamp() + interval '10 minutes',
+            statement_timestamp() + interval '23 hours',
+            statement_timestamp() + interval '23 hours'
+          );
+        insert into workshop_image_upload_intents (
+          upload_intent_id, client_request_id, owner_profile_id, package_record_id,
+          draft_id, environment, state, quarantine_pathname, declared_byte_length,
+          reserved_bytes, private_object_id, failure_code, failed_at,
+          cleanup_next_attempt_at, upload_token_expires_at,
+          expires_at, raw_reconcile_until_at
+        ) values (
+          '01890d57-02d8-7cc1-98a1-123456789baa',
+          '01890d57-02d8-7cc1-98a1-123456789bab',
+          '${profileId}', '${packageRecordId}', '${draftId}', 'preview', 'failed',
+          'quarantine/01890d57-02d8-7cc1-98a1-123456789baa/source',
+          ${declaredByteLength}, ${oldRawReservationBytes},
+          '01890d57-02d8-7cc1-98a1-123456789bac',
+          'NORMALIZATION_FAILED', statement_timestamp(),
+          statement_timestamp() + interval '13 minutes',
+          statement_timestamp() + interval '10 minutes',
+          statement_timestamp() + interval '23 hours',
+          statement_timestamp() + interval '23 hours'
+        );
+      `);
+
+      await applyMigration(database, losslessImageMigrationName);
+
+      const expectedPeakReservationBytes =
+        declaredByteLength + normalizedReservationBytes;
+      const usage = await database.query<{
+        private_blob_bytes: number;
+        private_blob_reserved_bytes: number;
+      }>(`
+        select private_blob_bytes::int, private_blob_reserved_bytes::int
+        from workshop_profile_usage
+        where profile_id = $1
+      `, [profileId]);
+      expect(usage.rows).toEqual([{
+        private_blob_bytes: 91_428,
+        private_blob_reserved_bytes:
+          expectedPeakReservationBytes * 2 + declaredByteLength,
+      }]);
+
+      const reservations = await database.query<{
+        state: string;
+        reserved_bytes: number;
+      }>(`
+        select state::text, reserved_bytes::int
+        from workshop_image_upload_intents
+        where owner_profile_id = $1
+        order by upload_intent_id
+      `, [profileId]);
+      expect(reservations.rows).toEqual([
+        { state: 'reserved', reserved_bytes: expectedPeakReservationBytes },
+        { state: 'reserved', reserved_bytes: expectedPeakReservationBytes },
+        { state: 'failed', reserved_bytes: declaredByteLength },
+      ]);
+    } finally {
+      await database.close();
+    }
+  });
 });
