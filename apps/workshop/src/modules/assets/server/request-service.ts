@@ -27,7 +27,17 @@ import type {
 } from './service';
 
 const CLIENT_UPLOAD_TOKEN_MAX_AGE_MS = 10 * 60 * 1_000;
-const WORKSHOP_IMAGE_UPLOAD_CALLBACK_PATH = '/workshop/api/assets/uploads';
+export const WORKSHOP_IMAGE_UPLOAD_CALLBACK_PATH =
+  '/workshop/api/internal/blob/upload-completed';
+
+type WorkshopGenerateClientTokenResult = Extract<
+  WorkshopClientUploadResult,
+  Readonly<{ type: 'blob.generate-client-token' }>
+>;
+type WorkshopUploadCompletedResult = Extract<
+  WorkshopClientUploadResult,
+  Readonly<{ type: 'blob.upload-completed' }>
+>;
 
 export const workshopImageUploadCallbackUrlSchema = z.url().max(2_048).superRefine(
   (value, context) => {
@@ -71,11 +81,15 @@ export type WorkshopImageAssetRequestService = Readonly<{
     command: unknown,
     environment?: Readonly<Record<string, string | undefined>>,
   ) => Promise<BegunImageUploadV1>;
-  handleUpload: (
+  generateUploadToken: (
     request: Request,
     body: unknown,
     environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<WorkshopClientUploadResult>;
+  ) => Promise<WorkshopGenerateClientTokenResult>;
+  completeUpload: (
+    request: Request,
+    body: unknown,
+  ) => Promise<WorkshopUploadCompletedResult>;
   normalizeUpload: (
     request: Request,
     command: unknown,
@@ -167,8 +181,8 @@ export function createWorkshopImageAssetRequestService<Transaction>(
       (actor, transaction) => assets.beginUpload(actor, transaction, command),
     ),
 
-    async handleUpload(request, body, environment) {
-      return privateStore.handleUpload({
+    async generateUploadToken(request, body, environment) {
+      const result = await privateStore.handleUpload({
         request,
         body,
         async authorize(requestedPathname, clientPayload, multipart) {
@@ -189,12 +203,33 @@ export function createWorkshopImageAssetRequestService<Transaction>(
             now: now(),
           });
         },
+        async completed() {
+          throw new WorkshopImageRequestProtocolError('request');
+        },
+      });
+      if (result.type !== 'blob.generate-client-token') {
+        throw new WorkshopImageRequestProtocolError('request');
+      }
+      return result;
+    },
+
+    async completeUpload(request, body) {
+      const result = await privateStore.handleUpload({
+        request,
+        body,
+        async authorize() {
+          throw new WorkshopImageRequestProtocolError('request');
+        },
         async completed({ tokenPayload }) {
           await assets.recordUploadCallback({
             uploadIntentId: asUploadIntentId(tokenPayload),
           });
         },
       });
+      if (result.type !== 'blob.upload-completed') {
+        throw new WorkshopImageRequestProtocolError('request');
+      }
+      return result;
     },
 
     async normalizeUpload(request, command, environment) {

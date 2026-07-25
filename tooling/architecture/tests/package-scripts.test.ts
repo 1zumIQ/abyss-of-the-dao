@@ -397,11 +397,11 @@ describe('monorepo package scripts', () => {
     );
   });
 
-  it('keeps unfinished Workshop off Production while retaining Preview', () => {
+  it('enables Workshop Production only from main while retaining Preview', () => {
     expect(workshopVercelJson.git?.deploymentEnabled).toEqual({
       '*': false,
       dev: true,
-      main: false,
+      main: true,
     });
   });
 

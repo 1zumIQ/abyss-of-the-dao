@@ -1,0 +1,337 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { relative, resolve } from 'node:path';
+
+import {
+  getRewrittenUrl,
+  isRewrite,
+  unstable_doesMiddlewareMatch,
+} from 'next/experimental/testing/server';
+import { NextRequest } from 'next/server';
+import { describe, expect, it, vi } from 'vitest';
+
+import {
+  classifyWorkshopAccessRequest,
+  createWorkshopAccessProxy,
+  createWorkshopProductionAccessPolicy,
+  WORKSHOP_ACCESS_GATE_DENIED_PATH,
+  WORKSHOP_ACCESS_GATE_PREPARING_PATH,
+  WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH,
+  WORKSHOP_REGISTRY_DISCOVERY_PATH,
+  type WorkshopProductionAccessResult,
+} from '@/modules/access/server';
+
+const PROXY_CONFIG = Object.freeze({
+  matcher: [
+    '/workshop/:path*',
+    '/workshop-static/registry/v1/current.json',
+  ],
+});
+
+function workshopRequest(
+  pathname: string,
+  init: ConstructorParameters<typeof NextRequest>[1] = {},
+  host = 'daoyuan.example',
+): NextRequest {
+  return new NextRequest(`https://${host}${pathname}`, init);
+}
+
+function accessProxy(result: WorkshopProductionAccessResult) {
+  const readAccess = vi.fn(async () => result);
+  return {
+    readAccess,
+    proxy: createWorkshopAccessProxy({ readAccess }),
+  };
+}
+
+function appEntryFiles(root: string): string[] {
+  return readdirSync(root, { withFileTypes: true }).flatMap((entry) => {
+    const pathname = resolve(root, entry.name);
+    if (entry.isDirectory()) return appEntryFiles(pathname);
+    return /\/(?:page|route)\.tsx?$/u.test(pathname) ? [pathname] : [];
+  });
+}
+
+function entryPathname(appRoot: string, filename: string): string {
+  const segments = relative(appRoot, filename)
+    .replace(/\/(?:page|route)\.tsx?$/u, '')
+    .split('/')
+    .filter((segment) => !(segment.startsWith('(') && segment.endsWith(')')));
+  return `/${segments.map((segment) => decodeURIComponent(segment)).join('/')}`;
+}
+
+describe('Workshop access Proxy coverage', () => {
+  it('keeps the Next.js Proxy matcher synchronized with the tested paths', () => {
+    const source = readFileSync(
+      resolve(process.cwd(), 'src/proxy.ts'),
+      'utf8',
+    );
+    const pathLiterals = [...source.matchAll(/'(\/[^']+)'/gu)]
+      .map((match) => match[1]);
+
+    expect(pathLiterals).toEqual(PROXY_CONFIG.matcher);
+  });
+
+  it.each([
+    ['/workshop', true],
+    ['/workshop/create', true],
+    ['/workshop/api/registry/packages', true],
+    [WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH, true],
+    [WORKSHOP_REGISTRY_DISCOVERY_PATH, true],
+    ['/workshop-static/chunks/app.js', false],
+    ['/_next/static/chunks/app.js', false],
+    ['/.well-known/workflow/v1/step', false],
+    ['/api/auth/discord', false],
+    ['/workshop-adjacent', false],
+  ])('matches %s only when expected', (url, expected) => {
+    expect(unstable_doesMiddlewareMatch({
+      config: PROXY_CONFIG,
+      url: `https://daoyuan.example${url}`,
+    })).toBe(expected);
+  });
+
+  it.each([
+    ['/workshop', 'GET', 'user'],
+    ['/workshop/api/admin/packages', 'POST', 'user'],
+    [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'GET', 'user'],
+    ['/workshop/api/internal/maintenance/assets', 'POST', 'maintenance-machine'],
+    [WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH, 'POST', 'blob-callback-machine'],
+    [`${WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH}/extra`, 'POST', 'user'],
+    ['/workshop/api/registry/dymod-keys', 'OPTIONS', 'registry-cors-preflight'],
+    ['/workshop/api/registry/dymod-keys', 'GET', 'user'],
+    [WORKSHOP_ACCESS_GATE_PREPARING_PATH, 'GET', 'gate-display'],
+    [WORKSHOP_ACCESS_GATE_DENIED_PATH, 'GET', 'gate-display'],
+    ['/workshop-static/chunks/app.js', 'GET', 'outside'],
+  ] as const)('classifies %s %s as %s', (pathname, method, expected) => {
+    expect(classifyWorkshopAccessRequest(pathname, method)).toBe(expected);
+  });
+
+  it('requires every App Router entry to remain explicitly classified', () => {
+    const appRoot = resolve(process.cwd(), 'src/app');
+    const entries = appEntryFiles(appRoot).map((filename) => ({
+      filename,
+      pathname: entryPathname(appRoot, filename),
+    }));
+
+    expect(entries.length).toBeGreaterThan(0);
+    for (const entry of entries) {
+      const routeClass = classifyWorkshopAccessRequest(entry.pathname, 'GET');
+      expect(
+        routeClass,
+        `${relative(process.cwd(), entry.filename)} is outside the access map`,
+      ).not.toBe('outside');
+    }
+  });
+
+  it.each([
+    ['/workshop/api/internal/maintenance/assets', 'POST'],
+    [WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH, 'POST'],
+    ['/workshop/api/registry/dymod-keys', 'OPTIONS'],
+    [WORKSHOP_ACCESS_GATE_PREPARING_PATH, 'GET'],
+    [WORKSHOP_ACCESS_GATE_DENIED_PATH, 'GET'],
+  ])('bypasses only the isolated %s %s route', async (pathname, method) => {
+    const gate = accessProxy({ kind: 'denied' });
+
+    const response = await gate.proxy(workshopRequest(pathname, { method }));
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('x-middleware-next')).toBe('1');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBeNull();
+    expect(gate.readAccess).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ kind: 'unauthenticated' }, WORKSHOP_ACCESS_GATE_PREPARING_PATH],
+    [{ kind: 'denied' }, WORKSHOP_ACCESS_GATE_DENIED_PATH],
+    [
+      { kind: 'unavailable', reason: 'flags' },
+      WORKSHOP_ACCESS_GATE_PREPARING_PATH,
+    ],
+  ] as const)('rewrites a rejected page without redirecting its URL', async (
+    result,
+    destination,
+  ) => {
+    const gate = accessProxy(result);
+    const response = await gate.proxy(workshopRequest(
+      '/workshop/create?untrusted=1',
+    ));
+
+    expect(response.status).toBe(200);
+    expect(isRewrite(response)).toBe(true);
+    expect(new URL(getRewrittenUrl(response) ?? '').pathname).toBe(destination);
+    expect(new URL(getRewrittenUrl(response) ?? '').search).toBe('');
+    expect(response.headers.get('location')).toBeNull();
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('x-daoyuan-zone')).toBe('workshop');
+    expect(response.headers.get('x-robots-tag'))
+      .toBe('noindex, nofollow, noarchive');
+  });
+
+  it.each([
+    [{ kind: 'unauthenticated' }, 401, null],
+    [{ kind: 'denied' }, 403, null],
+    [{ kind: 'unavailable', reason: 'flags' }, 503, '60'],
+  ] as const)('returns an empty %i user API response', async (
+    result,
+    status,
+    retryAfter,
+  ) => {
+    const gate = accessProxy(result);
+    const response = await gate.proxy(workshopRequest(
+      '/workshop/api/authoring/dashboard',
+    ));
+
+    expect(response.status).toBe(status);
+    expect(await response.text()).toBe('');
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('x-daoyuan-zone')).toBe('workshop');
+    expect(response.headers.get('x-robots-tag'))
+      .toBe('noindex, nofollow, noarchive');
+    expect(response.headers.get('retry-after')).toBe(retryAfter);
+  });
+
+  it('gates Registry discovery as an API response', async () => {
+    const gate = accessProxy({ kind: 'denied' });
+
+    const response = await gate.proxy(workshopRequest(
+      WORKSHOP_REGISTRY_DISCOVERY_PATH,
+    ));
+
+    expect(response.status).toBe(403);
+    expect(await response.text()).toBe('');
+  });
+
+  it('lets a signed callback finish while subsequent user upload work stays gated', async () => {
+    const gate = accessProxy({ kind: 'denied' });
+
+    const callback = await gate.proxy(workshopRequest(
+      WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH,
+      { method: 'POST' },
+    ));
+    const normalize = await gate.proxy(workshopRequest(
+      '/workshop/api/assets/upload-intents/opaque-intent/normalize',
+      { method: 'POST' },
+    ));
+
+    expect(callback.status).toBe(200);
+    expect(normalize.status).toBe(403);
+    expect(gate.readAccess).toHaveBeenCalledOnce();
+  });
+
+  it('adds Production cache and indexing headers without forwarding authority', async () => {
+    const gate = accessProxy({
+      kind: 'allowed',
+      source: 'production-flag',
+    });
+
+    const response = await gate.proxy(workshopRequest('/workshop/api/admin'));
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('x-middleware-next')).toBe('1');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('x-daoyuan-zone')).toBe('workshop');
+    expect(response.headers.get('x-robots-tag'))
+      .toBe('noindex, nofollow, noarchive');
+    expect([...response.headers.keys()].filter((name) => (
+      /principal|access-granted|discord|subject/u.test(name)
+    ))).toEqual([]);
+  });
+
+  it('does not expose the verified targeting subject in a rejected response', async () => {
+    const verifiedSubject = 'opaque-verified-subject';
+    const policy = createWorkshopProductionAccessPolicy({
+      readSession: async () => ({
+        principal: { provider: 'discord', subject: verifiedSubject },
+        identitySnapshot: {
+          username: 'fixture',
+          displayName: 'Fixture',
+          avatarHash: null,
+        },
+        issuedAt: 1_722_000_000,
+      }),
+      evaluateFlag: async () => false,
+    });
+    const proxy = createWorkshopAccessProxy({
+      readAccess: (request) => policy(request, {
+        VERCEL_ENV: 'production',
+        FLAGS: 'configured-for-test',
+      }),
+    });
+
+    const response = await proxy(workshopRequest(
+      '/workshop/api/authoring/dashboard',
+    ));
+    const responseSurface = JSON.stringify({
+      headers: [...response.headers],
+      body: await response.text(),
+    });
+
+    expect(response.status).toBe(403);
+    expect(responseSurface).not.toContain(verifiedSubject);
+  });
+
+  it('leaves non-Production responses byte-for-byte outside the temporary gate', async () => {
+    const gate = accessProxy({
+      kind: 'allowed',
+      source: 'non-production',
+    });
+
+    const response = await gate.proxy(workshopRequest('/workshop'));
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('x-middleware-next')).toBe('1');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBeNull();
+    expect(response.headers.get('x-robots-tag')).toBeNull();
+  });
+
+  it('applies the same gate to Wiki and direct Workshop hosts', async () => {
+    const gate = accessProxy({ kind: 'denied' });
+
+    const wiki = await gate.proxy(workshopRequest(
+      '/workshop/api/registry/packages',
+      {},
+      'daoyuan.example',
+    ));
+    const direct = await gate.proxy(workshopRequest(
+      '/workshop/api/registry/packages',
+      {},
+      'workshop.example',
+    ));
+
+    expect(wiki.status).toBe(403);
+    expect(direct.status).toBe(403);
+    expect(gate.readAccess).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not treat client overrides or DPoP credentials as Production access', async () => {
+    const readSession = vi.fn(async () => null);
+    const evaluateFlag = vi.fn(async () => true);
+    const policy = createWorkshopProductionAccessPolicy({
+      readSession,
+      evaluateFlag,
+    });
+    const proxy = createWorkshopAccessProxy({
+      readAccess: (request) => policy(request, {
+        VERCEL_ENV: 'production',
+        FLAGS: 'configured-for-test',
+      }),
+    });
+    const response = await proxy(workshopRequest(
+      '/workshop/api/registry/packages/example/releases/1.0.0/artifact',
+      {
+        headers: {
+          Authorization: 'DPoP client-credential',
+          DPoP: 'client-proof',
+          Cookie: 'vercel-flag-overrides=enabled',
+          'X-Workshop-Identity': 'client-supplied',
+          'X-Workshop-Access-Granted': 'true',
+        },
+      },
+    ));
+
+    expect(response.status).toBe(401);
+    expect(readSession).toHaveBeenCalledOnce();
+    expect(evaluateFlag).not.toHaveBeenCalled();
+  });
+});

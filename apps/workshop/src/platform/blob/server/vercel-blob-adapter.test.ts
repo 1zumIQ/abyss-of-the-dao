@@ -918,6 +918,53 @@ describe('Vercel Blob adapter', () => {
     );
   });
 
+  it.each([
+    ['missing', undefined],
+    ['forged', 'not-a-valid-provider-signature'],
+  ])('rejects a %s callback signature before completing an upload', async (
+    _name,
+    signature,
+  ) => {
+    const privateToken = 'vercel_blob_rw_privatestore_privatesecret';
+    const providerBody = {
+      type: 'blob.upload-completed' as const,
+      payload: {
+        blob: {
+          url: 'https://blob.example/provider-object',
+          downloadUrl: 'https://blob.example/provider-object?download=1',
+          pathname,
+          contentType: 'image/webp',
+          contentDisposition: 'inline',
+          etag: 'provider-etag',
+        },
+        tokenPayload: 'server-owned-provider-intent',
+      },
+    };
+    const completed = vi.fn<
+      NonNullable<WorkshopClientUploadRequest['completed']>
+    >(async () => undefined);
+    const platform = createVercelBlobPlatform({
+      environment: 'preview',
+      publicToken: 'vercel_blob_rw_publicstore_publicsecret',
+      privateToken,
+    });
+    const headers = new Headers();
+    if (signature) headers.set('x-vercel-signature', signature);
+
+    await expect(platform.privateStore.handleUpload({
+      request: new Request(
+        'https://example.test/workshop/api/internal/blob/upload-completed',
+        { method: 'POST', headers },
+      ),
+      body: providerBody,
+      authorize: async () => {
+        throw new Error('not reached');
+      },
+      completed,
+    })).rejects.toBeInstanceOf(Error);
+    expect(completed).not.toHaveBeenCalled();
+  });
+
   it('rejects malformed vendor events before invoking the SDK or authorization', async () => {
     const mocks = operationMocks();
     const authorize = vi.fn<WorkshopClientUploadRequest['authorize']>();

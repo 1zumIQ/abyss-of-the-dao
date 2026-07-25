@@ -827,6 +827,7 @@ DPoP consumer fallback 不把 access token 字段追加进 external result v1；
 - 会话 JWE、OAuth state、PKCE verifier 和 HMAC 密钥均只存在于服务端或 HttpOnly Cookie。
 - 额度 Redis key 使用共享 `APPLAUSE_IP_HMAC_SECRET` 对 Discord ID 做版本化 HMAC；来源限流也使用该密钥，但只对归一化 IP 计算。
 - 原始 Discord ID 不进入 quota key、quota 响应、日志、Analytics、客户端存储或 BroadcastChannel。`characterId` 只作为当日角色子额度的非身份维度进入 Redis 临时聚合、当前会话的已触达角色缓存和同源 quota hint。
+- 唯一例外是 [`workshop-production-access-gate.md`](./workshop-production-access-gate.md) 定义的临时 Production 准入：原始 Discord ID 只允许进入 Vercel Flags 的 server-side targeting 配置与 evaluation entity；仍不得进入客户端、应用日志、Analytics、数据库、Redis、URL、测试 fixture 或仓库配置。
 - `APPLAUSE_IP_HMAC_SECRET` 同时保护账户额度 identifier 与 HMAC IP 来源滑动限流。JA4 只留在 Vercel WAF 层，不再构成应用账户额度身份。
 - OAuth `state`、相对 return URL、消息 origin/source、session schema 与 Discord User DTO 必须严格校验；异常 fail closed。
 - 不记录成功登录、退出、点赞人物或 OAuth 事件。服务错误日志只使用固定分类，不附带 token、code、state、Cookie、Discord ID、profile、characterId、grant 或完整 URL。

@@ -9,19 +9,19 @@ describe('Workshop image asset runtime callback URL', () => {
   it.each([
     [
       'https://daoyuan.example',
-      'https://daoyuan.example/workshop/api/assets/uploads',
+      'https://daoyuan.example/workshop/api/internal/blob/upload-completed',
     ],
     [
       'https://preview.daoyuan.example/',
-      'https://preview.daoyuan.example/workshop/api/assets/uploads',
+      'https://preview.daoyuan.example/workshop/api/internal/blob/upload-completed',
     ],
     [
       'http://127.0.0.1:3000',
-      'http://127.0.0.1:3000/workshop/api/assets/uploads',
+      'http://127.0.0.1:3000/workshop/api/internal/blob/upload-completed',
     ],
     [
       'http://localhost:3000',
-      'http://localhost:3000/workshop/api/assets/uploads',
+      'http://localhost:3000/workshop/api/internal/blob/upload-completed',
     ],
   ])('derives the exact callback from the configured public origin', (origin, expected) => {
     expect(resolveWorkshopImageUploadCallbackUrl({ PUBLIC_SITE_ORIGIN: origin })).toBe(expected);

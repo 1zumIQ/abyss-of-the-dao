@@ -238,7 +238,8 @@ function createImageService(attachedAt: Date) {
   return createWorkshopImageAssetService({
     persistence: createDrizzleWorkshopImageAssetPersistence(),
     blobPlatform: { environment: 'preview' } as WorkshopBlobPlatformPort,
-    uploadCallbackUrl: 'https://workshop.example/workshop/api/assets/uploads',
+    uploadCallbackUrl:
+      'https://workshop.example/workshop/api/internal/blob/upload-completed',
     runTransaction: inTransaction,
     generateId: () => assetRecordId,
     now: () => new Date(attachedAt),

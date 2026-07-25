@@ -82,7 +82,8 @@ function serviceWith(
   };
   return {
     beginUpload: unused,
-    handleUpload: unused,
+    generateUploadToken: unused,
+    completeUpload: unused,
     normalizeUpload: unused,
     attachImage: unused,
     getPreview: unused,
@@ -216,7 +217,7 @@ describe('Workshop asset HTTP handlers', () => {
     expect(beginUpload.mock.calls[1]?.[1]).toEqual(command);
   });
 
-  it('forwards the validated SDK body after bounded request consumption', async () => {
+  it('forwards only the validated token event after bounded request consumption', async () => {
     const sdkBody = {
       payload: {
         multipart: false,
@@ -225,7 +226,9 @@ describe('Workshop asset HTTP handlers', () => {
       },
       type: 'blob.generate-client-token' as const,
     };
-    const handleUpload = vi.fn<WorkshopImageAssetRequestService['handleUpload']>(
+    const generateUploadToken = vi.fn<
+      WorkshopImageAssetRequestService['generateUploadToken']
+    >(
       async (request, body) => {
         expect(request.bodyUsed).toBe(true);
         expect(body).toEqual(sdkBody);
@@ -234,11 +237,11 @@ describe('Workshop asset HTTP handlers', () => {
       },
     );
     const handlers = createWorkshopAssetHttpHandlers({
-      getRequestService: () => serviceWith({ handleUpload }),
+      getRequestService: () => serviceWith({ generateUploadToken }),
       environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
     });
 
-    const response = await handlers.handleUpload(requestWith(
+    const response = await handlers.generateUploadToken(requestWith(
       sdkBody,
       '/workshop/api/assets/uploads',
     ));
@@ -250,23 +253,88 @@ describe('Workshop asset HTTP handlers', () => {
     });
   });
 
-  it('rejects malformed SDK upload events before resolving the request service', async () => {
-    const handleUpload = vi.fn<WorkshopImageAssetRequestService['handleUpload']>();
+  it('forwards the original callback object without rebuilding signed property order', async () => {
+    const sdkBody = {
+      payload: {
+        tokenPayload: uploadIntentId,
+        blob: {
+          etag: 'callback-etag',
+          contentDisposition: 'inline',
+          contentType: 'image/png',
+          downloadUrl: 'https://private-store.example/source?download=1',
+          url: 'https://private-store.example/source',
+          pathname: `quarantine/${uploadIntentId}/source`,
+        },
+      },
+      type: 'blob.upload-completed' as const,
+    };
+    const completeUpload = vi.fn<
+      WorkshopImageAssetRequestService['completeUpload']
+    >(async (request, body) => {
+      expect(request.bodyUsed).toBe(true);
+      expect(request.headers.get('cookie')).toBeNull();
+      expect(body).toEqual(sdkBody);
+      expect(JSON.stringify(body)).toBe(JSON.stringify(sdkBody));
+      return { type: 'blob.upload-completed', response: 'ok' };
+    });
     const handlers = createWorkshopAssetHttpHandlers({
-      getRequestService: () => serviceWith({ handleUpload }),
+      getRequestService: () => serviceWith({ completeUpload }),
+      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
+    });
+
+    const response = await handlers.completeUpload(requestWith(
+      sdkBody,
+      '/workshop/api/internal/blob/upload-completed',
+    ));
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    await expect(response.json()).resolves.toEqual({
+      type: 'blob.upload-completed',
+      response: 'ok',
+    });
+  });
+
+  it('keeps token and callback event schemas mutually exclusive', async () => {
+    const generateUploadToken = vi.fn<
+      WorkshopImageAssetRequestService['generateUploadToken']
+    >();
+    const completeUpload = vi.fn<
+      WorkshopImageAssetRequestService['completeUpload']
+    >();
+    const handlers = createWorkshopAssetHttpHandlers({
+      getRequestService: () => serviceWith({
+        generateUploadToken,
+        completeUpload,
+      }),
       environment,
     });
 
-    const response = await handlers.handleUpload(requestWith({
+    const malformedToken = await handlers.generateUploadToken(requestWith({
       type: 'blob.generate-client-token',
       payload: {
         pathname: `quarantine/${uploadIntentId}/source`,
         clientPayload: uploadIntentId,
       },
     }, '/workshop/api/assets/uploads'));
+    const callbackAtTokenRoute = await handlers.generateUploadToken(requestWith({
+      type: 'blob.upload-completed',
+      payload: {},
+    }, '/workshop/api/assets/uploads'));
+    const tokenAtCallbackRoute = await handlers.completeUpload(requestWith({
+      type: 'blob.generate-client-token',
+      payload: {
+        pathname: `quarantine/${uploadIntentId}/source`,
+        clientPayload: uploadIntentId,
+        multipart: false,
+      },
+    }, '/workshop/api/internal/blob/upload-completed'));
 
-    expect(response.status).toBe(400);
-    expect(handleUpload).not.toHaveBeenCalled();
+    expect(malformedToken.status).toBe(400);
+    expect(callbackAtTokenRoute.status).toBe(400);
+    expect(tokenAtCallbackRoute.status).toBe(400);
+    expect(generateUploadToken).not.toHaveBeenCalled();
+    expect(completeUpload).not.toHaveBeenCalled();
   });
 
   it('binds normalize and attach commands to the exact URL upload intent', async () => {

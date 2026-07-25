@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { createDrizzleWorkshopImageAssetPersistence } from './drizzle-persistence';
 import {
   createWorkshopImageAssetRequestService,
+  WORKSHOP_IMAGE_UPLOAD_CALLBACK_PATH,
   workshopImageUploadCallbackUrlSchema,
   type WorkshopImageAssetRequestService,
 } from './request-service';
@@ -20,7 +21,6 @@ import {
 } from './service';
 
 const PUBLIC_SITE_ORIGIN_VARIABLE = 'PUBLIC_SITE_ORIGIN' as const;
-const WORKSHOP_IMAGE_UPLOAD_CALLBACK_PATH = '/workshop/api/assets/uploads';
 const publicSiteOriginSchema = z.string().trim().min(1).max(2_048).url();
 
 export class WorkshopImageAssetRuntimeConfigurationError extends Error {
