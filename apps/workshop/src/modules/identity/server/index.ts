@@ -39,6 +39,9 @@ export {
   type WorkshopProfilePersistence,
   type WorkshopProfileResolution,
   type WorkshopPublisherPublicProjectionProducer,
+  type WorkshopReadOnlyProfileCallback,
+  type WorkshopReadOnlyProfileOutcome,
+  type WorkshopReadOnlyProfileResolution,
 } from './profile-persistence';
 export {
   createWorkshopIdentityService,
@@ -47,11 +50,13 @@ export {
   type WorkshopIdentityMutationOutcome,
   type WorkshopIdentityService,
   type WorkshopProfileIdGenerator,
+  type WorkshopReadOnlyActorOutcome,
 } from './profile-service';
 export {
   createWorkshopRequestIdentity,
   hasWorkshopPrimarySession,
   hasWorkshopSession,
+  type WorkshopReadOnlyRequestIdentity,
   type WorkshopRequestIdentity,
 } from './request-actor';
 export {

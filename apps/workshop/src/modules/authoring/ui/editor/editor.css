@@ -24,30 +24,42 @@
   min-width: 0;
 }
 
-/* ---- 分区切换骨架:由 [draftId]/loading.tsx 渲染,侧栏与协调器保持挂载 ---- */
+/* ---- 分区切换状态:侧栏与协调器保持挂载,避免整块内容 skeleton 闪烁 ---- */
 .c-ed-section-loading {
-  display: grid;
-  gap: var(--space-5);
-}
-
-.c-ed-section-loading__heading {
-  display: grid;
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
   gap: var(--space-2);
+  margin-block: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  background: var(--panel-raised);
+  font-size: var(--text-sm);
+  opacity: 0;
+  animation: ed-section-loading-reveal 160ms ease 120ms forwards;
 }
 
-.c-ed-section-loading__title {
-  width: min(16rem, 52%);
-  height: 1.75rem;
+.c-ed-section-loading__indicator {
+  width: 0.75rem;
+  aspect-ratio: 1;
+  border: 0.125rem solid color-mix(in srgb, currentColor 24%, transparent);
+  border-inline-end-color: currentColor;
+  border-radius: var(--radius-full);
+  animation: ed-section-loading-spin 700ms linear infinite;
 }
 
-.c-ed-section-loading__description {
-  width: min(28rem, 78%);
-  height: 1rem;
+@keyframes ed-section-loading-reveal {
+  to {
+    opacity: 1;
+  }
 }
 
-.c-ed-section-loading__panel {
-  min-height: min(28rem, 52dvh);
-  border-radius: var(--radius-lg);
+@keyframes ed-section-loading-spin {
+  to {
+    transform: rotate(1turn);
+  }
 }
 
 /* ---- 顶部条(<64rem;桌面隐藏) ---- */
@@ -302,6 +314,44 @@
   color: var(--error);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
+}
+
+.c-ed-nav__pending {
+  width: 0.375rem;
+  aspect-ratio: 1;
+  flex: 0 0 auto;
+  border-radius: var(--radius-full);
+  background: currentColor;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.c-ed-nav__pending.is-pending {
+  visibility: visible;
+  animation: ed-nav-pending-reveal 160ms ease 100ms forwards,
+    ed-nav-pending-pulse 900ms ease-in-out 100ms infinite;
+}
+
+@keyframes ed-nav-pending-reveal {
+  to {
+    opacity: 0.5;
+  }
+}
+
+@keyframes ed-nav-pending-pulse {
+  50% {
+    opacity: 0.18;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-ed-section-loading,
+  .c-ed-section-loading__indicator,
+  .c-ed-nav__pending.is-pending {
+    animation-duration: 1ms;
+    animation-delay: 0ms;
+    animation-iteration-count: 1;
+  }
 }
 
 /* ---- 侧栏底部(保存状态 + 问题入口;<64rem 由顶部条精简控件代替) ---- */

@@ -18,6 +18,7 @@ function serviceWith(
   return {
     getDashboard: unused,
     getEditorShell: unused,
+    getEditorPageBundle: unused,
     getEditorBasic: unused,
     getEditorRelations: unused,
     getEntryList: unused,

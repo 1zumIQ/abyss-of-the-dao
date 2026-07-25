@@ -23,10 +23,12 @@ import type {
   WorkshopExistingActorOutcome,
   WorkshopIdentityMutationOutcome,
   WorkshopIdentityService,
+  WorkshopReadOnlyActorOutcome,
 } from './profile-service';
 import type {
   WorkshopExistingProfileCallback,
   WorkshopProfileMutation,
+  WorkshopReadOnlyProfileCallback,
 } from './profile-persistence';
 
 type WorkshopVerifiedSessionReader = (
@@ -50,6 +52,15 @@ export type WorkshopRequestIdentity<Transaction> = Readonly<{
     environment?: Readonly<Record<string, string | undefined>>,
   ) => Promise<WorkshopIdentityMutationOutcome<Result>>;
 }>;
+
+export type WorkshopReadOnlyRequestIdentity<Transaction> =
+  WorkshopRequestIdentity<Transaction> & Readonly<{
+    withReadOnlyActor: <Result>(
+      request: Request,
+      callback: WorkshopReadOnlyProfileCallback<Transaction, Result>,
+      environment?: Readonly<Record<string, string | undefined>>,
+    ) => Promise<WorkshopReadOnlyActorOutcome<Result> | null>;
+  }>;
 
 const readPrimarySession: WorkshopVerifiedSessionReader = (request, environment) => (
   readVerifiedAuthSession(request, environment, { sources: AUTH_SESSION_PRIMARY_ONLY })
@@ -91,12 +102,22 @@ function readVerifiedCompositionConfig(
 
 export function createWorkshopRequestIdentity<Transaction>(
   identityService: WorkshopIdentityService<Transaction>,
-): WorkshopRequestIdentity<Transaction> {
+): WorkshopReadOnlyRequestIdentity<Transaction> {
   return Object.freeze({
     async readActor(request, environment = process.env) {
       const session = await readWorkshopSession(request, environment);
       if (!session) return null;
       return identityService.readActor(session, readVerifiedCompositionConfig(environment));
+    },
+
+    async withReadOnlyActor(request, callback, environment = process.env) {
+      const session = await readWorkshopSession(request, environment);
+      if (!session) return null;
+      return identityService.withReadOnlyActor(
+        session,
+        readVerifiedCompositionConfig(environment),
+        callback,
+      );
     },
 
     async withExistingActor(request, callback, environment = process.env) {

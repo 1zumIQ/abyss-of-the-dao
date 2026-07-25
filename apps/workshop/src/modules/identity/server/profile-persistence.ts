@@ -16,6 +16,10 @@ export type WorkshopExistingProfileResolution = Omit<
   'created'
 > & Readonly<{ created: false }>;
 
+export type WorkshopReadOnlyProfileResolution = Readonly<{
+  actor: WorkshopActor;
+}>;
+
 export type WorkshopProfileLookup = Readonly<{
   candidates: readonly DerivedDiscordSubjectKeyCandidate[];
   identitySnapshot: AuthIdentitySnapshot;
@@ -74,8 +78,18 @@ export type WorkshopExistingProfileCallback<Transaction, Result> = (
   transaction: Transaction,
 ) => Promise<Result>;
 
+export type WorkshopReadOnlyProfileCallback<Transaction, Result> = (
+  actor: WorkshopActor,
+  transaction: Transaction,
+) => Promise<Result>;
+
 export type WorkshopExistingProfileOutcome<Result> = Readonly<{
   resolution: WorkshopExistingProfileResolution;
+  result: Result;
+}>;
+
+export type WorkshopReadOnlyProfileOutcome<Result> = Readonly<{
+  resolution: WorkshopReadOnlyProfileResolution;
   result: Result;
 }>;
 
@@ -90,6 +104,14 @@ export type WorkshopProfilePersistence<Transaction> = Readonly<{
   findProfile: (
     lookup: WorkshopProfileLookup,
   ) => Promise<WorkshopProfileResolution | null>;
+  /**
+   * Resolves the current actor and runs a read-only query composition in one
+   * database transaction. It never locks or updates the profile row.
+   */
+  withReadOnlyProfile: <Result>(
+    lookup: WorkshopProfileLookup,
+    callback: WorkshopReadOnlyProfileCallback<Transaction, Result>,
+  ) => Promise<WorkshopReadOnlyProfileOutcome<Result> | null>;
   /**
    * Resolves only an existing profile and retains its transaction lock while the
    * read-only callback consumes the current status and roles. A miss returns null
