@@ -512,14 +512,14 @@
   }
 }
 
-/* ---- 宽屏(≥90rem):依赖与冲突列表并列,进一步压缩纵向高度 ---- */
+/* ---- 宽屏(≥90rem):声明保持单列,解析预览使用余下两列宽度 ---- */
 @media (min-width: 90rem) {
   .c-relations__layout {
-    grid-template-areas: "lists lists preview";
-    grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(20rem, 26rem);
+    grid-template-areas: "lists preview";
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   }
 
   .c-relations__lists {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr);
   }
 }
