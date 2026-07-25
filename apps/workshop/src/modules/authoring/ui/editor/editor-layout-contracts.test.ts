@@ -33,6 +33,15 @@ describe('authoring editor layout contracts', () => {
     expect(editor).not.toContain('min-height: calc(100dvh - 5rem - var(--space-4));');
   });
 
+  it('keeps text inputs and non-icon buttons on one compact editor height', () => {
+    const editor = source('./editor.css');
+
+    expect(editor).toContain('--ed-form-control-block-size: 2rem;');
+    expect(editor).toMatch(
+      /\.c-ed-shell \.c-ed-content input:is\([\s\S]*?\),\s*\.c-ed-shell \.c-ed-content \[data-slot="button"\]:not\(\[data-size\^="icon"\]\)\s*\{[^}]*height: var\(--ed-form-control-block-size\);[^}]*min-height: var\(--ed-form-control-block-size\);/u,
+    );
+  });
+
   it('keeps the entry return bar mobile-only so desktop columns share a top edge', () => {
     const entries = source('./entries/entries.css');
 

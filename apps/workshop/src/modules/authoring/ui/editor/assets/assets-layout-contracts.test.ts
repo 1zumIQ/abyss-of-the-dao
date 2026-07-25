@@ -32,4 +32,10 @@ describe('authoring assets layout contracts', () => {
       /\.c-assets-style-create > \[data-slot="button"\]\s*\{[^}]*height: 2rem;[^}]*grid-row: 2;[^}]*align-self: stretch;/u,
     );
   });
+
+  it('does not enlarge standard form controls on mobile', () => {
+    expect(styles).not.toMatch(
+      /@media \(max-width: 40rem\)[\s\S]*?\.c-assets-(?:upload|style-create)[^{]*\[data-slot="(?:button|input)"\][^{]*\{[^}]*min-height: 2\.75rem;/u,
+    );
+  });
 });

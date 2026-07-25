@@ -1,6 +1,6 @@
 # ADR：Workshop PackageRelease 增加公开封面
 
-> 状态：Proposed（D-001 至 D-025 已确认；D-022 取代 D-012、D-013，访谈继续）
+> 状态：Accepted（D-001 至 D-030 已确认；D-022 取代 D-012、D-013）
 >
 > 日期：2026-07-26
 >
@@ -244,6 +244,47 @@ Blob，也不增加 LQIP 专属重试或补偿状态。替换操作尚未进入 
 持久化及跨进程 schema 将 `blurDataURL` 限制为最多 `2_048` 个字符。Base64 data URL
 是 ASCII，因此该字符上限也约束其 JSON UTF-8 字节量。生成结果超过上限时按 D-024
 令整次规范化失败，不截断、不降级为无 blur 的 ready image。
+
+### D-026：缩略图 metadata 缺失时发布失败
+
+只有 release 确实没有任何图片时才能发布 `thumbnail: null`。如果缩略图选择已经命中
+某个 release asset，但其 `blurDataURL` 缺失或不符合前缀、长度等 schema 约束，则
+Registry generation / publication fail closed。不得静默丢弃该图片并退化为标题
+占位，因为这会把数据不变量损坏伪装成合法无图状态。
+
+### D-027：私有编辑器预览使用 unoptimized Next Image
+
+基本信息中的当前封面预览使用 Next Image Component。Draft asset preview URL 依赖
+同源浏览器鉴权 cookie，因此该处设置 `unoptimized`，让浏览器直接请求预览路由，而不
+经过无法可靠转发用户鉴权的服务端图片优化器。
+
+这是私有编辑器预览的局部例外。公开目录 thumbnail 仍必须经过
+`/workshop-static/_next/image`，并使用 D-018 的 `quality={75}`；不得把
+`unoptimized` 扩散到公开卡片。
+
+### D-028：普通图片不升级 normalizerVersion
+
+普通无损图片继续使用 `sharp-static-webp-v1`，不因增加必填 `blurDataURL` 而升级
+normalizer version。`normalizerVersion` 继续描述主 WebP 规范化 profile，LQIP
+完整性由新版 metadata schema 保证。
+
+上线前没有任何旧普通图片记录，因此同一数据集中不会存在缺少 LQIP 的
+`sharp-static-webp-v1` 对象。显式封面仍使用 D-014 要求的独立新版本字面量。
+
+### D-029：编辑器只显示显式封面状态
+
+基本信息封面控件只呈现固定路径 `assets/cover.webp` 是否存在。未设置显式封面时显示
+“未设置显式封面”，并以一行紧凑文案说明发布时会回退到稳定排序的第一张图片、完全
+无图时回退到标题。
+
+即使 Draft 中已经存在普通图片，该控件也不显示自动首图预览，不把首图包装成已设置的
+封面，也不提供选择入口。公开回退规则与显式封面 mutation 因而保持清晰分离。
+
+### D-030：标题占位图最多显示两行
+
+标题占位 SVG 内的装饰性 package 标题最多显示两行，超出时以省略号截断。该截断只
+影响媒体位视觉；卡片下方的真实标题保持完整，并继续作为链接的可访问名称和搜索内容。
+不得为了占位图截断而修改 Registry、公开投影或 PackageRelease 中的标题。
 
 ## Considered options
 
