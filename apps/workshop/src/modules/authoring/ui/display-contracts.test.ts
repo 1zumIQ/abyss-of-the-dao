@@ -40,7 +40,7 @@ describe('authoring display field UI contracts', () => {
     expect(sortableList).toContain('按空格键拾取项目');
     expect(entryWorkspace).toContain('contextId="worldbook-entry-order-sortable"');
     expect(entryWorkspace).toContain('contextId="regex-entry-order-sortable"');
-    expect(entryWorkspace).toContain('aria-label="备用肖像名称"');
+    expect(entryWorkspace).toContain('title="添加备用肖像"');
     expect(entryWorkspace).toContain('aria-label={`拖动排序 ${entry.label}`}');
     expect(assetWorkspace).toContain('aria-label={`拖动排序 ${style.path}`}');
   });

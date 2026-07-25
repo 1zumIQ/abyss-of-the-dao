@@ -169,7 +169,7 @@ function EntryEditor({
   }, adapter);
   useAutosave(controller);
   const entry = controller.snapshot.value;
-  const [variantLabel, setVariantLabel] = useState('');
+  const [variantOpen, setVariantOpen] = useState(false);
   const [pending, setPending] = useState<'delete' | 'convert' | 'variant' | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [convertOpen, setConvertOpen] = useState(false);
@@ -245,8 +245,8 @@ function EntryEditor({
     }
   }
 
-  async function addVariant() {
-    if (!variantLabel || pending) return;
+  async function addVariant(label: string) {
+    if (pending) return;
     setPending('variant');
     try {
       await controller.structural(
@@ -254,11 +254,11 @@ function EntryEditor({
           draftId: initial.draftId,
           entryId: initial.entryId,
           expectedRevision,
-          label: variantLabel,
+          label,
         }),
         [`entry:${initial.entryId}`],
       );
-      setVariantLabel('');
+      setVariantOpen(false);
     } finally {
       setPending(null);
     }
@@ -372,7 +372,10 @@ function EntryEditor({
             <Input id={`${idPrefix}-display-name`} value={entry.content.displayName} maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH} disabled={!editable} onChange={(event) => controller.update({ ...entry, content: { ...entry.content, displayName: event.currentTarget.value } })} />
           </Field>
           <section className="c-entries-portraits" aria-labelledby={`entry-${initial.entryId}-portraits`}>
-            <h4 id={`entry-${initial.entryId}-portraits`}>角色肖像</h4>
+            <div className="c-entries-portraits__head">
+              <h4 id={`entry-${initial.entryId}-portraits`}>角色肖像</h4>
+              <Button type="button" size="sm" variant="outline" disabled={!editable || pending !== null} onClick={() => setVariantOpen(true)}>添加备用肖像</Button>
+            </div>
             <Field>
               <FieldLabel id={`${idPrefix}-portrait-label`}>主肖像</FieldLabel>
               <PortraitImagePicker
@@ -437,14 +440,6 @@ function EntryEditor({
                   </details>
                 </div>
               ))}
-              <div className="c-entries-variant c-entries-variant--new">
-                <div className="c-entries-variant__new-copy">
-                  <strong>添加备用肖像</strong>
-                  <span>可用于不同服装、表情或场景。</span>
-                </div>
-                <Input aria-label="备用肖像名称" value={variantLabel} maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH} disabled={!editable} placeholder="例如：微笑、夜晚或战斗服" onChange={(event) => setVariantLabel(event.currentTarget.value)} />
-                <Button type="button" variant="outline" disabled={!editable || !variantLabel || pending !== null} onClick={() => void addVariant().catch(() => undefined)}>{pending === 'variant' ? '正在添加…' : '添加'}</Button>
-              </div>
             </div>
           </section>
           <section aria-labelledby={`entry-${initial.entryId}-worldbook`}>
@@ -492,6 +487,23 @@ function EntryEditor({
           return null;
         }}
         onConfirm={(value) => void convert('character', value).catch(() => undefined)}
+      />
+      <PromptDialog
+        open={variantOpen}
+        onOpenChange={setVariantOpen}
+        title="添加备用肖像"
+        description="可用于不同服装、表情或场景。"
+        confirmLabel="添加"
+        label="备用肖像名称"
+        placeholder="例如：微笑、夜晚或战斗服"
+        maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH}
+        busy={pending === 'variant'}
+        validate={(value) => {
+          if (value.length === 0) return '名称不能为空。';
+          if (value !== value.trim()) return '名称首尾不能包含空格。';
+          return null;
+        }}
+        onConfirm={(value) => void addVariant(value).catch(() => undefined)}
       />
     </article>
   );
