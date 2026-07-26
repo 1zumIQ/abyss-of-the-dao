@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { webcrypto } from 'node:crypto';
 import { IDBFactory } from 'fake-indexeddb';
+import type { ReactNode } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
@@ -276,6 +277,7 @@ function mockAuthSessionChannel() {
 function renderProvider(
   applauseStore: ApplauseStorePort | null = new InertApplauseStore(),
   onStore?: (store: ApplauseStorePort) => void,
+  children: ReactNode = <Probe />,
 ) {
   return render(
     <ToastProvider>
@@ -284,7 +286,7 @@ function renderProvider(
         enableLifecycle={false}
       >
         {onStore ? <StoreCapture onStore={onStore} /> : null}
-        <AuthClientComposition><Probe /></AuthClientComposition>
+        <AuthClientComposition>{children}</AuthClientComposition>
       </ApplauseProvider>
     </ToastProvider>,
   );
@@ -547,7 +549,7 @@ describe('AuthProvider', () => {
     );
   });
 
-  it('binds a persistent DPoP authorization to the applause consumer', async () => {
+  it('keeps the first applause while a persistent DPoP authorization restores', async () => {
     Object.defineProperty(globalThis, 'indexedDB', {
       configurable: true,
       value: new IDBFactory(),
@@ -564,10 +566,17 @@ describe('AuthProvider', () => {
     const bridgeId = 'b'.repeat(32);
     let createdAttempt: BoundDpopAttemptEnvelope | undefined;
     let cookieProbeCount = 0;
+    let deferSessionRead = false;
+    let resolveDeferredSession: ((response: Response) => void) | undefined;
     const store = new ApplauseStore(undefined, []);
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
       if (url === '/api/auth/session') {
+        if (deferSessionRead) {
+          return new Promise<Response>((resolve) => {
+            resolveDeferredSession = resolve;
+          });
+        }
         return Response.json(encodeAuthSessionResponse({
           authenticated: false,
           reason: 'cookie-missing',
@@ -615,14 +624,14 @@ describe('AuthProvider', () => {
           expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
         }));
       }
-      if (url === 'http://localhost:3000/api/v1/characters/applause/quota') {
+      if (url.startsWith('http://localhost:3000/api/v1/characters/applause/quota')) {
         return quotaResponse(200);
       }
       throw new Error(`Unexpected request ${url}`);
     });
 
     try {
-      renderProvider(store);
+      const initialView = renderProvider(store);
       advertiseExternalAuthCapability(parent, bridgeId);
       await userEvent.click(screen.getByRole('button', {
         name: 'require applause consumer',
@@ -655,6 +664,60 @@ describe('AuthProvider', () => {
       expect(headers.get('DPoP')).toMatch(/^[^.]+\.[^.]+\.[^.]+$/u);
       expect(quotaCall?.[1]?.credentials).toBe('omit');
       expect(window.sessionStorage.length).toBe(0);
+
+      initialView.unmount();
+      fetchMock.mockClear();
+      deferSessionRead = true;
+      // A fresh embed restores DPoP before it knows Cookie session status.
+      // Hold that lazy session read open to exercise the first-applause race.
+      const restoredStore = new ApplauseStore({
+        fetch: fetchMock as unknown as typeof fetch,
+        wallNow: Date.now,
+        monoNow: Date.now,
+        setTimeout: () => 1 as unknown as ReturnType<typeof setTimeout>,
+        clearTimeout: () => undefined,
+      }, []);
+      renderProvider(restoredStore, undefined, (
+        <>
+          <Probe />
+          <ApplauseButton character={{ id: 2, name: '林若悠' }} />
+        </>
+      ));
+
+      await waitFor(() => {
+        expect(screen.getByTestId('consumer-authorizations')).toHaveTextContent('1');
+      });
+      expect(screen.getByTestId('auth-status')).toHaveTextContent('unknown');
+
+      await userEvent.click(screen.getByRole('button', {
+        name: '为 林若悠 点赞',
+      }));
+      expect(restoredStore.getCharacterSnapshot(2).optimisticDelta).toBe(1);
+      await waitFor(() => expect(resolveDeferredSession).toBeDefined());
+
+      await act(async () => {
+        resolveDeferredSession?.(Response.json(encodeAuthSessionResponse({
+          authenticated: false,
+          reason: 'cookie-missing',
+        })));
+        await Promise.resolve();
+      });
+
+      await waitFor(() => {
+        expect(screen.getByTestId('auth-status')).toHaveTextContent('unauthenticated');
+        expect(fetchMock.mock.calls.some(([input]) => (
+          String(input) === (
+            'http://localhost:3000/api/v1/characters/applause/quota?characterId=2'
+          )
+        ))).toBe(true);
+      });
+      const restoredQuotaCall = fetchMock.mock.calls.find(([input]) => (
+        String(input) === (
+          'http://localhost:3000/api/v1/characters/applause/quota?characterId=2'
+        )
+      ));
+      expect(restoredQuotaCall?.[1]?.credentials).toBe('omit');
+      expect(restoredStore.getCharacterSnapshot(2).optimisticDelta).toBe(1);
     } finally {
       if (originalCrypto) {
         Object.defineProperty(globalThis, 'crypto', originalCrypto);
