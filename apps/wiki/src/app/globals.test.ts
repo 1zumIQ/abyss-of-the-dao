@@ -463,6 +463,8 @@ describe('styles', () => {
     expect(readRule('.c-fortune-directory__link::before')).toBe('');
 
     expect(readRule('.c-fortune-virtual-grid')).toContain('--fortune-grid-row-height: 3rem;');
+    expect(readRuleAfter('/* ---- Mobile (≤ 45rem) ---- */', '.c-fortune-virtual-grid'))
+      .toContain('--fortune-grid-card-min: 6.5rem;');
     const baseRule = readRule('.c-fortune-list__item');
     expect(baseRule).toContain('--fortune-btn-bg: #141811;');
     expect(baseRule).toContain('--fortune-btn-bg-hover: #1b2118;');

@@ -486,7 +486,12 @@
   }
 
   .c-fortune-virtual-grid {
-    --fortune-grid-card-min: 5.5rem;
+    /*
+     * Keep large phones at three readable columns. The previous 5.5rem
+     * minimum crossed into four columns around 430px, forcing common
+     * fortune names to wrap despite the extra column.
+     */
+    --fortune-grid-card-min: 6.5rem;
   }
 
   .c-fortune-list__item {
