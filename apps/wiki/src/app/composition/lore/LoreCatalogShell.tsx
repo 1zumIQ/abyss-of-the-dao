@@ -120,13 +120,14 @@ export function LoreCatalogShell({
     [groups, normalizedQuery, searchableGroups, searchState],
   );
   const totalCount = baseEntries.length;
-  const showSearchResults = searchState === 'ready' && !isEntryRoute;
+  const showSearchPage = isSearching && !isEntryRoute;
   const directoryStatusLabel = searchState === 'loading'
     ? '全文索引加载中'
     : searchState === 'error'
       ? '搜索暂不可用'
       : undefined;
-  const pendingSearchState = searchState === 'loading' || searchState === 'error'
+  const inlineSearchState = isEntryRoute
+    && (searchState === 'loading' || searchState === 'error')
     ? searchState
     : null;
   const searchErrorRecoverable = isRetryableWikiCatalogDataError(
@@ -162,21 +163,24 @@ export function LoreCatalogShell({
           className="c-character-detail__reader-panel c-lore-page__reader"
           aria-label="设定正文"
         >
-          {pendingSearchState ? (
-            <LoreSearchDataState
-              state={pendingSearchState}
-              inline={isEntryRoute}
+          {inlineSearchState ? (
+            <LoreSearchInlineState
+              state={inlineSearchState}
               isRetrying={searchIndex.isValidating}
               recoverable={searchErrorRecoverable}
               onRetry={retrySearchIndex}
             />
           ) : null}
-          {showSearchResults ? (
+          {showSearchPage ? (
             <LoreSearchResultsPage
               version={version}
               entries={filteredEntries}
               totalCount={totalCount}
               query={deferredQuery}
+              state={searchState === 'idle' ? 'loading' : searchState}
+              errorRecoverable={searchErrorRecoverable}
+              isRetrying={searchIndex.isValidating}
+              onRetry={retrySearchIndex}
             />
           ) : (!isSearching || isEntryRoute) ? children : null}
           <LoreMobileControls
@@ -195,15 +199,13 @@ export function LoreCatalogShell({
   );
 }
 
-function LoreSearchDataState({
+function LoreSearchInlineState({
   state,
-  inline,
   isRetrying,
   recoverable,
   onRetry,
 }: {
   state: Exclude<LoreSearchState, 'idle' | 'ready'>;
-  inline: boolean;
   isRetrying: boolean;
   recoverable: boolean;
   onRetry: () => void;
@@ -212,7 +214,7 @@ function LoreSearchDataState({
 
   return (
     <div
-      className={`c-lore-search-state${inline ? ' c-lore-search-state--inline' : ''}`}
+      className="c-lore-search-state c-lore-search-state--inline"
       role={isError ? 'alert' : 'status'}
       aria-live="polite"
     >

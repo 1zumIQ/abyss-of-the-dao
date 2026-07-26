@@ -252,6 +252,10 @@ describe('FortuneGallery', () => {
 
     const loadingState = await screen.findByRole('status');
     expect(loadingState).toHaveTextContent('正在载入效果描述，以完成搜索…');
+    expect(loadingState).toHaveClass(
+      'c-catalog-results-state',
+      'c-empty-state',
+    );
     expect(loadingState.closest('[aria-busy="true"]')).toBeNull();
     expect(screen.queryByText('没有匹配的气运')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '稳扎稳打' })).not.toBeInTheDocument();
@@ -312,6 +316,10 @@ describe('FortuneGallery', () => {
     await waitFor(() => {
       expect(screen.getAllByRole('alert')).toHaveLength(1);
     });
+    expect(screen.getByRole('alert')).toHaveClass(
+      'c-catalog-results-state',
+      'c-empty-state',
+    );
     expect(
       screen.getByRole('button', { name: '重新加载搜索数据' }),
     ).toBeInTheDocument();
@@ -334,6 +342,19 @@ describe('FortuneGallery', () => {
       await screen.findByText('效果描述加载失败，搜索暂不可用'),
     ).toBeInTheDocument();
     expect(screen.queryByText('当前显示 0 / 3 条气运')).not.toBeInTheDocument();
+  });
+
+  it('uses the same results state component when no fortune matches', async () => {
+    await renderFortunePage();
+
+    fireEvent.change(screen.getAllByRole('searchbox', { name: '搜索气运' })[0], {
+      target: { value: '不存在的气运' },
+    });
+
+    const emptyTitle = await screen.findByText('没有匹配的气运');
+    expect(emptyTitle.closest('.c-catalog-results-state')).toHaveClass(
+      'c-empty-state',
+    );
   });
 
   it('does not load descriptions for a blank query', async () => {

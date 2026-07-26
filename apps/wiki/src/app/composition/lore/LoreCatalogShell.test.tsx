@@ -156,8 +156,12 @@ describe('LoreCatalogShell full-text data', () => {
     const loadingState = (await screen.findByText('正在加载全文索引'))
       .closest('[role="status"]');
     expect(loadingState).not.toBeNull();
+    expect(loadingState).toHaveClass(
+      'c-catalog-results-state',
+      'c-empty-state',
+    );
     expect(loadingState?.closest('[aria-busy="true"]')).toBeNull();
-    expect(screen.queryByRole('heading', { name: '搜索结果' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '搜索结果' })).toBeInTheDocument();
     expect(screen.queryByText('原始设定内容')).not.toBeInTheDocument();
 
     const directory = screen.getAllByRole('navigation', { name: '设定目录' })[0]!;
@@ -232,6 +236,10 @@ describe('LoreCatalogShell full-text data', () => {
 
     const errorState = await screen.findByRole('alert');
     expect(errorState).toHaveTextContent('全文搜索暂不可用');
+    expect(errorState).toHaveClass(
+      'c-catalog-results-state',
+      'c-empty-state',
+    );
     expect(
       within(screen.getAllByRole('navigation', { name: '设定目录' })[0]!)
         .getByRole('link', { name: '境界' }),
@@ -260,7 +268,23 @@ describe('LoreCatalogShell full-text data', () => {
     expect(
       within(errorState).queryByRole('button', { name: '重新加载' }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: '搜索结果' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '搜索结果' })).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: '炼气期' }).length).toBeGreaterThan(0);
+  });
+
+  it('uses the same search page state when no lore entry matches', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => searchIndexResponse(
+      completeSearchEntries,
+    )));
+
+    renderShell();
+    searchFor('不存在的设定');
+
+    const emptyTitle = await within(screen.getByLabelText('设定正文'))
+      .findByRole('heading', { name: '没有匹配的设定' });
+    expect(emptyTitle.closest('.c-catalog-results-state')).toHaveClass(
+      'c-empty-state',
+    );
+    expect(screen.getByRole('heading', { name: '搜索结果' })).toBeInTheDocument();
   });
 });

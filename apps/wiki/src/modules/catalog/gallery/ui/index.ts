@@ -12,9 +12,8 @@ export {
 export { FavoritesOnlyButton, PortraitVariantButton } from './GalleryQuickToggles';
 export { GalleryLoadingState } from './GalleryLoadingState';
 export {
-  EmptyState,
   ErrorState,
-  GallerySearchDataState,
+  GalleryResultsState,
   LoadingState,
 } from './StateViews';
 export { VirtualizedCharacterGrid } from './VirtualizedCharacterGrid';

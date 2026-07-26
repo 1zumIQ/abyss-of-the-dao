@@ -29,13 +29,12 @@ import {
   SheetTitle,
 } from '@daoyuan/ui/sheet';
 import {
-  EmptyState,
   FavoritesOnlyButton,
   FilterPanel,
   GalleryFilterControls,
   GalleryFilterSheetFooter,
   GalleryLoadingState,
-  GallerySearchDataState,
+  GalleryResultsState,
   PortraitVariantButton,
   SortModeControl,
   VersionControl,
@@ -258,10 +257,9 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     : searchIndexState.status === 'error'
       ? '搜索暂不可用'
       : undefined;
-  const hasEmptyResults = (
-    searchIndexState.status === 'idle'
-    || searchIndexState.status === 'ready'
-  ) && candidates.length === 0;
+  const hasResultsState = searchIndexState.status === 'loading'
+    || searchIndexState.status === 'error'
+    || candidates.length === 0;
 
   if (fromHome === 'true' && (!isVersionHydrated || defaultVersion !== version)) {
     return <GalleryLoadingState />;
@@ -475,18 +473,21 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
         />
 
         <div
-          className={`l-results-panel${hasEmptyResults ? ' l-results-panel--empty' : ''}`}
+          className={`l-results-panel${hasResultsState ? ' l-results-panel--empty' : ''}`}
         >
           {searchIndexState.status === 'loading' ? (
-            <GallerySearchDataState state="loading" />
+            <GalleryResultsState state="loading" />
           ) : searchIndexState.status === 'error' ? (
-            <GallerySearchDataState
+            <GalleryResultsState
               state="error"
               recoverable={searchIndexState.recoverable}
               onRetry={retrySearchIndex}
             />
           ) : candidates.length === 0 ? (
-            <EmptyState onResetFilters={activeFilterCount > 0 ? resetFilters : undefined} />
+            <GalleryResultsState
+              state="empty"
+              onResetFilters={activeFilterCount > 0 ? resetFilters : undefined}
+            />
           ) : (
             <VirtualizedCharacterGrid
               characters={ordering.characters}
