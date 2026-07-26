@@ -14,8 +14,8 @@ import {
 } from 'lucide-react';
 import {
   ActionDrawer,
-  IntentPrefetchLink,
   useToast,
+  WikiMainNavigationLink,
 } from '@/shared/ui';
 import {
   MobileShellChrome,
@@ -35,6 +35,7 @@ import {
   GalleryFilterControls,
   GalleryFilterSheetFooter,
   GalleryLoadingState,
+  GallerySearchDataState,
   PortraitVariantButton,
   SortModeControl,
   VersionControl,
@@ -138,6 +139,9 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     orderMode,
     setOrderMode,
     candidates,
+    searchIndexState,
+    retrySearchIndex,
+    searchTextByCharacterId,
     activeFilterCount,
     isFilteredView,
     hasPortraitVariants,
@@ -148,6 +152,8 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     favoriteNames,
     pathname,
     version,
+    generatedAt: data.generatedAt,
+    searchIndexRevision: data.searchIndexRevision,
     modalVariant: modalInteraction.variant,
     modalBackgroundSearch: modalInteraction.backgroundSearch,
     onResetModalBackgroundSearch: () => {
@@ -163,6 +169,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     candidates,
     version,
     query,
+    searchTextByCharacterId,
     mode: orderMode,
     weeklyRanking,
     featuredColumnCount: gridColumnCount,
@@ -245,6 +252,15 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
 
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const hasResettableConditions = activeFilterCount > 0 || orderMode !== 'discovery';
+  const searchStatusLabel = searchIndexState.status === 'loading'
+    ? '全文索引加载中'
+    : searchIndexState.status === 'error'
+      ? '搜索暂不可用'
+      : undefined;
+  const hasEmptyResults = (
+    searchIndexState.status === 'idle'
+    || searchIndexState.status === 'ready'
+  ) && candidates.length === 0;
 
   if (fromHome === 'true' && (!isVersionHydrated || defaultVersion !== version)) {
     return <GalleryLoadingState />;
@@ -335,7 +351,8 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
           <SheetHeader>
             <SheetTitle>人物筛选</SheetTitle>
             <SheetDescription>
-              当前显示 {candidates.length} / {data.characters.length} 位人物
+              {searchStatusLabel
+                ?? `当前显示 ${candidates.length} / ${data.characters.length} 位人物`}
             </SheetDescription>
           </SheetHeader>
           <div className="c-filter-sheet__body c-scroll-region">
@@ -373,33 +390,30 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
           >
             {({ closeDrawer }) => (
               <>
-                <IntentPrefetchLink
+                <WikiMainNavigationLink
                   href={resolveLoreIndexPath(version)}
                   className="c-page-header__utility-link"
                   title="设定集"
                   aria-label="设定集"
-                  onClick={closeDrawer}
                 >
                   <BookOpen className="h-4.5 w-4.5" />
-                </IntentPrefetchLink>
-                <IntentPrefetchLink
+                </WikiMainNavigationLink>
+                <WikiMainNavigationLink
                   href={resolveFortuneIndexPath(version)}
                   className="c-page-header__utility-link"
                   title="气运库"
                   aria-label="气运库"
-                  onClick={closeDrawer}
                 >
                   <Sparkles className="h-4.5 w-4.5" />
-                </IntentPrefetchLink>
-                <IntentPrefetchLink
+                </WikiMainNavigationLink>
+                <WikiMainNavigationLink
                   href="/changelog"
                   className="c-page-header__utility-link"
                   title="更新日志"
                   aria-label="更新日志"
-                  onClick={closeDrawer}
                 >
                   <History className="h-4.5 w-4.5" />
-                </IntentPrefetchLink>
+                </WikiMainNavigationLink>
                 <a
                   href="/workshop"
                   className="c-page-header__utility-link"
@@ -454,14 +468,23 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
           onVersionChange={changeVersion}
           totalCount={data.characters.length}
           resultCount={candidates.length}
+          resultStatusLabel={searchStatusLabel}
           activeFilterCount={activeFilterCount}
           onResetFilters={resetFilters}
         />
 
         <div
-          className={`l-results-panel${candidates.length === 0 ? ' l-results-panel--empty' : ''}`}
+          className={`l-results-panel${hasEmptyResults ? ' l-results-panel--empty' : ''}`}
         >
-          {candidates.length === 0 ? (
+          {searchIndexState.status === 'loading' ? (
+            <GallerySearchDataState state="loading" />
+          ) : searchIndexState.status === 'error' ? (
+            <GallerySearchDataState
+              state="error"
+              recoverable={searchIndexState.recoverable}
+              onRetry={retrySearchIndex}
+            />
+          ) : candidates.length === 0 ? (
             <EmptyState onResetFilters={activeFilterCount > 0 ? resetFilters : undefined} />
           ) : (
             <VirtualizedCharacterGrid

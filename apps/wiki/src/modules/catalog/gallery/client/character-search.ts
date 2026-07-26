@@ -2,11 +2,20 @@ import { characterAffiliations } from '@daoyuan/catalog/character/domain';
 import { normalizeSearchQuery, searchMatchPriority } from '@daoyuan/catalog/search';
 import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
 
-export function characterSearchText(character: GalleryCharacter): string {
-  return character.searchText;
+export type GallerySearchTextByCharacterId = ReadonlyMap<number, string>;
+
+export function characterSearchText(
+  character: GalleryCharacter,
+  searchTextByCharacterId: GallerySearchTextByCharacterId,
+): string {
+  return searchTextByCharacterId.get(character.id) ?? '';
 }
 
-export function characterSearchRelevance(character: GalleryCharacter, query: string): number {
+export function characterSearchRelevance(
+  character: GalleryCharacter,
+  query: string,
+  searchTextByCharacterId: GallerySearchTextByCharacterId,
+): number {
   const normalizedQuery = normalizeSearchQuery(query);
 
   return searchMatchPriority(normalizedQuery, {
@@ -18,6 +27,6 @@ export function characterSearchRelevance(character: GalleryCharacter, query: str
       character.realm,
       character.realmTier,
     ],
-    fullText: characterSearchText(character),
+    fullText: characterSearchText(character, searchTextByCharacterId),
   });
 }

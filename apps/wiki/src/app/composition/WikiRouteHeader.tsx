@@ -2,6 +2,7 @@
 
 import { BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@daoyuan/ui/breadcrumb';
 import { NavigationMenu, NavigationMenuItem, NavigationMenuLink, NavigationMenuList } from '@daoyuan/ui/navigation-menu';
+import type { Route } from 'next';
 import { usePathname } from 'next/navigation';
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/catalog/versioning';
 import { decodeCharacterRouteName } from '@daoyuan/catalog/character/routes';
@@ -9,7 +10,10 @@ import { versionPath } from '@daoyuan/catalog/versioning';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { decodeLorePathSegment, loreIndexPath } from '@daoyuan/catalog/lore/routes';
 import { Breadcrumb } from '@daoyuan/ui/breadcrumb';
-import { IntentPrefetchLink } from '@/shared/ui';
+import {
+  IntentPrefetchLink,
+  WikiMainNavigationLink,
+} from '@/shared/ui';
 
 type WikiRouteHeaderProps = {
   version: VersionKey;
@@ -24,6 +28,32 @@ type BreadcrumbEntry = {
 export function WikiRouteHeader({ version, section }: WikiRouteHeaderProps) {
   const pathname = usePathname();
   const breadcrumbs = buildBreadcrumbs(version, section, pathname ?? '');
+  const mainNavigationItems = [
+    {
+      section: 'character',
+      label: '人物列表',
+      href: versionPath(version),
+    },
+    {
+      section: 'lore',
+      label: '设定集',
+      href: loreIndexPath(version),
+    },
+    {
+      section: 'fortune',
+      label: '气运库',
+      href: fortuneIndexPath(version),
+    },
+    {
+      section: 'changelog',
+      label: 'Changelog',
+      href: '/changelog',
+    },
+  ] as const satisfies readonly {
+    section: WikiRouteHeaderProps['section'];
+    label: string;
+    href: string;
+  }[];
 
   return (
     <header className="c-header">
@@ -32,50 +62,19 @@ export function WikiRouteHeader({ version, section }: WikiRouteHeaderProps) {
           <span className="c-header__title">《道渊》WIKI</span>
           <NavigationMenu>
             <NavigationMenuList className="gap-2">
-              <NavigationMenuItem>
-                <NavigationMenuLink asChild>
-                  <IntentPrefetchLink
-                    href={versionPath(version) as import('next').Route}
-                    className="px-3 py-1.5 text-sm font-medium transition-colors hover:text-primary"
-                    style={section === 'character' ? { color: 'var(--gold-bright)' } : undefined}
-                  >
-                    人物列表
-                  </IntentPrefetchLink>
-                </NavigationMenuLink>
-              </NavigationMenuItem>
-              <NavigationMenuItem>
-                <NavigationMenuLink asChild>
-                  <IntentPrefetchLink
-                    href={loreIndexPath(version) as import('next').Route}
-                    className="px-3 py-1.5 text-sm font-medium transition-colors hover:text-primary"
-                    style={section === 'lore' ? { color: 'var(--gold-bright)' } : undefined}
-                  >
-                    设定集
-                  </IntentPrefetchLink>
-                </NavigationMenuLink>
-              </NavigationMenuItem>
-              <NavigationMenuItem>
-                <NavigationMenuLink asChild>
-                  <IntentPrefetchLink
-                    href={fortuneIndexPath(version) as import('next').Route}
-                    className="px-3 py-1.5 text-sm font-medium transition-colors hover:text-primary"
-                    style={section === 'fortune' ? { color: 'var(--gold-bright)' } : undefined}
-                  >
-                    气运库
-                  </IntentPrefetchLink>
-                </NavigationMenuLink>
-              </NavigationMenuItem>
-              <NavigationMenuItem>
-                <NavigationMenuLink asChild>
-                  <IntentPrefetchLink
-                    href="/changelog"
-                    className="px-3 py-1.5 text-sm font-medium transition-colors hover:text-primary"
-                    style={section === 'changelog' ? { color: 'var(--gold-bright)' } : undefined}
-                  >
-                    Changelog
-                  </IntentPrefetchLink>
-                </NavigationMenuLink>
-              </NavigationMenuItem>
+              {mainNavigationItems.map((item) => (
+                <NavigationMenuItem key={item.section}>
+                  <NavigationMenuLink asChild>
+                    <WikiMainNavigationLink
+                      href={item.href as Route}
+                      aria-current={section === item.section ? 'page' : undefined}
+                      className="px-3 py-1.5 text-sm font-medium transition-colors hover:text-primary"
+                    >
+                      {item.label}
+                    </WikiMainNavigationLink>
+                  </NavigationMenuLink>
+                </NavigationMenuItem>
+              ))}
               <NavigationMenuItem>
                 <NavigationMenuLink asChild>
                   <a
@@ -115,7 +114,7 @@ function BreadcrumbSegment({ item }: { item: BreadcrumbEntry }) {
       <BreadcrumbItem>
         {item.href ? (
           <BreadcrumbLink asChild>
-            <IntentPrefetchLink href={item.href as import('next').Route}>{item.label}</IntentPrefetchLink>
+            <IntentPrefetchLink href={item.href as Route}>{item.label}</IntentPrefetchLink>
           </BreadcrumbLink>
         ) : (
           <BreadcrumbPage>{item.label}</BreadcrumbPage>

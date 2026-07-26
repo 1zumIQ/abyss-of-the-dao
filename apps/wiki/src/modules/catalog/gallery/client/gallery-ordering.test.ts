@@ -24,7 +24,6 @@ function character(
     realmTier,
     image: '',
     cardSummary: '',
-    searchText: name,
     ...overrides,
   };
 }
@@ -39,6 +38,9 @@ const candidates = [
 ];
 
 const completeCounts = new Map(candidates.map((item, index) => [item.id, index]));
+const candidateSearchIndex = new Map(
+  candidates.map((item) => [item.id, item.name]),
+);
 
 function options(overrides: Partial<GalleryOrderingOptions> = {}): GalleryOrderingOptions {
   return {
@@ -49,6 +51,7 @@ function options(overrides: Partial<GalleryOrderingOptions> = {}): GalleryOrderi
     featuredTop: { state: 'ready', source: 'current', characterIds: [] },
     featuredColumnCount: 3,
     featureEnabled: true,
+    searchTextByCharacterId: candidateSearchIndex,
     ...overrides,
   };
 }
@@ -139,14 +142,21 @@ describe('gallery legacy ordering', () => {
       character(2, '宗门甲', '元婴期'),
       character(3, '同级乙', '筑基期', { aliases: ['宗门弟子'] }),
       character(4, '同级甲', '筑基期', { aliases: ['宗门长老'] }),
-      character(5, '正文人物', '凡人', { searchText: '正文人物 曾加入宗门' }),
+      character(5, '正文人物', '凡人'),
       character(6, '低境界', '炼气期', { affiliation: '宗门' }),
     ];
+    const searchTextByCharacterId = new Map(
+      legacyCandidates.map((item) => [
+        item.id,
+        item.id === 5 ? '正文人物 曾加入宗门' : item.name,
+      ]),
+    );
     const result = orderGalleryCharacters(legacyCandidates, options({
       mode: 'legacy',
       query: '宗门',
       weeklyRanking: { state: 'failed' },
       featureEnabled: false,
+      searchTextByCharacterId,
     }));
 
     expect(result.characters.map((item) => item.name)).toEqual([
@@ -207,15 +217,22 @@ describe('gallery ranked ordering', () => {
       character(2, '宗门甲', '元婴期'),
       character(3, '同级乙', '筑基期', { aliases: ['宗门弟子'] }),
       character(4, '同级甲', '筑基期', { aliases: ['宗门长老'] }),
-      character(5, '正文人物', '凡人', { searchText: '正文人物 曾加入宗门' }),
+      character(5, '正文人物', '凡人'),
       character(6, '低境界', '炼气期', { affiliation: '宗门' }),
     ];
+    const searchTextByCharacterId = new Map(
+      rankedCandidates.map((item) => [
+        item.id,
+        item.id === 5 ? '正文人物 曾加入宗门' : item.name,
+      ]),
+    );
     const counts = new Map([[1, 10], [2, 20], [3, 30], [4, 30], [5, 10_000], [6, 30]]);
     const result = orderGalleryCharacters(rankedCandidates, options({
       mode: 'ranked',
       query: '宗门',
       weeklyRanking: { state: 'ready', counts },
       featureEnabled: false,
+      searchTextByCharacterId,
     }));
 
     expect(result.characters.map((item) => item.name)).toEqual([

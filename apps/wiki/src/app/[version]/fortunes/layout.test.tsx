@@ -10,32 +10,15 @@ vi.mock('next/navigation', () => ({
 }));
 
 describe('fortune route layout', () => {
-  it('wraps the fortune page with wiki navigation and detail-style reader chrome', async () => {
-    render(await FortuneLayout({
-      children: <div>Fortune content</div>,
-      params: Promise.resolve({ version: 'v52' }),
-    }));
-
-    await screen.findByRole('searchbox', { name: '搜索气运' });
-
-    expect(screen.getByText('《道渊》WIKI')).toBeInTheDocument();
-    expect(screen.getByRole('main', { name: '气运库' })).toHaveClass('c-character-detail');
-    expect(screen.getByRole('heading', { name: '气运库' })).toBeInTheDocument();
-    expect(screen.getByText('Fortune content')).toBeInTheDocument();
-  });
-
-  it('renders a sticky directory sidebar and reader panel in a shell grid', async () => {
+  it('keeps the wiki navigation persistent while the page owns its loading boundary', async () => {
     const { container } = render(await FortuneLayout({
       children: <div>Fortune content</div>,
       params: Promise.resolve({ version: 'v52' }),
     }));
 
-    await screen.findByRole('searchbox', { name: '搜索气运' });
-
-    const shell = container.querySelector('.c-character-detail__shell');
-    expect(shell).toHaveClass('c-fortune-page__shell');
-
-    expect(container.querySelector('.c-fortune-directory')).toBeInTheDocument();
-    expect(container.querySelector('.c-fortune-page__reader')).toHaveClass('c-character-detail__reader-panel');
+    expect(screen.getByText('《道渊》WIKI')).toBeInTheDocument();
+    expect(screen.getByText('Fortune content')).toBeInTheDocument();
+    expect(container.querySelector('.c-character-detail__shell')).not.toBeInTheDocument();
+    expect(container.querySelector('.c-fortune-directory')).not.toBeInTheDocument();
   });
 });

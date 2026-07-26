@@ -21,10 +21,10 @@ import {
 import { useAuth } from '@/modules/auth/client';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { useUserPreferences } from '@/modules/catalog/preferences/client';
-import { IntentPrefetchLink } from '@/shared/ui';
+import { WikiMainNavigationLink } from '@/shared/ui';
 
 function WikiMobileShellLink({ href, ...props }: MobileShellLinkComponentProps) {
-  return <IntentPrefetchLink href={href as Route} {...props} />;
+  return <WikiMainNavigationLink href={href as Route} {...props} />;
 }
 
 type WikiMobileSection = 'character' | 'lore' | 'fortune' | 'changelog';

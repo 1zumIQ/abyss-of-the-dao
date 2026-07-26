@@ -1,6 +1,6 @@
 'use client';
 
-import type { FortuneRecord } from '@daoyuan/catalog/fortune/domain';
+import type { FortuneSummaryRecord } from '@/modules/catalog/fortune/contracts';
 import {
   FortuneGallery,
   type FortuneSearchAdapter,
@@ -12,12 +12,17 @@ import {
 } from '@daoyuan/catalog/search';
 
 const searchFortunes: FortuneSearchAdapter = (
-  fortunes: readonly FortuneRecord[],
+  fortunes: readonly FortuneSummaryRecord[],
   query: string,
+  descriptions: ReadonlyMap<number, string>,
 ) => filterBySearchText(
   fortunes,
   normalizeSearchQuery(query),
-  (fortune) => buildSearchText([fortune.name, fortune.description, fortune.categoryLabel]),
+  (fortune) => buildSearchText([
+    fortune.name,
+    descriptions.get(fortune.id) ?? '',
+    fortune.categoryLabel,
+  ]),
 );
 
 export function FortuneGalleryComposition() {

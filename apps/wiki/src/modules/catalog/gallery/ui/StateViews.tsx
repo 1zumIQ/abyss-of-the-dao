@@ -1,6 +1,53 @@
 import { Button } from '@daoyuan/ui/button';
 import { RotateCcw, SearchX } from 'lucide-react';
 
+type GallerySearchDataStateProps = { state: 'loading' } | {
+  state: 'error';
+  recoverable: boolean;
+  onRetry: () => void;
+};
+
+export function GallerySearchDataState(
+  props: GallerySearchDataStateProps,
+) {
+  const isError = props.state === 'error';
+  const titleId = isError
+    ? 'gallery-search-error-title'
+    : 'gallery-search-loading-title';
+
+  return (
+    <section
+      className={`c-state-view${isError ? ' c-state-view--error' : ''}`}
+      role={isError ? 'alert' : 'status'}
+      aria-live="polite"
+      aria-labelledby={titleId}
+    >
+      <div className="c-state-view__copy">
+        <h2 id={titleId}>
+          {isError ? '人物全文搜索暂不可用' : '正在加载人物全文索引'}
+        </h2>
+        <p>
+          {isError
+            ? props.recoverable
+              ? '人物筛选仍可调整，请重新加载搜索数据。'
+              : '搜索数据与当前页面不一致，请刷新页面后再试。'
+            : '人物卡片已经可用，搜索结果会在索引加载完成后一次显示。'}
+        </p>
+      </div>
+      {props.state === 'error' && props.recoverable ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={props.onRetry}
+        >
+          重新加载
+        </Button>
+      ) : null}
+    </section>
+  );
+}
+
 export function LoadingState() {
   return <div className="c-state-view">正在读取人物数据...</div>;
 }

@@ -1,25 +1,50 @@
 'use client';
 
-import { useCallback, useDeferredValue, useMemo, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
+import {
+  useCallback,
+  useDeferredValue,
+  useMemo,
+  useSyncExternalStore,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import { usePathname } from 'next/navigation';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
-import { filterLoreEntries, filterLoreGroups } from './lore-filtering';
+import { Button } from '@daoyuan/ui/button';
+import {
+  filterLoreEntries,
+  filterLoreGroups,
+  hasCompleteLoreSearchIndex,
+  mergeLoreGroupSearchText,
+} from './lore-filtering';
 import { LORE_SEARCH_QUERY_PARAM, readLoreSearchQuery, withLoreSearchQuery } from '@daoyuan/catalog/lore/routes';
 import { normalizeSearchQuery } from '@daoyuan/catalog/search';
 import type { LoreCategoryGroup } from '@daoyuan/catalog/lore/domain';
 import { LoreDirectory, LoreMobileControls } from './LoreDirectory';
 import { LoreSearchResultsPage } from './LorePages';
+import { useLoreSearchIndex } from '@/modules/catalog/lore/client';
+import { isRetryableWikiCatalogDataError } from '@/modules/catalog/client-data/client';
 import { LoreSearchNavigationProvider } from '@/modules/catalog/lore/ui';
 
 const LORE_SEARCH_LOCATION_EVENT = 'daoyuan:lore-search-location-change';
 
 type LoreCatalogShellProps = {
   version: VersionKey;
+  generatedAt: string;
+  searchIndexRevision: string;
   groups: LoreCategoryGroup[];
   children: ReactNode;
 };
 
-export function LoreCatalogShell({ version, groups, children }: LoreCatalogShellProps) {
+type LoreSearchState = 'idle' | 'loading' | 'error' | 'ready';
+
+export function LoreCatalogShell({
+  version,
+  generatedAt,
+  searchIndexRevision,
+  groups,
+  children,
+}: LoreCatalogShellProps) {
   const pathname = usePathname();
   const locationSearch = useLocationSearch();
   const query = useMemo(
@@ -44,28 +69,76 @@ export function LoreCatalogShell({ version, groups, children }: LoreCatalogShell
 
   const deferredQuery = useDeferredValue(query);
   const normalizedQuery = normalizeSearchQuery(deferredQuery);
+  const isSearching = Boolean(normalizedQuery);
+  const searchIndex = useLoreSearchIndex(
+    version,
+    generatedAt,
+    searchIndexRevision,
+    isSearching,
+  );
   const isEntryRoute = useMemo(
     () => isLoreEntryPath(pathname ?? ''),
     [pathname],
   );
-  const allEntries = useMemo(
+  const baseEntries = useMemo(
     () => groups.flatMap((group) => group.entries),
     [groups],
   );
+  const hasCompleteSearchIndex = useMemo(
+    () => searchIndex.data
+      ? hasCompleteLoreSearchIndex(baseEntries, searchIndex.data.entries)
+      : false,
+    [baseEntries, searchIndex.data],
+  );
+  const searchState: LoreSearchState = !isSearching
+    ? 'idle'
+    : searchIndex.data && hasCompleteSearchIndex
+      ? 'ready'
+      : searchIndex.error || searchIndex.data
+        ? 'error'
+        : 'loading';
+  const searchableGroups = useMemo(
+    () => searchIndex.data
+      ? mergeLoreGroupSearchText(groups, searchIndex.data.entries)
+      : groups,
+    [groups, searchIndex.data],
+  );
+  const searchableEntries = useMemo(
+    () => searchableGroups.flatMap((group) => group.entries),
+    [searchableGroups],
+  );
   const filteredEntries = useMemo(
-    () => filterLoreEntries(allEntries, normalizedQuery),
-    [allEntries, normalizedQuery],
+    () => searchState === 'ready'
+      ? filterLoreEntries(searchableEntries, normalizedQuery)
+      : baseEntries,
+    [baseEntries, normalizedQuery, searchableEntries, searchState],
   );
   const filteredGroups = useMemo(
-    () => filterLoreGroups(groups, normalizedQuery),
-    [groups, normalizedQuery],
+    () => searchState === 'ready'
+      ? filterLoreGroups(searchableGroups, normalizedQuery)
+      : groups,
+    [groups, normalizedQuery, searchableGroups, searchState],
   );
-  const totalCount = allEntries.length;
-  const isSearching = Boolean(normalizedQuery);
-  const showSearchResults = isSearching && !isEntryRoute;
+  const totalCount = baseEntries.length;
+  const showSearchResults = searchState === 'ready' && !isEntryRoute;
+  const directoryStatusLabel = searchState === 'loading'
+    ? '全文索引加载中'
+    : searchState === 'error'
+      ? '搜索暂不可用'
+      : undefined;
+  const pendingSearchState = searchState === 'loading' || searchState === 'error'
+    ? searchState
+    : null;
+  const searchErrorRecoverable = isRetryableWikiCatalogDataError(
+    searchIndex.error,
+  );
+  const mutateSearchIndex = searchIndex.mutate;
   const handleLoreLinkClick = useCallback((event: MouseEvent<HTMLElement>) => {
     preserveLoreSearchOnAnchorClick(event, query, version);
   }, [query, version]);
+  const retrySearchIndex = useCallback(() => {
+    void mutateSearchIndex();
+  }, [mutateSearchIndex]);
 
   return (
     <article className="c-character-detail__shell c-lore-page__shell" onClickCapture={handleLoreLinkClick}>
@@ -78,13 +151,26 @@ export function LoreCatalogShell({ version, groups, children }: LoreCatalogShell
         filteredGroups={filteredGroups}
         resultCount={filteredEntries.length}
         totalCount={totalCount}
+        searchStatusLabel={directoryStatusLabel}
       />
       <LoreSearchNavigationProvider
-        isActive={isSearching}
+        isActive={searchState === 'ready'}
         entries={filteredEntries}
         query={deferredQuery}
       >
-        <section className="c-character-detail__reader-panel c-lore-page__reader" aria-label="设定正文">
+        <section
+          className="c-character-detail__reader-panel c-lore-page__reader"
+          aria-label="设定正文"
+        >
+          {pendingSearchState ? (
+            <LoreSearchDataState
+              state={pendingSearchState}
+              inline={isEntryRoute}
+              isRetrying={searchIndex.isValidating}
+              recoverable={searchErrorRecoverable}
+              onRetry={retrySearchIndex}
+            />
+          ) : null}
           {showSearchResults ? (
             <LoreSearchResultsPage
               version={version}
@@ -92,7 +178,7 @@ export function LoreCatalogShell({ version, groups, children }: LoreCatalogShell
               totalCount={totalCount}
               query={deferredQuery}
             />
-          ) : children}
+          ) : (!isSearching || isEntryRoute) ? children : null}
           <LoreMobileControls
             version={version}
             query={query}
@@ -101,10 +187,55 @@ export function LoreCatalogShell({ version, groups, children }: LoreCatalogShell
             filteredGroups={filteredGroups}
             resultCount={filteredEntries.length}
             totalCount={totalCount}
+            searchStatusLabel={directoryStatusLabel}
           />
         </section>
       </LoreSearchNavigationProvider>
     </article>
+  );
+}
+
+function LoreSearchDataState({
+  state,
+  inline,
+  isRetrying,
+  recoverable,
+  onRetry,
+}: {
+  state: Exclude<LoreSearchState, 'idle' | 'ready'>;
+  inline: boolean;
+  isRetrying: boolean;
+  recoverable: boolean;
+  onRetry: () => void;
+}) {
+  const isError = state === 'error';
+
+  return (
+    <div
+      className={`c-lore-search-state${inline ? ' c-lore-search-state--inline' : ''}`}
+      role={isError ? 'alert' : 'status'}
+      aria-live="polite"
+    >
+      <strong>{isError ? '全文搜索暂不可用' : '正在加载全文索引'}</strong>
+      <p>
+        {isError
+          ? recoverable
+            ? '设定目录仍可浏览，请重新加载搜索数据。'
+            : '搜索数据与当前页面不一致，请刷新页面后再试。'
+          : '设定目录已经可用，搜索结果会在加载完成后一次显示。'}
+      </p>
+      {isError && recoverable ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={isRetrying}
+          onClick={onRetry}
+        >
+          {isRetrying ? '正在重试…' : '重新加载'}
+        </Button>
+      ) : null}
+    </div>
   );
 }
 

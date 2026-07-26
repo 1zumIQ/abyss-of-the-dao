@@ -5,6 +5,11 @@ import { resolve } from 'node:path';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
+import { WikiCatalogDataProvider } from '@/modules/catalog/client-data/client';
+import {
+  gallerySearchIndexCodec,
+  WIKI_CATALOG_PROJECTION_REVISION_HEADER,
+} from '@/modules/catalog/client-data/domain';
 import {
   PORTRAIT_STORAGE_KEY,
   portraitStorageCodec,
@@ -34,6 +39,9 @@ import { readGlobalCssSource } from '#test/global-css';
 const replaceMock = vi.hoisted(() => vi.fn());
 const pushMock = vi.hoisted(() => vi.fn());
 const prefetchMock = vi.hoisted(() => vi.fn());
+const pendingMainNavigationHref = vi.hoisted(() => ({
+  current: undefined as string | undefined,
+}));
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: replaceMock, push: pushMock, prefetch: prefetchMock }),
@@ -41,12 +49,44 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 
+vi.mock('next/link', async () => {
+  const React = await vi.importActual<typeof import('react')>('react');
+  const LinkHrefContext = React.createContext<string | undefined>(undefined);
+
+  return {
+    __esModule: true,
+    default: ({
+      href,
+      prefetch,
+      children,
+      ...props
+    }: {
+      href: string;
+      prefetch?: boolean | null;
+      children?: ReactNode;
+    }) => React.createElement(
+      LinkHrefContext.Provider,
+      { value: href },
+      React.createElement('a', {
+        href,
+        'data-next-link': 'true',
+        ...(prefetch === undefined ? {} : { 'data-prefetch': String(prefetch) }),
+        ...props,
+      }, children),
+    ),
+    useLinkStatus: () => ({
+      pending: React.useContext(LinkHrefContext) === pendingMainNavigationHref.current,
+    }),
+  };
+});
+
 vi.mock('../ui/FilterPanel', () => ({
   FilterPanel: ({
     query,
     onQueryChange,
     resultCount,
     totalCount,
+    resultStatusLabel,
     defaultPortraitVariant,
     onDefaultPortraitVariantChange,
     hasPortraitVariants,
@@ -59,6 +99,7 @@ vi.mock('../ui/FilterPanel', () => ({
     onQueryChange: (value: string) => void;
     resultCount: number;
     totalCount: number;
+    resultStatusLabel?: string;
     defaultPortraitVariant: 'male' | 'female';
     onDefaultPortraitVariantChange: (value: 'male' | 'female') => void;
     hasPortraitVariants: boolean;
@@ -72,6 +113,7 @@ vi.mock('../ui/FilterPanel', () => ({
       data-query={query}
       data-result-count={resultCount}
       data-total-count={totalCount}
+      data-result-status={resultStatusLabel}
       data-ranking-state={rankingState}
       data-order-mode={orderMode}
     >
@@ -192,7 +234,6 @@ const lin = {
   realmTier: '玄仙境',
   image: 'lin.png',
   cardSummary: '玉灵宫圣女 · 空明幻体',
-  searchText: '林若悠 玉灵宫圣女 玉灵宫 玄仙初期 玄仙境 相关人物 乔梦玉',
 } satisfies GalleryCharacter;
 
 const qiao = {
@@ -207,7 +248,6 @@ const qiao = {
   realmTier: '化神期',
   image: 'qiao.png',
   cardSummary: '阵天宗宗主',
-  searchText: '乔梦玉 阵天宗宗主 阵天宗 化神期',
 } satisfies GalleryCharacter;
 
 const han = {
@@ -228,12 +268,63 @@ const han = {
     },
   },
   cardSummary: '',
-  searchText: '韩立 阵天宗 化神期',
 } satisfies GalleryCharacter;
 
+const GALLERY_GENERATED_AT = '2026-07-27T00:00:00.000Z';
+const GALLERY_SEARCH_INDEX_REVISION = `sha256:${'b'.repeat(64)}`;
 const data = {
+  sourceVersion: 'v51',
+  generatedAt: GALLERY_GENERATED_AT,
+  searchIndexRevision: GALLERY_SEARCH_INDEX_REVISION,
   characters: [lin, qiao, han],
 } satisfies GalleryData;
+
+function gallerySearchText(character: GalleryCharacter): string {
+  return [
+    character.name,
+    ...character.aliases,
+    character.affiliation,
+    ...(character.affiliations ?? []),
+    character.world,
+    character.realm,
+    character.realmTier,
+    character.cardSummary,
+    character.id === lin.id ? '相关人物 乔梦玉' : '',
+  ].filter(Boolean).join(' ');
+}
+
+function gallerySearchIndexResponse(
+  initialData: GalleryData,
+  searchTextOverrides: ReadonlyMap<number, string> = new Map(),
+): Response {
+  return new Response(JSON.stringify(gallerySearchIndexCodec.encode({
+    sourceVersion: initialData.sourceVersion,
+    generatedAt: initialData.generatedAt,
+    entries: initialData.characters.map((character) => ({
+      id: character.id,
+      searchText: searchTextOverrides.get(character.id)
+        ?? gallerySearchText(character),
+    })),
+  })), {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/json',
+      [WIKI_CATALOG_PROJECTION_REVISION_HEADER]:
+        initialData.searchIndexRevision,
+    },
+  });
+}
+
+function stubGallerySearchIndex(
+  initialData: GalleryData = data,
+  searchTextOverrides?: ReadonlyMap<number, string>,
+) {
+  const fetchMock = vi.fn(async () => (
+    gallerySearchIndexResponse(initialData, searchTextOverrides)
+  ));
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
 
 function ModalSequenceProbe() {
   const { state } = useModalInteraction();
@@ -294,13 +385,15 @@ function renderGallery(
     </UserPreferencesProvider>
   );
   return render(
-    <NuqsAdapter>
-      <ToastProvider>
-        {applauseStore ? (
-          <GalleryApplauseProvider store={applauseStore}>{gallery}</GalleryApplauseProvider>
-        ) : gallery}
-      </ToastProvider>
-    </NuqsAdapter>,
+    <WikiCatalogDataProvider>
+      <NuqsAdapter>
+        <ToastProvider>
+          {applauseStore ? (
+            <GalleryApplauseProvider store={applauseStore}>{gallery}</GalleryApplauseProvider>
+          ) : gallery}
+        </ToastProvider>
+      </NuqsAdapter>
+    </WikiCatalogDataProvider>,
   );
 }
 
@@ -365,11 +458,13 @@ describe('GalleryClient', () => {
     replaceMock.mockClear();
     pushMock.mockClear();
     prefetchMock.mockClear();
+    pendingMainNavigationHref.current = undefined;
     resetPrefetchedRoutes();
     document.head.querySelectorAll('link[data-daoyuan-modal-prefetch="image"]').forEach((node) => node.remove());
     window.history.replaceState({}, '', '/v51');
     window.localStorage.clear();
     window.sessionStorage.clear();
+    stubGallerySearchIndex();
   });
 
   afterEach(() => {
@@ -377,6 +472,7 @@ describe('GalleryClient', () => {
       vi.clearAllTimers();
       vi.useRealTimers();
     }
+    vi.unstubAllGlobals();
   });
 
   it('keeps filtering from preserved modal background search on canonical detail URLs', async () => {
@@ -621,15 +717,18 @@ describe('GalleryClient', () => {
         aliases: [],
         image: `stable-${index}.png`,
         cardSummary: '',
-        searchText: entry.name,
       } satisfies GalleryCharacter));
     const stableData = {
+      sourceVersion: data.sourceVersion,
+      generatedAt: data.generatedAt,
+      searchIndexRevision: data.searchIndexRevision,
       characters: [...data.characters, ...extraCharacters],
     } satisfies GalleryData;
     const store = createWeeklyRankingStore(new Map(
       stableData.characters.map((character, index) => [character.id, 100 - index]),
     ));
 
+    stubGallerySearchIndex(stableData);
     renderGallery(undefined, store, stableData);
     await user.click(screen.getByTestId('measure-grid-2'));
     await waitFor(() => {
@@ -929,13 +1028,64 @@ describe('GalleryClient', () => {
     await user.click(trigger);
 
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('link', { name: '设定集' })).toHaveAttribute('href', '/v51/lore');
-    expect(screen.getByRole('link', { name: '气运库' })).toHaveAttribute('href', '/v51/fortunes');
-    expect(screen.getByRole('link', { name: '更新日志' })).toHaveAttribute('href', '/changelog');
-    expect(screen.getByRole('link', { name: '创意工坊' })).toHaveAttribute('href', '/workshop');
-    expect(screen.getByRole('link', { name: '创意工坊' }))
-      .not.toHaveAttribute('data-next-link');
+    const mainNavigationLinks = [
+      ['设定集', '/v51/lore'],
+      ['气运库', '/v51/fortunes'],
+      ['更新日志', '/changelog'],
+    ] as const;
+    for (const [name, href] of mainNavigationLinks) {
+      const link = screen.getByRole('link', { name });
+      expect(link).toHaveAttribute('href', href);
+      expect(link).toHaveAttribute('data-next-link', 'true');
+      expect(link).not.toHaveAttribute('data-prefetch');
+      expect(link).toHaveClass(
+        'c-page-header__utility-link',
+        'c-wiki-main-navigation-link',
+      );
+    }
+
+    const workshopLink = screen.getByRole('link', { name: '创意工坊' });
+    expect(workshopLink).toHaveAttribute('href', '/workshop');
+    expect(workshopLink).toHaveClass('c-page-header__utility-link');
+    expect(workshopLink).not.toHaveClass('c-wiki-main-navigation-link');
+    expect(workshopLink).not.toHaveAttribute('data-next-link');
+    expect(workshopLink.querySelector(
+      '.c-wiki-main-navigation-link__pending-marker',
+    )).toBeNull();
     expect(screen.getByRole('button', { name: '设置' })).toBeInTheDocument();
+  });
+
+  it('keeps the action drawer open and visibly marks a pending main destination', async () => {
+    const user = userEvent.setup();
+    pendingMainNavigationHref.current = '/v51/fortunes';
+
+    renderGallery();
+    await user.click(screen.getByRole('button', { name: '打开页面操作菜单' }));
+
+    const trigger = screen.getByRole('button', { name: '关闭页面操作菜单' });
+    const loreLink = screen.getByRole('link', { name: '设定集' });
+    const fortuneLink = screen.getByRole('link', { name: /气运库/u });
+    const changelogLink = screen.getByRole('link', { name: '更新日志' });
+
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(fortuneLink.querySelector(
+      '.c-wiki-main-navigation-link__pending-marker',
+    )).toHaveAttribute('data-pending', 'true');
+    expect(loreLink.querySelector(
+      '.c-wiki-main-navigation-link__pending-marker',
+    )).not.toHaveAttribute('data-pending');
+    expect(changelogLink.querySelector(
+      '.c-wiki-main-navigation-link__pending-marker',
+    )).not.toHaveAttribute('data-pending');
+
+    const styles = readGlobalCssSource();
+    expect(styles).toContain(
+      '.c-page-header__utility-link.c-wiki-main-navigation-link:has(\n'
+      + '  > .c-wiki-main-navigation-link__pending-marker[data-pending="true"]\n'
+      + ') {',
+    );
+    expect(styles).toContain('border-color: var(--gold);');
+    expect(styles).toContain('background: color-mix(in oklab, var(--gold) 18%');
   });
 
   it('keeps medium-width page header controls on the title row', () => {

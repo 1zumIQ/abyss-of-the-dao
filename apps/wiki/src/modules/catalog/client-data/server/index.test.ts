@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  fortuneDescriptionsCodec,
+  WIKI_CATALOG_PROJECTION_REVISION_HEADER,
+} from '@/modules/catalog/client-data/domain';
+import {
+  createWikiCatalogProjectionResource,
+  createWikiCatalogProjectionResponse,
+} from './index';
+
+const IDENTITY = {
+  sourceVersion: 'v52' as const,
+  generatedAt: '2026-07-16T11:36:40.000Z',
+};
+
+describe('Wiki catalog projection server boundary', () => {
+  it('derives a stable revision from the encoded Envelope content', () => {
+    const first = createWikiCatalogProjectionResource(
+      fortuneDescriptionsCodec,
+      {
+        ...IDENTITY,
+        descriptions: [{ id: 1, description: '大吉' }],
+      },
+    );
+    const sameContent = createWikiCatalogProjectionResource(
+      fortuneDescriptionsCodec,
+      {
+        generatedAt: IDENTITY.generatedAt,
+        descriptions: [{ description: '大吉', id: 1 }],
+        sourceVersion: IDENTITY.sourceVersion,
+      },
+    );
+    const changed = createWikiCatalogProjectionResource(
+      fortuneDescriptionsCodec,
+      {
+        ...IDENTITY,
+        descriptions: [{ id: 1, description: '大凶' }],
+      },
+    );
+
+    expect(first.revision).toMatch(/^sha256:[\da-f]{64}$/u);
+    expect(sameContent.revision).toBe(first.revision);
+    expect(changed.revision).not.toBe(first.revision);
+  });
+
+  it('emits the revision header and closes the writer byte budget', async () => {
+    const resource = createWikiCatalogProjectionResource(
+      fortuneDescriptionsCodec,
+      {
+        ...IDENTITY,
+        descriptions: [{ id: 1, description: '大吉' }],
+      },
+    );
+    const response = createWikiCatalogProjectionResponse(resource);
+
+    expect(response.headers.get(WIKI_CATALOG_PROJECTION_REVISION_HEADER))
+      .toBe(resource.revision);
+    await expect(response.json()).resolves.toEqual(resource.envelope);
+
+    const oversized = createWikiCatalogProjectionResource(
+      fortuneDescriptionsCodec,
+      {
+        ...IDENTITY,
+        descriptions: Array.from({ length: 8 }, (_, id) => ({
+          id,
+          description: '\0'.repeat(64 * 1_024),
+        })),
+      },
+    );
+    expect(() => createWikiCatalogProjectionResponse(oversized))
+      .toThrow('exceeds the browser response budget');
+  });
+});
