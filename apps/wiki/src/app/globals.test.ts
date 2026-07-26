@@ -192,12 +192,13 @@ describe('styles', () => {
     const mobileMarker = '@media (max-width: 45rem)';
     const quickTogglesRule = readRuleAfter(mobileMarker, '.c-gallery-mobile-menu__quick-toggles');
     const filterActionsRule = readRuleAfter(mobileMarker, '.c-gallery-mobile-menu__filter-actions');
+    const emptyResultsRule = readRuleAfter(mobileMarker, '.l-results-panel--empty');
 
     expect(quickTogglesRule).toContain('display: grid;');
     expect(quickTogglesRule).toContain('grid-template-columns: repeat(2, minmax(0, 1fr));');
     expect(filterActionsRule).toContain('display: grid;');
     expect(filterActionsRule).toContain('grid-template-columns: minmax(0, 1fr) auto;');
-    expect(filterActionsRule).toContain('margin-inline: -0.375rem;');
+    expect(filterActionsRule).toContain('margin-inline: -0.25rem 0.25rem;');
     expect(readRulesWithSelectorPrefix('.c-gallery-mobile-menu__quick-toggles [data-slot="button"]').join('\n'))
       .toContain('width: 100%;');
     const filterRule = readRuleAfter(mobileMarker, '.c-gallery-mobile-menu__filter');
@@ -209,6 +210,10 @@ describe('styles', () => {
     expect(alignedFilterRule).toContain('min-height: 2.5rem;');
     expect(alignedFilterRule).toContain('border: 0;');
     expect(readRulesWithSelectorPrefix('.c-gallery-mobile-menu__reset').join('\n')).toContain('justify-self: end;');
+    expect(emptyResultsRule).toContain('place-items: center;');
+    expect(emptyResultsRule).toContain('100dvh');
+    expect(readRule('.c-state-view--empty')).toContain('width: min(100%, 24rem);');
+    expect(readRule('.c-state-view__icon')).toContain('border-radius: 50%;');
   });
 
   it('styles filter groups as collapsible accordion sections', () => {
@@ -474,9 +479,18 @@ describe('styles', () => {
     const topbarTitleRule = readRuleAfter(sharedTopbarMarker, '.c-mobile-topbar__title');
     expect(topbarTitleRule).toContain('font-family: var(--font-serif, inherit);');
     expect(topbarTitleRule).toContain('font-size: clamp(1.375rem, 6vw, 1.625rem);');
+    const topbarBadgeRule = readRuleAfter(sharedTopbarMarker, '.c-mobile-topbar__action-badge');
+    expect(topbarBadgeRule).toContain('color: var(--bg, #0d100c);');
+    expect(topbarBadgeRule).toContain('background: var(--gold-bright, #e4c878);');
     const topbarBackdropRule = readRuleAfter(sharedTopbarMarker, '.c-mobile-topbar::before');
     expect(topbarBackdropRule).toContain('background: var(--mobile-shell-topbar-surface);');
     expect(topbarBackdropRule).toContain('backdrop-filter: var(--mobile-shell-topbar-blur);');
+    const mobileMenuRule = readRuleAfter(sharedTopbarMarker, '.c-mobile-menu');
+    expect(mobileMenuRule).toContain('inline-size: 14rem;');
+    expect(mobileMenuRule).toContain('padding: 0.25rem;');
+    const submenuRule = readRuleAfter(sharedTopbarMarker, '.c-mobile-menu--sub');
+    expect(submenuRule).toContain('inline-size: 6.5rem;');
+    expect(submenuRule).toContain('z-index: calc(var(--mobile-shell-z, 40) + 11);');
     expect(topbarBackdropRule).toContain('mask-image: linear-gradient(');
 
     // 桌面 sticky 头与旧移动控件让位于新 chrome

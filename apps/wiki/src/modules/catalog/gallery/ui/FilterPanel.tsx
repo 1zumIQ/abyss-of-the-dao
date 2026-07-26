@@ -72,7 +72,10 @@ export interface FilterPanelProps {
   onResetFilters: () => void;
 }
 
-export type GalleryFilterControlsProps = Omit<FilterPanelProps, 'query' | 'onQueryChange'>;
+export type GalleryFilterControlsProps = Omit<
+  FilterPanelProps,
+  'query' | 'onQueryChange' | 'version' | 'onVersionChange'
+>;
 
 function toggleSetValue<T>(set: Set<T>, value: T): Set<T> {
   const next = new Set(set);
@@ -271,9 +274,9 @@ function MobileFilterSheet(props: FilterPanelProps & { activeFilterCount: number
 }
 
 /**
- * 画廊筛选面板内容(版本 + 筛选组 + 操作):供移动端筛选 Sheet 复用,
+ * 画廊筛选面板内容(筛选组 + 操作):供移动端筛选 Sheet 复用,
  * 与桌面 FilterPanel 共享同一组内部控件实现。
- * 排序/收藏/立绘等高频开关位于移动端折叠菜单,不在此处重复。
+ * 版本/排序/收藏/立绘等高频选项位于移动端折叠菜单,不在此处重复。
  */
 export function GalleryFilterControls(props: GalleryFilterControlsProps) {
   const hasNonDefaultView = props.activeFilterCount > 0 || props.orderMode !== 'discovery';
@@ -284,7 +287,6 @@ export function GalleryFilterControls(props: GalleryFilterControlsProps) {
 
   return (
     <div className="c-gallery-filter-controls">
-      <VersionControl version={props.version} onVersionChange={props.onVersionChange} />
       <FilterGroups {...props} idPrefix="mobile-menu" />
       <div className="c-gallery-filter-controls__actions">
         <Button

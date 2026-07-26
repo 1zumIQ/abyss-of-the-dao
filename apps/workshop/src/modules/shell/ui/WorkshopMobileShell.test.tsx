@@ -114,6 +114,50 @@ describe('WorkshopMobileShell', () => {
     expect(screen.getByRole('button', { name: '打开筛选与设置菜单' })).toBe(menuTrigger);
   });
 
+  it('supports reusable nested menu choices', () => {
+    const selectVersion = vi.fn();
+    render(
+      <WorkshopMobileShell>
+        <MobileShellChrome
+          menu={{
+            label: '页面设置',
+            items: [{
+              kind: 'submenu',
+              key: 'version',
+              label: '版本',
+              ariaLabel: '版本 5.2',
+              trailing: '5.2',
+              items: [
+                {
+                  key: 'v51',
+                  label: '5.1',
+                  ariaLabel: '版本 5.1',
+                  onSelect: selectVersion,
+                },
+                {
+                  key: 'v52',
+                  label: '5.2',
+                  ariaLabel: '版本 5.2',
+                  checked: true,
+                  onSelect: vi.fn(),
+                },
+              ],
+            }],
+          }}
+        />
+      </WorkshopMobileShell>,
+    );
+
+    fireEvent.pointerDown(
+      screen.getByRole('button', { name: '打开筛选与设置菜单' }),
+      { button: 0, ctrlKey: false },
+    );
+    fireEvent.click(screen.getByRole('menuitem', { name: '版本 5.2' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '版本 5.1' }));
+
+    expect(selectVersion).toHaveBeenCalledTimes(1);
+  });
+
   it('shows an icon-only reset inside a non-empty mobile search field', () => {
     const onReset = vi.fn();
     render(

@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   BookOpen,
   History,
+  ImageIcon,
   Menu,
   RotateCcw,
   Settings,
@@ -36,7 +37,12 @@ import {
   VersionControl,
   VirtualizedCharacterGrid,
 } from '@/modules/catalog/gallery/ui';
-import { PUBLISHED_VERSION_KEYS, versionPath } from '@daoyuan/catalog/versioning';
+import {
+  PUBLISHED_VERSION_KEYS,
+  VERSION_LABELS,
+  VERSION_SELECTOR_ORDER,
+  versionPath,
+} from '@daoyuan/catalog/versioning';
 import { type VersionKey } from '@daoyuan/catalog/versioning';
 import type {
   GalleryData,
@@ -259,17 +265,6 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
           items: [
             {
               kind: 'custom',
-              key: 'sort',
-              content: (
-                <SortModeControl
-                  mode={orderMode}
-                  rankingState={weeklyRanking.state}
-                  onModeChange={changeOrderMode}
-                />
-              ),
-            },
-            {
-              kind: 'custom',
               key: 'quick-toggles',
               content: (
                 <div className="c-gallery-mobile-menu__quick-toggles" role="group" aria-label="人物快速选项">
@@ -286,6 +281,17 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
                     disabled={!hasPortraitVariants}
                   />
                 </div>
+              ),
+            },
+            {
+              kind: 'custom',
+              key: 'sort',
+              content: (
+                <SortModeControl
+                  mode={orderMode}
+                  rankingState={weeklyRanking.state}
+                  onModeChange={changeOrderMode}
+                />
               ),
             },
             { kind: 'separator', key: 'filters-separator' },
@@ -325,6 +331,21 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
                 </div>
               ),
             },
+            {
+              kind: 'submenu',
+              key: 'version',
+              label: '版本',
+              ariaLabel: `版本 ${VERSION_LABELS[version]}`,
+              icon: ImageIcon,
+              trailing: VERSION_LABELS[version],
+              items: VERSION_SELECTOR_ORDER.map((item) => ({
+                key: item,
+                label: VERSION_LABELS[item],
+                ariaLabel: `版本 ${VERSION_LABELS[item]}`,
+                checked: item === version,
+                onSelect: () => changeVersion(item),
+              })),
+            },
           ],
         }}
       />
@@ -354,8 +375,6 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
               defaultPortraitVariant={defaultPortraitVariant}
               onDefaultPortraitVariantChange={setDefaultPortraitVariant}
               hasPortraitVariants={hasPortraitVariants}
-              version={version}
-              onVersionChange={changeVersion}
               totalCount={data.characters.length}
               resultCount={candidates.length}
               activeFilterCount={activeFilterCount}
@@ -462,7 +481,9 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
           onResetFilters={resetFilters}
         />
 
-        <div className="l-results-panel">
+        <div
+          className={`l-results-panel${candidates.length === 0 ? ' l-results-panel--empty' : ''}`}
+        >
           {candidates.length === 0 ? (
             <EmptyState onResetFilters={activeFilterCount > 0 ? resetFilters : undefined} />
           ) : (
