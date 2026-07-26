@@ -826,6 +826,35 @@ a.c-pub-byline:hover strong {
 }
 
 /* ---- 响应式 ---- */
+@media (max-width: 40rem) {
+  /* 搜索/类型筛选迁移到移动端顶栏搜索按钮与折叠菜单 */
+  .c-pub-filters {
+    display: none;
+  }
+}
+
+/* 折叠菜单内的目录筛选 */
+.c-directory-mobile-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.c-directory-mobile-menu__group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.c-directory-mobile-menu__option span {
+  flex: 1;
+}
+
+.c-directory-mobile-menu__option[aria-pressed="true"] {
+  color: var(--gold-bright);
+  border-color: var(--line-gold);
+}
+
 @media (min-width: 40rem) {
   .c-pub-grid,
   .c-pub-loading__grid {

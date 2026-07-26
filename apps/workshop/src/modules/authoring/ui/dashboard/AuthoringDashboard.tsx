@@ -2,6 +2,7 @@
 
 import { Button } from '@daoyuan/ui/button';
 import { Input } from '@daoyuan/ui/input';
+import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
@@ -19,6 +20,7 @@ import {
   type DashboardStatFilter,
 } from './DashboardOverview';
 import {
+  DashboardFilterControls,
   DashboardFilterMenu,
   type DashboardSort,
   type DashboardStageFilter,
@@ -158,6 +160,32 @@ export function AuthoringDashboard({ dashboard }: AuthoringDashboardProps) {
         </section>
       ) : (
         <section className="c-dashboard-workspace" aria-label="作品列表">
+          <MobileShellChrome
+            search={{
+              label: '搜索作品',
+              value: search,
+              onValueChange: setSearch,
+              placeholder: '搜索名称或 ID',
+            }}
+            menu={{
+              title: '筛选与排序',
+              badgeCount: Number(stageFilter !== 'all') + Number(typeFilter !== 'all'),
+              content: (
+                <DashboardFilterControls
+                  onClearFilters={() => {
+                    setStageFilter('all');
+                    setTypeFilter('all');
+                  }}
+                  onSortChange={setSort}
+                  onStageChange={setStageFilter}
+                  onTypeChange={setTypeFilter}
+                  sort={sort}
+                  stage={stageFilter}
+                  type={typeFilter}
+                />
+              ),
+            }}
+          />
           <div className="c-toolbar c-dashboard-toolbar">
             <Input
               className="c-dashboard-search"

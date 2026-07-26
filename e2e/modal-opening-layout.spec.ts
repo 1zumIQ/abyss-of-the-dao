@@ -121,6 +121,7 @@ test('optimistic modal shell preserves real modal frame and summary metrics on m
   await expect(page.getByRole('heading', { name: '《道渊》人物小全' })).toBeVisible();
 
   const targetName = '龙傲飞';
+  await page.getByRole('button', { name: '搜索人物' }).click();
   await page.getByRole('searchbox', { name: '搜索人物' }).fill(targetName);
   await page.waitForURL(`**/v51?q=${encodeURIComponent(targetName)}`);
   const card = page.getByTestId(`character-card-${targetName}`);

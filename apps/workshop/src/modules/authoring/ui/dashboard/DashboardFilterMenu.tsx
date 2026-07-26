@@ -1,6 +1,8 @@
 'use client';
 
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
+import { Check, RotateCcw } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import type { WorkshopAuthoringDashboardStageV1 } from '@/modules/authoring/domain';
 
@@ -36,6 +38,111 @@ const SORT_COPY: Readonly<Record<DashboardSort, string>> = {
 
 function keepMenuOpen(event: Event) {
   event.preventDefault();
+}
+
+/**
+ * 筛选/排序控件全集的展示组件:移动端折叠菜单复用,
+ * 与桌面 DashboardFilterMenu 共享同一套文案与选项契约。
+ */
+export function DashboardFilterControls({
+  onClearFilters,
+  onSortChange,
+  onStageChange,
+  onTypeChange,
+  sort,
+  stage,
+  type,
+}: DashboardFilterMenuProps) {
+  const activeFilterCount = Number(stage !== 'all') + Number(type !== 'all');
+
+  return (
+    <div className="c-dashboard-mobile-filters">
+      <DashboardMobileFilterGroup label="作品类型">
+        {(['all', 'mod', 'dlc'] as const).map((value) => (
+          <DashboardMobileFilterOption
+            key={value}
+            label={TYPE_COPY[value]}
+            onSelect={() => onTypeChange(value)}
+            selected={type === value}
+          />
+        ))}
+      </DashboardMobileFilterGroup>
+
+      <DashboardMobileFilterGroup label="发布状态">
+        <DashboardMobileFilterOption
+          label="全部状态"
+          onSelect={() => onStageChange('all')}
+          selected={stage === 'all'}
+        />
+        {DASHBOARD_STAGE_OPTIONS.map((value) => (
+          <DashboardMobileFilterOption
+            key={value}
+            label={DASHBOARD_STAGE_COPY[value]}
+            onSelect={() => onStageChange(value)}
+            selected={stage === value}
+          />
+        ))}
+      </DashboardMobileFilterGroup>
+
+      <DashboardMobileFilterGroup label="排序方式">
+        {(['updated', 'name'] as const).map((value) => (
+          <DashboardMobileFilterOption
+            key={value}
+            label={SORT_COPY[value]}
+            onSelect={() => onSortChange(value)}
+            selected={sort === value}
+          />
+        ))}
+      </DashboardMobileFilterGroup>
+
+      <button
+        type="button"
+        className="c-mobile-menu__action"
+        disabled={activeFilterCount === 0}
+        onClick={onClearFilters}
+      >
+        <RotateCcw aria-hidden="true" />
+        <span>重置条件</span>
+      </button>
+    </div>
+  );
+}
+
+function DashboardMobileFilterGroup({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="c-dashboard-mobile-filters__group" role="group" aria-label={label}>
+      <span className="c-dashboard-mobile-filters__label">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+function DashboardMobileFilterOption({
+  label,
+  onSelect,
+  selected,
+}: {
+  label: string;
+  onSelect: () => void;
+  selected: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      className="c-mobile-menu__action c-dashboard-mobile-filters__option"
+      aria-pressed={selected}
+      onClick={onSelect}
+    >
+      <span>{label}</span>
+      {selected ? <Check aria-hidden="true" /> : null}
+    </button>
+  );
 }
 
 export function DashboardFilterMenu({

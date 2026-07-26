@@ -269,11 +269,23 @@
 
 /* ---- 移动端 ---- */
 @media (max-width: 40rem) {
-  .c-workshop-header__nav {
+  /* 旧顶栏(含汉堡抽屉)让位于 iOS 风格顶栏 + 底部标签栏(对话框 portal 到 body,不受影响) */
+  .c-workshop-header {
     display: none;
   }
 
-  .c-workshop-header__mobile {
+  .c-mobile-topbar,
+  .c-mobile-tabbar {
     display: flex;
+  }
+
+  /* 主内容避让固定顶栏与浮动标签栏 */
+  .c-workshop-main {
+    padding-block-start: calc(
+      var(--mobile-shell-topbar-size, 3.25rem) + env(safe-area-inset-top, 0rem) + 0.5rem
+    );
+    padding-block-end: calc(
+      var(--mobile-shell-tabbar-size, 4.5rem) + env(safe-area-inset-bottom, 0rem) + 1rem
+    );
   }
 }

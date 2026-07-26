@@ -112,4 +112,45 @@
   .c-character-card__body {
     padding: 0.625rem;
   }
+
+  /* 折叠菜单内的画廊筛选控件(迁移自 c-filter-sheet 的移动端布局) */
+  .c-gallery-filter-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .c-gallery-filter-controls .c-image-version-control {
+    margin: 0;
+  }
+
+  .c-gallery-filter-controls .c-filter-panel__groups {
+    grid-template-columns: 1fr;
+  }
+
+  .c-gallery-filter-controls .c-filter-group:nth-child(3) {
+    grid-column: auto;
+  }
+
+  .c-gallery-filter-controls .c-filter-group {
+    padding: 0.6875rem;
+  }
+
+  .c-gallery-filter-controls .c-filter-group__options {
+    max-height: 10.5rem;
+    overflow: auto;
+  }
+
+  .c-gallery-filter-controls__toggles {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem;
+  }
+
+  .c-gallery-filter-controls__actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+  }
 }

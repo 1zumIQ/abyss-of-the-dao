@@ -1,0 +1,91 @@
+/** @vitest-environment jsdom */
+
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { WorkshopMobileShell } from './WorkshopMobileShell';
+
+const mockUsePathname = vi.hoisted(() => vi.fn(() => '/workshop'));
+const mockEmbedMode = vi.hoisted(() => vi.fn(() => 'independent'));
+const mockOpenSettings = vi.hoisted(() => vi.fn());
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => mockUsePathname(),
+}));
+
+vi.mock('./useWorkshopEmbedMode', () => ({
+  useWorkshopEmbedMode: () => mockEmbedMode(),
+}));
+
+vi.mock('./useWorkshopBrowserAuth', () => ({
+  useWorkshopBrowserAuth: () => ({ openSettings: mockOpenSettings }),
+}));
+
+function getTabBar(): HTMLElement {
+  return screen.getByRole('navigation', { name: 'Workshop 标签导航' });
+}
+
+describe('WorkshopMobileShell', () => {
+  beforeEach(() => {
+    mockUsePathname.mockReturnValue('/workshop');
+    mockEmbedMode.mockReturnValue('independent');
+    mockOpenSettings.mockClear();
+  });
+
+  it('renders the five iOS tabs with the directory active on /workshop', () => {
+    render(<WorkshopMobileShell />);
+
+    const tabBar = getTabBar();
+    expect(within(tabBar).getByRole('link', { name: '目录' })).toHaveAttribute('href', '/workshop');
+    expect(within(tabBar).getByRole('link', { name: '设置' })).toHaveAttribute('href', '/workshop/configurations');
+    expect(within(tabBar).getByRole('link', { name: '创作' })).toHaveAttribute('href', '/workshop/dashboard');
+    expect(within(tabBar).getByRole('link', { name: '管理' })).toHaveAttribute('href', '/workshop/admin/packages');
+    expect(within(tabBar).getByRole('link', { name: 'WIKI' })).toHaveAttribute('href', '/');
+
+    expect(within(tabBar).getByRole('link', { name: '目录' })).toHaveAttribute('aria-current', 'page');
+    expect(document.querySelector('.c-mobile-topbar__title')?.textContent).toBe('公开目录');
+  });
+
+  it.each([
+    ['/workshop/packages/example', '目录', '公开目录'],
+    ['/workshop/configurations', '设置', '本地预览'],
+    ['/workshop/dashboard', '创作', '创作中心'],
+    ['/workshop/create', '创作', '创作中心'],
+    ['/workshop/admin/packages', '管理', '管理中心'],
+    ['/workshop/review', '管理', '管理中心'],
+  ])('marks %s as the %s tab with title %s', (pathname, tabName, title) => {
+    mockUsePathname.mockReturnValue(pathname);
+    render(<WorkshopMobileShell />);
+
+    expect(within(getTabBar()).getByRole('link', { name: tabName })).toHaveAttribute('aria-current', 'page');
+    expect(document.querySelector('.c-mobile-topbar__title')?.textContent).toBe(title);
+  });
+
+  it('opens administration in a new window and hides WIKI in embed mode', () => {
+    mockEmbedMode.mockReturnValue('embed');
+    render(<WorkshopMobileShell />);
+
+    const tabBar = getTabBar();
+    expect(within(tabBar).queryByRole('link', { name: 'WIKI' })).not.toBeInTheDocument();
+    expect(within(tabBar).getByRole('link', { name: '管理' })).toHaveAttribute('target', '_blank');
+    expect(within(tabBar).getByRole('link', { name: '管理' })).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it('hides the mobile chrome on draft editor routes', () => {
+    mockUsePathname.mockReturnValue('/workshop/drafts/draft-1');
+    render(<WorkshopMobileShell />);
+
+    expect(screen.queryByRole('navigation', { name: 'Workshop 标签导航' })).not.toBeInTheDocument();
+    expect(document.querySelector('.c-mobile-topbar')).toBeNull();
+  });
+
+  it('opens the account settings from the collapse menu footer', () => {
+    render(<WorkshopMobileShell />);
+
+    fireEvent.click(screen.getByRole('button', { name: '打开筛选与设置菜单' }));
+    const menu = screen.getByRole('dialog', { name: '设置' });
+    fireEvent.click(within(menu).getByRole('button', { name: '设置' }));
+
+    expect(mockOpenSettings).toHaveBeenCalledTimes(1);
+  });
+});

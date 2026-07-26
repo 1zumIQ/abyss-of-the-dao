@@ -127,6 +127,7 @@ test('daily quota ring follows first-press GET, POST authority, and refresh pers
 
   await page.goto('/v52');
   await expect(page.getByRole('heading', { name: '《道渊》人物小全' })).toBeVisible();
+  await page.getByRole('button', { name: '搜索人物' }).click();
   await page.getByRole('searchbox', { name: '搜索人物' }).fill(targetName);
   const card = page.getByTestId(`character-card-${targetName}`);
   await expect(card).toBeVisible();
@@ -166,6 +167,7 @@ test('daily quota ring follows first-press GET, POST authority, and refresh pers
   })).toBe(170);
 
   await page.reload();
+  await page.getByRole('button', { name: '搜索人物' }).click();
   await page.getByRole('searchbox', { name: '搜索人物' }).fill(targetName);
   const refreshedButton = page
     .getByTestId(`character-card-${targetName}`)

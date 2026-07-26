@@ -1,0 +1,110 @@
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { WikiMobileShell } from './WikiMobileShell';
+
+const mockUsePathname = vi.hoisted(() => vi.fn(() => '/v52'));
+const mockOpenSettings = vi.hoisted(() => vi.fn());
+const mockDefaultVersion = vi.hoisted(() => vi.fn(() => 'v52'));
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => mockUsePathname(),
+}));
+
+vi.mock('@/modules/auth/client', () => ({
+  useAuth: () => ({ openSettings: mockOpenSettings }),
+}));
+
+vi.mock('@/modules/catalog/preferences/client', () => ({
+  useUserPreferences: () => ({ defaultVersion: mockDefaultVersion() }),
+}));
+
+vi.mock('@/shared/ui', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/shared/ui')>();
+  return {
+    ...actual,
+    IntentPrefetchLink: ({ href, ...props }: { href: string; children?: ReactNode }) => (
+      <a href={href} {...props} />
+    ),
+  };
+});
+
+function getTabBar(): HTMLElement {
+  return screen.getByRole('navigation', { name: 'Wiki 移动端标签导航' });
+}
+
+describe('WikiMobileShell', () => {
+  beforeEach(() => {
+    mockUsePathname.mockReturnValue('/v52');
+    mockDefaultVersion.mockReturnValue('v52');
+    mockOpenSettings.mockClear();
+  });
+
+  it('renders the five iOS tabs with version-aware wiki links', () => {
+    render(<WikiMobileShell />);
+
+    const tabBar = getTabBar();
+    expect(within(tabBar).getByRole('link', { name: '人物' })).toHaveAttribute('href', '/v52');
+    expect(within(tabBar).getByRole('link', { name: '设定' })).toHaveAttribute('href', '/v52/lore');
+    expect(within(tabBar).getByRole('link', { name: '气运' })).toHaveAttribute('href', '/v52/fortunes');
+    expect(within(tabBar).getByRole('link', { name: '变更' })).toHaveAttribute('href', '/changelog');
+    expect(within(tabBar).getByRole('link', { name: '工坊' })).toHaveAttribute('href', '/workshop');
+
+    expect(within(tabBar).getByRole('link', { name: '人物' })).toHaveAttribute('aria-current', 'page');
+    expect(within(tabBar).getByRole('link', { name: '设定' })).not.toHaveAttribute('aria-current');
+  });
+
+  it.each([
+    ['/v52/lore', '设定', '设定集'],
+    ['/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB', '设定', '设定集'],
+    ['/v52/fortunes', '气运', '气运库'],
+    ['/changelog', '变更', '更新日志'],
+    ['/v52/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', '人物', '人物小全'],
+  ])('marks %s as the %s section with title %s', (pathname, tabName, title) => {
+    mockUsePathname.mockReturnValue(pathname);
+    render(<WikiMobileShell />);
+
+    expect(within(getTabBar()).getByRole('link', { name: tabName })).toHaveAttribute('aria-current', 'page');
+    expect(document.querySelector('.c-mobile-topbar__title')?.textContent).toBe(title);
+  });
+
+  it('falls back to the preferred default version off-version routes', () => {
+    mockUsePathname.mockReturnValue('/');
+    mockDefaultVersion.mockReturnValue('v51');
+    render(<WikiMobileShell />);
+
+    const tabBar = getTabBar();
+    expect(within(tabBar).getByRole('link', { name: '人物' })).toHaveAttribute('href', '/v51');
+    expect(within(tabBar).getByRole('link', { name: '设定' })).toHaveAttribute('href', '/v51/lore');
+    expect(within(tabBar).getByRole('link', { name: '气运' })).toHaveAttribute('href', '/v51/fortunes');
+  });
+
+  it('keeps the chrome on intercepted modal routes', () => {
+    mockUsePathname.mockReturnValue('/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    render(<WikiMobileShell />);
+
+    const tabBar = getTabBar();
+    expect(within(tabBar).getByRole('link', { name: '人物' })).toHaveAttribute('aria-current', 'page');
+    expect(within(tabBar).getByRole('link', { name: '人物' })).toHaveAttribute('href', '/v51');
+    expect(document.querySelector('.c-mobile-topbar')).not.toBeNull();
+  });
+
+  it('hides the mobile chrome outside the catalog sections', () => {
+    mockUsePathname.mockReturnValue('/embed/characters');
+    render(<WikiMobileShell />);
+
+    expect(screen.queryByRole('navigation', { name: 'Wiki 移动端标签导航' })).not.toBeInTheDocument();
+    expect(document.querySelector('.c-mobile-topbar')).toBeNull();
+  });
+
+  it('opens the account settings from the collapse menu footer', () => {
+    render(<WikiMobileShell />);
+
+    fireEvent.click(screen.getByRole('button', { name: '打开筛选与设置菜单' }));
+    const menu = screen.getByRole('dialog', { name: '设置' });
+    fireEvent.click(within(menu).getByRole('button', { name: '设置' }));
+
+    expect(mockOpenSettings).toHaveBeenCalledTimes(1);
+  });
+});

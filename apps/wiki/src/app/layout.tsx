@@ -9,6 +9,7 @@ import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { ToastProvider } from '@/shared/ui';
 import { CatalogClientComposition } from './composition/CatalogClientComposition';
 import { WikiAnalytics } from './composition/WikiAnalytics';
+import { WikiMobileShell } from './composition/WikiMobileShell';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
 import './globals.css';
 
@@ -65,8 +66,10 @@ export default function RootLayout({
               <CatalogClientComposition>
                 <ModalInteractionProvider>
                   <RouteModalCoordinatorProvider>
-                    {children}
-                    {modal}
+                    <WikiMobileShell>
+                      {children}
+                      {modal}
+                    </WikiMobileShell>
                     <RuntimeChrome />
                   </RouteModalCoordinatorProvider>
                 </ModalInteractionProvider>

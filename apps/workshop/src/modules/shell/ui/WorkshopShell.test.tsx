@@ -9,6 +9,10 @@ vi.mock('./WorkshopHeader', () => ({
   WorkshopHeader: () => <header>创意工坊导航</header>,
 }));
 
+vi.mock('./WorkshopMobileShell', () => ({
+  WorkshopMobileShell: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+}));
+
 describe('WorkshopShell', () => {
   it('keeps global navigation in the header without rendering a page footer', () => {
     render(
