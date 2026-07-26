@@ -66,9 +66,13 @@ import type {
   WorkshopImagePersistenceFailure,
   WorkshopImagePersistenceResult,
 } from './persistence';
+import {
+  WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
+  WORKSHOP_LATE_WRITE_RECONCILIATION_MS,
+  WORKSHOP_UPLOAD_RETENTION_POLICY_VERSION,
+} from './retention-policy';
 
 type PackageType = 'dlc' | 'mod';
-const ABANDONING_IMAGE_QUIESCENCE_MS = 3 * 60 * 1_000;
 
 const failure = (code: WorkshopImageErrorCode): WorkshopImagePersistenceFailure => ({
   ok: false,
@@ -600,6 +604,7 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         state: 'reserved',
         quarantinePathname: record.quarantinePathname,
         purpose: record.purpose,
+        retentionPolicyVersion: WORKSHOP_UPLOAD_RETENTION_POLICY_VERSION,
         declaredByteLength: record.declaredByteLength,
         reservedBytes: record.reservedBytes,
         privateObjectId: record.privateObjectId,
@@ -744,7 +749,7 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         if (intent.rawReconciledAt !== null) return success(undefined);
         const earliestCleanupAt = new Date(Math.max(
           record.uploadedAt.getTime(),
-          intent.uploadTokenExpiresAt.getTime() + ABANDONING_IMAGE_QUIESCENCE_MS,
+          intent.uploadTokenExpiresAt.getTime() + WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
         ));
         const cleanupNextAttemptAt = intent.cleanupNextAttemptAt !== null
           && intent.cleanupNextAttemptAt > earliestCleanupAt
@@ -1046,7 +1051,7 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         readyAt: record.completedAt,
         cleanupNextAttemptAt: new Date(Math.max(
           record.completedAt.getTime(),
-          intent.uploadTokenExpiresAt.getTime() + ABANDONING_IMAGE_QUIESCENCE_MS,
+          intent.uploadTokenExpiresAt.getTime() + WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
         )),
         updatedAt: record.completedAt,
       }).where(and(
@@ -1078,7 +1083,7 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         leaseExpiresAt: null,
         cleanupNextAttemptAt: new Date(Math.max(
           record.failedAt.getTime(),
-          intent.uploadTokenExpiresAt.getTime() + ABANDONING_IMAGE_QUIESCENCE_MS,
+          intent.uploadTokenExpiresAt.getTime() + WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
         )),
         updatedAt: record.failedAt,
       }).where(and(
@@ -1101,7 +1106,7 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
           state: 'abandoning',
           pendingDeleteAt: record.failedAt,
           deleteNextAttemptAt: new Date(
-            record.failedAt.getTime() + ABANDONING_IMAGE_QUIESCENCE_MS,
+            record.failedAt.getTime() + WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
           ),
           updatedAt: record.failedAt,
         }).where(and(
@@ -1685,7 +1690,7 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
             state: 'abandoning',
             pendingDeleteAt: record.now,
             deleteNextAttemptAt: new Date(
-              record.now.getTime() + ABANDONING_IMAGE_QUIESCENCE_MS,
+              record.now.getTime() + WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
             ),
             updatedAt: record.now,
           }).where(and(
@@ -1905,7 +1910,7 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         .orderBy(
           asc(sql`case
             when ${workshopPrivateImageObjects.state} = 'active'
-              then ${workshopPrivateImageObjects.unreferencedAt} + interval '7 days'
+              then ${workshopPrivateImageObjects.unreferencedAt} + interval '24 hours'
             else ${workshopPrivateImageObjects.deleteNextAttemptAt}
           end`),
           asc(workshopPrivateImageObjects.privateObjectId),
@@ -2038,7 +2043,7 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         || object.state === 'abandoned';
       const reconcileUntilAt = reconcilesLateWrites
         ? object.reconcileUntilAt ?? new Date(
-          object.pendingDeleteAt.getTime() + 24 * 60 * 60 * 1_000,
+          object.pendingDeleteAt.getTime() + WORKSHOP_LATE_WRITE_RECONCILIATION_MS,
         )
         : null;
       const reconciliationComplete = reconcilesLateWrites
@@ -2116,7 +2121,9 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
       if (!object) return false;
       const reconcileUntilAt = object.state === 'abandoning'
         && object.pendingDeleteAt !== null
-        ? new Date(object.pendingDeleteAt.getTime() + 24 * 60 * 60 * 1_000)
+        ? new Date(
+          object.pendingDeleteAt.getTime() + WORKSHOP_LATE_WRITE_RECONCILIATION_MS,
+        )
         : object.reconcileUntilAt;
       const nextAttemptAt = reconcileUntilAt !== null
         ? new Date(Math.min(

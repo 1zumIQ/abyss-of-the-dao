@@ -61,13 +61,14 @@ import type {
   WorkshopImageAssetPersistence,
   WorkshopImagePersistenceResult,
 } from './persistence';
+import {
+  WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
+  WORKSHOP_PRIVATE_IMAGE_ORPHAN_GRACE_MS,
+  WORKSHOP_QUARANTINE_TTL_MS,
+} from './retention-policy';
 
 const CLIENT_UPLOAD_TOKEN_TTL_MS = 10 * 60 * 1_000;
-// The 15-minute maintenance cadence needs margin below the hard 24-hour retention ceiling.
-const QUARANTINE_TTL_MS = 23 * 60 * 60 * 1_000;
 const NORMALIZATION_LEASE_MS = 2 * 60 * 1_000;
-const ABANDONING_IMAGE_QUIESCENCE_MS = 3 * 60 * 1_000;
-const PRIVATE_IMAGE_ORPHAN_GRACE_MS = 7 * 24 * 60 * 60 * 1_000;
 const PRIVATE_IMAGE_GC_LEASE_MS = 5 * 60 * 1_000;
 const EXPIRED_UPLOAD_CLEANUP_LEASE_MS = 5 * 60 * 1_000;
 const MAINTENANCE_ITEM_TIMEOUT_MS = 45 * 1_000;
@@ -653,7 +654,7 @@ export function createWorkshopImageAssetService<Transaction>(
         reservedBytes: normalizationPeakReservationBytes(command.data.declaredByteLength),
         createdAt,
         uploadTokenExpiresAt: new Date(createdAt.getTime() + CLIENT_UPLOAD_TOKEN_TTL_MS),
-        expiresAt: new Date(createdAt.getTime() + QUARANTINE_TTL_MS),
+        expiresAt: new Date(createdAt.getTime() + WORKSHOP_QUARANTINE_TTL_MS),
       }));
       return begunImageUploadSchemaV2.parse({
         schemaVersion: 2,
@@ -983,9 +984,11 @@ export function createWorkshopImageAssetService<Transaction>(
         {
           environment: blobPlatform.environment,
           now: claimedAt,
-          orphanedBefore: new Date(claimedAt.getTime() - PRIVATE_IMAGE_ORPHAN_GRACE_MS),
+          orphanedBefore: new Date(
+            claimedAt.getTime() - WORKSHOP_PRIVATE_IMAGE_ORPHAN_GRACE_MS,
+          ),
           abandoningBefore: new Date(
-            claimedAt.getTime() - ABANDONING_IMAGE_QUIESCENCE_MS,
+            claimedAt.getTime() - WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
           ),
           leaseId,
           leaseExpiresAt: new Date(claimedAt.getTime() + PRIVATE_IMAGE_GC_LEASE_MS),

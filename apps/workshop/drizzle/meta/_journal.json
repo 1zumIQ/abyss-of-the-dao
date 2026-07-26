@@ -169,6 +169,13 @@
       "when": 1785016751250,
       "tag": "20260725215911_previous_warbound",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1785035429698,
+      "tag": "20260726031029_graceful_paladin",
+      "breakpoints": true
     }
   ]
 }

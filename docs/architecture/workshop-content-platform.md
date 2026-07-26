@@ -666,13 +666,13 @@ submission 保存其来源 `validationRunId`、`rulesetVersion` 和报告引用�
 - 浏览器通过 Workshop 授权端点取得短期、单用途的 private Blob 客户端直传令牌；令牌只允许 JPEG、PNG、静态 WebP，且 `maximumSizeInBytes` 固定为 10 MiB。图片二进制不经过 Next.js Function request body。
 - 原始上传先进入 private quarantine，不得直接被 draft、submission、审核页面或 release 引用。服务端使用 `sharp` 完整解码，并拒绝动画、超过 10 MiB、超过 4000 万像素、任一边超过 8192 像素、损坏或类型不符的输入。
 - 合法输入先 `.autoOrient()`，再以 `fit: "inside"`、最长边 4096、`withoutEnlargement: true` 规范化为剥离全部元数据且保留透明通道的静态 WebP。规范结果超过 8 MiB 时拒绝，不发布不确定的自动降质循环。
-- 首版草稿中新增图片使用规范化 private WebP；从最新正式 release 创建下一版本时，未修改图片只保存服务端受控的 `inherited_release` binding，指向本 package `baseReleaseId` 中完全匹配的 `assetId + blobId`，不复制二进制。新增或替换图片使用 `draft_private` binding。submission 同时冻结内容、`virtualPath -> assetId -> blobId` 映射和已验证来源。规范化成功后立即删除原始 quarantine 对象；未完成或处理失败的 quarantine 对象最多保留 24 小时。
+- 首版草稿中新增图片使用规范化 private WebP；从最新正式 release 创建下一版本时，未修改图片只保存服务端受控的 `inherited_release` binding，指向本 package `baseReleaseId` 中完全匹配的 `assetId + blobId`，不复制二进制。新增或替换图片使用 `draft_private` binding。submission 同时冻结内容、`virtualPath -> assetId -> blobId` 映射和已验证来源。规范化成功后立即删除原始 quarantine 对象；未完成或处理失败的 quarantine 对象保留 5 小时观察窗口，过期时与在途 canonical 写入冲突的对象再保留 30 分钟复验窗口。Production 资产维护任务每 5 分钟运行，在 Blob/数据库无持续故障时须于上传创建后 6 小时内完成最终对账与回收。数据库新写入只接受 `retentionPolicyVersion = 2` 且期限不超过 6 小时；历史 V1 行继续按原 24 小时上限读取，不允许新建或降级为旧策略。
 - 服务端针对规范 WebP 计算 SHA-256、宽高、媒体类型和字节数；审核看到的必须是这些最终字节。
 - 正式图片固定写入当前环境 public Store 的 `packages/{packageRecordId}/releases/{version}/assets/{sha256}.webp`；Patch 1 目标把正式归档写入当前环境 private Store 的同一逻辑前缀 `artifact.dymod`，当前 V1 public writer 只保留到逐环境迁移完成。`packageRecordId` 必须是 package 创建时生成且永不复用的内部 UUIDv7，`version` 必须来自已验证的 release identity，二者都不能使用展示标题或作者提供的任意路径片段。
 - 同一 release 最多包含 100 个图片引用；按不同 `blobId` 去重后的规范图片总字节数不得超过 100 MiB。
 - 每个 profile 的 private Blob 创作配额为 128 MiB，按其 quarantine 与可变 draft 当前引用的不同 private 对象计费；从 `baseReleaseId` 继承的 public 正式图片不计入作者 private 配额。已冻结 submission 的 private 审计保留对象不因作者后续编辑重复计费，但仍受平台风控和 `banned` 管理。
 - 正式对象只在同一 release 内按内容哈希去重，不跨 release 或 package 复用物理对象；private 对象也不跨作者进行可观察的存在性去重。
-- private 规范图片在最后一个 draft/submission 引用移除后记录 `unreferencedAt`，连续 7 天保持零引用才进入垃圾回收。仍被任何可变草稿或不可变审核快照引用的对象不是孤儿。
+- private 规范图片在最后一个 draft/submission 引用移除后记录 `unreferencedAt`，连续 24 小时保持零引用才进入垃圾回收。Production 资产维护任务每 5 分钟复验并回收；在 Blob/数据库无持续故障且无积压时，首次回收通常不晚于 `unreferencedAt + 24 小时 5 分钟`。仍被任何可变草稿或不可变审核快照引用的对象不是孤儿。
 - 垃圾回收以 Neon 引用关系为事实源，使用 `active -> pending_delete -> deleted` 两阶段状态；标记后禁止建立新引用，删除前再次确认零引用，Blob 删除失败则保留 `pending_delete` 并重试。不得只根据 Blob `list()` 结果推断孤儿。
 - release 发布后，发布构建器重新读取、解码并校验冻结的规范 WebP，然后把完全相同的字节复制到该 `packageRecordId/version` 前缀下的哈希 pathname；批准阶段不得再次转码，避免审核内容与公开内容不同。
 - 已发布 public 图片永久保留，不进入 orphan GC；同一 release 内按最终内容哈希去重，不同 release 即使内容相同也保存独立对象，且任何已发布对象都不得原地覆盖。
@@ -1034,11 +1034,11 @@ Preview 使用独立签名密钥和 `keyId`，不得持有 Production 发布私�
 
 草稿区与正式发布区使用不同访问边界：
 
-- 原始上传先进入不可引用的 private quarantine；规范化成功后立即删除，失败或未完成对象在 24 小时后回收。
+- 原始上传先进入不可引用的 private quarantine；规范化成功后立即删除，失败或未完成对象保留 5 小时观察窗口；资产维护每 5 分钟运行，并以 6 小时为正常维护完成上限。
 - 作者草稿与冻结 submission 可以引用经服务端验证的两种来源：本 package `baseReleaseId` 已有的 public 正式 WebP，或本草稿新增/替换的 private 规范 WebP。浏览器不能把任意 public URL 声明为继承资源。
 - 作者和管理员只能通过 Workshop 会话鉴权后的接口预览 private Blob；继承图片本身已经是对应历史 release 的公开资源，但编辑器仍以资源身份展示，不暴露可编辑 URL 字段。
 - 审核批准后，发布构建器按冻结来源从当前环境 public/private Store 读取并重新验证对象，把每个实际使用图片的相同字节写入 public Store 的新 release `packages/{packageRecordId}/releases/{version}/assets/{sha256}.webp`，把 `.dymod` 写入 private Store 的同一逻辑前缀 `artifact.dymod`，再生成只引用这些新 public 图片 URL 的签名 manifest。
-- 零引用 private 规范草稿对象连续保留 7 天后按 Neon 两阶段状态回收；仍被草稿或 submission 引用的对象不回收，正式 public 图片和 private `.dymod` 都永不进入草稿回收流程。
+- 零引用 private 规范草稿对象连续保留 24 小时后按 Neon 两阶段状态回收；资产维护每 5 分钟运行，正常首轮回收调度窗口不超过额外 5 分钟。仍被草稿或 submission 引用的对象不回收，正式 public 图片和 private `.dymod` 都永不进入草稿回收流程。
 - private pathname 或临时访问地址不得进入 `.dymod`、公开 API、HTML 缓存或审核日志正文。
 
 ### 12.4 Redis

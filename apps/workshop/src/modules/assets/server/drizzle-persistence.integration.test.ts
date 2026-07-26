@@ -404,7 +404,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       serverChosenUploadPathname: `quarantine/${uploadIntentId}/source`,
     });
     expect(Date.parse(begun.data.expiresAt) - currentTime.getTime()).toBe(
-      23 * 60 * 60 * 1_000,
+      5 * 60 * 60 * 1_000,
     );
     const reservationBeforeCallback = await database.query<{ reserved: bigint }>(`
       select private_blob_reserved_bytes as reserved
@@ -707,7 +707,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       quota_released_at: null,
     });
 
-    currentTime = new Date(Date.now() + 8 * 24 * 60 * 60 * 1_000);
+    currentTime = new Date(Date.now() + 6 * 60 * 60 * 1_000);
     await expect(service.runGcBatch()).resolves.toEqual({
       claimedCount: 0,
       completedCount: 0,
@@ -717,6 +717,21 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       delete from workshop_draft_private_image_references
       where draft_id = $1 and asset_id = $2
     `, [draftId, assetId]);
+    const [orphaned] = (await database.query<{ unreferenced_at: Date }>(`
+      select unreferenced_at
+      from workshop_private_image_objects
+      where private_object_id = $1
+    `, [privateObjectId], { rowMode: 'object' })).rows;
+    if (!orphaned) throw new Error('Expected an unreferenced private image');
+    currentTime = new Date(
+      orphaned.unreferenced_at.getTime() + 24 * 60 * 60 * 1_000 - 1,
+    );
+    await expect(service.runGcBatch()).resolves.toEqual({
+      claimedCount: 0,
+      completedCount: 0,
+      failedCount: 0,
+    });
+    currentTime = new Date(orphaned.unreferenced_at.getTime() + 24 * 60 * 60 * 1_000);
     await expect(service.runGcBatch()).resolves.toEqual({
       claimedCount: 1,
       completedCount: 1,
@@ -1093,9 +1108,9 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     expect(blob.has(abandoning.rows[0]!.pathname)).toBe(true);
 
     const reconciliationHorizon = new Date(
-      abandoningAt.getTime() + 24 * 60 * 60 * 1_000,
+      abandoningAt.getTime() + 30 * 60 * 1_000,
     );
-    currentTime = new Date(reconciliationHorizon.getTime() - 30 * 60 * 1_000);
+    currentTime = new Date(reconciliationHorizon.getTime() - 60 * 1_000);
     await database.query(`
       update workshop_private_image_objects
       set delete_attempt_count = 10, delete_next_attempt_at = $2, updated_at = $2

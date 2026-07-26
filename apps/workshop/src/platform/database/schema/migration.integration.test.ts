@@ -269,8 +269,8 @@ describe('Workshop PostgreSQL foundation', () => {
         1024, 'image/png', 'raw-etag-1', now(),
         '${privateObjectId}', '01890d57-02d8-7cc1-98a1-123456789ad9',
         now(), now() + interval '5 minutes', 1,
-        now() + interval '5 minutes', now() + interval '24 hours',
-        now() + interval '24 hours'
+        now() + interval '5 minutes', now() + interval '6 hours',
+        now() + interval '6 hours'
       );
       update workshop_profile_usage
       set private_blob_reserved_bytes = ${imageUploadPeakReservationBytes(1024)}
@@ -350,8 +350,8 @@ describe('Workshop PostgreSQL foundation', () => {
         'preview', 'quarantine/01890d57-02d8-7cc1-98a1-123456789ad6/source',
         1024, ${imageUploadPeakReservationBytes(1024)},
         '01890d57-02d8-7cc1-98a1-123456789ad7',
-        now() + interval '5 minutes', now() + interval '24 hours',
-        now() + interval '24 hours'
+        now() + interval '5 minutes', now() + interval '6 hours',
+        now() + interval '6 hours'
       )
     `)).rejects.toThrow('workshop_upload_intents_owner_request_unique');
 
@@ -473,8 +473,8 @@ describe('Workshop PostgreSQL foundation', () => {
     await database.exec(`
       update workshop_private_image_objects
       set state = 'pending_delete',
-          pending_delete_at = unreferenced_at + interval '7 days',
-          delete_next_attempt_at = unreferenced_at + interval '7 days',
+          pending_delete_at = unreferenced_at + interval '24 hours',
+          delete_next_attempt_at = unreferenced_at + interval '24 hours',
           updated_at = clock_timestamp()
       where private_object_id = '${privateObjectId}';
     `);
@@ -545,8 +545,8 @@ describe('Workshop PostgreSQL foundation', () => {
         2048, 'image/webp', 'raw-etag-2', now(),
         '${privateObjectId}', '01890d57-02d8-7cc1-98a1-123456789ae9',
         now(), now() + interval '5 minutes', 1,
-        now() + interval '5 minutes', now() + interval '24 hours',
-        now() + interval '24 hours'
+        now() + interval '5 minutes', now() + interval '6 hours',
+        now() + interval '6 hours'
       );
       update workshop_profile_usage
       set private_blob_reserved_bytes = ${imageUploadPeakReservationBytes(2048)}
@@ -603,8 +603,8 @@ describe('Workshop PostgreSQL foundation', () => {
         4096, 'image/png', 'raw-etag-planned', now(),
         '${plannedPrivateObjectId}', '01890d57-02d8-7cc1-98a1-123456789af9',
         now(), now() + interval '5 minutes', 1,
-        now() + interval '5 minutes', now() + interval '24 hours',
-        now() + interval '24 hours'
+        now() + interval '5 minutes', now() + interval '6 hours',
+        now() + interval '6 hours'
       );
       update workshop_profile_usage
       set private_blob_reserved_bytes = ${plannedReservation + 2048}
@@ -721,10 +721,10 @@ describe('Workshop PostgreSQL foundation', () => {
       where private_object_id = '${plannedPrivateObjectId}';
       update workshop_private_image_objects
       set state = 'abandoned', deleted_at = pending_delete_at + interval '3 minutes 1 second',
-          reconcile_until_at = pending_delete_at + interval '24 hours',
+          reconcile_until_at = pending_delete_at + interval '30 minutes',
           delete_lease_id = null, delete_lease_acquired_at = null,
           delete_lease_expires_at = null,
-          delete_next_attempt_at = pending_delete_at + interval '4 hours',
+          delete_next_attempt_at = pending_delete_at + interval '15 minutes',
           updated_at = statement_timestamp()
       where private_object_id = '${plannedPrivateObjectId}';
     `);
