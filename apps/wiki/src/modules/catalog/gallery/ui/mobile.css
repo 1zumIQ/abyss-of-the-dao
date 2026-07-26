@@ -113,7 +113,7 @@
     padding: 0.625rem;
   }
 
-  /* 折叠菜单内的画廊筛选控件(迁移自 c-filter-sheet 的移动端布局) */
+  /* 筛选 Sheet 内的画廊筛选控件(排序/收藏/立绘开关在折叠菜单中) */
   .c-gallery-filter-controls {
     display: flex;
     flex-direction: column;
@@ -139,13 +139,6 @@
   .c-gallery-filter-controls .c-filter-group__options {
     max-height: 10.5rem;
     overflow: auto;
-  }
-
-  .c-gallery-filter-controls__toggles {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.375rem;
   }
 
   .c-gallery-filter-controls__actions {

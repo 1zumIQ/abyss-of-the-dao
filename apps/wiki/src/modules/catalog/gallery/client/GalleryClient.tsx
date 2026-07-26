@@ -2,18 +2,41 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { BookOpen, History, Menu, Settings, Sparkles, X } from 'lucide-react';
+import {
+  BookOpen,
+  History,
+  Image as ImageIcon,
+  Menu,
+  RotateCcw,
+  Settings,
+  SlidersHorizontal,
+  Sparkles,
+  Star,
+  X,
+} from 'lucide-react';
 import { ActionDrawer, IntentPrefetchLink, useToast } from '@/shared/ui';
+import { Badge } from '@daoyuan/ui/badge';
 import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@daoyuan/ui/sheet';
+import { Button } from '@daoyuan/ui/button';
 import {
   EmptyState,
   FilterPanel,
   GalleryFilterControls,
   GalleryLoadingState,
+  SortModeControl,
   VersionControl,
   VirtualizedCharacterGrid,
 } from '@/modules/catalog/gallery/ui';
-import { PUBLISHED_VERSION_KEYS, versionPath } from '@daoyuan/catalog/versioning';
+import { PUBLISHED_VERSION_KEYS, VERSION_LABELS, versionPath } from '@daoyuan/catalog/versioning';
 import { type VersionKey } from '@daoyuan/catalog/versioning';
 import type {
   GalleryData,
@@ -211,6 +234,8 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     void setOrderMode(nextMode);
   }, [applauseStore, setOrderMode]);
 
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+
   if (fromHome === 'true' && (!isVersionHydrated || defaultVersion !== version)) {
     return <GalleryLoadingState />;
   }
@@ -218,6 +243,8 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
   return (
     <main className="l-app-shell">
       <MobileShellChrome
+        title="人物小全"
+        subtitle={`${VERSION_LABELS[version]} · ${data.characters.length} 位人物`}
         search={{
           label: '搜索人物',
           value: query,
@@ -225,10 +252,68 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
           placeholder: '搜索姓名、别名、宗门/势力、设定...',
         }}
         menu={{
-          title: '人物筛选',
-          description: `当前显示 ${candidates.length} / ${data.characters.length} 位人物`,
+          label: '人物排序、筛选与设置',
           badgeCount: activeFilterCount,
-          content: (
+          items: [
+            {
+              kind: 'custom',
+              key: 'sort',
+              content: (
+                <SortModeControl
+                  mode={orderMode}
+                  rankingState={weeklyRanking.state}
+                  onModeChange={changeOrderMode}
+                />
+              ),
+            },
+            {
+              kind: 'toggle',
+              key: 'favorites-only',
+              label: '只看收藏',
+              icon: Star,
+              checked: favoritesOnly,
+              onCheckedChange: setFavoritesOnly,
+            },
+            {
+              kind: 'toggle',
+              key: 'portrait-variant',
+              label: '女版立绘',
+              icon: ImageIcon,
+              checked: defaultPortraitVariant === 'female',
+              disabled: !hasPortraitVariants,
+              onCheckedChange: (checked) => setDefaultPortraitVariant(checked ? 'female' : 'male'),
+            },
+            { kind: 'separator', key: 'filters-separator' },
+            {
+              kind: 'action',
+              key: 'filters',
+              label: '筛选',
+              icon: SlidersHorizontal,
+              trailing: activeFilterCount > 0 ? (
+                <Badge variant="secondary">{activeFilterCount}</Badge>
+              ) : undefined,
+              onSelect: () => setFilterSheetOpen(true),
+            },
+            {
+              kind: 'action',
+              key: 'reset-filters',
+              label: '重置条件',
+              icon: RotateCcw,
+              disabled: activeFilterCount === 0,
+              onSelect: resetFilters,
+            },
+          ],
+        }}
+      />
+      <Sheet open={filterSheetOpen} onOpenChange={setFilterSheetOpen}>
+        <SheetContent side="bottom" showCloseButton={false} className="c-filter-sheet" aria-label="人物筛选">
+          <SheetHeader>
+            <SheetTitle>人物筛选</SheetTitle>
+            <SheetDescription>
+              当前显示 {candidates.length} / {data.characters.length} 位人物
+            </SheetDescription>
+          </SheetHeader>
+          <div className="c-filter-sheet__body">
             <GalleryFilterControls
               genders={genders}
               onGendersChange={setGenders}
@@ -253,9 +338,14 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
               activeFilterCount={activeFilterCount}
               onResetFilters={resetFilters}
             />
-          ),
-        }}
-      />
+          </div>
+          <SheetFooter className="c-filter-sheet__footer">
+            <SheetClose asChild>
+              <Button type="button">完成</Button>
+            </SheetClose>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
       <header className="c-page-header">
         <div className="c-page-header__copy">
           <h1>《道渊》人物小全</h1>

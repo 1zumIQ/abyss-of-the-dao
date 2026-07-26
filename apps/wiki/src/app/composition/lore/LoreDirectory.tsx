@@ -2,6 +2,7 @@
 
 import { useDeferredValue, useMemo, useState } from 'react';
 import { usePathname } from 'next/navigation';
+import { BookOpen } from 'lucide-react';
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/catalog/versioning';
 import type { LoreCategory, LoreCategoryGroup } from '@daoyuan/catalog/lore/domain';
 import {
@@ -9,6 +10,13 @@ import {
 import { filterLoreGroups } from './lore-filtering';
 import { normalizeSearchQuery } from '@daoyuan/catalog/search';
 import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@daoyuan/ui/sheet';
 import { CatalogSearchField, IntentPrefetchLink } from '@/shared/ui';
 
 type LoreDirectoryProps = {
@@ -102,21 +110,60 @@ export function LoreMobileControls({
 }: LoreMobileControlsProps) {
   const pathname = usePathname();
   const currentRoute = currentLoreRoute(pathname ?? '');
+  const [directoryOpen, setDirectoryOpen] = useState(false);
+
+  const currentEntryTitle = currentRoute.entryId === undefined
+    ? undefined
+    : filteredGroups
+        .flatMap((group) => group.entries)
+        .find((entry) => entry.id === currentRoute.entryId)?.title;
 
   return (
-    <MobileShellChrome
-      search={{
-        label: '搜索设定',
-        value: query,
-        onValueChange: onQueryChange,
-        placeholder: '搜索标题、关键词、正文',
-      }}
-      menu={{
-        title: '设定目录',
-        description: `当前显示 ${resultCount} / ${totalCount} 条设定`,
-        badgeCount: currentRoute.category ? 1 : 0,
-        content: (
-          <div className="c-lore-mobile-menu">
+    <>
+      <MobileShellChrome
+        title={currentEntryTitle ?? currentRoute.category ?? '设定集'}
+        subtitle={`${VERSION_LABELS[version]} · ${totalCount} 条词条`}
+        search={{
+          label: '搜索设定',
+          value: query,
+          onValueChange: onQueryChange,
+          placeholder: '搜索标题、关键词、正文',
+        }}
+        menu={{
+          label: '设定目录与设置',
+          badgeCount: currentRoute.category ? 1 : 0,
+          items: [
+            {
+              kind: 'action',
+              key: 'directory',
+              label: '设定目录',
+              icon: BookOpen,
+              onSelect: () => setDirectoryOpen(true),
+            },
+          ],
+        }}
+      />
+      <Sheet open={directoryOpen} onOpenChange={setDirectoryOpen}>
+        <SheetContent
+          side="bottom"
+          showCloseButton={false}
+          className="c-mobile-sheet"
+          aria-label="设定目录"
+        >
+          <SheetHeader>
+            <SheetTitle>设定目录</SheetTitle>
+            <SheetDescription>
+              当前显示 {resultCount} / {totalCount} 条设定
+            </SheetDescription>
+          </SheetHeader>
+          <div
+            className="c-mobile-sheet__body c-lore-mobile-menu"
+            onClickCapture={(event) => {
+              if (event.target instanceof Element && event.target.closest('a[href]')) {
+                setDirectoryOpen(false);
+              }
+            }}
+          >
             <LoreDirectoryList
               version={version}
               groups={filteredGroups}
@@ -126,9 +173,9 @@ export function LoreMobileControls({
               searchQuery={query}
             />
           </div>
-        ),
-      }}
-    />
+        </SheetContent>
+      </Sheet>
+    </>
   );
 }
 

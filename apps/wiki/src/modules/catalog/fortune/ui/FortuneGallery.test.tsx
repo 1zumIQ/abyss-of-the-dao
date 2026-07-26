@@ -110,7 +110,8 @@ describe('FortuneGallery', () => {
     expect(screen.queryByRole('button', { name: '机缘' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '打开筛选与设置菜单' }));
+    fireEvent.pointerDown(screen.getByRole('button', { name: '打开筛选与设置菜单' }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole('menuitem', { name: '气运分类' }));
     expect(await screen.findByText('当前显示 1 / 3 条气运')).toBeInTheDocument();
   });
 
@@ -170,8 +171,11 @@ describe('FortuneGallery', () => {
     expect(screen.getAllByRole('searchbox', { name: '搜索气运' }).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('button', { name: '取消' }));
 
-    fireEvent.click(screen.getByRole('button', { name: '打开筛选与设置菜单' }));
+    fireEvent.pointerDown(screen.getByRole('button', { name: '打开筛选与设置菜单' }), { button: 0, ctrlKey: false });
+    expect(await screen.findByRole('menu')).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: '重置筛选' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('menuitem', { name: '气运分类' }));
     expect(await screen.findByRole('dialog', { name: '气运分类' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '重置筛选' })).toBeInTheDocument();
   });
 });

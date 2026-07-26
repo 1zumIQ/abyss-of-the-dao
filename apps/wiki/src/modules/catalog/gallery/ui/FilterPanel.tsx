@@ -263,8 +263,9 @@ function MobileFilterSheet(props: FilterPanelProps & { activeFilterCount: number
 }
 
 /**
- * 画廊筛选控件全集(除搜索外):供移动端折叠菜单复用,
+ * 画廊筛选面板内容(版本 + 筛选组 + 操作):供移动端筛选 Sheet 复用,
  * 与桌面 FilterPanel 共享同一组内部控件实现。
+ * 排序/收藏/立绘等高频开关位于移动端折叠菜单,不在此处重复。
  */
 export function GalleryFilterControls(props: GalleryFilterControlsProps) {
   const hasNonDefaultView = props.activeFilterCount > 0 || props.orderMode !== 'discovery';
@@ -276,23 +277,6 @@ export function GalleryFilterControls(props: GalleryFilterControlsProps) {
   return (
     <div className="c-gallery-filter-controls">
       <VersionControl version={props.version} onVersionChange={props.onVersionChange} />
-      <div className="c-gallery-filter-controls__toggles">
-        <SortModeControl
-          mode={props.orderMode}
-          rankingState={props.rankingState}
-          onModeChange={props.onOrderModeChange}
-        />
-        <PortraitDefaultToggle
-          defaultPortraitVariant={props.defaultPortraitVariant}
-          onDefaultPortraitVariantChange={props.onDefaultPortraitVariantChange}
-          disabled={!props.hasPortraitVariants}
-        />
-        <FavoritesToggle
-          id="mobile-menu-favorites-only"
-          favoritesOnly={props.favoritesOnly}
-          onFavoritesOnlyChange={props.onFavoritesOnlyChange}
-        />
-      </div>
       <FilterGroups {...props} idPrefix="mobile-menu" />
       <div className="c-gallery-filter-controls__actions">
         <Button
@@ -421,7 +405,7 @@ function isGalleryOrderMode(value: string): value is GalleryOrderMode {
   return GALLERY_ORDER_MODES.some((mode) => mode === value);
 }
 
-function SortModeControl({
+export function SortModeControl({
   mode,
   rankingState,
   onModeChange,

@@ -57,6 +57,7 @@ export function ConsumerDirectoryPage({
     >
       <DirectoryMobileChrome query={query} />
       <PageIntro
+        landing
         title="公开目录"
         description="浏览官方 DLC 和社区 MOD，选择后可查看它们与当前角色卡是否兼容。"
       />

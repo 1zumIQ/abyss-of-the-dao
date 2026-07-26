@@ -101,9 +101,9 @@ describe('WikiMobileShell', () => {
   it('opens the account settings from the collapse menu footer', () => {
     render(<WikiMobileShell />);
 
-    fireEvent.click(screen.getByRole('button', { name: '打开筛选与设置菜单' }));
-    const menu = screen.getByRole('dialog', { name: '设置' });
-    fireEvent.click(within(menu).getByRole('button', { name: '设置' }));
+    fireEvent.pointerDown(screen.getByRole('button', { name: '打开筛选与设置菜单' }), { button: 0, ctrlKey: false });
+    const menu = screen.getByRole('menu');
+    fireEvent.click(within(menu).getByRole('menuitem', { name: '设置' }));
 
     expect(mockOpenSettings).toHaveBeenCalledTimes(1);
   });

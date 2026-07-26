@@ -2,7 +2,8 @@
 
 import { Button } from '@daoyuan/ui/button';
 import { Input } from '@daoyuan/ui/input';
-import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
+import { MobileShellChrome, type MobileShellMenuItem } from '@daoyuan/ui/mobile-shell';
+import { Check, RotateCcw } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
@@ -20,12 +21,17 @@ import {
   type DashboardStatFilter,
 } from './DashboardOverview';
 import {
-  DashboardFilterControls,
   DashboardFilterMenu,
+  SORT_COPY,
+  TYPE_COPY,
   type DashboardSort,
   type DashboardStageFilter,
   type DashboardTypeFilter,
 } from './DashboardFilterMenu';
+import {
+  DASHBOARD_STAGE_COPY,
+  DASHBOARD_STAGE_OPTIONS,
+} from './DashboardStatusProgress';
 import { DashboardPackageRow } from './DashboardPackageRow';
 import { createDlcPath, createModPath } from '../routes';
 
@@ -106,7 +112,7 @@ export function AuthoringDashboard({ dashboard }: AuthoringDashboardProps) {
 
   return (
     <div className="c-dashboard l-container l-stack" data-workshop-surface="workspace">
-      <header className="c-page-head c-dashboard__page-head">
+      <header className="c-page-head c-page-head--landing c-dashboard__page-head">
         <div className="c-page-head__copy">
           <h1 className="c-page-head__title">创作中心</h1>
           <p className="c-page-head__description">
@@ -161,6 +167,8 @@ export function AuthoringDashboard({ dashboard }: AuthoringDashboardProps) {
       ) : (
         <section className="c-dashboard-workspace" aria-label="作品列表">
           <MobileShellChrome
+            title="创作中心"
+            subtitle={`${dashboard.packages.length} 个作品`}
             search={{
               label: '搜索作品',
               value: search,
@@ -168,22 +176,20 @@ export function AuthoringDashboard({ dashboard }: AuthoringDashboardProps) {
               placeholder: '搜索名称或 ID',
             }}
             menu={{
-              title: '筛选与排序',
+              label: '作品筛选、排序与设置',
               badgeCount: Number(stageFilter !== 'all') + Number(typeFilter !== 'all'),
-              content: (
-                <DashboardFilterControls
-                  onClearFilters={() => {
-                    setStageFilter('all');
-                    setTypeFilter('all');
-                  }}
-                  onSortChange={setSort}
-                  onStageChange={setStageFilter}
-                  onTypeChange={setTypeFilter}
-                  sort={sort}
-                  stage={stageFilter}
-                  type={typeFilter}
-                />
-              ),
+              items: buildDashboardMenuItems({
+                onClearFilters: () => {
+                  setStageFilter('all');
+                  setTypeFilter('all');
+                },
+                onSortChange: setSort,
+                onStageChange: setStageFilter,
+                onTypeChange: setTypeFilter,
+                sort,
+                stage: stageFilter,
+                type: typeFilter,
+              }),
             }}
           />
           <div className="c-toolbar c-dashboard-toolbar">
@@ -250,4 +256,74 @@ export function AuthoringDashboard({ dashboard }: AuthoringDashboardProps) {
       )}
     </div>
   );
+}
+
+interface DashboardMenuItemsOptions {
+  onClearFilters: () => void;
+  onSortChange: (value: DashboardSort) => void;
+  onStageChange: (value: DashboardStageFilter) => void;
+  onTypeChange: (value: DashboardTypeFilter) => void;
+  sort: DashboardSort;
+  stage: DashboardStageFilter;
+  type: DashboardTypeFilter;
+}
+
+function selectedTrailing(selected: boolean) {
+  return selected ? <Check aria-hidden="true" /> : undefined;
+}
+
+/** 移动端折叠菜单条目:与桌面 DashboardFilterMenu 共享同一套文案与选项契约。 */
+function buildDashboardMenuItems({
+  onClearFilters,
+  onSortChange,
+  onStageChange,
+  onTypeChange,
+  sort,
+  stage,
+  type,
+}: DashboardMenuItemsOptions): readonly MobileShellMenuItem[] {
+  const activeFilterCount = Number(stage !== 'all') + Number(type !== 'all');
+
+  return [
+    { kind: 'label', key: 'type-label', label: '作品类型' },
+    ...(['all', 'mod', 'dlc'] as const).map((value): MobileShellMenuItem => ({
+      kind: 'action',
+      key: `type-${value}`,
+      label: TYPE_COPY[value],
+      trailing: selectedTrailing(type === value),
+      onSelect: () => onTypeChange(value),
+    })),
+    { kind: 'label', key: 'stage-label', label: '发布状态' },
+    {
+      kind: 'action',
+      key: 'stage-all',
+      label: '全部状态',
+      trailing: selectedTrailing(stage === 'all'),
+      onSelect: () => onStageChange('all'),
+    },
+    ...DASHBOARD_STAGE_OPTIONS.map((value): MobileShellMenuItem => ({
+      kind: 'action',
+      key: `stage-${value}`,
+      label: DASHBOARD_STAGE_COPY[value],
+      trailing: selectedTrailing(stage === value),
+      onSelect: () => onStageChange(value),
+    })),
+    { kind: 'label', key: 'sort-label', label: '排序方式' },
+    ...(['updated', 'name'] as const).map((value): MobileShellMenuItem => ({
+      kind: 'action',
+      key: `sort-${value}`,
+      label: SORT_COPY[value],
+      trailing: selectedTrailing(sort === value),
+      onSelect: () => onSortChange(value),
+    })),
+    { kind: 'separator', key: 'reset-separator' },
+    {
+      kind: 'action',
+      key: 'reset-filters',
+      label: '重置条件',
+      icon: RotateCcw,
+      disabled: activeFilterCount === 0,
+      onSelect: onClearFilters,
+    },
+  ];
 }

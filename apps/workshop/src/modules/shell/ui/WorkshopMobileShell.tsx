@@ -10,6 +10,7 @@ import { normalizeAuthReturnToLocation } from '@daoyuan/auth/contracts';
 import {
   MobileShell,
   type MobileShellLinkComponentProps,
+  type MobileShellMenuItem,
   type MobileShellTab,
 } from '@daoyuan/ui/mobile-shell';
 
@@ -91,29 +92,23 @@ export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
     },
   ], [pathname, embedMode, openAdministrationInNewWindow]);
 
-  function openAccountSettings(): void {
-    auth.openSettings(
-      normalizeAuthReturnToLocation(window.location) ?? '/workshop',
-    );
-  }
-
-  const menuFooter = (
-    <button
-      type="button"
-      className="c-mobile-menu__action"
-      aria-haspopup="dialog"
-      onClick={openAccountSettings}
-    >
-      <Settings aria-hidden="true" />
-      <span>设置</span>
-    </button>
-  );
+  const menuFooterItems = useMemo<readonly MobileShellMenuItem[]>(() => [
+    {
+      kind: 'action',
+      key: 'settings',
+      label: '设置',
+      icon: Settings,
+      onSelect: () => {
+        auth.openSettings(normalizeAuthReturnToLocation(window.location) ?? '/workshop');
+      },
+    },
+  ], [auth]);
 
   return (
     <MobileShell
       tabs={tabs}
       title={resolveWorkshopMobileTitle(pathname)}
-      menuFooter={menuFooter}
+      menuFooterItems={menuFooterItems}
       linkComponent={WorkshopMobileShellLink}
       hideChrome={hideChrome}
       navigationLabel="Workshop 标签导航"
