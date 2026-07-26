@@ -44,7 +44,8 @@ describe('fortune route page', () => {
     expect(screen.getByRole('button', { name: '搜索气运' })).toBeInTheDocument();
     expect(screen.queryByText('正在加载气运库…')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '打开筛选与设置菜单' }));
+    fireEvent.pointerDown(screen.getByRole('button', { name: '打开筛选与设置菜单' }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole('menuitem', { name: '气运分类' }));
     expect(await screen.findByText('当前显示 749 / 749 条气运')).toBeInTheDocument();
   });
 

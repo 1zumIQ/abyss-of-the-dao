@@ -4,7 +4,7 @@ import { Check, RotateCcw } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
-import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
+import { MobileShellChrome, type MobileShellMenuItem } from '@daoyuan/ui/mobile-shell';
 
 import {
   workshopDirectoryPath,
@@ -54,8 +54,31 @@ export function DirectoryMobileChrome({ query }: { query: PublicDirectoryQuery }
     router.replace(workshopDirectoryPath({ query: null, type: 'all' }));
   }
 
+  const menuItems: readonly MobileShellMenuItem[] = [
+    ...DIRECTORY_TYPE_OPTIONS.map(
+      (option): MobileShellMenuItem => ({
+        kind: 'action',
+        key: `type-${option.value}`,
+        label: option.label,
+        trailing: query.type === option.value ? <Check aria-hidden="true" /> : undefined,
+        onSelect: () => selectType(option.value),
+      }),
+    ),
+    { kind: 'separator', key: 'reset-separator' },
+    {
+      kind: 'action',
+      key: 'clear-filters',
+      label: '清除筛选',
+      icon: RotateCcw,
+      disabled: activeFilterCount === 0,
+      onSelect: clearFilters,
+    },
+  ];
+
   return (
     <MobileShellChrome
+      title="公开目录"
+      subtitle="官方 DLC 与社区 MOD"
       search={{
         label: '搜索公开内容',
         value: searchDraft,
@@ -63,40 +86,9 @@ export function DirectoryMobileChrome({ query }: { query: PublicDirectoryQuery }
         placeholder: '搜索标题、简介或作者',
       }}
       menu={{
-        title: '目录筛选',
+        label: '目录筛选与设置',
         badgeCount: activeFilterCount,
-        content: (
-          <div className="c-directory-mobile-menu">
-            <div
-              className="c-directory-mobile-menu__group"
-              role="group"
-              aria-label="内容类型"
-            >
-              {DIRECTORY_TYPE_OPTIONS.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  className="c-mobile-menu__action c-directory-mobile-menu__option"
-                  aria-pressed={query.type === option.value}
-                  onClick={() => selectType(option.value)}
-                >
-                  <span>{option.label}</span>
-                  {query.type === option.value ? <Check aria-hidden="true" /> : null}
-                </button>
-              ))}
-            </div>
-            {activeFilterCount > 0 ? (
-              <button
-                type="button"
-                className="c-mobile-menu__action"
-                onClick={clearFilters}
-              >
-                <RotateCcw aria-hidden="true" />
-                <span>清除筛选</span>
-              </button>
-            ) : null}
-          </div>
-        ),
+        items: menuItems,
       }}
     />
   );

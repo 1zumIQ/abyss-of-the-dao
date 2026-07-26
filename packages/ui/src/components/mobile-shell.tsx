@@ -1,6 +1,7 @@
 'use client';
 
-import { Search, SlidersHorizontal } from 'lucide-react';
+import { Ellipsis, Search } from 'lucide-react';
+import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
 import {
   createContext,
   useCallback,
@@ -15,14 +16,6 @@ import {
 import type { LucideIcon } from 'lucide-react';
 
 import { Badge } from '@daoyuan/ui/badge';
-import { Separator } from '@daoyuan/ui/separator';
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@daoyuan/ui/sheet';
 
 /* --------------------------------------------------------------------------
  * 公共契约
@@ -49,15 +42,47 @@ export type MobileShellSearchRegistration = {
   placeholder?: string;
 };
 
+/**
+ * 折叠菜单条目(iOS 局部 popover 菜单)。
+ * - label: 分组小标题
+ * - separator: 分组间水平线
+ * - action: 按钮行(选中后自动关闭菜单),trailing 可放勾选、计数等
+ * - toggle: 开关行(iOS 风格 switch,切换时菜单保持打开)
+ * - custom: 自定义内容块(如分段控件),用于不适合行式表达的控件
+ */
+export type MobileShellMenuItem =
+  | { kind: 'label'; key: string; label: ReactNode }
+  | { kind: 'separator'; key: string }
+  | {
+      kind: 'action';
+      key: string;
+      label: ReactNode;
+      icon?: LucideIcon;
+      trailing?: ReactNode;
+      disabled?: boolean;
+      onSelect?: () => void;
+    }
+  | {
+      kind: 'toggle';
+      key: string;
+      label: ReactNode;
+      icon?: LucideIcon;
+      checked: boolean;
+      disabled?: boolean;
+      onCheckedChange: (checked: boolean) => void;
+    }
+  | { kind: 'custom'; key: string; content: ReactNode };
+
 export type MobileShellMenuRegistration = {
-  title: string;
-  description?: ReactNode;
-  content: ReactNode;
+  /** Menu 的无障碍名称,如 "人物排序、筛选与设置"。 */
+  label: string;
   badgeCount?: number;
+  items: readonly MobileShellMenuItem[];
 };
 
 export type MobileShellChromeRegistration = {
   title?: ReactNode;
+  subtitle?: ReactNode;
   search?: MobileShellSearchRegistration;
   menu?: MobileShellMenuRegistration;
 };
@@ -109,14 +134,16 @@ export type MobileShellProps = {
   tabs: readonly MobileShellTab[];
   /** Fallback top bar title; a page-level chrome registration may override it. */
   title: ReactNode;
-  /** Content pinned to the bottom of the collapse menu, below a separator (e.g. 设置). */
-  menuFooter?: ReactNode;
+  /** Fallback top bar subtitle, shown below the title in smaller muted type. */
+  subtitle?: ReactNode;
+  /** Items appended to the collapse menu below a separator (e.g. 设置). */
+  menuFooterItems?: readonly MobileShellMenuItem[];
   linkComponent: MobileShellLinkComponent;
   /** Hide top bar and tab bar (e.g. embed or focused-editor routes). */
   hideChrome?: boolean;
   navigationLabel?: string;
   menuLabel?: string;
-  /** Sheet title when the page registered no menu of its own. */
+  /** Menu aria-label when the page registered no menu of its own. */
   menuTitle?: string;
   cancelLabel?: string;
   children?: ReactNode;
@@ -125,7 +152,8 @@ export type MobileShellProps = {
 export function MobileShell({
   tabs,
   title,
-  menuFooter,
+  subtitle,
+  menuFooterItems = [],
   linkComponent,
   hideChrome = false,
   navigationLabel = '标签导航',
@@ -145,12 +173,14 @@ export function MobileShell({
     setChrome((current) => (current?.id === id ? undefined : current));
   }, []);
 
+  const hasMenu = Boolean(chrome?.menu) || menuFooterItems.length > 0;
+
   useEffect(() => {
     if (!chrome?.search) setSearchOpen(false);
   }, [chrome?.search]);
   useEffect(() => {
-    if (!chrome?.menu && !menuFooter) setMenuOpen(false);
-  }, [chrome?.menu, menuFooter]);
+    if (!hasMenu) setMenuOpen(false);
+  }, [hasMenu]);
   useEffect(() => {
     if (hideChrome) {
       setSearchOpen(false);
@@ -173,7 +203,8 @@ export function MobileShell({
         {hideChrome ? null : (
           <MobileTopBar
             title={title}
-            menuFooter={menuFooter}
+            subtitle={subtitle}
+            menuFooterItems={menuFooterItems}
             menuLabel={menuLabel}
             menuTitle={menuTitle}
             cancelLabel={cancelLabel}
@@ -198,7 +229,7 @@ export function MobileShell({
 
 let nextChromeRegistrationId = 0;
 
-export function MobileShellChrome({ title, search, menu }: MobileShellChromeRegistration) {
+export function MobileShellChrome({ title, subtitle, search, menu }: MobileShellChromeRegistration) {
   const dispatch = useMobileShellDispatch();
   const idRef = useRef(0);
   if (idRef.current === 0) {
@@ -209,7 +240,7 @@ export function MobileShellChrome({ title, search, menu }: MobileShellChromeRegi
   const registerChrome = dispatch?.registerChrome;
   useEffect(() => {
     if (!registerChrome) return;
-    registerChrome(idRef.current, { title, search, menu });
+    registerChrome(idRef.current, { title, subtitle, search, menu });
   });
 
   const unregisterChrome = dispatch?.unregisterChrome;
@@ -228,7 +259,8 @@ export function MobileShellChrome({ title, search, menu }: MobileShellChromeRegi
 
 type MobileTopBarProps = {
   title: ReactNode;
-  menuFooter?: ReactNode;
+  subtitle?: ReactNode;
+  menuFooterItems: readonly MobileShellMenuItem[];
   menuLabel: string;
   menuTitle: string;
   cancelLabel: string;
@@ -236,7 +268,8 @@ type MobileTopBarProps = {
 
 function MobileTopBar({
   title,
-  menuFooter,
+  subtitle,
+  menuFooterItems,
   menuLabel,
   menuTitle,
   cancelLabel,
@@ -249,7 +282,9 @@ function MobileTopBar({
   const menu = chrome?.menu;
   const searchOpen = state?.searchOpen ?? false;
   const menuOpen = state?.menuOpen ?? false;
-  const showMenuButton = Boolean(menu) || Boolean(menuFooter);
+  const showMenuButton = Boolean(menu) || menuFooterItems.length > 0;
+  const resolvedTitle = chrome?.title ?? title;
+  const resolvedSubtitle = chrome?.subtitle ?? subtitle;
 
   return (
     <header className="c-mobile-topbar">
@@ -280,7 +315,12 @@ function MobileTopBar({
         </div>
       ) : (
         <>
-          <div className="c-mobile-topbar__title">{chrome?.title ?? title}</div>
+          <div className="c-mobile-topbar__heading">
+            <div className="c-mobile-topbar__title">{resolvedTitle}</div>
+            {resolvedSubtitle ? (
+              <div className="c-mobile-topbar__subtitle">{resolvedSubtitle}</div>
+            ) : null}
+          </div>
           <div className="c-mobile-topbar__actions">
             {search ? (
               <button
@@ -293,91 +333,132 @@ function MobileTopBar({
               </button>
             ) : null}
             {showMenuButton ? (
-              <button
-                type="button"
-                className="c-mobile-topbar__action"
-                aria-label={menuLabel}
-                aria-haspopup="dialog"
-                onClick={() => dispatch?.setMenuOpen(true)}
-              >
-                <SlidersHorizontal aria-hidden="true" />
-                {menu?.badgeCount ? (
-                  <Badge variant="secondary" className="c-mobile-topbar__action-badge">
-                    {menu.badgeCount}
-                  </Badge>
-                ) : null}
-              </button>
+              <MobileMenu
+                open={menuOpen}
+                onOpenChange={(open) => dispatch?.setMenuOpen(open)}
+                label={menu?.label ?? menuTitle}
+                triggerLabel={menuLabel}
+                badgeCount={menu?.badgeCount}
+                items={menu?.items ?? []}
+                footerItems={menuFooterItems}
+              />
             ) : null}
           </div>
         </>
       )}
-      <MobileMenuSheet
-        open={menuOpen}
-        onOpenChange={(open) => dispatch?.setMenuOpen(open)}
-        menu={menu}
-        fallbackTitle={menuTitle}
-        footer={menuFooter}
-      />
     </header>
   );
 }
 
 /* --------------------------------------------------------------------------
- * 折叠菜单(底部 Sheet)
+ * 折叠菜单(iOS 局部 popover 菜单,锚定在顶栏菜单按钮上)
  * ------------------------------------------------------------------------ */
 
-type MobileMenuSheetProps = {
+type MobileMenuProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  menu: MobileShellMenuRegistration | undefined;
-  fallbackTitle: string;
-  footer?: ReactNode;
+  /** Menu 的无障碍名称。 */
+  label: string;
+  /** 触发按钮的无障碍名称。 */
+  triggerLabel: string;
+  badgeCount?: number;
+  items: readonly MobileShellMenuItem[];
+  footerItems: readonly MobileShellMenuItem[];
 };
 
-function MobileMenuSheet({
+function MobileMenu({
   open,
   onOpenChange,
-  menu,
-  fallbackTitle,
-  footer,
-}: MobileMenuSheetProps) {
+  label,
+  triggerLabel,
+  badgeCount,
+  items,
+  footerItems,
+}: MobileMenuProps) {
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side="bottom"
-        showCloseButton={false}
-        className="c-mobile-menu"
-        aria-label={menu?.title ?? fallbackTitle}
-        // Radix 默认把 aria-describedby 指向 Description；无描述时显式置空以免触发 a11y 警告
-        {...(menu?.description === undefined ? { 'aria-describedby': undefined } : {})}
-      >
-        <SheetHeader className="c-mobile-menu__header">
-          <SheetTitle>{menu?.title ?? fallbackTitle}</SheetTitle>
-          {menu?.description ? (
-            <SheetDescription>{menu.description}</SheetDescription>
+    <DropdownMenuPrimitive.Root open={open} onOpenChange={onOpenChange}>
+      <DropdownMenuPrimitive.Trigger asChild>
+        <button type="button" className="c-mobile-topbar__action" aria-label={triggerLabel}>
+          <Ellipsis aria-hidden="true" />
+          {badgeCount ? (
+            <Badge variant="secondary" className="c-mobile-topbar__action-badge">
+              {badgeCount}
+            </Badge>
           ) : null}
-        </SheetHeader>
-        {menu?.content ? (
-          <div
-            className="c-mobile-menu__body"
-            onClickCapture={(event) => {
-              if (event.target instanceof Element && event.target.closest('a[href]')) {
-                onOpenChange(false);
-              }
-            }}
-          >
-            {menu.content}
-          </div>
-        ) : null}
-        {footer ? (
-          <div className="c-mobile-menu__footer">
-            <Separator className="c-mobile-menu__separator" />
-            {footer}
-          </div>
-        ) : null}
-      </SheetContent>
-    </Sheet>
+        </button>
+      </DropdownMenuPrimitive.Trigger>
+      <DropdownMenuPrimitive.Portal>
+        <DropdownMenuPrimitive.Content
+          loop
+          align="end"
+          side="bottom"
+          sideOffset={6}
+          collisionPadding={12}
+          className="c-mobile-menu"
+          aria-label={label}
+        >
+          {items.map(renderMobileMenuItem)}
+          {items.length > 0 && footerItems.length > 0 ? (
+            <DropdownMenuPrimitive.Separator className="c-mobile-menu__separator" />
+          ) : null}
+          {footerItems.map(renderMobileMenuItem)}
+        </DropdownMenuPrimitive.Content>
+      </DropdownMenuPrimitive.Portal>
+    </DropdownMenuPrimitive.Root>
   );
+}
+
+function renderMobileMenuItem(item: MobileShellMenuItem): ReactNode {
+  const Icon = 'icon' in item ? item.icon : undefined;
+
+  switch (item.kind) {
+    case 'label':
+      return (
+        <DropdownMenuPrimitive.Label key={item.key} className="c-mobile-menu__label">
+          {item.label}
+        </DropdownMenuPrimitive.Label>
+      );
+    case 'separator':
+      return (
+        <DropdownMenuPrimitive.Separator key={item.key} className="c-mobile-menu__separator" />
+      );
+    case 'custom':
+      return (
+        <div key={item.key} className="c-mobile-menu__custom">
+          {item.content}
+        </div>
+      );
+    case 'toggle':
+      return (
+        <DropdownMenuPrimitive.CheckboxItem
+          key={item.key}
+          className="c-mobile-menu__item"
+          checked={item.checked}
+          disabled={item.disabled}
+          onSelect={(event) => event.preventDefault()}
+          onCheckedChange={item.onCheckedChange}
+        >
+          {Icon ? <Icon aria-hidden="true" className="c-mobile-menu__item-icon" /> : null}
+          <span className="c-mobile-menu__item-label">{item.label}</span>
+          <span className="c-mobile-menu__switch" aria-hidden="true" />
+        </DropdownMenuPrimitive.CheckboxItem>
+      );
+    case 'action':
+      return (
+        <DropdownMenuPrimitive.Item
+          key={item.key}
+          className="c-mobile-menu__item"
+          disabled={item.disabled}
+          onSelect={() => item.onSelect?.()}
+        >
+          {Icon ? <Icon aria-hidden="true" className="c-mobile-menu__item-icon" /> : null}
+          <span className="c-mobile-menu__item-label">{item.label}</span>
+          {item.trailing ? (
+            <span className="c-mobile-menu__trailing">{item.trailing}</span>
+          ) : null}
+        </DropdownMenuPrimitive.Item>
+      );
+  }
 }
 
 /* --------------------------------------------------------------------------

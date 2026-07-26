@@ -14,6 +14,7 @@ import {
 import {
   MobileShell,
   type MobileShellLinkComponentProps,
+  type MobileShellMenuItem,
   type MobileShellTab,
 } from '@daoyuan/ui/mobile-shell';
 
@@ -99,18 +100,21 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
     },
   ], [section, version]);
 
-  const menuFooter = (
-    <button type="button" className="c-mobile-menu__action" onClick={() => openSettings()}>
-      <Settings aria-hidden="true" />
-      <span>设置</span>
-    </button>
-  );
+  const menuFooterItems = useMemo<readonly MobileShellMenuItem[]>(() => [
+    {
+      kind: 'action',
+      key: 'settings',
+      label: '设置',
+      icon: Settings,
+      onSelect: () => openSettings(),
+    },
+  ], [openSettings]);
 
   return (
     <MobileShell
       tabs={tabs}
       title={section ? SECTION_TITLES[section] : '《道渊》WIKI'}
-      menuFooter={menuFooter}
+      menuFooterItems={menuFooterItems}
       linkComponent={WikiMobileShellLink}
       hideChrome={section === undefined}
       navigationLabel="Wiki 移动端标签导航"

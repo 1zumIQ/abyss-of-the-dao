@@ -1238,33 +1238,6 @@
   }
 }
 
-/* 折叠菜单内的创作中心筛选 */
-.c-dashboard-mobile-filters {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.c-dashboard-mobile-filters__group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.c-dashboard-mobile-filters__label {
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-}
-
-.c-dashboard-mobile-filters__option span {
-  flex: 1;
-}
-
-.c-dashboard-mobile-filters__option[aria-pressed="true"] {
-  color: var(--gold-bright);
-  border-color: var(--line-gold);
-}
-
 /* 超窄屏改为 2 + 2 + 1,避免图标、标签与数值互相挤压。 */
 @media (max-width: 22rem) {
   .c-dashboard-overview__stats,

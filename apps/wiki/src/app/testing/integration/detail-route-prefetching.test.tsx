@@ -552,7 +552,7 @@ describe('LoreEntryPage detail route prefetching', () => {
     expect(within(directory).queryByRole('link', { name: '境界' })).not.toBeInTheDocument();
   });
 
-  it('migrates mobile lore search and directory filters into the iOS shell chrome', () => {
+  it('migrates mobile lore search and directory filters into the iOS shell chrome', async () => {
     mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
 
     const { container } = render(
@@ -573,11 +573,14 @@ describe('LoreEntryPage detail route prefetching', () => {
 
     const topbar = getMobileTopbar();
     expect(within(topbar).getByRole('button', { name: '搜索设定' })).toBeInTheDocument();
-    expect(within(topbar).queryByText('5.1')).not.toBeInTheDocument();
+    // 顶栏 title/subtitle 统一呈现当前位置与版本信息
+    expect(within(topbar).getByText('境界体系')).toBeInTheDocument();
+    expect(within(topbar).getByText(/5\.1 · \d+ 条词条/u)).toBeInTheDocument();
 
-    fireEvent.click(within(topbar).getByRole('button', { name: '打开筛选与设置菜单' }));
-    const menu = screen.getByRole('dialog', { name: '设定目录' });
-    expect(within(menu).getByRole('navigation', { name: '设定目录' })).toBeInTheDocument();
+    fireEvent.pointerDown(within(topbar).getByRole('button', { name: '打开筛选与设置菜单' }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole('menuitem', { name: '设定目录' }));
+    const directorySheet = await screen.findByRole('dialog', { name: '设定目录' });
+    expect(within(directorySheet).getByRole('navigation', { name: '设定目录' })).toBeInTheDocument();
   });
 
   it('keeps mobile lore controls out of the desktop directory component', () => {

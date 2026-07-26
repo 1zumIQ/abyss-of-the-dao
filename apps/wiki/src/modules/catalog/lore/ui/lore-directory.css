@@ -260,3 +260,27 @@
 .c-lore-mobile-menu .c-lore-directory__nav {
   gap: 0.75rem;
 }
+
+/* Sheet 内的词条展开行:加大触达区并加开合箭头 */
+.c-lore-mobile-menu .c-lore-directory__entries summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 0.25rem;
+}
+
+.c-lore-mobile-menu .c-lore-directory__entries summary::after {
+  content: "";
+  flex: none;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-right: 0.125rem solid currentColor;
+  border-bottom: 0.125rem solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.2s ease;
+}
+
+.c-lore-mobile-menu .c-lore-directory__entries[open] summary::after {
+  transform: rotate(-135deg);
+}

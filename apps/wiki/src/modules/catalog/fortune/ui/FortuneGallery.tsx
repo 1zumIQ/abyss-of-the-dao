@@ -1,11 +1,20 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import { useDeferredValue, useMemo } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
+import { Layers, RotateCcw } from 'lucide-react';
 import { displayFortuneName } from '@daoyuan/catalog/fortune/domain';
 import type { FortuneRecord } from '@daoyuan/catalog/fortune/domain';
+import { VERSION_LABELS } from '@daoyuan/catalog/versioning';
 import { Badge } from '@daoyuan/ui/badge';
 import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@daoyuan/ui/sheet';
 import { CatalogStickyPanel } from '@/shared/ui';
 import { useFortunePage } from './FortunePageProvider';
 import { FortuneDirectoryList } from './FortuneDirectory';
@@ -17,7 +26,8 @@ export type FortuneSearchAdapter = (
 ) => FortuneRecord[];
 
 export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSearchAdapter }) {
-  const { data, selectedCategory, setSelectedCategory, selectedFortuneId, query, setQuery } = useFortunePage();
+  const { version, data, selectedCategory, setSelectedCategory, selectedFortuneId, query, setQuery } = useFortunePage();
+  const [categorySheetOpen, setCategorySheetOpen] = useState(false);
 
   const deferredQuery = useDeferredValue(query);
   const filtered = useMemo(() => {
@@ -43,10 +53,15 @@ export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSear
   }, [data, selectedFortuneId]);
 
   const activeFilterCount = selectedCategory === 'all' ? 0 : 1;
+  const selectedCategoryLabel = selectedCategory === 'all'
+    ? undefined
+    : data.categories.find((category) => category.id === selectedCategory)?.label;
 
   return (
     <div className="c-fortune-gallery">
       <MobileShellChrome
+        title="气运库"
+        subtitle={`${VERSION_LABELS[version]} · ${data.stats.fortuneCount} 条气运`}
         search={{
           label: '搜索气运',
           value: query,
@@ -54,30 +69,68 @@ export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSear
           placeholder: '搜索名称或效果',
         }}
         menu={{
-          title: '气运分类',
-          description: `当前显示 ${filtered.length} / ${data.stats.fortuneCount} 条气运`,
+          label: '气运分类与设置',
           badgeCount: activeFilterCount,
-          content: (
-            <div className="c-fortune-mobile-menu">
-              <FortuneDirectoryList
-                data={data}
-                selectedCategory={selectedCategory}
-                onSelect={setSelectedCategory}
-              />
-              <div className="c-fortune-mobile-menu__actions">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => setSelectedCategory('all')}
-                  disabled={activeFilterCount === 0}
-                >
-                  重置筛选
-                </Button>
-              </div>
-            </div>
-          ),
+          items: [
+            {
+              kind: 'action',
+              key: 'categories',
+              label: '气运分类',
+              icon: Layers,
+              trailing: selectedCategoryLabel ? (
+                <Badge variant="secondary">{selectedCategoryLabel}</Badge>
+              ) : undefined,
+              onSelect: () => setCategorySheetOpen(true),
+            },
+            {
+              kind: 'action',
+              key: 'reset-filters',
+              label: '重置筛选',
+              icon: RotateCcw,
+              disabled: activeFilterCount === 0,
+              onSelect: () => setSelectedCategory('all'),
+            },
+          ],
         }}
       />
+      <Sheet open={categorySheetOpen} onOpenChange={setCategorySheetOpen}>
+        <SheetContent
+          side="bottom"
+          showCloseButton={false}
+          className="c-mobile-sheet"
+          aria-label="气运分类"
+        >
+          <SheetHeader>
+            <SheetTitle>气运分类</SheetTitle>
+            <SheetDescription>
+              当前显示 {filtered.length} / {data.stats.fortuneCount} 条气运
+            </SheetDescription>
+          </SheetHeader>
+          <div className="c-mobile-sheet__body c-fortune-mobile-menu">
+            <FortuneDirectoryList
+              data={data}
+              selectedCategory={selectedCategory}
+              onSelect={(category) => {
+                setSelectedCategory(category);
+                setCategorySheetOpen(false);
+              }}
+            />
+            <div className="c-fortune-mobile-menu__actions">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  setSelectedCategory('all');
+                  setCategorySheetOpen(false);
+                }}
+                disabled={activeFilterCount === 0}
+              >
+                重置筛选
+              </Button>
+            </div>
+          </div>
+        </SheetContent>
+      </Sheet>
       <div className="c-fortune-gallery__groups">
         {groupedFortunes.length > 0 ? (
           groupedFortunes.map((group) => (
