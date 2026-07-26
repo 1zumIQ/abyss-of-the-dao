@@ -144,7 +144,7 @@ export function FilterPanel(props: FilterPanelProps) {
 
   return (
     <section
-      className={`c-filter-panel c-scroll-region ${isPinned ? 'is-pinned' : ''}`}
+      className={`c-filter-panel ${isPinned ? 'is-pinned' : ''}`}
       aria-label="人物筛选"
     >
       <div className="c-filter-panel__toolbar">
@@ -203,7 +203,7 @@ export function FilterPanel(props: FilterPanelProps) {
         </div>
       </div>
 
-      <div className="c-filter-panel__desktop">
+      <div className="c-filter-panel__desktop c-scroll-region">
         <FilterGroups {...props} idPrefix="desktop" />
       </div>
     </section>

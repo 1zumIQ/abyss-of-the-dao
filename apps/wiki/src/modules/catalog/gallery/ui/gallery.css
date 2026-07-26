@@ -131,9 +131,7 @@
   gap: 0;
   width: var(--desktop-filter-width);
   max-height: none;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
   border: 0.0625rem solid var(--line);
   border-radius: 0.375rem;
   background:
@@ -399,7 +397,11 @@
   gap: 0.75rem;
   align-items: start;
   min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 0.875rem 1rem 1rem;
+  scrollbar-gutter: auto;
 }
 
 .c-image-version-control {
