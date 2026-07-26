@@ -391,6 +391,13 @@ describe('StandaloneCharacterPage detail route navigation', () => {
       expect(link).toHaveAttribute('data-prefetch', 'false');
     }
 
+    expect(screen.getByRole('link', { name: '创意工坊' })).toHaveAttribute(
+      'href',
+      '/workshop',
+    );
+    expect(screen.getByRole('link', { name: '创意工坊' }))
+      .not.toHaveAttribute('data-next-link');
+
     const changelogLink = screen.getByRole('link', { name: 'Changelog' });
     fireEvent.mouseEnter(changelogLink);
     expect(changelogLink).toHaveAttribute('data-prefetch', 'null');

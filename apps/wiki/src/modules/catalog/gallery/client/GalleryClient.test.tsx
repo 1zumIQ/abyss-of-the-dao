@@ -923,6 +923,7 @@ describe('GalleryClient', () => {
     expect(screen.queryByRole('link', { name: '设定集' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '气运库' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '更新日志' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '创意工坊' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '设置' })).not.toBeInTheDocument();
 
     await user.click(trigger);
@@ -931,6 +932,9 @@ describe('GalleryClient', () => {
     expect(screen.getByRole('link', { name: '设定集' })).toHaveAttribute('href', '/v51/lore');
     expect(screen.getByRole('link', { name: '气运库' })).toHaveAttribute('href', '/v51/fortunes');
     expect(screen.getByRole('link', { name: '更新日志' })).toHaveAttribute('href', '/changelog');
+    expect(screen.getByRole('link', { name: '创意工坊' })).toHaveAttribute('href', '/workshop');
+    expect(screen.getByRole('link', { name: '创意工坊' }))
+      .not.toHaveAttribute('data-next-link');
     expect(screen.getByRole('button', { name: '设置' })).toBeInTheDocument();
   });
 

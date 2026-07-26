@@ -2,14 +2,12 @@
 
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
-import Link from 'next/link';
 import { useId } from 'react';
 
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 
 import { workshopPreviewSessionStatus } from './presentation';
-import { WorkshopPreviewGraphExplorer } from './WorkshopPreviewGraphExplorer';
-import { WorkshopPreviewNotice } from './WorkshopPreviewNotice';
+import { WorkshopPreviewPanelDetails } from './WorkshopPreviewPanelDetails';
 import styles from './workshop-preview-panel.module.css';
 
 export interface WorkshopPreviewPanelContentProps {
@@ -55,29 +53,10 @@ export function WorkshopPreviewPanelContent({
 
       <div className={styles.dockBody} hidden={!expanded} id={contentId}>
         {expanded ? (
-          <>
-            {preview.registrySnapshotSource === 'last-known-good' ? (
-              <WorkshopPreviewNotice role="status">
-                暂时无法检查更新，正在使用上次成功读取的内容。
-              </WorkshopPreviewNotice>
-            ) : null}
-            {preview.error ? (
-              <WorkshopPreviewNotice role="alert" tone="warning">
-                {preview.error.message}
-              </WorkshopPreviewNotice>
-            ) : null}
-            <WorkshopPreviewGraphExplorer
-              compact
-              graphClassName={styles.dockGraph}
-              preview={preview}
-            />
-            <div className={styles.dockActions}>
-              <p>在完整预览中查看每项调整。</p>
-              <Button asChild variant="outline">
-                <Link href="/workshop/configurations">查看完整预览</Link>
-              </Button>
-            </div>
-          </>
+          <WorkshopPreviewPanelDetails
+            graphClassName={styles.dockGraph}
+            preview={preview}
+          />
         ) : null}
       </div>
     </section>

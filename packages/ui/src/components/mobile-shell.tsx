@@ -10,6 +10,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
+import { createPortal } from 'react-dom';
 import {
   createContext,
   useCallback,
@@ -149,6 +150,7 @@ type MobileShellDispatchValue = {
 
 const MobileShellStateContext = createContext<MobileShellStateValue | undefined>(undefined);
 const MobileShellDispatchContext = createContext<MobileShellDispatchValue | undefined>(undefined);
+const MobileShellTopBarActionsContext = createContext<HTMLDivElement | null>(null);
 
 function useMobileShellState(): MobileShellStateValue | undefined {
   return useContext(MobileShellStateContext);
@@ -197,6 +199,7 @@ export function MobileShell({
   const [chrome, setChrome] = useState<RegisteredMobileShellChrome | undefined>(undefined);
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [topBarActionsTarget, setTopBarActionsTarget] = useState<HTMLDivElement | null>(null);
 
   const registerChrome = useCallback((id: number, next: MobileShellChromeRegistration) => {
     setChrome({ id, ...next });
@@ -232,24 +235,27 @@ export function MobileShell({
   return (
     <MobileShellDispatchContext.Provider value={dispatchValue}>
       <MobileShellStateContext.Provider value={stateValue}>
-        {hideChrome ? null : (
-          <MobileTopBar
-            title={title}
-            scrollToTop={scrollToTop}
-            menuFooterItems={menuFooterItems}
-            menuLabel={menuLabel}
-            menuTitle={menuTitle}
-            cancelLabel={cancelLabel}
-          />
-        )}
-        {children}
-        {hideChrome ? null : (
-          <MobileTabBar
-            tabs={tabs}
-            linkComponent={linkComponent}
-            navigationLabel={navigationLabel}
-          />
-        )}
+        <MobileShellTopBarActionsContext.Provider value={topBarActionsTarget}>
+          {hideChrome ? null : (
+            <MobileTopBar
+              title={title}
+              scrollToTop={scrollToTop}
+              menuFooterItems={menuFooterItems}
+              menuLabel={menuLabel}
+              menuTitle={menuTitle}
+              cancelLabel={cancelLabel}
+              topBarActionsRef={setTopBarActionsTarget}
+            />
+          )}
+          {children}
+          {hideChrome ? null : (
+            <MobileTabBar
+              tabs={tabs}
+              linkComponent={linkComponent}
+              navigationLabel={navigationLabel}
+            />
+          )}
+        </MobileShellTopBarActionsContext.Provider>
       </MobileShellStateContext.Provider>
     </MobileShellDispatchContext.Provider>
   );
@@ -290,6 +296,15 @@ export function MobileShellChrome({
   return null;
 }
 
+/**
+ * Renders shell-level actions into the leading edge of the mobile top bar
+ * without competing with page-owned title, search, or menu registrations.
+ */
+export function MobileShellTopBarActions({ children }: { children?: ReactNode }) {
+  const target = useContext(MobileShellTopBarActionsContext);
+  return target && children ? createPortal(children, target) : null;
+}
+
 /* --------------------------------------------------------------------------
  * 顶栏
  * ------------------------------------------------------------------------ */
@@ -301,6 +316,7 @@ type MobileTopBarProps = {
   menuLabel: string;
   menuTitle: string;
   cancelLabel: string;
+  topBarActionsRef: (node: HTMLDivElement | null) => void;
 };
 
 function MobileTopBar({
@@ -310,6 +326,7 @@ function MobileTopBar({
   menuLabel,
   menuTitle,
   cancelLabel,
+  topBarActionsRef,
 }: MobileTopBarProps) {
   const state = useMobileShellState();
   const dispatch = useMobileShellDispatch();
@@ -362,6 +379,10 @@ function MobileTopBar({
         </div>
       )}
       <div className="c-mobile-topbar__actions">
+        <div
+          className="c-mobile-topbar__leading-actions"
+          ref={topBarActionsRef}
+        />
         {scrollToTop ? <MobileShellScrollTopAction /> : null}
         {chrome?.leadingActions}
         {searchOpen && search ? (
