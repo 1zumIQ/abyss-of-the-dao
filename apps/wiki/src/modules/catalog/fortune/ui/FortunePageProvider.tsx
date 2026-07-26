@@ -1,33 +1,71 @@
 'use client';
 
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
-import type { DatasetFortuneIndex } from '@daoyuan/catalog-data/artifacts';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import type { FortuneCategoryId } from '@daoyuan/catalog/fortune/domain';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
+import type { FortuneSummaryData } from '@/modules/catalog/fortune/contracts';
+import {
+  useFortuneDescriptions,
+  type FortuneDescriptionsState,
+} from '@/modules/catalog/fortune/client';
 
 type FortunePageContextValue = {
   version: VersionKey;
-  data: DatasetFortuneIndex;
+  data: FortuneSummaryData;
   selectedCategory: FortuneCategoryId | 'all';
   setSelectedCategory: (value: FortuneCategoryId | 'all') => void;
   selectedFortuneId: number | null;
-  setSelectedFortuneId: (value: number | null) => void;
+  selectFortune: (id: number) => void;
   query: string;
   setQuery: (value: string) => void;
+  descriptions: FortuneDescriptionsState;
+  retryDescriptions: () => void;
 };
 
 const FortunePageContext = createContext<FortunePageContextValue | null>(null);
 
 type FortunePageProviderProps = {
   version: VersionKey;
-  initialData: DatasetFortuneIndex;
+  initialData: FortuneSummaryData;
   children: ReactNode;
 };
 
 export function FortunePageProvider({ version, initialData, children }: FortunePageProviderProps) {
   const [selectedCategory, setSelectedCategory] = useState<FortuneCategoryId | 'all'>('all');
   const [selectedFortuneId, setSelectedFortuneId] = useState<number | null>(null);
-  const [query, setQuery] = useState('');
+  const [query, setQueryValue] = useState('');
+  const [descriptionsEnabled, setDescriptionsEnabled] = useState(false);
+  const fortuneIds = useMemo(
+    () => initialData.fortunes.map((fortune) => fortune.id),
+    [initialData.fortunes],
+  );
+  const {
+    state: descriptions,
+    retry: retryDescriptions,
+  } = useFortuneDescriptions({
+    version,
+    generatedAt: initialData.generatedAt,
+    revision: initialData.descriptionsRevision,
+    expectedFortuneIds: fortuneIds,
+    enabled: descriptionsEnabled,
+  });
+
+  const selectFortune = useCallback((id: number) => {
+    setSelectedFortuneId(id);
+    setDescriptionsEnabled(true);
+  }, []);
+
+  const setQuery = useCallback((value: string) => {
+    setQueryValue(value);
+    if (value.trim()) setDescriptionsEnabled(true);
+  }, []);
 
   const value = useMemo<FortunePageContextValue>(
     () => ({
@@ -36,11 +74,23 @@ export function FortunePageProvider({ version, initialData, children }: FortuneP
       selectedCategory,
       setSelectedCategory,
       selectedFortuneId,
-      setSelectedFortuneId,
+      selectFortune,
       query,
       setQuery,
+      descriptions,
+      retryDescriptions,
     }),
-    [version, initialData, selectedCategory, selectedFortuneId, query],
+    [
+      version,
+      initialData,
+      selectedCategory,
+      selectedFortuneId,
+      selectFortune,
+      query,
+      setQuery,
+      descriptions,
+      retryDescriptions,
+    ],
   );
 
   return <FortunePageContext.Provider value={value}>{children}</FortunePageContext.Provider>;

@@ -136,6 +136,55 @@
   gap: 1rem;
 }
 
+/* ---- Deferred description/search states ---- */
+
+.c-fortune-description-state {
+  display: grid;
+  justify-items: start;
+  gap: 0.625rem;
+}
+
+.c-fortune-description-state--search {
+  min-height: 8rem;
+  align-content: center;
+  justify-items: center;
+  border: 0.0625rem dashed rgba(194, 163, 91, 0.18);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.c-fortune-description-state--error {
+  align-content: start;
+  border: 0.0625rem solid rgba(211, 130, 112, 0.24);
+  border-radius: var(--radius);
+  background: rgba(92, 34, 29, 0.1);
+  padding: 0.75rem;
+  color: #e3c5bc;
+}
+
+.c-fortune-description-state--error p {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+
+.c-fortune-description-state__skeletons {
+  display: grid;
+  width: min(100%, 34rem);
+  gap: 0.5rem;
+}
+
+.c-loading-skeleton--fortune-description {
+  width: 100%;
+  height: 0.875rem;
+}
+
+.c-loading-skeleton--fortune-description-short {
+  width: 68%;
+}
+
 /* ---- Group headers ---- */
 
 .c-fortune-group {
@@ -396,6 +445,13 @@
   font-size: 0.92rem;
   line-height: 1.75;
   overflow-wrap: anywhere;
+}
+
+.c-fortune-detail-panel__description-error {
+  margin: 0;
+  color: #e3c5bc;
+  font-size: 0.875rem;
+  line-height: 1.55;
 }
 
 .c-fortune-detail-panel__empty {

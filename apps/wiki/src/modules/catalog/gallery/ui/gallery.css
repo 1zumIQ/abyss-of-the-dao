@@ -56,6 +56,17 @@
   color: var(--gold-bright);
 }
 
+.c-page-header__utility-link.c-wiki-main-navigation-link:has(
+  > .c-wiki-main-navigation-link__pending-marker[data-pending="true"]
+) {
+  color: var(--gold-bright);
+  border-color: var(--gold);
+  background: color-mix(in oklab, var(--gold) 18%, rgba(8, 10, 7, 0.95));
+  box-shadow:
+    0 0 0 0.0625rem color-mix(in oklab, var(--gold) 36%, transparent),
+    0 0.25rem 0.75rem rgba(0, 0, 0, 0.5);
+}
+
 .c-page-header__utility-link svg {
   width: var(--page-header-action-icon-size);
   height: var(--page-header-action-icon-size);

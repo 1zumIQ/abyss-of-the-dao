@@ -16,6 +16,56 @@ export type SearchableLoreGroup<TEntry extends SearchableLoreEntry> = {
   entries: TEntry[];
 };
 
+export type LoreSearchTextEntry = {
+  id: number;
+  searchText: string;
+};
+
+export function hasCompleteLoreSearchIndex(
+  entries: readonly Pick<SearchableLoreEntry, 'id'>[],
+  searchEntries: readonly LoreSearchTextEntry[],
+): boolean {
+  if (entries.length !== searchEntries.length) return false;
+
+  const entryIds = new Set(entries.map((entry) => entry.id));
+  return searchEntries.every((entry) => entryIds.has(entry.id));
+}
+
+export function mergeLoreSearchText<TEntry extends SearchableLoreEntry>(
+  entries: readonly TEntry[],
+  searchEntries: readonly LoreSearchTextEntry[],
+): TEntry[] {
+  const searchTextById = new Map(
+    searchEntries.map((entry) => [entry.id, entry.searchText]),
+  );
+
+  return mergeLoreSearchTextFromMap(entries, searchTextById);
+}
+
+function mergeLoreSearchTextFromMap<TEntry extends SearchableLoreEntry>(
+  entries: readonly TEntry[],
+  searchTextById: ReadonlyMap<number, string>,
+): TEntry[] {
+  return entries.map((entry) => {
+    const searchText = searchTextById.get(entry.id);
+    return searchText === undefined ? entry : { ...entry, searchText };
+  });
+}
+
+export function mergeLoreGroupSearchText<TEntry extends SearchableLoreEntry>(
+  groups: readonly SearchableLoreGroup<TEntry>[],
+  searchEntries: readonly LoreSearchTextEntry[],
+): Array<SearchableLoreGroup<TEntry>> {
+  const searchTextById = new Map(
+    searchEntries.map((entry) => [entry.id, entry.searchText]),
+  );
+
+  return groups.map((group) => ({
+    ...group,
+    entries: mergeLoreSearchTextFromMap(group.entries, searchTextById),
+  }));
+}
+
 export function loreEntrySearchText(entry: SearchableLoreEntry): string {
   return buildSearchText([entry.category, entry.title, ...entry.keys, entry.searchText, entry.rawText]);
 }

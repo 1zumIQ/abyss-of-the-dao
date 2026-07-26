@@ -33,6 +33,7 @@ type LoreDirectoryProps = {
   filteredGroups?: LoreCategoryGroup[];
   resultCount?: number;
   totalCount?: number;
+  searchStatusLabel?: string;
 };
 
 type LoreMobileControlsProps = {
@@ -43,6 +44,7 @@ type LoreMobileControlsProps = {
   filteredGroups: LoreCategoryGroup[];
   resultCount: number;
   totalCount: number;
+  searchStatusLabel?: string;
 };
 
 export function LoreDirectory({
@@ -54,6 +56,7 @@ export function LoreDirectory({
   filteredGroups: controlledFilteredGroups,
   resultCount: controlledResultCount,
   totalCount: controlledTotalCount,
+  searchStatusLabel,
 }: LoreDirectoryProps) {
   const pathname = usePathname();
   const currentRoute = currentLoreRoute(pathname ?? '');
@@ -77,7 +80,8 @@ export function LoreDirectory({
     [filteredGroups],
   );
   const resultCount = controlledResultCount ?? computedResultCount;
-  const statusLabel = normalizedQuery ? `${resultCount} / ${totalCount} 条` : VERSION_LABELS[version];
+  const statusLabel = searchStatusLabel
+    ?? (normalizedQuery ? `${resultCount} / ${totalCount} 条` : VERSION_LABELS[version]);
 
   return (
     <aside className="c-character-detail__portrait-panel c-lore-directory c-lore-directory--desktop c-scroll-region">
@@ -112,6 +116,7 @@ export function LoreMobileControls({
   filteredGroups,
   resultCount,
   totalCount,
+  searchStatusLabel,
 }: LoreMobileControlsProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -173,7 +178,7 @@ export function LoreMobileControls({
           <SheetHeader>
             <SheetTitle>设定目录</SheetTitle>
             <SheetDescription>
-              当前显示 {resultCount} / {totalCount} 条设定
+              {searchStatusLabel ?? `当前显示 ${resultCount} / ${totalCount} 条设定`}
             </SheetDescription>
           </SheetHeader>
           <div

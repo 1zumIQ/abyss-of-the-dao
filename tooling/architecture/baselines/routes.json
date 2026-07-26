@@ -33,6 +33,18 @@
       "route": "/[version]/lore/[category]/[entry]"
     },
     {
+      "fallback": false,
+      "route": "/api/v1/catalog/[version]/characters/search-index"
+    },
+    {
+      "fallback": false,
+      "route": "/api/v1/catalog/[version]/fortunes/descriptions"
+    },
+    {
+      "fallback": false,
+      "route": "/api/v1/catalog/[version]/lore/search-index"
+    },
+    {
       "fallback": null,
       "route": "/changelog/(..)[version]/characters/[name]"
     },
@@ -390,6 +402,36 @@
     },
     {
       "config": {
+        "dynamic": "force-static",
+        "dynamicParams": false
+      },
+      "methods": [
+        "GET"
+      ],
+      "routePath": "/api/v1/catalog/[version]/characters/search-index"
+    },
+    {
+      "config": {
+        "dynamic": "force-static",
+        "dynamicParams": false
+      },
+      "methods": [
+        "GET"
+      ],
+      "routePath": "/api/v1/catalog/[version]/fortunes/descriptions"
+    },
+    {
+      "config": {
+        "dynamic": "force-static",
+        "dynamicParams": false
+      },
+      "methods": [
+        "GET"
+      ],
+      "routePath": "/api/v1/catalog/[version]/lore/search-index"
+    },
+    {
+      "config": {
         "runtime": "nodejs"
       },
       "methods": [
@@ -545,6 +587,21 @@
       "appPath": "/api/og/route",
       "kind": "route-handler",
       "routePath": "/api/og"
+    },
+    {
+      "appPath": "/api/v1/catalog/[version]/characters/search-index/route",
+      "kind": "route-handler",
+      "routePath": "/api/v1/catalog/[version]/characters/search-index"
+    },
+    {
+      "appPath": "/api/v1/catalog/[version]/fortunes/descriptions/route",
+      "kind": "route-handler",
+      "routePath": "/api/v1/catalog/[version]/fortunes/descriptions"
+    },
+    {
+      "appPath": "/api/v1/catalog/[version]/lore/search-index/route",
+      "kind": "route-handler",
+      "routePath": "/api/v1/catalog/[version]/lore/search-index"
     },
     {
       "appPath": "/api/v1/characters/applause/quota/route",
@@ -753,6 +810,39 @@
         false
       ],
       "sourceRoute": "/[version]/lore/[category]/[entry]",
+      "statuses": [
+        200
+      ]
+    },
+    {
+      "count": 4,
+      "pathsSha256": "9fd23890c227dc701cbc53f5770956e5da6e6f7bc1c6a4a9c98b905dd8c1791a",
+      "revalidate": [
+        false
+      ],
+      "sourceRoute": "/api/v1/catalog/[version]/characters/search-index",
+      "statuses": [
+        200
+      ]
+    },
+    {
+      "count": 4,
+      "pathsSha256": "a70fcf34519d79dc1090118cfac4fdd12fff875b6b8ce6e4e488e33e8d791381",
+      "revalidate": [
+        false
+      ],
+      "sourceRoute": "/api/v1/catalog/[version]/fortunes/descriptions",
+      "statuses": [
+        200
+      ]
+    },
+    {
+      "count": 4,
+      "pathsSha256": "faf2b1bbd97f3573e3f0e99c3bdd7afd2731c374d920f7059b780aa14b0d3364",
+      "revalidate": [
+        false
+      ],
+      "sourceRoute": "/api/v1/catalog/[version]/lore/search-index",
       "statuses": [
         200
       ]

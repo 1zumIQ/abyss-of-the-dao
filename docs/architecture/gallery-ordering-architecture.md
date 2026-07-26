@@ -1,7 +1,7 @@
 # Gallery 传统、随机与周榜排序架构
 
 状态：当前实现与维护契约
-更新时间：2026-07-23
+更新时间：2026-07-27
 
 Gallery modal 的路由所有权与静态生成策略以 [`2026-07-17-single-layer-gallery-modal-routes.md`](../decisions/2026-07-17-single-layer-gallery-modal-routes.md) 为准。
 
@@ -15,7 +15,7 @@ Gallery modal 的路由所有权与静态生成策略以 [`2026-07-17-single-lay
 - `discovery`：无搜索和筛选时突出一个由上一周决定的 Top N 首行，其余人物稳定随机；上一周对当前版本全员为零时，首行回退本周 Top N。有搜索或筛选时全部候选稳定随机。
 - `ranked`：始终使用完整的 `搜索相关性 → 本周点赞数 → 境界 → 中文名` 排序；无搜索和筛选时把同一组上周（或本周回退）Top N 置于第 0 行，剩余人物继续按本周完整排序。
 
-三种模式共用同一条 featured-row 流水线，不在组件中分别拼接热榜。该能力不是独立排行榜，也不把完整 Gallery 顺序下放给服务端。它只消费 applause 的轻量周榜快照：当前 body 与 `X-Applause-Featured-Top` JSON header 都使用 `{ schemaVersion: 2, data: ... }` Envelope，`data.featuredTopByVersion` 携带服务端按版本预先裁剪的最多 7 位首行人物；客户端 decoder 同时接受 legacy flat v1，并以合法 header 为准。不新增 Gallery 专用请求、不轮询、不把排序结果写入存储。
+三种模式共用同一条 featured-row 流水线，不在组件中分别拼接热榜。该能力不是独立排行榜，也不把完整 Gallery 顺序下放给服务端。它只消费 applause 的轻量周榜快照：当前 body 与 `X-Applause-Featured-Top` JSON header 都使用 `{ schemaVersion: 2, data: ... }` Envelope，`data.featuredTopByVersion` 携带服务端按版本预先裁剪的最多 7 位首行人物；客户端 decoder 同时接受 legacy flat v1，并以合法 header 为准。热榜能力不新增 Gallery 专用请求、不轮询、不把排序结果写入存储；人物全文搜索索引则遵循下文独立的按需静态投影边界。
 
 ## 2. 术语
 
@@ -56,12 +56,23 @@ Gallery modal 的路由所有权与静态生成策略以 [`2026-07-17-single-lay
 ## 4. 数据流与模块边界
 
 ```text
-CharacterData
+CharacterData (server only)
+  -> GalleryData light RSC
+     -> cards + filter fields + images + cardSummary
+  -> Gallery search projection
+     -> /api/v1/catalog/{version}/characters/search-index
+
+GalleryData
   -> useGalleryFilters
-     -> filterCharacters
+     -> blank query: light filters immediately
+     -> nonblank query: useGallerySearchIndex
+        -> Wiki-local immutable SWR
+        -> Envelope/Zod + revision/source identity + exact ID closure
+        -> complete characterId -> searchText Map
+     -> filterCharacters (publish only after the complete Map is ready)
      -> candidates + isFilteredView + orderMode
   -> useGalleryOrdering
-     -> document seed + current-week snapshot + resolved featured Top + measured columns
+     -> searchText Map + document seed + current-week snapshot + resolved featured Top + measured columns
      -> orderGalleryCharacters
      -> final characters + featuredRow
   -> VirtualizedCharacterGrid
@@ -74,8 +85,12 @@ CharacterData
 
 | 文件 | 责任 |
 | --- | --- |
-| `src/modules/catalog/gallery/contracts/index.ts` | 三种排序模式与 featured-row DTO 的 browser-safe 契约 |
-| `src/modules/catalog/gallery/client/character-search.ts` | 构建可缓存的全文搜索文本，并计算现有搜索相关性层级 |
+| `src/modules/catalog/gallery/contracts/index.ts` | 轻量首屏人物、三种排序模式与 featured-row DTO 的 browser-safe 契约 |
+| `src/modules/catalog/gallery/server/gallery-data.ts` | 从同一份服务端 dataset 投影轻量 RSC 与独立全文搜索资源 |
+| `src/modules/catalog/client-data/domain/contracts.ts` | Gallery 搜索 Envelope/Zod 与内容 revision URL 的边界契约 |
+| `src/modules/catalog/client-data/domain/keys.ts` | Gallery、Lore、Fortune 彼此隔离的 Wiki-local SWR cache identity |
+| `src/modules/catalog/gallery/client/use-gallery-search-index.ts` | 非空查询时读取索引，并以版本、生成时间、revision 和精确人物 ID 闭包失败关闭 |
+| `src/modules/catalog/gallery/client/character-search.ts` | 从已验证的全文 Map 读取搜索文本，并计算现有搜索相关性层级 |
 | `src/modules/catalog/gallery/client/filter-characters.ts` | 只裁剪候选，不排序 |
 | `src/modules/catalog/gallery/client/gallery-ordering.ts` | 传统/稳定随机/周榜 comparator、完整快照验证、共享 resolved Top 注入与去重 |
 | `src/modules/catalog/gallery/client/document-shuffle-seed.ts` | 在真实 `Document` 上创建并保存一次 uint32 seed |
@@ -121,6 +136,8 @@ seed 保存于当前 `Document` 的非枚举 `Symbol.for('daoyuan.gallery.shuffl
 - `favoritesOnly === true`。
 
 排序模式、版本、立绘偏好和 modal 状态不计入 active filter count，也不关闭或开启 filtered view。
+
+首屏 RSC 不包含 `searchText`。只有 `normalizeSearchQuery(query)` 非空时，客户端才通过 Wiki 自有 Provider 请求当前版本和内容 revision 对应的 `{ id, searchText }[]` 静态 Envelope。索引未完整到达、身份不一致或 ID 集与轻量人物不完全相等时，不得先用姓名等轻字段发布部分结果，也不得显示误导性的 `0/N` 或 empty state；结果区改为 loading/error 状态，完整校验成功后一次性发布最终候选集和 modal sequence。清空查询立即回到轻量 RSC 视图，再次输入时复用相同 SWR cache。
 
 ### 6.2 搜索相关性
 
@@ -216,6 +233,7 @@ ready 热榜首行是普通第 0 行，不是独立 section、sticky 区或额�
 - ready 行使用一个 `role="group"`，名称为 `上周 Top N，共 N 位人物` 或 `本周 Top N，共 N 位人物`。
 - 可见的 `Flame + 上周 Top N` / `本周 Top N` 标签 `aria-hidden="true"`，避免与 group 名称重复播报。
 - loading 行整体 `aria-hidden="true"`，人物列表在此期间设置 `aria-busy="true"`。
+- 全文索引 loading/error 使用独立的 `role="status"` / `role="alert"`；该 live state 不得放入 `aria-busy="true"` 的祖先中，以免通知被延迟或抑制。
 - 排序使用单选 `ToggleGroup`，三个 segment 只有 `ListOrdered / Shuffle / Flame` 图标，视觉上不渲染文字；分别以“传统排序 / 随机排序 / 热度周榜排序”作为稳定的无障碍名称，并保留原生 `radio` 语义。当前项不可再次取消，键盘方向键可在同组内切换；周榜 segment 保留 pending/failed 描述与可操作状态。
 
 ## 10. URL 与 modal 状态
@@ -257,10 +275,14 @@ Segmented control 必须紧邻“返回顶部”右侧并留在同一个 toolbar
 ```bash
 pnpm --filter @daoyuan/wiki exec vitest run \
   src/modules/catalog/gallery/client/gallery-ordering.test.ts \
+  src/modules/catalog/gallery/client/use-gallery-search-index.test.tsx \
   src/modules/catalog/gallery/client/character-search.test.ts \
   src/modules/catalog/gallery/client/filter-characters.test.ts \
   src/modules/catalog/gallery/client/document-shuffle-seed.test.ts \
   src/modules/catalog/gallery/client/GalleryClient.test.tsx \
+  src/modules/catalog/gallery/server/gallery-data.test.ts \
+  src/modules/catalog/gallery/testing/integration/gallery-application.test.tsx \
+  'src/app/api/v1/catalog/[version]/characters/search-index/route.test.ts' \
   src/modules/catalog/gallery/ui/VirtualizedCharacterGrid.test.tsx \
   src/modules/catalog/gallery/ui/FilterPanel.test.tsx \
   src/modules/catalog/gallery/modal-opening/gallery-modal-routes.test.ts \
@@ -277,7 +299,7 @@ pnpm validate:architecture-baselines
 1. 首次打开时只出现一条响应式骨架，不出现全宽巨型单卡或第二行骨架。
 2. 桌面和移动端 ready 首行人数等于实际列数，框只出现一次。
 3. 三个图标 segment 均保持同一热榜首行；控件紧邻置顶按钮右侧且不改变 toolbar 高度；传统尾部按旧规则、随机尾部保持 document seed、周榜尾部按本周热度。
-4. 搜索及每类筛选都会移除骨架、框和标签；清空后按当前模式恢复完整可见顺序。
+4. 非空搜索先显示可播报的全文索引 loading，不展示部分结果或 empty state；索引完整后一次显示最终结果。搜索及每类筛选都会移除热榜骨架、框和标签；清空后按当前模式恢复完整可见顺序，重新输入相同查询不重复请求。
 5. `sort=legacy` / `sort=ranked` 写入 URL 并由 hidden modal href 保留；切回随机移除 `sort`。
 6. loading 时传统尾部仍可用、周榜不应用半套排序；failed 时传统保持原序，周榜随机降级且意图保留。
 7. resize、modal 打开/关闭和 frozen background 不产生重复人物、重洗随机尾部或行重叠。
@@ -294,6 +316,8 @@ pnpm validate:architecture-baselines
 | ranked 保持随机 | 周榜是否完整、是否处于 cooldown/failed、`appliedMode` 是否仍为 `random` |
 | legacy 没有热榜首行 | 是否误把传统 comparator 提前返回，绕过共享 weekly/featured 注入与去重流水线 |
 | 搜索/筛选后仍显示热榜 | `isFilteredView` 是否由 normalized query 和全部筛选集合统一计算 |
+| 全文搜索一直 loading 或直接空结果 | revision/source identity 是否匹配，搜索索引与轻量人物 ID 是否形成精确双向闭包 |
+| 读屏没有播报全文索引状态 | `role="status"` / `role="alert"` 是否被放进 `aria-busy` 祖先 |
 | resize 后 Top N 重复或尾部重洗 | featured ID 是否先从稳定随机尾部删除，column change 是否误生成新 seed |
 
 ## 14. 明确拒绝的实现
@@ -305,5 +329,7 @@ pnpm validate:architecture-baselines
 - 周榜逐人物到达就局部重排，或把缺失 count 当 `0`。
 - 在 FilterPanel 或 GalleryClient 中为传统模式单独拼接热榜人物。
 - 在卡片组件中读取排序模式或决定 featured 状态。
+- 把 `searchText` 或人物 `rawText` 放回 Gallery 首屏 RSC。
+- 全文索引未完成或闭包不完整时先按轻字段显示部分搜索结果。
 - 为 `sort=weekly` 保留兼容别名。
 - 把 Gallery 隐藏筛选状态写入 canonical 详情 URL。

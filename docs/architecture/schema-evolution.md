@@ -4,7 +4,7 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-07-24
+> 最近更新：2026-07-27
 >
 > 决策依据：[`2026-07-16-versioned-schema-envelopes.md`](../decisions/2026-07-16-versioned-schema-envelopes.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
 
@@ -54,6 +54,12 @@ Modal route history 保持既有 `sessionStorage` key；session reader 支持 le
 
 Domain migration code reader 支持 flat v1 与 Envelope v2，encoder 只产生 v2；浏览器 preferences 与 migration marker 保持既有 key，读取 legacy scalar/array 后归一化并惰性重写为 Envelope v1。
 
+Wiki Gallery 角色搜索索引 HTTP、Wiki Lore 搜索索引 HTTP 与 Wiki Fortune 描述 HTTP 是三个独立的静态投影 lineage。三者即使当前都使用 Envelope v1，也各自拥有 codec、内容 revision 与缓存身份，不能把相同 `schemaVersion` 解释为可以互换。Gallery 的轻量 RSC 继续携带 cards、filter、images 与 summary；重投影只包含 `{ id, searchText }[]`，并且只在搜索词非空时通过 Wiki-local SWR 加载，不与 Workshop SWR 共用缓存或 key namespace。Gallery browser reader 解码后必须验证投影身份，并要求重投影 ID 与轻量 RSC 角色 ID 构成无重复、无缺失、无额外成员的精确闭包；身份或 ID 闭包不匹配均 fail closed。
+
+服务端先由各自 encoder 产生当前 Envelope，再对其 RFC 8785 canonical JSON 计算 SHA-256，形成 `sha256:<hex>` revision；轻量 RSC 壳把该 revision 交给浏览器并纳入请求 URL 与 SWR key，`generatedAt` 只保留为源数据身份，不充当内容 revision。API 必须在 `X-Daoyuan-Catalog-Revision` 响应头返回同一 revision；browser reader 在解析正文前复核响应头，并在解码后继续核对 `sourceVersion` 与 `generatedAt`，任一缺失或不匹配都拒绝该响应。
+
+这三个投影的 writer 与 reader 共享 2 MiB 的序列化 Envelope UTF-8 上限。writer 不得发送超过上限的当前 Envelope；reader 同时检查可信的 `Content-Length` 提示与实际读取后的 UTF-8 byte length，超限时拒绝整份响应，不截断或部分解码。reader 始终从 `unknown` 进入各 lineage 的 Zod decoder；损坏 JSON、错误 lineage 与未知未来 `schemaVersion` 全部 fail closed。
+
 ## 3. 当前边界登记
 
 | 边界 | 当前写入 | 历史读取 | 格式事实源 |
@@ -73,6 +79,9 @@ Domain migration code reader 支持 flat v1 与 Envelope v2，encoder 只产生 
 | Workshop Tavern iframe / controller `postMessage` | Envelope v2 | Envelope v1 | `@daoyuan/catalog/embed/protocol` |
 | Dataset index | Envelope v3 | flat v2 | `@daoyuan/catalog-data/artifacts` |
 | Character、Lore、Fortune、Changelog artifact | Envelope v2 | flat v1 / raw array | `@daoyuan/catalog-data/artifacts` |
+| Wiki Gallery 角色搜索索引 HTTP | Envelope v1 | 首版无历史版本；未知未来版本、身份或 ID 闭包不匹配失败关闭 | `apps/wiki/src/modules/catalog/client-data/domain` |
+| Wiki Lore 搜索索引 HTTP | Envelope v1 | 首版无历史版本；未知未来版本失败关闭 | `apps/wiki/src/modules/catalog/client-data/domain` |
+| Wiki Fortune 描述 HTTP | Envelope v1 | 首版无历史版本；未知未来版本失败关闭 | `apps/wiki/src/modules/catalog/client-data/domain` |
 | Term index / term summaries | Envelope v3 / v2 | flat v1-v2 / flat v1 | `@daoyuan/catalog/terms/index` / `@daoyuan/catalog-data/term-summaries` |
 | Image manifest | Envelope v4 | flat v1-v3 | `packages/catalog-data/src/images/sync-r2-images.ts` |
 | Script release manifest / public applause registry | Envelope v3 / Envelope v2 | flat v1、Envelope v2 / flat v1 | 各自公开 codec |

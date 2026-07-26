@@ -6,6 +6,8 @@ import {
   getLoreCategoryData,
   getLoreEntryData,
   getLoreIndexData,
+  getLoreSearchIndexData,
+  getLoreSearchIndexResource,
 } from './index';
 
 describe('lore query', () => {
@@ -28,7 +30,32 @@ describe('lore query', () => {
       category: '境界体系',
       title: '境界',
     }));
+    expect(data.entries[0]).not.toHaveProperty('searchText');
+    expect(data.searchIndexRevision).toMatch(/^sha256:[\da-f]{64}$/u);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('projects the generated full-text index behind the client-data boundary', async () => {
+    const [index, data, resource] = await Promise.all([
+      getLoreIndexData('v51'),
+      getLoreSearchIndexData('v51'),
+      getLoreSearchIndexResource('v51'),
+    ]);
+
+    expect(data).toMatchObject({
+      sourceVersion: 'v51',
+      generatedAt: expect.any(String),
+    });
+    expect(data.entries).toContainEqual({
+      id: 10,
+      searchText: expect.stringContaining('境界'),
+    });
+    expect(data.entries[0]).toEqual({
+      id: expect.any(Number),
+      searchText: expect.any(String),
+    });
+    expect(resource.data).toEqual(data);
+    expect(index.searchIndexRevision).toBe(resource.revision);
   });
 
   it('generates canonical category and entry params from published lore data', async () => {

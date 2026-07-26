@@ -3,7 +3,6 @@
 import { Button } from '@daoyuan/ui/button';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { displayFortuneName } from '@daoyuan/catalog/fortune/domain';
-import type { FortuneRecord } from '@daoyuan/catalog/fortune/domain';
 import { Badge } from '@daoyuan/ui/badge';
 import {
   MobileShellChrome,
@@ -16,15 +15,17 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@daoyuan/ui/sheet';
-import { CatalogStickyPanel } from '@/shared/ui';
+import { CatalogStickyPanel, LoadingSkeleton } from '@/shared/ui';
+import type { FortuneSummaryRecord } from '@/modules/catalog/fortune/contracts';
 import { useFortunePage } from './FortunePageProvider';
 import { FortuneDirectoryList } from './FortuneDirectory';
 import { VirtualizedFortuneGrid } from './VirtualizedFortuneGrid';
 
 export type FortuneSearchAdapter = (
-  fortunes: readonly FortuneRecord[],
+  fortunes: readonly FortuneSummaryRecord[],
   query: string,
-) => FortuneRecord[];
+  descriptions: ReadonlyMap<number, string>,
+) => FortuneSummaryRecord[];
 
 export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSearchAdapter }) {
   const {
@@ -34,17 +35,30 @@ export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSear
     selectedFortuneId,
     query,
     setQuery,
+    descriptions,
+    retryDescriptions,
   } = useFortunePage();
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
 
   const deferredQuery = useDeferredValue(query);
+  const effectiveQuery = query.trim() ? deferredQuery : '';
+  const searchActive = Boolean(effectiveQuery.trim());
   const filtered = useMemo(() => {
     const categoryFortunes = selectedCategory === 'all'
       ? data.fortunes
       : data.fortunes.filter((fortune) => fortune.category === selectedCategory);
 
-    return searchFortunes(categoryFortunes, deferredQuery);
-  }, [data, deferredQuery, searchFortunes, selectedCategory]);
+    if (!searchActive) return categoryFortunes;
+    if (descriptions.status !== 'ready') return [];
+    return searchFortunes(categoryFortunes, effectiveQuery, descriptions.byFortuneId);
+  }, [
+    data.fortunes,
+    descriptions,
+    effectiveQuery,
+    searchActive,
+    searchFortunes,
+    selectedCategory,
+  ]);
 
   const groupedFortunes = useMemo(() => {
     return data.categories
@@ -62,6 +76,9 @@ export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSear
 
   const activeFilterCount = selectedCategory === 'all' ? 0 : 1;
   const canResetFilters = activeFilterCount > 0 || Boolean(query.trim());
+  const searchPending = searchActive
+    && descriptions.status !== 'ready'
+    && descriptions.status !== 'error';
 
   function resetFilters() {
     setQuery('');
@@ -108,7 +125,11 @@ export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSear
           <SheetHeader>
             <SheetTitle>气运分类</SheetTitle>
             <SheetDescription>
-              当前显示 {filtered.length} / {data.stats.fortuneCount} 条气运
+              {searchActive && descriptions.status === 'error'
+                ? '效果描述加载失败，搜索暂不可用'
+                : searchPending
+                ? '正在准备搜索结果…'
+                : `当前显示 ${filtered.length} / ${data.stats.fortuneCount} 条气运`}
             </SheetDescription>
           </SheetHeader>
           <div className="c-mobile-sheet__body c-fortune-mobile-menu c-scroll-region">
@@ -137,7 +158,20 @@ export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSear
         </SheetContent>
       </Sheet>
       <div className="c-fortune-gallery__groups">
-        {groupedFortunes.length > 0 ? (
+        {searchPending ? (
+          <FortuneDescriptionLoading
+            message="正在载入效果描述，以完成搜索…"
+            variant="search"
+          />
+        ) : searchActive && descriptions.status === 'error' ? (
+          <FortuneDescriptionError
+            message={descriptions.recoverable
+              ? '效果描述加载失败，暂时无法完成搜索。'
+              : '效果描述与当前页面不一致，请刷新页面后再试。'}
+            onRetry={descriptions.recoverable ? retryDescriptions : undefined}
+            retryLabel="重新加载搜索数据"
+          />
+        ) : groupedFortunes.length > 0 ? (
           groupedFortunes.map((group) => (
             <section
               id={`fortune-category-${group.id}`}
@@ -172,7 +206,38 @@ export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSear
                 <Badge variant="outline">#{selectedFortune.id}</Badge>
               </div>
             </div>
-            <p className="c-fortune-detail-panel__description">{selectedFortune.description}</p>
+            {descriptions.status === 'ready' ? (
+              descriptions.byFortuneId.has(selectedFortune.id) ? (
+                <p className="c-fortune-detail-panel__description">
+                  {descriptions.byFortuneId.get(selectedFortune.id)}
+                </p>
+              ) : (
+                <p className="c-fortune-detail-panel__description-error" role="alert">
+                  该气运的效果描述暂不可用。
+                </p>
+              )
+            ) : descriptions.status === 'error' ? (
+              searchActive ? (
+                <p className="c-fortune-detail-panel__description-error">
+                  效果描述加载失败，请先在搜索区域恢复数据。
+                </p>
+              ) : (
+                <FortuneDescriptionError
+                  message={descriptions.recoverable
+                    ? '效果描述加载失败。'
+                    : '效果描述与当前页面不一致，请刷新页面后再试。'}
+                  onRetry={descriptions.recoverable
+                    ? retryDescriptions
+                    : undefined}
+                  retryLabel="重新加载气运详情"
+                />
+              )
+            ) : (
+              <FortuneDescriptionLoading
+                message="正在加载效果描述…"
+                variant="detail"
+              />
+            )}
           </div>
         ) : (
           <div className="c-fortune-detail-panel__empty">
@@ -181,6 +246,52 @@ export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSear
           </div>
         )}
       </CatalogStickyPanel>
+    </div>
+  );
+}
+
+function FortuneDescriptionLoading({
+  message,
+  variant,
+}: {
+  message: string;
+  variant: 'detail' | 'search';
+}) {
+  return (
+    <div
+      className={`c-fortune-description-state c-fortune-description-state--loading c-fortune-description-state--${variant}`}
+      role="status"
+      aria-live="polite"
+    >
+      <span className={variant === 'detail' ? 'sr-only' : undefined}>{message}</span>
+      <div className="c-fortune-description-state__skeletons" aria-hidden="true">
+        <LoadingSkeleton className="c-loading-skeleton--fortune-description" />
+        <LoadingSkeleton className="c-loading-skeleton--fortune-description c-loading-skeleton--fortune-description-short" />
+      </div>
+    </div>
+  );
+}
+
+function FortuneDescriptionError({
+  message,
+  onRetry,
+  retryLabel,
+}: {
+  message: string;
+  onRetry?: () => void;
+  retryLabel: string;
+}) {
+  return (
+    <div
+      className="c-fortune-description-state c-fortune-description-state--error"
+      role="alert"
+    >
+      <p>{message}</p>
+      {onRetry ? (
+        <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+          {retryLabel}
+        </Button>
+      ) : null}
     </div>
   );
 }

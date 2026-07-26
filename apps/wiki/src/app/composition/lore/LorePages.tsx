@@ -1,5 +1,5 @@
-import Link from 'next/link';
 import { Badge } from '@daoyuan/ui/badge';
+import type { Route } from 'next';
 
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/catalog/versioning';
 import type { CharacterLinkEntry } from '@daoyuan/catalog/character/domain';
@@ -16,6 +16,7 @@ import {
   withLoreSearchQuery,
 } from '@daoyuan/catalog/lore/routes';
 import { MarkdownSection } from '@/modules/catalog/terms/ui';
+import { IntentPrefetchLink } from '@/shared/ui';
 import { buildCharacterTermLinks, buildLoreTermLinks } from '@daoyuan/catalog/terms/domain';
 import { LoreEntryBottomNavigation } from '@/modules/catalog/lore/ui';
 
@@ -76,7 +77,10 @@ function LoreEntryCardList({
       {entries.map((entry) => (
         <article className="c-lore-entry-card" key={entry.id}>
           <div className="c-lore-entry-card__header">
-            <a href={withLoreSearchQuery(loreEntryPath(version, entry), searchQuery)} className="c-lore-entry-card__title">
+            <a
+              href={withLoreSearchQuery(loreEntryPath(version, entry), searchQuery)}
+              className="c-lore-entry-card__title"
+            >
               {entry.title}
             </a>
             <span className="c-lore-entry-card__id">
@@ -119,13 +123,19 @@ export function LoreIndexPage({ version, groups }: LoreIndexPageProps) {
       <div className="c-lore-category-grid" aria-label="设定分类">
         {groups.map((group) => (
           <article className="c-lore-category-card" key={group.category}>
-            <Link href={loreCategoryPath(version, group.category)} prefetch={false} className="c-lore-category-card__title">
+            <IntentPrefetchLink
+              href={loreCategoryPath(version, group.category) as Route}
+              className="c-lore-category-card__title"
+            >
               {group.category}
-            </Link>
+            </IntentPrefetchLink>
             <p>{group.count} 条词条</p>
             <div className="c-lore-category-card__samples" aria-label={`${group.category} 代表词条`}>
               {group.entries.slice(0, 5).map((entry) => (
-                <a key={entry.id} href={loreEntryPath(version, entry)}>
+                <a
+                  key={entry.id}
+                  href={loreEntryPath(version, entry)}
+                >
                   {entry.title}
                 </a>
               ))}

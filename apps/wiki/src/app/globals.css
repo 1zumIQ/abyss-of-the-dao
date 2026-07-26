@@ -47,3 +47,4 @@
 @import "../modules/auth/ui/auth.css";
 @import "@daoyuan/ui/mobile-shell.css";
 @import "./composition/wiki-mobile-shell.css";
+@import "./composition/catalog-route-loading.css";
