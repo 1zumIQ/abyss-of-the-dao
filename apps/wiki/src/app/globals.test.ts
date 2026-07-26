@@ -133,8 +133,10 @@ describe('styles', () => {
   });
 
   it('lays out desktop realm options as three aligned columns', () => {
-    expect(readRule('.c-filter-panel__desktop .c-filter-group__realm-options')).toContain('display: grid;');
-    expect(readRule('.c-filter-panel__desktop .c-filter-group__realm-options')).toContain('grid-template-columns: repeat(3, minmax(0, 1fr));');
+    expect(readRule('.c-filter-group__options')).toContain('display: grid;');
+    expect(readRule('.c-filter-group__options')).toContain('grid-template-columns: repeat(2, minmax(0, 1fr));');
+    expect(readRule('.c-filter-group__realm-options')).toContain('grid-template-columns: repeat(3, minmax(0, 1fr));');
+    expect(readRule('.c-filter-group__options .c-filter-option')).toContain('width: 100%;');
     expect(readRule('.c-filter-panel__desktop .c-filter-group__realm-options .c-filter-option')).toContain('width: 100%;');
   });
 

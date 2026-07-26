@@ -1,4 +1,4 @@
-import { act, render } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WikiScrollbarCompatibility } from './WikiScrollbarCompatibility';
 
@@ -58,14 +58,23 @@ describe('WikiScrollbarCompatibility', () => {
     expect(scrollbarMock.overlayScrollbars).not.toHaveBeenCalled();
   });
 
-  it('defers compatibility initialization and tracks semantic scroll regions', async () => {
+  it('defers initialization and only enhances active vertical scroll regions', async () => {
     scrollbarMock.overlayScrollbars.env.mockReturnValue({
       scrollbarsOverlaid: { x: false, y: false },
     });
 
     const { unmount } = render(
       <>
-        <div className="c-scroll-region" />
+        <div
+          className="c-scroll-region"
+          data-testid="active-scroll-region"
+          style={{ overflowY: 'auto' }}
+        />
+        <div
+          className="c-scroll-region"
+          data-testid="inactive-scroll-region"
+          style={{ overflowY: 'visible' }}
+        />
         <WikiScrollbarCompatibility />
       </>,
     );
@@ -86,9 +95,15 @@ describe('WikiScrollbarCompatibility', () => {
     );
     expect(scrollbarMock.overlayScrollbars).toHaveBeenCalledWith(
       expect.objectContaining({
-        target: expect.objectContaining({ className: 'c-scroll-region' }),
+        target: screen.getByTestId('active-scroll-region'),
       }),
       expect.any(Object),
+    );
+    expect(scrollbarMock.overlayScrollbars).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        target: screen.getByTestId('inactive-scroll-region'),
+      }),
+      expect.anything(),
     );
 
     unmount();
