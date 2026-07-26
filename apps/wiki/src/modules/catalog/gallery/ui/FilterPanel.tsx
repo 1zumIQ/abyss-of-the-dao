@@ -114,7 +114,7 @@ const AFFILIATION_GROUPS = [
 
 export function FilterPanel(props: FilterPanelProps) {
   const { activeFilterCount } = props;
-  const hasNonDefaultView = activeFilterCount > 0 || props.orderMode !== 'discovery';
+  const canResetFilters = activeFilterCount > 0;
   const [isPinned, setIsPinned] = useState(false);
 
   useEffect(() => {
@@ -198,7 +198,7 @@ export function FilterPanel(props: FilterPanelProps) {
           </div>
 
           <div className="c-filter-panel__actions">
-            <MobileFilterSheet {...props} activeFilterCount={activeFilterCount} hasNonDefaultView={hasNonDefaultView} />
+            <MobileFilterSheet {...props} canResetFilters={canResetFilters} />
           </div>
         </div>
       </div>
@@ -248,7 +248,7 @@ function SearchField({ query, onQueryChange, onReset, showReset }: SearchFieldPr
   );
 }
 
-function MobileFilterSheet(props: FilterPanelProps & { activeFilterCount: number; hasNonDefaultView: boolean }) {
+function MobileFilterSheet(props: FilterPanelProps & { canResetFilters: boolean }) {
   return (
     <Sheet>
       <SheetTrigger asChild>
@@ -270,7 +270,7 @@ function MobileFilterSheet(props: FilterPanelProps & { activeFilterCount: number
           <FilterGroups {...props} idPrefix="mobile" />
         </div>
         <SheetFooter className="c-filter-sheet__footer">
-          <Button type="button" variant="ghost" onClick={props.onResetFilters} disabled={!props.hasNonDefaultView}>
+          <Button type="button" variant="ghost" onClick={props.onResetFilters} disabled={!props.canResetFilters}>
             <RotateCcw data-icon="inline-start" />
             重置条件
           </Button>

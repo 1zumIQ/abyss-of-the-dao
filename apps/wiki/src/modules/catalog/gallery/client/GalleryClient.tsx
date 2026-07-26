@@ -122,6 +122,14 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
   const isGalleryModalPath = isRootModalSlotPath(pathname);
   const freezeGridMeasurements = modalInteraction.variant === 'gallery'
     && (isRouteModalOpening || hasActiveRouteModal || isGalleryModalPath);
+  const resetModalBackgroundFilters = useCallback((remainingSearch?: string) => {
+    patchModalInteractionState((previous) => {
+      if (previous.variant !== 'gallery') return {};
+      if (previous.shareLanding) return {};
+      if (previous.backgroundSearch === remainingSearch) return {};
+      return { backgroundSearch: remainingSearch };
+    });
+  }, [patchModalInteractionState]);
   const {
     query,
     setQuery,
@@ -150,14 +158,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     version,
     modalVariant: modalInteraction.variant,
     modalBackgroundSearch: modalInteraction.backgroundSearch,
-    onResetModalBackgroundSearch: () => {
-      patchModalInteractionState((previous) => {
-        if (previous.variant !== 'gallery') return {};
-        if (previous.shareLanding) return {};
-        if (previous.backgroundSearch === undefined) return {};
-        return { backgroundSearch: undefined };
-      });
-    },
+    onResetModalBackgroundFilters: resetModalBackgroundFilters,
   });
   const ordering = useGalleryOrdering({
     candidates,
@@ -244,7 +245,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
   }, [applauseStore, setOrderMode]);
 
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
-  const hasResettableConditions = activeFilterCount > 0 || orderMode !== 'discovery';
+  const canResetFilters = activeFilterCount > 0;
 
   if (fromHome === 'true' && (!isVersionHydrated || defaultVersion !== version)) {
     return <GalleryLoadingState />;
@@ -306,7 +307,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
                   activeFilterCount={activeFilterCount}
                   ariaLabel="人物筛选操作"
                   resetLabel="重置条件"
-                  resetDisabled={!hasResettableConditions}
+                  resetDisabled={!canResetFilters}
                   onOpenFilters={() => setFilterSheetOpen(true)}
                   onResetFilters={resetFilters}
                 />
@@ -351,7 +352,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
             />
           </div>
           <GalleryFilterSheetFooter
-            canReset={hasResettableConditions}
+            canReset={canResetFilters}
             onReset={resetFilters}
           />
         </SheetContent>

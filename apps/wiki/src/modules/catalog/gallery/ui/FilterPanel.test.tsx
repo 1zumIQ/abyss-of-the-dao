@@ -117,8 +117,12 @@ describe('FilterPanel', () => {
     expect(toggle).not.toBeDisabled();
     expect(screen.queryByText('1 项筛选')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '重置' })).not.toBeInTheDocument();
+
     await user.click(screen.getByRole('radio', { name: '随机排序' }));
     expect(onOrderModeChange).toHaveBeenCalledWith('discovery');
+
+    await user.click(screen.getByRole('button', { name: '筛选' }));
+    expect(screen.getByRole('button', { name: '重置条件' })).toBeDisabled();
   });
 
   it('embeds reset at the end of search only when search or filters are active', async () => {

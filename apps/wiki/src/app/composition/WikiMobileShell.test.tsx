@@ -102,9 +102,15 @@ describe('WikiMobileShell', () => {
       button.getAttribute('aria-label')
     ))).toEqual(['返回顶部', '搜索人物', '打开筛选与设置菜单']);
 
-    fireEvent.click(screen.getByRole('button', { name: '搜索人物' }));
+    const searchButton = screen.getByRole('button', { name: '搜索人物' });
+    const searchActionSlot = searchButton.closest('.c-mobile-topbar__search-action-slot');
+    expect(searchActionSlot).not.toBeNull();
+
+    fireEvent.click(searchButton);
 
     const search = screen.getByRole('searchbox', { name: '搜索人物' });
+    expect(screen.getByRole('button', { name: '取消' }).closest('.c-mobile-topbar__search-action-slot'))
+      .toBe(searchActionSlot);
     expect(search.closest('.c-mobile-topbar__search')?.nextElementSibling).toBe(actions);
     expect(within(actions as HTMLElement).getAllByRole('button')[0]).toHaveAccessibleName('返回顶部');
   });
