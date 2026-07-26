@@ -11,13 +11,13 @@ export function WorkshopAccessGateState({
 }: WorkshopAccessGateStateProps) {
   const content = state === 'preparing'
     ? {
-        title: '创意工坊正在准备',
-        description: '测试期间仅向受邀账户开放。你可以从左上角的设置登录 Discord。',
-      }
+      title: '创意工坊正在准备',
+      description: '测试期间仅向受邀账户开放。你可以从右上角的设置登录 Discord。',
+    }
     : {
-        title: '当前账户暂无访问权限',
-        description: '这个 Discord 账户尚未加入测试名单。你可以从右上角的设置退出或切换账户。',
-      };
+      title: '当前账户暂无访问权限',
+      description: '这个 Discord 账户尚未加入测试名单。你可以从右上角的设置退出或切换账户。',
+    };
 
   return (
     <>
