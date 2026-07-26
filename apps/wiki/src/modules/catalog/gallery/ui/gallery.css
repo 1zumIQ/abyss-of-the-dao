@@ -698,18 +698,29 @@
   opacity: 0.74;
 }
 
-.c-filter-group__options {
-  display: flex;
-  flex-flow: row wrap;
-  gap: 0.4375rem;
+.c-filter-group__options-scroll {
+  min-width: 0;
   max-height: none;
   overflow: visible;
+}
+
+.c-filter-group__options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4375rem;
   padding-right: 0.125rem;
 }
 
-.c-filter-panel__desktop .c-filter-group__realm-options {
-  display: grid;
+.c-filter-group__realm-options {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.c-filter-group__options .c-filter-option {
+  width: 100%;
+  min-width: 0;
+}
+
+.c-filter-panel__desktop .c-filter-group__realm-options {
   gap: 0.4375rem;
   padding-right: 0;
 }
@@ -821,7 +832,7 @@
   grid-column: auto;
 }
 
-.c-filter-sheet .c-filter-group__options {
+.c-filter-sheet .c-filter-group__options-scroll {
   max-height: 10.5rem;
   overflow: auto;
 }

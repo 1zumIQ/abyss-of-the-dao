@@ -545,7 +545,7 @@ function CheckboxGroup<T extends string>({
       }
     >
       <Separator className="c-filter-group__accordion-separator" />
-      <FieldGroup data-slot="checkbox-group" className="c-filter-group__options c-scroll-region">
+      <FilterOptionGrid>
         {values.map((value) => {
           const id = `${idPrefix}-${value}`;
           return (
@@ -557,8 +557,25 @@ function CheckboxGroup<T extends string>({
             </Field>
           );
         })}
-      </FieldGroup>
+      </FilterOptionGrid>
     </FilterAccordionSection>
+  );
+}
+
+function FilterOptionGrid({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <FieldGroup
+      data-slot="checkbox-group"
+      className="c-filter-group__options-scroll c-scroll-region"
+    >
+      <div className={cn('c-filter-group__options', className)}>{children}</div>
+    </FieldGroup>
   );
 }
 
@@ -604,10 +621,7 @@ function RealmCheckboxGroup({
                   {group.title}
                   <span>{groupSelectedCount}/{group.values.length}</span>
                 </FieldLegend>
-                <FieldGroup
-                  data-slot="checkbox-group"
-                  className="c-filter-group__options c-filter-group__realm-options c-scroll-region"
-                >
+                <FilterOptionGrid className="c-filter-group__realm-options">
                   {group.values.map((value) => {
                     const id = `${idPrefix}-${value}`;
                     return (
@@ -619,7 +633,7 @@ function RealmCheckboxGroup({
                       </Field>
                     );
                   })}
-                </FieldGroup>
+                </FilterOptionGrid>
               </FieldSet>
             </div>
           );
@@ -672,10 +686,7 @@ function AffiliationCheckboxGroup({
                   {group.title}
                   <span>{groupSelectedCount}/{group.values.length}</span>
                 </FieldLegend>
-                <FieldGroup
-                  data-slot="checkbox-group"
-                  className="c-filter-group__options c-filter-group__realm-options c-scroll-region"
-                >
+                <FilterOptionGrid className="c-filter-group__realm-options">
                   {group.values.map((value) => {
                     const id = `${idPrefix}-${value}`;
                     return (
@@ -687,7 +698,7 @@ function AffiliationCheckboxGroup({
                       </Field>
                     );
                   })}
-                </FieldGroup>
+                </FilterOptionGrid>
               </FieldSet>
             </div>
           );

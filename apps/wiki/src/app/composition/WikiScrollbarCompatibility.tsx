@@ -8,6 +8,7 @@ import {
 } from 'overlayscrollbars';
 
 const SCROLL_REGION_SELECTOR = '.c-scroll-region';
+const VERTICAL_SCROLL_OVERFLOW_VALUES = new Set(['auto', 'overlay', 'scroll']);
 
 const SCROLLBAR_OPTIONS = {
   overflow: {
@@ -23,6 +24,10 @@ const SCROLLBAR_OPTIONS = {
   },
 } satisfies PartialOptions;
 
+function isVerticalScrollRegion(target: HTMLElement): boolean {
+  return VERTICAL_SCROLL_OVERFLOW_VALUES.has(getComputedStyle(target).overflowY);
+}
+
 export function WikiScrollbarCompatibility() {
   useEffect(() => {
     if (OverlayScrollbars.env().scrollbarsOverlaid.y) {
@@ -33,6 +38,11 @@ export function WikiScrollbarCompatibility() {
     let observer: MutationObserver | undefined;
     let initializationFrame = 0;
     let synchronizationFrame = 0;
+
+    const scheduleSynchronization = () => {
+      cancelAnimationFrame(synchronizationFrame);
+      synchronizationFrame = requestAnimationFrame(synchronizeRegions);
+    };
 
     const initialize = (target: HTMLElement, isBody = false) => {
       if (instances.has(target)) {
@@ -59,7 +69,9 @@ export function WikiScrollbarCompatibility() {
     const synchronizeRegions = () => {
       initialize(document.body, true);
       document.querySelectorAll<HTMLElement>(SCROLL_REGION_SELECTOR).forEach((target) => {
-        initialize(target);
+        if (isVerticalScrollRegion(target)) {
+          initialize(target);
+        }
       });
 
       for (const [target, instance] of instances) {
@@ -70,15 +82,23 @@ export function WikiScrollbarCompatibility() {
       }
     };
 
+    const handleResize = () => {
+      for (const [target, instance] of instances) {
+        if (target !== document.body) {
+          instance.destroy();
+          instances.delete(target);
+        }
+      }
+      scheduleSynchronization();
+    };
+
     const start = () => {
       initializationFrame = requestAnimationFrame(() => {
         initializationFrame = requestAnimationFrame(() => {
           synchronizeRegions();
-          observer = new MutationObserver(() => {
-            cancelAnimationFrame(synchronizationFrame);
-            synchronizationFrame = requestAnimationFrame(synchronizeRegions);
-          });
+          observer = new MutationObserver(scheduleSynchronization);
           observer.observe(document.body, { childList: true, subtree: true });
+          window.addEventListener('resize', handleResize, { passive: true });
         });
       });
     };
@@ -91,6 +111,7 @@ export function WikiScrollbarCompatibility() {
 
     return () => {
       window.removeEventListener('load', start);
+      window.removeEventListener('resize', handleResize);
       observer?.disconnect();
       cancelAnimationFrame(initializationFrame);
       cancelAnimationFrame(synchronizationFrame);
