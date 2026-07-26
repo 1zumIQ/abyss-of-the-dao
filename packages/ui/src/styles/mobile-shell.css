@@ -132,6 +132,10 @@
   position: absolute;
   inset-block-start: -0.375rem;
   inset-inline-end: -0.375rem;
+  color: var(--bg, #0d100c);
+  background: var(--gold-bright, #e4c878);
+  border: 0.0625rem solid color-mix(in oklab, var(--bg, #0d100c) 72%, transparent);
+  box-shadow: 0 0.0625rem 0.25rem rgba(0, 0, 0, 0.34);
 }
 
 /* 顶栏搜索模式:点搜索按钮后原地展开 */
@@ -299,10 +303,10 @@
 
 .c-mobile-menu {
   z-index: calc(var(--mobile-shell-z, 40) + 10);
-  inline-size: 16.5rem;
+  inline-size: 14rem;
   max-inline-size: calc(100vw - 1.5rem);
   max-block-size: min(32rem, 64dvh);
-  padding: 0.375rem;
+  padding: 0.25rem;
   overflow-x: hidden;
   overflow-y: auto;
   background: color-mix(in oklab, var(--panel, #15180f) 88%, transparent);
@@ -345,7 +349,7 @@
 
 .c-mobile-menu__separator {
   block-size: 1px;
-  margin: 0.375rem 0.625rem;
+  margin: 0.25rem 0.5rem;
   background: var(--mobile-shell-line);
 }
 
@@ -408,6 +412,29 @@
   color: var(--gold-bright, #e4c878);
 }
 
+/* 二级菜单(版本等互斥选项) */
+
+.c-mobile-menu--sub {
+  z-index: calc(var(--mobile-shell-z, 40) + 11);
+  inline-size: 6.5rem;
+}
+
+.c-mobile-menu__sub-trigger[data-state="open"] {
+  background: color-mix(in oklab, var(--gold, #c8a45a) 14%, transparent);
+}
+
+.c-mobile-menu__sub-chevron,
+.c-mobile-menu__choice-mark {
+  flex: none;
+  inline-size: 1rem;
+  block-size: 1rem;
+  color: var(--gold-bright, #e4c878);
+}
+
+.c-mobile-menu__choice-mark {
+  margin-inline-start: auto;
+}
+
 /* iOS 风格开关(toggle 行) */
 
 .c-mobile-menu__switch {
@@ -444,5 +471,5 @@
 /* 自定义内容块(分段控件等) */
 
 .c-mobile-menu__custom {
-  padding: 0.25rem 0.375rem;
+  padding: 0.125rem 0.25rem;
 }

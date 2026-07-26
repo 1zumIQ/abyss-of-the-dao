@@ -1,6 +1,6 @@
 'use client';
 
-import { Ellipsis, RotateCcw, Search } from 'lucide-react';
+import { Check, ChevronRight, Ellipsis, RotateCcw, Search } from 'lucide-react';
 import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
 import {
   createContext,
@@ -51,8 +51,19 @@ export type MobileShellSearchRegistration = {
  * - separator: 分组间水平线
  * - action: 按钮行(选中后自动关闭菜单),trailing 可放勾选、计数等
  * - toggle: 开关行(iOS 风格 switch,切换时菜单保持打开)
+ * - submenu: 带二级菜单的行,用于版本等互斥选项
  * - custom: 自定义内容块(如分段控件),用于不适合行式表达的控件
  */
+export type MobileShellSubmenuItem = {
+  key: string;
+  label: ReactNode;
+  ariaLabel?: string;
+  icon?: LucideIcon;
+  checked?: boolean;
+  disabled?: boolean;
+  onSelect: () => void;
+};
+
 export type MobileShellMenuItem =
   | { kind: 'label'; key: string; label: ReactNode }
   | { kind: 'separator'; key: string }
@@ -73,6 +84,15 @@ export type MobileShellMenuItem =
       checked: boolean;
       disabled?: boolean;
       onCheckedChange: (checked: boolean) => void;
+    }
+  | {
+      kind: 'submenu';
+      key: string;
+      label: ReactNode;
+      ariaLabel?: string;
+      icon?: LucideIcon;
+      trailing?: ReactNode;
+      items: readonly MobileShellSubmenuItem[];
     }
   | { kind: 'custom'; key: string; content: ReactNode };
 
@@ -447,6 +467,52 @@ function renderMobileMenuItem(item: MobileShellMenuItem): ReactNode {
           <span className="c-mobile-menu__item-label">{item.label}</span>
           <span className="c-mobile-menu__switch" aria-hidden="true" />
         </DropdownMenuPrimitive.CheckboxItem>
+      );
+    case 'submenu':
+      return (
+        <DropdownMenuPrimitive.Sub key={item.key}>
+          <DropdownMenuPrimitive.SubTrigger
+            className="c-mobile-menu__item c-mobile-menu__sub-trigger"
+            aria-label={item.ariaLabel}
+          >
+            {Icon ? <Icon aria-hidden="true" className="c-mobile-menu__item-icon" /> : null}
+            <span className="c-mobile-menu__item-label">{item.label}</span>
+            {item.trailing ? (
+              <span className="c-mobile-menu__trailing">{item.trailing}</span>
+            ) : null}
+            <ChevronRight aria-hidden="true" className="c-mobile-menu__sub-chevron" />
+          </DropdownMenuPrimitive.SubTrigger>
+          <DropdownMenuPrimitive.Portal>
+            <DropdownMenuPrimitive.SubContent
+              loop
+              sideOffset={8}
+              alignOffset={-5}
+              collisionPadding={12}
+              className="c-mobile-menu c-mobile-menu--sub"
+            >
+              {item.items.map((choice) => {
+                const ChoiceIcon = choice.icon;
+                return (
+                  <DropdownMenuPrimitive.Item
+                    key={choice.key}
+                    className="c-mobile-menu__item"
+                    aria-label={choice.ariaLabel}
+                    disabled={choice.disabled}
+                    onSelect={choice.onSelect}
+                  >
+                    {ChoiceIcon ? (
+                      <ChoiceIcon aria-hidden="true" className="c-mobile-menu__item-icon" />
+                    ) : null}
+                    <span className="c-mobile-menu__item-label">{choice.label}</span>
+                    {choice.checked ? (
+                      <Check aria-hidden="true" className="c-mobile-menu__choice-mark" />
+                    ) : null}
+                  </DropdownMenuPrimitive.Item>
+                );
+              })}
+            </DropdownMenuPrimitive.SubContent>
+          </DropdownMenuPrimitive.Portal>
+        </DropdownMenuPrimitive.Sub>
       );
     case 'action':
       return (

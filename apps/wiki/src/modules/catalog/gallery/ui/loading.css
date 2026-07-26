@@ -18,6 +18,59 @@
   color: var(--red);
 }
 
+.c-state-view--empty {
+  width: min(100%, 24rem);
+  margin-inline: auto;
+  gap: 1rem;
+  padding: 2rem clamp(1.25rem, 6vw, 2rem);
+  border-color: color-mix(in oklab, var(--gold) 32%, var(--line));
+  border-radius: 0.875rem;
+  background:
+    linear-gradient(180deg, color-mix(in oklab, var(--gold) 7%, transparent), transparent 70%),
+    var(--panel);
+  box-shadow:
+    0 1rem 2.5rem rgba(0, 0, 0, 0.2),
+    inset 0 0 0 0.0625rem color-mix(in oklab, var(--text) 4%, transparent);
+}
+
+.c-state-view__icon {
+  display: grid;
+  place-items: center;
+  inline-size: 3.5rem;
+  block-size: 3.5rem;
+  color: var(--gold-bright);
+  border: 0.0625rem solid color-mix(in oklab, var(--gold) 36%, transparent);
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--gold) 10%, transparent);
+}
+
+.c-state-view__icon svg {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+}
+
+.c-state-view__copy {
+  display: grid;
+  gap: 0.375rem;
+}
+
+.c-state-view__copy h2,
+.c-state-view__copy p {
+  margin: 0;
+}
+
+.c-state-view__copy h2 {
+  color: var(--text);
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  line-height: 1.35;
+}
+
+.c-state-view__copy p {
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
 .c-gallery-loading {
   position: relative;
   min-height: 100vh;
