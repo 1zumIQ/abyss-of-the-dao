@@ -28,10 +28,10 @@ function LocalPreviewPageHeader({
   action?: ReactNode;
 }>) {
   return (
-    <header className="c-page-head">
+    <header className={`c-page-head ${styles.pageHead}`}>
       <div className={`c-page-head__copy ${styles.pageHeadCopy}`}>
         <div className={styles.pageTitleRow}>
-          <h1 className="c-page-head__title">本地配置预览</h1>
+          <h1 className={`c-page-head__title ${styles.pageTitle}`}>本地配置预览</h1>
           {action ? <div className={styles.pageTitleAction}>{action}</div> : null}
         </div>
         <p className="c-page-head__description">

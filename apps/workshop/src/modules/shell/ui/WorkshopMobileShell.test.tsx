@@ -3,6 +3,8 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
+
 import { WorkshopMobileShell } from './WorkshopMobileShell';
 
 const mockUsePathname = vi.hoisted(() => vi.fn(() => '/workshop'));
@@ -44,11 +46,13 @@ describe('WorkshopMobileShell', () => {
 
     expect(within(tabBar).getByRole('link', { name: '目录' })).toHaveAttribute('aria-current', 'page');
     expect(document.querySelector('.c-mobile-topbar__title')?.textContent).toBe('公开目录');
+    expect(screen.getByRole('heading', { level: 1, name: '公开目录' })).toBeInTheDocument();
+    expect(document.querySelector('.c-mobile-topbar__subtitle')).toBeNull();
   });
 
   it.each([
     ['/workshop/packages/example', '目录', '公开目录'],
-    ['/workshop/configurations', '设置', '本地预览'],
+    ['/workshop/configurations', '设置', '本地配置预览'],
     ['/workshop/dashboard', '创作', '创作中心'],
     ['/workshop/create', '创作', '创作中心'],
     ['/workshop/admin/packages', '管理', '管理中心'],
@@ -87,5 +91,26 @@ describe('WorkshopMobileShell', () => {
     fireEvent.click(within(menu).getByRole('menuitem', { name: '设置' }));
 
     expect(mockOpenSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the collapse menu trigger stable while search is open', () => {
+    render(
+      <WorkshopMobileShell>
+        <MobileShellChrome
+          search={{
+            label: '搜索公开内容',
+            value: '',
+            onValueChange: vi.fn(),
+          }}
+        />
+      </WorkshopMobileShell>,
+    );
+
+    const menuTrigger = screen.getByRole('button', { name: '打开筛选与设置菜单' });
+    fireEvent.click(screen.getByRole('button', { name: '搜索公开内容' }));
+
+    expect(screen.getByRole('search')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '取消' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '打开筛选与设置菜单' })).toBe(menuTrigger);
   });
 });

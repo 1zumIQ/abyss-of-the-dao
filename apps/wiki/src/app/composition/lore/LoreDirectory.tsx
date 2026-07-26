@@ -122,7 +122,6 @@ export function LoreMobileControls({
     <>
       <MobileShellChrome
         title={currentEntryTitle ?? currentRoute.category ?? '设定集'}
-        subtitle={`${VERSION_LABELS[version]} · ${totalCount} 条词条`}
         search={{
           label: '搜索设定',
           value: query,

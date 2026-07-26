@@ -168,7 +168,6 @@ export function AuthoringDashboard({ dashboard }: AuthoringDashboardProps) {
         <section className="c-dashboard-workspace" aria-label="作品列表">
           <MobileShellChrome
             title="创作中心"
-            subtitle={`${dashboard.packages.length} 个作品`}
             search={{
               label: '搜索作品',
               value: search,
