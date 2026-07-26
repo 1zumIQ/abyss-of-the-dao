@@ -5,13 +5,11 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   BookOpen,
   History,
-  Image as ImageIcon,
   Menu,
   RotateCcw,
   Settings,
   SlidersHorizontal,
   Sparkles,
-  Star,
   X,
 } from 'lucide-react';
 import { ActionDrawer, IntentPrefetchLink, useToast } from '@/shared/ui';
@@ -29,9 +27,11 @@ import {
 import { Button } from '@daoyuan/ui/button';
 import {
   EmptyState,
+  FavoritesOnlyButton,
   FilterPanel,
   GalleryFilterControls,
   GalleryLoadingState,
+  PortraitVariantButton,
   SortModeControl,
   VersionControl,
   VirtualizedCharacterGrid,
@@ -235,6 +235,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
   }, [applauseStore, setOrderMode]);
 
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+  const hasResettableConditions = activeFilterCount > 0 || orderMode !== 'discovery';
 
   if (fromHome === 'true' && (!isVersionHydrated || defaultVersion !== version)) {
     return <GalleryLoadingState />;
@@ -249,6 +250,8 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
           value: query,
           onValueChange: setQuery,
           placeholder: '搜索姓名、别名、宗门/势力、设定...',
+          resetLabel: '重置条件',
+          onReset: resetFilters,
         }}
         menu={{
           label: '人物排序、筛选与设置',
@@ -266,40 +269,61 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
               ),
             },
             {
-              kind: 'toggle',
-              key: 'favorites-only',
-              label: '只看收藏',
-              icon: Star,
-              checked: favoritesOnly,
-              onCheckedChange: setFavoritesOnly,
-            },
-            {
-              kind: 'toggle',
-              key: 'portrait-variant',
-              label: '女版立绘',
-              icon: ImageIcon,
-              checked: defaultPortraitVariant === 'female',
-              disabled: !hasPortraitVariants,
-              onCheckedChange: (checked) => setDefaultPortraitVariant(checked ? 'female' : 'male'),
+              kind: 'custom',
+              key: 'quick-toggles',
+              content: (
+                <div className="c-gallery-mobile-menu__quick-toggles" role="group" aria-label="人物快速选项">
+                  <FavoritesOnlyButton
+                    id="mobile-menu-favorites-only"
+                    favoritesOnly={favoritesOnly}
+                    onFavoritesOnlyChange={setFavoritesOnly}
+                    label="只看收藏"
+                  />
+                  <PortraitVariantButton
+                    id="mobile-menu-portrait-default"
+                    defaultPortraitVariant={defaultPortraitVariant}
+                    onDefaultPortraitVariantChange={setDefaultPortraitVariant}
+                    disabled={!hasPortraitVariants}
+                  />
+                </div>
+              ),
             },
             { kind: 'separator', key: 'filters-separator' },
             {
-              kind: 'action',
-              key: 'filters',
-              label: '筛选',
-              icon: SlidersHorizontal,
-              trailing: activeFilterCount > 0 ? (
-                <Badge variant="secondary">{activeFilterCount}</Badge>
-              ) : undefined,
-              onSelect: () => setFilterSheetOpen(true),
-            },
-            {
-              kind: 'action',
-              key: 'reset-filters',
-              label: '重置条件',
-              icon: RotateCcw,
-              disabled: activeFilterCount === 0,
-              onSelect: resetFilters,
+              kind: 'custom',
+              key: 'filter-actions',
+              content: (
+                <div className="c-gallery-mobile-menu__filter-actions" role="group" aria-label="人物筛选操作">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="c-mobile-menu__item c-gallery-mobile-menu__filter"
+                    onClick={() => setFilterSheetOpen(true)}
+                  >
+                    <SlidersHorizontal
+                      aria-hidden="true"
+                      className="c-mobile-menu__item-icon size-4.5"
+                    />
+                    筛选
+                    {activeFilterCount > 0 ? (
+                      <Badge variant="secondary">{activeFilterCount}</Badge>
+                    ) : null}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="c-gallery-mobile-menu__reset"
+                    aria-label="重置条件"
+                    title="重置条件"
+                    disabled={!hasResettableConditions}
+                    onClick={resetFilters}
+                  >
+                    <RotateCcw aria-hidden="true" />
+                  </Button>
+                </div>
+              ),
             },
           ],
         }}

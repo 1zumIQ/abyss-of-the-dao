@@ -193,7 +193,11 @@
 .c-filter-panel__sort-control {
   --sort-control-height: 1.75rem;
   --sort-control-border-width: 0.0625rem;
-  --sort-control-indicator-size: 1.375rem;
+  --sort-control-indicator-height: 1.375rem;
+  --sort-control-indicator-width: max(
+    1.5rem,
+    calc((100% / 3) - 0.375rem)
+  );
   --sort-control-indicator-center: calc(100% / 6);
 
   position: relative;
@@ -218,10 +222,10 @@
   position: absolute;
   z-index: 0;
   top: 50%;
-  left: calc(var(--sort-control-indicator-center) - (var(--sort-control-indicator-size) / 2));
-  width: var(--sort-control-indicator-size);
-  height: var(--sort-control-indicator-size);
-  border-radius: 50%;
+  left: calc(var(--sort-control-indicator-center) - (var(--sort-control-indicator-width) / 2));
+  width: var(--sort-control-indicator-width);
+  height: var(--sort-control-indicator-height);
+  border-radius: calc(var(--sort-control-indicator-height) / 2);
   background: var(--gold-bright);
   box-shadow: 0 0.0625rem 0.1875rem rgba(0, 0, 0, 0.28);
   pointer-events: none;
@@ -439,6 +443,13 @@
 
 .c-filter-panel__portrait-default.is-active {
   color: var(--jade);
+}
+
+.c-filter-panel__portrait-default:hover,
+.c-filter-panel__portrait-default:focus-visible,
+.c-filter-panel__favorites:hover,
+.c-filter-panel__favorites:focus-visible {
+  background: rgba(228, 200, 120, 0.1);
 }
 
 .c-filter-panel__portrait-default:disabled {

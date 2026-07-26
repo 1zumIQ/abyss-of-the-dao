@@ -109,6 +109,13 @@
 
   /* 折叠菜单内的排序分段控件拉满宽度 */
   .c-mobile-menu__custom .c-filter-panel__sort-control {
+    --sort-control-height: 2.5rem;
+    --sort-control-indicator-height: 2rem;
+    --sort-control-indicator-width: max(
+      2rem,
+      calc((100% / 3) - 0.5rem)
+    );
+
     width: 100%;
   }
 

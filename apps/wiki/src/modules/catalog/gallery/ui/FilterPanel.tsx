@@ -12,13 +12,12 @@ import {
   ArrowUpToLine,
   ChevronDown,
   Flame,
-  Image as ImageIcon,
+  ImageIcon,
   ListOrdered,
   RotateCcw,
   Search,
   Shuffle,
   SlidersHorizontal,
-  Star,
 } from 'lucide-react';
 import { Badge } from '@daoyuan/ui/badge';
 import { VERSION_LABELS, VERSION_SELECTOR_ORDER, type VersionKey } from '@daoyuan/catalog/versioning';
@@ -41,6 +40,10 @@ import {
   type RealmTier,
   type World,
 } from '@daoyuan/catalog/character/domain';
+import {
+  FavoritesOnlyButton,
+  PortraitVariantButton,
+} from './GalleryQuickToggles';
 
 export interface FilterPanelProps {
   query: string;
@@ -168,12 +171,17 @@ export function FilterPanel(props: FilterPanelProps) {
               rankingState={props.rankingState}
               onModeChange={props.onOrderModeChange}
             />
-            <PortraitDefaultToggle
+            <PortraitVariantButton
+              id="toolbar-portrait-default"
               defaultPortraitVariant={props.defaultPortraitVariant}
               onDefaultPortraitVariantChange={props.onDefaultPortraitVariantChange}
               disabled={!props.hasPortraitVariants}
             />
-            <FavoritesToggle id="toolbar-favorites-only" favoritesOnly={props.favoritesOnly} onFavoritesOnlyChange={props.onFavoritesOnlyChange} />
+            <FavoritesOnlyButton
+              id="toolbar-favorites-only"
+              favoritesOnly={props.favoritesOnly}
+              onFavoritesOnlyChange={props.onFavoritesOnlyChange}
+            />
           </div>
 
           <div className="c-filter-panel__actions">
@@ -350,31 +358,6 @@ function FilterGroups(props: GalleryFilterControlsProps & { idPrefix: string }) 
   );
 }
 
-function FavoritesToggle({
-  id,
-  favoritesOnly,
-  onFavoritesOnlyChange,
-}: {
-  id: string;
-  favoritesOnly: boolean;
-  onFavoritesOnlyChange: (value: boolean) => void;
-}) {
-  return (
-    <Button
-      id={id}
-      type="button"
-      variant="ghost"
-      size="icon-sm"
-      className={`c-filter-panel__favorites ${favoritesOnly ? 'is-active' : ''}`}
-      onClick={() => onFavoritesOnlyChange(!favoritesOnly)}
-      aria-pressed={favoritesOnly}
-      aria-label="收藏"
-    >
-      <Star aria-hidden="true" fill={favoritesOnly ? "currentColor" : "none"} />
-    </Button>
-  );
-}
-
 const SORT_OPTIONS = [
   {
     value: 'legacy',
@@ -466,43 +449,6 @@ export function SortModeControl({
       </ToggleGroup>
       {status ? <span id={statusId} className="sr-only" aria-live="polite">{status}</span> : null}
     </>
-  );
-}
-
-function PortraitDefaultToggle({
-  defaultPortraitVariant,
-  onDefaultPortraitVariantChange,
-  disabled,
-}: {
-  defaultPortraitVariant: PortraitVariant;
-  onDefaultPortraitVariantChange: (value: PortraitVariant) => void;
-  disabled: boolean;
-}) {
-  const prefersFemale = defaultPortraitVariant === 'female';
-  const label = disabled
-    ? '当前版本暂无女版立绘'
-    : prefersFemale
-      ? '立绘默认显示女版'
-      : '立绘默认显示男版';
-
-  return (
-    <Button
-      id="toolbar-portrait-default"
-      type="button"
-      variant="ghost"
-      size="icon-sm"
-      className={`c-filter-panel__portrait-default ${prefersFemale ? 'is-active' : ''}`}
-      onClick={() => onDefaultPortraitVariantChange(prefersFemale ? 'male' : 'female')}
-      aria-pressed={prefersFemale}
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-    >
-      <span className="c-filter-panel__portrait-default-flip" aria-hidden="true">
-        <span className="c-filter-panel__portrait-default-face c-filter-panel__portrait-default-face--male">♂</span>
-        <span className="c-filter-panel__portrait-default-face c-filter-panel__portrait-default-face--female">♀</span>
-      </span>
-    </Button>
   );
 }
 
