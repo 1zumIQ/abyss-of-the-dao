@@ -16,8 +16,6 @@
   align-self: start;
   max-height: calc(100dvh - 8rem);
   overflow: auto;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(228, 200, 120, 0.35) rgba(8, 10, 7, 0.35);
 }
 
 .c-fortune-directory__heading,

@@ -72,6 +72,7 @@ catalog:
   node-addon-api: ^8.5.0
   node-gyp: ^11.5.0
   nuqs: ^2.8.9
+  overlayscrollbars: ^2.16.0
   p-map: ^7.0.5
   picocolors: ^1.1.1
   postcss: 8.5.15

@@ -75,7 +75,7 @@ export function LoreDirectory({
   const statusLabel = normalizedQuery ? `${resultCount} / ${totalCount} 条` : VERSION_LABELS[version];
 
   return (
-    <aside className="c-character-detail__portrait-panel c-lore-directory c-lore-directory--desktop">
+    <aside className="c-character-detail__portrait-panel c-lore-directory c-lore-directory--desktop c-scroll-region">
       <div className="c-lore-directory__heading">
         <span>设定目录</span>
         <small>{statusLabel}</small>
@@ -156,7 +156,7 @@ export function LoreMobileControls({
             </SheetDescription>
           </SheetHeader>
           <div
-            className="c-mobile-sheet__body c-lore-mobile-menu"
+            className="c-mobile-sheet__body c-lore-mobile-menu c-scroll-region"
             onClickCapture={(event) => {
               if (event.target instanceof Element && event.target.closest('a[href]')) {
                 setDirectoryOpen(false);

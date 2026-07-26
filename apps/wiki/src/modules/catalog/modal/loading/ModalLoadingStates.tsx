@@ -102,7 +102,7 @@ export function CharacterModalLoadingState({
             <LoadingSkeleton className="c-loading-skeleton--modal-portrait" />
           </div>
 
-          <div className="c-character-modal__content">
+          <div className="c-character-modal__content c-scroll-region">
             <div className="c-character-modal__summary">
               <div className="c-character-modal__header">
                 <div className="c-character-modal__title-stack">
@@ -198,7 +198,7 @@ export function LoreModalLoadingState({
             )}
           </div>
 
-          <div className="c-character-modal__content c-lore-modal__content">
+          <div className="c-character-modal__content c-lore-modal__content c-scroll-region">
             <div className="c-character-modal__summary c-lore-modal__summary">
               <div className="c-character-modal__header">
                 <div className="c-character-modal__title-stack">

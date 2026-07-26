@@ -216,7 +216,7 @@ export function MissingCharacterModalShell({
               <ArrowLeft aria-hidden="true" className="size-5" />
             </Button>
           ) : null}
-          <div className="c-character-modal__content c-character-modal__content--state">
+          <div className="c-character-modal__content c-character-modal__content--state c-scroll-region">
             <section className="c-character-modal__state" role="status" data-tone="muted">
               <div className="c-character-modal__title-row">
                 <h2>{name}</h2>

@@ -352,14 +352,7 @@
   overscroll-behavior: contain;
   min-width: 0;
   min-height: 0;
-  scrollbar-width: none;
-  scrollbar-color: rgba(200, 164, 90, 0.45) transparent;
   scrollbar-gutter: auto;
-}
-
-.c-character-modal__content::-webkit-scrollbar {
-  width: 0;
-  height: 0;
 }
 
 .c-character-modal__content h2 {

@@ -1,0 +1,35 @@
+:root {
+  --scrollbar-size: 0.5rem;
+  --scrollbar-track: transparent;
+  --scrollbar-thumb: rgba(200, 164, 90, 0.45);
+  --scrollbar-thumb-hover: rgba(228, 200, 120, 0.62);
+}
+
+.c-scroll-region {
+  scrollbar-gutter: auto;
+}
+
+.os-theme-daoyuan {
+  --os-size: var(--scrollbar-size);
+  --os-padding-perpendicular: 0;
+  --os-padding-axis: 0.125rem;
+  --os-track-border-radius: 999rem;
+  --os-track-bg: var(--scrollbar-track);
+  --os-track-bg-hover: var(--scrollbar-track);
+  --os-track-bg-active: var(--scrollbar-track);
+  --os-handle-border-radius: 999rem;
+  --os-handle-bg: var(--scrollbar-thumb);
+  --os-handle-bg-hover: var(--scrollbar-thumb-hover);
+  --os-handle-bg-active: var(--scrollbar-thumb-hover);
+  --os-handle-min-size: 2rem;
+  --os-handle-interactive-area-offset: 0.25rem;
+}
+
+@media (max-width: 48rem) {
+  :root {
+    --scrollbar-size: 0.25rem;
+    --scrollbar-track: transparent;
+    --scrollbar-thumb: rgba(242, 234, 216, 0.34);
+    --scrollbar-thumb-hover: rgba(242, 234, 216, 0.48);
+  }
+}

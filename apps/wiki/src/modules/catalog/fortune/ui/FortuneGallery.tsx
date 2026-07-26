@@ -111,7 +111,7 @@ export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSear
               当前显示 {filtered.length} / {data.stats.fortuneCount} 条气运
             </SheetDescription>
           </SheetHeader>
-          <div className="c-mobile-sheet__body c-fortune-mobile-menu">
+          <div className="c-mobile-sheet__body c-fortune-mobile-menu c-scroll-region">
             <FortuneDirectoryList
               data={data}
               selectedCategory={selectedCategory}

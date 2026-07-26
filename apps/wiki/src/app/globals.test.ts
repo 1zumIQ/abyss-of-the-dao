@@ -8,6 +8,14 @@ const postcssConfigPath = resolve(process.cwd(), 'postcss.config.mjs');
 const sharedPostcssConfigPath = resolve(process.cwd(), '../../packages/config/postcss.mjs');
 const globalCssEntrySource = readFileSync(resolve(process.cwd(), 'src/app/globals.css'), 'utf8');
 const rootLayoutSource = readFileSync(resolve(process.cwd(), 'src/app/layout.tsx'), 'utf8');
+const scrollbarStylesSource = readFileSync(
+  resolve(process.cwd(), 'src/shared/styles/scrollbars.css'),
+  'utf8',
+);
+const scrollbarCompatibilitySource = readFileSync(
+  resolve(process.cwd(), 'src/app/composition/WikiScrollbarCompatibility.tsx'),
+  'utf8',
+);
 
 function readRule(selector: string): string {
   const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -193,6 +201,7 @@ describe('styles', () => {
     const quickTogglesRule = readRuleAfter(mobileMarker, '.c-gallery-mobile-menu__quick-toggles');
     const filterActionsRule = readRuleAfter(mobileMarker, '.c-gallery-mobile-menu__filter-actions');
     const emptyResultsRule = readRuleAfter(mobileMarker, '.l-results-panel--empty');
+    const scrollTopRule = readRuleAfter(mobileMarker, '.c-gallery-scroll-top');
 
     expect(quickTogglesRule).toContain('display: grid;');
     expect(quickTogglesRule).toContain('grid-template-columns: repeat(2, minmax(0, 1fr));');
@@ -214,6 +223,35 @@ describe('styles', () => {
     expect(emptyResultsRule).toContain('100dvh');
     expect(readRule('.c-state-view--empty')).toContain('width: min(100%, 24rem);');
     expect(readRule('.c-state-view__icon')).toContain('border-radius: 50%;');
+    expect(scrollTopRule).toContain('position: fixed;');
+    expect(scrollTopRule).toContain('display: inline-flex;');
+    expect(scrollTopRule).toContain('var(--mobile-shell-topbar-size, 4rem)');
+    expect(readRule('.c-filter-sheet__body')).toContain('flex: 1 1 auto;');
+    expect(readRule('.c-filter-sheet__body')).toContain('min-block-size: 0;');
+    expect(readRule('.c-filter-sheet__body')).toContain('-webkit-overflow-scrolling: touch;');
+    expect(readRule('.c-filter-sheet__footer--gallery')).toContain('flex: 0 0 auto;');
+  });
+
+  it('shares Chrome-aligned scrollbar themes across desktop and mobile browsers', () => {
+    expect(globalCssEntrySource).toContain(
+      '@import "overlayscrollbars/styles/overlayscrollbars.css";',
+    );
+    expect(globalCssEntrySource).toContain('@import "../shared/styles/scrollbars.css";');
+    expect(scrollbarStylesSource).toContain('--scrollbar-size: 0.5rem;');
+    expect(scrollbarStylesSource).toContain('--scrollbar-track: transparent;');
+    expect(scrollbarStylesSource).toContain('.os-theme-daoyuan');
+    expect(scrollbarStylesSource).toContain('--os-size: var(--scrollbar-size);');
+    expect(scrollbarStylesSource).toContain('--os-track-bg: var(--scrollbar-track);');
+    expect(scrollbarStylesSource).toContain('--os-handle-bg: var(--scrollbar-thumb);');
+    expect(scrollbarStylesSource).toContain('.c-scroll-region');
+    expect(scrollbarStylesSource).toContain('@media (max-width: 48rem)');
+    expect(scrollbarStylesSource).toContain('--scrollbar-size: 0.25rem;');
+    expect(scrollbarStylesSource).toContain('--scrollbar-track: transparent;');
+    expect(scrollbarStylesSource).toContain('--scrollbar-thumb: rgba(242, 234, 216, 0.34);');
+    expect(scrollbarCompatibilitySource).toContain('scrollbarsOverlaid.y');
+    expect(scrollbarCompatibilitySource).toContain('nativeScrollbarsOverlaid: true');
+    expect(scrollbarCompatibilitySource).toContain('SCROLL_REGION_SELECTOR');
+    expect(rootLayoutSource).toContain('<WikiScrollbarCompatibility />');
   });
 
   it('styles filter groups as collapsible accordion sections', () => {
@@ -254,7 +292,9 @@ describe('styles', () => {
     expect(readRule('.c-character-card__open-btn')).toContain('border-radius: inherit;');
     expect(readRule('.c-character-card__body')).toContain('display: flex;');
     expect(readRule('.c-character-card__body')).toContain('flex-direction: column;');
-    expect(readRule('.c-character-card__body')).toContain('height: 8.5rem;');
+    expect(readRule('.c-character-virtual-grid')).toContain('--character-card-body-height: 7.75rem;');
+    expect(readRule('.c-character-card__body')).toContain('height: 7.75rem;');
+    expect(readRule('.c-character-card__body')).toContain('gap: 0.375rem;');
     expect(readRule('.c-character-card__heading')).toContain('display: flex;');
     expect(readRule('.c-character-card__heading')).toContain('align-items: baseline;');
     expect(readRule('.c-character-card__body h2')).toContain('white-space: nowrap;');
@@ -685,16 +725,15 @@ describe('styles', () => {
     expect(embedRootRules).toContain('scrollbar-gutter: auto;');
   });
 
-  it('keeps character modal scrollbars from reserving inline space', () => {
+  it('keeps character modal scrollbars visible without reserving inline space', () => {
     const modalContentRule = readRule('.c-character-modal__content');
     const webkitScrollbarRule = readRule('.c-character-modal__content::-webkit-scrollbar');
+    const modalContentRules = readRulesWithSelectorPrefix('.c-character-modal__content').join('\n');
 
-    expect(modalContentRule).toContain('scrollbar-color: rgba(200, 164, 90, 0.45) transparent;');
-    expect(modalContentRule).toContain('scrollbar-width: none;');
     expect(modalContentRule).toContain('scrollbar-gutter: auto;');
-    expect(webkitScrollbarRule).toContain('width: 0;');
-    expect(webkitScrollbarRule).toContain('height: 0;');
-    expect(readRulesWithSelectorPrefix('.c-character-modal__content').join('\n')).not.toContain('scrollbar-width: auto;');
+    expect(webkitScrollbarRule).toBe('');
+    expect(modalContentRules).not.toContain('scrollbar-width: none;');
+    expect(modalContentRules).not.toContain('display: none;');
   });
 
   it('styles modal version controls with responsive units', () => {
