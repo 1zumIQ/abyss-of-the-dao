@@ -393,20 +393,22 @@ describe('GalleryClient', () => {
     expect(screen.queryByText('乔梦玉')).not.toBeInTheDocument();
   });
 
-  it('clears preserved modal background filters when resetting from canonical detail URLs', async () => {
+  it('clears preserved modal background filters without changing sorting on canonical detail URLs', async () => {
     const user = userEvent.setup();
     window.history.replaceState({}, '', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
 
-    renderGallery('?q=%E6%9E%97');
+    renderGallery('?q=%E6%9E%97&sort=legacy');
 
     await waitFor(() => {
       expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '林');
+      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-order-mode', 'legacy');
     });
 
     await user.click(screen.getByRole('button', { name: 'reset filters' }));
 
     await waitFor(() => {
       expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '');
+      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-order-mode', 'legacy');
     });
     expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-result-count', '3');
     expect(screen.getByText('林若悠')).toBeInTheDocument();
@@ -682,19 +684,21 @@ describe('GalleryClient', () => {
     expect(screen.getByTestId('character-grid')).toHaveAttribute('data-featured-state', 'hidden');
   });
 
-  it('clears ranked sorting with reset without changing the portrait preference', async () => {
+  it('clears filters without changing ranked sorting', async () => {
     const user = userEvent.setup();
-    window.history.replaceState({}, '', '/v51?sort=ranked');
+    window.history.replaceState({}, '', '/v51?sort=ranked&q=%E6%9E%97');
 
     renderGallery();
 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: '周榜' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '林');
     });
     await user.click(screen.getByRole('button', { name: 'reset filters' }));
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: '随机' })).toHaveAttribute('aria-pressed', 'true');
-      expect(window.location.search).not.toContain('sort');
+      expect(screen.getByTestId('filter-panel')).toHaveAttribute('data-query', '');
+      expect(screen.getByRole('button', { name: '周榜' })).toHaveAttribute('aria-pressed', 'true');
+      expect(window.location.search).toBe('?sort=ranked');
     });
   });
 

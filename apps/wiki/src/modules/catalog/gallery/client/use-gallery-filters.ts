@@ -33,7 +33,7 @@ type UseGalleryFiltersInput = {
   version: VersionKey;
   modalVariant: ModalInteractionVariant;
   modalBackgroundSearch?: string;
-  onResetModalBackgroundSearch?: () => void;
+  onResetModalBackgroundFilters?: (remainingSearch?: string) => void;
 };
 
 const QUERY_URL_UPDATES = throttle(300);
@@ -164,6 +164,16 @@ function buildGalleryBackgroundSearchFromFilters({
   return buildGalleryModalBackgroundSearch(params);
 }
 
+function buildGalleryBackgroundSearchAfterFilterReset(
+  orderMode: GalleryOrderMode,
+): string | undefined {
+  if (orderMode === 'discovery') return undefined;
+
+  const params = new URLSearchParams();
+  params.set('sort', orderMode);
+  return buildGalleryModalBackgroundSearch(params);
+}
+
 export function useGalleryFilters({
   characters,
   favoriteNames,
@@ -171,7 +181,7 @@ export function useGalleryFilters({
   version,
   modalVariant,
   modalBackgroundSearch,
-  onResetModalBackgroundSearch,
+  onResetModalBackgroundFilters,
 }: UseGalleryFiltersInput) {
   const [query, setQueryState] = useQueryState('q', {
     defaultValue: '',
@@ -292,22 +302,23 @@ export function useGalleryFilters({
   const hasPortraitVariants = useMemo(() => characters.some(hasFemalePortraitVariant), [characters]);
 
   const resetFilters = useCallback(() => {
-    onResetModalBackgroundSearch?.();
+    onResetModalBackgroundFilters?.(
+      buildGalleryBackgroundSearchAfterFilterReset(effectiveOrderMode),
+    );
     void setQueryState('', { limitUrlUpdates: RESET_QUERY_URL_UPDATES });
     setGenders(new Set(GENDERS));
     setWorlds(new Set(WORLDS));
     setRealms(new Set(REALM_TIERS));
     setAffiliations(new Set(AFFILIATIONS));
     void setFavoritesOnlyState(false);
-    void setOrderMode('discovery');
   }, [
-    onResetModalBackgroundSearch,
+    effectiveOrderMode,
+    onResetModalBackgroundFilters,
     setAffiliations,
     setFavoritesOnlyState,
     setGenders,
     setQueryState,
     setRealms,
-    setOrderMode,
     setWorlds,
   ]);
 

@@ -411,23 +411,27 @@ function MobileTopBar({
         />
         {scrollToTop ? <MobileShellScrollTopAction /> : null}
         {chrome?.leadingActions}
-        {searchOpen && search ? (
-          <button
-            type="button"
-            className="c-mobile-topbar__search-cancel"
-            onClick={() => dispatch?.setSearchOpen(false)}
-          >
-            {cancelLabel}
-          </button>
-        ) : search ? (
-          <button
-            type="button"
-            className="c-mobile-topbar__action"
-            aria-label={search.label}
-            onClick={() => dispatch?.setSearchOpen(true)}
-          >
-            <Search aria-hidden="true" />
-          </button>
+        {search ? (
+          <div className="c-mobile-topbar__search-action-slot">
+            {searchOpen ? (
+              <button
+                type="button"
+                className="c-mobile-topbar__search-cancel"
+                onClick={() => dispatch?.setSearchOpen(false)}
+              >
+                {cancelLabel}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="c-mobile-topbar__action"
+                aria-label={search.label}
+                onClick={() => dispatch?.setSearchOpen(true)}
+              >
+                <Search aria-hidden="true" />
+              </button>
+            )}
+          </div>
         ) : null}
         {showMenuButton ? (
           <MobileMenu

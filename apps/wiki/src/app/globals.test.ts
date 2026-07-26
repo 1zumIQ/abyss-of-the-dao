@@ -526,6 +526,12 @@ describe('styles', () => {
     const topbarBadgeRule = readRuleAfter(sharedTopbarMarker, '.c-mobile-topbar__action-badge');
     expect(topbarBadgeRule).toContain('color: var(--bg, #0d100c);');
     expect(topbarBadgeRule).toContain('background: var(--gold-bright, #e4c878);');
+    const searchActionSlotRule = readRuleAfter(sharedTopbarMarker, '.c-mobile-topbar__search-action-slot');
+    expect(searchActionSlotRule).toContain('flex: none;');
+    expect(searchActionSlotRule).toContain('inline-size: 2.25rem;');
+    const searchCancelRule = readRuleAfter(sharedTopbarMarker, '.c-mobile-topbar__search-cancel');
+    expect(searchCancelRule).toContain('inline-size: 100%;');
+    expect(searchCancelRule).toContain('min-inline-size: 0;');
     const topbarBackdropRule = readRuleAfter(sharedTopbarMarker, '.c-mobile-topbar::before');
     expect(topbarBackdropRule).toContain('background: var(--mobile-shell-topbar-surface);');
     expect(topbarBackdropRule).toContain('backdrop-filter: var(--mobile-shell-topbar-blur);');
