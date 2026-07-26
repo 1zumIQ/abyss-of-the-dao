@@ -4,6 +4,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { resolve } from 'node:path';
 import ModalRouteLoading from './@modal/(.)[version]/characters/[name]/loading';
 import VersionLoading from './[version]/(gallery)/loading';
+import FortuneLoading from './[version]/fortunes/loading';
+import { CatalogShellLoadingState } from './composition/CatalogRouteLoading';
 import { CharacterModalLoadingState } from '@/modules/catalog/modal/loading';
 
 describe('route loading states', () => {
@@ -11,19 +13,25 @@ describe('route loading states', () => {
     const stateViewsSource = readFileSync(resolve(process.cwd(), 'src/modules/catalog/gallery/ui/StateViews.tsx'), 'utf8');
     const galleryLoadingSource = readFileSync(resolve(process.cwd(), 'src/app/[version]/(gallery)/loading.tsx'), 'utf8');
     const modalLoadingSource = readFileSync(resolve(process.cwd(), 'src/app/@modal/(.)[version]/characters/[name]/loading.tsx'), 'utf8');
+    const fortuneLoadingSource = readFileSync(resolve(process.cwd(), 'src/app/[version]/fortunes/loading.tsx'), 'utf8');
+    const loreIndexSource = readFileSync(resolve(process.cwd(), 'src/app/[version]/lore/page.tsx'), 'utf8');
 
     expect(stateViewsSource).not.toContain('CharacterModalLoadingState');
     expect(stateViewsSource).not.toContain('GalleryLoadingState');
     expect(galleryLoadingSource).toContain('@/modules/catalog/gallery/ui');
     expect(modalLoadingSource).toContain('@/modules/catalog/modal/loading');
+    expect(fortuneLoadingSource).toContain('@/app/composition/CatalogRouteLoading');
+    expect(loreIndexSource).toContain('@/app/composition/CatalogRouteLoading');
   });
 
   it('keeps gallery loading scoped away from standalone character detail routes', () => {
     const parentVersionLoadingPath = resolve(process.cwd(), 'src/app/[version]/loading.tsx');
     const characterLoadingPath = resolve(process.cwd(), 'src/app/[version]/characters/[name]/loading.tsx');
+    const parentLoreLoadingPath = resolve(process.cwd(), 'src/app/[version]/lore/loading.tsx');
 
     expect(existsSync(parentVersionLoadingPath)).toBe(false);
     expect(existsSync(characterLoadingPath)).toBe(false);
+    expect(existsSync(parentLoreLoadingPath)).toBe(false);
   });
 
   it('keeps the intercepted modal loading shell aligned with the real modal layout', () => {
@@ -115,5 +123,86 @@ describe('route loading states', () => {
     expect(container.querySelectorAll('.c-loading-skeleton--favorite-bookmark')).toHaveLength(8);
     expect(container.querySelector('.c-state-view')).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent('正在铺开人物谱卷');
+  });
+
+  it('renders the fortune loading state with the final catalog shell dimensions', () => {
+    const { container } = render(<FortuneLoading />);
+
+    expect(screen.getByRole('main', { name: '气运库' })).toHaveClass(
+      'c-character-detail',
+      'c-fortune-page',
+    );
+    expect(container.querySelector('.c-fortune-page__shell')).toHaveClass(
+      'c-character-detail__shell',
+      'c-catalog-loading__shell',
+    );
+    expect(container.querySelector('.c-fortune-directory')).toHaveClass(
+      'c-character-detail__portrait-panel',
+      'c-fortune-directory--desktop',
+    );
+    expect(container.querySelector('.c-fortune-page__reader')).toHaveClass(
+      'c-character-detail__reader-panel',
+      'c-catalog-loading__reader',
+    );
+    expect(container.querySelectorAll('.c-catalog-loading__tile')).toHaveLength(12);
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('正在整理气运库');
+    expect(status.closest('[aria-busy="true"]')).toBeNull();
+  });
+
+  it('provides a complete lore shell fallback while its directory data suspends', () => {
+    const { container } = render(<CatalogShellLoadingState section="lore" />);
+
+    expect(container.querySelector('.c-lore-page__shell')).toHaveClass(
+      'c-character-detail__shell',
+      'c-catalog-loading__shell',
+    );
+    expect(container.querySelector('.c-lore-directory')).toHaveClass(
+      'c-character-detail__portrait-panel',
+      'c-lore-directory--desktop',
+    );
+    expect(container.querySelector('.c-lore-page__reader')).toHaveClass(
+      'c-character-detail__reader-panel',
+    );
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('正在展开设定集');
+    expect(status.closest('[aria-busy="true"]')).toBeNull();
+  });
+
+  it('hides duplicate catalog loading hero chrome on mobile', () => {
+    const loadingStyles = readFileSync(resolve(
+      process.cwd(),
+      'src/app/composition/catalog-route-loading.css',
+    ), 'utf8');
+    const mobileStyles = loadingStyles.match(
+      /@media \(max-width: 45rem\) \{(?<content>[\s\S]*)\}\s*$/u,
+    )?.groups?.content;
+
+    expect(mobileStyles).toContain('.c-catalog-loading__hero');
+    expect(mobileStyles).toContain('.c-catalog-loading__separator');
+    expect(mobileStyles).toContain('display: none');
+  });
+
+  it('keeps each catalog skeleton grid aligned with its final card geometry', () => {
+    const loadingStyles = readFileSync(resolve(
+      process.cwd(),
+      'src/app/composition/catalog-route-loading.css',
+    ), 'utf8');
+
+    expect(loadingStyles).toContain(
+      '.c-catalog-loading__reader-content--lore .c-catalog-loading__tiles',
+    );
+    expect(loadingStyles).toContain(
+      'repeat(auto-fit, minmax(min(100%, 16rem), 1fr))',
+    );
+    expect(loadingStyles).toContain(
+      '.c-catalog-loading__reader-content--fortune .c-catalog-loading__tiles',
+    );
+    expect(loadingStyles).toContain(
+      'repeat(auto-fill, minmax(7.5rem, 1fr))',
+    );
+    expect(loadingStyles).toContain(
+      'repeat(auto-fill, minmax(6.5rem, 1fr))',
+    );
   });
 });

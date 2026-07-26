@@ -1,9 +1,14 @@
+import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { PUBLISHED_VERSION_KEYS, normalizeVersionKey, VERSION_LABELS } from '@daoyuan/catalog/versioning';
-import { LoreIndexPage } from '@/app/composition/lore/LorePages';
+import {
+  PUBLISHED_VERSION_KEYS,
+  normalizeVersionKey,
+  VERSION_LABELS,
+} from '@daoyuan/catalog/versioning';
+import { CatalogShellLoadingState } from '@/app/composition/CatalogRouteLoading';
+import { LoreIndexRouteContent } from '@/app/composition/lore/LoreIndexRouteContent';
 import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
-import { getLoreIndexData } from '@/modules/catalog/lore/query';
 
 type LoreIndexPageParams = {
   version: string;
@@ -40,12 +45,9 @@ export default async function LorePage({ params }: { params: Promise<LoreIndexPa
   const version = normalizeVersionKey(rawVersion);
   if (!version) notFound();
 
-  const data = await getLoreIndexData(version);
-
   return (
-    <LoreIndexPage
-      version={version}
-      groups={data.groups}
-    />
+    <Suspense fallback={<CatalogShellLoadingState section="lore" />}>
+      <LoreIndexRouteContent version={version} />
+    </Suspense>
   );
 }

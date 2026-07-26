@@ -1,0 +1,184 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  loreSearchIndexCodec,
+  WIKI_CATALOG_PROJECTION_REVISION_HEADER,
+} from '../domain';
+import {
+  isRetryableWikiCatalogDataError,
+  requestWikiCatalogData,
+  WikiCatalogDataError,
+} from './http';
+
+const GENERATED_AT = '2026-07-16T11:36:40.000Z';
+const REVISION = `sha256:${'a'.repeat(64)}`;
+const DATA_IDENTITY = {
+  sourceVersion: 'v52' as const,
+  generatedAt: GENERATED_AT,
+};
+const IDENTITY = { ...DATA_IDENTITY, revision: REVISION };
+
+function withRevision(response: Response, revision = REVISION): Response {
+  response.headers.set(WIKI_CATALOG_PROJECTION_REVISION_HEADER, revision);
+  return response;
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('Wiki catalog client-data HTTP boundary', () => {
+  it('decodes unknown JSON and verifies immutable identity', async () => {
+    const fetchMock = vi.fn(async () => withRevision(Response.json(
+      loreSearchIndexCodec.encode({
+        ...DATA_IDENTITY,
+        entries: [{ id: 1, searchText: '道源' }],
+      }),
+    )));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(requestWikiCatalogData(
+      '/api/v1/catalog/v52/lore/search-index?revision=current',
+      loreSearchIndexCodec,
+      IDENTITY,
+    )).resolves.toEqual({
+      ...DATA_IDENTITY,
+      entries: [{ id: 1, searchText: '道源' }],
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/v1/catalog/v52/lore/search-index?revision=current',
+      {
+        cache: 'force-cache',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      },
+    );
+  });
+
+  it('classifies network, HTTP, decode, and identity failures', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      throw new TypeError('offline');
+    }));
+    await expect(requestWikiCatalogData(
+      '/catalog',
+      loreSearchIndexCodec,
+      IDENTITY,
+    )).rejects.toMatchObject({ kind: 'network', status: null });
+
+    const interruptedBody = new ReadableStream({
+      start(controller) {
+        controller.error(new TypeError('connection interrupted'));
+      },
+    });
+    vi.stubGlobal('fetch', vi.fn(async () => withRevision(
+      new Response(interruptedBody),
+    )));
+    const interruptedRequest = requestWikiCatalogData(
+      '/catalog',
+      loreSearchIndexCodec,
+      IDENTITY,
+    );
+    await expect(interruptedRequest).rejects.toMatchObject({
+      kind: 'network',
+      status: 200,
+    });
+    await expect(interruptedRequest).rejects.toSatisfy(
+      isRetryableWikiCatalogDataError,
+    );
+
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 503 })));
+    await expect(requestWikiCatalogData(
+      '/catalog',
+      loreSearchIndexCodec,
+      IDENTITY,
+    )).rejects.toMatchObject({ kind: 'http', status: 503 });
+
+    vi.stubGlobal('fetch', vi.fn(async () => withRevision(
+      Response.json({ value: 'invalid' }),
+    )));
+    await expect(requestWikiCatalogData(
+      '/catalog',
+      loreSearchIndexCodec,
+      IDENTITY,
+    )).rejects.toMatchObject({ kind: 'decode', status: 200 });
+
+    vi.stubGlobal('fetch', vi.fn(async () => withRevision(new Response('{', {
+      headers: { 'Content-Type': 'application/json' },
+    }))));
+    await expect(requestWikiCatalogData(
+      '/catalog',
+      loreSearchIndexCodec,
+      IDENTITY,
+    )).rejects.toMatchObject({ kind: 'decode', status: 200 });
+
+    vi.stubGlobal('fetch', vi.fn(async () => withRevision(Response.json(
+      loreSearchIndexCodec.encode({
+        sourceVersion: 'v51',
+        generatedAt: GENERATED_AT,
+        entries: [],
+      }),
+    ))));
+    await expect(requestWikiCatalogData(
+      '/catalog',
+      loreSearchIndexCodec,
+      IDENTITY,
+    )).rejects.toMatchObject({ kind: 'identity', status: 200 });
+
+    vi.stubGlobal('fetch', vi.fn(async () => withRevision(Response.json(
+      loreSearchIndexCodec.encode({
+        sourceVersion: 'v52',
+        generatedAt: '2026-07-17T11:36:40.000Z',
+        entries: [],
+      }),
+    ))));
+    await expect(requestWikiCatalogData(
+      '/catalog',
+      loreSearchIndexCodec,
+      IDENTITY,
+    )).rejects.toMatchObject({ kind: 'identity', status: 200 });
+  });
+
+  it('rejects declared and decoded responses over the browser budget', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => withRevision(new Response('{}', {
+      headers: { 'Content-Length': String(2 * 1_024 * 1_024 + 1) },
+    }))));
+    await expect(requestWikiCatalogData(
+      '/catalog',
+      loreSearchIndexCodec,
+      IDENTITY,
+    )).rejects.toMatchObject({ kind: 'decode', status: 200 });
+
+    vi.stubGlobal('fetch', vi.fn(async () => withRevision(new Response(
+      ' '.repeat(2 * 1_024 * 1_024 + 1),
+    ))));
+    await expect(requestWikiCatalogData(
+      '/catalog',
+      loreSearchIndexCodec,
+      IDENTITY,
+    )).rejects.toMatchObject({ kind: 'decode', status: 200 });
+  });
+
+  it('exposes a stable typed error for feature-level recovery UI', () => {
+    const error = new WikiCatalogDataError('identity', 'mismatch', 200);
+    expect(error).toMatchObject({
+      name: 'WikiCatalogDataError',
+      kind: 'identity',
+      status: 200,
+      message: 'mismatch',
+    });
+
+    expect(isRetryableWikiCatalogDataError(
+      new WikiCatalogDataError('network', 'offline'),
+    )).toBe(true);
+    expect(isRetryableWikiCatalogDataError(
+      new WikiCatalogDataError('http', 'unavailable', 503),
+    )).toBe(true);
+    expect(isRetryableWikiCatalogDataError(
+      new WikiCatalogDataError('http', 'missing', 404),
+    )).toBe(false);
+    expect(isRetryableWikiCatalogDataError(error)).toBe(false);
+    expect(isRetryableWikiCatalogDataError(
+      new WikiCatalogDataError('decode', 'invalid', 200),
+    )).toBe(false);
+  });
+});

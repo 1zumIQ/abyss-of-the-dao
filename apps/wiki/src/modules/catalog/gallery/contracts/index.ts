@@ -2,6 +2,7 @@ import type {
   CharacterPortraitAsset,
   CharacterRecord,
 } from '@daoyuan/catalog/character/domain';
+import type { VersionKey } from '@daoyuan/catalog/versioning';
 
 type GalleryPortraitAsset = Pick<
   CharacterPortraitAsset,
@@ -25,13 +26,15 @@ export type GalleryCharacter = Pick<
   | 'imageThumbSize'
 > & {
   cardSummary: string;
-  searchText: string;
   portraitVariants?: {
     female?: GalleryPortraitAsset;
   };
 };
 
 export type GalleryData = {
+  sourceVersion: VersionKey;
+  generatedAt: string;
+  searchIndexRevision: string;
   characters: GalleryCharacter[];
 };
 

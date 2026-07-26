@@ -41,7 +41,6 @@ const character = {
   image: 'https://cdn.daoyuan.mayuworld.com/characters/v51/images/林若悠.portrait.abcdef.webp',
   imageThumb: 'https://cdn.daoyuan.mayuworld.com/characters/v51/images/林若悠.thumb.123456.webp',
   cardSummary: '玉灵宫圣女',
-  searchText: '林若悠 玉灵宫圣女 玉灵宫 元婴期',
 } satisfies GalleryCharacter;
 
 describe('CharacterCard', () => {

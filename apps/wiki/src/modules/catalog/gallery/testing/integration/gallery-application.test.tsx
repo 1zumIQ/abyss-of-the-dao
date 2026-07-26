@@ -2,6 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
+import { WikiCatalogDataProvider } from '@/modules/catalog/client-data/client';
+import {
+  gallerySearchIndexCodec,
+  WIKI_CATALOG_PROJECTION_REVISION_HEADER,
+} from '@/modules/catalog/client-data/domain';
 import {
   GalleryClient, GalleryClientProvider, } from '@/modules/catalog/gallery/client';
 import { ModalInteractionProvider, useModalInteraction } from '@/modules/catalog/modal/client';
@@ -31,6 +36,8 @@ const pushMock = vi.hoisted(() => vi.fn());
 const replaceMock = vi.hoisted(() => vi.fn());
 const prefetchMock = vi.hoisted(() => vi.fn());
 const MODAL_NAVIGATION_OPTIONS = { scroll: false };
+const GALLERY_GENERATED_AT = '2026-07-27T00:00:00.000Z';
+const GALLERY_SEARCH_INDEX_REVISION = `sha256:${'b'.repeat(64)}`;
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: pushMock, replace: replaceMock, prefetch: prefetchMock }),
@@ -39,6 +46,9 @@ vi.mock('next/navigation', () => ({
 }));
 
 const mockData: GalleryData = {
+  sourceVersion: 'v51',
+  generatedAt: GALLERY_GENERATED_AT,
+  searchIndexRevision: GALLERY_SEARCH_INDEX_REVISION,
   characters: [
     {
       id: 1,
@@ -54,7 +64,6 @@ const mockData: GalleryData = {
       imageThumb: 'fresh-lin.thumb.png',
       imageThumbSize: { width: 450, height: 600 },
       cardSummary: '玉灵宫圣女 · 天然呆 · 空明幻体',
-      searchText: '林若悠 玉灵宫圣女 玉灵宫 仙界 玄仙初期 玄仙境 天然呆 空明幻体',
     },
     {
       id: 2,
@@ -67,10 +76,51 @@ const mockData: GalleryData = {
       realmTier: '合体期',
       image: '',
       cardSummary: '阵天宗宗主',
-      searchText: '乔梦玉 阵天宗宗主 阵天宗 玄天界 合体后期 合体期',
     },
   ],
 };
+
+function gallerySearchText(character: GalleryCharacter): string {
+  return [
+    character.name,
+    ...character.aliases,
+    character.affiliation,
+    ...(character.affiliations ?? []),
+    character.world,
+    character.realm,
+    character.realmTier,
+    character.cardSummary,
+    character.id === 1 ? '只存在于全文索引的灵根设定' : '',
+    character.id === 47 ? '唯一检索关键词' : '',
+  ].filter(Boolean).join(' ');
+}
+
+function gallerySearchIndexResponse(
+  initialData: GalleryData,
+  entries = initialData.characters.map((character) => ({
+    id: character.id,
+    searchText: gallerySearchText(character),
+  })),
+): Response {
+  return new Response(JSON.stringify(gallerySearchIndexCodec.encode({
+    sourceVersion: initialData.sourceVersion,
+    generatedAt: initialData.generatedAt,
+    entries,
+  })), {
+    status: 200,
+    headers: {
+      'Content-Type': 'application/json',
+      [WIKI_CATALOG_PROJECTION_REVISION_HEADER]:
+        initialData.searchIndexRevision,
+    },
+  });
+}
+
+function stubGallerySearchIndex(initialData: GalleryData = mockData) {
+  const fetchMock = vi.fn(async () => gallerySearchIndexResponse(initialData));
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
 
 function getVersionCombobox(): HTMLElement {
   return screen.getByRole('combobox', { name: '版本' });
@@ -90,29 +140,31 @@ function renderGallery(options: {
   const initialVersion = options.initialVersion ?? 'v51';
 
   return render(
-    <ToastProvider>
-      <NuqsAdapter>
-        <UserPreferencesProvider initialVersion={initialVersion}>
-          <ModalInteractionProvider>
-            <RouteModalCoordinatorProvider>
-              <GalleryClientProvider dependencies={{
-                openSettings: vi.fn(),
-                consumePendingModalTarget: consumeShareModalPendingTarget,
-                resolveFortuneIndexPath: fortuneIndexPath,
-                resolveLoreIndexPath: loreIndexPath,
-              }}>
-                <GalleryClient
-                  initialData={options.initialData ?? mockData}
-                  initialVersion={initialVersion}
-                  initialShareToastMessage={options.initialShareToastMessage}
-                />
-              </GalleryClientProvider>
-              {options.showModalInteractionSnapshot ? <ModalInteractionSnapshot /> : null}
-            </RouteModalCoordinatorProvider>
-          </ModalInteractionProvider>
-        </UserPreferencesProvider>
-      </NuqsAdapter>
-    </ToastProvider>,
+    <WikiCatalogDataProvider>
+      <ToastProvider>
+        <NuqsAdapter>
+          <UserPreferencesProvider initialVersion={initialVersion}>
+            <ModalInteractionProvider>
+              <RouteModalCoordinatorProvider>
+                <GalleryClientProvider dependencies={{
+                  openSettings: vi.fn(),
+                  consumePendingModalTarget: consumeShareModalPendingTarget,
+                  resolveFortuneIndexPath: fortuneIndexPath,
+                  resolveLoreIndexPath: loreIndexPath,
+                }}>
+                  <GalleryClient
+                    initialData={options.initialData ?? mockData}
+                    initialVersion={initialVersion}
+                    initialShareToastMessage={options.initialShareToastMessage}
+                  />
+                </GalleryClientProvider>
+                {options.showModalInteractionSnapshot ? <ModalInteractionSnapshot /> : null}
+              </RouteModalCoordinatorProvider>
+            </ModalInteractionProvider>
+          </UserPreferencesProvider>
+        </NuqsAdapter>
+      </ToastProvider>
+    </WikiCatalogDataProvider>,
   );
 }
 
@@ -149,9 +201,6 @@ function makeMockCharacter(index: number): GalleryCharacter {
     image: `mock-${index}.png`,
     imageThumb: `mock-${index}.thumb.png`,
     cardSummary: `${affiliation}弟子`,
-    searchText: index === 47
-      ? `测试角色${String(index).padStart(2, '0')} 唯一检索关键词`
-      : `测试角色${String(index).padStart(2, '0')} ${affiliation} ${world}`,
   };
 }
 
@@ -161,6 +210,9 @@ function getPreloadedImageHref(href: string): HTMLLinkElement | null {
 
 function makeLargeMockData(count: number): GalleryData {
   return {
+    sourceVersion: 'v51',
+    generatedAt: GALLERY_GENERATED_AT,
+    searchIndexRevision: GALLERY_SEARCH_INDEX_REVISION,
     characters: Array.from({ length: count }, (_, index) => makeMockCharacter(index + 1)),
   };
 }
@@ -175,12 +227,7 @@ describe('Gallery application integration', () => {
     window.history.replaceState({}, '', '/v51');
     window.localStorage.clear();
     window.sessionStorage.clear();
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (input: string | URL) => {
-        throw new Error(`Unexpected fetch: ${String(input)}`);
-      }),
-    );
+    stubGallerySearchIndex();
   });
 
   afterEach(() => {
@@ -336,8 +383,86 @@ describe('Gallery application integration', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('searches characters from the server-provided page data', async () => {
+  it('does not request the full-text index for an empty normalized query', async () => {
     const user = userEvent.setup();
+    const fetchMock = stubGallerySearchIndex();
+    renderGallery();
+
+    expect(await screen.findByText('林若悠')).toBeInTheDocument();
+    const searchbox = screen.getByRole('searchbox', { name: '搜索人物' });
+    await user.type(searchbox, '   ');
+
+    expect(screen.getByText('林若悠')).toBeInTheDocument();
+    expect(screen.getByText('乔梦玉')).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+    await user.clear(searchbox);
+    await waitFor(() => expect(window.location.search).toBe(''));
+  });
+
+  it('waits for the complete full-text index before showing final search results', async () => {
+    const user = userEvent.setup();
+    let resolveFetch: ((response: Response) => void) | undefined;
+    const fetchMock = vi.fn(() => new Promise<Response>((resolve) => {
+      resolveFetch = resolve;
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    renderGallery();
+
+    expect(await screen.findByText('林若悠')).toBeInTheDocument();
+    await user.type(
+      screen.getByRole('searchbox', { name: '搜索人物' }),
+      '灵根设定',
+    );
+
+    const loadingState = await screen.findByRole('status');
+    expect(loadingState).toHaveTextContent('正在加载人物全文索引');
+    expect(loadingState.closest('[aria-busy="true"]')).toBeNull();
+    expect(screen.queryByRole('region', { name: '人物列表' })).not.toBeInTheDocument();
+    expect(screen.queryByText('未找到匹配的人物')).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/v1/catalog/v51/characters/search-index?revision=${encodeURIComponent(GALLERY_SEARCH_INDEX_REVISION)}`,
+      expect.objectContaining({ cache: 'force-cache' }),
+    );
+
+    await act(async () => {
+      resolveFetch?.(gallerySearchIndexResponse(mockData));
+    });
+
+    expect(await screen.findByTestId('character-card-林若悠')).toBeInTheDocument();
+    expect(screen.queryByTestId('character-card-乔梦玉')).not.toBeInTheDocument();
+    await user.clear(screen.getByRole('searchbox', { name: '搜索人物' }));
+    await waitFor(() => expect(window.location.search).toBe(''));
+  });
+
+  it('shows a recoverable search error and retries the same projection', async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(gallerySearchIndexResponse(mockData));
+    vi.stubGlobal('fetch', fetchMock);
+    renderGallery();
+
+    await user.type(
+      screen.getByRole('searchbox', { name: '搜索人物' }),
+      '灵根设定',
+    );
+
+    const errorState = await screen.findByRole('alert');
+    expect(errorState).toHaveTextContent('人物全文搜索暂不可用');
+    expect(errorState).toHaveTextContent('请重新加载搜索数据');
+    expect(screen.queryByText('未找到匹配的人物')).not.toBeInTheDocument();
+
+    await user.click(within(errorState).getByRole('button', { name: '重新加载' }));
+
+    expect(await screen.findByTestId('character-card-林若悠')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await user.clear(screen.getByRole('searchbox', { name: '搜索人物' }));
+    await waitFor(() => expect(window.location.search).toBe(''));
+  });
+
+  it('reuses the cached full-text index after clearing and re-entering a query', async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubGallerySearchIndex();
     renderGallery();
 
     expect(await screen.findByText('林若悠')).toBeInTheDocument();
@@ -346,11 +471,20 @@ describe('Gallery application integration', () => {
     const searchbox = screen.getByRole('searchbox', { name: '搜索人物' });
     await user.type(searchbox, '阵天宗');
 
+    expect(await screen.findByText('乔梦玉')).toBeInTheDocument();
     expect(screen.queryByText('林若悠')).not.toBeInTheDocument();
-    expect(screen.getByText('乔梦玉')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v\d+\.json$/));
 
     await user.clear(searchbox);
+    expect(await screen.findByText('林若悠')).toBeInTheDocument();
+    await user.type(searchbox, '阵天宗');
+
+    expect(await screen.findByText('乔梦玉')).toBeInTheDocument();
+    expect(screen.queryByText('林若悠')).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await user.clear(searchbox);
+    await waitFor(() => expect(window.location.search).toBe(''));
   });
 
   it('updates gallery modal context to the filtered character sequence', async () => {
@@ -375,6 +509,7 @@ describe('Gallery application integration', () => {
     });
 
     await user.clear(searchbox);
+    await waitFor(() => expect(window.location.search).toBe(''));
   });
 
   it('virtualizes large gallery results while keeping first-screen cards available', async () => {
@@ -433,7 +568,9 @@ describe('Gallery application integration', () => {
 
   it('keeps searching functional when the full dataset is virtualized', async () => {
     const user = userEvent.setup();
-    renderGallery({ initialData: makeLargeMockData(48) });
+    const largeData = makeLargeMockData(48);
+    stubGallerySearchIndex(largeData);
+    renderGallery({ initialData: largeData });
 
     await waitFor(() => {
       expect(screen.getAllByTestId(/^character-card-/).length).toBeGreaterThan(0);
@@ -446,6 +583,7 @@ describe('Gallery application integration', () => {
     expect(screen.getAllByTestId(/^character-card-/)).toHaveLength(1);
 
     await user.clear(searchbox);
+    await waitFor(() => expect(window.location.search).toBe(''));
   });
 
   it('filters characters by affiliation controls', async () => {

@@ -68,6 +68,7 @@ export interface FilterPanelProps {
   onVersionChange: (value: VersionKey) => void;
   totalCount: number;
   resultCount: number;
+  resultStatusLabel?: string;
   activeFilterCount: number;
   onResetFilters: () => void;
 }
@@ -158,7 +159,8 @@ export function FilterPanel(props: FilterPanelProps) {
         <div className="c-filter-panel__toolbar-status" aria-label="筛选状态与快捷操作">
           <div className="c-filter-panel__toolbar-meta" aria-label="筛选状态">
             <Badge variant="secondary">
-              {props.resultCount}/{props.totalCount} 位
+              {props.resultStatusLabel
+                ?? `${props.resultCount}/${props.totalCount} 位`}
             </Badge>
             {activeFilterCount > 0 ? (
               <Badge variant="outline" className="c-filter-panel__active-count">
@@ -262,7 +264,8 @@ function MobileFilterSheet(props: FilterPanelProps & { activeFilterCount: number
         <SheetHeader>
           <SheetTitle>人物筛选</SheetTitle>
           <SheetDescription>
-            当前显示 {props.resultCount} / {props.totalCount} 位人物
+            {props.resultStatusLabel
+              ?? `当前显示 ${props.resultCount} / ${props.totalCount} 位人物`}
           </SheetDescription>
         </SheetHeader>
         <div className="c-filter-sheet__body c-scroll-region">

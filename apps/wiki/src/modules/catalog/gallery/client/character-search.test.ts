@@ -15,14 +15,28 @@ function character(overrides: Partial<GalleryCharacter> = {}): GalleryCharacter 
     realmTier: '合体期',
     image: '',
     cardSummary: '曾在天南游历',
-    searchText: [name, '阵天宗宗主', '阵天宗', '合体后期', '合体期', '曾在天南游历'].join('\n'),
     ...overrides,
   };
 }
 
+function searchIndex(item: GalleryCharacter): ReadonlyMap<number, string> {
+  return new Map([[
+    item.id,
+    [
+      item.name,
+      '阵天宗宗主',
+      '阵天宗',
+      '合体后期',
+      '合体期',
+      '曾在天南游历',
+    ].join('\n'),
+  ]]);
+}
+
 describe('characterSearchText', () => {
   it('builds normalized text from all searchable character fields', () => {
-    const text = characterSearchText(character());
+    const item = character();
+    const text = characterSearchText(item, searchIndex(item));
     expect(text).toContain('乔梦玉');
     expect(text).toContain('阵天宗宗主');
     expect(text).toContain('合体后期');
@@ -33,14 +47,16 @@ describe('characterSearchText', () => {
 describe('characterSearchRelevance', () => {
   it('keeps the existing name, important-field, and full-text priority contract', () => {
     const item = character();
-    expect(characterSearchRelevance(item, '乔梦玉')).toBe(1);
-    expect(characterSearchRelevance(item, '梦玉')).toBe(2);
-    expect(characterSearchRelevance(item, '阵天宗')).toBe(3);
-    expect(characterSearchRelevance(item, '天南')).toBe(4);
-    expect(characterSearchRelevance(item, '不存在')).toBe(5);
+    const index = searchIndex(item);
+    expect(characterSearchRelevance(item, '乔梦玉', index)).toBe(1);
+    expect(characterSearchRelevance(item, '梦玉', index)).toBe(2);
+    expect(characterSearchRelevance(item, '阵天宗', index)).toBe(3);
+    expect(characterSearchRelevance(item, '天南', index)).toBe(4);
+    expect(characterSearchRelevance(item, '不存在', index)).toBe(5);
   });
 
   it('normalizes whitespace and casing in queries', () => {
-    expect(characterSearchRelevance(character({ name: 'Alice' }), '  ALICE ')).toBe(1);
+    const item = character({ name: 'Alice' });
+    expect(characterSearchRelevance(item, '  ALICE ', searchIndex(item))).toBe(1);
   });
 });

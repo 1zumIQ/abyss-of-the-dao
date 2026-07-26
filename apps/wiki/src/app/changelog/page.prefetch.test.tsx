@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { ReactNode } from 'react';
@@ -36,6 +36,7 @@ vi.mock('next/link', async () => {
       ...(prefetch === undefined ? {} : { 'data-prefetch': String(prefetch) }),
       ...props,
     }, children),
+    useLinkStatus: () => ({ pending: false }),
   };
 });
 
@@ -53,11 +54,16 @@ describe('Changelog route chrome', () => {
 
     expect(screen.queryByRole('link', { name: '主页' })).not.toBeInTheDocument();
 
-    for (const name of ['人物列表', '设定集', 'Changelog']) {
+    for (const name of ['人物列表', '设定集', '气运库', 'Changelog']) {
       const link = screen.getByRole('link', { name });
       expect(link).toHaveAttribute('data-next-link', 'true');
-      expect(link).toHaveAttribute('data-prefetch', 'false');
+      expect(link).not.toHaveAttribute('data-prefetch');
     }
+
+    expect(screen.getByRole('link', { name: 'Changelog' }))
+      .toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: '人物列表' }))
+      .not.toHaveAttribute('aria-current');
 
     expect(screen.getByRole('link', { name: '创意工坊' })).toHaveAttribute(
       'href',
@@ -65,11 +71,6 @@ describe('Changelog route chrome', () => {
     );
     expect(screen.getByRole('link', { name: '创意工坊' }))
       .not.toHaveAttribute('data-next-link');
-
-    const loreLink = screen.getByRole('link', { name: '设定集' });
-    fireEvent.mouseEnter(loreLink);
-
-    expect(loreLink).toHaveAttribute('data-prefetch', 'null');
   });
 
   it('renders changelog sidebar and route children from the layout', async () => {
