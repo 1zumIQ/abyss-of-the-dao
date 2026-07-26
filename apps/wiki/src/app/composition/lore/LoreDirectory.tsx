@@ -22,7 +22,6 @@ import {
 import {
   CatalogSearchField,
   IntentPrefetchLink,
-  WikiMobileTitle,
 } from '@/shared/ui';
 
 type LoreDirectoryProps = {
@@ -137,11 +136,7 @@ export function LoreMobileControls({
   return (
     <>
       <MobileShellChrome
-        title={(
-          <WikiMobileTitle>
-            {currentEntryTitle ?? currentRoute.category ?? '设定集'}
-          </WikiMobileTitle>
-        )}
+        title={currentEntryTitle ?? currentRoute.category ?? '设定集'}
         search={{
           label: '搜索设定',
           value: query,

@@ -992,7 +992,7 @@ describe('GalleryClient', () => {
 
     expect(source).toContain("from './use-gallery-filters'");
     expect(source).toContain("from '@/modules/catalog/gallery/modal-opening'");
-    expect(source).toContain('title={<WikiMobileTitle>人物小全</WikiMobileTitle>}');
+    expect(source).toContain('title="人物小全"');
     expect(source).not.toContain('GalleryScrollTopButton');
     expect(source).toContain('useGalleryPendingModalTargetOpening');
     expect(source).not.toContain('function useQueryStateSet');

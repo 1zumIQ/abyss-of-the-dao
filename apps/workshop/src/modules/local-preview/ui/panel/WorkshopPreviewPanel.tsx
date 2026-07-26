@@ -18,10 +18,12 @@ import {
   WorkshopOverlayHeader,
 } from '@/modules/shell/ui';
 
-import { isWorkshopConfigurationPath } from './presentation';
+import {
+  isWorkshopConfigurationPath,
+  workshopPreviewSessionStatus,
+} from './presentation';
 import { WorkshopPreviewPanelContent } from './WorkshopPreviewPanelContent';
 import { WorkshopPreviewPanelDetails } from './WorkshopPreviewPanelDetails';
-import { workshopPreviewSessionStatus } from './presentation';
 import styles from './workshop-preview-panel.module.css';
 
 type WorkshopPreviewPanelState = Readonly<{

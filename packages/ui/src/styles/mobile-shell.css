@@ -90,6 +90,44 @@
   white-space: nowrap;
 }
 
+.c-mobile-shell-title {
+  display: inline-flex;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  align-items: center;
+}
+
+.c-mobile-shell-title__brand {
+  flex: none;
+  color: var(--gold-bright, #e4c878);
+  font-family: var(--font-sans, inherit);
+  font-size: 0.6875rem;
+  font-weight: 750;
+  line-height: 1;
+  letter-spacing: 0.08em;
+}
+
+.c-mobile-shell-title__divider {
+  flex: none;
+  inline-size: 0.0625rem;
+  block-size: 1.125rem;
+  margin-inline: 0.625rem;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    color-mix(in oklab, var(--gold, #c8a45a) 48%, transparent) 24% 76%,
+    transparent
+  );
+}
+
+.c-mobile-shell-title__page {
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--text, #f2ead8);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .c-mobile-topbar__actions {
   display: flex;
   flex: none;

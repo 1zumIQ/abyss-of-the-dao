@@ -108,6 +108,7 @@ export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
   return (
     <MobileShell
       tabs={tabs}
+      brand="道渊工坊"
       title={resolveWorkshopMobileTitle(pathname)}
       scrollToTop={isDirectorySection}
       menuFooterItems={menuFooterItems}

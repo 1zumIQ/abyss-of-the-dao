@@ -166,6 +166,8 @@ function useMobileShellDispatch(): MobileShellDispatchValue | undefined {
 
 export type MobileShellProps = {
   tabs: readonly MobileShellTab[];
+  /** Shared product brand rendered before every fallback or page-registered title. */
+  brand?: ReactNode;
   /** Fallback top bar title; a page-level chrome registration may override it. */
   title: ReactNode;
   /** Show the shared top-bar action only after the window has left the page top. */
@@ -185,6 +187,7 @@ export type MobileShellProps = {
 
 export function MobileShell({
   tabs,
+  brand,
   title,
   scrollToTop = false,
   menuFooterItems = [],
@@ -238,6 +241,7 @@ export function MobileShell({
         <MobileShellTopBarActionsContext.Provider value={topBarActionsTarget}>
           {hideChrome ? null : (
             <MobileTopBar
+              brand={brand}
               title={title}
               scrollToTop={scrollToTop}
               menuFooterItems={menuFooterItems}
@@ -305,11 +309,28 @@ export function MobileShellTopBarActions({ children }: { children?: ReactNode })
   return target && children ? createPortal(children, target) : null;
 }
 
+export function MobileShellTitle({
+  brand,
+  children,
+}: {
+  brand: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <span className="c-mobile-shell-title">
+      <span className="c-mobile-shell-title__brand">{brand}</span>
+      <span className="c-mobile-shell-title__divider" aria-hidden="true" />
+      <span className="c-mobile-shell-title__page">{children}</span>
+    </span>
+  );
+}
+
 /* --------------------------------------------------------------------------
  * 顶栏
  * ------------------------------------------------------------------------ */
 
 type MobileTopBarProps = {
+  brand?: ReactNode;
   title: ReactNode;
   scrollToTop: boolean;
   menuFooterItems: readonly MobileShellMenuItem[];
@@ -320,6 +341,7 @@ type MobileTopBarProps = {
 };
 
 function MobileTopBar({
+  brand,
   title,
   scrollToTop,
   menuFooterItems,
@@ -375,7 +397,11 @@ function MobileTopBar({
         </div>
       ) : (
         <div className="c-mobile-topbar__heading">
-          <h1 className="c-mobile-topbar__title">{resolvedTitle}</h1>
+          <h1 className="c-mobile-topbar__title">
+            {brand ? (
+              <MobileShellTitle brand={brand}>{resolvedTitle}</MobileShellTitle>
+            ) : resolvedTitle}
+          </h1>
         </div>
       )}
       <div className="c-mobile-topbar__actions">

@@ -16,7 +16,6 @@ import {
   ActionDrawer,
   IntentPrefetchLink,
   useToast,
-  WikiMobileTitle,
 } from '@/shared/ui';
 import {
   MobileShellChrome,
@@ -254,7 +253,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
   return (
     <main className="l-app-shell">
       <MobileShellChrome
-        title={<WikiMobileTitle>人物小全</WikiMobileTitle>}
+        title="人物小全"
         search={{
           label: '搜索人物',
           value: query,

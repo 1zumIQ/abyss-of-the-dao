@@ -50,8 +50,16 @@ describe('WorkshopMobileShell', () => {
     expect(within(tabBar).getByRole('link', { name: 'WIKI' })).toHaveAttribute('href', '/');
 
     expect(within(tabBar).getByRole('link', { name: '目录' })).toHaveAttribute('aria-current', 'page');
-    expect(document.querySelector('.c-mobile-topbar__title')?.textContent).toBe('公开目录');
-    expect(screen.getByRole('heading', { level: 1, name: '公开目录' })).toBeInTheDocument();
+    expect(document.querySelector('.c-mobile-topbar__title')?.textContent)
+      .toBe('道渊工坊公开目录');
+    expect(document.querySelector('.c-mobile-shell-title__brand'))
+      .toHaveTextContent('道渊工坊');
+    expect(document.querySelector('.c-mobile-shell-title__page'))
+      .toHaveTextContent('公开目录');
+    expect(screen.getByRole('heading', {
+      level: 1,
+      name: '道渊工坊公开目录',
+    })).toBeInTheDocument();
     expect(document.querySelector('.c-mobile-topbar__subtitle')).toBeNull();
   });
 
@@ -67,7 +75,8 @@ describe('WorkshopMobileShell', () => {
     render(<WorkshopMobileShell />);
 
     expect(within(getTabBar()).getByRole('link', { name: tabName })).toHaveAttribute('aria-current', 'page');
-    expect(document.querySelector('.c-mobile-topbar__title')?.textContent).toBe(title);
+    expect(document.querySelector('.c-mobile-topbar__title')?.textContent)
+      .toBe(`道渊工坊${title}`);
   });
 
   it('opens administration in a new window and hides WIKI in embed mode', () => {
