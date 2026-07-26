@@ -5,10 +5,10 @@ import {
 import { z } from 'zod';
 
 import {
-  consumerDirectoryPageEnvelopeSchemaV1,
+  consumerDirectoryPageEnvelopeSchemaV2,
   consumerExactReleasePageEnvelopeSchemaV1,
   consumerPackagePageEnvelopeSchemaV1,
-  consumerPublisherPageEnvelopeSchemaV1,
+  consumerPublisherPageEnvelopeSchemaV2,
   packageListQueryEnvelopeSchemaV1,
   publisherPackageListQueryEnvelopeSchemaV1,
 } from '@/modules/registry/domain';
@@ -60,11 +60,11 @@ export const workshopConsumerRegistryQueryResultSchemaV1 = z.discriminatedUnion(
   [
     z.object({
       kind: z.literal('directory'),
-      projection: consumerDirectoryPageEnvelopeSchemaV1,
+      projection: consumerDirectoryPageEnvelopeSchemaV2,
     }),
     z.object({
       kind: z.literal('publisher'),
-      projection: consumerPublisherPageEnvelopeSchemaV1,
+      projection: consumerPublisherPageEnvelopeSchemaV2,
     }),
     z.object({
       kind: z.literal('latest-package'),

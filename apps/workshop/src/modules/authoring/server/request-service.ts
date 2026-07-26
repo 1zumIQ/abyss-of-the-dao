@@ -2,6 +2,7 @@ import 'server-only';
 
 import {
   deleteDraftAssetCommandSchemaV1,
+  deleteDraftCoverCommandSchemaV1,
   renameDraftAssetCommandSchemaV1,
   WorkshopAuthoringError,
   type AuthoringPackageListItem,
@@ -141,6 +142,11 @@ export type WorkshopAuthoringRequestService = Readonly<{
     environment?: Readonly<Record<string, string | undefined>>,
   ) => Promise<RenamedDraftAsset>;
   deleteAsset: (
+    request: Request,
+    command: unknown,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<DeletedDraftAsset>;
+  deleteCover: (
     request: Request,
     command: unknown,
     environment?: Readonly<Record<string, string | undefined>>,
@@ -469,6 +475,26 @@ export function createWorkshopAuthoringRequestService<Transaction>(
         environment,
         async (actor, transaction) => commitWorkshopProfileMutation(
           await authoring.deleteAsset(actor, transaction, command, references),
+        ),
+      );
+    },
+    async deleteCover(request, rawCommand, environment) {
+      const command = deleteDraftCoverCommandSchemaV1.parse(rawCommand);
+      const loaded = await loadDraftForAssetMutation(
+        request,
+        command.data.draftId,
+        environment,
+      );
+      const references = prepareAssetReferences(loaded, {
+        assetId: command.data.assetId,
+        expectedRevision: command.data.expectedRevision,
+        toPath: null,
+      });
+      return withMutation<DeletedDraftAsset>(
+        request,
+        environment,
+        async (actor, transaction) => commitWorkshopProfileMutation(
+          await authoring.deleteCover(actor, transaction, command, references),
         ),
       );
     },

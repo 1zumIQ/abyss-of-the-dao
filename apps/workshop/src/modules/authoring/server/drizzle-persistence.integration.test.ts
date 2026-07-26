@@ -11,7 +11,6 @@ import {
 } from '@/modules/authoring/domain';
 import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-  WORKSHOP_RAW_IMAGE_MAX_BYTES,
 } from '@/modules/assets/domain';
 import type { DraftEntryV1 } from '@/modules/content/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
@@ -278,7 +277,7 @@ function createInheritedDraftAsset() {
 }
 
 async function seedActivePrivateAssetReference(): Promise<void> {
-  const peakReservationBytes = WORKSHOP_RAW_IMAGE_MAX_BYTES
+  const peakReservationBytes = 1024
     + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
   await database.exec(`
     begin;
@@ -297,21 +296,22 @@ async function seedActivePrivateAssetReference(): Promise<void> {
       'quarantine/${privateUploadIntentId}/source', 1024, 1024,
       ${peakReservationBytes}, 'image/png', 'source-etag', '${privateObjectId}',
       '${privateLeaseId}', now(), now() + interval '2 minutes', 1,
-      now() + interval '5 minutes', now() + interval '23 hours',
-      now() + interval '23 hours', now()
+      now() + interval '5 minutes', now() + interval '5 hours',
+      now() + interval '5 hours', now()
     );
     insert into workshop_private_image_objects (
       private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
       environment, pathname, blob_id, sha256, normalizer_version,
-      width, height, byte_length
+      width, height, byte_length, blur_data_url
     ) values (
       '${privateObjectId}', '${privateUploadIntentId}', '${profileId}',
       '${packageRecordId}', 'preview',
       'packages/${packageRecordId}/drafts/${draftId}/assets/${privateObjectId}/${'f'.repeat(64)}.webp',
       '${assetBlobId}', '${'f'.repeat(64)}', 'sharp-static-webp-v1', 64, 64, 4096
+      , 'data:image/webp;base64,AAAA'
     );
     update workshop_profile_usage
-    set private_blob_reserved_bytes = ${WORKSHOP_RAW_IMAGE_MAX_BYTES},
+    set private_blob_reserved_bytes = 1024,
         private_blob_bytes = 4096
     where profile_id = '${profileId}';
     update workshop_private_image_objects
@@ -319,7 +319,7 @@ async function seedActivePrivateAssetReference(): Promise<void> {
         etag = 'image-etag', unreferenced_at = now(), updated_at = now()
     where private_object_id = '${privateObjectId}';
     update workshop_image_upload_intents
-    set state = 'ready', reserved_bytes = ${WORKSHOP_RAW_IMAGE_MAX_BYTES},
+    set state = 'ready', reserved_bytes = 1024,
         lease_id = null, lease_acquired_at = null, lease_expires_at = null,
         ready_at = now(), cleanup_next_attempt_at = now() + interval '8 minutes',
         updated_at = now()
@@ -536,13 +536,14 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
           object_id, release_publication_id, ordinal, build_plan_hash,
           object_inventory_hash, package_record_id, package_id, version, kind, asset_id,
           environment, store_identity, public_origin, pathname, blob_id, sha256,
-          byte_length, normalizer_version, mime_type, width, height, status,
+          byte_length, normalizer_version, mime_type, width, height, blur_data_url, status,
           url, download_url, etag, content_type, written_at,
           updated_by_attempt_id, updated_by_generation, updated_by_workflow_run_id
         ) values (
           $1, $2, 0, $3, $4, $5, $6, '1.0.0', 'asset', $7, 'preview',
           'workshop-preview-blob-public', 'https://public.example', $8, $9, $10,
           12345, 'sharp-static-webp-v1', 'image/webp', 640, 960,
+          'data:image/webp;base64,AAAA',
           $11::workshop_publication_object_status,
           case when $11 = 'written' then $12 else null end,
           case when $11 = 'written' then $13 else null end,
@@ -2433,7 +2434,7 @@ describe('Drizzle Workshop authoring persistence', () => {
     const imageAssetId = '01890d57-02d8-7cc1-98a1-123456789ad3';
     const normalizationLeaseId = '01890d57-02d8-7cc1-98a1-123456789ad4';
     const sha256 = 'e'.repeat(64);
-    const peakReservationBytes = WORKSHOP_RAW_IMAGE_MAX_BYTES
+    const peakReservationBytes = 1024
       + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
     await database.exec(`
       begin;
@@ -2451,21 +2452,22 @@ describe('Drizzle Workshop authoring persistence', () => {
         '${draftId}', 'preview', 'processing', 'quarantine/${uploadIntentId}/source',
         1024, 1024, ${peakReservationBytes}, 'image/png', 'source-etag',
         '${imageObjectId}', '${normalizationLeaseId}', now(), now() + interval '2 minutes', 1,
-        now() + interval '5 minutes', now() + interval '23 hours',
-        now() + interval '23 hours', now()
+        now() + interval '5 minutes', now() + interval '5 hours',
+        now() + interval '5 hours', now()
       );
       insert into workshop_private_image_objects (
         private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
         environment, pathname, blob_id, sha256, normalizer_version,
-        width, height, byte_length
+        width, height, byte_length, blur_data_url
       ) values (
         '${imageObjectId}', '${uploadIntentId}', '${profileId}', '${packageRecordId}',
         'preview',
         'packages/${packageRecordId}/drafts/${draftId}/assets/${imageObjectId}/${sha256}.webp',
         'sha256:${sha256}', '${sha256}', 'sharp-static-webp-v1', 64, 64, 4096
+        , 'data:image/webp;base64,AAAA'
       );
       update workshop_profile_usage
-      set private_blob_reserved_bytes = ${WORKSHOP_RAW_IMAGE_MAX_BYTES},
+      set private_blob_reserved_bytes = 1024,
           private_blob_bytes = 4096
       where profile_id = '${profileId}';
       update workshop_private_image_objects
@@ -2473,7 +2475,7 @@ describe('Drizzle Workshop authoring persistence', () => {
           etag = 'image-etag', unreferenced_at = now(), updated_at = now()
       where private_object_id = '${imageObjectId}';
       update workshop_image_upload_intents
-      set state = 'ready', reserved_bytes = ${WORKSHOP_RAW_IMAGE_MAX_BYTES},
+      set state = 'ready', reserved_bytes = 1024,
           lease_id = null, lease_acquired_at = null, lease_expires_at = null,
           ready_at = now(), cleanup_next_attempt_at = now() + interval '8 minutes',
           updated_at = now()

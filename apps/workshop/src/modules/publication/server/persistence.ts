@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { NormalizedPrivateImageMetadataV1 } from '@/modules/assets/domain';
+import type { NormalizedPrivateImageMetadata } from '@/modules/assets/domain';
 import type { TrustedCatalogSnapshotDataV2 } from '@/modules/resolution/domain';
 import type { SubmissionContentDataV1 } from '@/modules/validation/domain';
 import type { ServerOwnedBlobPathname } from '@/platform/blob';
@@ -10,17 +10,17 @@ import type {
   BlobCleanupItemDataV1,
   FrozenPublicationPlanV2,
   PackageReleaseAuthoringSnapshotDataV1,
-  PackageReleaseDataV1,
+  PackageReleasePrivateDataV3,
   PublicationAttemptDataV1,
   PublicationBuildDataV1,
   PublicationExecutionFenceV1,
   PublicationExecutionLeaseDataV1,
   PublicationFailureV1,
   PublicationObjectDescriptorV1,
-  PublicationObjectDestinationV1,
-  PublicationObjectLedgerDataV1,
+  PublicationObjectDestinationV2,
+  PublicationObjectLedgerDataV2,
   ReleasePublicationStatus,
-  VerifiedPublicationObjectLedgerDataV1,
+  VerifiedPublicationObjectLedgerDataV2,
 } from '@/modules/publication/domain';
 
 export type PublicationFence = PublicationExecutionFenceV1;
@@ -90,7 +90,7 @@ export type PublicationResolvedAssetSource = Readonly<{
   access: 'private' | 'public';
   pathname: ServerOwnedBlobPathname;
   etag: string;
-  metadata: NormalizedPrivateImageMetadataV1;
+  metadata: NormalizedPrivateImageMetadata;
 }>;
 
 /**
@@ -133,18 +133,18 @@ export type PublicationPlannedObjectInput = Readonly<{
 
 export type PublicationObjectPlanResult = Readonly<{
   objectInventoryHash: string;
-  objects: readonly PublicationObjectLedgerDataV1[];
+  objects: readonly PublicationObjectLedgerDataV2[];
 }>;
 
 export type PublicationAssetTask = Readonly<{
-  ledger: PublicationObjectLedgerDataV1 & Readonly<{
+  ledger: PublicationObjectLedgerDataV2 & Readonly<{
     object: Extract<PublicationObjectDescriptorV1, { kind: 'asset' }>;
   }>;
   source: PublicationResolvedAssetSource;
 }>;
 
 export type PublicationVerifiedAsset = Readonly<{
-  ledger: VerifiedPublicationObjectLedgerDataV1 & Readonly<{
+  ledger: VerifiedPublicationObjectLedgerDataV2 & Readonly<{
     object: Extract<PublicationObjectDescriptorV1, { kind: 'asset' }>;
   }>;
   source: PublicationResolvedAssetSource;
@@ -153,7 +153,7 @@ export type PublicationVerifiedAsset = Readonly<{
 export type PublicationArtifactBuildRead = Readonly<PublicationFrozenInputsRead & {
   objectInventoryHash: string;
   assets: readonly PublicationVerifiedAsset[];
-  artifact: PublicationObjectLedgerDataV1 & Readonly<{
+  artifact: PublicationObjectLedgerDataV2 & Readonly<{
     object: Extract<PublicationObjectDescriptorV1, { kind: 'artifact' }>;
   }>;
   existingBuild: VerifiedPublicationEnvelope<PublicationBuildDataV1> | null;
@@ -162,14 +162,14 @@ export type PublicationArtifactBuildRead = Readonly<PublicationFrozenInputsRead 
 export type PublicationObjectWriteRecord = Readonly<{
   fence: PublicationFence;
   objectId: string;
-  destination: PublicationObjectDestinationV1;
+  destination: PublicationObjectDestinationV2;
   writtenAt: string;
 }>;
 
 export type PublicationObjectVerificationRecord = Readonly<{
   fence: PublicationFence;
   objectId: string;
-  destination: PublicationObjectDestinationV1;
+  destination: PublicationObjectDestinationV2;
   verifiedAt: string;
 }>;
 
@@ -184,7 +184,7 @@ export type FreezePublicationBuildRecord = Readonly<{
 
 export type FrozenPublicationBuildResult = Readonly<{
   build: VerifiedPublicationEnvelope<PublicationBuildDataV1>;
-  artifact: PublicationObjectLedgerDataV1 & Readonly<{
+  artifact: PublicationObjectLedgerDataV2 & Readonly<{
     object: Extract<PublicationObjectDescriptorV1, { kind: 'artifact' }> & Readonly<{
       sha256: string;
       byteLength: number;
@@ -195,13 +195,13 @@ export type FrozenPublicationBuildResult = Readonly<{
 export type PublicationFinalizationRead = Readonly<{
   build: VerifiedPublicationEnvelope<PublicationBuildDataV1>;
   submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentDataV1>;
-  artifact: VerifiedPublicationObjectLedgerDataV1 & Readonly<{
+  artifact: VerifiedPublicationObjectLedgerDataV2 & Readonly<{
     object: Extract<PublicationObjectDescriptorV1, { kind: 'artifact' }> & Readonly<{
       sha256: string;
       byteLength: number;
     }>;
   }>;
-  assets: readonly (VerifiedPublicationObjectLedgerDataV1 & Readonly<{
+  assets: readonly (VerifiedPublicationObjectLedgerDataV2 & Readonly<{
     object: Extract<PublicationObjectDescriptorV1, { kind: 'asset' }>;
   }>)[];
   /** package target ID -> immutable packageRecordId; components are absent. */
@@ -218,7 +218,7 @@ export type PublicationCurrentEligibilityLock = Readonly<{
 
 export type FinalizePublicationRecord = Readonly<{
   fence: PublicationFence;
-  release: PackageReleaseDataV1;
+  release: PackageReleasePrivateDataV3;
 }>;
 
 export type FinalizePublicationResult = Readonly<{
@@ -307,11 +307,11 @@ export interface WorkshopPublicationPersistence<Transaction> {
   recordObjectWritten(
     transaction: Transaction,
     record: PublicationObjectWriteRecord,
-  ): Promise<PublicationPersistenceResult<PublicationObjectLedgerDataV1>>;
+  ): Promise<PublicationPersistenceResult<PublicationObjectLedgerDataV2>>;
   recordObjectVerified(
     transaction: Transaction,
     record: PublicationObjectVerificationRecord,
-  ): Promise<PublicationPersistenceResult<PublicationObjectLedgerDataV1>>;
+  ): Promise<PublicationPersistenceResult<PublicationObjectLedgerDataV2>>;
   readArtifactBuild(
     transaction: Transaction,
     fence: PublicationFence,
@@ -422,7 +422,7 @@ export interface WorkshopPublicationCleanupPersistence<Transaction> {
     record: Readonly<{
       cleanupBatchId: string;
       cleanupItemId: string;
-      destination: PublicationObjectDestinationV1;
+      destination: PublicationObjectDestinationV2;
       updatedAt: string;
     }>,
   ): Promise<PublicationPersistenceResult<BlobCleanupItemDataV1>>;

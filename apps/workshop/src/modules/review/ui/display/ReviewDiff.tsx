@@ -3,9 +3,9 @@ import type { PackageIdentityV1 } from '@/modules/content/domain';
 import { StructuredData } from './StructuredData';
 import { ReviewBadge as Badge } from './ReviewBadge';
 
-type EntryType = 'worldbook' | 'character' | 'regex';
-type AuthorVisibleScalar = string | number | boolean | null;
-type AuthorVisibleValueChange =
+export type EntryType = 'worldbook' | 'character' | 'regex';
+export type AuthorVisibleScalar = string | number | boolean | null;
+export type AuthorVisibleValueChange =
   | Readonly<{
       kind: 'added';
       pointer: string;
@@ -23,7 +23,7 @@ type AuthorVisibleValueChange =
       after: AuthorVisibleScalar;
     }>;
 
-type AuthorVisibleRelationChange = Readonly<{
+export type AuthorVisibleRelationChange = Readonly<{
   kind: 'added' | 'removed' | 'changed';
   relation: 'dependency' | 'conflict';
   targetId: string;
@@ -31,7 +31,7 @@ type AuthorVisibleRelationChange = Readonly<{
   afterRange: string | null;
 }>;
 
-type AuthorVisibleEntryChange =
+export type AuthorVisibleEntryChange =
   | Readonly<{
       kind: 'added';
       entryId: string;
@@ -60,12 +60,12 @@ type AuthorVisibleEntryChange =
       fieldChangesTruncated: boolean;
     }>;
 
-type AuthorVisibleAsset = Readonly<{
+export type AuthorVisibleAsset = Readonly<{
   assetId: string;
   label: string;
   path: string;
 }>;
-type AuthorVisibleAssetChange =
+export type AuthorVisibleAssetChange =
   | Readonly<{
       kind: 'added';
       assetId: string;
@@ -88,7 +88,7 @@ type AuthorVisibleAssetChange =
       metadataChangesTruncated: boolean;
     }>;
 
-type AuthorVisibleTextChange = Readonly<{
+export type AuthorVisibleTextChange = Readonly<{
   path: string;
   kind: 'added' | 'removed' | 'changed';
   beforeIndex: number | null;
@@ -103,7 +103,7 @@ type AuthorVisibleTextChange = Readonly<{
   afterByteLength: number;
 }>;
 
-type DiffSectionVisibility = Readonly<{
+export type DiffSectionVisibility = Readonly<{
   totalCount: number;
   visibleCount: number;
   truncated: boolean;

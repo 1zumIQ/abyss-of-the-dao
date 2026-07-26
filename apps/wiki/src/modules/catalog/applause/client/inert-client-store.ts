@@ -120,6 +120,8 @@ export class InertApplauseStore implements ApplauseStorePort {
 
   ensureQuota = (): Promise<void> => RESOLVED;
 
+  bindAuthorization = (): void => undefined;
+
   bindAuthSession = (): void => undefined;
 
   prefetchQuota = (_characterId?: number): Promise<ApplauseQuotaPrefetchResult> => UNAVAILABLE_QUOTA;

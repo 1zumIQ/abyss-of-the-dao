@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  registryReleasePublishedMutationSchemaV2,
+  registryReleasePublishedMutationSchemaV3,
   registrySnapshotPublicationSourceCodec,
-  type RegistrySnapshotPublicationSourceDataV2,
+  type RegistrySnapshotPublicationSourceDataV3,
 } from './snapshot-publication';
 import {
   registryAvailablePackageSchemaV1,
+  registryAvailablePackageSchemaV3,
   registryWithdrawnPackageSchemaV1,
 } from './snapshot-index';
 
@@ -17,6 +18,8 @@ const releasePublicationId = '018f0000-0000-7000-8000-000000000010';
 const plannedReleaseId = '018f0000-0000-7000-8000-000000000011';
 const releaseId = '018f0000-0000-7000-8000-000000000012';
 const packageId = `mod:${publisherId}.publication_fixture`;
+const artifactPathname =
+  `packages/${packageRecordId}/releases/1.0.0/artifact.dymod`;
 
 const publisher = {
   publisherId,
@@ -41,6 +44,7 @@ const release = {
   },
   dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
   conflicts: {},
+  thumbnail: null,
   releaseDocument: {
     pathname: `packages/${packageRecordId}/releases/1.0.0/release-document.json`,
     sha256: sha('b'),
@@ -48,19 +52,39 @@ const release = {
     mediaType: 'application/json',
   },
   artifact: {
-    pathname: `packages/${packageRecordId}/releases/1.0.0/artifact.dymod`,
     sha256: sha('c'),
     byteLength: 2_048,
     mediaType: 'application/vnd.daoyuan.dymod+zip',
   },
 } as const;
 
-const availablePackage = registryAvailablePackageSchemaV1.parse({
+const legacyRelease = {
+  version: release.version,
+  availability: release.availability,
+  displayName: release.displayName,
+  summary: release.summary,
+  publishedAt: release.publishedAt,
+  counts: release.counts,
+  dependencies: release.dependencies,
+  conflicts: release.conflicts,
+  releaseDocument: release.releaseDocument,
+  artifact: { ...release.artifact, pathname: artifactPathname },
+} as const;
+
+const availablePackage = registryAvailablePackageSchemaV3.parse({
   packageId,
   type: 'mod',
   availability: 'available',
   publisher,
   releases: [release],
+});
+
+const legacyAvailablePackage = registryAvailablePackageSchemaV1.parse({
+  packageId,
+  type: 'mod',
+  availability: 'available',
+  publisher,
+  releases: [legacyRelease],
 });
 
 const withdrawnPackage = registryWithdrawnPackageSchemaV1.parse({
@@ -84,7 +108,7 @@ const legacyReleasePublished = {
     type: 'mod',
     publisher,
   },
-  release,
+  release: legacyRelease,
 } as const;
 
 const publisherAuthority = {
@@ -96,15 +120,16 @@ const publisherAuthority = {
   },
 } as const;
 
-const releasePublished = registryReleasePublishedMutationSchemaV2.parse({
+const releasePublished = registryReleasePublishedMutationSchemaV3.parse({
   ...legacyReleasePublished,
+  release,
   targetPackage: availablePackage,
   publisherAuthority,
 });
 
 const encodeInvalidSource = (input: unknown) => (
   registrySnapshotPublicationSourceCodec.encode(
-    input as RegistrySnapshotPublicationSourceDataV2,
+    input as RegistrySnapshotPublicationSourceDataV3,
   )
 );
 
@@ -112,7 +137,7 @@ describe('RegistrySnapshot publication source envelope', () => {
   it('writes only the current version and freezes publication ledger identity', () => {
     const encoded = registrySnapshotPublicationSourceCodec.encode(releasePublished);
 
-    expect(encoded.schemaVersion).toBe(2);
+    expect(encoded.schemaVersion).toBe(3);
     expect(encoded.data).toMatchObject({ releasePublicationId, plannedReleaseId });
     expect(registrySnapshotPublicationSourceCodec.decode(encoded)).toEqual(encoded);
   });
@@ -122,7 +147,7 @@ describe('RegistrySnapshot publication source envelope', () => {
       schemaVersion: 1,
       data: legacyReleasePublished,
     })).toEqual({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: {
         sourceSchemaVersion: 1,
         ...legacyReleasePublished,
@@ -135,7 +160,7 @@ describe('RegistrySnapshot publication source envelope', () => {
   });
 
   it('encodes every current one-mutation source projection', () => {
-    const sources: RegistrySnapshotPublicationSourceDataV2[] = [
+    const sources: RegistrySnapshotPublicationSourceDataV3[] = [
       { kind: 'card_manifests_changed', cardManifests: [] },
       {
         kind: 'release_yanked',
@@ -152,7 +177,7 @@ describe('RegistrySnapshot publication source envelope', () => {
         releaseId,
         availabilityRevision: 2,
         availabilityUpdatedAt: '2026-07-20T02:00:00.000Z',
-        artifactPathname: release.artifact.pathname,
+        artifactPathname,
       },
       {
         kind: 'package_withdrawn',
@@ -188,27 +213,27 @@ describe('RegistrySnapshot publication source envelope', () => {
 
   it('strips root/data additions and keeps nested frozen identities strict', () => {
     expect(registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 2,
+      schemaVersion: 3,
       additiveEnvelopeField: true,
       data: { ...releasePublished, additiveMutationField: true },
-    })).toEqual({ schemaVersion: 2, data: releasePublished });
+    })).toEqual({ schemaVersion: 3, data: releasePublished });
 
     expect(() => registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: {
         ...releasePublished,
         package: { ...releasePublished.package, additivePackageField: true },
       },
     })).toThrow();
     expect(() => registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: { ...releasePublished, plannedReleaseId: undefined },
     })).toThrow();
   });
 
   it('fails closed on an unknown future source version', () => {
     expect(() => registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 3,
+      schemaVersion: 4,
       data: releasePublished,
     })).toThrow();
   });
@@ -300,7 +325,7 @@ describe('RegistrySnapshot publication source envelope', () => {
       version: '2.0.0',
       releaseId,
       availabilityRevision: 2,
-      artifactPathname: release.artifact.pathname,
+      artifactPathname,
     })).toThrow();
     expect(() => encodeInvalidSource({
       kind: 'package_restored',
@@ -329,7 +354,7 @@ describe('RegistrySnapshot publication source envelope', () => {
       indexIdentity: { sha256: sha('d'), byteLength: 4_096 },
     });
     expect(() => registrySnapshotPublicationSourceCodec.decode({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: [releasePublished, renewal.data],
     })).toThrow();
   });
@@ -339,7 +364,7 @@ describe('RegistrySnapshot publication source envelope', () => {
       schemaVersion: 1,
       data: { kind: 'package_withdrawn', packageRecordId, packageId },
     })).toEqual({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: {
         sourceSchemaVersion: 1,
         kind: 'package_withdrawn',
@@ -355,10 +380,10 @@ describe('RegistrySnapshot publication source envelope', () => {
       data: {
         kind: 'package_restored',
         packageRecordId,
-        package: availablePackage,
+        package: legacyAvailablePackage,
       },
     })).toMatchObject({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: {
         sourceSchemaVersion: 1,
         availabilityRevision: null,

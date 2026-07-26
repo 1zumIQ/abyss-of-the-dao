@@ -16,15 +16,14 @@ import type {
   MaterializedRegistrySnapshot,
 } from './materialized-registry-reader';
 
-export const materializedArtifactRedirectSchemaV1 = z.strictObject({
+export const materializedArtifactAdmissionSchemaV1 = z.strictObject({
   packageId: packageIdSchemaV1,
   version: packageVersionSchema,
   artifact: registryArtifactIdentitySchemaV1,
-  location: z.url().startsWith('https://').max(2_048),
 });
 
-export type MaterializedArtifactRedirectV1 = z.infer<
-  typeof materializedArtifactRedirectSchemaV1
+export type MaterializedArtifactAdmissionV1 = z.infer<
+  typeof materializedArtifactAdmissionSchemaV1
 >;
 
 export type MaterializedArtifactRedirectInputV1 = Readonly<{
@@ -32,9 +31,9 @@ export type MaterializedArtifactRedirectInputV1 = Readonly<{
   version: string;
 }>;
 
-export type MaterializedArtifactRedirectLoader = (
+export type MaterializedArtifactAdmissionLoader = (
   input: MaterializedArtifactRedirectInputV1,
-) => Promise<MaterializedArtifactRedirectV1>;
+) => Promise<MaterializedArtifactAdmissionV1>;
 
 export type MaterializedArtifactRedirectLoaderOptions = Readonly<{
   loadSnapshot: MaterializedRegistryReader;
@@ -48,34 +47,22 @@ function unavailableRelease(): WorkshopRegistryError {
   );
 }
 
-function resolveAuthenticatedArtifactUrl(
-  snapshot: MaterializedRegistrySnapshot,
-  pathname: string,
-): string {
-  const expected = `${snapshot.descriptor.contentBaseUrl}${pathname}`;
-  const resolved = new URL(pathname, snapshot.descriptor.contentBaseUrl).toString();
-  if (resolved !== expected) {
-    throw new TypeError('Materialized artifact locator escaped its content origin');
-  }
-  return resolved;
-}
-
 /**
- * Projects the compatibility redirect from one already verified Registry
- * generation. Yanked releases remain exact-addressable elsewhere, but their
- * artifact shape has no pathname and therefore cannot produce a redirect.
+ * Projects current installability and immutable artifact identity from one
+ * already verified Registry generation. Private storage facts intentionally
+ * do not exist in the public snapshot.
  */
-export function projectMaterializedArtifactRedirect(
+export function projectMaterializedArtifactAdmission(
   snapshot: MaterializedRegistrySnapshot,
   input: MaterializedArtifactRedirectInputV1,
-): MaterializedArtifactRedirectV1 {
+): MaterializedArtifactAdmissionV1 {
   const release = createMaterializedRegistryQuery(snapshot).getExactRelease(
     input.packageId,
     input.version,
   );
   if (release.availability !== 'available') throw unavailableRelease();
 
-  return materializedArtifactRedirectSchemaV1.parse({
+  return materializedArtifactAdmissionSchemaV1.parse({
     packageId: release.packageId,
     version: release.version,
     artifact: {
@@ -83,10 +70,6 @@ export function projectMaterializedArtifactRedirect(
       byteLength: release.artifact.byteLength,
       mediaType: release.artifact.mediaType,
     },
-    location: resolveAuthenticatedArtifactUrl(
-      snapshot,
-      release.artifact.pathname,
-    ),
   });
 }
 
@@ -94,14 +77,14 @@ export function projectMaterializedArtifactRedirect(
  * Reads current exactly once and keeps every redirect fact on that snapshot.
  * Unlike read-only SSR, an install redirect must never outlive its descriptor.
  */
-export function createMaterializedArtifactRedirectLoader(
+export function createMaterializedArtifactAdmissionLoader(
   options: MaterializedArtifactRedirectLoaderOptions,
-): MaterializedArtifactRedirectLoader {
+): MaterializedArtifactAdmissionLoader {
   const now = options.now ?? Date.now;
 
   return async (input) => {
     const snapshot = await options.loadSnapshot();
     assertRegistrySnapshotDescriptorFreshAtV1(snapshot.descriptor, now());
-    return projectMaterializedArtifactRedirect(snapshot, input);
+    return projectMaterializedArtifactAdmission(snapshot, input);
   };
 }

@@ -7,15 +7,17 @@ import type {
   WorkshopPackageReleaseGovernanceReadModelV1,
 } from '@/modules/moderation/domain';
 
+import { packageGovernanceRoute } from '@/modules/administration/routes';
 import { ReleaseModerationAction } from './actions/release-moderation-action';
 import { formatAdministrationDateTime } from './format';
-import { packageGovernanceRoute } from './routes';
 
 export function ReleaseGovernance({
   nextHref,
+  onReadModelChanged,
   releases,
 }: Readonly<{
   nextHref: Route | null;
+  onReadModelChanged?: () => void | Promise<unknown>;
   releases: WorkshopPackageReleaseGovernanceReadModelV1;
 }>) {
   const pkg = releases.package;
@@ -60,13 +62,13 @@ export function ReleaseGovernance({
           </dl>
           {pkg.availability === 'withdrawn' ? (
             <p className="c-admin-note">
-              内容包当前已下架，但精确 Release 的治理状态仍可独立调整；公开 Registry
-              会继续保留历史 tombstone，不会恢复整个内容包。
+              内容包当前已下架，但仍可单独调整每个正式版本是否公开。公开目录会继续
+              保留历史记录，不会恢复整个内容包。
             </p>
           ) : null}
           <div>
             <Button asChild variant="ghost">
-              <Link href={packageGovernanceRoute()}>返回内容治理</Link>
+              <Link href={packageGovernanceRoute()}>返回内容管理</Link>
             </Button>
           </div>
         </div>
@@ -75,13 +77,13 @@ export function ReleaseGovernance({
       <section aria-labelledby="package-release-governance-title" className="c-panel">
         <div className="c-panel__head">
           <h2 className="c-panel__title" id="package-release-governance-title">
-            Releases
+            正式版本
           </h2>
-          <span className="c-panel__meta">按发布时间倒序，精确版本独立治理</span>
+          <span className="c-panel__meta">按发布时间倒序，可单独管理每个版本</span>
         </div>
         <div className="c-panel__body l-stack">
           {releases.items.length === 0 ? (
-            <p className="c-admin-empty-note">该内容包没有正式 Release。</p>
+            <p className="c-admin-empty-note">该内容包没有正式版本。</p>
           ) : (
             <div className="c-rowlist">
               {releases.items.map((release) => (
@@ -126,6 +128,7 @@ export function ReleaseGovernance({
                       availability={release.availability}
                       availabilityRevision={release.availabilityRevision}
                       availabilityUpdatedAt={release.availabilityUpdatedAt}
+                      onReadModelChanged={onReadModelChanged}
                       packageId={pkg.packageId}
                       packageRecordId={pkg.packageRecordId}
                       releaseId={release.releaseId}
@@ -139,7 +142,7 @@ export function ReleaseGovernance({
           {nextHref ? (
             <div className="c-admin-pagination">
               <Button asChild variant="outline">
-                <Link href={nextHref}>更早的 Releases</Link>
+                <Link href={nextHref}>更早的版本</Link>
               </Button>
             </div>
           ) : null}

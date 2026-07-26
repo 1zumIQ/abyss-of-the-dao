@@ -5,9 +5,9 @@ import {
   WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
   WorkshopImageError,
   workshopImageUploadIntentIdSchema,
-  type AttachedNormalizedImageV1,
-  type BegunImageUploadV1,
-  type NormalizedImageUploadV1,
+  type AttachedNormalizedImageV2,
+  type BegunImageUploadV2,
+  type NormalizedImageUploadV2,
 } from '@/modules/assets/domain';
 import {
   commitWorkshopProfileMutation,
@@ -27,7 +27,17 @@ import type {
 } from './service';
 
 const CLIENT_UPLOAD_TOKEN_MAX_AGE_MS = 10 * 60 * 1_000;
-const WORKSHOP_IMAGE_UPLOAD_CALLBACK_PATH = '/workshop/api/assets/uploads';
+export const WORKSHOP_IMAGE_UPLOAD_CALLBACK_PATH =
+  '/workshop/api/internal/blob/upload-completed';
+
+type WorkshopGenerateClientTokenResult = Extract<
+  WorkshopClientUploadResult,
+  Readonly<{ type: 'blob.generate-client-token' }>
+>;
+type WorkshopUploadCompletedResult = Extract<
+  WorkshopClientUploadResult,
+  Readonly<{ type: 'blob.upload-completed' }>
+>;
 
 export const workshopImageUploadCallbackUrlSchema = z.url().max(2_048).superRefine(
   (value, context) => {
@@ -70,22 +80,26 @@ export type WorkshopImageAssetRequestService = Readonly<{
     request: Request,
     command: unknown,
     environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<BegunImageUploadV1>;
-  handleUpload: (
+  ) => Promise<BegunImageUploadV2>;
+  generateUploadToken: (
     request: Request,
     body: unknown,
     environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<WorkshopClientUploadResult>;
+  ) => Promise<WorkshopGenerateClientTokenResult>;
+  completeUpload: (
+    request: Request,
+    body: unknown,
+  ) => Promise<WorkshopUploadCompletedResult>;
   normalizeUpload: (
     request: Request,
     command: unknown,
     environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<NormalizedImageUploadV1>;
+  ) => Promise<NormalizedImageUploadV2>;
   attachImage: (
     request: Request,
     command: unknown,
     environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<AttachedNormalizedImageV1>;
+  ) => Promise<AttachedNormalizedImageV2>;
   /** Ready uploads become previewable only after attach creates an authorized draft reference. */
   getPreview: (
     request: Request,
@@ -121,7 +135,9 @@ function validateClientUploadPolicy(
     policy.pathname !== expected.pathname
     || policy.tokenPayload !== expected.uploadIntentId
     || policy.callbackUrl !== expected.uploadCallbackUrl
-    || policy.maximumSizeInBytes !== WORKSHOP_RAW_IMAGE_MAX_BYTES
+    || !Number.isSafeInteger(policy.maximumSizeInBytes)
+    || policy.maximumSizeInBytes <= 0
+    || policy.maximumSizeInBytes > WORKSHOP_RAW_IMAGE_MAX_BYTES
     || policy.validUntil <= expected.now
     || policy.validUntil > expected.now + CLIENT_UPLOAD_TOKEN_MAX_AGE_MS
     || mediaTypes.length !== permittedTypes.length
@@ -167,8 +183,8 @@ export function createWorkshopImageAssetRequestService<Transaction>(
       (actor, transaction) => assets.beginUpload(actor, transaction, command),
     ),
 
-    async handleUpload(request, body, environment) {
-      return privateStore.handleUpload({
+    async generateUploadToken(request, body, environment) {
+      const result = await privateStore.handleUpload({
         request,
         body,
         async authorize(requestedPathname, clientPayload, multipart) {
@@ -189,20 +205,55 @@ export function createWorkshopImageAssetRequestService<Transaction>(
             now: now(),
           });
         },
+        async completed() {
+          throw new WorkshopImageRequestProtocolError('request');
+        },
+      });
+      if (result.type !== 'blob.generate-client-token') {
+        throw new WorkshopImageRequestProtocolError('request');
+      }
+      return result;
+    },
+
+    async completeUpload(request, body) {
+      const result = await privateStore.handleUpload({
+        request,
+        body,
+        async authorize() {
+          throw new WorkshopImageRequestProtocolError('request');
+        },
         async completed({ tokenPayload }) {
           await assets.recordUploadCallback({
             uploadIntentId: asUploadIntentId(tokenPayload),
           });
         },
       });
+      if (result.type !== 'blob.upload-completed') {
+        throw new WorkshopImageRequestProtocolError('request');
+      }
+      return result;
     },
 
     async normalizeUpload(request, command, environment) {
-      const claim = await withMutation(
+      let claim = await withMutation(
         request,
         environment,
         (actor, transaction) => assets.claimNormalization(actor, transaction, command),
       );
+      if (claim.kind === 'reserved') {
+        await assets.reconcileReservedUpload(claim, { signal: request.signal });
+        claim = await withMutation(
+          request,
+          environment,
+          (actor, transaction) => assets.claimNormalization(actor, transaction, command),
+        );
+      }
+      if (claim.kind === 'reserved') {
+        throw new WorkshopImageError(
+          'UPLOAD_INTENT_STATE_CONFLICT',
+          'The image upload could not advance to normalization',
+        );
+      }
       return assets.completeNormalization(claim, { signal: request.signal });
     },
 

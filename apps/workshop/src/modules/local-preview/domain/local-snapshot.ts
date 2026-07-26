@@ -1,3 +1,9 @@
+import {
+  type WorkshopTavernEnvironmentV1,
+  type WorkshopTavernExternalRegexV1,
+  type WorkshopTavernObservableEntryV1,
+  type WorkshopTavernSnapshotCoverageV1,
+} from '@daoyuan/catalog/embed/protocol';
 import { z } from 'zod';
 
 import {
@@ -59,6 +65,16 @@ export type LocalEntryDiagnostic = Readonly<{
   code: LocalEntryDiagnosticCode;
 }>;
 
+export type LocalEntryContentIdentityV1 =
+  | Readonly<{
+    kind: 'source-record';
+    value: unknown;
+  }>
+  | Readonly<{
+    kind: 'tavern-observable';
+    value: WorkshopTavernObservableEntryV1;
+  }>;
+
 export type LocalWorldbookProjectionV1 = Readonly<{
   kind: 'worldbook';
   sourceIndex: number;
@@ -67,6 +83,7 @@ export type LocalWorldbookProjectionV1 = Readonly<{
     sourceName: string;
   }> | null;
   enabled: boolean | null;
+  contentIdentity: LocalEntryContentIdentityV1;
   diagnostics: readonly LocalEntryDiagnostic[];
 }>;
 
@@ -78,6 +95,7 @@ export type LocalRegexProjectionV1 = Readonly<{
     sourceName: string;
   }> | null;
   enabled: boolean | null;
+  contentIdentity: LocalEntryContentIdentityV1;
   diagnostics: readonly LocalEntryDiagnostic[];
 }>;
 
@@ -94,12 +112,31 @@ export type LocalSnapshotResourceUsageV1 = LocalJsonResourceUsage & Readonly<{
 }>;
 
 export type LocalSnapshotV1 = Readonly<{
-  format: 'sillytavern-character-card-json';
-  coverage: 'partial';
+  format: 'sillytavern-character-card-json' | 'workshop-tavern-snapshot';
+  coverage: WorkshopTavernSnapshotCoverageV1;
+  environment: WorkshopTavernEnvironmentV1;
+  externalRegexes: readonly WorkshopTavernExternalRegexV1[];
   raw: LocalJsonObject;
   projection: LocalCardProjectionV1;
   resourceUsage: LocalSnapshotResourceUsageV1;
 }>;
+
+export const LOCAL_FILE_SNAPSHOT_COVERAGE_V1 =
+  Object.freeze<WorkshopTavernSnapshotCoverageV1>({
+    primaryWorldbook: true,
+    managedWorldbooks: false,
+    characterRegexes: true,
+    globalRegexes: false,
+    presetRegexes: false,
+    runtime: false,
+    extensions: false,
+  });
+
+export function isLocalSnapshotCoverageComplete(
+  coverage: WorkshopTavernSnapshotCoverageV1,
+): boolean {
+  return Object.values(coverage).every((available) => available);
+}
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -167,6 +204,10 @@ function projectWorldbookEntry(
       })
       : null,
     enabled: enabledResult.success ? enabledResult.data.enabled : null,
+    contentIdentity: Object.freeze({
+      kind: 'source-record' as const,
+      value: entry,
+    }),
     diagnostics: Object.freeze(diagnostics),
   });
 }
@@ -194,6 +235,10 @@ function projectRegexEntry(
       })
       : null,
     enabled: enabledResult.success ? !enabledResult.data.disabled : null,
+    contentIdentity: Object.freeze({
+      kind: 'source-record' as const,
+      value: entry,
+    }),
     diagnostics: Object.freeze(diagnostics),
   });
 }
@@ -245,7 +290,12 @@ function createSnapshot(document: BoundedLocalJsonDocument): LocalSnapshotV1 {
 
   return Object.freeze({
     format: 'sillytavern-character-card-json',
-    coverage: 'partial',
+    coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
+    environment: Object.freeze({
+      runtime: null,
+      extensions: [],
+    }),
+    externalRegexes: [],
     raw: freezeJsonTree(document.value),
     projection,
     resourceUsage,

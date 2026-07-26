@@ -254,7 +254,7 @@ describe('ConsumerReleaseDocument', () => {
     expect(screen.queryByText('Verified README')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', {
-      name: '读取并验证完整内容',
+      name: '查看完整内容',
     }));
     await screen.findByRole('heading', { name: 'Verified README' });
     expect(releaseContent.open).toHaveBeenCalledWith(packageId, version, {
@@ -266,7 +266,7 @@ describe('ConsumerReleaseDocument', () => {
     }).closest('section');
     if (!entriesSection) throw new TypeError('Expected entries section');
     fireEvent.click(within(entriesSection).getAllByRole('button', {
-      name: '查看正文与设置',
+      name: '查看内容与设置',
     })[0]!);
     await screen.findByText(/Complete structured settings/);
     expect(releaseContent.query).toHaveBeenCalledWith(
@@ -289,7 +289,7 @@ describe('ConsumerReleaseDocument', () => {
     );
 
     const stylesSection = screen.getByRole('heading', {
-      name: '样式资源',
+      name: '样式',
     }).closest('section');
     if (!stylesSection) throw new TypeError('Expected styles section');
     fireEvent.click(within(stylesSection).getAllByRole('button', {
@@ -377,7 +377,7 @@ describe('ConsumerReleaseDocument', () => {
       />,
     );
     fireEvent.click(screen.getByRole('button', {
-      name: '读取并验证完整内容',
+      name: '查看完整内容',
     }));
     await waitFor(() => expect(requestSignals).toHaveLength(1));
 
@@ -392,7 +392,7 @@ describe('ConsumerReleaseDocument', () => {
     expect(releaseContent.open).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole('button', {
-      name: '读取并验证完整内容',
+      name: '查看完整内容',
     }));
     await waitFor(() => expect(requestSignals).toHaveLength(2));
 
@@ -427,7 +427,7 @@ describe('ConsumerReleaseDocument', () => {
     });
     render(<ConsumerReleaseDocument packageId={packageId} version={version} />);
     fireEvent.click(screen.getByRole('button', {
-      name: '读取并验证完整内容',
+      name: '查看完整内容',
     }));
     await screen.findByRole('heading', { name: '条目清单' });
     const entriesSection = screen.getByRole('heading', {
@@ -436,7 +436,7 @@ describe('ConsumerReleaseDocument', () => {
     if (!entriesSection) throw new TypeError('Expected entries section');
 
     fireEvent.click(within(entriesSection).getAllByRole('button', {
-      name: '查看正文与设置',
+      name: '查看内容与设置',
     })[0]!);
     await waitFor(() => expect(detailSignal).toBeInstanceOf(AbortSignal));
     fireEvent.click(within(entriesSection).getByRole('button', {
@@ -482,11 +482,11 @@ describe('ConsumerReleaseDocument', () => {
     });
     render(<ConsumerReleaseDocument packageId={packageId} version={version} />);
     fireEvent.click(screen.getByRole('button', {
-      name: '读取并验证完整内容',
+      name: '查看完整内容',
     }));
-    await screen.findByRole('heading', { name: '样式资源' });
+    await screen.findByRole('heading', { name: '样式' });
     const stylesSection = screen.getByRole('heading', {
-      name: '样式资源',
+      name: '样式',
     }).closest('section');
     if (!stylesSection) throw new TypeError('Expected styles section');
 
@@ -530,9 +530,9 @@ describe('ConsumerReleaseDocument', () => {
       <ConsumerReleaseDocument packageId={packageId} version={version} />,
     );
     fireEvent.click(screen.getByRole('button', {
-      name: '读取并验证完整内容',
+      name: '查看完整内容',
     }));
-    await screen.findByRole('heading', { name: '样式资源' });
+    await screen.findByRole('heading', { name: '样式' });
     fireEvent.click(screen.getAllByRole('button', { name: '查看 CSS' })[0]!);
     await waitFor(() => expect(detailSignal).toBeInstanceOf(AbortSignal));
 
@@ -549,12 +549,12 @@ describe('ConsumerReleaseDocument', () => {
     render(<ConsumerReleaseDocument packageId={packageId} version={version} />);
 
     fireEvent.click(screen.getByRole('button', {
-      name: '读取并验证完整内容',
+      name: '查看完整内容',
     }));
     await screen.findByRole('alert');
     expect(document.body).not.toHaveTextContent('private transport detail');
 
-    fireEvent.click(screen.getByRole('button', { name: '重新读取并验证' }));
+    fireEvent.click(screen.getByRole('button', { name: '重新读取' }));
     await screen.findByRole('heading', { name: 'Verified README' });
     expect(releaseContent.open).toHaveBeenCalledTimes(2);
   });
@@ -567,19 +567,19 @@ describe('ConsumerReleaseDocument', () => {
     );
     render(<ConsumerReleaseDocument packageId={packageId} version={version} />);
     fireEvent.click(screen.getByRole('button', {
-      name: '读取并验证完整内容',
+      name: '查看完整内容',
     }));
     await screen.findByRole('heading', { name: 'Verified README' });
 
     fireEvent.click(screen.getAllByRole('button', {
-      name: '查看正文与设置',
+      name: '查看内容与设置',
     })[0]!);
 
     await screen.findByRole('alert');
     expect(screen.getByRole('heading', { name: 'Verified README' }))
       .toBeInTheDocument();
     expect(document.body).not.toHaveTextContent('private query transport detail');
-    expect(screen.getByText(/已经验证的摘要与其他片段仍可继续查看/))
+    expect(screen.getByText(/这部分内容暂时无法读取，其他内容仍可查看/))
       .toBeInTheDocument();
   });
 
@@ -588,10 +588,10 @@ describe('ConsumerReleaseDocument', () => {
     render(<ConsumerReleaseDocument packageId={packageId} version={version} />);
 
     fireEvent.click(screen.getByRole('button', {
-      name: '读取并验证完整内容',
+      name: '查看完整内容',
     }));
 
-    await screen.findByText(/这个历史版本已撤回.*仅供只读检查/);
+    await screen.findByText(/这个版本已撤回，以下内容仅供查看/);
     expect(document.body).not.toHaveTextContent('安装');
   });
 });

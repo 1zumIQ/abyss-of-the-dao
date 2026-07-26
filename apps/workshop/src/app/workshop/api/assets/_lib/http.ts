@@ -72,6 +72,7 @@ const imageErrorMessages: Readonly<Record<WorkshopImageErrorCode, string>> = Obj
   PRIVATE_IMAGE_NOT_AVAILABLE: 'The requested private image is unavailable',
   ASSET_NOT_FOUND: 'The requested draft asset does not exist',
   ASSET_PATH_CONFLICT: 'The requested draft asset path is already in use',
+  UPLOAD_PURPOSE_MISMATCH: 'The image upload purpose does not match the target asset path',
   DRAFT_NOT_EDITABLE: 'The requested Workshop draft is not editable',
   DRAFT_REVISION_CONFLICT: 'The Workshop draft revision is stale',
 });
@@ -97,6 +98,7 @@ const imageErrorStatuses: Readonly<Record<WorkshopImageErrorCode, number>> = Obj
   PRIVATE_IMAGE_NOT_AVAILABLE: 404,
   ASSET_NOT_FOUND: 404,
   ASSET_PATH_CONFLICT: 409,
+  UPLOAD_PURPOSE_MISMATCH: 422,
   DRAFT_NOT_EDITABLE: 409,
   DRAFT_REVISION_CONFLICT: 409,
 });

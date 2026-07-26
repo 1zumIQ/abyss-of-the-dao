@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 type ReviewPageProps = Readonly<{
@@ -19,9 +20,20 @@ export function ReviewPage({ title, lead, children, busy = false }: ReviewPagePr
           <p className="c-page-head__description">{lead}</p>
         </div>
         <nav className="c-review-context-nav" aria-label="审核工作台导航">
-          <a className="c-button c-button--outline c-button--sm" href="/workshop/review">审核队列</a>
-          <a className="c-button c-button--outline c-button--sm" href="/workshop/admin/packages">内容治理</a>
-          <a className="c-button c-button--outline c-button--sm" href="/workshop/dashboard">创作中心</a>
+          <Link className="c-button c-button--outline c-button--sm" href="/workshop/review">
+            审核队列
+          </Link>
+          <a
+            className="c-button c-button--outline c-button--sm"
+            href="/workshop/admin/packages"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            内容管理
+          </a>
+          <Link className="c-button c-button--outline c-button--sm" href="/workshop/dashboard">
+            创作中心
+          </Link>
         </nav>
       </header>
       {children}

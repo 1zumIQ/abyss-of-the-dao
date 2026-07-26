@@ -62,6 +62,9 @@ describe('Workshop identity service', () => {
         capturedLookup = lookup;
         return null;
       },
+      async withReadOnlyProfile() {
+        throw new Error('Read-only profile persistence must not be called');
+      },
       async withExistingProfile() {
         throw new Error('Existing profile persistence must not be called');
       },
@@ -93,6 +96,9 @@ describe('Workshop identity service', () => {
     const persistence: WorkshopProfilePersistence<typeof transaction> = {
       async findProfile() {
         throw new Error('Detached read persistence must not be called');
+      },
+      async withReadOnlyProfile() {
+        throw new Error('Read-only profile persistence must not be called');
       },
       async withExistingProfile(lookup, callback) {
         capturedLookup = lookup;
@@ -132,12 +138,60 @@ describe('Workshop identity service', () => {
     expect(generateProfileId).not.toHaveBeenCalled();
   });
 
+  it('uses the explicit read-only persistence path for query composition', async () => {
+    let capturedLookup: WorkshopProfileLookup | undefined;
+    const callback = vi.fn(async (
+      resolvedActor: WorkshopActor,
+      resolvedTransaction: typeof transaction,
+    ) => ({
+      profileId: resolvedActor.profileId,
+      sameTransaction: resolvedTransaction === transaction,
+    }));
+    const persistence: WorkshopProfilePersistence<typeof transaction> = {
+      async findProfile() {
+        throw new Error('Detached read persistence must not be called');
+      },
+      async withReadOnlyProfile(lookup, read) {
+        capturedLookup = lookup;
+        return {
+          resolution: { actor },
+          result: await read(actor, transaction),
+        };
+      },
+      async withExistingProfile() {
+        throw new Error('Locked profile persistence must not be called');
+      },
+      async withMutationProfile() {
+        throw new Error('Mutation persistence must not be called');
+      },
+    };
+    const service = createWorkshopIdentityService(
+      persistence,
+      () => profileId,
+      () => observedAt,
+    );
+
+    await expect(service.withReadOnlyActor(session, config, callback)).resolves.toEqual({
+      actor,
+      result: { profileId, sameTransaction: true },
+    });
+    expect(capturedLookup).toMatchObject({
+      identitySnapshot: session.identitySnapshot,
+      identitySnapshotObservedAt,
+      requestObservedAt: observedAt,
+    });
+    expect(callback).toHaveBeenCalledOnce();
+  });
+
   it('returns null for a missing existing profile without invoking the callback', async () => {
     const callback = vi.fn(async () => 'must-not-run');
     const generateProfileId = vi.fn(() => profileId);
     const persistence: WorkshopProfilePersistence<typeof transaction> = {
       async findProfile() {
         throw new Error('Detached read persistence must not be called');
+      },
+      async withReadOnlyProfile() {
+        return null;
       },
       async withExistingProfile() {
         return null;
@@ -162,6 +216,9 @@ describe('Workshop identity service', () => {
     const persistence: WorkshopProfilePersistence<typeof transaction> = {
       async findProfile() {
         throw new Error('Read persistence must not be called');
+      },
+      async withReadOnlyProfile() {
+        throw new Error('Read-only profile persistence must not be called');
       },
       async withExistingProfile() {
         throw new Error('Existing profile persistence must not be called');
@@ -216,6 +273,12 @@ describe('Workshop identity service', () => {
     const persistence: WorkshopProfilePersistence<typeof transaction> = {
       async findProfile() {
         return { actor: bannedActor, created: false, lookupKeyRotated: false };
+      },
+      async withReadOnlyProfile(_lookup, callback) {
+        return {
+          resolution: { actor: bannedActor },
+          result: await callback(bannedActor, transaction),
+        };
       },
       async withExistingProfile(_lookup, callback) {
         return {

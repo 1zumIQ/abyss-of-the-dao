@@ -33,6 +33,7 @@ import {
   verifyPublishedLatestPackage,
   type VerifyPublishedLatestPackage,
 } from './script-cdn-delivery';
+import { assertTermWidgetLoaderVariant } from './script-loader-variant';
 
 export { LATEST_CACHE_CONTROL, RELEASE_CACHE_CONTROL };
 
@@ -220,11 +221,13 @@ export async function publishScriptAssets(options: PublishScriptAssetsOptions): 
     assetOrigin,
     appOrigin,
     includeApplause: sourceManifest.files.applause !== undefined,
+    includeWorkshop: sourceManifest.files.workshop !== undefined,
   });
   const filesWithManifest = replaceManifestFile(
     rewriteTermIndexFiles(files, { assetOrigin, appOrigin }),
     manifest,
   );
+  assertTermWidgetLoaderVariant(channel, filesWithManifest);
 
   await uploadReleasePackage({
     channel,
@@ -301,6 +304,7 @@ async function promoteRelease({
   }
   const relativePaths = manifestFilePaths(manifest);
   const promotedFiles: LocalPackageFile[] = [];
+  const pendingUploads: Array<{ sourceKey: string; upload: ScriptUpload }> = [];
   for (const relativePath of relativePaths) {
     const sourceKey = `${releasePrefix}/${relativePath}`;
     const sourceBytes = relativePath === 'manifest.json'
@@ -318,6 +322,11 @@ async function promoteRelease({
       bytes,
       contentType: upload.contentType,
     });
+    pendingUploads.push({ sourceKey, upload });
+  }
+
+  assertTermWidgetLoaderVariant(channel, promotedFiles);
+  for (const { sourceKey, upload } of pendingUploads) {
     if (dryRun) {
       log(`[publish:script] dry run: would promote ${sourceKey} -> ${upload.key}`);
     } else {
@@ -547,12 +556,24 @@ function manifestFilePaths(manifest: ScriptReleaseManifest): string[] {
   const applauseFiles = files.applause && files.applauseMin
     ? [files.applause, files.applauseMin]
     : [];
+  const workshopFiles = files.workshop
+    && files.workshopMin
+    && files.workshopController
+    && files.workshopControllerMin
+    ? [
+      files.workshop,
+      files.workshopMin,
+      files.workshopController,
+      files.workshopControllerMin,
+    ]
+    : [];
   return [
     files.loader,
     files.loaderMin,
     files.runtime,
     files.runtimeMin,
     ...applauseFiles,
+    ...workshopFiles,
     files.termIndexLatest,
     ...files.termIndexes,
     'manifest.json',

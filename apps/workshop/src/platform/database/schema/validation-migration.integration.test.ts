@@ -296,10 +296,11 @@ async function installInheritedReleaseDraft(): Promise<ValidationAssetSourceV1> 
       insert into workshop_package_release_assets (
         release_id, package_record_id, asset_id, object_id, label, virtual_path,
         blob_id, sha256, normalizer_version, mime_type, width, height, byte_length,
-        store_identity, pathname, url, download_url, etag
+        blur_data_url, store_identity, pathname, url, download_url, etag
       ) values (
         $1, $2, $3, $4, 'Snow', 'assets/snow.webp', $5, $6,
         'sharp-static-webp-v1', 'image/webp', 64, 64, 4096,
+        'data:image/webp;base64,AAAA',
         'workshop-preview-blob-public', $7, 'https://public.example/snow.webp',
         'https://public.example/snow.webp?download=1', 'snow-etag'
       )
@@ -1012,7 +1013,7 @@ describe('Workshop validation and submission migration', () => {
     await database.exec(`
       begin;
       update workshop_profile_usage
-      set private_blob_reserved_bytes = 18874368
+      set private_blob_reserved_bytes = 8392704
       where profile_id = '${profileId}';
       insert into workshop_image_upload_intents (
         upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
@@ -1023,27 +1024,28 @@ describe('Workshop validation and submission migration', () => {
       ) values (
         '${uploadIntentId}', '${clientRequestId}', '${profileId}', '${packageRecordId}',
         '${draftId}', 'preview', 'processing', 'quarantine/${uploadIntentId}/source',
-        4096, 18874368, 4096, 'image/png', 'raw-etag-m9', statement_timestamp(),
+        4096, 8392704, 4096, 'image/png', 'raw-etag-m9', statement_timestamp(),
         '${privateObjectId}', '${normalizationLeaseId}', statement_timestamp(),
         statement_timestamp() + interval '5 minutes', 1,
         statement_timestamp() + interval '5 minutes',
-        statement_timestamp() + interval '24 hours',
-        statement_timestamp() + interval '24 hours'
+        statement_timestamp() + interval '5 hours',
+        statement_timestamp() + interval '5 hours'
       );
       commit;
       insert into workshop_private_image_objects (
         private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
         environment, pathname, blob_id, sha256, mime_type,
-        normalizer_version, width, height, byte_length
+        normalizer_version, width, height, byte_length, blur_data_url
       ) values (
         '${privateObjectId}', '${uploadIntentId}', '${profileId}', '${packageRecordId}',
         'preview',
         'packages/${packageRecordId}/drafts/${draftId}/assets/${privateObjectId}/${sha256}.webp',
         '${blobId}', '${sha256}', 'image/webp', 'sharp-static-webp-v1', 64, 64, 4096
+        , 'data:image/webp;base64,AAAA'
       );
       begin;
       update workshop_profile_usage
-      set private_blob_reserved_bytes = 10485760, private_blob_bytes = 4096
+      set private_blob_reserved_bytes = 4096, private_blob_bytes = 4096
       where profile_id = '${profileId}';
       update workshop_private_image_objects
       set state = 'active', blob_url = 'https://private.example/${privateObjectId}',
@@ -1051,7 +1053,7 @@ describe('Workshop validation and submission migration', () => {
           updated_at = statement_timestamp()
       where private_object_id = '${privateObjectId}';
       update workshop_image_upload_intents
-      set state = 'ready', reserved_bytes = 10485760,
+      set state = 'ready', reserved_bytes = 4096,
           lease_id = null, lease_acquired_at = null, lease_expires_at = null,
           ready_at = statement_timestamp(),
           cleanup_next_attempt_at = upload_token_expires_at + interval '3 minutes',

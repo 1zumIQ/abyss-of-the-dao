@@ -7,15 +7,15 @@ import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   decodeRegistryIndexWire,
   encodeRegistryCanonicalJson,
-  registryAvailablePackageReleaseSchemaV1,
-  registryAvailablePackageSchemaV1,
-  registryIndexWireSchemaV1,
+  registryAvailablePackageReleaseSchemaV2,
+  registryAvailablePackageSchemaV2,
+  registryIndexWireSchemaV2,
   registryWithdrawnPackageSchemaV1,
   releaseDocumentWireSchemaV1,
   verifyRegistryIndexBytesAgainstDescriptorV1,
-  type RegistryAvailablePackageReleaseV1,
-  type RegistryAvailablePackageV1,
-  type RegistryPackageV1,
+  type RegistryAvailablePackageReleaseV2,
+  type RegistryAvailablePackageV2,
+  type RegistryPackageV2,
   type ReleaseDocumentWireV1,
 } from '@/modules/registry/domain';
 
@@ -35,7 +35,7 @@ const dependencies = { 'daoyuan.core': '>=5.2.0 <6.0.0' } as const;
 type EncodedReleaseFixture = Readonly<{
   packageId: string;
   version: string;
-  release: RegistryAvailablePackageReleaseV1;
+  release: RegistryAvailablePackageReleaseV2;
   document: ReleaseDocumentWireV1;
   bytes: Uint8Array;
 }>;
@@ -192,7 +192,7 @@ async function createEncodedRelease(options: Readonly<{
   } as const;
   const artifact = document.artifact;
   const availability = options.availability ?? 'available';
-  const release = registryAvailablePackageReleaseSchemaV1.parse({
+  const release = registryAvailablePackageReleaseSchemaV2.parse({
     version,
     availability,
     displayName: document.package.displayName,
@@ -209,12 +209,7 @@ async function createEncodedRelease(options: Readonly<{
     },
     dependencies,
     conflicts: {},
-    artifact: availability === 'available'
-      ? {
-        ...artifact,
-        pathname: `packages/${recordId(options.seed)}/releases/${version}/artifact.dymod`,
-      }
-      : artifact,
+    artifact,
     releaseDocument,
   });
   return Object.freeze({
@@ -229,8 +224,8 @@ async function createEncodedRelease(options: Readonly<{
 function createAvailablePackage(
   packageId: string,
   releases: readonly EncodedReleaseFixture[],
-): RegistryAvailablePackageV1 {
-  return registryAvailablePackageSchemaV1.parse({
+): RegistryAvailablePackageV2 {
+  return registryAvailablePackageSchemaV2.parse({
     packageId,
     type: 'dlc',
     availability: 'available',
@@ -243,7 +238,7 @@ function createWithdrawnPackage(options: Readonly<{
   packageId: string;
   version?: string;
   seed: number;
-}>): RegistryPackageV1 {
+}>): RegistryPackageV2 {
   return registryWithdrawnPackageSchemaV1.parse({
     packageId: options.packageId,
     availability: 'withdrawn',
@@ -257,14 +252,14 @@ function createWithdrawnPackage(options: Readonly<{
 }
 
 async function createIndex(
-  packages: readonly RegistryPackageV1[],
+  packages: readonly RegistryPackageV2[],
 ): Promise<VerifiedPinnedRegistryIndexV1> {
   const indexInput = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     cardManifests: [],
     packages,
   } as const;
-  const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, indexInput);
+  const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV2, indexInput);
   const indexSha256 = await sha256(encoded.bytes);
   return verifyRegistryIndexBytesAgainstDescriptorV1({
     schemaVersion: 1,
@@ -421,7 +416,7 @@ describe('exact ReleaseDocument closure hydration', () => {
     const fixture = await createDeterministicFixture();
     const unverifiedIndex = Object.freeze({
       ...fixture.index,
-      wire: decodeRegistryIndexWire(fixture.index.wire),
+      current: decodeRegistryIndexWire(fixture.index.current),
     });
 
     await expect(hydrateExactReleaseDocumentClosureV1({

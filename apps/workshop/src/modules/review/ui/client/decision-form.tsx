@@ -8,13 +8,14 @@ import {
 } from '@daoyuan/ui/field';
 import { Separator } from '@daoyuan/ui/separator';
 import { Textarea } from '@daoyuan/ui/textarea';
-import { useRouter } from 'next/navigation';
 import { useRef, useState } from 'react';
+import { useSWRConfig } from 'swr';
 
 import {
   MAX_REVIEW_FEEDBACK_ITEMS,
   reviewDecisionTransportResponseSchemaV1,
 } from '@/modules/review/domain';
+import { workshopDataInvalidations } from '@/modules/client-data';
 
 import {
   buildApproveCommand,
@@ -37,7 +38,7 @@ export function ReviewDecisionForm({
   mutationToken,
   locatorOptions,
 }: ReviewDecisionFormProps) {
-  const router = useRouter();
+  const { mutate } = useSWRConfig();
   const feedbackCounter = useRef(0);
   const [note, setNote] = useState('');
   const [reason, setReason] = useState('');
@@ -79,7 +80,10 @@ export function ReviewDecisionForm({
           ? '批准决定已持久化，发布任务将独立执行。'
           : '驳回决定与精确反馈已保存。',
       );
-      router.refresh();
+      await Promise.all(
+        workshopDataInvalidations.reviewDecisionChanged(submissionId)
+          .map((key) => mutate(key)),
+      );
     } catch (error) {
       setMessage(
         error instanceof WorkshopMutationError

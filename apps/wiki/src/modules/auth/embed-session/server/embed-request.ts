@@ -6,7 +6,7 @@ import {
   parseUtf8Json,
   readBoundedRequestBody,
 } from '@/platform/http';
-import { decodeEmbedBootstrapRequest } from '@/modules/auth/contracts';
+import { decodeEmbedBootstrapRequest } from '@daoyuan/auth/contracts';
 
 const MAX_EMBED_BOOTSTRAP_BODY_BYTES = 1024;
 

@@ -450,6 +450,9 @@
             <li><a class="c-fixture__link" href="/scripts/fixture.html" data-fixture-link>Auto install fixture</a></li>
             <li><a class="c-fixture__link" href="/scripts/fixture.html?no-auto=1" data-fixture-link>No-auto fixture</a>
             </li>
+            <li><a class="c-fixture__link" href="/scripts/fixture.html?widget-channel=preview"
+                data-fixture-link>Preview diagnostics fixture</a>
+            </li>
             <li><a class="c-fixture__link" href="/scripts/fixture.html?no-applause=1" data-fixture-link>No-applause fixture</a>
             </li>
             <li><a class="c-fixture__link" href="/scripts/fixture.html?applause-channel=preview" data-fixture-link>Preview applause fixture</a>
@@ -572,7 +575,8 @@
 
   <script type="module">
     const params = new URLSearchParams(window.location.search);
-    const runtimeModuleUrl = '/scripts/prod/latest/daoyuan-term-widget.runtime.min.js?fixture-controls=1';
+    const widgetChannel = params.get('widget-channel') === 'preview' ? 'preview' : 'prod';
+    const runtimeModuleUrl = `/scripts/${widgetChannel}/latest/daoyuan-term-widget.runtime.min.js?fixture-controls=1`;
     const applauseChannel = params.get('applause-channel') === 'preview' ? 'preview' : 'prod';
     let runtimeLoadPromise;
     let applauseLoadPromise;
@@ -711,7 +715,7 @@
         <html>
           <body>
             <script type="module">
-              await import('/scripts/prod/latest/daoyuan-term-widget.min.js?runner-fixture=${Date.now()}');
+              await import('/scripts/${widgetChannel}/latest/daoyuan-term-widget.min.js?runner-fixture=${Date.now()}');
             <\/script>
           </body>
         </html>`);
@@ -730,7 +734,7 @@
     }
 
     if (!params.has('no-auto')) {
-      const widgetUrl = new URL('/scripts/prod/latest/daoyuan-term-widget.min.js', window.location.href);
+      const widgetUrl = new URL(`/scripts/${widgetChannel}/latest/daoyuan-term-widget.min.js`, window.location.href);
       widgetUrl.searchParams.set('fixture', String(Date.now()));
       await import(widgetUrl.href);
     }

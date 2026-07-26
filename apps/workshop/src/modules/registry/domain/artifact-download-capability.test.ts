@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  artifactDownloadCapabilityResponseCodec,
+  artifactDownloadCapabilityResponseDataSchemaV1,
+} from './artifact-download-capability';
+
+const packageId = `mod:pub_v1_${'a'.repeat(32)}.capability`;
+const data = {
+  packageId,
+  version: '1.2.3',
+  artifact: {
+    sha256: 'b'.repeat(64),
+    byteLength: 2_048,
+    mediaType: 'application/vnd.daoyuan.dymod+zip',
+  },
+  signingKeyId: 'preview-key',
+  download: {
+    url: 'https://private.example/exact/artifact.dymod?token=secret',
+    validUntil: '2026-07-24T12:05:00.000Z',
+  },
+} as const;
+
+describe('artifact download capability codec', () => {
+  it('writes and reads only the current strict Envelope', () => {
+    const encoded = artifactDownloadCapabilityResponseCodec.encode(data);
+    expect(encoded).toEqual({ schemaVersion: 1, data });
+    expect(artifactDownloadCapabilityResponseCodec.decode(encoded).data)
+      .toEqual(data);
+    expect(() => artifactDownloadCapabilityResponseCodec.decode({
+      schemaVersion: 2,
+      data,
+    })).toThrow();
+    expect(() => artifactDownloadCapabilityResponseCodec.decode({
+      schemaVersion: 1,
+      data: { ...data, privatePathname: 'secret' },
+    })).toThrow();
+  });
+
+  it.each([
+    'http://private.example/exact/artifact.dymod?token=secret',
+    'https://user@private.example/exact/artifact.dymod?token=secret',
+    'https://private.example/exact/artifact.dymod?token=secret#fragment',
+    'https://private.example/exact artifact.dymod?token=secret',
+  ])('rejects a non-canonical private URL without exposing another locator field', (url) => {
+    expect(artifactDownloadCapabilityResponseDataSchemaV1.safeParse({
+      ...data,
+      download: { ...data.download, url },
+    }).success).toBe(false);
+  });
+});

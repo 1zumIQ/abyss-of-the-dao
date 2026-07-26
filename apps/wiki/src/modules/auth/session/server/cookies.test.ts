@@ -2,9 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { NextResponse } from 'next/server';
 import type { AuthSessionRuntimeConfig } from '@/modules/auth/config';
 import {
+  clearEmbedCookieProbe,
   clearEmbedSessionCookie,
   clearOAuthStateCookie,
   clearSessionCookies,
+  embedCookieProbeName,
+  EMBED_COOKIE_PROBE_TTL_SECONDS,
+  setEmbedCookieProbe,
   setEmbedSessionCookie,
   setOAuthStateCookie,
   setPrimarySessionCookie,
@@ -97,5 +101,36 @@ describe('authentication cookies', () => {
       maxAge: 0,
     });
     expect(response.cookies.get(runtime.primaryCookieName)).toBeUndefined();
+  });
+
+  it('uses a short identity-free partitioned probe Cookie and clears it symmetrically', () => {
+    const runtime = config(true);
+    const response = new NextResponse();
+    const challenge = 'a'.repeat(43);
+
+    setEmbedCookieProbe(response, challenge, runtime);
+
+    expect(response.cookies.get(embedCookieProbeName(runtime))).toMatchObject({
+      value: challenge,
+      httpOnly: true,
+      secure: true,
+      sameSite: 'none',
+      partitioned: true,
+      path: '/',
+      maxAge: EMBED_COOKIE_PROBE_TTL_SECONDS,
+    });
+    expect(response.cookies.get(runtime.primaryCookieName)).toBeUndefined();
+    expect(response.cookies.get(runtime.embedCookieName)).toBeUndefined();
+
+    clearEmbedCookieProbe(response, runtime);
+    expect(response.cookies.get(embedCookieProbeName(runtime))).toMatchObject({
+      value: '',
+      httpOnly: true,
+      secure: true,
+      sameSite: 'none',
+      partitioned: true,
+      path: '/',
+      maxAge: 0,
+    });
   });
 });

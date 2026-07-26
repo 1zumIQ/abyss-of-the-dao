@@ -4,7 +4,11 @@
 >
 > 日期：2026-07-20
 >
+> 最近更新：2026-07-23
+>
 > 上位架构：[`workshop-content-platform.md`](./workshop-content-platform.md)
+>
+> 认证与嵌入鉴权：[`discord-auth-spec.md`](./discord-auth-spec.md)
 >
 > 发布格式：[`workshop-dymod-format.md`](./workshop-dymod-format.md)
 
@@ -47,7 +51,7 @@ V1 仍不负责 SillyTavern 插件、安装、卸载、应用配置或 lockfile�
 - 删除 package、当前 draft/submission、人工审核记录及其它仅属于该未发布 package 的数据库记录。
 - 由数据库外键级联保证关系记录不残留；不能在业务代码中逐表尽力清理。
 - 移除 private Blob 引用，二进制对象继续沿用既有零引用延迟回收流程，不在请求中直接级联删除 Blob。
-- 若首发 Workflow 曾规划或写入 public 对象，删除事务先把完整目标 pathname 清单转入不随 package 级联删除的 Blob cleanup 记录，再删除 package 领域记录。
+- 若首发 Workflow 曾规划或写入正式 public/private 对象，删除事务先把完整 Store/pathname 清单转入不随 package 级联删除的 Blob cleanup 记录，再删除 package 领域记录。
 - 删除完成后立即释放该发布者名下的 `slug`；以后重新使用相同 `slug` 会创建一份具有全新 `packageRecordId` 的 package。
 
 这是删除整个未发布创作，不是撤回 submission，也不会保留一个空 package shell。删除事务会使尚未完成的首发 ReleasePublication 失效；其后续 Workflow 步骤必须停止，清理任务等待关联运行终止后删除该内部存储命名空间中的已写对象。删除与最终 PackageRelease 事务通过同一数据库互斥条件竞争：若正式 release 已先创建则硬删除失败，若删除先提交则发布不能再完成。
@@ -357,7 +361,7 @@ V1 使用 [Vercel Workflows](https://vercel.com/docs/workflows) 执行审核通�
 
 Workflow 只负责执行，不取代领域记录：ApprovalDecision、ReleasePublication、尝试历史、PackageRelease 和审计继续以 Neon 为事实源，Workflow 运行记录只是运维诊断来源。首个持久化步骤必须使用 Neon 条件更新取得该 ReleasePublication 的执行权；重复启动、步骤自动重试或人工重试都不得创建第二个 PackageRelease、覆盖不同字节的对象或重复推进领域状态。
 
-任何 public Blob 写入前，Workflow 必须先在 Neon 持久化该 ReleasePublication 的完整目标对象清单，至少包含不可复用的 `packageRecordId` 存储前缀、环境/Store、pathname、对象类型及已知的预期哈希和字节数。每个对象再从 `planned` 推进为 `written`、`verified`；进程在写入前后崩溃时，重试仍能根据同一清单验证并接续。正式 release 最终事务成功后这些对象成为 PackageRelease 的永久对象；此前都属于可清理的发布中间结果。
+任何正式 public/private Blob 写入前，Workflow 必须先在 Neon 持久化该 ReleasePublication 的完整目标对象清单，至少包含不可复用的 `packageRecordId` 存储前缀、环境/Store、pathname、对象类型及已知的预期哈希和字节数。每个对象再从 `planned` 推进为 `written`、`verified`；进程在写入前后崩溃时，重试仍能根据同一清单验证并接续。正式 release 最终事务成功后这些对象成为 PackageRelease 的永久对象；此前都属于可清理的发布中间结果。
 
 Workflow 的步骤输入和输出只允许携带 `releasePublicationId`、数据库主键、哈希及其它小型元数据。README、CSS、归档和图片字节必须由步骤按冻结来源直接读取 Neon/Blob，不能经过 Workflow 事件载荷传递；这同时避免图片大小超过 Workflow 单步 payload 限制。人工审批已经在 Workflow 启动前完成，V1 不使用 Workflow hook 表达人审。
 
@@ -370,9 +374,9 @@ Blob 读取/写入、README/CSS 编译、归档、签名或数据库最终确认
 - 新 PackageRelease 不对外可见，公开目录继续使用此前的最新正式 release；首次发布失败时 package 仍不进入公开目录。
 - 有当前审核权限的操作者可以对同一 ReleasePublication 发起幂等重试；MOD 适用 moderator/admin，DLC 只适用 admin。
 
-每次重试必须复用已冻结版本号、source binding、asset mapping、目标 pathname、serializer 配置和签名输入。前次尝试留下的 public 对象如果哈希、长度和预期身份完全一致则直接复用；不一致时失败并停止，禁止覆盖。只有全部正式图片与 artifact 已验证后，服务端才在最终数据库事务中创建可见 PackageRelease、把 ReleasePublication 标记为 `succeeded` 并结束该 package 的未完成工作流。数据库最终事务失败但 Blob 已写入时，下一次重试按同样规则接续，不要求重新审核。
+每次重试必须复用已冻结版本号、source binding、asset mapping、目标 Store/pathname、serializer 配置和签名输入。前次尝试留下的正式 public/private 对象如果哈希、长度和预期身份完全一致则直接复用；不一致时失败并停止，禁止覆盖。只有全部正式图片与 artifact 已验证后，服务端才在最终数据库事务中创建可见 PackageRelease、把 ReleasePublication 标记为 `succeeded` 并结束该 package 的未完成工作流。数据库最终事务失败但 Blob 已写入时，下一次重试按同样规则接续，不要求重新审核。
 
-Blob pathname 的 package 段使用内部 `packageRecordId`，不使用删除后可能重新出现的公开 `mod:${publisherId}.${slug}`。该 UUID 只是公开 Blob URL 中可见的不可复用存储地址，不是作者身份、package 对外 ID 或鉴权凭证。首发失败后硬删除时，独立 cleanup 记录保留关联 `workflowRunId` 与规划对象；清理执行必须等待发布运行终止，再按清单删除并确认对象不存在。已经进入正式 PackageRelease 的 public 对象永不走这条清理路径。
+Blob pathname 的 package 段使用内部 `packageRecordId`，不使用删除后可能重新出现的公开 `mod:${publisherId}.${slug}`。该 UUID 会出现在正式图片 URL、当前 V1 public artifact URL 和 Patch 1 的短期 private artifact capability 中，但不是作者身份、package 对外 ID 或鉴权凭证。首发失败后硬删除时，独立 cleanup 记录保留关联 `workflowRunId` 与规划对象；清理执行必须等待发布运行终止，再按清单删除并确认对象不存在。已经进入正式 PackageRelease 的 public/private 对象永不走这条清理路径。
 
 ## 9. 手机创作
 

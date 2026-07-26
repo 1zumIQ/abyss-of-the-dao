@@ -6,17 +6,19 @@ import {
   createUnversionedLegacySchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import { normalizeAuthReturnTo } from '@daoyuan/auth/contracts';
+import {
+  boundDpopAttemptCodec,
+  normalizeAuthReturnTo,
+} from '@daoyuan/auth/contracts';
 import { EncryptJWT, jwtDecrypt } from 'jose';
 import { z } from 'zod';
 import {
   externalAuthAttemptIdSchema,
   externalAuthEmbedReturnToSchema,
 } from '@daoyuan/auth/contracts';
-import type { AuthSurface } from '@/modules/auth/contracts';
 import type { DiscordOAuthRuntimeConfig } from '@/modules/auth/config';
 
-export const OAUTH_STATE_SCHEMA_VERSION = 3 as const;
+export const OAUTH_STATE_SCHEMA_VERSION = 4 as const;
 export const OAUTH_STATE_AUDIENCE = 'daoyuan-discord-oauth-state';
 export const LEGACY_OAUTH_STATE_AUDIENCE = 'daoyuan-discord-oauth-state:v1';
 
@@ -27,7 +29,7 @@ const oauthStateBaseSchema = z.object({
   surface: z.enum(['settings', 'prompt', 'embed']),
   returnTo: z.string(),
 });
-const oauthStateValueSchema = z.discriminatedUnion('mode', [
+const oauthStateV3ValueSchema = z.discriminatedUnion('mode', [
   oauthStateBaseSchema.extend({
     mode: z.literal('popup'),
     requestId: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/u).optional(),
@@ -41,6 +43,15 @@ const oauthStateValueSchema = z.discriminatedUnion('mode', [
     mode: z.literal('external'),
     returnTo: externalAuthEmbedReturnToSchema,
     attemptId: externalAuthAttemptIdSchema,
+  }).strict(),
+]);
+const oauthStateValueSchema = z.discriminatedUnion('mode', [
+  ...oauthStateV3ValueSchema.options,
+  oauthStateBaseSchema.extend({
+    surface: z.literal('embed'),
+    mode: z.literal('dpop'),
+    returnTo: z.literal('/embed/applause'),
+    attempt: boundDpopAttemptCodec.currentSchema,
   }).strict(),
 ]);
 const oauthStateV2ValueSchema = z.object({
@@ -57,6 +68,7 @@ const oauthStateEnvelopeSchema = createEnvelopeSchema(
 );
 const persistedOAuthStateSchema = z.union([
   oauthStateEnvelopeSchema,
+  createEnvelopeSchema(3, oauthStateV3ValueSchema),
   createEnvelopeSchema(2, oauthStateV2ValueSchema),
   createUnversionedLegacySchema(oauthStateV2ValueSchema),
 ]);
@@ -67,19 +79,7 @@ const oauthStateCodec = createVersionedEnvelopeCodec({
   migrate: (persisted) => ('schemaVersion' in persisted ? persisted.data : persisted),
 });
 
-type OAuthStateBase = {
-  state: string;
-  verifier: string;
-  surface: AuthSurface;
-  returnTo: string;
-};
-export type OAuthState =
-  | (OAuthStateBase & { mode: 'popup' | 'redirect'; requestId?: string })
-  | (OAuthStateBase & {
-      surface: 'embed';
-      mode: 'external';
-      attemptId: string;
-    });
+export type OAuthState = z.infer<typeof oauthStateValueSchema>;
 
 type OAuthStateInput = OAuthState extends infer State
   ? State extends OAuthState

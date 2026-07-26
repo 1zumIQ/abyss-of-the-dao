@@ -8,6 +8,7 @@ import {
   type ReviewDecisionTransportV1,
   type ReviewDiffMetadataTransportV1,
   type ReviewQueueTransportV1,
+  type ReviewSubmissionSectionTransportV1,
 } from '@/modules/review/domain';
 import {
   projectAuthorRejectedRevisionTransport,
@@ -193,6 +194,7 @@ function serviceWith(
   return {
     listQueue: unexpected,
     getSubmission: unexpected,
+    getSubmissionSection: unexpected,
     getSubmissionReadme: unexpected,
     getSubmissionEntry: unexpected,
     getSubmissionStyle: unexpected,
@@ -374,6 +376,68 @@ describe('Workshop review HTTP handlers', () => {
     expect(malformed.status).toBe(404);
     expect(rejected.status).toBe(404);
     expect(query.status).toBe(400);
+    expect(getRequestService).not.toHaveBeenCalled();
+  });
+
+  it('serves one typed submission section with a strict kind-specific query', async () => {
+    const section: ReviewSubmissionSectionTransportV1 = {
+      kind: 'relations',
+      items: [{
+        relation: 'dependency',
+        targetId: 'daoyuan.core',
+        range: '^5.0.0',
+      }],
+      total: 21,
+      nextOffset: null,
+    };
+    const getSubmissionSection = vi.fn<
+      WorkshopReviewRouteService['getSubmissionSection']
+    >(async () => section);
+    const handlers = createWorkshopReviewHttpHandlers({
+      getRequestService: () => serviceWith({ getSubmissionSection }),
+      environment,
+    });
+
+    const response = await handlers.getSubmissionSection(
+      request(`${submissionPath}/section?section=relations&offset=20`),
+      submissionParameters(),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      schemaVersion: 1,
+      data: section,
+    });
+    expect(getSubmissionSection).toHaveBeenCalledWith(
+      expect.any(Request),
+      { schemaVersion: 1, data: { submissionId: ids.submissionId } },
+      { kind: 'relations', offset: 20 },
+      environment,
+    );
+    expectPrivateResponse(response);
+  });
+
+  it.each([
+    '?section=package&offset=1',
+    '?section=entry&entryId=' + ids.entryId + '&path=assets%2Ftheme.css',
+    '?section=style&path=assets%2Ftheme.css&offset=0',
+    '?section=relations&entryId=' + ids.entryId,
+    '?section=relations&offset=01',
+  ])('rejects cross-kind section query fields without resolving services: %s', async (
+    query,
+  ) => {
+    const getRequestService = vi.fn<() => WorkshopReviewRouteService>();
+    const handlers = createWorkshopReviewHttpHandlers({
+      getRequestService,
+      environment,
+    });
+
+    const response = await handlers.getSubmissionSection(
+      request(`${submissionPath}/section${query}`),
+      submissionParameters(),
+    );
+
+    expect(response.status).toBe(400);
     expect(getRequestService).not.toHaveBeenCalled();
   });
 

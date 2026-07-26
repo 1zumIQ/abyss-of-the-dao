@@ -20,6 +20,17 @@
   gap: var(--space-6);
 }
 
+/* ---- @daoyuan/ui 在 Workshop 内的统一几何 ---- */
+[data-slot="button"],
+[data-slot="input"],
+[data-slot="native-select"] {
+  border-radius: var(--radius-md);
+}
+
+[data-slot="badge"] {
+  border-radius: var(--radius-sm);
+}
+
 /* ---- 页面头(取代 PageIntro / 各处 eyebrow+serif 大标题的重复实现) ---- */
 .c-page-head {
   display: flex;

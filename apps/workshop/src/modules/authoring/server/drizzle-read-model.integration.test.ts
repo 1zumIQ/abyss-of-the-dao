@@ -725,11 +725,11 @@ describe('Workshop authoring private read models', () => {
           private_object_id, source_upload_intent_id, owner_profile_id,
           package_record_id, environment, state, pathname, blob_url, blob_id,
           sha256, mime_type, normalizer_version, width, height, byte_length,
-          etag, reference_count, mutable_reference_count
+          blur_data_url, etag, reference_count, mutable_reference_count
         ) values (
           $1, $2, $3, $4, 'preview', 'active', $5, $6, $7, $8,
           'image/webp', 'sharp-static-webp-v1', 64, 96, 4096,
-          'private-etag', 1, 1
+          'data:image/webp;base64,AAAA', 'private-etag', 1, 1
         )
       `, [
         ids.privateObject,
@@ -847,6 +847,45 @@ describe('Workshop authoring private read models', () => {
     const serializedAssets = JSON.stringify(assets);
     expect(serializedAssets).not.toMatch(/privateObjectId|blobId|sha256|pathname|blob_url/iu);
     expect(assetQueries.filter(({ query }) => /^select\b/iu.test(query.trim()))).toHaveLength(2);
+
+    const bundleQueries: QueryLogEntry[] = [];
+    const bundle = await inLoggedTransaction(
+      bundleQueries,
+      (transaction) => readModel.readEditorPageBundle(
+        transaction,
+        owner,
+        ids.activeDraft,
+      ),
+    );
+    if (!bundle) throw new Error('Expected an editor page bundle');
+    expect(bundle.editor).toMatchObject({
+      draft: { draftId: ids.activeDraft, revision: 7 },
+      contentSummary: { entryCount: 1, assetCount: 1 },
+    });
+    expect(bundle.getBasic()).toMatchObject({ displayName: 'Snow', revision: 7 });
+    expect(bundle.getRelations()).toMatchObject({
+      dependencies: { 'daoyuan.core': '^5.2.0' },
+    });
+    expect(bundle.getEntryList()).toMatchObject({
+      entries: [{ entryId, type: 'worldbook' }],
+    });
+    expect(bundle.getEntry(entryId)).toMatchObject({
+      entryId,
+      entry: { type: 'worldbook' },
+    });
+    expect(bundle.getReadme()).toMatchObject({ readme: '# Snow\n' });
+    expect(bundle.getStyleList()).toMatchObject({
+      styles: [{ path: 'assets/theme.css', order: 0 }],
+    });
+    expect(bundle.getStyle('assets/theme.css')).toMatchObject({
+      content: '.snow { color: white; }\n',
+    });
+    expect(bundle.assets).toMatchObject({
+      assets: [{ assetId, source: 'draft_private' }],
+    });
+    expect(bundleQueries.filter(({ query }) => (
+      query.includes('"workshop_authoring_drafts"."content_envelope"')
+    ))).toHaveLength(1);
 
     await expect(inTransaction(
       (transaction) => readModel.readValidationFindings(

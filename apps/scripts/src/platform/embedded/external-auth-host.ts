@@ -1,6 +1,7 @@
 import {
   EXTERNAL_AUTH_HOST_SOURCE,
   decodeExternalAuthOpenRequest,
+  dpopAttemptIdSchema,
   encodeExternalAuthHostCapability,
   isExternalAuthAttemptId,
   isExternalAuthEmbedReturnTo,
@@ -75,11 +76,17 @@ export function isAllowedExternalAuthStartUrl(href: string, appOrigin: string): 
       || url.password
       || url.pathname !== '/api/auth/discord/start'
       || url.hash
-      || !hasExactQuery(url, ['surface', 'mode', 'returnTo', 'attemptId'])
+    ) return false;
+
+    if (url.searchParams.get('mode') === 'dpop') {
+      return hasExactQuery(url, ['mode', 'attemptId'])
+        && dpopAttemptIdSchema.safeParse(url.searchParams.get('attemptId')).success;
+    }
+    if (
+      !hasExactQuery(url, ['surface', 'mode', 'returnTo', 'attemptId'])
       || url.searchParams.get('surface') !== 'embed'
       || url.searchParams.get('mode') !== 'external'
     ) return false;
-
     const attemptId = url.searchParams.get('attemptId');
     const returnTo = url.searchParams.get('returnTo');
     if (!isExternalAuthAttemptId(attemptId) || !isExternalAuthEmbedReturnTo(returnTo)) {

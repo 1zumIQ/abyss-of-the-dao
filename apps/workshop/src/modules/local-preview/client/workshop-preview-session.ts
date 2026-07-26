@@ -1,5 +1,6 @@
 'use client';
 
+import type { WorkshopTavernSnapshotV1 } from '@daoyuan/catalog/embed/protocol';
 import { z } from 'zod';
 
 import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from '@/modules/local-preview/domain';
@@ -27,6 +28,8 @@ import {
   encodeWorkshopConsumerReleaseContentRequest,
   encodeWorkshopConsumerRegistryRequest,
   encodeWorkshopLocalPreviewDetailRequest,
+  workshopTavernApplyWorkerRequestCodec,
+  workshopTavernApplyWorkerResponseCodec,
   createEmptyWorkshopPreviewWorkerProjectionV2,
   decodeWorkshopPreviewWorkerResponse,
   encodeWorkshopPreviewWorkerRequest,
@@ -40,6 +43,8 @@ import {
   type WorkshopLocalPreviewDetailErrorCodeV1,
   type WorkshopLocalPreviewDetailRequestV1,
   type WorkshopLocalPreviewDetailResponseV1,
+  type WorkshopTavernApplyPlanWorkerResponseV1,
+  type WorkshopTavernApplyWorkerResponseV1,
   workshopPreviewWorkerViewStateSchemaV4,
   type WorkshopPreviewWorkerErrorCodeV2,
   type WorkshopPreviewWorkerRequestV4,
@@ -164,6 +169,18 @@ export class WorkshopPreviewWorkerProtocolError extends Error {
   constructor() {
     super('Workshop preview Worker returned an invalid message');
     this.name = 'WorkshopPreviewWorkerProtocolError';
+  }
+}
+
+export class WorkshopTavernApplyPlanError extends Error {
+  readonly code = 'WORKSHOP_TAVERN_APPLY_PLAN_FAILED' as const;
+
+  constructor(readonly workerCode: Extract<
+    WorkshopTavernApplyWorkerResponseV1,
+    { type: 'error' }
+  >['code']) {
+    super('Workshop Tavern apply plan could not be created');
+    this.name = 'WorkshopTavernApplyPlanError';
   }
 }
 
@@ -308,6 +325,12 @@ type PendingLocalPreviewDetail = Readonly<{
   sessionRevision: number;
   detachExternalAbort(): void;
   resolve(result: WorkshopLocalPreviewDetailSuccessV1): void;
+  reject(error: Error): void;
+}>;
+
+type PendingTavernApplyPlan = Readonly<{
+  sessionRevision: number;
+  resolve(result: WorkshopTavernApplyPlanWorkerResponseV1): void;
   reject(error: Error): void;
 }>;
 
@@ -530,6 +553,10 @@ export class WorkshopPreviewSession {
     string,
     PendingLocalPreviewDetail
   >();
+  readonly #pendingTavernApplyPlans = new Map<
+    string,
+    PendingTavernApplyPlan
+  >();
 
   #worker: WorkshopPreviewWorkerLike | null = null;
   #state = createEmptyState();
@@ -675,6 +702,25 @@ export class WorkshopPreviewSession {
       : hydrated;
   }
 
+  async importTavernSnapshot(
+    snapshot: WorkshopTavernSnapshotV1,
+  ): Promise<WorkshopPreviewWorkerViewStateV4> {
+    const importGeneration = this.#supersedePendingCardImports();
+    await this.#prepareImport();
+    this.#assertCardImportCurrent(importGeneration);
+    const state = await this.#dispatch({
+      kind: 'import-tavern-snapshot',
+      snapshot,
+    });
+    if (this.#registrySnapshotSource === null) return state;
+    const hydrated = await this.#hydrateActualReleaseDocuments();
+    this.#assertCardImportCurrent(importGeneration);
+    return hydrated.packageIntents.length > 0
+      && hydrated.card?.status !== 'unsupported-card'
+      ? this.#resolveProposal({ kind: 'repair' })
+      : hydrated;
+  }
+
   async setPackageIntent(
     packageId: string,
     intent:
@@ -739,6 +785,46 @@ export class WorkshopPreviewSession {
       version,
       operation,
     });
+  }
+
+  async createTavernApplyPlan(
+    snapshotId: string,
+  ): Promise<WorkshopTavernApplyPlanWorkerResponseV1> {
+    await this.start();
+    if (this.#terminated || this.#worker === null) {
+      throw new WorkshopPreviewSessionTerminatedError();
+    }
+    if (this.#state.readOnly) {
+      throw new WorkshopPreviewWorkerActionError('READ_ONLY');
+    }
+    if (this.#pendingTavernApplyPlans.size >= 4) {
+      throw new WorkshopPreviewWorkerProtocolError();
+    }
+    const requestId = this.#createAuxiliaryRequestId();
+    const sessionRevision = this.#sessionRevision;
+    const completion = new Promise<WorkshopTavernApplyPlanWorkerResponseV1>(
+      (resolve, reject) => {
+        this.#pendingTavernApplyPlans.set(requestId, {
+          sessionRevision,
+          resolve,
+          reject,
+        });
+      },
+    );
+    try {
+      this.#worker.postMessage(workshopTavernApplyWorkerRequestCodec.encode({
+        source: 'daoyuan-workshop-tavern-apply-worker',
+        type: 'create-apply-plan',
+        requestId,
+        snapshotId,
+        sessionRevision,
+      }));
+    } catch {
+      const pending = this.#pendingTavernApplyPlans.get(requestId);
+      this.#pendingTavernApplyPlans.delete(requestId);
+      pending?.reject(new WorkshopPreviewWorkerProtocolError());
+    }
+    return completion;
   }
 
   async loadLocalPreviewNodeDetail(
@@ -1021,6 +1107,9 @@ export class WorkshopPreviewSession {
     this.#rejectAllLocalPreviewDetails(
       new WorkshopPreviewSessionTerminatedError(),
     );
+    this.#rejectAllTavernApplyPlans(
+      new WorkshopPreviewSessionTerminatedError(),
+    );
     if (this.#worker) {
       this.#worker.removeEventListener('message', this.#onWorkerMessage);
       this.#worker.removeEventListener('error', this.#onWorkerError);
@@ -1107,6 +1196,7 @@ export class WorkshopPreviewSession {
       this.#pendingConsumerRegistryQueries.has(requestId)
       || this.#pendingConsumerReleaseContent.has(requestId)
       || this.#pendingLocalPreviewDetails.has(requestId)
+      || this.#pendingTavernApplyPlans.has(requestId)
     ) {
       if (attempts >= 8) throw new WorkshopPreviewWorkerProtocolError();
       requestId = this.#createActionId();
@@ -1221,6 +1311,7 @@ export class WorkshopPreviewSession {
   ): Promise<WorkshopPreviewWorkerViewStateV4 | ReleaseDocumentFetchPlan> {
     const worker = this.#ensureWorker();
     this.#rejectAllLocalPreviewDetails(new WorkshopPreviewActionSupersededError());
+    this.#rejectAllTavernApplyPlans(new WorkshopPreviewActionSupersededError());
     this.#resourceAbortController?.abort();
     this.#resourceAbortController = null;
     this.#pending?.reject(new WorkshopPreviewActionSupersededError());
@@ -1270,6 +1361,29 @@ export class WorkshopPreviewSession {
 
   #handleWorkerMessage(input: unknown): void {
     if (this.#terminated) return;
+    try {
+      const tavernResponse =
+        workshopTavernApplyWorkerResponseCodec.decode(input).data;
+      const pending = this.#pendingTavernApplyPlans.get(
+        tavernResponse.requestId,
+      );
+      if (!pending) return;
+      this.#pendingTavernApplyPlans.delete(tavernResponse.requestId);
+      if (
+        tavernResponse.sessionRevision !== pending.sessionRevision
+        || tavernResponse.sessionRevision !== this.#sessionRevision
+      ) {
+        pending.reject(new WorkshopPreviewActionSupersededError());
+      } else if (tavernResponse.type === 'error') {
+        pending.reject(new WorkshopTavernApplyPlanError(tavernResponse.code));
+      } else {
+        pending.resolve(tavernResponse);
+      }
+      return;
+    } catch {
+      // Tavern application planning has an independent protocol lineage.
+    }
+
     try {
       const contentResponse = decodeWorkshopConsumerReleaseContentResponse(input);
       const pending = this.#pendingConsumerReleaseContent.get(
@@ -1723,6 +1837,13 @@ export class WorkshopPreviewSession {
     this.#pending?.reject(error);
     this.#pending = null;
     this.dispose();
+  }
+
+  #rejectAllTavernApplyPlans(error: Error): void {
+    for (const pending of this.#pendingTavernApplyPlans.values()) {
+      pending.reject(error);
+    }
+    this.#pendingTavernApplyPlans.clear();
   }
 
   #setState(state: WorkshopPreviewWorkerViewStateV4): void {

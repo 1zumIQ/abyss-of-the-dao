@@ -8,11 +8,11 @@ import {
   PUBLICATION_ARTIFACT_CONTENT_TYPE,
   PUBLICATION_ASSET_CONTENT_TYPE,
   REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
-  blobCleanupItemDataSchemaV2,
+  blobCleanupItemDataSchemaV3,
   blobCleanupObjectUrlV2,
-  blobCleanupObjectDestinationSchemaV2,
-  type BlobCleanupItemDataV2,
-  type BlobCleanupObjectDestinationV2,
+  blobCleanupObjectDestinationSchemaV3,
+  type BlobCleanupItemDataV3,
+  type BlobCleanupObjectDestinationV3,
   type PublicationFailureV1,
 } from '@/modules/publication/domain';
 import {
@@ -77,7 +77,7 @@ export type PublicationCleanupClaim =
       kind: 'cleanup';
       cleanupBatchId: string;
       claimUpdatedAt: string;
-      items: readonly BlobCleanupItemDataV2[];
+      items: readonly BlobCleanupItemDataV3[];
     }>
   | Readonly<{
       kind: 'blocked';
@@ -110,16 +110,16 @@ export interface WorkshopPublicationCleanupRuntimePersistence<Transaction> {
     cleanupItemId: string;
     claimUpdatedAt: string;
     expectedAttemptCount: number;
-    destination: BlobCleanupObjectDestinationV2;
+    destination: BlobCleanupObjectDestinationV3;
     updatedAt: string;
-  }>): Promise<BlobCleanupItemDataV2 | null>;
+  }>): Promise<BlobCleanupItemDataV3 | null>;
   beginItemDeletion(transaction: Transaction, input: Readonly<{
     cleanupBatchId: string;
     cleanupItemId: string;
     claimUpdatedAt: string;
     expectedAttemptCount: number;
     updatedAt: string;
-  }>): Promise<BlobCleanupItemDataV2 | null>;
+  }>): Promise<BlobCleanupItemDataV3 | null>;
   recordItemDeleted(transaction: Transaction, input: Readonly<{
     cleanupBatchId: string;
     cleanupItemId: string;
@@ -185,7 +185,7 @@ function retryAt(
   ).toISOString();
 }
 
-function objectPathname(item: BlobCleanupItemDataV2) {
+function objectPathname(item: BlobCleanupItemDataV3) {
   const pathname = item.object.kind === 'artifact'
     ? buildReleaseArtifactBlobPathname({
         packageRecordId: item.owner.packageRecordId,
@@ -207,7 +207,7 @@ function objectPathname(item: BlobCleanupItemDataV2) {
   return pathname;
 }
 
-function contentIdentity(item: BlobCleanupItemDataV2): Readonly<{
+function contentIdentity(item: BlobCleanupItemDataV3): Readonly<{
   sha256: string;
   byteLength: number;
   contentType: string;
@@ -227,24 +227,45 @@ function contentIdentity(item: BlobCleanupItemDataV2): Readonly<{
 }
 
 function recoveredDestination(
-  item: BlobCleanupItemDataV2,
-  metadata: WorkshopBlobMetadata<'public'>,
-): BlobCleanupObjectDestinationV2 {
+  item: BlobCleanupItemDataV3,
+  metadata: WorkshopBlobMetadata,
+): BlobCleanupObjectDestinationV3 {
   const identity = contentIdentity(item);
-  const expectedUrl = blobCleanupObjectUrlV2(item.publicOrigin, item.pathname);
-  const expectedDownloadUrl = getDownloadUrl(expectedUrl);
+  const expectedPublicUrl = item.store === 'public'
+    ? blobCleanupObjectUrlV2(item.publicOrigin, item.pathname)
+    : null;
+  let privateUrlMatches = false;
+  try {
+    const url = new URL(metadata.url);
+    privateUrlMatches = url.protocol === 'https:'
+      && url.username === ''
+      && url.password === ''
+      && url.pathname === `/${item.pathname}`
+      && url.search === ''
+      && url.hash === ''
+      && url.toString() === metadata.url;
+  } catch {
+    privateUrlMatches = false;
+  }
   if (
     metadata.pathname !== item.pathname
     || metadata.size !== identity.byteLength
     || metadata.contentType !== identity.contentType
-    || metadata.url !== expectedUrl
-    || metadata.downloadUrl !== expectedDownloadUrl
+    || (
+      item.store === 'public'
+        ? (
+            metadata.url !== expectedPublicUrl
+            || metadata.downloadUrl !== getDownloadUrl(expectedPublicUrl)
+          )
+        : !privateUrlMatches
+    )
   ) {
     throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
   }
-  return blobCleanupObjectDestinationSchemaV2.parse({
+  return blobCleanupObjectDestinationSchemaV3.parse({
+    store: item.store,
     url: metadata.url,
-    downloadUrl: metadata.downloadUrl,
+    ...(item.store === 'public' ? { downloadUrl: metadata.downloadUrl } : {}),
     etag: metadata.etag,
     contentType: metadata.contentType,
   });
@@ -257,7 +278,7 @@ export function createWorkshopPublicationCleanupService<Transaction>(
 
   async function recordFailure(
     claim: Extract<PublicationCleanupClaim, { kind: 'cleanup' }>,
-    item: BlobCleanupItemDataV2,
+    item: BlobCleanupItemDataV3,
     error: unknown,
   ): Promise<PublicationFailureV1> {
     const classified = classifyPublicationFailure('cleanup', error);
@@ -284,9 +305,9 @@ export function createWorkshopPublicationCleanupService<Transaction>(
 
   async function processItem(
     claim: Extract<PublicationCleanupClaim, { kind: 'cleanup' }>,
-    rawItem: BlobCleanupItemDataV2,
+    rawItem: BlobCleanupItemDataV3,
   ): Promise<Readonly<{ ok: boolean; failure?: PublicationFailureV1 }>> {
-    let item = blobCleanupItemDataSchemaV2.parse(rawItem);
+    let item = blobCleanupItemDataSchemaV3.parse(rawItem);
     const signal = AbortSignal.timeout(CLEANUP_ITEM_TIMEOUT_MS);
     try {
       const safe = await options.runTransaction((transaction) => (
@@ -300,8 +321,11 @@ export function createWorkshopPublicationCleanupService<Transaction>(
       if (!safe) throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
 
       const pathname = objectPathname(item);
+      const store = item.store === 'public'
+        ? options.blobPlatform.publicStore
+        : options.blobPlatform.privateStore;
       if (item.destination === null) {
-        const metadata = await options.blobPlatform.publicStore.head(pathname, { signal });
+        const metadata = await store.head(pathname, { signal });
         if (metadata === null) {
           const deletedAt = laterThan(now(), item.updatedAt);
           const changed = await options.runTransaction((transaction) => (
@@ -317,12 +341,16 @@ export function createWorkshopPublicationCleanupService<Transaction>(
         }
         const destination = recoveredDestination(item, metadata);
         const identity = contentIdentity(item);
-        await readVerifiedPublicationSource(options.blobPlatform.publicStore, {
+        await readVerifiedPublicationSource(store, {
           pathname,
           ...identity,
           etag: destination.etag,
-          url: destination.url,
-          downloadUrl: destination.downloadUrl,
+          ...(destination.store === 'public'
+            ? {
+                url: destination.url,
+                downloadUrl: destination.downloadUrl,
+              }
+            : {}),
         }, signal);
         const claimedItem = await options.runTransaction(async (transaction) => {
           const frozen = await options.persistence.freezeItemDestination(transaction, {
@@ -363,13 +391,17 @@ export function createWorkshopPublicationCleanupService<Transaction>(
       }
       const identity = contentIdentity(item);
       await deleteVerifiedPublicationObject({
-        store: options.blobPlatform.publicStore,
+        store,
         identity: {
           pathname,
           ...identity,
           etag: item.destination.etag,
-          url: item.destination.url,
-          downloadUrl: item.destination.downloadUrl,
+          ...(item.destination.store === 'public'
+            ? {
+                url: item.destination.url,
+                downloadUrl: item.destination.downloadUrl,
+              }
+            : {}),
         },
         signal,
       });

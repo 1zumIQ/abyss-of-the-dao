@@ -7,6 +7,7 @@ export * from './historical-relation-diagnostics';
 export * from './installed-package-recognition';
 export * from './limits';
 export * from './local-snapshot';
+export * from './tavern-local-snapshot';
 export * from './package-release-marker';
 export * from './package-release-content';
 export * from './pinned-registry';

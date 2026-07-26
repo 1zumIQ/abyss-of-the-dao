@@ -17,6 +17,9 @@ import {
 } from 'react';
 
 import {
+  WORKSHOP_COVER_ASSET_PATH,
+} from '@/modules/assets/domain';
+import {
   WORKSHOP_EDITOR_STYLE_MAX_BYTES,
   type EditorTextPosition,
   type WorkshopAuthoringAssetDescriptorV1,
@@ -30,7 +33,6 @@ import {
   createStyle,
   deleteAsset,
   deleteStyle,
-  getAssets,
   getStyle,
   getStyleList,
   draftAssetPreviewPath,
@@ -53,6 +55,7 @@ import {
 import { useAutosave, useDraftCoordinator, useDraftSection } from '../../state';
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
 import { assetRegionIdForPointer, focusEditorElement } from '../navigation';
+import { useDraftAssets } from '../use-draft-assets';
 import {
   WORKSHOP_IMAGE_ACCEPT,
   assetPathError,
@@ -233,17 +236,7 @@ export function AssetStylesWorkspace({
   styles,
 }: AssetStylesWorkspaceProps) {
   const coordinator = useDraftCoordinator();
-  const assetAdapter = useMemo(() => ({
-    load: async () => {
-      const loaded = await getAssets(assets.draftId);
-      return { revision: loaded.revision, value: loaded.assets };
-    },
-    save: async (_value: readonly WorkshopAuthoringAssetDescriptorV1[], expectedRevision: number) => ({ revision: expectedRevision, changed: false }),
-  }), [assets.draftId]);
-  const assetController = useDraftSection<readonly WorkshopAuthoringAssetDescriptorV1[]>('assets', {
-    revision: assets.revision,
-    value: assets.assets,
-  }, assetAdapter);
+  const assetController = useDraftAssets(assets);
   const styleListAdapter = useMemo(() => ({
     load: async () => {
       const loaded = await getStyleList(styles.draftId);
@@ -363,6 +356,7 @@ export function AssetStylesWorkspace({
           file,
           draftId: assets.draftId,
           expectedRevision,
+          purpose: 'asset',
           operation: uploadMode === 'replace'
             ? { kind: 'replace', assetId: replacementAssetId }
             : { kind: 'create', label, path },
@@ -370,7 +364,7 @@ export function AssetStylesWorkspace({
         });
         return { revision: outcome.attached.revision };
       });
-      setUploadOutcome({ kind: 'ok', text: '图片已规范化为 WebP 并附加到草稿。' });
+      setUploadOutcome({ kind: 'ok', text: '图片已上传。' });
       setFile(null);
       // 重置 DOM 中的 file input，否则再次选择同一文件不会触发 change。
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -404,7 +398,7 @@ export function AssetStylesWorkspace({
       );
       setRenameTarget(null);
     } catch (error) {
-      setWorkspaceMessage(error instanceof Error ? error.message : '无法重命名资源');
+      setWorkspaceMessage(error instanceof Error ? error.message : '无法重命名图片');
     } finally {
       setPendingAction(null);
     }
@@ -427,7 +421,7 @@ export function AssetStylesWorkspace({
       );
       setDeleteTarget(null);
     } catch (error) {
-      setWorkspaceMessage(error instanceof Error ? error.message : '无法删除资源');
+      setWorkspaceMessage(error instanceof Error ? error.message : '无法删除图片');
     } finally {
       setPendingAction(null);
     }
@@ -578,32 +572,38 @@ export function AssetStylesWorkspace({
           <h3 className="c-panel__title" id="asset-upload-title">上传图片</h3>
         </div>
         <div className="c-panel__body c-assets-upload" onPaste={handlePaste}>
-          <p className="c-assets-hint">支持 JPEG、PNG 与静态 WebP;服务端会旋转、缩放、去元数据并输出最终 WebP。</p>
+          <p className="c-assets-hint">支持 JPEG、PNG 和静态 WebP。上传后会自动调整尺寸并移除图片中的隐私信息。</p>
           <div className="c-assets-upload__row">
             <div className="c-assets-upload__field c-assets-upload__field--narrow">
               <span className="c-assets-upload__label" id="asset-upload-mode-label">上传方式</span>
               <NativeSelect aria-labelledby="asset-upload-mode-label" value={uploadMode} disabled={!editable || pendingAction !== null} onChange={(event) => setUploadMode(event.currentTarget.value as 'create' | 'replace')}>
-                <NativeSelectOption value="create">新建逻辑资源</NativeSelectOption>
-                <NativeSelectOption value="replace">替换已有资源</NativeSelectOption>
+                <NativeSelectOption value="create">添加新图片</NativeSelectOption>
+                <NativeSelectOption value="replace">替换已有图片</NativeSelectOption>
               </NativeSelect>
             </div>
             {uploadMode === 'create' ? (
               <>
                 <div className="c-assets-upload__field">
-                  <span className="c-assets-upload__label" id="asset-upload-label-label">显示名称</span>
-                  <Input aria-labelledby="asset-upload-label-label" value={label} maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH} disabled={!editable} placeholder="资源显示名称" onChange={(event) => setLabel(event.currentTarget.value)} />
+                  <span className="c-assets-upload__label" id="asset-upload-label-label">图片名称</span>
+                  <Input aria-labelledby="asset-upload-label-label" value={label} maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH} disabled={!editable} placeholder="例如：角色主肖像" onChange={(event) => setLabel(event.currentTarget.value)} />
                 </div>
                 <div className="c-assets-upload__field">
-                  <span className="c-assets-upload__label" id="asset-upload-path-label">规范路径</span>
+                  <span className="c-assets-upload__label" id="asset-upload-path-label">文件路径</span>
                   <Input aria-labelledby="asset-upload-path-label" value={path} disabled={!editable} placeholder="assets/image.webp" onChange={(event) => setPath(event.currentTarget.value)} />
                 </div>
               </>
             ) : (
               <div className="c-assets-upload__field">
-                <span className="c-assets-upload__label" id="asset-upload-replace-label">要替换的资源</span>
+                <span className="c-assets-upload__label" id="asset-upload-replace-label">要替换的图片</span>
                 <NativeSelect aria-labelledby="asset-upload-replace-label" value={replacementAssetId} disabled={!editable || pendingAction !== null} onChange={(event) => setReplacementAssetId(event.currentTarget.value)}>
-                  <NativeSelectOption value="">选择要替换的资源…</NativeSelectOption>
-                  {assetItems.map((asset) => <NativeSelectOption key={asset.assetId} value={asset.assetId}>{asset.label} · {asset.path}</NativeSelectOption>)}
+                  <NativeSelectOption value="">选择要替换的图片…</NativeSelectOption>
+                  {assetItems
+                    .filter((asset) => asset.path !== WORKSHOP_COVER_ASSET_PATH)
+                    .map((asset) => (
+                      <NativeSelectOption key={asset.assetId} value={asset.assetId}>
+                        {asset.label} · {asset.path}
+                      </NativeSelectOption>
+                    ))}
                 </NativeSelect>
               </div>
             )}
@@ -649,7 +649,7 @@ export function AssetStylesWorkspace({
                   <div className="c-meter__fill" style={{ width: `${progress}%` }} />
                 </div>
               </div>
-              {progress >= 100 ? <p className="c-assets-progress__stage">服务器正在规范化并附加到草稿…</p> : null}
+              {progress >= 100 ? <p className="c-assets-progress__stage">正在处理图片…</p> : null}
             </div>
           ) : null}
           <Button
@@ -658,7 +658,7 @@ export function AssetStylesWorkspace({
             disabled={!editable || pendingAction !== null || !uploadReady}
             onClick={() => void attachImage()}
           >
-            {pendingAction === 'upload' ? '正在上传…' : '上传并规范化'}
+            {pendingAction === 'upload' ? '正在上传…' : '上传图片'}
           </Button>
           {uploadOutcome ? (
             <p
@@ -673,7 +673,7 @@ export function AssetStylesWorkspace({
 
       <section className="c-panel" aria-labelledby="asset-library-title">
         <div className="c-panel__head">
-          <h3 className="c-panel__title" id="asset-library-title" tabIndex={-1}>资源库</h3>
+          <h3 className="c-panel__title" id="asset-library-title" tabIndex={-1}>图片库</h3>
           <span className="c-panel__meta">{assetItems.length} 张图片</span>
         </div>
         <div className="c-panel__body">
@@ -712,8 +712,14 @@ export function AssetStylesWorkspace({
                     <p className="c-assets-card__meta">{asset.width} × {asset.height} · {formatBytes(asset.byteLength)} · WebP</p>
                   </div>
                   <div className="c-assets-card__actions">
-                    <Button id={`authoring-asset-${asset.assetId}-rename`} type="button" size="sm" variant="outline" disabled={!editable || pendingAction !== null} onClick={() => setRenameTarget(asset)}>改名</Button>
-                    <Button type="button" size="sm" variant="destructive" disabled={!editable || pendingAction !== null} onClick={() => setDeleteTarget(asset)}>删除</Button>
+                    {asset.path === WORKSHOP_COVER_ASSET_PATH ? (
+                      <span className="c-assets-hint">在“基本信息”中管理封面</span>
+                    ) : (
+                      <>
+                        <Button id={`authoring-asset-${asset.assetId}-rename`} type="button" size="sm" variant="outline" disabled={!editable || pendingAction !== null} onClick={() => setRenameTarget(asset)}>改名</Button>
+                        <Button type="button" size="sm" variant="destructive" disabled={!editable || pendingAction !== null} onClick={() => setDeleteTarget(asset)}>删除</Button>
+                      </>
+                    )}
                   </div>
                   {assetIssuesById.has(asset.assetId) ? (
                     <ul id={`asset-issues-${asset.assetId}`} className="c-assets-issues">

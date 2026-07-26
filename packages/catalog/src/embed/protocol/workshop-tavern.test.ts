@@ -1,0 +1,250 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+  WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+  WORKSHOP_TAVERN_LEGACY_SNAPSHOT_COVERAGE_V1,
+  WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
+  projectWorkshopTavernRegexObservableV1,
+  projectWorkshopTavernWorldbookObservableV1,
+  workshopTavernFrameMessageCodec,
+  workshopTavernHostMessageCodec,
+  workshopTavernSnapshotSchemaV1,
+} from './workshop-tavern';
+
+const channelId = 'channel_0123456789';
+const sessionNonce = 'session_0123456789';
+
+describe('Workshop Tavern protocol codecs', () => {
+  it('round-trips current declarative messages', () => {
+    const encoded = workshopTavernFrameMessageCodec.encode({
+      source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'capture-snapshot',
+      actionId: 'action_0123456789',
+    });
+
+    expect(encoded.schemaVersion).toBe(WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION);
+    expect(workshopTavernFrameMessageCodec.decode(encoded)).toEqual(encoded);
+  });
+
+  it('fails closed on future versions and arbitrary RPC fields', () => {
+    expect(workshopTavernFrameMessageCodec.safeDecode({
+      schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION + 1,
+      data: {
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        channelId,
+        sessionNonce,
+        type: 'capture-snapshot',
+        actionId: 'action_0123456789',
+      },
+    }).success).toBe(false);
+
+    expect(workshopTavernFrameMessageCodec.safeDecode({
+      schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
+      data: {
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        channelId,
+        sessionNonce,
+        type: 'capture-snapshot',
+        actionId: 'action_0123456789',
+        javascript: 'alert(1)',
+      },
+    }).success).toBe(false);
+  });
+
+  it('accepts artifact bytes only as bounded transferable arrays', () => {
+    const result = workshopTavernFrameMessageCodec.safeDecode({
+      schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
+      data: {
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        channelId,
+        sessionNonce,
+        type: 'prepare-apply',
+        actionId: 'action_0123456789',
+        plan: {},
+        artifacts: [{
+          release: {},
+          releaseDocumentBytes: new ArrayBuffer(4),
+          artifactBytes: new ArrayBuffer(4),
+        }],
+      },
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('migrates v1 messages and writes only the current envelope', () => {
+    const historicalFrame = {
+      schemaVersion: 1,
+      data: {
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        channelId,
+        sessionNonce,
+        type: 'capture-snapshot',
+        actionId: 'action_0123456789',
+      },
+    } as const;
+    const historicalFailure = {
+      schemaVersion: 1,
+      data: {
+        source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+        channelId,
+        sessionNonce,
+        type: 'failure',
+        actionId: 'action_0123456789',
+        code: 'host-incompatible',
+        partial: false,
+      },
+    } as const;
+
+    expect(workshopTavernFrameMessageCodec.decode(historicalFrame))
+      .toMatchObject({ schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION });
+    expect(workshopTavernHostMessageCodec.decode(historicalFailure)).toEqual({
+      schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
+      data: historicalFailure.data,
+    });
+  });
+
+  it('carries only bounded stage and field diagnostics', () => {
+    const encoded = workshopTavernHostMessageCodec.encode({
+      source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'failure',
+      actionId: 'action_0123456789',
+      code: 'host-incompatible',
+      partial: false,
+      diagnostic: {
+        stage: 'content-projection',
+        field: 'worldbook-entry.strategy.keys-secondary.logic',
+      },
+    });
+
+    expect(workshopTavernHostMessageCodec.decode(encoded)).toEqual(encoded);
+    expect(workshopTavernHostMessageCodec.safeDecode({
+      ...encoded,
+      data: {
+        ...encoded.data,
+        diagnostic: {
+          stage: 'content-projection',
+          field: 'worldbook-entry.strategy.keys-secondary.logic',
+          content: 'private worldbook body',
+        },
+      },
+    }).success).toBe(false);
+  });
+
+  it('defines built-in identity from Tavern-observable behavior only', () => {
+    const worldbook = {
+      uid: 1,
+      name: 'Source locator',
+      enabled: true,
+      strategy: {
+        type: 'selective' as const,
+        keys: ['alpha'],
+        keysSecondary: { logic: 'and_any' as const, keys: [] },
+        scanDepth: 'same_as_global' as const,
+      },
+      position: {
+        type: 'at_depth' as const,
+        role: 'system' as const,
+        depth: 4,
+        order: 100,
+      },
+      content: 'observable body',
+      probability: 100,
+      recursion: {
+        preventIncoming: false,
+        preventOutgoing: false,
+        delayUntil: null,
+      },
+      effect: { sticky: null, cooldown: null, delay: null },
+    };
+    const baseline = projectWorkshopTavernWorldbookObservableV1(worldbook);
+
+    expect(projectWorkshopTavernWorldbookObservableV1({
+      ...worldbook,
+      uid: 99,
+      name: 'Managed marker',
+      enabled: false,
+    })).toEqual(baseline);
+    expect(projectWorkshopTavernWorldbookObservableV1({
+      ...worldbook,
+      content: 'changed body',
+    })).not.toEqual(baseline);
+
+    const regex = {
+      id: '42f2dc7e-7433-420e-a2c1-b66c4de0f3bb',
+      scriptName: 'Source locator',
+      enabled: true,
+      findRegex: '/foo/g',
+      replaceString: 'bar',
+      trimStrings: [],
+      source: {
+        userInput: true,
+        aiOutput: false,
+        slashCommand: false,
+        worldInfo: false,
+        reasoning: false,
+      },
+      destination: { display: true, prompt: true },
+      runOnEdit: false,
+      minDepth: null,
+      maxDepth: null,
+    };
+    expect(projectWorkshopTavernRegexObservableV1({
+      ...regex,
+      id: '123e4567-e89b-42d3-a456-426614174000',
+      scriptName: 'Managed marker',
+      enabled: false,
+    })).toEqual(projectWorkshopTavernRegexObservableV1(regex));
+  });
+
+  it('normalizes historical snapshots to capability-driven partial coverage', () => {
+    const snapshot = workshopTavernSnapshotSchemaV1.parse({
+      snapshotId: 'snapshot_0123456789',
+      cardName: 'Character',
+      installation: null,
+      worldbookEntries: [],
+      regexes: [],
+      diagnostics: [],
+    });
+
+    expect(snapshot.coverage).toEqual(
+      WORKSHOP_TAVERN_LEGACY_SNAPSHOT_COVERAGE_V1,
+    );
+    expect(snapshot.externalRegexes).toEqual([]);
+    expect(snapshot.environment).toEqual({ runtime: null, extensions: [] });
+
+    const migrated = workshopTavernHostMessageCodec.decode({
+      schemaVersion: 2,
+      data: {
+        source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+        channelId,
+        sessionNonce,
+        type: 'snapshot',
+        actionId: 'action_0123456789',
+        snapshot: {
+          snapshotId: 'snapshot_0123456789',
+          cardName: 'Character',
+          installation: null,
+          worldbookEntries: [],
+          regexes: [],
+          diagnostics: [],
+        },
+      },
+    });
+    expect(migrated).toMatchObject({
+      schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
+      data: {
+        snapshot: {
+          coverage: WORKSHOP_TAVERN_LEGACY_SNAPSHOT_COVERAGE_V1,
+          externalRegexes: [],
+          environment: { runtime: null, extensions: [] },
+        },
+      },
+    });
+  });
+});

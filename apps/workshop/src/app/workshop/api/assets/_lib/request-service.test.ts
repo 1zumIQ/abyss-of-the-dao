@@ -22,7 +22,9 @@ const actor: WorkshopActor = {
 const transaction = Object.freeze({ kind: 'identity-transaction' });
 const uploadIntentId = '01890d57-02d8-7cc1-98a1-123456789abd';
 const pathname = `quarantine/${uploadIntentId}/source` as ServerOwnedBlobPathname;
-const uploadCallbackUrl = 'https://daoyuan.example/workshop/api/assets/uploads';
+const uploadCallbackUrl =
+  'https://daoyuan.example/workshop/api/internal/blob/upload-completed';
+const declaredByteLength = 1_787_736;
 const request = new Request('https://daoyuan.example/workshop/api/assets/uploads', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
@@ -106,18 +108,46 @@ describe('Workshop image asset request service', () => {
     >(async () => ({
       pathname,
       allowedContentTypes: ['image/jpeg', 'image/png', 'image/webp'],
-      maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+      maximumSizeInBytes: declaredByteLength,
       validUntil: 601_000,
       tokenPayload: uploadIntentId,
       callbackUrl: uploadCallbackUrl,
     }));
+    const handleUpload = vi.fn(async (input: WorkshopClientUploadRequest) => {
+      const policy = await input.authorize(pathname, uploadIntentId, false);
+      expect(policy.maximumSizeInBytes).toBe(declaredByteLength);
+      return {
+        type: 'blob.generate-client-token' as const,
+        clientToken: 'opaque-client-token',
+      };
+    });
+    const service = createWorkshopImageAssetRequestService(
+      requestIdentity(),
+      { authorizeUpload } as never,
+      privateStoreWith(handleUpload),
+      { uploadCallbackUrl, now: () => 1_000 },
+    );
+
+    await expect(
+      service.generateUploadToken(request, { type: 'sdk-body' }, environment),
+    ).resolves.toEqual({
+      type: 'blob.generate-client-token',
+      clientToken: 'opaque-client-token',
+    });
+    expect(authorizeUpload).toHaveBeenCalledWith(actor, transaction, {
+      requestedPathname: pathname,
+      uploadIntentId,
+    });
+  });
+
+  it('completes a verified provider callback without reading user identity', async () => {
+    const identity = requestIdentity();
+    const withMutationActor = vi.spyOn(identity, 'withMutationActor');
     const recordUploadCallback = vi.fn<
       WorkshopImageAssetService<typeof transaction>['recordUploadCallback']
     >(async () => undefined);
     const handleUpload = vi.fn(async (input: WorkshopClientUploadRequest) => {
-      const policy = await input.authorize(pathname, uploadIntentId, false);
-      expect(policy.maximumSizeInBytes).toBe(WORKSHOP_RAW_IMAGE_MAX_BYTES);
-      await input.completed?.({
+      await input.completed({
         blob: {
           pathname,
           url: 'https://private-store.example/quarantine/source',
@@ -130,20 +160,24 @@ describe('Workshop image asset request service', () => {
       return { type: 'blob.upload-completed' as const, response: 'ok' as const };
     });
     const service = createWorkshopImageAssetRequestService(
-      requestIdentity(),
-      { authorizeUpload, recordUploadCallback } as never,
+      identity,
+      { recordUploadCallback } as never,
       privateStoreWith(handleUpload),
-      { uploadCallbackUrl, now: () => 1_000 },
+      { uploadCallbackUrl },
     );
+    const callbackRequest = new Request(uploadCallbackUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
 
-    await expect(service.handleUpload(request, { type: 'sdk-body' }, environment)).resolves.toEqual({
+    await expect(
+      service.completeUpload(callbackRequest, { type: 'sdk-body' }),
+    ).resolves.toEqual({
       type: 'blob.upload-completed',
       response: 'ok',
     });
-    expect(authorizeUpload).toHaveBeenCalledWith(actor, transaction, {
-      requestedPathname: pathname,
-      uploadIntentId,
-    });
+    expect(withMutationActor).not.toHaveBeenCalled();
     expect(recordUploadCallback).toHaveBeenCalledWith({ uploadIntentId });
     expect(recordUploadCallback).not.toHaveBeenCalledWith(expect.objectContaining({
       pathname,
@@ -161,7 +195,8 @@ describe('Workshop image asset request service', () => {
       maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
       validUntil: 601_000,
       tokenPayload: uploadIntentId,
-      callbackUrl: 'https://attacker.example/workshop/api/assets/uploads',
+      callbackUrl:
+        'https://attacker.example/workshop/api/internal/blob/upload-completed',
     }));
     const multipartStore = privateStoreWith(async (input) => {
       await input.authorize(pathname, uploadIntentId, true);
@@ -174,7 +209,9 @@ describe('Workshop image asset request service', () => {
       { uploadCallbackUrl, now: () => 1_000 },
     );
 
-    await expect(service.handleUpload(request, {}, environment)).rejects.toEqual(
+    await expect(
+      service.generateUploadToken(request, {}, environment),
+    ).rejects.toEqual(
       expect.objectContaining({
         boundary: 'request',
       }),
@@ -191,7 +228,9 @@ describe('Workshop image asset request service', () => {
       policyStore,
       { uploadCallbackUrl, now: () => 1_000 },
     );
-    await expect(policyService.handleUpload(request, {}, environment)).rejects.toEqual(
+    await expect(
+      policyService.generateUploadToken(request, {}, environment),
+    ).rejects.toEqual(
       expect.objectContaining({
         boundary: 'policy',
       }),
@@ -199,9 +238,10 @@ describe('Workshop image asset request service', () => {
   });
 
   it.each([
-    WORKSHOP_RAW_IMAGE_MAX_BYTES - 1,
+    0,
+    1.5,
     WORKSHOP_RAW_IMAGE_MAX_BYTES + 1,
-  ])('rejects a non-canonical client upload size limit of %i bytes', async (
+  ])('rejects an invalid client upload size limit of %i bytes', async (
     maximumSizeInBytes,
   ) => {
     const authorizeUpload = vi.fn<
@@ -225,7 +265,9 @@ describe('Workshop image asset request service', () => {
       { uploadCallbackUrl, now: () => 1_000 },
     );
 
-    await expect(service.handleUpload(request, {}, environment)).rejects.toEqual(
+    await expect(
+      service.generateUploadToken(request, {}, environment),
+    ).rejects.toEqual(
       expect.objectContaining({ boundary: 'policy' }),
     );
   });
@@ -246,9 +288,27 @@ describe('Workshop image asset request service', () => {
         return { actor, created: false, lookupKeyRotated: false, result };
       },
     };
-    const claimNormalization = vi.fn(async () => {
+    let normalizationClaimCount = 0;
+    const claimNormalization = vi.fn<
+      WorkshopImageAssetService<typeof transaction>['claimNormalization']
+    >(async () => {
       order.push('normalization-claimed');
-      return { leaseId: 'claim' };
+      normalizationClaimCount += 1;
+      if (normalizationClaimCount === 1) {
+        return {
+          kind: 'reserved',
+          uploadIntentId,
+          environment: 'preview',
+          quarantinePathname: pathname,
+          declaredByteLength: 1,
+        };
+      }
+      return { kind: 'claimed', leaseId: 'claim' } as never;
+    });
+    const reconcileReservedUpload = vi.fn<
+      WorkshopImageAssetService<typeof transaction>['reconcileReservedUpload']
+    >(async () => {
+      order.push('upload-reconciled');
     });
     const completeNormalization = vi.fn<
       WorkshopImageAssetService<typeof transaction>['completeNormalization']
@@ -273,6 +333,7 @@ describe('Workshop image asset request service', () => {
       identity,
       {
         claimNormalization,
+        reconcileReservedUpload,
         completeNormalization,
         getPreviewDescriptor,
         openPreview,
@@ -289,12 +350,23 @@ describe('Workshop image asset request service', () => {
     expect(order).toEqual([
       'normalization-claimed',
       'normalization-transaction-ended',
+      'upload-reconciled',
+      'normalization-claimed',
+      'normalization-transaction-ended',
       'normalization-completed',
       'preview-authorized',
       'preview-transaction-ended',
       'preview-opened',
     ]);
     expect(completeNormalization.mock.calls[0]?.[1]).toEqual({
+      signal: request.signal,
+    });
+    expect(reconcileReservedUpload.mock.calls[0]?.[0]).toMatchObject({
+      kind: 'reserved',
+      uploadIntentId,
+      quarantinePathname: pathname,
+    });
+    expect(reconcileReservedUpload.mock.calls[0]?.[1]).toEqual({
       signal: request.signal,
     });
     expect(openPreview).toHaveBeenCalledTimes(1);

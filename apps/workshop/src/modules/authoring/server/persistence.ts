@@ -106,7 +106,10 @@ export type MutateDraftAssetRecord = Readonly<{
   assetId: string;
   expectedRevision: number;
   references: PreparedDraftAssetReferenceRewrite;
-  operation: Readonly<{ kind: 'rename'; path: string }> | Readonly<{ kind: 'delete' }>;
+  operation:
+    | Readonly<{ kind: 'rename'; path: string }>
+    | Readonly<{ kind: 'delete' }>
+    | Readonly<{ kind: 'delete_cover' }>;
 }>;
 
 export interface WorkshopAuthoringPersistence<Transaction> {

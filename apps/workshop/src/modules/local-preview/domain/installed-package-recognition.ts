@@ -243,7 +243,7 @@ function compareGroups(
 }
 
 function createRegistryReleaseLookup(
-  index: VerifiedPinnedRegistryIndexV1['wire'],
+  index: VerifiedPinnedRegistryIndexV1['current'],
 ): ReadonlyMap<string, RegistryReleaseRecognitionFact> {
   const lookup = new Map<string, RegistryReleaseRecognitionFact>();
   for (const registryPackage of index.packages) {
@@ -391,7 +391,7 @@ export function recognizeInstalledPackageReleases(
   snapshot: LocalSnapshotV1,
   pinnedIndex: VerifiedPinnedRegistryIndexV1,
 ): InstalledPackageRecognitionV1 {
-  const index = requireVerifiedPinnedRegistryIndexV1(pinnedIndex).wire;
+  const index = requireVerifiedPinnedRegistryIndexV1(pinnedIndex).current;
   const observations = collectMarkerObservations(snapshot);
   const registryReleaseLookup = createRegistryReleaseLookup(index);
   const groupsByKey = new Map<string, MutableRecognitionGroup>();

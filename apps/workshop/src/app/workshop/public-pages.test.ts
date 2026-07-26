@@ -40,7 +40,7 @@ describe('Workshop public page delivery', () => {
     expect(source).toContain('getConsumerPackagePage');
     expect(source).toContain('getConsumerExactReleasePage');
     expect(source).toContain('getConsumerPublisherPage');
-    expect(source).toContain('consumerDirectoryPageEnvelopeSchemaV1');
+    expect(source).toContain('consumerDirectoryPageEnvelopeSchemaV2');
     expect(source).not.toContain('loadWorkshopMaterializedReleaseDocument');
     expect(source).not.toContain('getWorkshopRegistryService');
     expect(source).not.toContain('Promise.all');
@@ -67,7 +67,7 @@ describe('Workshop public page delivery', () => {
     );
 
     expect(releaseView).toContain("release.availability === 'available'");
-    expect(releaseView).toContain('这个版本已撤回，禁止新安装');
+    expect(releaseView).toContain('这个版本已撤回');
     expect(releaseView).not.toContain('signingKeyId');
     expect(releaseView).not.toContain('hasReadme');
     expect(releaseView).not.toContain('downloadUrl');
@@ -118,6 +118,14 @@ describe('Workshop public page delivery', () => {
     expect(filters).toContain('<Form');
     expect(filters).not.toContain('method="get"');
     expect(filters).not.toContain('<form');
+  });
+
+  it('keeps public filters in one compact responsive row', () => {
+    const styles = routeSource('../../modules/registry/ui/registry.css');
+    expect(styles).toContain('flex-wrap: nowrap');
+    expect(styles).toContain('.c-pub-filters__search');
+    expect(styles).toContain('min-width: 0');
+    expect(styles).toContain('width: clamp(6.5rem, 24vw, 7.5rem)');
   });
 
   it('drops marketing hero copy and English eyebrows from public pages', () => {
@@ -189,11 +197,12 @@ describe('Workshop public page delivery', () => {
 
     for (const nonConsumerLayout of [
       './layout.tsx',
-      './admin/layout.tsx',
-      './create/layout.tsx',
-      './dashboard/layout.tsx',
-      './drafts/layout.tsx',
-      './review/layout.tsx',
+      './(private)/layout.tsx',
+      './(private)/admin/layout.tsx',
+      './(private)/create/layout.tsx',
+      './(private)/dashboard/layout.tsx',
+      './(private)/drafts/layout.tsx',
+      './(private)/review/layout.tsx',
     ]) {
       expect(routeSource(nonConsumerLayout)).not.toContain(
         'WorkshopPreviewProvider',
@@ -219,6 +228,33 @@ describe('Workshop public page delivery', () => {
       './(consumer)/configurations/[configurationId]/page.tsx',
     ]) {
       expect(routeExists(consumerOwner)).toBe(true);
+    }
+  });
+
+  it('isolates session-scoped private data from the anonymous preview runtime', () => {
+    const rootLayout = routeSource('./layout.tsx');
+    const consumerLayout = routeSource('./(consumer)/layout.tsx');
+    const privateLayout = routeSource('./(private)/layout.tsx');
+
+    expect(rootLayout).toContain('WorkshopTavernBridgeLifecycle');
+    expect(rootLayout).not.toContain('WorkshopDataScopeBridge');
+    expect(consumerLayout).toContain('WorkshopPreviewProvider');
+    expect(consumerLayout).not.toContain('WorkshopDataScopeBridge');
+    expect(privateLayout.match(/<WorkshopDataScopeBridge>/gu)).toHaveLength(1);
+
+    for (const privateRoute of [
+      'admin',
+      'create',
+      'dashboard',
+      'drafts',
+      'review',
+    ]) {
+      const groupedLayout = `./(private)/${privateRoute}/layout.tsx`;
+      expect(routeExists(groupedLayout)).toBe(true);
+      expect(routeSource(groupedLayout)).not.toContain(
+        'WorkshopDataScopeBridge',
+      );
+      expect(routeExists(`./${privateRoute}/layout.tsx`)).toBe(false);
     }
   });
 
@@ -260,7 +296,6 @@ describe('Workshop public page delivery', () => {
     );
 
     expect(page).toContain('LocalPreviewWorkspace');
-    expect(page).toContain('c-preview-privacy-note');
     expect(page).not.toContain('force-dynamic');
     expect(page).not.toContain('searchParams');
     expect(loading).toContain('c-preview-skeleton');
@@ -277,7 +312,6 @@ describe('Workshop public page delivery', () => {
     expect(globalStyles).toContain(
       '@import "../modules/local-preview/ui/local-preview.css";',
     );
-    expect(previewStyles).toContain('.c-preview-privacy-note');
     expect(previewStyles).toContain('.c-preview-skeleton');
 
     for (const source of [page, loading, workspace, legacyDetail]) {

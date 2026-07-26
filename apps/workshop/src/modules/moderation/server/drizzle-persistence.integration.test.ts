@@ -103,6 +103,7 @@ const registryRelease = {
   },
   dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
   conflicts: {},
+  thumbnail: null,
   releaseDocument: {
     pathname:
       `packages/${ids.publishedPackage}/releases/1.0.0/release-document.json`,
@@ -111,7 +112,6 @@ const registryRelease = {
     mediaType: 'application/json' as const,
   },
   artifact: {
-    pathname: `packages/${ids.publishedPackage}/releases/1.0.0/artifact.dymod`,
     sha256: registryArtifactHash,
     byteLength: 1_024,
     mediaType: 'application/vnd.daoyuan.dymod+zip' as const,

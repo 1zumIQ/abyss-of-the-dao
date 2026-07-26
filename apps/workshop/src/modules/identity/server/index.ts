@@ -39,6 +39,9 @@ export {
   type WorkshopProfilePersistence,
   type WorkshopProfileResolution,
   type WorkshopPublisherPublicProjectionProducer,
+  type WorkshopReadOnlyProfileCallback,
+  type WorkshopReadOnlyProfileOutcome,
+  type WorkshopReadOnlyProfileResolution,
 } from './profile-persistence';
 export {
   createWorkshopIdentityService,
@@ -47,10 +50,13 @@ export {
   type WorkshopIdentityMutationOutcome,
   type WorkshopIdentityService,
   type WorkshopProfileIdGenerator,
+  type WorkshopReadOnlyActorOutcome,
 } from './profile-service';
 export {
   createWorkshopRequestIdentity,
   hasWorkshopPrimarySession,
+  hasWorkshopSession,
+  type WorkshopReadOnlyRequestIdentity,
   type WorkshopRequestIdentity,
 } from './request-actor';
 export {
@@ -61,6 +67,8 @@ export {
   createDrizzleWorkshopAdminBootstrapPersistence,
 } from './drizzle-rbac-persistence';
 export {
+  type WorkshopAdminBootstrapPersistence,
+  type WorkshopBootstrapAdminInspection,
   type WorkshopBootstrapAdminRecord,
   type WorkshopBootstrapAdminResult,
 } from './rbac-persistence';
@@ -71,7 +79,14 @@ export {
 } from './rbac-service';
 export {
   createDrizzleWorkshopPublisherAdministrationPersistence,
+  createDrizzleWorkshopOperatorRoleGrantPersistence,
 } from './drizzle-publisher-administration';
+export {
+  createWorkshopOperatorRoleGrantService,
+  WORKSHOP_OPERATOR_ROLE_GRANT_REASON,
+  WorkshopOperatorRoleGrantError,
+  type WorkshopOperatorRoleGrantOutcome,
+} from './operator-role-grant';
 export {
   type WorkshopPublisherAdministrationAuditReplay,
   type WorkshopPublisherAdministrationPersistence,

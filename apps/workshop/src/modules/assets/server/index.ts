@@ -11,11 +11,13 @@ export type {
   NormalizeImageClaim,
   PrivateImagePreviewDescriptor,
   ReadyImageClaim,
+  ReservedImageClaim,
   WorkshopImageAssetPersistence,
   WorkshopImagePersistenceResult,
 } from './persistence';
 export {
   createWorkshopImageAssetRequestService,
+  WORKSHOP_IMAGE_UPLOAD_CALLBACK_PATH,
   WorkshopImageRequestProtocolError,
   type CreateWorkshopImageAssetRequestServiceOptions,
   type WorkshopImageAssetRequestService,

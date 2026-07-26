@@ -1,4 +1,8 @@
 import {
+  workshopTavernObservableHashPayloadV1,
+  type WorkshopTavernSnapshotCoverageV1,
+} from '@daoyuan/catalog/embed/protocol';
+import {
   cardManifestCodec,
   canonicalizeJson,
   computeCardManifestHash,
@@ -14,6 +18,7 @@ import {
 import {
   localRegexSourceLocatorSchema,
   localWorldbookSourceLocatorSchema,
+  type LocalEntryContentIdentityV1,
   type LocalRegexProjectionV1,
   type LocalSnapshotV1,
   type LocalWorldbookProjectionV1,
@@ -26,6 +31,7 @@ import {
 export const localManagedEntryBindingStatuses = [
   'exact',
   'modified',
+  'unverified',
   'ambiguous',
   'unmatched',
 ] as const;
@@ -36,6 +42,7 @@ export type LocalManagedEntryBindingStatus =
 export const localCardManifestBindingDiagnosticCodes = [
   'CARD_MANIFEST_NAME_MISMATCH',
   'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED',
+  'CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING',
   'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
   'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED',
   'CARD_MANIFEST_ENTRY_ENABLED_INVALID',
@@ -55,7 +62,7 @@ type LocalManagedEntryBindingBaseV1 = Readonly<{
 }>;
 
 export type LocalManagedEntryLocatedBindingV1 = LocalManagedEntryBindingBaseV1 & Readonly<{
-  status: 'exact' | 'modified';
+  status: 'exact' | 'modified' | 'unverified';
   sourceIndex: number;
   enabled: boolean | null;
 }>;
@@ -72,7 +79,7 @@ export type LocalManagedEntryBindingV1 =
 
 export type ExactLocalCardManifestBindingV1 = Readonly<{
   status: 'exact';
-  coverage: 'partial';
+  coverage: WorkshopTavernSnapshotCoverageV1;
   coreVersion: CardCoreVersion;
   cardManifestHash: SourceContentHash;
   matchedNameKind: 'formal' | 'alias';
@@ -83,7 +90,7 @@ export type ExactLocalCardManifestBindingV1 = Readonly<{
 
 export type UnsupportedLocalCardManifestBindingV1 = Readonly<{
   status: 'unsupported-card';
-  coverage: 'partial';
+  coverage: WorkshopTavernSnapshotCoverageV1;
   coreVersion: null;
   cardManifestHash: null;
   matchedNameKind: null;
@@ -101,7 +108,7 @@ type LocalSourceCandidate = Readonly<{
   sourceId: number | string | null;
   sourceName: string | null;
   enabled: boolean | null;
-  raw: unknown;
+  contentIdentity: LocalEntryContentIdentityV1;
 }>;
 
 type LocalSourceCandidateIndex = Readonly<{
@@ -117,25 +124,6 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function readLocalSourceArrays(snapshot: LocalSnapshotV1): Readonly<{
-  worldbooks: readonly unknown[];
-  regexes: readonly unknown[];
-}> {
-  const data = snapshot.raw.data;
-  if (!isRecord(data)) throw new TypeError('LocalSnapshot data projection invariant failed');
-  const characterBook = data.character_book;
-  const extensions = data.extensions;
-  if (!isRecord(characterBook) || !isRecord(extensions)) {
-    throw new TypeError('LocalSnapshot entry-container invariant failed');
-  }
-  const worldbooks = characterBook.entries;
-  const regexes = extensions.regex_scripts;
-  if (!Array.isArray(worldbooks) || !Array.isArray(regexes)) {
-    throw new TypeError('LocalSnapshot entry-array invariant failed');
-  }
-  return { worldbooks, regexes };
-}
-
 function parseField<Output>(
   schema: Readonly<{ safeParse(value: unknown):
     | Readonly<{ success: true; data: Output }>
@@ -148,40 +136,50 @@ function parseField<Output>(
 
 function createWorldbookCandidates(
   projections: readonly LocalWorldbookProjectionV1[],
-  rawEntries: readonly unknown[],
 ): readonly LocalSourceCandidate[] {
   return projections.map((projection) => {
-    const raw = rawEntries[projection.sourceIndex];
+    const sourceRecord = projection.contentIdentity.kind === 'source-record'
+      && isRecord(projection.contentIdentity.value)
+      ? projection.contentIdentity.value
+      : null;
     return Object.freeze({
       sourceIndex: projection.sourceIndex,
-      sourceId: isRecord(raw)
-        ? parseField(localWorldbookSourceLocatorSchema.shape.id, raw.id)
-        : null,
-      sourceName: isRecord(raw)
-        ? parseField(localWorldbookSourceLocatorSchema.shape.comment, raw.comment)
-        : null,
+      sourceId: sourceRecord === null
+        ? projection.locator?.sourceId ?? null
+        : parseField(localWorldbookSourceLocatorSchema.shape.id, sourceRecord.id),
+      sourceName: sourceRecord === null
+        ? projection.locator?.sourceName ?? null
+        : parseField(
+          localWorldbookSourceLocatorSchema.shape.comment,
+          sourceRecord.comment,
+        ),
       enabled: projection.enabled,
-      raw,
+      contentIdentity: projection.contentIdentity,
     });
   });
 }
 
 function createRegexCandidates(
   projections: readonly LocalRegexProjectionV1[],
-  rawEntries: readonly unknown[],
 ): readonly LocalSourceCandidate[] {
   return projections.map((projection) => {
-    const raw = rawEntries[projection.sourceIndex];
+    const sourceRecord = projection.contentIdentity.kind === 'source-record'
+      && isRecord(projection.contentIdentity.value)
+      ? projection.contentIdentity.value
+      : null;
     return Object.freeze({
       sourceIndex: projection.sourceIndex,
-      sourceId: isRecord(raw)
-        ? parseField(localRegexSourceLocatorSchema.shape.id, raw.id)
-        : null,
-      sourceName: isRecord(raw)
-        ? parseField(localRegexSourceLocatorSchema.shape.scriptName, raw.scriptName)
-        : null,
+      sourceId: sourceRecord === null
+        ? projection.locator?.sourceId ?? null
+        : parseField(localRegexSourceLocatorSchema.shape.id, sourceRecord.id),
+      sourceName: sourceRecord === null
+        ? projection.locator?.sourceName ?? null
+        : parseField(
+          localRegexSourceLocatorSchema.shape.scriptName,
+          sourceRecord.scriptName,
+        ),
       enabled: projection.enabled,
-      raw,
+      contentIdentity: projection.contentIdentity,
     });
   });
 }
@@ -214,11 +212,17 @@ function indexCandidates(
   return Object.freeze({ byId, byName });
 }
 
-async function computeLocalSourceRecordHash(raw: unknown): Promise<SourceContentHash> {
-  if (!isRecord(raw)) {
+async function computeLocalIdentityHash(
+  identity: LocalEntryContentIdentityV1,
+): Promise<SourceContentHash> {
+  if (identity.kind === 'source-record' && !isRecord(identity.value)) {
     throw new TypeError('Located LocalSnapshot source entry must be a JSON object');
   }
-  const canonical = canonicalizeJson(raw);
+  const canonical = canonicalizeJson(
+    identity.kind === 'source-record'
+      ? identity.value
+      : workshopTavernObservableHashPayloadV1(identity.value),
+  );
   const bytes = new TextEncoder().encode(canonical);
   const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
   const hex = Array.from(new Uint8Array(digest), (byte) => (
@@ -277,8 +281,33 @@ async function bindManagedEntry(
     });
   }
 
-  const localContentHash = await computeLocalSourceRecordHash(located.candidate.raw);
-  const status = localContentHash === definition.sourceBinding.contentHash
+  if (
+    located.candidate.contentIdentity.kind === 'tavern-observable'
+    && definition.sourceBinding.tavernObservableHash === undefined
+  ) {
+    const diagnostics: LocalCardManifestBindingDiagnostic[] = [
+      diagnostic('CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING'),
+    ];
+    if (located.candidate.enabled === null) {
+      diagnostics.push(diagnostic('CARD_MANIFEST_ENTRY_ENABLED_INVALID'));
+    }
+    return Object.freeze({
+      entryId: definition.entryId,
+      kind: definition.kind,
+      status: 'unverified',
+      sourceIndex: located.candidate.sourceIndex,
+      enabled: located.candidate.enabled,
+      diagnostics: Object.freeze(diagnostics),
+    });
+  }
+
+  const localContentHash = await computeLocalIdentityHash(
+    located.candidate.contentIdentity,
+  );
+  const expectedContentHash = located.candidate.contentIdentity.kind === 'source-record'
+    ? definition.sourceBinding.contentHash
+    : definition.sourceBinding.tavernObservableHash;
+  const status = localContentHash === expectedContentHash
     ? 'exact' as const
     : 'modified' as const;
   const diagnostics: LocalCardManifestBindingDiagnostic[] = [];
@@ -323,7 +352,7 @@ export async function bindLocalSnapshotToCardManifest(
   pinnedIndex: VerifiedPinnedRegistryIndexV1,
 ): Promise<LocalCardManifestBindingV1> {
   const manifests = requireVerifiedPinnedRegistryIndexV1(pinnedIndex)
-    .wire.cardManifests;
+    .current.cardManifests;
   const nameIndex = createCardManifestExactNameIndex(manifests);
   const nameMatch = nameIndex.find(snapshot.projection.cardName);
   if (!nameMatch) return createUnsupportedCardBinding(snapshot);
@@ -333,14 +362,11 @@ export async function bindLocalSnapshotToCardManifest(
   ));
   if (!manifest) throw new TypeError('CardManifest exact-name index invariant failed');
 
-  const rawEntries = readLocalSourceArrays(snapshot);
   const worldbookCandidates = indexCandidates(createWorldbookCandidates(
     snapshot.projection.worldbooks,
-    rawEntries.worldbooks,
   ));
   const regexCandidates = indexCandidates(createRegexCandidates(
     snapshot.projection.regexes,
-    rawEntries.regexes,
   ));
   const [cardManifestHash, entries] = await Promise.all([
     computeCardManifestHash(cardManifestCodec.encode(manifest)),

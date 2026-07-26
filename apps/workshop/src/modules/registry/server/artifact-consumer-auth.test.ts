@@ -1,0 +1,170 @@
+import { readVerifiedAuthSession } from '@daoyuan/auth/server/principal';
+import {
+  derivePseudonymousConsumerSubject,
+} from '@daoyuan/auth/server/dpop-consumer';
+import {
+  AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
+} from '@daoyuan/auth/session/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  createArtifactConsumerAuthenticator,
+  type ArtifactConsumerDpopVerifier,
+} from './artifact-consumer-auth';
+
+vi.mock('@daoyuan/auth/server/principal', () => ({
+  readVerifiedAuthSession: vi.fn(),
+}));
+
+const environment = Object.freeze({
+  VERCEL_ENV: 'preview',
+  APPLAUSE_IP_HMAC_SECRET: Buffer.alloc(32, 7).toString('base64'),
+});
+const resource = Object.freeze({
+  method: 'GET' as const,
+  canonicalPath:
+    `/workshop/api/registry/packages/${
+      encodeURIComponent(`mod:pub_v1_${'a'.repeat(32)}.auth`)
+    }/releases/1.0.0/artifact`,
+});
+
+function request(headers?: HeadersInit) {
+  return new Request(`https://workshop.example${resource.canonicalPath}`, {
+    headers,
+  });
+}
+
+function verifiedSession(subject: string) {
+  return {
+    principal: { provider: 'discord' as const, subject },
+    identitySnapshot: {
+      username: 'fixture',
+      displayName: 'Fixture',
+      avatarHash: null,
+    },
+    issuedAt: 1_722_000_000,
+  };
+}
+
+beforeEach(() => {
+  vi.mocked(readVerifiedAuthSession).mockReset();
+});
+
+describe('artifact consumer authentication composition', () => {
+  it('uses primary-with-embed Cookie authority before any DPoP transport', async () => {
+    vi.mocked(readVerifiedAuthSession).mockResolvedValue(
+      verifiedSession('stable-subject'),
+    );
+    const dpopVerifier = vi.fn<ArtifactConsumerDpopVerifier>(async () => ({
+      kind: 'authenticated',
+      subject: 'different-subject',
+    }));
+    const authenticate = createArtifactConsumerAuthenticator({ dpopVerifier });
+
+    const result = await authenticate(request({
+      Authorization: 'DPoP access-token',
+      DPoP: 'proof',
+    }), resource, environment);
+
+    expect(result).toMatchObject({
+      kind: 'authenticated',
+      principal: { transport: 'cookie' },
+    });
+    expect(dpopVerifier).not.toHaveBeenCalled();
+    expect(readVerifiedAuthSession).toHaveBeenCalledWith(
+      expect.any(Request),
+      environment,
+      { sources: AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK },
+    );
+  });
+
+  it('normalizes Cookie and DPoP forms of one policy subject to one identifier', async () => {
+    vi.mocked(readVerifiedAuthSession).mockResolvedValueOnce(
+      verifiedSession('stable-subject'),
+    );
+    const cookie = await createArtifactConsumerAuthenticator()(
+      request(),
+      resource,
+      environment,
+    );
+
+    vi.mocked(readVerifiedAuthSession).mockResolvedValueOnce(null);
+    const dpop = await createArtifactConsumerAuthenticator({
+      dpopVerifier: async () => ({
+        kind: 'authenticated',
+        subject: derivePseudonymousConsumerSubject('stable-subject', {
+          environment: 'preview',
+          hmacSecret: Buffer.alloc(32, 7),
+        }),
+      }),
+    })(
+      request({
+        Authorization: 'DPoP access-token',
+        DPoP: 'proof',
+      }),
+      resource,
+      environment,
+    );
+
+    expect(cookie).toMatchObject({ kind: 'authenticated' });
+    expect(dpop).toMatchObject({ kind: 'authenticated' });
+    if (cookie.kind !== 'authenticated' || dpop.kind !== 'authenticated') {
+      throw new Error('Fixture authentication unexpectedly failed');
+    }
+    expect(cookie.principal.identifier).toBe(dpop.principal.identifier);
+    expect(cookie.principal.transport).toBe('cookie');
+    expect(dpop.principal.transport).toBe('dpop');
+  });
+
+  it('does not invoke the pending DPoP adapter unless credentials are present', async () => {
+    vi.mocked(readVerifiedAuthSession).mockResolvedValue(null);
+    const dpopVerifier = vi.fn<ArtifactConsumerDpopVerifier>();
+    const result = await createArtifactConsumerAuthenticator({ dpopVerifier })(
+      request(),
+      resource,
+      environment,
+    );
+    expect(result).toEqual({ kind: 'unauthenticated' });
+    expect(dpopVerifier).not.toHaveBeenCalled();
+  });
+
+  it('fails unavailable when DPoP is carried without the shared verifier seam', async () => {
+    vi.mocked(readVerifiedAuthSession).mockResolvedValue(null);
+    await expect(createArtifactConsumerAuthenticator()(
+      request({
+        Authorization: 'DPoP access-token',
+        DPoP: 'proof',
+      }),
+      resource,
+      environment,
+    )).resolves.toEqual({ kind: 'unavailable' });
+  });
+
+  it('fails unavailable on Cookie authority, DPoP verifier, or subject-key errors', async () => {
+    vi.mocked(readVerifiedAuthSession).mockRejectedValueOnce(
+      new Error('session authority unavailable'),
+    );
+    await expect(createArtifactConsumerAuthenticator()(
+      request(),
+      resource,
+      environment,
+    )).resolves.toEqual({ kind: 'unavailable' });
+
+    vi.mocked(readVerifiedAuthSession).mockResolvedValueOnce(null);
+    await expect(createArtifactConsumerAuthenticator({
+      dpopVerifier: async () => {
+        throw new Error('shared verifier unavailable');
+      },
+    })(
+      request({ Authorization: 'DPoP access-token', DPoP: 'proof' }),
+      resource,
+      environment,
+    )).resolves.toEqual({ kind: 'unavailable' });
+
+    await expect(createArtifactConsumerAuthenticator()(
+      request(),
+      resource,
+      { ...environment, APPLAUSE_IP_HMAC_SECRET: 'invalid' },
+    )).resolves.toEqual({ kind: 'unavailable' });
+  });
+});

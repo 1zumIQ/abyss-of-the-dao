@@ -491,6 +491,62 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(document.querySelector('dao-term')?.textContent).toBe('林雪');
   });
 
+  it('falls back to AbortController when AbortSignal.timeout is unavailable', async () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = `
+      <main id="chat">
+        <div class="mes" mesid="2" is_user="false" is_system="false">
+          <div class="mes_text">林雪出现</div>
+        </div>
+      </main>
+    `;
+    const timeoutDescriptor = Object.getOwnPropertyDescriptor(AbortSignal, 'timeout');
+    Object.defineProperty(AbortSignal, 'timeout', {
+      configurable: true,
+      value: undefined,
+    });
+
+    try {
+      stubFetch(vi.fn((_input: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+        const signal = init?.signal;
+        if (!signal) {
+          reject(new Error('Expected the fallback to include an AbortSignal.'));
+          return;
+        }
+        signal.addEventListener('abort', () => {
+          reject(new DOMException('The operation was aborted.', 'AbortError'));
+        }, { once: true });
+      })) as typeof fetch);
+
+      const stalledInstall = widgetApi().autoInstall({
+        root: document.body,
+        origin: 'http://127.0.0.1:3000',
+      });
+
+      await vi.advanceTimersByTimeAsync(20_000);
+      await expect(stalledInstall).resolves.toBeUndefined();
+
+      stubFetch(vi.fn(async () => new Response(JSON.stringify(termIndex), {
+        headers: { 'Content-Type': 'application/json' },
+      })) as typeof fetch);
+
+      const retriedInstall = await widgetApi().autoInstall({
+        root: document.body,
+        origin: 'http://127.0.0.1:3000',
+      });
+
+      expect(retriedInstall?.id).toMatch(/^dao-widget-/);
+      expect(document.querySelector('dao-term')?.textContent).toBe('林雪');
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      if (timeoutDescriptor) {
+        Object.defineProperty(AbortSignal, 'timeout', timeoutDescriptor);
+      } else {
+        Reflect.deleteProperty(AbortSignal, 'timeout');
+      }
+    }
+  });
+
   it('keeps one Tavern subscription set across chat reloads and releases it on uninstall', async () => {
     document.body.innerHTML = `
       <main id="chat">

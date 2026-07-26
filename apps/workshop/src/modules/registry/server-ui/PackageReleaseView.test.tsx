@@ -56,7 +56,6 @@ function release(availability: 'available' | 'yanked') {
         ...common,
         artifact: {
           ...common.artifact,
-          pathname: `packages/${recordId}/releases/1.0.0/artifact.dymod`,
           downloadUrl:
             `/workshop/api/registry/packages/${encodeURIComponent(packageId)}`
             + '/releases/1.0.0/artifact',

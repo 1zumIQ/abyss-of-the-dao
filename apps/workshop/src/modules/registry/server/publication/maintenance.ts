@@ -20,9 +20,9 @@ import {
   registrySnapshotPublicationSourceCodec,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   type RegistryCardManifestV1,
-  type RegistryIndexWireV1,
+  type RegistryIndex,
   type RegistrySnapshotDescriptorWireV1,
-  type VerifiedRegistryCanonicalWireBytes,
+  type VerifiedRegistryIndex,
 } from '@/modules/registry/domain';
 
 import type {
@@ -35,6 +35,7 @@ export const WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS = 4;
 export const WORKSHOP_REGISTRY_RENEWAL_WINDOW_MILLISECONDS = 24 * 60 * 60 * 1_000;
 
 const BOOTSTRAP_SOURCE_CHANGED_AT = '1970-01-01T00:00:00.000Z';
+const REGISTRY_MAINTENANCE_IDEMPOTENCY_EPOCH = 2;
 
 export type RegistryMaintenanceBaseV1 =
   | Readonly<{ kind: 'empty' }>
@@ -42,7 +43,7 @@ export type RegistryMaintenanceBaseV1 =
       kind: 'current';
       descriptor: RegistrySnapshotDescriptorWireV1;
       descriptorHash: string;
-      verifiedIndex: VerifiedRegistryCanonicalWireBytes<RegistryIndexWireV1>;
+      verifiedIndex: VerifiedRegistryIndex;
     }>;
 
 export type RegistryMaintenancePreparedRequestV1 = Readonly<{
@@ -161,8 +162,9 @@ async function verifyCurrentMaintenanceBase(
       || base.verifiedIndex.identity.sha256 !== verifiedIndex.identity.sha256
       || base.verifiedIndex.identity.byteLength !== verifiedIndex.identity.byteLength
       || base.verifiedIndex.identity.canonicalJson !== verifiedIndex.identity.canonicalJson
-      || requireCanonicalJson(base.verifiedIndex.wire)
-        !== verifiedIndex.identity.canonicalJson
+      || base.verifiedIndex.sourceSchemaVersion !== verifiedIndex.sourceSchemaVersion
+      || requireCanonicalJson(base.verifiedIndex.current)
+        !== requireCanonicalJson(verifiedIndex.current)
     ) {
       throw new TypeError('Registry maintenance base identity is inconsistent');
     }
@@ -204,7 +206,7 @@ export function createRegistryCardManifestSetV2(
 }
 
 function packageTargetStubs(
-  index: RegistryIndexWireV1,
+  index: RegistryIndex,
 ): readonly CardManifestExternalNodeV1[] {
   return Object.freeze(index.packages.map(({ packageId }) => ({
     id: packageId,
@@ -215,7 +217,7 @@ function packageTargetStubs(
 
 function assertPackageRelationTargets(
   manifests: readonly RegistryCardManifestV1[],
-  index: RegistryIndexWireV1,
+  index: RegistryIndex,
 ): void {
   const packageIds = new Set(index.packages.map(({ packageId }) => packageId));
   const componentVersions = new Map<string, string[]>();
@@ -252,7 +254,7 @@ function assertPackageRelationTargets(
 
 function validateCardManifestDrift(
   target: NormalizedCardManifestSet,
-  currentIndex: RegistryIndexWireV1 | null,
+  currentIndex: RegistryIndex | null,
 ): void {
   try {
     if (currentIndex === null || currentIndex.packages.length === 0) {
@@ -284,7 +286,10 @@ function maintenanceIdempotencyPrefix(
   baseIdentity: string,
   targetHash: string,
 ): string {
-  return `maintenance:${kind}:base:${baseIdentity}:target:${targetHash}`;
+  return (
+    `maintenance:v${REGISTRY_MAINTENANCE_IDEMPOTENCY_EPOCH}:`
+    + `${kind}:base:${baseIdentity}:target:${targetHash}`
+  );
 }
 
 function queueFailure(result: RegistryMetadataQueueDrainResult): never {
@@ -405,14 +410,14 @@ export function createWorkshopRegistryMaintenanceService(
         )
       : observedBase;
     const current = base.kind === 'current'
-      ? createRegistryCardManifestSetV2(base.verifiedIndex.wire.cardManifests)
+      ? createRegistryCardManifestSetV2(base.verifiedIndex.current.cardManifests)
       : null;
 
     if (current?.hash !== target.hash) {
       try {
         validateCardManifestDrift(
           target,
-          base.kind === 'current' ? base.verifiedIndex.wire : null,
+          base.kind === 'current' ? base.verifiedIndex.current : null,
         );
       } catch (error) {
         if (

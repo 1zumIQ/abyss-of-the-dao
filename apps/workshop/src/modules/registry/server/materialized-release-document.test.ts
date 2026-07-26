@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   identifyReleaseDocument,
-  registryIndexWireSchemaV1,
+  decodeRegistryIndexWire,
   registrySnapshotDescriptorWireSchemaV1,
-  releaseDocumentWireSchemaV1,
-  type ReleaseDocumentWireV1,
+  releaseDocumentWireSchemaV2,
+  type ReleaseDocumentWireV2,
 } from '@/modules/registry/domain';
 
 import {
@@ -27,8 +27,8 @@ const releaseDocumentPathname =
 const assetSha256 = 'a'.repeat(64);
 const artifactSha256 = 'b'.repeat(64);
 
-const releaseDocument = releaseDocumentWireSchemaV1.parse({
-  schemaVersion: 1,
+const releaseDocument = releaseDocumentWireSchemaV2.parse({
+  schemaVersion: 2,
   package: {
     type: 'mod',
     id: packageId,
@@ -79,13 +79,14 @@ const releaseDocument = releaseDocumentWireSchemaV1.parse({
       path: 'assets/cover.webp',
       pathname:
         `packages/${packageRecordId}/releases/${version}/assets/${assetSha256}.webp`,
-      normalizerVersion: 'sharp-static-webp-v1',
+      normalizerVersion: 'sharp-static-cover-webp-v1',
       blobId: `sha256:${assetSha256}`,
       sha256: assetSha256,
       byteLength: 128,
       mediaType: 'image/webp',
       width: 64,
       height: 96,
+      blurDataURL: 'data:image/webp;base64,AAAA',
     },
   },
 });
@@ -93,7 +94,7 @@ const releaseDocument = releaseDocumentWireSchemaV1.parse({
 async function fixture(input: Readonly<{
   releaseAvailability?: 'available' | 'yanked';
   releaseSummary?: string;
-  document?: ReleaseDocumentWireV1;
+  document?: ReleaseDocumentWireV2;
 }> = {}) {
   const document = input.document ?? releaseDocument;
   const identity = await identifyReleaseDocument(document);
@@ -135,7 +136,7 @@ async function fixture(input: Readonly<{
         },
       }
     : commonRelease;
-  const index = registryIndexWireSchemaV1.parse({
+  const index = decodeRegistryIndexWire({
     schemaVersion: 1,
     cardManifests: [],
     packages: [{
@@ -240,7 +241,7 @@ describe('materialized ReleaseDocument SSR projection', () => {
       currentEntryId,
       releaseDocument.entries[entryId],
     ]));
-    const document = releaseDocumentWireSchemaV1.parse({
+    const document = releaseDocumentWireSchemaV2.parse({
       ...releaseDocument,
       entries,
       ordering: {
@@ -289,7 +290,7 @@ describe('materialized ReleaseDocument SSR projection', () => {
 
   it('treats withdrawn and missing packages as absent before any object read', async () => {
     const current = await fixture();
-    const withdrawnIndex = registryIndexWireSchemaV1.parse({
+    const withdrawnIndex = decodeRegistryIndexWire({
       schemaVersion: 1,
       cardManifests: [],
       packages: [{

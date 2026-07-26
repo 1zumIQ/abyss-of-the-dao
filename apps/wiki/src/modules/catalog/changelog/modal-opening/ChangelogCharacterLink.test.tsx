@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import {
@@ -92,12 +92,42 @@ function renderChangelogLink() {
 }
 
 describe('ChangelogCharacterLink', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   beforeEach(() => {
     pushMock.mockClear();
     replaceMock.mockClear();
     prefetchMock.mockClear();
     resetPrefetchedRoutes();
     document.head.innerHTML = '';
+  });
+
+  it('waits for user intent before enabling route and thumbnail prefetch', () => {
+    const intersectionObserverMock = vi.fn();
+    vi.stubGlobal('IntersectionObserver', intersectionObserverMock);
+    renderChangelogLink();
+
+    const link = screen.getByRole('link', { name: '林若悠' });
+    expect(intersectionObserverMock).not.toHaveBeenCalled();
+    expect(link).toHaveAttribute('data-prefetch', 'false');
+    expect(document.head.querySelector('[data-daoyuan-modal-prefetch="image"]')).toBeNull();
+    expect(prefetchMock).not.toHaveBeenCalled();
+
+    fireEvent.mouseEnter(link);
+
+    expect(link).toHaveAttribute('data-prefetch', 'null');
+    expect(document.head.querySelector('[data-daoyuan-modal-prefetch="image"]')).toHaveAttribute(
+      'href',
+      'https://cdn.example.com/lin.thumb.webp',
+    );
+    expect(prefetchMock).not.toHaveBeenCalled();
+
+    fireEvent.touchStart(link);
+    fireEvent.focus(link);
+
+    expect(document.head.querySelectorAll('[data-daoyuan-modal-prefetch="image"]')).toHaveLength(1);
   });
 
   it('opens through the route modal coordinator on click so the optimistic shell appears immediately', () => {

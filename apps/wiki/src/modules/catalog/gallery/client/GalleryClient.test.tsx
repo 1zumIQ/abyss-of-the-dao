@@ -923,6 +923,7 @@ describe('GalleryClient', () => {
     expect(screen.queryByRole('link', { name: '设定集' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '气运库' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '更新日志' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: '创意工坊' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '设置' })).not.toBeInTheDocument();
 
     await user.click(trigger);
@@ -931,6 +932,9 @@ describe('GalleryClient', () => {
     expect(screen.getByRole('link', { name: '设定集' })).toHaveAttribute('href', '/v51/lore');
     expect(screen.getByRole('link', { name: '气运库' })).toHaveAttribute('href', '/v51/fortunes');
     expect(screen.getByRole('link', { name: '更新日志' })).toHaveAttribute('href', '/changelog');
+    expect(screen.getByRole('link', { name: '创意工坊' })).toHaveAttribute('href', '/workshop');
+    expect(screen.getByRole('link', { name: '创意工坊' }))
+      .not.toHaveAttribute('data-next-link');
     expect(screen.getByRole('button', { name: '设置' })).toBeInTheDocument();
   });
 
@@ -988,6 +992,8 @@ describe('GalleryClient', () => {
 
     expect(source).toContain("from './use-gallery-filters'");
     expect(source).toContain("from '@/modules/catalog/gallery/modal-opening'");
+    expect(source).toContain('title="人物小全"');
+    expect(source).not.toContain('GalleryScrollTopButton');
     expect(source).toContain('useGalleryPendingModalTargetOpening');
     expect(source).not.toContain('function useQueryStateSet');
     expect(source).not.toContain('function characterNameFromPath');

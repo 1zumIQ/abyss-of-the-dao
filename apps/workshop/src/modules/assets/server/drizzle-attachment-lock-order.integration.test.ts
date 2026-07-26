@@ -7,7 +7,6 @@ import {
 } from '@/modules/authoring/server';
 import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-  WORKSHOP_RAW_IMAGE_MAX_BYTES,
 } from '@/modules/assets/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
@@ -182,7 +181,7 @@ async function seedReadyPrivateImage(input: Readonly<{
   leaseId: string;
   sha256: string;
 }>): Promise<void> {
-  const peakReservationBytes = WORKSHOP_RAW_IMAGE_MAX_BYTES
+  const peakReservationBytes = SOURCE_BYTES
     + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
   await database.exec(`
     begin;
@@ -201,19 +200,19 @@ async function seedReadyPrivateImage(input: Readonly<{
       'quarantine/${input.uploadIntentId}/source', ${SOURCE_BYTES}, ${SOURCE_BYTES},
       ${peakReservationBytes}, 'image/png', 'source-etag', '${input.privateObjectId}',
       '${input.leaseId}', now(), now() + interval '2 minutes', 1,
-      now() + interval '5 minutes', now() + interval '23 hours',
-      now() + interval '23 hours', now()
+      now() + interval '5 minutes', now() + interval '5 hours',
+      now() + interval '5 hours', now()
     );
     insert into workshop_private_image_objects (
       private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
       environment, pathname, blob_id, sha256, normalizer_version,
-      width, height, byte_length
+      width, height, byte_length, blur_data_url
     ) values (
       '${input.privateObjectId}', '${input.uploadIntentId}', '${input.ownerProfileId}',
       '${packageRecordId}', 'preview',
       'packages/${packageRecordId}/drafts/${draftId}/assets/${input.privateObjectId}/${input.sha256}.webp',
       'sha256:${input.sha256}', '${input.sha256}', 'sharp-static-webp-v1',
-      64, 64, ${NORMALIZED_BYTES}
+      64, 64, ${NORMALIZED_BYTES}, 'data:image/webp;base64,AAAA'
     );
     update workshop_profile_usage
     set private_blob_reserved_bytes = private_blob_reserved_bytes
@@ -225,7 +224,7 @@ async function seedReadyPrivateImage(input: Readonly<{
         etag = 'image-etag', unreferenced_at = now(), updated_at = now()
     where private_object_id = '${input.privateObjectId}';
     update workshop_image_upload_intents
-    set state = 'ready', reserved_bytes = ${WORKSHOP_RAW_IMAGE_MAX_BYTES},
+    set state = 'ready', reserved_bytes = ${SOURCE_BYTES},
         lease_id = null, lease_acquired_at = null, lease_expires_at = null,
         ready_at = now(), cleanup_next_attempt_at = now() + interval '8 minutes',
         updated_at = now()
@@ -238,7 +237,8 @@ function createImageService(attachedAt: Date) {
   return createWorkshopImageAssetService({
     persistence: createDrizzleWorkshopImageAssetPersistence(),
     blobPlatform: { environment: 'preview' } as WorkshopBlobPlatformPort,
-    uploadCallbackUrl: 'https://workshop.example/workshop/api/assets/uploads',
+    uploadCallbackUrl:
+      'https://workshop.example/workshop/api/internal/blob/upload-completed',
     runTransaction: inTransaction,
     generateId: () => assetRecordId,
     now: () => new Date(attachedAt),
@@ -342,12 +342,12 @@ describe('DLC private image reference lock order', () => {
         {
           profile_id: profileId,
           private_blob_bytes: NORMALIZED_BYTES,
-          private_blob_reserved_bytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+          private_blob_reserved_bytes: SOURCE_BYTES,
         },
         {
           profile_id: otherProfileId,
           private_blob_bytes: 0,
-          private_blob_reserved_bytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+          private_blob_reserved_bytes: SOURCE_BYTES,
         },
       ],
     });

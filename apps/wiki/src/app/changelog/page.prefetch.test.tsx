@@ -59,6 +59,13 @@ describe('Changelog route chrome', () => {
       expect(link).toHaveAttribute('data-prefetch', 'false');
     }
 
+    expect(screen.getByRole('link', { name: '创意工坊' })).toHaveAttribute(
+      'href',
+      '/workshop',
+    );
+    expect(screen.getByRole('link', { name: '创意工坊' }))
+      .not.toHaveAttribute('data-next-link');
+
     const loreLink = screen.getByRole('link', { name: '设定集' });
     fireEvent.mouseEnter(loreLink);
 

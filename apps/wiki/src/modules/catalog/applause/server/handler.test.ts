@@ -375,6 +375,33 @@ describe('applause API handlers', () => {
     expect(apply).not.toHaveBeenCalled();
   });
 
+  it('preserves DPoP policy rate-limit and security-store failures', async () => {
+    const readQuota = vi.fn(async () => QUOTA);
+    const rateLimited = createApplauseHandlers({
+      getRuntimeServices: () => runtime({
+        repository: { readQuota },
+        authenticateAccount: async () => ({
+          rateLimited: true,
+          retryAfterSeconds: 17,
+        }),
+      }),
+    });
+    const limited = await rateLimited.quotaGet(new Request(QUOTA_URL));
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get('Retry-After')).toBe('17');
+    expect(readQuota).not.toHaveBeenCalled();
+
+    const unavailable = createApplauseHandlers({
+      getRuntimeServices: () => runtime({
+        repository: { readQuota },
+        authenticateAccount: async () => ({ unavailable: true }),
+      }),
+    });
+    const failed = await unavailable.quotaGet(new Request(QUOTA_URL));
+    expect(failed.status).toBe(503);
+    expect(readQuota).not.toHaveBeenCalled();
+  });
+
   it('rejects missing or foreign Origin before body parse and Redis', async () => {
     const getRuntimeServices = vi.fn(() => runtime());
     const handlers = createApplauseHandlers({ getRuntimeServices, now: () => NOW });

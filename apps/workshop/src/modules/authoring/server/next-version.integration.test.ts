@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { WorkshopAuthoringError } from '@/modules/authoring/domain';
-import { WORKSHOP_RAW_IMAGE_MAX_BYTES } from '@/modules/assets/domain';
 import { DYMOD_MAX_ENTRY_DOCUMENT_BYTES } from '@/modules/dymod/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
@@ -259,10 +258,11 @@ async function seedRelease(release: SeededRelease, includeAsset: boolean): Promi
       insert into workshop_package_release_assets (
         release_id, package_record_id, asset_id, object_id, label, virtual_path,
         blob_id, sha256, normalizer_version, mime_type, width, height, byte_length,
-        store_identity, pathname, url, download_url, etag
+        blur_data_url, store_identity, pathname, url, download_url, etag
       ) values (
         $1, $2, $3, $4, 'Snow portrait', 'assets/snow.webp', $5, $6,
         'sharp-static-webp-v1', 'image/webp', 640, 960, 12345,
+        'data:image/webp;base64,AAAA',
         'workshop-preview-blob-public', $7,
         'https://public.example/snow.webp',
         'https://public.example/snow.webp?download=1', 'snow-etag'
@@ -332,7 +332,7 @@ async function seedActivePrivateImage(): Promise<void> {
       set private_blob_reserved_bytes = private_blob_reserved_bytes + $1,
           private_blob_bytes = private_blob_bytes + 4096
       where profile_id = $2
-    `, [WORKSHOP_RAW_IMAGE_MAX_BYTES, ids.owner]);
+    `, [4096, ids.owner]);
     await database.query(`
       insert into workshop_image_upload_intents (
         upload_intent_id, client_request_id, owner_profile_id, package_record_id,
@@ -345,9 +345,9 @@ async function seedActivePrivateImage(): Promise<void> {
         $1, $2, $3, $4, $5, 'preview', 'ready', $6, 4096, 4096, $7,
         'image/png', 'private-upload-etag', $8,
         statement_timestamp() + interval '5 minutes',
-        statement_timestamp() + interval '24 hours', statement_timestamp(),
+        statement_timestamp() + interval '5 hours', statement_timestamp(),
         statement_timestamp(), statement_timestamp() + interval '8 minutes',
-        statement_timestamp() + interval '24 hours', statement_timestamp(),
+        statement_timestamp() + interval '5 hours', statement_timestamp(),
         statement_timestamp()
       )
     `, [
@@ -357,7 +357,7 @@ async function seedActivePrivateImage(): Promise<void> {
       ids.packageRecord,
       ids.draft,
       `quarantine/${ids.uploadIntent}/source`,
-      WORKSHOP_RAW_IMAGE_MAX_BYTES,
+      4096,
       ids.privateObject,
     ]);
     await database.query(`
@@ -365,11 +365,12 @@ async function seedActivePrivateImage(): Promise<void> {
         private_object_id, source_upload_intent_id, owner_profile_id,
         package_record_id, environment, state, pathname, blob_url, blob_id,
         sha256, mime_type, normalizer_version, width, height, byte_length,
-        etag, unreferenced_at
+        blur_data_url, etag, unreferenced_at
       ) values (
         $1, $2, $3, $4, 'preview', 'active', $5,
         'https://private.example/mixed.webp', $6, $7, 'image/webp',
-        'sharp-static-webp-v1', 128, 128, 4096, 'private-etag',
+        'sharp-static-webp-v1', 128, 128, 4096,
+        'data:image/webp;base64,AAAA', 'private-etag',
         statement_timestamp()
       )
     `, [

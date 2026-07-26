@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { workshopImageNormalizerVersionSchema } from '@/modules/assets/domain';
 import { decodeAuthoringDraftFromStorage } from '@/modules/content/server';
 import {
   hasWorkshopCapability,
@@ -530,6 +531,9 @@ export function createDrizzleWorkshopValidationPersistence(
       for (const reference of privateReferences) {
         const assetId = `asset_${reference.assetId}`;
         const draftAsset = draftAssets[assetId];
+        const normalizerVersion = workshopImageNormalizerVersionSchema.safeParse(
+          reference.normalizerVersion,
+        );
         if (
           !draftAsset
           || draftAsset.source.kind !== 'draft_private'
@@ -544,7 +548,7 @@ export function createDrizzleWorkshopValidationPersistence(
           || reference.environment !== options.blobEnvironment
           || reference.state !== 'active'
           || reference.mimeType !== 'image/webp'
-          || reference.normalizerVersion !== 'sharp-static-webp-v1'
+          || !normalizerVersion.success
           || reference.quotaReleasedAt !== null
         ) {
           return failure('SOURCE_BINDING_INVALID');
@@ -556,7 +560,7 @@ export function createDrizzleWorkshopValidationPersistence(
           blobId: reference.blobId,
           sha256: reference.sha256,
           mimeType: reference.mimeType,
-          normalizerVersion: reference.normalizerVersion,
+          normalizerVersion: normalizerVersion.data,
           width: reference.width,
           height: reference.height,
           byteLength: reference.byteLength,

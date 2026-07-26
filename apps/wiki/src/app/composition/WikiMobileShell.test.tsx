@@ -1,0 +1,209 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  MobileShellChrome,
+  MobileShellFilterMenuActions,
+} from '@daoyuan/ui/mobile-shell';
+
+import { WikiMobileShell } from './WikiMobileShell';
+
+const mockUsePathname = vi.hoisted(() => vi.fn(() => '/v52'));
+const mockOpenSettings = vi.hoisted(() => vi.fn());
+const mockDefaultVersion = vi.hoisted(() => vi.fn(() => 'v52'));
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => mockUsePathname(),
+}));
+
+vi.mock('@/modules/auth/client', () => ({
+  useAuth: () => ({ openSettings: mockOpenSettings }),
+}));
+
+vi.mock('@/modules/catalog/preferences/client', () => ({
+  useUserPreferences: () => ({ defaultVersion: mockDefaultVersion() }),
+}));
+
+vi.mock('@/shared/ui', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/shared/ui')>();
+  return {
+    ...actual,
+    IntentPrefetchLink: ({ href, ...props }: { href: string; children?: ReactNode }) => (
+      <a href={href} {...props} />
+    ),
+  };
+});
+
+function getTabBar(): HTMLElement {
+  return screen.getByRole('navigation', { name: 'Wiki 移动端标签导航' });
+}
+
+describe('WikiMobileShell', () => {
+  beforeEach(() => {
+    mockUsePathname.mockReturnValue('/v52');
+    mockDefaultVersion.mockReturnValue('v52');
+    mockOpenSettings.mockClear();
+    Object.defineProperty(window, 'scrollY', {
+      configurable: true,
+      value: 0,
+      writable: true,
+    });
+  });
+
+  it('renders the five iOS tabs with version-aware wiki links', () => {
+    render(<WikiMobileShell />);
+
+    const tabBar = getTabBar();
+    expect(within(tabBar).getByRole('link', { name: '人物' })).toHaveAttribute('href', '/v52');
+    expect(within(tabBar).getByRole('link', { name: '设定' })).toHaveAttribute('href', '/v52/lore');
+    expect(within(tabBar).getByRole('link', { name: '气运' })).toHaveAttribute('href', '/v52/fortunes');
+    expect(within(tabBar).getByRole('link', { name: '变更' })).toHaveAttribute('href', '/changelog');
+    expect(within(tabBar).getByRole('link', { name: '工坊' })).toHaveAttribute('href', '/workshop');
+
+    expect(within(tabBar).getByRole('link', { name: '人物' })).toHaveAttribute('aria-current', 'page');
+    expect(within(tabBar).getByRole('link', { name: '设定' })).not.toHaveAttribute('aria-current');
+  });
+
+  it.each([
+    ['/v52/lore', '设定', '设定集'],
+    ['/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB', '设定', '设定集'],
+    ['/v52/fortunes', '气运', '气运库'],
+    ['/changelog', '变更', '更新日志'],
+    ['/v52/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', '人物', '人物小全'],
+  ])('marks %s as the %s section with title %s', (pathname, tabName, title) => {
+    mockUsePathname.mockReturnValue(pathname);
+    render(<WikiMobileShell />);
+
+    expect(within(getTabBar()).getByRole('link', { name: tabName })).toHaveAttribute('aria-current', 'page');
+    const topbarTitle = document.querySelector('.c-mobile-topbar__title');
+    expect(topbarTitle?.textContent).toBe(`道渊 WIKI${title}`);
+    expect(topbarTitle?.querySelector('.c-mobile-shell-title__brand')).toHaveTextContent('道渊 WIKI');
+    expect(topbarTitle?.querySelector('.c-mobile-shell-title__page')).toHaveTextContent(title);
+  });
+
+  it('keeps registered leading actions before search and menu controls', () => {
+    render(
+      <WikiMobileShell>
+        <MobileShellChrome
+          leadingActions={<button type="button" aria-label="返回顶部" />}
+          search={{
+            label: '搜索人物',
+            value: '',
+            onValueChange: vi.fn(),
+          }}
+        />
+      </WikiMobileShell>,
+    );
+
+    const actions = document.querySelector('.c-mobile-topbar__actions');
+    expect(actions).not.toBeNull();
+    expect(within(actions as HTMLElement).getAllByRole('button').map((button) => (
+      button.getAttribute('aria-label')
+    ))).toEqual(['返回顶部', '搜索人物', '打开筛选与设置菜单']);
+
+    fireEvent.click(screen.getByRole('button', { name: '搜索人物' }));
+
+    const search = screen.getByRole('searchbox', { name: '搜索人物' });
+    expect(search.closest('.c-mobile-topbar__search')?.nextElementSibling).toBe(actions);
+    expect(within(actions as HTMLElement).getAllByRole('button')[0]).toHaveAccessibleName('返回顶部');
+  });
+
+  it('shows the shared scroll action only after leaving the page top', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    mockUsePathname.mockReturnValue('/v52/lore');
+    render(<WikiMobileShell />);
+
+    expect(screen.queryByRole('button', { name: '返回顶部' })).not.toBeInTheDocument();
+
+    window.scrollY = 80;
+    fireEvent.scroll(window);
+
+    const action = await screen.findByRole('button', { name: '返回顶部' });
+    expect(action).toHaveClass('c-mobile-topbar__action', 'c-mobile-topbar__scroll-top');
+    fireEvent.click(action);
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
+
+    window.scrollY = 0;
+    fireEvent.scroll(window);
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: '返回顶部' })).not.toBeInTheDocument();
+    });
+    scrollTo.mockRestore();
+  });
+
+  it('renders the shared Gallery-style filter and reset actions', () => {
+    const onReset = vi.fn();
+    render(
+      <WikiMobileShell>
+        <MobileShellChrome
+          menu={{
+            label: '页面筛选',
+            items: [{
+              kind: 'custom',
+              key: 'filter-actions',
+              content: (
+                <MobileShellFilterMenuActions
+                  onOpenFilters={vi.fn()}
+                  onResetFilters={onReset}
+                />
+              ),
+            }],
+          }}
+        />
+      </WikiMobileShell>,
+    );
+
+    fireEvent.pointerDown(
+      screen.getByRole('button', { name: '打开筛选与设置菜单' }),
+      { button: 0, ctrlKey: false },
+    );
+    const filterActions = screen.getByRole('group', { name: '筛选操作' });
+    expect(within(filterActions).getByRole('button', { name: '筛选' }))
+      .toHaveClass('c-mobile-menu__filter-trigger');
+    expect(within(filterActions).getByRole('button', { name: '重置筛选' }))
+      .toHaveClass('c-mobile-menu__filter-reset');
+
+    fireEvent.click(within(filterActions).getByRole('button', { name: '重置筛选' }));
+    expect(onReset).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to the preferred default version off-version routes', () => {
+    mockUsePathname.mockReturnValue('/');
+    mockDefaultVersion.mockReturnValue('v51');
+    render(<WikiMobileShell />);
+
+    const tabBar = getTabBar();
+    expect(within(tabBar).getByRole('link', { name: '人物' })).toHaveAttribute('href', '/v51');
+    expect(within(tabBar).getByRole('link', { name: '设定' })).toHaveAttribute('href', '/v51/lore');
+    expect(within(tabBar).getByRole('link', { name: '气运' })).toHaveAttribute('href', '/v51/fortunes');
+  });
+
+  it('keeps the chrome on intercepted modal routes', () => {
+    mockUsePathname.mockReturnValue('/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    render(<WikiMobileShell />);
+
+    const tabBar = getTabBar();
+    expect(within(tabBar).getByRole('link', { name: '人物' })).toHaveAttribute('aria-current', 'page');
+    expect(within(tabBar).getByRole('link', { name: '人物' })).toHaveAttribute('href', '/v51');
+    expect(document.querySelector('.c-mobile-topbar')).not.toBeNull();
+  });
+
+  it('hides the mobile chrome outside the catalog sections', () => {
+    mockUsePathname.mockReturnValue('/embed/characters');
+    render(<WikiMobileShell />);
+
+    expect(screen.queryByRole('navigation', { name: 'Wiki 移动端标签导航' })).not.toBeInTheDocument();
+    expect(document.querySelector('.c-mobile-topbar')).toBeNull();
+  });
+
+  it('opens the account settings from the collapse menu footer', () => {
+    render(<WikiMobileShell />);
+
+    fireEvent.pointerDown(screen.getByRole('button', { name: '打开筛选与设置菜单' }), { button: 0, ctrlKey: false });
+    const menu = screen.getByRole('menu');
+    fireEvent.click(within(menu).getByRole('menuitem', { name: '设置' }));
+
+    expect(mockOpenSettings).toHaveBeenCalledTimes(1);
+  });
+});

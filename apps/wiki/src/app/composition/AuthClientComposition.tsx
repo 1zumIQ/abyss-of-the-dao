@@ -1,13 +1,16 @@
 'use client';
 
 import { DialogContent, DialogTitle } from '@daoyuan/ui/dialog';
+import { AccountSettingsDialog } from '@daoyuan/ui/account-settings-dialog';
 import { useCallback, useEffect, useLayoutEffect, type ReactNode, } from 'react';
 import { usePathname } from 'next/navigation';
 import {
   AuthProvider, useAuth, type AuthDialogsRenderProps, type AuthNotice, } from '@/modules/auth/client';
-import type { AuthSessionResponse } from '@/modules/auth/contracts';
 import {
-  AuthPromptDialog, SettingsDialog, type AuthDialogPrimitives, } from '@/modules/auth/ui';
+  WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+} from '@daoyuan/auth/contracts';
+import {
+  AuthPromptDialog, type AuthDialogPrimitives, } from '@/modules/auth/ui';
 import {
   APPLAUSE_AUTH_REQUIRED_EVENT, APPLAUSE_SURFACE_DISMISS_EVENT, ApplauseCoreBoundary, useApplauseQuota, useApplauseStore, type ApplauseAuthRequiredDetail, } from '@/modules/catalog/applause/client';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
@@ -26,7 +29,9 @@ function ApplauseAuthRequiredBridge() {
   useEffect(() => {
     const onAuthRequired = (event: Event) => {
       const detail = (event as CustomEvent<ApplauseAuthRequiredDetail>).detail;
-      if (detail?.reason === 'expired') expireSession();
+      if (detail?.reason === 'expired') {
+        expireSession(WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+      }
     };
     document.addEventListener(APPLAUSE_AUTH_REQUIRED_EVENT, onAuthRequired);
     return () => document.removeEventListener(APPLAUSE_AUTH_REQUIRED_EVENT, onAuthRequired);
@@ -36,12 +41,42 @@ function ApplauseAuthRequiredBridge() {
 }
 
 function ApplauseSessionBridge() {
-  const { session } = useAuth();
+  const {
+    consumerAuthorizations,
+    fetchConsumer,
+    session,
+  } = useAuth();
   const store = useApplauseStore();
+  const consumerAuthorization = consumerAuthorizations.find(
+    (authorization) => (
+      authorization.consumerPolicyId === WIKI_APPLAUSE_CONSUMER_POLICY_ID
+    ),
+  );
 
   useLayoutEffect(() => {
-    store.bindAuthSession(session?.sessionKey);
-  }, [session?.sessionKey, store]);
+    if (session) {
+      store.bindAuthSession(session.sessionKey);
+      return;
+    }
+    if (consumerAuthorization) {
+      store.bindAuthorization({
+        authorizationId: consumerAuthorization.authorizationId,
+        fetch: (input, init) => fetchConsumer(
+          WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+          input,
+          init,
+        ),
+        persistence: 'memory-only',
+      });
+      return;
+    }
+    store.bindAuthorization();
+  }, [
+    consumerAuthorization,
+    fetchConsumer,
+    session,
+    store,
+  ]);
 
   return null;
 }
@@ -73,15 +108,28 @@ function CatalogAuthDialogs({ isEmbed, settings, prompt }: AuthDialogsRenderProp
           enabled={settings.open}
           publishedVersionKeys={PUBLISHED_VERSION_KEYS}
         >
-          <SettingsDialog
-            primitives={AUTH_DIALOG_PRIMITIVES}
-            {...settings}
+          <AccountSettingsDialog
+            open={settings.open}
+            onOpenChange={settings.onOpenChange}
+            providerLabel="Discord"
+            loading={settings.status === 'loading' || settings.status === 'unknown'}
+            account={settings.session ? {
+              identityKey: settings.session.sessionKey,
+              avatarUrl: settings.session.profile.avatarUrl,
+              avatarAlt: `${settings.session.profile.displayName} 的 Discord 头像`,
+              displayName: settings.session.profile.displayName,
+              secondaryLabel: `@${settings.session.profile.username}`,
+            } : undefined}
+            error={settings.error}
+            onLogin={settings.onLogin}
+            onLogout={settings.onLogout}
             accountSupplement={(
               <ApplauseSettingsQuota
                 enabled={settings.open && settings.status === 'authenticated' && Boolean(settings.session)}
               />
             )}
             disconnectedDescription="登录 Discord 后即可点赞。每日点赞额度会与账户绑定，每天自动刷新。"
+            privacyDescription="道渊 WIKI 只使用 Discord 的基础资料确认你的账户。"
           />
         </ApplauseCoreBoundary>
       ) : null}
@@ -96,19 +144,12 @@ function CatalogAuthDialogs({ isEmbed, settings, prompt }: AuthDialogsRenderProp
 
 export function AuthClientComposition({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const applauseStore = useApplauseStore();
   const { showToast } = useToast();
   const isEmbed = pathname.startsWith('/embed/');
 
   const notify = useCallback((notice: AuthNotice) => {
     showToast(notice);
   }, [showToast]);
-
-  const bindApplauseSession = useCallback((
-    session: Extract<AuthSessionResponse, { authenticated: true }> | undefined,
-  ) => {
-    applauseStore.bindAuthSession(session?.sessionKey);
-  }, [applauseStore]);
 
   const dismissApplauseSurface = useCallback(() => {
     document.dispatchEvent(new Event(APPLAUSE_SURFACE_DISMISS_EVENT));
@@ -119,7 +160,6 @@ export function AuthClientComposition({ children }: { children: ReactNode }) {
       isEmbed={isEmbed}
       notify={notify}
       onPromptDismiss={dismissApplauseSurface}
-      onSessionChange={bindApplauseSession}
       Dialogs={CatalogAuthDialogs}
     >
       <ApplauseSessionBridge />

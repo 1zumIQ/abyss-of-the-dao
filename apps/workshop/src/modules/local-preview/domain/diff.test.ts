@@ -4,6 +4,7 @@ import {
   deepFreezeLocalPreviewValue,
   type LocalPreviewActualStateV1,
 } from './actual-state';
+import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from './local-snapshot';
 import { createLocalPreviewDiffV1 } from './diff';
 import {
   createLocalPreviewProposalStateV1,
@@ -19,7 +20,7 @@ const ENTRY_C = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 
 function actual(): LocalPreviewActualStateV1 {
   return deepFreezeLocalPreviewValue({
-    coverage: 'partial',
+    coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     cardContext: 'exact',
     coreVersion: '5.2.0',
     cardManifestHash: `sha256:${'f'.repeat(64)}`,

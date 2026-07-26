@@ -4,6 +4,12 @@ import {
   REGISTERED_VERSION_KEYS,
   getCatalogVersionRegistration,
 } from '@daoyuan/catalog/versioning';
+import {
+  projectWorkshopDymodRegexObservableV1,
+  projectWorkshopDymodWorldbookObservableV1,
+  workshopTavernObservableHashPayloadV1,
+  type WorkshopTavernObservableEntryV1,
+} from '@daoyuan/catalog/embed/protocol';
 import { z } from 'zod';
 
 import {
@@ -150,6 +156,31 @@ export function computeCardSourceRecordHash(
   return `sha256:${createHash('sha256').update(canonicalRecord, 'utf8').digest('hex')}`;
 }
 
+export function computeTavernObservableHash(
+  entry: WorkshopTavernObservableEntryV1,
+): string {
+  const canonical = canonicalizeJson(workshopTavernObservableHashPayloadV1(entry));
+  return `sha256:${createHash('sha256').update(canonical, 'utf8').digest('hex')}`;
+}
+
+function computeSourceTavernObservableHash(
+  sourceType: 'worldbook' | 'regex',
+  sourceRecord: Readonly<Record<string, unknown>>,
+): string {
+  try {
+    return computeTavernObservableHash(
+      sourceType === 'worldbook'
+        ? projectWorkshopDymodWorldbookObservableV1(sourceRecord)
+        : projectWorkshopDymodRegexObservableV1(sourceRecord),
+    );
+  } catch (error) {
+    throw new CardManifestSourceMappingError(
+      `Source ${sourceType} entry cannot be projected to Tavern observable content`,
+      { cause: error },
+    );
+  }
+}
+
 function sourceMappingKey(sourceType: 'worldbook' | 'regex', sourceId: number | string): string {
   return `${sourceType}:${sourceId}`;
 }
@@ -237,6 +268,10 @@ function resolveSourcePlan(
       const sourceBinding = {
         ...sourceLocator,
         contentHash: computeCardSourceRecordHash(sourceEntry),
+        tavernObservableHash: computeSourceTavernObservableHash(
+          'worldbook',
+          sourceEntry,
+        ),
       };
       managedEntries.push({
         sourceIndex,
@@ -273,6 +308,10 @@ function resolveSourcePlan(
           sourceBinding: {
             ...sourceLocator,
             contentHash: computeCardSourceRecordHash(sourceEntry),
+            tavernObservableHash: computeSourceTavernObservableHash(
+              'regex',
+              sourceEntry,
+            ),
           },
         }),
       });

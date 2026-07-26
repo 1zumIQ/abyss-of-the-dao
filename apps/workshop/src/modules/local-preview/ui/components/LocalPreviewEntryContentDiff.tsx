@@ -41,7 +41,7 @@ type FieldPreview = LocalPreviewInteractionEntryContentDetailV1[
 
 function previewValue(preview: FieldPreview): string {
   if (preview.status === 'missing') return '未提供';
-  if (preview.status === 'unavailable') return '无法核验';
+  if (preview.status === 'unavailable') return '无法确认';
   return preview.preview;
 }
 
@@ -90,7 +90,7 @@ export function LocalPreviewEntryContentDiff({
     >
       <div className={styles.entryContentDiff__head}>
         <div>
-          <Badge variant="outline">正文差异</Badge>
+          <Badge variant="outline">内容变化</Badge>
           <h4 id={headingId}>{entryId}</h4>
         </div>
         <Button onClick={onClose} size="sm" type="button" variant="ghost">
@@ -100,16 +100,16 @@ export function LocalPreviewEntryContentDiff({
 
       {visibleState.status === 'loading' ? (
         <p aria-live="polite" className={styles.entryContentDiff__notice}>
-          正在从本地会话读取这一条的受限差异…
+          正在读取内容…
         </p>
       ) : visibleState.status === 'failed' ? (
         <p role="alert" className={styles.entryContentDiff__notice}>
-          无法读取这项差异；其它本地预览仍然可用。
+          暂时无法读取，请重试。
         </p>
       ) : (
         <>
           <p className={styles.entryContentDiff__notice}>
-            这里只显示 ReleaseDocument 控制的字段；名称、标记身份和开关不参与正文比较。
+            这里只比较可以安全显示的内容。
           </p>
           <div className={styles.entryContentDiff__fields}>
             {visibleState.detail.fields.map((field) => (
@@ -140,14 +140,14 @@ export function LocalPreviewEntryContentDiff({
                 </dl>
                 {field.truncated ? (
                   <p className={styles.entryContentField__truncated}>
-                    此字段仅显示受限预览。
+                    内容较长，仅显示部分。
                   </p>
                 ) : null}
               </article>
             ))}
           </div>
           {visibleState.detail.fields.length === 0 ? (
-            <p className={styles.entryContentDiff__notice}>没有可显示的受控字段。</p>
+            <p className={styles.entryContentDiff__notice}>没有可比较的内容。</p>
           ) : null}
         </>
       )}

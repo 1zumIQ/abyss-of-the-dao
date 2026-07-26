@@ -133,7 +133,10 @@ export function ShareButton({
             </div>
             <div className="c-share-dialog__body">
               {fragmentText ? (
-                <div className="c-share-dialog__fragment-preview" aria-label="选中的设定片段">
+                <div
+                  className="c-share-dialog__fragment-preview c-scroll-region"
+                  aria-label="选中的设定片段"
+                >
                   {fragmentText}
                 </div>
               ) : null}

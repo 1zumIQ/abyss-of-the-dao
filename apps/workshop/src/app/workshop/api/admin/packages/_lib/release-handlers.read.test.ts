@@ -14,6 +14,7 @@ const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac39901';
 const releaseId = '019b1022-8a8e-7a86-96e8-3d458ac39902';
 const origin = 'https://daoyuan.example';
 const environment = Object.freeze({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' });
+const allowPrimarySession = vi.fn(async () => undefined);
 const model = {
   package: {
     packageRecordId,
@@ -68,6 +69,8 @@ function handlers(
     evaluateMutationRequest: () => ({ ok: true }),
     environment,
     ...overrides,
+    requirePrimarySession:
+      overrides.requirePrimarySession ?? allowPrimarySession,
   });
 }
 

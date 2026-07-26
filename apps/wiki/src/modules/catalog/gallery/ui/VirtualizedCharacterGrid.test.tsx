@@ -69,7 +69,7 @@ function installLayoutMocks(initialGridWidth = 1248) {
       if (element instanceof HTMLElement && element.classList.contains('c-character-virtual-grid')) {
         if (property === '--character-grid-card-min') return '11.125rem';
         if (property === '--character-grid-gap') return '1rem';
-        if (property === '--character-card-body-height') return '8.5rem';
+        if (property === '--character-card-body-height') return '7.75rem';
         if (property === '--featured-row-padding-block-start') return '1.125rem';
         if (property === '--featured-row-padding-block-end') return '0.5rem';
       }

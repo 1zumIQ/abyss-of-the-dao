@@ -12,7 +12,7 @@
 
 html {
   background: var(--bg);
-  scrollbar-gutter: stable;
+  scrollbar-gutter: auto;
   scroll-padding-top: 5.75rem;
   scroll-behavior: smooth;
 }

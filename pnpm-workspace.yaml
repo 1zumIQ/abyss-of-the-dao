@@ -14,12 +14,14 @@ catalog:
   '@dnd-kit/sortable': ^10.0.0
   '@dnd-kit/utilities': ^3.2.2
   '@electric-sql/pglite': ^0.5.4
+  '@flags-sdk/vercel': 1.4.5
   '@neondatabase/serverless': ^1.1.0
   canonicalize: ^2.1.0
   '@eslint/compat': ^2.1.0
   '@eslint/eslintrc': ^3.3.5
   '@next/env': 16.2.9
   '@playwright/test': ^1.61.1
+  '@radix-ui/react-dropdown-menu': ^2.1.17
   '@tailwindcss/postcss': ^4.3.0
   '@tanstack/react-virtual': ^3.14.2
   '@testing-library/jest-dom': ^6.6.3
@@ -53,6 +55,8 @@ catalog:
   drizzle-orm: ^0.45.2
   esbuild: ^0.28.0
   fast-check: ^4.9.0
+  flags: 4.2.3
+  fake-indexeddb: ^6.2.5
   eslint: ^9.39.5
   eslint-config-next: ^16.2.9
   husky: ^9.1.7
@@ -68,6 +72,7 @@ catalog:
   node-addon-api: ^8.5.0
   node-gyp: ^11.5.0
   nuqs: ^2.8.9
+  overlayscrollbars: ^2.16.0
   p-map: ^7.0.5
   picocolors: ^1.1.1
   postcss: 8.5.15
@@ -83,6 +88,7 @@ catalog:
   sharp: 0.34.5
   server-only: 0.0.1
   semver: ^7.8.5
+  swr: ^2.4.1
   tailwind-merge: ^3.6.0
   tailwindcss: ^4.3.0
   tsx: ^4.19.2
@@ -127,6 +133,7 @@ minimumReleaseAgeExclude:
   - '@vercel/node@5.8.25'
   - '@vercel/static-build@2.11.7'
   - vercel@56.2.1
+  - flags@4.2.3
 
 patchedDependencies:
   decode-named-character-reference@1.3.0: patches/decode-named-character-reference@1.3.0.patch

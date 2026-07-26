@@ -5,10 +5,10 @@ import {
   useCallback,
   useContext,
   useMemo,
-  useRef,
   useState,
   type PropsWithChildren,
 } from 'react';
+import useSWRInfinite from 'swr/infinite';
 
 import type {
   WorkshopAuthoringEditorReadModelV1,
@@ -16,6 +16,11 @@ import type {
 } from '@/modules/authoring/domain';
 import type { ValidationFindingV1, ValidationLocatorV1 } from '@/modules/content/domain';
 import type { WorkshopAuthorValidationRunTransportV1 } from '@/modules/validation/domain';
+import {
+  shouldWithdrawWorkshopData,
+  workshopDataKeys,
+  WorkshopDataError,
+} from '@/modules/client-data';
 
 import { getValidationFindings } from '../api';
 import { useDraftCoordinatorSnapshot } from '../state';
@@ -25,6 +30,7 @@ import {
   validationViewFromEditor,
   type AuthoringValidationView,
 } from './authoring-validation-state';
+import { validationFindingMessage } from './issue-presentation';
 
 const SEVERITY_ORDER = { error: 0, warning: 1, info: 2 } as const;
 
@@ -94,8 +100,16 @@ export function useAuthoringValidation(): AuthoringIssuesContextValue {
 
 export interface AuthoringIssuesProviderProps extends PropsWithChildren {
   editor: WorkshopAuthoringEditorReadModelV1;
-  initialFindings: WorkshopAuthoringValidationFindingsPageV1 | null;
 }
+
+type ValidationFindingsKey = ReturnType<
+  typeof workshopDataKeys.validationFindings
+>;
+
+type ValidationFindingsKeyLoader = (
+  pageIndex: number,
+  previous: WorkshopAuthoringValidationFindingsPageV1 | null,
+) => ValidationFindingsKey | null;
 
 /**
  * Owns the unified issue list (validation findings + review feedback) for the
@@ -105,38 +119,77 @@ export interface AuthoringIssuesProviderProps extends PropsWithChildren {
 export function AuthoringIssuesProvider({
   children,
   editor,
-  initialFindings,
 }: AuthoringIssuesProviderProps) {
   const coordinator = useDraftCoordinatorSnapshot();
   const [validation, setValidation] = useState(() => validationViewFromEditor(editor.validation));
-  const matchingInitialFindings = initialFindings?.validationRunId
-    === editor.validation?.validationRunId
-    ? initialFindings
-    : null;
-  const [findings, setFindings] = useState<readonly ValidationFindingV1[]>(
-    matchingInitialFindings?.findings ?? [],
-  );
-  const [findingsValidationRunId, setFindingsValidationRunId] = useState<string | null>(
-    matchingInitialFindings?.validationRunId ?? null,
-  );
-  const [nextOffset, setNextOffset] = useState(
-    matchingInitialFindings?.nextOffset ?? null,
-  );
-  const [totalFindings, setTotalFindings] = useState(
-    matchingInitialFindings?.total ?? 0,
-  );
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const findingsRequest = useRef({ generation: 0, inFlight: false });
   const validationRunId = validation?.validationRunId;
+  const findingsState = useSWRInfinite<
+    WorkshopAuthoringValidationFindingsPageV1,
+    WorkshopDataError,
+    ValidationFindingsKeyLoader
+  >(
+    (
+      _pageIndex,
+      previous: WorkshopAuthoringValidationFindingsPageV1 | null,
+    ) => {
+      if (
+        !validationRunId
+        || validation?.status !== 'completed'
+        || previous?.nextOffset === null
+      ) {
+        return null;
+      }
+      return workshopDataKeys.validationFindings(
+        editor.draft.draftId,
+        validationRunId,
+        previous?.nextOffset ?? 0,
+      );
+    },
+    async (key) => {
+      const offset = key[5];
+      if (typeof offset !== 'number') {
+        throw new WorkshopDataError('decode', '校验分页标识无效');
+      }
+      const page = await getValidationFindings(editor.draft.draftId, offset);
+      if (page.validationRunId !== validationRunId) {
+        throw new WorkshopDataError(
+          'decode',
+          '校验报告已变化，请查看最新问题',
+          200,
+        );
+      }
+      return page;
+    },
+    {
+      revalidateOnFocus: false,
+      revalidateOnReconnect: false,
+    },
+  );
+  const findingsPages = shouldWithdrawWorkshopData(findingsState.error)
+    ? undefined
+    : findingsState.data;
+  const findings = useMemo(
+    () => findingsPages?.flatMap((page) => page.findings) ?? [],
+    [findingsPages],
+  );
+  const lastFindingsPage = findingsPages?.at(-1);
+  const nextOffset = lastFindingsPage?.nextOffset ?? null;
+  const totalFindings = lastFindingsPage?.total ?? 0;
+  const loadingMore = findingsState.isLoading || findingsState.isValidating;
+  const setFindingsPageCount = findingsState.setSize;
+  const loadError = findingsState.error instanceof Error
+    ? findingsState.error.message
+    : findingsState.error ? '无法载入校验问题' : null;
   const validationCurrent = isAuthoringValidationCurrent(validation, coordinator.revision)
-    && (findings.length === 0 || findingsValidationRunId === validationRunId);
+    && findingsPages?.every(
+      (page) => page.validationRunId === validationRunId,
+    ) !== false;
   const issues = useMemo<readonly AuthoringIssue[]>(() => [
     ...findings.map((finding, index) => ({
       id: `validation:${validationRunId ?? 'unknown'}:${finding.ruleId}:${finding.code}:${index}`,
       source: 'validation' as const,
       severity: finding.severity,
-      message: finding.message,
+      message: validationFindingMessage(finding),
       code: `${finding.ruleId} · ${finding.code}`,
       locator: finding.locator,
       currentForFields: validationCurrent,
@@ -159,72 +212,13 @@ export function AuthoringIssuesProvider({
 
   const replaceValidationRun = useCallback((run: WorkshopAuthorValidationRunTransportV1) => {
     const result = authoringValidationFromRun(run);
-    const generation = findingsRequest.current.generation + 1;
-    findingsRequest.current = { generation, inFlight: false };
     setValidation(result.validation);
-    setFindings([]);
-    setFindingsValidationRunId(run.validationRunId);
-    setNextOffset(run.status === 'completed' ? 0 : null);
-    setTotalFindings(run.status === 'completed'
-      ? run.summary.errorCount + run.summary.warningCount + run.summary.infoCount
-      : 0);
-    setLoadingMore(false);
-    setLoadError(null);
-
-    if (run.status !== 'completed') return;
-    findingsRequest.current.inFlight = true;
-    setLoadingMore(true);
-    void getValidationFindings(editor.draft.draftId, 0).then((page) => {
-      if (findingsRequest.current.generation !== generation) return;
-      if (page.validationRunId !== run.validationRunId) {
-        setLoadError('校验报告已变化，请刷新页面后查看最新问题。');
-        return;
-      }
-      setFindings(page.findings);
-      setFindingsValidationRunId(page.validationRunId);
-      setNextOffset(page.nextOffset);
-      setTotalFindings(page.total);
-    }).catch((error: unknown) => {
-      if (findingsRequest.current.generation !== generation) return;
-      setLoadError(error instanceof Error ? error.message : '无法载入校验问题');
-    }).finally(() => {
-      if (findingsRequest.current.generation !== generation) return;
-      findingsRequest.current.inFlight = false;
-      setLoadingMore(false);
-    });
-  }, [editor.draft.draftId]);
+  }, []);
 
   const loadMoreFindings = useCallback(async () => {
-    if (
-      nextOffset === null
-      || !validationRunId
-      || findingsRequest.current.inFlight
-    ) return;
-    const generation = findingsRequest.current.generation;
-    findingsRequest.current.inFlight = true;
-    setLoadingMore(true);
-    setLoadError(null);
-    try {
-      const page = await getValidationFindings(editor.draft.draftId, nextOffset);
-      if (findingsRequest.current.generation !== generation) return;
-      if (page.validationRunId !== validationRunId) {
-        setLoadError('校验报告已变化，请刷新页面后查看最新问题。');
-        return;
-      }
-      setFindings((current) => [...current, ...page.findings]);
-      setFindingsValidationRunId(page.validationRunId);
-      setNextOffset(page.nextOffset);
-      setTotalFindings(page.total);
-    } catch (error) {
-      if (findingsRequest.current.generation !== generation) return;
-      setLoadError(error instanceof Error ? error.message : '无法载入更多问题');
-    } finally {
-      if (findingsRequest.current.generation === generation) {
-        findingsRequest.current.inFlight = false;
-        setLoadingMore(false);
-      }
-    }
-  }, [editor.draft.draftId, nextOffset, validationRunId]);
+    if (nextOffset === null || loadingMore) return;
+    await setFindingsPageCount((current) => current + 1);
+  }, [loadingMore, nextOffset, setFindingsPageCount]);
 
   const contextValue = useMemo<AuthoringIssuesContextValue>(() => ({
     issues,

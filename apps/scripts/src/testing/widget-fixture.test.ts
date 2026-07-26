@@ -32,6 +32,7 @@ describe('script fixture', () => {
     expect(anchorHrefs(document)).toEqual(expect.arrayContaining([
       '/scripts/fixture.html',
       '/scripts/fixture.html?no-auto=1',
+      '/scripts/fixture.html?widget-channel=preview',
       '/scripts/prod/latest/daoyuan-term-widget.js',
       '/scripts/prod/latest/daoyuan-term-widget.min.js',
       '/scripts/prod/latest/daoyuan-term-widget.runtime.js',
@@ -75,6 +76,14 @@ describe('script fixture', () => {
       '/api/fixture/status/403',
       '/api/fixture/status/503',
     ]));
+  });
+
+  it('selects the preview loader for both direct and hidden-runner diagnostics', () => {
+    const source = fixtureSource();
+
+    expect(source).toContain("const widgetChannel = params.get('widget-channel') === 'preview' ? 'preview' : 'prod'");
+    expect(source).toContain('`/scripts/${widgetChannel}/latest/daoyuan-term-widget.min.js`');
+    expect(source).toContain("'/scripts/${widgetChannel}/latest/daoyuan-term-widget.min.js?runner-fixture=${Date.now()}'");
   });
 
   it('exposes manual buttons for successful and failing iframe embed states', () => {

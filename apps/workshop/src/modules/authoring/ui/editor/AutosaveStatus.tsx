@@ -18,6 +18,15 @@ const STATE_COPY = {
   error: '保存失败，点击重试',
 } as const;
 
+const COMPACT_STATE_COPY = {
+  clean: '已保存',
+  dirty: '未保存',
+  saving: '保存中…',
+  reconciling: '确认中…',
+  conflict: '版本冲突',
+  error: '重试保存',
+} as const satisfies Record<keyof typeof STATE_COPY, string>;
+
 type SaveState = keyof typeof STATE_COPY;
 
 export interface AutosaveStatusProps {
@@ -39,6 +48,7 @@ export function AutosaveStatus({ compact = false }: AutosaveStatusProps) {
       ?? sectionStates.find(({ state }) => state === 'dirty')?.state
       ?? 'clean';
   const message = sectionStates.find(({ message }) => message)?.message;
+  const stateCopy = compact ? COMPACT_STATE_COPY : STATE_COPY;
 
   const retrySave = () => {
     for (const [sectionId, section] of Object.entries(snapshot.sections)) {
@@ -55,23 +65,29 @@ export function AutosaveStatus({ compact = false }: AutosaveStatusProps) {
         data-state={currentState}
         role={snapshot.blocked || currentState === 'error' ? 'alert' : 'status'}
         aria-live="polite"
-        title={currentState === 'error' && message ? message : undefined}
+        title={currentState === 'error' && message ? message : STATE_COPY[currentState]}
       >
         <span className="c-ed-save__dot" aria-hidden="true" />
         {currentState === 'error' ? (
-          <button type="button" className="c-ed-save__action" onClick={retrySave}>
-            {STATE_COPY.error}
+          <button
+            type="button"
+            className="c-ed-save__action"
+            aria-label={STATE_COPY.error}
+            onClick={retrySave}
+          >
+            {stateCopy.error}
           </button>
         ) : currentState === 'conflict' ? (
           <button
             type="button"
             className="c-ed-save__action"
+            aria-label={STATE_COPY.conflict}
             onClick={() => setConflictOpen(true)}
           >
-            {STATE_COPY.conflict}
+            {stateCopy.conflict}
           </button>
         ) : (
-          <span className="c-ed-save__label">{STATE_COPY[currentState]}</span>
+          <span className="c-ed-save__label">{stateCopy[currentState]}</span>
         )}
       </div>
       <ConfirmDialog

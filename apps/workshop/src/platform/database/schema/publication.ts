@@ -57,6 +57,14 @@ const publicationStoreCheck = (environment: unknown, storeIdentity: unknown) => 
   or (${environment} = 'preview' and ${storeIdentity} = 'workshop-preview-blob-public')
 )`;
 
+const publicationPrivateStoreCheck = (
+  environment: unknown,
+  storeIdentity: unknown,
+) => sql`(
+  (${environment} = 'production' and ${storeIdentity} = 'workshop-blob-private')
+  or (${environment} = 'preview' and ${storeIdentity} = 'workshop-preview-blob-private')
+)`;
+
 export const workshopReleasePublications = pgTable('workshop_release_publications', {
   releasePublicationId: uuid('release_publication_id').primaryKey(),
   approvalDecisionId: uuid('approval_decision_id').notNull(),
@@ -473,7 +481,7 @@ export const workshopReleasePublicationObjects = pgTable(
     kind: workshopPublicationObjectKind('kind').notNull(),
     assetId: uuid('asset_id'),
     environment: workshopBlobEnvironment('environment').notNull(),
-    store: text('store').notNull().default('public'),
+    store: text('store', { enum: ['public', 'private'] }).notNull().default('public'),
     storeIdentity: text('store_identity').notNull(),
     publicOrigin: text('public_origin').notNull(),
     pathname: text('pathname').notNull(),
@@ -484,6 +492,7 @@ export const workshopReleasePublicationObjects = pgTable(
     mimeType: text('mime_type').notNull(),
     width: integer('width'),
     height: integer('height'),
+    blurDataUrl: text('blur_data_url'),
     status: workshopPublicationObjectStatus('status').notNull().default('planned'),
     url: text('url'),
     downloadUrl: text('download_url'),
@@ -512,8 +521,19 @@ export const workshopReleasePublicationObjects = pgTable(
     check('workshop_release_publication_objects_version_format', packageVersionCheck(table.version)),
     check(
       'workshop_release_publication_objects_store',
-      sql`${table.store} = 'public'
-        and ${publicationStoreCheck(table.environment, table.storeIdentity)}`,
+      sql`((
+        ${table.kind} = 'asset'
+        and ${table.store} = 'public'
+        and ${publicationStoreCheck(table.environment, table.storeIdentity)}
+      ) or (
+        ${table.kind} = 'artifact'
+        and (
+          (${table.store} = 'public'
+            and ${publicationStoreCheck(table.environment, table.storeIdentity)})
+          or (${table.store} = 'private'
+            and ${publicationPrivateStoreCheck(table.environment, table.storeIdentity)})
+        )
+      )) is true`,
     ),
     check(
       'workshop_release_publication_objects_pathname',
@@ -538,10 +558,18 @@ export const workshopReleasePublicationObjects = pgTable(
         and ${table.blobId} = 'sha256:' || ${table.sha256}
         and ${sha256Check(table.sha256)}
         and ${jsSafePositiveIntegerCheck(table.byteLength)}
-        and ${table.normalizerVersion} = 'sharp-static-webp-v1'
+        and ${table.normalizerVersion} in (
+          'sharp-static-webp-v1',
+          'sharp-static-lossless-webp-v2',
+          'sharp-static-cover-webp-v1'
+        )
         and ${table.mimeType} = 'image/webp'
         and ${table.width} > 0
         and ${table.height} > 0
+        and ${table.blurDataUrl}
+          ~ ('^data:image/webp' || chr(59)
+            || 'base64,([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$')
+        and char_length(${table.blurDataUrl}) <= 2048
       ) or (
         ${table.kind} = 'artifact'
         and ${table.assetId} is null
@@ -549,6 +577,7 @@ export const workshopReleasePublicationObjects = pgTable(
         and ${table.normalizerVersion} is null
         and ${table.width} is null
         and ${table.height} is null
+        and ${table.blurDataUrl} is null
         and (
           (${table.sha256} is null and ${table.byteLength} is null)
           or (${sha256Check(table.sha256)}
@@ -569,7 +598,8 @@ export const workshopReleasePublicationObjects = pgTable(
       ) or (
         ${table.status} = 'written'
         and ${table.url} is not null
-        and ${table.downloadUrl} is not null
+        and ((${table.store} = 'public' and ${table.downloadUrl} is not null)
+          or (${table.store} = 'private' and ${table.downloadUrl} is null))
         and ${table.etag} is not null
         and ${table.contentType} is not null
         and ${table.writtenAt} is not null
@@ -577,7 +607,8 @@ export const workshopReleasePublicationObjects = pgTable(
       ) or (
         ${table.status} = 'verified'
         and ${table.url} is not null
-        and ${table.downloadUrl} is not null
+        and ((${table.store} = 'public' and ${table.downloadUrl} is not null)
+          or (${table.store} = 'private' and ${table.downloadUrl} is null))
         and ${table.etag} is not null
         and ${table.contentType} is not null
         and ${table.writtenAt} is not null
@@ -759,10 +790,13 @@ export const workshopPackageReleases = pgTable('workshop_package_releases', {
   signingKeyId: text('signing_key_id').notNull(),
   trustDomain: text('trust_domain').notNull(),
   artifactObjectId: uuid('artifact_object_id').notNull(),
+  artifactStore: text('artifact_store', {
+    enum: ['public', 'private'],
+  }).notNull().default('public'),
   artifactStoreIdentity: text('artifact_store_identity').notNull(),
   artifactPathname: text('artifact_pathname').notNull(),
   artifactUrl: text('artifact_url').notNull(),
-  artifactDownloadUrl: text('artifact_download_url').notNull(),
+  artifactDownloadUrl: text('artifact_download_url'),
   artifactEtag: text('artifact_etag').notNull(),
   artifactSha256: text('artifact_sha256').notNull(),
   artifactByteLength: bigint('artifact_byte_length', { mode: 'number' }).notNull(),
@@ -825,7 +859,14 @@ export const workshopPackageReleases = pgTable('workshop_package_releases', {
       and ${table.signatureAlgorithm} = 'Ed25519'
       and char_length(${table.signingKeyId}) between 1 and 64
       and ${table.trustDomain} = ${table.environment}::text
-      and ${publicationStoreCheck(table.environment, table.artifactStoreIdentity)}
+      and (
+        (${table.artifactStore} = 'public'
+          and ${publicationStoreCheck(table.environment, table.artifactStoreIdentity)}
+          and ${table.artifactDownloadUrl} is not null)
+        or (${table.artifactStore} = 'private'
+          and ${publicationPrivateStoreCheck(table.environment, table.artifactStoreIdentity)}
+          and ${table.artifactDownloadUrl} is null)
+      )
       and ${table.artifactPathname} = 'packages/' || ${table.packageRecordId}::text
         || '/releases/' || ${table.version} || '/artifact.dymod'`,
   ),
@@ -1086,6 +1127,7 @@ export const workshopPackageReleaseAssets = pgTable(
     width: integer('width').notNull(),
     height: integer('height').notNull(),
     byteLength: bigint('byte_length', { mode: 'number' }).notNull(),
+    blurDataUrl: text('blur_data_url').notNull(),
     storeIdentity: text('store_identity').notNull(),
     pathname: text('pathname').notNull(),
     url: text('url').notNull(),
@@ -1101,11 +1143,19 @@ export const workshopPackageReleaseAssets = pgTable(
       'workshop_package_release_assets_identity',
       sql`${table.blobId} = 'sha256:' || ${table.sha256}
         and ${sha256Check(table.sha256)}
-        and ${table.normalizerVersion} = 'sharp-static-webp-v1'
+        and ${table.normalizerVersion} in (
+          'sharp-static-webp-v1',
+          'sharp-static-lossless-webp-v2',
+          'sharp-static-cover-webp-v1'
+        )
         and ${table.mimeType} = 'image/webp'
         and ${table.width} > 0
         and ${table.height} > 0
         and ${jsSafePositiveIntegerCheck(table.byteLength)}
+        and ${table.blurDataUrl}
+          ~ ('^data:image/webp' || chr(59)
+            || 'base64,([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$')
+        and char_length(${table.blurDataUrl}) <= 2048
         and octet_length(${table.virtualPath}) between 1 and 240`,
     ),
     foreignKey({
@@ -1165,8 +1215,10 @@ export const workshopBlobCleanupBatches = pgTable('workshop_blob_cleanup_batches
   check('workshop_blob_cleanup_batches_id_v7', uuidV7Check(table.cleanupBatchId)),
   check(
     'workshop_blob_cleanup_batches_store',
-    sql`${table.store} = 'public'
-      and ${publicationStoreCheck(table.environment, table.storeIdentity)}`,
+    sql`((${table.store} = 'public'
+        and ${publicationStoreCheck(table.environment, table.storeIdentity)})
+      or (${table.store} = 'mixed'
+        and ${table.storeIdentity} = 'workshop-publication-mixed-v1'))`,
   ),
   check(
     'workshop_blob_cleanup_batches_counts',
@@ -1270,8 +1322,16 @@ export const workshopBlobCleanupItems = pgTable('workshop_blob_cleanup_items', {
   check('workshop_blob_cleanup_items_id_v7', uuidV7Check(table.cleanupItemId)),
   check(
     'workshop_blob_cleanup_items_store',
-    sql`${table.store} = 'public'
-      and ${publicationStoreCheck(table.environment, table.storeIdentity)}`,
+    sql`((${table.kind} in ('asset', 'registry_release_document')
+        and ${table.store} = 'public'
+        and ${publicationStoreCheck(table.environment, table.storeIdentity)})
+      or (${table.kind} = 'artifact'
+        and (
+          (${table.store} = 'public'
+            and ${publicationStoreCheck(table.environment, table.storeIdentity)})
+          or (${table.store} = 'private'
+            and ${publicationPrivateStoreCheck(table.environment, table.storeIdentity)})
+        )))`,
   ),
     check(
       'workshop_blob_cleanup_items_source_identity',
@@ -1287,7 +1347,11 @@ export const workshopBlobCleanupItems = pgTable('workshop_blob_cleanup_items', {
         and ${table.assetId} is not null
         and ${table.blobId} = 'sha256:' || ${table.sha256}
         and ${table.sha256} is not null
-        and ${table.normalizerVersion} = 'sharp-static-webp-v1'
+        and ${table.normalizerVersion} in (
+          'sharp-static-webp-v1',
+          'sharp-static-lossless-webp-v2',
+          'sharp-static-cover-webp-v1'
+        )
         and ${table.width} > 0
         and ${table.height} > 0
         and ${table.mimeType} = 'image/webp'
@@ -1319,8 +1383,12 @@ export const workshopBlobCleanupItems = pgTable('workshop_blob_cleanup_items', {
         or (${table.url} ~ '^https://[^/?#]+/'
           and right(${table.url}, octet_length(${table.pathname}) + 1)
             = '/' || ${table.pathname}
-          and split_part(${table.downloadUrl}, '?', 1) = ${table.url}
-          and position('?' in ${table.downloadUrl}) > 0
+          and (
+            (${table.store} = 'public'
+              and split_part(${table.downloadUrl}, '?', 1) = ${table.url}
+              and position('?' in ${table.downloadUrl}) > 0)
+            or (${table.store} = 'private' and ${table.downloadUrl} is null)
+          )
           and ${table.etag} is not null
           and ${table.contentType} = case
             when ${table.kind} = 'asset' then 'image/webp'

@@ -5,6 +5,7 @@ import {
   type LocalPreviewActualDiagnosticEffect,
   type LocalPreviewActualPackageV1,
 } from './actual-state';
+import { isLocalSnapshotCoverageComplete } from './local-snapshot';
 import {
   type LocalPreviewProposalStateV1,
   type LocalPreviewProposedPackageV1,
@@ -312,7 +313,7 @@ export function evaluateLocalPreviewVerdictV1(input: Readonly<{
   )
     ? 'invalid'
     : diagnostics.some(({ effect }) => effect === 'warning')
-      || input.state.actual.coverage === 'partial'
+      || !isLocalSnapshotCoverageComplete(input.state.actual.coverage)
       ? 'valid-with-warnings'
       : 'valid';
   return deepFreezeLocalPreviewValue({

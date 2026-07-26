@@ -6,6 +6,7 @@ import {
   TERM_INDEX_LATEST_VERSION_KEY,
   type VersionKey,
 } from '@daoyuan/catalog/versioning';
+import { workshopDymodPublicKeyRegistryEnvelopeSchemaV1 } from '@daoyuan/catalog/embed/protocol';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
 import type { LoreRecord } from '@daoyuan/catalog/lore/domain';
 import {
@@ -42,6 +43,7 @@ import {
   type ScriptChannel,
   type ScriptReleaseManifest,
 } from './script-release-manifest';
+import { assertTermWidgetLoaderVariant } from './script-loader-variant';
 
 export {
   LATEST_CACHE_CONTROL,
@@ -74,11 +76,13 @@ export type BuildScriptAssetsOptions = {
   now?: () => Date;
   bundleWidget?: boolean;
   allowBaselineTermSummaries?: boolean;
+  dymodPublicKeyRegistry?: unknown;
   bundleBuilder?: (options: {
     entryPoints: string[];
     outfile: string;
     absWorkingDir: string;
     bundle: boolean;
+    define?: Record<string, string>;
     format: 'esm';
     target: string;
     sourcemap: boolean;
@@ -99,6 +103,16 @@ export function getScriptOutputPaths(outputRoot = projectRoot, channel: ScriptCh
     runtimeMinBundle: path.join(channelRoot, 'daoyuan-term-widget.runtime.min.js'),
     applauseBundle: path.join(channelRoot, 'daoyuan-applause.js'),
     applauseMinBundle: path.join(channelRoot, 'daoyuan-applause.min.js'),
+    workshopBundle: path.join(channelRoot, 'daoyuan-workshop.js'),
+    workshopMinBundle: path.join(channelRoot, 'daoyuan-workshop.min.js'),
+    workshopControllerBundle: path.join(
+      channelRoot,
+      'daoyuan-workshop-controller.js',
+    ),
+    workshopControllerMinBundle: path.join(
+      channelRoot,
+      'daoyuan-workshop-controller.min.js',
+    ),
     manifest: path.join(channelRoot, 'manifest.json'),
   };
 }
@@ -131,6 +145,18 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
     )).toISOString();
   const releaseId = options.releaseId ?? 'local';
   const gitSha = options.gitSha ?? 'local';
+  const workshopDefinitions = options.bundleWidget === false
+    ? undefined
+    : workshopBuildDefinitions(
+        channel,
+        releaseId,
+        appOrigin,
+        readWorkshopDymodPublicKeyRegistry(
+          channel,
+          releaseId,
+          options.dymodPublicKeyRegistry,
+        ),
+      );
   const paths = getScriptOutputPaths(outputRoot, channel);
   const termIndexes: Array<{ version: VersionKey; serializedIndex: string }> = [];
 
@@ -177,17 +203,54 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
 
   if (options.bundleWidget !== false) {
     const build = options.bundleBuilder ?? (await import('esbuild')).build;
+    const loaderEntryPoint = channel === 'preview'
+      ? 'src/modules/catalog/terms/widget/entrypoint/preview-loader.ts'
+      : 'src/modules/catalog/terms/widget/entrypoint/loader.ts';
     const bundles = [
-      ['src/entrypoints/term-widget-runtime.ts', paths.runtimeBundle, false],
-      ['src/entrypoints/term-widget-runtime.ts', paths.runtimeMinBundle, true],
-      ['src/modules/catalog/terms/widget/entrypoint/loader.ts', paths.loaderBundle, false],
-      ['src/modules/catalog/terms/widget/entrypoint/loader.ts', paths.loaderMinBundle, true],
-      ['src/entrypoints/applause-widget.ts', paths.applauseBundle, false],
-      ['src/entrypoints/applause-widget.ts', paths.applauseMinBundle, true],
+      ['src/entrypoints/term-widget-runtime.ts', paths.runtimeBundle, false, undefined],
+      ['src/entrypoints/term-widget-runtime.ts', paths.runtimeMinBundle, true, undefined],
+      [loaderEntryPoint, paths.loaderBundle, false, undefined],
+      [loaderEntryPoint, paths.loaderMinBundle, true, undefined],
+      ['src/entrypoints/applause-widget.ts', paths.applauseBundle, false, undefined],
+      ['src/entrypoints/applause-widget.ts', paths.applauseMinBundle, true, undefined],
+      [
+        'src/entrypoints/workshop-bootstrap.ts',
+        paths.workshopBundle,
+        false,
+        workshopDefinitions,
+      ],
+      [
+        'src/entrypoints/workshop-bootstrap.ts',
+        paths.workshopMinBundle,
+        true,
+        workshopDefinitions,
+      ],
+      [
+        'src/entrypoints/workshop-controller.ts',
+        paths.workshopControllerBundle,
+        false,
+        workshopDefinitions,
+      ],
+      [
+        'src/entrypoints/workshop-controller.ts',
+        paths.workshopControllerMinBundle,
+        true,
+        workshopDefinitions,
+      ],
     ] as const;
-    for (const [entryPoint, outfile, minify] of bundles) {
-      await buildWidgetBundle(build, entryPoint, outfile, minify);
+    for (const [entryPoint, outfile, minify, define] of bundles) {
+      await buildWidgetBundle(build, entryPoint, outfile, minify, define);
     }
+    assertTermWidgetLoaderVariant(channel, [
+      {
+        relativePath: path.basename(paths.loaderBundle),
+        bytes: fs.readFileSync(paths.loaderBundle),
+      },
+      {
+        relativePath: path.basename(paths.loaderMinBundle),
+        bytes: fs.readFileSync(paths.loaderMinBundle),
+      },
+    ]);
   }
 
   const manifest = createScriptReleaseManifest({
@@ -207,17 +270,76 @@ async function buildWidgetBundle(
   entryPoint: string,
   outfile: string,
   minify: boolean,
+  define?: Record<string, string>,
 ): Promise<void> {
   await build({
     entryPoints: [path.join(projectRoot, entryPoint)],
     outfile,
     absWorkingDir: projectRoot,
     bundle: true,
+    define,
     format: 'esm',
     target: 'es2022',
     sourcemap: false,
     minify,
   });
+}
+
+function workshopBuildDefinitions(
+  channel: ScriptChannel,
+  releaseId: string,
+  workshopOrigin: string,
+  publicKeyRegistry: unknown,
+): Record<string, string> {
+  return {
+    __DAOYUAN_WORKSHOP_APP_ORIGIN__: JSON.stringify(workshopOrigin),
+    __DAOYUAN_WORKSHOP_CHANNEL__: JSON.stringify(channel),
+    __DAOYUAN_WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY__:
+      JSON.stringify(publicKeyRegistry),
+    __DAOYUAN_WORKSHOP_RELEASE_ID__: JSON.stringify(releaseId),
+  };
+}
+
+function readWorkshopDymodPublicKeyRegistry(
+  channel: ScriptChannel,
+  releaseId: string,
+  configured: unknown,
+): unknown {
+  let input = configured;
+  if (input === undefined) {
+    const raw =
+      process.env.DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY;
+    if (raw !== undefined && raw !== '') {
+      try {
+        input = JSON.parse(raw) as unknown;
+      } catch {
+        throw new Error(
+          'Workshop controller public key registry is invalid',
+        );
+      }
+    }
+  }
+  if (input === undefined) {
+    if (releaseId === 'local') return null;
+    throw new Error(
+      'Workshop controller public key registry is required for release builds',
+    );
+  }
+  const parsed = workshopDymodPublicKeyRegistryEnvelopeSchemaV1.safeParse(
+    input,
+  );
+  const expectedTrustDomain = channel === 'prod'
+    ? 'production'
+    : 'preview';
+  if (
+    !parsed.success
+    || parsed.data.data.trustDomain !== expectedTrustDomain
+  ) {
+    throw new Error(
+      'Workshop controller public key registry does not match its channel',
+    );
+  }
+  return parsed.data;
 }
 
 function readGeneratedAt(version: VersionKey, datasetRoot: string): string {

@@ -7,7 +7,7 @@ import {
   registryTrustDomainSchema,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
-  type RegistryIndexWireV1,
+  type RegistryIndex,
   type RegistrySnapshotDescriptorWireV1,
   type RegistryTrustDomain,
 } from '@/modules/registry/domain';
@@ -20,6 +20,8 @@ export type MaterializedRegistryByteFetcher = (
   url: string,
   options: MaterializedRegistryFetchOptions,
 ) => Promise<Uint8Array>;
+
+export type MaterializedRegistryCurrentPointerReader = () => Promise<Uint8Array>;
 
 export type MaterializedRegistryTrustKey = Readonly<{
   keyId: string;
@@ -38,7 +40,7 @@ export type MaterializedRegistryBuiltInTrustRoot = Readonly<{
 
 export type MaterializedRegistrySnapshot = Readonly<{
   descriptor: RegistrySnapshotDescriptorWireV1;
-  index: RegistryIndexWireV1;
+  index: RegistryIndex;
 }>;
 
 export type MaterializedRegistryReader = () => Promise<MaterializedRegistrySnapshot>;
@@ -53,8 +55,8 @@ export class MaterializedRegistryReadError extends Error {
 }
 
 export type MaterializedRegistryReaderOptions = Readonly<{
-  currentUrl: string;
-  fetchBytes: MaterializedRegistryByteFetcher;
+  readCurrentPointer: MaterializedRegistryCurrentPointerReader;
+  fetchImmutableBytes: MaterializedRegistryByteFetcher;
   /** Must be imported from the Workshop build's domain-specific key allowlist. */
   builtInTrustRoot: MaterializedRegistryBuiltInTrustRoot;
 }>;
@@ -126,22 +128,19 @@ function assertDescriptorHasStarted(descriptor: RegistrySnapshotDescriptorWireV1
 export function createMaterializedRegistryReader(
   options: MaterializedRegistryReaderOptions,
 ): MaterializedRegistryReader {
-  if (typeof options.currentUrl !== 'string' || options.currentUrl.length === 0) {
-    throw new TypeError('Materialized Registry current URL is invalid');
+  if (typeof options.readCurrentPointer !== 'function') {
+    throw new TypeError('Materialized Registry current pointer reader is invalid');
   }
-  if (typeof options.fetchBytes !== 'function') {
-    throw new TypeError('Materialized Registry byte fetcher is invalid');
+  if (typeof options.fetchImmutableBytes !== 'function') {
+    throw new TypeError('Materialized Registry immutable byte fetcher is invalid');
   }
-  const currentUrl = options.currentUrl;
-  const fetchBytes = options.fetchBytes;
+  const readCurrentPointer = options.readCurrentPointer;
+  const fetchImmutableBytes = options.fetchImmutableBytes;
   const trustRoot = snapshotTrustRoot(options.builtInTrustRoot);
 
   return async function loadMaterializedRegistry(): Promise<MaterializedRegistrySnapshot> {
     try {
-      const descriptorBytes = await fetchBytes(
-        currentUrl,
-        Object.freeze({ cache: 'no-store' }),
-      );
+      const descriptorBytes = await readCurrentPointer();
       const verifiedDescriptor = await decodeRegistrySnapshotDescriptorCanonicalBytesV1(
         descriptorBytes,
       );
@@ -157,7 +156,7 @@ export function createMaterializedRegistryReader(
       });
       assertDescriptorHasStarted(descriptor);
 
-      const indexBytes = await fetchBytes(
+      const indexBytes = await fetchImmutableBytes(
         indexUrl,
         Object.freeze({ cache: 'force-cache' }),
       );
@@ -168,7 +167,7 @@ export function createMaterializedRegistryReader(
 
       return Object.freeze({
         descriptor,
-        index: verifiedIndex.wire,
+        index: verifiedIndex.current,
       });
     } catch {
       // Never expose provider URLs, response bodies, key IDs, or verifier detail

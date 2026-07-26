@@ -3,10 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   identifyReleaseDocument,
   packageListQueryCodec,
-  registryIndexWireSchemaV1,
+  decodeRegistryIndexWire,
   registrySnapshotDescriptorWireSchemaV1,
-  releaseDocumentWireSchemaV1,
-  type ReleaseDocumentWireV1,
+  releaseDocumentWireSchemaV2,
+  type ReleaseDocumentWireV2,
 } from '@/modules/registry/domain';
 
 import {
@@ -27,10 +27,10 @@ const assetId = 'asset_018f0000-0000-7000-8000-000000000003';
 const contentBaseUrl = 'https://workshop-content.example/';
 const sha = (character: string) => character.repeat(64);
 
-function document(version: string, label: string): ReleaseDocumentWireV1 {
+function document(version: string, label: string): ReleaseDocumentWireV2 {
   const assetSha256 = version === '2.0.0' ? sha('a') : sha('b');
-  return releaseDocumentWireSchemaV1.parse({
-    schemaVersion: 1,
+  return releaseDocumentWireSchemaV2.parse({
+    schemaVersion: 2,
     package: {
       type: 'mod',
       id: packageId,
@@ -82,20 +82,21 @@ function document(version: string, label: string): ReleaseDocumentWireV1 {
         pathname:
           `packages/${packageRecordId}/releases/${version}`
           + `/assets/${assetSha256}.webp`,
-        normalizerVersion: 'sharp-static-webp-v1',
+        normalizerVersion: 'sharp-static-cover-webp-v1',
         blobId: `sha256:${assetSha256}`,
         sha256: assetSha256,
         byteLength: 128,
         mediaType: 'image/webp',
         width: 64,
         height: 96,
+        blurDataURL: 'data:image/webp;base64,AAAA',
       },
     },
   });
 }
 
 async function release(
-  current: ReleaseDocumentWireV1,
+  current: ReleaseDocumentWireV2,
   availability: 'available' | 'yanked',
 ) {
   const identity = await identifyReleaseDocument(current);
@@ -175,7 +176,7 @@ async function fixture(input: Readonly<{
         },
         releases: [current.projection, stable.projection],
       }];
-  const index = registryIndexWireSchemaV1.parse({
+  const index = decodeRegistryIndexWire({
     schemaVersion: 1,
     cardManifests: [],
     packages,

@@ -3,7 +3,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ConsumerDirectoryItemV1 } from '@/modules/registry/domain';
+import type { ConsumerDirectoryItemV2 } from '@/modules/registry/domain';
 
 import {
   describeConsumerPackageSelection,
@@ -22,10 +22,11 @@ vi.mock('@/modules/local-preview/ui/session', () => ({
 }));
 
 const packageId = 'dlc:daoyuan.actions';
-const item: ConsumerDirectoryItemV1 = {
+const item: ConsumerDirectoryItemV2 = {
   packageId,
   type: 'dlc',
   publisher: null,
+  thumbnail: null,
   latestRelease: {
     version: '3.0.0',
     displayName: 'Actions Fixture',
@@ -87,7 +88,7 @@ describe('consumer package intent actions', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '+ 优先最新版' }));
+    fireEvent.click(screen.getByRole('button', { name: '加入预览' }));
     await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
       packageId,
       { operation: 'add-unlocked' },
@@ -146,7 +147,7 @@ describe('consumer package intent actions', () => {
         status="ready"
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: '+ 加入 v2.0.0' }));
+    fireEvent.click(screen.getByRole('button', { name: '加入 v2.0.0' }));
     await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
       packageId,
       { operation: 'pin', version: '2.0.0' },
@@ -203,7 +204,7 @@ describe('consumer package intent actions', () => {
       />,
     );
     fireEvent.click(screen.getByRole('button', {
-      name: '取消锁定 · 优先最新版',
+      name: '改为自动选择版本',
     }));
     await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
       packageId,
@@ -229,7 +230,7 @@ describe('consumer package intent actions', () => {
       />,
     );
     fireEvent.click(screen.getByRole('button', {
-      name: '取消锁定 · 优先最新版',
+      name: '改为自动选择版本',
     }));
     await waitFor(() => expect(mockedPreview.setPackageIntent).toHaveBeenLastCalledWith(
       packageId,
@@ -294,7 +295,7 @@ describe('consumer package intent actions', () => {
     );
     expect(screen.getByRole('button', { name: '切换到 v2.0.0' })).toBeDisabled();
     expect(screen.getByRole('button', { name: '移出配置' })).toBeEnabled();
-    expect(screen.getByText('当前角色卡版本不支持新增、切换或锁定内容'))
+    expect(screen.getByText('当前角色卡版本暂不支持调整扩展'))
       .toBeInTheDocument();
 
     view.rerender(
@@ -317,7 +318,7 @@ describe('consumer package intent actions', () => {
       packageId,
     );
     expect(describeConsumerPackageSelection(selection)).toBe(
-      '当前 v1.0.0 · 调整后 v2.0.0',
+      '当前 v1.0.0，调整后 v2.0.0',
     );
     const unresolved = selectConsumerPackageSelection(
       state({
@@ -328,7 +329,7 @@ describe('consumer package intent actions', () => {
       packageId,
     );
     expect(describeConsumerPackageSelection(unresolved)).toBe(
-      '当前未安装 · 调整后版本待检查',
+      '当前未安装，调整后版本待检查',
     );
   });
 });

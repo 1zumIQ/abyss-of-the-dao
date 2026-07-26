@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
-import { normalizedPrivateImageMetadataSchemaV1 } from '@/modules/assets/domain';
+import { normalizedPrivateImageMetadataSchemaV2 } from '@/modules/assets/domain';
 import {
   buildReleaseArtifactBlobPathname,
   buildReleaseImageBlobPathname,
@@ -75,7 +75,7 @@ export function planPublicationObjects(
       if (asset === undefined || source === undefined) {
         throw new PublicationPlanningError();
       }
-      const metadata = normalizedPrivateImageMetadataSchemaV1.parse(source.metadata);
+      const metadata = normalizedPrivateImageMetadataSchemaV2.parse(source.metadata);
       if (
         asset.blobId !== metadata.blobId
         || asset.source.blobId !== metadata.blobId

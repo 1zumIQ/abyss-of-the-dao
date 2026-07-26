@@ -40,7 +40,7 @@ export async function generateMetadata({ params }: PackagePageProps): Promise<Me
     {
       title: latestRelease?.displayName ?? detail.packageId,
       description: latestRelease?.summary
-        ?? '这个 package 当前没有可安装版本，历史版本仅供只读诊断。',
+        ?? '这个扩展当前没有可选择版本。',
     },
   );
 }

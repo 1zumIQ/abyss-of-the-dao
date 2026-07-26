@@ -16,6 +16,7 @@ import {
   createdNextVersionDraftSchemaV1,
   createdPortraitVariantSchemaV1,
   deleteDraftAssetCommandSchemaV1,
+  deleteDraftCoverCommandSchemaV1,
   deleteDraftEntry,
   deleteDraftEntryCommandSchemaV1,
   deletePortraitVariant,
@@ -232,6 +233,12 @@ export type WorkshopAuthoringService<Transaction> = Readonly<{
     references: PreparedDraftAssetReferenceRewrite,
   ) => Promise<RenamedDraftAsset>;
   deleteAsset: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: unknown,
+    references: PreparedDraftAssetReferenceRewrite,
+  ) => Promise<DeletedDraftAsset>;
+  deleteCover: (
     actor: WorkshopActor,
     transaction: Transaction,
     command: unknown,
@@ -616,6 +623,20 @@ export function createWorkshopAuthoringService<Transaction>(
         expectedRevision: command.data.expectedRevision,
         references,
         operation: { kind: 'delete' },
+      }));
+      return deletedDraftAssetSchemaV1.parse(result);
+    },
+
+    async deleteCover(actor, transaction, rawCommand, references) {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      const command = deleteDraftCoverCommandSchemaV1.parse(rawCommand);
+      const result = unwrapPersistenceResult(await persistence.mutateAsset(transaction, {
+        actor,
+        draftId: command.data.draftId,
+        assetId: command.data.assetId,
+        expectedRevision: command.data.expectedRevision,
+        references,
+        operation: { kind: 'delete_cover' },
       }));
       return deletedDraftAssetSchemaV1.parse(result);
     },

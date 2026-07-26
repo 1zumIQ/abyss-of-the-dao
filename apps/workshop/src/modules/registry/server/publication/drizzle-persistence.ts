@@ -17,7 +17,7 @@ import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 import {
   decodeRegistrySnapshotDescriptorWire,
   encodeRegistryCanonicalJson,
-  registryAvailablePackageSchemaV1,
+  registryAvailablePackageSchemaV3,
   registryByteLengthSchema,
   registryGenerationSchema,
   registryIndexPathnameSchemaV1,
@@ -25,8 +25,8 @@ import {
   registrySnapshotDescriptorWireSchemaV1,
   registrySnapshotPublicationSourceCodec,
   registryTrustDomainSchema,
-  type RegistrySnapshotPublicationSourceDataV2,
-  type RegistrySnapshotPublicationSourceEnvelopeV2,
+  type RegistrySnapshotPublicationSourceDataV3,
+  type RegistrySnapshotPublicationSourceEnvelopeV3,
   type RegistrySnapshotPublicationSourceReadData,
 } from '@/modules/registry/domain';
 import {
@@ -298,8 +298,8 @@ function canonicalHash(value: unknown): string {
 }
 
 function normalizeSource(input: unknown): Readonly<{
-  envelope: RegistrySnapshotPublicationSourceEnvelopeV2;
-  source: RegistrySnapshotPublicationSourceDataV2;
+  envelope: RegistrySnapshotPublicationSourceEnvelopeV3;
+  source: RegistrySnapshotPublicationSourceDataV3;
   hash: string;
 }> {
   try {
@@ -960,7 +960,7 @@ function assertExactRequestReplay(
     trustDomain: RegistryPublicationEnvironment;
     idempotencyKey: string;
     sourceChangedAt: string;
-    sourceEnvelope: RegistrySnapshotPublicationSourceEnvelopeV2;
+    sourceEnvelope: RegistrySnapshotPublicationSourceEnvelopeV3;
     sourceHash: string;
     lineage: ReturnType<typeof sourceLineage>;
   }>,
@@ -1260,10 +1260,11 @@ async function prepareRequest(
     publication,
   );
   if (normalized.source.kind === 'release_published') {
+    const source = normalized.source;
     const current = await readReleasePackageProjection(
       transaction,
       {
-        packageRecordId: normalized.source.package.packageRecordId,
+        packageRecordId: source.package.packageRecordId,
         environment: input.environment,
       },
       publication,
@@ -1280,20 +1281,32 @@ async function prepareRequest(
       type: current.type,
       publisher: current.publisher,
     };
-    const currentTarget = registryAvailablePackageSchemaV1.parse({
+    const normalizedTarget = registryAvailablePackageSchemaV3.parse(
+      source.targetPackage,
+    );
+    const normalizedRelease = normalizedTarget.releases.find(
+      ({ version }) => version === source.release.version,
+    );
+    if (normalizedRelease === undefined) {
+      throw persistenceError(
+        'data_integrity',
+        'Registry release target does not contain its frozen release',
+      );
+    }
+    const currentTarget = registryAvailablePackageSchemaV3.parse({
       packageId: current.packageId,
       type: current.type,
       availability: 'available',
       publisher: current.publisher,
-      releases: [normalized.source.release, ...current.releases],
+      releases: [normalizedRelease, ...current.releases],
     });
     if (
-      !canonicalEqual(normalized.source.package, currentPackage)
+      !canonicalEqual(source.package, currentPackage)
       || !canonicalEqual(
-        normalized.source.publisherAuthority,
+        source.publisherAuthority,
         current.publisherAuthority,
       )
-      || !canonicalEqual(normalized.source.targetPackage, currentTarget)
+      || !canonicalEqual(normalizedTarget, currentTarget)
     ) {
       throw persistenceError(
         'state_conflict',

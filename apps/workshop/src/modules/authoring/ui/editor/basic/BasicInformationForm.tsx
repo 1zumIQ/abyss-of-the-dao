@@ -5,7 +5,11 @@ import { Input } from '@daoyuan/ui/input';
 import { Textarea } from '@daoyuan/ui/textarea';
 import { useEffect, useMemo, useState } from 'react';
 
-import { WORKSHOP_EDITOR_BASIC_MAX_BYTES, type WorkshopAuthoringEditorBasicV1 } from '@/modules/authoring/domain';
+import {
+  WORKSHOP_EDITOR_BASIC_MAX_BYTES,
+  type WorkshopAuthoringAssetsReadModelV1,
+  type WorkshopAuthoringEditorBasicV1,
+} from '@/modules/authoring/domain';
 import {
   packageSummarySchema,
   packageTitleSchema,
@@ -18,6 +22,7 @@ import { getBasicSection, saveBasicSection } from '../../api';
 import { useAutosave, useDraftSection } from '../../state';
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
 import { basicFieldIdForPointer, focusEditorElement } from '../navigation';
+import { PackageCoverControl } from './PackageCoverControl';
 
 import './basic.css';
 
@@ -29,11 +34,17 @@ function byteLength(value: BasicValue): number {
 
 export interface BasicInformationFormProps {
   initial: WorkshopAuthoringEditorBasicV1;
+  initialAssets: WorkshopAuthoringAssetsReadModelV1;
   editable: boolean;
   focusPointer?: string | null;
 }
 
-export function BasicInformationForm({ editable, focusPointer = null, initial }: BasicInformationFormProps) {
+export function BasicInformationForm({
+  editable,
+  focusPointer = null,
+  initial,
+  initialAssets,
+}: BasicInformationFormProps) {
   const [touched, setTouched] = useState<ReadonlySet<keyof BasicValue>>(new Set());
   const adapter = useMemo(() => ({
     load: async () => {
@@ -178,6 +189,7 @@ export function BasicInformationForm({ editable, focusPointer = null, initial }:
             {summaryError ? <FieldError id="draft-summary-error">{summaryError}</FieldError> : null}
           </Field>
         </div>
+        <PackageCoverControl editable={editable} initial={initialAssets} />
         {controller.snapshot.message ? <p role="alert" className="c-basic__alert">{controller.snapshot.message}</p> : null}
       </div>
     </section>

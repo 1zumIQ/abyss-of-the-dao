@@ -4,6 +4,7 @@
   inset-inline-end: var(--workshop-gutter);
   inset-block-end: var(--space-4);
   display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   width: min(34rem, calc(100% - 2 * var(--workshop-gutter)));
   max-height: calc(100dvh - 5.25rem);
   overflow: hidden;
@@ -16,7 +17,7 @@
 }
 
 .dock[data-expanded="true"] {
-  width: min(58rem, calc(100% - 2 * var(--workshop-gutter)));
+  width: min(54rem, calc(100% - 2 * var(--workshop-gutter)));
 }
 
 .dockHead {
@@ -58,23 +59,17 @@
 
 .dockBody {
   display: grid;
-  max-height: calc(100dvh - 10rem);
-  padding: var(--space-4);
+  min-height: 0;
+  padding: var(--space-3);
   overflow-y: auto;
-  gap: var(--space-4);
+  gap: var(--space-3);
   border-top: 0.0625rem solid var(--line);
   overscroll-behavior: contain;
 }
 
-.dockSetup {
-  display: grid;
-  grid-template-columns: minmax(15rem, 0.8fr) minmax(0, 1.2fr);
-  align-items: stretch;
-  gap: var(--space-3);
-}
-
-.dockGraph {
-  padding: var(--space-4);
+.dockGraph,
+.mobileModalGraph {
+  padding: var(--space-3);
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--panel);
@@ -109,16 +104,14 @@
   background: var(--warning-soft);
 }
 
-.filePanel,
-.summaryPanel {
+.filePanel {
   min-width: 0;
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-lg);
   background: var(--panel);
 }
 
-.filePanel,
-.summaryPanel {
+.filePanel {
   display: grid;
   align-content: start;
 }
@@ -161,6 +154,47 @@
 
 .filePanel[data-compact="true"] .fileBody {
   padding-block-start: var(--space-4);
+}
+
+.filePanel[data-compact="true"] {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) minmax(10rem, auto) max-content;
+  grid-template-areas:
+    "heading filename action"
+    "heading note action";
+  min-height: 4rem;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-3) var(--space-4);
+}
+
+.filePanel[data-compact="true"] .componentHead {
+  grid-area: heading;
+  padding: 0;
+  border: 0;
+}
+
+.filePanel[data-compact="true"] .fileBody {
+  display: block;
+  grid-area: action;
+  align-items: center;
+  padding: 0;
+}
+
+.filePanel[data-compact="true"] .fileName {
+  grid-area: filename;
+  align-self: end;
+}
+
+.filePanel[data-compact="true"]:not([data-has-card]) .fileName {
+  grid-area: 1 / 2 / 3 / 3;
+  align-self: center;
+}
+
+.filePanel[data-compact="true"] .replaceNote {
+  grid-area: note;
+  align-self: start;
+  margin: 0;
 }
 
 .filePicker {
@@ -222,22 +256,6 @@
   white-space: nowrap;
 }
 
-.privacyFacts {
-  display: grid;
-  margin: 0 var(--space-5);
-  padding: var(--space-4) 0 0;
-  gap: var(--space-2);
-  border-top: 0.0625rem solid var(--line);
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  line-height: 1.5;
-  list-style-position: inside;
-}
-
-.privacyFacts li::marker {
-  color: var(--gold);
-}
-
 .replaceNote {
   margin: var(--space-4) var(--space-5) var(--space-5);
   color: var(--warning);
@@ -245,116 +263,24 @@
   line-height: 1.6;
 }
 
-.cardFacts {
-  display: grid;
-  margin: 0;
-  padding: var(--space-5);
-  gap: var(--space-3);
-}
-
-.summaryPanel[data-compact="true"] .cardFacts {
-  padding-block-end: var(--space-3);
-}
-
-.cardFacts > div {
+.previewActions {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--space-4);
-}
-
-.cardFacts dt,
-.sessionStats dt,
-.entrySummary dt {
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-}
-
-.cardFacts dd,
-.sessionStats dd,
-.entrySummary dd {
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.cardFacts dd {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  text-align: end;
-  font-size: var(--text-sm);
-}
-
-.sessionStats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin: 0;
-  padding: 0 var(--space-5) var(--space-5);
-  gap: var(--space-2);
-}
-
-.sessionStats > div {
-  display: grid;
-  min-width: 0;
-  padding: var(--space-3);
-  gap: var(--space-1);
-  border-radius: var(--radius-md);
-  background: var(--panel-soft);
-}
-
-.sessionStats dd {
-  color: var(--text);
-  font-size: var(--text-lg);
-  font-weight: 650;
-  line-height: 1.2;
-}
-
-.entrySummary {
-  display: grid;
-  margin-inline: var(--space-5);
-  padding: var(--space-4);
   gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-md);
   background: var(--panel-soft);
 }
 
-.entrySummary h3 {
-  margin: 0;
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-
-.entrySummary dl {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin: 0;
-  gap: var(--space-3);
-}
-
-.entrySummary dl > div {
-  display: grid;
-  gap: var(--space-1);
-}
-
-.entrySummary dd {
-  font-size: var(--text-md);
-  font-weight: 600;
-}
-
-.summaryActions {
+.previewActions__buttons {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  margin-top: auto;
-  padding: var(--space-5);
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
-.summaryPanel[data-compact="true"] .summaryActions {
-  padding-block-start: 0;
-}
-
-.summaryActions span {
+.previewActions > span {
   color: var(--text-faint);
   font-size: var(--text-xs);
 }
@@ -371,44 +297,95 @@
   font-size: var(--text-sm);
 }
 
-@media (max-width: 64rem) {
-  .dockSetup {
-    grid-template-columns: 1fr;
-  }
+.mobileTrigger {
+  color: var(--primary-foreground);
+  border-color: color-mix(in srgb, var(--gold-bright) 72%, var(--gold));
+  background: linear-gradient(180deg, var(--gold-bright), var(--gold));
+  box-shadow: 0 0.2rem 0.65rem color-mix(in srgb, var(--gold) 34%, transparent);
+}
+
+.mobileTrigger:hover,
+.mobileTrigger:focus-visible {
+  color: var(--primary-foreground);
+  border-color: var(--gold-bright);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gold-bright) 90%, white),
+    var(--gold-bright)
+  );
+}
+
+.mobileModal {
+  --dialog-content-width: min(calc(100vw - 2rem), 54rem);
+}
+
+.mobileModalBody {
+  gap: var(--space-3);
 }
 
 @media (max-width: 40rem) {
   .dock {
-    inset-inline: var(--space-3);
-    inset-block-end: var(--space-3);
-    width: auto;
-    max-height: calc(100dvh - 5rem);
-  }
-
-  .dock[data-expanded="true"] {
-    width: auto;
+    display: none;
   }
 
   .dockHead,
-  .dockActions,
   .componentHead,
-  .summaryActions {
+  .previewActions {
     align-items: stretch;
     flex-direction: column;
   }
 
   .dockBody {
-    max-height: calc(100dvh - 11rem);
     padding: var(--space-3);
+    padding-block-end: max(var(--space-3), env(safe-area-inset-bottom));
+  }
+
+  .mobileModal {
+    --dialog-content-compact-width: calc(100vw - 1rem);
+
+    max-height: calc(100dvh - 1rem);
+  }
+
+  .mobileModalBody {
+    padding-block-end: max(var(--space-4), env(safe-area-inset-bottom));
+  }
+
+  .dockActions p {
+    display: none;
+  }
+
+  .dockActions [data-slot="button"] {
+    width: 100%;
   }
 
   .filePicker {
     width: 100%;
   }
 
-  .sessionStats,
-  .entrySummary dl {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .filePanel[data-compact="true"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+    grid-template-areas:
+      "heading filename"
+      "action action"
+      "note note";
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-3);
+  }
+
+  .filePanel[data-compact="true"] .componentHead p {
+    line-height: 1.45;
+  }
+
+  .filePanel[data-compact="true"] .fileName {
+    max-width: min(42vw, 11rem);
+    align-self: start;
+    padding-block-start: 0.1rem;
+    text-align: end;
+  }
+
+  .filePanel[data-compact="true"]:not([data-has-card]) .fileName {
+    grid-area: filename;
+    align-self: start;
   }
 }
 

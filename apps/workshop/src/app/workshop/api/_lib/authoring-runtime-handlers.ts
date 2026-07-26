@@ -6,6 +6,7 @@ import {
   workshopAuthoringRequestService,
   workshopDraftResolutionPreviewRequestService,
 } from '@/modules/authoring/server';
+import { hasWorkshopSession } from '@/modules/identity/server';
 
 import { createWorkshopAuthoringHttpHandlers } from './authoring-handlers';
 import { createWorkshopAuthoringDiffHttpHandlers } from './authoring-diff-handlers';
@@ -21,6 +22,7 @@ export const workshopAuthoringHttpHandlers = createWorkshopAuthoringHttpHandlers
 
 export const workshopAuthoringReadHttpHandlers = createWorkshopAuthoringReadHttpHandlers({
   getRequestService: () => workshopAuthoringReadModelRequestService,
+  hasSession: hasWorkshopSession,
   environment: process.env,
 });
 

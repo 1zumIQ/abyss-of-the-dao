@@ -97,6 +97,14 @@ function readRegistryBuildTrustRoot() {
 }
 
 const registryBuildTrustRoot = readRegistryBuildTrustRoot();
+const registryAssetRemotePatterns = registryBuildTrustRoot.contentBaseUrl === ''
+  ? []
+  : [
+      new URL(
+        'packages/*/releases/*/assets/*.webp',
+        registryBuildTrustRoot.contentBaseUrl,
+      ),
+    ];
 const configuredPublicOrigin = process.env.PUBLIC_SITE_ORIGIN;
 const publicOrigin = (() => {
   if (
@@ -127,6 +135,11 @@ const allowedOrigins = [
 const nextConfig = {
   assetPrefix: '/workshop-static',
   allowedDevOrigins: ['127.0.0.1'],
+  images: {
+    path: '/workshop-static/_next/image',
+    qualities: [75],
+    remotePatterns: registryAssetRemotePatterns,
+  },
   env: {
     NEXT_PUBLIC_DAOYUAN_WORKSHOP_REGISTRY_BUILD_PUBLIC_KEY_REGISTRY:
       registryBuildTrustRoot.publicKeyRegistryJson,
@@ -151,15 +164,24 @@ const nextConfig = {
     root: monorepoRoot,
   },
   async headers() {
-    return [{
-      source: '/:path*',
-      headers: [
-        { key: 'X-Daoyuan-Zone', value: 'workshop' },
-        ...(!publicPagesIndexable
-          ? [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }]
-          : []),
-      ],
-    }];
+    return [
+      {
+        source: '/:path*',
+        headers: [
+          { key: 'X-Daoyuan-Zone', value: 'workshop' },
+          ...(!publicPagesIndexable
+            ? [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }]
+            : []),
+        ],
+      },
+      {
+        source: '/workshop/admin/:path*',
+        headers: [
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+          { key: 'X-Frame-Options', value: 'DENY' },
+        ],
+      },
+    ];
   },
 };
 

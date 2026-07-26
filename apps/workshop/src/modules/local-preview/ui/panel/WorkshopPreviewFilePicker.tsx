@@ -1,6 +1,5 @@
 'use client';
 
-import { Badge } from '@daoyuan/ui/badge';
 import { useId, type ChangeEvent } from 'react';
 
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
@@ -39,14 +38,20 @@ export function WorkshopPreviewFilePicker({
       aria-labelledby={headingId}
       className={styles.filePanel}
       data-compact={compact || undefined}
+      data-has-card={hasCard || undefined}
     >
       <div className={styles.componentHead}>
         <div>
           <h2 id={headingId}>选择角色卡</h2>
-          <p id={descriptionId}>SillyTavern JSON，最大 16 MiB</p>
+          <p id={descriptionId}>SillyTavern 角色卡 JSON，最大 16 MiB</p>
         </div>
-        <Badge variant="outline">当前标签页</Badge>
       </div>
+
+      <p className={styles.fileName} aria-live="polite">
+        {selectedFileName
+          ? `已读取：${selectedFileName}`
+          : hasCard ? '当前会话已读取角色卡' : '尚未选择文件'}
+      </p>
 
       <div className={styles.fileBody}>
         <label
@@ -74,24 +79,11 @@ export function WorkshopPreviewFilePicker({
           ref={inputRef}
           type="file"
         />
-        <p className={styles.fileName} aria-live="polite">
-          {selectedFileName
-            ? `已读取：${selectedFileName}`
-            : hasCard ? '当前会话已读取角色卡' : '尚未选择文件'}
-        </p>
       </div>
-
-      {!compact ? (
-        <ul className={styles.privacyFacts}>
-          <li>正文不发送网络请求</li>
-          <li>不写入浏览器或服务端存储</li>
-          <li>不修改或导出角色卡</li>
-        </ul>
-      ) : null}
 
       {hasCard ? (
         <p className={styles.replaceNote}>
-          更换文件会清空当前调整、版本锁定、明确移除和撤销历史。
+          更换文件后，当前调整会重置。
         </p>
       ) : null}
     </section>

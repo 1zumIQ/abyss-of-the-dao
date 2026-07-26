@@ -2,6 +2,7 @@ import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
+import { workshopTavernSnapshotSchemaV1 } from '@daoyuan/catalog/embed/protocol';
 import { z } from 'zod';
 
 import {
@@ -203,13 +204,24 @@ export const workshopPreviewWorkerRequestDataSchemaV3 = z.union([
   ]),
 ]);
 
-/** V4 activates browser-local resolution and adds its explicit repair action. */
+/**
+ * V4 activates browser-local resolution and accepts the bounded Tavern
+ * snapshot directly. Client and Worker ship as one delivery unit, so the
+ * additive request kind remains compatible with persisted V4 envelopes.
+ */
 export const workshopPreviewWorkerRequestDataSchemaV4 = z.union([
   workshopPreviewWorkerRequestDataSchemaV3,
-  z.object({
-    ...actionMetadataShape,
-    kind: z.literal('repair'),
-  }),
+  z.discriminatedUnion('kind', [
+    z.object({
+      ...actionMetadataShape,
+      kind: z.literal('repair'),
+    }),
+    z.object({
+      ...actionMetadataShape,
+      kind: z.literal('import-tavern-snapshot'),
+      snapshot: workshopTavernSnapshotSchemaV1,
+    }),
+  ]),
 ]);
 
 const workerAnalysisReasonSchemaV1 = z.enum([
@@ -234,11 +246,12 @@ const workerTransitionSchemaV1 = z.enum([
 
 const workerCardSummarySchemaV1 = z.object({
   status: z.enum(['generic', 'exact', 'unsupported-card']),
-  coverage: z.literal('partial'),
+  coverage: z.enum(['partial', 'complete']),
   coreVersion: z.string().nullable(),
   managedEntries: z.object({
     exact: z.number().int().nonnegative().safe(),
     modified: z.number().int().nonnegative().safe(),
+    unverified: z.number().int().nonnegative().safe(),
     ambiguous: z.number().int().nonnegative().safe(),
     unmatched: z.number().int().nonnegative().safe(),
   }),

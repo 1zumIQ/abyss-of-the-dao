@@ -1,20 +1,25 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogTitle,
-} from '@daoyuan/ui/dialog';
 import { Input } from '@daoyuan/ui/input';
 import { useId, useState } from 'react';
+
+import {
+  WorkshopModal,
+  WorkshopModalClose,
+  WorkshopModalContent,
+  WorkshopModalDescription,
+  WorkshopModalTitle,
+  WorkshopOverlayBody,
+  WorkshopOverlayFooter,
+  WorkshopOverlayHeader,
+} from '@/modules/shell/ui';
 
 export interface PromptDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  description?: string;
+  description: string;
   confirmLabel?: string;
   cancelLabel?: string;
   destructive?: boolean;
@@ -71,45 +76,49 @@ export function PromptDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogTitle>{title}</DialogTitle>
-        {description ? <p className="c-ed-dialog__description">{description}</p> : null}
-        <div className="c-ed-dialog__field">
-          <label className="c-ed-dialog__label" htmlFor={inputId}>
-            {label}
-          </label>
-          <Input
-            id={inputId}
-            value={value}
-            placeholder={placeholder}
-            maxLength={maxLength}
-            disabled={busy}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? errorId : undefined}
-            onChange={(event) => {
-              setValue(event.target.value);
-              if (error) setError(null);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                confirm();
-              }
-            }}
-          />
-          {error ? (
-            <p className="c-ed-dialog__error" id={errorId} role="alert">
-              {error}
-            </p>
-          ) : null}
-        </div>
-        <div className="c-ed-dialog__actions">
-          <DialogClose asChild>
+    <WorkshopModal open={open} onOpenChange={onOpenChange}>
+      <WorkshopModalContent>
+        <WorkshopOverlayHeader>
+          <WorkshopModalTitle>{title}</WorkshopModalTitle>
+          <WorkshopModalDescription>{description}</WorkshopModalDescription>
+        </WorkshopOverlayHeader>
+        <WorkshopOverlayBody>
+          <div className="c-ed-dialog__field">
+            <label className="c-ed-dialog__label" htmlFor={inputId}>
+              {label}
+            </label>
+            <Input
+              id={inputId}
+              value={value}
+              placeholder={placeholder}
+              maxLength={maxLength}
+              disabled={busy}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? errorId : undefined}
+              onChange={(event) => {
+                setValue(event.target.value);
+                if (error) setError(null);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  confirm();
+                }
+              }}
+            />
+            {error ? (
+              <p className="c-ed-dialog__error" id={errorId} role="alert">
+                {error}
+              </p>
+            ) : null}
+          </div>
+        </WorkshopOverlayBody>
+        <WorkshopOverlayFooter>
+          <WorkshopModalClose asChild>
             <Button type="button" variant="outline" disabled={busy}>
               {cancelLabel}
             </Button>
-          </DialogClose>
+          </WorkshopModalClose>
           <Button
             type="button"
             variant={destructive ? 'destructive' : 'default'}
@@ -118,8 +127,8 @@ export function PromptDialog({
           >
             {confirmLabel}
           </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+        </WorkshopOverlayFooter>
+      </WorkshopModalContent>
+    </WorkshopModal>
   );
 }

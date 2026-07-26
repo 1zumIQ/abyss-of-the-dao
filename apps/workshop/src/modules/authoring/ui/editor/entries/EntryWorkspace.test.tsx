@@ -23,10 +23,15 @@ const api = vi.hoisted(() => ({
   createPortraitVariant: vi.fn(),
   deleteEntry: vi.fn(),
   deletePortraitVariant: vi.fn(),
+  draftAssetPreviewPath: vi.fn((targetDraftId: string, assetId: string) => (
+    `/workshop/api/drafts/${targetDraftId}/assets/${assetId}/preview`
+  )),
+  getAssets: vi.fn(),
   getEntry: vi.fn(),
   getEntryList: vi.fn(),
   reorderEntries: vi.fn(),
   updateEntry: vi.fn(),
+  uploadAndAttachImage: vi.fn(),
 }));
 
 vi.mock('../../api', () => api);
@@ -43,6 +48,7 @@ const entryC = 'entry_019f7920-0000-7000-8000-000000000004';
 const regexA = 'entry_019f7920-0000-7000-8000-000000000005';
 const regexB = 'entry_019f7920-0000-7000-8000-000000000006';
 const newEntryId = 'entry_019f7920-0000-7000-8000-000000000007';
+const portraitAssetId = 'asset_019f7920-0000-7000-8000-000000000009';
 
 function deferred<Value>() {
   let resolve!: (value: Value | PromiseLike<Value>) => void;
@@ -52,6 +58,12 @@ function deferred<Value>() {
     reject = rejectPromise;
   });
   return { promise, reject, resolve };
+}
+
+async function waitForWithFakeTimers(assertion: () => void): Promise<void> {
+  // vi.waitFor advances fake timers while polling. Keep that clock movement
+  // inside React's transaction so every resulting UI update is observable.
+  await act(() => vi.waitFor(assertion));
 }
 
 const initialEntries: WorkshopAuthoringEntryListV1['entries'] = [
@@ -88,6 +100,25 @@ function entryReadModel(
   return { draftId, revision, entryId, entry };
 }
 
+function characterEntryReadModel(
+  entryId: string,
+  label: string,
+  revision: number,
+): WorkshopAuthoringEntryReadModelV1 {
+  const created = createDraftEntry(
+    createBlankAuthoringDraft('Character workspace test'),
+    { type: 'character', label },
+    {
+      entryId: () => entryId,
+      regexId: () => '550e8400-e29b-41d4-a716-446655440000',
+      variantId: () => 'variant_019f7920-0000-7000-8000-000000000008',
+    },
+  );
+  const entry = created.draft.entries[entryId];
+  if (!entry) throw new TypeError('Expected a character entry fixture');
+  return { draftId, revision, entryId, entry };
+}
+
 function CoordinatorProbe() {
   const snapshot = useDraftCoordinatorSnapshot();
   const entries = snapshot.sections.entries;
@@ -109,7 +140,7 @@ function renderWorkspace(options: Readonly<{
   return render(
     <DraftEditorProvider draftId={draftId} revision={initialList.revision}>
       <EntryWorkspace
-        assets={[]}
+        assets={{ draftId, revision: initialList.revision, assets: [] }}
         editable
         initialEntry={options.initialEntry ?? null}
         initialList={initialList}
@@ -134,6 +165,7 @@ beforeEach(() => {
   api.reorderEntries.mockResolvedValue({ revision: 2, changed: true });
   api.updateEntry.mockResolvedValue({ revision: 2, changed: true });
   api.getEntryList.mockResolvedValue(entryList(2));
+  api.getAssets.mockResolvedValue({ draftId, revision: 1, assets: [] });
 });
 
 afterEach(() => {
@@ -141,6 +173,92 @@ afterEach(() => {
 });
 
 describe('EntryWorkspace ordering coordination', () => {
+  it('uses author-facing copy for character portraits and their alternatives', async () => {
+    vi.stubGlobal('ResizeObserver', class {
+      observe() { /* jsdom 无布局,空实现即可。 */ }
+      unobserve() { /* jsdom 无布局,空实现即可。 */ }
+      disconnect() { /* jsdom 无布局,空实现即可。 */ }
+    });
+    try {
+      renderWorkspace({ initialEntry: characterEntryReadModel(entryB, 'B', 1) });
+
+      // 主肖像说明收进 ? popover,不再常驻。
+      expect(screen.queryByText('从「图片与样式」中已经上传的图片里选择。')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '创建' })).toHaveAttribute('data-size', 'default');
+      expect(screen.queryByPlaceholderText('例如：微笑、夜晚或战斗服')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: '查看主肖像说明' }));
+      expect(await screen.findByText('从「图片与样式」中已经上传的图片里选择。')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: '查看主肖像说明' }));
+
+      fireEvent.click(screen.getByRole('button', { name: '添加备用肖像' }));
+      expect(screen.getByPlaceholderText('例如：微笑、夜晚或战斗服')).toBeInTheDocument();
+      expect(screen.getByText('可用于不同服装、表情或场景。')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '添加' })).toHaveAttribute('data-size', 'default');
+      expect(screen.queryByText(/逻辑资源|内容哈希/u)).not.toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('quickly uploads the default portrait path and selects the attached image', async () => {
+    const asset = {
+      assetId: portraitAssetId,
+      label: '角色主肖像',
+      path: 'assets/portrait.webp',
+      source: 'draft_private' as const,
+      mimeType: 'image/webp' as const,
+      width: 768,
+      height: 1024,
+      byteLength: 12_345,
+      previewTarget: {
+        kind: 'draft_asset' as const,
+        draftId,
+        assetId: portraitAssetId,
+      },
+    };
+    api.uploadAndAttachImage.mockImplementation(async (input) => {
+      input.onProgress?.(100);
+      return {
+        normalized: {},
+        attached: {
+          draftId,
+          assetId: portraitAssetId,
+          revision: 2,
+          status: 'attached',
+        },
+      };
+    });
+    api.getAssets.mockResolvedValue({ draftId, revision: 2, assets: [asset] });
+    renderWorkspace({ initialEntry: characterEntryReadModel(entryB, 'B', 1) });
+
+    fireEvent.click(screen.getByRole('button', { name: '主肖像' }));
+    expect(screen.getByRole('button', { name: '选择主肖像图片' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '上传' })).toBeDisabled();
+
+    const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
+    fireEvent.drop(screen.getByRole('button', { name: '选择主肖像图片' }), {
+      dataTransfer: { files: [file] },
+    });
+    expect(screen.getByText('portrait.png')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '上传' }));
+
+    await waitFor(() => expect(api.uploadAndAttachImage).toHaveBeenCalledWith({
+      file,
+      draftId,
+      expectedRevision: 1,
+      purpose: 'asset',
+      operation: {
+        kind: 'create',
+        label: '角色主肖像',
+        path: 'assets/portrait.webp',
+      },
+      onProgress: expect.any(Function),
+    }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: '选择主肖像图片' })).not.toBeInTheDocument());
+    expect(screen.getByText('角色主肖像')).toBeInTheDocument();
+  });
+
   it('flushes a newly reordered list before replaying an immediate section navigation', async () => {
     const onNavigate = vi.fn((event: React.MouseEvent<HTMLAnchorElement>) => {
       event.preventDefault();
@@ -229,7 +347,7 @@ describe('EntryWorkspace ordering coordination', () => {
     fireEvent.change(screen.getByRole('textbox', { name: '新条目名称' }), {
       target: { value: 'New' },
     });
-    fireEvent.click(screen.getByRole('button', { name: '新建' }));
+    fireEvent.click(screen.getByRole('button', { name: '创建' }));
 
     await waitFor(() => expect(api.createEntry).toHaveBeenCalledWith({
       draftId,
@@ -269,7 +387,7 @@ describe('EntryWorkspace ordering coordination', () => {
     fireEvent.change(screen.getByRole('textbox', { name: '新条目名称' }), {
       target: { value: 'New' },
     });
-    fireEvent.click(screen.getByRole('button', { name: '新建' }));
+    fireEvent.click(screen.getByRole('button', { name: '创建' }));
     await act(async () => {
       await Promise.resolve();
     });
@@ -348,7 +466,7 @@ describe('EntryWorkspace ordering coordination', () => {
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', {
       name: '删除条目',
     }));
-    await vi.waitFor(() => expect(api.deleteEntry).toHaveBeenCalledTimes(1));
+    await waitForWithFakeTimers(() => expect(api.deleteEntry).toHaveBeenCalledTimes(1));
 
     const dragHandle = container.querySelector<HTMLButtonElement>(
       'button[aria-label="拖动排序 A"]',
@@ -370,8 +488,10 @@ describe('EntryWorkspace ordering coordination', () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    await vi.waitFor(() => expect(api.getEntryList).toHaveBeenCalledTimes(1));
-    await vi.waitFor(() => expect(displayedEntryLabels(container).slice(0, 2)).toEqual(['B', 'C']));
+    await waitForWithFakeTimers(() => expect(api.getEntryList).toHaveBeenCalledTimes(1));
+    await waitForWithFakeTimers(() => {
+      expect(displayedEntryLabels(container).slice(0, 2)).toEqual(['B', 'C']);
+    });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(800);
     });

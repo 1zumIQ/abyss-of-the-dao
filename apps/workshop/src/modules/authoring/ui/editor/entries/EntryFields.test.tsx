@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
@@ -29,7 +29,6 @@ import {
 import {
   WORLDBOOK_ADVANCED_FIELD_METADATA,
   worldbookAdvancedControlId,
-  worldbookAdvancedDescriptionId,
 } from './advanced-field-metadata';
 
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab1';
@@ -106,7 +105,7 @@ describe('WorldbookFields advanced group summaries', () => {
     );
 
     // delay_until_recursion: 3 使「不延迟」与「递归次数 2」两项偏离默认。
-    expect(markup).toContain('已修改 2 项');
+    expect(markup).toContain('2 项已调整');
   });
 
   it('hides the modified count when every advanced field stays at its default', () => {
@@ -120,12 +119,28 @@ describe('WorldbookFields advanced group summaries', () => {
       />,
     );
 
-    expect(markup).not.toContain('已修改');
+    expect(markup).not.toContain('项已调整');
+  });
+
+  it('keeps the advanced area and each settings group collapsed until requested', () => {
+    render(<WorldbookHarness />);
+
+    const advancedSummary = screen.getByText('高级设置').closest('summary');
+    const activationSummary = screen.getByText('激活与递归').closest('summary');
+    expect(advancedSummary?.parentElement).not.toHaveAttribute('open');
+    expect(activationSummary?.parentElement).not.toHaveAttribute('open');
+
+    if (!advancedSummary || !activationSummary) throw new TypeError('Expected settings summaries');
+    fireEvent.click(advancedSummary);
+    fireEvent.click(activationSummary);
+
+    expect(advancedSummary.parentElement).toHaveAttribute('open');
+    expect(activationSummary.parentElement).toHaveAttribute('open');
   });
 });
 
 describe('WorldbookFields advanced metadata', () => {
-  it('keeps every advanced control linked to meaning, default, and valid range copy', () => {
+  it('keeps every advanced control linked to its default copy and tucks descriptions into help hints', () => {
     const markup = renderToStaticMarkup(
       <WorldbookFields
         content={worldbookContent()}
@@ -140,23 +155,38 @@ describe('WorldbookFields advanced metadata', () => {
         idPrefix,
         field as keyof typeof WORLDBOOK_ADVANCED_FIELD_METADATA,
       );
-      const descriptionId = worldbookAdvancedDescriptionId(
-        idPrefix,
-        field as keyof typeof WORLDBOOK_ADVANCED_FIELD_METADATA,
-      );
 
       expect(controlId).toBe(`${idPrefix}-${metadata.controlSuffix}`);
       expect(markup).toContain(`id="${controlId}"`);
-      expect(markup).toContain(`aria-describedby="${descriptionId}"`);
-      expect(markup).toContain(`id="${descriptionId}"`);
-      expect(markup).toContain(metadata.meaning);
+      expect(markup).toContain(`aria-describedby="${controlId}-default"`);
+      expect(markup).toContain(`id="${controlId}-default"`);
       expect(markup).toContain(metadata.defaultValue);
-      expect(markup).toContain(metadata.validRange);
+      // 说明文案收进 ? popover,不再常驻静态标记。
+      expect(markup).not.toContain(metadata.meaning);
+      expect(markup).not.toContain(metadata.validRange);
     }
 
     expect(new Set(
       Object.values(WORLDBOOK_ADVANCED_FIELD_METADATA).map(({ controlSuffix }) => controlSuffix),
     ).size).toBe(Object.keys(WORLDBOOK_ADVANCED_FIELD_METADATA).length);
+  });
+
+  it('reveals the meaning and valid range copy inside the help hint popover', async () => {
+    vi.stubGlobal('ResizeObserver', class {
+      observe() { /* jsdom 无布局,空实现即可。 */ }
+      unobserve() { /* jsdom 无布局,空实现即可。 */ }
+      disconnect() { /* jsdom 无布局,空实现即可。 */ }
+    });
+    try {
+      render(<WorldbookHarness />);
+
+      fireEvent.click(screen.getByRole('button', { name: '查看随机激活说明' }));
+
+      expect(await screen.findByText(WORLDBOOK_ADVANCED_FIELD_METADATA.useProbability.meaning)).toBeInTheDocument();
+      expect(screen.getByText(WORLDBOOK_ADVANCED_FIELD_METADATA.useProbability.validRange)).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('uses the shared inert long-text editor for reusable Worldbook content', () => {
@@ -172,6 +202,27 @@ describe('WorldbookFields advanced metadata', () => {
     expect(markup).toContain('data-language="text"');
     expect(markup).toContain('c-entries-fields__long-text');
     expect(markup).not.toContain('c-entries-fields__content');
+  });
+});
+
+describe('WorldbookFields insertion position', () => {
+  it('selects and retains a non-default insertion position', async () => {
+    let current = worldbookContent();
+    render(<WorldbookHarness onValue={(value) => { current = value; }} />);
+
+    const position = screen.getByRole('combobox', { name: '插入位置' });
+    expect(position).toHaveTextContent('角色定义之前');
+
+    fireEvent.pointerDown(position, {
+      button: 0,
+      ctrlKey: false,
+      pointerType: 'mouse',
+    });
+    fireEvent.click(await screen.findByRole('option', { name: '指定深度' }));
+
+    expect(current.extensions.position).toBe(4);
+    expect(current.position).toBe('after_char');
+    expect(position).toHaveTextContent('指定深度');
   });
 });
 
@@ -193,7 +244,7 @@ describe('WorldbookFields Draft numeric input', () => {
     initial.extensions = { ...initial.extensions, scan_depth: 12 };
     render(<WorldbookHarness initial={initial} onValue={(value) => { current = value; }} />);
 
-    const input = screen.getByRole('textbox', { name: '扫描深度' });
+    const input = screen.getByRole('textbox', { name: '检查最近几条消息' });
     fireEvent.change(input, { target: { value: '1e' } });
     expect(current.extensions.scan_depth).toBe('1e');
 

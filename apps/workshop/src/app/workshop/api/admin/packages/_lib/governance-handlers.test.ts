@@ -13,6 +13,7 @@ import {
 const environment = Object.freeze({
   DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
 });
+const allowPrimarySession = vi.fn(async () => undefined);
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac39b01';
 
 function request(query = ''): Request {
@@ -78,6 +79,7 @@ describe('Workshop package governance HTTP handlers', () => {
     const routeService = service();
     const handlers = createWorkshopPackageGovernanceHttpHandlers({
       getRequestService: () => routeService,
+      requirePrimarySession: allowPrimarySession,
       environment,
     });
     const response = await handlers.listPublishedPackages(
@@ -110,6 +112,7 @@ describe('Workshop package governance HTTP handlers', () => {
     const getRequestService = vi.fn(() => service());
     const handlers = createWorkshopPackageGovernanceHttpHandlers({
       getRequestService,
+      requirePrimarySession: allowPrimarySession,
       environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
     });
     const response = await handlers.listPublishedPackages(request());
@@ -124,6 +127,7 @@ describe('Workshop package governance HTTP handlers', () => {
     );
     const response = await createWorkshopPackageGovernanceHttpHandlers({
       getRequestService: () => routeService,
+      requirePrimarySession: allowPrimarySession,
       environment,
     }).listPublishedPackages(request());
     expect(response.status).toBe(404);

@@ -159,6 +159,7 @@ export const worldbookSourceBindingSchemaV1 = z.strictObject({
   sourceId: z.number().int().nonnegative(),
   sourceName: cardSourceNameSchema,
   contentHash: sourceContentHashSchema,
+  tavernObservableHash: sourceContentHashSchema.optional(),
 });
 
 export const regexSourceBindingSchemaV1 = z.strictObject({
@@ -166,6 +167,7 @@ export const regexSourceBindingSchemaV1 = z.strictObject({
   sourceId: lowercaseUuidV4Schema,
   sourceName: cardSourceNameSchema,
   contentHash: sourceContentHashSchema,
+  tavernObservableHash: sourceContentHashSchema.optional(),
 });
 
 export const sourceBindingSchemaV1 = z.discriminatedUnion('sourceType', [

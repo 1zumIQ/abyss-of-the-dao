@@ -16,6 +16,7 @@ import {
   SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
   decodeScriptReleaseManifestJson,
 } from './script-release-manifest';
+import { PREVIEW_DIAGNOSTICS_MARKER } from './script-loader-variant';
 
 const LEGACY_LATEST_CACHE_CONTROL = 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400';
 
@@ -76,9 +77,10 @@ function makePackageRoot(channel: 'prod' | 'preview' = 'prod'): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-publish-'));
   const packageRoot = path.join(root, 'public', 'scripts', channel, 'latest');
   fs.mkdirSync(path.join(packageRoot, 'term-index'), { recursive: true });
+  const loaderMarker = channel === 'preview' ? ` ${PREVIEW_DIAGNOSTICS_MARKER}` : '';
   for (const [relativePath, contents] of Object.entries({
-    'daoyuan-term-widget.js': 'loader',
-    'daoyuan-term-widget.min.js': 'loader min',
+    'daoyuan-term-widget.js': `loader${loaderMarker}`,
+    'daoyuan-term-widget.min.js': `loader min${loaderMarker}`,
     'daoyuan-term-widget.runtime.js': 'runtime',
     'daoyuan-term-widget.runtime.min.js': 'runtime min',
     'term-index/latest.json': JSON.stringify(legacyTermIndexV2()),
@@ -300,6 +302,26 @@ describe('publishScriptAssets', () => {
     expect(uploads.every((upload) => upload.key.startsWith('scripts/preview/'))).toBe(true);
     expect(uploads.some((upload) => upload.key.startsWith('scripts/prod/'))).toBe(false);
     expect(purge).not.toHaveBeenCalled();
+  });
+
+  it('rejects a preview package that does not contain the diagnostic loader variant', async () => {
+    const outputRoot = makePackageRoot('preview');
+    const packageRoot = path.join(outputRoot, 'public', 'scripts', 'preview', 'latest');
+    fs.writeFileSync(path.join(packageRoot, 'daoyuan-term-widget.min.js'), 'plain loader');
+    const uploadObject = vi.fn(async () => undefined);
+
+    try {
+      await expect(publishScriptAssets({
+        outputRoot,
+        channel: 'preview',
+        appOrigin: 'https://preview.daoyuan.mayuworld.com',
+        purge: false,
+        uploadObject,
+      })).rejects.toThrow('Preview Term Widget loader is missing diagnostics');
+      expect(uploadObject).not.toHaveBeenCalled();
+    } finally {
+      fs.rmSync(outputRoot, { recursive: true, force: true });
+    }
   });
 
   it('rewrites uploaded term index origins and same-site record URLs to the publish-time origins', async () => {

@@ -5,11 +5,12 @@ import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
 
 import {
-  attachedNormalizedImageSchemaV1,
-  begunImageUploadSchemaV1,
-  normalizedImageUploadSchemaV1,
-  type AttachedNormalizedImageV1,
-  type NormalizedImageUploadV1,
+  attachedNormalizedImageSchemaV2,
+  begunImageUploadSchemaV2,
+  normalizedImageUploadSchemaV2,
+  type AttachedNormalizedImageV2,
+  type NormalizedImageUploadV2,
+  type WorkshopImageUploadPurpose,
 } from '@/modules/assets/domain';
 import {
   createdDraftEntrySchemaV1,
@@ -21,6 +22,7 @@ import {
   renamedDraftAssetSchemaV1,
   savedAuthoringDraftSchemaV1,
   workshopAuthoringDashboardSchemaV1,
+  workshopAuthoringDraftDiffTransportSchemaV1,
   workshopAuthoringEditorBasicSchemaV1,
   workshopAuthoringEditorReadModelSchemaV1,
   workshopAuthoringEditorRelationsSchemaV1,
@@ -34,6 +36,7 @@ import {
   workshopAuthoringValidationFindingsPageSchemaV1,
   type WorkshopAuthoringAssetsReadModelV1,
   type WorkshopAuthoringDashboardV1,
+  type WorkshopAuthoringDraftDiffTransportV1,
   type WorkshopAuthoringEditorBasicV1,
   type WorkshopAuthoringEditorReadModelV1,
   type WorkshopAuthoringEditorRelationsV1,
@@ -64,6 +67,10 @@ import {
   type WorkshopAuthorValidationRunTransportV1,
 } from '@/modules/validation/domain';
 
+import {
+  parseRetryAfterMilliseconds,
+  WorkshopDataError,
+} from '@/modules/client-data';
 import {
   DraftMutationRequestError,
   DraftRevisionConflictError,
@@ -131,6 +138,7 @@ async function requestData<Value>(
   schema: z.ZodType<Value>,
   init?: RequestInit,
 ): Promise<Value> {
+  const mutating = Boolean(init?.method && init.method !== 'GET');
   let response: Response;
   try {
     response = await fetch(pathname, {
@@ -139,14 +147,46 @@ async function requestData<Value>(
       ...init,
     });
   } catch {
-    throw new DraftMutationRequestError('网络连接中断，正在确认保存结果', Boolean(init?.method));
+    if (!mutating) {
+      throw new WorkshopDataError('network', '网络连接中断，请稍后重试');
+    }
+    throw new DraftMutationRequestError('网络连接中断，正在确认保存结果', true);
   }
-  const mutating = Boolean(init?.method && init.method !== 'GET');
-  const body = await readJson(response, mutating);
+  let body: unknown;
+  try {
+    body = await readJson(response, mutating);
+  } catch (error) {
+    if (!mutating && error instanceof DraftMutationRequestError) {
+      if (!response.ok) {
+        throw new WorkshopDataError(
+          'http',
+          'Workshop 服务暂时不可用',
+          response.status,
+          'SERVICE_UNAVAILABLE',
+          parseRetryAfterMilliseconds(response.headers.get('Retry-After')),
+        );
+      }
+      throw new WorkshopDataError(
+        'decode',
+        '服务器返回了无法识别的 Workshop 数据',
+        response.status,
+      );
+    }
+    throw error;
+  }
   if (!response.ok) {
     const error = errorEnvelopeSchema.safeParse(body);
     const code = error.success ? error.data.data.code : 'SERVICE_UNAVAILABLE';
     const message = error.success ? error.data.data.message : 'Workshop 服务暂时不可用';
+    if (!mutating) {
+      throw new WorkshopDataError(
+        'http',
+        message,
+        response.status,
+        code,
+        parseRetryAfterMilliseconds(response.headers.get('Retry-After')),
+      );
+    }
     if (
       response.status === 409
       && (code === 'DRAFT_REVISION_CONFLICT' || code === 'VALIDATION_RUN_STALE')
@@ -160,11 +200,25 @@ async function requestData<Value>(
   }
   const envelope = envelopeSchema.safeParse(body);
   if (!envelope.success) {
-    throw new DraftMutationRequestError('服务器返回了不兼容的 Workshop 数据', mutating);
+    if (!mutating) {
+      throw new WorkshopDataError(
+        'decode',
+        '服务器返回了不兼容的 Workshop 数据',
+        response.status,
+      );
+    }
+    throw new DraftMutationRequestError('服务器返回了不兼容的 Workshop 数据', true);
   }
   const parsed = schema.safeParse(envelope.data.data);
   if (!parsed.success) {
-    throw new DraftMutationRequestError('服务器返回了不兼容的 Workshop 数据', mutating);
+    if (!mutating) {
+      throw new WorkshopDataError(
+        'decode',
+        '服务器返回了不兼容的 Workshop 数据',
+        response.status,
+      );
+    }
+    throw new DraftMutationRequestError('服务器返回了不兼容的 Workshop 数据', true);
   }
   return parsed.data;
 }
@@ -175,6 +229,7 @@ async function requestEnvelope<Value>(
   init?: RequestInit,
   acceptedOutcomeStatuses: readonly number[] = [],
 ): Promise<Value> {
+  const mutating = Boolean(init?.method && init.method !== 'GET');
   let response: Response;
   try {
     response = await fetch(pathname, {
@@ -183,14 +238,49 @@ async function requestEnvelope<Value>(
       ...init,
     });
   } catch {
-    throw new DraftMutationRequestError('网络连接中断，正在确认保存结果', Boolean(init?.method));
+    if (!mutating) {
+      throw new WorkshopDataError('network', '网络连接中断，请稍后重试');
+    }
+    throw new DraftMutationRequestError('网络连接中断，正在确认保存结果', true);
   }
-  const mutating = Boolean(init?.method && init.method !== 'GET');
-  const body = await readJson(response, mutating);
+  let body: unknown;
+  try {
+    body = await readJson(response, mutating);
+  } catch (error) {
+    if (!mutating && error instanceof DraftMutationRequestError) {
+      if (
+        !response.ok
+        && !acceptedOutcomeStatuses.includes(response.status)
+      ) {
+        throw new WorkshopDataError(
+          'http',
+          'Workshop 服务暂时不可用',
+          response.status,
+          'SERVICE_UNAVAILABLE',
+          parseRetryAfterMilliseconds(response.headers.get('Retry-After')),
+        );
+      }
+      throw new WorkshopDataError(
+        'decode',
+        '服务器返回了无法识别的 Workshop 数据',
+        response.status,
+      );
+    }
+    throw error;
+  }
   if (!response.ok && !acceptedOutcomeStatuses.includes(response.status)) {
     const error = errorEnvelopeSchema.safeParse(body);
     const code = error.success ? error.data.data.code : 'SERVICE_UNAVAILABLE';
     const message = error.success ? error.data.data.message : 'Workshop 服务暂时不可用';
+    if (!mutating) {
+      throw new WorkshopDataError(
+        'http',
+        message,
+        response.status,
+        code,
+        parseRetryAfterMilliseconds(response.headers.get('Retry-After')),
+      );
+    }
     if (response.status === 409 && code === 'DRAFT_REVISION_CONFLICT') {
       throw new DraftRevisionConflictError(message);
     }
@@ -201,7 +291,14 @@ async function requestEnvelope<Value>(
   }
   const parsed = schema.safeParse(body);
   if (!parsed.success) {
-    throw new DraftMutationRequestError('服务器返回了不兼容的 Workshop 数据', mutating);
+    if (!mutating) {
+      throw new WorkshopDataError(
+        'decode',
+        '服务器返回了不兼容的 Workshop 数据',
+        response.status,
+      );
+    }
+    throw new DraftMutationRequestError('服务器返回了不兼容的 Workshop 数据', true);
   }
   return parsed.data;
 }
@@ -313,6 +410,15 @@ export function getDraftResolutionPreview(
   return requestData(
     draftPath(draftId, '/resolution-preview'),
     workshopDraftResolutionPreviewSchemaV1,
+  );
+}
+
+export function getDraftDiff(
+  draftId: string,
+): Promise<WorkshopAuthoringDraftDiffTransportV1> {
+  return requestData(
+    draftPath(draftId, '/diff'),
+    workshopAuthoringDraftDiffTransportSchemaV1,
   );
 }
 
@@ -548,28 +654,42 @@ export async function deleteAsset(input: Readonly<{
   );
 }
 
+export async function deleteCover(input: Readonly<{
+  draftId: string;
+  assetId: string;
+  expectedRevision: number;
+}>) {
+  return requestData(
+    draftPath(input.draftId, '/cover'),
+    deletedDraftAssetSchemaV1,
+    jsonRequest('DELETE', { schemaVersion: 1, data: input }),
+  );
+}
+
 export async function uploadAndAttachImage(input: Readonly<{
   file: File;
   draftId: string;
   expectedRevision: number;
+  purpose: WorkshopImageUploadPurpose;
   operation:
     | Readonly<{ kind: 'create'; label: string; path: string }>
     | Readonly<{ kind: 'replace'; assetId: string }>;
   onProgress?: (percentage: number) => void;
 }>): Promise<Readonly<{
-  normalized: NormalizedImageUploadV1['data'];
-  attached: AttachedNormalizedImageV1['data'];
+  normalized: NormalizedImageUploadV2['data'];
+  attached: AttachedNormalizedImageV2['data'];
 }>> {
   const clientRequestId = uuidV7();
   const begun = await requestEnvelope(
     '/workshop/api/assets/upload-intents',
-    begunImageUploadSchemaV1,
+    begunImageUploadSchemaV2,
     jsonRequest('POST', {
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
         draftId: input.draftId,
         clientRequestId,
         declaredByteLength: input.file.size,
+        purpose: input.purpose,
       },
     }),
   );
@@ -583,17 +703,17 @@ export async function uploadAndAttachImage(input: Readonly<{
   });
   const normalized = await requestEnvelope(
     `/workshop/api/assets/upload-intents/${encoded(begun.data.uploadIntentId)}/normalize`,
-    normalizedImageUploadSchemaV1,
+    normalizedImageUploadSchemaV2,
     jsonRequest('POST', {
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: { uploadIntentId: begun.data.uploadIntentId },
     }),
   );
   const attached = await requestEnvelope(
     `/workshop/api/assets/upload-intents/${encoded(begun.data.uploadIntentId)}/attach`,
-    attachedNormalizedImageSchemaV1,
+    attachedNormalizedImageSchemaV2,
     jsonRequest('POST', {
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
         draftId: input.draftId,
         uploadIntentId: begun.data.uploadIntentId,

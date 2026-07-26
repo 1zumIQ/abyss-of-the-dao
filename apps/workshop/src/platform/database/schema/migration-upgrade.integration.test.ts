@@ -36,6 +36,35 @@ const trustedCatalogV2MigrationName =
   '20260720161134_workshop_trusted_catalog_v2.sql';
 const registryQueueOrdinalMigrationName =
   '20260721020007_workshop_registry_queue_ordinal.sql';
+const losslessImageMigrationName =
+  '20260725123954_lethal_fallen_one.sql';
+const postLosslessImageMigrationNames = [
+  '20260725214403_broken_sister_grimm.sql',
+  '20260725215911_previous_warbound.sql',
+] as const;
+const gcRetentionPolicyMigrationName =
+  '20260726031029_graceful_paladin.sql';
+const preLosslessImageMigrationNames = [
+  ...preManagedImageMigrationNames,
+  managedImageMigrationName,
+  validationMigrationName,
+  reviewMigrationName,
+  reviewClaimLineageMigrationName,
+  ...publicationMigrationNames,
+  finalDeliveryMigrationName,
+  finalIntegrityMigrationName,
+  rulesetEnvelopeCompatibilityMigrationName,
+  registryPersistenceMigrationName,
+  registryGuardMigrationName,
+  trustedCatalogV2MigrationName,
+  identitySnapshotProvenanceMigrationName,
+  registryQueueOrdinalMigrationName,
+  '20260721025859_workshop_package_availability.sql',
+  '20260721035809_spotty_ogun.sql',
+  '20260721045306_yummy_mongu.sql',
+  '20260722052912_workshop_operator_role_grants.sql',
+  '20260723203553_workshop-private-artifacts.sql',
+] as const;
 
 async function applyMigration(database: PGlite, migrationName: string): Promise<void> {
   const migration = await readFile(resolve(migrationDirectory, migrationName), 'utf8');
@@ -1025,6 +1054,288 @@ describe('Workshop V1 integrity migration', () => {
         display_name: 'Legacy release',
         summary: 'Backfilled historical summary',
       }]);
+    } finally {
+      await database.close();
+    }
+  }, 30_000);
+});
+
+describe('Workshop lossless image and GC retention migrations', () => {
+  it('rebalances reservations and versions legacy retention without rewriting history',
+    async () => {
+    const database = new PGlite();
+    const profileId = '01890d57-02d8-7cc1-98a1-123456789ba0';
+    const packageRecordId = '01890d57-02d8-7cc1-98a1-123456789ba1';
+    const workItemId = '01890d57-02d8-7cc1-98a1-123456789ba2';
+    const draftId = '01890d57-02d8-7cc1-98a1-123456789ba3';
+    const declaredByteLength = 1_787_736;
+    const oldPeakReservationBytes = 18_874_368;
+    const oldRawReservationBytes = 10_485_760;
+    const normalizedReservationBytes = 8_388_608;
+
+    try {
+      for (const migrationName of preLosslessImageMigrationNames) {
+        await applyMigration(database, migrationName);
+      }
+      await database.exec(`
+        insert into workshop_publisher_profiles (
+          profile_id, discord_subject_key, publisher_id,
+          last_known_username, last_known_display_name
+        ) values (
+          '${profileId}', 'dsk_v1_${'b'.repeat(64)}',
+          'pub_v1_${'c'.repeat(32)}', 'lossless', 'Lossless'
+        );
+        insert into workshop_profile_usage (
+          profile_id, private_blob_bytes, private_blob_reserved_bytes
+        ) values (
+          '${profileId}', 91428, ${oldPeakReservationBytes * 2 + oldRawReservationBytes}
+        );
+        insert into workshop_packages (
+          package_record_id, type, slug, owner_profile_id,
+          publisher_id, created_by_profile_id
+        ) values (
+          '${packageRecordId}', 'mod', 'lossless', '${profileId}',
+          'pub_v1_${'c'.repeat(32)}', '${profileId}'
+        );
+        insert into workshop_package_version_workflows (
+          work_item_id, package_record_id, created_by_profile_id
+        ) values ('${workItemId}', '${packageRecordId}', '${profileId}');
+        insert into workshop_authoring_drafts (
+          draft_id, work_item_id, content_envelope, content_hash, payload_bytes,
+          created_by_profile_id, updated_by_profile_id
+        ) values (
+          '${draftId}', '${workItemId}', '{"schemaVersion":1,"data":{}}',
+          '${'d'.repeat(64)}', 29, '${profileId}', '${profileId}'
+        );
+        insert into workshop_image_upload_intents (
+          upload_intent_id, client_request_id, owner_profile_id, package_record_id,
+          draft_id, environment, quarantine_pathname, declared_byte_length,
+          reserved_bytes, private_object_id, upload_token_expires_at,
+          expires_at, raw_reconcile_until_at
+        ) values
+          (
+            '01890d57-02d8-7cc1-98a1-123456789ba4',
+            '01890d57-02d8-7cc1-98a1-123456789ba5',
+            '${profileId}', '${packageRecordId}', '${draftId}', 'preview',
+            'quarantine/01890d57-02d8-7cc1-98a1-123456789ba4/source',
+            ${declaredByteLength}, ${oldPeakReservationBytes},
+            '01890d57-02d8-7cc1-98a1-123456789ba6',
+            statement_timestamp() + interval '10 minutes',
+            statement_timestamp() + interval '23 hours',
+            statement_timestamp() + interval '23 hours'
+          ),
+          (
+            '01890d57-02d8-7cc1-98a1-123456789ba7',
+            '01890d57-02d8-7cc1-98a1-123456789ba8',
+            '${profileId}', '${packageRecordId}', '${draftId}', 'preview',
+            'quarantine/01890d57-02d8-7cc1-98a1-123456789ba7/source',
+            ${declaredByteLength}, ${oldPeakReservationBytes},
+            '01890d57-02d8-7cc1-98a1-123456789ba9',
+            statement_timestamp() + interval '10 minutes',
+            statement_timestamp() + interval '23 hours',
+            statement_timestamp() + interval '23 hours'
+          );
+        insert into workshop_image_upload_intents (
+          upload_intent_id, client_request_id, owner_profile_id, package_record_id,
+          draft_id, environment, state, quarantine_pathname, declared_byte_length,
+          reserved_bytes, private_object_id, failure_code, failed_at,
+          cleanup_next_attempt_at, upload_token_expires_at,
+          expires_at, raw_reconcile_until_at
+        ) values (
+          '01890d57-02d8-7cc1-98a1-123456789baa',
+          '01890d57-02d8-7cc1-98a1-123456789bab',
+          '${profileId}', '${packageRecordId}', '${draftId}', 'preview', 'failed',
+          'quarantine/01890d57-02d8-7cc1-98a1-123456789baa/source',
+          ${declaredByteLength}, ${oldRawReservationBytes},
+          '01890d57-02d8-7cc1-98a1-123456789bac',
+          'NORMALIZATION_FAILED', statement_timestamp(),
+          statement_timestamp() + interval '13 minutes',
+          statement_timestamp() + interval '10 minutes',
+          statement_timestamp() + interval '23 hours',
+          statement_timestamp() + interval '23 hours'
+        );
+      `);
+
+      await applyMigration(database, losslessImageMigrationName);
+
+      const expectedPeakReservationBytes =
+        declaredByteLength + normalizedReservationBytes;
+      const usage = await database.query<{
+        private_blob_bytes: number;
+        private_blob_reserved_bytes: number;
+      }>(`
+        select private_blob_bytes::int, private_blob_reserved_bytes::int
+        from workshop_profile_usage
+        where profile_id = $1
+      `, [profileId]);
+      expect(usage.rows).toEqual([{
+        private_blob_bytes: 91_428,
+        private_blob_reserved_bytes:
+          expectedPeakReservationBytes * 2 + declaredByteLength,
+      }]);
+
+      const reservations = await database.query<{
+        state: string;
+        reserved_bytes: number;
+      }>(`
+        select state::text, reserved_bytes::int
+        from workshop_image_upload_intents
+        where owner_profile_id = $1
+        order by upload_intent_id
+      `, [profileId]);
+      expect(reservations.rows).toEqual([
+        { state: 'reserved', reserved_bytes: expectedPeakReservationBytes },
+        { state: 'reserved', reserved_bytes: expectedPeakReservationBytes },
+        { state: 'failed', reserved_bytes: declaredByteLength },
+      ]);
+
+      for (const migrationName of postLosslessImageMigrationNames) {
+        await applyMigration(database, migrationName);
+      }
+      const legacyGcUploadIntentId = '01890d57-02d8-7cc1-98a1-123456789bb9';
+      const legacyGcPrivateObjectId = '01890d57-02d8-7cc1-98a1-123456789bba';
+      const legacyGcSha256 = 'e'.repeat(64);
+      await database.exec('set session_replication_role = replica');
+      try {
+        await database.exec(`
+          insert into workshop_image_upload_intents (
+            upload_intent_id, client_request_id, owner_profile_id, package_record_id,
+            draft_id, environment, state, quarantine_pathname, declared_byte_length,
+            reserved_bytes, private_object_id, failure_code, failed_at,
+            cleanup_next_attempt_at, upload_token_expires_at,
+            expires_at, raw_reconcile_until_at
+          ) values (
+            '${legacyGcUploadIntentId}',
+            '01890d57-02d8-7cc1-98a1-123456789bbb',
+            '${profileId}', '${packageRecordId}', '${draftId}', 'preview', 'failed',
+            'quarantine/${legacyGcUploadIntentId}/source', 100, 100,
+            '${legacyGcPrivateObjectId}', 'NORMALIZATION_FAILED', statement_timestamp(),
+            statement_timestamp() + interval '13 minutes',
+            statement_timestamp() + interval '10 minutes',
+            statement_timestamp() + interval '23 hours',
+            statement_timestamp() + interval '23 hours'
+          );
+          insert into workshop_private_image_objects (
+            private_object_id, source_upload_intent_id, owner_profile_id,
+            package_record_id, environment, state, pathname, blob_id, sha256,
+            mime_type, normalizer_version, width, height, byte_length, blur_data_url,
+            pending_delete_at, deleted_at, delete_attempt_count,
+            delete_next_attempt_at, reconcile_until_at
+          ) values (
+            '${legacyGcPrivateObjectId}', '${legacyGcUploadIntentId}', '${profileId}',
+            '${packageRecordId}', 'preview', 'abandoned',
+            'packages/${packageRecordId}/drafts/${draftId}/assets/${legacyGcPrivateObjectId}/${legacyGcSha256}.webp',
+            'sha256:${legacyGcSha256}', '${legacyGcSha256}', 'image/webp',
+            'sharp-static-lossless-webp-v2', 1, 1, 100,
+            'data:image/webp;base64,AAAA',
+            statement_timestamp(), statement_timestamp() + interval '3 minutes 1 second',
+            1, statement_timestamp() + interval '20 hours',
+            statement_timestamp() + interval '24 hours'
+          );
+        `);
+      } finally {
+        await database.exec('set session_replication_role = origin');
+      }
+      await applyMigration(database, gcRetentionPolicyMigrationName);
+
+      const legacyPolicies = await database.query<{
+        retention_policy_version: number;
+      }>(`
+        select retention_policy_version::int
+        from workshop_image_upload_intents
+        where owner_profile_id = $1
+        order by upload_intent_id
+      `, [profileId]);
+      expect(legacyPolicies.rows).toEqual([
+        { retention_policy_version: 1 },
+        { retention_policy_version: 1 },
+        { retention_policy_version: 1 },
+        { retention_policy_version: 1 },
+      ]);
+
+      const [migratedGcObject] = (await database.query<{
+        pending_delete_at: Date;
+        delete_next_attempt_at: Date;
+        reconcile_until_at: Date;
+      }>(`
+        select pending_delete_at, delete_next_attempt_at, reconcile_until_at
+        from workshop_private_image_objects
+        where private_object_id = $1
+      `, [legacyGcPrivateObjectId])).rows;
+      expect(migratedGcObject).toBeDefined();
+      expect(migratedGcObject!.reconcile_until_at.getTime()).toBe(
+        migratedGcObject!.pending_delete_at.getTime() + 30 * 60 * 1_000,
+      );
+      expect(migratedGcObject!.delete_next_attempt_at).toEqual(
+        migratedGcObject!.reconcile_until_at,
+      );
+
+      const currentUploadIntentId = '01890d57-02d8-7cc1-98a1-123456789bb0';
+      const currentPrivateObjectId = '01890d57-02d8-7cc1-98a1-123456789bb1';
+      const currentClientRequestId = '01890d57-02d8-7cc1-98a1-123456789bb2';
+      await database.exec(`
+        insert into workshop_image_upload_intents (
+          upload_intent_id, client_request_id, owner_profile_id, package_record_id,
+          draft_id, environment, quarantine_pathname, declared_byte_length,
+          reserved_bytes, private_object_id, upload_token_expires_at,
+          expires_at, raw_reconcile_until_at
+        ) values (
+          '${currentUploadIntentId}', '${currentClientRequestId}', '${profileId}',
+          '${packageRecordId}', '${draftId}', 'preview',
+          'quarantine/${currentUploadIntentId}/source',
+          ${declaredByteLength}, ${expectedPeakReservationBytes},
+          '${currentPrivateObjectId}', statement_timestamp() + interval '10 minutes',
+          statement_timestamp() + interval '5 hours',
+          statement_timestamp() + interval '5 hours'
+        )
+      `);
+      await expect(database.query<{
+        retention_policy_version: number;
+      }>(`
+        select retention_policy_version::int
+        from workshop_image_upload_intents
+        where upload_intent_id = $1
+      `, [currentUploadIntentId])).resolves.toMatchObject({
+        rows: [{ retention_policy_version: 2 }],
+      });
+
+      await expect(database.exec(`
+        insert into workshop_image_upload_intents (
+          upload_intent_id, client_request_id, owner_profile_id, package_record_id,
+          draft_id, environment, quarantine_pathname, retention_policy_version,
+          declared_byte_length, reserved_bytes, private_object_id,
+          upload_token_expires_at, expires_at, raw_reconcile_until_at
+        ) values (
+          '01890d57-02d8-7cc1-98a1-123456789bb3',
+          '01890d57-02d8-7cc1-98a1-123456789bb4',
+          '${profileId}', '${packageRecordId}', '${draftId}', 'preview',
+          'quarantine/01890d57-02d8-7cc1-98a1-123456789bb3/source', 1,
+          ${declaredByteLength}, ${expectedPeakReservationBytes},
+          '01890d57-02d8-7cc1-98a1-123456789bb5',
+          statement_timestamp() + interval '10 minutes',
+          statement_timestamp() + interval '23 hours',
+          statement_timestamp() + interval '23 hours'
+        )
+      `)).rejects.toThrow('current retention policy');
+
+      await expect(database.exec(`
+        insert into workshop_image_upload_intents (
+          upload_intent_id, client_request_id, owner_profile_id, package_record_id,
+          draft_id, environment, quarantine_pathname, declared_byte_length,
+          reserved_bytes, private_object_id, upload_token_expires_at,
+          expires_at, raw_reconcile_until_at
+        ) values (
+          '01890d57-02d8-7cc1-98a1-123456789bb6',
+          '01890d57-02d8-7cc1-98a1-123456789bb7',
+          '${profileId}', '${packageRecordId}', '${draftId}', 'preview',
+          'quarantine/01890d57-02d8-7cc1-98a1-123456789bb6/source',
+          ${declaredByteLength}, ${expectedPeakReservationBytes},
+          '01890d57-02d8-7cc1-98a1-123456789bb8',
+          statement_timestamp() + interval '10 minutes',
+          statement_timestamp() + interval '6 hours 1 minute',
+          statement_timestamp() + interval '6 hours 1 minute'
+        )
+      `)).rejects.toThrow('workshop_upload_intents_ttl');
     } finally {
       await database.close();
     }

@@ -256,7 +256,7 @@ export function createLocalPreviewUnifiedDiffViewModelV1(
     const nodeId = localPreviewViewModelNodeId(node.kind, node.id);
     const title = titleByNodeId.get(nodeId) ?? node.id;
     const accessibleTitle = title === node.id
-      ? node.kind === 'package' ? '未识别的包' : '未识别的角色卡组件'
+      ? node.kind === 'package' ? '未识别的扩展' : '未识别的角色卡组件'
       : title;
     const groups = entryGroups(node.entries, packageContent);
     const changedEntries = groups.reduce((count, group) => count + group.items.length, 0);

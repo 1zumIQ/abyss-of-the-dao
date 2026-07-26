@@ -134,6 +134,48 @@
       "when": 1784609586175,
       "tag": "20260721045306_yummy_mongu",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1784698152397,
+      "tag": "20260722052912_workshop_operator_role_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1784838953170,
+      "tag": "20260723203553_workshop-private-artifacts",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1784983194021,
+      "tag": "20260725123954_lethal_fallen_one",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1785015843332,
+      "tag": "20260725214403_broken_sister_grimm",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1785016751250,
+      "tag": "20260725215911_previous_warbound",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1785035429698,
+      "tag": "20260726031029_graceful_paladin",
+      "breakpoints": true
     }
   ]
 }

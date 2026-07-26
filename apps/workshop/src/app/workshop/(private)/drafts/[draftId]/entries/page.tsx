@@ -1,0 +1,41 @@
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+
+import { EntryWorkspace } from '@/modules/authoring/ui';
+import {
+  decodeEditorNavigationSearchParams,
+  type WorkshopAuthoringEntryListV1,
+} from '@/modules/authoring/domain';
+
+import {
+  assertAuthoringBrowserProps,
+  loadEditorPageBundle,
+} from '../../../../_lib/authoring-page';
+
+export const metadata: Metadata = { title: '内容条目 · Workshop 编辑器' };
+
+export default async function DraftEntriesPage({ params, searchParams }: {
+  params: Promise<{ draftId: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { draftId } = await params;
+  const navigation = decodeEditorNavigationSearchParams(await searchParams);
+  const bundle = await loadEditorPageBundle(draftId);
+  if (!bundle) notFound();
+  const list = bundle.getEntryList();
+  const requestedEntry = navigation.entryId;
+  const selectedId = requestedEntry
+    ? list.entries.some((entry: WorkshopAuthoringEntryListV1['entries'][number]) => entry.entryId === requestedEntry)
+      ? requestedEntry
+      : null
+    : list.entries[0]?.entryId ?? null;
+  const initialEntry = selectedId ? bundle.getEntry(selectedId) : null;
+  const props = assertAuthoringBrowserProps({
+    initialList: list,
+    initialEntry,
+    assets: bundle.assets,
+    editable: bundle.editor.permissions.canEdit && !bundle.editor.draft.frozen,
+    navigation,
+  });
+  return <EntryWorkspace {...props} />;
+}

@@ -7,9 +7,11 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  encodeRegistryCanonicalJson,
+  registryIndexWireSchemaV1,
   registrySnapshotPublicationSourceCodec,
-  type RegistryIndexWireV1,
-  type VerifiedRegistryCanonicalWireBytes,
+  verifyRegistryIndexCanonicalBytes,
+  type VerifiedRegistryIndex,
 } from '@/modules/registry/domain';
 
 import { composeRegistryBootstrapBaseV1 } from './index-composer';
@@ -31,7 +33,7 @@ const IDS = Object.freeze({
 const NOW = '2026-07-21T03:04:05.006Z';
 const CONTENT_BASE = 'https://workshop-content.example/';
 
-type VerifiedIndex = VerifiedRegistryCanonicalWireBytes<RegistryIndexWireV1>;
+type VerifiedIndex = VerifiedRegistryIndex;
 
 async function currentBase(
   verifiedIndex: VerifiedIndex,
@@ -215,6 +217,34 @@ describe('Workshop Registry maintenance', () => {
       drainResults: [{ status: 'empty' }],
     });
 
+    await expect(createWorkshopRegistryMaintenanceService({
+      publication: port,
+      loadCardManifests: async () => [v51],
+      now: () => NOW,
+    }).runMaintenance()).resolves.toMatchObject({
+      action: { kind: 'none', reason: 'descriptor_fresh' },
+    });
+    expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
+  });
+
+  it('accepts a canonical historical V1 Index after migration to the current model', async () => {
+    const v51 = await loadPublishedCardManifest('5.1.0');
+    const historical = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, {
+      schemaVersion: 1,
+      cardManifests: [v51],
+      packages: [],
+    });
+    const verifiedIndex = await verifyRegistryIndexCanonicalBytes(historical.bytes);
+    const port = createPort({
+      base: await currentBase(verifiedIndex, NOW),
+      drainResults: [{ status: 'empty' }],
+    });
+
+    expect(verifiedIndex).toMatchObject({
+      sourceSchemaVersion: 1,
+      current: { schemaVersion: 3 },
+      identity: { canonicalJson: historical.canonicalJson },
+    });
     await expect(createWorkshopRegistryMaintenanceService({
       publication: port,
       loadCardManifests: async () => [v51],
@@ -498,10 +528,10 @@ describe('Workshop Registry maintenance', () => {
     const toBPreparation = toB.prepareMaintenanceRequest.mock.calls[0]![0];
     const backToAPreparation = backToA.prepareMaintenanceRequest.mock.calls[0]![0];
     expect(toBPreparation.idempotencyPrefix).toBe(
-      `maintenance:card-manifests:base:${baseA.descriptorHash}:target:${setB.hash}`,
+      `maintenance:v2:card-manifests:base:${baseA.descriptorHash}:target:${setB.hash}`,
     );
     expect(backToAPreparation.idempotencyPrefix).toBe(
-      `maintenance:card-manifests:base:${baseB.descriptorHash}:target:${setA.hash}`,
+      `maintenance:v2:card-manifests:base:${baseB.descriptorHash}:target:${setA.hash}`,
     );
     expect(registrySnapshotPublicationSourceCodec.decode(
       backToAPreparation.sourceEnvelope,

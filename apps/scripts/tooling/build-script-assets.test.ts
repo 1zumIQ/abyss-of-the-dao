@@ -19,6 +19,7 @@ import {
   writeTermSummaryFile,
 } from '@daoyuan/catalog-data/term-summaries';
 import { catalogDataPackageRoot } from '@daoyuan/catalog-data/paths';
+import { PREVIEW_DIAGNOSTICS_MARKER } from './script-loader-variant';
 
 const concreteVersions = ['v49', 'v50', 'v51', 'v52'] as const;
 
@@ -115,6 +116,10 @@ describe('buildScriptAssets', () => {
         runtimeMin: 'daoyuan-term-widget.runtime.min.js',
         applause: 'daoyuan-applause.js',
         applauseMin: 'daoyuan-applause.min.js',
+        workshop: 'daoyuan-workshop.js',
+        workshopMin: 'daoyuan-workshop.min.js',
+        workshopController: 'daoyuan-workshop-controller.js',
+        workshopControllerMin: 'daoyuan-workshop-controller.min.js',
         termIndexLatest: 'term-index/latest.json',
       });
     } finally {
@@ -126,7 +131,7 @@ describe('buildScriptAssets', () => {
   it('writes readable and minified loader/runtime bundles as matched pairs', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
     const summaryRoot = makeStrictSummaryRoot();
-    const build = vi.fn(async (options: { outfile: string; minify: boolean }) => {
+    const build = vi.fn(async (options: { entryPoints: string[]; outfile: string; minify: boolean }) => {
       let contents: string;
       if (options.outfile.endsWith('daoyuan-term-widget.runtime.min.js')) {
         contents = 'min runtime bundle with autoInstall';
@@ -161,13 +166,17 @@ describe('buildScriptAssets', () => {
       expect(fs.existsSync(paths.runtimeMinBundle)).toBe(true);
       expect(fs.existsSync(paths.applauseBundle)).toBe(true);
       expect(fs.existsSync(paths.applauseMinBundle)).toBe(true);
+      expect(fs.existsSync(paths.workshopBundle)).toBe(true);
+      expect(fs.existsSync(paths.workshopMinBundle)).toBe(true);
+      expect(fs.existsSync(paths.workshopControllerBundle)).toBe(true);
+      expect(fs.existsSync(paths.workshopControllerMinBundle)).toBe(true);
       expect(fs.readFileSync(paths.loaderBundle, 'utf8')).toContain('daoyuan-term-widget.runtime.js');
       expect(fs.readFileSync(paths.loaderMinBundle, 'utf8')).toContain('daoyuan-term-widget.runtime.min.js');
       expect(fs.readFileSync(paths.runtimeBundle, 'utf8')).toContain('autoInstall');
       expect(fs.readFileSync(paths.runtimeMinBundle, 'utf8')).toContain('autoInstall');
       expect(fs.readFileSync(paths.applauseBundle, 'utf8')).toContain('daoyuan-applause');
       expect(fs.readFileSync(paths.applauseMinBundle, 'utf8')).toContain('daoyuan-applause');
-      expect(build).toHaveBeenCalledTimes(6);
+      expect(build).toHaveBeenCalledTimes(10);
       expect(build).toHaveBeenCalledWith(expect.objectContaining({
         outfile: paths.loaderBundle,
         minify: false,
@@ -176,6 +185,54 @@ describe('buildScriptAssets', () => {
         outfile: paths.loaderMinBundle,
         minify: true,
       }));
+      expect(build).toHaveBeenCalledWith(expect.objectContaining({
+        outfile: paths.workshopControllerMinBundle,
+        minify: true,
+        define: expect.objectContaining({
+          __DAOYUAN_WORKSHOP_APP_ORIGIN__: '"http://127.0.0.1:3000"',
+          __DAOYUAN_WORKSHOP_CHANNEL__: '"prod"',
+          __DAOYUAN_WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY__: 'null',
+          __DAOYUAN_WORKSHOP_RELEASE_ID__: '"local"',
+        }),
+      }));
+    } finally {
+      fs.rmSync(outputRoot, { recursive: true, force: true });
+      fs.rmSync(summaryRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('builds diagnostics only into readable and minified preview loaders', async () => {
+    const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
+    const summaryRoot = makeStrictSummaryRoot();
+    const build = vi.fn(async (options: { entryPoints: string[]; outfile: string }) => {
+      const entryPoint = options.entryPoints[0] ?? '';
+      const isPreviewLoader = entryPoint.endsWith('/preview-loader.ts');
+      const contents = isPreviewLoader
+        ? `preview loader ${PREVIEW_DIAGNOSTICS_MARKER}`
+        : 'runtime or applause bundle';
+      fs.mkdirSync(path.dirname(options.outfile), { recursive: true });
+      fs.writeFileSync(options.outfile, contents);
+    });
+
+    try {
+      await buildScriptAssets({
+        outputRoot,
+        summaryRoot,
+        channel: 'preview',
+        canonicalOrigin: 'https://preview.daoyuan.mayuworld.com',
+        assetOrigin: 'https://preview.scripts.daoyuan.mayuworld.com',
+        appOrigin: 'https://preview.daoyuan.mayuworld.com',
+        bundleBuilder: build,
+      });
+
+      const paths = getScriptOutputPaths(outputRoot, 'preview');
+      expect(fs.readFileSync(paths.loaderBundle, 'utf8')).toContain(PREVIEW_DIAGNOSTICS_MARKER);
+      expect(fs.readFileSync(paths.loaderMinBundle, 'utf8')).toContain(PREVIEW_DIAGNOSTICS_MARKER);
+      const loaderCalls = build.mock.calls
+        .map(([options]) => options)
+        .filter((options) => options.outfile === paths.loaderBundle || options.outfile === paths.loaderMinBundle);
+      expect(loaderCalls).toHaveLength(2);
+      expect(loaderCalls.every((options) => options.entryPoints[0]?.endsWith('/preview-loader.ts'))).toBe(true);
     } finally {
       fs.rmSync(outputRoot, { recursive: true, force: true });
       fs.rmSync(summaryRoot, { recursive: true, force: true });

@@ -1,9 +1,13 @@
+import Link from 'next/link';
+
 import { ReviewBadge as Badge } from './ReviewBadge';
 
 import type {
   ReviewSubmissionDetailTransportV1,
+  ReviewSubmissionSectionQueryV1,
   ReviewSubmissionSectionTransportV1,
 } from '@/modules/review/domain';
+import { reviewSubmissionPagePath } from '../routes';
 
 export interface SubmissionContentProps {
   submissionId: string;
@@ -17,20 +21,6 @@ const entryLabels = {
   regex: '正则脚本',
 } as const;
 
-function baseHref(submissionId: string): string {
-  return `/workshop/review/submissions/${submissionId}`;
-}
-
-function sectionHref(
-  submissionId: string,
-  section: string,
-  parameters: Readonly<Record<string, string | number>> = {},
-): string {
-  const search = new URLSearchParams({ section });
-  for (const [key, value] of Object.entries(parameters)) search.set(key, String(value));
-  return `${baseHref(submissionId)}?${search.toString()}`;
-}
-
 function Pagination({
   submissionId,
   section,
@@ -43,12 +33,15 @@ function Pagination({
 }>) {
   return section.nextOffset === null ? null : (
     <div className="c-review-pagination">
-      <a
+      <Link
         className="c-button c-button--outline"
-        href={sectionHref(submissionId, section.kind, { offset: section.nextOffset })}
+        href={reviewSubmissionPagePath(submissionId, {
+          kind: section.kind,
+          offset: section.nextOffset,
+        })}
       >
         下一页
-      </a>
+      </Link>
     </div>
   );
 }
@@ -114,9 +107,12 @@ function SelectedSection({
                 key={entry.entryId}
               >
                 <Badge variant="outline">{entryLabels[entry.type]}</Badge>
-                <a href={sectionHref(submissionId, 'entry', { entryId: entry.entryId })}>
+                <Link href={reviewSubmissionPagePath(submissionId, {
+                  kind: 'entry',
+                  entryId: entry.entryId,
+                })}>
                   <code className="c-mono">{entry.entryId}</code>
-                </a>
+                </Link>
               </li>
             ))}
           </ul>
@@ -182,9 +178,9 @@ function SelectedSection({
           <ul className="c-review-list">
             {section.items.map(({ path }) => (
               <li className="c-review-list__row" id={`review-file-${path}`} key={path}>
-                <a href={sectionHref(submissionId, 'style', { path })}>
+                <Link href={reviewSubmissionPagePath(submissionId, { kind: 'style', path })}>
                   <code className="c-mono">{path}</code>
-                </a>
+                </Link>
               </li>
             ))}
           </ul>
@@ -251,13 +247,22 @@ export function SubmissionContent({
   summary,
   section = null,
 }: SubmissionContentProps) {
-  const chips: readonly Readonly<{ kind: string; label: string }>[] = [
-    { kind: 'package', label: '包信息' },
-    { kind: 'relations', label: '依赖与冲突' },
-    { kind: 'entries', label: '条目' },
-    ...(summary.hasReadme ? [{ kind: 'readme', label: 'README' }] : []),
-    ...(summary.styleCount > 0 ? [{ kind: 'styles', label: '样式' }] : []),
-    ...(summary.assetCount > 0 ? [{ kind: 'assets', label: '图片' }] : []),
+  const chips: readonly Readonly<{
+    label: string;
+    query: ReviewSubmissionSectionQueryV1;
+  }>[] = [
+    { label: '包信息', query: { kind: 'package' } },
+    { label: '依赖与冲突', query: { kind: 'relations', offset: 0 } },
+    { label: '条目', query: { kind: 'entries', offset: 0 } },
+    ...(summary.hasReadme
+      ? [{ label: 'README', query: { kind: 'readme' } as const }]
+      : []),
+    ...(summary.styleCount > 0
+      ? [{ label: '样式', query: { kind: 'styles', offset: 0 } as const }]
+      : []),
+    ...(summary.assetCount > 0
+      ? [{ label: '图片', query: { kind: 'assets', offset: 0 } as const }]
+      : []),
   ];
   const activeKind = section?.kind === 'entry'
     ? 'entries'
@@ -301,17 +306,22 @@ export function SubmissionContent({
 
         <nav className="c-review-filters" aria-label="提交内容区段">
           {chips.map((chip) => (
-            <a
-              aria-current={activeKind === chip.kind ? 'page' : undefined}
+            <Link
+              aria-current={activeKind === chip.query.kind ? 'page' : undefined}
               className="c-review-chip"
-              href={sectionHref(submissionId, chip.kind)}
-              key={chip.kind}
+              href={reviewSubmissionPagePath(submissionId, chip.query)}
+              key={chip.query.kind}
             >
               {chip.label}
-            </a>
+            </Link>
           ))}
           {section !== null ? (
-            <a className="c-review-chip" href={baseHref(submissionId)}>收起区段</a>
+            <Link
+              className="c-review-chip"
+              href={reviewSubmissionPagePath(submissionId, null)}
+            >
+              收起区段
+            </Link>
           ) : null}
         </nav>
 

@@ -5,6 +5,10 @@ import { cn } from '@daoyuan/ui/cn';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 
 import type { LocalPreviewFlowNodeV1 } from './local-preview-graph-layout';
+import {
+  LocalPreviewStatusPoint,
+  type LocalPreviewStatusPointTone,
+} from './LocalPreviewStatusPoint';
 import styles from './local-preview-visuals.module.css';
 
 function kindLabel(node: LocalPreviewFlowNodeV1['data']['viewModel']): string {
@@ -23,11 +27,36 @@ function versionLabel(
   return `v${actual} → v${proposed}`;
 }
 
+function nodeState(
+  node: LocalPreviewFlowNodeV1['data']['viewModel'],
+): Readonly<{ label: string; tone: LocalPreviewStatusPointTone }> {
+  if (
+    node.membership.proposed === false
+    || node.enabled.proposed === false
+    || node.activity.proposed === 'inactive'
+  ) {
+    return {
+      label: node.membership.proposed === false ? '移除' : '停用',
+      tone: 'negative',
+    };
+  }
+  if (
+    node.membership.proposed === true
+    && node.enabled.proposed !== null
+    && node.activity.proposed === 'active'
+  ) {
+    return { label: '已启用', tone: 'positive' };
+  }
+  return { label: '状态待确认', tone: 'neutral' };
+}
+
 export function LocalPreviewGraphNode({
   data,
   selected,
 }: NodeProps<LocalPreviewFlowNodeV1>) {
   const { viewModel, highlighted } = data;
+  const state = nodeState(viewModel);
+  const secondaryStatusLabels = viewModel.statusLabels.slice(1);
   return (
     <article
       className={cn(styles.previewGraphNode, selected && styles.previewGraphNodeSelected)}
@@ -45,25 +74,47 @@ export function LocalPreviewGraphNode({
         type="target"
       />
       <div className={styles.previewGraphNode__head}>
-        <Badge
-          className={styles.previewGraphNode__kind}
-          variant={viewModel.kind === 'component' ? 'secondary' : 'outline'}
-        >
-          {kindLabel(viewModel)}
-        </Badge>
-        <span className={styles.previewGraphNode__version}>
-          {versionLabel(viewModel.versions.actual, viewModel.versions.proposed)}
-        </span>
+        <div className={styles.previewGraphNode__meta}>
+          <Badge
+            className={styles.previewGraphNode__kind}
+            variant={viewModel.kind === 'component' ? 'secondary' : 'outline'}
+          >
+            {kindLabel(viewModel)}
+          </Badge>
+          <span className={styles.previewGraphNode__version}>
+            {versionLabel(viewModel.versions.actual, viewModel.versions.proposed)}
+          </span>
+        </div>
+        <ul className={styles.previewGraphNode__statuses} aria-label="节点状态">
+          <li>
+            <LocalPreviewStatusPoint
+              className={styles.previewGraphNode__statePoint}
+              label={state.label}
+              tone={state.tone}
+            />
+          </li>
+          {secondaryStatusLabels.map((label) => (
+            <li key={label}>
+              <Badge
+                className={styles.previewGraphNode__status}
+                variant={viewModel.attention === 'blocked' || viewModel.attention === 'conflict'
+                  ? 'destructive'
+                  : 'outline'}
+              >
+                {label}
+              </Badge>
+            </li>
+          ))}
+        </ul>
       </div>
-      <h3 className={styles.previewGraphNode__title}>{viewModel.title}</h3>
-      <ul className={styles.previewGraphNode__statuses} aria-label="节点状态">
-        {viewModel.statusLabels.map((label) => (
-          <li key={label}>{label}</li>
-        ))}
+      <div className={styles.previewGraphNode__titleRow}>
+        <h3 className={styles.previewGraphNode__title}>{viewModel.title}</h3>
         {viewModel.changedEntryCount > 0 ? (
-          <li>{viewModel.changedEntryCount} 个条目变化</li>
+          <Badge className={styles.previewGraphNode__status} variant="secondary">
+            {viewModel.changedEntryCount} 个条目变化
+          </Badge>
         ) : null}
-      </ul>
+      </div>
       <Handle
         aria-hidden="true"
         className={styles.previewGraphNode__handle}

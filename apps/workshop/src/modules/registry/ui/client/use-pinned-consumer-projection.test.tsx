@@ -11,7 +11,7 @@ import {
   consumerPublisherPageCodec,
   packageListQueryCodec,
   publisherPackageListQueryCodec,
-  type ConsumerDirectoryPageV1,
+  type ConsumerDirectoryPageV2,
 } from '@/modules/registry/domain';
 
 import {
@@ -28,12 +28,13 @@ vi.mock('@/modules/local-preview/ui/session', () => ({
   useWorkshopPreview: () => mockedPreview.value,
 }));
 
-function directoryPage(name: string, version: string): ConsumerDirectoryPageV1 {
+function directoryPage(name: string, version: string): ConsumerDirectoryPageV2 {
   return {
     items: [{
       packageId: `dlc:daoyuan.${name.toLowerCase().replaceAll(' ', '_')}`,
       type: 'dlc',
       publisher: null,
+      thumbnail: null,
       latestRelease: {
         version,
         displayName: name,

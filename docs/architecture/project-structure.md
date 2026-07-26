@@ -4,11 +4,11 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-07-21
+> 最近更新：2026-07-23
 >
 > 适用范围：Wiki、Workshop、Scripts、Catalog、Catalog Data、Auth、Redis、Widget、测试、tooling 与部署
 >
-> 决策依据：[`2026-07-16-monorepo-turborepo-multi-zone.md`](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md)、[`2026-07-19-vitest-and-workflow-testing.md`](../decisions/2026-07-19-vitest-and-workflow-testing.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)、[`2026-07-20-workshop-local-resolver-backend-checkpoint.md`](../decisions/2026-07-20-workshop-local-resolver-backend-checkpoint.md)
+> 决策依据：[`2026-07-16-monorepo-turborepo-multi-zone.md`](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md)、[`2026-07-19-vitest-and-workflow-testing.md`](../decisions/2026-07-19-vitest-and-workflow-testing.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)、[`2026-07-20-workshop-local-resolver-backend-checkpoint.md`](../decisions/2026-07-20-workshop-local-resolver-backend-checkpoint.md)、[`2026-07-23-capability-driven-auth-flow.md`](../decisions/2026-07-23-capability-driven-auth-flow.md)
 >
 > 被取代的单包决策：[`2026-07-15-modular-monolith.md`](../decisions/2026-07-15-modular-monolith.md)
 
@@ -23,7 +23,12 @@
 5. 业务 UI 跟随领域；通用 UI 进入 `packages/ui`，Catalog UI 进入 `packages/catalog/src/<capability>/ui`。
 6. Catalog Data 依赖 Catalog domain，不允许 Catalog 反向依赖生成物或数据 adapter。
 7. Widget runtime 属于 Scripts 交付单元；共享的 Term/Applause contract 留在 Catalog。
-8. Auth 签发流程由 Wiki 独占；Wiki、Scripts 与 Workshop 通过 `@daoyuan/auth` 共享 browser-safe contract，Wiki 与 Workshop 另共享 session verifier，Workshop RBAC 仍完全属于 Workshop。
+8. Auth 签发流程由 Wiki 独占；Wiki、Scripts 与 Workshop 通过 `@daoyuan/auth`
+   共享 browser-safe contract，Wiki 与 Workshop 另共享 session verifier。
+   当 Workshop artifact 成为第二个 DPoP resource consumer 时，两 app 还共享
+   server-only policy definition 与 token/proof verifier primitive；Workshop
+   Registry、下载能力 Envelope、Blob 签发、应用 limiter、Project Firewall
+   和 RBAC 仍完全属于 Workshop。
 9. 所有跨 workspace import 使用显式 package exports；禁止 app-to-app import、filesystem deep import 和总 barrel。
 10. 路由、环境变量、任务、缓存、发布权限和模块边界必须由配置与验证工具执行。
 
@@ -124,11 +129,26 @@ DAOYUAN_WORKSHOP_ZONE_ENABLED = true | false
 
 发布 runtime 额外读取 `DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN` 作为当前环境 public Blob Store 的信任边界。Production 与 Preview 使用同名变量但注入各自不同的值，本地开发只使用 Preview 值；该值必须是没有 path、query、fragment 或尾部 `/` 的 canonical HTTPS origin。runtime 不能从 Blob token、Store ID 或对象返回 URL 猜测 origin，也不能跨环境回退。
 
-Workshop 不拥有 Discord OAuth routes，不争用 Wiki 的 `/api/**`。服务端通过共享 principal verifier 本地验证主域名的 primary session cookie，不通过 HTTP 回调 Wiki Auth API，也不接受 embed cookie 作为 Workshop 身份来源。
+Workshop 不拥有 Discord OAuth routes，不争用 Wiki 的 `/api/**`。服务端通过共享 principal verifier 本地验证 Cookie，不通过 HTTP 回调 Wiki Auth API；当前 source/risk policy 只维护在 [`discord-auth-spec.md`](./discord-auth-spec.md)。
 
 直接 Workshop origin 不共享 Wiki 的 `__Host-` cookie，且不得为调试降低该属性。带鉴权验证必须通过 Wiki 用户入口 `/workshop/**`。
 
+Workshop 拥有 `/workshop/admin` 与 `/workshop/admin/**` document 的顶层页面边界。Workshop 响应统一发送含 `frame-ancestors 'none'` 的单一 `Content-Security-Policy` 和 `X-Frame-Options: DENY`；Wiki Multi-Zone 用户入口不得剥离、覆盖或放宽 upstream 头。允许嵌入的 Workshop 页面把管理入口渲染为受约束站内 href、`target="_blank"` 与 `rel="noopener noreferrer"`，在不替换 Tavern 宿主页面的情况下创建隔离 opener 的新顶层页面。这只是 document 反嵌入：Cookie principal、Workshop profile/RBAC、同源 mutation guard 与 `/workshop/api/admin/**` 的精确来源检查继续由原边界执行。
+
+该新顶层页面只读取 primary Cookie。Tavern 分区的 embed Cookie 不通过 opener/message、URL grant、Cookie 复制或新增服务端 relay 提升为 primary；缺少 primary 时调用 Wiki 顶层登录并以受约束 `returnTo` 回到精确管理路径，随后重新读取 Workshop profile/RBAC。
+
 Workshop 的本地配置预览是 browser-owned 匿名能力：用户选择的角色卡、`LocalSnapshot`、SourceBinding 实际匹配值、正文与临时方案不得进入 `/workshop/api/**`、服务端日志或任何持久存储。Workshop 对所有用户只发布相同的 signed `RegistrySnapshot`：一个全量 Registry Index、每个精确 PackageRelease 的按需 ReleaseDocument 和独立 `.dymod` artifact。浏览器首次进入 Workshop 消费者界面时自行获取、验签并固定一代 Index；目录卡片、package/release 详情、可展开的“预览”面板和配置详情共享一个标签页内存状态与一个按需 Worker，全部依赖在同一合并图中检查。公开 SSR 可以独立读取当时的当前 generation，但水合后由浏览器固定 Index 统一投影；不使用 Lease、URL、Cookie 或服务端 session 强绑，也不存在运行时用户求解 API。详细边界见 [`workshop-local-configuration-preview.md`](./workshop-local-configuration-preview.md) 与 [`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)。
+
+Patch 1 的 private `.dymod` 交付完全属于 Workshop delivery unit：
+`apps/workshop/src/modules/registry` 拥有 current Registry authority、专用下载能力
+Envelope、subject limiter、计数、private object fact 与 signer composition；
+canonical 首跳以 `200` Envelope 返回短期能力，浏览器再以无
+Cookie/Auth/DPoP headers 的独立请求读取 Blob。`apps/workshop/tooling` 拥有
+Workshop Project exact-route method rule、`IP+JA4 50/10s` edge limit 和
+Preview/Production 两条默认关闭 emergency stop 的本地 manifest、dry-run、
+sync 与 readback 验证。rate-limit Firewall 通过目标 Project 的 Firewall
+CLI/API 管理，不放入 `vercel.json`、Wiki 或共享 Auth package；任何远端 apply
+仍需要对应环境的独立授权。
 
 本地版本求解器仍只属于 Workshop delivery unit：`apps/workshop/solver` 保存固定 Rust toolchain、Cargo workspace 与 PubGrub WASM bridge 源码，`apps/workshop/generated/resolver` 保存提交到 Git 的可复现 browser artifact。普通 Next/Vercel build 只消费生成物，不安装 Rust；显式 resolver build/verify command 才能再生并比对 artifact。TypeScript/Zod/semver adapter、Worker/session 与 UI 保持在 `apps/workshop/src/modules/local-preview`。只有未来出现第二个真实交付单元消费者时，稳定 contract 或纯 adapter 才能提取到 `packages/*`。
 
@@ -145,6 +165,7 @@ Workshop 的本地配置预览是 browser-owned 匿名能力：用户选择的�
 它拥有：
 
 - Term Widget 与 Applause Widget runtime、custom elements 与 SillyTavern adapters。
+- Term Widget 的 channel-aware loader composition：Production loader 只安装 Widget；Preview loader 在复用同一 runtime 的同时挂载可拖动、可复制的宿主页面诊断面板。
 - 两个 Widget 共用的 Tauri external Auth host adapter；它只校验 capability/open 消息并调用宿主导航端口，不拥有 OAuth、attempt secret 或 Cookie。
 - Widget entrypoints、esbuild、term-index、manifest 与 contract validation。
 - Fixture、性能测试页面与浏览器 E2E。
@@ -156,6 +177,13 @@ Cloudflare edge 最多缓存 5 分钟。CDN zone 必须用限定在该 `latest` 
 Browser TTL 设为 `respect_origin`，不得让 zone 级 4 小时默认值覆盖源站响应。正常 publish 在
 purge 后必须从无 query 的公网 URL 验证全部 latest 文件的字节、Content-Type 与 Cache-Control；
 验证失败即发布失败。`--no-purge` 只作为显式运维逃生口，不承诺 latest 立即收敛。
+
+Term Widget 的 Preview 诊断能力属于 loader 变体，不复制或分叉 runtime。`preview` 的可读与压缩
+loader、不可变 release 和 latest 指针都必须包含诊断标记；`prod` 的两个 loader 必须不含诊断代码。
+`build:script` 在生成产物后验证该隔离，`publish:script` 在任何上传或 promotion 写入前再次验证，
+因此旧的无诊断 Preview release 不能重新 promotion 到当前 latest。诊断面板只读取当前浏览器中的
+公开运行时状态、DOM 计数和公开 term-index，不上传聊天正文；它直接挂载到可访问的宿主页面，使用
+独立命名空间、低于“道渊配置小助手”的层级和隔离的点击/拖拽事件。
 
 配置：
 
@@ -239,8 +267,9 @@ X-Daoyuan-Zone: wiki | workshop | scripts
 - shadcn/Radix 基础组件。
 - `cn()`。
 - semantic tokens。
+- Wiki 与 Workshop 共用的 provider-neutral 账户设置弹窗纯 UI。
 
-公开入口为逐组件子路径（例如 `@daoyuan/ui/button`、`@daoyuan/ui/dialog`、`@daoyuan/ui/field`），以及 `@daoyuan/ui/cn`、`@daoyuan/ui/tokens.css`、`@daoyuan/ui/dialog.css`。不提供根 barrel，也不预建尚无实现的 hooks 入口。
+公开入口为逐组件子路径（例如 `@daoyuan/ui/button`、`@daoyuan/ui/dialog`、`@daoyuan/ui/account-settings-dialog`、`@daoyuan/ui/field`），以及 `@daoyuan/ui/cn`、`@daoyuan/ui/tokens.css`、`@daoyuan/ui/dialog.css`、`@daoyuan/ui/account-settings-dialog.css`。不提供根 barrel，也不预建尚无实现的 hooks 入口。
 
 不拥有：
 
@@ -248,7 +277,7 @@ X-Daoyuan-Zone: wiki | workshop | scripts
 - `html`、`body`、页面背景、站点 Header 或应用布局。
 - Next router、App Router、环境变量或数据加载。
 
-共享 UI 使用源码直出的 JIT package，不生成 `dist`。交互组件逐文件声明 `"use client"`。组件自带的基础样式（如 `dialog.css` 的 `c-dialog__*`）保持业务中性，随包发布；app 侧只在模块 CSS 中叠加业务变体（如 wiki 的 `c-auth-dialog__content--prompt`）。
+共享 UI 使用源码直出的 JIT package，不生成 `dist`。交互组件逐文件声明 `"use client"`。组件自带的基础样式（如 `dialog.css` 的 `c-dialog__*`，以及 provider-neutral 的账户设置呈现）保持业务中性，随包发布；app 侧只在模块 CSS 中叠加业务变体（如 Wiki 的 `c-auth-dialog__content--prompt` 与赞数补充信息）。账户设置组件只接收已解码的展示 DTO、文案和动作/链接，不读取 Auth API、Cookie 或环境变量。
 
 ### 6.4 `@daoyuan/catalog`
 
@@ -316,22 +345,40 @@ src/workshop/card-manifests/
 
 ```text
 @daoyuan/auth/contracts
+@daoyuan/auth/browser
 @daoyuan/auth/session/config
 @daoyuan/auth/session/server
 @daoyuan/auth/server/principal
+@daoyuan/auth/server/dpop-consumer # DPoP v2 + Patch 1 实施后
 ```
 
-`contracts` 与 `session/config` 是 browser-safe 边界；前者同时提供 session DTO、Tauri external attempt HTTP codec、独立 Auth bridge codec 与单方法 `ExternalAuthNavigator` 端口，不包含 React、Next、Redis、Tauri 全局读取或 Cookie writer。配置 codec 使用 Zod 解析调用者显式传入的 environment，不在模块内读取 `process.env`。`session/server` 与 `server/principal` 是 `server-only` 边界，拥有共享 JWE session codec、历史版本兼容读取、Cookie source policy 与最小已验证 principal DTO。未知未来 session schema 必须失败，不能静默按当前版本解释。
+`contracts` 与 `session/config` 是 browser-safe 边界；前者同时提供 session response DTO/codec、跨标签页 `session-changed` codec、Tauri external attempt HTTP codec、独立 Auth bridge codec 与单方法 `ExternalAuthNavigator` 端口，不包含 React、Next、Redis、Tauri 全局读取或 Cookie writer。`browser` 子路径由 Wiki 与 Workshop 共同消费，内部高内聚地分为 pure policy、唯一 coordinator、穷尽 failure presenter、窄 ports/adapters 与 public facade；只公开 facade、不可变状态/结果和最小 port types，禁止从内部文件 deep import。presenter 只把类型化 failure 与必要 surface/transport 映射为稳定 severity、精确文案和语义恢复动作，不渲染 UI、不执行导航。`browser` 不依赖 React、Next、provider secret、Redis、Workshop identity/RBAC、`@daoyuan/ui` 或 server-only 模块，也不提供插件注册表、service locator 或任意状态机拼装入口。架构测试必须从 `./browser` 入口检查完整 import graph，拒绝到达 `server-only`、Cookie/JWE writer、任一 app source 或上述 UI/runtime 依赖。配置 codec 使用 Zod 解析调用者显式传入的 environment，不在模块内读取 `process.env`。`session/server` 与 `server/principal` 是 `server-only` 边界，拥有共享 JWE session codec、历史版本兼容读取、Cookie source policy 与最小已验证 principal DTO。目标 `server/dpop-consumer` 同样是 server-only，只拥有跨 Wiki/Workshop 的 policy schema、共享 policy 规范定义、token/proof verifier primitive、key derivation 和窄 replay/clock ports；不读取环境变量、Redis、Workshop Registry/Blob、Wiki provider 或任一 app source。未知未来 session、grant、token 或 policy schema 必须失败，不能静默按当前版本解释。
 
-Wiki 独占 Discord OAuth、callback、primary/embed cookie 签发与清除、cookie lifecycle、embed grant 与 external attempt Redis 状态机。Wiki 的 app-local adapter 显式保留 primary + embed fallback，以维持既有点赞和嵌入行为；Scripts 只消费 browser-safe bridge contract 并实现宿主导航，Workshop 使用 principal verifier 的 primary-only 默认策略，并与 Wiki 配置相同的 `DAOYUAN_AUTH_SESSION_SECRET`，在本地验证主域名 Cookie。未来 Workshop 若复用 external 导航端口，仍调用 Wiki `/api/auth/**`，不得复制 OAuth 或 Redis 状态机，也不得把 embed Cookie 当作 Workshop principal。
+Wiki 独占 Discord provider、OAuth start/callback、PKCE、primary/embed Cookie lifecycle、embed grant、external/DPoP attempt、same-origin Auth HTTP routes 和 consumer token routes；`@daoyuan/auth/browser` 只是这些协议的共享客户端，不成为认证 authority。当前唯一 DPoP consumer policy 是 Wiki applause quota/write；其 attempt、token mint、proof verifier 和 Redis replay/rate-limit repository 位于 Wiki `modules/auth/dpop-consumer/server`，资源 service 仍复用既有 applause 配额与写入边界。Scripts 只实现受约束的宿主导航，除了精确 Cookie external URL 外只允许 `mode=dpop&attemptId=...`，不接收 token、proof、poll secret 或策略字段。通过主域名 `/workshop/**` 进入的 Workshop 与 Wiki 处于同一浏览器 origin，delivery unit 边界不构成浏览器跨源边界。Workshop 登录按钮调用共享 facade、再由其调用 Wiki 认证入口，不得硬导航或重新加载当前 Workshop document；原 iframe、页内内存状态与顶层 Cookie 分区保持不变，embed Cookie 的最终 bootstrap/确认落在该原分区。完成后 Workshop 重新权威读取共享会话，再由自己的 identity/RBAC 生成 actor；reader 接受 primary 或 embed Cookie，高风险能力仍为 Cookie-only，管理 document 额外要求 primary。直接 Workshop upstream origin 不参与此共享登录契约，也不共享主域名 `__Host-` Cookie。
+
+DPoP v2 + Workshop Patch 1 的目标不改变上述签发 authority：Wiki 继续独占
+OAuth、grant、token exchange 和 access-token mint，并在全局 registry
+composition 中注册共享的 `workshop.artifact-download.v1` definition。
+Workshop 使用同一 server export 验证该 policy 的 token/proof，随后独立执行
+current Registry、resource replay、subject limiter、下载计数、下载能力
+Envelope 和 private Blob 签发。Workshop Project 的 edge Firewall 仍是
+Workshop-owned deployment/cost boundary，不进入共享 consumer policy。
+DPoP 只授权 canonical Workshop 服务端签发 endpoint，不直接授权 Blob provider，
+不创建 `WorkshopActor`，也不能到达其它 Workshop route。目标 policy 在 Wiki
+registry、Workshop verifier 与 browser policy 同时启用前不可达；当前运行时
+事实仍以认证规格的状态标记为准。
+
+只有弹窗呈现进入 `@daoyuan/ui/account-settings-dialog`；认证生命周期与 failure presenter 进入 `@daoyuan/auth/browser`，两个 package 不互相依赖。Wiki 与 Workshop 各自 wrapper 只提供展示 DTO、surface、受约束 `returnTo` 与动作，不导入 Wiki app source，不复制认证状态机，也不把 OAuth URL、scope、Cookie 或 Workshop 权限传入共享 client。wrapper 只能选择 presenter 结果显示在 toast、Dialog 或页内，不能覆盖精确文案、合并分类或把语义 action 改成任意导航。详细 surface、fallback 与已接受限制只见 [`discord-auth-spec.md`](./discord-auth-spec.md) 和对应 [ADR](../decisions/2026-07-23-capability-driven-auth-flow.md)。
 
 `@daoyuan/auth` 不读取 Workshop PostgreSQL，也不拥有 `discordSubjectKey`、`publisherId`、profile、处罚或 RBAC。上述身份映射和每次 mutation 的当前角色检查都属于 `apps/workshop/src/modules/identity`；共享会话有效不等于拥有 Workshop 写权限。
+
+Workshop session source policy 保持无状态固定优先级：有效 primary 胜过有效 embed，即使两者 Discord subject 不同；primary 缺失或无效才回退合法 embed。普通读取不比较两个 profile、不产生冲突 DTO，也不写 Cookie；只有显式 primary-session adoption 把当前可见 embed Cookie 同步为 primary，不能枚举或修改其它顶层分区。
 
 Workshop 身份密钥按分阶段部署轮换：先在全体实例仍使用旧 active lookup key 时把新 key 作为 staged retained candidate 加入，确认配置收敛后再把新 key 切为 active 并保留旧 key，直到休眠 profile 完成惰性迁移。轮换期间的任何回滚也必须同时保留两代 lookup key。lookup active key 与 publisher HMAC key 禁止在同一次滚动部署中同时换代，否则新旧实例可能为首次写入的同一 Discord subject 生成两套互不冲突的身份。
 
 session secret、lookup active/retained keys、publisher HMAC key 与 `.dymod` Ed25519 active/retained signing seeds 是四类独立 32-byte 密钥材料，所有实际值必须跨类别全量不复用。M11 的 Workshop server composition helper 对显式解码后的四类字节执行 constant-time fail-closed 检查；M12 发布 runtime 在创建 signer/Workflow adapter 时必须调用该组合入口，不能只依赖各自 config 内部的同类去重。Ed25519 private keyring 固定为一个 active seed 与最多 7 个 retry-only retained seeds；超过上限前必须先让最旧 key ID 的全部 frozen publication 成功或明确终止，才能移除其私钥，公钥仍永久保留。Ed25519 公钥不是 secret，但 public registry 的 key ID、trust domain 与由 private seed 派生的公钥仍必须完全匹配。
 
-首个 Workshop admin 只能对已经存在的 `publisherId` 显式运行 `pnpm --filter @daoyuan/workshop db:bootstrap-admin` 创建。`DAOYUAN_WORKSHOP_BOOTSTRAP_ADMIN_PUBLISHER_ID` 只属于该 CLI，不进入 build、dev 或请求时 allowlist；后续角色变更统一经过数据库当前权限检查与安全审计。
+首个 Workshop admin 只能对已经存在的 `publisherId` 显式运行根级 `workshop:bootstrap-admin:*` 命令创建，不接受 Discord ID。`DAOYUAN_WORKSHOP_BOOTSTRAP_ADMIN_PUBLISHER_ID` 只保留给原有无参数 CLI，不进入 build、dev 或请求时 allowlist。首位 admin 引导完成后，角色可以由当前 admin 在请求事务中授权，也可以由拥有目标环境凭据的运维人员运行根级 `workshop:grant-moderator:*` / `workshop:grant-admin:*` 命令授予；运维命令不能撤销角色，默认只 dry run，只有显式 `--apply` 才写入。运维授予固定记录 `grantSource=operator`、空 actor/grantor 与固定原因，仍复用同一套安全 revision、角色历史和安全审计事务。
 
 ## 8. Catalog Data 与公开 registry
 
@@ -391,11 +438,19 @@ pnpm check           # typecheck + lint + test + 模块边界
 pnpm check:affected  # Husky：根级检查 + affected workspace + 全图模块边界
 pnpm publish:registry:preview # 显式维护稳定 Preview Registry
 pnpm publish:registry:prod    # 显式维护 Production，并 relay Preview
+pnpm workshop:bootstrap-admin:preview --target <publisherId> [--apply]
+pnpm workshop:bootstrap-admin:production --target <publisherId> [--apply]
+pnpm workshop:grant-moderator:preview --target <publisherId> [--apply]
+pnpm workshop:grant-moderator:production --target <publisherId> [--apply]
+pnpm workshop:grant-admin:preview --target <publisherId> [--apply]
+pnpm workshop:grant-admin:production --target <publisherId> [--apply]
 ```
 
 现有业务命令名称保持兼容。Workspace 的 `build` 脚本只做真实构建，不递归调用 Turbo；根命令与 Vercel Build Command 才调用 Turbo。
 
 本地 `development` 与稳定 Preview 使用同一套 Workshop Neon/Blob，因此 Registry 只提供 Preview 与 Production 两个显式命令。它们调用各自固定的 HTTPS maintenance endpoint，执行与自动维护相同的幂等决策，不是强制重建命令；Preview 从 `apps/workshop/.env.local` 读取 Preview maintenance secret 与 Vercel protection bypass，Production 读取 `CRON_SECRET`。Production 服务端还会 relay 稳定 Preview。两个命令都可能产生外部写入，禁止进入 build、deploy 或其它隐式生命周期。
+
+Workshop 角色运维命令通过已 link 的 Workshop Vercel Project 显式读取对应 Preview 或 Production 环境变量；根命令隐藏 workspace filter 和环境注入细节。无 `--apply` 时只读取并校验目标、首位 admin 引导状态与预期结果，不分配 mutation ID、不写角色或审计；有 `--apply` 时才在所选环境的一个数据库事务中写入。命令只接受稳定持久化的 `publisherId`，身份 HMAC secret 的后续轮换不会改写它。
 
 `e2e/`、`playwright.config.ts`、根 `eslint.config.mjs` 与 `tooling/dev` 组成根级 verification unit，不伪装成可部署 workspace；`check:root` 负责其 TypeScript 与 ESLint，根 `typecheck`、`lint`、`check` 和 `check:affected` 都必须包含它。
 

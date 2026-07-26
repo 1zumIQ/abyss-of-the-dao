@@ -284,9 +284,11 @@ function exactReleaseFixture(
     buildEnvelope,
     buildHash,
     signingKeyId,
+    artifactStore: 'private' as const,
+    artifactStoreIdentity: 'workshop-preview-blob-private',
     artifactPathname,
     artifactUrl,
-    artifactDownloadUrl: `${artifactUrl}?download=1`,
+    artifactDownloadUrl: null,
     artifactSha256,
     artifactByteLength,
     artifactContentType: 'application/octet-stream',
@@ -315,9 +317,11 @@ function exactReleaseFixture(
       buildEnvelope,
       buildHash,
       signingKeyId,
+      store: 'private',
+      storeIdentity: 'workshop-preview-blob-private',
       pathname: artifactPathname,
       url: artifactUrl,
-      downloadUrl: `${artifactUrl}?download=1`,
+      downloadUrl: null,
       sha256: artifactSha256,
       byteLength: artifactByteLength,
       contentType: 'application/octet-stream',
@@ -857,16 +861,28 @@ describe('Workshop Registry service', () => {
     }]);
   });
 
-  it('redirects only artifacts closed over the current environment and origin', async () => {
+  it('keeps compatibility redirects limited to historical public artifacts', async () => {
     const fixture = exactReleaseFixture();
-    const { service, state } = createHarness({ artifact: fixture.artifact });
+    const publicUrl = publicationObjectUrl(origin, fixture.artifact.pathname);
+    const legacyPublicArtifact = {
+      ...fixture.artifact,
+      store: 'public' as const,
+      storeIdentity: 'workshop-preview-blob-public',
+      url: publicUrl,
+      downloadUrl: `${publicUrl}?download=1`,
+    };
+    const { service, state } = createHarness({ artifact: legacyPublicArtifact });
     await expect(service.getArtifactRedirect({ packageId, version: '10.0.0' }))
       .resolves.toMatchObject({
         packageId,
         version: '10.0.0',
-        location: fixture.artifact.downloadUrl,
+        location: legacyPublicArtifact.downloadUrl,
         artifact: { sha256: fixture.artifact.sha256 },
       });
+
+    state.artifact = fixture.artifact;
+    await expect(service.getArtifactRedirect({ packageId, version: '10.0.0' }))
+      .rejects.toMatchObject({ code: 'REGISTRY_UNAVAILABLE' });
 
     state.artifact = { ...fixture.artifact, pathname: 'packages/wrong/artifact.dymod' };
     await expect(service.getArtifactRedirect({ packageId, version: '10.0.0' }))

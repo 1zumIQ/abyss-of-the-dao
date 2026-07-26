@@ -1,0 +1,18 @@
+import { notFound } from 'next/navigation';
+
+import { releasePublicationIdSchema } from '@/modules/review/domain';
+import { ReviewPublicationData } from '@/modules/review/ui/data';
+
+interface ReviewPublicationPageProps {
+  params: Promise<{ releasePublicationId: string }>;
+}
+
+export default async function ReviewPublicationPage({
+  params,
+}: ReviewPublicationPageProps) {
+  const publicationId = releasePublicationIdSchema.safeParse(
+    (await params).releasePublicationId,
+  );
+  if (!publicationId.success) notFound();
+  return <ReviewPublicationData releasePublicationId={publicationId.data} />;
+}

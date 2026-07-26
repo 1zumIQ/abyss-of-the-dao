@@ -128,15 +128,18 @@ describe('authenticated Workshop authoring transaction composition', () => {
     await expect(tableCount('workshop_authoring_drafts')).resolves.toBe(0);
   });
 
-  it('rejects an embed-only session before creating any Workshop identity', async () => {
-    await expect(createRequestService().createMod(
+  it('accepts a valid embed session through the same profile and authoring transaction', async () => {
+    const result = await createRequestService().createMod(
       await createRequest('daoyuan-embed-session-development'),
       { schemaVersion: 1, data: { displayName: 'Snow', slug: 'snow' } },
       environment(),
-    )).rejects.toMatchObject({ code: 'AUTHENTICATION_REQUIRED' });
+    );
 
-    await expect(tableCount('workshop_publisher_profiles')).resolves.toBe(0);
-    await expect(tableCount('workshop_packages')).resolves.toBe(0);
+    expect(result).toMatchObject({ packageRecordId, workItemId, draftId, revision: 0 });
+    await expect(tableCount('workshop_publisher_profiles')).resolves.toBe(1);
+    await expect(tableCount('workshop_profile_usage')).resolves.toBe(1);
+    await expect(tableCount('workshop_packages')).resolves.toBe(1);
+    await expect(tableCount('workshop_authoring_drafts')).resolves.toBe(1);
   });
 
   it('persists a server-generated entry identity with the Draft CAS', async () => {

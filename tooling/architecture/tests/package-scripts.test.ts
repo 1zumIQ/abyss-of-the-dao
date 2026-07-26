@@ -87,6 +87,31 @@ describe('monorepo package scripts', () => {
     expect(packageJson.scripts?.['validate:catalog-versions']).toContain('@daoyuan/catalog-data');
   });
 
+  it('exposes explicit dry-run-first Workshop role operator commands at the root', () => {
+    expect(workshopPackageJson.scripts?.['db:bootstrap-admin']).toBe(
+      'NODE_OPTIONS=--conditions=react-server tsx tooling/identity/bootstrap-admin.ts',
+    );
+    expect(workshopPackageJson.scripts?.['db:grant-moderator']).toBe(
+      'NODE_OPTIONS=--conditions=react-server tsx tooling/identity/grant-role.ts --role moderator',
+    );
+    expect(workshopPackageJson.scripts?.['db:grant-admin']).toBe(
+      'NODE_OPTIONS=--conditions=react-server tsx tooling/identity/grant-role.ts --role admin',
+    );
+
+    const rootCommands = {
+      'workshop:bootstrap-admin:preview': 'pnpm --filter @daoyuan/workshop exec vercel env run --environment=preview -- pnpm db:bootstrap-admin --environment preview',
+      'workshop:bootstrap-admin:production': 'pnpm --filter @daoyuan/workshop exec vercel env run --environment=production -- pnpm db:bootstrap-admin --environment production',
+      'workshop:grant-moderator:preview': 'pnpm --filter @daoyuan/workshop exec vercel env run --environment=preview -- pnpm db:grant-moderator --environment preview',
+      'workshop:grant-moderator:production': 'pnpm --filter @daoyuan/workshop exec vercel env run --environment=production -- pnpm db:grant-moderator --environment production',
+      'workshop:grant-admin:preview': 'pnpm --filter @daoyuan/workshop exec vercel env run --environment=preview -- pnpm db:grant-admin --environment preview',
+      'workshop:grant-admin:production': 'pnpm --filter @daoyuan/workshop exec vercel env run --environment=production -- pnpm db:grant-admin --environment production',
+    } as const;
+    for (const [name, command] of Object.entries(rootCommands)) {
+      expect(packageJson.scripts?.[name]).toBe(command);
+      expect(command).not.toContain('--apply');
+    }
+  });
+
   it('fails Catalog builds closed when published CardManifest projections are stale', () => {
     expect(catalogDataPackageJson.scripts?.['validate:workshop-card-manifests']).toContain(
       'generate-published-manifests.ts --check',
@@ -154,6 +179,7 @@ describe('monorepo package scripts', () => {
       ]],
       [scriptsTurboConfig, [
         'DAOYUAN_SCRIPTS_ZONE_ENABLED',
+        'DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY',
         'NEXT_PUBLIC_CANONICAL_ORIGIN',
         'NEXT_PUBLIC_SCRIPT_APP_ORIGIN',
         'NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN',
@@ -243,6 +269,7 @@ describe('monorepo package scripts', () => {
       expect(turboConfig.tasks?.[taskName]?.passThroughEnv).toEqual(
         expect.arrayContaining([
           ...requiredDevelopmentEnvironment,
+          'DAOYUAN_AUTH_ORIGIN',
           'DAOYUAN_AUTH_SESSION_SECRET',
           'DAOYUAN_WORKSHOP_DISCORD_SUBJECT_HMAC_KEYRING',
           'DAOYUAN_WORKSHOP_DYMOD_SIGNING_KEYRING',
@@ -338,11 +365,11 @@ describe('monorepo package scripts', () => {
     expect(packageJson.scripts?.build).not.toContain('publish:script');
   });
 
-  it('runs authenticated Workshop maintenance Crons every 15 minutes', () => {
+  it('runs asset GC every 5 minutes and other Workshop maintenance every 15 minutes', () => {
     expect(workshopVercelJson.crons).toEqual([
       {
         path: '/workshop/api/internal/maintenance/assets',
-        schedule: '*/15 * * * *',
+        schedule: '*/5 * * * *',
       },
       {
         path: '/workshop/api/internal/maintenance/publication-cleanup',
@@ -370,11 +397,11 @@ describe('monorepo package scripts', () => {
     );
   });
 
-  it('keeps unfinished Workshop off Production while retaining Preview', () => {
+  it('enables Workshop Production only from main while retaining Preview', () => {
     expect(workshopVercelJson.git?.deploymentEnabled).toEqual({
       '*': false,
       dev: true,
-      main: false,
+      main: true,
     });
   });
 

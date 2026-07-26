@@ -8,6 +8,14 @@ const postcssConfigPath = resolve(process.cwd(), 'postcss.config.mjs');
 const sharedPostcssConfigPath = resolve(process.cwd(), '../../packages/config/postcss.mjs');
 const globalCssEntrySource = readFileSync(resolve(process.cwd(), 'src/app/globals.css'), 'utf8');
 const rootLayoutSource = readFileSync(resolve(process.cwd(), 'src/app/layout.tsx'), 'utf8');
+const scrollbarStylesSource = readFileSync(
+  resolve(process.cwd(), 'src/shared/styles/scrollbars.css'),
+  'utf8',
+);
+const scrollbarCompatibilitySource = readFileSync(
+  resolve(process.cwd(), 'src/app/composition/WikiScrollbarCompatibility.tsx'),
+  'utf8',
+);
 
 function readRule(selector: string): string {
   const escapedSelector = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -76,14 +84,15 @@ describe('styles', () => {
   it('keeps the settings modal on solid project surfaces without glass effects', () => {
     const overlayRule = readRule('.c-dialog__overlay');
     const contentRule = readRule('.c-dialog__content');
-    const buttonRule = readRule('.c-auth-button');
+    const buttonRule = readRule('.c-settings-account__action');
 
     expect(overlayRule).toContain('background: var(--modal-backdrop);');
     expect(overlayRule).not.toContain('backdrop-filter:');
     expect(contentRule).toContain('background: var(--panel);');
     expect(contentRule).not.toContain('gradient(');
     expect(buttonRule).not.toContain('filter: brightness');
-    expect(readRule('.c-auth-button--discord')).toContain('background: var(--gold);');
+    expect(readRule('.c-settings-account__action--primary'))
+      .toContain('background: var(--gold);');
   });
 
   it('keeps applause embed auth surroundings transparent', () => {
@@ -112,8 +121,10 @@ describe('styles', () => {
     expect(readRule('.c-filter-panel')).toContain('top: var(--desktop-page-gutter);');
     expect(readRule('.c-filter-panel')).toContain('bottom: var(--desktop-page-gutter);');
     expect(readRule('.c-filter-panel')).toContain('left: var(--desktop-page-gutter);');
-    expect(readRule('.c-filter-panel')).toContain('overflow-y: auto;');
+    expect(readRule('.c-filter-panel')).toContain('overflow: hidden;');
     expect(readRule('.c-filter-panel')).toContain('box-shadow: 0 1.375rem 3.5rem rgba(0, 0, 0, 0.46), 0 0 0 0.0625rem rgba(228, 200, 120, 0.08);');
+    expect(readRule('.c-filter-panel__desktop')).toContain('overflow-y: auto;');
+    expect(readRule('.c-filter-panel__desktop')).toContain('overscroll-behavior: contain;');
 
     const mobileMarker = '@media (max-width: 45rem)';
     expect(readRuleAfter(mobileMarker, '.l-app-shell')).toContain('margin: 0 auto;');
@@ -123,10 +134,21 @@ describe('styles', () => {
     expect(readRuleAfter(mobileMarker, '.c-filter-panel')).toContain('overflow: hidden;');
   });
 
-  it('lays out desktop realm options as three aligned columns', () => {
-    expect(readRule('.c-filter-panel__desktop .c-filter-group__realm-options')).toContain('display: grid;');
-    expect(readRule('.c-filter-panel__desktop .c-filter-group__realm-options')).toContain('grid-template-columns: repeat(3, minmax(0, 1fr));');
+  it('keeps compact filter grids aligned and adapts them to wide sheets', () => {
+    expect(readRule('.c-filter-group')).toContain('container: filter-group / inline-size;');
+    expect(readRule('.c-filter-group__options')).toContain('display: grid;');
+    expect(readRule('.c-filter-group__options')).toContain('grid-template-columns: repeat(2, minmax(0, 1fr));');
+    expect(readRule('.c-filter-group__realm-options')).toContain('grid-template-columns: repeat(3, minmax(0, 1fr));');
+    expect(readRule('.c-filter-group__options .c-filter-option')).toContain('width: 100%;');
     expect(readRule('.c-filter-panel__desktop .c-filter-group__realm-options .c-filter-option')).toContain('width: 100%;');
+    expect(
+      readRuleAfter(
+        '@container filter-group (min-width: 40rem)',
+        '.c-filter-group__options',
+      ),
+    ).toContain('grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));');
+    expect(readRule('.c-filter-sheet')).toContain('width: min(100%, 75rem);');
+    expect(readRule('.c-filter-sheet')).toContain('margin-inline: auto;');
   });
 
   it('keeps filter status compact and presents sorting as a flat connected control', () => {
@@ -142,21 +164,28 @@ describe('styles', () => {
     expect(readRule('.c-filter-panel__favorites')).toContain('white-space: nowrap;');
     expect(readRule('.c-filter-panel__favorites')).toContain('min-height: 1.875rem;');
     expect(styles).toContain('.c-filter-panel__scroll-top svg,\n.c-filter-panel__favorites svg');
+    expect(styles).toContain('.c-filter-panel__portrait-default:hover,\n.c-filter-panel__portrait-default:focus-visible,\n.c-filter-panel__favorites:hover,\n.c-filter-panel__favorites:focus-visible');
+    expect(readRulesWithSelectorPrefix('.c-filter-panel__portrait-default:hover').join('\n'))
+      .toContain('background: rgba(228, 200, 120, 0.1);');
     const sortControlRule = readRule('.c-filter-panel__sort-control');
     expect(sortControlRule).toContain('--sort-control-height: 1.75rem;');
     expect(sortControlRule).toContain('--sort-control-border-width: 0.0625rem;');
-    expect(sortControlRule).toContain('--sort-control-indicator-size: 1.375rem;');
+    expect(sortControlRule).toContain('--sort-control-indicator-height: 1.375rem;');
+    expect(sortControlRule).toContain('--sort-control-indicator-width: max(');
+    expect(sortControlRule).toContain('calc((100% / 3) - 0.375rem)');
     expect(sortControlRule).toContain('width: calc((var(--sort-control-height) * 3) - (var(--sort-control-border-width) * 4));');
     expect(sortControlRule).toContain('height: var(--sort-control-height);');
     expect(sortControlRule).toContain('padding: 0;');
     expect(sortControlRule).toContain('border-radius: calc(var(--sort-control-height) / 2);');
     expect(sortControlRule).toContain('background: var(--background);');
     expect(readRule('.c-filter-panel__sort-control::before')).toContain(
-      'left: calc(var(--sort-control-indicator-center) - (var(--sort-control-indicator-size) / 2));',
+      'left: calc(var(--sort-control-indicator-center) - (var(--sort-control-indicator-width) / 2));',
     );
-    expect(readRule('.c-filter-panel__sort-control::before')).toContain('width: var(--sort-control-indicator-size);');
-    expect(readRule('.c-filter-panel__sort-control::before')).toContain('height: var(--sort-control-indicator-size);');
-    expect(readRule('.c-filter-panel__sort-control::before')).toContain('border-radius: 50%;');
+    expect(readRule('.c-filter-panel__sort-control::before')).toContain('width: var(--sort-control-indicator-width);');
+    expect(readRule('.c-filter-panel__sort-control::before')).toContain('height: var(--sort-control-indicator-height);');
+    expect(readRule('.c-filter-panel__sort-control::before')).toContain(
+      'border-radius: calc(var(--sort-control-indicator-height) / 2);',
+    );
     expect(readRule('.c-filter-panel__sort-control::before')).toContain('background: var(--gold-bright);');
     expect(readRule('.c-filter-panel__sort-control::before')).not.toContain('gradient(');
     expect(readRule('.c-filter-panel__sort-control::before')).toContain('left 280ms cubic-bezier(0.34, 1.24, 0.64, 1)');
@@ -170,8 +199,61 @@ describe('styles', () => {
     expect(readRule('.c-filter-panel__sort-option:active svg')).toContain('transform: scale(0.8);');
     expect(readRule('.c-filter-panel__sort-option[data-state="on"]')).toContain('color: #171a14;');
     expect(readRule('.c-filter-panel__sort-option.is-unavailable[data-state="on"]')).toContain('color: var(--text-muted);');
+    const mobileSortControlRule = readRule(
+      '.c-mobile-menu__custom .c-filter-panel__sort-control',
+    );
+    expect(mobileSortControlRule).toContain('--sort-control-height: 2.5rem;');
+    expect(mobileSortControlRule).toContain('--sort-control-indicator-height: 2rem;');
+    expect(mobileSortControlRule).toContain('calc((100% / 3) - 0.5rem)');
     expect(readRule('.c-filter-panel__search-reset-addon')).toContain('padding-right: 0.4375rem;');
     expect(readRule('.c-filter-panel__search-reset')).toContain('color: var(--text-muted);');
+  });
+
+  it('keeps mobile gallery quick actions compact and reuses shared filter actions', () => {
+    const mobileMarker = '@media (max-width: 45rem)';
+    const quickTogglesRule = readRuleAfter(mobileMarker, '.c-gallery-mobile-menu__quick-toggles');
+    const filterActionsRule = readRule('.c-mobile-menu__filter-actions');
+    const emptyResultsRule = readRuleAfter(mobileMarker, '.l-results-panel--empty');
+
+    expect(quickTogglesRule).toContain('display: grid;');
+    expect(quickTogglesRule).toContain('grid-template-columns: repeat(2, minmax(0, 1fr));');
+    expect(filterActionsRule).toContain('display: grid;');
+    expect(filterActionsRule).toContain('grid-template-columns: minmax(0, 1fr) auto;');
+    expect(readRulesWithSelectorPrefix('.c-gallery-mobile-menu__quick-toggles [data-slot="button"]').join('\n'))
+      .toContain('width: 100%;');
+    expect(readRule('.c-mobile-menu__filter-trigger')).toContain('min-block-size: 2.5rem;');
+    expect(readRule('.c-mobile-menu__filter-trigger')).toContain('border: 0;');
+    expect(readRule('.c-mobile-menu__filter-reset')).toContain('inline-size: 2.5rem;');
+    expect(emptyResultsRule).toContain('place-items: center;');
+    expect(emptyResultsRule).toContain('100dvh');
+    expect(readRule('.c-state-view--empty')).toContain('width: min(100%, 24rem);');
+    expect(readRule('.c-state-view__icon')).toContain('border-radius: 50%;');
+    expect(readRule('.c-filter-sheet__body')).toContain('flex: 1 1 auto;');
+    expect(readRule('.c-filter-sheet__body')).toContain('min-block-size: 0;');
+    expect(readRule('.c-filter-sheet__body')).toContain('-webkit-overflow-scrolling: touch;');
+    expect(readRule('.c-filter-sheet__footer--gallery')).toContain('flex: 0 0 auto;');
+  });
+
+  it('shares Chrome-aligned scrollbar themes across desktop and mobile browsers', () => {
+    expect(globalCssEntrySource).toContain(
+      '@import "overlayscrollbars/styles/overlayscrollbars.css";',
+    );
+    expect(globalCssEntrySource).toContain('@import "../shared/styles/scrollbars.css";');
+    expect(scrollbarStylesSource).toContain('--scrollbar-size: 0.5rem;');
+    expect(scrollbarStylesSource).toContain('--scrollbar-track: transparent;');
+    expect(scrollbarStylesSource).toContain('.os-theme-daoyuan');
+    expect(scrollbarStylesSource).toContain('--os-size: var(--scrollbar-size);');
+    expect(scrollbarStylesSource).toContain('--os-track-bg: var(--scrollbar-track);');
+    expect(scrollbarStylesSource).toContain('--os-handle-bg: var(--scrollbar-thumb);');
+    expect(scrollbarStylesSource).toContain('.c-scroll-region');
+    expect(scrollbarStylesSource).toContain('@media (max-width: 48rem)');
+    expect(scrollbarStylesSource).toContain('--scrollbar-size: 0.25rem;');
+    expect(scrollbarStylesSource).toContain('--scrollbar-track: transparent;');
+    expect(scrollbarStylesSource).toContain('--scrollbar-thumb: rgba(242, 234, 216, 0.34);');
+    expect(scrollbarCompatibilitySource).toContain('scrollbarsOverlaid.y');
+    expect(scrollbarCompatibilitySource).toContain('nativeScrollbarsOverlaid: true');
+    expect(scrollbarCompatibilitySource).toContain('SCROLL_REGION_SELECTOR');
+    expect(rootLayoutSource).toContain('<WikiScrollbarCompatibility />');
   });
 
   it('styles filter groups as collapsible accordion sections', () => {
@@ -212,7 +294,9 @@ describe('styles', () => {
     expect(readRule('.c-character-card__open-btn')).toContain('border-radius: inherit;');
     expect(readRule('.c-character-card__body')).toContain('display: flex;');
     expect(readRule('.c-character-card__body')).toContain('flex-direction: column;');
-    expect(readRule('.c-character-card__body')).toContain('height: 8.5rem;');
+    expect(readRule('.c-character-virtual-grid')).toContain('--character-card-body-height: 7.75rem;');
+    expect(readRule('.c-character-card__body')).toContain('height: 7.75rem;');
+    expect(readRule('.c-character-card__body')).toContain('gap: 0.375rem;');
     expect(readRule('.c-character-card__heading')).toContain('display: flex;');
     expect(readRule('.c-character-card__heading')).toContain('align-items: baseline;');
     expect(readRule('.c-character-card__body h2')).toContain('white-space: nowrap;');
@@ -379,6 +463,8 @@ describe('styles', () => {
     expect(readRule('.c-fortune-directory__link::before')).toBe('');
 
     expect(readRule('.c-fortune-virtual-grid')).toContain('--fortune-grid-row-height: 3rem;');
+    expect(readRuleAfter('/* ---- Mobile (≤ 45rem) ---- */', '.c-fortune-virtual-grid'))
+      .toContain('--fortune-grid-card-min: 6.5rem;');
     const baseRule = readRule('.c-fortune-list__item');
     expect(baseRule).toContain('--fortune-btn-bg: #141811;');
     expect(baseRule).toContain('--fortune-btn-bg-hover: #1b2118;');
@@ -421,31 +507,54 @@ describe('styles', () => {
     expect(readRulesWithSelectorPrefix('.c-fortune-list__item').join('\n')).not.toMatch(/\b\d*\.?\d+px\b/);
   });
 
-  it('keeps mobile lore search in the reader panel instead of a viewport-fixed banner', () => {
+  it('migrates mobile catalog search and filters into the iOS shell chrome', () => {
     expect(readRule('.c-catalog-sticky-panel')).toContain('position: sticky;');
     expect(readRule('.c-catalog-sticky-panel')).toContain('bottom: var(--catalog-sticky-panel-offset, 0);');
     expect(readRule('.c-fortune-detail-panel')).toContain('--catalog-sticky-panel-offset: 0.75rem;');
-    expect(readRule('.c-lore-page__mobile-controls')).toContain('display: none;');
 
-    const mobileMarker = '@media (max-width: 45rem) {\n  .c-lore-page__shell {';
+    // 共享 mobile-shell 在移动断点启用(顶栏 + 底部分段标签栏)
+    const shellMarker = '@media (max-width: 45rem) {\n  :root {';
+    expect(readRuleAfter(shellMarker, '.c-mobile-tabbar')).toContain('display: flex;');
 
-    const mobileControlsRule = readRuleAfter(mobileMarker, '.c-lore-page__mobile-controls');
-    expect(mobileControlsRule).toContain('display: flex;');
-    expect(mobileControlsRule).not.toContain('position: fixed;');
-    expect(mobileControlsRule).not.toContain('width: min(calc(100vw');
-    expect(mobileControlsRule).not.toContain('transform: translateX');
+    // 顶栏磨砂由共享 mobile-shell 负责,应用层只启用断点与安排内容避让
+    const sharedTopbarMarker = '/* ---- 顶栏 ---- */';
+    expect(styles).toContain('--mobile-shell-topbar-size: 4rem;');
+    expect(readRuleAfter(sharedTopbarMarker, '.c-mobile-topbar')).toContain('isolation: isolate;');
+    const topbarTitleRule = readRuleAfter(sharedTopbarMarker, '.c-mobile-topbar__title');
+    expect(topbarTitleRule).toContain('font-family: var(--font-serif, inherit);');
+    expect(topbarTitleRule).toContain('font-size: clamp(1.375rem, 6vw, 1.625rem);');
+    const topbarBadgeRule = readRuleAfter(sharedTopbarMarker, '.c-mobile-topbar__action-badge');
+    expect(topbarBadgeRule).toContain('color: var(--bg, #0d100c);');
+    expect(topbarBadgeRule).toContain('background: var(--gold-bright, #e4c878);');
+    const topbarBackdropRule = readRuleAfter(sharedTopbarMarker, '.c-mobile-topbar::before');
+    expect(topbarBackdropRule).toContain('background: var(--mobile-shell-topbar-surface);');
+    expect(topbarBackdropRule).toContain('backdrop-filter: var(--mobile-shell-topbar-blur);');
+    const mobileMenuRule = readRuleAfter(sharedTopbarMarker, '.c-mobile-menu');
+    expect(mobileMenuRule).toContain('inline-size: 14rem;');
+    expect(mobileMenuRule).toContain('padding: 0.25rem;');
+    const submenuRule = readRuleAfter(sharedTopbarMarker, '.c-mobile-menu--sub');
+    expect(submenuRule).toContain('inline-size: 6.5rem;');
+    expect(submenuRule).toContain('z-index: calc(var(--mobile-shell-z, 40) + 11);');
+    expect(topbarBackdropRule).toContain('mask-image: linear-gradient(');
 
-    expect(readRule('.c-lore-page__mobile-toolbar')).toContain('display: grid;');
-    expect(readRule('.c-lore-page__mobile-toolbar')).toContain('grid-template-columns: minmax(0, 1fr) auto auto;');
-    expect(readRule('.c-lore-page__mobile-toolbar .c-catalog-mobile-toolbar__search')).toContain('min-width: 0;');
+    // 桌面 sticky 头与旧移动控件让位于新 chrome
+    expect(readRuleAfter(shellMarker, '.c-header')).toContain('display: none;');
+    expect(readRuleAfter(shellMarker, '.c-filter-panel')).toContain('display: none;');
+    expect(readRuleAfter(shellMarker, '.c-page-header__version-control')).toContain('display: none;');
+    expect(styles).not.toContain('.c-catalog-mobile-toolbar');
+    expect(styles).not.toContain('.c-lore-page__mobile-controls');
 
+    // 原卡片型内容页统一使用阅读留白,Gallery 保持自己的移动端布局
+    const contentGutterMarker = '/* Gallery 有独立移动端布局;原卡片型内容页使用一致的阅读留白 */';
+    const contentPageRule = readRuleAfter(contentGutterMarker, '.c-character-detail');
+    expect(contentPageRule).toContain('width: min(100%, 36rem);');
+    expect(contentPageRule).toContain('padding-inline: var(--wiki-mobile-content-gutter);');
+
+    // 气运详情 sticky 面板避开底部标签栏
     const fortuneMobileMarker = '@media (max-width: 45rem) {\n  .c-fortune-page__shell {';
     const fortuneMobileRule = readRuleAfter(fortuneMobileMarker, '.c-fortune-detail-panel');
-    expect(fortuneMobileRule).toContain('--catalog-sticky-panel-offset: max(0.75rem, env(safe-area-inset-bottom));');
-
-    const narrowMarker = '@media (max-width: 27rem)';
-    expect(readRuleAfter(narrowMarker, '.c-lore-page__mobile-toolbar')).toContain('grid-template-columns: minmax(0, 1fr) auto;');
-    expect(readRuleAfter(narrowMarker, '.c-lore-page__mobile-status')).toContain('grid-column: 1 / -1;');
+    expect(fortuneMobileRule).toContain('--catalog-sticky-panel-offset: calc(');
+    expect(fortuneMobileRule).toContain('var(--mobile-shell-tabbar-size, 4.5rem)');
   });
 
   it('keeps gallery loading aligned with the real shell using responsive units', () => {
@@ -620,16 +729,15 @@ describe('styles', () => {
     expect(embedRootRules).toContain('scrollbar-gutter: auto;');
   });
 
-  it('keeps character modal scrollbars from reserving inline space', () => {
+  it('keeps character modal scrollbars visible without reserving inline space', () => {
     const modalContentRule = readRule('.c-character-modal__content');
     const webkitScrollbarRule = readRule('.c-character-modal__content::-webkit-scrollbar');
+    const modalContentRules = readRulesWithSelectorPrefix('.c-character-modal__content').join('\n');
 
-    expect(modalContentRule).toContain('scrollbar-color: rgba(200, 164, 90, 0.45) transparent;');
-    expect(modalContentRule).toContain('scrollbar-width: none;');
     expect(modalContentRule).toContain('scrollbar-gutter: auto;');
-    expect(webkitScrollbarRule).toContain('width: 0;');
-    expect(webkitScrollbarRule).toContain('height: 0;');
-    expect(readRulesWithSelectorPrefix('.c-character-modal__content').join('\n')).not.toContain('scrollbar-width: auto;');
+    expect(webkitScrollbarRule).toBe('');
+    expect(modalContentRules).not.toContain('scrollbar-width: none;');
+    expect(modalContentRules).not.toContain('display: none;');
   });
 
   it('styles modal version controls with responsive units', () => {

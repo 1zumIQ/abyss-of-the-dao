@@ -1,4 +1,8 @@
+// @vitest-environment jsdom
+
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import type { WorkshopAuthoringDashboardPackageV1 } from '@/modules/authoring/domain';
@@ -7,11 +11,27 @@ import { createUnprovisionedAuthoringDashboard } from '@/modules/authoring/domai
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
+vi.mock('next/link', () => ({
+  default: ({
+    children,
+    ...props
+  }: ComponentProps<'a'>) => (
+    <a data-next-link="" {...props}>{children}</a>
+  ),
+}));
 
 let AuthoringDashboard: typeof import('./AuthoringDashboard').AuthoringDashboard;
+let hasTransientDashboardStage:
+  typeof import('./AuthoringDashboard').hasTransientDashboardStage;
+let authoringDashboardRefreshInterval:
+  typeof import('./AuthoringDashboard').authoringDashboardRefreshInterval;
 
 beforeAll(async () => {
-  ({ AuthoringDashboard } = await import('./AuthoringDashboard'));
+  ({
+    AuthoringDashboard,
+    authoringDashboardRefreshInterval,
+    hasTransientDashboardStage,
+  } = await import('./AuthoringDashboard'));
 });
 
 function dashboardPackage(
@@ -37,6 +57,29 @@ function dashboardPackage(
 }
 
 describe('AuthoringDashboard', () => {
+  it.each([
+    'validating',
+    'submitted',
+    'approved',
+    'publishing',
+  ] as const)('polls only while a package is in the %s machine stage', (stage) => {
+    expect(hasTransientDashboardStage({
+      ...createUnprovisionedAuthoringDashboard(),
+      packages: [dashboardPackage({ stage })],
+    })).toBe(true);
+    expect(authoringDashboardRefreshInterval({
+      ...createUnprovisionedAuthoringDashboard(),
+      packages: [dashboardPackage({ stage })],
+    })).toBe(5_000);
+    const stable = {
+      ...createUnprovisionedAuthoringDashboard(),
+      packages: [dashboardPackage({ stage: 'draft' })],
+    };
+    expect(hasTransientDashboardStage(stable)).toBe(false);
+    expect(authoringDashboardRefreshInterval(stable)).toBe(0);
+    expect(authoringDashboardRefreshInterval(undefined)).toBe(0);
+  });
+
   it('renders the overview with clickable stats, quota meters and package rows', () => {
     const dashboard = {
       ...createUnprovisionedAuthoringDashboard(),
@@ -70,9 +113,30 @@ describe('AuthoringDashboard', () => {
     expect(markup).toContain('审核中');
     expect(markup).toContain('已发布');
     expect(markup).toContain('aria-pressed');
+    expect(markup).toContain('c-dashboard-overview');
+    expect(markup).toContain('data-workshop-surface="workspace"');
     expect(markup).toContain('草稿内容');
     expect(markup).toContain('图片空间');
+    expect(markup).toContain('data-compact="true"');
     expect(markup).toContain('雪景增强');
+    expect(markup).toContain('c-dashboard-row__cover');
+    expect(markup).toContain('作品 / ID');
+    expect(markup).toContain('正式版本');
+    expect(markup).toContain('c-dashboard-row__stage-meta');
+    expect(markup).toContain('c-dashboard-row__version');
+    expect(markup).toContain('data-kind="version"');
+    expect(markup).toContain('>v1.0.0</span>');
+    expect(markup).toContain('c-dashboard-row__meta');
+    expect(markup).toContain('>正式</span><strong>未发布</strong>');
+    expect(markup).not.toContain('草稿 v1.0.0');
+    expect(markup).toContain('更新时间');
+    expect(markup).toContain('c-dashboard-row__updated');
+    expect(markup).toContain('复制作品 ID');
+    expect(markup).toContain('c-dashboard-progress');
+    expect(markup).toContain('发布进度：草稿');
+    expect(markup).toContain('编辑草稿');
+    expect(markup).toContain('提交审核');
+    expect(markup).toContain('发布上线');
     expect(markup).toContain('mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow');
     expect(markup).toContain('官方 DLC');
     expect(markup).toContain('只读');
@@ -80,7 +144,7 @@ describe('AuthoringDashboard', () => {
     expect(markup).toContain('c-dashboard-rejection');
     expect(markup).toContain('简介需要补充安装说明。');
     expect(markup).toContain('处理驳回');
-    expect(markup).toContain('复制创建者档案 ID');
+    expect(markup).toContain('官方扩展 的更多操作');
     expect(markup).not.toContain('创建者审计');
     expect(markup).not.toContain('discordSubjectKey');
     expect(markup).not.toContain('lastKnownDisplayName');
@@ -112,8 +176,100 @@ describe('AuthoringDashboard', () => {
     const markup = renderToStaticMarkup(<AuthoringDashboard dashboard={dashboard} />);
 
     expect(markup).not.toContain('被移除的作品');
-    expect(markup).toContain('删除草稿');
-    expect(markup).toContain('查看公开页（尚未发布）');
+    expect(markup).toContain('雪景增强 的更多操作');
+  });
+
+  it('opens package actions in an accessible portal menu', () => {
+    const dashboard = {
+      ...createUnprovisionedAuthoringDashboard(),
+      packages: [dashboardPackage({})],
+    };
+
+    render(<AuthoringDashboard dashboard={dashboard} />);
+
+    const trigger = screen.getByRole('button', { name: '雪景增强 的更多操作' });
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(trigger).toHaveAttribute('data-variant', 'ghost');
+
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('menu')).toHaveClass('c-dashboard-menu__panel');
+    expect(screen.getByRole('menuitem', { name: '查看公开页（尚未发布）' }))
+      .toHaveAttribute('data-disabled');
+    expect(screen.getByRole('menuitem', { name: '删除草稿' }))
+      .toHaveClass('c-menu__item--danger');
+  });
+
+  it('uses client navigation for the primary package action', () => {
+    render(
+      <AuthoringDashboard
+        dashboard={{
+          ...createUnprovisionedAuthoringDashboard(),
+          packages: [dashboardPackage({})],
+        }}
+      />,
+    );
+
+    expect(screen.getByRole('link', { name: '继续编辑' }))
+      .toHaveAttribute('data-next-link');
+  });
+
+  it('copies a package ID from its row', async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    render(
+      <AuthoringDashboard
+        dashboard={{
+          ...createUnprovisionedAuthoringDashboard(),
+          packages: [dashboardPackage({})],
+        }}
+      />,
+    );
+
+    const copyButton = screen.getByRole('button', { name: '复制作品 ID' });
+    expect(copyButton).toHaveAttribute('data-variant', 'ghost');
+    fireEvent.click(copyButton);
+
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith(
+        'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow',
+      );
+    });
+    expect(screen.getByRole('button', { name: '已复制' })).toBeInTheDocument();
+  });
+
+  it('filters packages from the compact view configuration menu', () => {
+    const dashboard = {
+      ...createUnprovisionedAuthoringDashboard(),
+      packages: [
+        dashboardPackage({}),
+        dashboardPackage({
+          packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac39009',
+          packageId: 'dlc:daoyuan.official',
+          packageType: 'dlc',
+          slug: 'official',
+          displayName: '官方扩展',
+        }),
+      ],
+    };
+
+    render(<AuthoringDashboard dashboard={dashboard} />);
+
+    const trigger = screen.getByRole('button', {
+      name: '筛选与排序，全部类型 / 全部状态 / 最近更新',
+    });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '官方 DLC' }));
+
+    expect(screen.queryByText('雪景增强')).not.toBeInTheDocument();
+    expect(screen.getByText('官方扩展')).toBeInTheDocument();
+    expect(trigger).toHaveAccessibleName('筛选与排序，官方 DLC / 全部状态 / 最近更新');
+    expect(screen.getByRole('menu')).toBeInTheDocument();
   });
 
   it('renders the empty state with creation and directory links', () => {
