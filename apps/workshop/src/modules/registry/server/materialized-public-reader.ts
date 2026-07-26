@@ -2,7 +2,7 @@ import 'server-only';
 
 import {
   MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS,
-  packageListResponseDataSchemaV1,
+  packageListResponseDataSchemaV2,
   publicExactReleaseDetailSchemaV2,
   publicPackageDetailSchemaV2,
   publicPublisherDetailSchemaV1,
@@ -15,8 +15,9 @@ import {
   registryArtifactDownloadApiPath,
   registryReleaseReadmeRawApiPath,
   registryTargetsResponseDataSchemaV1,
+  releaseDocumentAssetEntries,
   type PackageListQueryV1,
-  type PackageListResponseDataV1,
+  type PackageListResponseDataV2,
   type PublisherPackageListQueryV1,
   type PublicExactReleaseDetailV2,
   type PublicPackageDetailV2,
@@ -29,7 +30,7 @@ import {
   type PublicReleaseRelationsV2,
   type RegistryTargetsQueryV1,
   type RegistryTargetsResponseDataV1,
-  type ReleaseDocumentWireV1,
+  type ReleaseDocument,
 } from '@/modules/registry/domain';
 import { compareBinaryText } from '@/modules/resolution/domain';
 
@@ -47,7 +48,7 @@ type ReleaseInput = Readonly<{ packageId: string; version: string }>;
 type PublisherInput = Readonly<{ publisherId: string }>;
 
 export type MaterializedRegistryPublicReader = Readonly<{
-  listPackages: (query: PackageListQueryV1) => Promise<PackageListResponseDataV1>;
+  listPackages: (query: PackageListQueryV1) => Promise<PackageListResponseDataV2>;
   getLatestPackage: (input: PackageInput) => Promise<PublicPackageDetailV2>;
   getReleaseHistory: (input: PackageInput) => Promise<PublicReleaseHistoryV2>;
   getExactRelease: (input: ReleaseInput) => Promise<PublicExactReleaseDetailV2>;
@@ -62,7 +63,7 @@ export type MaterializedRegistryPublicReader = Readonly<{
   listPublisherPackages: (
     publisherId: string,
     query: PublisherPackageListQueryV1,
-  ) => Promise<PackageListResponseDataV1>;
+  ) => Promise<PackageListResponseDataV2>;
   listTargets: (
     query: RegistryTargetsQueryV1,
   ) => Promise<RegistryTargetsResponseDataV1>;
@@ -81,7 +82,7 @@ function resolveImmutableContentUrl(contentBaseUrl: string, pathname: string): s
   return resolved;
 }
 
-function orderedReleaseEntries(document: ReleaseDocumentWireV1) {
+function orderedReleaseEntries(document: ReleaseDocument) {
   const project = (entryId: string, ordinal: number) => {
     const entry = document.entries[entryId];
     if (entry === undefined) {
@@ -102,9 +103,9 @@ function orderedReleaseEntries(document: ReleaseDocumentWireV1) {
 
 function orderedReleaseAssets(
   contentBaseUrl: string,
-  document: ReleaseDocumentWireV1,
+  document: ReleaseDocument,
 ) {
-  return Object.entries(document.assets)
+  return releaseDocumentAssetEntries(document)
     .sort(([left], [right]) => compareBinaryText(left, right))
     .map(([assetId, asset]) => ({
       assetId,
@@ -268,7 +269,7 @@ export function createMaterializedRegistryPublicReader(
   return Object.freeze({
     async listPackages(query) {
       const snapshot = await options.loadSnapshot();
-      return packageListResponseDataSchemaV1.parse(
+      return packageListResponseDataSchemaV2.parse(
         await createMaterializedRegistryQuery(snapshot).listPackages(query),
       );
     },
@@ -341,7 +342,7 @@ export function createMaterializedRegistryPublicReader(
 
     async listPublisherPackages(publisherId, query) {
       const snapshot = await options.loadSnapshot();
-      return packageListResponseDataSchemaV1.parse(
+      return packageListResponseDataSchemaV2.parse(
         await createMaterializedRegistryQuery(snapshot)
           .listPublisherPackages(publisherId, query),
       );

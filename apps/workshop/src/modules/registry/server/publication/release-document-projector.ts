@@ -16,8 +16,8 @@ import {
 } from '@/modules/publication/server';
 import {
   ReleaseDocumentSchemaVersion,
-  releaseDocumentWireSchemaV1,
-  type ReleaseDocumentWireV1,
+  releaseDocumentWireSchemaV2,
+  type ReleaseDocumentWireV2,
 } from '@/modules/registry/domain';
 import { cardComponentIdSchemaV1 } from '@/modules/resolution/domain';
 
@@ -184,9 +184,9 @@ function requireFrozenPublicationFacts(
  * by finalization into the public, non-binary release wire. No mutable source
  * or provider URL is allowed to replace a frozen public object identity.
  */
-export function projectReleaseDocumentWireV1(
+export function projectReleaseDocumentWireV2(
   read: PublicationFinalizationRead,
-): ReleaseDocumentWireV1 {
+): ReleaseDocumentWireV2 {
   try {
     const frozen = requireFrozenPublicationFacts(read);
     // This canonical projector closes manifest, authoring, relation, entry,
@@ -222,11 +222,12 @@ export function projectReleaseDocumentWireV1(
           mediaType: releaseAsset.mimeType,
           width: releaseAsset.width,
           height: releaseAsset.height,
+          blurDataURL: releaseAsset.blurDataURL,
         }];
       },
     ));
 
-    return releaseDocumentWireSchemaV1.parse({
+    return releaseDocumentWireSchemaV2.parse({
       schemaVersion: ReleaseDocumentSchemaVersion,
       package: content.package,
       summary: content.summary,

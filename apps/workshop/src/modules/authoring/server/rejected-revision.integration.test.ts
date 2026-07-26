@@ -395,11 +395,12 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
         private_object_id, source_upload_intent_id, owner_profile_id,
         package_record_id, environment, state, pathname, blob_url, blob_id,
         sha256, mime_type, normalizer_version, width, height, byte_length,
-        etag, reference_count, mutable_reference_count, quota_released_at
+        blur_data_url, etag, reference_count, mutable_reference_count, quota_released_at
       ) values (
         $1, $2, $3, $4, 'preview', 'active', $5,
         'https://private.example/portrait.webp', $6, $7, 'image/webp',
-        'sharp-static-webp-v1', 64, 96, $8, 'portrait-etag', 1, 0,
+        'sharp-static-webp-v1', 64, 96, $8, 'data:image/webp;base64,AAAA',
+        'portrait-etag', 1, 0,
         statement_timestamp()
       )
     `, [

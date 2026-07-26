@@ -17,6 +17,9 @@ import {
 } from 'react';
 
 import {
+  WORKSHOP_COVER_ASSET_PATH,
+} from '@/modules/assets/domain';
+import {
   WORKSHOP_EDITOR_STYLE_MAX_BYTES,
   type EditorTextPosition,
   type WorkshopAuthoringAssetDescriptorV1,
@@ -353,6 +356,7 @@ export function AssetStylesWorkspace({
           file,
           draftId: assets.draftId,
           expectedRevision,
+          purpose: 'asset',
           operation: uploadMode === 'replace'
             ? { kind: 'replace', assetId: replacementAssetId }
             : { kind: 'create', label, path },
@@ -593,7 +597,13 @@ export function AssetStylesWorkspace({
                 <span className="c-assets-upload__label" id="asset-upload-replace-label">要替换的图片</span>
                 <NativeSelect aria-labelledby="asset-upload-replace-label" value={replacementAssetId} disabled={!editable || pendingAction !== null} onChange={(event) => setReplacementAssetId(event.currentTarget.value)}>
                   <NativeSelectOption value="">选择要替换的图片…</NativeSelectOption>
-                  {assetItems.map((asset) => <NativeSelectOption key={asset.assetId} value={asset.assetId}>{asset.label} · {asset.path}</NativeSelectOption>)}
+                  {assetItems
+                    .filter((asset) => asset.path !== WORKSHOP_COVER_ASSET_PATH)
+                    .map((asset) => (
+                      <NativeSelectOption key={asset.assetId} value={asset.assetId}>
+                        {asset.label} · {asset.path}
+                      </NativeSelectOption>
+                    ))}
                 </NativeSelect>
               </div>
             )}
@@ -702,8 +712,14 @@ export function AssetStylesWorkspace({
                     <p className="c-assets-card__meta">{asset.width} × {asset.height} · {formatBytes(asset.byteLength)} · WebP</p>
                   </div>
                   <div className="c-assets-card__actions">
-                    <Button id={`authoring-asset-${asset.assetId}-rename`} type="button" size="sm" variant="outline" disabled={!editable || pendingAction !== null} onClick={() => setRenameTarget(asset)}>改名</Button>
-                    <Button type="button" size="sm" variant="destructive" disabled={!editable || pendingAction !== null} onClick={() => setDeleteTarget(asset)}>删除</Button>
+                    {asset.path === WORKSHOP_COVER_ASSET_PATH ? (
+                      <span className="c-assets-hint">在“基本信息”中管理封面</span>
+                    ) : (
+                      <>
+                        <Button id={`authoring-asset-${asset.assetId}-rename`} type="button" size="sm" variant="outline" disabled={!editable || pendingAction !== null} onClick={() => setRenameTarget(asset)}>改名</Button>
+                        <Button type="button" size="sm" variant="destructive" disabled={!editable || pendingAction !== null} onClick={() => setDeleteTarget(asset)}>删除</Button>
+                      </>
+                    )}
                   </div>
                   {assetIssuesById.has(asset.assetId) ? (
                     <ul id={`asset-issues-${asset.assetId}`} className="c-assets-issues">

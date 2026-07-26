@@ -242,7 +242,7 @@ describe('Workshop Registry maintenance', () => {
 
     expect(verifiedIndex).toMatchObject({
       sourceSchemaVersion: 1,
-      current: { schemaVersion: 2 },
+      current: { schemaVersion: 3 },
       identity: { canonicalJson: historical.canonicalJson },
     });
     await expect(createWorkshopRegistryMaintenanceService({

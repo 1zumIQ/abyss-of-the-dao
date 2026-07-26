@@ -1,4 +1,7 @@
-import { WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES } from '@/modules/assets/domain';
+import {
+  WORKSHOP_COVER_ASSET_PATH,
+  WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
+} from '@/modules/assets/domain';
 import { assetPathSchemaV1 } from '@/modules/content/domain';
 
 /** file input 的 accept 值与拖拽/粘贴共用的可上传图片类型。 */
@@ -37,6 +40,9 @@ export function styleNameError(name: string): string | null {
 
 /** 资源规范路径（assets/*.webp）的本地校验，与服务端契约同源。 */
 export function assetPathError(path: string): string | null {
+  if (path === WORKSHOP_COVER_ASSET_PATH) {
+    return '公开封面请在“基本信息”中上传或替换。';
+  }
   if (!assetPathSchemaV1.safeParse(path).success) {
     return '路径需形如 assets/name.webp，目录与文件名只能包含小写字母、数字、- 与 _。';
   }

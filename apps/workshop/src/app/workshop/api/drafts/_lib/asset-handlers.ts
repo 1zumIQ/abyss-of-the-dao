@@ -2,6 +2,7 @@ import 'server-only';
 
 import {
   deleteDraftAssetCommandSchemaV1,
+  deleteDraftCoverCommandSchemaV1,
   renameDraftAssetCommandSchemaV1,
   workshopDraftIdSchema,
 } from '@/modules/authoring/domain';
@@ -27,6 +28,9 @@ import {
 const draftAssetParametersSchema = z.strictObject({
   draftId: workshopDraftIdSchema,
   assetId: assetIdSchema,
+});
+const draftCoverParametersSchema = z.strictObject({
+  draftId: workshopDraftIdSchema,
 });
 
 type DynamicParameters = Readonly<Record<string, string>>;
@@ -149,5 +153,40 @@ export function createWorkshopDraftAssetHttpHandlers(
     }
   }
 
-  return Object.freeze({ renameAsset, deleteAsset });
+  async function deleteCover(
+    request: Request,
+    params: Promise<DynamicParameters>,
+  ): Promise<Response> {
+    const unavailable = disabled();
+    if (unavailable) return unavailable;
+    const denied = assertMutationBoundary(request);
+    if (denied) return denied;
+    const parameters = draftCoverParametersSchema.safeParse(await params);
+    if (!parameters.success) return workshopDraftAssetError('NOT_FOUND', 404);
+    if (!hasNoQueryParameters(request)) {
+      return workshopDraftAssetError('INVALID_REQUEST', 400);
+    }
+    const body = await parseWorkshopJson(request, deleteDraftCoverCommandSchemaV1);
+    if (!body.ok) return workshopDraftAssetError(body.code, body.status);
+    if (body.value.data.draftId !== parameters.data.draftId) {
+      return workshopDraftAssetError('INVALID_REQUEST', 400);
+    }
+    try {
+      const result = await dependencies.getRequestService().deleteCover(
+        request,
+        body.value,
+        dependencies.environment,
+      );
+      return workshopBrowserJsonResponse(workshopDeletedDraftAssetHttpResponseSchemaV1, {
+        schemaVersion: WORKSHOP_DRAFT_ASSET_HTTP_SCHEMA_VERSION,
+        data: result,
+      }, {
+        headers: WORKSHOP_API_NO_STORE_HEADERS,
+      });
+    } catch (error) {
+      return mapWorkshopDraftAssetError(error);
+    }
+  }
+
+  return Object.freeze({ renameAsset, deleteAsset, deleteCover });
 }

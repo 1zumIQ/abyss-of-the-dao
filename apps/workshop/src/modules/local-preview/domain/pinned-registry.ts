@@ -1,4 +1,9 @@
-import type { VerifiedRegistryIndex } from '@/modules/registry/domain';
+import {
+  RegistryIndexSchemaVersion,
+  RegistryIndexSchemaVersionV1,
+  RegistryIndexSchemaVersionV2,
+  type VerifiedRegistryIndex,
+} from '@/modules/registry/domain';
 
 /** Descriptor-bound Registry Index verification handle for one browser session. */
 export type VerifiedPinnedRegistryIndexV1 =
@@ -56,8 +61,9 @@ export function requireVerifiedPinnedRegistryIndexV1(
     || !Object.isFrozen(identity)
     || !isDeepFrozenJson(candidate.current)
     || (
-      candidate.sourceSchemaVersion !== 1
-      && candidate.sourceSchemaVersion !== 2
+      candidate.sourceSchemaVersion !== RegistryIndexSchemaVersionV1
+      && candidate.sourceSchemaVersion !== RegistryIndexSchemaVersionV2
+      && candidate.sourceSchemaVersion !== RegistryIndexSchemaVersion
     )
     || !(identity.bytes instanceof Uint8Array)
     || identity.bytes.byteLength !== identity.byteLength

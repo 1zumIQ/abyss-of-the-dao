@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { NormalizedPrivateImageMetadataV1 } from '@/modules/assets/domain';
+import type { NormalizedPrivateImageMetadata } from '@/modules/assets/domain';
 import type { TrustedCatalogSnapshotDataV2 } from '@/modules/resolution/domain';
 import type { SubmissionContentDataV1 } from '@/modules/validation/domain';
 import type { ServerOwnedBlobPathname } from '@/platform/blob';
@@ -10,7 +10,7 @@ import type {
   BlobCleanupItemDataV1,
   FrozenPublicationPlanV2,
   PackageReleaseAuthoringSnapshotDataV1,
-  PackageReleasePrivateDataV2,
+  PackageReleasePrivateDataV3,
   PublicationAttemptDataV1,
   PublicationBuildDataV1,
   PublicationExecutionFenceV1,
@@ -90,7 +90,7 @@ export type PublicationResolvedAssetSource = Readonly<{
   access: 'private' | 'public';
   pathname: ServerOwnedBlobPathname;
   etag: string;
-  metadata: NormalizedPrivateImageMetadataV1;
+  metadata: NormalizedPrivateImageMetadata;
 }>;
 
 /**
@@ -218,7 +218,7 @@ export type PublicationCurrentEligibilityLock = Readonly<{
 
 export type FinalizePublicationRecord = Readonly<{
   fence: PublicationFence;
-  release: PackageReleasePrivateDataV2;
+  release: PackageReleasePrivateDataV3;
 }>;
 
 export type FinalizePublicationResult = Readonly<{

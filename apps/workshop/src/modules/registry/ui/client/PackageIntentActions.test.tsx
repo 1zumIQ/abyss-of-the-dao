@@ -3,7 +3,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ConsumerDirectoryItemV1 } from '@/modules/registry/domain';
+import type { ConsumerDirectoryItemV2 } from '@/modules/registry/domain';
 
 import {
   describeConsumerPackageSelection,
@@ -22,10 +22,11 @@ vi.mock('@/modules/local-preview/ui/session', () => ({
 }));
 
 const packageId = 'dlc:daoyuan.actions';
-const item: ConsumerDirectoryItemV1 = {
+const item: ConsumerDirectoryItemV2 = {
   packageId,
   type: 'dlc',
   publisher: null,
+  thumbnail: null,
   latestRelease: {
     version: '3.0.0',
     displayName: 'Actions Fixture',

@@ -7,9 +7,9 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   registrySnapshotPublicationSourceCodec,
   type RegistryPublisherProfileChangedMutationV2,
-  type RegistryPackageRestoredMutationV2,
+  type RegistryPackageRestoredMutationV3,
   type RegistryPackageWithdrawnMutationV2,
-  type RegistryAvailablePackageReleaseV1,
+  type RegistryAvailablePackageReleaseV3,
   type RegistryReleasePublishedPackageV1,
   type RegistryReleaseRestoredMutationV2,
   type RegistryReleaseYankedMutationV2,
@@ -25,7 +25,7 @@ import type {
 
 export type RegistryPackageAvailabilityTarget = Readonly<{
   sourceChangedAt: string;
-  source: RegistryPackageWithdrawnMutationV2 | RegistryPackageRestoredMutationV2;
+  source: RegistryPackageWithdrawnMutationV2 | RegistryPackageRestoredMutationV3;
 }>;
 
 export type RegistryReleaseAvailabilityTarget = Readonly<{
@@ -41,7 +41,7 @@ export type RegistryPublisherProfileTarget = Readonly<{
 
 export type RegistryReleasePackageAuthorityBase = Readonly<{
   package: RegistryReleasePublishedPackageV1;
-  releases: readonly RegistryAvailablePackageReleaseV1[];
+  releases: readonly RegistryAvailablePackageReleaseV3[];
   availability: 'available' | 'withdrawn';
   availabilityRevision: number;
   availabilityUpdatedAt: string;

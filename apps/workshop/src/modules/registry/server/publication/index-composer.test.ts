@@ -8,11 +8,13 @@ import {
   decodeRegistryIndexWire,
   encodeRegistryCanonicalJson,
   registryIndexWireSchemaV1,
-  registryIndexWireSchemaV2,
+  registryIndexWireSchemaV3,
   registrySnapshotPublicationSourceCodec,
   registrySnapshotPublicationSourceEnvelopeSchemaV1,
   verifyRegistryIndexCanonicalBytes,
+  migrateRegistryAvailablePackageReleaseV1ToCurrent,
   type RegistryAvailablePackageV1,
+  type RegistryAvailablePackageV3,
   type RegistrySnapshotPublicationSourceDataV1,
 } from '@/modules/registry/domain';
 import {
@@ -143,11 +145,15 @@ function withdrawnPackage(available = modPackage({})) {
 }
 
 function indexV2Package(pkg: RegistryAvailablePackageV1) {
-  return decodeRegistryIndexWire({
+  const current = decodeRegistryIndexWire({
     schemaVersion: 1,
     cardManifests: [],
     packages: [pkg],
   }).packages[0];
+  if (current?.availability !== 'available') {
+    throw new TypeError('Expected an available Registry package fixture');
+  }
+  return current;
 }
 
 function releasePublishedSource(
@@ -156,32 +162,20 @@ function releasePublishedSource(
   options: Readonly<{
     recordId?: string;
     publisherDisplayName?: string;
-    targetPackage?: RegistryAvailablePackageV1;
+    targetPackage?: RegistryAvailablePackageV3;
   }> = {},
 ) {
   const recordId = options.recordId ?? packageRecordId;
   const currentPublisher = publisher(publisherId, options.publisherDisplayName);
-  const nextRelease = release(version, { recordId });
+  const nextRelease = migrateRegistryAvailablePackageReleaseV1ToCurrent(
+    release(version, { recordId }),
+  );
   const existing = base.verifiedIndex.current.packages.find(
     ({ packageId: candidateId }) => candidateId === packageId,
   );
   const previousReleases = existing?.availability === 'available'
     ? existing.releases
       .filter(({ version: candidate }) => candidate !== version)
-      .map((candidate) => (
-        candidate.availability === 'available'
-          ? {
-              ...candidate,
-              artifact: {
-                ...candidate.artifact,
-                pathname: candidate.releaseDocument.pathname.replace(
-                  /release-document\.json$/u,
-                  'artifact.dymod',
-                ),
-              },
-            }
-          : candidate
-      ))
     : [];
   const targetPackage = options.targetPackage ?? {
     packageId,
@@ -262,7 +256,7 @@ async function verifiedIndex(
       )
     )),
   });
-  const canonical = encodeRegistryCanonicalJson(registryIndexWireSchemaV2, index);
+  const canonical = encodeRegistryCanonicalJson(registryIndexWireSchemaV3, index);
   return verifyRegistryIndexCanonicalBytes(canonical.bytes);
 }
 
@@ -282,7 +276,7 @@ async function composeRelease(
   options: Readonly<{
     recordId?: string;
     publisherDisplayName?: string;
-    targetPackage?: RegistryAvailablePackageV1;
+    targetPackage?: RegistryAvailablePackageV3;
   }> = {},
 ) {
   const recordId = options.recordId ?? packageRecordId;
@@ -477,10 +471,13 @@ describe('Registry Index publication composer v1', () => {
       publisherDisplayName: 'Stale publisher',
     });
     const currentPublisher = publisher(publisherId, 'Current publisher');
-    const targetPackage: RegistryAvailablePackageV1 = {
+    const targetPackage: RegistryAvailablePackageV3 = {
       ...stale,
       publisher: currentPublisher,
-      releases: [release('2.0.0'), ...stale.releases],
+      releases: [
+        migrateRegistryAvailablePackageReleaseV1ToCurrent(release('2.0.0')),
+        ...stale.releases.map(migrateRegistryAvailablePackageReleaseV1ToCurrent),
+      ],
     };
     const result = await composeRelease(
       await previousBase([withdrawnPackage(stale), sibling]),
@@ -673,7 +670,7 @@ describe('Registry Index publication composer v1', () => {
         packageRecordId,
         availabilityRevision: 2,
         availabilityUpdatedAt,
-        package: original,
+        package: indexV2Package(original),
       },
     );
     expect(restored.verifiedIndex.current.packages[0]).toEqual(
@@ -685,7 +682,7 @@ describe('Registry Index publication composer v1', () => {
       packageRecordId,
       availabilityRevision: 2,
       availabilityUpdatedAt,
-      package: original,
+      package: indexV2Package(original),
     });
     expect(alreadyAvailable.verifiedIndex.identity).toEqual(base.verifiedIndex.identity);
   });
@@ -694,12 +691,13 @@ describe('Registry Index publication composer v1', () => {
     const original = modPackage({ versions: ['2.0.0', '1.0.0'] });
     const tombstone = withdrawnPackage(original);
     const base = await previousBase([original]);
+    const currentOriginal = indexV2Package(original);
     const changedHistory = {
-      ...original,
+      ...currentOriginal,
       releases: [{
-        ...original.releases[0],
+        ...currentOriginal.releases[0],
         dependencies: { 'daoyuan.core': '>=5.1.0 <6.0.0' },
-      }, original.releases[1]],
+      }, currentOriginal.releases[1]],
     };
     await expect(composeMutation(base, {
       kind: 'package_withdrawn',
@@ -846,7 +844,7 @@ describe('Registry Index publication composer v1', () => {
 
     expect(result.verifiedIndex).toMatchObject({
       sourceSchemaVersion: 1,
-      current: { schemaVersion: 2 },
+      current: { schemaVersion: 3 },
       identity: {
         sha256: previous.identity.sha256,
         canonicalJson: historical.canonicalJson,

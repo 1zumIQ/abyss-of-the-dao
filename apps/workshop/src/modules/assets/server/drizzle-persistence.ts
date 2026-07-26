@@ -1,10 +1,14 @@
 import 'server-only';
 
 import {
-  normalizedPrivateImageMetadataSchemaV1,
+  normalizedPrivateImageMetadataSchemaV2,
+  WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION,
+  WORKSHOP_COVER_ASSET_PATH,
+  WORKSHOP_COVER_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
   WorkshopImageError,
+  workshopImageUploadPurposeSchema,
   workshopSourceImageMediaTypeSchema,
   type WorkshopImageErrorCode,
 } from '@/modules/assets/domain';
@@ -183,6 +187,7 @@ function mapIntent(row: UploadIntentRow): PersistedUploadIntent | null {
     draftId: row.draftId,
     environment: row.environment,
     quarantinePathname: asServerOwnedPathname(row.quarantinePathname),
+    purpose: workshopImageUploadPurposeSchema.parse(row.purpose),
     declaredByteLength: row.declaredByteLength,
     reservedBytes: row.reservedBytes,
     uploadTokenExpiresAt: row.uploadTokenExpiresAt,
@@ -191,7 +196,7 @@ function mapIntent(row: UploadIntentRow): PersistedUploadIntent | null {
 }
 
 function mapPrivateObject(row: PrivateObjectRow): PersistedPrivateImageObject {
-  const metadata = normalizedPrivateImageMetadataSchemaV1.parse({
+  const metadata = normalizedPrivateImageMetadataSchemaV2.parse({
     normalizerVersion: row.normalizerVersion,
     blobId: row.blobId,
     sha256: row.sha256,
@@ -199,6 +204,7 @@ function mapPrivateObject(row: PrivateObjectRow): PersistedPrivateImageObject {
     width: row.width,
     height: row.height,
     byteLength: row.byteLength,
+    blurDataURL: row.blurDataUrl,
   });
   if (row.packageRecordId === null) {
     throw new WorkshopImageError(
@@ -232,6 +238,7 @@ function exactIntentReplay(
     && row.packageRecordId === packageRecordId
     && row.draftId === record.draftId
     && row.environment === record.environment
+    && row.purpose === record.purpose
     && row.declaredByteLength === record.declaredByteLength
     && row.reservedBytes === record.reservedBytes;
 }
@@ -262,7 +269,8 @@ function sameObjectPlan(
     && object.metadata.mimeType === record.metadata.mimeType
     && object.metadata.width === record.metadata.width
     && object.metadata.height === record.metadata.height
-    && object.metadata.byteLength === record.metadata.byteLength;
+    && object.metadata.byteLength === record.metadata.byteLength
+    && object.metadata.blurDataURL === record.metadata.blurDataURL;
 }
 
 async function lockClaimLineage(
@@ -460,10 +468,19 @@ function mapReadyClaim(
   if (!object || object.state !== 'active' || object.quotaReleasedAt !== null) {
     return failure('PRIVATE_IMAGE_NOT_AVAILABLE');
   }
+  const purpose = workshopImageUploadPurposeSchema.safeParse(intent.purpose);
+  if (!purpose.success) return failure('UPLOAD_INTENT_STATE_CONFLICT');
+  const metadata = mapPrivateObject(object).metadata;
+  const expectedNormalizerVersion = purpose.data === 'cover'
+    ? WORKSHOP_COVER_IMAGE_NORMALIZER_VERSION
+    : WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION;
+  if (metadata.normalizerVersion !== expectedNormalizerVersion) {
+    return failure('UPLOAD_INTENT_STATE_CONFLICT');
+  }
   return success(Object.freeze({
     kind: 'ready' as const,
     uploadIntentId: intent.uploadIntentId,
-    metadata: mapPrivateObject(object).metadata,
+    metadata,
   }));
 }
 
@@ -582,6 +599,7 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         environment: record.environment,
         state: 'reserved',
         quarantinePathname: record.quarantinePathname,
+        purpose: record.purpose,
         declaredByteLength: record.declaredByteLength,
         reservedBytes: record.reservedBytes,
         privateObjectId: record.privateObjectId,
@@ -604,6 +622,7 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         draftId: record.draftId,
         environment: record.environment,
         quarantinePathname: record.quarantinePathname,
+        purpose: record.purpose,
         declaredByteLength: record.declaredByteLength,
         reservedBytes: record.reservedBytes,
         uploadTokenExpiresAt: record.uploadTokenExpiresAt,
@@ -870,6 +889,7 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         privateObjectId: intent.privateObjectId,
         environment: intent.environment,
         quarantinePathname: asServerOwnedPathname(intent.quarantinePathname),
+        purpose: workshopImageUploadPurposeSchema.parse(intent.purpose),
         declaredByteLength: intent.declaredByteLength,
         uploadedByteLength: intent.uploadedByteLength,
         uploadedContentType: workshopSourceImageMediaTypeSchema.parse(
@@ -911,6 +931,7 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         width: record.metadata.width,
         height: record.metadata.height,
         byteLength: record.metadata.byteLength,
+        blurDataUrl: record.metadata.blurDataURL,
         createdAt: record.plannedAt,
         updatedAt: record.plannedAt,
       });
@@ -1183,6 +1204,26 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
           throw new WorkshopImageError(
             'ASSET_PATH_CONFLICT',
             'The Workshop asset path is already in use',
+          );
+        }
+        const targetPath = createOperation?.path ?? currentAsset!.path;
+        const purpose = workshopImageUploadPurposeSchema.safeParse(intent.purpose);
+        const expectedPurpose = targetPath === WORKSHOP_COVER_ASSET_PATH
+          ? 'cover'
+          : 'asset';
+        if (!purpose.success || purpose.data !== expectedPurpose) {
+          throw new WorkshopImageError(
+            'UPLOAD_PURPOSE_MISMATCH',
+            'The image upload purpose does not match the target asset path',
+          );
+        }
+        const expectedNormalizerVersion = purpose.data === 'cover'
+          ? WORKSHOP_COVER_IMAGE_NORMALIZER_VERSION
+          : WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION;
+        if (object.normalizerVersion !== expectedNormalizerVersion) {
+          throw new WorkshopImageError(
+            'UPLOAD_PURPOSE_MISMATCH',
+            'The normalized image profile does not match the target asset path',
           );
         }
 

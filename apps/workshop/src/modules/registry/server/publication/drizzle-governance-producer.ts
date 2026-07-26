@@ -11,12 +11,14 @@ import { z } from 'zod';
 import { publisherIdSchema } from '@/modules/content/domain';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 import {
-  registryAvailablePackageSchemaV1,
+  migrateRegistryAvailablePackageReleaseV1ToCurrent,
+  registryAvailablePackageReleaseSchemaV3,
+  registryAvailablePackageSchemaV3,
   registryReleasePublishedPackageSchemaV1,
   registrySnapshotPublicationSourceCodec,
-  type RegistryAvailablePackageReleaseV1,
-  type RegistryAvailablePackageV1,
-  type RegistryReleasePublishedMutationV1,
+  type RegistryAvailablePackageReleaseV3,
+  type RegistryAvailablePackageV3,
+  type RegistrySnapshotPublicationSourceReadData,
 } from '@/modules/registry/domain';
 import {
   workshopPackageReleaseRegistryStates,
@@ -85,7 +87,9 @@ function canonicalHash(value: unknown): string {
 function parseFrozenReleaseSource(
   envelope: unknown,
   expectedHash: string,
-): RegistryReleasePublishedMutationV1 {
+): Extract<RegistrySnapshotPublicationSourceReadData, {
+  kind: 'release_published';
+}> {
   try {
     if (canonicalHash(envelope) !== expectedHash) {
       throw new TypeError('Registry source hash mismatch');
@@ -102,8 +106,10 @@ function parseFrozenReleaseSource(
 
 function projectCurrentRelease(
   row: ReleaseRow,
-  frozen: RegistryReleasePublishedMutationV1,
-): RegistryAvailablePackageReleaseV1 {
+  frozen: Extract<RegistrySnapshotPublicationSourceReadData, {
+    kind: 'release_published';
+  }>,
+): RegistryAvailablePackageReleaseV3 {
   const source = frozen.release;
   if (
     frozen.releasePublicationId !== row.releasePublicationId
@@ -115,7 +121,8 @@ function projectCurrentRelease(
     || source.displayName !== row.displayName
     || source.summary !== row.summary
     || source.publishedAt !== row.publishedAt.toISOString()
-    || source.artifact.pathname !== row.artifactPathname
+    || ('pathname' in source.artifact
+      && source.artifact.pathname !== row.artifactPathname)
     || source.artifact.sha256 !== row.artifactSha256
     || source.artifact.byteLength !== row.artifactByteLength
     || source.artifact.mediaType !== row.artifactContentType
@@ -125,12 +132,15 @@ function projectCurrentRelease(
   ) {
     fail('data_integrity', 'Registry release authority diverged from frozen history');
   }
-  if (row.yankedAt === null) return source;
+  const current = 'thumbnail' in source
+    ? registryAvailablePackageReleaseSchemaV3.parse(source)
+    : migrateRegistryAvailablePackageReleaseV1ToCurrent(source);
+  if (row.yankedAt === null) return current;
   if (row.yankedAt.getTime() !== row.availabilityUpdatedAt.getTime()) {
     fail('data_integrity', 'Registry release availability time is invalid');
   }
   return {
-    ...source,
+    ...current,
     availability: 'yanked',
     artifact: {
       sha256: source.artifact.sha256,
@@ -449,9 +459,9 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
     if (base.releases.length === 0 || base.availabilityRevision <= 0) {
       fail('data_integrity', 'Registry package mutation authority is incomplete');
     }
-    let available: RegistryAvailablePackageV1;
+    let available: RegistryAvailablePackageV3;
     try {
-      available = registryAvailablePackageSchemaV1.parse({
+      available = registryAvailablePackageSchemaV3.parse({
         packageId: base.package.packageId,
         type: base.package.type,
         availability: 'available',

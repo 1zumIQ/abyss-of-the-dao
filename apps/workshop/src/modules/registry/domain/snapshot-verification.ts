@@ -5,7 +5,6 @@ import {
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   RegistrySnapshotDescriptorSchemaVersion,
-  ReleaseDocumentSchemaVersion,
   parseRegistryReleaseLocatorPathnameV1,
 } from './snapshot-common';
 import {
@@ -22,15 +21,17 @@ import {
 import {
   decodeRegistryAvailablePackage,
   decodeRegistryIndexVersionedWire,
-  type RegistryAvailablePackageReleaseV2,
-  type RegistryAvailablePackageV2,
+  type RegistryAvailablePackageReleaseV3,
+  type RegistryAvailablePackageV3,
   type RegistryIndex,
   type RegistryIndexWireSchemaVersion,
 } from './snapshot-index';
 import {
   decodeReleaseDocumentWire,
-  releaseDocumentWireSchemaV1,
-  type ReleaseDocumentWireV1,
+  decodeReleaseDocumentVersionedWire,
+  releaseDocumentAssetEntries,
+  type ReleaseDocument,
+  type ReleaseDocumentWireSchemaVersion,
 } from './release-document';
 
 export type RegistrySnapshotLinkageFailure =
@@ -108,17 +109,17 @@ function canonicalValuesEqual(left: unknown, right: unknown): boolean {
 }
 
 function findIndexRelease(
-  pkg: RegistryAvailablePackageV2,
+  pkg: RegistryAvailablePackageV3,
   releaseVersion: string,
-): RegistryAvailablePackageReleaseV2 {
+): RegistryAvailablePackageReleaseV3 {
   const release = pkg.releases.find(({ version }) => version === releaseVersion);
   if (!release) fail('package-release-not-found');
   return release;
 }
 
 function expectedPackageIdentity(
-  pkg: RegistryAvailablePackageV2,
-  release: RegistryAvailablePackageReleaseV2,
+  pkg: RegistryAvailablePackageV3,
+  release: RegistryAvailablePackageReleaseV3,
 ) {
   const shared = {
     type: pkg.type,
@@ -132,7 +133,7 @@ function expectedPackageIdentity(
     : shared;
 }
 
-function releaseDocumentCounts(document: ReleaseDocumentWireV1) {
+function releaseDocumentCounts(document: ReleaseDocument) {
   let worldbookEntries = 0;
   let characterEntries = 0;
   let regexEntries = 0;
@@ -158,9 +159,9 @@ export function assertReleaseDocumentMatchesIndexReleaseV1(
   releaseVersion: string,
   documentInput: unknown,
 ): Readonly<{
-  package: RegistryAvailablePackageV2;
-  release: RegistryAvailablePackageReleaseV2;
-  document: ReleaseDocumentWireV1;
+  package: RegistryAvailablePackageV3;
+  release: RegistryAvailablePackageReleaseV3;
+  document: ReleaseDocument;
 }> {
   const pkg = decodeRegistryAvailablePackage(packageInput);
   const release = findIndexRelease(pkg, releaseVersion);
@@ -196,7 +197,7 @@ export function assertReleaseDocumentMatchesIndexReleaseV1(
   const documentLocator = parseRegistryReleaseLocatorPathnameV1(
     release.releaseDocument.pathname,
   );
-  for (const asset of Object.values(document.assets)) {
+  for (const [, asset] of releaseDocumentAssetEntries(document)) {
     const assetLocator = parseRegistryReleaseLocatorPathnameV1(asset.pathname);
     if (
       !assetLocator
@@ -219,13 +220,15 @@ export async function verifyReleaseDocumentBytesAgainstIndexReleaseV1(
   packageInput: unknown,
   releaseVersion: string,
   bytes: Uint8Array,
-): Promise<VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV1>> {
+): Promise<VerifiedRegistryCanonicalWireBytes<ReleaseDocument>> {
   const pkg = decodeRegistryAvailablePackage(packageInput);
   const release = findIndexRelease(pkg, releaseVersion);
-  const verified = await verifyRegistryCanonicalWireBytes({
+  const verified = await verifyRegistryVersionedCanonicalWireBytes<
+    ReleaseDocumentWireSchemaVersion,
+    ReleaseDocument
+  >({
     lineage: 'release-document',
-    currentSchemaVersion: ReleaseDocumentSchemaVersion,
-    schema: releaseDocumentWireSchemaV1,
+    decode: decodeReleaseDocumentVersionedWire,
     bytes,
     maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
     expectedIdentity: {
@@ -233,6 +236,9 @@ export async function verifyReleaseDocumentBytesAgainstIndexReleaseV1(
       sha256: release.releaseDocument.sha256,
     },
   });
-  assertReleaseDocumentMatchesIndexReleaseV1(pkg, releaseVersion, verified.wire);
-  return verified;
+  assertReleaseDocumentMatchesIndexReleaseV1(pkg, releaseVersion, verified.current);
+  return Object.freeze({
+    wire: verified.current,
+    identity: verified.identity,
+  });
 }

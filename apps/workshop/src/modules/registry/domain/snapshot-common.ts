@@ -1,6 +1,11 @@
 import { z } from 'zod';
 
 import {
+  WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+  WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
+  workshopImageBlurDataUrlSchema,
+} from '@/modules/assets/domain';
+import {
   dymodKeyIdSchema,
   dymodSignatureAlgorithmSchema,
   dymodSignatureValueSchema,
@@ -18,8 +23,10 @@ import {
 
 export const RegistrySnapshotDescriptorSchemaVersion = 1 as const;
 export const RegistryIndexSchemaVersionV1 = 1 as const;
-export const RegistryIndexSchemaVersion = 2 as const;
-export const ReleaseDocumentSchemaVersion = 1 as const;
+export const RegistryIndexSchemaVersionV2 = 2 as const;
+export const RegistryIndexSchemaVersion = 3 as const;
+export const ReleaseDocumentSchemaVersionV1 = 1 as const;
+export const ReleaseDocumentSchemaVersion = 2 as const;
 
 export const REGISTRY_SNAPSHOT_SIGNATURE_CONTEXT =
   'daoyuan.workshop.registry-snapshot' as const;
@@ -150,6 +157,25 @@ export const registryReleaseDocumentLocatorSchemaV1 = z.strictObject({
   mediaType: z.literal('application/json'),
 });
 
+export const registryReleaseThumbnailLocatorSchemaV1 = z.strictObject({
+  pathname: registryAssetPathnameSchemaV1,
+  sha256: registrySha256Schema,
+  byteLength: registryByteLengthSchema.max(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES),
+  mediaType: z.literal('image/webp'),
+  width: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE).safe(),
+  height: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE).safe(),
+  blurDataURL: workshopImageBlurDataUrlSchema,
+}).superRefine((thumbnail, context) => {
+  const locator = parseRegistryReleaseLocatorPathnameV1(thumbnail.pathname);
+  if (locator?.assetSha256 !== thumbnail.sha256) {
+    context.addIssue({
+      code: 'custom',
+      path: ['pathname'],
+      message: 'Thumbnail pathname must contain its SHA-256',
+    });
+  }
+});
+
 export const registryPublisherSummarySchemaV1 = z.strictObject({
   publisherId: publisherIdSchema,
   currentDisplayName: normalizedTextSchema
@@ -227,4 +253,7 @@ export type RegistryArtifactIdentityV1 = z.infer<
 >;
 export type RegistryReleaseDocumentLocatorV1 = z.infer<
   typeof registryReleaseDocumentLocatorSchemaV1
+>;
+export type RegistryReleaseThumbnailLocatorV1 = z.infer<
+  typeof registryReleaseThumbnailLocatorSchemaV1
 >;

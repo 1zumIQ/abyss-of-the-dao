@@ -19,6 +19,8 @@ import { z } from 'zod';
 
 import {
   normalizedPrivateImageMetadataSchemaV1,
+  normalizedPrivateImageMetadataSchemaV2,
+  type NormalizedPrivateImageMetadata,
   type NormalizedPrivateImageMetadataV1,
 } from '@/modules/assets/domain';
 import {
@@ -27,7 +29,7 @@ import {
   trustedCatalogSnapshotCodec,
 } from '@/modules/resolution/domain';
 import {
-  packageReleasePrivateDataSchemaV2,
+  packageReleasePrivateDataSchemaV3,
   publicationAttemptDataSchemaV1,
   publicationAttemptLeaseExpiredFailureV1,
   publicationAttemptSupersededFailureV1,
@@ -38,7 +40,7 @@ import {
   publicationObjectUrl,
   publicationExecutionLeaseDataSchemaV1,
   requireExecutablePublicationBuildPlan,
-  type PackageReleasePrivateDataV2,
+  type PackageReleasePrivateDataV3,
   type PublicationAttemptDataV1,
   type PublicationBuildDataV1,
   type PublicationObjectLedgerDataV2,
@@ -259,6 +261,7 @@ function objectDescriptor(row: ObjectRow) {
     || row.byteLength === null
     || row.width === null
     || row.height === null
+    || row.blurDataUrl === null
   ) {
     throw new TypeError('Publication asset descriptor is incomplete');
   }
@@ -272,6 +275,7 @@ function objectDescriptor(row: ObjectRow) {
     width: row.width,
     height: row.height,
     byteLength: row.byteLength,
+    blurDataURL: row.blurDataUrl,
   };
 }
 
@@ -863,7 +867,31 @@ function sameMetadata(
     byteLength: number;
   }>,
 ): boolean {
-  return canonicalEqual(expected, actual);
+  return expected.normalizerVersion === actual.normalizerVersion
+    && expected.blobId === actual.blobId
+    && expected.sha256 === actual.sha256
+    && expected.mimeType === actual.mimeType
+    && expected.width === actual.width
+    && expected.height === actual.height
+    && expected.byteLength === actual.byteLength;
+}
+
+function currentMetadata(
+  actual: Readonly<{
+    normalizerVersion: string;
+    blobId: string;
+    sha256: string;
+    mimeType: string;
+    width: number;
+    height: number;
+    byteLength: number;
+    blurDataUrl: string;
+  }>,
+): NormalizedPrivateImageMetadata {
+  return normalizedPrivateImageMetadataSchemaV2.parse({
+    ...actual,
+    blurDataURL: actual.blurDataUrl,
+  });
 }
 
 async function resolveAssetSource(
@@ -889,6 +917,7 @@ async function resolveAssetSource(
       width: workshopPrivateImageObjects.width,
       height: workshopPrivateImageObjects.height,
       byteLength: workshopPrivateImageObjects.byteLength,
+      blurDataUrl: workshopPrivateImageObjects.blurDataUrl,
     }).from(workshopPrivateImageObjects).where(and(
       eq(workshopPrivateImageObjects.privateObjectId, frozen.privateObjectId),
       eq(workshopPrivateImageObjects.packageRecordId, snapshot.packageRecordId),
@@ -907,7 +936,7 @@ async function resolveAssetSource(
       access: 'private',
       pathname: row.pathname as ServerOwnedBlobPathname,
       etag: row.etag,
-      metadata,
+      metadata: currentMetadata(row),
     });
   }
 
@@ -924,6 +953,7 @@ async function resolveAssetSource(
     width: workshopPackageReleaseAssets.width,
     height: workshopPackageReleaseAssets.height,
     byteLength: workshopPackageReleaseAssets.byteLength,
+    blurDataUrl: workshopPackageReleaseAssets.blurDataUrl,
     environment: workshopPackageReleases.environment,
   }).from(workshopPackageReleaseAssets).innerJoin(
     workshopPackageReleases,
@@ -953,7 +983,7 @@ async function resolveAssetSource(
     access: 'public',
     pathname: row.pathname as ServerOwnedBlobPathname,
     etag: row.etag,
-    metadata,
+    metadata: currentMetadata(row),
   });
 }
 
@@ -1138,6 +1168,9 @@ async function planObjects(
         : 'application/octet-stream',
       width: descriptor.kind === 'asset' ? descriptor.width : null,
       height: descriptor.kind === 'asset' ? descriptor.height : null,
+      blurDataUrl: descriptor.kind === 'asset'
+        ? descriptor.blurDataURL
+        : null,
       status: 'planned',
       updatedByAttemptId: record.fence.attemptId,
       updatedByGeneration: record.fence.generation,
@@ -1937,7 +1970,7 @@ async function readFinalization(
 
 function sameReleaseReplay(
   row: typeof workshopPackageReleases.$inferSelect,
-  release: PackageReleasePrivateDataV2,
+  release: PackageReleasePrivateDataV3,
   build: VerifiedPublicationEnvelope<PublicationBuildDataV1>,
   publication: PublicationRow,
 ): boolean {
@@ -2001,7 +2034,7 @@ function sameReleaseReplay(
 async function sameReleaseProjectionReplay(
   transaction: WorkshopDatabaseTransaction,
   row: typeof workshopPackageReleases.$inferSelect,
-  release: PackageReleasePrivateDataV2,
+  release: PackageReleasePrivateDataV3,
   build: VerifiedPublicationEnvelope<PublicationBuildDataV1>,
   publication: PublicationRow,
 ): Promise<boolean> {
@@ -2105,6 +2138,7 @@ async function sameReleaseProjectionReplay(
     width: asset.width,
     height: asset.height,
     byteLength: asset.byteLength,
+    blurDataURL: asset.blurDataUrl,
   }));
   const expectedAssets = [...release.assets].sort((left, right) => (
     left.assetId < right.assetId ? -1 : left.assetId > right.assetId ? 1 : 0
@@ -2113,7 +2147,7 @@ async function sameReleaseProjectionReplay(
 }
 
 function sameVerifiedReleaseObjectInventory(
-  release: PackageReleasePrivateDataV2,
+  release: PackageReleasePrivateDataV3,
   rows: readonly ObjectRow[],
 ): boolean {
   try {
@@ -2171,7 +2205,8 @@ function sameVerifiedReleaseObjectInventory(
           && ledger.object.mimeType === asset.mimeType
           && ledger.object.width === asset.width
           && ledger.object.height === asset.height
-          && ledger.object.byteLength === asset.byteLength;
+          && ledger.object.byteLength === asset.byteLength
+          && ledger.object.blurDataURL === asset.blurDataURL;
       });
   } catch {
     return false;
@@ -2214,7 +2249,7 @@ async function lockFinalization(
 }
 
 type ReleaseFinalizationContext = Readonly<{
-  release: PackageReleasePrivateDataV2;
+  release: PackageReleasePrivateDataV3;
   packages: readonly (typeof workshopPackages.$inferSelect)[];
   publication: PublicationRow;
   attempt: AttemptRow;
@@ -2228,9 +2263,9 @@ async function lockReleaseFinalizationContext(
   transaction: WorkshopDatabaseTransaction,
   record: FinalizePublicationRecord,
 ): Promise<PublicationPersistenceResult<ReleaseFinalizationContext>> {
-  let release: PackageReleasePrivateDataV2;
+  let release: PackageReleasePrivateDataV3;
   try {
-    release = packageReleasePrivateDataSchemaV2.parse(record.release);
+    release = packageReleasePrivateDataSchemaV3.parse(record.release);
     if (canonicalHash(release.authoringSnapshot) !== release.authoringSnapshotHash) {
       return failure('data_integrity');
     }
@@ -2462,6 +2497,7 @@ async function materializeRelease(
         width: asset.width,
         height: asset.height,
         byteLength: asset.byteLength,
+        blurDataUrl: asset.blurDataURL,
         storeIdentity: asset.publicStoreIdentity,
         pathname: asset.pathname,
         url: asset.url,

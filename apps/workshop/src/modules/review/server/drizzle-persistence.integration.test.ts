@@ -548,11 +548,11 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan() {
       insert into workshop_package_release_assets (
         release_id, package_record_id, asset_id, object_id, label, virtual_path,
         blob_id, sha256, normalizer_version, mime_type, width, height, byte_length,
-        store_identity, pathname, url, download_url, etag
+        blur_data_url, store_identity, pathname, url, download_url, etag
       ) values (
         $1, $2, $3, $4, 'Snow image', 'assets/snow.webp', $5, $6,
-        'sharp-static-webp-v1', 'image/webp', 64, 64, 4096, $7, $8, $9, $10,
-        'snow-etag'
+        'sharp-static-webp-v1', 'image/webp', 64, 64, 4096,
+        'data:image/webp;base64,AAAA', $7, $8, $9, $10, 'snow-etag'
       )
     `, [
       ids.plannedRelease,

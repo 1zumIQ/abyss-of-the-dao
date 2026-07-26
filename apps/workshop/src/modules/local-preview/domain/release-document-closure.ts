@@ -5,9 +5,9 @@ import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   RegistryClientProfileLimitExceededError,
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
-  type RegistryAvailablePackageV2,
+  type RegistryAvailablePackageV3,
   type RegistryIndex,
-  type ReleaseDocumentWireV1,
+  type ReleaseDocument,
 } from '@/modules/registry/domain';
 
 import {
@@ -33,7 +33,7 @@ export type HydratedReleaseDocumentV1 = Readonly<{
   packageId: string;
   version: string;
   availability: 'available' | 'yanked';
-  document: ReleaseDocumentWireV1;
+  document: ReleaseDocument;
   /** Defensive copy of the exact Index-authenticated canonical wire bytes. */
   canonicalBytes: Uint8Array;
 }>;
@@ -97,7 +97,7 @@ export class ReleaseDocumentClosureHydrationError extends Error {
 }
 
 type HydratableSelection = Readonly<{
-  package: RegistryAvailablePackageV2;
+  package: RegistryAvailablePackageV3;
   packageId: string;
   version: string;
   availability: 'available' | 'yanked';

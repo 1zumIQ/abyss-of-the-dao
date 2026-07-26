@@ -278,13 +278,13 @@ describe('Workshop PostgreSQL foundation', () => {
       insert into workshop_private_image_objects (
         private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
         environment, pathname, blob_id, sha256, mime_type,
-        normalizer_version, width, height, byte_length
+        normalizer_version, width, height, byte_length, blur_data_url
       ) values (
         '${privateObjectId}', '${uploadIntentId}', '${profileId}', '${packageRecordId}',
         'preview',
         'packages/${packageRecordId}/drafts/${draftId}/assets/${privateObjectId}/${sha256}.webp',
         'sha256:${sha256}', '${sha256}', 'image/webp', 'sharp-static-webp-v1',
-        1024, 2048, 4096
+        1024, 2048, 4096, 'data:image/webp;base64,AAAA'
       );
       begin;
       update workshop_profile_usage
@@ -554,13 +554,13 @@ describe('Workshop PostgreSQL foundation', () => {
       insert into workshop_private_image_objects (
         private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
         environment, pathname, blob_id, sha256, mime_type,
-        normalizer_version, width, height, byte_length
+        normalizer_version, width, height, byte_length, blur_data_url
       ) values (
         '${privateObjectId}', '${uploadIntentId}', '${profileId}', '${packageRecordId}',
         'preview',
         'packages/${packageRecordId}/drafts/${draftId}/assets/${privateObjectId}/${sha256}.webp',
         'sha256:${sha256}', '${sha256}', 'image/webp', 'sharp-static-webp-v1',
-        512, 512, 2048
+        512, 512, 2048, 'data:image/webp;base64,AAAA'
       );
       begin;
       update workshop_profile_usage
@@ -612,13 +612,13 @@ describe('Workshop PostgreSQL foundation', () => {
       insert into workshop_private_image_objects (
         private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
         environment, pathname, blob_id, sha256, mime_type,
-        normalizer_version, width, height, byte_length
+        normalizer_version, width, height, byte_length, blur_data_url
       ) values (
         '${plannedPrivateObjectId}', '${plannedUploadIntentId}', '${profileId}',
         '${packageRecordId}', 'preview',
         'packages/${packageRecordId}/drafts/${draftId}/assets/${plannedPrivateObjectId}/${plannedSha256}.webp',
         'sha256:${plannedSha256}', '${plannedSha256}', 'image/webp',
-        'sharp-static-webp-v1', 256, 256, 4096
+        'sharp-static-webp-v1', 256, 256, 4096, 'data:image/webp;base64,AAAA'
       );
     `);
     await database.exec(

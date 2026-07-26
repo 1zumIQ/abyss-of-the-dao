@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   WorkshopImageError,
-  normalizedImageUploadSchemaV1,
-  type AttachedNormalizedImageV1,
-  type BegunImageUploadV1,
-  type NormalizedImageUploadV1,
+  normalizedImageUploadSchemaV2,
+  type AttachedNormalizedImageV2,
+  type BegunImageUploadV2,
+  type NormalizedImageUploadV2,
 } from '@/modules/assets/domain';
 import type { WorkshopImageAssetRequestService } from '@/modules/assets/server';
 
@@ -22,8 +22,8 @@ const environment = Object.freeze({
   PUBLIC_SITE_ORIGIN: publicSiteOrigin,
 });
 
-const begun: BegunImageUploadV1 = {
-  schemaVersion: 1,
+const begun: BegunImageUploadV2 = {
+  schemaVersion: 2,
   data: {
     uploadIntentId,
     serverChosenUploadPathname: `quarantine/${uploadIntentId}/source`,
@@ -34,8 +34,8 @@ const begun: BegunImageUploadV1 = {
   },
 };
 
-const normalized: NormalizedImageUploadV1 = {
-  schemaVersion: 1,
+const normalized: NormalizedImageUploadV2 = {
+  schemaVersion: 2,
   data: {
     uploadIntentId,
     status: 'ready',
@@ -44,11 +44,12 @@ const normalized: NormalizedImageUploadV1 = {
     width: 32,
     height: 24,
     byteLength: 12,
+    blurDataURL: 'data:image/webp;base64,AAAA',
   },
 };
 
-const attached: AttachedNormalizedImageV1 = {
-  schemaVersion: 1,
+const attached: AttachedNormalizedImageV2 = {
+  schemaVersion: 2,
   data: {
     draftId,
     assetId: `asset_${privateObjectId}`,
@@ -200,7 +201,10 @@ describe('Workshop asset HTTP handlers', () => {
     expect(response.status).toBe(201);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     await expectExactJsonResponse(response, begun);
-    expect(beginUpload).toHaveBeenCalledWith(request, command, environment);
+    expect(beginUpload).toHaveBeenCalledWith(request, {
+      schemaVersion: 2,
+      data: { ...command.data, purpose: 'asset' },
+    }, environment);
 
     const additive = await handlers.beginUpload(requestWith({
       ...command,
@@ -214,7 +218,10 @@ describe('Workshop asset HTTP handlers', () => {
     ));
     expect(withQuery.status).toBe(400);
     expect(beginUpload).toHaveBeenCalledTimes(2);
-    expect(beginUpload.mock.calls[1]?.[1]).toEqual(command);
+    expect(beginUpload.mock.calls[1]?.[1]).toEqual({
+      schemaVersion: 2,
+      data: { ...command.data, purpose: 'asset' },
+    });
   });
 
   it('forwards only the validated token event after bounded request consumption', async () => {
@@ -355,7 +362,7 @@ describe('Workshop asset HTTP handlers', () => {
       data: { uploadIntentId },
     }), params);
     expect(normalizeResponse.status).toBe(200);
-    const normalizedBody = normalizedImageUploadSchemaV1.parse(
+    const normalizedBody = normalizedImageUploadSchemaV2.parse(
       await normalizeResponse.json(),
     );
     expect(normalizedBody).toEqual(normalized);

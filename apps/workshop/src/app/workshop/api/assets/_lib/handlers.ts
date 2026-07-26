@@ -4,14 +4,14 @@ import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser
 import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-  attachNormalizedImageCommandSchemaV1,
-  attachedNormalizedImageSchemaV1,
-  beginImageUploadCommandSchemaV1,
-  begunImageUploadSchemaV1,
+  attachNormalizedImageCommandCodec,
+  attachedNormalizedImageSchemaV2,
+  beginImageUploadCommandCodec,
+  begunImageUploadSchemaV2,
   getDraftAssetPreviewCommandSchemaV1,
   getPrivateImagePreviewCommandSchemaV1,
-  normalizeImageUploadCommandSchemaV1,
-  normalizedImageUploadSchemaV1,
+  normalizeImageUploadCommandCodec,
+  normalizedImageUploadSchemaV2,
   workshopImageUploadIntentIdSchema,
   workshopPrivateImageObjectIdSchema,
 } from '@/modules/assets/domain';
@@ -180,7 +180,7 @@ export function createWorkshopAssetHttpHandlers(
     if (unavailable) return unavailable;
     const denied = guardBrowserMutation(request);
     if (denied) return denied;
-    const parsed = await readCommand(request, beginImageUploadCommandSchemaV1);
+    const parsed = await readCommand(request, beginImageUploadCommandCodec.decodedSchema);
     if (!parsed.ok) return parsed.response;
     try {
       const result = await dependencies.getRequestService().beginUpload(
@@ -188,7 +188,7 @@ export function createWorkshopAssetHttpHandlers(
         parsed.command,
         dependencies.environment,
       );
-      return workshopBrowserJsonResponse(begunImageUploadSchemaV1, result, {
+      return workshopBrowserJsonResponse(begunImageUploadSchemaV2, result, {
         status: 201,
         headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
       });
@@ -257,7 +257,10 @@ export function createWorkshopAssetHttpHandlers(
     );
     if (!parameters) return workshopAssetError('NOT_FOUND', 404);
     const { uploadIntentId } = parameters;
-    const parsed = await readCommand(request, normalizeImageUploadCommandSchemaV1);
+    const parsed = await readCommand(
+      request,
+      normalizeImageUploadCommandCodec.decodedSchema,
+    );
     if (!parsed.ok) return parsed.response;
     if (parsed.command.data.uploadIntentId !== uploadIntentId) {
       return workshopAssetError('INVALID_REQUEST', 400);
@@ -268,7 +271,7 @@ export function createWorkshopAssetHttpHandlers(
         parsed.command,
         dependencies.environment,
       );
-      return workshopBrowserJsonResponse(normalizedImageUploadSchemaV1, result, {
+      return workshopBrowserJsonResponse(normalizedImageUploadSchemaV2, result, {
         headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
       });
     } catch (error) {
@@ -290,7 +293,10 @@ export function createWorkshopAssetHttpHandlers(
     );
     if (!parameters) return workshopAssetError('NOT_FOUND', 404);
     const { uploadIntentId } = parameters;
-    const parsed = await readCommand(request, attachNormalizedImageCommandSchemaV1);
+    const parsed = await readCommand(
+      request,
+      attachNormalizedImageCommandCodec.decodedSchema,
+    );
     if (!parsed.ok) return parsed.response;
     if (parsed.command.data.uploadIntentId !== uploadIntentId) {
       return workshopAssetError('INVALID_REQUEST', 400);
@@ -301,7 +307,7 @@ export function createWorkshopAssetHttpHandlers(
         parsed.command,
         dependencies.environment,
       );
-      return workshopBrowserJsonResponse(attachedNormalizedImageSchemaV1, result, {
+      return workshopBrowserJsonResponse(attachedNormalizedImageSchemaV2, result, {
         headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
       });
     } catch (error) {

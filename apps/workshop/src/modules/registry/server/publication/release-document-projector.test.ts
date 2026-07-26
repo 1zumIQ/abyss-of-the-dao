@@ -21,12 +21,12 @@ import {
 import type { PublicationFinalizationRead } from '@/modules/publication/server';
 import {
   encodeRegistryCanonicalJson,
-  releaseDocumentWireSchemaV1,
+  releaseDocumentWireSchemaV2,
 } from '@/modules/registry/domain';
 
 import {
   RegistryReleaseDocumentProjectionError,
-  projectReleaseDocumentWireV1,
+  projectReleaseDocumentWireV2,
 } from './release-document-projector';
 
 const ids = Object.freeze({
@@ -269,6 +269,7 @@ function verifiedAssetLedger(
       width: 64,
       height: 96,
       byteLength: 128,
+      blurDataURL: 'data:image/webp;base64,AAAA',
     },
     status: 'verified',
     destination: {
@@ -519,11 +520,11 @@ function fixture(): PublicationFinalizationRead {
 describe('ReleaseDocument publication projector', () => {
   it('projects the complete strict public wire deterministically', () => {
     const input = fixture();
-    const projected = projectReleaseDocumentWireV1(input);
+    const projected = projectReleaseDocumentWireV2(input);
     const reversedInput = { ...input, assets: [...input.assets].reverse() };
 
     expect(projected).toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       package: content.package,
       summary: content.summary,
       artifact: {
@@ -565,6 +566,7 @@ describe('ReleaseDocument publication projector', () => {
           mediaType: 'image/webp',
           width: 64,
           height: 96,
+          blurDataURL: 'data:image/webp;base64,AAAA',
         },
         [nightAssetId]: {
           label: 'Night snow',
@@ -577,15 +579,16 @@ describe('ReleaseDocument publication projector', () => {
           mediaType: 'image/webp',
           width: 64,
           height: 96,
+          blurDataURL: 'data:image/webp;base64,AAAA',
         },
       },
     });
-    expect(releaseDocumentWireSchemaV1.parse(projected)).toEqual(projected);
+    expect(releaseDocumentWireSchemaV2.parse(projected)).toEqual(projected);
     expect(encodeRegistryCanonicalJson(
-      releaseDocumentWireSchemaV1,
-      projectReleaseDocumentWireV1(reversedInput),
+      releaseDocumentWireSchemaV2,
+      projectReleaseDocumentWireV2(reversedInput),
     ).canonicalJson).toBe(encodeRegistryCanonicalJson(
-      releaseDocumentWireSchemaV1,
+      releaseDocumentWireSchemaV2,
       projected,
     ).canonicalJson);
   });
@@ -642,7 +645,7 @@ describe('ReleaseDocument publication projector', () => {
       };
     }],
   ])('rejects a mutable %s that differs from the frozen envelope', (_label, mutate) => {
-    expect(() => projectReleaseDocumentWireV1(mutate(fixture())))
+    expect(() => projectReleaseDocumentWireV2(mutate(fixture())))
       .toThrow(RegistryReleaseDocumentProjectionError);
   });
 
@@ -679,6 +682,28 @@ describe('ReleaseDocument publication projector', () => {
         pathname: releaseAssetPathname(ids.packageRecord, version, 'e'.repeat(64)),
       }, ...input.assets.slice(1)],
     })],
+    ['asset LQIP absence', (input: PublicationFinalizationRead) => {
+      const first = input.assets[0]!;
+      const { blurDataURL, ...object } = first.object;
+      void blurDataURL;
+      return {
+        ...input,
+        assets: [{ ...first, object }, ...input.assets.slice(1)],
+      } as PublicationFinalizationRead;
+    }],
+    ['asset LQIP media type', (input: PublicationFinalizationRead) => {
+      const first = input.assets[0]!;
+      return {
+        ...input,
+        assets: [{
+          ...first,
+          object: {
+            ...first.object,
+            blurDataURL: 'data:image/png;base64,AAAA',
+          },
+        }, ...input.assets.slice(1)],
+      } as PublicationFinalizationRead;
+    }],
     ['artifact content identity', (input: PublicationFinalizationRead) => ({
       ...input,
       artifact: {
@@ -694,7 +719,7 @@ describe('ReleaseDocument publication projector', () => {
       },
     })],
   ])('fails closed on a %s mismatch', (_label, mutate) => {
-    expect(() => projectReleaseDocumentWireV1(mutate(fixture())))
+    expect(() => projectReleaseDocumentWireV2(mutate(fixture())))
       .toThrow(RegistryReleaseDocumentProjectionError);
   });
 });

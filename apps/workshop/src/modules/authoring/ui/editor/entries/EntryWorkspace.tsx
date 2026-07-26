@@ -800,6 +800,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         file,
         draftId: assets.draftId,
         expectedRevision,
+        purpose: 'asset',
         operation: existing
           ? { kind: 'replace', assetId: existing.assetId }
           : { kind: 'create', label: '角色主肖像', path },

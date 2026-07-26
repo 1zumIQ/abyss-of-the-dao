@@ -8,14 +8,15 @@ import {
   assertReleaseDocumentMatchesIndexReleaseV1,
   encodeRegistryCanonicalJson,
   registryIndexPathnameSchemaV1,
-  registryIndexWireSchemaV2,
+  registryIndexWireSchemaV3,
   registryReleaseDocumentPathnameSchemaV1,
-  releaseDocumentWireSchemaV1,
+  releaseDocumentWireSchemaV2,
   verifyRegistryIndexCanonicalBytes,
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
   type RegistryCanonicalIdentity,
-  type RegistryAvailablePackageV2,
-  type ReleaseDocumentWireV1,
+  type RegistryAvailablePackageV3,
+  type ReleaseDocument,
+  type ReleaseDocumentWireV2,
   type VerifiedRegistryCanonicalWireBytes,
   type VerifiedRegistryIndex,
 } from '@/modules/registry/domain';
@@ -80,9 +81,9 @@ export type PublishRegistryIndexObjectV1Input = Readonly<{
 export type PublishReleaseDocumentObjectV1Input = Readonly<{
   store: WorkshopBlobStorePort<'public'>;
   pathname: ServerOwnedBlobPathname;
-  verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV1>;
+  verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV2>;
   /** The exact package projection from the pinned Index being published. */
-  indexPackage: RegistryAvailablePackageV2;
+  indexPackage: RegistryAvailablePackageV3;
   releaseVersion: string;
   signal?: AbortSignal;
 }>;
@@ -100,11 +101,11 @@ type PreparedRegistryIndexObjectV1 = Readonly<{
 type PreparedReleaseDocumentObjectV1 = Readonly<{
   kind: 'release-document';
   pathname: ServerOwnedBlobPathname;
-  verified: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV1>;
+  verified: VerifiedRegistryCanonicalWireBytes<ReleaseDocument>;
   maximumReadBytes: number;
   verifyReadback: (
     bytes: Uint8Array,
-  ) => Promise<VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV1>>;
+  ) => Promise<VerifiedRegistryCanonicalWireBytes<ReleaseDocument>>;
 }>;
 
 type PreparedRegistryObjectV1 =
@@ -134,11 +135,11 @@ async function prepareRegistryIndex(
       supplied.identity,
     );
     const suppliedCurrent = encodeRegistryCanonicalJson(
-      registryIndexWireSchemaV2,
+      registryIndexWireSchemaV3,
       supplied.current,
     );
     const verifiedCurrent = encodeRegistryCanonicalJson(
-      registryIndexWireSchemaV2,
+      registryIndexWireSchemaV3,
       verified.current,
     );
     if (
@@ -184,7 +185,7 @@ async function prepareReleaseDocument(
       supplied.identity.bytes,
     );
     const suppliedWire = encodeRegistryCanonicalJson(
-      releaseDocumentWireSchemaV1,
+      releaseDocumentWireSchemaV2,
       supplied.wire,
     );
     if (

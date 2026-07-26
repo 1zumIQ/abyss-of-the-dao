@@ -22,7 +22,7 @@ const keyId = 'workshop-preview-reader-v1';
 const utf8Encoder = new TextEncoder();
 
 const emptyIndex = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   cardManifests: [],
   packages: [],
 } as const;

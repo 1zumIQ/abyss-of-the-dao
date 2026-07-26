@@ -296,10 +296,11 @@ async function installInheritedReleaseDraft(): Promise<ValidationAssetSourceV1> 
       insert into workshop_package_release_assets (
         release_id, package_record_id, asset_id, object_id, label, virtual_path,
         blob_id, sha256, normalizer_version, mime_type, width, height, byte_length,
-        store_identity, pathname, url, download_url, etag
+        blur_data_url, store_identity, pathname, url, download_url, etag
       ) values (
         $1, $2, $3, $4, 'Snow', 'assets/snow.webp', $5, $6,
         'sharp-static-webp-v1', 'image/webp', 64, 64, 4096,
+        'data:image/webp;base64,AAAA',
         'workshop-preview-blob-public', $7, 'https://public.example/snow.webp',
         'https://public.example/snow.webp?download=1', 'snow-etag'
       )
@@ -1034,12 +1035,13 @@ describe('Workshop validation and submission migration', () => {
       insert into workshop_private_image_objects (
         private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
         environment, pathname, blob_id, sha256, mime_type,
-        normalizer_version, width, height, byte_length
+        normalizer_version, width, height, byte_length, blur_data_url
       ) values (
         '${privateObjectId}', '${uploadIntentId}', '${profileId}', '${packageRecordId}',
         'preview',
         'packages/${packageRecordId}/drafts/${draftId}/assets/${privateObjectId}/${sha256}.webp',
         '${blobId}', '${sha256}', 'image/webp', 'sharp-static-webp-v1', 64, 64, 4096
+        , 'data:image/webp;base64,AAAA'
       );
       begin;
       update workshop_profile_usage

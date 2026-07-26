@@ -3,6 +3,7 @@ import 'server-only';
 import {
   WORKSHOP_MUTABLE_DRAFT_QUOTA_BYTES,
   deleteDraftAsset,
+  deleteDraftCover,
   loadedAuthoringDraftSchemaV1,
   renameDraftAsset,
   requireWorkshopAuthoringDraftSectionSizes,
@@ -685,6 +686,7 @@ export function createDrizzleAuthoringPersistence(
           return failure('DRAFT_DATA_INVALID');
         }
 
+        const deleting = record.operation.kind !== 'rename';
         const proposedDraft = record.operation.kind === 'rename'
           ? renameDraftAsset(
               lockedDraft.draft,
@@ -692,17 +694,19 @@ export function createDrizzleAuthoringPersistence(
               record.operation.path,
               record.references,
             )
-          : deleteDraftAsset(lockedDraft.draft, record.assetId, record.references);
+          : record.operation.kind === 'delete_cover'
+            ? deleteDraftCover(lockedDraft.draft, record.assetId, record.references)
+            : deleteDraftAsset(lockedDraft.draft, record.assetId, record.references);
         return {
           draft: proposedDraft,
           identityDelta: {
             createdEntryIds: [],
             deletedEntryIds: [],
             createdAssetIds: [],
-            deletedAssetIds: record.operation.kind === 'delete' ? [record.assetId] : [],
+            deletedAssetIds: deleting ? [record.assetId] : [],
           },
           result: undefined,
-          ...(record.operation.kind === 'delete' && lockedReference ? {
+          ...(deleting && lockedReference ? {
             async afterWrite({ transaction: writeTransaction }) {
               const deletedReferences = await writeTransaction
                 .delete(workshopDraftPrivateImageReferences)

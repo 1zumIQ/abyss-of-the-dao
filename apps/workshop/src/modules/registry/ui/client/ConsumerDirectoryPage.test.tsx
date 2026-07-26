@@ -10,7 +10,7 @@ import {
   consumerPackagePageCodec,
   consumerPublisherPageCodec,
   packageListQueryCodec,
-  type ConsumerDirectoryPageV1,
+  type ConsumerDirectoryPageV2,
 } from '@/modules/registry/domain';
 
 import { ConsumerDirectoryPage } from './ConsumerDirectoryPage';
@@ -66,12 +66,13 @@ function directoryPage(
   packageId: string,
   displayName: string,
   version: string,
-): ConsumerDirectoryPageV1 {
+): ConsumerDirectoryPageV2 {
   return {
     items: [{
       packageId,
       type: 'dlc',
       publisher: null,
+      thumbnail: null,
       latestRelease: {
         version,
         displayName,
@@ -195,8 +196,8 @@ describe('consumer directory Registry takeover', () => {
       />,
     );
 
-    expect(screen.getByText('Alpha')).toBeInTheDocument();
-    expect(screen.queryByText('Beta')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Alpha' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Beta' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('发布保障')).not.toBeInTheDocument();
     expect(screen.queryByText('Ed25519 签名')).not.toBeInTheDocument();
     expect(view.container.firstElementChild).toHaveAttribute(
@@ -211,8 +212,8 @@ describe('consumer directory Registry takeover', () => {
       });
     });
 
-    expect(screen.getByText('Beta')).toBeInTheDocument();
-    expect(screen.queryByText('Alpha')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Beta' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Alpha' })).not.toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'v2.0.0' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'v1.0.0' })).not.toBeInTheDocument();
     expect(view.container.firstElementChild).toHaveAttribute(
@@ -237,7 +238,8 @@ describe('consumer directory Registry takeover', () => {
       />,
     );
     await waitFor(() => {
-      expect(screen.getByText('Worker Pinned')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Worker Pinned' }))
+        .toBeInTheDocument();
     });
 
     let rejectNextRoute!: (reason: unknown) => void;
@@ -255,13 +257,16 @@ describe('consumer directory Registry takeover', () => {
 
     expect(screen.getByText('正在查找这个内容。'))
       .toBeInTheDocument();
-    expect(screen.queryByText('Worker Pinned')).not.toBeInTheDocument();
-    expect(screen.queryByText('Server Next')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Worker Pinned' }))
+      .not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Server Next' }))
+      .not.toBeInTheDocument();
 
     await act(async () => rejectNextRoute(new Error('snapshot unavailable')));
     expect(screen.getByText('公开目录暂时无法加载')).toBeInTheDocument();
     expect(screen.getByText('请刷新页面后重试。')).toBeInTheDocument();
-    expect(screen.queryByText('Server Next')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Server Next' }))
+      .not.toBeInTheDocument();
   });
 
   it('retains the complete SSR projection read-only when Worker takeover fails', async () => {
@@ -277,7 +282,7 @@ describe('consumer directory Registry takeover', () => {
     await waitFor(() => {
       expect(screen.getByText('暂时无法调整，请刷新后重试')).toBeInTheDocument();
     });
-    expect(screen.getByText('Alpha')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Alpha' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '加入预览' })).toBeDisabled();
   });
 
@@ -509,7 +514,8 @@ describe('consumer directory Registry takeover', () => {
         ),
       });
     });
-    expect(screen.getByText('Worker Beta')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Worker Beta' }))
+      .toBeInTheDocument();
 
     await act(async () => {
       resolveFirst({
@@ -519,8 +525,10 @@ describe('consumer directory Registry takeover', () => {
         ),
       });
     });
-    expect(screen.getByText('Worker Beta')).toBeInTheDocument();
-    expect(screen.queryByText('Late Alpha')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Worker Beta' }))
+      .toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Late Alpha' }))
+      .not.toBeInTheDocument();
   });
 
   it.each([

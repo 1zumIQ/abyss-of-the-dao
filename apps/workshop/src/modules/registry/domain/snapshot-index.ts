@@ -28,6 +28,7 @@ import {
   REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
   RegistryIndexSchemaVersion,
   RegistryIndexSchemaVersionV1,
+  RegistryIndexSchemaVersionV2,
   addRegistryRelationIssues,
   registryArtifactIdentitySchemaV1,
   registryAvailableArtifactSchemaV1,
@@ -37,6 +38,7 @@ import {
   registryRelationMapSchemaV1,
   registryReleaseAvailabilitySchemaV1,
   registryReleaseDocumentLocatorSchemaV1,
+  registryReleaseThumbnailLocatorSchemaV1,
   registrySha256Schema,
 } from './snapshot-common';
 import {
@@ -132,6 +134,28 @@ export const registryAvailablePackageReleaseSchemaV2 = z.union([
   registryYankedReleaseSchemaV2,
 ]);
 
+const registryReleasePresentationShapeV3 = {
+  ...registryReleasePresentationShapeV1,
+  thumbnail: registryReleaseThumbnailLocatorSchemaV1.nullable(),
+} as const;
+
+const registryAvailableReleaseSchemaV3 = z.strictObject({
+  ...registryReleasePresentationShapeV3,
+  availability: z.literal(registryReleaseAvailabilitySchemaV1.enum.available),
+  artifact: registryArtifactIdentitySchemaV1,
+});
+
+const registryYankedReleaseSchemaV3 = z.strictObject({
+  ...registryReleasePresentationShapeV3,
+  availability: z.literal(registryReleaseAvailabilitySchemaV1.enum.yanked),
+  artifact: registryArtifactIdentitySchemaV1,
+});
+
+export const registryAvailablePackageReleaseSchemaV3 = z.union([
+  registryAvailableReleaseSchemaV3,
+  registryYankedReleaseSchemaV3,
+]);
+
 const availablePackageShapeV1 = {
   availability: z.literal(registryPackageAvailabilitySchemaV1.enum.available),
   releases: z.array(registryAvailablePackageReleaseSchemaV1)
@@ -142,6 +166,13 @@ const availablePackageShapeV1 = {
 const availablePackageShapeV2 = {
   availability: z.literal(registryPackageAvailabilitySchemaV1.enum.available),
   releases: z.array(registryAvailablePackageReleaseSchemaV2)
+    .min(1)
+    .max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
+} as const;
+
+const availablePackageShapeV3 = {
+  availability: z.literal(registryPackageAvailabilitySchemaV1.enum.available),
+  releases: z.array(registryAvailablePackageReleaseSchemaV3)
     .min(1)
     .max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
 } as const;
@@ -192,12 +223,36 @@ const registryAvailableModPackageSchemaV2 = z.strictObject({
   }
 });
 
+const registryAvailableDlcPackageSchemaV3 = z.strictObject({
+  ...availablePackageShapeV3,
+  packageId: dlcPackageSchemaV1.shape.id,
+  type: z.literal('dlc'),
+  publisher: z.null(),
+}).superRefine(addAvailablePackageIssues);
+
+const registryAvailableModPackageSchemaV3 = z.strictObject({
+  ...availablePackageShapeV3,
+  packageId: modPackageSchemaV1.shape.id,
+  type: z.literal('mod'),
+  publisher: registryPublisherSummarySchemaV1,
+}).superRefine((value, context) => {
+  addAvailablePackageIssues(value, context);
+  if (!value.packageId.startsWith(`mod:${value.publisher.publisherId}.`)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['publisher', 'publisherId'],
+      message: 'MOD publisher must match its public package ID',
+    });
+  }
+});
+
 function addAvailablePackageIssues(
   value: Readonly<{
     packageId: string;
     releases: readonly z.infer<
       typeof registryAvailablePackageReleaseSchemaV1
       | typeof registryAvailablePackageReleaseSchemaV2
+      | typeof registryAvailablePackageReleaseSchemaV3
     >[];
   }>,
   context: z.RefinementCtx,
@@ -272,6 +327,22 @@ function addAvailablePackageIssues(
         });
       }
     }
+    if ('thumbnail' in release && release.thumbnail !== null) {
+      const thumbnailLocator = parseRegistryReleaseLocatorPathnameV1(
+        release.thumbnail.pathname,
+      );
+      if (
+        thumbnailLocator?.version !== release.version
+        || thumbnailLocator.packageRecordId !== documentLocator?.packageRecordId
+        || thumbnailLocator.assetSha256 !== release.thumbnail.sha256
+      ) {
+        context.addIssue({
+          code: 'custom',
+          path: ['releases', index, 'thumbnail', 'pathname'],
+          message: 'Thumbnail and ReleaseDocument locators must identify the same release',
+        });
+      }
+    }
   });
 }
 
@@ -283,6 +354,11 @@ export const registryAvailablePackageSchemaV1 = z.union([
 export const registryAvailablePackageSchemaV2 = z.union([
   registryAvailableDlcPackageSchemaV2,
   registryAvailableModPackageSchemaV2,
+]);
+
+export const registryAvailablePackageSchemaV3 = z.union([
+  registryAvailableDlcPackageSchemaV3,
+  registryAvailableModPackageSchemaV3,
 ]);
 
 export const registryWithdrawnReleaseTombstoneSchemaV1 = z.strictObject({
@@ -334,6 +410,11 @@ export const registryPackageSchemaV2 = z.union([
   registryWithdrawnPackageSchemaV1,
 ]);
 
+export const registryPackageSchemaV3 = z.union([
+  registryAvailablePackageSchemaV3,
+  registryWithdrawnPackageSchemaV1,
+]);
+
 const registryIndexObjectSchemaV1 = z.strictObject({
   schemaVersion: z.literal(RegistryIndexSchemaVersionV1),
   cardManifests: z.array(registryCardManifestSchemaV1)
@@ -343,10 +424,18 @@ const registryIndexObjectSchemaV1 = z.strictObject({
 }).superRefine(addRegistryIndexIssues);
 
 const registryIndexObjectSchemaV2 = z.strictObject({
-  schemaVersion: z.literal(RegistryIndexSchemaVersion),
+  schemaVersion: z.literal(RegistryIndexSchemaVersionV2),
   cardManifests: z.array(registryCardManifestSchemaV1)
     .max(REGISTRY_INDEX_MAX_CARD_MANIFESTS),
   packages: z.array(registryPackageSchemaV2)
+    .max(REGISTRY_INDEX_MAX_PACKAGES),
+}).superRefine(addRegistryIndexIssues);
+
+const registryIndexObjectSchemaV3 = z.strictObject({
+  schemaVersion: z.literal(RegistryIndexSchemaVersion),
+  cardManifests: z.array(registryCardManifestSchemaV1)
+    .max(REGISTRY_INDEX_MAX_CARD_MANIFESTS),
+  packages: z.array(registryPackageSchemaV3)
     .max(REGISTRY_INDEX_MAX_PACKAGES),
 }).superRefine(addRegistryIndexIssues);
 
@@ -356,6 +445,7 @@ function addRegistryIndexIssues(
     packages: readonly (
       z.infer<typeof registryPackageSchemaV1>
       | z.infer<typeof registryPackageSchemaV2>
+      | z.infer<typeof registryPackageSchemaV3>
     )[];
   }>,
   context: z.RefinementCtx,
@@ -461,10 +551,16 @@ export const registryIndexWireSchemaV2 = createLosslessCanonicalWireSchema(
   { maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES },
 );
 
+export const registryIndexWireSchemaV3 = createLosslessCanonicalWireSchema(
+  registryIndexObjectSchemaV3,
+  { maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES },
+);
+
 export const registryIndexPersistedWireSchema = createLosslessCanonicalWireSchema(
   z.discriminatedUnion('schemaVersion', [
     registryIndexObjectSchemaV1,
     registryIndexObjectSchemaV2,
+    registryIndexObjectSchemaV3,
   ]),
   { maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES },
 );
@@ -482,16 +578,24 @@ export type RegistryAvailablePackageReleaseV2 = z.infer<
 export type RegistryAvailablePackageV2 = z.infer<
   typeof registryAvailablePackageSchemaV2
 >;
+export type RegistryAvailablePackageReleaseV3 = z.infer<
+  typeof registryAvailablePackageReleaseSchemaV3
+>;
+export type RegistryAvailablePackageV3 = z.infer<
+  typeof registryAvailablePackageSchemaV3
+>;
 export type RegistryPackageV1 = z.infer<typeof registryPackageSchemaV1>;
 export type RegistryPackageV2 = z.infer<typeof registryPackageSchemaV2>;
+export type RegistryPackageV3 = z.infer<typeof registryPackageSchemaV3>;
 export type RegistryIndexWireV1 = z.infer<typeof registryIndexWireSchemaV1>;
 export type RegistryIndexWireV2 = z.infer<typeof registryIndexWireSchemaV2>;
+export type RegistryIndexWireV3 = z.infer<typeof registryIndexWireSchemaV3>;
 export type RegistryIndexPersistedWire = z.infer<
   typeof registryIndexPersistedWireSchema
 >;
 export type RegistryIndexWireSchemaVersion =
   RegistryIndexPersistedWire['schemaVersion'];
-export type RegistryIndex = RegistryIndexWireV2;
+export type RegistryIndex = RegistryIndexWireV3;
 export type DecodedRegistryIndex = Readonly<{
   sourceSchemaVersion: RegistryIndexWireSchemaVersion;
   current: RegistryIndex;
@@ -499,10 +603,11 @@ export type DecodedRegistryIndex = Readonly<{
 
 export function migrateRegistryAvailablePackageReleaseV1ToCurrent(
   input: RegistryAvailablePackageReleaseV1,
-): RegistryAvailablePackageReleaseV2 {
+): RegistryAvailablePackageReleaseV3 {
   const historical = registryAvailablePackageReleaseSchemaV1.parse(input);
-  return registryAvailablePackageReleaseSchemaV2.parse({
+  return registryAvailablePackageReleaseSchemaV3.parse({
     ...historical,
+    thumbnail: null,
     artifact: {
       sha256: historical.artifact.sha256,
       byteLength: historical.artifact.byteLength,
@@ -513,9 +618,9 @@ export function migrateRegistryAvailablePackageReleaseV1ToCurrent(
 
 export function migrateRegistryAvailablePackageV1ToCurrent(
   input: RegistryAvailablePackageV1,
-): RegistryAvailablePackageV2 {
+): RegistryAvailablePackageV3 {
   const historical = registryAvailablePackageSchemaV1.parse(input);
-  return registryAvailablePackageSchemaV2.parse({
+  return registryAvailablePackageSchemaV3.parse({
     ...historical,
     releases: historical.releases.map(
       migrateRegistryAvailablePackageReleaseV1ToCurrent,
@@ -523,11 +628,35 @@ export function migrateRegistryAvailablePackageV1ToCurrent(
   });
 }
 
+export function migrateRegistryAvailablePackageReleaseV2ToCurrent(
+  input: RegistryAvailablePackageReleaseV2,
+): RegistryAvailablePackageReleaseV3 {
+  const historical = registryAvailablePackageReleaseSchemaV2.parse(input);
+  return registryAvailablePackageReleaseSchemaV3.parse({
+    ...historical,
+    thumbnail: null,
+  });
+}
+
+export function migrateRegistryAvailablePackageV2ToCurrent(
+  input: RegistryAvailablePackageV2,
+): RegistryAvailablePackageV3 {
+  const historical = registryAvailablePackageSchemaV2.parse(input);
+  return registryAvailablePackageSchemaV3.parse({
+    ...historical,
+    releases: historical.releases.map(
+      migrateRegistryAvailablePackageReleaseV2ToCurrent,
+    ),
+  });
+}
+
 export function decodeRegistryAvailablePackage(
   input: unknown,
-): RegistryAvailablePackageV2 {
-  const current = registryAvailablePackageSchemaV2.safeParse(input);
+): RegistryAvailablePackageV3 {
+  const current = registryAvailablePackageSchemaV3.safeParse(input);
   if (current.success) return current.data;
+  const previous = registryAvailablePackageSchemaV2.safeParse(input);
+  if (previous.success) return migrateRegistryAvailablePackageV2ToCurrent(previous.data);
   return migrateRegistryAvailablePackageV1ToCurrent(
     registryAvailablePackageSchemaV1.parse(input),
   );
@@ -548,6 +677,7 @@ function decodeRegistryIndexPersistedWire(input: unknown): RegistryIndexPersiste
   const schemaVersion = requireRegistryIndexSchemaVersion(input);
   if (
     schemaVersion !== RegistryIndexSchemaVersionV1
+    && schemaVersion !== RegistryIndexSchemaVersionV2
     && schemaVersion !== RegistryIndexSchemaVersion
   ) {
     throw new UnsupportedRegistryWireSchemaVersionError(
@@ -568,9 +698,15 @@ export function decodeRegistryIndexVersionedWire(
       current: migrateRegistryIndexWireToCurrent(persisted),
     });
   }
+  if (persisted.schemaVersion === RegistryIndexSchemaVersionV2) {
+    return Object.freeze({
+      sourceSchemaVersion: persisted.schemaVersion,
+      current: migrateRegistryIndexWireV2ToCurrent(persisted),
+    });
+  }
   return Object.freeze({
     sourceSchemaVersion: persisted.schemaVersion,
-    current: registryIndexWireSchemaV2.parse(persisted),
+    current: registryIndexWireSchemaV3.parse(persisted),
   });
 }
 
@@ -583,7 +719,7 @@ export function migrateRegistryIndexWireToCurrent(
   wire: RegistryIndexWireV1,
 ): RegistryIndex {
   const historical = registryIndexWireSchemaV1.parse(wire);
-  return registryIndexWireSchemaV2.parse({
+  return registryIndexWireSchemaV3.parse({
     schemaVersion: RegistryIndexSchemaVersion,
     cardManifests: historical.cardManifests,
     packages: historical.packages.map((pkg) => (
@@ -594,8 +730,23 @@ export function migrateRegistryIndexWireToCurrent(
   });
 }
 
+export function migrateRegistryIndexWireV2ToCurrent(
+  wire: RegistryIndexWireV2,
+): RegistryIndex {
+  const historical = registryIndexWireSchemaV2.parse(wire);
+  return registryIndexWireSchemaV3.parse({
+    schemaVersion: RegistryIndexSchemaVersion,
+    cardManifests: historical.cardManifests,
+    packages: historical.packages.map((pkg) => (
+      pkg.availability === 'withdrawn'
+        ? pkg
+        : migrateRegistryAvailablePackageV2ToCurrent(pkg)
+    )),
+  });
+}
+
 export function identifyRegistryIndex(
   input: unknown,
 ): Promise<RegistryCanonicalIdentity> {
-  return identifyRegistryCanonicalJson(registryIndexWireSchemaV2, input);
+  return identifyRegistryCanonicalJson(registryIndexWireSchemaV3, input);
 }

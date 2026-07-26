@@ -69,7 +69,7 @@ const descriptor = {
   },
 } as const;
 
-const releaseDocument = {
+const releaseDocumentV1 = {
   schemaVersion: 1,
   package: {
     type: 'mod',
@@ -117,6 +117,11 @@ const releaseDocument = {
   styles: {},
   assets: {},
 } as const;
+
+const releaseDocument = {
+  ...releaseDocumentV1,
+  schemaVersion: 2 as const,
+};
 
 const releaseDocumentLocator = {
   pathname: 'packages/018f0000-0000-7000-8000-000000000002/releases/2.0.0/release-document.json',
@@ -285,13 +290,14 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     const descriptorWire = decodeRegistrySnapshotDescriptorWire(descriptor);
     const indexWire = decodeRegistryIndexWire(index);
     const historicalIndexWire = registryIndexWireSchemaV1.parse(index);
-    const releaseDocumentWire = decodeReleaseDocumentWire(releaseDocument);
+    const releaseDocumentWire = decodeReleaseDocumentWire(releaseDocumentV1);
 
     expect(migrateRegistrySnapshotDescriptorWireToCurrent(descriptorWire)).toEqual(descriptor);
     expect(migrateRegistryIndexWireToCurrent(historicalIndexWire)).toEqual(indexWire);
-    expect(indexWire.schemaVersion).toBe(2);
+    expect(indexWire.schemaVersion).toBe(3);
     expect(indexWire.packages[0].releases[0].artifact).not.toHaveProperty('pathname');
-    expect(migrateReleaseDocumentWireToCurrent(releaseDocumentWire)).toEqual(releaseDocument);
+    expect(migrateReleaseDocumentWireToCurrent(releaseDocumentWire))
+      .toEqual(releaseDocumentV1);
   });
 
   it('keeps historical canonical identity separate from the migrated current Index', async () => {
@@ -300,7 +306,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
 
     expect(verified).toMatchObject({
       sourceSchemaVersion: 1,
-      current: { schemaVersion: 2 },
+      current: { schemaVersion: 3 },
       identity: {
         canonicalJson: historical.canonicalJson,
         byteLength: historical.byteLength,
@@ -704,13 +710,14 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       path: 'assets/cover.webp',
       pathname:
         `packages/018f0000-0000-7000-8000-000000000002/releases/2.0.0/assets/${assetSha256}.webp`,
-      normalizerVersion: 'sharp-static-webp-v1',
+      normalizerVersion: 'sharp-static-cover-webp-v1',
       blobId: `sha256:${assetSha256}`,
       sha256: assetSha256,
       byteLength: 128,
       mediaType: 'image/webp',
       width: 64,
       height: 96,
+      blurDataURL: 'data:image/webp;base64,AAAA',
     } as const;
     const documentWithAsset = {
       ...releaseDocument,
@@ -754,8 +761,8 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
 
   it.each([
     ['snapshot descriptor', decodeRegistrySnapshotDescriptorWire, descriptor, 2],
-    ['Registry Index', decodeRegistryIndexWire, index, 3],
-    ['ReleaseDocument', decodeReleaseDocumentWire, releaseDocument, 2],
+    ['Registry Index', decodeRegistryIndexWire, index, 4],
+    ['ReleaseDocument', decodeReleaseDocumentWire, releaseDocument, 3],
   ] as const)(
     'fails closed for an unknown future %s schema',
     (_name, decode, value, futureVersion) => {

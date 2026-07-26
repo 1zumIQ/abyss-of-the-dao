@@ -4,7 +4,7 @@ import {
   WorkshopRegistryError,
   registryArtifactDownloadApiPath,
   registryReleaseReadmeRawApiPath,
-  type PackageListResponseDataV1,
+  type PackageListResponseDataV2,
   type PublicExactReleaseDetailV2,
   type PublicPackageDetailV2,
   type PublicPublisherDetailV1,
@@ -29,6 +29,12 @@ const version = '1.2.0';
 const publishedAt = '2026-07-19T02:00:00.000Z';
 const artifactSha256 = 'c'.repeat(64);
 const artifactLocation = 'https://assets.example/packages/01890d57-02d8-7cc1-98a1-123456789abc/releases/1.2.0/artifact.dymod?download=1';
+const thumbnail = Object.freeze({
+  url: 'https://assets.example/packages/01890d57-02d8-7cc1-98a1-123456789abc/releases/1.2.0/assets/cover.webp',
+  width: 1_200,
+  height: 675,
+  blurDataURL: 'data:image/webp;base64,AAAA',
+});
 
 const releaseSummary = Object.freeze({
   version,
@@ -86,13 +92,14 @@ function artifactDownloadMetadata() {
   };
 }
 
-function listData(): PackageListResponseDataV1 {
+function listData(): PackageListResponseDataV2 {
   return {
     items: [{
       packageId,
       type: 'dlc',
       latestRelease: releaseSummary,
       publisher: null,
+      thumbnail,
     }],
     nextCursor: null,
   };
@@ -159,13 +166,14 @@ function publisherDetail(): PublicPublisherDetailV1 {
   return publisher;
 }
 
-function publisherPackages(): PackageListResponseDataV1 {
+function publisherPackages(): PackageListResponseDataV2 {
   return {
     items: [{
       packageId: modPackageId,
       type: 'mod',
       latestRelease: modReleaseSummary,
       publisher,
+      thumbnail,
     }],
     nextCursor: null,
   };
@@ -241,13 +249,13 @@ describe('Workshop Registry HTTP handlers', () => {
     expect(getRequestService).not.toHaveBeenCalled();
   });
 
-  it('returns normalized V1 package lists with no-store and stripped fields', async () => {
+  it('returns normalized V2 package lists with thumbnails and stripped fields', async () => {
     const listPackages = vi.fn<WorkshopRegistryRouteService['listPackages']>(
       async () => ({
         ...listData(),
         internalCount: 1,
         items: [{ ...listData().items[0], packageRecordId: 'private' }],
-      } as unknown as PackageListResponseDataV1),
+      } as unknown as PackageListResponseDataV2),
     );
     const handlers = createWorkshopRegistryHttpHandlers({
       environment,
@@ -270,7 +278,7 @@ describe('Workshop Registry HTTP handlers', () => {
       environment,
     );
     await expect(response.json()).resolves.toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: listData(),
     });
   });
@@ -331,7 +339,7 @@ describe('Workshop Registry HTTP handlers', () => {
       data: publisherDetail(),
     });
     await expect(responses[4].json()).resolves.toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: publisherPackages(),
     });
     expect(listTargets).toHaveBeenCalledWith(

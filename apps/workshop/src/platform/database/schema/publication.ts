@@ -492,6 +492,7 @@ export const workshopReleasePublicationObjects = pgTable(
     mimeType: text('mime_type').notNull(),
     width: integer('width'),
     height: integer('height'),
+    blurDataUrl: text('blur_data_url'),
     status: workshopPublicationObjectStatus('status').notNull().default('planned'),
     url: text('url'),
     downloadUrl: text('download_url'),
@@ -559,11 +560,16 @@ export const workshopReleasePublicationObjects = pgTable(
         and ${jsSafePositiveIntegerCheck(table.byteLength)}
         and ${table.normalizerVersion} in (
           'sharp-static-webp-v1',
-          'sharp-static-lossless-webp-v2'
+          'sharp-static-lossless-webp-v2',
+          'sharp-static-cover-webp-v1'
         )
         and ${table.mimeType} = 'image/webp'
         and ${table.width} > 0
         and ${table.height} > 0
+        and ${table.blurDataUrl}
+          ~ ('^data:image/webp' || chr(59)
+            || 'base64,([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$')
+        and char_length(${table.blurDataUrl}) <= 2048
       ) or (
         ${table.kind} = 'artifact'
         and ${table.assetId} is null
@@ -571,6 +577,7 @@ export const workshopReleasePublicationObjects = pgTable(
         and ${table.normalizerVersion} is null
         and ${table.width} is null
         and ${table.height} is null
+        and ${table.blurDataUrl} is null
         and (
           (${table.sha256} is null and ${table.byteLength} is null)
           or (${sha256Check(table.sha256)}
@@ -1120,6 +1127,7 @@ export const workshopPackageReleaseAssets = pgTable(
     width: integer('width').notNull(),
     height: integer('height').notNull(),
     byteLength: bigint('byte_length', { mode: 'number' }).notNull(),
+    blurDataUrl: text('blur_data_url').notNull(),
     storeIdentity: text('store_identity').notNull(),
     pathname: text('pathname').notNull(),
     url: text('url').notNull(),
@@ -1137,12 +1145,17 @@ export const workshopPackageReleaseAssets = pgTable(
         and ${sha256Check(table.sha256)}
         and ${table.normalizerVersion} in (
           'sharp-static-webp-v1',
-          'sharp-static-lossless-webp-v2'
+          'sharp-static-lossless-webp-v2',
+          'sharp-static-cover-webp-v1'
         )
         and ${table.mimeType} = 'image/webp'
         and ${table.width} > 0
         and ${table.height} > 0
         and ${jsSafePositiveIntegerCheck(table.byteLength)}
+        and ${table.blurDataUrl}
+          ~ ('^data:image/webp' || chr(59)
+            || 'base64,([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$')
+        and char_length(${table.blurDataUrl}) <= 2048
         and octet_length(${table.virtualPath}) between 1 and 240`,
     ),
     foreignKey({
@@ -1336,7 +1349,8 @@ export const workshopBlobCleanupItems = pgTable('workshop_blob_cleanup_items', {
         and ${table.sha256} is not null
         and ${table.normalizerVersion} in (
           'sharp-static-webp-v1',
-          'sharp-static-lossless-webp-v2'
+          'sharp-static-lossless-webp-v2',
+          'sharp-static-cover-webp-v1'
         )
         and ${table.width} > 0
         and ${table.height} > 0

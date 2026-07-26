@@ -40,7 +40,7 @@ describe('Workshop public page delivery', () => {
     expect(source).toContain('getConsumerPackagePage');
     expect(source).toContain('getConsumerExactReleasePage');
     expect(source).toContain('getConsumerPublisherPage');
-    expect(source).toContain('consumerDirectoryPageEnvelopeSchemaV1');
+    expect(source).toContain('consumerDirectoryPageEnvelopeSchemaV2');
     expect(source).not.toContain('loadWorkshopMaterializedReleaseDocument');
     expect(source).not.toContain('getWorkshopRegistryService');
     expect(source).not.toContain('Promise.all');

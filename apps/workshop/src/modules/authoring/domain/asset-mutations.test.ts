@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   deleteDraftAsset,
   deleteDraftAssetCommandSchemaV1,
+  deleteDraftCover,
+  deleteDraftCoverCommandSchemaV1,
   deletedDraftAssetSchemaV1,
   renameDraftAssetCommandSchemaV1,
   renameDraftAsset,
@@ -69,6 +71,7 @@ describe('Workshop Draft asset mutation contracts', () => {
       data: { draftId, assetId, expectedRevision: 4 },
     };
     expect(deleteDraftAssetCommandSchemaV1.parse(command)).toEqual(command);
+    expect(deleteDraftCoverCommandSchemaV1.parse(command)).toEqual(command);
     expect(deleteDraftAssetCommandSchemaV1.parse({
       ...command,
       data: { ...command.data, force: true },
@@ -190,5 +193,59 @@ describe('Workshop Draft asset mutation contracts', () => {
     });
     expect(deleted.readme).toContain('Snow');
     expect(deleted.styles['assets/theme.css']).toContain('background');
+  });
+
+  it('reserves cover rename and removal for the dedicated Basic Information mutation', () => {
+    const ordinary = draftWithAsset();
+    const cover = {
+      ...ordinary,
+      assets: {
+        [assetId]: {
+          ...ordinary.assets[assetId]!,
+          path: 'assets/cover.webp',
+        },
+      },
+    };
+
+    expect(() => renameDraftAsset(
+      cover,
+      assetId,
+      'assets/renamed.webp',
+      {
+        sourcePath: 'assets/cover.webp',
+        readme: cover.readme,
+        styles: cover.styles,
+      },
+    )).toThrow('reserved cover path');
+    expect(() => renameDraftAsset(
+      ordinary,
+      assetId,
+      'assets/cover.webp',
+      {
+        sourcePath: 'assets/snow.webp',
+        readme: ordinary.readme,
+        styles: ordinary.styles,
+      },
+    )).toThrow('reserved cover path');
+    expect(() => deleteDraftAsset(cover, assetId, {
+      sourcePath: 'assets/cover.webp',
+      readme: cover.readme,
+      styles: cover.styles,
+    })).toThrow('reserved cover path');
+    expect(() => deleteDraftCover(ordinary, assetId, {
+      sourcePath: 'assets/snow.webp',
+      readme: ordinary.readme,
+      styles: ordinary.styles,
+    })).toThrow('only remove the reserved cover path');
+
+    expect(deleteDraftCover(cover, assetId, {
+      sourcePath: 'assets/cover.webp',
+      readme: '![Snow](<>)\n',
+      styles: { 'assets/theme.css': 'body { background: url("") }\n' },
+    })).toMatchObject({
+      assets: {},
+      readme: '![Snow](<>)\n',
+      styles: { 'assets/theme.css': 'body { background: url("") }\n' },
+    });
   });
 });
