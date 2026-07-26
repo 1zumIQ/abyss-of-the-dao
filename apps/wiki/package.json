@@ -53,6 +53,7 @@
     "remark-parse": "catalog:",
     "remark-stringify": "catalog:",
     "server-only": "catalog:",
+    "swr": "catalog:",
     "tailwind-merge": "catalog:",
     "tailwindcss": "catalog:",
     "tw-animate-css": "catalog:",

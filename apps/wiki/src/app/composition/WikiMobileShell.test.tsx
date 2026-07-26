@@ -12,6 +12,9 @@ import { WikiMobileShell } from './WikiMobileShell';
 const mockUsePathname = vi.hoisted(() => vi.fn(() => '/v52'));
 const mockOpenSettings = vi.hoisted(() => vi.fn());
 const mockDefaultVersion = vi.hoisted(() => vi.fn(() => 'v52'));
+const mockPendingHref = vi.hoisted(() => ({
+  current: undefined as string | undefined,
+}));
 
 vi.mock('next/navigation', () => ({
   usePathname: () => mockUsePathname(),
@@ -25,13 +28,34 @@ vi.mock('@/modules/catalog/preferences/client', () => ({
   useUserPreferences: () => ({ defaultVersion: mockDefaultVersion() }),
 }));
 
-vi.mock('@/shared/ui', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/shared/ui')>();
+vi.mock('next/link', async () => {
+  const React = await vi.importActual<typeof import('react')>('react');
+  const LinkHrefContext = React.createContext<string | undefined>(undefined);
+
   return {
-    ...actual,
-    IntentPrefetchLink: ({ href, ...props }: { href: string; children?: ReactNode }) => (
-      <a href={href} {...props} />
+    __esModule: true,
+    default: ({
+      href,
+      prefetch,
+      children,
+      ...props
+    }: {
+      href: string;
+      prefetch?: boolean | null;
+      children?: ReactNode;
+    }) => React.createElement(
+      LinkHrefContext.Provider,
+      { value: href },
+      React.createElement('a', {
+        href,
+        'data-next-link': 'true',
+        ...(prefetch === undefined ? {} : { 'data-prefetch': String(prefetch) }),
+        ...props,
+      }, children),
     ),
+    useLinkStatus: () => ({
+      pending: React.useContext(LinkHrefContext) === mockPendingHref.current,
+    }),
   };
 });
 
@@ -43,6 +67,7 @@ describe('WikiMobileShell', () => {
   beforeEach(() => {
     mockUsePathname.mockReturnValue('/v52');
     mockDefaultVersion.mockReturnValue('v52');
+    mockPendingHref.current = undefined;
     mockOpenSettings.mockClear();
     Object.defineProperty(window, 'scrollY', {
       configurable: true,
@@ -63,6 +88,33 @@ describe('WikiMobileShell', () => {
 
     expect(within(tabBar).getByRole('link', { name: '人物' })).toHaveAttribute('aria-current', 'page');
     expect(within(tabBar).getByRole('link', { name: '设定' })).not.toHaveAttribute('aria-current');
+
+    for (const name of ['人物', '设定', '气运', '变更']) {
+      const link = within(tabBar).getByRole('link', { name });
+      expect(link).toHaveAttribute('data-next-link', 'true');
+      expect(link).not.toHaveAttribute('data-prefetch');
+    }
+    expect(within(tabBar).getByRole('link', { name: '工坊' }))
+      .not.toHaveAttribute('data-next-link');
+  });
+
+  it('marks the pending target while aria-current remains on the committed route', () => {
+    mockPendingHref.current = '/v52/lore';
+    render(<WikiMobileShell />);
+
+    const tabBar = getTabBar();
+    const committedLink = within(tabBar).getByRole('link', { name: '人物' });
+    const pendingLink = within(tabBar).getByRole('link', { name: /设定/u });
+
+    expect(committedLink).toHaveAttribute('aria-current', 'page');
+    expect(pendingLink).not.toHaveAttribute('aria-current');
+    expect(committedLink.querySelector(
+      '.c-wiki-main-navigation-link__pending-marker',
+    )).not.toHaveAttribute('data-pending');
+    expect(pendingLink.querySelector(
+      '.c-wiki-main-navigation-link__pending-marker',
+    )).toHaveAttribute('data-pending', 'true');
+    expect(pendingLink).toHaveAttribute('aria-busy', 'true');
   });
 
   it.each([

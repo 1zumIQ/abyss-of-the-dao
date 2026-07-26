@@ -25,12 +25,15 @@ import { normalizeSearchQuery } from '@daoyuan/catalog/search';
 import { buildGalleryModalBackgroundSearch } from '@/modules/catalog/gallery/modal-opening';
 import type { ModalInteractionVariant } from '@/modules/catalog/modal/client';
 import { isRootModalSlotPath } from '@/modules/catalog/modal/routes';
+import { useGallerySearchIndex } from './use-gallery-search-index';
 
 type UseGalleryFiltersInput = {
   characters: GalleryCharacter[];
   favoriteNames: Set<string>;
   pathname: string;
   version: VersionKey;
+  generatedAt: string;
+  searchIndexRevision: string;
   modalVariant: ModalInteractionVariant;
   modalBackgroundSearch?: string;
   onResetModalBackgroundFilters?: (remainingSearch?: string) => void;
@@ -179,6 +182,8 @@ export function useGalleryFilters({
   favoriteNames,
   pathname,
   version,
+  generatedAt,
+  searchIndexRevision,
   modalVariant,
   modalBackgroundSearch,
   onResetModalBackgroundFilters,
@@ -248,6 +253,22 @@ export function useGalleryFilters({
   const effectiveAffiliations = preservedFilters.affiliations ?? affiliations;
   const effectiveFavoritesOnly = preservedFilters.favoritesOnly ?? favoritesOnly;
   const effectiveOrderMode = preservedFilters.orderMode ?? orderMode;
+  const normalizedQuery = normalizeSearchQuery(effectiveQuery);
+  const searchActive = normalizedQuery.length > 0;
+  const expectedCharacterIds = useMemo(
+    () => characters.map((character) => character.id),
+    [characters],
+  );
+  const searchIndex = useGallerySearchIndex({
+    version,
+    generatedAt,
+    revision: searchIndexRevision,
+    expectedCharacterIds,
+    enabled: searchActive,
+  });
+  const searchTextByCharacterId = searchIndex.state.status === 'ready'
+    ? searchIndex.state.searchTextByCharacterId
+    : undefined;
   const galleryBackgroundSearch = useMemo(() => buildGalleryBackgroundSearchFromFilters({
     query: effectiveQuery,
     genders: effectiveGenders,
@@ -265,15 +286,19 @@ export function useGalleryFilters({
     effectiveRealms,
     effectiveWorlds,
   ]);
-  const candidates = useMemo(() => filterCharacters(characters, {
-    query: effectiveQuery,
-    genders: effectiveGenders,
-    worlds: effectiveWorlds,
-    realms: effectiveRealms,
-    affiliations: effectiveAffiliations,
-    favoritesOnly: effectiveFavoritesOnly,
-    favoriteNames,
-  }), [
+  const candidates = useMemo(() => (
+    searchActive && !searchTextByCharacterId
+      ? []
+      : filterCharacters(characters, {
+        query: effectiveQuery,
+        genders: effectiveGenders,
+        worlds: effectiveWorlds,
+        realms: effectiveRealms,
+        affiliations: effectiveAffiliations,
+        favoritesOnly: effectiveFavoritesOnly,
+        favoriteNames,
+      }, searchTextByCharacterId)
+  ), [
     characters,
     effectiveAffiliations,
     effectiveFavoritesOnly,
@@ -282,9 +307,11 @@ export function useGalleryFilters({
     effectiveRealms,
     effectiveWorlds,
     favoriteNames,
+    searchActive,
+    searchTextByCharacterId,
   ]);
   const activeFilterCount = useMemo(() => [
-    normalizeSearchQuery(effectiveQuery).length > 0,
+    searchActive,
     !hasDefaultSearchSet(effectiveGenders, GENDERS),
     !hasDefaultSearchSet(effectiveWorlds, WORLDS),
     !hasDefaultSearchSet(effectiveRealms, REALM_TIERS),
@@ -294,9 +321,9 @@ export function useGalleryFilters({
     effectiveAffiliations,
     effectiveFavoritesOnly,
     effectiveGenders,
-    effectiveQuery,
     effectiveRealms,
     effectiveWorlds,
+    searchActive,
   ]);
   const isFilteredView = activeFilterCount > 0;
   const hasPortraitVariants = useMemo(() => characters.some(hasFemalePortraitVariant), [characters]);
@@ -338,6 +365,10 @@ export function useGalleryFilters({
     orderMode: effectiveOrderMode,
     setOrderMode,
     candidates,
+    searchActive,
+    searchIndexState: searchIndex.state,
+    retrySearchIndex: searchIndex.retry,
+    searchTextByCharacterId,
     activeFilterCount,
     isFilteredView,
     hasPortraitVariants,

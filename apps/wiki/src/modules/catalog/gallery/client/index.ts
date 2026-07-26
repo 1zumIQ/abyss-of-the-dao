@@ -9,6 +9,7 @@ export {
 export {
   characterSearchRelevance,
   characterSearchText,
+  type GallerySearchTextByCharacterId,
 } from './character-search';
 export {
   filterCharacters,
@@ -22,3 +23,7 @@ export {
   type GalleryOrderingResult,
   type WeeklyRanking,
 } from './gallery-ordering';
+export {
+  useGallerySearchIndex,
+  type GallerySearchIndexState,
+} from './use-gallery-search-index';

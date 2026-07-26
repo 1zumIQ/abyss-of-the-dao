@@ -3,7 +3,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useWindowVirtualizer } from '@tanstack/react-virtual';
 
-import { displayFortuneName, type FortuneRecord } from '@daoyuan/catalog/fortune/domain';
+import { displayFortuneName } from '@daoyuan/catalog/fortune/domain';
+import type { FortuneSummaryRecord } from '@/modules/catalog/fortune/contracts';
 import { useFortunePage } from './FortunePageProvider';
 
 type GridMetrics = {
@@ -43,8 +44,11 @@ function readCssLength(style: CSSStyleDeclaration, property: string, fallbackRem
   return parseCssLength(style.getPropertyValue(property), fallbackRem * getRootFontSize());
 }
 
-function chunkFortunes(fortunes: FortuneRecord[], columns: number): FortuneRecord[][] {
-  const rows: FortuneRecord[][] = [];
+function chunkFortunes(
+  fortunes: FortuneSummaryRecord[],
+  columns: number,
+): FortuneSummaryRecord[][] {
+  const rows: FortuneSummaryRecord[][] = [];
   const safeColumns = Math.max(1, columns);
   for (let index = 0; index < fortunes.length; index += safeColumns) {
     rows.push(fortunes.slice(index, index + safeColumns));
@@ -73,7 +77,7 @@ function measureGrid(element: HTMLElement): GridMetrics {
 }
 
 function FortuneListItem({ fortune, selected, onSelect, onHover }: {
-  fortune: FortuneRecord;
+  fortune: FortuneSummaryRecord;
   selected: boolean;
   onSelect: (id: number) => void;
   onHover: (id: number) => void;
@@ -92,8 +96,8 @@ function FortuneListItem({ fortune, selected, onSelect, onHover }: {
   );
 }
 
-export function VirtualizedFortuneGrid({ fortunes }: { fortunes: FortuneRecord[] }) {
-  const { selectedFortuneId, setSelectedFortuneId } = useFortunePage();
+export function VirtualizedFortuneGrid({ fortunes }: { fortunes: FortuneSummaryRecord[] }) {
+  const { selectedFortuneId, selectFortune } = useFortunePage();
   const gridRef = useRef<HTMLElement | null>(null);
   const [metrics, setMetrics] = useState<GridMetrics>(() => ({
     columns: 1,
@@ -138,11 +142,11 @@ export function VirtualizedFortuneGrid({ fortunes }: { fortunes: FortuneRecord[]
   }, [metrics.columns, metrics.gapPx, metrics.rowHeightPx, rowVirtualizer]);
 
   function handleSelect(id: number) {
-    setSelectedFortuneId(id);
+    selectFortune(id);
   }
   function handleHover(id: number) {
     if (id === selectedFortuneId) return;
-    setSelectedFortuneId(id);
+    selectFortune(id);
   }
 
   const gridStyle: VirtualGridStyle = { '--virtual-grid-columns': String(metrics.columns) };

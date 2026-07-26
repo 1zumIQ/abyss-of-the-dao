@@ -3,6 +3,7 @@
 import { useCallback, type ReactNode } from 'react';
 import {
   ApplauseProvider, type ApplauseActionButtonComponent, } from '@/modules/catalog/applause/client';
+import { WikiCatalogDataProvider } from '@/modules/catalog/client-data/client';
 import { CharacterActionButton } from '@/modules/catalog/preferences/ui';
 import { useToast } from '@/shared/ui';
 import { AuthClientComposition } from './AuthClientComposition';
@@ -18,17 +19,19 @@ export function CatalogClientComposition({ children }: { children: ReactNode }) 
   }, [showToast]);
 
   return (
-    <ApplauseProvider
-      ActionButton={APPLAUSE_ACTION_BUTTON}
-      onNotice={showApplauseNotice}
-    >
-      <AuthClientComposition>
-        <SharingClientComposition>
-          <GalleryClientComposition>
-            {children}
-          </GalleryClientComposition>
-        </SharingClientComposition>
-      </AuthClientComposition>
-    </ApplauseProvider>
+    <WikiCatalogDataProvider>
+      <ApplauseProvider
+        ActionButton={APPLAUSE_ACTION_BUTTON}
+        onNotice={showApplauseNotice}
+      >
+        <AuthClientComposition>
+          <SharingClientComposition>
+            <GalleryClientComposition>
+              {children}
+            </GalleryClientComposition>
+          </SharingClientComposition>
+        </AuthClientComposition>
+      </ApplauseProvider>
+    </WikiCatalogDataProvider>
   );
 }

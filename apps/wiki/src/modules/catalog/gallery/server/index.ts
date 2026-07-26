@@ -1,3 +1,7 @@
 import 'server-only';
 
-export { loadVersionGalleryData } from './gallery-data';
+export {
+  getGallerySearchIndexData,
+  getGallerySearchIndexResource,
+  loadVersionGalleryData,
+} from './gallery-data';

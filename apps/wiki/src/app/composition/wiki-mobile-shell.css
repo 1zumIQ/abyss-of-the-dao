@@ -16,6 +16,43 @@
     display: flex;
   }
 
+  .c-mobile-tabbar__item.c-wiki-main-navigation-link {
+    opacity: 1;
+    transition:
+      background-color 180ms ease,
+      color 180ms ease,
+      opacity 180ms ease,
+      transform 100ms ease;
+  }
+
+  .c-mobile-tabbar__item.c-wiki-main-navigation-link:has(
+    > .c-wiki-main-navigation-link__pending-marker[data-pending="true"]
+  ) {
+    color: #1d1608;
+    opacity: 1;
+    background: linear-gradient(
+      180deg,
+      var(--gold-bright, #e4c878),
+      var(--gold, #c8a45a)
+    );
+    box-shadow: 0 0.125rem 0.5rem color-mix(
+      in oklab,
+      var(--gold, #c8a45a) 40%,
+      transparent
+    );
+  }
+
+  .c-mobile-tabbar:has(
+    .c-wiki-main-navigation-link__pending-marker[data-pending="true"]
+  ) .c-wiki-main-navigation-link[aria-current="page"]:not(:has(
+    > .c-wiki-main-navigation-link__pending-marker[data-pending="true"]
+  )) {
+    color: var(--text-muted, #a89f8a);
+    opacity: 1;
+    background: transparent;
+    box-shadow: none;
+  }
+
   /* 桌面 sticky 头让位于移动端顶栏(对话框均 portal 到 body,不受影响) */
   .c-header {
     display: none;

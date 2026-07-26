@@ -84,11 +84,33 @@
 
 .c-header [data-slot="navigation-menu-link"] {
   color: var(--text-muted);
-  transition: color 0.2s ease;
+  opacity: 1;
+  transition: color 0.2s ease, opacity 0.2s ease;
 }
 
 .c-header [data-slot="navigation-menu-link"]:hover {
   color: var(--gold-bright);
+}
+
+.c-wiki-main-navigation-link__pending-marker {
+  display: none;
+}
+
+.c-header .c-wiki-main-navigation-link[aria-current="page"],
+.c-header .c-wiki-main-navigation-link:has(
+  > .c-wiki-main-navigation-link__pending-marker[data-pending="true"]
+) {
+  color: var(--gold-bright);
+  opacity: 1;
+}
+
+.c-header [data-slot="navigation-menu-list"]:has(
+  .c-wiki-main-navigation-link__pending-marker[data-pending="true"]
+) .c-wiki-main-navigation-link[aria-current="page"]:not(:has(
+  > .c-wiki-main-navigation-link__pending-marker[data-pending="true"]
+)) {
+  color: var(--text-muted);
+  opacity: 1;
 }
 
 @media (max-width: 48rem) {

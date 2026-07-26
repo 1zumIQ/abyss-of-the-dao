@@ -48,7 +48,6 @@ function makeCharacter(index: number): GalleryCharacter {
     image: `${name}.png`,
     imageThumb: `${name}.thumb.png`,
     cardSummary: '测试身份',
-    searchText: `${name} 测试资料`,
   };
 }
 
