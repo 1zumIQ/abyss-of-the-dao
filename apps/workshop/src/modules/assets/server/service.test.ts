@@ -6,7 +6,7 @@ import {
   WORKSHOP_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   WorkshopImageError,
-  type NormalizedPrivateImageMetadataV1,
+  type NormalizedPrivateImageMetadata,
 } from '@/modules/assets/domain';
 import {
   buildPrivateImageBlobPathname,
@@ -41,6 +41,7 @@ const claim: NormalizeImageClaim = Object.freeze({
   uploadedByteLength: 1,
   uploadedContentType: 'image/png',
   uploadedEtag: 'source-etag',
+  purpose: 'asset',
   expiresAt: new Date('2030-01-01T00:00:00.000Z'),
   existingObject: null,
 });
@@ -55,7 +56,7 @@ const reservedClaim: ReservedImageClaim = Object.freeze({
 
 const normalizedBytes = Buffer.from('normalized');
 const normalizedSha256 = createHash('sha256').update(normalizedBytes).digest('hex');
-const normalizedMetadata: NormalizedPrivateImageMetadataV1 = Object.freeze({
+const normalizedMetadata: NormalizedPrivateImageMetadata = Object.freeze({
   normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
   blobId: `sha256:${'a'.repeat(64)}`,
   sha256: 'a'.repeat(64),
@@ -63,6 +64,7 @@ const normalizedMetadata: NormalizedPrivateImageMetadataV1 = Object.freeze({
   width: 1,
   height: 1,
   byteLength: normalizedBytes.byteLength,
+  blurDataURL: 'data:image/webp;base64,AAAA',
 });
 const canonicalPathname = buildPrivateImageBlobPathname({
   packageRecordId: claim.packageRecordId,
@@ -314,6 +316,51 @@ describe('Workshop image normalization lease fencing', () => {
     expect(blob.privateStore.delete).not.toHaveBeenCalled();
     expect(completeExpiredUpload).not.toHaveBeenCalled();
   });
+
+  it('routes an LQIP failure through the shared failure ledger before any attach or Blob cleanup',
+    async () => {
+      const failNormalization = vi.fn(async () => ({
+        ok: true as const,
+        value: undefined,
+      }));
+      const planNormalizedImage = vi.fn();
+      const renewNormalizationLease = vi.fn();
+      const finalizeNormalization = vi.fn();
+      const attachImage = vi.fn();
+      const blob = blobPlatform();
+      const service = serviceWith(
+        {
+          failNormalization,
+          planNormalizedImage,
+          renewNormalizationLease,
+          finalizeNormalization,
+          attachImage,
+        },
+        blob.platform,
+        async () => {
+          throw new WorkshopImageError(
+            'NORMALIZATION_FAILED',
+            'Image normalization did not produce a valid WebP LQIP',
+          );
+        },
+      );
+
+      await expect(service.completeNormalization(claim)).rejects.toMatchObject({
+        code: 'NORMALIZATION_FAILED',
+        message: expect.stringContaining('LQIP'),
+      });
+      expect(failNormalization).toHaveBeenCalledWith(undefined, {
+        claim,
+        failureCode: 'NORMALIZATION_FAILED',
+        failedAt: new Date('2029-01-01T00:00:00.000Z'),
+      });
+      expect(planNormalizedImage).not.toHaveBeenCalled();
+      expect(renewNormalizationLease).not.toHaveBeenCalled();
+      expect(finalizeNormalization).not.toHaveBeenCalled();
+      expect(attachImage).not.toHaveBeenCalled();
+      expect(blob.privateStore.put).not.toHaveBeenCalled();
+      expect(blob.privateStore.delete).not.toHaveBeenCalled();
+    });
 });
 
 describe('Workshop image preview streaming', () => {

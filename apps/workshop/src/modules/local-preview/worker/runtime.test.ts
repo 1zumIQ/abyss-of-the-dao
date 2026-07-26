@@ -218,6 +218,7 @@ async function createSignedFixture(
         },
         dependencies: releaseDocumentInput.dependencies,
         conflicts: {},
+        thumbnail: null,
         artifact: {
           ...releaseDocumentInput.artifact,
           sha256: indexedArtifactSha256,
@@ -233,7 +234,7 @@ async function createSignedFixture(
     } satisfies RegistryIndex['packages'][number];
   });
   const index = {
-    schemaVersion: 2,
+    schemaVersion: 3,
     cardManifests: includeCardManifest ? [{
       coreVersion: '5.2.0',
       source: {
@@ -884,7 +885,7 @@ describe('Workshop preview Worker runtime', () => {
       result: expect.objectContaining({
         kind: 'directory',
         projection: expect.objectContaining({
-          schemaVersion: 1,
+          schemaVersion: 2,
           data: expect.objectContaining({
             items: [expect.objectContaining({ packageId })],
           }),

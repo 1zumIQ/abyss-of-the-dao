@@ -1,7 +1,7 @@
 import 'server-only';
 
 import {
-  packageListResponseDataSchemaV1,
+  packageListResponseDataSchemaV2,
   publicExactReleaseDetailSchemaV2,
   publicPackageDetailSchemaV2,
   publicPublisherDetailSchemaV1,
@@ -49,7 +49,7 @@ export function createWorkshopRegistryRequestService(
 ): WorkshopRegistryRouteService {
   return Object.freeze({
     async listPackages(_request, query) {
-      return packageListResponseDataSchemaV1.parse(
+      return packageListResponseDataSchemaV2.parse(
         await registry.listPackages(query),
       );
     },
@@ -99,7 +99,7 @@ export function createWorkshopRegistryRequestService(
       );
     },
     async listPublisherPackages(_request, publisherId, query) {
-      return packageListResponseDataSchemaV1.parse(
+      return packageListResponseDataSchemaV2.parse(
         await registry.listPublisherPackages(publisherId, query),
       );
     },

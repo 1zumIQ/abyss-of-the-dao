@@ -7,7 +7,7 @@ import {
   type WorkshopPreviewPackageIntent,
 } from '@/modules/local-preview/ui/session';
 import type { WorkshopPreviewWorkerViewStateV4 } from '@/modules/local-preview/worker';
-import type { ConsumerDirectoryItemV1 } from '@/modules/registry/domain';
+import type { ConsumerDirectoryItemV2 } from '@/modules/registry/domain';
 
 type PackageIntent = WorkshopPreviewWorkerViewStateV4['packageIntents'][number];
 type PackageNode = WorkshopPreviewWorkerViewStateV4['projection']['graph']['nodes'][number];
@@ -91,7 +91,7 @@ export function DirectoryPackageIntentAction({
   interactive,
   status,
 }: Readonly<{
-  item: ConsumerDirectoryItemV1;
+  item: ConsumerDirectoryItemV2;
   interactive: boolean;
   status: 'loading' | 'ready' | 'failed' | 'not-found';
 }>) {

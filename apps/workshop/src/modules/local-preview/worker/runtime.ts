@@ -67,8 +67,8 @@ import {
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
   type ConsumerReleaseContentV1,
   type PublicIndexQuery,
-  type RegistryAvailablePackageV2,
-  type ReleaseDocumentWireV1,
+  type RegistryAvailablePackageV3,
+  type ReleaseDocument,
   type RegistrySnapshotDescriptorWireV1,
 } from '@/modules/registry/domain';
 import {
@@ -196,16 +196,16 @@ type PendingConsumerReleaseContent = {
   readonly continuationId: string;
   readonly sessionEpoch: number;
   readonly registry: RegistryState;
-  readonly workshopPackage: RegistryAvailablePackageV2;
+  readonly workshopPackage: RegistryAvailablePackageV3;
   readonly version: string;
   readonly byteLength: number;
 };
 
 type CachedConsumerReleaseContent = Readonly<{
   registry: RegistryState;
-  workshopPackage: RegistryAvailablePackageV2;
+  workshopPackage: RegistryAvailablePackageV3;
   version: string;
-  document: ReleaseDocumentWireV1;
+  document: ReleaseDocument;
   overview: ConsumerReleaseContentV1;
   byteLength: number;
 }>;
@@ -1393,7 +1393,10 @@ export class WorkshopPreviewWorkerRuntime {
     this.#registry = Object.freeze({
       descriptor: accepted.descriptor,
       index,
-      query: createPublicIndexQuery(index.current),
+      query: createPublicIndexQuery(
+        index.current,
+        accepted.descriptor.contentBaseUrl,
+      ),
     });
     this.#scheduleExpiry();
   }

@@ -9,7 +9,7 @@ import { canonicalizeJson } from '@daoyuan/catalog-data/workshop-card-manifests'
 import {
   encodeRegistryCanonicalJson,
   decodeRegistryIndexWire,
-  registryIndexWireSchemaV2,
+  registryIndexWireSchemaV3,
   verifyRegistryIndexCanonicalBytes,
 } from '@/modules/registry/domain';
 
@@ -129,7 +129,7 @@ async function bind(
     cardManifests: manifests,
     packages: [],
   });
-  const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV2, wire);
+  const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV3, wire);
   const pinnedIndex = await verifyRegistryIndexCanonicalBytes(encoded.bytes);
   return bindLocalSnapshotToCardManifest(
     decodeLocalSnapshotBytes(encode(card)),
@@ -289,7 +289,7 @@ describe('V1 exact local CardManifest binding', () => {
       packages: [],
     });
     const encodedIndex = encodeRegistryCanonicalJson(
-      registryIndexWireSchemaV2,
+      registryIndexWireSchemaV3,
       wire,
     );
     const pinnedIndex = await verifyRegistryIndexCanonicalBytes(encodedIndex.bytes);
@@ -310,7 +310,7 @@ describe('V1 exact local CardManifest binding', () => {
       packages: [],
     });
     const encodedIndex = encodeRegistryCanonicalJson(
-      registryIndexWireSchemaV2,
+      registryIndexWireSchemaV3,
       wire,
     );
     const pinnedIndex = await verifyRegistryIndexCanonicalBytes(encodedIndex.bytes);

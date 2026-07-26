@@ -21,6 +21,7 @@ export default async function DraftBasicPage({ params, searchParams }: {
   if (!bundle) notFound();
   const props = assertAuthoringBrowserProps({
     initial: bundle.getBasic(),
+    initialAssets: bundle.assets,
     editable: bundle.editor.permissions.canEdit && !bundle.editor.draft.frozen,
     focusPointer: navigation.focusPointer,
   });

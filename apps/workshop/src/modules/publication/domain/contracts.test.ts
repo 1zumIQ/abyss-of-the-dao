@@ -28,7 +28,7 @@ import {
   releaseAssetPathname,
   requireExecutablePublicationBuildPlan,
   type FrozenPublicationPlanV2,
-  type PackageReleasePrivateDataV2,
+  type PackageReleasePrivateDataV3,
   type PublicationAttemptDataV1,
   type PublicationObjectLedgerDataV2,
 } from './index';
@@ -189,6 +189,7 @@ function assetObject(status: 'planned' | 'written' | 'verified' = 'verified') {
       width: 64,
       height: 64,
       byteLength: 128,
+      blurDataURL: 'data:image/webp;base64,AAAA',
     },
     createdAt: times.created,
     updatedAt: status === 'planned' ? times.created : times.finished,
@@ -276,7 +277,7 @@ function worldbook() {
   };
 }
 
-function releaseFixture(): PackageReleasePrivateDataV2 {
+function releaseFixture(): PackageReleasePrivateDataV3 {
   const assetPath = 'assets/snow.webp';
   const archivePath = `worldbooks/${entryId}.json`;
   const assetPathname = releaseAssetPathname(ids.packageRecord, version, assetSha);
@@ -298,7 +299,10 @@ function releaseFixture(): PackageReleasePrivateDataV2 {
     width: 64,
     height: 64,
     byteLength: 128,
+    blurDataURL: 'data:image/webp;base64,AAAA',
   };
+  const { blurDataURL, ...submissionSourceMetadata } = normalizedMetadata;
+  void blurDataURL;
   const content = submissionContentCodec.encode({
     package: packageIdentity,
     summary: 'A snow package',
@@ -318,7 +322,7 @@ function releaseFixture(): PackageReleasePrivateDataV2 {
           environment: 'preview',
           releaseId: ids.release,
           assetId,
-          ...normalizedMetadata,
+          ...submissionSourceMetadata,
         },
       },
     },

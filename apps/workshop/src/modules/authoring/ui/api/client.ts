@@ -5,11 +5,12 @@ import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
 
 import {
-  attachedNormalizedImageSchemaV1,
-  begunImageUploadSchemaV1,
-  normalizedImageUploadSchemaV1,
-  type AttachedNormalizedImageV1,
-  type NormalizedImageUploadV1,
+  attachedNormalizedImageSchemaV2,
+  begunImageUploadSchemaV2,
+  normalizedImageUploadSchemaV2,
+  type AttachedNormalizedImageV2,
+  type NormalizedImageUploadV2,
+  type WorkshopImageUploadPurpose,
 } from '@/modules/assets/domain';
 import {
   createdDraftEntrySchemaV1,
@@ -653,28 +654,42 @@ export async function deleteAsset(input: Readonly<{
   );
 }
 
+export async function deleteCover(input: Readonly<{
+  draftId: string;
+  assetId: string;
+  expectedRevision: number;
+}>) {
+  return requestData(
+    draftPath(input.draftId, '/cover'),
+    deletedDraftAssetSchemaV1,
+    jsonRequest('DELETE', { schemaVersion: 1, data: input }),
+  );
+}
+
 export async function uploadAndAttachImage(input: Readonly<{
   file: File;
   draftId: string;
   expectedRevision: number;
+  purpose: WorkshopImageUploadPurpose;
   operation:
     | Readonly<{ kind: 'create'; label: string; path: string }>
     | Readonly<{ kind: 'replace'; assetId: string }>;
   onProgress?: (percentage: number) => void;
 }>): Promise<Readonly<{
-  normalized: NormalizedImageUploadV1['data'];
-  attached: AttachedNormalizedImageV1['data'];
+  normalized: NormalizedImageUploadV2['data'];
+  attached: AttachedNormalizedImageV2['data'];
 }>> {
   const clientRequestId = uuidV7();
   const begun = await requestEnvelope(
     '/workshop/api/assets/upload-intents',
-    begunImageUploadSchemaV1,
+    begunImageUploadSchemaV2,
     jsonRequest('POST', {
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
         draftId: input.draftId,
         clientRequestId,
         declaredByteLength: input.file.size,
+        purpose: input.purpose,
       },
     }),
   );
@@ -688,17 +703,17 @@ export async function uploadAndAttachImage(input: Readonly<{
   });
   const normalized = await requestEnvelope(
     `/workshop/api/assets/upload-intents/${encoded(begun.data.uploadIntentId)}/normalize`,
-    normalizedImageUploadSchemaV1,
+    normalizedImageUploadSchemaV2,
     jsonRequest('POST', {
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: { uploadIntentId: begun.data.uploadIntentId },
     }),
   );
   const attached = await requestEnvelope(
     `/workshop/api/assets/upload-intents/${encoded(begun.data.uploadIntentId)}/attach`,
-    attachedNormalizedImageSchemaV1,
+    attachedNormalizedImageSchemaV2,
     jsonRequest('POST', {
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
         draftId: input.draftId,
         uploadIntentId: begun.data.uploadIntentId,

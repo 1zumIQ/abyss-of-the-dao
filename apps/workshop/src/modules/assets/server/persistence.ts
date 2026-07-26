@@ -1,8 +1,9 @@
 import 'server-only';
 
 import type {
-  NormalizedPrivateImageMetadataV1,
+  NormalizedPrivateImageMetadata,
   WorkshopImageErrorCode,
+  WorkshopImageUploadPurpose,
   WorkshopSourceImageMediaType,
 } from '@/modules/assets/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
@@ -30,6 +31,7 @@ export type PersistedUploadIntent = Readonly<{
   draftId: string;
   environment: 'preview' | 'production';
   quarantinePathname: ServerOwnedBlobPathname;
+  purpose: WorkshopImageUploadPurpose;
   declaredByteLength: number;
   reservedBytes: number;
   uploadTokenExpiresAt: Date;
@@ -42,6 +44,7 @@ export type BeginImageUploadRecord = Readonly<{
   draftId: string;
   clientRequestId: string;
   declaredByteLength: number;
+  purpose: WorkshopImageUploadPurpose;
   uploadIntentId: string;
   privateObjectId: string;
   quarantinePathname: ServerOwnedBlobPathname;
@@ -91,7 +94,7 @@ export type PersistedPrivateImageObject = Readonly<{
   pathname: ServerOwnedBlobPathname;
   blobUrl: string | null;
   etag: string | null;
-  metadata: NormalizedPrivateImageMetadataV1;
+  metadata: NormalizedPrivateImageMetadata;
   referenceCount: number;
   quotaReleasedAt: Date | null;
 }>;
@@ -106,6 +109,7 @@ export type NormalizeImageClaim = Readonly<{
   privateObjectId: string;
   environment: 'preview' | 'production';
   quarantinePathname: ServerOwnedBlobPathname;
+  purpose: WorkshopImageUploadPurpose;
   declaredByteLength: number;
   uploadedByteLength: number;
   uploadedContentType: WorkshopSourceImageMediaType;
@@ -125,7 +129,7 @@ export type ReservedImageClaim = Readonly<{
 export type ReadyImageClaim = Readonly<{
   kind: 'ready';
   uploadIntentId: string;
-  metadata: NormalizedPrivateImageMetadataV1;
+  metadata: NormalizedPrivateImageMetadata;
 }>;
 
 export type ClaimImageNormalizationRecord = Readonly<{
@@ -140,7 +144,7 @@ export type ClaimImageNormalizationRecord = Readonly<{
 export type PlanNormalizedImageRecord = Readonly<{
   claim: NormalizeImageClaim;
   pathname: ServerOwnedBlobPathname;
-  metadata: NormalizedPrivateImageMetadataV1;
+  metadata: NormalizedPrivateImageMetadata;
   plannedAt: Date;
 }>;
 
@@ -153,7 +157,7 @@ export type RenewImageNormalizationLeaseRecord = Readonly<{
 export type FinalizeImageNormalizationRecord = Readonly<{
   claim: NormalizeImageClaim;
   pathname: ServerOwnedBlobPathname;
-  metadata: NormalizedPrivateImageMetadataV1;
+  metadata: NormalizedPrivateImageMetadata;
   blobUrl: string;
   etag: string;
   completedAt: Date;
@@ -327,7 +331,7 @@ export interface WorkshopImageAssetPersistence<Transaction> {
   finalizeNormalization(
     transaction: Transaction,
     record: FinalizeImageNormalizationRecord,
-  ): Promise<WorkshopImagePersistenceResult<NormalizedPrivateImageMetadataV1>>;
+  ): Promise<WorkshopImagePersistenceResult<NormalizedPrivateImageMetadata>>;
   failNormalization(
     transaction: Transaction,
     record: FailImageNormalizationRecord,

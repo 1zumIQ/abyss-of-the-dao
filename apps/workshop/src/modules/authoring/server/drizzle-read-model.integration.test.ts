@@ -725,11 +725,11 @@ describe('Workshop authoring private read models', () => {
           private_object_id, source_upload_intent_id, owner_profile_id,
           package_record_id, environment, state, pathname, blob_url, blob_id,
           sha256, mime_type, normalizer_version, width, height, byte_length,
-          etag, reference_count, mutable_reference_count
+          blur_data_url, etag, reference_count, mutable_reference_count
         ) values (
           $1, $2, $3, $4, 'preview', 'active', $5, $6, $7, $8,
           'image/webp', 'sharp-static-webp-v1', 64, 96, 4096,
-          'private-etag', 1, 1
+          'data:image/webp;base64,AAAA', 'private-etag', 1, 1
         )
       `, [
         ids.privateObject,

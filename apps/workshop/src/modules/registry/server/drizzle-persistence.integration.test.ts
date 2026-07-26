@@ -277,11 +277,12 @@ beforeEach(async () => {
       insert into workshop_package_release_assets (
         release_id, package_record_id, asset_id, object_id, label,
         virtual_path, blob_id, sha256, normalizer_version, mime_type,
-        width, height, byte_length, store_identity, pathname, url,
+        width, height, byte_length, blur_data_url, store_identity, pathname, url,
         download_url, etag
       ) values (
         $1, $2, $3, $4, 'Snow image', 'assets/snow.webp', $5, $6,
         'sharp-static-webp-v1', 'image/webp', 64, 64, 128,
+        'data:image/webp;base64,AAAA',
         'workshop-preview-blob-public', 'packages/image.webp',
         'https://public.example/image.webp',
         'https://public.example/image.webp?download=1', 'asset-etag'

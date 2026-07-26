@@ -25,8 +25,8 @@ import {
   type SelectedResolutionNode,
 } from '@/modules/resolution/domain';
 import type {
-  RegistryAvailablePackageReleaseV2,
-  RegistryAvailablePackageV2,
+  RegistryAvailablePackageReleaseV3,
+  RegistryAvailablePackageV3,
   RegistryCardManifestV1,
   RegistryIndex,
 } from '@/modules/registry/domain';
@@ -45,7 +45,7 @@ const DEFAULT_MAX_SOLVER_ITERATIONS = 2_000_000;
 const DEFAULT_MAX_DURATION_MS = 5_000;
 
 type AvailableRelease = Extract<
-  RegistryAvailablePackageReleaseV2,
+  RegistryAvailablePackageReleaseV3,
   { availability: 'available' }
 >;
 
@@ -61,7 +61,7 @@ type CatalogNode = Readonly<{
   nodeId: string;
   kind: 'component' | 'dlc' | 'mod' | 'unknown-package';
   versions: readonly CatalogVersion[];
-  packageRecord: RegistryAvailablePackageV2 | null;
+  packageRecord: RegistryAvailablePackageV3 | null;
 }>;
 
 type CompiledSolverInput = Readonly<{

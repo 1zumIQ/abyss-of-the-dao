@@ -847,6 +847,7 @@ function registryReleaseSource() {
     },
     dependencies: { [relationTargetPackageId]: '^1.0.0' },
     conflicts: {},
+    thumbnail: null,
     releaseDocument: {
       pathname:
         `packages/${ids.packageRecord}/releases/${draft.version}/release-document.json`,
@@ -855,7 +856,6 @@ function registryReleaseSource() {
       mediaType: 'application/json',
     },
     artifact: {
-      pathname: `packages/${ids.packageRecord}/releases/${draft.version}/artifact.dymod`,
       sha256: 'd'.repeat(64),
       byteLength: 1_024,
       mediaType: 'application/vnd.daoyuan.dymod+zip',

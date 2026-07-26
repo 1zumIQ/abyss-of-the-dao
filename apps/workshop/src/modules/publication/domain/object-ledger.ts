@@ -4,7 +4,10 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import { normalizedPrivateImageMetadataSchemaV1 } from '@/modules/assets/domain';
+import {
+  normalizedPrivateImageMetadataSchemaV1,
+  workshopImageBlurDataUrlSchema,
+} from '@/modules/assets/domain';
 import {
   assetIdSchema,
   sha256Schema,
@@ -42,6 +45,7 @@ export const publicationAssetObjectDescriptorSchemaV1 = z.strictObject({
   kind: z.literal('asset'),
   assetId: assetIdSchema,
   ...normalizedPrivateImageMetadataSchemaV1.shape,
+  blurDataURL: workshopImageBlurDataUrlSchema.optional(),
 });
 
 export const publicationArtifactObjectDescriptorSchemaV1 = z.strictObject({
@@ -391,6 +395,13 @@ export const publicationObjectLedgerCurrentDataSchemaV2 =
         code: 'custom',
         path: ['store'],
         message: 'Current publication writers must store artifacts privately',
+      });
+    }
+    if (ledger.object.kind === 'asset' && ledger.object.blurDataURL === undefined) {
+      context.addIssue({
+        code: 'custom',
+        path: ['object', 'blurDataURL'],
+        message: 'Current publication assets must freeze a valid blurDataURL',
       });
     }
   });

@@ -12,10 +12,10 @@ import {
   consumerExactReleasePageCodec,
   consumerPackagePageCodec,
   consumerPublisherPageCodec,
-  type ConsumerDirectoryPageV1,
+  type ConsumerDirectoryPageV2,
   type ConsumerExactReleasePageV1,
   type ConsumerPackagePageV1,
-  type ConsumerPublisherPageV1,
+  type ConsumerPublisherPageV2,
 } from '@/modules/registry/domain';
 
 import {
@@ -217,24 +217,24 @@ function requireResult<ResultKind extends Exclude<
   >;
 }
 
-const decodeDirectoryInitial = (input: unknown): ConsumerDirectoryPageV1 => (
+const decodeDirectoryInitial = (input: unknown): ConsumerDirectoryPageV2 => (
   consumerDirectoryPageCodec.decode(input).data
 );
 const decodeDirectoryResult = (
   result: WorkshopConsumerRegistryQueryResultV1,
-): ConsumerDirectoryPageV1 | null => {
+): ConsumerDirectoryPageV2 | null => {
   const matched = requireResult(result, 'directory');
   return matched === null
     ? null
     : consumerDirectoryPageCodec.decode(matched.projection).data;
 };
 
-const decodePublisherInitial = (input: unknown): ConsumerPublisherPageV1 => (
+const decodePublisherInitial = (input: unknown): ConsumerPublisherPageV2 => (
   consumerPublisherPageCodec.decode(input).data
 );
 const decodePublisherResult = (
   result: WorkshopConsumerRegistryQueryResultV1,
-): ConsumerPublisherPageV1 | null => {
+): ConsumerPublisherPageV2 | null => {
   const matched = requireResult(result, 'publisher');
   return matched === null
     ? null
@@ -268,9 +268,9 @@ const decodeExactReleaseResult = (
 };
 
 export function usePinnedDirectoryProjection(options: Omit<
-  PinnedProjectionOptions<ConsumerDirectoryPageV1>,
+  PinnedProjectionOptions<ConsumerDirectoryPageV2>,
   'decodeInitial' | 'decodeResult'
->): PinnedConsumerProjection<ConsumerDirectoryPageV1> {
+>): PinnedConsumerProjection<ConsumerDirectoryPageV2> {
   return usePinnedConsumerProjection({
     ...options,
     decodeInitial: decodeDirectoryInitial,
@@ -279,9 +279,9 @@ export function usePinnedDirectoryProjection(options: Omit<
 }
 
 export function usePinnedPublisherProjection(options: Omit<
-  PinnedProjectionOptions<ConsumerPublisherPageV1>,
+  PinnedProjectionOptions<ConsumerPublisherPageV2>,
   'decodeInitial' | 'decodeResult'
->): PinnedConsumerProjection<ConsumerPublisherPageV1> {
+>): PinnedConsumerProjection<ConsumerPublisherPageV2> {
   return usePinnedConsumerProjection({
     ...options,
     decodeInitial: decodePublisherInitial,

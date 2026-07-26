@@ -17,7 +17,7 @@ import {
   projectConsumerReleaseStyleDetailPage,
   projectConsumerReleaseStylePage,
 } from './release-document-presentation';
-import { registryAvailablePackageSchemaV1 } from './snapshot-index';
+import { registryAvailablePackageSchemaV3 } from './snapshot-index';
 
 const packageId = 'dlc:daoyuan.presentation';
 const packageRecordId = '018f0000-0000-7000-8000-000000000001';
@@ -124,6 +124,7 @@ function fixture(availability: 'available' | 'yanked' = 'available') {
     },
     dependencies,
     conflicts: {},
+    thumbnail: null,
     artifact: document.artifact,
     releaseDocument: {
       pathname: `packages/${packageRecordId}/releases/${version}/release-document.json`,
@@ -132,21 +133,12 @@ function fixture(availability: 'available' | 'yanked' = 'available') {
       mediaType: 'application/json',
     },
   } as const;
-  const release = availability === 'available'
-    ? {
-        ...commonRelease,
-        artifact: {
-          ...commonRelease.artifact,
-          pathname: `packages/${packageRecordId}/releases/${version}/artifact.dymod`,
-        },
-      }
-    : commonRelease;
-  const workshopPackage = registryAvailablePackageSchemaV1.parse({
+  const workshopPackage = registryAvailablePackageSchemaV3.parse({
     packageId,
     type: 'dlc',
     availability: 'available',
     publisher: null,
-    releases: [release],
+    releases: [commonRelease],
   });
   return { document, workshopPackage };
 }
@@ -580,7 +572,7 @@ describe('consumer ReleaseDocument presentation', () => {
 
   it('fails closed on duplicated Index fact drift and unknown future views', () => {
     const current = fixture();
-    const drifted = registryAvailablePackageSchemaV1.parse({
+    const drifted = registryAvailablePackageSchemaV3.parse({
       ...current.workshopPackage,
       releases: [{
         ...current.workshopPackage.releases[0],

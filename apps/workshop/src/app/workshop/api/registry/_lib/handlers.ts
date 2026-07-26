@@ -6,9 +6,10 @@ import { hasNoQueryParameters } from '@/app/workshop/api/_lib/http';
 import { packageVersionSchema, publisherIdSchema } from '@/modules/content/domain';
 import {
   WorkshopRegistryProtocolSchemaVersion,
+  WorkshopRegistryPackageListResponseSchemaVersion,
   exactReleaseDetailResponseCodec,
   packageDetailResponseCodec,
-  packageListResponseEnvelopeSchemaV1,
+  packageListResponseEnvelopeSchemaV2,
   publisherDetailResponseEnvelopeSchemaV1,
   registryArtifactDownloadApiPath,
   registryReleaseReadmeRawApiPath,
@@ -19,7 +20,7 @@ import {
   releaseReadmeResponseEnvelopeSchemaV1,
   releaseRelationsResponseCodec,
   type PackageListQueryV1,
-  type PackageListResponseDataV1,
+  type PackageListResponseDataV2,
   type PublisherPackageListQueryV1,
   type PublicExactReleaseDetailV2,
   type PublicPackageDetailV2,
@@ -76,7 +77,7 @@ export type WorkshopRegistryRouteService = Readonly<{
     request: Request,
     query: PackageListQueryV1,
     environment?: WorkshopEnvironment,
-  ) => Promise<PackageListResponseDataV1>;
+  ) => Promise<PackageListResponseDataV2>;
   getLatestPackage: (
     request: Request,
     input: WorkshopRegistryPackageInput,
@@ -127,7 +128,7 @@ export type WorkshopRegistryRouteService = Readonly<{
     publisherId: string,
     query: PublisherPackageListQueryV1,
     environment?: WorkshopEnvironment,
-  ) => Promise<PackageListResponseDataV1>;
+  ) => Promise<PackageListResponseDataV2>;
   listTargets: (
     request: Request,
     query: RegistryTargetsQueryV1,
@@ -242,8 +243,8 @@ export function createWorkshopRegistryHttpHandlers(
         query,
         dependencies.environment,
       );
-      return workshopBrowserJsonResponse(packageListResponseEnvelopeSchemaV1, {
-        schemaVersion: WorkshopRegistryProtocolSchemaVersion,
+      return workshopBrowserJsonResponse(packageListResponseEnvelopeSchemaV2, {
+        schemaVersion: WorkshopRegistryPackageListResponseSchemaVersion,
         data,
       }, { headers: WORKSHOP_REGISTRY_NO_STORE_HEADERS });
     } catch (error) {
@@ -577,8 +578,8 @@ export function createWorkshopRegistryHttpHandlers(
     if (!query) return workshopRegistryHttpError('INVALID_REQUEST');
 
     try {
-      const envelope = encodeWorkshopBrowserJson(packageListResponseEnvelopeSchemaV1, {
-        schemaVersion: WorkshopRegistryProtocolSchemaVersion,
+      const envelope = encodeWorkshopBrowserJson(packageListResponseEnvelopeSchemaV2, {
+        schemaVersion: WorkshopRegistryPackageListResponseSchemaVersion,
         data: await dependencies.getRequestService().listPublisherPackages(
           request,
           input.publisherId,

@@ -37,7 +37,10 @@ import type {
 } from '@/platform/blob';
 
 import { createEd25519RegistrySnapshotDescriptorSignerV1 } from './signer';
-import { createWorkshopRegistryPublicationService } from './service';
+import {
+  createWorkshopRegistryPublicationService,
+  projectReleaseThumbnail,
+} from './service';
 
 vi.mock('./release-document-projector', async (importOriginal) => {
   const original = await importOriginal<typeof import('./release-document-projector')>();
@@ -45,8 +48,8 @@ vi.mock('./release-document-projector', async (importOriginal) => {
   const entryId = 'entry_018f0000-0000-7000-8000-000000000010';
   return {
     ...original,
-    projectReleaseDocumentWireV1: () => ({
-      schemaVersion: 1,
+    projectReleaseDocumentWireV2: () => ({
+      schemaVersion: 2,
       package: {
         type: 'mod',
         id: `mod:${publisherId}.service_fixture`,
@@ -118,6 +121,61 @@ const IDS = Object.freeze({
 
 const NOW = '2026-07-20T03:04:05.006Z';
 const PUBLISHED_AT = '2026-07-20T03:00:00.000Z';
+
+function thumbnailAsset(path: string, hashCharacter: string) {
+  const sha256 = hashCharacter.repeat(64);
+  return {
+    label: path,
+    path,
+    pathname:
+      `packages/${IDS.packageRecord}/releases/1.0.0/assets/${sha256}.webp`,
+    normalizerVersion: 'sharp-static-webp-v1' as const,
+    blobId: `sha256:${sha256}` as const,
+    sha256,
+    byteLength: 512,
+    mediaType: 'image/webp' as const,
+    width: 16,
+    height: 9,
+    blurDataURL: 'data:image/webp;base64,AAAA',
+  };
+}
+
+describe('Registry release thumbnail selection', () => {
+  const firstAssetId = 'asset_018f0000-0000-7000-8000-000000000011';
+  const secondAssetId = 'asset_018f0000-0000-7000-8000-000000000012';
+  const coverAssetId = 'asset_018f0000-0000-7000-8000-000000000013';
+
+  it('prefers the explicit cover regardless of asset identity order', () => {
+    const cover = thumbnailAsset('assets/cover.webp', 'c');
+
+    expect(projectReleaseThumbnail({
+      [firstAssetId]: thumbnailAsset('assets/first.webp', 'a'),
+      [coverAssetId]: cover,
+    })).toEqual({
+      pathname: cover.pathname,
+      sha256: cover.sha256,
+      byteLength: cover.byteLength,
+      mediaType: cover.mediaType,
+      width: cover.width,
+      height: cover.height,
+      blurDataURL: cover.blurDataURL,
+    });
+  });
+
+  it('uses binary assetId order for image fallback and null only for no images', () => {
+    const first = thumbnailAsset('assets/first.webp', 'a');
+
+    expect(projectReleaseThumbnail({
+      [secondAssetId]: thumbnailAsset('assets/second.webp', 'b'),
+      [firstAssetId]: first,
+    })).toMatchObject({
+      pathname: first.pathname,
+      sha256: first.sha256,
+      blurDataURL: first.blurDataURL,
+    });
+    expect(projectReleaseThumbnail({})).toBeNull();
+  });
+});
 const CONTENT_BASE = 'https://workshop-content.example/';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const packageId = `mod:${publisherId}.service_fixture`;
@@ -872,9 +930,14 @@ function createHarness(options: Readonly<{
       publisherDisplayName = displayName;
     },
     downgradePreparedRequestToV1: () => {
-      if (request?.source.kind !== 'release_published') {
+      if (
+        request?.source.kind !== 'release_published'
+        || 'sourceSchemaVersion' in request.source
+      ) {
         throw new Error('missing release publication request');
       }
+      const { thumbnail, ...legacyReleaseBase } = request.source.release;
+      void thumbnail;
       const legacyEnvelope = {
         schemaVersion: 1 as const,
         data: {
@@ -882,7 +945,13 @@ function createHarness(options: Readonly<{
           releasePublicationId: request.source.releasePublicationId,
           plannedReleaseId: request.source.plannedReleaseId,
           package: request.source.package,
-          release: request.source.release,
+          release: {
+            ...legacyReleaseBase,
+            artifact: {
+              pathname: artifactPath,
+              ...legacyReleaseBase.artifact,
+            },
+          },
         },
       };
       const legacySource = registrySnapshotPublicationSourceCodec.decode(legacyEnvelope);

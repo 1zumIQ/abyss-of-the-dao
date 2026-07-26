@@ -26,7 +26,10 @@ import {
   publicReleaseReadmeSchemaV1,
   publicReleaseRelationItemSchemaV1,
 } from './contracts';
-import type { ReleaseDocumentWireV1 } from './release-document';
+import {
+  releaseDocumentAssetEntries,
+  type ReleaseDocument as ReleaseDocumentWireV1,
+} from './release-document';
 import {
   registryArtifactDownloadApiPath,
   registryArtifactDownloadPathSchemaV1,
@@ -38,8 +41,8 @@ import {
   registryReleaseAvailabilitySchemaV1,
 } from './snapshot-common';
 import type {
-  RegistryAvailablePackageReleaseV2,
-  RegistryAvailablePackageV2,
+  RegistryAvailablePackageReleaseV3 as RegistryAvailablePackageReleaseV2,
+  RegistryAvailablePackageV3 as RegistryAvailablePackageV2,
 } from './snapshot-index';
 import { assertReleaseDocumentMatchesIndexReleaseV1 } from './snapshot-verification';
 
@@ -774,7 +777,7 @@ function projectAllReleaseAssets(
   contentBaseUrl: string,
   document: ReleaseDocumentWireV1,
 ) {
-  return Object.entries(document.assets)
+  return releaseDocumentAssetEntries(document)
     .sort(([left], [right]) => compareBinaryText(left, right))
     .map(([assetId, asset]) => ({
       assetId,
@@ -1113,7 +1116,7 @@ export function projectMaterializedReleaseDocument(
       version,
       ...createPublicReleaseReadmePreview(document.readme),
       rawUrl: registryReleaseReadmeRawApiPath(packageId, version),
-      allowedImageUrls: Object.entries(document.assets)
+      allowedImageUrls: releaseDocumentAssetEntries(document)
         .sort(([left], [right]) => compareBinaryText(left, right))
         .map(([, { pathname }]) => resolveImmutableContentUrl(
           contentBaseUrl,
@@ -1159,7 +1162,7 @@ export function projectConsumerReleaseContent(
   );
   const readmePreview = createPublicReleaseReadmePreview(document.readme);
   const styleProjection = projectReleaseStyles(document);
-  const allowedImageUrls = Object.entries(document.assets)
+  const allowedImageUrls = releaseDocumentAssetEntries(document)
     .sort(([left], [right]) => compareBinaryText(left, right))
     .map(([, { pathname }]) => resolveImmutableContentUrl(contentBaseUrl, pathname));
 

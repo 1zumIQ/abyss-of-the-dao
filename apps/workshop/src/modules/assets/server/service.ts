@@ -3,24 +3,24 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 
 import {
-  attachedNormalizedImageSchemaV1,
-  attachNormalizedImageCommandSchemaV1,
-  beginImageUploadCommandSchemaV1,
-  begunImageUploadSchemaV1,
+  attachedNormalizedImageSchemaV2,
+  attachNormalizedImageCommandCodec,
+  beginImageUploadCommandCodec,
+  begunImageUploadSchemaV2,
   getDraftAssetPreviewCommandSchemaV1,
   getPrivateImagePreviewCommandSchemaV1,
-  normalizeImageUploadCommandSchemaV1,
-  normalizedImageUploadSchemaV1,
+  normalizeImageUploadCommandCodec,
+  normalizedImageUploadSchemaV2,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
   WorkshopImageError,
   workshopSourceImageMediaTypeSchema,
-  type AttachedNormalizedImageV1,
-  type BegunImageUploadV1,
-  type NormalizedImageUploadV1,
-  type NormalizedPrivateImageMetadataV1,
+  type AttachedNormalizedImageV2,
+  type BegunImageUploadV2,
+  type NormalizedImageUploadV2,
+  type NormalizedPrivateImageMetadata,
   type WorkshopImageErrorCode,
 } from '@/modules/assets/domain';
 import {
@@ -106,6 +106,7 @@ const failureMessages: Readonly<Record<WorkshopImageErrorCode, string>> = {
   PRIVATE_IMAGE_NOT_AVAILABLE: 'The requested private image is not available',
   ASSET_NOT_FOUND: 'The requested Workshop asset does not exist',
   ASSET_PATH_CONFLICT: 'The Workshop asset path is already in use',
+  UPLOAD_PURPOSE_MISMATCH: 'The image upload purpose does not match its asset path',
   DRAFT_NOT_EDITABLE: 'The requested Workshop draft is not editable',
   DRAFT_REVISION_CONFLICT: 'The Workshop draft revision is stale',
 };
@@ -227,7 +228,7 @@ export type WorkshopImageAssetService<Transaction> = Readonly<{
     actor: WorkshopActor,
     transaction: Transaction,
     command: unknown,
-  ) => Promise<BegunImageUploadV1>;
+  ) => Promise<BegunImageUploadV2>;
   authorizeUpload: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -248,12 +249,12 @@ export type WorkshopImageAssetService<Transaction> = Readonly<{
   completeNormalization: (
     claim: NormalizeImageClaim | ReadyImageClaim,
     options?: WorkshopBlobOperationOptions,
-  ) => Promise<NormalizedImageUploadV1>;
+  ) => Promise<NormalizedImageUploadV2>;
   attachImage: (
     actor: WorkshopActor,
     transaction: Transaction,
     command: unknown,
-  ) => Promise<AttachedNormalizedImageV1>;
+  ) => Promise<AttachedNormalizedImageV2>;
   getPreviewDescriptor: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -334,8 +335,8 @@ function summarizeMaintenanceBatch(results: readonly boolean[]): WorkshopImageMa
 }
 
 function sameNormalizedMetadata(
-  left: NormalizedPrivateImageMetadataV1,
-  right: NormalizedPrivateImageMetadataV1,
+  left: NormalizedPrivateImageMetadata,
+  right: NormalizedPrivateImageMetadata,
 ): boolean {
   return left.normalizerVersion === right.normalizerVersion
     && left.blobId === right.blobId
@@ -343,15 +344,16 @@ function sameNormalizedMetadata(
     && left.mimeType === right.mimeType
     && left.width === right.width
     && left.height === right.height
-    && left.byteLength === right.byteLength;
+    && left.byteLength === right.byteLength
+    && left.blurDataURL === right.blurDataURL;
 }
 
 function normalizedResponse(
   uploadIntentId: string,
-  metadata: NormalizedPrivateImageMetadataV1,
-): NormalizedImageUploadV1 {
-  return normalizedImageUploadSchemaV1.parse({
-    schemaVersion: 1,
+  metadata: NormalizedPrivateImageMetadata,
+): NormalizedImageUploadV2 {
+  return normalizedImageUploadSchemaV2.parse({
+    schemaVersion: 2,
     data: {
       uploadIntentId,
       status: 'ready',
@@ -360,6 +362,7 @@ function normalizedResponse(
       width: metadata.width,
       height: metadata.height,
       byteLength: metadata.byteLength,
+      blurDataURL: metadata.blurDataURL,
     },
   });
 }
@@ -611,6 +614,7 @@ export function createWorkshopImageAssetService<Transaction>(
     return normalizeImage({
       bytes,
       declaredMediaType: claim.uploadedContentType,
+      purpose: claim.purpose,
     });
   }
 
@@ -632,7 +636,7 @@ export function createWorkshopImageAssetService<Transaction>(
   return Object.freeze({
     async beginUpload(actor, transaction, rawCommand) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
-      const command = beginImageUploadCommandSchemaV1.parse(rawCommand);
+      const command = beginImageUploadCommandCodec.decode(rawCommand);
       const createdAt = now();
       const uploadIntentId = generateId();
       const privateObjectId = generateId();
@@ -642,6 +646,7 @@ export function createWorkshopImageAssetService<Transaction>(
         draftId: command.data.draftId,
         clientRequestId: command.data.clientRequestId,
         declaredByteLength: command.data.declaredByteLength,
+        purpose: command.data.purpose,
         uploadIntentId,
         privateObjectId,
         quarantinePathname: buildQuarantineBlobPathname({ uploadIntentId }),
@@ -650,8 +655,8 @@ export function createWorkshopImageAssetService<Transaction>(
         uploadTokenExpiresAt: new Date(createdAt.getTime() + CLIENT_UPLOAD_TOKEN_TTL_MS),
         expiresAt: new Date(createdAt.getTime() + QUARANTINE_TTL_MS),
       }));
-      return begunImageUploadSchemaV1.parse({
-        schemaVersion: 1,
+      return begunImageUploadSchemaV2.parse({
+        schemaVersion: 2,
         data: {
           uploadIntentId: intent.uploadIntentId,
           serverChosenUploadPathname: intent.quarantinePathname,
@@ -718,7 +723,7 @@ export function createWorkshopImageAssetService<Transaction>(
 
     async claimNormalization(actor, transaction, rawCommand) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
-      const command = normalizeImageUploadCommandSchemaV1.parse(rawCommand);
+      const command = normalizeImageUploadCommandCodec.decode(rawCommand);
       const claimedAt = now();
       return unwrap(await persistence.claimNormalization(transaction, {
         actor,
@@ -847,7 +852,7 @@ export function createWorkshopImageAssetService<Transaction>(
 
     async attachImage(actor, transaction, rawCommand) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
-      const command = attachNormalizedImageCommandSchemaV1.parse(rawCommand);
+      const command = attachNormalizedImageCommandCodec.decode(rawCommand);
       const mutationFingerprint = attachMutationFingerprint(command.data);
       const operation = command.data.operation.kind === 'create'
         ? {
@@ -865,8 +870,8 @@ export function createWorkshopImageAssetService<Transaction>(
         mutationFingerprint,
         attachedAt: now(),
       }));
-      return attachedNormalizedImageSchemaV1.parse({
-        schemaVersion: 1,
+      return attachedNormalizedImageSchemaV2.parse({
+        schemaVersion: 2,
         data: { ...attached, status: 'attached' },
       });
     },

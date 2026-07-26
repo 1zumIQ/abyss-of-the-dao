@@ -84,6 +84,7 @@ function releasePublishedSource(
     },
     dependencies,
     conflicts,
+    thumbnail: null,
     releaseDocument: {
       pathname:
         `packages/${ids.packageRecord}/releases/${version}/release-document.json`,
@@ -92,7 +93,6 @@ function releasePublishedSource(
       mediaType: 'application/json',
     },
     artifact: {
-      pathname: `packages/${ids.packageRecord}/releases/${version}/artifact.dymod`,
       sha256: artifactSha256,
       byteLength: 1_024,
       mediaType: 'application/vnd.daoyuan.dymod+zip',

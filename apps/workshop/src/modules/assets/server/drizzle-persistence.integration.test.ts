@@ -8,6 +8,8 @@ import {
   createWorkshopAuthoringService,
 } from '@/modules/authoring/server';
 import {
+  WORKSHOP_COVER_ASSET_PATH,
+  WORKSHOP_COVER_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WorkshopImageError,
@@ -1175,4 +1177,259 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       failedCount: 0,
     });
   }, 30_000);
+
+  it('keeps purpose immutable while creating, replacing, and removing the reserved cover',
+    async () => {
+      const source = await sharp({
+        create: {
+          width: 16,
+          height: 9,
+          channels: 4,
+          background: { r: 28, g: 56, b: 84, alpha: 1 },
+        },
+      }).png().toBuffer();
+      const firstUploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37501';
+      const firstPrivateObjectId = '019b1022-8a8e-7a86-96e8-3d458ac37502';
+      const generatedCoverAssetId = '019b1022-8a8e-7a86-96e8-3d458ac37505';
+      const secondUploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37506';
+      const thirdUploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37509';
+      const thirdPrivateObjectId = '019b1022-8a8e-7a86-96e8-3d458ac3750a';
+      const generatedIds = [
+        firstUploadIntentId,
+        firstPrivateObjectId,
+        '019b1022-8a8e-7a86-96e8-3d458ac37503',
+        '019b1022-8a8e-7a86-96e8-3d458ac37504',
+        generatedCoverAssetId,
+        secondUploadIntentId,
+        '019b1022-8a8e-7a86-96e8-3d458ac37507',
+        '019b1022-8a8e-7a86-96e8-3d458ac37508',
+        thirdUploadIntentId,
+        thirdPrivateObjectId,
+        '019b1022-8a8e-7a86-96e8-3d458ac3750b',
+      ][Symbol.iterator]();
+      const clientRequestIds = [
+        '019b1022-8a8e-7a86-96e8-3d458ac37601',
+        '019b1022-8a8e-7a86-96e8-3d458ac37602',
+        '019b1022-8a8e-7a86-96e8-3d458ac37603',
+      ][Symbol.iterator]();
+      const blob = createMemoryBlobPlatform();
+      const service = createWorkshopImageAssetService({
+        persistence: createDrizzleWorkshopImageAssetPersistence(),
+        blobPlatform: blob.platform,
+        uploadCallbackUrl:
+          'https://workshop.example/workshop/api/internal/blob/upload-completed',
+        runTransaction: inTransaction,
+        generateId: () => {
+          const generated = generatedIds.next().value;
+          if (!generated) throw new Error('Exhausted cover fixture IDs');
+          return generated;
+        },
+      });
+
+      async function prepareReady(purpose: 'asset' | 'cover') {
+        const clientRequestId = clientRequestIds.next().value;
+        if (!clientRequestId) throw new Error('Exhausted cover client request IDs');
+        const begun = await inTransaction((transaction) => service.beginUpload(
+          actor,
+          transaction,
+          {
+            schemaVersion: 2,
+            data: {
+              draftId,
+              clientRequestId,
+              declaredByteLength: source.byteLength,
+              purpose,
+            },
+          },
+        ));
+        blob.seed(begun.data.serverChosenUploadPathname, source, 'image/png');
+        await service.recordUploadCallback({
+          uploadIntentId: begun.data.uploadIntentId,
+        });
+        const claimed = await inTransaction((transaction) => (
+          service.claimNormalization(actor, transaction, {
+            schemaVersion: 2,
+            data: { uploadIntentId: begun.data.uploadIntentId },
+          })
+        ));
+        if (claimed.kind === 'reserved') throw new Error('Unexpected reserved claim');
+        await expect(service.completeNormalization(claimed)).resolves.toMatchObject({
+          data: {
+            status: 'ready',
+            blurDataURL: expect.stringMatching(/^data:image\/webp;base64,/u),
+          },
+        });
+        return begun.data.uploadIntentId;
+      }
+
+      const firstCoverUpload = await prepareReady('cover');
+      expect(firstCoverUpload).toBe(firstUploadIntentId);
+      await expect(database.query(`
+        update workshop_image_upload_intents set purpose = 'asset'
+        where upload_intent_id = $1
+      `, [firstCoverUpload])).rejects.toThrow(
+        'Workshop image upload intent purpose is immutable',
+      );
+      await expect(database.query<{
+        purpose: string;
+        normalizer_version: string;
+        blur_data_url: string;
+      }>(`
+        select i.purpose, o.normalizer_version, o.blur_data_url
+        from workshop_image_upload_intents i
+        join workshop_private_image_objects o
+          on o.private_object_id = i.private_object_id
+        where i.upload_intent_id = $1
+      `, [firstCoverUpload], { rowMode: 'object' })).resolves.toMatchObject({
+        rows: [{
+          purpose: 'cover',
+          normalizer_version: WORKSHOP_COVER_IMAGE_NORMALIZER_VERSION,
+          blur_data_url: expect.stringMatching(/^data:image\/webp;base64,/u),
+        }],
+      });
+
+      await expect(inTransaction((transaction) => service.attachImage(
+        actor,
+        transaction,
+        {
+          schemaVersion: 2,
+          data: {
+            draftId,
+            uploadIntentId: firstCoverUpload,
+            expectedRevision: 0,
+            operation: {
+              kind: 'create',
+              label: 'Wrong target',
+              path: 'assets/ordinary.webp',
+            },
+          },
+        },
+      ))).rejects.toMatchObject({ code: 'UPLOAD_PURPOSE_MISMATCH' });
+      const created = await inTransaction((transaction) => service.attachImage(
+        actor,
+        transaction,
+        {
+          schemaVersion: 2,
+          data: {
+            draftId,
+            uploadIntentId: firstCoverUpload,
+            expectedRevision: 0,
+            operation: {
+              kind: 'create',
+              label: 'Package 封面',
+              path: WORKSHOP_COVER_ASSET_PATH,
+            },
+          },
+        },
+      ));
+      expect(created.data).toMatchObject({
+        assetId: `asset_${generatedCoverAssetId}`,
+        revision: 1,
+      });
+
+      const ordinaryUpload = await prepareReady('asset');
+      expect(ordinaryUpload).toBe(secondUploadIntentId);
+      await expect(inTransaction((transaction) => service.attachImage(
+        actor,
+        transaction,
+        {
+          schemaVersion: 2,
+          data: {
+            draftId,
+            uploadIntentId: ordinaryUpload,
+            expectedRevision: 1,
+            operation: { kind: 'replace', assetId: created.data.assetId },
+          },
+        },
+      ))).rejects.toMatchObject({ code: 'UPLOAD_PURPOSE_MISMATCH' });
+
+      const replacementUpload = await prepareReady('cover');
+      expect(replacementUpload).toBe(thirdUploadIntentId);
+      const replaced = await inTransaction((transaction) => service.attachImage(
+        actor,
+        transaction,
+        {
+          schemaVersion: 2,
+          data: {
+            draftId,
+            uploadIntentId: replacementUpload,
+            expectedRevision: 1,
+            operation: { kind: 'replace', assetId: created.data.assetId },
+          },
+        },
+      ));
+      expect(replaced.data).toMatchObject({
+        assetId: created.data.assetId,
+        revision: 2,
+      });
+      await expect(database.query<{
+        private_object_id: string;
+      }>(`
+        select private_object_id
+        from workshop_draft_private_image_references
+        where draft_id = $1 and asset_id = $2
+      `, [draftId, generatedCoverAssetId], { rowMode: 'object' })).resolves.toMatchObject({
+        rows: [{ private_object_id: thirdPrivateObjectId }],
+      });
+
+      const authoring = createWorkshopAuthoringService(
+        createDrizzleAuthoringPersistence(),
+      );
+      const references = {
+        sourcePath: WORKSHOP_COVER_ASSET_PATH,
+        readme: '',
+        styles: {},
+      };
+      await expect(inTransaction((transaction) => authoring.deleteAsset(
+        actor,
+        transaction,
+        {
+          schemaVersion: 1,
+          data: {
+            draftId,
+            assetId: created.data.assetId,
+            expectedRevision: 2,
+          },
+        },
+        references,
+      ))).rejects.toMatchObject({ code: 'ASSET_PATH_CONFLICT' });
+      await expect(inTransaction((transaction) => authoring.deleteCover(
+        actor,
+        transaction,
+        {
+          schemaVersion: 1,
+          data: {
+            draftId,
+            assetId: created.data.assetId,
+            expectedRevision: 2,
+          },
+        },
+        references,
+      ))).resolves.toMatchObject({
+        assetId: created.data.assetId,
+        revision: 3,
+      });
+      const loaded = await inTransaction((transaction) => authoring.getDraft(
+        actor,
+        transaction,
+        { schemaVersion: 1, data: { draftId } },
+      ));
+      expect(loaded.draft.assets).not.toHaveProperty(created.data.assetId);
+      await expect(database.query<{
+        private_object_id: string;
+        reference_count: number;
+      }>(`
+        select private_object_id, reference_count
+        from workshop_private_image_objects
+        where private_object_id in ($1, $2)
+        order by private_object_id
+      `, [firstPrivateObjectId, thirdPrivateObjectId], {
+        rowMode: 'object',
+      })).resolves.toMatchObject({
+        rows: [
+          { private_object_id: firstPrivateObjectId, reference_count: 0 },
+          { private_object_id: thirdPrivateObjectId, reference_count: 0 },
+        ],
+      });
+    }, 30_000);
 });

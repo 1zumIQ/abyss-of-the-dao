@@ -99,6 +99,7 @@ function port(): WorkshopRegistryReadPort {
         type: 'dlc',
         latestRelease: releaseSummary,
         publisher: null,
+        thumbnail: null,
         packageRecordId: 'private-record',
       }],
       nextCursor: null,
@@ -200,6 +201,7 @@ describe('Workshop Registry request service', () => {
         type: 'dlc',
         latestRelease: releaseSummary,
         publisher: null,
+        thumbnail: null,
       }],
       nextCursor: null,
     });

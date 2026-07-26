@@ -612,7 +612,10 @@ describe('Workshop registry public contracts', () => {
       },
       {
         name: 'package list response',
-        encoded: packageListResponseCodec.encode({ items: [modListItem], nextCursor: null }),
+        encoded: packageListResponseCodec.encode({
+          items: [{ ...modListItem, thumbnail: null }],
+          nextCursor: null,
+        }),
         decode: (value: unknown) => packageListResponseCodec.safeDecode(value),
       },
       {

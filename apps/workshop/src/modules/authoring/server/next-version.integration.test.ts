@@ -258,10 +258,11 @@ async function seedRelease(release: SeededRelease, includeAsset: boolean): Promi
       insert into workshop_package_release_assets (
         release_id, package_record_id, asset_id, object_id, label, virtual_path,
         blob_id, sha256, normalizer_version, mime_type, width, height, byte_length,
-        store_identity, pathname, url, download_url, etag
+        blur_data_url, store_identity, pathname, url, download_url, etag
       ) values (
         $1, $2, $3, $4, 'Snow portrait', 'assets/snow.webp', $5, $6,
         'sharp-static-webp-v1', 'image/webp', 640, 960, 12345,
+        'data:image/webp;base64,AAAA',
         'workshop-preview-blob-public', $7,
         'https://public.example/snow.webp',
         'https://public.example/snow.webp?download=1', 'snow-etag'
@@ -364,11 +365,12 @@ async function seedActivePrivateImage(): Promise<void> {
         private_object_id, source_upload_intent_id, owner_profile_id,
         package_record_id, environment, state, pathname, blob_url, blob_id,
         sha256, mime_type, normalizer_version, width, height, byte_length,
-        etag, unreferenced_at
+        blur_data_url, etag, unreferenced_at
       ) values (
         $1, $2, $3, $4, 'preview', 'active', $5,
         'https://private.example/mixed.webp', $6, $7, 'image/webp',
-        'sharp-static-webp-v1', 128, 128, 4096, 'private-etag',
+        'sharp-static-webp-v1', 128, 128, 4096,
+        'data:image/webp;base64,AAAA', 'private-etag',
         statement_timestamp()
       )
     `, [

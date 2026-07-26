@@ -48,5 +48,8 @@ export type MaterializedRegistryQuery = PublicIndexQuery;
 export function createMaterializedRegistryQuery(
   snapshot: MaterializedRegistrySnapshot,
 ): MaterializedRegistryQuery {
-  return createPublicIndexQuery(snapshot.index);
+  return createPublicIndexQuery(
+    snapshot.index,
+    snapshot.descriptor.contentBaseUrl,
+  );
 }

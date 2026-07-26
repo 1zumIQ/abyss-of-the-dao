@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 import type {
-  PublicPackageListItemV1,
+  PublicPackageListItemV2,
   PublicPublisherDetailV1,
 } from '@/modules/registry/domain';
 import { PageIntro } from '@/modules/shell/static-ui';
@@ -11,7 +11,7 @@ import { PublisherIdentity } from './PublisherIdentity';
 import { PublisherPagination } from './PublisherPagination';
 
 export interface PublisherProfileProps<
-  Item extends PublicPackageListItemV1 = PublicPackageListItemV1,
+  Item extends PublicPackageListItemV2 = PublicPackageListItemV2,
 > {
   publisher: PublicPublisherDetailV1;
   packages: readonly Item[];
@@ -20,7 +20,7 @@ export interface PublisherProfileProps<
 }
 
 export function PublisherProfile<
-  Item extends PublicPackageListItemV1 = PublicPackageListItemV1,
+  Item extends PublicPackageListItemV2 = PublicPackageListItemV2,
 >({
   publisher,
   packages,

@@ -40,6 +40,7 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
   environment: workshopBlobEnvironment('environment').notNull(),
   state: workshopImageUploadIntentState('state').notNull().default('reserved'),
   quarantinePathname: text('quarantine_pathname').notNull(),
+  purpose: text('purpose').notNull().default('asset'),
   declaredByteLength: bigint('declared_byte_length', { mode: 'number' }).notNull(),
   uploadedByteLength: bigint('uploaded_byte_length', { mode: 'number' }),
   reservedBytes: bigint('reserved_bytes', { mode: 'number' }).notNull(),
@@ -103,6 +104,10 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
     'workshop_upload_intents_quarantine_path',
     sql`${table.quarantinePathname}
       = 'quarantine/' || ${table.uploadIntentId}::text || '/source'`,
+  ),
+  check(
+    'workshop_upload_intents_purpose',
+    sql`${table.purpose} in ('asset', 'cover')`,
   ),
   check(
     'workshop_upload_intents_declared_bytes_range',
@@ -324,6 +329,7 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
   width: integer('width').notNull(),
   height: integer('height').notNull(),
   byteLength: bigint('byte_length', { mode: 'number' }).notNull(),
+  blurDataUrl: text('blur_data_url').notNull(),
   etag: text('etag'),
   referenceCount: integer('reference_count').notNull().default(0),
   mutableReferenceCount: integer('mutable_reference_count').notNull().default(0),
@@ -387,7 +393,8 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
     'workshop_private_images_normalizer_version',
     sql`${table.normalizerVersion} in (
       'sharp-static-webp-v1',
-      'sharp-static-lossless-webp-v2'
+      'sharp-static-lossless-webp-v2',
+      'sharp-static-cover-webp-v1'
     )`,
   ),
   check(
@@ -400,6 +407,13 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
     'workshop_private_images_byte_length',
     sql`${table.byteLength} between 1
       and ${sql.raw(String(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES))}`,
+  ),
+  check(
+    'workshop_private_images_blur_data_url',
+    sql`char_length(${table.blurDataUrl}) between 1 and 2048
+      and ${table.blurDataUrl}
+        ~ ('^data:image/webp' || chr(59)
+          || 'base64,([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$')`,
   ),
   check(
     'workshop_private_images_etag',

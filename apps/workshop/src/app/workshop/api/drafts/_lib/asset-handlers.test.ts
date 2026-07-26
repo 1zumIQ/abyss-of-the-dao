@@ -16,6 +16,7 @@ const otherDraftId = '01890d57-02d8-7cc1-98a1-123456789abd';
 const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789abe';
 const otherAssetId = 'asset_01890d57-02d8-7cc1-98a1-123456789abf';
 const pathname = `/workshop/api/drafts/${draftId}/assets/${assetId}`;
+const coverPathname = `/workshop/api/drafts/${draftId}/cover`;
 const origin = 'https://daoyuan.example';
 const environment = Object.freeze({
   DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
@@ -89,6 +90,7 @@ function serviceWith(
     deletePortraitVariant: unused,
     renameAsset: unused,
     deleteAsset: unused,
+    deleteCover: unused,
     deleteUnpublishedPackage: unused,
     ...overrides,
   };
@@ -266,6 +268,42 @@ describe('Workshop draft asset HTTP handlers', () => {
       data: deleted,
     });
     expect(deleteAsset).toHaveBeenCalledWith(request, command, environment);
+  });
+
+  it('binds the dedicated cover DELETE to the draft while retaining asset identity', async () => {
+    const deleteCover = vi.fn<WorkshopAuthoringRequestService['deleteCover']>(
+      async () => deleted,
+    );
+    const handlers = createWorkshopDraftAssetHttpHandlers({
+      getRequestService: () => serviceWith({ deleteCover }),
+      environment,
+    });
+    const command = {
+      schemaVersion: 1 as const,
+      data: { draftId, assetId, expectedRevision: 3 },
+    };
+    const request = requestWith('DELETE', command, coverPathname);
+
+    const response = await handlers.deleteCover(
+      request,
+      Promise.resolve({ draftId }),
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      schemaVersion: 1,
+      data: deleted,
+    });
+    expect(deleteCover).toHaveBeenCalledWith(request, command, environment);
+    const mismatch = await handlers.deleteCover(
+      requestWith('DELETE', {
+        ...command,
+        data: { ...command.data, draftId: otherDraftId },
+      }, coverPathname),
+      Promise.resolve({ draftId }),
+    );
+    expect(mismatch.status).toBe(400);
+    expect(deleteCover).toHaveBeenCalledTimes(1);
   });
 
   it('rejects invalid transport input and strips additive body fields', async () => {

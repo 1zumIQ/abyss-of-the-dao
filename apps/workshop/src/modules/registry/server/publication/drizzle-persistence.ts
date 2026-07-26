@@ -17,8 +17,7 @@ import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 import {
   decodeRegistrySnapshotDescriptorWire,
   encodeRegistryCanonicalJson,
-  migrateRegistryAvailablePackageV1ToCurrent,
-  registryAvailablePackageSchemaV2,
+  registryAvailablePackageSchemaV3,
   registryByteLengthSchema,
   registryGenerationSchema,
   registryIndexPathnameSchemaV1,
@@ -26,8 +25,8 @@ import {
   registrySnapshotDescriptorWireSchemaV1,
   registrySnapshotPublicationSourceCodec,
   registryTrustDomainSchema,
-  type RegistrySnapshotPublicationSourceDataV2,
-  type RegistrySnapshotPublicationSourceEnvelopeV2,
+  type RegistrySnapshotPublicationSourceDataV3,
+  type RegistrySnapshotPublicationSourceEnvelopeV3,
   type RegistrySnapshotPublicationSourceReadData,
 } from '@/modules/registry/domain';
 import {
@@ -299,8 +298,8 @@ function canonicalHash(value: unknown): string {
 }
 
 function normalizeSource(input: unknown): Readonly<{
-  envelope: RegistrySnapshotPublicationSourceEnvelopeV2;
-  source: RegistrySnapshotPublicationSourceDataV2;
+  envelope: RegistrySnapshotPublicationSourceEnvelopeV3;
+  source: RegistrySnapshotPublicationSourceDataV3;
   hash: string;
 }> {
   try {
@@ -961,7 +960,7 @@ function assertExactRequestReplay(
     trustDomain: RegistryPublicationEnvironment;
     idempotencyKey: string;
     sourceChangedAt: string;
-    sourceEnvelope: RegistrySnapshotPublicationSourceEnvelopeV2;
+    sourceEnvelope: RegistrySnapshotPublicationSourceEnvelopeV3;
     sourceHash: string;
     lineage: ReturnType<typeof sourceLineage>;
   }>,
@@ -1282,7 +1281,7 @@ async function prepareRequest(
       type: current.type,
       publisher: current.publisher,
     };
-    const normalizedTarget = migrateRegistryAvailablePackageV1ToCurrent(
+    const normalizedTarget = registryAvailablePackageSchemaV3.parse(
       source.targetPackage,
     );
     const normalizedRelease = normalizedTarget.releases.find(
@@ -1294,7 +1293,7 @@ async function prepareRequest(
         'Registry release target does not contain its frozen release',
       );
     }
-    const currentTarget = registryAvailablePackageSchemaV2.parse({
+    const currentTarget = registryAvailablePackageSchemaV3.parse({
       packageId: current.packageId,
       type: current.type,
       availability: 'available',

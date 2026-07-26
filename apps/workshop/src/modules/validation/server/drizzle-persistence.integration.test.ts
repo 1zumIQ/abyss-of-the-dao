@@ -133,13 +133,13 @@ async function installActivePrivateAsset(input: Readonly<{
     insert into workshop_private_image_objects (
       private_object_id, source_upload_intent_id, owner_profile_id,
       package_record_id, environment, pathname, blob_id, sha256, mime_type,
-      normalizer_version, width, height, byte_length
+      normalizer_version, width, height, byte_length, blur_data_url
     ) values (
       '${input.privateObjectId}', '${input.uploadIntentId}', '${profileId}',
       '${validationTestIds.packageRecordId}', 'preview',
       'packages/${validationTestIds.packageRecordId}/drafts/${validationTestIds.draftId}/assets/${input.privateObjectId}/${input.sha256}.webp',
       '${blobId}', '${input.sha256}', 'image/webp', 'sharp-static-webp-v1',
-      64, 64, 4096
+      64, 64, 4096, 'data:image/webp;base64,AAAA'
     );
     begin;
     update workshop_profile_usage

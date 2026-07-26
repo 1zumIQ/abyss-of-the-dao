@@ -5,9 +5,9 @@ import {
   WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
   WorkshopImageError,
   workshopImageUploadIntentIdSchema,
-  type AttachedNormalizedImageV1,
-  type BegunImageUploadV1,
-  type NormalizedImageUploadV1,
+  type AttachedNormalizedImageV2,
+  type BegunImageUploadV2,
+  type NormalizedImageUploadV2,
 } from '@/modules/assets/domain';
 import {
   commitWorkshopProfileMutation,
@@ -80,7 +80,7 @@ export type WorkshopImageAssetRequestService = Readonly<{
     request: Request,
     command: unknown,
     environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<BegunImageUploadV1>;
+  ) => Promise<BegunImageUploadV2>;
   generateUploadToken: (
     request: Request,
     body: unknown,
@@ -94,12 +94,12 @@ export type WorkshopImageAssetRequestService = Readonly<{
     request: Request,
     command: unknown,
     environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<NormalizedImageUploadV1>;
+  ) => Promise<NormalizedImageUploadV2>;
   attachImage: (
     request: Request,
     command: unknown,
     environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<AttachedNormalizedImageV1>;
+  ) => Promise<AttachedNormalizedImageV2>;
   /** Ready uploads become previewable only after attach creates an authorized draft reference. */
   getPreview: (
     request: Request,

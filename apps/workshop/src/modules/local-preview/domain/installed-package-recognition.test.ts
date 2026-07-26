@@ -1,7 +1,7 @@
 import {
   encodeRegistryCanonicalJson,
   decodeRegistryIndexWire,
-  registryIndexWireSchemaV2,
+  registryIndexWireSchemaV3,
   verifyRegistryIndexCanonicalBytes,
 } from '@/modules/registry/domain';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -131,7 +131,7 @@ async function createVerifiedRegistryIndex(): Promise<VerifiedPinnedRegistryInde
       })],
     }],
   });
-  const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV2, index);
+  const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV3, index);
   return verifyRegistryIndexCanonicalBytes(encoded.bytes);
 }
 

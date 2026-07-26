@@ -302,12 +302,13 @@ async function seedActivePrivateAssetReference(): Promise<void> {
     insert into workshop_private_image_objects (
       private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
       environment, pathname, blob_id, sha256, normalizer_version,
-      width, height, byte_length
+      width, height, byte_length, blur_data_url
     ) values (
       '${privateObjectId}', '${privateUploadIntentId}', '${profileId}',
       '${packageRecordId}', 'preview',
       'packages/${packageRecordId}/drafts/${draftId}/assets/${privateObjectId}/${'f'.repeat(64)}.webp',
       '${assetBlobId}', '${'f'.repeat(64)}', 'sharp-static-webp-v1', 64, 64, 4096
+      , 'data:image/webp;base64,AAAA'
     );
     update workshop_profile_usage
     set private_blob_reserved_bytes = 1024,
@@ -535,13 +536,14 @@ async function seedPublicationCleanupSource(objectFixture: CleanupObjectFixture)
           object_id, release_publication_id, ordinal, build_plan_hash,
           object_inventory_hash, package_record_id, package_id, version, kind, asset_id,
           environment, store_identity, public_origin, pathname, blob_id, sha256,
-          byte_length, normalizer_version, mime_type, width, height, status,
+          byte_length, normalizer_version, mime_type, width, height, blur_data_url, status,
           url, download_url, etag, content_type, written_at,
           updated_by_attempt_id, updated_by_generation, updated_by_workflow_run_id
         ) values (
           $1, $2, 0, $3, $4, $5, $6, '1.0.0', 'asset', $7, 'preview',
           'workshop-preview-blob-public', 'https://public.example', $8, $9, $10,
           12345, 'sharp-static-webp-v1', 'image/webp', 640, 960,
+          'data:image/webp;base64,AAAA',
           $11::workshop_publication_object_status,
           case when $11 = 'written' then $12 else null end,
           case when $11 = 'written' then $13 else null end,
@@ -2456,12 +2458,13 @@ describe('Drizzle Workshop authoring persistence', () => {
       insert into workshop_private_image_objects (
         private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
         environment, pathname, blob_id, sha256, normalizer_version,
-        width, height, byte_length
+        width, height, byte_length, blur_data_url
       ) values (
         '${imageObjectId}', '${uploadIntentId}', '${profileId}', '${packageRecordId}',
         'preview',
         'packages/${packageRecordId}/drafts/${draftId}/assets/${imageObjectId}/${sha256}.webp',
         'sha256:${sha256}', '${sha256}', 'sharp-static-webp-v1', 64, 64, 4096
+        , 'data:image/webp;base64,AAAA'
       );
       update workshop_profile_usage
       set private_blob_reserved_bytes = 1024,

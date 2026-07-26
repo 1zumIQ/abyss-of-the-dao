@@ -4,8 +4,8 @@ import {
   identifyReleaseDocument,
   decodeRegistryIndexWire,
   registrySnapshotDescriptorWireSchemaV1,
-  releaseDocumentWireSchemaV1,
-  type ReleaseDocumentWireV1,
+  releaseDocumentWireSchemaV2,
+  type ReleaseDocumentWireV2,
 } from '@/modules/registry/domain';
 
 import {
@@ -27,8 +27,8 @@ const releaseDocumentPathname =
 const assetSha256 = 'a'.repeat(64);
 const artifactSha256 = 'b'.repeat(64);
 
-const releaseDocument = releaseDocumentWireSchemaV1.parse({
-  schemaVersion: 1,
+const releaseDocument = releaseDocumentWireSchemaV2.parse({
+  schemaVersion: 2,
   package: {
     type: 'mod',
     id: packageId,
@@ -79,13 +79,14 @@ const releaseDocument = releaseDocumentWireSchemaV1.parse({
       path: 'assets/cover.webp',
       pathname:
         `packages/${packageRecordId}/releases/${version}/assets/${assetSha256}.webp`,
-      normalizerVersion: 'sharp-static-webp-v1',
+      normalizerVersion: 'sharp-static-cover-webp-v1',
       blobId: `sha256:${assetSha256}`,
       sha256: assetSha256,
       byteLength: 128,
       mediaType: 'image/webp',
       width: 64,
       height: 96,
+      blurDataURL: 'data:image/webp;base64,AAAA',
     },
   },
 });
@@ -93,7 +94,7 @@ const releaseDocument = releaseDocumentWireSchemaV1.parse({
 async function fixture(input: Readonly<{
   releaseAvailability?: 'available' | 'yanked';
   releaseSummary?: string;
-  document?: ReleaseDocumentWireV1;
+  document?: ReleaseDocumentWireV2;
 }> = {}) {
   const document = input.document ?? releaseDocument;
   const identity = await identifyReleaseDocument(document);
@@ -240,7 +241,7 @@ describe('materialized ReleaseDocument SSR projection', () => {
       currentEntryId,
       releaseDocument.entries[entryId],
     ]));
-    const document = releaseDocumentWireSchemaV1.parse({
+    const document = releaseDocumentWireSchemaV2.parse({
       ...releaseDocument,
       entries,
       ordering: {

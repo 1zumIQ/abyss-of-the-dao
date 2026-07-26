@@ -8,12 +8,12 @@ import {
   decodeRegistryIndexWire,
   encodeRegistryCanonicalJson,
   registryIndexWireSchemaV1,
-  registryIndexWireSchemaV2,
-  releaseDocumentWireSchemaV1,
+  registryIndexWireSchemaV3,
+  releaseDocumentWireSchemaV2,
   verifyRegistryCanonicalWireBytes,
   verifyRegistryIndexCanonicalBytes,
-  type RegistryAvailablePackageV2,
-  type ReleaseDocumentWireV1,
+  type RegistryAvailablePackageV3,
+  type ReleaseDocumentWireV2,
   type VerifiedRegistryCanonicalWireBytes,
   type VerifiedRegistryIndex,
 } from '@/modules/registry/domain';
@@ -52,14 +52,14 @@ function cloneBytes(bytes: Uint8Array): Uint8Array {
 }
 
 async function verifiedIndex(
-  input: unknown = { schemaVersion: 2, cardManifests: [], packages: [] },
+  input: unknown = { schemaVersion: 3, cardManifests: [], packages: [] },
 ): Promise<VerifiedRegistryIndex> {
-  const bytes = encodeRegistryCanonicalJson(registryIndexWireSchemaV2, input).bytes;
+  const bytes = encodeRegistryCanonicalJson(registryIndexWireSchemaV3, input).bytes;
   return verifyRegistryIndexCanonicalBytes(bytes);
 }
 
 const releaseDocument = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   package: {
     type: 'mod',
     id: packageId,
@@ -108,19 +108,19 @@ const releaseDocument = {
 } as const;
 
 type ReleaseFixture = Readonly<{
-  verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV1>;
-  indexPackage: RegistryAvailablePackageV2;
+  verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV2>;
+  indexPackage: RegistryAvailablePackageV3;
 }>;
 
 async function createReleaseFixture(): Promise<ReleaseFixture> {
   const bytes = encodeRegistryCanonicalJson(
-    releaseDocumentWireSchemaV1,
+    releaseDocumentWireSchemaV2,
     releaseDocument,
   ).bytes;
   const verifiedDocument = await verifyRegistryCanonicalWireBytes({
     lineage: 'release-document',
     currentSchemaVersion: ReleaseDocumentSchemaVersion,
-    schema: releaseDocumentWireSchemaV1,
+    schema: releaseDocumentWireSchemaV2,
     bytes,
     maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   });
@@ -355,7 +355,7 @@ describe('Registry immutable canonical object publisher', () => {
     });
     expect(verified).toMatchObject({
       sourceSchemaVersion: 1,
-      current: { schemaVersion: 2 },
+      current: { schemaVersion: 3 },
     });
     expect(bodyBytes(harness.put.mock.calls[0][0])).toEqual(historical.bytes);
   });
@@ -570,7 +570,7 @@ describe('Registry immutable canonical object publisher', () => {
         ...release,
         summary: 'Different authenticated summary',
       })),
-    } as RegistryAvailablePackageV2;
+    } as RegistryAvailablePackageV3;
 
     await expect(publishReleaseDocumentObjectV1({
       store: harness.store,

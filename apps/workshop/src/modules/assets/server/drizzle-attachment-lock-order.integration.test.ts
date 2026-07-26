@@ -206,13 +206,13 @@ async function seedReadyPrivateImage(input: Readonly<{
     insert into workshop_private_image_objects (
       private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
       environment, pathname, blob_id, sha256, normalizer_version,
-      width, height, byte_length
+      width, height, byte_length, blur_data_url
     ) values (
       '${input.privateObjectId}', '${input.uploadIntentId}', '${input.ownerProfileId}',
       '${packageRecordId}', 'preview',
       'packages/${packageRecordId}/drafts/${draftId}/assets/${input.privateObjectId}/${input.sha256}.webp',
       'sha256:${input.sha256}', '${input.sha256}', 'sharp-static-webp-v1',
-      64, 64, ${NORMALIZED_BYTES}
+      64, 64, ${NORMALIZED_BYTES}, 'data:image/webp;base64,AAAA'
     );
     update workshop_profile_usage
     set private_blob_reserved_bytes = private_blob_reserved_bytes
