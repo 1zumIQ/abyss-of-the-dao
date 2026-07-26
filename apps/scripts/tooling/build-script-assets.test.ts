@@ -22,6 +22,20 @@ import { catalogDataPackageRoot } from '@daoyuan/catalog-data/paths';
 import { PREVIEW_DIAGNOSTICS_MARKER } from './script-loader-variant';
 
 const concreteVersions = ['v49', 'v50', 'v51', 'v52'] as const;
+const productionPublicKeyRegistry = {
+  schemaVersion: 1,
+  data: {
+    trustDomain: 'production',
+    keys: {
+      'production-2026-01': {
+        algorithm: 'Ed25519',
+        format: 'raw',
+        encoding: 'base64url',
+        value: 'A'.repeat(43),
+      },
+    },
+  },
+};
 
 function makeStrictSummaryRoot(): string {
   const summaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-summary-strict-'));
@@ -198,6 +212,37 @@ describe('buildScriptAssets', () => {
     } finally {
       fs.rmSync(outputRoot, { recursive: true, force: true });
       fs.rmSync(summaryRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('distinguishes registry schema, trust-domain, and release requirements', async () => {
+    const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
+
+    try {
+      await expect(buildScriptAssets({
+        outputRoot,
+        channel: 'preview',
+        dymodPublicKeyRegistry: {},
+      })).rejects.toThrow(
+        'Workshop controller public key registry does not match its schema',
+      );
+      await expect(buildScriptAssets({
+        outputRoot,
+        channel: 'preview',
+        dymodPublicKeyRegistry: productionPublicKeyRegistry,
+      })).rejects.toThrow(
+        'Workshop controller preview channel requires the preview trust domain',
+      );
+      await expect(buildScriptAssets({
+        outputRoot,
+        channel: 'prod',
+        releaseId: '20260727000000-a1b2c3d',
+        dymodPublicKeyRegistry: null,
+      })).rejects.toThrow(
+        'Workshop controller public key registry cannot be disabled for release builds',
+      );
+    } finally {
+      fs.rmSync(outputRoot, { recursive: true, force: true });
     }
   });
 

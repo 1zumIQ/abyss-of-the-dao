@@ -6,10 +6,13 @@ import {
   getScriptOutputPaths,
   type BuildScriptAssetsOptions,
 } from './build-script-assets';
-import { buildZoneAssets } from './build-zone-assets';
+import {
+  buildZoneAssets,
+  trustedScriptChannelForDeployment,
+} from './build-zone-assets';
 
 describe('buildZoneAssets', () => {
-  it('fully builds both channels in a disposable output root when the zone is disabled', async () => {
+  it('validates both channels with only local Preview trust when the zone is disabled', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-scripts-materialized-'));
     const outputRoots = new Set<string>();
     const buildAssets = vi.fn(async (options: BuildScriptAssetsOptions) => {
@@ -25,12 +28,19 @@ describe('buildZoneAssets', () => {
       await buildZoneAssets({
         enabled: false,
         buildAssets,
+        deploymentEnvironment: 'development',
         log: vi.fn(),
         outputRoot,
       });
 
       expect(buildAssets).toHaveBeenCalledTimes(2);
-      expect(buildAssets.mock.calls.map(([options]) => options.channel)).toEqual(['prod', 'preview']);
+      expect(buildAssets.mock.calls.map(([options]) => ({
+        channel: options.channel,
+        registry: options.dymodPublicKeyRegistry,
+      }))).toEqual([
+        { channel: 'prod', registry: null },
+        { channel: 'preview', registry: undefined },
+      ]);
       expect(outputRoots.size).toBe(1);
       const [validationRoot] = outputRoots;
       expect(fs.existsSync(validationRoot)).toBe(false);
@@ -39,19 +49,58 @@ describe('buildZoneAssets', () => {
     }
   });
 
-  it('materializes both channels through the default output root only when enabled', async () => {
-    const buildAssets = vi.fn(async (_options: BuildScriptAssetsOptions) => undefined);
+  it.each([
+    ['production', 'prod'],
+    ['preview', 'preview'],
+  ] as const)(
+    'materializes both channels with trust enabled only for the %s deployment',
+    async (deploymentEnvironment, trustedChannel) => {
+      const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-scripts-materialized-'));
+      const buildAssets = vi.fn(async (options: BuildScriptAssetsOptions) => {
+        const selectedRoot = options.outputRoot;
+        if (!selectedRoot) throw new Error('enabled test requires an explicit output root');
+        const marker = path.join(
+          getScriptOutputPaths(selectedRoot, options.channel).channelRoot,
+          'marker',
+        );
+        fs.mkdirSync(path.dirname(marker), { recursive: true });
+        fs.writeFileSync(marker, 'built');
+      });
 
-    await buildZoneAssets({
-      enabled: true,
-      buildAssets,
-      log: vi.fn(),
-    });
+      try {
+        await buildZoneAssets({
+          enabled: true,
+          buildAssets,
+          deploymentEnvironment,
+          log: vi.fn(),
+          outputRoot,
+        });
 
-    expect(buildAssets).toHaveBeenCalledTimes(2);
-    expect(buildAssets.mock.calls.map(([options]) => options.channel)).toEqual(['prod', 'preview']);
-    expect(buildAssets.mock.calls.every(([options]) => options.outputRoot === undefined)).toBe(true);
-  });
+        expect(buildAssets).toHaveBeenCalledTimes(2);
+        expect(buildAssets.mock.calls.map(([options]) => ({
+          channel: options.channel,
+          registry: options.dymodPublicKeyRegistry,
+        }))).toEqual([
+          {
+            channel: 'prod',
+            registry: trustedChannel === 'prod' ? undefined : null,
+          },
+          {
+            channel: 'preview',
+            registry: trustedChannel === 'preview' ? undefined : null,
+          },
+        ]);
+        for (const channel of ['prod', 'preview'] as const) {
+          expect(fs.readFileSync(
+            path.join(getScriptOutputPaths(outputRoot, channel).channelRoot, 'marker'),
+            'utf8',
+          )).toBe('built');
+        }
+      } finally {
+        fs.rmSync(outputRoot, { recursive: true, force: true });
+      }
+    },
+  );
 
   it('removes stale materialized channel assets while preserving shared fixtures when disabled', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-scripts-materialized-'));
@@ -70,6 +119,7 @@ describe('buildZoneAssets', () => {
         enabled: false,
         outputRoot,
         buildAssets: vi.fn(async () => undefined),
+        deploymentEnvironment: 'preview',
         log: vi.fn(),
       });
 
@@ -93,6 +143,7 @@ describe('buildZoneAssets', () => {
       await expect(buildZoneAssets({
         enabled: false,
         buildAssets,
+        deploymentEnvironment: 'development',
         log: vi.fn(),
         outputRoot,
       })).rejects.toThrow('invalid widget artifact');
@@ -102,5 +153,11 @@ describe('buildZoneAssets', () => {
     } finally {
       fs.rmSync(outputRoot, { recursive: true, force: true });
     }
+  });
+
+  it('rejects unknown deployment environments instead of guessing a trust domain', () => {
+    expect(() => trustedScriptChannelForDeployment('staging')).toThrow(
+      'Unsupported VERCEL_ENV for Scripts zone build: staging',
+    );
   });
 });
