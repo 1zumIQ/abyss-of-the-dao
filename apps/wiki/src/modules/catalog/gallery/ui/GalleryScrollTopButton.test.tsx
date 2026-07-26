@@ -22,6 +22,7 @@ describe('GalleryScrollTopButton', () => {
     fireEvent.scroll(window);
 
     const button = await screen.findByRole('button', { name: '返回顶部' });
+    expect(button).toHaveClass('c-mobile-topbar__action', 'c-gallery-scroll-top');
     fireEvent.click(button);
 
     expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });

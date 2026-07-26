@@ -3,8 +3,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowUpToLine } from 'lucide-react';
 
-import { Button } from '@daoyuan/ui/button';
-
 const SCROLL_VISIBILITY_THRESHOLD = 24;
 
 export function GalleryScrollTopButton() {
@@ -33,16 +31,14 @@ export function GalleryScrollTopButton() {
   if (!visible) return null;
 
   return (
-    <Button
+    <button
       type="button"
-      variant="outline"
-      size="icon"
-      className="c-gallery-scroll-top"
+      className="c-mobile-topbar__action c-gallery-scroll-top"
       aria-label="返回顶部"
       title="返回顶部"
       onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
     >
       <ArrowUpToLine aria-hidden="true" />
-    </Button>
+    </button>
   );
 }

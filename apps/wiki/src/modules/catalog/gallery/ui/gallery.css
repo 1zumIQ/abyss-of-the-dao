@@ -19,10 +19,6 @@
   min-width: 0;
 }
 
-.c-gallery-scroll-top {
-  display: none;
-}
-
 .c-page-header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -533,6 +529,7 @@
 }
 
 .c-filter-group {
+  container: filter-group / inline-size;
   min-width: 0;
   gap: 0.625rem;
   padding: 0.75rem;
@@ -717,6 +714,12 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+@container filter-group (min-width: 40rem) {
+  .c-filter-group__options {
+    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  }
+}
+
 .c-filter-group__options .c-filter-option {
   width: 100%;
   min-width: 0;
@@ -802,8 +805,10 @@
 }
 
 .c-filter-sheet {
+  width: min(100%, 75rem);
   max-height: min(88vh, 47.5rem);
   max-height: min(88dvh, 47.5rem);
+  margin-inline: auto;
   border-color: var(--line);
   border-radius: 0.875rem 0.875rem 0 0;
   background: var(--panel);

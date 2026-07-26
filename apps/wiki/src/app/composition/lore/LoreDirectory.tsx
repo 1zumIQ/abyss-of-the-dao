@@ -17,7 +17,11 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@daoyuan/ui/sheet';
-import { CatalogSearchField, IntentPrefetchLink } from '@/shared/ui';
+import {
+  CatalogSearchField,
+  IntentPrefetchLink,
+  WikiMobileTitle,
+} from '@/shared/ui';
 
 type LoreDirectoryProps = {
   version: VersionKey;
@@ -121,7 +125,11 @@ export function LoreMobileControls({
   return (
     <>
       <MobileShellChrome
-        title={currentEntryTitle ?? currentRoute.category ?? '设定集'}
+        title={(
+          <WikiMobileTitle>
+            {currentEntryTitle ?? currentRoute.category ?? '设定集'}
+          </WikiMobileTitle>
+        )}
         search={{
           label: '搜索设定',
           value: query,

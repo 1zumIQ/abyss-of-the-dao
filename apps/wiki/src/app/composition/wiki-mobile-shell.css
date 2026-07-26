@@ -16,6 +16,44 @@
     display: flex;
   }
 
+  .c-wiki-mobile-title {
+    display: inline-flex;
+    align-items: center;
+    max-inline-size: 100%;
+    min-inline-size: 0;
+  }
+
+  .c-wiki-mobile-title__brand {
+    flex: none;
+    color: var(--gold-bright);
+    font-family: var(--font-sans, inherit);
+    font-size: 0.6875rem;
+    font-weight: 750;
+    line-height: 1;
+    letter-spacing: 0.08em;
+  }
+
+  .c-wiki-mobile-title__divider {
+    flex: none;
+    inline-size: 0.0625rem;
+    block-size: 1.125rem;
+    margin-inline: 0.625rem;
+    background: linear-gradient(
+      to bottom,
+      transparent,
+      color-mix(in oklab, var(--gold) 48%, transparent) 24% 76%,
+      transparent
+    );
+  }
+
+  .c-wiki-mobile-title__page {
+    min-inline-size: 0;
+    overflow: hidden;
+    color: var(--text);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   /* 桌面 sticky 头让位于移动端顶栏(对话框均 portal 到 body,不受影响) */
   .c-header {
     display: none;

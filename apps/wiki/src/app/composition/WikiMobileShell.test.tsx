@@ -2,6 +2,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
+
 import { WikiMobileShell } from './WikiMobileShell';
 
 const mockUsePathname = vi.hoisted(() => vi.fn(() => '/v52'));
@@ -66,7 +68,37 @@ describe('WikiMobileShell', () => {
     render(<WikiMobileShell />);
 
     expect(within(getTabBar()).getByRole('link', { name: tabName })).toHaveAttribute('aria-current', 'page');
-    expect(document.querySelector('.c-mobile-topbar__title')?.textContent).toBe(title);
+    const topbarTitle = document.querySelector('.c-mobile-topbar__title');
+    expect(topbarTitle?.textContent).toBe(`道渊 WIKI${title}`);
+    expect(topbarTitle?.querySelector('.c-wiki-mobile-title__brand')).toHaveTextContent('道渊 WIKI');
+    expect(topbarTitle?.querySelector('.c-wiki-mobile-title__page')).toHaveTextContent(title);
+  });
+
+  it('keeps registered leading actions before search and menu controls', () => {
+    render(
+      <WikiMobileShell>
+        <MobileShellChrome
+          leadingActions={<button type="button" aria-label="返回顶部" />}
+          search={{
+            label: '搜索人物',
+            value: '',
+            onValueChange: vi.fn(),
+          }}
+        />
+      </WikiMobileShell>,
+    );
+
+    const actions = document.querySelector('.c-mobile-topbar__actions');
+    expect(actions).not.toBeNull();
+    expect(within(actions as HTMLElement).getAllByRole('button').map((button) => (
+      button.getAttribute('aria-label')
+    ))).toEqual(['返回顶部', '搜索人物', '打开筛选与设置菜单']);
+
+    fireEvent.click(screen.getByRole('button', { name: '搜索人物' }));
+
+    const search = screen.getByRole('searchbox', { name: '搜索人物' });
+    expect(search.closest('.c-mobile-topbar__search')?.nextElementSibling).toBe(actions);
+    expect(within(actions as HTMLElement).getAllByRole('button')[0]).toHaveAccessibleName('返回顶部');
   });
 
   it('falls back to the preferred default version off-version routes', () => {

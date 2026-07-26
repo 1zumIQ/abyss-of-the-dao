@@ -13,7 +13,12 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { ActionDrawer, IntentPrefetchLink, useToast } from '@/shared/ui';
+import {
+  ActionDrawer,
+  IntentPrefetchLink,
+  useToast,
+  WikiMobileTitle,
+} from '@/shared/ui';
 import { Badge } from '@daoyuan/ui/badge';
 import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
 import {
@@ -250,7 +255,8 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
   return (
     <main className="l-app-shell">
       <MobileShellChrome
-        title="人物小全"
+        title={<WikiMobileTitle>人物小全</WikiMobileTitle>}
+        leadingActions={<GalleryScrollTopButton />}
         search={{
           label: '搜索人物',
           value: query,
@@ -349,7 +355,6 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
           ],
         }}
       />
-      <GalleryScrollTopButton />
       <Sheet open={filterSheetOpen} onOpenChange={setFilterSheetOpen}>
         <SheetContent side="bottom" showCloseButton={false} className="c-filter-sheet" aria-label="人物筛选">
           <SheetHeader>

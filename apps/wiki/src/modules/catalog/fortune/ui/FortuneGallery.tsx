@@ -14,7 +14,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@daoyuan/ui/sheet';
-import { CatalogStickyPanel } from '@/shared/ui';
+import { CatalogStickyPanel, WikiMobileTitle } from '@/shared/ui';
 import { useFortunePage } from './FortunePageProvider';
 import { FortuneDirectoryList } from './FortuneDirectory';
 import { VirtualizedFortuneGrid } from './VirtualizedFortuneGrid';
@@ -66,7 +66,7 @@ export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSear
   return (
     <div className="c-fortune-gallery">
       <MobileShellChrome
-        title="气运库"
+        title={<WikiMobileTitle>气运库</WikiMobileTitle>}
         search={{
           label: '搜索气运',
           value: query,
