@@ -18,10 +18,8 @@ import { Badge } from '@daoyuan/ui/badge';
 import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
 import {
   Sheet,
-  SheetClose,
   SheetContent,
   SheetDescription,
-  SheetFooter,
   SheetHeader,
   SheetTitle,
 } from '@daoyuan/ui/sheet';
@@ -31,7 +29,9 @@ import {
   FavoritesOnlyButton,
   FilterPanel,
   GalleryFilterControls,
+  GalleryFilterSheetFooter,
   GalleryLoadingState,
+  GalleryScrollTopButton,
   PortraitVariantButton,
   SortModeControl,
   VersionControl,
@@ -349,6 +349,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
           ],
         }}
       />
+      <GalleryScrollTopButton />
       <Sheet open={filterSheetOpen} onOpenChange={setFilterSheetOpen}>
         <SheetContent side="bottom" showCloseButton={false} className="c-filter-sheet" aria-label="人物筛选">
           <SheetHeader>
@@ -357,7 +358,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
               当前显示 {candidates.length} / {data.characters.length} 位人物
             </SheetDescription>
           </SheetHeader>
-          <div className="c-filter-sheet__body">
+          <div className="c-filter-sheet__body c-scroll-region">
             <GalleryFilterControls
               genders={genders}
               onGendersChange={setGenders}
@@ -367,25 +368,12 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
               onRealmsChange={setRealms}
               affiliations={affiliations}
               onAffiliationsChange={setAffiliations}
-              favoritesOnly={favoritesOnly}
-              onFavoritesOnlyChange={setFavoritesOnly}
-              orderMode={orderMode}
-              rankingState={weeklyRanking.state}
-              onOrderModeChange={changeOrderMode}
-              defaultPortraitVariant={defaultPortraitVariant}
-              onDefaultPortraitVariantChange={setDefaultPortraitVariant}
-              hasPortraitVariants={hasPortraitVariants}
-              totalCount={data.characters.length}
-              resultCount={candidates.length}
-              activeFilterCount={activeFilterCount}
-              onResetFilters={resetFilters}
             />
           </div>
-          <SheetFooter className="c-filter-sheet__footer">
-            <SheetClose asChild>
-              <Button type="button">完成</Button>
-            </SheetClose>
-          </SheetFooter>
+          <GalleryFilterSheetFooter
+            canReset={hasResettableConditions}
+            onReset={resetFilters}
+          />
         </SheetContent>
       </Sheet>
       <header className="c-page-header">

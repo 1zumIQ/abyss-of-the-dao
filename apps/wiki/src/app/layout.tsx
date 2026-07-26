@@ -10,6 +10,7 @@ import { ToastProvider } from '@/shared/ui';
 import { CatalogClientComposition } from './composition/CatalogClientComposition';
 import { WikiAnalytics } from './composition/WikiAnalytics';
 import { WikiMobileShell } from './composition/WikiMobileShell';
+import { WikiScrollbarCompatibility } from './composition/WikiScrollbarCompatibility';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
 import './globals.css';
 
@@ -79,6 +80,7 @@ export default function RootLayout({
         </ToastProvider>
         <SpeedInsights />
         <WikiAnalytics />
+        <WikiScrollbarCompatibility />
       </body>
     </html>
   );

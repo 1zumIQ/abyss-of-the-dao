@@ -72,9 +72,16 @@ export interface FilterPanelProps {
   onResetFilters: () => void;
 }
 
-export type GalleryFilterControlsProps = Omit<
+export type GalleryFilterControlsProps = Pick<
   FilterPanelProps,
-  'query' | 'onQueryChange' | 'version' | 'onVersionChange'
+  | 'genders'
+  | 'onGendersChange'
+  | 'worlds'
+  | 'onWorldsChange'
+  | 'realms'
+  | 'onRealmsChange'
+  | 'affiliations'
+  | 'onAffiliationsChange'
 >;
 
 function toggleSetValue<T>(set: Set<T>, value: T): Set<T> {
@@ -136,7 +143,10 @@ export function FilterPanel(props: FilterPanelProps) {
   }
 
   return (
-    <section className={`c-filter-panel ${isPinned ? 'is-pinned' : ''}`} aria-label="人物筛选">
+    <section
+      className={`c-filter-panel c-scroll-region ${isPinned ? 'is-pinned' : ''}`}
+      aria-label="人物筛选"
+    >
       <div className="c-filter-panel__toolbar">
         <SearchField
           query={props.query}
@@ -255,7 +265,7 @@ function MobileFilterSheet(props: FilterPanelProps & { activeFilterCount: number
             当前显示 {props.resultCount} / {props.totalCount} 位人物
           </SheetDescription>
         </SheetHeader>
-        <div className="c-filter-sheet__body">
+        <div className="c-filter-sheet__body c-scroll-region">
           <VersionControl version={props.version} onVersionChange={props.onVersionChange} />
           <FilterGroups {...props} idPrefix="mobile" />
         </div>
@@ -274,36 +284,35 @@ function MobileFilterSheet(props: FilterPanelProps & { activeFilterCount: number
 }
 
 /**
- * 画廊筛选面板内容(筛选组 + 操作):供移动端筛选 Sheet 复用,
+ * 画廊筛选面板内容:供移动端筛选 Sheet 复用,
  * 与桌面 FilterPanel 共享同一组内部控件实现。
  * 版本/排序/收藏/立绘等高频选项位于移动端折叠菜单,不在此处重复。
  */
 export function GalleryFilterControls(props: GalleryFilterControlsProps) {
-  const hasNonDefaultView = props.activeFilterCount > 0 || props.orderMode !== 'discovery';
-
-  function handleScrollToTop() {
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
-
   return (
     <div className="c-gallery-filter-controls">
       <FilterGroups {...props} idPrefix="mobile-menu" />
-      <div className="c-gallery-filter-controls__actions">
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={props.onResetFilters}
-          disabled={!hasNonDefaultView}
-        >
-          <RotateCcw data-icon="inline-start" />
-          重置条件
-        </Button>
-        <Button type="button" variant="ghost" onClick={handleScrollToTop}>
-          <ArrowUpToLine data-icon="inline-start" />
-          返回顶部
-        </Button>
-      </div>
     </div>
+  );
+}
+
+export function GalleryFilterSheetFooter({
+  canReset,
+  onReset,
+}: {
+  canReset: boolean;
+  onReset: () => void;
+}) {
+  return (
+    <SheetFooter className="c-filter-sheet__footer c-filter-sheet__footer--gallery">
+      <Button type="button" variant="ghost" onClick={onReset} disabled={!canReset}>
+        <RotateCcw data-icon="inline-start" />
+        重置条件
+      </Button>
+      <SheetClose asChild>
+        <Button type="button">完成</Button>
+      </SheetClose>
+    </SheetFooter>
   );
 }
 
@@ -536,7 +545,7 @@ function CheckboxGroup<T extends string>({
       }
     >
       <Separator className="c-filter-group__accordion-separator" />
-      <FieldGroup data-slot="checkbox-group" className="c-filter-group__options">
+      <FieldGroup data-slot="checkbox-group" className="c-filter-group__options c-scroll-region">
         {values.map((value) => {
           const id = `${idPrefix}-${value}`;
           return (
@@ -595,7 +604,10 @@ function RealmCheckboxGroup({
                   {group.title}
                   <span>{groupSelectedCount}/{group.values.length}</span>
                 </FieldLegend>
-                <FieldGroup data-slot="checkbox-group" className="c-filter-group__options c-filter-group__realm-options">
+                <FieldGroup
+                  data-slot="checkbox-group"
+                  className="c-filter-group__options c-filter-group__realm-options c-scroll-region"
+                >
                   {group.values.map((value) => {
                     const id = `${idPrefix}-${value}`;
                     return (
@@ -660,7 +672,10 @@ function AffiliationCheckboxGroup({
                   {group.title}
                   <span>{groupSelectedCount}/{group.values.length}</span>
                 </FieldLegend>
-                <FieldGroup data-slot="checkbox-group" className="c-filter-group__options c-filter-group__realm-options">
+                <FieldGroup
+                  data-slot="checkbox-group"
+                  className="c-filter-group__options c-filter-group__realm-options c-scroll-region"
+                >
                   {group.values.map((value) => {
                     const id = `${idPrefix}-${value}`;
                     return (

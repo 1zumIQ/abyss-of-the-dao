@@ -9,7 +9,7 @@ export function FortuneDirectory() {
   const { data, selectedCategory, setSelectedCategory, query, setQuery } = useFortunePage();
 
   return (
-    <aside className="c-character-detail__portrait-panel c-fortune-directory c-fortune-directory--desktop">
+    <aside className="c-character-detail__portrait-panel c-fortune-directory c-fortune-directory--desktop c-scroll-region">
       <div className="c-fortune-directory__heading">
         <span>气运分类</span>
         <small>{data.stats.fortuneCount} 条</small>

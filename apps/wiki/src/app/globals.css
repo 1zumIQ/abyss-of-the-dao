@@ -1,5 +1,6 @@
 @import "tailwindcss" source(none);
 @import "tw-animate-css";
+@import "overlayscrollbars/styles/overlayscrollbars.css";
 
 @import "../shared/styles/tailwind.css";
 @import "@daoyuan/ui/tokens.css";
@@ -7,6 +8,7 @@
 @import "../modules/catalog/applause/embed/applause-embed.css";
 @import "../modules/catalog/modal/embed/close-surface.css";
 @import "../shared/styles/base.css";
+@import "../shared/styles/scrollbars.css";
 @import "../shared/ui/toast.css";
 @import "../modules/catalog/preferences/ui/migration.css";
 @import "../modules/catalog/gallery/ui/gallery.css";

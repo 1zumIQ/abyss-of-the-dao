@@ -87,7 +87,7 @@ export function SharedFragmentHighlight({
     ? createPortal(
         <span
           ref={popoverRef}
-          className="c-shared-message-popover"
+          className="c-shared-message-popover c-scroll-region"
           data-placement={popoverPlacement}
           role="status"
           style={{
