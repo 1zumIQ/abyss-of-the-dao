@@ -7,3 +7,12 @@ export function runtimeModuleUrlFor(scriptUrl: string): string {
   }
   return url.href;
 }
+
+export function termIndexUrlFor(scriptUrl: string, version = 'latest'): string {
+  const url = new URL(scriptUrl);
+  url.pathname = url.pathname.replace(
+    /\/daoyuan-term-widget(?:\.runtime)?(?:\.min)?\.js$/,
+    `/term-index/${encodeURIComponent(version)}.json`,
+  );
+  return url.href;
+}

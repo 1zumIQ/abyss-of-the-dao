@@ -13,12 +13,15 @@ import {
   publisherPackageListQueryCodec,
   registryTargetsQueryCodec,
 } from './contracts';
-import { registryIndexWireSchemaV1 } from './snapshot-index';
+import {
+  decodeRegistryIndexWire,
+} from './snapshot-index';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const featuredPackageId = 'dlc:daoyuan.featured';
 const allYankedPackageId = `mod:${publisherId}.all_yanked`;
 const withdrawnPackageId = 'dlc:daoyuan.withdrawn';
+const contentBaseUrl = 'https://workshop-content.example/';
 
 const sha = (character: string) => character.repeat(64);
 const recordId = (ordinal: number) => (
@@ -113,7 +116,7 @@ function indexFixture() {
       releases,
     };
   });
-  return registryIndexWireSchemaV1.parse({
+  return decodeRegistryIndexWire({
     schemaVersion: 1,
     cardManifests: [],
     packages: [
@@ -164,8 +167,55 @@ function collectKeys(input: unknown, keys = new Set<string>()): Set<string> {
 }
 
 describe('consumer Registry Index projections', () => {
+  it('projects an authenticated content-base thumbnail into the public directory', async () => {
+    const base = indexFixture();
+    const pathname =
+      `packages/${recordId(1)}/releases/4.0.0/assets/${sha('c')}.webp`;
+    const index = decodeRegistryIndexWire({
+      ...base,
+      schemaVersion: 3,
+      packages: base.packages.map((pkg) => (
+        pkg.packageId !== featuredPackageId || pkg.availability !== 'available'
+          ? pkg
+          : {
+              ...pkg,
+              releases: pkg.releases.map((candidate) => (
+                candidate.version !== '4.0.0'
+                  ? candidate
+                  : {
+                      ...candidate,
+                      counts: { ...candidate.counts, assets: 1 },
+                      thumbnail: {
+                        pathname,
+                        sha256: sha('c'),
+                        byteLength: 512,
+                        mediaType: 'image/webp',
+                        width: 16,
+                        height: 9,
+                        blurDataURL: 'data:image/webp;base64,AAAA',
+                      },
+                    }
+              )),
+            }
+      )),
+    });
+    const query = createPublicIndexQuery(index, contentBaseUrl);
+    const directory = await query.getConsumerDirectoryPage(directoryQuery());
+
+    expect(directory.items.find(({ packageId }) => packageId === featuredPackageId))
+      .toMatchObject({
+        packageId: featuredPackageId,
+        thumbnail: {
+          url: `${contentBaseUrl}${pathname}`,
+          width: 16,
+          height: 9,
+          blurDataURL: 'data:image/webp;base64,AAAA',
+        },
+      });
+  });
+
   it('bounds directory pages and exposes only the latest three available exact versions', async () => {
-    const query = createPublicIndexQuery(indexFixture());
+    const query = createPublicIndexQuery(indexFixture(), contentBaseUrl);
     const first = await query.getConsumerDirectoryPage(directoryQuery());
 
     expect(first.items).toHaveLength(30);
@@ -188,7 +238,7 @@ describe('consumer Registry Index projections', () => {
   });
 
   it('keeps all-yanked packages exact-addressable while omitting install locators', async () => {
-    const query = createPublicIndexQuery(indexFixture());
+    const query = createPublicIndexQuery(indexFixture(), contentBaseUrl);
     const packagePage = query.getConsumerPackagePage(allYankedPackageId);
     const exactPage = query.getConsumerExactReleasePage(allYankedPackageId, '1.0.0');
     const publisherPage = await query.getConsumerPublisherPage(
@@ -212,7 +262,7 @@ describe('consumer Registry Index projections', () => {
     const blockedPackageId = 'dlc:daoyuan.blocked_by_withdrawn';
     const blockedRecordId = recordId(50);
     const blockedRelease = release(blockedRecordId, '1.0.0');
-    const index = registryIndexWireSchemaV1.parse({
+    const index = decodeRegistryIndexWire({
       ...base,
       cardManifests: [await loadPublishedCardManifest('5.2.0')],
       packages: [
@@ -224,16 +274,22 @@ describe('consumer Registry Index projections', () => {
           publisher: null,
           releases: [{
             ...blockedRelease,
+            artifact: {
+              sha256: blockedRelease.artifact.sha256,
+              byteLength: blockedRelease.artifact.byteLength,
+              mediaType: blockedRelease.artifact.mediaType,
+            },
             counts: {
               ...blockedRelease.counts,
               dependencies: 1,
             },
+            thumbnail: null,
             dependencies: { [withdrawnPackageId]: '^1.0.0' },
           }],
         },
       ].sort((left, right) => left.packageId < right.packageId ? -1 : 1),
     });
-    const query = createPublicIndexQuery(index);
+    const query = createPublicIndexQuery(index, contentBaseUrl);
 
     const directory = await query.listPackages(directoryQuery());
     expect(directory.items.map(({ packageId }) => packageId)).toContain(
@@ -252,7 +308,7 @@ describe('consumer Registry Index projections', () => {
   });
 
   it('uses independent current-only codecs and rejects unknown future versions', async () => {
-    const query = createPublicIndexQuery(indexFixture());
+    const query = createPublicIndexQuery(indexFixture(), contentBaseUrl);
     const directory = await query.getConsumerDirectoryPage(directoryQuery());
     const packagePage = query.getConsumerPackagePage(featuredPackageId);
     const exactPage = query.getConsumerExactReleasePage(featuredPackageId, '4.0.0');
@@ -269,28 +325,32 @@ describe('consumer Registry Index projections', () => {
         consumerDirectoryPageCodec,
         directory,
         consumerDirectoryPageCodec.encode(directory),
+        2,
       ],
       [
         consumerPackagePageCodec,
         packagePage,
         consumerPackagePageCodec.encode(packagePage),
+        1,
       ],
       [
         consumerExactReleasePageCodec,
         exactPage,
         consumerExactReleasePageCodec.encode(exactPage),
+        1,
       ],
       [
         consumerPublisherPageCodec,
         publisherPage,
         consumerPublisherPageCodec.encode(publisherPage),
+        2,
       ],
     ] as const;
 
-    for (const [codec, data, encoded] of fixtures) {
-      expect(encoded.schemaVersion).toBe(1);
+    for (const [codec, data, encoded, schemaVersion] of fixtures) {
+      expect(encoded.schemaVersion).toBe(schemaVersion);
       expect(codec.decode(encoded).data).toEqual(data);
-      expect(() => codec.decode({ schemaVersion: 2, data })).toThrow();
+      expect(() => codec.decode({ schemaVersion: schemaVersion + 1, data })).toThrow();
       const keys = collectKeys(encoded);
       for (const sensitiveKey of [
         'releaseDocument',

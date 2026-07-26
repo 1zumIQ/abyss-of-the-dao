@@ -45,6 +45,7 @@ test('Gallery modal keeps background state across target routes and history', as
 
   await page.goto(BACKGROUND_PATH);
 
+  await page.getByRole('button', { name: '搜索人物' }).click();
   const search = page.getByRole('searchbox', { name: '搜索人物' });
   const card = page.getByTestId(`character-card-${TARGET_NAME}`);
 

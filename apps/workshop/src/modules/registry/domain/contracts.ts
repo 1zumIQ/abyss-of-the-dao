@@ -5,6 +5,7 @@ import {
 import semver from 'semver';
 import { z } from 'zod';
 
+import { workshopImageBlurDataUrlSchema } from '@/modules/assets/domain';
 import {
   assetIdSchema,
   assetPathSchemaV1,
@@ -43,6 +44,7 @@ import {
 import { registryReleaseAvailabilitySchemaV1 } from './snapshot-common';
 
 export const WorkshopRegistryProtocolSchemaVersion = 1 as const;
+export const WorkshopRegistryPackageListResponseSchemaVersion = 2 as const;
 /**
  * These four compatibility responses evolve independently from both the V1
  * directory protocol and one another. They currently advance together because
@@ -302,34 +304,64 @@ export const publicPackageListItemSchemaV1 = z.discriminatedUnion('type', [
   publicModPackageListItemSchemaV1,
 ]);
 
+export const publicThumbnailSchemaV1 = z.object({
+  url: z.url().startsWith('https://').max(2_048),
+  width: z.number().int().positive().safe(),
+  height: z.number().int().positive().safe(),
+  blurDataURL: workshopImageBlurDataUrlSchema,
+});
+
+const publicDlcPackageListItemSchemaV2 = z.object({
+  ...publicDlcPackageListItemSchemaV1.shape,
+  thumbnail: publicThumbnailSchemaV1.nullable(),
+});
+
+const publicModPackageListItemSchemaV2 = z.object({
+  ...publicModPackageListItemSchemaV1.shape,
+  thumbnail: publicThumbnailSchemaV1.nullable(),
+}).superRefine(validatePublisherProjection);
+
+export const publicPackageListItemSchemaV2 = z.discriminatedUnion('type', [
+  publicDlcPackageListItemSchemaV2,
+  publicModPackageListItemSchemaV2,
+]);
+
+function addPackageListIssues(
+  items: readonly Readonly<{
+    packageId: string;
+    latestRelease: Readonly<{ publishedAt: string }>;
+  }>[],
+  context: z.RefinementCtx,
+): void {
+  addDuplicateIssues(
+    items,
+    ({ packageId }) => packageId,
+    context,
+    'Package list items must have unique package IDs',
+  );
+  items.forEach((item, index) => {
+    if (index === 0) return;
+    const previous = items[index - 1];
+    const byPublishedAt = compareIsoInstants(
+      previous.latestRelease.publishedAt,
+      item.latestRelease.publishedAt,
+    );
+    if (
+      byPublishedAt > 0
+      || (byPublishedAt === 0 && previous.packageId < item.packageId)
+    ) return;
+    context.addIssue({
+      code: 'custom',
+      path: [index],
+      message: 'Package list must use latestPublishedAt DESC, packageId ASC order',
+    });
+  });
+}
+
 export const packageListResponseDataSchemaV1 = z.object({
   items: z.array(publicPackageListItemSchemaV1)
     .max(MAX_PACKAGE_LIST_PAGE_SIZE)
-    .superRefine((items, context) => {
-      addDuplicateIssues(
-        items,
-        ({ packageId }) => packageId,
-        context,
-        'Package list items must have unique package IDs',
-      );
-      items.forEach((item, index) => {
-        if (index === 0) return;
-        const previous = items[index - 1];
-        const byPublishedAt = compareIsoInstants(
-          previous.latestRelease.publishedAt,
-          item.latestRelease.publishedAt,
-        );
-        if (
-          byPublishedAt > 0
-          || (byPublishedAt === 0 && previous.packageId < item.packageId)
-        ) return;
-        context.addIssue({
-          code: 'custom',
-          path: [index],
-          message: 'Package list must use latestPublishedAt DESC, packageId ASC order',
-        });
-      });
-    }),
+    .superRefine(addPackageListIssues),
   nextCursor: opaqueRegistryCursorSchemaV1.nullable(),
 });
 
@@ -338,11 +370,34 @@ export const packageListResponseEnvelopeSchemaV1 = createEnvelopeSchema(
   packageListResponseDataSchemaV1,
 );
 
+export const packageListResponseDataSchemaV2 = z.object({
+  items: z.array(publicPackageListItemSchemaV2)
+    .max(MAX_PACKAGE_LIST_PAGE_SIZE)
+    .superRefine(addPackageListIssues),
+  nextCursor: opaqueRegistryCursorSchemaV1.nullable(),
+});
+
+export const packageListResponseEnvelopeSchemaV2 = createEnvelopeSchema(
+  WorkshopRegistryPackageListResponseSchemaVersion,
+  packageListResponseDataSchemaV2,
+);
+
 export const packageListResponseCodec = createVersionedEnvelopeCodec({
-  schemaVersion: WorkshopRegistryProtocolSchemaVersion,
-  dataSchema: packageListResponseDataSchemaV1,
-  persistedSchema: packageListResponseEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
+  schemaVersion: WorkshopRegistryPackageListResponseSchemaVersion,
+  dataSchema: packageListResponseDataSchemaV2,
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
+    packageListResponseEnvelopeSchemaV1,
+    packageListResponseEnvelopeSchemaV2,
+  ]),
+  migrate: (persisted) => persisted.schemaVersion === 1
+    ? {
+        ...persisted.data,
+        items: persisted.data.items.map((item) => ({
+          ...item,
+          thumbnail: null,
+        })),
+      }
+    : persisted.data,
 });
 
 export const publicReleaseHistoryItemSchemaV1 = publicReleaseSummarySchemaV1;
@@ -1133,6 +1188,9 @@ export type PublicPublisherSummaryV1 = z.infer<typeof publicPublisherSummarySche
 export type PublicReleaseSummaryV1 = z.infer<typeof publicReleaseSummarySchemaV1>;
 export type PublicPackageListItemV1 = z.infer<typeof publicPackageListItemSchemaV1>;
 export type PackageListResponseDataV1 = z.infer<typeof packageListResponseDataSchemaV1>;
+export type PublicThumbnailV1 = z.infer<typeof publicThumbnailSchemaV1>;
+export type PublicPackageListItemV2 = z.infer<typeof publicPackageListItemSchemaV2>;
+export type PackageListResponseDataV2 = z.infer<typeof packageListResponseDataSchemaV2>;
 export type PublicReleaseHistoryV1 = z.infer<typeof publicReleaseHistorySchemaV1>;
 export type PublicReleaseHistoryV2 = z.infer<typeof publicReleaseHistorySchemaV2>;
 export type PublicReleaseEntryV1 = z.infer<typeof publicReleaseEntrySchemaV1>;

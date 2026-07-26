@@ -1,0 +1,164 @@
+/* ==========================================================================
+   Wiki 移动端 iOS 框架(≤45rem)
+   - 启用共享 mobile-shell(顶栏 + 底部分段标签栏 + iOS 局部 popover 菜单)
+   - 桌面 sticky 头(c-header)与画廊页头操作区在移动端让位于新 chrome
+   - 页面级大标题由顶栏 h1 统一呈现,移动端不重复渲染页内标题
+   - 内容区去卡片化,与顶栏融合为连续滚动的页面;桌面端不受影响
+   ========================================================================== */
+
+@media (max-width: 45rem) {
+  :root {
+    --wiki-mobile-content-gutter: 1rem;
+  }
+
+  .c-mobile-topbar,
+  .c-mobile-tabbar {
+    display: flex;
+  }
+
+  /* 桌面 sticky 头让位于移动端顶栏(对话框均 portal 到 body,不受影响) */
+  .c-header {
+    display: none;
+  }
+
+  /* 画廊:搜索迁移到顶栏,筛选/版本迁移到筛选 Sheet,排序/开关在折叠菜单 */
+  .c-page-header__version-control {
+    display: none;
+  }
+
+  .c-filter-panel {
+    display: none;
+  }
+
+  /* 顶栏 h1 是移动端页面标题,不重复渲染原卡片中的标题副本 */
+  .c-page-header,
+  .c-lore-page__reader .c-character-detail__hero,
+  .c-fortune-page .c-character-detail__hero,
+  .c-changelog-page .c-character-detail__hero {
+    display: none;
+  }
+
+  /* 隐藏标题后多余的装饰分隔线 */
+  .c-lore-page__reader .c-character-detail__hero + .c-character-detail__separator,
+  .c-fortune-page .c-character-detail__hero + .c-character-detail__separator,
+  .c-changelog-page .c-character-detail__hero + .c-character-detail__separator {
+    display: none;
+  }
+
+  /* 主内容避让固定顶栏与浮动标签栏 */
+  .l-app-shell {
+    padding-block-start: calc(
+      var(--mobile-shell-topbar-size, 4rem) + env(safe-area-inset-top, 0rem) + 0.5rem
+    );
+    padding-block-end: calc(
+      var(--mobile-shell-tabbar-size, 4.5rem) + env(safe-area-inset-bottom, 0rem) + 1rem
+    );
+  }
+
+  html {
+    scroll-padding-top: calc(
+      var(--mobile-shell-topbar-size, 4rem) + env(safe-area-inset-top, 0rem) + 0.75rem
+    );
+  }
+
+  /* ---- 内容区去卡片化:与顶栏融合为连续页面 ---- */
+
+  /* Gallery 有独立移动端布局;原卡片型内容页使用一致的阅读留白 */
+  .c-character-detail {
+    box-sizing: border-box;
+    width: min(100%, 36rem);
+    padding-inline: var(--wiki-mobile-content-gutter);
+  }
+
+  .c-character-detail__reader-panel,
+  .c-character-detail__portrait-panel {
+    padding: 0;
+    background: none;
+    border: none;
+    box-shadow: none;
+  }
+
+  /* 金铜包角 */
+  .c-character-detail__reader-panel::after,
+  .c-character-detail__portrait-panel::after {
+    content: none;
+  }
+
+  .c-character-detail__reader-panel {
+    min-height: auto;
+  }
+
+  /* 设定分类/词条卡片 → 纯分节,卡片间以细分隔线相连(iOS 列表感) */
+  .c-lore-category-grid,
+  .c-lore-entry-list {
+    gap: 0;
+  }
+
+  .c-lore-category-card,
+  .c-lore-entry-card {
+    padding: 1rem 0;
+    background: none;
+    border: none;
+    border-radius: 0;
+  }
+
+  .c-lore-category-card + .c-lore-category-card,
+  .c-lore-entry-card + .c-lore-entry-card {
+    border-block-start: 0.0625rem solid var(--mobile-shell-hairline);
+  }
+
+  /* 折叠菜单内的排序分段控件拉满宽度 */
+  .c-mobile-menu__custom .c-filter-panel__sort-control {
+    --sort-control-height: 2.5rem;
+    --sort-control-indicator-height: 2rem;
+    --sort-control-indicator-width: max(
+      2rem,
+      calc((100% / 3) - 0.5rem)
+    );
+
+    width: 100%;
+  }
+
+  /* 属性网格(角色/词条)→ iOS 式连续列表:去小卡片,细分隔线 */
+  .c-character-detail__reader-panel .c-info-grid,
+  .c-lore-info-grid {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .c-character-detail__reader-panel .c-info-grid div,
+  .c-lore-info-grid div {
+    border: none;
+    border-radius: 0;
+    background: none;
+    padding: 0.625rem 0;
+  }
+
+  .c-character-detail__reader-panel .c-info-grid .c-info-grid__alias,
+  .c-lore-info-grid .c-info-grid__alias {
+    background: none;
+    border-color: transparent;
+  }
+
+  .c-character-detail__reader-panel .c-info-grid div + div,
+  .c-lore-info-grid div + div {
+    border-block-start: 0.0625rem solid var(--mobile-shell-hairline);
+  }
+}
+
+/* 页面级目录 Sheet(lore/fortune 折叠菜单项打开;gallery 用既有 c-filter-sheet) */
+.c-mobile-sheet {
+  gap: 0;
+  max-block-size: min(78dvh, 38rem);
+  padding-block-end: env(safe-area-inset-bottom, 0rem);
+  border-start-start-radius: 1.25rem;
+  border-start-end-radius: 1.25rem;
+}
+
+.c-mobile-sheet__body {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  padding-inline: 1rem;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}

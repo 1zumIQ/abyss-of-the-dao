@@ -14,15 +14,15 @@ import {
   createMaterializedRegistryReader,
   type MaterializedRegistryByteFetcher,
   type MaterializedRegistryBuiltInTrustRoot,
+  type MaterializedRegistryCurrentPointerReader,
 } from './materialized-registry-reader';
 
-const currentUrl = 'https://wiki.example/workshop-static/registry/v1/current.json';
 const contentBaseUrl = 'https://workshop-content.example/';
 const keyId = 'workshop-preview-reader-v1';
 const utf8Encoder = new TextEncoder();
 
 const emptyIndex = {
-  schemaVersion: 1,
+  schemaVersion: 3,
   cardManifests: [],
   packages: [],
 } as const;
@@ -108,26 +108,32 @@ function trustRoot(
 
 function chainFetcher(chain: Awaited<ReturnType<typeof createSignedChain>>) {
   return vi.fn<MaterializedRegistryByteFetcher>(async (url) => {
-    if (url === currentUrl) return chain.descriptorBytes;
     if (url === chain.indexUrl) return chain.indexBytes;
     throw new Error(`private provider URL: ${url}`);
   });
 }
 
+function chainPointerReader(chain: Awaited<ReturnType<typeof createSignedChain>>) {
+  return vi.fn<MaterializedRegistryCurrentPointerReader>(async () => (
+    chain.descriptorBytes
+  ));
+}
+
 describe('materialized Registry SSR reader', () => {
   it('loads exactly one signed generation and gives immutable bytes force-cache semantics', async () => {
     const chain = await createSignedChain();
-    const fetchBytes = chainFetcher(chain);
+    const readCurrentPointer = chainPointerReader(chain);
+    const fetchImmutableBytes = chainFetcher(chain);
     const load = createMaterializedRegistryReader({
-      currentUrl,
-      fetchBytes,
+      readCurrentPointer,
+      fetchImmutableBytes,
       builtInTrustRoot: trustRoot(chain.rawPublicKey),
     });
 
     const snapshot = await load();
 
-    expect(fetchBytes.mock.calls).toEqual([
-      [currentUrl, { cache: 'no-store' }],
+    expect(readCurrentPointer).toHaveBeenCalledOnce();
+    expect(fetchImmutableBytes.mock.calls).toEqual([
       [chain.indexUrl, { cache: 'force-cache' }],
     ]);
     expect(snapshot.descriptor).toEqual(chain.descriptor);
@@ -150,12 +156,12 @@ describe('materialized Registry SSR reader', () => {
       },
     });
     let next = first;
-    const fetchBytes = vi.fn<MaterializedRegistryByteFetcher>(async (url) => {
-      if (url === currentUrl) {
-        const selected = next;
-        next = second;
-        return selected.descriptorBytes;
-      }
+    const readCurrentPointer = vi.fn<MaterializedRegistryCurrentPointerReader>(async () => {
+      const selected = next;
+      next = second;
+      return selected.descriptorBytes;
+    });
+    const fetchImmutableBytes = vi.fn<MaterializedRegistryByteFetcher>(async (url) => {
       if (url === first.indexUrl) return first.indexBytes;
       if (url === second.indexUrl) return second.indexBytes;
       throw new Error('unexpected private source');
@@ -165,16 +171,16 @@ describe('materialized Registry SSR reader', () => {
       { keyId: second.descriptor.signature.keyId, rawPublicKey: second.rawPublicKey },
     ];
     const load = createMaterializedRegistryReader({
-      currentUrl,
-      fetchBytes,
+      readCurrentPointer,
+      fetchImmutableBytes,
       builtInTrustRoot: { trustDomain: 'preview', contentBaseUrl, keys },
     });
 
     await expect(load()).resolves.toMatchObject({ descriptor: { generation: '42' } });
     await expect(load()).resolves.toMatchObject({ descriptor: { generation: '43' } });
 
-    expect(fetchBytes.mock.calls.filter(([url]) => url === currentUrl)).toHaveLength(2);
-    expect(fetchBytes).toHaveBeenCalledTimes(4);
+    expect(readCurrentPointer).toHaveBeenCalledTimes(2);
+    expect(fetchImmutableBytes).toHaveBeenCalledTimes(2);
   });
 
   it('allows a correctly signed expired descriptor for read-only SSR', async () => {
@@ -183,8 +189,8 @@ describe('materialized Registry SSR reader', () => {
       expiresAt: '2020-01-08T00:00:00.000Z',
     });
     const load = createMaterializedRegistryReader({
-      currentUrl,
-      fetchBytes: chainFetcher(chain),
+      readCurrentPointer: chainPointerReader(chain),
+      fetchImmutableBytes: chainFetcher(chain),
       builtInTrustRoot: trustRoot(chain.rawPublicKey),
     });
 
@@ -198,15 +204,17 @@ describe('materialized Registry SSR reader', () => {
       createdAt: '2099-01-01T00:00:00.000Z',
       expiresAt: '2099-01-08T00:00:00.000Z',
     });
-    const fetchBytes = chainFetcher(chain);
+    const readCurrentPointer = chainPointerReader(chain);
+    const fetchImmutableBytes = chainFetcher(chain);
     const load = createMaterializedRegistryReader({
-      currentUrl,
-      fetchBytes,
+      readCurrentPointer,
+      fetchImmutableBytes,
       builtInTrustRoot: trustRoot(chain.rawPublicKey),
     });
 
     await expect(load()).rejects.toEqual(new MaterializedRegistryReadError());
-    expect(fetchBytes).toHaveBeenCalledOnce();
+    expect(readCurrentPointer).toHaveBeenCalledOnce();
+    expect(fetchImmutableBytes).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -214,15 +222,18 @@ describe('materialized Registry SSR reader', () => {
     ['duplicate members', utf8Encoder.encode('{"schemaVersion":1,"schemaVersion":1}')],
   ])('rejects %s before consulting an immutable object', async (_name, bytes) => {
     const chain = await createSignedChain();
-    const fetchBytes = vi.fn<MaterializedRegistryByteFetcher>().mockResolvedValue(bytes);
+    const readCurrentPointer = vi.fn<MaterializedRegistryCurrentPointerReader>()
+      .mockResolvedValue(bytes);
+    const fetchImmutableBytes = vi.fn<MaterializedRegistryByteFetcher>();
     const load = createMaterializedRegistryReader({
-      currentUrl,
-      fetchBytes,
+      readCurrentPointer,
+      fetchImmutableBytes,
       builtInTrustRoot: trustRoot(chain.rawPublicKey),
     });
 
     await expect(load()).rejects.toEqual(new MaterializedRegistryReadError());
-    expect(fetchBytes).toHaveBeenCalledOnce();
+    expect(readCurrentPointer).toHaveBeenCalledOnce();
+    expect(fetchImmutableBytes).not.toHaveBeenCalled();
   });
 
   it('fails closed on unknown schema, signature, domain, key, or content base', async () => {
@@ -267,16 +278,18 @@ describe('materialized Registry SSR reader', () => {
     ];
 
     for (const [, descriptorBytes, configuredTrustRoot] of cases) {
-      const fetchBytes = vi.fn<MaterializedRegistryByteFetcher>()
+      const readCurrentPointer = vi.fn<MaterializedRegistryCurrentPointerReader>()
         .mockResolvedValue(descriptorBytes);
+      const fetchImmutableBytes = vi.fn<MaterializedRegistryByteFetcher>();
       const load = createMaterializedRegistryReader({
-        currentUrl,
-        fetchBytes,
+        readCurrentPointer,
+        fetchImmutableBytes,
         builtInTrustRoot: configuredTrustRoot,
       });
 
       await expect(load()).rejects.toEqual(new MaterializedRegistryReadError());
-      expect(fetchBytes).toHaveBeenCalledOnce();
+      expect(readCurrentPointer).toHaveBeenCalledOnce();
+      expect(fetchImmutableBytes).not.toHaveBeenCalled();
     }
   });
 
@@ -287,14 +300,14 @@ describe('materialized Registry SSR reader', () => {
       packages: [],
       displaced: 'private payload',
     }));
-    const fetchBytes = vi.fn<MaterializedRegistryByteFetcher>(async (url) => {
-      if (url === currentUrl) return chain.descriptorBytes;
+    const readCurrentPointer = chainPointerReader(chain);
+    const fetchImmutableBytes = vi.fn<MaterializedRegistryByteFetcher>(async (url) => {
       if (url === chain.indexUrl) return wrongIndex;
       throw new Error('secret database fallback');
     });
     const load = createMaterializedRegistryReader({
-      currentUrl,
-      fetchBytes,
+      readCurrentPointer,
+      fetchImmutableBytes,
       builtInTrustRoot: trustRoot(chain.rawPublicKey),
     });
 
@@ -302,18 +315,19 @@ describe('materialized Registry SSR reader', () => {
 
     expect(error).toEqual(new MaterializedRegistryReadError());
     expect(String(error)).not.toMatch(/private|secret|sha256|workshop-content/iu);
-    expect(fetchBytes).toHaveBeenCalledTimes(2);
+    expect(readCurrentPointer).toHaveBeenCalledOnce();
+    expect(fetchImmutableBytes).toHaveBeenCalledOnce();
   });
 
   it('does not leak or retry an immutable fetch failure', async () => {
     const chain = await createSignedChain();
-    const fetchBytes = vi.fn<MaterializedRegistryByteFetcher>(async (url) => {
-      if (url === currentUrl) return chain.descriptorBytes;
+    const readCurrentPointer = chainPointerReader(chain);
+    const fetchImmutableBytes = vi.fn<MaterializedRegistryByteFetcher>(async (url) => {
       throw new Error(`private provider failure for ${url}`);
     });
     const load = createMaterializedRegistryReader({
-      currentUrl,
-      fetchBytes,
+      readCurrentPointer,
+      fetchImmutableBytes,
       builtInTrustRoot: trustRoot(chain.rawPublicKey),
     });
 
@@ -322,6 +336,7 @@ describe('materialized Registry SSR reader', () => {
     expect(error).toEqual(new MaterializedRegistryReadError());
     expect(error).not.toHaveProperty('cause');
     expect(String(error)).not.toMatch(/private|provider|workshop-content/iu);
-    expect(fetchBytes).toHaveBeenCalledTimes(2);
+    expect(readCurrentPointer).toHaveBeenCalledOnce();
+    expect(fetchImmutableBytes).toHaveBeenCalledOnce();
   });
 });

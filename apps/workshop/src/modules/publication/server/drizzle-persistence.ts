@@ -19,6 +19,8 @@ import { z } from 'zod';
 
 import {
   normalizedPrivateImageMetadataSchemaV1,
+  normalizedPrivateImageMetadataSchemaV2,
+  type NormalizedPrivateImageMetadata,
   type NormalizedPrivateImageMetadataV1,
 } from '@/modules/assets/domain';
 import {
@@ -27,20 +29,21 @@ import {
   trustedCatalogSnapshotCodec,
 } from '@/modules/resolution/domain';
 import {
-  packageReleaseDataSchemaV1,
+  packageReleasePrivateDataSchemaV3,
   publicationAttemptDataSchemaV1,
   publicationAttemptLeaseExpiredFailureV1,
   publicationAttemptSupersededFailureV1,
   publicationFailureCodec,
-  publicationObjectLedgerDataSchemaV1,
+  privateStoreIdentityForEnvironment,
+  publicationObjectLedgerDataSchemaV2,
   publicationObjectPathnameSchema,
   publicationObjectUrl,
   publicationExecutionLeaseDataSchemaV1,
   requireExecutablePublicationBuildPlan,
-  type PackageReleaseDataV1,
+  type PackageReleasePrivateDataV3,
   type PublicationAttemptDataV1,
   type PublicationBuildDataV1,
-  type PublicationObjectLedgerDataV1,
+  type PublicationObjectLedgerDataV2,
 } from '@/modules/publication/domain';
 import {
   submissionContentCodec,
@@ -222,16 +225,25 @@ function mapAttempt(row: AttemptRow): PublicationAttemptDataV1 {
 function destinationFromRow(row: ObjectRow) {
   if (
     row.url === null
-    || row.downloadUrl === null
     || row.etag === null
     || row.contentType === null
   ) return null;
-  return {
-    url: row.url,
-    downloadUrl: row.downloadUrl,
-    etag: row.etag,
-    contentType: row.contentType,
-  };
+  return row.store === 'private'
+    ? {
+        store: 'private' as const,
+        url: row.url,
+        etag: row.etag,
+        contentType: row.contentType,
+      }
+    : row.downloadUrl === null
+      ? null
+      : {
+          store: 'public' as const,
+          url: row.url,
+          downloadUrl: row.downloadUrl,
+          etag: row.etag,
+          contentType: row.contentType,
+        };
 }
 
 function objectDescriptor(row: ObjectRow) {
@@ -249,6 +261,7 @@ function objectDescriptor(row: ObjectRow) {
     || row.byteLength === null
     || row.width === null
     || row.height === null
+    || row.blurDataUrl === null
   ) {
     throw new TypeError('Publication asset descriptor is incomplete');
   }
@@ -262,11 +275,12 @@ function objectDescriptor(row: ObjectRow) {
     width: row.width,
     height: row.height,
     byteLength: row.byteLength,
+    blurDataURL: row.blurDataUrl,
   };
 }
 
-function mapObject(row: ObjectRow): PublicationObjectLedgerDataV1 {
-  return publicationObjectLedgerDataSchemaV1.parse({
+function mapObject(row: ObjectRow): PublicationObjectLedgerDataV2 {
+  return publicationObjectLedgerDataSchemaV2.parse({
     objectId: row.objectId,
     releasePublicationId: row.releasePublicationId,
     ordinal: row.ordinal,
@@ -278,7 +292,8 @@ function mapObject(row: ObjectRow): PublicationObjectLedgerDataV1 {
       version: row.version,
     },
     environment: row.environment,
-    publicStoreIdentity: row.storeIdentity,
+    store: row.store,
+    storeIdentity: row.storeIdentity,
     publicOrigin: row.publicOrigin,
     pathname: row.pathname,
     object: objectDescriptor(row),
@@ -852,7 +867,31 @@ function sameMetadata(
     byteLength: number;
   }>,
 ): boolean {
-  return canonicalEqual(expected, actual);
+  return expected.normalizerVersion === actual.normalizerVersion
+    && expected.blobId === actual.blobId
+    && expected.sha256 === actual.sha256
+    && expected.mimeType === actual.mimeType
+    && expected.width === actual.width
+    && expected.height === actual.height
+    && expected.byteLength === actual.byteLength;
+}
+
+function currentMetadata(
+  actual: Readonly<{
+    normalizerVersion: string;
+    blobId: string;
+    sha256: string;
+    mimeType: string;
+    width: number;
+    height: number;
+    byteLength: number;
+    blurDataUrl: string;
+  }>,
+): NormalizedPrivateImageMetadata {
+  return normalizedPrivateImageMetadataSchemaV2.parse({
+    ...actual,
+    blurDataURL: actual.blurDataUrl,
+  });
 }
 
 async function resolveAssetSource(
@@ -878,6 +917,7 @@ async function resolveAssetSource(
       width: workshopPrivateImageObjects.width,
       height: workshopPrivateImageObjects.height,
       byteLength: workshopPrivateImageObjects.byteLength,
+      blurDataUrl: workshopPrivateImageObjects.blurDataUrl,
     }).from(workshopPrivateImageObjects).where(and(
       eq(workshopPrivateImageObjects.privateObjectId, frozen.privateObjectId),
       eq(workshopPrivateImageObjects.packageRecordId, snapshot.packageRecordId),
@@ -896,7 +936,7 @@ async function resolveAssetSource(
       access: 'private',
       pathname: row.pathname as ServerOwnedBlobPathname,
       etag: row.etag,
-      metadata,
+      metadata: currentMetadata(row),
     });
   }
 
@@ -913,6 +953,7 @@ async function resolveAssetSource(
     width: workshopPackageReleaseAssets.width,
     height: workshopPackageReleaseAssets.height,
     byteLength: workshopPackageReleaseAssets.byteLength,
+    blurDataUrl: workshopPackageReleaseAssets.blurDataUrl,
     environment: workshopPackageReleases.environment,
   }).from(workshopPackageReleaseAssets).innerJoin(
     workshopPackageReleases,
@@ -942,7 +983,7 @@ async function resolveAssetSource(
     access: 'public',
     pathname: row.pathname as ServerOwnedBlobPathname,
     etag: row.etag,
-    metadata,
+    metadata: currentMetadata(row),
   });
 }
 
@@ -1025,11 +1066,11 @@ async function readPlanning(
 }
 
 function samePlannedObject(
-  existing: PublicationObjectLedgerDataV1,
+  existing: PublicationObjectLedgerDataV2,
   planned: Readonly<{
     ordinal: number;
     pathname: string;
-    object: PublicationObjectLedgerDataV1['object'];
+    object: PublicationObjectLedgerDataV2['object'];
   }>,
 ): boolean {
   return existing.ordinal === planned.ordinal
@@ -1046,7 +1087,7 @@ async function planObjects(
       objectId: string;
       ordinal: number;
       pathname: ServerOwnedBlobPathname;
-      object: PublicationObjectLedgerDataV1['object'];
+      object: PublicationObjectLedgerDataV2['object'];
     }>[];
     plannedAt: string;
   }>,
@@ -1110,8 +1151,10 @@ async function planObjects(
         ? descriptor.assetId.slice('asset_'.length)
         : null,
       environment: plan.environment,
-      store: 'public',
-      storeIdentity: plan.publicStoreIdentity,
+      store: descriptor.kind === 'artifact' ? 'private' : 'public',
+      storeIdentity: descriptor.kind === 'artifact'
+        ? privateStoreIdentityForEnvironment(plan.environment)
+        : plan.publicStoreIdentity,
       publicOrigin: plan.publicOrigin,
       pathname: publicationObjectPathnameSchema.parse(object.pathname),
       blobId: descriptor.kind === 'asset' ? descriptor.blobId : null,
@@ -1125,6 +1168,9 @@ async function planObjects(
         : 'application/octet-stream',
       width: descriptor.kind === 'asset' ? descriptor.width : null,
       height: descriptor.kind === 'asset' ? descriptor.height : null,
+      blurDataUrl: descriptor.kind === 'asset'
+        ? descriptor.blurDataURL
+        : null,
       status: 'planned',
       updatedByAttemptId: record.fence.attemptId,
       updatedByGeneration: record.fence.generation,
@@ -1222,7 +1268,9 @@ function sameDestination(
   destination: PublicationObjectWriteRecord['destination'],
 ): boolean {
   return row.url === destination.url
-    && row.downloadUrl === destination.downloadUrl
+    && row.downloadUrl === (
+      destination.store === 'public' ? destination.downloadUrl : null
+    )
     && row.etag === destination.etag
     && row.contentType === destination.contentType;
 }
@@ -1235,15 +1283,20 @@ function expectedDestinationMatches(
     const ledger = mapObject({
       ...row,
       status: 'written',
+      store: destination.store,
       url: destination.url,
-      downloadUrl: destination.downloadUrl,
+      downloadUrl: destination.store === 'public' ? destination.downloadUrl : null,
       etag: destination.etag,
       contentType: destination.contentType,
       writtenAt: row.writtenAt ?? row.updatedAt,
       verifiedAt: null,
     });
     return ledger.destination !== null
-      && ledger.destination.url === publicationObjectUrl(row.publicOrigin, row.pathname);
+      && ledger.destination.store === row.store
+      && (
+        row.store === 'private'
+        || ledger.destination.url === publicationObjectUrl(row.publicOrigin, row.pathname)
+      );
   } catch {
     return false;
   }
@@ -1252,7 +1305,7 @@ function expectedDestinationMatches(
 async function recordObjectWritten(
   transaction: WorkshopDatabaseTransaction,
   record: PublicationObjectWriteRecord,
-): Promise<PublicationPersistenceResult<PublicationObjectLedgerDataV1>> {
+): Promise<PublicationPersistenceResult<PublicationObjectLedgerDataV2>> {
   const publication = await requireSealedLivePublication(transaction, record.fence);
   if (!publication.ok) return publication;
   const row = await lockObject(transaction, record.fence, record.objectId);
@@ -1274,7 +1327,9 @@ async function recordObjectWritten(
   const [updated] = await transaction.update(workshopReleasePublicationObjects).set({
     status: 'written',
     url: record.destination.url,
-    downloadUrl: record.destination.downloadUrl,
+    downloadUrl: record.destination.store === 'public'
+      ? record.destination.downloadUrl
+      : null,
     etag: record.destination.etag,
     contentType: record.destination.contentType,
     writtenAt: sql`statement_timestamp()`,
@@ -1301,7 +1356,7 @@ async function recordObjectWritten(
 async function recordObjectVerified(
   transaction: WorkshopDatabaseTransaction,
   record: PublicationObjectVerificationRecord,
-): Promise<PublicationPersistenceResult<PublicationObjectLedgerDataV1>> {
+): Promise<PublicationPersistenceResult<PublicationObjectLedgerDataV2>> {
   const publication = await requireSealedLivePublication(transaction, record.fence);
   if (!publication.ok) return publication;
   const row = await lockObject(transaction, record.fence, record.objectId);
@@ -1381,7 +1436,7 @@ async function readArtifactBuild(
     const ledgers = rows.map(mapObject);
     const artifact = ledgers.find(({ object }) => object.kind === 'artifact');
     const assetLedgers = ledgers.filter((ledger): ledger is typeof ledger & {
-      object: Extract<PublicationObjectLedgerDataV1['object'], { kind: 'asset' }>;
+      object: Extract<PublicationObjectLedgerDataV2['object'], { kind: 'asset' }>;
       status: 'verified';
     } => ledger.object.kind === 'asset' && ledger.status === 'verified');
     if (
@@ -1915,7 +1970,7 @@ async function readFinalization(
 
 function sameReleaseReplay(
   row: typeof workshopPackageReleases.$inferSelect,
-  release: PackageReleaseDataV1,
+  release: PackageReleasePrivateDataV3,
   build: VerifiedPublicationEnvelope<PublicationBuildDataV1>,
   publication: PublicationRow,
 ): boolean {
@@ -1965,10 +2020,10 @@ function sameReleaseReplay(
     && row.signingKeyId === manifest.signature.keyId
     && row.trustDomain === manifest.signature.trustDomain
     && row.artifactObjectId === release.artifact.objectId
-    && row.artifactStoreIdentity === release.artifact.publicStoreIdentity
+    && row.artifactStore === 'private'
+    && row.artifactStoreIdentity === release.artifact.storeIdentity
     && row.artifactPathname === release.artifact.pathname
-    && row.artifactUrl === release.artifact.url
-    && row.artifactDownloadUrl === release.artifact.downloadUrl
+    && row.artifactDownloadUrl === null
     && row.artifactEtag === release.artifact.etag
     && row.artifactSha256 === release.artifact.sha256
     && row.artifactByteLength === release.artifact.byteLength
@@ -1979,7 +2034,7 @@ function sameReleaseReplay(
 async function sameReleaseProjectionReplay(
   transaction: WorkshopDatabaseTransaction,
   row: typeof workshopPackageReleases.$inferSelect,
-  release: PackageReleaseDataV1,
+  release: PackageReleasePrivateDataV3,
   build: VerifiedPublicationEnvelope<PublicationBuildDataV1>,
   publication: PublicationRow,
 ): Promise<boolean> {
@@ -2083,6 +2138,7 @@ async function sameReleaseProjectionReplay(
     width: asset.width,
     height: asset.height,
     byteLength: asset.byteLength,
+    blurDataURL: asset.blurDataUrl,
   }));
   const expectedAssets = [...release.assets].sort((left, right) => (
     left.assetId < right.assetId ? -1 : left.assetId > right.assetId ? 1 : 0
@@ -2091,7 +2147,7 @@ async function sameReleaseProjectionReplay(
 }
 
 function sameVerifiedReleaseObjectInventory(
-  release: PackageReleaseDataV1,
+  release: PackageReleasePrivateDataV3,
   rows: readonly ObjectRow[],
 ): boolean {
   try {
@@ -2117,12 +2173,10 @@ function sameVerifiedReleaseObjectInventory(
     if (
       artifact === undefined
       || artifact.object.kind !== 'artifact'
-      || artifact.destination === null
+      || artifact.destination?.store !== 'private'
       || artifact.objectId !== release.artifact.objectId
-      || artifact.publicStoreIdentity !== release.artifact.publicStoreIdentity
+      || artifact.storeIdentity !== release.artifact.storeIdentity
       || artifact.pathname !== release.artifact.pathname
-      || artifact.destination.url !== release.artifact.url
-      || artifact.destination.downloadUrl !== release.artifact.downloadUrl
       || artifact.destination.etag !== release.artifact.etag
       || artifact.destination.contentType !== release.artifact.contentType
       || artifact.object.sha256 !== release.artifact.sha256
@@ -2137,8 +2191,8 @@ function sameVerifiedReleaseObjectInventory(
         const ledger = assetLedgers.get(asset.objectId);
         return ledger !== undefined
           && ledger.object.kind === 'asset'
-          && ledger.destination !== null
-          && ledger.publicStoreIdentity === asset.publicStoreIdentity
+          && ledger.destination?.store === 'public'
+          && ledger.storeIdentity === asset.publicStoreIdentity
           && ledger.pathname === asset.pathname
           && ledger.destination.url === asset.url
           && ledger.destination.downloadUrl === asset.downloadUrl
@@ -2151,7 +2205,8 @@ function sameVerifiedReleaseObjectInventory(
           && ledger.object.mimeType === asset.mimeType
           && ledger.object.width === asset.width
           && ledger.object.height === asset.height
-          && ledger.object.byteLength === asset.byteLength;
+          && ledger.object.byteLength === asset.byteLength
+          && ledger.object.blurDataURL === asset.blurDataURL;
       });
   } catch {
     return false;
@@ -2194,7 +2249,7 @@ async function lockFinalization(
 }
 
 type ReleaseFinalizationContext = Readonly<{
-  release: PackageReleaseDataV1;
+  release: PackageReleasePrivateDataV3;
   packages: readonly (typeof workshopPackages.$inferSelect)[];
   publication: PublicationRow;
   attempt: AttemptRow;
@@ -2208,9 +2263,9 @@ async function lockReleaseFinalizationContext(
   transaction: WorkshopDatabaseTransaction,
   record: FinalizePublicationRecord,
 ): Promise<PublicationPersistenceResult<ReleaseFinalizationContext>> {
-  let release: PackageReleaseDataV1;
+  let release: PackageReleasePrivateDataV3;
   try {
-    release = packageReleaseDataSchemaV1.parse(record.release);
+    release = packageReleasePrivateDataSchemaV3.parse(record.release);
     if (canonicalHash(release.authoringSnapshot) !== release.authoringSnapshotHash) {
       return failure('data_integrity');
     }
@@ -2337,6 +2392,12 @@ async function materializeRelease(
   const lineage = release.sourceLineage;
   const content = release.authoringSnapshot.data.content.data;
   const manifest = build.signedManifest;
+  const artifactObjectRow = objects.find(({ kind }) => kind === 'artifact');
+  if (
+    artifactObjectRow?.store !== 'private'
+    || artifactObjectRow.url === null
+    || artifactObjectRow.downloadUrl !== null
+  ) return failure('data_integrity');
   await transaction.insert(workshopPackageReleases).values({
     releaseId: release.releaseId,
     releasePublicationId: release.releasePublicationId,
@@ -2371,10 +2432,11 @@ async function materializeRelease(
     signingKeyId: manifest.signature.keyId,
     trustDomain: manifest.signature.trustDomain,
     artifactObjectId: release.artifact.objectId,
-    artifactStoreIdentity: release.artifact.publicStoreIdentity,
+    artifactStore: 'private',
+    artifactStoreIdentity: release.artifact.storeIdentity,
     artifactPathname: release.artifact.pathname,
-    artifactUrl: release.artifact.url,
-    artifactDownloadUrl: release.artifact.downloadUrl,
+    artifactUrl: artifactObjectRow.url,
+    artifactDownloadUrl: null,
     artifactEtag: release.artifact.etag,
     artifactSha256: release.artifact.sha256,
     artifactByteLength: release.artifact.byteLength,
@@ -2435,6 +2497,7 @@ async function materializeRelease(
         width: asset.width,
         height: asset.height,
         byteLength: asset.byteLength,
+        blurDataUrl: asset.blurDataURL,
         storeIdentity: asset.publicStoreIdentity,
         pathname: asset.pathname,
         url: asset.url,

@@ -54,9 +54,9 @@ describe('ReleaseGovernance', () => {
 
     expect(screen.getByText('内容包已下架')).toBeInTheDocument();
     expect(screen.getByText('已撤下')).toBeInTheDocument();
-    expect(screen.getByText(/精确 Release 的治理状态仍可独立调整/u))
+    expect(screen.getByText(/仍可单独调整每个正式版本是否公开/u))
       .toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '返回内容治理' }))
+    expect(screen.getByRole('link', { name: '返回内容管理' }))
       .toHaveAttribute('href', '/workshop/admin/packages');
     expect(mocks.moderationAction).toHaveBeenCalledWith({
       availability: 'yanked',

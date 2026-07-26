@@ -12,13 +12,12 @@ import {
   ArrowUpToLine,
   ChevronDown,
   Flame,
-  Image as ImageIcon,
+  ImageIcon,
   ListOrdered,
   RotateCcw,
   Search,
   Shuffle,
   SlidersHorizontal,
-  Star,
 } from 'lucide-react';
 import { Badge } from '@daoyuan/ui/badge';
 import { VERSION_LABELS, VERSION_SELECTOR_ORDER, type VersionKey } from '@daoyuan/catalog/versioning';
@@ -41,8 +40,12 @@ import {
   type RealmTier,
   type World,
 } from '@daoyuan/catalog/character/domain';
+import {
+  FavoritesOnlyButton,
+  PortraitVariantButton,
+} from './GalleryQuickToggles';
 
-interface FilterPanelProps {
+export interface FilterPanelProps {
   query: string;
   onQueryChange: (value: string) => void;
   genders: Set<Gender>;
@@ -68,6 +71,18 @@ interface FilterPanelProps {
   activeFilterCount: number;
   onResetFilters: () => void;
 }
+
+export type GalleryFilterControlsProps = Pick<
+  FilterPanelProps,
+  | 'genders'
+  | 'onGendersChange'
+  | 'worlds'
+  | 'onWorldsChange'
+  | 'realms'
+  | 'onRealmsChange'
+  | 'affiliations'
+  | 'onAffiliationsChange'
+>;
 
 function toggleSetValue<T>(set: Set<T>, value: T): Set<T> {
   const next = new Set(set);
@@ -128,7 +143,10 @@ export function FilterPanel(props: FilterPanelProps) {
   }
 
   return (
-    <section className={`c-filter-panel ${isPinned ? 'is-pinned' : ''}`} aria-label="人物筛选">
+    <section
+      className={`c-filter-panel ${isPinned ? 'is-pinned' : ''}`}
+      aria-label="人物筛选"
+    >
       <div className="c-filter-panel__toolbar">
         <SearchField
           query={props.query}
@@ -166,12 +184,17 @@ export function FilterPanel(props: FilterPanelProps) {
               rankingState={props.rankingState}
               onModeChange={props.onOrderModeChange}
             />
-            <PortraitDefaultToggle
+            <PortraitVariantButton
+              id="toolbar-portrait-default"
               defaultPortraitVariant={props.defaultPortraitVariant}
               onDefaultPortraitVariantChange={props.onDefaultPortraitVariantChange}
               disabled={!props.hasPortraitVariants}
             />
-            <FavoritesToggle id="toolbar-favorites-only" favoritesOnly={props.favoritesOnly} onFavoritesOnlyChange={props.onFavoritesOnlyChange} />
+            <FavoritesOnlyButton
+              id="toolbar-favorites-only"
+              favoritesOnly={props.favoritesOnly}
+              onFavoritesOnlyChange={props.onFavoritesOnlyChange}
+            />
           </div>
 
           <div className="c-filter-panel__actions">
@@ -180,7 +203,7 @@ export function FilterPanel(props: FilterPanelProps) {
         </div>
       </div>
 
-      <div className="c-filter-panel__desktop">
+      <div className="c-filter-panel__desktop c-scroll-region">
         <FilterGroups {...props} idPrefix="desktop" />
       </div>
     </section>
@@ -242,7 +265,7 @@ function MobileFilterSheet(props: FilterPanelProps & { activeFilterCount: number
             当前显示 {props.resultCount} / {props.totalCount} 位人物
           </SheetDescription>
         </SheetHeader>
-        <div className="c-filter-sheet__body">
+        <div className="c-filter-sheet__body c-scroll-region">
           <VersionControl version={props.version} onVersionChange={props.onVersionChange} />
           <FilterGroups {...props} idPrefix="mobile" />
         </div>
@@ -257,6 +280,39 @@ function MobileFilterSheet(props: FilterPanelProps & { activeFilterCount: number
         </SheetFooter>
       </SheetContent>
     </Sheet>
+  );
+}
+
+/**
+ * 画廊筛选面板内容:供移动端筛选 Sheet 复用,
+ * 与桌面 FilterPanel 共享同一组内部控件实现。
+ * 版本/排序/收藏/立绘等高频选项位于移动端折叠菜单,不在此处重复。
+ */
+export function GalleryFilterControls(props: GalleryFilterControlsProps) {
+  return (
+    <div className="c-gallery-filter-controls">
+      <FilterGroups {...props} idPrefix="mobile-menu" />
+    </div>
+  );
+}
+
+export function GalleryFilterSheetFooter({
+  canReset,
+  onReset,
+}: {
+  canReset: boolean;
+  onReset: () => void;
+}) {
+  return (
+    <SheetFooter className="c-filter-sheet__footer c-filter-sheet__footer--gallery">
+      <Button type="button" variant="ghost" onClick={onReset} disabled={!canReset}>
+        <RotateCcw data-icon="inline-start" />
+        重置条件
+      </Button>
+      <SheetClose asChild>
+        <Button type="button">完成</Button>
+      </SheetClose>
+    </SheetFooter>
   );
 }
 
@@ -302,7 +358,7 @@ export function VersionControl({
   );
 }
 
-function FilterGroups(props: FilterPanelProps & { idPrefix: string }) {
+function FilterGroups(props: GalleryFilterControlsProps & { idPrefix: string }) {
   return (
     <div className="c-filter-panel__groups">
       <CheckboxGroup title="性别" values={FILTER_GENDERS} allValues={GENDERS} selected={props.genders} onChange={props.onGendersChange} idPrefix={`${props.idPrefix}-gender`} />
@@ -310,31 +366,6 @@ function FilterGroups(props: FilterPanelProps & { idPrefix: string }) {
       <RealmCheckboxGroup selected={props.realms} onChange={props.onRealmsChange} worlds={props.worlds} idPrefix={`${props.idPrefix}-realm`} />
       <AffiliationCheckboxGroup selected={props.affiliations} onChange={props.onAffiliationsChange} worlds={props.worlds} idPrefix={`${props.idPrefix}-affiliation`} />
     </div>
-  );
-}
-
-function FavoritesToggle({
-  id,
-  favoritesOnly,
-  onFavoritesOnlyChange,
-}: {
-  id: string;
-  favoritesOnly: boolean;
-  onFavoritesOnlyChange: (value: boolean) => void;
-}) {
-  return (
-    <Button
-      id={id}
-      type="button"
-      variant="ghost"
-      size="icon-sm"
-      className={`c-filter-panel__favorites ${favoritesOnly ? 'is-active' : ''}`}
-      onClick={() => onFavoritesOnlyChange(!favoritesOnly)}
-      aria-pressed={favoritesOnly}
-      aria-label="收藏"
-    >
-      <Star aria-hidden="true" fill={favoritesOnly ? "currentColor" : "none"} />
-    </Button>
   );
 }
 
@@ -368,7 +399,7 @@ function isGalleryOrderMode(value: string): value is GalleryOrderMode {
   return GALLERY_ORDER_MODES.some((mode) => mode === value);
 }
 
-function SortModeControl({
+export function SortModeControl({
   mode,
   rankingState,
   onModeChange,
@@ -429,43 +460,6 @@ function SortModeControl({
       </ToggleGroup>
       {status ? <span id={statusId} className="sr-only" aria-live="polite">{status}</span> : null}
     </>
-  );
-}
-
-function PortraitDefaultToggle({
-  defaultPortraitVariant,
-  onDefaultPortraitVariantChange,
-  disabled,
-}: {
-  defaultPortraitVariant: PortraitVariant;
-  onDefaultPortraitVariantChange: (value: PortraitVariant) => void;
-  disabled: boolean;
-}) {
-  const prefersFemale = defaultPortraitVariant === 'female';
-  const label = disabled
-    ? '当前版本暂无女版立绘'
-    : prefersFemale
-      ? '立绘默认显示女版'
-      : '立绘默认显示男版';
-
-  return (
-    <Button
-      id="toolbar-portrait-default"
-      type="button"
-      variant="ghost"
-      size="icon-sm"
-      className={`c-filter-panel__portrait-default ${prefersFemale ? 'is-active' : ''}`}
-      onClick={() => onDefaultPortraitVariantChange(prefersFemale ? 'male' : 'female')}
-      aria-pressed={prefersFemale}
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-    >
-      <span className="c-filter-panel__portrait-default-flip" aria-hidden="true">
-        <span className="c-filter-panel__portrait-default-face c-filter-panel__portrait-default-face--male">♂</span>
-        <span className="c-filter-panel__portrait-default-face c-filter-panel__portrait-default-face--female">♀</span>
-      </span>
-    </Button>
   );
 }
 
@@ -551,7 +545,7 @@ function CheckboxGroup<T extends string>({
       }
     >
       <Separator className="c-filter-group__accordion-separator" />
-      <FieldGroup data-slot="checkbox-group" className="c-filter-group__options">
+      <FilterOptionGrid>
         {values.map((value) => {
           const id = `${idPrefix}-${value}`;
           return (
@@ -563,8 +557,25 @@ function CheckboxGroup<T extends string>({
             </Field>
           );
         })}
-      </FieldGroup>
+      </FilterOptionGrid>
     </FilterAccordionSection>
+  );
+}
+
+function FilterOptionGrid({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <FieldGroup
+      data-slot="checkbox-group"
+      className="c-filter-group__options-scroll c-scroll-region"
+    >
+      <div className={cn('c-filter-group__options', className)}>{children}</div>
+    </FieldGroup>
   );
 }
 
@@ -610,7 +621,7 @@ function RealmCheckboxGroup({
                   {group.title}
                   <span>{groupSelectedCount}/{group.values.length}</span>
                 </FieldLegend>
-                <FieldGroup data-slot="checkbox-group" className="c-filter-group__options c-filter-group__realm-options">
+                <FilterOptionGrid className="c-filter-group__realm-options">
                   {group.values.map((value) => {
                     const id = `${idPrefix}-${value}`;
                     return (
@@ -622,7 +633,7 @@ function RealmCheckboxGroup({
                       </Field>
                     );
                   })}
-                </FieldGroup>
+                </FilterOptionGrid>
               </FieldSet>
             </div>
           );
@@ -675,7 +686,7 @@ function AffiliationCheckboxGroup({
                   {group.title}
                   <span>{groupSelectedCount}/{group.values.length}</span>
                 </FieldLegend>
-                <FieldGroup data-slot="checkbox-group" className="c-filter-group__options c-filter-group__realm-options">
+                <FilterOptionGrid className="c-filter-group__realm-options">
                   {group.values.map((value) => {
                     const id = `${idPrefix}-${value}`;
                     return (
@@ -687,7 +698,7 @@ function AffiliationCheckboxGroup({
                       </Field>
                     );
                   })}
-                </FieldGroup>
+                </FilterOptionGrid>
               </FieldSet>
             </div>
           );

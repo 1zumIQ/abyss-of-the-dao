@@ -1,4 +1,6 @@
 .c-workshop-shell {
+  --workshop-header-block-size: 3.8125rem;
+
   display: flex;
   min-height: 100dvh;
   flex-direction: column;
@@ -16,59 +18,55 @@
   backdrop-filter: blur(0.875rem);
 }
 
-.c-workshop-header__inner,
-.c-workshop-footer__inner {
+.c-workshop-header__inner {
   display: flex;
   width: min(var(--workshop-max), calc(100% - 2 * var(--workshop-gutter)));
+  min-height: calc(var(--workshop-header-block-size) - 0.0625rem);
   margin-inline: auto;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-6);
 }
 
-.c-workshop-header__inner {
-  min-height: 3.75rem;
-}
-
-.c-workshop-brand {
+/* 品牌标识 + Tavern 连接状态徽标：iframe 中埋点 */
+.c-workshop-header__brand {
   display: inline-flex;
   min-width: 0;
   align-items: center;
   gap: var(--space-3);
 }
 
-.c-workshop-brand__mark {
-  display: grid;
-  width: 2rem;
-  aspect-ratio: 1;
-  flex: 0 0 auto;
-  place-items: center;
-  border: 0.0625rem solid var(--line-gold);
-  border-radius: 50%;
-  color: var(--gold-bright);
-  background: linear-gradient(145deg, rgba(228, 200, 120, 0.12), rgba(133, 173, 149, 0.05));
-  font-family: var(--font-serif);
-  font-size: 1rem;
-  font-weight: 700;
+.c-workshop-brand {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
 }
 
-.c-workshop-brand__copy {
-  display: grid;
-  gap: 0.0625rem;
-}
-
-.c-workshop-brand__copy strong {
+.c-workshop-brand strong {
   color: var(--text);
   font-size: var(--text-md);
   font-weight: 650;
   letter-spacing: 0.04em;
 }
 
-.c-workshop-brand__copy small {
-  color: var(--text-faint);
-  font-size: 0.625rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+/* ---- Tavern 连接状态徽标(只有 embed 模式才出现) ---- */
+.c-workshop-header__connection {
+  flex: 0 0 auto;
+  text-transform: none;
+  letter-spacing: 0.01em;
+}
+
+.c-workshop-header__connection[data-state="connecting"] {
+  color: var(--text-muted);
+}
+
+.c-workshop-header__connection[data-state="ready"] {
+  color: var(--gold-bright);
+  border-color: color-mix(in srgb, var(--gold) 48%, transparent);
+}
+
+.c-workshop-header__connection[data-state="invalidated"] {
+  color: var(--error);
 }
 
 /* ---- 桌面导航 ---- */
@@ -84,10 +82,19 @@
 }
 
 .c-workshop-nav-link {
+  position: relative;
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-md);
   color: var(--text-muted);
   transition: color 140ms ease, background 140ms ease;
+}
+
+.c-workshop-nav-action {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
 }
 
 .c-workshop-nav-link:hover {
@@ -99,6 +106,26 @@
   color: var(--gold-bright);
 }
 
+.c-workshop-nav-link--wiki {
+  color: var(--gold-bright);
+  font-weight: 650;
+}
+
+.c-workshop-nav-link--wiki:hover {
+  color: var(--primary-foreground);
+  background: var(--gold);
+}
+
+.c-workshop-nav-link[aria-current="page"]::after {
+  position: absolute;
+  inset-inline: var(--space-3);
+  bottom: -0.6875rem;
+  height: 0.125rem;
+  border-radius: var(--radius-full);
+  background: var(--gold-bright);
+  content: "";
+}
+
 /* ---- 移动端导航(汉堡 + 抽屉) ---- */
 .c-workshop-header__mobile {
   display: none;
@@ -107,92 +134,163 @@
 }
 
 .c-workshop-sheet__nav {
-  display: grid;
-  gap: var(--space-1);
-  padding-inline: var(--space-4);
-}
-
-.c-workshop-sheet__nav a {
   display: flex;
-  min-height: 2.75rem;
-  align-items: center;
-  padding-inline: var(--space-3);
-  border-radius: var(--radius-md);
-  color: var(--text);
-  font-size: var(--text-md);
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
 }
 
-.c-workshop-sheet__nav a:hover {
+.c-workshop-sheet__primary {
+  display: grid;
+  padding-block: var(--space-2);
+}
+
+.c-workshop-sheet__link {
+  position: relative;
+  display: flex;
+  min-height: 3.75rem;
+  align-items: center;
+  gap: var(--space-3);
+  padding-inline: var(--space-5) var(--space-4);
+  color: var(--text);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  transition: color 140ms ease, background 140ms ease;
+}
+
+.c-workshop-sheet__link:is(button) {
+  width: 100%;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  text-align: start;
+}
+
+.c-workshop-sheet__link::after {
+  position: absolute;
+  right: var(--space-5);
+  bottom: 0;
+  left: var(--space-5);
+  height: 0.0625rem;
+  background: var(--line);
+  content: "";
+}
+
+.c-workshop-sheet__primary .c-workshop-sheet__link:last-child::after,
+.c-workshop-sheet__exit .c-workshop-sheet__link:last-child::after {
+  display: none;
+}
+
+.c-workshop-sheet__link:hover {
   background: var(--accent);
 }
 
-.c-workshop-sheet__nav a[aria-current="page"] {
+.c-workshop-sheet__link:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: -0.1875rem;
+}
+
+.c-workshop-sheet__link[aria-current="page"] {
   color: var(--gold-bright);
   background: var(--gold-softer);
 }
 
-/* ---- 主区与页脚 ---- */
+.c-workshop-sheet__link--wiki {
+  color: var(--gold-bright);
+}
+
+.c-workshop-sheet__link--wiki .c-workshop-sheet__link-icon,
+.c-workshop-sheet__link--wiki .c-workshop-sheet__chevron {
+  color: currentcolor;
+}
+
+.c-workshop-sheet__link[aria-current="page"]::before {
+  position: absolute;
+  inset-block: var(--space-2);
+  inset-inline-start: 0;
+  width: 0.1875rem;
+  border-radius: 0 var(--radius-full) var(--radius-full) 0;
+  background: var(--gold-bright);
+  content: "";
+}
+
+.c-workshop-sheet__link[aria-current="page"]::after {
+  opacity: 0;
+}
+
+.c-workshop-sheet__link > span {
+  flex: 1;
+}
+
+.c-workshop-sheet__link-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: 0 0 auto;
+  color: var(--text-muted);
+}
+
+.c-workshop-sheet__link[aria-current="page"] .c-workshop-sheet__link-icon {
+  color: currentcolor;
+}
+
+.c-workshop-sheet__link[aria-current="page"] .c-workshop-sheet__chevron {
+  color: currentcolor;
+}
+
+.c-workshop-sheet__chevron {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
+  color: var(--text-faint);
+  stroke-width: 1.6;
+}
+
+.c-workshop-sheet__exit {
+  margin-top: auto;
+  padding-block: var(--space-2);
+  border-top: 0.0625rem solid var(--line-strong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-workshop-sheet__link {
+    transition-duration: 0.01ms;
+    animation-duration: 0.01ms;
+  }
+}
+
+/* ---- 主区 ---- */
 .c-workshop-main {
   width: 100%;
   flex: 1;
 }
 
-.c-workshop-footer {
-  margin-top: clamp(var(--space-12), 8vw, var(--space-16));
-  border-top: 0.0625rem solid var(--line);
-  background: var(--panel-soft);
-}
-
-.c-workshop-footer__inner {
-  align-items: flex-start;
-  padding-block: var(--space-8);
-}
-
-.c-workshop-footer strong {
-  color: var(--text);
-  font-size: var(--text-sm);
-}
-
-.c-workshop-footer p {
-  margin: var(--space-2) 0 0;
-  color: var(--text-faint);
-  font-size: var(--text-sm);
-}
-
-.c-workshop-footer nav {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-3) var(--space-5);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-}
-
-.c-workshop-footer a:hover {
-  color: var(--gold-bright);
-}
-
 /* ---- 移动端 ---- */
 @media (max-width: 40rem) {
-  .c-workshop-header__nav {
+  /* 旧顶栏(含汉堡抽屉)让位于 iOS 风格顶栏 + 底部标签栏(对话框 portal 到 body,不受影响) */
+  .c-workshop-header {
     display: none;
   }
 
-  .c-workshop-header__mobile {
+  .c-mobile-topbar,
+  .c-mobile-tabbar {
     display: flex;
   }
 
-  .c-workshop-brand__copy small {
+  /* 主内容避让固定顶栏与浮动标签栏 */
+  .c-workshop-main {
+    padding-block-start: calc(
+      var(--mobile-shell-topbar-size, 4rem) + env(safe-area-inset-top, 0rem) + 0.5rem
+    );
+    padding-block-end: calc(
+      var(--mobile-shell-tabbar-size, 4.5rem) + env(safe-area-inset-bottom, 0rem) + 1rem
+    );
+  }
+
+  /* 栏目落地页的大标题由顶栏 h1 呈现,移动端不重复渲染页内副本 */
+  .c-page-head.c-page-head--landing .c-page-head__copy {
     display: none;
-  }
-
-  .c-workshop-footer__inner {
-    align-items: stretch;
-    flex-direction: column;
-    gap: var(--space-4);
-  }
-
-  .c-workshop-footer nav {
-    justify-content: flex-start;
   }
 }

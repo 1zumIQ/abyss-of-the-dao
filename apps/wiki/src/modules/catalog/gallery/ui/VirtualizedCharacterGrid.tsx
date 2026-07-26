@@ -77,7 +77,7 @@ const VIRTUALIZATION_THRESHOLD = INITIAL_STATIC_CARD_COUNT;
 const RESPONSIVE_SKELETON_CARD_COUNT = 8;
 const DEFAULT_GRID_CARD_MIN_REM = 11.125;
 const DEFAULT_GRID_GAP_REM = 1;
-const DEFAULT_CARD_BODY_HEIGHT_REM = 8.5;
+const DEFAULT_CARD_BODY_HEIGHT_REM = 7.75;
 /** Matches --featured-row-padding-block-start */
 const DEFAULT_FEATURED_PADDING_START_REM = 1.125;
 /** Matches --featured-row-padding-block-end / --featured-frame-inset-block */

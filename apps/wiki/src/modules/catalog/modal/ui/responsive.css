@@ -332,14 +332,7 @@
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
-  }
-
-  .c-character-modal:not(.is-collapsed) .c-character-modal__content {
-    scrollbar-width: none;
-  }
-
-  .c-character-modal:not(.is-collapsed) .c-character-modal__content::-webkit-scrollbar {
-    display: none;
+    scrollbar-gutter: auto;
   }
 
   .c-character-modal.is-collapsed .c-character-modal__content {
@@ -457,7 +450,6 @@
     padding: 3.5rem 1rem 1rem;
     gap: 0.875rem;
     overflow-y: auto;
-    scrollbar-width: none;
   }
 
   .c-lore-modal .c-character-modal__summary,

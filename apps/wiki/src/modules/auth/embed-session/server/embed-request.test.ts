@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseEmbedBootstrapRequest } from './embed-request';
-import { encodeEmbedBootstrapRequest } from '@/modules/auth/contracts';
+import { encodeEmbedBootstrapRequest } from '@daoyuan/auth/contracts';
 
 describe('Auth embed bootstrap request parser', () => {
   it('accepts the current envelope', async () => {

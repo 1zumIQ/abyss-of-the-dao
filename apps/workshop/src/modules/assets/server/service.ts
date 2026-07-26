@@ -3,24 +3,24 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 
 import {
-  attachedNormalizedImageSchemaV1,
-  attachNormalizedImageCommandSchemaV1,
-  beginImageUploadCommandSchemaV1,
-  begunImageUploadSchemaV1,
+  attachedNormalizedImageSchemaV2,
+  attachNormalizedImageCommandCodec,
+  beginImageUploadCommandCodec,
+  begunImageUploadSchemaV2,
   getDraftAssetPreviewCommandSchemaV1,
   getPrivateImagePreviewCommandSchemaV1,
-  normalizeImageUploadCommandSchemaV1,
-  normalizedImageUploadSchemaV1,
+  normalizeImageUploadCommandCodec,
+  normalizedImageUploadSchemaV2,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
   WorkshopImageError,
   workshopSourceImageMediaTypeSchema,
-  type AttachedNormalizedImageV1,
-  type BegunImageUploadV1,
-  type NormalizedImageUploadV1,
-  type NormalizedPrivateImageMetadataV1,
+  type AttachedNormalizedImageV2,
+  type BegunImageUploadV2,
+  type NormalizedImageUploadV2,
+  type NormalizedPrivateImageMetadata,
   type WorkshopImageErrorCode,
 } from '@/modules/assets/domain';
 import {
@@ -55,18 +55,20 @@ import type {
   PersistedPrivateImageObject,
   PrivateImagePreviewDescriptor,
   ReadyImageClaim,
+  ReservedImageClaim,
+  UploadCallbackDescriptor,
+  UploadedImageObjectMetadata,
   WorkshopImageAssetPersistence,
   WorkshopImagePersistenceResult,
 } from './persistence';
+import {
+  WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
+  WORKSHOP_PRIVATE_IMAGE_ORPHAN_GRACE_MS,
+  WORKSHOP_QUARANTINE_TTL_MS,
+} from './retention-policy';
 
-const NORMALIZATION_PEAK_RESERVATION_BYTES =
-  WORKSHOP_RAW_IMAGE_MAX_BYTES + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
 const CLIENT_UPLOAD_TOKEN_TTL_MS = 10 * 60 * 1_000;
-// The 15-minute maintenance cadence needs margin below the hard 24-hour retention ceiling.
-const QUARANTINE_TTL_MS = 23 * 60 * 60 * 1_000;
 const NORMALIZATION_LEASE_MS = 2 * 60 * 1_000;
-const ABANDONING_IMAGE_QUIESCENCE_MS = 3 * 60 * 1_000;
-const PRIVATE_IMAGE_ORPHAN_GRACE_MS = 7 * 24 * 60 * 60 * 1_000;
 const PRIVATE_IMAGE_GC_LEASE_MS = 5 * 60 * 1_000;
 const EXPIRED_UPLOAD_CLEANUP_LEASE_MS = 5 * 60 * 1_000;
 const MAINTENANCE_ITEM_TIMEOUT_MS = 45 * 1_000;
@@ -105,6 +107,7 @@ const failureMessages: Readonly<Record<WorkshopImageErrorCode, string>> = {
   PRIVATE_IMAGE_NOT_AVAILABLE: 'The requested private image is not available',
   ASSET_NOT_FOUND: 'The requested Workshop asset does not exist',
   ASSET_PATH_CONFLICT: 'The Workshop asset path is already in use',
+  UPLOAD_PURPOSE_MISMATCH: 'The image upload purpose does not match its asset path',
   DRAFT_NOT_EDITABLE: 'The requested Workshop draft is not editable',
   DRAFT_REVISION_CONFLICT: 'The Workshop draft revision is stale',
 };
@@ -122,6 +125,10 @@ const DETERMINISTIC_NORMALIZATION_FAILURE_CODES: ReadonlySet<WorkshopImageErrorC
   'NORMALIZED_SIZE_EXCEEDED',
   'NORMALIZATION_FAILED',
 ]);
+
+function normalizationPeakReservationBytes(declaredByteLength: number): number {
+  return declaredByteLength + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
+}
 
 export type WorkshopImageTransactionRunner<Transaction> = <Result>(
   operation: (transaction: Transaction) => Promise<Result>,
@@ -222,7 +229,7 @@ export type WorkshopImageAssetService<Transaction> = Readonly<{
     actor: WorkshopActor,
     transaction: Transaction,
     command: unknown,
-  ) => Promise<BegunImageUploadV1>;
+  ) => Promise<BegunImageUploadV2>;
   authorizeUpload: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -235,16 +242,20 @@ export type WorkshopImageAssetService<Transaction> = Readonly<{
     actor: WorkshopActor,
     transaction: Transaction,
     command: unknown,
-  ) => Promise<NormalizeImageClaim | ReadyImageClaim>;
+  ) => Promise<NormalizeImageClaim | ReadyImageClaim | ReservedImageClaim>;
+  reconcileReservedUpload: (
+    claim: ReservedImageClaim,
+    options?: WorkshopBlobOperationOptions,
+  ) => Promise<void>;
   completeNormalization: (
     claim: NormalizeImageClaim | ReadyImageClaim,
     options?: WorkshopBlobOperationOptions,
-  ) => Promise<NormalizedImageUploadV1>;
+  ) => Promise<NormalizedImageUploadV2>;
   attachImage: (
     actor: WorkshopActor,
     transaction: Transaction,
     command: unknown,
-  ) => Promise<AttachedNormalizedImageV1>;
+  ) => Promise<AttachedNormalizedImageV2>;
   getPreviewDescriptor: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -325,8 +336,8 @@ function summarizeMaintenanceBatch(results: readonly boolean[]): WorkshopImageMa
 }
 
 function sameNormalizedMetadata(
-  left: NormalizedPrivateImageMetadataV1,
-  right: NormalizedPrivateImageMetadataV1,
+  left: NormalizedPrivateImageMetadata,
+  right: NormalizedPrivateImageMetadata,
 ): boolean {
   return left.normalizerVersion === right.normalizerVersion
     && left.blobId === right.blobId
@@ -334,15 +345,16 @@ function sameNormalizedMetadata(
     && left.mimeType === right.mimeType
     && left.width === right.width
     && left.height === right.height
-    && left.byteLength === right.byteLength;
+    && left.byteLength === right.byteLength
+    && left.blurDataURL === right.blurDataURL;
 }
 
 function normalizedResponse(
   uploadIntentId: string,
-  metadata: NormalizedPrivateImageMetadataV1,
-): NormalizedImageUploadV1 {
-  return normalizedImageUploadSchemaV1.parse({
-    schemaVersion: 1,
+  metadata: NormalizedPrivateImageMetadata,
+): NormalizedImageUploadV2 {
+  return normalizedImageUploadSchemaV2.parse({
+    schemaVersion: 2,
     data: {
       uploadIntentId,
       status: 'ready',
@@ -351,6 +363,7 @@ function normalizedResponse(
       width: metadata.width,
       height: metadata.height,
       byteLength: metadata.byteLength,
+      blurDataURL: metadata.blurDataURL,
     },
   });
 }
@@ -370,7 +383,7 @@ function requireUploadCallbackUrl(value: string): string {
     || url.hostname === '127.0.0.1'
     || url.hostname === '[::1]';
   if (
-    url.pathname !== '/workshop/api/assets/uploads'
+    url.pathname !== '/workshop/api/internal/blob/upload-completed'
     || url.search !== ''
     || url.hash !== ''
     || url.username !== ''
@@ -481,6 +494,41 @@ export function createWorkshopImageAssetService<Transaction>(
     }
   }
 
+  async function inspectUploadedQuarantine(
+    descriptor: Pick<UploadCallbackDescriptor, 'quarantinePathname' | 'declaredByteLength'>,
+    operationOptions?: WorkshopBlobOperationOptions,
+  ): Promise<UploadedImageObjectMetadata | null> {
+    operationOptions?.signal?.throwIfAborted();
+    const uploaded = await blobPlatform.privateStore.head(
+      descriptor.quarantinePathname,
+      operationOptions,
+    );
+    if (!uploaded) return null;
+
+    const mediaType = workshopSourceImageMediaTypeSchema.safeParse(uploaded.contentType);
+    if (!mediaType.success) {
+      throw new WorkshopImageError(
+        'SOURCE_MEDIA_TYPE_UNSUPPORTED',
+        'The uploaded object media type is not supported',
+      );
+    }
+    if (
+      uploaded.pathname !== descriptor.quarantinePathname
+      || uploaded.size !== descriptor.declaredByteLength
+    ) {
+      throw new WorkshopImageError(
+        'UPLOAD_DECLARED_SIZE_MISMATCH',
+        'The uploaded object does not match its declared size or server-owned path',
+      );
+    }
+    return Object.freeze({
+      pathname: uploaded.pathname,
+      byteLength: uploaded.size,
+      contentType: mediaType.data,
+      etag: uploaded.etag,
+    });
+  }
+
   async function putOrVerifyNormalizedImage(
     claim: NormalizeImageClaim,
     normalized: NormalizedWorkshopImage,
@@ -567,6 +615,7 @@ export function createWorkshopImageAssetService<Transaction>(
     return normalizeImage({
       bytes,
       declaredMediaType: claim.uploadedContentType,
+      purpose: claim.purpose,
     });
   }
 
@@ -588,7 +637,7 @@ export function createWorkshopImageAssetService<Transaction>(
   return Object.freeze({
     async beginUpload(actor, transaction, rawCommand) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
-      const command = beginImageUploadCommandSchemaV1.parse(rawCommand);
+      const command = beginImageUploadCommandCodec.decode(rawCommand);
       const createdAt = now();
       const uploadIntentId = generateId();
       const privateObjectId = generateId();
@@ -598,16 +647,17 @@ export function createWorkshopImageAssetService<Transaction>(
         draftId: command.data.draftId,
         clientRequestId: command.data.clientRequestId,
         declaredByteLength: command.data.declaredByteLength,
+        purpose: command.data.purpose,
         uploadIntentId,
         privateObjectId,
         quarantinePathname: buildQuarantineBlobPathname({ uploadIntentId }),
-        reservedBytes: NORMALIZATION_PEAK_RESERVATION_BYTES,
+        reservedBytes: normalizationPeakReservationBytes(command.data.declaredByteLength),
         createdAt,
         uploadTokenExpiresAt: new Date(createdAt.getTime() + CLIENT_UPLOAD_TOKEN_TTL_MS),
-        expiresAt: new Date(createdAt.getTime() + QUARANTINE_TTL_MS),
+        expiresAt: new Date(createdAt.getTime() + WORKSHOP_QUARANTINE_TTL_MS),
       }));
-      return begunImageUploadSchemaV1.parse({
-        schemaVersion: 1,
+      return begunImageUploadSchemaV2.parse({
+        schemaVersion: 2,
         data: {
           uploadIntentId: intent.uploadIntentId,
           serverChosenUploadPathname: intent.quarantinePathname,
@@ -631,7 +681,7 @@ export function createWorkshopImageAssetService<Transaction>(
       return Object.freeze({
         pathname: intent.quarantinePathname,
         allowedContentTypes: WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
-        maximumSizeInBytes: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+        maximumSizeInBytes: intent.declaredByteLength,
         validUntil: intent.uploadTokenExpiresAt.getTime(),
         tokenPayload: intent.uploadIntentId,
         callbackUrl: uploadCallbackUrl,
@@ -646,28 +696,12 @@ export function createWorkshopImageAssetService<Transaction>(
           uploadIntentId,
         )
       )));
-      const uploaded = await blobPlatform.privateStore.head(descriptor.quarantinePathname);
-      if (!uploaded) {
+      const metadata = await inspectUploadedQuarantine(descriptor);
+      if (!metadata) {
         if (descriptor.rawReconciledAt !== null) return;
         throw new WorkshopImageError(
           'QUARANTINE_OBJECT_NOT_FOUND',
           'The signed upload callback has no quarantine object',
-        );
-      }
-      const mediaType = workshopSourceImageMediaTypeSchema.safeParse(uploaded.contentType);
-      if (!mediaType.success) {
-        throw new WorkshopImageError(
-          'SOURCE_MEDIA_TYPE_UNSUPPORTED',
-          'The uploaded object media type is not supported',
-        );
-      }
-      if (
-        uploaded.pathname !== descriptor.quarantinePathname
-        || uploaded.size !== descriptor.declaredByteLength
-      ) {
-        throw new WorkshopImageError(
-          'UPLOAD_DECLARED_SIZE_MISMATCH',
-          'The uploaded object does not match its declared size or server-owned path',
         );
       }
       if (descriptor.rawReconciledAt !== null) {
@@ -682,12 +716,7 @@ export function createWorkshopImageAssetService<Transaction>(
         {
           environment: blobPlatform.environment,
           uploadIntentId,
-          metadata: {
-            pathname: uploaded.pathname,
-            byteLength: uploaded.size,
-            contentType: mediaType.data,
-            etag: uploaded.etag,
-          },
+          metadata,
           uploadedAt: now(),
         },
       )));
@@ -695,7 +724,7 @@ export function createWorkshopImageAssetService<Transaction>(
 
     async claimNormalization(actor, transaction, rawCommand) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
-      const command = normalizeImageUploadCommandSchemaV1.parse(rawCommand);
+      const command = normalizeImageUploadCommandCodec.decode(rawCommand);
       const claimedAt = now();
       return unwrap(await persistence.claimNormalization(transaction, {
         actor,
@@ -705,6 +734,25 @@ export function createWorkshopImageAssetService<Transaction>(
         claimedAt,
         leaseExpiresAt: new Date(claimedAt.getTime() + NORMALIZATION_LEASE_MS),
       }));
+    },
+
+    async reconcileReservedUpload(claim, operationOptions) {
+      const metadata = await inspectUploadedQuarantine(claim, operationOptions);
+      if (!metadata) {
+        throw new WorkshopImageError(
+          'QUARANTINE_OBJECT_NOT_FOUND',
+          'The uploaded quarantine object is not available yet',
+        );
+      }
+      unwrap(await runTransaction((transaction) => persistence.recordUploadCallback(
+        transaction,
+        {
+          environment: claim.environment,
+          uploadIntentId: claim.uploadIntentId,
+          metadata,
+          uploadedAt: now(),
+        },
+      )));
     },
 
     async completeNormalization(claim, operationOptions) {
@@ -805,7 +853,7 @@ export function createWorkshopImageAssetService<Transaction>(
 
     async attachImage(actor, transaction, rawCommand) {
       requireWorkshopCapability(actor, 'edit_owned_mod');
-      const command = attachNormalizedImageCommandSchemaV1.parse(rawCommand);
+      const command = attachNormalizedImageCommandCodec.decode(rawCommand);
       const mutationFingerprint = attachMutationFingerprint(command.data);
       const operation = command.data.operation.kind === 'create'
         ? {
@@ -823,8 +871,8 @@ export function createWorkshopImageAssetService<Transaction>(
         mutationFingerprint,
         attachedAt: now(),
       }));
-      return attachedNormalizedImageSchemaV1.parse({
-        schemaVersion: 1,
+      return attachedNormalizedImageSchemaV2.parse({
+        schemaVersion: 2,
         data: { ...attached, status: 'attached' },
       });
     },
@@ -936,9 +984,11 @@ export function createWorkshopImageAssetService<Transaction>(
         {
           environment: blobPlatform.environment,
           now: claimedAt,
-          orphanedBefore: new Date(claimedAt.getTime() - PRIVATE_IMAGE_ORPHAN_GRACE_MS),
+          orphanedBefore: new Date(
+            claimedAt.getTime() - WORKSHOP_PRIVATE_IMAGE_ORPHAN_GRACE_MS,
+          ),
           abandoningBefore: new Date(
-            claimedAt.getTime() - ABANDONING_IMAGE_QUIESCENCE_MS,
+            claimedAt.getTime() - WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
           ),
           leaseId,
           leaseExpiresAt: new Date(claimedAt.getTime() + PRIVATE_IMAGE_GC_LEASE_MS),

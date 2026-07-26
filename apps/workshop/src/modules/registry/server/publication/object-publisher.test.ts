@@ -1,19 +1,21 @@
 import { describe, expect, it, vi } from 'vitest';
+import { getDownloadUrl } from '@vercel/blob';
 
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-  RegistryIndexSchemaVersion,
   ReleaseDocumentSchemaVersion,
   decodeRegistryIndexWire,
   encodeRegistryCanonicalJson,
   registryIndexWireSchemaV1,
-  releaseDocumentWireSchemaV1,
+  registryIndexWireSchemaV3,
+  releaseDocumentWireSchemaV2,
   verifyRegistryCanonicalWireBytes,
-  type RegistryAvailablePackageV1,
-  type RegistryIndexWireV1,
-  type ReleaseDocumentWireV1,
+  verifyRegistryIndexCanonicalBytes,
+  type RegistryAvailablePackageV3,
+  type ReleaseDocumentWireV2,
   type VerifiedRegistryCanonicalWireBytes,
+  type VerifiedRegistryIndex,
 } from '@/modules/registry/domain';
 import type {
   PutWorkshopBlobInput,
@@ -50,20 +52,14 @@ function cloneBytes(bytes: Uint8Array): Uint8Array {
 }
 
 async function verifiedIndex(
-  input: unknown = { schemaVersion: 1, cardManifests: [], packages: [] },
-): Promise<VerifiedRegistryCanonicalWireBytes<RegistryIndexWireV1>> {
-  const bytes = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, input).bytes;
-  return verifyRegistryCanonicalWireBytes({
-    lineage: 'registry-index',
-    currentSchemaVersion: RegistryIndexSchemaVersion,
-    schema: registryIndexWireSchemaV1,
-    bytes,
-    maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  });
+  input: unknown = { schemaVersion: 3, cardManifests: [], packages: [] },
+): Promise<VerifiedRegistryIndex> {
+  const bytes = encodeRegistryCanonicalJson(registryIndexWireSchemaV3, input).bytes;
+  return verifyRegistryIndexCanonicalBytes(bytes);
 }
 
 const releaseDocument = {
-  schemaVersion: 1,
+  schemaVersion: 2,
   package: {
     type: 'mod',
     id: packageId,
@@ -112,19 +108,19 @@ const releaseDocument = {
 } as const;
 
 type ReleaseFixture = Readonly<{
-  verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV1>;
-  indexPackage: RegistryAvailablePackageV1;
+  verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV2>;
+  indexPackage: RegistryAvailablePackageV3;
 }>;
 
 async function createReleaseFixture(): Promise<ReleaseFixture> {
   const bytes = encodeRegistryCanonicalJson(
-    releaseDocumentWireSchemaV1,
+    releaseDocumentWireSchemaV2,
     releaseDocument,
   ).bytes;
   const verifiedDocument = await verifyRegistryCanonicalWireBytes({
     lineage: 'release-document',
     currentSchemaVersion: ReleaseDocumentSchemaVersion,
-    schema: releaseDocumentWireSchemaV1,
+    schema: releaseDocumentWireSchemaV2,
     bytes,
     maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   });
@@ -213,7 +209,12 @@ function bodyBytes(input: PutWorkshopBlobInput): Uint8Array {
   throw new TypeError('Test publisher only accepts bounded non-Blob bodies');
 }
 
-type PutMode = 'normal' | 'lost-response' | 'reject' | 'wrong-response';
+type PutMode =
+  | 'normal'
+  | 'lost-response'
+  | 'reject'
+  | 'wrong-response'
+  | 'normalized-write-url';
 
 function createPublicStore(mode: PutMode = 'normal') {
   const objects = new Map<string, StoredObject>();
@@ -223,7 +224,13 @@ function createPublicStore(mode: PutMode = 'normal') {
     if (objects.has(input.pathname)) throw rejection;
 
     const bytes = bodyBytes(input);
-    const metadata = metadataFor(input.pathname, bytes);
+    const readbackUrl = mode === 'normalized-write-url'
+      ? `https://Workshop-Public.example/${input.pathname}`
+      : publicUrl(input.pathname);
+    const metadata = metadataFor(input.pathname, bytes, {
+      url: readbackUrl,
+      downloadUrl: getDownloadUrl(readbackUrl),
+    });
     objects.set(input.pathname, Object.freeze({ bytes, metadata }));
     if (mode === 'lost-response') throw rejection;
     if (mode === 'wrong-response') {
@@ -236,10 +243,13 @@ function createPublicStore(mode: PutMode = 'normal') {
         etag: metadata.etag,
       };
     }
+    const writtenUrl = mode === 'normalized-write-url'
+      ? publicUrl(input.pathname)
+      : metadata.url;
     return {
       pathname: metadata.pathname,
-      url: metadata.url,
-      downloadUrl: metadata.downloadUrl,
+      url: writtenUrl,
+      downloadUrl: getDownloadUrl(writtenUrl),
       contentType: metadata.contentType,
       contentDisposition: metadata.contentDisposition,
       etag: metadata.etag,
@@ -281,7 +291,7 @@ function storeObject(
 }
 
 function indexPathname(
-  verified: VerifiedRegistryCanonicalWireBytes<RegistryIndexWireV1>,
+  verified: VerifiedRegistryIndex,
 ): ServerOwnedBlobPathname {
   return asPath(
     `workshop-static/registry/v1/indexes/${verified.identity.sha256}.json`,
@@ -324,6 +334,32 @@ describe('Registry immutable canonical object publisher', () => {
     expect(bodyBytes(putInput)).toEqual(verified.identity.bytes);
   });
 
+  it('publishes historical V1 bytes while retaining the migrated current model', async () => {
+    const historical = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, {
+      schemaVersion: 1,
+      cardManifests: [],
+      packages: [],
+    });
+    const verified = await verifyRegistryIndexCanonicalBytes(historical.bytes);
+    const pathname = indexPathname(verified);
+    const harness = createPublicStore();
+
+    await expect(publishRegistryIndexObjectV1({
+      store: harness.store,
+      pathname,
+      verifiedIndex: verified,
+    })).resolves.toMatchObject({
+      kind: 'index',
+      disposition: 'created',
+      identity: { sha256: verified.identity.sha256 },
+    });
+    expect(verified).toMatchObject({
+      sourceSchemaVersion: 1,
+      current: { schemaVersion: 3 },
+    });
+    expect(bodyBytes(harness.put.mock.calls[0][0])).toEqual(historical.bytes);
+  });
+
   it('accepts an exact immutable replay after the provider rejects overwrite', async () => {
     const verified = await verifiedIndex();
     const pathname = indexPathname(verified);
@@ -335,6 +371,45 @@ describe('Registry immutable canonical object publisher', () => {
       pathname,
       verifiedIndex: verified,
     })).resolves.toMatchObject({ disposition: 'replayed' });
+    expect(harness.put).toHaveBeenCalledOnce();
+    expect(harness.get).toHaveBeenCalledOnce();
+  });
+
+  it('accepts provider URLs whose DNS hostname uses mixed case', async () => {
+    const verified = await verifiedIndex();
+    const pathname = indexPathname(verified);
+    const harness = createPublicStore();
+    const url = `https://Workshop-Public.example/${pathname}`;
+    storeObject(harness.objects, pathname, verified.identity.bytes, {
+      url,
+      downloadUrl: getDownloadUrl(url),
+    });
+
+    await expect(publishRegistryIndexObjectV1({
+      store: harness.store,
+      pathname,
+      verifiedIndex: verified,
+    })).resolves.toMatchObject({
+      disposition: 'replayed',
+      destination: { url },
+    });
+  });
+
+  it('accepts equivalent provider write and readback URL spellings', async () => {
+    const verified = await verifiedIndex();
+    const pathname = indexPathname(verified);
+    const harness = createPublicStore('normalized-write-url');
+
+    await expect(publishRegistryIndexObjectV1({
+      store: harness.store,
+      pathname,
+      verifiedIndex: verified,
+    })).resolves.toMatchObject({
+      disposition: 'created',
+      destination: {
+        url: `https://Workshop-Public.example/${pathname}`,
+      },
+    });
     expect(harness.put).toHaveBeenCalledOnce();
     expect(harness.get).toHaveBeenCalledOnce();
   });
@@ -421,23 +496,25 @@ describe('Registry immutable canonical object publisher', () => {
       '{ "cardManifests": [], "packages": [], "schemaVersion": 1 }',
     );
     const noncanonical = {
-      wire: valid.wire,
+      sourceSchemaVersion: valid.sourceSchemaVersion,
+      current: valid.current,
       identity: {
         canonicalJson: new TextDecoder().decode(noncanonicalBytes),
         bytes: noncanonicalBytes,
         byteLength: noncanonicalBytes.byteLength,
         sha256: sha('1'),
       },
-    } as VerifiedRegistryCanonicalWireBytes<RegistryIndexWireV1>;
+    } as VerifiedRegistryIndex;
     const oversized = {
-      wire: valid.wire,
+      sourceSchemaVersion: valid.sourceSchemaVersion,
+      current: valid.current,
       identity: {
         canonicalJson: 'private-source-must-never-leak',
         bytes: new Uint8Array(REGISTRY_INDEX_MAX_CANONICAL_BYTES + 1),
         byteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES + 1,
         sha256: sha('2'),
       },
-    } as VerifiedRegistryCanonicalWireBytes<RegistryIndexWireV1>;
+    } as VerifiedRegistryIndex;
 
     for (const forged of [noncanonical, oversized]) {
       try {
@@ -493,7 +570,7 @@ describe('Registry immutable canonical object publisher', () => {
         ...release,
         summary: 'Different authenticated summary',
       })),
-    } as RegistryAvailablePackageV1;
+    } as RegistryAvailablePackageV3;
 
     await expect(publishReleaseDocumentObjectV1({
       store: harness.store,

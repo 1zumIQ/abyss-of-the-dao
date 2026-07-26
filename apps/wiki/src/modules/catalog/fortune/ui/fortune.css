@@ -16,8 +16,6 @@
   align-self: start;
   max-height: calc(100dvh - 8rem);
   overflow: auto;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(228, 200, 120, 0.35) rgba(8, 10, 7, 0.35);
 }
 
 .c-fortune-directory__heading,
@@ -354,54 +352,12 @@
   }
 }
 
-/* ---- Detail panel (sticky bottom, doubles as mobile toolbar) ---- */
+/* ---- Detail panel (sticky bottom) ---- */
 
 .c-fortune-detail-panel {
   --catalog-sticky-panel-offset: 0.75rem;
 
   min-height: 4rem;
-}
-
-.c-fortune-detail-panel__toolbar {
-  display: none;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  padding-bottom: 0.625rem;
-  border-bottom: 0.0625rem solid rgba(211, 177, 99, 0.12);
-}
-
-.c-fortune-detail-panel__search {
-  position: relative;
-  flex: 1;
-  min-width: 8rem;
-}
-
-.c-fortune-detail-panel__search-icon {
-  position: absolute;
-  top: 50%;
-  left: 0.75rem;
-  width: 1rem;
-  height: 1rem;
-  color: var(--text-muted);
-  transform: translateY(-50%);
-  pointer-events: none;
-}
-
-.c-fortune-detail-panel__search [data-slot="input"] {
-  padding-left: 2.25rem;
-}
-
-.c-fortune-detail-panel__filter-trigger {
-  gap: 0.375rem;
-  white-space: nowrap;
-}
-
-.c-fortune-detail-panel__count {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  flex-shrink: 0;
 }
 
 .c-fortune-detail-panel__content {
@@ -463,22 +419,17 @@
   font-size: 0.85rem;
 }
 
-/* ---- Mobile filter sheet ---- */
+/* ---- Mobile filter menu(折叠菜单内的分类导航) ---- */
 
-.c-fortune-filter-sheet__body {
-  padding: 0 1rem;
-  overflow-y: auto;
-  max-height: 50dvh;
-}
-
-.c-fortune-filter-sheet__body .c-fortune-directory__nav {
+.c-fortune-mobile-menu .c-fortune-directory__nav {
   gap: 0.5rem;
 }
 
-.c-fortune-filter-sheet__footer {
-  flex-direction: row;
+.c-fortune-mobile-menu__actions {
+  display: flex;
   justify-content: flex-end;
   gap: 0.625rem;
+  margin-top: 0.75rem;
 }
 
 /* ---- Empty state ---- */
@@ -518,12 +469,10 @@
     display: none;
   }
 
-  .c-fortune-detail-panel__toolbar {
-    display: flex;
-  }
-
   .c-fortune-detail-panel {
-    --catalog-sticky-panel-offset: max(0.75rem, env(safe-area-inset-bottom));
+    --catalog-sticky-panel-offset: calc(
+      var(--mobile-shell-tabbar-size, 4.5rem) + env(safe-area-inset-bottom, 0rem) + 0.75rem
+    );
 
     padding: 0.75rem 1rem;
   }
@@ -537,7 +486,12 @@
   }
 
   .c-fortune-virtual-grid {
-    --fortune-grid-card-min: 5.5rem;
+    /*
+     * Keep large phones at three readable columns. The previous 5.5rem
+     * minimum crossed into four columns around 430px, forcing common
+     * fortune names to wrap despite the extra column.
+     */
+    --fortune-grid-card-min: 6.5rem;
   }
 
   .c-fortune-list__item {

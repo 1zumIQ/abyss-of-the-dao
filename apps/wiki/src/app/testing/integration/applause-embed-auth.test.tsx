@@ -13,7 +13,7 @@ import {
 import { AuthClientComposition } from '@/app/composition/AuthClientComposition';
 import { ApplauseEmbedClient } from '@/modules/catalog/applause/embed';
 import { ToastProvider } from '@/shared/ui';
-import { encodeAuthSessionResponse } from '@/modules/auth/contracts';
+import { encodeAuthSessionResponse } from '@daoyuan/auth/contracts';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 
 vi.mock('next/navigation', () => ({

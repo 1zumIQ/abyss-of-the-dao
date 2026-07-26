@@ -4,6 +4,10 @@ import { describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 
 import {
+  WORKSHOP_COVER_IMAGE_NORMALIZER_OPTIONS,
+  WORKSHOP_COVER_IMAGE_NORMALIZER_VERSION,
+  WORKSHOP_IMAGE_LQIP_MAX_EDGE,
+  WORKSHOP_IMAGE_LQIP_OPTIONS,
   WORKSHOP_IMAGE_NORMALIZER_OPTIONS,
   WORKSHOP_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
@@ -48,10 +52,12 @@ describe('normalizeWorkshopImage', () => {
     const first = await normalizeWorkshopImage({
       bytes: source,
       declaredMediaType: mediaType,
+      purpose: 'asset',
     });
     const second = await normalizeWorkshopImage({
       bytes: source,
       declaredMediaType: mediaType,
+      purpose: 'asset',
     });
     const metadata = await sharp(first.bytes, { animated: true }).metadata();
     const sha256 = createHash('sha256').update(first.bytes).digest('hex');
@@ -65,6 +71,13 @@ describe('normalizeWorkshopImage', () => {
       width: 6,
       height: 4,
       byteLength: first.bytes.byteLength,
+      blurDataURL: expect.stringMatching(/^data:image\/webp;base64,/u),
+    });
+    const lqip = Buffer.from(first.metadata.blurDataURL.split(',')[1] ?? '', 'base64');
+    await expect(sharp(lqip).metadata()).resolves.toMatchObject({
+      format: 'webp',
+      width: 6,
+      height: 4,
     });
     expect(metadata).toMatchObject({ format: 'webp', width: 6, height: 4 });
     expect(metadata.pages ?? 1).toBe(1);
@@ -88,6 +101,7 @@ describe('normalizeWorkshopImage', () => {
     const normalized = await normalizeWorkshopImage({
       bytes: orientedJpeg,
       declaredMediaType: 'image/jpeg',
+      purpose: 'asset',
     });
     const outputMetadata = await sharp(normalized.bytes).metadata();
 
@@ -101,10 +115,56 @@ describe('normalizeWorkshopImage', () => {
     const normalized = await normalizeWorkshopImage({
       bytes: transparentPng,
       declaredMediaType: 'image/png',
+      purpose: 'asset',
     });
     const outputMetadata = await sharp(normalized.bytes).metadata();
 
     expect(outputMetadata.hasAlpha).toBe(true);
+  });
+
+  it('uses lossless WebP encoding without changing decoded source pixels', async () => {
+    const source = await createImage('png', 7, 5);
+    const sourcePixels = await sharp(source).ensureAlpha().raw().toBuffer();
+    const normalized = await normalizeWorkshopImage({
+      bytes: source,
+      declaredMediaType: 'image/png',
+      purpose: 'asset',
+    });
+    const normalizedPixels = await sharp(normalized.bytes).ensureAlpha().raw().toBuffer();
+
+    expect(WORKSHOP_IMAGE_NORMALIZER_OPTIONS.webp).toEqual({
+      effort: 6,
+      lossless: true,
+    });
+    expect(normalizedPixels.equals(sourcePixels)).toBe(true);
+  });
+
+  it('uses the dedicated lossy cover profile while keeping a real bounded LQIP', async () => {
+    const source = await createImage('png', 32, 20);
+    const sourcePixels = await sharp(source).ensureAlpha().raw().toBuffer();
+    const normalized = await normalizeWorkshopImage({
+      bytes: source,
+      declaredMediaType: 'image/png',
+      purpose: 'cover',
+    });
+    const normalizedPixels = await sharp(normalized.bytes).ensureAlpha().raw().toBuffer();
+    const lqip = Buffer.from(normalized.metadata.blurDataURL.split(',')[1] ?? '', 'base64');
+    const lqipMetadata = await sharp(lqip).metadata();
+
+    expect(WORKSHOP_COVER_IMAGE_NORMALIZER_OPTIONS.webp).toEqual({
+      effort: 6,
+      quality: 90,
+    });
+    expect(WORKSHOP_IMAGE_LQIP_OPTIONS.webp).toEqual({
+      effort: 6,
+      quality: 70,
+    });
+    expect(normalized.metadata.normalizerVersion)
+      .toBe(WORKSHOP_COVER_IMAGE_NORMALIZER_VERSION);
+    expect(normalizedPixels.equals(sourcePixels)).toBe(false);
+    expect(lqipMetadata).toMatchObject({ format: 'webp' });
+    expect(lqipMetadata.width).toBeLessThanOrEqual(WORKSHOP_IMAGE_LQIP_MAX_EDGE);
+    expect(lqipMetadata.height).toBeLessThanOrEqual(WORKSHOP_IMAGE_LQIP_MAX_EDGE);
   });
 
   it('uses a fixed inside resize configuration for oversized input', async () => {
@@ -112,6 +172,7 @@ describe('normalizeWorkshopImage', () => {
     const normalized = await normalizeWorkshopImage({
       bytes: source,
       declaredMediaType: 'image/png',
+      purpose: 'asset',
     });
 
     expect(WORKSHOP_IMAGE_NORMALIZER_OPTIONS.resize).toEqual({
@@ -130,13 +191,18 @@ describe('normalizeWorkshopImage', () => {
     const png = await createImage('png');
 
     await expectImageError(
-      normalizeWorkshopImage({ bytes: png, declaredMediaType: 'image/jpeg' }),
+      normalizeWorkshopImage({
+        bytes: png,
+        declaredMediaType: 'image/jpeg',
+        purpose: 'asset',
+      }),
       'SOURCE_MEDIA_TYPE_MISMATCH',
     );
     await expectImageError(
       normalizeWorkshopImage({
         bytes: png,
         declaredMediaType: 'image/gif' as WorkshopSourceImageMediaType,
+        purpose: 'asset',
       }),
       'SOURCE_MEDIA_TYPE_UNSUPPORTED',
     );
@@ -159,6 +225,7 @@ describe('normalizeWorkshopImage', () => {
       normalizeWorkshopImage({
         bytes: animatedWebp,
         declaredMediaType: 'image/webp',
+        purpose: 'asset',
       }),
       'SOURCE_ANIMATION_NOT_ALLOWED',
     );
@@ -169,13 +236,18 @@ describe('normalizeWorkshopImage', () => {
       normalizeWorkshopImage({
         bytes: Buffer.alloc(WORKSHOP_RAW_IMAGE_MAX_BYTES + 1),
         declaredMediaType: 'image/png',
+        purpose: 'asset',
       }),
       'SOURCE_SIZE_EXCEEDED',
     );
 
     const tooWide = await createImage('png', 8_193, 1);
     await expectImageError(
-      normalizeWorkshopImage({ bytes: tooWide, declaredMediaType: 'image/png' }),
+      normalizeWorkshopImage({
+        bytes: tooWide,
+        declaredMediaType: 'image/png',
+        purpose: 'asset',
+      }),
       'SOURCE_EDGE_LIMIT_EXCEEDED',
     );
 
@@ -183,6 +255,7 @@ describe('normalizeWorkshopImage', () => {
       normalizeWorkshopImage({
         bytes: Buffer.from('not-an-image'),
         declaredMediaType: 'image/png',
+        purpose: 'asset',
       }),
       'SOURCE_DECODE_FAILED',
     );
@@ -192,6 +265,7 @@ describe('normalizeWorkshopImage', () => {
       normalizeWorkshopImage({
         bytes: completeJpeg.subarray(0, completeJpeg.byteLength - 20),
         declaredMediaType: 'image/jpeg',
+        purpose: 'asset',
       }),
       'NORMALIZATION_FAILED',
     );

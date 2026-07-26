@@ -1,9 +1,8 @@
 import {
-  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  RegistryIndexSchemaVersion,
   encodeRegistryCanonicalJson,
-  registryIndexWireSchemaV1,
-  verifyRegistryCanonicalWireBytes,
+  decodeRegistryIndexWire,
+  registryIndexWireSchemaV3,
+  verifyRegistryIndexCanonicalBytes,
 } from '@/modules/registry/domain';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -84,7 +83,7 @@ function createAvailableRelease(input: Readonly<{
 }
 
 async function createVerifiedRegistryIndex(): Promise<VerifiedPinnedRegistryIndexV1> {
-  const index = registryIndexWireSchemaV1.parse({
+  const index = decodeRegistryIndexWire({
     schemaVersion: 1,
     cardManifests: [],
     packages: [{
@@ -132,14 +131,8 @@ async function createVerifiedRegistryIndex(): Promise<VerifiedPinnedRegistryInde
       })],
     }],
   });
-  const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, index);
-  return verifyRegistryCanonicalWireBytes({
-    lineage: 'registry-index',
-    currentSchemaVersion: RegistryIndexSchemaVersion,
-    schema: registryIndexWireSchemaV1,
-    bytes: encoded.bytes,
-    maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  });
+  const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV3, index);
+  return verifyRegistryIndexCanonicalBytes(encoded.bytes);
 }
 
 let registryIndex: VerifiedPinnedRegistryIndexV1;
@@ -195,7 +188,7 @@ describe('installed PackageRelease recognition', () => {
   it('rejects a merely decoded Index as the marker identity authority', () => {
     expect(() => recognizeInstalledPackageReleases(
       createSnapshot(),
-      registryIndex.wire as never,
+      registryIndex.current as never,
     )).toThrow(expect.objectContaining({
       code: 'VERIFIED_PINNED_REGISTRY_INDEX_REQUIRED',
     }));

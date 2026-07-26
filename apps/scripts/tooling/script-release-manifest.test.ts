@@ -85,9 +85,9 @@ describe('script release manifest codec', () => {
 
   it('rejects future versions, malformed JSON, incomplete pairs, and unsafe paths', () => {
     expect(() => decodeScriptReleaseManifest({
-      schemaVersion: 4,
+      schemaVersion: 5,
       data: currentManifest,
-    })).toThrow('Failed to decode script release manifest (schemaVersion: 4).');
+    })).toThrow('Failed to decode script release manifest (schemaVersion: 5).');
     expect(() => decodeScriptReleaseManifestJson('{')).toThrow(
       'Failed to decode script release manifest (schemaVersion: unreadable).',
     );

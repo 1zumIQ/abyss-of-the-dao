@@ -114,6 +114,12 @@ export type ApplauseClientEnvironment = {
   createBroadcastChannel?: (name: string) => ApplauseBroadcastChannel;
 };
 
+export type ApplauseAuthorizationBinding = Readonly<{
+  authorizationId: string;
+  fetch(input: string, init?: RequestInit): Promise<Response>;
+  persistence: 'session' | 'memory-only';
+}>;
+
 export interface ApplauseStorePort {
   getMonoNow(): number;
   subscribeCharacter(characterId: number, listener: () => void): () => void;
@@ -133,6 +139,7 @@ export interface ApplauseStorePort {
   refreshWeeklyRanking(): Promise<void>;
   ensureRankings(): Promise<void>;
   ensureQuota(): Promise<void>;
+  bindAuthorization(binding?: ApplauseAuthorizationBinding): void;
   bindAuthSession(sessionKey?: string): void;
   prefetchQuota(characterId?: number): Promise<ApplauseQuotaPrefetchResult>;
   applaud(characterId: number): boolean;

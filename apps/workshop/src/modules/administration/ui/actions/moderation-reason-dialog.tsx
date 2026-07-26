@@ -1,14 +1,19 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogTitle,
-} from '@daoyuan/ui/dialog';
 import { Field, FieldDescription, FieldLabel } from '@daoyuan/ui/field';
 import { Textarea } from '@daoyuan/ui/textarea';
+
+import {
+  WorkshopModal,
+  WorkshopModalClose,
+  WorkshopModalContent,
+  WorkshopModalDescription,
+  WorkshopModalTitle,
+  WorkshopOverlayBody,
+  WorkshopOverlayFooter,
+  WorkshopOverlayHeader,
+} from '@/modules/shell/ui';
 
 export function ModerationReasonDialog({
   confirmLabel,
@@ -41,55 +46,56 @@ export function ModerationReasonDialog({
   targetLabel: string;
   title: string;
 }>) {
-  const dialogDescriptionId = `${reasonId}-dialog-description`;
   const reasonDescriptionId = `${reasonId}-description`;
   const reasonErrorId = `${reasonId}-error`;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent aria-describedby={dialogDescriptionId}>
-        <DialogTitle>{title}</DialogTitle>
-        <p className="c-admin-dialog__description" id={dialogDescriptionId}>
-          {description}
-        </p>
+    <WorkshopModal open={open} onOpenChange={onOpenChange}>
+      <WorkshopModalContent>
+        <WorkshopOverlayHeader>
+          <WorkshopModalTitle>{title}</WorkshopModalTitle>
+          <WorkshopModalDescription>{description}</WorkshopModalDescription>
+        </WorkshopOverlayHeader>
         <form
           aria-busy={pending || undefined}
           className="c-admin-dialog__form"
           onSubmit={onSubmit}
         >
-          <Field>
-            <FieldLabel htmlFor={reasonId}>{reasonLabel}</FieldLabel>
-            <Textarea
-              aria-describedby={error
-                ? `${reasonDescriptionId} ${reasonErrorId}`
-                : reasonDescriptionId}
-              aria-invalid={error ? true : undefined}
-              disabled={pending}
-              id={reasonId}
-              maxLength={1000}
-              name="reason"
-              required
-              rows={3}
-            />
-            <FieldDescription id={reasonDescriptionId}>
-              {reasonDescription}
-            </FieldDescription>
-            {error ? (
-              <p
-                aria-live="polite"
-                className="c-admin-form__message c-admin-form__message--error"
-                id={reasonErrorId}
-              >
-                {error}
-              </p>
-            ) : null}
-          </Field>
-          <div className="c-admin-dialog__actions">
-            <DialogClose asChild>
+          <WorkshopOverlayBody>
+            <Field>
+              <FieldLabel htmlFor={reasonId}>{reasonLabel}</FieldLabel>
+              <Textarea
+                aria-describedby={error
+                  ? `${reasonDescriptionId} ${reasonErrorId}`
+                  : reasonDescriptionId}
+                aria-invalid={error ? true : undefined}
+                disabled={pending}
+                id={reasonId}
+                maxLength={1000}
+                name="reason"
+                required
+                rows={3}
+              />
+              <FieldDescription id={reasonDescriptionId}>
+                {reasonDescription}
+              </FieldDescription>
+              {error ? (
+                <p
+                  aria-live="polite"
+                  className="c-admin-form__message c-admin-form__message--error"
+                  id={reasonErrorId}
+                >
+                  {error}
+                </p>
+              ) : null}
+            </Field>
+          </WorkshopOverlayBody>
+          <WorkshopOverlayFooter>
+            <WorkshopModalClose asChild>
               <Button disabled={pending} type="button" variant="outline">
                 取消
               </Button>
-            </DialogClose>
+            </WorkshopModalClose>
             <Button
               aria-label={`${confirmLabel} ${targetLabel}`}
               disabled={pending}
@@ -98,9 +104,9 @@ export function ModerationReasonDialog({
             >
               {pending ? pendingLabel : confirmLabel}
             </Button>
-          </div>
+          </WorkshopOverlayFooter>
         </form>
-      </DialogContent>
-    </Dialog>
+      </WorkshopModalContent>
+    </WorkshopModal>
   );
 }

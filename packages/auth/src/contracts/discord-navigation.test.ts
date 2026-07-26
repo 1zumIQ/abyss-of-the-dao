@@ -8,6 +8,7 @@ import {
   authReturnToPathSchema,
   createDiscordAuthStartPath,
   normalizeAuthReturnTo,
+  normalizeAuthReturnToLocation,
 } from './discord-navigation';
 
 describe('browser-safe Discord auth navigation', () => {
@@ -22,6 +23,19 @@ describe('browser-safe Discord auth navigation', () => {
     ['/workshop/admin/../review', '/workshop/review'],
   ])('canonicalizes the same-origin path %s', (input, expected) => {
     expect(normalizeAuthReturnTo(input, 'https://daoyuan.example')).toBe(expected);
+  });
+
+  it('preserves pathname, search, and hash from a browser location', () => {
+    expect(normalizeAuthReturnToLocation({
+      pathname: '/workshop/drafts/draft-1/entries',
+      search: '?entry=entry-1&focus=editor',
+      hash: '#line-12',
+    })).toBe('/workshop/drafts/draft-1/entries?entry=entry-1&focus=editor#line-12');
+    expect(normalizeAuthReturnToLocation({
+      pathname: '/workshop',
+      search: 'query=snow',
+      hash: '',
+    })).toBeNull();
   });
 
   it.each([

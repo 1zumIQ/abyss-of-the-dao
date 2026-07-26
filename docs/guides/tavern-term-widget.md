@@ -48,6 +48,25 @@ The complete authentication, cookie, privacy, and fallback contract lives in [`d
 
 The fixed `/api/fixture/status/403` and `/api/fixture/status/503` endpoints exist only to exercise documents that load without sending the embed ready handshake. They are no-store, no-index, same-origin frame constrained, and accept no arbitrary status values. The fixture declares a 2.5-second ready timeout for these manual hard-failure controls; normal widget embeds retain the 12-second default.
 
+## Preview Diagnostics
+
+Every Term Widget loader built for the `preview` channel includes the Preview diagnostic surface. Production loaders never include it; both channels reuse the same runtime implementation.
+
+- The round `诊` button is mounted in the accessible Tavern parent document, including when the loader starts in a JS-Slash-Runner / Tavern Helper hidden iframe.
+- Tap the button to open the panel. Drag the button itself or the panel header to reposition them; the button position is restored on the same origin.
+- The panel reports target realm, captured Tavern bridge APIs, runtime loading mode, `autoInstall` result, public term-index status, eligible message roots, highlight count, relevant WebView capabilities, and configuration-helper coexistence.
+- `重测` reruns the official loader flow. `刷新高亮` reuses the installed runtime instance. `复制诊断结果` first supports older WebView copy behavior and then falls back to the Clipboard API.
+- The diagnostic button starts on the right. Its button and panel stay below the known “道渊配置小助手” layers, and diagnostic events do not bubble into that helper's document-level close handler.
+- Diagnostics read the visible page locally and fetch only the public term-index. Chat text is not uploaded; copying the report is an explicit local user action.
+
+Use the stable Preview deployment for Tavern testing:
+
+```js
+await import('https://preview.example.com/scripts/preview/latest/daoyuan-term-widget.min.js');
+```
+
+The Scripts fixture can exercise the same channel with `/scripts/fixture.html?widget-channel=preview`.
+
 ## Injection Snippet
 
 ```js
@@ -56,14 +75,17 @@ await import('https://cdn.daoyuan.mayuworld.com/scripts/prod/latest/daoyuan-term
 
 That single import is the standard JS-Slash-Runner / Tavern Helper integration. The loader auto-installs into the real Tavern page. When the script runs inside JS-Slash-Runner's hidden iframe, it captures the Tavern APIs from that iframe and injects the runtime into the parent Tavern page so the widget installs in the correct browser realm.
 
+The Production snippet above intentionally has no diagnostic button.
+
 For local development, import the same path from the local server:
 
 ```js
 await import('http://127.0.0.1:3000/scripts/prod/latest/daoyuan-term-widget.min.js');
 await import('http://localhost:3000/scripts/prod/latest/daoyuan-term-widget.min.js');
+await import('http://127.0.0.1:3000/scripts/preview/latest/daoyuan-term-widget.min.js');
 ```
 
-When loaded from localhost or `127.0.0.1`, the widget uses local term indexes and local embed pages by default.
+When loaded from localhost or `127.0.0.1`, the widget uses local term indexes and local embed pages by default. Use the local `preview` path when the diagnostic surface is required.
 
 ## Options
 

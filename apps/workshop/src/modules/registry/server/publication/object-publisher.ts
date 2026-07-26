@@ -5,19 +5,20 @@ import { getDownloadUrl } from '@vercel/blob';
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-  RegistryIndexSchemaVersion,
   assertReleaseDocumentMatchesIndexReleaseV1,
   encodeRegistryCanonicalJson,
   registryIndexPathnameSchemaV1,
-  registryIndexWireSchemaV1,
+  registryIndexWireSchemaV3,
   registryReleaseDocumentPathnameSchemaV1,
-  releaseDocumentWireSchemaV1,
-  verifyRegistryCanonicalWireBytes,
+  releaseDocumentWireSchemaV2,
+  verifyRegistryIndexCanonicalBytes,
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
-  type RegistryAvailablePackageV1,
-  type RegistryIndexWireV1,
-  type ReleaseDocumentWireV1,
+  type RegistryCanonicalIdentity,
+  type RegistryAvailablePackageV3,
+  type ReleaseDocument,
+  type ReleaseDocumentWireV2,
   type VerifiedRegistryCanonicalWireBytes,
+  type VerifiedRegistryIndex,
 } from '@/modules/registry/domain';
 import {
   readWorkshopBlobWithinLimit,
@@ -73,41 +74,51 @@ export type PublishedRegistryImmutableObjectV1 = Readonly<{
 export type PublishRegistryIndexObjectV1Input = Readonly<{
   store: WorkshopBlobStorePort<'public'>;
   pathname: ServerOwnedBlobPathname;
-  verifiedIndex: VerifiedRegistryCanonicalWireBytes<RegistryIndexWireV1>;
+  verifiedIndex: VerifiedRegistryIndex;
   signal?: AbortSignal;
 }>;
 
 export type PublishReleaseDocumentObjectV1Input = Readonly<{
   store: WorkshopBlobStorePort<'public'>;
   pathname: ServerOwnedBlobPathname;
-  verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV1>;
+  verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV2>;
   /** The exact package projection from the pinned Index being published. */
-  indexPackage: RegistryAvailablePackageV1;
+  indexPackage: RegistryAvailablePackageV3;
   releaseVersion: string;
   signal?: AbortSignal;
 }>;
 
-type PreparedRegistryObjectV1 = Readonly<{
-  kind: RegistryPublishedObjectKind;
+type PreparedRegistryIndexObjectV1 = Readonly<{
+  kind: 'index';
   pathname: ServerOwnedBlobPathname;
-  verified: VerifiedRegistryCanonicalWireBytes<
-    RegistryIndexWireV1 | ReleaseDocumentWireV1
-  >;
+  verified: VerifiedRegistryIndex;
   maximumReadBytes: number;
   verifyReadback: (
     bytes: Uint8Array,
-  ) => Promise<VerifiedRegistryCanonicalWireBytes<
-    RegistryIndexWireV1 | ReleaseDocumentWireV1
-  >>;
+  ) => Promise<VerifiedRegistryIndex>;
 }>;
+
+type PreparedReleaseDocumentObjectV1 = Readonly<{
+  kind: 'release-document';
+  pathname: ServerOwnedBlobPathname;
+  verified: VerifiedRegistryCanonicalWireBytes<ReleaseDocument>;
+  maximumReadBytes: number;
+  verifyReadback: (
+    bytes: Uint8Array,
+  ) => Promise<VerifiedRegistryCanonicalWireBytes<ReleaseDocument>>;
+}>;
+
+type PreparedRegistryObjectV1 =
+  | PreparedRegistryIndexObjectV1
+  | PreparedReleaseDocumentObjectV1;
 
 function fail(reason: RegistryImmutableObjectPublicationFailure): never {
   throw new RegistryImmutableObjectPublicationError(reason);
 }
 
 function canonicalIdentityMatches(
-  expected: VerifiedRegistryCanonicalWireBytes<unknown>,
-  actual: VerifiedRegistryCanonicalWireBytes<unknown>,
+  expected: Readonly<{ identity: RegistryCanonicalIdentity }>,
+  actual: Readonly<{ identity: RegistryCanonicalIdentity }>,
 ): boolean {
   return expected.identity.sha256 === actual.identity.sha256
     && expected.identity.byteLength === actual.identity.byteLength
@@ -119,21 +130,22 @@ async function prepareRegistryIndex(
 ): Promise<PreparedRegistryObjectV1> {
   try {
     const supplied = input.verifiedIndex;
-    const verified = await verifyRegistryCanonicalWireBytes({
-      lineage: 'registry-index',
-      currentSchemaVersion: RegistryIndexSchemaVersion,
-      schema: registryIndexWireSchemaV1,
-      bytes: supplied.identity.bytes,
-      maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-      expectedIdentity: supplied.identity,
-    });
-    const suppliedWire = encodeRegistryCanonicalJson(
-      registryIndexWireSchemaV1,
-      supplied.wire,
+    const verified = await verifyRegistryIndexCanonicalBytes(
+      supplied.identity.bytes,
+      supplied.identity,
+    );
+    const suppliedCurrent = encodeRegistryCanonicalJson(
+      registryIndexWireSchemaV3,
+      supplied.current,
+    );
+    const verifiedCurrent = encodeRegistryCanonicalJson(
+      registryIndexWireSchemaV3,
+      verified.current,
     );
     if (
       !canonicalIdentityMatches(supplied, verified)
-      || suppliedWire.canonicalJson !== verified.identity.canonicalJson
+      || supplied.sourceSchemaVersion !== verified.sourceSchemaVersion
+      || suppliedCurrent.canonicalJson !== verifiedCurrent.canonicalJson
     ) {
       return fail('invalid-canonical-input');
     }
@@ -151,14 +163,10 @@ async function prepareRegistryIndex(
       pathname: authenticatedPathname,
       verified,
       maximumReadBytes: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-      verifyReadback: (bytes: Uint8Array) => verifyRegistryCanonicalWireBytes({
-        lineage: 'registry-index',
-        currentSchemaVersion: RegistryIndexSchemaVersion,
-        schema: registryIndexWireSchemaV1,
+      verifyReadback: (bytes: Uint8Array) => verifyRegistryIndexCanonicalBytes(
         bytes,
-        maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-        expectedIdentity: verified.identity,
-      }),
+        verified.identity,
+      ),
     });
   } catch (error) {
     if (error instanceof RegistryImmutableObjectPublicationError) throw error;
@@ -177,7 +185,7 @@ async function prepareReleaseDocument(
       supplied.identity.bytes,
     );
     const suppliedWire = encodeRegistryCanonicalJson(
-      releaseDocumentWireSchemaV1,
+      releaseDocumentWireSchemaV2,
       supplied.wire,
     );
     if (
@@ -229,7 +237,6 @@ function publicUrlMatchesPathname(
       && parsed.pathname === `/${pathname}`
       && parsed.search === ''
       && parsed.hash === ''
-      && parsed.toString() === url
       && getDownloadUrl(url) === downloadUrl;
   } catch {
     return false;
@@ -253,6 +260,14 @@ function cacheControlMatches(cacheControl: string): boolean {
   );
 }
 
+function sameUrl(left: string, right: string): boolean {
+  try {
+    return new URL(left).href === new URL(right).href;
+  } catch {
+    return false;
+  }
+}
+
 function metadataMatches(
   metadata: WorkshopBlobMetadata<'public'>,
   prepared: PreparedRegistryObjectV1,
@@ -273,8 +288,8 @@ function metadataMatches(
     && (
       written === undefined
       || (
-        metadata.url === written.url
-        && metadata.downloadUrl === written.downloadUrl
+        sameUrl(metadata.url, written.url)
+        && sameUrl(metadata.downloadUrl, written.downloadUrl)
         && metadata.etag === written.etag
         && metadata.contentDisposition === written.contentDisposition
       )

@@ -1,4 +1,4 @@
-import type { ValidationLocatorV1 } from '@/modules/content/domain';
+import type { ValidationFindingV1, ValidationLocatorV1 } from '@/modules/content/domain';
 
 import { editorSectionForLocator, type DraftEditorSection } from '../routes';
 import type { DraftSectionSnapshot } from '../state/draft-mutation-coordinator';
@@ -31,6 +31,43 @@ export function locatorLinkLabel(locator: ValidationLocatorV1): string {
     return `${root === 'dependencies' ? '依赖' : '冲突'} · ${targetId}`;
   }
   return '基本信息';
+}
+
+/**
+ * Schema validators keep their original diagnostic message in the report, but
+ * those implementation details are not useful in the editor. Present stable,
+ * task-oriented copy from the finding code and locator instead, including for
+ * reports that were persisted before this UI existed.
+ */
+export function validationFindingMessage(finding: ValidationFindingV1): string {
+  if (finding.code !== 'submission_schema_invalid') return finding.message;
+
+  const [field] = pointerSegments(locatorPointer(finding.locator));
+  if (finding.locator.area === 'package') {
+    if (field === 'displayName') return '请填写作品名称，并确认长度符合要求。';
+    if (field === 'summary') return '请填写作品简介，并确认长度符合要求。';
+    if (field === 'slug') return '技术名称格式不正确，请使用小写字母、数字和连字符。';
+    return '基本信息不完整，请检查必填项和格式。';
+  }
+  if (finding.locator.area === 'version') {
+    return '版本号格式不正确，请使用“主.次.修”格式，例如 1.2.0。';
+  }
+  if (finding.locator.area === 'entries') {
+    return '这个条目的内容不完整，请检查必填项和格式。';
+  }
+  if (finding.locator.area === 'assets') {
+    return '这张图片的信息不完整，请重新选择或补充。';
+  }
+  if (finding.locator.area === 'styles') {
+    return '这个样式文件不符合发布要求，请检查内容。';
+  }
+  if (finding.locator.area === 'readme') {
+    return 'README 内容不符合发布要求，请检查格式。';
+  }
+  if (finding.locator.area === 'relations') {
+    return '依赖或冲突声明不完整，请检查目标和版本范围。';
+  }
+  return '内容不完整，请检查必填项和格式。';
 }
 
 /** Issue counts bucketed by editor section; sections without issues are absent. */

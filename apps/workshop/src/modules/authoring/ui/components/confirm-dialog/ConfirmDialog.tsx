@@ -2,17 +2,20 @@
 
 import { Button } from '@daoyuan/ui/button';
 import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogTitle,
-} from '@daoyuan/ui/dialog';
+  WorkshopModal,
+  WorkshopModalClose,
+  WorkshopModalContent,
+  WorkshopModalDescription,
+  WorkshopModalTitle,
+  WorkshopOverlayFooter,
+  WorkshopOverlayHeader,
+} from '@/modules/shell/ui';
 
 export interface ConfirmDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
-  description?: string;
+  description: string;
   confirmLabel?: string;
   cancelLabel?: string;
   destructive?: boolean;
@@ -36,16 +39,18 @@ export function ConfirmDialog({
   onConfirm,
 }: ConfirmDialogProps) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogTitle>{title}</DialogTitle>
-        {description ? <p className="c-ed-dialog__description">{description}</p> : null}
-        <div className="c-ed-dialog__actions">
-          <DialogClose asChild>
+    <WorkshopModal open={open} onOpenChange={onOpenChange}>
+      <WorkshopModalContent>
+        <WorkshopOverlayHeader>
+          <WorkshopModalTitle>{title}</WorkshopModalTitle>
+          <WorkshopModalDescription>{description}</WorkshopModalDescription>
+        </WorkshopOverlayHeader>
+        <WorkshopOverlayFooter>
+          <WorkshopModalClose asChild>
             <Button type="button" variant="outline" disabled={busy}>
               {cancelLabel}
             </Button>
-          </DialogClose>
+          </WorkshopModalClose>
           <Button
             type="button"
             variant={destructive ? 'destructive' : 'default'}
@@ -54,8 +59,8 @@ export function ConfirmDialog({
           >
             {confirmLabel}
           </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+        </WorkshopOverlayFooter>
+      </WorkshopModalContent>
+    </WorkshopModal>
   );
 }

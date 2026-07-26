@@ -2511,6 +2511,44 @@ describe('ApplauseStore daily quota', () => {
     expect(storage.getItem(APPLAUSE_QUOTA_STORAGE_KEY)).toBeNull();
   });
 
+  it('keeps a DPoP authorization and its account quota memory-only', async () => {
+    const storage = new MemorySessionStorage();
+    const env = new FakeClientEnvironment();
+    env.value.sessionStorage = storage;
+    const authorizedFetch = vi.fn<typeof fetch>(async (input, init) => {
+      if (isQuotaRequest(input)) return quotaResponseForRequest(input, env.wall, 200);
+      if (init?.method === 'POST') {
+        return postResponse(env.wall, decodePostedIncrements(init.body), 0, 1);
+      }
+      return jsonResponse(weeklyBody());
+    });
+    const store = new ApplauseStore(env.value, PUBLISHED_VERSION_KEYS);
+    store.bindAuthorization({
+      authorizationId: 'd'.repeat(32),
+      fetch: authorizedFetch,
+      persistence: 'memory-only',
+    });
+
+    await store.ensureQuota();
+    expect(authorizedFetch).toHaveBeenCalledWith(
+      '/api/v1/characters/applause/quota',
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+    expect(env.fetchMock).not.toHaveBeenCalled();
+    expect(storage.getItem(APPLAUSE_QUOTA_STORAGE_KEY)).toBeNull();
+
+    expect(store.applaud(character.characterId)).toBe(true);
+    await env.advance(1_000);
+    expect(authorizedFetch).toHaveBeenCalledWith(
+      '/api/v1/characters/applause',
+      expect.objectContaining({ method: 'POST' }),
+    );
+    expect(storage.getItem(APPLAUSE_QUOTA_STORAGE_KEY)).toBeNull();
+
+    store.bindAuthorization();
+    expect(store.applaud(character.characterId)).toBe(false);
+  });
+
   it('keeps an old account POST quota from replacing the newly bound account quota', async () => {
     const storage = new MemorySessionStorage();
     const env = new FakeClientEnvironment();

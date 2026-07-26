@@ -85,6 +85,7 @@ function serviceWith(
     deletePortraitVariant: unused,
     renameAsset: unused,
     deleteAsset: unused,
+    deleteCover: unused,
     deleteUnpublishedPackage: unused,
     ...overrides,
   };

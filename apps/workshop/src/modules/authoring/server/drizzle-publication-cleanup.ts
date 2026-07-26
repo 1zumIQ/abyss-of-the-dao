@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import { privateStoreIdentityForEnvironment } from '@/modules/publication/domain';
 import { decodePersistedPublicationBuildPlan } from '@/modules/publication/server';
 import {
   workshopBlobCleanupBatches,
@@ -28,7 +29,6 @@ function canonicalHash(value: unknown): string {
 export type LockedPublicationCleanupHandoff = Readonly<{
   sourcePublicationIds: readonly string[];
   environment: 'preview' | 'production';
-  storeIdentity: 'workshop-blob-public' | 'workshop-preview-blob-public';
   objects: readonly Readonly<{ objectId: string }>[];
   runs: readonly Readonly<{
     attemptId: string;
@@ -83,6 +83,7 @@ export async function lockPublicationCleanupHandoff(
       releasePublicationId: workshopReleasePublicationObjects.releasePublicationId,
       packageRecordId: workshopReleasePublicationObjects.packageRecordId,
       environment: workshopReleasePublicationObjects.environment,
+      kind: workshopReleasePublicationObjects.kind,
       store: workshopReleasePublicationObjects.store,
       storeIdentity: workshopReleasePublicationObjects.storeIdentity,
       publicOrigin: workshopReleasePublicationObjects.publicOrigin,
@@ -135,13 +136,18 @@ export async function lockPublicationCleanupHandoff(
   if (
     cleanupPlans.some(({ plan }) => (
       plan.environment !== firstPlan.environment
-      || plan.publicStoreIdentity !== firstPlan.publicStoreIdentity
     ))
     || lockedObjects.some((object) => (
       object.packageRecordId !== packageRecordId
       || object.environment !== firstPlan.environment
-      || object.store !== 'public'
-      || object.storeIdentity !== firstPlan.publicStoreIdentity
+      || (object.kind === 'asset' && object.store !== 'public')
+      || (
+        object.storeIdentity !== (
+          object.store === 'public'
+            ? firstPlan.publicStoreIdentity
+            : privateStoreIdentityForEnvironment(firstPlan.environment)
+        )
+      )
       || object.publicOrigin !== cleanupPlanById.get(object.releasePublicationId)?.plan.publicOrigin
       || object.buildPlanHash
         !== cleanupPlanById.get(object.releasePublicationId)?.publication.inputHash
@@ -153,7 +159,6 @@ export async function lockPublicationCleanupHandoff(
   return Object.freeze({
     sourcePublicationIds: Object.freeze(sourcePublicationIds),
     environment: firstPlan.environment,
-    storeIdentity: firstPlan.publicStoreIdentity,
     objects: Object.freeze(lockedObjects.map(({ objectId }) => Object.freeze({ objectId }))),
     runs: Object.freeze(runs.map((run) => Object.freeze(run))),
   });
@@ -194,8 +199,8 @@ export async function persistPublicationCleanupHandoff(
     cleanupBatchId,
     sourcePackageRecordId: packageRecordId,
     environment: handoff.environment,
-    store: 'public',
-    storeIdentity: handoff.storeIdentity,
+    store: 'mixed',
+    storeIdentity: 'workshop-publication-mixed-v1',
     status: cleanupRuns.length === 0 ? 'pending' : 'waiting_for_workflows',
     sourcePublicationCount: handoff.sourcePublicationIds.length,
     itemCount: cleanupItems.length,

@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./account-settings-dialog": "./src/components/account-settings-dialog.tsx",
     "./badge": "./src/components/badge.tsx",
     "./breadcrumb": "./src/components/breadcrumb.tsx",
     "./button": "./src/components/button.tsx",
@@ -13,8 +14,10 @@
     "./input": "./src/components/input.tsx",
     "./input-group": "./src/components/input-group.tsx",
     "./label": "./src/components/label.tsx",
+    "./mobile-shell": "./src/components/mobile-shell.tsx",
     "./native-select": "./src/components/native-select.tsx",
     "./navigation-menu": "./src/components/navigation-menu.tsx",
+    "./popover": "./src/components/popover.tsx",
     "./select": "./src/components/select.tsx",
     "./separator": "./src/components/separator.tsx",
     "./sheet": "./src/components/sheet.tsx",
@@ -23,6 +26,8 @@
     "./toggle-group": "./src/components/toggle-group.tsx",
     "./cn": "./src/lib/cn.ts",
     "./tokens.css": "./src/styles/tokens.css",
+    "./mobile-shell.css": "./src/styles/mobile-shell.css",
+    "./account-settings-dialog.css": "./src/styles/account-settings-dialog.css",
     "./dialog.css": "./src/styles/dialog.css"
   },
   "scripts": {
@@ -35,12 +40,14 @@
     "lucide-react": "catalog:",
     "radix-ui": "catalog:",
     "react": "catalog:",
+    "react-dom": "catalog:",
     "tailwind-merge": "catalog:"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
     "eslint": "catalog:",
     "typescript": "catalog:"
   }

@@ -68,8 +68,7 @@ export function LocalPreviewUnifiedDiff({
     >
       <div className={styles.unifiedDiff__head}>
         <div>
-          <h2 id={headingId}>调整差异</h2>
-          <p>{diff.summary.accessibleText}</p>
+          <h2 id={headingId}>调整内容</h2>
         </div>
         {diff.summary.hasChanges ? (
           <div className={styles.unifiedDiff__counts} aria-label="差异统计">
@@ -81,8 +80,8 @@ export function LocalPreviewUnifiedDiff({
 
       {!diff.summary.hasChanges ? (
         <div className={styles.unifiedDiff__empty}>
-          <h3>当前没有准备中的调整</h3>
-          <p>选择 package、版本或开关后，变化会统一显示在这里。</p>
+          <h3>还没有调整</h3>
+          <p>调整版本或开关后，变化会显示在这里。</p>
         </div>
       ) : (
         <div className={styles.unifiedDiff__groups}>
@@ -103,7 +102,7 @@ export function LocalPreviewUnifiedDiff({
                     <div className={styles.unifiedDiffItem__head}>
                       <div className={styles.unifiedDiffItem__identity}>
                         <Badge variant={item.kind === 'component' ? 'secondary' : 'outline'}>
-                          {item.kind === 'component' ? '组件' : 'PACKAGE'}
+                          {item.kind === 'component' ? '组件' : '扩展'}
                         </Badge>
                         <h4>{item.title}</h4>
                       </div>

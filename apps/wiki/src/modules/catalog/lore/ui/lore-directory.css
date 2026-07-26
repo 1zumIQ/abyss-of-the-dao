@@ -1,41 +1,10 @@
-.c-lore-page__mobile-toolbar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  width: 100%;
-  gap: 0.5rem;
-}
-
-.c-lore-page__mobile-toolbar .c-catalog-mobile-toolbar__search {
-  min-width: 0;
-}
-
-.c-lore-page__mobile-search [data-slot="input"] {
-  height: 2.25rem;
-}
-
-.c-lore-page__mobile-filter-trigger {
-  height: 2.25rem;
-  padding-inline: 0.75rem;
-}
-
-.c-lore-page__mobile-status {
-  justify-content: flex-end;
-}
-
 .c-lore-directory {
   align-self: start;
   max-height: calc(100dvh - 8rem);
   overflow: auto;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(228, 200, 120, 0.35) rgba(8, 10, 7, 0.35);
 }
 
 .c-lore-directory--mobile {
-  display: none;
-}
-
-.c-lore-page__mobile-controls {
   display: none;
 }
 
@@ -275,12 +244,6 @@
     display: none;
   }
 
-  .c-lore-page__mobile-controls {
-    display: flex;
-    padding: 0.625rem;
-    min-height: auto;
-  }
-
   .c-lore-category-grid {
     grid-template-columns: 1fr;
   }
@@ -291,29 +254,31 @@
   }
 }
 
-@media (max-width: 27rem) {
-  .c-lore-page__mobile-toolbar {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .c-lore-page__mobile-status {
-    grid-column: 1 / -1;
-    justify-content: flex-end;
-  }
-}
-
-.c-lore-directory-sheet__body {
-  padding: 0 1rem;
-  overflow-y: auto;
-  max-height: 58dvh;
-}
-
-.c-lore-directory-sheet__body .c-lore-directory__nav {
+/* 折叠菜单内的设定目录导航 */
+.c-lore-mobile-menu .c-lore-directory__nav {
   gap: 0.75rem;
 }
 
-.c-lore-directory-sheet__footer {
-  flex-direction: row;
-  justify-content: flex-end;
-  gap: 0.625rem;
+/* Sheet 内的词条展开行:加大触达区并加开合箭头 */
+.c-lore-mobile-menu .c-lore-directory__entries summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 0.25rem;
+}
+
+.c-lore-mobile-menu .c-lore-directory__entries summary::after {
+  content: "";
+  flex: none;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  border-right: 0.125rem solid currentColor;
+  border-bottom: 0.125rem solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.2s ease;
+}
+
+.c-lore-mobile-menu .c-lore-directory__entries[open] summary::after {
+  transform: rotate(-135deg);
 }

@@ -18,6 +18,11 @@ import {
   registryIndexPathnameSchemaV1,
   registryReleaseDocumentPathnameSchemaV1,
 } from '@/modules/registry/domain';
+import {
+  readWorkshopBlobWithinLimit,
+  type WorkshopRegistryCurrentPointerStorePort,
+} from '@/platform/blob';
+import { createVercelRegistryCurrentPointerStore } from '@/platform/blob/server';
 
 import {
   createMaterializedRegistryQuery,
@@ -31,14 +36,14 @@ import {
 import {
   createMaterializedRegistryReader,
   type MaterializedRegistryByteFetcher,
+  type MaterializedRegistryCurrentPointerReader,
   type MaterializedRegistryReader,
   type MaterializedRegistrySnapshot,
 } from './materialized-registry-reader';
 
-const REGISTRY_CURRENT_PATHNAME = '/workshop-static/registry/v1/current.json';
+const REGISTRY_CURRENT_BODY_TIMEOUT_MILLISECONDS = 30_000;
 
 export const WORKSHOP_MATERIALIZED_REGISTRY_ENVIRONMENT_VARIABLES = Object.freeze({
-  publicSiteOrigin: 'PUBLIC_SITE_ORIGIN',
   publicBlobOrigin: 'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN',
   publicKeyRegistry: 'DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY',
   deployment: 'VERCEL_ENV',
@@ -71,6 +76,7 @@ export type WorkshopMaterializedRegistryRuntime = Readonly<{
 export type WorkshopMaterializedRegistryRuntimeOptions = Readonly<{
   environment?: Readonly<Record<string, string | undefined>>;
   fetch?: WorkshopMaterializedRegistryFetch;
+  currentPointerStore?: WorkshopRegistryCurrentPointerStorePort;
 }>;
 
 export type WorkshopMaterializedRegistryContext = Readonly<{
@@ -78,41 +84,12 @@ export type WorkshopMaterializedRegistryContext = Readonly<{
   query: MaterializedRegistryQuery;
 }>;
 
-const publicOriginSchema = z.string().trim().min(1).max(2_048).url();
 const vercelEnvironmentSchema = z.enum(['production', 'preview', 'development']);
 
 type MaterializedRegistryPublicationConfiguration = Readonly<{
   trustDomain: PublicationEnvironment;
   publicOrigin: string;
 }>;
-
-function isLoopback(hostname: string): boolean {
-  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
-}
-
-function resolvePublicSiteOrigin(
-  environment: Readonly<Record<string, string | undefined>>,
-): string {
-  const variableName = WORKSHOP_MATERIALIZED_REGISTRY_ENVIRONMENT_VARIABLES
-    .publicSiteOrigin;
-  const parsed = publicOriginSchema.safeParse(environment[variableName]);
-  if (!parsed.success) {
-    throw new WorkshopMaterializedRegistryRuntimeConfigurationError(variableName);
-  }
-  const origin = new URL(parsed.data);
-  if (
-    origin.origin !== parsed.data
-    || origin.username !== ''
-    || origin.password !== ''
-    || (
-      origin.protocol !== 'https:'
-      && !(origin.protocol === 'http:' && isLoopback(origin.hostname))
-    )
-  ) {
-    throw new WorkshopMaterializedRegistryRuntimeConfigurationError(variableName);
-  }
-  return origin.origin;
-}
 
 function resolvePublicationConfiguration(
   environment: Readonly<Record<string, string | undefined>>,
@@ -213,30 +190,41 @@ async function readBoundedResponseBytes(
   return bytes;
 }
 
+function createCurrentPointerReader(
+  configuredStore?: WorkshopRegistryCurrentPointerStorePort,
+): MaterializedRegistryCurrentPointerReader {
+  let store = configuredStore;
+  return async () => {
+    store ??= createVercelRegistryCurrentPointerStore();
+    const pointer = await store.readFresh({
+      bodyTimeoutMs: REGISTRY_CURRENT_BODY_TIMEOUT_MILLISECONDS,
+    });
+    if (pointer === null) throw new TypeError('Registry current pointer unavailable');
+    return readWorkshopBlobWithinLimit(
+      pointer,
+      REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+    );
+  };
+}
+
 function createRegistryByteFetcher(
   fetchImplementation: WorkshopMaterializedRegistryFetch,
-  currentUrl: string,
   contentBaseUrl: string,
 ): MaterializedRegistryByteFetcher {
   return async (url, options) => {
-    const maximumByteLength = url === currentUrl
-      ? REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES
-      : (() => {
-          const pathname = url.startsWith(contentBaseUrl)
-            ? url.slice(contentBaseUrl.length)
-            : null;
-          if (
-            pathname === null
-            || !registryIndexPathnameSchemaV1.safeParse(pathname).success
-            || url !== `${contentBaseUrl}${pathname}`
-          ) {
-            throw new TypeError('Registry object URL is invalid');
-          }
-          return REGISTRY_INDEX_MAX_CANONICAL_BYTES;
-        })();
+    const pathname = url.startsWith(contentBaseUrl)
+      ? url.slice(contentBaseUrl.length)
+      : null;
+    if (
+      pathname === null
+      || !registryIndexPathnameSchemaV1.safeParse(pathname).success
+      || url !== `${contentBaseUrl}${pathname}`
+    ) {
+      throw new TypeError('Registry object URL is invalid');
+    }
     return readBoundedResponseBytes(
       await fetchImplementation(url, { cache: options.cache }),
-      maximumByteLength,
+      REGISTRY_INDEX_MAX_CANONICAL_BYTES,
     );
   };
 }
@@ -268,9 +256,10 @@ function createReleaseDocumentByteFetcher(
 }
 
 /**
- * Composes the public SSR reader without database, Blob credentials, or a
- * legacy Registry service. All trust material comes from server environment
- * configuration fixed before any Registry bytes are accepted.
+ * Composes the public SSR reader without a database or legacy Registry service.
+ * The mutable pointer is read through its narrow private Blob capability;
+ * immutable content stays on authenticated public URLs derived from that pointer.
+ * All trust material is fixed before any Registry bytes are accepted.
  */
 export function createWorkshopMaterializedRegistryRuntime(
   options: WorkshopMaterializedRegistryRuntimeOptions = {},
@@ -290,18 +279,13 @@ export function createWorkshopMaterializedRegistryRuntime(
   const contentBaseUrl = registryContentBaseUrlSchema.parse(
     `${publication.publicOrigin}/`,
   );
-  const currentUrl = `${resolvePublicSiteOrigin(environment)}${REGISTRY_CURRENT_PATHNAME}`;
   const keys = Object.entries(publicKeys.keys).map(([keyId, key]) => Object.freeze({
     keyId,
     rawPublicKey: decodeRawPublicKey(key.value),
   }));
   const loadSnapshot = createMaterializedRegistryReader({
-    currentUrl,
-    fetchBytes: createRegistryByteFetcher(
-      fetchImplementation,
-      currentUrl,
-      contentBaseUrl,
-    ),
+    readCurrentPointer: createCurrentPointerReader(options.currentPointerStore),
+    fetchImmutableBytes: createRegistryByteFetcher(fetchImplementation, contentBaseUrl),
     builtInTrustRoot: {
       trustDomain: publication.trustDomain,
       contentBaseUrl,

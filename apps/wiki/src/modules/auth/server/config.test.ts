@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AuthConfigError,
   readAuthSessionRuntimeConfig,
+  readDpopConsumerRuntimeConfig,
   readDiscordOAuthRuntimeConfig,
 } from './config';
 
@@ -65,6 +66,17 @@ describe('authentication runtime config', () => {
     });
   });
 
+  it('scopes DPoP resource config to the session and canonical public origin', () => {
+    expect(readDpopConsumerRuntimeConfig(baseEnv({
+      DAOYUAN_DISCORD_CLIENT_ID: undefined,
+      DAOYUAN_DISCORD_CLIENT_SECRET: undefined,
+    }))).toMatchObject({
+      environment: 'development',
+      authOrigin: 'http://127.0.0.1:3000',
+      primaryCookieName: 'daoyuan-session-development',
+    });
+  });
+
   it('does not read or require the Applause account HMAC secret', () => {
     expect(readAuthSessionRuntimeConfig(baseEnv({ APPLAUSE_IP_HMAC_SECRET: undefined }))).toMatchObject({
       environment: 'development',
@@ -73,6 +85,17 @@ describe('authentication runtime config', () => {
     expect(readDiscordOAuthRuntimeConfig(baseEnv({ APPLAUSE_IP_HMAC_SECRET: 'not-base64' }))).toMatchObject({
       clientId: '123456789012345678',
     });
+  });
+
+  it.each([
+    { DAOYUAN_AUTH_ORIGIN: 'https://daoyuan.mayuworld.com/path' },
+    { VERCEL_ENV: 'production', DAOYUAN_AUTH_ORIGIN: 'http://127.0.0.1:3000' },
+  ])('fails DPoP resource config closed for an invalid public origin %#', (override) => {
+    expect(() => readDpopConsumerRuntimeConfig(baseEnv({
+      ...override,
+      DAOYUAN_DISCORD_CLIENT_ID: undefined,
+      DAOYUAN_DISCORD_CLIENT_SECRET: undefined,
+    }))).toThrow(AuthConfigError);
   });
 
   it.each([

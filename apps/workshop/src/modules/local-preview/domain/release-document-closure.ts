@@ -5,9 +5,9 @@ import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   RegistryClientProfileLimitExceededError,
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
-  type RegistryAvailablePackageV1,
-  type RegistryIndexWireV1,
-  type ReleaseDocumentWireV1,
+  type RegistryAvailablePackageV3,
+  type RegistryIndex,
+  type ReleaseDocument,
 } from '@/modules/registry/domain';
 
 import {
@@ -33,7 +33,9 @@ export type HydratedReleaseDocumentV1 = Readonly<{
   packageId: string;
   version: string;
   availability: 'available' | 'yanked';
-  document: ReleaseDocumentWireV1;
+  document: ReleaseDocument;
+  /** Defensive copy of the exact Index-authenticated canonical wire bytes. */
+  canonicalBytes: Uint8Array;
 }>;
 
 export type WithdrawnReleaseDocumentGapV1 = Readonly<{
@@ -95,7 +97,7 @@ export class ReleaseDocumentClosureHydrationError extends Error {
 }
 
 type HydratableSelection = Readonly<{
-  package: RegistryAvailablePackageV1;
+  package: RegistryAvailablePackageV3;
   packageId: string;
   version: string;
   availability: 'available' | 'yanked';
@@ -115,9 +117,9 @@ function createReleaseKey(packageId: string, version: string): string {
   return `${packageId}\u0000${version}`;
 }
 
-function requireVerifiedPinnedIndex(input: unknown): RegistryIndexWireV1 {
+function requireVerifiedPinnedIndex(input: unknown): RegistryIndex {
   try {
-    return requireVerifiedPinnedRegistryIndexV1(input).wire;
+    return requireVerifiedPinnedRegistryIndexV1(input).current;
   } catch {
     fail('index-verification-required');
   }
@@ -139,7 +141,7 @@ function assertClientProfileLimit(
 }
 
 function resolveSelections(
-  index: RegistryIndexWireV1,
+  index: RegistryIndex,
   selections: readonly ExactPackageReleaseSelectionV1[],
 ): Readonly<{
   hydratable: readonly HydratableSelection[];
@@ -226,8 +228,8 @@ function snapshotDocumentInputs(
  * `index` must be the descriptor-bound verification handle owned by the current
  * generation-pinned browser session, not a merely decoded Registry object.
  * Every supplied byte sequence is rebound to that Index's exact ReleaseDocument
- * hash, length, schema, package identity, release facts, and asset locator
- * lineage before its body becomes visible to callers.
+ * hash, length, schema, package identity, release facts, and artifact identity
+ * before its body becomes visible to callers.
  */
 export async function hydrateExactReleaseDocumentClosureV1(input: Readonly<{
   index: VerifiedPinnedRegistryIndexV1;
@@ -269,11 +271,15 @@ export async function hydrateExactReleaseDocumentClosureV1(input: Readonly<{
     );
     entries += Object.keys(verified.wire.entries).length;
     assertClientProfileLimit('previewEntries', entries);
+    const canonicalBytes = Uint8Array.from(documentInput.bytes);
     hydrated.push(Object.freeze({
       packageId: selection.packageId,
       version: selection.version,
       availability: selection.availability,
       document: verified.wire,
+      get canonicalBytes() {
+        return Uint8Array.from(canonicalBytes);
+      },
     }));
   }
 

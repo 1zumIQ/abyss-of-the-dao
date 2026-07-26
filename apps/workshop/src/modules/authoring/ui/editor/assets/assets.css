@@ -7,13 +7,13 @@
 /* ---- 分区骨架 ---- */
 .c-assets {
   display: grid;
-  gap: var(--space-5);
+  gap: var(--space-3);
 }
 
 .c-assets__head {
   display: grid;
   max-width: 46rem;
-  gap: var(--space-2);
+  gap: var(--space-1);
 }
 
 .c-assets__title {
@@ -27,7 +27,7 @@
   margin: 0;
   color: var(--text-muted);
   font-size: var(--text-sm);
-  line-height: 1.7;
+  line-height: 1.5;
 }
 
 .c-assets-hint {
@@ -51,17 +51,31 @@
   color: var(--error);
 }
 
+/* 编辑器内的工具面板采用紧凑密度，避免共享展示型面板的留白放大工作流。 */
+.c-assets > .c-panel > .c-panel__head {
+  padding: var(--space-3) var(--space-4);
+}
+
+.c-assets > .c-panel > .c-panel__body {
+  padding: var(--space-3) var(--space-4);
+}
+
+.c-assets > .c-panel .c-empty {
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+}
+
 /* ---- 上传 ---- */
 .c-assets-upload {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-2);
 }
 
 .c-assets-upload__row {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
 .c-assets-upload__field {
@@ -82,8 +96,8 @@
 .c-assets-drop {
   display: grid;
   justify-items: center;
-  gap: var(--space-2);
-  padding: var(--space-8) var(--space-4);
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
   border: 0.09375rem dashed var(--line-strong);
   border-radius: var(--radius-lg);
   color: var(--text-muted);
@@ -145,6 +159,7 @@
 
 .c-assets-upload__submit {
   align-self: flex-start;
+  justify-self: start;
 }
 
 /* ---- 资源库 ---- */
@@ -246,38 +261,60 @@
 .c-assets-styles {
   display: grid;
   align-items: start;
-  gap: var(--space-4);
+  gap: var(--space-3);
 }
 
 .c-assets-style-list {
   display: grid;
   align-content: start;
-  gap: var(--space-3);
+  gap: var(--space-2);
   min-width: 0;
 }
 
 .c-assets-style-create {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-2);
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-2);
+  row-gap: var(--space-1);
 }
 
 .c-assets-style-create__field {
-  display: grid;
-  flex: 1 1 9rem;
-  gap: var(--space-1);
+  display: contents;
 }
 
 .c-assets-style-create__label {
+  grid-column: 1;
+  grid-row: 1;
   color: var(--text-muted);
   font-size: var(--text-xs);
 }
 
+.c-assets-style-create__field > [data-slot="input"] {
+  min-width: 0;
+  grid-column: 1;
+  grid-row: 2;
+}
+
 .c-assets-style-create__preview {
+  max-width: min(16rem, 40vw);
   margin: 0;
+  overflow: hidden;
+  grid-column: 2;
+  grid-row: 1;
   color: var(--text-faint);
   font-size: var(--text-xs);
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-assets-style-create > [data-slot="button"] {
+  height: 2rem;
+  grid-column: 2;
+  grid-row: 2;
+  align-self: stretch;
 }
 
 .c-assets-style-list ol {
@@ -443,7 +480,7 @@
 
 @media (min-width: 64rem) {
   .c-assets-styles {
-    grid-template-columns: minmax(16rem, 0.34fr) minmax(0, 1fr);
+    grid-template-columns: minmax(21rem, 0.5fr) minmax(0, 1fr);
   }
 
   .c-assets-styles[data-mobile-view] .c-assets-style-list,
@@ -456,22 +493,14 @@
   }
 }
 
-/* ---- 移动端(<40rem):触控目标不低于 2.75rem ---- */
+/* ---- 移动端(<40rem):排序图标保留较大的触控目标 ---- */
 @media (max-width: 40rem) {
-  .c-assets-upload [data-slot="button"],
-  .c-assets-card__actions [data-slot="button"],
-  .c-assets-style-create [data-slot="button"],
-  .c-assets-style-editor__tools [data-slot="button"],
-  .c-assets-style-editor__footer [data-slot="button"] {
-    min-height: 2.75rem;
-  }
-
   .c-assets-style-item__controls [data-slot="button"] {
     min-width: 2.75rem;
     min-height: 2.75rem;
   }
 
   .c-assets-drop {
-    padding-block: var(--space-10);
+    padding-block: var(--space-4);
   }
 }

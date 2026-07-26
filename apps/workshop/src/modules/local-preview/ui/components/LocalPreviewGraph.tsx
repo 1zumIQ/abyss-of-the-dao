@@ -42,8 +42,15 @@ export interface LocalPreviewGraphProps {
   graph: LocalPreviewGraphViewModelV1;
   overlay: LocalPreviewDiagnosticOverlayViewModelV1;
   className?: string;
+  compact?: boolean;
+  headerStats?: readonly LocalPreviewGraphHeaderStat[];
   onSelectedNodeIdChange?(nodeId: string | null): void;
 }
+
+export type LocalPreviewGraphHeaderStat = Readonly<{
+  label: string;
+  value: string;
+}>;
 
 type FlowSelection = Readonly<{
   kind: 'node' | 'edge';
@@ -197,16 +204,17 @@ function LocalPreviewGraphCanvas({
   return (
     <>
       <div className={styles.previewGraph__toolbar}>
-        <p>可拖动画布、缩放视图，并用键盘聚焦和选择节点。</p>
-        <Button
-          disabled={currentSelection === null}
-          onClick={focusSelection}
-          size="sm"
-          type="button"
-          variant="outline"
-        >
-          聚焦选中项
-        </Button>
+        <p>选择一项查看详情。</p>
+        {currentSelection ? (
+          <Button
+            onClick={focusSelection}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            定位选中项
+          </Button>
+        ) : null}
       </div>
       <div className={styles.previewGraph__canvas}>
         <ReactFlow<LocalPreviewFlowNodeV1, LocalPreviewFlowEdgeV1>
@@ -259,9 +267,9 @@ function LocalPreviewGraphLinearSummary({
 }: Pick<LocalPreviewGraphProps, 'graph'>) {
   return (
     <section className={styles.previewGraph__linearSummary}>
-      <h3>依赖图线性摘要</h3>
+      <h3>依赖关系摘要</h3>
       <p>{graph.summary.accessibleText}</p>
-      <h4>节点</h4>
+      <h4>内容</h4>
       <ol>
         {graph.nodes.map((node) => <li key={node.nodeId}>{node.accessibleText}</li>)}
       </ol>
@@ -280,6 +288,8 @@ export function LocalPreviewGraph({
   graph,
   overlay,
   className,
+  compact = false,
+  headerStats = [],
   onSelectedNodeIdChange,
 }: LocalPreviewGraphProps) {
   const headingId = useId();
@@ -287,15 +297,25 @@ export function LocalPreviewGraph({
     <section
       aria-labelledby={headingId}
       className={cn(styles.previewGraph, className)}
+      data-compact={compact || undefined}
       data-state={overlay.state}
     >
       <div className={styles.previewGraph__head}>
-        <div>
+        <div className={styles.previewGraph__titleBlock}>
           <h2 id={headingId}>依赖关系</h2>
-          <p>{graph.summary.accessibleText}</p>
+          {headerStats.length > 0 ? (
+            <dl className={styles.previewGraph__sessionStats} aria-label="本地预览统计">
+              {headerStats.map((stat) => (
+                <div key={stat.label}>
+                  <dt>{stat.label}</dt>
+                  <dd>{stat.value}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : null}
         </div>
         <div className={styles.previewGraph__counts} aria-label="依赖图统计">
-          <Badge variant="outline">{graph.summary.nodeCount} 个节点</Badge>
+          <Badge variant="outline">{graph.summary.nodeCount} 项内容</Badge>
           <Badge variant="outline">{graph.summary.edgeCount} 条关系</Badge>
           {graph.summary.blockedNodes > 0 ? (
             <Badge variant="destructive">{graph.summary.blockedNodes} 项待处理</Badge>
@@ -303,12 +323,12 @@ export function LocalPreviewGraph({
         </div>
       </div>
 
-      <LocalPreviewDiagnosticOverlay overlay={overlay} />
+      <LocalPreviewDiagnosticOverlay nodes={graph.nodes} overlay={overlay} />
 
       {graph.nodes.length === 0 ? (
         <div className={styles.previewGraph__empty}>
-          <h3>当前没有可显示的包或组件</h3>
-          <p>选择角色卡文件或加入 package 后，依赖关系会显示在这里。</p>
+          <h3>暂无内容</h3>
+          <p>选择角色卡或加入扩展后，这里会显示它们之间的关系。</p>
         </div>
       ) : (
         <ReactFlowProvider>

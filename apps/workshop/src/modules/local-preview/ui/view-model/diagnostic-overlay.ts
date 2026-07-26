@@ -4,7 +4,6 @@ import type {
   LocalPreviewVerdictResultV1,
 } from '@/modules/local-preview/domain';
 
-import type { LocalPreviewGraphViewModelV1 } from './graph';
 import { assertLocalPreviewViewModelProfileV1 } from './profile';
 import {
   compareViewModelText,
@@ -54,183 +53,311 @@ export type LocalPreviewDiagnosticOverlayViewModelV1 = Readonly<{
   accessibleText: string;
 }>;
 
+/**
+ * Minimal graph read model consumed by diagnostics. Keeping this structural
+ * port here prevents the overlay and full graph projector from depending on
+ * each other's implementation modules.
+ */
+export type LocalPreviewDiagnosticGraphV1 = Readonly<{
+  nodes: readonly Readonly<{
+    nodeId: string;
+    diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[];
+    activity: Readonly<{
+      proposed: 'absent' | 'active' | 'inactive' | 'unverified';
+    }>;
+    availability: Readonly<{
+      proposed: string | null;
+    }>;
+  }>[];
+  edges: readonly Readonly<{
+    edgeId: string;
+    kind: 'dependency' | 'conflict';
+    sourceNodeId: string;
+    targetNodeId: string;
+    attention: 'none' | 'warning' | 'blocked' | 'conflict';
+    declarations: Readonly<{
+      proposed: readonly unknown[];
+    }>;
+    satisfaction: Readonly<{
+      proposed: 'absent' | 'inactive' | 'satisfied' | 'unsatisfied'
+        | 'conflicting' | 'unverified';
+    }>;
+  }>[];
+  unresolvedRelations: readonly Readonly<{
+    relationId: string;
+    kind: 'dependency' | 'conflict';
+    declaredByNodeId: string;
+    attention: 'none' | 'warning' | 'blocked' | 'conflict';
+    ranges: Readonly<{
+      proposed: string | null;
+    }>;
+  }>[];
+}>;
+
 export type LocalPreviewDiagnosticOverlayInputV1 = Readonly<{
-  graph: LocalPreviewGraphViewModelV1;
+  graph: LocalPreviewDiagnosticGraphV1;
   verdict: LocalPreviewVerdictResultV1;
   minimumConflict?: LocalPreviewMinimumConflictSetV1 | null;
 }>;
 
 type DiagnosticPresentation = Readonly<{
+  category: LocalPreviewDiagnosticCategoryV1;
   severity: LocalPreviewDiagnosticOverlayItemV1['severity'];
   title: string;
   description: string;
 }>;
 
+export const localPreviewDiagnosticCategoryLabelsV1 = {
+  content: '内容状态',
+  matching: '条目识别',
+  relation: '依赖关系',
+  environment: '运行环境',
+  coverage: '检查范围',
+} as const;
+
+export type LocalPreviewDiagnosticCategoryV1 =
+  keyof typeof localPreviewDiagnosticCategoryLabelsV1;
+
 export const localPreviewDiagnosticPresentationV1 = {
   CARD_MANIFEST_NAME_MISMATCH: {
+    category: 'matching',
     severity: 'blocked',
-    title: '暂时无法识别这张角色卡',
-    description: '可继续查看本地内容，但无法完成角色卡组件检查。',
+    title: '无法确认角色卡类型',
+    description: '仍可查看内容，但暂时不能调整内置组件。',
   },
   CARD_MANIFEST_ENTRY_CONTENT_MODIFIED: {
+    category: 'content',
     severity: 'warning',
-    title: '内置条目已修改',
-    description: '已保留本地修改，建议在调整前核对内容。',
+    title: '内置内容有改动',
+    description: '这些改动会保留，调整前请先确认内容。',
+  },
+  CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING: {
+    category: 'coverage',
+    severity: 'warning',
+    title: '目录缺少 Tavern 内容指纹',
+    description: '当前 Registry 无法核验这些内置内容；更新 Registry 后可恢复精确检查。',
   },
   CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS: {
+    category: 'matching',
     severity: 'warning',
-    title: '内置条目匹配不唯一',
-    description: '系统不会猜测要修改的本地条目。',
+    title: '找到多个相似条目',
+    description: '无法确定要调整哪一项，请手动确认。',
   },
   CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED: {
+    category: 'matching',
     severity: 'warning',
-    title: '未找到对应的内置条目',
-    description: '其它已稳定匹配的组件仍可继续检查。',
+    title: '找不到对应条目',
+    description: '其他内容仍可继续检查。',
   },
   CARD_MANIFEST_ENTRY_ENABLED_INVALID: {
+    category: 'matching',
     severity: 'warning',
-    title: '无法确认内置条目开关',
-    description: '该条目的开关状态需要人工核对。',
+    title: '无法读取条目开关',
+    description: '请在 SillyTavern 中确认这一项。',
   },
   PACKAGE_RELEASE_NOT_IN_SNAPSHOT: {
+    category: 'content',
     severity: 'blocked',
-    title: '当前内容中没有这个版本',
-    description: '请完整刷新后重新选择角色卡文件。',
+    title: '找不到这个扩展版本',
+    description: '请刷新页面后重新选择角色卡。',
   },
   PACKAGE_RELEASE_ARTIFACT_MISMATCH: {
+    category: 'content',
     severity: 'blocked',
-    title: '包版本的内容身份不一致',
-    description: '不能把该本地内容当作已发布的对应版本。',
+    title: '扩展内容与版本记录不一致',
+    description: '为避免选错版本，本次不会继续调整。',
   },
   PACKAGE_RELEASE_PACKAGE_CONTRADICTION: {
+    category: 'content',
     severity: 'blocked',
-    title: '同一个包出现互相矛盾的版本',
-    description: '需要先处理角色卡内的重复或矛盾标记。',
+    title: '同一扩展出现多个版本',
+    description: '请检查角色卡中的重复版本信息。',
   },
   PACKAGE_RELEASE_ENTRY_CONTRADICTION: {
+    category: 'matching',
     severity: 'blocked',
-    title: '包条目标记互相矛盾',
-    description: '同一条目无法归属到唯一的精确版本。',
+    title: '条目归属不明确',
+    description: '无法确定这项内容属于哪个版本。',
   },
   PACKAGE_RELEASE_ENTRY_DUPLICATE: {
+    category: 'matching',
     severity: 'blocked',
-    title: '包条目重复',
-    description: '每个已发布条目必须在文件中恰好出现一次。',
+    title: '发现重复条目',
+    description: '同一项内容在角色卡中出现了多次。',
   },
   PACKAGE_RELEASE_ENTRY_SOURCE_CONTRADICTION: {
+    category: 'matching',
     severity: 'blocked',
-    title: '包条目来源矛盾',
-    description: '本地条目的类型或来源无法与发布内容一致对应。',
+    title: '条目与扩展记录不一致',
+    description: '这项内容的类型或来源无法确认。',
   },
   PACKAGE_RELEASE_DOCUMENT_MISSING: {
+    category: 'coverage',
     severity: 'blocked',
-    title: '包内容还未读取完成',
-    description: '在完整验证发布文档前不会给出有效结论。',
+    title: '扩展内容尚未读取完成',
+    description: '请稍后重试。',
   },
   PACKAGE_RELEASE_ENTRY_MISSING: {
+    category: 'matching',
     severity: 'blocked',
-    title: '缺少包声明的条目',
-    description: '测试文件中必须包含该版本的完整条目集。',
+    title: '扩展缺少内容',
+    description: '角色卡中没有找到这个版本应包含的全部条目。',
   },
   PACKAGE_RELEASE_ENTRY_UNEXPECTED: {
+    category: 'matching',
     severity: 'blocked',
-    title: '发现包未声明的条目',
-    description: '本地条目集与该精确版本的声明不一致。',
+    title: '扩展包含额外内容',
+    description: '角色卡中的条目与这个版本不一致。',
   },
   PACKAGE_RELEASE_ENTRY_KIND_MISMATCH: {
+    category: 'matching',
     severity: 'blocked',
-    title: '包条目类型不一致',
-    description: '本地条目类型与发布文档的声明不符。',
+    title: '条目类型不一致',
+    description: '角色卡中的条目类型与这个版本不一致。',
   },
   PACKAGE_RELEASE_ENTRY_ENABLED_INVALID: {
+    category: 'matching',
     severity: 'blocked',
-    title: '无法读取包条目开关',
-    description: '需要可验证的开关状态才能完成调整检查。',
+    title: '无法读取条目开关',
+    description: '请在 SillyTavern 中确认后再调整。',
   },
   PACKAGE_RELEASE_WITHDRAWN_UNVERIFIED: {
+    category: 'coverage',
     severity: 'blocked',
-    title: '已下架包的内容无法完整验证',
-    description: '可使用历史关系做诊断，但它不能进入有效方案。',
+    title: '无法确认已撤回的版本',
+    description: '这个版本不能加入新的调整。',
+  },
+  TAVERN_EXTENSION_MISSING: {
+    category: 'environment',
+    severity: 'blocked',
+    title: '缺少角色卡所需插件',
+    description: '请先在 SillyTavern 中安装角色卡声明的插件。',
+  },
+  TAVERN_EXTENSION_DISABLED: {
+    category: 'environment',
+    severity: 'blocked',
+    title: '角色卡所需插件未启用',
+    description: '请先在 SillyTavern 中启用对应插件。',
+  },
+  TAVERN_EXTENSION_VERSION_UNSUPPORTED: {
+    category: 'environment',
+    severity: 'blocked',
+    title: '插件版本不兼容',
+    description: '请更新或更换为角色卡支持的插件版本。',
+  },
+  TAVERN_EXTENSION_STATUS_UNVERIFIED: {
+    category: 'environment',
+    severity: 'warning',
+    title: '插件状态未完整确认',
+    description: '已读取插件，但无法确认它的版本或安装状态。',
+  },
+  TAVERN_EXTENSION_UPDATE_AVAILABLE: {
+    category: 'environment',
+    severity: 'warning',
+    title: '插件有可用更新',
+    description: '当前版本可继续检查，建议在使用前更新。',
+  },
+  TAVERN_EXTERNAL_REGEX_ID_CONFLICT: {
+    category: 'environment',
+    severity: 'warning',
+    title: 'Regex 标识发生冲突',
+    description: '全局或预设 Regex 与角色卡 Regex 使用了相同标识。',
   },
   DEPENDENCY_UNSATISFIABLE: {
+    category: 'relation',
     severity: 'blocked',
-    title: '依赖条件无法同时满足',
-    description: '请调整包版本、移除意图或开关后重新检查。',
+    title: '找不到兼容的版本组合',
+    description: '请更换版本、取消移除或调整开关。',
   },
   DEPENDENCY_CONFLICT: {
+    category: 'relation',
     severity: 'blocked',
     title: '选择的内容存在冲突',
-    description: '冲突不会被自动关闭或强制忽略。',
+    description: '请移除其中一项或更换版本。',
   },
   DEPENDENCY_CYCLE: {
+    category: 'relation',
     severity: 'blocked',
-    title: '依赖形成了循环',
-    description: '循环中的内容无法生成确定的加载顺序。',
+    title: '这些扩展互相依赖',
+    description: '无法确定加载顺序，请调整选择。',
   },
   DISABLED_DEPENDENCY_REQUIRED: {
+    category: 'relation',
     severity: 'blocked',
-    title: '需要一个已停用的前置',
-    description: '系统不会代替用户自动启用，需明确选择后重新检查。',
+    title: '需要的前置内容已停用',
+    description: '请先启用它，再重新检查。',
   },
   HARD_EXCLUSION_REQUIRED: {
+    category: 'relation',
     severity: 'blocked',
     title: '已移除的内容仍被需要',
-    description: '依赖解析不会把用户已明确移除的包偷偷加回。',
+    description: '请保留它，或移除依赖它的扩展。',
   },
   HARD_PIN_UNAVAILABLE: {
+    category: 'relation',
     severity: 'blocked',
-    title: '已锁定的版本不可用',
-    description: '请取消锁定或明确选择另一个可用版本。',
+    title: '锁定的版本不可用',
+    description: '请取消锁定或选择其他版本。',
   },
   RESOLUTION_RESULT_INVALID: {
+    category: 'coverage',
     severity: 'blocked',
-    title: '调整结果未通过完整性检查',
-    description: '未通过的部分结果不会进入当前预览。',
+    title: '无法自动检查这项调整',
+    description: '调整已记录，请在 SillyTavern 中确认效果。',
   },
   DEPENDENCY_MISSING: {
+    category: 'relation',
     severity: 'blocked',
-    title: '缺少必需的前置',
-    description: '依赖目标不在当前完整状态中。',
+    title: '缺少必需内容',
+    description: '请先加入所需的扩展或组件。',
   },
   DEPENDENCY_RANGE_UNSATISFIED: {
+    category: 'relation',
     severity: 'blocked',
-    title: '前置版本不满足要求',
-    description: '当前精确版本不在声明的版本范围内。',
+    title: '前置版本不兼容',
+    description: '请更换为符合要求的版本。',
   },
   DECLARED_CONFLICT: {
+    category: 'relation',
     severity: 'blocked',
-    title: '启用的内容命中冲突声明',
-    description: '冲突关系已在合并图中标出。',
+    title: '启用的内容互相冲突',
+    description: '请查看图中标出的关系。',
   },
   CORE_INCOMPATIBLE: {
+    category: 'relation',
     severity: 'blocked',
     title: '与当前角色卡版本不兼容',
-    description: '包或组件对核心版本的要求未满足。',
+    description: '请更换扩展版本，或升级角色卡。',
   },
   UNAVAILABLE_PACKAGE_RELEASE: {
+    category: 'content',
     severity: 'blocked',
-    title: '方案中仍有不可用的包版本',
-    description: '已撤回或已下架的内容不能形成新的有效方案。',
+    title: '选择中包含不可用版本',
+    description: '请移除已撤回或下架的版本。',
   },
   PREPARED_ENTRY_NOT_UNIQUE: {
+    category: 'matching',
     severity: 'blocked',
-    title: '准备调整的条目无法唯一定位',
-    description: '在无法确认唯一本地目标时，系统不会进行猜测性修改。',
+    title: '无法确定要调整的条目',
+    description: '请先处理重复或相似内容。',
   },
   MODIFIED_LOCAL_CONTENT: {
+    category: 'content',
     severity: 'warning',
-    title: '本地包内容已修改',
-    description: '包身份仍保留，内容差异会在统一预览中展开。',
+    title: '扩展内容有本地修改',
+    description: '这些修改会保留，可在调整差异中查看。',
   },
   SOFT_CONTENT_CONFLICT: {
+    category: 'relation',
     severity: 'warning',
-    title: '发现内容级风险',
-    description: '这不是可执行的强制冲突，但建议人工核对。',
+    title: '有些内容可能互相影响',
+    description: '可以继续使用，建议在 SillyTavern 中确认效果。',
   },
   EXTERNAL_SCOPE_UNVERIFIED: {
+    category: 'coverage',
     severity: 'warning',
-    title: '外部运行环境尚未验证',
-    description: '当前只能确认角色卡文件内可见的范围。',
+    title: '请在 SillyTavern 中确认效果',
+    description: '当前 Tavern 未提供完整的 Regex、插件或运行环境状态。',
   },
 } as const satisfies Readonly<Record<
   LocalPreviewVerdictDiagnosticCode,
@@ -238,23 +365,23 @@ export const localPreviewDiagnosticPresentationV1 = {
 >>;
 
 const noVerdictPresentation = {
-  checking: ['正在检查', '完整结论将在依赖、内容和范围检查全部完成后显示。'],
-  'pending-card-context': ['还需要选择角色卡', '当前可检查包与包之间的关系，选择本地文件后才能完成组件检查。'],
-  'unsupported-card': ['暂时无法完成角色卡检查', '可继续查看本地内容和已识别包的历史关系。'],
-  'package-release-not-in-snapshot': ['需要刷新内容', '当前固定的公开内容中没有本地识别到的版本。'],
-  'snapshot-expired': ['内容需要刷新后才能继续调整', '已有预览保留为只读，完整刷新后请重新选择角色卡。'],
-  cancelled: ['检查已取消', '已有的完整预览保留，本次未完成结果不会覆盖它。'],
-  'network-incomplete': ['检查还未完成', '部分公开内容暂时无法读取，不会把网络问题当作依赖冲突。'],
-  'client-profile-limit-exceeded': ['当前浏览器无法完成这次检查', '所需内容超过本地预览的固定资源上限。'],
-  'resolution-incomplete': ['依赖检查还未完成', '这不表示无解，未完成结果不会进入当前预览。'],
-  'closure-incomplete': ['内容闭包还未验证完成', '需要验证所有精确版本的发布文档后才能给出结论。'],
+  checking: ['正在检查', '请稍候，结果会自动更新。'],
+  'pending-card-context': ['请选择角色卡', '选择后即可检查已安装内容和组件。'],
+  'unsupported-card': ['暂时无法检查兼容性', '仍可查看已经识别的内容。'],
+  'package-release-not-in-snapshot': ['找不到已安装的版本', '请刷新页面后重新选择角色卡。'],
+  'snapshot-expired': ['内容已更新', '请刷新页面后重新选择角色卡。'],
+  cancelled: ['检查已取消', '上一次结果仍然保留。'],
+  'network-incomplete': ['检查没有完成', '部分内容加载失败，请重试。'],
+  'client-profile-limit-exceeded': ['内容过多', '当前浏览器无法一次完成检查。'],
+  'resolution-incomplete': ['调整已记录', '请在 SillyTavern 中确认效果。'],
+  'closure-incomplete': ['部分内容尚未确认', '请稍后重试。'],
 } as const satisfies Readonly<Record<
   LocalPreviewNoVerdictReason,
   readonly [string, string]
 >>;
 
 function validReferences(
-  graph: LocalPreviewGraphViewModelV1,
+  graph: LocalPreviewDiagnosticGraphV1,
   minimumConflict: LocalPreviewMinimumConflictSetV1,
 ): Readonly<{
   nodeIds: readonly string[];
@@ -274,7 +401,7 @@ function validReferences(
 }
 
 function derivedConflictReferences(
-  graph: LocalPreviewGraphViewModelV1,
+  graph: LocalPreviewDiagnosticGraphV1,
 ): Readonly<{
   nodeIds: readonly string[];
   edgeIds: readonly string[];
@@ -291,7 +418,7 @@ function derivedConflictReferences(
 }
 
 function derivedDependencyReferences(
-  graph: LocalPreviewGraphViewModelV1,
+  graph: LocalPreviewDiagnosticGraphV1,
   code:
     | 'DEPENDENCY_MISSING'
     | 'DEPENDENCY_RANGE_UNSATISFIED'
@@ -337,7 +464,7 @@ function derivedDependencyReferences(
 }
 
 function referencesForCode(
-  graph: LocalPreviewGraphViewModelV1,
+  graph: LocalPreviewDiagnosticGraphV1,
   code: LocalPreviewVerdictDiagnosticCode,
   explicitCodes: ReadonlySet<LocalPreviewVerdictDiagnosticCode>,
   explicit: ReturnType<typeof validReferences> | null,
@@ -384,14 +511,17 @@ function overlayState(
 function overlayCopy(
   verdict: LocalPreviewVerdictResultV1,
   state: LocalPreviewDiagnosticOverlayViewModelV1['state'],
+  diagnosticCount: number,
 ): readonly [string, string] {
   if (state === 'conflict') {
-    return ['发现需要处理的冲突', '图中只高亮当前已证明的最小冲突关系，不展示部分候选结果。'];
+    return ['发现冲突', '请处理下方标出的冲突。'];
   }
   if (verdict.status === 'no-verdict') return noVerdictPresentation[verdict.reason];
-  if (state === 'blocked') return ['预览需要处理', '存在会阻止完整方案的问题。'];
-  if (state === 'warning') return ['预览可继续，但需要确认', '角色卡文件内可见范围未发现阻断问题，外部环境仍未完整验证。'];
-  return ['预览检查已完成', '当前未发现需要处理的问题。'];
+  if (state === 'blocked') return ['暂时无法继续', '请先处理以下问题。'];
+  if (state === 'warning') {
+    return [`${diagnosticCount} 项需留意`, '这些提示不影响继续调整。'];
+  }
+  return ['检查完成', '没有发现问题。'];
 }
 
 /** Creates a bounded overlay without inventing node ownership for global findings. */
@@ -446,7 +576,7 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
     || (explicit !== null && explicitCodes.has('DEPENDENCY_CONFLICT'))
     || (explicit !== null && explicitCodes.has('DECLARED_CONFLICT'));
   const state = overlayState(input.verdict, hasConflict);
-  const [title, description] = overlayCopy(input.verdict, state);
+  const [title, description] = overlayCopy(input.verdict, state, items.length);
   const minimumConflict = hasConflict
     ? {
         explicit: explicit !== null,
@@ -468,6 +598,6 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
     highlightedNodeIds,
     highlightedEdgeIds,
     highlightedUnresolvedRelationIds,
-    accessibleText: `${title}。${description}${items.length > 0 ? `共 ${items.length} 项诊断。` : ''}`,
+    accessibleText: `${title}。${description}${items.length > 0 ? `共 ${items.length} 项提示。` : ''}`,
   }) as LocalPreviewDiagnosticOverlayViewModelV1;
 }

@@ -136,7 +136,7 @@ export const workshopRegistryPublicationRequests = pgTable(
     check(
       'workshop_registry_requests_source',
       sql`${versionedObjectEnvelopeCheck(table.sourceEnvelope)}
-        and ${table.sourceEnvelope} ->> 'schemaVersion' in ('1', '2')
+        and ${table.sourceEnvelope} ->> 'schemaVersion' in ('1', '2', '3')
         and ${sha256Check(table.sourceHash)}`,
     ),
     check(
@@ -187,11 +187,11 @@ export const workshopRegistryPublicationRequests = pgTable(
           and ${table.sourceEnvelope} #>> '{data,kind}' = 'package_withdrawn'
           and ${table.sourceEnvelope} #>> '{data,packageRecordId}'
             = ${table.packageRecordId}::text
-          and case ${table.sourceEnvelope} ->> 'schemaVersion'
-            when '1' then
+          and case
+            when ${table.sourceEnvelope} ->> 'schemaVersion' = '1' then
               ${table.sourceAvailabilityRevision} is null
               and jsonb_typeof(${table.sourceEnvelope} #> '{data,packageId}') = 'string'
-            when '2' then
+            when ${table.sourceEnvelope} ->> 'schemaVersion' in ('2', '3') then
               ${table.sourceAvailabilityRevision} is not null
               and ${table.sourceEnvelope} #>> '{data,availabilityRevision}'
                 = ${table.sourceAvailabilityRevision}::text
@@ -208,9 +208,10 @@ export const workshopRegistryPublicationRequests = pgTable(
           and ${table.sourceEnvelope} #>> '{data,packageRecordId}'
             = ${table.packageRecordId}::text
           and ${table.sourceEnvelope} #>> '{data,package,availability}' = 'available'
-          and case ${table.sourceEnvelope} ->> 'schemaVersion'
-            when '1' then ${table.sourceAvailabilityRevision} is null
-            when '2' then
+          and case
+            when ${table.sourceEnvelope} ->> 'schemaVersion' = '1' then
+              ${table.sourceAvailabilityRevision} is null
+            when ${table.sourceEnvelope} ->> 'schemaVersion' in ('2', '3') then
               ${table.sourceAvailabilityRevision} is not null
               and ${table.sourceEnvelope} #>> '{data,availabilityRevision}'
                 = ${table.sourceAvailabilityRevision}::text
@@ -227,9 +228,9 @@ export const workshopRegistryPublicationRequests = pgTable(
           and ${table.sourceEnvelope} #>> '{data,releaseId}' = ${table.releaseId}::text
           and ${table.sourceEnvelope} #>> '{data,availabilityRevision}'
             = ${table.sourceAvailabilityRevision}::text
-          and case ${table.sourceEnvelope} ->> 'schemaVersion'
-            when '1' then true
-            when '2' then
+          and case
+            when ${table.sourceEnvelope} ->> 'schemaVersion' = '1' then true
+            when ${table.sourceEnvelope} ->> 'schemaVersion' in ('2', '3') then
               jsonb_typeof(
                 ${table.sourceEnvelope} #> '{data,availabilityUpdatedAt}'
               ) = 'string'
@@ -250,9 +251,9 @@ export const workshopRegistryPublicationRequests = pgTable(
           and ${table.sourceEnvelope} #>> '{data,releaseId}' = ${table.releaseId}::text
           and ${table.sourceEnvelope} #>> '{data,availabilityRevision}'
             = ${table.sourceAvailabilityRevision}::text
-          and case ${table.sourceEnvelope} ->> 'schemaVersion'
-            when '1' then true
-            when '2' then
+          and case
+            when ${table.sourceEnvelope} ->> 'schemaVersion' = '1' then true
+            when ${table.sourceEnvelope} ->> 'schemaVersion' in ('2', '3') then
               jsonb_typeof(
                 ${table.sourceEnvelope} #> '{data,availabilityUpdatedAt}'
               ) = 'string'
@@ -276,9 +277,9 @@ export const workshopRegistryPublicationRequests = pgTable(
           ) = 'string'
           and ${table.sourceEnvelope} #>> '{data,publisher,publisherId}'
             = ${table.sourceEnvelope} #>> '{data,publisherId}'
-          and case ${table.sourceEnvelope} ->> 'schemaVersion'
-            when '1' then true
-            when '2' then
+          and case
+            when ${table.sourceEnvelope} ->> 'schemaVersion' = '1' then true
+            when ${table.sourceEnvelope} ->> 'schemaVersion' in ('2', '3') then
               jsonb_typeof(
                 ${table.sourceEnvelope} #> '{data,publicProjectionRevision}'
               ) = 'number'

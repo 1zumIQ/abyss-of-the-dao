@@ -10,7 +10,7 @@ import {
   consumerPackagePageCodec,
   consumerPublisherPageCodec,
   packageListQueryCodec,
-  type ConsumerDirectoryPageV1,
+  type ConsumerDirectoryPageV2,
 } from '@/modules/registry/domain';
 
 import { ConsumerDirectoryPage } from './ConsumerDirectoryPage';
@@ -27,6 +27,10 @@ const mockedPreview = vi.hoisted(() => ({
 const mockedNavigation = vi.hoisted(() => ({
   pathname: '/workshop',
   searchParams: new URLSearchParams(),
+  router: {
+    replace: () => undefined,
+    push: () => undefined,
+  },
 }));
 
 vi.mock('@/modules/local-preview/ui/session', () => ({
@@ -36,6 +40,7 @@ vi.mock('@/modules/local-preview/ui/session', () => ({
 vi.mock('next/navigation', () => ({
   usePathname: () => mockedNavigation.pathname,
   useSearchParams: () => mockedNavigation.searchParams,
+  useRouter: () => mockedNavigation.router,
 }));
 
 vi.mock('next/form', () => ({
@@ -66,12 +71,13 @@ function directoryPage(
   packageId: string,
   displayName: string,
   version: string,
-): ConsumerDirectoryPageV1 {
+): ConsumerDirectoryPageV2 {
   return {
     items: [{
       packageId,
       type: 'dlc',
       publisher: null,
+      thumbnail: null,
       latestRelease: {
         version,
         displayName,
@@ -195,8 +201,10 @@ describe('consumer directory Registry takeover', () => {
       />,
     );
 
-    expect(screen.getByText('Alpha')).toBeInTheDocument();
-    expect(screen.queryByText('Beta')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Alpha' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Beta' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('发布保障')).not.toBeInTheDocument();
+    expect(screen.queryByText('Ed25519 签名')).not.toBeInTheDocument();
     expect(view.container.firstElementChild).toHaveAttribute(
       'data-registry-source',
       'server',
@@ -209,8 +217,8 @@ describe('consumer directory Registry takeover', () => {
       });
     });
 
-    expect(screen.getByText('Beta')).toBeInTheDocument();
-    expect(screen.queryByText('Alpha')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Beta' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Alpha' })).not.toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'v2.0.0' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'v1.0.0' })).not.toBeInTheDocument();
     expect(view.container.firstElementChild).toHaveAttribute(
@@ -235,7 +243,8 @@ describe('consumer directory Registry takeover', () => {
       />,
     );
     await waitFor(() => {
-      expect(screen.getByText('Worker Pinned')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Worker Pinned' }))
+        .toBeInTheDocument();
     });
 
     let rejectNextRoute!: (reason: unknown) => void;
@@ -251,17 +260,18 @@ describe('consumer directory Registry takeover', () => {
       />,
     );
 
-    expect(screen.getByText('正在检查当前标签页固定的本地目录快照。'))
+    expect(screen.getByText('正在查找这个内容。'))
       .toBeInTheDocument();
-    expect(screen.queryByText('Worker Pinned')).not.toBeInTheDocument();
-    expect(screen.queryByText('Server Next')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Worker Pinned' }))
+      .not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Server Next' }))
+      .not.toBeInTheDocument();
 
     await act(async () => rejectNextRoute(new Error('snapshot unavailable')));
-    expect(screen.getByText('本地目录暂不可用')).toBeInTheDocument();
-    expect(screen.getByText(
-      '为避免显示不一致的内容版本，当前页面已停止使用服务器回退内容。请刷新后重试。',
-    )).toBeInTheDocument();
-    expect(screen.queryByText('Server Next')).not.toBeInTheDocument();
+    expect(screen.getByText('公开目录暂时无法加载')).toBeInTheDocument();
+    expect(screen.getByText('请刷新页面后重试。')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Server Next' }))
+      .not.toBeInTheDocument();
   });
 
   it('retains the complete SSR projection read-only when Worker takeover fails', async () => {
@@ -275,10 +285,10 @@ describe('consumer directory Registry takeover', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('本地目录不可用，当前为只读内容')).toBeInTheDocument();
+      expect(screen.getByText('暂时无法调整，请刷新后重试')).toBeInTheDocument();
     });
-    expect(screen.getByText('Alpha')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '+ 优先最新版' })).toBeDisabled();
+    expect(screen.getByRole('heading', { name: 'Alpha' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '加入预览' })).toBeDisabled();
   });
 
   it('submits filters through Next Form without a document reload contract', () => {
@@ -363,10 +373,10 @@ describe('consumer directory Registry takeover', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('当前角色卡版本不支持新增、切换或锁定内容'))
+      expect(screen.getByText('当前角色卡版本暂不支持调整扩展'))
         .toBeInTheDocument();
     });
-    expect(screen.getByRole('button', { name: '+ 优先最新版' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '加入预览' })).toBeDisabled();
   });
 
   it('keeps removal available for an unsupported card with an installed yanked release', async () => {
@@ -402,7 +412,7 @@ describe('consumer directory Registry takeover', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('当前角色卡版本不支持新增、切换或锁定内容'))
+      expect(screen.getByText('当前角色卡版本暂不支持调整扩展'))
         .toBeInTheDocument();
     });
     const remove = screen.getByRole('button', { name: '移出配置' });
@@ -509,7 +519,8 @@ describe('consumer directory Registry takeover', () => {
         ),
       });
     });
-    expect(screen.getByText('Worker Beta')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Worker Beta' }))
+      .toBeInTheDocument();
 
     await act(async () => {
       resolveFirst({
@@ -519,8 +530,10 @@ describe('consumer directory Registry takeover', () => {
         ),
       });
     });
-    expect(screen.getByText('Worker Beta')).toBeInTheDocument();
-    expect(screen.queryByText('Late Alpha')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Worker Beta' }))
+      .toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Late Alpha' }))
+      .not.toBeInTheDocument();
   });
 
   it.each([

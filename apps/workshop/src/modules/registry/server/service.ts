@@ -15,6 +15,8 @@ import { compileDymodContent } from '@/modules/dymod/server';
 import {
   PUBLICATION_ARTIFACT_CONTENT_TYPE,
   packageReleaseAuthoringSnapshotCodec,
+  privateStoreIdentityForEnvironment,
+  publicStoreIdentityForEnvironment,
   publicationDownloadUrlMatchesObjectUrl,
   publicationObjectUrl,
   releaseArtifactPathname,
@@ -355,9 +357,11 @@ type ArtifactIdentityRead = Readonly<{
   buildEnvelope: unknown;
   buildHash: string;
   signingKeyId: string;
+  store: 'public' | 'private';
+  storeIdentity: string;
   pathname: string;
   url: string;
-  downloadUrl: string;
+  downloadUrl: string | null;
   sha256: string;
   byteLength: number;
   contentType: string;
@@ -371,6 +375,8 @@ function artifactIdentity(read: WorkshopRegistryReleaseCoreRead): ArtifactIdenti
     buildEnvelope: read.buildEnvelope,
     buildHash: read.buildHash,
     signingKeyId: read.signingKeyId,
+    store: read.artifactStore,
+    storeIdentity: read.artifactStoreIdentity,
     pathname: read.artifactPathname,
     url: read.artifactUrl,
     downloadUrl: read.artifactDownloadUrl,
@@ -390,6 +396,32 @@ function verifyArtifact(
   const lineage = plan.sourceLineage;
   const expectedPathname = releaseArtifactPathname(read.packageRecordId, read.version);
   const expectedUrl = publicationObjectUrl(expectedPublicOrigin, expectedPathname);
+  let providerPathname: string | null = null;
+  try {
+    const providerUrl = new URL(read.url);
+    if (
+      providerUrl.protocol === 'https:'
+      && providerUrl.username === ''
+      && providerUrl.password === ''
+      && providerUrl.search === ''
+      && providerUrl.hash === ''
+      && providerUrl.toString() === read.url
+    ) providerPathname = providerUrl.pathname;
+  } catch {
+    // The common invariant below fails closed.
+  }
+  const validStore = read.store === 'private'
+    ? (
+        read.storeIdentity === privateStoreIdentityForEnvironment(expectedEnvironment)
+        && read.downloadUrl === null
+        && providerPathname === `/${expectedPathname}`
+      )
+    : (
+        read.storeIdentity === publicStoreIdentityForEnvironment(expectedEnvironment)
+        && read.url === expectedUrl
+        && read.downloadUrl !== null
+        && publicationDownloadUrlMatchesObjectUrl(read.url, read.downloadUrl)
+      );
   if (
     plan.environment !== expectedEnvironment
     || plan.trustDomain !== expectedEnvironment
@@ -398,8 +430,7 @@ function verifyArtifact(
     || lineage.packageId !== read.packageId
     || lineage.version !== read.version
     || read.pathname !== expectedPathname
-    || read.url !== expectedUrl
-    || !publicationDownloadUrlMatchesObjectUrl(read.url, read.downloadUrl)
+    || !validStore
     || read.sha256 !== build.artifact.sha256
     || read.byteLength !== build.artifact.byteLength
     || read.contentType !== PUBLICATION_ARTIFACT_CONTENT_TYPE
@@ -678,6 +709,9 @@ function projectArtifactRedirect(
   expectedPublicOrigin: string,
 ): WorkshopRegistryArtifactRedirect {
   verifyArtifact(read, expectedEnvironment, expectedPublicOrigin);
+  if (read.store !== 'public' || read.downloadUrl === null) {
+    throw new TypeError('Private artifacts never produce compatibility redirects');
+  }
   const data = artifactDownloadResponseDataSchemaV1.parse({
     packageId: read.packageId,
     version: read.version,

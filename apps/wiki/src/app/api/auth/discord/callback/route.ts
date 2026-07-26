@@ -18,6 +18,15 @@ import {
   completeExternalEmbedAuthAttempt,
   createRuntimeExternalEmbedAttemptRepository,
 } from '@/modules/auth/external-embed/server';
+import {
+  completeDpopConsumerAttempt,
+  createRuntimeDpopAttemptRepository,
+  mintDpopConsumerGrant,
+} from '@/modules/auth/dpop-consumer/server';
+import {
+  getApplauseAccountIdentifier,
+  readApplauseRuntimeConfig,
+} from '@/modules/catalog/applause/server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -59,6 +68,18 @@ export async function GET(request: NextRequest) {
         callbackResult.error = 'failed';
       }
     }
+    if (state.mode === 'dpop') {
+      try {
+        const completed = await completeDpopConsumerAttempt(
+          state.attempt,
+          callbackResult,
+          createRuntimeDpopAttemptRepository(config.environment),
+        );
+        if (!completed) callbackResult.error = 'failed';
+      } catch {
+        callbackResult.error = 'failed';
+      }
+    }
     const response = toNextResponse(createOAuthCallbackResponse(
       config,
       state,
@@ -70,6 +91,32 @@ export async function GET(request: NextRequest) {
 
   try {
     const identity = await exchangeDiscordCode(config, { code: query.code, verifier: state.verifier });
+    if (state.mode === 'dpop') {
+      const applauseConfig = readApplauseRuntimeConfig();
+      const subject = getApplauseAccountIdentifier(identity.id, applauseConfig);
+      let completed = false;
+      try {
+        const grant = await mintDpopConsumerGrant(
+          state.attempt,
+          subject,
+          config,
+        );
+        completed = await completeDpopConsumerAttempt(
+          state.attempt,
+          { ok: true, grant },
+          createRuntimeDpopAttemptRepository(config.environment),
+        );
+      } catch {
+        completed = false;
+      }
+      const response = toNextResponse(createOAuthCallbackResponse(
+        config,
+        state,
+        completed ? { ok: true } : { ok: false, error: 'failed' },
+      ));
+      clearOAuthStateCookie(response, cookieName, config);
+      return response;
+    }
     const created = await createDiscordSessionToken(identity, config);
     if (state.mode === 'external') {
       let completed = false;
@@ -108,6 +155,17 @@ export async function GET(request: NextRequest) {
           state.attemptId,
           { ok: false, error: 'failed' },
           createRuntimeExternalEmbedAttemptRepository(config.environment),
+        );
+      } catch {
+        // The callback page remains fail-closed when the short-lived relay is unavailable.
+      }
+    }
+    if (state.mode === 'dpop') {
+      try {
+        await completeDpopConsumerAttempt(
+          state.attempt,
+          { ok: false, error: 'failed' },
+          createRuntimeDpopAttemptRepository(config.environment),
         );
       } catch {
         // The callback page remains fail-closed when the short-lived relay is unavailable.

@@ -53,8 +53,8 @@ function kernel() {
 function pinnedIndex(
   packages: readonly PackageFixture[],
 ): VerifiedPinnedRegistryIndexV1 {
-  const wire = {
-    schemaVersion: 1,
+  const current = {
+    schemaVersion: 2,
     cardManifests: [{
       coreVersion: '5.2.0',
       components: [{
@@ -97,13 +97,14 @@ function pinnedIndex(
         }),
   };
   return deepFreezeLocalPreviewValue({
+    sourceSchemaVersion: 2,
     identity: {
       bytes: new Uint8Array([0x7b]),
       byteLength: 1,
       sha256: '1'.repeat(64),
       canonicalJson: '{}',
     },
-    wire,
+    current,
   }) as unknown as VerifiedPinnedRegistryIndexV1;
 }
 

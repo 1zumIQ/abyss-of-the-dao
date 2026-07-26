@@ -7,7 +7,10 @@ import {
 import { readVerifiedAuthSession } from '@daoyuan/auth/server/principal';
 import type { VerifiedAuthSession } from '@daoyuan/auth/contracts';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
-import { AUTH_SESSION_PRIMARY_ONLY } from '@daoyuan/auth/session/server';
+import {
+  AUTH_SESSION_PRIMARY_ONLY,
+  AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
+} from '@daoyuan/auth/session/server';
 
 import {
   assertAuthSessionKeyIsIndependent,
@@ -20,10 +23,12 @@ import type {
   WorkshopExistingActorOutcome,
   WorkshopIdentityMutationOutcome,
   WorkshopIdentityService,
+  WorkshopReadOnlyActorOutcome,
 } from './profile-service';
 import type {
   WorkshopExistingProfileCallback,
   WorkshopProfileMutation,
+  WorkshopReadOnlyProfileCallback,
 } from './profile-persistence';
 
 type WorkshopVerifiedSessionReader = (
@@ -48,8 +53,23 @@ export type WorkshopRequestIdentity<Transaction> = Readonly<{
   ) => Promise<WorkshopIdentityMutationOutcome<Result>>;
 }>;
 
+export type WorkshopReadOnlyRequestIdentity<Transaction> =
+  WorkshopRequestIdentity<Transaction> & Readonly<{
+    withReadOnlyActor: <Result>(
+      request: Request,
+      callback: WorkshopReadOnlyProfileCallback<Transaction, Result>,
+      environment?: Readonly<Record<string, string | undefined>>,
+    ) => Promise<WorkshopReadOnlyActorOutcome<Result> | null>;
+  }>;
+
 const readPrimarySession: WorkshopVerifiedSessionReader = (request, environment) => (
   readVerifiedAuthSession(request, environment, { sources: AUTH_SESSION_PRIMARY_ONLY })
+);
+
+const readWorkshopSession: WorkshopVerifiedSessionReader = (request, environment) => (
+  readVerifiedAuthSession(request, environment, {
+    sources: AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
+  })
 );
 
 /** Checks only the verified primary DaoYuan session and never provisions a Workshop profile. */
@@ -58,6 +78,17 @@ export async function hasWorkshopPrimarySession(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<boolean> {
   return Boolean(await readPrimarySession(request, environment));
+}
+
+/**
+ * Checks the fixed Workshop Cookie source order without provisioning a
+ * Workshop profile. A valid primary session always wins over embed fallback.
+ */
+export async function hasWorkshopSession(
+  request: Request,
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+): Promise<boolean> {
+  return Boolean(await readWorkshopSession(request, environment));
 }
 
 function readVerifiedCompositionConfig(
@@ -71,16 +102,26 @@ function readVerifiedCompositionConfig(
 
 export function createWorkshopRequestIdentity<Transaction>(
   identityService: WorkshopIdentityService<Transaction>,
-): WorkshopRequestIdentity<Transaction> {
+): WorkshopReadOnlyRequestIdentity<Transaction> {
   return Object.freeze({
     async readActor(request, environment = process.env) {
-      const session = await readPrimarySession(request, environment);
+      const session = await readWorkshopSession(request, environment);
       if (!session) return null;
       return identityService.readActor(session, readVerifiedCompositionConfig(environment));
     },
 
+    async withReadOnlyActor(request, callback, environment = process.env) {
+      const session = await readWorkshopSession(request, environment);
+      if (!session) return null;
+      return identityService.withReadOnlyActor(
+        session,
+        readVerifiedCompositionConfig(environment),
+        callback,
+      );
+    },
+
     async withExistingActor(request, callback, environment = process.env) {
-      const session = await readPrimarySession(request, environment);
+      const session = await readWorkshopSession(request, environment);
       if (!session) return null;
       return identityService.withExistingActor(
         session,
@@ -90,7 +131,7 @@ export function createWorkshopRequestIdentity<Transaction>(
     },
 
     async withMutationActor(request, mutation, environment = process.env) {
-      const session = await readPrimarySession(request, environment);
+      const session = await readWorkshopSession(request, environment);
       if (!session) {
         throw new WorkshopIdentityError(
           'AUTHENTICATION_REQUIRED',

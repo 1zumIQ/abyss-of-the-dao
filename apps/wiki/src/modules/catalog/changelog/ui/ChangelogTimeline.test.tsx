@@ -173,24 +173,9 @@ describe('ChangelogTimeline', () => {
     expect(screen.getByText('新增角色3')).toBeInTheDocument();
   });
 
-  it('prefetches visible duplicated changelog character links once before user intent', () => {
-    const observerCallbacks: IntersectionObserverCallback[] = [];
-    const observeMock = vi.fn();
-    const disconnectMock = vi.fn();
-    vi.stubGlobal('IntersectionObserver', vi.fn(function MockIntersectionObserver(
-      callback: IntersectionObserverCallback,
-    ) {
-      observerCallbacks.push(callback);
-      return {
-        observe: observeMock,
-        disconnect: disconnectMock,
-        unobserve: vi.fn(),
-        takeRecords: vi.fn(() => []),
-        root: null,
-        rootMargin: '0px',
-        thresholds: [],
-      } as IntersectionObserver;
-    }));
+  it('enables prefetch for each duplicated changelog link only after user intent', () => {
+    const intersectionObserverMock = vi.fn();
+    vi.stubGlobal('IntersectionObserver', intersectionObserverMock);
 
     renderChangelogTimeline([makeChangelogItem({ added: [makeAddedCharacter(0)] })]);
 
@@ -200,25 +185,19 @@ describe('ChangelogTimeline', () => {
       expect(link).toHaveAttribute('data-next-link', 'true');
       expect(link).toHaveAttribute('data-prefetch', 'false');
     }
-    expect(observeMock).toHaveBeenCalledWith(links[0]);
-    expect(observeMock).toHaveBeenCalledWith(links[1]);
+    expect(intersectionObserverMock).not.toHaveBeenCalled();
     expect(mockPrefetch).not.toHaveBeenCalled();
 
-    observerCallbacks[0]?.([
-      { isIntersecting: true, target: links[0] } as unknown as IntersectionObserverEntry,
-    ], {} as IntersectionObserver);
-
-    expect(disconnectMock).toHaveBeenCalled();
-    expect(mockPrefetch).toHaveBeenCalledTimes(1);
-    expect(mockPrefetch).toHaveBeenCalledWith(
-      `/changelog/(..)v51/characters/${encodeURIComponent('新增角色0')}`,
-      { kind: 'full', onInvalidate: expect.any(Function) },
-    );
-
     fireEvent.mouseEnter(links[0]);
+
+    expect(links[0]).toHaveAttribute('data-prefetch', 'null');
+    expect(links[1]).toHaveAttribute('data-prefetch', 'false');
+
     fireEvent.focus(links[1]);
 
-    expect(mockPrefetch).toHaveBeenCalledTimes(1);
+    expect(links[0]).toHaveAttribute('data-prefetch', 'null');
+    expect(links[1]).toHaveAttribute('data-prefetch', 'null');
+    expect(mockPrefetch).not.toHaveBeenCalled();
   });
 
   it('stores changelog modal navigation entries in the shared modal interaction context', async () => {

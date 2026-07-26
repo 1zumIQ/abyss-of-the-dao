@@ -166,6 +166,12 @@ describe('layoutLocalPreviewGraphV1', () => {
     expect(layout.nodes.every(({ draggable, connectable }) => (
       draggable === false && connectable === false
     ))).toBe(true);
+    expect(layout.nodes.every(({ width, height, initialWidth, initialHeight }) => (
+      width === 248
+      && height === 84
+      && initialWidth === 248
+      && initialHeight === 84
+    ))).toBe(true);
   });
 
   it('limits conflict highlighting to the explicit minimum conflict set', () => {

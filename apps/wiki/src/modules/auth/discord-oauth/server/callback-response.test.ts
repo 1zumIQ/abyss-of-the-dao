@@ -3,7 +3,7 @@ import {
   AUTH_BROWSER_SCHEMA_VERSION,
   AUTH_RESULT_CHANNEL_NAME,
   AUTH_SESSION_STORAGE_RESULT_KEY,
-} from '@/modules/auth/contracts';
+} from '@daoyuan/auth/contracts';
 import type { DiscordOAuthRuntimeConfig } from '@/modules/auth/config';
 import { createOAuthCallbackResponse, createOAuthRecoveryResponse } from './callback-response';
 

@@ -1,11 +1,78 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  AUTH_BROWSER_SCHEMA_VERSION,
   authIdentitySnapshotSchema,
+  decodeAuthSessionBroadcast,
+  decodeAuthSessionResponse,
   deriveDiscordPublicDisplayName,
   discordPublicDisplayNameSchema,
+  encodeAuthSessionBroadcast,
+  encodeAuthSessionResponse,
   verifiedAuthSessionSchema,
 } from '@daoyuan/auth/contracts';
+
+describe('shared browser session contracts', () => {
+  const authenticated = {
+    authenticated: true as const,
+    profile: {
+      username: 'dao',
+      displayName: '道渊',
+      avatarUrl: '/api/auth/discord/avatar' as const,
+    },
+    sessionKey: 'a'.repeat(24),
+    expiresAt: '2026-08-14T00:00:00.000Z',
+  };
+
+  it('normalizes current and legacy session responses at the shared boundary', () => {
+    const encoded = encodeAuthSessionResponse(authenticated);
+
+    expect(encoded).toEqual({
+      schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
+      data: authenticated,
+    });
+    expect(decodeAuthSessionResponse(encoded)).toEqual(authenticated);
+    expect(decodeAuthSessionResponse({ authenticated: false, ignored: true }))
+      .toEqual({ authenticated: false, reason: 'unknown' });
+    expect(decodeAuthSessionResponse({
+      schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
+      data: { authenticated: false },
+    })).toEqual({ authenticated: false, reason: 'unknown' });
+  });
+
+  it.each(['cookie-missing', 'session-invalid', 'unknown'] as const)(
+    'round-trips the unauthenticated reason %s through the codec',
+    (reason) => {
+      const response = { authenticated: false as const, reason };
+      const encoded = encodeAuthSessionResponse(response);
+
+      expect(encoded).toEqual({
+        schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
+        data: response,
+      });
+      expect(decodeAuthSessionResponse(encoded)).toEqual(response);
+    },
+  );
+
+  it('fails closed for malformed and unknown-future session responses', () => {
+    expect(decodeAuthSessionResponse({ authenticated: true })).toBeNull();
+    expect(decodeAuthSessionResponse({
+      schemaVersion: AUTH_BROWSER_SCHEMA_VERSION + 1,
+      data: { authenticated: false },
+      authenticated: false,
+    })).toBeNull();
+  });
+
+  it('shares one versioned cross-tab session-change message', () => {
+    const encoded = encodeAuthSessionBroadcast();
+
+    expect(decodeAuthSessionBroadcast(encoded)).toEqual({ type: 'session-changed' });
+    expect(decodeAuthSessionBroadcast({ schemaVersion: 1, type: 'session-changed' }))
+      .toEqual({ type: 'session-changed' });
+    expect(decodeAuthSessionBroadcast({ schemaVersion: 99, type: 'session-changed' }))
+      .toBeNull();
+  });
+});
 
 describe('shared Auth contracts', () => {
   it('exposes only a stable principal and safe Discord display snapshot', () => {

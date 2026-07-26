@@ -41,8 +41,7 @@ export function ConsumerReleaseDocument({
     <section className="c-panel c-pub-content" aria-labelledby={`${regionId}-title`}>
       <div className="c-panel__head c-pub-content__head">
         <div>
-          <h2 className="c-panel__title" id={`${regionId}-title`}>版本完整内容</h2>
-          <span className="c-panel__meta">仅在当前标签页按需验证</span>
+          <h2 className="c-panel__title" id={`${regionId}-title`}>版本内容</h2>
         </div>
         <button
           className="c-btn c-btn--secondary c-btn--sm"
@@ -53,19 +52,19 @@ export function ConsumerReleaseDocument({
           onClick={() => void open()}
         >
           {loadState.status === 'loading'
-            ? '正在验证…'
+            ? '正在读取…'
             : expanded && loadState.status === 'ready'
-              ? '收起完整内容'
+              ? '收起内容'
               : loadState.status === 'error'
-                ? '重新读取并验证'
-                : '读取并验证完整内容'}
+                ? '重新读取'
+                : '查看完整内容'}
         </button>
       </div>
 
       {loadState.status === 'error' ? (
         <div className="c-panel__body" role="alert">
           <p className="c-pub-note">
-            这个版本的完整内容暂时无法验证。目录摘要仍可继续只读查看。
+            暂时无法读取完整内容，请重试。
           </p>
         </div>
       ) : null}
@@ -73,15 +72,14 @@ export function ConsumerReleaseDocument({
       {expanded && overview ? (
         <div className="c-panel__body l-stack" id={regionId} role="region">
           <p className="c-pub-note">
-            内容已按当前固定目录中的精确哈希、长度、版本与发布物身份完成验证。
             {overview.availability === 'yanked'
-              ? ' 这个历史版本已撤回，以下内容仅供只读检查。'
-              : ''}
+              ? '这个版本已撤回，以下内容仅供查看。'
+              : '以下是这个版本包含的内容。'}
           </p>
 
           {viewError ? (
             <p className="c-pub-note" role="alert">
-              当前片段暂时无法读取；已经验证的摘要与其他片段仍可继续查看。
+              这部分内容暂时无法读取，其他内容仍可查看。
             </p>
           ) : null}
 

@@ -238,7 +238,9 @@ export function CharacterDetailContent({
 
       <div
         ref={contentRef}
-        className={['c-character-modal__content', contentClassName].filter(Boolean).join(' ')}
+        className={['c-character-modal__content', 'c-scroll-region', contentClassName]
+          .filter(Boolean)
+          .join(' ')}
         onScroll={onContentScroll}
       >
         <div ref={summaryRef} className="c-character-modal__summary">

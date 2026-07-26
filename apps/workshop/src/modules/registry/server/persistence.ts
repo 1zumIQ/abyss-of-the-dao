@@ -72,9 +72,11 @@ export type WorkshopRegistryReleaseCoreRead =
     buildEnvelope: unknown;
     buildHash: string;
     signingKeyId: string;
+    artifactStore: 'public' | 'private';
+    artifactStoreIdentity: string;
     artifactPathname: string;
     artifactUrl: string;
-    artifactDownloadUrl: string;
+    artifactDownloadUrl: string | null;
     artifactSha256: string;
     artifactByteLength: number;
     artifactContentType: string;
@@ -94,9 +96,11 @@ export type WorkshopRegistryArtifactRead = Readonly<{
   buildEnvelope: unknown;
   buildHash: string;
   signingKeyId: string;
+  store: 'public' | 'private';
+  storeIdentity: string;
   pathname: string;
   url: string;
-  downloadUrl: string;
+  downloadUrl: string | null;
   sha256: string;
   byteLength: number;
   contentType: string;

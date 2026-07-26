@@ -1,17 +1,28 @@
 'use client';
 
-import { Button } from '@daoyuan/ui/button';
-import { SheetClose } from '@daoyuan/ui/sheet';
 import { useDeferredValue, useMemo, useState } from 'react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/catalog/versioning';
 import type { LoreCategory, LoreCategoryGroup } from '@daoyuan/catalog/lore/domain';
 import {
   decodeLorePathSegment, loreCategoryPath, loreEntryPath, loreIndexPath, parseLoreEntrySlug, withLoreSearchQuery, } from '@daoyuan/catalog/lore/routes';
 import { filterLoreGroups } from './lore-filtering';
 import { normalizeSearchQuery } from '@daoyuan/catalog/search';
-import { Badge } from '@daoyuan/ui/badge';
-import { CatalogMobileToolbar, CatalogSearchField, CatalogStickyPanel, IntentPrefetchLink } from '@/shared/ui';
+import {
+  MobileShellChrome,
+  MobileShellFilterMenuActions,
+} from '@daoyuan/ui/mobile-shell';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@daoyuan/ui/sheet';
+import {
+  CatalogSearchField,
+  IntentPrefetchLink,
+} from '@/shared/ui';
 
 type LoreDirectoryProps = {
   version: VersionKey;
@@ -69,7 +80,7 @@ export function LoreDirectory({
   const statusLabel = normalizedQuery ? `${resultCount} / ${totalCount} 条` : VERSION_LABELS[version];
 
   return (
-    <aside className="c-character-detail__portrait-panel c-lore-directory c-lore-directory--desktop">
+    <aside className="c-character-detail__portrait-panel c-lore-directory c-lore-directory--desktop c-scroll-region">
       <div className="c-lore-directory__heading">
         <span>设定目录</span>
         <small>{statusLabel}</small>
@@ -103,57 +114,88 @@ export function LoreMobileControls({
   totalCount,
 }: LoreMobileControlsProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const currentRoute = currentLoreRoute(pathname ?? '');
-  const mobileStatus = normalizedQuery ? (
-    <Badge variant="outline">{`${resultCount} / ${totalCount} 条`}</Badge>
-  ) : null;
+  const [directoryOpen, setDirectoryOpen] = useState(false);
+  const activeFilterCount = currentRoute.category ? 1 : 0;
+  const canResetFilters = Boolean(query.trim() || currentRoute.category);
+
+  const currentEntryTitle = currentRoute.entryId === undefined
+    ? undefined
+    : filteredGroups
+        .flatMap((group) => group.entries)
+        .find((entry) => entry.id === currentRoute.entryId)?.title;
+
+  function resetFilters() {
+    onQueryChange('');
+    if (currentRoute.category) {
+      router.replace(loreIndexPath(version) as import('next').Route);
+    }
+  }
 
   return (
-    <CatalogStickyPanel label="移动设定目录控制" className="c-lore-page__mobile-controls">
-      <CatalogMobileToolbar
-        query={query}
-        onQueryChange={onQueryChange}
-        searchLabel="搜索设定"
-        searchPlaceholder="搜索标题、关键词、正文"
-        filterLabel="筛选"
-        activeFilterCount={currentRoute.category ? 1 : 0}
-        status={mobileStatus}
-        className="c-lore-page__mobile-toolbar"
-        searchClassName="c-lore-page__mobile-search"
-        filterClassName="c-lore-page__mobile-filter"
-        filterTriggerClassName="c-lore-page__mobile-filter-trigger"
-        statusClassName="c-lore-page__mobile-status"
-        sheetTitle="设定目录"
-        sheetDescription={`当前显示 ${resultCount} / ${totalCount} 条设定`}
-        sheetClassName="c-lore-directory-sheet"
-        sheetBodyClassName="c-lore-directory-sheet__body"
-        sheetFooterClassName="c-lore-directory-sheet__footer"
-        footer={(
-          <>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={() => onQueryChange('')}
-              disabled={!normalizedQuery}
-            >
-              清除搜索
-            </Button>
-            <SheetClose asChild>
-              <Button type="button">完成</Button>
-            </SheetClose>
-          </>
-        )}
-      >
-        <LoreDirectoryList
-          version={version}
-          groups={filteredGroups}
-          currentCategory={currentRoute.category}
-          currentEntryId={currentRoute.entryId}
-          isSearching={Boolean(normalizedQuery)}
-          searchQuery={query}
-        />
-      </CatalogMobileToolbar>
-    </CatalogStickyPanel>
+    <>
+      <MobileShellChrome
+        title={currentEntryTitle ?? currentRoute.category ?? '设定集'}
+        search={{
+          label: '搜索设定',
+          value: query,
+          onValueChange: onQueryChange,
+          placeholder: '搜索标题、关键词、正文',
+        }}
+        menu={{
+          label: '设定目录与设置',
+          badgeCount: activeFilterCount,
+          items: [
+            {
+              kind: 'custom',
+              key: 'filter-actions',
+              content: (
+                <MobileShellFilterMenuActions
+                  activeFilterCount={activeFilterCount}
+                  ariaLabel="设定筛选操作"
+                  resetDisabled={!canResetFilters}
+                  onOpenFilters={() => setDirectoryOpen(true)}
+                  onResetFilters={resetFilters}
+                />
+              ),
+            },
+          ],
+        }}
+      />
+      <Sheet open={directoryOpen} onOpenChange={setDirectoryOpen}>
+        <SheetContent
+          side="bottom"
+          showCloseButton={false}
+          className="c-mobile-sheet"
+          aria-label="设定目录"
+        >
+          <SheetHeader>
+            <SheetTitle>设定目录</SheetTitle>
+            <SheetDescription>
+              当前显示 {resultCount} / {totalCount} 条设定
+            </SheetDescription>
+          </SheetHeader>
+          <div
+            className="c-mobile-sheet__body c-lore-mobile-menu c-scroll-region"
+            onClickCapture={(event) => {
+              if (event.target instanceof Element && event.target.closest('a[href]')) {
+                setDirectoryOpen(false);
+              }
+            }}
+          >
+            <LoreDirectoryList
+              version={version}
+              groups={filteredGroups}
+              currentCategory={currentRoute.category}
+              currentEntryId={currentRoute.entryId}
+              isSearching={Boolean(normalizedQuery)}
+              searchQuery={query}
+            />
+          </div>
+        </SheetContent>
+      </Sheet>
+    </>
   );
 }
 

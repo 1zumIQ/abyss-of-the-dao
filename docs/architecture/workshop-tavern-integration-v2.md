@@ -1,0 +1,1273 @@
+# Workshop V2 Tavern 集成与本地安装规格
+
+> 状态：已确认（实现基线；尚未实现）
+>
+> 日期：2026-07-23
+>
+> 最近更新：2026-07-24
+>
+> 配套 ADR：[`2026-07-23-workshop-tavern-integration-v2.md`](../decisions/2026-07-23-workshop-tavern-integration-v2.md)
+>
+> Patch 1：[`workshop-v2-patch-1-private-artifact-delivery.md`](./workshop-v2-patch-1-private-artifact-delivery.md)
+>
+> 上位规格：[`workshop-local-configuration-preview.md`](./workshop-local-configuration-preview.md)、[`workshop-dymod-format.md`](./workshop-dymod-format.md)
+>
+> 认证事实源：[`discord-auth-spec.md`](./discord-auth-spec.md)
+
+本文定义 Workshop V2 如何通过运行在 SillyTavern / JS-Slash-Runner 中的
+Scripts 交付物，打开 Workshop iframe modal，并把浏览器内的配置预览扩展为
+对当前 Tavern 角色的真实 DLC/MOD 管理能力。
+
+本文与配套 ADR 已完成 P0/P1 决策确认，可作为后续实现输入。实现状态、测试
+结果与发布状态必须另行核验，不得因规格已确认而表述为已经交付。
+
+## 1. 核心目标
+
+以下目标由本轮需求明确给出，状态为**已确认**：
+
+1. `apps/scripts` 增加一个供 JS-Slash-Runner 使用的脚本交付物。脚本运行后，
+   为自身提供一个 JS-Slash-Runner 按钮；用户点击按钮时，在 Tavern 页面中
+   打开 Workshop iframe modal。
+2. 用户可以在 Workshop 配置界面安装、卸载 DLC/MOD，并启用或停用 package
+   中的条目。
+3. Workshop iframe 中的登录和除 `/workshop/admin/**` 外的全部 Workshop
+   功能必须正常工作；嵌入模式不能破坏这些网站能力。管理 document 继续按
+   既有反嵌入契约在新的顶层页面中打开。
+4. 脚本为当前角色管理独立的关联世界书（副世界书）。DLC/MOD 正文写入该
+   副世界书；角色卡主世界书不新增、不删除、不改写正文，只对现有且已安全
+   匹配的条目执行开关投影。
+
+## 2. 当前事实与 V2 增量
+
+### 2.1 当前已实施能力
+
+- V1 在 Workshop 消费者标签页内读取角色卡文件，建立只读 `LocalSnapshot`，
+  维护 `actual` 与 `proposed`，在固定且已验签的 Registry generation 上完成
+  ReleaseDocument 验证、依赖求解、内容差异和统一预览。
+- V1 不连接 SillyTavern，不安装、卸载或修改 Tavern 内容，也不持久化本地
+  配置。
+- 现有 Workshop preview provider 只覆盖消费者路由；authoring、review 和
+  admin 不持有 `LocalSnapshot`。
+- 现有 Scripts term-widget loader 已证明 JS-Slash-Runner 脚本 iframe 可以
+  捕获 Tavern API，并把可见 runtime 安装到 Tavern 父页面 realm。
+- 当前检入的 JS-Slash-Runner 兼容基线为 `4.8.14`。它提供脚本按钮事件、
+  当前角色世界书绑定、世界书读取/创建/替换/删除，以及角色级、全局级和
+  预设级 Tavern Regex 读写 API。
+
+### 2.2 V2 新增能力
+
+V2 在不改变 V1 Registry、ReleaseDocument、resolver 与 `actual` /
+`proposed` 语义的前提下新增：
+
+- Tavern 本地 `LocalSnapshotProvider`；
+- 从 Workshop iframe 到 Tavern controller 的版本化消息协议；
+- 对 `.dymod` 安装内容的本地受控应用；
+- 插件受控副世界书、角色级 Regex 与安装来源登记；
+- 应用前漂移检查、原子提交或可证明的失败恢复；
+- 对角色切换、脚本重载、iframe 关闭和 Tavern 重启的生命周期处理。
+
+这些新增项的 P0/P1 边界已经在第 8 节逐项确认；字段表、hard cap、deadline
+和 adapter 映射等实现细节继续从 V1 codec 与现有宿主能力推导。
+
+## 3. 继承的稳定约束
+
+### 3.1 交付与所有权
+
+- Workshop 页面、Registry、resolver、登录后业务能力和配置 UI 仍属于
+  `apps/workshop`。
+- 运行在 JS-Slash-Runner/Tavern 中的脚本、modal host 和 Tavern adapter
+  属于 `apps/scripts`。
+- 两个 app 不得互相 import 源码。只有形成至少两个真实交付单元共同消费的
+  稳定 runtime contract，才提取到 `packages/*`，并通过显式
+  `@daoyuan/*` export 使用。
+- Vercel build/deploy 不发布 Scripts CDN 资产；公开脚本只能由显式
+  `release:script:*` 流程发布。
+
+### 3.2 本地隐私
+
+- 角色卡、主世界书、副世界书、Regex、实际名称与 comment、正文、本地内容
+  hash、`SourceBinding` 实际定位值和本地安装登记均是用户私有数据。
+- 上述数据不得进入 Workshop/Wiki HTTP 请求、Neon、Redis、Blob、Runtime
+  Cache、日志、分析或遥测。
+- Workshop 可以匿名获取相同的 RegistrySnapshot、Index、ReleaseDocument
+  和正式图片；`.dymod` 按 Patch 1 只允许登录后从 private Blob 的短期签名
+  URL 获取。不得把本地快照作为获取公开资源或 artifact 授权的请求参数。
+- Workshop 不执行角色卡、本地内容或 package 中的 Regex、MVU、HTML、
+  JavaScript 或 CSS；预览继续使用纯文本或既有受限渲染边界。
+
+### 3.3 本地内容写入边界
+
+- Package 世界书条目只写入由 DaoYuan 脚本为当前角色管理的副世界书。
+- 主世界书正文是只读边界。只有先命中精确 CardManifest，再通过
+  `SourceBinding` 唯一、安全定位的既有条目，才可能修改 `enabled`。
+- 主世界书定位缺失、重复、歧义、漂移或内容身份不一致时，对应写入失败
+  关闭；不得用名称相似、正文相似、数组位置或用户输入的任意 ID 猜测目标。
+- Package 自带 Regex 只写入当前角色级作用域并由脚本管理。其它角色级、
+  全局级和预设级 Regex 可以进入冲突检查，但不得由 V2 修改或删除。
+- 应用动作必须绑定生成预览的同一次本地快照与同一个规范计划；应用前重新
+  读取并验证完整 read set。发现角色切换、ownership/revision 变化或任何目标
+  漂移时，首次写入前整次应用中止并要求重新预览，不自动 rebase。
+
+### 3.4 Schema 与失败策略
+
+- 脚本、Tavern、iframe、Worker、Cache Storage 和其它跨进程/跨 realm
+  边界的数据一律从 `unknown` 开始，经 Zod 和版本化 Envelope 解码。
+- writer 只产生当前版本；reader 只迁移明确支持的历史版本；未知未来版本
+  失败关闭。
+- 消息必须有有界长度、数量、嵌套深度和 deadline。损坏、超限、来源不明、
+  stale 或未来版本消息不得产生部分 Tavern 写入。
+- 协议不得携带 Cookie、session JWE、OAuth token、Discord ID、profile、
+  `pollSecret`、DPoP key/token 或其它秘密。
+
+### 3.5 iframe 与认证
+
+- Workshop V2 继承 `discord-auth-spec.md` 的目标 surface policy，不另建一套
+  登录协议。当前源码的普通 Workshop principal reader 已按
+  `primary → embed` 固定顺序实施；具体 Preview/Production 是否已经部署以及
+  目标 Tavern/WebView 是否能够完成 Cookie 往返，仍须独立核验。管理顶层页面
+  继续只读取 primary Cookie。
+- 实际 iframe 上下文能回传 Cookie 时，Workshop 仍逐请求执行 profile/RBAC；
+  Cookie 本身不授予任何 Workshop 角色。不能回传时，只有 Patch 1 明确登记的
+  `workshop.artifact-download.v1` 普通 consumer 可以使用 DPoP fallback，请求
+  Workshop 服务端为 current Registry 中可安装的已发布 `.dymod` 签发短期
+  private Blob URL。DPoP 不直接访问 Blob provider，不创建 `WorkshopActor`；
+  只有 canonical artifact `GET` 签发并计数，再以 `200` 专用能力 Envelope
+  交给 iframe；iframe 使用无 Cookie/Auth/DPoP headers 的独立请求读取 Blob。
+  `HEAD` 只执行相同鉴权、limiter 与 Registry 预检且不返回 `Location`；
+  Workshop 创作、submission、review、publication、governance 与管理能力仍
+  不得降级到用户 Bearer/DPoP。
+- `/workshop/admin/**` document 始终拒绝 iframe，使用
+  `frame-ancestors 'none'` 与 `X-Frame-Options: DENY`。嵌入页面中的管理
+  入口只能以隔离 opener 的新顶层页面打开。
+- Tavern modal 继承现有 `dao-modal-frame` 的安全性质：受信 URL allowlist、
+  无 top-navigation 的 sandbox、`storage-access` 权限、`no-referrer`，以及
+  精确 `event.origin` 和 `event.source` 校验。是否直接复用现有元素或提取
+  共享 host primitive，待实现设计时按真实消费者决定；不得复制一套更宽松
+  的 iframe。
+
+### 3.6 V1 配置与解析不变量
+
+V2 继续使用 `/workshop/configurations` 页面及 V1 已有的
+`WorkshopPreviewSession`、availability/resolver、`actual -> proposed` 与
+diff 语义，不另建 Tavern 专用配置器或第二套解析规则。提交应用方案前的固定
+流程是：
+
+1. Workshop iframe 在固定且已验证的 Registry generation 下识别
+   `yanked` / `withdrawn` 实际安装，展示依赖或冲突诊断，并按 V1 规则限制
+   用户操作。
+2. 用户显式处理全部阻断异常后，Workshop 重新执行完整解析与内容检查；只有
+   `verdict: valid` 才能生成可提交的最终方案。
+3. 最终目标闭包只能包含 `available` package 的 `available` release。
+4. Scripts controller 只确认收到的公开输入完整、未损坏且与方案声明一致，
+   并确认当前 Tavern read set 仍与预览快照一致；两项通过后原样执行方案。
+   它不判断版本是否可用或最新，不理解 availability 策略，也不重新解析依赖。
+
+最终方案可以用 package ID、version、artifact hash 等稳定身份引用当前
+`yanked` / `withdrawn` 异常安装，以表达关闭、卸载或基线校验；这些引用不得
+成为目标安装、目标启用或 resolver 候选。Envelope 是否同时携带诊断标签只是
+协议表示细节，不改变上述目标闭包约束。
+
+## 4. 已确认的 capability 边界
+
+D-002 已确认采用声明式 controller protocol；D-005 已确认 snapshot CAS，
+D-007 已确认无 durable journal 的首错停止模型。消息字段、deadline 与
+adapter 映射沿用既有版本化协议和宿主约束；资源类型之间的固定写入顺序由
+D-012 确定。
+
+```text
+JS-Slash-Runner script iframe
+  └─ 持有当前脚本专属按钮事件与 Tavern API capability
+       └─ 安装/复用 Tavern 父页面中的 DaoYuan Workshop host
+            ├─ 打开受信 Workshop iframe modal
+            ├─ 读取当前角色 LocalSnapshot
+            └─ 验证并应用受控 Tavern 写入
+
+Workshop iframe
+  ├─ 公开目录、详情、登录与账户 UI
+  ├─ 固定并验签 Registry generation
+  ├─ 复用 V1 Worker/resolver/actual/proposed/diff
+  └─ 只通过版本化 request/response protocol 请求 host capability
+```
+
+Tavern API capability 留在 Scripts controller，不把函数、对象引用、Cookie
+或秘密暴露给 Workshop iframe。iframe 负责展示、通过 Patch 1 登录入口获取
+private artifact 原始 bytes、产生确定性计划和请求用户确认；controller 对
+最终输入和本地事实独立校验后执行最小写入。
+
+跨 iframe 协议只表达有界的业务操作，例如读取本地快照、准备/应用已确认
+方案和取消。它不得逐个映射 `getWorldbook`、`createOrReplaceWorldbook`、
+`rebindCharWorldbooks`、`updateTavernRegexesWith` 或其它 JS-Slash-Runner
+函数，也不得接受 JavaScript、callback 或跨 realm 对象引用。
+
+根据 3.6 继承的 V1 不变量，Registry availability、候选版本搜索、依赖/冲突
+求解、修复策略、差异和最终声明式计划全部属于 Workshop iframe。controller
+不读取最新 Registry `current`、不比较 generation 新旧、不解释
+`available | yanked | withdrawn`、不重新求解 dependency closure，也不替
+用户选择升级/降级策略。它只确认收到的 bytes 与方案声明的同一固定
+generation 和内容身份一致，并确认本地 snapshot/ownership/capability 没有
+变化；通过后按方案执行。
+
+## 5. 功能需求
+
+### 5.1 安装、卸载与升级
+
+已确认的产品结果：
+
+- 用户能从 Workshop 对当前角色安装与卸载 DLC/MOD。
+- 安装结果进入关联副世界书；package 条目具有可见的启停状态。
+
+已确认的本地状态模型：
+
+- 每个 Tavern 本地角色卡实例使用一本由实际 `additional[]` 绑定与书内绑定
+  关系词条共同证明 ownership 的共享副世界书；
+- 副世界书使用两个职责分离的禁用控制词条：绑定关系词条保存本地
+  installation/character 关系，安装 ledger 词条保存 durable inventory；
+  两者都永不进入 LLM 上下文；
+- preview/apply 采用严格 snapshot CAS，任何漂移都要求重新预览。
+
+其余 message 字段、资源上限和 deadline 等实现细节优先沿用现有版本化协议与
+V1 约束；除非出现会改变安全边界或核心职责划分的 P0/P1 分歧，不再单独升级为
+ADR 决策。
+
+### 5.2 启用与停用
+
+已确认的产品结果：
+
+- 用户可以启用或停用 package 中的条目。
+- 主世界书只承担既有条目的开关投影，不承担 package 正文安装。
+- package/CardComponent 总开关沿用 V1：关闭时全部成员条目关闭，重新开启
+  时按当前精确 Release/Manifest 的默认值重置，不记忆关闭前组合。
+- package 正文条目只在副世界书和角色级 Regex 中切换；主世界书只投影精确
+  CardManifest + SourceBinding 已安全定位的既有 CardComponent 条目。
+- 多类 Tavern 资源不具有原子切换；失败按 D-007 首错停止并暴露 drift。
+
+apply preflight 发现任一主世界书投影无法安全定位时，整个方案在首次写入前
+拒绝，并提示“本地状态已变化”；不得省略失败投影后继续执行其余内容。
+
+### 5.3 登录与 Workshop 页面
+
+已确认的产品结果：
+
+- iframe 中必须能够完成正常登录。
+- 除 `/workshop/admin/**` document 外，Workshop 的消费者、authoring、
+  submission、review、publication 与 governance 页面及其既有功能都必须在
+  iframe 内正常工作。
+- `/workshop/admin/**` document 继续拒绝嵌入；任何进入管理区的操作都在
+  隔离 opener 的新顶层页面打开，不替换 Tavern 页面。
+- “全部功能”要求复用同一业务事实源与页面能力，不允许维护一套删减版
+  iframe 站点。页面可以按 Tavern surface 调整导航外壳、尺寸和 modal 协作，
+  但不能因此删除或弱化非 admin 功能。
+
+## 6. 安全不变量
+
+以下不变量继承现有规范，不作为后续便利性权衡项：
+
+1. iframe 不获得 Tavern 的通用代码执行接口。
+2. Tavern controller 不接受 iframe 提交的任意世界书名、任意路径、任意 URL
+   或任意 JavaScript。
+3. 本地 snapshot 与 apply request 使用不同消息类型；apply 必须携带可验证的
+   preview identity、计划 identity、当前角色 identity 与防重放标识。
+4. controller 在写入前重新读取当前角色与所有受控目标；角色已切换、脚本已
+   重载、snapshot 已变化或目标归属不明确时失败关闭。
+5. 未完整验签的 Registry/ReleaseDocument/`.dymod`、未被固定 generation
+   与当前 exact plan 共同绑定的 artifact、未来 schema 或超限内容不得安装。
+6. 卸载只删除或修改能够证明由当前 DaoYuan controller 管理的内容；名称相同
+   但缺少可靠 ownership evidence 的世界书、Regex 或条目一律不碰。
+7. 任一写入错误后必须立即停止剩余步骤，不得为了“尽量完成”继续写入。由于
+   Tavern 没有跨资源事务，错误前已经成功的写入可能保留；不得把这种结果
+   报告为成功或让 ledger 假装已经提交。
+
+这些校验运行在用户可修改的本地 JavaScript 环境中，只负责发现发布事实错配
+与远程供应链传输/内容篡改，不构成不可篡改的本地信任根。用户修改 bootstrap、
+controller、验证代码、配置公钥或其它同权限本地代码后，可以改变或绕过所有
+本地行为；V2 不尝试对这种本地控制者建立安全边界。
+
+## 7. 验收维度
+
+最终 spec 至少需要覆盖：
+
+- JS-Slash-Runner 脚本 iframe、普通浏览器 fixture 与目标 Tavern/WebView；
+- 脚本重复执行、按钮重复安装、热重载与卸载；
+- modal 打开、关闭、焦点恢复、窄屏、键盘和失败 fallback；
+- 匿名、已登录、登录失败、Cookie 不可回传、退出、session 过期，以及 private
+  artifact URL 有效、过期和越权；
+- 当前角色无主世界书、已有多个副世界书、名称碰撞与角色切换；
+- 全新安装、卸载、升级、降级、启停、撤销、依赖修复与无解；
+- apply 前漂移、apply 中断、Tavern API 失败和重启恢复；
+- 非受控世界书/Regex/主世界书正文零修改；
+- 本地私有数据零网络、零日志、零遥测；
+- 当前、受支持历史、损坏、超限与未知未来协议版本。
+
+精确测试矩阵在对应决策确认后补充，当前列表不等于已经选择实现方案。
+
+## 8. 决策登记
+
+| ID | 决策 | 状态 | 当前建议 |
+| --- | --- | --- | --- |
+| D-001 | Workshop iframe 的功能边界 | 已确认 | 除 admin 外的完整 Workshop surface |
+| D-002 | Scripts controller 与 Workshop iframe 的 capability 边界 | 已确认 | 声明式协议；Tavern API 只留在 controller |
+| D-003 | 副世界书数量、命名、归属与绑定生命周期 | 已确认 | 每卡一本；实际绑定 + 关系词条；空书保留；稳定 ID 名称 |
+| D-004 | durable 安装登记与实际内容事实源 | 已确认 | 独立关系/ledger 词条；标准 Envelope；永不进入 prompt |
+| D-005 | LocalSnapshot / preview / apply 消息与并发模型 | 已确认 | 精确 snapshot CAS；漂移后整次拒绝 |
+| D-006 | `.dymod` 获取、验签与解包 | 已确认（Patch 1 修订获取边界） | 登录后 private Blob 短期 URL；iframe 传原始 bytes；controller 最终校验 |
+| D-007 | 安装、升级、卸载的原子性与故障恢复 | 已确认 | 无 durable journal；首错停止并暴露漂移 |
+| D-008 | package/条目/主世界书投影开关语义 | 已确认 | V1 重置语义；不安全投影阻断整个方案 |
+| D-009 | 角色切换、脚本热重载与 iframe 生命周期 | 已确认 | 角色切换阻断；parent 单例；写入后暂禁关闭 |
+| D-010 | last-known-good 应用与 generation 回退 | 已确认 | 有效 LKG 可应用；不持久化或比较最高 generation |
+| D-011 | Scripts 资产、版本握手与发布兼容窗口 | 已确认 | latest 双资产；单向 Schema 兼容；确认 apply 随业务写入惰性改写 |
+| D-012 | Tavern 资源写入顺序与首次安装提交点 | 已确认 | Regex → 主世界书开关 → 副世界书/ledger → 首次绑定 |
+| D-013 | ledger 的 Registry 与 PackageRelease identity | 已确认 | Schema v1 保存顶层 Registry identity + 有序 exact release identity |
+| D-014 | ledger 的 controller-managed 资源 inventory | 已确认 | 最小 entry identity；Regex 额外保存 regexId |
+| D-015 | 跨 iframe 的本地 LocalSnapshot 内容边界 | 已确认 | 只传 V1 所需的有界版本化投影，并且只驻留 iframe/Worker 内存 |
+
+### 8.1 D-001：Workshop iframe 的功能边界
+
+状态：**已确认**。
+
+Workshop iframe 是除 admin 外的完整 Workshop surface。目录、搜索、
+Package/Release 详情、登录/退出、账户展示、当前角色预览、安装、卸载、
+升级、依赖修复、package/条目启停、authoring、submission、review、
+publication 与 governance 都必须在 iframe 内正常工作。
+
+`/workshop/admin/**` document 是唯一固定的页面级例外，继续由既有 CSP /
+X-Frame-Options 边界拒绝嵌入，并从 iframe 以隔离 opener 的新顶层页面打开。
+
+“消费者与本地安装配置留在 iframe，authoring/review/publication 全部转顶层”
+的较窄方案已拒绝。
+
+### 8.2 D-002：iframe 与 Tavern controller 的 capability 边界
+
+状态：**已确认**。
+
+Workshop iframe 只使用声明式 controller protocol，请求
+`capture-snapshot`、准备/应用已确认方案、取消等有界业务操作。Scripts
+controller 独占 JS-Slash-Runner API，重新读取当前角色和受控目标，校验计划
+与 snapshot identity 后执行最小 Tavern 写入。
+
+协议不映射任意 JS-Slash-Runner 函数，不接受 JavaScript、callback 或对象
+引用。将世界书、角色绑定和 Regex API 包装成细粒度 Tavern RPC、再由
+Workshop iframe 自行编排写入的方案已拒绝。
+
+### 8.3 D-003a：副世界书的逻辑拓扑
+
+当前 JS-Slash-Runner 把角色世界书绑定表示为：
+
+```ts
+type CharWorldbooks = {
+  primary: string | null;
+  additional: string[];
+};
+```
+
+controller 只能重绑当前角色。现有 resolver 已经为启用的 CardComponent 与
+package 生成确定性跨 package `loadOrder`，每个精确 PackageRelease 又以
+`worldbookOrder` 唯一排列自己的 Worldbook/Character 条目。因此代码事实
+允许把完整 closure 投影成一个有序的副世界书，也允许拆成多个 additional
+worldbook；这是产品与本地状态模型选择，不应由 adapter 偶然决定。
+
+状态：**已确认**。
+
+每张 Tavern 角色卡拥有一本专属 DaoYuan 副世界书。该卡全部已安装
+DLC/MOD 的 Worldbook/Character 条目按 resolver `loadOrder` 与各 release
+`worldbookOrder` 合并进同一本 controller-owned 副世界书；不同角色卡不共享
+物理副世界书或其中的启停状态。
+
+“每个角色卡的每个 package 一本”和“按 package 跨角色卡共享一本”均已拒绝。
+前者会放大世界书数量和多书事务面；后者会让一张卡的启停或升级改变其它卡。
+
+本项只确认逻辑数量与作用域。角色 identity、ownership 关系词条、最后卸载和
+物理名称分别由 D-003b/c/d/e 确认；首次创建/绑定的失败服从 D-005/D-007，
+不再增加另一套 D-003 recovery protocol。
+
+### 8.4 D-003b：本地角色卡 identity
+
+代码事实：
+
+- `data.name` 是展示/内容字段，不保证在本地角色列表中承担永久唯一身份。
+- JS-Slash-Runner 提供 `getCurrentCharacterId()`，当前值来自角色记录的
+  avatar ID/文件名。
+- SillyTavern 的 additional-worldbook 绑定同样按 avatar 文件名去除扩展名后
+  关联本地角色记录。
+- CardManifest、`data.name`、正文 hash 或 core version 识别的是内容与兼容
+  性，不足以区分用户导入的两份独立角色卡实例。
+
+状态：**已确认**。
+
+按 Tavern 本地角色卡实例区分，以当前 avatar/character ID 作为本地 locator。
+复制、“另存为”或重新导入产生的新角色记录获得新副世界书；即使内容、
+`data.name` 和 CardManifest 相同也不共享。只有替换/更新仍保留同一本地
+character ID 的记录才继续关联原副世界书。
+
+按 CardManifest/内容身份让副本共享状态，以及向角色卡扩展字段写入 DaoYuan
+UUID 以跨导出/导入追踪的方案均已拒绝。
+
+本项不决定副世界书物理名称或 ownership 关系词条。avatar/character ID 只作为
+当前 Tavern 安装中的本地 locator，不发送到 DaoYuan 服务端，也不作为跨设备
+或跨重新导入的身份。
+
+### 8.5 D-003c：副世界书 ownership 证明
+
+代码事实：
+
+- SillyTavern 世界书处于同一个名称空间，JS-Slash-Runner 的读取、替换和删除
+  API 都以世界书名称寻址；名称可能与用户已有世界书碰撞，也可以被用户修改。
+- 世界书没有独立的顶层 metadata 对象，但 `WorldbookEntry.extra` 会被
+  JS-Slash-Runner 读取、写入并往返保留。
+- 当前角色的 `additional[]` 只能证明“这本书已绑定”，不能证明它由 DaoYuan
+  创建或允许 controller 覆盖。
+- JS-Slash-Runner 的 `getWorldbookNames()` 可以枚举本地世界书名称；
+  `getCharWorldbookNames("current")` 可以独立回读当前角色的实际绑定。因此
+  controller 无需新增 durable 全局索引即可在本地发现带关系词条但未完成
+  当前角色绑定的世界书。
+
+状态：**已确认**。
+
+每本 DaoYuan 副世界书保留一个独立于 ledger 的禁用、空正文、不参与 prompt
+的**绑定关系词条**。其 `extra.daoyuanWorkshop` 保存仓库标准 Envelope
+包裹的 `kind: "character-binding" + installationId + characterId`。它只声明
+“这本书预期属于哪个本地角色 installation”，不替代 Tavern 的实际绑定。
+
+controller 只有在以下两项同时成立时才授予 ownership：
+
+1. 当前角色 `additional[]` 中恰好绑定这本世界书；
+2. 书内恰好一个可解码的绑定关系词条同时匹配当前 `characterId` 与
+   `installationId`。
+
+因此，绑定 API 成功但关系词条缺失、损坏、错配或重复，以及关系词条正确但
+实际绑定缺失，都不算成功，也不授予覆盖或删除权限。世界书名称只用于展示和
+API 寻址，不承担 ownership；可选缓存不能成为事实源。
+
+capture 时，controller 可以通过 `getWorldbookNames()` 在本地枚举、读取并
+识别声明当前 character/installation、但不在当前 `additional[]` 中的关系
+词条世界书，将其报告为 `orphan-binding-marker` 诊断。它不自动绑定、认领、
+修复或删除这类孤儿世界书；名称前缀至多用于枚举排序，不能缩小扫描范围，
+也永远不能代替关系 Envelope 或实际绑定。原始关系 Envelope、character ID
+与无关宿主字段留在 controller；识别、内容 diff 和冲突检查所需的规范
+Worldbook 字段只按 D-015a 的有界 `LocalSnapshot` 投影进入 iframe/Worker。
+
+全局 ownership 扫描与当前角色内容投影是两个独立阶段：前者仍读取全部
+世界书，但只严格解码固定名称的绑定关系/ledger 控制词条，并把同名但损坏的
+控制词条保留为 ownership 歧义证据；后者只严格投影当前主世界书、已证明
+ownership 的副世界书和当前角色 Regex。无关世界书的正文结构或合法历史默认
+字段不能阻断当前角色读取，也不能因为内容投影收窄而漏掉孤儿 marker。
+
+绑定关系词条与 ledger 词条使用不同的数字 UID；UID 只需在当前书内唯一并由
+adapter 创建后保留，不承担任何 identity。副世界书物理名称由 D-003e 确定，
+空书保留由 D-003d 确定，Envelope 与 prompt 隔离要求由 D-004 确定。
+
+### 8.6 D-004：durable 安装登记
+
+V1 的成功方案只在当前标签页内存中形成临时 lock，包含精确
+`packageId + version + artifactSha256 + releaseDocumentSha256` 与确定性加载
+顺序；V2 必须额外提供插件安装的精确 PackageRelease 来源登记。
+
+严格的 Worldbook `comment` / Regex `scriptName` 标记可以识别实际观察到的
+单个条目，却不能单独证明某个 package 的完整条目闭包、已删除的 managed
+Regex、最后成功应用的计划或 controller 应当管理的完整 inventory。
+
+状态：**已确认**。
+
+副世界书使用两个职责分离的控制词条，controller 只拥有各词条中的
+`extra.daoyuanWorkshop` 保留键；每个值都采用仓库标准 JSON Envelope。
+绑定关系词条只承担 D-003c 的关系证明：
+
+```json
+{
+  "schemaVersion": 1,
+  "data": {
+    "kind": "character-binding",
+    "installationId": "...",
+    "characterId": "..."
+  }
+}
+```
+
+安装 ledger 词条只承担 durable inventory 与最后成功计划登记：
+
+```json
+{
+  "schemaVersion": 1,
+  "data": {
+    "kind": "installation-ledger",
+    "installationId": "...",
+    "revision": 1,
+    "registry": {
+      "trustDomain": "production",
+      "generation": "42",
+      "indexSha256": "..."
+    },
+    "planHash": "...",
+    "packages": [
+      {
+        "packageId": "...",
+        "version": "1.2.3",
+        "artifactSha256": "...",
+        "releaseDocumentSha256": "..."
+      }
+    ]
+  }
+}
+```
+
+`packages` 数组顺序就是 resolver 的最终 `loadOrder`。`data` 还保存
+package/entry inventory 与 controller-managed Regex identity；其精确字段由
+D-014 确定。副世界书和实际 Regex 仍是当前正文与开关的事实；每次 capture
+都把它们与 ledger、Registry/ReleaseDocument 交叉验证。严格名称标记是冗余
+证据，不是唯一安装登记。
+
+两个词条通过同一个 `installationId` 关联，但不互相代替。绑定关系与精确安装
+登记随同一本角色卡副世界书自描述，脚本重载或缓存丢失后仍可分别判断
+ownership、孤儿关系和完整 controller inventory；ledger 与实际内容不一致时
+能够明确报告漂移，而不是把缺失条目误当成“没有安装”。
+
+ledger 不复制 Worldbook/Regex 正文，也不把用户当前开关变成与实际内容竞争的
+第二套状态。其 inventory 精确字段、资源上限和 plan identity 在后续协议
+细化中确定。
+
+#### 8.6.1 LLM 上下文隔离
+
+绑定关系与安装 ledger **都不得进入任何 LLM prompt 或上下文**。这是 V2
+支持 Tavern / JS-Slash-Runner 版本的兼容性不变量，不是仅依赖正常路径的
+约定：
+
+- 两种控制 JSON 只能存在于各自词条的 `extra.daoyuanWorkshop`，不得复制到 `name`
+  （Tavern 原始 `comment`）、`content`、主/副关键词、分组、automation ID
+  或其它可能参与扫描、激活、展示性 prompt 拼装的字段。两个控制词条的
+  `name` 只能是彼此不同、固定且不含安装信息的非敏感标识。
+- 两个控制词条都必须设置 `enabled: false`（原始 Tavern
+  `disable: true`）、`content: ""`、selective 策略、空主/副关键词、
+  `probability: 0`，并禁止 incoming/outgoing recursion。即使单一保护因宿主
+  回归失效，也没有关系或 ledger 文本可被注入。
+- 支持矩阵的兼容测试必须覆盖原始 Tavern 数据与 JS-Slash-Runner
+  `WorldbookEntry` 的双向 round-trip，以及 `world_info_include_names` 开启和
+  关闭时的 prompt 构造；使用唯一哨兵值断言两个 Envelope 及其中任何标识值
+  均不出现在 prompt。
+- controller 启动和 apply 前必须通过宿主能力/版本兼容门。若 `extra` 不再
+  无损 round-trip，或无法证明 prompt 只消费允许字段，则 V2 安装管理整体
+  失败关闭，不读取名称猜测状态，也不写入 Tavern。
+- 关系与 ledger 都属于角色私有本地状态，不得经 DaoYuan HTTP、日志、遥测、
+  错误上报或 iframe 协议原样发送；iframe 只接收最小化、脱敏后的声明式安装
+  状态与有界孤儿诊断。
+
+#### 8.6.2 Schema 演进
+
+- `extra.daoyuanWorkshop` 从 `unknown` 开始，由 Zod 与
+  `@daoyuan/schema/versioned-envelope` 的 `createVersionedEnvelopeCodec`
+  解码；所有字符串、数组、对象深度和总序列化大小都有硬上限。
+- writer 只写当前 `schemaVersion`。新 reader 明确列出并迁移所有曾由正式
+  V2 writer 持久化、仍可能存在于 Tavern 的历史 schema，归一化到当前领域
+  模型；只读 capture 不因迁移而回写，后续用户确认 apply 到达对应业务写入
+  步骤时，才可由当前 writer 持久化当前版本。
+- reader 把受支持的历史合并式 ownership/ledger 记录归一化为当前内存中的
+  “绑定关系 + ledger”逻辑模型；当前 writer 只写两个职责分离的控制词条。
+  拆分持久格式只能作为下一次用户确认 apply 的计划写入发生，不能因 capture
+  或孤儿扫描自动改写旧世界书；若该 apply 随后失败，保留的写入继续按 D-007
+  作为可能部分应用处理。
+- 同一版本只能增加带默认值/归一化规则的可选字段；支持版本中的未知附加字段
+  按仓库 Envelope 规则剥离。改变字段语义、删除字段或改变类型必须提升
+  `schemaVersion`。
+- 未知未来版本、解码/迁移失败或超限数据均失败关闭：
+  controller 显示“需要升级/无法安全读取”，并禁止 capture 后续 apply、覆盖、
+  删除和自动修复；不得退回名称推断或把未来数据按旧 schema 重解释。
+
+已拒绝只从 Worldbook `comment` / Regex `scriptName` 重建安装状态，也拒绝把
+精确 ledger 仅放入 script/global variables、Web Storage 等外部存储。前者
+不能证明完整 inventory，后者会让副世界书在缓存丢失后失去自描述事实。
+
+### 8.7 D-005：LocalSnapshot / preview / apply 并发模型
+
+状态：**已确认**。
+
+V2 采用严格 Snapshot Compare-And-Swap，不自动把已预览方案 rebase 到更新后
+的 Tavern 状态。
+
+#### 8.7.1 Snapshot identity
+
+controller 每次 `capture-snapshot` 都从 Tavern API 重新读取一个有界、不可变
+read set。它至少覆盖：
+
+- 当前本地 character/avatar locator；
+- 当前角色的 `additional[]` 绑定；
+- controller-owned 副世界书的完整可写投影、绑定关系词条与 ledger
+  revision，或首次安装时“目标不存在且名称未被占用”的事实；
+- 本地枚举发现的、声明属于当前 character/installation 却未满足实际绑定的
+  孤儿关系事实；
+- 受计划影响的角色级 Regex 完整可写投影，以及相关非受控冲突事实；
+- 可能被投影开关的主世界书身份、目标条目和当前值；
+- 所有会改变 resolver 输入、ownership、目标选择或最小写入结果的本地事实。
+
+所有 Tavern 输入先从 `unknown` 经当前版本 Zod schema 解码和资源上限检查，再
+形成不含运行时对象引用的规范 JSON。controller 对该当前版本规范 read set
+执行域分离的 RFC 8785 JCS SHA-256，得到内部 `snapshotHash`。比较的是完整
+规范 read set，不只比较 ledger revision、名称或更新时间。
+
+controller 向 iframe 返回有界的实际状态投影和一个不透明 `snapshotId`；
+`characterId`、ledger 原文与 `snapshotHash` 留在 controller 的会话内存中，
+不得借 CAS 之名扩大跨 iframe 暴露。首次安装时 controller 为该 snapshot
+预留候选 `installationId` 和 revision `0`，在第一个 Tavern mutation 以前只
+存在于 controller session。首次写入后何时持久化、以及失败时可能留下何种
+本地状态，由 D-012a 明确。
+
+#### 8.7.2 Preview identity
+
+iframe 在固定 Registry generation 上复用 V1 resolver 产生声明式目标方案，
+再通过 `prepare-apply` 交给 controller 做 schema、ownership、release identity
+和能力边界校验，但 controller 不重新求解或评价候选策略。controller 对通过
+输入校验的当前版本规范计划执行域分离 JCS SHA-256，生成 `planHash`，并返回
+只绑定以下事实的不透明 `previewId`：
+
+```text
+controller session
++ snapshotId / snapshotHash
++ characterId
++ installationId
++ expected ledger revision
++ pinned Registry identity
++ planHash
+```
+
+用户确认的差异必须来自这个已准备计划。计划发生任何改变都产生新的
+`planHash` 和 `previewId`；不能复用旧确认状态。
+
+#### 8.7.3 Apply admission
+
+`apply-prepared` 只携带当前 `previewId` 和一次性 `actionId`，不接受临时替换的
+任意 Tavern 对象或写操作。controller：
+
+1. 按 `installationId` 串行化 apply；已有 apply 时返回结构化 busy 结果，
+   不排队执行可能已经过期的方案。
+2. 在首次写入前重新读取与 capture 相同的完整 read set，以同一 codec 和
+   canonical hash 算法重建 snapshot identity。
+3. 精确比较 controller session、当前 character、installation、ownership、
+   ledger revision、Registry identity、`snapshotHash` 与 `planHash`。
+4. 任一不匹配都以结构化 stale/drift 原因拒绝整次 apply，并使 `previewId`
+   失效；用户必须重新 capture、preview 和确认。
+5. 一个 `actionId` 最多启动一次执行。重复投递绝不再次写入；controller
+   会话内可以返回首次执行的已知结果，否则返回 replay/unknown-outcome 并
+   要求重新 capture。
+
+controller 只能串行化自身写入，不能把 Tavern 用户操作或其它脚本变成原子
+CAS。预检通过后的外部并发修改和跨资源失败按 D-007 首错停止并暴露漂移；
+D-005 不虚构宿主不存在的原生事务。
+
+已拒绝自动 rebase：任何基于最新 Tavern 状态重新求解或合并出的方案都不是
+用户刚才审阅的 `planHash`，必须作为新 preview 展示，不能静默执行。
+
+### 8.8 D-006：`.dymod` 获取、验签与解包
+
+状态：**已确认**。
+
+Workshop iframe 是登录保护的 private artifact bytes 获取方，Scripts
+controller 是**本地执行器的最终输入校验方**。下载授权的详细事实源是
+[`workshop-v2-patch-1-private-artifact-delivery.md`](./workshop-v2-patch-1-private-artifact-delivery.md)：
+
+1. iframe 仍匿名获取并验证 descriptor、Index 与 ReleaseDocument；获取
+   `.dymod` 时必须调用 canonical Workshop 安装入口，由服务端验证登录和
+   release 可安装性后，仅在 `GET` 签发 exact-path、GET-only、短期 private
+   Blob URL 并计数，再返回 `200` 专用版本化 JSON Envelope。iframe 从
+   `unknown` 解码并核对当前 artifact identity，以 `credentials: "omit"`、
+   `no-referrer` 且无 Cookie、`Authorization`、`DPoP` headers 的独立 GET
+   读取 Blob。`HEAD` 只做已鉴权预检，不调用 signer/计数，也不返回
+   `Location`。
+   Workshop 应用按稳定 Cookie/DPoP subject 对 `GET + HEAD` 合计执行独立
+   `120/60s`；Workshop Project 另叠加 exact-method、`IP+JA4 50/10s` edge
+   limit 和 Preview/Production 两条默认关闭 emergency stop。这些边缘规则
+   不进入 Auth/controller 协议，也不能撤销已经签发的 URL。
+2. iframe 只通过有界、一次性的 transferable buffer 传递原始 bytes 与所选
+   公开 identity，不把签名 URL、credential 或自己解码出的 Worldbook/Regex
+   正文当成可信执行输入。
+3. controller 从 `unknown` 开始，使用随本地执行器发布的公开验证配置，独立
+   核对 iframe 指定的固定 Registry identity、ReleaseDocument 和 artifact
+   完整 SHA-256、`.dymod` 历史 manifest 原文签名、严格 ZIP profile、文件
+   闭包、Schema、ordering 与资源上限；不另外读取 Registry `current`。
+4. controller 只把自己完成验证、历史版本迁移和当前 Schema 归一化后的领域
+   对象交给 plan-input binding 与 Tavern adapter；任一 package 失败都不返回
+   可应用的部分输入。它不在此重做 availability 或 dependency resolver。
+5. iframe 可以复用同一纯 verifier 为 UI 生成预览。`apps/scripts` 成为第二个
+   真实消费者时，只提取现有签名/`.dymod` reader 所需的 provider-neutral
+   纯逻辑与 schemas；不新建第二套格式或额外的安全框架。
+
+本项的安全目标仅限于：
+
+- 阻止未登录用户通过永久 public Blob URL 直接获取新的 `.dymod`；
+- 防止 Registry、ReleaseDocument 与 `.dymod` 版本或哈希错配；
+- 防止网络、CDN、远程页面或其它远程供应链环节用未发布或被修改的 bytes
+  替换用户所选的已签名 PackageRelease；
+- 防止未通过既有发布格式、签名、闭包和资源限制的输入进入 Tavern 写入。
+
+本项明确**不**声称本地不可篡改。bootstrap 脚本、controller、verifier、随附
+公钥配置、JS-Slash-Runner、Tavern 或同权限扩展/本地代码被用户修改后，均可
+绕过本地校验；这是本地所有者的控制范围，不属于 V2 威胁模型。实现不增加
+混淆、自校验、远程证明、代码签名、防调试、权限加固或其它本地防篡改设计。
+短期 URL 在过期前也是可复制的 Bearer capability；Patch 1 不阻止已登录用户
+转发 URL 或已经下载的明文 `.dymod`。
+
+未选择“controller 从 Tavern origin 直接下载”作为主路径，因为它额外依赖
+目标 Tavern/WebView 的 CORS 与 redirect 能力；也已拒绝直接信任 iframe
+解码对象，因为那会失去最终执行输入与已发布 bytes 的独立一致性检查。
+
+### 8.9 D-007：写入失败与恢复
+
+状态：**已确认**。
+
+V2 不为 Tavern 跨资源写入增加 durable transaction journal：
+
+- ledger 不保存 `pendingOperation`、完整 before-image 或未完成目标计划；
+- controller 不声称世界书、角色绑定、角色级 Regex 和主世界书开关之间具有
+  原子提交；
+- 不实现崩溃后自动续跑、自动回滚或自动判断一次漂移是否来自上次 apply。
+
+通过 D-005 preflight 后，controller 按计划声明的固定顺序执行最小写入，并在
+每一步后立即回读该资源。首次 API 错误、超时、角色切换或回读不一致时：
+
+1. 立即停止所有尚未执行的步骤，不尝试“完成剩余部分”；
+2. 不执行补偿性写入，避免在失败后的未知状态中覆盖用户或其它脚本的新修改；
+3. 使 `previewId` 失效并返回 `partial-application-possible` 结果，只报告有界
+   的资源种类、步骤和错误码，不记录私有正文；
+4. 不推进 ledger revision，也不把 operation 记录为成功。
+
+对已有 installation，新 ledger Envelope 是最后一个写入目标。只有此前全部
+资源回读符合 plan、ledger 本身写入成功，且最终 capture 同时确认实际绑定、
+唯一正确的绑定关系词条与完整目标状态，controller 才返回成功。若其中任何
+一项失败，即使其它资源看起来已到达目标，也返回失败。首次安装需要先把绑定
+关系词条与 ledger 写入完整副世界书，再建立角色绑定；它无法同时满足
+“ledger 字面上最后写”和“绑定是最终成功条件”，其提交顺序由 D-012a 确认。
+
+下一次 capture 只把实际 Tavern 状态与最后成功 ledger 进行普通交叉验证。两者
+不一致时展示 drift/unknown state，无法区分它来自中断 apply、用户手改还是
+其它脚本；用户必须基于当前实际状态重新 preview 并显式选择修复目标。V2 不
+自动恢复旧计划、不自动接受实际状态，也不自动删除可疑资源。
+
+这个选择接受以下限制：
+
+- 硬中断后不能保证恢复用户手工修改过的旧正文或精确开关组合；
+- 首次安装若中断在副世界书创建与角色绑定之间，会留下关系词条正确但未绑定
+  的孤儿 marker 世界书。下一次当前角色 capture 可通过本地世界书枚举自行
+  报告；根据 D-003c 它不满足 ownership，controller 不自动绑定、认领或删除；
+- 所有资源可能已经达到目标但 ledger 未提交时，仍需重新 capture/preview，
+  不能凭表面相同静默补记成功。
+
+已拒绝 durable `pendingOperation`、完整 before-image、shadow worldbook 和
+自动补偿事务。它们会为宿主没有提供的事务能力引入额外私有状态、迁移与恢复
+协议，不符合本阶段的简洁范围。
+
+### 8.10 D-008a：总开关与条目开关重置
+
+状态：**已确认**。
+
+V2 不新增开关状态模型，完整沿用 V1 的 `actual`、`default`、`proposed`
+语义：
+
+- `actual` 来自当前 Tavern 副世界书、角色级 Regex 和安全定位的主世界书
+  条目，是持久开关的唯一事实；
+- `default` 来自当前精确 PackageRelease 的 ReleaseDocument 或精确
+  CardManifest，只用于首次安装、升级中新条目以及显式重置；
+- `proposed` 是当前 preview 内存中的目标，apply 成功后必须重新 capture，
+  不作为第二份持久配置。
+
+关闭 package 或 CardComponent 总开关会把其全部成员条目设为关闭，但节点仍
+保持安装。重新开启时，全部成员按当前精确 Release/Manifest 的
+`defaultEnabled` 重置；不恢复关闭前的逐条组合。节点开启时，用户仍可逐条
+启停或显式恢复单条/整组默认。
+
+PackageRelease 升级或降级继续按稳定 `entryId` 迁移：新旧版本都存在的条目
+保留当前 `proposed.enabled`，新出现条目使用目标 release 默认值，删除条目从
+目标中移除。总开关关闭后再开启仍以目标 release 默认值为准，不恢复升级前
+组合。
+
+停用节点退出当前有效依赖/加载图，但 resolver 不得自动启用它、自动关闭其它
+节点或把停用变成卸载；需要该依赖时必须由用户显式开启并重新检查。
+
+ledger 不保存总开关、逐条开关或“关闭前状态”的副本，只登记受控 inventory。
+已拒绝为了重新开启而在 ledger 中持久化隐藏的逐条组合；这会让 ledger 与
+Tavern `actual` 竞争并增加无必要的迁移规则。
+
+### 8.11 D-008b：主世界书投影失配
+
+状态：**已确认**。
+
+apply preflight 必须重新读取当前角色主世界书，并对计划涉及的每个投影重复
+完整的精确 CardManifest + SourceBinding 定位与内容身份检查。任一目标出现
+缺失、重复、歧义、主世界书切换、locator 漂移或内容身份不一致时：
+
+1. 返回稳定诊断码 `LOCAL_STATE_CHANGED`，用户文案固定为
+   **“本地状态已变化”**；
+2. 使当前 `previewId` 失效，要求用户重新 capture、preview 和确认；
+3. 在首次 Tavern 写入前拒绝整个方案，副世界书、角色级 Regex、主世界书和
+   两个控制词条均不得修改。
+
+controller 不得删除失败投影后继续执行剩余计划，也不得根据最新状态自动改写
+locator 或 `planHash`。这样既不会猜测并改错主世界书条目，也保证所有真正
+开始执行的内容与用户刚刚确认的预览完全一致。
+
+本项只描述 preflight 发现的状态变化。preflight 通过后 Tavern API 自身失败或
+外部代码并发修改，仍按 D-007 首错停止并报告可能部分应用；不得把宿主缺少
+事务的事实伪装成 preflight 可以保证的原子性。
+
+### 8.12 D-003d：最后卸载后的副世界书
+
+状态：**已确认**。
+
+卸载当前角色最后一个 package 后，controller：
+
+- 删除计划中全部 controller-managed Worldbook/Character 正文和对应角色级
+  Regex；
+- 保留原副世界书、当前角色 `additional[]` 绑定、绑定关系词条与 ledger
+  词条；
+- 使用原 `installationId + characterId` 关系提交下一 ledger revision，并把
+  package/entry/Regex inventory 写为空集合。
+
+空副世界书不是缺失安装，也不重新初始化 ownership。后续 capture 将其识别为
+当前角色已有、零 package 的 DaoYuan installation；再次安装直接复用既有书和
+`installationId`。两个控制词条继续服从 D-004 的空正文、空关键词、禁用、
+零概率和禁止递归要求，因此保留空书不会把关系或 ledger 带入 LLM 上下文。
+
+普通“卸载最后一个 package”不提供隐式解绑或删除 DaoYuan integration。已
+拒绝自动从 `additional[]` 解绑并删除副世界书：这会增加两个无事务写入点，
+中断后可能留下失效绑定或不满足 D-003c ownership 的孤儿书。
+
+### 8.13 D-003e：副世界书物理名称
+
+状态：**已确认**。
+
+首次创建使用：
+
+```text
+DaoYuan Workshop · <完整 installationId>
+```
+
+`installationId` 是 controller 通过 `crypto.randomUUID()` 创建的小写 UUIDv4，
+完整保留在名称、绑定关系词条与 ledger 词条 Envelope 中。名称不包含角色
+展示名、avatar/character locator、package 名称或其它角色私有内容，也不随
+角色改名变化。
+
+这个名称只用于首次创建时的 Tavern API 寻址和列表展示，不授予 ownership。
+controller 以后每次从当前角色 `additional[]` 读取绑定书，并以 D-003c 绑定
+关系词条唯一匹配实际物理名称；用户手动改名后继续使用新名称，不自动改回、
+不维护别名或外部映射。
+
+首次创建前若完整候选名称已经存在，controller 把它视为本地状态变化，使
+preview 失效且不读取、覆盖或认领同名书；下一次 preview 可以生成新的候选
+`installationId`。不增加角色名清理、截断、短 ID、自动重命名或名称同步规则。
+
+已拒绝 `角色名 + 短 ID` 和跟随角色改名：JS-Slash-Runner 没有处理绑定的安全
+rename API，这些展示便利会增加字符规范化、碰撞和额外非事务写入。
+
+### 8.14 D-009a：modal 内角色切换
+
+状态：**已确认**。
+
+每个 modal session 固定绑定打开或上次显式重载时 capture 的本地
+character/avatar locator。JS-Slash-Runner `CHAT_CHANGED` 等事件只用于尽快
+通知；controller 在每个业务请求和 apply preflight 中仍重新读取当前 locator，
+不能把事件当成唯一事实。
+
+检测到当前角色变化、没有当前角色或 locator 无法读取时：
+
+- 立即使旧 `snapshotId`、`previewId` 和一次性 plan session 失效；
+- 取消尚未进入 Tavern 写入的 capture、公开资源获取、验证和 prepare 工作；
+- modal 保持打开，但进入只读阻断状态并显示“当前角色已切换”；
+- 只有用户点击“加载当前角色”才销毁旧 `proposed`、Worker 和资源缓存，并以
+  当时的当前角色创建全新 session。
+
+用户切回原角色也不复活旧 session。controller 不自动把旧方案切换、复制或
+rebase 到新角色，也不因事件直接关闭 modal。若切换发生在 apply 首次写入前，
+整案无写入拒绝；若宿主事件发生在某个异步写入已经成功后，则按 D-007 首错
+停止并报告可能部分应用。
+
+已拒绝自动 recapture：它会无提示丢弃或替换用户正在审阅的方案。也未选择
+自动关闭 modal；保持阻断页面可以清楚说明原因并让用户主动加载当前角色。
+
+### 8.15 D-009b：bootstrap 重复执行与热重载
+
+状态：**已确认**。
+
+Tavern 父页面持有一个固定全局键下的 Workshop host/runtime。它只负责运行时
+单例与生命周期，不是安全边界，也不试图防同权限本地代码修改：
+
+- JS-Slash-Runner 脚本用固定按钮名幂等补充一个 Workshop 按钮，不重复创建；
+- 父页面在任一时刻最多存在一个 Workshop modal、一个 active controller
+  session 和一组 `message`/Tavern event listeners；
+- 同一 bootstrap 重复执行复用 host；每次有效注册产生单调递增、仅存内存的
+  capability generation，并以最新 generation 替换旧 bridge；
+- 旧 generation 的 snapshot、preview、action、消息来源和 in-flight
+  pre-write 工作立即失效，旧 listeners/AbortControllers 被清理。
+
+热重载发生时，当前 modal 保持打开但进入“控制器已重新加载”阻断状态。用户
+必须显式重新加载或关闭后重开，才能用最新 capability 建立全新 session；
+controller 不跨脚本 iframe 迁移 Worker、snapshot、plan、transferable bytes
+或在途 apply 状态。
+
+若热重载发生在首次 Tavern 写入前，旧操作无写入失败；若发生在某个异步写入
+已经成功后，则按 D-007 停止后续步骤并报告可能部分应用。最新 generation
+不得为了“接续”而自动重放旧 action。
+
+已拒绝每次 bootstrap 创建独立 host，也拒绝让多个 generation 共存或迁移旧
+session。前者会形成重复按钮/modal/listeners，后者会让 stale capability 与
+当前角色状态竞争。
+
+### 8.16 D-009c：apply 期间关闭 modal
+
+状态：**已确认**。
+
+apply admission 之前的 Registry/artifact 获取、验证、resolve、preview 和
+preflight 都可以取消。用户关闭 modal 时，controller abort 这些工作、使
+session identity 失效、销毁 iframe/message channel，并把焦点恢复到打开
+Workshop 的按钮；不会修改 Tavern。
+
+controller 调用第一个 Tavern mutation 前切换到不可关闭状态：
+
+- modal 关闭按钮、Escape 和 backdrop dismissal 暂时禁用，并用可访问状态
+  文案说明“正在应用更改”；
+- 不提供“取消”按钮，也不让关闭 UI 在后台继续 apply；
+- 每个宿主 API 步骤仍有 deadline；apply 到达成功、失败或 timeout 终态后
+  立即恢复关闭能力并展示实际结果；
+- 失败/timeout 是否可能部分应用由 D-007 结果明确标记。
+
+浏览器刷新、Tavern 页面卸载、脚本热重载或宿主崩溃不能被 modal 锁阻止，也
+不增加 `beforeunload` 拦截或后台续跑；这些外部中断继续服从 D-007。
+
+modal 正常关闭或 iframe document reload 后，旧 message channel nonce、
+snapshot、preview、Worker 和 transferable buffers 全部失效。重新打开必须
+重新 handshake/capture。Workshop 消费者布局内的既有客户端导航仍可按 V1
+共享 preview；离开该布局或发生 document reload 不额外持久化 proposed。
+
+已拒绝“关闭后后台继续”和“关闭即停止后续 mutation”。前者让用户失去结果
+可见性，后者主动制造部分应用，二者都把关闭按钮错误表达成安全撤销。
+
+### 8.17 D-010a：last-known-good 会话能否应用
+
+状态：**已确认**。
+
+V1 已允许 `/workshop/configurations` 在 `current.json` 重新验证失败时，使用
+仍在有效期内且本会话重新验签、验 Schema 与 hash 成功的 last-known-good
+descriptor + Index；会话仍固定在这一代且不得混用 generation。过期、未知
+key/schema、坏签名或坏 hash 已按 V1 规则停止选择与求解，因此不能产生 V2
+可提交方案。
+
+当上述 last-known-good 会话能够按 3.6 生成 `verdict: valid` 的最终方案时，
+允许它触发 Tavern 写入，不增加新的离线子系统：
+
+- iframe 必须持有并重新验证该方案实际要求的全部精确公开输入；普通 HTTP
+  cache 中缺少某项仍必需的 ReleaseDocument 或 artifact bytes 时，对应应用
+  动作不可用；
+- 不要求一个只执行关闭/卸载且计划本身不读取 package artifact 正文的操作，
+  为了“证明在线”而额外下载无关 artifact；
+- controller 只确认 iframe 提供的原始 bytes 完整且与方案声明一致，再执行
+  D-005 本地 CAS；它不查询 `current`、不比较 generation 新旧、不重新评价
+  availability，也不解析依赖；
+- 用户看到的差异、确认的 `planHash` 与实际执行目标完全相同；缺少必需输入
+  时整案不执行。
+
+“无法重新验证 `current.json` 就禁用全部 Tavern mutation”不采用。是否能够
+提交只取决于 Workshop 能否用 V1 规则产生有效方案和备齐该方案要求的精确
+输入；Controller 不增加 online/offline 分支。
+
+### 8.18 D-010b：最高已接受 Registry generation
+
+状态：**已确认**。
+
+V2 不持久化或比较最高 Registry generation，也不承诺跨会话
+rollback/freeze protection。它继续沿用 V1 的签名、有效期、hash 与会话固定
+规则，并明确接受仍在有效期内的旧签名 generation 可能被使用。
+
+Controller 不参与 generation 新旧判断。generation 仍是方案、descriptor、
+Index、ReleaseDocument 与 artifact 输入共同绑定的精确身份；Controller
+确认这些输入与方案声明的是同一 generation，但不得把数值更大解释成更可信，
+也不得因为此前见过更大值而拒绝当前方案。
+
+已拒绝在 ledger、Controller 状态或 Workshop Cache Storage 另存
+`maxAcceptedGeneration`。该机制会引入新的持久状态、迁移与恢复语义，而本期
+没有跨会话 rollback/freeze protection 的产品或威胁模型要求。
+
+### 8.19 D-011a：Controller 资产更新方式
+
+状态：**已确认**。
+
+现有 `apps/scripts` 发布流程已经具备以下事实：
+
+- 只有显式 `release:script:prod` / `release:script:preview` 才能写 CDN；
+  Vercel build/deploy 不发布 Scripts 资产；
+- 每次发布先写
+  `/scripts/<channel>/releases/<releaseId>/...` 不可变资产，再更新
+  `/scripts/<channel>/latest/...`；
+- `latest` 使用必须重新验证的 cache policy，不可变 release 使用长期
+  immutable cache；
+- 现有 Tavern loader 已能从 JS-Slash-Runner iframe 向父 Tavern window
+  注入并加载远程 ESM runtime。
+
+沿用现有 term-widget 的发布与加载方式，不增加 updater 或签名引导层：
+
+- `apps/scripts` 新增小型 `daoyuan-workshop.js` /
+  `daoyuan-workshop.min.js` bootstrap，以及单一、自包含的
+  `daoyuan-workshop-controller.js` /
+  `daoyuan-workshop-controller.min.js` ESM bundle；
+- 用户安装默认 `latest/daoyuan-workshop.min.js`。bootstrap 根据自己的
+  `import.meta.url` 加载同一 channel、同一路径层级的 controller，因此
+  `latest` bootstrap 只加载 `latest` controller，不跨 release/channel 拼接；
+- 四个文件和扩展后的版本化 release manifest 一起写入
+  `/scripts/<channel>/releases/<releaseId>/...`，全部完成后再按现有流程更新
+  `/scripts/<channel>/latest/...`、purge 并逐 byte 验证；
+- 普通用户自动跟随 `latest`。不可变 release URL 只用于发布验证、诊断和人工
+  promote/rollback，不要求用户维护固定 releaseId；
+- 同一次 Tavern 页面生命周期由 D-009b parent singleton 固定已加载
+  controller；bundle 在握手中报告 release identity 与协议能力；
+- 加载或握手失败时不创建可写 capability，不回退到旧的细粒度 API；
+- 不增加 SRI、远程证明、自校验或其它加固。
+
+已拒绝默认固定不可变 release URL并要求用户手动替换脚本。现有 `latest`
+发布面已经是 Scripts 自动更新通道，额外 updater 没有必要。
+
+### 8.20 D-011b：Schema 向后兼容边界
+
+状态：**已确认**。
+
+V2 不增加独立的 `protocolVersion`、版本范围协商或旧 adapter。所有 controller
+持久数据和 iframe/controller 跨 realm JSON 都只使用标准
+`{ schemaVersion, data }` Envelope，并遵守同一套演进规则：
+
+- 新 Controller 必须能从 `unknown` 解码并显式迁移所有曾由正式 V2 writer
+  写入、仍可能存在于 Tavern 中的历史 ownership relation、ledger 和其它
+  controller-owned durable Envelope；Controller 更新本身不能让既有安装
+  失效；
+- 新 writer 永远只写当前 `schemaVersion`；
+- 同版本新增字段只能使用 optional/default 或其它明确归一化规则；改变既有
+  字段语义时递增 `schemaVersion`；
+- 不保证旧 Controller 能读取新 writer 产生的数据。用户人工回退到旧
+  Controller 后遇到未知未来版本时失败关闭，不猜测、不降级解释；
+- handshake Envelope 在 `data` 中携带 Controller `releaseId`、
+  channel/session nonce 与有界 capability 声明，但不再携带第二个版本号；
+- 任一 peer 无法解码收到的当前/历史 Envelope 或缺少所需 capability 时，不
+  执行 capture/Tavern mutation，并提示完整重载 Tavern 取得 `latest`；
+- snapshot、preview、plan、request 和 response 是 session-scoped 临时消息，
+  Controller reload 后按 D-009b 失效；历史 decoder 不复活旧 session。
+- failure response 只携带固定枚举的安全阶段/字段诊断；世界书名、角色 ID、
+  正文、关键词、宿主异常文本和 decoder 明细不得进入 iframe 消息、日志或
+  遥测。当前 v3 reader 显式迁移 v1 failure 及缺少 capability coverage、
+  外部 Regex 和环境状态的 v2 snapshot；当前 writer 只写 v3。
+
+已拒绝单独增加 `protocolVersion`，也拒绝维护历史 writer、双向 Schema 兼容
+或旧状态机。`schemaVersion` 的单向 reader 兼容已满足当前演进需要。
+
+### 8.21 D-011c：旧 durable Envelope 的改写时机
+
+状态：**已确认**。
+
+新 Controller 读取历史 ownership/ledger 后，可以在内存中归一化为当前
+“绑定关系 + ledger”领域模型并正常 capture、preview 和准备方案；但“能够
+读取”不自动授权修改 Tavern。
+
+采用最小的惰性改写：
+
+- 打开 modal、capture 或只读 preview 时只解码和内存迁移，不为了更新
+  `schemaVersion` 单独写 Tavern；
+- 只有用户确认的 apply 本来就需要提交新 ledger revision，且此前全部 Tavern
+  目标写入与回读成功时，才由当前 writer 写入当前的关系/ledger Envelope；
+  已有 installation 仍以 ledger 作为最后写入目标；
+- 没有业务变更时，历史 Envelope 可以继续原样保留；
+- 历史数据无法迁移或属于未知未来版本时失败关闭，不产生“修复 Schema”的
+  隐式写入。
+
+已拒绝在 capture 成功后立即把旧 ledger 原地升级；这会让单纯打开配置页也
+产生未预览的 Tavern mutation，并增加额外部分失败路径。
+
+### 8.22 D-012a：首次安装的关系词条、ledger 与绑定顺序
+
+状态：**已确认**。
+
+首次安装存在三个已经确认的约束：
+
+- D-003c 只有“当前角色已绑定 + 书内绑定关系词条唯一正确”才能授予
+  ownership；
+- D-004 的绑定关系与 ledger 是同一本世界书中的两个独立控制词条；
+- D-007 不增加 provisional/pending journal，并已接受创建与绑定之间中断时
+  可能留下可报告、但不自动认领或删除的孤儿 marker 世界书。
+
+因此不能同时要求“`installationId` 只在全部成功后首次持久化”和“首次
+installation 的 ledger 字面上是最后一个 Tavern API 写入”。采用一个明确、
+最小的首次安装例外：
+
+1. D-005 preflight 通过后，先执行方案中的其它 Tavern 资源写入；它们的内部
+   顺序服从 D-012b 已确认的固定顺序。
+2. 使用一次 `createOrReplaceWorldbook` 创建完整目标副世界书：包含全部目标
+   Worldbook/Character 条目、唯一正确的绑定关系词条，以及独立 ledger 词条
+   中的最终 `installationId + revision 1 + inventory`。
+3. 回读整本副世界书并核对目标内容、两个控制词条及其共同
+   `installationId`。
+4. 最后使用一次 `rebindCharWorldbooks` 把该书加入当前角色 `additional[]`，
+   回读绑定并执行最终 capture。只有实际绑定成功、绑定关系词条仍唯一正确、
+   ledger 与全部目标状态也匹配时才报告成功。
+
+这意味着首次安装中，ledger-bearing 世界书创建是最后一个**内容写入**，角色
+绑定是最后一个 Tavern mutation。若创建成功而绑定失败，会留下带正确关系
+词条和最终 ledger、但不满足 ownership 的孤儿 marker 世界书。controller 在
+本次失败与后续当前角色 capture 中自行报告它，但继续按 D-007 不自动绑定、
+认领、删除或续跑。`installationId` 会在这个部分失败状态中物理存在，但不会
+被后续 capture 当作当前角色的有效 installation。
+
+该方案不创建 revision `0` 的空 ledger、不先绑定没有正确关系词条的世界书，
+也不为了让 ledger 字面上最后而对同一本书做第二次 replace。已有 installation
+仍保持 ledger 最后写。
+
+另一方案是先创建并绑定 revision `0` 的空 installation，再执行其它资源并在
+最后改写完整 ledger。它能让最终 ledger 字面上最后，但增加一个 durable
+scaffold 状态和一次额外世界书写入，接近已经拒绝的 pending 恢复协议。
+
+### 8.23 D-012b：资源类型之间的固定写入顺序
+
+状态：**已确认**。
+
+D-012a 已固定副世界书/ledger 与首次绑定的末尾提交点。在不引入第二套事务
+协议的前提下，采用以下固定顺序：
+
+```text
+角色级 Regex
+→ 主世界书开关投影
+→ 副世界书（目标内容 + 绑定关系词条 + ledger）
+→ 仅首次安装：角色 additional[] 绑定
+```
+
+理由是先完成 controller-managed 的角色级外部资源，再触碰只允许开关投影的
+角色卡主世界书；副世界书和 ledger 保持已有 installation 的最后写入，首次
+安装再以实际绑定作为最后 mutation。每类资源只写一次最终投影并立即回读，
+不增加按启用/停用拆分的多阶段提交。任一步失败继续服从 D-007，不宣称该顺序
+消除了部分应用。
+
+### 8.24 D-013a：ledger 的 Registry 与 release lock identity
+
+状态：**已确认**。
+
+现有 V1 代码已经定义两层可复用的精确公开身份：
+
+- 固定 Registry handle 的 identity 是
+  `trustDomain + generation + indexSha256`；
+- Index 中每个 PackageRelease 以 `packageId + exact version` 定位，并分别
+  提供完整 `artifact.sha256` 与 `releaseDocument.sha256`。
+
+ledger `schemaVersion: 1` 只持久化这些稳定身份和已确认的 `planHash`：
+
+```text
+registry: { trustDomain, generation, indexSha256 }
+planHash
+packages[] in resolver loadOrder:
+  { packageId, version, artifactSha256, releaseDocumentSha256 }
+```
+
+不持久化 descriptor/Index/ReleaseDocument 原始 bytes、签名、`expiresAt`、
+pathname、availability 诊断、响应头或“已见最高 generation”。这些值要么只
+属于 apply 时的最终输入校验，要么可以从固定 Index 验证，持久化后也不应成为
+第二套 availability 或 freshness 裁决。ledger 过期后仍描述历史成功状态，
+不能因为原 descriptor 后来过期而让本地 installation 失去 ownership。
+
+artifact/ReleaseDocument 的 byte length 继续由提交方案和固定 Index 参与本次
+输入核对，但不作为 durable identity 重复写入 ledger；SHA-256 已足以精确区分
+内容。package 数组顺序就是 resolver 的最终 `loadOrder`，不再增加独立 order
+字段。
+
+后续可以扩展但必须服从 D-011b 的单向向后兼容规则：同一 schema 只能增加
+带 optional/default 或明确归一化规则的字段；改变语义、类型或删除字段时提升
+`schemaVersion`。新 Controller 必须显式迁移正式写出的 v1 和其它受支持历史
+版本，当前 writer 只写当前版本，未知未来版本失败关闭；不保证旧 Controller
+读取未来 writer 数据。
+
+### 8.25 D-014a：角色级 Regex ownership
+
+状态：**已确认**。
+
+代码事实：
+
+- JS-Slash-Runner 的角色级 `TavernRegex` 同时暴露本地 UUID `id` 和
+  `script_name`，并通过整组读取/替换 API 更新当前角色 Regex；
+- V1 已用严格 `scriptName` marker 表达
+  `packageId + version + artifact hash prefix + entryId`；
+- Regex 没有可供 controller 独占的 `extra` metadata，因此不能照搬世界书
+  绑定关系词条。
+
+采用双证据：ledger 对每个 controller-managed Regex 保存
+`packageId + entryId + regexId`；controller 只在当前角色 Regex 列表中恰好
+一个对象同时满足以下条件时授予该 Regex 的修改/删除权限：
+
+1. `id` 等于 ledger 中的 `regexId`；
+2. `script_name` 可按 V1 严格 marker 解码，且其 package/version/artifact/
+   entry identity 与 ledger 的 exact release 和 `entryId` 一致。
+
+同一稳定 `packageId + entryId` 跨升级保留 `regexId`，新 entry 才创建新的
+小写 UUIDv4。只有 ID 或只有 marker 命中、任一字段损坏、重复或相互矛盾时都
+视为 ownership drift，apply 在首次写入前整体阻断；controller 不自动认领、
+改名或删除。Regex 正文、开关和其它设置仍来自当前 Tavern snapshot，不复制
+进 ledger；内容被用户修改不移除 ownership，但任何覆盖仍必须出现在新 preview
+中并由用户确认。
+
+### 8.26 D-014b：ledger 的 entry inventory
+
+状态：**已确认**。
+
+现有 ReleaseDocument 已为每个 PackageRelease 提供稳定 `entryId`、entry type、
+`worldbookOrder` 与 `regexOrder`。角色卡主世界书条目来自 CardManifest /
+SourceBinding，并不由 controller 拥有；每次 apply 都必须重新精确定位。
+
+在 D-013a 每个 `packages[]` 元素中增加最小 `entries[]`：
+
+```text
+entries in worldbookOrder followed by regexOrder:
+  Worldbook/Character: { entryId, kind }
+  Regex:               { entryId, kind: "regex", regexId }
+```
+
+该数组精确登记最后成功方案应存在的完整受控 entry 集合；即使 Registry cache
+丢失，也能发现世界书/Regex 条目缺失、重复或多余。数组顺序复用
+ReleaseDocument 的两组规范顺序，不增加第二个 order 字段。
+
+inventory 不保存 enabled/defaultEnabled、正文、正文 hash、marker 文本、
+Tavern 世界书数字 UID、source index/name 或主世界书 CardComponent 投影。
+前几项属于当前 Tavern actual 或固定 ReleaseDocument，主世界书条目又不授予
+ownership；把它们复制进 ledger 会制造竞争事实源。`packageType` 也由
+`packageId` namespace 推导，不重复保存。
+
+### 8.27 D-015a：跨 iframe 的本地 LocalSnapshot 内容边界
+
+状态：**已确认**。
+
+这里的边界不能只由“本地私有数据零网络”推导：从 controller 通过精确
+`source/origin` 的 `postMessage` 把数据交给 Workshop iframe 不产生 HTTP
+请求，但确实把数据交给了 Workshop origin 中运行的代码。
+
+V1 的既有 Worker 需要在浏览器本地持有真实内容，才能完成 Zod 解码、hash、
+CardManifest/SourceBinding 精确匹配、已安装 release 识别、内容检查、冲突
+检查和统一 diff。D-002 又已经确认 controller 不复制这些 Workshop 职责。
+因此必须明确 V2 是否继续采用 V1 的本地内容信任边界。
+
+采用 V1 所需的有界版本化 `LocalSnapshot` 投影。controller 从 Tavern 原始
+对象生成当前 schema 的规范投影，只包含识别、内容 diff 与冲突检查所需的
+Worldbook/Regex/Card 字段、当前开关及归一化安装身份；通过受约束协议交给
+iframe，并由 Workshop Worker 只在当前消费者 modal session 内存中处理。
+不得进入 HTTP、持久存储、日志、错误上报或遥测。
+
+每次 capture 同时按实际成功采集的 facet 生成 capability coverage：主世界书、
+受控额外世界书、角色/全局/预设 Regex、Tavern 运行时和已声明扩展状态分别
+记录，不用固定 `partial` 代替证据。全局/预设 Regex 只传递冲突检查需要的
+有界投影；角色卡声明的扩展传递安装、启用、版本和更新状态。某个可选 host
+能力缺失或读取失败只把对应 facet 标为未覆盖，不抹掉其它已验证结果；只有
+全部规定 facet 成功采集时才可声明覆盖完整。
+
+CardManifest 的原始 `contentHash` 保留为 source JSON 的完整身份与构建证据；
+Tavern 内容匹配使用单独的 `tavernObservableHash`。该 hash 由 source projector
+和 Tavern projector 各自生成同一版本的显式可观测语义投影后计算，不从
+Tavern DTO 反向拼装 V1 JSON；locator、名称、开关及 Tavern API 不可观测字段
+均不参与内容身份。固定的历史 Registry generation 若缺少该 additive 字段，
+条目保持已定位但内容身份为 `unverified`，并以 Registry 元数据缺失诊断提示；
+不得将其判为 `modified`，也不得为兼容旧 generation 恢复 V1 反向拼装。
+
+角色 locator、`characterId`、原始关系/ledger Envelope、`snapshotHash`、
+无关 Tavern 字段和 Tavern API/capability 仍留在 controller。精确字段表与
+hard cap 从 V1 codec 和完整快照覆盖范围推导，不再另造一套业务模型。
+
+这与 V1 用户在 Workshop 页面本地选择角色卡文件的信任边界一致。沿用 V1
+provider 生命周期：离开消费者路由、刷新、关闭 modal 或 `pagehide` 会终止
+Worker 并清除 `LocalSnapshot`、`actual`、`proposed` 和未提交计划；
+authoring、review 与 admin 不获得这些数据。返回配置页必须重新 capture 和
+preview，不从 controller session 复活旧方案。
+
+已拒绝只传状态摘要或 controller 计算好的 diff，因为这会要求 controller
+复制 V1 的识别、内容检查和差异逻辑。也拒绝传递完整原始 Tavern 对象，因为
+它会暴露 Workshop 功能不需要的本地字段。

@@ -16,7 +16,7 @@ import {
   roleLabel,
   statusLabel,
 } from './format';
-import { publisherAdministrationDetailRoute } from './routes';
+import { publisherAdministrationDetailRoute } from '@/modules/administration/routes';
 
 export function PublisherList({
   publishers,
@@ -41,7 +41,7 @@ export function PublisherList({
           </NativeSelect>
         </label>
         <label className="c-admin-filters__field">
-          <span>当前角色</span>
+          <span>账号权限</span>
           <NativeSelect defaultValue={role} name="role">
             <NativeSelectOption value="all">全部角色</NativeSelectOption>
             <NativeSelectOption value="moderator">审核员</NativeSelectOption>
@@ -99,7 +99,7 @@ export function PublisherList({
               <div className="c-admin-row__actions">
                 <Button asChild variant="outline">
                   <Link href={publisherAdministrationDetailRoute(publisher.publisherId)}>
-                    查看治理详情
+                    查看详情
                   </Link>
                 </Button>
               </div>

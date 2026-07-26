@@ -1,0 +1,84 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
+
+import {
+  isRetryableWorkshopDataError,
+  parseRetryAfterMilliseconds,
+  requestWorkshopData,
+  shouldWithdrawWorkshopData,
+  WorkshopDataError,
+} from './http';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('Workshop client data HTTP policy', () => {
+  it('honors seconds and date Retry-After values', () => {
+    expect(parseRetryAfterMilliseconds('3', 1_000)).toBe(3_000);
+    expect(parseRetryAfterMilliseconds(
+      'Thu, 01 Jan 1970 00:00:05 GMT',
+      1_000,
+    )).toBe(4_000);
+    expect(parseRetryAfterMilliseconds('invalid', 1_000)).toBeNull();
+  });
+
+  it('retries only network failures and 503 responses', () => {
+    expect(isRetryableWorkshopDataError(
+      new WorkshopDataError('network', 'offline'),
+    )).toBe(true);
+    expect(isRetryableWorkshopDataError(
+      new WorkshopDataError('http', 'unavailable', 503),
+    )).toBe(true);
+    for (const status of [400, 401, 403, 404, 409, 422, 429]) {
+      expect(isRetryableWorkshopDataError(
+        new WorkshopDataError('http', 'terminal', status),
+      )).toBe(false);
+    }
+    expect(isRetryableWorkshopDataError(
+      new WorkshopDataError('decode', 'invalid', 200),
+    )).toBe(false);
+  });
+
+  it('withdraws cached private data for access failures only', () => {
+    for (const status of [401, 403, 404]) {
+      expect(shouldWithdrawWorkshopData(
+        new WorkshopDataError('http', 'denied', status),
+      )).toBe(true);
+    }
+    expect(shouldWithdrawWorkshopData(
+      new WorkshopDataError('http', 'conflict', 409),
+    )).toBe(false);
+    expect(shouldWithdrawWorkshopData(
+      new WorkshopDataError('network', 'offline'),
+    )).toBe(false);
+  });
+
+  it('treats successful but invalid JSON contracts as terminal decode errors', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(
+      JSON.stringify({ value: 'wrong' }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    )));
+
+    await expect(requestWorkshopData(
+      '/workshop/api/test',
+      z.object({ value: z.number() }),
+    )).rejects.toMatchObject({ kind: 'decode', status: 200 });
+  });
+
+  it('keeps a non-JSON 503 retryable and honors Retry-After', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('upstream unavailable', {
+      status: 503,
+      headers: { 'Retry-After': '4' },
+    })));
+
+    await expect(requestWorkshopData(
+      '/workshop/api/test',
+      z.object({ value: z.number() }),
+    )).rejects.toMatchObject({
+      kind: 'http',
+      status: 503,
+      retryAfterMilliseconds: 4_000,
+    });
+  });
+});

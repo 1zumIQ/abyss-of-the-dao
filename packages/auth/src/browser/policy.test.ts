@@ -1,0 +1,107 @@
+import { describe, expect, it } from 'vitest';
+
+import { WIKI_APPLAUSE_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
+import { selectAuthPlan } from './policy';
+import type { AuthCapabilities, AuthPlanInput, AuthSurface } from './types';
+
+const AVAILABLE: AuthCapabilities = {
+  embedCookieRoundTrip: 'available',
+  dpopKey: 'unavailable',
+  storageAccess: 'unknown',
+  externalBrowser: 'unavailable',
+};
+
+function input(
+  surface: AuthSurface,
+  capabilities: AuthCapabilities = AVAILABLE,
+): AuthPlanInput {
+  return {
+    surface,
+    accessClass: 'full-session',
+    capabilities,
+    consumerPolicyId: null,
+    preferredTopLevelNavigation: 'popup',
+  };
+}
+
+describe('AuthPlanPolicy', () => {
+  it.each([
+    ['wiki-top-level', 'primary-cookie', 'popup'],
+    ['wiki-iframe', 'embed-cookie', 'popup'],
+    ['workshop-top-level', 'primary-cookie', 'popup'],
+    ['workshop-tavern-iframe', 'embed-cookie', 'popup'],
+  ] as const)('selects the stable Cookie plan for %s', (surface, session, navigation) => {
+    expect(selectAuthPlan(input(surface))).toEqual({
+      kind: 'selected',
+      plan: { kind: 'cookie-session', navigation, session },
+    });
+  });
+
+  it('keeps the existing Wiki redirect and verified external navigation choices pure', () => {
+    expect(selectAuthPlan({
+      ...input('wiki-top-level'),
+      preferredTopLevelNavigation: 'redirect',
+    })).toMatchObject({ plan: { navigation: 'redirect', session: 'primary-cookie' } });
+    expect(selectAuthPlan(input('wiki-iframe', {
+      ...AVAILABLE,
+      externalBrowser: 'available',
+    }))).toMatchObject({ plan: { navigation: 'external-browser', session: 'embed-cookie' } });
+  });
+
+  it('distinguishes unknown from explicitly unavailable embed Cookie capability', () => {
+    expect(selectAuthPlan(input('workshop-tavern-iframe', {
+      ...AVAILABLE,
+      embedCookieRoundTrip: 'unknown',
+    }))).toEqual({ kind: 'indeterminate', reason: 'capability-unknown' });
+    expect(selectAuthPlan(input('workshop-tavern-iframe', {
+      ...AVAILABLE,
+      embedCookieRoundTrip: 'unavailable',
+      dpopKey: 'available',
+    }))).toEqual({ kind: 'unavailable', reason: 'capability-unavailable' });
+  });
+
+  it('never adds a consumer policy to a Cookie plan', () => {
+    const decision = selectAuthPlan(input('wiki-iframe'));
+    expect(decision.kind).toBe('selected');
+    if (decision.kind !== 'selected') return;
+    expect(decision.plan.kind).toBe('cookie-session');
+    expect('consumerPolicyId' in decision.plan).toBe(false);
+  });
+
+  it('selects the fixed applause DPoP plan only for a Tauri consumer', () => {
+    expect(selectAuthPlan({
+      ...input('tauri-wiki-iframe', {
+        ...AVAILABLE,
+        embedCookieRoundTrip: 'unavailable',
+        dpopKey: 'available',
+        externalBrowser: 'available',
+      }),
+      accessClass: 'consumer',
+      consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+    })).toEqual({
+      kind: 'selected',
+      plan: {
+        kind: 'dpop-consumer',
+        navigation: 'external-browser',
+        session: 'dpop',
+        consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+      },
+    });
+  });
+
+  it.each([
+    ['wiki-iframe', 'consumer'],
+    ['workshop-tavern-iframe', 'full-session'],
+    ['workshop-tavern-iframe', 'consumer'],
+  ] as const)('does not grant DPoP to %s %s access', (surface, accessClass) => {
+    expect(selectAuthPlan({
+      ...input(surface, {
+        ...AVAILABLE,
+        embedCookieRoundTrip: 'unavailable',
+        dpopKey: 'available',
+      }),
+      accessClass,
+      consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+    })).toEqual({ kind: 'unavailable', reason: 'capability-unavailable' });
+  });
+});

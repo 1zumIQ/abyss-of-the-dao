@@ -5,7 +5,7 @@ import {
 } from '@/modules/identity/domain';
 import {
   commitWorkshopProfileMutation,
-  hasWorkshopPrimarySession,
+  hasWorkshopSession,
   type WorkshopRequestIdentity,
 } from '@/modules/identity/server';
 import type {
@@ -68,7 +68,7 @@ export function createWorkshopPackageReleaseReadRequestService<Transaction>(
   identity: WorkshopRequestIdentity<Transaction>,
   governance: WorkshopPackageReleaseReadService<Transaction>,
   hasVerifiedSession: WorkshopPackageReleaseSessionVerifier =
-    hasWorkshopPrimarySession,
+    hasWorkshopSession,
 ): WorkshopPackageReleaseReadRequestService {
   return Object.freeze({
     async readPackageReleases(request, packageRecordId, query, environment) {

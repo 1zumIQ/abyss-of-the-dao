@@ -4,6 +4,7 @@ import {
   createLocalPreviewProposalStateV1,
   deepFreezeLocalPreviewValue,
   evaluateLocalPreviewVerdictV1,
+  isLocalSnapshotCoverageComplete,
   migrateLocalPreviewExactReleaseV1,
   type HydratedReleaseDocumentClosureV1,
   type LocalPreviewActualStateV1,
@@ -78,7 +79,7 @@ function proposedPackageForPin(
   closure: HydratedReleaseDocumentClosureV1 | null,
   actualPackageIds: ReadonlySet<string>,
 ): LocalPreviewProposedPackageV1 {
-  const registryPackage = registryIndex.wire.packages.find(
+  const registryPackage = registryIndex.current.packages.find(
     (candidate) => candidate.packageId === packageId,
   );
   if (
@@ -259,7 +260,10 @@ function contentAndScopeDiagnostics(
   )))) {
     diagnostics.push(Object.freeze({ code: 'MODIFIED_LOCAL_CONTENT' }));
   }
-  if (state.actual?.coverage === 'partial') {
+  if (
+    state.actual
+    && !isLocalSnapshotCoverageComplete(state.actual.coverage)
+  ) {
     diagnostics.push(Object.freeze({ code: 'EXTERNAL_SCOPE_UNVERIFIED' }));
   }
   return Object.freeze(diagnostics);
@@ -466,10 +470,11 @@ export function createLocalPreviewProjectionV1(
     createLocalPreviewDiffV1(state),
     input.closure,
   );
+  const hasDirectChanges = Object.values(diff.summary).some((count) => count > 0);
   const verdict = proposalVerdict(state, input);
   const kind: LocalPreviewProjectionV1['kind'] = verdict.status === 'verdict'
     ? 'resolved'
-    : input.packageIntents.size > 0
+    : input.packageIntents.size > 0 || hasDirectChanges
       ? 'intent-overlay'
     : input.actual === null
       ? 'empty'

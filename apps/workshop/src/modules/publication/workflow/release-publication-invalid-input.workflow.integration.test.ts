@@ -12,6 +12,9 @@ import {
 import {
   resetWorkshopPublicationWorkflowStepService,
 } from '../../../../tooling/testing/publication-workflow-step-service';
+import {
+  withExpectedWorkflowRuntimeError,
+} from '../../../../tooling/testing/with-expected-workflow-runtime-error';
 import { releasePublicationWorkflow } from './release-publication';
 
 afterEach(() => {
@@ -20,15 +23,23 @@ afterEach(() => {
 
 it('rejects malformed durable input before the first business step', async () => {
   const { service, registryService } = installPublicationWorkflowTestContext();
-  const started = await start(releasePublicationWorkflow, [{
-    schemaVersion: 2,
-    data: publicationWorkflowTestInput,
-  }]);
-  const run = getRun<PublicationWorkflowResultEnvelopeV1>(started.runId);
-
-  const failure: unknown = await run.returnValue.then(
-    () => undefined,
-    (error: unknown) => error,
+  const { failure, run } = await withExpectedWorkflowRuntimeError(
+    {
+      errorName: 'FatalError',
+      stackMessage: 'Publication Workflow durable boundary is invalid',
+    },
+    async () => {
+      const started = await start(releasePublicationWorkflow, [{
+        schemaVersion: 2,
+        data: publicationWorkflowTestInput,
+      }]);
+      const run = getRun<PublicationWorkflowResultEnvelopeV1>(started.runId);
+      const failure: unknown = await run.returnValue.then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+      return { failure, run };
+    },
   );
   expect(WorkflowRunFailedError.is(failure)).toBe(true);
   await expect(run.status).resolves.toBe('failed');

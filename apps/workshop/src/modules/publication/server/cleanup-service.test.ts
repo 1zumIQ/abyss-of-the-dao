@@ -4,14 +4,16 @@ import { describe, expect, it, vi } from 'vitest';
 import { getDownloadUrl } from '@vercel/blob';
 
 import {
+  PUBLICATION_ARTIFACT_CONTENT_TYPE,
   PUBLICATION_ASSET_CONTENT_TYPE,
   REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
   blobCleanupObjectUrlV2,
   publicationObjectUrl,
-  type BlobCleanupItemDataV2,
+  type BlobCleanupItemDataV3,
 } from '@/modules/publication/domain';
 import {
   buildRegistryReleaseDocumentBlobPathname,
+  buildReleaseArtifactBlobPathname,
   buildReleaseImageBlobPathname,
   type WorkshopBlobMetadata,
   type WorkshopBlobPlatformPort,
@@ -47,6 +49,7 @@ const publicOrigin = 'https://public.example';
 const url = publicationObjectUrl(publicOrigin, pathname);
 const downloadUrl = getDownloadUrl(url);
 const destination = Object.freeze({
+  store: 'public' as const,
   url,
   downloadUrl,
   etag: 'cleanup-etag',
@@ -62,15 +65,30 @@ const releaseDocumentPathname = buildRegistryReleaseDocumentBlobPathname({
 });
 const releaseDocumentUrl = blobCleanupObjectUrlV2(publicOrigin, releaseDocumentPathname);
 const releaseDocumentDestination = Object.freeze({
+  store: 'public' as const,
   url: releaseDocumentUrl,
   downloadUrl: getDownloadUrl(releaseDocumentUrl),
   etag: 'release-document-etag',
   contentType: REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
 });
+const artifactBytes = Buffer.from('private-artifact-cleanup', 'utf8');
+const artifactSha256 = createHash('sha256').update(artifactBytes).digest('hex');
+const artifactPathname = buildReleaseArtifactBlobPathname({
+  packageRecordId: ids.packageRecord,
+  version: '1.0.0',
+});
+const privateArtifactUrl =
+  `https://private-workshop-store.example/${artifactPathname}`;
+const privateArtifactDestination = Object.freeze({
+  store: 'private' as const,
+  url: privateArtifactUrl,
+  etag: 'private-artifact-etag',
+  contentType: PUBLICATION_ARTIFACT_CONTENT_TYPE,
+});
 
 function pendingItem(
-  overrides: Partial<BlobCleanupItemDataV2> = {},
-): BlobCleanupItemDataV2 {
+  overrides: Partial<BlobCleanupItemDataV3> = {},
+): BlobCleanupItemDataV3 {
   return {
     cleanupItemId: ids.item,
     cleanupBatchId: ids.batch,
@@ -80,7 +98,8 @@ function pendingItem(
     buildPlanHash: 'a'.repeat(64),
     objectInventoryHash: 'b'.repeat(64),
     environment: 'preview',
-    publicStoreIdentity: 'workshop-preview-blob-public',
+    store: 'public',
+    storeIdentity: 'workshop-preview-blob-public',
     publicOrigin,
     owner: {
       packageRecordId: ids.packageRecord,
@@ -108,10 +127,10 @@ function pendingItem(
     createdAt: '2026-07-19T01:00:00.000Z',
     updatedAt: '2026-07-19T01:00:00.000Z',
     ...overrides,
-  } as BlobCleanupItemDataV2;
+  } as BlobCleanupItemDataV3;
 }
 
-function deletingItem(item: BlobCleanupItemDataV2): BlobCleanupItemDataV2 {
+function deletingItem(item: BlobCleanupItemDataV3): BlobCleanupItemDataV3 {
   return {
     ...item,
     status: 'deleting',
@@ -121,12 +140,12 @@ function deletingItem(item: BlobCleanupItemDataV2): BlobCleanupItemDataV2 {
     deletedAt: null,
     failure: null,
     updatedAt: '2026-07-19T01:00:00.010Z',
-  } as BlobCleanupItemDataV2;
+  } as BlobCleanupItemDataV3;
 }
 
 function pendingReleaseDocumentItem(
-  itemDestination: BlobCleanupItemDataV2['destination'] = releaseDocumentDestination,
-): BlobCleanupItemDataV2 {
+  itemDestination: BlobCleanupItemDataV3['destination'] = releaseDocumentDestination,
+): BlobCleanupItemDataV3 {
   return pendingItem({
     sourceObjectId: ids.item2,
     ordinal: 101,
@@ -138,6 +157,24 @@ function pendingReleaseDocumentItem(
       sha256: releaseDocumentSha256,
       byteLength: releaseDocumentBytes.byteLength,
       mediaType: REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
+    },
+    destination: itemDestination,
+  });
+}
+
+function pendingPrivateArtifactItem(
+  itemDestination: BlobCleanupItemDataV3['destination'] =
+    privateArtifactDestination,
+): BlobCleanupItemDataV3 {
+  return pendingItem({
+    ordinal: 1,
+    store: 'private',
+    storeIdentity: 'workshop-preview-blob-private',
+    pathname: artifactPathname,
+    object: {
+      kind: 'artifact',
+      sha256: artifactSha256,
+      byteLength: artifactBytes.byteLength,
     },
     destination: itemDestination,
   });
@@ -160,7 +197,7 @@ function persistence(
         ...(itemById.get(input.cleanupItemId) ?? pendingItem()),
         destination: input.destination,
         updatedAt: input.updatedAt,
-      } as BlobCleanupItemDataV2;
+      } as BlobCleanupItemDataV3;
       itemById.set(input.cleanupItemId, frozen);
       return frozen;
     }),
@@ -251,7 +288,57 @@ function blobPlatform(
   };
 }
 
-function cleanupClaim(items: readonly BlobCleanupItemDataV2[]): PublicationCleanupClaim {
+function privateBlobPlatform() {
+  let exists = true;
+  const privateMetadata = (): WorkshopBlobMetadata<'private'> => ({
+    pathname: artifactPathname,
+    url: privateArtifactUrl,
+    contentType: PUBLICATION_ARTIFACT_CONTENT_TYPE,
+    contentDisposition: 'attachment',
+    cacheControl: 'private, max-age=300',
+    etag: privateArtifactDestination.etag,
+    size: artifactBytes.byteLength,
+    uploadedAt: new Date('2026-07-19T01:00:00.000Z'),
+  });
+  const head = vi.fn(async () => exists ? privateMetadata() : null);
+  const get = vi.fn(async () => exists ? {
+    stream: new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(artifactBytes);
+        controller.close();
+      },
+    }),
+    metadata: privateMetadata(),
+  } : null);
+  const deleteObject = vi.fn<
+    WorkshopBlobPlatformPort['privateStore']['delete']
+  >(async () => {
+    exists = false;
+  });
+  const publicHead = vi.fn();
+  const publicGet = vi.fn();
+  const platform = {
+    environment: 'preview',
+    publicStore: {
+      access: 'public',
+      head: publicHead,
+      get: publicGet,
+      delete: vi.fn(),
+      put: vi.fn(),
+    },
+    privateStore: {
+      access: 'private',
+      head,
+      get,
+      delete: deleteObject,
+      put: vi.fn(),
+      handleUpload: vi.fn(),
+    },
+  } as unknown as WorkshopBlobPlatformPort;
+  return { deleteObject, get, head, platform, publicGet, publicHead };
+}
+
+function cleanupClaim(items: readonly BlobCleanupItemDataV3[]): PublicationCleanupClaim {
   return Object.freeze({
     kind: 'cleanup',
     cleanupBatchId: ids.batch,
@@ -398,6 +485,24 @@ describe('Workshop publication cleanup service', () => {
       releaseDocumentPathname,
       expect.objectContaining({ ifMatch: releaseDocumentDestination.etag }),
     );
+  });
+
+  it('GET-verifies and conditionally deletes a private artifact from the private Store', async () => {
+    const item = pendingPrivateArtifactItem();
+    const port = persistence([cleanupClaim([item])]);
+    const blobs = privateBlobPlatform();
+
+    await expect(service(port, blobs.platform).runCleanupBatch(4)).resolves.toMatchObject({
+      completedCount: 1,
+      failedCount: 0,
+    });
+    expect(blobs.get).toHaveBeenCalledOnce();
+    expect(blobs.deleteObject).toHaveBeenCalledWith(
+      artifactPathname,
+      expect.objectContaining({ ifMatch: privateArtifactDestination.etag }),
+    );
+    expect(blobs.publicHead).not.toHaveBeenCalled();
+    expect(blobs.publicGet).not.toHaveBeenCalled();
   });
 
   it('recovers and deletes a Registry ReleaseDocument written before its ledger update', async () => {

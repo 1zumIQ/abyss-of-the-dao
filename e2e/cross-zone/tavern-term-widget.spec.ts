@@ -829,6 +829,119 @@ test('Tavern widget installs into the parent page from a JS-Slash-Runner-like if
   await expect(page.locator('#user dao-term')).toHaveCount(0);
 });
 
+test('Preview loader mounts draggable diagnostics without closing the configuration helper', async ({ page }) => {
+  await page.goto('/scripts/fixture.html?no-auto=1');
+
+  await page.evaluate(() => {
+    const style = document.createElement('style');
+    style.textContent = `
+      #bp-switch-bubble {
+        position: fixed;
+        top: 40vh;
+        left: 3.75rem;
+        width: 2.5rem;
+        height: 2.5rem;
+        z-index: 1000000;
+      }
+      #bp-switch-panel {
+        position: fixed;
+        top: 35vh;
+        left: 6.875rem;
+        display: none;
+        z-index: 999998;
+      }
+    `;
+    document.head.append(style);
+    const helperBubble = document.createElement('button');
+    helperBubble.id = 'bp-switch-bubble';
+    helperBubble.type = 'button';
+    helperBubble.textContent = '配';
+    helperBubble.setAttribute('aria-label', '道渊配置小助手');
+    const helperPanel = document.createElement('aside');
+    helperPanel.id = 'bp-switch-panel';
+    helperPanel.textContent = '配置小助手面板';
+    helperBubble.addEventListener('click', (event) => {
+      event.stopPropagation();
+      helperPanel.style.display = helperPanel.style.display === 'block' ? 'none' : 'block';
+    });
+    document.addEventListener('click', (event) => {
+      if (!helperPanel.contains(event.target as Node) && event.target !== helperBubble) {
+        helperPanel.style.display = 'none';
+      }
+    });
+    document.body.append(helperBubble, helperPanel);
+
+    const iframe = document.createElement('iframe');
+    iframe.hidden = true;
+    document.body.append(iframe);
+    const iframeDocument = iframe.contentDocument;
+    if (!iframeDocument) {
+      throw new Error('Missing iframe document');
+    }
+    iframeDocument.open();
+    iframeDocument.write(`<!doctype html>
+      <html>
+        <body>
+          <script type="module">
+            await import('/scripts/preview/latest/daoyuan-term-widget.min.js?iframe-preview=1');
+          <\/script>
+        </body>
+      </html>`);
+    iframeDocument.close();
+  });
+
+  const diagnosticBubble = page.getByRole('button', {
+    name: '打开 DaoYuan Preview 诊断',
+    exact: true,
+  });
+  await expect(diagnosticBubble).toBeVisible();
+  await expect(page.locator('#assistant dao-term').first()).toBeVisible();
+
+  const helperBubble = page.getByRole('button', { name: '道渊配置小助手', exact: true });
+  await helperBubble.click();
+  await expect(page.locator('#bp-switch-panel')).toBeVisible();
+
+  const beforeDrag = await diagnosticBubble.boundingBox();
+  if (!beforeDrag) {
+    throw new Error('Missing preview diagnostic bubble bounds');
+  }
+  await page.mouse.move(beforeDrag.x + beforeDrag.width / 2, beforeDrag.y + beforeDrag.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(beforeDrag.x - 48, beforeDrag.y + 72, { steps: 5 });
+  await page.mouse.up();
+  const afterDrag = await diagnosticBubble.boundingBox();
+  expect(afterDrag?.x).toBeLessThan(beforeDrag.x - 24);
+  expect(afterDrag?.y).toBeGreaterThan(beforeDrag.y + 40);
+  await expect(page.locator('#bp-switch-panel')).toBeVisible();
+
+  await diagnosticBubble.click();
+  const diagnosticPanel = page.locator('#dao-term-preview-diagnostics-panel');
+  await expect(diagnosticPanel).toBeVisible();
+  await expect(diagnosticPanel.getByRole('textbox', { name: '诊断结果' }))
+    .toHaveValue(/DaoYuan Term Widget Preview 诊断结果/u);
+  await expect(diagnosticPanel.getByRole('textbox', { name: '诊断结果' }))
+    .toHaveValue(/道渊配置小助手: 已检测到/u);
+  await expect(page.locator('#bp-switch-panel')).toBeVisible();
+
+  const layers = await page.evaluate(() => ({
+    diagnosticBubble: Number.parseInt(getComputedStyle(
+      document.querySelector('#dao-term-preview-diagnostics-bubble')!,
+    ).zIndex, 10),
+    diagnosticPanel: Number.parseInt(getComputedStyle(
+      document.querySelector('#dao-term-preview-diagnostics-panel')!,
+    ).zIndex, 10),
+    helperBubble: Number.parseInt(getComputedStyle(document.querySelector('#bp-switch-bubble')!).zIndex, 10),
+    helperPanel: Number.parseInt(getComputedStyle(document.querySelector('#bp-switch-panel')!).zIndex, 10),
+  }));
+  expect(layers.diagnosticBubble).toBeLessThan(layers.helperPanel);
+  expect(layers.diagnosticPanel).toBeLessThan(layers.helperPanel);
+  expect(layers.helperPanel).toBeLessThan(layers.helperBubble);
+
+  await diagnosticPanel.getByRole('button', { name: '关闭诊断面板', exact: true }).click();
+  await expect(diagnosticBubble).toBeVisible();
+  await expect(page.locator('#bp-switch-panel')).toBeVisible();
+});
+
 test('cross-origin embed modal softly dims the host page outside the dialog', async ({ page }) => {
   const parentServer = await startCrossOriginParentServer(
     'http://127.0.0.1:3000/embed/v52/characters/%E6%9E%97%E9%9B%AA',

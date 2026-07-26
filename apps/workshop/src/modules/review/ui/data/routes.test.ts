@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  WorkshopReviewProtocolSchemaVersion,
+  type ListReviewQueueQueryV1,
+} from '@/modules/review/domain';
+import {
+  reviewQueueFilterPath,
+  reviewSubmissionPagePath,
+} from '@/modules/review/ui';
+
+import {
+  reviewPublicationPagePath,
+  reviewQueuePagePath,
+} from './routes';
+import {
+  parseReviewSubmissionSectionSearch,
+} from './submission-routes';
+
+const ids = {
+  publication: '01890d57-02d8-7cc1-98a1-123456789a01',
+  submission: '01890d57-02d8-7cc1-98a1-123456789a02',
+};
+
+describe('review client-data routes', () => {
+  it('constructs a canonical bounded queue route from the decoded query', () => {
+    const query: ListReviewQueueQueryV1 = {
+      schemaVersion: WorkshopReviewProtocolSchemaVersion,
+      data: {
+        packageType: 'mod',
+        cursor: {
+          submittedAt: '2026-07-21T01:02:03.000Z',
+          submissionId: ids.submission,
+        },
+        limit: 60,
+      },
+    };
+    const url = new URL(reviewQueuePagePath(query), 'https://daoyuan.example');
+
+    expect(url.pathname).toBe('/workshop/review');
+    expect(url.searchParams.get('packageType')).toBe('mod');
+    expect(url.searchParams.get('cursor')).toMatch(/^[A-Za-z0-9_-]+$/u);
+    expect(url.searchParams.get('limit')).toBe('60');
+    expect(reviewQueueFilterPath('all')).toBe('/workshop/review');
+    expect(reviewQueueFilterPath('mod')).toBe('/workshop/review?packageType=mod');
+  });
+
+  it('constructs exact submission and publication routes', () => {
+    const submissionUrl = new URL(reviewSubmissionPagePath(ids.submission, {
+      kind: 'style',
+      path: 'assets/snow.css',
+    }), 'https://daoyuan.example');
+
+    expect(submissionUrl.pathname).toBe(
+      `/workshop/review/submissions/${ids.submission}`,
+    );
+    expect(Object.fromEntries(submissionUrl.searchParams)).toEqual({
+      section: 'style',
+      path: 'assets/snow.css',
+    });
+    expect(reviewPublicationPagePath(ids.publication)).toBe(
+      `/workshop/review/publications/${ids.publication}`,
+    );
+    expect(reviewSubmissionPagePath(ids.submission, {
+      kind: 'relations',
+      offset: 0,
+    })).toBe(`/workshop/review/submissions/${ids.submission}?section=relations`);
+  });
+
+  it('parses only exact section-specific page query shapes', () => {
+    expect(parseReviewSubmissionSectionSearch({})).toBeNull();
+    expect(parseReviewSubmissionSectionSearch({
+      section: 'relations',
+      offset: '20',
+    })).toEqual({ kind: 'relations', offset: 20 });
+    expect(parseReviewSubmissionSectionSearch({
+      section: 'package',
+      offset: '1',
+    })).toBeUndefined();
+    expect(parseReviewSubmissionSectionSearch({
+      section: 'entry',
+      entryId: ['one', 'two'],
+    })).toBeUndefined();
+    expect(parseReviewSubmissionSectionSearch({
+      unexpected: 'private',
+    })).toBeUndefined();
+  });
+
+  it('rejects non-domain route identities and section values', () => {
+    expect(() => reviewSubmissionPagePath('//evil.example', null)).toThrow();
+    expect(() => reviewPublicationPagePath('not-a-publication')).toThrow();
+    expect(() => reviewSubmissionPagePath(ids.submission, {
+      kind: 'style',
+      path: '//evil.example',
+    })).toThrow();
+  });
+});

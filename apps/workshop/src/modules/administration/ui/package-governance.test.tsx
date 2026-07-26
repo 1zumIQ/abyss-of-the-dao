@@ -55,10 +55,10 @@ describe('PackageGovernance', () => {
       />,
     );
 
-    expect(screen.getByText('治理状态')).toBeInTheDocument();
+    expect(screen.getByText('上架状态')).toBeInTheDocument();
     expect(screen.getByRole('option', { name: '可用' })).toBeInTheDocument();
     expect(screen.queryByText('公开状态')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '管理 Releases' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: '管理版本' })).toHaveAttribute(
       'href',
       `/workshop/admin/packages/${packageRecordId}`,
     );

@@ -3,6 +3,8 @@ import 'server-only';
 import type { AuthSessionRuntimeConfig } from '@/modules/auth/config';
 import { AUTH_SESSION_TTL_SECONDS } from './session';
 
+export const EMBED_COOKIE_PROBE_TTL_SECONDS = 60;
+
 type CookieDefinition = {
   name: string;
   value: string;
@@ -73,6 +75,37 @@ export function setEmbedSessionCookie(
     partitioned: true,
     sameSite: sessionSameSite(config),
   });
+}
+
+export function embedCookieProbeName(config: AuthSessionRuntimeConfig): string {
+  return config.secureCookies
+    ? '__Host-daoyuan-embed-cookie-probe'
+    : 'daoyuan-embed-cookie-probe-development';
+}
+
+export function setEmbedCookieProbe(
+  response: CookieResponse,
+  challenge: string,
+  config: AuthSessionRuntimeConfig,
+): void {
+  writeAuthCookie(response, embedCookieProbeName(config), challenge, config, {
+    maxAge: EMBED_COOKIE_PROBE_TTL_SECONDS,
+    partitioned: true,
+    sameSite: sessionSameSite(config),
+  });
+}
+
+export function clearEmbedCookieProbe(
+  response: CookieResponse,
+  config: AuthSessionRuntimeConfig,
+): void {
+  expireCookie(
+    response,
+    embedCookieProbeName(config),
+    config,
+    true,
+    sessionSameSite(config),
+  );
 }
 
 function expireCookie(

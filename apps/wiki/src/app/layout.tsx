@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from 'next';
 import { Noto_Sans_SC, Noto_Serif_SC } from 'next/font/google';
-import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
@@ -9,6 +8,9 @@ import { RuntimeChrome } from '@/modules/catalog/preferences/ui';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { ToastProvider } from '@/shared/ui';
 import { CatalogClientComposition } from './composition/CatalogClientComposition';
+import { WikiAnalytics } from './composition/WikiAnalytics';
+import { WikiMobileShell } from './composition/WikiMobileShell';
+import { WikiScrollbarCompatibility } from './composition/WikiScrollbarCompatibility';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
 import './globals.css';
 
@@ -65,8 +67,10 @@ export default function RootLayout({
               <CatalogClientComposition>
                 <ModalInteractionProvider>
                   <RouteModalCoordinatorProvider>
-                    {children}
-                    {modal}
+                    <WikiMobileShell>
+                      {children}
+                      {modal}
+                    </WikiMobileShell>
                     <RuntimeChrome />
                   </RouteModalCoordinatorProvider>
                 </ModalInteractionProvider>
@@ -75,7 +79,8 @@ export default function RootLayout({
           </NuqsAdapter>
         </ToastProvider>
         <SpeedInsights />
-        <Analytics />
+        <WikiAnalytics />
+        <WikiScrollbarCompatibility />
       </body>
     </html>
   );

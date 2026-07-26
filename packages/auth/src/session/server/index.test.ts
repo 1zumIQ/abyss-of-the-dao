@@ -7,6 +7,7 @@ import {
   LEGACY_AUTH_SESSION_AUDIENCE,
   createDiscordSessionToken,
   decryptDiscordSessionToken,
+  inspectRequestSession,
   readRequestSession,
 } from '@daoyuan/auth/session/server';
 import type { AuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
@@ -135,5 +136,45 @@ describe('shared encrypted Discord session', () => {
       NOW,
       AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
     )).resolves.toMatchObject({ source: 'embed', session: { id: embed.session.id } });
+  });
+
+  it('distinguishes a missing session cookie from an invalid session token', async () => {
+    const withoutSessionCookie = new Request('http://127.0.0.1/workshop', {
+      headers: { Cookie: 'unrelated=value' },
+    });
+    const withInvalidSession = new Request('http://127.0.0.1/workshop', {
+      headers: { Cookie: `${config.primaryCookieName}=corrupt` },
+    });
+
+    await expect(inspectRequestSession(withoutSessionCookie, config, NOW)).resolves.toEqual({
+      authenticated: false,
+      reason: 'cookie-missing',
+    });
+    await expect(inspectRequestSession(withInvalidSession, config, NOW)).resolves.toEqual({
+      authenticated: false,
+      reason: 'session-invalid',
+    });
+  });
+
+  it('reports a successful fallback instead of the invalid primary cookie', async () => {
+    const embed = await createDiscordSessionToken({
+      ...identity,
+      id: '987654321098765432',
+    }, config, NOW);
+    const request = new Request('http://127.0.0.1/workshop', {
+      headers: {
+        Cookie: `${config.primaryCookieName}=corrupt; ${config.embedCookieName}=${embed.token}`,
+      },
+    });
+
+    await expect(inspectRequestSession(
+      request,
+      config,
+      NOW,
+      AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
+    )).resolves.toMatchObject({
+      authenticated: true,
+      requestSession: { source: 'embed', session: { id: embed.session.id } },
+    });
   });
 });

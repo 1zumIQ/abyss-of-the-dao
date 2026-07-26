@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
+import { decodeJwt, decodeProtectedHeader } from 'jose';
+import {
+  DPOP_GRANT_AUDIENCE,
+  DPOP_GRANT_SCHEMA_VERSION,
+  DPOP_GRANT_TYPE,
+  WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+  WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+  encodeBoundDpopAttempt,
+} from '@daoyuan/auth/contracts';
 import {
   createOAuthState,
   oauthStateCookieName,
@@ -13,16 +22,32 @@ const repository = vi.hoisted(() => ({
   read: vi.fn(),
   consume: vi.fn(),
 }));
+const dpopRepository = vi.hoisted(() => ({
+  create: vi.fn(),
+  claim: vi.fn(),
+  complete: vi.fn(),
+  read: vi.fn(),
+  consume: vi.fn(),
+}));
 
 vi.mock('@/modules/auth/external-embed/server', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/modules/auth/external-embed/server')>(),
   createRuntimeExternalEmbedAttemptRepository: () => repository,
+}));
+vi.mock('@/modules/auth/dpop-consumer/server', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/modules/auth/dpop-consumer/server')>(),
+  createRuntimeDpopAttemptRepository: () => dpopRepository,
 }));
 
 import { GET } from './route';
 
 const ORIGIN = 'https://daoyuan.mayuworld.com';
 const ATTEMPT_ID = 'a'.repeat(32);
+const DPOP_ATTEMPT = encodeBoundDpopAttempt({
+  attemptId: ATTEMPT_ID,
+  consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+  jkt: 'j'.repeat(43),
+});
 
 async function externalCallbackRequest(query: Record<string, string>): Promise<NextRequest> {
   const config = readDiscordOAuthRuntimeConfig();
@@ -44,6 +69,26 @@ async function externalCallbackRequest(query: Record<string, string>): Promise<N
   });
 }
 
+async function dpopCallbackRequest(query: Record<string, string>): Promise<NextRequest> {
+  const config = readDiscordOAuthRuntimeConfig();
+  const oauth = await createOAuthState({
+    verifier: 'v'.repeat(48),
+    surface: 'embed',
+    mode: 'dpop',
+    returnTo: '/embed/applause',
+    attempt: DPOP_ATTEMPT,
+  }, config);
+  const url = new URL('/api/auth/discord/callback', ORIGIN);
+  for (const [key, value] of Object.entries({ state: oauth.value.state, ...query })) {
+    url.searchParams.set(key, value);
+  }
+  return new NextRequest(url, {
+    headers: {
+      Cookie: `${oauthStateCookieName(config, oauth.value.state)}=${oauth.token}`,
+    },
+  });
+}
+
 describe('/api/auth/discord/callback external mode', () => {
   beforeEach(() => {
     vi.stubEnv('VERCEL_ENV', 'production');
@@ -51,7 +96,9 @@ describe('/api/auth/discord/callback external mode', () => {
     vi.stubEnv('DAOYUAN_AUTH_ORIGIN', ORIGIN);
     vi.stubEnv('DAOYUAN_DISCORD_CLIENT_ID', '123456789012345678');
     vi.stubEnv('DAOYUAN_DISCORD_CLIENT_SECRET', 'discord-secret');
+    vi.stubEnv('APPLAUSE_IP_HMAC_SECRET', Buffer.alloc(32, 9).toString('base64'));
     repository.complete.mockResolvedValue(true);
+    dpopRepository.complete.mockResolvedValue(true);
   });
 
   afterEach(() => {
@@ -113,5 +160,64 @@ describe('/api/auth/discord/callback external mode', () => {
     );
     expect(response.status).toBe(400);
     expect(await response.text()).toContain('登录接力未能完成');
+  });
+
+  it('completes DPoP cancellation without creating a browser session', async () => {
+    const response = await GET(await dpopCallbackRequest({ error: 'access_denied' }));
+
+    expect(dpopRepository.complete).toHaveBeenCalledWith(
+      DPOP_ATTEMPT,
+      { ok: false, error: 'cancelled' },
+    );
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain('已取消 Discord 登录，请返回原页面重试。');
+    expect(response.headers.get('set-cookie')).not.toContain('__Host-daoyuan-session=');
+    expect(repository.complete).not.toHaveBeenCalled();
+  });
+
+  it('stores only a bound persistent grant and writes no session Cookie', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(Response.json({
+        access_token: 'discord-token-1234',
+        token_type: 'Bearer',
+        scope: 'identify guilds',
+      }))
+      .mockResolvedValueOnce(Response.json({
+        id: '123456789012345678',
+        username: 'dao_user',
+        global_name: '道友',
+        avatar: null,
+      }));
+
+    const response = await GET(await dpopCallbackRequest({ code: 'discord_code' }));
+    const completion = dpopRepository.complete.mock.calls[0]?.[1];
+
+    expect(completion).toMatchObject({
+      ok: true,
+      grant: expect.stringMatching(/^[^.]+\.[^.]+\.[^.]+$/u),
+    });
+    const grant = completion?.grant as string;
+    expect(decodeProtectedHeader(grant)).toEqual({
+      alg: 'HS256',
+      typ: DPOP_GRANT_TYPE,
+    });
+    const claims = decodeJwt(grant);
+    expect(claims).toMatchObject({
+      schemaVersion: DPOP_GRANT_SCHEMA_VERSION,
+      iss: 'daoyuan:production',
+      aud: DPOP_GRANT_AUDIENCE,
+      sub: expect.stringMatching(/^[a-f0-9]{64}$/u),
+      consumerPolicyIds: [
+        WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+        WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+      ],
+      cnf: { jkt: DPOP_ATTEMPT.data.jkt },
+    });
+    expect(claims.exp).toBe((claims.iat as number) + 30 * 24 * 60 * 60);
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain('授权已完成，请返回原页面继续点赞');
+    const setCookie = response.headers.get('set-cookie') ?? '';
+    expect(setCookie).not.toContain('__Host-daoyuan-session=');
+    expect(setCookie).toContain('Max-Age=0');
   });
 });

@@ -44,7 +44,7 @@ export default function ChangelogLayout({
             </div>
 
             <div className="c-changelog__layout">
-              <aside className="c-changelog__sidebar">
+              <aside className="c-changelog__sidebar c-scroll-region">
                 <div className="c-changelog__sidebar-inner">
                   <span className="c-changelog__sidebar-title">版本目录</span>
                   <nav className="c-changelog__nav-list">

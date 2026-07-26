@@ -261,7 +261,37 @@
       "methods": [
         "POST"
       ],
+      "routePath": "/api/auth/dpop/attempt"
+    },
+    {
+      "config": {
+        "dynamic": "force-dynamic",
+        "runtime": "nodejs"
+      },
+      "methods": [
+        "POST"
+      ],
+      "routePath": "/api/auth/dpop/attempt/result"
+    },
+    {
+      "config": {
+        "dynamic": "force-dynamic",
+        "runtime": "nodejs"
+      },
+      "methods": [
+        "POST"
+      ],
       "routePath": "/api/auth/embed/bootstrap"
+    },
+    {
+      "config": {
+        "dynamic": "force-dynamic",
+        "runtime": "nodejs"
+      },
+      "methods": [
+        "POST"
+      ],
+      "routePath": "/api/auth/embed/cookie-probe"
     },
     {
       "config": {
@@ -462,9 +492,24 @@
       "routePath": "/api/auth/discord/start"
     },
     {
+      "appPath": "/api/auth/dpop/attempt/result/route",
+      "kind": "route-handler",
+      "routePath": "/api/auth/dpop/attempt/result"
+    },
+    {
+      "appPath": "/api/auth/dpop/attempt/route",
+      "kind": "route-handler",
+      "routePath": "/api/auth/dpop/attempt"
+    },
+    {
       "appPath": "/api/auth/embed/bootstrap/route",
       "kind": "route-handler",
       "routePath": "/api/auth/embed/bootstrap"
+    },
+    {
+      "appPath": "/api/auth/embed/cookie-probe/route",
+      "kind": "route-handler",
+      "routePath": "/api/auth/embed/cookie-probe"
     },
     {
       "appPath": "/api/auth/embed/external/attempt/result/route",

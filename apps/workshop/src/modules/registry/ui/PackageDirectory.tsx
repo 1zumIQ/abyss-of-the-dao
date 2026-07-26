@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
 
-import type { PublicPackageListItemV1 } from '@/modules/registry/domain';
+import type { PublicPackageListItemV2 } from '@/modules/registry/domain';
 
 import { PackageCard } from './PackageCard';
 
 export interface PackageDirectoryProps<
-  Item extends PublicPackageListItemV1 = PublicPackageListItemV1,
+  Item extends PublicPackageListItemV2 = PublicPackageListItemV2,
 > {
   items: readonly Item[];
   hasActiveFilters?: boolean;
@@ -15,7 +15,7 @@ export interface PackageDirectoryProps<
 }
 
 export function PackageDirectory<
-  Item extends PublicPackageListItemV1 = PublicPackageListItemV1,
+  Item extends PublicPackageListItemV2 = PublicPackageListItemV2,
 >({
   items,
   hasActiveFilters = false,

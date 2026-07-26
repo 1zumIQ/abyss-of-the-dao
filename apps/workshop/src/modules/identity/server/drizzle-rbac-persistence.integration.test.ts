@@ -1,13 +1,19 @@
 import { WorkshopIdentityError } from '@/modules/identity/domain';
 import { PGlite } from '@electric-sql/pglite';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
 
-import { createDrizzleWorkshopRbacPersistence } from './drizzle-rbac-persistence';
-import { createWorkshopRbacService } from './rbac-service';
+import {
+  createDrizzleWorkshopAdminBootstrapPersistence,
+  createDrizzleWorkshopRbacPersistence,
+} from './drizzle-rbac-persistence';
+import {
+  createWorkshopAdminBootstrapService,
+  createWorkshopRbacService,
+} from './rbac-service';
 
 const adminProfileId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const targetProfileId = '01890d57-02d8-7cc1-98a1-123456789abd';
@@ -350,6 +356,22 @@ describe('Drizzle Workshop RBAC persistence', () => {
         code: 'PROFILE_BANNED',
       } satisfies Partial<WorkshopIdentityError>);
 
+    expect(await countRows(database, 'workshop_role_grants')).toBe(0);
+    expect(await countRows(database, 'workshop_security_audit_events')).toBe(0);
+  });
+
+  it('inspects an eligible bootstrap target without allocating or writing', async () => {
+    const { database, execute } = await createHarness({ withAdmin: false });
+    const generateId = vi.fn(() => initialAdminGrantId);
+    const service = createWorkshopAdminBootstrapService(
+      createDrizzleWorkshopAdminBootstrapPersistence(execute),
+      generateId,
+    );
+
+    await expect(service.inspectBootstrapAdmin({
+      targetPublisherId,
+    })).resolves.toEqual({ targetProfileId });
+    expect(generateId).not.toHaveBeenCalled();
     expect(await countRows(database, 'workshop_role_grants')).toBe(0);
     expect(await countRows(database, 'workshop_security_audit_events')).toBe(0);
   });

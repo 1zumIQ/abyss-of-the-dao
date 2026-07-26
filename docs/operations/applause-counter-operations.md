@@ -20,7 +20,7 @@ DAOYUAN_DISCORD_CLIENT_SECRET=<Discord application secret>
 - Production、Preview 和 Development 的 callback 都由 `DAOYUAN_AUTH_ORIGIN` 补全，且不带查询参数。
 - Preview Discord Application 注册裸 callback。测试者必须先通过 Deployment Protection 进入 Preview；禁止将 Vercel automation bypass token 放入 OAuth URL。自动化需要绕过保护时，只能在受控请求的服务端 header 中使用 token。
 - 从 Vercel Preview 环境删除历史遗留的 `VERCEL_AUTOMATION_BYPASS_SECRET`；认证运行时不读取该变量。
-- `DAOYUAN_AUTH_ORIGIN` 必须与当前部署的 callback origin 一致，不得使用 Deployment 请求的 Host 动态拼接。
+- `DAOYUAN_AUTH_ORIGIN` 必须与当前部署的 callback 和 DPoP 资源公开 origin 一致，不得使用 Deployment 请求的 Host、forwarded header 或代理后的内部请求 URL 动态拼接。
 - `.env*.local` 保持未跟踪。不得在命令、日志、截图、测试产物或文档中回显 Secret、Token、Cookie、OAuth code/state 或 Discord ID。
 
 缺少认证或账户密钥时，登录、quota 与点赞 POST fail closed；公开页面和榜单仍可用。缺少 Redis 配置时榜单同样按现有存储故障契约返回 `503`。

@@ -39,6 +39,11 @@ import {
 import { alias } from 'drizzle-orm/pg-core';
 
 import type { WorkshopDatabaseTransaction } from './drizzle-profile-persistence';
+import {
+  WorkshopOperatorRoleGrantError,
+  type WorkshopOperatorRoleGrantPersistence,
+  type WorkshopOperatorRoleGrantRecord,
+} from './operator-role-grant';
 import type {
   WorkshopPublisherAdministrationAuditReplay,
   WorkshopPublisherAdministrationPersistence,
@@ -64,6 +69,19 @@ type ProfileRow = Readonly<{
   updatedAt: Date;
   lastSeenAt: Date;
 }>;
+
+type InternalRoleMutationRecord = Readonly<
+  | (WorkshopPublisherRoleMutationRecord & {
+      actorProfileId: string;
+      grantSource: 'admin';
+    })
+  | (WorkshopOperatorRoleGrantRecord & {
+      action: 'grant';
+      actorProfileId: null;
+      expectedAssigned: false;
+      grantSource: 'operator';
+    })
+>;
 
 const canonicalRoleOrder = Object.freeze({
   moderator: 0,
@@ -343,6 +361,51 @@ async function lockMutationContext(
   });
 }
 
+async function hasHistoricalBootstrapGrant(
+  transaction: WorkshopDatabaseTransaction,
+): Promise<boolean> {
+  const [grant] = await transaction
+    .select({ roleGrantId: workshopRoleGrants.roleGrantId })
+    .from(workshopRoleGrants)
+    .where(eq(workshopRoleGrants.grantSource, 'bootstrap'))
+    .limit(1);
+  return grant !== undefined;
+}
+
+async function lockOperatorRoleGrantContext(
+  transaction: WorkshopDatabaseTransaction,
+  targetPublisherId: string,
+) {
+  if (!await hasHistoricalBootstrapGrant(transaction)) {
+    throw new WorkshopOperatorRoleGrantError(
+      'BOOTSTRAP_REQUIRED',
+      'The first Workshop administrator must be bootstrapped before operator grants',
+    );
+  }
+  const [targetProfile] = await transaction
+    .select({
+      profileId: workshopPublisherProfiles.profileId,
+      publisherId: workshopPublisherProfiles.publisherId,
+      securityRevision: workshopPublisherProfiles.securityRevision,
+      status: workshopPublisherProfiles.status,
+    })
+    .from(workshopPublisherProfiles)
+    .where(eq(workshopPublisherProfiles.publisherId, targetPublisherId))
+    .for('update');
+  if (!targetProfile) {
+    throw new WorkshopOperatorRoleGrantError(
+      'TARGET_PROFILE_NOT_FOUND',
+      'The target Workshop publisher profile does not exist',
+    );
+  }
+  const roles = await readRolesByProfile(transaction, [targetProfile.profileId]);
+  return Object.freeze({
+    actor: null,
+    targetProfile,
+    targetRoles: canonicalRoles(roles.get(targetProfile.profileId) ?? []),
+  });
+}
+
 async function countActiveAdmins(
   transaction: WorkshopDatabaseTransaction,
 ): Promise<number> {
@@ -433,7 +496,7 @@ function assertStatusReplay(
 
 function assertRoleReplay(
   replay: WorkshopPublisherAdministrationAuditReplay & Readonly<{ eventType: string }>,
-  record: WorkshopPublisherRoleMutationRecord,
+  record: InternalRoleMutationRecord,
 ): WorkshopPublisherAdminMutationResultV1 {
   const data = replay.data;
   const expectedAction = record.action === 'grant' ? 'role_granted' : 'role_revoked';
@@ -465,7 +528,7 @@ async function insertAdministrationAudit(
   input: Readonly<{
     mutationId: string;
     eventType: string;
-    actorProfileId: string;
+    actorProfileId: string | null;
     subjectProfileId: string;
     occurredAt: Date;
     data: WorkshopPublisherAdministrationAuditDataV1;
@@ -547,6 +610,155 @@ function releaseHistoryItemFromRow(row: Readonly<{
     throw integrityFailure('Workshop package availability token is invalid');
   }
   return Object.freeze(item.data);
+}
+
+async function mutatePublisherRole(
+  transaction: WorkshopDatabaseTransaction,
+  record: InternalRoleMutationRecord,
+): Promise<WorkshopPublisherAdminMutationResultV1> {
+  let replay = await readAuditReplay(transaction, record.mutationId);
+  if (replay?.actorProfileId === record.actorProfileId) {
+    return assertRoleReplay(replay, record);
+  }
+  await lockAdministrationMutations(transaction);
+  replay = await readAuditReplay(transaction, record.mutationId);
+  if (replay?.actorProfileId === record.actorProfileId) {
+    return assertRoleReplay(replay, record);
+  }
+  const context = record.grantSource === 'admin'
+    ? await lockMutationContext(
+        transaction,
+        record.actorProfileId,
+        record.publisherId,
+      )
+    : await lockOperatorRoleGrantContext(transaction, record.publisherId);
+  if (replay) return assertRoleReplay(replay, record);
+  if (context.targetProfile.securityRevision !== record.expectedSecurityRevision) {
+    throw stateConflict(
+      'The Workshop publisher security revision changed before this command',
+    );
+  }
+  const [activeGrant] = await transaction
+    .select({ roleGrantId: workshopRoleGrants.roleGrantId })
+    .from(workshopRoleGrants)
+    .where(and(
+      eq(workshopRoleGrants.profileId, context.targetProfile.profileId),
+      eq(workshopRoleGrants.role, record.role),
+      isNull(workshopRoleGrants.revokedAt),
+    ))
+    .for('update');
+  const assigned = activeGrant !== undefined;
+  if (assigned !== record.expectedAssigned) {
+    throw stateConflict('The Workshop publisher role changed before this command');
+  }
+  if (record.action === 'grant' && assigned) {
+    throw stateConflict('The Workshop publisher role is already assigned');
+  }
+  if (record.action === 'revoke' && !activeGrant) {
+    throw stateConflict('The Workshop publisher role is not assigned');
+  }
+  if (
+    record.action === 'revoke'
+    && record.role === 'admin'
+    && context.targetProfile.status === 'active'
+    && await countActiveAdmins(transaction) <= 1
+  ) {
+    throw new WorkshopPublisherAdministrationError(
+      'LAST_ACTIVE_ADMIN',
+      'The last active Workshop administrator role cannot be revoked',
+    );
+  }
+
+  const occurredAt = record.createOccurredAt();
+  const before: WorkshopPublisherSecurityStateV1 = Object.freeze({
+    securityRevision: context.targetProfile.securityRevision,
+    status: context.targetProfile.status,
+    roles: [...context.targetRoles],
+  });
+  const securityRevision = nextSecurityRevision(
+    context.targetProfile.securityRevision,
+  );
+  let effectiveRoleGrantId: string;
+  if (record.action === 'grant') {
+    effectiveRoleGrantId = record.createRoleGrantId();
+    await transaction.insert(workshopRoleGrants).values({
+      roleGrantId: effectiveRoleGrantId,
+      profileId: context.targetProfile.profileId,
+      role: record.role,
+      grantSource: record.grantSource,
+      grantedAt: occurredAt,
+      grantedByProfileId: context.actor?.profileId ?? null,
+    });
+  } else {
+    if (!context.actor) {
+      throw integrityFailure('Workshop role revocation requires an administrator actor');
+    }
+    effectiveRoleGrantId = activeGrant!.roleGrantId;
+    await transaction
+      .update(workshopRoleGrants)
+      .set({
+        revokedAt: occurredAt,
+        revokedByProfileId: context.actor.profileId,
+      })
+      .where(eq(workshopRoleGrants.roleGrantId, activeGrant!.roleGrantId));
+  }
+  const afterRoles = canonicalRoles(
+    record.action === 'grant'
+      ? [...context.targetRoles, record.role]
+      : context.targetRoles.filter((role) => role !== record.role),
+  );
+  const after = Object.freeze({
+    securityRevision,
+    status: context.targetProfile.status,
+    roles: afterRoles,
+  } satisfies WorkshopPublisherSecurityStateV1);
+  const [updated] = await transaction
+    .update(workshopPublisherProfiles)
+    .set({
+      securityRevision,
+      updatedAt: occurredAt,
+    })
+    .where(and(
+      eq(workshopPublisherProfiles.profileId, context.targetProfile.profileId),
+      eq(
+        workshopPublisherProfiles.securityRevision,
+        context.targetProfile.securityRevision,
+      ),
+    ))
+    .returning({ securityRevision: workshopPublisherProfiles.securityRevision });
+  if (updated?.securityRevision !== securityRevision) {
+    throw stateConflict(
+      'The Workshop publisher security revision changed before this command',
+    );
+  }
+  const auditAction = record.action === 'grant'
+    ? 'role_granted' as const
+    : 'role_revoked' as const;
+  await insertAdministrationAudit(transaction, {
+    mutationId: record.mutationId,
+    eventType: record.action === 'grant'
+      ? WORKSHOP_PUBLISHER_ROLE_GRANTED_AUDIT_EVENT_TYPE
+      : WORKSHOP_PUBLISHER_ROLE_REVOKED_AUDIT_EVENT_TYPE,
+    actorProfileId: context.actor?.profileId ?? null,
+    subjectProfileId: context.targetProfile.profileId,
+    occurredAt,
+    data: {
+      action: auditAction,
+      mutationId: record.mutationId,
+      publisherId: record.publisherId,
+      role: record.role,
+      roleGrantId: effectiveRoleGrantId,
+      reason: record.reason,
+      before,
+      after,
+    },
+  });
+  return Object.freeze({
+    mutationId: record.mutationId,
+    publisherId: record.publisherId,
+    ...after,
+    occurredAt: occurredAt.toISOString(),
+  });
 }
 
 export function createDrizzleWorkshopPublisherAdministrationPersistence():
@@ -973,147 +1185,49 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
     },
 
     async mutateRole(transaction, record) {
-      let replay = await readAuditReplay(transaction, record.mutationId);
-      if (replay?.actorProfileId === record.actorProfileId) {
-        return assertRoleReplay(replay, record);
-      }
-      await lockAdministrationMutations(transaction);
-      replay = await readAuditReplay(transaction, record.mutationId);
-      if (replay?.actorProfileId === record.actorProfileId) {
-        return assertRoleReplay(replay, record);
-      }
-      const context = await lockMutationContext(
-        transaction,
-        record.actorProfileId,
-        record.publisherId,
-      );
-      if (replay) {
-        return assertRoleReplay(replay, record);
-      }
-      if (context.targetProfile.securityRevision !== record.expectedSecurityRevision) {
-        throw stateConflict(
-          'The Workshop publisher security revision changed before this command',
-        );
-      }
-      const [activeGrant] = await transaction
-        .select({ roleGrantId: workshopRoleGrants.roleGrantId })
-        .from(workshopRoleGrants)
-        .where(and(
-          eq(workshopRoleGrants.profileId, context.targetProfile.profileId),
-          eq(workshopRoleGrants.role, record.role),
-          isNull(workshopRoleGrants.revokedAt),
-        ))
-        .for('update');
-      const assigned = activeGrant !== undefined;
-      if (assigned !== record.expectedAssigned) {
-        throw stateConflict('The Workshop publisher role changed before this command');
-      }
-      if (record.action === 'grant' && assigned) {
-        throw stateConflict('The Workshop publisher role is already assigned');
-      }
-      if (record.action === 'revoke' && !activeGrant) {
-        throw stateConflict('The Workshop publisher role is not assigned');
-      }
-      if (
-        record.action === 'revoke'
-        && record.role === 'admin'
-        && context.targetProfile.status === 'active'
-        && await countActiveAdmins(transaction) <= 1
-      ) {
-        throw new WorkshopPublisherAdministrationError(
-          'LAST_ACTIVE_ADMIN',
-          'The last active Workshop administrator role cannot be revoked',
-        );
-      }
-
-      const occurredAt = record.createOccurredAt();
-      const before: WorkshopPublisherSecurityStateV1 = Object.freeze({
-        securityRevision: context.targetProfile.securityRevision,
-        status: context.targetProfile.status,
-        roles: [...context.targetRoles],
-      });
-      const securityRevision = nextSecurityRevision(
-        context.targetProfile.securityRevision,
-      );
-      let effectiveRoleGrantId: string;
-      if (record.action === 'grant') {
-        effectiveRoleGrantId = record.createRoleGrantId();
-        await transaction.insert(workshopRoleGrants).values({
-          roleGrantId: effectiveRoleGrantId,
-          profileId: context.targetProfile.profileId,
-          role: record.role,
-          grantSource: 'admin',
-          grantedAt: occurredAt,
-          grantedByProfileId: context.actor.profileId,
-        });
-      } else {
-        effectiveRoleGrantId = activeGrant!.roleGrantId;
-        await transaction
-          .update(workshopRoleGrants)
-          .set({
-            revokedAt: occurredAt,
-            revokedByProfileId: context.actor.profileId,
-          })
-          .where(eq(workshopRoleGrants.roleGrantId, activeGrant!.roleGrantId));
-      }
-      const afterRoles = canonicalRoles(
-        record.action === 'grant'
-          ? [...context.targetRoles, record.role]
-          : context.targetRoles.filter((role) => role !== record.role),
-      );
-      const after = Object.freeze({
-        securityRevision,
-        status: context.targetProfile.status,
-        roles: afterRoles,
-      } satisfies WorkshopPublisherSecurityStateV1);
-      const [updated] = await transaction
-        .update(workshopPublisherProfiles)
-        .set({
-          securityRevision,
-          updatedAt: occurredAt,
-        })
-        .where(and(
-          eq(workshopPublisherProfiles.profileId, context.targetProfile.profileId),
-          eq(
-            workshopPublisherProfiles.securityRevision,
-            context.targetProfile.securityRevision,
-          ),
-        ))
-        .returning({ securityRevision: workshopPublisherProfiles.securityRevision });
-      if (updated?.securityRevision !== securityRevision) {
-        throw stateConflict(
-          'The Workshop publisher security revision changed before this command',
-        );
-      }
-      const auditAction = record.action === 'grant'
-        ? 'role_granted' as const
-        : 'role_revoked' as const;
-      await insertAdministrationAudit(transaction, {
-        mutationId: record.mutationId,
-        eventType: record.action === 'grant'
-          ? WORKSHOP_PUBLISHER_ROLE_GRANTED_AUDIT_EVENT_TYPE
-          : WORKSHOP_PUBLISHER_ROLE_REVOKED_AUDIT_EVENT_TYPE,
-        actorProfileId: context.actor.profileId,
-        subjectProfileId: context.targetProfile.profileId,
-        occurredAt,
-        data: {
-          action: auditAction,
-          mutationId: record.mutationId,
-          publisherId: record.publisherId,
-          role: record.role,
-          roleGrantId: effectiveRoleGrantId,
-          reason: record.reason,
-          before,
-          after,
-        },
-      });
-      return Object.freeze({
-        mutationId: record.mutationId,
-        publisherId: record.publisherId,
-        ...after,
-        occurredAt: occurredAt.toISOString(),
+      return mutatePublisherRole(transaction, {
+        ...record,
+        grantSource: 'admin',
       });
     },
   };
   return Object.freeze(persistence);
+}
+
+export function createDrizzleWorkshopOperatorRoleGrantPersistence(): WorkshopOperatorRoleGrantPersistence<WorkshopDatabaseTransaction> {
+  return Object.freeze({
+    async inspectRoleGrant(
+      transaction: WorkshopDatabaseTransaction,
+      targetPublisherId: string,
+    ) {
+      const target = await readTargetProfile(
+        transaction,
+        targetPublisherId,
+        false,
+      );
+      if (!target) return null;
+      const roles = await readRolesByProfile(transaction, [target.profileId]);
+      return Object.freeze({
+        bootstrapCompleted: await hasHistoricalBootstrapGrant(transaction),
+        profileId: target.profileId,
+        publisherId: target.publisherId,
+        roles: canonicalRoles(roles.get(target.profileId) ?? []),
+        securityRevision: target.securityRevision,
+        status: target.status,
+      });
+    },
+
+    grantRole(
+      transaction: WorkshopDatabaseTransaction,
+      record: WorkshopOperatorRoleGrantRecord,
+    ) {
+      return mutatePublisherRole(transaction, {
+        ...record,
+        action: 'grant',
+        actorProfileId: null,
+        expectedAssigned: false,
+        grantSource: 'operator',
+      });
+    },
+  });
 }

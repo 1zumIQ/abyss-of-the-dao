@@ -1,0 +1,228 @@
+'use client';
+
+import {
+  CircleCheck,
+  ExternalLink,
+  LoaderCircle,
+  LogIn,
+  LogOut,
+  ShieldCheck,
+  UserRound,
+} from 'lucide-react';
+import {
+  useId,
+  useState,
+  type ReactNode,
+} from 'react';
+
+import { cn } from '@daoyuan/ui/cn';
+import { Dialog, DialogContent, DialogTitle } from '@daoyuan/ui/dialog';
+
+export type AccountSettingsIdentity = Readonly<{
+  identityKey: string;
+  avatarUrl: string | null;
+  avatarAlt: string;
+  displayName: string;
+  secondaryLabel: string;
+}>;
+
+export type AccountSettingsDialogClassNames = Readonly<{
+  closeButton?: string;
+  content?: string;
+  header?: string;
+  overlay?: string;
+  title?: string;
+}>;
+
+type AccountSettingsLoginAction =
+  | Readonly<{ loginHref: string; onLogin?: never }>
+  | Readonly<{ loginHref?: never; onLogin(): void }>;
+
+type AccountSettingsDialogCommonProps = Readonly<{
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  providerLabel: string;
+  loading: boolean;
+  account?: AccountSettingsIdentity;
+  accountSupplement?: ReactNode;
+  disconnectedDescription: ReactNode;
+  privacyDescription: ReactNode;
+  error?: string;
+  errorAction?: ReactNode;
+  logoutPending?: boolean;
+  onLogout(): void;
+  title?: ReactNode;
+  sectionLabel?: ReactNode;
+  connectedLabel?: ReactNode;
+  loadingLabel?: ReactNode;
+  loginLabel?: ReactNode;
+  logoutLabel?: ReactNode;
+  classNames?: AccountSettingsDialogClassNames;
+}>;
+
+export type AccountSettingsDialogProps = AccountSettingsDialogCommonProps
+  & AccountSettingsLoginAction;
+
+function AccountSettingsAvatar({ account }: { account: AccountSettingsIdentity }) {
+  const [imageFailed, setImageFailed] = useState(false);
+  const fallbackLabel = Array.from(account.displayName.trim() || account.secondaryLabel.trim())[0]
+    ?? '?';
+
+  return (
+    <span className="c-settings-account__avatar-frame">
+      {account.avatarUrl && !imageFailed ? (
+        <img
+          src={account.avatarUrl}
+          alt={account.avatarAlt}
+          className="c-settings-account__avatar-image"
+          decoding="async"
+          onError={() => setImageFailed(true)}
+        />
+      ) : (
+        <span className="c-settings-account__avatar-fallback" aria-hidden="true">
+          {fallbackLabel}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function AccountPrivacyDisclosure({ children }: { children: ReactNode }) {
+  return (
+    <div className="c-settings-account__disclosure">
+      <ShieldCheck aria-hidden="true" />
+      <p>{children}</p>
+    </div>
+  );
+}
+
+function LoginAction({
+  loginHref,
+  onLogin,
+  children,
+}: Pick<AccountSettingsDialogProps, 'loginHref' | 'onLogin'> & { children: ReactNode }) {
+  const className = 'c-settings-account__action c-settings-account__action--primary';
+  const content = (
+    <>
+      <LogIn aria-hidden="true" />
+      {children}
+      <ExternalLink aria-hidden="true" />
+    </>
+  );
+
+  return loginHref === undefined ? (
+    <button type="button" className={className} onClick={onLogin}>
+      {content}
+    </button>
+  ) : (
+    <a className={className} href={loginHref}>
+      {content}
+    </a>
+  );
+}
+
+export function AccountSettingsDialog({
+  open,
+  onOpenChange,
+  providerLabel,
+  loading,
+  account,
+  accountSupplement,
+  disconnectedDescription,
+  privacyDescription,
+  error,
+  errorAction,
+  logoutPending = false,
+  onLogout,
+  title = '设置',
+  sectionLabel = '账户',
+  connectedLabel = '已连接',
+  loadingLabel = '正在加载账户信息',
+  loginLabel,
+  logoutLabel = '退出登录',
+  loginHref,
+  onLogin,
+  classNames,
+}: AccountSettingsDialogProps) {
+  const accountTitleId = useId();
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        aria-describedby={undefined}
+        className={cn('c-account-settings-dialog__content', classNames?.content)}
+        closeButtonClassName={classNames?.closeButton}
+        overlayClassName={classNames?.overlay}
+      >
+        <div className={cn('c-settings-dialog__header', classNames?.header)}>
+          <DialogTitle className={classNames?.title}>{title}</DialogTitle>
+        </div>
+        <div className="c-settings-dialog__layout">
+          <nav className="c-settings-dialog__navigation" aria-label="设置分区">
+            <button
+              type="button"
+              className="c-settings-dialog__navigation-item is-active"
+              aria-current="page"
+            >
+              <UserRound aria-hidden="true" />
+              {sectionLabel}
+            </button>
+          </nav>
+          <section className="c-settings-dialog__section" aria-labelledby={accountTitleId}>
+            <div className="c-settings-dialog__section-heading">
+              <div className="c-settings-dialog__section-title">
+                <p className="c-settings-dialog__eyebrow">{providerLabel}</p>
+                <div className="c-settings-dialog__section-title-row">
+                  <h2 id={accountTitleId}>{providerLabel} 账户</h2>
+                  {account ? (
+                    <span className="c-settings-account__status">
+                      <CircleCheck aria-hidden="true" />
+                      {connectedLabel}
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+            {loading ? (
+              <div className="c-settings-account__loading" role="status">
+                <LoaderCircle aria-hidden="true" />
+                {loadingLabel}
+              </div>
+            ) : account ? (
+              <div className="c-settings-account">
+                <div className="c-settings-account__identity">
+                  <AccountSettingsAvatar key={account.identityKey} account={account} />
+                  <div>
+                    <strong>{account.displayName}</strong>
+                    <span>{account.secondaryLabel}</span>
+                  </div>
+                </div>
+                {accountSupplement}
+                <AccountPrivacyDisclosure>{privacyDescription}</AccountPrivacyDisclosure>
+                <button
+                  type="button"
+                  className="c-settings-account__action c-settings-account__action--secondary"
+                  disabled={logoutPending}
+                  onClick={onLogout}
+                >
+                  <LogOut aria-hidden="true" />
+                  {logoutPending ? '正在退出' : logoutLabel}
+                </button>
+              </div>
+            ) : (
+              <div className="c-settings-account c-settings-account--disconnected">
+                <p>{disconnectedDescription}</p>
+                <AccountPrivacyDisclosure>{privacyDescription}</AccountPrivacyDisclosure>
+                <LoginAction loginHref={loginHref} onLogin={onLogin}>
+                  {loginLabel ?? `使用 ${providerLabel} 登录`}
+                </LoginAction>
+              </div>
+            )}
+            {error ? <p className="c-settings-account__error" role="alert">{error}</p> : null}
+            {errorAction}
+          </section>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

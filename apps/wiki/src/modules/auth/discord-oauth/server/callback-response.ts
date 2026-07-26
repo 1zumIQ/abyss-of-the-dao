@@ -7,7 +7,7 @@ import {
   encodeAuthResultChannelMessage,
   encodeAuthResultMessage,
   type AuthResultMessage,
-} from '@/modules/auth/contracts';
+} from '@daoyuan/auth/contracts';
 import type { DiscordOAuthRuntimeConfig } from '@/modules/auth/config';
 import type { OAuthState } from './oauth-state';
 
@@ -150,6 +150,23 @@ export function createOAuthCallbackResponse(
   state: OAuthState,
   result: OAuthCallbackResult,
 ): Response {
+  if (state.mode === 'dpop') {
+    const title = result.ok
+      ? 'Discord 已连接'
+      : result.error === 'cancelled' ? '已取消登录' : '连接失败';
+    const description = result.ok
+      ? '授权已完成，请返回原页面继续点赞；当前页面可以关闭。'
+      : result.error === 'cancelled'
+        ? '已取消 Discord 登录，请返回原页面重试。'
+        : '受限点赞授权未能完成，请返回原页面重试。';
+    const script = `
+      if (window.opener && !window.opener.closed) {
+        window.setTimeout(() => window.close(), 150);
+      }
+      document.documentElement.dataset.complete = 'true';
+    `;
+    return renderCallbackPage({ title, description, succeeded: result.ok }, script);
+  }
   if (state.mode === 'external') {
     const title = result.ok
       ? 'Discord 已连接'

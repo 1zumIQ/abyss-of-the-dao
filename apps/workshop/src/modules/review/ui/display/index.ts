@@ -1,5 +1,6 @@
 export * from './LocatorLink';
 export * from './PublicationStatus';
+export * from './ReviewBadge';
 export * from './ReviewDecision';
 export * from './ReviewDiff';
 export * from './ReviewDiffSummary';

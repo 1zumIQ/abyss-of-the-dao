@@ -41,6 +41,8 @@ const packageRestoredAt = '2026-07-20T03:00:00.000Z';
 const releaseDocumentSha256 = 'b'.repeat(64);
 const artifactSha256 = 'c'.repeat(64);
 const indexSha256 = 'd'.repeat(64);
+const artifactPathname =
+  `packages/${ids.packageRecord}/releases/${version}/artifact.dymod`;
 
 const frozenPublisher = {
   publisherId,
@@ -65,6 +67,7 @@ const frozenRelease = {
   },
   dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
   conflicts: {},
+  thumbnail: null,
   releaseDocument: {
     pathname:
       `packages/${ids.packageRecord}/releases/${version}/release-document.json`,
@@ -73,7 +76,6 @@ const frozenRelease = {
     mediaType: 'application/json',
   },
   artifact: {
-    pathname: `packages/${ids.packageRecord}/releases/${version}/artifact.dymod`,
     sha256: artifactSha256,
     byteLength: 1_024,
     mediaType: 'application/vnd.daoyuan.dymod+zip',
@@ -246,8 +248,8 @@ async function seedSuccessfulReleaseLedger(): Promise<void> {
       '8'.repeat(64),
       '9'.repeat(64),
       ids.artifactObject,
-      frozenRelease.artifact.pathname,
-      `https://preview.example/${frozenRelease.artifact.pathname}`,
+      artifactPathname,
+      `https://preview.example/${artifactPathname}`,
       artifactSha256,
       publishedAt,
       yankedAt,

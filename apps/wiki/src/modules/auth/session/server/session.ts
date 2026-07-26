@@ -1,13 +1,15 @@
 import 'server-only';
 
-import type { AuthSessionResponse } from '@/modules/auth/contracts';
+import type { AuthSessionResponse } from '@daoyuan/auth/contracts';
 import type { AuthSessionRuntimeConfig } from '@/modules/auth/config';
 import {
   AUTH_SESSION_PRIMARY_ONLY,
   AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
+  inspectRequestSession as inspectSharedRequestSession,
   readRequestSession as readSharedRequestSession,
   type DiscordSession,
   type RequestSession,
+  type RequestSessionInspection,
 } from '@daoyuan/auth/session/server';
 
 export {
@@ -25,7 +27,24 @@ export type {
   DiscordIdentity,
   DiscordSession,
   RequestSession,
+  RequestSessionInspection,
+  RequestSessionUnauthenticatedReason,
 } from '@daoyuan/auth/session/server';
+
+export function inspectRequestSession(
+  request: Request,
+  config: AuthSessionRuntimeConfig,
+  now = new Date(),
+): Promise<RequestSessionInspection> {
+  // Wiki owns the embed-session lifecycle; other consumers keep the shared
+  // verifier's primary-only default.
+  return inspectSharedRequestSession(
+    request,
+    config,
+    now,
+    AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
+  );
+}
 
 export function readRequestSession(
   request: Request,

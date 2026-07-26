@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
   createLocalPreviewProposalStateV1,
   type LocalPreviewActualStateV1,
   type LocalPreviewPackageContentInventoryV1,
@@ -17,7 +18,7 @@ function actual(
   availability: 'available' | 'withdrawn' = 'available',
 ): LocalPreviewActualStateV1 {
   return {
-    coverage: 'partial',
+    coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     cardContext: 'exact',
     coreVersion: '51.0.0',
     cardManifestHash: `sha256:${'a'.repeat(64)}`,

@@ -151,14 +151,14 @@ function relationMaps(
 ): RelationMaps | null {
   if (node.version === null) return null;
   if (node.kind === 'component') {
-    const component = index.wire.cardManifests
+    const component = index.current.cardManifests
       .find(({ coreVersion }) => coreVersion === node.version)
       ?.components.find(({ id }) => id === node.id);
     return component
       ? { dependencies: component.dependencies, conflicts: component.conflicts }
       : null;
   }
-  const release = index.wire.packages
+  const release = index.current.packages
     .find(({ packageId }) => packageId === node.id)
     ?.releases.find(({ version }) => version === node.version);
   return release

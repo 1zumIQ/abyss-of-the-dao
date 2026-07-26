@@ -27,9 +27,14 @@ describe('ConfirmDialog', () => {
     const onConfirm = vi.fn();
     render(<ConfirmHarness onConfirm={onConfirm} />);
 
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveClass(
+      'c-workshop-overlay__surface--modal',
+    );
     expect(screen.getByText('版本冲突')).toBeInTheDocument();
     expect(screen.getByText('这份草稿已在其他地方被修改。')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+      '这份草稿已在其他地方被修改。',
+    );
 
     fireEvent.click(screen.getByRole('button', { name: '重新载入' }));
     expect(onConfirm).toHaveBeenCalledTimes(1);
@@ -43,6 +48,7 @@ describe('ConfirmDialog', () => {
         open
         onOpenChange={onOpenChange}
         title="删除条目？"
+        description="删除后无法恢复。"
         onConfirm={onConfirm}
       />,
     );
@@ -54,7 +60,14 @@ describe('ConfirmDialog', () => {
 
   it('keeps both actions disabled while busy', () => {
     render(
-      <ConfirmDialog open onOpenChange={() => undefined} title="处理中" busy onConfirm={() => undefined} />,
+      <ConfirmDialog
+        open
+        onOpenChange={() => undefined}
+        title="处理中"
+        description="操作完成前请稍候。"
+        busy
+        onConfirm={() => undefined}
+      />,
     );
 
     expect(screen.getByRole('button', { name: '取消' })).toBeDisabled();
@@ -70,6 +83,7 @@ describe('PromptDialog', () => {
         open
         onOpenChange={() => undefined}
         title="新建样式文件"
+        description="输入草稿内的新样式文件路径。"
         label="文件路径"
         initialValue="assets/"
         onConfirm={onConfirm}
@@ -90,6 +104,7 @@ describe('PromptDialog', () => {
         open
         onOpenChange={() => undefined}
         title="新建样式文件"
+        description="输入草稿内的新样式文件路径。"
         label="文件路径"
         validate={(value) => (value.endsWith('.css') ? null : '路径需要以 .css 结尾。')}
         onConfirm={onConfirm}

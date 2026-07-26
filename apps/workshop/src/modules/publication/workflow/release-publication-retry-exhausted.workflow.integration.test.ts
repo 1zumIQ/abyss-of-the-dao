@@ -16,6 +16,9 @@ import {
 import {
   resetWorkshopPublicationWorkflowStepService,
 } from '../../../../tooling/testing/publication-workflow-step-service';
+import {
+  withExpectedWorkflowRuntimeError,
+} from '../../../../tooling/testing/with-expected-workflow-runtime-error';
 import { releasePublicationWorkflow } from './release-publication';
 
 afterEach(() => {
@@ -31,14 +34,22 @@ it('records safe failure after the initial attempt and three retries', async () 
     order.push('plan_objects');
     throw transientError;
   });
-  const started = await start(releasePublicationWorkflow, [
-    publicationWorkflowInputCodec.encode(publicationWorkflowTestInput),
-  ]);
-  const run = getRun<PublicationWorkflowResultEnvelopeV1>(started.runId);
-
-  const failure: unknown = await run.returnValue.then(
-    () => undefined,
-    (error: unknown) => error,
+  const { failure, run, started } = await withExpectedWorkflowRuntimeError(
+    {
+      errorName: 'Error',
+      stackMessage: 'Release publication failed safely',
+    },
+    async () => {
+      const started = await start(releasePublicationWorkflow, [
+        publicationWorkflowInputCodec.encode(publicationWorkflowTestInput),
+      ]);
+      const run = getRun<PublicationWorkflowResultEnvelopeV1>(started.runId);
+      const failure: unknown = await run.returnValue.then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+      return { failure, run, started };
+    },
   );
   expect(WorkflowRunFailedError.is(failure)).toBe(true);
   await expect(run.status).resolves.toBe('failed');

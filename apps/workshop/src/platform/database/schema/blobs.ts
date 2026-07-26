@@ -7,6 +7,7 @@ import {
   integer,
   pgTable,
   primaryKey,
+  smallint,
   text,
   timestamp,
   unique,
@@ -31,9 +32,8 @@ import { jsSafePositiveIntegerCheck, uuidV7Check } from './shared';
 const WORKSHOP_RAW_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 const WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE = 4_096;
 const WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
-const NORMALIZATION_PEAK_MAX_BYTES =
-  WORKSHOP_RAW_IMAGE_MAX_BYTES + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
-
+const LEGACY_UPLOAD_RETENTION_POLICY_VERSION = 1;
+const CURRENT_UPLOAD_RETENTION_POLICY_VERSION = 2;
 export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents', {
   uploadIntentId: uuid('upload_intent_id').primaryKey(),
   clientRequestId: uuid('client_request_id').notNull(),
@@ -43,6 +43,10 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
   environment: workshopBlobEnvironment('environment').notNull(),
   state: workshopImageUploadIntentState('state').notNull().default('reserved'),
   quarantinePathname: text('quarantine_pathname').notNull(),
+  purpose: text('purpose').notNull().default('asset'),
+  retentionPolicyVersion: smallint('retention_policy_version')
+    .notNull()
+    .default(CURRENT_UPLOAD_RETENTION_POLICY_VERSION),
   declaredByteLength: bigint('declared_byte_length', { mode: 'number' }).notNull(),
   uploadedByteLength: bigint('uploaded_byte_length', { mode: 'number' }),
   reservedBytes: bigint('reserved_bytes', { mode: 'number' }).notNull(),
@@ -108,6 +112,17 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
       = 'quarantine/' || ${table.uploadIntentId}::text || '/source'`,
   ),
   check(
+    'workshop_upload_intents_purpose',
+    sql`${table.purpose} in ('asset', 'cover')`,
+  ),
+  check(
+    'workshop_upload_intents_retention_policy_version',
+    sql`${table.retentionPolicyVersion} in (
+      ${sql.raw(String(LEGACY_UPLOAD_RETENTION_POLICY_VERSION))},
+      ${sql.raw(String(CURRENT_UPLOAD_RETENTION_POLICY_VERSION))}
+    )`,
+  ),
+  check(
     'workshop_upload_intents_declared_bytes_range',
     sql`${table.declaredByteLength} between 1
       and ${sql.raw(String(WORKSHOP_RAW_IMAGE_MAX_BYTES))}`,
@@ -123,19 +138,22 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
   check(
     'workshop_upload_intents_reserved_bytes_range',
     sql`(${table.state} = 'reserved'
-        and ${table.reservedBytes} = ${sql.raw(String(NORMALIZATION_PEAK_MAX_BYTES))})
+        and ${table.reservedBytes}
+          = ${table.declaredByteLength} + ${sql.raw(String(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES))})
       or (${table.state} in ('uploaded', 'processing')
-        and ${table.reservedBytes} = ${sql.raw(String(NORMALIZATION_PEAK_MAX_BYTES))})
+        and ${table.reservedBytes}
+          = ${table.declaredByteLength} + ${sql.raw(String(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES))})
       or (${table.state} in ('ready', 'attached') and (
         (${table.rawReconciledAt} is null
-          and ${table.reservedBytes} = ${sql.raw(String(WORKSHOP_RAW_IMAGE_MAX_BYTES))})
+          and ${table.reservedBytes} = ${table.declaredByteLength})
         or (${table.rawReconciledAt} is not null and ${table.reservedBytes} = 0)
       ))
       or (${table.state} in ('failed', 'expired') and (
         ${table.reservedBytes} = 0
         or ${table.reservedBytes} = ${sql.raw(String(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES))}
-        or ${table.reservedBytes} = ${sql.raw(String(WORKSHOP_RAW_IMAGE_MAX_BYTES))}
-        or ${table.reservedBytes} = ${sql.raw(String(NORMALIZATION_PEAK_MAX_BYTES))}
+        or ${table.reservedBytes} = ${table.declaredByteLength}
+        or ${table.reservedBytes}
+          = ${table.declaredByteLength} + ${sql.raw(String(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES))}
       ))`,
   ),
   check(
@@ -227,7 +245,14 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
     sql`${table.uploadTokenExpiresAt} > ${table.createdAt}
       and ${table.uploadTokenExpiresAt} <= ${table.createdAt} + interval '10 minutes'
       and ${table.expiresAt} >= ${table.uploadTokenExpiresAt}
-      and ${table.expiresAt} <= ${table.createdAt} + interval '24 hours'`,
+      and (
+        (${table.retentionPolicyVersion}
+          = ${sql.raw(String(LEGACY_UPLOAD_RETENTION_POLICY_VERSION))}
+          and ${table.expiresAt} <= ${table.createdAt} + interval '24 hours')
+        or (${table.retentionPolicyVersion}
+          = ${sql.raw(String(CURRENT_UPLOAD_RETENTION_POLICY_VERSION))}
+          and ${table.expiresAt} <= ${table.createdAt} + interval '6 hours')
+      )`,
   ),
   check(
     'workshop_upload_intents_quota_release_shape',
@@ -324,6 +349,7 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
   width: integer('width').notNull(),
   height: integer('height').notNull(),
   byteLength: bigint('byte_length', { mode: 'number' }).notNull(),
+  blurDataUrl: text('blur_data_url').notNull(),
   etag: text('etag'),
   referenceCount: integer('reference_count').notNull().default(0),
   mutableReferenceCount: integer('mutable_reference_count').notNull().default(0),
@@ -385,7 +411,11 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
   check('workshop_private_images_mime', sql`${table.mimeType} = 'image/webp'`),
   check(
     'workshop_private_images_normalizer_version',
-    sql`${table.normalizerVersion} = 'sharp-static-webp-v1'`,
+    sql`${table.normalizerVersion} in (
+      'sharp-static-webp-v1',
+      'sharp-static-lossless-webp-v2',
+      'sharp-static-cover-webp-v1'
+    )`,
   ),
   check(
     'workshop_private_images_dimensions',
@@ -397,6 +427,13 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
     'workshop_private_images_byte_length',
     sql`${table.byteLength} between 1
       and ${sql.raw(String(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES))}`,
+  ),
+  check(
+    'workshop_private_images_blur_data_url',
+    sql`char_length(${table.blurDataUrl}) between 1 and 2048
+      and ${table.blurDataUrl}
+        ~ ('^data:image/webp' || chr(59)
+          || 'base64,([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$')`,
   ),
   check(
     'workshop_private_images_etag',
@@ -434,7 +471,7 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
       and ((${table.state} in ('deleted', 'abandoned'))
         = (${table.deletedAt} is not null))
       and (${table.state} not in ('pending_delete', 'deleted')
-        or ${table.pendingDeleteAt} >= ${table.unreferencedAt} + interval '7 days')
+        or ${table.pendingDeleteAt} >= ${table.unreferencedAt} + interval '24 hours')
       and (${table.state} <> 'abandoning' or ${table.deleteLeaseAcquiredAt} is null
         or ${table.deleteLeaseAcquiredAt}
           >= ${table.pendingDeleteAt} + interval '3 minutes')
@@ -443,7 +480,7 @@ export const workshopPrivateImageObjects = pgTable('workshop_private_image_objec
       and ((${table.state} = 'abandoned') = (${table.reconcileUntilAt} is not null))
       and (${table.reconciledAt} is null or ${table.state} = 'abandoned')
       and (${table.reconcileUntilAt} is null
-        or ${table.reconcileUntilAt} = ${table.pendingDeleteAt} + interval '24 hours')
+        or ${table.reconcileUntilAt} = ${table.pendingDeleteAt} + interval '30 minutes')
       and (${table.reconciledAt} is null
         or ${table.reconciledAt} >= ${table.reconcileUntilAt})`,
   ),

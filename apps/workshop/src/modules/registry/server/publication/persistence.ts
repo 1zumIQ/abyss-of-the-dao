@@ -7,7 +7,7 @@ import {
 import { z } from 'zod';
 
 import type {
-  RegistryAvailablePackageReleaseV1,
+  RegistryAvailablePackageReleaseV3,
   RegistrySnapshotDescriptorWireV1,
   RegistrySnapshotPublicationSourceReadData,
 } from '@/modules/registry/domain';
@@ -375,7 +375,7 @@ export type RegistryReleasePackageProjectionRead =
     packageId: string;
     type: 'dlc';
     publisher: null;
-    releases: readonly RegistryAvailablePackageReleaseV1[];
+    releases: readonly RegistryAvailablePackageReleaseV3[];
     availability: 'available' | 'withdrawn';
     availabilityRevision: number;
     availabilityUpdatedAt: string;
@@ -391,7 +391,7 @@ export type RegistryReleasePackageProjectionRead =
       /** V1 has no Workshop-owned public avatar object. */
       currentAvatarUrl: null;
     }>;
-    releases: readonly RegistryAvailablePackageReleaseV1[];
+    releases: readonly RegistryAvailablePackageReleaseV3[];
     availability: 'available' | 'withdrawn';
     availabilityRevision: number;
     availabilityUpdatedAt: string;

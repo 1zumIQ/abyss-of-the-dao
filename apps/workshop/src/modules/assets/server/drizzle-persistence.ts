@@ -1,11 +1,14 @@
 import 'server-only';
 
 import {
-  normalizedPrivateImageMetadataSchemaV1,
+  normalizedPrivateImageMetadataSchemaV2,
+  WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION,
+  WORKSHOP_COVER_ASSET_PATH,
+  WORKSHOP_COVER_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
-  WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WorkshopImageError,
+  workshopImageUploadPurposeSchema,
   workshopSourceImageMediaTypeSchema,
   type WorkshopImageErrorCode,
 } from '@/modules/assets/domain';
@@ -57,14 +60,19 @@ import type {
   PrivateImagePreviewDescriptor,
   ReadyImageClaim,
   RecordUploadCallbackRecord,
+  ReservedImageClaim,
   UploadCallbackDescriptor,
   WorkshopImageAssetPersistence,
   WorkshopImagePersistenceFailure,
   WorkshopImagePersistenceResult,
 } from './persistence';
+import {
+  WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
+  WORKSHOP_LATE_WRITE_RECONCILIATION_MS,
+  WORKSHOP_UPLOAD_RETENTION_POLICY_VERSION,
+} from './retention-policy';
 
 type PackageType = 'dlc' | 'mod';
-const ABANDONING_IMAGE_QUIESCENCE_MS = 3 * 60 * 1_000;
 
 const failure = (code: WorkshopImageErrorCode): WorkshopImagePersistenceFailure => ({
   ok: false,
@@ -183,6 +191,7 @@ function mapIntent(row: UploadIntentRow): PersistedUploadIntent | null {
     draftId: row.draftId,
     environment: row.environment,
     quarantinePathname: asServerOwnedPathname(row.quarantinePathname),
+    purpose: workshopImageUploadPurposeSchema.parse(row.purpose),
     declaredByteLength: row.declaredByteLength,
     reservedBytes: row.reservedBytes,
     uploadTokenExpiresAt: row.uploadTokenExpiresAt,
@@ -191,7 +200,7 @@ function mapIntent(row: UploadIntentRow): PersistedUploadIntent | null {
 }
 
 function mapPrivateObject(row: PrivateObjectRow): PersistedPrivateImageObject {
-  const metadata = normalizedPrivateImageMetadataSchemaV1.parse({
+  const metadata = normalizedPrivateImageMetadataSchemaV2.parse({
     normalizerVersion: row.normalizerVersion,
     blobId: row.blobId,
     sha256: row.sha256,
@@ -199,6 +208,7 @@ function mapPrivateObject(row: PrivateObjectRow): PersistedPrivateImageObject {
     width: row.width,
     height: row.height,
     byteLength: row.byteLength,
+    blurDataURL: row.blurDataUrl,
   });
   if (row.packageRecordId === null) {
     throw new WorkshopImageError(
@@ -232,6 +242,7 @@ function exactIntentReplay(
     && row.packageRecordId === packageRecordId
     && row.draftId === record.draftId
     && row.environment === record.environment
+    && row.purpose === record.purpose
     && row.declaredByteLength === record.declaredByteLength
     && row.reservedBytes === record.reservedBytes;
 }
@@ -262,7 +273,8 @@ function sameObjectPlan(
     && object.metadata.mimeType === record.metadata.mimeType
     && object.metadata.width === record.metadata.width
     && object.metadata.height === record.metadata.height
-    && object.metadata.byteLength === record.metadata.byteLength;
+    && object.metadata.byteLength === record.metadata.byteLength
+    && object.metadata.blurDataURL === record.metadata.blurDataURL;
 }
 
 async function lockClaimLineage(
@@ -460,10 +472,19 @@ function mapReadyClaim(
   if (!object || object.state !== 'active' || object.quotaReleasedAt !== null) {
     return failure('PRIVATE_IMAGE_NOT_AVAILABLE');
   }
+  const purpose = workshopImageUploadPurposeSchema.safeParse(intent.purpose);
+  if (!purpose.success) return failure('UPLOAD_INTENT_STATE_CONFLICT');
+  const metadata = mapPrivateObject(object).metadata;
+  const expectedNormalizerVersion = purpose.data === 'cover'
+    ? WORKSHOP_COVER_IMAGE_NORMALIZER_VERSION
+    : WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION;
+  if (metadata.normalizerVersion !== expectedNormalizerVersion) {
+    return failure('UPLOAD_INTENT_STATE_CONFLICT');
+  }
   return success(Object.freeze({
     kind: 'ready' as const,
     uploadIntentId: intent.uploadIntentId,
-    metadata: mapPrivateObject(object).metadata,
+    metadata,
   }));
 }
 
@@ -582,6 +603,8 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         environment: record.environment,
         state: 'reserved',
         quarantinePathname: record.quarantinePathname,
+        purpose: record.purpose,
+        retentionPolicyVersion: WORKSHOP_UPLOAD_RETENTION_POLICY_VERSION,
         declaredByteLength: record.declaredByteLength,
         reservedBytes: record.reservedBytes,
         privateObjectId: record.privateObjectId,
@@ -604,6 +627,7 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         draftId: record.draftId,
         environment: record.environment,
         quarantinePathname: record.quarantinePathname,
+        purpose: record.purpose,
         declaredByteLength: record.declaredByteLength,
         reservedBytes: record.reservedBytes,
         uploadTokenExpiresAt: record.uploadTokenExpiresAt,
@@ -725,7 +749,7 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         if (intent.rawReconciledAt !== null) return success(undefined);
         const earliestCleanupAt = new Date(Math.max(
           record.uploadedAt.getTime(),
-          intent.uploadTokenExpiresAt.getTime() + ABANDONING_IMAGE_QUIESCENCE_MS,
+          intent.uploadTokenExpiresAt.getTime() + WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
         ));
         const cleanupNextAttemptAt = intent.cleanupNextAttemptAt !== null
           && intent.cleanupNextAttemptAt > earliestCleanupAt
@@ -823,6 +847,16 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         return mapReadyClaim(intent, existingObject);
       }
       if (intent.expiresAt <= record.claimedAt) return failure('UPLOAD_INTENT_EXPIRED');
+      if (intent.state === 'reserved') {
+        if (existingObject) return failure('UPLOAD_INTENT_STATE_CONFLICT');
+        return success(Object.freeze({
+          kind: 'reserved',
+          uploadIntentId: intent.uploadIntentId,
+          environment: intent.environment,
+          quarantinePathname: asServerOwnedPathname(intent.quarantinePathname),
+          declaredByteLength: intent.declaredByteLength,
+        }) satisfies ReservedImageClaim);
+      }
       if (intent.state === 'processing' && intent.leaseExpiresAt! > record.claimedAt) {
         return failure('UPLOAD_INTENT_STATE_CONFLICT');
       }
@@ -860,6 +894,7 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         privateObjectId: intent.privateObjectId,
         environment: intent.environment,
         quarantinePathname: asServerOwnedPathname(intent.quarantinePathname),
+        purpose: workshopImageUploadPurposeSchema.parse(intent.purpose),
         declaredByteLength: intent.declaredByteLength,
         uploadedByteLength: intent.uploadedByteLength,
         uploadedContentType: workshopSourceImageMediaTypeSchema.parse(
@@ -901,6 +936,7 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         width: record.metadata.width,
         height: record.metadata.height,
         byteLength: record.metadata.byteLength,
+        blurDataUrl: record.metadata.blurDataURL,
         createdAt: record.plannedAt,
         updatedAt: record.plannedAt,
       });
@@ -1015,7 +1051,7 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         readyAt: record.completedAt,
         cleanupNextAttemptAt: new Date(Math.max(
           record.completedAt.getTime(),
-          intent.uploadTokenExpiresAt.getTime() + ABANDONING_IMAGE_QUIESCENCE_MS,
+          intent.uploadTokenExpiresAt.getTime() + WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
         )),
         updatedAt: record.completedAt,
       }).where(and(
@@ -1047,7 +1083,7 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         leaseExpiresAt: null,
         cleanupNextAttemptAt: new Date(Math.max(
           record.failedAt.getTime(),
-          intent.uploadTokenExpiresAt.getTime() + ABANDONING_IMAGE_QUIESCENCE_MS,
+          intent.uploadTokenExpiresAt.getTime() + WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
         )),
         updatedAt: record.failedAt,
       }).where(and(
@@ -1070,7 +1106,7 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
           state: 'abandoning',
           pendingDeleteAt: record.failedAt,
           deleteNextAttemptAt: new Date(
-            record.failedAt.getTime() + ABANDONING_IMAGE_QUIESCENCE_MS,
+            record.failedAt.getTime() + WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
           ),
           updatedAt: record.failedAt,
         }).where(and(
@@ -1173,6 +1209,26 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
           throw new WorkshopImageError(
             'ASSET_PATH_CONFLICT',
             'The Workshop asset path is already in use',
+          );
+        }
+        const targetPath = createOperation?.path ?? currentAsset!.path;
+        const purpose = workshopImageUploadPurposeSchema.safeParse(intent.purpose);
+        const expectedPurpose = targetPath === WORKSHOP_COVER_ASSET_PATH
+          ? 'cover'
+          : 'asset';
+        if (!purpose.success || purpose.data !== expectedPurpose) {
+          throw new WorkshopImageError(
+            'UPLOAD_PURPOSE_MISMATCH',
+            'The image upload purpose does not match the target asset path',
+          );
+        }
+        const expectedNormalizerVersion = purpose.data === 'cover'
+          ? WORKSHOP_COVER_IMAGE_NORMALIZER_VERSION
+          : WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION;
+        if (object.normalizerVersion !== expectedNormalizerVersion) {
+          throw new WorkshopImageError(
+            'UPLOAD_PURPOSE_MISMATCH',
+            'The normalized image profile does not match the target asset path',
           );
         }
 
@@ -1634,7 +1690,7 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
             state: 'abandoning',
             pendingDeleteAt: record.now,
             deleteNextAttemptAt: new Date(
-              record.now.getTime() + ABANDONING_IMAGE_QUIESCENCE_MS,
+              record.now.getTime() + WORKSHOP_ABANDONING_IMAGE_QUIESCENCE_MS,
             ),
             updatedAt: record.now,
           }).where(and(
@@ -1854,7 +1910,7 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         .orderBy(
           asc(sql`case
             when ${workshopPrivateImageObjects.state} = 'active'
-              then ${workshopPrivateImageObjects.unreferencedAt} + interval '7 days'
+              then ${workshopPrivateImageObjects.unreferencedAt} + interval '24 hours'
             else ${workshopPrivateImageObjects.deleteNextAttemptAt}
           end`),
           asc(workshopPrivateImageObjects.privateObjectId),
@@ -1970,7 +2026,7 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         .for('update');
       if (!object || object.pendingDeleteAt === null) return false;
       const nextIntentReservedBytes = intent?.rawReconciledAt === null
-        ? WORKSHOP_RAW_IMAGE_MAX_BYTES
+        ? intent.declaredByteLength
         : 0;
       const releasedReservationBytes = object.state === 'abandoning' && intent !== undefined
         ? intent.reservedBytes - nextIntentReservedBytes
@@ -1987,7 +2043,7 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         || object.state === 'abandoned';
       const reconcileUntilAt = reconcilesLateWrites
         ? object.reconcileUntilAt ?? new Date(
-          object.pendingDeleteAt.getTime() + 24 * 60 * 60 * 1_000,
+          object.pendingDeleteAt.getTime() + WORKSHOP_LATE_WRITE_RECONCILIATION_MS,
         )
         : null;
       const reconciliationComplete = reconcilesLateWrites
@@ -2065,7 +2121,9 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
       if (!object) return false;
       const reconcileUntilAt = object.state === 'abandoning'
         && object.pendingDeleteAt !== null
-        ? new Date(object.pendingDeleteAt.getTime() + 24 * 60 * 60 * 1_000)
+        ? new Date(
+          object.pendingDeleteAt.getTime() + WORKSHOP_LATE_WRITE_RECONCILIATION_MS,
+        )
         : object.reconcileUntilAt;
       const nextAttemptAt = reconcileUntilAt !== null
         ? new Date(Math.min(

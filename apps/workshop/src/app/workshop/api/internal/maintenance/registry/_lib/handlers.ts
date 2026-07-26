@@ -10,6 +10,7 @@ import {
   createPrivateWorkshopMaintenanceJsonResponse,
   runWorkshopMaintenanceTargets,
 } from '../../_lib/transport';
+import type { WorkshopMaintenanceFailureReporter } from '../../_lib/failure-reporting';
 import {
   workshopRegistryMaintenanceSummarySchemaV1,
   type WorkshopRegistryMaintenanceExecution,
@@ -44,6 +45,7 @@ export type WorkshopRegistryMaintenanceHandlerDependencies = Readonly<{
   environment: Readonly<Record<string, string | undefined>>;
   getMaintenanceService: () => WorkshopRegistryMaintenanceService;
   relayPreviewMaintenance: WorkshopPreviewRegistryMaintenanceRelay;
+  reportFailure: WorkshopMaintenanceFailureReporter;
 }>;
 
 function errorResponse(code: MaintenanceErrorCode, status: number): Response {
@@ -83,7 +85,8 @@ export function createWorkshopRegistryMaintenanceHttpHandlers(
           },
         },
       );
-    } catch {
+    } catch (error) {
+      dependencies.reportFailure(request, error);
       return errorResponse('SERVICE_UNAVAILABLE', 503);
     }
   }

@@ -230,6 +230,8 @@ describe('LocalPreviewGraph', () => {
     });
     expect(props?.ariaLabelConfig['controls.zoomIn.ariaLabel']).toBe('放大依赖图');
     expect(screen.getByTestId('flow-controls')).toHaveAttribute('data-show-interactive', 'false');
+    expect(screen.queryByRole('button', { name: '定位选中项' }))
+      .not.toBeInTheDocument();
 
     const graphNode = screen.getByRole('button', { name: '道源核心，已启用' });
     graphNode.focus();
@@ -237,7 +239,7 @@ describe('LocalPreviewGraph', () => {
     fireEvent.keyDown(graphNode, { key: 'Enter' });
     expect(onSelectedNodeIdChange).toHaveBeenCalledWith('component:daoyuan.core');
 
-    const focusButton = screen.getByRole('button', { name: '聚焦选中项' });
+    const focusButton = screen.getByRole('button', { name: '定位选中项' });
     expect(focusButton).toBeEnabled();
     fireEvent.click(focusButton);
     expect(mocks.fitView).toHaveBeenCalledWith(expect.objectContaining({
@@ -247,9 +249,20 @@ describe('LocalPreviewGraph', () => {
   });
 
   it('shows readable labels and the checking state without color-only meaning', () => {
-    render(<LocalPreviewGraph graph={graphFixture()} overlay={checkingOverlay()} />);
+    render(
+      <LocalPreviewGraph
+        graph={graphFixture()}
+        headerStats={[
+          { label: '角色卡', value: '已读取' },
+          { label: '核心', value: 'v5.2.0' },
+        ]}
+        overlay={checkingOverlay()}
+      />,
+    );
 
     expect(screen.getByText('正在检查')).toBeInTheDocument();
+    expect(screen.getByLabelText('本地预览统计'))
+      .toHaveTextContent('角色卡已读取核心v5.2.0');
     expect(screen.getByRole('status')).toHaveAttribute('aria-live', 'polite');
     expect(screen.getByRole('button', { name: '道源核心，已启用' }))
       .toHaveTextContent('道源核心 组件已启用');
@@ -262,6 +275,6 @@ describe('LocalPreviewGraph', () => {
 
     expect(screen.queryByRole('application', { name: '本地配置依赖图' }))
       .not.toBeInTheDocument();
-    expect(screen.getByText('当前没有可显示的包或组件')).toBeInTheDocument();
+    expect(screen.getByText('暂无内容')).toBeInTheDocument();
   });
 });

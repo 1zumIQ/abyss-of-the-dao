@@ -3,17 +3,23 @@ import { describe, expect, it } from 'vitest';
 import { WORKSHOP_DISPLAY_LABEL_MAX_LENGTH } from '@/modules/content/domain';
 
 import {
+  beginImageUploadCommandCodec,
   attachNormalizedImageCommandSchemaV1,
   attachedNormalizedImageSchemaV1,
   beginImageUploadCommandSchemaV1,
+  beginImageUploadCommandSchemaV2,
   begunImageUploadSchemaV1,
   getDraftAssetPreviewCommandSchemaV1,
   getPrivateImagePreviewCommandSchemaV1,
   normalizeImageUploadCommandSchemaV1,
   normalizedImageUploadSchemaV1,
+  normalizedImageUploadSchemaV2,
   normalizedPrivateImageMetadataSchemaV1,
+  normalizedPrivateImageMetadataSchemaV2,
   privateImagePreviewMetadataSchemaV1,
+  WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
   WORKSHOP_IMAGE_NORMALIZER_VERSION,
+  WORKSHOP_IMAGE_NORMALIZER_VERSIONS,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   workshopImageErrorSchemaV1,
@@ -26,6 +32,37 @@ const assetId = 'asset_019b1022-8a8e-7a86-96e8-3d458ac37f04';
 const clientRequestId = '019b1022-8a8e-7a86-96e8-3d458ac37f05';
 
 describe('Workshop image protocol V1', () => {
+  it('migrates historical uploads to asset purpose and rejects future protocol versions', () => {
+    const legacy = {
+      schemaVersion: 1 as const,
+      data: {
+        draftId,
+        clientRequestId,
+        declaredByteLength: 42,
+      },
+    };
+
+    expect(beginImageUploadCommandCodec.decode(legacy)).toEqual({
+      schemaVersion: 2,
+      data: { ...legacy.data, purpose: 'asset' },
+    });
+    expect(beginImageUploadCommandCodec.encode({
+      ...legacy.data,
+      purpose: 'cover',
+    })).toEqual({
+      schemaVersion: 2,
+      data: { ...legacy.data, purpose: 'cover' },
+    });
+    expect(beginImageUploadCommandSchemaV2.safeParse({
+      schemaVersion: 2,
+      data: { ...legacy.data, purpose: 'cover' },
+    }).success).toBe(true);
+    expect(() => beginImageUploadCommandCodec.decode({
+      schemaVersion: 3,
+      data: { ...legacy.data, purpose: 'asset' },
+    })).toThrow();
+  });
+
   it('normalizes begin and normalize commands to their minimal projections', () => {
     expect(beginImageUploadCommandSchemaV1.parse({
       schemaVersion: 1,
@@ -263,15 +300,26 @@ describe('Workshop image protocol V1', () => {
 
   it('binds internal blob identity to normalized bytes metadata', () => {
     const sha256 = 'a'.repeat(64);
+    for (const normalizerVersion of WORKSHOP_IMAGE_NORMALIZER_VERSIONS) {
+      expect(normalizedPrivateImageMetadataSchemaV1.safeParse({
+        normalizerVersion,
+        blobId: `sha256:${sha256}`,
+        sha256,
+        mimeType: 'image/webp',
+        width: 1,
+        height: 1,
+        byteLength: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+      }).success).toBe(true);
+    }
     expect(normalizedPrivateImageMetadataSchemaV1.safeParse({
-      normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+      normalizerVersion: 'sharp-static-future-webp-v3',
       blobId: `sha256:${sha256}`,
       sha256,
       mimeType: 'image/webp',
       width: 1,
       height: 1,
-      byteLength: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-    }).success).toBe(true);
+      byteLength: 1,
+    }).success).toBe(false);
     expect(normalizedPrivateImageMetadataSchemaV1.safeParse({
       normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
       blobId: `sha256:${'b'.repeat(64)}`,
@@ -280,6 +328,52 @@ describe('Workshop image protocol V1', () => {
       width: 1,
       height: 1,
       byteLength: 1,
+    }).success).toBe(false);
+  });
+
+  it('requires bounded WebP blur metadata on every current normalized image', () => {
+    const sha256 = 'a'.repeat(64);
+    const metadata = {
+      normalizerVersion: WORKSHOP_IMAGE_NORMALIZER_VERSION,
+      blobId: `sha256:${sha256}`,
+      sha256,
+      mimeType: 'image/webp' as const,
+      width: 16,
+      height: 9,
+      byteLength: 512,
+      blurDataURL: 'data:image/webp;base64,AAAA',
+    };
+
+    expect(normalizedPrivateImageMetadataSchemaV2.parse(metadata)).toEqual(metadata);
+    expect(normalizedImageUploadSchemaV2.safeParse({
+      schemaVersion: 2,
+      data: {
+        uploadIntentId,
+        status: 'ready',
+        ...metadata,
+      },
+    }).success).toBe(true);
+    const { blurDataURL, ...withoutBlur } = metadata;
+    void blurDataURL;
+    expect(normalizedPrivateImageMetadataSchemaV2.safeParse(withoutBlur).success)
+      .toBe(false);
+    expect(normalizedImageUploadSchemaV2.safeParse({
+      schemaVersion: 2,
+      data: {
+        uploadIntentId,
+        status: 'ready',
+        ...withoutBlur,
+      },
+    }).success).toBe(false);
+    expect(normalizedPrivateImageMetadataSchemaV2.safeParse({
+      ...metadata,
+      blurDataURL: 'data:image/png;base64,AAAA',
+    }).success).toBe(false);
+    expect(normalizedPrivateImageMetadataSchemaV2.safeParse({
+      ...metadata,
+      blurDataURL: `data:image/webp;base64,${
+        'A'.repeat(WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH)
+      }`,
     }).success).toBe(false);
   });
 

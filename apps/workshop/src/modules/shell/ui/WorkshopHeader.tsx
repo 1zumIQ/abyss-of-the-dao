@@ -1,20 +1,29 @@
 'use client';
 
+import { normalizeAuthReturnToLocation } from '@daoyuan/auth/contracts';
 import { Button } from '@daoyuan/ui/button';
-import {
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from '@daoyuan/ui/sheet';
 import type { Route } from 'next';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
+import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
+import { WorkshopNavIcon, type WorkshopNavIconName } from './WorkshopNavIcon';
+import { WorkshopTavernConnectionBadge } from './WorkshopTavernConnectionBadge';
+import {
+  WorkshopDrawer,
+  WorkshopDrawerClose,
+  WorkshopDrawerContent,
+  WorkshopDrawerDescription,
+  WorkshopDrawerTitle,
+  WorkshopDrawerTrigger,
+  WorkshopOverlayHeader,
+} from './WorkshopOverlay';
+import { useWorkshopBrowserAuth } from './useWorkshopBrowserAuth';
+import { useWorkshopEmbedMode } from './useWorkshopEmbedMode';
+
 interface NavItem {
   href: Route;
+  icon: WorkshopNavIconName;
   label: string;
   isActive: (pathname: string) => boolean;
 }
@@ -22,6 +31,7 @@ interface NavItem {
 const NAV_ITEMS: readonly NavItem[] = [
   {
     href: '/workshop' as Route,
+    icon: 'catalog',
     label: '公开目录',
     isActive: (pathname) =>
       pathname === '/workshop' ||
@@ -30,56 +40,94 @@ const NAV_ITEMS: readonly NavItem[] = [
   },
   {
     href: '/workshop/configurations' as Route,
+    icon: 'preview',
     label: '本地预览',
     isActive: (pathname) => pathname.startsWith('/workshop/configurations'),
   },
   {
     href: '/workshop/dashboard' as Route,
+    icon: 'authoring',
     label: '创作中心',
     isActive: (pathname) =>
       pathname.startsWith('/workshop/dashboard') ||
       pathname.startsWith('/workshop/drafts') ||
       pathname.startsWith('/workshop/create'),
   },
+  {
+    href: '/workshop/admin/packages' as Route,
+    icon: 'governance',
+    label: '管理中心',
+    isActive: (pathname) =>
+      pathname.startsWith('/workshop/admin') ||
+      pathname.startsWith('/workshop/review'),
+  },
 ];
 
 export function WorkshopHeader() {
   const pathname = usePathname() ?? '';
+  const creatorActive = NAV_ITEMS[2].isActive(pathname);
+  const auth = useWorkshopBrowserAuth();
+  const embedMode = useWorkshopEmbedMode();
+  const openAdministrationInNewWindow = embedMode === 'embed';
+
+  function openAccountSettings(): void {
+    auth.openSettings(
+      normalizeAuthReturnToLocation(window.location) ?? '/workshop',
+    );
+  }
 
   return (
     <header className="c-workshop-header">
       <div className="c-workshop-header__inner">
-        <Link className="c-workshop-brand" href="/workshop">
-          <span className="c-workshop-brand__mark" aria-hidden="true">道</span>
-          <span className="c-workshop-brand__copy">
+        <div className="c-workshop-header__brand">
+          <Link className="c-workshop-brand" href="/workshop">
             <strong>创意工坊</strong>
-            <small>DaoYuan Workshop</small>
-          </span>
-        </Link>
+          </Link>
+          <WorkshopTavernConnectionBadge />
+        </div>
 
         <nav className="c-workshop-header__nav" aria-label="Workshop 主导航">
-          {NAV_ITEMS.slice(0, 2).map((item) => (
+          {NAV_ITEMS.map((item) => (
             <Link
               key={item.href}
               className="c-workshop-nav-link"
               href={item.href}
               aria-current={item.isActive(pathname) ? 'page' : undefined}
+              {...(
+                item.href.startsWith('/workshop/admin') && openAdministrationInNewWindow
+                  ? { target: '_blank', rel: 'noopener noreferrer' }
+                  : {}
+              )}
             >
               {item.label}
             </Link>
           ))}
-          <a className="c-workshop-nav-link" href="/">返回 Wiki</a>
-          <Button asChild size="sm">
-            <Link href={{ pathname: '/workshop/dashboard' }}>创作中心</Link>
-          </Button>
+          <button
+            type="button"
+            className="c-workshop-nav-link c-workshop-nav-action"
+            aria-haspopup="dialog"
+            onClick={openAccountSettings}
+          >
+            设置
+          </button>
+          {embedMode === 'independent' ? (
+            <a
+              className="c-workshop-nav-link c-workshop-nav-link--wiki"
+              href="/"
+            >
+              返回 Wiki
+            </a>
+          ) : null}
         </nav>
 
         <div className="c-workshop-header__mobile">
-          <Button asChild size="sm">
-            <Link href={{ pathname: '/workshop/dashboard' }}>创作中心</Link>
-          </Button>
-          <Sheet>
-            <SheetTrigger asChild>
+          {!creatorActive ? (
+            <Button asChild size="sm">
+              <Link href={{ pathname: '/workshop/dashboard' }}>创作中心</Link>
+            </Button>
+          ) : null}
+          <WorkshopDrawer>
+            <WorkshopDrawerTrigger asChild>
               <Button variant="outline" size="icon-sm" aria-label="打开导航菜单">
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                   <path
@@ -90,30 +138,115 @@ export function WorkshopHeader() {
                   />
                 </svg>
               </Button>
-            </SheetTrigger>
-            <SheetContent side="right" aria-label="导航菜单">
-              <SheetHeader>
-                <SheetTitle>创意工坊</SheetTitle>
-              </SheetHeader>
+            </WorkshopDrawerTrigger>
+            <WorkshopDrawerContent
+              className="c-workshop-sheet"
+              aria-label="导航菜单"
+              closeLabel="关闭导航菜单"
+              size="compact"
+            >
+              <WorkshopOverlayHeader>
+                <WorkshopDrawerTitle>创意工坊</WorkshopDrawerTitle>
+                <WorkshopDrawerDescription>
+                  浏览、发布和管理《道渊》的官方 DLC 与社区 MOD。
+                </WorkshopDrawerDescription>
+              </WorkshopOverlayHeader>
               <nav className="c-workshop-sheet__nav" aria-label="Workshop 移动端导航">
-                {NAV_ITEMS.map((item) => (
-                  <SheetClose asChild key={item.href}>
-                    <Link
-                      href={item.href}
-                      aria-current={item.isActive(pathname) ? 'page' : undefined}
+                <div className="c-workshop-sheet__primary">
+                  {NAV_ITEMS.map((item) => (
+                    <WorkshopDrawerClose asChild key={item.href}>
+                      <Link
+                        className="c-workshop-sheet__link"
+                        href={item.href}
+                        aria-current={item.isActive(pathname) ? 'page' : undefined}
+                        {...(
+                          item.href.startsWith('/workshop/admin') &&
+                          openAdministrationInNewWindow
+                            ? { target: '_blank', rel: 'noopener noreferrer' }
+                            : {}
+                        )}
+                      >
+                        <WorkshopNavIcon
+                          className="c-workshop-sheet__link-icon"
+                          name={item.icon}
+                          aria-hidden="true"
+                        />
+                        <span>{item.label}</span>
+                        <WorkshopNavIcon
+                          className="c-workshop-sheet__chevron"
+                          name="chevron"
+                          aria-hidden="true"
+                        />
+                      </Link>
+                    </WorkshopDrawerClose>
+                  ))}
+                </div>
+                <div className="c-workshop-sheet__exit">
+                  <WorkshopDrawerClose asChild>
+                    <button
+                      type="button"
+                      className="c-workshop-sheet__link"
+                      aria-haspopup="dialog"
+                      onClick={openAccountSettings}
                     >
-                      {item.label}
-                    </Link>
-                  </SheetClose>
-                ))}
-                <SheetClose asChild>
-                  <a href="/">返回 Wiki</a>
-                </SheetClose>
+                      <WorkshopNavIcon
+                        className="c-workshop-sheet__link-icon"
+                        name="settings"
+                        aria-hidden="true"
+                      />
+                      <span>设置</span>
+                      <WorkshopNavIcon
+                        className="c-workshop-sheet__chevron"
+                        name="chevron"
+                        aria-hidden="true"
+                      />
+                    </button>
+                  </WorkshopDrawerClose>
+                  {embedMode === 'independent' ? (
+                    <WorkshopDrawerClose asChild>
+                      <a
+                        className="c-workshop-sheet__link c-workshop-sheet__link--wiki"
+                        href="/"
+                      >
+                        <WorkshopNavIcon
+                          className="c-workshop-sheet__link-icon"
+                          name="wiki"
+                          aria-hidden="true"
+                        />
+                        <span>返回 Wiki</span>
+                        <WorkshopNavIcon
+                          className="c-workshop-sheet__chevron"
+                          name="chevron"
+                          aria-hidden="true"
+                        />
+                      </a>
+                    </WorkshopDrawerClose>
+                  ) : null}
+                </div>
               </nav>
-            </SheetContent>
-          </Sheet>
+            </WorkshopDrawerContent>
+          </WorkshopDrawer>
         </div>
       </div>
+      {auth.dialog ? (
+        <WorkshopAccountSettingsDialog
+          key={auth.dialog.kind === 'consumer'
+            ? auth.dialog.consumerPolicyId
+            : 'settings'}
+          open
+          onOpenChange={(open) => {
+            if (!open) auth.closeDialog();
+          }}
+          returnTo={auth.dialog.returnTo}
+          {...(auth.dialog.kind === 'consumer'
+            ? {
+                consumerPolicyId: auth.dialog.consumerPolicyId,
+                initialError: auth.dialog.initialError,
+                onConsumerAuthorized: auth.completeConsumerAuthorization,
+              }
+            : {})}
+        />
+      ) : null}
     </header>
   );
 }

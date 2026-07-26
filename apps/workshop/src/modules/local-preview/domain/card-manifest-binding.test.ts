@@ -1,15 +1,24 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  RegistryIndexSchemaVersion,
+  projectWorkshopTavernRegexObservableV1,
+  projectWorkshopTavernWorldbookObservableV1,
+  workshopTavernObservableHashPayloadV1,
+} from '@daoyuan/catalog/embed/protocol';
+import { canonicalizeJson } from '@daoyuan/catalog-data/workshop-card-manifests';
+import {
   encodeRegistryCanonicalJson,
-  registryIndexWireSchemaV1,
-  verifyRegistryCanonicalWireBytes,
+  decodeRegistryIndexWire,
+  registryIndexWireSchemaV3,
+  verifyRegistryIndexCanonicalBytes,
 } from '@/modules/registry/domain';
 
-import { decodeLocalSnapshotBytes } from './local-snapshot';
+import {
+  LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
+  decodeLocalSnapshotBytes,
+} from './local-snapshot';
 import { bindLocalSnapshotToCardManifest } from './card-manifest-binding';
+import { createLocalSnapshotFromWorkshopTavern } from './tavern-local-snapshot';
 
 const encoder = new TextEncoder();
 const regexId = '01890d57-02d8-4cc1-98a1-123456789abc';
@@ -18,6 +27,18 @@ const regexHash = 'sha256:e271e5de7dcde5af5b06c32aab2bb82725777cda8f69e59f2e61ec
 
 function encode(value: unknown): Uint8Array {
   return encoder.encode(JSON.stringify(value));
+}
+
+async function observableHash(value: Parameters<
+  typeof workshopTavernObservableHashPayloadV1
+>[0]): Promise<string> {
+  const bytes = encoder.encode(canonicalizeJson(
+    workshopTavernObservableHashPayloadV1(value),
+  ));
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+  return `sha256:${Array.from(new Uint8Array(digest), (byte) => (
+    byte.toString(16).padStart(2, '0')
+  )).join('')}`;
 }
 
 function createManifest(options: Readonly<{
@@ -103,28 +124,104 @@ async function bind(
   card: ReturnType<typeof createCard>,
   manifests: readonly unknown[] = [createManifest()],
 ) {
-  const wire = registryIndexWireSchemaV1.parse({
+  const wire = decodeRegistryIndexWire({
     schemaVersion: 1,
     cardManifests: manifests,
     packages: [],
   });
-  const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, wire);
-  const pinnedIndex = await verifyRegistryCanonicalWireBytes({
-    lineage: 'registry-index',
-    currentSchemaVersion: RegistryIndexSchemaVersion,
-    schema: registryIndexWireSchemaV1,
-    bytes: encoded.bytes,
-    maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  });
+  const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV3, wire);
+  const pinnedIndex = await verifyRegistryIndexCanonicalBytes(encoded.bytes);
   return bindLocalSnapshotToCardManifest(
     decodeLocalSnapshotBytes(encode(card)),
     pinnedIndex,
   );
 }
 
+function createTavernSnapshotFixture() {
+  const worldbook = {
+    uid: 7,
+    name: 'Core Lore',
+    enabled: false,
+    strategy: {
+      type: 'selective' as const,
+      keys: [],
+      keysSecondary: { logic: 'and_any' as const, keys: [] },
+      scanDepth: 'same_as_global' as const,
+    },
+    position: {
+      type: 'at_depth' as const,
+      role: 'system' as const,
+      depth: 4,
+      order: 100,
+    },
+    content: 'official',
+    probability: 100,
+    recursion: {
+      preventIncoming: false,
+      preventOutgoing: false,
+      delayUntil: null,
+    },
+    effect: { sticky: null, cooldown: null, delay: null },
+  };
+  const regex = {
+    id: regexId,
+    scriptName: 'Core Regex',
+    enabled: true,
+    findRegex: 'official',
+    replaceString: '',
+    trimStrings: [],
+    source: {
+      userInput: true,
+      aiOutput: false,
+      slashCommand: false,
+      worldInfo: false,
+      reasoning: false,
+    },
+    destination: { display: true, prompt: true },
+    runOnEdit: false,
+    minDepth: null,
+    maxDepth: null,
+  };
+  const snapshot = createLocalSnapshotFromWorkshopTavern({
+    snapshotId: 'snapshot_0123456789',
+    cardName: 'Café Card',
+    installation: null,
+    worldbookEntries: [{
+      sourceId: 'worldbook_0123456789',
+      source: 'primary',
+      managed: null,
+      entry: worldbook,
+    }],
+    regexes: [{
+      sourceId: 'regex_0123456789',
+      managed: null,
+      regex,
+    }],
+    externalRegexes: [],
+    coverage: {
+      primaryWorldbook: true,
+      managedWorldbooks: true,
+      characterRegexes: true,
+      globalRegexes: true,
+      presetRegexes: true,
+      runtime: true,
+      extensions: true,
+    },
+    environment: {
+      runtime: {
+        sillyTavernVersion: '1.18.0',
+        tavernHelperVersion: '4.8.19',
+      },
+      extensions: [],
+    },
+    diagnostics: [],
+  });
+  return { worldbook, regex, snapshot };
+}
+
 describe('V1 exact local CardManifest binding', () => {
   it('rejects a merely decoded Registry Index as an identity authority', async () => {
-    const bareIndex = registryIndexWireSchemaV1.parse({
+    const bareIndex = decodeRegistryIndexWire({
       schemaVersion: 1,
       cardManifests: [createManifest()],
       packages: [],
@@ -142,7 +239,7 @@ describe('V1 exact local CardManifest binding', () => {
 
     expect(result).toMatchObject({
       status: 'exact',
-      coverage: 'partial',
+      coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
       coreVersion: '5.2.0',
       cardManifestHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/u),
       matchedNameKind: 'formal',
@@ -167,6 +264,81 @@ describe('V1 exact local CardManifest binding', () => {
     expect(Object.isFrozen(result)).toBe(true);
     expect(Object.isFrozen(result.entries)).toBe(true);
     expect(Object.isFrozen(result.manifest?.entries)).toBe(true);
+  });
+
+  it('binds Tavern snapshots by observable behavior without reverse V1 reconstruction', async () => {
+    const { worldbook, regex, snapshot } = createTavernSnapshotFixture();
+    const manifest = createManifest();
+    const manifestWithObservableHashes = {
+      ...manifest,
+      entries: await Promise.all(manifest.entries.map(async (entry, index) => ({
+        ...entry,
+        sourceBinding: {
+          ...entry.sourceBinding,
+          tavernObservableHash: await observableHash(
+            index === 0
+              ? projectWorkshopTavernWorldbookObservableV1(worldbook)
+              : projectWorkshopTavernRegexObservableV1(regex),
+          ),
+        },
+      }))),
+    };
+    const wire = decodeRegistryIndexWire({
+      schemaVersion: 1,
+      cardManifests: [manifestWithObservableHashes],
+      packages: [],
+    });
+    const encodedIndex = encodeRegistryCanonicalJson(
+      registryIndexWireSchemaV3,
+      wire,
+    );
+    const pinnedIndex = await verifyRegistryIndexCanonicalBytes(encodedIndex.bytes);
+
+    const result = await bindLocalSnapshotToCardManifest(snapshot, pinnedIndex);
+
+    expect(result.entries).toMatchObject([
+      { status: 'exact', enabled: false },
+      { status: 'exact', enabled: true },
+    ]);
+  });
+
+  it('does not misreport old Registry entries without Tavern hashes as modified', async () => {
+    const { snapshot } = createTavernSnapshotFixture();
+    const wire = decodeRegistryIndexWire({
+      schemaVersion: 1,
+      cardManifests: [createManifest()],
+      packages: [],
+    });
+    const encodedIndex = encodeRegistryCanonicalJson(
+      registryIndexWireSchemaV3,
+      wire,
+    );
+    const pinnedIndex = await verifyRegistryIndexCanonicalBytes(encodedIndex.bytes);
+
+    const result = await bindLocalSnapshotToCardManifest(snapshot, pinnedIndex);
+
+    expect(result.entries).toEqual([
+      {
+        entryId: 'daoyuan.worldbook.core_lore',
+        kind: 'worldbook',
+        status: 'unverified',
+        sourceIndex: 0,
+        enabled: false,
+        diagnostics: [{
+          code: 'CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING',
+        }],
+      },
+      {
+        entryId: 'daoyuan.regex.core_filter',
+        kind: 'regex',
+        status: 'unverified',
+        sourceIndex: 0,
+        enabled: true,
+        diagnostics: [{
+          code: 'CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING',
+        }],
+      },
+    ]);
   });
 
   it('accepts only exact registered aliases without changing the selected core', async () => {
@@ -204,7 +376,7 @@ describe('V1 exact local CardManifest binding', () => {
 
     expect(result).toEqual({
       status: 'unsupported-card',
-      coverage: 'partial',
+      coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
       coreVersion: null,
       cardManifestHash: null,
       matchedNameKind: null,

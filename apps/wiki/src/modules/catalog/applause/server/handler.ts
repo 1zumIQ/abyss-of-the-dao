@@ -233,12 +233,30 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
   ): Promise<{ ok: true; identifier: string } | { ok: false; response: Response }> {
     try {
       const account = await services.authenticateAccount(request);
-      return account
-        ? { ok: true, identifier: account.identifier }
-        : {
-            ok: false,
-            response: applauseErrorResponse({ status: 401, code: 'UNAUTHORIZED', head }),
-          };
+      if (!account) {
+        return {
+          ok: false,
+          response: applauseErrorResponse({ status: 401, code: 'UNAUTHORIZED', head }),
+        };
+      }
+      if ('rateLimited' in account) {
+        return {
+          ok: false,
+          response: applauseErrorResponse({
+            status: 429,
+            code: 'RATE_LIMITED',
+            retryAfterSeconds: account.retryAfterSeconds,
+            head,
+          }),
+        };
+      }
+      if ('unavailable' in account) {
+        return {
+          ok: false,
+          response: serviceUnavailable(deps, services, route, request.method, 'config', head),
+        };
+      }
+      return { ok: true, identifier: account.identifier };
     } catch {
       return {
         ok: false,

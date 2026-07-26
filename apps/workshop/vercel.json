@@ -6,7 +6,7 @@
   "crons": [
     {
       "path": "/workshop/api/internal/maintenance/assets",
-      "schedule": "*/15 * * * *"
+      "schedule": "*/5 * * * *"
     },
     {
       "path": "/workshop/api/internal/maintenance/publication-cleanup",
@@ -21,7 +21,7 @@
     "deploymentEnabled": {
       "*": false,
       "dev": true,
-      "main": false
+      "main": true
     }
   }
 }

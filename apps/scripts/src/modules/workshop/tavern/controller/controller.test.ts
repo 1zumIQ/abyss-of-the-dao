@@ -1,0 +1,844 @@
+import {
+  WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+  type WorkshopTavernApplyPlanV1,
+  type WorkshopTavernArtifactTransferV1,
+  type WorkshopTavernFrameMessage,
+  type WorkshopTavernHostMessage,
+  type WorkshopTavernRegexV1,
+} from '@daoyuan/catalog/embed/protocol';
+import { describe, expect, it, vi } from 'vitest';
+
+import type {
+  CapturedWorkshopTavernState,
+  WorkshopTavernAdapter,
+  WorkshopTavernCharacterBindings,
+  WorkshopTavernOwnershipScan,
+  WorkshopTavernWorldbookProjection,
+} from '../adapters';
+import { WorkshopTavernAdapterError } from '../adapters';
+import {
+  WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
+  WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
+  decodeWorkshopTavernLedgerEntry,
+  type WorkshopTavernHostWorldbookEntryV1,
+} from '../domain';
+import { WorkshopTavernController } from './controller';
+
+const channelId = 'channel_0123456789';
+const sessionNonce = 'session_0123456789';
+const installationId = '123e4567-e89b-42d3-a456-426614174000';
+const artifactSha256 = 'a'.repeat(64);
+const releaseDocumentSha256 = 'b'.repeat(64);
+const indexSha256 = 'c'.repeat(64);
+const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
+const packageId = 'mod:publisher.example';
+const upgradedArtifactSha256 = 'd'.repeat(64);
+const upgradedReleaseDocumentSha256 = 'e'.repeat(64);
+const uncontrolledRegexId = '123e4567-e89b-42d3-a456-426614174001';
+
+function clone<Value>(value: Value): Value {
+  return structuredClone(value);
+}
+
+function entry(
+  {
+    version = '1.0.0',
+    sha256 = artifactSha256,
+    enabled = true,
+  }: Readonly<{
+    version?: string;
+    sha256?: string;
+    enabled?: boolean;
+  }> = {},
+): Omit<WorkshopTavernHostWorldbookEntryV1, 'uid'> {
+  return {
+    name: `[MOD][Example][${version}][${packageId}#${sha256.slice(0, 16)}]`
+      + `[${entryId}]`,
+    enabled,
+    strategy: {
+      type: 'constant',
+      keys: [],
+      keysSecondary: { logic: 'and_any', keys: [] },
+      scanDepth: 'same_as_global',
+    },
+    position: {
+      type: 'at_depth',
+      role: 'system',
+      depth: 4,
+      order: 100,
+    },
+    content: 'managed content',
+    probability: 100,
+    recursion: {
+      preventIncoming: false,
+      preventOutgoing: false,
+      delayUntil: null,
+    },
+    effect: {
+      sticky: null,
+      cooldown: null,
+      delay: null,
+    },
+  };
+}
+
+class FakeAdapter implements WorkshopTavernAdapter {
+  state: Omit<
+    CapturedWorkshopTavernState,
+    'worldbookNames' | 'ownershipWorldbooks'
+  > = {
+    characterId: 'character-avatar.png',
+    cardName: 'Character',
+    bindings: { primary: null, additional: [] },
+    worldbooks: [],
+    regexes: [],
+    externalRegexes: [],
+    environment: {
+      runtime: {
+        sillyTavernVersion: '1.18.0',
+        tavernHelperVersion: '4.8.19',
+      },
+      extensions: [],
+    },
+    coverage: {
+      primaryWorldbook: true,
+      managedWorldbooks: true,
+      characterRegexes: true,
+      globalRegexes: true,
+      presetRegexes: true,
+      runtime: true,
+      extensions: true,
+    },
+  };
+
+  readonly calls: string[] = [];
+  failRebind = false;
+  failGlobalRegex = false;
+  scanError: unknown = null;
+
+  async getCurrentCharacterId(): Promise<string> {
+    return this.state.characterId;
+  }
+
+  async scanOwnership(): Promise<WorkshopTavernOwnershipScan> {
+    if (this.scanError !== null) throw this.scanError;
+    return clone({
+      characterId: this.state.characterId,
+      cardName: this.state.cardName,
+      bindings: this.state.bindings,
+      worldbookNames: this.state.worldbooks.map(({ name }) => name),
+      ownershipWorldbooks: this.state.worldbooks.map((worldbook) => ({
+        name: worldbook.name,
+        controls: worldbook.entries.flatMap((candidate) => {
+          const kind = candidate.name === WORKSHOP_TAVERN_BINDING_ENTRY_NAME
+            ? 'binding' as const
+            : candidate.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME
+              ? 'ledger' as const
+              : null;
+          return kind === null
+            ? []
+            : [{ kind, status: 'valid' as const, entry: candidate }];
+        }),
+      })),
+    });
+  }
+
+  async readCurrentCharacterBindings(): Promise<WorkshopTavernCharacterBindings> {
+    return clone(this.state.bindings);
+  }
+
+  async readWorldbook(name: string): Promise<WorkshopTavernWorldbookProjection> {
+    const worldbook = this.state.worldbooks.find(
+      (candidate) => candidate.name === name,
+    );
+    if (!worldbook) throw new Error('Fixture Worldbook is unavailable');
+    return clone(worldbook);
+  }
+
+  async readCharacterRegexes(): Promise<readonly WorkshopTavernRegexV1[]> {
+    return clone(this.state.regexes);
+  }
+
+  async readGlobalRegexes(): Promise<readonly WorkshopTavernRegexV1[]> {
+    if (this.failGlobalRegex) throw new Error('fixture global Regex failure');
+    return clone(this.state.externalRegexes
+      .filter(({ scope }) => scope === 'global')
+      .map(({ regex }) => regex));
+  }
+
+  async readPresetRegexes(): Promise<readonly WorkshopTavernRegexV1[]> {
+    return clone(this.state.externalRegexes
+      .filter(({ scope }) => scope === 'preset')
+      .map(({ regex }) => regex));
+  }
+
+  async readEnvironment() {
+    return clone({
+      environment: this.state.environment,
+      coverage: {
+        runtime: this.state.coverage.runtime,
+        extensions: this.state.coverage.extensions,
+      },
+    });
+  }
+
+  async replaceCharacterRegexes(
+    regexes: readonly WorkshopTavernRegexV1[],
+  ): Promise<void> {
+    this.calls.push('regex');
+    this.state = { ...this.state, regexes: clone([...regexes]) };
+  }
+
+  async replaceWorldbook(
+    name: string,
+    entries: readonly WorkshopTavernHostWorldbookEntryV1[],
+  ): Promise<void> {
+    this.calls.push(`worldbook:${name}`);
+    this.state = {
+      ...this.state,
+      worldbooks: [
+        ...this.state.worldbooks.filter((worldbook) => worldbook.name !== name),
+        { name, entries: clone([...entries]) },
+      ],
+    };
+  }
+
+  async rebindCurrentCharacter(
+    bindings: WorkshopTavernCharacterBindings,
+  ): Promise<void> {
+    this.calls.push('rebind');
+    if (this.failRebind) throw new Error('fixture rebind failure');
+    this.state = { ...this.state, bindings: clone(bindings) };
+  }
+}
+
+function createHarness(adapter = new FakeAdapter()) {
+  let nextId = 0;
+  const verify = vi.fn(async () => undefined);
+  const controller = new WorkshopTavernController({
+    adapter,
+    artifactVerifier: { verify },
+    channelId,
+    sessionNonce,
+    releaseId: 'local-test',
+    generation: 1,
+    createOpaqueId: () => `opaque_${String(++nextId).padStart(8, '0')}`,
+    createInstallationId: () => installationId,
+  });
+  const emitted: WorkshopTavernHostMessage[] = [];
+  const send = async (message: WorkshopTavernFrameMessage) => {
+    await controller.handle(message, (event) => emitted.push(event));
+  };
+  return { adapter, controller, emitted, send, verify };
+}
+
+function frameBase() {
+  return {
+    source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+    channelId,
+    sessionNonce,
+  } as const;
+}
+
+function plan(
+  snapshotId: string,
+  {
+    version = '1.0.0',
+    sha256 = artifactSha256,
+    documentSha256 = releaseDocumentSha256,
+    enabled = true,
+    installed = true,
+  }: Readonly<{
+    version?: string;
+    sha256?: string;
+    documentSha256?: string;
+    enabled?: boolean;
+    installed?: boolean;
+  }> = {},
+): WorkshopTavernApplyPlanV1 {
+  if (!installed) {
+    return {
+      snapshotId,
+      registry: {
+        trustDomain: 'preview',
+        generation: '1',
+        indexSha256,
+      },
+      packages: [],
+      worldbookEntries: [],
+      regexes: [],
+      primarySwitches: [],
+    };
+  }
+  return {
+    snapshotId,
+    registry: {
+      trustDomain: 'preview',
+      generation: '1',
+      indexSha256,
+    },
+    packages: [{
+      release: {
+        packageId,
+        version,
+        artifact: {
+          sha256,
+          byteLength: 4,
+          mediaType: 'application/vnd.daoyuan.dymod+zip',
+        },
+        releaseDocumentSha256: documentSha256,
+      },
+      entries: [{
+        entryId,
+        kind: 'worldbook',
+        enabled,
+      }],
+    }],
+    worldbookEntries: [{
+      identity: {
+        packageId,
+        version,
+        artifactSha256: sha256,
+        entryId,
+        kind: 'worldbook',
+      },
+      entry: entry({ version, sha256, enabled }),
+    }],
+    regexes: [],
+    primarySwitches: [],
+  };
+}
+
+function artifactTransfer(
+  selectedPlan: WorkshopTavernApplyPlanV1,
+): WorkshopTavernArtifactTransferV1 {
+  return {
+    release: {
+      ...selectedPlan.packages[0].release,
+      signingKeyId: 'test-signing-key',
+    },
+    releaseDocumentBytes: new Uint8Array([1, 2, 3]),
+    artifactBytes: new Uint8Array([4, 5, 6, 7]),
+  };
+}
+
+async function capture(harness: ReturnType<typeof createHarness>) {
+  await harness.send({
+    ...frameBase(),
+    type: 'capture-snapshot',
+    actionId: 'action_capture_0001',
+  });
+  const event = harness.emitted.at(-1);
+  if (event?.type !== 'snapshot') throw new TypeError('Expected snapshot');
+  return event.snapshot;
+}
+
+async function prepare(
+  harness: ReturnType<typeof createHarness>,
+  selectedPlan: WorkshopTavernApplyPlanV1,
+  artifacts: readonly WorkshopTavernArtifactTransferV1[] =
+    selectedPlan.packages.length === 0
+      ? []
+      : [artifactTransfer(selectedPlan)],
+) {
+  await harness.send({
+    ...frameBase(),
+    type: 'prepare-apply',
+    actionId: 'action_prepare_0001',
+    plan: selectedPlan,
+    artifacts: [...artifacts],
+  });
+  const event = harness.emitted.at(-1);
+  if (event?.type !== 'prepared') throw new TypeError('Expected prepared');
+  return event;
+}
+
+async function apply(
+  harness: ReturnType<typeof createHarness>,
+  selectedPlan: WorkshopTavernApplyPlanV1,
+  actionId: string,
+  artifacts?: readonly WorkshopTavernArtifactTransferV1[],
+) {
+  const prepared = await prepare(harness, selectedPlan, artifacts);
+  await harness.send({
+    ...frameBase(),
+    type: 'apply-prepared',
+    actionId,
+    previewId: prepared.previewId,
+  });
+  const event = harness.emitted.at(-1);
+  if (event?.type !== 'result') throw new TypeError('Expected apply result');
+  return event;
+}
+
+function managedLedger(adapter: FakeAdapter) {
+  const ledgerEntry = adapter.state.worldbooks
+    .flatMap((worldbook) => worldbook.entries)
+    .find((candidate) => candidate.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME);
+  if (!ledgerEntry) throw new TypeError('Expected managed ledger');
+  const ledger = decodeWorkshopTavernLedgerEntry(ledgerEntry);
+  if (!ledger) throw new TypeError('Expected decodable managed ledger');
+  return ledger;
+}
+
+describe('Workshop Tavern controller', () => {
+  it('pins the modal session and permanently invalidates a role switch', async () => {
+    const harness = createHarness();
+    await harness.controller.pinCurrentCharacter(
+      (event) => harness.emitted.push(event),
+    );
+    await capture(harness);
+    harness.adapter.state = {
+      ...harness.adapter.state,
+      characterId: 'other-character.png',
+    };
+
+    await harness.controller.handleCharacterChange(
+      (event) => harness.emitted.push(event),
+    );
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'session-invalidated',
+      reason: 'character-changed',
+    });
+    harness.adapter.state = {
+      ...harness.adapter.state,
+      characterId: 'character-avatar.png',
+    };
+    await harness.send({
+      ...frameBase(),
+      type: 'capture-snapshot',
+      actionId: 'action_capture_0002',
+    });
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'session-invalid',
+      partial: false,
+    });
+  });
+
+  it('ignores a chat reload while the pinned character is unchanged', async () => {
+    const harness = createHarness();
+    await harness.controller.pinCurrentCharacter(
+      (event) => harness.emitted.push(event),
+    );
+    await harness.controller.handleCharacterChange(
+      (event) => harness.emitted.push(event),
+    );
+    await capture(harness);
+
+    expect(harness.emitted.at(-1)?.type).toBe('snapshot');
+  });
+
+  it('derives snapshot coverage from the capabilities captured this time', async () => {
+    const adapter = new FakeAdapter();
+    adapter.failGlobalRegex = true;
+    const harness = createHarness(adapter);
+
+    const snapshot = await capture(harness);
+
+    expect(snapshot.coverage).toEqual({
+      primaryWorldbook: true,
+      managedWorldbooks: true,
+      characterRegexes: true,
+      globalRegexes: false,
+      presetRegexes: true,
+      runtime: true,
+      extensions: true,
+    });
+    expect(snapshot.environment.runtime).toEqual({
+      sillyTavernVersion: '1.18.0',
+      tavernHelperVersion: '4.8.19',
+    });
+  });
+
+  it('emits safe capture diagnostics without host content', async () => {
+    const adapter = new FakeAdapter();
+    adapter.scanError = new WorkshopTavernAdapterError(
+      {
+        stage: 'content-projection',
+        field: 'worldbook-entry.strategy.keys-secondary.logic',
+      },
+      { cause: new Error('secret正文 from Private Worldbook') },
+    );
+    const harness = createHarness(adapter);
+
+    await harness.send({
+      ...frameBase(),
+      type: 'capture-snapshot',
+      actionId: 'action_capture_diagnostic_01',
+    });
+
+    expect(harness.emitted.at(-1)).toEqual({
+      source: 'daoyuan-workshop-host',
+      channelId,
+      sessionNonce,
+      type: 'failure',
+      actionId: 'action_capture_diagnostic_01',
+      code: 'host-incompatible',
+      partial: false,
+      diagnostic: {
+        stage: 'content-projection',
+        field: 'worldbook-entry.strategy.keys-secondary.logic',
+      },
+    });
+    expect(JSON.stringify(harness.emitted.at(-1)))
+      .not.toMatch(/secret|正文|Private Worldbook/u);
+  });
+
+  it('installs once in commit order and returns the replayed outcome', async () => {
+    const harness = createHarness();
+    const snapshot = await capture(harness);
+    const selectedPlan = plan(snapshot.snapshotId);
+    const prepared = await prepare(harness, selectedPlan);
+
+    const applyMessage = {
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_000001',
+      previewId: prepared.previewId,
+    } as const;
+    await harness.send(applyMessage);
+
+    expect(harness.emitted.at(-1)?.type).toBe('result');
+    expect(harness.adapter.calls).toEqual([
+      `worldbook:DaoYuan Workshop · ${installationId}`,
+      'rebind',
+    ]);
+    expect(harness.verify).toHaveBeenCalledOnce();
+    const callCount = harness.adapter.calls.length;
+
+    await harness.send(applyMessage);
+    expect(harness.emitted.at(-1)?.type).toBe('result');
+    expect(harness.adapter.calls).toHaveLength(callCount);
+  });
+
+  it('keeps one owned integration across upgrade, downgrade, toggle, and uninstall', async () => {
+    const harness = createHarness();
+    const firstSnapshot = await capture(harness);
+    await apply(
+      harness,
+      plan(firstSnapshot.snapshotId),
+      'action_apply_lifecycle_01',
+    );
+
+    const managedName = `DaoYuan Workshop · ${installationId}`;
+    const installedWorldbook = harness.adapter.state.worldbooks
+      .find((worldbook) => worldbook.name === managedName);
+    const installedUid = installedWorldbook?.entries
+      .find((candidate) => candidate.name.startsWith('[MOD]'))?.uid;
+    expect(installedUid).toBeTypeOf('number');
+    expect(managedLedger(harness.adapter)).toMatchObject({
+      revision: 1,
+      packages: [{ packageId, version: '1.0.0' }],
+    });
+
+    const upgradeSnapshot = await capture(harness);
+    const upgradePlan = plan(upgradeSnapshot.snapshotId, {
+      version: '2.0.0',
+      sha256: upgradedArtifactSha256,
+      documentSha256: upgradedReleaseDocumentSha256,
+    });
+    await apply(
+      harness,
+      upgradePlan,
+      'action_apply_lifecycle_02',
+      [artifactTransfer(upgradePlan)],
+    );
+    expect(managedLedger(harness.adapter)).toMatchObject({
+      revision: 2,
+      packages: [{ packageId, version: '2.0.0' }],
+    });
+    expect(harness.adapter.state.worldbooks
+      .find((worldbook) => worldbook.name === managedName)?.entries
+      .find((candidate) => candidate.name.startsWith('[MOD]'))?.uid)
+      .toBe(installedUid);
+
+    const downgradeSnapshot = await capture(harness);
+    const downgradePlan = plan(downgradeSnapshot.snapshotId);
+    await apply(
+      harness,
+      downgradePlan,
+      'action_apply_lifecycle_03',
+      [artifactTransfer(downgradePlan)],
+    );
+    expect(managedLedger(harness.adapter)).toMatchObject({
+      revision: 3,
+      packages: [{ packageId, version: '1.0.0' }],
+    });
+
+    const disableSnapshot = await capture(harness);
+    const disablePlan = plan(disableSnapshot.snapshotId, { enabled: false });
+    await apply(
+      harness,
+      disablePlan,
+      'action_apply_lifecycle_04',
+      [],
+    );
+    expect(harness.adapter.state.worldbooks
+      .find((worldbook) => worldbook.name === managedName)?.entries
+      .find((candidate) => candidate.name.startsWith('[MOD]'))?.enabled)
+      .toBe(false);
+    expect(managedLedger(harness.adapter).revision).toBe(4);
+
+    const enableSnapshot = await capture(harness);
+    await apply(
+      harness,
+      plan(enableSnapshot.snapshotId),
+      'action_apply_lifecycle_05',
+      [],
+    );
+    expect(harness.adapter.state.worldbooks
+      .find((worldbook) => worldbook.name === managedName)?.entries
+      .find((candidate) => candidate.name.startsWith('[MOD]'))?.enabled)
+      .toBe(true);
+    expect(managedLedger(harness.adapter).revision).toBe(5);
+
+    const uninstallSnapshot = await capture(harness);
+    await apply(
+      harness,
+      plan(uninstallSnapshot.snapshotId, { installed: false }),
+      'action_apply_lifecycle_06',
+      [],
+    );
+    const finalWorldbook = harness.adapter.state.worldbooks
+      .find((worldbook) => worldbook.name === managedName);
+    expect(finalWorldbook?.entries).toHaveLength(2);
+    expect(managedLedger(harness.adapter)).toMatchObject({
+      revision: 6,
+      packages: [],
+    });
+    expect(harness.adapter.state.bindings.additional).toContain(managedName);
+    expect(harness.adapter.state.worldbooks).toHaveLength(1);
+  });
+
+  it('changes an exact primary switch without rewriting uncontrolled content', async () => {
+    const adapter = new FakeAdapter();
+    const primaryEntry = {
+      ...entry(),
+      uid: 41,
+      name: 'User-owned primary lore',
+      content: 'private primary content',
+    };
+    const uncontrolledRegex: WorkshopTavernRegexV1 = {
+      id: uncontrolledRegexId,
+      scriptName: 'User-owned Regex',
+      enabled: true,
+      findRegex: '/before/gu',
+      replaceString: 'after',
+      trimStrings: [],
+      source: {
+        userInput: false,
+        aiOutput: true,
+        slashCommand: false,
+        worldInfo: false,
+        reasoning: false,
+      },
+      destination: {
+        display: true,
+        prompt: false,
+      },
+      runOnEdit: false,
+      minDepth: null,
+      maxDepth: null,
+    };
+    adapter.state = {
+      ...adapter.state,
+      bindings: { primary: 'User Primary', additional: ['Other Addon'] },
+      worldbooks: [{
+        name: 'User Primary',
+        entries: [primaryEntry],
+      }, {
+        name: 'Other Addon',
+        entries: [{
+          ...entry(),
+          uid: 77,
+          name: 'Other addon content',
+          content: 'must remain untouched',
+        }],
+      }],
+      regexes: [uncontrolledRegex],
+    };
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const selectedPlan = {
+      ...plan(snapshot.snapshotId),
+      primarySwitches: [{
+        sourceId: snapshot.worldbookEntries[0].sourceId,
+        enabled: false,
+      }],
+    };
+
+    await apply(
+      harness,
+      selectedPlan,
+      'action_apply_primary_01',
+    );
+
+    expect(adapter.state.worldbooks.find(
+      (worldbook) => worldbook.name === 'User Primary',
+    )?.entries).toEqual([{ ...primaryEntry, enabled: false }]);
+    expect(adapter.state.worldbooks.find(
+      (worldbook) => worldbook.name === 'Other Addon',
+    )?.entries).toEqual([{
+      ...entry(),
+      uid: 77,
+      name: 'Other addon content',
+      content: 'must remain untouched',
+    }]);
+    expect(adapter.state.regexes).toEqual([uncontrolledRegex]);
+    expect(adapter.calls).not.toContain('regex');
+  });
+
+  it('rejects preflight drift before the first mutation', async () => {
+    const harness = createHarness();
+    const snapshot = await capture(harness);
+    const prepared = await prepare(harness, plan(snapshot.snapshotId));
+    harness.adapter.state = {
+      ...harness.adapter.state,
+      cardName: 'Changed Character',
+    };
+
+    await harness.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_000002',
+      previewId: prepared.previewId,
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'stale',
+      partial: false,
+    });
+    expect(harness.adapter.calls).toEqual([]);
+  });
+
+  it('never mutates Tavern state when artifact verification fails', async () => {
+    const harness = createHarness();
+    const snapshot = await capture(harness);
+    const selectedPlan = plan(snapshot.snapshotId);
+    harness.verify.mockRejectedValueOnce(new Error('fixture verification failure'));
+
+    await harness.send({
+      ...frameBase(),
+      type: 'prepare-apply',
+      actionId: 'action_prepare_0002',
+      plan: selectedPlan,
+      artifacts: [artifactTransfer(selectedPlan)],
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'verification-failed',
+      partial: false,
+    });
+    expect(harness.adapter.calls).toEqual([]);
+  });
+
+  it('stops after a failed first-install binding and reports partial state', async () => {
+    const adapter = new FakeAdapter();
+    adapter.failRebind = true;
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const prepared = await prepare(harness, plan(snapshot.snapshotId));
+
+    await harness.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_000003',
+      previewId: prepared.previewId,
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'partial-apply',
+      partial: true,
+    });
+    expect(adapter.calls).toEqual([
+      `worldbook:DaoYuan Workshop · ${installationId}`,
+      'rebind',
+    ]);
+    expect(adapter.state.bindings.additional).toEqual([]);
+    expect(adapter.state.worldbooks).toHaveLength(1);
+  });
+
+  it('fails closed after restart when a partial first install left an orphan marker', async () => {
+    const adapter = new FakeAdapter();
+    adapter.failRebind = true;
+    const first = createHarness(adapter);
+    const firstSnapshot = await capture(first);
+    const prepared = await prepare(first, plan(firstSnapshot.snapshotId));
+    await first.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_restart_01',
+      previewId: prepared.previewId,
+    });
+    adapter.failRebind = false;
+    adapter.calls.length = 0;
+
+    const restarted = createHarness(adapter);
+    const restartedSnapshot = await capture(restarted);
+    expect(restartedSnapshot.diagnostics).toEqual(expect.arrayContaining([
+      { code: 'orphan-binding-marker' },
+      { code: 'ownership-ambiguous' },
+    ]));
+
+    await restarted.send({
+      ...frameBase(),
+      type: 'prepare-apply',
+      actionId: 'action_prepare_restart_01',
+      plan: plan(restartedSnapshot.snapshotId),
+      artifacts: [artifactTransfer(plan(restartedSnapshot.snapshotId))],
+    });
+    expect(restarted.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'verification-failed',
+      partial: false,
+    });
+    expect(adapter.calls).toEqual([]);
+  });
+
+  it('cancels a prepared plan before the first Tavern mutation', async () => {
+    const harness = createHarness();
+    const snapshot = await capture(harness);
+    const prepared = await prepare(harness, plan(snapshot.snapshotId));
+
+    await harness.send({
+      ...frameBase(),
+      type: 'cancel',
+      actionId: 'action_cancel_000001',
+    });
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'cancelled',
+      partial: false,
+    });
+    await harness.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_cancel_01',
+      previewId: prepared.previewId,
+    });
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'stale',
+      partial: false,
+    });
+    expect(harness.adapter.calls).toEqual([]);
+  });
+
+  it('rejects a future or arbitrary message without invoking the host', async () => {
+    const harness = createHarness();
+    await harness.controller.handle({
+      ...frameBase(),
+      type: 'run-javascript',
+      actionId: 'action_invalid_0001',
+      sourceCode: 'alert(1)',
+    }, (event) => harness.emitted.push(event));
+
+    expect(harness.emitted).toEqual([]);
+    expect(harness.adapter.calls).toEqual([]);
+  });
+});

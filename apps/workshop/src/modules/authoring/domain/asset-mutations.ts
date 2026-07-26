@@ -1,6 +1,7 @@
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
+import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain';
 import {
   assetIdSchema,
   assetPathSchemaV1,
@@ -31,6 +32,11 @@ export const deleteDraftAssetCommandSchemaV1 = createEnvelopeSchema(
   draftAssetMutationAddressSchemaV1,
 );
 
+export const deleteDraftCoverCommandSchemaV1 = createEnvelopeSchema(
+  WorkshopAuthoringCommandSchemaVersion,
+  draftAssetMutationAddressSchemaV1,
+);
+
 export const renamedDraftAssetSchemaV1 = savedAuthoringDraftSchemaV1.extend({
   assetId: assetIdSchema,
   path: assetPathSchemaV1,
@@ -42,6 +48,7 @@ export const deletedDraftAssetSchemaV1 = savedAuthoringDraftSchemaV1.extend({
 
 export type RenameDraftAssetCommandV1 = z.infer<typeof renameDraftAssetCommandSchemaV1>;
 export type DeleteDraftAssetCommandV1 = z.infer<typeof deleteDraftAssetCommandSchemaV1>;
+export type DeleteDraftCoverCommandV1 = z.infer<typeof deleteDraftCoverCommandSchemaV1>;
 export type RenamedDraftAsset = z.infer<typeof renamedDraftAssetSchemaV1>;
 export type DeletedDraftAsset = z.infer<typeof deletedDraftAssetSchemaV1>;
 
@@ -78,6 +85,12 @@ export function renameDraftAsset(
       'The prepared asset rewrite is based on a stale Draft',
     );
   }
+  if (asset.path === WORKSHOP_COVER_ASSET_PATH || path === WORKSHOP_COVER_ASSET_PATH) {
+    throw new WorkshopAuthoringError(
+      'ASSET_PATH_CONFLICT',
+      'The reserved cover path can only be changed from Basic Information',
+    );
+  }
   if (Object.entries(current.assets).some(
     ([candidateId, candidate]) => candidateId !== assetId && candidate.path === path,
   )) {
@@ -100,6 +113,23 @@ export function deleteDraftAsset(
   assetId: string,
   references: RewrittenDraftAssetReferences,
 ): AuthoringDraftDataV1 {
+  return deleteDraftAssetWithScope(current, assetId, references, false);
+}
+
+export function deleteDraftCover(
+  current: AuthoringDraftDataV1,
+  assetId: string,
+  references: RewrittenDraftAssetReferences,
+): AuthoringDraftDataV1 {
+  return deleteDraftAssetWithScope(current, assetId, references, true);
+}
+
+function deleteDraftAssetWithScope(
+  current: AuthoringDraftDataV1,
+  assetId: string,
+  references: RewrittenDraftAssetReferences,
+  coverMutation: boolean,
+): AuthoringDraftDataV1 {
   const asset = current.assets[assetId];
   if (!asset) {
     throw new WorkshopAuthoringError('ASSET_NOT_FOUND', 'The Draft asset does not exist');
@@ -108,6 +138,14 @@ export function deleteDraftAsset(
     throw new WorkshopAuthoringError(
       'DRAFT_REVISION_CONFLICT',
       'The prepared asset rewrite is based on a stale Draft',
+    );
+  }
+  if ((asset.path === WORKSHOP_COVER_ASSET_PATH) !== coverMutation) {
+    throw new WorkshopAuthoringError(
+      'ASSET_PATH_CONFLICT',
+      coverMutation
+        ? 'The Basic Information cover mutation can only remove the reserved cover path'
+        : 'The reserved cover path can only be removed from Basic Information',
     );
   }
   const assets = { ...current.assets };

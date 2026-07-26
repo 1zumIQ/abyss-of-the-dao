@@ -106,9 +106,9 @@ RegistrySnapshot
 └─ artifact.dymod per exact PackageRelease
 ```
 
-Registry Index 是唯一的全量求解与公开目录摘要索引；ReleaseDocument 是精确 release 的完整非二进制内容；`.dymod` 是未来安装使用的独立签名归档。版本求解先完成，只有精确 closure 对应的 ReleaseDocument 才按需读取，V1 不为预览自动下载 artifact。
+Registry Index 是唯一的全量求解与公开目录摘要索引；ReleaseDocument 是精确 release 的完整非二进制内容；`.dymod` 是未来安装使用的独立签名归档。版本求解先完成，只有精确 closure 对应的 ReleaseDocument 才按需读取，V1 不为预览自动下载 artifact。Patch 1 取代 artifact 的 public locator/cache 边界，但不改变这里的逻辑快照、identity 或本地求解模型。
 
-CardManifest 在 Index 中保留本地匹配需要的 aliases、SourceBinding、组件/条目定义和默认。PackageRelease 投影只保留求解事实、轻量展示信息，以及 ReleaseDocument/artifact 的 identity、hash、length、media type 和按 availability 允许公开发现的相对 locator；yanked release 只保留只读 ReleaseDocument locator，不暴露 artifact 安装 locator。完整 entries、默认值、ordering、正文、README/CSS、图片、authoring/review 字段不进入 Index。
+CardManifest 在 Index 中保留本地匹配需要的 aliases、SourceBinding、组件/条目定义和默认。PackageRelease 投影只保留求解事实、轻量展示信息，以及 ReleaseDocument/artifact 的 identity、hash、length 和 media type；ReleaseDocument 按 availability 携带相对 locator。当前 Index v1 的 artifact relative locator 保持 public 语义，Patch 1 Index v2 将其移除，客户端只以 `packageId + exact version` 构造 canonical Workshop 安装入口；yanked release 只保留只读 ReleaseDocument locator。完整 entries、默认值、ordering、正文、README/CSS、图片、authoring/review 字段不进入 Index。
 
 每个 ReleaseDocument 原子包含该 release 的 package/artifact 身份、展示正文、全部规范化 Worldbook/Character/Regex、默认值、ordering、内容检查需要的文本、资源元数据，以及用于与 Index 交叉核对的依赖/冲突。它不包含图片 bytes、ZIP、草稿来源、审核字段、编译 HTML 或其它可执行输出。
 
@@ -144,7 +144,13 @@ ReleasePublication Workflow 直接完成正式 release 对应的 Registry mutati
 
 descriptor 固定当前环境唯一 canonical `contentBaseUrl`。Index 只携带受控相对 pathname、SHA-256、byte length 和 media type，不接受任意完整 URL。已存在的 `packageRecordId + version` 不可覆盖路径可以继续使用；hash 仍是验证权威。
 
-`current.json` 使用 strong ETag 并在每个新的浏览器消费者会话条件重新验证；hash-addressed Index、ReleaseDocument 和 artifact 使用长期 `public, max-age=31536000, immutable`。新 generation 逻辑上动态产生，但每代 bytes 物理静态不可变。CDN 暂时返回旧而完整、签名有效、未过期的一代是允许的。
+`current.json` 使用 strong ETag 并在每个新的浏览器消费者会话条件重新验证；
+hash-addressed Index 和 ReleaseDocument 使用长期
+`public, max-age=31536000, immutable`。当前 V1 public artifact 在 Patch 1
+切换前沿用相同公共缓存；Patch 1 private `.dymod` 改由 `private, no-store`
+能力 Envelope 与 300 秒签名 URL 交付，不属于 public cache contract。新
+generation 逻辑上动态产生，但每代 bytes 物理静态不可变。CDN 暂时返回旧而
+完整、签名有效、未过期的一代是允许的。
 
 浏览器为每个 trust domain 使用专门的公共 Cache Storage，最多保留一个已验证 descriptor+Index 作为 last-known-good；替换时先完整写入新不可变对象，再原子切换小型指针。该缓存绝不保存角色卡、`LocalSnapshot`、`actual`、`proposed`、本地内容 hash、差异或任何用户派生状态。ReleaseDocument 只使用普通 HTTP cache，不进入这份 last-known-good 状态。
 
@@ -154,7 +160,7 @@ descriptor 固定当前环境唯一 canonical `contentBaseUrl`。Index 只携带
 
 V1 保留 package 级 `available | withdrawn`，并增加 PackageRelease 级 `available | yanked`。只有 available package 下的 available release 可以进入新候选、用户 pin 或新的有效闭包。
 
-`yanked` release 仍在版本历史和精确详情中展示撤回状态；Index 保留它的完整历史求解事实、artifact identity 与只读 ReleaseDocument locator，使浏览器能够识别和检查本地历史安装。它不再暴露 artifact 安装 locator，既有可见性受控下载/redirect 入口也不再产生安装跳转，并且不参与版本搜索；有效方案必须升级或降级到同 package 的其它 available release。
+`yanked` release 仍在版本历史和精确详情中展示撤回状态；Index 保留它的完整历史求解事实、artifact identity 与只读 ReleaseDocument locator，使浏览器能够识别和检查本地历史安装。它不再暴露 artifact 安装 locator，既有可见性受控下载入口也不再签发能力，并且不参与版本搜索；当前 V1 历史 public URL/cache 无法追溯撤回，Patch 1 下 yank 前已经签发且尚未过期的 300 秒 URL 仍可能访问。有效方案必须升级或降级到同 package 的其它 available release。
 
 `withdrawn` package 的全部 release 一起退出候选，并从目录、搜索、作者页、详情和 locator 发现消失，精确详情为 `404`。Index 只保留 `packageId`、versions、artifact hash、依赖/冲突与 core 兼容事实的最小 tombstone；本地历史安装可以参与诊断，但不能进入新的有效结果。
 
@@ -267,4 +273,4 @@ V1 本地角色卡 JSON hard cap 为：UTF-8 文件 16 MiB、JSON 最大深度 3
 - 通过 SourceBinding 覆盖率、近似名称或唯一候选现场推断 CardManifest。
 - repair 可以自动删除/停用导入包，或需要用户再进入一个“接受完整修复”状态才更新临时 `proposed`。
 
-当前交付路径已经建立 RegistrySnapshot publication/read model、自动维护入口和 Preview/Production 显式发布命令，并停止旧配置运行时与配置写入口；数据库历史 schema 或记录仍可能存在。已有下载 redirect 只承担兼容职责，新客户端只信任 signed descriptor 与 Index locator。V1 不再写配置不等于可以删除既有配置：任何物理清理必须另行设计、审计并获得明确授权。本 ADR 对命令和运行边界的记录不授权实际执行发布、部署或自动删除数据。
+当前交付路径已经建立 RegistrySnapshot publication/read model、自动维护入口和 Preview/Production 显式发布命令，并停止旧配置运行时与配置写入口；数据库历史 schema 或记录仍可能存在。当前下载 redirect 只承担 Patch 1 迁移前兼容职责，新客户端的目录/identity 只信任 signed descriptor 与 Index，Patch 1 下载能力 wire 则由其专项 ADR 单独取代。V1 不再写配置不等于可以删除既有配置：任何物理清理必须另行设计、审计并获得明确授权。本 ADR 对命令和运行边界的记录不授权实际执行发布、部署或自动删除数据。

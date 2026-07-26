@@ -1,6 +1,9 @@
 /** @vitest-environment jsdom */
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+} from '@daoyuan/auth/contracts';
 import { StrictMode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -18,6 +21,7 @@ import {
 } from '@/modules/local-preview/worker';
 import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
 import {
+  createWorkshopPreviewArtifactAuthorizationPort,
   WorkshopPreviewSessionBoundary,
   useWorkshopPreview,
   type WorkshopPreviewSessionFactory,
@@ -43,6 +47,30 @@ const READY_STATE = workshopPreviewWorkerViewStateSchemaV4.parse({
   closure: null,
   transition: null,
   projection: createEmptyLocalPreviewProjectionV1(),
+});
+
+describe('Workshop artifact browser authorization', () => {
+  it('pins authorization and resource fetches to the shared Workshop policy', async () => {
+    const fetchConsumer = vi.fn(async () => new Response(null, { status: 200 }));
+    const requestConsumerAuthorization = vi.fn(async () => true);
+    const port = createWorkshopPreviewArtifactAuthorizationPort({
+      facade: { fetchConsumer },
+      requestConsumerAuthorization,
+    });
+
+    await expect(port.require()).resolves.toBe(true);
+    await expect(port.fetchCapability('https://workshop.example/artifact', {
+      method: 'GET',
+    })).resolves.toHaveProperty('status', 200);
+    expect(requestConsumerAuthorization).toHaveBeenCalledWith(
+      WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+    );
+    expect(fetchConsumer).toHaveBeenCalledWith(
+      WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+      'https://workshop.example/artifact',
+      { method: 'GET' },
+    );
+  });
 });
 
 type MessageListener = (event: MessageEvent<unknown>) => void;
@@ -168,12 +196,17 @@ describe('Workshop preview React session boundary', () => {
       connect: () => () => undefined,
       start: async () => READY_STATE,
       importCardFile: async () => READY_STATE,
+      importCardBytes: async () => READY_STATE,
+      importTavernSnapshot: async () => READY_STATE,
       setPackageIntent: async () => READY_STATE,
       repair: async () => READY_STATE,
       undo: async () => READY_STATE,
       hydrateReleaseDocuments: async () => READY_STATE,
       applyDirectSwitch: async () => READY_STATE,
       applyPackageContent: async () => READY_STATE,
+      createTavernApplyPlan: async () => {
+        throw new Error('unused Tavern apply test seam');
+      },
       queryConsumerRegistry,
       openConsumerReleaseContent: async () => {
         throw new Error('unused release content test seam');
@@ -228,12 +261,17 @@ describe('Workshop preview React session boundary', () => {
       connect: () => () => undefined,
       start: async () => READY_STATE,
       importCardFile: async () => READY_STATE,
+      importCardBytes: async () => READY_STATE,
+      importTavernSnapshot: async () => READY_STATE,
       setPackageIntent: async () => READY_STATE,
       repair: async () => READY_STATE,
       undo: async () => READY_STATE,
       hydrateReleaseDocuments: async () => READY_STATE,
       applyDirectSwitch: async () => READY_STATE,
       applyPackageContent: async () => READY_STATE,
+      createTavernApplyPlan: async () => {
+        throw new Error('unused Tavern apply test seam');
+      },
       queryConsumerRegistry: async () => ({
         kind: 'not-found',
         resource: 'package',
@@ -377,7 +415,7 @@ describe('Workshop preview React session boundary', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(
-        '暂时无法读取可验证的公开内容',
+        '暂时无法加载公开目录',
       );
     });
     expect(document.body).not.toHaveTextContent(privateDetail);

@@ -846,13 +846,13 @@ describe('Workshop durable publication migration', () => {
         object_inventory_hash, package_record_id, package_id, version,
         kind, asset_id, environment, store, store_identity, public_origin,
         pathname, blob_id, sha256, byte_length, normalizer_version, mime_type,
-        width, height, updated_by_attempt_id, updated_by_generation,
+        width, height, blur_data_url, updated_by_attempt_id, updated_by_generation,
         updated_by_workflow_run_id
       ) values (
         $1, $2, 0, $3, $4, $5, $6, $7,
         'asset', $8, 'preview', 'public', 'workshop-preview-blob-public', $9,
         $10, $11, $12, 256, 'sharp-static-webp-v1', 'image/webp',
-        16, 16, $13, 1, 'workflow-run-1'
+        16, 16, 'data:image/webp;base64,AAAA', $13, 1, 'workflow-run-1'
       )
     `, [
       objectId, publicationId, inputHash, inventoryHash, packageRecordId, packageId,

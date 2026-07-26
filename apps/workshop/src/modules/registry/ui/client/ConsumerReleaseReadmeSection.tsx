@@ -34,7 +34,7 @@ export function ConsumerReleaseReadmeSection({
         <p className="c-pub-note">作者没有为这个版本提供说明。</p>
       ) : page?.page ? (
         <ConsumerReleaseTextFragment
-          caption={`Markdown 原文片段 · ${formatBytes(page.page.totalByteLength)}`}
+          caption={`版本说明，${formatBytes(page.page.totalByteLength)}`}
           nextOffset={page.page.nextOffset}
           pending={pending}
           previousAvailable={visitedOffsetCount > 0}
@@ -55,7 +55,7 @@ export function ConsumerReleaseReadmeSection({
               disabled={pending}
               onClick={() => onContinue(readme.preview?.length ?? 0)}
             >
-              继续查看 Markdown 原文片段
+              继续查看版本说明
             </button>
           ) : null}
         </>

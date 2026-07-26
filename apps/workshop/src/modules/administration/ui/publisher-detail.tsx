@@ -3,11 +3,12 @@ import { Button } from '@daoyuan/ui/button';
 import Link from 'next/link';
 import type { Route } from 'next';
 
-import type {
-  WorkshopPublisherDetailReadModelV1,
-  WorkshopPublisherPunishmentHistoryReadModelV1,
-  WorkshopPublisherReleaseHistoryReadModelV1,
-  WorkshopPublisherRoleHistoryReadModelV1,
+import {
+  WORKSHOP_OPERATOR_ROLE_GRANT_REASON,
+  type WorkshopPublisherDetailReadModelV1,
+  type WorkshopPublisherPunishmentHistoryReadModelV1,
+  type WorkshopPublisherReleaseHistoryReadModelV1,
+  type WorkshopPublisherRoleHistoryReadModelV1,
 } from '@/modules/identity/domain';
 
 import { PackageModerationAction } from './actions/package-moderation-action';
@@ -76,11 +77,13 @@ export function PublisherDetail({
   releases,
   roleHistory,
   nextHrefs,
+  onReadModelChanged,
 }: Readonly<{
   publisher: WorkshopPublisherDetailReadModelV1;
   punishments: WorkshopPublisherPunishmentHistoryReadModelV1;
   releases: WorkshopPublisherReleaseHistoryReadModelV1;
   roleHistory: WorkshopPublisherRoleHistoryReadModelV1;
+  onReadModelChanged?: () => void | Promise<unknown>;
   nextHrefs: Readonly<{
     punishments: Route | null;
     releases: Route | null;
@@ -139,26 +142,29 @@ export function PublisherDetail({
 
       <section aria-labelledby="publisher-security-title" className="c-panel">
         <div className="c-panel__head">
-          <h2 className="c-panel__title" id="publisher-security-title">治理操作</h2>
+          <h2 className="c-panel__title" id="publisher-security-title">账号与权限</h2>
           <span className="c-panel__meta">封禁与角色变更</span>
         </div>
         <div className="c-panel__body l-stack">
           <p className="c-admin-note">
             每次操作都会核对页面显示的状态版本号与角色，状态已被他人改变时会要求刷新重试；
-            填写的原因会写入不可变审计记录，不会在公开发布者页面展示。
+            填写的原因会保存在操作记录中，不会在公开发布者页面展示。
           </p>
-          <PublisherSecurityActions publisher={publisher} />
+          <PublisherSecurityActions
+            onReadModelChanged={onReadModelChanged}
+            publisher={publisher}
+          />
         </div>
       </section>
 
       <section aria-labelledby="publisher-package-title" className="c-panel">
         <div className="c-panel__head">
           <h2 className="c-panel__title" id="publisher-package-title">已发布内容</h2>
-          <span className="c-panel__meta">按内容包分组的 Release 历史</span>
+          <span className="c-panel__meta">按内容包分组的版本记录</span>
         </div>
         <div className="c-panel__body l-stack">
           {packageGroups.length === 0 ? (
-            <EmptyHistory>该发布者尚无正式 Release。</EmptyHistory>
+            <EmptyHistory>该发布者尚无正式版本。</EmptyHistory>
           ) : (
             <div className="c-rowlist">
               {packageGroups.map((group) => (
@@ -174,7 +180,7 @@ export function PublisherDetail({
                     </div>
                     <dl className="c-admin-facts">
                       <div className="c-admin-facts__item">
-                        <dt>治理状态更新</dt>
+                        <dt>状态更新时间</dt>
                         <dd>{formatAdministrationDateTime(group.availabilityUpdatedAt)}</dd>
                       </div>
                       {group.availability === 'withdrawn' ? (
@@ -203,6 +209,7 @@ export function PublisherDetail({
                       availability={group.availability}
                       availabilityRevision={group.availabilityRevision}
                       availabilityUpdatedAt={group.availabilityUpdatedAt}
+                      onReadModelChanged={onReadModelChanged}
                       packageId={group.packageId}
                       packageRecordId={group.packageRecordId}
                     />
@@ -214,7 +221,7 @@ export function PublisherDetail({
           {nextHrefs.releases ? (
             <div className="c-admin-pagination">
               <Button asChild variant="outline">
-                <Link href={nextHrefs.releases}>更早的 Release</Link>
+                <Link href={nextHrefs.releases}>更早的版本</Link>
               </Button>
             </div>
           ) : null}
@@ -259,7 +266,7 @@ export function PublisherDetail({
 
       <section aria-labelledby="publisher-role-history-title" className="c-panel">
         <div className="c-panel__head">
-          <h2 className="c-panel__title" id="publisher-role-history-title">角色审计</h2>
+          <h2 className="c-panel__title" id="publisher-role-history-title">权限变更记录</h2>
           <span className="c-panel__meta">授予、撤销与建号时的初始授予都保留独立记录</span>
         </div>
         <div className="c-panel__body l-stack">
@@ -281,7 +288,13 @@ export function PublisherDetail({
                   </div>
                   <p className="c-admin-audit__reason">{item.reason ?? '历史记录未保存原因'}</p>
                   <p className="c-admin-audit__actor c-mono">
-                    操作者：{item.actorPublisherId ?? '系统或已移除身份'}
+                    操作者：{item.actorPublisherId ?? (
+                      item.action === 'bootstrap'
+                        ? '系统引导'
+                        : item.reason === WORKSHOP_OPERATOR_ROLE_GRANT_REASON
+                          ? 'CLI 运维'
+                          : '系统或已移除身份'
+                    )}
                   </p>
                 </li>
               ))}

@@ -4,14 +4,14 @@ import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-  RegistryIndexSchemaVersion,
   RegistrySnapshotDescriptorSchemaVersion,
-  ReleaseDocumentSchemaVersion,
   parseRegistryReleaseLocatorPathnameV1,
 } from './snapshot-common';
 import {
   verifyRegistryCanonicalWireBytes,
+  verifyRegistryVersionedCanonicalWireBytes,
   type VerifiedRegistryCanonicalWireBytes,
+  type VerifiedRegistryVersionedCanonicalWireBytes,
 } from './snapshot-codec';
 import {
   decodeRegistrySnapshotDescriptorWire,
@@ -19,16 +19,19 @@ import {
   type RegistrySnapshotDescriptorWireV1,
 } from './snapshot-descriptor';
 import {
-  registryAvailablePackageSchemaV1,
-  registryIndexWireSchemaV1,
-  type RegistryAvailablePackageReleaseV1,
-  type RegistryAvailablePackageV1,
-  type RegistryIndexWireV1,
+  decodeRegistryAvailablePackage,
+  decodeRegistryIndexVersionedWire,
+  type RegistryAvailablePackageReleaseV3,
+  type RegistryAvailablePackageV3,
+  type RegistryIndex,
+  type RegistryIndexWireSchemaVersion,
 } from './snapshot-index';
 import {
   decodeReleaseDocumentWire,
-  releaseDocumentWireSchemaV1,
-  type ReleaseDocumentWireV1,
+  decodeReleaseDocumentVersionedWire,
+  releaseDocumentAssetEntries,
+  type ReleaseDocument,
+  type ReleaseDocumentWireSchemaVersion,
 } from './release-document';
 
 export type RegistrySnapshotLinkageFailure =
@@ -49,6 +52,11 @@ export class RegistrySnapshotLinkageVerificationError extends Error {
   }
 }
 
+export type VerifiedRegistryIndex = VerifiedRegistryVersionedCanonicalWireBytes<
+  RegistryIndexWireSchemaVersion,
+  RegistryIndex
+>;
+
 export async function decodeRegistrySnapshotDescriptorCanonicalBytesV1(
   bytes: Uint8Array,
 ): Promise<VerifiedRegistryCanonicalWireBytes<RegistrySnapshotDescriptorWireV1>> {
@@ -68,18 +76,27 @@ export async function decodeRegistrySnapshotDescriptorCanonicalBytesV1(
 export async function verifyRegistryIndexBytesAgainstDescriptorV1(
   descriptorInput: unknown,
   bytes: Uint8Array,
-): Promise<VerifiedRegistryCanonicalWireBytes<RegistryIndexWireV1>> {
+): Promise<VerifiedRegistryIndex> {
   const descriptor = decodeRegistrySnapshotDescriptorWire(descriptorInput);
-  return verifyRegistryCanonicalWireBytes({
+  return verifyRegistryIndexCanonicalBytes(bytes, {
+    byteLength: descriptor.indexByteLength,
+    sha256: descriptor.indexSha256,
+  });
+}
+
+export async function verifyRegistryIndexCanonicalBytes(
+  bytes: Uint8Array,
+  expectedIdentity?: Readonly<{
+    byteLength: number;
+    sha256: string;
+  }>,
+): Promise<VerifiedRegistryIndex> {
+  return verifyRegistryVersionedCanonicalWireBytes({
     lineage: 'registry-index',
-    currentSchemaVersion: RegistryIndexSchemaVersion,
-    schema: registryIndexWireSchemaV1,
+    decode: decodeRegistryIndexVersionedWire,
     bytes,
     maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-    expectedIdentity: {
-      byteLength: descriptor.indexByteLength,
-      sha256: descriptor.indexSha256,
-    },
+    expectedIdentity,
   });
 }
 
@@ -92,17 +109,17 @@ function canonicalValuesEqual(left: unknown, right: unknown): boolean {
 }
 
 function findIndexRelease(
-  pkg: RegistryAvailablePackageV1,
+  pkg: RegistryAvailablePackageV3,
   releaseVersion: string,
-): RegistryAvailablePackageReleaseV1 {
+): RegistryAvailablePackageReleaseV3 {
   const release = pkg.releases.find(({ version }) => version === releaseVersion);
   if (!release) fail('package-release-not-found');
   return release;
 }
 
 function expectedPackageIdentity(
-  pkg: RegistryAvailablePackageV1,
-  release: RegistryAvailablePackageReleaseV1,
+  pkg: RegistryAvailablePackageV3,
+  release: RegistryAvailablePackageReleaseV3,
 ) {
   const shared = {
     type: pkg.type,
@@ -116,7 +133,7 @@ function expectedPackageIdentity(
     : shared;
 }
 
-function releaseDocumentCounts(document: ReleaseDocumentWireV1) {
+function releaseDocumentCounts(document: ReleaseDocument) {
   let worldbookEntries = 0;
   let characterEntries = 0;
   let regexEntries = 0;
@@ -142,11 +159,11 @@ export function assertReleaseDocumentMatchesIndexReleaseV1(
   releaseVersion: string,
   documentInput: unknown,
 ): Readonly<{
-  package: RegistryAvailablePackageV1;
-  release: RegistryAvailablePackageReleaseV1;
-  document: ReleaseDocumentWireV1;
+  package: RegistryAvailablePackageV3;
+  release: RegistryAvailablePackageReleaseV3;
+  document: ReleaseDocument;
 }> {
-  const pkg = registryAvailablePackageSchemaV1.parse(packageInput);
+  const pkg = decodeRegistryAvailablePackage(packageInput);
   const release = findIndexRelease(pkg, releaseVersion);
   const document = decodeReleaseDocumentWire(documentInput);
 
@@ -180,7 +197,7 @@ export function assertReleaseDocumentMatchesIndexReleaseV1(
   const documentLocator = parseRegistryReleaseLocatorPathnameV1(
     release.releaseDocument.pathname,
   );
-  for (const asset of Object.values(document.assets)) {
+  for (const [, asset] of releaseDocumentAssetEntries(document)) {
     const assetLocator = parseRegistryReleaseLocatorPathnameV1(asset.pathname);
     if (
       !assetLocator
@@ -203,13 +220,15 @@ export async function verifyReleaseDocumentBytesAgainstIndexReleaseV1(
   packageInput: unknown,
   releaseVersion: string,
   bytes: Uint8Array,
-): Promise<VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV1>> {
-  const pkg = registryAvailablePackageSchemaV1.parse(packageInput);
+): Promise<VerifiedRegistryCanonicalWireBytes<ReleaseDocument>> {
+  const pkg = decodeRegistryAvailablePackage(packageInput);
   const release = findIndexRelease(pkg, releaseVersion);
-  const verified = await verifyRegistryCanonicalWireBytes({
+  const verified = await verifyRegistryVersionedCanonicalWireBytes<
+    ReleaseDocumentWireSchemaVersion,
+    ReleaseDocument
+  >({
     lineage: 'release-document',
-    currentSchemaVersion: ReleaseDocumentSchemaVersion,
-    schema: releaseDocumentWireSchemaV1,
+    decode: decodeReleaseDocumentVersionedWire,
     bytes,
     maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
     expectedIdentity: {
@@ -217,6 +236,9 @@ export async function verifyReleaseDocumentBytesAgainstIndexReleaseV1(
       sha256: release.releaseDocument.sha256,
     },
   });
-  assertReleaseDocumentMatchesIndexReleaseV1(pkg, releaseVersion, verified.wire);
-  return verified;
+  assertReleaseDocumentMatchesIndexReleaseV1(pkg, releaseVersion, verified.current);
+  return Object.freeze({
+    wire: verified.current,
+    identity: verified.identity,
+  });
 }

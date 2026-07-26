@@ -13,6 +13,8 @@ import { LocalPreviewNodeInspector } from './LocalPreviewNodeInspector';
 const PACKAGE_ID = 'dlc:daoyuan.inspector_test';
 const VERSION = '1.2.3';
 const ENTRY_ID = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
+const NAMED_ENTRY_ID = 'daoyuan.character.检查器测试条目';
+const ENTRY_TITLE = '检查器测试条目';
 
 function node(): LocalPreviewInteractionNodeV1 {
   return {
@@ -119,13 +121,22 @@ describe('LocalPreviewNodeInspector', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '重置开关默认值' }));
+    fireEvent.click(screen.getByRole('switch', { name: '检查器测试包开关' }));
+    await waitFor(() => expect(applySwitchAction).toHaveBeenCalledWith({
+      kind: 'set-node-enabled',
+      target: { kind: 'package', id: PACKAGE_ID },
+      enabled: false,
+    }));
+
+    fireEvent.click(screen.getByRole('button', {
+      name: '恢复检查器测试包默认开关',
+    }));
     await waitFor(() => expect(applySwitchAction).toHaveBeenCalledWith({
       kind: 'reset-node-switch-defaults',
       target: { kind: 'package', id: PACKAGE_ID },
     }));
 
-    fireEvent.click(screen.getByRole('button', { name: '全部还原原版' }));
+    fireEvent.click(screen.getByRole('button', { name: '全部还原' }));
     await waitFor(() => expect(applyPackageContentAction).toHaveBeenCalledWith(
       PACKAGE_ID,
       '1.2.3',
@@ -167,7 +178,7 @@ describe('LocalPreviewNodeInspector', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '查看正文差异' }));
+    fireEvent.click(screen.getByRole('button', { name: '查看内容变化' }));
 
     await waitFor(() => expect(loadEntryContentDetail).toHaveBeenCalledWith(
       { packageId: PACKAGE_ID, version: VERSION, entryId: ENTRY_ID },
@@ -191,9 +202,110 @@ describe('LocalPreviewNodeInspector', () => {
       />,
     );
 
-    expect(screen.getByText('正在核验本地内容；当前不提供有效或无效结论。'))
+    expect(screen.getByText('正在更新预览…'))
       .toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '全部还原原版' })).toBeDisabled();
-    expect(screen.getByRole('switch', { name: `${ENTRY_ID}：启用` })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '全部还原' })).toBeDisabled();
+    expect(screen.getByRole('switch', { name: `${ENTRY_ID}开关` })).toBeDisabled();
+  });
+
+  it('hides actions that cannot do anything', () => {
+    const unavailableNode: LocalPreviewInteractionNodeV1 = {
+      ...node(),
+      canChangeMembership: false,
+      canPinVersion: false,
+      canResetSwitchDefaults: false,
+      canRestoreAllOriginal: false,
+      editable: false,
+      entries: node().entries.map((entry) => ({
+        ...entry,
+        editable: false,
+        canResetSwitchDefault: false,
+        content: {
+          ...entry.content,
+          canRestoreOriginal: false,
+          detailAvailable: false,
+        },
+      })),
+    };
+    render(
+      <LocalPreviewNodeInspector
+        applyPackageContentAction={vi.fn(async () => true)}
+        applySwitchAction={vi.fn(async () => true)}
+        loadEntryContentDetail={vi.fn(async () => detail())}
+        node={unavailableNode}
+        setPackageIntent={vi.fn(async () => true)}
+      />,
+    );
+
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.getAllByText('已启用')).not.toHaveLength(0);
+    expect(screen.queryByText('查看内容变化')).not.toBeInTheDocument();
+  });
+
+  it('paginates large entry sets without rendering every control at once', () => {
+    const baseNode = node();
+    const paginatedNode: LocalPreviewInteractionNodeV1 = {
+      ...baseNode,
+      entries: Array.from({ length: 7 }, (_, index) => ({
+        ...baseNode.entries[0]!,
+        entryId: `${ENTRY_ID}-${index + 1}`,
+      })),
+    };
+    render(
+      <LocalPreviewNodeInspector
+        applyPackageContentAction={vi.fn(async () => true)}
+        applySwitchAction={vi.fn(async () => true)}
+        loadEntryContentDetail={vi.fn(async () => detail())}
+        node={paginatedNode}
+        setPackageIntent={vi.fn(async () => true)}
+      />,
+    );
+
+    expect(screen.getByText(`${ENTRY_ID}-1`)).toBeInTheDocument();
+    expect(screen.queryByText(`${ENTRY_ID}-7`)).not.toBeInTheDocument();
+    expect(screen.getByLabelText('检查器测试包条目分页'))
+      .toHaveTextContent('1 / 2 页7 项上一页下一页');
+
+    fireEvent.click(screen.getByRole('button', { name: '下一页' }));
+
+    expect(screen.queryByText(`${ENTRY_ID}-1`)).not.toBeInTheDocument();
+    expect(screen.getByText(`${ENTRY_ID}-7`)).toBeInTheDocument();
+    expect(screen.getByLabelText('检查器测试包条目分页'))
+      .toHaveTextContent('2 / 2 页7 项上一页下一页');
+  });
+
+  it('shows readable entry titles and collapses unchanged facts into one summary', () => {
+    const baseNode = node();
+    const unchangedNode: LocalPreviewInteractionNodeV1 = {
+      ...baseNode,
+      entries: baseNode.entries.map((entry) => ({
+        ...entry,
+        entryId: NAMED_ENTRY_ID,
+        enabled: { installed: true, next: true, default: true },
+        content: {
+          ...entry.content,
+          installedStatus: 'exact',
+          nextStatus: 'exact',
+          canRestoreOriginal: false,
+        },
+      })),
+    };
+    render(
+      <LocalPreviewNodeInspector
+        applyPackageContentAction={vi.fn(async () => true)}
+        applySwitchAction={vi.fn(async () => true)}
+        loadEntryContentDetail={vi.fn(async () => detail())}
+        node={unchangedNode}
+        setPackageIntent={vi.fn(async () => true)}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: ENTRY_TITLE })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: `${ENTRY_TITLE}开关` }))
+      .toHaveAttribute('data-size', 'xs');
+    expect(screen.queryByText(NAMED_ENTRY_ID)).not.toBeInTheDocument();
+    expect(screen.getByText('与原版一致')).toBeInTheDocument();
+    expect(screen.queryByText('已安装')).not.toBeInTheDocument();
+    expect(screen.queryByText('原版默认')).not.toBeInTheDocument();
   });
 });

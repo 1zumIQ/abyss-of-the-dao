@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  EMBED_COOKIE_PROBE_SCHEMA_VERSION,
+  decodeEmbedCookieProbeRequest,
+  decodeEmbedCookieProbeResponse,
+  encodeEmbedCookieProbeRequest,
+  encodeEmbedCookieProbeResponse,
+} from './embed-cookie-probe';
+
+const CHALLENGE = 'a'.repeat(43);
+
+describe('embed Cookie capability probe contract', () => {
+  it('round-trips only the current request and response Envelopes', () => {
+    expect(decodeEmbedCookieProbeRequest(encodeEmbedCookieProbeRequest({
+      operation: 'issue',
+    }))).toEqual({ operation: 'issue' });
+    expect(decodeEmbedCookieProbeRequest(encodeEmbedCookieProbeRequest({
+      operation: 'confirm',
+      challenge: CHALLENGE,
+    }))).toEqual({ operation: 'confirm', challenge: CHALLENGE });
+    expect(decodeEmbedCookieProbeResponse(encodeEmbedCookieProbeResponse({
+      operation: 'issued',
+      challenge: CHALLENGE,
+    }))).toEqual({ operation: 'issued', challenge: CHALLENGE });
+    expect(decodeEmbedCookieProbeResponse(encodeEmbedCookieProbeResponse({
+      operation: 'confirmed',
+      cookieRoundTrip: 'unavailable',
+    }))).toEqual({
+      operation: 'confirmed',
+      cookieRoundTrip: 'unavailable',
+    });
+  });
+
+  it.each([
+    { operation: 'issue' },
+    {
+      schemaVersion: EMBED_COOKIE_PROBE_SCHEMA_VERSION + 1,
+      data: { operation: 'issue' },
+    },
+    {
+      schemaVersion: EMBED_COOKIE_PROBE_SCHEMA_VERSION,
+      data: { operation: 'confirm', challenge: 'short' },
+    },
+    {
+      schemaVersion: EMBED_COOKIE_PROBE_SCHEMA_VERSION,
+      data: { operation: 'issue', identity: 'forbidden' },
+    },
+  ])('rejects flat, future, malformed, and identity-bearing requests', (value) => {
+    expect(decodeEmbedCookieProbeRequest(value)).toBeNull();
+  });
+
+  it.each([
+    { operation: 'confirmed', cookieRoundTrip: 'available' },
+    {
+      schemaVersion: EMBED_COOKIE_PROBE_SCHEMA_VERSION + 1,
+      data: { operation: 'confirmed', cookieRoundTrip: 'available' },
+    },
+    {
+      schemaVersion: EMBED_COOKIE_PROBE_SCHEMA_VERSION,
+      data: { operation: 'confirmed', cookieRoundTrip: 'unknown' },
+    },
+  ])('rejects flat, future, and indeterminate responses', (value) => {
+    expect(decodeEmbedCookieProbeResponse(value)).toBeNull();
+  });
+});
+

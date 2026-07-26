@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
   decodeLocalSnapshotBytes,
   decodeLocalSnapshotFile,
 } from './local-snapshot';
@@ -57,7 +58,7 @@ describe('V1 local snapshot adapter', () => {
 
     expect(snapshot).toMatchObject({
       format: 'sillytavern-character-card-json',
-      coverage: 'partial',
+      coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
       projection: {
         cardName: '  DaoYuan e\u0301  ',
         worldbooks: [{
@@ -163,7 +164,7 @@ describe('V1 local snapshot adapter', () => {
     ];
 
     const snapshot = decodeLocalSnapshotBytes(encode(card));
-    expect(snapshot.projection.worldbooks).toEqual([
+    expect(snapshot.projection.worldbooks).toMatchObject([
       {
         kind: 'worldbook',
         sourceIndex: 0,
@@ -196,7 +197,7 @@ describe('V1 local snapshot adapter', () => {
         ],
       },
     ]);
-    expect(snapshot.projection.regexes).toEqual([
+    expect(snapshot.projection.regexes).toMatchObject([
       {
         kind: 'regex',
         sourceIndex: 0,

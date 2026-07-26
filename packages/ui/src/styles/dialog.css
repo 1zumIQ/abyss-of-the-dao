@@ -13,7 +13,7 @@
   top: 50%;
   left: 50%;
   z-index: calc(var(--z-modal, 50) + 31);
-  width: min(calc(100vw - 5vw), 30rem);
+  width: var(--dialog-content-width, min(calc(100vw - 5vw), 30rem));
   max-height: min(calc(100dvh - 2rem), 44rem);
   overflow: auto;
   overscroll-behavior: contain;
@@ -24,7 +24,7 @@
   background: var(--panel);
   box-shadow: 0 1.5rem 3rem rgba(5, 6, 4, 0.48);
   color: var(--text);
-  padding: 2rem;
+  padding: var(--dialog-content-padding, 2rem);
   animation: c-dialog-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -81,9 +81,9 @@
 
 @media (max-width: 45rem) {
   .c-dialog__content {
-    width: min(calc(100vw - 1rem), 30rem);
+    width: var(--dialog-content-compact-width, min(calc(100vw - 1rem), 30rem));
     max-height: calc(100dvh - 1rem);
-    padding: 1.5rem;
+    padding: var(--dialog-content-compact-padding, 1.5rem);
   }
 }
 

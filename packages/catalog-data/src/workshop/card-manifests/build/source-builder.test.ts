@@ -1,6 +1,10 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
+import {
+  projectWorkshopDymodRegexObservableV1,
+  projectWorkshopDymodWorldbookObservableV1,
+} from '@daoyuan/catalog/embed/protocol';
 import { catalogDataPath } from '@daoyuan/catalog-data/paths';
 import {
   CardManifestSourceCoverageError,
@@ -11,25 +15,93 @@ import {
 } from './source-builder';
 import { V52_PARTIAL_SOURCE_PLAN_TEST_FIXTURE } from './testing/v52-partial-source-plan.fixture';
 
+function worldbookSource(
+  overrides: Readonly<Record<string, unknown>> = {},
+) {
+  const extensionOverrides = typeof overrides.extensions === 'object'
+    && overrides.extensions !== null
+    ? overrides.extensions as Readonly<Record<string, unknown>>
+    : {};
+  return {
+    id: 227,
+    keys: [],
+    secondary_keys: [],
+    comment: '[mvu_update]',
+    content: 'protocol',
+    constant: true,
+    selective: false,
+    insertion_order: 100,
+    enabled: true,
+    position: 'after_char',
+    use_regex: true,
+    extensions: {
+      position: 4,
+      exclude_recursion: false,
+      display_index: 0,
+      probability: 100,
+      useProbability: true,
+      depth: 4,
+      selectiveLogic: 0,
+      outlet_name: '',
+      group: '',
+      group_override: false,
+      group_weight: 100,
+      prevent_recursion: false,
+      delay_until_recursion: false,
+      scan_depth: null,
+      match_whole_words: null,
+      use_group_scoring: false,
+      case_sensitive: null,
+      automation_id: '',
+      role: 0,
+      vectorized: false,
+      sticky: null,
+      cooldown: null,
+      delay: null,
+      match_persona_description: false,
+      match_character_description: false,
+      match_character_personality: false,
+      match_character_depth_prompt: false,
+      match_scenario: false,
+      match_creator_notes: false,
+      triggers: [],
+      ignore_budget: false,
+      ...extensionOverrides,
+    },
+    legacyNull: null,
+    ...overrides,
+  };
+}
+
+function regexSource(
+  overrides: Readonly<Record<string, unknown>> = {},
+) {
+  return {
+    id: '42f2dc7e-7433-420e-a2c1-b66c4de0f3bb',
+    scriptName: 'MVU状态栏',
+    disabled: true,
+    runOnEdit: false,
+    findRegex: '/<statusbar>/g',
+    trimStrings: [],
+    replaceString: '<main />',
+    placement: [1, 2],
+    substituteRegex: 0,
+    minDepth: null,
+    maxDepth: null,
+    markdownOnly: true,
+    promptOnly: true,
+    ...overrides,
+  };
+}
+
 const fullSourceFixture = {
   data: {
     name: '《道渊》v5.2',
     character_book: {
-      entries: [{
-        id: 227,
-        comment: '[mvu_update]',
-        enabled: true,
-        content: 'protocol',
-        legacyNull: null,
-      }],
+      entries: [worldbookSource()],
     },
     extensions: {
-      regex_scripts: [{
-        id: '42f2dc7e-7433-420e-a2c1-b66c4de0f3bb',
-        scriptName: 'MVU状态栏',
-        disabled: true,
-        replaceString: '<main />',
-      }],
+      regex_scripts: [regexSource()],
     },
   },
 };
@@ -111,6 +183,7 @@ describe('CardManifest source builder', () => {
           sourceId: 227,
           sourceName: '[mvu_update]',
           contentHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
+          tavernObservableHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
         }),
       }),
       expect.objectContaining({
@@ -120,6 +193,7 @@ describe('CardManifest source builder', () => {
           sourceType: 'regex',
           sourceName: 'MVU状态栏',
           contentHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
+          tavernObservableHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
         }),
       }),
     ]);
@@ -170,21 +244,28 @@ describe('CardManifest source builder', () => {
 
   it('hashes the full loose source record with JCS rather than a known-field projection', () => {
     const baseline = buildCardManifestFromSource(fullSourceFixture, fullSourcePlan);
-    const changedUnknownField = structuredClone(fullSourceFixture);
-    changedUnknownField.data.character_book.entries[0]!.content = 'changed protocol';
+    const changedObservableField = structuredClone(fullSourceFixture);
+    changedObservableField.data.character_book.entries[0]!.content = 'changed protocol';
+    const changedUnobservableField = structuredClone(fullSourceFixture);
+    Object.assign(changedUnobservableField.data.character_book.entries[0]!, {
+      legacyNote: 'changed legacy value',
+    });
     const reorderedFields = structuredClone(fullSourceFixture);
-    reorderedFields.data.character_book.entries[0] = {
-      legacyNull: null,
-      content: 'protocol',
-      enabled: true,
-      comment: '[mvu_update]',
-      id: 227,
-    };
+    const originalEntry = reorderedFields.data.character_book.entries[0]!;
+    reorderedFields.data.character_book.entries[0] = Object.fromEntries(
+      Object.entries(originalEntry).reverse(),
+    ) as typeof originalEntry;
 
     const originalHash = baseline.data.entries[0]!.sourceBinding.contentHash;
+    const originalObservableHash =
+      baseline.data.entries[0]!.sourceBinding.tavernObservableHash;
     const originalSourceHash = baseline.data.source.contentHash;
-    const changedHash = buildCardManifestFromSource(
-      changedUnknownField,
+    const changedObservable = buildCardManifestFromSource(
+      changedObservableField,
+      fullSourcePlan,
+    );
+    const changedUnobservable = buildCardManifestFromSource(
+      changedUnobservableField,
       fullSourcePlan,
     );
     const reordered = buildCardManifestFromSource(
@@ -192,8 +273,15 @@ describe('CardManifest source builder', () => {
       fullSourcePlan,
     );
 
-    expect(changedHash.data.entries[0]!.sourceBinding.contentHash).not.toBe(originalHash);
-    expect(changedHash.data.source.contentHash).not.toBe(originalSourceHash);
+    expect(changedObservable.data.entries[0]!.sourceBinding.contentHash)
+      .not.toBe(originalHash);
+    expect(changedObservable.data.entries[0]!.sourceBinding.tavernObservableHash)
+      .not.toBe(originalObservableHash);
+    expect(changedObservable.data.source.contentHash).not.toBe(originalSourceHash);
+    expect(changedUnobservable.data.entries[0]!.sourceBinding.contentHash)
+      .not.toBe(originalHash);
+    expect(changedUnobservable.data.entries[0]!.sourceBinding.tavernObservableHash)
+      .toBe(originalObservableHash);
     expect(reordered.data.entries[0]!.sourceBinding.contentHash).toBe(originalHash);
     expect(reordered.data.source.contentHash).toBe(originalSourceHash);
   });
@@ -210,13 +298,12 @@ describe('CardManifest source builder', () => {
 
   it('emits entries in source order and rejects reversed component membership', () => {
     const source = structuredClone(fullSourceFixture);
-    source.data.character_book.entries.push({
+    source.data.character_book.entries.push(worldbookSource({
       id: 228,
       comment: '[second]',
       enabled: false,
       content: 'second',
-      legacyNull: null,
-    });
+    }));
     const secondMapping = {
       entryId: 'daoyuan.worldbook.second',
       kind: 'worldbook',
@@ -327,6 +414,43 @@ describe('CardManifest source builder', () => {
       'sha256:8d590313e5690b3e427fbf41787d0ff6caa9c1348b6a491919429c2a099c2c21',
       'sha256:513152a92ed218861741906bf331cf405a371eeb014940f9bf691fc2b24dfc37',
     ]);
+    expect(built.data.entries.map(
+      ({ sourceBinding }) => sourceBinding.tavernObservableHash,
+    )).toEqual([
+      'sha256:87bbdb62b17751ed9520598f2bbcabcca0e8b1831d86894b56ae759c1c0129f3',
+      'sha256:5891a8004bac0957edd30b9d44e088befa1431e9b9bc67d747aa402b277a0862',
+      'sha256:d73cfcec9be97ae72b875fa816b78a7b161852a59c21612d13d7c019327f2033',
+    ]);
+  });
+
+  it('preserves real v52 probability and dual Regex destinations in observable identity', () => {
+    const source = JSON.parse(fs.readFileSync(
+      catalogDataPath('data/catalog/versions/v52/source.json'),
+      'utf8',
+    )) as {
+      data: {
+        character_book: { entries: Array<Record<string, unknown>> };
+        extensions: { regex_scripts: Array<Record<string, unknown>> };
+      };
+    };
+    const worldbook = source.data.character_book.entries.find(
+      ({ id }) => id === 227,
+    );
+    const regex = source.data.extensions.regex_scripts.find(
+      ({ id }) => id === 'dc051ce0-419e-4a05-a39a-7a47855720b8',
+    );
+
+    expect(projectWorkshopDymodWorldbookObservableV1(worldbook))
+      .toMatchObject({
+        kind: 'worldbook',
+        content: { probability: 100 },
+      });
+    expect(projectWorkshopDymodRegexObservableV1(regex)).toMatchObject({
+      kind: 'regex',
+      content: {
+        destination: { display: true, prompt: true },
+      },
+    });
   });
 
   it('rejects fuzzy name matching and a source card for another core', () => {

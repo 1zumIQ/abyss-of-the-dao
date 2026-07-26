@@ -22,19 +22,16 @@ const mocks = vi.hoisted(() => {
 
   return {
     MutationError,
-    refresh: vi.fn(),
+    readModelChanged: vi.fn(),
     sendMutation: vi.fn(),
     uuidV7: vi.fn(),
   };
 });
 
-vi.mock('next/navigation', () => ({
-  useRouter: () => ({ refresh: mocks.refresh }),
-}));
-
 vi.mock('uuid', () => ({ v7: mocks.uuidV7 }));
 
-vi.mock('@/modules/shell/ui', () => ({
+vi.mock('@/modules/shell/ui', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/modules/shell/ui')>()),
   sendWorkshopMutation: mocks.sendMutation,
   WorkshopMutationError: mocks.MutationError,
 }));
@@ -83,6 +80,7 @@ function renderAction() {
       availability="available"
       availabilityRevision={8}
       availabilityUpdatedAt="2026-07-19T00:00:00.000Z"
+      onReadModelChanged={mocks.readModelChanged}
       packageId={packageId}
       packageRecordId={packageRecordId}
     />,
@@ -104,7 +102,7 @@ beforeEach(() => {
   mocks.uuidV7.mockReset();
   mutationIds.forEach((mutationId) => mocks.uuidV7.mockReturnValueOnce(mutationId));
   mocks.sendMutation.mockReset();
-  mocks.refresh.mockReset();
+  mocks.readModelChanged.mockReset();
 });
 
 describe('PackageModerationAction', () => {
@@ -174,13 +172,14 @@ describe('PackageModerationAction', () => {
     await screen.findByText('页面状态已变化，请刷新后重新确认。');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
-    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+    expect(mocks.readModelChanged).toHaveBeenCalledTimes(1);
 
     view.rerender(
       <PackageModerationAction
         availability="withdrawn"
         availabilityRevision={9}
         availabilityUpdatedAt="2026-07-19T01:00:00.000Z"
+        onReadModelChanged={mocks.readModelChanged}
         packageId={packageId}
         packageRecordId={packageRecordId}
       />,
@@ -206,7 +205,7 @@ describe('PackageModerationAction', () => {
     });
   });
 
-  it('closes on success, refreshes, and announces that Registry synchronization is pending', async () => {
+  it('closes on success, invalidates its read model, and announces pending synchronization', async () => {
     mocks.sendMutation.mockResolvedValueOnce(packageOutcome());
     renderAction();
     openAndFill('  Cafe\u0301\r\nreview  ');
@@ -218,7 +217,7 @@ describe('PackageModerationAction', () => {
       'polite',
     );
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+    expect(mocks.readModelChanged).toHaveBeenCalledTimes(1);
     expect(mocks.sendMutation).toHaveBeenCalledWith(expect.objectContaining({
       body: expect.objectContaining({
         data: expect.objectContaining({ reason: 'Café\nreview' }),
@@ -237,6 +236,9 @@ describe('PackageModerationAction', () => {
     const submitButton = screen.getByRole('button', { name: `确认下架 ${packageId}` });
     const descriptionId = textarea.getAttribute('aria-describedby');
 
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+      '此操作只会修改内容包是否公开，不会删除任何版本或文件。公开目录会随后同步，操作原因会保存在记录中。',
+    );
     expect(descriptionId).toBeTruthy();
     expect(document.getElementById(descriptionId ?? '')).toHaveTextContent(
       '提交时会核对页面读取时的内容状态',
@@ -268,7 +270,7 @@ describe('PackageModerationAction', () => {
     expect(error).toHaveAttribute('aria-live', 'polite');
     expect(error).toHaveClass('c-admin-form__message--error');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+    expect(mocks.readModelChanged).toHaveBeenCalledTimes(1);
   });
 
   it('keeps its mutation ID when a valid success belongs to another target', async () => {
@@ -281,7 +283,7 @@ describe('PackageModerationAction', () => {
     submit();
     await screen.findByText('服务器返回的状态与当前请求不一致，正在重新读取状态。');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+    expect(mocks.readModelChanged).toHaveBeenCalledTimes(1);
 
     openAndFill();
     submit();
@@ -290,6 +292,6 @@ describe('PackageModerationAction', () => {
     expect(mocks.sendMutation.mock.calls[1]?.[0].body)
       .toEqual(mocks.sendMutation.mock.calls[0]?.[0].body);
     expect(mocks.uuidV7).toHaveBeenCalledTimes(1);
-    expect(mocks.refresh).toHaveBeenCalledTimes(2);
+    expect(mocks.readModelChanged).toHaveBeenCalledTimes(2);
   });
 });

@@ -2,16 +2,50 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { BookOpen, History, Menu, Settings, Sparkles, X } from 'lucide-react';
-import { ActionDrawer, IntentPrefetchLink, useToast } from '@/shared/ui';
+import {
+  BookOpen,
+  History,
+  ImageIcon,
+  Menu,
+  Settings,
+  Sparkles,
+  Store,
+  X,
+} from 'lucide-react';
+import {
+  ActionDrawer,
+  IntentPrefetchLink,
+  useToast,
+} from '@/shared/ui';
+import {
+  MobileShellChrome,
+  MobileShellFilterMenuActions,
+} from '@daoyuan/ui/mobile-shell';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@daoyuan/ui/sheet';
 import {
   EmptyState,
+  FavoritesOnlyButton,
   FilterPanel,
+  GalleryFilterControls,
+  GalleryFilterSheetFooter,
   GalleryLoadingState,
+  PortraitVariantButton,
+  SortModeControl,
   VersionControl,
   VirtualizedCharacterGrid,
 } from '@/modules/catalog/gallery/ui';
-import { PUBLISHED_VERSION_KEYS, versionPath } from '@daoyuan/catalog/versioning';
+import {
+  PUBLISHED_VERSION_KEYS,
+  VERSION_LABELS,
+  VERSION_SELECTOR_ORDER,
+  versionPath,
+} from '@daoyuan/catalog/versioning';
 import { type VersionKey } from '@daoyuan/catalog/versioning';
 import type {
   GalleryData,
@@ -209,12 +243,119 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     void setOrderMode(nextMode);
   }, [applauseStore, setOrderMode]);
 
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+  const hasResettableConditions = activeFilterCount > 0 || orderMode !== 'discovery';
+
   if (fromHome === 'true' && (!isVersionHydrated || defaultVersion !== version)) {
     return <GalleryLoadingState />;
   }
 
   return (
     <main className="l-app-shell">
+      <MobileShellChrome
+        title="人物小全"
+        search={{
+          label: '搜索人物',
+          value: query,
+          onValueChange: setQuery,
+          placeholder: '搜索姓名、别名、宗门/势力、设定...',
+          resetLabel: '重置条件',
+          onReset: resetFilters,
+        }}
+        menu={{
+          label: '人物排序、筛选与设置',
+          badgeCount: activeFilterCount,
+          items: [
+            {
+              kind: 'custom',
+              key: 'quick-toggles',
+              content: (
+                <div className="c-gallery-mobile-menu__quick-toggles" role="group" aria-label="人物快速选项">
+                  <FavoritesOnlyButton
+                    id="mobile-menu-favorites-only"
+                    favoritesOnly={favoritesOnly}
+                    onFavoritesOnlyChange={setFavoritesOnly}
+                    label="只看收藏"
+                  />
+                  <PortraitVariantButton
+                    id="mobile-menu-portrait-default"
+                    defaultPortraitVariant={defaultPortraitVariant}
+                    onDefaultPortraitVariantChange={setDefaultPortraitVariant}
+                    disabled={!hasPortraitVariants}
+                  />
+                </div>
+              ),
+            },
+            {
+              kind: 'custom',
+              key: 'sort',
+              content: (
+                <SortModeControl
+                  mode={orderMode}
+                  rankingState={weeklyRanking.state}
+                  onModeChange={changeOrderMode}
+                />
+              ),
+            },
+            { kind: 'separator', key: 'filters-separator' },
+            {
+              kind: 'custom',
+              key: 'filter-actions',
+              content: (
+                <MobileShellFilterMenuActions
+                  activeFilterCount={activeFilterCount}
+                  ariaLabel="人物筛选操作"
+                  resetLabel="重置条件"
+                  resetDisabled={!hasResettableConditions}
+                  onOpenFilters={() => setFilterSheetOpen(true)}
+                  onResetFilters={resetFilters}
+                />
+              ),
+            },
+            {
+              kind: 'submenu',
+              key: 'version',
+              label: '版本',
+              ariaLabel: `版本 ${VERSION_LABELS[version]}`,
+              icon: ImageIcon,
+              trailing: VERSION_LABELS[version],
+              items: VERSION_SELECTOR_ORDER.map((item) => ({
+                key: item,
+                label: VERSION_LABELS[item],
+                ariaLabel: `版本 ${VERSION_LABELS[item]}`,
+                checked: item === version,
+                onSelect: () => changeVersion(item),
+              })),
+            },
+          ],
+        }}
+      />
+      <Sheet open={filterSheetOpen} onOpenChange={setFilterSheetOpen}>
+        <SheetContent side="bottom" showCloseButton={false} className="c-filter-sheet" aria-label="人物筛选">
+          <SheetHeader>
+            <SheetTitle>人物筛选</SheetTitle>
+            <SheetDescription>
+              当前显示 {candidates.length} / {data.characters.length} 位人物
+            </SheetDescription>
+          </SheetHeader>
+          <div className="c-filter-sheet__body c-scroll-region">
+            <GalleryFilterControls
+              genders={genders}
+              onGendersChange={setGenders}
+              worlds={worlds}
+              onWorldsChange={setWorlds}
+              realms={realms}
+              onRealmsChange={setRealms}
+              affiliations={affiliations}
+              onAffiliationsChange={setAffiliations}
+            />
+          </div>
+          <GalleryFilterSheetFooter
+            canReset={hasResettableConditions}
+            onReset={resetFilters}
+          />
+        </SheetContent>
+      </Sheet>
       <header className="c-page-header">
         <div className="c-page-header__copy">
           <h1>《道渊》人物小全</h1>
@@ -259,6 +400,15 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
                 >
                   <History className="h-4.5 w-4.5" />
                 </IntentPrefetchLink>
+                <a
+                  href="/workshop"
+                  className="c-page-header__utility-link"
+                  title="创意工坊"
+                  aria-label="创意工坊"
+                  onClick={closeDrawer}
+                >
+                  <Store className="h-4.5 w-4.5" />
+                </a>
                 <button
                   type="button"
                   className="c-page-header__utility-link"
@@ -308,7 +458,9 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
           onResetFilters={resetFilters}
         />
 
-        <div className="l-results-panel">
+        <div
+          className={`l-results-panel${candidates.length === 0 ? ' l-results-panel--empty' : ''}`}
+        >
           {candidates.length === 0 ? (
             <EmptyState onResetFilters={activeFilterCount > 0 ? resetFilters : undefined} />
           ) : (

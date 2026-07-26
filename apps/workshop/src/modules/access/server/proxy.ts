@@ -1,0 +1,177 @@
+import 'server-only';
+
+import type { NextRequest } from 'next/server';
+import { NextResponse } from 'next/server';
+
+import {
+  readWorkshopProductionAccess,
+  type WorkshopProductionAccessResult,
+} from './policy';
+
+export const WORKSHOP_ACCESS_GATE_PREPARING_PATH =
+  '/workshop/access-gate/preparing';
+export const WORKSHOP_ACCESS_GATE_DENIED_PATH =
+  '/workshop/access-gate/denied';
+export const WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH =
+  '/workshop/api/internal/blob/upload-completed';
+export const WORKSHOP_REGISTRY_DISCOVERY_PATH =
+  '/workshop-static/registry/v1/current.json';
+
+const WORKSHOP_MAINTENANCE_PATH = '/workshop/api/internal/maintenance';
+const WORKSHOP_REGISTRY_KEYS_PATH = '/workshop/api/registry/dymod-keys';
+const RETRY_AFTER_SECONDS = '60';
+
+const PRODUCTION_GATE_HEADERS = Object.freeze({
+  'Vercel-CDN-Cache-Control': 'no-store',
+  'X-Daoyuan-Zone': 'workshop',
+  'X-Robots-Tag': 'noindex, nofollow, noarchive',
+} satisfies Readonly<Record<string, string>>);
+
+const PRODUCTION_GATE_REJECTION_HEADERS = Object.freeze({
+  ...PRODUCTION_GATE_HEADERS,
+  'Cache-Control': 'private, no-store',
+} satisfies Readonly<Record<string, string>>);
+
+export type WorkshopAccessRouteClass =
+  | 'outside'
+  | 'user'
+  | 'gate-display'
+  | 'maintenance-machine'
+  | 'blob-callback-machine'
+  | 'registry-cors-preflight';
+
+function isPathOrDescendant(pathname: string, root: string): boolean {
+  return pathname === root || pathname.startsWith(`${root}/`);
+}
+
+export function classifyWorkshopAccessRequest(
+  pathname: string,
+  method: string,
+): WorkshopAccessRouteClass {
+  if (
+    pathname === WORKSHOP_ACCESS_GATE_PREPARING_PATH
+    || pathname === WORKSHOP_ACCESS_GATE_DENIED_PATH
+  ) {
+    return 'gate-display';
+  }
+  if (isPathOrDescendant(pathname, WORKSHOP_MAINTENANCE_PATH)) {
+    return 'maintenance-machine';
+  }
+  if (pathname === WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH) {
+    return 'blob-callback-machine';
+  }
+  if (pathname === WORKSHOP_REGISTRY_KEYS_PATH && method === 'OPTIONS') {
+    return 'registry-cors-preflight';
+  }
+  if (
+    isPathOrDescendant(pathname, '/workshop')
+    || pathname === WORKSHOP_REGISTRY_DISCOVERY_PATH
+  ) {
+    return 'user';
+  }
+  return 'outside';
+}
+
+type WorkshopAccessProxyDependencies = Readonly<{
+  readAccess: typeof readWorkshopProductionAccess;
+}>;
+
+function setHeaders(
+  response: NextResponse,
+  headers: Readonly<Record<string, string>>,
+): NextResponse {
+  for (const [name, value] of Object.entries(headers)) {
+    response.headers.set(name, value);
+  }
+  return response;
+}
+
+function isUserApi(pathname: string): boolean {
+  return isPathOrDescendant(pathname, '/workshop/api')
+    || pathname === WORKSHOP_REGISTRY_DISCOVERY_PATH;
+}
+
+function assertNever(_value: never): never {
+  throw new Error('Unhandled Workshop access state');
+}
+
+function rejectedApiResponse(
+  result: Exclude<WorkshopProductionAccessResult, { kind: 'allowed' }>,
+): NextResponse {
+  let status: 401 | 403 | 503;
+  switch (result.kind) {
+    case 'unauthenticated':
+      status = 401;
+      break;
+    case 'denied':
+      status = 403;
+      break;
+    case 'unavailable':
+      status = 503;
+      break;
+    default:
+      return assertNever(result);
+  }
+  const response = setHeaders(
+    new NextResponse(null, { status }),
+    PRODUCTION_GATE_REJECTION_HEADERS,
+  );
+  if (status === 503) response.headers.set('Retry-After', RETRY_AFTER_SECONDS);
+  return response;
+}
+
+function rejectedPageResponse(
+  request: NextRequest,
+  result: Exclude<WorkshopProductionAccessResult, { kind: 'allowed' }>,
+): NextResponse {
+  const destination = request.nextUrl.clone();
+  switch (result.kind) {
+    case 'denied':
+      destination.pathname = WORKSHOP_ACCESS_GATE_DENIED_PATH;
+      break;
+    case 'unauthenticated':
+    case 'unavailable':
+      destination.pathname = WORKSHOP_ACCESS_GATE_PREPARING_PATH;
+      break;
+    default:
+      return assertNever(result);
+  }
+  destination.search = '';
+  destination.hash = '';
+  return setHeaders(
+    NextResponse.rewrite(destination),
+    PRODUCTION_GATE_REJECTION_HEADERS,
+  );
+}
+
+export function createWorkshopAccessProxy(
+  dependencies: WorkshopAccessProxyDependencies = {
+    readAccess: readWorkshopProductionAccess,
+  },
+) {
+  return async function workshopAccessProxy(
+    request: NextRequest,
+  ): Promise<NextResponse> {
+    const routeClass = classifyWorkshopAccessRequest(
+      request.nextUrl.pathname,
+      request.method,
+    );
+    if (routeClass !== 'user') return NextResponse.next();
+
+    const access = await dependencies.readAccess(request);
+    switch (access.kind) {
+      case 'allowed':
+        return access.source === 'production-flag'
+          ? setHeaders(NextResponse.next(), PRODUCTION_GATE_HEADERS)
+          : NextResponse.next();
+      case 'unauthenticated':
+      case 'denied':
+      case 'unavailable':
+        return isUserApi(request.nextUrl.pathname)
+          ? rejectedApiResponse(access)
+          : rejectedPageResponse(request, access);
+      default:
+        return assertNever(access);
+    }
+  };
+}

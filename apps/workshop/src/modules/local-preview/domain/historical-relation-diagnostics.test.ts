@@ -8,6 +8,7 @@ import {
   deepFreezeLocalPreviewValue,
   type LocalPreviewActualStateV1,
 } from './actual-state';
+import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from './local-snapshot';
 import type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
 import type { LocalPreviewProposalStateV1 } from './proposal';
 
@@ -79,7 +80,7 @@ function proposalState(
     diagnostics: [],
   }] : [];
   const actual: LocalPreviewActualStateV1 = {
-    coverage: 'partial',
+    coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     cardContext,
     coreVersion: cardContext === 'exact' ? '5.2.0' : null,
     cardManifestHash: cardContext === 'exact' ? `sha256:${'f'.repeat(64)}` : null,
@@ -116,8 +117,8 @@ function proposalState(
 }
 
 function registryIndex(packages: readonly PackageFixture[]): VerifiedPinnedRegistryIndexV1 {
-  const wire = deepFreezeLocalPreviewValue({
-    schemaVersion: 1,
+  const current = deepFreezeLocalPreviewValue({
+    schemaVersion: 2,
     cardManifests: [{
       coreVersion: '5.2.0',
       components: [{
@@ -139,13 +140,14 @@ function registryIndex(packages: readonly PackageFixture[]): VerifiedPinnedRegis
     })),
   });
   return deepFreezeLocalPreviewValue({
+    sourceSchemaVersion: 2,
     identity: {
       bytes: new Uint8Array([0x7b]),
       byteLength: 1,
       sha256: '1'.repeat(64),
       canonicalJson: '{}',
     },
-    wire,
+    current,
   }) as unknown as VerifiedPinnedRegistryIndexV1;
 }
 

@@ -1,21 +1,28 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogTitle,
-} from '@daoyuan/ui/dialog';
+import type { Route } from 'next';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, type MouseEvent } from 'react';
+import { useState } from 'react';
+import { useSWRConfig } from 'swr';
 
 import type {
   WorkshopAuthoringDashboardActionV1,
   WorkshopAuthoringDashboardPackageV1,
 } from '@/modules/authoring/domain';
+import { workshopDataInvalidations } from '@/modules/client-data';
 import { packagePageRoute } from '@/modules/registry/domain';
+import {
+  WorkshopModal,
+  WorkshopModalClose,
+  WorkshopModalContent,
+  WorkshopModalDescription,
+  WorkshopModalTitle,
+  WorkshopOverlayBody,
+  WorkshopOverlayFooter,
+  WorkshopOverlayHeader,
+} from '@/modules/shell/ui';
 
 import {
   createNextVersionDraft,
@@ -24,6 +31,11 @@ import {
   getSubmissionRejection,
 } from '../api';
 import { draftEditorPath } from '../routes';
+import {
+  DashboardActionMenu,
+  DashboardActionMenuItem,
+  DashboardActionMenuSeparator,
+} from './DashboardActionMenu';
 import { formatAbsoluteTime, formatRelativeTime } from './format';
 
 type PendingAction = 'next_version' | 'revise' | 'delete' | null;
@@ -31,7 +43,7 @@ type PendingAction = 'next_version' | 'revise' | 'delete' | null;
 function actionHref(
   action: Exclude<WorkshopAuthoringDashboardActionV1, { kind: 'next_version' | 'revise' }>,
   item: WorkshopAuthoringDashboardPackageV1,
-): string {
+): Route {
   switch (action.kind) {
     case 'edit':
       return draftEditorPath(action.draftId, 'basic');
@@ -56,16 +68,13 @@ const ACTION_LABELS: Readonly<Record<WorkshopAuthoringDashboardActionV1['kind'],
   next_version: '创建下一版本',
 };
 
-function closeMenu(event: MouseEvent<HTMLElement>) {
-  event.currentTarget.closest('details')?.removeAttribute('open');
-}
-
 export interface DashboardPackageActionsProps {
   item: WorkshopAuthoringDashboardPackageV1;
 }
 
 export function DashboardPackageActions({ item }: DashboardPackageActionsProps) {
   const router = useRouter();
+  const { mutate } = useSWRConfig();
   const [pending, setPending] = useState<PendingAction>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -91,8 +100,10 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
     setMessage(null);
     try {
       const draft = await createNextVersionDraft(packageRecordId);
+      for (const key of workshopDataInvalidations.authoringPackageChanged()) {
+        void mutate(key);
+      }
       router.push(draftEditorPath(draft.draftId, 'basic'));
-      router.refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '暂时无法创建下一版本');
       setPending(null);
@@ -108,8 +119,10 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
         submissionId,
         rejectionDetails.revisionCasToken,
       );
+      for (const key of workshopDataInvalidations.authoringPackageChanged()) {
+        void mutate(key);
+      }
       router.push(draftEditorPath(draft.draftId, 'basic'));
-      router.refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '暂时无法创建修订草稿');
       setPending(null);
@@ -122,7 +135,10 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
     try {
       await deleteUnpublishedPackage(item.packageRecordId);
       setDeleteOpen(false);
-      router.refresh();
+      await Promise.all(
+        workshopDataInvalidations.authoringPackageChanged()
+          .map((key) => mutate(key)),
+      );
       setPending(null);
     } catch (error) {
       setDeleteError(error instanceof Error ? error.message : '暂时无法删除草稿');
@@ -164,7 +180,7 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
     }
     return (
       <Button asChild size="sm">
-        <a href={actionHref(action, item)}>{ACTION_LABELS[action.kind]}</a>
+        <Link href={actionHref(action, item)}>{ACTION_LABELS[action.kind]}</Link>
       </Button>
     );
   }
@@ -173,71 +189,55 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
     <>
       <div className="c-dashboard-row__actions">
         {primaryAction && !primaryInRejection ? renderPrimary(primaryAction) : null}
-        <details className="c-menu">
-          <summary
-            className="c-dashboard-menu-trigger"
-            aria-label={`${item.displayName || item.slug} 的更多操作`}
-          >
-            •••
-          </summary>
-          <div className="c-menu__panel">
-            {item.latestRelease ? (
-              <Link
-                className="c-menu__item"
-                href={packagePageRoute(item.packageId)}
-                onClick={closeMenu}
-              >
-                查看公开页
-              </Link>
-            ) : (
-              <button className="c-menu__item" type="button" disabled>
-                查看公开页（尚未发布）
-              </button>
-            )}
-            {nextVersionAction && item.stage === 'published' ? (
-              <button
-                className="c-menu__item"
-                type="button"
-                disabled={pending !== null}
-                onClick={(event) => {
-                  closeMenu(event);
-                  void nextVersion(nextVersionAction.packageRecordId);
+        <DashboardActionMenu label={`${item.displayName || item.slug} 的更多操作`}>
+          {item.latestRelease ? (
+            <DashboardActionMenuItem asChild>
+              <Link href={packagePageRoute(item.packageId)}>查看公开页</Link>
+            </DashboardActionMenuItem>
+          ) : (
+            <DashboardActionMenuItem disabled>
+              查看公开页（尚未发布）
+            </DashboardActionMenuItem>
+          )}
+          {nextVersionAction && item.stage === 'published' ? (
+            <DashboardActionMenuItem
+              disabled={pending !== null}
+              onSelect={() => {
+                void nextVersion(nextVersionAction.packageRecordId);
+              }}
+            >
+              {pending === 'next_version' ? '正在创建…' : '创建下一版本'}
+            </DashboardActionMenuItem>
+          ) : null}
+          {createdByProfileId ? (
+            <DashboardActionMenuItem
+              onSelect={(event) => {
+                event.preventDefault();
+                void copyProfileId(createdByProfileId);
+              }}
+            >
+              复制创建者档案 ID
+            </DashboardActionMenuItem>
+          ) : null}
+          {copied ? <p className="c-menu__note">已复制到剪贴板。</p> : null}
+          {showProfileId && createdByProfileId ? (
+            <p className="c-menu__note c-mono">{createdByProfileId}</p>
+          ) : null}
+          {deletable ? (
+            <>
+              <DashboardActionMenuSeparator />
+              <DashboardActionMenuItem
+                className="c-menu__item--danger"
+                onSelect={() => {
+                  setDeleteError(null);
+                  setDeleteOpen(true);
                 }}
               >
-                {pending === 'next_version' ? '正在创建…' : '创建下一版本'}
-              </button>
-            ) : null}
-            {createdByProfileId ? (
-              <button
-                className="c-menu__item"
-                type="button"
-                onClick={() => void copyProfileId(createdByProfileId)}
-              >
-                复制创建者档案 ID
-              </button>
-            ) : null}
-            {copied ? <p className="c-menu__note">已复制到剪贴板。</p> : null}
-            {showProfileId && createdByProfileId ? (
-              <p className="c-menu__note c-mono">{createdByProfileId}</p>
-            ) : null}
-            {deletable ? (
-              <>
-                <div className="c-menu__separator" role="separator" />
-                <button
-                  className="c-menu__item c-menu__item--danger"
-                  type="button"
-                  onClick={(event) => {
-                    closeMenu(event);
-                    setDeleteError(null);
-                    setDeleteOpen(true);
-                  }}
-                >
-                  删除草稿
-                </button>
-              </>
-            ) : null}
-          </div>
-        </details>
+                删除草稿
+              </DashboardActionMenuItem>
+            </>
+          ) : null}
+        </DashboardActionMenu>
         {message ? (
           <p className="c-dashboard-message c-dashboard-message--error" role="alert">{message}</p>
         ) : null}
@@ -254,22 +254,26 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
           <p className="c-dashboard-rejection__reason">{rejection.reasonExcerpt}</p>
         </div>
       ) : null}
-      <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-        <DialogContent>
-          <DialogTitle>删除这份草稿？</DialogTitle>
-          <p className="c-dashboard-dialog__description">
-            「{item.displayName || item.slug}」从未发布。删除后无法恢复，其技术名称会被释放，之后可以再次使用。
-          </p>
-          <p className="c-dashboard-dialog__id c-mono c-faint">{item.packageId}</p>
-          {deleteError ? (
-            <p className="c-dashboard-message c-dashboard-message--error" role="alert">
-              {deleteError}
-            </p>
-          ) : null}
-          <div className="c-dashboard-dialog__actions">
-            <DialogClose asChild>
+      <WorkshopModal open={deleteOpen} onOpenChange={setDeleteOpen}>
+        <WorkshopModalContent>
+          <WorkshopOverlayHeader>
+            <WorkshopModalTitle>删除这份草稿？</WorkshopModalTitle>
+            <WorkshopModalDescription>
+              「{item.displayName || item.slug}」从未发布。删除后无法恢复，其技术名称会被释放，之后可以再次使用。
+            </WorkshopModalDescription>
+          </WorkshopOverlayHeader>
+          <WorkshopOverlayBody>
+            <p className="c-dashboard-dialog__id c-mono c-faint">{item.packageId}</p>
+            {deleteError ? (
+              <p className="c-dashboard-message c-dashboard-message--error" role="alert">
+                {deleteError}
+              </p>
+            ) : null}
+          </WorkshopOverlayBody>
+          <WorkshopOverlayFooter>
+            <WorkshopModalClose asChild>
               <Button type="button" variant="outline">取消</Button>
-            </DialogClose>
+            </WorkshopModalClose>
             <Button
               type="button"
               variant="destructive"
@@ -278,9 +282,9 @@ export function DashboardPackageActions({ item }: DashboardPackageActionsProps) 
             >
               {pending === 'delete' ? '正在删除…' : '确认删除'}
             </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+          </WorkshopOverlayFooter>
+        </WorkshopModalContent>
+      </WorkshopModal>
     </>
   );
 }

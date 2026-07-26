@@ -35,7 +35,7 @@ const observedAt = Date.parse('2026-07-20T12:00:00.000Z');
 const utf8Encoder = new TextEncoder();
 
 const emptyIndex = {
-  schemaVersion: 1,
+  schemaVersion: 3,
   cardManifests: [],
   packages: [],
 } as const;
@@ -616,7 +616,7 @@ describe('Workshop browser Registry snapshot acceptance', () => {
       expiresAt: '2026-07-17T00:00:00.000Z',
     });
     const unknownIndexSchema = await createSignedChain({}, utf8Encoder.encode(
-      '{"cardManifests":[],"packages":[],"schemaVersion":2}',
+      '{"cardManifests":[],"packages":[],"schemaVersion":4}',
     ));
     const badSignatureBytes = encodeRegistryCanonicalJson(
       registrySnapshotDescriptorWireSchemaV1,
@@ -661,8 +661,8 @@ describe('Workshop browser Registry snapshot acceptance', () => {
         chain: valid,
         indexBytes: utf8Encoder.encode(
           new TextDecoder().decode(valid.indexBytes).replace(
-            '"schemaVersion":1',
-            '"schemaVersion":2',
+            '"schemaVersion":3',
+            '"schemaVersion":4',
           ),
         ),
       },

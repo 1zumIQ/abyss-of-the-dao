@@ -1,12 +1,13 @@
 /* ==========================================================================
    依赖与冲突分区(Phase 3d)
-   命名:.c-relations-<块>__<元素>--<变体>;断点 40rem / 64rem;单位一律 rem。
+   命名:.c-relations-<块>__<元素>--<变体>;断点 40rem / 64rem / 90rem;单位一律 rem。
+   布局:桌面端左列声明列表、右列解析预览;添加表单由列表头部的 + 按钮内联展开;移动端单列紧凑排列。
    ========================================================================== */
 
 /* ---- 分区骨架 ---- */
 .c-relations {
   display: grid;
-  gap: var(--space-6);
+  gap: var(--space-5);
 }
 
 .c-relations__head {
@@ -45,9 +46,14 @@
 }
 
 /* ---- 声明列表 ---- */
+/* 面板自身宽度决定行形态:窄面板两行、宽面板单行,与视口断点无关。 */
+.c-relations-list {
+  container-type: inline-size;
+}
+
 .c-relations-list__empty {
   margin: 0;
-  padding: var(--space-6) var(--space-5);
+  padding: var(--space-4);
   color: var(--text-faint);
   font-size: var(--text-sm);
   text-align: center;
@@ -60,12 +66,16 @@
   list-style: none;
 }
 
+/* 移动端:目标与移除按钮同行,范围输入整行,减少纵向占用。 */
 .c-relations-row {
   display: grid;
+  grid-template-areas:
+    "target remove"
+    "range range";
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-2) var(--space-3);
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-2) var(--space-3);
 }
 
 .c-relations-row + .c-relations-row {
@@ -75,7 +85,7 @@
 .c-relations-row__target {
   display: flex;
   min-width: 0;
-  grid-column: 1 / -1;
+  grid-area: target;
   align-items: center;
 }
 
@@ -97,6 +107,7 @@
 .c-relations-row__range {
   display: grid;
   min-width: 0;
+  grid-area: range;
   gap: var(--space-1);
 }
 
@@ -108,29 +119,51 @@
 }
 
 .c-relations-row__remove {
+  grid-area: remove;
   justify-self: end;
 }
 
-/* ---- 添加面板 ---- */
-.c-relations-picker__body {
-  display: grid;
-  gap: var(--space-4);
-}
-
-.c-relations-picker__switches {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+/* ---- 内联添加表单(由列表卡片头部的 + 按钮展开) ---- */
+.c-relations-list__head-actions {
+  display: flex;
+  align-items: center;
   gap: var(--space-2);
 }
 
-.c-relations-picker__results {
-  display: grid;
-  overflow: hidden;
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-md);
+.c-relations-list__add {
+  font-size: var(--text-md);
+  line-height: 1;
 }
 
-.c-relations-picker__results > button {
+.c-relations-add {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 0.0625rem solid var(--line);
+  background: var(--panel-soft);
+}
+
+.c-relations-add__search-control {
+  position: relative;
+}
+
+.c-relations-add__results {
+  position: absolute;
+  z-index: 20;
+  inset-block-start: calc(100% + var(--space-1));
+  inset-inline: 0;
+  display: grid;
+  max-height: min(24rem, 50dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--popover);
+  box-shadow: var(--shadow-md);
+  scrollbar-width: thin;
+}
+
+.c-relations-add__results > button {
   display: grid;
   min-width: 0;
   gap: 0.125rem;
@@ -144,89 +177,115 @@
   transition: background 120ms ease;
 }
 
-.c-relations-picker__results > button + button {
+.c-relations-add__results > button + button {
   border-top: 0.0625rem solid var(--line);
 }
 
-.c-relations-picker__results > button:hover {
+.c-relations-add__results > button:hover {
   background: var(--panel-raised);
 }
 
-.c-relations-picker__results > button[aria-pressed="true"] {
+.c-relations-add__results > button:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline: 0.125rem solid var(--ring);
+  outline-offset: -0.125rem;
+  background: var(--panel-raised);
+}
+
+.c-relations-add__results > button[aria-selected="true"] {
   background: var(--gold-softer);
   box-shadow: inset 0 0 0 0.0625rem var(--line-gold);
 }
 
-.c-relations-picker__results strong {
+.c-relations-add__results strong {
   overflow-wrap: anywhere;
   font-weight: 600;
 }
 
-.c-relations-picker__results span {
+.c-relations-add__results span {
   color: var(--text-faint);
   font-size: var(--text-xs);
   overflow-wrap: anywhere;
 }
 
-.c-relations-picker__selection {
+.c-relations-add__selection {
   display: grid;
   gap: var(--space-3);
-  padding: var(--space-4);
+  padding: var(--space-3);
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-md);
-  background: var(--panel-soft);
+  background: var(--panel);
 }
 
-.c-relations-picker__selection-head {
+.c-relations-add__selection-head {
   display: grid;
   min-width: 0;
   gap: 0.125rem;
 }
 
-.c-relations-picker__selection-head > span {
+.c-relations-add__selection-head > span {
   color: var(--text-faint);
   font-size: var(--text-xs);
   overflow-wrap: anywhere;
 }
 
-.c-relations-picker__core-path {
+.c-relations-add__core-path {
   display: grid;
   gap: var(--space-2);
   font-size: var(--text-xs);
 }
 
-.c-relations-picker__core-path > strong {
+.c-relations-add__core-path > strong {
   color: var(--text-muted);
   font-size: var(--text-xs);
 }
 
-.c-relations-picker__core-path > p {
+.c-relations-add__core-path > p {
   margin: 0;
   color: var(--text-faint);
   line-height: 1.6;
 }
 
-.c-relations-picker__all-versions {
+.c-relations-add__all-versions {
   margin: var(--space-1) 0 0;
   font-size: var(--text-xs);
 }
 
-.c-relations-picker__all-versions a {
+.c-relations-add__all-versions a {
   color: var(--gold-bright);
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
 
-.c-relations-picker__candidate {
+.c-relations-add__candidate {
   margin: 0;
   color: var(--text-muted);
   font-size: var(--text-sm);
 }
 
+.c-relations-add__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* 版本范围方式 select 固定在操作行最左侧。 */
+.c-relations-add__mode {
+  max-width: 100%;
+  margin-inline-end: auto;
+}
+
 /* ---- Registry 解析预览 ---- */
+.c-relations-preview {
+  min-width: 0;
+}
+
 .c-relations-preview__body {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-3);
 }
 
 .c-relations-preview__summary,
@@ -234,7 +293,7 @@
   margin: 0;
   color: var(--text-muted);
   font-size: var(--text-sm);
-  line-height: 1.7;
+  line-height: 1.6;
 }
 
 .c-relations-preview__cores code {
@@ -245,14 +304,14 @@
   display: grid;
   margin: 0;
   padding: 0;
-  gap: var(--space-3);
+  gap: var(--space-2);
   list-style: none;
 }
 
 .c-relations-attempt {
   display: grid;
-  gap: var(--space-3);
-  padding: var(--space-4);
+  gap: var(--space-2);
+  padding: var(--space-3);
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-md);
   background: var(--panel-soft);
@@ -279,7 +338,7 @@
   display: grid;
   margin: 0;
   padding: 0;
-  gap: var(--space-3);
+  gap: var(--space-2);
   list-style: none;
 }
 
@@ -410,37 +469,56 @@
   font-size: var(--text-sm);
 }
 
-/* ---- 移动端(<40rem):触控目标不低于 2.75rem ---- */
+/* ---- 移动端(<40rem):主要触控目标不低于 2.75rem,头部 + 保持紧凑 ---- */
 @media (max-width: 40rem) {
-  .c-relations [data-slot="button"],
-  .c-relations-picker__results > button {
+  .c-relations-row__remove,
+  .c-relations-add__mode [data-slot="native-select"],
+  .c-relations-add__results > button {
     min-height: 2.75rem;
-  }
-
-  .c-relations-picker__switches {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 
-/* ---- 过渡与桌面 ---- */
-@media (min-width: 40rem) {
+/* ---- 宽面板(≥30rem,容器查询):声明行压缩为单行 ---- */
+@container (min-width: 30rem) {
   .c-relations-row {
+    grid-template-areas: "target range remove";
     grid-template-columns: minmax(0, 1fr) minmax(9rem, 14rem) auto;
-    gap: var(--space-4);
-    padding: var(--space-3) var(--space-5);
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-4);
   }
+}
 
-  .c-relations-row__target {
-    grid-column: auto;
-  }
-
+/* ---- 平板与桌面(≥40rem) ---- */
+@media (min-width: 40rem) {
   .c-relations-graph {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
+/* ---- 桌面(≥64rem):左列声明列表,右列解析预览 ---- */
 @media (min-width: 64rem) {
   .c-relations__layout {
-    grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem);
+    grid-template-areas: "lists preview";
+    grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem);
+  }
+
+  .c-relations__lists {
+    grid-area: lists;
+  }
+
+  .c-relations-preview {
+    grid-area: preview;
+  }
+}
+
+/* ---- 宽屏(≥90rem):声明保持单列,解析预览使用余下两列宽度 ---- */
+@media (min-width: 90rem) {
+  .c-relations__layout {
+    grid-template-areas: "lists preview";
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+
+  .c-relations__lists {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

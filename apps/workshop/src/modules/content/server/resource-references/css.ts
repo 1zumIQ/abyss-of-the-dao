@@ -2,12 +2,14 @@ import 'server-only';
 
 import postcss from 'postcss';
 import valueParser, { type FunctionNode, type Node } from 'postcss-value-parser';
+import {
+  inspectWorkshopCssResources,
+} from '@daoyuan/catalog/embed/protocol';
 
 import type {
   CssResourceInspection,
   RewriteResourceReferencesInput,
   RewrittenResourceReferences,
-  ResourceReferenceTextRange,
   TransformResourceReferencesInput,
 } from './contracts';
 import { ResourceReferenceRewriteError } from './contracts';
@@ -168,74 +170,13 @@ function walkCssResourceValue(input: WalkCssResourceValueInput): ReturnType<type
   return parsedValue;
 }
 
-function sourceToTextRange(
-  source: postcss.Node['source'],
-): ResourceReferenceTextRange | undefined {
-  if (!source?.start || !source.end) return undefined;
-  return {
-    start: { line: source.start.line, column: source.start.column },
-    end: { line: source.end.line, column: source.end.column },
-  };
-}
-
-/** Uses the mutation parser and walks declaration values without changing author CSS. */
 export function inspectCssResourceReferences(source: string): CssResourceInspection {
-  const root = parseCss(source);
-  const references: CssResourceInspection['references'][number][] = [];
-  const importRanges: ResourceReferenceTextRange[] = [];
-
   try {
-    root.walkAtRules((rule) => {
-      const range = sourceToTextRange(rule.source);
-      if (rule.name.toLowerCase() === 'import') {
-        if (range) importRanges.push(range);
-        return;
-      }
-      walkCssResourceValue({
-        source: rule.params,
-        dynamicSubstitutionAllowed: false,
-        onDestination({ value: destination }) {
-          references.push({
-            destination,
-            ...(range === undefined ? {} : { textRange: range }),
-          });
-        },
-        onUnresolvedDynamic() {
-          references.push({
-            destination: null,
-            ...(range === undefined ? {} : { textRange: range }),
-          });
-        },
-      });
-    });
-    root.walkDecls((declaration) => {
-      const range = sourceToTextRange(declaration.source);
-      walkCssResourceValue({
-        source: declaration.value,
-        dynamicSubstitutionAllowed: declaration.prop.startsWith('--'),
-        onDestination({ value: destination }) {
-          references.push({
-            destination,
-            ...(range === undefined ? {} : { textRange: range }),
-          });
-        },
-        onUnresolvedDynamic() {
-          references.push({
-            destination: null,
-            ...(range === undefined ? {} : { textRange: range }),
-          });
-        },
-      });
-    });
+    return inspectWorkshopCssResources(source);
   } catch (error) {
     if (error instanceof ResourceReferenceRewriteError) throw error;
     throw new ResourceReferenceRewriteError('CSS_PARSE_FAILED', { cause: error });
   }
-
-  return Object.freeze({
-    references: Object.freeze(references),
-    importRanges: Object.freeze(importRanges),
-  });
 }
 
 export function transformCssResourceReferences(

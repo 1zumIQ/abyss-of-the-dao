@@ -24,17 +24,15 @@ const mocks = vi.hoisted(() => {
 
   return {
     MutationError,
-    refresh: vi.fn(),
+    readModelChanged: vi.fn(),
     sendMutation: vi.fn(),
     uuidV7: vi.fn(),
   };
 });
 
-vi.mock('next/navigation', () => ({
-  useRouter: () => ({ refresh: mocks.refresh }),
-}));
 vi.mock('uuid', () => ({ v7: mocks.uuidV7 }));
-vi.mock('@/modules/shell/ui', () => ({
+vi.mock('@/modules/shell/ui', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/modules/shell/ui')>()),
   sendWorkshopMutation: mocks.sendMutation,
   WorkshopMutationError: mocks.MutationError,
 }));
@@ -84,6 +82,7 @@ function renderAction() {
       availability="available"
       availabilityRevision={0}
       availabilityUpdatedAt="2026-07-19T00:00:00.000Z"
+      onReadModelChanged={mocks.readModelChanged}
       packageId={packageId}
       packageRecordId={packageRecordId}
       releaseId={releaseId}
@@ -107,7 +106,7 @@ beforeEach(() => {
   mocks.uuidV7.mockReset();
   mutationIds.forEach((id) => mocks.uuidV7.mockReturnValueOnce(id));
   mocks.sendMutation.mockReset();
-  mocks.refresh.mockReset();
+  mocks.readModelChanged.mockReset();
 });
 
 describe('ReleaseModerationAction', () => {
@@ -121,7 +120,7 @@ describe('ReleaseModerationAction', () => {
     submit();
     await screen.findByText('结果未知');
     submit();
-    await screen.findByText('Release 状态已登记，公开目录待同步。');
+    await screen.findByText('版本状态已保存，公开目录稍后同步。');
 
     expect(mocks.sendMutation.mock.calls[1]?.[0].body)
       .toEqual(mocks.sendMutation.mock.calls[0]?.[0].body);
@@ -158,7 +157,7 @@ describe('ReleaseModerationAction', () => {
     openAndFill();
 
     submit();
-    await screen.findByText('页面中的 Release 状态已变化，请刷新后重新确认。');
+    await screen.findByText('页面中的版本状态已变化，请刷新后重新确认。');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
 
@@ -167,6 +166,7 @@ describe('ReleaseModerationAction', () => {
         availability="yanked"
         availabilityRevision={1}
         availabilityUpdatedAt="2026-07-19T01:00:00.000Z"
+        onReadModelChanged={mocks.readModelChanged}
         packageId={packageId}
         packageRecordId={packageRecordId}
         releaseId={releaseId}
@@ -180,7 +180,7 @@ describe('ReleaseModerationAction', () => {
     fireEvent.click(screen.getByRole('button', {
       name: `确认恢复 ${targetLabel}`,
     }));
-    await screen.findByText('Release 状态已登记，公开目录待同步。');
+    await screen.findByText('版本状态已保存，公开目录稍后同步。');
 
     expect(mocks.sendMutation.mock.calls[0]?.[0].body.data.mutationId)
       .toBe(mutationIds[0]);
@@ -196,7 +196,7 @@ describe('ReleaseModerationAction', () => {
       pathname:
         `/workshop/api/admin/packages/${packageRecordId}/releases/${releaseId}/restore`,
     });
-    expect(mocks.refresh).toHaveBeenCalledTimes(2);
+    expect(mocks.readModelChanged).toHaveBeenCalledTimes(2);
   });
 
   it('keeps the reason description/error accessible and prevents duplicate submits', async () => {
@@ -208,6 +208,9 @@ describe('ReleaseModerationAction', () => {
     const textarea = openAndFill('  Cafe\u0301\r\nreview  ');
     const button = screen.getByRole('button', { name: `确认撤下 ${targetLabel}` });
 
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(
+      '此操作只会修改这个版本是否公开，不会删除版本或文件；即使内容包已下架，也可以单独调整这个版本。操作原因会保存在记录中。',
+    );
     expect(textarea.getAttribute('aria-describedby')).toBeTruthy();
     fireEvent.click(button);
     fireEvent.submit(button.closest('form') as HTMLFormElement);
@@ -229,15 +232,15 @@ describe('ReleaseModerationAction', () => {
     submit();
     await screen.findByText('服务器返回的状态与当前请求不一致，正在重新读取状态。');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+    expect(mocks.readModelChanged).toHaveBeenCalledTimes(1);
 
     openAndFill();
     submit();
-    await screen.findByText('Release 状态已登记，公开目录待同步。');
+    await screen.findByText('版本状态已保存，公开目录稍后同步。');
 
     expect(mocks.sendMutation.mock.calls[1]?.[0].body)
       .toEqual(mocks.sendMutation.mock.calls[0]?.[0].body);
     expect(mocks.uuidV7).toHaveBeenCalledTimes(1);
-    expect(mocks.refresh).toHaveBeenCalledTimes(2);
+    expect(mocks.readModelChanged).toHaveBeenCalledTimes(2);
   });
 });

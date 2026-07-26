@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
+  applyLocalPreviewDirectSwitchActionV1,
+  createLocalPreviewProposalStateV1,
   deepFreezeLocalPreviewValue,
   type LocalPreviewActualStateV1,
   type VerifiedPinnedRegistryIndexV1,
@@ -36,7 +39,7 @@ function actualPackage(id: string) {
 
 function unsupportedActual(): LocalPreviewActualStateV1 {
   return deepFreezeLocalPreviewValue({
-    coverage: 'partial',
+    coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     cardContext: 'unsupported-card',
     coreVersion: null,
     cardManifestHash: null,
@@ -51,7 +54,8 @@ function unsupportedActual(): LocalPreviewActualStateV1 {
 }
 
 function index(): VerifiedPinnedRegistryIndexV1 {
-  const wire = deepFreezeLocalPreviewValue({
+  const current = deepFreezeLocalPreviewValue({
+      schemaVersion: 2,
       cardManifests: [],
       packages: [{
         packageId: SOURCE_ID,
@@ -77,17 +81,61 @@ function index(): VerifiedPinnedRegistryIndexV1 {
       }],
   });
   return deepFreezeLocalPreviewValue({
+    sourceSchemaVersion: 2,
     identity: {
       bytes: new Uint8Array([0x7b]),
       byteLength: 1,
       sha256: '1'.repeat(64),
       canonicalJson: '{}',
     },
-    wire,
+    current,
   }) as unknown as VerifiedPinnedRegistryIndexV1;
 }
 
 describe('local preview projection historical diagnostics', () => {
+  it('keeps direct switch changes visible when the final verdict is unavailable', () => {
+    const actual = deepFreezeLocalPreviewValue({
+      ...unsupportedActual(),
+      packages: [{
+        ...actualPackage(SOURCE_ID),
+        entries: [{
+          entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789aba',
+          kind: 'regex',
+          enabled: true,
+          defaultEnabled: true,
+          bindingStatus: 'recognized',
+          diagnostics: [],
+        }],
+      }],
+    }) as LocalPreviewActualStateV1;
+    const proposalState = applyLocalPreviewDirectSwitchActionV1(
+      createLocalPreviewProposalStateV1(actual),
+      {
+        actionId: 'disable-source-package',
+        action: {
+          kind: 'set-node-enabled',
+          target: { kind: 'package', id: SOURCE_ID },
+          enabled: false,
+        },
+      },
+    );
+
+    const projection = createLocalPreviewProjectionV1({
+      registryIndex: index(),
+      actual,
+      proposalState,
+      closure: null,
+      packageIntents: new Map(),
+      sessionRevision: 2,
+      checking: false,
+      readOnly: false,
+      missingActualReason: 'pending-card-context',
+    });
+
+    expect(projection.kind).toBe('intent-overlay');
+    expect(projection.diff.summary.hasChanges).toBe(true);
+  });
+
   it('keeps unsupported cards no-verdict while exposing proven package facts', () => {
     const projection = createLocalPreviewProjectionV1({
       registryIndex: index(),
@@ -118,7 +166,7 @@ describe('local preview projection historical diagnostics', () => {
     });
     expect(projection.overlay).toMatchObject({
       state: 'no-verdict',
-      title: '暂时无法完成角色卡检查',
+      title: '暂时无法检查兼容性',
     });
     expect(projection.graph.edges.find(({ kind }) => kind === 'conflict'))
       .toMatchObject({ verification: 'verified', attention: 'conflict' });

@@ -1,5 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import FortunePage, { generateMetadata, generateStaticParams } from './page';
 import { FortunePageProvider } from '@/modules/catalog/fortune/ui';
 import { getFortuneData } from '@/modules/catalog/fortune/query';
@@ -12,6 +13,10 @@ const notFoundMock = vi.hoisted(() => vi.fn(() => {
 vi.mock('next/navigation', () => ({
   notFound: () => notFoundMock(),
 }));
+
+function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
+  return <a href={href} {...props} />;
+}
 
 describe('fortune route page', () => {
   let initialData: DatasetFortuneIndex;
@@ -30,11 +35,19 @@ describe('fortune route page', () => {
 
   it('renders server-provided fortune data on the first render', async () => {
     const page = await FortunePage({ params: Promise.resolve({ version: 'v52' }) });
-    render(<FortunePageProvider version="v52" initialData={initialData}>{page}</FortunePageProvider>);
+    render(
+      <MobileShell tabs={[]} title="气运库" linkComponent={TestLink}>
+        <FortunePageProvider version="v52" initialData={initialData}>{page}</FortunePageProvider>
+      </MobileShell>,
+    );
 
-    expect(screen.getByRole('searchbox', { name: '搜索气运' })).toBeInTheDocument();
-    expect(screen.getByText('749 / 749')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '搜索气运' })).toBeInTheDocument();
     expect(screen.queryByText('正在加载气运库…')).not.toBeInTheDocument();
+
+    fireEvent.pointerDown(screen.getByRole('button', { name: '打开筛选与设置菜单' }), { button: 0, ctrlKey: false });
+    const filterActions = await screen.findByRole('group', { name: '气运筛选操作' });
+    fireEvent.click(within(filterActions).getByRole('button', { name: '筛选' }));
+    expect(await screen.findByText('当前显示 749 / 749 条气运')).toBeInTheDocument();
   });
 
   it('returns not found for invalid versions', async () => {

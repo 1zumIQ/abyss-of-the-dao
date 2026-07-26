@@ -1,18 +1,16 @@
 import { Badge } from '@daoyuan/ui/badge';
-import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 import type {
   WorkshopAuthoringEditorReadModelV1,
-  WorkshopAuthoringValidationFindingsPageV1,
 } from '@/modules/authoring/domain';
 
-import { authoringDashboardPath } from '../routes';
 import { DraftEditorProvider } from '../state';
 import { AuthoringIssuesProvider } from './AuthoringIssues';
 import { AuthoringIssuesDrawer } from './AuthoringIssuesDrawer';
 import { AutosaveStatus } from './AutosaveStatus';
 import { CopyPackageId } from './CopyPackageId';
+import { EditorBackLink } from './EditorBackLink';
 import { EditorSectionNav } from './EditorSectionNav';
 import { EditorSectionSelect } from './EditorSectionSelect';
 
@@ -44,11 +42,10 @@ function editorTitle(editor: WorkshopAuthoringEditorReadModelV1): string {
 
 export interface DraftEditorShellProps {
   editor: WorkshopAuthoringEditorReadModelV1;
-  initialFindings: WorkshopAuthoringValidationFindingsPageV1 | null;
   children: ReactNode;
 }
 
-export function DraftEditorShell({ children, editor, initialFindings }: DraftEditorShellProps) {
+export function DraftEditorShell({ children, editor }: DraftEditorShellProps) {
   const readOnly = !editor.permissions.canEdit || editor.draft.frozen;
   return (
     <DraftEditorProvider draftId={editor.draft.draftId} revision={editor.draft.revision}>
@@ -61,32 +58,29 @@ export function DraftEditorShell({ children, editor, initialFindings }: DraftEdi
           editor.validation?.staleReasons.join(',') ?? '',
         ].join(':')}
         editor={editor}
-        initialFindings={initialFindings}
       >
         <div className="c-ed-shell l-container">
           <aside className="c-ed-side">
             <div className="c-ed-topbar">
-              <Link className="c-ed-topbar__back" href={authoringDashboardPath}>
-                ← 创作中心
-              </Link>
+              <EditorBackLink appearance="ghost" className="c-ed-topbar__back" />
               <EditorSectionSelect draftId={editor.draft.draftId} />
               <AuthoringIssuesDrawer draftId={editor.draft.draftId} compact />
               <AutosaveStatus compact />
             </div>
             <div className="c-ed-side__body">
-              <Link className="c-ed-back" href={authoringDashboardPath}>
-                ← 创作中心
-              </Link>
+              <EditorBackLink className="c-ed-back" />
               <header className="c-ed-heading">
-                <h1 className="c-ed-heading__title">{editorTitle(editor)}</h1>
-                <CopyPackageId packageId={editor.package.packageId} />
-                <div className="c-ed-heading__badges">
-                  <Badge variant={editor.package.packageType === 'dlc' ? 'default' : 'secondary'}>
-                    {editor.package.packageType === 'dlc' ? '官方 DLC' : '社区 MOD'}
-                  </Badge>
-                  <Badge variant="outline">{STATUS_COPY[editor.workflowStatus]}</Badge>
-                  {editor.draft.frozen ? <Badge variant="destructive">只读快照</Badge> : null}
+                <div className="c-ed-heading__line">
+                  <h1 className="c-ed-heading__title">{editorTitle(editor)}</h1>
+                  <div className="c-ed-heading__badges">
+                    <Badge variant={editor.package.packageType === 'dlc' ? 'default' : 'secondary'}>
+                      {editor.package.packageType === 'dlc' ? '官方 DLC' : '社区 MOD'}
+                    </Badge>
+                    <Badge variant="outline">{STATUS_COPY[editor.workflowStatus]}</Badge>
+                    {editor.draft.frozen ? <Badge variant="destructive">只读快照</Badge> : null}
+                  </div>
                 </div>
+                <CopyPackageId packageId={editor.package.packageId} />
               </header>
               {readOnly ? (
                 <p className="c-ed-note" role="note">

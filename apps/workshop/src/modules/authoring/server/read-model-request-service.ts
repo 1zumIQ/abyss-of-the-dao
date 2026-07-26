@@ -20,12 +20,15 @@ import {
 } from '@/modules/authoring/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type {
-  WorkshopExistingProfileCallback,
-  WorkshopRequestIdentity,
+  WorkshopReadOnlyRequestIdentity,
+  WorkshopReadOnlyProfileCallback,
 } from '@/modules/identity/server';
 import { z } from 'zod';
 
-import type { WorkshopAuthoringReadModel } from './read-model';
+import type {
+  WorkshopAuthoringEditorPageBundle,
+  WorkshopAuthoringReadModel,
+} from './read-model';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
@@ -39,6 +42,11 @@ export type WorkshopAuthoringReadModelRequestService = Readonly<{
     draftId: string,
     environment?: WorkshopEnvironment,
   ) => Promise<WorkshopAuthoringEditorReadModelV1 | null>;
+  getEditorPageBundle: (
+    request: Request,
+    draftId: string,
+    environment?: WorkshopEnvironment,
+  ) => Promise<WorkshopAuthoringEditorPageBundle | null>;
   getEditorBasic: (
     request: Request,
     draftId: string,
@@ -89,15 +97,15 @@ export type WorkshopAuthoringReadModelRequestService = Readonly<{
 const findingsOffsetSchema = z.number().int().nonnegative().safe();
 
 export function createWorkshopAuthoringReadModelRequestService<Transaction>(
-  identity: WorkshopRequestIdentity<Transaction>,
+  identity: WorkshopReadOnlyRequestIdentity<Transaction>,
   readModel: WorkshopAuthoringReadModel<Transaction>,
 ): WorkshopAuthoringReadModelRequestService {
   async function withActor<Result>(
     request: Request,
     environment: WorkshopEnvironment | undefined,
-    read: WorkshopExistingProfileCallback<Transaction, Result>,
+    read: WorkshopReadOnlyProfileCallback<Transaction, Result>,
   ): Promise<Result | null> {
-    const outcome = await identity.withExistingActor<Result>(request, read, environment);
+    const outcome = await identity.withReadOnlyActor<Result>(request, read, environment);
     return outcome?.result ?? null;
   }
 
@@ -130,6 +138,16 @@ export function createWorkshopAuthoringReadModelRequestService<Transaction>(
       draftId,
       environment,
       (actor, transaction, parsedDraftId) => readModel.readEditorShell(
+        transaction,
+        actor,
+        parsedDraftId,
+      ),
+    ),
+    getEditorPageBundle: (request, draftId, environment) => readDraftSection(
+      request,
+      draftId,
+      environment,
+      (actor, transaction, parsedDraftId) => readModel.readEditorPageBundle(
         transaction,
         actor,
         parsedDraftId,

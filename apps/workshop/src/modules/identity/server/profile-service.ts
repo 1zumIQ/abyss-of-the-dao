@@ -22,6 +22,7 @@ import type {
   WorkshopProfileMutation,
   WorkshopProfilePersistence,
   WorkshopProfileResolution,
+  WorkshopReadOnlyProfileCallback,
 } from './profile-persistence';
 
 export type WorkshopProfileIdGenerator = () => string;
@@ -35,11 +36,21 @@ export type WorkshopExistingActorOutcome<Result> = WorkshopExistingProfileResolu
   result: Result;
 }>;
 
+export type WorkshopReadOnlyActorOutcome<Result> = Readonly<{
+  actor: WorkshopActor;
+  result: Result;
+}>;
+
 export type WorkshopIdentityService<Transaction> = Readonly<{
   readActor: (
     session: VerifiedAuthSession,
     config: WorkshopIdentityKeyConfig,
   ) => Promise<WorkshopActor | null>;
+  withReadOnlyActor: <Result>(
+    session: VerifiedAuthSession,
+    config: WorkshopIdentityKeyConfig,
+    callback: WorkshopReadOnlyProfileCallback<Transaction, Result>,
+  ) => Promise<WorkshopReadOnlyActorOutcome<Result> | null>;
   withExistingActor: <Result>(
     session: VerifiedAuthSession,
     config: WorkshopIdentityKeyConfig,
@@ -78,6 +89,16 @@ export function createWorkshopIdentityService<Transaction>(
       const { lookup } = createLookup(rawSession, config);
       const resolution = await persistence.findProfile(lookup);
       return resolution?.actor ?? null;
+    },
+
+    async withReadOnlyActor(rawSession, config, callback) {
+      const { lookup } = createLookup(rawSession, config);
+      const outcome = await persistence.withReadOnlyProfile(lookup, callback);
+      if (!outcome) return null;
+      return Object.freeze({
+        actor: outcome.resolution.actor,
+        result: outcome.result,
+      });
     },
 
     async withExistingActor(rawSession, config, callback) {
