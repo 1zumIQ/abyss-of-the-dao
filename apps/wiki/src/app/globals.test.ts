@@ -227,7 +227,7 @@ describe('styles', () => {
     expect(emptyResultsRule).toContain('place-items: center;');
     expect(emptyResultsRule).toContain('100dvh');
     expect(readRule('.c-state-view--empty')).toContain('width: min(100%, 24rem);');
-    expect(readRule('.c-state-view__icon')).toContain('border-radius: 50%;');
+    expect(readRule('.c-catalog-results-state__icon')).toContain('border-radius: 50%;');
     expect(readRule('.c-filter-sheet__body')).toContain('flex: 1 1 auto;');
     expect(readRule('.c-filter-sheet__body')).toContain('min-block-size: 0;');
     expect(readRule('.c-filter-sheet__body')).toContain('-webkit-overflow-scrolling: touch;');

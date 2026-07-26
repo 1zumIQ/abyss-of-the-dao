@@ -416,6 +416,13 @@ describe('Gallery application integration', () => {
 
     const loadingState = await screen.findByRole('status');
     expect(loadingState).toHaveTextContent('正在加载人物全文索引');
+    expect(loadingState).toHaveClass(
+      'c-catalog-results-state',
+      'c-state-view--empty',
+    );
+    expect(loadingState.closest('.l-results-panel')).toHaveClass(
+      'l-results-panel--empty',
+    );
     expect(loadingState.closest('[aria-busy="true"]')).toBeNull();
     expect(screen.queryByRole('region', { name: '人物列表' })).not.toBeInTheDocument();
     expect(screen.queryByText('未找到匹配的人物')).not.toBeInTheDocument();
@@ -450,6 +457,10 @@ describe('Gallery application integration', () => {
     const errorState = await screen.findByRole('alert');
     expect(errorState).toHaveTextContent('人物全文搜索暂不可用');
     expect(errorState).toHaveTextContent('请重新加载搜索数据');
+    expect(errorState).toHaveClass(
+      'c-catalog-results-state',
+      'c-state-view--empty',
+    );
     expect(screen.queryByText('未找到匹配的人物')).not.toBeInTheDocument();
 
     await user.click(within(errorState).getByRole('button', { name: '重新加载' }));
@@ -599,7 +610,11 @@ describe('Gallery application integration', () => {
     await user.click(within(affiliationGroup).getByRole('button', { name: '清空' }));
 
     expect(screen.getByText('0/2 位')).toBeInTheDocument();
-    expect(screen.getByText('未找到匹配的人物')).toBeInTheDocument();
+    const emptyTitle = screen.getByText('未找到匹配的人物');
+    expect(emptyTitle).toBeInTheDocument();
+    expect(emptyTitle.closest('.c-catalog-results-state')).toHaveClass(
+      'c-state-view--empty',
+    );
     expect(screen.queryByText('林若悠')).not.toBeInTheDocument();
     expect(screen.queryByText('乔梦玉')).not.toBeInTheDocument();
 

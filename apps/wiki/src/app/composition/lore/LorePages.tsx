@@ -1,4 +1,5 @@
 import { Badge } from '@daoyuan/ui/badge';
+import { Button } from '@daoyuan/ui/button';
 import type { Route } from 'next';
 
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/catalog/versioning';
@@ -16,7 +17,7 @@ import {
   withLoreSearchQuery,
 } from '@daoyuan/catalog/lore/routes';
 import { MarkdownSection } from '@/modules/catalog/terms/ui';
-import { IntentPrefetchLink } from '@/shared/ui';
+import { CatalogResultsState, IntentPrefetchLink } from '@/shared/ui';
 import { buildCharacterTermLinks, buildLoreTermLinks } from '@daoyuan/catalog/terms/domain';
 import { LoreEntryBottomNavigation } from '@/modules/catalog/lore/ui';
 
@@ -36,6 +37,10 @@ type LoreSearchResultsPageProps = {
   entries: LoreIndexEntry[];
   totalCount: number;
   query: string;
+  state: 'loading' | 'error' | 'ready';
+  errorRecoverable: boolean;
+  isRetrying: boolean;
+  onRetry: () => void;
 };
 
 type LoreEntryPageProps = {
@@ -170,8 +175,22 @@ export function LoreCategoryPage({ version, category, entries }: LoreCategoryPag
   );
 }
 
-export function LoreSearchResultsPage({ version, entries, totalCount, query }: LoreSearchResultsPageProps) {
+export function LoreSearchResultsPage({
+  version,
+  entries,
+  totalCount,
+  query,
+  state,
+  errorRecoverable,
+  isRetrying,
+  onRetry,
+}: LoreSearchResultsPageProps) {
   const trimmedQuery = query.trim();
+  const resultCountLabel = state === 'loading'
+    ? '全文索引加载中'
+    : state === 'error'
+      ? '搜索暂不可用'
+      : `${entries.length} / ${totalCount} 条词条`;
 
   return (
     <>
@@ -179,7 +198,7 @@ export function LoreSearchResultsPage({ version, entries, totalCount, query }: L
         <div className="c-character-detail__title-stack">
           <div className="c-character-detail__meta-badges" aria-label="搜索属性">
             <Badge variant="secondary">{VERSION_LABELS[version]}</Badge>
-            <Badge variant="outline">{entries.length} / {totalCount} 条词条</Badge>
+            <Badge variant="outline">{resultCountLabel}</Badge>
           </div>
           <div className="c-character-detail__title-row">
             <h1 id="lore-search-title">搜索结果</h1>
@@ -190,7 +209,38 @@ export function LoreSearchResultsPage({ version, entries, totalCount, query }: L
 
       <LoreSeparator />
 
-      {entries.length > 0 ? (
+      {state === 'loading' ? (
+        <CatalogResultsState
+          className="c-empty-state"
+          role="status"
+          ariaLive="polite"
+          titleId="lore-search-loading-title"
+          title="正在加载全文索引"
+          description="搜索结果会在全文索引加载完成后一次显示。"
+        />
+      ) : state === 'error' ? (
+        <CatalogResultsState
+          className="c-empty-state"
+          role="alert"
+          ariaLive="polite"
+          titleId="lore-search-error-title"
+          title="全文搜索暂不可用"
+          description={errorRecoverable
+            ? '设定目录仍可浏览，请重新加载搜索数据。'
+            : '搜索数据与当前页面不一致，请刷新页面后再试。'}
+          action={errorRecoverable ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isRetrying}
+              onClick={onRetry}
+            >
+              {isRetrying ? '正在重试…' : '重新加载'}
+            </Button>
+          ) : null}
+        />
+      ) : entries.length > 0 ? (
         <LoreEntryCardList
           version={version}
           entries={entries}
@@ -199,10 +249,13 @@ export function LoreSearchResultsPage({ version, entries, totalCount, query }: L
           searchQuery={query}
         />
       ) : (
-        <div className="c-empty-state" role="status">
-          <h2>没有匹配的设定</h2>
-          <p>换一个关键词继续检索。</p>
-        </div>
+        <CatalogResultsState
+          className="c-empty-state"
+          role="status"
+          titleId="lore-search-empty-title"
+          title="没有匹配的设定"
+          description="换一个关键词继续检索。"
+        />
       )}
     </>
   );

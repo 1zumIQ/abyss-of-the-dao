@@ -15,7 +15,11 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@daoyuan/ui/sheet';
-import { CatalogStickyPanel, LoadingSkeleton } from '@/shared/ui';
+import {
+  CatalogResultsState,
+  CatalogStickyPanel,
+  LoadingSkeleton,
+} from '@/shared/ui';
 import type { FortuneSummaryRecord } from '@/modules/catalog/fortune/contracts';
 import { useFortunePage } from './FortunePageProvider';
 import { FortuneDirectoryList } from './FortuneDirectory';
@@ -159,17 +163,12 @@ export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSear
       </Sheet>
       <div className="c-fortune-gallery__groups">
         {searchPending ? (
-          <FortuneDescriptionLoading
-            message="正在载入效果描述，以完成搜索…"
-            variant="search"
-          />
+          <FortuneSearchResultsState state="loading" />
         ) : searchActive && descriptions.status === 'error' ? (
-          <FortuneDescriptionError
-            message={descriptions.recoverable
-              ? '效果描述加载失败，暂时无法完成搜索。'
-              : '效果描述与当前页面不一致，请刷新页面后再试。'}
-            onRetry={descriptions.recoverable ? retryDescriptions : undefined}
-            retryLabel="重新加载搜索数据"
+          <FortuneSearchResultsState
+            state="error"
+            recoverable={descriptions.recoverable}
+            onRetry={retryDescriptions}
           />
         ) : groupedFortunes.length > 0 ? (
           groupedFortunes.map((group) => (
@@ -189,10 +188,7 @@ export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSear
             </section>
           ))
         ) : (
-          <div className="c-empty-state" role="status">
-            <h2>没有匹配的气运</h2>
-            <p>换一个关键词或选择其他分类。</p>
-          </div>
+          <FortuneSearchResultsState state="empty" />
         )}
       </div>
 
@@ -222,7 +218,7 @@ export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSear
                   效果描述加载失败，请先在搜索区域恢复数据。
                 </p>
               ) : (
-                <FortuneDescriptionError
+                <FortuneDetailError
                   message={descriptions.recoverable
                     ? '效果描述加载失败。'
                     : '效果描述与当前页面不一致，请刷新页面后再试。'}
@@ -233,10 +229,7 @@ export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSear
                 />
               )
             ) : (
-              <FortuneDescriptionLoading
-                message="正在加载效果描述…"
-                variant="detail"
-              />
+              <FortuneDetailLoading message="正在加载效果描述…" />
             )}
           </div>
         ) : (
@@ -250,20 +243,59 @@ export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSear
   );
 }
 
-function FortuneDescriptionLoading({
-  message,
-  variant,
-}: {
-  message: string;
-  variant: 'detail' | 'search';
-}) {
+type FortuneSearchResultsStateProps =
+  | { state: 'loading' | 'empty' }
+  | {
+      state: 'error';
+      recoverable: boolean;
+      onRetry: () => void;
+    };
+
+function FortuneSearchResultsState(props: FortuneSearchResultsStateProps) {
+  const isError = props.state === 'error';
+  const title = props.state === 'loading'
+    ? '正在载入效果描述，以完成搜索…'
+    : isError
+      ? '气运搜索暂不可用'
+      : '没有匹配的气运';
+  const description = props.state === 'loading'
+    ? '搜索结果会在效果描述加载完成后一次显示。'
+    : isError
+      ? props.recoverable
+        ? '效果描述加载失败，暂时无法完成搜索。'
+        : '效果描述与当前页面不一致，请刷新页面后再试。'
+      : '换一个关键词或选择其他分类。';
+
+  return (
+    <CatalogResultsState
+      className="c-empty-state"
+      role={isError ? 'alert' : 'status'}
+      ariaLive="polite"
+      titleId={`fortune-search-${props.state}-title`}
+      title={title}
+      description={description}
+      action={isError && props.recoverable ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={props.onRetry}
+        >
+          重新加载搜索数据
+        </Button>
+      ) : null}
+    />
+  );
+}
+
+function FortuneDetailLoading({ message }: { message: string }) {
   return (
     <div
-      className={`c-fortune-description-state c-fortune-description-state--loading c-fortune-description-state--${variant}`}
+      className="c-fortune-description-state c-fortune-description-state--loading c-fortune-description-state--detail"
       role="status"
       aria-live="polite"
     >
-      <span className={variant === 'detail' ? 'sr-only' : undefined}>{message}</span>
+      <span className="sr-only">{message}</span>
       <div className="c-fortune-description-state__skeletons" aria-hidden="true">
         <LoadingSkeleton className="c-loading-skeleton--fortune-description" />
         <LoadingSkeleton className="c-loading-skeleton--fortune-description c-loading-skeleton--fortune-description-short" />
@@ -272,7 +304,7 @@ function FortuneDescriptionLoading({
   );
 }
 
-function FortuneDescriptionError({
+function FortuneDetailError({
   message,
   onRetry,
   retryLabel,

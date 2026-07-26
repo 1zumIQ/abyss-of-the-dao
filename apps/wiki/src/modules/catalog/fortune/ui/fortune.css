@@ -144,17 +144,6 @@
   gap: 0.625rem;
 }
 
-.c-fortune-description-state--search {
-  min-height: 8rem;
-  align-content: center;
-  justify-items: center;
-  border: 0.0625rem dashed rgba(194, 163, 91, 0.18);
-  border-radius: var(--radius);
-  padding: 1.25rem;
-  color: var(--text-muted);
-  text-align: center;
-}
-
 .c-fortune-description-state--error {
   align-content: start;
   border: 0.0625rem solid rgba(211, 130, 112, 0.24);
@@ -498,6 +487,12 @@
   gap: 0.5rem;
   padding: 3rem 1rem;
   text-align: center;
+}
+
+.c-empty-state .c-catalog-results-state__copy {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
 }
 
 .c-empty-state h2 {

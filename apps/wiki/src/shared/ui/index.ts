@@ -1,6 +1,7 @@
 'use client';
 
 export * from './ActionDrawer';
+export * from './CatalogResultsState';
 export * from './CatalogSearchControls';
 export * from './IntentPrefetchLink';
 export * from './LoadingSkeleton';
