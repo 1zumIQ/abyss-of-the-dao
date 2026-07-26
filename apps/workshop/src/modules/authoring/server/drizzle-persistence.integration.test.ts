@@ -296,8 +296,8 @@ async function seedActivePrivateAssetReference(): Promise<void> {
       'quarantine/${privateUploadIntentId}/source', 1024, 1024,
       ${peakReservationBytes}, 'image/png', 'source-etag', '${privateObjectId}',
       '${privateLeaseId}', now(), now() + interval '2 minutes', 1,
-      now() + interval '5 minutes', now() + interval '23 hours',
-      now() + interval '23 hours', now()
+      now() + interval '5 minutes', now() + interval '5 hours',
+      now() + interval '5 hours', now()
     );
     insert into workshop_private_image_objects (
       private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,
@@ -2452,8 +2452,8 @@ describe('Drizzle Workshop authoring persistence', () => {
         '${draftId}', 'preview', 'processing', 'quarantine/${uploadIntentId}/source',
         1024, 1024, ${peakReservationBytes}, 'image/png', 'source-etag',
         '${imageObjectId}', '${normalizationLeaseId}', now(), now() + interval '2 minutes', 1,
-        now() + interval '5 minutes', now() + interval '23 hours',
-        now() + interval '23 hours', now()
+        now() + interval '5 minutes', now() + interval '5 hours',
+        now() + interval '5 hours', now()
       );
       insert into workshop_private_image_objects (
         private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,

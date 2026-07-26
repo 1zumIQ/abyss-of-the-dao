@@ -200,8 +200,8 @@ async function seedReadyPrivateImage(input: Readonly<{
       'quarantine/${input.uploadIntentId}/source', ${SOURCE_BYTES}, ${SOURCE_BYTES},
       ${peakReservationBytes}, 'image/png', 'source-etag', '${input.privateObjectId}',
       '${input.leaseId}', now(), now() + interval '2 minutes', 1,
-      now() + interval '5 minutes', now() + interval '23 hours',
-      now() + interval '23 hours', now()
+      now() + interval '5 minutes', now() + interval '5 hours',
+      now() + interval '5 hours', now()
     );
     insert into workshop_private_image_objects (
       private_object_id, source_upload_intent_id, owner_profile_id, package_record_id,

@@ -126,8 +126,8 @@ async function installActivePrivateAsset(input: Readonly<{
       statement_timestamp(), '${input.privateObjectId}', '${input.leaseId}',
       statement_timestamp(), statement_timestamp() + interval '5 minutes', 1,
       statement_timestamp() + interval '5 minutes',
-      statement_timestamp() + interval '24 hours',
-      statement_timestamp() + interval '24 hours'
+      statement_timestamp() + interval '5 hours',
+      statement_timestamp() + interval '5 hours'
     );
     commit;
     insert into workshop_private_image_objects (

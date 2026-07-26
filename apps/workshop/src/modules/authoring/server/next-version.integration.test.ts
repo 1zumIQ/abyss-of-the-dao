@@ -345,9 +345,9 @@ async function seedActivePrivateImage(): Promise<void> {
         $1, $2, $3, $4, $5, 'preview', 'ready', $6, 4096, 4096, $7,
         'image/png', 'private-upload-etag', $8,
         statement_timestamp() + interval '5 minutes',
-        statement_timestamp() + interval '24 hours', statement_timestamp(),
+        statement_timestamp() + interval '5 hours', statement_timestamp(),
         statement_timestamp(), statement_timestamp() + interval '8 minutes',
-        statement_timestamp() + interval '24 hours', statement_timestamp(),
+        statement_timestamp() + interval '5 hours', statement_timestamp(),
         statement_timestamp()
       )
     `, [

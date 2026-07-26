@@ -365,11 +365,11 @@ describe('monorepo package scripts', () => {
     expect(packageJson.scripts?.build).not.toContain('publish:script');
   });
 
-  it('runs authenticated Workshop maintenance Crons every 15 minutes', () => {
+  it('runs asset GC every 5 minutes and other Workshop maintenance every 15 minutes', () => {
     expect(workshopVercelJson.crons).toEqual([
       {
         path: '/workshop/api/internal/maintenance/assets',
-        schedule: '*/15 * * * *',
+        schedule: '*/5 * * * *',
       },
       {
         path: '/workshop/api/internal/maintenance/publication-cleanup',

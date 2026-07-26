@@ -51,6 +51,13 @@ const operatorRoleGrantMigrationSql = readFileSync(
   ),
   'utf8',
 );
+const gcRetentionPolicyMigrationSql = readFileSync(
+  resolve(
+    migrationDirectory,
+    '20260726031029_graceful_paladin.sql',
+  ),
+  'utf8',
+);
 
 describe('Workshop database migration', () => {
   it('keeps a timestamped forward-only migration history', () => {
@@ -305,5 +312,20 @@ describe('Workshop database migration', () => {
     );
     expect(migrationSql).toContain('workshop_reject_security_audit_event_mutation');
     expect(migrationSql).toContain('BEFORE UPDATE OR DELETE ON "workshop_security_audit_events"');
+    expect(gcRetentionPolicyMigrationSql).toContain(
+      '"retention_policy_version" smallint DEFAULT 1 NOT NULL',
+    );
+    expect(gcRetentionPolicyMigrationSql).toContain(
+      'ALTER COLUMN "retention_policy_version" SET DEFAULT 2',
+    );
+    expect(gcRetentionPolicyMigrationSql).toContain(
+      'New Workshop image uploads require the current retention policy',
+    );
+    expect(gcRetentionPolicyMigrationSql).toContain("interval '6 hours'");
+    expect(gcRetentionPolicyMigrationSql).toContain(
+      `"pending_delete_at" >= "workshop_private_image_objects"."unreferenced_at" + interval '24 hours'`,
+    );
+    expect(gcRetentionPolicyMigrationSql).toContain("interval '30 minutes'");
+    expect(gcRetentionPolicyMigrationSql).not.toContain("interval '7 days'");
   });
 });
