@@ -7,6 +7,7 @@ export * from './WorkshopHeader';
 export * from './WorkshopMobileShell';
 export * from './WorkshopDataScopeBridge';
 export * from './WorkshopLoginAction';
+export * from './WorkshopLandingPageIntro';
 export * from './WorkshopOverlay';
 export * from './WorkshopShell';
 export * from './useWorkshopBrowserAuth';

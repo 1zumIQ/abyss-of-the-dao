@@ -143,21 +143,28 @@ describe('styles', () => {
     expect(readRule('.c-filter-panel__favorites')).toContain('white-space: nowrap;');
     expect(readRule('.c-filter-panel__favorites')).toContain('min-height: 1.875rem;');
     expect(styles).toContain('.c-filter-panel__scroll-top svg,\n.c-filter-panel__favorites svg');
+    expect(styles).toContain('.c-filter-panel__portrait-default:hover,\n.c-filter-panel__portrait-default:focus-visible,\n.c-filter-panel__favorites:hover,\n.c-filter-panel__favorites:focus-visible');
+    expect(readRulesWithSelectorPrefix('.c-filter-panel__portrait-default:hover').join('\n'))
+      .toContain('background: rgba(228, 200, 120, 0.1);');
     const sortControlRule = readRule('.c-filter-panel__sort-control');
     expect(sortControlRule).toContain('--sort-control-height: 1.75rem;');
     expect(sortControlRule).toContain('--sort-control-border-width: 0.0625rem;');
-    expect(sortControlRule).toContain('--sort-control-indicator-size: 1.375rem;');
+    expect(sortControlRule).toContain('--sort-control-indicator-height: 1.375rem;');
+    expect(sortControlRule).toContain('--sort-control-indicator-width: max(');
+    expect(sortControlRule).toContain('calc((100% / 3) - 0.375rem)');
     expect(sortControlRule).toContain('width: calc((var(--sort-control-height) * 3) - (var(--sort-control-border-width) * 4));');
     expect(sortControlRule).toContain('height: var(--sort-control-height);');
     expect(sortControlRule).toContain('padding: 0;');
     expect(sortControlRule).toContain('border-radius: calc(var(--sort-control-height) / 2);');
     expect(sortControlRule).toContain('background: var(--background);');
     expect(readRule('.c-filter-panel__sort-control::before')).toContain(
-      'left: calc(var(--sort-control-indicator-center) - (var(--sort-control-indicator-size) / 2));',
+      'left: calc(var(--sort-control-indicator-center) - (var(--sort-control-indicator-width) / 2));',
     );
-    expect(readRule('.c-filter-panel__sort-control::before')).toContain('width: var(--sort-control-indicator-size);');
-    expect(readRule('.c-filter-panel__sort-control::before')).toContain('height: var(--sort-control-indicator-size);');
-    expect(readRule('.c-filter-panel__sort-control::before')).toContain('border-radius: 50%;');
+    expect(readRule('.c-filter-panel__sort-control::before')).toContain('width: var(--sort-control-indicator-width);');
+    expect(readRule('.c-filter-panel__sort-control::before')).toContain('height: var(--sort-control-indicator-height);');
+    expect(readRule('.c-filter-panel__sort-control::before')).toContain(
+      'border-radius: calc(var(--sort-control-indicator-height) / 2);',
+    );
     expect(readRule('.c-filter-panel__sort-control::before')).toContain('background: var(--gold-bright);');
     expect(readRule('.c-filter-panel__sort-control::before')).not.toContain('gradient(');
     expect(readRule('.c-filter-panel__sort-control::before')).toContain('left 280ms cubic-bezier(0.34, 1.24, 0.64, 1)');
@@ -171,8 +178,37 @@ describe('styles', () => {
     expect(readRule('.c-filter-panel__sort-option:active svg')).toContain('transform: scale(0.8);');
     expect(readRule('.c-filter-panel__sort-option[data-state="on"]')).toContain('color: #171a14;');
     expect(readRule('.c-filter-panel__sort-option.is-unavailable[data-state="on"]')).toContain('color: var(--text-muted);');
+    const mobileSortControlRule = readRule(
+      '.c-mobile-menu__custom .c-filter-panel__sort-control',
+    );
+    expect(mobileSortControlRule).toContain('--sort-control-height: 2.5rem;');
+    expect(mobileSortControlRule).toContain('--sort-control-indicator-height: 2rem;');
+    expect(mobileSortControlRule).toContain('calc((100% / 3) - 0.5rem)');
     expect(readRule('.c-filter-panel__search-reset-addon')).toContain('padding-right: 0.4375rem;');
     expect(readRule('.c-filter-panel__search-reset')).toContain('color: var(--text-muted);');
+  });
+
+  it('keeps mobile gallery quick actions compact and aligned in two rows', () => {
+    const mobileMarker = '@media (max-width: 45rem)';
+    const quickTogglesRule = readRuleAfter(mobileMarker, '.c-gallery-mobile-menu__quick-toggles');
+    const filterActionsRule = readRuleAfter(mobileMarker, '.c-gallery-mobile-menu__filter-actions');
+
+    expect(quickTogglesRule).toContain('display: grid;');
+    expect(quickTogglesRule).toContain('grid-template-columns: repeat(2, minmax(0, 1fr));');
+    expect(filterActionsRule).toContain('display: grid;');
+    expect(filterActionsRule).toContain('grid-template-columns: minmax(0, 1fr) auto;');
+    expect(filterActionsRule).toContain('margin-inline: -0.375rem;');
+    expect(readRulesWithSelectorPrefix('.c-gallery-mobile-menu__quick-toggles [data-slot="button"]').join('\n'))
+      .toContain('width: 100%;');
+    const filterRule = readRuleAfter(mobileMarker, '.c-gallery-mobile-menu__filter');
+    expect(filterRule).toContain('justify-content: flex-start;');
+    const alignedFilterRule = readRuleAfter(
+      mobileMarker,
+      '.c-gallery-mobile-menu__filter-actions .c-gallery-mobile-menu__filter',
+    );
+    expect(alignedFilterRule).toContain('min-height: 2.5rem;');
+    expect(alignedFilterRule).toContain('border: 0;');
+    expect(readRulesWithSelectorPrefix('.c-gallery-mobile-menu__reset').join('\n')).toContain('justify-self: end;');
   });
 
   it('styles filter groups as collapsible accordion sections', () => {

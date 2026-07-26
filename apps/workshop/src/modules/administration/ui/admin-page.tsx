@@ -1,5 +1,4 @@
 import { Button } from '@daoyuan/ui/button';
-import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
@@ -8,7 +7,7 @@ import {
   packageGovernanceRoute,
   publisherAdministrationListRoute,
 } from '@/modules/administration/routes';
-import { PageIntro } from '@/modules/shell/static-ui';
+import { WorkshopLandingPageIntro } from '@/modules/shell/ui';
 
 export type AdministrationSection = 'card-manifests' | 'packages' | 'publishers';
 
@@ -25,9 +24,7 @@ export function AdministrationPage({
 }>) {
   return (
     <div className="l-container l-stack l-stack--lg">
-      <MobileShellChrome title={title} />
-      <PageIntro
-        landing
+      <WorkshopLandingPageIntro
         title={title}
         description={lead}
         actions={

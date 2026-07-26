@@ -1,6 +1,6 @@
 'use client';
 
-import { Ellipsis, Search } from 'lucide-react';
+import { Ellipsis, RotateCcw, Search } from 'lucide-react';
 import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
 import {
   createContext,
@@ -40,6 +40,9 @@ export type MobileShellSearchRegistration = {
   value: string;
   onValueChange: (value: string) => void;
   placeholder?: string;
+  /** Optional reset behavior; defaults to clearing only the search value. */
+  onReset?: () => void;
+  resetLabel?: string;
 };
 
 /**
@@ -296,6 +299,20 @@ function MobileTopBar({
                 if (event.key === 'Escape') dispatch?.setSearchOpen(false);
               }}
             />
+            {search.value.trim() ? (
+              <button
+                type="button"
+                className="c-mobile-topbar__search-reset"
+                aria-label={search.resetLabel ?? '清除搜索'}
+                title={search.resetLabel ?? '清除搜索'}
+                onClick={() => {
+                  if (search.onReset) search.onReset();
+                  else search.onValueChange('');
+                }}
+              >
+                <RotateCcw aria-hidden="true" />
+              </button>
+            ) : null}
           </div>
         </div>
       ) : (

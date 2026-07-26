@@ -113,4 +113,31 @@ describe('WorkshopMobileShell', () => {
     expect(screen.getByRole('button', { name: '取消' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '打开筛选与设置菜单' })).toBe(menuTrigger);
   });
+
+  it('shows an icon-only reset inside a non-empty mobile search field', () => {
+    const onReset = vi.fn();
+    render(
+      <WorkshopMobileShell>
+        <MobileShellChrome
+          search={{
+            label: '搜索公开内容',
+            value: '角色卡',
+            onValueChange: vi.fn(),
+            onReset,
+            resetLabel: '重置条件',
+          }}
+        />
+      </WorkshopMobileShell>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '搜索公开内容' }));
+
+    const search = screen.getByRole('search');
+    const reset = within(search).getByRole('button', { name: '重置条件' });
+    expect(reset).toHaveClass('c-mobile-topbar__search-reset');
+    expect(reset).toHaveTextContent('');
+
+    fireEvent.click(reset);
+    expect(onReset).toHaveBeenCalledTimes(1);
+  });
 });

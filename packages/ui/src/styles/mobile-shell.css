@@ -102,13 +102,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: 2.75rem;
-  block-size: 2.75rem;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
   padding: 0;
-  color: var(--text-muted, #a89f8a);
+  color: var(--text, #f2ead8);
   cursor: pointer;
-  background: var(--mobile-shell-field);
-  border: 1px solid var(--mobile-shell-line);
+  background: color-mix(in srgb, var(--bg, #0d100c) 95%, transparent);
+  border: 1px solid var(--button-border, var(--mobile-shell-line));
   border-radius: 999rem;
   transition: color 160ms ease, border-color 160ms ease, transform 100ms ease;
   -webkit-tap-highlight-color: transparent;
@@ -187,10 +187,37 @@
   display: none;
 }
 
+.c-mobile-topbar__search-reset {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  padding: 0;
+  color: var(--text-muted, #a89f8a);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 999rem;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.c-mobile-topbar__search-reset:hover,
+.c-mobile-topbar__search-reset:focus-visible {
+  color: var(--text, #f2ead8);
+  background: color-mix(in oklab, var(--text, #f2ead8) 8%, transparent);
+}
+
+.c-mobile-topbar__search-reset svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
 .c-mobile-topbar__search-cancel {
   flex: none;
-  min-inline-size: 2.75rem;
-  min-block-size: 2.75rem;
+  min-inline-size: 2.25rem;
+  min-block-size: 2.25rem;
   padding: 0.25rem;
   font-size: 0.9375rem;
   color: var(--gold-bright, #e4c878);
