@@ -1,15 +1,17 @@
 'use client';
 
 import { useDeferredValue, useMemo, useState } from 'react';
-import { usePathname } from 'next/navigation';
-import { BookOpen } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/catalog/versioning';
 import type { LoreCategory, LoreCategoryGroup } from '@daoyuan/catalog/lore/domain';
 import {
   decodeLorePathSegment, loreCategoryPath, loreEntryPath, loreIndexPath, parseLoreEntrySlug, withLoreSearchQuery, } from '@daoyuan/catalog/lore/routes';
 import { filterLoreGroups } from './lore-filtering';
 import { normalizeSearchQuery } from '@daoyuan/catalog/search';
-import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
+import {
+  MobileShellChrome,
+  MobileShellFilterMenuActions,
+} from '@daoyuan/ui/mobile-shell';
 import {
   Sheet,
   SheetContent,
@@ -113,14 +115,24 @@ export function LoreMobileControls({
   totalCount,
 }: LoreMobileControlsProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const currentRoute = currentLoreRoute(pathname ?? '');
   const [directoryOpen, setDirectoryOpen] = useState(false);
+  const activeFilterCount = currentRoute.category ? 1 : 0;
+  const canResetFilters = Boolean(query.trim() || currentRoute.category);
 
   const currentEntryTitle = currentRoute.entryId === undefined
     ? undefined
     : filteredGroups
         .flatMap((group) => group.entries)
         .find((entry) => entry.id === currentRoute.entryId)?.title;
+
+  function resetFilters() {
+    onQueryChange('');
+    if (currentRoute.category) {
+      router.replace(loreIndexPath(version) as import('next').Route);
+    }
+  }
 
   return (
     <>
@@ -138,14 +150,20 @@ export function LoreMobileControls({
         }}
         menu={{
           label: '设定目录与设置',
-          badgeCount: currentRoute.category ? 1 : 0,
+          badgeCount: activeFilterCount,
           items: [
             {
-              kind: 'action',
-              key: 'directory',
-              label: '设定目录',
-              icon: BookOpen,
-              onSelect: () => setDirectoryOpen(true),
+              kind: 'custom',
+              key: 'filter-actions',
+              content: (
+                <MobileShellFilterMenuActions
+                  activeFilterCount={activeFilterCount}
+                  ariaLabel="设定筛选操作"
+                  resetDisabled={!canResetFilters}
+                  onOpenFilters={() => setDirectoryOpen(true)}
+                  onResetFilters={resetFilters}
+                />
+              ),
             },
           ],
         }}

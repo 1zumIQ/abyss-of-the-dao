@@ -55,6 +55,7 @@ export function WorkshopModalContent({
 }
 
 export type WorkshopDrawerContentProps = Omit<ComponentProps<typeof SheetContent>, 'side'> & {
+  side?: 'right' | 'bottom';
   size?: 'compact' | 'default';
 };
 
@@ -62,6 +63,7 @@ export function WorkshopDrawerContent({
   className,
   closeButtonClassName,
   overlayClassName,
+  side = 'right',
   size = 'default',
   ...props
 }: WorkshopDrawerContentProps) {
@@ -77,7 +79,7 @@ export function WorkshopDrawerContent({
         closeButtonClassName,
       )}
       overlayClassName={cn(WORKSHOP_OVERLAY_CHROME_CLASSES.overlay, overlayClassName)}
-      side="right"
+      side={side}
       {...props}
     />
   );

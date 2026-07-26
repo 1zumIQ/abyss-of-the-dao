@@ -209,28 +209,21 @@ describe('styles', () => {
     expect(readRule('.c-filter-panel__search-reset')).toContain('color: var(--text-muted);');
   });
 
-  it('keeps mobile gallery quick actions compact and aligned in two rows', () => {
+  it('keeps mobile gallery quick actions compact and reuses shared filter actions', () => {
     const mobileMarker = '@media (max-width: 45rem)';
     const quickTogglesRule = readRuleAfter(mobileMarker, '.c-gallery-mobile-menu__quick-toggles');
-    const filterActionsRule = readRuleAfter(mobileMarker, '.c-gallery-mobile-menu__filter-actions');
+    const filterActionsRule = readRule('.c-mobile-menu__filter-actions');
     const emptyResultsRule = readRuleAfter(mobileMarker, '.l-results-panel--empty');
 
     expect(quickTogglesRule).toContain('display: grid;');
     expect(quickTogglesRule).toContain('grid-template-columns: repeat(2, minmax(0, 1fr));');
     expect(filterActionsRule).toContain('display: grid;');
     expect(filterActionsRule).toContain('grid-template-columns: minmax(0, 1fr) auto;');
-    expect(filterActionsRule).toContain('margin-inline: -0.25rem 0.25rem;');
     expect(readRulesWithSelectorPrefix('.c-gallery-mobile-menu__quick-toggles [data-slot="button"]').join('\n'))
       .toContain('width: 100%;');
-    const filterRule = readRuleAfter(mobileMarker, '.c-gallery-mobile-menu__filter');
-    expect(filterRule).toContain('justify-content: flex-start;');
-    const alignedFilterRule = readRuleAfter(
-      mobileMarker,
-      '.c-gallery-mobile-menu__filter-actions .c-gallery-mobile-menu__filter',
-    );
-    expect(alignedFilterRule).toContain('min-height: 2.5rem;');
-    expect(alignedFilterRule).toContain('border: 0;');
-    expect(readRulesWithSelectorPrefix('.c-gallery-mobile-menu__reset').join('\n')).toContain('justify-self: end;');
+    expect(readRule('.c-mobile-menu__filter-trigger')).toContain('min-block-size: 2.5rem;');
+    expect(readRule('.c-mobile-menu__filter-trigger')).toContain('border: 0;');
+    expect(readRule('.c-mobile-menu__filter-reset')).toContain('inline-size: 2.5rem;');
     expect(emptyResultsRule).toContain('place-items: center;');
     expect(emptyResultsRule).toContain('100dvh');
     expect(readRule('.c-state-view--empty')).toContain('width: min(100%, 24rem);');

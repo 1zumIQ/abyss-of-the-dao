@@ -1,6 +1,14 @@
 'use client';
 
-import { Check, ChevronRight, Ellipsis, RotateCcw, Search } from 'lucide-react';
+import {
+  ArrowUpToLine,
+  Check,
+  ChevronRight,
+  Ellipsis,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+} from 'lucide-react';
 import { DropdownMenu as DropdownMenuPrimitive } from 'radix-ui';
 import {
   createContext,
@@ -158,6 +166,8 @@ export type MobileShellProps = {
   tabs: readonly MobileShellTab[];
   /** Fallback top bar title; a page-level chrome registration may override it. */
   title: ReactNode;
+  /** Show the shared top-bar action only after the window has left the page top. */
+  scrollToTop?: boolean;
   /** Items appended to the collapse menu below a separator (e.g. 设置). */
   menuFooterItems?: readonly MobileShellMenuItem[];
   linkComponent: MobileShellLinkComponent;
@@ -174,6 +184,7 @@ export type MobileShellProps = {
 export function MobileShell({
   tabs,
   title,
+  scrollToTop = false,
   menuFooterItems = [],
   linkComponent,
   hideChrome = false,
@@ -224,6 +235,7 @@ export function MobileShell({
         {hideChrome ? null : (
           <MobileTopBar
             title={title}
+            scrollToTop={scrollToTop}
             menuFooterItems={menuFooterItems}
             menuLabel={menuLabel}
             menuTitle={menuTitle}
@@ -284,6 +296,7 @@ export function MobileShellChrome({
 
 type MobileTopBarProps = {
   title: ReactNode;
+  scrollToTop: boolean;
   menuFooterItems: readonly MobileShellMenuItem[];
   menuLabel: string;
   menuTitle: string;
@@ -292,6 +305,7 @@ type MobileTopBarProps = {
 
 function MobileTopBar({
   title,
+  scrollToTop,
   menuFooterItems,
   menuLabel,
   menuTitle,
@@ -348,6 +362,7 @@ function MobileTopBar({
         </div>
       )}
       <div className="c-mobile-topbar__actions">
+        {scrollToTop ? <MobileShellScrollTopAction /> : null}
         {chrome?.leadingActions}
         {searchOpen && search ? (
           <button
@@ -438,6 +453,68 @@ function MobileMenu({
         </DropdownMenuPrimitive.Content>
       </DropdownMenuPrimitive.Portal>
     </DropdownMenuPrimitive.Root>
+  );
+}
+
+export type MobileShellFilterMenuActionsProps = {
+  activeFilterCount?: number;
+  ariaLabel?: string;
+  filterLabel?: ReactNode;
+  onOpenFilters: () => void;
+  onResetFilters: () => void;
+  resetDisabled?: boolean;
+  resetLabel?: string;
+};
+
+/**
+ * Gallery-style menu row shared by mobile catalog surfaces: the primary filter
+ * entry fills the row while reset remains a compact, independent icon action.
+ */
+export function MobileShellFilterMenuActions({
+  activeFilterCount = 0,
+  ariaLabel = '筛选操作',
+  filterLabel = '筛选',
+  onOpenFilters,
+  onResetFilters,
+  resetDisabled = false,
+  resetLabel = '重置筛选',
+}: MobileShellFilterMenuActionsProps) {
+  const dispatch = useMobileShellDispatch();
+
+  function openFilters(): void {
+    dispatch?.setMenuOpen(false);
+    onOpenFilters();
+  }
+
+  function resetFilters(): void {
+    dispatch?.setMenuOpen(false);
+    onResetFilters();
+  }
+
+  return (
+    <div className="c-mobile-menu__filter-actions" role="group" aria-label={ariaLabel}>
+      <button
+        type="button"
+        className="c-mobile-menu__item c-mobile-menu__filter-trigger"
+        onClick={openFilters}
+      >
+        <SlidersHorizontal aria-hidden="true" className="c-mobile-menu__item-icon" />
+        <span className="c-mobile-menu__item-label">{filterLabel}</span>
+        {activeFilterCount > 0 ? (
+          <Badge variant="secondary" aria-hidden="true">{activeFilterCount}</Badge>
+        ) : null}
+      </button>
+      <button
+        type="button"
+        className="c-mobile-menu__filter-reset"
+        aria-label={resetLabel}
+        title={resetLabel}
+        disabled={resetDisabled}
+        onClick={resetFilters}
+      >
+        <RotateCcw aria-hidden="true" />
+      </button>
+    </div>
   );
 }
 
@@ -591,5 +668,49 @@ function MobileTabBar({ tabs, linkComponent: Link, navigationLabel }: MobileTabB
         );
       })}
     </nav>
+  );
+}
+
+const SCROLL_TOP_VISIBILITY_THRESHOLD = 24;
+
+/**
+ * Shared mobile top-bar affordance. It stays out of the action row while the
+ * document is already at the top and batches scroll reads to one animation frame.
+ */
+export function MobileShellScrollTopAction() {
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    let frame = 0;
+
+    const updateVisibility = () => {
+      if (frame !== 0) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        setVisible(window.scrollY > SCROLL_TOP_VISIBILITY_THRESHOLD);
+      });
+    };
+
+    window.addEventListener('scroll', updateVisibility, { passive: true });
+    updateVisibility();
+
+    return () => {
+      window.removeEventListener('scroll', updateVisibility);
+      if (frame !== 0) window.cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  if (!visible) return null;
+
+  return (
+    <button
+      type="button"
+      className="c-mobile-topbar__action c-mobile-topbar__scroll-top"
+      aria-label="返回顶部"
+      title="返回顶部"
+      onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+    >
+      <ArrowUpToLine aria-hidden="true" />
+    </button>
   );
 }

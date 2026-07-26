@@ -2091,6 +2091,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.registry.ui', to: 'workshop.shell.static-ui' },
   { from: 'workshop.registry.ui.client', to: 'ui.badge' },
   { from: 'workshop.registry.ui.client', to: 'ui.mobile-shell' },
+  { from: 'workshop.registry.ui.client', to: 'workshop.shell.ui' },
   {
     from: 'workshop.registry.ui.client',
     to: 'workshop.local-preview.session',

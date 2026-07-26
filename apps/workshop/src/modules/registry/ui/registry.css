@@ -831,6 +831,52 @@ a.c-pub-byline:hover strong {
   .c-pub-filters {
     display: none;
   }
+
+  [data-slot="sheet-content"].c-pub-filter-sheet {
+    inset-inline: 0.5rem;
+    inset-block-end: 0.5rem;
+    width: auto;
+    max-height: min(28rem, calc(100dvh - 1rem));
+    box-shadow: 0 1rem 2.75rem rgb(0 0 0 / 50%);
+  }
+
+  .c-pub-filter-sheet .c-workshop-overlay__header {
+    padding: var(--space-5) var(--space-12) var(--space-4) var(--space-5);
+  }
+
+  .c-pub-filter-sheet__options {
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-4);
+  }
+
+  .c-pub-filter-sheet__option {
+    display: flex;
+    min-block-size: 2.75rem;
+    align-items: center;
+    justify-content: space-between;
+    padding-inline: var(--space-4);
+    color: var(--text);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+    background: var(--panel-soft);
+    border: 0.0625rem solid var(--line);
+    border-radius: var(--radius-md);
+  }
+
+  .c-pub-filter-sheet__option:hover,
+  .c-pub-filter-sheet__option:focus-visible,
+  .c-pub-filter-sheet__option[aria-checked="true"] {
+    color: var(--gold-bright);
+    background: var(--gold-soft);
+    border-color: var(--line-gold);
+  }
+
+  .c-pub-filter-sheet__option svg {
+    inline-size: 1.125rem;
+    block-size: 1.125rem;
+  }
 }
 
 @media (min-width: 40rem) {
