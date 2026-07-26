@@ -105,6 +105,8 @@ export type MobileShellMenuRegistration = {
 
 export type MobileShellChromeRegistration = {
   title?: ReactNode;
+  /** Page-specific actions rendered before search and menu controls. */
+  leadingActions?: ReactNode;
   search?: MobileShellSearchRegistration;
   menu?: MobileShellMenuRegistration;
 };
@@ -247,7 +249,12 @@ export function MobileShell({
 
 let nextChromeRegistrationId = 0;
 
-export function MobileShellChrome({ title, search, menu }: MobileShellChromeRegistration) {
+export function MobileShellChrome({
+  title,
+  leadingActions,
+  search,
+  menu,
+}: MobileShellChromeRegistration) {
   const dispatch = useMobileShellDispatch();
   const idRef = useRef(0);
   if (idRef.current === 0) {
@@ -258,7 +265,7 @@ export function MobileShellChrome({ title, search, menu }: MobileShellChromeRegi
   const registerChrome = dispatch?.registerChrome;
   useEffect(() => {
     if (!registerChrome) return;
-    registerChrome(idRef.current, { title, search, menu });
+    registerChrome(idRef.current, { title, leadingActions, search, menu });
   });
 
   const unregisterChrome = dispatch?.unregisterChrome;
@@ -341,6 +348,7 @@ function MobileTopBar({
         </div>
       )}
       <div className="c-mobile-topbar__actions">
+        {chrome?.leadingActions}
         {searchOpen && search ? (
           <button
             type="button"

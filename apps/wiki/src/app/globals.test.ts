@@ -134,12 +134,21 @@ describe('styles', () => {
     expect(readRuleAfter(mobileMarker, '.c-filter-panel')).toContain('overflow: hidden;');
   });
 
-  it('lays out desktop realm options as three aligned columns', () => {
+  it('keeps compact filter grids aligned and adapts them to wide sheets', () => {
+    expect(readRule('.c-filter-group')).toContain('container: filter-group / inline-size;');
     expect(readRule('.c-filter-group__options')).toContain('display: grid;');
     expect(readRule('.c-filter-group__options')).toContain('grid-template-columns: repeat(2, minmax(0, 1fr));');
     expect(readRule('.c-filter-group__realm-options')).toContain('grid-template-columns: repeat(3, minmax(0, 1fr));');
     expect(readRule('.c-filter-group__options .c-filter-option')).toContain('width: 100%;');
     expect(readRule('.c-filter-panel__desktop .c-filter-group__realm-options .c-filter-option')).toContain('width: 100%;');
+    expect(
+      readRuleAfter(
+        '@container filter-group (min-width: 40rem)',
+        '.c-filter-group__options',
+      ),
+    ).toContain('grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));');
+    expect(readRule('.c-filter-sheet')).toContain('width: min(100%, 75rem);');
+    expect(readRule('.c-filter-sheet')).toContain('margin-inline: auto;');
   });
 
   it('keeps filter status compact and presents sorting as a flat connected control', () => {
@@ -205,7 +214,6 @@ describe('styles', () => {
     const quickTogglesRule = readRuleAfter(mobileMarker, '.c-gallery-mobile-menu__quick-toggles');
     const filterActionsRule = readRuleAfter(mobileMarker, '.c-gallery-mobile-menu__filter-actions');
     const emptyResultsRule = readRuleAfter(mobileMarker, '.l-results-panel--empty');
-    const scrollTopRule = readRuleAfter(mobileMarker, '.c-gallery-scroll-top');
 
     expect(quickTogglesRule).toContain('display: grid;');
     expect(quickTogglesRule).toContain('grid-template-columns: repeat(2, minmax(0, 1fr));');
@@ -227,9 +235,6 @@ describe('styles', () => {
     expect(emptyResultsRule).toContain('100dvh');
     expect(readRule('.c-state-view--empty')).toContain('width: min(100%, 24rem);');
     expect(readRule('.c-state-view__icon')).toContain('border-radius: 50%;');
-    expect(scrollTopRule).toContain('position: fixed;');
-    expect(scrollTopRule).toContain('display: inline-flex;');
-    expect(scrollTopRule).toContain('var(--mobile-shell-topbar-size, 4rem)');
     expect(readRule('.c-filter-sheet__body')).toContain('flex: 1 1 auto;');
     expect(readRule('.c-filter-sheet__body')).toContain('min-block-size: 0;');
     expect(readRule('.c-filter-sheet__body')).toContain('-webkit-overflow-scrolling: touch;');

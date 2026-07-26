@@ -21,7 +21,7 @@ import {
 import { useAuth } from '@/modules/auth/client';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { useUserPreferences } from '@/modules/catalog/preferences/client';
-import { IntentPrefetchLink } from '@/shared/ui';
+import { IntentPrefetchLink, WikiMobileTitle } from '@/shared/ui';
 
 function WikiMobileShellLink({ href, ...props }: MobileShellLinkComponentProps) {
   return <IntentPrefetchLink href={href as Route} {...props} />;
@@ -113,7 +113,11 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
   return (
     <MobileShell
       tabs={tabs}
-      title={section ? SECTION_TITLES[section] : '《道渊》WIKI'}
+      title={(
+        <WikiMobileTitle>
+          {section ? SECTION_TITLES[section] : '目录'}
+        </WikiMobileTitle>
+      )}
       menuFooterItems={menuFooterItems}
       linkComponent={WikiMobileShellLink}
       hideChrome={section === undefined}
