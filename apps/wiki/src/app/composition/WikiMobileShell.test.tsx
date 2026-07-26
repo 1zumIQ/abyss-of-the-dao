@@ -78,8 +78,8 @@ describe('WikiMobileShell', () => {
     expect(within(getTabBar()).getByRole('link', { name: tabName })).toHaveAttribute('aria-current', 'page');
     const topbarTitle = document.querySelector('.c-mobile-topbar__title');
     expect(topbarTitle?.textContent).toBe(`道渊 WIKI${title}`);
-    expect(topbarTitle?.querySelector('.c-wiki-mobile-title__brand')).toHaveTextContent('道渊 WIKI');
-    expect(topbarTitle?.querySelector('.c-wiki-mobile-title__page')).toHaveTextContent(title);
+    expect(topbarTitle?.querySelector('.c-mobile-shell-title__brand')).toHaveTextContent('道渊 WIKI');
+    expect(topbarTitle?.querySelector('.c-mobile-shell-title__page')).toHaveTextContent(title);
   });
 
   it('keeps registered leading actions before search and menu controls', () => {
