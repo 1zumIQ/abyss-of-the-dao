@@ -121,8 +121,10 @@ describe('styles', () => {
     expect(readRule('.c-filter-panel')).toContain('top: var(--desktop-page-gutter);');
     expect(readRule('.c-filter-panel')).toContain('bottom: var(--desktop-page-gutter);');
     expect(readRule('.c-filter-panel')).toContain('left: var(--desktop-page-gutter);');
-    expect(readRule('.c-filter-panel')).toContain('overflow-y: auto;');
+    expect(readRule('.c-filter-panel')).toContain('overflow: hidden;');
     expect(readRule('.c-filter-panel')).toContain('box-shadow: 0 1.375rem 3.5rem rgba(0, 0, 0, 0.46), 0 0 0 0.0625rem rgba(228, 200, 120, 0.08);');
+    expect(readRule('.c-filter-panel__desktop')).toContain('overflow-y: auto;');
+    expect(readRule('.c-filter-panel__desktop')).toContain('overscroll-behavior: contain;');
 
     const mobileMarker = '@media (max-width: 45rem)';
     expect(readRuleAfter(mobileMarker, '.l-app-shell')).toContain('margin: 0 auto;');
