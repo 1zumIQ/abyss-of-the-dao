@@ -8,6 +8,7 @@ import { LoreDirectory } from '@/app/composition/lore/LoreDirectory';
 import { LoreCategoryPage, LoreEntryPage, LoreIndexPage } from '@/app/composition/lore/LorePages';
 import { StandaloneCharacterPage } from '@/modules/catalog/character-detail/ui';
 import { navigateDocumentHref } from '@daoyuan/catalog/terms/popover';
+import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
 import type { LoreCategoryGroup, LoreIndexEntry, LoreRecord } from '@daoyuan/catalog/lore/domain';
@@ -52,6 +53,29 @@ vi.mock('next/link', async () => {
     }, children),
   };
 });
+
+function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
+  return <a href={href} {...props} />;
+}
+
+function TestMobileShell({ children }: { children?: ReactNode }) {
+  return (
+    <MobileShell tabs={[]} title="设定集" linkComponent={TestLink}>
+      {children}
+    </MobileShell>
+  );
+}
+
+function getMobileTopbar(): HTMLElement {
+  const topbar = document.querySelector('.c-mobile-topbar');
+  if (!topbar) throw new Error('Expected the iOS mobile top bar');
+  return topbar as HTMLElement;
+}
+
+function openMobileLoreSearch(): HTMLElement {
+  fireEvent.click(within(getMobileTopbar()).getByRole('button', { name: '搜索设定' }));
+  return within(getMobileTopbar()).getByRole('searchbox', { name: '搜索设定' });
+}
 
 describe('MarkdownSection detail route prefetching', () => {
   it('prefetches generated character detail links only after user intent', () => {
@@ -528,28 +552,32 @@ describe('LoreEntryPage detail route prefetching', () => {
     expect(within(directory).queryByRole('link', { name: '境界' })).not.toBeInTheDocument();
   });
 
-  it('keeps mobile lore search inside the reader panel with a filter trigger', () => {
+  it('migrates mobile lore search and directory filters into the iOS shell chrome', () => {
     mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
 
     const { container } = render(
-      <LoreCatalogShell version="v51" groups={loreGroups}>
-        <LoreCategoryPage
-          version="v51"
-          category="境界体系"
-          entries={[loreEntry]}
-        />
-      </LoreCatalogShell>,
+      <TestMobileShell>
+        <LoreCatalogShell version="v51" groups={loreGroups}>
+          <LoreCategoryPage
+            version="v51"
+            category="境界体系"
+            entries={[loreEntry]}
+          />
+        </LoreCatalogShell>
+      </TestMobileShell>,
     );
 
     const reader = screen.getByLabelText('设定正文');
-    const mobileControls = within(reader).getByLabelText('移动设定目录控制');
+    expect(within(reader).queryByLabelText('移动设定目录控制')).not.toBeInTheDocument();
+    expect(container.querySelector('.c-lore-page__mobile-controls')).not.toBeInTheDocument();
 
-    expect(mobileControls).toHaveClass('c-lore-page__mobile-controls');
-    expect(reader).toContainElement(mobileControls);
-    expect(within(mobileControls).getByRole('searchbox', { name: '搜索设定' })).toBeInTheDocument();
-    expect(within(mobileControls).getByRole('button', { name: /筛选/ })).toBeInTheDocument();
-    expect(within(mobileControls).queryByText('5.1')).not.toBeInTheDocument();
-    expect(container.querySelector('.c-character-detail__shell > .c-lore-page__mobile-controls')).not.toBeInTheDocument();
+    const topbar = getMobileTopbar();
+    expect(within(topbar).getByRole('button', { name: '搜索设定' })).toBeInTheDocument();
+    expect(within(topbar).queryByText('5.1')).not.toBeInTheDocument();
+
+    fireEvent.click(within(topbar).getByRole('button', { name: '打开筛选与设置菜单' }));
+    const menu = screen.getByRole('dialog', { name: '设定目录' });
+    expect(within(menu).getByRole('navigation', { name: '设定目录' })).toBeInTheDocument();
   });
 
   it('keeps mobile lore controls out of the desktop directory component', () => {
@@ -564,19 +592,21 @@ describe('LoreEntryPage detail route prefetching', () => {
     mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
 
     render(
-      <LoreCatalogShell version="v51" groups={loreGroups}>
-        <LoreCategoryPage
-          version="v51"
-          category="境界体系"
-          entries={[loreEntry]}
-        />
-      </LoreCatalogShell>,
+      <TestMobileShell>
+        <LoreCatalogShell version="v51" groups={loreGroups}>
+          <LoreCategoryPage
+            version="v51"
+            category="境界体系"
+            entries={[loreEntry]}
+          />
+        </LoreCatalogShell>
+      </TestMobileShell>,
     );
 
     const reader = screen.getByLabelText('设定正文');
     expect(within(reader).getByRole('heading', { name: '境界体系' })).toBeInTheDocument();
 
-    const searchBox = within(reader).getByRole('searchbox', { name: '搜索设定' });
+    const searchBox = openMobileLoreSearch();
     fireEvent.change(searchBox, { target: { value: '淬体' } });
 
     expect(within(reader).getByRole('heading', { name: '搜索结果' })).toBeInTheDocument();
@@ -596,17 +626,20 @@ describe('LoreEntryPage detail route prefetching', () => {
     mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
 
     render(
-      <LoreCatalogShell version="v51" groups={loreGroups}>
-        <LoreCategoryPage
-          version="v51"
-          category="境界体系"
-          entries={[loreEntry]}
-        />
-      </LoreCatalogShell>,
+      <TestMobileShell>
+        <LoreCatalogShell version="v51" groups={loreGroups}>
+          <LoreCategoryPage
+            version="v51"
+            category="境界体系"
+            entries={[loreEntry]}
+          />
+        </LoreCatalogShell>
+      </TestMobileShell>,
     );
 
     const reader = screen.getByLabelText('设定正文');
-    await waitFor(() => expect(within(reader).getByRole('searchbox', { name: '搜索设定' })).toHaveValue('淬体'));
+    const searchBox = openMobileLoreSearch();
+    await waitFor(() => expect(searchBox).toHaveValue('淬体'));
     expect(within(reader).getByRole('heading', { name: '搜索结果' })).toBeInTheDocument();
     expect(within(reader).getByRole('link', { name: '炼气期' })).toBeInTheDocument();
   });
@@ -620,17 +653,20 @@ describe('LoreEntryPage detail route prefetching', () => {
     mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
 
     const { rerender } = render(
-      <LoreCatalogShell version="v51" groups={loreGroups}>
-        <LoreCategoryPage
-          version="v51"
-          category="境界体系"
-          entries={[loreEntry]}
-        />
-      </LoreCatalogShell>,
+      <TestMobileShell>
+        <LoreCatalogShell version="v51" groups={loreGroups}>
+          <LoreCategoryPage
+            version="v51"
+            category="境界体系"
+            entries={[loreEntry]}
+          />
+        </LoreCatalogShell>
+      </TestMobileShell>,
     );
 
     const reader = screen.getByLabelText('设定正文');
-    await waitFor(() => expect(within(reader).getByRole('searchbox', { name: '搜索设定' })).toHaveValue('淬体'));
+    const categorySearchBox = openMobileLoreSearch();
+    await waitFor(() => expect(categorySearchBox).toHaveValue('淬体'));
 
     const resultLink = within(reader).getByRole('link', { name: '炼气期' });
     expect(resultLink).toHaveAttribute(
@@ -654,19 +690,22 @@ describe('LoreEntryPage detail route prefetching', () => {
     });
 
     rerender(
-      <LoreCatalogShell version="v51" groups={loreGroups}>
-        <LoreEntryPage
-          version="v51"
-          entries={loreEntries}
-          characterLinks={[baseCharacter]}
-          entry={{ ...loreEntry, id: 98, title: '炼气期', rawText: '灵气淬体入门' }}
-          previousEntry={loreEntries[0]}
-          nextEntry={null}
-        />
-      </LoreCatalogShell>,
+      <TestMobileShell>
+        <LoreCatalogShell version="v51" groups={loreGroups}>
+          <LoreEntryPage
+            version="v51"
+            entries={loreEntries}
+            characterLinks={[baseCharacter]}
+            entry={{ ...loreEntry, id: 98, title: '炼气期', rawText: '灵气淬体入门' }}
+            previousEntry={loreEntries[0]}
+            nextEntry={null}
+          />
+        </LoreCatalogShell>
+      </TestMobileShell>,
     );
 
-    await waitFor(() => expect(within(reader).getByRole('searchbox', { name: '搜索设定' })).toHaveValue('淬体'));
+    const entrySearchBox = within(getMobileTopbar()).getByRole('searchbox', { name: '搜索设定' });
+    await waitFor(() => expect(entrySearchBox).toHaveValue('淬体'));
     expect(within(reader).getByRole('heading', { name: '炼气期' })).toBeInTheDocument();
     expect(within(reader).queryByRole('heading', { name: '搜索结果' })).not.toBeInTheDocument();
   });
@@ -732,20 +771,23 @@ describe('LoreEntryPage detail route prefetching', () => {
     mockUsePathname.mockReturnValue('/v51/lore/%E4%B8%96%E7%95%8C%E8%A7%84%E5%88%99/67-%E4%BB%99%E7%95%8C%E5%A4%A9%E9%AA%84%E5%A4%A7%E6%AF%94');
 
     render(
-      <LoreCatalogShell version="v51" groups={searchGroups}>
-        <LoreEntryPage
-          version="v51"
-          entries={searchGroups.flatMap((group) => group.entries)}
-          characterLinks={[baseCharacter]}
-          entry={currentEntry}
-          previousEntry={null}
-          nextEntry={null}
-        />
-      </LoreCatalogShell>,
+      <TestMobileShell>
+        <LoreCatalogShell version="v51" groups={searchGroups}>
+          <LoreEntryPage
+            version="v51"
+            entries={searchGroups.flatMap((group) => group.entries)}
+            characterLinks={[baseCharacter]}
+            entry={currentEntry}
+            previousEntry={null}
+            nextEntry={null}
+          />
+        </LoreCatalogShell>
+      </TestMobileShell>,
     );
 
     const reader = screen.getByLabelText('设定正文');
-    await waitFor(() => expect(within(reader).getByRole('searchbox', { name: '搜索设定' })).toHaveValue('灵石'));
+    const searchBox = openMobileLoreSearch();
+    await waitFor(() => expect(searchBox).toHaveValue('灵石'));
 
     const bottomNav = within(reader).getByRole('navigation', { name: '词条导航' });
     expect(within(bottomNav).getByRole('link', { name: /上一条\s*突破丹药/u })).toHaveAttribute(
@@ -812,20 +854,23 @@ describe('LoreEntryPage detail route prefetching', () => {
     mockUsePathname.mockReturnValue('/v51/lore/%E4%B8%96%E7%95%8C%E8%A7%84%E5%88%99/67-%E4%BB%99%E7%95%8C%E5%A4%A9%E9%AA%84%E5%A4%A7%E6%AF%94');
 
     render(
-      <LoreCatalogShell version="v51" groups={searchGroups}>
-        <LoreEntryPage
-          version="v51"
-          entries={searchGroups.flatMap((group) => group.entries)}
-          characterLinks={[baseCharacter]}
-          entry={currentEntry}
-          previousEntry={null}
-          nextEntry={null}
-        />
-      </LoreCatalogShell>,
+      <TestMobileShell>
+        <LoreCatalogShell version="v51" groups={searchGroups}>
+          <LoreEntryPage
+            version="v51"
+            entries={searchGroups.flatMap((group) => group.entries)}
+            characterLinks={[baseCharacter]}
+            entry={currentEntry}
+            previousEntry={null}
+            nextEntry={null}
+          />
+        </LoreCatalogShell>
+      </TestMobileShell>,
     );
 
     const reader = screen.getByLabelText('设定正文');
-    await waitFor(() => expect(within(reader).getByRole('searchbox', { name: '搜索设定' })).toHaveValue('灵石'));
+    const searchBox = openMobileLoreSearch();
+    await waitFor(() => expect(searchBox).toHaveValue('灵石'));
 
     const bottomNav = within(reader).getByRole('navigation', { name: '词条导航' });
     expect(within(bottomNav).getByRole('link', { name: /上一条\s*突破丹药/u })).toHaveAttribute(
@@ -843,17 +888,18 @@ describe('LoreEntryPage detail route prefetching', () => {
     mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');
 
     render(
-      <LoreCatalogShell version="v51" groups={loreGroups}>
-        <LoreCategoryPage
-          version="v51"
-          category="境界体系"
-          entries={[loreEntry]}
-        />
-      </LoreCatalogShell>,
+      <TestMobileShell>
+        <LoreCatalogShell version="v51" groups={loreGroups}>
+          <LoreCategoryPage
+            version="v51"
+            category="境界体系"
+            entries={[loreEntry]}
+          />
+        </LoreCatalogShell>
+      </TestMobileShell>,
     );
 
-    const reader = screen.getByLabelText('设定正文');
-    const searchBox = within(reader).getByRole('searchbox', { name: '搜索设定' });
+    const searchBox = openMobileLoreSearch();
     fireEvent.change(searchBox, { target: { value: '淬体' } });
 
     expect(window.location.pathname).toBe('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB');

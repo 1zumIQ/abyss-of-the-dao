@@ -4,9 +4,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { BookOpen, History, Menu, Settings, Sparkles, X } from 'lucide-react';
 import { ActionDrawer, IntentPrefetchLink, useToast } from '@/shared/ui';
+import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
 import {
   EmptyState,
   FilterPanel,
+  GalleryFilterControls,
   GalleryLoadingState,
   VersionControl,
   VirtualizedCharacterGrid,
@@ -215,6 +217,45 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
 
   return (
     <main className="l-app-shell">
+      <MobileShellChrome
+        search={{
+          label: '搜索人物',
+          value: query,
+          onValueChange: setQuery,
+          placeholder: '搜索姓名、别名、宗门/势力、设定...',
+        }}
+        menu={{
+          title: '人物筛选',
+          description: `当前显示 ${candidates.length} / ${data.characters.length} 位人物`,
+          badgeCount: activeFilterCount,
+          content: (
+            <GalleryFilterControls
+              genders={genders}
+              onGendersChange={setGenders}
+              worlds={worlds}
+              onWorldsChange={setWorlds}
+              realms={realms}
+              onRealmsChange={setRealms}
+              affiliations={affiliations}
+              onAffiliationsChange={setAffiliations}
+              favoritesOnly={favoritesOnly}
+              onFavoritesOnlyChange={setFavoritesOnly}
+              orderMode={orderMode}
+              rankingState={weeklyRanking.state}
+              onOrderModeChange={changeOrderMode}
+              defaultPortraitVariant={defaultPortraitVariant}
+              onDefaultPortraitVariantChange={setDefaultPortraitVariant}
+              hasPortraitVariants={hasPortraitVariants}
+              version={version}
+              onVersionChange={changeVersion}
+              totalCount={data.characters.length}
+              resultCount={candidates.length}
+              activeFilterCount={activeFilterCount}
+              onResetFilters={resetFilters}
+            />
+          ),
+        }}
+      />
       <header className="c-page-header">
         <div className="c-page-header__copy">
           <h1>《道渊》人物小全</h1>

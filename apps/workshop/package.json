@@ -63,6 +63,7 @@
     "jsonc-parser": "catalog:",
     "mdast-util-definitions": "catalog:",
     "jsondiffpatch": "catalog:",
+    "lucide-react": "catalog:",
     "next": "catalog:",
     "p-map": "catalog:",
     "postcss": "catalog:",

@@ -1232,49 +1232,37 @@
     text-overflow: clip;
   }
 
+  /* 搜索/筛选迁移到移动端顶栏搜索按钮与折叠菜单 */
   .c-dashboard-toolbar {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-3);
-  }
-
-  .c-dashboard-toolbar .c-toolbar__spacer {
     display: none;
   }
+}
 
-  .c-dashboard-search {
-    height: 2.75rem;
-    width: 100%;
-    min-width: 0;
-    max-width: none;
-  }
+/* 折叠菜单内的创作中心筛选 */
+.c-dashboard-mobile-filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
 
-  .c-dashboard-filter-trigger {
-    height: 2.75rem;
-  }
+.c-dashboard-mobile-filters__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
 
-  .c-dashboard-filter-trigger__summary {
-    display: none;
-  }
+.c-dashboard-mobile-filters__label {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
 
-  .c-dashboard-filter-panel__section {
-    gap: var(--space-1);
-    padding: var(--space-2);
-  }
+.c-dashboard-mobile-filters__option span {
+  flex: 1;
+}
 
-  .c-dashboard-filter-option {
-    min-height: 2rem;
-  }
-
-  .c-dashboard-filter-panel__footer {
-    padding: var(--space-1) var(--space-2);
-  }
-
-  .c-dashboard-filter-panel__action {
-    min-height: 2.25rem;
-  }
+.c-dashboard-mobile-filters__option[aria-pressed="true"] {
+  color: var(--gold-bright);
+  border-color: var(--line-gold);
 }
 
 /* 超窄屏改为 2 + 2 + 1,避免图标、标签与数值互相挤压。 */

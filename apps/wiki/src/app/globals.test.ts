@@ -422,31 +422,27 @@ describe('styles', () => {
     expect(readRulesWithSelectorPrefix('.c-fortune-list__item').join('\n')).not.toMatch(/\b\d*\.?\d+px\b/);
   });
 
-  it('keeps mobile lore search in the reader panel instead of a viewport-fixed banner', () => {
+  it('migrates mobile catalog search and filters into the iOS shell chrome', () => {
     expect(readRule('.c-catalog-sticky-panel')).toContain('position: sticky;');
     expect(readRule('.c-catalog-sticky-panel')).toContain('bottom: var(--catalog-sticky-panel-offset, 0);');
     expect(readRule('.c-fortune-detail-panel')).toContain('--catalog-sticky-panel-offset: 0.75rem;');
-    expect(readRule('.c-lore-page__mobile-controls')).toContain('display: none;');
 
-    const mobileMarker = '@media (max-width: 45rem) {\n  .c-lore-page__shell {';
+    // 共享 mobile-shell 在移动断点启用(顶栏 + 底部分段标签栏)
+    const shellMarker = '@media (max-width: 45rem) {\n  .c-mobile-topbar,';
+    expect(readRuleAfter(shellMarker, '.c-mobile-tabbar')).toContain('display: flex;');
 
-    const mobileControlsRule = readRuleAfter(mobileMarker, '.c-lore-page__mobile-controls');
-    expect(mobileControlsRule).toContain('display: flex;');
-    expect(mobileControlsRule).not.toContain('position: fixed;');
-    expect(mobileControlsRule).not.toContain('width: min(calc(100vw');
-    expect(mobileControlsRule).not.toContain('transform: translateX');
+    // 桌面 sticky 头与旧移动控件让位于新 chrome
+    expect(readRuleAfter(shellMarker, '.c-header')).toContain('display: none;');
+    expect(readRuleAfter(shellMarker, '.c-filter-panel')).toContain('display: none;');
+    expect(readRuleAfter(shellMarker, '.c-page-header__version-control')).toContain('display: none;');
+    expect(styles).not.toContain('.c-catalog-mobile-toolbar');
+    expect(styles).not.toContain('.c-lore-page__mobile-controls');
 
-    expect(readRule('.c-lore-page__mobile-toolbar')).toContain('display: grid;');
-    expect(readRule('.c-lore-page__mobile-toolbar')).toContain('grid-template-columns: minmax(0, 1fr) auto auto;');
-    expect(readRule('.c-lore-page__mobile-toolbar .c-catalog-mobile-toolbar__search')).toContain('min-width: 0;');
-
+    // 气运详情 sticky 面板避开底部标签栏
     const fortuneMobileMarker = '@media (max-width: 45rem) {\n  .c-fortune-page__shell {';
     const fortuneMobileRule = readRuleAfter(fortuneMobileMarker, '.c-fortune-detail-panel');
-    expect(fortuneMobileRule).toContain('--catalog-sticky-panel-offset: max(0.75rem, env(safe-area-inset-bottom));');
-
-    const narrowMarker = '@media (max-width: 27rem)';
-    expect(readRuleAfter(narrowMarker, '.c-lore-page__mobile-toolbar')).toContain('grid-template-columns: minmax(0, 1fr) auto;');
-    expect(readRuleAfter(narrowMarker, '.c-lore-page__mobile-status')).toContain('grid-column: 1 / -1;');
+    expect(fortuneMobileRule).toContain('--catalog-sticky-panel-offset: calc(');
+    expect(fortuneMobileRule).toContain('var(--mobile-shell-tabbar-size, 4.5rem)');
   });
 
   it('keeps gallery loading aligned with the real shell using responsive units', () => {

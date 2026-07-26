@@ -27,6 +27,10 @@ const mockedPreview = vi.hoisted(() => ({
 const mockedNavigation = vi.hoisted(() => ({
   pathname: '/workshop',
   searchParams: new URLSearchParams(),
+  router: {
+    replace: () => undefined,
+    push: () => undefined,
+  },
 }));
 
 vi.mock('@/modules/local-preview/ui/session', () => ({
@@ -36,6 +40,7 @@ vi.mock('@/modules/local-preview/ui/session', () => ({
 vi.mock('next/navigation', () => ({
   usePathname: () => mockedNavigation.pathname,
   useSearchParams: () => mockedNavigation.searchParams,
+  useRouter: () => mockedNavigation.router,
 }));
 
 vi.mock('next/form', () => ({

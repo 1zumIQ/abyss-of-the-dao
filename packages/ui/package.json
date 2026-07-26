@@ -14,6 +14,7 @@
     "./input": "./src/components/input.tsx",
     "./input-group": "./src/components/input-group.tsx",
     "./label": "./src/components/label.tsx",
+    "./mobile-shell": "./src/components/mobile-shell.tsx",
     "./native-select": "./src/components/native-select.tsx",
     "./navigation-menu": "./src/components/navigation-menu.tsx",
     "./popover": "./src/components/popover.tsx",
@@ -25,6 +26,7 @@
     "./toggle-group": "./src/components/toggle-group.tsx",
     "./cn": "./src/lib/cn.ts",
     "./tokens.css": "./src/styles/tokens.css",
+    "./mobile-shell.css": "./src/styles/mobile-shell.css",
     "./account-settings-dialog.css": "./src/styles/account-settings-dialog.css",
     "./dialog.css": "./src/styles/dialog.css"
   },

@@ -42,7 +42,7 @@ import {
   type World,
 } from '@daoyuan/catalog/character/domain';
 
-interface FilterPanelProps {
+export interface FilterPanelProps {
   query: string;
   onQueryChange: (value: string) => void;
   genders: Set<Gender>;
@@ -68,6 +68,8 @@ interface FilterPanelProps {
   activeFilterCount: number;
   onResetFilters: () => void;
 }
+
+export type GalleryFilterControlsProps = Omit<FilterPanelProps, 'query' | 'onQueryChange'>;
 
 function toggleSetValue<T>(set: Set<T>, value: T): Set<T> {
   const next = new Set(set);
@@ -260,6 +262,57 @@ function MobileFilterSheet(props: FilterPanelProps & { activeFilterCount: number
   );
 }
 
+/**
+ * 画廊筛选控件全集(除搜索外):供移动端折叠菜单复用,
+ * 与桌面 FilterPanel 共享同一组内部控件实现。
+ */
+export function GalleryFilterControls(props: GalleryFilterControlsProps) {
+  const hasNonDefaultView = props.activeFilterCount > 0 || props.orderMode !== 'discovery';
+
+  function handleScrollToTop() {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  return (
+    <div className="c-gallery-filter-controls">
+      <VersionControl version={props.version} onVersionChange={props.onVersionChange} />
+      <div className="c-gallery-filter-controls__toggles">
+        <SortModeControl
+          mode={props.orderMode}
+          rankingState={props.rankingState}
+          onModeChange={props.onOrderModeChange}
+        />
+        <PortraitDefaultToggle
+          defaultPortraitVariant={props.defaultPortraitVariant}
+          onDefaultPortraitVariantChange={props.onDefaultPortraitVariantChange}
+          disabled={!props.hasPortraitVariants}
+        />
+        <FavoritesToggle
+          id="mobile-menu-favorites-only"
+          favoritesOnly={props.favoritesOnly}
+          onFavoritesOnlyChange={props.onFavoritesOnlyChange}
+        />
+      </div>
+      <FilterGroups {...props} idPrefix="mobile-menu" />
+      <div className="c-gallery-filter-controls__actions">
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={props.onResetFilters}
+          disabled={!hasNonDefaultView}
+        >
+          <RotateCcw data-icon="inline-start" />
+          重置条件
+        </Button>
+        <Button type="button" variant="ghost" onClick={handleScrollToTop}>
+          <ArrowUpToLine data-icon="inline-start" />
+          返回顶部
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function VersionControl({
   version,
   onVersionChange,
@@ -302,7 +355,7 @@ export function VersionControl({
   );
 }
 
-function FilterGroups(props: FilterPanelProps & { idPrefix: string }) {
+function FilterGroups(props: GalleryFilterControlsProps & { idPrefix: string }) {
   return (
     <div className="c-filter-panel__groups">
       <CheckboxGroup title="性别" values={FILTER_GENDERS} allValues={GENDERS} selected={props.genders} onChange={props.onGendersChange} idPrefix={`${props.idPrefix}-gender`} />

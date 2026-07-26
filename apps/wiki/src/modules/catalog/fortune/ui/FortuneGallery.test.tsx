@@ -4,9 +4,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { DatasetFortuneIndex } from '@daoyuan/catalog-data/artifacts';
 import type { FortuneRecord } from '@daoyuan/catalog/fortune/domain';
 import { buildSearchText, filterBySearchText, normalizeSearchQuery } from '@daoyuan/catalog/search';
+import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { FortuneDirectory } from './FortuneDirectory';
 import { FortuneGallery } from './FortuneGallery';
 import { FortunePageProvider } from './FortunePageProvider';
+
+function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
+  return <a href={href} {...props} />;
+}
 
 const mockSampleData: DatasetFortuneIndex = {
   sourceVersion: 'v52',
@@ -64,10 +69,12 @@ const searchFortunes = (fortunes: readonly FortuneRecord[], query: string) => fi
 
 async function renderFortunePage() {
   const result = render(
-    <FortunePageProvider version="v52" initialData={mockSampleData}>
-      <FortuneDirectory />
-      <FortuneGallery searchFortunes={searchFortunes} />
-    </FortunePageProvider>,
+    <MobileShell tabs={[]} title="气运库" linkComponent={TestLink}>
+      <FortunePageProvider version="v52" initialData={mockSampleData}>
+        <FortuneDirectory />
+        <FortuneGallery searchFortunes={searchFortunes} />
+      </FortunePageProvider>
+    </MobileShell>,
   );
   await waitFor(() => {
     expect(screen.getByRole('button', { name: '机缘' })).toBeInTheDocument();
@@ -102,7 +109,9 @@ describe('FortuneGallery', () => {
 
     expect(screen.queryByRole('button', { name: '机缘' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
-    expect(screen.getByText('1 / 3')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '打开筛选与设置菜单' }));
+    expect(await screen.findByText('当前显示 1 / 3 条气运')).toBeInTheDocument();
   });
 
   it('filters by category via the sidebar directory', async () => {
@@ -154,9 +163,15 @@ describe('FortuneGallery', () => {
     expect(screen.queryByText('更容易撞见高阶机缘。')).not.toBeInTheDocument();
   });
 
-  it('shows a mobile filter trigger button', async () => {
+  it('exposes mobile search and filter through the shell chrome', async () => {
     await renderFortunePage();
 
-    expect(screen.getByRole('button', { name: /筛选/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '搜索气运' }));
+    expect(screen.getAllByRole('searchbox', { name: '搜索气运' }).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+
+    fireEvent.click(screen.getByRole('button', { name: '打开筛选与设置菜单' }));
+    expect(await screen.findByRole('dialog', { name: '气运分类' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '重置筛选' })).toBeInTheDocument();
   });
 });
