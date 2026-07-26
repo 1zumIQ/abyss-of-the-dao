@@ -7,7 +7,7 @@ export interface PageIntroProps {
   actions?: ReactNode;
   /**
    * 栏目落地页(标题与移动端顶栏标题相同)。
-   * 移动端视觉隐藏标题与描述,由顶栏 title/subtitle 统一呈现;桌面端不受影响。
+   * 移动端隐藏重复标题与描述,由顶栏 h1 统一呈现;桌面端不受影响。
    */
   landing?: boolean;
 }

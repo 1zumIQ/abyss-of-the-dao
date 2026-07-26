@@ -78,7 +78,6 @@ export function DirectoryMobileChrome({ query }: { query: PublicDirectoryQuery }
   return (
     <MobileShellChrome
       title="公开目录"
-      subtitle="官方 DLC 与社区 MOD"
       search={{
         label: '搜索公开内容',
         value: searchDraft,

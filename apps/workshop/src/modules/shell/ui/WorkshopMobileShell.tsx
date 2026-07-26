@@ -22,7 +22,7 @@ function WorkshopMobileShellLink({ href, ...props }: MobileShellLinkComponentPro
 }
 
 function resolveWorkshopMobileTitle(pathname: string): string {
-  if (pathname.startsWith('/workshop/configurations')) return '本地预览';
+  if (pathname.startsWith('/workshop/configurations')) return '本地配置预览';
   if (
     pathname.startsWith('/workshop/dashboard') ||
     pathname.startsWith('/workshop/drafts') ||

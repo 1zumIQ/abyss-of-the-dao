@@ -573,9 +573,9 @@ describe('LoreEntryPage detail route prefetching', () => {
 
     const topbar = getMobileTopbar();
     expect(within(topbar).getByRole('button', { name: '搜索设定' })).toBeInTheDocument();
-    // 顶栏 title/subtitle 统一呈现当前位置与版本信息
+    // 顶栏只呈现当前位置,版本与数量留在页面内容中
     expect(within(topbar).getByText('境界体系')).toBeInTheDocument();
-    expect(within(topbar).getByText(/5\.1 · \d+ 条词条/u)).toBeInTheDocument();
+    expect(topbar.querySelector('.c-mobile-topbar__subtitle')).toBeNull();
 
     fireEvent.pointerDown(within(topbar).getByRole('button', { name: '打开筛选与设置菜单' }), { button: 0, ctrlKey: false });
     fireEvent.click(await screen.findByRole('menuitem', { name: '设定目录' }));

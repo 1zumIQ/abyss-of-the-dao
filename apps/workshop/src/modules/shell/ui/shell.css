@@ -282,23 +282,15 @@
   /* 主内容避让固定顶栏与浮动标签栏 */
   .c-workshop-main {
     padding-block-start: calc(
-      var(--mobile-shell-topbar-size, 3.25rem) + env(safe-area-inset-top, 0rem) + 0.5rem
+      var(--mobile-shell-topbar-size, 4rem) + env(safe-area-inset-top, 0rem) + 0.5rem
     );
     padding-block-end: calc(
       var(--mobile-shell-tabbar-size, 4.5rem) + env(safe-area-inset-bottom, 0rem) + 1rem
     );
   }
 
-  /* 栏目落地页大标题统一收进顶栏 title/subtitle:页内标题视觉隐藏但保留在无障碍树 */
+  /* 栏目落地页的大标题由顶栏 h1 呈现,移动端不重复渲染页内副本 */
   .c-page-head.c-page-head--landing .c-page-head__copy {
-    position: absolute;
-    inline-size: 0.0625rem;
-    block-size: 0.0625rem;
-    margin: -0.0625rem;
-    padding: 0;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    clip-path: inset(50%);
-    white-space: nowrap;
+    display: none;
   }
 }

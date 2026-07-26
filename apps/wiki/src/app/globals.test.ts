@@ -428,8 +428,20 @@ describe('styles', () => {
     expect(readRule('.c-fortune-detail-panel')).toContain('--catalog-sticky-panel-offset: 0.75rem;');
 
     // 共享 mobile-shell 在移动断点启用(顶栏 + 底部分段标签栏)
-    const shellMarker = '@media (max-width: 45rem) {\n  .c-mobile-topbar,';
+    const shellMarker = '@media (max-width: 45rem) {\n  :root {';
     expect(readRuleAfter(shellMarker, '.c-mobile-tabbar')).toContain('display: flex;');
+
+    // 顶栏磨砂由共享 mobile-shell 负责,应用层只启用断点与安排内容避让
+    const sharedTopbarMarker = '/* ---- 顶栏 ---- */';
+    expect(styles).toContain('--mobile-shell-topbar-size: 4rem;');
+    expect(readRuleAfter(sharedTopbarMarker, '.c-mobile-topbar')).toContain('isolation: isolate;');
+    const topbarTitleRule = readRuleAfter(sharedTopbarMarker, '.c-mobile-topbar__title');
+    expect(topbarTitleRule).toContain('font-family: var(--font-serif, inherit);');
+    expect(topbarTitleRule).toContain('font-size: clamp(1.375rem, 6vw, 1.625rem);');
+    const topbarBackdropRule = readRuleAfter(sharedTopbarMarker, '.c-mobile-topbar::before');
+    expect(topbarBackdropRule).toContain('background: var(--mobile-shell-topbar-surface);');
+    expect(topbarBackdropRule).toContain('backdrop-filter: var(--mobile-shell-topbar-blur);');
+    expect(topbarBackdropRule).toContain('mask-image: linear-gradient(');
 
     // 桌面 sticky 头与旧移动控件让位于新 chrome
     expect(readRuleAfter(shellMarker, '.c-header')).toContain('display: none;');
@@ -437,6 +449,12 @@ describe('styles', () => {
     expect(readRuleAfter(shellMarker, '.c-page-header__version-control')).toContain('display: none;');
     expect(styles).not.toContain('.c-catalog-mobile-toolbar');
     expect(styles).not.toContain('.c-lore-page__mobile-controls');
+
+    // 原卡片型内容页统一使用阅读留白,Gallery 保持自己的移动端布局
+    const contentGutterMarker = '/* Gallery 有独立移动端布局;原卡片型内容页使用一致的阅读留白 */';
+    const contentPageRule = readRuleAfter(contentGutterMarker, '.c-character-detail');
+    expect(contentPageRule).toContain('width: min(100%, 36rem);');
+    expect(contentPageRule).toContain('padding-inline: var(--wiki-mobile-content-gutter);');
 
     // 气运详情 sticky 面板避开底部标签栏
     const fortuneMobileMarker = '@media (max-width: 45rem) {\n  .c-fortune-page__shell {';

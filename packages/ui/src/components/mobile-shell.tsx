@@ -82,7 +82,6 @@ export type MobileShellMenuRegistration = {
 
 export type MobileShellChromeRegistration = {
   title?: ReactNode;
-  subtitle?: ReactNode;
   search?: MobileShellSearchRegistration;
   menu?: MobileShellMenuRegistration;
 };
@@ -134,8 +133,6 @@ export type MobileShellProps = {
   tabs: readonly MobileShellTab[];
   /** Fallback top bar title; a page-level chrome registration may override it. */
   title: ReactNode;
-  /** Fallback top bar subtitle, shown below the title in smaller muted type. */
-  subtitle?: ReactNode;
   /** Items appended to the collapse menu below a separator (e.g. 设置). */
   menuFooterItems?: readonly MobileShellMenuItem[];
   linkComponent: MobileShellLinkComponent;
@@ -152,7 +149,6 @@ export type MobileShellProps = {
 export function MobileShell({
   tabs,
   title,
-  subtitle,
   menuFooterItems = [],
   linkComponent,
   hideChrome = false,
@@ -203,7 +199,6 @@ export function MobileShell({
         {hideChrome ? null : (
           <MobileTopBar
             title={title}
-            subtitle={subtitle}
             menuFooterItems={menuFooterItems}
             menuLabel={menuLabel}
             menuTitle={menuTitle}
@@ -229,7 +224,7 @@ export function MobileShell({
 
 let nextChromeRegistrationId = 0;
 
-export function MobileShellChrome({ title, subtitle, search, menu }: MobileShellChromeRegistration) {
+export function MobileShellChrome({ title, search, menu }: MobileShellChromeRegistration) {
   const dispatch = useMobileShellDispatch();
   const idRef = useRef(0);
   if (idRef.current === 0) {
@@ -240,7 +235,7 @@ export function MobileShellChrome({ title, subtitle, search, menu }: MobileShell
   const registerChrome = dispatch?.registerChrome;
   useEffect(() => {
     if (!registerChrome) return;
-    registerChrome(idRef.current, { title, subtitle, search, menu });
+    registerChrome(idRef.current, { title, search, menu });
   });
 
   const unregisterChrome = dispatch?.unregisterChrome;
@@ -259,7 +254,6 @@ export function MobileShellChrome({ title, subtitle, search, menu }: MobileShell
 
 type MobileTopBarProps = {
   title: ReactNode;
-  subtitle?: ReactNode;
   menuFooterItems: readonly MobileShellMenuItem[];
   menuLabel: string;
   menuTitle: string;
@@ -268,7 +262,6 @@ type MobileTopBarProps = {
 
 function MobileTopBar({
   title,
-  subtitle,
   menuFooterItems,
   menuLabel,
   menuTitle,
@@ -284,7 +277,6 @@ function MobileTopBar({
   const menuOpen = state?.menuOpen ?? false;
   const showMenuButton = Boolean(menu) || menuFooterItems.length > 0;
   const resolvedTitle = chrome?.title ?? title;
-  const resolvedSubtitle = chrome?.subtitle ?? subtitle;
 
   return (
     <header className="c-mobile-topbar">
@@ -305,6 +297,14 @@ function MobileTopBar({
               }}
             />
           </div>
+        </div>
+      ) : (
+        <div className="c-mobile-topbar__heading">
+          <h1 className="c-mobile-topbar__title">{resolvedTitle}</h1>
+        </div>
+      )}
+      <div className="c-mobile-topbar__actions">
+        {searchOpen && search ? (
           <button
             type="button"
             className="c-mobile-topbar__search-cancel"
@@ -312,40 +312,28 @@ function MobileTopBar({
           >
             {cancelLabel}
           </button>
-        </div>
-      ) : (
-        <>
-          <div className="c-mobile-topbar__heading">
-            <div className="c-mobile-topbar__title">{resolvedTitle}</div>
-            {resolvedSubtitle ? (
-              <div className="c-mobile-topbar__subtitle">{resolvedSubtitle}</div>
-            ) : null}
-          </div>
-          <div className="c-mobile-topbar__actions">
-            {search ? (
-              <button
-                type="button"
-                className="c-mobile-topbar__action"
-                aria-label={search.label}
-                onClick={() => dispatch?.setSearchOpen(true)}
-              >
-                <Search aria-hidden="true" />
-              </button>
-            ) : null}
-            {showMenuButton ? (
-              <MobileMenu
-                open={menuOpen}
-                onOpenChange={(open) => dispatch?.setMenuOpen(open)}
-                label={menu?.label ?? menuTitle}
-                triggerLabel={menuLabel}
-                badgeCount={menu?.badgeCount}
-                items={menu?.items ?? []}
-                footerItems={menuFooterItems}
-              />
-            ) : null}
-          </div>
-        </>
-      )}
+        ) : search ? (
+          <button
+            type="button"
+            className="c-mobile-topbar__action"
+            aria-label={search.label}
+            onClick={() => dispatch?.setSearchOpen(true)}
+          >
+            <Search aria-hidden="true" />
+          </button>
+        ) : null}
+        {showMenuButton ? (
+          <MobileMenu
+            open={menuOpen}
+            onOpenChange={(open) => dispatch?.setMenuOpen(open)}
+            label={menu?.label ?? menuTitle}
+            triggerLabel={menuLabel}
+            badgeCount={menu?.badgeCount}
+            items={menu?.items ?? []}
+            footerItems={menuFooterItems}
+          />
+        ) : null}
+      </div>
     </header>
   );
 }

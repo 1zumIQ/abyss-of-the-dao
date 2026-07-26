@@ -1,3 +1,7 @@
+.pageHead {
+  min-width: 0;
+}
+
 .pageHeadCopy {
   width: 100%;
   max-width: none;
@@ -31,6 +35,22 @@
 }
 
 @media (max-width: 40rem) {
+  .pageHead {
+    padding-block-start: var(--space-3);
+  }
+
+  .pageTitle {
+    position: absolute;
+    inline-size: 0.0625rem;
+    block-size: 0.0625rem;
+    margin: -0.0625rem;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   .workspace {
     gap: var(--space-4);
     padding-bottom: var(--space-8);

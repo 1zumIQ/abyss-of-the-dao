@@ -5,7 +5,6 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import { Layers, RotateCcw } from 'lucide-react';
 import { displayFortuneName } from '@daoyuan/catalog/fortune/domain';
 import type { FortuneRecord } from '@daoyuan/catalog/fortune/domain';
-import { VERSION_LABELS } from '@daoyuan/catalog/versioning';
 import { Badge } from '@daoyuan/ui/badge';
 import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
 import {
@@ -26,7 +25,14 @@ export type FortuneSearchAdapter = (
 ) => FortuneRecord[];
 
 export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSearchAdapter }) {
-  const { version, data, selectedCategory, setSelectedCategory, selectedFortuneId, query, setQuery } = useFortunePage();
+  const {
+    data,
+    selectedCategory,
+    setSelectedCategory,
+    selectedFortuneId,
+    query,
+    setQuery,
+  } = useFortunePage();
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
 
   const deferredQuery = useDeferredValue(query);
@@ -61,7 +67,6 @@ export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSear
     <div className="c-fortune-gallery">
       <MobileShellChrome
         title="气运库"
-        subtitle={`${VERSION_LABELS[version]} · ${data.stats.fortuneCount} 条气运`}
         search={{
           label: '搜索气运',
           value: query,

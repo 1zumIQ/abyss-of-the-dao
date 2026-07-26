@@ -36,7 +36,7 @@ import {
   VersionControl,
   VirtualizedCharacterGrid,
 } from '@/modules/catalog/gallery/ui';
-import { PUBLISHED_VERSION_KEYS, VERSION_LABELS, versionPath } from '@daoyuan/catalog/versioning';
+import { PUBLISHED_VERSION_KEYS, versionPath } from '@daoyuan/catalog/versioning';
 import { type VersionKey } from '@daoyuan/catalog/versioning';
 import type {
   GalleryData,
@@ -244,7 +244,6 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     <main className="l-app-shell">
       <MobileShellChrome
         title="人物小全"
-        subtitle={`${VERSION_LABELS[version]} · ${data.characters.length} 位人物`}
         search={{
           label: '搜索人物',
           value: query,
