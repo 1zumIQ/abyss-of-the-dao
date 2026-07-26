@@ -186,6 +186,14 @@ loader、不可变 release 和 latest 指针都必须包含诊断标记；`prod`
 公开运行时状态、DOM 计数和公开 term-index，不上传聊天正文；它直接挂载到可访问的宿主页面，使用
 独立命名空间、低于“道渊配置小助手”的层级和隔离的点击/拖拽事件。
 
+Scripts zone 部署继续为 fixture 同时物化 `prod` 与 `preview` 两套本地测试资产，但只有与
+`VERCEL_ENV` 匹配的 channel 可以嵌入 Workshop `.dymod` 公钥注册表：
+Production 对应 `prod`，Preview 与 Development 对应 `preview`。另一个 channel 的 controller
+显式嵌入空信任根并在应用 `.dymod` 时失败关闭，不能读取或回退到另一环境的注册表。两个 Vercel
+环境使用同名 `DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY`，各自注入本环境的值；Production
+构建不依赖 Preview 变量，Preview 构建也不依赖 Production 变量。显式 CDN release 只构建命令选择的
+channel，并要求调用环境提供匹配注册表。
+
 配置：
 
 ```text

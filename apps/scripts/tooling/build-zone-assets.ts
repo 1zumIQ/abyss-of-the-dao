@@ -7,6 +7,7 @@ import {
   buildScriptAssets,
   getScriptOutputPaths,
   type BuildScriptAssetsOptions,
+  type ScriptChannel,
 } from './build-script-assets';
 import { loadScriptsToolingEnv } from './load-env';
 
@@ -17,23 +18,47 @@ type ScriptAssetBuilder = (options: BuildScriptAssetsOptions) => Promise<unknown
 export type BuildZoneAssetsOptions = {
   enabled?: boolean;
   buildAssets?: ScriptAssetBuilder;
+  deploymentEnvironment?: string;
   log?: (message: string) => void;
   outputRoot?: string;
 };
 
+export function trustedScriptChannelForDeployment(
+  deploymentEnvironment: string | undefined,
+): ScriptChannel {
+  if (deploymentEnvironment === 'production') return 'prod';
+  if (
+    deploymentEnvironment === undefined
+    || deploymentEnvironment === ''
+    || deploymentEnvironment === 'development'
+    || deploymentEnvironment === 'preview'
+  ) {
+    return 'preview';
+  }
+  throw new Error(
+    `Unsupported VERCEL_ENV for Scripts zone build: ${deploymentEnvironment}`,
+  );
+}
+
 async function buildChannels(
   buildAssets: ScriptAssetBuilder,
+  trustedChannel: ScriptChannel,
   outputRoot?: string,
 ): Promise<void> {
   for (const channel of SCRIPT_CHANNELS) {
     await buildAssets({
       channel,
+      ...(channel === trustedChannel
+        ? {}
+        : { dymodPublicKeyRegistry: null }),
       ...(outputRoot ? { outputRoot } : {}),
     });
   }
 }
 
-function removeMaterializedChannelAssets(outputRoot: string): void {
+function removeMaterializedChannelAssets(
+  outputRoot: string,
+): void {
   for (const channel of SCRIPT_CHANNELS) {
     fs.rmSync(getScriptOutputPaths(outputRoot, channel).channelRoot, {
       recursive: true,
@@ -45,19 +70,27 @@ function removeMaterializedChannelAssets(outputRoot: string): void {
 export async function buildZoneAssets({
   enabled = process.env.DAOYUAN_SCRIPTS_ZONE_ENABLED === 'true',
   buildAssets = buildScriptAssets,
+  deploymentEnvironment = process.env.VERCEL_ENV,
   log = console.log,
   outputRoot,
 }: BuildZoneAssetsOptions = {}): Promise<void> {
+  const trustedChannel = trustedScriptChannelForDeployment(
+    deploymentEnvironment,
+  );
   if (enabled) {
-    log('[scripts-zone] enabled; building deployable test assets');
-    await buildChannels(buildAssets, outputRoot);
+    log(
+      `[scripts-zone] enabled; building deployable test assets with ${trustedChannel} trust`,
+    );
+    await buildChannels(buildAssets, trustedChannel, outputRoot);
     return;
   }
 
   const validationRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-scripts-zone-'));
-  log('[scripts-zone] disabled; validating test assets without materializing deployment assets');
+  log(
+    `[scripts-zone] disabled; validating test assets with ${trustedChannel} trust without materializing deployment assets`,
+  );
   try {
-    await buildChannels(buildAssets, validationRoot);
+    await buildChannels(buildAssets, trustedChannel, validationRoot);
     removeMaterializedChannelAssets(outputRoot ?? projectRoot);
   } finally {
     fs.rmSync(validationRoot, { recursive: true, force: true });
@@ -65,8 +98,14 @@ export async function buildZoneAssets({
 }
 
 async function main(): Promise<void> {
-  loadScriptsToolingEnv();
-  await buildZoneAssets();
+  const deploymentEnvironment = process.env.VERCEL_ENV;
+  const trustedChannel = trustedScriptChannelForDeployment(
+    deploymentEnvironment,
+  );
+  loadScriptsToolingEnv(
+    trustedChannel === 'prod' ? 'production' : 'development',
+  );
+  await buildZoneAssets({ deploymentEnvironment });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

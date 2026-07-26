@@ -305,7 +305,14 @@ function readWorkshopDymodPublicKeyRegistry(
   releaseId: string,
   configured: unknown,
 ): unknown {
-  let input = configured;
+  if (configured === null) {
+    if (releaseId === 'local') return null;
+    throw new Error(
+      'Workshop controller public key registry cannot be disabled for release builds',
+    );
+  }
+
+  let input: unknown = configured;
   if (input === undefined) {
     const raw =
       process.env.DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY;
@@ -331,12 +338,14 @@ function readWorkshopDymodPublicKeyRegistry(
   const expectedTrustDomain = channel === 'prod'
     ? 'production'
     : 'preview';
-  if (
-    !parsed.success
-    || parsed.data.data.trustDomain !== expectedTrustDomain
-  ) {
+  if (!parsed.success) {
     throw new Error(
-      'Workshop controller public key registry does not match its channel',
+      'Workshop controller public key registry does not match its schema',
+    );
+  }
+  if (parsed.data.data.trustDomain !== expectedTrustDomain) {
+    throw new Error(
+      `Workshop controller ${channel} channel requires the ${expectedTrustDomain} trust domain`,
     );
   }
   return parsed.data;
@@ -616,8 +625,11 @@ function printHelp(): void {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  loadScriptsToolingEnv();
-  buildScriptAssets(parseArgs(process.argv.slice(2))).catch((error: unknown) => {
+  const options = parseArgs(process.argv.slice(2));
+  loadScriptsToolingEnv(
+    options.channel === 'preview' ? 'development' : 'production',
+  );
+  buildScriptAssets(options).catch((error: unknown) => {
     console.error(error);
     process.exitCode = 1;
   });

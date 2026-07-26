@@ -198,6 +198,11 @@ Scripts zone 每次启用部署同时提供当前 Git 版本的：
 /scripts/preview/latest/**
 ```
 
+两套路径用于 fixture 覆盖，但只有与部署 `VERCEL_ENV` 匹配的 channel 嵌入 Workshop `.dymod`
+公钥注册表：Production 对应 `prod`，Preview/Development 对应 `preview`；另一套 controller
+使用空信任根并失败关闭。注册表通过同名环境变量按 Vercel 环境独立注入，任何构建都不跨环境读取
+另一套值。
+
 这里的 `prod` 和 `preview` 表示配置 channel，不是正式 CDN release 镜像。Vercel 部署不得自动写 R2、promotion 或 purge。正式 CDN 只允许通过显式 `release:script:*` 命令发布。
 
 普通 `build:script` 可缓存且可复现，时间来自 Git commit timestamp 或 `SOURCE_DATE_EPOCH`。只有显式 release 使用真实发布时间与正式 release ID。
