@@ -15,9 +15,11 @@ import type { LoreCategoryGroup, LoreIndexEntry, LoreRecord } from '@daoyuan/cat
 
 const mockUsePathname = vi.hoisted(() => vi.fn(() => '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C'));
 const mockUseSearchParams = vi.hoisted(() => vi.fn(() => new URLSearchParams(window.location.search)));
+const mockRouterReplace = vi.hoisted(() => vi.fn());
 
 vi.mock('next/navigation', () => ({
   usePathname: () => mockUsePathname(),
+  useRouter: () => ({ replace: mockRouterReplace }),
   useSearchParams: () => mockUseSearchParams(),
 }));
 
@@ -509,6 +511,7 @@ const loreEntry = {
 describe('LoreEntryPage detail route prefetching', () => {
   beforeEach(() => {
     mockUsePathname.mockReturnValue('/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
+    mockRouterReplace.mockClear();
     window.history.replaceState(null, '', '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
   });
 
@@ -578,7 +581,8 @@ describe('LoreEntryPage detail route prefetching', () => {
     expect(topbar.querySelector('.c-mobile-topbar__subtitle')).toBeNull();
 
     fireEvent.pointerDown(within(topbar).getByRole('button', { name: '打开筛选与设置菜单' }), { button: 0, ctrlKey: false });
-    fireEvent.click(await screen.findByRole('menuitem', { name: '设定目录' }));
+    const filterActions = await screen.findByRole('group', { name: '设定筛选操作' });
+    fireEvent.click(within(filterActions).getByRole('button', { name: '筛选' }));
     const directorySheet = await screen.findByRole('dialog', { name: '设定目录' });
     expect(within(directorySheet).getByRole('navigation', { name: '设定目录' })).toBeInTheDocument();
   });

@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import FortunePage, { generateMetadata, generateStaticParams } from './page';
 import { FortunePageProvider } from '@/modules/catalog/fortune/ui';
@@ -45,7 +45,8 @@ describe('fortune route page', () => {
     expect(screen.queryByText('正在加载气运库…')).not.toBeInTheDocument();
 
     fireEvent.pointerDown(screen.getByRole('button', { name: '打开筛选与设置菜单' }), { button: 0, ctrlKey: false });
-    fireEvent.click(await screen.findByRole('menuitem', { name: '气运分类' }));
+    const filterActions = await screen.findByRole('group', { name: '气运筛选操作' });
+    fireEvent.click(within(filterActions).getByRole('button', { name: '筛选' }));
     expect(await screen.findByText('当前显示 749 / 749 条气运')).toBeInTheDocument();
   });
 

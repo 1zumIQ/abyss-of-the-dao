@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { DatasetFortuneIndex } from '@daoyuan/catalog-data/artifacts';
 import type { FortuneRecord } from '@daoyuan/catalog/fortune/domain';
@@ -111,7 +111,8 @@ describe('FortuneGallery', () => {
     expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
 
     fireEvent.pointerDown(screen.getByRole('button', { name: '打开筛选与设置菜单' }), { button: 0, ctrlKey: false });
-    fireEvent.click(await screen.findByRole('menuitem', { name: '气运分类' }));
+    const filterActions = await screen.findByRole('group', { name: '气运筛选操作' });
+    fireEvent.click(within(filterActions).getByRole('button', { name: '筛选' }));
     expect(await screen.findByText('当前显示 1 / 3 条气运')).toBeInTheDocument();
   });
 
@@ -173,9 +174,31 @@ describe('FortuneGallery', () => {
 
     fireEvent.pointerDown(screen.getByRole('button', { name: '打开筛选与设置菜单' }), { button: 0, ctrlKey: false });
     expect(await screen.findByRole('menu')).toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: '重置筛选' })).toBeInTheDocument();
+    const filterActions = screen.getByRole('group', { name: '气运筛选操作' });
+    expect(within(filterActions).getByRole('button', { name: '重置筛选' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('menuitem', { name: '气运分类' }));
+    fireEvent.click(within(filterActions).getByRole('button', { name: '筛选' }));
     expect(await screen.findByRole('dialog', { name: '气运分类' })).toBeInTheDocument();
+  });
+
+  it('resets mobile search and category through the shared menu action', async () => {
+    await renderFortunePage();
+
+    fireEvent.click(screen.getByRole('button', { name: /女性向\s*1/u }));
+    fireEvent.change(screen.getAllByRole('searchbox', { name: '搜索气运' })[0], {
+      target: { value: '桃花' },
+    });
+
+    fireEvent.pointerDown(
+      screen.getByRole('button', { name: '打开筛选与设置菜单' }),
+      { button: 0, ctrlKey: false },
+    );
+    const filterActions = await screen.findByRole('group', { name: '气运筛选操作' });
+    fireEvent.click(within(filterActions).getByRole('button', { name: '重置筛选' }));
+
+    expect(screen.getByRole('button', { name: '机缘' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '桃花照命' })).toBeInTheDocument();
+    expect(screen.getAllByRole('searchbox', { name: '搜索气运' })[0]).toHaveValue('');
   });
 });

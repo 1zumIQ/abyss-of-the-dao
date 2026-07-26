@@ -43,6 +43,10 @@ export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
   const openAdministrationInNewWindow = embedMode === 'embed';
   // 草稿编辑器自带移动顶条,不叠加全局 chrome
   const hideChrome = pathname.startsWith('/workshop/drafts/');
+  const isDirectorySection =
+    pathname === '/workshop' ||
+    pathname.startsWith('/workshop/packages') ||
+    pathname.startsWith('/workshop/publishers');
 
   const tabs = useMemo<readonly MobileShellTab[]>(() => [
     {
@@ -50,10 +54,7 @@ export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
       label: '目录',
       icon: Library,
       href: '/workshop',
-      active:
-        pathname === '/workshop' ||
-        pathname.startsWith('/workshop/packages') ||
-        pathname.startsWith('/workshop/publishers'),
+      active: isDirectorySection,
     },
     {
       key: 'configurations',
@@ -90,7 +91,7 @@ export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
       external: true,
       hidden: embedMode === 'embed',
     },
-  ], [pathname, embedMode, openAdministrationInNewWindow]);
+  ], [pathname, embedMode, isDirectorySection, openAdministrationInNewWindow]);
 
   const menuFooterItems = useMemo<readonly MobileShellMenuItem[]>(() => [
     {
@@ -108,6 +109,7 @@ export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
     <MobileShell
       tabs={tabs}
       title={resolveWorkshopMobileTitle(pathname)}
+      scrollToTop={isDirectorySection}
       menuFooterItems={menuFooterItems}
       linkComponent={WorkshopMobileShellLink}
       hideChrome={hideChrome}

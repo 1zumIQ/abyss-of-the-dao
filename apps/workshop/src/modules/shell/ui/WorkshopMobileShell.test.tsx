@@ -32,6 +32,11 @@ describe('WorkshopMobileShell', () => {
     mockUsePathname.mockReturnValue('/workshop');
     mockEmbedMode.mockReturnValue('independent');
     mockOpenSettings.mockClear();
+    Object.defineProperty(window, 'scrollY', {
+      configurable: true,
+      value: 0,
+      writable: true,
+    });
   });
 
   it('renders the five iOS tabs with the directory active on /workshop', () => {
@@ -112,6 +117,18 @@ describe('WorkshopMobileShell', () => {
     expect(screen.getByRole('search')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '取消' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '打开筛选与设置菜单' })).toBe(menuTrigger);
+  });
+
+  it('limits the shared scroll-to-top action to directory routes', async () => {
+    const { rerender } = render(<WorkshopMobileShell />);
+
+    window.scrollY = 80;
+    fireEvent.scroll(window);
+    expect(await screen.findByRole('button', { name: '返回顶部' })).toBeInTheDocument();
+
+    mockUsePathname.mockReturnValue('/workshop/configurations');
+    rerender(<WorkshopMobileShell />);
+    expect(screen.queryByRole('button', { name: '返回顶部' })).not.toBeInTheDocument();
   });
 
   it('supports reusable nested menu choices', () => {

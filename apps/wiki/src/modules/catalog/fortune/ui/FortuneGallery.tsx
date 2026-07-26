@@ -2,11 +2,13 @@
 
 import { Button } from '@daoyuan/ui/button';
 import { useDeferredValue, useMemo, useState } from 'react';
-import { Layers, RotateCcw } from 'lucide-react';
 import { displayFortuneName } from '@daoyuan/catalog/fortune/domain';
 import type { FortuneRecord } from '@daoyuan/catalog/fortune/domain';
 import { Badge } from '@daoyuan/ui/badge';
-import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
+import {
+  MobileShellChrome,
+  MobileShellFilterMenuActions,
+} from '@daoyuan/ui/mobile-shell';
 import {
   Sheet,
   SheetContent,
@@ -59,9 +61,12 @@ export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSear
   }, [data, selectedFortuneId]);
 
   const activeFilterCount = selectedCategory === 'all' ? 0 : 1;
-  const selectedCategoryLabel = selectedCategory === 'all'
-    ? undefined
-    : data.categories.find((category) => category.id === selectedCategory)?.label;
+  const canResetFilters = activeFilterCount > 0 || Boolean(query.trim());
+
+  function resetFilters() {
+    setQuery('');
+    setSelectedCategory('all');
+  }
 
   return (
     <div className="c-fortune-gallery">
@@ -78,22 +83,17 @@ export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSear
           badgeCount: activeFilterCount,
           items: [
             {
-              kind: 'action',
-              key: 'categories',
-              label: '气运分类',
-              icon: Layers,
-              trailing: selectedCategoryLabel ? (
-                <Badge variant="secondary">{selectedCategoryLabel}</Badge>
-              ) : undefined,
-              onSelect: () => setCategorySheetOpen(true),
-            },
-            {
-              kind: 'action',
-              key: 'reset-filters',
-              label: '重置筛选',
-              icon: RotateCcw,
-              disabled: activeFilterCount === 0,
-              onSelect: () => setSelectedCategory('all'),
+              kind: 'custom',
+              key: 'filter-actions',
+              content: (
+                <MobileShellFilterMenuActions
+                  activeFilterCount={activeFilterCount}
+                  ariaLabel="气运筛选操作"
+                  resetDisabled={!canResetFilters}
+                  onOpenFilters={() => setCategorySheetOpen(true)}
+                  onResetFilters={resetFilters}
+                />
+              ),
             },
           ],
         }}

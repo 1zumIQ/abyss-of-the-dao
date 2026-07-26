@@ -1,8 +1,11 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
+import {
+  MobileShellChrome,
+  MobileShellFilterMenuActions,
+} from '@daoyuan/ui/mobile-shell';
 
 import { WikiMobileShell } from './WikiMobileShell';
 
@@ -41,6 +44,11 @@ describe('WikiMobileShell', () => {
     mockUsePathname.mockReturnValue('/v52');
     mockDefaultVersion.mockReturnValue('v52');
     mockOpenSettings.mockClear();
+    Object.defineProperty(window, 'scrollY', {
+      configurable: true,
+      value: 0,
+      writable: true,
+    });
   });
 
   it('renders the five iOS tabs with version-aware wiki links', () => {
@@ -99,6 +107,65 @@ describe('WikiMobileShell', () => {
     const search = screen.getByRole('searchbox', { name: '搜索人物' });
     expect(search.closest('.c-mobile-topbar__search')?.nextElementSibling).toBe(actions);
     expect(within(actions as HTMLElement).getAllByRole('button')[0]).toHaveAccessibleName('返回顶部');
+  });
+
+  it('shows the shared scroll action only after leaving the page top', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    mockUsePathname.mockReturnValue('/v52/lore');
+    render(<WikiMobileShell />);
+
+    expect(screen.queryByRole('button', { name: '返回顶部' })).not.toBeInTheDocument();
+
+    window.scrollY = 80;
+    fireEvent.scroll(window);
+
+    const action = await screen.findByRole('button', { name: '返回顶部' });
+    expect(action).toHaveClass('c-mobile-topbar__action', 'c-mobile-topbar__scroll-top');
+    fireEvent.click(action);
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
+
+    window.scrollY = 0;
+    fireEvent.scroll(window);
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: '返回顶部' })).not.toBeInTheDocument();
+    });
+    scrollTo.mockRestore();
+  });
+
+  it('renders the shared Gallery-style filter and reset actions', () => {
+    const onReset = vi.fn();
+    render(
+      <WikiMobileShell>
+        <MobileShellChrome
+          menu={{
+            label: '页面筛选',
+            items: [{
+              kind: 'custom',
+              key: 'filter-actions',
+              content: (
+                <MobileShellFilterMenuActions
+                  onOpenFilters={vi.fn()}
+                  onResetFilters={onReset}
+                />
+              ),
+            }],
+          }}
+        />
+      </WikiMobileShell>,
+    );
+
+    fireEvent.pointerDown(
+      screen.getByRole('button', { name: '打开筛选与设置菜单' }),
+      { button: 0, ctrlKey: false },
+    );
+    const filterActions = screen.getByRole('group', { name: '筛选操作' });
+    expect(within(filterActions).getByRole('button', { name: '筛选' }))
+      .toHaveClass('c-mobile-menu__filter-trigger');
+    expect(within(filterActions).getByRole('button', { name: '重置筛选' }))
+      .toHaveClass('c-mobile-menu__filter-reset');
+
+    fireEvent.click(within(filterActions).getByRole('button', { name: '重置筛选' }));
+    expect(onReset).toHaveBeenCalledTimes(1);
   });
 
   it('falls back to the preferred default version off-version routes', () => {

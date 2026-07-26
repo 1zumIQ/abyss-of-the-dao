@@ -321,6 +321,7 @@ describe('module boundary verification', () => {
       'workshop.registry.server -> workshop.registry.domain',
       'workshop.registry.ui -> workshop.registry.domain',
       'workshop.registry.ui -> workshop.shell.static-ui',
+      'workshop.registry.ui.client -> workshop.shell.ui',
       'workshop.registry.server-ui -> workshop.registry.domain',
       'workshop.registry.server-ui -> workshop.registry.ui',
       'workshop.registry.server-ui -> workshop.shell.static-ui',

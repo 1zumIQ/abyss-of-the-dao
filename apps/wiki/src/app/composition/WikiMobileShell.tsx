@@ -118,6 +118,7 @@ export function WikiMobileShell({ children }: { children?: ReactNode }) {
           {section ? SECTION_TITLES[section] : '目录'}
         </WikiMobileTitle>
       )}
+      scrollToTop={section !== undefined}
       menuFooterItems={menuFooterItems}
       linkComponent={WikiMobileShellLink}
       hideChrome={section === undefined}

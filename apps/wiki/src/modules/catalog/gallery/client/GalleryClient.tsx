@@ -7,9 +7,7 @@ import {
   History,
   ImageIcon,
   Menu,
-  RotateCcw,
   Settings,
-  SlidersHorizontal,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -19,8 +17,10 @@ import {
   useToast,
   WikiMobileTitle,
 } from '@/shared/ui';
-import { Badge } from '@daoyuan/ui/badge';
-import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
+import {
+  MobileShellChrome,
+  MobileShellFilterMenuActions,
+} from '@daoyuan/ui/mobile-shell';
 import {
   Sheet,
   SheetContent,
@@ -28,7 +28,6 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@daoyuan/ui/sheet';
-import { Button } from '@daoyuan/ui/button';
 import {
   EmptyState,
   FavoritesOnlyButton,
@@ -36,7 +35,6 @@ import {
   GalleryFilterControls,
   GalleryFilterSheetFooter,
   GalleryLoadingState,
-  GalleryScrollTopButton,
   PortraitVariantButton,
   SortModeControl,
   VersionControl,
@@ -256,7 +254,6 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     <main className="l-app-shell">
       <MobileShellChrome
         title={<WikiMobileTitle>人物小全</WikiMobileTitle>}
-        leadingActions={<GalleryScrollTopButton />}
         search={{
           label: '搜索人物',
           value: query,
@@ -305,36 +302,14 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
               kind: 'custom',
               key: 'filter-actions',
               content: (
-                <div className="c-gallery-mobile-menu__filter-actions" role="group" aria-label="人物筛选操作">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="c-mobile-menu__item c-gallery-mobile-menu__filter"
-                    onClick={() => setFilterSheetOpen(true)}
-                  >
-                    <SlidersHorizontal
-                      aria-hidden="true"
-                      className="c-mobile-menu__item-icon size-4.5"
-                    />
-                    筛选
-                    {activeFilterCount > 0 ? (
-                      <Badge variant="secondary">{activeFilterCount}</Badge>
-                    ) : null}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    className="c-gallery-mobile-menu__reset"
-                    aria-label="重置条件"
-                    title="重置条件"
-                    disabled={!hasResettableConditions}
-                    onClick={resetFilters}
-                  >
-                    <RotateCcw aria-hidden="true" />
-                  </Button>
-                </div>
+                <MobileShellFilterMenuActions
+                  activeFilterCount={activeFilterCount}
+                  ariaLabel="人物筛选操作"
+                  resetLabel="重置条件"
+                  resetDisabled={!hasResettableConditions}
+                  onOpenFilters={() => setFilterSheetOpen(true)}
+                  onResetFilters={resetFilters}
+                />
               ),
             },
             {
