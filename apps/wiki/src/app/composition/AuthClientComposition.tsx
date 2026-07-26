@@ -12,7 +12,7 @@ import {
 import {
   AuthPromptDialog, type AuthDialogPrimitives, } from '@/modules/auth/ui';
 import {
-  APPLAUSE_AUTH_REQUIRED_EVENT, APPLAUSE_SURFACE_DISMISS_EVENT, ApplauseCoreBoundary, useApplauseQuota, useApplauseStore, type ApplauseAuthRequiredDetail, } from '@/modules/catalog/applause/client';
+  APPLAUSE_AUTH_REQUIRED_EVENT, APPLAUSE_SURFACE_DISMISS_EVENT, ApplauseCoreBoundary, useApplauseQuota, useApplauseStore, type ApplauseAuthRequiredDetail, type ApplauseAuthorizationBinding, } from '@/modules/catalog/applause/client';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 import { Dialog } from '@daoyuan/ui/dialog';
 import { useToast } from '@/shared/ui';
@@ -47,34 +47,39 @@ function ApplauseSessionBridge() {
     session,
   } = useAuth();
   const store = useApplauseStore();
-  const consumerAuthorization = consumerAuthorizations.find(
+  const sessionKey = session?.sessionKey;
+  const consumerAuthorizationId = consumerAuthorizations.find(
     (authorization) => (
       authorization.consumerPolicyId === WIKI_APPLAUSE_CONSUMER_POLICY_ID
     ),
+  )?.authorizationId;
+  const fetchApplauseConsumer = useCallback<ApplauseAuthorizationBinding['fetch']>(
+    (input, init) => fetchConsumer(
+      WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+      input,
+      init,
+    ),
+    [fetchConsumer],
   );
 
   useLayoutEffect(() => {
-    if (session) {
-      store.bindAuthSession(session.sessionKey);
+    if (sessionKey) {
+      store.bindAuthSession(sessionKey);
       return;
     }
-    if (consumerAuthorization) {
+    if (consumerAuthorizationId) {
       store.bindAuthorization({
-        authorizationId: consumerAuthorization.authorizationId,
-        fetch: (input, init) => fetchConsumer(
-          WIKI_APPLAUSE_CONSUMER_POLICY_ID,
-          input,
-          init,
-        ),
+        authorizationId: consumerAuthorizationId,
+        fetch: fetchApplauseConsumer,
         persistence: 'memory-only',
       });
       return;
     }
     store.bindAuthorization();
   }, [
-    consumerAuthorization,
-    fetchConsumer,
-    session,
+    consumerAuthorizationId,
+    fetchApplauseConsumer,
+    sessionKey,
     store,
   ]);
 
