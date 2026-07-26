@@ -9,6 +9,7 @@ import {
   Menu,
   Settings,
   Sparkles,
+  Store,
   X,
 } from 'lucide-react';
 import {
@@ -400,6 +401,15 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
                 >
                   <History className="h-4.5 w-4.5" />
                 </IntentPrefetchLink>
+                <a
+                  href="/workshop"
+                  className="c-page-header__utility-link"
+                  title="创意工坊"
+                  aria-label="创意工坊"
+                  onClick={closeDrawer}
+                >
+                  <Store className="h-4.5 w-4.5" />
+                </a>
                 <button
                   type="button"
                   className="c-page-header__utility-link"

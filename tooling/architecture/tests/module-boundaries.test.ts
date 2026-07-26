@@ -303,6 +303,8 @@ describe('module boundary verification', () => {
       'workshop.local-preview.components -> ui.button',
       'workshop.local-preview.components -> ui.cn',
       'workshop.local-preview.components -> workshop.local-preview.view-model',
+      'workshop.local-preview.panel -> ui.mobile-shell',
+      'workshop.local-preview.panel -> workshop.shell.ui',
       'workshop.local-preview.session -> shared-auth.browser',
       'workshop.local-preview.session -> shared-auth.contracts',
       'workshop.local-preview.session -> workshop.local-preview.client',

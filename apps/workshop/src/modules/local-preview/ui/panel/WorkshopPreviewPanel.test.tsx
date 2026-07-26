@@ -3,6 +3,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import {
+  MobileShell,
+  type MobileShellLinkComponentProps,
+} from '@daoyuan/ui/mobile-shell';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
 import { workshopPreviewWorkerViewStateSchemaV4 } from '@/modules/local-preview/worker';
@@ -47,6 +51,10 @@ vi.mock('./WorkshopPreviewGraphSurface', () => ({
     return <section aria-label="共享依赖图" />;
   },
 }));
+
+function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
+  return <a href={href} {...props} />;
+}
 
 function createPreview(
   transition: WorkshopPreviewContextValue['state']['transition'] = 'registry-ready',
@@ -217,5 +225,26 @@ describe('WorkshopPreviewPanel', () => {
     expect(screen.queryByRole('region', { name: '预览' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: '共享依赖图' })).not.toBeInTheDocument();
     expect(testState.graphProjections).toEqual([]);
+  });
+
+  it('opens the shared dependency preview from the leading mobile topbar action', () => {
+    render(
+      <MobileShell tabs={[]} title="公开目录" linkComponent={TestLink}>
+        <WorkshopPreviewPanel />
+      </MobileShell>,
+    );
+
+    const topbar = document.querySelector('.c-mobile-topbar');
+    expect(topbar).not.toBeNull();
+    const trigger = screen.getByRole('button', { name: '打开依赖预览' });
+    expect(trigger).toHaveClass('c-mobile-topbar__action');
+
+    fireEvent.click(trigger);
+
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveAccessibleName('依赖预览');
+    expect(screen.getByRole('region', { name: '共享依赖图' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '查看完整预览' }))
+      .toHaveAttribute('href', '/workshop/configurations');
   });
 });

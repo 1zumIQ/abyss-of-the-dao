@@ -67,7 +67,8 @@
   overscroll-behavior: contain;
 }
 
-.dockGraph {
+.dockGraph,
+.mobileModalGraph {
   padding: var(--space-3);
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-lg);
@@ -296,16 +297,35 @@
   font-size: var(--text-sm);
 }
 
+.mobileTrigger {
+  color: var(--primary-foreground);
+  border-color: color-mix(in srgb, var(--gold-bright) 72%, var(--gold));
+  background: linear-gradient(180deg, var(--gold-bright), var(--gold));
+  box-shadow: 0 0.2rem 0.65rem color-mix(in srgb, var(--gold) 34%, transparent);
+}
+
+.mobileTrigger:hover,
+.mobileTrigger:focus-visible {
+  color: var(--primary-foreground);
+  border-color: var(--gold-bright);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gold-bright) 90%, white),
+    var(--gold-bright)
+  );
+}
+
+.mobileModal {
+  --dialog-content-width: min(calc(100vw - 2rem), 54rem);
+}
+
+.mobileModalBody {
+  gap: var(--space-3);
+}
+
 @media (max-width: 40rem) {
   .dock {
-    inset-inline: var(--space-3);
-    inset-block-end: max(var(--space-3), env(safe-area-inset-bottom));
-    width: auto;
-    max-height: calc(100dvh - 5rem - env(safe-area-inset-bottom, 0rem));
-  }
-
-  .dock[data-expanded="true"] {
-    width: auto;
+    display: none;
   }
 
   .dockHead,
@@ -318,6 +338,16 @@
   .dockBody {
     padding: var(--space-3);
     padding-block-end: max(var(--space-3), env(safe-area-inset-bottom));
+  }
+
+  .mobileModal {
+    --dialog-content-compact-width: calc(100vw - 1rem);
+
+    max-height: calc(100dvh - 1rem);
+  }
+
+  .mobileModalBody {
+    padding-block-end: max(var(--space-4), env(safe-area-inset-bottom));
   }
 
   .dockActions p {

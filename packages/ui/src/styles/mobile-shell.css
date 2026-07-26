@@ -97,6 +97,12 @@
   gap: 0.5rem;
 }
 
+.c-mobile-topbar__leading-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .c-mobile-topbar__action {
   position: relative;
   display: inline-flex;

@@ -76,6 +76,16 @@ export function WikiRouteHeader({ version, section }: WikiRouteHeaderProps) {
                   </IntentPrefetchLink>
                 </NavigationMenuLink>
               </NavigationMenuItem>
+              <NavigationMenuItem>
+                <NavigationMenuLink asChild>
+                  <a
+                    href="/workshop"
+                    className="px-3 py-1.5 text-sm font-medium transition-colors hover:text-primary"
+                  >
+                    创意工坊
+                  </a>
+                </NavigationMenuLink>
+              </NavigationMenuItem>
             </NavigationMenuList>
           </NavigationMenu>
         </div>
