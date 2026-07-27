@@ -4,7 +4,7 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-07-27
+> 最近更新：2026-07-28
 >
 > 适用范围：Wiki、Workshop、Scripts、Catalog、Catalog Data、Auth、Monitoring、Redis、Widget、测试、tooling 与部署
 >
@@ -491,7 +491,25 @@ pnpm workshop:grant-admin:production --target <publisherId> [--apply]
 
 本地 `development` 与稳定 Preview 使用同一套 Workshop Neon/Blob，因此 Registry 只提供 Preview 与 Production 两个显式命令。它们调用各自固定的 HTTPS maintenance endpoint，执行与自动维护相同的幂等决策，不是强制重建命令；Preview 从 `apps/workshop/.env.local` 读取 Preview maintenance secret 与 Vercel protection bypass，Production 读取 `CRON_SECRET`。Production 服务端还会 relay 稳定 Preview。两个命令都可能产生外部写入，禁止进入 build、deploy 或其它隐式生命周期。
 
-Workshop 角色运维命令通过已 link 的 Workshop Vercel Project 显式读取对应 Preview 或 Production 环境变量；根命令隐藏 workspace filter 和环境注入细节。无 `--apply` 时只读取并校验目标、首位 admin 引导状态与预期结果，不分配 mutation ID、不写角色或审计；有 `--apply` 时才在所选环境的一个数据库事务中写入。命令只接受稳定持久化的 `publisherId`，身份 HMAC secret 的后续轮换不会改写它。
+Workshop 角色运维命令通过已 link 的 Workshop Vercel Project 显式读取对应
+Preview 或 Production 环境变量；根命令隐藏 workspace filter 和环境注入细节。
+环境注入必须经过 Workshop-owned isolated runner：它只把未提交的
+`.vercel/project.json` 复制到一次性临时目录，以该目录调用
+`vercel env run --cwd`，远端变量进入子进程后才通过 `pnpm --dir` 回到
+Workshop root 执行目标脚本，并在所有退出路径删除临时目录。禁止从
+`apps/workshop` 直接调用 `vercel env run`，因为 app-local `.env.local` 可能
+覆盖另一环境的同名变量。runner 传给 Vercel CLI 的父进程环境只保留
+PATH、HOME、locale、proxy、certificate 与 package-manager 等运行必需白名单；
+本机已导出的应用/Provider 变量、`VERCEL_TOKEN` 或其它 token/key 不会进入
+目标命令。runner 不解密、输出、复制或 hash 变量值，也不创建第二份持久配置
+事实源。
+
+无 `--apply` 时角色命令只读取并校验目标、首位 admin 引导状态与预期结果，
+不分配 mutation ID、不写角色或审计；有 `--apply` 时才在所选环境的一个数据库
+事务中写入。命令只接受稳定持久化的 `publisherId`，身份 HMAC secret 的后续
+轮换不会改写它。数据库 preflight、catalog verifier 与 Registry history
+adoption 等受信任手动运维命令复用同一个 isolated runner；build、启动、
+普通请求、CI 与 `verify:local` 不调用它。
 
 `e2e/`、`playwright.config.ts`、根 `eslint.config.mjs` 与 `tooling/dev` 组成根级 verification unit，不伪装成可部署 workspace；`check:root` 负责其 TypeScript 与 ESLint，根 `typecheck`、`lint`、`check` 和 `check:affected` 都必须包含它。
 

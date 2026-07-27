@@ -41,6 +41,8 @@
     "db:bootstrap-admin": "NODE_OPTIONS=--conditions=react-server tsx tooling/identity/bootstrap-admin.ts",
     "db:grant-moderator": "NODE_OPTIONS=--conditions=react-server tsx tooling/identity/grant-role.ts --role moderator",
     "db:grant-admin": "NODE_OPTIONS=--conditions=react-server tsx tooling/identity/grant-role.ts --role admin",
+    "env:run:preview": "tsx tooling/environment/run-vercel-workshop-command.ts preview",
+    "env:run:production": "tsx tooling/environment/run-vercel-workshop-command.ts production",
     "registry:adopt-current:preview": "NODE_OPTIONS=--conditions=react-server tsx tooling/registry/adopt-current-history.ts preview",
     "registry:adopt-current:production": "NODE_OPTIONS=--conditions=react-server tsx tooling/registry/adopt-current-history.ts production",
     "publish:registry:preview": "tsx tooling/registry/publish-registry.ts preview",

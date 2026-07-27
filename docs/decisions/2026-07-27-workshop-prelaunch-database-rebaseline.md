@@ -1,8 +1,8 @@
 # ADR：Workshop 在首次公开发布前重建数据库迁移基线
 
-> 状态：Accepted / Local verified / External execution paused
+> 状态：Implemented / Preview and Production remotely verified
 >
-> 日期：2026-07-27
+> 日期：2026-07-27；实施收口：2026-07-28
 >
 > 详细规格：
 > [`../architecture/workshop-quality-hardening.md`](../architecture/workshop-quality-hardening.md)
@@ -24,22 +24,20 @@ Workshop 在八天内形成了 25 条、约 744 KiB 的内测 migration。2026-0
 - 43 张 Workshop 表合计 38 行，其中 19 张非空；未读取任何行内容。
 
 该观察证明执行时不能假定空库，但不再阻止已获准的数据丢弃。Registry
-adoption 后的最终 fresh build、数据库、WASM 与浏览器矩阵已在当前 HEAD
-通过。2026-07-28，用户明确取消事故涉及 Preview 凭据的轮换与旧值失效验证
-前置条件、接受仍有效凭据的剩余风险，并授权本任务所需 GitHub 操作及
-Preview/Production 部署；当前操作边界随后收紧为只允许 push 当前整改分支
-复验，禁止 Vercel 部署。外部执行仍须先冻结所有
-writer/Cron/Workflow/maintenance/deployment，再对每个目标做 fresh identity、
-PostgreSQL version、journal 与 durable row-count preflight。
-Production 的 server major、journal 与 durable row counts 仍未核验；只有
-Preview 重建、migration、catalog parity、readiness 与关键流程全部通过后才能
-处理 Production。
+adoption 后的最终 fresh build、数据库、WASM 与浏览器矩阵先在本地通过。
+2026-07-28，用户明确取消事故涉及 Preview 凭据的轮换与旧值失效验证前置条件、
+接受仍有效凭据的剩余风险，随后明确授权本任务所需 GitHub、Workshop
+Preview/Production 部署与两个精确数据库 rebuild。GitHub 自动 Quality 按用户
+决定保持停用，由 `pnpm verify:local` 与 Husky pre-push 完成外部操作前门禁。
 
-GitHub 自动 Quality 已按用户决定停用，改由 `pnpm verify:local` 与 Husky
-pre-push 执行完整本地门禁。当前只允许该门禁通过后 push 当前整改分支，
-Vercel 部署与远端数据库重建仍暂停；原先“Quality 全绿后才可重建”的外部
-前置条件尚未被用户明确替换，因此本 ADR 不自行扩大授权。精确 CI 历史与停用
-事实统一由 living spec 的 `E-CI-001` 登记。
+外部执行随后严格按本 ADR 顺序完成：冻结 writer/Cron/Workflow/maintenance/
+deployment，对目标做 fresh identity、PostgreSQL version、journal、role、
+locale、connection 与 durable row-count preflight；先重建并验收 Preview，
+再重建并验收 Production，最后恢复入口。两环境均为 PostgreSQL 17.10、当前
+journal 15、catalog difference 0；Registry history adoption 后 head/object/
+request/snapshot 各 1 行且 request 为 `succeeded`。Production authoring、
+downloads、registry readiness 均为 204。精确远端证据只由 living spec 的
+`E-REMOTE-001` 与 `E-REMOTE-002` 登记，本文不复制凭据或建立第二份账本。
 
 旧 lineage 截止提交为 `383a63fc5e11bf85f1abdad035c7da0a04d9065c`；
 末条 migration 为 `20260726031029_graceful_paladin.sql`，SHA-256 为
@@ -79,8 +77,8 @@ rebaseline 不能只运行一次 `drizzle-kit generate` 后删除旧文件。
 
 ### 2. 原地改写已经执行的 migration
 
-拒绝。Preview 的旧 journal 已只读确认；Production 曾被报告执行同一 lineage，
-但本轮仍未核验。原地改写会制造仓库与任何已执行旧 lineage 的数据库历史
+拒绝。决策时 Preview 的旧 journal 已只读确认；Production 曾被报告执行同一
+lineage，但当时尚未核验。原地改写会制造仓库与任何已执行旧 lineage 的数据库历史
 不一致，而 Drizzle 不会主动报警。
 
 ### 3. 新关系基线 + 最终 integrity migration，满足前置条件后分环境重建
@@ -136,8 +134,8 @@ rebaseline 不能只运行一次 `drizzle-kit generate` 后删除旧文件。
 7. 本地变更通过 `db:check`、`db:verify-rebaseline`、
    `db:verify-current-lineage`、`db:verify:pg17`、Workshop unit/integration、
    module boundaries 与 Production build 后，才具备外部操作的必要条件；
-   这些检查本身不解除尚未被明确替换的远端执行门禁、writer freeze 与 fresh
-   preflight 前置条件。
+   这些检查本身不解除 writer freeze 与 fresh preflight 前置条件。决策时仍
+   存在的远端执行门禁后来由用户明确授权替换，不能由测试结果自行推断。
 8. 外部重建顺序固定为：
    - 先暂停可能写库的 Workshop 入口、Cron、Workflow、maintenance 与部署；
    - 在同一冻结窗口内，分环境重新记录 database identifier、PostgreSQL major、
@@ -152,9 +150,9 @@ rebaseline 不能只运行一次 `drizzle-kit generate` 后删除旧文件。
 9. 当前整改任务已条件授权精确核验后的 Workshop Preview 与 Production
    数据库丢弃/重建；满足全部前置条件且目标身份完全匹配时无需重复请求同一
    授权。该数据库处置授权不包含 Blob、Redis 或其它数据库，也不允许为绕过
-   Sensitive Environment Variable 而复制应用凭据。当前仅 push 当前整改
-   分支复验获准；Vercel 部署与数据库重建仍受 Quality 未完整通过后的显式
-   暂停约束。
+   Sensitive Environment Variable 而复制应用凭据。实施时先由本地全门禁与
+   deployment gate 证明无自动构建，再按 Preview → Production 顺序执行；
+   未删除 Blob、Redis 或其它资源。
 10. 两个数据库完成重建后，本 ADR 的 rebaseline 例外结束。新基线与所有后续
     migration 不可改写；后续变更使用短小的
     expand/backfill/validate/contract migration。
@@ -267,23 +265,29 @@ production/test TypeScript 检查通过。本轮全量 unit 的数据库测试�
 门禁均已通过；最终命令和计数由总整改规格的 `E-ALL-001` 统一登记，不以本
 ADR 建立第二份证据账本。
 
-### 外部证据与阻塞
+### 已完成的外部证据
 
-- Preview 最新易失只读观察为 2026-07-27 09:41:06 UTC、PostgreSQL 17.10、
-  25-entry old journal、43 表合计 38 行/19 表非空。它不代替执行前 preflight；
-- Production 的 server version、journal、row preflight 均未知；
-- 受影响 Preview 凭据轮换与旧值失效确认已由用户显式风险接受取代；writer
-  freeze，以及 Preview/Production 的重建、迁移、readiness 与关键流程验收均
-  未发生；
-- GitHub 自动 Quality 已停用；历史 run、取消请求和非部署证据由 living spec
-  `E-CI-001` 统一登记。当前只允许 `verify:local` 通过后 push 当前整改分支，
-  不部署、不 drop/rebuild；
-- 外部能力复核确认 Vercel 环境变量更新不改变既有 deployment；maintenance
-  secret 的旧值失效至少需要一次 Preview redeploy。W7 当时明确禁止 deploy，
-  且可用 connector/CLI 不提供 Neon/Blob rotate 操作，因此无法在当时授权内
-  满足数据库操作凭据前置条件；W7 未连接项目、Provider 或数据库，也未
-  形成半完成轮换。该历史阻断已由 2026-07-28 的风险接受与部署授权取代；
-- 数据删除和两库重建已有条件授权，不再重复询问；任一目标身份不符时立即停止。
+- Preview fresh preflight 精确确认 provider `polished-frog-76125629`、
+  database `neondb`、owner `neondb_owner`、PostgreSQL 17.10、旧 journal 25、
+  43 表/38 行，并确认无非 idle/open transaction writer；在冻结窗口内精确
+  drop/recreate 后应用当前 15 migrations，second apply current，catalog
+  difference 0；
+- Preview 采用已存在且完成验签的 empty Registry generation 5，数据库
+  head/object/request/snapshot 各 1 行、request `succeeded`，public/runtime
+  probes 通过；
+- Production fresh preflight 精确确认 provider `dawn-butterfly-89126363`、
+  database `neondb`、owner `neondb_owner`、PostgreSQL 17.10、旧 journal 25、
+  仅四条旧 Registry adoption 行，并确认 owner/locale/connection guard；
+  精确 drop/recreate 后应用当前 15 migrations，second apply current，
+  catalog difference 0；
+- Production 采用已存在且完成验签的 empty Registry generation 1，数据库
+  head/object/request/snapshot 各 1 行、request `succeeded`；authoring、
+  downloads 与 registry readiness 均 204，custom-domain healthz 204；
+- writer freeze 使用 project pause 与临时精确 maintenance firewall；验收后
+  project 已 unpause，临时规则已删除，原四条 artifact firewall rules 保持；
+- 没有删除 Blob、Redis 或其它资源，没有输出、复制或 hash credential。
+  deployment、freeze 与完整命令证据由 living spec
+  `E-REMOTE-001`～`E-REMOTE-002` 拥有。
 
 ## Consequences
 
@@ -324,4 +328,4 @@ ADR 建立第二份证据账本。
 | D-002 | 是否保留 25 条内测 migration | Rejected | 建立新的当前状态基线 |
 | D-003 | 是否只依赖 Drizzle generated SQL | Rejected | 另设最终 integrity migration |
 | D-004 | 是否原地改写已执行 migration | Rejected | 通过数据库重建切换到新 journal |
-| D-005 | 本 ADR 是否授权外部重建 | Accepted / paused | 本任务已授权精确核验后的两库重建；当前仅本地全门禁通过后的整改分支 push 获准，Vercel 部署与数据库重建继续暂停，原 Quality 前置条件需用户明确替换；之后仍须 writer freeze、fresh preflight 与 Preview → Production 顺序 |
+| D-005 | 本 ADR 是否授权外部重建 | Accepted / executed | 用户在本地全门禁后明确授权；writer freeze、fresh preflight、Preview → Production rebuild/readiness 已按顺序完成，授权未扩张到 Blob、Redis 或其它资源 |
