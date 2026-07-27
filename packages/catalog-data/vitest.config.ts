@@ -21,7 +21,5 @@ export default defineConfig({
     globals: false,
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
     pool: 'forks',
-    maxWorkers: 1,
-    fileParallelism: false,
   },
 });

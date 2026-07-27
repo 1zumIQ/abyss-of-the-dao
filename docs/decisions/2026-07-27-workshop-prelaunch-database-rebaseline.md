@@ -1,6 +1,6 @@
 # ADR：Workshop 在首次公开发布前重建数据库迁移基线
 
-> 状态：Accepted / Local verified / External execution paused pending GitHub Quality
+> 状态：Accepted / Local verified / External execution paused
 >
 > 日期：2026-07-27
 >
@@ -35,11 +35,11 @@ Production 的 server major、journal 与 durable row counts 仍未核验；只�
 Preview 重建、migration、catalog parity、readiness 与关键流程全部通过后才能
 处理 Production。
 
-GitHub Quality 尚未完整通过，数据库、WASM、Playwright、Production build
-与预算等后续远端步骤仍缺少成功证据。当前只允许 push 当前整改分支复验，
-Vercel 部署与远端数据库重建仍暂停；因此本 ADR 的外部执行必须继续等待完整
-Quality。
-精确 CI 事实统一由 living spec 的 `E-CI-001` 登记。
+GitHub 自动 Quality 已按用户决定停用，改由 `pnpm verify:local` 与 Husky
+pre-push 执行完整本地门禁。当前只允许该门禁通过后 push 当前整改分支，
+Vercel 部署与远端数据库重建仍暂停；原先“Quality 全绿后才可重建”的外部
+前置条件尚未被用户明确替换，因此本 ADR 不自行扩大授权。精确 CI 历史与停用
+事实统一由 living spec 的 `E-CI-001` 登记。
 
 旧 lineage 截止提交为 `95e73f91d5f27114c5b8d0049ad0f0344b8ffdd6`；
 末条 migration 为 `20260726031029_graceful_paladin.sql`，SHA-256 为
@@ -136,8 +136,8 @@ rebaseline 不能只运行一次 `drizzle-kit generate` 后删除旧文件。
 7. 本地变更通过 `db:check`、`db:verify-rebaseline`、
    `db:verify-current-lineage`、`db:verify:pg17`、Workshop unit/integration、
    module boundaries 与 Production build 后，才具备外部操作的必要条件；
-   这些检查本身不解除 GitHub Quality、writer freeze 与 fresh preflight
-   前置条件。
+   这些检查本身不解除尚未被明确替换的远端执行门禁、writer freeze 与 fresh
+   preflight 前置条件。
 8. 外部重建顺序固定为：
    - 先暂停可能写库的 Workshop 入口、Cron、Workflow、maintenance 与部署；
    - 在同一冻结窗口内，分环境重新记录 database identifier、PostgreSQL major、
@@ -275,9 +275,9 @@ ADR 建立第二份证据账本。
 - 受影响 Preview 凭据轮换与旧值失效确认已由用户显式风险接受取代；writer
   freeze，以及 Preview/Production 的重建、迁移、readiness 与关键流程验收均
   未发生；
-- GitHub Quality 尚未完整通过；CI 稳定化和非部署证据由 living spec
-  `E-CI-001` 统一登记。当前只允许 push 当前整改分支复验，不部署、不
-  drop/rebuild；
+- GitHub 自动 Quality 已停用；历史 run、取消请求和非部署证据由 living spec
+  `E-CI-001` 统一登记。当前只允许 `verify:local` 通过后 push 当前整改分支，
+  不部署、不 drop/rebuild；
 - 外部能力复核确认 Vercel 环境变量更新不改变既有 deployment；maintenance
   secret 的旧值失效至少需要一次 Preview redeploy。W7 当时明确禁止 deploy，
   且可用 connector/CLI 不提供 Neon/Blob rotate 操作，因此无法在当时授权内
@@ -324,4 +324,4 @@ ADR 建立第二份证据账本。
 | D-002 | 是否保留 25 条内测 migration | Rejected | 建立新的当前状态基线 |
 | D-003 | 是否只依赖 Drizzle generated SQL | Rejected | 另设最终 integrity migration |
 | D-004 | 是否原地改写已执行 migration | Rejected | 通过数据库重建切换到新 journal |
-| D-005 | 本 ADR 是否授权外部重建 | Accepted / paused | 本任务已授权精确核验后的两库重建；当前仅 GitHub push 复验获准，Vercel 部署与数据库重建暂停至 Quality 全绿，之后仍须 writer freeze、fresh preflight 与 Preview → Production 顺序 |
+| D-005 | 本 ADR 是否授权外部重建 | Accepted / paused | 本任务已授权精确核验后的两库重建；当前仅本地全门禁通过后的整改分支 push 获准，Vercel 部署与数据库重建继续暂停，原 Quality 前置条件需用户明确替换；之后仍须 writer freeze、fresh preflight 与 Preview → Production 顺序 |
