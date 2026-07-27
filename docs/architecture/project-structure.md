@@ -515,10 +515,16 @@ apps/scripts
 
 Build Command 通过根 Turbo filter 构建目标 app 及 workspace 依赖。使用单一根 lockfile，不设置自定义 Next output directory。
 
-质量整改期间，Wiki、Workshop 与 Scripts 统一保留 `dev` 自动部署 Preview，
-并在各自 `vercel.json` 中显式禁止 `main` 自动部署 Production。该临时门禁
-只阻止后续 Git push 创建 Production deployment，不停止或回滚现有 deployment，
-也不暂停其 Cron 或其它运行时写入。恢复任一项目前，必须完成质量门禁；
+质量整改期间，Wiki、Workshop 与 Scripts 的 `vercel.json` 使用同一
+`deploymentEnabled` policy：`"**": false` 拒绝所有未允许分支，
+`"codex/workshop-release-hardening": false` 显式拒绝当前含 `/` 的 PR branch，
+`"dev": true` 是唯一允许的 Git 自动 Preview，`"main": false` 禁止自动
+Production。[Vercel 分支规则](https://vercel.com/docs/project-configuration/git-configuration)
+使用 minimatch，未匹配分支默认允许，因此架构
+owning test 必须使用真实 minimatch 覆盖一级、多级和含 `/` 分支，并证明只有
+`dev` 至少匹配一个 `true`。不得用实际部署试验门禁。该临时门禁只阻止后续
+Git push 创建 deployment，不停止或回滚现有 deployment，也不暂停其 Cron 或
+其它运行时写入。恢复任一项目前，必须完成质量门禁；
 Workshop 还必须完成获准的数据库 rebaseline、环境、主域路由与浏览器验收，
 并由用户显式批准恢复。Registry、asset cleanup 与 publication cleanup 的
 Vercel Cron 只会从 Workshop Production Deployment 运行；在目标 deployment
@@ -540,6 +546,11 @@ Flags、Redis 等应用环境变量或 secrets。只有真实 provider suite 已
 才允许独立 Preview-only job 保存一个专用 `VERCEL_TOKEN`，并通过
 `vercel env run -e preview` 临时注入 Vercel 中的权威配置；GitHub 不保存应用
 env，不允许该 job 读取 Production。
+主 Quality 使用根 `check:ci` 与 `build:ci`，固定 Turbo 并发为 2。
+`catalog-data` 关闭 Vitest file parallelism 并使用单 worker；全局测试 timeout
+保持默认，仅四个已实测的 dataset/staged/manifests 重调用点使用 300 秒预算。
+架构 owning tests 锁定这些并发和 timeout 白名单，避免未来把放宽扩散到普通
+unit tests。
 本决策不增加 Vercel Preview/Vercel World canary、远程部署或全局 coverage
 threshold。把 workflow 设为 required check 仍是单独的外部仓库设置。
 
