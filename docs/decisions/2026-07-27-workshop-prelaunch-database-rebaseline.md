@@ -24,9 +24,11 @@ Workshop 在八天内形成了 25 条、约 744 KiB 的内测 migration。2026-0
 - 43 张 Workshop 表合计 38 行，其中 19 张非空；未读取任何行内容。
 
 该观察证明执行时不能假定空库，但不再阻止已获准的数据丢弃。全部本地门禁现已
-通过；外部执行仍处于 pending：必须先轮换事故涉及的 Preview 凭据并验证旧值
-失效，冻结所有 writer/Cron/Workflow/maintenance/deployment，再对每个目标做
-fresh identity、PostgreSQL version、journal 与 durable row-count preflight。
+通过。2026-07-28，用户明确取消事故涉及 Preview 凭据的轮换与旧值失效验证
+前置条件、接受仍有效凭据的剩余风险，并授权本任务所需 GitHub 操作及
+Preview/Production 部署。外部执行仍须先冻结所有
+writer/Cron/Workflow/maintenance/deployment，再对每个目标做 fresh identity、
+PostgreSQL version、journal 与 durable row-count preflight。
 Production 的 server major、journal 与 durable row counts 仍未核验；只有
 Preview 重建、migration、catalog parity、readiness 与关键流程全部通过后才能
 处理 Production。
@@ -259,13 +261,14 @@ ADR 建立第二份证据账本。
 - Preview 最新易失只读观察为 2026-07-27 09:41:06 UTC、PostgreSQL 17.10、
   25-entry old journal、43 表合计 38 行/19 表非空。它不代替执行前 preflight；
 - Production 的 server version、journal、row preflight 均未知；
-- 受影响 Preview 凭据轮换、旧值失效确认、writer freeze，以及
-  Preview/Production 的重建、迁移、readiness 与关键流程验收均未发生；
+- 受影响 Preview 凭据轮换与旧值失效确认已由用户显式风险接受取代；writer
+  freeze，以及 Preview/Production 的重建、迁移、readiness 与关键流程验收均
+  未发生；
 - 外部能力复核确认 Vercel 环境变量更新不改变既有 deployment；maintenance
-  secret 的旧值失效至少需要一次 Preview redeploy。当前任务明确禁止 deploy，
-  且可用 connector/CLI 不提供 Neon/Blob rotate 操作，因此无法在现有授权内
-  满足数据库操作的凭据前置条件；本轮未连接项目、Provider 或数据库，也未形成
-  半完成轮换；
+  secret 的旧值失效至少需要一次 Preview redeploy。W7 当时明确禁止 deploy，
+  且可用 connector/CLI 不提供 Neon/Blob rotate 操作，因此无法在当时授权内
+  满足数据库操作凭据前置条件；W7 未连接项目、Provider 或数据库，也未
+  形成半完成轮换。该历史阻断已由 2026-07-28 的风险接受与部署授权取代；
 - 数据删除和两库重建已有条件授权，不再重复询问；任一目标身份不符时立即停止。
 
 ## Consequences
@@ -307,4 +310,4 @@ ADR 建立第二份证据账本。
 | D-002 | 是否保留 25 条内测 migration | Rejected | 建立新的当前状态基线 |
 | D-003 | 是否只依赖 Drizzle generated SQL | Rejected | 另设最终 integrity migration |
 | D-004 | 是否原地改写已执行 migration | Rejected | 通过数据库重建切换到新 journal |
-| D-005 | 本 ADR 是否授权外部重建 | Accepted conditionally | 本任务已授权精确核验后的两库重建且本地全门禁已通过；凭据轮换/旧值失效确认、writer freeze、fresh preflight 与 Preview → Production 顺序仍是强制前置条件 |
+| D-005 | 本 ADR 是否授权外部重建 | Accepted | 本任务已授权精确核验后的两库重建、GitHub 操作及 Preview/Production 部署；凭据轮换门禁已被显式风险接受取代，writer freeze、fresh preflight 与 Preview → Production 顺序仍是强制前置条件 |
