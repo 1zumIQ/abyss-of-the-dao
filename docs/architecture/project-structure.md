@@ -546,11 +546,14 @@ Flags、Redis 等应用环境变量或 secrets。只有真实 provider suite 已
 才允许独立 Preview-only job 保存一个专用 `VERCEL_TOKEN`，并通过
 `vercel env run -e preview` 临时注入 Vercel 中的权威配置；GitHub 不保存应用
 env，不允许该 job 读取 Production。
-主 Quality 使用根 `check:ci` 与 `build:ci`，固定 Turbo 并发为 2。
+主 Quality 使用根 `check:ci` 与 `build:ci`。`build:ci` 固定 Turbo 并发为 2；
+`check:ci` 先隔离 Workshop type-aware ESLint，并只给该进程设置 3,072 MiB
+V8 old-space，再把其余 lint、typecheck、test 分阶段以 Turbo 并发 2 执行。
+该预算不扩散为 job 级 `NODE_OPTIONS`，也不删减 type-aware lint 范围。
 `catalog-data` 关闭 Vitest file parallelism 并使用单 worker；全局测试 timeout
 保持默认，仅四个已实测的 dataset/staged/manifests 重调用点使用 300 秒预算。
-架构 owning tests 锁定这些并发和 timeout 白名单，避免未来把放宽扩散到普通
-unit tests。
+架构 owning tests 锁定这些进程预算、阶段、并发和 timeout 白名单，避免未来把
+放宽扩散到普通 unit tests。
 本决策不增加 Vercel Preview/Vercel World canary、远程部署或全局 coverage
 threshold。把 workflow 设为 required check 仍是单独的外部仓库设置。
 

@@ -1,7 +1,9 @@
 # Workshop 质量收敛与整改规格
 
-> 状态：本地实现与 Registry adoption 后的最终全量门禁已收口；首次 GitHub
-> Quality 在高并发负载下 timeout 失败，push、Vercel 部署与远端数据库重建暂停
+> 状态：本地实现与 Registry adoption 后的最终全量门禁已收口；两次 GitHub
+> Quality 分别暴露 Catalog timeout 与 Workshop lint heap OOM。第二项稳定化已
+> 在本地无缓存门禁通过；仅允许 push 当前整改分支复验，Vercel 部署与远端
+> 数据库重建仍暂停
 >
 > 日期：2026-07-27
 >
@@ -112,17 +114,17 @@ maintenance 鉴权 secret，以及 deployment protection bypass secret。禁止�
 
 2026-07-28，用户明确取消本次事件的 Preview secret 轮换与旧值失效验证前置
 条件，并接受仍有效凭据的剩余风险；该决定只解除本次 rebaseline 的轮换门禁，
-不把凭据转为公开信息，也不允许在任何证据中记录其值或派生标识。用户同时明确
-授权本任务所需的 GitHub 操作以及 Preview、Production 部署。
+不把凭据转为公开信息，也不允许在任何证据中记录其值或派生标识。用户曾授权
+本任务所需的 GitHub 操作以及 Preview、Production 部署，随后把当前操作边界
+收紧为只允许 push 当前整改分支，禁止任何 Vercel 部署或重新部署。
 
-首次 GitHub Quality run `30285317330` 的 `verify` job `90041542180` 随后在
-34 个 Turbo tasks、Vitest forks 与 Rust 编译并发期间失败；失败仅来自
-`@daoyuan/catalog-data#test` 的四个 timeout，后续数据库、WASM、Playwright、
-Production build 与预算步骤未执行。高并发资源竞争是与现有证据一致的推定
-根因，不作为已证明因果。
-用户因此暂停新的 push、Vercel 部署和远端数据库重建。该暂停是当前更窄的操作
-边界，不撤销既有授权；只有稳定化变更在本地全部通过、三 zone 分支门禁可由
-配置和 owning tests 证明、并由用户决定恢复 push 后，才可触发下一次 Quality。
+前两次 GitHub Quality 分别在 Catalog 重测试 timeout 与 Workshop lint heap
+OOM 上失败，后续数据库、WASM、Playwright、Production build 与预算步骤均未
+执行；资源竞争只作为与第一次失败形状一致的推定根因，不写成已证明因果。
+第二次 push 没有创建任何 Vercel check/deployment。当前只允许 push 当前
+整改分支触发下一次 Quality；禁止 Vercel 部署，远端数据库重建继续等待完整
+Quality 通过。
+精确 run/job、失败形状和本地稳定化测量统一登记在 `E-CI-001`。
 
 Preview 与 Production 两个精确 Workshop 数据库的数据处置已决定为丢弃并重建，
 不再需要重复请求删除授权；该授权不扩张到 Blob、Redis 或其它数据库。数据库
@@ -154,10 +156,10 @@ Vercel 对旧 deployment 与环境变量的语义见
 
 | ID | 级别 | 问题 | 目标 | 状态 | 当前实现 | 剩余工作 | 证据 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| REL-001 | P0 | `broken_sister_grimm` 对旧表直接增加无默认值 `NOT NULL` 列；pending + non-empty 数据库无法跨过 | 建立并本地验证当前关系 schema baseline pair；完成本地全门禁后按 Preview → Production 重建并验收 | External pending | baseline + integrity pair、catalog verifier 与 PG17 逐 migration fresh apply 已本地验证；轮换前置条件已由显式风险接受取代 | 执行 freeze、fresh preflight、Preview/Production 重建与验收 | E-DB-001～003、E-EXT-001～002 |
-| REL-002 | P1 | 三个 zone 的 Production 自动部署会在整改尚未完成时扩大未验证变更 | Wiki、Workshop、Scripts 只允许 `dev` Preview；所有其它分支与 `main` 均禁止自动部署，恢复必须显式授权 | External pending | 三 zone 均为 `"**": false`、当前 PR branch `false`、`dev: true`、`main: false`；真实 minimatch owning tests 覆盖含 `/` 的分支与未匹配默认允许语义 | 保持 push/部署暂停；Quality 与 Preview/数据库验收通过后才恢复 `main` Production | E-REL-001、E-CI-001、E-EXT-002 |
+| REL-001 | P0 | `broken_sister_grimm` 对旧表直接增加无默认值 `NOT NULL` 列；pending + non-empty 数据库无法跨过 | 建立并本地验证当前关系 schema baseline pair；本地全门禁与 GitHub Quality 完整通过后按 Preview → Production 重建并验收 | External pending | baseline + integrity pair、catalog verifier 与 PG17 逐 migration fresh apply已本地验证；轮换前置条件已由显式风险接受取代 | Quality 全绿后执行 freeze、fresh preflight、Preview/Production 重建与验收 | E-DB-001～003、E-CI-001、E-EXT-001～002 |
+| REL-002 | P1 | 三个 zone 的 Production 自动部署会在整改尚未完成时扩大未验证变更 | Wiki、Workshop、Scripts 只允许 `dev` Preview；所有其它分支与 `main` 均禁止自动部署，恢复必须显式授权 | External pending | 三 zone 均为 `"**": false`、当前 PR branch `false`、`dev: true`、`main: false`；真实 minimatch owning tests 覆盖含 `/` 的分支与未匹配默认允许语义；第二次 run 未创建 Vercel check/deployment | 允许 push 当前整改分支复验；继续禁止 Vercel 部署，Quality 与 Preview/数据库验收通过后才决定是否恢复 `main` Production | E-REL-001、E-CI-001、E-EXT-002 |
 | REL-003 | P1 | migration backlog 由 runner 放入单一长事务，含全表回填、普通索引与强锁 | 为未来在线迁移定义 expand/backfill/validate/contract、超时、互斥与 preflight | Locally verified | owned runner 已实现严格 lineage/hash preflight、session mutex、PG17 timeout、逐 migration transaction 和 phase contract | 远端执行只随 REL-001 授权流程进行；普通 build/start/request 不调用 runner | E-REL-002、E-DB-003 |
-| REL-004 | P1 | 409 navigation E2E 与当前自定义冲突对话框语义漂移 | 用真实 role/name 操作对话框，验证 cancel、reload、焦点与跨 reload server state | Locally verified | role/name、cancel、reload、跨 reload state 和 Escape focus 均已验证 | 无本地剩余；首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-NAV-001 |
+| REL-004 | P1 | 409 navigation E2E 与当前自定义冲突对话框语义漂移 | 用真实 role/name 操作对话框，验证 cancel、reload、焦点与跨 reload server state | Locally verified | role/name、cancel、reload、跨 reload state 和 Escape focus 均已验证 | 无本地剩余；两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-NAV-001 |
 
 2026-07-27 09:41:06 UTC 的只读 Preview 观察显示
 43 张 Workshop 表合计已有 38 行、其中 19 张非空，旧 journal 为 25 条且
@@ -175,18 +177,18 @@ maintenance 与 deployment 的冻结属于远端执行
 
 | ID | 级别 | 问题 | 目标 | 状态 | 当前实现 | 剩余工作 | 证据 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| WEB-001 | P1 | root layout 通过宽泛 `'use client'` barrels 拉入完整 editor/preview/shell 图 | Server layout 只依赖 server-safe leaf；client boundary 下推；建立 route bundle budget | Locally verified | root/client boundary 已下推；fresh secretless build 与 raw/gzip route budget 已进入 Quality | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-WEB-001 |
-| WEB-002 | P1 | 所有 consumer route 挂载即启动完整 Preview Worker 并加载 Registry | 长驻轻量 RegistrySession 负责验签、generation pinning 与公开读取；PreviewSession、Solver Worker、WASM、Tavern 和本地闭包只在首次真实预览操作时加载 | Locally verified | 公开页只启动轻量 RegistrySession；PreviewSession、nested resolver Worker、WASM、Tavern bridge 与 ReleaseDocument closure 均在首次真实预览动作后创建，lazy-boundary 与构造计数测试锁定该顺序 | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-WEB-001、E-PRE-001 |
-| WEB-003 | P2 | root CSS 无条件包含 dashboard 样式；图片 `sizes` 高估实际列宽 | route/layout 级 CSS ownership；图片候选与容器、列宽一致 | Locally verified | dashboard、Registry 与 local-preview CSS 由所属 layout 导入；`PackageCardMedia` 使用与容器一致的 responsive `sizes`；320/360 生产浏览器无横向溢出 | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-WEB-001、E-A11Y-001 |
-| WEB-004 | P2 | Preview context fanout 令所有卡片随完整 snapshot 重渲染并重复线性扫描 | 拆 stable actions/client 与 selection state；建立按 packageId 索引 | Locally verified | per-package external store 与稳定 client/actions 已替代整份 snapshot 广播；选择更新只重渲染对应 package consumer | 无本地剩余；首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-WEB-001 |
-| WEB-005 | P2 | draft coordinator 广播整个 store，任一按键拖动无关重型 editor | per-section/primitive selector subscription；稳定 controller identity | Locally verified | coordinator 已提供稳定 snapshot/controller、per-section subscription 与 primitive selector；同 section flush 合并并在全局 revision FIFO 中串行 | 无本地剩余；首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-WEB-005 |
+| WEB-001 | P1 | root layout 通过宽泛 `'use client'` barrels 拉入完整 editor/preview/shell 图 | Server layout 只依赖 server-safe leaf；client boundary 下推；建立 route bundle budget | Locally verified | root/client boundary 已下推；fresh secretless build 与 raw/gzip route budget 已进入 Quality | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-WEB-001 |
+| WEB-002 | P1 | 所有 consumer route 挂载即启动完整 Preview Worker 并加载 Registry | 长驻轻量 RegistrySession 负责验签、generation pinning 与公开读取；PreviewSession、Solver Worker、WASM、Tavern 和本地闭包只在首次真实预览操作时加载 | Locally verified | 公开页只启动轻量 RegistrySession；PreviewSession、nested resolver Worker、WASM、Tavern bridge 与 ReleaseDocument closure 均在首次真实预览动作后创建，lazy-boundary 与构造计数测试锁定该顺序 | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-WEB-001、E-PRE-001 |
+| WEB-003 | P2 | root CSS 无条件包含 dashboard 样式；图片 `sizes` 高估实际列宽 | route/layout 级 CSS ownership；图片候选与容器、列宽一致 | Locally verified | dashboard、Registry 与 local-preview CSS 由所属 layout 导入；`PackageCardMedia` 使用与容器一致的 responsive `sizes`；320/360 生产浏览器无横向溢出 | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-WEB-001、E-A11Y-001 |
+| WEB-004 | P2 | Preview context fanout 令所有卡片随完整 snapshot 重渲染并重复线性扫描 | 拆 stable actions/client 与 selection state；建立按 packageId 索引 | Locally verified | per-package external store 与稳定 client/actions 已替代整份 snapshot 广播；选择更新只重渲染对应 package consumer | 无本地剩余；两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-WEB-001 |
+| WEB-005 | P2 | draft coordinator 广播整个 store，任一按键拖动无关重型 editor | per-section/primitive selector subscription；稳定 controller identity | Locally verified | coordinator 已提供稳定 snapshot/controller、per-section subscription 与 primitive selector；同 section flush 合并并在全局 revision FIFO 中串行 | 无本地剩余；两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-WEB-005 |
 
 ### 4.3 Server、Registry 与数据库成本
 
 | ID | 级别 | 问题 | 目标 | 状态 | 当前实现 | 剩余工作 | 证据 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| DATA-001 | P1 | server root barrels 让 health/readiness 等轻路由携带 Sharp、Workflow 与完整 Registry | config、read、image、publication、workflow 使用显式 leaf runtime | Locally verified | 124 个 fresh Function traces 已量化；仅 2 个真实 heavy owner 超过 20 MiB，Sharp/Workflow 精确 owner 集合与分类大小预算已进入 Quality | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-TRACE-001 |
-| DATA-002 | P1 | 匿名 Registry 请求每次读取 pointer、验签并解析最多 16 MiB Index | 只缓存完成验签的 immutable snapshot；按 descriptor/hash singleflight | Locally verified | module LRU 只保存已完成验签的 immutable snapshot，按 descriptor/hash identity singleflight；条目/字节上限、失败清理与 readiness uncached bypass 均有 owning tests | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-REG-001 |
+| DATA-001 | P1 | server root barrels 让 health/readiness 等轻路由携带 Sharp、Workflow 与完整 Registry | config、read、image、publication、workflow 使用显式 leaf runtime | Locally verified | 124 个 fresh Function traces 已量化；仅 2 个真实 heavy owner 超过 20 MiB，Sharp/Workflow 精确 owner 集合与分类大小预算已进入 Quality | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-TRACE-001 |
+| DATA-002 | P1 | 匿名 Registry 请求每次读取 pointer、验签并解析最多 16 MiB Index | 只缓存完成验签的 immutable snapshot；按 descriptor/hash singleflight | Locally verified | module LRU 只保存已完成验签的 immutable snapshot，按 descriptor/hash identity singleflight；条目/字节上限、失败清理与 readiness uncached bypass 均有 owning tests | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-REG-001 |
 | DATA-003 | P1 | 常用 actor read 使用 `FOR UPDATE` 并更新 profile/lastSeen | 纯读事务不写库；身份变化才更新；lastSeen 时间窗节流 | Locally verified | GET 身份路径改为无锁纯读；profile 变化与节流窗口内的 `lastSeen` CAS 分离，真实并发与查询形状测试禁止读路径写放大 | 远端数据库只随 REL-001 执行 | E-DATA-001 |
 | DATA-004 | P1 | review queue 最坏一页读取、hash、decode 约 800 MiB JSON | 列表读取有界 summary projection；详情才加载完整内容；匹配游标索引 | Locally verified | expand/backfill/validate/contract migration 写入有界 queue projection 与匹配游标索引；列表不再读取完整 Envelope，详情按需加载并受 payload budget 约束 | 远端数据库只随 REL-001 执行 | E-DATA-001、E-DB-003 |
 | DATA-005 | P1 | 保存少量关系扫描全站 release，超过 10,000 后非空关系失败 | 只查询目标 package IDs；本地先消解 card components | Locally verified | relation catalog 先在本地消解 card components，再以目标 package ID 集合做窄查询；超过 10,000 个无关 release 的回归仍可保存 | 远端数据库只随 REL-001 执行 | E-DATA-001 |
@@ -203,57 +205,57 @@ maintenance 与 deployment 的冻结属于远端执行
 | PUB-001 | P1 | 最多 100 个资产在一个 retryable step 中顺序处理，晚失败会重放前序成本 | 单资产或小批稳定幂等 step；只读取未验证对象；受控并发 | Locally verified | 每个对象使用稳定 work identity 与独立 durable step，已验证对象直接跳过；bounded chunk 控制调度规模，100 资产尾部失败重放不再重做前 99 个对象 | 远端 Workflow 验收随获准部署 | E-PUB-001 |
 | PUB-002 | P1 | cleanup 单批最坏 2,295s，route 预算 300s，5 分钟 lease 无 heartbeat | item 级 lease/heartbeat；按剩余时间 claim；安全提前退出 | Locally verified | item lease、heartbeat、fenced takeover 与 remaining-time claim 已替代 batch `updatedAt`；route 在 300s 前按预算退出并保留可恢复状态 | 远端 Workflow/maintenance 验收随获准部署 | E-PUB-001 |
 | PUB-003 | P1 | 非空 Registry 的 CardManifest drift 无迁移路径，并会续签旧目录 | 明确兼容重算/升级路径；drift 成为可观测阻断，禁止静默续旧 | Locally verified | 兼容重算在 publication owning module 执行；不可兼容 drift 成为显式 readiness/publication 阻断，续期不得重签旧 Index | 远端 Registry 验收随获准部署 | E-PUB-001、E-REG-001 |
-| PUB-004 | P2 | Blob/fetch timeout 只覆盖响应头，body 可无限挂起 | 统一连接、body deadline 与 reader cancellation | Locally verified | Registry Index、ReleaseDocument 与 authenticated resource reader 均覆盖 headers+body 总 deadline，并在 timeout/failure/finally 取消 reader | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-REG-001 |
-| PUB-005 | P2 | readiness 不验证 public Blob token/store 绑定 | 对当前公开 Index 做认证只读 probe，校验 environment/store/origin | Locally verified | readiness 使用独立 uncached authenticated public probe，并把 Blob pointer/Index 与数据库 head、snapshot、verified Index object 的 environment、trust、generation、hash、bytes、URL、ETag 和行身份绑定 | 只在受信手动/保护上下文执行远端 Provider probe；当前随 push/部署暂停 | E-REG-001 |
+| PUB-004 | P2 | Blob/fetch timeout 只覆盖响应头，body 可无限挂起 | 统一连接、body deadline 与 reader cancellation | Locally verified | Registry Index、ReleaseDocument 与 authenticated resource reader 均覆盖 headers+body 总 deadline，并在 timeout/failure/finally 取消 reader | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-REG-001 |
+| PUB-005 | P2 | readiness 不验证 public Blob token/store 绑定 | 对当前公开 Index 做认证只读 probe，校验 environment/store/origin | Locally verified | readiness 使用独立 uncached authenticated public probe，并把 Blob pointer/Index 与数据库 head、snapshot、verified Index object 的 environment、trust、generation、hash、bytes、URL、ETag 和行身份绑定 | 只在受信手动/保护上下文执行远端 Provider probe；当前禁止 Vercel 部署，远端数据库操作等待完整 Quality | E-REG-001 |
 | PUB-006 | P2 | maintenance 成功处理恰好上限项后仍报 queue-limit，并阻塞续期 | 返回显式 `hasMore`；续期与 backlog 处理解耦 | Locally verified | V2 summary 显式返回 `hasMore`，V1 reader 受控迁移；bounded backlog 与 snapshot renewal 解耦，恰好命中 limit 不再误报失败 | 远端 maintenance 验收随获准部署 | E-PUB-001、E-ARC-001 |
 
 ### 4.5 Local Preview
 
 | ID | 级别 | 问题 | 目标 | 状态 | 当前实现 | 剩余工作 | 证据 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| PRE-001 | P1 | supersede 不能取消同步 WASM，过时 solve 阻塞最新动作 | 可中断 epoch 或安全重启 Worker；合并未开始的过时动作 | Locally verified | 同步 WASM 位于可终止的 nested resolver Worker；新 epoch 会合并未开始 intent、终止过期 solve 并重建 worker，最新动作延迟预算有行为测试 | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-PRE-001 |
-| PRE-002 | P1 | Tavern snapshot 在多次 structured clone 后才检查总大小 | 发送方先执行总预算；使用 canonical transferable bytes 单次 bounded decode | Locally verified | Tavern V4 在发送方编码 canonical bytes 并先执行 16 MiB 总预算，以 transferable 单次传输，接收方只做一次 bounded decode | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-PRE-001 |
-| PRE-003 | P2 | 每次动作重新编译完整 10k release/100k relation catalog | 会话级 immutable compiled catalog；动作只叠加 overlay 与可达子图 | Locally verified | 会话只编译一次 immutable catalog，动作叠加 overlay 并遍历可达子图；compile-count 与大图预算防止退化 | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-PRE-001 |
-| PRE-004 | P2 | Registry 启动重复完整验真，hot guard 每次复制 bytes 并遍历冻结树 | acceptance port 返回不可构造的 verified capability；热路径不复制 | Locally verified | acceptance 返回 module-private verified capability；hot guard 为 O(1) identity check，不再复制 bytes 或重复遍历冻结树 | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-PRE-001 |
-| PRE-005 | P2 | ReleaseDocument closure 64 并发下载且跨边界多轮复制 | 4–6 有界并发/流式 transfer；按实时内存而非仅序列化总量限额 | Locally verified | closure 并发上限为 6，实时 reservation 与 canonical transferable 总预算为 32 MiB；ack 后释放，high-water 与取消路径有测试 | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-PRE-001 |
-| PRE-006 | P2 | 首次 transient failure 永久缓存 rejected Promise | 只缓存进行中与成功；rejection 以 identity check 清除 | Locally verified | Registry、Preview、Tavern 与 WASM 仅缓存进行中/成功 Promise，rejection 按 identity 清除并可原位重试 | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-PRE-001 |
+| PRE-001 | P1 | supersede 不能取消同步 WASM，过时 solve 阻塞最新动作 | 可中断 epoch 或安全重启 Worker；合并未开始的过时动作 | Locally verified | 同步 WASM 位于可终止的 nested resolver Worker；新 epoch 会合并未开始 intent、终止过期 solve 并重建 worker，最新动作延迟预算有行为测试 | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-PRE-001 |
+| PRE-002 | P1 | Tavern snapshot 在多次 structured clone 后才检查总大小 | 发送方先执行总预算；使用 canonical transferable bytes 单次 bounded decode | Locally verified | Tavern V4 在发送方编码 canonical bytes 并先执行 16 MiB 总预算，以 transferable 单次传输，接收方只做一次 bounded decode | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-PRE-001 |
+| PRE-003 | P2 | 每次动作重新编译完整 10k release/100k relation catalog | 会话级 immutable compiled catalog；动作只叠加 overlay 与可达子图 | Locally verified | 会话只编译一次 immutable catalog，动作叠加 overlay 并遍历可达子图；compile-count 与大图预算防止退化 | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-PRE-001 |
+| PRE-004 | P2 | Registry 启动重复完整验真，hot guard 每次复制 bytes 并遍历冻结树 | acceptance port 返回不可构造的 verified capability；热路径不复制 | Locally verified | acceptance 返回 module-private verified capability；hot guard 为 O(1) identity check，不再复制 bytes 或重复遍历冻结树 | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-PRE-001 |
+| PRE-005 | P2 | ReleaseDocument closure 64 并发下载且跨边界多轮复制 | 4–6 有界并发/流式 transfer；按实时内存而非仅序列化总量限额 | Locally verified | closure 并发上限为 6，实时 reservation 与 canonical transferable 总预算为 32 MiB；ack 后释放，high-water 与取消路径有测试 | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-PRE-001 |
+| PRE-006 | P2 | 首次 transient failure 永久缓存 rejected Promise | 只缓存进行中与成功；rejection 以 identity check 清除 | Locally verified | Registry、Preview、Tavern 与 WASM 仅缓存进行中/成功 Promise，rejection 按 identity 清除并可原位重试 | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-PRE-001 |
 
 ### 4.6 使用体验与可访问性
 
 | ID | 级别 | 问题 | 目标 | 状态 | 当前实现 | 剩余工作 | 证据 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| UX-001 | P1 | review section 首次加载会卸载并清空未提交决定草稿 | 决定表单按 submissionId 常驻；正文局部加载 | Locally verified | 决定表单按 submissionId 常驻，正文 section 使用局部 loading/error state；section 切换与首次加载不会清空决定草稿 | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-UX-001 |
-| UX-002 | P1 | reviewer 只见 diff 计数，看不到 before/after/deleted | 有界、按需的完整 diff 与可定位深链 | Locally verified | strict diff endpoint 按 section/深链返回有界 before/after/deleted payload；超限显式截断且不泄漏整份 Envelope | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-UX-001 |
-| UX-003 | P1 | command 成功后 SWR refresh 失败被误报为 command 失败 | 统一 command outcome/revalidation helper；幂等 ID 生命周期正确 | Locally verified | command outcome 与 projection refresh 分态；成功后 refresh 失败显示“操作已成功、视图待刷新”，幂等 ID 只在确认成功后轮换 | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-UX-001 |
-| UX-004 | P1 | session revision 作为私有树 `key`，认证刷新卸载全部交互状态 | 只轮换数据 cache scope，不 remount 用户树 | Locally verified | 同 principal 的 session refresh 只轮换 cache scope，不再作为私有树 React key；principal/scope 变化才隔离状态 | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-UX-001 |
-| UX-005 | P1 | 配置 error 强制 reload；package intent 失败无就地反馈 | error boundary 优先 reset；动作位置提供持久、可访问反馈 | Locally verified | error boundary 使用 `reset()`，package intent 在原位提供持久 status/retry；browser/behavior tests 通过 | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-UX-001、E-A11Y-001 |
-| UX-006 | P1 | 窄屏底栏链接无 accessible name；搜索/筛选/dialog 关闭后焦点落到 body | 保留 SR 名称；所有 overlay 有 opener、initial focus 与 close restore | Locally verified | 底栏保留可访问名称；搜索、筛选、账户、冲突与高风险 dialog 均保存 opener、设置 initial focus 并在关闭后恢复 | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-A11Y-001 |
-| UX-007 | P1 | 公开详情使用不存在的 `.c-btn*` class | 统一共享 Button primitive，并以测试保证 class/variant 契约 | Locally verified | `.c-btn*` 已全部替换为共享 `c-button` 契约，源码与渲染防回归测试通过 | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-UX-001 |
-| UX-008 | P1 | streamed loading 让动态 notFound 返回 200 soft-404；redirect 退化为 meta refresh | existence/格式判断前不提交流；真实 404 与 HTTP redirect | Locally verified | root streamed loading 已删除；格式/existence 在响应提交前完成，生产服务器对缺失/非法路由返回真实 404，兼容路径返回 307 与准确 `Location`，无 meta refresh | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-HTTP-001 |
-| UX-009 | P1 | approve/reject/retry、自封禁/自撤权等高风险操作缺少目标化确认 | 统一高风险确认政策；显示目标、后果、不可撤销性，自操作额外告警 | Locally verified | HighRiskConfirmDialog policy 覆盖 approve/reject/retry、supersede、封禁与撤权，显示目标/后果/不可逆性；self-action 额外告警且需要目标化确认 | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-UX-001 |
-| UX-010 | P2 | 管理数据 refresh 失败仍可对 stale data 执行危险操作；409 错误码混同 | 显式 stale 状态并暂停危险操作；按稳定 error code 分支 | Locally verified | stale `{data,error}` 保留只读展示但暂停危险操作；稳定 409 error code 分别展示冲突、最后管理员与版本过期语义 | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-UX-001 |
-| UX-011 | P2 | nested main、缺 skip link、伪 radio/tabs/listbox 键盘模型不完整 | 单一 main；使用原生语义或完整 APG 行为 | Locally verified | 单一 `main` 与 skip link 已锁定；复合控件实现 roving tabindex、方向键、Home/End、Escape 与 focus restore owning tests | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-A11Y-001 |
-| UX-012 | P2 | no-JS 移动筛选不可用；reduced-motion、forced-colors、对比和触控目标不足 | SSR 基础能力优先；统一无障碍 token 与行为测试 | Locally verified | SSR form 在 no-JS 移动端可筛选并真实导航；320/360 无横向溢出，forced-colors/reduced-motion 生效，关键触控目标 ≥44px，对比/token 有自动门禁 | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-A11Y-001 |
-| UX-013 | P2 | “查看更多”实际替换整页；README fragment 无 target；分页无焦点/live | 语义与行为一致；真实锚点；加载、焦点与状态公告完整 | Locally verified | 操作文案与实际 keyset navigation 一致；README 使用稳定 target，分页后焦点交接到列表标题并通过 live region 公告 | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-UX-001、E-A11Y-001 |
-| UX-014 | P2 | 无效图片元数据在 attach 前才失败；角色转 worldbook 丢字段无确认 | 在产生上传成本前共享 schema 校验；破坏性转换可确认/撤销 | Locally verified | client/server 共用图片 metadata schema，在 Blob/normalize 成本前拒绝；角色转 worldbook 通过目标化确认并保留可撤销原值 | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-UX-001、E-DATA-001 |
-| UX-015 | P2 | authoring/master-detail、关系添加、反馈移除等成功路径丢焦点 | 抽取小型 master-detail/overlay focus primitives，补正向行为测试 | Locally verified | 复用小型 focus-handoff/overlay primitive，authoring master-detail、关系添加、反馈移除成功路径均恢复到稳定相邻控件 | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-UX-001、E-A11Y-001 |
+| UX-001 | P1 | review section 首次加载会卸载并清空未提交决定草稿 | 决定表单按 submissionId 常驻；正文局部加载 | Locally verified | 决定表单按 submissionId 常驻，正文 section 使用局部 loading/error state；section 切换与首次加载不会清空决定草稿 | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-UX-001 |
+| UX-002 | P1 | reviewer 只见 diff 计数，看不到 before/after/deleted | 有界、按需的完整 diff 与可定位深链 | Locally verified | strict diff endpoint 按 section/深链返回有界 before/after/deleted payload；超限显式截断且不泄漏整份 Envelope | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-UX-001 |
+| UX-003 | P1 | command 成功后 SWR refresh 失败被误报为 command 失败 | 统一 command outcome/revalidation helper；幂等 ID 生命周期正确 | Locally verified | command outcome 与 projection refresh 分态；成功后 refresh 失败显示“操作已成功、视图待刷新”，幂等 ID 只在确认成功后轮换 | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-UX-001 |
+| UX-004 | P1 | session revision 作为私有树 `key`，认证刷新卸载全部交互状态 | 只轮换数据 cache scope，不 remount 用户树 | Locally verified | 同 principal 的 session refresh 只轮换 cache scope，不再作为私有树 React key；principal/scope 变化才隔离状态 | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-UX-001 |
+| UX-005 | P1 | 配置 error 强制 reload；package intent 失败无就地反馈 | error boundary 优先 reset；动作位置提供持久、可访问反馈 | Locally verified | error boundary 使用 `reset()`，package intent 在原位提供持久 status/retry；browser/behavior tests 通过 | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-UX-001、E-A11Y-001 |
+| UX-006 | P1 | 窄屏底栏链接无 accessible name；搜索/筛选/dialog 关闭后焦点落到 body | 保留 SR 名称；所有 overlay 有 opener、initial focus 与 close restore | Locally verified | 底栏保留可访问名称；搜索、筛选、账户、冲突与高风险 dialog 均保存 opener、设置 initial focus 并在关闭后恢复 | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-A11Y-001 |
+| UX-007 | P1 | 公开详情使用不存在的 `.c-btn*` class | 统一共享 Button primitive，并以测试保证 class/variant 契约 | Locally verified | `.c-btn*` 已全部替换为共享 `c-button` 契约，源码与渲染防回归测试通过 | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-UX-001 |
+| UX-008 | P1 | streamed loading 让动态 notFound 返回 200 soft-404；redirect 退化为 meta refresh | existence/格式判断前不提交流；真实 404 与 HTTP redirect | Locally verified | root streamed loading 已删除；格式/existence 在响应提交前完成，生产服务器对缺失/非法路由返回真实 404，兼容路径返回 307 与准确 `Location`，无 meta refresh | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-HTTP-001 |
+| UX-009 | P1 | approve/reject/retry、自封禁/自撤权等高风险操作缺少目标化确认 | 统一高风险确认政策；显示目标、后果、不可撤销性，自操作额外告警 | Locally verified | HighRiskConfirmDialog policy 覆盖 approve/reject/retry、supersede、封禁与撤权，显示目标/后果/不可逆性；self-action 额外告警且需要目标化确认 | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-UX-001 |
+| UX-010 | P2 | 管理数据 refresh 失败仍可对 stale data 执行危险操作；409 错误码混同 | 显式 stale 状态并暂停危险操作；按稳定 error code 分支 | Locally verified | stale `{data,error}` 保留只读展示但暂停危险操作；稳定 409 error code 分别展示冲突、最后管理员与版本过期语义 | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-UX-001 |
+| UX-011 | P2 | nested main、缺 skip link、伪 radio/tabs/listbox 键盘模型不完整 | 单一 main；使用原生语义或完整 APG 行为 | Locally verified | 单一 `main` 与 skip link 已锁定；复合控件实现 roving tabindex、方向键、Home/End、Escape 与 focus restore owning tests | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-A11Y-001 |
+| UX-012 | P2 | no-JS 移动筛选不可用；reduced-motion、forced-colors、对比和触控目标不足 | SSR 基础能力优先；统一无障碍 token 与行为测试 | Locally verified | SSR form 在 no-JS 移动端可筛选并真实导航；320/360 无横向溢出，forced-colors/reduced-motion 生效，关键触控目标 ≥44px，对比/token 有自动门禁 | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-A11Y-001 |
+| UX-013 | P2 | “查看更多”实际替换整页；README fragment 无 target；分页无焦点/live | 语义与行为一致；真实锚点；加载、焦点与状态公告完整 | Locally verified | 操作文案与实际 keyset navigation 一致；README 使用稳定 target，分页后焦点交接到列表标题并通过 live region 公告 | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-UX-001、E-A11Y-001 |
+| UX-014 | P2 | 无效图片元数据在 attach 前才失败；角色转 worldbook 丢字段无确认 | 在产生上传成本前共享 schema 校验；破坏性转换可确认/撤销 | Locally verified | client/server 共用图片 metadata schema，在 Blob/normalize 成本前拒绝；角色转 worldbook 通过目标化确认并保留可撤销原值 | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-UX-001、E-DATA-001 |
+| UX-015 | P2 | authoring/master-detail、关系添加、反馈移除等成功路径丢焦点 | 抽取小型 master-detail/overlay focus primitives，补正向行为测试 | Locally verified | 复用小型 focus-handoff/overlay primitive，authoring master-detail、关系添加、反馈移除成功路径均恢复到稳定相邻控件 | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-UX-001、E-A11Y-001 |
 
 ### 4.7 模块、契约与验证
 
 | ID | 级别 | 问题 | 目标 | 状态 | 当前实现 | 剩余工作 | 证据 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| ARC-001 | P2 | publication HTTP contract 多份定义；通用 SWR error 对未来版本 fail-open | transport/domain 单一 strict codec；writer/reader 共用；未来版本关闭失败 | Locally verified | publication transport/domain 拥有单一 strict codec，writer/reader 共用；受支持历史版本显式迁移，未知未来版本 fail closed | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-ARC-001 |
-| ARC-002 | P2 | 文件图无环，但业务模块聚合后形成 12-module SCC | publication 拥有 identity/status；review 单向消费；增加 module SCC gate | Locally verified | publication 拥有 identity/status，review 单向消费；module-level Tarjan SCC 永久门禁当前输出 `[]`，并与 file graph 同时阻塞 | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-ARC-001 |
-| ARC-003 | P2 | 权限、last-admin、Markdown 外链安全策略有重复生产实现 | 每项策略在 owning bounded context 内只有一个实现 | Locally verified | authorization、last-active-admin 与 Markdown 外链策略各收敛为 owning module 唯一生产实现；import 与 behavior tests 禁止复制 | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-ARC-001 |
-| ARC-004 | P2 | App Router adapter 承担 publication 业务编排 | `app/**` 只做 decode/auth/Response/runtime wiring；application service 回模块 | Locally verified | publication/review application services 已回所属模块；App Router 只保留 decode/auth/runtime wiring/Response，并有 route owning tests | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-ARC-001 |
-| ARC-005 | P2 | server barrel 混合公共 API 与有副作用 composition root | focused side-effect-free entry 与显式 `server/runtime` 分离 | Locally verified | App Router 已改用 focused leaf/runtime entry；架构测试要求混合 server root barrel 引用数严格为零 | 无本地剩余；首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-ARC-001 |
-| ARC-006 | P2 | 多个 1,800–3,100 行单元混合状态机、I/O、projection 与生命周期 | 保留 facade，按纯 reducer、I/O coordinator、lifecycle 小步拆分 | Locally verified | facade 保持兼容；Preview runtime、publication persistence 与 Registry publication 分拆为纯状态/records/requests/snapshots/runtime coordinator，结构基线禁止重新聚合 | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-ARC-001 |
-| TEST-001 | P1 | Rust source 与 committed WASM 可“双绿但发布旧 artifact” | 远程阻塞执行 fmt/clippy/test 与 deterministic rebuild/diff | External pending | fmt/clippy/test/rebuild 与 tracked/untracked artifact drift verifier 已本地通过并进入 Quality workflow；首次远端 run 在抵达该步骤前失败 | 保持 push 暂停；稳定化变更获准 push 后完成远端整条 Quality 并设置 required check | E-CI-001 |
-| TEST-002 | P1 | 默认门禁不含 build、真实 Next browser、db check；没有远程阻塞任务 | 建立最小确定性远程门禁；外部 provider canary 单独定成本与失败语义 | External pending | secretless Quality 已覆盖 check、db lineage、WASM、navigation、build、bundle/trace、真实 HTTP 与生产浏览器；首次 run 仅因 Catalog 四个 timeout 失败，资源并发与重测试预算已本地收敛 | 保持 push 暂停；下一次获准 push 后必须让全部后续 Quality steps 实际通过 | E-CI-001、E-WEB-001、E-TRACE-001、E-HTTP-001、E-A11Y-001 |
-| TEST-003 | P2 | 20 个 route adapter 与 readiness composition 未直接测试 | 自动 route inventory/contract test；readiness ports 可注入 | Locally verified | route inventory 要求每个 adapter 有 owning contract test；原缺失 adapter 与三个 readyz composition 已补齐，可注入 ports 覆盖成功/失败/无 I/O gate | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-ARC-001、E-REG-001 |
-| TEST-004 | P2 | PGlite/mock provider 不证明真实多会话与供应商语义 | 增加真实 PostgreSQL 竞争 suite；限额 Preview provider canary | External pending | 官方 PostgreSQL 17.10 fresh/current/combined lineage 与真实双连接竞争均通过，竞争结果为 1 winner/1 loser | Provider canary 仅在受信手动/保护上下文执行；当前随 push/部署暂停 | E-DB-003 |
-| TEST-005 | P2 | ARIA/交互测试大量依赖源码 substring | user-event/Playwright 验证键盘、焦点、announcement 与移动行为 | Locally verified | APG、pagination、master-detail、overlay、320/360、no-JS、forced-colors 与 reduced-motion 均由行为测试或真实生产浏览器验证 | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-NAV-001、E-A11Y-001 |
-| TEST-006 | P2 | 没有 bundle、Function trace、WASM、solver、query/step cost budget | 记录修改前后基线，为发布关键路径设置留有余量且可解释的自动预算；全局 coverage threshold 不在本项强制范围 | Locally verified | bundle/124-route trace、WASM drift、resolver、Draft WAL、image RSS/latency、review payload、Registry bytes、publication replay/query/step cost 均有 owning 自动预算 | 首次远端 Quality 未抵达该步骤；完整复验待当前暂停解除 | E-TRACE-001、E-WEB-001、E-DATA-001、E-DATA-006、E-PUB-001、E-CI-001 |
+| ARC-001 | P2 | publication HTTP contract 多份定义；通用 SWR error 对未来版本 fail-open | transport/domain 单一 strict codec；writer/reader 共用；未来版本关闭失败 | Locally verified | publication transport/domain 拥有单一 strict codec，writer/reader 共用；受支持历史版本显式迁移，未知未来版本 fail closed | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-ARC-001 |
+| ARC-002 | P2 | 文件图无环，但业务模块聚合后形成 12-module SCC | publication 拥有 identity/status；review 单向消费；增加 module SCC gate | Locally verified | publication 拥有 identity/status，review 单向消费；module-level Tarjan SCC 永久门禁当前输出 `[]`，并与 file graph 同时阻塞 | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-ARC-001 |
+| ARC-003 | P2 | 权限、last-admin、Markdown 外链安全策略有重复生产实现 | 每项策略在 owning bounded context 内只有一个实现 | Locally verified | authorization、last-active-admin 与 Markdown 外链策略各收敛为 owning module 唯一生产实现；import 与 behavior tests 禁止复制 | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-ARC-001 |
+| ARC-004 | P2 | App Router adapter 承担 publication 业务编排 | `app/**` 只做 decode/auth/Response/runtime wiring；application service 回模块 | Locally verified | publication/review application services 已回所属模块；App Router 只保留 decode/auth/runtime wiring/Response，并有 route owning tests | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-ARC-001 |
+| ARC-005 | P2 | server barrel 混合公共 API 与有副作用 composition root | focused side-effect-free entry 与显式 `server/runtime` 分离 | Locally verified | App Router 已改用 focused leaf/runtime entry；架构测试要求混合 server root barrel 引用数严格为零 | 无本地剩余；两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-ARC-001 |
+| ARC-006 | P2 | 多个 1,800–3,100 行单元混合状态机、I/O、projection 与生命周期 | 保留 facade，按纯 reducer、I/O coordinator、lifecycle 小步拆分 | Locally verified | facade 保持兼容；Preview runtime、publication persistence 与 Registry publication 分拆为纯状态/records/requests/snapshots/runtime coordinator，结构基线禁止重新聚合 | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-ARC-001 |
+| TEST-001 | P1 | Rust source 与 committed WASM 可“双绿但发布旧 artifact” | 远程阻塞执行 fmt/clippy/test 与 deterministic rebuild/diff | External pending | fmt/clippy/test/rebuild 与 tracked/untracked artifact drift verifier 已本地通过并进入 Quality workflow；两次远端 run 均在抵达该步骤前失败 | 当前只允许 push 当前整改分支；下一次 run 必须完成远端整条 Quality，required check 仍待首次成功后设置 | E-CI-001 |
+| TEST-002 | P1 | 默认门禁不含 build、真实 Next browser、db check；没有远程阻塞任务 | 建立最小确定性远程门禁；外部 provider canary 单独定成本与失败语义 | External pending | secretless Quality 已覆盖 check、db lineage、WASM、navigation、build、bundle/trace、真实 HTTP 与生产浏览器；两次 run 分别因 Catalog timeout 与 Workshop lint OOM 失败，两项稳定化已本地收敛 | 当前只允许 push 当前整改分支；下一次 run 必须让全部后续 Quality steps 实际通过，Vercel 部署仍禁止 | E-CI-001、E-WEB-001、E-TRACE-001、E-HTTP-001、E-A11Y-001 |
+| TEST-003 | P2 | 20 个 route adapter 与 readiness composition 未直接测试 | 自动 route inventory/contract test；readiness ports 可注入 | Locally verified | route inventory 要求每个 adapter 有 owning contract test；原缺失 adapter 与三个 readyz composition 已补齐，可注入 ports 覆盖成功/失败/无 I/O gate | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-ARC-001、E-REG-001 |
+| TEST-004 | P2 | PGlite/mock provider 不证明真实多会话与供应商语义 | 增加真实 PostgreSQL 竞争 suite；限额 Preview provider canary | External pending | 官方 PostgreSQL 17.10 fresh/current/combined lineage 与真实双连接竞争均通过，竞争结果为 1 winner/1 loser | Provider canary 仅在受信手动/保护上下文执行；当前禁止 Vercel 部署，远端数据库操作等待完整 Quality | E-DB-003 |
+| TEST-005 | P2 | ARIA/交互测试大量依赖源码 substring | user-event/Playwright 验证键盘、焦点、announcement 与移动行为 | Locally verified | APG、pagination、master-detail、overlay、320/360、no-JS、forced-colors 与 reduced-motion 均由行为测试或真实生产浏览器验证 | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-NAV-001、E-A11Y-001 |
+| TEST-006 | P2 | 没有 bundle、Function trace、WASM、solver、query/step cost budget | 记录修改前后基线，为发布关键路径设置留有余量且可解释的自动预算；全局 coverage threshold 不在本项强制范围 | Locally verified | bundle/124-route trace、WASM drift、resolver、Draft WAL、image RSS/latency、review payload、Registry bytes、publication replay/query/step cost 均有 owning 自动预算 | 两次远端 Quality 均未抵达该步骤；待下一次完整复验 | E-TRACE-001、E-WEB-001、E-DATA-001、E-DATA-006、E-PUB-001、E-CI-001 |
 
 ## 5. 目标模块与运行时边界
 
@@ -373,11 +375,11 @@ server 的真实响应才可关闭。
 | E-UX-002 | W5/W6 milestone | configurations error、intent、SafeReadme、pagination、button contract focused tests | reset/retry、truthful no-JS status、stable README anchor、pagination focus/live 与共享 button 契约通过 | locally verified |
 | E-A11Y-001 | W5/W6 milestone | APG/focus/token owning tests；`pnpm --filter @daoyuan/workshop test:e2e:public-production`；应用内浏览器生产构建复核 | Playwright 5 passed / 5 project skips（desktop、320、360、no-JS、forced-colors/reduced-motion）；320/360 无横向溢出，no-JS filter/HTTP navigation 可用，关键触控目标实测 44px，console 0，overlay 0 | locally verified；截图在仓库外 |
 | E-HTTP-001 | W5/W6 milestone | `pnpm --filter @daoyuan/workshop verify:http-semantics` against fresh `next start` + signed loopback Registry | disabled=404 且零 Registry I/O；config/fixture publisher/release/package=200；非法/缺失 routes=404；compat redirect=307、准确 `Location`、无 meta refresh | locally verified |
-| E-ARC-001 | W6 milestone | `pnpm validate:module-boundaries`；full architecture suite；fresh baseline extraction；route/readiness inventory | 2,727 production sources；module graph SCC `[]`；side-effectful root barrel references 0；Architecture 19 files / 141 tests；baseline、policy/publication/persistence/route ownership 与 readiness 全部通过 | locally verified |
-| E-CI-001 | W1～W6 milestone | GitHub run `30285317330` / job `90041542180`；`TURBO_FORCE=true pnpm check:ci`；Catalog serialized repeats；architecture owning tests | 首次远端 Quality 在 34 个 Turbo tasks、Vitest forks 与 Rust 编译竞争下仅出现 4 个 timeout：30s build-data、30s staged compile、两个 5s manifests；不是业务断言或 drift，且后续门禁未执行。修复后 Turbo `check:ci`/`build:ci` 并发为 2，Catalog `maxWorkers: 1`、`fileParallelism: false`；仅四个已识别重测试调用点使用 300,000ms。串行本地实测 staged 3.34–3.48s、build 2.06–2.13s、manifests 1.00–1.10s；真实 Turbo 并发 2 下分别 4.367s、2.335s、1.826s，5 分钟预算至少保留 68× 本地余量；no-cache `check:ci` 34/34，159.30s | local stabilization verified；保持 push/部署暂停，下一次完整 GitHub Quality 待用户决定 |
+| E-ARC-001 | W6 milestone | `pnpm validate:module-boundaries`；full architecture suite；fresh baseline extraction；route/readiness inventory | 2,727 production sources；module graph SCC `[]`；side-effectful root barrel references 0；Architecture 19 files / 142 tests；baseline、policy/publication/persistence/route ownership 与 readiness 全部通过 | locally verified |
+| E-CI-001 | W1～W6 milestone | GitHub runs `30285317330` / `30291966237`；jobs `90041542180` / `90063617918`；`TURBO_FORCE=true pnpm check:ci`；Catalog serialized repeats；targeted lint RSS measurements；architecture owning tests | 首次远端 run 只出现 4 个 Catalog timeout，不是业务断言或 drift；第二次 run 证明当前 PR push 未创建任何 Vercel check/deployment，但 Workshop type-aware ESLint 在约 1.99 GiB V8 heap 上限以 exit 134 OOM，后续门禁仍未执行。Catalog 使用单 worker、关闭 file parallelism，仅四个重测试调用点使用 300,000ms；5 分钟预算相对最慢本地并发观察保留至少 68× 余量。Workshop lint 单独执行并仅为该进程设置 3,072 MiB old-space；其余 lint、typecheck、test 分阶段以 Turbo 并发 2 执行。默认 lint 本地 max RSS 3,953,328,128 bytes；3,072 MiB old-space 下 3,467,935,744 bytes、22.60s。最终 no-cache `check:ci` 分阶段为 lint 11/11、typecheck 12/12、test 17/17，module boundaries 2,727，wall time 190.38s | local stabilization verified；仅允许 push 当前整改分支复验，Vercel 部署与数据库重建继续暂停至完整 Quality 通过 |
 | E-ALL-001 | W6 local closure | 当前 HEAD 上执行 `pnpm check`、无 `.env.local` 且移除 Vercel token 子进程环境的 no-cache `pnpm build:ci`、字面 `pnpm build`；复跑数据库、PG17、WASM、image、navigation、bundle/trace、HTTP 与 production browser gates | `check` 34/34 tasks；Workshop unit/integration 437 files / 3,310 tests，Workflow 8/8；fresh root build 4/4；DB/PGlite/PG17 parity、WASM、image 613/704 MiB、Navigation 5/5、最终预算、HTTP 与 desktop/320/360/no-JS/forced-colors/reduced-motion 浏览器矩阵全绿 | locally verified after Registry adoption；本地 env 文件已恢复，未读取或输出应用凭据，未执行 Provider 写入 |
 | E-EXT-001 | W7 external capability preflight | 可用 connector metadata；Vercel CLI 54.21.1 的 `env`、`blob`、`integration resource` 离线 help；Vercel 官方 secret rotation 文档 | connector/CLI 无 Neon/Blob rotate 操作；环境变量只作用于新 deployment，旧 deployment 保留旧值；maintenance secret 的旧值失效因此必需一次 Preview redeploy | historical blocker；未读取凭据值，未连接项目/Provider/数据库，后由 E-EXT-002 取代 |
-| E-EXT-002 | W8 authorization checkpoint | 2026-07-28 用户明确确认及首次 Quality 后的暂停要求 | 取消 Preview secret 轮换/旧值失效前置条件并接受剩余风险；授权 GitHub 操作及 Preview、Production 部署；首次 Quality 未完整通过后暂停新的 push、部署与两库重建 | authorization retained but paused；仍须完整 Quality、fresh target preflight、freeze 与 Preview → Production 顺序 |
+| E-EXT-002 | W8 authorization checkpoint | 2026-07-28 用户明确确认及两次 Quality 后的操作要求 | 取消 Preview secret 轮换/旧值失效前置条件并接受剩余风险；当前允许 GitHub push 复验，但明确禁止 Vercel 部署；Quality 未完整通过前不重建两库 | authorization scoped；仍须完整 Quality、fresh target preflight、freeze 与 Preview → Production 顺序 |
 
 ### 8.2 必跑命令
 
@@ -437,7 +439,7 @@ REL-001 收口中的 rebaseline 子路径还可单独运行
 | D-001 | Production 是否已经跨过故障 migration，相关历史表如何处置 | Accepted / preflight pending | Preview 与 Production 的 Workshop 数据已获准丢弃；writer freeze 后仍须分环境即时重验身份、版本、journal 与行数 |
 | D-011 | 是否采用一次 migration rebaseline | Accepted / external execution authorized | 当前 baseline pair 与本地全门禁均已验证；轮换门禁由 D-013 取代，仍须 writer freeze 与 fresh preflight 后按 Preview → Production 执行 |
 | D-002 | 质量整改期间哪些项目允许 Git 自动部署 | Accepted / locked | Wiki、Workshop、Scripts 只允许 `dev`；`"**"`、当前 PR branch 与 `main` 均为 `false`。Preview 与数据库验收通过后仍须用户显式决定是否恢复 `main` Production |
-| D-003 | 是否增加远程阻塞 CI | Accepted / rerun paused | 主 Quality job 零业务 env、零应用 secrets；首次 run 在高并发负载下 timeout，资源竞争为推定根因；稳定化变更已本地通过，下一次 push/Quality 与 required check 等待用户决定 |
+| D-003 | 是否增加远程阻塞 CI | Accepted / rerun authorized | 主 Quality job 零业务 env、零应用 secrets；首次 run 的 Catalog timeout 已定向稳定化，第二次 run 的 Workshop lint heap OOM 已通过定向 3,072 MiB old-space 与分阶段限流修复；仅允许 push 当前整改分支触发完整复验 |
 | D-004 | draft 高频写是否需要拆分持久化行 | Accepted / locally verified | 保留 immutable full Draft base，并按 fixed、entry、style owning boundary 写 slice；父行继续拥有全局 revision 与 materialized identity，数据库同事务 invariant 和完整物化复验阻止双事实源 |
 | D-005 | Registry 已验证快照采用进程 LRU 还是 Runtime Cache | Accepted / locally verified | 采用有条目/字节上限的 module LRU + identity-safe singleflight；不引入跨实例 Runtime Cache，readiness 明确 bypass |
 | D-006 | resolver cancellation 使用 Worker restart 还是 shared atomic epoch | Accepted / locally verified | 使用可终止的 nested resolver Worker + epoch/restart；无需依赖 SharedArrayBuffer/cross-origin isolation |
@@ -447,4 +449,4 @@ REL-001 收口中的 rebaseline 子路径还可单独运行
 | D-010 | P2/P3 是否允许延期 | Accepted | 本任务内全部 P2 逐项验收，不接受延期；无关 P3 不扩入本次范围 |
 | D-012 | 公开 Registry 与本地 Preview 是否共用一个 eager Worker | Accepted | 否；同一标签页使用 eager 轻量 RegistrySession 与 lazy PreviewSession，两者绑定同一已验签 generation；不预建第二个 Registry Worker |
 | D-013 | 是否继续要求受影响 Preview secret 先轮换 | Accepted / risk waiver | 否；用户于 2026-07-28 明确取消轮换与旧值失效前置条件并接受剩余风险；凭据仍不得出现在日志、仓库或证据中 |
-| D-014 | 首次 Quality 未完整通过后是否继续 push、部署或数据库重建 | Accepted / paused | 否；先在单一本地里程碑收口 CI 资源与三 zone 分支门禁，未经用户恢复决定不以实际部署试验配置；Quality 全绿前不 drop/rebuild Preview 或 Production |
+| D-014 | Quality 未完整通过后是否继续 push、部署或数据库重建 | Accepted / scoped | 仅允许 push 当前整改分支以复验 GitHub Quality；三 zone 当前分支由 `deploymentEnabled` 显式拒绝且第二次 run 未创建 Vercel checks。禁止 Vercel 部署或以部署试验门禁；Quality 全绿前不 drop/rebuild Preview 或 Production |

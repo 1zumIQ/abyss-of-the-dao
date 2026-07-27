@@ -429,6 +429,20 @@ describe('monorepo package scripts', () => {
     ]);
   });
 
+  it('isolates the measured Workshop lint heap from other CI tasks', () => {
+    expect(workshopPackageJson.scripts?.['lint:ci']).toBe(
+      'NODE_OPTIONS=--max-old-space-size=3072 pnpm lint',
+    );
+    expect(packageJson.scripts?.['check:ci']).toBe(
+      'pnpm check:root'
+      + ' && pnpm --filter @daoyuan/workshop lint:ci'
+      + " && turbo run lint --filter='!@daoyuan/workshop' --concurrency=2"
+      + ' && turbo run typecheck --concurrency=2'
+      + ' && turbo run test --concurrency=2'
+      + ' && pnpm validate:module-boundaries',
+    );
+  });
+
   it('keeps verification explicit and Vercel builds filtered to Wiki dependencies', () => {
     expect(packageJson.scripts?.['validate:module-boundaries']).toContain('@daoyuan/verification');
     expect(packageJson.scripts?.['validate:architecture-baselines']).toContain('@daoyuan/architecture');
