@@ -3,6 +3,8 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   publicationWorkflowArtifactStepOutputCodec,
   publicationWorkflowAssetStepOutputCodec,
+  publicationWorkflowAssetWorkStepInputCodec,
+  publicationWorkflowAssetWorkStepOutputCodec,
   publicationWorkflowClaimedStepInputCodec,
   publicationWorkflowClaimStepOutputCodec,
   publicationWorkflowFailureRecordStepResultCodec,
@@ -13,6 +15,7 @@ import {
   publicationWorkflowPublishRegistryStepInputCodec,
   publicationWorkflowPublishRegistryStepOutputCodec,
   publicationWorkflowResultCodec,
+  PUBLICATION_ASSET_WORK_CONCURRENCY,
 } from '@/modules/publication/domain';
 
 const input = Object.freeze({
@@ -21,6 +24,10 @@ const input = Object.freeze({
 });
 const releaseId = '019b1022-8a8e-7a86-96e8-3d458ac37103';
 const registryRequestId = '019b1022-8a8e-7a86-96e8-3d458ac37104';
+const assetObjectIds = Object.freeze([
+  '019b1022-8a8e-7a86-96e8-3d458ac37105',
+  '019b1022-8a8e-7a86-96e8-3d458ac37106',
+]);
 const workflowRunId = 'run-workshop-workflow-contract';
 const generation = 7;
 const artifactSha256 = 'a'.repeat(64);
@@ -40,9 +47,13 @@ const completedOutcomes = Object.freeze({
     status: 'completed' as const,
     value: Object.freeze({ assetObjectCount: 2 }),
   }),
+  assetWork: Object.freeze({
+    status: 'completed' as const,
+    value: Object.freeze({ objectIds: [...assetObjectIds] }),
+  }),
   assets: Object.freeze({
     status: 'completed' as const,
-    value: Object.freeze({ verifiedCount: 2 }),
+    value: Object.freeze({ verifiedCount: 1 }),
   }),
   artifact: Object.freeze({
     status: 'completed' as const,
@@ -67,6 +78,7 @@ const completedOutcomes = Object.freeze({
 
 const {
   mockArtifactStep,
+  mockAssetWorkStep,
   mockAssetsStep,
   mockPrepareStep,
   mockPublishRegistryStep,
@@ -78,6 +90,9 @@ const {
     async (..._arguments: unknown[]): Promise<unknown> => undefined,
   ),
   mockPlanStep: vi.fn(
+    async (..._arguments: unknown[]): Promise<unknown> => undefined,
+  ),
+  mockAssetWorkStep: vi.fn(
     async (..._arguments: unknown[]): Promise<unknown> => undefined,
   ),
   mockAssetsStep: vi.fn(
@@ -104,7 +119,8 @@ vi.mock('workflow', () => ({
 vi.mock('./steps', () => ({
   registerPublicationAttemptStep: mockRegisterStep,
   planPublicationObjectsStep: mockPlanStep,
-  publishPublicationAssetsStep: mockAssetsStep,
+  listUnverifiedPublicationAssetsStep: mockAssetWorkStep,
+  publishPublicationAssetStep: mockAssetsStep,
   buildPublicationArtifactStep: mockArtifactStep,
   prepareRegistryPublicationStep: mockPrepareStep,
   publishRegistrySnapshotStep: mockPublishRegistryStep,
@@ -137,6 +153,11 @@ function setCurrentStepOutputs(): void {
   mockPlanStep.mockResolvedValue(
     publicationWorkflowPlanStepOutputCodec.encode(completedOutcomes.plan),
   );
+  mockAssetWorkStep.mockResolvedValue(
+    publicationWorkflowAssetWorkStepOutputCodec.encode(
+      completedOutcomes.assetWork,
+    ),
+  );
   mockAssetsStep.mockResolvedValue(
     publicationWorkflowAssetStepOutputCodec.encode(completedOutcomes.assets),
   );
@@ -158,6 +179,7 @@ beforeEach(() => {
   for (const step of [
     mockRegisterStep,
     mockPlanStep,
+    mockAssetWorkStep,
     mockAssetsStep,
     mockArtifactStep,
     mockPrepareStep,
@@ -174,6 +196,11 @@ describe('release publication durable orchestration', () => {
     ));
     mockPlanStep.mockResolvedValue(withResumeAdditions(
       publicationWorkflowPlanStepOutputCodec.encode(completedOutcomes.plan),
+    ));
+    mockAssetWorkStep.mockResolvedValue(withResumeAdditions(
+      publicationWorkflowAssetWorkStepOutputCodec.encode(
+        completedOutcomes.assetWork,
+      ),
     ));
     mockAssetsStep.mockResolvedValue(withResumeAdditions(
       publicationWorkflowAssetStepOutputCodec.encode(completedOutcomes.assets),
@@ -212,13 +239,24 @@ describe('release publication durable orchestration', () => {
     });
     for (const step of [
       mockPlanStep,
-      mockAssetsStep,
+      mockAssetWorkStep,
       mockArtifactStep,
       mockPrepareStep,
     ]) {
       expect(step).toHaveBeenCalledWith(claimedInput);
       expect(step.mock.calls[0]).toHaveLength(1);
     }
+    expect(mockAssetsStep).toHaveBeenCalledTimes(2);
+    assetObjectIds.forEach((objectId, index) => {
+      expect(mockAssetsStep).toHaveBeenNthCalledWith(
+        index + 1,
+        publicationWorkflowAssetWorkStepInputCodec.encode({
+          ...input,
+          generation,
+          objectId,
+        }),
+      );
+    });
     expect(mockPublishRegistryStep).toHaveBeenCalledWith(
       publicationWorkflowPublishRegistryStepInputCodec.encode(
         completedOutcomes.prepare.value,
@@ -226,6 +264,45 @@ describe('release publication durable orchestration', () => {
     );
     expect(mockPublishRegistryStep.mock.calls[0]).toHaveLength(1);
     expect(mockRecordFailureStep).not.toHaveBeenCalled();
+  });
+
+  it('never schedules more than the bounded number of asset steps concurrently', async () => {
+    const boundedObjectIds = Array.from(
+      { length: 5 },
+      (_, index) => `019b1022-8a8e-7a86-96e8-3d458ac3712${index}`,
+    );
+    let active = 0;
+    let maximumActive = 0;
+    mockPlanStep.mockResolvedValue(publicationWorkflowPlanStepOutputCodec.encode({
+      status: 'completed',
+      value: { assetObjectCount: boundedObjectIds.length },
+    }));
+    mockAssetWorkStep.mockResolvedValue(
+      publicationWorkflowAssetWorkStepOutputCodec.encode({
+        status: 'completed',
+        value: { objectIds: boundedObjectIds },
+      }),
+    );
+    mockAssetsStep.mockImplementation(async () => {
+      active += 1;
+      maximumActive = Math.max(maximumActive, active);
+      try {
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 5);
+        });
+        return publicationWorkflowAssetStepOutputCodec.encode({
+          status: 'completed',
+          value: { verifiedCount: 1 },
+        });
+      } finally {
+        active -= 1;
+      }
+    });
+
+    await releasePublicationWorkflow(publicationWorkflowInputCodec.encode(input));
+
+    expect(mockAssetsStep).toHaveBeenCalledTimes(boundedObjectIds.length);
+    expect(maximumActive).toBe(PUBLICATION_ASSET_WORK_CONCURRENCY);
   });
 
   it('migrates historical V0 core outcomes without mutating their durable identity', async () => {
@@ -251,7 +328,8 @@ describe('release publication durable orchestration', () => {
 
   it.each([
     ['claim', mockRegisterStep, completedOutcomes.claim, mockPlanStep],
-    ['plan', mockPlanStep, completedOutcomes.plan, mockAssetsStep],
+    ['plan', mockPlanStep, completedOutcomes.plan, mockAssetWorkStep],
+    ['asset work', mockAssetWorkStep, completedOutcomes.assetWork, mockAssetsStep],
     ['assets', mockAssetsStep, completedOutcomes.assets, mockArtifactStep],
     ['artifact', mockArtifactStep, completedOutcomes.artifact, mockPrepareStep],
     ['prepare', mockPrepareStep, completedOutcomes.prepare, mockPublishRegistryStep],

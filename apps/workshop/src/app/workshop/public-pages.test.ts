@@ -11,11 +11,17 @@ function routeExists(relativePath: string): boolean {
 }
 
 describe('Workshop public page delivery', () => {
-  it('fails the whole Workshop page tree closed before rendering the product shell', () => {
-    const source = routeSource('./layout.tsx');
-    expect(source.indexOf("DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true'")).toBeGreaterThan(-1);
-    expect(source.indexOf("DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true'"))
-      .toBeLessThan(source.indexOf('<WorkshopShell>'));
+  it('keeps the fail-closed enablement gate in the request-time Proxy only', () => {
+    const layout = routeSource('./layout.tsx');
+    const proxy = routeSource('../../modules/access/server/proxy.ts');
+
+    expect(layout).not.toContain('DAOYUAN_WORKSHOP_ZONE_ENABLED');
+    expect(layout).not.toContain('notFound');
+    expect(proxy).toContain(
+      ".DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true'",
+    );
+    expect(proxy.indexOf(".DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true'"))
+      .toBeLessThan(proxy.indexOf('dependencies.readAccess(request)'));
   });
 
   it('uses direct server composition instead of fetching its own Registry APIs', () => {
@@ -58,7 +64,7 @@ describe('Workshop public page delivery', () => {
       '../../modules/registry/ui/client/ConsumerPackagePage.tsx',
     );
     const intentActions = routeSource(
-      '../../modules/registry/ui/client/PackageIntentActions.tsx',
+      '../../modules/local-preview/ui/session/WorkshopPreviewPackageIntentActions.tsx',
     );
     const history = routeSource('../../modules/registry/ui/ReleaseHistory.tsx');
     const packagePage = routeSource('./(consumer)/packages/[packageId]/page.tsx');
@@ -73,8 +79,8 @@ describe('Workshop public page delivery', () => {
     expect(releaseView).not.toContain('downloadUrl');
     expect(packageClient).toContain('ConsumerPackageWithoutInstallableReleaseView');
     expect(intentActions).toContain("availability === 'available'");
-    expect(packagePage).toContain('ConsumerPackagePage');
-    expect(exactPage).toContain('ConsumerExactReleasePage');
+    expect(packagePage).toContain('WorkshopPreviewConsumerPackagePage');
+    expect(exactPage).toContain('WorkshopPreviewConsumerExactReleasePage');
     expect(history).toContain('latestAvailableVersion');
     expect(history).not.toContain('index === 0');
   });
@@ -104,12 +110,53 @@ describe('Workshop public page delivery', () => {
     const recovery = routeSource(
       '../../modules/registry/ui/client/ConsumerNotFoundRecovery.tsx',
     );
-    expect(notFound).toContain('ConsumerNotFoundRecovery');
+    const previewComposition = routeSource(
+      '../../modules/local-preview/ui/session/WorkshopPreviewRegistryPages.tsx',
+    );
+    expect(notFound).toContain('WorkshopPreviewConsumerNotFoundRecovery');
     expect(notFound).toContain('<Suspense');
     expect(recovery).toContain('initialProjection={null}');
     expect(recovery).toContain('ConsumerPackagePage');
     expect(recovery).toContain('ConsumerExactReleasePage');
     expect(recovery).toContain('ConsumerPublisherPage');
+    expect(previewComposition).toContain(
+      'actionSlots={WORKSHOP_PREVIEW_REGISTRY_ACTION_SLOTS}',
+    );
+  });
+
+  it('does not stream before public route existence decisions', () => {
+    expect(routeExists('./loading.tsx')).toBe(false);
+    expect(routeExists('./(consumer)/loading.tsx')).toBe(false);
+
+    for (const dynamicPublicRoute of [
+      './(consumer)/packages/loading.tsx',
+      './(consumer)/packages/[packageId]/loading.tsx',
+      './(consumer)/packages/[packageId]/releases/loading.tsx',
+      './(consumer)/packages/[packageId]/releases/[version]/loading.tsx',
+      './(consumer)/publishers/loading.tsx',
+      './(consumer)/publishers/[publisherId]/loading.tsx',
+    ]) {
+      expect(routeExists(dynamicPublicRoute)).toBe(false);
+    }
+
+    for (const parentLayout of [
+      './layout.tsx',
+      './(consumer)/layout.tsx',
+    ]) {
+      expect(routeSource(parentLayout)).not.toContain('<Suspense');
+    }
+
+    for (const scopedLoading of [
+      './(consumer)/configurations/loading.tsx',
+      './(private)/admin/loading.tsx',
+      './(private)/create/loading.tsx',
+      './(private)/dashboard/loading.tsx',
+      './(private)/drafts/loading.tsx',
+      './(private)/drafts/[draftId]/loading.tsx',
+      './(private)/review/loading.tsx',
+    ]) {
+      expect(routeExists(scopedLoading)).toBe(true);
+    }
   });
 
   it('submits public filters through the Next client router', () => {
@@ -165,7 +212,7 @@ describe('Workshop public page delivery', () => {
   it('keeps public pages off the legacy .c-registry-* classes', () => {
     const sources = [
       routeSource('./(consumer)/page.tsx'),
-      routeSource('./loading.tsx'),
+      routeSource('./(consumer)/configurations/loading.tsx'),
       routeSource('../../modules/registry/ui/registry.css'),
       routeSource('../../modules/registry/ui/DirectoryFilters.tsx'),
       routeSource('../../modules/registry/ui/DirectoryPagination.tsx'),
@@ -191,9 +238,12 @@ describe('Workshop public page delivery', () => {
     }
   });
 
-  it('owns one anonymous preview session only inside consumer routes', () => {
+  it('owns one Registry session and one lazy Preview boundary on consumer routes', () => {
     const consumerLayout = routeSource('./(consumer)/layout.tsx');
+    expect(consumerLayout).toContain('WorkshopConsumerRegistryProvider');
     expect(consumerLayout).toContain('WorkshopPreviewProvider');
+    expect(consumerLayout.indexOf('<WorkshopConsumerRegistryProvider>'))
+      .toBeLessThan(consumerLayout.indexOf('<WorkshopPreviewProvider>'));
 
     for (const nonConsumerLayout of [
       './layout.tsx',
@@ -216,6 +266,7 @@ describe('Workshop public page delivery', () => {
       './publishers/[publisherId]/page.tsx',
       './configurations/page.tsx',
       './configurations/[configurationId]/page.tsx',
+      './configurations/[configurationId]/route.ts',
     ]) {
       expect(routeExists(oldOwner)).toBe(false);
     }
@@ -225,7 +276,7 @@ describe('Workshop public page delivery', () => {
       './(consumer)/packages/[packageId]/releases/[version]/page.tsx',
       './(consumer)/publishers/[publisherId]/page.tsx',
       './(consumer)/configurations/page.tsx',
-      './(consumer)/configurations/[configurationId]/page.tsx',
+      './(consumer)/configurations/[configurationId]/route.ts',
     ]) {
       expect(routeExists(consumerOwner)).toBe(true);
     }
@@ -235,11 +286,15 @@ describe('Workshop public page delivery', () => {
     const rootLayout = routeSource('./layout.tsx');
     const consumerLayout = routeSource('./(consumer)/layout.tsx');
     const privateLayout = routeSource('./(private)/layout.tsx');
+    const tavernPicker = routeSource(
+      '../../modules/local-preview/ui/panel/WorkshopTavernSnapshotPicker.tsx',
+    );
 
-    expect(rootLayout).toContain('WorkshopTavernBridgeLifecycle');
+    expect(rootLayout).not.toContain('WorkshopTavernBridgeLifecycle');
     expect(rootLayout).not.toContain('WorkshopDataScopeBridge');
     expect(consumerLayout).toContain('WorkshopPreviewProvider');
     expect(consumerLayout).not.toContain('WorkshopDataScopeBridge');
+    expect(tavernPicker).toContain('useEffect(() => bridge.connect(), [bridge])');
     expect(privateLayout.match(/<WorkshopDataScopeBridge>/gu)).toHaveLength(1);
 
     for (const privateRoute of [
@@ -258,27 +313,61 @@ describe('Workshop public page delivery', () => {
     }
   });
 
-  it('keeps preview transport details behind the bounded session context', () => {
+  it('pins Registry bytes eagerly but loads Preview transport on first action', () => {
     const provider = routeSource(
       '../../modules/local-preview/ui/session/WorkshopPreviewProvider.tsx',
     );
     const wiring = routeSource(
       '../../modules/local-preview/ui/session/create-workshop-preview-session.ts',
     );
+    const registry = routeSource(
+      '../../modules/registry/client/consumer-registry-session.ts',
+    );
+    const consumerLayout = routeSource('./(consumer)/layout.tsx');
 
     expect(provider).toContain('useSyncExternalStore');
     expect(provider).not.toContain('WorkshopRegistrySnapshotHandle');
     expect(provider).not.toContain('descriptorBytes');
     expect(provider).not.toContain('indexBytes');
+    expect(provider).toContain('await import(');
+    expect(provider).toContain("'./create-workshop-preview-session'");
+    expect(provider).toContain(
+      'loadForWorker: registry.copyPinnedBytesForPreview',
+    );
     expect(wiring).toContain(
       "new URL('../../worker/workshop-preview.worker.ts', import.meta.url)",
     );
-    expect(wiring).toContain(
+    expect(wiring).not.toContain(
       "'/workshop-static/registry/v1/current.json'",
     );
-    expect(wiring).toContain('handle.copyDescriptorBytes()');
-    expect(wiring).toContain('handle.copyIndexBytes()');
+    expect(registry).toContain(
+      "'/workshop-static/registry/v1/current.json'",
+    );
+    expect(registry).toContain('acceptance.handle.copyDescriptorBytes()');
+    expect(registry).toContain('acceptance.handle.copyIndexBytes()');
+    expect(consumerLayout).toContain('WorkshopConsumerRegistryProvider');
     expect(wiring).not.toContain('credentials:');
+  });
+
+  it('loads the expensive preview graph only when the dock or modal opens', () => {
+    const panel = routeSource(
+      '../../modules/local-preview/ui/panel/WorkshopPreviewPanel.tsx',
+    );
+    const panelContent = routeSource(
+      '../../modules/local-preview/ui/panel/WorkshopPreviewPanelContent.tsx',
+    );
+    const lazyDetails = routeSource(
+      '../../modules/local-preview/ui/panel/WorkshopPreviewPanelDetailsLazy.tsx',
+    );
+
+    expect(panel).not.toContain("from './WorkshopPreviewPanelDetails'");
+    expect(panelContent).not.toContain(
+      "from './WorkshopPreviewPanelDetails'",
+    );
+    expect(lazyDetails).toContain(
+      "() => import('./WorkshopPreviewPanelDetails')",
+    );
+    expect(lazyDetails).toContain('ssr: false');
   });
 
   it('serves configurations as one anonymous generation-independent local shell', () => {
@@ -287,9 +376,10 @@ describe('Workshop public page delivery', () => {
     const workspace = routeSource(
       './(consumer)/configurations/LocalPreviewWorkspace.tsx',
     );
-    const legacyDetail = routeSource(
-      './(consumer)/configurations/[configurationId]/page.tsx',
+    const legacyRedirect = routeSource(
+      './(consumer)/configurations/[configurationId]/route.ts',
     );
+    const consumerLayout = routeSource('./(consumer)/layout.tsx');
     const globalStyles = routeSource('../globals.css');
     const previewStyles = routeSource(
       '../../modules/local-preview/ui/local-preview.css',
@@ -304,17 +394,28 @@ describe('Workshop public page delivery', () => {
     expect(loading).toContain('c-preview-skeleton__panel');
     expect(workspace).toContain('useWorkshopPreview');
     expect(workspace).toContain('useEphemeralWorkshopPreviewFile(preview.actions)');
-    expect(workspace).toContain("registrySnapshotSource === 'last-known-good'");
+    expect(workspace).not.toContain(
+      "registrySnapshotSource === 'last-known-good'",
+    );
     expect(workspace).not.toContain('fetch(');
     expect(workspace).not.toContain('localStorage');
     expect(workspace).not.toContain('sessionStorage');
-    expect(legacyDetail).toContain("redirect('/workshop/configurations')");
-    expect(globalStyles).toContain(
-      '@import "../modules/local-preview/ui/local-preview.css";',
+    expect(legacyRedirect).toContain('new Response(null');
+    expect(legacyRedirect).toContain("Location: '/workshop/configurations'");
+    expect(legacyRedirect).toContain('LEGACY_CONFIGURATION_REDIRECT_STATUS');
+    expect(legacyRedirect).not.toContain("from 'next/navigation'");
+    expect(consumerLayout).toContain(
+      "import '@/modules/local-preview/ui/local-preview.css';",
     );
+    expect(consumerLayout).toContain(
+      "import '@/modules/registry/ui/registry.css';",
+    );
+    expect(globalStyles).not.toContain('dashboard/dashboard.css');
+    expect(globalStyles).not.toContain('registry/ui/registry.css');
+    expect(globalStyles).not.toContain('local-preview/ui/local-preview.css');
     expect(previewStyles).toContain('.c-preview-skeleton');
 
-    for (const source of [page, loading, workspace, legacyDetail]) {
+    for (const source of [page, loading, workspace, legacyRedirect]) {
       expect(source).not.toContain('@/modules/configuration');
       expect(source).not.toContain('configuration-page');
       expect(source).not.toContain('loadWorkshopConfiguration');

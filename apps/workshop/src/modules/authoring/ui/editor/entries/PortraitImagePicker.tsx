@@ -1,6 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import {
+  type KeyboardEvent,
+  useRef,
+  useState,
+} from 'react';
 
 import type { WorkshopAuthoringAssetDescriptorV1 } from '@/modules/authoring/domain';
 import {
@@ -10,7 +14,8 @@ import {
   WorkshopModalTitle,
   WorkshopOverlayBody,
   WorkshopOverlayHeader,
-} from '@/modules/shell/ui';
+} from '@/modules/shell/ui/WorkshopOverlay';
+import { resolveRovingFocusIndex } from '@/modules/shell/ui/roving-focus';
 
 import { draftAssetPreviewPath } from '../../api';
 import { PortraitQuickUpload } from './PortraitQuickUpload';
@@ -49,12 +54,65 @@ export function PortraitImagePicker({
   value,
 }: PortraitImagePickerProps) {
   const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const typeaheadRef = useRef({ query: '', timestamp: 0 });
   const selected = value ? assets.find((asset) => asset.assetId === value) ?? null : null;
+  const selectedAssetIndex = value
+    ? assets.findIndex((asset) => asset.assetId === value)
+    : -1;
+  const selectedOptionIndex = selectedAssetIndex >= 0 ? selectedAssetIndex + 1 : 0;
+  const optionLabels = ['不使用图片', ...assets.map((asset) => `${asset.label} ${asset.path}`)];
 
   const choose = (assetId: string | null) => {
     onChange(assetId);
     setOpen(false);
   };
+
+  function focusOption(index: number): void {
+    optionRefs.current[index]?.focus({ preventScroll: true });
+  }
+
+  function handleOptionKeyDown(
+    event: KeyboardEvent<HTMLButtonElement>,
+    currentIndex: number,
+  ): void {
+    const nextIndex = resolveRovingFocusIndex(
+      event.key,
+      currentIndex,
+      optionLabels.length,
+      'both',
+    );
+    if (nextIndex !== null) {
+      event.preventDefault();
+      focusOption(nextIndex);
+      return;
+    }
+    if (
+      event.key.length !== 1
+      || event.altKey
+      || event.ctrlKey
+      || event.metaKey
+    ) {
+      return;
+    }
+    const now = Date.now();
+    const previous = typeaheadRef.current;
+    const query = `${now - previous.timestamp <= 700 ? previous.query : ''}${event.key}`
+      .normalize('NFC')
+      .toLocaleLowerCase();
+    typeaheadRef.current = { query, timestamp: now };
+    const orderedIndexes = Array.from(
+      { length: optionLabels.length },
+      (_, offset) => (currentIndex + offset + 1) % optionLabels.length,
+    );
+    const match = orderedIndexes.find((index) => (
+      optionLabels[index]?.normalize('NFC').toLocaleLowerCase().startsWith(query)
+    ));
+    if (match === undefined) return;
+    event.preventDefault();
+    focusOption(match);
+  }
 
   return (
     <div className="c-entries-picker">
@@ -67,6 +125,7 @@ export function PortraitImagePicker({
         aria-haspopup="dialog"
         disabled={disabled}
         onClick={() => setOpen(true)}
+        ref={triggerRef}
       >
         {selected ? (
           <>
@@ -86,7 +145,18 @@ export function PortraitImagePicker({
         )}
       </button>
       <WorkshopModal open={open} onOpenChange={setOpen}>
-        <WorkshopModalContent>
+        <WorkshopModalContent
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            focusOption(selectedOptionIndex);
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            if (triggerRef.current?.isConnected) {
+              triggerRef.current.focus({ preventScroll: true });
+            }
+          }}
+        >
           <WorkshopOverlayHeader>
             <WorkshopModalTitle>选择图片</WorkshopModalTitle>
             <WorkshopModalDescription>
@@ -105,17 +175,27 @@ export function PortraitImagePicker({
               <strong>草稿图片库</strong>
               <span>{assets.length} 张</span>
             </div>
-            <div className="c-entries-picker__grid" role="listbox" aria-label="已上传的图片">
+            <div
+              aria-label="已上传的图片"
+              aria-orientation="vertical"
+              className="c-entries-picker__grid"
+              role="listbox"
+            >
               <button
                 type="button"
                 role="option"
                 aria-selected={value === null}
                 className="c-entries-picker__option c-entries-picker__option--clear"
                 onClick={() => choose(null)}
+                onKeyDown={(event) => handleOptionKeyDown(event, 0)}
+                ref={(node) => {
+                  optionRefs.current[0] = node;
+                }}
+                tabIndex={selectedOptionIndex === 0 ? 0 : -1}
               >
                 <span className="c-entries-picker__option-empty">不使用图片</span>
               </button>
-              {assets.map((asset) => (
+              {assets.map((asset, assetIndex) => (
                 <button
                   key={asset.assetId}
                   type="button"
@@ -123,6 +203,11 @@ export function PortraitImagePicker({
                   aria-selected={value === asset.assetId}
                   className="c-entries-picker__option"
                   onClick={() => choose(asset.assetId)}
+                  onKeyDown={(event) => handleOptionKeyDown(event, assetIndex + 1)}
+                  ref={(node) => {
+                    optionRefs.current[assetIndex + 1] = node;
+                  }}
+                  tabIndex={selectedOptionIndex === assetIndex + 1 ? 0 : -1}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element -- 预览路由需要浏览器携带鉴权 cookie,next/image 优化器无法转发。 */}
                   <img

@@ -157,7 +157,7 @@ describe('ReleaseModerationAction', () => {
     openAndFill();
 
     submit();
-    await screen.findByText('页面中的版本状态已变化，请刷新后重新确认。');
+    await screen.findByText('版本状态已变化，请读取最新状态后重新确认。');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
 

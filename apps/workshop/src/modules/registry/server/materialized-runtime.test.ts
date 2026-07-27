@@ -153,9 +153,14 @@ describe('Workshop materialized Registry SSR runtime', () => {
     expect(pointerStore.readFresh).toHaveBeenCalledWith({
       bodyTimeoutMs: 30_000,
     });
-    expect(fetchImplementation.mock.calls).toEqual([
-      [chain.indexUrl, { cache: 'force-cache' }],
-    ]);
+    expect(fetchImplementation).toHaveBeenCalledOnce();
+    expect(fetchImplementation).toHaveBeenCalledWith(
+      chain.indexUrl,
+      expect.objectContaining({
+        cache: 'force-cache',
+        signal: expect.any(AbortSignal),
+      }),
+    );
   });
 
   it('does not route the private current pointer through PUBLIC_SITE_ORIGIN', async () => {
@@ -177,9 +182,13 @@ describe('Workshop materialized Registry SSR runtime', () => {
       descriptor: { generation: '1' },
     });
     expect(fetchImplementation).toHaveBeenCalledOnce();
-    expect(fetchImplementation).toHaveBeenCalledWith(chain.indexUrl, {
-      cache: 'force-cache',
-    });
+    expect(fetchImplementation).toHaveBeenCalledWith(
+      chain.indexUrl,
+      expect.objectContaining({
+        cache: 'force-cache',
+        signal: expect.any(AbortSignal),
+      }),
+    );
   });
 
   it('rejects a declared current object larger than the descriptor budget', async () => {
@@ -215,9 +224,13 @@ describe('Workshop materialized Registry SSR runtime', () => {
       cache: 'force-cache',
       expectedByteLength: bytes.byteLength,
     })).resolves.toEqual(bytes);
-    expect(fetchImplementation).toHaveBeenCalledWith(documentUrl, {
-      cache: 'force-cache',
-    });
+    expect(fetchImplementation).toHaveBeenCalledWith(
+      documentUrl,
+      expect.objectContaining({
+        cache: 'force-cache',
+        signal: expect.any(AbortSignal),
+      }),
+    );
     await expect(runtime.fetchReleaseDocumentBytes(documentUrl, {
       cache: 'force-cache',
       expectedByteLength: bytes.byteLength + 1,
@@ -243,5 +256,110 @@ describe('Workshop materialized Registry SSR runtime', () => {
       cache: 'force-cache',
       expectedByteLength: bytes.byteLength,
     })).resolves.toEqual(bytes);
+  });
+
+  it('aborts an immutable fetch that does not produce response headers by its total deadline', async () => {
+    const chain = await signedChain();
+    let requestSignal: AbortSignal | undefined;
+    const runtime = createWorkshopMaterializedRegistryRuntime({
+      environment: environment(chain.rawPublicKey),
+      currentPointerStore: currentPointerStore(chain.descriptorBytes),
+      immutableObjectTimeoutMs: 5,
+      fetch: async (_url, init) => {
+        requestSignal = init.signal;
+        return new Promise<Response>(() => undefined);
+      },
+    });
+
+    await expect(runtime.loadSnapshot()).rejects.toMatchObject({
+      code: 'MATERIALIZED_REGISTRY_READ_FAILED',
+    });
+    expect(requestSignal?.aborted).toBe(true);
+  });
+
+  it('cancels a stalled immutable response body when the total deadline expires', async () => {
+    const chain = await signedChain();
+    const cancel = vi.fn();
+    let requestSignal: AbortSignal | undefined;
+    const stalledBody = new ReadableStream<Uint8Array>({
+      cancel,
+    });
+    const runtime = createWorkshopMaterializedRegistryRuntime({
+      environment: environment(chain.rawPublicKey),
+      currentPointerStore: currentPointerStore(chain.descriptorBytes),
+      immutableObjectTimeoutMs: 5,
+      fetch: async (_url, init) => {
+        requestSignal = init.signal;
+        return new Response(stalledBody, {
+          headers: { 'content-length': String(chain.indexBytes.byteLength) },
+        });
+      },
+    });
+
+    await expect(runtime.loadSnapshot()).rejects.toMatchObject({
+      code: 'MATERIALIZED_REGISTRY_READ_FAILED',
+    });
+    expect(requestSignal?.aborted).toBe(true);
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it('does not let a stalled stream cancellation extend the total deadline', async () => {
+    const chain = await signedChain();
+    const cancel = vi.fn(() => new Promise<void>(() => undefined));
+    const stalledBody = new ReadableStream<Uint8Array>({
+      cancel,
+    });
+    const runtime = createWorkshopMaterializedRegistryRuntime({
+      environment: environment(chain.rawPublicKey),
+      currentPointerStore: currentPointerStore(chain.descriptorBytes),
+      immutableObjectTimeoutMs: 5,
+      fetch: async () => new Response(stalledBody, {
+        headers: { 'content-length': String(chain.indexBytes.byteLength) },
+      }),
+    });
+
+    await expect(runtime.loadSnapshot()).rejects.toMatchObject({
+      code: 'MATERIALIZED_REGISTRY_READ_FAILED',
+    });
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it('does not await a stalled non-success response cancellation', async () => {
+    const chain = await signedChain();
+    const cancel = vi.fn(() => new Promise<void>(() => undefined));
+    const stalledBody = new ReadableStream<Uint8Array>({
+      cancel,
+    });
+    const runtime = createWorkshopMaterializedRegistryRuntime({
+      environment: environment(chain.rawPublicKey),
+      currentPointerStore: currentPointerStore(chain.descriptorBytes),
+      immutableObjectTimeoutMs: 5,
+      fetch: async () => new Response(stalledBody, { status: 503 }),
+    });
+
+    await expect(runtime.loadSnapshot()).rejects.toMatchObject({
+      code: 'MATERIALIZED_REGISTRY_READ_FAILED',
+    });
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it('clears the immutable-object deadline after a successful body read', async () => {
+    const chain = await signedChain();
+    let requestSignal: AbortSignal | undefined;
+    const runtime = createWorkshopMaterializedRegistryRuntime({
+      environment: environment(chain.rawPublicKey),
+      currentPointerStore: currentPointerStore(chain.descriptorBytes),
+      immutableObjectTimeoutMs: 5,
+      fetch: async (_url, init) => {
+        requestSignal = init.signal;
+        return response(chain.indexBytes);
+      },
+    });
+
+    await expect(runtime.loadSnapshot()).resolves.toMatchObject({
+      descriptor: { generation: '1' },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(requestSignal?.aborted).toBe(false);
   });
 });

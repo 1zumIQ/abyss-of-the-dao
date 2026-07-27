@@ -1,6 +1,8 @@
 import 'server-only';
 
-import { getWorkshopRegistryMaintenanceService } from '@/modules/registry/server';
+import {
+  getWorkshopRegistryMaintenanceService,
+} from '@/modules/publication/server/registry-publication-runtime';
 
 import { createWorkshopMaintenanceFailureReporter } from '../../_lib/failure-reporting';
 import { createWorkshopRegistryMaintenanceHttpHandlers } from './handlers';

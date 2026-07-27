@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import {
+  encodeWorkshopTavernSnapshotBytesV1,
+} from '@daoyuan/catalog/embed/protocol';
 
 import {
   LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1,
@@ -86,43 +89,43 @@ describe('Workshop preview Worker message protocol', () => {
   });
 
   it('carries a bounded Tavern snapshot without reverse character-card bytes', () => {
+    const snapshotBytes = encodeWorkshopTavernSnapshotBytesV1({
+      snapshotId: 'snapshot_0123456789',
+      cardName: 'Character',
+      installation: null,
+      worldbookEntries: [],
+      regexes: [],
+      externalRegexes: [],
+      coverage: {
+        primaryWorldbook: true,
+        managedWorldbooks: true,
+        characterRegexes: true,
+        globalRegexes: true,
+        presetRegexes: true,
+        runtime: true,
+        extensions: true,
+      },
+      environment: {
+        runtime: {
+          sillyTavernVersion: '1.18.0',
+          tavernHelperVersion: '4.8.19',
+        },
+        extensions: [],
+      },
+      diagnostics: [],
+    });
     const encoded = encodeWorkshopPreviewWorkerRequest({
       kind: 'import-tavern-snapshot',
       sessionRevision: 5,
       actionId: 'action_5',
-      snapshot: {
-        snapshotId: 'snapshot_0123456789',
-        cardName: 'Character',
-        installation: null,
-        worldbookEntries: [],
-        regexes: [],
-        externalRegexes: [],
-        coverage: {
-          primaryWorldbook: true,
-          managedWorldbooks: true,
-          characterRegexes: true,
-          globalRegexes: true,
-          presetRegexes: true,
-          runtime: true,
-          extensions: true,
-        },
-        environment: {
-          runtime: {
-            sillyTavernVersion: '1.18.0',
-            tavernHelperVersion: '4.8.19',
-          },
-          extensions: [],
-        },
-        diagnostics: [],
-      },
+      snapshotId: 'snapshot_0123456789',
+      snapshotBytes,
     });
 
     expect(decodeWorkshopPreviewWorkerRequest(encoded)).toMatchObject({
       kind: 'import-tavern-snapshot',
-      snapshot: {
-        cardName: 'Character',
-        coverage: { globalRegexes: true, extensions: true },
-      },
+      snapshotId: 'snapshot_0123456789',
+      snapshotBytes,
     });
     expect(encoded.data).not.toHaveProperty('cardBytes');
   });
@@ -152,11 +155,11 @@ describe('Workshop preview Worker message protocol', () => {
     });
     expect('trustRoot' in decoded).toBe(false);
     expect(() => decodeWorkshopPreviewWorkerRequest({
-      schemaVersion: 5,
+      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion + 1,
       data: decoded,
     })).toThrow();
     expect(() => decodeWorkshopPreviewWorkerResponse({
-      schemaVersion: 5,
+      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion + 1,
       data: {
         kind: 'snapshot-expired',
         state: emptyState,
@@ -206,7 +209,8 @@ describe('Workshop preview Worker message protocol', () => {
     });
     if (response.kind !== 'state') throw new TypeError('Expected state response');
     expect(response.state.projection.graph.nodes).toEqual([]);
-    expect(encodeWorkshopPreviewWorkerResponse(response).schemaVersion).toBe(4);
+    expect(encodeWorkshopPreviewWorkerResponse(response).schemaVersion)
+      .toBe(WorkshopPreviewWorkerMessageSchemaVersion);
   });
 
   it('migrates V2 messages without widening their action contract', () => {
@@ -234,7 +238,8 @@ describe('Workshop preview Worker message protocol', () => {
       actionId: 'legacy_v2',
     });
     expect(response).toMatchObject({ kind: 'state', state: emptyState });
-    expect(encodeWorkshopPreviewWorkerRequest(request).schemaVersion).toBe(4);
+    expect(encodeWorkshopPreviewWorkerRequest(request).schemaVersion)
+      .toBe(WorkshopPreviewWorkerMessageSchemaVersion);
   });
 
   it('round-trips actual verification and direct local-edit actions', () => {
@@ -338,7 +343,7 @@ describe('Workshop preview Worker message protocol', () => {
     expect(decodeWorkshopPreviewWorkerResponse(response)).toEqual(response.data);
   });
 
-  it('copies accepted byte views and enforces every cap before domain work', () => {
+  it('retains transferred byte ownership and enforces every cap before domain work', () => {
     const original = new Uint8Array([1, 2, 3]);
     const decoded = decodeWorkshopPreviewWorkerRequest({
       schemaVersion: 1,
@@ -350,9 +355,7 @@ describe('Workshop preview Worker message protocol', () => {
       },
     });
     if (decoded.kind !== 'import-card') throw new TypeError('Expected card request');
-    original[0] = 9;
-    expect(decoded.cardBytes).toEqual(new Uint8Array([1, 2, 3]));
-    expect(decoded.cardBytes).not.toBe(original);
+    expect(decoded.cardBytes).toBe(original);
 
     const oversizedCases = [
       {

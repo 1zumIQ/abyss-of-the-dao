@@ -11,7 +11,9 @@ import {
   type SubmitDraftOutcomeV1,
   type ValidationRunReadModelV1,
 } from '@/modules/validation/domain';
-import { projectWorkshopAuthorValidationRunTransport } from '@/modules/validation/server';
+import {
+  projectWorkshopAuthorValidationRunTransport,
+} from '@/modules/validation/server/author-transport';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { z } from 'zod';
 
@@ -131,7 +133,16 @@ export function createWorkshopValidationHttpHandlers(
         schemaVersion: WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
         data: projectWorkshopAuthorValidationRunTransport(run),
       }, {
-        headers: WORKSHOP_VALIDATION_NO_STORE_HEADERS,
+        status: run.status === 'queued' || run.status === 'running' ? 202 : 200,
+        headers: {
+          ...WORKSHOP_VALIDATION_NO_STORE_HEADERS,
+          ...(run.status === 'queued' || run.status === 'running'
+            ? {
+                Location:
+                  `/workshop/api/validation-runs/${run.validationRunId}`,
+              }
+            : {}),
+        },
       });
     } catch (error) {
       return mapWorkshopValidationHttpError(error);

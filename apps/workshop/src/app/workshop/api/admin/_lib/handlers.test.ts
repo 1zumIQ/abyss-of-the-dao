@@ -42,7 +42,7 @@ function createService(
     >(async () => ({ items: [summary], nextCursor: null })),
     getPublisher: vi.fn<
       WorkshopPublisherAdministrationRequestService['getPublisher']
-    >(async () => summary),
+    >(async () => ({ ...summary, viewerIsTarget: false })),
     listPunishments: vi.fn<
       WorkshopPublisherAdministrationRequestService['listPunishments']
     >(async () => ({

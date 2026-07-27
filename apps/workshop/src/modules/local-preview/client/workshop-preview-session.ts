@@ -1,56 +1,36 @@
 'use client';
 
-import type { WorkshopTavernSnapshotV1 } from '@daoyuan/catalog/embed/protocol';
 import { z } from 'zod';
 
 import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from '@/modules/local-preview/domain';
-import {
-  consumerReleaseAssetPageCodec,
-  consumerReleaseContentCodec,
-  consumerReleaseEntryDetailPageCodec,
-  consumerReleaseEntryPageCodec,
-  consumerReleaseReadmePageCodec,
-  consumerReleaseStyleDetailPageCodec,
-  consumerReleaseStylePageCodec,
-  type ConsumerReleaseAssetPageV1,
-  type ConsumerReleaseContentV1,
-  type ConsumerReleaseEntryDetailPageV1,
-  type ConsumerReleaseEntryPageV1,
-  type ConsumerReleaseReadmePageV1,
-  type ConsumerReleaseStyleDetailPageV1,
-  type ConsumerReleaseStylePageV1,
-} from '@/modules/registry/domain';
+import { RegistrySnapshotFreshnessError } from '@/modules/registry/domain';
 
 import {
-  decodeWorkshopConsumerReleaseContentResponse,
-  decodeWorkshopConsumerRegistryResponse,
   decodeWorkshopLocalPreviewDetailResponse,
-  encodeWorkshopConsumerReleaseContentRequest,
-  encodeWorkshopConsumerRegistryRequest,
   encodeWorkshopLocalPreviewDetailRequest,
-  workshopTavernApplyWorkerRequestCodec,
-  workshopTavernApplyWorkerResponseCodec,
   createEmptyWorkshopPreviewWorkerProjectionV2,
   decodeWorkshopPreviewWorkerResponse,
   encodeWorkshopPreviewWorkerRequest,
-  type WorkshopConsumerReleaseContentErrorCodeV1,
-  type WorkshopConsumerReleaseContentRequestV1,
-  type WorkshopConsumerReleaseContentResponseV1,
-  type WorkshopConsumerReleaseContentViewV1,
-  type WorkshopConsumerRegistryErrorCodeV1,
-  type WorkshopConsumerRegistryQueryResultV1,
-  type WorkshopConsumerRegistryQueryV1,
-  type WorkshopLocalPreviewDetailErrorCodeV1,
+  workshopPreviewWorkerViewStateSchemaV4,
+  workshopTavernApplyWorkerRequestCodec,
+  workshopTavernApplyWorkerResponseCodec,
   type WorkshopLocalPreviewDetailRequestV1,
   type WorkshopLocalPreviewDetailResponseV1,
-  type WorkshopTavernApplyPlanWorkerResponseV1,
-  type WorkshopTavernApplyWorkerResponseV1,
-  workshopPreviewWorkerViewStateSchemaV4,
   type WorkshopPreviewWorkerErrorCodeV2,
-  type WorkshopPreviewWorkerRequestV4,
+  type WorkshopPreviewWorkerRequestV5,
   type WorkshopPreviewWorkerResponseV4,
   type WorkshopPreviewWorkerViewStateV4,
-} from '@/modules/local-preview/worker';
+  type WorkshopTavernApplyPlanWorkerResponseV1,
+} from '@/modules/local-preview/worker/protocol';
+import {
+  WorkshopLocalPreviewDetailCancelledError,
+  WorkshopLocalPreviewDetailError,
+  WorkshopPreviewActionSupersededError,
+  WorkshopPreviewSessionTerminatedError,
+  WorkshopPreviewWorkerActionError,
+  WorkshopPreviewWorkerProtocolError,
+  WorkshopTavernApplyPlanError,
+} from './workshop-preview-errors';
 
 export const workshopPreviewRegistrySnapshotSourceSchemaV1 = z.enum([
   'current',
@@ -125,109 +105,25 @@ export type WorkshopPreviewSessionOptions = Readonly<{
   registryResources: WorkshopPreviewRegistryResourceBytesPort;
   lifecycleTarget?: WorkshopPreviewLifecycleTarget | null;
   createActionId?: () => string;
+  scheduleTimeout?: (
+    callback: () => void,
+    delayMilliseconds: number,
+  ) => ReturnType<typeof setTimeout>;
+  cancelTimeout?: (handle: ReturnType<typeof setTimeout>) => void;
 }>;
+
+export const WORKSHOP_PREVIEW_RELEASE_DOCUMENT_DEADLINE_MILLISECONDS = 30_000;
+
+class WorkshopPreviewReleaseDocumentDeadlineError extends Error {}
 
 export type WorkshopPreviewCardFile = Readonly<{
   size: number;
   arrayBuffer(): Promise<ArrayBuffer>;
 }>;
 
-export type WorkshopConsumerReleaseContentRequestOptions = Readonly<{
+export type WorkshopLocalPreviewDetailRequestOptions = Readonly<{
   signal?: AbortSignal;
 }>;
-
-export class WorkshopPreviewActionSupersededError extends Error {
-  readonly code = 'WORKSHOP_PREVIEW_ACTION_SUPERSEDED' as const;
-
-  constructor() {
-    super('Workshop preview action was superseded');
-    this.name = 'WorkshopPreviewActionSupersededError';
-  }
-}
-
-export class WorkshopPreviewSessionTerminatedError extends Error {
-  readonly code = 'WORKSHOP_PREVIEW_SESSION_TERMINATED' as const;
-
-  constructor() {
-    super('Workshop preview session has ended');
-    this.name = 'WorkshopPreviewSessionTerminatedError';
-  }
-}
-
-export class WorkshopPreviewWorkerActionError extends Error {
-  readonly code = 'WORKSHOP_PREVIEW_WORKER_ACTION_FAILED' as const;
-
-  constructor(readonly workerCode: WorkshopPreviewWorkerErrorCodeV2) {
-    super('Workshop preview check could not be completed');
-    this.name = 'WorkshopPreviewWorkerActionError';
-  }
-}
-
-export class WorkshopPreviewWorkerProtocolError extends Error {
-  readonly code = 'WORKSHOP_PREVIEW_WORKER_PROTOCOL_INVALID' as const;
-
-  constructor() {
-    super('Workshop preview Worker returned an invalid message');
-    this.name = 'WorkshopPreviewWorkerProtocolError';
-  }
-}
-
-export class WorkshopTavernApplyPlanError extends Error {
-  readonly code = 'WORKSHOP_TAVERN_APPLY_PLAN_FAILED' as const;
-
-  constructor(readonly workerCode: Extract<
-    WorkshopTavernApplyWorkerResponseV1,
-    { type: 'error' }
-  >['code']) {
-    super('Workshop Tavern apply plan could not be created');
-    this.name = 'WorkshopTavernApplyPlanError';
-  }
-}
-
-export class WorkshopConsumerRegistryQueryError extends Error {
-  readonly code = 'WORKSHOP_CONSUMER_REGISTRY_QUERY_FAILED' as const;
-
-  constructor(readonly workerCode: WorkshopConsumerRegistryErrorCodeV1) {
-    super('Workshop consumer Registry query could not be completed');
-    this.name = 'WorkshopConsumerRegistryQueryError';
-  }
-}
-
-export class WorkshopConsumerReleaseContentError extends Error {
-  readonly code = 'WORKSHOP_CONSUMER_RELEASE_CONTENT_FAILED' as const;
-
-  constructor(readonly workerCode: WorkshopConsumerReleaseContentErrorCodeV1) {
-    super('Workshop release content could not be loaded');
-    this.name = 'WorkshopConsumerReleaseContentError';
-  }
-}
-
-export class WorkshopConsumerReleaseContentCancelledError extends Error {
-  readonly code = 'WORKSHOP_CONSUMER_RELEASE_CONTENT_CANCELLED' as const;
-
-  constructor() {
-    super('Workshop release content request was cancelled');
-    this.name = 'WorkshopConsumerReleaseContentCancelledError';
-  }
-}
-
-export class WorkshopLocalPreviewDetailError extends Error {
-  readonly code = 'WORKSHOP_LOCAL_PREVIEW_DETAIL_FAILED' as const;
-
-  constructor(readonly workerCode: WorkshopLocalPreviewDetailErrorCodeV1) {
-    super('Workshop local preview detail could not be loaded');
-    this.name = 'WorkshopLocalPreviewDetailError';
-  }
-}
-
-export class WorkshopLocalPreviewDetailCancelledError extends Error {
-  readonly code = 'WORKSHOP_LOCAL_PREVIEW_DETAIL_CANCELLED' as const;
-
-  constructor() {
-    super('Workshop local preview detail request was cancelled');
-    this.name = 'WorkshopLocalPreviewDetailCancelledError';
-  }
-}
 
 type PendingStateAction = Readonly<{
   expected: 'state';
@@ -257,40 +153,6 @@ type PendingAction =
   | PendingStateAction
   | PendingFetchPlanAction
   | PendingResolutionAction;
-
-type PendingConsumerRegistryQuery = Readonly<{
-  query: WorkshopConsumerRegistryQueryV1;
-  resolve(result: WorkshopConsumerRegistryQueryResultV1): void;
-  reject(error: Error): void;
-}>;
-
-export type WorkshopConsumerReleaseContentViewResultV1 =
-  | Readonly<{ kind: 'entries'; projection: ConsumerReleaseEntryPageV1 }>
-  | Readonly<{ kind: 'assets'; projection: ConsumerReleaseAssetPageV1 }>
-  | Readonly<{ kind: 'readme'; projection: ConsumerReleaseReadmePageV1 }>
-  | Readonly<{ kind: 'styles'; projection: ConsumerReleaseStylePageV1 }>
-  | Readonly<{
-    kind: 'entry-detail';
-    projection: ConsumerReleaseEntryDetailPageV1;
-  }>
-  | Readonly<{
-    kind: 'style-detail';
-    projection: ConsumerReleaseStyleDetailPageV1;
-  }>;
-
-type PendingConsumerReleaseContent = {
-  readonly packageId: string;
-  readonly version: string;
-  readonly expected: 'overview' | WorkshopConsumerReleaseContentViewV1['kind'];
-  readonly view: WorkshopConsumerReleaseContentViewV1 | null;
-  readonly controller: AbortController;
-  readonly detachExternalAbort: () => void;
-  readonly resolve: (
-    result: ConsumerReleaseContentV1 | WorkshopConsumerReleaseContentViewResultV1,
-  ) => void;
-  readonly reject: (error: Error) => void;
-  fetchStarted: boolean;
-};
 
 type WorkshopLocalPreviewDetailSuccessV1 = Extract<
   WorkshopLocalPreviewDetailResponseV1,
@@ -334,56 +196,6 @@ type PendingTavernApplyPlan = Readonly<{
   reject(error: Error): void;
 }>;
 
-type WorkshopConsumerReleaseContentRequestPayload =
-  | Omit<Extract<WorkshopConsumerReleaseContentRequestV1, {
-    kind: 'open';
-  }>, 'channel' | 'requestId'>
-  | Omit<Extract<WorkshopConsumerReleaseContentRequestV1, {
-    kind: 'query';
-  }>, 'channel' | 'requestId'>;
-
-function consumerRegistryResultMatchesQuery(
-  query: WorkshopConsumerRegistryQueryV1,
-  result: WorkshopConsumerRegistryQueryResultV1,
-): boolean {
-  if (result.kind !== 'not-found') return result.kind === query.kind;
-  if (query.kind === 'publisher') return result.resource === 'publisher';
-  if (query.kind === 'latest-package') return result.resource === 'package';
-  if (query.kind === 'exact-release') {
-    return result.resource === 'package' || result.resource === 'release';
-  }
-  return false;
-}
-
-function consumerReleaseContentResultMatchesView(
-  view: WorkshopConsumerReleaseContentViewV1,
-  result: WorkshopConsumerReleaseContentViewResultV1,
-): boolean {
-  if (view.kind === 'entries' && result.kind === 'entries') {
-    return result.projection.offset === view.offset;
-  }
-  if (view.kind === 'assets' && result.kind === 'assets') {
-    return result.projection.offset === view.offset;
-  }
-  if (view.kind === 'styles' && result.kind === 'styles') {
-    return result.projection.offset === view.offset;
-  }
-  if (view.kind === 'readme' && result.kind === 'readme') {
-    return result.projection.page === null
-      ? view.offset === 0
-      : result.projection.page.offset === view.offset;
-  }
-  if (view.kind === 'entry-detail' && result.kind === 'entry-detail') {
-    return result.projection.entryId === view.entryId
-      && result.projection.page.offset === view.offset;
-  }
-  if (view.kind === 'style-detail' && result.kind === 'style-detail') {
-    return result.projection.path === view.path
-      && result.projection.page.offset === view.offset;
-  }
-  return false;
-}
-
 function localPreviewDetailMatchesExpectation(
   expected: LocalPreviewDetailExpectation,
   result: WorkshopLocalPreviewDetailSuccessV1,
@@ -404,8 +216,8 @@ function localPreviewDetailMatchesExpectation(
 }
 
 type WorkshopPreviewWorkerRequestPayload =
-  WorkshopPreviewWorkerRequestV4 extends infer Request
-    ? Request extends WorkshopPreviewWorkerRequestV4
+  WorkshopPreviewWorkerRequestV5 extends infer Request
+    ? Request extends WorkshopPreviewWorkerRequestV5
       ? Omit<Request, 'sessionRevision' | 'actionId'>
       : never
     : never;
@@ -499,13 +311,15 @@ function incompleteState(
 }
 
 function transferableBuffers(
-  request: WorkshopPreviewWorkerRequestV4,
+  request: WorkshopPreviewWorkerRequestV5,
 ): readonly Transferable[] {
   const bytes: Uint8Array[] = [];
   if (request.kind === 'bootstrap-registry') {
     bytes.push(request.descriptorBytes, request.indexBytes);
   } else if (request.kind === 'import-card') {
     bytes.push(request.cardBytes);
+  } else if (request.kind === 'import-tavern-snapshot') {
+    bytes.push(request.snapshotBytes);
   } else if (
     request.kind === 'complete-release-documents'
     || request.kind === 'complete-actual-release-documents'
@@ -540,15 +354,13 @@ export class WorkshopPreviewSession {
   readonly #registryResources: WorkshopPreviewRegistryResourceBytesPort;
   readonly #lifecycleTarget: WorkshopPreviewLifecycleTarget | null;
   readonly #createActionId: () => string;
+  readonly #scheduleTimeout: NonNullable<
+    WorkshopPreviewSessionOptions['scheduleTimeout']
+  >;
+  readonly #cancelTimeout: NonNullable<
+    WorkshopPreviewSessionOptions['cancelTimeout']
+  >;
   readonly #listeners = new Set<() => void>();
-  readonly #pendingConsumerRegistryQueries = new Map<
-    string,
-    PendingConsumerRegistryQuery
-  >();
-  readonly #pendingConsumerReleaseContent = new Map<
-    string,
-    PendingConsumerReleaseContent
-  >();
   readonly #pendingLocalPreviewDetails = new Map<
     string,
     PendingLocalPreviewDetail
@@ -596,6 +408,8 @@ export class WorkshopPreviewSession {
       ? defaultLifecycleTarget()
       : options.lifecycleTarget;
     this.#createActionId = options.createActionId ?? defaultActionId;
+    this.#scheduleTimeout = options.scheduleTimeout ?? setTimeout;
+    this.#cancelTimeout = options.cancelTimeout ?? clearTimeout;
   }
 
   getSnapshot = (): WorkshopPreviewWorkerViewStateV4 => this.#state;
@@ -643,8 +457,14 @@ export class WorkshopPreviewSession {
     }
     this.#ensureLifecycleRegistered();
     if (this.#startPromise) return this.#startPromise;
-    this.#startPromise = this.#startInternal();
-    return this.#startPromise;
+    const startPromise = this.#startInternal();
+    this.#startPromise = startPromise;
+    void startPromise.catch(() => {
+      if (this.#startPromise === startPromise) {
+        this.#startPromise = null;
+      }
+    });
+    return startPromise;
   }
 
   async importCardFile(
@@ -703,14 +523,15 @@ export class WorkshopPreviewSession {
   }
 
   async importTavernSnapshot(
-    snapshot: WorkshopTavernSnapshotV1,
+    snapshot: Readonly<{ snapshotId: string; snapshotBytes: Uint8Array }>,
   ): Promise<WorkshopPreviewWorkerViewStateV4> {
     const importGeneration = this.#supersedePendingCardImports();
     await this.#prepareImport();
     this.#assertCardImportCurrent(importGeneration);
     const state = await this.#dispatch({
       kind: 'import-tavern-snapshot',
-      snapshot,
+      snapshotId: snapshot.snapshotId,
+      snapshotBytes: snapshot.snapshotBytes,
     });
     if (this.#registrySnapshotSource === null) return state;
     const hydrated = await this.#hydrateActualReleaseDocuments();
@@ -755,7 +576,7 @@ export class WorkshopPreviewSession {
   }
 
   async applyDirectSwitch(
-    action: Extract<WorkshopPreviewWorkerRequestV4, {
+    action: Extract<WorkshopPreviewWorkerRequestV5, {
       kind: 'apply-direct-switch';
     }>['action'],
   ): Promise<WorkshopPreviewWorkerViewStateV4> {
@@ -773,7 +594,7 @@ export class WorkshopPreviewSession {
   async applyPackageContent(
     packageId: string,
     version: string,
-    operation: Extract<WorkshopPreviewWorkerRequestV4, {
+    operation: Extract<WorkshopPreviewWorkerRequestV5, {
       kind: 'apply-package-content';
     }>['operation'],
   ): Promise<WorkshopPreviewWorkerViewStateV4> {
@@ -832,7 +653,7 @@ export class WorkshopPreviewSession {
       nodeKind: 'component' | 'package';
       ownerId: string;
     }>,
-    options: WorkshopConsumerReleaseContentRequestOptions = {},
+    options: WorkshopLocalPreviewDetailRequestOptions = {},
   ): Promise<WorkshopLocalPreviewNodeDetailV1> {
     await this.#prepareImport();
     const result = await this.#dispatchLocalPreviewDetail({
@@ -849,7 +670,7 @@ export class WorkshopPreviewSession {
       version: string;
       entryId: string;
     }>,
-    options: WorkshopConsumerReleaseContentRequestOptions = {},
+    options: WorkshopLocalPreviewDetailRequestOptions = {},
   ): Promise<WorkshopLocalPreviewEntryContentDetailV1> {
     await this.#prepareImport();
     const result = await this.#dispatchLocalPreviewDetail({
@@ -901,15 +722,46 @@ export class WorkshopPreviewSession {
     const controller = new AbortController();
     this.#resourceAbortController?.abort();
     this.#resourceAbortController = controller;
+    const deadline = this.#scheduleTimeout(
+      () => controller.abort(
+        new WorkshopPreviewReleaseDocumentDeadlineError(),
+      ),
+      WORKSHOP_PREVIEW_RELEASE_DOCUMENT_DEADLINE_MILLISECONDS,
+    );
     let fetched: readonly Uint8Array[];
     try {
-      fetched = await this.#registryResources.fetchReleaseDocuments(
-        plan.resources,
-        { signal: controller.signal },
-      );
-    } catch {
-      this.#assertCurrentResourceFetch(controller, plan);
-      controller.abort();
+      try {
+        fetched = await this.#registryResources.fetchReleaseDocuments(
+          plan.resources,
+          { signal: controller.signal },
+        );
+      } catch {
+        if (
+          controller.signal.reason
+          instanceof WorkshopPreviewReleaseDocumentDeadlineError
+        ) {
+          this.#assertCurrentResourceFetchOwner(controller, plan);
+        } else {
+          this.#assertCurrentResourceFetch(controller, plan);
+          controller.abort();
+        }
+        this.#resourceAbortController = null;
+        this.#setState(incompleteState(
+          this.#state,
+          'RELEASE_DOCUMENT_CLOSURE_INVALID',
+        ));
+        throw new WorkshopPreviewWorkerActionError(
+          'RELEASE_DOCUMENT_CLOSURE_INVALID',
+        );
+      }
+    } finally {
+      this.#cancelTimeout(deadline);
+    }
+    if (
+      controller.signal.reason
+      instanceof WorkshopPreviewReleaseDocumentDeadlineError
+    ) {
+      this.#assertCurrentResourceFetchOwner(controller, plan);
       this.#resourceAbortController = null;
       this.#setState(incompleteState(
         this.#state,
@@ -937,9 +789,7 @@ export class WorkshopPreviewSession {
         'RELEASE_DOCUMENT_CLOSURE_INVALID',
       );
     }
-    const documents = fetchedValue.map((bytes) => ({
-      bytes: Uint8Array.from(bytes),
-    }));
+    const documents = fetchedValue.map((bytes) => ({ bytes }));
     return lane === 'actual'
       ? this.#dispatch({
         kind: 'complete-actual-release-documents',
@@ -953,79 +803,9 @@ export class WorkshopPreviewSession {
       });
   }
 
-  async queryConsumerRegistry(
-    query: WorkshopConsumerRegistryQueryV1,
-  ): Promise<WorkshopConsumerRegistryQueryResultV1> {
-    await this.start();
-    if (this.#terminated || this.#worker === null) {
-      throw new WorkshopPreviewSessionTerminatedError();
-    }
-    let requestId = this.#createActionId();
-    let attempts = 1;
-    while (this.#pendingConsumerRegistryQueries.has(requestId)) {
-      if (attempts >= 8) {
-        throw new WorkshopPreviewWorkerProtocolError();
-      }
-      requestId = this.#createActionId();
-      attempts += 1;
-    }
-    const request = encodeWorkshopConsumerRegistryRequest({
-      channel: 'consumer-registry',
-      requestId,
-      query,
-    });
-    const completion = new Promise<WorkshopConsumerRegistryQueryResultV1>(
-      (resolve, reject) => {
-        this.#pendingConsumerRegistryQueries.set(requestId, {
-          query,
-          resolve,
-          reject,
-        });
-      },
-    );
-    this.#worker.postMessage(request);
-    return completion;
-  }
-
-  async openConsumerReleaseContent(
-    packageId: string,
-    version: string,
-    options: WorkshopConsumerReleaseContentRequestOptions = {},
-  ): Promise<ConsumerReleaseContentV1> {
-    await this.start();
-    return this.#dispatchConsumerReleaseContent(
-      {
-        kind: 'open',
-        packageId,
-        version,
-      },
-      'overview',
-      options,
-    ) as Promise<ConsumerReleaseContentV1>;
-  }
-
-  async queryConsumerReleaseContent(
-    packageId: string,
-    version: string,
-    view: WorkshopConsumerReleaseContentViewV1,
-    options: WorkshopConsumerReleaseContentRequestOptions = {},
-  ): Promise<WorkshopConsumerReleaseContentViewResultV1> {
-    await this.start();
-    return this.#dispatchConsumerReleaseContent(
-      {
-        kind: 'query',
-        packageId,
-        version,
-        view,
-      },
-      view.kind,
-      options,
-    ) as Promise<WorkshopConsumerReleaseContentViewResultV1>;
-  }
-
   #dispatchLocalPreviewDetail(
     expected: LocalPreviewDetailExpectation,
-    options: WorkshopConsumerReleaseContentRequestOptions,
+    options: WorkshopLocalPreviewDetailRequestOptions,
   ): Promise<WorkshopLocalPreviewDetailSuccessV1> {
     if (this.#terminated || this.#worker === null) {
       return Promise.reject(new WorkshopPreviewSessionTerminatedError());
@@ -1094,16 +874,6 @@ export class WorkshopPreviewSession {
     this.#resourceAbortController = null;
     this.#pending?.reject(new WorkshopPreviewSessionTerminatedError());
     this.#pending = null;
-    for (const pending of this.#pendingConsumerRegistryQueries.values()) {
-      pending.reject(new WorkshopPreviewSessionTerminatedError());
-    }
-    this.#pendingConsumerRegistryQueries.clear();
-    for (const pending of this.#pendingConsumerReleaseContent.values()) {
-      pending.controller.abort();
-      pending.detachExternalAbort();
-      pending.reject(new WorkshopPreviewSessionTerminatedError());
-    }
-    this.#pendingConsumerReleaseContent.clear();
     this.#rejectAllLocalPreviewDetails(
       new WorkshopPreviewSessionTerminatedError(),
     );
@@ -1123,79 +893,11 @@ export class WorkshopPreviewSession {
     this.#notify();
   }
 
-  #dispatchConsumerReleaseContent(
-    payload: WorkshopConsumerReleaseContentRequestPayload,
-    expected: PendingConsumerReleaseContent['expected'],
-    options: WorkshopConsumerReleaseContentRequestOptions,
-  ): Promise<
-    ConsumerReleaseContentV1 | WorkshopConsumerReleaseContentViewResultV1
-  > {
-    if (this.#terminated || this.#worker === null) {
-      return Promise.reject(new WorkshopPreviewSessionTerminatedError());
-    }
-    if (options.signal?.aborted) {
-      return Promise.reject(new WorkshopConsumerReleaseContentCancelledError());
-    }
-    if (this.#pendingConsumerReleaseContent.size >= 16) {
-      return Promise.reject(new WorkshopConsumerReleaseContentError(
-        'CLIENT_PROFILE_LIMIT_EXCEEDED',
-      ));
-    }
-    const requestId = this.#createAuxiliaryRequestId();
-    const request = encodeWorkshopConsumerReleaseContentRequest({
-      channel: 'consumer-release-content',
-      requestId,
-      ...payload,
-    } as WorkshopConsumerReleaseContentRequestV1);
-    const controller = new AbortController();
-    const onExternalAbort = (): void => {
-      this.#cancelConsumerReleaseContent(requestId);
-    };
-    const detachExternalAbort = (): void => {
-      options.signal?.removeEventListener('abort', onExternalAbort);
-    };
-    const completion = new Promise<
-      ConsumerReleaseContentV1 | WorkshopConsumerReleaseContentViewResultV1
-    >((resolve, reject) => {
-      this.#pendingConsumerReleaseContent.set(requestId, {
-        packageId: payload.packageId,
-        version: payload.version,
-        expected,
-        view: payload.kind === 'query' ? payload.view : null,
-        controller,
-        detachExternalAbort,
-        resolve,
-        reject,
-        fetchStarted: false,
-      });
-    });
-    options.signal?.addEventListener('abort', onExternalAbort, { once: true });
-    if (options.signal?.aborted) {
-      this.#cancelConsumerReleaseContent(requestId);
-      return completion;
-    }
-    try {
-      this.#worker.postMessage(request);
-    } catch {
-      const pending = this.#pendingConsumerReleaseContent.get(requestId);
-      if (pending) {
-        this.#finishConsumerReleaseContent(
-          requestId,
-          pending,
-          new WorkshopPreviewWorkerProtocolError(),
-        );
-      }
-    }
-    return completion;
-  }
-
   #createAuxiliaryRequestId(): string {
     let requestId = this.#createActionId();
     let attempts = 1;
     while (
-      this.#pendingConsumerRegistryQueries.has(requestId)
-      || this.#pendingConsumerReleaseContent.has(requestId)
-      || this.#pendingLocalPreviewDetails.has(requestId)
+      this.#pendingLocalPreviewDetails.has(requestId)
       || this.#pendingTavernApplyPlans.has(requestId)
     ) {
       if (attempts >= 8) throw new WorkshopPreviewWorkerProtocolError();
@@ -1203,22 +905,6 @@ export class WorkshopPreviewSession {
       attempts += 1;
     }
     return requestId;
-  }
-
-  #cancelConsumerReleaseContent(requestId: string): void {
-    const pending = this.#pendingConsumerReleaseContent.get(requestId);
-    if (!pending) return;
-    this.#pendingConsumerReleaseContent.delete(requestId);
-    pending.controller.abort();
-    pending.detachExternalAbort();
-    pending.reject(new WorkshopConsumerReleaseContentCancelledError());
-    if (this.#worker && !this.#terminated) {
-      this.#worker.postMessage(encodeWorkshopConsumerReleaseContentRequest({
-        channel: 'consumer-release-content',
-        requestId,
-        kind: 'cancel',
-      }));
-    }
   }
 
   #cancelLocalPreviewDetail(requestId: string): void {
@@ -1238,8 +924,13 @@ export class WorkshopPreviewSession {
       loaded = workshopPreviewRegistryBytesSchemaV1.parse(
         await this.#registryBytes.loadForWorker(),
       );
-    } catch {
-      throw new WorkshopPreviewWorkerActionError('REGISTRY_INVALID');
+    } catch (error) {
+      throw new WorkshopPreviewWorkerActionError(
+        error instanceof RegistrySnapshotFreshnessError
+          && error.code === 'REGISTRY_SNAPSHOT_EXPIRED'
+          ? 'SNAPSHOT_EXPIRED'
+          : 'REGISTRY_INVALID',
+      );
     }
     if (this.#terminated || worker !== this.#worker) {
       throw new WorkshopPreviewSessionTerminatedError();
@@ -1323,7 +1014,7 @@ export class WorkshopPreviewSession {
       ...payload,
       sessionRevision,
       actionId,
-    } as WorkshopPreviewWorkerRequestV4);
+    } as WorkshopPreviewWorkerRequestV5);
     this.#setState(checkingState(this.#state));
 
     const completion = new Promise<
@@ -1385,18 +1076,6 @@ export class WorkshopPreviewSession {
     }
 
     try {
-      const contentResponse = decodeWorkshopConsumerReleaseContentResponse(input);
-      const pending = this.#pendingConsumerReleaseContent.get(
-        contentResponse.requestId,
-      );
-      if (!pending) return;
-      this.#handleConsumerReleaseContentResponse(contentResponse, pending);
-      return;
-    } catch {
-      // Consumer catalog and preview actions use separate protocol lineages.
-    }
-
-    try {
       const detailResponse = decodeWorkshopLocalPreviewDetailResponse(input);
       const pending = this.#pendingLocalPreviewDetails.get(
         detailResponse.requestId,
@@ -1438,35 +1117,7 @@ export class WorkshopPreviewSession {
       pending.resolve(freezeTree(detailResponse.result));
       return;
     } catch {
-      // Registry and preview actions use separate protocol lineages.
-    }
-
-    try {
-      const consumerResponse = decodeWorkshopConsumerRegistryResponse(input);
-      const pending = this.#pendingConsumerRegistryQueries.get(
-        consumerResponse.requestId,
-      );
-      if (!pending) return;
-      this.#pendingConsumerRegistryQueries.delete(consumerResponse.requestId);
-      if (consumerResponse.status === 'error') {
-        pending.reject(new WorkshopConsumerRegistryQueryError(
-          consumerResponse.code,
-        ));
-      } else {
-        if (!consumerRegistryResultMatchesQuery(
-          pending.query,
-          consumerResponse.result,
-        )) {
-          const error = new WorkshopPreviewWorkerProtocolError();
-          pending.reject(error);
-          this.#endFromWorkerFailure(error);
-          return;
-        }
-        pending.resolve(freezeTree(consumerResponse.result));
-      }
-      return;
-    } catch {
-      // Preview actions use a separate protocol lineage on the same Worker.
+      // Preview details and actions use separate protocol lineages.
     }
 
     let response;
@@ -1545,202 +1196,6 @@ export class WorkshopPreviewSession {
     pending.resolve(state);
   }
 
-  #handleConsumerReleaseContentResponse(
-    response: WorkshopConsumerReleaseContentResponseV1,
-    pending: PendingConsumerReleaseContent,
-  ): void {
-    if (response.status === 'fetch') {
-      if (pending.expected !== 'overview' || pending.fetchStarted) {
-        this.#endFromWorkerFailure(new WorkshopPreviewWorkerProtocolError());
-        return;
-      }
-      pending.fetchStarted = true;
-      void this.#continueConsumerReleaseContentFetch(
-        response.requestId,
-        response.continuationId,
-        response.resource,
-        pending,
-      );
-      return;
-    }
-    if (response.status === 'error') {
-      const error = new WorkshopConsumerReleaseContentError(response.code);
-      if (response.code === 'SNAPSHOT_EXPIRED') {
-        this.#rejectAllConsumerReleaseContent(error);
-        return;
-      }
-      this.#finishConsumerReleaseContent(
-        response.requestId,
-        pending,
-        error,
-      );
-      return;
-    }
-
-    let decoded:
-      | ConsumerReleaseContentV1
-      | WorkshopConsumerReleaseContentViewResultV1;
-    try {
-      if (pending.expected === 'overview' && response.result.kind === 'overview') {
-        decoded = consumerReleaseContentCodec.decode(
-          response.result.projection,
-        ).data;
-      } else if (pending.expected === 'entries' && response.result.kind === 'entries') {
-        decoded = {
-          kind: 'entries',
-          projection: consumerReleaseEntryPageCodec.decode(
-            response.result.projection,
-          ).data,
-        };
-      } else if (pending.expected === 'assets' && response.result.kind === 'assets') {
-        decoded = {
-          kind: 'assets',
-          projection: consumerReleaseAssetPageCodec.decode(
-            response.result.projection,
-          ).data,
-        };
-      } else if (pending.expected === 'readme' && response.result.kind === 'readme') {
-        decoded = {
-          kind: 'readme',
-          projection: consumerReleaseReadmePageCodec.decode(
-            response.result.projection,
-          ).data,
-        };
-      } else if (pending.expected === 'styles' && response.result.kind === 'styles') {
-        decoded = {
-          kind: 'styles',
-          projection: consumerReleaseStylePageCodec.decode(
-            response.result.projection,
-          ).data,
-        };
-      } else if (
-        pending.expected === 'entry-detail'
-        && response.result.kind === 'entry-detail'
-      ) {
-        decoded = {
-          kind: 'entry-detail',
-          projection: consumerReleaseEntryDetailPageCodec.decode(
-            response.result.projection,
-          ).data,
-        };
-      } else if (
-        pending.expected === 'style-detail'
-        && response.result.kind === 'style-detail'
-      ) {
-        decoded = {
-          kind: 'style-detail',
-          projection: consumerReleaseStyleDetailPageCodec.decode(
-            response.result.projection,
-          ).data,
-        };
-      } else {
-        throw new WorkshopPreviewWorkerProtocolError();
-      }
-      const projection = 'projection' in decoded ? decoded.projection : decoded;
-      if (
-        projection.packageId !== pending.packageId
-        || projection.version !== pending.version
-        || (pending.view !== null && (
-          !('projection' in decoded)
-          || !consumerReleaseContentResultMatchesView(pending.view, decoded)
-        ))
-      ) {
-        throw new WorkshopPreviewWorkerProtocolError();
-      }
-    } catch {
-      const error = new WorkshopPreviewWorkerProtocolError();
-      this.#finishConsumerReleaseContent(response.requestId, pending, error);
-      this.#endFromWorkerFailure(error);
-      return;
-    }
-
-    this.#pendingConsumerReleaseContent.delete(response.requestId);
-    pending.detachExternalAbort();
-    pending.resolve(freezeTree(decoded));
-  }
-
-  async #continueConsumerReleaseContentFetch(
-    requestId: string,
-    continuationId: string,
-    resource: WorkshopPreviewReleaseDocumentFetchResourceV1,
-    pending: PendingConsumerReleaseContent,
-  ): Promise<void> {
-    try {
-      const documents = await this.#registryResources.fetchReleaseDocuments(
-        [resource],
-        { signal: pending.controller.signal },
-      );
-      if (
-        this.#pendingConsumerReleaseContent.get(requestId) !== pending
-        || pending.controller.signal.aborted
-      ) return;
-      const document = documents[0];
-      if (
-        documents.length !== 1
-        || !(document instanceof Uint8Array)
-        || document.byteLength !== resource.byteLength
-      ) {
-        throw new WorkshopConsumerReleaseContentError('RELEASE_DOCUMENT_INVALID');
-      }
-      const request = encodeWorkshopConsumerReleaseContentRequest({
-        channel: 'consumer-release-content',
-        requestId,
-        kind: 'complete',
-        continuationId,
-        bytes: Uint8Array.from(document),
-      });
-      if (request.data.kind !== 'complete') {
-        throw new WorkshopPreviewWorkerProtocolError();
-      }
-      if (!this.#worker || this.#terminated) {
-        throw new WorkshopPreviewSessionTerminatedError();
-      }
-      this.#worker.postMessage(request, [request.data.bytes.buffer]);
-    } catch (error) {
-      if (this.#pendingConsumerReleaseContent.get(requestId) !== pending) return;
-      this.#finishConsumerReleaseContent(
-        requestId,
-        pending,
-        error instanceof WorkshopPreviewSessionTerminatedError
-          ? error
-          : new WorkshopConsumerReleaseContentError('RELEASE_DOCUMENT_INVALID'),
-      );
-      if (this.#worker && !this.#terminated) {
-        try {
-          this.#worker.postMessage(encodeWorkshopConsumerReleaseContentRequest({
-            channel: 'consumer-release-content',
-            requestId,
-            kind: 'cancel',
-          }));
-        } catch {
-          // The request is already settled; Worker error handlers own teardown.
-        }
-      }
-    }
-  }
-
-  #finishConsumerReleaseContent(
-    requestId: string,
-    pending: PendingConsumerReleaseContent,
-    error: Error,
-  ): void {
-    if (this.#pendingConsumerReleaseContent.get(requestId) !== pending) return;
-    this.#pendingConsumerReleaseContent.delete(requestId);
-    pending.controller.abort();
-    pending.detachExternalAbort();
-    pending.reject(error);
-  }
-
-  #rejectAllConsumerReleaseContent(error: Error): void {
-    const pendingRequests = [...this.#pendingConsumerReleaseContent.values()];
-    this.#pendingConsumerReleaseContent.clear();
-    for (const pending of pendingRequests) {
-      pending.controller.abort();
-      pending.detachExternalAbort();
-      pending.reject(error);
-    }
-  }
-
   #finishLocalPreviewDetail(
     requestId: string,
     pending: PendingLocalPreviewDetail,
@@ -1793,6 +1248,16 @@ export class WorkshopPreviewSession {
     controller: AbortController,
     plan: ReleaseDocumentFetchPlan,
   ): void {
+    this.#assertCurrentResourceFetchOwner(controller, plan);
+    if (controller.signal.aborted) {
+      throw new WorkshopPreviewActionSupersededError();
+    }
+  }
+
+  #assertCurrentResourceFetchOwner(
+    controller: AbortController,
+    plan: ReleaseDocumentFetchPlan,
+  ): void {
     if (this.#terminated || this.#worker === null) {
       throw new WorkshopPreviewSessionTerminatedError();
     }
@@ -1800,8 +1265,7 @@ export class WorkshopPreviewSession {
       throw new WorkshopPreviewWorkerActionError('READ_ONLY');
     }
     if (
-      controller.signal.aborted
-      || this.#resourceAbortController !== controller
+      this.#resourceAbortController !== controller
       || this.#sessionRevision !== plan.sessionRevision
     ) {
       throw new WorkshopPreviewActionSupersededError();

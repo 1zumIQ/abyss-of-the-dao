@@ -65,6 +65,7 @@ async function currentBase(
 function succeeded(
   kind: 'card_manifests_changed' | 'snapshot_renewal' = 'card_manifests_changed',
   recovery: 'committed' | 'recovered' = 'committed',
+  hasMore = false,
 ): RegistryMetadataQueueDrainResult {
   return Object.freeze({
     status: 'succeeded',
@@ -73,6 +74,7 @@ function succeeded(
     generation: '2',
     changed: true,
     recovery,
+    hasMore,
   });
 }
 
@@ -102,6 +104,10 @@ function createPort(input: Readonly<{
   return {
     drainNextMetadataRequest: async () => {
       events.push('drain');
+      return drainResults.shift() ?? Object.freeze({ status: 'empty' });
+    },
+    publishPreparedSnapshotRenewal: async () => {
+      events.push('renew');
       return drainResults.shift() ?? Object.freeze({ status: 'empty' });
     },
     readMaintenanceBase,
@@ -151,6 +157,41 @@ async function packageFixture() {
       },
     }],
   } as const;
+}
+
+async function manifestSensitivePackageFixtures() {
+  const dependency = await packageFixture();
+  const dependentRecordId = '018f2000-0000-7000-8000-000000000003';
+  const dependentRelease = dependency.releases[0];
+  const dependent = {
+    ...dependency,
+    packageId: `mod:${dependency.publisher.publisherId}.drift_conflict_fixture`,
+    releases: [{
+      ...dependentRelease,
+      displayName: 'Drift conflict fixture',
+      counts: {
+        ...dependentRelease.counts,
+        conflicts: 1,
+      },
+      dependencies: {
+        [dependency.packageId]: '>=1.0.0 <2.0.0',
+      },
+      conflicts: {
+        'daoyuan.core': '>=5.2.0 <6.0.0',
+      },
+      releaseDocument: {
+        ...dependentRelease.releaseDocument,
+        pathname: (
+          `packages/${dependentRecordId}/releases/1.0.0/release-document.json`
+        ),
+      },
+      artifact: {
+        ...dependentRelease.artifact,
+        pathname: `packages/${dependentRecordId}/releases/1.0.0/artifact.dymod`,
+      },
+    }],
+  } as const;
+  return [dependency, dependent] as const;
 }
 
 describe('Workshop Registry maintenance', () => {
@@ -290,7 +331,7 @@ describe('Workshop Registry maintenance', () => {
     });
   });
 
-  it('fails closed with resolver-required for drift over a nonempty package directory', async () => {
+  it('recomputes compatibility before upgrading a nonempty package directory', async () => {
     const [v51, v52] = await Promise.all([
       loadPublishedCardManifest('5.1.0'),
       loadPublishedCardManifest('5.2.0'),
@@ -299,22 +340,35 @@ describe('Workshop Registry maintenance', () => {
       cardManifests: [v51],
       packages: [await packageFixture()],
     });
+    const base = await currentBase(index.verifiedIndex);
+    const target = createRegistryCardManifestSetV2([v51, v52]);
     const port = createPort({
-      base: await currentBase(index.verifiedIndex),
-      drainResults: [{ status: 'empty' }],
+      base,
+      drainResults: [{ status: 'empty' }, succeeded()],
     });
 
     await expect(createWorkshopRegistryMaintenanceService({
       publication: port,
       loadCardManifests: async () => [v51, v52],
       now: () => NOW,
-    }).runMaintenance()).rejects.toMatchObject({
-      code: 'REGISTRY_MAINTENANCE_RESOLVER_REQUIRED',
+    }).runMaintenance()).resolves.toMatchObject({
+      action: {
+        kind: 'card_manifests_changed',
+        generation: '2',
+      },
     });
-    expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
+    expect(port.prepareMaintenanceRequest).toHaveBeenCalledOnce();
+    expect(port.prepareMaintenanceRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        idempotencyPrefix: (
+          `maintenance:v2:card-manifests:base:${base.descriptorHash}:target:${target.hash}`
+        ),
+        expectedHeadDescriptorHash: base.descriptorHash,
+      }),
+    );
   });
 
-  it('renews the pinned verified Index when manifest drift still requires a solver', async () => {
+  it('upgrades compatible drift instead of renewing the old Index near expiry', async () => {
     const [v51, v52] = await Promise.all([
       loadPublishedCardManifest('5.1.0'),
       loadPublishedCardManifest('5.2.0'),
@@ -327,9 +381,11 @@ describe('Workshop Registry maintenance', () => {
       index.verifiedIndex,
       '2026-07-14T04:04:05.006Z',
     );
+    const events: string[] = [];
     const port = createPort({
       base,
-      drainResults: [{ status: 'empty' }, succeeded('snapshot_renewal')],
+      drainResults: [{ status: 'empty' }, succeeded('card_manifests_changed')],
+      events,
     });
 
     await expect(createWorkshopRegistryMaintenanceService({
@@ -337,7 +393,7 @@ describe('Workshop Registry maintenance', () => {
       loadCardManifests: async () => [v51, v52],
       now: () => NOW,
     }).runMaintenance()).resolves.toMatchObject({
-      action: { kind: 'snapshot_renewal', generation: '2' },
+      action: { kind: 'card_manifests_changed', generation: '2' },
     });
 
     expect(port.prepareMaintenanceRequest).toHaveBeenCalledOnce();
@@ -345,13 +401,135 @@ describe('Workshop Registry maintenance', () => {
     expect(preparation.expectedHeadDescriptorHash).toBe(base.descriptorHash);
     expect(registrySnapshotPublicationSourceCodec.decode(
       preparation.sourceEnvelope,
-    ).data).toEqual({
-      kind: 'snapshot_renewal',
-      indexIdentity: {
-        sha256: index.verifiedIndex.identity.sha256,
-        byteLength: index.verifiedIndex.identity.byteLength,
+    ).data).toMatchObject({
+      kind: 'card_manifests_changed',
+      cardManifests: [
+        { coreVersion: '5.1.0' },
+        { coreVersion: '5.2.0' },
+      ],
+    });
+    expect(events).not.toContain('renew');
+  });
+
+  it('does not renew across compatible drift while a bounded backlog remains', async () => {
+    const [v51, v52] = await Promise.all([
+      loadPublishedCardManifest('5.1.0'),
+      loadPublishedCardManifest('5.2.0'),
+    ]);
+    const index = await composeRegistryBootstrapBaseV1({
+      cardManifests: [v51],
+      packages: [await packageFixture()],
+    });
+    const events: string[] = [];
+    const port = createPort({
+      base: await currentBase(
+        index.verifiedIndex,
+        '2026-07-14T04:04:05.006Z',
+      ),
+      drainResults: Array.from(
+        { length: WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS },
+        () => succeeded('card_manifests_changed', 'committed', true),
+      ),
+      events,
+    });
+
+    await expect(createWorkshopRegistryMaintenanceService({
+      publication: port,
+      loadCardManifests: async () => [v51, v52],
+      now: () => NOW,
+    }).runMaintenance()).resolves.toMatchObject({
+      initialDrain: {
+        succeededCount: WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS,
+        hasMore: true,
+      },
+      action: { kind: 'none', reason: 'backlog_remaining' },
+    });
+
+    expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
+    expect(events.filter((event) => event === 'drain')).toHaveLength(
+      WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS,
+    );
+    expect(events).not.toContain('renew');
+  });
+
+  it('fails closed and never renews when drift is incompatible', async () => {
+    const [v51, v52] = await Promise.all([
+      loadPublishedCardManifest('5.1.0'),
+      loadPublishedCardManifest('5.2.0'),
+    ]);
+    const index = await composeRegistryBootstrapBaseV1({
+      cardManifests: [v51],
+      packages: await manifestSensitivePackageFixtures(),
+    });
+    const events: string[] = [];
+    const port = createPort({
+      base: await currentBase(
+        index.verifiedIndex,
+        '2026-07-14T04:04:05.006Z',
+      ),
+      drainResults: [{ status: 'empty' }],
+      events,
+    });
+
+    await expect(createWorkshopRegistryMaintenanceService({
+      publication: port,
+      loadCardManifests: async () => [v52],
+      now: () => NOW,
+    }).runMaintenance()).rejects.toMatchObject({
+      code: 'REGISTRY_MAINTENANCE_DRIFT_INCOMPATIBLE',
+      cause: {
+        code: 'REGISTRY_CARD_MANIFEST_DRIFT_INCOMPATIBLE',
+        reason: 'release_incompatible',
       },
     });
+
+    expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
+    expect(events).not.toContain('renew');
+  });
+
+  it('fails closed and exposes recomputation failure without signing either Index', async () => {
+    const [v51, v52] = await Promise.all([
+      loadPublishedCardManifest('5.1.0'),
+      loadPublishedCardManifest('5.2.0'),
+    ]);
+    const index = await composeRegistryBootstrapBaseV1({
+      cardManifests: [v51],
+      packages: [await packageFixture()],
+    });
+    const events: string[] = [];
+    const port = createPort({
+      base: await currentBase(
+        index.verifiedIndex,
+        '2026-07-14T04:04:05.006Z',
+      ),
+      drainResults: [{ status: 'empty' }],
+      events,
+    });
+    const originalDigest = globalThis.crypto.subtle.digest.bind(
+      globalThis.crypto.subtle,
+    );
+    const digest = vi.spyOn(globalThis.crypto.subtle, 'digest')
+      .mockImplementationOnce(originalDigest)
+      .mockRejectedValue(new Error('digest unavailable'));
+
+    try {
+      await expect(createWorkshopRegistryMaintenanceService({
+        publication: port,
+        loadCardManifests: async () => [v51, v52],
+        now: () => NOW,
+      }).runMaintenance()).rejects.toMatchObject({
+        code: 'REGISTRY_MAINTENANCE_DRIFT_RECOMPUTATION_FAILED',
+        cause: {
+          code: 'REGISTRY_CARD_MANIFEST_DRIFT_RECOMPUTATION_FAILED',
+          reason: 'catalog_invalid',
+        },
+      });
+    } finally {
+      digest.mockRestore();
+    }
+
+    expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
+    expect(events).not.toContain('renew');
   });
 
   it('does not renew an expired descriptor', async () => {
@@ -440,27 +618,85 @@ describe('Workshop Registry maintenance', () => {
     expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
   });
 
-  it('stops after the bounded drain and never inspects mutable Git state', async () => {
+  it('reports exact-limit/no-more without claiming a fifth request', async () => {
     const v51 = await loadPublishedCardManifest('5.1.0');
     const index = await composeRegistryBootstrapBaseV1({
       cardManifests: [v51],
       packages: [],
     });
+    const events: string[] = [];
     const port = createPort({
       base: await currentBase(index.verifiedIndex),
-      drainResults: Array.from(
-        { length: WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS },
-        () => succeeded(),
-      ),
+      drainResults: [
+        ...Array.from(
+          { length: WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS - 1 },
+          () => succeeded('card_manifests_changed', 'committed', true),
+        ),
+        succeeded(),
+      ],
+      events,
     });
 
     await expect(createWorkshopRegistryMaintenanceService({
       publication: port,
       loadCardManifests: async () => [v51],
-    }).runMaintenance()).rejects.toMatchObject({
-      code: 'REGISTRY_MAINTENANCE_QUEUE_LIMIT_REACHED',
+      now: () => NOW,
+    }).runMaintenance()).resolves.toMatchObject({
+      initialDrain: {
+        succeededCount: WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS,
+        recoveredCount: 0,
+        hasMore: false,
+      },
+      action: { kind: 'none', reason: 'descriptor_fresh' },
     });
-    expect(port.readMaintenanceBase).not.toHaveBeenCalled();
+    expect(port.readMaintenanceBase).toHaveBeenCalledOnce();
+    expect(events.filter((event) => event === 'drain')).toHaveLength(
+      WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS,
+    );
+  });
+
+  it('renews the exact current descriptor after a bounded drain reports backlog', async () => {
+    const v51 = await loadPublishedCardManifest('5.1.0');
+    const index = await composeRegistryBootstrapBaseV1({
+      cardManifests: [v51],
+      packages: [],
+    });
+    const events: string[] = [];
+    const port = createPort({
+      base: await currentBase(
+        index.verifiedIndex,
+        '2026-07-14T04:04:05.006Z',
+      ),
+      drainResults: [
+        ...Array.from(
+          { length: WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS },
+          () => succeeded('card_manifests_changed', 'committed', true),
+        ),
+        succeeded('snapshot_renewal', 'recovered', true),
+      ],
+      events,
+    });
+
+    await expect(createWorkshopRegistryMaintenanceService({
+      publication: port,
+      loadCardManifests: async () => [v51],
+      now: () => NOW,
+    }).runMaintenance()).resolves.toMatchObject({
+      initialDrain: {
+        succeededCount: WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS,
+        recoveredCount: 0,
+        hasMore: true,
+      },
+      action: {
+        kind: 'snapshot_renewal',
+        recovery: 'recovered',
+      },
+    });
+    expect(port.prepareMaintenanceRequest).toHaveBeenCalledOnce();
+    expect(events.filter((event) => event === 'drain')).toHaveLength(
+      WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS,
+    );
+    expect(events.filter((event) => event === 'renew')).toHaveLength(1);
   });
 
   it('treats response-loss recovery as a completed drain before checking drift', async () => {

@@ -8,27 +8,29 @@ import { useWorkshopBrowserAuth } from './useWorkshopBrowserAuth';
 
 let nextOpaqueScopeId = 0;
 
-function createOpaqueScopeKey(_sessionRevision: unknown): string {
+function createOpaqueScopeKey(_sessionAuthority: unknown): string {
   nextOpaqueScopeId += 1;
   return `workshop-data-scope-${nextOpaqueScopeId}`;
 }
 
 /**
  * This is the only client-data component that observes the auth lifecycle.
- * Private resource hooks remain credential-agnostic; a session application
- * replaces their complete in-memory SWR cache by remounting the scoped route
- * subtree. Anonymous preview and bridge lifecycles must stay outside.
+ * Private resource hooks remain credential-agnostic. A principal authority
+ * change rotates their opaque SWR key space while leaving the private route
+ * subtree mounted. Same-account session refreshes retain both the cache scope
+ * and every local interaction state. Anonymous preview and bridge lifecycles
+ * must stay outside.
  */
 export function WorkshopDataScopeBridge({
   children,
 }: Readonly<{ children: ReactNode }>) {
   const { snapshot } = useWorkshopBrowserAuth();
   const scopeKey = useMemo(
-    () => createOpaqueScopeKey(snapshot.sessionRevision),
-    [snapshot.sessionRevision],
+    () => createOpaqueScopeKey(snapshot.session?.sessionKey),
+    [snapshot.session?.sessionKey],
   );
   return (
-    <WorkshopDataProvider key={scopeKey}>
+    <WorkshopDataProvider scopeKey={scopeKey}>
       {children}
     </WorkshopDataProvider>
   );

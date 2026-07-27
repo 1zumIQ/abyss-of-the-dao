@@ -24,7 +24,7 @@ export function ConsumerReleaseTextFragment({
         <span>{caption}</span>
         <div>
           <button
-            className="c-btn c-btn--ghost c-btn--sm"
+            className="c-button c-button--ghost c-button--sm"
             type="button"
             disabled={!previousAvailable || pending}
             onClick={onPrevious}
@@ -32,7 +32,7 @@ export function ConsumerReleaseTextFragment({
             上一段
           </button>
           <button
-            className="c-btn c-btn--ghost c-btn--sm"
+            className="c-button c-button--ghost c-button--sm"
             type="button"
             disabled={nextOffset === null || pending}
             onClick={onNext}

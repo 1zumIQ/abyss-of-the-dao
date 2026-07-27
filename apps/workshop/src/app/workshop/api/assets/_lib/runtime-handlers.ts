@@ -1,6 +1,8 @@
 import 'server-only';
 
-import { getWorkshopImageAssetRequestService } from '@/modules/assets/server';
+import {
+  getWorkshopImageAssetRequestService,
+} from '@/app/workshop/api/_lib/image-asset-runtime';
 
 import { createWorkshopAssetHttpHandlers } from './handlers';
 

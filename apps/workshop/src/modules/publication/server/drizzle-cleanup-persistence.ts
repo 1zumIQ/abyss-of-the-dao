@@ -15,7 +15,6 @@ import {
   sql,
 } from 'drizzle-orm';
 
-import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   blobCleanupItemDataSchemaV3,
   publicationFailureCodec,
@@ -23,6 +22,7 @@ import {
   type BlobCleanupItemDataV3,
   type PublicationFailureV1,
 } from '@/modules/publication/domain';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 import {
   workshopBlobCleanupBatches,
   workshopBlobCleanupItems,
@@ -32,9 +32,10 @@ import {
   workshopPackages,
 } from '@/platform/database/schema';
 
-import type {
-  PublicationCleanupClaim,
-  WorkshopPublicationCleanupRuntimePersistence,
+import {
+  PUBLICATION_CLEANUP_INCOMPLETE_FAILURE,
+  type PublicationCleanupClaim,
+  type WorkshopPublicationCleanupRuntimePersistence,
 } from './cleanup-service';
 import { decodePersistedPublicationFailure } from './canonical';
 
@@ -88,12 +89,6 @@ const cleanupBlockedFailure = safeFailure(
   false,
   'Publication cleanup is blocked by a live or published source identity',
 );
-const cleanupIncompleteFailure = safeFailure(
-  'PUBLICATION_CLEANUP_INCOMPLETE',
-  true,
-  'Publication cleanup has remaining objects to verify',
-);
-
 function destination(row: CleanupItemRow) {
   if (
     row.url === null
@@ -280,7 +275,7 @@ WorkshopPublicationCleanupRuntimePersistence<WorkshopDatabaseTransaction> {
           ),
         )),
       );
-      const batches = await transaction.select().from(
+      const candidateBatches = await transaction.select().from(
         workshopBlobCleanupBatches,
       ).where(and(
         eq(workshopBlobCleanupBatches.environment, input.environment),
@@ -305,9 +300,11 @@ WorkshopPublicationCleanupRuntimePersistence<WorkshopDatabaseTransaction> {
       )).orderBy(
         asc(workshopBlobCleanupBatches.updatedAt),
         asc(workshopBlobCleanupBatches.cleanupBatchId),
-      ).limit(input.limit).for('update', { skipLocked: true });
+      ).limit(input.limit + 1).for('update', { skipLocked: true });
 
       const claims: PublicationCleanupClaim[] = [];
+      let hasMore = candidateBatches.length > input.limit;
+      const batches = candidateBatches.slice(0, input.limit);
       for (const batch of batches) {
         if (batch.status === 'failed') {
           try {
@@ -377,24 +374,32 @@ WorkshopPublicationCleanupRuntimePersistence<WorkshopDatabaseTransaction> {
         }
 
         if (claimedBatch.status === 'waiting_for_workflows') {
-          const runs = await transaction.select({
+          const candidateRuns = await transaction.select({
             workflowRunId: workshopBlobCleanupRuns.workflowRunId,
           }).from(workshopBlobCleanupRuns).where(and(
             eq(workshopBlobCleanupRuns.cleanupBatchId, batch.cleanupBatchId),
             eq(workshopBlobCleanupRuns.status, 'active'),
-          )).orderBy(asc(workshopBlobCleanupRuns.workflowRunId));
+          )).orderBy(asc(workshopBlobCleanupRuns.workflowRunId)).limit(
+            input.maxWorkflowRunsPerBatch + 1,
+          );
+          const hasMoreRuns = candidateRuns.length > input.maxWorkflowRunsPerBatch;
+          const runs = candidateRuns.slice(0, input.maxWorkflowRunsPerBatch);
+          hasMore ||= hasMoreRuns;
           claims.push(Object.freeze({
             kind: 'waiting',
             cleanupBatchId: batch.cleanupBatchId,
             claimUpdatedAt,
             workflowRuns: Object.freeze(runs.map((run) => Object.freeze(run))),
+            hasMoreRuns,
           }));
           continue;
         }
 
+        const dueRows = itemRows.filter((row) => dueItem(row, claimedAt));
+        const hasMoreItems = dueRows.length > input.maxItemsPerBatch;
+        hasMore ||= hasMoreItems;
         const claimedItems: BlobCleanupItemDataV3[] = [];
-        for (const row of itemRows) {
-          if (!dueItem(row, claimedAt)) continue;
+        for (const row of dueRows.slice(0, input.maxItemsPerBatch)) {
           const claimedItem = destination(row) === null
             ? row
             : await moveToDeleting(transaction, row);
@@ -405,9 +410,30 @@ WorkshopPublicationCleanupRuntimePersistence<WorkshopDatabaseTransaction> {
           cleanupBatchId: batch.cleanupBatchId,
           claimUpdatedAt,
           items: Object.freeze(claimedItems),
+          hasMoreItems,
         }));
       }
-      return Object.freeze(claims);
+      return Object.freeze({
+        claims: Object.freeze(claims),
+        hasMore,
+      });
+    },
+
+    async renewBatchClaim(transaction, input) {
+      const renewedAt = new Date(input.renewedAt);
+      if (renewedAt <= new Date(input.claimUpdatedAt)) {
+        throw new RangeError('Publication cleanup heartbeat must advance its fence');
+      }
+      const [renewed] = await transaction.update(workshopBlobCleanupBatches).set({
+        updatedAt: renewedAt,
+      }).where(and(
+        eq(workshopBlobCleanupBatches.cleanupBatchId, input.cleanupBatchId),
+        inArray(workshopBlobCleanupBatches.status, ['waiting_for_workflows', 'running']),
+        eq(workshopBlobCleanupBatches.updatedAt, new Date(input.claimUpdatedAt)),
+      )).returning({
+        updatedAt: workshopBlobCleanupBatches.updatedAt,
+      });
+      return renewed ? iso(renewed.updatedAt) : null;
     },
 
     async recordWorkflowRunsTerminal(transaction, input) {
@@ -592,7 +618,7 @@ WorkshopPublicationCleanupRuntimePersistence<WorkshopDatabaseTransaction> {
       ));
       const deletedItemCount = deleted?.value ?? 0;
       if (deletedItemCount !== batch.itemCount) {
-        const failure = failureEnvelope(cleanupIncompleteFailure);
+        const failure = failureEnvelope(PUBLICATION_CLEANUP_INCOMPLETE_FAILURE);
         await transaction.update(workshopBlobCleanupBatches).set({
           status: 'failed',
           deletedItemCount,

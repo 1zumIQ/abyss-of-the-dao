@@ -1,20 +1,25 @@
-import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 
-import { WorkshopHistoryTracker } from '@/modules/authoring/ui';
-import { WorkshopTavernBridgeLifecycle } from '@/modules/local-preview/ui/session';
+import {
+  WorkshopHistoryTracker,
+} from '@/modules/authoring/ui/state/workshop-history-tracker';
+import {
+  WorkshopTavernConnectionBadgeSlot,
+} from '@/modules/local-preview/ui/session/WorkshopTavernConnectionBadgeSlot';
+import { WorkshopShell } from '@/modules/shell/ui/WorkshopShell';
 import {
   WorkshopBrowserAuthProvider,
-  WorkshopShell,
-} from '@/modules/shell/ui';
+} from '@/modules/shell/ui/useWorkshopBrowserAuth';
 
 export default function WorkshopLayout({ children }: { children: ReactNode }) {
-  if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') notFound();
   return (
     <WorkshopBrowserAuthProvider>
-      <WorkshopTavernBridgeLifecycle />
       <WorkshopHistoryTracker />
-      <WorkshopShell>{children}</WorkshopShell>
+      <WorkshopShell
+        headerAccessory={<WorkshopTavernConnectionBadgeSlot />}
+      >
+        {children}
+      </WorkshopShell>
     </WorkshopBrowserAuthProvider>
   );
 }

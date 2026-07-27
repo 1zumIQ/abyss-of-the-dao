@@ -151,9 +151,27 @@ describe('private artifact fact projection', () => {
 
     await testDatabase.database.query(`
       update workshop_release_publication_objects
-      set etag = $2, status = 'written', verified_at = null
+      set etag = $2, content_type = 'application/vnd.daoyuan.dymod+zip'
       where object_id = $1
     `, [artifactObjectId, etag]);
+    await testDatabase.database.query(`
+      update workshop_package_releases
+      set artifact_content_type = 'application/vnd.daoyuan.dymod+zip'
+      where release_id = $1
+    `, [releaseId]);
+    await expect(readFact()).resolves.toBeNull();
+
+    await testDatabase.database.query(`
+      update workshop_release_publication_objects
+      set content_type = 'application/octet-stream',
+          status = 'written', verified_at = null
+      where object_id = $1
+    `, [artifactObjectId]);
+    await testDatabase.database.query(`
+      update workshop_package_releases
+      set artifact_content_type = 'application/octet-stream'
+      where release_id = $1
+    `, [releaseId]);
     await expect(readFact()).resolves.toBeNull();
 
     await testDatabase.database.query(`

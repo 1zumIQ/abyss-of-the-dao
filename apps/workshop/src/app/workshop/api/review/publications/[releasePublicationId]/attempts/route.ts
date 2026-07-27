@@ -1,4 +1,6 @@
-import { workshopPublicationHttpHandlers } from '../../_lib/runtime-handlers';
+import {
+  workshopPublicationRetryHttpHandler,
+} from '../../_lib/retry-runtime-handler';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -11,7 +13,7 @@ export function POST(
   request: Request,
   context: WorkshopPublicationAttemptRouteContext,
 ): Promise<Response> {
-  return workshopPublicationHttpHandlers.retryPublication(
+  return workshopPublicationRetryHttpHandler(
     request,
     context.params,
   );

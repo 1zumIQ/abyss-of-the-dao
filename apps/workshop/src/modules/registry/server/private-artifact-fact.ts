@@ -3,14 +3,6 @@ import 'server-only';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 
-import {
-  PUBLICATION_ARTIFACT_CONTENT_TYPE,
-  privateStoreIdentityForEnvironment,
-  publicationEtagSchema,
-  publicationObjectPathnameSchema,
-  publicationPrivateStoreIdentitySchema,
-  releaseArtifactPathname,
-} from '@/modules/publication/domain';
 import { packageIdSchemaV1 } from '@/modules/resolution/domain';
 import {
   workshopPackageReleases,
@@ -19,18 +11,31 @@ import {
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 import { dymodKeyIdSchema, packageVersionSchema } from '@/modules/content/domain';
 import {
+  REGISTRY_ARTIFACT_MEDIA_TYPE,
   registryArtifactIdentitySchemaV1,
+  registryArtifactPathnameSchemaV1,
   type RegistryArtifactIdentityV1,
 } from '@/modules/registry/domain';
+
+const privatePublicationStoreIdentitySchema = z.enum([
+  'workshop-blob-private',
+  'workshop-preview-blob-private',
+]);
+const PRIVATE_ARTIFACT_STORAGE_CONTENT_TYPE =
+  'application/octet-stream' as const;
+const publicationEtagReadSchema = z.string()
+  .min(1)
+  .max(1_024)
+  .regex(/^[\u0021-\u007e]+$/u);
 
 export const privateArtifactFactSchemaV1 = z.strictObject({
   packageRecordId: z.uuidv7(),
   packageId: packageIdSchemaV1,
   version: packageVersionSchema,
   environment: z.enum(['preview', 'production']),
-  storeIdentity: publicationPrivateStoreIdentitySchema,
-  pathname: publicationObjectPathnameSchema,
-  etag: publicationEtagSchema,
+  storeIdentity: privatePublicationStoreIdentitySchema,
+  pathname: registryArtifactPathnameSchemaV1,
+  etag: publicationEtagReadSchema,
   artifact: registryArtifactIdentitySchemaV1,
   signingKeyId: dymodKeyIdSchema,
 });
@@ -97,13 +102,17 @@ export const readDrizzlePrivateArtifactFact: PrivateArtifactFactReader = async (
   )).limit(1);
   if (!row) return null;
 
-  const expectedStoreIdentity = privateStoreIdentityForEnvironment(input.environment);
-  const expectedPathname = releaseArtifactPathname(row.packageRecordId, row.version);
+  const expectedStoreIdentity = input.environment === 'production'
+    ? 'workshop-blob-private'
+    : 'workshop-preview-blob-private';
+  const expectedPathname = registryArtifactPathnameSchemaV1.parse(
+    `packages/${row.packageRecordId}/releases/${row.version}/artifact.dymod`,
+  );
   if (
     row.artifactStore !== 'private'
     || row.artifactStoreIdentity !== expectedStoreIdentity
     || row.artifactPathname !== expectedPathname
-    || row.artifactContentType !== PUBLICATION_ARTIFACT_CONTENT_TYPE
+    || row.artifactContentType !== PRIVATE_ARTIFACT_STORAGE_CONTENT_TYPE
     || row.ledgerStore !== 'private'
     || row.ledgerStoreIdentity !== row.artifactStoreIdentity
     || row.ledgerPathname !== row.artifactPathname
@@ -126,7 +135,7 @@ export const readDrizzlePrivateArtifactFact: PrivateArtifactFactReader = async (
     artifact: {
       sha256: row.artifactSha256,
       byteLength: row.artifactByteLength,
-      mediaType: 'application/vnd.daoyuan.dymod+zip',
+      mediaType: REGISTRY_ARTIFACT_MEDIA_TYPE,
     } satisfies RegistryArtifactIdentityV1,
     signingKeyId: row.signingKeyId,
   });

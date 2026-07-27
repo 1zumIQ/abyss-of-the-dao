@@ -79,9 +79,16 @@ Scripts 拥有：
 
 Workshop 使用 `assetPrefix: '/workshop-static'`，Scripts 使用 `assetPrefix: '/scripts-static'`。Wiki 不设置 `assetPrefix`。各 app 的真实 route 文件包含业务前缀，不使用 `basePath` 隐式改写路由。
 
-Workshop 启用 Workflow SDK 后允许在其独立 upstream 内生成
-`/.well-known/workflow/**` 框架内部执行入口。该路径不加入 Wiki rewrite，不属于公开 Multi-Zone API；关闭的 Workshop 构建不得应用 Workflow Next 插件或生成该入口。生成的
-`src/app/.well-known/workflow/**` 仅作为 Turbo 缓存的构建输出存在，不进入版本控制；关闭构建先清除可能由缓存或启用构建遗留的生成目录，避免陈旧内部路由继续被 Next 发现。
+Workshop 构建统一应用 Workflow SDK，并在其独立 upstream 内生成
+`/.well-known/workflow/**` 框架内部执行入口，以便无应用密钥的 Quality build
+也能编译和审计真实 Workflow Function trace。该路径不加入 Wiki rewrite，不属于
+公开 Multi-Zone API；Workshop Proxy 的常量 matcher 必须覆盖该前缀，并在任何
+route 或 provider I/O 前严格检查 `DAOYUAN_WORKSHOP_ZONE_ENABLED === "true"`。
+关闭的 deployment 即使包含已编译入口，direct origin 也只返回 404。生成的
+`src/app/.well-known/workflow/**` 仅作为 Turbo 缓存的构建输出存在，不进入版本控制。
+无应用环境变量的 Quality build 只有在 zone flag 不为 `true` 且 Registry build
+trust root 两项输入同时省略时才嵌入空常量；enabled build 缺失或提供不匹配当前
+Vercel environment 的 trust root 必须在 Next config 阶段失败关闭。
 
 跨 zone 导航使用普通 `<a>`，同一 zone 内才使用 Next.js `<Link>`。共享 UI 不判断 zone，也不硬编码 Next router；app adapter 负责选择链接实现。
 

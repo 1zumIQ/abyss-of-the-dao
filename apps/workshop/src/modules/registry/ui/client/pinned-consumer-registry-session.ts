@@ -2,11 +2,11 @@
 
 import { useSyncExternalStore } from 'react';
 
-import type { WorkshopConsumerRegistryClient } from '@/modules/local-preview/ui/session';
 import type {
+  WorkshopConsumerRegistryClient,
   WorkshopConsumerRegistryQueryResultV1,
   WorkshopConsumerRegistryQueryV1,
-} from '@/modules/local-preview/worker';
+} from '@/modules/registry/client';
 
 const MAX_PINNED_CONSUMER_ROUTES = 32;
 

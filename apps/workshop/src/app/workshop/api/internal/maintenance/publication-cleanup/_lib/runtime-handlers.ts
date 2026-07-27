@@ -2,7 +2,7 @@ import 'server-only';
 
 import {
   getWorkshopPublicationCleanupService,
-} from '@/modules/publication/server';
+} from '@/modules/publication/server/cleanup-runtime';
 
 import {
   createWorkshopPublicationCleanupMaintenanceHttpHandlers,

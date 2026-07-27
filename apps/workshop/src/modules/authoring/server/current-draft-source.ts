@@ -2,7 +2,7 @@ import 'server-only';
 
 import type { AuthoringDraftDataV1 } from '@/modules/content/domain';
 import {
-  hasWorkshopCapability,
+  hasWorkshopPackageMutationCapability,
   type WorkshopActor,
 } from '@/modules/identity/domain';
 
@@ -35,10 +35,10 @@ export function canReadWorkshopAuthoringCurrentDraft(
   actor: WorkshopActor,
   source: WorkshopAuthoringCurrentDraftSource,
 ): boolean {
-  if (actor.status !== 'active') return false;
-  if (source.packageType === 'dlc') {
-    return hasWorkshopCapability(actor, 'manage_dlc');
-  }
-  return source.ownerProfileId === actor.profileId
-    && hasWorkshopCapability(actor, 'edit_owned_mod');
+  return hasWorkshopPackageMutationCapability(
+    actor,
+    source.packageType,
+    source.ownerProfileId,
+    'edit_owned_mod',
+  );
 }

@@ -19,6 +19,7 @@ import {
   WORKSHOP_HEALTHZ_PATH,
   WORKSHOP_READINESS_ROOT_PATH,
   WORKSHOP_REGISTRY_DISCOVERY_PATH,
+  WORKSHOP_WORKFLOW_ROOT_PATH,
   type WorkshopProductionAccessResult,
 } from '@/modules/access/server';
 
@@ -26,6 +27,7 @@ const PROXY_CONFIG = Object.freeze({
   matcher: [
     '/workshop/:path*',
     '/workshop-static/registry/v1/current.json',
+    '/.well-known/workflow/:path*',
   ],
 });
 
@@ -41,7 +43,10 @@ function accessProxy(result: WorkshopProductionAccessResult) {
   const readAccess = vi.fn(async () => result);
   return {
     readAccess,
-    proxy: createWorkshopAccessProxy({ readAccess }),
+    proxy: createWorkshopAccessProxy({
+      readAccess,
+      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
+    }),
   };
 }
 
@@ -83,7 +88,7 @@ describe('Workshop access Proxy coverage', () => {
     [WORKSHOP_REGISTRY_DISCOVERY_PATH, true],
     ['/workshop-static/chunks/app.js', false],
     ['/_next/static/chunks/app.js', false],
-    ['/.well-known/workflow/v1/step', false],
+    ['/.well-known/workflow/v1/step', true],
     ['/api/auth/discord', false],
     ['/workshop-adjacent', false],
   ])('matches %s only when expected', (url, expected) => {
@@ -105,6 +110,7 @@ describe('Workshop access Proxy coverage', () => {
     [`${WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH}/extra`, 'POST', 'user'],
     ['/workshop/api/registry/dymod-keys', 'OPTIONS', 'registry-cors-preflight'],
     ['/workshop/api/registry/dymod-keys', 'GET', 'user'],
+    [`${WORKSHOP_WORKFLOW_ROOT_PATH}/v1/step`, 'POST', 'workflow-machine'],
     [WORKSHOP_ACCESS_GATE_PREPARING_PATH, 'GET', 'gate-display'],
     [WORKSHOP_ACCESS_GATE_DENIED_PATH, 'GET', 'gate-display'],
     ['/workshop-static/chunks/app.js', 'GET', 'outside'],
@@ -137,6 +143,7 @@ describe('Workshop access Proxy coverage', () => {
     ['/workshop/api/registry/dymod-keys', 'OPTIONS'],
     [WORKSHOP_ACCESS_GATE_PREPARING_PATH, 'GET'],
     [WORKSHOP_ACCESS_GATE_DENIED_PATH, 'GET'],
+    [`${WORKSHOP_WORKFLOW_ROOT_PATH}/v1/step`, 'POST'],
   ])('bypasses only the isolated %s %s route', async (pathname, method) => {
     const gate = accessProxy({ kind: 'denied' });
 
@@ -146,6 +153,35 @@ describe('Workshop access Proxy coverage', () => {
     expect(response.headers.get('x-middleware-next')).toBe('1');
     expect(response.headers.get('vercel-cdn-cache-control')).toBeNull();
     expect(gate.readAccess).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['/workshop', 'GET'],
+    [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'GET'],
+    [WORKSHOP_HEALTHZ_PATH, 'GET'],
+    ['/workshop/api/internal/maintenance/assets', 'POST'],
+    [WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH, 'POST'],
+    [`${WORKSHOP_WORKFLOW_ROOT_PATH}/v1/flow`, 'POST'],
+  ])('fails closed before any access I/O for disabled %s', async (
+    pathname,
+    method,
+  ) => {
+    const readAccess = vi.fn(async (): Promise<WorkshopProductionAccessResult> => ({
+      kind: 'allowed',
+      source: 'non-production',
+    }));
+    const proxy = createWorkshopAccessProxy({
+      readAccess,
+      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
+    });
+
+    const response = await proxy(workshopRequest(pathname, { method }));
+
+    expect(response.status).toBe(404);
+    expect(await response.text()).toBe('');
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('x-daoyuan-zone')).toBe('workshop');
+    expect(readAccess).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -266,6 +302,7 @@ describe('Workshop access Proxy coverage', () => {
         VERCEL_ENV: 'production',
         FLAGS: 'configured-for-test',
       }),
+      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
     });
 
     const response = await proxy(workshopRequest(
@@ -325,6 +362,7 @@ describe('Workshop access Proxy coverage', () => {
         VERCEL_ENV: 'production',
         FLAGS: 'configured-for-test',
       }),
+      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
     });
     const response = await proxy(workshopRequest(
       '/workshop/api/registry/packages/example/releases/1.0.0/artifact',

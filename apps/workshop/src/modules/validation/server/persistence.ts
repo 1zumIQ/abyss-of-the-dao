@@ -15,6 +15,7 @@ import type { ValidationRulesetRegistry } from './registry';
 export type ValidationPersistenceFailure = Readonly<{
   ok: false;
   code: WorkshopValidationErrorCode;
+  retryAfterSeconds?: number;
 }>;
 
 export type ValidationPersistenceSuccess<Value> = Readonly<{
@@ -26,6 +27,32 @@ export type ValidationPersistenceResult<Value> =
   | ValidationPersistenceSuccess<Value>
   | ValidationPersistenceFailure;
 
+export type ValidationRunPreparationIdentity = Readonly<{
+  actor: WorkshopActor;
+  draftId: string;
+  expectedRevision: number;
+  rulesetVersion: string;
+  rulesetManifestHash: string;
+}>;
+
+export type ValidationRunPreparationAdmissionInput =
+  ValidationRunPreparationIdentity & Readonly<{
+    catalogHash?: string;
+  }>;
+
+export type AdmittedValidationRunPreparation =
+  ValidationRunPreparationIdentity & Readonly<{
+    kind: 'admitted';
+  }>;
+
+export type ValidationRunPreparationDecision =
+  | AdmittedValidationRunPreparation
+  | Readonly<{ kind: 'catalog_required' }>
+  | Readonly<{
+    kind: 'reused';
+    prepared: PreparedValidationRun;
+  }>;
+
 export type PrepareValidationRunRecord = Readonly<{
   actor: WorkshopActor;
   draftId: string;
@@ -34,29 +61,43 @@ export type PrepareValidationRunRecord = Readonly<{
   validationRunId: string;
   catalog: FrozenWorkshopValidationCatalog;
   registry: ValidationRulesetRegistry;
+  admission: AdmittedValidationRunPreparation;
 }>;
 
 export type PreparedValidationRun = Readonly<{
   validationRunId: string;
+  created: boolean;
+  run: PersistedValidationRunRead;
 }>;
 
 export type ValidationRunClaim = Readonly<{
   validationRunId: string;
+  workflowRunId: string;
   claimToken: string;
   claimGeneration: number;
 }>;
 
 export type ClaimedValidationRun = Readonly<{
   claim: ValidationRunClaim;
+  run: PersistedValidationRunRead;
   snapshotId: string;
   snapshotHash: string;
   rulesetVersion: string;
   rulesetManifestHash: string;
   snapshot: ValidationSnapshotDataV1;
+  attemptCount: number;
+  canRetry: boolean;
+  deadlineAt: Date;
 }>;
 
 export type ClaimValidationRunResult =
   | Readonly<{ kind: 'claimed'; value: ClaimedValidationRun }>
+  | Readonly<{ kind: 'exhausted'; value: ClaimedValidationRun }>
+  | Readonly<{
+    kind: 'busy';
+    run: PersistedValidationRunRead;
+    retryAfterSeconds: number;
+  }>
   | Readonly<{ kind: 'settled'; run: PersistedValidationRunRead }>;
 
 export type FinalizeValidationRunRecord = Readonly<{
@@ -148,6 +189,10 @@ export type PromoteValidationSubmissionRecord = Readonly<{
 }>;
 
 export interface WorkshopValidationPersistence<Transaction> {
+  admitRunPreparation(
+    transaction: Transaction,
+    identity: ValidationRunPreparationAdmissionInput,
+  ): Promise<ValidationPersistenceResult<ValidationRunPreparationDecision>>;
   prepareRun(
     transaction: Transaction,
     record: PrepareValidationRunRecord,
@@ -155,9 +200,14 @@ export interface WorkshopValidationPersistence<Transaction> {
   claimRun(
     transaction: Transaction,
     validationRunId: string,
+    workflowRunId: string,
     claimToken: string,
   ): Promise<ValidationPersistenceResult<ClaimValidationRunResult>>;
   renewRunClaim(
+    transaction: Transaction,
+    claim: ValidationRunClaim,
+  ): Promise<ValidationPersistenceResult<ValidationRunClaim>>;
+  releaseRunClaim(
     transaction: Transaction,
     claim: ValidationRunClaim,
   ): Promise<ValidationPersistenceResult<ValidationRunClaim>>;

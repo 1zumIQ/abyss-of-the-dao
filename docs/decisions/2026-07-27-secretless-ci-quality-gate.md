@@ -63,6 +63,10 @@ Provider suite 已实现、凭据事件完成轮换且变量类型已确认时�
 3. Workflow 不创建 `.env`，不写占位应用配置，也不设置
    `DAOYUAN_*`、`WORKSHOP_*`、`STORAGE_*`、`BLOB_*`、`FLAGS`、Redis 或 provider
    token。构建继续通过 lazy config 与 fail-closed boundary 在无 env 下完成。
+   Workshop 只有在 zone flag 不为 `true` 且 Registry 公钥注册表与 public Blob
+   origin 同时省略时，才为确定性 disabled build 嵌入空的 build trust root；
+   `DAOYUAN_WORKSHOP_ZONE_ENABLED === "true"` 时，缺失、格式错误或环境 trust
+   domain 不匹配都必须在读取 Next 配置时失败，不能退回空 trust root。
    这只验证确定性编译、测试和未配置时的 fail-closed/disabled 路径；不能据此
    声称 enabled Preview、真实 provider 或完整发布面已经通过。
 4. Node、pnpm 与 Rust/WASM toolchain 由版本控制的工具链声明固定；这属于构建
@@ -72,11 +76,20 @@ Provider suite 已实现、凭据事件完成轮换且变量类型已确认时�
    - `pnpm check`；
    - Workshop `db:check`；
    - Workshop `db:verify-rebaseline`；
+   - Workshop `db:verify-current-lineage`；
    - Workshop deterministic resolver WASM verify；
    - Workshop navigation Playwright；
-   - `pnpm build`。
-6. Playwright 只安装该 suite 需要的 Chromium。第一版不增加浏览器矩阵、
-   coverage、Lighthouse、真实 Provider 或远程 deployment。
+   - `pnpm build`；
+   - Workshop fresh Next build 的 root/public raw+gzip、Function trace 分类
+     high-water/count 与 Sharp/Workflow 精确 owner budget verifier；
+   - Workshop signed loopback Registry 上的真实 `next start` HTTP 语义 verifier；
+   - 同一生产构建上的 desktop、320、360、no-JavaScript、
+     forced-colors/reduced-motion Chromium 流程。
+   HTTP/浏览器 fixture 只在子进程内生成非凭据测试签名材料与 loopback provider，
+   不创建 `.env`、不继承 Vercel token、数据库 URL或真实 Blob token，也不能被
+   production runtime 选择。
+6. Playwright 只安装该 suite 需要的 Chromium。第一版不增加跨浏览器/跨 OS
+   矩阵、coverage、Lighthouse、真实 Provider 或远程 deployment。
 7. CI 不使用 Turbo Remote Cache token；普通本地 task cache 语义保持不变。
 8. 真实 Neon、Blob、Redis、Vercel Flags、Workflow/Vercel World canary 在
    对应 suite 出现前保持独立显式命令。未来 Provider job 当前为
@@ -117,8 +130,8 @@ Provider suite 已实现、凭据事件完成轮换且变量类型已确认时�
 
 ### Positive
 
-- PR 与稳定分支在无业务密钥情况下验证确定性代码、数据库 history、浏览器、
-  WASM 与 fail-closed/disabled 构建面；
+- PR 与稳定分支在无业务密钥情况下验证确定性代码、数据库 history、真实
+  Production HTTP/响应式浏览器、WASM 与 fail-closed/disabled 构建面；
 - GitHub 不承担应用 env 的复制、轮换或泄露风险；
 - 本地与 CI 复用同一命令，失败容易复现；
 - fork PR 与内部 PR 使用相同测试范围；

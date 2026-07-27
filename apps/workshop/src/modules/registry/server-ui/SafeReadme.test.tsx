@@ -14,13 +14,128 @@ describe('SafeReadme', () => {
       />,
     );
 
-    expect(markup).toContain('<h3>Snow</h3>');
+    expect(markup).toContain('<h3 id="readme-snow">Snow</h3>');
     expect(markup).not.toContain('<h1>');
     expect(markup).not.toContain('<script');
     expect(markup).not.toContain('<img');
     expect(markup).toContain('图片：portrait');
     expect(markup).toContain('rel="noopener noreferrer"');
     expect(markup).toContain('target="_blank"');
+    expect(markup).toContain(
+      '<span class="sr-only">（在新窗口打开）</span>',
+    );
+  });
+
+  it.each([
+    ['HTTP', 'HTTP://example.com/docs'],
+    ['HTTPS', 'HTTPS://example.com/docs'],
+    ['protocol-relative', '//example.com/docs'],
+  ])('treats an uppercase %s scheme as an external link', (_scheme, href) => {
+    const markup = renderToStaticMarkup(
+      <SafeReadme
+        source={`[Docs](${href})`}
+        allowedImageUrls={[]}
+      />,
+    );
+
+    expect(markup).toContain(`href="${href}"`);
+    expect(markup).toContain('target="_blank"');
+    expect(markup).toContain('rel="noopener noreferrer"');
+    expect(markup).toContain(
+      '<span class="sr-only">（在新窗口打开）</span>',
+    );
+  });
+
+  it('creates stable unique targets for internal heading links', () => {
+    const source = [
+      '[跳到安装](#安装)',
+      '',
+      '[再次跳到安装][install]',
+      '',
+      '[install]: #安装',
+      '',
+      '## 安装',
+      '',
+      '## 安装',
+      '',
+      '## 安装-1',
+      '',
+      '[跳到 API](#api--usage)',
+      '',
+      '### API & **Usage**',
+    ].join('\n');
+    const firstMarkup = renderToStaticMarkup(
+      <SafeReadme source={source} allowedImageUrls={[]} />,
+    );
+    const secondMarkup = renderToStaticMarkup(
+      <SafeReadme source={source} allowedImageUrls={[]} />,
+    );
+
+    expect(firstMarkup).toBe(secondMarkup);
+    expect(firstMarkup.match(
+      /href="#readme-%E5%AE%89%E8%A3%85"/gu,
+    )).toHaveLength(2);
+    expect(firstMarkup).toContain('<h4 id="readme-安装">安装</h4>');
+    expect(firstMarkup).toContain('<h4 id="readme-安装-1">安装</h4>');
+    expect(firstMarkup).toContain('<h4 id="readme-安装-1-1">安装-1</h4>');
+    expect(firstMarkup).toContain('href="#readme-api--usage"');
+    expect(firstMarkup).toContain('<h5 id="readme-api--usage">');
+    expect(new Set(
+      [...firstMarkup.matchAll(/<h[3-6] id="([^"]+)"/gu)]
+        .map((match) => match[1]),
+    ).size).toBe(4);
+  });
+
+  it('normalizes decoded link fragments with the heading slug rules', () => {
+    const source = [
+      '[大小写与空格](#Hello-World)',
+      '',
+      '[引用式链接][hello]',
+      '',
+      '[hello]: #HELLO%20WORLD',
+      '',
+      '## Hello World',
+      '',
+      '## Hello World',
+      '',
+      '[第二个同名标题](#Hello-World-1)',
+      '',
+      '[标点](#API%20%26%20Usage%21)',
+      '',
+      '## API & Usage!',
+    ].join('\n');
+    const markup = renderToStaticMarkup(
+      <SafeReadme source={source} allowedImageUrls={[]} />,
+    );
+
+    expect(markup.match(/href="#readme-hello-world"/gu)).toHaveLength(2);
+    expect(markup).toContain('href="#readme-hello-world-1"');
+    expect(markup).toContain('href="#readme-api--usage"');
+    expect(markup).toContain('<h4 id="readme-hello-world">Hello World</h4>');
+    expect(markup).toContain('<h4 id="readme-hello-world-1">Hello World</h4>');
+    expect(markup).toContain('<h4 id="readme-api--usage">API &amp; Usage!</h4>');
+  });
+
+  it('drops fragment links whose percent encoding cannot be decoded', () => {
+    const source = [
+      '[无效直链](#Hello%2)',
+      '',
+      '[无效引用][broken]',
+      '',
+      '[broken]: #World%E0%A4%A',
+      '',
+      '## Hello World',
+    ].join('\n');
+    const markup = renderToStaticMarkup(
+      <SafeReadme source={source} allowedImageUrls={[]} />,
+    );
+
+    expect(markup).toContain('无效直链');
+    expect(markup).toContain('无效引用');
+    expect(markup).not.toContain('<a');
+    expect(markup).not.toContain('Hello%2');
+    expect(markup).not.toContain('World%E0%A4%A');
+    expect(markup).toContain('<h4 id="readme-hello-world">Hello World</h4>');
   });
 
   it('renders only an exact current-release asset URL', () => {

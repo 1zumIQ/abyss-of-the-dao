@@ -1,6 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { getBasicSection, submitDraft } from './client';
+const blob = vi.hoisted(() => ({
+  upload: vi.fn(),
+}));
+
+vi.mock('@vercel/blob/client', () => ({
+  upload: blob.upload,
+}));
+
+import {
+  getBasicSection,
+  submitDraft,
+  uploadAndAttachImage,
+} from './client';
 
 const draftId = '01890d57-02d8-7cc1-98a1-123456789a01';
 const validationRunId = '01890d57-02d8-7cc1-98a1-123456789a02';
@@ -17,6 +29,8 @@ const validationIdentity = Object.freeze({
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  blob.upload.mockReset();
 });
 
 describe('Workshop authoring validation client', () => {
@@ -102,5 +116,63 @@ describe('Workshop authoring browser transport compatibility', () => {
 
     await expect(getBasicSection(draftId))
       .rejects.toThrow('服务器返回了不兼容的 Workshop 数据');
+  });
+});
+
+describe('Workshop authoring image upload preflight', () => {
+  it('rejects invalid source dimensions before creating an intent or uploading bytes', async () => {
+    const close = vi.fn();
+    const decode = vi.fn().mockResolvedValue({
+      close,
+      height: 5_000,
+      width: 8_001,
+    });
+    vi.stubGlobal('createImageBitmap', decode);
+    const fetch = vi.spyOn(globalThis, 'fetch');
+    const file = new File(
+      [new Uint8Array([0x89, 0x50, 0x4e, 0x47])],
+      'oversized.png',
+      { type: 'image/png' },
+    );
+
+    await expect(uploadAndAttachImage({
+      draftId,
+      expectedRevision: 7,
+      file,
+      operation: {
+        kind: 'create',
+        label: 'Oversized',
+        path: 'assets/oversized.webp',
+      },
+      purpose: 'asset',
+    })).rejects.toThrow('图片总像素不能超过 40000000');
+
+    expect(decode).toHaveBeenCalledWith(file);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(blob.upload).not.toHaveBeenCalled();
+  });
+
+  it('rejects an invalid media declaration without decoding or network I/O', async () => {
+    const decode = vi.fn();
+    vi.stubGlobal('createImageBitmap', decode);
+    const fetch = vi.spyOn(globalThis, 'fetch');
+    const file = new File(['not an image'], 'source.gif', { type: 'image/gif' });
+
+    await expect(uploadAndAttachImage({
+      draftId,
+      expectedRevision: 7,
+      file,
+      operation: {
+        kind: 'create',
+        label: 'Invalid',
+        path: 'assets/invalid.webp',
+      },
+      purpose: 'asset',
+    })).rejects.toThrow('仅支持 JPEG、PNG 或 WebP 图片');
+
+    expect(decode).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(blob.upload).not.toHaveBeenCalled();
   });
 });

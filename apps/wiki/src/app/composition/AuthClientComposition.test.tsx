@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import { webcrypto } from 'node:crypto';
 import { IDBFactory } from 'fake-indexeddb';
 import type { ReactNode } from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   APPLAUSE_AUTH_REQUIRED_EVENT, ApplauseProvider, ApplauseStore, InertApplauseStore, claimApplauseLongPress, useApplauseStore, type ApplauseQuotaSnapshot, type ApplauseStorePort, } from '@/modules/catalog/applause/client';
@@ -366,7 +366,9 @@ describe('AuthProvider', () => {
     await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
 
     expect(await screen.findByRole('heading', { name: '设置' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '账户' })).toHaveAttribute('aria-current', 'page');
+    expect(
+      within(screen.getByRole('navigation', { name: '设置分区' })).getByText('账户'),
+    ).toHaveAttribute('aria-current', 'page');
     expect(await screen.findByRole('button', { name: /使用 Discord 登录/u })).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith('/api/auth/session', expect.objectContaining({
       cache: 'no-store',

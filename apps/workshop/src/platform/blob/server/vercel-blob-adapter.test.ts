@@ -19,6 +19,7 @@ import type { WorkshopClientUploadRequest } from '../port';
 import {
   createVercelBlobPlatform,
   createVercelRegistryCurrentPointerStore,
+  createVercelRegistryReadinessBlobPort,
   type VercelBlobOperations,
   WORKSHOP_BLOB_OPERATION_TIMEOUT_MS,
   WorkshopBlobBodyTimeoutError,
@@ -467,6 +468,43 @@ describe('Vercel Blob adapter', () => {
     });
     expect(mocks.get.mock.calls[0]?.[1]).not.toMatchObject({ token: 'public-token' });
     await current?.stream.cancel();
+  });
+
+  it('reads both Registry readiness objects with their exact token and no cache', async () => {
+    const mocks = operationMocks();
+    mocks.get
+      .mockResolvedValueOnce(successfulRegistryCurrentGet())
+      .mockResolvedValueOnce(successfulGet());
+    const readiness = createVercelRegistryReadinessBlobPort(
+      config,
+      mocks.operations,
+    );
+
+    const current = await readiness.readCurrentPointerFresh();
+    const index = await readiness.readPublicIndexFresh(pathname);
+
+    expect(readiness.environment).toBe('preview');
+    expect(mocks.get).toHaveBeenNthCalledWith(1, registryCurrentPathname, {
+      access: 'private',
+      token: 'private-token',
+      useCache: false,
+      headers: { 'accept-encoding': 'identity' },
+      abortSignal: expect.any(AbortSignal),
+    });
+    expect(mocks.get).toHaveBeenNthCalledWith(2, pathname, {
+      access: 'public',
+      token: 'public-token',
+      useCache: false,
+      headers: { 'accept-encoding': 'identity' },
+      abortSignal: expect.any(AbortSignal),
+    });
+    expect(current?.metadata).not.toHaveProperty('downloadUrl');
+    expect(index?.metadata).toHaveProperty(
+      'downloadUrl',
+      'https://blob.example/object?download=1',
+    );
+    await current?.stream.cancel();
+    await index?.stream.cancel();
   });
 
   it('rejects and cancels a fresh Registry read whose provider response names another object', async () => {

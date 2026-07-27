@@ -8,7 +8,7 @@ import {
 import {
   WorkshopAuthoringDraftDiffError,
   type WorkshopAuthoringDraftDiffRequestService,
-} from '@/modules/authoring/server';
+} from '@/modules/authoring/server/draft-diff';
 import { z } from 'zod';
 
 import {

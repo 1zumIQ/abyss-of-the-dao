@@ -9,7 +9,7 @@ import {
 import type {
   DownloadRankingService,
   DownloadRankingSnapshotRead,
-} from '@/modules/registry/server';
+} from '@/modules/registry/server/download-rankings';
 import { packageIdSchemaV1 } from '@/modules/resolution/domain';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 

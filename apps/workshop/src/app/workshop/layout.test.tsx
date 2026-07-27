@@ -23,8 +23,6 @@ import WorkshopConsumerLayout from './(consumer)/layout';
 import WorkshopLayout from './layout';
 
 const lifecycle = vi.hoisted(() => ({
-  bridgeMounted: vi.fn(),
-  bridgeUnmounted: vi.fn(),
   previewMounted: vi.fn(),
   previewUnmounted: vi.fn(),
 }));
@@ -34,50 +32,55 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/workshop/configurations',
 }));
 
-vi.mock('@/modules/authoring/ui', () => ({
+vi.mock('@/modules/authoring/ui/state/workshop-history-tracker', () => ({
   WorkshopHistoryTracker: () => null,
 }));
 
-vi.mock('@/modules/local-preview/ui/session', async () => {
-  const {
-    useEffect: useReactEffect,
-    useState: useReactState,
-  } = await import('react');
-  return {
-    WorkshopTavernBridgeLifecycle: () => {
-      useReactEffect(() => {
-        lifecycle.bridgeMounted();
-        return () => lifecycle.bridgeUnmounted();
-      }, []);
-      return <output data-testid="tavern-bridge">ready</output>;
-    },
-    WorkshopPreviewProvider: ({
-      children,
-    }: Readonly<{ children: ReactNode }>) => {
-      const [cardName, setCardName] = useReactState('未加载');
-      useReactEffect(() => {
-        lifecycle.previewMounted();
-        return () => lifecycle.previewUnmounted();
-      }, []);
-      return (
-        <section aria-label="Tavern 角色预览">
-          <button
-            type="button"
-            onClick={() => setCardName('《道渊》v5.2')}
-          >
-            读取 Tavern 角色
-          </button>
-          <output data-testid="card-name">{cardName}</output>
-          {children}
-        </section>
-      );
-    },
-  };
-});
+vi.mock(
+  '@/modules/local-preview/ui/session/WorkshopPreviewProvider',
+  async () => {
+    const {
+      useEffect: useReactEffect,
+      useState: useReactState,
+    } = await import('react');
+    return {
+      WorkshopPreviewProvider: ({
+        children,
+      }: Readonly<{ children: ReactNode }>) => {
+        const [cardName, setCardName] = useReactState('未加载');
+        useReactEffect(() => {
+          lifecycle.previewMounted();
+          return () => lifecycle.previewUnmounted();
+        }, []);
+        return (
+          <section aria-label="Tavern 角色预览">
+            <button
+              type="button"
+              onClick={() => setCardName('《道渊》v5.2')}
+            >
+              读取 Tavern 角色
+            </button>
+            <output data-testid="card-name">{cardName}</output>
+            {children}
+          </section>
+        );
+      },
+    };
+  },
+);
 
-vi.mock('@/modules/local-preview/ui/panel', () => ({
+vi.mock('@/modules/local-preview/ui/panel/WorkshopPreviewPanel', () => ({
   WorkshopPreviewPanel: () => null,
 }));
+
+vi.mock(
+  '@/modules/registry/ui/client/session/WorkshopConsumerRegistryProvider',
+  () => ({
+    WorkshopConsumerRegistryProvider: ({
+      children,
+    }: Readonly<{ children: ReactNode }>) => children,
+  }),
+);
 
 function sessionResponse(data: unknown): Response {
   return new Response(JSON.stringify({ schemaVersion: 2, data }), {
@@ -106,7 +109,7 @@ describe('Workshop root layout lifecycle', () => {
     vi.unstubAllGlobals();
   });
 
-  it('keeps the loaded Tavern preview and bridge alive when settings refreshes the session', async () => {
+  it('keeps the loaded local preview alive when settings refreshes the session', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       sessionResponse({ authenticated: false }),
     );
@@ -125,7 +128,6 @@ describe('Workshop root layout lifecycle', () => {
       name: '读取 Tavern 角色',
     }));
     expect(screen.getByTestId('card-name')).toHaveTextContent('《道渊》v5.2');
-    expect(screen.getByTestId('tavern-bridge')).toHaveTextContent('ready');
 
     const desktopNavigation = screen.getByRole('navigation', {
       name: 'Workshop 主导航',
@@ -148,21 +150,15 @@ describe('Workshop root layout lifecycle', () => {
       .toHaveTextContent('1'));
 
     expect(screen.getByTestId('card-name')).toHaveTextContent('《道渊》v5.2');
-    expect(screen.getByTestId('tavern-bridge')).toHaveTextContent('ready');
     expect(lifecycle.previewMounted).toHaveBeenCalledTimes(1);
     expect(lifecycle.previewUnmounted).not.toHaveBeenCalled();
-    expect(lifecycle.bridgeMounted).toHaveBeenCalledTimes(1);
-    expect(lifecycle.bridgeUnmounted).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: '关闭' }));
     await waitFor(() => expect(screen.queryByRole('dialog'))
       .not.toBeInTheDocument());
 
     expect(screen.getByTestId('card-name')).toHaveTextContent('《道渊》v5.2');
-    expect(screen.getByTestId('tavern-bridge')).toHaveTextContent('ready');
     expect(lifecycle.previewMounted).toHaveBeenCalledTimes(1);
     expect(lifecycle.previewUnmounted).not.toHaveBeenCalled();
-    expect(lifecycle.bridgeMounted).toHaveBeenCalledTimes(1);
-    expect(lifecycle.bridgeUnmounted).not.toHaveBeenCalled();
   });
 });

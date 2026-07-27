@@ -10,6 +10,7 @@ import { CardManifestCatalog } from '../card-manifest-catalog';
 import {
   AdministrationDataFailure,
   AdministrationDataLoading,
+  AdministrationStaleData,
 } from './AdministrationDataState';
 import { useAdministrationCardManifest } from './hooks';
 
@@ -32,7 +33,14 @@ export function AdministrationCardManifestData({
           returnTo={returnTo}
         />
       ) : state.data ? (
-        <CardManifestCatalog view={state.data} />
+        state.error ? (
+          <AdministrationStaleData
+            error={state.error}
+            reset={() => { void state.mutate(); }}
+          >
+            <CardManifestCatalog view={state.data} />
+          </AdministrationStaleData>
+        ) : <CardManifestCatalog view={state.data} />
       ) : state.error ? (
         <AdministrationDataFailure
           error={state.error}

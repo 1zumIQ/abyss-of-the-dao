@@ -50,10 +50,13 @@ const statePreflightSchema = z.object({
 const lockResultSchema = z.object({ acquired: z.boolean() }).strict();
 const unlockResultSchema = z.object({ released: z.boolean() }).strict();
 
-const migrationTimeouts: Readonly<Record<WorkshopMigrationPhase, Readonly<{
-  statement: string;
-  transaction: string;
-}>>> = Object.freeze({
+export const workshopMigrationTimeouts: Readonly<Record<
+  WorkshopMigrationPhase,
+  Readonly<{
+    statement: string;
+    transaction: string;
+  }>
+>> = Object.freeze({
   baseline: Object.freeze({ statement: '5min', transaction: '15min' }),
   integrity: Object.freeze({ statement: '5min', transaction: '15min' }),
   expand: Object.freeze({ statement: '60s', transaction: '3min' }),
@@ -238,7 +241,7 @@ async function setLocalTimeouts(
   session: WorkshopMigrationSession,
   migration: WorkshopMigration,
 ): Promise<void> {
-  const timeout = migrationTimeouts[migration.phase];
+  const timeout = workshopMigrationTimeouts[migration.phase];
   await session.query(
     `SELECT
       set_config('lock_timeout', $1, true),

@@ -1,10 +1,20 @@
 import 'server-only';
 
 export { createDrizzleWorkshopImageAssetPersistence } from './drizzle-persistence';
+export type {
+  WorkshopImageDraftUpdateFactory,
+  WorkshopImageDraftUpdatePort,
+  WorkshopImageDraftUpdateProposal,
+  WorkshopImageDraftUpdateRecord,
+  WorkshopImageDraftUpdateResult,
+  WorkshopImageLockedDraft,
+} from './draft-update-port';
 export {
   normalizeWorkshopImage,
+  WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS,
   type NormalizedWorkshopImage,
   type NormalizeWorkshopImageInput,
+  type NormalizeWorkshopImageOptions,
 } from './image-normalizer';
 export type {
   DraftAssetPreviewDescriptor,
@@ -24,9 +34,6 @@ export {
 } from './request-service';
 export {
   createWorkshopImageAssetRuntime,
-  getWorkshopImageAssetMaintenanceService,
-  getWorkshopImageAssetRequestService,
-  getWorkshopImageAssetRuntime,
   resolveWorkshopImageUploadCallbackUrl,
   WorkshopImageAssetRuntimeConfigurationError,
   type WorkshopImageAssetMaintenanceService,

@@ -4,9 +4,13 @@ import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 
 import {
   assertDymodSigningKeysAreIndependent,
-  type DymodSigningKeyring,
-} from '@/modules/dymod/server';
-import { readWorkshopIdentityKeyConfig } from '@/modules/identity/server';
+} from '@/modules/dymod/server/key-invariants';
+import type {
+  DymodSigningKeyring,
+} from '@/modules/dymod/server/signing-config';
+import {
+  readWorkshopIdentityKeyConfig,
+} from '@/modules/identity/server/config';
 
 function secretBytes(key: { secretKey: { export(): string | Buffer } }): Uint8Array {
   const exported = key.secretKey.export();

@@ -154,6 +154,11 @@ export type RenewImageNormalizationLeaseRecord = Readonly<{
   leaseExpiresAt: Date;
 }>;
 
+export type ReleaseImageNormalizationRecord = Readonly<{
+  claim: NormalizeImageClaim;
+  releasedAt: Date;
+}>;
+
 export type FinalizeImageNormalizationRecord = Readonly<{
   claim: NormalizeImageClaim;
   pathname: ServerOwnedBlobPathname;
@@ -328,6 +333,10 @@ export interface WorkshopImageAssetPersistence<Transaction> {
     transaction: Transaction,
     record: RenewImageNormalizationLeaseRecord,
   ): Promise<WorkshopImagePersistenceResult<void>>;
+  releaseNormalization(
+    transaction: Transaction,
+    record: ReleaseImageNormalizationRecord,
+  ): Promise<void>;
   finalizeNormalization(
     transaction: Transaction,
     record: FinalizeImageNormalizationRecord,

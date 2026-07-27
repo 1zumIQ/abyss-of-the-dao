@@ -82,7 +82,10 @@ import {
 } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
-import { decodeAuthoringDraftFromStorage } from '@/modules/content/server';
+import {
+  readMaterializedAuthoringDraft,
+  readMaterializedAuthoringDrafts,
+} from '@/modules/content/server/drizzle-draft-slices';
 import {
   assertWorkshopBrowserJsonSize,
   WorkshopBrowserJsonResponseTooLargeError,
@@ -123,6 +126,8 @@ type DraftContextRow = Readonly<{
   contentEnvelope: unknown;
   contentHash: string;
   payloadBytes: number;
+  baseContentHash: string;
+  basePayloadBytes: number;
   frozenAt: Date | null;
   draftUpdatedAt: Date;
   baseReleaseVersion: string | null;
@@ -207,6 +212,8 @@ type DashboardRow = Readonly<{
   contentEnvelope: unknown;
   contentHash: string | null;
   payloadBytes: number | null;
+  baseContentHash: string | null;
+  basePayloadBytes: number | null;
   frozenAt: Date | null;
   draftUpdatedAt: Date | null;
   validationRunId: string | null;
@@ -394,16 +401,20 @@ function latestAttemptSubquery(transaction: WorkshopDatabaseTransaction) {
   }).from(workshopPublicationAttempts).as('authoring_latest_publication_attempts');
 }
 
-function decodeDraft(row: Readonly<{
-  contentEnvelope: unknown;
-  contentHash: string;
-  payloadBytes: number;
-}>): AuthoringDraftDataV1 {
+async function decodeDraft(
+  transaction: WorkshopDatabaseTransaction,
+  row: Readonly<{
+    draftId: string;
+    revision: number;
+    contentEnvelope: unknown;
+    contentHash: string;
+    payloadBytes: number;
+    baseContentHash: string;
+    basePayloadBytes: number;
+  }>,
+): Promise<AuthoringDraftDataV1> {
   try {
-    return decodeAuthoringDraftFromStorage(row.contentEnvelope, {
-      contentHash: row.contentHash,
-      payloadBytes: row.payloadBytes,
-    }).data;
+    return (await readMaterializedAuthoringDraft(transaction, row)).data;
   } catch {
     return integrityFailure('The persisted Workshop Draft is not canonical and current-readable');
   }
@@ -834,6 +845,8 @@ async function loadDraftContext(
     contentEnvelope: workshopAuthoringDrafts.contentEnvelope,
     contentHash: workshopAuthoringDrafts.contentHash,
     payloadBytes: workshopAuthoringDrafts.payloadBytes,
+    baseContentHash: workshopAuthoringDrafts.baseContentHash,
+    basePayloadBytes: workshopAuthoringDrafts.basePayloadBytes,
     frozenAt: workshopAuthoringDrafts.frozenAt,
     draftUpdatedAt: workshopAuthoringDrafts.updatedAt,
     baseReleaseVersion: baseRelease.version,
@@ -928,7 +941,7 @@ async function loadDraftContext(
   ) {
     return integrityFailure('Non-published Workshop workflow has a release');
   }
-  const draft = decodeDraft(typedRow);
+  const draft = await decodeDraft(transaction, typedRow);
   return {
     actor,
     row: typedRow,
@@ -1197,6 +1210,7 @@ function dashboardRejection(
 function projectDashboardPackage(
   row: DashboardRow,
   actor: WorkshopActor,
+  draft: AuthoringDraftDataV1 | undefined,
 ): WorkshopAuthoringDashboardPackageV1 {
   if (
     !row.packageId
@@ -1206,15 +1220,13 @@ function projectDashboardPackage(
     || row.revision === null
     || !row.contentHash
     || row.payloadBytes === null
+    || !row.baseContentHash
+    || row.basePayloadBytes === null
     || !row.draftUpdatedAt
+    || !draft
   ) {
     return integrityFailure('Workshop package card lineage is incomplete');
   }
-  const draft = decodeDraft({
-    contentEnvelope: row.contentEnvelope,
-    contentHash: row.contentHash,
-    payloadBytes: row.payloadBytes,
-  });
   assertDraftFreezeByWorkflow(row.workflowStatus, row.frozenAt);
   const stage = dashboardStage(row);
   const latestRelease = releaseDescriptor(
@@ -1315,6 +1327,8 @@ async function readDashboard(
       contentEnvelope: workshopAuthoringDrafts.contentEnvelope,
       contentHash: workshopAuthoringDrafts.contentHash,
       payloadBytes: workshopAuthoringDrafts.payloadBytes,
+      baseContentHash: workshopAuthoringDrafts.baseContentHash,
+      basePayloadBytes: workshopAuthoringDrafts.basePayloadBytes,
       frozenAt: workshopAuthoringDrafts.frozenAt,
       draftUpdatedAt: workshopAuthoringDrafts.updatedAt,
       validationRunId: latestValidation.validationRunId,
@@ -1382,7 +1396,32 @@ async function readDashboard(
 
   if (!usage) return integrityFailure('Workshop profile usage ledger is missing');
   const typedRows = rows as readonly DashboardRow[];
-  const packages = typedRows.map((row) => projectDashboardPackage(row, actor)).sort((left, right) => (
+  const materialized = await readMaterializedAuthoringDrafts(
+    transaction,
+    typedRows.flatMap((row) => (
+      row.draftId
+      && row.revision !== null
+      && row.contentHash
+      && row.payloadBytes !== null
+      && row.baseContentHash
+      && row.basePayloadBytes !== null
+        ? [{
+            draftId: row.draftId,
+            revision: row.revision,
+            contentEnvelope: row.contentEnvelope,
+            contentHash: row.contentHash,
+            payloadBytes: row.payloadBytes,
+            baseContentHash: row.baseContentHash,
+            basePayloadBytes: row.basePayloadBytes,
+          }]
+        : []
+    )),
+  );
+  const packages = typedRows.map((row) => projectDashboardPackage(
+    row,
+    actor,
+    row.draftId ? materialized.get(row.draftId)?.data : undefined,
+  )).sort((left, right) => (
     right.lastChangedAt.localeCompare(left.lastChangedAt)
       || left.packageId.localeCompare(right.packageId)
   ));

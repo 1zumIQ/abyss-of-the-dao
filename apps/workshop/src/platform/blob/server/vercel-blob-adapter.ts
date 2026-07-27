@@ -28,6 +28,7 @@ import {
   type WorkshopBlobRead,
   type WorkshopBlobReadOptions,
   type WorkshopRegistryCurrentPointerStorePort,
+  type WorkshopRegistryReadinessBlobPort,
   type WorkshopBlobStorePort,
   type WorkshopBlobWriteResult,
   type WorkshopClientUploadRequest,
@@ -726,6 +727,36 @@ function createPrivateStore(
         },
       );
     },
+  });
+}
+
+/**
+ * Production readiness must prove both provider credentials against origin
+ * state. This intentionally exposes only the two uncached reads required for
+ * the current descriptor and its exact public Index.
+ */
+export function createVercelRegistryReadinessBlobPort(
+  config: WorkshopRuntimeBlobConfig = resolveWorkshopRuntimeBlobConfig(),
+  operations: VercelBlobOperations = defaultOperations,
+): WorkshopRegistryReadinessBlobPort {
+  const currentPointerStore = createVercelRegistryCurrentPointerStore(
+    config,
+    operations,
+  );
+  return Object.freeze({
+    environment: config.environment,
+    readCurrentPointerFresh: currentPointerStore.readFresh,
+    readPublicIndexFresh: (
+      pathname: ServerOwnedBlobPathname,
+      options?: WorkshopBlobReadOptions,
+    ) => readBlob(
+      'public',
+      config.publicToken,
+      operations,
+      pathname,
+      options,
+      false,
+    ),
   });
 }
 

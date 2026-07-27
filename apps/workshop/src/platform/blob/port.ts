@@ -121,6 +121,22 @@ export type WorkshopRegistryCurrentPointerStorePort = Readonly<{
   ) => Promise<WorkshopRegistryCurrentPointerCasResult>;
 }>;
 
+/**
+ * Read-only origin capability used by the production Registry readiness probe.
+ * Both methods must bypass provider/CDN caches so one probe observes one
+ * current private pointer and the exact authenticated public Index it names.
+ */
+export type WorkshopRegistryReadinessBlobPort = Readonly<{
+  environment: 'preview' | 'production';
+  readCurrentPointerFresh: (
+    options?: WorkshopBlobReadOptions,
+  ) => Promise<WorkshopBlobRead<'private'> | null>;
+  readPublicIndexFresh: (
+    pathname: ServerOwnedBlobPathname,
+    options?: WorkshopBlobReadOptions,
+  ) => Promise<WorkshopBlobRead<'public'> | null>;
+}>;
+
 export type WorkshopBlobOperationContext = Readonly<{
   signal: AbortSignal;
 }>;

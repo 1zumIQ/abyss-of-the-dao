@@ -29,6 +29,94 @@ function coordinatorWith(adapter: DraftSectionAdapter<SectionValue>) {
 }
 
 describe('DraftMutationCoordinator', () => {
+  it('publishes only the section whose observable snapshot changed', () => {
+    const adapter: DraftSectionAdapter<SectionValue> = {
+      load: async () => ({ revision: 3, value: { title: '服务器内容' } }),
+      save: async (_value, revision) => ({ revision, changed: false }),
+    };
+    const coordinator = coordinatorWith(adapter);
+    coordinator.register('readme', {
+      revision: 3,
+      value: { title: '说明' },
+    }, adapter);
+    const basicListener = vi.fn();
+    const readmeListener = vi.fn();
+    coordinator.subscribeSection('basic', basicListener);
+    coordinator.subscribeSection('readme', readmeListener);
+
+    coordinator.update('basic', { title: '新标题' });
+
+    expect(basicListener).toHaveBeenCalledTimes(1);
+    expect(readmeListener).not.toHaveBeenCalled();
+    expect(coordinator.getSectionSnapshot('readme')).toBe(
+      coordinator.getSnapshot().sections.readme,
+    );
+  });
+
+  it('coalesces concurrent flush requests into one serial write loop', async () => {
+    const first = deferred<Readonly<{ revision: number; changed: boolean }>>();
+    let activeWrites = 0;
+    let maximumActiveWrites = 0;
+    const savedTitles: string[] = [];
+    const save = vi.fn(async (value: SectionValue, revision: number) => {
+      activeWrites += 1;
+      maximumActiveWrites = Math.max(maximumActiveWrites, activeWrites);
+      savedTitles.push(value.title);
+      try {
+        if (savedTitles.length === 1) return await first.promise;
+        return { revision: revision + 1, changed: true };
+      } finally {
+        activeWrites -= 1;
+      }
+    });
+    const coordinator = coordinatorWith({
+      load: async () => ({ revision: 5, value: { title: '最终值' } }),
+      save,
+    });
+    coordinator.update('basic', { title: '第一批' });
+
+    const firstFlush = coordinator.flush('basic');
+    const duplicateFlush = coordinator.flush('basic');
+    await Promise.resolve();
+    coordinator.update('basic', { title: '第二批' });
+    const burstFlush = coordinator.flush('basic');
+    first.resolve({ revision: 4, changed: true });
+    await Promise.all([firstFlush, duplicateFlush, burstFlush]);
+
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(savedTitles).toEqual(['第一批', '第二批']);
+    expect(maximumActiveWrites).toBe(1);
+    expect(coordinator.read<SectionValue>('basic')).toMatchObject({
+      value: { title: '第二批' },
+      state: 'clean',
+    });
+  });
+
+  it('collapses a same-task input burst into one write of the latest value', async () => {
+    const savedTitles: string[] = [];
+    const coordinator = coordinatorWith({
+      load: async () => ({ revision: 4, value: { title: '最终值' } }),
+      save: async (value, revision) => {
+        savedTitles.push(value.title);
+        return { revision: revision + 1, changed: true };
+      },
+    });
+
+    coordinator.update('basic', { title: '第一键' });
+    const flushing = coordinator.flush('basic');
+    coordinator.update('basic', { title: '第二键' });
+    coordinator.update('basic', { title: '第三键' });
+    const duplicateFlush = coordinator.flush('basic');
+    await Promise.all([flushing, duplicateFlush]);
+
+    expect(savedTitles).toEqual(['第三键']);
+    expect(coordinator.getSnapshot().revision).toBe(4);
+    expect(coordinator.read<SectionValue>('basic')).toMatchObject({
+      value: { title: '第三键' },
+      state: 'clean',
+    });
+  });
+
   it('acknowledges only the generation that was actually sent', async () => {
     const first = deferred<Readonly<{ revision: number; changed: boolean }>>();
     const saves: SectionValue[] = [];

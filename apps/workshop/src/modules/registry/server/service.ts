@@ -13,15 +13,9 @@ import {
 } from '@/modules/content/domain';
 import { compileDymodContent } from '@/modules/dymod/server';
 import {
-  PUBLICATION_ARTIFACT_CONTENT_TYPE,
-  packageReleaseAuthoringSnapshotCodec,
-  privateStoreIdentityForEnvironment,
-  publicStoreIdentityForEnvironment,
-  publicationDownloadUrlMatchesObjectUrl,
-  publicationObjectUrl,
-  releaseArtifactPathname,
+  type PackageReleaseAuthoringSnapshotDataV1,
+  type PublicationBuildDataV1,
 } from '@/modules/publication/domain';
-import { decodePersistedPublicationBuild } from '@/modules/publication/server';
 import {
   WorkshopRegistryError,
   MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS,
@@ -104,7 +98,6 @@ const immutableArtifactLocationSchema = z.url()
   .max(2_048);
 
 export const MAX_REGISTRY_RELEASE_HISTORY_ITEMS = 256;
-export const MAX_REGISTRY_TARGET_RELEASE_ROWS = 10_000;
 export const MAX_REGISTRY_TARGET_DEPENDENCY_NODES = 1_024;
 
 export type WorkshopRegistryEnvironment = 'preview' | 'production';
@@ -193,6 +186,32 @@ export type WorkshopRegistryServiceDependencies<Transaction> = Readonly<{
   loadCardCatalog: WorkshopRegistryCardCatalogLoader;
   expectedEnvironment: WorkshopRegistryEnvironment;
   publicOrigin: string;
+  publication: WorkshopRegistryPublicationReadPort;
+}>;
+
+/**
+ * Publication owns its persisted codecs and immutable object identities.
+ * Registry injects this narrow reader instead of importing Publication runtime
+ * implementation, while retaining all Registry projection checks locally.
+ */
+export type WorkshopRegistryPublicationReadPort = Readonly<{
+  decodeAuthoringSnapshot(
+    persisted: unknown,
+  ): PackageReleaseAuthoringSnapshotDataV1;
+  decodeBuild(
+    persisted: unknown,
+    expectedHash: string,
+  ): PublicationBuildDataV1;
+  artifactContentType: string;
+  privateStoreIdentityForEnvironment(
+    environment: WorkshopRegistryEnvironment,
+  ): string;
+  publicStoreIdentityForEnvironment(
+    environment: WorkshopRegistryEnvironment,
+  ): string;
+  releaseArtifactPathname(packageRecordId: string, version: string): string;
+  objectUrl(publicOrigin: string, pathname: string): string;
+  downloadUrlMatchesObjectUrl(url: string, downloadUrl: string): boolean;
 }>;
 
 function unavailable(error: unknown): WorkshopRegistryError {
@@ -237,7 +256,10 @@ function canonicalSha256(value: unknown): string {
     .digest('hex');
 }
 
-function decodeReleaseSnapshot(row: WorkshopRegistryReleaseCoreRead) {
+function decodeReleaseSnapshot(
+  row: WorkshopRegistryReleaseCoreRead,
+  publication: WorkshopRegistryPublicationReadPort,
+) {
   if (
     row.snapshotEnvelopeHash === null
     || row.snapshotSourceSubmissionId === null
@@ -247,9 +269,7 @@ function decodeReleaseSnapshot(row: WorkshopRegistryReleaseCoreRead) {
   ) {
     throw new TypeError('Registry release snapshot hash is invalid');
   }
-  const snapshot = packageReleaseAuthoringSnapshotCodec.decode(
-    row.snapshotEnvelope,
-  ).data;
+  const snapshot = publication.decodeAuthoringSnapshot(row.snapshotEnvelope);
   const content = snapshot.content.data;
   if (
     snapshot.releaseId !== row.releaseId
@@ -390,12 +410,16 @@ function verifyArtifact(
   read: ArtifactIdentityRead,
   expectedEnvironment: WorkshopRegistryEnvironment,
   expectedPublicOrigin: string,
+  publication: WorkshopRegistryPublicationReadPort,
 ) {
-  const build = decodePersistedPublicationBuild(read.buildEnvelope, read.buildHash).data;
+  const build = publication.decodeBuild(read.buildEnvelope, read.buildHash);
   const plan = build.buildPlan.data;
   const lineage = plan.sourceLineage;
-  const expectedPathname = releaseArtifactPathname(read.packageRecordId, read.version);
-  const expectedUrl = publicationObjectUrl(expectedPublicOrigin, expectedPathname);
+  const expectedPathname = publication.releaseArtifactPathname(
+    read.packageRecordId,
+    read.version,
+  );
+  const expectedUrl = publication.objectUrl(expectedPublicOrigin, expectedPathname);
   let providerPathname: string | null = null;
   try {
     const providerUrl = new URL(read.url);
@@ -412,15 +436,17 @@ function verifyArtifact(
   }
   const validStore = read.store === 'private'
     ? (
-        read.storeIdentity === privateStoreIdentityForEnvironment(expectedEnvironment)
+        read.storeIdentity
+          === publication.privateStoreIdentityForEnvironment(expectedEnvironment)
         && read.downloadUrl === null
         && providerPathname === `/${expectedPathname}`
       )
     : (
-        read.storeIdentity === publicStoreIdentityForEnvironment(expectedEnvironment)
+        read.storeIdentity
+          === publication.publicStoreIdentityForEnvironment(expectedEnvironment)
         && read.url === expectedUrl
         && read.downloadUrl !== null
-        && publicationDownloadUrlMatchesObjectUrl(read.url, read.downloadUrl)
+        && publication.downloadUrlMatchesObjectUrl(read.url, read.downloadUrl)
       );
   if (
     plan.environment !== expectedEnvironment
@@ -433,7 +459,7 @@ function verifyArtifact(
     || !validStore
     || read.sha256 !== build.artifact.sha256
     || read.byteLength !== build.artifact.byteLength
-    || read.contentType !== PUBLICATION_ARTIFACT_CONTENT_TYPE
+    || read.contentType !== publication.artifactContentType
     || read.signingKeyId !== build.signedManifest.signature.keyId
   ) {
     throw new TypeError('Registry artifact does not match its frozen publication build');
@@ -492,13 +518,15 @@ function verifyExactRelease(
   packageType: 'dlc' | 'mod',
   expectedEnvironment: WorkshopRegistryEnvironment,
   expectedPublicOrigin: string,
+  publication: WorkshopRegistryPublicationReadPort,
 ): VerifiedReleaseProjection {
-  const { content } = decodeReleaseSnapshot(read.release);
+  const { content } = decodeReleaseSnapshot(read.release, publication);
   const relations = relationMaps(read);
   const build = verifyArtifact(
     artifactIdentity(read.release),
     expectedEnvironment,
     expectedPublicOrigin,
+    publication,
   );
   const plan = build.buildPlan.data;
   const lineage = plan.sourceLineage;
@@ -707,8 +735,14 @@ function projectArtifactRedirect(
   read: WorkshopRegistryArtifactRead,
   expectedEnvironment: WorkshopRegistryEnvironment,
   expectedPublicOrigin: string,
+  publication: WorkshopRegistryPublicationReadPort,
 ): WorkshopRegistryArtifactRedirect {
-  verifyArtifact(read, expectedEnvironment, expectedPublicOrigin);
+  verifyArtifact(
+    read,
+    expectedEnvironment,
+    expectedPublicOrigin,
+    publication,
+  );
   if (read.store !== 'public' || read.downloadUrl === null) {
     throw new TypeError('Private artifacts never produce compatibility redirects');
   }
@@ -1046,6 +1080,7 @@ export function createWorkshopRegistryService<Transaction>(
       workshopPackage.type,
       dependencies.expectedEnvironment,
       dependencies.publicOrigin,
+      dependencies.publication,
     );
   };
 
@@ -1347,6 +1382,7 @@ export function createWorkshopRegistryService<Transaction>(
             artifact,
             dependencies.expectedEnvironment,
             dependencies.publicOrigin,
+            dependencies.publication,
           );
         });
       });

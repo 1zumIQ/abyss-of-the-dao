@@ -92,7 +92,7 @@ const fixtures: LintFixture[] = [
   },
   {
     name: 'additional Workshop Registry public entry',
-    file: 'apps/workshop/src/modules/identity/server/runtime.ts',
+    file: 'apps/workshop/src/app/workshop/_lib/request-identity-runtime.ts',
     code: "import { createWorkshopRegistryAvailabilityGovernanceProducer } from '@/modules/registry/server/governance';\nvoid createWorkshopRegistryAvailabilityGovernanceProducer;\n",
   },
 ];

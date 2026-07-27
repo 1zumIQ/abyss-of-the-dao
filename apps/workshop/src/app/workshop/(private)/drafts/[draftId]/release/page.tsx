@@ -3,6 +3,8 @@ import { notFound } from 'next/navigation';
 
 import { VersionSubmissionWorkspace } from '@/modules/authoring/ui';
 
+import '@/modules/authoring/ui/dashboard/dashboard.css';
+
 import {
   assertAuthoringBrowserProps,
   loadEditorPageBundle,

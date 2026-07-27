@@ -1,6 +1,7 @@
-import Link from 'next/link';
-
-import { publisherDirectoryPath } from '@/modules/registry/domain';
+import {
+  publisherDirectoryPath,
+} from '@/modules/registry/domain';
+import { RegistryPagination } from './RegistryPagination';
 
 export interface PublisherPaginationProps {
   publisherId: string;
@@ -11,16 +12,10 @@ export function PublisherPagination({
   publisherId,
   nextCursor,
 }: PublisherPaginationProps) {
-  if (!nextCursor) return null;
-
   return (
-    <nav className="c-pub-pagination" aria-label="发布者作品分页">
-      <Link
-        className="c-button c-button--outline c-button--lg"
-        href={publisherDirectoryPath(publisherId, nextCursor)}
-      >
-        查看更多作品
-      </Link>
-    </nav>
+    <RegistryPagination
+      ariaLabel="发布者作品分页"
+      href={nextCursor ? publisherDirectoryPath(publisherId, nextCursor) : null}
+    />
   );
 }

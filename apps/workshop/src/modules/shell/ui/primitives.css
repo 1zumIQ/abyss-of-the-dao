@@ -500,6 +500,12 @@ button.c-stat:hover {
   to { background-position: -200% 0; }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .c-skeleton {
+    animation: none;
+  }
+}
+
 /* ---- 通用辅助 ---- */
 .c-mono {
   font-family: var(--font-mono);
@@ -666,6 +672,20 @@ button.c-stat:hover {
 
 /* ---- 响应式:移动端(<40rem) ---- */
 @media (max-width: 40rem) {
+  .c-button,
+  .c-input,
+  .c-select,
+  .c-menu__item,
+  [data-slot="button"],
+  [data-slot="input"],
+  [data-slot="native-select"] {
+    min-block-size: 2.75rem;
+  }
+
+  [data-slot="button"][data-size^="icon"] {
+    min-inline-size: 2.75rem;
+  }
+
   .c-page-head {
     align-items: stretch;
     flex-direction: column;
@@ -683,5 +703,31 @@ button.c-stat:hover {
   .c-rowlist__row {
     flex-wrap: wrap;
     row-gap: var(--space-2);
+  }
+}
+
+@media (forced-colors: active) {
+  .c-panel,
+  .c-rowlist,
+  .c-empty,
+  .c-input,
+  .c-select,
+  .c-button--outline {
+    border-color: CanvasText;
+  }
+
+  .c-button,
+  .c-badge {
+    color: ButtonText;
+    background: ButtonFace;
+    border-color: ButtonText;
+  }
+
+  .c-button:focus-visible,
+  .c-input:focus-visible,
+  .c-select:focus-visible {
+    outline: 0.125rem solid Highlight;
+    outline-offset: 0.1875rem;
+    box-shadow: none;
   }
 }

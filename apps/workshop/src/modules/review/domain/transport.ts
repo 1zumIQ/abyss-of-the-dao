@@ -17,7 +17,12 @@ import {
   semverRangeSchema,
   validationFindingSchemaV1,
 } from '@/modules/content/domain';
+import { reviewDiffSummarySchemaV1 } from '@/modules/content-diff/domain';
 import { workshopRoleSchema } from '@/modules/identity/domain';
+import {
+  releasePublicationIdSchema,
+  releasePublicationStatusSchema,
+} from '@/modules/publication/domain/release-publication';
 import {
   ResolverVersion,
 } from '@/modules/resolution/domain';
@@ -26,20 +31,18 @@ import {
   validationFindingSummarySchemaV1,
 } from '@/modules/validation/domain';
 
+import { reviewDiffDataTransportSchemaV1 } from './bounded-diff';
 import {
   MAX_REVIEW_FEEDBACK_ITEMS,
   MAX_REVIEW_NOTE_CHARS,
   MAX_REVIEW_QUEUE_PAGE_SIZE,
   MAX_REVIEW_REASON_CHARS,
-  releasePublicationIdSchema,
-  releasePublicationStatusSchema,
   reviewClaimIdSchema,
   reviewQueueCursorSchemaV1,
   reviewSubmissionIdSchema,
   reviewValidationStaleReasonSchemaV1,
   WorkshopReviewProtocolSchemaVersion,
 } from './contracts';
-import { reviewDiffSummarySchemaV1 } from './diff';
 
 export const WORKSHOP_REVIEW_BROWSER_RESPONSE_MAX_BYTES = 3_500_000;
 export const WORKSHOP_REVIEW_SECTION_PAGE_SIZE = 100;
@@ -328,6 +331,11 @@ export const reviewDiffMetadataTransportSchemaV1 = z.object({
 export const reviewDiffMetadataTransportResponseSchemaV1 = createEnvelopeSchema(
   WorkshopReviewProtocolSchemaVersion,
   reviewDiffMetadataTransportSchemaV1,
+);
+
+export const reviewDiffDataTransportResponseSchemaV1 = createEnvelopeSchema(
+  WorkshopReviewProtocolSchemaVersion,
+  reviewDiffDataTransportSchemaV1,
 );
 
 export const reviewSubmissionDetailTransportSchemaV1 = z.object({

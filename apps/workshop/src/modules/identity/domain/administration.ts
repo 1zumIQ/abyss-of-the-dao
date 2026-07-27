@@ -248,7 +248,13 @@ export const workshopPublisherReleaseHistoryResponseSchemaV1 = createEnvelopeSch
 );
 
 export const workshopPublisherDetailReadModelSchemaV1 =
-  workshopPublisherSummarySchemaV1;
+  workshopPublisherSummarySchemaV1.extend({
+    /**
+     * Server-derived actor/target relation used for explicit self-lockout
+     * warnings. Internal profile identities remain private.
+     */
+    viewerIsTarget: z.boolean().default(false),
+  });
 
 export const workshopPublisherDetailResponseSchemaV1 = createEnvelopeSchema(
   WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,

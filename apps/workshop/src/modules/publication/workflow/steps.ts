@@ -20,6 +20,9 @@ import {
   publicationWorkflowArtifactResultSchema,
   publicationWorkflowAssetStepOutputCodec,
   publicationWorkflowAssetResultSchema,
+  publicationWorkflowAssetWorkResultSchema,
+  publicationWorkflowAssetWorkStepInputCodec,
+  publicationWorkflowAssetWorkStepOutputCodec,
   publicationWorkflowClaimedStepInputCodec,
   publicationWorkflowClaimStepOutputCodec,
   publicationWorkflowClaimResultSchema,
@@ -38,6 +41,8 @@ import {
   type ClassifiedPublicationWorkflowFailure,
   type PublicationWorkflowArtifactStepOutputEnvelopeV1,
   type PublicationWorkflowAssetStepOutputEnvelopeV1,
+  type PublicationWorkflowAssetWorkStepInputDataV1,
+  type PublicationWorkflowAssetWorkStepOutputEnvelopeV1,
   type PublicationWorkflowClaimedStepInputDataV1,
   type PublicationWorkflowClaimStepOutputEnvelopeV1,
   type PublicationWorkflowFailureRecordStepResultEnvelopeV2,
@@ -94,6 +99,18 @@ function parseClaimedStepInput(
   const parsed = publicationWorkflowClaimedStepInputCodec.safeDecode(persisted);
   if (!parsed.success) {
     throw new FatalError('Publication Workflow claimed step input is invalid');
+  }
+  return parsed.data.data;
+}
+
+function parseAssetWorkStepInput(
+  rawArguments: readonly unknown[],
+): PublicationWorkflowAssetWorkStepInputDataV1 {
+  const parsed = rawArguments.length === 1
+    ? publicationWorkflowAssetWorkStepInputCodec.safeDecode(rawArguments[0])
+    : null;
+  if (parsed === null || !parsed.success) {
+    throw new FatalError('Publication Workflow asset work input is invalid');
   }
   return parsed.data.data;
 }
@@ -226,9 +243,9 @@ export async function planPublicationObjectsStep(
 }
 planPublicationObjectsStep.maxRetries = PUBLICATION_WORKFLOW_STEP_MAX_RETRIES;
 
-export async function publishPublicationAssetsStep(
+export async function listUnverifiedPublicationAssetsStep(
   ...rawArguments: unknown[]
-): Promise<PublicationWorkflowAssetStepOutputEnvelopeV1> {
+): Promise<PublicationWorkflowAssetWorkStepOutputEnvelopeV1> {
   'use step';
 
   const claimedInput = parseClaimedStepInput(rawArguments);
@@ -244,12 +261,39 @@ export async function publishPublicationAssetsStep(
     address,
     runId,
     executionFence.generation,
+    publicationWorkflowAssetWorkResultSchema,
+    () => service.listUnverifiedAssetObjectIds(executionFence),
+  );
+  return publicationWorkflowAssetWorkStepOutputCodec.encode(outcome);
+}
+listUnverifiedPublicationAssetsStep.maxRetries =
+  PUBLICATION_WORKFLOW_STEP_MAX_RETRIES;
+
+export async function publishPublicationAssetStep(
+  ...rawArguments: unknown[]
+): Promise<PublicationWorkflowAssetStepOutputEnvelopeV1> {
+  'use step';
+
+  const input = parseAssetWorkStepInput(rawArguments);
+  const { objectId, ...claimedInput } = input;
+  const address = claimedInput;
+  const runId = parseWorkflowRunId(
+    getWorkflowMetadata().workflowRunId,
+  );
+  const executionFence = fence(claimedInput, runId);
+  const service = getWorkshopPublicationWorkflowStepService();
+  const outcome = await executeOperation(
+    service,
+    'publish_assets',
+    address,
+    runId,
+    executionFence.generation,
     publicationWorkflowAssetResultSchema,
-    () => service.publishAssets(executionFence),
+    () => service.publishAsset(executionFence, objectId),
   );
   return publicationWorkflowAssetStepOutputCodec.encode(outcome);
 }
-publishPublicationAssetsStep.maxRetries = PUBLICATION_WORKFLOW_STEP_MAX_RETRIES;
+publishPublicationAssetStep.maxRetries = PUBLICATION_WORKFLOW_STEP_MAX_RETRIES;
 
 export async function buildPublicationArtifactStep(
   ...rawArguments: unknown[]

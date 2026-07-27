@@ -1,7 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
 
 import { ReviewDiff, type ReviewDiffProps } from './ReviewDiff';
+
+vi.mock('next/link', () => ({
+  default: ({ children, ...props }: ComponentProps<'a'>) => (
+    <a data-next-link="" {...props}>{children}</a>
+  ),
+}));
 
 const currentPackage = {
   type: 'mod' as const,
@@ -11,6 +18,7 @@ const currentPackage = {
   displayName: 'Snow',
   publisherId: `pub_v1_${'a'.repeat(32)}`,
 };
+const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
 
 describe('ReviewDiff metadata visibility', () => {
   it('shows every visible/total boundary without rendering private diff bodies', () => {
@@ -31,10 +39,17 @@ describe('ReviewDiff metadata visibility', () => {
       afterIndex: 1,
       moved: true,
       fieldChangeCount: 3,
-      fieldChanges: [{ kind: 'changed' as const, pointer: '/content/name' }],
+      fieldChanges: [{
+        kind: 'changed' as const,
+        pointer: '/content/name',
+        before: 'Old name',
+        after: 'New name',
+      }],
       fieldChangesTruncated: true,
       fields: [{ before: 'BODY_SENTINEL_ENTRY', after: 'BODY_SENTINEL_ENTRY' }],
     };
+    const removedEntryId =
+      'entry_01890d57-02d8-7cc1-98a1-123456789ac5';
     const privateAssetChange = {
       kind: 'changed' as const,
       assetId: privateAsset.assetId,
@@ -84,7 +99,12 @@ describe('ReviewDiff metadata visibility', () => {
         beforeRange: null,
         afterRange: '^5.2.0',
       }],
-      entryChanges: [privateEntryChange],
+      entryChanges: [privateEntryChange, {
+        kind: 'removed',
+        entryId: removedEntryId,
+        beforeType: 'regex',
+        beforeIndex: 2,
+      }],
       assetChanges: [privateAssetChange],
       readmeChange: privateReadmeChange,
       styleChanges: [{
@@ -104,31 +124,61 @@ describe('ReviewDiff metadata visibility', () => {
       summary: {
         packageFieldChanges: 2,
         relationChanges: 3,
-        entryChanges: 2,
+        entryChanges: 3,
         assetChanges: 2,
         textFileChanges: 3,
       },
       sections: {
         packageChanges: { totalCount: 2, visibleCount: 1, truncated: true },
         relationChanges: { totalCount: 3, visibleCount: 1, truncated: true },
-        entryChanges: { totalCount: 2, visibleCount: 1, truncated: true },
+        entryChanges: { totalCount: 3, visibleCount: 2, truncated: true },
         entryFieldChanges: { totalCount: 3, visibleCount: 1, truncated: true },
         valueChanges: { totalCount: 5, visibleCount: 2, truncated: true },
         assetChanges: { totalCount: 2, visibleCount: 1, truncated: true },
         styleChanges: { totalCount: 2, visibleCount: 1, truncated: true },
       },
     };
-    const markup = renderToStaticMarkup(<ReviewDiff diff={diff} />);
+    const markup = renderToStaticMarkup(
+      <ReviewDiff diff={diff} submissionId={submissionId} />,
+    );
 
     expect(markup).toContain('当前显示 1 / 2 项包字段变更');
     expect(markup).toContain('当前显示 1 / 3 项依赖关系变更');
-    expect(markup).toContain('当前显示 1 / 2 项条目变更');
+    expect(markup).toContain('当前显示 2 / 3 项条目变更');
     expect(markup).toContain('字段路径当前显示 1 / 3 项');
     expect(markup).toContain('当前显示 1 / 2 项资源变更');
     expect(markup).toContain('资源元数据当前显示 1 / 3 项');
     expect(markup).toContain('包与资源标量值当前显示 2 / 5 项');
     expect(markup).toContain('当前显示 2 / 3 项文本文件变更');
     expect(markup).toContain('完整内容请进入对应单项分区核对');
+    expect(markup).toContain('Old snow');
+    expect(markup).toContain('Snow');
+    expect(markup).toContain('Old name');
+    expect(markup).toContain('New name');
+    expect(markup).toContain('∅ → ^5.2.0');
+    expect(markup).toContain('review-diff-package-2f646973706c61794e616d65');
+    expect(markup).toContain(
+      'href="#review-diff-relation-dependency-daoyuan.core"',
+    );
+    expect(markup).toContain(
+      `/workshop/review/submissions/${submissionId}?section=entry`,
+    );
+    expect(markup).toContain(`href="#review-diff-entry-${privateEntryChange.entryId}"`);
+    expect(markup).toContain(`id="review-diff-entry-${removedEntryId}"`);
+    expect(markup).toContain(`href="#review-diff-entry-${removedEntryId}"`);
+    expect(markup).toContain(`href="#review-diff-asset-${privateAsset.assetId}"`);
+    expect(markup).toContain('href="#review-diff-file-README.md"');
+    expect(markup).toContain('href="#review-diff-file-assets/theme.css"');
+    expect(markup.match(/data-next-link=""/gu)).toHaveLength(3);
+    const removedEntryMarkup = markup.slice(
+      markup.indexOf(`id="review-diff-entry-${removedEntryId}"`),
+      markup.indexOf(
+        '</article>',
+        markup.indexOf(`id="review-diff-entry-${removedEntryId}"`),
+      ),
+    );
+    expect(removedEntryMarkup).toContain('移除');
+    expect(removedEntryMarkup).not.toContain('打开提交后正文');
     expect(markup).toContain('Markdown/CSS 正文不会进入 React tree');
     for (const privateSentinel of [
       'BODY_SENTINEL_ASSET',

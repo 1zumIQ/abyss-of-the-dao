@@ -10,19 +10,23 @@ import {
 import { v7 as uuidV7 } from 'uuid';
 
 import {
-  hasWorkshopCapability,
+  hasWorkshopReviewCapability,
   type WorkshopActor,
 } from '@/modules/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   publicationAttemptIdSchema,
+  releasePublicationIdSchema,
 } from '@/modules/publication/domain';
-import { decodePersistedPublicationBuildPlan } from '@/modules/publication/server';
-import { releasePublicationIdSchema } from '@/modules/review/domain';
+import {
+  decodePersistedPublicationBuildPlan,
+} from '@/modules/publication/server/canonical';
 import { submissionContentCodec } from '@/modules/validation/domain';
 import type {
   WorkshopValidationCatalogPort,
-} from '@/modules/validation/server';
+} from '@/modules/validation/server/catalog';
+import type {
+  WorkshopDatabaseTransaction,
+} from '@/platform/database/server/client';
 import {
   workshopPackageVersionWorkflows,
   workshopPackages,
@@ -142,10 +146,10 @@ export function createWorkshopLegacyPublicationRetryConfiguration(
         );
       }
 
-      const capability = identity.packageId.startsWith('dlc:')
-        ? 'manage_dlc'
-        : 'review_mod';
-      if (!hasWorkshopCapability(rawRecord.actor, capability)) {
+      if (!hasWorkshopReviewCapability(
+        rawRecord.actor,
+        identity.packageId.startsWith('dlc:') ? 'dlc' : 'mod',
+      )) {
         throw new WorkshopLegacyPublicationConfigurationError(
           'PUBLICATION_NOT_FOUND',
         );

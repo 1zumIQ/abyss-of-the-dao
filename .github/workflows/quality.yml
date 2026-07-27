@@ -47,6 +47,9 @@ jobs:
       - name: Verify Workshop database rebaseline
         run: pnpm --filter @daoyuan/workshop db:verify-rebaseline
 
+      - name: Verify current Workshop migration lineage
+        run: pnpm --filter @daoyuan/workshop db:verify-current-lineage
+
       - name: Verify resolver artifact
         run: pnpm --filter @daoyuan/workshop verify:resolver-wasm
 
@@ -58,3 +61,12 @@ jobs:
 
       - name: Build production applications
         run: pnpm build
+
+      - name: Verify Workshop production build budgets
+        run: pnpm --filter @daoyuan/workshop verify:next-build-budgets
+
+      - name: Verify Workshop public HTTP semantics
+        run: pnpm --filter @daoyuan/workshop verify:http-semantics
+
+      - name: Test Workshop production browser flows
+        run: pnpm --filter @daoyuan/workshop test:e2e:public-production

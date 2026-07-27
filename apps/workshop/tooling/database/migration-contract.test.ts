@@ -25,6 +25,7 @@ const baselineTags = [
 const baselineTimestamps = [1_785_142_859_087, 1_785_142_860_000] as const;
 
 type TestJournalEntry = Readonly<{
+  sql?: string;
   tag: string;
   when: number;
 }>;
@@ -47,7 +48,8 @@ function temporaryMigrationDirectory(entries: readonly TestJournalEntry[]): stri
   for (const entry of entries) {
     writeFileSync(
       join(directory, `${entry.tag}.sql`),
-      `SELECT '${entry.tag}';\n--> statement-breakpoint\nSELECT ${entry.when};\n`,
+      entry.sql
+        ?? `SELECT '${entry.tag}';\n--> statement-breakpoint\nSELECT ${entry.when};\n`,
     );
   }
   return directory;
@@ -93,13 +95,71 @@ afterEach(() => {
 });
 
 describe('Workshop migration plan contract', () => {
-  it('accepts the committed baseline pair', () => {
+  it('accepts the committed baseline pair followed by phased migrations', () => {
     const plan = readWorkshopMigrationPlan();
 
-    expect(plan.map(({ tag, phase }) => ({ tag, phase }))).toEqual([
+    expect(plan.slice(0, 2).map(({ tag, phase }) => ({ tag, phase }))).toEqual([
       { tag: baselineTags[0], phase: 'baseline' },
       { tag: baselineTags[1], phase: 'integrity' },
     ]);
+    expect(plan.slice(2, 10).map(({ tag, phase }) => ({ tag, phase }))).toEqual([
+      {
+        tag: '20260727112704_expand_review_queue_projection',
+        phase: 'expand',
+      },
+      {
+        tag: '20260727112705_backfill_review_queue_projection',
+        phase: 'backfill',
+      },
+      {
+        tag: '20260727112706_validate_review_queue_projection',
+        phase: 'validate',
+      },
+      {
+        tag: '20260727112707_contract_review_queue_projection',
+        phase: 'contract',
+      },
+      {
+        tag: '20260727114633_expand_validation_execution_limits',
+        phase: 'expand',
+      },
+      {
+        tag: '20260727114634_backfill_validation_execution_limits',
+        phase: 'backfill',
+      },
+      {
+        tag: '20260727114635_validate_validation_execution_limits',
+        phase: 'validate',
+      },
+      {
+        tag: '20260727114636_contract_validation_execution_limits',
+        phase: 'contract',
+      },
+    ]);
+    expect(plan.slice(10, 15).map(({ tag, phase }) => ({ tag, phase }))).toEqual([
+      {
+        tag: '20260727123021_expand_image_normalization_permits',
+        phase: 'expand',
+      },
+      {
+        tag: '20260727123244_expand_authoring_draft_slices',
+        phase: 'expand',
+      },
+      {
+        tag: '20260727123245_backfill_authoring_draft_slices',
+        phase: 'backfill',
+      },
+      {
+        tag: '20260727123246_validate_authoring_draft_slices',
+        phase: 'validate',
+      },
+      {
+        tag: '20260727123247_contract_authoring_draft_slices',
+        phase: 'contract',
+      },
+    ]);
+    expect(plan.slice(2).every(({ phase }) =>
+      phase !== 'baseline' && phase !== 'integrity')).toBe(true);
     expect(plan.every((entry) => /^[0-9a-f]{64}$/u.test(entry.hash))).toBe(true);
     expect(plan.every((entry) => entry.statements.length > 0)).toBe(true);
   });
@@ -149,6 +209,44 @@ describe('Workshop migration plan contract', () => {
     expect(() => readWorkshopMigrationPlan(directory))
       .toThrowError(/local-contract-invalid.*must declare/u);
   });
+
+  it.each([
+    {
+      phase: 'expand',
+      sql: 'UPDATE workshop_packages SET slug = slug;\n',
+      expectedOwner: 'backfill',
+    },
+    {
+      phase: 'backfill',
+      sql: 'ALTER TABLE workshop_packages VALIDATE CONSTRAINT package_shape;\n',
+      expectedOwner: 'validate',
+    },
+    {
+      phase: 'validate',
+      sql: 'ALTER TABLE workshop_packages ALTER COLUMN slug SET NOT NULL;\n',
+      expectedOwner: 'contract',
+    },
+    {
+      phase: 'expand',
+      sql: 'DROP TRIGGER package_guard ON workshop_packages;\n',
+      expectedOwner: 'contract',
+    },
+  ] as const)(
+    'rejects $phase statements owned by $expectedOwner',
+    ({ phase, sql, expectedOwner }) => {
+      const directory = temporaryMigrationDirectory([
+        ...initialEntries(),
+        {
+          tag: `20260728090000_${phase}_phase_ownership`,
+          when: 1_785_229_200_000,
+          sql,
+        },
+      ]);
+
+      expect(() => readWorkshopMigrationPlan(directory))
+        .toThrowError(new RegExp(`owned by ${expectedOwner}, not ${phase}`, 'u'));
+    },
+  );
 
   it('rejects non-monotonic journals and orphan SQL files', () => {
     const nonMonotonic = temporaryMigrationDirectory([

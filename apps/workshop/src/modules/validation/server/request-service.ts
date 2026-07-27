@@ -9,8 +9,10 @@ import {
 } from '@/modules/validation/domain';
 import {
   commitWorkshopProfileMutation,
-  type WorkshopRequestIdentity,
-} from '@/modules/identity/server';
+} from '@/modules/identity/server/profile-persistence';
+import type {
+  WorkshopRequestIdentity,
+} from '@/modules/identity/server/request-actor';
 
 import type { WorkshopValidationService } from './service';
 
@@ -32,11 +34,18 @@ export type WorkshopValidationRequestService = Readonly<{
   ) => Promise<SubmitDraftOutcomeV1>;
 }>;
 
+export type WorkshopValidationExecutionDispatcher = Readonly<{
+  enqueueValidationRun(
+    validationRunId: string,
+  ): Promise<Readonly<{ workflowRunId: string }>>;
+}>;
+
 export function createWorkshopValidationRequestService<Transaction>(
   requestIdentity: WorkshopRequestIdentity<Transaction>,
   validation: WorkshopValidationService<Transaction>,
+  dispatcher: WorkshopValidationExecutionDispatcher,
 ): WorkshopValidationRequestService {
-  async function prepareAndExecute(
+  async function prepareAndEnqueue(
     request: Request,
     command: unknown,
     environment: Readonly<Record<string, string | undefined>> | undefined,
@@ -48,8 +57,11 @@ export function createWorkshopValidationRequestService<Transaction>(
       ),
       environment,
     );
-    // T1 must commit before T2 opens a new connection and claims the queued row.
-    return validation.executeValidationRun(prepared.result.validationRunId);
+    if (prepared.result.run.status === 'queued') {
+      // The database transaction commits before Workflow can claim the run.
+      await dispatcher.enqueueValidationRun(prepared.result.validationRunId);
+    }
+    return prepared.result.run;
   }
 
   async function submitOnce(
@@ -68,7 +80,7 @@ export function createWorkshopValidationRequestService<Transaction>(
   }
 
   return Object.freeze({
-    validateDraft: prepareAndExecute,
+    validateDraft: prepareAndEnqueue,
 
     async getValidationRun(request, rawCommand, environment) {
       const command = getValidationRunCommandSchemaV1.parse(rawCommand);
@@ -106,7 +118,7 @@ export function createWorkshopValidationRequestService<Transaction>(
         }
       }
 
-      const run = await prepareAndExecute(request, command, environment);
+      const run = await prepareAndEnqueue(request, command, environment);
       if (run.isStale) {
         throw new WorkshopValidationError(
           'VALIDATION_RUN_STALE',

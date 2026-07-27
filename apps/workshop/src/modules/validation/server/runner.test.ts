@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { assetLocator, packageLocator } from './rules/helpers';
 import { activeWorkshopValidationRuleset } from './active-ruleset';
@@ -186,6 +186,33 @@ describe('validation ruleset runner', () => {
           failedRuleId: 'test.stalls',
         },
       });
+  });
+
+  it('fails closed before rule work when the aggregate execution deadline expired', async () => {
+    const evaluate = vi.fn(() => []);
+    const rule = defineHashedValidationRule({
+      ruleId: 'test.aggregate-deadline',
+      ruleVersion: '1',
+      semanticFingerprint: 'aggregate-deadline-v1',
+      target: 'snapshot',
+      evaluate,
+    });
+    const registry = createValidationRulesetRegistry({
+      rulesetVersion: 'test-v1',
+      rules: [{ definition: rule, severity: 'error' }],
+    });
+
+    await expect(runValidationRuleset(runInput(registry), {
+      aggregateDeadlineAt: new Date(Date.now() - 1),
+    })).resolves.toMatchObject({
+      status: 'failed',
+      failure: {
+        code: 'rule_execution_timed_out',
+        retryable: true,
+        failedRuleId: 'test.aggregate-deadline',
+      },
+    });
+    expect(evaluate).not.toHaveBeenCalled();
   });
 
   it('rejects synchronous CPU work that returns after the wall-clock budget', async () => {

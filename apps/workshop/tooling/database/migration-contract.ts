@@ -91,6 +91,47 @@ const futureMigrationTagPattern =
   /^[0-9]{14}_(expand|backfill|validate|contract)_[a-z0-9][a-z0-9_]*$/u;
 const safeMigrationTagPattern = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/u;
 const sqlFilePattern = /\.sql$/u;
+type FutureMigrationPhase = Exclude<
+  WorkshopMigrationPhase,
+  'baseline' | 'integrity'
+>;
+
+const phaseOwnedStatements: readonly Readonly<{
+  description: string;
+  owner: FutureMigrationPhase;
+  pattern: RegExp;
+}>[] = Object.freeze([
+  {
+    description: 'data mutation',
+    owner: 'backfill',
+    pattern: /^(?:DELETE\s+FROM|INSERT\s+INTO|UPDATE)\b/iu,
+  },
+  {
+    description: 'trigger disable or restore',
+    owner: 'backfill',
+    pattern: /^ALTER\s+TABLE[\s\S]*\b(?:DISABLE|ENABLE)\s+TRIGGER\b/iu,
+  },
+  {
+    description: 'constraint validation',
+    owner: 'validate',
+    pattern: /^ALTER\s+TABLE[\s\S]*\bVALIDATE\s+CONSTRAINT\b/iu,
+  },
+  {
+    description: 'NOT NULL enforcement',
+    owner: 'contract',
+    pattern: /^ALTER\s+TABLE[\s\S]*\bSET\s+NOT\s+NULL\b/iu,
+  },
+  {
+    description: 'destructive schema contraction',
+    owner: 'contract',
+    pattern: /^(?:DROP\s+(?:INDEX|TABLE|TRIGGER)|ALTER\s+TABLE[\s\S]*\bDROP\s+(?:COLUMN|CONSTRAINT))\b/iu,
+  },
+  {
+    description: 'constraint replacement',
+    owner: 'contract',
+    pattern: /^ALTER\s+TABLE[\s\S]*\bRENAME\s+CONSTRAINT\b/iu,
+  },
+]);
 
 function failLocalContract(detail: string): never {
   throw new WorkshopMigrationError('local-contract-invalid', detail);
@@ -126,6 +167,25 @@ function migrationPhase(tag: string, index: number): WorkshopMigrationPhase {
     );
   }
   return match[1] as Exclude<WorkshopMigrationPhase, 'baseline' | 'integrity'>;
+}
+
+function verifyPhaseStatementOwnership(
+  tag: string,
+  phase: WorkshopMigrationPhase,
+  statements: readonly string[],
+): void {
+  if (phase === 'baseline' || phase === 'integrity') return;
+  for (const statement of statements) {
+    const normalized = statement.trimStart();
+    const ownership = phaseOwnedStatements.find(({ pattern }) =>
+      pattern.test(normalized));
+    if (ownership !== undefined && ownership.owner !== phase) {
+      return failLocalContract(
+        `migration ${tag} contains ${ownership.description} owned by `
+        + `${ownership.owner}, not ${phase}`,
+      );
+    }
+  }
 }
 
 function verifyMigrationFiles(
@@ -206,12 +266,17 @@ export function readWorkshopMigrationPlan(
     ) {
       return failLocalContract('Drizzle migration metadata differs from the journal');
     }
+    const statements = Object.freeze(
+      migration.sql.filter((statement) => statement.trim().length > 0),
+    );
+    const phase = phases[index]!;
+    verifyPhaseStatementOwnership(entry.tag, phase, statements);
     return Object.freeze({
       tag: entry.tag,
       folderMillis: migration.folderMillis,
       hash: migration.hash,
-      statements: Object.freeze(migration.sql.filter((statement) => statement.trim().length > 0)),
-      phase: phases[index]!,
+      statements,
+      phase,
     });
   }));
 }

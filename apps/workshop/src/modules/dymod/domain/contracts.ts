@@ -3,16 +3,18 @@ import { z } from 'zod';
 
 import {
   DymodManifestSchemaVersion,
-  characterEntrySchemaV1,
   dymodKeyIdSchema,
   dymodManifestSchemaV1 as contentDymodManifestSchemaV1,
   dymodSignatureAlgorithmSchema,
   dymodSignatureSchemaV1,
   dymodSignatureValueSchema,
   manifestPayloadSchemaV1,
+  type DymodManifestV1,
+} from '@/modules/content/domain';
+import {
+  characterEntrySchemaV1,
   regexEntrySchemaV1,
   worldbookEntrySchemaV1,
-  type DymodManifestV1,
 } from '@/modules/content/domain';
 
 export const DYMOD_SIGNATURE_CONTEXT = 'daoyuan.workshop.dymod' as const;

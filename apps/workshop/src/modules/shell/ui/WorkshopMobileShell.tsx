@@ -4,7 +4,7 @@ import { BookOpen, Library, PenSquare, Settings, ShieldCheck } from 'lucide-reac
 import type { Route } from 'next';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useRef, type ReactNode } from 'react';
 
 import { normalizeAuthReturnToLocation } from '@daoyuan/auth/contracts';
 import {
@@ -41,6 +41,7 @@ export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
   const auth = useWorkshopBrowserAuth();
   const embedMode = useWorkshopEmbedMode();
   const openAdministrationInNewWindow = embedMode === 'embed';
+  const menuTriggerRef = useRef<HTMLButtonElement>(null);
   // 草稿编辑器自带移动顶条,不叠加全局 chrome
   const hideChrome = pathname.startsWith('/workshop/drafts/');
   const isDirectorySection =
@@ -59,6 +60,7 @@ export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
     {
       key: 'configurations',
       label: '设置',
+      ariaLabel: '本地配置',
       icon: Settings,
       href: '/workshop/configurations',
       active: pathname.startsWith('/workshop/configurations'),
@@ -76,6 +78,9 @@ export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
     {
       key: 'administration',
       label: '管理',
+      ariaLabel: openAdministrationInNewWindow
+        ? '管理（在新窗口打开）'
+        : undefined,
       icon: ShieldCheck,
       href: '/workshop/admin/packages',
       active: pathname.startsWith('/workshop/admin') || pathname.startsWith('/workshop/review'),
@@ -98,9 +103,13 @@ export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
       kind: 'action',
       key: 'settings',
       label: '设置',
+      ariaLabel: '账户设置',
       icon: Settings,
       onSelect: () => {
-        auth.openSettings(normalizeAuthReturnToLocation(window.location) ?? '/workshop');
+        auth.openSettings(
+          normalizeAuthReturnToLocation(window.location) ?? '/workshop',
+          menuTriggerRef.current ?? undefined,
+        );
       },
     },
   ], [auth]);
@@ -112,6 +121,7 @@ export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
       title={resolveWorkshopMobileTitle(pathname)}
       scrollToTop={isDirectorySection}
       menuFooterItems={menuFooterItems}
+      menuTriggerRef={menuTriggerRef}
       linkComponent={WorkshopMobileShellLink}
       hideChrome={hideChrome}
       navigationLabel="Workshop 标签导航"

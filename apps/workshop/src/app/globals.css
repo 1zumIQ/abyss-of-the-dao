@@ -7,9 +7,6 @@
 @import "../modules/shell/ui/workshop-overlay.css";
 @import "../modules/shell/ui/primitives.css";
 @import "../modules/shell/ui/shell.css";
-@import "../modules/authoring/ui/dashboard/dashboard.css";
-@import "../modules/registry/ui/registry.css";
-@import "../modules/local-preview/ui/local-preview.css";
 
 @source "../**/*.{ts,tsx}";
 @source "../../../../packages/ui/src/**/*.{ts,tsx}";
@@ -46,7 +43,8 @@
   /* ---- 文字 ---- */
   --text: #f2ead8;
   --text-muted: #a89f8a;
-  --text-faint: #7c7563;
+  /* 4.54:1 against the lightest interactive panel (#232819). */
+  --text-faint: #958c78;
 
   /* ---- 品牌与语义色 ---- */
   --gold: #c8a45a;
@@ -143,6 +141,21 @@ html {
   scroll-behavior: smooth;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
 body {
   min-width: 0;
   min-height: 100dvh;
@@ -194,4 +207,15 @@ pre {
 :focus-visible {
   outline: 0.125rem solid var(--gold-bright);
   outline-offset: 0.1875rem;
+}
+
+@media (forced-colors: active) {
+  body {
+    color: CanvasText;
+    background: Canvas;
+  }
+
+  :focus-visible {
+    outline-color: Highlight;
+  }
 }

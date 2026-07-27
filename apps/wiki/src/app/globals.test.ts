@@ -221,9 +221,9 @@ describe('styles', () => {
     expect(filterActionsRule).toContain('grid-template-columns: minmax(0, 1fr) auto;');
     expect(readRulesWithSelectorPrefix('.c-gallery-mobile-menu__quick-toggles [data-slot="button"]').join('\n'))
       .toContain('width: 100%;');
-    expect(readRule('.c-mobile-menu__filter-trigger')).toContain('min-block-size: 2.5rem;');
+    expect(readRule('.c-mobile-menu__filter-trigger')).toContain('min-block-size: 2.75rem;');
     expect(readRule('.c-mobile-menu__filter-trigger')).toContain('border: 0;');
-    expect(readRule('.c-mobile-menu__filter-reset')).toContain('inline-size: 2.5rem;');
+    expect(readRule('.c-mobile-menu__filter-reset')).toContain('inline-size: 2.75rem;');
     expect(emptyResultsRule).toContain('place-items: center;');
     expect(emptyResultsRule).toContain('100dvh');
     expect(readRule('.c-state-view--empty')).toContain('width: min(100%, 24rem);');
@@ -528,7 +528,7 @@ describe('styles', () => {
     expect(topbarBadgeRule).toContain('background: var(--gold-bright, #e4c878);');
     const searchActionSlotRule = readRuleAfter(sharedTopbarMarker, '.c-mobile-topbar__search-action-slot');
     expect(searchActionSlotRule).toContain('flex: none;');
-    expect(searchActionSlotRule).toContain('inline-size: 2.25rem;');
+    expect(searchActionSlotRule).toContain('inline-size: 2.75rem;');
     const searchCancelRule = readRuleAfter(sharedTopbarMarker, '.c-mobile-topbar__search-cancel');
     expect(searchCancelRule).toContain('inline-size: 100%;');
     expect(searchCancelRule).toContain('min-inline-size: 0;');

@@ -57,6 +57,34 @@ export type VerifiedRegistryIndex = VerifiedRegistryVersionedCanonicalWireBytes<
   RegistryIndex
 >;
 
+const verifiedRegistryIndexCapabilities = new WeakSet<object>();
+
+export class VerifiedRegistryIndexRequiredError extends Error {
+  readonly code = 'VERIFIED_REGISTRY_INDEX_REQUIRED' as const;
+
+  constructor() {
+    super('A verified Registry Index capability is required');
+    this.name = 'VerifiedRegistryIndexRequiredError';
+  }
+}
+
+/**
+ * O(1) proof check for Index values issued by this realm's canonical verifier.
+ * It deliberately reads no caller-controlled fields or byte getters.
+ */
+export function requireVerifiedRegistryIndex(
+  input: unknown,
+): VerifiedRegistryIndex {
+  if (
+    typeof input !== 'object'
+    || input === null
+    || !verifiedRegistryIndexCapabilities.has(input)
+  ) {
+    throw new VerifiedRegistryIndexRequiredError();
+  }
+  return input as VerifiedRegistryIndex;
+}
+
 export async function decodeRegistrySnapshotDescriptorCanonicalBytesV1(
   bytes: Uint8Array,
 ): Promise<VerifiedRegistryCanonicalWireBytes<RegistrySnapshotDescriptorWireV1>> {
@@ -91,13 +119,15 @@ export async function verifyRegistryIndexCanonicalBytes(
     sha256: string;
   }>,
 ): Promise<VerifiedRegistryIndex> {
-  return verifyRegistryVersionedCanonicalWireBytes({
+  const verified = await verifyRegistryVersionedCanonicalWireBytes({
     lineage: 'registry-index',
     decode: decodeRegistryIndexVersionedWire,
     bytes,
     maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
     expectedIdentity,
   });
+  verifiedRegistryIndexCapabilities.add(verified);
+  return verified;
 }
 
 function fail(reason: RegistrySnapshotLinkageFailure): never {

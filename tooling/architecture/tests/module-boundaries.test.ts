@@ -36,6 +36,9 @@ describe('module boundary verification', () => {
   });
 
   it('registers the current entries and private ownership areas by runtime', () => {
+    expect(moduleBoundaryConfig.acyclicModuleRoots).toEqual([
+      'apps/workshop/src/modules',
+    ]);
     const entries = Object.fromEntries(moduleBoundaryConfig.publicEntries.map((entry) => [
       entry.id,
       entry.runtimeKind,
@@ -76,6 +79,7 @@ describe('module boundary verification', () => {
       'workshop.administration.ui': 'client',
       'workshop.authoring.ui': 'client',
       'workshop.client-data': 'client',
+      'workshop.content-diff.domain': 'browser-safe',
       'workshop.local-preview.styles': 'browser-safe',
       'workshop.moderation.domain': 'browser-safe',
       'workshop.moderation.server': 'server',
@@ -85,6 +89,7 @@ describe('module boundary verification', () => {
       'workshop.registry.client': 'browser-safe',
       'workshop.registry.domain': 'browser-safe',
       'workshop.registry.server': 'server',
+      'workshop.registry.session': 'client',
       'workshop.registry.ui': 'browser-safe',
       'workshop.registry.server-ui': 'server',
       'workshop.resolution.server': 'server',
@@ -100,6 +105,7 @@ describe('module boundary verification', () => {
       'workshop.shell.ui': 'client',
       'workshop.validation.domain': 'browser-safe',
       'workshop.validation.server': 'server',
+      'workshop.validation.workflow': 'server',
       'catalog.applause.domain': 'browser-safe',
       'catalog.applause.application': 'browser-safe',
       'catalog.applause.protocol': 'browser-safe',
@@ -158,6 +164,165 @@ describe('module boundary verification', () => {
       entryFile: 'apps/workshop/src/modules/review/ui/publication-http.ts',
       importPath: '@/modules/review/ui/publication-http',
     });
+    expect(
+      moduleBoundaryConfig.publicEntries.find(
+        ({ id }) => id === 'workshop.local-preview.session',
+      )?.additionalEntries,
+    ).toContainEqual({
+      entryFile:
+        'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewProvider.tsx',
+      importPath:
+        '@/modules/local-preview/ui/session/WorkshopPreviewProvider',
+    });
+    expect(
+      moduleBoundaryConfig.publicEntries.find(
+        ({ id }) => id === 'workshop.local-preview.view-model',
+      )?.additionalEntries,
+    ).toContainEqual({
+      entryFile:
+        'apps/workshop/src/modules/local-preview/ui/view-model/empty-projection.ts',
+      importPath:
+        '@/modules/local-preview/ui/view-model/empty-projection',
+    });
+    expect(
+      moduleBoundaryConfig.publicEntries.find(
+        ({ id }) => id === 'workshop.local-preview.worker',
+      )?.additionalEntries,
+    ).toEqual([
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/worker/protocol.ts',
+        importPath:
+          '@/modules/local-preview/worker/protocol',
+      },
+    ]);
+    expect(
+      moduleBoundaryConfig.publicEntries.find(
+        ({ id }) => id === 'workshop.local-preview.panel',
+      )?.additionalEntries,
+    ).toContainEqual({
+      entryFile:
+        'apps/workshop/src/modules/local-preview/ui/panel/WorkshopPreviewPanel.tsx',
+      importPath:
+        '@/modules/local-preview/ui/panel/WorkshopPreviewPanel',
+    });
+    expect(
+      moduleBoundaryConfig.publicEntries.find(
+        ({ id }) => id === 'workshop.registry.session',
+      )?.additionalEntries,
+    ).toContainEqual({
+      entryFile:
+        'apps/workshop/src/modules/registry/ui/client/session/WorkshopConsumerRegistryProvider.tsx',
+      importPath:
+        '@/modules/registry/ui/client/session/WorkshopConsumerRegistryProvider',
+    });
+    expect(
+      moduleBoundaryConfig.publicEntries.find(
+        ({ id }) => id === 'workshop.authoring.ui',
+      )?.additionalEntries,
+    ).toContainEqual({
+      entryFile:
+        'apps/workshop/src/modules/authoring/ui/state/workshop-history-tracker.tsx',
+      importPath:
+        '@/modules/authoring/ui/state/workshop-history-tracker',
+    });
+    expect(
+      moduleBoundaryConfig.publicEntries.find(
+        ({ id }) => id === 'workshop.authoring.styles',
+      ),
+    ).toMatchObject({
+      entryFile:
+        'apps/workshop/src/modules/authoring/ui/dashboard/dashboard.css',
+      importPath: '@/modules/authoring/ui/dashboard/dashboard.css',
+      runtimeKind: 'browser-safe',
+    });
+    expect(
+      moduleBoundaryConfig.publicEntries.find(
+        ({ id }) => id === 'workshop.registry.server',
+      )?.additionalEntries,
+    ).toEqual(expect.arrayContaining([
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/server/artifact-download-runtime.ts',
+        importPath:
+          '@/modules/registry/server/artifact-download-runtime',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/server/artifact-download-metrics.ts',
+        importPath:
+          '@/modules/registry/server/artifact-download-metrics',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/server/download-ranking-runtime.ts',
+        importPath:
+          '@/modules/registry/server/download-ranking-runtime',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/server/materialized-runtime.ts',
+        importPath: '@/modules/registry/server/materialized-runtime',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/server/materialized-public-reader.ts',
+        importPath:
+          '@/modules/registry/server/materialized-public-reader',
+      },
+    ]));
+    expect(
+      moduleBoundaryConfig.publicEntries.find(
+        ({ id }) => id === 'workshop.registry.ui',
+      )?.additionalEntries,
+    ).toContainEqual({
+      entryFile: 'apps/workshop/src/modules/registry/ui/registry.css',
+      importPath: '@/modules/registry/ui/registry.css',
+    });
+    expect(
+      moduleBoundaryConfig.publicEntries.find(
+        ({ id }) => id === 'workshop.local-preview.client',
+      )?.additionalEntries,
+    ).toContainEqual({
+      entryFile:
+        'apps/workshop/src/modules/local-preview/client/tavern-action-error.ts',
+      importPath:
+        '@/modules/local-preview/client/tavern-action-error',
+    });
+    expect(
+      moduleBoundaryConfig.publicEntries.find(
+        ({ id }) => id === 'workshop.local-preview.components',
+      )?.additionalEntries,
+    ).toEqual(expect.arrayContaining([
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/ui/components/LocalPreviewGraphSurface.tsx',
+        importPath:
+          '@/modules/local-preview/ui/components/LocalPreviewGraphSurface',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/local-preview/ui/components/LocalPreviewUnifiedDiff.tsx',
+        importPath:
+          '@/modules/local-preview/ui/components/LocalPreviewUnifiedDiff',
+      },
+    ]));
+    expect(
+      moduleBoundaryConfig.publicEntries.find(
+        ({ id }) => id === 'workshop.shell.ui',
+      )?.additionalEntries,
+    ).toEqual(expect.arrayContaining([
+      {
+        entryFile:
+          'apps/workshop/src/modules/shell/ui/WorkshopShell.tsx',
+        importPath: '@/modules/shell/ui/WorkshopShell',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/shell/ui/useWorkshopEmbedMode.tsx',
+        importPath: '@/modules/shell/ui/useWorkshopEmbedMode',
+      },
+    ]));
 
     const privateAreas = Object.fromEntries(moduleBoundaryConfig.privateAreas.map((area) => [
       area.id,
@@ -209,7 +374,6 @@ describe('module boundary verification', () => {
       'workshop.identity.server -> shared-auth.session-server',
       'workshop.identity.server -> workshop.content.domain',
       'workshop.identity.server -> workshop.database.server',
-      'workshop.identity.server -> workshop.registry.server',
       'workshop.administration.routes -> workshop.content.domain',
       'workshop.administration.routes -> workshop.moderation.domain',
       'workshop.administration.ui -> shared-auth.contracts',
@@ -228,6 +392,7 @@ describe('module boundary verification', () => {
       'workshop.authoring.server -> workshop.publication.domain',
       'workshop.authoring.server -> workshop.publication.server',
       'workshop.authoring.server -> workshop.review.domain',
+      'workshop.authoring.server -> workshop.review.server',
       'workshop.authoring.server -> workshop.validation.server',
       'workshop.authoring.ui -> workshop.authoring.domain',
       'workshop.authoring.ui -> workshop.client-data',
@@ -236,7 +401,11 @@ describe('module boundary verification', () => {
       'workshop.authoring.ui -> workshop.review.ui',
       'workshop.authoring.ui -> workshop.shell.ui',
       'workshop.content.server -> workshop.content.domain',
+      'workshop.content-diff.domain -> schema.versioned-envelope',
+      'workshop.content-diff.domain -> workshop.content.domain',
+      'workshop.content-diff.server -> workshop.content-diff.domain',
       'workshop.dymod.domain -> workshop.content.domain',
+      'workshop.dymod.server -> catalog.modal.embed.protocol',
       'workshop.dymod.server -> workshop.assets.domain',
       'workshop.dymod.server -> workshop.content.domain',
       'workshop.dymod.server -> workshop.content.server',
@@ -246,10 +415,11 @@ describe('module boundary verification', () => {
       'workshop.moderation.domain -> workshop.identity.domain',
       'workshop.moderation.server -> workshop.moderation.domain',
       'workshop.review.domain -> workshop.content.domain',
+      'workshop.review.domain -> workshop.content-diff.domain',
       'workshop.review.domain -> workshop.identity.domain',
+      'workshop.review.domain -> workshop.publication.domain',
       'workshop.review.domain -> workshop.resolution.domain',
       'workshop.review.domain -> workshop.validation.domain',
-      'workshop.review.server -> workshop.authoring.server',
       'workshop.review.server -> workshop.assets.domain',
       'workshop.review.server -> workshop.blob',
       'workshop.review.server -> workshop.blob.server',
@@ -268,7 +438,6 @@ describe('module boundary verification', () => {
       'workshop.publication.domain -> workshop.content.domain',
       'workshop.publication.domain -> workshop.dymod.domain',
       'workshop.publication.domain -> workshop.resolution.domain',
-      'workshop.publication.domain -> workshop.review.domain',
       'workshop.publication.domain -> workshop.validation.domain',
       'workshop.publication.server -> shared-auth.session-config',
       'workshop.publication.server -> workshop.assets.domain',
@@ -282,17 +451,17 @@ describe('module boundary verification', () => {
       'workshop.publication.server -> workshop.identity.domain',
       'workshop.publication.server -> workshop.identity.server',
       'workshop.publication.server -> workshop.publication.domain',
+      'workshop.publication.server -> workshop.registry.server',
       'workshop.publication.server -> workshop.resolution.domain',
-      'workshop.publication.server -> workshop.review.domain',
       'workshop.publication.server -> workshop.validation.domain',
       'workshop.publication.server -> workshop.validation.server',
       'workshop.publication.workflow -> workshop.publication.domain',
       'workshop.publication.workflow -> workshop.publication.server',
       'workshop.publication.workflow -> workshop.registry.server',
-      'workshop.publication.workflow -> workshop.review.domain',
       'workshop.local-preview.client -> workshop.local-preview.domain',
       'workshop.local-preview.client -> workshop.local-preview.worker',
       'workshop.local-preview.client -> workshop.registry.domain',
+      'workshop.local-preview.client -> workshop.shell.ui',
       'workshop.local-preview.domain -> workshop.resolution.domain',
       'workshop.local-preview.worker -> workshop.local-preview.domain',
       'workshop.local-preview.worker -> workshop.local-preview.resolver-wasm',
@@ -310,19 +479,27 @@ describe('module boundary verification', () => {
       'workshop.local-preview.session -> workshop.local-preview.client',
       'workshop.local-preview.session -> workshop.local-preview.worker',
       'workshop.local-preview.session -> workshop.registry.client',
+      'workshop.local-preview.session -> workshop.registry.domain',
+      'workshop.local-preview.session -> workshop.registry.session',
+      'workshop.local-preview.session -> workshop.registry.ui',
+      'workshop.local-preview.session -> workshop.registry.ui.client',
       'workshop.local-preview.session -> workshop.shell.ui',
       'workshop.local-preview.view-model -> workshop.local-preview.domain',
       'workshop.registry.client -> workshop.dymod.domain',
       'workshop.registry.client -> workshop.registry.domain',
       'workshop.registry.domain -> workshop.content.domain',
       'workshop.registry.domain -> workshop.dymod.domain',
+      'workshop.registry.domain -> workshop.publication.domain',
       'workshop.registry.domain -> workshop.resolution.domain',
       'workshop.registry.server -> shared-auth.dpop-consumer-server',
       'workshop.registry.server -> shared-auth.session-config',
       'workshop.registry.server -> workshop.publication.server',
       'workshop.registry.server -> workshop.registry.domain',
+      'workshop.registry.server -> workshop.validation.domain',
       'workshop.registry.ui -> workshop.registry.domain',
       'workshop.registry.ui -> workshop.shell.static-ui',
+      'workshop.registry.session -> workshop.registry.client',
+      'workshop.registry.ui.client -> workshop.registry.session',
       'workshop.registry.ui.client -> workshop.shell.ui',
       'workshop.registry.server-ui -> workshop.registry.domain',
       'workshop.registry.server-ui -> workshop.registry.ui',
@@ -335,6 +512,7 @@ describe('module boundary verification', () => {
       'workshop.review.ui -> workshop.review.domain',
       'workshop.review.ui -> shared-auth.contracts',
       'workshop.review.ui.data -> workshop.client-data',
+      'workshop.review.ui.data -> workshop.publication.domain',
       'workshop.review.ui.data -> workshop.review.domain',
       'workshop.review.ui.data -> workshop.review.ui',
       'workshop.review.ui.data -> workshop.review.ui.client',
@@ -349,11 +527,11 @@ describe('module boundary verification', () => {
       'workshop.shell.ui -> ui.button',
       'workshop.shell.ui -> ui.cn',
       'workshop.shell.ui -> ui.dialog',
-      'workshop.shell.ui -> workshop.local-preview.client',
       'workshop.shell.ui -> workshop.shell.static-ui',
       'ui.account-settings-dialog -> ui.cn',
       'ui.account-settings-dialog -> ui.dialog',
       'workshop.validation.domain -> workshop.assets.domain',
+      'workshop.validation.server -> catalog.modal.embed.protocol',
       'workshop.validation.server -> workshop.assets.domain',
       'workshop.validation.server -> catalog-data.workshop-card-manifests',
       'workshop.validation.server -> workshop.content.server',
@@ -361,9 +539,10 @@ describe('module boundary verification', () => {
       'workshop.validation.server -> workshop.database.server',
       'workshop.validation.server -> workshop.identity.domain',
       'workshop.validation.server -> workshop.identity.server',
-      'workshop.validation.server -> workshop.publication.domain',
       'workshop.validation.server -> workshop.validation.domain',
       'workshop.validation.server -> workshop.resolution.server',
+      'workshop.validation.workflow -> workshop.validation.domain',
+      'workshop.validation.workflow -> workshop.validation.server',
       'catalog.applause.build -> catalog.applause.server.redis.scripts',
       'catalog.applause.server -> auth.server.principal',
       'catalog.applause.server -> shared-auth.dpop-consumer-server',
@@ -385,6 +564,7 @@ describe('module boundary verification', () => {
       ))
       .sort()).toEqual([
       'workshop.dymod.domain -> workshop.content.domain',
+      'workshop.dymod.server -> catalog.modal.embed.protocol',
       'workshop.dymod.server -> workshop.assets.domain',
       'workshop.dymod.server -> workshop.content.domain',
       'workshop.dymod.server -> workshop.content.server',
@@ -402,7 +582,6 @@ describe('module boundary verification', () => {
       'workshop.publication.domain -> workshop.content.domain',
       'workshop.publication.domain -> workshop.dymod.domain',
       'workshop.publication.domain -> workshop.resolution.domain',
-      'workshop.publication.domain -> workshop.review.domain',
       'workshop.publication.domain -> workshop.validation.domain',
       'workshop.publication.server -> shared-auth.session-config',
       'workshop.publication.server -> workshop.assets.domain',
@@ -416,14 +595,13 @@ describe('module boundary verification', () => {
       'workshop.publication.server -> workshop.identity.domain',
       'workshop.publication.server -> workshop.identity.server',
       'workshop.publication.server -> workshop.publication.domain',
+      'workshop.publication.server -> workshop.registry.server',
       'workshop.publication.server -> workshop.resolution.domain',
-      'workshop.publication.server -> workshop.review.domain',
       'workshop.publication.server -> workshop.validation.domain',
       'workshop.publication.server -> workshop.validation.server',
       'workshop.publication.workflow -> workshop.publication.domain',
       'workshop.publication.workflow -> workshop.publication.server',
       'workshop.publication.workflow -> workshop.registry.server',
-      'workshop.publication.workflow -> workshop.review.domain',
     ]);
     expect([...edges].filter((edge) => edge.startsWith('auth.') && edge.includes('catalog.')))
       .toEqual([]);
@@ -450,6 +628,70 @@ describe('module boundary verification', () => {
         'client-runtime-poisoning',
         'file-cycle',
       ]));
+    });
+  });
+
+  it('detects runtime cycles between immediate business modules', () => {
+    const moduleCycleConfig: ModuleBoundaryConfig = {
+      ...emptyConfig,
+      acyclicModuleRoots: ['src/modules'],
+    };
+    usingProject({
+      'src/modules/authoring/index.ts':
+        "import { review } from '../review';\nexport const authoring = review;\n",
+      'src/modules/review/index.ts':
+        "import { authoring } from '../authoring';\nexport const review = authoring;\n",
+    }, (projectRoot) => {
+      const report = evaluateModuleBoundaries(
+        buildGraph(projectRoot),
+        moduleCycleConfig,
+      );
+      expect(report.issues).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          rule: 'module-cycle',
+          from: 'src/modules/authoring',
+          to: 'src/modules/review',
+          message:
+            'Runtime module strongly connected component: authoring, review.',
+        }),
+      ]));
+    });
+  });
+
+  it('does not treat type-only module back edges as runtime cycles', () => {
+    const moduleCycleConfig: ModuleBoundaryConfig = {
+      ...emptyConfig,
+      acyclicModuleRoots: ['src/modules'],
+    };
+    usingProject({
+      'src/modules/authoring/index.ts':
+        "import { review } from '../review';\nexport const authoring = review;\nexport type Authoring = string;\n",
+      'src/modules/review/index.ts':
+        "import type { Authoring } from '../authoring';\nexport const review: Authoring = 'ready';\n",
+    }, (projectRoot) => {
+      const report = evaluateModuleBoundaries(
+        buildGraph(projectRoot),
+        moduleCycleConfig,
+      );
+      expect(report.issues.some(({ rule }) => rule === 'module-cycle')).toBe(false);
+    });
+  });
+
+  it('rejects an acyclic module root that does not own production sources', () => {
+    usingProject({
+      'src/modules/authoring/index.ts': 'export const authoring = true;\n',
+    }, (projectRoot) => {
+      const report = evaluateModuleBoundaries(
+        buildGraph(projectRoot),
+        {
+          ...emptyConfig,
+          acyclicModuleRoots: ['src/missing-modules'],
+        },
+      );
+      expect(report.issues).toContainEqual({
+        rule: 'invalid-boundary-config',
+        message: 'Unknown acyclic module root src/missing-modules.',
+      });
     });
   });
 
@@ -767,6 +1009,10 @@ describe('module boundary verification', () => {
           sourceRoot: 'src/modules/catalog/ui',
           entryFile: 'src/modules/catalog/ui/index.ts',
           importPath: '@/modules/catalog/ui',
+          additionalEntries: [{
+            entryFile: 'src/modules/catalog/ui/styles.css',
+            importPath: '@/modules/catalog/ui/styles.css',
+          }],
           runtimeKind: 'client',
         },
         {
@@ -801,6 +1047,7 @@ describe('module boundary verification', () => {
     usingProject({
       'src/modules/catalog/server/index.ts': "import 'server-only';\nexport type Secret = string;\n",
       'src/modules/catalog/ui/index.ts': "'use client';\nimport type { Secret } from '@/modules/catalog/server';\nexport type ViewSecret = Secret;\nexport const View = 'view';\n",
+      'src/modules/catalog/ui/styles.css': '.view { display: block; }\n',
       'src/modules/catalog/build/index.ts': "import { View } from '@/modules/catalog/ui';\nvoid View;\n",
       'src/modules/catalog/browser/index.ts': "import { View } from '@/modules/catalog/ui';\nvoid View;\n",
       'src/modules/catalog/widget/index.ts': "import type { Secret } from '@/modules/catalog/server';\nexport type WidgetSecret = Secret;\n",
@@ -832,6 +1079,12 @@ describe('module boundary verification', () => {
           rule: 'runtime-boundary',
           from: 'src/modules/catalog/widget/index.ts',
           to: 'src/modules/catalog/server/index.ts',
+        }),
+      ]));
+      expect(report.issues).not.toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          rule: 'runtime-boundary',
+          from: 'src/modules/catalog/ui/styles.css',
         }),
       ]));
     });

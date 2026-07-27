@@ -98,6 +98,15 @@ const assetId = `asset_${ids.asset}`;
 const entryId = `entry_${ids.entry}`;
 const assetSha256 = 'd'.repeat(64);
 const assetBlobId = `sha256:${assetSha256}`;
+const reviewQueueSummaryEnvelope = {
+  schemaVersion: 1,
+  data: {
+    packageId: `mod:${ownerPublisherId}.snow`,
+    packageType: 'mod',
+    version: '1.0.0',
+    displayName: 'Snow',
+  },
+} as const;
 
 function createValidationFixtureDraft() {
   return authoringDraftDataSchemaV1.parse({
@@ -249,8 +258,9 @@ async function insertDraft(
   await database.query(`
     insert into workshop_authoring_drafts (
       draft_id, work_item_id, content_envelope, content_hash, payload_bytes,
+      base_content_hash, base_payload_bytes,
       created_by_profile_id, updated_by_profile_id, frozen_at
-    ) values ($1, $2, $3::jsonb, $4, $5, $6, $6, $7)
+    ) values ($1, $2, $3::jsonb, $4, $5, $4, $5, $6, $6, $7)
   `, [
     draftId,
     workItemId,
@@ -428,7 +438,11 @@ describe('Workshop authoring private read models', () => {
       isReadOnly: true,
       actions: [],
     });
-    expect(queries.filter(({ query }) => /^select\b/iu.test(query.trim()))).toHaveLength(2);
+    const selectQueries = queries.filter(({ query }) => /^select\b/iu.test(query.trim()));
+    expect(selectQueries).toHaveLength(3);
+    expect(selectQueries.filter(
+      ({ query }) => query.includes('workshop_authoring_draft_slices'),
+    )).toHaveLength(1);
 
     const adminDashboard = await inTransaction(
       (transaction) => readModel.readDashboard(transaction, admin),
@@ -562,12 +576,13 @@ describe('Workshop authoring private read models', () => {
           submission_id, package_record_id, package_id, work_item_id, draft_id,
           revision, snapshot_id, snapshot_hash, validation_run_id,
           ruleset_version, ruleset_manifest_hash, report_hash,
-          content_envelope, content_hash, payload_bytes, version,
-          submitted_by_profile_id, submitted_at
+          content_envelope, content_hash, payload_bytes,
+          review_queue_summary_envelope, version, submitted_by_profile_id,
+          submitted_at
         ) values (
           $1, $2, $3, $4, $5, 0, $6, $7, $8,
-          'authoring-read-v1', $7, $7, $9::jsonb, $7, 1, '1.0.0',
-          $10, '2026-07-19T02:00:00Z'
+          'authoring-read-v1', $7, $7, $9::jsonb, $7, 1,
+          $10::jsonb, '1.0.0', $11, '2026-07-19T02:00:00Z'
         )
       `, [
         ids.submission,
@@ -579,6 +594,7 @@ describe('Workshop authoring private read models', () => {
         lineageHash,
         ids.validationRun,
         JSON.stringify({ schemaVersion: 1, data: {} }),
+        JSON.stringify(reviewQueueSummaryEnvelope),
         ids.owner,
       ]);
       await database.query(`
@@ -713,7 +729,8 @@ describe('Workshop authoring private read models', () => {
       await database.query(`
         update workshop_authoring_drafts set
           revision = 7, content_envelope = $1::jsonb, content_hash = $2,
-          payload_bytes = $3, updated_at = '2026-07-19T04:00:00Z'
+          payload_bytes = $3, base_content_hash = $2, base_payload_bytes = $3,
+          updated_at = '2026-07-19T04:00:00Z'
         where draft_id = $4
       `, [JSON.stringify(encoded.envelope), encoded.contentHash, encoded.payloadBytes, ids.activeDraft]);
       await database.query(`
@@ -768,13 +785,15 @@ describe('Workshop authoring private read models', () => {
         insert into workshop_validation_runs (
           validation_run_id, snapshot_id, package_record_id, work_item_id,
           draft_id, revision, snapshot_hash, ruleset_version,
-          ruleset_manifest_hash, status, claim_token, claim_generation,
-          attempt_count, claim_acquired_at, report_envelope, report_hash,
+          ruleset_manifest_hash, status, workflow_run_id, claim_token,
+          claim_generation, attempt_count, claim_acquired_at, claim_expires_at,
+          report_envelope, report_hash,
           error_count, warning_count, info_count, created_by_profile_id,
           started_at, completed_at
         ) values (
           $1, $2, $3, $4, $5, 7, $6, 'authoring-read-v1', $7,
-          'completed', $8, 1, 1, statement_timestamp(), $9::jsonb, $10,
+          'completed', 'validation:authoring-read-v1', $8, 1, 1,
+          statement_timestamp(), null, $9::jsonb, $10,
           1, 0, 0, $11, statement_timestamp(), statement_timestamp()
         )
       `, [
@@ -846,7 +865,13 @@ describe('Workshop authoring private read models', () => {
     });
     const serializedAssets = JSON.stringify(assets);
     expect(serializedAssets).not.toMatch(/privateObjectId|blobId|sha256|pathname|blob_url/iu);
-    expect(assetQueries.filter(({ query }) => /^select\b/iu.test(query.trim()))).toHaveLength(2);
+    const assetSelectQueries = assetQueries.filter(
+      ({ query }) => /^select\b/iu.test(query.trim()),
+    );
+    expect(assetSelectQueries).toHaveLength(3);
+    expect(assetSelectQueries.filter(
+      ({ query }) => query.includes('workshop_authoring_draft_slices'),
+    )).toHaveLength(1);
 
     const bundleQueries: QueryLogEntry[] = [];
     const bundle = await inLoggedTransaction(
@@ -980,12 +1005,13 @@ describe('Workshop authoring private read models', () => {
         insert into workshop_validation_runs (
           validation_run_id, snapshot_id, package_record_id, work_item_id,
           draft_id, revision, snapshot_hash, ruleset_version,
-          ruleset_manifest_hash, status, claim_token, claim_generation,
+          ruleset_manifest_hash, status, workflow_run_id, claim_token, claim_generation,
           attempt_count, claim_acquired_at, report_envelope, report_hash,
           created_by_profile_id, created_at, started_at, completed_at, updated_at
         ) values (
           $1, $2, $3, $4, $5, 7, $6, 'authoring-read-v2', $7,
-          'failed', $8, 1, 1, statement_timestamp() + interval '1 second', $9::jsonb, $10,
+          'failed', 'validation:authoring-read-v2', $8, 1, 1,
+          statement_timestamp() + interval '1 second', $9::jsonb, $10,
           $11, statement_timestamp() + interval '1 second',
           statement_timestamp() + interval '1 second',
           statement_timestamp() + interval '1 second',
@@ -1009,12 +1035,13 @@ describe('Workshop authoring private read models', () => {
           submission_id, package_record_id, package_id, work_item_id, draft_id,
           revision, snapshot_id, snapshot_hash, validation_run_id,
           ruleset_version, ruleset_manifest_hash, report_hash,
-          content_envelope, content_hash, payload_bytes, version,
-          submitted_by_profile_id, submitted_at
+          content_envelope, content_hash, payload_bytes,
+          review_queue_summary_envelope, version, submitted_by_profile_id,
+          submitted_at
         ) values (
           $1, $2, $3, $4, $5, 7, $6, $7, $8,
           'authoring-read-v1', $9, $10, $11::jsonb, $12, $13,
-          '1.0.0', $14, statement_timestamp()
+          $14::jsonb, '1.0.0', $15, statement_timestamp()
         )
       `, [
         ids.submission,
@@ -1030,6 +1057,7 @@ describe('Workshop authoring private read models', () => {
         JSON.stringify(submissionCandidate.envelope),
         submissionCandidate.contentHash,
         submissionCandidate.payloadBytes,
+        JSON.stringify(reviewQueueSummaryEnvelope),
         ids.owner,
       ]);
       await database.query(`
@@ -1123,7 +1151,8 @@ describe('Workshop authoring private read models', () => {
       await database.query(`
         update workshop_authoring_drafts set
           revision = 8, content_envelope = $1::jsonb, content_hash = $2,
-          payload_bytes = $3, updated_at = '2026-07-19T05:00:00Z'
+          payload_bytes = $3, base_content_hash = $2, base_payload_bytes = $3,
+          updated_at = '2026-07-19T05:00:00Z'
         where draft_id = $4
       `, [
         JSON.stringify(edited.envelope),
@@ -1245,12 +1274,13 @@ describe('Workshop authoring private read models', () => {
           submission_id, package_record_id, package_id, work_item_id, draft_id,
           revision, snapshot_id, snapshot_hash, validation_run_id,
           ruleset_version, ruleset_manifest_hash, report_hash,
-          content_envelope, content_hash, payload_bytes, version,
-          submitted_by_profile_id, submitted_at
+          content_envelope, content_hash, payload_bytes,
+          review_queue_summary_envelope, version, submitted_by_profile_id,
+          submitted_at
         ) values (
           $1, $2, $3, $4, $5, 0, $6, $7, $8,
-          'authoring-read-v1', $7, $7, $9::jsonb, $7, 1, '1.0.0',
-          $10, '2026-07-19T02:00:00Z'
+          'authoring-read-v1', $7, $7, $9::jsonb, $7, 1,
+          $10::jsonb, '1.0.0', $11, '2026-07-19T02:00:00Z'
         )
       `, [
         ids.submission,
@@ -1262,6 +1292,7 @@ describe('Workshop authoring private read models', () => {
         lineageHash,
         ids.validationRun,
         JSON.stringify({ schemaVersion: 1, data: {} }),
+        JSON.stringify(reviewQueueSummaryEnvelope),
         ids.owner,
       ]);
       await database.query(`
@@ -1333,7 +1364,8 @@ describe('Workshop authoring private read models', () => {
     try {
       await database.query(`
         update workshop_authoring_drafts
-        set content_envelope = $1::jsonb, content_hash = $2, payload_bytes = $3
+        set content_envelope = $1::jsonb, content_hash = $2, payload_bytes = $3,
+            base_content_hash = $2, base_payload_bytes = $3
         where draft_id = $4
       `, [futureEnvelope, hash, Buffer.byteLength(canonical, 'utf8'), ids.activeDraft]);
     } finally {
@@ -1357,7 +1389,8 @@ describe('Workshop authoring private read models', () => {
     try {
       await database.query(`
         update workshop_authoring_drafts set
-          content_envelope = $1::jsonb, content_hash = $2, payload_bytes = $3
+          content_envelope = $1::jsonb, content_hash = $2, payload_bytes = $3,
+          base_content_hash = $2, base_payload_bytes = $3
         where draft_id = $4
       `, [
         JSON.stringify(encoded.envelope),

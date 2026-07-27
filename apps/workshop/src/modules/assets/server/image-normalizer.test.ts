@@ -15,7 +15,10 @@ import {
   WorkshopImageError,
   type WorkshopSourceImageMediaType,
 } from '@/modules/assets/domain';
-import { normalizeWorkshopImage } from './image-normalizer';
+import {
+  normalizeWorkshopImage,
+  WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS,
+} from './image-normalizer';
 
 async function createImage(
   format: 'jpeg' | 'png' | 'webp',
@@ -229,6 +232,41 @@ describe('normalizeWorkshopImage', () => {
       }),
       'SOURCE_ANIMATION_NOT_ALLOWED',
     );
+  });
+
+  it('uses one total deadline across metadata, main output, and LQIP compute', async () => {
+    const source = await createImage('jpeg', 6_000, 5_000);
+    const startedAt = performance.now();
+
+    await expectImageError(
+      normalizeWorkshopImage({
+        bytes: source,
+        declaredMediaType: 'image/jpeg',
+        purpose: 'asset',
+      }, { timeoutMs: 1 }),
+      'NORMALIZATION_FAILED',
+    );
+    expect(performance.now() - startedAt).toBeLessThan(5_000);
+  }, 15_000);
+
+  it('preserves caller cancellation and validates the fixed production budget', async () => {
+    const source = await createImage('png');
+    const controller = new AbortController();
+    const reason = new DOMException('request closed', 'AbortError');
+    controller.abort(reason);
+
+    await expect(normalizeWorkshopImage({
+      bytes: source,
+      declaredMediaType: 'image/png',
+      purpose: 'asset',
+    }, { signal: controller.signal })).rejects.toBe(reason);
+    await expect(normalizeWorkshopImage({
+      bytes: source,
+      declaredMediaType: 'image/png',
+      purpose: 'asset',
+    }, {
+      timeoutMs: WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS + 1,
+    })).rejects.toBeInstanceOf(RangeError);
   });
 
   it('rejects raw byte, source edge, and decoding violations', async () => {

@@ -1,3 +1,6 @@
+/** @vitest-environment jsdom */
+
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 
@@ -104,6 +107,32 @@ describe('ReviewDiffCompact', () => {
     }
     // 包字段共 2 项,选项卡计数取自 summary 而非可见子集。
     expect(markup).toContain('c-review-compact__count');
+  });
+
+  it('implements automatic APG tab activation with roving focus', () => {
+    render(<ReviewDiffCompact diff={baseDiff()} />);
+
+    const packageTab = screen.getByRole('tab', { name: /包字段/u });
+    const relationsTab = screen.getByRole('tab', { name: /依赖/u });
+    const textTab = screen.getByRole('tab', { name: /文本/u });
+    expect(packageTab).toHaveAttribute('tabindex', '0');
+    expect(relationsTab).toHaveAttribute('tabindex', '-1');
+
+    packageTab.focus();
+    fireEvent.keyDown(packageTab, { key: 'ArrowRight' });
+    expect(relationsTab).toHaveFocus();
+    expect(relationsTab).toHaveAttribute('aria-selected', 'true');
+    expect(packageTab).toHaveAttribute('tabindex', '-1');
+    expect(screen.getByRole('tabpanel')).toHaveAccessibleName(/依赖/u);
+    expect(screen.getByText('daoyuan.core')).toBeInTheDocument();
+
+    fireEvent.keyDown(relationsTab, { key: 'End' });
+    expect(textTab).toHaveFocus();
+    expect(textTab).toHaveAttribute('aria-selected', 'true');
+
+    fireEvent.keyDown(textTab, { key: 'ArrowRight' });
+    expect(packageTab).toHaveFocus();
+    expect(packageTab).toHaveAttribute('aria-selected', 'true');
   });
 
   it('activates the first non-empty section and renders dense value rows', () => {

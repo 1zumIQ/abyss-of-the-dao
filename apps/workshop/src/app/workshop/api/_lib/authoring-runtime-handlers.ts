@@ -1,12 +1,14 @@
 import 'server-only';
 
 import {
-  workshopAuthoringDraftDiffRequestService,
-  workshopAuthoringReadModelRequestService,
-  workshopAuthoringRequestService,
-  workshopDraftResolutionPreviewRequestService,
-} from '@/modules/authoring/server';
-import { hasWorkshopSession } from '@/modules/identity/server';
+  getWorkshopAuthoringRuntime,
+} from '@/modules/authoring/server/runtime';
+import {
+  hasWorkshopSession,
+} from '@/modules/identity/server/request-actor';
+import {
+  createWorkshopRegistryBackedRequestIdentity,
+} from '@/app/workshop/_lib/request-identity-runtime';
 
 import { createWorkshopAuthoringHttpHandlers } from './authoring-handlers';
 import { createWorkshopAuthoringDiffHttpHandlers } from './authoring-diff-handlers';
@@ -15,24 +17,32 @@ import {
   createWorkshopAuthoringResolutionPreviewHttpHandlers,
 } from './authoring-resolution-preview-handlers';
 
+const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
+
 export const workshopAuthoringHttpHandlers = createWorkshopAuthoringHttpHandlers({
-  getRequestService: () => workshopAuthoringRequestService,
+  getRequestService: () => getWorkshopAuthoringRuntime(requestIdentity).requestService,
   environment: process.env,
 });
 
 export const workshopAuthoringReadHttpHandlers = createWorkshopAuthoringReadHttpHandlers({
-  getRequestService: () => workshopAuthoringReadModelRequestService,
+  getRequestService: () => getWorkshopAuthoringRuntime(
+    requestIdentity,
+  ).readModelRequestService,
   hasSession: hasWorkshopSession,
   environment: process.env,
 });
 
 export const workshopAuthoringDiffHttpHandlers = createWorkshopAuthoringDiffHttpHandlers({
-  getRequestService: () => workshopAuthoringDraftDiffRequestService,
+  getRequestService: () => getWorkshopAuthoringRuntime(
+    requestIdentity,
+  ).draftDiffRequestService,
   environment: process.env,
 });
 
 export const workshopAuthoringResolutionPreviewHttpHandlers =
   createWorkshopAuthoringResolutionPreviewHttpHandlers({
-    getRequestService: () => workshopDraftResolutionPreviewRequestService,
+    getRequestService: () => getWorkshopAuthoringRuntime(
+      requestIdentity,
+    ).draftResolutionPreviewRequestService,
     environment: process.env,
   });

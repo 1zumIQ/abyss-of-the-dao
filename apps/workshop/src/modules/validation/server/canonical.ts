@@ -7,7 +7,9 @@ import { z } from 'zod';
 
 import { sha256Schema } from '@/modules/content/domain';
 import {
+  MAX_SUBMISSION_REVIEW_QUEUE_SUMMARY_BYTES,
   submissionContentCodec,
+  submissionReviewQueueSummaryCodec,
   validationExecutionReportCodec,
   validationRulesetManifestCodec,
   validationRulesetDescriptorSchemaV1,
@@ -170,4 +172,21 @@ export function encodeSubmissionContent(content: SubmissionContentDataV1) {
     contentHash: encoded.sha256,
     payloadBytes: new TextEncoder().encode(encoded.canonicalJson).byteLength,
   });
+}
+
+export function encodeSubmissionReviewQueueSummary(
+  content: SubmissionContentDataV1,
+) {
+  const envelope = cloneAndDeepFreeze(submissionReviewQueueSummaryCodec.encode({
+    packageId: content.package.id,
+    packageType: content.package.type,
+    version: content.package.version,
+    displayName: content.package.displayName,
+  }));
+  const canonicalJson = requireCanonicalJson(envelope);
+  const payloadBytes = new TextEncoder().encode(canonicalJson).byteLength;
+  if (payloadBytes > MAX_SUBMISSION_REVIEW_QUEUE_SUMMARY_BYTES) {
+    throw new TypeError('Submission review queue summary exceeds its byte limit');
+  }
+  return Object.freeze({ envelope, canonicalJson, payloadBytes });
 }

@@ -1,10 +1,19 @@
 import 'server-only';
 
-import { getWorkshopReviewRequestService } from '@/modules/review/server';
+import {
+  getWorkshopReviewOperationalRequestService,
+} from '@/modules/authoring/server/rejected-revision-review-operational-runtime';
+import {
+  createWorkshopRegistryBackedRequestIdentity,
+} from '@/app/workshop/_lib/request-identity-runtime';
 
 import { createWorkshopReviewHttpHandlers } from './handlers';
 
+const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
+
 export const workshopReviewHttpHandlers = createWorkshopReviewHttpHandlers({
-  getRequestService: getWorkshopReviewRequestService,
+  getRequestService: () => getWorkshopReviewOperationalRequestService(
+    requestIdentity,
+  ),
   environment: process.env,
 });

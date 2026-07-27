@@ -200,7 +200,7 @@
 .filePicker {
   display: inline-flex;
   width: fit-content;
-  min-height: 2.5rem;
+  min-height: 2.75rem;
   align-items: center;
   justify-content: center;
   padding-inline: var(--space-4);

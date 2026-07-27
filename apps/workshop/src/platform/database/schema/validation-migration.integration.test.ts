@@ -7,6 +7,9 @@ import {
   type AuthoringDraftDataV1,
 } from '@/modules/content/domain';
 import {
+  planAuthoringDraftSliceWrites,
+} from '@/modules/content/server';
+import {
   trustedCatalogSnapshotCodec,
 } from '@/modules/resolution/domain';
 import {
@@ -18,6 +21,7 @@ import {
 import {
   createValidationRulesetDescriptor,
   encodeSubmissionContent,
+  encodeSubmissionReviewQueueSummary,
   encodeValidationExecutionReport,
   encodeValidationSnapshot,
   sha256CanonicalJson,
@@ -168,6 +172,47 @@ type EncodedSnapshot = ReturnType<typeof encodeValidationSnapshot> & Readonly<{
   data: ValidationSnapshotDataV1;
 }>;
 
+async function writeCurrentDraftRevision(
+  previous: AuthoringDraftDataV1,
+  proposed: AuthoringDraftDataV1,
+): Promise<ReturnType<typeof encodeCurrentDraft>> {
+  const encoded = encodeCurrentDraft(proposed);
+  const writes = planAuthoringDraftSliceWrites(previous, previous, proposed);
+  await database.query(`
+    update workshop_authoring_drafts
+    set revision = revision + 1,
+        content_hash = $2,
+        payload_bytes = $3,
+        updated_at = updated_at + interval '1 millisecond'
+    where draft_id = $1
+  `, [draftId, encoded.hash, encoded.payloadBytes]);
+  for (const { address, encoded: slice } of writes) {
+    await database.query(`
+      insert into workshop_authoring_draft_slices (
+        draft_id, draft_revision, kind, item_key, value_envelope,
+        value_hash, value_bytes, updated_at
+      )
+      select draft_id, revision, $2, $3, $4::jsonb, $5, $6, updated_at
+      from workshop_authoring_drafts
+      where draft_id = $1
+      on conflict (draft_id, kind, item_key) do update set
+        draft_revision = excluded.draft_revision,
+        value_envelope = excluded.value_envelope,
+        value_hash = excluded.value_hash,
+        value_bytes = excluded.value_bytes,
+        updated_at = excluded.updated_at
+    `, [
+      draftId,
+      address.kind,
+      address.itemKey,
+      JSON.stringify(slice.envelope),
+      slice.contentHash,
+      slice.payloadBytes,
+    ]);
+  }
+  return encoded;
+}
+
 let database: PGlite;
 let testDatabase: WorkshopPGliteTestDatabase;
 let currentDraft: AuthoringDraftDataV1;
@@ -217,6 +262,7 @@ function createSnapshot(
 }
 
 async function installInheritedReleaseDraft(): Promise<ValidationAssetSourceV1> {
+  const previousDraft = currentDraft;
   currentDraft = authoringDraftDataSchemaV1.parse({
     ...createValidValidationDraft(),
     version: '1.0.1',
@@ -318,21 +364,19 @@ async function installInheritedReleaseDraft(): Promise<ValidationAssetSourceV1> 
       set base_release_id = $1
       where work_item_id = $2
     `, [inheritedReleaseId, workItemId]);
-    await database.query(`
-      update workshop_authoring_drafts
-      set content_envelope = $2::jsonb, content_hash = $3, payload_bytes = $4
-      where draft_id = $1
-    `, [
-      draftId,
-      JSON.stringify(currentDraftEnvelope),
-      currentDraftHash,
-      encodedDraft.payloadBytes,
-    ]);
+  } finally {
+    await database.exec('set session_replication_role = origin');
+  }
+  await database.exec('begin');
+  try {
+    await writeCurrentDraftRevision(previousDraft, currentDraft);
     await database.query(`
       update workshop_profile_usage set mutable_draft_bytes = $2 where profile_id = $1
     `, [profileId, encodedDraft.payloadBytes]);
-  } finally {
-    await database.exec('set session_replication_role = origin');
+    await database.exec('commit');
+  } catch (error) {
+    await database.exec('rollback').catch(() => undefined);
+    throw error;
   }
 
   return {
@@ -457,7 +501,8 @@ async function insertQueuedRun(
 async function claimRun(runId: string, token: string): Promise<void> {
   await database.query(`
     update workshop_validation_runs
-    set status = 'running', claim_token = $2, claim_generation = 1, attempt_count = 1,
+    set status = 'running', workflow_run_id = 'validation:migration-fixture',
+        claim_token = $2, claim_generation = 1, attempt_count = 1,
         claim_acquired_at = statement_timestamp(),
         claim_expires_at = statement_timestamp() + interval '45 seconds',
         started_at = statement_timestamp(), updated_at = statement_timestamp()
@@ -570,8 +615,9 @@ beforeEach(async () => {
   await database.query(`
     insert into workshop_authoring_drafts (
       draft_id, work_item_id, content_envelope, content_hash, payload_bytes,
+      base_content_hash, base_payload_bytes,
       created_by_profile_id, updated_by_profile_id
-    ) values ($1, $2, $3::jsonb, $4, $5, $6, $6)
+    ) values ($1, $2, $3::jsonb, $4, $5, $4, $5, $6, $6)
   `, [
     draftId,
     workItemId,
@@ -587,6 +633,82 @@ afterEach(async () => {
 });
 
 describe('Workshop validation and submission migration', () => {
+  it('enforces validation snapshot byte and retained-count quotas in the database', async () => {
+    const encoded = createSnapshot(snapshotId, 0);
+    const insertQuotaFixture = (
+      id: string,
+      hash: string,
+      payloadBytes: number,
+    ) => database.query(`
+      insert into workshop_validation_snapshots (
+        snapshot_id, package_record_id, work_item_id, draft_id, revision,
+        source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
+        created_by_profile_id
+      ) values ($1, $2, $3, $4, 0, $5, $6, $7::jsonb, $8, $9)
+    `, [
+      id,
+      packageRecordId,
+      workItemId,
+      draftId,
+      currentDraftHash,
+      hash,
+      JSON.stringify(encoded.envelope),
+      payloadBytes,
+      profileId,
+    ]);
+    await database.exec(`
+      alter table workshop_validation_snapshots
+        disable trigger workshop_validation_snapshots_validate_insert;
+      alter table workshop_validation_snapshots
+        disable trigger workshop_validation_snapshots_sources_complete;
+    `);
+    try {
+      await expect(insertQuotaFixture(
+        '01890d57-02d8-7cc1-98a1-000000000ffe',
+        'f'.repeat(64),
+        16 * 1024 * 1024 + 1,
+      )).rejects.toThrow('snapshot retention quota exceeded');
+
+      for (let index = 0; index < 32; index += 1) {
+        await insertQuotaFixture(
+          `01890d57-02d8-7cc1-98a1-${(0x1000 + index)
+            .toString(16)
+            .padStart(12, '0')}`,
+          index.toString(16).padStart(64, '0'),
+          1,
+        );
+      }
+      await expect(insertQuotaFixture(
+        '01890d57-02d8-7cc1-98a1-000000001020',
+        'e'.repeat(64),
+        1,
+      )).rejects.toThrow('snapshot retention quota exceeded');
+
+      await database.exec('delete from workshop_validation_snapshots');
+      for (let index = 0; index < 16; index += 1) {
+        await insertQuotaFixture(
+          `01890d57-02d8-7cc1-98a1-${(0x2000 + index)
+            .toString(16)
+            .padStart(12, '0')}`,
+          (0x100 + index).toString(16).padStart(64, '0'),
+          16 * 1024 * 1024,
+        );
+      }
+      await expect(insertQuotaFixture(
+        '01890d57-02d8-7cc1-98a1-000000002010',
+        'd'.repeat(64),
+        1,
+      )).rejects.toThrow('snapshot retention quota exceeded');
+    } finally {
+      await database.exec(`
+        alter table workshop_validation_snapshots
+          enable trigger workshop_validation_snapshots_validate_insert;
+        alter table workshop_validation_snapshots
+          enable trigger workshop_validation_snapshots_sources_complete;
+      `);
+    }
+  });
+
   it('accepts current trusted catalogs and rejects unknown future versions', async () => {
     const encoded = createSnapshot(snapshotId, 0, {}, null, 2);
     const futureEvidence = structuredClone(encoded.envelope) as unknown as {
@@ -707,8 +829,20 @@ describe('Workshop validation and submission migration', () => {
           revision = revision + 1
       where draft_id = $1
     `, [draftId, 'a'.repeat(64)])).rejects.toThrow(
-      'workshop_authoring_drafts_content_envelope',
+      'Workshop draft base storage is immutable',
     );
+    await database.exec('set session_replication_role = replica');
+    try {
+      await expect(database.query(`
+        update workshop_authoring_drafts
+        set content_envelope = '{}'::jsonb
+        where draft_id = $1
+      `, [draftId])).rejects.toThrow(
+        'workshop_authoring_drafts_content_envelope',
+      );
+    } finally {
+      await database.exec('set session_replication_role = origin');
+    }
     await expect(database.query(`
       insert into workshop_package_audit_events (
         event_id, package_record_id, event_type, details_envelope
@@ -838,7 +972,8 @@ describe('Workshop validation and submission migration', () => {
     );
     await expect(database.query(`
       update workshop_validation_runs
-      set status = 'running', claim_token = $2, claim_generation = 1, attempt_count = 1,
+      set status = 'running', workflow_run_id = 'validation:migration-fixture',
+          claim_token = $2, claim_generation = 1, attempt_count = 1,
           claim_acquired_at = statement_timestamp(),
           claim_expires_at = statement_timestamp() + interval '46 seconds',
           started_at = statement_timestamp(), updated_at = statement_timestamp()
@@ -919,7 +1054,7 @@ describe('Workshop validation and submission migration', () => {
     `, [validationRunId])).rejects.toThrow('Terminal Workshop validation runs are immutable');
     await expect(database.query(`
       delete from workshop_validation_snapshots where snapshot_id = $1
-    `, [snapshotId])).rejects.toThrow('Workshop validation snapshots are immutable');
+    `, [snapshotId])).resolves.toMatchObject({ affectedRows: 1 });
   });
 
   it('rejects validation lineage outside the JavaScript integer boundary', async () => {
@@ -954,7 +1089,7 @@ describe('Workshop validation and submission migration', () => {
     const inheritedSource = await installInheritedReleaseDraft();
     const inherited = createSnapshot(
       inheritedSnapshotId,
-      0,
+      1,
       { [inheritedAssetId]: inheritedSource },
       { releaseId: inheritedReleaseId, version: '1.0.0' },
     );
@@ -1018,6 +1153,7 @@ describe('Workshop validation and submission migration', () => {
     const projection = projectValidationSnapshotToSubmissionContent(encoded.data);
     if (!projection.success) throw new Error('Expected a strict submission projection');
     const content = encodeSubmissionContent(projection.data);
+    const encodedQueueSummary = encodeSubmissionReviewQueueSummary(projection.data);
 
     await database.exec('begin');
     await database.query(`
@@ -1040,10 +1176,10 @@ describe('Workshop validation and submission migration', () => {
         submission_id, package_record_id, package_id, work_item_id, draft_id, revision,
         snapshot_id, snapshot_hash, validation_run_id, ruleset_version,
         ruleset_manifest_hash, report_hash, content_envelope, content_hash,
-        payload_bytes, version, submitted_by_profile_id
+        payload_bytes, review_queue_summary_envelope, version, submitted_by_profile_id
       ) values (
         $1, $2, $3, $4, $5, 0, $6, $7, $8, $9, $10, $11,
-        $12::jsonb, $13, $14, '1.0.0', $15
+        $12::jsonb, $13, $14, $15::jsonb, '1.0.0', $16
       )
     `, [
       submissionId,
@@ -1060,6 +1196,7 @@ describe('Workshop validation and submission migration', () => {
       JSON.stringify(content.envelope),
       content.contentHash,
       content.payloadBytes,
+      JSON.stringify(encodedQueueSummary.envelope),
       profileId,
     ]);
     await expect(database.exec('commit')).rejects.toThrow(
@@ -1127,6 +1264,7 @@ describe('Workshop validation and submission migration', () => {
 
     const assetKey = `asset_${assetId}`;
     const assetSource = privateAssetSource({ privateObjectId, sha256, byteLength: 4096 });
+    const previousDraft = currentDraft;
     currentDraft = authoringDraftDataSchemaV1.parse({
       ...currentDraft,
       assets: {
@@ -1142,17 +1280,7 @@ describe('Workshop validation and submission migration', () => {
     currentDraftEnvelope = encodedDraft.envelope;
     currentDraftHash = encodedDraft.hash;
     await database.exec('begin');
-    await database.query(`
-      update workshop_authoring_drafts
-      set revision = 1, content_envelope = $2::jsonb, content_hash = $3,
-          payload_bytes = $4, updated_at = statement_timestamp()
-      where draft_id = $1
-    `, [
-      draftId,
-      JSON.stringify(currentDraftEnvelope),
-      currentDraftHash,
-      encodedDraft.payloadBytes,
-    ]);
+    await writeCurrentDraftRevision(previousDraft, currentDraft);
     await database.query(`
       update workshop_profile_usage
       set mutable_draft_bytes = $1, updated_at = statement_timestamp()
@@ -1200,6 +1328,7 @@ describe('Workshop validation and submission migration', () => {
     const projection = projectValidationSnapshotToSubmissionContent(encoded.data);
     if (!projection.success) throw new Error('Expected a strict submission projection');
     const content = encodeSubmissionContent(projection.data);
+    const encodedQueueSummary = encodeSubmissionReviewQueueSummary(projection.data);
 
     await database.exec('begin');
     await database.query(`
@@ -1222,10 +1351,10 @@ describe('Workshop validation and submission migration', () => {
         submission_id, package_record_id, package_id, work_item_id, draft_id, revision,
         snapshot_id, snapshot_hash, validation_run_id, ruleset_version,
         ruleset_manifest_hash, report_hash, content_envelope, content_hash,
-        payload_bytes, version, submitted_by_profile_id
+        payload_bytes, review_queue_summary_envelope, version, submitted_by_profile_id
       ) values (
         $1, $2, $3, $4, $5, 1, $6, $7, $8, $9, $10, $11,
-        $12::jsonb, $13, $14, '1.0.0', $15
+        $12::jsonb, $13, $14, $15::jsonb, '1.0.0', $16
       )
     `, [
       submissionId,
@@ -1242,6 +1371,7 @@ describe('Workshop validation and submission migration', () => {
       JSON.stringify(content.envelope),
       content.contentHash,
       content.payloadBytes,
+      JSON.stringify(encodedQueueSummary.envelope),
       profileId,
     ]);
     await database.query(`
@@ -1297,6 +1427,33 @@ describe('Workshop validation and submission migration', () => {
     }]);
     await database.exec('commit');
 
+    const queueSummary = await database.query<{
+      display_name: string;
+      package_id: string;
+      package_type: string;
+      payload_bytes: number;
+      schema_version: number;
+      version: string;
+    }>(`
+      select
+        (review_queue_summary_envelope ->> 'schemaVersion')::int schema_version,
+        review_queue_summary_envelope #>> '{data,packageId}' package_id,
+        review_queue_summary_envelope #>> '{data,packageType}' package_type,
+        review_queue_summary_envelope #>> '{data,version}' version,
+        review_queue_summary_envelope #>> '{data,displayName}' display_name,
+        octet_length(review_queue_summary_envelope::text)::int payload_bytes
+      from workshop_submissions
+      where submission_id = $1
+    `, [submissionId]);
+    expect(queueSummary.rows).toMatchObject([{
+      schema_version: 1,
+      package_id: packageId,
+      package_type: 'mod',
+      version: '1.0.0',
+      display_name: 'Snow',
+    }]);
+    expect(queueSummary.rows[0]?.payload_bytes).toBeLessThanOrEqual(1_024);
+
     await expect(database.query(`
       update workshop_submissions set version = '1.0.1' where submission_id = $1
     `, [submissionId])).rejects.toThrow('Workshop submissions are immutable');
@@ -1315,6 +1472,9 @@ describe('Workshop validation and submission migration', () => {
       set status = 'approved', updated_at = statement_timestamp()
       where work_item_id = '${workItemId}'
     `)).rejects.toThrow('matching immutable decision');
+    await expect(database.query(`
+      delete from workshop_validation_snapshots where snapshot_id = $1
+    `, [snapshotId])).rejects.toThrow('Workshop validation snapshots are immutable');
 
     await database.query('delete from workshop_packages where package_record_id = $1', [
       packageRecordId,

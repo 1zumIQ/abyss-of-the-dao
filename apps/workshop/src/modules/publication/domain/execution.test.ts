@@ -5,6 +5,8 @@ import {
   publicationWorkflowFailureRecordSchemaV1,
   publicationWorkflowArtifactStepOutputCodec,
   publicationWorkflowAssetStepOutputCodec,
+  publicationWorkflowAssetWorkStepInputCodec,
+  publicationWorkflowAssetWorkStepOutputCodec,
   publicationWorkflowClaimedStepInputCodec,
   publicationWorkflowClaimStepOutputCodec,
   publicationWorkflowFailureRecordStepResultCodec,
@@ -26,6 +28,7 @@ const input = Object.freeze({
 const generation = 7;
 const workflowRunId = 'run-workshop-execution-contract';
 const registryRequestId = '019b1022-8a8e-7a86-96e8-3d458ac37104';
+const assetObjectId = '019b1022-8a8e-7a86-96e8-3d458ac37105';
 const safeFailure = Object.freeze({
   code: 'PUBLICATION_BUILD_FAILED',
   classification: 'artifact_build' as const,
@@ -114,6 +117,25 @@ describe('publication execution contracts', () => {
     expect(() => publicationWorkflowClaimedStepInputCodec.decode({
       schemaVersion: 2,
       data: encoded.data,
+    })).toThrow();
+  });
+
+  it('binds each current asset step to one stable object identity', () => {
+    const data = { ...input, generation, objectId: assetObjectId };
+    const encoded = publicationWorkflowAssetWorkStepInputCodec.encode(data);
+
+    expect(encoded).toEqual({ schemaVersion: 1, data });
+    expect(publicationWorkflowAssetWorkStepInputCodec.decode({
+      ...encoded,
+      data: { ...encoded.data, additiveField: 'ignored' },
+    })).toEqual(encoded);
+    expect(() => publicationWorkflowAssetWorkStepInputCodec.decode({
+      schemaVersion: 2,
+      data,
+    })).toThrow();
+    expect(() => publicationWorkflowAssetWorkStepInputCodec.decode({
+      schemaVersion: 1,
+      data: { ...data, objectId: 'not-an-object-id' },
     })).toThrow();
   });
 
@@ -282,6 +304,17 @@ describe('publication execution contracts', () => {
       status: 'completed',
       value: { verifiedCount: 2 },
     });
+    expectCurrentOnlyStepOutputContract(
+      publicationWorkflowAssetWorkStepOutputCodec,
+      {
+        status: 'completed',
+        value: { objectIds: [assetObjectId] },
+      },
+    );
+    expect(() => publicationWorkflowAssetWorkStepOutputCodec.encode({
+      status: 'completed',
+      value: { objectIds: [assetObjectId, assetObjectId] },
+    })).toThrow();
     expectDurableStepOutputContract(publicationWorkflowArtifactStepOutputCodec, {
       status: 'completed',
       value: { artifactSha256: 'a'.repeat(64), byteLength: 512 },

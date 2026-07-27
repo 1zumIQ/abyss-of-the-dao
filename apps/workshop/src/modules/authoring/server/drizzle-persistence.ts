@@ -20,12 +20,15 @@ import {
   type AuthoringDraftDataV1,
 } from '@/modules/content/domain';
 import {
-  decodeAuthoringDraftFromStorage,
   encodeAuthoringDraftForStorage,
 } from '@/modules/content/server';
 import {
+  readMaterializedAuthoringDraft,
+  readMaterializedAuthoringDrafts,
+} from '@/modules/content/server/drizzle-draft-slices';
+import {
   hasWorkshopCapability,
-  type WorkshopActor,
+  hasWorkshopPackageMutationCapability,
 } from '@/modules/identity/domain';
 import type {
   CreateNextVersionDraftRecord,
@@ -90,6 +93,8 @@ type AuthoringDraftRow = Readonly<{
   contentEnvelope: unknown;
   contentHash: string;
   payloadBytes: number;
+  baseContentHash: string;
+  basePayloadBytes: number;
   frozenAt: Date | null;
   updatedAt: Date;
 }>;
@@ -107,42 +112,37 @@ function rollbackPackageDraftCreation(code: PersistenceFailure['code']): never {
   throw new PackageDraftCreationRollback(code);
 }
 
-function canAccessPackage(
-  actor: WorkshopActor,
-  packageType: 'dlc' | 'mod',
-  ownerProfileId: string | null,
-): boolean {
-  if (packageType === 'mod') {
-    return ownerProfileId === actor.profileId
-      && hasWorkshopCapability(actor, 'edit_owned_mod');
-  }
-  return hasWorkshopCapability(actor, 'manage_dlc');
-}
-
-function decodeDraftRow(row: AuthoringDraftRow): LoadedAuthoringDraft | null {
+async function decodeDraftRow(
+  transaction: WorkshopDatabaseTransaction,
+  row: AuthoringDraftRow,
+): Promise<LoadedAuthoringDraft | null> {
   try {
-    if (!row.packageId) return null;
-    const decoded = decodeAuthoringDraftFromStorage(row.contentEnvelope, {
-      contentHash: row.contentHash,
-      payloadBytes: row.payloadBytes,
-    });
-    return loadedAuthoringDraftSchemaV1.parse({
-      packageRecordId: row.packageRecordId,
-      packageId: row.packageId,
-      packageType: row.packageType,
-      slug: row.slug,
-      workItemId: row.workItemId,
-      workItemStatus: row.workItemStatus,
-      draftId: row.draftId,
-      revision: row.revision,
-      schemaVersion: decoded.schemaVersion,
-      migrated: decoded.migrated,
-      draft: decoded.data,
-      updatedAt: row.updatedAt.toISOString(),
-    });
+    const decoded = await readMaterializedAuthoringDraft(transaction, row);
+    return projectLoadedDraft(row, decoded);
   } catch {
     return null;
   }
+}
+
+function projectLoadedDraft(
+  row: AuthoringDraftRow,
+  decoded: Awaited<ReturnType<typeof readMaterializedAuthoringDraft>>,
+): LoadedAuthoringDraft | null {
+  if (!row.packageId) return null;
+  return loadedAuthoringDraftSchemaV1.parse({
+    packageRecordId: row.packageRecordId,
+    packageId: row.packageId,
+    packageType: row.packageType,
+    slug: row.slug,
+    workItemId: row.workItemId,
+    workItemStatus: row.workItemStatus,
+    draftId: row.draftId,
+    revision: row.revision,
+    schemaVersion: decoded.schemaVersion,
+    migrated: decoded.migrated,
+    draft: decoded.data,
+    updatedAt: row.updatedAt.toISOString(),
+  });
 }
 
 function sameStringSet(left: readonly string[], right: readonly string[]): boolean {
@@ -214,6 +214,8 @@ function authoringDraftSelection() {
     contentEnvelope: workshopAuthoringDrafts.contentEnvelope,
     contentHash: workshopAuthoringDrafts.contentHash,
     payloadBytes: workshopAuthoringDrafts.payloadBytes,
+    baseContentHash: workshopAuthoringDrafts.baseContentHash,
+    basePayloadBytes: workshopAuthoringDrafts.basePayloadBytes,
     frozenAt: workshopAuthoringDrafts.frozenAt,
     updatedAt: workshopAuthoringDrafts.updatedAt,
   } as const;
@@ -280,6 +282,8 @@ export function createDrizzleAuthoringPersistence(
             contentEnvelope: encodedDraft.envelope,
             contentHash: encodedDraft.contentHash,
             payloadBytes: encodedDraft.payloadBytes,
+            baseContentHash: encodedDraft.contentHash,
+            basePayloadBytes: encodedDraft.payloadBytes,
             createdByProfileId: actor.profileId,
             updatedByProfileId: actor.profileId,
           });
@@ -324,10 +328,11 @@ export function createDrizzleAuthoringPersistence(
           !lockedPackage
           || !lockedPackage.packageId
           || lockedPackage.deletedAt !== null
-          || !canAccessPackage(
+          || !hasWorkshopPackageMutationCapability(
             record.actor,
             lockedPackage.packageType,
             lockedPackage.ownerProfileId,
+            'edit_owned_mod',
           )
         ) {
           return failure('PACKAGE_NOT_FOUND');
@@ -449,6 +454,8 @@ export function createDrizzleAuthoringPersistence(
           contentEnvelope: encodedDraft.envelope,
           contentHash: encodedDraft.contentHash,
           payloadBytes: encodedDraft.payloadBytes,
+          baseContentHash: encodedDraft.contentHash,
+          basePayloadBytes: encodedDraft.payloadBytes,
           createdByProfileId: record.actor.profileId,
           updatedByProfileId: record.actor.profileId,
         });
@@ -486,10 +493,18 @@ export function createDrizzleAuthoringPersistence(
           isNull(workshopPackages.deletedAt),
         ))
         .limit(1);
-      if (!row || !canAccessPackage(record.actor, row.packageType, row.ownerProfileId)) {
+      if (
+        !row
+        || !hasWorkshopPackageMutationCapability(
+          record.actor,
+          row.packageType,
+          row.ownerProfileId,
+          'edit_owned_mod',
+        )
+      ) {
         return failure('DRAFT_NOT_FOUND');
       }
-      const value = decodeDraftRow(row);
+      const value = await decodeDraftRow(transaction, row);
       if (!value) return failure('DRAFT_DATA_INVALID');
       return { ok: true as const, value };
     },
@@ -525,25 +540,31 @@ export function createDrizzleAuthoringPersistence(
         .where(and(visibility, isNull(workshopPackages.deletedAt)))
         .orderBy(desc(workshopAuthoringDrafts.updatedAt), asc(workshopPackages.packageId));
 
-      const items: AuthoringPackageListItem[] = [];
-      for (const row of rows) {
-        const loaded = decodeDraftRow(row);
-        if (!loaded) return failure('DRAFT_DATA_INVALID');
-        items.push({
-          packageRecordId: loaded.packageRecordId,
-          packageId: loaded.packageId,
-          packageType: loaded.packageType,
-          slug: loaded.slug,
-          workItemId: loaded.workItemId,
-          workItemStatus: loaded.workItemStatus,
-          draftId: loaded.draftId,
-          revision: loaded.revision,
-          version: loaded.draft.version,
-          displayName: loaded.draft.displayName,
-          updatedAt: loaded.updatedAt,
-        });
+      try {
+        const materialized = await readMaterializedAuthoringDrafts(transaction, rows);
+        const items: AuthoringPackageListItem[] = [];
+        for (const row of rows) {
+          const decoded = materialized.get(row.draftId);
+          const loaded = decoded ? projectLoadedDraft(row, decoded) : null;
+          if (!loaded) return failure('DRAFT_DATA_INVALID');
+          items.push({
+            packageRecordId: loaded.packageRecordId,
+            packageId: loaded.packageId,
+            packageType: loaded.packageType,
+            slug: loaded.slug,
+            workItemId: loaded.workItemId,
+            workItemStatus: loaded.workItemStatus,
+            draftId: loaded.draftId,
+            revision: loaded.revision,
+            version: loaded.draft.version,
+            displayName: loaded.draft.displayName,
+            updatedAt: loaded.updatedAt,
+          });
+        }
+        return { ok: true as const, value: Object.freeze(items) };
+      } catch {
+        return failure('DRAFT_DATA_INVALID');
       }
-      return { ok: true as const, value: Object.freeze(items) };
     },
 
     async saveDraft(
@@ -751,7 +772,15 @@ export function createDrizzleAuthoringPersistence(
         .from(workshopPackages)
         .where(eq(workshopPackages.packageRecordId, record.packageRecordId))
         .limit(1);
-      if (!lookup || !canAccessPackage(record.actor, lookup.packageType, lookup.ownerProfileId)) {
+      if (
+        !lookup
+        || !hasWorkshopPackageMutationCapability(
+          record.actor,
+          lookup.packageType,
+          lookup.ownerProfileId,
+          'edit_owned_mod',
+        )
+      ) {
         return failure('PACKAGE_NOT_FOUND');
       }
 
@@ -801,9 +830,13 @@ export function createDrizzleAuthoringPersistence(
 
       const mutableDrafts = await transaction
         .select({
+          draftId: workshopAuthoringDrafts.draftId,
+          revision: workshopAuthoringDrafts.revision,
           contentEnvelope: workshopAuthoringDrafts.contentEnvelope,
           contentHash: workshopAuthoringDrafts.contentHash,
           payloadBytes: workshopAuthoringDrafts.payloadBytes,
+          baseContentHash: workshopAuthoringDrafts.baseContentHash,
+          basePayloadBytes: workshopAuthoringDrafts.basePayloadBytes,
         })
         .from(workshopAuthoringDrafts)
         .innerJoin(
@@ -817,13 +850,11 @@ export function createDrizzleAuthoringPersistence(
         .for('update');
       let reclaimedDraftBytes = 0;
       try {
-        for (const draft of mutableDrafts) {
-          decodeAuthoringDraftFromStorage(draft.contentEnvelope, {
-            contentHash: draft.contentHash,
-            payloadBytes: draft.payloadBytes,
-          });
-          reclaimedDraftBytes += draft.payloadBytes;
-        }
+        await readMaterializedAuthoringDrafts(transaction, mutableDrafts);
+        reclaimedDraftBytes = mutableDrafts.reduce(
+          (total, draft) => total + draft.payloadBytes,
+          0,
+        );
       } catch {
         return failure('DRAFT_DATA_INVALID');
       }

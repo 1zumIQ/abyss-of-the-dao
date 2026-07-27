@@ -3,12 +3,14 @@ import type { Route } from 'next';
 
 import {
   listReviewQueueQuerySchemaV1,
-  releasePublicationIdSchema,
   reviewSubmissionIdSchema,
   reviewSubmissionSectionQuerySchemaV1,
   type ListReviewQueueQueryV1,
   type ReviewSubmissionSectionQueryV1,
 } from '@/modules/review/domain';
+import {
+  releasePublicationIdSchema,
+} from '@/modules/publication/domain/release-publication';
 
 function base64UrlUtf8(value: string): string {
   const bytes = new TextEncoder().encode(value);
@@ -56,6 +58,10 @@ export function reviewSubmissionApiPath(submissionId: string): string {
   return `/workshop/api/review/submissions/${
     encodeURIComponent(reviewSubmissionIdSchema.parse(submissionId))
   }`;
+}
+
+export function reviewSubmissionDiffApiPath(submissionId: string): string {
+  return `${reviewSubmissionApiPath(submissionId)}/diff`;
 }
 
 export function reviewPublicationApiPath(

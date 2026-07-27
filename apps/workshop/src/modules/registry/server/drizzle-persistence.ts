@@ -338,36 +338,22 @@ async function readPublicPublisher(
   return row ?? null;
 }
 
-async function readTargetReleases(
+async function readAvailableTargetPackageIds(
   transaction: WorkshopDatabaseTransaction,
-  limit: number,
-): Promise<readonly WorkshopRegistryPackageReleaseSummaryRead[]> {
+  packageIds: readonly string[],
+): Promise<readonly string[]> {
+  const uniquePackageIds = [...new Set(packageIds)].sort();
+  if (uniquePackageIds.length === 0) return [];
+
   const rows = await transaction.select({
-    releaseId: workshopPackageReleases.releaseId,
-    packageRecordId: workshopPackageReleases.packageRecordId,
-    packageId: workshopPackageReleases.packageId,
-    type: workshopPackages.type,
-    version: workshopPackageReleases.version,
-    displayName: workshopPackageReleases.displayName,
-    summary: workshopPackageReleases.summary,
-    publishedAt: publishedAtIso(workshopPackageReleases.publishedAt),
-    publisherId: workshopPublisherProfiles.publisherId,
-    currentDisplayName: workshopPublisherProfiles.lastKnownDisplayName,
-  }).from(workshopPackageReleases).innerJoin(
-    workshopPackages,
-    eq(workshopPackages.packageRecordId, workshopPackageReleases.packageRecordId),
-  ).leftJoin(
-    workshopPublisherProfiles,
-    eq(workshopPublisherProfiles.profileId, workshopPackages.ownerProfileId),
-  ).where(and(
+    packageId: workshopPackages.packageId,
+  }).from(workshopPackages).where(and(
+    inArray(workshopPackages.packageId, uniquePackageIds),
     isNull(workshopPackages.deletedAt),
     isNotNull(workshopPackages.firstPublishedAt),
-  )).orderBy(
-    asc(workshopPackageReleases.packageRecordId),
-    asc(workshopPackageReleases.releaseId),
-  ).limit(limit);
+  )).orderBy(asc(workshopPackages.packageId));
 
-  return rows.map((row) => ({ ...row, publisher: projectPublisher(row) }));
+  return rows.flatMap(({ packageId }) => packageId === null ? [] : [packageId]);
 }
 
 async function searchTargetPackages(
@@ -547,7 +533,7 @@ export function createDrizzleWorkshopRegistryPersistence(): WorkshopRegistryPers
     readReleaseSummaries,
     readExactRelease,
     readPublicPublisher,
-    readTargetReleases,
+    readAvailableTargetPackageIds,
     searchTargetPackages,
     readLatestTargetDependencyNodes,
     readArtifact,

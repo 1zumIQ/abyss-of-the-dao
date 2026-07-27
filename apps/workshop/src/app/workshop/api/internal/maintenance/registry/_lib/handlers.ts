@@ -3,7 +3,9 @@ import 'server-only';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import type { WorkshopRegistryMaintenanceService } from '@/modules/registry/server';
+import type {
+  WorkshopRegistryMaintenanceService,
+} from '@/modules/registry/server/publication/maintenance';
 
 import {
   authorizeWorkshopMaintenanceRequest,
@@ -12,7 +14,7 @@ import {
 } from '../../_lib/transport';
 import type { WorkshopMaintenanceFailureReporter } from '../../_lib/failure-reporting';
 import {
-  workshopRegistryMaintenanceSummarySchemaV1,
+  workshopRegistryMaintenanceSummarySchemaV2,
   type WorkshopRegistryMaintenanceExecution,
 } from '@/modules/registry/domain';
 import type { WorkshopPreviewRegistryMaintenanceRelay } from './preview-relay';
@@ -75,9 +77,9 @@ export function createWorkshopRegistryMaintenanceHttpHandlers(
         dependencies.relayPreviewMaintenance,
       );
       return createPrivateWorkshopMaintenanceJsonResponse(
-        workshopRegistryMaintenanceSummarySchemaV1,
+        workshopRegistryMaintenanceSummarySchemaV2,
         {
-          schemaVersion: 1,
+          schemaVersion: 2,
           data: {
             environment: authorization.executionEnvironment,
             local: targets.local,

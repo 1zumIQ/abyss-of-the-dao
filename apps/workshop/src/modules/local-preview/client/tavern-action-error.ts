@@ -23,6 +23,9 @@ const controllerCodeMessages: Record<
   WorkshopTavernBridgeActionError['controllerCode'],
   string
 > = {
+  'apply-outcome-unknown':
+    '控制器未在期限内确认结果；本地状态结果未知，可能已部分应用。'
+    + ' 为避免重复写入，本次会话已失效。',
   busy: '另一个本地操作仍在进行。',
   cancelled: '本地操作已取消。',
   'host-incompatible': '本地 Tavern 数据无法安全读取。',
@@ -89,7 +92,9 @@ export function presentWorkshopTavernActionError(
     return `${actionLabel}失败：操作未完成，请重试；`
       + '若会话已刷新，请重新打开 Workshop。';
   }
-  const partial = error.partial && error.controllerCode !== 'partial-apply'
+  const partial = error.partial
+    && error.controllerCode !== 'partial-apply'
+    && error.controllerCode !== 'apply-outcome-unknown'
     ? ' 本地状态可能已部分改变。'
     : '';
   return `${actionLabel}失败：${controllerCodeMessages[error.controllerCode]}`

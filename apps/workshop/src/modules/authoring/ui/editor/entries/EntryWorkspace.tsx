@@ -18,6 +18,7 @@ import {
   WORKSHOP_DISPLAY_LABEL_MAX_LENGTH,
   type DraftEntryV1,
 } from '@/modules/content/domain';
+import { HighRiskConfirmDialog } from '@/modules/shell/ui';
 
 import {
   AccessibleSortableItem,
@@ -45,8 +46,8 @@ import {
 import {
   useAutosave,
   useDraftCoordinator,
-  useDraftCoordinatorSnapshot,
   useDraftSection,
+  useDraftSectionSnapshot,
 } from '../../state';
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
 import { localEntryIssues } from '../local-validation';
@@ -131,7 +132,7 @@ interface EntryEditorProps {
   editable: boolean;
   focusPointer: string | null;
   initial: WorkshopAuthoringEntryReadModelV1;
-  onDeleted: () => void;
+  onDeleted: (entryId: string) => void;
   onEntryCollectionMutationPendingChange: (pending: boolean) => void;
   onUploadPortrait: (
     file: File,
@@ -174,6 +175,9 @@ function EntryEditor({
   const [pending, setPending] = useState<'delete' | 'convert' | 'variant' | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [convertOpen, setConvertOpen] = useState(false);
+  const [convertToWorldbookOpen, setConvertToWorldbookOpen] = useState(false);
+  const convertToWorldbookButtonRef = useRef<HTMLButtonElement>(null);
+  const deleteButtonRef = useRef<HTMLButtonElement>(null);
   const [touchedFieldIds, setTouchedFieldIds] = useState<ReadonlySet<string>>(new Set());
   const idPrefix = `entry-${initial.entryId}`;
   const focusTargetId = entryFieldIdForPointer(entry, idPrefix, focusPointer);
@@ -216,7 +220,7 @@ function EntryEditor({
         ['entries'],
       );
       setDeleteOpen(false);
-      onDeleted();
+      onDeleted(initial.entryId);
     } finally {
       onEntryCollectionMutationPendingChange(false);
       setPending(null);
@@ -299,7 +303,7 @@ function EntryEditor({
       <header className="c-entries-editor__head">
         <div className="c-entries-editor__title">
           <div className="c-entries-editor__title-row">
-            <h3 id="entry-editor-title">
+            <h3 id="entry-editor-title" tabIndex={-1}>
               {entry.type === 'regex' ? entry.content.scriptName : entry.type === 'character' ? entry.content.displayName : entry.content.comment}
             </h3>
             <Badge variant="outline">{TYPE_COPY[entry.type]}</Badge>
@@ -312,11 +316,12 @@ function EntryEditor({
           ) : null}
           {entry.type === 'character' ? (
             <Button
+              ref={convertToWorldbookButtonRef}
               type="button"
               size="sm"
               variant="outline"
               disabled={!editable || pending !== null}
-              onClick={() => void convert('worldbook').catch(() => undefined)}
+              onClick={() => setConvertToWorldbookOpen(true)}
             >
               {pending === 'convert' ? '正在转换…' : '转换为世界书'}
             </Button>
@@ -324,7 +329,16 @@ function EntryEditor({
           {entry.type === 'regex' ? (
             <p className="c-entries-editor__note">Regex 条目不能转换为其他类型。</p>
           ) : null}
-          <Button type="button" size="sm" variant="destructive" disabled={!editable || pending !== null} onClick={() => setDeleteOpen(true)}>删除条目</Button>
+          <Button
+            ref={deleteButtonRef}
+            type="button"
+            size="sm"
+            variant="destructive"
+            disabled={!editable || pending !== null}
+            onClick={() => setDeleteOpen(true)}
+          >
+            删除条目
+          </Button>
         </div>
       </header>
 
@@ -475,6 +489,12 @@ function EntryEditor({
       <ConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (deleteButtonRef.current?.isConnected) {
+            deleteButtonRef.current.focus({ preventScroll: true });
+          }
+        }}
         title="删除条目？"
         description="删除后当前草稿不再包含此条目；已发布的历史版本不会改变。"
         confirmLabel="删除条目"
@@ -497,6 +517,29 @@ function EntryEditor({
           return null;
         }}
         onConfirm={(value) => void convert('character', value).catch(() => undefined)}
+      />
+      <HighRiskConfirmDialog
+        busy={pending === 'convert'}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          convertToWorldbookButtonRef.current?.focus();
+        }}
+        onConfirm={() => {
+          void convert('worldbook')
+            .then(() => setConvertToWorldbookOpen(false))
+            .catch(() => undefined);
+        }}
+        onOpenChange={setConvertToWorldbookOpen}
+        open={convertToWorldbookOpen}
+        policy={{
+          title: '将角色转换为世界书？',
+          confirmLabel: '确认转换为世界书',
+          targetLabel: entry.type === 'character'
+            ? `${entry.content.displayName}（${initial.entryId}）`
+            : initial.entryId,
+          consequence: '只保留角色知识中的世界书字段；角色名称、主肖像和所有备用肖像都会从草稿中移除',
+          irreversibility: '转换完成后，已移除的角色字段不能从当前草稿恢复',
+        }}
       />
       <PromptDialog
         open={variantOpen}
@@ -567,6 +610,10 @@ function entryOrdersEqual(left: EntryCollectionValue, right: EntryCollectionValu
     && left.regexOrder.every((entryId, index) => entryId === right.regexOrder[index]);
 }
 
+function entrySelectionControlId(entryId: string): string {
+  return `entry-select-${encodeURIComponent(entryId)}`;
+}
+
 interface EntryOrderGroupProps {
   allEntries: readonly EntryListItem[];
   contextId: string;
@@ -620,7 +667,13 @@ function EntryOrderGroup({
               >
                 {({ attributes, listeners, setActivatorNodeRef }) => (
                   <>
-                    <button type="button" className="c-entries-item" onClick={() => void onSelect(entry.entryId)}>
+                    <button
+                      aria-pressed={selectedEntryId === entry.entryId}
+                      className="c-entries-item"
+                      id={entrySelectionControlId(entry.entryId)}
+                      onClick={() => void onSelect(entry.entryId)}
+                      type="button"
+                    >
                       <span className="c-entries-item__meta">
                         <Badge variant="outline" className="c-entries-item__type">{TYPE_COPY[entry.type]}</Badge>
                         {issueCount > 0 ? (
@@ -657,7 +710,6 @@ function EntryOrderGroup({
 
 export function EntryWorkspace({ assets, editable, initialEntry, initialList, navigation }: EntryWorkspaceProps) {
   const coordinator = useDraftCoordinator();
-  const coordinatorSnapshot = useDraftCoordinatorSnapshot();
   const assetController = useDraftAssets(assets);
   const listAdapter = useMemo(() => ({
     load: async () => {
@@ -680,6 +732,9 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   }, listAdapter);
   useAutosave(listController, 800);
   const [selected, setSelected] = useState(initialEntry);
+  const selectedDraftSnapshot = useDraftSectionSnapshot<DraftEntryV1>(
+    selected ? `entry:${selected.entryId}` : null,
+  );
   const [loading, setLoading] = useState(false);
   const [filter, setFilter] = useState<'all' | EntryType>('all');
   const [query, setQuery] = useState('');
@@ -689,6 +744,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const [creating, setCreating] = useState(false);
   const [entryCollectionMutationPending, setEntryCollectionMutationPending] = useState(false);
   const entryRequestSequence = useRef(0);
+  const pendingListFocusRef = useRef<string | null>(null);
   const listValue = listController.snapshot.value;
   const assetItems = assetController.snapshot.value;
   const entries = useMemo(() => orderedEntryItems(listValue), [listValue]);
@@ -703,6 +759,18 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const filterActive = filter !== 'all' || query !== '';
   const orderingDisabled = !editable || creating || entryCollectionMutationPending;
 
+  useEffect(() => {
+    const targetId = pendingListFocusRef.current;
+    if (selected !== null || loading || targetId === null) return;
+    pendingListFocusRef.current = null;
+    const frame = window.requestAnimationFrame(() => {
+      const target = document.getElementById(targetId)
+        ?? document.querySelector<HTMLElement>('.c-entries-browser__create input');
+      target?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [entries, loading, selected]);
+
   const entryAreaIssues = useAuthoringFieldIssues({ area: 'entries' });
   const authoritativeIssueCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -714,9 +782,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     }
     return counts;
   }, [entryAreaIssues]);
-  const selectedDraft = selected
-    ? coordinatorSnapshot.sections[`entry:${selected.entryId}`]?.value as DraftEntryV1 | undefined
-    : undefined;
+  const selectedDraft = selectedDraftSnapshot?.value;
   const selectedLocalIssueCount = selectedDraft ? localEntryIssues(selectedDraft).length : 0;
   const issueCountFor = useCallback((entryId: string) => (
     (authoritativeIssueCounts.get(entryId) ?? 0)
@@ -739,7 +805,10 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   }
 
   async function selectEntry(entryId: string) {
-    if (entryId === selected?.entryId) return;
+    if (entryId === selected?.entryId) {
+      document.getElementById('entry-editor-title')?.focus({ preventScroll: true });
+      return;
+    }
     const requestSequence = ++entryRequestSequence.current;
     try {
       await flushSelected();
@@ -752,6 +821,9 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
       if (requestSequence === entryRequestSequence.current) {
         setSelected(nextEntry);
         replaceEntryUrlParam(entryId);
+        window.requestAnimationFrame(() => {
+          document.getElementById('entry-editor-title')?.focus({ preventScroll: true });
+        });
       }
     } catch (error) {
       if (requestSequence === entryRequestSequence.current) {
@@ -853,6 +925,9 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     try {
       await flushSelected();
       entryRequestSequence.current += 1;
+      if (selected) {
+        pendingListFocusRef.current = entrySelectionControlId(selected.entryId);
+      }
       setSelected(null);
       replaceEntryUrlParam(null);
     } catch (error) {
@@ -860,7 +935,14 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     }
   }
 
-  function handleDeleted() {
+  function handleDeleted(deletedEntryId: string) {
+    const deletedIndex = visibleEntries.findIndex(({ entryId }) => entryId === deletedEntryId);
+    const fallback = visibleEntries[deletedIndex + 1]
+      ?? visibleEntries[deletedIndex - 1]
+      ?? null;
+    pendingListFocusRef.current = fallback
+      ? entrySelectionControlId(fallback.entryId)
+      : '';
     entryRequestSequence.current += 1;
     setSelected(null);
     replaceEntryUrlParam(null);

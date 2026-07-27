@@ -23,12 +23,14 @@ const packageTypeLabels = Object.freeze({
 });
 
 export function PackageGovernance({
+  actionsDisabled = false,
   deletion,
   nextHref,
   onReadModelChanged,
   packageType,
   packages,
 }: Readonly<{
+  actionsDisabled?: boolean;
   deletion: WorkshopPackageGovernanceDeletionFilter;
   nextHref: Route | null;
   onReadModelChanged?: () => void | Promise<unknown>;
@@ -121,6 +123,7 @@ export function PackageGovernance({
                   </Link>
                 </Button>
                 <PackageModerationAction
+                  disabled={actionsDisabled}
                   availability={item.availability}
                   availabilityRevision={item.availabilityRevision}
                   availabilityUpdatedAt={item.availabilityUpdatedAt}

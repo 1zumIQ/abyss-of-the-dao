@@ -82,6 +82,9 @@ export const workshopDataKeys = Object.freeze({
   reviewSubmission: (submissionId: string) => (
     ['workshop-data', 'review', 'submission', submissionId] as const
   ),
+  reviewSubmissionDiff: (submissionId: string) => (
+    ['workshop-data', 'review', 'submission-diff', submissionId] as const
+  ),
   reviewSubmissionSection: (
     submissionId: string,
     section: ReviewSectionIdentity,

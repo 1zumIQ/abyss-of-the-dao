@@ -10,7 +10,7 @@ import {
 } from '@/modules/moderation/domain';
 import type {
   WorkshopModerationRequestService,
-} from '@/modules/moderation/server';
+} from '@/modules/moderation/server/request-service';
 import {
   hasNoQueryParameters,
   parseWorkshopJson,

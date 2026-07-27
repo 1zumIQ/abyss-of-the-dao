@@ -16,6 +16,17 @@ const moderatorCapabilities = new Set<WorkshopCapability>([
   'moderate_packages',
 ]);
 
+type WorkshopPackageType = 'dlc' | 'mod';
+type WorkshopOwnedModMutationCapability = Extract<
+  WorkshopCapability,
+  'edit_owned_mod' | 'submit_owned_mod'
+>;
+
+const reviewCapabilityByPackageType = Object.freeze({
+  dlc: 'manage_dlc',
+  mod: 'review_mod',
+} as const satisfies Record<WorkshopPackageType, WorkshopCapability>);
+
 export function hasWorkshopCapability(
   actor: WorkshopActor,
   capability: WorkshopCapability,
@@ -24,6 +35,48 @@ export function hasWorkshopCapability(
   if (actor.roles.includes('admin')) return true;
   if (actor.roles.includes('moderator')) return moderatorCapabilities.has(capability);
   return defaultPublisherCapabilities.has(capability);
+}
+
+/**
+ * Applies the Workshop package ownership rule together with the operation's
+ * current-role capability. Admins may manage DLCs, but MOD writes remain bound
+ * to the package owner for every role.
+ */
+export function hasWorkshopPackageMutationCapability(
+  actor: WorkshopActor,
+  packageType: WorkshopPackageType,
+  ownerProfileId: string | null,
+  ownedModCapability: WorkshopOwnedModMutationCapability,
+): boolean {
+  return packageType === 'mod'
+    ? ownerProfileId === actor.profileId
+      && hasWorkshopCapability(actor, ownedModCapability)
+    : hasWorkshopCapability(actor, 'manage_dlc');
+}
+
+export function workshopReviewCapabilityForPackageType(
+  packageType: WorkshopPackageType,
+): WorkshopCapability {
+  return reviewCapabilityByPackageType[packageType];
+}
+
+export function hasWorkshopReviewCapability(
+  actor: WorkshopActor,
+  packageType: WorkshopPackageType,
+): boolean {
+  return hasWorkshopCapability(
+    actor,
+    workshopReviewCapabilityForPackageType(packageType),
+  );
+}
+
+export function requireWorkshopReviewCapability(
+  actor: WorkshopActor,
+  packageType: WorkshopPackageType,
+): WorkshopCapability {
+  const capability = workshopReviewCapabilityForPackageType(packageType);
+  requireWorkshopCapability(actor, capability);
+  return capability;
 }
 
 export function requireWorkshopCapability(

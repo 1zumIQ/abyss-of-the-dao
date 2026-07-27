@@ -1,16 +1,13 @@
 'use client';
 
-import type { ReactNode } from 'react';
-
 import {
-  getServerWorkshopRuntimeEnvironment,
-  getWorkshopRuntimeEnvironment,
-  resolveWorkshopRuntimeSurface,
-  useWorkshopRuntimeEnvironment,
-  type WorkshopRuntimeSurface,
-} from '@/modules/local-preview/client';
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 
-export type WorkshopEmbedMode = WorkshopRuntimeSurface;
+export type WorkshopEmbedMode = 'embed' | 'independent';
+
+const noOpSubscribe = (): (() => void) => () => undefined;
 
 /**
  * Resolve the deployment surface that is hosting Workshop at runtime.
@@ -28,15 +25,19 @@ export function resolveWorkshopEmbedMode(
   source: Pick<Window, 'parent'> | undefined =
     typeof window === 'undefined' ? undefined : window,
 ): WorkshopEmbedMode {
-  return resolveWorkshopRuntimeSurface(source);
+  return source !== undefined && source.parent !== source
+    ? 'embed'
+    : 'independent';
 }
 
 export function getWorkshopEmbedMode(): WorkshopEmbedMode {
-  return getWorkshopRuntimeEnvironment().surface;
+  return resolveWorkshopEmbedMode(
+    typeof window === 'undefined' ? undefined : window,
+  );
 }
 
 export function getServerWorkshopEmbedMode(): WorkshopEmbedMode {
-  return getServerWorkshopRuntimeEnvironment().surface;
+  return 'independent';
 }
 
 /**
@@ -50,7 +51,11 @@ export function getServerWorkshopEmbedMode(): WorkshopEmbedMode {
  * between cases get a fresh response without invalidating module state.
  */
 export function useWorkshopEmbedMode(): WorkshopEmbedMode {
-  return useWorkshopRuntimeEnvironment().surface;
+  return useSyncExternalStore(
+    noOpSubscribe,
+    getWorkshopEmbedMode,
+    getServerWorkshopEmbedMode,
+  );
 }
 
 /**

@@ -501,8 +501,42 @@ export function useDraftCoordinatorSnapshot(): DraftCoordinatorSnapshot {
   );
 }
 
+export function useDraftCoordinatorSelector<Value>(
+  selector: (snapshot: DraftCoordinatorSnapshot) => Value,
+): Value {
+  const coordinator = useDraftCoordinator();
+  const getSelectedSnapshot = useCallback(
+    () => selector(coordinator.getSnapshot()),
+    [coordinator, selector],
+  );
+  return useSyncExternalStore(
+    coordinator.subscribe,
+    getSelectedSnapshot,
+    getSelectedSnapshot,
+  );
+}
+
+export function useDraftSectionSnapshot<Value>(
+  sectionId: string | null,
+): DraftSectionSnapshot<Value> | undefined {
+  const coordinator = useDraftCoordinator();
+  const subscribe = useCallback(
+    (listener: () => void) => sectionId === null
+      ? () => undefined
+      : coordinator.subscribeSection(sectionId, listener),
+    [coordinator, sectionId],
+  );
+  const getSnapshot = useCallback(
+    () => sectionId === null
+      ? undefined
+      : coordinator.getSectionSnapshot<Value>(sectionId),
+    [coordinator, sectionId],
+  );
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
+
 export type DraftSectionController<Value> = Readonly<{
-  snapshot: DraftSectionSnapshot<Value>;
+  readonly snapshot: DraftSectionSnapshot<Value>;
   update: (value: Value) => void;
   flush: () => Promise<void>;
   reconcile: () => Promise<DraftSectionRead<Value>>;
@@ -541,28 +575,62 @@ export function useDraftSection<Value>(
     };
   }, [coordinator, firstRead, sectionId, shouldDiscardOnUnmount, stableAdapter]);
 
-  const store = useSyncExternalStore(
-    coordinator.subscribe,
-    coordinator.getSnapshot,
-    coordinator.getSnapshot,
+  const subscribe = useCallback(
+    (listener: () => void) => coordinator.subscribeSection(sectionId, listener),
+    [coordinator, sectionId],
   );
-  const snapshot = (store.sections[sectionId] as DraftSectionSnapshot<Value> | undefined) ?? {
+  const fallbackSnapshot = useMemo<DraftSectionSnapshot<Value>>(() => Object.freeze({
     value: firstRead.value,
     generation: 0,
     savedGeneration: 0,
     state: 'clean',
     message: null,
-  };
-
-  return {
-    snapshot,
-    update: (value) => coordinator.update(sectionId, value),
-    flush: () => coordinator.flush(sectionId),
-    reconcile: () => coordinator.reconcile<Value>(sectionId),
-    structural: (mutate, reloadSectionIds) => coordinator.structural(
+  }), [firstRead.value]);
+  const getSectionSnapshot = useCallback(
+    () => coordinator.getSectionSnapshot<Value>(sectionId) ?? fallbackSnapshot,
+    [coordinator, fallbackSnapshot, sectionId],
+  );
+  useSyncExternalStore(
+    subscribe,
+    getSectionSnapshot,
+    getSectionSnapshot,
+  );
+  const update = useCallback(
+    (value: Value) => coordinator.update(sectionId, value),
+    [coordinator, sectionId],
+  );
+  const flush = useCallback(
+    () => coordinator.flush(sectionId),
+    [coordinator, sectionId],
+  );
+  const reconcile = useCallback(
+    () => coordinator.reconcile<Value>(sectionId),
+    [coordinator, sectionId],
+  );
+  const structural = useCallback((
+    mutate: (expectedRevision: number) => Promise<DraftStructuralMutationResult>,
+    reloadSectionIds?: readonly string[],
+  ) => coordinator.structural(
       sectionId,
       mutate,
       reloadSectionIds,
-    ),
-  };
+    ), [coordinator, sectionId]);
+
+  return useMemo(() => Object.freeze({
+    get snapshot() {
+      return coordinator.getSectionSnapshot<Value>(sectionId) ?? fallbackSnapshot;
+    },
+    update,
+    flush,
+    reconcile,
+    structural,
+  }), [
+    coordinator,
+    fallbackSnapshot,
+    flush,
+    reconcile,
+    sectionId,
+    structural,
+    update,
+  ]);
 }

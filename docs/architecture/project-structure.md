@@ -124,10 +124,17 @@ assetPrefix = /workshop-static
 DAOYUAN_WORKSHOP_ZONE_ENABLED = true | false
 ```
 
-启用的 Workshop 构建使用 Workflow SDK，并在 Workshop Project 的 upstream 内生成
-`/.well-known/workflow/**` 框架内部路由。该路径不是用户可见的 Multi-Zone 所有权，Wiki 不为它注册 rewrite，业务代码也不得在该前缀下增加公开 API。`next.config.mjs` 只有在
-`DAOYUAN_WORKSHOP_ZONE_ENABLED` 严格等于 `true` 时才应用 `withWorkflow()`；关闭的构建不生成该内部入口，从而保持 direct origin fail closed。生成目录
-`src/app/.well-known/workflow/**` 属于构建产物，必须进入 Turbo build cache，但不得提交 Git；关闭构建必须先移除缓存恢复或上一次启用构建留下的该目录，不能让陈旧框架路由绕过开关。
+Workshop 构建统一应用 Workflow SDK，并在 Workshop Project 的 upstream 内生成
+`/.well-known/workflow/**` 框架内部路由，让无应用密钥的确定性构建也能验证真实
+Workflow route 与 Function trace。该路径不是用户可见的 Multi-Zone 所有权，Wiki
+不为它注册 rewrite，业务代码也不得在该前缀下增加公开 API。Workshop
+`src/proxy.ts` 的常量 matcher 必须覆盖该路径；集中 access Proxy 在任何 route、
+认证或 provider I/O 前严格检查 `DAOYUAN_WORKSHOP_ZONE_ENABLED === "true"`，关闭的
+deployment 即使包含编译产物也只返回 404。生成目录
+`src/app/.well-known/workflow/**` 属于构建产物，必须进入 Turbo build cache，但不得提交 Git。
+无应用环境变量的 disabled Quality build 只有在 zone flag 不为 `true` 且 Registry
+公钥注册表与 public Blob origin 同时省略时才使用空 build trust root；enabled
+build 的 trust root 缺失、无效或 environment 不匹配必须在 Next config 阶段失败。
 
 发布 runtime 额外读取 `DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN` 作为当前环境 public Blob Store 的信任边界。Production 与 Preview 使用同名变量但注入各自不同的值，本地开发只使用 Preview 值；该值必须是没有 path、query、fragment 或尾部 `/` 的 canonical HTTPS origin。runtime 不能从 Blob token、Store ID 或对象返回 URL 猜测 origin，也不能跨环境回退。
 
@@ -301,6 +308,7 @@ X-Daoyuan-Zone: wiki | workshop | scripts
 @daoyuan/catalog/lore/routes
 @daoyuan/catalog/fortune/domain
 @daoyuan/catalog/embed/protocol
+@daoyuan/catalog/embed/protocol/workshop-dymod/markdown-link-policy
 @daoyuan/catalog/search
 @daoyuan/catalog/terms/domain
 @daoyuan/catalog/terms/index

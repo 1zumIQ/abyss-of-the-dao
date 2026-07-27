@@ -1,4 +1,5 @@
 import {
+  decodeWorkshopTavernSnapshotBytesV1,
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernArtifactTransferV1,
@@ -330,7 +331,7 @@ async function capture(harness: ReturnType<typeof createHarness>) {
   });
   const event = harness.emitted.at(-1);
   if (event?.type !== 'snapshot') throw new TypeError('Expected snapshot');
-  return event.snapshot;
+  return decodeWorkshopTavernSnapshotBytesV1(event.snapshotBytes);
 }
 
 async function prepare(

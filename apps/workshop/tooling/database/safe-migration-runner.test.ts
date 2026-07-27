@@ -259,6 +259,50 @@ describe('safe Workshop migration runner', () => {
     expect(session.journal).toHaveLength(2);
   });
 
+  it('keeps an exact phased prefix and resumes only the failed suffix', async () => {
+    const phasedPlan: WorkshopMigrationPlan = Object.freeze([
+      ...plan,
+      migration('expand', 400, 'expand', 'SELECT migration_expand', 'c'),
+      migration('backfill', 500, 'backfill', 'SELECT migration_backfill', 'd'),
+      migration('validate', 600, 'validate', 'SELECT migration_validate', 'e'),
+      migration('contract', 700, 'contract', 'SELECT migration_contract', 'f'),
+    ]);
+    const session = new FakeMigrationSession();
+    session.journalExists = true;
+    session.hasWorkshopObjects = true;
+    session.hasBaselineSentinel = true;
+    session.hasIntegritySentinel = true;
+    session.journal = [
+      journalRow(1, phasedPlan[0]!),
+      journalRow(2, phasedPlan[1]!),
+    ];
+    session.failStatement = 'SELECT migration_validate';
+
+    await expect(runWorkshopMigrations(session, {
+      expectedDatabaseName: 'workshop_preview',
+      plan: phasedPlan,
+    })).rejects.toMatchObject({
+      code: 'migration-execution-failed',
+    });
+    expect(session.journal).toEqual([
+      journalRow(1, phasedPlan[0]!),
+      journalRow(2, phasedPlan[1]!),
+      journalRow(3, phasedPlan[2]!),
+      journalRow(4, phasedPlan[3]!),
+    ]);
+
+    session.failStatement = undefined;
+    await expect(runWorkshopMigrations(session, {
+      expectedDatabaseName: 'workshop_preview',
+      plan: phasedPlan,
+    })).resolves.toEqual({
+      applied: ['validate', 'contract'],
+      alreadyAppliedCount: 4,
+    });
+    expect(session.journal).toEqual(phasedPlan.map((entry, index) =>
+      journalRow(index + 1, entry)));
+  });
+
   it.each([
     {
       name: 'retired 25-entry lineage',

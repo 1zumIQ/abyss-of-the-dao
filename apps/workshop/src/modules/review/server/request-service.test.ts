@@ -98,6 +98,78 @@ function reviewServiceMock(
 }
 
 describe('Workshop review request transaction boundaries', () => {
+  it('projects the full browser-safe diff only through the explicit read service', async () => {
+    const transaction = { active: false };
+    const identity = {
+      readActor: async () => actor,
+      async withExistingActor(_request, callback) {
+        transaction.active = true;
+        try {
+          return {
+            actor,
+            created: false as const,
+            lookupKeyRotated: false,
+            result: await callback(actor, transaction),
+          };
+        } finally {
+          transaction.active = false;
+        }
+      },
+      withMutationActor: async () => {
+        throw new Error('Unexpected mutation');
+      },
+    } satisfies WorkshopRequestIdentity<typeof transaction>;
+    const packageName = `${actor.publisherId}.snow`;
+    const rawDiff = {
+      isInitialRelease: true,
+      baselinePackage: null,
+      currentPackage: {
+        type: 'mod' as const,
+        id: `mod:${packageName}`,
+        name: packageName,
+        version: '1.0.0',
+        displayName: 'Snow',
+        publisherId: actor.publisherId,
+      },
+      packageChanges: [{
+        kind: 'added' as const,
+        pointer: '/displayName',
+        after: 'Snow',
+      }],
+      relationChanges: [],
+      entryChanges: [],
+      assetChanges: [],
+      readmeChange: null,
+      styleChanges: [],
+      summary: {
+        packageFieldChanges: 1,
+        relationChanges: 0,
+        entryChanges: 0,
+        assetChanges: 0,
+        textFileChanges: 0,
+      },
+    };
+    const getDiff = vi.fn(async () => rawDiff);
+    const service = createWorkshopReviewRequestService(
+      identity,
+      reviewServiceMock({ getDiff }),
+      noOpDispatcher,
+    );
+
+    const result = await service.getDiff(request, {
+      schemaVersion: 1,
+      data: { submissionId },
+    });
+
+    expect(getDiff).toHaveBeenCalledWith(actor, transaction, submissionId);
+    expect(result.packageChanges).toEqual(rawDiff.packageChanges);
+    expect(result.sections.packageChanges).toEqual({
+      totalCount: 1,
+      visibleCount: 1,
+      truncated: false,
+    });
+  });
+
   it('translates an opaque author CAS token inside one mutation transaction', async () => {
     const transaction = { active: false };
     const rejection = {

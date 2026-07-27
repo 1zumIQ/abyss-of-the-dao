@@ -2,12 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   WORKSHOP_PUBLICATION_CLEANUP_BATCH_SIZE,
-  WORKSHOP_PUBLICATION_CLEANUP_MAX_BATCHES,
   createWorkshopPublicationCleanupMaintenanceHttpHandlers,
   type WorkshopPublicationCleanupMaintenanceService,
 } from './handlers';
 import {
+  WORKSHOP_PUBLICATION_CLEANUP_BATCH_PASSES_PER_REQUEST,
   WORKSHOP_PUBLICATION_CLEANUP_HTTP_SCHEMA_VERSION,
+  WORKSHOP_PUBLICATION_CLEANUP_WORK_WINDOW_MS,
   workshopPublicationCleanupSummarySchemaV1,
 } from './contracts';
 
@@ -83,6 +84,8 @@ describe('Workshop publication cleanup maintenance HTTP handlers', () => {
         claimedCount: 0,
         completedCount: 0,
         failedCount: 0,
+        hasMore: false,
+        deadlineReached: false,
       }),
     }));
     const relayPreviewMaintenance = vi.fn(async () => emptyExecution);
@@ -112,6 +115,8 @@ describe('Workshop publication cleanup maintenance HTTP handlers', () => {
         claimedCount: 0,
         completedCount: 0,
         failedCount: 0,
+        hasMore: false,
+        deadlineReached: false,
       }),
     }));
     const handlers = createWorkshopPublicationCleanupMaintenanceHttpHandlers({
@@ -140,6 +145,8 @@ describe('Workshop publication cleanup maintenance HTTP handlers', () => {
       claimedCount: WORKSHOP_PUBLICATION_CLEANUP_BATCH_SIZE,
       completedCount: WORKSHOP_PUBLICATION_CLEANUP_BATCH_SIZE - 1,
       failedCount: 1,
+      hasMore: true,
+      deadlineReached: false,
     }));
     const relayPreviewMaintenance = vi.fn(async () => emptyExecution);
     const handlers = createWorkshopPublicationCleanupMaintenanceHttpHandlers({
@@ -151,10 +158,14 @@ describe('Workshop publication cleanup maintenance HTTP handlers', () => {
     const response = await handlers.runMaintenance(maintenanceRequest());
     expect(response.status).toBe(200);
     expect(runCleanupBatch).toHaveBeenCalledTimes(
-      WORKSHOP_PUBLICATION_CLEANUP_MAX_BATCHES,
+      WORKSHOP_PUBLICATION_CLEANUP_BATCH_PASSES_PER_REQUEST,
     );
     expect(runCleanupBatch).toHaveBeenCalledWith(
       WORKSHOP_PUBLICATION_CLEANUP_BATCH_SIZE,
+      expect.objectContaining({
+        deadlineAt: expect.any(Number),
+        signal: expect.any(AbortSignal),
+      }),
     );
     expect(relayPreviewMaintenance).toHaveBeenCalledTimes(1);
     await expect(response.json()).resolves.toMatchObject({
@@ -162,12 +173,12 @@ describe('Workshop publication cleanup maintenance HTTP handlers', () => {
       data: {
         environment: 'production',
         local: {
-          batchesRun: WORKSHOP_PUBLICATION_CLEANUP_MAX_BATCHES,
+          batchesRun: WORKSHOP_PUBLICATION_CLEANUP_BATCH_PASSES_PER_REQUEST,
           claimedCount: WORKSHOP_PUBLICATION_CLEANUP_BATCH_SIZE
-            * WORKSHOP_PUBLICATION_CLEANUP_MAX_BATCHES,
+            * WORKSHOP_PUBLICATION_CLEANUP_BATCH_PASSES_PER_REQUEST,
           completedCount: (WORKSHOP_PUBLICATION_CLEANUP_BATCH_SIZE - 1)
-            * WORKSHOP_PUBLICATION_CLEANUP_MAX_BATCHES,
-          failedCount: WORKSHOP_PUBLICATION_CLEANUP_MAX_BATCHES,
+            * WORKSHOP_PUBLICATION_CLEANUP_BATCH_PASSES_PER_REQUEST,
+          failedCount: WORKSHOP_PUBLICATION_CLEANUP_BATCH_PASSES_PER_REQUEST,
           hasMore: true,
         },
         relayedPreview: emptyExecution,
@@ -183,6 +194,8 @@ describe('Workshop publication cleanup maintenance HTTP handlers', () => {
       claimedCount: 0,
       completedCount: 0,
       failedCount: 0,
+      hasMore: false,
+      deadlineReached: false,
     }));
     const relayPreviewMaintenance = vi.fn(async () => emptyExecution);
     const handlers = createWorkshopPublicationCleanupMaintenanceHttpHandlers({
@@ -206,10 +219,61 @@ describe('Workshop publication cleanup maintenance HTTP handlers', () => {
     });
   });
 
+  it('passes one 270-second work deadline through and preserves deadline backpressure', async () => {
+    const startedAt = Date.parse('2026-07-27T10:00:00.000Z');
+    const runCleanupBatch = vi.fn<
+      WorkshopPublicationCleanupMaintenanceService['runCleanupBatch']
+    >(async () => ({
+      claimedCount: 0,
+      completedCount: 0,
+      failedCount: 0,
+      hasMore: true,
+      deadlineReached: true,
+    }));
+    const handlers = createWorkshopPublicationCleanupMaintenanceHttpHandlers({
+      environment: {
+        DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+        VERCEL_ENV: 'preview',
+        DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET: previewSecret,
+      },
+      getMaintenanceService: () => ({ runCleanupBatch }),
+      relayPreviewMaintenance: async () => emptyExecution,
+      now: () => startedAt,
+    });
+
+    const response = await handlers.runMaintenance(
+      maintenanceRequest(previewSecret),
+    );
+    expect(response.status).toBe(200);
+    expect(runCleanupBatch).toHaveBeenCalledOnce();
+    expect(runCleanupBatch).toHaveBeenCalledWith(
+      WORKSHOP_PUBLICATION_CLEANUP_BATCH_SIZE,
+      expect.objectContaining({
+        deadlineAt: startedAt + WORKSHOP_PUBLICATION_CLEANUP_WORK_WINDOW_MS,
+        signal: expect.any(AbortSignal),
+      }),
+    );
+    await expect(response.json()).resolves.toMatchObject({
+      data: {
+        local: {
+          batchesRun: 1,
+          claimedCount: 0,
+          hasMore: true,
+        },
+      },
+    });
+  });
+
   it('maps malformed service results and failures to a stable response without leakage', async () => {
     const leaked = 'private/pathname-and-token';
     for (const runCleanupBatch of [
-      async () => ({ claimedCount: 1, completedCount: 0, failedCount: 0 }),
+      async () => ({
+        claimedCount: 1,
+        completedCount: 0,
+        failedCount: 0,
+        hasMore: false,
+        deadlineReached: false,
+      }),
       async () => {
         throw new Error(leaked);
       },

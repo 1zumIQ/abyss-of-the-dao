@@ -3,10 +3,12 @@ import { z } from 'zod';
 import {
   approveSubmissionTransportCommandSchemaV1,
   rejectSubmissionTransportCommandSchemaV1,
-  releasePublicationIdSchema,
   WorkshopReviewProtocolSchemaVersion,
   type ReviewDecisionTransportCommandV1,
 } from '@/modules/review/domain';
+import {
+  releasePublicationIdSchema,
+} from '@/modules/publication/domain/release-publication';
 import {
   validationLocatorSchemaV1,
   type ValidationLocatorV1,

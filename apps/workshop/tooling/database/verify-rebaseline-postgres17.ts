@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   copyFile,
@@ -27,10 +26,17 @@ import {
 import {
   workshopPrelaunchCatalogReference,
 } from '../testing/database-catalog-reference';
+import {
+  createPostgres17Database as createDatabase,
+  executePostgres17Sql as executeSql,
+  type LocalPostgres17ImageEvidence,
+  queryPostgres17JsonRows as queryJsonRows,
+  runLocalProcess as runProcess,
+  startLocalPostgres17,
+  stopLocalPostgres17,
+  workshopPostgres17ServerVersionNumber,
+} from './local-postgres17';
 
-const postgresImage =
-  'postgres@sha256:a426e44bac0b759c95894d68e1a0ac03ecc20b619f498a91aae373bf06d8508d';
-const expectedServerVersionNumber = 170_010;
 const referenceDatabase = 'workshop_reference';
 const candidateDatabase = 'workshop_candidate';
 const migrationSchema = 'drizzle';
@@ -51,16 +57,12 @@ const journalSchema = z.object({
     breakpoints: z.boolean(),
   })),
 });
-const jsonRowSchema = z.record(z.string(), z.unknown());
 const serverVersionSchema = z.object({
   current_schema: z.literal('public'),
   search_path: z.string().min(1),
   server_version: z.string(),
   server_version_num: z.number().int(),
 });
-const containerPlatformSchema = z.string().regex(
-  /^[a-z0-9_-]+\/[a-z0-9_-]+$/u,
-);
 const migrationJournalRowSchema = z.object({
   hash: z.string().regex(/^[0-9a-f]{64}$/u),
   created_at: z.string().regex(/^[0-9]+$/u),
@@ -81,26 +83,12 @@ type Migration = Readonly<{
   hash: string;
   statements: readonly string[];
 }>;
-type ProcessResult = Readonly<{
-  stdout: string;
-  stderr: string;
-}>;
-type RunProcessOptions = Readonly<{
-  cwd?: string;
-  input?: string;
-  label: string;
-}>;
 type JournalEvidence = Readonly<{
   firstApplyCount: number;
   firstApplyTransactionCount: number;
   secondApplyCount: number;
   recordedEntries: readonly z.infer<typeof migrationJournalRowSchema>[];
   recordedEntriesSha256: string;
-}>;
-type PostgresReadinessEvidence = Readonly<{
-  attemptCount: number;
-  pidOneCommand: 'postgres';
-  sqlProbe: 1;
 }>;
 
 function sha256(value: string | Uint8Array): string {
@@ -127,194 +115,6 @@ async function verifyLocalCatalogProvenance(): Promise<Readonly<{
     throw new Error('Dependency lockfile changed without refreshing catalog provenance');
   }
   return { catalogReaderSha256, lockfileSha256 };
-}
-
-function formatProcessFailure(
-  label: string,
-  code: number | null,
-  signal: NodeJS.Signals | null,
-  stdout: string,
-  stderr: string,
-): Error {
-  const detail = [stderr.trim(), stdout.trim()]
-    .filter((value) => value.length > 0)
-    .join('\n')
-    .slice(-8_000);
-  const status = signal === null ? `exit ${code ?? 'unknown'}` : signal;
-  return new Error(
-    `${label} failed with ${status}${detail.length > 0 ? `:\n${detail}` : ''}`,
-  );
-}
-
-function runProcess(
-  command: string,
-  args: readonly string[],
-  options: RunProcessOptions,
-): Promise<ProcessResult> {
-  return new Promise((resolveProcess, rejectProcess) => {
-    const child = spawn(command, [...args], {
-      cwd: options.cwd,
-      stdio: ['pipe', 'pipe', 'pipe'],
-    });
-    let stdout = '';
-    let stderr = '';
-    let settled = false;
-
-    const rejectOnce = (error: Error) => {
-      if (settled) return;
-      settled = true;
-      rejectProcess(error);
-    };
-
-    child.stdout.setEncoding('utf8');
-    child.stderr.setEncoding('utf8');
-    child.stdout.on('data', (chunk: string) => {
-      stdout += chunk;
-    });
-    child.stderr.on('data', (chunk: string) => {
-      stderr += chunk;
-    });
-    child.once('error', rejectOnce);
-    child.stdin.once('error', (error: NodeJS.ErrnoException) => {
-      if (error.code !== 'EPIPE') {
-        rejectOnce(error);
-      }
-    });
-    child.once('close', (code, signal) => {
-      if (settled) return;
-      settled = true;
-      if (code === 0) {
-        resolveProcess({ stdout, stderr });
-        return;
-      }
-      rejectProcess(formatProcessFailure(
-        options.label,
-        code,
-        signal,
-        stdout,
-        stderr,
-      ));
-    });
-    child.stdin.end(options.input);
-  });
-}
-
-async function docker(
-  args: readonly string[],
-  label: string,
-  input?: string,
-): Promise<ProcessResult> {
-  return runProcess('docker', args, {
-    ...(input === undefined ? {} : { input }),
-    label,
-  });
-}
-
-async function waitForPostgres(
-  containerId: string,
-): Promise<PostgresReadinessEvidence> {
-  for (let attempt = 0; attempt < 120; attempt += 1) {
-    try {
-      const pidOne = await docker(
-        ['exec', containerId, 'cat', '/proc/1/comm'],
-        'PostgreSQL PID 1 readiness check',
-      );
-      if (pidOne.stdout.trim() !== 'postgres') {
-        throw new Error('PostgreSQL PID 1 has not execed the final server');
-      }
-      await docker(
-        [
-          'exec',
-          containerId,
-          'pg_isready',
-          '--username=postgres',
-          '--dbname=postgres',
-          '--quiet',
-        ],
-        'PostgreSQL readiness check',
-      );
-      const sqlProbe = await docker(
-        psqlArgs(containerId, 'postgres'),
-        'PostgreSQL SQL readiness check',
-        'select 1;\n',
-      );
-      if (sqlProbe.stdout.trim() !== '1') {
-        throw new Error('PostgreSQL SQL readiness probe returned an invalid value');
-      }
-      return {
-        attemptCount: attempt + 1,
-        pidOneCommand: 'postgres',
-        sqlProbe: 1,
-      };
-    } catch {
-      await new Promise<void>((resolveDelay) => {
-        setTimeout(resolveDelay, 250);
-      });
-    }
-  }
-
-  let logs = '';
-  try {
-    logs = (await docker(
-      ['logs', containerId],
-      'PostgreSQL container logs',
-    )).stdout;
-  } catch {
-    // The readiness failure below remains the actionable error.
-  }
-  throw new Error(
-    `PostgreSQL 17 did not become ready${
-      logs.trim().length > 0 ? `:\n${logs.trim().slice(-8_000)}` : ''
-    }`,
-  );
-}
-
-function psqlArgs(containerId: string, database: string): readonly string[] {
-  return [
-    'exec',
-    '--interactive',
-    containerId,
-    'psql',
-    '--username=postgres',
-    `--dbname=${database}`,
-    '--no-psqlrc',
-    '--quiet',
-    '--no-align',
-    '--tuples-only',
-    '--set=ON_ERROR_STOP=1',
-  ];
-}
-
-async function executeSql(
-  containerId: string,
-  database: string,
-  sql: string,
-  label: string,
-): Promise<void> {
-  await docker(psqlArgs(containerId, database), label, sql);
-}
-
-async function queryJsonRows(
-  containerId: string,
-  database: string,
-  query: string,
-  label: string,
-): Promise<readonly Record<string, unknown>[]> {
-  const normalizedQuery = query.trim().replace(/;+\s*$/u, '');
-  const result = await docker(
-    psqlArgs(containerId, database),
-    label,
-    `select row_to_json(workshop_query_row)::text
-from (
-${normalizedQuery}
-) as workshop_query_row;
-`,
-  );
-
-  return result.stdout
-    .split('\n')
-    .filter((line) => line.length > 0)
-    .map((line) => jsonRowSchema.parse(JSON.parse(line) as unknown));
 }
 
 async function readJournal(migrationsFolder: string): Promise<Journal> {
@@ -694,10 +494,13 @@ select
     throw new Error(`PostgreSQL version query returned ${rows.length} rows`);
   }
   const version = serverVersionSchema.parse(rows[0]);
-  if (version.server_version_num !== expectedServerVersionNumber) {
+  if (
+    version.server_version_num
+    !== workshopPostgres17ServerVersionNumber
+  ) {
     throw new Error(
       `PostgreSQL server_version_num is ${version.server_version_num}, expected ${
-        expectedServerVersionNumber
+        workshopPostgres17ServerVersionNumber
       }`,
     );
   }
@@ -774,28 +577,10 @@ where n.nspname = 'public'
   return count;
 }
 
-async function createDatabase(
-  containerId: string,
-  database: string,
-): Promise<void> {
-  await docker(
-    [
-      'exec',
-      containerId,
-      'createdb',
-      '--username=postgres',
-      database,
-    ],
-    `${database} creation`,
-  );
-}
-
 async function verify(
   temporaryDirectory: string,
   containerId: string,
-  containerImageId: string,
-  containerPlatform: string,
-  readiness: PostgresReadinessEvidence,
+  image: LocalPostgres17ImageEvidence,
 ) {
   const localProvenance = await verifyLocalCatalogProvenance();
   const referenceMigrationsFolder = await extractReferenceLineage(
@@ -878,15 +663,7 @@ async function verify(
     await readRelationNotNullConstraintCount(containerId);
 
   return {
-    image: {
-      reference: postgresImage,
-      containerImageId,
-      containerPlatform,
-      pullPolicy: 'never',
-      networkMode: 'none',
-      publishedHostPorts: 0,
-      readiness,
-    },
+    image,
     serverVersion,
     localProvenance,
     source: workshopPrelaunchCatalogReference.source,
@@ -926,57 +703,17 @@ async function main(): Promise<void> {
   );
   const containerName =
     `daoyuan-workshop-pg17-${process.pid}-${randomUUID().slice(0, 12)}`;
-  const databasePassword = randomUUID().replaceAll('-', '');
   let containerId: string | undefined;
   let evidence: Awaited<ReturnType<typeof verify>> | undefined;
   let failure: unknown;
 
   try {
-    const started = await docker(
-      [
-        'run',
-        '--detach',
-        '--rm',
-        '--pull=never',
-        `--name=${containerName}`,
-        '--network=none',
-        '--env',
-        `POSTGRES_PASSWORD=${databasePassword}`,
-        postgresImage,
-      ],
-      'PostgreSQL 17 container start',
-    );
-    containerId = started.stdout.trim();
-    if (!/^[0-9a-f]{64}$/u.test(containerId)) {
-      throw new Error('Docker returned an invalid PostgreSQL container ID');
-    }
-    const readiness = await waitForPostgres(containerId);
-    const imageInspection = await docker(
-      ['inspect', '--format={{.Image}}', containerId],
-      'PostgreSQL container image inspection',
-    );
-    const containerImageId = imageInspection.stdout.trim();
-    if (!/^sha256:[0-9a-f]{64}$/u.test(containerImageId)) {
-      throw new Error('Docker returned an invalid PostgreSQL image ID');
-    }
-    const platformInspection = await docker(
-      [
-        'image',
-        'inspect',
-        '--format={{.Os}}/{{.Architecture}}',
-        containerImageId,
-      ],
-      'PostgreSQL image platform inspection',
-    );
-    const containerPlatform = containerPlatformSchema.parse(
-      platformInspection.stdout.trim(),
-    );
+    const container = await startLocalPostgres17(containerName);
+    containerId = container.containerId;
     evidence = await verify(
       temporaryDirectory,
       containerId,
-      containerImageId,
-      containerPlatform,
-      readiness,
+      container.image,
     );
   } catch (error) {
     failure = error;
@@ -984,10 +721,7 @@ async function main(): Promise<void> {
     const cleanupFailures: unknown[] = [];
     if (containerId !== undefined) {
       try {
-        await docker(
-          ['rm', '--force', containerId],
-          'PostgreSQL 17 container cleanup',
-        );
+        await stopLocalPostgres17(containerId);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         if (!message.includes('No such container')) {

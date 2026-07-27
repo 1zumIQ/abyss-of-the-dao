@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  hasWorkshopPackageMutationCapability,
+  hasWorkshopReviewCapability,
+  requireWorkshopReviewCapability,
+  workshopReviewCapabilityForPackageType,
+  type WorkshopActor,
+  type WorkshopRole,
+} from './index';
+
+const ownerProfileId = '01890d57-02d8-7cc1-98a1-123456789abc';
+const otherProfileId = '01890d57-02d8-7cc1-98a1-123456789abd';
+
+function actor(
+  roles: readonly WorkshopRole[] = [],
+  status: WorkshopActor['status'] = 'active',
+): WorkshopActor {
+  return {
+    profileId: ownerProfileId,
+    publisherId: `pub_v1_${'a'.repeat(32)}`,
+    status,
+    roles: [...roles],
+  };
+}
+
+describe('Workshop package authorization policy', () => {
+  it('keeps MOD edit and submit mutations owner-bound', () => {
+    expect(hasWorkshopPackageMutationCapability(
+      actor(),
+      'mod',
+      ownerProfileId,
+      'edit_owned_mod',
+    )).toBe(true);
+    expect(hasWorkshopPackageMutationCapability(
+      actor(),
+      'mod',
+      ownerProfileId,
+      'submit_owned_mod',
+    )).toBe(true);
+    expect(hasWorkshopPackageMutationCapability(
+      actor(['admin']),
+      'mod',
+      otherProfileId,
+      'edit_owned_mod',
+    )).toBe(false);
+  });
+
+  it('requires current admin authority for DLC mutations', () => {
+    expect(hasWorkshopPackageMutationCapability(
+      actor(['admin']),
+      'dlc',
+      null,
+      'edit_owned_mod',
+    )).toBe(true);
+    expect(hasWorkshopPackageMutationCapability(
+      actor(['moderator']),
+      'dlc',
+      null,
+      'submit_owned_mod',
+    )).toBe(false);
+    expect(hasWorkshopPackageMutationCapability(
+      actor(['admin'], 'banned'),
+      'dlc',
+      null,
+      'edit_owned_mod',
+    )).toBe(false);
+  });
+
+  it('owns the review capability mapping for every package type', () => {
+    expect(workshopReviewCapabilityForPackageType('mod')).toBe('review_mod');
+    expect(workshopReviewCapabilityForPackageType('dlc')).toBe('manage_dlc');
+    expect(hasWorkshopReviewCapability(actor(['moderator']), 'mod')).toBe(true);
+    expect(hasWorkshopReviewCapability(actor(['moderator']), 'dlc')).toBe(false);
+    expect(requireWorkshopReviewCapability(actor(['admin']), 'dlc')).toBe('manage_dlc');
+    expect(() => requireWorkshopReviewCapability(
+      actor(['admin'], 'banned'),
+      'mod',
+    )).toThrow(expect.objectContaining({ code: 'PROFILE_BANNED' }));
+  });
+});

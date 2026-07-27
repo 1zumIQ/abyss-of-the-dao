@@ -39,7 +39,7 @@ export function PublisherProfile<
       </section>
       <section className="l-stack" aria-labelledby="publisher-packages-title">
         <div className="c-pub-list-head">
-          <h2 id="publisher-packages-title">公开作品</h2>
+          <h2 id="publisher-packages-title" tabIndex={-1}>公开作品</h2>
           <span className="c-pub-list-head__count">{packages.length} 项</span>
         </div>
         <PackageDirectory

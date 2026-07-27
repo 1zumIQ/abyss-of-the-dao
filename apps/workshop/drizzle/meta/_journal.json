@@ -15,6 +15,97 @@
       "when": 1785142860000,
       "tag": "20260727090100_workshop_database_integrity",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1785151624956,
+      "tag": "20260727112704_expand_review_queue_projection",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1785151625956,
+      "tag": "20260727112705_backfill_review_queue_projection",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1785151626956,
+      "tag": "20260727112706_validate_review_queue_projection",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1785151627956,
+      "tag": "20260727112707_contract_review_queue_projection",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1785152793901,
+      "tag": "20260727114633_expand_validation_execution_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1785152794901,
+      "tag": "20260727114634_backfill_validation_execution_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1785152795901,
+      "tag": "20260727114635_validate_validation_execution_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1785152796901,
+      "tag": "20260727114636_contract_validation_execution_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1785155421558,
+      "tag": "20260727123021_expand_image_normalization_permits",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1785155564341,
+      "tag": "20260727123244_expand_authoring_draft_slices",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1785155565341,
+      "tag": "20260727123245_backfill_authoring_draft_slices",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1785155566341,
+      "tag": "20260727123246_validate_authoring_draft_slices",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1785155567341,
+      "tag": "20260727123247_contract_authoring_draft_slices",
+      "breakpoints": true
     }
   ]
 }
