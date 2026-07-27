@@ -39,7 +39,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Check source
-        run: pnpm check
+        run: pnpm check:ci
 
       - name: Check database migrations
         run: pnpm --filter @daoyuan/workshop db:check

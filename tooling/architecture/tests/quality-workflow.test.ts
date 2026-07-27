@@ -44,7 +44,7 @@ const expectedActionReferences = [
 ] as const;
 const expectedRunCommands = [
   'pnpm install --frozen-lockfile',
-  'pnpm check',
+  'pnpm check:ci',
   'pnpm --filter @daoyuan/workshop db:check',
   'pnpm --filter @daoyuan/workshop db:verify-rebaseline',
   'pnpm --filter @daoyuan/workshop db:verify-current-lineage',
@@ -115,6 +115,9 @@ describe('Quality workflow', () => {
     const runCommands = [...qualityWorkflow.matchAll(/^\s+run:\s*(.+)$/gmu)]
       .map((match) => match[1] ?? '');
     expect(runCommands).toEqual(expectedRunCommands);
+    expect(readFileSync(resolve(root, 'package.json'), 'utf8')).toContain(
+      '"check:ci": "pnpm check:root && turbo run typecheck lint test validate:module-boundaries --concurrency=1"',
+    );
   });
 
   it('probes real missing Registry routes through a loopback signed fixture', () => {
