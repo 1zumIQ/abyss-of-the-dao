@@ -34,11 +34,11 @@ import {
 } from '../../api';
 import {
   useAutosave,
-  useDraftCoordinatorSnapshot,
+  useDraftCoordinatorSelector,
   useDraftSection,
 } from '../../state';
 import {
-  isDraftProjectionSafe,
+  draftProjectionRevision,
   useDraftResolutionPreviewProjection,
   useRegistryTargetSearch,
 } from '../data';
@@ -155,6 +155,13 @@ function rangeFor(
 
 export function relationFieldId(relation: RelationLocator): string {
   return `relation-${relation.kind}-${encodeURIComponent(relation.targetId)}`;
+}
+
+export function relationRemoveButtonId(
+  relationKind: RelationKind,
+  targetId: string,
+): string {
+  return `relation-remove-${relationKind}-${encodeURIComponent(targetId)}`;
 }
 
 function relationRangeErrorId(relation: RelationLocator): string {
@@ -275,13 +282,13 @@ export function RelationsEditor({
     value: { dependencies: initial.dependencies, conflicts: initial.conflicts },
   }, adapter);
   useAutosave(controller);
-  const coordinator = useDraftCoordinatorSnapshot();
+  const projectionRevision = useDraftCoordinatorSelector(draftProjectionRevision);
   const previewState = useDraftResolutionPreviewProjection(
     initial.draftId,
-    coordinator,
+    projectionRevision,
   );
   const preview = previewState.data ?? null;
-  const projectionSafe = isDraftProjectionSafe(coordinator);
+  const projectionSafe = projectionRevision !== null;
   const previewMessage = !projectionSafe
     ? null
     : previewState.error instanceof WorkshopDataError
@@ -305,6 +312,7 @@ export function RelationsEditor({
   );
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchResultsRef = useRef<HTMLDivElement>(null);
+  const pendingRelationFocusIdRef = useRef<string | null>(null);
   const searchState = useRegistryTargetSearch(query);
   const normalizedQuery = query.normalize('NFC').trim();
   const results = useMemo(
@@ -338,6 +346,16 @@ export function RelationsEditor({
   useEffect(() => {
     if (addingKind !== null) searchInputRef.current?.focus();
   }, [addingKind]);
+
+  useEffect(() => {
+    const targetId = pendingRelationFocusIdRef.current;
+    if (targetId === null) return;
+    pendingRelationFocusIdRef.current = null;
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById(targetId)?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [value]);
 
   const candidateRange = selected
     ? rangeFor(selected, mode, customRange, selectedVersion)
@@ -417,9 +435,15 @@ export function RelationsEditor({
 
   function addRelation() {
     if (addingKind === null || !selected || !validCandidate) return;
+    const relationKind = addingKind;
+    const targetId = selected.targetId;
     controller.update({
       ...value,
-      [addingKind]: { ...value[addingKind], [selected.targetId]: candidateRange },
+      [relationKind]: { ...value[relationKind], [targetId]: candidateRange },
+    });
+    pendingRelationFocusIdRef.current = relationFieldId({
+      kind: relationKind === 'dependencies' ? 'dependency' : 'conflict',
+      targetId,
     });
     resetAddForm();
     setAddingKind(null);
@@ -436,7 +460,11 @@ export function RelationsEditor({
       : new Set(current).add(key));
   }
 
-  function removeRelation(relationKind: RelationKind, targetId: string) {
+  function removeRelation(
+    relationKind: RelationKind,
+    targetId: string,
+    focusTargetId: string,
+  ) {
     const key = relationRangeDraftKey(relationKind, targetId);
     setTouchedRangeKeys((current) => {
       if (!current.has(key)) return current;
@@ -446,6 +474,7 @@ export function RelationsEditor({
     });
     const next = { ...value[relationKind] };
     delete next[targetId];
+    pendingRelationFocusIdRef.current = focusTargetId;
     controller.update({ ...value, [relationKind]: next });
   }
 
@@ -645,7 +674,7 @@ export function RelationsEditor({
                   </p>
                 ) : (
                   <ul className="c-relations-list__rows">
-                    {entries.map(([targetId, range]) => {
+                    {entries.map(([targetId, range], entryIndex) => {
                       const locator: RelationLocator = {
                         kind: relationKind === 'dependencies' ? 'dependency' : 'conflict',
                         targetId,
@@ -654,6 +683,12 @@ export function RelationsEditor({
                         relationRangeDraftKey(relationKind, targetId),
                       );
                       const invalid = relationRangeShowsError(range, touched);
+                      const adjacentTarget = entries[entryIndex + 1]?.[0]
+                        ?? entries[entryIndex - 1]?.[0]
+                        ?? null;
+                      const removalFocusTargetId = adjacentTarget
+                        ? relationRemoveButtonId(relationKind, adjacentTarget)
+                        : `relation-add-toggle-${relationKind}`;
                       return (
                         <li className="c-relations-row" key={targetId}>
                           <div className="c-relations-row__target">
@@ -689,7 +724,12 @@ export function RelationsEditor({
                           <Button
                             className="c-relations-row__remove"
                             disabled={!editable}
-                            onClick={() => removeRelation(relationKind, targetId)}
+                            id={relationRemoveButtonId(relationKind, targetId)}
+                            onClick={() => removeRelation(
+                              relationKind,
+                              targetId,
+                              removalFocusTargetId,
+                            )}
                             size="sm"
                             type="button"
                             variant="ghost"

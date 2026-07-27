@@ -6,5 +6,6 @@ export const config = {
   matcher: [
     '/workshop/:path*',
     '/workshop-static/registry/v1/current.json',
+    '/.well-known/workflow/:path*',
   ],
 };

@@ -15,7 +15,18 @@ import {
   sha256Schema,
   validationLocatorSchemaV1,
 } from '@/modules/content/domain';
+import { reviewDiffDataSchemaV1 } from '@/modules/content-diff/domain';
 import { workshopRoleSchema } from '@/modules/identity/domain';
+import {
+  releasePublicationIdSchema,
+  releasePublicationStatusSchema,
+} from '@/modules/publication/domain/release-publication';
+import {
+  ReleasePublicationInputSchemaVersion,
+  releasePublicationInputCodec,
+  releasePublicationInputDataSchemaV1,
+  releasePublicationInputEnvelopeSchemaV1,
+} from '@/modules/publication/domain/release-publication-input';
 import { prePublicationCandidateResolutionSchemaV1 } from '@/modules/resolution/domain';
 import {
   passingValidationExecutionReportSchemaV1,
@@ -24,12 +35,9 @@ import {
   validationRulesetVersionSchema,
 } from '@/modules/validation/domain';
 
-import { reviewDiffDataSchemaV1 } from './diff';
-
 export const WorkshopReviewProtocolSchemaVersion = 1 as const;
 export const ReviewDecisionSchemaVersion = 1 as const;
 export const ReviewFeedbackSchemaVersion = 1 as const;
-export const ReleasePublicationInputSchemaVersion = 1 as const;
 export const ReviewClaimAuditSchemaVersion = 1 as const;
 
 export const MAX_REVIEW_REASON_CHARS = 4_000;
@@ -40,14 +48,16 @@ export const REVIEW_CLAIM_LEASE_MILLISECONDS = 10 * 60 * 1_000;
 
 export const reviewSubmissionIdSchema = z.uuidv7();
 export const reviewDecisionIdSchema = z.uuidv7();
-export const releasePublicationIdSchema = z.uuidv7();
 export const reviewClaimIdSchema = z.uuidv7();
-export const releasePublicationStatusSchema = z.enum([
-  'pending',
-  'running',
-  'failed',
-  'succeeded',
-]);
+
+export {
+  ReleasePublicationInputSchemaVersion,
+  releasePublicationIdSchema,
+  releasePublicationInputCodec,
+  releasePublicationInputDataSchemaV1,
+  releasePublicationInputEnvelopeSchemaV1,
+  releasePublicationStatusSchema,
+};
 
 const packageIdSchemaV1 = z.union([
   dlcPackageSchemaV1.shape.id,
@@ -202,24 +212,6 @@ export const reviewDecisionResponseSchemaV1 = createEnvelopeSchema(
   WorkshopReviewProtocolSchemaVersion,
   reviewDecisionReadModelSchemaV1,
 );
-
-export const releasePublicationInputDataSchemaV1 = z.object({
-  releasePublicationId: releasePublicationIdSchema,
-  approvalDecisionId: reviewDecisionIdSchema,
-  ...reviewSubmissionLineageSchemaV1.shape,
-});
-
-export const releasePublicationInputEnvelopeSchemaV1 = createEnvelopeSchema(
-  ReleasePublicationInputSchemaVersion,
-  releasePublicationInputDataSchemaV1,
-);
-
-export const releasePublicationInputCodec = createVersionedEnvelopeCodec({
-  schemaVersion: ReleasePublicationInputSchemaVersion,
-  dataSchema: releasePublicationInputDataSchemaV1,
-  persistedSchema: releasePublicationInputEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
-});
 
 export const reviewQueueCursorSchemaV1 = z.strictObject({
   submittedAt: z.iso.datetime({ offset: true }),
@@ -515,10 +507,12 @@ export type ReviewDecisionDetailsDataV1 = z.infer<
   typeof reviewDecisionDetailsDataSchemaV1
 >;
 export type ReviewDecisionReadModelV1 = z.infer<typeof reviewDecisionReadModelSchemaV1>;
-export type ReleasePublicationInputDataV1 = z.infer<
-  typeof releasePublicationInputDataSchemaV1
->;
-export type ReleasePublicationStatus = z.infer<typeof releasePublicationStatusSchema>;
+export type {
+  ReleasePublicationInputDataV1,
+} from '@/modules/publication/domain/release-publication-input';
+export type {
+  ReleasePublicationStatus,
+} from '@/modules/publication/domain/release-publication';
 export type ListReviewQueueQueryV1 = z.infer<typeof listReviewQueueQuerySchemaV1>;
 export type ReviewQueueItemV1 = z.infer<typeof reviewQueueItemSchemaV1>;
 export type ReviewQueueReadModelV1 = z.infer<typeof reviewQueueReadModelSchemaV1>;

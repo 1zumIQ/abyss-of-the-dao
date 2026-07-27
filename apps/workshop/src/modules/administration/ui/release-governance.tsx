@@ -12,10 +12,12 @@ import { ReleaseModerationAction } from './actions/release-moderation-action';
 import { formatAdministrationDateTime } from './format';
 
 export function ReleaseGovernance({
+  actionsDisabled = false,
   nextHref,
   onReadModelChanged,
   releases,
 }: Readonly<{
+  actionsDisabled?: boolean;
   nextHref: Route | null;
   onReadModelChanged?: () => void | Promise<unknown>;
   releases: WorkshopPackageReleaseGovernanceReadModelV1;
@@ -128,6 +130,7 @@ export function ReleaseGovernance({
                       availability={release.availability}
                       availabilityRevision={release.availabilityRevision}
                       availabilityUpdatedAt={release.availabilityUpdatedAt}
+                      disabled={actionsDisabled}
                       onReadModelChanged={onReadModelChanged}
                       packageId={pkg.packageId}
                       packageRecordId={pkg.packageRecordId}

@@ -13,8 +13,8 @@ import {
   sha256Schema,
 } from '@/modules/content/domain';
 import { DYMOD_MAX_ARTIFACT_BYTES } from '@/modules/dymod/domain';
-import { releasePublicationIdSchema } from '@/modules/review/domain';
 
+import { releasePublicationIdSchema } from './release-publication';
 import {
   PUBLICATION_MAX_OBJECTS,
   publicationEnvironmentSchema,

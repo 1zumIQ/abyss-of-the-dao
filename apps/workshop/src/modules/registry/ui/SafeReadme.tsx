@@ -24,8 +24,7 @@ const remarkGfm = unwrapDefault<typeof remarkGfmModule.default>(
 );
 
 function isExternalLink(href: string | undefined): boolean {
-  return href?.startsWith('https://') === true
-    || href?.startsWith('http://') === true;
+  return /^(?:https?:)?\/\//iu.test(href ?? '');
 }
 
 type SafeLinkProps = ComponentProps<'a'> & { node?: unknown };
@@ -39,6 +38,7 @@ function SafeLink({ node: _node, href, children, ...props }: SafeLinkProps) {
       {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
     >
       {children}
+      {external ? <span className="sr-only">（在新窗口打开）</span> : null}
     </a>
   );
 }
@@ -114,8 +114,119 @@ const safeReadmeBaseComponents: Components = {
 };
 
 type MutableMarkdownNode = {
+  type?: string;
+  value?: string;
+  alt?: string;
+  url?: string;
+  identifier?: string;
+  data?: Record<string, unknown> & {
+    hProperties?: Record<string, unknown>;
+  };
   children?: MutableMarkdownNode[];
 };
+
+const readmeFragmentPrefix = 'readme-';
+
+function readMarkdownHeadingText(node: MutableMarkdownNode): string {
+  if (node.type === 'text' || node.type === 'inlineCode') {
+    return node.value ?? '';
+  }
+  if (node.type === 'image') return node.alt ?? '';
+  return node.children?.map(readMarkdownHeadingText).join('') ?? '';
+}
+
+function normalizeReadmeHeadingId(value: string): string {
+  const normalized = value
+    .normalize('NFKC')
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{Letter}\p{Mark}\p{Number}\s_-]/gu, '')
+    .replace(/\s/gu, '-');
+  return normalized || 'section';
+}
+
+function normalizeReadmeFragmentUrl(url: string): string | undefined {
+  try {
+    const fragment = decodeURIComponent(url.slice(1));
+    return `#${readmeFragmentPrefix}${normalizeReadmeHeadingId(fragment)}`;
+  } catch {
+    return undefined;
+  }
+}
+
+function remarkReadmeFragments() {
+  return (tree: unknown) => {
+    const usedIds = new Set<string>();
+    const seenDefinitionIds = new Set<string>();
+    const invalidDefinitionIds = new Set<string>();
+    const collectDefinitions = (node: MutableMarkdownNode): void => {
+      if (node.type === 'definition' && node.identifier) {
+        const identifier = node.identifier.toUpperCase();
+        const isFirstDefinition = !seenDefinitionIds.has(identifier);
+        seenDefinitionIds.add(identifier);
+        if (
+          node.url?.startsWith('#')
+          && node.url.length > 1
+        ) {
+          const normalizedUrl = normalizeReadmeFragmentUrl(node.url);
+          if (normalizedUrl) {
+            node.url = normalizedUrl;
+          } else {
+            node.url = '';
+            if (isFirstDefinition) invalidDefinitionIds.add(identifier);
+          }
+        }
+      }
+      node.children?.forEach(collectDefinitions);
+    };
+    const assignFragments = (
+      node: MutableMarkdownNode,
+    ): MutableMarkdownNode[] => {
+      if (node.type === 'heading') {
+        const baseId = normalizeReadmeHeadingId(readMarkdownHeadingText(node));
+        let id = `${readmeFragmentPrefix}${baseId}`;
+        let suffix = 1;
+        while (usedIds.has(id)) {
+          id = `${readmeFragmentPrefix}${baseId}-${suffix}`;
+          suffix += 1;
+        }
+        usedIds.add(id);
+        node.data = {
+          ...node.data,
+          hProperties: {
+            ...node.data?.hProperties,
+            id,
+          },
+        };
+      }
+      if (
+        node.type === 'link'
+        && node.url?.startsWith('#')
+        && node.url.length > 1
+      ) {
+        const normalizedUrl = normalizeReadmeFragmentUrl(node.url);
+        if (!normalizedUrl) {
+          return node.children?.flatMap(assignFragments) ?? [];
+        }
+        node.url = normalizedUrl;
+      }
+      if (
+        node.type === 'linkReference'
+        && node.identifier
+        && invalidDefinitionIds.has(node.identifier.toUpperCase())
+      ) {
+        return node.children?.flatMap(assignFragments) ?? [];
+      }
+      if (node.children) {
+        node.children = node.children.flatMap(assignFragments);
+      }
+      return [node];
+    };
+    const root = tree as MutableMarkdownNode;
+    collectDefinitions(root);
+    assignFragments(root);
+  };
+}
 
 function remarkLimitReadmeNodes() {
   return (tree: unknown) => {
@@ -130,7 +241,11 @@ function remarkLimitReadmeNodes() {
   };
 }
 
-const safeReadmePlugins: PluggableList = [remarkGfm, remarkLimitReadmeNodes];
+const safeReadmePlugins: PluggableList = [
+  remarkGfm,
+  remarkReadmeFragments,
+  remarkLimitReadmeNodes,
+];
 
 export interface SafeReadmeProps {
   source: string;

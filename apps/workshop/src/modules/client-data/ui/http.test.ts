@@ -81,4 +81,44 @@ describe('Workshop client data HTTP policy', () => {
       retryAfterMilliseconds: 4_000,
     });
   });
+
+  it('accepts only the current versioned HTTP error envelope', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+      schemaVersion: 1,
+      data: {
+        code: 'PACKAGE_STATE_CONFLICT',
+        message: 'The package changed',
+      },
+    }, { status: 409 })));
+
+    await expect(requestWorkshopData(
+      '/workshop/api/test',
+      z.object({ value: z.number() }),
+    )).rejects.toMatchObject({
+      kind: 'http',
+      status: 409,
+      code: 'PACKAGE_STATE_CONFLICT',
+      message: 'The package changed',
+    });
+  });
+
+  it.each([
+    ['missing', { data: { code: 'STALE', message: 'stale error' } }],
+    ['future', {
+      schemaVersion: 2,
+      data: { code: 'STALE', message: 'future error' },
+    }],
+  ])('fails %s HTTP error envelopes closed', async (_label, body) => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(body, { status: 409 })));
+
+    await expect(requestWorkshopData(
+      '/workshop/api/test',
+      z.object({ value: z.number() }),
+    )).rejects.toMatchObject({
+      kind: 'http',
+      status: 409,
+      code: null,
+      message: 'Workshop 服务暂时不可用',
+    });
+  });
 });

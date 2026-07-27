@@ -1,23 +1,23 @@
 'use client';
 
 export {
-  WorkshopConsumerReleaseContentCancelledError,
   WorkshopLocalPreviewDetailCancelledError,
-} from '@/modules/local-preview/client';
+} from '@/modules/local-preview/client/workshop-preview-errors';
 
 export {
   WorkshopPreviewProvider,
   useWorkshopPreview,
-  type WorkshopConsumerRegistryClient,
-  type WorkshopConsumerReleaseContentClient,
+  useWorkshopPreviewClient,
+  useWorkshopPreviewPackageSelection,
   type WorkshopLocalPreviewDetailsClient,
   type WorkshopPreviewActions,
+  type WorkshopPreviewClient,
   type WorkshopPreviewContextValue,
   type WorkshopPreviewDirectSwitchAction,
   type WorkshopPreviewPackageContentAction,
   type WorkshopPreviewPackageIntent,
+  type WorkshopPreviewPackageSelection,
   type WorkshopPreviewReleaseSelections,
   type WorkshopPreviewUiError,
   type WorkshopPreviewUiErrorCode,
 } from './WorkshopPreviewProvider';
-export { WorkshopTavernBridgeLifecycle } from './WorkshopTavernBridgeLifecycle';

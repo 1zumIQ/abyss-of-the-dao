@@ -41,6 +41,60 @@ function response(
   });
 }
 
+function deferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+  return { promise, reject, resolve };
+}
+
+function controlledBodyResponse(input: Readonly<{
+  cancel?: () => Promise<void>;
+  contentLength: number;
+  contentType: string;
+  firstRead: Promise<ReadableStreamReadResult<Uint8Array>>;
+}>) {
+  const readStarted = deferred<void>();
+  let readCount = 0;
+  const reader = {
+    cancel: vi.fn(input.cancel ?? (async () => undefined)),
+    read: vi.fn(() => {
+      readCount += 1;
+      if (readCount === 1) {
+        readStarted.resolve();
+        return input.firstRead;
+      }
+      return Promise.resolve({
+        done: true,
+        value: undefined,
+      } satisfies ReadableStreamReadResult<Uint8Array>);
+    }),
+    releaseLock: vi.fn(),
+  };
+  const body = {
+    cancel: reader.cancel,
+    getReader: () => reader,
+  };
+  return {
+    readStarted: readStarted.promise,
+    reader,
+    response: {
+      body,
+      headers: new Headers({
+        'Content-Length': String(input.contentLength),
+        'Content-Type': input.contentType,
+      }),
+      ok: true,
+      redirected: false,
+      status: 200,
+      type: 'basic',
+    } as unknown as Response,
+  };
+}
+
 async function fixture() {
   const artifactBytes = new Uint8Array([9, 8, 7, 6]);
   const releaseDocumentBytes = new TextEncoder().encode('release-document');
@@ -202,5 +256,166 @@ describe('Workshop private artifact client', () => {
       release: data.release,
       releaseDocumentBytes: data.releaseDocumentBytes,
     })).rejects.toBeInstanceOf(WorkshopPrivateArtifactReadError);
+  });
+
+  it('rejects a hung body read on caller abort without awaiting reader cancellation', async () => {
+    const data = await fixture();
+    const hungRead =
+      deferred<ReadableStreamReadResult<Uint8Array>>();
+    const hungCancel = new Promise<void>(() => undefined);
+    const artifactResponse = controlledBodyResponse({
+      cancel: () => hungCancel,
+      contentLength: data.artifactBytes.byteLength,
+      contentType: 'application/vnd.daoyuan.dymod+zip',
+      firstRead: hungRead.promise,
+    });
+    const fetch = vi.fn(async () => artifactResponse.response);
+    const fetchCapability = vi.fn(async () => response(
+      data.capabilityBytes,
+      'application/json',
+    ));
+    const client = createWorkshopPrivateArtifactClient({
+      deadlineMilliseconds: 1_000,
+      fetch,
+      fetchCapability,
+      now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+      origin,
+    });
+    const controller = new AbortController();
+    const download = client.download({
+      release: data.release,
+      releaseDocumentBytes: data.releaseDocumentBytes,
+      signal: controller.signal,
+    });
+    await artifactResponse.readStarted;
+
+    const callerReason = new Error('page lifecycle ended');
+    controller.abort(callerReason);
+    const outcome = await Promise.race([
+      download.then(
+        () => ({ status: 'resolved' as const }),
+        (error: unknown) => ({ error, status: 'rejected' as const }),
+      ),
+      new Promise<{ status: 'pending' }>((resolvePending) => {
+        setTimeout(() => resolvePending({ status: 'pending' }), 0);
+      }),
+    ]);
+
+    expect(outcome.status).toBe('rejected');
+    expect('error' in outcome ? outcome.error : null)
+      .toBeInstanceOf(WorkshopPrivateArtifactReadError);
+    expect(artifactResponse.reader.cancel)
+      .toHaveBeenCalledExactlyOnceWith(callerReason);
+  });
+
+  it('keeps one deadline across capability headers, body, and Blob fetch', async () => {
+    const data = await fixture();
+    vi.useFakeTimers();
+    try {
+      const capabilityHeaders = deferred<Response>();
+      const capabilityBody =
+        deferred<ReadableStreamReadResult<Uint8Array>>();
+      const capabilityResponse = controlledBodyResponse({
+        contentLength: data.capabilityBytes.byteLength,
+        contentType: 'application/json',
+        firstRead: capabilityBody.promise,
+      });
+      const blobHeaders = deferred<Response>();
+      const capabilityFetchStarted = deferred<void>();
+      const blobFetchStarted = deferred<void>();
+      const fetchCapability = vi.fn(() => {
+        capabilityFetchStarted.resolve();
+        return capabilityHeaders.promise;
+      });
+      const fetch = vi.fn(() => {
+        blobFetchStarted.resolve();
+        return blobHeaders.promise;
+      });
+      const client = createWorkshopPrivateArtifactClient({
+        deadlineMilliseconds: 100,
+        fetch,
+        fetchCapability,
+        now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+        origin,
+      });
+      let settled = false;
+      const outcome = client.download({
+        release: data.release,
+        releaseDocumentBytes: data.releaseDocumentBytes,
+      }).then(
+        () => null,
+        (error: unknown) => error,
+      );
+      void outcome.then(() => {
+        settled = true;
+      });
+      await capabilityFetchStarted.promise;
+
+      await vi.advanceTimersByTimeAsync(40);
+      capabilityHeaders.resolve(capabilityResponse.response);
+      await capabilityResponse.readStarted;
+      await vi.advanceTimersByTimeAsync(40);
+      capabilityBody.resolve({
+        done: false,
+        value: data.capabilityBytes,
+      });
+      await blobFetchStarted.promise;
+      await vi.advanceTimersByTimeAsync(19);
+      expect(settled).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(outcome)
+        .resolves.toBeInstanceOf(WorkshopPrivateArtifactReadError);
+      expect(fetchCapability).toHaveBeenCalledOnce();
+      expect(fetch).toHaveBeenCalledOnce();
+    } finally {
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
+  });
+
+  it('enforces the deadline while a response stream read is hung', async () => {
+    const data = await fixture();
+    vi.useFakeTimers();
+    try {
+      const hungRead =
+        deferred<ReadableStreamReadResult<Uint8Array>>();
+      const artifactResponse = controlledBodyResponse({
+        contentLength: data.artifactBytes.byteLength,
+        contentType: 'application/vnd.daoyuan.dymod+zip',
+        firstRead: hungRead.promise,
+      });
+      const fetch = vi.fn(async () => artifactResponse.response);
+      const fetchCapability = vi.fn(async () => response(
+        data.capabilityBytes,
+        'application/json',
+      ));
+      const client = createWorkshopPrivateArtifactClient({
+        deadlineMilliseconds: 25,
+        fetch,
+        fetchCapability,
+        now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+        origin,
+      });
+      const outcome = client.download({
+        release: data.release,
+        releaseDocumentBytes: data.releaseDocumentBytes,
+      }).then(
+        () => null,
+        (error: unknown) => error,
+      );
+      await artifactResponse.readStarted;
+
+      await vi.advanceTimersByTimeAsync(24);
+      expect(artifactResponse.reader.cancel).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+
+      await expect(outcome)
+        .resolves.toBeInstanceOf(WorkshopPrivateArtifactReadError);
+      expect(artifactResponse.reader.cancel).toHaveBeenCalledOnce();
+    } finally {
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
   });
 });

@@ -10,62 +10,25 @@ import {
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  deepFreezeLocalPreviewValue,
-  type VerifiedPinnedRegistryIndexV1,
-} from '@/modules/local-preview/domain';
+  decodeRegistryIndexWire,
+  encodeRegistryCanonicalJson,
+  registryIndexWireSchemaV3,
+  verifyRegistryIndexCanonicalBytes,
+} from '@/modules/registry/domain';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 import {
   createEmptyLocalPreviewProjectionV1,
   createLocalPreviewProjectionV1,
 } from '@/modules/local-preview/ui/view-model';
-import { workshopPreviewWorkerViewStateSchemaV4 } from '@/modules/local-preview/worker';
+import {
+  workshopPreviewWorkerViewStateSchemaV4,
+  type WorkshopPreviewWorkerViewStateV4,
+} from '@/modules/local-preview/worker';
 
 import { LocalPreviewWorkspaceView } from './LocalPreviewWorkspace';
 
 const selectedPackageId = 'dlc:daoyuan.winter';
 const selectedVersion = '2.0.0';
-
-const CARD_INDEX = deepFreezeLocalPreviewValue({
-  sourceSchemaVersion: 2,
-  identity: {
-    bytes: new Uint8Array([0x7b]),
-    byteLength: 1,
-    sha256: '1'.repeat(64),
-    canonicalJson: '{}',
-  },
-  current: deepFreezeLocalPreviewValue({
-      schemaVersion: 2,
-      cardManifests: [],
-      packages: [{
-        packageId: selectedPackageId,
-        type: 'dlc',
-        availability: 'available',
-        publisher: null,
-        releases: [{
-          version: selectedVersion,
-          availability: 'available',
-          displayName: '冬日扩展',
-          artifact: { sha256: 'a'.repeat(64) },
-          dependencies: {},
-          conflicts: {},
-        }],
-      }],
-  }),
-}) as unknown as VerifiedPinnedRegistryIndexV1;
-
-const CARD_PROJECTION = createLocalPreviewProjectionV1({
-  registryIndex: CARD_INDEX,
-  actual: null,
-  closure: null,
-  packageIntents: new Map([[selectedPackageId, {
-    operation: 'pin',
-    version: selectedVersion,
-  }]]),
-  sessionRevision: 3,
-  checking: false,
-  readOnly: false,
-  missingActualReason: 'pending-card-context',
-});
 
 const INITIAL_STATE = workshopPreviewWorkerViewStateSchemaV4.parse({
   analysis: {
@@ -85,50 +48,112 @@ const INITIAL_STATE = workshopPreviewWorkerViewStateSchemaV4.parse({
   projection: createEmptyLocalPreviewProjectionV1(),
 });
 
-const CARD_STATE = workshopPreviewWorkerViewStateSchemaV4.parse({
-  analysis: {
-    status: 'no-verdict',
-    verdict: null,
-    reason: 'resolution-incomplete',
-  },
-  readOnly: false,
-  card: {
-    status: 'exact',
-    coverage: 'partial',
-    coreVersion: '5.2.0',
-    managedEntries: {
-      exact: 7,
-      modified: 2,
-      unverified: 0,
-      ambiguous: 1,
-      unmatched: 0,
+async function createCardState(): Promise<WorkshopPreviewWorkerViewStateV4> {
+  const index = decodeRegistryIndexWire({
+    schemaVersion: 1,
+    cardManifests: [],
+    packages: [{
+      packageId: selectedPackageId,
+      type: 'dlc',
+      availability: 'available',
+      publisher: null,
+      releases: [{
+        version: selectedVersion,
+        availability: 'available',
+        displayName: '冬日扩展',
+        summary: '冬日扩展测试版本',
+        publishedAt: '2026-07-20T00:00:00.000Z',
+        counts: {
+          dependencies: 1,
+          conflicts: 0,
+          worldbookEntries: 1,
+          characterEntries: 0,
+          regexEntries: 0,
+          styles: 0,
+          assets: 0,
+        },
+        artifact: {
+          pathname: 'packages/01890d57-02d8-7cc1-98a1-123456789ab1'
+            + `/releases/${selectedVersion}/artifact.dymod`,
+          sha256: 'a'.repeat(64),
+          byteLength: 2_048,
+          mediaType: 'application/vnd.daoyuan.dymod+zip',
+        },
+        dependencies: { 'daoyuan.core': '^5.2.0' },
+        conflicts: {},
+        releaseDocument: {
+          pathname: 'packages/01890d57-02d8-7cc1-98a1-123456789ab1'
+            + `/releases/${selectedVersion}/release-document.json`,
+          sha256: 'b'.repeat(64),
+          byteLength: 1_024,
+          mediaType: 'application/json',
+        },
+      }],
+    }],
+  });
+  const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV3, index);
+  const pinnedIndex = await verifyRegistryIndexCanonicalBytes(encoded.bytes);
+  const projection = createLocalPreviewProjectionV1({
+    registryIndex: pinnedIndex,
+    actual: null,
+    closure: null,
+    packageIntents: new Map([[selectedPackageId, {
+      operation: 'pin',
+      version: selectedVersion,
+    }]]),
+    sessionRevision: 3,
+    checking: false,
+    readOnly: false,
+    missingActualReason: 'pending-card-context',
+  });
+  return workshopPreviewWorkerViewStateSchemaV4.parse({
+    analysis: {
+      status: 'no-verdict',
+      verdict: null,
+      reason: 'resolution-incomplete',
     },
-    diagnostics: [],
-  },
-  installedReleases: [{
-    packageId: 'mod:pub_v1_example.snow',
-    version: '1.2.3',
-    status: 'available',
-    diagnostics: [],
-  }],
-  packageIntents: [{
-    packageId: selectedPackageId,
-    operation: 'pin',
-    version: selectedVersion,
-  }],
-  locks: 1,
-  exclusions: 0,
-  undoDepth: 1,
-  closure: null,
-  transition: 'intent-updated',
-  projection: CARD_PROJECTION,
-});
+    readOnly: false,
+    card: {
+      status: 'exact',
+      coverage: 'partial',
+      coreVersion: '5.2.0',
+      managedEntries: {
+        exact: 7,
+        modified: 2,
+        unverified: 0,
+        ambiguous: 1,
+        unmatched: 0,
+      },
+      diagnostics: [],
+    },
+    installedReleases: [{
+      packageId: 'mod:pub_v1_example.snow',
+      version: '1.2.3',
+      status: 'available',
+      diagnostics: [],
+    }],
+    packageIntents: [{
+      packageId: selectedPackageId,
+      operation: 'pin',
+      version: selectedVersion,
+    }],
+    locks: 1,
+    exclusions: 0,
+    undoDepth: 1,
+    closure: null,
+    transition: 'intent-updated',
+    projection,
+  });
+}
+
+let cardState: WorkshopPreviewWorkerViewStateV4;
 
 function createPreview(
   state = INITIAL_STATE,
   source: WorkshopPreviewContextValue['registrySnapshotSource'] = 'current',
 ) {
   const actions = {
+    activateTavernBridge: vi.fn(async () => undefined),
     start: vi.fn(async () => true),
     importCardFile: vi.fn(async () => true),
     importTavernSnapshot: vi.fn(async () => true),
@@ -146,19 +171,6 @@ function createPreview(
     actions,
     value: {
       actions,
-      consumerRegistry: {
-        query: vi.fn(async () => {
-          throw new Error('Consumer registry is not used by this view');
-        }),
-      },
-      releaseContent: {
-        open: vi.fn(async () => {
-          throw new Error('Release content is not used by this view');
-        }),
-        query: vi.fn(async () => {
-          throw new Error('Release content is not used by this view');
-        }),
-      },
       localDetails: {
         loadNode: vi.fn(async () => {
           throw new Error('No preview node is selected by this fixture');
@@ -176,12 +188,13 @@ function createPreview(
 }
 
 describe('LocalPreviewWorkspace', () => {
-  beforeAll(() => {
+  beforeAll(async () => {
     vi.stubGlobal('ResizeObserver', class {
       observe(): void {}
       unobserve(): void {}
       disconnect(): void {}
     });
+    cardState = await createCardState();
   });
 
   afterAll(() => vi.unstubAllGlobals());
@@ -190,8 +203,13 @@ describe('LocalPreviewWorkspace', () => {
 
   it('starts as an anonymous in-memory file shell without saved configuration UI', async () => {
     const preview = createPreview();
-    render(<LocalPreviewWorkspaceView preview={preview.value} />);
+    const rendered = render(<LocalPreviewWorkspaceView preview={preview.value} />);
 
+    await waitFor(() => {
+      expect(preview.actions.start).toHaveBeenCalledTimes(1);
+    });
+    rendered.rerender(<LocalPreviewWorkspaceView preview={preview.value} />);
+    expect(preview.actions.start).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText('选择 JSON 文件')).toBeEnabled();
     expect(screen.getByText('SillyTavern 角色卡 JSON，最大 16 MiB'))
       .toBeInTheDocument();
@@ -201,6 +219,22 @@ describe('LocalPreviewWorkspace', () => {
     expect(screen.getByRole('heading', { name: '还没有调整' }))
       .toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/Discord|配额|保存配置|创建配置/u);
+  });
+
+  it('uses one accessible page heading without nesting another main landmark', () => {
+    const preview = createPreview();
+    const rendered = render(
+      <main>
+        <LocalPreviewWorkspaceView preview={preview.value} />
+      </main>,
+    );
+
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 1, name: '本地配置预览' }))
+      .toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '本地配置预览' }))
+      .toBeInTheDocument();
+    expect(rendered.container.querySelectorAll('main')).toHaveLength(1);
   });
 
   it('passes the selected File directly to the shared local session', async () => {
@@ -263,7 +297,7 @@ describe('LocalPreviewWorkspace', () => {
   });
 
   it('renders only the bounded Worker graph and diff without inventing a verdict', () => {
-    const preview = createPreview(CARD_STATE);
+    const preview = createPreview(cardState);
     render(<LocalPreviewWorkspaceView preview={preview.value} />);
 
     expect(screen.getByText('已读取')).toBeInTheDocument();
@@ -277,19 +311,18 @@ describe('LocalPreviewWorkspace', () => {
     expect(screen.queryByText('检查通过')).not.toBeInTheDocument();
   });
 
-  it('undoes through the shared session and warns when using last-known-good content', () => {
-    const preview = createPreview(CARD_STATE, 'last-known-good');
+  it('undoes through the shared session without duplicating Registry notices', () => {
+    const preview = createPreview(cardState, 'last-known-good');
     render(<LocalPreviewWorkspaceView preview={preview.value} />);
 
-    expect(screen.getByText('暂时无法检查更新，正在使用上次成功读取的内容。'))
-      .toBeInTheDocument();
+    expect(screen.queryByText(/暂时无法检查更新/u)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '撤销调整' }));
     expect(preview.actions.undo).toHaveBeenCalledTimes(1);
   });
 
   it('disables file replacement and undo when the session becomes read-only', () => {
     const preview = createPreview(workshopPreviewWorkerViewStateSchemaV4.parse({
-      ...CARD_STATE,
+      ...cardState,
       analysis: {
         status: 'no-verdict',
         verdict: null,

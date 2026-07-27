@@ -21,6 +21,10 @@ export const publicationWorkflowTestRegistryRequestId =
   '019b1022-8a8e-7a86-96e8-3d458ac37104';
 export const publicationWorkflowTestGeneration = 7;
 export const publicationWorkflowTestArtifactSha256 = 'a'.repeat(64);
+export const publicationWorkflowTestAssetObjectIds = Object.freeze([
+  '019b1022-8a8e-7a86-96e8-3d458ac37105',
+  '019b1022-8a8e-7a86-96e8-3d458ac37106',
+]);
 
 export const publicationWorkflowTestRetryableFailure = Object.freeze({
   failure: Object.freeze({
@@ -48,8 +52,11 @@ export type PublicationWorkflowTestContext = Readonly<{
 
 export function installPublicationWorkflowTestContext(options: Readonly<{
   claim?: PublicationWorkflowClaimResult;
+  assetObjectIds?: readonly string[];
 }> = {}): PublicationWorkflowTestContext {
   const order: PublicationWorkflowTestPhase[] = [];
+  const assetObjectIds = options.assetObjectIds
+    ?? publicationWorkflowTestAssetObjectIds;
   const service = {
     registerAndClaimAttempt: vi.fn(async () => {
       order.push('register_attempt');
@@ -60,11 +67,15 @@ export function installPublicationWorkflowTestContext(options: Readonly<{
     }),
     planObjects: vi.fn(async () => {
       order.push('plan_objects');
-      return { assetObjectCount: 2 };
+      return { assetObjectCount: assetObjectIds.length };
     }),
-    publishAssets: vi.fn(async () => {
+    listUnverifiedAssetObjectIds: vi.fn(async () => {
       order.push('publish_assets');
-      return { verifiedCount: 2 };
+      return { objectIds: [...assetObjectIds] };
+    }),
+    publishAsset: vi.fn(async () => {
+      order.push('publish_assets');
+      return { verifiedCount: 1 };
     }),
     buildAndPublishArtifact: vi.fn(async () => {
       order.push('build_artifact');

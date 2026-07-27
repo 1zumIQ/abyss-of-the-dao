@@ -159,11 +159,11 @@ export type WorkshopRegistryPersistence<Transaction> = Readonly<{
     transaction: Transaction,
     publisherId: string,
   ) => Promise<WorkshopRegistryPublisherRead | null>;
-  /** Complete release catalog for trusted non-browser relation validation. */
-  readTargetReleases: (
+  /** Public package IDs for a caller-bounded trusted relation-target lookup. */
+  readAvailableTargetPackageIds: (
     transaction: Transaction,
-    limit: number,
-  ) => Promise<readonly WorkshopRegistryPackageReleaseSummaryRead[]>;
+    packageIds: readonly string[],
+  ) => Promise<readonly string[]>;
   searchTargetPackages: (
     transaction: Transaction,
     input: WorkshopRegistryTargetSearchReadInput,

@@ -1,4 +1,6 @@
-import { workshopAssetHttpHandlers } from '../../../_lib/runtime-handlers';
+import {
+  workshopAssetNormalizeUploadHandler,
+} from '../../../_lib/normalization-runtime-handler';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -9,5 +11,5 @@ type NormalizeRouteContext = Readonly<{
 }>;
 
 export function POST(request: Request, context: NormalizeRouteContext): Promise<Response> {
-  return workshopAssetHttpHandlers.normalizeUpload(request, context.params);
+  return workshopAssetNormalizeUploadHandler(request, context.params);
 }

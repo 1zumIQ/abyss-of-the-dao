@@ -1,6 +1,7 @@
 import 'server-only';
 
 export * from './active-ruleset';
+export { WorkshopValidationAdmissionError } from './admission-error';
 export * from './author-transport';
 export * from './canonical';
 export type {

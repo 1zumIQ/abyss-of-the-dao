@@ -12,11 +12,19 @@ import {
   packageVersionSchema,
   sha256Schema,
 } from '@/modules/content/domain';
-import { dymodTrustDomainSchema } from '@/modules/dymod/domain';
+import {
+  packageReleaseEnvironmentSchema,
+} from '@/modules/content/domain/release-identity';
+
+import { releasePublicationStatusSchema } from './release-publication';
+
+export {
+  packageReleaseIdSchema,
+  type PackageReleaseId,
+} from '@/modules/content/domain/release-identity';
 
 export const PublicationFailureSchemaVersion = 1 as const;
 
-export const packageReleaseIdSchema = z.uuidv7();
 export const publicationBuildIdSchema = z.uuidv7();
 export const publicationAttemptIdSchema = z.uuidv7();
 export const publicationObjectIdSchema = z.uuidv7();
@@ -28,7 +36,7 @@ export const publicationPackageIdSchema = z.union([
   modPackageSchemaV1.shape.id,
 ]);
 
-export const publicationEnvironmentSchema = dymodTrustDomainSchema;
+export const publicationEnvironmentSchema = packageReleaseEnvironmentSchema;
 export const publicationPublicStoreIdentitySchema = z.enum([
   'workshop-blob-public',
   'workshop-preview-blob-public',
@@ -55,12 +63,6 @@ export const PUBLICATION_PRIVATE_STORE_BY_ENVIRONMENT = Object.freeze({
 } as const);
 
 export const publicationStoreSchema = z.enum(['public', 'private']);
-export const releasePublicationStatusSchema = z.enum([
-  'pending',
-  'running',
-  'failed',
-  'succeeded',
-]);
 export const publicationAttemptStatusSchema = releasePublicationStatusSchema;
 
 export const publicationWorkflowRunIdSchema = normalizedTextSchema
@@ -276,7 +278,6 @@ export const publicationObjectOwnerSchemaV1 = z.strictObject({
   version: packageVersionSchema,
 });
 
-export type PackageReleaseId = z.infer<typeof packageReleaseIdSchema>;
 export type PublicationBuildId = z.infer<typeof publicationBuildIdSchema>;
 export type PublicationAttemptId = z.infer<typeof publicationAttemptIdSchema>;
 export type PublicationObjectId = z.infer<typeof publicationObjectIdSchema>;
@@ -291,5 +292,4 @@ export type PublicationPrivateStoreIdentity = z.infer<
 >;
 export type PublicationStoreIdentity = z.infer<typeof publicationStoreIdentitySchema>;
 export type PublicationFailureV1 = z.infer<typeof publicationFailureDataSchemaV1>;
-export type ReleasePublicationStatus = z.infer<typeof releasePublicationStatusSchema>;
 export type PublicationAttemptStatus = z.infer<typeof publicationAttemptStatusSchema>;

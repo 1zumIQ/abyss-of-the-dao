@@ -6,7 +6,9 @@ import { WorkshopAuthoringError } from '@/modules/authoring/domain';
 import { DYMOD_MAX_ENTRY_DOCUMENT_BYTES } from '@/modules/dymod/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
-import { packageReleaseAuthoringSnapshotCodec } from '@/modules/publication/domain';
+import {
+  packageReleaseAuthoringSnapshotCodec,
+} from '@/modules/publication/domain/release-authoring-snapshot';
 import {
   submissionContentCodec,
   type SubmissionContentDataV1,
@@ -49,6 +51,7 @@ const ids = {
   privateObject: '019b1022-8a8e-7a86-96e8-3d458ac38012',
   uploadIntent: '019b1022-8a8e-7a86-96e8-3d458ac38013',
   clientRequest: '019b1022-8a8e-7a86-96e8-3d458ac38014',
+  validationWorkflowSeed: '019b1022-8a8e-7a86-96e8-3d458ac38015',
 } as const;
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
@@ -73,6 +76,12 @@ const other: WorkshopActor = {
   status: 'active',
   roles: [],
 };
+
+const releaseAuthoringSnapshotDecoder = Object.freeze({
+  decode(persisted: unknown) {
+    return packageReleaseAuthoringSnapshotCodec.decode(persisted).data;
+  },
+});
 
 type SeededRelease = Readonly<{
   releaseId: string;
@@ -415,12 +424,14 @@ function createTestValidationService(
   const generatedIds = [
     ids.validationSnapshot,
     ids.validationRun,
+    ids.validationWorkflowSeed,
     ids.validationClaim,
     ids.nextSubmission,
   ][Symbol.iterator]();
   return createWorkshopValidationService({
     persistence: createDrizzleWorkshopValidationPersistence({
       blobEnvironment,
+      releaseAuthoringSnapshotDecoder,
     }),
     catalog,
     registry: activeWorkshopValidationRuleset,
@@ -577,7 +588,11 @@ describe('Workshop next-version Draft persistence', () => {
         data: { draftId: ids.draft, expectedRevision: 2 },
       })
     ));
-    expect(prepared).toEqual({ validationRunId: ids.validationRun });
+    expect(prepared).toMatchObject({
+      validationRunId: ids.validationRun,
+      created: true,
+      run: { status: 'queued' },
+    });
     await expect(validation.executeValidationRun(prepared.validationRunId)).resolves
       .toMatchObject({ status: 'completed', canSubmit: true });
     await expect(inTransaction((transaction) => (

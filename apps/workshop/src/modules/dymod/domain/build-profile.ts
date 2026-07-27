@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
-import { entryDocumentPathSchemaV1 } from '@/modules/content/domain';
+import {
+  entryDocumentPathSchemaV1,
+} from '@/modules/content/domain';
 
 export const DymodArchiveBuildProfileSchemaVersion = 1 as const;
 

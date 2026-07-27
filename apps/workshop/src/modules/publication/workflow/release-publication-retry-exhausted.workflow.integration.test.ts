@@ -66,7 +66,8 @@ it('records safe failure after the initial attempt and three retries', async () 
     },
     failure: publicationWorkflowTestRetryableFailure.failure,
   });
-  expect(service.publishAssets).not.toHaveBeenCalled();
+  expect(service.listUnverifiedAssetObjectIds).not.toHaveBeenCalled();
+  expect(service.publishAsset).not.toHaveBeenCalled();
   expect(service.buildAndPublishArtifact).not.toHaveBeenCalled();
   expect(service.finalizePublication).not.toHaveBeenCalled();
   expect(registryService.prepareRegistryPublication).not.toHaveBeenCalled();

@@ -7,7 +7,9 @@ import { useId } from 'react';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 
 import { workshopPreviewSessionStatus } from './presentation';
-import { WorkshopPreviewPanelDetails } from './WorkshopPreviewPanelDetails';
+import {
+  WorkshopPreviewPanelDetailsLazy,
+} from './WorkshopPreviewPanelDetailsLazy';
 import styles from './workshop-preview-panel.module.css';
 
 export interface WorkshopPreviewPanelContentProps {
@@ -53,7 +55,7 @@ export function WorkshopPreviewPanelContent({
 
       <div className={styles.dockBody} hidden={!expanded} id={contentId}>
         {expanded ? (
-          <WorkshopPreviewPanelDetails
+          <WorkshopPreviewPanelDetailsLazy
             graphClassName={styles.dockGraph}
             preview={preview}
           />

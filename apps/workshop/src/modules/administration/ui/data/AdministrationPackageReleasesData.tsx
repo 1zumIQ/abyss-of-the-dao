@@ -18,6 +18,7 @@ import { ReleaseGovernance } from '../release-governance';
 import {
   AdministrationDataFailure,
   AdministrationDataLoading,
+  AdministrationStaleData,
 } from './AdministrationDataState';
 import { useAdministrationPackageReleases } from './hooks';
 
@@ -52,16 +53,35 @@ export function AdministrationPackageReleasesData({
           returnTo={returnTo}
         />
       ) : state.data ? (
-        <ReleaseGovernance
-          nextHref={nextHref}
-          onReadModelChanged={() => Promise.all(
-            workshopDataInvalidations.administrationPackageReleaseChanged(
-              packageRecordId,
-              query,
-            ).map((key) => mutate(key)),
-          )}
-          releases={state.data}
-        />
+        state.error ? (
+          <AdministrationStaleData
+            error={state.error}
+            reset={() => { void state.mutate(); }}
+          >
+            <ReleaseGovernance
+              actionsDisabled
+              nextHref={nextHref}
+              onReadModelChanged={() => Promise.all(
+                workshopDataInvalidations.administrationPackageReleaseChanged(
+                  packageRecordId,
+                  query,
+                ).map((key) => mutate(key)),
+              )}
+              releases={state.data}
+            />
+          </AdministrationStaleData>
+        ) : (
+          <ReleaseGovernance
+            nextHref={nextHref}
+            onReadModelChanged={() => Promise.all(
+              workshopDataInvalidations.administrationPackageReleaseChanged(
+                packageRecordId,
+                query,
+              ).map((key) => mutate(key)),
+            )}
+            releases={state.data}
+          />
+        )
       ) : state.error ? (
         <AdministrationDataFailure
           error={state.error}

@@ -34,6 +34,7 @@ export default defineConfig({
     // PGlite integration work is CPU-bound and shares the machine with other
     // workspace test pools during the root Turbo gate.
     testTimeout: 30_000,
+    hookTimeout: 30_000,
     include: [
       'src/**/*.test.ts',
       'src/**/*.test.tsx',

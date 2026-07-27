@@ -1,7 +1,7 @@
 import { Button } from '@daoyuan/ui/button';
 import Link from 'next/link';
 
-import { StatePanel } from '@/modules/shell/ui';
+import { StatePanel } from '@/modules/shell/static-ui';
 
 export default function WorkshopNotFound() {
   return (

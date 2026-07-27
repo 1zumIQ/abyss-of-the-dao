@@ -10,7 +10,7 @@ import {
   type ArtifactConsumerAuthenticator,
   type ArtifactConsumerLimiter,
   type ArtifactDownloadService,
-} from '@/modules/registry/server';
+} from '@/modules/registry/server/artifact-download-runtime';
 import { packageIdSchemaV1 } from '@/modules/resolution/domain';
 import { packageVersionSchema } from '@/modules/content/domain';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';

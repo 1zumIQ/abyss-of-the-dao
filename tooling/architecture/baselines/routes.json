@@ -313,6 +313,16 @@
       "methods": [
         "POST"
       ],
+      "routePath": "/api/auth/dpop/token"
+    },
+    {
+      "config": {
+        "dynamic": "force-dynamic",
+        "runtime": "nodejs"
+      },
+      "methods": [
+        "POST"
+      ],
       "routePath": "/api/auth/embed/bootstrap"
     },
     {
@@ -562,6 +572,11 @@
       "appPath": "/api/auth/dpop/attempt/route",
       "kind": "route-handler",
       "routePath": "/api/auth/dpop/attempt"
+    },
+    {
+      "appPath": "/api/auth/dpop/token/route",
+      "kind": "route-handler",
+      "routePath": "/api/auth/dpop/token"
     },
     {
       "appPath": "/api/auth/embed/bootstrap/route",

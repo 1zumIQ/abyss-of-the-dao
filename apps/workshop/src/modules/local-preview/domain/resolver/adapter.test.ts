@@ -1,6 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+
+vi.mock('@/modules/registry/domain', async (importOriginal) => {
+  const actual = await importOriginal<
+    typeof import('@/modules/registry/domain')
+  >();
+  return { ...actual, requireVerifiedRegistryIndex: (input: unknown) => input };
+});
 
 import { initSync, solve_json as solveJson } from '#resolver-wasm';
 
@@ -421,5 +428,54 @@ describe('local PubGrub resolver adapter', () => {
 
     expect(permuted.result).toEqual(canonical.result);
     expect(permuted.reasons).toEqual(canonical.reasons);
+  });
+
+  it('compiles the catalog once and sends only the reachable graph per action', async () => {
+    const unrelated = Array.from({ length: 200 }, (_, index) => ({
+      packageId: `dlc:daoyuan.unrelated_${index.toString().padStart(3, '0')}`,
+      releases: [release('1.0.0')],
+    }));
+    const solverInputs: unknown[] = [];
+    const subject = createLocalPreviewResolverV1({
+      registryIndex: pinnedIndex([
+        { packageId: A_ID, releases: [release('1.0.0')] },
+        ...unrelated,
+      ]),
+      kernel: {
+        async solve(input) {
+          solverInputs.push(input);
+          return {
+            schemaVersion: 1,
+            status: 'incomplete',
+            reason: 'resource-exhausted',
+            metrics: {
+              solverIterations: 0,
+              decisions: 0,
+              dependencyLookups: 0,
+              prioritizations: 0,
+              maxConflictCount: 0,
+              elapsedMs: 0,
+            },
+          };
+        },
+        memoryByteLength: () => 0,
+      },
+    });
+    const action = request({ packages: [{ packageId: A_ID }] });
+
+    await subject.resolve(action);
+    await subject.resolve(action);
+
+    expect(solverInputs).toHaveLength(2);
+    expect((solverInputs[0] as { nodes: unknown[] }).nodes).toHaveLength(2);
+    expect((solverInputs[1] as { nodes: unknown[] }).nodes).toHaveLength(2);
+    expect((solverInputs[0] as { nodes: { nodeId: string }[] }).nodes
+      .map(({ nodeId }) => nodeId)).toEqual([A_ID, CORE_ID].sort());
+    expect(subject.compilationMetrics()).toEqual({
+      catalogCompilations: 1,
+      resolutions: 2,
+      catalogNodes: 202,
+      reachableNodes: 2,
+    });
   });
 });

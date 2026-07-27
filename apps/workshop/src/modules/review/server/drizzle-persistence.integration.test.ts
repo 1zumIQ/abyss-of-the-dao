@@ -1,4 +1,5 @@
 import { PGlite } from '@electric-sql/pglite';
+import { drizzle } from 'drizzle-orm/pglite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
@@ -14,9 +15,12 @@ import {
 import {
   createStaticWorkshopValidationCatalogPort,
   encodeSubmissionContent,
+  encodeSubmissionReviewQueueSummary,
   encodeValidationSnapshot,
   encodeValidationExecutionReport,
 } from '@/modules/validation/server';
+import * as workshopSchema from '@/platform/database/schema';
+import type { WorkshopDatabase } from '@/platform/database/server';
 import {
   createReviewTestSnapshot as createValidValidationSnapshot,
 } from './test-fixtures';
@@ -100,6 +104,7 @@ const content = {
   },
 };
 const encodedContent = encodeSubmissionContent(content);
+const encodedQueueSummary = encodeSubmissionReviewQueueSummary(content);
 const report = {
   validationRunId: ids.run,
   snapshotId: ids.snapshot,
@@ -191,14 +196,15 @@ async function seedAwaitingSubmission(): Promise<void> {
       insert into workshop_validation_runs (
         validation_run_id, snapshot_id, package_record_id, work_item_id,
         draft_id, revision, snapshot_hash, ruleset_version,
-        ruleset_manifest_hash, status, claim_token, claim_generation,
+        ruleset_manifest_hash, status, workflow_run_id, claim_token, claim_generation,
         attempt_count, claim_acquired_at, report_envelope, report_hash,
         error_count, warning_count, info_count, submission_candidate_envelope,
         submission_content_hash, submission_payload_bytes, created_by_profile_id,
         started_at, completed_at
       ) values (
-        $1, $2, $3, $4, $5, 0, $6, $7, $8, 'completed', $9, 1, 1,
-        now(), $10::jsonb, $11, 0, 0, 0, $12::jsonb, $13, $14, $15,
+        $1, $2, $3, $4, $5, 0, $6, $7, $8, 'completed',
+        'review-queue-fixture', $9, 1, 1, now(), $10::jsonb, $11,
+        0, 0, 0, $12::jsonb, $13, $14, $15,
         now(), now()
       )
     `, [
@@ -223,10 +229,11 @@ async function seedAwaitingSubmission(): Promise<void> {
         submission_id, package_record_id, package_id, work_item_id, draft_id,
         revision, snapshot_id, snapshot_hash, validation_run_id,
         ruleset_version, ruleset_manifest_hash, report_hash, content_envelope,
-        content_hash, payload_bytes, version, submitted_by_profile_id, submitted_at
+        content_hash, payload_bytes, review_queue_summary_envelope, version,
+        submitted_by_profile_id, submitted_at
       ) values (
         $1, $2, $3, $4, $5, 0, $6, $7, $8, $9, $10, $11, $12::jsonb,
-        $13, $14, $15, $16, '2026-07-19T00:00:00Z'
+        $13, $14, $15::jsonb, $16, $17, '2026-07-19T00:00:00Z'
       )
     `, [
       ids.submission,
@@ -243,6 +250,7 @@ async function seedAwaitingSubmission(): Promise<void> {
       JSON.stringify(encodedContent.envelope),
       encodedContent.contentHash,
       encodedContent.payloadBytes,
+      JSON.stringify(encodedQueueSummary.envelope),
       content.package.version,
       ids.owner,
     ]);
@@ -265,6 +273,23 @@ function inTransaction<Result>(
   operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
 ): Promise<Result> {
   return testDatabase.execute((workshopDatabase) => workshopDatabase.transaction(operation));
+}
+
+type QueryLogEntry = Readonly<{ query: string; params: readonly unknown[] }>;
+
+function inLoggedTransaction<Result>(
+  entries: QueryLogEntry[],
+  operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
+): Promise<Result> {
+  const loggedDatabase = drizzle(database, {
+    schema: workshopSchema,
+    logger: {
+      logQuery(query, params) {
+        entries.push({ query, params: [...params] });
+      },
+    },
+  });
+  return (loggedDatabase as unknown as WorkshopDatabase).transaction(operation);
 }
 
 async function persistApproval() {
@@ -380,6 +405,9 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan() {
     throw new TypeError('Expected valid inherited submission content');
   }
   const encodedInheritedContent = encodeSubmissionContent(inheritedProjection.data);
+  const encodedInheritedQueueSummary = encodeSubmissionReviewQueueSummary(
+    inheritedProjection.data,
+  );
   const inheritedReport = {
     ...report,
     sourceDraftHash,
@@ -474,14 +502,16 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan() {
     await database.query(`
       update workshop_submissions
       set snapshot_hash = $1, report_hash = $2, content_envelope = $3::jsonb,
-        content_hash = $4, payload_bytes = $5, version = '1.0.1'
-      where submission_id = $6
+        content_hash = $4, payload_bytes = $5,
+        review_queue_summary_envelope = $6::jsonb, version = '1.0.1'
+      where submission_id = $7
     `, [
       encodedInheritedSnapshot.snapshotHash,
       encodedInheritedReport.reportHash,
       JSON.stringify(encodedInheritedContent.envelope),
       encodedInheritedContent.contentHash,
       encodedInheritedContent.payloadBytes,
+      JSON.stringify(encodedInheritedQueueSummary.envelope),
       ids.submission,
     ]);
     await database.query(`
@@ -658,15 +688,34 @@ async function setApprovedPublicationState(
 }
 
 describe('Drizzle Workshop review persistence', () => {
-  it('validates canonical queue/detail envelopes and fails closed on hash poison', async () => {
+  it('keeps queue reads bounded while full content poison fails only detail', async () => {
     const persistence = createDrizzleWorkshopReviewPersistence();
-    const queue = await inTransaction((transaction) => persistence.listQueue(transaction, {
-      packageType: 'all',
-      cursor: null,
-      limit: 30,
-      allowedPackageTypes: ['mod'],
-    }));
+    const queries: QueryLogEntry[] = [];
+    const queue = await inLoggedTransaction(
+      queries,
+      (transaction) => persistence.listQueue(transaction, {
+        packageType: 'all',
+        cursor: null,
+        limit: 30,
+        allowedPackageTypes: ['mod'],
+      }),
+    );
     expect(queue).toMatchObject({ ok: true, value: { items: [{ submissionId: ids.submission }] } });
+    const queueQuery = queries.find(({ query }) =>
+      query.includes('"workshop_submissions"."review_queue_summary_envelope"'));
+    expect(queueQuery?.query).not.toContain(
+      '"workshop_submissions"."content_envelope"',
+    );
+    expect(queueQuery?.query).not.toContain(
+      '"workshop_submissions"."payload_bytes"',
+    );
+    const storedSummary = await database.query<{ summary_bytes: number }>(`
+      select octet_length(review_queue_summary_envelope::text)::int summary_bytes
+      from workshop_submissions
+      where submission_id = $1
+    `, [ids.submission]);
+    expect(storedSummary.rows[0]?.summary_bytes).toBeLessThanOrEqual(1_024);
+
     const detail = await inTransaction((transaction) => persistence.readSubmission(
       transaction,
       ids.submission,
@@ -677,11 +726,16 @@ describe('Drizzle Workshop review persistence', () => {
     });
 
     await database.exec('set session_replication_role = replica');
-    await database.exec(`
+    await database.query(`
       update workshop_submissions
-      set content_hash = '${'f'.repeat(64)}'
-      where submission_id = '${ids.submission}'
-    `);
+      set content_envelope = jsonb_build_object(
+          'schemaVersion', 1,
+          'data', jsonb_build_object('poison', repeat('x', 2 * 1024 * 1024))
+        ),
+        content_hash = $1,
+        payload_bytes = 2 * 1024 * 1024
+      where submission_id = $2
+    `, ['f'.repeat(64), ids.submission]);
     await database.exec('set session_replication_role = origin');
     const poisonedQueue = await inTransaction((transaction) => persistence.listQueue(
       transaction,
@@ -691,8 +745,46 @@ describe('Drizzle Workshop review persistence', () => {
       transaction,
       ids.submission,
     ));
-    expect(poisonedQueue).toEqual({ ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+    expect(poisonedQueue).toMatchObject({
+      ok: true,
+      value: {
+        items: [{
+          submissionId: ids.submission,
+          displayName: content.package.displayName,
+          contentHash: 'f'.repeat(64),
+        }],
+      },
+    });
     expect(poisonedDetail).toEqual({ ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+  });
+
+  it('enforces the immutable queue summary byte and schema boundary in PostgreSQL', async () => {
+    await database.exec('set session_replication_role = replica');
+    try {
+      await expect(database.query(`
+        update workshop_submissions
+        set review_queue_summary_envelope = jsonb_build_object(
+          'schemaVersion', 1,
+          'data', jsonb_build_object(
+            'packageId', package_id,
+            'packageType', 'mod',
+            'version', version,
+            'displayName', repeat('x', 1025)
+          )
+        )
+        where submission_id = $1
+      `, [ids.submission])).rejects.toThrow(
+        'workshop_submissions_review_queue_summary',
+      );
+    } finally {
+      await database.exec('set session_replication_role = origin');
+    }
+
+    await expect(database.query(`
+      update workshop_submissions
+      set review_queue_summary_envelope = review_queue_summary_envelope
+      where submission_id = $1
+    `, [ids.submission])).rejects.toThrow('Workshop submissions are immutable');
   });
 
   it('uses the exact PostgreSQL timestamp in queue keyset cursors', async () => {
@@ -717,9 +809,10 @@ describe('Drizzle Workshop review persistence', () => {
       value: { items: [{ submittedAt: '2026-07-19T00:00:00.001200Z' }] },
     });
 
-    const nextPage = await inTransaction((transaction) => persistence.listQueue(
-      transaction,
-      {
+    const queries: QueryLogEntry[] = [];
+    const nextPage = await inLoggedTransaction(
+      queries,
+      (transaction) => persistence.listQueue(transaction, {
         packageType: 'all',
         cursor: {
           submittedAt: '2026-07-19T00:00:00.001500Z',
@@ -727,12 +820,50 @@ describe('Drizzle Workshop review persistence', () => {
         },
         limit: 30,
         allowedPackageTypes: ['mod'],
-      },
-    ));
+      }),
+    );
     expect(nextPage).toMatchObject({
       ok: true,
       value: { items: [{ submissionId: ids.submission }] },
     });
+
+    const queueQuery = queries.find(({ query }) =>
+      query.includes('"workshop_submissions"."review_queue_summary_envelope"'));
+    expect(queueQuery).toBeDefined();
+    if (!queueQuery) return;
+    await database.exec('set enable_seqscan = off');
+    const fullQueryExplain = await database.query(
+      `explain (format json) ${queueQuery.query}`,
+      [...queueQuery.params],
+    );
+    expect(JSON.stringify(fullQueryExplain.rows)).not.toContain(
+      '"Node Type":"Seq Scan","Parent Relationship":"Inner",'
+      + '"Parallel Aware":false,"Async Capable":false,'
+      + '"Relation Name":"workshop_submissions"',
+    );
+
+    const keysetExplain = await database.query(`
+      explain (format json)
+      select submission_id
+      from workshop_submissions
+      where submitted_at < $1::timestamptz
+        or (submitted_at = $1::timestamptz and submission_id < $2::uuid)
+      order by submitted_at desc, submission_id desc
+      limit 31
+    `, ['2026-07-19T00:00:00.001500Z', ids.submission]);
+    expect(JSON.stringify(keysetExplain.rows)).toContain(
+      'workshop_submissions_review_queue_keyset_idx',
+    );
+
+    await expect(inTransaction((transaction) => persistence.listQueue(
+      transaction,
+      {
+        packageType: 'dlc',
+        cursor: null,
+        limit: 30,
+        allowedPackageTypes: ['mod'],
+      },
+    ))).resolves.toEqual({ ok: false, code: 'REVIEW_FORBIDDEN' });
   });
 
   it('audits claim renewal/release and rejects an old claim fence', async () => {

@@ -4,7 +4,9 @@ import {
   registryTrustDomainSchema,
   type RegistryTrustDomain,
 } from '@/modules/registry/domain';
-import { dymodPublicKeyRegistryCodec } from '@/modules/dymod/domain';
+import {
+  dymodPublicKeyRegistryCodec,
+} from '@/modules/dymod/domain';
 
 export type WorkshopRegistryBuildTrustKey = Readonly<{
   keyId: string;

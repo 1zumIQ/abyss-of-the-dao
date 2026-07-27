@@ -16,6 +16,7 @@ import {
   DYMOD_MAX_README_BYTES,
 } from '@/modules/dymod/domain';
 import { publicationFailureDataSchemaV1 } from '@/modules/publication/domain';
+import { releasePublicationIdSchema } from '@/modules/publication/domain/release-publication';
 import {
   validationInfrastructureFailureSchemaV1,
   validationRunStaleReasonSchemaV1,
@@ -41,7 +42,6 @@ export const WORKSHOP_EDITOR_VALIDATION_FINDINGS_PAGE_SIZE = 100;
 const timestampSchema = z.iso.datetime({ offset: true });
 const validationRunIdSchema = z.uuidv7();
 const submissionIdSchema = z.uuidv7();
-const releasePublicationIdSchema = z.uuidv7();
 
 export const workshopAuthoringAssetDescriptorSchemaV1 = z.strictObject({
   assetId: assetIdSchema,

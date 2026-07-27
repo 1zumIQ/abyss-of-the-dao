@@ -21,6 +21,8 @@ export const WORKSHOP_SOURCE_IMAGE_MAX_PIXELS = 40_000_000;
 export const WORKSHOP_SOURCE_IMAGE_MAX_EDGE = 8_192;
 export const WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE = 4_096;
 export const WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
+export const WORKSHOP_IMAGE_NORMALIZATION_GLOBAL_CONCURRENCY = 2;
+export const WORKSHOP_IMAGE_NORMALIZATION_ACCOUNT_CONCURRENCY = 1;
 export const WORKSHOP_IMAGE_LQIP_MAX_EDGE = 10;
 export const WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH = 2_048;
 export const WORKSHOP_RELEASE_MAX_IMAGE_COUNT = 100;
@@ -96,6 +98,30 @@ export const WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES = [
 export const workshopSourceImageMediaTypeSchema = z.enum(
   WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
 );
+
+export const workshopSourceImageDeclarationSchema = z.object({
+  mimeType: workshopSourceImageMediaTypeSchema,
+  byteLength: z.number()
+    .int()
+    .positive()
+    .max(WORKSHOP_RAW_IMAGE_MAX_BYTES)
+    .safe(),
+});
+
+export const workshopSourceImageMetadataSchema =
+  workshopSourceImageDeclarationSchema.extend({
+    width: z.number().int().positive().max(WORKSHOP_SOURCE_IMAGE_MAX_EDGE).safe(),
+    height: z.number().int().positive().max(WORKSHOP_SOURCE_IMAGE_MAX_EDGE).safe(),
+  }).superRefine((metadata, context) => {
+    if (metadata.width * metadata.height > WORKSHOP_SOURCE_IMAGE_MAX_PIXELS) {
+      context.addIssue({
+        code: 'custom',
+        path: ['width'],
+        message: 'Source image pixel count exceeds the Workshop limit',
+      });
+    }
+  });
+
 export const workshopImageNormalizerVersionSchema = z.enum(
   WORKSHOP_IMAGE_NORMALIZER_VERSIONS,
 );
@@ -394,6 +420,7 @@ export const workshopImageErrorCodeSchema = z.enum([
   'SOURCE_EDGE_LIMIT_EXCEEDED',
   'SOURCE_DECODE_FAILED',
   'NORMALIZED_SIZE_EXCEEDED',
+  'NORMALIZATION_CAPACITY_EXCEEDED',
   'NORMALIZATION_FAILED',
   'PRIVATE_IMAGE_NOT_FOUND',
   'PRIVATE_IMAGE_NOT_AVAILABLE',
@@ -414,6 +441,9 @@ export const workshopImageErrorSchemaV1 = createEnvelopeSchema(
 
 export type WorkshopSourceImageMediaType = z.infer<
   typeof workshopSourceImageMediaTypeSchema
+>;
+export type WorkshopSourceImageMetadata = z.infer<
+  typeof workshopSourceImageMetadataSchema
 >;
 export type WorkshopImageUploadPurpose = z.infer<
   typeof workshopImageUploadPurposeSchema

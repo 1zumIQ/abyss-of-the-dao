@@ -16,6 +16,7 @@ import { PackageGovernance } from '../package-governance';
 import {
   AdministrationDataFailure,
   AdministrationDataLoading,
+  AdministrationStaleData,
 } from './AdministrationDataState';
 import { useAdministrationPackages } from './hooks';
 
@@ -50,16 +51,35 @@ export function AdministrationPackagesData({
           returnTo={returnTo}
         />
       ) : state.data ? (
-        <PackageGovernance
-          deletion={query.deletion}
-          nextHref={nextHref}
-          onReadModelChanged={() => Promise.all(
-            workshopDataInvalidations.administrationPackageChanged(query)
-              .map((key) => mutate(key)),
-          )}
-          packageType={query.packageType}
-          packages={state.data}
-        />
+        state.error ? (
+          <AdministrationStaleData
+            error={state.error}
+            reset={() => { void state.mutate(); }}
+          >
+            <PackageGovernance
+              actionsDisabled
+              deletion={query.deletion}
+              nextHref={nextHref}
+              onReadModelChanged={() => Promise.all(
+                workshopDataInvalidations.administrationPackageChanged(query)
+                  .map((key) => mutate(key)),
+              )}
+              packageType={query.packageType}
+              packages={state.data}
+            />
+          </AdministrationStaleData>
+        ) : (
+          <PackageGovernance
+            deletion={query.deletion}
+            nextHref={nextHref}
+            onReadModelChanged={() => Promise.all(
+              workshopDataInvalidations.administrationPackageChanged(query)
+                .map((key) => mutate(key)),
+            )}
+            packageType={query.packageType}
+            packages={state.data}
+          />
+        )
       ) : state.error ? (
         <AdministrationDataFailure
           error={state.error}

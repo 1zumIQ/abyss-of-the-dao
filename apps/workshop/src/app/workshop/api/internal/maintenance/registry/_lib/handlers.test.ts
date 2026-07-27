@@ -11,7 +11,7 @@ const previewSecret = 'cHJldmlldy1yZWdpc3RyeS1tYWludGVuYW5jZS1zZWNyZXQ';
 const protectionSecret = 'preview-protection-bypass-secret';
 
 const execution = Object.freeze({
-  initialDrain: { succeededCount: 1, recoveredCount: 0 },
+  initialDrain: { succeededCount: 1, recoveredCount: 0, hasMore: false },
   action: {
     kind: 'snapshot_renewal' as const,
     requestId: '018f3000-0000-7000-8000-000000000001',
@@ -91,7 +91,7 @@ describe('Workshop Registry maintenance HTTP handler', () => {
     expect(getMaintenanceService).not.toHaveBeenCalled();
   });
 
-  it('returns an independent V1 result for one local environment', async () => {
+  it('writes an independent V2 result for one local environment', async () => {
     const relay = vi.fn<() => Promise<WorkshopRegistryMaintenanceExecution>>();
     const handlers = createWorkshopRegistryMaintenanceHttpHandlers({
       environment: {
@@ -109,7 +109,7 @@ describe('Workshop Registry maintenance HTTP handler', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     await expect(response.json()).resolves.toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
         environment: 'development',
         local: execution,

@@ -1,9 +1,11 @@
 import 'server-only';
 
-import {
-  workshopRequestIdentity,
-  type WorkshopDatabaseTransaction,
-} from '@/modules/identity/server';
+import type {
+  WorkshopRequestIdentity,
+} from '@/modules/identity/server/request-actor';
+import type {
+  WorkshopDatabaseTransaction,
+} from '@/platform/database/server/client';
 
 import { createDrizzleWorkshopPackageGovernancePersistence } from './drizzle-governance-persistence';
 import {
@@ -12,10 +14,11 @@ import {
 } from './governance-request-service';
 import { createWorkshopPackageGovernanceService } from './governance-service';
 
-export function createWorkshopPackageGovernanceRuntime():
-WorkshopPackageGovernanceRequestService {
+export function createWorkshopPackageGovernanceRuntime(
+  requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
+): WorkshopPackageGovernanceRequestService {
   return createWorkshopPackageGovernanceRequestService(
-    workshopRequestIdentity,
+    requestIdentity,
     createWorkshopPackageGovernanceService<WorkshopDatabaseTransaction>(
       createDrizzleWorkshopPackageGovernancePersistence(),
     ),
@@ -25,8 +28,9 @@ WorkshopPackageGovernanceRequestService {
 let runtime: WorkshopPackageGovernanceRequestService | undefined;
 
 /** Governance adapters are composed lazily only after the Workshop zone gate passes. */
-export function getWorkshopPackageGovernanceRequestService():
-WorkshopPackageGovernanceRequestService {
-  runtime ??= createWorkshopPackageGovernanceRuntime();
+export function getWorkshopPackageGovernanceRequestService(
+  requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
+): WorkshopPackageGovernanceRequestService {
+  runtime ??= createWorkshopPackageGovernanceRuntime(requestIdentity);
   return runtime;
 }

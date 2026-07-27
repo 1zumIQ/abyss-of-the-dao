@@ -21,7 +21,9 @@ import {
   workshopDraftIdSchema,
   workshopPackageRecordIdSchema,
 } from '@/modules/authoring/domain';
-import type { WorkshopAuthoringRequestService } from '@/modules/authoring/server';
+import type {
+  WorkshopAuthoringRequestService,
+} from '@/modules/authoring/server/request-service';
 import { draftStylePathSchemaV1, entryIdSchema, variantIdSchema } from '@/modules/content/domain';
 import {
   DYMOD_MAX_CSS_FILE_BYTES,

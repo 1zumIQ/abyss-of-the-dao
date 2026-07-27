@@ -16,13 +16,13 @@ import {
   dymodTrustDomainSchema,
 } from '@/modules/dymod/domain';
 import {
-  releasePublicationInputDataSchemaV1,
-  releasePublicationInputEnvelopeSchemaV1,
-} from '@/modules/review/domain';
-import {
   trustedCatalogSnapshotPersistedEnvelopeSchema,
 } from '@/modules/resolution/domain';
 
+import {
+  releasePublicationInputDataSchemaV1,
+  releasePublicationInputEnvelopeSchemaV1,
+} from './release-publication-input';
 import {
   packageReleaseIdSchema,
   publicationEnvironmentSchema,

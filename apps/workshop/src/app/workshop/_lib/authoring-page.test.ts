@@ -56,7 +56,7 @@ describe('Workshop authoring RSC prop budget', () => {
       'export const loadEditorPageBundle = privateWorkshopPageLoader(cache(',
     );
     expect(loaderSource).toContain(
-      'workshopAuthoringReadModelRequestService.getEditorPageBundle(',
+      'authoringRuntime().readModelRequestService.getEditorPageBundle(',
     );
     expect(routeSources.every((source) => (
       source.includes('loadEditorPageBundle(draftId)')

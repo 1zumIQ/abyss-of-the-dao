@@ -106,6 +106,27 @@ beforeEach(() => {
 });
 
 describe('PackageModerationAction', () => {
+  it('closes a portal dialog and disables its trigger when data becomes stale', () => {
+    const view = renderAction();
+    openAndFill();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    view.rerender(
+      <PackageModerationAction
+        availability="available"
+        availabilityRevision={8}
+        availabilityUpdatedAt="2026-07-19T00:00:00.000Z"
+        disabled
+        onReadModelChanged={mocks.readModelChanged}
+        packageId={packageId}
+        packageRecordId={packageRecordId}
+      />,
+    );
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `下架 ${packageId}` })).toBeDisabled();
+  });
+
   it('reuses the V2 mutation ID only while an exact retry outcome is unknown', async () => {
     mocks.sendMutation
       .mockRejectedValueOnce(new mocks.MutationError(
@@ -169,7 +190,7 @@ describe('PackageModerationAction', () => {
     openAndFill();
 
     submit();
-    await screen.findByText('页面状态已变化，请刷新后重新确认。');
+    await screen.findByText('内容包状态已变化，请读取最新状态后重新确认。');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mocks.sendMutation).toHaveBeenCalledTimes(1);
     expect(mocks.readModelChanged).toHaveBeenCalledTimes(1);

@@ -67,6 +67,8 @@ it('reconciles an already-switched Registry pointer as durable success', async (
     'register_attempt',
     'plan_objects',
     'publish_assets',
+    'publish_assets',
+    'publish_assets',
     'build_artifact',
     'prepare_registry_publication',
     'publish_registry_snapshot',

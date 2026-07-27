@@ -9,7 +9,7 @@ import {
   createUpstashArtifactRedisBoundary,
   getWorkshopMaterializedRegistryRuntime,
   readArtifactRedisConfig,
-} from '@/modules/registry/server';
+} from '@/modules/registry/server/download-ranking-runtime';
 
 import { createDownloadRankingHttpHandlers } from './download-ranking-handler';
 import { workshopRegistryHttpError } from './http';

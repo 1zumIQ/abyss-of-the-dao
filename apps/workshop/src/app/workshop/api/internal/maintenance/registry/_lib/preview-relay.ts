@@ -6,7 +6,7 @@ import {
   type WorkshopPreviewMaintenanceVariable,
 } from '../../_lib/preview-relay';
 import {
-  workshopRegistryMaintenanceSummarySchemaV1,
+  workshopRegistryMaintenanceSummaryCodec,
   type WorkshopRegistryMaintenanceExecution,
 } from '@/modules/registry/domain';
 
@@ -56,7 +56,7 @@ export function createWorkshopPreviewRegistryMaintenanceRelay(
     environment: options.environment,
     fetchImplementation: options.fetchImplementation,
     createError: createRelayError,
-    responseSchema: workshopRegistryMaintenanceSummarySchemaV1,
+    responseSchema: workshopRegistryMaintenanceSummaryCodec.decodedSchema,
     projectPreviewExecution: (response) => {
       if (
         response.data.environment !== 'preview'

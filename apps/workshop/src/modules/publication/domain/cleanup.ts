@@ -5,7 +5,6 @@ import {
 import { z } from 'zod';
 
 import { sha256Schema } from '@/modules/content/domain';
-import { releasePublicationIdSchema } from '@/modules/review/domain';
 
 import {
   PUBLICATION_ARTIFACT_CONTENT_TYPE,
@@ -13,6 +12,7 @@ import {
   publicationObjectDescriptorSchemaV1,
   publicationObjectDestinationSchemaV1,
 } from './object-ledger';
+import { releasePublicationIdSchema } from './release-publication';
 import {
   PUBLICATION_MAX_OBJECTS,
   blobCleanupBatchIdSchema,

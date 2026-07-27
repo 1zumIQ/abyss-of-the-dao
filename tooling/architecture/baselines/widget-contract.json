@@ -89,6 +89,10 @@
       "daoyuan-term-widget.min.js",
       "daoyuan-term-widget.runtime.js",
       "daoyuan-term-widget.runtime.min.js",
+      "daoyuan-workshop-controller.js",
+      "daoyuan-workshop-controller.min.js",
+      "daoyuan-workshop.js",
+      "daoyuan-workshop.min.js",
       "manifest.json",
       "term-index/latest.json",
       "term-index/v49.json",
@@ -117,9 +121,13 @@
           "term-index/v50.json",
           "term-index/v51.json",
           "term-index/v52.json"
-        ]
+        ],
+        "workshop": "daoyuan-workshop.js",
+        "workshopController": "daoyuan-workshop-controller.js",
+        "workshopControllerMin": "daoyuan-workshop-controller.min.js",
+        "workshopMin": "daoyuan-workshop.min.js"
       },
-      "schemaVersion": 3,
+      "schemaVersion": 4,
       "sourceVersion": "v52"
     },
     "supportedChannels": [

@@ -14,7 +14,6 @@ import {
 } from '@/platform/database/schema';
 import {
   withWorkshopDb,
-  type WorkshopDatabase,
   type WorkshopDatabaseExecutor,
 } from '@/platform/database/server';
 import { and, asc, eq, isNull, or, sql } from 'drizzle-orm';
@@ -29,8 +28,10 @@ import type {
   WorkshopRevokeRoleRecord,
   WorkshopStatusMutationRecord,
 } from './rbac-persistence';
+import type { WorkshopDatabaseTransaction } from './drizzle-profile-persistence';
+import { wouldRemoveLastActiveWorkshopAdministrator } from './last-active-administrator';
 
-type WorkshopTransaction = Parameters<Parameters<WorkshopDatabase['transaction']>[0]>[0];
+type WorkshopTransaction = WorkshopDatabaseTransaction;
 
 const failure = (code: WorkshopRbacFailureCode): WorkshopRbacFailure => ({
   ok: false,
@@ -101,22 +102,6 @@ function nextSecurityRevision(current: number): number {
     throw new Error('Workshop security revision is outside the supported range');
   }
   return current + 1;
-}
-
-async function countActiveAdmins(transaction: WorkshopTransaction): Promise<number> {
-  const [row] = await transaction
-    .select({ count: sql<number>`count(*)::integer` })
-    .from(workshopRoleGrants)
-    .innerJoin(
-      workshopPublisherProfiles,
-      eq(workshopPublisherProfiles.profileId, workshopRoleGrants.profileId),
-    )
-    .where(and(
-      eq(workshopRoleGrants.role, 'admin'),
-      isNull(workshopRoleGrants.revokedAt),
-      eq(workshopPublisherProfiles.status, 'active'),
-    ));
-  return row?.count ?? 0;
 }
 
 async function advanceSecurityRevision(
@@ -283,11 +268,16 @@ export function createDrizzleWorkshopRbacPersistence(
             },
           };
         }
-        if (
-          record.role === 'admin'
-          && context.targetProfile.status === 'active'
-          && await countActiveAdmins(transaction) <= 1
-        ) {
+        if (await wouldRemoveLastActiveWorkshopAdministrator(transaction, {
+          before: {
+            status: context.targetProfile.status,
+            hasAdminRole: record.role === 'admin',
+          },
+          after: {
+            status: context.targetProfile.status,
+            hasAdminRole: false,
+          },
+        })) {
           return failure('FORBIDDEN');
         }
 
@@ -350,12 +340,17 @@ export function createDrizzleWorkshopRbacPersistence(
             eq(workshopRoleGrants.role, 'admin'),
             isNull(workshopRoleGrants.revokedAt),
           ));
-        if (
-          record.status === 'banned'
-          && context.targetProfile.status === 'active'
-          && targetAdminGrant
-          && await countActiveAdmins(transaction) <= 1
-        ) {
+        const targetHasAdminRole = targetAdminGrant !== undefined;
+        if (await wouldRemoveLastActiveWorkshopAdministrator(transaction, {
+          before: {
+            status: context.targetProfile.status,
+            hasAdminRole: targetHasAdminRole,
+          },
+          after: {
+            status: record.status,
+            hasAdminRole: targetHasAdminRole,
+          },
+        })) {
           return failure('FORBIDDEN');
         }
 

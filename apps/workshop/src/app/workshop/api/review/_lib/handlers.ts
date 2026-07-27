@@ -18,7 +18,7 @@ import {
   releaseReviewClaimCommandSchemaV1,
   reviewClaimTransportResponseSchemaV1,
   reviewDecisionTransportResponseSchemaV1,
-  reviewDiffMetadataTransportResponseSchemaV1,
+  reviewDiffDataTransportResponseSchemaV1,
   reviewQueueTransportResponseSchemaV1,
   reviewSubmissionDetailTransportResponseSchemaV1,
   reviewSubmissionEntryRawTransportResponseSchemaV1,
@@ -31,7 +31,7 @@ import {
   type GetReviewSubmissionCommandV1,
   type ListReviewQueueQueryV1,
   type ReleaseReviewClaimCommandV1,
-  type ReviewDiffMetadataTransportV1,
+  type ReviewDiffDataTransportV1,
   type ReviewQueueTransportV1,
   type ReviewSubmissionDetailTransportV1,
   type ReviewSubmissionEntryRawTransportV1,
@@ -177,7 +177,7 @@ export type WorkshopReviewRouteService = Readonly<{
     request: Request,
     command: GetReviewSubmissionCommandV1,
     environment?: WorkshopEnvironment,
-  ) => Promise<ReviewDiffMetadataTransportV1>;
+  ) => Promise<ReviewDiffDataTransportV1>;
   getRejection: (
     request: Request,
     command: GetReviewSubmissionCommandV1,
@@ -611,7 +611,7 @@ export function createWorkshopReviewHttpHandlers(
         submissionCommand(parameters.submissionId),
         dependencies.environment,
       );
-      return workshopBrowserJsonResponse(reviewDiffMetadataTransportResponseSchemaV1, {
+      return workshopBrowserJsonResponse(reviewDiffDataTransportResponseSchemaV1, {
         schemaVersion: WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION,
         data: diff,
       }, { headers: WORKSHOP_REVIEW_NO_STORE_HEADERS });

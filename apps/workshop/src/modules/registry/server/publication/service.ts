@@ -10,26 +10,22 @@ import type {
   DymodSigningKeyring,
   DymodTrustedPublicKeyRegistry,
 } from '@/modules/dymod/server';
-import {
-  publicationExecutionFenceSchemaV1,
-  publicationFailureDataSchemaV1,
-  publicationWorkflowRecoveredRegistryResultSchema,
-  publicationWorkflowFailureRecordSchemaV2,
-  publicationWorkflowPublishRegistryResultSchema,
-  type ClassifiedPublicationWorkflowFailure,
-  type PublicationFailureV1,
-  type PublicationWorkflowFailureRecordStepResultDataV2,
-  type PublicationWorkflowPublishRegistryResult,
-  type WorkshopRegistryPublicationWorkflowStepService,
+import type {
+  ClassifiedPublicationWorkflowFailure,
+  PackageReleasePrivateDataV3,
+  PublicationExecutionFenceV1,
+  PublicationFailureV1,
+  PublicationWorkflowFailureRecordV2,
+  PublicationWorkflowFailureRecordStepResultDataV2,
+  PublicationWorkflowPublishRegistryResult,
+  WorkshopRegistryPublicationWorkflowStepService,
 } from '@/modules/publication/domain';
-import {
-  classifyPublicationFailure,
-  projectPackageRelease,
-  type PublicationFinalizationRead,
-  type PublicationPersistenceResult,
-  type WorkshopPublicationPersistence,
-  type WorkshopPublicationTransactionRunner,
-} from '@/modules/publication/server';
+import type {
+  PublicationFinalizationRead,
+  PublicationPersistenceResult,
+  WorkshopPublicationPersistence,
+  WorkshopPublicationTransactionRunner,
+} from '@/modules/publication/server/persistence';
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
@@ -104,6 +100,7 @@ import {
 import {
   RegistryReleaseDocumentProjectionError,
   projectReleaseDocumentWireV2,
+  type RegistryReleaseDocumentPublicationPort,
 } from './release-document-projector';
 import { createEd25519RegistrySnapshotDescriptorSignerV1 } from './signer';
 
@@ -111,6 +108,28 @@ const REGISTRY_CLAIM_LEASE_SECONDS = 10 * 60;
 const REGISTRY_CURRENT_CACHE_MAX_AGE_SECONDS = 60;
 
 export type RegistryPublicationCardManifestLoader = () => Promise<readonly unknown[]>;
+
+export type WorkshopRegistryPublicationBusinessPort =
+RegistryReleaseDocumentPublicationPort & Readonly<{
+  parseExecutionFence(input: unknown): PublicationExecutionFenceV1;
+  parseFailure(input: unknown): PublicationFailureV1;
+  parseRecoveredRegistryResult(
+    input: unknown,
+  ): PublicationWorkflowPublishRegistryResult & Readonly<{
+    recovery: 'recovered';
+  }>;
+  parseFailureRecord(input: unknown): PublicationWorkflowFailureRecordV2;
+  parsePublishRegistryResult(
+    input: unknown,
+  ): PublicationWorkflowPublishRegistryResult;
+  classifyFinalizationFailure(
+    error: unknown,
+  ): ClassifiedPublicationWorkflowFailure;
+  projectPackageRelease(
+    read: PublicationFinalizationRead,
+    publishedAt: string,
+  ): PackageReleasePrivateDataV3;
+}>;
 
 export type WorkshopRegistryPublicationService =
   & WorkshopRegistryPublicationWorkflowStepService
@@ -126,6 +145,7 @@ export type CreateWorkshopRegistryPublicationServiceOptions<Transaction> = Reado
   trustedPublicKeys: DymodTrustedPublicKeyRegistry;
   contentBaseUrl: string;
   loadCardManifests: RegistryPublicationCardManifestLoader;
+  publicationBusiness: WorkshopRegistryPublicationBusinessPort;
   generateId?: () => string;
   now?: () => string;
 }>;
@@ -372,6 +392,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     signingKeys,
     trustedPublicKeys,
     loadCardManifests,
+    publicationBusiness,
   } = options;
   const generateId = options.generateId ?? uuidV7;
   const now = options.now ?? (() => new Date().toISOString());
@@ -677,7 +698,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     transaction: Transaction,
     fenceInput: unknown,
   ): Promise<LockedReleasePublicationProjectionFacts> {
-    const fence = publicationExecutionFenceSchemaV1.parse(fenceInput);
+    const fence = publicationBusiness.parseExecutionFence(fenceInput);
     const finalization = unwrapPublicationResult(
       await publicationPersistence.readFinalization(transaction, fence),
     );
@@ -716,7 +737,10 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       );
     }
 
-    const document = projectReleaseDocumentWireV2(finalization);
+    const document = projectReleaseDocumentWireV2(
+      finalization,
+      publicationBusiness,
+    );
     const documentBytes = encodeRegistryCanonicalJson(
       releaseDocumentWireSchemaV2,
       document,
@@ -952,6 +976,66 @@ export function createWorkshopRegistryPublicationService<Transaction>(
         'source_integrity',
         false,
         'The metadata drainer claimed a release-owned request',
+      );
+    }
+    return Object.freeze({
+      fence: Object.freeze({
+        requestId: claimed.claim.request.requestId,
+        claimToken: claimed.claim.request.claimToken,
+      }),
+      request: claimed.claim.request,
+    });
+  }
+
+  async function claimPreparedSnapshotRenewal(
+    requestId: string,
+  ): Promise<
+    | ClaimedRegistryRequest
+    | Extract<RegistryMetadataQueueDrainResult, { status: 'empty' | 'blocked' }>
+  > {
+    const claimToken = generateId();
+    const claimed = await runTransaction((transaction) => (
+      registryPersistence.claimNextRequest(transaction, {
+        environment: blobPlatform.environment,
+        trustDomain: signingKeys.trustDomain,
+        claimedBy: 'registry-descriptor-renewer',
+        claimToken,
+        leaseSeconds: REGISTRY_CLAIM_LEASE_SECONDS,
+        claimScope: 'renewal',
+        expectedRequestId: requestId,
+      })
+    ));
+    if (claimed.status === 'empty') {
+      return Object.freeze({ status: 'empty' as const });
+    }
+    if (claimed.status === 'reconciliation_required') {
+      throw serviceError(
+        'REGISTRY_RENEWAL_CLAIM_INVALID',
+        'source_integrity',
+        false,
+        'Descriptor renewal received a release reconciliation handoff',
+      );
+    }
+    if (claimed.status === 'busy') {
+      return Object.freeze({
+        status: 'blocked' as const,
+        requestId: claimed.requestId,
+        kind: claimed.kind,
+        reason: claimed.kind === 'release_published'
+          ? 'release_workflow' as const
+          : 'active_writer' as const,
+        leaseExpiresAt: claimed.leaseExpiresAt,
+      });
+    }
+    if (
+      claimed.claim.request.requestId !== requestId
+      || claimed.claim.request.kind !== 'snapshot_renewal'
+    ) {
+      throw serviceError(
+        'REGISTRY_RENEWAL_CLAIM_INVALID',
+        'source_integrity',
+        false,
+        'Descriptor renewal claimed a different Registry request',
       );
     }
     return Object.freeze({
@@ -1338,7 +1422,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
   }
 
   async function finalizeAfterCas(
-    publicationFence: ReturnType<typeof publicationExecutionFenceSchemaV1.parse>,
+    publicationFence: PublicationExecutionFenceV1,
     registryFence: RegistryPublicationFence,
     snapshotId: string,
     currentEtag: string,
@@ -1370,7 +1454,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
         publicationFence,
         finalization,
       ));
-      const release = projectPackageRelease(
+      const release = publicationBusiness.projectPackageRelease(
         finalization,
         observedRequest.source.release.publishedAt,
       );
@@ -1416,7 +1500,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
         changed: materialized.changed || registryFinalized.changed || completed.changed,
       });
     });
-    return publicationWorkflowPublishRegistryResultSchema.parse({ ...result, recovery });
+    return publicationBusiness.parsePublishRegistryResult({ ...result, recovery });
   }
 
   async function switchPointerAndFinalize<Result>(
@@ -1572,7 +1656,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       verifiedIndex = await readVerifiedHistoricalIndex(state.snapshot);
     }
     requireReleaseVisibleInIndex(verifiedIndex.current, request);
-    return publicationWorkflowRecoveredRegistryResultSchema.parse({
+    return publicationBusiness.parseRecoveredRegistryResult({
       releaseId: request.plannedReleaseId,
       changed: false,
       recovery: 'recovered',
@@ -1584,7 +1668,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       'prepareRegistryPublication'
     ]>[0],
   ): Promise<Readonly<{ registryRequestId: string }>> {
-    const fence = publicationExecutionFenceSchemaV1.parse(input.fence);
+    const fence = publicationBusiness.parseExecutionFence(input.fence);
     const idempotencyKey = releaseRequestIdempotencyKey(fence);
     const prepared = await runTransaction(async (transaction) => {
       const replay = await registryPersistence.readRequestByIdempotencyKey(
@@ -1683,7 +1767,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       'publishRegistrySnapshot'
     ]>[0],
   ): Promise<PublicationWorkflowPublishRegistryResult> {
-    const publicationFence = publicationExecutionFenceSchemaV1.parse(input.fence);
+    const publicationFence = publicationBusiness.parseExecutionFence(input.fence);
     const existingRequest = await runTransaction((transaction) => (
       registryPersistence.readRequest(transaction, input.registryRequestId)
     ));
@@ -1838,13 +1922,21 @@ export function createWorkshopRegistryPublicationService<Transaction>(
         'The metadata drainer cannot finalize a release-owned request',
       );
     }
-    const finalized = await runTransaction((transaction) => (
-      registryPersistence.finalizePostCas(transaction, {
+    const { finalized, hasMore } = await runTransaction(async (transaction) => {
+      const finalizedResult = await registryPersistence.finalizePostCas(transaction, {
         fence: claimed.fence,
         snapshotId,
         currentEtag,
-      })
-    ));
+      });
+      const queueHasMore = await registryPersistence.hasQueuedRequests(transaction, {
+        environment: blobPlatform.environment,
+        trustDomain: signingKeys.trustDomain,
+      });
+      return Object.freeze({
+        finalized: finalizedResult,
+        hasMore: queueHasMore,
+      });
+    });
     return Object.freeze({
       status: 'succeeded',
       requestId: claimed.request.requestId,
@@ -1852,21 +1944,22 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       generation: finalized.generation,
       changed: finalized.changed,
       recovery,
+      hasMore,
     });
   }
 
-  async function drainNextMetadataRequest(): Promise<RegistryMetadataQueueDrainResult> {
-    const claimed = await claimNextMetadataRequest();
-    if ('status' in claimed) return claimed;
-    if (claimed.request.kind === 'release_published') {
+  async function publishClaimedMetadataRequest(
+    claimed: ClaimedRegistryRequest,
+  ): Promise<RegistryMetadataQueueDrainResult> {
+    const kind = claimed.request.kind;
+    if (kind === 'release_published') {
       throw serviceError(
         'REGISTRY_METADATA_CLAIM_INVALID',
         'source_integrity',
         false,
-        'The metadata drainer claimed a release-owned request',
+        'The metadata publisher claimed a release-owned request',
       );
     }
-
     const execution: { phase: RegistryExecutionPhase } = { phase: 'prepare' };
     try {
       const existingSnapshot = await runTransaction((transaction) => (
@@ -1942,7 +2035,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
         return Object.freeze({
           status: 'reconciliation_required',
           requestId: claimed.request.requestId,
-          kind: claimed.request.kind,
+          kind,
           failure: persistedFailure,
         });
       }
@@ -1963,7 +2056,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
           return Object.freeze({
             status: 'reconciliation_required',
             requestId: claimed.request.requestId,
-            kind: claimed.request.kind,
+            kind,
             failure: persistedFailure,
           });
         }
@@ -1972,10 +2065,24 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       return Object.freeze({
         status: 'failed',
         requestId: claimed.request.requestId,
-        kind: claimed.request.kind,
+        kind,
         failure: persistedFailure,
       });
     }
+  }
+
+  async function drainNextMetadataRequest(): Promise<RegistryMetadataQueueDrainResult> {
+    const claimed = await claimNextMetadataRequest();
+    if ('status' in claimed) return claimed;
+    return publishClaimedMetadataRequest(claimed);
+  }
+
+  async function publishPreparedSnapshotRenewal(
+    requestId: string,
+  ): Promise<RegistryMetadataQueueDrainResult> {
+    const claimed = await claimPreparedSnapshotRenewal(requestId);
+    if ('status' in claimed) return claimed;
+    return publishClaimedMetadataRequest(claimed);
   }
 
   function classifyFailure(
@@ -1986,7 +2093,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
   ): ClassifiedPublicationWorkflowFailure {
     if (error instanceof RegistryPublicationServiceError) {
       return Object.freeze({
-        failure: publicationFailureDataSchemaV1.parse({
+        failure: publicationBusiness.parseFailure({
           code: error.code,
           classification: error.classification,
           retryable: error.retryable,
@@ -1998,7 +2105,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       const retryable = error.code === 'infrastructure'
         || error.code === 'post_cas_reconciliation_required';
       return Object.freeze({
-        failure: publicationFailureDataSchemaV1.parse({
+        failure: publicationBusiness.parseFailure({
           code: retryable
             ? 'REGISTRY_PERSISTENCE_UNAVAILABLE'
             : 'REGISTRY_PERSISTENCE_STATE_INVALID',
@@ -2015,7 +2122,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       || error instanceof RegistryReleaseDocumentProjectionError
     ) {
       return Object.freeze({
-        failure: publicationFailureDataSchemaV1.parse({
+        failure: publicationBusiness.parseFailure({
           code: 'REGISTRY_CONTENT_PROJECTION_INVALID',
           classification: 'source_integrity',
           retryable: false,
@@ -2025,7 +2132,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     }
     if (error instanceof RegistryImmutableObjectPublicationError) {
       return Object.freeze({
-        failure: publicationFailureDataSchemaV1.parse({
+        failure: publicationBusiness.parseFailure({
           code: 'REGISTRY_OBJECT_VERIFICATION_FAILED',
           classification: 'object_verification',
           retryable: false,
@@ -2033,10 +2140,8 @@ export function createWorkshopRegistryPublicationService<Transaction>(
         }),
       });
     }
-    return classifyPublicationFailure(
-      phase === 'prepare_registry_publication' ? 'finalization' : 'finalization',
-      error,
-    );
+    void phase;
+    return publicationBusiness.classifyFinalizationFailure(error);
   }
 
   async function recordExecutionFailure(
@@ -2044,7 +2149,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       'recordExecutionFailure'
     ]>[0],
   ): Promise<PublicationWorkflowFailureRecordStepResultDataV2> {
-    const record = publicationWorkflowFailureRecordSchemaV2.parse(rawRecord);
+    const record = publicationBusiness.parseFailureRecord(rawRecord);
     if (
       record.phase.owner !== 'registry'
       || record.address.generation === null
@@ -2064,7 +2169,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       });
       return Object.freeze({ status: 'recorded' });
     }
-    const publicationFence = publicationExecutionFenceSchemaV1.parse(record.address);
+    const publicationFence = publicationBusiness.parseExecutionFence(record.address);
     const requestId = record.phase.registryRequestId ?? await runTransaction(
       async (transaction) => (
         await registryPersistence.readRequestByIdempotencyKey(transaction, {
@@ -2142,7 +2247,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
         );
         return Object.freeze({
           status: 'recovered_succeeded',
-          value: publicationWorkflowRecoveredRegistryResultSchema.parse(recovered),
+          value: publicationBusiness.parseRecoveredRegistryResult(recovered),
         });
       }
       const state = await readSwitchState(claimed.fence);
@@ -2188,6 +2293,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     prepareRegistryPublication,
     publishRegistrySnapshot,
     drainNextMetadataRequest,
+    publishPreparedSnapshotRenewal,
     readMaintenanceBase,
     prepareMaintenanceRequest,
     classifyFailure,

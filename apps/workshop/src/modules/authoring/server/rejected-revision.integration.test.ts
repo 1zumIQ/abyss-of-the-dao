@@ -339,10 +339,10 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
         submission_id, package_record_id, package_id, work_item_id, draft_id,
         revision, snapshot_id, snapshot_hash, validation_run_id, ruleset_version,
         ruleset_manifest_hash, report_hash, content_envelope, content_hash,
-        payload_bytes, version, submitted_by_profile_id
+        payload_bytes, review_queue_summary_envelope, version, submitted_by_profile_id
       ) values (
         $1, $2, $3, $4, $5, 7, $6, $7, $8, 'workshop-v1',
-        $9, $10, $11::jsonb, $12, $13, '1.2.3', $14
+        $9, $10, $11::jsonb, $12, $13, $14::jsonb, '1.2.3', $15
       )
     `, [
       submissionId,
@@ -358,6 +358,15 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
       JSON.stringify(envelope),
       encoded.contentHash,
       encoded.payloadBytes,
+      JSON.stringify({
+        schemaVersion: 1,
+        data: {
+          packageId: envelope.data.package.id,
+          packageType: envelope.data.package.type,
+          version: envelope.data.package.version,
+          displayName: envelope.data.package.displayName,
+        },
+      }),
       ownerProfileId,
     ]);
     await testDatabase.database.query(`

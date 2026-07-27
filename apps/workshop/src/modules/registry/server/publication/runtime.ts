@@ -2,22 +2,28 @@ import 'server-only';
 
 import {
   readWorkshopDymodSigningConfiguration,
-} from '@/modules/dymod/server';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
+  type DymodSigningKeyring,
+} from '@/modules/dymod/server/signing-config';
+import type {
+  WorkshopDatabaseTransaction,
+} from '@/platform/database/server/client';
 import type {
   WorkshopRegistryPublicationWorkflowStepService,
 } from '@/modules/publication/domain';
-import {
-  assertWorkshopPublicationSigningKeyIsolation,
-  createDrizzleWorkshopPublicationPersistence,
-  resolveWorkshopPublicationRuntimeConfiguration,
-} from '@/modules/publication/server';
+import type {
+  WorkshopPublicationPersistence,
+} from '@/modules/publication/server/persistence';
 import {
   createVercelBlobPlatform,
   createVercelRegistryCurrentPointerStore,
+} from '@/platform/blob/server/vercel-blob-adapter';
+import {
   resolveWorkshopRuntimeBlobConfig,
-} from '@/platform/blob/server';
-import { resolveWorkshopRuntimeDatabaseConfig, withWorkshopDb } from '@/platform/database/server';
+} from '@/platform/blob/server/runtime-config';
+import {
+  resolveWorkshopRuntimeDatabaseConfig,
+} from '@/platform/database/server/runtime-config';
+import { withWorkshopDb } from '@/platform/database/server/client';
 
 import {
   loadPublishedWorkshopRegistryCardCatalog,
@@ -34,6 +40,7 @@ import {
 } from './maintenance';
 import {
   createWorkshopRegistryPublicationService,
+  type WorkshopRegistryPublicationBusinessPort,
 } from './service';
 
 export type WorkshopRegistryPublicationRuntime = Readonly<{
@@ -42,10 +49,24 @@ export type WorkshopRegistryPublicationRuntime = Readonly<{
   maintenanceService: WorkshopRegistryMaintenanceService;
 }>;
 
+export type WorkshopRegistryPublicationCompositionPort = Readonly<{
+  environment: 'preview' | 'production';
+  trustDomain: 'preview' | 'production';
+  publicOrigin: string;
+  publicationPersistence: WorkshopPublicationPersistence<
+    WorkshopDatabaseTransaction
+  >;
+  publicationBusiness: WorkshopRegistryPublicationBusinessPort;
+  assertSigningKeyIsolation(
+    signingKeys: DymodSigningKeyring,
+    environment: Readonly<Record<string, string | undefined>>,
+  ): void;
+}>;
+
 export function createWorkshopRegistryPublicationRuntime(
+  publication: WorkshopRegistryPublicationCompositionPort,
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): WorkshopRegistryPublicationRuntime {
-  const publication = resolveWorkshopPublicationRuntimeConfiguration(environment);
   const database = resolveWorkshopRuntimeDatabaseConfig(environment);
   const blob = resolveWorkshopRuntimeBlobConfig(environment);
   const signing = readWorkshopDymodSigningConfiguration(environment);
@@ -61,7 +82,7 @@ export function createWorkshopRegistryPublicationRuntime(
     );
   }
 
-  assertWorkshopPublicationSigningKeyIsolation(signing.signingKeys, environment);
+  publication.assertSigningKeyIsolation(signing.signingKeys, environment);
 
   const loadCardManifests = async () => (
     await loadPublishedWorkshopRegistryCardCatalog()
@@ -70,7 +91,8 @@ export function createWorkshopRegistryPublicationRuntime(
     WorkshopDatabaseTransaction
   >({
     registryPersistence: createDrizzleRegistryPublicationPersistence(),
-    publicationPersistence: createDrizzleWorkshopPublicationPersistence(),
+    publicationPersistence: publication.publicationPersistence,
+    publicationBusiness: publication.publicationBusiness,
     runTransaction: (operation) => withWorkshopDb(
       (workshopDatabase) => workshopDatabase.transaction(operation),
       environment,
@@ -94,28 +116,4 @@ export function createWorkshopRegistryPublicationRuntime(
     metadataQueueDrainer: service,
     maintenanceService,
   });
-}
-
-let runtime: WorkshopRegistryPublicationRuntime | undefined;
-
-/** Registry publication secrets and remote clients are resolved lazily. */
-export function getWorkshopRegistryPublicationRuntime():
-WorkshopRegistryPublicationRuntime {
-  runtime ??= createWorkshopRegistryPublicationRuntime();
-  return runtime;
-}
-
-export function getWorkshopRegistryPublicationWorkflowStepService():
-WorkshopRegistryPublicationWorkflowStepService {
-  return getWorkshopRegistryPublicationRuntime().stepService;
-}
-
-export function getWorkshopRegistryMetadataQueueDrainer():
-WorkshopRegistryMetadataQueueDrainer {
-  return getWorkshopRegistryPublicationRuntime().metadataQueueDrainer;
-}
-
-export function getWorkshopRegistryMaintenanceService():
-WorkshopRegistryMaintenanceService {
-  return getWorkshopRegistryPublicationRuntime().maintenanceService;
 }

@@ -4,6 +4,7 @@ import {
   grantWorkshopPublisherRoleCommandSchemaV1,
   setWorkshopPublisherStatusCommandSchemaV1,
   workshopPublisherAdministrationAuditCodec,
+  workshopPublisherDetailReadModelSchemaV1,
   workshopPublisherReleaseHistoryItemSchemaV1,
   workshopPublisherSummarySchemaV1,
   type WorkshopPublisherAdministrationAuditDataV1,
@@ -104,7 +105,7 @@ describe('Workshop publisher administration contracts', () => {
 
   it('preserves auth-valid Discord display data in safe publisher DTOs', () => {
     const decomposedDisplayName = 'Cafe\u0301';
-    expect(workshopPublisherSummarySchemaV1.parse({
+    const summary = {
       publisherId,
       securityRevision: 0,
       username: decomposedDisplayName,
@@ -117,9 +118,21 @@ describe('Workshop publisher administration contracts', () => {
       packageCount: 0,
       publishedPackageCount: 0,
       releaseCount: 0,
-    })).toMatchObject({
+    };
+    expect(workshopPublisherSummarySchemaV1.parse(summary)).toMatchObject({
       username: decomposedDisplayName,
       displayName: decomposedDisplayName,
+    });
+    expect(workshopPublisherDetailReadModelSchemaV1.parse(summary)).toEqual({
+      ...summary,
+      viewerIsTarget: false,
+    });
+    expect(workshopPublisherDetailReadModelSchemaV1.parse({
+      ...summary,
+      viewerIsTarget: true,
+    })).toEqual({
+      ...summary,
+      viewerIsTarget: true,
     });
   });
 

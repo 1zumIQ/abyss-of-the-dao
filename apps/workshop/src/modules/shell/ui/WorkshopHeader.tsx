@@ -5,10 +5,10 @@ import { Button } from '@daoyuan/ui/button';
 import type { Route } from 'next';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useRef, type ReactNode } from 'react';
 
 import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
 import { WorkshopNavIcon, type WorkshopNavIconName } from './WorkshopNavIcon';
-import { WorkshopTavernConnectionBadge } from './WorkshopTavernConnectionBadge';
 import {
   WorkshopDrawer,
   WorkshopDrawerClose,
@@ -63,17 +63,32 @@ const NAV_ITEMS: readonly NavItem[] = [
   },
 ];
 
-export function WorkshopHeader() {
+export function WorkshopHeader({
+  brandAccessory,
+}: Readonly<{
+  brandAccessory?: ReactNode;
+}>) {
   const pathname = usePathname() ?? '';
   const creatorActive = NAV_ITEMS[2].isActive(pathname);
   const auth = useWorkshopBrowserAuth();
   const embedMode = useWorkshopEmbedMode();
   const openAdministrationInNewWindow = embedMode === 'embed';
+  const mobileNavigationTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const accountSettingsFocusReturnTarget = auth.dialog?.kind === 'settings'
+    ? auth.dialog.focusReturnTarget
+    : undefined;
 
-  function openAccountSettings(): void {
+  function openAccountSettings(opener: HTMLElement): void {
     auth.openSettings(
       normalizeAuthReturnToLocation(window.location) ?? '/workshop',
+      opener,
     );
+  }
+
+  function restoreAccountSettingsFocus(event: Event): void {
+    if (!accountSettingsFocusReturnTarget?.isConnected) return;
+    event.preventDefault();
+    accountSettingsFocusReturnTarget.focus({ preventScroll: true });
   }
 
   return (
@@ -83,7 +98,7 @@ export function WorkshopHeader() {
           <Link className="c-workshop-brand" href="/workshop">
             <strong>创意工坊</strong>
           </Link>
-          <WorkshopTavernConnectionBadge />
+          {brandAccessory}
         </div>
 
         <nav className="c-workshop-header__nav" aria-label="Workshop 主导航">
@@ -100,13 +115,17 @@ export function WorkshopHeader() {
               )}
             >
               {item.label}
+              {item.href.startsWith('/workshop/admin') &&
+              openAdministrationInNewWindow ? (
+                <span className="sr-only">（在新窗口打开）</span>
+              ) : null}
             </Link>
           ))}
           <button
             type="button"
             className="c-workshop-nav-link c-workshop-nav-action"
             aria-haspopup="dialog"
-            onClick={openAccountSettings}
+            onClick={(event) => openAccountSettings(event.currentTarget)}
           >
             设置
           </button>
@@ -128,7 +147,12 @@ export function WorkshopHeader() {
           ) : null}
           <WorkshopDrawer>
             <WorkshopDrawerTrigger asChild>
-              <Button variant="outline" size="icon-sm" aria-label="打开导航菜单">
+              <Button
+                ref={mobileNavigationTriggerRef}
+                variant="outline"
+                size="icon-sm"
+                aria-label="打开导航菜单"
+              >
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                   <path
                     d="M2 4h12M2 8h12M2 12h12"
@@ -172,6 +196,10 @@ export function WorkshopHeader() {
                           aria-hidden="true"
                         />
                         <span>{item.label}</span>
+                        {item.href.startsWith('/workshop/admin') &&
+                        openAdministrationInNewWindow ? (
+                          <span className="sr-only">（在新窗口打开）</span>
+                        ) : null}
                         <WorkshopNavIcon
                           className="c-workshop-sheet__chevron"
                           name="chevron"
@@ -187,7 +215,9 @@ export function WorkshopHeader() {
                       type="button"
                       className="c-workshop-sheet__link"
                       aria-haspopup="dialog"
-                      onClick={openAccountSettings}
+                      onClick={(event) => openAccountSettings(
+                        mobileNavigationTriggerRef.current ?? event.currentTarget,
+                      )}
                     >
                       <WorkshopNavIcon
                         className="c-workshop-sheet__link-icon"
@@ -237,6 +267,7 @@ export function WorkshopHeader() {
           onOpenChange={(open) => {
             if (!open) auth.closeDialog();
           }}
+          onCloseAutoFocus={restoreAccountSettingsFocus}
           returnTo={auth.dialog.returnTo}
           {...(auth.dialog.kind === 'consumer'
             ? {

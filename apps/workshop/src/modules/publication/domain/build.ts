@@ -15,9 +15,8 @@ import {
   dymodManifestSchemaV1,
   dymodTrustDomainSchema,
 } from '@/modules/dymod/domain';
-import { releasePublicationIdSchema } from '@/modules/review/domain';
-
 import { publicationBuildPlanEnvelopeSchemaV2 } from './build-plan';
+import { releasePublicationIdSchema } from './release-publication';
 import {
   PUBLICATION_MAX_ASSET_OBJECTS,
   publicationAttemptIdSchema,

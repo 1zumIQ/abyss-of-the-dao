@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/catalog/embed/protocol/workshop-dymod/markdown-link-policy';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
@@ -39,7 +40,6 @@ import {
 } from '@/modules/validation/domain';
 
 const README_PATH = 'README.md';
-const URL_SCHEME_PATTERN = /^[A-Za-z][A-Za-z\d+.-]*:/u;
 const UTF8_ENCODER = new TextEncoder();
 
 const verifiedPublicBlobsSchemaV1 = manifestPayloadSchemaV1.shape.blobs;
@@ -236,16 +236,6 @@ function assertPublicBlobReleaseLimits(publicBlobs: readonly VerifiedPublicBlob[
   }
 }
 
-function isSafeExternalMarkdownLink(destination: string): boolean {
-  if (!URL_SCHEME_PATTERN.test(destination)) return false;
-  try {
-    const url = new URL(destination);
-    return url.protocol === 'http:' || url.protocol === 'https:' || url.protocol === 'mailto:';
-  } catch {
-    return false;
-  }
-}
-
 function resolveAssetDestination(
   sourcePath: string,
   destination: string,
@@ -272,7 +262,10 @@ function compileReadme(
       throw new DymodContentCompilerError('README_RAW_HTML_FORBIDDEN');
     }
     for (const reference of inspection.references) {
-      if (reference.kind === 'link' && isSafeExternalMarkdownLink(reference.destination)) {
+      if (
+        reference.kind === 'link'
+        && isSafeWorkshopMarkdownExternalLink(reference.destination)
+      ) {
         continue;
       }
       const asset = resolveAssetDestination(README_PATH, reference.destination, assetsByPath);
@@ -281,7 +274,7 @@ function compileReadme(
     const compiled = transformMarkdownResourceReferences({
       source,
       transformDestination(destination) {
-        if (isSafeExternalMarkdownLink(destination)) return null;
+        if (isSafeWorkshopMarkdownExternalLink(destination)) return null;
         return resolveAssetDestination(README_PATH, destination, assetsByPath).url;
       },
     }).source;

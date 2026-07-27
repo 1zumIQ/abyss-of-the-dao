@@ -19,7 +19,7 @@ import {
 } from '@/modules/registry/domain';
 import {
   loadWorkshopMaterializedRegistryContext,
-} from '@/modules/registry/server';
+} from '@/modules/registry/server/materialized-runtime';
 import { parseWorkshopBrowserJsonForRsc } from '@/platform/browser-json';
 
 function registryContext() {
@@ -27,7 +27,9 @@ function registryContext() {
   return loadWorkshopMaterializedRegistryContext();
 }
 
-export function isPublicRegistryNotFound(error: unknown): boolean {
+export function isPublicRegistryNotFound(
+  error: unknown,
+): error is WorkshopRegistryError {
   return error instanceof WorkshopRegistryError && (
     error.code === 'PACKAGE_NOT_FOUND'
     || error.code === 'RELEASE_NOT_FOUND'

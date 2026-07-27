@@ -14,7 +14,6 @@ import {
   PublicationStatus,
   ResolutionEvidence,
   ReviewDecision,
-  ReviewDiffSummary,
   SubmissionContent,
   SubmissionSummary,
   ValidationReport,
@@ -29,6 +28,7 @@ import {
   ReviewClaimControl,
   ReviewDecisionForm,
   ReviewErrorView,
+  ReviewInlineDataState,
 } from '@/modules/review/ui/client';
 import { StatePanel } from '@/modules/shell/ui';
 import {
@@ -36,6 +36,7 @@ import {
   useReviewSubmission,
   useReviewSubmissionSection,
 } from './hooks';
+import { ReviewDiffData } from './ReviewDiffData';
 import { reviewPublicationPagePath } from './routes';
 
 export function ReviewSubmissionData({
@@ -57,13 +58,7 @@ export function ReviewSubmissionData({
     publicationState.error,
   ].find(shouldWithdrawWorkshopData);
   const error = accessError
-    ?? (!detailState.data ? detailState.error : undefined)
-    ?? (sectionQuery !== null && !sectionState.data
-      ? sectionState.error
-      : undefined)
-    ?? (publicationId !== null && !publicationState.data
-      ? publicationState.error
-      : undefined);
+    ?? (!detailState.data ? detailState.error : undefined);
 
   if (error) {
     const access = workshopDataAccessKind(error);
@@ -89,14 +84,11 @@ export function ReviewSubmissionData({
   }
 
   const detail = detailState.data;
-  const sectionReady = sectionQuery === null || sectionState.data !== undefined;
-  const publicationReady = publicationId === null
-    || publicationState.data !== undefined;
   const busy = detailState.isLoading
     || sectionState.isLoading
     || publicationState.isLoading;
 
-  if (!detail || !sectionReady || !publicationReady) {
+  if (!detail) {
     return (
       <ReviewPage
         busy
@@ -182,32 +174,52 @@ export function ReviewSubmissionData({
             validation={detail.validation}
           />
           <ResolutionEvidence evidence={detail.resolution} />
-          <ReviewDiffSummary diff={detail.diff} />
+          <ReviewDiffData
+            metadata={detail.diff}
+            submissionId={submission.submissionId}
+          />
           <SubmissionContent
             section={section}
             submissionId={submission.submissionId}
             summary={detail.contentSummary}
           />
+          {sectionQuery !== null && section === null ? (
+            <ReviewInlineDataState
+              error={sectionState.error}
+              key="review-section-state"
+              kind="section"
+              onRetry={() => { void sectionState.mutate(); }}
+            />
+          ) : null}
           {decision === null ? (
             <ReviewDecisionForm
+              key={`review-decision:${submission.submissionId}`}
               locatorOptions={detail.locatorOptions}
               mutationToken={detail.mutationToken}
               submissionId={submission.submissionId}
+              targetLabel={`${submission.displayName} v${submission.version}（${
+                submission.packageId
+              }；提交 ${submission.submissionId}）`}
             />
           ) : (
             <ReviewDecision
               decision={decision}
               feedback={section?.kind === 'feedback' ? section : null}
+              key={`review-decision:${submission.submissionId}`}
               submissionId={submission.submissionId}
             />
           )}
           {publication ? (
             <>
               <PublicationStatus publication={publication}>
-                <PublicationRetry
-                  canRetry={publication.canRetry}
-                  releasePublicationId={publication.releasePublicationId}
-                />
+                {publication.canRetry ? (
+                  <PublicationRetry
+                    releasePublicationId={publication.releasePublicationId}
+                    targetLabel={`${publication.packageId}@${
+                      publication.version
+                    }（发布 ${publication.releasePublicationId}）`}
+                  />
+                ) : null}
               </PublicationStatus>
               <ReviewNotice>
                 <Link href={reviewPublicationPagePath(publication.releasePublicationId)}>
@@ -215,6 +227,12 @@ export function ReviewSubmissionData({
                 </Link>
               </ReviewNotice>
             </>
+          ) : publicationId !== null ? (
+            <ReviewInlineDataState
+              error={publicationState.error}
+              kind="publication"
+              onRetry={() => { void publicationState.mutate(); }}
+            />
           ) : null}
         </div>
       </div>

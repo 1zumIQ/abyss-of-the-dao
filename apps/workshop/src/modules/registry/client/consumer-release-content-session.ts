@@ -1,0 +1,580 @@
+import { z } from 'zod';
+
+import {
+  MAX_PUBLIC_RELEASE_ASSET_ITEMS,
+  REGISTRY_PREVIEW_MAX_ENTRIES,
+  REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
+  RegistryClientProfileLimitExceededError,
+  consumerReleaseEntryIdSchemaV1,
+  consumerReleaseStylePathSchemaV1,
+  projectConsumerReleaseAssetPage,
+  projectConsumerReleaseContent,
+  projectConsumerReleaseEntryDetailPage,
+  projectConsumerReleaseEntryPage,
+  projectConsumerReleaseReadmePage,
+  projectConsumerReleaseStyleDetailPage,
+  projectConsumerReleaseStylePage,
+  verifyReleaseDocumentBytesAgainstIndexReleaseV1,
+  type ConsumerReleaseContentV1,
+  type RegistryAvailablePackageV3,
+} from '@/modules/registry/domain';
+
+import {
+  WorkshopConsumerReleaseContentCancelledError,
+  WorkshopConsumerReleaseContentError,
+  type WorkshopConsumerReleaseContentClient,
+  type WorkshopConsumerReleaseContentRequestOptions,
+  type WorkshopConsumerReleaseContentViewResultV1,
+  type WorkshopConsumerReleaseContentViewV1,
+} from './consumer-contracts';
+import {
+  fetchAuthenticatedReleaseDocumentBytes,
+  type WorkshopConsumerReleaseDocumentFetch,
+} from './authenticated-release-document-fetch';
+import type { WorkshopRegistrySnapshotHandle } from './snapshot-client';
+
+const MAX_PENDING_RELEASE_DOCUMENTS = 6;
+const MAX_CACHED_RELEASE_DOCUMENTS = 4;
+export const WORKSHOP_CONSUMER_RELEASE_DOCUMENT_DEADLINE_MILLISECONDS = 30_000;
+
+class WorkshopConsumerReleaseDocumentDeadlineError extends Error {}
+class WorkshopConsumerReleaseDocumentSnapshotExpiryError extends Error {}
+
+const releaseContentViewSchemaV1 = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('entries'),
+    offset: z.number().int().nonnegative()
+      .max(REGISTRY_PREVIEW_MAX_ENTRIES).safe(),
+  }),
+  z.object({
+    kind: z.literal('assets'),
+    offset: z.number().int().nonnegative()
+      .max(MAX_PUBLIC_RELEASE_ASSET_ITEMS).safe(),
+  }),
+  z.object({
+    kind: z.literal('styles'),
+    offset: z.number().int().nonnegative()
+      .max(REGISTRY_PREVIEW_MAX_ENTRIES).safe(),
+  }),
+  z.object({
+    kind: z.literal('readme'),
+    offset: z.number().int().nonnegative().safe(),
+  }),
+  z.object({
+    kind: z.literal('entry-detail'),
+    entryId: consumerReleaseEntryIdSchemaV1,
+    offset: z.number().int().nonnegative().safe(),
+  }),
+  z.object({
+    kind: z.literal('style-detail'),
+    path: consumerReleaseStylePathSchemaV1,
+    offset: z.number().int().nonnegative().safe(),
+  }),
+]);
+
+type CachedReleaseDocument = Readonly<{
+  workshopPackage: RegistryAvailablePackageV3;
+  version: string;
+  document: Awaited<
+    ReturnType<typeof verifyReleaseDocumentBytesAgainstIndexReleaseV1>
+  >['wire'];
+  overview: ConsumerReleaseContentV1;
+  byteLength: number;
+}>;
+
+type InFlightReleaseDocument = Readonly<{
+  controller: AbortController;
+  byteLength: number;
+  consumers: Set<symbol>;
+  promise: Promise<ConsumerReleaseContentV1>;
+}>;
+
+export type WorkshopConsumerReleaseContentSessionPort =
+  WorkshopConsumerReleaseContentClient & Readonly<{
+    dispose(): void;
+  }>;
+
+export type WorkshopConsumerReleaseContentSessionOptions = Readonly<{
+  handle: WorkshopRegistrySnapshotHandle;
+  now?: () => number;
+  fetch?: WorkshopConsumerReleaseDocumentFetch;
+  scheduleTimeout?: (
+    callback: () => void,
+    delayMilliseconds: number,
+  ) => ReturnType<typeof setTimeout>;
+  cancelTimeout?: (handle: ReturnType<typeof setTimeout>) => void;
+}>;
+
+function releaseContentKey(packageId: string, version: string): string {
+  return `${packageId}\u0000${version}`;
+}
+
+function freezeTree<Output>(value: Output): Output {
+  const visited = new WeakSet<object>();
+  const freeze = (input: unknown): void => {
+    if (typeof input !== 'object' || input === null || visited.has(input)) return;
+    visited.add(input);
+    for (const child of Object.values(input)) freeze(child);
+    Object.freeze(input);
+  };
+  freeze(value);
+  return value;
+}
+
+class WorkshopConsumerReleaseContentSession
+implements WorkshopConsumerReleaseContentSessionPort {
+  readonly #handle: WorkshopRegistrySnapshotHandle;
+  readonly #now: () => number;
+  readonly #fetch: WorkshopConsumerReleaseDocumentFetch | undefined;
+  readonly #scheduleTimeout: NonNullable<
+    WorkshopConsumerReleaseContentSessionOptions['scheduleTimeout']
+  >;
+  readonly #cancelTimeout: NonNullable<
+    WorkshopConsumerReleaseContentSessionOptions['cancelTimeout']
+  >;
+  readonly #cache = new Map<string, CachedReleaseDocument>();
+  readonly #inFlight = new Map<string, InFlightReleaseDocument>();
+  #cachedBytes = 0;
+  #pendingBytes = 0;
+  #epoch = 0;
+  #disposed = false;
+
+  constructor(options: WorkshopConsumerReleaseContentSessionOptions) {
+    this.#handle = options.handle;
+    this.#now = options.now ?? Date.now;
+    this.#fetch = options.fetch;
+    this.#scheduleTimeout = options.scheduleTimeout ?? setTimeout;
+    this.#cancelTimeout = options.cancelTimeout ?? clearTimeout;
+  }
+
+  readonly open = async (
+    packageId: string,
+    version: string,
+    options: WorkshopConsumerReleaseContentRequestOptions = {},
+  ): Promise<ConsumerReleaseContentV1> => {
+    this.#assertActive();
+    if (options.signal?.aborted) {
+      throw new WorkshopConsumerReleaseContentCancelledError();
+    }
+    const key = releaseContentKey(packageId, version);
+    const cached = this.#cache.get(key);
+    if (cached) {
+      this.#touch(key, cached);
+      return cached.overview;
+    }
+    this.#assertFresh();
+
+    const existing = this.#inFlight.get(key);
+    if (existing) {
+      if (!existing.controller.signal.aborted) {
+        return this.#awaitInFlight(existing, options.signal);
+      }
+      await existing.promise.catch(() => undefined);
+      this.#assertActive();
+      return this.open(packageId, version, options);
+    }
+
+    const workshopPackage = this.#handle.index.packages.find((candidate) => (
+      candidate.packageId === packageId
+      && candidate.availability === 'available'
+    ));
+    if (!workshopPackage || workshopPackage.availability !== 'available') {
+      throw new WorkshopConsumerReleaseContentError('RELEASE_NOT_FOUND');
+    }
+    const release = workshopPackage.releases.find((candidate) => (
+      candidate.version === version
+    ));
+    if (!release) {
+      throw new WorkshopConsumerReleaseContentError('RELEASE_NOT_FOUND');
+    }
+    const millisecondsUntilExpiry = (
+      this.#handle.expiresAtEpochMilliseconds - this.#now()
+    );
+    if (millisecondsUntilExpiry <= 0) {
+      throw new WorkshopConsumerReleaseContentError('SNAPSHOT_EXPIRED');
+    }
+    if (
+      this.#inFlight.size >= MAX_PENDING_RELEASE_DOCUMENTS
+    ) {
+      throw new WorkshopConsumerReleaseContentError(
+        'CLIENT_PROFILE_LIMIT_EXCEEDED',
+      );
+    }
+    this.#evictForReservation(release.releaseDocument.byteLength);
+
+    const url = new URL(
+      release.releaseDocument.pathname,
+      this.#handle.descriptor.contentBaseUrl,
+    ).toString();
+    if (
+      url !== `${this.#handle.descriptor.contentBaseUrl}`
+        + release.releaseDocument.pathname
+    ) {
+      throw new WorkshopConsumerReleaseContentError('INTERNAL');
+    }
+
+    const controller = new AbortController();
+    const epoch = this.#epoch;
+    let pendingBytesReserved = true;
+    this.#pendingBytes += release.releaseDocument.byteLength;
+    const expiresBeforeDeadline = (
+      millisecondsUntilExpiry
+      <= WORKSHOP_CONSUMER_RELEASE_DOCUMENT_DEADLINE_MILLISECONDS
+    );
+    const deadline = this.#scheduleTimeout(
+      () => controller.abort(
+        expiresBeforeDeadline
+          ? new WorkshopConsumerReleaseDocumentSnapshotExpiryError()
+          : new WorkshopConsumerReleaseDocumentDeadlineError(),
+      ),
+      Math.min(
+        WORKSHOP_CONSUMER_RELEASE_DOCUMENT_DEADLINE_MILLISECONDS,
+        millisecondsUntilExpiry,
+      ),
+    );
+    const promise = (async (): Promise<ConsumerReleaseContentV1> => {
+      this.#assertCurrent(epoch, controller.signal, true);
+      const bytes = await fetchAuthenticatedReleaseDocumentBytes({
+        url,
+        byteLength: release.releaseDocument.byteLength,
+      }, {
+        fetch: this.#fetch,
+        signal: controller.signal,
+      });
+      this.#assertCurrent(epoch, controller.signal, true);
+      const verified = await verifyReleaseDocumentBytesAgainstIndexReleaseV1(
+        workshopPackage,
+        version,
+        bytes,
+      );
+      this.#assertCurrent(epoch, controller.signal, true);
+      const overview = freezeTree(projectConsumerReleaseContent(
+        this.#handle.descriptor.contentBaseUrl,
+        workshopPackage,
+        version,
+        verified.wire,
+      ));
+      const entry = Object.freeze({
+        workshopPackage,
+        version: release.version,
+        document: verified.wire,
+        overview,
+        byteLength: verified.identity.byteLength,
+      });
+      this.#assertCurrent(epoch, controller.signal, true);
+      this.#pendingBytes = Math.max(
+        0,
+        this.#pendingBytes - release.releaseDocument.byteLength,
+      );
+      pendingBytesReserved = false;
+      this.#cacheDocument(key, entry);
+      return overview;
+    })().catch((error: unknown) => {
+      if (controller.signal.aborted) {
+        if (
+          controller.signal.reason
+          instanceof WorkshopConsumerReleaseDocumentSnapshotExpiryError
+        ) {
+          throw new WorkshopConsumerReleaseContentError('SNAPSHOT_EXPIRED');
+        }
+        if (
+          controller.signal.reason
+          instanceof WorkshopConsumerReleaseDocumentDeadlineError
+        ) {
+          throw new WorkshopConsumerReleaseContentError(
+            'RELEASE_DOCUMENT_INVALID',
+          );
+        }
+        throw new WorkshopConsumerReleaseContentCancelledError();
+      }
+      if (error instanceof WorkshopConsumerReleaseContentError) throw error;
+      if (error instanceof RegistryClientProfileLimitExceededError) {
+        throw new WorkshopConsumerReleaseContentError(
+          'CLIENT_PROFILE_LIMIT_EXCEEDED',
+        );
+      }
+      throw new WorkshopConsumerReleaseContentError(
+        'RELEASE_DOCUMENT_INVALID',
+      );
+    }).finally(() => {
+      this.#cancelTimeout(deadline);
+      if (this.#inFlight.get(key)?.promise === promise) {
+        this.#inFlight.delete(key);
+      }
+      if (pendingBytesReserved) {
+        this.#pendingBytes = Math.max(
+          0,
+          this.#pendingBytes - release.releaseDocument.byteLength,
+        );
+      }
+    });
+    const pending = Object.freeze({
+      controller,
+      byteLength: release.releaseDocument.byteLength,
+      consumers: new Set<symbol>(),
+      promise,
+    });
+    this.#inFlight.set(key, pending);
+    return this.#awaitInFlight(pending, options.signal);
+  };
+
+  readonly query = async (
+    packageId: string,
+    version: string,
+    viewInput: WorkshopConsumerReleaseContentViewV1,
+    options: WorkshopConsumerReleaseContentRequestOptions = {},
+  ): Promise<WorkshopConsumerReleaseContentViewResultV1> => {
+    this.#assertActive();
+    if (options.signal?.aborted) {
+      throw new WorkshopConsumerReleaseContentCancelledError();
+    }
+    const cached = this.#cache.get(releaseContentKey(packageId, version));
+    if (!cached) {
+      throw new WorkshopConsumerReleaseContentError('CONTENT_NOT_LOADED');
+    }
+    const parsed = releaseContentViewSchemaV1.safeParse(viewInput);
+    if (!parsed.success) {
+      throw new WorkshopConsumerReleaseContentError('QUERY_INVALID');
+    }
+
+    try {
+      const view = parsed.data;
+      let result: WorkshopConsumerReleaseContentViewResultV1;
+      if (view.kind === 'entries') {
+        result = {
+          kind: 'entries',
+          projection: projectConsumerReleaseEntryPage(
+            packageId,
+            version,
+            cached.document,
+            view.offset,
+          ),
+        };
+      } else if (view.kind === 'assets') {
+        result = {
+          kind: 'assets',
+          projection: projectConsumerReleaseAssetPage(
+            this.#handle.descriptor.contentBaseUrl,
+            packageId,
+            version,
+            cached.document,
+            view.offset,
+          ),
+        };
+      } else if (view.kind === 'styles') {
+        result = {
+          kind: 'styles',
+          projection: projectConsumerReleaseStylePage(
+            packageId,
+            version,
+            cached.document,
+            view.offset,
+          ),
+        };
+      } else if (view.kind === 'readme') {
+        result = {
+          kind: 'readme',
+          projection: projectConsumerReleaseReadmePage(
+            packageId,
+            version,
+            cached.document,
+            view.offset,
+          ),
+        };
+      } else if (view.kind === 'entry-detail') {
+        result = {
+          kind: 'entry-detail',
+          projection: projectConsumerReleaseEntryDetailPage(
+            packageId,
+            version,
+            cached.document,
+            view.entryId,
+            view.offset,
+          ),
+        };
+      } else {
+        result = {
+          kind: 'style-detail',
+          projection: projectConsumerReleaseStyleDetailPage(
+            packageId,
+            version,
+            cached.document,
+            view.path,
+            view.offset,
+          ),
+        };
+      }
+      if (options.signal?.aborted) {
+        throw new WorkshopConsumerReleaseContentCancelledError();
+      }
+      this.#touch(releaseContentKey(packageId, version), cached);
+      return freezeTree(result);
+    } catch (error) {
+      if (error instanceof WorkshopConsumerReleaseContentCancelledError) {
+        throw error;
+      }
+      if (error instanceof RegistryClientProfileLimitExceededError) {
+        throw new WorkshopConsumerReleaseContentError(
+          'CLIENT_PROFILE_LIMIT_EXCEEDED',
+        );
+      }
+      throw new WorkshopConsumerReleaseContentError('QUERY_INVALID');
+    }
+  };
+
+  dispose(): void {
+    if (this.#disposed) return;
+    this.#disposed = true;
+    this.#epoch += 1;
+    for (const pending of this.#inFlight.values()) pending.controller.abort();
+    this.#inFlight.clear();
+    this.#cache.clear();
+    this.#cachedBytes = 0;
+  }
+
+  #assertActive(): void {
+    if (this.#disposed) {
+      throw new WorkshopConsumerReleaseContentError('INTERNAL');
+    }
+  }
+
+  #assertFresh(): void {
+    if (!this.#handle.isFreshAt(this.#now())) {
+      throw new WorkshopConsumerReleaseContentError('SNAPSHOT_EXPIRED');
+    }
+  }
+
+  #assertCurrent(
+    epoch: number,
+    signal: AbortSignal,
+    requireFresh: boolean,
+  ): void {
+    if (signal.aborted) {
+      throw new WorkshopConsumerReleaseContentCancelledError();
+    }
+    if (this.#disposed || this.#epoch !== epoch) {
+      throw new WorkshopConsumerReleaseContentError('INTERNAL');
+    }
+    if (requireFresh) this.#assertFresh();
+  }
+
+  #awaitInFlight(
+    pending: InFlightReleaseDocument,
+    signal?: AbortSignal,
+  ): Promise<ConsumerReleaseContentV1> {
+    if (signal?.aborted) {
+      if (
+        pending.consumers.size === 0
+        && !pending.controller.signal.aborted
+      ) {
+        pending.controller.abort();
+      }
+      return Promise.reject(
+        new WorkshopConsumerReleaseContentCancelledError(),
+      );
+    }
+    const consumer = Symbol('release-document-consumer');
+    pending.consumers.add(consumer);
+    return new Promise<ConsumerReleaseContentV1>((resolve, reject) => {
+      let settled = false;
+      const finish = (
+        operation: () => void,
+        abortWhenUnused: boolean,
+      ): void => {
+        if (settled) return;
+        settled = true;
+        signal?.removeEventListener('abort', abort);
+        pending.consumers.delete(consumer);
+        if (
+          abortWhenUnused
+          && pending.consumers.size === 0
+          && !pending.controller.signal.aborted
+        ) {
+          pending.controller.abort();
+        }
+        operation();
+      };
+      const abort = (): void => finish(
+        () => reject(new WorkshopConsumerReleaseContentCancelledError()),
+        true,
+      );
+      signal?.addEventListener('abort', abort, { once: true });
+      if (signal?.aborted) {
+        abort();
+        return;
+      }
+      pending.promise.then(
+        (value) => finish(() => resolve(value), false),
+        (error: unknown) => finish(
+          () => reject(error instanceof Error
+            ? error
+            : new WorkshopConsumerReleaseContentError('INTERNAL')),
+          false,
+        ),
+      );
+    });
+  }
+
+  #touch(key: string, cached: CachedReleaseDocument): void {
+    this.#cache.delete(key);
+    this.#cache.set(key, cached);
+  }
+
+  #evictForReservation(byteLength: number): void {
+    if (
+      !Number.isSafeInteger(byteLength)
+      || byteLength < 1
+      || byteLength > REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES
+    ) {
+      throw new WorkshopConsumerReleaseContentError(
+        'CLIENT_PROFILE_LIMIT_EXCEEDED',
+      );
+    }
+    while (
+      this.#cachedBytes + this.#pendingBytes + byteLength
+        > REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES
+    ) {
+      const oldestKey = this.#cache.keys().next().value;
+      if (typeof oldestKey !== 'string') {
+        throw new WorkshopConsumerReleaseContentError(
+          'CLIENT_PROFILE_LIMIT_EXCEEDED',
+        );
+      }
+      const oldest = this.#cache.get(oldestKey);
+      this.#cache.delete(oldestKey);
+      if (oldest) this.#cachedBytes -= oldest.byteLength;
+    }
+  }
+
+  #cacheDocument(key: string, cached: CachedReleaseDocument): void {
+    if (cached.byteLength > REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES) {
+      throw new WorkshopConsumerReleaseContentError(
+        'CLIENT_PROFILE_LIMIT_EXCEEDED',
+      );
+    }
+    const replaced = this.#cache.get(key);
+    if (replaced) {
+      this.#cachedBytes -= replaced.byteLength;
+      this.#cache.delete(key);
+    }
+    while (
+      this.#cache.size >= MAX_CACHED_RELEASE_DOCUMENTS
+      || this.#cachedBytes + this.#pendingBytes + cached.byteLength
+        > REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES
+    ) {
+      const oldestKey = this.#cache.keys().next().value;
+      if (typeof oldestKey !== 'string') break;
+      const oldest = this.#cache.get(oldestKey);
+      this.#cache.delete(oldestKey);
+      if (oldest) this.#cachedBytes -= oldest.byteLength;
+    }
+    this.#cache.set(key, cached);
+    this.#cachedBytes += cached.byteLength;
+  }
+}
+
+export function createWorkshopConsumerReleaseContentSession(
+  options: WorkshopConsumerReleaseContentSessionOptions,
+): WorkshopConsumerReleaseContentSessionPort {
+  return new WorkshopConsumerReleaseContentSession(options);
+}

@@ -1,6 +1,7 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { minimatch } from 'minimatch';
 
 type PackageJson = {
   scripts?: Record<string, string>;
@@ -68,6 +69,20 @@ const wikiVercelJson = JSON.parse(
 const workshopVercelJson = JSON.parse(
   readFileSync(resolve(root, 'apps/workshop/vercel.json'), 'utf8'),
 ) as VercelJson;
+const scriptsVercelJson = JSON.parse(
+  readFileSync(resolve(root, 'apps/scripts/vercel.json'), 'utf8'),
+) as VercelJson;
+const prePushHook = readFileSync(resolve(root, '.husky/pre-push'), 'utf8').trim();
+const catalogDataVitestConfig = readFileSync(
+  resolve(root, 'packages/catalog-data/vitest.config.ts'),
+  'utf8',
+);
+const catalogDataCiTimeoutOwners = [
+  'packages/catalog-data/src/build/build-data.integration.test.ts',
+  'packages/catalog-data/src/versions/staged-version-compile.test.ts',
+  'packages/catalog-data/src/workshop/card-manifests/build/'
+    + 'generate-published-manifests.test.ts',
+].map((pathname) => readFileSync(resolve(root, pathname), 'utf8'));
 const wikiRedisProviderRunner = readFileSync(
   resolve(root, 'apps/wiki/tooling/applause/run-redis-provider-tests.ts'),
   'utf8',
@@ -363,6 +378,56 @@ describe('monorepo package scripts', () => {
     );
     expect(packageJson.scripts?.build).toBe('turbo run build');
     expect(packageJson.scripts?.build).not.toContain('publish:script');
+    expect(workshopPackageJson.scripts?.['verify:http-semantics']).toBe(
+      'tsx tooling/http/verify-public-route-semantics.ts',
+    );
+    expect(
+      workshopPackageJson.scripts?.['test:e2e:public-production'],
+    ).toBe(
+      'playwright test --config '
+      + 'tooling/browser-fixtures/public-production/playwright.config.ts',
+    );
+  });
+
+  it('runs the complete local release gate before push without automatic GitHub CI', () => {
+    expect(packageJson.scripts?.['verify:local']).toBe(
+      'pnpm check'
+      + ' && pnpm --filter @daoyuan/workshop db:check'
+      + ' && pnpm --filter @daoyuan/workshop db:verify-rebaseline'
+      + ' && pnpm --filter @daoyuan/workshop db:verify-current-lineage'
+      + ' && pnpm --filter @daoyuan/workshop db:verify:pg17'
+      + ' && pnpm validate:architecture-baselines'
+      + ' && pnpm --filter @daoyuan/workshop verify:resolver-wasm'
+      + ' && pnpm --filter @daoyuan/workshop verify:image-normalizer-resources'
+      + ' && pnpm --filter @daoyuan/workshop test:e2e:navigation'
+      + ' && pnpm build'
+      + ' && pnpm --filter @daoyuan/workshop verify:next-build-budgets'
+      + ' && pnpm --filter @daoyuan/workshop verify:http-semantics'
+      + ' && pnpm --filter @daoyuan/workshop test:e2e:public-production',
+    );
+    expect(prePushHook).toBe('pnpm verify:local');
+    expect(packageJson.scripts?.['check:ci']).toBeUndefined();
+    expect(packageJson.scripts?.['build:ci']).toBeUndefined();
+    expect(workshopPackageJson.scripts?.['lint:ci']).toBeUndefined();
+    expect(workshopPackageJson.scripts?.['typecheck:ci']).toBeUndefined();
+    expect(existsSync(resolve(root, '.github/workflows/quality.yml'))).toBe(false);
+    expect(existsSync(resolve(root, '.github/workflows/quality.yaml'))).toBe(false);
+    expect(catalogDataVitestConfig).not.toContain('maxWorkers');
+    expect(catalogDataVitestConfig).not.toContain('fileParallelism');
+    for (const source of catalogDataCiTimeoutOwners) {
+      expect(source).not.toContain('300_000');
+    }
+  });
+
+  it('fails resolver verification for tracked or untracked artifact drift', () => {
+    const verifyResolver = workshopPackageJson.scripts?.['verify:resolver-wasm'];
+    expect(verifyResolver).toContain('cargo fmt --all --check');
+    expect(verifyResolver).toContain('cargo clippy --locked');
+    expect(verifyResolver).toContain('cargo test --locked');
+    expect(verifyResolver).toContain('cargo run --locked -p workshop-resolver-bindgen');
+    expect(verifyResolver).toContain(
+      'git status --porcelain=v1 --untracked-files=all -- ../generated/resolver',
+    );
   });
 
   it('runs asset GC every 5 minutes and other Workshop maintenance every 15 minutes', () => {
@@ -397,26 +462,68 @@ describe('monorepo package scripts', () => {
     );
   });
 
-  it('enables Workshop Production only from main while retaining Preview', () => {
-    expect(workshopVercelJson.git?.deploymentEnabled).toEqual({
-      '*': false,
-      dev: true,
-      main: true,
-    });
+  it('keeps automatic Production deployment frozen while retaining dev Preview', () => {
+    for (const vercelJson of [wikiVercelJson, workshopVercelJson, scriptsVercelJson]) {
+      expect(vercelJson.git?.deploymentEnabled).toEqual({
+        '**': false,
+        'codex/workshop-release-hardening': false,
+        dev: true,
+        main: false,
+      });
+    }
+  });
+
+  it('blocks slash-bearing and unspecified branches with Vercel minimatch semantics', () => {
+    const deploymentRules = [
+      wikiVercelJson,
+      workshopVercelJson,
+      scriptsVercelJson,
+    ].map((vercelJson) => vercelJson.git?.deploymentEnabled ?? {});
+    const deploymentEnabled = (
+      rules: Readonly<Record<string, boolean>>,
+      branch: string,
+    ): boolean => {
+      const matches = Object.entries(rules)
+        .filter(([pattern]) => minimatch(branch, pattern));
+      return matches.length === 0 || matches.some(([, enabled]) => enabled);
+    };
+
+    expect(minimatch('codex/workshop-release-hardening', '*')).toBe(false);
+    expect(minimatch('codex/workshop-release-hardening', '**')).toBe(true);
+
+    for (const rules of deploymentRules) {
+      expect(deploymentEnabled(rules, 'dev')).toBe(true);
+      expect(deploymentEnabled(rules, 'main')).toBe(false);
+      expect(deploymentEnabled(rules, 'feature/plain')).toBe(false);
+      expect(deploymentEnabled(rules, 'feature/nested/branch')).toBe(false);
+      expect(deploymentEnabled(rules, 'codex/workshop-release-hardening')).toBe(false);
+    }
   });
 
   it('keeps Workshop database migrations explicit and forward-only', () => {
     expect(workshopPackageJson.scripts?.['db:generate'])
       .toBe('drizzle-kit generate --config=drizzle.config.ts');
     expect(workshopPackageJson.scripts?.['db:check'])
-      .toBe('drizzle-kit check --config=drizzle.config.ts');
+      .toBe(
+        'drizzle-kit check --config=drizzle.config.ts'
+        + ' && tsx tooling/database/check-migration-contract.ts',
+      );
+    expect(workshopPackageJson.scripts?.['db:verify-current-lineage'])
+      .toBe('tsx tooling/database/verify-current-lineage-catalog.ts');
+    expect(workshopPackageJson.scripts?.['db:verify-current-lineage:pg17'])
+      .toBe('tsx tooling/database/verify-current-lineage-postgres17.ts');
+    expect(workshopPackageJson.scripts?.['db:verify:pg17'])
+      .toBe(
+        'pnpm db:verify-rebaseline:pg17'
+        + ' && pnpm db:verify-current-lineage:pg17',
+      );
     expect(workshopPackageJson.scripts?.['db:migrate:preview'])
-      .toBe('drizzle-kit migrate --config=drizzle.preview.config.ts');
+      .toBe('tsx tooling/database/run-migrations.ts preview');
     expect(workshopPackageJson.scripts?.['db:migrate:production'])
-      .toBe('drizzle-kit migrate --config=drizzle.production.config.ts');
-    expect(Object.values(workshopPackageJson.scripts ?? {}).join(' ')).not.toContain(
-      'drizzle-kit push',
-    );
+      .toBe('tsx tooling/database/run-migrations.ts production');
+    const workshopScripts = Object.values(workshopPackageJson.scripts ?? {}).join(' ');
+    expect(workshopScripts).not.toContain('drizzle-kit migrate');
+    expect(workshopScripts).not.toContain('drizzle-kit push');
     expect(workshopPackageJson.scripts?.['db:bootstrap-admin'])
       .toBe(
         'NODE_OPTIONS=--conditions=react-server tsx tooling/identity/bootstrap-admin.ts',
@@ -424,6 +531,7 @@ describe('monorepo package scripts', () => {
     expect(workshopPackageJson.devDependencies?.tsx).toBe('catalog:');
     for (const script of ['build', 'dev', 'dev:vercel', 'preview']) {
       expect(workshopPackageJson.scripts?.[script]).not.toContain('db:migrate');
+      expect(workshopPackageJson.scripts?.[script]).not.toContain('run-migrations');
       expect(workshopPackageJson.scripts?.[script]).not.toContain('db:bootstrap-admin');
     }
   });

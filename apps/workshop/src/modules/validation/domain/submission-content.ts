@@ -19,6 +19,9 @@ import {
   modPackageSchemaV1,
   packageIdentitySchemaV1,
   packageSummarySchema,
+  packageTitleSchema,
+  packageTypeSchemaV1,
+  packageVersionSchema,
   regexEntrySchemaV1,
   semverRangeSchema,
   worldbookEntrySchemaV1,
@@ -31,6 +34,8 @@ import {
 } from './contracts';
 
 export const SubmissionContentSchemaVersion = 1 as const;
+export const SubmissionReviewQueueSummarySchemaVersion = 1 as const;
+export const MAX_SUBMISSION_REVIEW_QUEUE_SUMMARY_BYTES = 1_024;
 
 const submissionEntrySchemaV1 = z.discriminatedUnion('type', [
   z.strictObject({
@@ -166,6 +171,45 @@ export const submissionContentCodec = createVersionedEnvelopeCodec({
   persistedSchema: submissionContentEnvelopeSchemaV1,
   migrate: (persisted) => persisted.data,
 });
+
+/**
+ * Bounded immutable projection used by review queue pages. Full submission
+ * content remains the authority for detail reads and is intentionally absent
+ * from this hot-path boundary.
+ */
+export const submissionReviewQueueSummaryDataSchemaV1 = z.object({
+  packageId: packageIdSchemaV1.refine(
+    (packageId) => packageId.length <= 128,
+    'Review queue package ID exceeds the storage boundary',
+  ),
+  packageType: packageTypeSchemaV1,
+  version: packageVersionSchema.max(256),
+  displayName: packageTitleSchema,
+}).superRefine(({ packageId, packageType }, context) => {
+  if (!packageId.startsWith(`${packageType}:`)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['packageType'],
+      message: 'Review queue package type must match the package ID namespace',
+    });
+  }
+});
+
+export const submissionReviewQueueSummaryEnvelopeSchemaV1 = createEnvelopeSchema(
+  SubmissionReviewQueueSummarySchemaVersion,
+  submissionReviewQueueSummaryDataSchemaV1,
+);
+
+export const submissionReviewQueueSummaryCodec = createVersionedEnvelopeCodec({
+  schemaVersion: SubmissionReviewQueueSummarySchemaVersion,
+  dataSchema: submissionReviewQueueSummaryDataSchemaV1,
+  persistedSchema: submissionReviewQueueSummaryEnvelopeSchemaV1,
+  migrate: (persisted) => persisted.data,
+});
+
+export type SubmissionReviewQueueSummaryDataV1 = z.infer<
+  typeof submissionReviewQueueSummaryDataSchemaV1
+>;
 
 function normalizeInteger(value: number | string): number | string {
   if (typeof value === 'number') return value;

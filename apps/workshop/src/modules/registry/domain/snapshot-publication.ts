@@ -11,7 +11,6 @@ import {
   packageVersionSchema,
   publisherIdSchema,
 } from '@/modules/content/domain';
-
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_INDEX_MAX_CARD_MANIFESTS,
@@ -72,6 +71,8 @@ export const registryReleasePublishedPackageSchemaV1 = z.discriminatedUnion('typ
 
 export const registryReleasePublishedMutationSchemaV1 = z.object({
   kind: z.literal('release_published'),
+  // Foreign Publication identity: Registry validates transport shape without
+  // redefining Publication lifecycle or status semantics.
   releasePublicationId: z.uuidv7(),
   plannedReleaseId: z.uuidv7(),
   package: registryReleasePublishedPackageSchemaV1,

@@ -1,8 +1,5 @@
 import 'server-only';
 
-import {
-  createWorkshopRegistryAvailabilityGovernanceProducer,
-} from '@/modules/registry/server/governance';
 import { withWorkshopDb } from '@/platform/database/server';
 
 import {
@@ -10,36 +7,39 @@ import {
   type WorkshopDatabaseTransaction,
 } from './drizzle-profile-persistence';
 import type { WorkshopPublisherPublicProjectionProducer } from './profile-persistence';
-import { createWorkshopIdentityService } from './profile-service';
-import { createWorkshopRequestIdentity } from './request-actor';
+import {
+  createWorkshopIdentityService,
+  type WorkshopIdentityService,
+} from './profile-service';
+import {
+  createWorkshopRequestIdentity,
+  type WorkshopReadOnlyRequestIdentity,
+} from './request-actor';
 
-let registryPublicProjectionProducer: ReturnType<
-  typeof createWorkshopRegistryAvailabilityGovernanceProducer
-> | undefined;
+export type WorkshopIdentityRuntime = Readonly<{
+  identityService: WorkshopIdentityService<WorkshopDatabaseTransaction>;
+  requestIdentity: WorkshopReadOnlyRequestIdentity<WorkshopDatabaseTransaction>;
+}>;
 
-const publicProjectionProducer: WorkshopPublisherPublicProjectionProducer<
-  WorkshopDatabaseTransaction
-> = Object.freeze({
-  prepareCurrentPublisherProfile(
-    transaction: WorkshopDatabaseTransaction,
-    publisherId: string,
-  ) {
-    registryPublicProjectionProducer ??=
-      createWorkshopRegistryAvailabilityGovernanceProducer();
-    return registryPublicProjectionProducer.prepareCurrentPublisherProfile(
-      transaction,
-      publisherId,
-    );
-  },
-});
-
-export const workshopIdentityService = createWorkshopIdentityService(
-  createDrizzleProfilePersistence(
-    withWorkshopDb,
-    publicProjectionProducer,
-  ),
-);
-
-export const workshopRequestIdentity = createWorkshopRequestIdentity(
-  workshopIdentityService,
-);
+/**
+ * Identity owns the public-projection port while the delivery composition root
+ * supplies its concrete Registry adapter. Keeping that dependency explicit
+ * preserves the same-transaction invariant without making Identity depend on
+ * Registry runtime code.
+ */
+export function createWorkshopIdentityRuntime(
+  publicProjectionProducer: WorkshopPublisherPublicProjectionProducer<
+    WorkshopDatabaseTransaction
+  >,
+): WorkshopIdentityRuntime {
+  const identityService = createWorkshopIdentityService(
+    createDrizzleProfilePersistence(
+      withWorkshopDb,
+      publicProjectionProducer,
+    ),
+  );
+  return Object.freeze({
+    identityService,
+    requestIdentity: createWorkshopRequestIdentity(identityService),
+  });
+}

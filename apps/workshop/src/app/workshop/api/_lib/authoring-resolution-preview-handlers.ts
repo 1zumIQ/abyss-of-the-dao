@@ -7,7 +7,7 @@ import {
 import {
   WorkshopDraftResolutionPreviewError,
   type WorkshopDraftResolutionPreviewRequestService,
-} from '@/modules/authoring/server';
+} from '@/modules/authoring/server/draft-resolution-preview';
 import { z } from 'zod';
 
 import {

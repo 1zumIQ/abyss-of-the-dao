@@ -8,7 +8,7 @@ import type { WorkshopDatabaseTransaction } from './drizzle-profile-persistence'
 import { createDrizzleWorkshopPublisherAdministrationPersistence } from './drizzle-publisher-administration';
 import { createWorkshopPublisherAdministrationRequestService } from './publisher-administration-request-service';
 import { createWorkshopPublisherAdministrationService } from './publisher-administration-service';
-import { workshopRequestIdentity } from './runtime';
+import type { WorkshopRequestIdentity } from './request-actor';
 
 let runtime: ReturnType<
   typeof createWorkshopPublisherAdministrationRequestService
@@ -20,9 +20,11 @@ function runWorkshopPublisherAdministrationTransaction<Result>(
   return withWorkshopDb((database) => database.transaction(operation));
 }
 
-export function createWorkshopPublisherAdministrationRuntime() {
+export function createWorkshopPublisherAdministrationRuntime(
+  requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
+) {
   return createWorkshopPublisherAdministrationRequestService(
-    workshopRequestIdentity,
+    requestIdentity,
     createWorkshopPublisherAdministrationService(
       createDrizzleWorkshopPublisherAdministrationPersistence(),
     ),
@@ -31,7 +33,9 @@ export function createWorkshopPublisherAdministrationRuntime() {
 }
 
 /** Database adapters are composed only after the Workshop zone gate succeeds. */
-export function getWorkshopPublisherAdministrationRequestService() {
-  runtime ??= createWorkshopPublisherAdministrationRuntime();
+export function getWorkshopPublisherAdministrationRequestService(
+  requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
+) {
+  runtime ??= createWorkshopPublisherAdministrationRuntime(requestIdentity);
   return runtime;
 }

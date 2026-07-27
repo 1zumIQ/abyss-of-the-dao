@@ -9,10 +9,26 @@ import type {
   DymodSigningKeyring,
   DymodTrustedPublicKeyRegistry,
 } from '@/modules/dymod/server';
+import {
+  DYMOD_ARCHIVE_BUILD_PROFILE_V1,
+  DYMOD_CONTENT_COMPILER_PROFILE_V1,
+} from '@/modules/dymod/domain';
+import {
+  PUBLICATION_ARTIFACT_CONTENT_TYPE,
+  publicationBuildCodec,
+  publicationBuildPlanCodec,
+  publicationObjectLedgerDataSchemaV2,
+} from '@/modules/publication/domain';
 import type {
   PublicationFinalizationRead,
   WorkshopPublicationPersistence,
 } from '@/modules/publication/server';
+import {
+  workshopRegistryPublicationBusinessPort,
+} from '@/modules/publication/server';
+import {
+  submissionContentCodec,
+} from '@/modules/validation/domain';
 import {
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   registrySnapshotDescriptorWireSchemaV1,
@@ -95,14 +111,6 @@ vi.mock('./release-document-projector', async (importOriginal) => {
   };
 });
 
-vi.mock('@/modules/publication/server', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@/modules/publication/server')>();
-  return {
-    ...original,
-    projectPackageRelease: () => ({ releaseId: IDS.release }),
-  };
-});
-
 const IDS = Object.freeze({
   publication: '018f0000-0000-7000-8000-000000000001',
   attempt: '018f0000-0000-7000-8000-000000000002',
@@ -117,7 +125,16 @@ const IDS = Object.freeze({
   replayObject: '018f0000-0000-7000-8000-00000000000b',
   retryAttempt: '018f0000-0000-7000-8000-00000000000c',
   retryWorkflow: '018f0000-0000-7000-8000-00000000000d',
+  approval: '018f0000-0000-7000-8000-00000000000e',
+  submission: '018f0000-0000-7000-8000-00000000000f',
+  workItem: '018f0000-0000-7000-8000-000000000010',
+  sourceSnapshot: '018f0000-0000-7000-8000-000000000011',
+  validationRun: '018f0000-0000-7000-8000-000000000012',
+  build: '018f0000-0000-7000-8000-000000000013',
+  artifactObject: '018f0000-0000-7000-8000-000000000014',
 });
+
+const testPublicationBusinessPort = workshopRegistryPublicationBusinessPort;
 
 const NOW = '2026-07-20T03:04:05.006Z';
 const PUBLISHED_AT = '2026-07-20T03:00:00.000Z';
@@ -177,9 +194,13 @@ describe('Registry release thumbnail selection', () => {
   });
 });
 const CONTENT_BASE = 'https://workshop-content.example/';
+const PUBLIC_ASSET_ORIGIN = 'https://workshop-assets.example';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const packageId = `mod:${publisherId}.service_fixture`;
 const artifactPath = `packages/${IDS.packageRecord}/releases/1.0.0/artifact.dymod`;
+const serviceEntryId = 'entry_018f0000-0000-7000-8000-000000000010';
+const artifactSha256 = 'a'.repeat(64);
+const inventoryHash = 'b'.repeat(64);
 
 type Transaction = Readonly<{ id: number }>;
 type PointerMode = 'normal' | 'lost-response' | 'previous-conflict' | 'unknown-conflict';
@@ -257,27 +278,213 @@ function privateMetadata(bytes: Uint8Array, etag: string): WorkshopBlobMetadata<
 }
 
 function finalizationFixture(): PublicationFinalizationRead {
-  return {
-    build: {
-      data: {
-        buildPlan: {
-          data: {
-            plannedReleaseId: IDS.release,
-            sourceLineage: {
-              releasePublicationId: IDS.publication,
-              packageRecordId: IDS.packageRecord,
-              packageId,
-              version: '1.0.0',
-            },
-          },
+  const content = {
+    package: {
+      type: 'mod' as const,
+      id: packageId,
+      name: `${publisherId}.service_fixture`,
+      version: '1.0.0',
+      displayName: 'Service fixture',
+      publisherId,
+    },
+    summary: 'Registry publication service fixture',
+    dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
+    conflicts: {},
+    entries: {
+      [serviceEntryId]: {
+        type: 'regex' as const,
+        content: {
+          id: '00000000-0000-4000-8000-000000000001',
+          scriptName: 'Service fixture',
+          disabled: false,
+          runOnEdit: false,
+          findRegex: 'fixture',
+          trimStrings: [],
+          replaceString: 'verified',
+          placement: [1 as const],
+          substituteRegex: 0,
+          minDepth: null,
+          maxDepth: null,
+          markdownOnly: false,
+          promptOnly: false,
         },
       },
     },
-    artifact: {
-      pathname: artifactPath,
-      object: { sha256: 'a'.repeat(64), byteLength: 1_024 },
+    ordering: {
+      worldbookOrder: [],
+      regexOrder: [serviceEntryId],
+      styleOrder: [],
     },
-  } as PublicationFinalizationRead;
+    readme: '# Service fixture',
+    styles: {},
+    assets: {},
+  };
+  const submissionEnvelope = submissionContentCodec.encode(content);
+  const submissionIdentity = Object.freeze({
+    hash: sha256Canonical(submissionEnvelope),
+    bytes: Buffer.byteLength(
+      requireCanonicalJson(submissionEnvelope),
+      'utf8',
+    ),
+  });
+  const approvalCatalog = Object.freeze({
+    schemaVersion: 1 as const,
+    data: { cardManifests: [], packages: [] },
+  });
+  const plan = {
+    configuration: 'configured' as const,
+    plannedReleaseId: IDS.release,
+    sourceLineage: {
+      releasePublicationId: IDS.publication,
+      approvalDecisionId: IDS.approval,
+      submissionId: IDS.submission,
+      packageRecordId: IDS.packageRecord,
+      workItemId: IDS.workItem,
+      snapshotId: IDS.sourceSnapshot,
+      snapshotHash: 'c'.repeat(64),
+      validationRunId: IDS.validationRun,
+      rulesetVersion: 'workshop-validation-v1',
+      rulesetManifestHash: 'd'.repeat(64),
+      reportHash: 'e'.repeat(64),
+      contentHash: submissionIdentity.hash,
+      packageId,
+      version: '1.0.0',
+      baseReleaseId: null,
+    },
+    environment: 'preview' as const,
+    trustDomain: 'preview' as const,
+    keyId: 'workshop-preview-v1',
+    buildProfile: {
+      contentCompiler: DYMOD_CONTENT_COMPILER_PROFILE_V1,
+      archive: DYMOD_ARCHIVE_BUILD_PROFILE_V1,
+    },
+    publicStoreIdentity: 'workshop-preview-blob-public' as const,
+    publicOrigin: PUBLIC_ASSET_ORIGIN,
+    approvalCatalog,
+    approvalCatalogHash: sha256Canonical(approvalCatalog),
+    frozenAt: PUBLISHED_AT,
+  };
+  const planEnvelope = publicationBuildPlanCodec.encode(plan);
+  const planHash = sha256Canonical(planEnvelope);
+  const manifest = {
+    schemaVersion: 1 as const,
+    payload: {
+      package: content.package,
+      dependencies: content.dependencies,
+      conflicts: content.conflicts,
+      entries: {
+        [serviceEntryId]: {
+          type: 'regex' as const,
+          path: `regex/${serviceEntryId}.json`,
+          defaultEnabled: true,
+        },
+      },
+      ordering: content.ordering,
+      files: [{
+        path: `regex/${serviceEntryId}.json`,
+        sha256: 'f'.repeat(64),
+        byteLength: 256,
+      }],
+      assets: {},
+      blobs: [],
+    },
+    signature: {
+      algorithm: 'Ed25519' as const,
+      keyId: plan.keyId,
+      value: 'A'.repeat(86),
+    },
+  };
+  const buildData = publicationBuildCodec.currentSchema.shape.data.parse({
+    buildId: IDS.build,
+    releasePublicationId: IDS.publication,
+    attemptId: IDS.attempt,
+    generation: 1,
+    buildPlan: planEnvelope,
+    buildPlanHash: planHash,
+    buildProfileHash: sha256Canonical(plan.buildProfile),
+    objectInventoryHash: inventoryHash,
+    artifactObjectId: IDS.artifactObject,
+    assetObjectIds: [],
+    signedManifest: {
+      manifest,
+      sha256: sha256Canonical(manifest),
+      byteLength: Buffer.byteLength(requireCanonicalJson(manifest), 'utf8'),
+      signature: {
+        algorithm: 'Ed25519',
+        keyId: plan.keyId,
+        trustDomain: plan.trustDomain,
+      },
+    },
+    artifact: { sha256: artifactSha256, byteLength: 1_024 },
+    verification: 'hostile_reader_verified',
+    builtAt: PUBLISHED_AT,
+  });
+  const buildEnvelope = publicationBuildCodec.encode(buildData);
+  const artifact = publicationObjectLedgerDataSchemaV2.parse({
+    objectId: IDS.artifactObject,
+    releasePublicationId: IDS.publication,
+    ordinal: 0,
+    buildPlanHash: planHash,
+    objectInventoryHash: inventoryHash,
+    owner: {
+      packageRecordId: IDS.packageRecord,
+      packageId,
+      version: '1.0.0',
+    },
+    environment: 'preview',
+    store: 'private',
+    storeIdentity: 'workshop-preview-blob-private',
+    publicOrigin: PUBLIC_ASSET_ORIGIN,
+    pathname: artifactPath,
+    object: {
+      kind: 'artifact',
+      sha256: artifactSha256,
+      byteLength: 1_024,
+    },
+    status: 'verified',
+    destination: {
+      store: 'private',
+      url: `https://private.example/${artifactPath}`,
+      etag: 'artifact-etag',
+      contentType: PUBLICATION_ARTIFACT_CONTENT_TYPE,
+    },
+    createdAt: PUBLISHED_AT,
+    updatedAt: PUBLISHED_AT,
+    writtenAt: PUBLISHED_AT,
+    verifiedAt: PUBLISHED_AT,
+  });
+  if (
+    artifact.status !== 'verified'
+    || artifact.object.kind !== 'artifact'
+    || artifact.object.sha256 === null
+    || artifact.object.byteLength === null
+  ) {
+    throw new Error('Expected a complete verified artifact fixture');
+  }
+  const verifiedArtifact = Object.freeze({
+    ...artifact,
+    object: Object.freeze({
+      ...artifact.object,
+      sha256: artifact.object.sha256,
+      byteLength: artifact.object.byteLength,
+    }),
+  }) satisfies PublicationFinalizationRead['artifact'];
+  return Object.freeze({
+    build: Object.freeze({
+      data: buildData,
+      envelope: buildEnvelope,
+      hash: sha256Canonical(buildEnvelope),
+    }),
+    submissionContent: Object.freeze({
+      data: submissionEnvelope.data,
+      envelope: submissionEnvelope,
+      hash: submissionIdentity.hash,
+      payloadBytes: submissionIdentity.bytes,
+    }),
+    artifact: verifiedArtifact,
+    assets: Object.freeze([]),
+    relationPackageRecords: Object.freeze({}),
+  });
 }
 
 function unsupported(): Promise<never> {
@@ -374,6 +581,7 @@ function createHarness(options: Readonly<{
     renewLease: unsupported,
     readPlanning: unsupported,
     planObjects: unsupported,
+    listUnverifiedAssetObjectIds: unsupported,
     listAssetTasks: unsupported,
     recordObjectWritten: unsupported,
     recordObjectVerified: unsupported,
@@ -567,6 +775,9 @@ function createHarness(options: Readonly<{
         } },
       };
     },
+    hasQueuedRequests: async () => (
+      request?.status === 'pending' || request?.status === 'running'
+    ),
     renewClaim: async (_transaction, input) => {
       if (
         request === null
@@ -869,6 +1080,7 @@ function createHarness(options: Readonly<{
     signingKeys,
     trustedPublicKeys,
     contentBaseUrl: CONTENT_BASE,
+    publicationBusiness: testPublicationBusinessPort,
     loadCardManifests: async () => Promise.all([
       loadPublishedCardManifest('5.1.0'),
       loadPublishedCardManifest('5.2.0'),

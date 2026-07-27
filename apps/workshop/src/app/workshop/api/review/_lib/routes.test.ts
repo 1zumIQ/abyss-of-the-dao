@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import * as diffRoute from '../../submissions/[submissionId]/diff/route';
+import * as legacyDiffRoute from '../../submissions/[submissionId]/diff/route';
 import * as rejectionRoute from '../../submissions/[submissionId]/rejection/route';
 import * as revisionRoute from '../../submissions/[submissionId]/revisions/route';
 import * as previewRoute from '../submissions/[submissionId]/assets/[assetId]/preview/route';
@@ -9,6 +9,7 @@ import * as decisionRoute from '../submissions/[submissionId]/decisions/route';
 import * as entryRoute from '../submissions/[submissionId]/entries/[entryId]/route';
 import * as readmeRoute from '../submissions/[submissionId]/readme/route';
 import * as detailRoute from '../submissions/[submissionId]/route';
+import * as diffRoute from '../submissions/[submissionId]/diff/route';
 import * as styleRoute from '../submissions/[submissionId]/styles/[...stylePath]/route';
 import * as queueRoute from '../submissions/route';
 
@@ -18,6 +19,7 @@ describe('Workshop review Route Handler wiring', () => {
     ['detail', detailRoute.runtime, detailRoute.dynamic, detailRoute.GET],
     ['decision', decisionRoute.runtime, decisionRoute.dynamic, decisionRoute.POST],
     ['diff', diffRoute.runtime, diffRoute.dynamic, diffRoute.GET],
+    ['legacy diff', legacyDiffRoute.runtime, legacyDiffRoute.dynamic, legacyDiffRoute.GET],
     ['rejection', rejectionRoute.runtime, rejectionRoute.dynamic, rejectionRoute.GET],
     ['revision', revisionRoute.runtime, revisionRoute.dynamic, revisionRoute.POST],
     ['asset preview', previewRoute.runtime, previewRoute.dynamic, previewRoute.GET],

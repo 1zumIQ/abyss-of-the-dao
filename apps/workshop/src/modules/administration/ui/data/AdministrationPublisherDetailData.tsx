@@ -15,6 +15,7 @@ import { PublisherDetail } from '../publisher-detail';
 import {
   AdministrationDataFailure,
   AdministrationDataLoading,
+  AdministrationStaleData,
 } from './AdministrationDataState';
 import type {
   PublisherAdministrationDetailQueries,
@@ -83,16 +84,35 @@ export function AdministrationPublisherDetailData({
           returnTo={returnTo}
         />
       ) : data && nextHrefs ? (
-        <PublisherDetail
-          {...data}
-          nextHrefs={nextHrefs}
-          onReadModelChanged={() => Promise.all(
-            workshopDataInvalidations.administrationPublisherChanged(
-              publisherId,
-              queries,
-            ).map((key) => mutate(key)),
-          )}
-        />
+        state.error ? (
+          <AdministrationStaleData
+            error={state.error}
+            reset={() => { void state.mutate(); }}
+          >
+            <PublisherDetail
+              {...data}
+              actionsDisabled
+              nextHrefs={nextHrefs}
+              onReadModelChanged={() => Promise.all(
+                workshopDataInvalidations.administrationPublisherChanged(
+                  publisherId,
+                  queries,
+                ).map((key) => mutate(key)),
+              )}
+            />
+          </AdministrationStaleData>
+        ) : (
+          <PublisherDetail
+            {...data}
+            nextHrefs={nextHrefs}
+            onReadModelChanged={() => Promise.all(
+              workshopDataInvalidations.administrationPublisherChanged(
+                publisherId,
+                queries,
+              ).map((key) => mutate(key)),
+            )}
+          />
+        )
       ) : state.error ? (
         <AdministrationDataFailure
           error={state.error}

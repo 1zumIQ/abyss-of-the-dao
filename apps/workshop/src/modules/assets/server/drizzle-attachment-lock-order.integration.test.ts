@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { drizzle } from 'drizzle-orm/pglite';
 
 import {
+  applyDraftUpdate,
   createDrizzleAuthoringPersistence,
   createWorkshopAuthoringService,
 } from '@/modules/authoring/server';
@@ -20,6 +21,8 @@ import {
 
 import { createDrizzleWorkshopImageAssetPersistence } from './drizzle-persistence';
 import { createWorkshopImageAssetService } from './service';
+
+const draftUpdates = Object.freeze({ apply: applyDraftUpdate });
 
 const profileId = '019b1022-8a8e-7a86-96e8-3d458ac37101';
 const otherProfileId = '019b1022-8a8e-7a86-96e8-3d458ac37102';
@@ -235,7 +238,7 @@ async function seedReadyPrivateImage(input: Readonly<{
 
 function createImageService(attachedAt: Date) {
   return createWorkshopImageAssetService({
-    persistence: createDrizzleWorkshopImageAssetPersistence(),
+    persistence: createDrizzleWorkshopImageAssetPersistence(draftUpdates),
     blobPlatform: { environment: 'preview' } as WorkshopBlobPlatformPort,
     uploadCallbackUrl:
       'https://workshop.example/workshop/api/internal/blob/upload-completed',

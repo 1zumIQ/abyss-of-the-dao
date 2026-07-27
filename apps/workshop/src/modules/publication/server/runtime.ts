@@ -1,37 +1,14 @@
 import 'server-only';
 
-import { getRun } from 'workflow/api';
-
-import {
-  readWorkshopDymodSigningConfiguration,
-} from '@/modules/dymod/server';
-import {
-  type WorkshopDatabaseTransaction,
-} from '@/modules/identity/server';
-import {
-  PUBLICATION_BUILD_PROFILE_V1,
-  publicStoreIdentityForEnvironment,
-  type PublicationBuildProfileV1,
-  type PublicationEnvironment,
-  type PublicationPublicStoreIdentity,
-} from '@/modules/publication/domain';
 import {
   createVercelBlobPlatform,
-  resolveWorkshopRuntimeBlobConfig,
-} from '@/platform/blob/server';
+} from '@/platform/blob/server/vercel-blob-adapter';
 import {
-  resolveWorkshopRuntimeDatabaseConfig,
   withWorkshopDb,
-} from '@/platform/database/server';
+  type WorkshopDatabaseTransaction,
+} from '@/platform/database/server/client';
 
-import {
-  createDrizzleWorkshopPublicationCleanupPersistence,
-} from './drizzle-cleanup-persistence';
 import { createDrizzleWorkshopPublicationPersistence } from './drizzle-persistence';
-import {
-  createWorkshopPublicationCleanupService,
-  type WorkshopPublicationCleanupService,
-} from './cleanup-service';
 import {
   createPublicationCryptoPort,
   createWorkshopPublicationService,
@@ -41,18 +18,12 @@ import {
   type WorkshopPublicationStepService,
 } from './service';
 import {
-  resolveWorkshopPublicationRuntimeConfiguration,
-} from './runtime-config';
-import { assertWorkshopPublicationSigningKeyIsolation } from './runtime-key-isolation';
-
-export type WorkshopPublicationPlanSelection = Readonly<{
-  environment: PublicationEnvironment;
-  trustDomain: PublicationEnvironment;
-  activeKeyId: string;
-  publicStoreIdentity: PublicationPublicStoreIdentity;
-  publicOrigin: string;
-  buildProfile: PublicationBuildProfileV1;
-}>;
+  resolveWorkshopPublicationRuntimeComponents,
+  type WorkshopPublicationPlanSelection,
+} from './runtime-configuration';
+export type {
+  WorkshopPublicationPlanSelection,
+} from './runtime-configuration';
 
 export type WorkshopPublicationRuntime = Readonly<{
   stepService: WorkshopPublicationStepService;
@@ -67,21 +38,11 @@ export type WorkshopPublicationRuntime = Readonly<{
 export function createWorkshopPublicationRuntime(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): WorkshopPublicationRuntime {
-  const publication = resolveWorkshopPublicationRuntimeConfiguration(environment);
-  const database = resolveWorkshopRuntimeDatabaseConfig(environment);
-  const blob = resolveWorkshopRuntimeBlobConfig(environment);
-  const signing = readWorkshopDymodSigningConfiguration(environment);
-
-  if (
-    database.environment !== publication.environment
-    || blob.environment !== publication.environment
-    || signing.signingKeys.trustDomain !== publication.trustDomain
-    || signing.trustedPublicKeys.trustDomain !== publication.trustDomain
-  ) {
-    throw new Error('Workshop publication runtime environment isolation is invalid');
-  }
-
-  assertWorkshopPublicationSigningKeyIsolation(signing.signingKeys, environment);
+  const {
+    blob,
+    signing,
+    planSelection,
+  } = resolveWorkshopPublicationRuntimeComponents(environment);
 
   const services = createWorkshopPublicationService<WorkshopDatabaseTransaction>({
     persistence: createDrizzleWorkshopPublicationPersistence(),
@@ -91,14 +52,6 @@ export function createWorkshopPublicationRuntime(
     ),
     blobPlatform: createVercelBlobPlatform(blob),
     crypto: createPublicationCryptoPort(signing),
-  });
-  const planSelection = Object.freeze<WorkshopPublicationPlanSelection>({
-    environment: publication.environment,
-    trustDomain: publication.trustDomain,
-    activeKeyId: signing.signingKeys.activeKeyId,
-    publicStoreIdentity: publicStoreIdentityForEnvironment(publication.environment),
-    publicOrigin: publication.publicOrigin,
-    buildProfile: PUBLICATION_BUILD_PROFILE_V1,
   });
   return Object.freeze({ ...services, planSelection });
 }
@@ -115,34 +68,7 @@ export function getWorkshopPublicationWorkflowStepService(): WorkshopPublication
   return getWorkshopPublicationRuntime().stepService;
 }
 
-export function createWorkshopPublicationCleanupRuntime(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): WorkshopPublicationCleanupService {
-  const database = resolveWorkshopRuntimeDatabaseConfig(environment);
-  const blob = resolveWorkshopRuntimeBlobConfig(environment);
-  if (database.environment !== blob.environment) {
-    throw new Error('Workshop publication cleanup environment isolation is invalid');
-  }
-  return createWorkshopPublicationCleanupService<WorkshopDatabaseTransaction>({
-    persistence: createDrizzleWorkshopPublicationCleanupPersistence(),
-    runTransaction: (operation) => withWorkshopDb(
-      (workshopDatabase) => workshopDatabase.transaction(operation),
-      environment,
-    ),
-    blobPlatform: createVercelBlobPlatform(blob),
-    workflow: Object.freeze({
-      async readStatus(workflowRunId) {
-        return getRun(workflowRunId).status;
-      },
-    }),
-  });
-}
-
-let cleanupRuntime: WorkshopPublicationCleanupService | undefined;
-
-/** Cleanup composes no signing key and stays lazy behind the maintenance route. */
-export function getWorkshopPublicationCleanupService():
-WorkshopPublicationCleanupService {
-  cleanupRuntime ??= createWorkshopPublicationCleanupRuntime();
-  return cleanupRuntime;
-}
+export {
+  createWorkshopPublicationCleanupRuntime,
+  getWorkshopPublicationCleanupService,
+} from './cleanup-runtime';

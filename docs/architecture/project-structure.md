@@ -124,10 +124,17 @@ assetPrefix = /workshop-static
 DAOYUAN_WORKSHOP_ZONE_ENABLED = true | false
 ```
 
-启用的 Workshop 构建使用 Workflow SDK，并在 Workshop Project 的 upstream 内生成
-`/.well-known/workflow/**` 框架内部路由。该路径不是用户可见的 Multi-Zone 所有权，Wiki 不为它注册 rewrite，业务代码也不得在该前缀下增加公开 API。`next.config.mjs` 只有在
-`DAOYUAN_WORKSHOP_ZONE_ENABLED` 严格等于 `true` 时才应用 `withWorkflow()`；关闭的构建不生成该内部入口，从而保持 direct origin fail closed。生成目录
-`src/app/.well-known/workflow/**` 属于构建产物，必须进入 Turbo build cache，但不得提交 Git；关闭构建必须先移除缓存恢复或上一次启用构建留下的该目录，不能让陈旧框架路由绕过开关。
+Workshop 构建统一应用 Workflow SDK，并在 Workshop Project 的 upstream 内生成
+`/.well-known/workflow/**` 框架内部路由，让无应用密钥的确定性构建也能验证真实
+Workflow route 与 Function trace。该路径不是用户可见的 Multi-Zone 所有权，Wiki
+不为它注册 rewrite，业务代码也不得在该前缀下增加公开 API。Workshop
+`src/proxy.ts` 的常量 matcher 必须覆盖该路径；集中 access Proxy 在任何 route、
+认证或 provider I/O 前严格检查 `DAOYUAN_WORKSHOP_ZONE_ENABLED === "true"`，关闭的
+deployment 即使包含编译产物也只返回 404。生成目录
+`src/app/.well-known/workflow/**` 属于构建产物，必须进入 Turbo build cache，但不得提交 Git。
+无应用环境变量的 disabled local verification build 只有在 zone flag 不为 `true` 且 Registry
+公钥注册表与 public Blob origin 同时省略时才使用空 build trust root；enabled
+build 的 trust root 缺失、无效或 environment 不匹配必须在 Next config 阶段失败。
 
 发布 runtime 额外读取 `DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN` 作为当前环境 public Blob Store 的信任边界。Production 与 Preview 使用同名变量但注入各自不同的值，本地开发只使用 Preview 值；该值必须是没有 path、query、fragment 或尾部 `/` 的 canonical HTTPS origin。runtime 不能从 Blob token、Store ID 或对象返回 URL 猜测 origin，也不能跨环境回退。
 
@@ -301,6 +308,7 @@ X-Daoyuan-Zone: wiki | workshop | scripts
 @daoyuan/catalog/lore/routes
 @daoyuan/catalog/fortune/domain
 @daoyuan/catalog/embed/protocol
+@daoyuan/catalog/embed/protocol/workshop-dymod/markdown-link-policy
 @daoyuan/catalog/search
 @daoyuan/catalog/terms/domain
 @daoyuan/catalog/terms/index
@@ -507,7 +515,21 @@ apps/scripts
 
 Build Command 通过根 Turbo filter 构建目标 app 及 workspace 依赖。使用单一根 lockfile，不设置自定义 Next output directory。
 
-Wiki 与 Scripts 保持 `dev` 自动部署 Preview、`main` 自动部署 Production。Workshop 在生产目标尚未完成期间只保留 `dev` Preview，`apps/workshop/vercel.json` 必须显式禁止 `main` 自动部署。Registry、asset cleanup 与 publication cleanup 的 Vercel Cron 配置只会从 Production Deployment 运行；Production handler 再通过固定 relay 同时维护稳定 Preview。因此在 Workshop Production 尚未部署期间，Registry 初始化和维护依赖显式 Preview 命令，不能假定仓库中的 Cron 配置已经在远端运行。只有完成 Production migration、环境、主域路由与浏览器验收，并获得独立上线授权后，才能恢复该分支的自动生产部署。
+质量整改期间，Wiki、Workshop 与 Scripts 的 `vercel.json` 使用同一
+`deploymentEnabled` policy：`"**": false` 拒绝所有未允许分支，
+`"codex/workshop-release-hardening": false` 显式拒绝当前含 `/` 的 PR branch，
+`"dev": true` 是唯一允许的 Git 自动 Preview，`"main": false` 禁止自动
+Production。[Vercel 分支规则](https://vercel.com/docs/project-configuration/git-configuration)
+使用 minimatch，未匹配分支默认允许，因此架构
+owning test 必须使用真实 minimatch 覆盖一级、多级和含 `/` 分支，并证明只有
+`dev` 至少匹配一个 `true`。不得用实际部署试验门禁。该临时门禁只阻止后续
+Git push 创建 deployment，不停止或回滚现有 deployment，也不暂停其 Cron 或
+其它运行时写入。恢复任一项目前，必须完成质量门禁；
+Workshop 还必须完成获准的数据库 rebaseline、环境、主域路由与浏览器验收，
+并由用户显式批准恢复。Registry、asset cleanup 与 publication cleanup 的
+Vercel Cron 只会从 Workshop Production Deployment 运行；在目标 deployment
+尚未存在或未运行时，Registry 初始化和维护依赖显式 Preview 命令，不能仅凭
+仓库中的 Cron 配置推断远端状态。
 
 三个 app 分别本地 `vercel link`；`.vercel/project.json` 不提交。启动前按 `AGENTS.md` 复用已运行的 3000 端口服务；`X-Daoyuan-Zone` 用于确认端口所有者和排查 rewrite。
 
@@ -517,7 +539,18 @@ Wiki 与 Scripts 保持 `dev` 自动部署 Preview、`main` 自动部署 Product
 
 Workshop publication Workflow 使用独立的 `vitest.workflow.config.ts` 和 `*.workflow.integration.test.ts`。该套件通过 `@workflow/vitest` 实际编译 `use workflow` 与六个 `use step` functions，并在隔离 Local World 中执行；只允许 mock `WorkshopPublicationWorkflowStepService` 业务端口，不得 mock Workflow runtime、workflow function 或 step module。成功、terminal claim、自动 retry、retry exhausted/safe failure 与非法 durable input 是最低场景矩阵。现有 PGlite、Blob、publication service、dispatcher 与 step execution tests 继续作为普通 Vitest tests，不能移入 Workflow runtime。
 
-Workshop 的 `test` 顺序聚合 `test:unit` 与 `test:workflow`，因此根 `pnpm test` 和 `pnpm check` 覆盖本地 Workflow integration；根 `test:workflow` 仅用于单独转发和调试。Local World 不访问真实 Vercel、Redis 或 Blob，可以随 Workshop `test` 缓存；真实 provider tests 继续显式执行且禁止缓存。本决策不增加 Vercel Preview/Vercel World canary、远程部署或 branch-protection 门禁，也不设置全局 coverage threshold。
+Workshop 的 `test` 顺序聚合 `test:unit` 与 `test:workflow`，因此根 `pnpm test` 和 `pnpm check` 覆盖本地 Workflow integration；根 `test:workflow` 仅用于单独转发和调试。Local World 不访问真实 Vercel、Redis 或 Blob，可以随 Workshop `test` 缓存；真实 provider tests 继续显式执行且禁止缓存。
+
+GitHub 自动 Quality 当前停用，仓库不保留 `check:ci`、`build:ci` 或只为共享
+runner 设置的 heap、单 worker 和 300 秒测试预算。push 前统一执行根
+`pnpm verify:local`：它依次覆盖 `pnpm check`、Workshop database
+contract/rebaseline/current-lineage 与官方 PostgreSQL 17、Resolver/WASM、
+Navigation Playwright、全仓 Production build、Next build budgets、真实 HTTP
+语义和 Production browser flows。Husky `pre-push` 强制调用该脚本。
+该本地门禁不安装依赖、不读取远端 Provider 配置，也不执行 migration、
+deployment、release 或其它外部写入。GitHub CI 若恢复，必须重新建立独立决策
+和资源预算；历史决定见
+[`2026-07-27-secretless-ci-quality-gate.md`](../decisions/2026-07-27-secretless-ci-quality-gate.md)。
 
 Async Server Component 若能先 `await` 并断言已解析 JSX，继续使用 Vitest。依赖 `headers()`、`notFound()`、`redirect()`、parallel/intercepting routes 或真实 navigation history 的行为，优先把纯 resolver/composition 从 route adapter 提取；只有无法忠实脱离 Next runtime 验证时才增加 Playwright。测试迁移不得改变 URL、route ownership、modal/history、Auth、cache、DOM/CSS 或其他生产行为。
 

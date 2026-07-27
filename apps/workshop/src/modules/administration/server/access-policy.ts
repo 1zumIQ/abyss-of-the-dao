@@ -6,10 +6,11 @@ import {
 } from '@/modules/identity/domain';
 import {
   hasWorkshopPrimarySession,
-  workshopRequestIdentity,
+  type WorkshopRequestIdentity,
 } from '@/modules/identity/server';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
+type WorkshopActorReader = Pick<WorkshopRequestIdentity<unknown>, 'readActor'>;
 
 /**
  * Administration never accepts the embed-session fallback. Run this before
@@ -28,10 +29,11 @@ export async function requirePrimaryAdministrationSession(
 
 export async function requireCardManifestAdministrationAccess(
   request: Request,
+  requestIdentity: WorkshopActorReader,
   environment: WorkshopEnvironment = process.env,
 ): Promise<void> {
   await requirePrimaryAdministrationSession(request, environment);
-  const actor = await workshopRequestIdentity.readActor(request, environment);
+  const actor = await requestIdentity.readActor(request, environment);
   if (!actor) {
     throw new WorkshopIdentityError(
       'AUTHENTICATION_REQUIRED',

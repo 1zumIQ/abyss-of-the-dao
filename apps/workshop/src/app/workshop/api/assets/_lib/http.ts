@@ -5,9 +5,13 @@ import {
   workshopImageErrorCodeSchema,
   type WorkshopImageErrorCode,
 } from '@/modules/assets/domain';
-import { WorkshopImageRequestProtocolError } from '@/modules/assets/server';
+import {
+  WorkshopImageRequestProtocolError,
+} from '@/modules/assets/server/request-service';
 import { WorkshopIdentityError } from '@/modules/identity/domain';
-import { WorkshopBlobProtocolError } from '@/platform/blob/server';
+import {
+  WorkshopBlobProtocolError,
+} from '@/platform/blob/server/vercel-blob-adapter';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import {
   WORKSHOP_API_JSON_MAX_BYTES,
@@ -67,6 +71,7 @@ const imageErrorMessages: Readonly<Record<WorkshopImageErrorCode, string>> = Obj
   SOURCE_EDGE_LIMIT_EXCEEDED: 'A source image edge is too large',
   SOURCE_DECODE_FAILED: 'The source image could not be decoded',
   NORMALIZED_SIZE_EXCEEDED: 'The normalized image is too large',
+  NORMALIZATION_CAPACITY_EXCEEDED: 'Image normalization is busy; retry shortly',
   NORMALIZATION_FAILED: 'The source image could not be normalized',
   PRIVATE_IMAGE_NOT_FOUND: 'The requested private image does not exist',
   PRIVATE_IMAGE_NOT_AVAILABLE: 'The requested private image is unavailable',
@@ -93,6 +98,7 @@ const imageErrorStatuses: Readonly<Record<WorkshopImageErrorCode, number>> = Obj
   SOURCE_EDGE_LIMIT_EXCEEDED: 422,
   SOURCE_DECODE_FAILED: 422,
   NORMALIZED_SIZE_EXCEEDED: 413,
+  NORMALIZATION_CAPACITY_EXCEEDED: 429,
   NORMALIZATION_FAILED: 422,
   PRIVATE_IMAGE_NOT_FOUND: 404,
   PRIVATE_IMAGE_NOT_AVAILABLE: 404,
@@ -128,7 +134,12 @@ export function workshopAssetError(
     data: { code, message },
   }, {
     status,
-    headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
+    headers: {
+      ...WORKSHOP_ASSET_NO_STORE_HEADERS,
+      ...(code === 'NORMALIZATION_CAPACITY_EXCEEDED'
+        ? { 'Retry-After': '1' }
+        : {}),
+    },
   });
 }
 

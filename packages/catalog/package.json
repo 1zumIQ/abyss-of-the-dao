@@ -11,6 +11,7 @@
     "./lore/routes": "./src/lore/routes/index.ts",
     "./fortune/domain": "./src/fortune/domain/index.ts",
     "./embed/protocol": "./src/embed/protocol/index.ts",
+    "./embed/protocol/workshop-dymod/markdown-link-policy": "./src/embed/protocol/workshop-dymod/markdown-link-policy.ts",
     "./search": "./src/search/index.ts",
     "./terms/domain": "./src/terms/domain/index.ts",
     "./terms/index": "./src/terms/index/index.ts",

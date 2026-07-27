@@ -193,13 +193,16 @@ test('a held save coalesces a double Back into the first exact destination', asy
   await assertNavigationApiReplay(page, eventStart);
 });
 
-test('a 409 conflict preserves local input, then confirm cancel and accept are deterministic', async ({ page }) => {
+test('a 409 conflict preserves local input, then cancel and reload are deterministic', async ({
+  page,
+}) => {
   await openHarness(page);
   await pushRoute(page, 'b');
   await page.getByTestId('input').fill('local-b-conflict');
-  await page.getByTestId('mode-conflict').click();
+  const conflictModeButton = page.getByTestId('mode-conflict');
+  await conflictModeButton.click();
+  await expect(conflictModeButton).toBeFocused();
 
-  const eventStart = await navigationEventCount(page);
   await page.evaluate(() => window.history.back());
   await expect(page.getByTestId('save-state')).toHaveText('conflict');
   await expect(page.getByTestId('save-message')).toContainText('409');
@@ -207,39 +210,31 @@ test('a 409 conflict preserves local input, then confirm cancel and accept are d
   await expect(page.getByTestId('server-b')).toHaveText('external-b');
   await expect(page).toHaveURL(`${origin()}/b`);
 
-  const cancelDialog = new Promise<void>((resolve) => {
-    page.once('dialog', async (dialog) => {
-      expect(dialog.type()).toBe('confirm');
-      expect(dialog.message()).toContain('版本冲突');
-      await dialog.dismiss();
-      resolve();
-    });
-  });
+  const conflictDialog = page.getByRole('dialog', { name: '版本冲突' });
   await page.evaluate(() => window.history.back());
-  await cancelDialog;
+  await expect(conflictDialog).toBeVisible();
+  await expect(conflictDialog.getByText('当前未保存的更改会丢失。')).toBeVisible();
+  await expect(conflictDialog.getByRole('button', { name: '取消' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(conflictDialog).toBeHidden();
+  await expect(conflictModeButton).toBeFocused();
   await expect(page).toHaveURL(`${origin()}/b`);
   await expect(page.getByTestId('input')).toHaveValue('local-b-conflict');
 
-  const acceptDialog = new Promise<void>((resolve) => {
-    page.once('dialog', async (dialog) => {
-      expect(dialog.type()).toBe('confirm');
-      expect(dialog.message()).toContain('版本冲突');
-      await dialog.accept();
-      resolve();
-    });
-  });
   await page.evaluate(() => window.history.back());
-  await acceptDialog;
-  await expect(page).toHaveURL(`${origin()}/a`);
-  await expect(page.getByTestId('route')).toHaveText('/a');
-  await expect(page.getByTestId('server-b')).toHaveText('external-b');
-  await assertNextLikeHistoryState(page, '/a', 0);
-  await assertNavigationApiReplay(page, eventStart);
-
-  await page.evaluate(() => window.history.forward());
+  await expect(conflictDialog).toBeVisible();
+  await conflictDialog.getByRole('button', { name: '重新载入' }).click();
+  await expect(page).toHaveURL(`${origin()}/b`);
   await expect(page.getByTestId('route')).toHaveText('/b');
+  await expect.poll(() => page.evaluate(() => (
+    performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
+  )?.type)).toBe('reload');
+  await expect(page.getByTestId('save-state')).toHaveText('clean');
   await expect(page.getByTestId('input')).toHaveValue('external-b');
+  await expect(page.getByTestId('server-b')).toHaveText('external-b');
   await expect(page.getByTestId('server-b-revision')).toHaveText('r2');
+  await expect(page.getByTestId('save-attempt-count')).toHaveText('1');
+  await assertNextLikeHistoryState(page, '/b', 0);
 });
 
 test('the popstate fallback saves a dirty history.go(-2) traversal exactly', async ({ page }) => {

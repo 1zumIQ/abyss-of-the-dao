@@ -9,8 +9,8 @@ import { z } from 'zod';
 
 import {
   artifactDownloadCapabilityUrlSchemaV1,
+  registryArtifactPathnameSchemaV1,
 } from '@/modules/registry/domain';
-import { publicationObjectPathnameSchema } from '@/modules/publication/domain';
 
 export const ARTIFACT_DOWNLOAD_CAPABILITY_TTL_MS = 300_000 as const;
 
@@ -70,7 +70,7 @@ export function createPrivateArtifactSigner(options: Readonly<{
   const operations = options.operations ?? defaultOperations;
 
   return async ({ pathname: rawPathname, issuedAtMs }) => {
-    const pathname = publicationObjectPathnameSchema.parse(rawPathname);
+    const pathname = registryArtifactPathnameSchemaV1.parse(rawPathname);
     const issuedAt = issuedAtMs;
     if (!Number.isSafeInteger(issuedAt) || issuedAt < 0) {
       throw new TypeError('Artifact signer clock is invalid');

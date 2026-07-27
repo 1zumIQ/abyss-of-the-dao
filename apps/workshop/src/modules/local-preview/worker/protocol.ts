@@ -2,7 +2,11 @@ import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import { workshopTavernSnapshotSchemaV1 } from '@daoyuan/catalog/embed/protocol';
+import {
+  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
+  encodeWorkshopTavernSnapshotBytesV1,
+  workshopTavernSnapshotSchemaV1,
+} from '@daoyuan/catalog/embed/protocol';
 import { z } from 'zod';
 
 import {
@@ -31,7 +35,8 @@ import {
 export const WorkshopPreviewWorkerMessageSchemaVersionV1 = 1 as const;
 export const WorkshopPreviewWorkerMessageSchemaVersionV2 = 2 as const;
 export const WorkshopPreviewWorkerMessageSchemaVersionV3 = 3 as const;
-export const WorkshopPreviewWorkerMessageSchemaVersion = 4 as const;
+export const WorkshopPreviewWorkerMessageSchemaVersionV4 = 4 as const;
+export const WorkshopPreviewWorkerMessageSchemaVersion = 5 as const;
 
 export function createEmptyWorkshopPreviewWorkerProjectionV2(
   reason: LocalPreviewNoVerdictReason = 'pending-card-context',
@@ -54,7 +59,7 @@ function boundedTransferableBytesSchema(maximumBytes: number) {
   ).refine(
     (value) => value.byteLength <= maximumBytes,
     `Byte sequence cannot exceed ${maximumBytes} bytes`,
-  ).transform((value) => Uint8Array.from(value));
+  );
 }
 
 const descriptorBytesSchema = boundedTransferableBytesSchema(
@@ -65,6 +70,9 @@ const indexBytesSchema = boundedTransferableBytesSchema(
 );
 const cardBytesSchema = boundedTransferableBytesSchema(
   LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1.utf8Bytes,
+);
+const tavernSnapshotBytesSchema = boundedTransferableBytesSchema(
+  WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes,
 );
 const releaseDocumentBytesValueSchema = boundedTransferableBytesSchema(
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
@@ -220,6 +228,29 @@ export const workshopPreviewWorkerRequestDataSchemaV4 = z.union([
       ...actionMetadataShape,
       kind: z.literal('import-tavern-snapshot'),
       snapshot: workshopTavernSnapshotSchemaV1,
+    }),
+  ]),
+]);
+
+/**
+ * V5 moves Tavern snapshots to canonical transferable bytes. Historical V4
+ * object messages remain reader-only and are normalized during decode.
+ */
+export const workshopPreviewWorkerRequestDataSchemaV5 = z.union([
+  workshopPreviewWorkerRequestDataSchemaV3,
+  z.discriminatedUnion('kind', [
+    z.object({
+      ...actionMetadataShape,
+      kind: z.literal('repair'),
+    }),
+    z.object({
+      ...actionMetadataShape,
+      kind: z.literal('import-tavern-snapshot'),
+      snapshotId: z.string()
+        .min(8)
+        .max(128)
+        .regex(/^[A-Za-z0-9_-]+$/u),
+      snapshotBytes: tavernSnapshotBytesSchema,
     }),
   ]),
 ]);
@@ -504,11 +535,19 @@ const responseEnvelopeSchemaV3 = createEnvelopeSchema(
 );
 
 const requestEnvelopeSchemaV4 = createEnvelopeSchema(
-  WorkshopPreviewWorkerMessageSchemaVersion,
+  WorkshopPreviewWorkerMessageSchemaVersionV4,
   workshopPreviewWorkerRequestDataSchemaV4,
 );
 
 const responseEnvelopeSchemaV4 = createEnvelopeSchema(
+  WorkshopPreviewWorkerMessageSchemaVersionV4,
+  workshopPreviewWorkerResponseDataSchemaV4,
+);
+const requestEnvelopeSchemaV5 = createEnvelopeSchema(
+  WorkshopPreviewWorkerMessageSchemaVersion,
+  workshopPreviewWorkerRequestDataSchemaV5,
+);
+const responseEnvelopeSchemaV5 = createEnvelopeSchema(
   WorkshopPreviewWorkerMessageSchemaVersion,
   workshopPreviewWorkerResponseDataSchemaV4,
 );
@@ -534,6 +573,9 @@ export type WorkshopPreviewWorkerRequestV3 = z.infer<
 export type WorkshopPreviewWorkerRequestV4 = z.infer<
   typeof workshopPreviewWorkerRequestDataSchemaV4
 >;
+export type WorkshopPreviewWorkerRequestV5 = z.infer<
+  typeof workshopPreviewWorkerRequestDataSchemaV5
+>;
 export type WorkshopPreviewWorkerResponseV2 = z.infer<
   typeof workshopPreviewWorkerResponseDataSchemaV2
 >;
@@ -553,20 +595,34 @@ export type WorkshopPreviewWorkerErrorCodeV2 = WorkshopPreviewWorkerErrorCodeV1;
 
 export function migrateWorkshopPreviewWorkerRequestV1ToCurrent(
   input: WorkshopPreviewWorkerRequestV1,
-): WorkshopPreviewWorkerRequestV4 {
-  return workshopPreviewWorkerRequestDataSchemaV4.parse(input);
+): WorkshopPreviewWorkerRequestV5 {
+  return workshopPreviewWorkerRequestDataSchemaV5.parse(input);
 }
 
 export function migrateWorkshopPreviewWorkerRequestV2ToCurrent(
   input: WorkshopPreviewWorkerRequestV2,
-): WorkshopPreviewWorkerRequestV4 {
-  return workshopPreviewWorkerRequestDataSchemaV4.parse(input);
+): WorkshopPreviewWorkerRequestV5 {
+  return workshopPreviewWorkerRequestDataSchemaV5.parse(input);
 }
 
 export function migrateWorkshopPreviewWorkerRequestV3ToCurrent(
   input: WorkshopPreviewWorkerRequestV3,
-): WorkshopPreviewWorkerRequestV4 {
-  return workshopPreviewWorkerRequestDataSchemaV4.parse(input);
+): WorkshopPreviewWorkerRequestV5 {
+  return workshopPreviewWorkerRequestDataSchemaV5.parse(input);
+}
+
+export function migrateWorkshopPreviewWorkerRequestV4ToCurrent(
+  input: WorkshopPreviewWorkerRequestV4,
+): WorkshopPreviewWorkerRequestV5 {
+  if (input.kind !== 'import-tavern-snapshot') {
+    return workshopPreviewWorkerRequestDataSchemaV5.parse(input);
+  }
+  return workshopPreviewWorkerRequestDataSchemaV5.parse({
+    ...input,
+    snapshotId: input.snapshot.snapshotId,
+    snapshotBytes: encodeWorkshopTavernSnapshotBytesV1(input.snapshot),
+    snapshot: undefined,
+  });
 }
 
 function migratedProjectionReason(
@@ -669,12 +725,13 @@ export function migrateWorkshopPreviewWorkerResponseV3ToCurrent(
 
 const requestCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
-  dataSchema: workshopPreviewWorkerRequestDataSchemaV4,
+  dataSchema: workshopPreviewWorkerRequestDataSchemaV5,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
     requestEnvelopeSchemaV1,
     requestEnvelopeSchemaV2,
     requestEnvelopeSchemaV3,
     requestEnvelopeSchemaV4,
+    requestEnvelopeSchemaV5,
   ]),
   migrate: (persisted) => {
     if (persisted.schemaVersion === 1) {
@@ -685,6 +742,9 @@ const requestCodec = createVersionedEnvelopeCodec({
     }
     if (persisted.schemaVersion === 3) {
       return migrateWorkshopPreviewWorkerRequestV3ToCurrent(persisted.data);
+    }
+    if (persisted.schemaVersion === 4) {
+      return migrateWorkshopPreviewWorkerRequestV4ToCurrent(persisted.data);
     }
     return persisted.data;
   },
@@ -698,6 +758,7 @@ const responseCodec = createVersionedEnvelopeCodec({
     responseEnvelopeSchemaV2,
     responseEnvelopeSchemaV3,
     responseEnvelopeSchemaV4,
+    responseEnvelopeSchemaV5,
   ]),
   migrate: (persisted) => {
     if (persisted.schemaVersion === 1) {
@@ -714,14 +775,14 @@ const responseCodec = createVersionedEnvelopeCodec({
 });
 
 export function encodeWorkshopPreviewWorkerRequest(
-  input: WorkshopPreviewWorkerRequestV4,
+  input: WorkshopPreviewWorkerRequestV5,
 ) {
   return requestCodec.encode(input);
 }
 
 export function decodeWorkshopPreviewWorkerRequest(
   input: unknown,
-): WorkshopPreviewWorkerRequestV4 {
+): WorkshopPreviewWorkerRequestV5 {
   return requestCodec.decode(input).data;
 }
 
@@ -736,3 +797,5 @@ export function decodeWorkshopPreviewWorkerResponse(
 ): WorkshopPreviewWorkerResponseV4 {
   return responseCodec.decode(input).data;
 }
+export * from './local-preview-detail-protocol';
+export * from './tavern-apply-protocol';

@@ -3,9 +3,12 @@ import { notFound } from 'next/navigation';
 
 import {
   consumerExactReleasePageCodec,
+  decodeCanonicalWorkshopRouteSegment,
   workshopExactReleasePagePath,
 } from '@/modules/registry/domain';
-import { ConsumerExactReleasePage } from '@/modules/registry/ui/client';
+import {
+  WorkshopPreviewConsumerExactReleasePage,
+} from '@/modules/local-preview/ui/session/WorkshopPreviewRegistryPages';
 
 import {
   isPublicRegistryNotFound,
@@ -29,7 +32,10 @@ async function exactReleasePageData(packageId: string, version: string) {
 export async function generateMetadata({
   params,
 }: ExactReleasePageProps): Promise<Metadata> {
-  const { packageId, version } = await params;
+  const route = await params;
+  const packageId = decodeCanonicalWorkshopRouteSegment(route.packageId);
+  const version = decodeCanonicalWorkshopRouteSegment(route.version);
+  if (packageId === null || version === null) notFound();
   const projection = await exactReleasePageData(packageId, version);
   const { release } = consumerExactReleasePageCodec.decode(projection).data;
   return createWorkshopPageMetadata(
@@ -46,13 +52,16 @@ export async function generateMetadata({
 }
 
 export default async function ExactReleasePage({ params }: ExactReleasePageProps) {
-  const { packageId, version } = await params;
+  const route = await params;
+  const packageId = decodeCanonicalWorkshopRouteSegment(route.packageId);
+  const version = decodeCanonicalWorkshopRouteSegment(route.version);
+  if (packageId === null || version === null) notFound();
   const projection = await exactReleasePageData(
     packageId,
     version,
   );
   return (
-    <ConsumerExactReleasePage
+    <WorkshopPreviewConsumerExactReleasePage
       initialProjection={projection}
       packageId={packageId}
       version={version}

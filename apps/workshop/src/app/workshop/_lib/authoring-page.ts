@@ -8,15 +8,24 @@ import {
   workshopAuthoringDashboardSchemaV1,
 } from '@/modules/authoring/domain';
 import {
-  workshopAuthoringReadModelRequestService,
-} from '@/modules/authoring/server';
-import { hasWorkshopSession } from '@/modules/identity/server';
+  getWorkshopAuthoringRuntime,
+} from '@/modules/authoring/server/runtime';
+import {
+  hasWorkshopSession,
+} from '@/modules/identity/server/request-actor';
 import {
   assertWorkshopBrowserJsonSize,
   parseWorkshopBrowserJsonForRsc,
 } from '@/platform/browser-json';
 
 import { privateWorkshopPageLoader } from './private-page-loader';
+import { createWorkshopRegistryBackedRequestIdentity } from './request-identity-runtime';
+
+const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
+
+function authoringRuntime() {
+  return getWorkshopAuthoringRuntime(requestIdentity);
+}
 
 async function pageRequest(pathname: string): Promise<Request> {
   const incoming = await headers();
@@ -43,7 +52,7 @@ export function assertAuthoringBrowserProps<Value>(value: Value): Value {
 
 export const loadAuthoringDashboard = privateWorkshopPageLoader(cache(async () => (
   readOptional(
-    workshopAuthoringReadModelRequestService.getDashboard(
+    authoringRuntime().readModelRequestService.getDashboard(
       await pageRequest('/workshop/dashboard'),
     ),
     workshopAuthoringDashboardSchemaV1,
@@ -60,7 +69,7 @@ export const loadAuthoringSessionPresence = privateWorkshopPageLoader(cache(asyn
  * only the projection it passes into Client Components.
  */
 export const loadEditorPageBundle = privateWorkshopPageLoader(cache(async (draftId: string) => (
-  workshopAuthoringReadModelRequestService.getEditorPageBundle(
+  authoringRuntime().readModelRequestService.getEditorPageBundle(
     await pageRequest(`/workshop/drafts/${encodeURIComponent(draftId)}`),
     draftId,
   )

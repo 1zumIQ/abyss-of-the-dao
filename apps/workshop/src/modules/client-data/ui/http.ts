@@ -3,6 +3,7 @@
 import { z } from 'zod';
 
 const errorEnvelopeSchema = z.object({
+  schemaVersion: z.literal(1),
   data: z.object({
     code: z.string(),
     message: z.string().min(1),

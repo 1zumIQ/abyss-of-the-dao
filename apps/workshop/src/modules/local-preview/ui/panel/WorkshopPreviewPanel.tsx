@@ -8,7 +8,7 @@ import { MobileShellTopBarActions } from '@daoyuan/ui/mobile-shell';
 import {
   useWorkshopPreview,
   type WorkshopPreviewContextValue,
-} from '@/modules/local-preview/ui/session';
+} from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
 import {
   WorkshopModal,
   WorkshopModalContent,
@@ -16,14 +16,16 @@ import {
   WorkshopModalTitle,
   WorkshopOverlayBody,
   WorkshopOverlayHeader,
-} from '@/modules/shell/ui';
+} from '@/modules/shell/ui/WorkshopOverlay';
 
 import {
   isWorkshopConfigurationPath,
   workshopPreviewSessionStatus,
 } from './presentation';
 import { WorkshopPreviewPanelContent } from './WorkshopPreviewPanelContent';
-import { WorkshopPreviewPanelDetails } from './WorkshopPreviewPanelDetails';
+import {
+  WorkshopPreviewPanelDetailsLazy,
+} from './WorkshopPreviewPanelDetailsLazy';
 import styles from './workshop-preview-panel.module.css';
 
 type WorkshopPreviewPanelState = Readonly<{
@@ -61,7 +63,10 @@ export function WorkshopPreviewPanel() {
           className={`c-mobile-topbar__action ${styles.mobileTrigger}`}
           aria-label="打开依赖预览"
           title="打开依赖预览"
-          onClick={() => setMobilePreviewOpen(true)}
+          onClick={() => {
+            void preview.actions.start();
+            setMobilePreviewOpen(true);
+          }}
         >
           <Workflow aria-hidden="true" />
         </button>
@@ -79,7 +84,7 @@ export function WorkshopPreviewPanel() {
             </WorkshopModalDescription>
           </WorkshopOverlayHeader>
           <WorkshopOverlayBody className={styles.mobileModalBody}>
-            <WorkshopPreviewPanelDetails
+            <WorkshopPreviewPanelDetailsLazy
               graphClassName={styles.mobileModalGraph}
               preview={preview}
             />
@@ -90,6 +95,7 @@ export function WorkshopPreviewPanel() {
       <WorkshopPreviewPanelContent
         expanded={panelState.expanded}
         onExpandedChange={(expanded) => {
+          if (expanded) void preview.actions.start();
           setPanelState((current) => ({ ...current, expanded }));
         }}
         preview={preview}

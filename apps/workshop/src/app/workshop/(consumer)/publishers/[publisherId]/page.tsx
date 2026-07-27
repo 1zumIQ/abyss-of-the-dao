@@ -5,7 +5,9 @@ import {
   consumerPublisherPageCodec,
   workshopPublisherPagePath,
 } from '@/modules/registry/domain';
-import { ConsumerPublisherPage } from '@/modules/registry/ui/client';
+import {
+  WorkshopPreviewConsumerPublisherPage,
+} from '@/modules/local-preview/ui/session/WorkshopPreviewRegistryPages';
 
 import {
   isPublicRegistryNotFound,
@@ -58,7 +60,7 @@ export default async function PublisherPage({
   const cursor = typeof rawCursor === 'string' ? rawCursor : null;
   const projection = await publisherPageData(publisherId, cursor);
   return (
-    <ConsumerPublisherPage
+    <WorkshopPreviewConsumerPublisherPage
       cursor={cursor}
       initialProjection={projection}
       publisherId={publisherId}

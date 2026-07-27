@@ -5,13 +5,18 @@ import {
 import semver from 'semver';
 import { z } from 'zod';
 
-import { packageVersionSchema, publisherIdSchema } from '@/modules/content/domain';
+import {
+  packageVersionSchema,
+  publisherIdSchema,
+} from '@/modules/content/domain';
 import {
   cardComponentIdSchemaV1,
-  compareBinaryText,
-  findSelectedDependencyPathToCore,
   packageIdSchemaV1,
   packageTypeSchemaV1,
+} from '@/modules/resolution/domain';
+import {
+  compareBinaryText,
+  findSelectedDependencyPathToCore,
   type SelectedResolutionNode,
 } from '@/modules/resolution/domain';
 

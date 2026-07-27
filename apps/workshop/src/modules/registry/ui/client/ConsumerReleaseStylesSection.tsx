@@ -50,7 +50,7 @@ export function ConsumerReleaseStylesSection({
               <code>{style.path}</code>
               <small>{formatBytes(style.byteLength)}</small>
               <button
-                className="c-btn c-btn--ghost c-btn--sm"
+                className="c-button c-button--ghost c-button--sm"
                 type="button"
                 aria-expanded={selected}
                 aria-controls={`${regionId}-style-detail`}

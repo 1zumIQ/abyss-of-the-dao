@@ -8,32 +8,22 @@ import { parseApplauseRuntimeConfigSchema } from '@daoyuan/catalog/applause/prot
 import { sql } from 'drizzle-orm';
 
 import {
-  createWorkshopMaterializedRegistryRuntime,
   probeUpstashArtifactRedisReadiness,
   readArtifactRedisConfig,
-} from '@/modules/registry/server';
+} from '@/modules/registry/server/artifact-download-metrics';
 import {
   buildRegistryCurrentBlobPathname,
 } from '@/platform/blob';
 import {
   createVercelBlobPlatform,
-  createVercelRegistryCurrentPointerStore,
   resolveWorkshopRuntimeBlobConfig,
 } from '@/platform/blob/server';
 import { withWorkshopDb } from '@/platform/database/server';
 
-type WorkshopMonitoringEnvironment =
-  Readonly<Record<string, string | undefined>>;
-
-function fetchWorkshopRegistryForReadiness(input: string): Promise<Response> {
-  return fetch(input, { cache: 'no-store' });
-}
-
-export function isWorkshopMonitoringEnabled(
-  environment: WorkshopMonitoringEnvironment,
-): boolean {
-  return environment.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true';
-}
+import type { WorkshopMonitoringEnvironment } from './enablement';
+import {
+  probeWorkshopRegistryReadiness,
+} from './registry-readiness';
 
 async function probeWorkshopDatabase(
   environment: WorkshopMonitoringEnvironment,
@@ -74,18 +64,6 @@ function assertWorkshopDownloadConfiguration(
   ) {
     throw new Error('Workshop download configuration is unavailable');
   }
-}
-
-export async function probeWorkshopRegistryReadiness(
-  environment: WorkshopMonitoringEnvironment = process.env,
-): Promise<void> {
-  const blob = resolveWorkshopRuntimeBlobConfig(environment);
-  const runtime = createWorkshopMaterializedRegistryRuntime({
-    environment,
-    currentPointerStore: createVercelRegistryCurrentPointerStore(blob),
-    fetch: fetchWorkshopRegistryForReadiness,
-  });
-  await runtime.loadSnapshot();
 }
 
 export async function probeWorkshopAuthoringReadiness(

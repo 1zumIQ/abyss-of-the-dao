@@ -1,27 +1,37 @@
 import 'server-only';
 
-import { createDraftFromRejectedSubmission } from '@/modules/authoring/server';
+import type {
+  WorkshopRequestIdentity,
+} from '@/modules/identity/server/request-actor';
 import {
-  workshopRequestIdentity,
-  type WorkshopDatabaseTransaction,
-} from '@/modules/identity/server';
+  getWorkshopPublicationPlanSelection,
+  resolveWorkshopPublicationRuntimeComponents,
+} from '@/modules/publication/server/runtime-configuration';
 import {
-  createWorkshopPublicationRuntime,
-  getWorkshopPublicationRuntime,
-  type WorkshopPublicationRuntime,
-} from '@/modules/publication/server';
-import { createDrizzleWorkshopTrustedPackageCatalogReadPort } from '@/modules/resolution/server';
+  createWorkshopPublicationRequestDispatchService,
+  getWorkshopPublicationRequestDispatchService,
+} from '@/modules/publication/server/request-orchestration-runtime';
+import {
+  createDrizzleWorkshopTrustedPackageCatalogReadPort,
+} from '@/modules/resolution/server/drizzle-trusted-package-catalog';
 import {
   createVercelWorkshopPublicationWorkflowDispatcher,
 } from '@/modules/publication/workflow';
 import {
   activeWorkshopValidationRuleset,
+} from '@/modules/validation/server/active-ruleset';
+import {
   createPublishedWorkshopValidationCatalogPort,
-} from '@/modules/validation/server';
+} from '@/modules/validation/server/published-catalog';
 import {
   createVercelBlobPlatform,
+} from '@/platform/blob/server/vercel-blob-adapter';
+import {
   resolveWorkshopRuntimeBlobConfig,
-} from '@/platform/blob/server';
+} from '@/platform/blob/server/runtime-config';
+import type {
+  WorkshopDatabaseTransaction,
+} from '@/platform/database/server/client';
 
 import { createWorkshopReviewAssetPreviewPort } from './asset-preview';
 import { createWorkshopApprovalPublicationPlanFactory } from './approval-publication';
@@ -31,18 +41,23 @@ import {
   createWorkshopReviewRequestService,
   type WorkshopReviewRequestService,
 } from './request-service';
-import { createWorkshopReviewService } from './service';
+import {
+  createWorkshopReviewService,
+  type CreateRejectedRevisionDraftPort,
+} from './service';
 
 export function createWorkshopReviewRuntime(
+  createRejectedRevisionDraft:
+    CreateRejectedRevisionDraftPort<WorkshopDatabaseTransaction>,
+  requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): WorkshopReviewRequestService {
-  let injectedPublicationRuntime: WorkshopPublicationRuntime | undefined;
-  const publicationRuntime = environment === process.env
-    ? getWorkshopPublicationRuntime
-    : () => {
-        injectedPublicationRuntime ??= createWorkshopPublicationRuntime(environment);
-        return injectedPublicationRuntime;
-      };
+  const planSelection = environment === process.env
+    ? getWorkshopPublicationPlanSelection()
+    : resolveWorkshopPublicationRuntimeComponents(environment).planSelection;
+  const dispatchService = environment === process.env
+    ? getWorkshopPublicationRequestDispatchService()
+    : createWorkshopPublicationRequestDispatchService(environment);
   const blobPlatform = createVercelBlobPlatform(
     resolveWorkshopRuntimeBlobConfig(environment),
   );
@@ -54,30 +69,21 @@ export function createWorkshopReviewRuntime(
       trustedPackages.loadTrustedPackages,
     ),
     assetPreview: createWorkshopReviewAssetPreviewPort(blobPlatform),
-    createRejectedRevisionDraft: createDraftFromRejectedSubmission,
+    createRejectedRevisionDraft,
     approvalPublicationPlan: Object.freeze({
       createPlan(input) {
         return createWorkshopApprovalPublicationPlanFactory(
-          publicationRuntime().planSelection,
+          planSelection,
         ).createPlan(input);
       },
     }),
     currentRuleset: activeWorkshopValidationRuleset.descriptor,
   });
-  return createWorkshopReviewRequestService(workshopRequestIdentity, review, {
+  return createWorkshopReviewRequestService(requestIdentity, review, {
     dispatchRegisteredAttempt(releasePublicationId) {
-      const runtime = publicationRuntime();
       return createVercelWorkshopPublicationWorkflowDispatcher(
-        runtime.dispatchService,
+        dispatchService,
       ).dispatchRegisteredAttempt(releasePublicationId);
     },
   });
-}
-
-let runtime: WorkshopReviewRequestService | undefined;
-
-/** Database, Blob, and catalog adapters are composed only for an enabled request. */
-export function getWorkshopReviewRequestService(): WorkshopReviewRequestService {
-  runtime ??= createWorkshopReviewRuntime();
-  return runtime;
 }

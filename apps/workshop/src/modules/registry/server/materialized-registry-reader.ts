@@ -59,6 +59,10 @@ export type MaterializedRegistryReaderOptions = Readonly<{
   fetchImmutableBytes: MaterializedRegistryByteFetcher;
   /** Must be imported from the Workshop build's domain-specific key allowlist. */
   builtInTrustRoot: MaterializedRegistryBuiltInTrustRoot;
+  verifiedSnapshotCache?: false | Readonly<{
+    maxEntries: number;
+    maxCanonicalBytes: number;
+  }>;
 }>;
 
 type StableTrustRoot = Readonly<{
@@ -66,6 +70,39 @@ type StableTrustRoot = Readonly<{
   contentBaseUrl: string;
   keys: ReadonlyMap<string, Uint8Array>;
 }>;
+
+const DEFAULT_VERIFIED_SNAPSHOT_CACHE_MAX_ENTRIES = 2;
+const DEFAULT_VERIFIED_SNAPSHOT_CACHE_MAX_CANONICAL_BYTES = 32 * 1024 * 1024;
+
+type VerifiedSnapshotCacheEntry = Readonly<{
+  canonicalByteLength: number;
+  snapshot: MaterializedRegistrySnapshot;
+}>;
+
+function resolveVerifiedSnapshotCacheLimits(
+  input: MaterializedRegistryReaderOptions['verifiedSnapshotCache'],
+): Readonly<{
+  maxEntries: number;
+  maxCanonicalBytes: number;
+}> | null {
+  if (input === false) return null;
+  const limits = input ?? {
+    maxEntries: DEFAULT_VERIFIED_SNAPSHOT_CACHE_MAX_ENTRIES,
+    maxCanonicalBytes: DEFAULT_VERIFIED_SNAPSHOT_CACHE_MAX_CANONICAL_BYTES,
+  };
+  if (
+    !Number.isSafeInteger(limits.maxEntries)
+    || limits.maxEntries <= 0
+    || !Number.isSafeInteger(limits.maxCanonicalBytes)
+    || limits.maxCanonicalBytes <= 0
+  ) {
+    throw new TypeError('Materialized Registry verified snapshot cache is invalid');
+  }
+  return Object.freeze({
+    maxEntries: limits.maxEntries,
+    maxCanonicalBytes: limits.maxCanonicalBytes,
+  });
+}
 
 function snapshotTrustRoot(input: MaterializedRegistryBuiltInTrustRoot): StableTrustRoot {
   const trustDomain = registryTrustDomainSchema.parse(input.trustDomain);
@@ -137,6 +174,45 @@ export function createMaterializedRegistryReader(
   const readCurrentPointer = options.readCurrentPointer;
   const fetchImmutableBytes = options.fetchImmutableBytes;
   const trustRoot = snapshotTrustRoot(options.builtInTrustRoot);
+  const cacheLimits = resolveVerifiedSnapshotCacheLimits(
+    options.verifiedSnapshotCache,
+  );
+  const verifiedSnapshots = new Map<string, VerifiedSnapshotCacheEntry>();
+  const inflightSnapshots = new Map<string, Promise<MaterializedRegistrySnapshot>>();
+  let cachedCanonicalByteLength = 0;
+
+  const readCachedSnapshot = (
+    descriptorIdentity: string,
+  ): MaterializedRegistrySnapshot | null => {
+    const cached = verifiedSnapshots.get(descriptorIdentity);
+    if (!cached) return null;
+    verifiedSnapshots.delete(descriptorIdentity);
+    verifiedSnapshots.set(descriptorIdentity, cached);
+    return cached.snapshot;
+  };
+
+  const cacheVerifiedSnapshot = (
+    descriptorIdentity: string,
+    entry: VerifiedSnapshotCacheEntry,
+  ): void => {
+    if (
+      cacheLimits === null
+      || entry.canonicalByteLength > cacheLimits.maxCanonicalBytes
+    ) return;
+    verifiedSnapshots.set(descriptorIdentity, entry);
+    cachedCanonicalByteLength += entry.canonicalByteLength;
+    while (
+      verifiedSnapshots.size > cacheLimits.maxEntries
+      || cachedCanonicalByteLength > cacheLimits.maxCanonicalBytes
+    ) {
+      const oldest = verifiedSnapshots.entries().next().value as
+        | readonly [string, VerifiedSnapshotCacheEntry]
+        | undefined;
+      if (!oldest) break;
+      verifiedSnapshots.delete(oldest[0]);
+      cachedCanonicalByteLength -= oldest[1].canonicalByteLength;
+    }
+  };
 
   return async function loadMaterializedRegistry(): Promise<MaterializedRegistrySnapshot> {
     try {
@@ -145,30 +221,49 @@ export function createMaterializedRegistryReader(
         descriptorBytes,
       );
       const descriptor = verifiedDescriptor.wire;
-      const indexUrl = resolveAuthenticatedIndexUrl(descriptor, trustRoot);
-      const rawPublicKey = trustRoot.keys.get(descriptor.signature.keyId);
-      if (!rawPublicKey) throw new MaterializedRegistryReadError();
+      const descriptorIdentity = verifiedDescriptor.identity.canonicalJson;
+      const cached = readCachedSnapshot(descriptorIdentity);
+      if (cached) return cached;
+      const inflight = inflightSnapshots.get(descriptorIdentity);
+      if (inflight) return await inflight;
 
-      await verifyRegistrySnapshotDescriptorSignaturePrimitiveV1(descriptor, {
-        trustDomain: trustRoot.trustDomain,
-        keyId: descriptor.signature.keyId,
-        rawPublicKey,
+      const pending = (async () => {
+        const indexUrl = resolveAuthenticatedIndexUrl(descriptor, trustRoot);
+        const rawPublicKey = trustRoot.keys.get(descriptor.signature.keyId);
+        if (!rawPublicKey) throw new MaterializedRegistryReadError();
+
+        await verifyRegistrySnapshotDescriptorSignaturePrimitiveV1(descriptor, {
+          trustDomain: trustRoot.trustDomain,
+          keyId: descriptor.signature.keyId,
+          rawPublicKey,
+        });
+        assertDescriptorHasStarted(descriptor);
+
+        const indexBytes = await fetchImmutableBytes(
+          indexUrl,
+          Object.freeze({ cache: 'force-cache' }),
+        );
+        const verifiedIndex = await verifyRegistryIndexBytesAgainstDescriptorV1(
+          descriptor,
+          indexBytes,
+        );
+        const snapshot = Object.freeze({
+          descriptor,
+          index: verifiedIndex.current,
+        });
+        cacheVerifiedSnapshot(descriptorIdentity, Object.freeze({
+          canonicalByteLength: verifiedIndex.identity.byteLength,
+          snapshot,
+        }));
+        return snapshot;
+      })();
+      const tracked = pending.finally(() => {
+        if (inflightSnapshots.get(descriptorIdentity) === tracked) {
+          inflightSnapshots.delete(descriptorIdentity);
+        }
       });
-      assertDescriptorHasStarted(descriptor);
-
-      const indexBytes = await fetchImmutableBytes(
-        indexUrl,
-        Object.freeze({ cache: 'force-cache' }),
-      );
-      const verifiedIndex = await verifyRegistryIndexBytesAgainstDescriptorV1(
-        descriptor,
-        indexBytes,
-      );
-
-      return Object.freeze({
-        descriptor,
-        index: verifiedIndex.current,
-      });
+      inflightSnapshots.set(descriptorIdentity, tracked);
+      return await tracked;
     } catch {
       // Never expose provider URLs, response bodies, key IDs, or verifier detail
       // through the public read-model boundary.

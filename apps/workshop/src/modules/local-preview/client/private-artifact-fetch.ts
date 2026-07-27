@@ -15,6 +15,7 @@ import {
 
 const CAPABILITY_RESPONSE_MAX_BYTES = 16 * 1_024;
 const DYMOD_MEDIA_TYPE = 'application/vnd.daoyuan.dymod+zip';
+const PRIVATE_ARTIFACT_DOWNLOAD_DEADLINE_MS = 30_000;
 
 export type WorkshopArtifactCapabilityFetch = (
   input: string | URL,
@@ -76,10 +77,61 @@ function bytesToHex(bytes: Uint8Array): string {
     .join('');
 }
 
-async function sha256(bytes: Uint8Array): Promise<string> {
+function abortReason(signal: AbortSignal): Error {
+  return signal.reason instanceof Error
+    ? signal.reason
+    : new WorkshopPrivateArtifactReadError();
+}
+
+function throwIfAborted(signal: AbortSignal): void {
+  if (signal.aborted) throw abortReason(signal);
+}
+
+function settleBeforeAbort<T>(
+  operation: PromiseLike<T>,
+  signal: AbortSignal,
+): Promise<T> {
+  if (signal.aborted) return Promise.reject(abortReason(signal));
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const finish = (
+      settle: (value: T | PromiseLike<T>) => void,
+      value: T | PromiseLike<T>,
+    ) => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener('abort', onAbort);
+      settle(value);
+    };
+    const fail = (error: unknown) => {
+      if (settled) return;
+      settled = true;
+      signal.removeEventListener('abort', onAbort);
+      reject(
+        error instanceof Error
+          ? error
+          : new WorkshopPrivateArtifactReadError(),
+      );
+    };
+    const onAbort = () => fail(abortReason(signal));
+    signal.addEventListener('abort', onAbort, { once: true });
+    Promise.resolve(operation).then(
+      (value) => finish(resolve, value),
+      fail,
+    );
+  });
+}
+
+async function sha256(
+  bytes: Uint8Array,
+  signal: AbortSignal,
+): Promise<string> {
   const owned = Uint8Array.from(bytes);
   return bytesToHex(new Uint8Array(
-    await globalThis.crypto.subtle.digest('SHA-256', owned.buffer),
+    await settleBeforeAbort(
+      globalThis.crypto.subtle.digest('SHA-256', owned.buffer),
+      signal,
+    ),
   ));
 }
 
@@ -90,9 +142,32 @@ function mediaType(response: Response): string | null {
     .toLowerCase() ?? null;
 }
 
+function cancelBodyBestEffort(
+  body: ReadableStream<Uint8Array> | null,
+  reason?: unknown,
+): void {
+  try {
+    void body?.cancel(reason).catch(() => undefined);
+  } catch {
+    // Cancellation is cleanup only and must never extend the caller deadline.
+  }
+}
+
+function cancelReaderBestEffort(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  reason?: unknown,
+): void {
+  try {
+    void reader.cancel(reason).catch(() => undefined);
+  } catch {
+    // Non-conforming stream cleanup must not replace the safe public failure.
+  }
+}
+
 async function readBoundedBytes(
   response: Response,
   maximumBytes: number,
+  signal: AbortSignal,
   exactBytes?: number,
 ): Promise<Uint8Array> {
   const contentLength = response.headers.get('content-length');
@@ -117,6 +192,7 @@ async function readBoundedBytes(
         && parsed !== exactBytes
       )
     ) {
+      cancelBodyBestEffort(response.body);
       throw new WorkshopPrivateArtifactReadError();
     }
   }
@@ -124,9 +200,29 @@ async function readBoundedBytes(
   if (!reader) throw new WorkshopPrivateArtifactReadError();
   const chunks: Uint8Array[] = [];
   let length = 0;
+  let releaseReaderSynchronously = true;
   try {
     while (true) {
-      const result = await reader.read();
+      throwIfAborted(signal);
+      const read = reader.read();
+      let result: ReadableStreamReadResult<Uint8Array>;
+      try {
+        result = await settleBeforeAbort(read, signal);
+      } catch (error) {
+        releaseReaderSynchronously = false;
+        cancelReaderBestEffort(reader, signal.reason);
+        void read.then(
+          () => undefined,
+          () => undefined,
+        ).then(() => {
+          try {
+            reader.releaseLock();
+          } catch {
+            // The body owns cleanup after a non-conforming pending read.
+          }
+        });
+        throw error;
+      }
       if (result.done) break;
       if (!(result.value instanceof Uint8Array)) {
         throw new WorkshopPrivateArtifactReadError();
@@ -138,11 +234,13 @@ async function readBoundedBytes(
       chunks.push(Uint8Array.from(result.value));
     }
   } catch (error) {
-    await reader.cancel().catch(() => undefined);
+    if (releaseReaderSynchronously) {
+      cancelReaderBestEffort(reader);
+    }
     if (error instanceof WorkshopPrivateArtifactReadError) throw error;
     throw new WorkshopPrivateArtifactReadError();
   } finally {
-    reader.releaseLock();
+    if (releaseReaderSynchronously) reader.releaseLock();
   }
   if (exactBytes !== undefined && length !== exactBytes) {
     throw new WorkshopPrivateArtifactReadError();
@@ -174,6 +272,7 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
   fetch?: WorkshopPrivateArtifactFetch;
   fetchCapability: WorkshopArtifactCapabilityFetch;
   now?: () => number;
+  deadlineMilliseconds?: number;
 }>): WorkshopPrivateArtifactClient {
   const origin = exactOrigin(
     options.origin
@@ -181,17 +280,39 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
   );
   const requestFetch = fetchPort(options.fetch);
   const now = options.now ?? Date.now;
+  const deadlineMilliseconds = options.deadlineMilliseconds
+    ?? PRIVATE_ARTIFACT_DOWNLOAD_DEADLINE_MS;
+  if (
+    !Number.isFinite(deadlineMilliseconds)
+    || deadlineMilliseconds <= 0
+  ) {
+    throw new WorkshopPrivateArtifactReadError();
+  }
 
   return Object.freeze({
     async download(rawInput) {
+      const controller = new AbortController();
+      const abortForCaller = () => controller.abort(rawInput.signal?.reason);
+      if (rawInput.signal?.aborted) abortForCaller();
+      else {
+        rawInput.signal?.addEventListener('abort', abortForCaller, {
+          once: true,
+        });
+      }
+      const deadline = setTimeout(
+        () => controller.abort(new WorkshopPrivateArtifactReadError()),
+        deadlineMilliseconds,
+      );
+      const signal = controller.signal;
       try {
+        throwIfAborted(signal);
         const release = workshopTavernReleaseIdentitySchemaV1.parse(
           rawInput.release,
         );
         if (
           !(rawInput.releaseDocumentBytes instanceof Uint8Array)
           || release.artifact.byteLength > DYMOD_MAX_ARTIFACT_BYTES
-          || await sha256(rawInput.releaseDocumentBytes)
+          || await sha256(rawInput.releaseDocumentBytes, signal)
             !== release.releaseDocumentSha256
         ) {
           throw new WorkshopPrivateArtifactReadError();
@@ -203,15 +324,18 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
           ),
           origin,
         ).toString();
-        const capabilityResponse = await options.fetchCapability(canonicalUrl, {
-          method: 'GET',
-          credentials: 'include',
-          redirect: 'error',
-          referrerPolicy: 'no-referrer',
-          cache: 'no-store',
-          signal: rawInput.signal,
-          headers: { Accept: 'application/json' },
-        });
+        const capabilityResponse = await settleBeforeAbort(
+          options.fetchCapability(canonicalUrl, {
+            method: 'GET',
+            credentials: 'include',
+            redirect: 'error',
+            referrerPolicy: 'no-referrer',
+            cache: 'no-store',
+            signal,
+            headers: { Accept: 'application/json' },
+          }),
+          signal,
+        );
         if (
           !capabilityResponse.ok
           || capabilityResponse.status !== 200
@@ -219,11 +343,13 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
           || capabilityResponse.type === 'opaqueredirect'
           || mediaType(capabilityResponse) !== 'application/json'
         ) {
+          cancelBodyBestEffort(capabilityResponse.body);
           throw new WorkshopPrivateArtifactReadError();
         }
         const capabilityBytes = await readBoundedBytes(
           capabilityResponse,
           CAPABILITY_RESPONSE_MAX_BYTES,
+          signal,
         );
         let capabilityInput: unknown;
         try {
@@ -242,16 +368,20 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
           throw new WorkshopPrivateArtifactReadError();
         }
 
-        const artifactResponse = await requestFetch(
-          new Request(capability.download.url, {
-            method: 'GET',
-            credentials: 'omit',
-            redirect: 'error',
-            referrerPolicy: 'no-referrer',
-            cache: 'no-store',
-            signal: rawInput.signal,
-            headers: { Accept: DYMOD_MEDIA_TYPE },
-          }),
+        throwIfAborted(signal);
+        const artifactResponse = await settleBeforeAbort(
+          requestFetch(
+            new Request(capability.download.url, {
+              method: 'GET',
+              credentials: 'omit',
+              redirect: 'error',
+              referrerPolicy: 'no-referrer',
+              cache: 'no-store',
+              signal,
+              headers: { Accept: DYMOD_MEDIA_TYPE },
+            }),
+          ),
+          signal,
         );
         if (
           !artifactResponse.ok
@@ -260,16 +390,19 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
           || artifactResponse.type === 'opaqueredirect'
           || mediaType(artifactResponse) !== DYMOD_MEDIA_TYPE
         ) {
+          cancelBodyBestEffort(artifactResponse.body);
           throw new WorkshopPrivateArtifactReadError();
         }
         const artifactBytes = await readBoundedBytes(
           artifactResponse,
           release.artifact.byteLength,
+          signal,
           release.artifact.byteLength,
         );
-        if (await sha256(artifactBytes) !== release.artifact.sha256) {
+        if (await sha256(artifactBytes, signal) !== release.artifact.sha256) {
           throw new WorkshopPrivateArtifactReadError();
         }
+        throwIfAborted(signal);
         return workshopTavernArtifactTransferSchemaV1.parse({
           release: {
             ...release,
@@ -283,6 +416,9 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
       } catch (error) {
         if (error instanceof WorkshopPrivateArtifactReadError) throw error;
         throw new WorkshopPrivateArtifactReadError();
+      } finally {
+        clearTimeout(deadline);
+        rawInput.signal?.removeEventListener('abort', abortForCaller);
       }
     },
   });

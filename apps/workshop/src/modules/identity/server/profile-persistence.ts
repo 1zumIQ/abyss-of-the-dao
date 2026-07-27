@@ -101,6 +101,10 @@ export type WorkshopReadOnlyProfileOutcome<Result> = Readonly<{
  * results from accidentally committing the identity rows.
  */
 export type WorkshopProfilePersistence<Transaction> = Readonly<{
+  /**
+   * Reads the current actor without holding a row lock. Identity maintenance is
+   * conditional, and last-seen telemetry uses a bounded compare-and-set.
+   */
   findProfile: (
     lookup: WorkshopProfileLookup,
   ) => Promise<WorkshopProfileResolution | null>;
@@ -113,10 +117,11 @@ export type WorkshopProfilePersistence<Transaction> = Readonly<{
     callback: WorkshopReadOnlyProfileCallback<Transaction, Result>,
   ) => Promise<WorkshopReadOnlyProfileOutcome<Result> | null>;
   /**
-   * Resolves only an existing profile and retains its transaction lock while the
-   * read-only callback consumes the current status and roles. A miss returns null
-   * without creating profile or usage rows. The callback may receive a banned
-   * actor so the consuming query can apply its exact capability policy.
+   * Compatibility name for existing callers that compose authenticated GETs.
+   * The callback runs in a repeatable-read, read-only transaction and never
+   * retains a profile lock. A miss returns null without creating profile or
+   * usage rows. The callback may receive a banned actor so the consuming query
+   * can apply its exact capability policy.
    */
   withExistingProfile: <Result>(
     lookup: WorkshopProfileLookup,

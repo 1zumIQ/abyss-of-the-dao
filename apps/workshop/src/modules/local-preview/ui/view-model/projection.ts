@@ -9,7 +9,6 @@ import {
   type HydratedReleaseDocumentClosureV1,
   type LocalPreviewActualStateV1,
   type LocalPreviewDiffV1,
-  type LocalPreviewNoVerdictReason,
   type LocalPreviewPackageContentInventoryV1,
   type LocalPreviewProposalStateV1,
   type LocalPreviewProposedPackageV1,
@@ -37,6 +36,10 @@ import {
   uniqueSortedViewModelText,
 } from './shared';
 import { createLocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
+
+export {
+  createEmptyLocalPreviewProjectionV1,
+} from './empty-projection';
 
 export type LocalPreviewDirectPackageIntentV1 = Readonly<{
   operation: 'add-unlocked' | 'pin' | 'remove';
@@ -486,25 +489,5 @@ export function createLocalPreviewProjectionV1(
     verdict,
     input.registryIndex,
     input.packageContent,
-  );
-}
-
-export function createEmptyLocalPreviewProjectionV1(
-  reason: LocalPreviewNoVerdictReason = 'pending-card-context',
-): LocalPreviewProjectionV1 {
-  const state = createLocalPreviewProposalStateV1();
-  const verdict: LocalPreviewVerdictResultV1 = Object.freeze({
-    status: 'no-verdict',
-    verdict: null,
-    reason,
-    diagnosticCodes: Object.freeze([]),
-  });
-  return assembleProjection(
-    'empty',
-    state,
-    createLocalPreviewDiffV1(state),
-    verdict,
-    null,
-    undefined,
   );
 }

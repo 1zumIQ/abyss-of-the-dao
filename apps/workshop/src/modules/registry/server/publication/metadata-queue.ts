@@ -23,6 +23,8 @@ export type RegistryMetadataQueueDrainResult =
       generation: string;
       changed: boolean;
       recovery: 'committed' | 'recovered';
+      /** Exact serialized-queue observation after this request finalized. */
+      hasMore: boolean;
     }>
   | Readonly<{
       status: 'failed' | 'reconciliation_required';

@@ -308,9 +308,18 @@ describe('Drizzle Workshop publisher administration', () => {
       securityRevision: 2,
       status: 'banned',
       roles: ['moderator'],
+      viewerIsTarget: false,
     });
     expect(JSON.stringify(detail)).not.toContain('discordSubjectKey');
     expect(JSON.stringify(detail)).not.toContain(targetProfileId);
+
+    const selfDetail = await execute((db) => db.transaction(
+      (transaction) => service.getPublisher(adminActor, transaction, adminPublisherId),
+    ));
+    expect(selfDetail).toMatchObject({
+      publisherId: adminPublisherId,
+      viewerIsTarget: true,
+    });
 
     const punishments = await execute((db) => db.transaction(
       (transaction) => service.listPunishments(

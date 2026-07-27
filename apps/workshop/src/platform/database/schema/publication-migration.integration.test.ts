@@ -244,13 +244,15 @@ async function seedConfiguredPublication(): Promise<void> {
         submission_id, package_record_id, package_id, work_item_id, draft_id, revision,
         snapshot_id, snapshot_hash, validation_run_id, ruleset_version,
         ruleset_manifest_hash, report_hash, content_envelope, content_hash,
-        payload_bytes, version, submitted_by_profile_id
+        payload_bytes, review_queue_summary_envelope, version, submitted_by_profile_id
       ) values (
         '${submissionId}', '${packageRecordId}', '${packageId}', '${workItemId}',
         '01890d57-02d8-7cc1-98a1-123456789b18', 0,
         '${snapshotId}', '${snapshotHash}', '${validationRunId}', 'workshop-v1',
         '${rulesetManifestHash}', '${reportHash}', '{"schemaVersion":1,"data":{}}',
-        '${contentHash}', 29, '${version}', '${profileId}'
+        '${contentHash}', 29,
+        '{"schemaVersion":1,"data":{"packageId":"${packageId}","packageType":"mod","version":"${version}","displayName":"Publication"}}',
+        '${version}', '${profileId}'
       );
     `);
     await database.query(`

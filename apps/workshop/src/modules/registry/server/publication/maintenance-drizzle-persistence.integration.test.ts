@@ -22,6 +22,7 @@ const IDS = Object.freeze({
   snapshot: '019b6000-0000-7000-8000-000000000006',
   bootstrapClaim: '019b6000-0000-7000-8000-000000000007',
   maintenanceClaim: '019b6000-0000-7000-8000-000000000008',
+  backlogClaim: '019b6000-0000-7000-8000-000000000009',
 });
 const INDEX_SHA256 = 'a'.repeat(64);
 const INDEX_BYTE_LENGTH = 512;
@@ -215,6 +216,98 @@ describe('Registry maintenance prepare serialization', () => {
     ))).resolves.toMatchObject({
       changed: true,
       request: { requestId: IDS.renewalRequest, kind: 'snapshot_renewal' },
+    });
+  });
+
+  it('renews the exact head ahead of pending mutations without reordering them', async () => {
+    const head = await createCurrentHead();
+    await inTransaction((transaction) => persistence.prepareRequest(transaction, {
+      requestId: IDS.maintenanceRequest,
+      environment: 'preview',
+      trustDomain: 'preview',
+      idempotencyKey: 'maintenance-priority:backlog',
+      sourceChangedAt: '2026-07-21T00:00:00.000Z',
+      sourceEnvelope: cardManifestSource,
+    }));
+    const renewalSource = registrySnapshotPublicationSourceCodec.encode({
+      kind: 'snapshot_renewal',
+      indexIdentity: {
+        sha256: INDEX_SHA256,
+        byteLength: INDEX_BYTE_LENGTH,
+      },
+    });
+    await expect(inTransaction((transaction) => persistence.prepareRequest(
+      transaction,
+      {
+        requestId: IDS.renewalRequest,
+        environment: 'preview',
+        trustDomain: 'preview',
+        idempotencyKey: 'maintenance-priority:renew-current',
+        sourceChangedAt: '2026-07-21T00:00:00.000Z',
+        sourceEnvelope: renewalSource,
+        expectedHeadDescriptorHash: head.descriptorHash,
+      },
+    ))).resolves.toMatchObject({
+      request: { requestId: IDS.renewalRequest, status: 'pending' },
+    });
+
+    await expect(inTransaction((transaction) => (
+      persistence.hasQueuedRequests(transaction, {
+        environment: 'preview',
+        trustDomain: 'preview',
+      })
+    ))).resolves.toBe(true);
+    const renewal = await inTransaction((transaction) => (
+      persistence.claimNextRequest(transaction, {
+        environment: 'preview',
+        trustDomain: 'preview',
+        claimScope: 'renewal',
+        expectedRequestId: IDS.renewalRequest,
+        claimedBy: 'registry-descriptor-renewer',
+        claimToken: IDS.maintenanceClaim,
+        leaseSeconds: 60,
+      })
+    ));
+    expect(renewal).toMatchObject({
+      status: 'claimed',
+      claim: {
+        request: {
+          requestId: IDS.renewalRequest,
+          kind: 'snapshot_renewal',
+        },
+      },
+    });
+    await expect(inTransaction((transaction) => (
+      persistence.claimNextRequest(transaction, {
+        environment: 'preview',
+        trustDomain: 'preview',
+        claimScope: 'metadata',
+        claimedBy: 'registry-metadata-drainer',
+        claimToken: IDS.backlogClaim,
+        leaseSeconds: 60,
+      })
+    ))).resolves.toMatchObject({
+      status: 'busy',
+      requestId: IDS.renewalRequest,
+    });
+
+    await inTransaction((transaction) => persistence.recordPreCasFailure(transaction, {
+      requestId: IDS.renewalRequest,
+      claimToken: IDS.maintenanceClaim,
+      failureEnvelope: publicationFailure,
+    }));
+    await expect(inTransaction((transaction) => (
+      persistence.claimNextRequest(transaction, {
+        environment: 'preview',
+        trustDomain: 'preview',
+        claimScope: 'metadata',
+        claimedBy: 'registry-metadata-drainer',
+        claimToken: IDS.backlogClaim,
+        leaseSeconds: 60,
+      })
+    ))).resolves.toMatchObject({
+      status: 'claimed',
+      claim: { request: { requestId: IDS.maintenanceRequest } },
     });
   });
 });

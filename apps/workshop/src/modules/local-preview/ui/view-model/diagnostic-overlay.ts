@@ -1,9 +1,9 @@
 import type {
-  LocalPreviewNoVerdictReason,
   LocalPreviewVerdictDiagnosticCode,
   LocalPreviewVerdictResultV1,
 } from '@/modules/local-preview/domain';
 
+import { localPreviewNoVerdictPresentationV1 } from './no-verdict-presentation';
 import { assertLocalPreviewViewModelProfileV1 } from './profile';
 import {
   compareViewModelText,
@@ -364,22 +364,6 @@ export const localPreviewDiagnosticPresentationV1 = {
   DiagnosticPresentation
 >>;
 
-const noVerdictPresentation = {
-  checking: ['正在检查', '请稍候，结果会自动更新。'],
-  'pending-card-context': ['请选择角色卡', '选择后即可检查已安装内容和组件。'],
-  'unsupported-card': ['暂时无法检查兼容性', '仍可查看已经识别的内容。'],
-  'package-release-not-in-snapshot': ['找不到已安装的版本', '请刷新页面后重新选择角色卡。'],
-  'snapshot-expired': ['内容已更新', '请刷新页面后重新选择角色卡。'],
-  cancelled: ['检查已取消', '上一次结果仍然保留。'],
-  'network-incomplete': ['检查没有完成', '部分内容加载失败，请重试。'],
-  'client-profile-limit-exceeded': ['内容过多', '当前浏览器无法一次完成检查。'],
-  'resolution-incomplete': ['调整已记录', '请在 SillyTavern 中确认效果。'],
-  'closure-incomplete': ['部分内容尚未确认', '请稍后重试。'],
-} as const satisfies Readonly<Record<
-  LocalPreviewNoVerdictReason,
-  readonly [string, string]
->>;
-
 function validReferences(
   graph: LocalPreviewDiagnosticGraphV1,
   minimumConflict: LocalPreviewMinimumConflictSetV1,
@@ -516,7 +500,10 @@ function overlayCopy(
   if (state === 'conflict') {
     return ['发现冲突', '请处理下方标出的冲突。'];
   }
-  if (verdict.status === 'no-verdict') return noVerdictPresentation[verdict.reason];
+  if (verdict.status === 'no-verdict') {
+    const presentation = localPreviewNoVerdictPresentationV1[verdict.reason];
+    return [presentation.title, presentation.description];
+  }
   if (state === 'blocked') return ['暂时无法继续', '请先处理以下问题。'];
   if (state === 'warning') {
     return [`${diagnosticCount} 项需留意`, '这些提示不影响继续调整。'];

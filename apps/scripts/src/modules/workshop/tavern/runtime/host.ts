@@ -383,7 +383,12 @@ function startSession(state: HostState): void {
   const postControllerMessage = (message: WorkshopTavernHostMessage): void => {
     if (state.active !== session) return;
     updateApplyState(state, message);
-    session.port.postMessage(workshopTavernHostMessageCodec.encode(message));
+    const encoded = workshopTavernHostMessageCodec.encode(message);
+    const transfer = message.type === 'snapshot'
+      && message.snapshotBytes.buffer instanceof ArrayBuffer
+      ? [message.snapshotBytes.buffer]
+      : [];
+    session.port.postMessage(encoded, transfer);
   };
   let stopCharacterChange = (): void => {};
   const session: ActiveSession = {
@@ -426,6 +431,7 @@ function startSession(state: HostState): void {
         prepareApply: true,
         applyPrepared: true,
         transferableArtifacts: true,
+        transferableSnapshots: true,
       },
     });
     iframe.contentWindow.postMessage(

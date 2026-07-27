@@ -6,7 +6,8 @@ import type * as NextEnv from '@next/env';
 import { z } from 'zod';
 
 import {
-  workshopRegistryMaintenanceSummarySchemaV1,
+  workshopRegistryMaintenanceSummaryCodec,
+  workshopRegistryMaintenanceSummarySchemaV2,
   type WorkshopRegistryMaintenanceExecution,
 } from '@/modules/registry/domain';
 import {
@@ -86,7 +87,7 @@ export function resolveWorkshopRegistryPublishConfiguration(
 export async function publishWorkshopRegistry(
   configuration: WorkshopRegistryPublishConfiguration,
   fetchImplementation: typeof fetch = fetch,
-): Promise<z.infer<typeof workshopRegistryMaintenanceSummarySchemaV1>> {
+): Promise<z.infer<typeof workshopRegistryMaintenanceSummarySchemaV2>> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
     Authorization: `Bearer ${configuration.maintenanceSecret}`,
@@ -124,7 +125,7 @@ export async function publishWorkshopRegistry(
   } catch {
     return fail(`${configuration.target} response is invalid`);
   }
-  const decoded = workshopRegistryMaintenanceSummarySchemaV1.safeParse(payload);
+  const decoded = workshopRegistryMaintenanceSummaryCodec.safeDecode(payload);
   if (!decoded.success) return fail(`${configuration.target} response is invalid`);
 
   const expectedEnvironment = configuration.target === 'prod' ? 'production' : 'preview';
@@ -145,9 +146,10 @@ export function formatWorkshopRegistryMaintenanceExecution(
   const drained = execution.initialDrain.succeededCount > 0
     ? `; drained ${execution.initialDrain.succeededCount} queued change(s)`
     : '';
+  const backlog = execution.initialDrain.hasMore ? '; more queued' : '';
   return execution.action.kind === 'none'
-    ? `${label}: no publication (${execution.action.reason})${drained}`
-    : `${label}: generation ${execution.action.generation} (${execution.action.kind}, ${execution.action.recovery})${drained}`;
+    ? `${label}: no publication (${execution.action.reason})${drained}${backlog}`
+    : `${label}: generation ${execution.action.generation} (${execution.action.kind}, ${execution.action.recovery})${drained}${backlog}`;
 }
 
 async function main(): Promise<void> {

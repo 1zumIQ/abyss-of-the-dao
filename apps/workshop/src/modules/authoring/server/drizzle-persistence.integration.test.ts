@@ -2089,24 +2089,68 @@ describe('Drizzle Workshop authoring persistence', () => {
       [registryRequestId],
     )).resolves.toMatchObject({ rows: [] });
     const runtimeCleanup = createDrizzleWorkshopPublicationCleanupPersistence();
-    await expect(inTransaction((transaction) => runtimeCleanup.claimWork(transaction, {
-      environment: 'preview',
-      limit: 1,
-      claimedAt: '2030-01-01T00:00:00.000Z',
-      staleBefore: '2029-12-31T23:55:00.000Z',
-      pollBefore: '2029-12-31T23:59:00.000Z',
-      retryBefore: '2029-12-31T23:59:00.000Z',
-    }))).resolves.toMatchObject([{
-      kind: 'cleanup',
-      cleanupBatchId,
-      items: [{
-        sourceObjectId: registryObjectId,
-        object: {
-          kind: 'registry_release_document',
-          mediaType: 'application/json',
-        },
+    const claimPage = await inTransaction((transaction) => runtimeCleanup.claimWork(
+      transaction,
+      {
+        environment: 'preview',
+        limit: 1,
+        maxItemsPerBatch: 4,
+        maxWorkflowRunsPerBatch: 4,
+        claimedAt: '2030-01-01T00:00:00.000Z',
+        staleBefore: '2029-12-31T23:55:00.000Z',
+        pollBefore: '2029-12-31T23:59:00.000Z',
+        retryBefore: '2029-12-31T23:59:00.000Z',
+      },
+    ));
+    expect(claimPage).toMatchObject({
+      claims: [{
+        kind: 'cleanup',
+        cleanupBatchId,
+        items: [{
+          sourceObjectId: registryObjectId,
+          object: {
+            kind: 'registry_release_document',
+            mediaType: 'application/json',
+          },
+        }],
       }],
-    }]);
+    });
+    const claim = claimPage.claims[0];
+    if (claim?.kind !== 'cleanup') {
+      throw new Error('Expected a cleanup claim');
+    }
+    const renewedAt = await inTransaction((transaction) => (
+      runtimeCleanup.renewBatchClaim(transaction, {
+        cleanupBatchId,
+        claimUpdatedAt: claim.claimUpdatedAt,
+        renewedAt: '2030-01-01T00:00:01.000Z',
+      })
+    ));
+    expect(renewedAt).toBe('2030-01-01T00:00:01.000Z');
+    if (renewedAt === null) {
+      throw new Error('Expected the cleanup heartbeat to renew its fence');
+    }
+    await expect(inTransaction((transaction) => runtimeCleanup.completeBatch(
+      transaction,
+      {
+        cleanupBatchId,
+        claimUpdatedAt: claim.claimUpdatedAt,
+        completedAt: '2030-01-01T00:00:02.000Z',
+      },
+    ))).resolves.toBe(false);
+    await expect(inTransaction((transaction) => runtimeCleanup.completeBatch(
+      transaction,
+      {
+        cleanupBatchId,
+        claimUpdatedAt: renewedAt,
+        completedAt: '2030-01-01T00:00:02.000Z',
+      },
+    ))).resolves.toBe(false);
+    await expect(database.query(
+      'select status from workshop_blob_cleanup_batches where cleanup_batch_id = $1',
+      [cleanupBatchId],
+      { rowMode: 'object' },
+    )).resolves.toMatchObject({ rows: [{ status: 'failed' }] });
   });
 
   it.each([

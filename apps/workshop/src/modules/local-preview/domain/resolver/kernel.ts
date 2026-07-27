@@ -3,6 +3,9 @@ import type { LocalPreviewSolverInputV1 } from './wire';
 export type LocalPreviewSolverKernelV1 = Readonly<{
   solve(input: LocalPreviewSolverInputV1): Promise<unknown>;
   memoryByteLength(): number | null;
+  /** Terminates the currently executing solve, when the kernel is isolated. */
+  cancelCurrent?(): void;
+  dispose?(): void;
 }>;
 
 export function createJsonLocalPreviewSolverKernelV1(input: Readonly<{

@@ -34,7 +34,7 @@ export type HydratedReleaseDocumentV1 = Readonly<{
   version: string;
   availability: 'available' | 'yanked';
   document: ReleaseDocument;
-  /** Defensive copy of the exact Index-authenticated canonical wire bytes. */
+  /** A defensive view of the exact Index-authenticated canonical wire bytes. */
   canonicalBytes: Uint8Array;
 }>;
 
@@ -214,7 +214,9 @@ function snapshotDocumentInputs(
     inputsByRelease.set(key, Object.freeze({
       packageId: input.packageId,
       version: input.version,
-      bytes: Uint8Array.from(input.bytes),
+      // The Worker owns this transferred buffer; retaining it avoids another
+      // closure-sized allocation before canonical verification.
+      bytes: input.bytes,
     }));
   }
 
@@ -271,14 +273,14 @@ export async function hydrateExactReleaseDocumentClosureV1(input: Readonly<{
     );
     entries += Object.keys(verified.wire.entries).length;
     assertClientProfileLimit('previewEntries', entries);
-    const canonicalBytes = Uint8Array.from(documentInput.bytes);
+    const canonicalIdentity = verified.identity;
     hydrated.push(Object.freeze({
       packageId: selection.packageId,
       version: selection.version,
       availability: selection.availability,
       document: verified.wire,
       get canonicalBytes() {
-        return Uint8Array.from(canonicalBytes);
+        return canonicalIdentity.bytes;
       },
     }));
   }

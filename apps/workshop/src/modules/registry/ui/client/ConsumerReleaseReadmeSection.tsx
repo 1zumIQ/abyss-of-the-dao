@@ -50,7 +50,7 @@ export function ConsumerReleaseReadmeSection({
           />
           {readme.truncated ? (
             <button
-              className="c-btn c-btn--ghost c-btn--sm"
+              className="c-button c-button--ghost c-button--sm"
               type="button"
               disabled={pending}
               onClick={() => onContinue(readme.preview?.length ?? 0)}

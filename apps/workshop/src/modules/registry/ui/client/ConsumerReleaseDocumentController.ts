@@ -4,9 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 
 import {
   WorkshopConsumerReleaseContentCancelledError,
-  useWorkshopPreview,
+  WorkshopConsumerReleaseContentError,
   type WorkshopConsumerReleaseContentClient,
-} from '@/modules/local-preview/ui/session';
+} from '@/modules/registry/client';
 import {
   type ConsumerReleaseAssetPageV1,
   type ConsumerReleaseContentV1,
@@ -16,9 +16,15 @@ import {
   type ConsumerReleaseStyleDetailPageV1,
   type ConsumerReleaseStylePageV1,
 } from '@/modules/registry/domain';
+import {
+  useWorkshopConsumerRegistry,
+} from '@/modules/registry/ui/client/session';
 
 export type ConsumerReleaseDocumentLoadState =
-  | Readonly<{ status: 'idle' | 'loading' | 'error'; overview: null }>
+  | Readonly<{
+    status: 'idle' | 'loading' | 'error' | 'expired';
+    overview: null;
+  }>
   | Readonly<{ status: 'ready'; overview: ConsumerReleaseContentV1 }>;
 
 type ReleaseContentView =
@@ -119,7 +125,7 @@ export function useConsumerReleaseDocumentController(
   packageId: string,
   version: string,
 ) {
-  const { releaseContent } = useWorkshopPreview();
+  const { releaseContent } = useWorkshopConsumerRegistry();
   const lifecycleController = useRef<AbortController | null>(null);
   const requestEpoch = useRef(0);
   const viewEpochs = useRef<Record<ReleaseContentViewKind, number>>({
@@ -215,7 +221,13 @@ export function useConsumerReleaseDocumentController(
         error instanceof WorkshopConsumerReleaseContentCancelledError
         || epoch !== requestEpoch.current
       ) return;
-      setLoadState({ status: 'error', overview: null });
+      setLoadState({
+        status: error instanceof WorkshopConsumerReleaseContentError
+          && error.workerCode === 'SNAPSHOT_EXPIRED'
+          ? 'expired'
+          : 'error',
+        overview: null,
+      });
     }
   };
 

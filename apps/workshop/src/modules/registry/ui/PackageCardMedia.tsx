@@ -11,6 +11,14 @@ const PLACEHOLDER_PALETTES = Object.freeze([
   { background: '#252d21', accent: '#6f905d', text: '#e8f0e1' },
 ] as const);
 
+export const PACKAGE_CARD_IMAGE_SIZES = [
+  '(min-width: 64rem) '
+    + 'calc((min(76rem, 100vw - 2 * clamp(1rem, 3vw, 2rem)) - 2rem) / 3),',
+  '(min-width: 40rem) '
+    + 'calc((100vw - 2 * clamp(1rem, 3vw, 2rem) - 1rem) / 2),',
+  'calc(100vw - 2 * clamp(1rem, 3vw, 2rem))',
+].join(' ');
+
 function paletteForPackage(packageId: string) {
   let hash = 2_166_136_261;
   for (const character of packageId) {
@@ -114,7 +122,7 @@ export function PackageCardMedia({
         }}
         placeholder="blur"
         quality={75}
-        sizes="(min-width: 64rem) 30vw, (min-width: 40rem) 46vw, 100vw"
+        sizes={PACKAGE_CARD_IMAGE_SIZES}
         src={thumbnail.url}
       />
       <TitlePlaceholder packageId={packageId} title={title} />

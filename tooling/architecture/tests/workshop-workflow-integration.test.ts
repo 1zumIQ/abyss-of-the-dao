@@ -16,6 +16,14 @@ const root = process.cwd();
 const workspaceSource = readFileSync(resolve(root, 'pnpm-workspace.yaml'), 'utf8');
 const gitignoreSource = readFileSync(resolve(root, '.gitignore'), 'utf8');
 const nextConfigSource = readFileSync(resolve(root, 'apps/workshop/next.config.mjs'), 'utf8');
+const proxySource = readFileSync(
+  resolve(root, 'apps/workshop/src/proxy.ts'),
+  'utf8',
+);
+const accessProxySource = readFileSync(resolve(
+  root,
+  'apps/workshop/src/modules/access/server/proxy.ts',
+), 'utf8');
 const wikiNextConfigSource = readFileSync(resolve(root, 'apps/wiki/next.config.mjs'), 'utf8');
 const dispatcherSource = readFileSync(resolve(
   root,
@@ -65,9 +73,13 @@ const reviewDecisionRouteSource = readFileSync(resolve(
   root,
   'apps/workshop/src/app/workshop/api/review/submissions/[submissionId]/decisions/route.ts',
 ), 'utf8');
-const reviewRuntimeHandlersSource = readFileSync(resolve(
+const reviewDecisionRuntimeHandlerSource = readFileSync(resolve(
   root,
-  'apps/workshop/src/app/workshop/api/review/_lib/runtime-handlers.ts',
+  'apps/workshop/src/app/workshop/api/review/_lib/decision-runtime-handler.ts',
+), 'utf8');
+const reviewAuthoringRuntimeSource = readFileSync(resolve(
+  root,
+  'apps/workshop/src/modules/authoring/server/rejected-revision-review-runtime.ts',
 ), 'utf8');
 const reviewServerIndexSource = readFileSync(resolve(
   root,
@@ -105,20 +117,24 @@ describe('Workshop Workflow integration contract', () => {
     );
   });
 
-  it('registers Workflow routes only for an exactly enabled Workshop build', () => {
+  it('always builds Workflow routes behind the exact zone enablement gate', () => {
     expect(nextConfigSource).toContain("import { withWorkflow } from 'workflow/next';");
     expect(nextConfigSource).toContain(
-      "const workflowEnabled = process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true';",
+      'const withWorkshopWorkflow = withWorkflow(nextConfig);',
     );
     expect(nextConfigSource).toContain(
-      'const withEnabledWorkflow = workflowEnabled ? withWorkflow(nextConfig) : null;',
+      'return withWorkshopWorkflow(phase, context);',
     );
+    expect(nextConfigSource).not.toContain('workflowEnabled');
+    expect(nextConfigSource).not.toContain('rmSync');
+    expect(proxySource).toContain("'/.well-known/workflow/:path*'");
     expect(nextConfigSource).toContain(
-      'if (withEnabledWorkflow) return withEnabledWorkflow(phase, context);',
+      'DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY',
     );
-    expect(nextConfigSource).toContain(
-      'rmSync(generatedWorkflowRoutes, { recursive: true, force: true });',
+    expect(accessProxySource).toContain(
+      ".DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true'",
     );
+    expect(accessProxySource).toContain('return disabledZoneResponse();');
     expect(nextConfigSource).not.toContain('sourcemap');
   });
 
@@ -139,7 +155,16 @@ describe('Workshop Workflow integration contract', () => {
       /const plan = decodeDurableWorkflowBoundary\([\s\S]*?if \(plan\.status ===/u,
     );
     expect(workflowSource).toMatch(
-      /const assets = decodeDurableWorkflowBoundary\([\s\S]*?if \(assets\.status ===/u,
+      /const assetWork = decodeDurableWorkflowBoundary\([\s\S]*?if \(assetWork\.status ===/u,
+    );
+    expect(workflowSource).toContain(
+      'offset += PUBLICATION_ASSET_WORK_CONCURRENCY',
+    );
+    expect(workflowSource).toContain(
+      'const persistedAssets: unknown[] = await Promise.all(objectIds.map(',
+    );
+    expect(workflowSource).toMatch(
+      /const assets = persistedAssets\.map\([\s\S]*?decodeDurableWorkflowBoundary\([\s\S]*?const failed = assets\.find\([\s\S]*?if \(failed\?\.status === 'failed'\)/u,
     );
     expect(workflowSource).toMatch(
       /const artifact = decodeDurableWorkflowBoundary\([\s\S]*?if \(artifact\.status ===/u,
@@ -159,9 +184,9 @@ describe('Workshop Workflow integration contract', () => {
     expect(workflowSource).toContain('publicationWorkflowResultCodec.encode({');
     expect(workflowSource).not.toContain('getWorkflowMetadata');
 
-    expect(stepsSource.match(/'use step';/gu)).toHaveLength(7);
-    expect(stepsSource.match(/\.\.\.rawArguments: unknown\[\]/gu)).toHaveLength(7);
-    expect(stepsSource.match(/getWorkflowMetadata\(\)\.workflowRunId/gu)).toHaveLength(7);
+    expect(stepsSource.match(/'use step';/gu)).toHaveLength(8);
+    expect(stepsSource.match(/\.\.\.rawArguments: unknown\[\]/gu)).toHaveLength(8);
+    expect(stepsSource.match(/getWorkflowMetadata\(\)\.workflowRunId/gu)).toHaveLength(8);
     expect(stepsSource).toContain(
       'publicationWorkflowClaimedStepInputCodec.safeDecode(persisted)',
     );
@@ -214,10 +239,13 @@ describe('Workshop Workflow integration contract', () => {
 
   it('keeps the committed review decision route connected to the Workflow starter', () => {
     expect(reviewDecisionRouteSource).toContain(
-      "import { workshopReviewHttpHandlers } from '../../../_lib/runtime-handlers';",
+      "} from '../../../_lib/decision-runtime-handler';",
     );
-    expect(reviewRuntimeHandlersSource).toContain(
-      "import { getWorkshopReviewRequestService } from '@/modules/review/server';",
+    expect(reviewDecisionRuntimeHandlerSource).toContain(
+      "} from '@/modules/authoring/server/rejected-revision-review-runtime';",
+    );
+    expect(reviewAuthoringRuntimeSource).toContain(
+      "} from '@/modules/review/server/runtime';",
     );
     expect(reviewServerIndexSource).toContain("export * from './runtime';");
     expect(reviewRuntimeSource).toContain(

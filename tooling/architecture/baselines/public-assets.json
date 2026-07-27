@@ -240,6 +240,34 @@
       "urlPath": "/scripts/prod/latest/daoyuan-term-widget.runtime.min.js"
     },
     {
+      "contentType": "text/javascript",
+      "sources": [
+        "temporary-widget-build"
+      ],
+      "urlPath": "/scripts/prod/latest/daoyuan-workshop-controller.js"
+    },
+    {
+      "contentType": "text/javascript",
+      "sources": [
+        "temporary-widget-build"
+      ],
+      "urlPath": "/scripts/prod/latest/daoyuan-workshop-controller.min.js"
+    },
+    {
+      "contentType": "text/javascript",
+      "sources": [
+        "temporary-widget-build"
+      ],
+      "urlPath": "/scripts/prod/latest/daoyuan-workshop.js"
+    },
+    {
+      "contentType": "text/javascript",
+      "sources": [
+        "temporary-widget-build"
+      ],
+      "urlPath": "/scripts/prod/latest/daoyuan-workshop.min.js"
+    },
+    {
       "contentType": "application/json",
       "sources": [
         "temporary-widget-build"

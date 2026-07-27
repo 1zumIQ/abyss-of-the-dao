@@ -1,13 +1,21 @@
 import 'server-only';
 
-import { workshopRequestIdentity } from '@/modules/identity/server';
+import type {
+  WorkshopRequestIdentity,
+} from '@/modules/identity/server/request-actor';
 import {
   createVercelBlobPlatform,
+} from '@/platform/blob/server/vercel-blob-adapter';
+import {
   resolveWorkshopRuntimeBlobConfig,
-} from '@/platform/blob/server';
-import { withWorkshopDb } from '@/platform/database/server';
+} from '@/platform/blob/server/runtime-config';
+import {
+  withWorkshopDb,
+  type WorkshopDatabaseTransaction,
+} from '@/platform/database/server/client';
 import { z } from 'zod';
 
+import type { WorkshopImageDraftUpdatePort } from './draft-update-port';
 import { createDrizzleWorkshopImageAssetPersistence } from './drizzle-persistence';
 import {
   createWorkshopImageAssetRequestService,
@@ -17,6 +25,7 @@ import {
 } from './request-service';
 import {
   createWorkshopImageAssetService,
+  type WorkshopImageNormalizer,
   type WorkshopImageAssetService,
 } from './service';
 
@@ -73,23 +82,27 @@ export function resolveWorkshopImageUploadCallbackUrl(
 }
 
 export function createWorkshopImageAssetRuntime(
+  draftUpdates: WorkshopImageDraftUpdatePort,
+  requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
   environment: Readonly<Record<string, string | undefined>> = process.env,
+  normalizeImage?: WorkshopImageNormalizer,
 ): WorkshopImageAssetRuntime {
   const blobPlatform = createVercelBlobPlatform(
     resolveWorkshopRuntimeBlobConfig(environment),
   );
   const uploadCallbackUrl = resolveWorkshopImageUploadCallbackUrl(environment);
   const imageAssets = createWorkshopImageAssetService({
-    persistence: createDrizzleWorkshopImageAssetPersistence(),
+    persistence: createDrizzleWorkshopImageAssetPersistence(draftUpdates),
     blobPlatform,
     uploadCallbackUrl,
+    ...(normalizeImage === undefined ? {} : { normalizeImage }),
     runTransaction: (operation) => withWorkshopDb(
       (database) => database.transaction(operation),
       environment,
     ),
   });
   const requestService = createWorkshopImageAssetRequestService(
-    workshopRequestIdentity,
+    requestIdentity,
     imageAssets,
     blobPlatform.privateStore,
     { uploadCallbackUrl },
@@ -98,21 +111,4 @@ export function createWorkshopImageAssetRuntime(
     requestService,
     maintenanceService: imageAssets,
   });
-}
-
-let runtime: WorkshopImageAssetRuntime | undefined;
-
-/** Runtime secrets and storage clients are composed once per Node process. */
-export function getWorkshopImageAssetRuntime(): WorkshopImageAssetRuntime {
-  runtime ??= createWorkshopImageAssetRuntime();
-  return runtime;
-}
-
-/** Runtime secrets are resolved only after an enabled request reaches the asset handler. */
-export function getWorkshopImageAssetRequestService(): WorkshopImageAssetRequestService {
-  return getWorkshopImageAssetRuntime().requestService;
-}
-
-export function getWorkshopImageAssetMaintenanceService(): WorkshopImageAssetMaintenanceService {
-  return getWorkshopImageAssetRuntime().maintenanceService;
 }

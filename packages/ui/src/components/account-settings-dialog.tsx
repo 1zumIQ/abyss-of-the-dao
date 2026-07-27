@@ -10,6 +10,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import {
+  type ComponentProps,
   useId,
   useState,
   type ReactNode,
@@ -51,6 +52,7 @@ type AccountSettingsDialogCommonProps = Readonly<{
   errorAction?: ReactNode;
   logoutPending?: boolean;
   onLogout(): void;
+  onCloseAutoFocus?: ComponentProps<typeof DialogContent>['onCloseAutoFocus'];
   title?: ReactNode;
   sectionLabel?: ReactNode;
   connectedLabel?: ReactNode;
@@ -134,6 +136,7 @@ export function AccountSettingsDialog({
   errorAction,
   logoutPending = false,
   onLogout,
+  onCloseAutoFocus,
   title = '设置',
   sectionLabel = '账户',
   connectedLabel = '已连接',
@@ -152,6 +155,7 @@ export function AccountSettingsDialog({
         aria-describedby={undefined}
         className={cn('c-account-settings-dialog__content', classNames?.content)}
         closeButtonClassName={classNames?.closeButton}
+        onCloseAutoFocus={onCloseAutoFocus}
         overlayClassName={classNames?.overlay}
       >
         <div className={cn('c-settings-dialog__header', classNames?.header)}>
@@ -159,14 +163,13 @@ export function AccountSettingsDialog({
         </div>
         <div className="c-settings-dialog__layout">
           <nav className="c-settings-dialog__navigation" aria-label="设置分区">
-            <button
-              type="button"
+            <span
               className="c-settings-dialog__navigation-item is-active"
               aria-current="page"
             >
               <UserRound aria-hidden="true" />
               {sectionLabel}
-            </button>
+            </span>
           </nav>
           <section className="c-settings-dialog__section" aria-labelledby={accountTitleId}>
             <div className="c-settings-dialog__section-heading">
