@@ -1,6 +1,52 @@
-结论：以发布门禁口径看，Workshop 当前不应进入生产。存在 1 个确定性迁移阻断，且性能、数据库热路径、发布流水线和关键审核体验中有多项 P1。
+结论（2026-07-28 整改收口）：原审查清单中的 P0、P1、P2 已全部
+`Closed`，Workshop 已完成本地全门禁、Preview/Production 验收阶段各单次部署、
+两环境 PostgreSQL 17 fresh rebuild、Registry history adoption、catalog parity
+和 Production readiness 验收。GitHub 自动 Quality 按用户决定保持停用，
+由 Husky `pre-push` 的 `pnpm verify:local` 替代；三 zone Git 自动部署仍只允许
+`dev`，`main` 保持关闭，避免无意重复产生 Vercel 构建成本。
+
+原始结论（2026-07-27）：以当时发布门禁口径看，Workshop 不应进入生产。
+当时存在 1 个确定性迁移阻断，且性能、数据库热路径、发布流水线和关键审核体验
+中有多项 P1。
 
 审查基于当前提交 `95e73f91`；全程只读，工作区保持干净。
+
+## 2026-07-28 整改结果
+
+本节是下方历史审查发现的状态映射；实现契约、精确命令与完整证据由
+[`workshop-quality-hardening.md`](../architecture/workshop-quality-hardening.md)
+继续拥有。`Closed` 表示问题已经修复，或被具有更强 invariant 与可复验证据的
+方案取代；没有剩余 P0/P1/P2。
+
+| 原审查项 | 状态 | 实现与证据 |
+| --- | --- | --- |
+| P0-1 非空旧库迁移失败 | Closed | 当前关系 baseline + integrity pair 取代故障 lineage；official PostgreSQL 17.10 fresh/current/combined、真实双连接竞争与两套远端 fresh rebuild 均通过（REL-001，E-DB-001～003，E-REMOTE-001～002） |
+| P1-1 Production 部署门禁冲突 | Closed | 三 zone 使用 `"**": false`、`dev: true`、`main: false`；真实 minimatch owning test 覆盖含 `/` 分支。门禁修复后的 PR push 与 main merge 均未自动构建；验收阶段 Preview/Production 各仅执行一次获准的实际 Workshop build（REL-002，E-REL-001，E-REMOTE-001～002） |
+| P1-2 公开首屏 JS 超重 | Closed | server/client leaf boundary 与 route CSS ownership；root gzip 784,480 → 154,482（-80.31%），public high-water gzip 885,273 → 466,771（-47.27%），自动预算通过（WEB-001，E-WEB-001） |
+| P1-3 普通目录 eager Preview Worker | Closed | 公开页只建立轻量 RegistrySession；PreviewSession、nested resolver Worker、WASM、Tavern 与 closure 首次真实预览动作才创建（WEB-002，E-WEB-001、E-PRE-001） |
+| P1-4 server barrel 污染 Functions | Closed | focused leaf/runtime entry 与 trace owner gate；`healthz` 24.39 → 1.77 MiB，超过 20 MiB 的 trace 从 76/95 降至 2/124（DATA-001、ARC-005，E-TRACE-001） |
+| P1-5 Registry 重复完整读取验真 | Closed | verified immutable LRU、descriptor/hash singleflight、失败 identity eviction、readiness uncached bypass 与 body deadline（DATA-002、PUB-004，E-REG-001、E-REMOTE-001～002） |
+| P1-6 身份读取锁行写库 | Closed | actor GET 改为无锁纯读；profile mutation 与节流 `lastSeen` CAS 分离，真实并发和查询形状测试阻止写放大（DATA-003，E-DATA-001） |
+| P1-7 review/relation/autosave 热路径 | Closed | 有界 review projection、目标 package 查询、Draft immutable base + owning slices；8 MiB split write WAL 仅 1,872 bytes，约减少 9,088×（DATA-004～006，E-DATA-001、E-DATA-006） |
+| P1-8 publication 重放、lease、cleanup、drift | Closed | per-object durable step、bounded chunk、lease/heartbeat/fenced takeover、remaining-time claim 与显式 CardManifest drift 阻断；100 资产尾部重放约 1,600 → 16 MiB（PUB-001～003，E-PUB-001） |
+| P1-9 过时 WASM solve 不可取消 | Closed | nested resolver Worker 可按 epoch 终止、合并未开始 intent 并重建，最新结果不再等待过时同步 solve（PRE-001，E-PRE-001） |
+| P1-10 Tavern 巨型 clone/OOM | Closed | V4 发送方先做 16 MiB canonical ingress 总预算，transferable 单次传输与接收方一次 bounded decode（PRE-002，E-PRE-001） |
+| P1-11 审核表单、完整 diff、确认缺口 | Closed | submission 常驻表单、有界 before/after/deleted diff 与目标化高风险确认覆盖 approve/reject/retry/self-action（UX-001～002、UX-009，E-UX-001） |
+| P1-12 mutation 成功被 refresh 失败误报 | Closed | command outcome 与 projection refresh 分态；成功后 refresh 失败不复用幂等 ID，也不诱导重复 mutation（UX-003，E-UX-001） |
+| P1-13 session refresh remount 私有工作区 | Closed | 同 principal refresh 只轮换 cache scope；principal/scope 变化才隔离用户树（UX-004，E-UX-001） |
+| P1-14 soft-404/redirect/loading HTTP 语义 | Closed | 移除 root streamed loading；fresh `next start` 验证真实 404 与 307 + `Location`，无 meta refresh（UX-008，E-HTTP-001） |
+| P1-15 移动端、焦点、按钮与错误反馈 | Closed | 可访问名称、overlay focus restore、共享 button、原位失败状态、320/360 无溢出与 44px 触控预算均通过（UX-005～007、UX-011～015，E-A11Y-001、E-UX-001） |
+| P2-1 validation 配额/retention/并发 | Closed | DB-backed account/global admission、snapshot/run 字节/数量/时间 retention 与 durable validation Workflow（DATA-008、DATA-010，E-DATA-001、E-DB-003） |
+| P2-2 40MP 图片并发与内存 | Closed | global=2/account=1 permit、共享 45s deadline、顺序 main/LQIP；peak RSS 796 → 613 MiB（-23%），预算 704 MiB/15s（DATA-009，E-DATA-001） |
+| P2-3 Registry 响应体无 deadline | Closed | headers + body 统一 30s deadline，并在 timeout/failure/finally 取消 reader（PUB-004，E-REG-001） |
+| P2-4 SWR/error schema evolution | Closed | strict current codec、显式历史迁移、未知未来版本 fail closed（ARC-001，E-ARC-001） |
+| P2-5 SCC 与重复策略事实源 | Closed | module Tarjan SCC 输出 `[]`；authorization、last-admin、Markdown policy 各归 owning module（ARC-002～003，E-ARC-001） |
+| P2-6 超大文件拆分 | Closed | 保留 facade，拆 pure state/records/requests/snapshots/lifecycle coordinator，并以结构 baseline 防回归（ARC-006，E-ARC-001） |
+| P2-7 nested main/no-JS/reduced-motion/forced-colors/对比/触控 | Closed | 单一 main + skip link、SSR filter、APG 键盘、forced-colors/reduced-motion、320/360 与 44px 行为门禁（UX-011～012，E-A11Y-001） |
+| P2-8 API owning/readiness tests | Closed | route inventory 要求每个 adapter 有 contract test；三个 readiness composition 有成功/失败/无 I/O gate owning tests，并在两套远端环境完成 runtime 验收（TEST-003～005，E-ARC-001、E-REMOTE-001～002） |
+| Navigation Playwright 漂移 | Closed | fixture 改为真实应用内 ConfirmDialog，5/5 覆盖 cancel/reload/state/focus（REL-004，E-NAV-001） |
+| WASM/CI/build/budget 门禁缺失 | Closed | deterministic WASM rebuild/diff、DB/PG17、Navigation、fresh build、bundle/trace、HTTP 和浏览器均进入 `verify:local` + Husky pre-push；GitHub CI 按用户决定停用（TEST-001～002、TEST-006，E-CI-001、E-ALL-001） |
+| Production operator env 被本地 Preview `.env.local` 覆盖 | Closed | 专用 isolated runner 只复制 `.vercel/project.json` 到临时目录，父环境 allowlist 拒绝应用/Provider 变量与 token/key，远端 env 注入完成后才从 Workshop root 执行 pnpm script，并始终清理；真实 Production preflight 命中正确 provider（E-ENV-001） |
 
 ## P0：确定性发布阻断
 
@@ -124,4 +170,4 @@
 
 安全方面，逐路由检查未发现高置信 P0/P1 越权、IDOR、CSRF、SSRF 或生产 gate bypass。模块边界、跨 app 导入和文件级循环检查也保持良好。
 
-整改顺序建议：先修迁移并关闭未经批准的 Production 自动部署；随后拆 client/server barrels、建立已验证 Registry 缓存并修数据库热路径；再处理发布流水线和审核正确性；最后补真实 Next 冒烟、WASM 漂移门禁和性能预算。s
+整改顺序建议：先修迁移并关闭未经批准的 Production 自动部署；随后拆 client/server barrels、建立已验证 Registry 缓存并修数据库热路径；再处理发布流水线和审核正确性；最后补真实 Next 冒烟、WASM 漂移门禁和性能预算。

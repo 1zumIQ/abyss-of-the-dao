@@ -112,18 +112,25 @@ describe('monorepo package scripts', () => {
     expect(workshopPackageJson.scripts?.['db:grant-admin']).toBe(
       'NODE_OPTIONS=--conditions=react-server tsx tooling/identity/grant-role.ts --role admin',
     );
+    expect(workshopPackageJson.scripts?.['env:run:preview']).toBe(
+      'tsx tooling/environment/run-vercel-workshop-command.ts preview',
+    );
+    expect(workshopPackageJson.scripts?.['env:run:production']).toBe(
+      'tsx tooling/environment/run-vercel-workshop-command.ts production',
+    );
 
     const rootCommands = {
-      'workshop:bootstrap-admin:preview': 'pnpm --filter @daoyuan/workshop exec vercel env run --environment=preview -- pnpm db:bootstrap-admin --environment preview',
-      'workshop:bootstrap-admin:production': 'pnpm --filter @daoyuan/workshop exec vercel env run --environment=production -- pnpm db:bootstrap-admin --environment production',
-      'workshop:grant-moderator:preview': 'pnpm --filter @daoyuan/workshop exec vercel env run --environment=preview -- pnpm db:grant-moderator --environment preview',
-      'workshop:grant-moderator:production': 'pnpm --filter @daoyuan/workshop exec vercel env run --environment=production -- pnpm db:grant-moderator --environment production',
-      'workshop:grant-admin:preview': 'pnpm --filter @daoyuan/workshop exec vercel env run --environment=preview -- pnpm db:grant-admin --environment preview',
-      'workshop:grant-admin:production': 'pnpm --filter @daoyuan/workshop exec vercel env run --environment=production -- pnpm db:grant-admin --environment production',
+      'workshop:bootstrap-admin:preview': 'pnpm --filter @daoyuan/workshop env:run:preview db:bootstrap-admin --environment preview',
+      'workshop:bootstrap-admin:production': 'pnpm --filter @daoyuan/workshop env:run:production db:bootstrap-admin --environment production',
+      'workshop:grant-moderator:preview': 'pnpm --filter @daoyuan/workshop env:run:preview db:grant-moderator --environment preview',
+      'workshop:grant-moderator:production': 'pnpm --filter @daoyuan/workshop env:run:production db:grant-moderator --environment production',
+      'workshop:grant-admin:preview': 'pnpm --filter @daoyuan/workshop env:run:preview db:grant-admin --environment preview',
+      'workshop:grant-admin:production': 'pnpm --filter @daoyuan/workshop env:run:production db:grant-admin --environment production',
     } as const;
     for (const [name, command] of Object.entries(rootCommands)) {
       expect(packageJson.scripts?.[name]).toBe(command);
       expect(command).not.toContain('--apply');
+      expect(command).not.toContain('vercel env run');
     }
   });
 
