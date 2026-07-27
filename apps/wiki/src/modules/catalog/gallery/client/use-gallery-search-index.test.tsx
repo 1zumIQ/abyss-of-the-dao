@@ -38,8 +38,10 @@ describe('useGallerySearchIndex', () => {
     useWikiCatalogDataMock.mockReturnValue({
       data: undefined,
       error: undefined,
+      isLoading: false,
       isValidating: false,
       mutate: vi.fn(),
+      preload: vi.fn(),
     });
   });
 
@@ -48,10 +50,10 @@ describe('useGallerySearchIndex', () => {
 
     expect(result.current.state).toEqual({ status: 'idle' });
     expect(useWikiCatalogDataMock).toHaveBeenCalledWith(
-      null,
       gallerySearchIndexPath('v51', revision),
       expect.any(Object),
       { sourceVersion: 'v51', generatedAt, revision },
+      false,
     );
   });
 
@@ -67,19 +69,17 @@ describe('useGallerySearchIndex', () => {
         ],
       },
       error: undefined,
+      isLoading: false,
       isValidating: false,
       mutate: vi.fn(),
+      preload: vi.fn(),
     });
 
     const { result } = renderSearchIndex(true);
 
-    expect(useWikiCatalogDataMock.mock.calls[0]?.[0]).toEqual([
-      'wiki-catalog-data',
-      'characters',
-      'search-index',
-      'v51',
-      revision,
-    ]);
+    expect(useWikiCatalogDataMock.mock.calls[0]?.[0])
+      .toBe(gallerySearchIndexPath('v51', revision));
+    expect(useWikiCatalogDataMock.mock.calls[0]?.[3]).toBe(true);
     expect(result.current.state.status).toBe('ready');
     if (result.current.state.status !== 'ready') {
       throw new Error('Expected ready state');
@@ -112,8 +112,10 @@ describe('useGallerySearchIndex', () => {
     useWikiCatalogDataMock.mockReturnValue({
       data: { sourceVersion: 'v51', generatedAt, entries },
       error: undefined,
+      isLoading: false,
       isValidating: false,
       mutate: vi.fn(),
+      preload: vi.fn(),
     });
 
     const { result } = renderSearchIndex(true);
@@ -138,8 +140,10 @@ describe('useGallerySearchIndex', () => {
     useWikiCatalogDataMock.mockReturnValue({
       data: undefined,
       error: { kind, status },
+      isLoading: false,
       isValidating: false,
       mutate: vi.fn(),
+      preload: vi.fn(),
     });
 
     const { result } = renderSearchIndex(true);
@@ -152,16 +156,21 @@ describe('useGallerySearchIndex', () => {
 
   it('exposes a manual retry and reports revalidation as loading', () => {
     const mutate = vi.fn();
+    const preload = vi.fn();
     useWikiCatalogDataMock.mockReturnValue({
       data: undefined,
       error: { kind: 'network' },
+      isLoading: true,
       isValidating: true,
       mutate,
+      preload,
     });
 
     const { result } = renderSearchIndex(true);
 
     expect(result.current.state).toEqual({ status: 'loading' });
+    act(() => result.current.preload());
+    expect(preload).toHaveBeenCalledTimes(1);
     act(() => result.current.retry());
     expect(mutate).toHaveBeenCalledTimes(1);
   });

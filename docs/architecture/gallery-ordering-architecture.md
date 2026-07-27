@@ -88,7 +88,7 @@ GalleryData
 | `src/modules/catalog/gallery/contracts/index.ts` | 轻量首屏人物、三种排序模式与 featured-row DTO 的 browser-safe 契约 |
 | `src/modules/catalog/gallery/server/gallery-data.ts` | 从同一份服务端 dataset 投影轻量 RSC 与独立全文搜索资源 |
 | `src/modules/catalog/client-data/domain/contracts.ts` | Gallery 搜索 Envelope/Zod 与内容 revision URL 的边界契约 |
-| `src/modules/catalog/client-data/domain/keys.ts` | Gallery、Lore、Fortune 彼此隔离的 Wiki-local SWR cache identity |
+| `src/modules/catalog/client-data/client/use-wiki-catalog-data.ts` | 以带内容 revision 的资源 URL 作为唯一 SWR key，统一 immutable 读取、预加载和显式重试 |
 | `src/modules/catalog/gallery/client/use-gallery-search-index.ts` | 非空查询时读取索引，并以版本、生成时间、revision 和精确人物 ID 闭包失败关闭 |
 | `src/modules/catalog/gallery/client/character-search.ts` | 从已验证的全文 Map 读取搜索文本，并计算现有搜索相关性层级 |
 | `src/modules/catalog/gallery/client/filter-characters.ts` | 只裁剪候选，不排序 |
@@ -137,7 +137,7 @@ seed 保存于当前 `Document` 的非枚举 `Symbol.for('daoyuan.gallery.shuffl
 
 排序模式、版本、立绘偏好和 modal 状态不计入 active filter count，也不关闭或开启 filtered view。
 
-首屏 RSC 不包含 `searchText`。只有 `normalizeSearchQuery(query)` 非空时，客户端才通过 Wiki 自有 Provider 请求当前版本和内容 revision 对应的 `{ id, searchText }[]` 静态 Envelope。索引未完整到达、身份不一致或 ID 集与轻量人物不完全相等时，不得先用姓名等轻字段发布部分结果，也不得显示误导性的 `0/N` 或 empty state；结果区改为 loading/error 状态，完整校验成功后一次性发布最终候选集和 modal sequence。清空查询立即回到轻量 RSC 视图，再次输入时复用相同 SWR cache。
+首屏 RSC 不包含 `searchText`。搜索框获得操作意图时可预加载当前版本和内容 revision 对应的 `{ id, searchText }[]` 静态 Envelope；只有 `normalizeSearchQuery(query)` 非空时才启用搜索并消费该请求。索引未完整到达、身份不一致或 ID 集与轻量人物不完全相等时，不得先用姓名等轻字段发布部分结果，也不得显示误导性的 `0/N`；结果区用与空结果相同的 state layout/component 呈现 loading/error，完整校验成功后一次性发布最终候选集和 modal sequence。清空查询立即回到轻量 RSC 视图，再次输入时复用相同 SWR cache。
 
 ### 6.2 搜索相关性
 

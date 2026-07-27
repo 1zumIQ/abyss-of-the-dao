@@ -11,12 +11,6 @@ export function createWikiCatalogDataConfiguration(): SWRConfiguration<
 > {
   return {
     provider: () => new Map(),
-    refreshInterval: 0,
-    refreshWhenHidden: false,
-    refreshWhenOffline: false,
-    revalidateIfStale: false,
-    revalidateOnFocus: false,
-    revalidateOnReconnect: false,
     shouldRetryOnError: false,
   };
 }

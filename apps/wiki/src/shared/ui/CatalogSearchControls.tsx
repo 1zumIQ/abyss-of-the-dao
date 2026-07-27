@@ -9,6 +9,7 @@ type CatalogSearchFieldProps = {
   label: string;
   value: string;
   onValueChange: (value: string) => void;
+  onSearchIntent?: () => void;
   placeholder: string;
   className?: string;
 };
@@ -17,6 +18,7 @@ export function CatalogSearchField({
   label,
   value,
   onValueChange,
+  onSearchIntent,
   placeholder,
   className,
 }: CatalogSearchFieldProps) {
@@ -27,6 +29,7 @@ export function CatalogSearchField({
         type="search"
         aria-label={label}
         value={value}
+        onFocus={onSearchIntent}
         onChange={(event) => onValueChange(event.target.value)}
         placeholder={placeholder}
       />

@@ -147,6 +147,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     setOrderMode,
     candidates,
     searchIndexState,
+    preloadSearchIndex,
     retrySearchIndex,
     searchTextByCharacterId,
     activeFilterCount,
@@ -273,6 +274,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
           label: '搜索人物',
           value: query,
           onValueChange: setQuery,
+          onIntent: preloadSearchIndex,
           placeholder: '搜索姓名、别名、宗门/势力、设定...',
           resetLabel: '重置条件',
           onReset: resetFilters,
@@ -447,6 +449,7 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
         <FilterPanel
           query={query}
           onQueryChange={setQuery}
+          onSearchIntent={preloadSearchIndex}
           genders={genders}
           onGendersChange={setGenders}
           worlds={worlds}

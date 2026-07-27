@@ -49,7 +49,7 @@ describe('Wiki catalog client-data HTTP boundary', () => {
       '/api/v1/catalog/v52/lore/search-index?revision=current',
       {
         cache: 'force-cache',
-        credentials: 'same-origin',
+        credentials: 'omit',
         headers: { Accept: 'application/json' },
       },
     );

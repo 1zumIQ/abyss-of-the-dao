@@ -383,7 +383,7 @@ describe('Gallery application integration', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('does not request the full-text index for an empty normalized query', async () => {
+  it('preloads on search intent without activating an empty query', async () => {
     const user = userEvent.setup();
     const fetchMock = stubGallerySearchIndex();
     renderGallery();
@@ -394,7 +394,16 @@ describe('Gallery application integration', () => {
 
     expect(screen.getByText('林若悠')).toBeInTheDocument();
     expect(screen.getByText('乔梦玉')).toBeInTheDocument();
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(screen.queryByText('正在加载人物全文索引')).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await user.type(searchbox, '灵根设定');
+    await waitFor(() => {
+      expect(screen.getByText('林若悠')).toBeInTheDocument();
+      expect(screen.queryByText('乔梦玉')).not.toBeInTheDocument();
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
     await user.clear(searchbox);
     await waitFor(() => expect(window.location.search).toBe(''));
   });
@@ -468,6 +477,7 @@ describe('Gallery application integration', () => {
     expect(await screen.findByTestId('character-card-林若悠')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
     await user.clear(screen.getByRole('searchbox', { name: '搜索人物' }));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(window.location.search).toBe(''));
   });
 

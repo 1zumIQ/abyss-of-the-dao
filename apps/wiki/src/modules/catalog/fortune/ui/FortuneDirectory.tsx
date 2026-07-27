@@ -6,7 +6,14 @@ import type { FortuneSummaryData } from '@/modules/catalog/fortune/contracts';
 import { CatalogSearchField } from '@/shared/ui';
 
 export function FortuneDirectory() {
-  const { data, selectedCategory, setSelectedCategory, query, setQuery } = useFortunePage();
+  const {
+    data,
+    selectedCategory,
+    setSelectedCategory,
+    query,
+    setQuery,
+    preloadDescriptions,
+  } = useFortunePage();
 
   return (
     <aside className="c-character-detail__portrait-panel c-fortune-directory c-fortune-directory--desktop c-scroll-region">
@@ -18,6 +25,7 @@ export function FortuneDirectory() {
         label="搜索气运"
         value={query}
         onValueChange={setQuery}
+        onSearchIntent={preloadDescriptions}
         placeholder="搜索名称或效果"
         className="c-fortune-directory__search"
       />

@@ -8,6 +8,13 @@ import {
   WIKI_CATALOG_RESPONSE_MAX_BYTES,
 } from '@/modules/catalog/client-data/domain';
 
+const IMMUTABLE_CACHE_CONTROL = [
+  'public',
+  'max-age=31536000',
+  's-maxage=31536000',
+  'immutable',
+].join(', ');
+
 type EnvelopeEncoder<Data> = Readonly<{
   encode(data: Data): Readonly<{
     schemaVersion: number;
@@ -44,16 +51,17 @@ export function createWikiCatalogProjectionResponse<Data>(
   resource: WikiCatalogProjectionResource<Data>,
 ): Response {
   const body = JSON.stringify(resource.envelope);
-  if (
-    new TextEncoder().encode(body).byteLength
-    > WIKI_CATALOG_RESPONSE_MAX_BYTES
-  ) {
+  const encodedBody = new TextEncoder().encode(body);
+  if (encodedBody.byteLength > WIKI_CATALOG_RESPONSE_MAX_BYTES) {
     throw new Error('Wiki catalog projection exceeds the browser response budget');
   }
 
-  return new Response(body, {
+  return new Response(encodedBody, {
     headers: {
+      'Cache-Control': IMMUTABLE_CACHE_CONTROL,
+      'Content-Length': String(encodedBody.byteLength),
       'Content-Type': 'application/json; charset=utf-8',
+      ETag: `W/"${resource.revision}"`,
       [WIKI_CATALOG_PROJECTION_REVISION_HEADER]: resource.revision,
     },
   });

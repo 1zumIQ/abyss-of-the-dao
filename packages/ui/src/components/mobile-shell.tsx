@@ -48,6 +48,8 @@ export type MobileShellSearchRegistration = {
   label: string;
   value: string;
   onValueChange: (value: string) => void;
+  /** Called before the user enters a query so consumers can prepare deferred data. */
+  onIntent?: () => void;
   placeholder?: string;
   /** Optional reset behavior; defaults to clearing only the search value. */
   onReset?: () => void;
@@ -374,6 +376,7 @@ function MobileTopBar({
               aria-label={search.label}
               placeholder={search.placeholder}
               value={search.value}
+              onFocus={search.onIntent}
               onChange={(event) => search.onValueChange(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === 'Escape') dispatch?.setSearchOpen(false);
@@ -426,7 +429,10 @@ function MobileTopBar({
                 type="button"
                 className="c-mobile-topbar__action"
                 aria-label={search.label}
-                onClick={() => dispatch?.setSearchOpen(true)}
+                onClick={() => {
+                  search.onIntent?.();
+                  dispatch?.setSearchOpen(true);
+                }}
               >
                 <Search aria-hidden="true" />
               </button>
