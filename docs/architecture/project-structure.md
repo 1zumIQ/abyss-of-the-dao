@@ -132,7 +132,7 @@ Workflow route 与 Function trace。该路径不是用户可见的 Multi-Zone �
 认证或 provider I/O 前严格检查 `DAOYUAN_WORKSHOP_ZONE_ENABLED === "true"`，关闭的
 deployment 即使包含编译产物也只返回 404。生成目录
 `src/app/.well-known/workflow/**` 属于构建产物，必须进入 Turbo build cache，但不得提交 Git。
-无应用环境变量的 disabled Quality build 只有在 zone flag 不为 `true` 且 Registry
+无应用环境变量的 disabled local verification build 只有在 zone flag 不为 `true` 且 Registry
 公钥注册表与 public Blob origin 同时省略时才使用空 build trust root；enabled
 build 的 trust root 缺失、无效或 environment 不匹配必须在 Next config 阶段失败。
 
