@@ -1,7 +1,8 @@
 # ADR：仓库使用零业务密钥的确定性 CI 门禁
 
-> 状态：Accepted（首次 GitHub run 在高并发负载下 timeout；本地稳定化已通过，
-> push/部署暂停，完整远端复验待用户决定；Provider job 未实施）
+> 状态：Accepted（两次 GitHub run 分别暴露 Catalog timeout 与 Workshop lint
+> heap OOM；两项稳定化均已本地通过，仅允许 push 当前整改分支复验，Vercel
+> 部署暂停；Provider job 未实施）
 >
 > 日期：2026-07-27
 >
@@ -125,34 +126,35 @@ Preview-only 的 trusted/manual job；Vercel 继续拥有全部应用 env。
    status check 是外部仓库写入，必须在 workflow 首次成功后单独授权。
 10. CI 只验证，不运行 migration、admin bootstrap、Registry publication、
     release、deploy 或任何外部写操作。
-11. `check:ci` 与 `build:ci` 把 Turbo 并发固定为 2。`catalog-data` Vitest
-    使用单 worker、关闭 file parallelism；不设置全局 test timeout。仅
-    build-data integration、staged-version compile 和两个 published-manifest
-    生成调用点使用 300,000ms 的重测试预算，架构 owning test 锁定文件白名单
+11. `build:ci` 把 Turbo 并发固定为 2。`check:ci` 先隔离 Workshop type-aware
+    ESLint，并只给该进程设置 3,072 MiB V8 old-space；随后把其余 lint、
+    typecheck 与 test 拆为三个 Turbo 阶段，每阶段并发固定为 2，最后直接运行
+    module-boundary verifier。`catalog-data` Vitest 使用单 worker、关闭 file
+    parallelism；不设置全局 test timeout。仅 build-data integration、
+    staged-version compile 和两个 published-manifest 生成调用点使用
+    300,000ms 的重测试预算，架构 owning test 锁定进程预算、阶段、文件白名单
     与恰好四个调用点。
 
-## First remote run and stabilization
+## Remote runs and stabilization
 
-GitHub Quality run `30285317330` 的 `verify` job `90041542180` 首次执行失败。
-唯一失败 task 为 `@daoyuan/catalog-data#test`：build-data 与 staged compile
-分别越过原 30 秒预算，两个 manifest tests 越过原 5 秒预算；没有业务断言失败
-或生成物漂移。该 run 同时运行 34 个 Turbo tasks、Vitest forks 与 Rust 编译，
-`pnpm check` 失败后数据库、WASM、Playwright、Production build 和预算步骤均
-未执行，因此不能视为 Quality 通过。资源竞争是与该并发和超时形状一致的推定
-根因，不作为已证明因果。
+前两次远端 Quality 分别暴露 Catalog 重测试在共享 runner 上的 timeout，以及
+Workshop type-aware ESLint 的单进程 V8 heap OOM；两次都在进入数据库、
+WASM、Playwright、Production build 与预算步骤前结束。资源竞争只作为与第一
+次失败形状一致的推定根因，不写成已证明因果。
 
-稳定化不靠全局放宽 timeout：Turbo 并发限制为 2，Catalog 文件与 worker
-并发限制为 1，只给上述四个已识别重调用点设置 5 分钟预算。本地串行重复测量
-为 staged compile 3.34–3.48s、build-data 2.06–2.13s、manifests
-1.00–1.10s；在实际 Turbo 并发 2 下分别为 4.367s、2.335s、1.826s。
-300 秒相对最慢本地观察仍有至少 68 倍余量，用于覆盖本机与 GitHub runner
-差异及有限的共享资源抖动。no-cache `pnpm check:ci` 34/34 tasks 通过，
-wall time 159.30s；Catalog 全套为 25 passed / 1 skipped files、
-270 passed / 1 skipped tests，13.31s。
+对应决策是限制 Catalog worker/file 并发、只给四个已识别重调用点 5 分钟预算，
+以及隔离 Workshop lint 并为其设置 3,072 MiB old-space；不设置全局 timeout、
+job 级 `NODE_OPTIONS` 或 4 GiB heap，也不删减 type-aware lint。其余检查拆为
+并发 2 的独立阶段，避免多个高峰任务竞争。三 zone 门禁在第二次 push 上没有
+创建 Vercel check/deployment，后续仍不以实际部署试验配置。
 
-三 zone 部署策略与 CI 稳定化合并在本地提交 `958dd288`。在用户解除当前暂停前
-不 push、不触发 Vercel、不以部署试验门禁；下一次远端 run 必须实际执行并通过
-数据库、WASM、Playwright、Production build 与预算等全部后续步骤。
+两次 run/job、各失败形状、定向预算测量和本地无缓存复验的精确证据统一登记在
+living spec 的 `E-CI-001`，本 ADR 不建立第二份证据账本。
+
+用户当前只允许 push 当前整改分支触发下一次完整 GitHub Quality，明确禁止
+任何 Vercel 部署或重新部署。下一次 run 必须实际执行并通过数据库、WASM、
+Playwright、Production build 与预算等全部后续步骤；在此之前不执行远端
+数据库重建。
 
 ## Consequences
 
@@ -196,4 +198,4 @@ wall time 159.30s；Catalog 全套为 25 passed / 1 skipped files、
 | D-004 | 是否运行真实 provider canary | Accepted / Blocked | suite、成本/cleanup 与变量类型前置条件完成后，另行实施 trusted/manual Preview-only job；此前不预建 |
 | D-005 | 是否立即修改 branch protection | Pending | workflow 首次成功后另行授权 |
 | D-006 | Provider env 的事实源 | Accepted | Vercel；普通 encrypted env 才可由 trusted/manual `env run` 临时注入，Sensitive 类型不复制到 GitHub 并另行决策 |
-| D-007 | CI 资源与重测试预算 | Accepted / locally verified | Turbo 并发 2；Catalog 单 worker/单文件；仅四个重调用点 300 秒，不设置全局 timeout |
+| D-007 | CI 资源与重测试预算 | Accepted / locally verified | Workshop lint 独立使用 3,072 MiB old-space；其余 lint/typecheck/test 分阶段且 Turbo 并发 2；Catalog 单 worker/单文件；仅四个重调用点 300 秒，不设置全局 timeout |

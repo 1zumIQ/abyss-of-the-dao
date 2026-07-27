@@ -116,7 +116,12 @@ describe('Quality workflow', () => {
       .map((match) => match[1] ?? '');
     expect(runCommands).toEqual(expectedRunCommands);
     expect(readFileSync(resolve(root, 'package.json'), 'utf8')).toContain(
-      '"check:ci": "pnpm check:root && turbo run typecheck lint test validate:module-boundaries --concurrency=2"',
+      '"check:ci": "pnpm check:root'
+      + ' && pnpm --filter @daoyuan/workshop lint:ci'
+      + " && turbo run lint --filter='!@daoyuan/workshop' --concurrency=2"
+      + ' && turbo run typecheck --concurrency=2'
+      + ' && turbo run test --concurrency=2'
+      + ' && pnpm validate:module-boundaries"',
     );
     expect(readFileSync(resolve(root, 'package.json'), 'utf8')).toContain(
       '"build:ci": "turbo run build --concurrency=2"',

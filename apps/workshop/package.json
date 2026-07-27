@@ -17,6 +17,7 @@
     "preview": "next start --hostname 127.0.0.1 --port 3001",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "lint": "eslint src tooling vitest.config.ts vitest.workflow.config.ts drizzle.config.ts drizzle.preview.config.ts drizzle.production.config.ts next.config.mjs --max-warnings=0",
+    "lint:ci": "NODE_OPTIONS=--max-old-space-size=3072 pnpm lint",
     "test": "pnpm test:resolver-wasm && pnpm test:unit && pnpm test:workflow",
     "test:resolver-wasm": "cd solver && cargo test --locked --workspace",
     "verify:resolver-wasm": "cd solver && cargo fmt --all --check && cargo clippy --locked --workspace --all-targets -- -D warnings && cargo test --locked --workspace && cargo build --locked --release --target wasm32-unknown-unknown -p workshop-resolver && cargo run --locked -p workshop-resolver-bindgen && test -z \"$(git status --porcelain=v1 --untracked-files=all -- ../generated/resolver)\"",
