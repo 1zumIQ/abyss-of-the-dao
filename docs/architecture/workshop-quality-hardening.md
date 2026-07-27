@@ -117,6 +117,20 @@ maintenance 与 deployment，执行逐环境 fresh identity/version/journal/row
 preflight，并严格按 Preview 验收通过后再处理 Production。任一目标身份不符
 立即停止。
 
+本地收口后的外部能力复核把阻断进一步缩小为 deployment 授权，而不是实现缺口。
+Vercel 的环境变量更新只作用于新 deployment，旧 deployment 继续持有原值；
+官方凭据轮换流程也要求在替换环境变量后重新部署，再撤销旧凭据。maintenance
+secret 由 Workshop runtime 环境变量读取，因此在当前明确禁止 deploy 的授权
+边界内，无法让既有 Preview deployment 停止接受旧 secret，也无法证明全部旧值
+已经失效。当前 Vercel connector 没有 Neon/Blob 凭据轮换操作，本机 Vercel
+CLI 的 Blob 与 Marketplace resource 命令也没有 rotate 子命令；相关 Provider
+轮换需要使用经过身份验证的 Dashboard/Provider 控制面。为避免产生新旧凭据
+混用的半完成状态，本轮没有发起任何项目、Provider 或数据库远端调用。解除阻断
+至少需要单独授权一次 Preview redeploy，并提供可操作的已认证控制面；届时仍须
+从全部 Preview 凭据轮换和旧值失效验证重新开始。Vercel 对旧 deployment 与环境
+变量的语义见
+[Rotating environment variables](https://vercel.com/docs/environment-variables/rotating-secrets)。
+
 ## 4. 整改矩阵
 
 严重度表示整改优先级；同一根因只实现一次。状态只使用 `Open`、
@@ -128,7 +142,7 @@ preflight，并严格按 Preview 验收通过后再处理 Production。任一目
 
 | ID | 级别 | 问题 | 目标 | 状态 | 当前实现 | 剩余工作 | 证据 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| REL-001 | P0 | `broken_sister_grimm` 对旧表直接增加无默认值 `NOT NULL` 列；pending + non-empty 数据库无法跨过 | 建立并本地验证当前关系 schema baseline pair；完成凭据轮换与本地全门禁后按 Preview → Production 重建并验收 | External pending | baseline + integrity pair、catalog verifier 与 PG17 逐 migration fresh apply 已本地验证 | 完成凭据轮换、writer freeze、fresh preflight、Preview/Production 重建与验收 | E-DB-001～003 |
+| REL-001 | P0 | `broken_sister_grimm` 对旧表直接增加无默认值 `NOT NULL` 列；pending + non-empty 数据库无法跨过 | 建立并本地验证当前关系 schema baseline pair；完成凭据轮换与本地全门禁后按 Preview → Production 重建并验收 | External pending | baseline + integrity pair、catalog verifier 与 PG17 逐 migration fresh apply 已本地验证 | 当前禁止 deploy，旧 Preview deployment 无法取得新 maintenance secret，因而不能验证全部旧值失效；解除该授权阻断后再执行轮换、freeze、fresh preflight 与两库重建 | E-DB-001～003、E-EXT-001 |
 | REL-002 | P1 | 三个 zone 的 Production 自动部署会在整改尚未完成时扩大未验证变更 | Wiki、Workshop、Scripts 统一保留 `dev` Preview 并冻结 `main` 自动 Production；现有 deployment 不受影响，恢复必须显式授权 | External pending | 三 zone `vercel.json` 与架构断言已本地验证 | 未获准 push，远端 Git deployment policy 尚未改变；不得在本任务内部署 | E-REL-001 |
 | REL-003 | P1 | migration backlog 由 runner 放入单一长事务，含全表回填、普通索引与强锁 | 为未来在线迁移定义 expand/backfill/validate/contract、超时、互斥与 preflight | Locally verified | owned runner 已实现严格 lineage/hash preflight、session mutex、PG17 timeout、逐 migration transaction 和 phase contract | 远端执行只随 REL-001 授权流程进行；普通 build/start/request 不调用 runner | E-REL-002、E-DB-003 |
 | REL-004 | P1 | 409 navigation E2E 与当前自定义冲突对话框语义漂移 | 用真实 role/name 操作对话框，验证 cancel、reload、焦点与跨 reload server state | Locally verified | role/name、cancel、reload、跨 reload state 和 Escape focus 均已验证 | 无本地剩余；远端 Quality 首跑待获准 push | E-NAV-001 |
@@ -349,6 +363,7 @@ server 的真实响应才可关闭。
 | E-ARC-001 | W6 milestone | `pnpm validate:module-boundaries`；full architecture suite；fresh baseline extraction；route/readiness inventory | 2,724 production sources；module graph SCC `[]`；side-effectful root barrel references 0；Architecture 19 files / 139 tests；baseline、policy/publication/persistence/route ownership 与 readiness 全部通过 | locally verified |
 | E-CI-001 | W1～W6 milestone | full architecture suite；`pnpm --filter @daoyuan/workshop verify:resolver-wasm` | secretless Quality contract、module/route boundary、fmt/clippy/Rust tests、deterministic WASM rebuild/drift 全部通过；GitHub 首跑因禁止 push 未执行 | locally verified；远端生效待获准 push |
 | E-ALL-001 | W6 local closure | `pnpm check`；临时移开 Workshop `.env.local` 后执行 `pnpm build` 并恢复；随后复跑 bundle/trace、HTTP 与 production browser gates | `check` 34/34 tasks；Workshop unit/integration 433 files / 3,259 tests，Workflow 8/8；root build 4/4；最终预算、HTTP 与浏览器矩阵全绿 | locally verified；未读取或输出应用凭据，未执行 Provider 写入 |
+| E-EXT-001 | W7 external capability preflight | 可用 connector metadata；Vercel CLI 54.21.1 的 `env`、`blob`、`integration resource` 离线 help；Vercel 官方 secret rotation 文档 | connector/CLI 无 Neon/Blob rotate 操作；环境变量只作用于新 deployment，旧 deployment 保留旧值；maintenance secret 的旧值失效因此必需一次 Preview redeploy | precise external blocker；未读取凭据值，未连接项目/Provider/数据库，未执行远端写入 |
 
 ### 8.2 必跑命令
 
