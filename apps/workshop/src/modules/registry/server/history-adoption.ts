@@ -70,14 +70,35 @@ export type WorkshopRegistryHistoryAdoptionErrorCode =
   | 'REGISTRY_HISTORY_FENCE_CHANGED'
   | 'REGISTRY_HISTORY_INFRASTRUCTURE_FAILED';
 
+export type WorkshopRegistryHistoryAdoptionOperatorStage =
+  | 'environment'
+  | 'current-read'
+  | 'current-metadata'
+  | 'current-body'
+  | 'descriptor'
+  | 'descriptor-trust'
+  | 'descriptor-signature'
+  | 'index-read'
+  | 'index-metadata'
+  | 'index-body'
+  | 'index-integrity'
+  | 'index-empty'
+  | 'chronology'
+  | 'source-envelope';
+
 /** Stable operator boundary: provider bodies, credentials and SQL stay out. */
 export class WorkshopRegistryHistoryAdoptionError extends Error {
+  readonly operatorStage: WorkshopRegistryHistoryAdoptionOperatorStage | undefined;
+
   constructor(
     readonly code: WorkshopRegistryHistoryAdoptionErrorCode,
-    options?: ErrorOptions,
+    options?: ErrorOptions & Readonly<{
+      operatorStage?: WorkshopRegistryHistoryAdoptionOperatorStage;
+    }>,
   ) {
     super(code, options);
     this.name = 'WorkshopRegistryHistoryAdoptionError';
+    this.operatorStage = options?.operatorStage;
   }
 }
 

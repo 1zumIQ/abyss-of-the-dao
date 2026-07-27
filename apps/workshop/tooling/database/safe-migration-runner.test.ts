@@ -107,7 +107,13 @@ class FakeMigrationSession implements WorkshopMigrationSession {
       };
     }
     if (normalized.includes('FROM drizzle.__workshop_migrations')) {
-      return { rows: this.journal.map((entry) => ({ ...entry })) };
+      const rows = this.journal.map((entry) => ({ ...entry }));
+      if (normalized.includes('ORDER BY migration.id ASC')) {
+        rows.sort((left, right) => Number(left.id) - Number(right.id));
+      } else {
+        rows.sort((left, right) => left.id.localeCompare(right.id));
+      }
+      return { rows };
     }
     if (normalized === 'BEGIN') {
       this.transactionSnapshot = {
@@ -221,6 +227,37 @@ describe('safe Workshop migration runner', () => {
       ['5s', '5min', '30s', '15min'],
     ]);
     expect(session.operations.at(-1)?.text).toContain('pg_advisory_unlock');
+  });
+
+  it('keeps journal reconciliation numeric after the ninth migration', async () => {
+    const longPlan: WorkshopMigrationPlan = Object.freeze(
+      Array.from({ length: 11 }, (_, index) => migration(
+        `migration_${index + 1}`,
+        200 + index,
+        index === 0 ? 'baseline' : index === 1 ? 'integrity' : 'expand',
+        index === 0
+          ? 'SELECT migration_one'
+          : index === 1
+            ? 'SELECT migration_two'
+            : `SELECT migration_${index + 1}`,
+        String.fromCharCode(97 + (index % 6)),
+      )),
+    );
+    const session = new FakeMigrationSession();
+
+    await expect(runWorkshopMigrations(session, {
+      expectedDatabaseName: 'workshop_preview',
+      plan: longPlan,
+    })).resolves.toEqual({
+      applied: longPlan.map(({ tag }) => tag),
+      alreadyAppliedCount: 0,
+    });
+    expect(session.journal).toHaveLength(longPlan.length);
+    expect(
+      session.operations
+        .filter(({ text }) => text.includes('FROM drizzle.__workshop_migrations'))
+        .every(({ text }) => text.includes('ORDER BY migration.id ASC')),
+    ).toBe(true);
   });
 
   it('commits completed migrations, rolls back a failure, and resumes exactly once', async () => {

@@ -113,11 +113,11 @@ SELECT
 
 const journalRowsSql = `
 SELECT
-  id::text AS "id",
-  hash,
-  created_at::text AS "createdAt"
-FROM drizzle.__workshop_migrations
-ORDER BY id ASC
+  migration.id::text AS "id",
+  migration.hash,
+  migration.created_at::text AS "createdAt"
+FROM drizzle.__workshop_migrations AS migration
+ORDER BY migration.id ASC
 `;
 
 const createJournalSql = `

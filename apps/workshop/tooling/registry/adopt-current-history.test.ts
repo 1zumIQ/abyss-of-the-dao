@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  WorkshopRegistryHistoryAdoptionError,
+} from '@/modules/registry/server/history-adoption';
+
+import {
+  formatWorkshopRegistryHistoryAdoptionFailure,
   parseWorkshopRegistryHistoryAdoptionArguments,
 } from './adopt-current-history';
 
@@ -34,5 +39,20 @@ describe('Registry current-history adoption CLI', () => {
         arguments_,
       )).toThrow('arguments are invalid');
     }
+  });
+
+  it('reports only stable operator stages for source failures', () => {
+    expect(formatWorkshopRegistryHistoryAdoptionFailure(
+      new WorkshopRegistryHistoryAdoptionError(
+        'REGISTRY_HISTORY_SOURCE_INVALID',
+        {
+          cause: new Error('provider detail must stay hidden'),
+          operatorStage: 'chronology',
+        },
+      ),
+    )).toBe('REGISTRY_HISTORY_SOURCE_INVALID:chronology');
+    expect(formatWorkshopRegistryHistoryAdoptionFailure(
+      new Error('provider detail must stay hidden'),
+    )).toBe('Workshop Registry history adoption failed');
   });
 });

@@ -102,6 +102,17 @@ export async function adoptWorkshopRegistryCurrentHistory(
     : service.prepare();
 }
 
+export function formatWorkshopRegistryHistoryAdoptionFailure(
+  error: unknown,
+): string {
+  if (!(error instanceof WorkshopRegistryHistoryAdoptionError)) {
+    return 'Workshop Registry history adoption failed';
+  }
+  return error.operatorStage === undefined
+    ? error.code
+    : `${error.code}:${error.operatorStage}`;
+}
+
 async function main(): Promise<void> {
   const { combinedEnv } = loadEnvConfig(
     workshopAppRoot,
@@ -126,11 +137,7 @@ async function main(): Promise<void> {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch((error: unknown) => {
-    console.error(
-      error instanceof WorkshopRegistryHistoryAdoptionError
-        ? error.code
-        : 'Workshop Registry history adoption failed',
-    );
+    console.error(formatWorkshopRegistryHistoryAdoptionFailure(error));
     process.exitCode = 1;
   });
 }

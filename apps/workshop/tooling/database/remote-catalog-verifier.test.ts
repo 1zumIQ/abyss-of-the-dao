@@ -4,6 +4,7 @@ import {
   normalizeWorkshopCatalogRuntimeOwnership,
   type WorkshopCatalog,
 } from '../testing/database-catalog';
+import { isWorkshopRemoteOwnershipPolicySafe } from './remote-catalog-verifier';
 
 const emptyCatalog = {
   namespace: [],
@@ -19,6 +20,36 @@ const emptyCatalog = {
 } satisfies WorkshopCatalog;
 
 describe('Workshop remote catalog verifier', () => {
+  it('accepts PostgreSQL 17 database-owner schema ownership only for the DB owner', () => {
+    const policy = {
+      databaseOwnedByCurrentRole: true,
+      namespaceOwnedByCurrentRole: false,
+      namespaceOwnedByDatabaseOwner: true,
+      foreignOwnerCount: 0,
+      publicWorkshopGrantCount: 0,
+      foreignWorkshopGrantCount: 0,
+      defaultPrivilegeCount: 0,
+      invalidConstraintCount: 0,
+      invalidIndexCount: 0,
+      disabledTriggerCount: 0,
+    };
+
+    expect(isWorkshopRemoteOwnershipPolicySafe(policy)).toBe(true);
+    expect(isWorkshopRemoteOwnershipPolicySafe({
+      ...policy,
+      databaseOwnedByCurrentRole: false,
+    })).toBe(false);
+    expect(isWorkshopRemoteOwnershipPolicySafe({
+      ...policy,
+      namespaceOwnedByDatabaseOwner: false,
+    })).toBe(false);
+    expect(isWorkshopRemoteOwnershipPolicySafe({
+      ...policy,
+      namespaceOwnedByCurrentRole: true,
+      namespaceOwnedByDatabaseOwner: false,
+    })).toBe(true);
+  });
+
   it('normalizes only provider-local ownership and ACL fields', () => {
     const catalog: WorkshopCatalog = {
       ...emptyCatalog,
