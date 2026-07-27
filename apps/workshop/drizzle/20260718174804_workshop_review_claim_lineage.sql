@@ -1,4 +1,0 @@
-ALTER TABLE "workshop_submission_review_claims" DROP CONSTRAINT "workshop_submission_review_claims_submission_fk";
---> statement-breakpoint
-ALTER TABLE "workshop_submissions" ADD CONSTRAINT "workshop_submissions_claim_lineage_unique" UNIQUE("submission_id","package_record_id","work_item_id","snapshot_id","snapshot_hash","package_id","version");--> statement-breakpoint
-ALTER TABLE "workshop_submission_review_claims" ADD CONSTRAINT "workshop_submission_review_claims_submission_fk" FOREIGN KEY ("submission_id","package_record_id","work_item_id","snapshot_id","snapshot_hash","package_id","version") REFERENCES "public"."workshop_submissions"("submission_id","package_record_id","work_item_id","snapshot_id","snapshot_hash","package_id","version") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint

@@ -49,7 +49,13 @@ apps/scripts    # /scripts/** 测试 zone 与 CDN 发布工具
 - `dev` → Vercel Preview
 - `main` → Vercel Production
 
-当前 Workshop 生产产品目标尚未完成，因此部署策略作为显式运维例外：`dev` 继续生成 Preview，`main` 在 `apps/workshop/vercel.json` 中禁止自动部署。该门禁不改变最终 Production origin 与 Multi-Zone 目标；恢复前必须另行批准 Workshop 上线。
+2026-07-27 质量整改期间存在一项临时运维例外：Wiki、Workshop 与 Scripts
+均由各自 `vercel.json` 保留 `dev` 自动 Preview，并禁止 `main` 自动
+Production。该门禁只阻止后续 Git push 创建 Production deployment，不改变
+现有 deployment、最终 Production origin 或 Multi-Zone 目标；恢复任一项目
+前必须通过质量门禁并取得显式上线授权。当前执行状态由
+[`workshop-quality-hardening.md`](../architecture/workshop-quality-hardening.md)
+记录。
 
 Wiki 是默认入口和请求路由器。Workshop 与 Scripts 通过条件 rewrites 接入，不共享同一次发布。
 

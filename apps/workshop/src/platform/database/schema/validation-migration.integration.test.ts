@@ -375,37 +375,57 @@ async function insertSnapshot(
   ]);
 }
 
-async function installSealedRuleset(): Promise<string> {
-  const descriptor = createValidationRulesetDescriptor({
-    rulesetVersion,
+function createRulesetDescriptor(
+  descriptorRulesetVersion: string = rulesetVersion,
+  definitionHash: string = ruleDefinitionHash,
+) {
+  return createValidationRulesetDescriptor({
+    rulesetVersion: descriptorRulesetVersion,
     rules: [{
       ordinal: 0,
       ruleId,
       ruleVersion,
-      definitionHash: ruleDefinitionHash,
+      definitionHash,
       severity: 'error',
       target: 'snapshot',
     }],
   });
-  await database.query(`
-    insert into workshop_validation_rules (rule_id, rule_version, definition_hash)
-    values ($1, $2, $3)
-  `, [ruleId, ruleVersion, ruleDefinitionHash]);
+}
+
+async function insertRuleset(
+  descriptor: ReturnType<typeof createRulesetDescriptor>,
+  descriptorEnvelope: unknown = { schemaVersion: 1, data: descriptor },
+): Promise<void> {
   await database.query(`
     insert into workshop_validation_rulesets (
       ruleset_version, manifest_hash, descriptor_envelope
     ) values ($1, $2, $3::jsonb)
-  `, [rulesetVersion, descriptor.manifestHash, JSON.stringify({ schemaVersion: 1, data: descriptor })]);
+  `, [
+    descriptor.rulesetVersion,
+    descriptor.manifestHash,
+    JSON.stringify(descriptorEnvelope),
+  ]);
+}
+
+async function installSealedRuleset(
+  descriptor: ReturnType<typeof createRulesetDescriptor> = createRulesetDescriptor(),
+  descriptorEnvelope: unknown = { schemaVersion: 1, data: descriptor },
+): Promise<string> {
+  await database.query(`
+    insert into workshop_validation_rules (rule_id, rule_version, definition_hash)
+    values ($1, $2, $3)
+  `, [ruleId, ruleVersion, ruleDefinitionHash]);
+  await insertRuleset(descriptor, descriptorEnvelope);
   await database.query(`
     insert into workshop_validation_ruleset_rules (
       ruleset_version, ordinal, rule_id, rule_version, severity, target
     ) values ($1, 0, $2, $3, 'error', 'snapshot')
-  `, [rulesetVersion, ruleId, ruleVersion]);
+  `, [descriptor.rulesetVersion, ruleId, ruleVersion]);
   await database.query(`
     update workshop_validation_rulesets
     set sealed_at = statement_timestamp()
     where ruleset_version = $1
-  `, [rulesetVersion]);
+  `, [descriptor.rulesetVersion]);
   return descriptor.manifestHash;
 }
 
@@ -591,7 +611,7 @@ describe('Workshop validation and submission migration', () => {
     await expect(insertSnapshot(encoded, snapshotId)).resolves.toBeUndefined();
   });
 
-  it('rejects incomplete envelopes without poisoning a ruleset identity', async () => {
+  it('rejects incompatible ruleset envelopes without poisoning an identity', async () => {
     await expect(database.query(`
       insert into workshop_validation_rulesets (
         ruleset_version, manifest_hash, descriptor_envelope
@@ -630,45 +650,55 @@ describe('Workshop validation and submission migration', () => {
     const manifestHash = await installSealedRuleset();
     expect(manifestHash).toMatch(/^[0-9a-f]{64}$/u);
 
-    const unknownRuleDescriptor = createValidationRulesetDescriptor({
-      rulesetVersion: 'workshop-recovered',
-      rules: [{
-        ordinal: 0,
-        ruleId,
-        ruleVersion,
-        definitionHash: 'f'.repeat(64),
-        severity: 'error',
-        target: 'snapshot',
-      }],
-    });
-    await expect(database.query(`
-      insert into workshop_validation_rulesets (
-        ruleset_version, manifest_hash, descriptor_envelope
-      ) values ('workshop-recovered', $1, $2::jsonb)
-    `, [
-      unknownRuleDescriptor.manifestHash,
-      JSON.stringify({ schemaVersion: 1, data: unknownRuleDescriptor }),
-    ])).rejects.toThrow('descriptor references an unknown rule identity');
+    const futureDescriptor = createRulesetDescriptor('workshop-future');
+    await expect(insertRuleset(futureDescriptor, {
+      schemaVersion: 2,
+      data: futureDescriptor,
+    })).rejects.toThrow('descriptor does not match its identity');
 
-    const recoveredDescriptor = createValidationRulesetDescriptor({
-      rulesetVersion: 'workshop-recovered',
-      rules: [{
-        ordinal: 0,
-        ruleId,
-        ruleVersion,
-        definitionHash: ruleDefinitionHash,
-        severity: 'error',
-        target: 'snapshot',
-      }],
-    });
-    await expect(database.query(`
-      insert into workshop_validation_rulesets (
-        ruleset_version, manifest_hash, descriptor_envelope
-      ) values ('workshop-recovered', $1, $2::jsonb)
-    `, [
-      recoveredDescriptor.manifestHash,
-      JSON.stringify({ schemaVersion: 1, data: recoveredDescriptor }),
-    ])).resolves.toBeDefined();
+    const extendedMemberDescriptor = createRulesetDescriptor('workshop-member-extension');
+    await expect(insertRuleset(extendedMemberDescriptor, {
+      schemaVersion: 1,
+      data: {
+        ...extendedMemberDescriptor,
+        rules: [{
+          ...extendedMemberDescriptor.rules[0],
+          memberExtension: 'members-remain-strict',
+        }],
+      },
+    })).rejects.toThrow('descriptor contains an invalid rule identity');
+
+    const malformedMemberHashDescriptor = createRulesetDescriptor('workshop-member-hash');
+    await expect(insertRuleset(malformedMemberHashDescriptor, {
+      schemaVersion: 1,
+      data: {
+        ...malformedMemberHashDescriptor,
+        rules: [{
+          ...malformedMemberHashDescriptor.rules[0],
+          definitionHash: 'not-a-sha256',
+        }],
+      },
+    })).rejects.toThrow('descriptor contains an invalid rule identity');
+
+    const mismatchedManifestDescriptor = createRulesetDescriptor('workshop-manifest-mismatch');
+    await expect(insertRuleset(mismatchedManifestDescriptor, {
+      schemaVersion: 1,
+      data: {
+        ...mismatchedManifestDescriptor,
+        manifestHash: 'f'.repeat(64),
+      },
+    })).rejects.toThrow('descriptor does not match its identity');
+
+    const unknownRuleDescriptor = createRulesetDescriptor(
+      'workshop-recovered',
+      'f'.repeat(64),
+    );
+    await expect(insertRuleset(unknownRuleDescriptor)).rejects.toThrow(
+      'descriptor references an unknown rule identity',
+    );
+
+    const recoveredDescriptor = createRulesetDescriptor('workshop-recovered');
+    await expect(insertRuleset(recoveredDescriptor)).resolves.toBeUndefined();
 
     await expect(database.query(`
       update workshop_authoring_drafts
@@ -694,13 +724,44 @@ describe('Workshop validation and submission migration', () => {
   });
 
   it('seals exact code rulesets and keeps rule history append-only', async () => {
-    const manifestHash = await installSealedRuleset();
-    const sealed = await database.query<{ manifest_hash: string; sealed: boolean }>(`
-      select manifest_hash, sealed_at is not null as sealed
+    const descriptor = createRulesetDescriptor();
+    const manifestHash = await installSealedRuleset(descriptor, {
+      schemaVersion: 1,
+      transportExtension: 'same-version-root-extension',
+      data: {
+        ...descriptor,
+        displayExtension: 'same-version-data-extension',
+      },
+    });
+    const sealed = await database.query<{
+      data_extension: string;
+      embedded_manifest_hash: string;
+      manifest_hash: string;
+      root_extension: string;
+      sealed: boolean;
+    }>(`
+      select
+        manifest_hash,
+        descriptor_envelope #>> '{data,manifestHash}' as embedded_manifest_hash,
+        descriptor_envelope ->> 'transportExtension' as root_extension,
+        descriptor_envelope #>> '{data,displayExtension}' as data_extension,
+        sealed_at is not null as sealed
       from workshop_validation_rulesets
       where ruleset_version = $1
     `, [rulesetVersion]);
-    expect(sealed.rows).toEqual([{ manifest_hash: manifestHash, sealed: true }]);
+    expect(sealed.rows).toEqual([{
+      data_extension: 'same-version-data-extension',
+      embedded_manifest_hash: manifestHash,
+      manifest_hash: manifestHash,
+      root_extension: 'same-version-root-extension',
+      sealed: true,
+    }]);
+
+    await expect(database.query(`
+      update workshop_validation_rulesets
+      set descriptor_envelope = descriptor_envelope || '{"late":true}'::jsonb
+      where ruleset_version = $1
+    `, [rulesetVersion])).rejects.toThrow('ruleset identity is immutable');
 
     await expect(database.query(`
       update workshop_validation_ruleset_rules

@@ -12,6 +12,12 @@
 >
 > 认证事实源：[`discord-auth-spec.md`](./discord-auth-spec.md)
 
+> 2026-07-27 临时执行状态：质量整改期间，Wiki、Workshop 与 Scripts 均关闭
+> `main` 自动 Production。本文保留内测准入的目标设计，但第 8.3 节发布序列与
+> D-013 暂停执行；只有
+> [`workshop-quality-hardening.md`](./workshop-quality-hardening.md)
+> 的门禁完成并再次获得显式授权后才能恢复。现有 deployment 不受该配置变更影响。
+
 本文定义 Workshop 在 Production 初期只向指定 Discord ID 开放的临时产品准入
 门禁。它不替代 Discord authentication、Workshop profile/RBAC、资源 ownership
 或 private artifact consumer policy，也不把公开 Registry/Blob 改造成私有
@@ -50,8 +56,8 @@
 2. Workshop 普通请求继续使用固定 session source 顺序：
    `primary → embed fallback`。
 3. 浏览公开 Workshop 页面不会创建 profile；第一次持久化写操作才惰性创建。
-4. Workshop Project 的 `main` 自动部署当前关闭；Wiki Project 的 `main`
-   自动部署当前开启。
+4. Wiki、Workshop 与 Scripts Project 的 `main` 自动部署在质量整改期间均
+   关闭；三个项目仍保留 `dev` 自动 Preview。
 5. Wiki 只有在 `DAOYUAN_WORKSHOP_ZONE_ENABLED=true` 且
    `WORKSHOP_ZONE_ORIGIN` 合法时才注册 `/workshop/**` rewrite。
 6. 2026-07-25 只读核验时，Wiki Production 尚无

@@ -95,6 +95,7 @@ export function DraftEditorProvider({
   const [flushPendingNavigation, setFlushPendingNavigation] = useState(false);
   const [conflictDialogOpen, setConflictDialogOpen] = useState(false);
   const conflictDecision = useRef<((reload: boolean) => void) | null>(null);
+  const conflictDialogReturnFocus = useRef<HTMLElement | null>(null);
   const shouldDiscardOnUnmount = useCallback(() => discardOnUnmount.current, []);
   const discardAndReload = useCallback(() => {
     // The author confirmed discarding local input; reload without the native
@@ -105,11 +106,18 @@ export function DraftEditorProvider({
   // Conflict resolution is a page-level decision: the dialog stays open until
   // the author picks, and every guarded entry point (link click, history
   // traversal) awaits the same decision callback.
+  const rememberConflictDialogReturnFocus = useCallback(() => {
+    const activeElement = document.activeElement;
+    conflictDialogReturnFocus.current = activeElement instanceof HTMLElement
+      ? activeElement
+      : null;
+  }, []);
   const requestConflictDecision = useCallback(() => new Promise<boolean>((resolve) => {
     conflictDecision.current?.(false);
     conflictDecision.current = resolve;
+    rememberConflictDialogReturnFocus();
     setConflictDialogOpen(true);
-  }), []);
+  }), [rememberConflictDialogReturnFocus]);
   const handleConflictDialogChange = useCallback((open: boolean) => {
     setConflictDialogOpen(open);
     if (!open) {
@@ -122,6 +130,13 @@ export function DraftEditorProvider({
     conflictDecision.current = null;
     discardAndReload();
   }, [discardAndReload]);
+  const restoreConflictDialogFocus = useCallback((event: Event) => {
+    const returnFocus = conflictDialogReturnFocus.current;
+    conflictDialogReturnFocus.current = null;
+    if (!returnFocus?.isConnected) return;
+    event.preventDefault();
+    returnFocus.focus();
+  }, []);
   const contextValue = useMemo(() => ({
     coordinator,
     shouldDiscardOnUnmount,
@@ -431,11 +446,12 @@ export function DraftEditorProvider({
       }
       // Conflict stays blocking (see DraftMutationCoordinator.#block); the only
       // way forward is discarding local input and reloading the latest draft.
+      rememberConflictDialogReturnFocus();
       setConflictDialogOpen(true);
     };
     document.addEventListener('click', guardInternalNavigation, true);
     return () => document.removeEventListener('click', guardInternalNavigation, true);
-  }, [coordinator]);
+  }, [coordinator, rememberConflictDialogReturnFocus]);
 
   return (
     <DraftEditorContext.Provider value={contextValue}>
@@ -453,6 +469,7 @@ export function DraftEditorProvider({
         confirmLabel="重新载入"
         destructive
         onConfirm={handleConflictConfirm}
+        onCloseAutoFocus={restoreConflictDialogFocus}
       />
     </DraftEditorContext.Provider>
   );

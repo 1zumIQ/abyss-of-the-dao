@@ -678,6 +678,13 @@ describe('Workshop review decision migration', () => {
       'release publications can only be deleted with an unpublished package root',
     );
     await expect(database.query(`
+      update workshop_package_audit_events
+      set event_type = 'rewritten'
+      where event_id = $1
+    `, [auditEventId])).rejects.toThrow(
+      'Workshop package audit event history is immutable',
+    );
+    await expect(database.query(`
       delete from workshop_package_audit_events where event_id = $1
     `, [auditEventId])).rejects.toThrow(
       'Workshop package audit event history is immutable',

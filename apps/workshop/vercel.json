@@ -21,7 +21,7 @@
     "deploymentEnabled": {
       "*": false,
       "dev": true,
-      "main": true
+      "main": false
     }
   }
 }

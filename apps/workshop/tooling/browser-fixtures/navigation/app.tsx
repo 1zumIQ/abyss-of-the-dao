@@ -1,6 +1,10 @@
 'use client';
 
 import {
+  createEnvelopeSchema,
+  createVersionedEnvelopeCodec,
+} from '@daoyuan/schema/versioned-envelope';
+import {
   useCallback,
   useEffect,
   useMemo,
@@ -9,6 +13,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from 'react';
 import { createRoot } from 'react-dom/client';
+import { z } from 'zod';
 
 import {
   DraftEditorProvider,
@@ -38,6 +43,8 @@ type BackendSnapshot = Readonly<{
   records: Readonly<Record<RouteId, BackendRecord>>;
 }>;
 
+type BackendPersistentState = Pick<BackendSnapshot, 'records' | 'saveAttemptCount'>;
+
 type HeldSave = Readonly<{
   routeId: RouteId;
   value: string;
@@ -45,6 +52,40 @@ type HeldSave = Readonly<{
   resolve: (result: DraftSectionSaveResult) => void;
   reject: (error: unknown) => void;
 }>;
+
+const BACKEND_SESSION_STORAGE_KEY = 'daoyuan.workshop.navigation-fixture.backend';
+const BACKEND_SESSION_STORAGE_SCHEMA_VERSION = 1 as const;
+const backendRecordSchema = z.object({
+  revision: z.number().int().positive().safe(),
+  value: z.string(),
+});
+const backendPersistentStateSchema = z.object({
+  saveAttemptCount: z.number().int().nonnegative().safe(),
+  records: z.object({
+    a: backendRecordSchema,
+    b: backendRecordSchema,
+    c: backendRecordSchema,
+  }),
+});
+const backendPersistentEnvelopeSchema = createEnvelopeSchema(
+  BACKEND_SESSION_STORAGE_SCHEMA_VERSION,
+  backendPersistentStateSchema,
+);
+const backendPersistentStateCodec = createVersionedEnvelopeCodec({
+  schemaVersion: BACKEND_SESSION_STORAGE_SCHEMA_VERSION,
+  dataSchema: backendPersistentStateSchema,
+  persistedSchema: backendPersistentEnvelopeSchema,
+  migrate: (persisted) => persisted.data,
+});
+
+const defaultBackendPersistentState: BackendPersistentState = {
+  saveAttemptCount: 0,
+  records: {
+    a: { revision: 1, value: 'server-a' },
+    b: { revision: 1, value: 'server-b' },
+    c: { revision: 1, value: 'server-c' },
+  },
+};
 
 function routeId(path: RoutePath): RouteId {
   return path.slice(1) as RouteId;
@@ -77,22 +118,40 @@ function nextLikeHistoryState(path: RoutePath) {
   };
 }
 
+function readBackendPersistentState(): BackendPersistentState {
+  const stored = window.sessionStorage.getItem(BACKEND_SESSION_STORAGE_KEY);
+  if (stored === null) return defaultBackendPersistentState;
+
+  const decoded = backendPersistentStateCodec.safeDecodeJson(stored);
+  if (decoded.success) return decoded.data.data;
+
+  window.sessionStorage.removeItem(BACKEND_SESSION_STORAGE_KEY);
+  return defaultBackendPersistentState;
+}
+
+function persistBackendState(snapshot: BackendSnapshot): void {
+  window.sessionStorage.setItem(
+    BACKEND_SESSION_STORAGE_KEY,
+    backendPersistentStateCodec.encodeJson({
+      records: snapshot.records,
+      saveAttemptCount: snapshot.saveAttemptCount,
+    }),
+  );
+}
+
 function createBackend() {
+  const persisted = readBackendPersistentState();
   let snapshot: BackendSnapshot = {
     mode: 'normal',
     pendingSaveCount: 0,
-    saveAttemptCount: 0,
-    records: {
-      a: { revision: 1, value: 'server-a' },
-      b: { revision: 1, value: 'server-b' },
-      c: { revision: 1, value: 'server-c' },
-    },
+    ...persisted,
   };
   const listeners = new Set<() => void>();
   const heldSaves: HeldSave[] = [];
 
   const publish = (next: BackendSnapshot) => {
     snapshot = next;
+    persistBackendState(snapshot);
     for (const listener of listeners) listener();
   };
 
