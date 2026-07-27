@@ -34,6 +34,7 @@ import {
   registryIndexWireSchemaV1,
   registryReleaseDocumentPathnameSchemaV1,
   registrySnapshotDescriptorWireSchemaV1,
+  requireVerifiedRegistryIndex,
   type RegistrySnapshotSignatureVerificationKey,
   migrateRegistryIndexWireToCurrent,
   migrateRegistrySnapshotDescriptorWireToCurrent,
@@ -381,6 +382,26 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     expect(verifiedDocument.wire.package.id).toBe(packageId);
     expect(Object.isFrozen(verifiedIndex.current)).toBe(true);
     expect(Object.isFrozen(verifiedIndex.current.packages[0].releases[0])).toBe(true);
+    expect(requireVerifiedRegistryIndex(verifiedIndex)).toBe(verifiedIndex);
+    expect(() => requireVerifiedRegistryIndex(Object.freeze({
+      sourceSchemaVersion: verifiedIndex.sourceSchemaVersion,
+      current: verifiedIndex.current,
+      identity: verifiedIndex.identity,
+    }))).toThrow('verified Registry Index capability');
+    let forgedPropertyReads = 0;
+    const poisonedLookalike = new Proxy(Object.freeze({}), {
+      get() {
+        forgedPropertyReads += 1;
+        throw new TypeError('Caller-controlled fields must not be read');
+      },
+      ownKeys() {
+        forgedPropertyReads += 1;
+        throw new TypeError('Caller-controlled structure must not be traversed');
+      },
+    });
+    expect(() => requireVerifiedRegistryIndex(poisonedLookalike))
+      .toThrow('verified Registry Index capability');
+    expect(forgedPropertyReads).toBe(0);
 
     const mutableBytes = Uint8Array.from(chain.indexBytes);
     const pendingVerification = verifyRegistryIndexBytesAgainstDescriptorV1(

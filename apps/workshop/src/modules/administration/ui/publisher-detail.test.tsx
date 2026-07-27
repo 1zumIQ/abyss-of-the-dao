@@ -39,6 +39,7 @@ const publisher: WorkshopPublisherDetailReadModelV1 = {
   createdAt: '2026-07-18T00:00:00.000Z',
   updatedAt: '2026-07-20T01:00:00.000Z',
   lastSeenAt: '2026-07-20T01:00:00.000Z',
+  viewerIsTarget: false,
   packageCount: 1,
   publishedPackageCount: 1,
   releaseCount: 2,
@@ -115,6 +116,7 @@ describe('PublisherDetail package governance', () => {
       availability: 'available',
       availabilityRevision: 8,
       availabilityUpdatedAt: '2026-07-20T00:00:00.000Z',
+      disabled: false,
       packageId,
       packageRecordId,
     });

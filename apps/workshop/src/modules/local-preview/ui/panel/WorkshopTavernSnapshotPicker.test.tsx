@@ -1,12 +1,13 @@
 /** @vitest-environment jsdom */
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   WorkshopTavernBridgeActionError,
   type WorkshopTavernBridgeClient,
-} from '@/modules/local-preview/client';
+} from '@/modules/local-preview/client/tavern-bridge';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 
 import { WorkshopTavernSnapshotPicker } from './WorkshopTavernSnapshotPicker';
@@ -15,9 +16,9 @@ const testState = vi.hoisted(() => ({
   bridge: null as WorkshopTavernBridgeClient | null,
 }));
 
-vi.mock('@/modules/local-preview/client', async (importOriginal) => {
+vi.mock('@/modules/local-preview/client/tavern-bridge', async (importOriginal) => {
   const actual = await importOriginal<
-    typeof import('@/modules/local-preview/client')
+    typeof import('@/modules/local-preview/client/tavern-bridge')
   >();
   return {
     ...actual,
@@ -92,6 +93,34 @@ describe('WorkshopTavernSnapshotPicker', () => {
     testState.bridge = null;
   });
 
+  it('owns the Tavern connection only while the picker is mounted', async () => {
+    const disconnect = vi.fn();
+    const connect = vi.fn(() => disconnect);
+    testState.bridge = {
+      ...createBridge(vi.fn()),
+      connect,
+    };
+
+    const view = render(
+      <StrictMode>
+        <WorkshopTavernSnapshotPicker preview={createPreview()}>
+          {({ action, details }) => (
+            <>
+              <div>{action}</div>
+              <div>{details}</div>
+            </>
+          )}
+        </WorkshopTavernSnapshotPicker>
+      </StrictMode>,
+    );
+
+    await waitFor(() => expect(connect).toHaveBeenCalledTimes(2));
+    expect(disconnect).toHaveBeenCalledTimes(1);
+
+    view.unmount();
+    expect(disconnect).toHaveBeenCalledTimes(2);
+  });
+
   it('catches controller failures and renders safe stage and field details', async () => {
     const unhandled = vi.fn();
     window.addEventListener('unhandledrejection', unhandled);
@@ -124,28 +153,7 @@ describe('WorkshopTavernSnapshotPicker', () => {
     });
     testState.bridge = createBridge(async () => ({
       snapshotId: 'snapshot_0123456789',
-      cardName: 'Character',
-      installation: null,
-      worldbookEntries: [],
-      regexes: [],
-      externalRegexes: [],
-      coverage: {
-        primaryWorldbook: true,
-        managedWorldbooks: true,
-        characterRegexes: true,
-        globalRegexes: true,
-        presetRegexes: true,
-        runtime: true,
-        extensions: true,
-      },
-      environment: {
-        runtime: {
-          sillyTavernVersion: '1.18.0',
-          tavernHelperVersion: '4.8.19',
-        },
-        extensions: [],
-      },
-      diagnostics: [],
+      snapshotBytes: new Uint8Array([1]),
     }));
 
     renderPicker(createPreview(importSnapshot));

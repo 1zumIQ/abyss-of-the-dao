@@ -18,7 +18,7 @@ import {
 import type {
   WorkshopPackageReleaseModerationRequestService,
   WorkshopPackageReleaseReadRequestService,
-} from '@/modules/moderation/server';
+} from '@/modules/moderation/server/release-request-service';
 import {
   hasNoQueryParameters,
   parseWorkshopJson,

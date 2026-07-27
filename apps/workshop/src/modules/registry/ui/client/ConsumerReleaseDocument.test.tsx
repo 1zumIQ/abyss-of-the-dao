@@ -11,6 +11,9 @@ import {
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import {
+  WorkshopConsumerReleaseContentError as ReleaseContentError,
+} from '@/modules/registry/client';
 import type {
   ConsumerReleaseAssetPageV1,
   ConsumerReleaseContentV1,
@@ -26,16 +29,9 @@ const releaseContent = vi.hoisted(() => ({
   open: vi.fn(),
   query: vi.fn(),
 }));
-const previewSession = vi.hoisted(() => ({
-  registrySnapshotSource: 'current' as 'current' | 'last-known-good',
-}));
 
-vi.mock('@/modules/local-preview/ui/session', () => ({
-  WorkshopConsumerReleaseContentCancelledError: class extends Error {},
-  useWorkshopPreview: () => ({
-    releaseContent,
-    registrySnapshotSource: previewSession.registrySnapshotSource,
-  }),
+vi.mock('@/modules/registry/ui/client/session', () => ({
+  useWorkshopConsumerRegistry: () => ({ releaseContent }),
 }));
 
 vi.mock('@daoyuan/ui/badge', () => ({
@@ -208,7 +204,6 @@ describe('ConsumerReleaseDocument', () => {
   beforeEach(() => {
     releaseContent.open.mockReset();
     releaseContent.query.mockReset();
-    previewSession.registrySnapshotSource = 'current';
   });
 
   it('performs zero content I/O before intent, then pages bounded verified views', async () => {
@@ -253,9 +248,15 @@ describe('ConsumerReleaseDocument', () => {
     expect(releaseContent.query).not.toHaveBeenCalled();
     expect(screen.queryByText('Verified README')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', {
+    const openButton = screen.getByRole('button', {
       name: '查看完整内容',
-    }));
+    });
+    expect(openButton).toHaveClass(
+      'c-button',
+      'c-button--outline',
+      'c-button--sm',
+    );
+    fireEvent.click(openButton);
     await screen.findByRole('heading', { name: 'Verified README' });
     expect(releaseContent.open).toHaveBeenCalledWith(packageId, version, {
       signal: expect.any(AbortSignal),
@@ -357,6 +358,10 @@ describe('ConsumerReleaseDocument', () => {
       { kind: 'assets', offset: 50 },
       { signal: expect.any(AbortSignal) },
     );
+    expect(document.querySelector('[class~="c-btn"]')).toBeNull();
+    for (const button of screen.getAllByRole('button')) {
+      expect(button).toHaveClass('c-button');
+    }
   });
 
   it('aborts in-flight opens across route-key remount and final unmount', async () => {
@@ -542,7 +547,6 @@ describe('ConsumerReleaseDocument', () => {
   });
 
   it('recovers a content error against an accepted last-known-good Index', async () => {
-    previewSession.registrySnapshotSource = 'last-known-good';
     releaseContent.open
       .mockRejectedValueOnce(new Error('private transport detail'))
       .mockResolvedValueOnce(overview());
@@ -559,8 +563,26 @@ describe('ConsumerReleaseDocument', () => {
     expect(releaseContent.open).toHaveBeenCalledTimes(2);
   });
 
+  it('requires a page refresh when the pinned Registry generation expires', async () => {
+    releaseContent.open.mockRejectedValue(
+      new ReleaseContentError('SNAPSHOT_EXPIRED'),
+    );
+    render(<ConsumerReleaseDocument packageId={packageId} version={version} />);
+
+    fireEvent.click(screen.getByRole('button', {
+      name: '查看完整内容',
+    }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      '需刷新页面才能继续',
+    );
+    expect(screen.getByRole('button', { name: '内容已过期' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: '重新读取' }))
+      .not.toBeInTheDocument();
+    expect(releaseContent.open).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps verified overview content when one LKG detail query fails', async () => {
-    previewSession.registrySnapshotSource = 'last-known-good';
     releaseContent.open.mockResolvedValue(overview());
     releaseContent.query.mockRejectedValue(
       new Error('private query transport detail'),

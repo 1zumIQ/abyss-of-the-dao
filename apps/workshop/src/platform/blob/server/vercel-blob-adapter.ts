@@ -28,6 +28,7 @@ import {
   type WorkshopBlobRead,
   type WorkshopBlobReadOptions,
   type WorkshopRegistryCurrentPointerStorePort,
+  type WorkshopRegistryReadinessBlobPort,
   type WorkshopBlobStorePort,
   type WorkshopBlobWriteResult,
   type WorkshopClientUploadRequest,
@@ -72,7 +73,9 @@ const uploadTextSchema = z.string().max(4_096);
 const contentTypeSchema = z.string().min(1).max(255).regex(
   /^[a-z0-9!#$&^_.+-]+\/(?:[a-z0-9!#$&^_.+-]+|\*)$/iu,
 );
-const providerUrlSchema = z.url().max(4_096);
+const providerUrlSchema = z.url().max(4_096).transform(
+  (value) => new URL(value).toString(),
+);
 const providerTextSchema = z.string().min(1).max(4_096);
 const providerBlobIdentitySchema = z.object({
   pathname: blobPathnameSchema,
@@ -125,8 +128,8 @@ const providerHandleUploadResultSchema = z.discriminatedUnion('type', [
 ]);
 const uploadBlobResultSchema = z.strictObject({
   pathname: blobPathnameSchema,
-  url: z.url(),
-  downloadUrl: z.url(),
+  url: providerUrlSchema,
+  downloadUrl: providerUrlSchema,
   contentType: z.string().min(1).max(255),
   contentDisposition: z.string().min(1).max(1_024),
   etag: z.string().min(1).max(1_024),
@@ -453,6 +456,28 @@ function mapWriteResult<Access extends WorkshopBlobAccess>(
     : common) as WorkshopBlobWriteResult<Access>;
 }
 
+async function headBlob<Access extends WorkshopBlobAccess>(
+  access: Access,
+  token: string,
+  operations: VercelBlobOperations,
+  pathname: ServerOwnedBlobPathname,
+  options?: WorkshopBlobOperationOptions,
+): Promise<WorkshopBlobMetadata<Access> | null> {
+  return runBounded([options?.signal], async (signal) => {
+    try {
+      return mapHeadMetadata(parseProviderHeadResult(
+        await operations.head(pathname, {
+          token,
+          abortSignal: signal,
+        }),
+      ), access);
+    } catch (error) {
+      if (error instanceof BlobNotFoundError) return null;
+      throw error;
+    }
+  });
+}
+
 async function readBlob<Access extends WorkshopBlobAccess>(
   access: Access,
   token: string,
@@ -496,6 +521,73 @@ async function readBlob<Access extends WorkshopBlobAccess>(
   }
 }
 
+function exactBlobMetadataMatch<Access extends WorkshopBlobAccess>(
+  expected: WorkshopBlobMetadata<Access>,
+  actual: WorkshopBlobMetadata<Access>,
+): boolean {
+  return actual.pathname === expected.pathname
+    && actual.url === expected.url
+    && actual.downloadUrl === expected.downloadUrl
+    && actual.contentType === expected.contentType
+    && actual.contentDisposition === expected.contentDisposition
+    && actual.etag === expected.etag
+    && actual.size === expected.size;
+}
+
+async function rejectProviderBlobRead(
+  blob: WorkshopBlobRead,
+): Promise<never> {
+  const protocolError = new WorkshopBlobProtocolError('provider');
+  try {
+    await blob.stream.cancel(protocolError);
+  } catch {
+    // The protocol error remains stable when provider stream cleanup fails.
+  }
+  throw protocolError;
+}
+
+async function readBlobWithAuthoritativeMetadata<
+  Access extends WorkshopBlobAccess,
+>(
+  access: Access,
+  token: string,
+  operations: VercelBlobOperations,
+  pathname: ServerOwnedBlobPathname,
+  options?: WorkshopBlobReadOptions,
+): Promise<WorkshopBlobRead<Access> | null> {
+  const metadata = await headBlob(
+    access,
+    token,
+    operations,
+    pathname,
+    options,
+  );
+  if (metadata === null) return null;
+
+  const blob = await readBlob(
+    access,
+    token,
+    operations,
+    pathname,
+    options,
+    false,
+  );
+  if (
+    blob === null
+    || !exactBlobMetadataMatch(metadata, blob.metadata)
+  ) {
+    if (blob !== null) return rejectProviderBlobRead(blob);
+    throw new WorkshopBlobProtocolError('provider');
+  }
+  return Object.freeze({
+    stream: blob.stream,
+    metadata: Object.freeze({
+      ...blob.metadata,
+      uploadedAt: metadata.uploadedAt,
+    }) as WorkshopBlobMetadata<Access>,
+  });
+}
+
 function createStore<Access extends WorkshopBlobAccess>(
   access: Access,
   token: string,
@@ -512,19 +604,10 @@ function createStore<Access extends WorkshopBlobAccess>(
       options,
       useCache,
     ),
-    async head(pathname: ServerOwnedBlobPathname, options?: WorkshopBlobOperationOptions) {
-      return runBounded([options?.signal], async (signal) => {
-        try {
-          return mapHeadMetadata(parseProviderHeadResult(await operations.head(pathname, {
-            token,
-            abortSignal: signal,
-          })), access);
-        } catch (error) {
-          if (error instanceof BlobNotFoundError) return null;
-          throw error;
-        }
-      });
-    },
+    head: (
+      pathname: ServerOwnedBlobPathname,
+      options?: WorkshopBlobOperationOptions,
+    ) => headBlob(access, token, operations, pathname, options),
     async put(input: PutWorkshopBlobInput) {
       return runBounded([input.signal], async (signal) => mapWriteResult(
         parseProviderWriteResult(await operations.put(input.pathname, input.body, {
@@ -574,13 +657,7 @@ export function createVercelRegistryCurrentPointerStore(
       )
     ) return blob;
 
-    const protocolError = new WorkshopBlobProtocolError('provider');
-    try {
-      await blob.stream.cancel(protocolError);
-    } catch {
-      // The protocol error remains stable even when provider stream cleanup fails.
-    }
-    throw protocolError;
+    return rejectProviderBlobRead(blob);
   };
 
   return Object.freeze({
@@ -726,6 +803,40 @@ function createPrivateStore(
         },
       );
     },
+  });
+}
+
+/**
+ * Production readiness binds control-plane metadata to the bytes read with the
+ * same credentials. Vercel Blob `get()` may synthesize `uploadedAt` when an
+ * object response omits Last-Modified, so operator chronology must use `head()`
+ * while exact metadata equality prevents a head/get race.
+ */
+export function createVercelRegistryReadinessBlobPort(
+  config: WorkshopRuntimeBlobConfig = resolveWorkshopRuntimeBlobConfig(),
+  operations: VercelBlobOperations = defaultOperations,
+): WorkshopRegistryReadinessBlobPort {
+  return Object.freeze({
+    environment: config.environment,
+    readCurrentPointerFresh: (
+      options?: WorkshopBlobReadOptions,
+    ) => readBlobWithAuthoritativeMetadata(
+      'private',
+      config.privateToken,
+      operations,
+      buildRegistryCurrentBlobPathname(),
+      options,
+    ),
+    readPublicIndexFresh: (
+      pathname: ServerOwnedBlobPathname,
+      options?: WorkshopBlobReadOptions,
+    ) => readBlobWithAuthoritativeMetadata(
+      'public',
+      config.publicToken,
+      operations,
+      pathname,
+      options,
+    ),
   });
 }
 

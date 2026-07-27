@@ -23,7 +23,7 @@ export function ConsumerReleaseInventoryPager({
       <span>已显示至 {currentEnd} / {totalCount}</span>
       <div>
         <button
-          className="c-btn c-btn--ghost c-btn--sm"
+          className="c-button c-button--ghost c-button--sm"
           type="button"
           disabled={!previousAvailable || pending}
           onClick={onPrevious}
@@ -31,7 +31,7 @@ export function ConsumerReleaseInventoryPager({
           上一页
         </button>
         <button
-          className="c-btn c-btn--ghost c-btn--sm"
+          className="c-button c-button--ghost c-button--sm"
           type="button"
           disabled={nextOffset === null || pending}
           onClick={onNext}

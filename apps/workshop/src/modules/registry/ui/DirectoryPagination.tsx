@@ -1,9 +1,8 @@
-import Link from 'next/link';
-
 import {
   workshopDirectoryPath,
   type PublicDirectoryQuery,
 } from '@/modules/registry/domain';
+import { RegistryPagination } from './RegistryPagination';
 
 export interface DirectoryPaginationProps {
   query: PublicDirectoryQuery;
@@ -14,16 +13,12 @@ export function DirectoryPagination({
   query,
   nextCursor,
 }: DirectoryPaginationProps) {
-  if (!nextCursor) return null;
-
   return (
-    <nav className="c-pub-pagination" aria-label="公开目录分页">
-      <Link
-        className="c-button c-button--outline c-button--lg"
-        href={workshopDirectoryPath({ ...query, cursor: nextCursor })}
-      >
-        查看更多内容
-      </Link>
-    </nav>
+    <RegistryPagination
+      ariaLabel="公开目录分页"
+      href={nextCursor
+        ? workshopDirectoryPath({ ...query, cursor: nextCursor })
+        : null}
+    />
   );
 }

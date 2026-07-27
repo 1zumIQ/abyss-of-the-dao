@@ -37,6 +37,11 @@ import {
   uuidV7Check,
   versionedObjectEnvelopeCheck,
 } from './shared';
+import {
+  WORKSHOP_VALIDATION_ADMISSION_REQUESTS_PER_WINDOW,
+  WORKSHOP_VALIDATION_AGGREGATE_DEADLINE_SECONDS,
+  WORKSHOP_VALIDATION_MAX_ATTEMPTS,
+} from './validation-limits';
 
 export const workshopValidationRulesets = pgTable('workshop_validation_rulesets', {
   rulesetVersion: text('ruleset_version').primaryKey(),
@@ -151,6 +156,38 @@ export const workshopValidationRulesetRules = pgTable(
   ],
 );
 
+export const workshopValidationAdmissionWindows = pgTable(
+  'workshop_validation_admission_windows',
+  {
+    profileId: uuid('profile_id').primaryKey(),
+    windowStartedAt: timestamp('window_started_at', {
+      withTimezone: true,
+      mode: 'date',
+    }).notNull().defaultNow(),
+    acceptedCount: integer('accepted_count').notNull().default(0),
+    updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check(
+      'workshop_validation_admission_windows_count',
+      sql`${table.acceptedCount} between 0 and ${
+        sql.raw(String(WORKSHOP_VALIDATION_ADMISSION_REQUESTS_PER_WINDOW))
+      }`,
+    ),
+    check(
+      'workshop_validation_admission_windows_timestamps',
+      sql`${table.updatedAt} >= ${table.windowStartedAt}`,
+    ),
+    foreignKey({
+      name: 'workshop_validation_admission_windows_profile_fk',
+      columns: [table.profileId],
+      foreignColumns: [workshopPublisherProfiles.profileId],
+    }).onDelete('cascade'),
+  ],
+);
+
 export const workshopValidationSnapshots = pgTable('workshop_validation_snapshots', {
   snapshotId: uuid('snapshot_id').primaryKey(),
   packageRecordId: uuid('package_record_id').notNull(),
@@ -237,6 +274,8 @@ export const workshopValidationSnapshots = pgTable('workshop_validation_snapshot
   ),
   index('workshop_validation_snapshots_package_created_idx')
     .on(table.packageRecordId, table.createdAt),
+  index('workshop_validation_snapshots_profile_created_idx')
+    .on(table.createdByProfileId, table.createdAt),
 ]);
 
 export const workshopValidationRuns = pgTable('workshop_validation_runs', {
@@ -250,6 +289,7 @@ export const workshopValidationRuns = pgTable('workshop_validation_runs', {
   rulesetVersion: text('ruleset_version').notNull(),
   rulesetManifestHash: text('ruleset_manifest_hash').notNull(),
   status: workshopValidationRunStatus('status').notNull().default('queued'),
+  workflowRunId: text('workflow_run_id'),
   claimToken: uuid('claim_token'),
   claimGeneration: integer('claim_generation').notNull().default(0),
   attemptCount: integer('attempt_count').notNull().default(0),
@@ -267,6 +307,11 @@ export const workshopValidationRuns = pgTable('workshop_validation_runs', {
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' })
     .notNull()
     .defaultNow(),
+  deadlineAt: timestamp('deadline_at', { withTimezone: true, mode: 'date' })
+    .notNull()
+    .default(sql`now() + interval '${
+      sql.raw(String(WORKSHOP_VALIDATION_AGGREGATE_DEADLINE_SECONDS))
+    } seconds'`),
   startedAt: timestamp('started_at', { withTimezone: true, mode: 'date' }),
   completedAt: timestamp('completed_at', { withTimezone: true, mode: 'date' }),
   updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' })
@@ -294,8 +339,10 @@ export const workshopValidationRuns = pgTable('workshop_validation_runs', {
     'workshop_validation_runs_claim_shape',
     sql`${table.claimGeneration} >= 0 and ${table.attemptCount} >= 0
       and ${table.attemptCount} = ${table.claimGeneration}
+      and ${table.attemptCount} <= ${sql.raw(String(WORKSHOP_VALIDATION_MAX_ATTEMPTS))}
       and ((${table.status} = 'queued') = (${table.claimToken} is null))
       and ((${table.status} = 'queued') = (${table.claimAcquiredAt} is null))
+      and ((${table.status} = 'queued') = (${table.workflowRunId} is null))
       and ((${table.status} = 'running') = (${table.claimExpiresAt} is not null))
       and (${table.claimExpiresAt} is null
         or (
@@ -306,6 +353,13 @@ export const workshopValidationRuns = pgTable('workshop_validation_runs', {
       and (${table.status} = 'queued' or (
         ${table.claimGeneration} > 0 and ${table.attemptCount} > 0
       ))`,
+  ),
+  check(
+    'workshop_validation_runs_workflow_run_id',
+    sql`${table.workflowRunId} is null or (
+      char_length(${table.workflowRunId}) between 1 and 512
+      and ${table.workflowRunId} = btrim(${table.workflowRunId})
+    )`,
   ),
   check(
     'workshop_validation_runs_result_shape',
@@ -339,6 +393,11 @@ export const workshopValidationRuns = pgTable('workshop_validation_runs', {
   check(
     'workshop_validation_runs_timestamp_shape',
     sql`${table.updatedAt} >= ${table.createdAt}
+      and ${table.deadlineAt} > ${table.createdAt}
+      and ${table.deadlineAt}
+        <= ${table.createdAt} + interval '${
+          sql.raw(String(WORKSHOP_VALIDATION_AGGREGATE_DEADLINE_SECONDS))
+        } seconds'
       and ((${table.status} = 'queued') = (${table.startedAt} is null))
       and ((${table.status} in ('completed', 'failed')) = (${table.completedAt} is not null))
       and (${table.startedAt} is null or ${table.startedAt} >= ${table.createdAt})
@@ -406,6 +465,8 @@ export const workshopValidationRuns = pgTable('workshop_validation_runs', {
     .where(sql`${table.status} in ('queued', 'running', 'completed')`),
   index('workshop_validation_runs_draft_created_idx')
     .on(table.draftId, table.createdAt),
+  index('workshop_validation_runs_profile_status_created_idx')
+    .on(table.createdByProfileId, table.status, table.createdAt),
   index('workshop_validation_runs_claim_expiry_idx')
     .on(table.claimExpiresAt)
     .where(sql`${table.status} = 'running'`),
@@ -483,6 +544,9 @@ export const workshopSubmissions = pgTable('workshop_submissions', {
   contentEnvelope: jsonb('content_envelope').notNull().$type<unknown>(),
   contentHash: text('content_hash').notNull(),
   payloadBytes: bigint('payload_bytes', { mode: 'number' }).notNull(),
+  reviewQueueSummaryEnvelope: jsonb('review_queue_summary_envelope')
+    .notNull()
+    .$type<unknown>(),
   version: text('version').notNull(),
   submittedByProfileId: uuid('submitted_by_profile_id').notNull(),
   submittedAt: timestamp('submitted_at', { withTimezone: true, mode: 'date' })
@@ -511,6 +575,38 @@ export const workshopSubmissions = pgTable('workshop_submissions', {
   check(
     'workshop_submissions_payload_bytes',
     jsSafePositiveIntegerCheck(table.payloadBytes),
+  ),
+  check(
+    'workshop_submissions_review_queue_summary',
+    sql`(
+      ${versionedObjectEnvelopeCheck(table.reviewQueueSummaryEnvelope)}
+      and ${table.reviewQueueSummaryEnvelope} ->> 'schemaVersion' = '1'
+      and jsonb_typeof(
+        ${table.reviewQueueSummaryEnvelope} #> '{data,packageId}'
+      ) = 'string'
+      and ${table.reviewQueueSummaryEnvelope} #>> '{data,packageId}'
+        = ${table.packageId}
+      and jsonb_typeof(
+        ${table.reviewQueueSummaryEnvelope} #> '{data,packageType}'
+      ) = 'string'
+      and ${table.reviewQueueSummaryEnvelope} #>> '{data,packageType}'
+        in ('dlc', 'mod')
+      and jsonb_typeof(
+        ${table.reviewQueueSummaryEnvelope} #> '{data,version}'
+      ) = 'string'
+      and ${table.reviewQueueSummaryEnvelope} #>> '{data,version}'
+        = ${table.version}
+      and jsonb_typeof(
+        ${table.reviewQueueSummaryEnvelope} #> '{data,displayName}'
+      ) = 'string'
+      and char_length(btrim(
+        ${table.reviewQueueSummaryEnvelope} #>> '{data,displayName}'
+      )) > 0
+      and workshop_utf16_length(
+        ${table.reviewQueueSummaryEnvelope} #>> '{data,displayName}'
+      ) <= 120
+      and octet_length(${table.reviewQueueSummaryEnvelope}::text) <= 1024
+    ) is true`,
   ),
   check(
     'workshop_submissions_version_format',
@@ -630,6 +726,8 @@ export const workshopSubmissions = pgTable('workshop_submissions', {
   ),
   index('workshop_submissions_package_submitted_idx')
     .on(table.packageRecordId, table.submittedAt),
+  index('workshop_submissions_review_queue_keyset_idx')
+    .on(table.submittedAt.desc(), table.submissionId.desc()),
 ]);
 
 registerWorkshopSubmissionLineageReference(workshopSubmissions);

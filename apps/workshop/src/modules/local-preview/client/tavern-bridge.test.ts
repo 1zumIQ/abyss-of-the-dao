@@ -1,4 +1,5 @@
 import {
+  encodeWorkshopTavernSnapshotBytesV1,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
   workshopTavernFrameMessageCodec,
@@ -6,13 +7,20 @@ import {
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernArtifactTransferV1,
 } from '@daoyuan/catalog/embed/protocol';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   WorkshopTavernBridgeActionError,
+  activateBrowserWorkshopTavernBridgeForDocument,
   createWorkshopTavernBridgeClient,
   getBrowserWorkshopTavernBridgeClient,
 } from './tavern-bridge';
+import { presentWorkshopTavernActionError } from './tavern-action-error';
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 type WindowListener = (event: MessageEvent<unknown> | PageTransitionEvent) => void;
 
@@ -36,6 +44,9 @@ function createWindowHarness() {
     target: target as unknown as Window,
     dispatch(type: string, event: MessageEvent<unknown> | PageTransitionEvent) {
       for (const listener of listeners.get(type) ?? []) listener(event);
+    },
+    listenerCount(type: string) {
+      return listeners.get(type)?.size ?? 0;
     },
   };
 }
@@ -71,42 +82,45 @@ function ready(actionId = 'connect_0123456789') {
       prepareApply: true,
       applyPrepared: true,
       transferableArtifacts: true,
+      transferableSnapshots: true,
     },
   });
 }
 
 function snapshot(actionId: string) {
+  const snapshotBytes = encodeWorkshopTavernSnapshotBytesV1({
+    snapshotId: 'snapshot_0123456789',
+    cardName: '桃幽',
+    installation: null,
+    worldbookEntries: [],
+    regexes: [],
+    externalRegexes: [],
+    coverage: {
+      primaryWorldbook: true,
+      managedWorldbooks: true,
+      characterRegexes: true,
+      globalRegexes: true,
+      presetRegexes: true,
+      runtime: true,
+      extensions: true,
+    },
+    environment: {
+      runtime: {
+        sillyTavernVersion: '1.18.0',
+        tavernHelperVersion: '4.8.19',
+      },
+      extensions: [],
+    },
+    diagnostics: [],
+  });
   return workshopTavernHostMessageCodec.encode({
     source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
     channelId,
     sessionNonce,
     type: 'snapshot',
     actionId,
-    snapshot: {
-      snapshotId: 'snapshot_0123456789',
-      cardName: '桃幽',
-      installation: null,
-      worldbookEntries: [],
-      regexes: [],
-      externalRegexes: [],
-      coverage: {
-        primaryWorldbook: true,
-        managedWorldbooks: true,
-        characterRegexes: true,
-        globalRegexes: true,
-        presetRegexes: true,
-        runtime: true,
-        extensions: true,
-      },
-      environment: {
-        runtime: {
-          sillyTavernVersion: '1.18.0',
-          tavernHelperVersion: '4.8.19',
-        },
-        extensions: [],
-      },
-      diagnostics: [],
-    },
+    snapshotId: 'snapshot_0123456789',
+    snapshotBytes,
   });
 }
 
@@ -201,7 +215,7 @@ describe('Workshop Tavern iframe bridge', () => {
     });
     await expect(bridge.captureSnapshot()).resolves.toMatchObject({
       snapshotId: 'snapshot_0123456789',
-      cardName: '桃幽',
+      snapshotBytes: expect.any(Uint8Array),
     });
     expect(hostMessages).toHaveLength(2);
     disconnect();
@@ -382,5 +396,151 @@ describe('Workshop Tavern iframe bridge', () => {
     );
     disconnect();
     channel.port2.close();
+  });
+
+  it('invalidates the whole session when an apply result is unknown at deadline', async () => {
+    vi.useFakeTimers();
+    const harness = createWindowHarness();
+    const actions = [
+      'handshake_0123456789',
+      'apply_0123456789',
+    ];
+    const bridge = createWorkshopTavernBridgeClient({
+      targetWindow: harness.target,
+      createActionId: () => actions.shift()!,
+    });
+    const disconnect = bridge.connect();
+    const channel = new MessageChannel();
+    let applyActionId: string | null = null;
+    let receiveApply!: () => void;
+    const applyReceived = new Promise<void>((resolve) => {
+      receiveApply = resolve;
+    });
+    channel.port2.addEventListener('message', (event) => {
+      const decoded = workshopTavernFrameMessageCodec.decode(event.data);
+      if (decoded.data.type === 'handshake') {
+        channel.port2.postMessage(ready(decoded.data.actionId));
+        return;
+      }
+      if (decoded.data.type !== 'apply-prepared') return;
+      applyActionId = decoded.data.actionId;
+      receiveApply();
+    });
+    channel.port2.start();
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [channel.port1],
+      data: ready(),
+    } as unknown as MessageEvent<unknown>);
+    await waitForBridgeStatus(bridge, 'ready');
+
+    const states: string[] = [];
+    const outcome = bridge.applyPrepared(
+      'preview_0123456789',
+      (next) => states.push(next.state),
+    ).catch((error: unknown) => error);
+    await applyReceived;
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    const error = await outcome;
+    expect(error).toMatchObject({
+      code: 'WORKSHOP_TAVERN_BRIDGE_ACTION_FAILED',
+      controllerCode: 'apply-outcome-unknown',
+      partial: true,
+    });
+    expect(bridge.getSnapshot()).toEqual({
+      status: 'invalidated',
+      reason: 'apply-outcome-unknown',
+    });
+    expect(presentWorkshopTavernActionError('apply', error)).toBe(
+      '应用到 Tavern失败：控制器未在期限内确认结果；'
+      + '本地状态结果未知，可能已部分应用。'
+      + ' 为避免重复写入，本次会话已失效。',
+    );
+
+    channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
+      source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'apply-state',
+      actionId: applyActionId!,
+      state: 'verifying',
+      dismissible: false,
+    }));
+    channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
+      source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'result',
+      actionId: applyActionId!,
+      snapshotId: 'snapshot_late_0123456789',
+      partial: false,
+    }));
+    const lateChannel = new MessageChannel();
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [lateChannel.port1],
+      data: ready('late_ready_0123456789'),
+    } as unknown as MessageEvent<unknown>);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(states).toEqual([]);
+    expect(bridge.getSnapshot()).toEqual({
+      status: 'invalidated',
+      reason: 'apply-outcome-unknown',
+    });
+    await expect(bridge.applyPrepared('preview_retry_0123456789')).rejects
+      .toThrow('Workshop Tavern controller is unavailable');
+
+    disconnect();
+    channel.port2.close();
+    lateChannel.port1.close();
+    lateChannel.port2.close();
+    vi.useRealTimers();
+  });
+
+  it('holds one lazy document lease until persisted pagehide', async () => {
+    const harness = createWindowHarness();
+    vi.stubGlobal('window', harness.target);
+    const channel = new MessageChannel();
+    try {
+      activateBrowserWorkshopTavernBridgeForDocument();
+      const bridge = getBrowserWorkshopTavernBridgeClient();
+      const releaseRouteOwner = bridge.connect();
+      channel.port2.addEventListener('message', (event) => {
+        const decoded = workshopTavernFrameMessageCodec.decode(event.data);
+        if (decoded.data.type === 'handshake') {
+          channel.port2.postMessage(ready(decoded.data.actionId));
+        }
+      });
+      channel.port2.start();
+      harness.dispatch('message', {
+        source: harness.parent,
+        origin: 'https://tavern.example',
+        ports: [channel.port1],
+        data: ready(),
+      } as unknown as MessageEvent<unknown>);
+      await waitForBridgeStatus(bridge, 'ready');
+
+      releaseRouteOwner();
+      activateBrowserWorkshopTavernBridgeForDocument();
+
+      expect(bridge.getSnapshot().status).toBe('ready');
+      expect(harness.listenerCount('message')).toBe(1);
+      expect(harness.listenerCount('pagehide')).toBe(2);
+
+      harness.dispatch('pagehide', {
+        persisted: true,
+      } as PageTransitionEvent);
+
+      expect(bridge.getSnapshot()).toEqual({ status: 'unavailable' });
+      expect(harness.listenerCount('message')).toBe(0);
+      expect(harness.listenerCount('pagehide')).toBe(0);
+    } finally {
+      channel.port2.close();
+      vi.unstubAllGlobals();
+    }
   });
 });

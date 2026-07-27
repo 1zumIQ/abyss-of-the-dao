@@ -146,13 +146,15 @@ async function seedAwaitingSubmission(): Promise<void> {
         submission_id, package_record_id, package_id, work_item_id, draft_id, revision,
         snapshot_id, snapshot_hash, validation_run_id, ruleset_version,
         ruleset_manifest_hash, report_hash, content_envelope, content_hash,
-        payload_bytes, version, submitted_by_profile_id
+        payload_bytes, review_queue_summary_envelope, version, submitted_by_profile_id
       ) values (
         '${submissionId}', '${packageRecordId}', '${packageId}', '${workItemId}',
         '01890d57-02d8-7cc1-98a1-123456789a17', 0,
         '${snapshotId}', '${snapshotHash}', '${validationRunId}', '${rulesetVersion}',
         '${rulesetManifestHash}', '${reportHash}', '{"schemaVersion":1,"data":{}}',
-        '${contentHash}', 29, '${version}', '${ownerProfileId}'
+        '${contentHash}', 29,
+        '{"schemaVersion":1,"data":{"packageId":"${packageId}","packageType":"mod","version":"${version}","displayName":"Snow"}}',
+        '${version}', '${ownerProfileId}'
       );
     `);
   } finally {
@@ -676,6 +678,13 @@ describe('Workshop review decision migration', () => {
       delete from workshop_release_publications where release_publication_id = $1
     `, [releasePublicationId])).rejects.toThrow(
       'release publications can only be deleted with an unpublished package root',
+    );
+    await expect(database.query(`
+      update workshop_package_audit_events
+      set event_type = 'rewritten'
+      where event_id = $1
+    `, [auditEventId])).rejects.toThrow(
+      'Workshop package audit event history is immutable',
     );
     await expect(database.query(`
       delete from workshop_package_audit_events where event_id = $1

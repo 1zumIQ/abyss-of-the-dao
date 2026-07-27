@@ -11,6 +11,9 @@ import {
   projectWorkshopAuthorSubmitDraftOutcomeTransport,
   projectWorkshopAuthorValidationRunTransport,
 } from '@/modules/validation/server';
+import {
+  WorkshopValidationAdmissionError,
+} from '@/modules/validation/server/admission-error';
 import { WORKSHOP_API_JSON_MAX_BYTES } from '@/app/workshop/api/_lib/http';
 
 import {
@@ -325,7 +328,8 @@ describe('Workshop validation HTTP handlers', () => {
 
     const response = await handlers.validateDraft(request, draftParameters());
 
-    expect(response.status).toBe(200);
+    expect(response.status).toBe(202);
+    expect(response.headers.get('location')).toBe(validationRunPath);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
     await expect(response.json()).resolves.toEqual({
@@ -675,7 +679,7 @@ describe('Workshop validation HTTP handlers', () => {
       draftParameters(),
     );
 
-    expect(additiveField.status).toBe(200);
+    expect(additiveField.status).toBe(202);
     expect(futureSchema.status).toBe(400);
     expect(wrongMediaType.status).toBe(415);
     expect(compressed.status).toBe(415);
@@ -729,6 +733,32 @@ describe('Workshop validation HTTP handlers', () => {
     expect(text).toContain(code);
     expect(text).not.toContain('secret');
     expect(text).not.toContain('pathname');
+  });
+
+  it('returns a bounded 429 admission response with retry guidance', async () => {
+    const handlers = createWorkshopValidationHttpHandlers({
+      getRequestService: () => serviceWith({
+        validateDraft: async () => {
+          throw new WorkshopValidationAdmissionError(59.2);
+        },
+      }),
+      environment,
+    });
+
+    const response = await handlers.validateDraft(
+      jsonRequest(draftValidationPath, {
+        schemaVersion: 1,
+        data: { draftId, expectedRevision: 7 },
+      }),
+      draftParameters(),
+    );
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get('retry-after')).toBe('60');
+    await expect(response.json()).resolves.toMatchObject({
+      schemaVersion: 1,
+      data: { code: 'SERVICE_UNAVAILABLE' },
+    });
   });
 
   it('maps identity, unknown, and malformed service results to safe envelopes', async () => {

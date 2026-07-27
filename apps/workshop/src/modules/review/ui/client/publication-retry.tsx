@@ -1,7 +1,7 @@
 'use client';
 
 import { Button } from '@daoyuan/ui/button';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useSWRConfig } from 'swr';
 import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
@@ -10,7 +10,16 @@ import { releasePublicationStatusSchema } from '@/modules/publication/domain';
 import { workshopDataInvalidations } from '@/modules/client-data';
 
 import { retryPublicationUiCommandSchema } from './commands';
-import { sendWorkshopMutation, WorkshopMutationError } from '@/modules/shell/ui';
+import {
+  executeReviewCommand,
+  refreshReviewProjection,
+} from './command-outcome';
+import {
+  HighRiskConfirmDialog,
+  sendWorkshopMutation,
+  WorkshopMutationError,
+} from '@/modules/shell/ui';
+import { publicationRetryConfirmationPolicy } from './high-risk-policy';
 
 const retryResponseSchema = z.object({
   schemaVersion: z.literal(1),
@@ -23,61 +32,133 @@ const retryResponseSchema = z.object({
 
 type PublicationRetryProps = Readonly<{
   releasePublicationId: string;
-  canRetry: boolean;
+  targetLabel: string;
 }>;
 
 export function PublicationRetry({
   releasePublicationId,
-  canRetry,
+  targetLabel,
 }: PublicationRetryProps) {
   const { mutate } = useSWRConfig();
+  const submissionPending = useRef(false);
+  const confirmationTrigger = useRef<HTMLButtonElement>(null);
   const [clientRequestId, setClientRequestId] = useState(() => uuidV7());
   const [pending, setPending] = useState(false);
+  const [committed, setCommitted] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [confirmationOpen, setConfirmationOpen] = useState(false);
 
   async function retry(): Promise<void> {
+    if (submissionPending.current || committed) return;
+    submissionPending.current = true;
     setPending(true);
     setMessage(null);
-    try {
+    setRefreshFailed(false);
+    const outcome = await executeReviewCommand(async () => {
       const command = retryPublicationUiCommandSchema.parse({
         schemaVersion: 1,
         data: { releasePublicationId, clientRequestId },
       });
-      await sendWorkshopMutation({
+      return sendWorkshopMutation({
         pathname: `/workshop/api/review/publications/${releasePublicationId}/attempts`,
         body: command,
         responseSchema: retryResponseSchema,
       });
-      setClientRequestId(uuidV7());
-      setMessage('重试已登记；发布任务将在持久化状态上继续执行。');
-      await Promise.all(
-        workshopDataInvalidations.reviewPublicationRetried(releasePublicationId)
-          .map((key) => mutate(key)),
-      );
-    } catch (error) {
+    });
+    setPending(false);
+
+    if (outcome.status === 'failed') {
+      submissionPending.current = false;
+      if (!(
+        outcome.error instanceof WorkshopMutationError
+        && outcome.error.outcomeUnknown
+      )) {
+        setClientRequestId(uuidV7());
+      }
       setMessage(
-        error instanceof WorkshopMutationError
-          ? error.message
+        outcome.error instanceof WorkshopMutationError
+          ? outcome.error.message
           : '发布重试未登记，请重新读取状态',
       );
-    } finally {
-      setPending(false);
+      return;
+    }
+
+    const committedMessage = '重试已登记；发布任务将在持久化状态上继续执行。';
+    setCommitted(true);
+    setMessage(committedMessage);
+    setRefreshing(true);
+    const refresh = await refreshReviewProjection(() => Promise.all(
+      workshopDataInvalidations.reviewPublicationRetried(releasePublicationId)
+        .map((key) => mutate(key)),
+    ));
+    setRefreshing(false);
+    submissionPending.current = false;
+    if (refresh.status === 'failed') {
+      setRefreshFailed(true);
+      setMessage(
+        `${committedMessage}页面未能读取最新状态；请只重新读取，不要再次登记重试。`,
+      );
     }
   }
 
-  if (!canRetry) return null;
+  async function refreshCommittedPublication(): Promise<void> {
+    if (refreshing || !committed) return;
+    setRefreshing(true);
+    const refresh = await refreshReviewProjection(() => Promise.all(
+      workshopDataInvalidations.reviewPublicationRetried(releasePublicationId)
+        .map((key) => mutate(key)),
+    ));
+    setRefreshing(false);
+    if (refresh.status === 'failed') {
+      setRefreshFailed(true);
+      return;
+    }
+    setRefreshFailed(false);
+    setMessage('发布重试已登记，最新状态已重新读取。');
+  }
 
   return (
-    <div className="c-review-actions">
-      <Button
-        disabled={pending}
-        onClick={() => { void retry(); }}
-        type="button"
-        variant="outline"
-      >
-        {pending ? '正在登记重试…' : '重试发布'}
-      </Button>
-      {message ? <p aria-live="polite" className="c-review-message">{message}</p> : null}
-    </div>
+    <>
+      <div className="c-review-actions">
+        <Button
+          disabled={pending || committed}
+          onClick={() => setConfirmationOpen(true)}
+          ref={confirmationTrigger}
+          type="button"
+          variant="outline"
+        >
+          {pending ? '正在登记重试…' : committed ? '发布重试已登记' : '重试发布'}
+        </Button>
+        {message ? <p aria-live="polite" className="c-review-message">{message}</p> : null}
+        {committed && refreshFailed ? (
+          <Button
+            disabled={refreshing}
+            onClick={() => { void refreshCommittedPublication(); }}
+            type="button"
+            variant="outline"
+          >
+            {refreshing ? '正在重新读取…' : '重新读取发布状态'}
+          </Button>
+        ) : null}
+      </div>
+      <HighRiskConfirmDialog
+        busy={pending}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          confirmationTrigger.current?.focus();
+        }}
+        onConfirm={() => {
+          setConfirmationOpen(false);
+          void retry();
+        }}
+        onOpenChange={(open) => {
+          if (!pending) setConfirmationOpen(open);
+        }}
+        open={confirmationOpen}
+        policy={publicationRetryConfirmationPolicy(targetLabel)}
+      />
+    </>
   );
 }

@@ -5,6 +5,8 @@ import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_LEGACY_SNAPSHOT_COVERAGE_V1,
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
+  decodeWorkshopTavernSnapshotBytesV1,
+  encodeWorkshopTavernSnapshotBytesV1,
   projectWorkshopTavernRegexObservableV1,
   projectWorkshopTavernWorldbookObservableV1,
   workshopTavernFrameMessageCodec,
@@ -239,12 +241,76 @@ describe('Workshop Tavern protocol codecs', () => {
     expect(migrated).toMatchObject({
       schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
       data: {
-        snapshot: {
-          coverage: WORKSHOP_TAVERN_LEGACY_SNAPSHOT_COVERAGE_V1,
-          externalRegexes: [],
-          environment: { runtime: null, extensions: [] },
-        },
+        snapshotId: 'snapshot_0123456789',
+        snapshotBytes: expect.any(Uint8Array),
       },
     });
+    if (migrated.data.type !== 'snapshot') {
+      throw new TypeError('Expected migrated snapshot');
+    }
+    expect(decodeWorkshopTavernSnapshotBytesV1(
+      migrated.data.snapshotBytes,
+    )).toMatchObject({
+      coverage: WORKSHOP_TAVERN_LEGACY_SNAPSHOT_COVERAGE_V1,
+      externalRegexes: [],
+      environment: { runtime: null, extensions: [] },
+    });
+  });
+
+  it('encodes one bounded canonical snapshot byte sequence', () => {
+    const snapshot = workshopTavernSnapshotSchemaV1.parse({
+      snapshotId: 'snapshot_0123456789',
+      cardName: 'Character',
+      installation: null,
+      worldbookEntries: [],
+      regexes: [],
+      diagnostics: [],
+    });
+    const bytes = encodeWorkshopTavernSnapshotBytesV1(snapshot);
+    expect(decodeWorkshopTavernSnapshotBytesV1(bytes)).toEqual(snapshot);
+    expect(() => decodeWorkshopTavernSnapshotBytesV1(
+      new TextEncoder().encode(' { }'),
+    )).toThrow();
+  });
+
+  it('rejects an aggregate snapshot over budget before transport', () => {
+    const content = 'x'.repeat(512 * 1_024);
+    expect(() => encodeWorkshopTavernSnapshotBytesV1({
+      snapshotId: 'snapshot_0123456789',
+      cardName: 'Character',
+      installation: null,
+      worldbookEntries: Array.from({ length: 32 }, (_, index) => ({
+        sourceId: `source_${index.toString().padStart(8, '0')}`,
+        source: 'managed-additional',
+        managed: null,
+        entry: {
+          uid: index,
+          name: `entry-${index}`,
+          enabled: true,
+          strategy: {
+            type: 'constant',
+            keys: [],
+            keysSecondary: { logic: 'and_any', keys: [] },
+            scanDepth: 'same_as_global',
+          },
+          position: {
+            type: 'at_depth',
+            role: 'system',
+            depth: 4,
+            order: index,
+          },
+          content,
+          probability: 100,
+          recursion: {
+            preventIncoming: false,
+            preventOutgoing: false,
+            delayUntil: null,
+          },
+          effect: { sticky: null, cooldown: null, delay: null },
+        },
+      })),
+      regexes: [],
+      diagnostics: [],
+    })).toThrow('snapshot exceeds its byte budget');
   });
 });

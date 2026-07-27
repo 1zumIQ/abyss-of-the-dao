@@ -5,6 +5,8 @@ import { FatalError } from 'workflow';
 import {
   publicationWorkflowArtifactStepOutputCodec,
   publicationWorkflowAssetStepOutputCodec,
+  publicationWorkflowAssetWorkStepInputCodec,
+  publicationWorkflowAssetWorkStepOutputCodec,
   publicationWorkflowClaimedStepInputCodec,
   publicationWorkflowClaimStepOutputCodec,
   publicationWorkflowFailureRecordStepResultCodec,
@@ -15,6 +17,7 @@ import {
   publicationWorkflowPublishRegistryStepInputCodec,
   publicationWorkflowPublishRegistryStepOutputCodec,
   publicationWorkflowResultCodec,
+  PUBLICATION_ASSET_WORK_CONCURRENCY,
   type PublicationWorkflowFailurePhaseContextV2,
   type PublicationWorkflowFailureRecordStepResultDataV2,
   type PublicationWorkflowInputDataV1,
@@ -24,9 +27,10 @@ import {
 } from '@/modules/publication/domain';
 import {
   buildPublicationArtifactStep,
+  listUnverifiedPublicationAssetsStep,
   planPublicationObjectsStep,
   prepareRegistryPublicationStep,
-  publishPublicationAssetsStep,
+  publishPublicationAssetStep,
   publishRegistrySnapshotStep,
   recordPublicationExecutionFailureStep,
   registerPublicationAttemptStep,
@@ -147,16 +151,53 @@ export async function releasePublicationWorkflow(
     }, plan);
   }
 
-  const persistedAssets: unknown = await publishPublicationAssetsStep(claimedStepInput);
-  const assets = decodeDurableWorkflowBoundary(
-    publicationWorkflowAssetStepOutputCodec,
-    persistedAssets,
+  const persistedAssetWork: unknown = await listUnverifiedPublicationAssetsStep(
+    claimedStepInput,
   );
-  if (assets.status === 'failed') {
+  const assetWork = decodeDurableWorkflowBoundary(
+    publicationWorkflowAssetWorkStepOutputCodec,
+    persistedAssetWork,
+  );
+  if (assetWork.status === 'failed') {
     return stopAfterRecordedFailure(input, generation, {
       owner: 'core',
       phase: 'publish_assets',
-    }, assets);
+    }, assetWork);
+  }
+  if (assetWork.value.objectIds.length > plan.value.assetObjectCount) {
+    throw new FatalError('Publication Workflow asset work exceeds its sealed plan');
+  }
+  for (
+    let offset = 0;
+    offset < assetWork.value.objectIds.length;
+    offset += PUBLICATION_ASSET_WORK_CONCURRENCY
+  ) {
+    const objectIds = assetWork.value.objectIds.slice(
+      offset,
+      offset + PUBLICATION_ASSET_WORK_CONCURRENCY,
+    );
+    const persistedAssets: unknown[] = await Promise.all(objectIds.map(
+      (objectId) => publishPublicationAssetStep(
+        publicationWorkflowAssetWorkStepInputCodec.encode({
+          ...input,
+          generation,
+          objectId,
+        }),
+      ),
+    ));
+    const assets = persistedAssets.map((persisted) => (
+      decodeDurableWorkflowBoundary(
+        publicationWorkflowAssetStepOutputCodec,
+        persisted,
+      )
+    ));
+    const failed = assets.find((asset) => asset.status === 'failed');
+    if (failed?.status === 'failed') {
+      return stopAfterRecordedFailure(input, generation, {
+        owner: 'core',
+        phase: 'publish_assets',
+      }, failed);
+    }
   }
 
   const persistedArtifact: unknown = await buildPublicationArtifactStep(claimedStepInput);
@@ -215,7 +256,7 @@ export async function releasePublicationWorkflow(
     releaseId: publication.releaseId,
     changed: publication.changed,
     assetObjectCount: plan.value.assetObjectCount,
-    verifiedAssetCount: assets.value.verifiedCount,
+    verifiedAssetCount: plan.value.assetObjectCount,
     artifactSha256: artifact.value.artifactSha256,
     artifactByteLength: artifact.value.byteLength,
   });

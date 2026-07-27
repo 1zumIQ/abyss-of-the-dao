@@ -57,6 +57,7 @@ describe('Workshop SWR resource keys', () => {
         data: { packageType: 'all', cursor: null, limit: 30 },
       }),
       workshopDataKeys.reviewSubmission('submission'),
+      workshopDataKeys.reviewSubmissionDiff('submission'),
       workshopDataKeys.reviewSubmissionSection('submission', {
         kind: 'relations',
         offset: 0,

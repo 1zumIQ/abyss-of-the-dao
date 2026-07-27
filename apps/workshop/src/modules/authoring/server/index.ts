@@ -1,29 +1,5 @@
 import 'server-only';
 
-import { workshopRequestIdentity } from '@/modules/identity/server';
-import { createDrizzleWorkshopContentDiffBaselinePort } from '@/modules/content-diff/server';
-import {
-  createDrizzleWorkshopTrustedPackageCatalogReadPort,
-  createPublishedWorkshopTrustedCatalogLoader,
-} from '@/modules/resolution/server';
-
-import { createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence } from './drizzle-current-draft-source';
-import { createDrizzleWorkshopAuthoringDraftDiffPersistence } from './drizzle-draft-diff';
-import { createDrizzleAuthoringPersistence } from './drizzle-persistence';
-import { createDrizzleWorkshopAuthoringReadModel } from './drizzle-read-model';
-import { createWorkshopAuthoringReadModelRequestService } from './read-model-request-service';
-import { createWorkshopAuthoringRequestService } from './request-service';
-import { createWorkshopAuthoringService } from './service';
-import { createRuntimeWorkshopAuthoringRelationCatalog } from './registry-relation-catalog';
-import {
-  createWorkshopAuthoringDraftDiffRequestService,
-  createWorkshopAuthoringDraftDiffService,
-} from './draft-diff';
-import {
-  createWorkshopDraftResolutionPreviewRequestService,
-  createWorkshopDraftResolutionPreviewService,
-} from './draft-resolution-preview';
-
 export { createDrizzleAuthoringPersistence } from './drizzle-persistence';
 export {
   createWorkshopAuthoringDraftDiffRequestService,
@@ -123,48 +99,8 @@ export {
   createRuntimeWorkshopAuthoringRelationCatalog,
   createWorkshopAuthoringRegistryRelationCatalog,
 } from './registry-relation-catalog';
-
-const workshopAuthoringService = createWorkshopAuthoringService(
-  createDrizzleAuthoringPersistence(),
-  undefined,
-  undefined,
-  undefined,
-  createRuntimeWorkshopAuthoringRelationCatalog(),
-);
-
-export const workshopAuthoringRequestService = createWorkshopAuthoringRequestService(
-  workshopRequestIdentity,
-  workshopAuthoringService,
-);
-
-export const workshopAuthoringReadModel = createDrizzleWorkshopAuthoringReadModel();
-
-export const workshopAuthoringReadModelRequestService =
-  createWorkshopAuthoringReadModelRequestService(
-    workshopRequestIdentity,
-    workshopAuthoringReadModel,
-  );
-
-const workshopAuthoringDraftDiffService = createWorkshopAuthoringDraftDiffService({
-  persistence: createDrizzleWorkshopAuthoringDraftDiffPersistence(),
-  baseline: createDrizzleWorkshopContentDiffBaselinePort(),
-});
-
-export const workshopAuthoringDraftDiffRequestService =
-  createWorkshopAuthoringDraftDiffRequestService(
-    workshopRequestIdentity,
-    workshopAuthoringDraftDiffService,
-  );
-
-const workshopDraftResolutionPreviewService = createWorkshopDraftResolutionPreviewService(
-  createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence(),
-  createPublishedWorkshopTrustedCatalogLoader(
-    createDrizzleWorkshopTrustedPackageCatalogReadPort(),
-  ),
-);
-
-export const workshopDraftResolutionPreviewRequestService =
-  createWorkshopDraftResolutionPreviewRequestService(
-    workshopRequestIdentity,
-    workshopDraftResolutionPreviewService,
-  );
+export {
+  createWorkshopAuthoringRuntime,
+  getWorkshopAuthoringRuntime,
+  type WorkshopAuthoringRuntime,
+} from './runtime';

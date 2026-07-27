@@ -1,4 +1,6 @@
-import { createVercelRegistryCurrentPointerStore } from '@/platform/blob/server';
+import {
+  createVercelRegistryCurrentPointerStore,
+} from '@/platform/blob/server/vercel-blob-adapter';
 
 import { createWorkshopRegistryCurrentPointerHttpHandlers } from './_lib/handlers';
 

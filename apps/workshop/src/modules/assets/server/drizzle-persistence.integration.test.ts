@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 
 import {
+  applyDraftUpdate,
   createDrizzleAuthoringPersistence,
   createWorkshopAuthoringService,
 } from '@/modules/authoring/server';
@@ -28,10 +29,26 @@ import {
 } from '#test/pglite-database';
 
 import { createDrizzleWorkshopImageAssetPersistence } from './drizzle-persistence';
-import { createWorkshopImageAssetService } from './service';
+import { normalizeWorkshopImage } from './image-normalizer';
+import {
+  createWorkshopImageAssetService as createWorkshopImageAssetServiceBase,
+  type CreateWorkshopImageAssetServiceOptions,
+} from './service';
+
+const draftUpdates = Object.freeze({ apply: applyDraftUpdate });
+
+function createWorkshopImageAssetService<Transaction>(
+  options: CreateWorkshopImageAssetServiceOptions<Transaction>,
+) {
+  return createWorkshopImageAssetServiceBase({
+    ...options,
+    normalizeImage: options.normalizeImage ?? normalizeWorkshopImage,
+  });
+}
 
 const profileId = '019b1022-8a8e-7a86-96e8-3d458ac37001';
 const otherProfileId = '019b1022-8a8e-7a86-96e8-3d458ac37002';
+const thirdProfileId = '019b1022-8a8e-7a86-96e8-3d458ac37020';
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac37003';
 const workItemId = '019b1022-8a8e-7a86-96e8-3d458ac37004';
 const draftId = '019b1022-8a8e-7a86-96e8-3d458ac37005';
@@ -44,6 +61,7 @@ const replayGeneratedAssetId = '019b1022-8a8e-7a86-96e8-3d458ac3700b';
 const clientRequestId = '019b1022-8a8e-7a86-96e8-3d458ac3700c';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const otherPublisherId = `pub_v1_${'b'.repeat(32)}`;
+const thirdPublisherId = `pub_v1_${'e'.repeat(32)}`;
 const actor: WorkshopActor = {
   profileId,
   publisherId,
@@ -53,6 +71,12 @@ const actor: WorkshopActor = {
 const otherActor: WorkshopActor = {
   profileId: otherProfileId,
   publisherId: otherPublisherId,
+  status: 'active',
+  roles: [],
+};
+const thirdActor: WorkshopActor = {
+  profileId: thirdProfileId,
+  publisherId: thirdPublisherId,
   status: 'active',
   roles: [],
 };
@@ -187,9 +211,13 @@ beforeEach(async () => {
       (
         '${otherProfileId}', 'dsk_v1_${'d'.repeat(64)}', '${otherPublisherId}',
         'rain', 'Rain'
+      ),
+      (
+        '${thirdProfileId}', 'dsk_v1_${'e'.repeat(64)}', '${thirdPublisherId}',
+        'wind', 'Wind'
       );
     insert into workshop_profile_usage (profile_id) values
-      ('${profileId}'), ('${otherProfileId}');
+      ('${profileId}'), ('${otherProfileId}'), ('${thirdProfileId}');
   `);
   const authoringIds = [packageRecordId, workItemId, draftId][Symbol.iterator]();
   const authoring = createWorkshopAuthoringService(
@@ -214,6 +242,255 @@ function inTransaction<Result>(
 }
 
 describe('Drizzle Workshop managed image lifecycle', () => {
+  it('enforces database-backed account and global normalization slots across workers',
+    async () => {
+      const otherPackageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac372a1';
+      const otherWorkItemId = '019b1022-8a8e-7a86-96e8-3d458ac372a2';
+      const otherDraftId = '019b1022-8a8e-7a86-96e8-3d458ac372a3';
+      const thirdPackageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac372a4';
+      const thirdWorkItemId = '019b1022-8a8e-7a86-96e8-3d458ac372a5';
+      const thirdDraftId = '019b1022-8a8e-7a86-96e8-3d458ac372a6';
+      const firstUploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac372b1';
+      const secondUploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac372b3';
+      const otherUploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac372b5';
+      const thirdUploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac372b7';
+      const authoring = createDrizzleAuthoringPersistence();
+      const otherAuthoringIds = [
+        otherPackageRecordId,
+        otherWorkItemId,
+        otherDraftId,
+      ][Symbol.iterator]();
+      const thirdAuthoringIds = [
+        thirdPackageRecordId,
+        thirdWorkItemId,
+        thirdDraftId,
+      ][Symbol.iterator]();
+      await inTransaction((transaction) => createWorkshopAuthoringService(
+        authoring,
+        () => otherAuthoringIds.next().value!,
+      ).createMod(otherActor, transaction, {
+        schemaVersion: 1,
+        data: { displayName: 'Rain', slug: 'rain' },
+      }));
+      await inTransaction((transaction) => createWorkshopAuthoringService(
+        authoring,
+        () => thirdAuthoringIds.next().value!,
+      ).createMod(thirdActor, transaction, {
+        schemaVersion: 1,
+        data: { displayName: 'Wind', slug: 'wind' },
+      }));
+
+      const generatedIds = [
+        firstUploadIntentId,
+        '019b1022-8a8e-7a86-96e8-3d458ac372b2',
+        secondUploadIntentId,
+        '019b1022-8a8e-7a86-96e8-3d458ac372b4',
+        otherUploadIntentId,
+        '019b1022-8a8e-7a86-96e8-3d458ac372b6',
+        thirdUploadIntentId,
+        '019b1022-8a8e-7a86-96e8-3d458ac372b8',
+        '019b1022-8a8e-7a86-96e8-3d458ac372d1',
+        '019b1022-8a8e-7a86-96e8-3d458ac372d2',
+        '019b1022-8a8e-7a86-96e8-3d458ac372d3',
+        '019b1022-8a8e-7a86-96e8-3d458ac372d4',
+        '019b1022-8a8e-7a86-96e8-3d458ac372d5',
+        '019b1022-8a8e-7a86-96e8-3d458ac372d6',
+        '019b1022-8a8e-7a86-96e8-3d458ac372d7',
+      ][Symbol.iterator]();
+      let currentTime = new Date();
+      const blob = createMemoryBlobPlatform();
+      const service = createWorkshopImageAssetService({
+        persistence: createDrizzleWorkshopImageAssetPersistence(draftUpdates),
+        blobPlatform: blob.platform,
+        uploadCallbackUrl:
+          'https://workshop.example/workshop/api/internal/blob/upload-completed',
+        runTransaction: inTransaction,
+        generateId: () => {
+          const generated = generatedIds.next().value;
+          if (!generated) throw new Error('Exhausted normalization concurrency IDs');
+          return generated;
+        },
+        now: () => new Date(currentTime),
+      });
+      const source = await sharp({
+        create: {
+          width: 2,
+          height: 2,
+          channels: 3,
+          background: '#102040',
+        },
+      }).png().toBuffer();
+      const uploads = [
+        {
+          actor,
+          draftId,
+          uploadIntentId: firstUploadIntentId,
+          clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac372c1',
+        },
+        {
+          actor,
+          draftId,
+          uploadIntentId: secondUploadIntentId,
+          clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac372c2',
+        },
+        {
+          actor: otherActor,
+          draftId: otherDraftId,
+          uploadIntentId: otherUploadIntentId,
+          clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac372c3',
+        },
+        {
+          actor: thirdActor,
+          draftId: thirdDraftId,
+          uploadIntentId: thirdUploadIntentId,
+          clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac372c4',
+        },
+      ] as const;
+      for (const upload of uploads) {
+        const begun = await inTransaction((transaction) => service.beginUpload(
+          upload.actor,
+          transaction,
+          {
+            schemaVersion: 1,
+            data: {
+              draftId: upload.draftId,
+              clientRequestId: upload.clientRequestId,
+              declaredByteLength: source.byteLength,
+            },
+          },
+        ));
+        expect(begun.data.uploadIntentId).toBe(upload.uploadIntentId);
+        blob.seed(begun.data.serverChosenUploadPathname, source, 'image/png');
+        await service.recordUploadCallback({ uploadIntentId: upload.uploadIntentId });
+      }
+
+      async function claim(
+        claimActor: WorkshopActor,
+        claimUploadIntentId: string,
+      ) {
+        const result = await inTransaction((transaction) => service.claimNormalization(
+          claimActor,
+          transaction,
+          {
+            schemaVersion: 1,
+            data: { uploadIntentId: claimUploadIntentId },
+          },
+        ));
+        if (result.kind !== 'claimed') throw new Error('Expected a normalization permit');
+        return result;
+      }
+
+      const firstClaim = await claim(actor, firstUploadIntentId);
+      await expect(database.query(`
+        insert into workshop_image_normalization_permits (
+          permit_id, upload_intent_id, owner_profile_id, environment,
+          global_slot, owner_slot, acquired_at, expires_at
+        ) values ($1, $2, $3, 'preview', 2, 1, $4, $5)
+      `, [
+        '019b1022-8a8e-7a86-96e8-3d458ac372e1',
+        secondUploadIntentId,
+        profileId,
+        currentTime,
+        new Date(currentTime.getTime() + 60_000),
+      ])).rejects.toThrow(
+        'workshop_image_normalization_permits_owner_slot_unique',
+      );
+      await expect(claim(actor, secondUploadIntentId)).rejects.toMatchObject({
+        code: 'NORMALIZATION_CAPACITY_EXCEEDED',
+      });
+      const otherClaim = await claim(otherActor, otherUploadIntentId);
+      await expect(database.query(`
+        insert into workshop_image_normalization_permits (
+          permit_id, upload_intent_id, owner_profile_id, environment,
+          global_slot, owner_slot, acquired_at, expires_at
+        ) values ($1, $2, $3, 'preview', 1, 1, $4, $5)
+      `, [
+        '019b1022-8a8e-7a86-96e8-3d458ac372e2',
+        thirdUploadIntentId,
+        thirdProfileId,
+        currentTime,
+        new Date(currentTime.getTime() + 60_000),
+      ])).rejects.toThrow(
+        'workshop_image_normalization_permits_global_slot_unique',
+      );
+      await expect(claim(thirdActor, thirdUploadIntentId)).rejects.toMatchObject({
+        code: 'NORMALIZATION_CAPACITY_EXCEEDED',
+      });
+      await expect(database.query<{
+        owner_profile_id: string;
+        global_slot: number;
+        owner_slot: number;
+      }>(`
+        select owner_profile_id, global_slot, owner_slot
+        from workshop_image_normalization_permits
+        order by global_slot
+      `, [], { rowMode: 'object' })).resolves.toMatchObject({
+        rows: [
+          { owner_profile_id: profileId, global_slot: 1, owner_slot: 1 },
+          { owner_profile_id: otherProfileId, global_slot: 2, owner_slot: 1 },
+        ],
+      });
+
+      const abort = new AbortController();
+      abort.abort(new DOMException('request closed', 'AbortError'));
+      await expect(service.completeNormalization(firstClaim, {
+        signal: abort.signal,
+      })).rejects.toMatchObject({ name: 'AbortError' });
+      const secondClaim = await claim(actor, secondUploadIntentId);
+      await expect(service.completeNormalization(otherClaim, {
+        signal: abort.signal,
+      })).rejects.toMatchObject({ name: 'AbortError' });
+      const thirdClaim = await claim(thirdActor, thirdUploadIntentId);
+
+      currentTime = new Date(currentTime.getTime() + 2 * 60 * 1_000 + 1);
+      const reclaimedFirst = await claim(actor, firstUploadIntentId);
+      await expect(service.completeNormalization(thirdClaim, {
+        signal: abort.signal,
+      })).rejects.toMatchObject({ name: 'AbortError' });
+      await expect(database.query<{
+        permit_id: string;
+        upload_intent_id: string;
+      }>(`
+        select permit_id, upload_intent_id
+        from workshop_image_normalization_permits
+      `, [], { rowMode: 'object' })).resolves.toMatchObject({
+        rows: [{
+          permit_id: reclaimedFirst.leaseId,
+          upload_intent_id: firstUploadIntentId,
+        }],
+      });
+      await expect(service.completeNormalization(reclaimedFirst, {
+        signal: abort.signal,
+      })).rejects.toMatchObject({ name: 'AbortError' });
+      const permitsAfterAbort = await database.query<{
+        count: number | bigint | string;
+      }>(`
+        select count(*) as count from workshop_image_normalization_permits
+      `, [], { rowMode: 'object' });
+      expect(Number(permitsAfterAbort.rows[0]?.count)).toBe(0);
+
+      await expect(service.completeNormalization(secondClaim, {
+        signal: abort.signal,
+      })).rejects.toMatchObject({ name: 'AbortError' });
+      await expect(database.query<{
+        upload_intent_id: string;
+        client_request_id: string;
+        private_object_id: string;
+        state: string;
+      }>(`
+        select upload_intent_id, client_request_id, private_object_id, state
+        from workshop_image_upload_intents
+        where upload_intent_id = $1
+      `, [secondUploadIntentId], { rowMode: 'object' })).resolves.toMatchObject({
+        rows: [{
+          upload_intent_id: secondUploadIntentId,
+          client_request_id: uploads[1].clientRequestId,
+          private_object_id: '019b1022-8a8e-7a86-96e8-3d458ac372b4',
+          state: 'uploaded',
+        }],
+      });
+    }, 30_000);
+
   it('self-confirms a callbackless reserved upload and deletes its raw Blob after normalization',
     async () => {
       const source = await sharp({
@@ -233,7 +510,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       const currentTime = new Date();
       const blob = createMemoryBlobPlatform();
       const service = createWorkshopImageAssetService({
-        persistence: createDrizzleWorkshopImageAssetPersistence(),
+        persistence: createDrizzleWorkshopImageAssetPersistence(draftUpdates),
         blobPlatform: blob.platform,
         uploadCallbackUrl:
           'https://workshop.example/workshop/api/internal/blob/upload-completed',
@@ -292,6 +569,10 @@ describe('Drizzle Workshop managed image lifecycle', () => {
         uploaded_byte_length: source.byteLength,
         uploaded_content_type: 'image/png',
       });
+      const permits = await database.query<{ count: bigint }>(`
+        select count(*) as count from workshop_image_normalization_permits
+      `, [], { rowMode: 'object' });
+      expect(Number(permits.rows[0]?.count)).toBe(0);
     });
 
   it('reclaims a callbackless reserved upload and its raw Blob at the quarantine TTL',
@@ -301,7 +582,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       const ids = [uploadIntentId, privateObjectId, leaseId][Symbol.iterator]();
       const blob = createMemoryBlobPlatform();
       const service = createWorkshopImageAssetService({
-        persistence: createDrizzleWorkshopImageAssetPersistence(),
+        persistence: createDrizzleWorkshopImageAssetPersistence(draftUpdates),
         blobPlatform: blob.platform,
         uploadCallbackUrl:
           'https://workshop.example/workshop/api/internal/blob/upload-completed',
@@ -378,7 +659,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       '019b1022-8a8e-7a86-96e8-3d458ac37019',
     ][Symbol.iterator]();
     const blob = createMemoryBlobPlatform();
-    const persistence = createDrizzleWorkshopImageAssetPersistence();
+    const persistence = createDrizzleWorkshopImageAssetPersistence(draftUpdates);
     const service = createWorkshopImageAssetService({
       persistence,
       blobPlatform: blob.platform,
@@ -773,7 +1054,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     ][Symbol.iterator]();
     const blob = createMemoryBlobPlatform();
     const service = createWorkshopImageAssetService({
-      persistence: createDrizzleWorkshopImageAssetPersistence(),
+      persistence: createDrizzleWorkshopImageAssetPersistence(draftUpdates),
       blobPlatform: blob.platform,
       uploadCallbackUrl:
         'https://workshop.example/workshop/api/internal/blob/upload-completed',
@@ -856,7 +1137,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     let currentTime = new Date(Date.now() - 1_000);
     const blob = createMemoryBlobPlatform();
     const service = createWorkshopImageAssetService({
-      persistence: createDrizzleWorkshopImageAssetPersistence(),
+      persistence: createDrizzleWorkshopImageAssetPersistence(draftUpdates),
       blobPlatform: blob.platform,
       uploadCallbackUrl:
         'https://workshop.example/workshop/api/internal/blob/upload-completed',
@@ -891,6 +1172,10 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     await expect(service.completeNormalization(claim)).rejects.toMatchObject({
       code: 'SOURCE_DECODE_FAILED',
     });
+    const permitsAfterFailure = await database.query<{ count: bigint }>(`
+      select count(*) as count from workshop_image_normalization_permits
+    `, [], { rowMode: 'object' });
+    expect(Number(permitsAfterFailure.rows[0]?.count)).toBe(0);
 
     currentTime = new Date(currentTime.getTime() + 14 * 60 * 1_000);
     blob.failNextDelete();
@@ -1019,7 +1304,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     ][Symbol.iterator]();
     const blob = createMemoryBlobPlatform();
     const service = createWorkshopImageAssetService({
-      persistence: createDrizzleWorkshopImageAssetPersistence(),
+      persistence: createDrizzleWorkshopImageAssetPersistence(draftUpdates),
       blobPlatform: blob.platform,
       uploadCallbackUrl:
         'https://workshop.example/workshop/api/internal/blob/upload-completed',
@@ -1058,6 +1343,12 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     ));
     expect(claim).toMatchObject({ kind: 'claimed', leaseId: secondLeaseId });
     if (claim.kind === 'reserved') throw new Error('Unexpected reserved claim');
+    await expect(database.query<{ permit_id: string }>(`
+      select permit_id from workshop_image_normalization_permits
+      where upload_intent_id = $1
+    `, [secondUploadIntentId], { rowMode: 'object' })).resolves.toMatchObject({
+      rows: [{ permit_id: secondLeaseId }],
+    });
     const pausedPut = blob.pauseNextPut();
     const completion = service.completeNormalization(claim);
     await pausedPut.started;
@@ -1091,6 +1382,13 @@ describe('Drizzle Workshop managed image lifecycle', () => {
     });
     expect(abandoning.rows[0]!.raw_deleted_at).not.toBeNull();
     expect(blob.has(abandoning.rows[0]!.pathname)).toBe(false);
+    const permitsAfterExpiry = await database.query<{
+      count: number | bigint | string;
+    }>(`
+      select count(*) as count from workshop_image_normalization_permits
+      where upload_intent_id = $1
+    `, [secondUploadIntentId], { rowMode: 'object' });
+    expect(Number(permitsAfterExpiry.rows[0]?.count)).toBe(0);
 
     pausedPut.release();
     await expect(completion).rejects.toMatchObject({
@@ -1229,7 +1527,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
       ][Symbol.iterator]();
       const blob = createMemoryBlobPlatform();
       const service = createWorkshopImageAssetService({
-        persistence: createDrizzleWorkshopImageAssetPersistence(),
+        persistence: createDrizzleWorkshopImageAssetPersistence(draftUpdates),
         blobPlatform: blob.platform,
         uploadCallbackUrl:
           'https://workshop.example/workshop/api/internal/blob/upload-completed',

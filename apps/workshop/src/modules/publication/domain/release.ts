@@ -26,8 +26,16 @@ import {
   DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
 } from '@/modules/dymod/domain';
 import { cardComponentIdSchemaV1 } from '@/modules/resolution/domain';
-import { releasePublicationIdSchema } from '@/modules/review/domain';
-import { submissionContentEnvelopeSchemaV1 } from '@/modules/validation/domain';
+import {
+  packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
+} from '@/modules/validation/domain/published-authoring-snapshot';
+export {
+  PackageReleaseAuthoringSnapshotSchemaVersion,
+  packageReleaseAuthoringSnapshotCodec,
+  packageReleaseAuthoringSnapshotDataSchemaV1,
+  packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
+  type PackageReleaseAuthoringSnapshotDataV1,
+} from '@/modules/validation/domain/published-authoring-snapshot';
 
 import { publicationSourceLineageSchemaV2 } from './build-plan';
 import { publicationBuildEnvelopeSchemaV1 } from './build';
@@ -35,6 +43,7 @@ import {
   PUBLICATION_ARTIFACT_CONTENT_TYPE,
   PUBLICATION_ASSET_CONTENT_TYPE,
 } from './object-ledger';
+import { releasePublicationIdSchema } from './release-publication';
 import {
   packageReleaseIdSchema,
   publicationEnvironmentSchema,
@@ -53,70 +62,8 @@ import {
   releaseAssetPathname,
 } from './shared';
 
-export const PackageReleaseAuthoringSnapshotSchemaVersion = 1 as const;
 export const PackageReleaseSchemaVersionV2 = 2 as const;
 export const PackageReleaseSchemaVersion = 3 as const;
-
-/**
- * Versioned published authoring source. It keeps relative README/CSS paths and
- * stable IDs, while nested asset identities remain exact and every asset is
- * rebound to this immutable release for later Draft inheritance.
- */
-export const packageReleaseAuthoringSnapshotDataSchemaV1 = z.object({
-  releaseId: packageReleaseIdSchema,
-  packageRecordId: z.uuidv7(),
-  packageId: publicationPackageIdSchema,
-  version: publicationSourceLineageSchemaV2.shape.version,
-  sourceSubmissionId: publicationSourceLineageSchemaV2.shape.submissionId,
-  sourceContentHash: publicationSourceLineageSchemaV2.shape.contentHash,
-  environment: publicationEnvironmentSchema,
-  content: submissionContentEnvelopeSchemaV1,
-}).superRefine((snapshot, context) => {
-  if (
-    snapshot.content.data.package.id !== snapshot.packageId
-    || snapshot.content.data.package.version !== snapshot.version
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['content', 'data', 'package'],
-      message: 'Release authoring content must match its PackageRelease identity',
-    });
-  }
-  for (const [assetId, asset] of Object.entries(snapshot.content.data.assets)) {
-    if (
-      asset.source.kind !== 'inherited_release'
-      || asset.source.releaseId !== snapshot.releaseId
-      || asset.source.assetId !== assetId
-      || asset.source.blobId !== asset.blobId
-    ) {
-      context.addIssue({
-        code: 'custom',
-        path: ['content', 'data', 'assets', assetId, 'source'],
-        message: 'Published authoring assets must inherit from this exact PackageRelease',
-      });
-      continue;
-    }
-    if (asset.source.environment !== snapshot.environment) {
-      context.addIssue({
-        code: 'custom',
-        path: ['content', 'data', 'assets', assetId, 'source', 'environment'],
-        message: 'Published authoring asset environment must match its PackageRelease',
-      });
-    }
-  }
-});
-
-export const packageReleaseAuthoringSnapshotEnvelopeSchemaV1 = createEnvelopeSchema(
-  PackageReleaseAuthoringSnapshotSchemaVersion,
-  packageReleaseAuthoringSnapshotDataSchemaV1,
-);
-
-export const packageReleaseAuthoringSnapshotCodec = createVersionedEnvelopeCodec({
-  schemaVersion: PackageReleaseAuthoringSnapshotSchemaVersion,
-  dataSchema: packageReleaseAuthoringSnapshotDataSchemaV1,
-  persistedSchema: packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
-});
 
 const packageReleaseRelationIdentityShapeV1 = {
   relationKind: z.enum(['dependency', 'conflict']),
@@ -691,9 +638,6 @@ export const packageReleaseCodec = Object.freeze({
   encodeJson: packageReleaseWriterCodec.encodeJson,
 });
 
-export type PackageReleaseAuthoringSnapshotDataV1 = z.infer<
-  typeof packageReleaseAuthoringSnapshotDataSchemaV1
->;
 export type PackageReleaseRelationV1 = z.infer<
   typeof packageReleaseRelationSchemaV1
 >;

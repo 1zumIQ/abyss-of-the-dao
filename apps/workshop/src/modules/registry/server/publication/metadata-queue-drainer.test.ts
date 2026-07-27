@@ -10,6 +10,9 @@ import type {
 } from '@/modules/dymod/server';
 import type { WorkshopPublicationPersistence } from '@/modules/publication/server';
 import {
+  workshopRegistryPublicationBusinessPort,
+} from '@/modules/publication/server';
+import {
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   registrySnapshotDescriptorWireSchemaV1,
   registrySnapshotPublicationSourceCodec,
@@ -319,6 +322,9 @@ async function createHarness(options: Readonly<{
         },
       };
     },
+    hasQueuedRequests: async () => (
+      request.status === 'pending' || request.status === 'running'
+    ),
     renewClaim: async (_transaction, input) => {
       if (
         request.status !== 'running'
@@ -598,6 +604,7 @@ async function createHarness(options: Readonly<{
     signingKeys,
     trustedPublicKeys,
     contentBaseUrl: CONTENT_BASE,
+    publicationBusiness: workshopRegistryPublicationBusinessPort,
     loadCardManifests: async () => [v51, v52],
     generateId: () => generatedIds[generatedIdIndex++]!,
     now: () => NOW,
@@ -626,6 +633,7 @@ describe('Workshop Registry metadata queue drainer', () => {
       kind: 'card_manifests_changed',
       generation: '2',
       recovery: 'committed',
+      hasMore: false,
     });
 
     expect(harness.getRequest().status).toBe('succeeded');
@@ -640,6 +648,7 @@ describe('Workshop Registry metadata queue drainer', () => {
     await expect(harness.service.drainNextMetadataRequest()).resolves.toMatchObject({
       status: 'succeeded',
       recovery: 'recovered',
+      hasMore: false,
     });
     expect(harness.getRequest().status).toBe('succeeded');
     expect(harness.compareAndSwap).toHaveBeenCalledTimes(1);

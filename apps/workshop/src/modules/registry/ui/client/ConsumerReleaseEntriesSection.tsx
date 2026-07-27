@@ -52,7 +52,7 @@ export function ConsumerReleaseEntriesSection({
                 {entry.defaultEnabled ? '默认开启' : '默认关闭'}
               </RegistryBadge>
               <button
-                className="c-btn c-btn--ghost c-btn--sm"
+                className="c-button c-button--ghost c-button--sm"
                 type="button"
                 aria-expanded={selected}
                 aria-controls={`${regionId}-entry-detail`}

@@ -3,9 +3,12 @@ import { notFound } from 'next/navigation';
 
 import {
   consumerPackagePageCodec,
+  decodeCanonicalWorkshopRouteSegment,
   workshopPackagePagePath,
 } from '@/modules/registry/domain';
-import { ConsumerPackagePage } from '@/modules/registry/ui/client';
+import {
+  WorkshopPreviewConsumerPackagePage,
+} from '@/modules/local-preview/ui/session/WorkshopPreviewRegistryPages';
 
 import {
   isPublicRegistryNotFound,
@@ -27,7 +30,9 @@ async function packagePageData(packageId: string) {
 }
 
 export async function generateMetadata({ params }: PackagePageProps): Promise<Metadata> {
-  const { packageId } = await params;
+  const routePackageId = (await params).packageId;
+  const packageId = decodeCanonicalWorkshopRouteSegment(routePackageId);
+  if (packageId === null) notFound();
   const projection = await packagePageData(packageId);
   const { detail } = consumerPackagePageCodec.decode(projection).data;
   const latestRelease = detail.latestRelease;
@@ -46,9 +51,14 @@ export async function generateMetadata({ params }: PackagePageProps): Promise<Me
 }
 
 export default async function PackagePage({ params }: PackagePageProps) {
-  const { packageId } = await params;
+  const routePackageId = (await params).packageId;
+  const packageId = decodeCanonicalWorkshopRouteSegment(routePackageId);
+  if (packageId === null) notFound();
   const projection = await packagePageData(packageId);
   return (
-    <ConsumerPackagePage initialProjection={projection} packageId={packageId} />
+    <WorkshopPreviewConsumerPackagePage
+      initialProjection={projection}
+      packageId={packageId}
+    />
   );
 }

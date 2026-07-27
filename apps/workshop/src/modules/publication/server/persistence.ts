@@ -143,6 +143,11 @@ export type PublicationAssetTask = Readonly<{
   source: PublicationResolvedAssetSource;
 }>;
 
+export type PublicationAssetWorkInventory = Readonly<{
+  assetObjectCount: number;
+  objectIds: readonly string[];
+}>;
+
 export type PublicationVerifiedAsset = Readonly<{
   ledger: VerifiedPublicationObjectLedgerDataV2 & Readonly<{
     object: Extract<PublicationObjectDescriptorV1, { kind: 'asset' }>;
@@ -300,9 +305,14 @@ export interface WorkshopPublicationPersistence<Transaction> {
       plannedAt: string;
     }>,
   ): Promise<PublicationPersistenceResult<PublicationObjectPlanResult>>;
+  listUnverifiedAssetObjectIds(
+    transaction: Transaction,
+    fence: PublicationFence,
+  ): Promise<PublicationPersistenceResult<PublicationAssetWorkInventory>>;
   listAssetTasks(
     transaction: Transaction,
     fence: PublicationFence,
+    objectIds?: readonly string[],
   ): Promise<PublicationPersistenceResult<readonly PublicationAssetTask[]>>;
   recordObjectWritten(
     transaction: Transaction,

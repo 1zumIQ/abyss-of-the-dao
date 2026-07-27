@@ -1,0 +1,480 @@
+import {
+  consumerDirectoryPageCodec,
+  consumerExactReleasePageCodec,
+  consumerPackagePageCodec,
+  consumerPublisherPageCodec,
+  createPublicIndexQuery,
+  type PublicIndexQuery,
+} from '@/modules/registry/domain';
+import { WorkshopRegistryError } from '@/modules/registry/domain';
+
+import {
+  WorkshopConsumerRegistryQueryError,
+  WorkshopConsumerReleaseContentError,
+  workshopConsumerRegistryQuerySchemaV1,
+  type WorkshopConsumerRegistryClient,
+  type WorkshopConsumerRegistryPinnedBytesV1,
+  type WorkshopConsumerRegistryQueryResultV1,
+  type WorkshopConsumerRegistryQueryV1,
+  type WorkshopConsumerRegistrySessionPort,
+  type WorkshopConsumerRegistrySessionSnapshot,
+  type WorkshopConsumerReleaseContentClient,
+  type WorkshopConsumerReleaseContentRequestOptions,
+  type WorkshopConsumerReleaseContentViewV1,
+} from './consumer-contracts';
+import type {
+  WorkshopConsumerReleaseContentSessionOptions,
+  WorkshopConsumerReleaseContentSessionPort,
+} from './consumer-release-content-session';
+import type {
+  WorkshopConsumerReleaseDocumentFetch,
+} from './authenticated-release-document-fetch';
+import {
+  createWorkshopRegistrySnapshotClient,
+  WorkshopRegistrySnapshotUnavailableError,
+  type WorkshopRegistrySnapshotAcceptance,
+  type WorkshopRegistrySnapshotClient,
+} from './snapshot-client';
+
+const WORKSHOP_REGISTRY_CURRENT_PATHNAME =
+  '/workshop-static/registry/v1/current.json';
+const MAXIMUM_EXPIRY_TIMER_DELAY_MILLISECONDS = 2_147_483_647;
+
+const INITIAL_SNAPSHOT = Object.freeze({
+  status: 'loading',
+  registrySnapshotSource: null,
+  readOnly: true,
+}) satisfies WorkshopConsumerRegistrySessionSnapshot;
+
+type ReleaseContentModule = Readonly<{
+  createWorkshopConsumerReleaseContentSession(
+    options: WorkshopConsumerReleaseContentSessionOptions,
+  ): WorkshopConsumerReleaseContentSessionPort;
+}>;
+
+export type WorkshopConsumerRegistrySessionOptions = Readonly<{
+  createSnapshotClient: () => WorkshopRegistrySnapshotClient;
+  now?: () => number;
+  fetchReleaseDocument?: WorkshopConsumerReleaseDocumentFetch;
+  loadReleaseContentModule?: () => Promise<ReleaseContentModule>;
+  scheduleTimeout?: (
+    callback: () => void,
+    delayMilliseconds: number,
+  ) => ReturnType<typeof setTimeout>;
+  cancelTimeout?: (handle: ReturnType<typeof setTimeout>) => void;
+}>;
+
+function resolveWorkshopRegistryCurrentUrl(publicSiteOrigin: string): string {
+  let origin: URL;
+  try {
+    origin = new URL(publicSiteOrigin);
+  } catch {
+    throw new TypeError('Workshop Registry current URL is invalid');
+  }
+  if (
+    (origin.protocol !== 'https:' && origin.protocol !== 'http:')
+    || origin.origin !== publicSiteOrigin
+    || origin.username !== ''
+    || origin.password !== ''
+  ) {
+    throw new TypeError('Workshop Registry current URL is invalid');
+  }
+  return new URL(WORKSHOP_REGISTRY_CURRENT_PATHNAME, origin).toString();
+}
+
+function defaultLoadReleaseContentModule(): Promise<ReleaseContentModule> {
+  return import('./consumer-release-content-session');
+}
+
+export class WorkshopConsumerRegistrySession
+implements WorkshopConsumerRegistrySessionPort {
+  readonly #createSnapshotClient: () => WorkshopRegistrySnapshotClient;
+  readonly #now: () => number;
+  readonly #fetchReleaseDocument: WorkshopConsumerReleaseDocumentFetch | undefined;
+  readonly #loadReleaseContentModule: () => Promise<ReleaseContentModule>;
+  readonly #scheduleTimeout: NonNullable<
+    WorkshopConsumerRegistrySessionOptions['scheduleTimeout']
+  >;
+  readonly #cancelTimeout: NonNullable<
+    WorkshopConsumerRegistrySessionOptions['cancelTimeout']
+  >;
+  readonly #listeners = new Set<() => void>();
+  #snapshotClient: WorkshopRegistrySnapshotClient | null = null;
+  #acceptance: WorkshopRegistrySnapshotAcceptance | null = null;
+  #query: PublicIndexQuery | null = null;
+  #loadPromise: Promise<WorkshopRegistrySnapshotAcceptance> | null = null;
+  #releaseContentPromise:
+    Promise<WorkshopConsumerReleaseContentSessionPort> | null = null;
+  #snapshot: WorkshopConsumerRegistrySessionSnapshot = INITIAL_SNAPSHOT;
+  #expiryTimer: ReturnType<typeof setTimeout> | null = null;
+  #connectionLeases = 0;
+  #connectionGeneration = 0;
+  #disposed = false;
+
+  readonly consumerRegistry: WorkshopConsumerRegistryClient = Object.freeze({
+    query: (query) => this.#queryConsumerRegistry(query),
+  });
+
+  readonly releaseContent: WorkshopConsumerReleaseContentClient = Object.freeze({
+    open: (packageId, version, options) => (
+      this.#openReleaseContent(packageId, version, options)
+    ),
+    query: (packageId, version, view, options) => (
+      this.#queryReleaseContent(packageId, version, view, options)
+    ),
+  });
+
+  constructor(options: WorkshopConsumerRegistrySessionOptions) {
+    this.#createSnapshotClient = options.createSnapshotClient;
+    this.#now = options.now ?? Date.now;
+    this.#fetchReleaseDocument = options.fetchReleaseDocument;
+    this.#loadReleaseContentModule = options.loadReleaseContentModule
+      ?? defaultLoadReleaseContentModule;
+    this.#scheduleTimeout = options.scheduleTimeout ?? setTimeout;
+    this.#cancelTimeout = options.cancelTimeout ?? clearTimeout;
+  }
+
+  readonly getSnapshot = (): WorkshopConsumerRegistrySessionSnapshot => (
+    this.#snapshot
+  );
+
+  readonly getServerSnapshot = (): WorkshopConsumerRegistrySessionSnapshot => (
+    INITIAL_SNAPSHOT
+  );
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  };
+
+  connect(): () => void {
+    if (this.#disposed) {
+      throw new WorkshopRegistrySnapshotUnavailableError();
+    }
+    this.#connectionLeases += 1;
+    this.#connectionGeneration += 1;
+    void this.retry();
+    let active = true;
+    return () => {
+      if (!active) return;
+      active = false;
+      if (this.#disposed) return;
+      this.#connectionLeases -= 1;
+      if (this.#connectionLeases !== 0) return;
+      const cleanupGeneration = ++this.#connectionGeneration;
+      globalThis.queueMicrotask(() => {
+        if (
+          !this.#disposed
+          && this.#connectionLeases === 0
+          && this.#connectionGeneration === cleanupGeneration
+        ) {
+          this.#dispose();
+        }
+      });
+    };
+  }
+
+  readonly retry = async (): Promise<boolean> => {
+    if (this.#disposed) return false;
+    if (this.#acceptance) {
+      this.#refreshFreshnessState();
+      return this.#snapshot.status === 'ready';
+    }
+    try {
+      await this.#ensureLoaded();
+      return this.#snapshot.status === 'ready';
+    } catch {
+      return false;
+    }
+  };
+
+  readonly copyPinnedBytesForPreview = async ():
+    Promise<WorkshopConsumerRegistryPinnedBytesV1> => {
+    const acceptance = await this.#ensureLoaded();
+    acceptance.handle.assertFreshAt(this.#now());
+    return Object.freeze({
+      source: acceptance.source,
+      descriptorBytes: acceptance.handle.copyDescriptorBytes(),
+      indexBytes: acceptance.handle.copyIndexBytes(),
+    });
+  };
+
+  async #queryConsumerRegistry(
+    queryInput: WorkshopConsumerRegistryQueryV1,
+  ): Promise<WorkshopConsumerRegistryQueryResultV1> {
+    const parsed = workshopConsumerRegistryQuerySchemaV1.safeParse(queryInput);
+    if (!parsed.success) {
+      throw new WorkshopConsumerRegistryQueryError('QUERY_INVALID');
+    }
+    try {
+      await this.#ensureLoaded();
+      const query = this.#query;
+      if (!query) {
+        throw new WorkshopConsumerRegistryQueryError('REGISTRY_NOT_READY');
+      }
+      const request = parsed.data;
+      if (request.kind === 'directory') {
+        return {
+          kind: 'directory',
+          projection: consumerDirectoryPageCodec.encode(
+            await query.getConsumerDirectoryPage(request.query),
+          ),
+        };
+      }
+      if (request.kind === 'publisher') {
+        return {
+          kind: 'publisher',
+          projection: consumerPublisherPageCodec.encode(
+            await query.getConsumerPublisherPage(
+              request.publisherId,
+              request.query,
+            ),
+          ),
+        };
+      }
+      if (request.kind === 'latest-package') {
+        return {
+          kind: 'latest-package',
+          projection: consumerPackagePageCodec.encode(
+            query.getConsumerPackagePage(request.packageId),
+          ),
+        };
+      }
+      return {
+        kind: 'exact-release',
+        projection: consumerExactReleasePageCodec.encode(
+          query.getConsumerExactReleasePage(
+            request.packageId,
+            request.version,
+          ),
+        ),
+      };
+    } catch (error) {
+      const notFound = this.#notFoundResult(parsed.data, error);
+      if (notFound) return notFound;
+      if (error instanceof WorkshopConsumerRegistryQueryError) throw error;
+      if (error instanceof WorkshopRegistrySnapshotUnavailableError) {
+        throw new WorkshopConsumerRegistryQueryError('REGISTRY_NOT_READY');
+      }
+      throw new WorkshopConsumerRegistryQueryError(
+        error instanceof WorkshopRegistryError ? 'QUERY_INVALID' : 'INTERNAL',
+      );
+    }
+  }
+
+  #notFoundResult(
+    query: WorkshopConsumerRegistryQueryV1,
+    error: unknown,
+  ): WorkshopConsumerRegistryQueryResultV1 | null {
+    if (!(error instanceof WorkshopRegistryError)) return null;
+    if (
+      query.kind === 'publisher'
+      && error.code === 'PUBLISHER_NOT_FOUND'
+    ) {
+      return { kind: 'not-found', resource: 'publisher' };
+    }
+    if (
+      (query.kind === 'latest-package' || query.kind === 'exact-release')
+      && error.code === 'PACKAGE_NOT_FOUND'
+    ) {
+      return { kind: 'not-found', resource: 'package' };
+    }
+    if (
+      query.kind === 'exact-release'
+      && error.code === 'RELEASE_NOT_FOUND'
+    ) {
+      return { kind: 'not-found', resource: 'release' };
+    }
+    return null;
+  }
+
+  async #openReleaseContent(
+    packageId: string,
+    version: string,
+    options: WorkshopConsumerReleaseContentRequestOptions = {},
+  ) {
+    const acceptance = await this.#ensureLoaded();
+    const existingReleaseContent = this.#releaseContentPromise;
+    if (existingReleaseContent) {
+      return (await existingReleaseContent).open(packageId, version, options);
+    }
+    if (!acceptance.handle.isFreshAt(this.#now())) {
+      this.#refreshFreshnessState();
+      throw new WorkshopConsumerReleaseContentError('SNAPSHOT_EXPIRED');
+    }
+    const releaseContent = await this.#getReleaseContentSession(acceptance);
+    return releaseContent.open(packageId, version, options);
+  }
+
+  async #queryReleaseContent(
+    packageId: string,
+    version: string,
+    view: WorkshopConsumerReleaseContentViewV1,
+    options: WorkshopConsumerReleaseContentRequestOptions = {},
+  ) {
+    const releaseContent = this.#releaseContentPromise;
+    if (!releaseContent) {
+      throw new WorkshopConsumerReleaseContentError('CONTENT_NOT_LOADED');
+    }
+    return (await releaseContent).query(packageId, version, view, options);
+  }
+
+  #getReleaseContentSession(
+    acceptance: WorkshopRegistrySnapshotAcceptance,
+  ): Promise<WorkshopConsumerReleaseContentSessionPort> {
+    if (this.#releaseContentPromise) return this.#releaseContentPromise;
+    const pending = this.#loadReleaseContentModule().then((module) => {
+      const session = module.createWorkshopConsumerReleaseContentSession({
+        handle: acceptance.handle,
+        now: this.#now,
+        fetch: this.#fetchReleaseDocument,
+      });
+      if (this.#disposed) {
+        session.dispose();
+        throw new WorkshopConsumerReleaseContentError('INTERNAL');
+      }
+      return session;
+    });
+    this.#releaseContentPromise = pending;
+    void pending.catch(() => {
+      if (this.#releaseContentPromise === pending) {
+        this.#releaseContentPromise = null;
+      }
+    });
+    return pending;
+  }
+
+  #ensureLoaded(): Promise<WorkshopRegistrySnapshotAcceptance> {
+    if (this.#disposed) {
+      return Promise.reject(new WorkshopRegistrySnapshotUnavailableError());
+    }
+    if (this.#acceptance) {
+      this.#refreshFreshnessState();
+      return Promise.resolve(this.#acceptance);
+    }
+    if (this.#loadPromise) return this.#loadPromise;
+    this.#setSnapshot(INITIAL_SNAPSHOT);
+    let snapshotClient = this.#snapshotClient;
+    if (!snapshotClient) {
+      try {
+        snapshotClient = this.#createSnapshotClient();
+        this.#snapshotClient = snapshotClient;
+      } catch (error) {
+        this.#setSnapshot(Object.freeze({
+          status: 'failed',
+          registrySnapshotSource: null,
+          readOnly: true,
+        }));
+        return Promise.reject(
+          error instanceof Error
+            ? error
+            : new WorkshopRegistrySnapshotUnavailableError(),
+        );
+      }
+    }
+    const pending = snapshotClient.load().then((acceptance) => {
+      const query = createPublicIndexQuery(
+        acceptance.handle.index,
+        acceptance.handle.descriptor.contentBaseUrl,
+      );
+      if (this.#disposed) {
+        throw new WorkshopRegistrySnapshotUnavailableError();
+      }
+      this.#acceptance = acceptance;
+      this.#query = query;
+      this.#refreshFreshnessState();
+      return acceptance;
+    }).catch((error: unknown) => {
+      if (!this.#disposed) {
+        this.#setSnapshot(Object.freeze({
+          status: 'failed',
+          registrySnapshotSource: null,
+          readOnly: true,
+        }));
+      }
+      throw error;
+    }).finally(() => {
+      if (this.#loadPromise === pending) this.#loadPromise = null;
+    });
+    this.#loadPromise = pending;
+    return pending;
+  }
+
+  #refreshFreshnessState(): void {
+    const acceptance = this.#acceptance;
+    if (!acceptance || this.#disposed) return;
+    const fresh = acceptance.handle.isFreshAt(this.#now());
+    this.#setSnapshot(Object.freeze({
+      status: fresh ? 'ready' : 'expired',
+      registrySnapshotSource: acceptance.source,
+      readOnly: !fresh,
+    }));
+    if (fresh) this.#scheduleExpiry();
+    else this.#clearExpiryTimer();
+  }
+
+  #scheduleExpiry(): void {
+    this.#clearExpiryTimer();
+    const acceptance = this.#acceptance;
+    if (!acceptance) return;
+    const remaining = acceptance.handle.expiresAtEpochMilliseconds - this.#now();
+    if (remaining <= 0) {
+      this.#refreshFreshnessState();
+      return;
+    }
+    this.#expiryTimer = this.#scheduleTimeout(
+      () => {
+        this.#expiryTimer = null;
+        this.#refreshFreshnessState();
+      },
+      Math.min(remaining, MAXIMUM_EXPIRY_TIMER_DELAY_MILLISECONDS),
+    );
+  }
+
+  #clearExpiryTimer(): void {
+    if (this.#expiryTimer === null) return;
+    this.#cancelTimeout(this.#expiryTimer);
+    this.#expiryTimer = null;
+  }
+
+  #setSnapshot(snapshot: WorkshopConsumerRegistrySessionSnapshot): void {
+    if (
+      this.#snapshot.status === snapshot.status
+      && this.#snapshot.registrySnapshotSource
+        === snapshot.registrySnapshotSource
+      && this.#snapshot.readOnly === snapshot.readOnly
+    ) return;
+    this.#snapshot = snapshot;
+    for (const listener of this.#listeners) listener();
+  }
+
+  #dispose(): void {
+    if (this.#disposed) return;
+    this.#disposed = true;
+    this.#clearExpiryTimer();
+    this.#snapshotClient?.dispose?.();
+    const releaseContent = this.#releaseContentPromise;
+    if (releaseContent) {
+      void releaseContent.then(
+        (session) => session.dispose(),
+        () => undefined,
+      );
+    }
+    this.#listeners.clear();
+  }
+}
+
+export function createWorkshopConsumerRegistrySession(
+  options: WorkshopConsumerRegistrySessionOptions,
+): WorkshopConsumerRegistrySession {
+  return new WorkshopConsumerRegistrySession(options);
+}
+
+export function createBrowserWorkshopConsumerRegistrySession():
+  WorkshopConsumerRegistrySession {
+  return createWorkshopConsumerRegistrySession({
+    createSnapshotClient: () => createWorkshopRegistrySnapshotClient({
+      currentUrl: resolveWorkshopRegistryCurrentUrl(globalThis.location.origin),
+    }),
+  });
+}

@@ -95,6 +95,7 @@ export function DraftEditorProvider({
   const [flushPendingNavigation, setFlushPendingNavigation] = useState(false);
   const [conflictDialogOpen, setConflictDialogOpen] = useState(false);
   const conflictDecision = useRef<((reload: boolean) => void) | null>(null);
+  const conflictDialogReturnFocus = useRef<HTMLElement | null>(null);
   const shouldDiscardOnUnmount = useCallback(() => discardOnUnmount.current, []);
   const discardAndReload = useCallback(() => {
     // The author confirmed discarding local input; reload without the native
@@ -105,11 +106,18 @@ export function DraftEditorProvider({
   // Conflict resolution is a page-level decision: the dialog stays open until
   // the author picks, and every guarded entry point (link click, history
   // traversal) awaits the same decision callback.
+  const rememberConflictDialogReturnFocus = useCallback(() => {
+    const activeElement = document.activeElement;
+    conflictDialogReturnFocus.current = activeElement instanceof HTMLElement
+      ? activeElement
+      : null;
+  }, []);
   const requestConflictDecision = useCallback(() => new Promise<boolean>((resolve) => {
     conflictDecision.current?.(false);
     conflictDecision.current = resolve;
+    rememberConflictDialogReturnFocus();
     setConflictDialogOpen(true);
-  }), []);
+  }), [rememberConflictDialogReturnFocus]);
   const handleConflictDialogChange = useCallback((open: boolean) => {
     setConflictDialogOpen(open);
     if (!open) {
@@ -122,6 +130,13 @@ export function DraftEditorProvider({
     conflictDecision.current = null;
     discardAndReload();
   }, [discardAndReload]);
+  const restoreConflictDialogFocus = useCallback((event: Event) => {
+    const returnFocus = conflictDialogReturnFocus.current;
+    conflictDialogReturnFocus.current = null;
+    if (!returnFocus?.isConnected) return;
+    event.preventDefault();
+    returnFocus.focus();
+  }, []);
   const contextValue = useMemo(() => ({
     coordinator,
     shouldDiscardOnUnmount,
@@ -431,11 +446,12 @@ export function DraftEditorProvider({
       }
       // Conflict stays blocking (see DraftMutationCoordinator.#block); the only
       // way forward is discarding local input and reloading the latest draft.
+      rememberConflictDialogReturnFocus();
       setConflictDialogOpen(true);
     };
     document.addEventListener('click', guardInternalNavigation, true);
     return () => document.removeEventListener('click', guardInternalNavigation, true);
-  }, [coordinator]);
+  }, [coordinator, rememberConflictDialogReturnFocus]);
 
   return (
     <DraftEditorContext.Provider value={contextValue}>
@@ -453,6 +469,7 @@ export function DraftEditorProvider({
         confirmLabel="重新载入"
         destructive
         onConfirm={handleConflictConfirm}
+        onCloseAutoFocus={restoreConflictDialogFocus}
       />
     </DraftEditorContext.Provider>
   );
@@ -484,8 +501,42 @@ export function useDraftCoordinatorSnapshot(): DraftCoordinatorSnapshot {
   );
 }
 
+export function useDraftCoordinatorSelector<Value>(
+  selector: (snapshot: DraftCoordinatorSnapshot) => Value,
+): Value {
+  const coordinator = useDraftCoordinator();
+  const getSelectedSnapshot = useCallback(
+    () => selector(coordinator.getSnapshot()),
+    [coordinator, selector],
+  );
+  return useSyncExternalStore(
+    coordinator.subscribe,
+    getSelectedSnapshot,
+    getSelectedSnapshot,
+  );
+}
+
+export function useDraftSectionSnapshot<Value>(
+  sectionId: string | null,
+): DraftSectionSnapshot<Value> | undefined {
+  const coordinator = useDraftCoordinator();
+  const subscribe = useCallback(
+    (listener: () => void) => sectionId === null
+      ? () => undefined
+      : coordinator.subscribeSection(sectionId, listener),
+    [coordinator, sectionId],
+  );
+  const getSnapshot = useCallback(
+    () => sectionId === null
+      ? undefined
+      : coordinator.getSectionSnapshot<Value>(sectionId),
+    [coordinator, sectionId],
+  );
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+}
+
 export type DraftSectionController<Value> = Readonly<{
-  snapshot: DraftSectionSnapshot<Value>;
+  readonly snapshot: DraftSectionSnapshot<Value>;
   update: (value: Value) => void;
   flush: () => Promise<void>;
   reconcile: () => Promise<DraftSectionRead<Value>>;
@@ -524,28 +575,62 @@ export function useDraftSection<Value>(
     };
   }, [coordinator, firstRead, sectionId, shouldDiscardOnUnmount, stableAdapter]);
 
-  const store = useSyncExternalStore(
-    coordinator.subscribe,
-    coordinator.getSnapshot,
-    coordinator.getSnapshot,
+  const subscribe = useCallback(
+    (listener: () => void) => coordinator.subscribeSection(sectionId, listener),
+    [coordinator, sectionId],
   );
-  const snapshot = (store.sections[sectionId] as DraftSectionSnapshot<Value> | undefined) ?? {
+  const fallbackSnapshot = useMemo<DraftSectionSnapshot<Value>>(() => Object.freeze({
     value: firstRead.value,
     generation: 0,
     savedGeneration: 0,
     state: 'clean',
     message: null,
-  };
-
-  return {
-    snapshot,
-    update: (value) => coordinator.update(sectionId, value),
-    flush: () => coordinator.flush(sectionId),
-    reconcile: () => coordinator.reconcile<Value>(sectionId),
-    structural: (mutate, reloadSectionIds) => coordinator.structural(
+  }), [firstRead.value]);
+  const getSectionSnapshot = useCallback(
+    () => coordinator.getSectionSnapshot<Value>(sectionId) ?? fallbackSnapshot,
+    [coordinator, fallbackSnapshot, sectionId],
+  );
+  useSyncExternalStore(
+    subscribe,
+    getSectionSnapshot,
+    getSectionSnapshot,
+  );
+  const update = useCallback(
+    (value: Value) => coordinator.update(sectionId, value),
+    [coordinator, sectionId],
+  );
+  const flush = useCallback(
+    () => coordinator.flush(sectionId),
+    [coordinator, sectionId],
+  );
+  const reconcile = useCallback(
+    () => coordinator.reconcile<Value>(sectionId),
+    [coordinator, sectionId],
+  );
+  const structural = useCallback((
+    mutate: (expectedRevision: number) => Promise<DraftStructuralMutationResult>,
+    reloadSectionIds?: readonly string[],
+  ) => coordinator.structural(
       sectionId,
       mutate,
       reloadSectionIds,
-    ),
-  };
+    ), [coordinator, sectionId]);
+
+  return useMemo(() => Object.freeze({
+    get snapshot() {
+      return coordinator.getSectionSnapshot<Value>(sectionId) ?? fallbackSnapshot;
+    },
+    update,
+    flush,
+    reconcile,
+    structural,
+  }), [
+    coordinator,
+    fallbackSnapshot,
+    flush,
+    reconcile,
+    sectionId,
+    structural,
+    update,
+  ]);
 }

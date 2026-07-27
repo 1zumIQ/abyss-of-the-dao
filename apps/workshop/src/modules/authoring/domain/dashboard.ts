@@ -1,5 +1,6 @@
 import { WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES } from '@/modules/assets/domain';
 import { packageTitleInputSchema, packageVersionSchema } from '@/modules/content/domain';
+import { releasePublicationIdSchema } from '@/modules/publication/domain/release-publication';
 import { z } from 'zod';
 
 import {
@@ -14,7 +15,6 @@ const timestampSchema = z.iso.datetime({ offset: true });
 const releaseIdSchema = z.uuidv7();
 const submissionIdSchema = z.uuidv7();
 const validationRunIdSchema = z.uuidv7();
-const releasePublicationIdSchema = z.uuidv7();
 
 export const workshopAuthoringDashboardStageSchemaV1 = z.enum([
   'draft',

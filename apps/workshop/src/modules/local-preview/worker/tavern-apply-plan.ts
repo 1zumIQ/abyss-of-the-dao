@@ -1,5 +1,6 @@
 import {
   formatWorkshopManagedEntryMarkerV1,
+  workshopTavernApplyPlanSchemaV1,
   type WorkshopTavernApplyPlanV1,
 } from '@daoyuan/catalog/embed/protocol';
 import {
@@ -22,7 +23,6 @@ import type {
 
 import {
   workshopTavernApplyPlanWorkerResponseSchemaV1,
-  workshopTavernApplyPlanDraftSchemaV1,
   type WorkshopTavernApplyPlanWorkerResponseV1,
 } from './tavern-apply-protocol';
 
@@ -41,6 +41,21 @@ type TavernPlanInput = Readonly<{
 
 function releaseKey(packageId: string, version: string): string {
   return `${packageId}\u0000${version}`;
+}
+
+function installationReleaseIsUnchanged(
+  input: TavernPlanInput,
+  release: WorkshopTavernApplyPlanV1['packages'][number]['release'],
+): boolean {
+  const installed = input.snapshot.tavern?.installation?.packages.find(
+    (candidate) => (
+      candidate.packageId === release.packageId
+      && candidate.version === release.version
+    ),
+  );
+  return installed !== undefined
+    && installed.artifactSha256 === release.artifact.sha256
+    && installed.releaseDocumentSha256 === release.releaseDocumentSha256;
 }
 
 function currentRegexIds(input: TavernPlanInput): ReadonlyMap<string, string> {
@@ -201,19 +216,20 @@ export function createWorkshopTavernApplyPlanDraft(
       throw new TypeError('Workshop Tavern package inventory is not exact');
     }
     packages.push({ release, entries: packageEntries });
-    releaseDocuments.push({
-      release,
-      bytes: hydrated.canonicalBytes,
-    });
+    if (!installationReleaseIsUnchanged(input, release)) {
+      releaseDocuments.push({
+        release,
+        bytes: hydrated.canonicalBytes,
+      });
+    }
   }
 
   const proposalComponents = new Map(input.proposal.components.map(
     (component) => [component.id, component],
   ));
-  const primarySwitches: Array<{
-    sourceIndex: number;
-    enabled: boolean;
-  }> = [];
+  const primarySwitches: WorkshopTavernApplyPlanV1['primarySwitches'][number][]
+    = [];
+  const sourceIds = new Set<string>();
   for (const component of input.binding.manifest.components) {
     const proposed = proposalComponents.get(component.id);
     if (!proposed) throw new TypeError('Workshop Tavern component is missing');
@@ -237,12 +253,26 @@ export function createWorkshopTavernApplyPlanDraft(
         throw new TypeError('Workshop Tavern primary switch is not exact');
       }
       if (binding.enabled !== enabled) {
-        primarySwitches.push({ sourceIndex: binding.sourceIndex, enabled });
+        const source = input.snapshot.tavern?.worldbookSources[
+          binding.sourceIndex
+        ];
+        if (
+          !source
+          || source.source !== 'primary'
+          || sourceIds.has(source.sourceId)
+        ) {
+          throw new TypeError('Workshop Tavern primary switch is not exact');
+        }
+        sourceIds.add(source.sourceId);
+        primarySwitches.push({
+          sourceId: source.sourceId,
+          enabled,
+        });
       }
     }
   }
 
-  const plan = workshopTavernApplyPlanDraftSchemaV1.parse({
+  const plan = workshopTavernApplyPlanSchemaV1.parse({
     snapshotId: input.snapshotId,
     registry: {
       trustDomain: input.descriptor.trustDomain,

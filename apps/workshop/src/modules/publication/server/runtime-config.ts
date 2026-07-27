@@ -5,7 +5,7 @@ import { z } from 'zod';
 import {
   publicationPublicOriginSchema,
   type PublicationEnvironment,
-} from '@/modules/publication/domain';
+} from '@/modules/publication/domain/shared';
 
 export const WORKSHOP_PUBLICATION_RUNTIME_ENVIRONMENT_VARIABLES = Object.freeze({
   publicBlobOrigin: 'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN',

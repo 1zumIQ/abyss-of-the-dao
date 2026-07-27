@@ -626,18 +626,43 @@ describe('Workshop Registry persistence migration', () => {
         '${'d'.repeat(64)}'
       )
     `);
+    const publisherRequestId = '01890d57-02d8-7cc1-98a1-123456789c24';
     await database.exec(`
       insert into workshop_registry_publication_requests (
         request_id, environment, trust_domain, kind, idempotency_key,
         source_changed_at, source_envelope, source_hash
       ) values (
-        '01890d57-02d8-7cc1-98a1-123456789c24', 'preview', 'preview',
+        '${publisherRequestId}', 'preview', 'preview',
         'publisher_profile_changed', 'publisher-profile:test',
         '${governanceSourceChangedAt}',
         '${createPublisherProfileSourceEnvelope({ schemaVersion: 1 })}',
         '${'e'.repeat(64)}'
       )
     `);
+    const queued = await database.query<{
+      follows_previous: boolean | null;
+      queue_ordinal: string;
+      request_id: string;
+    }>(`
+      select request_id, queue_ordinal::text,
+        queue_ordinal = lag(queue_ordinal) over (order by queue_ordinal) + 1
+          as follows_previous
+      from workshop_registry_publication_requests
+      where request_id in ('${secondRequestId}', '${publisherRequestId}')
+      order by queue_ordinal
+    `);
+    expect(queued.rows).toEqual([
+      {
+        request_id: secondRequestId,
+        queue_ordinal: expect.any(String),
+        follows_previous: null,
+      },
+      {
+        request_id: publisherRequestId,
+        queue_ordinal: expect.any(String),
+        follows_previous: true,
+      },
+    ]);
     await expect(database.exec(`
       update workshop_registry_publication_requests
       set status = 'running',

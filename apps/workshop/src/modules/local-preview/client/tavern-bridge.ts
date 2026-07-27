@@ -8,7 +8,6 @@ import {
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernFailureDiagnosticV2,
   type WorkshopTavernHostMessage,
-  type WorkshopTavernSnapshotV1,
 } from '@daoyuan/catalog/embed/protocol';
 
 const TAVERN_ACTION_TIMEOUT_MS = 20_000;
@@ -22,7 +21,12 @@ export type WorkshopTavernBridgeState =
   }>
   | Readonly<{
     status: 'invalidated';
-    reason: 'character-changed' | 'closed' | 'reloaded' | 'protocol';
+    reason:
+      | 'apply-outcome-unknown'
+      | 'character-changed'
+      | 'closed'
+      | 'reloaded'
+      | 'protocol';
   }>;
 
 export type WorkshopTavernBridgeClient = Readonly<{
@@ -30,7 +34,7 @@ export type WorkshopTavernBridgeClient = Readonly<{
   getSnapshot(): WorkshopTavernBridgeState;
   getServerSnapshot(): WorkshopTavernBridgeState;
   subscribe(listener: () => void): () => void;
-  captureSnapshot(): Promise<WorkshopTavernSnapshotV1>;
+  captureSnapshot(): Promise<WorkshopTavernCapturedSnapshotV1>;
   prepareApply(
     plan: WorkshopTavernApplyPlanV1,
     artifacts: readonly WorkshopTavernArtifactTransferV1[],
@@ -40,6 +44,11 @@ export type WorkshopTavernBridgeClient = Readonly<{
     onState?: (state: WorkshopTavernApplyStateV1) => void,
   ): Promise<WorkshopTavernApplyResultV1>;
   cancelPrepared(): Promise<void>;
+}>;
+
+export type WorkshopTavernCapturedSnapshotV1 = Readonly<{
+  snapshotId: string;
+  snapshotBytes: Uint8Array;
 }>;
 
 export type WorkshopTavernPreparedApplyV1 = Readonly<{
@@ -62,10 +71,12 @@ export class WorkshopTavernBridgeActionError extends Error {
   readonly code = 'WORKSHOP_TAVERN_BRIDGE_ACTION_FAILED' as const;
 
   constructor(
-    readonly controllerCode: Extract<
-      WorkshopTavernHostMessage,
-      { type: 'failure' }
-    >['code'],
+    readonly controllerCode:
+      | Extract<
+        WorkshopTavernHostMessage,
+        { type: 'failure' }
+      >['code']
+      | 'apply-outcome-unknown',
     readonly partial: boolean,
     readonly diagnostic?: WorkshopTavernFailureDiagnosticV2,
   ) {
@@ -93,7 +104,7 @@ type PendingActionBase = Readonly<{
 type PendingAction =
   | (PendingActionBase & Readonly<{
     kind: 'capture';
-    resolve(snapshot: WorkshopTavernSnapshotV1): void;
+    resolve(snapshot: WorkshopTavernCapturedSnapshotV1): void;
   }>)
   | (PendingActionBase & Readonly<{
     kind: 'prepare';
@@ -148,6 +159,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   let leases = 0;
   let state = UNAVAILABLE_STATE;
   let connection: Connection | null = null;
+  let applyOutcomeUnknown = false;
 
   function publish(next: WorkshopTavernBridgeState): void {
     if (
@@ -187,6 +199,22 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     connection?.port.close();
     connection = null;
     publish(next);
+  }
+
+  function invalidateUnknownApply(actionId: string): void {
+    const pending = pendingActions.get(actionId);
+    if (pending?.kind !== 'apply') return;
+    pendingActions.delete(actionId);
+    clearTimer(pending.timer);
+    pending.reject(new WorkshopTavernBridgeActionError(
+      'apply-outcome-unknown',
+      true,
+    ));
+    applyOutcomeUnknown = true;
+    closeConnection({
+      status: 'invalidated',
+      reason: 'apply-outcome-unknown',
+    });
   }
 
   function receivePortMessage(event: MessageEvent<unknown>): void {
@@ -235,7 +263,10 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     if (message.type === 'snapshot' && pending.kind === 'capture') {
       pendingActions.delete(message.actionId);
       clearTimer(pending.timer);
-      pending.resolve(message.snapshot);
+      pending.resolve(Object.freeze({
+        snapshotId: message.snapshotId,
+        snapshotBytes: message.snapshotBytes,
+      }));
       return;
     }
     if (message.type === 'prepared' && pending.kind === 'prepare') {
@@ -276,6 +307,8 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
 
   function receiveWindowMessage(event: MessageEvent<unknown>): void {
     if (
+      applyOutcomeUnknown
+      ||
       event.source !== options.targetWindow.parent
       || !isExactHttpOrigin(event.origin)
       || event.ports.length !== 1
@@ -311,6 +344,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     connect(): () => void {
       leases += 1;
       if (leases === 1) {
+        applyOutcomeUnknown = false;
         options.targetWindow.addEventListener('message', receiveWindowMessage);
         options.targetWindow.addEventListener('pagehide', onPageHide);
         publish(
@@ -328,6 +362,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
           options.targetWindow.removeEventListener('message', receiveWindowMessage);
           options.targetWindow.removeEventListener('pagehide', onPageHide);
           closeConnection(UNAVAILABLE_STATE);
+          applyOutcomeUnknown = false;
         }
       };
     },
@@ -337,7 +372,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    captureSnapshot(): Promise<WorkshopTavernSnapshotV1> {
+    captureSnapshot(): Promise<WorkshopTavernCapturedSnapshotV1> {
       const active = connection;
       if (!active || state.status !== 'ready') {
         return Promise.reject(new Error('Workshop Tavern controller is unavailable'));
@@ -416,8 +451,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       const actionId = createActionId();
       return new Promise((resolve, reject) => {
         const timer = setTimer(() => {
-          pendingActions.delete(actionId);
-          reject(new Error('Workshop Tavern apply timed out'));
+          invalidateUnknownApply(actionId);
         }, TAVERN_ACTION_TIMEOUT_MS);
         pendingActions.set(actionId, {
           kind: 'apply',
@@ -464,6 +498,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
 }
 
 let browserClient: WorkshopTavernBridgeClient | null = null;
+let browserDocumentLeaseRelease: (() => void) | null = null;
 const SERVER_BRIDGE_CLIENT: WorkshopTavernBridgeClient = Object.freeze({
   connect: () => () => undefined,
   getSnapshot: () => UNAVAILABLE_STATE,
@@ -485,4 +520,25 @@ export function getBrowserWorkshopTavernBridgeClient(): WorkshopTavernBridgeClie
   if (typeof window === 'undefined') return SERVER_BRIDGE_CLIENT;
   browserClient ??= createWorkshopTavernBridgeClient({ targetWindow: window });
   return browserClient;
+}
+
+/**
+ * Lazily owns one Tavern bridge lease for the current document. Route owners
+ * intentionally receive no disposer: only pagehide ends this document-scoped
+ * capability, including when the document enters the back-forward cache.
+ */
+export function activateBrowserWorkshopTavernBridgeForDocument(): void {
+  if (typeof window === 'undefined' || browserDocumentLeaseRelease !== null) {
+    return;
+  }
+  const targetWindow = window;
+  const disconnect = getBrowserWorkshopTavernBridgeClient().connect();
+  const release = () => {
+    if (browserDocumentLeaseRelease !== release) return;
+    browserDocumentLeaseRelease = null;
+    targetWindow.removeEventListener('pagehide', release);
+    disconnect();
+  };
+  browserDocumentLeaseRelease = release;
+  targetWindow.addEventListener('pagehide', release);
 }

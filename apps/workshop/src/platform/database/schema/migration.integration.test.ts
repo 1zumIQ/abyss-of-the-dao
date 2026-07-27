@@ -55,12 +55,39 @@ describe('Workshop PostgreSQL foundation', () => {
     const migrations = await database.query<{ count: number }>(`
       select count(*)::int as count from drizzle.__workshop_migrations
     `);
-    expect(migrations.rows[0]?.count).toBeGreaterThanOrEqual(2);
+    expect(migrations.rows[0]?.count).toBe(15);
     const result = await database.query<{ package_id: string }>(
       'select package_id from workshop_packages where package_record_id = $1',
       [packageRecordId],
     );
     expect(result.rows).toEqual([{ package_id: `mod:${publisherId}.snow` }]);
+    const profileDefaults = await database.query<{
+      identity_snapshot_observed: boolean;
+      public_projection_revision: number;
+      security_revision: number;
+    }>(`
+      select
+        identity_snapshot_observed_at is not null as identity_snapshot_observed,
+        public_projection_revision::int,
+        security_revision::int
+      from workshop_publisher_profiles
+      where profile_id = $1
+    `, [profileId]);
+    expect(profileDefaults.rows).toEqual([{
+      identity_snapshot_observed: true,
+      public_projection_revision: 0,
+      security_revision: 0,
+    }]);
+    await expect(database.exec(`
+      insert into workshop_publisher_profiles (
+        profile_id, discord_subject_key, publisher_id,
+        last_known_username, last_known_display_name, security_revision
+      ) values (
+        '01890d57-02d8-7cc1-98a1-123456789ac6',
+        'dsk_v1_${'e'.repeat(64)}', 'pub_v1_${'e'.repeat(32)}',
+        'invalid', 'Invalid', -1
+      )
+    `)).rejects.toThrow('workshop_publisher_profiles_security_revision_range');
     await expect(database.exec(
       `update workshop_packages set slug = 'renamed' where package_record_id = '${packageRecordId}'`,
     )).rejects.toThrow('Workshop package identity is immutable');
@@ -75,6 +102,201 @@ describe('Workshop PostgreSQL foundation', () => {
         '${profileId}', '${publisherId}', '${profileId}'
       )
     `)).rejects.toThrow('workshop_packages_slug_length');
+  });
+
+  it('enforces package availability as a monotonic state machine', async () => {
+    const initial = await database.query<{
+      active: boolean;
+      availability_revision: number;
+      starts_at_creation: boolean;
+    }>(`
+      select deleted_at is null and deleted_by_profile_id is null as active,
+        availability_revision,
+        availability_updated_at = created_at as starts_at_creation
+      from workshop_packages
+      where package_record_id = $1
+    `, [packageRecordId]);
+    expect(initial.rows).toEqual([{
+      active: true,
+      availability_revision: 0,
+      starts_at_creation: true,
+    }]);
+
+    await expect(database.query(`
+      insert into workshop_packages (
+        package_record_id, type, slug, owner_profile_id, publisher_id,
+        created_by_profile_id, created_at, updated_at,
+        availability_revision, availability_updated_at
+      ) values (
+        '01890d57-02d8-7cc1-98a1-123456789ac7', 'mod', 'bad_epoch',
+        $1, $2, $1, statement_timestamp(), statement_timestamp(),
+        1, statement_timestamp()
+      )
+    `, [profileId, publisherId])).rejects.toThrow(
+      'Workshop package must start active at availability revision zero',
+    );
+
+    await database.exec('set session_replication_role = replica');
+    try {
+      await database.query(`
+        update workshop_packages
+        set first_published_at = statement_timestamp(),
+          updated_at = statement_timestamp()
+        where package_record_id = $1
+      `, [packageRecordId]);
+    } finally {
+      await database.exec('set session_replication_role = origin');
+    }
+    await expect(database.query(`
+      update workshop_packages
+      set availability_revision = availability_revision + 2
+      where package_record_id = $1
+    `, [packageRecordId])).rejects.toThrow(
+      'Workshop package availability tuple is immutable without a state transition',
+    );
+
+    await expect(database.query(`
+      with transition as (
+        select greatest(
+          statement_timestamp(),
+          availability_updated_at + interval '1 millisecond',
+          updated_at + interval '1 millisecond'
+        ) as changed_at
+        from workshop_packages
+        where package_record_id = $1
+      )
+      update workshop_packages as package
+      set deleted_at = transition.changed_at,
+        deleted_by_profile_id = $2,
+        availability_updated_at = transition.changed_at,
+        updated_at = transition.changed_at
+      from transition
+      where package.package_record_id = $1
+    `, [packageRecordId, profileId])).rejects.toThrow(
+      'Invalid Workshop package availability transition',
+    );
+
+    await database.query(`
+      with transition as (
+        select greatest(
+          statement_timestamp(),
+          availability_updated_at + interval '1 millisecond',
+          updated_at + interval '1 millisecond'
+        ) as changed_at
+        from workshop_packages
+        where package_record_id = $1
+      )
+      update workshop_packages as package
+      set deleted_at = transition.changed_at,
+        deleted_by_profile_id = $2,
+        availability_revision = package.availability_revision + 1,
+        availability_updated_at = transition.changed_at,
+        updated_at = transition.changed_at
+      from transition
+      where package.package_record_id = $1
+    `, [packageRecordId, profileId]);
+    const deleted = await database.query<{
+      availability_revision: number;
+      deleted_by_profile_id: string | null;
+      deletion_time_matches: boolean;
+    }>(`
+      select availability_revision, deleted_by_profile_id,
+        deleted_at = availability_updated_at as deletion_time_matches
+      from workshop_packages
+      where package_record_id = $1
+    `, [packageRecordId]);
+    expect(deleted.rows).toEqual([{
+      availability_revision: 1,
+      deleted_by_profile_id: profileId,
+      deletion_time_matches: true,
+    }]);
+
+    await expect(database.query(`
+      update workshop_packages
+      set deleted_at = null,
+        deleted_by_profile_id = null,
+        availability_revision = availability_revision + 1,
+        updated_at = availability_updated_at
+      where package_record_id = $1
+    `, [packageRecordId])).rejects.toThrow(
+      'Invalid Workshop package availability transition',
+    );
+
+    await database.query(`
+      with transition as (
+        select greatest(
+          statement_timestamp(),
+          availability_updated_at + interval '1 millisecond',
+          updated_at + interval '1 millisecond'
+        ) as changed_at
+        from workshop_packages
+        where package_record_id = $1
+      )
+      update workshop_packages as package
+      set deleted_at = null,
+        deleted_by_profile_id = null,
+        availability_revision = package.availability_revision + 1,
+        availability_updated_at = transition.changed_at,
+        updated_at = transition.changed_at
+      from transition
+      where package.package_record_id = $1
+    `, [packageRecordId]);
+    const restored = await database.query<{
+      active: boolean;
+      availability_revision: number;
+      update_time_matches: boolean;
+    }>(`
+      select deleted_at is null and deleted_by_profile_id is null as active,
+        availability_revision,
+        availability_updated_at = updated_at as update_time_matches
+      from workshop_packages
+      where package_record_id = $1
+    `, [packageRecordId]);
+    expect(restored.rows).toEqual([{
+      active: true,
+      availability_revision: 2,
+      update_time_matches: true,
+    }]);
+  });
+
+  it('rejects package availability revisions outside the JavaScript integer boundary', async () => {
+    await database.exec('set session_replication_role = replica');
+    try {
+      await database.query(`
+        update workshop_packages
+        set first_published_at = statement_timestamp(),
+          deleted_at = statement_timestamp() + interval '1 millisecond',
+          deleted_by_profile_id = $2,
+          availability_revision = 9007199254740991,
+          availability_updated_at = statement_timestamp() + interval '1 millisecond',
+          updated_at = statement_timestamp() + interval '1 millisecond'
+        where package_record_id = $1
+      `, [packageRecordId, profileId]);
+      const safeBoundary = await database.query<{
+        availability_revision: number;
+      }>(`
+        select availability_revision
+        from workshop_packages
+        where package_record_id = $1
+      `, [packageRecordId]);
+      expect(safeBoundary.rows).toEqual([{
+        availability_revision: Number.MAX_SAFE_INTEGER,
+      }]);
+
+      await expect(database.query(`
+        update workshop_packages
+        set deleted_at = null,
+          deleted_by_profile_id = null,
+          availability_revision = 9007199254740992,
+          availability_updated_at = availability_updated_at + interval '1 millisecond',
+          updated_at = availability_updated_at + interval '1 millisecond'
+        where package_record_id = $1
+      `, [packageRecordId])).rejects.toThrow(
+        'workshop_packages_availability_revision_range',
+      );
+    } finally {
+      await database.exec('set session_replication_role = origin');
+    }
   });
 
   it('indexes every package workflow for aggregate history and root deletion', async () => {
@@ -134,24 +356,33 @@ describe('Workshop PostgreSQL foundation', () => {
   it('enforces exact revision increments and freezes content permanently', async () => {
     await expect(database.exec(`
       update workshop_authoring_drafts
-      set content_envelope = '{"schemaVersion":1,"data":{"name":"changed"}}',
-          content_hash = '${'d'.repeat(64)}', payload_bytes = 45
+      set content_hash = '${'d'.repeat(64)}', payload_bytes = 45
       where draft_id = '${draftId}'
     `)).rejects.toThrow('must increment revision exactly once');
 
     await database.exec(`
+      begin;
       update workshop_authoring_drafts
       set revision = 1,
-          content_envelope = '{"schemaVersion":1,"data":{"name":"changed"}}',
           content_hash = '${'d'.repeat(64)}', payload_bytes = 45,
-          updated_at = now()
+          updated_at = updated_at + interval '1 second'
       where draft_id = '${draftId}';
+      insert into workshop_authoring_draft_slices (
+        draft_id, draft_revision, kind, item_key,
+        value_envelope, value_hash, value_bytes, updated_at
+      )
+      select
+        draft_id, revision, 'basic', '',
+        '{"schemaVersion":1,"data":{"present":true,"value":{"version":"1.0.0","displayName":"Changed","summary":"changed"}}}',
+        '${'d'.repeat(64)}', 128, updated_at
+      from workshop_authoring_drafts
+      where draft_id = '${draftId}';
+      commit;
       update workshop_authoring_drafts set frozen_at = now() where draft_id = '${draftId}';
     `);
     await expect(database.exec(`
       update workshop_authoring_drafts
       set revision = 2,
-          content_envelope = '{"schemaVersion":1,"data":{"name":"again"}}',
           content_hash = '${'e'.repeat(64)}', payload_bytes = 43,
           updated_at = now()
       where draft_id = '${draftId}'
@@ -521,6 +752,98 @@ describe('Workshop PostgreSQL foundation', () => {
       set private_blob_bytes = 134217728, private_blob_reserved_bytes = 1
       where profile_id = '${profileId}'
     `)).rejects.toThrow('workshop_profile_usage_private_blob_total_range');
+  });
+
+  it('enforces fresh upload retention and immutable reservation facts', async () => {
+    const uploadIntentId = '01890d57-02d8-7cc1-98a1-123456789ba0';
+    const clientRequestId = '01890d57-02d8-7cc1-98a1-123456789ba1';
+    const privateObjectId = '01890d57-02d8-7cc1-98a1-123456789ba2';
+
+    await database.exec(`
+      insert into workshop_image_upload_intents (
+        upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
+        environment, quarantine_pathname, declared_byte_length, reserved_bytes,
+        private_object_id, upload_token_expires_at, expires_at, raw_reconcile_until_at
+      ) values (
+        '${uploadIntentId}', '${clientRequestId}', '${profileId}',
+        '${packageRecordId}', '${draftId}', 'preview',
+        'quarantine/${uploadIntentId}/source',
+        1024, ${imageUploadPeakReservationBytes(1024)}, '${privateObjectId}',
+        now() + interval '5 minutes', now() + interval '6 hours',
+        now() + interval '6 hours'
+      )
+    `);
+    const retained = await database.query<{
+      declared_byte_length: number;
+      retention_policy_version: number;
+    }>(`
+      select declared_byte_length::int, retention_policy_version::int
+      from workshop_image_upload_intents
+      where upload_intent_id = $1
+    `, [uploadIntentId]);
+    expect(retained.rows).toEqual([{
+      declared_byte_length: 1024,
+      retention_policy_version: 2,
+    }]);
+
+    await expect(database.exec(`
+      update workshop_image_upload_intents
+      set declared_byte_length = 2048
+      where upload_intent_id = '${uploadIntentId}'
+    `)).rejects.toThrow('Workshop image upload intent identity is immutable');
+
+    await expect(database.exec(`
+      insert into workshop_image_upload_intents (
+        upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
+        environment, quarantine_pathname, retention_policy_version,
+        declared_byte_length, reserved_bytes, private_object_id,
+        upload_token_expires_at, expires_at, raw_reconcile_until_at
+      ) values (
+        '01890d57-02d8-7cc1-98a1-123456789ba3',
+        '01890d57-02d8-7cc1-98a1-123456789ba4', '${profileId}',
+        '${packageRecordId}', '${draftId}', 'preview',
+        'quarantine/01890d57-02d8-7cc1-98a1-123456789ba3/source', 1,
+        1024, ${imageUploadPeakReservationBytes(1024)},
+        '01890d57-02d8-7cc1-98a1-123456789ba5',
+        now() + interval '5 minutes', now() + interval '6 hours',
+        now() + interval '6 hours'
+      )
+    `)).rejects.toThrow(
+      'New Workshop image uploads require the current retention policy',
+    );
+
+    await expect(database.exec(`
+      insert into workshop_image_upload_intents (
+        upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
+        environment, quarantine_pathname, declared_byte_length, reserved_bytes,
+        private_object_id, upload_token_expires_at, expires_at, raw_reconcile_until_at
+      ) values (
+        '01890d57-02d8-7cc1-98a1-123456789ba6',
+        '01890d57-02d8-7cc1-98a1-123456789ba7', '${profileId}',
+        '${packageRecordId}', '${draftId}', 'preview',
+        'quarantine/01890d57-02d8-7cc1-98a1-123456789ba6/source',
+        1024, 1024, '01890d57-02d8-7cc1-98a1-123456789ba8',
+        now() + interval '5 minutes', now() + interval '6 hours',
+        now() + interval '6 hours'
+      )
+    `)).rejects.toThrow('workshop_upload_intents_reserved_bytes_range');
+
+    await expect(database.exec(`
+      insert into workshop_image_upload_intents (
+        upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
+        environment, quarantine_pathname, declared_byte_length, reserved_bytes,
+        private_object_id, upload_token_expires_at, expires_at, raw_reconcile_until_at
+      ) values (
+        '01890d57-02d8-7cc1-98a1-123456789ba9',
+        '01890d57-02d8-7cc1-98a1-123456789baa', '${profileId}',
+        '${packageRecordId}', '${draftId}', 'preview',
+        'quarantine/01890d57-02d8-7cc1-98a1-123456789ba9/source',
+        1024, ${imageUploadPeakReservationBytes(1024)},
+        '01890d57-02d8-7cc1-98a1-123456789bab',
+        now() + interval '5 minutes', now() + interval '6 hours 1 minute',
+        now() + interval '6 hours 1 minute'
+      )
+    `)).rejects.toThrow('workshop_upload_intents_ttl');
   });
 
   it('retains private cleanup facts when an unpublished package is deleted', async () => {

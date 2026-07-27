@@ -199,6 +199,17 @@ export function createLocalSnapshotFromWorkshopTavern(
 ): LocalSnapshotV1 {
   const snapshot: WorkshopTavernSnapshotV1 =
     workshopTavernSnapshotSchemaV1.parse(input);
+  return createLocalSnapshotFromVerifiedWorkshopTavern(snapshot);
+}
+
+/**
+ * Builds the Worker-owned projection from the snapshot already decoded from
+ * canonical transferable bytes. Keeping this seam typed avoids a second Zod
+ * clone on the memory-sensitive Tavern ingress path.
+ */
+export function createLocalSnapshotFromVerifiedWorkshopTavern(
+  snapshot: WorkshopTavernSnapshotV1,
+): LocalSnapshotV1 {
   const localEntries = snapshot.worldbookEntries.length
     + snapshot.regexes.length
     + snapshot.externalRegexes.length;
@@ -255,6 +266,16 @@ export function createLocalSnapshotFromWorkshopTavern(
       worldbookEntries: snapshot.worldbookEntries.length,
       regexEntries: snapshot.regexes.length + snapshot.externalRegexes.length,
       localEntries,
+    }),
+    tavern: Object.freeze({
+      snapshotId: snapshot.snapshotId,
+      installation: snapshot.installation,
+      worldbookSources: Object.freeze(snapshot.worldbookEntries.map((entry) => (
+        Object.freeze({
+          sourceId: entry.sourceId,
+          source: entry.source,
+        })
+      ))),
     }),
   });
 }

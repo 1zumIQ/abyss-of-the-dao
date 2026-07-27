@@ -208,4 +208,7 @@ pnpm peers check
    pnpm release:script:prod
    ```
 
-   `dev` 分支对应 Vercel Preview，`main` 分支对应 Vercel Production；只有生产发布时才推 `main`。Workshop 当前是显式例外：保留 `dev` Preview，但在产品完成并单独批准上线前禁止 `main` 自动部署。
+   `dev` 分支继续自动生成 Vercel Preview。质量整改期间，Wiki、Workshop 与
+   Scripts 都在各自 `vercel.json` 中禁止 `main` 自动部署 Production；现有
+   Production deployment 不会因此停止。恢复任一项目的自动 Production 前，
+   必须完成对应门禁并取得显式上线授权。

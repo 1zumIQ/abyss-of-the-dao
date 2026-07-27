@@ -1,12 +1,14 @@
 import 'server-only';
 
-import {
-  workshopRequestIdentity,
-  type WorkshopDatabaseTransaction,
-} from '@/modules/identity/server';
+import type {
+  WorkshopRequestIdentity,
+} from '@/modules/identity/server/request-actor';
+import type {
+  WorkshopDatabaseTransaction,
+} from '@/platform/database/server/client';
 import {
   createWorkshopRegistryAvailabilityGovernanceProducer,
-} from '@/modules/registry/server';
+} from '@/modules/registry/server/governance';
 
 import {
   createDrizzleWorkshopPackageReleaseModerationPersistence,
@@ -23,10 +25,11 @@ import {
   createWorkshopPackageReleaseReadService,
 } from './release-service';
 
-export function createWorkshopPackageReleaseReadRuntime():
-WorkshopPackageReleaseReadRequestService {
+export function createWorkshopPackageReleaseReadRuntime(
+  requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
+): WorkshopPackageReleaseReadRequestService {
   return createWorkshopPackageReleaseReadRequestService(
-    workshopRequestIdentity,
+    requestIdentity,
     createWorkshopPackageReleaseReadService<WorkshopDatabaseTransaction>(
       createDrizzleWorkshopPackageReleaseReadPersistence(),
     ),
@@ -34,6 +37,7 @@ WorkshopPackageReleaseReadRequestService {
 }
 
 export function createWorkshopPackageReleaseModerationRuntime(
+  requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): WorkshopPackageReleaseModerationRequestService {
   const producer = createWorkshopRegistryAvailabilityGovernanceProducer(
@@ -43,7 +47,7 @@ export function createWorkshopPackageReleaseModerationRuntime(
     WorkshopDatabaseTransaction
   >(createDrizzleWorkshopPackageReleaseModerationPersistence(producer));
   return createWorkshopPackageReleaseModerationRequestService(
-    workshopRequestIdentity,
+    requestIdentity,
     moderation,
   );
 }
@@ -52,15 +56,17 @@ let runtime: WorkshopPackageReleaseModerationRequestService | undefined;
 let readRuntime: WorkshopPackageReleaseReadRequestService | undefined;
 
 /** Release read adapters are composed only after the Workshop zone gate passes. */
-export function getWorkshopPackageReleaseReadRequestService():
-WorkshopPackageReleaseReadRequestService {
-  readRuntime ??= createWorkshopPackageReleaseReadRuntime();
+export function getWorkshopPackageReleaseReadRequestService(
+  requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
+): WorkshopPackageReleaseReadRequestService {
+  readRuntime ??= createWorkshopPackageReleaseReadRuntime(requestIdentity);
   return readRuntime;
 }
 
 /** Release moderation adapters are composed only after the Workshop zone gate passes. */
-export function getWorkshopPackageReleaseModerationRequestService():
-WorkshopPackageReleaseModerationRequestService {
-  runtime ??= createWorkshopPackageReleaseModerationRuntime();
+export function getWorkshopPackageReleaseModerationRequestService(
+  requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
+): WorkshopPackageReleaseModerationRequestService {
+  runtime ??= createWorkshopPackageReleaseModerationRuntime(requestIdentity);
   return runtime;
 }

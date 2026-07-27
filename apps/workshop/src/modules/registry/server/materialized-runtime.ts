@@ -5,11 +5,9 @@ import { Buffer } from 'node:buffer';
 import { cache } from 'react';
 import { z } from 'zod';
 
-import { readDymodPublicKeyRegistry } from '@/modules/dymod/server';
 import {
-  publicationPublicOriginSchema,
-  type PublicationEnvironment,
-} from '@/modules/publication/domain';
+  readDymodPublicKeyRegistry,
+} from '@/modules/dymod/server/public-key-registry';
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
@@ -17,12 +15,15 @@ import {
   registryContentBaseUrlSchema,
   registryIndexPathnameSchemaV1,
   registryReleaseDocumentPathnameSchemaV1,
-} from '@/modules/registry/domain';
+  type RegistryTrustDomain,
+} from '@/modules/registry/domain/snapshot-common';
 import {
   readWorkshopBlobWithinLimit,
   type WorkshopRegistryCurrentPointerStorePort,
 } from '@/platform/blob';
-import { createVercelRegistryCurrentPointerStore } from '@/platform/blob/server';
+import {
+  createVercelRegistryCurrentPointerStore,
+} from '@/platform/blob/server/vercel-blob-adapter';
 
 import {
   createMaterializedRegistryQuery,
@@ -38,10 +39,12 @@ import {
   type MaterializedRegistryByteFetcher,
   type MaterializedRegistryCurrentPointerReader,
   type MaterializedRegistryReader,
+  type MaterializedRegistryReaderOptions,
   type MaterializedRegistrySnapshot,
 } from './materialized-registry-reader';
 
 const REGISTRY_CURRENT_BODY_TIMEOUT_MILLISECONDS = 30_000;
+const REGISTRY_IMMUTABLE_OBJECT_TIMEOUT_MILLISECONDS = 30_000;
 
 export const WORKSHOP_MATERIALIZED_REGISTRY_ENVIRONMENT_VARIABLES = Object.freeze({
   publicBlobOrigin: 'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN',
@@ -65,7 +68,10 @@ export class WorkshopMaterializedRegistryRuntimeConfigurationError extends Error
 
 export type WorkshopMaterializedRegistryFetch = (
   input: string,
-  init: Readonly<{ cache: RequestCache }>,
+  init: Readonly<{
+    cache: RequestCache;
+    signal: AbortSignal;
+  }>,
 ) => Promise<Response>;
 
 export type WorkshopMaterializedRegistryRuntime = Readonly<{
@@ -77,6 +83,8 @@ export type WorkshopMaterializedRegistryRuntimeOptions = Readonly<{
   environment?: Readonly<Record<string, string | undefined>>;
   fetch?: WorkshopMaterializedRegistryFetch;
   currentPointerStore?: WorkshopRegistryCurrentPointerStorePort;
+  verifiedSnapshotCache?: MaterializedRegistryReaderOptions['verifiedSnapshotCache'];
+  immutableObjectTimeoutMs?: number;
 }>;
 
 export type WorkshopMaterializedRegistryContext = Readonly<{
@@ -87,7 +95,7 @@ export type WorkshopMaterializedRegistryContext = Readonly<{
 const vercelEnvironmentSchema = z.enum(['production', 'preview', 'development']);
 
 type MaterializedRegistryPublicationConfiguration = Readonly<{
-  trustDomain: PublicationEnvironment;
+  trustDomain: RegistryTrustDomain;
   publicOrigin: string;
 }>;
 
@@ -106,17 +114,17 @@ function resolvePublicationConfiguration(
   }
   const publicBlobVariable = WORKSHOP_MATERIALIZED_REGISTRY_ENVIRONMENT_VARIABLES
     .publicBlobOrigin;
-  const publicOrigin = publicationPublicOriginSchema.safeParse(
-    environment[publicBlobVariable],
+  const contentBaseUrl = registryContentBaseUrlSchema.safeParse(
+    `${environment[publicBlobVariable]}/`,
   );
-  if (!publicOrigin.success) {
+  if (!contentBaseUrl.success) {
     throw new WorkshopMaterializedRegistryRuntimeConfigurationError(
       publicBlobVariable,
     );
   }
   return Object.freeze({
     trustDomain: deployment.data === 'production' ? 'production' : 'preview',
-    publicOrigin: publicOrigin.data,
+    publicOrigin: contentBaseUrl.data.slice(0, -1),
   });
 }
 
@@ -144,50 +152,131 @@ function parseContentLength(response: Response): number | null {
 async function readBoundedResponseBytes(
   response: Response,
   maximumByteLength: number,
+  signal: AbortSignal,
   expectedByteLength?: number,
 ): Promise<Uint8Array> {
-  if (!response.ok || response.body === null) throw new TypeError('Registry object unavailable');
-  const contentLength = parseContentLength(response);
-  const contentEncoding = response.headers.get('content-encoding');
-  const contentLengthDescribesDecodedBody = contentEncoding === null
-    || contentEncoding === 'identity';
-  if (
-    contentLength !== null
-    && (
-      contentLength > maximumByteLength
-      || (
-        expectedByteLength !== undefined
-        && contentLengthDescribesDecodedBody
-        && contentLength !== expectedByteLength
-      )
-    )
-  ) {
-    throw new TypeError('Registry object length mismatch');
+  if (!response.ok || response.body === null) {
+    // A provider-controlled cancellation algorithm must not extend the total
+    // immutable-object deadline, including for non-success responses.
+    void response.body?.cancel().catch(() => undefined);
+    throw new TypeError('Registry object unavailable');
   }
 
   const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let byteLength = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    byteLength += value.byteLength;
-    if (byteLength > maximumByteLength) {
-      await reader.cancel();
-      throw new TypeError('Registry object exceeds its byte budget');
+  try {
+    const contentLength = parseContentLength(response);
+    const contentEncoding = response.headers.get('content-encoding');
+    const contentLengthDescribesDecodedBody = contentEncoding === null
+      || contentEncoding === 'identity';
+    if (
+      contentLength !== null
+      && (
+        contentLength > maximumByteLength
+        || (
+          expectedByteLength !== undefined
+          && contentLengthDescribesDecodedBody
+          && contentLength !== expectedByteLength
+        )
+      )
+    ) {
+      throw new TypeError('Registry object length mismatch');
     }
-    chunks.push(Uint8Array.from(value));
+
+    const chunks: Uint8Array[] = [];
+    let byteLength = 0;
+    while (true) {
+      const { done, value } = await settleWithinRegistryObjectDeadline(
+        reader.read(),
+        signal,
+      );
+      if (done) break;
+      byteLength += value.byteLength;
+      if (byteLength > maximumByteLength) {
+        throw new TypeError('Registry object exceeds its byte budget');
+      }
+      chunks.push(Uint8Array.from(value));
+    }
+    if (expectedByteLength !== undefined && byteLength !== expectedByteLength) {
+      throw new TypeError('Registry object length mismatch');
+    }
+    const bytes = new Uint8Array(byteLength);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return bytes;
+  } catch (error) {
+    // Cancellation is cleanup, not part of the caller's response deadline.
+    // A hostile or broken stream is allowed to stall its cancel algorithm, so
+    // invoke it eagerly without letting that provider-controlled Promise keep
+    // the Registry read open past the total object deadline.
+    void reader.cancel().catch(() => undefined);
+    throw error;
+  } finally {
+    reader.releaseLock();
   }
-  if (expectedByteLength !== undefined && byteLength !== expectedByteLength) {
-    throw new TypeError('Registry object length mismatch');
+}
+
+function settleWithinRegistryObjectDeadline<Value>(
+  operation: Promise<Value>,
+  signal: AbortSignal,
+): Promise<Value> {
+  if (signal.aborted) {
+    return Promise.reject(new TypeError('Registry object deadline exceeded'));
   }
-  const bytes = new Uint8Array(byteLength);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
+  return new Promise<Value>((resolve, reject) => {
+    const abort = () => {
+      reject(new TypeError('Registry object deadline exceeded'));
+    };
+    signal.addEventListener('abort', abort, { once: true });
+    void operation.then(
+      (value) => {
+        signal.removeEventListener('abort', abort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', abort);
+        reject(error instanceof Error
+          ? error
+          : new TypeError('Registry object unavailable'));
+      },
+    );
+  });
+}
+
+function resolveImmutableObjectTimeoutMilliseconds(input: number | undefined): number {
+  const value = input ?? REGISTRY_IMMUTABLE_OBJECT_TIMEOUT_MILLISECONDS;
+  if (!Number.isSafeInteger(value) || value <= 0) {
+    throw new TypeError('Registry immutable object timeout is invalid');
   }
-  return bytes;
+  return value;
+}
+
+async function fetchBoundedRegistryObject(
+  fetchImplementation: WorkshopMaterializedRegistryFetch,
+  url: string,
+  cache: RequestCache,
+  maximumByteLength: number,
+  timeoutMilliseconds: number,
+  expectedByteLength?: number,
+): Promise<Uint8Array> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMilliseconds);
+  try {
+    const response = await settleWithinRegistryObjectDeadline(
+      fetchImplementation(url, { cache, signal: controller.signal }),
+      controller.signal,
+    );
+    return await readBoundedResponseBytes(
+      response,
+      maximumByteLength,
+      controller.signal,
+      expectedByteLength,
+    );
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 function createCurrentPointerReader(
@@ -210,6 +299,7 @@ function createCurrentPointerReader(
 function createRegistryByteFetcher(
   fetchImplementation: WorkshopMaterializedRegistryFetch,
   contentBaseUrl: string,
+  timeoutMilliseconds: number,
 ): MaterializedRegistryByteFetcher {
   return async (url, options) => {
     const pathname = url.startsWith(contentBaseUrl)
@@ -222,9 +312,12 @@ function createRegistryByteFetcher(
     ) {
       throw new TypeError('Registry object URL is invalid');
     }
-    return readBoundedResponseBytes(
-      await fetchImplementation(url, { cache: options.cache }),
+    return fetchBoundedRegistryObject(
+      fetchImplementation,
+      url,
+      options.cache,
       REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+      timeoutMilliseconds,
     );
   };
 }
@@ -232,6 +325,7 @@ function createRegistryByteFetcher(
 function createReleaseDocumentByteFetcher(
   fetchImplementation: WorkshopMaterializedRegistryFetch,
   contentBaseUrl: string,
+  timeoutMilliseconds: number,
 ): MaterializedReleaseDocumentByteFetcher {
   return async (url, options) => {
     const pathname = url.startsWith(contentBaseUrl)
@@ -247,9 +341,12 @@ function createReleaseDocumentByteFetcher(
     ) {
       throw new TypeError('ReleaseDocument URL is invalid');
     }
-    return readBoundedResponseBytes(
-      await fetchImplementation(url, { cache: options.cache }),
+    return fetchBoundedRegistryObject(
+      fetchImplementation,
+      url,
+      options.cache,
       options.expectedByteLength,
+      timeoutMilliseconds,
       options.expectedByteLength,
     );
   };
@@ -270,6 +367,8 @@ export function createWorkshopMaterializedRegistryRuntime(
     throw new TypeError('Workshop materialized Registry fetch is unavailable');
   }
   const publication = resolvePublicationConfiguration(environment);
+  const immutableObjectTimeoutMilliseconds =
+    resolveImmutableObjectTimeoutMilliseconds(options.immutableObjectTimeoutMs);
   const publicKeys = readDymodPublicKeyRegistry(environment).data;
   if (publicKeys.trustDomain !== publication.trustDomain) {
     throw new WorkshopMaterializedRegistryRuntimeConfigurationError(
@@ -285,18 +384,24 @@ export function createWorkshopMaterializedRegistryRuntime(
   }));
   const loadSnapshot = createMaterializedRegistryReader({
     readCurrentPointer: createCurrentPointerReader(options.currentPointerStore),
-    fetchImmutableBytes: createRegistryByteFetcher(fetchImplementation, contentBaseUrl),
+    fetchImmutableBytes: createRegistryByteFetcher(
+      fetchImplementation,
+      contentBaseUrl,
+      immutableObjectTimeoutMilliseconds,
+    ),
     builtInTrustRoot: {
       trustDomain: publication.trustDomain,
       contentBaseUrl,
       keys,
     },
+    verifiedSnapshotCache: options.verifiedSnapshotCache,
   });
   return Object.freeze({
     loadSnapshot,
     fetchReleaseDocumentBytes: createReleaseDocumentByteFetcher(
       fetchImplementation,
       contentBaseUrl,
+      immutableObjectTimeoutMilliseconds,
     ),
   });
 }

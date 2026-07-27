@@ -8,6 +8,9 @@ import type {
   DymodTrustedPublicKeyRegistry,
 } from '@/modules/dymod/server';
 import type { WorkshopPublicationPersistence } from '@/modules/publication/server';
+import {
+  workshopRegistryPublicationBusinessPort,
+} from '@/modules/publication/server';
 import { registrySnapshotPublicationSourceCodec } from '@/modules/registry/domain';
 import type { WorkshopBlobPlatformPort, WorkshopRegistryCurrentPointerStorePort } from '@/platform/blob';
 
@@ -140,6 +143,7 @@ function createService(input: Readonly<{
     signingKeys,
     trustedPublicKeys,
     contentBaseUrl: 'https://workshop-content.example/',
+    publicationBusiness: workshopRegistryPublicationBusinessPort,
     loadCardManifests: async () => [],
     generateId: () => RETRY_ID,
   });

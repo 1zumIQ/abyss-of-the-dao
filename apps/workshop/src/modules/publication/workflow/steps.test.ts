@@ -11,6 +11,8 @@ import {
 import {
   publicationWorkflowArtifactStepOutputCodec,
   publicationWorkflowAssetStepOutputCodec,
+  publicationWorkflowAssetWorkStepInputCodec,
+  publicationWorkflowAssetWorkStepOutputCodec,
   publicationWorkflowClaimedStepInputCodec,
   publicationWorkflowFailureRecordStepResultCodec,
   publicationWorkflowFailureStepInputCodec,
@@ -29,6 +31,7 @@ const input = Object.freeze({
 const generation = 7;
 const artifactSha256 = 'a'.repeat(64);
 const registryRequestId = '019b1022-8a8e-7a86-96e8-3d458ac37104';
+const assetObjectId = '019b1022-8a8e-7a86-96e8-3d458ac37105';
 
 const {
   mockStepService,
@@ -46,7 +49,8 @@ const {
   mockStepService: {
     registerAndClaimAttempt: vi.fn(),
     planObjects: vi.fn(),
-    publishAssets: vi.fn(),
+    listUnverifiedAssetObjectIds: vi.fn(),
+    publishAsset: vi.fn(),
     buildAndPublishArtifact: vi.fn(),
     finalizePublication: vi.fn(),
     classifyFailure: vi.fn(),
@@ -88,7 +92,10 @@ beforeEach(() => {
   for (const method of Object.values(mockStepService)) method.mockReset();
   for (const method of Object.values(mockRegistryStepService)) method.mockReset();
   mockStepService.planObjects.mockResolvedValue({ assetObjectCount: 2 });
-  mockStepService.publishAssets.mockResolvedValue({ verifiedCount: 2 });
+  mockStepService.listUnverifiedAssetObjectIds.mockResolvedValue({
+    objectIds: [assetObjectId],
+  });
+  mockStepService.publishAsset.mockResolvedValue({ verifiedCount: 1 });
   mockStepService.buildAndPublishArtifact.mockResolvedValue({
     artifactSha256,
     byteLength: 512,
@@ -123,18 +130,6 @@ describe('publication Workflow durable step boundaries', () => {
       expected: publicationWorkflowPlanStepOutputCodec.encode({
         status: 'completed',
         value: { assetObjectCount: 2 },
-      }),
-    },
-    {
-      name: 'assets',
-      run: () => steps.publishPublicationAssetsStep.apply(
-        undefined,
-        [input, generation],
-      ),
-      service: () => mockStepService.publishAssets,
-      expected: publicationWorkflowAssetStepOutputCodec.encode({
-        status: 'completed',
-        value: { verifiedCount: 2 },
       }),
     },
     {
@@ -179,6 +174,39 @@ describe('publication Workflow durable step boundaries', () => {
         value: { fence: executionFence, registryRequestId },
       }),
     );
+  });
+
+  it('freezes unverified work identities and publishes one asset per durable step', async () => {
+    const executionFence = { ...input, generation, workflowRunId };
+    const listed = await steps.listUnverifiedPublicationAssetsStep(
+      publicationWorkflowClaimedStepInputCodec.encode({
+        ...input,
+        generation,
+      }),
+    );
+    const published = await steps.publishPublicationAssetStep(
+      publicationWorkflowAssetWorkStepInputCodec.encode({
+        ...input,
+        generation,
+        objectId: assetObjectId,
+      }),
+    );
+
+    expect(mockStepService.listUnverifiedAssetObjectIds).toHaveBeenCalledWith(
+      executionFence,
+    );
+    expect(listed).toEqual(publicationWorkflowAssetWorkStepOutputCodec.encode({
+      status: 'completed',
+      value: { objectIds: [assetObjectId] },
+    }));
+    expect(mockStepService.publishAsset).toHaveBeenCalledWith(
+      executionFence,
+      assetObjectId,
+    );
+    expect(published).toEqual(publicationWorkflowAssetStepOutputCodec.encode({
+      status: 'completed',
+      value: { verifiedCount: 1 },
+    }));
   });
 
   it('publishes only the exact prepared fence and Registry request', async () => {

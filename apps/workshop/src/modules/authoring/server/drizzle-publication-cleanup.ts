@@ -3,9 +3,13 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import { privateStoreIdentityForEnvironment } from '@/modules/publication/domain';
-import { decodePersistedPublicationBuildPlan } from '@/modules/publication/server';
+import {
+  decodePersistedPublicationBuildPlan,
+} from '@/modules/publication/server/canonical';
+import type {
+  WorkshopDatabaseTransaction,
+} from '@/platform/database/server/client';
 import {
   workshopBlobCleanupBatches,
   workshopBlobCleanupItems,

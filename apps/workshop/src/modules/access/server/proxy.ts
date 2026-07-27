@@ -18,6 +18,7 @@ export const WORKSHOP_HEALTHZ_PATH = '/workshop/api/healthz';
 export const WORKSHOP_READINESS_ROOT_PATH = '/workshop/api/readyz';
 export const WORKSHOP_REGISTRY_DISCOVERY_PATH =
   '/workshop-static/registry/v1/current.json';
+export const WORKSHOP_WORKFLOW_ROOT_PATH = '/.well-known/workflow';
 
 const WORKSHOP_MAINTENANCE_PATH = '/workshop/api/internal/maintenance';
 const WORKSHOP_REGISTRY_KEYS_PATH = '/workshop/api/registry/dymod-keys';
@@ -41,7 +42,8 @@ export type WorkshopAccessRouteClass =
   | 'monitoring-machine'
   | 'maintenance-machine'
   | 'blob-callback-machine'
-  | 'registry-cors-preflight';
+  | 'registry-cors-preflight'
+  | 'workflow-machine';
 
 function isPathOrDescendant(pathname: string, root: string): boolean {
   return pathname === root || pathname.startsWith(`${root}/`);
@@ -56,6 +58,9 @@ export function classifyWorkshopAccessRequest(
     || pathname === WORKSHOP_ACCESS_GATE_DENIED_PATH
   ) {
     return 'gate-display';
+  }
+  if (isPathOrDescendant(pathname, WORKSHOP_WORKFLOW_ROOT_PATH)) {
+    return 'workflow-machine';
   }
   if (
     pathname === WORKSHOP_HEALTHZ_PATH
@@ -83,6 +88,7 @@ export function classifyWorkshopAccessRequest(
 
 type WorkshopAccessProxyDependencies = Readonly<{
   readAccess: typeof readWorkshopProductionAccess;
+  environment?: Readonly<Record<string, string | undefined>>;
 }>;
 
 function setHeaders(
@@ -153,6 +159,13 @@ function rejectedPageResponse(
   );
 }
 
+function disabledZoneResponse(): NextResponse {
+  return setHeaders(
+    new NextResponse(null, { status: 404 }),
+    PRODUCTION_GATE_REJECTION_HEADERS,
+  );
+}
+
 export function createWorkshopAccessProxy(
   dependencies: WorkshopAccessProxyDependencies = {
     readAccess: readWorkshopProductionAccess,
@@ -165,6 +178,13 @@ export function createWorkshopAccessProxy(
       request.nextUrl.pathname,
       request.method,
     );
+    if (routeClass === 'outside') return NextResponse.next();
+    if (
+      (dependencies.environment ?? process.env)
+        .DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true'
+    ) {
+      return disabledZoneResponse();
+    }
     if (routeClass !== 'user') return NextResponse.next();
 
     const access = await dependencies.readAccess(request);

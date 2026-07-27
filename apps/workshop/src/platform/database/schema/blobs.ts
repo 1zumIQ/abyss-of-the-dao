@@ -32,6 +32,8 @@ import { jsSafePositiveIntegerCheck, uuidV7Check } from './shared';
 const WORKSHOP_RAW_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 const WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE = 4_096;
 const WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
+const WORKSHOP_IMAGE_NORMALIZATION_GLOBAL_CONCURRENCY = 2;
+const WORKSHOP_IMAGE_NORMALIZATION_ACCOUNT_CONCURRENCY = 1;
 const LEGACY_UPLOAD_RETENTION_POLICY_VERSION = 1;
 const CURRENT_UPLOAD_RETENTION_POLICY_VERSION = 2;
 export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents', {
@@ -332,6 +334,64 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
     .where(sql`${table.state} in ('ready', 'attached', 'failed', 'expired')
       and ${table.rawReconciledAt} is null`),
 ]);
+
+/**
+ * Fixed database-backed permits bound one-to-one to normalization leases.
+ *
+ * Slot ordinals turn both limits into unique constraints, so independent
+ * function instances cannot over-admit work after reading the same capacity
+ * snapshot. Expired rows are safe to reap because every normalization write is
+ * still fenced by the matching upload-intent lease.
+ */
+export const workshopImageNormalizationPermits = pgTable(
+  'workshop_image_normalization_permits',
+  {
+    permitId: uuid('permit_id').primaryKey(),
+    uploadIntentId: uuid('upload_intent_id').notNull(),
+    ownerProfileId: uuid('owner_profile_id').notNull(),
+    environment: workshopBlobEnvironment('environment').notNull(),
+    globalSlot: smallint('global_slot').notNull(),
+    ownerSlot: smallint('owner_slot').notNull(),
+    acquiredAt: timestamp('acquired_at', { withTimezone: true, mode: 'date' }).notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true, mode: 'date' }).notNull(),
+  },
+  (table) => [
+    check('workshop_image_normalization_permits_id_v7', uuidV7Check(table.permitId)),
+    check(
+      'workshop_image_normalization_permits_global_slot',
+      sql`${table.globalSlot} between 1
+        and ${sql.raw(String(WORKSHOP_IMAGE_NORMALIZATION_GLOBAL_CONCURRENCY))}`,
+    ),
+    check(
+      'workshop_image_normalization_permits_owner_slot',
+      sql`${table.ownerSlot} between 1
+        and ${sql.raw(String(WORKSHOP_IMAGE_NORMALIZATION_ACCOUNT_CONCURRENCY))}`,
+    ),
+    check(
+      'workshop_image_normalization_permits_ttl',
+      sql`${table.expiresAt} > ${table.acquiredAt}
+        and ${table.expiresAt} <= ${table.acquiredAt} + interval '2 minutes'`,
+    ),
+    foreignKey({
+      name: 'workshop_image_normalization_permits_intent_fk',
+      columns: [table.uploadIntentId],
+      foreignColumns: [workshopImageUploadIntents.uploadIntentId],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'workshop_image_normalization_permits_owner_fk',
+      columns: [table.ownerProfileId],
+      foreignColumns: [workshopPublisherProfiles.profileId],
+    }).onDelete('restrict'),
+    unique('workshop_image_normalization_permits_intent_unique')
+      .on(table.uploadIntentId),
+    unique('workshop_image_normalization_permits_global_slot_unique')
+      .on(table.environment, table.globalSlot),
+    unique('workshop_image_normalization_permits_owner_slot_unique')
+      .on(table.environment, table.ownerProfileId, table.ownerSlot),
+    index('workshop_image_normalization_permits_expiry_idx')
+      .on(table.expiresAt),
+  ],
+);
 
 export const workshopPrivateImageObjects = pgTable('workshop_private_image_objects', {
   privateObjectId: uuid('private_object_id').primaryKey(),

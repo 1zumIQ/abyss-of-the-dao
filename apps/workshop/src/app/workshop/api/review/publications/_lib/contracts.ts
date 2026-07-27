@@ -1,1 +1,1 @@
-export * from '@/modules/review/ui/publication-http';
+export * from '@/modules/publication/domain/browser-transport';

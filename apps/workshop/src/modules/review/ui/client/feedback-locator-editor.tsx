@@ -12,6 +12,7 @@ import {
   NativeSelectOption,
 } from '@daoyuan/ui/native-select';
 import { Textarea } from '@daoyuan/ui/textarea';
+import type { Ref } from 'react';
 
 import type {
   FeedbackDraft,
@@ -24,6 +25,8 @@ type FeedbackLocatorEditorProps = Readonly<{
   options: ReviewLocatorOptions;
   onChange: (feedback: FeedbackDraft) => void;
   onRemove: () => void;
+  removeButtonLabel: string;
+  removeButtonRef: Ref<HTMLButtonElement>;
 }>;
 
 const areaLabels = Object.freeze({
@@ -54,6 +57,8 @@ export function FeedbackLocatorEditor({
   options,
   onChange,
   onRemove,
+  removeButtonLabel,
+  removeButtonRef,
 }: FeedbackLocatorEditorProps) {
   const prefix = `review-feedback-${feedback.key}`;
   const relationTargets = options.relations[feedback.relation];
@@ -97,7 +102,14 @@ export function FeedbackLocatorEditor({
     <li className="c-review-feedback">
       <div className="c-review-feedback__head">
         <h5 className="c-review-feedback__title">定位问题</h5>
-        <Button onClick={onRemove} size="sm" type="button" variant="destructive">
+        <Button
+          aria-label={removeButtonLabel}
+          onClick={onRemove}
+          ref={removeButtonRef}
+          size="sm"
+          type="button"
+          variant="destructive"
+        >
           移除
         </Button>
       </div>

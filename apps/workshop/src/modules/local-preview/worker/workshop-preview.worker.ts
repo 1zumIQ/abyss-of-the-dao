@@ -1,4 +1,6 @@
-import { acceptWorkshopRegistrySnapshotBytes } from '@/modules/registry/client';
+import {
+  acceptWorkshopRegistrySnapshotBytesValue,
+} from '@/modules/registry/client';
 
 import {
   attachWorkshopPreviewWorker,
@@ -11,7 +13,13 @@ export function startWorkshopPreviewWorker(): () => void {
   return attachWorkshopPreviewWorker(
     globalThis as unknown as WorkshopPreviewWorkerHost,
     {
-      acceptRegistrySnapshotBytes: acceptWorkshopRegistrySnapshotBytes,
+      acceptRegistrySnapshotBytes: async (input) => {
+        const accepted = await acceptWorkshopRegistrySnapshotBytesValue(input);
+        return Object.freeze({
+          descriptor: accepted.descriptor,
+          index: accepted.index,
+        });
+      },
       resolverKernel: browserLocalPreviewSolverKernelV1,
     },
   );

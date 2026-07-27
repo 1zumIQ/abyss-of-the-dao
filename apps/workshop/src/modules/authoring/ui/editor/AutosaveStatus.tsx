@@ -5,8 +5,9 @@ import { useState } from 'react';
 import { ConfirmDialog } from '../components/confirm-dialog';
 import {
   useDraftCoordinator,
-  useDraftCoordinatorSnapshot,
+  useDraftCoordinatorSelector,
   useDraftDiscardAndReload,
+  type DraftCoordinatorSnapshot,
 } from '../state';
 
 const STATE_COPY = {
@@ -29,6 +30,22 @@ const COMPACT_STATE_COPY = {
 
 type SaveState = keyof typeof STATE_COPY;
 
+function selectSaveState(snapshot: DraftCoordinatorSnapshot): SaveState {
+  const sectionStates = Object.values(snapshot.sections);
+  return snapshot.blocked
+    ? 'conflict'
+    : sectionStates.find(({ state }) => state === 'saving')?.state
+      ?? sectionStates.find(({ state }) => state === 'reconciling')?.state
+      ?? sectionStates.find(({ state }) => state === 'error')?.state
+      ?? sectionStates.find(({ state }) => state === 'dirty')?.state
+      ?? 'clean';
+}
+
+function selectSaveMessage(snapshot: DraftCoordinatorSnapshot): string | null {
+  return Object.values(snapshot.sections).find(({ message }) => message)?.message
+    ?? null;
+}
+
 export interface AutosaveStatusProps {
   /** Compact variant for the narrow top bar on small viewports. */
   compact?: boolean;
@@ -36,22 +53,16 @@ export interface AutosaveStatusProps {
 
 export function AutosaveStatus({ compact = false }: AutosaveStatusProps) {
   const coordinator = useDraftCoordinator();
-  const snapshot = useDraftCoordinatorSnapshot();
+  const currentState = useDraftCoordinatorSelector(selectSaveState);
+  const message = useDraftCoordinatorSelector(selectSaveMessage);
   const discardAndReload = useDraftDiscardAndReload();
   const [conflictOpen, setConflictOpen] = useState(false);
-  const sectionStates = Object.values(snapshot.sections);
-  const currentState: SaveState = snapshot.blocked
-    ? 'conflict'
-    : sectionStates.find(({ state }) => state === 'saving')?.state
-      ?? sectionStates.find(({ state }) => state === 'reconciling')?.state
-      ?? sectionStates.find(({ state }) => state === 'error')?.state
-      ?? sectionStates.find(({ state }) => state === 'dirty')?.state
-      ?? 'clean';
-  const message = sectionStates.find(({ message }) => message)?.message;
   const stateCopy = compact ? COMPACT_STATE_COPY : STATE_COPY;
 
   const retrySave = () => {
-    for (const [sectionId, section] of Object.entries(snapshot.sections)) {
+    for (const [sectionId, section] of Object.entries(
+      coordinator.getSnapshot().sections,
+    )) {
       if (section.state === 'error' || section.generation !== section.savedGeneration) {
         void coordinator.flush(sectionId).catch(() => undefined);
       }
@@ -63,7 +74,7 @@ export function AutosaveStatus({ compact = false }: AutosaveStatusProps) {
       <div
         className={compact ? 'c-ed-save c-ed-save--compact' : 'c-ed-save'}
         data-state={currentState}
-        role={snapshot.blocked || currentState === 'error' ? 'alert' : 'status'}
+        role={currentState === 'conflict' || currentState === 'error' ? 'alert' : 'status'}
         aria-live="polite"
         title={currentState === 'error' && message ? message : STATE_COPY[currentState]}
       >

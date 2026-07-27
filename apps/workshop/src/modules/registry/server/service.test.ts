@@ -15,7 +15,10 @@ import {
   publicationObjectUrl,
   releaseArtifactPathname,
 } from '@/modules/publication/domain';
-import { publicationCanonicalIdentity } from '@/modules/publication/server';
+import {
+  publicationCanonicalIdentity,
+  workshopRegistryPublicationReadPort,
+} from '@/modules/publication/server';
 import {
   decodePackageListCursor,
   packageListQueryCodec,
@@ -335,7 +338,6 @@ type MutableState = {
   exact: WorkshopRegistryExactReleaseRead | null;
   publisher: WorkshopRegistryPublisherRead | null;
   listRows: WorkshopRegistryPackageReleaseSummaryRead[];
-  targetRows: WorkshopRegistryPackageReleaseSummaryRead[];
   targetPackages: WorkshopRegistryTargetPackageRead[];
   targetDependencyNodes: WorkshopRegistryTargetDependencyNodeRead[];
   targetSearchInputs: WorkshopRegistryTargetSearchReadInput[];
@@ -354,7 +356,6 @@ function createHarness(
     exact: fixture.exact,
     publisher,
     listRows: [],
-    targetRows: [],
     targetPackages: [],
     targetDependencyNodes: [],
     targetSearchInputs: [],
@@ -378,8 +379,10 @@ function createHarness(
     async readPublicPublisher() {
       return state.publisher;
     },
-    async readTargetReleases() {
-      return state.targetRows;
+    async readAvailableTargetPackageIds(_transaction, packageIds) {
+      return state.targetPackages
+        .map(({ packageId }) => packageId)
+        .filter((packageId) => packageIds.includes(packageId));
     },
     async searchTargetPackages(_transaction, input) {
       state.targetSearchInputs.push(input);
@@ -422,6 +425,7 @@ function createHarness(
       loadCardCatalog: async () => cardCatalog,
       expectedEnvironment: 'preview',
       publicOrigin: origin,
+      publication: workshopRegistryPublicationReadPort,
     }),
   };
 }

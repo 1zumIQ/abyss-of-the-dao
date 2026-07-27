@@ -22,7 +22,10 @@ import {
   WORKSHOP_IMAGE_NORMALIZER_VERSIONS,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
+  WORKSHOP_SOURCE_IMAGE_MAX_EDGE,
+  WORKSHOP_SOURCE_IMAGE_MAX_PIXELS,
   workshopImageErrorSchemaV1,
+  workshopSourceImageMetadataSchema,
 } from './contracts';
 
 const draftId = '019b1022-8a8e-7a86-96e8-3d458ac37f01';
@@ -32,6 +35,32 @@ const assetId = 'asset_019b1022-8a8e-7a86-96e8-3d458ac37f04';
 const clientRequestId = '019b1022-8a8e-7a86-96e8-3d458ac37f05';
 
 describe('Workshop image protocol V1', () => {
+  it('shares the source metadata limits used before upload and during normalization', () => {
+    expect(workshopSourceImageMetadataSchema.parse({
+      byteLength: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+      mimeType: 'image/png',
+      width: WORKSHOP_SOURCE_IMAGE_MAX_EDGE,
+      height: 1,
+    })).toEqual({
+      byteLength: WORKSHOP_RAW_IMAGE_MAX_BYTES,
+      mimeType: 'image/png',
+      width: WORKSHOP_SOURCE_IMAGE_MAX_EDGE,
+      height: 1,
+    });
+    expect(workshopSourceImageMetadataSchema.safeParse({
+      byteLength: 1,
+      mimeType: 'image/gif',
+      width: 1,
+      height: 1,
+    }).success).toBe(false);
+    expect(workshopSourceImageMetadataSchema.safeParse({
+      byteLength: 1,
+      mimeType: 'image/png',
+      width: WORKSHOP_SOURCE_IMAGE_MAX_PIXELS / 5_000 + 1,
+      height: 5_000,
+    }).success).toBe(false);
+  });
+
   it('migrates historical uploads to asset purpose and rejects future protocol versions', () => {
     const legacy = {
       schemaVersion: 1 as const,

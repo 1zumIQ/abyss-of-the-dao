@@ -27,13 +27,13 @@ import {
   submitDraft,
 } from '../../api';
 import { authoringDashboardPath, draftEditorPath, validationLocatorPath } from '../../routes';
-import { useDraftCoordinatorSnapshot, useDraftSection } from '../../state';
+import { useDraftCoordinatorSelector, useDraftSection } from '../../state';
 import { ConfirmDialog } from '../../components/confirm-dialog';
 import { DashboardStatusProgress } from '../../dashboard/DashboardStatusProgress';
 import { formatAbsoluteTime, formatRelativeTime } from '../../dashboard/format';
 import { useAuthoringValidation } from '../AuthoringIssues';
 import {
-  isDraftProjectionSafe,
+  draftProjectionRevision,
   useDraftDiffProjection,
   useValidationRunPolling,
 } from '../data';
@@ -219,7 +219,10 @@ export function VersionSubmissionWorkspace({
 }: VersionSubmissionWorkspaceProps) {
   const router = useRouter();
   const { mutate } = useSWRConfig();
-  const coordinator = useDraftCoordinatorSnapshot();
+  const currentRevision = useDraftCoordinatorSelector(
+    (snapshot) => snapshot.revision,
+  );
+  const projectionRevision = useDraftCoordinatorSelector(draftProjectionRevision);
   const validationState = useAuthoringValidation();
   const { replaceValidationRun } = validationState;
   const adapter = useMemo(() => ({
@@ -258,8 +261,11 @@ export function VersionSubmissionWorkspace({
   useEffect(() => {
     if (validationPoll.data) replaceValidationRun(validationPoll.data);
   }, [replaceValidationRun, validationPoll.data]);
-  const diffState = useDraftDiffProjection(editor.draft.draftId, coordinator);
-  const projectionSafe = isDraftProjectionSafe(coordinator);
+  const diffState = useDraftDiffProjection(
+    editor.draft.draftId,
+    projectionRevision,
+  );
+  const projectionSafe = projectionRevision !== null;
   const pollFailure = validationPoll.stopped
     ? validationPoll.error instanceof Error
       ? validationPoll.error.message
@@ -342,11 +348,11 @@ export function VersionSubmissionWorkspace({
     }
   }
 
-  const submitReady = canSubmitValidation(validationState.validation, coordinator.revision);
+  const submitReady = canSubmitValidation(validationState.validation, currentRevision);
   const showDangerOps = editor.permissions.canCreateNextVersion || editor.permissions.canDeletePackage;
   const steps = releasePipelineSteps({
     validation: validationState.validation,
-    currentRevision: coordinator.revision,
+    currentRevision,
     submission: editor.submission,
     rejection: editor.rejection,
     publication: editor.publication,
@@ -406,7 +412,7 @@ export function VersionSubmissionWorkspace({
               <div className="c-release-facts__row">
                 <dt>当前草稿版本</dt>
                 <dd>
-                  <strong>第 {coordinator.revision} 版</strong>
+                  <strong>第 {currentRevision} 版</strong>
                   <span className="c-release-facts__meta">
                     {editor.contentSummary.entryCount} 条目 · {editor.contentSummary.assetCount} 图片 · {editor.contentSummary.styleCount} CSS
                   </span>
@@ -481,7 +487,7 @@ export function VersionSubmissionWorkspace({
               </div>
               <div className="c-release-validation__controls">
                 <Badge variant={submitReady ? 'default' : 'outline'}>
-                  {validationStatus(validationState.validation, coordinator.revision)}
+                  {validationStatus(validationState.validation, currentRevision)}
                 </Badge>
                 <div className="c-release-validation__actions">
                   <Button
@@ -505,7 +511,7 @@ export function VersionSubmissionWorkspace({
               </div>
             </div>
             <div className="c-panel__body c-release-validation__body">
-              {isAuthoringValidationStale(validationState.validation, coordinator.revision) ? (
+              {isAuthoringValidationStale(validationState.validation, currentRevision) ? (
                 <p className="c-ed-note c-ed-note--warning">
                   这份校验报告已过期，不能用于提交；请针对当前内容重新校验。
                 </p>

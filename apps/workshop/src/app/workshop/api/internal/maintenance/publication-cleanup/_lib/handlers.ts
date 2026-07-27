@@ -4,9 +4,10 @@ import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import {
+  WORKSHOP_PUBLICATION_CLEANUP_BATCH_PASSES_PER_REQUEST,
   WORKSHOP_PUBLICATION_CLEANUP_BATCH_SIZE,
   WORKSHOP_PUBLICATION_CLEANUP_HTTP_SCHEMA_VERSION,
-  WORKSHOP_PUBLICATION_CLEANUP_MAX_BATCHES,
+  WORKSHOP_PUBLICATION_CLEANUP_WORK_WINDOW_MS,
   workshopPublicationCleanupBatchResultSchemaV1,
   workshopPublicationCleanupExecutionSchemaV1,
   workshopPublicationCleanupSummarySchemaV1,
@@ -46,6 +47,10 @@ const errorMessages = Object.freeze({
 export type WorkshopPublicationCleanupMaintenanceService = Readonly<{
   runCleanupBatch: (
     batchSize: number,
+    budget: Readonly<{
+      deadlineAt: number;
+      signal?: AbortSignal;
+    }>,
   ) => Promise<WorkshopPublicationCleanupBatchResult>;
 }>;
 
@@ -53,6 +58,7 @@ export type WorkshopPublicationCleanupMaintenanceHandlerDependencies = Readonly<
   environment: Readonly<Record<string, string | undefined>>;
   getMaintenanceService: () => WorkshopPublicationCleanupMaintenanceService;
   relayPreviewMaintenance: () => Promise<WorkshopPublicationCleanupExecution>;
+  now?: () => number;
 }>;
 
 function errorResponse(code: MaintenanceErrorCode, status: number): Response {
@@ -64,27 +70,35 @@ function errorResponse(code: MaintenanceErrorCode, status: number): Response {
 
 async function runFairBoundedBatches(
   service: WorkshopPublicationCleanupMaintenanceService,
+  budget: Readonly<{ deadlineAt: number; signal?: AbortSignal }>,
 ): Promise<WorkshopPublicationCleanupExecution> {
   let batchesRun = 0;
   let claimedCount = 0;
   let completedCount = 0;
   let failedCount = 0;
-  let lastClaimedCount = 0;
+  let hasMore = false;
 
   for (
     let batch = 0;
-    batch < WORKSHOP_PUBLICATION_CLEANUP_MAX_BATCHES;
+    batch < WORKSHOP_PUBLICATION_CLEANUP_BATCH_PASSES_PER_REQUEST;
     batch += 1
   ) {
     const result = workshopPublicationCleanupBatchResultSchemaV1.parse(
-      await service.runCleanupBatch(WORKSHOP_PUBLICATION_CLEANUP_BATCH_SIZE),
+      await service.runCleanupBatch(
+        WORKSHOP_PUBLICATION_CLEANUP_BATCH_SIZE,
+        budget,
+      ),
     );
     batchesRun += 1;
     claimedCount += result.claimedCount;
     completedCount += result.completedCount;
     failedCount += result.failedCount;
-    lastClaimedCount = result.claimedCount;
-    if (result.claimedCount < WORKSHOP_PUBLICATION_CLEANUP_BATCH_SIZE) break;
+    hasMore = result.hasMore;
+    if (
+      result.deadlineReached
+      || !result.hasMore
+      || result.claimedCount === 0
+    ) break;
   }
 
   return workshopPublicationCleanupExecutionSchemaV1.parse({
@@ -92,7 +106,7 @@ async function runFairBoundedBatches(
     claimedCount,
     completedCount,
     failedCount,
-    hasMore: lastClaimedCount === WORKSHOP_PUBLICATION_CLEANUP_BATCH_SIZE,
+    hasMore,
   });
 }
 
@@ -109,8 +123,14 @@ export function createWorkshopPublicationCleanupMaintenanceHttpHandlers(
     }
 
     try {
+      const startedAt = dependencies.now?.() ?? Date.now();
+      const budget = Object.freeze({
+        deadlineAt: startedAt + WORKSHOP_PUBLICATION_CLEANUP_WORK_WINDOW_MS,
+        signal: request.signal,
+      });
       const runLocal = () => runFairBoundedBatches(
         dependencies.getMaintenanceService(),
+        budget,
       );
       const { local, relayedPreview } = await runWorkshopMaintenanceTargets(
         authorization.executionEnvironment,

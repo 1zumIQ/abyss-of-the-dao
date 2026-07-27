@@ -13,9 +13,11 @@ import { z } from 'zod';
 import {
   dlcPackageSchemaV1,
   modPackageSchemaV1,
+  packageVersionSchema,
+} from '@/modules/content/domain';
+import {
   packageSummarySchema,
   packageTitleSchema,
-  packageVersionSchema,
 } from '@/modules/content/domain';
 import { compareBinaryText } from '@/modules/resolution/domain';
 

@@ -271,6 +271,14 @@ export type ClaimRegistryPublicationRequestInput =
       expectedRequestId: string;
     }>
   | Readonly<ClaimRegistryPublicationRequestBase & {
+      /**
+       * Descriptor renewal may overtake pending mutations, but never another
+       * active writer. Mutations retain their relative FIFO order.
+       */
+      claimScope: 'renewal';
+      expectedRequestId: string;
+    }>
+  | Readonly<ClaimRegistryPublicationRequestBase & {
   /**
    * Metadata drainers preserve strict FIFO but leave a release publication at
    * the head of the queue for its owning Workflow, which alone can finalize
@@ -473,6 +481,13 @@ export interface RegistryPublicationPersistence<Transaction> {
     transaction: Transaction,
     input: ClaimRegistryPublicationRequestInput,
   ): Promise<ClaimRegistryPublicationRequestResult>;
+  hasQueuedRequests(
+    transaction: Transaction,
+    input: Readonly<{
+      environment: RegistryPublicationEnvironment;
+      trustDomain: RegistryPublicationEnvironment;
+    }>,
+  ): Promise<boolean>;
   renewClaim(
     transaction: Transaction,
     input: Readonly<RegistryPublicationFence & {

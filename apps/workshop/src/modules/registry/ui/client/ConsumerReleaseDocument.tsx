@@ -44,20 +44,25 @@ export function ConsumerReleaseDocument({
           <h2 className="c-panel__title" id={`${regionId}-title`}>版本内容</h2>
         </div>
         <button
-          className="c-btn c-btn--secondary c-btn--sm"
+          className="c-button c-button--outline c-button--sm"
           type="button"
           aria-controls={regionId}
           aria-expanded={expanded}
-          disabled={loadState.status === 'loading'}
+          disabled={
+            loadState.status === 'loading'
+            || loadState.status === 'expired'
+          }
           onClick={() => void open()}
         >
           {loadState.status === 'loading'
             ? '正在读取…'
-            : expanded && loadState.status === 'ready'
-              ? '收起内容'
-              : loadState.status === 'error'
-                ? '重新读取'
-                : '查看完整内容'}
+            : loadState.status === 'expired'
+              ? '内容已过期'
+              : expanded && loadState.status === 'ready'
+                ? '收起内容'
+                : loadState.status === 'error'
+                  ? '重新读取'
+                  : '查看完整内容'}
         </button>
       </div>
 
@@ -65,6 +70,14 @@ export function ConsumerReleaseDocument({
         <div className="c-panel__body" role="alert">
           <p className="c-pub-note">
             暂时无法读取完整内容，请重试。
+          </p>
+        </div>
+      ) : null}
+
+      {loadState.status === 'expired' ? (
+        <div className="c-panel__body" role="status">
+          <p className="c-pub-note">
+            目录快照已过期，需刷新页面才能继续。
           </p>
         </div>
       ) : null}

@@ -11,6 +11,7 @@ import {
   blobCleanupItemDataSchemaV3,
   blobCleanupObjectUrlV2,
   blobCleanupObjectDestinationSchemaV3,
+  publicationFailureDataSchemaV1,
   type BlobCleanupItemDataV3,
   type BlobCleanupObjectDestinationV3,
   type PublicationFailureV1,
@@ -54,12 +55,24 @@ const CLEANUP_BATCH_RETRY_MS = 60 * 1_000;
 const CLEANUP_ITEM_TIMEOUT_MS = 45 * 1_000;
 const CLEANUP_ITEM_CONCURRENCY = 2;
 const CLEANUP_BATCH_CONCURRENCY = 2;
+const CLEANUP_ITEMS_PER_BATCH_CLAIM = 4;
+const CLEANUP_WORKFLOW_RUNS_PER_BATCH_CLAIM = 4;
+const CLEANUP_MAX_BATCH_CLAIMS = 4;
+const CLEANUP_SETTLE_RESERVE_MS = 15 * 1_000;
 const CLEANUP_RETRY_MAX_MS = 6 * 60 * 60 * 1_000;
+// One batch claim has two item waves. Four claims run in two batch cohorts:
+// ceil(4 / 2) * ceil(4 / 2) * 45s = 180s maximum Blob time.
+const CLEANUP_BATCH_BLOB_BUDGET_MS = (
+  Math.ceil(CLEANUP_ITEMS_PER_BATCH_CLAIM / CLEANUP_ITEM_CONCURRENCY)
+  * CLEANUP_ITEM_TIMEOUT_MS
+);
 
 export type WorkshopPublicationCleanupBatchResult = Readonly<{
   claimedCount: number;
   completedCount: number;
   failedCount: number;
+  hasMore: boolean;
+  deadlineReached: boolean;
 }>;
 
 export type PublicationCleanupWorkflowRun = Readonly<{
@@ -72,12 +85,14 @@ export type PublicationCleanupClaim =
       cleanupBatchId: string;
       claimUpdatedAt: string;
       workflowRuns: readonly PublicationCleanupWorkflowRun[];
+      hasMoreRuns: boolean;
     }>
   | Readonly<{
       kind: 'cleanup';
       cleanupBatchId: string;
       claimUpdatedAt: string;
       items: readonly BlobCleanupItemDataV3[];
+      hasMoreItems: boolean;
     }>
   | Readonly<{
       kind: 'blocked';
@@ -88,11 +103,18 @@ export interface WorkshopPublicationCleanupRuntimePersistence<Transaction> {
   claimWork(transaction: Transaction, input: Readonly<{
     environment: 'preview' | 'production';
     limit: number;
+    maxItemsPerBatch: number;
+    maxWorkflowRunsPerBatch: number;
     claimedAt: string;
     staleBefore: string;
     pollBefore: string;
     retryBefore: string;
-  }>): Promise<readonly PublicationCleanupClaim[]>;
+  }>): Promise<PublicationCleanupClaimPage>;
+  renewBatchClaim(transaction: Transaction, input: Readonly<{
+    cleanupBatchId: string;
+    claimUpdatedAt: string;
+    renewedAt: string;
+  }>): Promise<string | null>;
   recordWorkflowRunsTerminal(transaction: Transaction, input: Readonly<{
     cleanupBatchId: string;
     claimUpdatedAt: string;
@@ -153,6 +175,16 @@ export type PublicationCleanupWorkflowStatusPort = Readonly<{
   readStatus: (workflowRunId: string) => Promise<unknown>;
 }>;
 
+export type PublicationCleanupClaimPage = Readonly<{
+  claims: readonly PublicationCleanupClaim[];
+  hasMore: boolean;
+}>;
+
+export type PublicationCleanupExecutionBudget = Readonly<{
+  deadlineAt: number;
+  signal?: AbortSignal;
+}>;
+
 export type CreateWorkshopPublicationCleanupServiceOptions<Transaction> = Readonly<{
   persistence: WorkshopPublicationCleanupRuntimePersistence<Transaction>;
   runTransaction: <Result>(
@@ -164,7 +196,53 @@ export type CreateWorkshopPublicationCleanupServiceOptions<Transaction> = Readon
 }>;
 
 export type WorkshopPublicationCleanupService = Readonly<{
-  runCleanupBatch: (limit: number) => Promise<WorkshopPublicationCleanupBatchResult>;
+  runCleanupBatch: (
+    limit: number,
+    budget: PublicationCleanupExecutionBudget,
+  ) => Promise<WorkshopPublicationCleanupBatchResult>;
+}>;
+
+export const WORKSHOP_PUBLICATION_CLEANUP_EXECUTION_POLICY = Object.freeze({
+  batchConcurrency: CLEANUP_BATCH_CONCURRENCY,
+  itemConcurrency: CLEANUP_ITEM_CONCURRENCY,
+  itemTimeoutMs: CLEANUP_ITEM_TIMEOUT_MS,
+  itemsPerBatchClaim: CLEANUP_ITEMS_PER_BATCH_CLAIM,
+  workflowRunsPerBatchClaim: CLEANUP_WORKFLOW_RUNS_PER_BATCH_CLAIM,
+  maxBatchClaims: CLEANUP_MAX_BATCH_CLAIMS,
+  settleReserveMs: CLEANUP_SETTLE_RESERVE_MS,
+  maxBlobTimeMs: (
+    Math.ceil(CLEANUP_MAX_BATCH_CLAIMS / CLEANUP_BATCH_CONCURRENCY)
+    * CLEANUP_BATCH_BLOB_BUDGET_MS
+  ),
+});
+
+export const PUBLICATION_CLEANUP_INCOMPLETE_FAILURE = (
+  publicationFailureDataSchemaV1.parse({
+    code: 'PUBLICATION_CLEANUP_INCOMPLETE',
+    classification: 'cleanup',
+    retryable: true,
+    safeMessage: 'Publication cleanup has remaining objects to verify',
+  })
+);
+
+class PublicationCleanupDeadlineError extends Error {
+  constructor() {
+    super('Publication cleanup reached its bounded execution deadline');
+    this.name = 'PublicationCleanupDeadlineError';
+  }
+}
+
+class PublicationCleanupFenceLostError extends Error {
+  constructor() {
+    super('Publication cleanup no longer owns its claim');
+    this.name = 'PublicationCleanupFenceLostError';
+  }
+}
+
+type CleanupClaimOutcome = Readonly<{
+  completed: boolean;
+  hasMore: boolean;
+  deadlineReached: boolean;
 }>;
 
 function laterThan(now: Date, lowerBound: string): string {
@@ -183,6 +261,96 @@ function retryAt(
   return new Date(
     failedAt.getTime() + Math.max(exponential, retryAfterMs ?? 0),
   ).toISOString();
+}
+
+function remainingTimeMs(
+  budget: PublicationCleanupExecutionBudget,
+  now: () => Date,
+): number {
+  return Math.max(0, budget.deadlineAt - now().getTime());
+}
+
+function claimCapacity(
+  limit: number,
+  budget: PublicationCleanupExecutionBudget,
+  now: () => Date,
+): number {
+  if (budget.signal?.aborted) return 0;
+  const usableTimeMs = remainingTimeMs(budget, now) - CLEANUP_SETTLE_RESERVE_MS;
+  if (usableTimeMs < CLEANUP_BATCH_BLOB_BUDGET_MS) return 0;
+  const completeBatchCohorts = Math.floor(
+    usableTimeMs / CLEANUP_BATCH_BLOB_BUDGET_MS,
+  );
+  return Math.min(
+    limit,
+    CLEANUP_MAX_BATCH_CLAIMS,
+    completeBatchCohorts * CLEANUP_BATCH_CONCURRENCY,
+  );
+}
+
+function canStartItemWave(
+  budget: PublicationCleanupExecutionBudget,
+  now: () => Date,
+): boolean {
+  return !budget.signal?.aborted
+    && remainingTimeMs(budget, now)
+      >= CLEANUP_ITEM_TIMEOUT_MS + CLEANUP_SETTLE_RESERVE_MS;
+}
+
+function createItemSignal(
+  budget: PublicationCleanupExecutionBudget,
+): Readonly<{ signal: AbortSignal; dispose: () => void }> {
+  const controller = new AbortController();
+  const abortFromBudget = () => {
+    if (!controller.signal.aborted) {
+      controller.abort(
+        budget.signal?.reason
+          ?? new DOMException('Publication cleanup aborted', 'AbortError'),
+      );
+    }
+  };
+  if (budget.signal?.aborted) {
+    abortFromBudget();
+  } else {
+    budget.signal?.addEventListener('abort', abortFromBudget, { once: true });
+  }
+  const timeout = setTimeout(() => {
+    if (!controller.signal.aborted) {
+      controller.abort(new PublicationCleanupDeadlineError());
+    }
+  }, CLEANUP_ITEM_TIMEOUT_MS);
+  timeout.unref();
+  return Object.freeze({
+    signal: controller.signal,
+    dispose() {
+      clearTimeout(timeout);
+      budget.signal?.removeEventListener('abort', abortFromBudget);
+    },
+  });
+}
+
+function raceWithSignal<Result>(
+  operation: Promise<Result>,
+  signal: AbortSignal,
+): Promise<Result> {
+  if (signal.aborted) {
+    return Promise.reject(
+      signal.reason instanceof Error
+        ? signal.reason
+        : new DOMException('Publication cleanup aborted', 'AbortError'),
+    );
+  }
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(
+      signal.reason instanceof Error
+        ? signal.reason
+        : new DOMException('Publication cleanup aborted', 'AbortError'),
+    );
+    signal.addEventListener('abort', abort, { once: true });
+    operation.then(resolve, reject).finally(() => {
+      signal.removeEventListener('abort', abort);
+    });
+  });
 }
 
 function objectPathname(item: BlobCleanupItemDataV3) {
@@ -277,7 +445,8 @@ export function createWorkshopPublicationCleanupService<Transaction>(
   const now = options.now ?? (() => new Date());
 
   async function recordFailure(
-    claim: Extract<PublicationCleanupClaim, { kind: 'cleanup' }>,
+    cleanupBatchId: string,
+    claimUpdatedAt: string,
     item: BlobCleanupItemDataV3,
     error: unknown,
   ): Promise<PublicationFailureV1> {
@@ -288,9 +457,9 @@ export function createWorkshopPublicationCleanupService<Transaction>(
       await options.runTransaction((transaction) => options.persistence.recordItemFailure(
         transaction,
         {
-          cleanupBatchId: claim.cleanupBatchId,
+          cleanupBatchId,
           cleanupItemId: item.cleanupItemId,
-          claimUpdatedAt: claim.claimUpdatedAt,
+          claimUpdatedAt,
           expectedAttemptCount: item.attemptCount,
           failure: classified.failure,
           failedAt,
@@ -303,40 +472,72 @@ export function createWorkshopPublicationCleanupService<Transaction>(
     return classified.failure;
   }
 
+  async function renewClaim(
+    cleanupBatchId: string,
+    claimUpdatedAt: string,
+  ): Promise<string | null> {
+    return options.runTransaction((transaction) => (
+      options.persistence.renewBatchClaim(transaction, {
+        cleanupBatchId,
+        claimUpdatedAt,
+        renewedAt: laterThan(now(), claimUpdatedAt),
+      })
+    ));
+  }
+
+  async function releaseCleanupClaim(
+    cleanupBatchId: string,
+    claimUpdatedAt: string,
+    failure: PublicationFailureV1,
+  ): Promise<boolean> {
+    return options.runTransaction((transaction) => (
+      options.persistence.recordBatchFailure(transaction, {
+        cleanupBatchId,
+        claimUpdatedAt,
+        failure,
+        failedAt: laterThan(now(), claimUpdatedAt),
+      })
+    )).catch(() => false);
+  }
+
   async function processItem(
-    claim: Extract<PublicationCleanupClaim, { kind: 'cleanup' }>,
+    cleanupBatchId: string,
+    claimUpdatedAt: string,
     rawItem: BlobCleanupItemDataV3,
+    budget: PublicationCleanupExecutionBudget,
   ): Promise<Readonly<{ ok: boolean; failure?: PublicationFailureV1 }>> {
     let item = blobCleanupItemDataSchemaV3.parse(rawItem);
-    const signal = AbortSignal.timeout(CLEANUP_ITEM_TIMEOUT_MS);
+    const bounded = createItemSignal(budget);
     try {
       const safe = await options.runTransaction((transaction) => (
         options.persistence.assertItemDeletable(transaction, {
-          cleanupBatchId: claim.cleanupBatchId,
+          cleanupBatchId,
           cleanupItemId: item.cleanupItemId,
-          claimUpdatedAt: claim.claimUpdatedAt,
+          claimUpdatedAt,
           expectedAttemptCount: item.attemptCount,
         })
       ));
       if (!safe) throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
+      bounded.signal.throwIfAborted();
 
       const pathname = objectPathname(item);
       const store = item.store === 'public'
         ? options.blobPlatform.publicStore
         : options.blobPlatform.privateStore;
       if (item.destination === null) {
-        const metadata = await store.head(pathname, { signal });
+        const metadata = await store.head(pathname, { signal: bounded.signal });
         if (metadata === null) {
           const deletedAt = laterThan(now(), item.updatedAt);
           const changed = await options.runTransaction((transaction) => (
             options.persistence.recordItemDeleted(transaction, {
-              cleanupBatchId: claim.cleanupBatchId,
+              cleanupBatchId,
               cleanupItemId: item.cleanupItemId,
-              claimUpdatedAt: claim.claimUpdatedAt,
+              claimUpdatedAt,
               expectedAttemptCount: item.attemptCount,
               deletedAt,
             })
           ));
+          if (!changed) throw new PublicationCleanupFenceLostError();
           return Object.freeze({ ok: changed });
         }
         const destination = recoveredDestination(item, metadata);
@@ -351,38 +552,39 @@ export function createWorkshopPublicationCleanupService<Transaction>(
                 downloadUrl: destination.downloadUrl,
               }
             : {}),
-        }, signal);
+        }, bounded.signal);
+        bounded.signal.throwIfAborted();
         const claimedItem = await options.runTransaction(async (transaction) => {
           const frozen = await options.persistence.freezeItemDestination(transaction, {
-            cleanupBatchId: claim.cleanupBatchId,
+            cleanupBatchId,
             cleanupItemId: item.cleanupItemId,
-            claimUpdatedAt: claim.claimUpdatedAt,
+            claimUpdatedAt,
             expectedAttemptCount: item.attemptCount,
             destination,
             updatedAt: laterThan(now(), item.updatedAt),
           });
           if (!frozen) return null;
           return options.persistence.beginItemDeletion(transaction, {
-            cleanupBatchId: claim.cleanupBatchId,
+            cleanupBatchId,
             cleanupItemId: frozen.cleanupItemId,
-            claimUpdatedAt: claim.claimUpdatedAt,
+            claimUpdatedAt,
             expectedAttemptCount: frozen.attemptCount,
             updatedAt: laterThan(now(), frozen.updatedAt),
           });
         });
-        if (!claimedItem) throw new Error('Publication cleanup item fence was lost');
+        if (!claimedItem) throw new PublicationCleanupFenceLostError();
         item = claimedItem;
       } else if (item.status === 'pending' || item.status === 'failed') {
         const deleting = await options.runTransaction((transaction) => (
           options.persistence.beginItemDeletion(transaction, {
-            cleanupBatchId: claim.cleanupBatchId,
+            cleanupBatchId,
             cleanupItemId: item.cleanupItemId,
-            claimUpdatedAt: claim.claimUpdatedAt,
+            claimUpdatedAt,
             expectedAttemptCount: item.attemptCount,
             updatedAt: laterThan(now(), item.updatedAt),
           })
         ));
-        if (!deleting) throw new Error('Publication cleanup item fence was lost');
+        if (!deleting) throw new PublicationCleanupFenceLostError();
         item = deleting;
       }
 
@@ -403,113 +605,279 @@ export function createWorkshopPublicationCleanupService<Transaction>(
               }
             : {}),
         },
-        signal,
+        signal: bounded.signal,
       });
       const deletedAt = laterThan(now(), item.updatedAt);
       const changed = await options.runTransaction((transaction) => (
         options.persistence.recordItemDeleted(transaction, {
-          cleanupBatchId: claim.cleanupBatchId,
+          cleanupBatchId,
           cleanupItemId: item.cleanupItemId,
-          claimUpdatedAt: claim.claimUpdatedAt,
+          claimUpdatedAt,
           expectedAttemptCount: item.attemptCount,
           deletedAt,
         })
       ));
+      if (!changed) throw new PublicationCleanupFenceLostError();
       return Object.freeze({ ok: changed });
     } catch (error) {
-      return Object.freeze({ ok: false, failure: await recordFailure(claim, item, error) });
+      if (error instanceof PublicationCleanupFenceLostError) {
+        return Object.freeze({ ok: false });
+      }
+      return Object.freeze({
+        ok: false,
+        failure: await recordFailure(
+          cleanupBatchId,
+          claimUpdatedAt,
+          item,
+          error,
+        ),
+      });
+    } finally {
+      bounded.dispose();
     }
   }
 
   async function processWaiting(
     claim: Extract<PublicationCleanupClaim, { kind: 'waiting' }>,
-  ): Promise<boolean> {
+    budget: PublicationCleanupExecutionBudget,
+  ): Promise<CleanupClaimOutcome> {
+    let claimUpdatedAt = claim.claimUpdatedAt;
     try {
-      const terminalRunIds = (await pMap(claim.workflowRuns, async ({ workflowRunId }) => {
-        const status = workflowStatusSchema.parse(
-          await options.workflow.readStatus(workflowRunId),
-        );
-        return TERMINAL_WORKFLOW_STATUSES.has(
-          status as 'completed' | 'failed' | 'cancelled',
-        ) ? workflowRunId : null;
-      }, { concurrency: CLEANUP_ITEM_CONCURRENCY })).filter(
-        (workflowRunId): workflowRunId is string => workflowRunId !== null,
-      );
+      const terminalRunIds: string[] = [];
+      for (
+        let offset = 0;
+        offset < claim.workflowRuns.length;
+        offset += CLEANUP_ITEM_CONCURRENCY
+      ) {
+        if (!canStartItemWave(budget, now)) {
+          return Object.freeze({
+            completed: true,
+            hasMore: true,
+            deadlineReached: true,
+          });
+        }
+        const renewedAt = await renewClaim(claim.cleanupBatchId, claimUpdatedAt);
+        if (renewedAt === null) {
+          return Object.freeze({
+            completed: false,
+            hasMore: true,
+            deadlineReached: false,
+          });
+        }
+        claimUpdatedAt = renewedAt;
+        const bounded = createItemSignal(budget);
+        try {
+          const wave = claim.workflowRuns.slice(
+            offset,
+            offset + CLEANUP_ITEM_CONCURRENCY,
+          );
+          const statuses = await pMap(wave, async ({ workflowRunId }) => {
+            const status = workflowStatusSchema.parse(await raceWithSignal(
+              options.workflow.readStatus(workflowRunId),
+              bounded.signal,
+            ));
+            return TERMINAL_WORKFLOW_STATUSES.has(
+              status as 'completed' | 'failed' | 'cancelled',
+            ) ? workflowRunId : null;
+          }, { concurrency: CLEANUP_ITEM_CONCURRENCY });
+          terminalRunIds.push(...statuses.filter(
+            (workflowRunId): workflowRunId is string => workflowRunId !== null,
+          ));
+        } finally {
+          bounded.dispose();
+        }
+      }
       if (terminalRunIds.length > 0) {
-        await options.runTransaction((transaction) => (
+        const changed = await options.runTransaction((transaction) => (
           options.persistence.recordWorkflowRunsTerminal(transaction, {
             cleanupBatchId: claim.cleanupBatchId,
-            claimUpdatedAt: claim.claimUpdatedAt,
+            claimUpdatedAt,
             workflowRunIds: terminalRunIds,
-            terminalAt: laterThan(now(), claim.claimUpdatedAt),
+            terminalAt: laterThan(now(), claimUpdatedAt),
           })
         ));
+        if (!changed) {
+          return Object.freeze({
+            completed: false,
+            hasMore: true,
+            deadlineReached: false,
+          });
+        }
       }
-      return true;
+      return Object.freeze({
+        completed: true,
+        // Either active runs remain or this transition made the cleanup batch pending.
+        hasMore: true,
+        deadlineReached: false,
+      });
     } catch {
       // Provider absence or outage is not terminal evidence. The durable run
       // remains active and will be polled by a later bounded maintenance pass.
-      return false;
+      return Object.freeze({
+        completed: false,
+        hasMore: true,
+        deadlineReached: false,
+      });
     }
   }
 
   async function processCleanup(
     claim: Extract<PublicationCleanupClaim, { kind: 'cleanup' }>,
-  ): Promise<boolean> {
-    const results = await pMap(
-      claim.items,
-      (item) => processItem(claim, item),
-      { concurrency: CLEANUP_ITEM_CONCURRENCY },
-    );
-    const failures = results.flatMap((result) => result.failure ? [result.failure] : []);
-    const firstFailure = failures.find((failure) => !failure.retryable) ?? failures[0];
-    if (firstFailure) {
-      await options.runTransaction((transaction) => options.persistence.recordBatchFailure(
-        transaction,
-        {
+    budget: PublicationCleanupExecutionBudget,
+  ): Promise<CleanupClaimOutcome> {
+    let claimUpdatedAt = claim.claimUpdatedAt;
+    try {
+      for (
+        let offset = 0;
+        offset < claim.items.length;
+        offset += CLEANUP_ITEM_CONCURRENCY
+      ) {
+        if (!canStartItemWave(budget, now)) {
+          const released = await releaseCleanupClaim(
+            claim.cleanupBatchId,
+            claimUpdatedAt,
+            PUBLICATION_CLEANUP_INCOMPLETE_FAILURE,
+          );
+          return Object.freeze({
+            completed: released,
+            hasMore: true,
+            deadlineReached: true,
+          });
+        }
+        const renewedAt = await renewClaim(claim.cleanupBatchId, claimUpdatedAt);
+        if (renewedAt === null) {
+          return Object.freeze({
+            completed: false,
+            hasMore: true,
+            deadlineReached: false,
+          });
+        }
+        claimUpdatedAt = renewedAt;
+        const wave = claim.items.slice(offset, offset + CLEANUP_ITEM_CONCURRENCY);
+        const results = await pMap(
+          wave,
+          (item) => processItem(
+            claim.cleanupBatchId,
+            claimUpdatedAt,
+            item,
+            budget,
+          ),
+          { concurrency: CLEANUP_ITEM_CONCURRENCY },
+        );
+        if (results.some((result) => !result.ok && result.failure === undefined)) {
+          return Object.freeze({
+            completed: false,
+            hasMore: true,
+            deadlineReached: false,
+          });
+        }
+        const failures = results.flatMap(
+          (result) => result.failure ? [result.failure] : [],
+        );
+        const firstFailure = failures.find(
+          (failure) => !failure.retryable,
+        ) ?? failures[0];
+        if (firstFailure) {
+          await releaseCleanupClaim(
+            claim.cleanupBatchId,
+            claimUpdatedAt,
+            firstFailure,
+          );
+          return Object.freeze({
+            completed: false,
+            hasMore: firstFailure.retryable,
+            deadlineReached: false,
+          });
+        }
+      }
+
+      if (claim.hasMoreItems) {
+        const released = await releaseCleanupClaim(
+          claim.cleanupBatchId,
+          claimUpdatedAt,
+          PUBLICATION_CLEANUP_INCOMPLETE_FAILURE,
+        );
+        return Object.freeze({
+          completed: released,
+          hasMore: true,
+          deadlineReached: false,
+        });
+      }
+
+      const completed = await options.runTransaction((transaction) => (
+        options.persistence.completeBatch(transaction, {
           cleanupBatchId: claim.cleanupBatchId,
-          claimUpdatedAt: claim.claimUpdatedAt,
-          failure: firstFailure,
-          failedAt: laterThan(now(), claim.claimUpdatedAt),
-        },
-      )).catch(() => false);
-      return false;
+          claimUpdatedAt,
+          completedAt: laterThan(now(), claimUpdatedAt),
+        })
+      ));
+      return Object.freeze({
+        completed,
+        hasMore: !completed,
+        deadlineReached: false,
+      });
+    } catch (error) {
+      const failure = classifyPublicationFailure('cleanup', error).failure;
+      await releaseCleanupClaim(claim.cleanupBatchId, claimUpdatedAt, failure);
+      return Object.freeze({
+        completed: false,
+        hasMore: failure.retryable,
+        deadlineReached: error instanceof PublicationCleanupDeadlineError,
+      });
     }
-    return options.runTransaction((transaction) => options.persistence.completeBatch(
-      transaction,
-      {
-        cleanupBatchId: claim.cleanupBatchId,
-        claimUpdatedAt: claim.claimUpdatedAt,
-        completedAt: laterThan(now(), claim.claimUpdatedAt),
-      },
-    ));
   }
 
   return Object.freeze({
-    async runCleanupBatch(rawLimit) {
+    async runCleanupBatch(rawLimit, budget) {
       const limit = cleanupLimitSchema.parse(rawLimit);
+      if (
+        !Number.isSafeInteger(budget.deadlineAt)
+        || budget.deadlineAt <= 0
+      ) {
+        throw new RangeError('Publication cleanup deadline must be a positive epoch time');
+      }
+      const boundedLimit = claimCapacity(limit, budget, now);
+      if (boundedLimit === 0) {
+        return Object.freeze({
+          claimedCount: 0,
+          completedCount: 0,
+          failedCount: 0,
+          hasMore: true,
+          deadlineReached: true,
+        });
+      }
       const claimed = now();
-      const claims = await options.runTransaction((transaction) => (
+      const page = await options.runTransaction((transaction) => (
         options.persistence.claimWork(transaction, {
           environment: options.blobPlatform.environment,
-          limit,
+          limit: boundedLimit,
+          maxItemsPerBatch: CLEANUP_ITEMS_PER_BATCH_CLAIM,
+          maxWorkflowRunsPerBatch: CLEANUP_WORKFLOW_RUNS_PER_BATCH_CLAIM,
           claimedAt: claimed.toISOString(),
           staleBefore: new Date(claimed.getTime() - CLEANUP_BATCH_STALE_MS).toISOString(),
           pollBefore: new Date(claimed.getTime() - CLEANUP_WAITING_POLL_MS).toISOString(),
           retryBefore: new Date(claimed.getTime() - CLEANUP_BATCH_RETRY_MS).toISOString(),
         })
       ));
-      const outcomes = await pMap(claims, (claim) => {
-        if (claim.kind === 'blocked') return false;
+      const outcomes = await pMap(page.claims, (claim): Promise<CleanupClaimOutcome> => {
+        if (claim.kind === 'blocked') {
+          return Promise.resolve(Object.freeze({
+            completed: false,
+            hasMore: false,
+            deadlineReached: false,
+          }));
+        }
         return claim.kind === 'waiting'
-          ? processWaiting(claim)
-          : processCleanup(claim);
+          ? processWaiting(claim, budget)
+          : processCleanup(claim, budget);
       }, { concurrency: CLEANUP_BATCH_CONCURRENCY });
-      const completedCount = outcomes.filter(Boolean).length;
+      const completedCount = outcomes.filter(({ completed }) => completed).length;
       return Object.freeze({
-        claimedCount: claims.length,
+        claimedCount: page.claims.length,
         completedCount,
-        failedCount: claims.length - completedCount,
+        failedCount: page.claims.length - completedCount,
+        hasMore: page.hasMore || outcomes.some(({ hasMore }) => hasMore),
+        deadlineReached: outcomes.some(({ deadlineReached }) => deadlineReached),
       });
     },
   });

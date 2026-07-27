@@ -1,0 +1,247 @@
+/** @vitest-environment jsdom */
+
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { Activity, StrictMode, useEffect, useState } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+
+import type {
+  WorkshopConsumerRegistrySessionPort,
+  WorkshopConsumerRegistrySessionSnapshot,
+} from '@/modules/registry/client';
+
+import {
+  WorkshopConsumerRegistrySessionBoundary,
+  useWorkshopConsumerRegistry,
+} from './WorkshopConsumerRegistryProvider';
+
+function Probe() {
+  const registry = useWorkshopConsumerRegistry();
+  return (
+    <output
+      data-testid="registry"
+      data-read-only={String(registry.readOnly)}
+      data-source={registry.registrySnapshotSource ?? 'none'}
+    >
+      {registry.status}
+    </output>
+  );
+}
+
+function PreservedConsumerProbe({
+  onIdentity,
+}: Readonly<{
+  onIdentity(
+    consumerRegistry: ReturnType<
+      typeof useWorkshopConsumerRegistry
+    >['consumerRegistry'],
+    releaseContent: ReturnType<
+      typeof useWorkshopConsumerRegistry
+    >['releaseContent'],
+  ): void;
+}>) {
+  const registry = useWorkshopConsumerRegistry();
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => {
+    onIdentity(registry.consumerRegistry, registry.releaseContent);
+  }, [onIdentity, registry.consumerRegistry, registry.releaseContent]);
+  return (
+    <button type="button" onClick={() => setDirty(true)}>
+      {dirty ? 'dirty' : 'fresh'}
+    </button>
+  );
+}
+
+describe('WorkshopConsumerRegistrySessionBoundary', () => {
+  it('eagerly connects one persistent session and publishes its read-only state', async () => {
+    const listeners = new Set<() => void>();
+    let snapshot: WorkshopConsumerRegistrySessionSnapshot = Object.freeze({
+      status: 'loading',
+      registrySnapshotSource: null,
+      readOnly: true,
+    });
+    const cleanup = vi.fn();
+    const connect = vi.fn(() => cleanup);
+    const session = {
+      consumerRegistry: { query: vi.fn() },
+      releaseContent: { open: vi.fn(), query: vi.fn() },
+      getSnapshot: () => snapshot,
+      getServerSnapshot: () => snapshot,
+      subscribe(listener: () => void) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      connect,
+      retry: vi.fn(async () => true),
+      copyPinnedBytesForPreview: vi.fn(),
+    } satisfies WorkshopConsumerRegistrySessionPort;
+    const view = render(
+      <WorkshopConsumerRegistrySessionBoundary createSession={() => session}>
+        <Probe />
+      </WorkshopConsumerRegistrySessionBoundary>,
+    );
+
+    expect(connect).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('registry')).toHaveTextContent('loading');
+    expect(screen.getByTestId('registry')).toHaveAttribute(
+      'data-read-only',
+      'true',
+    );
+
+    act(() => {
+      snapshot = Object.freeze({
+        status: 'ready',
+        registrySnapshotSource: 'current',
+        readOnly: false,
+      });
+      listeners.forEach((listener) => listener());
+    });
+    expect(screen.getByTestId('registry')).toHaveTextContent('ready');
+    expect(screen.getByTestId('registry')).toHaveAttribute(
+      'data-source',
+      'current',
+    );
+    expect(screen.getByTestId('registry')).toHaveAttribute(
+      'data-read-only',
+      'false',
+    );
+    expect(screen.queryByText(
+      '暂时无法检查更新，正在使用上次成功读取的内容',
+    )).not.toBeInTheDocument();
+
+    act(() => {
+      snapshot = Object.freeze({
+        status: 'ready',
+        registrySnapshotSource: 'last-known-good',
+        readOnly: false,
+      });
+      listeners.forEach((listener) => listener());
+    });
+    expect(screen.getByText(
+      '暂时无法检查更新，正在使用上次成功读取的内容',
+    ).closest('[role="status"]')).toBeInTheDocument();
+
+    view.unmount();
+    await act(async () => Promise.resolve());
+    expect(cleanup).toHaveBeenCalledTimes(1);
+  });
+
+  it('creates and connects once across StrictMode replay, then cleans up once', async () => {
+    const cleanup = vi.fn();
+    const connect = vi.fn(() => cleanup);
+    const snapshot = Object.freeze({
+      status: 'loading' as const,
+      registrySnapshotSource: null,
+      readOnly: true,
+    });
+    const session = {
+      consumerRegistry: { query: vi.fn() },
+      releaseContent: { open: vi.fn(), query: vi.fn() },
+      getSnapshot: () => snapshot,
+      getServerSnapshot: () => snapshot,
+      subscribe: () => () => undefined,
+      connect,
+      retry: vi.fn(async () => true),
+      copyPinnedBytesForPreview: vi.fn(),
+    } satisfies WorkshopConsumerRegistrySessionPort;
+    const createSession = vi.fn(() => session);
+    const view = render(
+      <StrictMode>
+        <WorkshopConsumerRegistrySessionBoundary
+          createSession={createSession}
+        >
+          <Probe />
+        </WorkshopConsumerRegistrySessionBoundary>
+      </StrictMode>,
+    );
+
+    await act(async () => Promise.resolve());
+    expect(createSession).toHaveBeenCalledTimes(1);
+    expect(connect).toHaveBeenCalledTimes(1);
+    expect(cleanup).not.toHaveBeenCalled();
+
+    view.unmount();
+    await act(async () => Promise.resolve());
+    expect(cleanup).toHaveBeenCalledTimes(1);
+  });
+
+  it('creates a fresh session after a completed preserved-tree cleanup', async () => {
+    const snapshots = [
+      Object.freeze({
+        status: 'loading' as const,
+        registrySnapshotSource: null,
+        readOnly: true,
+      }),
+      Object.freeze({
+        status: 'loading' as const,
+        registrySnapshotSource: null,
+        readOnly: true,
+      }),
+    ];
+    const cleanups = [vi.fn(), vi.fn()];
+    const connects = [
+      vi.fn(() => cleanups[0]),
+      vi.fn(() => cleanups[1]),
+    ];
+    const createSession = vi.fn(() => {
+      const index = createSession.mock.calls.length - 1;
+      const snapshot = snapshots[index] ?? snapshots[1];
+      const connect = connects[index] ?? connects[1];
+      return {
+        consumerRegistry: { query: vi.fn() },
+        releaseContent: { open: vi.fn(), query: vi.fn() },
+        getSnapshot: () => snapshot,
+        getServerSnapshot: () => snapshot,
+        subscribe: () => () => undefined,
+        connect,
+        retry: vi.fn(async () => true),
+        copyPinnedBytesForPreview: vi.fn(),
+      } satisfies WorkshopConsumerRegistrySessionPort;
+    });
+    const identities: Array<Readonly<{
+      consumerRegistry: object;
+      releaseContent: object;
+    }>> = [];
+    const recordIdentity = (
+      consumerRegistry: object,
+      releaseContent: object,
+    ) => {
+      identities.push({ consumerRegistry, releaseContent });
+    };
+    const content = (
+      <WorkshopConsumerRegistrySessionBoundary createSession={createSession}>
+        <PreservedConsumerProbe onIdentity={recordIdentity} />
+      </WorkshopConsumerRegistrySessionBoundary>
+    );
+    const view = render(<Activity mode="visible">{content}</Activity>);
+    await act(async () => Promise.resolve());
+    expect(createSession).toHaveBeenCalledTimes(1);
+    expect(connects[0]).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'fresh' }));
+    expect(screen.getByRole('button', { name: 'dirty' })).toBeInTheDocument();
+
+    view.rerender(<Activity mode="hidden">{content}</Activity>);
+    await act(async () => Promise.resolve());
+    expect(cleanups[0]).toHaveBeenCalledTimes(1);
+
+    view.rerender(<Activity mode="visible">{content}</Activity>);
+    await act(async () => Promise.resolve());
+    expect(createSession).toHaveBeenCalledTimes(2);
+    expect(connects[1]).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'fresh' })).toBeInTheDocument();
+    expect(identities.length).toBeGreaterThanOrEqual(2);
+    expect(identities.at(-1)?.consumerRegistry)
+      .not.toBe(identities[0]?.consumerRegistry);
+    expect(identities.at(-1)?.releaseContent)
+      .not.toBe(identities[0]?.releaseContent);
+
+    view.unmount();
+    await act(async () => Promise.resolve());
+    expect(cleanups[1]).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails clearly outside the consumer Registry boundary', () => {
+    expect(() => render(<Probe />)).toThrow(
+      'useWorkshopConsumerRegistry must be used within',
+    );
+  });
+});

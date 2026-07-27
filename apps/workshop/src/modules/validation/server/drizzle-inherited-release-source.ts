@@ -12,6 +12,7 @@ import { and, asc, eq } from 'drizzle-orm';
 import {
   projectInheritedReleaseValidationSources,
   type InheritedReleaseValidationProjection,
+  type ValidationReleaseAuthoringSnapshotDecoder,
 } from './inherited-release-source';
 
 /** Reads and share-locks the immutable facts required by both validation and submission. */
@@ -25,6 +26,7 @@ export async function loadInheritedReleaseValidationProjection(
     blobEnvironment: 'preview' | 'production';
     draftAssets: Readonly<Record<string, DraftAssetV1>>;
   }>,
+  releaseAuthoringSnapshotDecoder: ValidationReleaseAuthoringSnapshotDecoder,
 ): Promise<InheritedReleaseValidationProjection | null> {
   const [base] = await transaction.select({
     releaseId: workshopPackageReleases.releaseId,
@@ -100,5 +102,6 @@ export async function loadInheritedReleaseValidationProjection(
       snapshotHash: base.snapshotHash,
     },
     releaseAssets,
+    releaseAuthoringSnapshotDecoder,
   });
 }

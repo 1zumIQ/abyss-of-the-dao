@@ -23,7 +23,7 @@ import {
 } from '@/modules/client-data';
 
 import { getValidationFindings } from '../api';
-import { useDraftCoordinatorSnapshot } from '../state';
+import { useDraftCoordinatorSelector } from '../state';
 import {
   authoringValidationFromRun,
   isAuthoringValidationCurrent,
@@ -120,7 +120,7 @@ export function AuthoringIssuesProvider({
   children,
   editor,
 }: AuthoringIssuesProviderProps) {
-  const coordinator = useDraftCoordinatorSnapshot();
+  const revision = useDraftCoordinatorSelector((snapshot) => snapshot.revision);
   const [validation, setValidation] = useState(() => validationViewFromEditor(editor.validation));
   const validationRunId = validation?.validationRunId;
   const findingsState = useSWRInfinite<
@@ -180,7 +180,7 @@ export function AuthoringIssuesProvider({
   const loadError = findingsState.error instanceof Error
     ? findingsState.error.message
     : findingsState.error ? '无法载入校验问题' : null;
-  const validationCurrent = isAuthoringValidationCurrent(validation, coordinator.revision)
+  const validationCurrent = isAuthoringValidationCurrent(validation, revision)
     && findingsPages?.every(
       (page) => page.validationRunId === validationRunId,
     ) !== false;

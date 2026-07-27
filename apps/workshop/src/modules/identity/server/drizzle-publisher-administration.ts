@@ -50,6 +50,7 @@ import type {
   WorkshopPublisherRoleMutationRecord,
   WorkshopPublisherStatusMutationRecord,
 } from './publisher-administration-persistence';
+import { wouldRemoveLastActiveWorkshopAdministrator } from './last-active-administrator';
 
 const LEGACY_STATUS_EVENT_TYPE = 'workshop.profile_status_changed' as const;
 const LEGACY_ROLE_EVENT_TYPES = [
@@ -406,24 +407,6 @@ async function lockOperatorRoleGrantContext(
   });
 }
 
-async function countActiveAdmins(
-  transaction: WorkshopDatabaseTransaction,
-): Promise<number> {
-  const [row] = await transaction
-    .select({ count: sql<number>`count(*)::integer` })
-    .from(workshopRoleGrants)
-    .innerJoin(
-      workshopPublisherProfiles,
-      eq(workshopPublisherProfiles.profileId, workshopRoleGrants.profileId),
-    )
-    .where(and(
-      eq(workshopRoleGrants.role, 'admin'),
-      isNull(workshopRoleGrants.revokedAt),
-      eq(workshopPublisherProfiles.status, 'active'),
-    ));
-  return row?.count ?? 0;
-}
-
 async function readAuditReplay(
   transaction: WorkshopDatabaseTransaction,
   mutationId: string,
@@ -657,12 +640,18 @@ async function mutatePublisherRole(
   if (record.action === 'revoke' && !activeGrant) {
     throw stateConflict('The Workshop publisher role is not assigned');
   }
-  if (
-    record.action === 'revoke'
-    && record.role === 'admin'
-    && context.targetProfile.status === 'active'
-    && await countActiveAdmins(transaction) <= 1
-  ) {
+  const targetHasAdminRole = context.targetRoles.includes('admin');
+  if (await wouldRemoveLastActiveWorkshopAdministrator(transaction, {
+    before: {
+      status: context.targetProfile.status,
+      hasAdminRole: targetHasAdminRole,
+    },
+    after: {
+      status: context.targetProfile.status,
+      hasAdminRole: targetHasAdminRole
+        && !(record.action === 'revoke' && record.role === 'admin'),
+    },
+  })) {
     throw new WorkshopPublisherAdministrationError(
       'LAST_ACTIVE_ADMIN',
       'The last active Workshop administrator role cannot be revoked',
@@ -830,11 +819,14 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
         readRolesByProfile(transaction, [profile.profileId]),
         readPackageCounts(transaction, [profile.profileId]),
       ]);
-      return summaryFromRow(
-        profile,
-        roles.get(profile.profileId) ?? [],
-        counts.get(profile.profileId),
-      );
+      return Object.freeze({
+        ...summaryFromRow(
+          profile,
+          roles.get(profile.profileId) ?? [],
+          counts.get(profile.profileId),
+        ),
+        viewerIsTarget: profile.profileId === actorProfileId,
+      });
     },
 
     async listReleases(transaction, actorProfileId, publisherId, query) {
@@ -1116,12 +1108,17 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
       if (context.targetProfile.status !== record.expectedStatus) {
         throw stateConflict('The Workshop publisher status changed before this command');
       }
-      if (
-        record.status === 'banned'
-        && context.targetProfile.status === 'active'
-        && context.targetRoles.includes('admin')
-        && await countActiveAdmins(transaction) <= 1
-      ) {
+      const targetHasAdminRole = context.targetRoles.includes('admin');
+      if (await wouldRemoveLastActiveWorkshopAdministrator(transaction, {
+        before: {
+          status: context.targetProfile.status,
+          hasAdminRole: targetHasAdminRole,
+        },
+        after: {
+          status: record.status,
+          hasAdminRole: targetHasAdminRole,
+        },
+      })) {
         throw new WorkshopPublisherAdministrationError(
           'LAST_ACTIVE_ADMIN',
           'The last active Workshop administrator cannot be banned',

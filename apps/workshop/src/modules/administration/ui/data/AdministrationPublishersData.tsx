@@ -13,6 +13,7 @@ import { PublisherList } from '../publisher-list';
 import {
   AdministrationDataFailure,
   AdministrationDataLoading,
+  AdministrationStaleData,
 } from './AdministrationDataState';
 import { useAdministrationPublishers } from './hooks';
 
@@ -46,12 +47,26 @@ export function AdministrationPublishersData({
           returnTo={returnTo}
         />
       ) : state.data ? (
-        <PublisherList
-          nextHref={nextHref}
-          publishers={state.data}
-          role={query.role}
-          status={query.status}
-        />
+        state.error ? (
+          <AdministrationStaleData
+            error={state.error}
+            reset={() => { void state.mutate(); }}
+          >
+            <PublisherList
+              nextHref={nextHref}
+              publishers={state.data}
+              role={query.role}
+              status={query.status}
+            />
+          </AdministrationStaleData>
+        ) : (
+          <PublisherList
+            nextHref={nextHref}
+            publishers={state.data}
+            role={query.role}
+            status={query.status}
+          />
+        )
       ) : state.error ? (
         <AdministrationDataFailure
           error={state.error}

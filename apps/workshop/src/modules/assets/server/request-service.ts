@@ -11,8 +11,10 @@ import {
 } from '@/modules/assets/domain';
 import {
   commitWorkshopProfileMutation,
-  type WorkshopRequestIdentity,
-} from '@/modules/identity/server';
+} from '@/modules/identity/server/profile-persistence';
+import type {
+  WorkshopRequestIdentity,
+} from '@/modules/identity/server/request-actor';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type {
   WorkshopClientUploadPolicy,

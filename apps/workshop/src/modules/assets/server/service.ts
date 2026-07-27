@@ -46,8 +46,12 @@ import pMapImport from 'p-map';
 import { v7 as uuidV7 } from 'uuid';
 
 import {
-  normalizeWorkshopImage,
-  type NormalizedWorkshopImage,
+  WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS,
+} from './image-normalization-policy';
+import type {
+  NormalizeWorkshopImageInput,
+  NormalizeWorkshopImageOptions,
+  NormalizedWorkshopImage,
 } from './image-normalizer';
 import type {
   DraftAssetPreviewDescriptor,
@@ -102,6 +106,7 @@ const failureMessages: Readonly<Record<WorkshopImageErrorCode, string>> = {
   SOURCE_EDGE_LIMIT_EXCEEDED: 'The source image edge is too large',
   SOURCE_DECODE_FAILED: 'The source image could not be decoded',
   NORMALIZED_SIZE_EXCEEDED: 'The normalized image exceeds the size limit',
+  NORMALIZATION_CAPACITY_EXCEEDED: 'Image normalization capacity is temporarily exhausted',
   NORMALIZATION_FAILED: 'The image could not be normalized safely',
   PRIVATE_IMAGE_NOT_FOUND: 'The requested private image does not exist',
   PRIVATE_IMAGE_NOT_AVAILABLE: 'The requested private image is not available',
@@ -136,7 +141,17 @@ export type WorkshopImageTransactionRunner<Transaction> = <Result>(
 
 export type WorkshopImageClock = () => Date;
 export type WorkshopImageIdGenerator = () => string;
-export type WorkshopImageNormalizer = typeof normalizeWorkshopImage;
+export type WorkshopImageNormalizer = (
+  input: NormalizeWorkshopImageInput,
+  options?: NormalizeWorkshopImageOptions,
+) => Promise<NormalizedWorkshopImage>;
+
+const unavailableImageNormalizer: WorkshopImageNormalizer = async () => {
+  throw new WorkshopImageError(
+    'NORMALIZATION_FAILED',
+    'Image normalization runtime is unavailable',
+  );
+};
 
 export type WorkshopImagePreviewRead = Readonly<{
   stream: ReadableStream<Uint8Array>;
@@ -294,6 +309,8 @@ export type CreateWorkshopImageAssetServiceOptions<Transaction> = Readonly<{
   now?: WorkshopImageClock;
   /** Test seam; production uses the fixed 45-second provider deadline. */
   maintenanceItemTimeoutMs?: number;
+  /** Test seam; production uses the fixed total Sharp compute deadline. */
+  normalizationComputeTimeoutMs?: number;
 }>;
 
 function unwrap<Value>(result: WorkshopImagePersistenceResult<Value>): Value {
@@ -312,6 +329,21 @@ function requireMaintenanceItemTimeout(timeoutMs: number): number {
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > MAINTENANCE_ITEM_TIMEOUT_MS) {
     throw new RangeError(
       `Maintenance item timeout must be between 1 and ${MAINTENANCE_ITEM_TIMEOUT_MS}`,
+    );
+  }
+  return timeoutMs;
+}
+
+function requireNormalizationComputeTimeout(timeoutMs: number): number {
+  if (
+    !Number.isSafeInteger(timeoutMs)
+    || timeoutMs <= 0
+    || timeoutMs > WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS
+  ) {
+    throw new RangeError(
+      `Normalization compute timeout must be between 1 and ${
+        WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS
+      }`,
     );
   }
   return timeoutMs;
@@ -426,13 +458,18 @@ export function createWorkshopImageAssetService<Transaction>(
     blobPlatform,
     runTransaction,
     uploadCallbackUrl: rawUploadCallbackUrl,
-    normalizeImage = normalizeWorkshopImage,
+    normalizeImage = unavailableImageNormalizer,
     generateId = uuidV7,
     now = () => new Date(),
     maintenanceItemTimeoutMs: rawMaintenanceItemTimeoutMs = MAINTENANCE_ITEM_TIMEOUT_MS,
+    normalizationComputeTimeoutMs: rawNormalizationComputeTimeoutMs =
+      WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS,
   } = options;
   const uploadCallbackUrl = requireUploadCallbackUrl(rawUploadCallbackUrl);
   const maintenanceItemTimeoutMs = requireMaintenanceItemTimeout(rawMaintenanceItemTimeoutMs);
+  const normalizationComputeTimeoutMs = requireNormalizationComputeTimeout(
+    rawNormalizationComputeTimeoutMs,
+  );
 
   async function renewNormalizationLease(claim: NormalizeImageClaim): Promise<void> {
     const renewedAt = now();
@@ -616,13 +653,16 @@ export function createWorkshopImageAssetService<Transaction>(
       bytes,
       declaredMediaType: claim.uploadedContentType,
       purpose: claim.purpose,
+    }, {
+      signal: readOptions.signal,
+      timeoutMs: normalizationComputeTimeoutMs,
     });
   }
 
-  async function failDeterministicNormalization(
+  async function persistDeterministicNormalizationFailure(
     claim: NormalizeImageClaim,
     error: WorkshopImageError,
-  ): Promise<never> {
+  ): Promise<void> {
     // Revoke this exact worker's lease before any destructive Blob operation. If a
     // newer worker owns the intent, the CAS fails and the stale worker stops here.
     unwrap(await runTransaction((transaction) => persistence.failNormalization(
@@ -631,7 +671,6 @@ export function createWorkshopImageAssetService<Transaction>(
     )));
     // Raw cleanup is deliberately deferred to the leased maintenance path. This
     // worker no longer owns a normalization lease after failNormalization commits.
-    throw error;
   }
 
   return Object.freeze({
@@ -756,99 +795,112 @@ export function createWorkshopImageAssetService<Transaction>(
     },
 
     async completeNormalization(claim, operationOptions) {
-      operationOptions?.signal?.throwIfAborted();
       if (claim.kind === 'ready') {
+        operationOptions?.signal?.throwIfAborted();
         return normalizedResponse(claim.uploadIntentId, claim.metadata);
       }
-      const readOptions: WorkshopBlobReadOptions = {
-        ...operationOptions,
-        bodyTimeoutMs: NORMALIZATION_BLOB_BODY_TIMEOUT_MS,
-      };
-
-      let prepared: Readonly<{
-        object: PersistedPrivateImageObject;
-        blobUrl: string;
-        etag: string;
-      }>;
+      let permitClosed = false;
       try {
-        if (claim.existingObject) {
-          if (claim.existingObject.state !== 'planned') {
-            throw new WorkshopImageError(
-              'UPLOAD_INTENT_STATE_CONFLICT',
-              'A processing image upload has a non-planned canonical object',
-            );
-          }
-          try {
-            const verified = await verifyCanonicalObject(claim.existingObject, readOptions);
-            prepared = Object.freeze({
-              object: claim.existingObject,
-              blobUrl: verified.url,
-              etag: verified.etag,
-            });
-          } catch (error) {
-            if (
-              !(error instanceof WorkshopImageError)
-              || error.code !== 'PRIVATE_IMAGE_NOT_AVAILABLE'
-            ) {
-              throw error;
-            }
-            const normalized = await loadAndNormalizeQuarantine(claim, readOptions);
-            if (!sameNormalizedMetadata(claim.existingObject.metadata, normalized.metadata)) {
+        operationOptions?.signal?.throwIfAborted();
+        const readOptions: WorkshopBlobReadOptions = {
+          ...operationOptions,
+          bodyTimeoutMs: NORMALIZATION_BLOB_BODY_TIMEOUT_MS,
+        };
+
+        let prepared: Readonly<{
+          object: PersistedPrivateImageObject;
+          blobUrl: string;
+          etag: string;
+        }>;
+        try {
+          if (claim.existingObject) {
+            if (claim.existingObject.state !== 'planned') {
               throw new WorkshopImageError(
-                'NORMALIZATION_FAILED',
-                'A retried normalization does not match its persisted canonical plan',
+                'UPLOAD_INTENT_STATE_CONFLICT',
+                'A processing image upload has a non-planned canonical object',
               );
             }
+            try {
+              const verified = await verifyCanonicalObject(claim.existingObject, readOptions);
+              prepared = Object.freeze({
+                object: claim.existingObject,
+                blobUrl: verified.url,
+                etag: verified.etag,
+              });
+            } catch (error) {
+              if (
+                !(error instanceof WorkshopImageError)
+                || error.code !== 'PRIVATE_IMAGE_NOT_AVAILABLE'
+              ) {
+                throw error;
+              }
+              const normalized = await loadAndNormalizeQuarantine(claim, readOptions);
+              if (!sameNormalizedMetadata(claim.existingObject.metadata, normalized.metadata)) {
+                throw new WorkshopImageError(
+                  'NORMALIZATION_FAILED',
+                  'A retried normalization does not match its persisted canonical plan',
+                );
+              }
+              prepared = await putOrVerifyNormalizedImage(
+                claim,
+                normalized,
+                operationOptions,
+                readOptions,
+              );
+            }
+          } else {
             prepared = await putOrVerifyNormalizedImage(
               claim,
-              normalized,
+              await loadAndNormalizeQuarantine(claim, readOptions),
               operationOptions,
               readOptions,
             );
           }
-        } else {
-          prepared = await putOrVerifyNormalizedImage(
-            claim,
-            await loadAndNormalizeQuarantine(claim, readOptions),
-            operationOptions,
-            readOptions,
+        } catch (error) {
+          if (
+            error instanceof WorkshopImageError
+            && DETERMINISTIC_NORMALIZATION_FAILURE_CODES.has(error.code)
+          ) {
+            await persistDeterministicNormalizationFailure(claim, error);
+            permitClosed = true;
+          }
+          throw error;
+        }
+
+        if (prepared.object.state !== 'planned') {
+          throw new WorkshopImageError(
+            'UPLOAD_INTENT_STATE_CONFLICT',
+            'The normalized private image plan is not pending finalization',
           );
         }
-      } catch (error) {
-        if (
-          error instanceof WorkshopImageError
-          && DETERMINISTIC_NORMALIZATION_FAILURE_CODES.has(error.code)
-        ) {
-          return failDeterministicNormalization(claim, error);
+        operationOptions?.signal?.throwIfAborted();
+        await renewNormalizationLease(claim);
+        const metadata = unwrap(await runTransaction((transaction) => (
+          persistence.finalizeNormalization(transaction, {
+            claim,
+            pathname: prepared.object.pathname,
+            metadata: prepared.object.metadata,
+            blobUrl: prepared.blobUrl,
+            etag: prepared.etag,
+            completedAt: now(),
+          })
+        )));
+        permitClosed = true;
+        try {
+          await deleteBlobAndConfirm(claim.quarantinePathname, operationOptions?.signal);
+        } catch {
+          // This is an opportunistic early delete only. The raw reservation and
+          // durable reconciliation schedule remain authoritative until the horizon.
         }
-        throw error;
+        return normalizedResponse(claim.uploadIntentId, metadata);
+      } finally {
+        if (!permitClosed) {
+          await runTransaction((transaction) => persistence.releaseNormalization(
+            transaction,
+            { claim, releasedAt: now() },
+          ));
+        }
       }
-
-      if (prepared.object.state !== 'planned') {
-        throw new WorkshopImageError(
-          'UPLOAD_INTENT_STATE_CONFLICT',
-          'The normalized private image plan is not pending finalization',
-        );
-      }
-      operationOptions?.signal?.throwIfAborted();
-      await renewNormalizationLease(claim);
-      const metadata = unwrap(await runTransaction((transaction) => (
-        persistence.finalizeNormalization(transaction, {
-          claim,
-          pathname: prepared.object.pathname,
-          metadata: prepared.object.metadata,
-          blobUrl: prepared.blobUrl,
-          etag: prepared.etag,
-          completedAt: now(),
-        })
-      )));
-      try {
-        await deleteBlobAndConfirm(claim.quarantinePathname, operationOptions?.signal);
-      } catch {
-        // This is an opportunistic early delete only. The raw reservation and
-        // durable reconciliation schedule remain authoritative until the horizon.
-      }
-      return normalizedResponse(claim.uploadIntentId, metadata);
     },
 
     async attachImage(actor, transaction, rawCommand) {

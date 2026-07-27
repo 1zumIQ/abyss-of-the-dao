@@ -8,6 +8,7 @@ import {
 } from '@/modules/publication/domain';
 import {
   installPublicationWorkflowTestContext,
+  publicationWorkflowTestAssetObjectIds,
   publicationWorkflowTestArtifactSha256,
   publicationWorkflowTestGeneration,
   publicationWorkflowTestInput,
@@ -48,6 +49,8 @@ it('executes the durable publication workflow successfully in Local World', asyn
     'register_attempt',
     'plan_objects',
     'publish_assets',
+    'publish_assets',
+    'publish_assets',
     'build_artifact',
     'prepare_registry_publication',
     'publish_registry_snapshot',
@@ -63,12 +66,16 @@ it('executes the durable publication workflow successfully in Local World', asyn
   };
   for (const operation of [
     service.planObjects,
-    service.publishAssets,
+    service.listUnverifiedAssetObjectIds,
     service.buildAndPublishArtifact,
   ]) {
     expect(operation).toHaveBeenCalledOnce();
     expect(operation).toHaveBeenCalledWith(fence);
   }
+  expect(service.publishAsset).toHaveBeenCalledTimes(2);
+  publicationWorkflowTestAssetObjectIds.forEach((objectId) => {
+    expect(service.publishAsset).toHaveBeenCalledWith(fence, objectId);
+  });
   expect(service.finalizePublication).not.toHaveBeenCalled();
   expect(registryService.prepareRegistryPublication).toHaveBeenCalledWith({ fence });
   expect(registryService.publishRegistrySnapshot).toHaveBeenCalledWith({

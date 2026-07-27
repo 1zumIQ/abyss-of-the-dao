@@ -20,11 +20,6 @@ export function WorkshopPreviewPanelDetails({
 }: WorkshopPreviewPanelDetailsProps) {
   return (
     <>
-      {preview.registrySnapshotSource === 'last-known-good' ? (
-        <WorkshopPreviewNotice role="status">
-          暂时无法检查更新，正在使用上次成功读取的内容。
-        </WorkshopPreviewNotice>
-      ) : null}
       {preview.error ? (
         <WorkshopPreviewNotice role="alert" tone="warning">
           {preview.error.message}

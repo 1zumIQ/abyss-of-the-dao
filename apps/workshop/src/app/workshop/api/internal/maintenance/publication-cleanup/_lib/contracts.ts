@@ -7,7 +7,17 @@ import {
 
 export const WORKSHOP_PUBLICATION_CLEANUP_HTTP_SCHEMA_VERSION = 1 as const;
 export const WORKSHOP_PUBLICATION_CLEANUP_BATCH_SIZE = 4;
+/** V1 wire compatibility bound; current handlers intentionally run fewer passes. */
 export const WORKSHOP_PUBLICATION_CLEANUP_MAX_BATCHES = 4;
+export const WORKSHOP_PUBLICATION_CLEANUP_BATCH_PASSES_PER_REQUEST = 1;
+export const WORKSHOP_PUBLICATION_CLEANUP_ROUTE_MAX_DURATION_SECONDS = 300;
+export const WORKSHOP_PUBLICATION_CLEANUP_RESPONSE_RESERVE_MS = 30 * 1_000;
+// Service claims and settlement stop inside this window; the remaining 30s is
+// reserved for response encoding and platform teardown.
+export const WORKSHOP_PUBLICATION_CLEANUP_WORK_WINDOW_MS = (
+  WORKSHOP_PUBLICATION_CLEANUP_ROUTE_MAX_DURATION_SECONDS * 1_000
+  - WORKSHOP_PUBLICATION_CLEANUP_RESPONSE_RESERVE_MS
+);
 
 export { workshopPublicationCleanupEnvironmentSchema };
 
@@ -21,6 +31,8 @@ export const workshopPublicationCleanupBatchResultSchemaV1 = z.object({
   failedCount: z.number().int().min(0).max(
     WORKSHOP_PUBLICATION_CLEANUP_BATCH_SIZE,
   ),
+  hasMore: z.boolean(),
+  deadlineReached: z.boolean(),
 }).superRefine((batch, context) => {
   if (batch.completedCount + batch.failedCount !== batch.claimedCount) {
     context.addIssue({

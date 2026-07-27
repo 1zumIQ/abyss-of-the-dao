@@ -34,6 +34,7 @@ export type WorkshopAuthDialogState =
   | Readonly<{
       kind: 'settings';
       returnTo: string;
+      focusReturnTarget?: HTMLElement;
     }>
   | Readonly<{
       kind: 'consumer';
@@ -46,7 +47,7 @@ export type WorkshopBrowserAuthContextValue = Readonly<{
   facade: BrowserAuthFacade;
   snapshot: BrowserAuthSnapshot;
   dialog: WorkshopAuthDialogState | null;
-  openSettings(returnTo: string): void;
+  openSettings(returnTo: string, focusReturnTarget?: HTMLElement): void;
   closeDialog(): void;
   completeConsumerAuthorization(): void;
   requestConsumerAuthorization(
@@ -115,11 +116,15 @@ export function WorkshopBrowserAuthProvider({
     pending?.resolve(authorized);
   }, []);
 
-  const openSettings = useCallback((returnTo: string) => {
+  const openSettings = useCallback((
+    returnTo: string,
+    focusReturnTarget?: HTMLElement,
+  ) => {
     finishPendingConsumer(false);
     setDialog({
       kind: 'settings',
       returnTo: normalizeWorkshopReturnTo(returnTo),
+      ...(focusReturnTarget?.isConnected ? { focusReturnTarget } : {}),
     });
   }, [finishPendingConsumer]);
 

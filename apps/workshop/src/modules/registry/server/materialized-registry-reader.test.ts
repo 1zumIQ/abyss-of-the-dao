@@ -145,6 +145,147 @@ describe('materialized Registry SSR reader', () => {
     expect(Object.isFrozen(snapshot.index.packages)).toBe(true);
   });
 
+  it('re-reads the current pointer but reuses only a fully verified immutable snapshot', async () => {
+    const chain = await createSignedChain();
+    const readCurrentPointer = chainPointerReader(chain);
+    const fetchImmutableBytes = chainFetcher(chain);
+    const load = createMaterializedRegistryReader({
+      readCurrentPointer,
+      fetchImmutableBytes,
+      builtInTrustRoot: trustRoot(chain.rawPublicKey),
+    });
+
+    const first = await load();
+    const second = await load();
+
+    expect(readCurrentPointer).toHaveBeenCalledTimes(2);
+    expect(fetchImmutableBytes).toHaveBeenCalledOnce();
+    expect(second).toBe(first);
+  });
+
+  it('singleflights concurrent immutable reads after independently checking current', async () => {
+    const chain = await createSignedChain();
+    let releaseFetch!: (bytes: Uint8Array) => void;
+    const blockedFetch = new Promise<Uint8Array>((resolve) => {
+      releaseFetch = resolve;
+    });
+    const readCurrentPointer = chainPointerReader(chain);
+    const fetchImmutableBytes = vi.fn<MaterializedRegistryByteFetcher>(
+      async () => blockedFetch,
+    );
+    const load = createMaterializedRegistryReader({
+      readCurrentPointer,
+      fetchImmutableBytes,
+      builtInTrustRoot: trustRoot(chain.rawPublicKey),
+    });
+
+    const first = load();
+    await vi.waitFor(() => expect(fetchImmutableBytes).toHaveBeenCalledOnce());
+    const second = load();
+    await vi.waitFor(() => expect(readCurrentPointer).toHaveBeenCalledTimes(2));
+    expect(fetchImmutableBytes).toHaveBeenCalledOnce();
+
+    releaseFetch(chain.indexBytes);
+    const [firstSnapshot, secondSnapshot] = await Promise.all([first, second]);
+    expect(secondSnapshot).toBe(firstSnapshot);
+  });
+
+  it('does not retain a rejected singleflight and retries the same identity', async () => {
+    const chain = await createSignedChain();
+    let rejectFetch!: (error: Error) => void;
+    const blockedFetch = new Promise<Uint8Array>((_resolve, reject) => {
+      rejectFetch = reject;
+    });
+    const readCurrentPointer = chainPointerReader(chain);
+    const fetchImmutableBytes = vi.fn<MaterializedRegistryByteFetcher>()
+      .mockImplementationOnce(async () => blockedFetch)
+      .mockResolvedValueOnce(chain.indexBytes);
+    const load = createMaterializedRegistryReader({
+      readCurrentPointer,
+      fetchImmutableBytes,
+      builtInTrustRoot: trustRoot(chain.rawPublicKey),
+    });
+
+    const first = load();
+    await vi.waitFor(() => expect(fetchImmutableBytes).toHaveBeenCalledOnce());
+    const second = load();
+    await vi.waitFor(() => expect(readCurrentPointer).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(fetchImmutableBytes).toHaveBeenCalledOnce();
+    rejectFetch(new Error('private provider failure'));
+
+    await expect(first).rejects.toEqual(new MaterializedRegistryReadError());
+    await expect(second).rejects.toEqual(new MaterializedRegistryReadError());
+    await expect(load()).resolves.toMatchObject({
+      descriptor: { generation: '42' },
+    });
+    expect(fetchImmutableBytes).toHaveBeenCalledTimes(2);
+  });
+
+  it('enforces both entry and canonical-byte LRU limits', async () => {
+    const first = await createSignedChain({ generation: '42' });
+    const second = await createSignedChain({
+      generation: '43',
+      signature: {
+        algorithm: 'Ed25519',
+        keyId: 'workshop-preview-reader-v2',
+        value: 'A'.repeat(86),
+      },
+    });
+    const pointers = [
+      first.descriptorBytes,
+      second.descriptorBytes,
+      first.descriptorBytes,
+    ];
+    const readCurrentPointer = vi.fn<MaterializedRegistryCurrentPointerReader>(
+      async () => pointers.shift() ?? first.descriptorBytes,
+    );
+    const fetchImmutableBytes = vi.fn<MaterializedRegistryByteFetcher>(
+      async (url) => {
+        if (url === first.indexUrl) return first.indexBytes;
+        if (url === second.indexUrl) return second.indexBytes;
+        throw new Error('unexpected source');
+      },
+    );
+    const load = createMaterializedRegistryReader({
+      readCurrentPointer,
+      fetchImmutableBytes,
+      builtInTrustRoot: {
+        trustDomain: 'preview',
+        contentBaseUrl,
+        keys: [
+          { keyId, rawPublicKey: first.rawPublicKey },
+          {
+            keyId: second.descriptor.signature.keyId,
+            rawPublicKey: second.rawPublicKey,
+          },
+        ],
+      },
+      verifiedSnapshotCache: {
+        maxEntries: 1,
+        maxCanonicalBytes: first.indexBytes.byteLength,
+      },
+    });
+
+    await load();
+    await load();
+    await load();
+    expect(fetchImmutableBytes).toHaveBeenCalledTimes(3);
+
+    const noByteBudgetCache = createMaterializedRegistryReader({
+      readCurrentPointer: chainPointerReader(first),
+      fetchImmutableBytes,
+      builtInTrustRoot: trustRoot(first.rawPublicKey),
+      verifiedSnapshotCache: {
+        maxEntries: 1,
+        maxCanonicalBytes: first.indexBytes.byteLength - 1,
+      },
+    });
+    await noByteBudgetCache();
+    await noByteBudgetCache();
+    expect(fetchImmutableBytes).toHaveBeenCalledTimes(5);
+  });
+
   it('re-reads mutable current for every load without consulting another source', async () => {
     const first = await createSignedChain({ generation: '42' });
     const second = await createSignedChain({

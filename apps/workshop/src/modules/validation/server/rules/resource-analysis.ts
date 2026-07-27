@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/catalog/embed/protocol/workshop-dymod/markdown-link-policy';
+
 import {
   ResourcePathError,
   resolvePackageResourceReference,
@@ -32,16 +34,6 @@ export type SnapshotResourceAnalysis = Readonly<{
   referencedAssetIds: ReadonlySet<string>;
   complete: boolean;
 }>;
-
-function isSafeExternalMarkdownLink(destination: string): boolean {
-  if (!URL_SCHEME_PATTERN.test(destination)) return false;
-  try {
-    const url = new URL(destination);
-    return url.protocol === 'http:' || url.protocol === 'https:' || url.protocol === 'mailto:';
-  } catch {
-    return false;
-  }
-}
 
 export function analyzeSnapshotResourceReferences(
   snapshot: ValidationSnapshotDataV1,
@@ -87,7 +79,7 @@ export function analyzeSnapshotResourceReferences(
       ));
       return;
     }
-    if (kind === 'link' && isSafeExternalMarkdownLink(destination)) return;
+    if (kind === 'link' && isSafeWorkshopMarkdownExternalLink(destination)) return;
     if (
       URL_SCHEME_PATTERN.test(destination)
       || destination.startsWith('//')

@@ -13,11 +13,13 @@ import {
   entryIdSchema,
   labelSchema,
   normalizedTextSchema,
+  sha256Schema,
+} from '@/modules/content/domain';
+import {
   packageIdSchemaV1,
   packageTypeSchemaV1,
   packageVersionSchema,
   semverRangeSchema,
-  sha256Schema,
 } from '@/modules/content/domain';
 
 export const ResolverRequestSchemaVersion = 1 as const;

@@ -8,4 +8,3 @@ export * from './ConsumerPackagePage';
 export * from './ConsumerPublisherPage';
 export * from './ConsumerReleaseDocument';
 export * from './DirectoryMobileChrome';
-export * from './PackageIntentActions';

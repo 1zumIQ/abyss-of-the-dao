@@ -15,7 +15,10 @@ import type {
   WorkshopValidationPersistence,
 } from './persistence';
 import { createValidationRulesetRegistry } from './registry';
-import { createWorkshopValidationService } from './service';
+import {
+  createWorkshopValidationService,
+} from './service';
+import { WorkshopValidationAdmissionError } from './admission-error';
 import {
   createValidTrustedCatalog,
   createValidValidationSnapshot,
@@ -40,21 +43,23 @@ const frozenCatalog: FrozenWorkshopValidationCatalog = {
   catalogHash: sha256CanonicalJson(trustedCatalog).sha256,
 };
 
-function persistenceMock(
-  overrides: Partial<WorkshopValidationPersistence<null>>,
-): WorkshopValidationPersistence<null> {
+function persistenceMock<Transaction = null>(
+  overrides: Partial<WorkshopValidationPersistence<Transaction>>,
+): WorkshopValidationPersistence<Transaction> {
   const unused = () => Promise.reject(new Error('Unexpected persistence operation'));
   return {
+    admitRunPreparation: unused,
     prepareRun: unused,
     claimRun: unused,
     renewRunClaim: unused,
+    releaseRunClaim: unused,
     finalizeRun: unused,
     readRun: unused,
     beginSubmission: unused,
     loadSubmissionCandidate: unused,
     promoteSubmission: unused,
     ...overrides,
-  } as WorkshopValidationPersistence<null>;
+  } as WorkshopValidationPersistence<Transaction>;
 }
 
 function persistedRun(
@@ -77,6 +82,75 @@ function persistedRun(
     currentRevision: snapshot.revision,
     currentWorkflowStatus: 'draft',
     draftFrozen: false,
+  };
+}
+
+function queuedPersistedRun(
+  rulesetVersion: string,
+  rulesetManifestHash: string,
+): PersistedValidationRunRead {
+  return {
+    validationRunId: validationTestIds.validationRunId,
+    snapshotId: validationTestIds.snapshotId,
+    draftId: validationTestIds.draftId,
+    revision: snapshot.revision,
+    snapshotHash: encodedSnapshot.snapshotHash,
+    catalogHash: snapshot.catalogHash,
+    rulesetVersion,
+    rulesetManifestHash,
+    status: 'queued',
+    createdAt: new Date('2026-07-18T00:00:00.000Z'),
+    startedAt: null,
+    completedAt: null,
+    report: null,
+    currentRevision: snapshot.revision,
+    currentWorkflowStatus: 'draft',
+    draftFrozen: false,
+  };
+}
+
+function claimedFixture(input: Readonly<{
+  workflowRunId: string;
+  attemptCount?: number;
+  canRetry?: boolean;
+  deadlineAt?: Date;
+  kind?: 'claimed' | 'exhausted';
+  rulesetVersion?: string;
+  rulesetManifestHash?: string;
+}>) {
+  const rulesetVersion = input.rulesetVersion
+    ?? activeWorkshopValidationRuleset.descriptor.rulesetVersion;
+  const rulesetManifestHash = input.rulesetManifestHash
+    ?? activeWorkshopValidationRuleset.descriptor.manifestHash;
+  const attemptCount = input.attemptCount ?? 1;
+  const run: PersistedValidationRunRead = {
+    ...queuedPersistedRun(rulesetVersion, rulesetManifestHash),
+    status: 'running',
+    startedAt: new Date('2026-07-18T00:00:01.000Z'),
+  };
+  return {
+    ok: true as const,
+    value: {
+      kind: input.kind ?? 'claimed' as const,
+      value: {
+        claim: {
+          validationRunId: validationTestIds.validationRunId,
+          workflowRunId: input.workflowRunId,
+          claimToken,
+          claimGeneration: attemptCount,
+        },
+        run,
+        snapshotId: validationTestIds.snapshotId,
+        snapshotHash: encodedSnapshot.snapshotHash,
+        rulesetVersion,
+        rulesetManifestHash,
+        snapshot,
+        attemptCount,
+        canRetry: input.canRetry ?? attemptCount < 3,
+        deadlineAt: input.deadlineAt
+          ?? new Date('2999-07-18T00:03:00.000Z'),
+      },
+    },
   };
 }
 
@@ -127,6 +201,219 @@ function submittedVersion(
 }
 
 describe('Workshop validation service execution fences', () => {
+  it('admits the exact identity before snapshot preparation work', async () => {
+    const order: string[] = [];
+    const queued = queuedPersistedRun(
+      activeWorkshopValidationRuleset.descriptor.rulesetVersion,
+      activeWorkshopValidationRuleset.descriptor.manifestHash,
+    );
+    const service = createWorkshopValidationService({
+      persistence: persistenceMock({
+        admitRunPreparation: async (_transaction, identity) => {
+          order.push('admission');
+          return {
+            ok: true,
+            value: { kind: 'admitted' as const, ...identity },
+          };
+        },
+        prepareRun: async () => {
+          order.push('prepare');
+          return {
+            ok: true,
+            value: {
+              validationRunId: validationTestIds.validationRunId,
+              created: true,
+              run: queued,
+            },
+          };
+        },
+      }),
+      catalog: {
+        readCurrent: async () => {
+          order.push('catalog');
+          return frozenCatalog;
+        },
+      },
+      registry: activeWorkshopValidationRuleset,
+      runTransaction: (operation) => operation(null),
+      generateId: () => claimToken,
+    });
+
+    await expect(service.prepareValidationRun(actor, null, {
+      schemaVersion: 1,
+      data: {
+        draftId: validationTestIds.draftId,
+        expectedRevision: snapshot.revision,
+      },
+    })).resolves.toMatchObject({
+      validationRunId: validationTestIds.validationRunId,
+      created: true,
+      run: { status: 'queued' },
+    });
+    expect(order).toEqual(['admission', 'catalog', 'prepare']);
+  });
+
+  it('returns an exact reusable run without entering snapshot preparation', async () => {
+    const queued = queuedPersistedRun(
+      activeWorkshopValidationRuleset.descriptor.rulesetVersion,
+      activeWorkshopValidationRuleset.descriptor.manifestHash,
+    );
+    const prepareRun = vi.fn();
+    const generateId = vi.fn(() => claimToken);
+    const service = createWorkshopValidationService({
+      persistence: persistenceMock({
+        admitRunPreparation: async (_transaction, identity) => (
+          identity.catalogHash === undefined
+            ? {
+                ok: true,
+                value: { kind: 'catalog_required' as const },
+              }
+            : {
+                ok: true,
+                value: {
+                  kind: 'reused' as const,
+                  prepared: {
+                    validationRunId: validationTestIds.validationRunId,
+                    created: false,
+                    run: queued,
+                  },
+                },
+              }
+        ),
+        prepareRun,
+      }),
+      catalog: { readCurrent: async () => frozenCatalog },
+      registry: activeWorkshopValidationRuleset,
+      runTransaction: (operation) => operation(null),
+      generateId,
+    });
+
+    await expect(service.prepareValidationRun(actor, null, {
+      schemaVersion: 1,
+      data: {
+        draftId: validationTestIds.draftId,
+        expectedRevision: snapshot.revision,
+      },
+    })).resolves.toMatchObject({
+      validationRunId: validationTestIds.validationRunId,
+      created: false,
+      run: { status: 'queued' },
+    });
+    expect(prepareRun).not.toHaveBeenCalled();
+    expect(generateId).not.toHaveBeenCalled();
+  });
+
+  it('converges concurrent exact requests on one creation and admission', async () => {
+    type AdmissionTransaction = { releaseAdmission?: () => void };
+    const queued = queuedPersistedRun(
+      activeWorkshopValidationRuleset.descriptor.rulesetVersion,
+      activeWorkshopValidationRuleset.descriptor.manifestHash,
+    );
+    let persisted: PersistedValidationRunRead | null = null;
+    let acceptedCount = 0;
+    let releasePrevious = Promise.resolve();
+    const persistence = persistenceMock<AdmissionTransaction>({
+      async admitRunPreparation(transaction, identity) {
+        if (transaction.releaseAdmission === undefined) {
+          const previous = releasePrevious;
+          let release: () => void = () => {};
+          releasePrevious = new Promise<void>((resolve) => {
+            release = resolve;
+          });
+          await previous;
+          transaction.releaseAdmission = release;
+        }
+        if (persisted !== null) {
+          if (identity.catalogHash === undefined) {
+            return {
+              ok: true,
+              value: { kind: 'catalog_required' as const },
+            };
+          }
+          transaction.releaseAdmission();
+          transaction.releaseAdmission = undefined;
+          return {
+            ok: true,
+            value: {
+              kind: 'reused',
+              prepared: {
+                validationRunId: persisted.validationRunId,
+                created: false,
+                run: persisted,
+              },
+            },
+          };
+        }
+        return {
+          ok: true,
+          value: { kind: 'admitted', ...identity },
+        };
+      },
+      async prepareRun(transaction) {
+        acceptedCount += 1;
+        persisted = queued;
+        transaction.releaseAdmission?.();
+        transaction.releaseAdmission = undefined;
+        return {
+          ok: true,
+          value: {
+            validationRunId: queued.validationRunId,
+            created: true,
+            run: queued,
+          },
+        };
+      },
+    });
+    const service = createWorkshopValidationService({
+      persistence,
+      catalog: { readCurrent: async () => frozenCatalog },
+      registry: activeWorkshopValidationRuleset,
+      runTransaction: async (operation) => operation({}),
+      generateId: () => claimToken,
+    });
+    const command = {
+      schemaVersion: 1,
+      data: {
+        draftId: validationTestIds.draftId,
+        expectedRevision: snapshot.revision,
+      },
+    } as const;
+
+    const [first, second] = await Promise.all([
+      service.prepareValidationRun(actor, {}, command),
+      service.prepareValidationRun(actor, {}, command),
+    ]);
+    expect([first.created, second.created].sort()).toEqual([false, true]);
+    expect(first.validationRunId).toBe(second.validationRunId);
+    expect(acceptedCount).toBe(1);
+  });
+
+  it('returns a retryable admission error without reading the catalog', async () => {
+    const readCurrent = vi.fn(async () => frozenCatalog);
+    const service = createWorkshopValidationService({
+      persistence: persistenceMock({
+        admitRunPreparation: async () => ({
+          ok: false,
+          code: 'VALIDATION_INFRASTRUCTURE_FAILED',
+          retryAfterSeconds: 60,
+        }),
+      }),
+      catalog: { readCurrent },
+      registry: activeWorkshopValidationRuleset,
+      runTransaction: (operation) => operation(null),
+      generateId: () => claimToken,
+    });
+
+    await expect(service.prepareValidationRun(actor, null, {
+      schemaVersion: 1,
+      data: {
+        draftId: validationTestIds.draftId,
+        expectedRevision: snapshot.revision,
+      },
+    })).rejects.toEqual(new WorkshopValidationAdmissionError(60));
+    expect(readCurrent).not.toHaveBeenCalled();
+  });
+
   it('unwraps claim failures inside the transaction callback', async () => {
     let transactionObservedThrow = false;
     const evaluate = vi.fn(() => []);
@@ -170,6 +457,91 @@ describe('Workshop validation service execution fences', () => {
     expect(evaluate).not.toHaveBeenCalled();
   });
 
+  it('releases a retryable failed attempt for the next durable step retry', async () => {
+    const workflowRunId = 'validation:retryable-attempt';
+    const releaseRunClaim = vi.fn<
+      WorkshopValidationPersistence<null>['releaseRunClaim']
+    >(async (_transaction, claim) => ({ ok: true, value: claim }));
+    const finalizeRun = vi.fn<
+      WorkshopValidationPersistence<null>['finalizeRun']
+    >();
+    const service = createWorkshopValidationService({
+      persistence: persistenceMock({
+        claimRun: async () => claimedFixture({ workflowRunId }),
+        renewRunClaim: async () => ({
+          ok: false,
+          code: 'VALIDATION_INFRASTRUCTURE_FAILED',
+        }),
+        releaseRunClaim,
+        finalizeRun,
+      }),
+      catalog: { readCurrent: async () => frozenCatalog },
+      registry: activeWorkshopValidationRuleset,
+      runTransaction: (operation) => operation(null),
+      generateId: () => claimToken,
+    });
+
+    await expect(service.executeValidationAttempt(
+      validationTestIds.validationRunId,
+      workflowRunId,
+    )).resolves.toMatchObject({
+      kind: 'retry',
+      run: { status: 'running' },
+      retryAfterSeconds: 1,
+    });
+    expect(releaseRunClaim).toHaveBeenCalledOnce();
+    expect(finalizeRun).not.toHaveBeenCalled();
+  });
+
+  it('settles the final retry with a non-retryable aggregate-budget report', async () => {
+    const workflowRunId = 'validation:final-attempt';
+    const finalizeRun = vi.fn<
+      WorkshopValidationPersistence<null>['finalizeRun']
+    >(async (_transaction, record) => ({
+      ok: true,
+      value: persistedRun(record.report),
+    }));
+    const service = createWorkshopValidationService({
+      persistence: persistenceMock({
+        claimRun: async () => claimedFixture({
+          workflowRunId,
+          attemptCount: 3,
+          canRetry: false,
+          kind: 'exhausted',
+        }),
+        finalizeRun,
+      }),
+      catalog: { readCurrent: async () => frozenCatalog },
+      registry: activeWorkshopValidationRuleset,
+      runTransaction: (operation) => operation(null),
+      generateId: () => claimToken,
+    });
+
+    await expect(service.settleValidationRun(
+      validationTestIds.validationRunId,
+      workflowRunId,
+    )).resolves.toMatchObject({
+      kind: 'settled',
+      run: {
+        status: 'failed',
+        report: {
+          failure: {
+            code: 'rule_execution_timed_out',
+            retryable: false,
+          },
+        },
+      },
+    });
+    expect(finalizeRun).toHaveBeenCalledWith(null, expect.objectContaining({
+      claim: expect.objectContaining({ workflowRunId, claimGeneration: 3 }),
+      report: expect.objectContaining({
+        status: 'failed',
+        failure: expect.objectContaining({ retryable: false }),
+      }),
+      submissionCandidate: null,
+    }));
+  });
+
   it('finalizes a claimed run before consulting a failing current catalog', async () => {
     let finalized = false;
     const renewRunClaim = vi.fn<
@@ -185,22 +557,30 @@ describe('Workshop validation service execution fences', () => {
       return { ok: true as const, value: persistedRun(record.report) };
     });
     const persistence = persistenceMock({
-      claimRun: async () => ({
+      claimRun: async (_transaction, _validationRunId, workflowRunId) => ({
         ok: true,
         value: {
           kind: 'claimed',
           value: {
             claim: {
               validationRunId: validationTestIds.validationRunId,
+              workflowRunId,
               claimToken,
               claimGeneration: 1,
             },
+            run: queuedPersistedRun(
+              activeWorkshopValidationRuleset.descriptor.rulesetVersion,
+              activeWorkshopValidationRuleset.descriptor.manifestHash,
+            ),
             snapshotId: validationTestIds.snapshotId,
             snapshotHash: encodedSnapshot.snapshotHash,
             rulesetVersion: activeWorkshopValidationRuleset.descriptor.rulesetVersion,
             rulesetManifestHash:
               activeWorkshopValidationRuleset.descriptor.manifestHash,
             snapshot,
+            attemptCount: 1,
+            canRetry: true,
+            deadlineAt: new Date('2999-07-18T00:03:00.000Z'),
           },
         },
       }),
@@ -256,21 +636,26 @@ describe('Workshop validation service execution fences', () => {
       WorkshopValidationPersistence<null>['renewRunClaim']
     >();
     const persistence = persistenceMock({
-      claimRun: async () => ({
+      claimRun: async (_transaction, _validationRunId, workflowRunId) => ({
         ok: true,
         value: {
           kind: 'claimed',
           value: {
             claim: {
               validationRunId: validationTestIds.validationRunId,
+              workflowRunId,
               claimToken,
-              claimGeneration: 4,
+              claimGeneration: 1,
             },
+            run: queuedPersistedRun('legacy-v1', 'e'.repeat(64)),
             snapshotId: validationTestIds.snapshotId,
             snapshotHash: encodedSnapshot.snapshotHash,
             rulesetVersion: 'legacy-v1',
             rulesetManifestHash: 'e'.repeat(64),
             snapshot,
+            attemptCount: 1,
+            canRetry: true,
+            deadlineAt: new Date('2999-07-18T00:03:00.000Z'),
           },
         },
       }),

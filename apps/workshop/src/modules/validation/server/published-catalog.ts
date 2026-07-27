@@ -1,7 +1,9 @@
 import 'server-only';
 
 import type { TrustedPackageV2 } from '@/modules/resolution/domain';
-import { createPublishedWorkshopTrustedCatalogLoader } from '@/modules/resolution/server';
+import {
+  createPublishedWorkshopTrustedCatalogLoader,
+} from '@/modules/resolution/server/published-catalog';
 
 import {
   createWorkshopValidationCatalogPort,

@@ -2,6 +2,9 @@
 
 import { usePathname, useSearchParams } from 'next/navigation';
 
+import type {
+  ConsumerRegistryActionSlots,
+} from '@/modules/registry/ui/ConsumerRegistryActionSlots';
 import { ConsumerExactReleasePage } from './ConsumerExactReleasePage';
 import { ConsumerMissingContent } from './ConsumerMissingContent';
 import { ConsumerPackagePage } from './ConsumerPackagePage';
@@ -16,7 +19,11 @@ function decodedSegment(value: string | undefined): string | null {
   }
 }
 
-export function ConsumerNotFoundRecovery() {
+export function ConsumerNotFoundRecovery({
+  actionSlots,
+}: Readonly<{
+  actionSlots: ConsumerRegistryActionSlots;
+}>) {
   const pathname = usePathname() ?? '';
   const searchParams = useSearchParams();
   const segments = pathname.split('/').filter(Boolean);
@@ -29,6 +36,7 @@ export function ConsumerNotFoundRecovery() {
     if (publisherId !== null) {
       return (
         <ConsumerPublisherPage
+          actionSlots={actionSlots}
           cursor={searchParams.get('cursor')}
           initialProjection={null}
           publisherId={publisherId}
@@ -45,6 +53,7 @@ export function ConsumerNotFoundRecovery() {
     if (packageId !== null) {
       return (
         <ConsumerPackagePage
+          actionSlots={actionSlots}
           initialProjection={null}
           packageId={packageId}
         />
@@ -62,6 +71,7 @@ export function ConsumerNotFoundRecovery() {
     if (packageId !== null && version !== null) {
       return (
         <ConsumerExactReleasePage
+          actionSlots={actionSlots}
           initialProjection={null}
           packageId={packageId}
           version={version}

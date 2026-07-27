@@ -60,8 +60,8 @@ export {
   type WorkshopRequestIdentity,
 } from './request-actor';
 export {
-  workshopIdentityService,
-  workshopRequestIdentity,
+  createWorkshopIdentityRuntime,
+  type WorkshopIdentityRuntime,
 } from './runtime';
 export {
   createDrizzleWorkshopAdminBootstrapPersistence,

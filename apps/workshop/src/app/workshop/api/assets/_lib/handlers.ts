@@ -15,7 +15,9 @@ import {
   workshopImageUploadIntentIdSchema,
   workshopPrivateImageObjectIdSchema,
 } from '@/modules/assets/domain';
-import type { WorkshopImageAssetRequestService } from '@/modules/assets/server';
+import type {
+  WorkshopImageAssetRequestService,
+} from '@/modules/assets/server/request-service';
 import { assetIdSchema } from '@/modules/content/domain';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { hasNoRequestBody } from '@/app/workshop/api/_lib/http';

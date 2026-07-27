@@ -8,7 +8,12 @@ import {
   type SubmitDraftOutcomeV1,
   type WorkshopValidationErrorCode,
 } from '@/modules/validation/domain';
-import { projectWorkshopAuthorSubmitDraftOutcomeTransport } from '@/modules/validation/server';
+import {
+  projectWorkshopAuthorSubmitDraftOutcomeTransport,
+} from '@/modules/validation/server/author-transport';
+import {
+  WorkshopValidationAdmissionError,
+} from '@/modules/validation/server/admission-error';
 import { WorkshopIdentityError } from '@/modules/identity/domain';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
@@ -216,6 +221,14 @@ export function workshopValidationHttpError(
 }
 
 export function mapWorkshopValidationHttpError(error: unknown): Response {
+  if (error instanceof WorkshopValidationAdmissionError) {
+    const response = workshopValidationHttpError('SERVICE_UNAVAILABLE', 429);
+    response.headers.set(
+      'Retry-After',
+      String(Math.max(1, Math.ceil(error.retryAfterSeconds))),
+    );
+    return response;
+  }
   if (error instanceof WorkshopValidationError) {
     const code = String(error.code);
     const parsedCode = workshopValidationHttpErrorCodeSchema.safeParse(code);

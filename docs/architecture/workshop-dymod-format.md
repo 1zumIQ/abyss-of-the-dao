@@ -1166,12 +1166,22 @@ PackageRelease 保存 `yankedAt` 与 `yankedBy`，RegistrySnapshot 投影为 rel
 - Workspace 提供 `db:generate`、`db:check`、`db:migrate:preview` 与 `db:migrate:production`；migration 和外部数据库写入都不进入 Turbo cache。
 - `next build`、Vercel Build Command、应用启动、请求处理和普通 deploy 都不能自动迁移。先显式迁移并验证 Preview，再由操作者显式迁移 Production。
 - Production 禁止 `drizzle-kit push` 和自动 down migration。破坏性结构变化使用 forward-only expand/contract migration，保证迁移期间旧代码仍可工作。
+- 2026-07-27 一次性内测例外见
+  [`workshop-prelaunch-database-rebaseline`](../decisions/2026-07-27-workshop-prelaunch-database-rebaseline.md)：
+  该例外已获得精确 Workshop Preview 与 Production 数据库的有条件重建授权，
+  不代表远端仍为空。2026-07-27 09:41:06 UTC 的 Preview 只读观察已发现 38 行
+  分布在 19 张表，Production 尚未核验。必须先轮换事故涉及的 Preview 凭据并
+  通过本地全门禁，冻结写入、Cron、Workflow、maintenance 与 deployment，再在
+  动作紧邻之前分环境重验身份、PostgreSQL version、journal 与行数；Preview
+  全验收通过后才能处理 Production。若两个数据库最终完成验收，本例外自动失效，DYM43 的
+  共享、不可变、forward-only history 规则继续适用；它不授权改写非空数据库
+  或形成定期 squash 机制。
 
 ### DYM44：Production 使用 Neon Free 时间点恢复
 
 - 状态：已确认
 - Production 的 Neon restore window 保持为 Free 方案允许的最大值；实际可恢复范围最多为 6 小时或累计 1 GB 数据变更量，先达到者为准，不能把它表述为固定 6 小时 SLA。
-- V1 只依赖该免费时间点恢复能力，不增加付费定时快照、周期性 `pg_dump` 或站外备份系统。Preview 数据库只做尽力恢复，必要时可以重建。
+- V1 只依赖该免费时间点恢复能力，不增加付费定时快照、周期性 `pg_dump` 或站外备份系统。Preview 数据库只做尽力恢复；即使灾难恢复最终选择重建，也必须先完成 fresh per-environment preflight、明确现有数据处置，并对该次破坏性操作取得单独授权。
 - 事故恢复由操作者先预览目标时间点的数据，再在 Neon 控制台显式执行。Workshop 应用、build、deploy 和 migration 命令都不能自动恢复数据库。
 - 执行 Production migration 前必须确认时间点恢复仍已开启，并接受高写入量可能让有效窗口短于 6 小时的限制。
 

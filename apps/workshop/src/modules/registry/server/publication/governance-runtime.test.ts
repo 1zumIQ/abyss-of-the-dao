@@ -1,0 +1,21 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  WorkshopDatabaseConfigurationError,
+} from '@/platform/database/server';
+
+import {
+  createWorkshopRegistryAvailabilityGovernanceProducer,
+} from './governance-runtime';
+
+describe('Registry availability governance runtime', () => {
+  it('defers database configuration until the first producer operation', () => {
+    const producer = createWorkshopRegistryAvailabilityGovernanceProducer({});
+
+    expect(() => Reflect.apply(
+      producer.prepareCurrentPublisherProfile,
+      producer,
+      [undefined, `pub_v1_${'a'.repeat(32)}`],
+    )).toThrow(WorkshopDatabaseConfigurationError);
+  });
+});

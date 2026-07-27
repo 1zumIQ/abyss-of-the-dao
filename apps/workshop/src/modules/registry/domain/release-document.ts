@@ -9,18 +9,22 @@ import {
 } from '@/modules/assets/domain';
 import {
   assetIdSchema,
-  assetPathSchemaV1,
   blobIdSchema,
-  characterEntrySchemaV1,
-  draftStylePathSchemaV1,
   entryIdSchema,
   normalizedTextSchema,
-  packageIdentitySchemaV1,
   packageSummarySchema,
-  regexEntrySchemaV1,
   sha256Schema,
+} from '@/modules/content/domain';
+import {
+  assetPathSchemaV1,
+  packageIdentitySchemaV1,
+} from '@/modules/content/domain';
+import {
+  characterEntrySchemaV1,
+  regexEntrySchemaV1,
   worldbookEntrySchemaV1,
 } from '@/modules/content/domain';
+import { draftStylePathSchemaV1 } from '@/modules/content/domain';
 
 import {
   REGISTRY_PREVIEW_MAX_ENTRIES,

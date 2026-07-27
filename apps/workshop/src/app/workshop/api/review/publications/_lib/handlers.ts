@@ -7,6 +7,9 @@ import {
   parseWorkshopJson,
 } from '@/app/workshop/api/_lib/http';
 import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
+import type {
+  WorkshopPublicationRequestService,
+} from '@/modules/review/server/publication-request-service';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 
 import {
@@ -15,9 +18,6 @@ import {
   retryWorkshopPublicationCommandSchemaV1,
   workshopPublicationRetryMutationSchemaV1,
   workshopPublicationStatusResponseSchemaV1,
-  type GetWorkshopPublicationStatusInputV1,
-  type RetryWorkshopPublicationInputV1,
-  type WorkshopPublicationStatusDataV1,
 } from './contracts';
 import {
   WORKSHOP_PUBLICATION_NO_STORE_HEADERS,
@@ -33,18 +33,7 @@ const publicationParametersSchema = z.strictObject({
     .shape.data.shape.releasePublicationId,
 });
 
-export type WorkshopPublicationRouteService = Readonly<{
-  getPublicationStatus: (
-    request: Request,
-    input: GetWorkshopPublicationStatusInputV1,
-    environment?: WorkshopEnvironment,
-  ) => Promise<WorkshopPublicationStatusDataV1>;
-  retryPublication: (
-    request: Request,
-    input: RetryWorkshopPublicationInputV1,
-    environment?: WorkshopEnvironment,
-  ) => Promise<z.input<typeof workshopPublicationRetryMutationSchemaV1>>;
-}>;
+export type WorkshopPublicationRouteService = WorkshopPublicationRequestService;
 
 export type WorkshopPublicationHandlerDependencies = Readonly<{
   environment: WorkshopEnvironment;

@@ -168,12 +168,25 @@ describe('authenticated Workshop authoring transaction composition', () => {
     const result = await testDatabase.database.query<{
       revision: bigint;
       worldbook_order: unknown;
+      entry_slice_count: number;
     }>(`
-      select revision, content_envelope -> 'data' -> 'ordering' -> 'worldbookOrder'
-        as worldbook_order
-      from workshop_authoring_drafts where draft_id = $1
+      select draft.revision,
+        ordering.value_envelope #> '{data,value,worldbookOrder}' as worldbook_order,
+        (
+          select count(*)::int
+          from workshop_authoring_draft_slices entry_slice
+          where entry_slice.draft_id = draft.draft_id
+            and entry_slice.kind = 'entry'
+        ) as entry_slice_count
+      from workshop_authoring_drafts draft
+      join workshop_authoring_draft_slices ordering
+        on ordering.draft_id = draft.draft_id
+        and ordering.kind = 'ordering'
+        and ordering.item_key = ''
+      where draft.draft_id = $1
     `, [draftId], { rowMode: 'object' });
     expect(Number(result.rows[0]?.revision)).toBe(1);
     expect(result.rows[0]?.worldbook_order).toEqual([`entry_${entryRecordId}`]);
+    expect(result.rows[0]?.entry_slice_count).toBe(1);
   });
 });

@@ -12,11 +12,14 @@ import {
   type AuthoringDraftDataV1,
 } from '@/modules/content/domain';
 import {
-  decodeAuthoringDraftFromStorage,
   encodeAuthoringDraftForStorage,
 } from '@/modules/content/server';
 import {
-  hasWorkshopCapability,
+  persistAuthoringDraftSlices,
+  readMaterializedAuthoringDraft,
+} from '@/modules/content/server/drizzle-draft-slices';
+import {
+  hasWorkshopPackageMutationCapability,
   type WorkshopActor,
 } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
@@ -59,6 +62,7 @@ export type LockedEditableDraft = Readonly<{
   packageType: 'dlc' | 'mod';
   revision: number;
   draft: AuthoringDraftDataV1;
+  baseDraft: AuthoringDraftDataV1;
   contentHash: string;
   payloadBytes: number;
   usage: Readonly<{ mutableDraftBytes: number }> | undefined;
@@ -109,18 +113,6 @@ function isPersistenceFailure<Result>(
   value: PersistenceFailure | DraftUpdateProposal<Result>,
 ): value is PersistenceFailure {
   return 'ok' in value && value.ok === false;
-}
-
-function canAccessPackage(
-  actor: WorkshopActor,
-  packageType: 'dlc' | 'mod',
-  ownerProfileId: string | null,
-): boolean {
-  if (packageType === 'mod') {
-    return ownerProfileId === actor.profileId
-      && hasWorkshopCapability(actor, 'edit_owned_mod');
-  }
-  return hasWorkshopCapability(actor, 'manage_dlc');
 }
 
 function sameStringSet(left: readonly string[], right: readonly string[]): boolean {
@@ -208,7 +200,15 @@ export async function lockEditableDraft(
       isNull(workshopPackages.deletedAt),
     ))
     .limit(1);
-  if (!lookup || !canAccessPackage(record.actor, lookup.packageType, lookup.ownerProfileId)) {
+  if (
+    !lookup
+    || !hasWorkshopPackageMutationCapability(
+      record.actor,
+      lookup.packageType,
+      lookup.ownerProfileId,
+      'edit_owned_mod',
+    )
+  ) {
     return failure('DRAFT_NOT_FOUND');
   }
 
@@ -226,7 +226,12 @@ export async function lockEditableDraft(
     .for('update');
   if (
     !lockedPackage
-    || !canAccessPackage(record.actor, lockedPackage.packageType, lockedPackage.ownerProfileId)
+    || !hasWorkshopPackageMutationCapability(
+      record.actor,
+      lockedPackage.packageType,
+      lockedPackage.ownerProfileId,
+      'edit_owned_mod',
+    )
   ) {
     return failure('DRAFT_NOT_FOUND');
   }
@@ -274,10 +279,13 @@ export async function lockEditableDraft(
 
   const [draft] = await transaction
     .select({
+      draftId: workshopAuthoringDrafts.draftId,
       revision: workshopAuthoringDrafts.revision,
       contentEnvelope: workshopAuthoringDrafts.contentEnvelope,
       contentHash: workshopAuthoringDrafts.contentHash,
       payloadBytes: workshopAuthoringDrafts.payloadBytes,
+      baseContentHash: workshopAuthoringDrafts.baseContentHash,
+      basePayloadBytes: workshopAuthoringDrafts.basePayloadBytes,
       frozenAt: workshopAuthoringDrafts.frozenAt,
     })
     .from(workshopAuthoringDrafts)
@@ -294,12 +302,9 @@ export async function lockEditableDraft(
     return failure('DRAFT_REVISION_CONFLICT');
   }
 
-  let decodedDraft: AuthoringDraftDataV1;
+  let decodedDraft: Awaited<ReturnType<typeof readMaterializedAuthoringDraft>>;
   try {
-    decodedDraft = decodeAuthoringDraftFromStorage(draft.contentEnvelope, {
-      contentHash: draft.contentHash,
-      payloadBytes: draft.payloadBytes,
-    }).data;
+    decodedDraft = await readMaterializedAuthoringDraft(transaction, draft);
   } catch {
     return failure('DRAFT_DATA_INVALID');
   }
@@ -313,7 +318,8 @@ export async function lockEditableDraft(
       packageRecordId: lockedPackage.packageRecordId,
       packageType: lockedPackage.packageType,
       revision: draft.revision,
-      draft: decodedDraft,
+      draft: decodedDraft.data,
+      baseDraft: decodedDraft.baseData,
       contentHash: draft.contentHash,
       payloadBytes: draft.payloadBytes,
       usage,
@@ -337,6 +343,7 @@ export async function applyDraftUpdate<Result>(
     lockedDraft: {
       ...locked.value,
       draft: structuredClone(currentDraft),
+      baseDraft: structuredClone(locked.value.baseDraft),
     },
   });
   if (isPersistenceFailure(proposal)) return proposal;
@@ -382,19 +389,28 @@ export async function applyDraftUpdate<Result>(
   }
 
   const nextRevision = record.expectedRevision + 1;
+  const updatedAt = new Date();
   const [updated] = await transaction.update(workshopAuthoringDrafts).set({
     revision: nextRevision,
-    contentEnvelope: encodedDraft.envelope,
     contentHash: encodedDraft.contentHash,
     payloadBytes: encodedDraft.payloadBytes,
     updatedByProfileId: record.actor.profileId,
-    updatedAt: new Date(),
+    updatedAt,
   }).where(and(
     eq(workshopAuthoringDrafts.draftId, record.draftId),
     eq(workshopAuthoringDrafts.revision, record.expectedRevision),
     isNull(workshopAuthoringDrafts.frozenAt),
   )).returning({ revision: workshopAuthoringDrafts.revision });
   if (!updated) return failure('DRAFT_REVISION_CONFLICT');
+
+  await persistAuthoringDraftSlices(transaction, {
+    draftId: record.draftId,
+    draftRevision: nextRevision,
+    base: locked.value.baseDraft,
+    current: currentDraft,
+    proposed: proposedDraft,
+    updatedAt,
+  });
 
   if (identityDelta.createdEntryIds.length > 0) {
     await transaction.insert(workshopPackageEntryIdentities).values(

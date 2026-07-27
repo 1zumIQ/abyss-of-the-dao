@@ -2,8 +2,10 @@ import 'server-only';
 
 import type {
   WorkshopImageAssetMaintenanceService,
+} from '@/modules/assets/server/runtime';
+import type {
   WorkshopImageMaintenanceBatchResult,
-} from '@/modules/assets/server';
+} from '@/modules/assets/server/service';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 

@@ -10,14 +10,8 @@ import {
   type NormalizedPrivateImageMetadataV1,
 } from '@/modules/assets/domain';
 
-export class PublicationImageVerificationError extends Error {
-  readonly code = 'PUBLICATION_IMAGE_INTEGRITY_FAILED';
-
-  constructor(options?: ErrorOptions) {
-    super('Publication image bytes do not match their frozen normalized identity', options);
-    this.name = 'PublicationImageVerificationError';
-  }
-}
+export { PublicationImageVerificationError } from './image-verifier-error';
+import { PublicationImageVerificationError } from './image-verifier-error';
 function fail(cause?: unknown): never {
   throw new PublicationImageVerificationError(
     cause === undefined ? undefined : { cause },

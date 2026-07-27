@@ -5,13 +5,14 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { publisherIdSchema } from '@/modules/content/domain';
 import { ResolverVersion } from '@/modules/resolution/domain';
 import {
-  hasWorkshopCapability,
+  hasWorkshopReviewCapability,
   type WorkshopActor,
 } from '@/modules/identity/domain';
 import {
   reviewClaimTransportSchemaV1,
   reviewDecisionReadModelSchemaV1,
   reviewDecisionTransportSchemaV1,
+  projectReviewDiffDataTransport,
   reviewDiffMetadataTransportSchemaV1,
   reviewQueueItemSchemaV1,
   reviewQueueItemTransportSchemaV1,
@@ -36,6 +37,7 @@ import {
   type ReviewDecisionReadModelV1,
   type ReviewDecisionTransportV1,
   type ReviewDiffDataV1,
+  type ReviewDiffDataTransportV1,
   type ReviewDiffMetadataTransportV1,
   type ReviewQueueItemTransportV1,
   type ReviewQueueItemV1,
@@ -169,8 +171,8 @@ export function projectReviewQueueTransport(
   const queue = reviewQueueReadModelSchemaV1.parse(rawQueue);
   return reviewQueueTransportSchemaV1.parse({
     allowedPackageTypes: [
-      ...(hasWorkshopCapability(viewer, 'review_mod') ? ['mod' as const] : []),
-      ...(hasWorkshopCapability(viewer, 'manage_dlc') ? ['dlc' as const] : []),
+      ...(hasWorkshopReviewCapability(viewer, 'mod') ? ['mod' as const] : []),
+      ...(hasWorkshopReviewCapability(viewer, 'dlc') ? ['dlc' as const] : []),
     ],
     items: queue.items.map((item) => (
       projectReviewQueueItemTransport(item, viewer.profileId)
@@ -214,6 +216,12 @@ export function projectReviewDiffMetadataTransport(
     currentPackage: diff.currentPackage,
     summary: diff.summary,
   });
+}
+
+export function projectReviewDiffTransport(
+  diff: ReviewDiffDataV1,
+): ReviewDiffDataTransportV1 {
+  return projectReviewDiffDataTransport(diff);
 }
 
 function projectAsset(asset: ReviewSubmissionDetailReadModelV1['content']['data']['assets'][string]) {

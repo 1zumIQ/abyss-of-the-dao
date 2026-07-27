@@ -86,7 +86,7 @@ export const workshopTavernApplyPlanWorkerResponseSchemaV1 = z.strictObject({
   type: z.literal('apply-plan'),
   requestId: requestIdSchema,
   sessionRevision: sessionRevisionSchema,
-  plan: workshopTavernApplyPlanDraftSchemaV1,
+  plan: workshopTavernApplyPlanSchemaV1,
   releaseDocuments: releaseDocumentTransfersSchemaV1,
 });
 

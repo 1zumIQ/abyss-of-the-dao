@@ -8,7 +8,7 @@ import {
 } from '@daoyuan/ui/field';
 import { Separator } from '@daoyuan/ui/separator';
 import { Textarea } from '@daoyuan/ui/textarea';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSWRConfig } from 'swr';
 
 import {
@@ -24,27 +24,66 @@ import {
   type FeedbackDraft,
   type ReviewLocatorOptions,
 } from './commands';
-import { sendWorkshopMutation, WorkshopMutationError } from '@/modules/shell/ui';
+import {
+  HighRiskConfirmDialog,
+  sendWorkshopMutation,
+  WorkshopMutationError,
+} from '@/modules/shell/ui';
+import {
+  executeReviewCommand,
+  refreshReviewProjection,
+} from './command-outcome';
 import { FeedbackLocatorEditor } from './feedback-locator-editor';
+import { reviewDecisionConfirmationPolicy } from './high-risk-policy';
 
 type ReviewDecisionFormProps = Readonly<{
   submissionId: string;
   mutationToken: string;
   locatorOptions: ReviewLocatorOptions;
+  targetLabel: string;
+}>;
+
+type PreparedReviewDecision = Readonly<{
+  action: 'approve' | 'reject';
+  command: unknown;
 }>;
 
 export function ReviewDecisionForm({
   submissionId,
   mutationToken,
   locatorOptions,
+  targetLabel,
 }: ReviewDecisionFormProps) {
   const { mutate } = useSWRConfig();
   const feedbackCounter = useRef(0);
+  const submissionPending = useRef(false);
+  const approveTrigger = useRef<HTMLButtonElement>(null);
+  const rejectTrigger = useRef<HTMLButtonElement>(null);
+  const addFeedbackTrigger = useRef<HTMLButtonElement>(null);
+  const feedbackRemoveTriggers = useRef(new Map<string, HTMLButtonElement>());
+  const pendingFeedbackFocus = useRef<string | 'add' | null>(null);
+  const confirmationAction = useRef<'approve' | 'reject'>('approve');
   const [note, setNote] = useState('');
   const [reason, setReason] = useState('');
   const [feedback, setFeedback] = useState<readonly FeedbackDraft[]>([]);
   const [pendingAction, setPendingAction] = useState<'approve' | 'reject' | null>(null);
+  const [committedAction, setCommittedAction] = useState<
+    'approve' | 'reject' | null
+  >(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [prepared, setPrepared] = useState<PreparedReviewDecision | null>(null);
+
+  useEffect(() => {
+    const pending = pendingFeedbackFocus.current;
+    if (pending === null) return;
+    pendingFeedbackFocus.current = null;
+    const target = pending === 'add'
+      ? addFeedbackTrigger.current
+      : feedbackRemoveTriggers.current.get(pending);
+    target?.focus({ preventScroll: true });
+  }, [feedback]);
 
   function addFeedback(): void {
     if (feedback.length >= MAX_REVIEW_FEEDBACK_ITEMS) return;
@@ -60,6 +99,10 @@ export function ReviewDecisionForm({
   }
 
   function removeFeedback(key: string): void {
+    const removedIndex = feedback.findIndex((item) => item.key === key);
+    if (removedIndex < 0) return;
+    const focusTarget = feedback[removedIndex + 1] ?? feedback[removedIndex - 1];
+    pendingFeedbackFocus.current = focusTarget?.key ?? 'add';
     setFeedback((current) => current.filter((item) => item.key !== key));
   }
 
@@ -67,56 +110,96 @@ export function ReviewDecisionForm({
     action: 'approve' | 'reject',
     command: unknown,
   ): Promise<void> {
+    if (submissionPending.current || committedAction !== null) return;
+    submissionPending.current = true;
     setPendingAction(action);
     setMessage(null);
-    try {
-      await sendWorkshopMutation({
+    setRefreshFailed(false);
+    const outcome = await executeReviewCommand(() => sendWorkshopMutation({
         pathname: `/workshop/api/review/submissions/${submissionId}/decisions`,
         body: command,
         responseSchema: reviewDecisionTransportResponseSchemaV1,
-      });
+      }));
+    setPendingAction(null);
+
+    if (outcome.status === 'failed') {
+      submissionPending.current = false;
       setMessage(
-        action === 'approve'
-          ? '批准决定已持久化，发布任务将独立执行。'
-          : '驳回决定与精确反馈已保存。',
-      );
-      await Promise.all(
-        workshopDataInvalidations.reviewDecisionChanged(submissionId)
-          .map((key) => mutate(key)),
-      );
-    } catch (error) {
-      setMessage(
-        error instanceof WorkshopMutationError
-          ? error.message
+        outcome.error instanceof WorkshopMutationError
+          ? outcome.error.message
           : '审核决定未完成，请重新读取后重试',
       );
-    } finally {
-      setPendingAction(null);
+      return;
+    }
+
+    const committedMessage = action === 'approve'
+      ? '批准决定已持久化，发布任务将独立执行。'
+      : '驳回决定与精确反馈已保存。';
+    setCommittedAction(action);
+    setMessage(committedMessage);
+    setRefreshing(true);
+    const refresh = await refreshReviewProjection(() => Promise.all(
+      workshopDataInvalidations.reviewDecisionChanged(submissionId)
+        .map((key) => mutate(key)),
+    ));
+    setRefreshing(false);
+    submissionPending.current = false;
+    if (refresh.status === 'failed') {
+      setRefreshFailed(true);
+      setMessage(
+        `${committedMessage}页面未能读取最新状态；请只重新读取，不要再次提交决定。`,
+      );
     }
   }
 
-  async function approve(event: React.FormEvent<HTMLFormElement>): Promise<void> {
+  async function refreshCommittedDecision(): Promise<void> {
+    if (refreshing || committedAction === null) return;
+    setRefreshing(true);
+    const refresh = await refreshReviewProjection(() => Promise.all(
+      workshopDataInvalidations.reviewDecisionChanged(submissionId)
+        .map((key) => mutate(key)),
+    ));
+    setRefreshing(false);
+    if (refresh.status === 'failed') {
+      setRefreshFailed(true);
+      return;
+    }
+    setRefreshFailed(false);
+    setMessage('审核决定已保存，最新状态已重新读取。');
+  }
+
+  function prepareApprove(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     try {
-      await submitDecision('approve', buildApproveCommand({
-        submissionId,
-        mutationToken,
-        note,
-      }));
+      confirmationAction.current = 'approve';
+      setMessage(null);
+      setPrepared({
+        action: 'approve',
+        command: buildApproveCommand({
+          submissionId,
+          mutationToken,
+          note,
+        }),
+      });
     } catch {
       setMessage('批准备注不符合要求，请检查后重试');
     }
   }
 
-  async function reject(event: React.FormEvent<HTMLFormElement>): Promise<void> {
+  function prepareReject(event: React.FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     try {
-      await submitDecision('reject', buildRejectCommand({
-        submissionId,
-        mutationToken,
-        reason,
-        feedback,
-      }));
+      confirmationAction.current = 'reject';
+      setMessage(null);
+      setPrepared({
+        action: 'reject',
+        command: buildRejectCommand({
+          submissionId,
+          mutationToken,
+          reason,
+          feedback,
+        }),
+      });
     } catch (error) {
       setMessage(
         error instanceof TypeError
@@ -127,6 +210,7 @@ export function ReviewDecisionForm({
   }
 
   const pending = pendingAction !== null;
+  const commandDisabled = pending || committedAction !== null;
 
   return (
     <section
@@ -145,12 +229,13 @@ export function ReviewDecisionForm({
         <div className="c-review-decision-grid">
           <form
             className="c-review-decision-panel"
-            onSubmit={(event) => { void approve(event); }}
+            onSubmit={prepareApprove}
           >
             <h3 className="c-review-decision-panel__title">批准并发布</h3>
             <Field>
               <FieldLabel htmlFor="review-approval-note">审核备注(可选)</FieldLabel>
               <Textarea
+                disabled={committedAction !== null}
                 id="review-approval-note"
                 maxLength={2_000}
                 onChange={(event) => setNote(event.currentTarget.value)}
@@ -161,20 +246,29 @@ export function ReviewDecisionForm({
               </FieldDescription>
             </Field>
             <div className="c-review-actions">
-              <Button disabled={pending} type="submit">
-                {pendingAction === 'approve' ? '正在批准…' : '确认批准并启动发布'}
+              <Button
+                disabled={commandDisabled}
+                ref={approveTrigger}
+                type="submit"
+              >
+                {pendingAction === 'approve'
+                  ? '正在批准…'
+                  : committedAction === 'approve'
+                    ? '批准决定已保存'
+                    : '继续确认批准并发布'}
               </Button>
             </div>
           </form>
 
           <form
             className="c-review-decision-panel"
-            onSubmit={(event) => { void reject(event); }}
+            onSubmit={prepareReject}
           >
             <h3 className="c-review-decision-panel__title">驳回并要求修订</h3>
             <Field>
               <FieldLabel htmlFor="review-rejection-reason">整版驳回原因</FieldLabel>
               <Textarea
+                disabled={committedAction !== null}
                 id="review-rejection-reason"
                 maxLength={4_000}
                 onChange={(event) => setReason(event.currentTarget.value)}
@@ -194,8 +288,12 @@ export function ReviewDecisionForm({
                   </p>
                 </div>
                 <Button
-                  disabled={pending || feedback.length >= MAX_REVIEW_FEEDBACK_ITEMS}
+                  disabled={
+                    commandDisabled
+                    || feedback.length >= MAX_REVIEW_FEEDBACK_ITEMS
+                  }
                   onClick={addFeedback}
+                  ref={addFeedbackTrigger}
                   type="button"
                   variant="outline"
                 >
@@ -204,13 +302,18 @@ export function ReviewDecisionForm({
               </div>
               {feedback.length > 0 ? (
                 <ul className="c-review-feedback-list">
-                  {feedback.map((item) => (
+                  {feedback.map((item, index) => (
                     <FeedbackLocatorEditor
                       feedback={item}
                       key={item.key}
                       onChange={updateFeedback}
                       onRemove={() => removeFeedback(item.key)}
                       options={locatorOptions}
+                      removeButtonLabel={`移除第 ${index + 1} 个定位问题`}
+                      removeButtonRef={(node) => {
+                        if (node) feedbackRemoveTriggers.current.set(item.key, node);
+                        else feedbackRemoveTriggers.current.delete(item.key);
+                      }}
                     />
                   ))}
                 </ul>
@@ -222,8 +325,17 @@ export function ReviewDecisionForm({
             </div>
 
             <div className="c-review-actions">
-              <Button disabled={pending} type="submit" variant="destructive">
-                {pendingAction === 'reject' ? '正在驳回…' : '确认驳回'}
+              <Button
+                disabled={commandDisabled}
+                ref={rejectTrigger}
+                type="submit"
+                variant="destructive"
+              >
+                {pendingAction === 'reject'
+                  ? '正在驳回…'
+                  : committedAction === 'reject'
+                    ? '驳回决定已保存'
+                    : '继续确认驳回'}
               </Button>
             </div>
           </form>
@@ -232,7 +344,43 @@ export function ReviewDecisionForm({
         {message ? (
           <p aria-live="polite" className="c-review-message">{message}</p>
         ) : null}
+        {committedAction !== null && refreshFailed ? (
+          <div className="c-review-actions">
+            <Button
+              disabled={refreshing}
+              onClick={() => { void refreshCommittedDecision(); }}
+              type="button"
+              variant="outline"
+            >
+              {refreshing ? '正在重新读取…' : '重新读取已保存决定'}
+            </Button>
+          </div>
+        ) : null}
       </div>
+      <HighRiskConfirmDialog
+        busy={pending}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          const trigger = confirmationAction.current === 'reject'
+            ? rejectTrigger.current
+            : approveTrigger.current;
+          trigger?.focus();
+        }}
+        onConfirm={() => {
+          if (!prepared) return;
+          const decision = prepared;
+          setPrepared(null);
+          void submitDecision(decision.action, decision.command);
+        }}
+        onOpenChange={(open) => {
+          if (!open && !pending) setPrepared(null);
+        }}
+        open={prepared !== null}
+        policy={reviewDecisionConfirmationPolicy(
+          prepared?.action ?? 'approve',
+          targetLabel,
+        )}
+      />
     </section>
   );
 }

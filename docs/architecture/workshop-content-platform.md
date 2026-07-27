@@ -943,6 +943,9 @@ Workshop 的 PostgreSQL provider 固定为 Neon。Neon PostgreSQL 是以下数�
 - Worldbook、Regex、Character 正文、可变草稿以及不可变 validation/submission/release 内容快照使用带显式 `schemaVersion` 的 JSONB，并在进入领域层时通过对应 Zod Schema 严格验证。
 - 不把 SillyTavern 条目的大量可演进字段拆成数据库列；需要检索或约束的稳定业务字段才投影为关系列。
 - 已发布 release 与审核提交快照不可变，不在数据库中原地迁移；可变草稿按既定 lazy migration 规则在下一次成功写操作中事务性保存为当前 schema。
+- 高频草稿保存保留整份 Draft Envelope 作为 immutable base，并以固定字段、relations、README、ordering、assets、单 entry 与单 style 为 owning slice；父行只推进全局 revision、materialized hash/bytes 与 updatedAt。初始 base hash/bytes 必须与初始内容身份相等；slice insert/update 必须和父行 CAS tuple 同属当前 PostgreSQL transaction，revision 与 updatedAt 必须匹配，既有地址只能递增，业务删除写 tombstone，只有父行级联删除才能物理删除 slice。父行 revision 的 deferred constraint trigger 要求提交前至少存在同事务 current-revision slice；ValidationSnapshot 在数据库门禁中从 base 加全部 slice 物化当前 Draft 后，才继续执行原 lineage、source hash、asset source 与 trusted catalog 检查。
+- 审核队列摘要是数据库拥有的有界派生投影，不是第二份 submission 内容事实。projection 引入前的历史行只允许在显式 phased backfill 中从仍受约束的 immutable submission content 执行一次 `NULL -> deterministic current envelope` 物化；该操作不得改写 content envelope、hash、snapshot/validation lineage 或其它 submission 字段，失败必须回滚并恢复 immutable trigger。projection 一旦存在即随 submission 不可变；未来版本由 reader 显式迁移，不能借 schema 升级重写历史 submission。
+- 图片规范化的账户级与全局并发槽由 PostgreSQL permit 行和唯一约束拥有；permit 与 upload-intent lease 一一绑定并有两分钟 TTL，Blob fetch 与 Sharp 计算只能在 permit admission 成功后开始。过期 permit 可回收，但任何最终状态写入仍须通过原 upload-intent lease fence。
 - 图片和 `.dymod` 二进制不进入 Neon；数据库只保存对象引用、内容哈希、媒体元数据和引用关系。
 
 用户角色卡、LocalSnapshot、匹配结果、临时方案、临时 lock、当前开关和预览正文都不得进入 Neon。现有配置表与数据属于待退役实现；迁移或清理必须另行盘点和执行，文档更新本身不授权删除。
@@ -960,7 +963,21 @@ Production 与 Preview 使用两个独立的 Neon 数据库和两条独立连接
 数据库访问和迁移工具固定为 Drizzle：
 
 - `apps/workshop` 直接依赖 `drizzle-orm` 与 `@neondatabase/serverless`，通过 Workshop 自己的 repository/adapters 使用 Neon；数据库代码不进入共享 Catalog package。
-- `drizzle-kit` 是 Workshop 的开发依赖，TypeScript table schema 是结构声明源，生成并提交 Git 的 SQL migration 是不可变部署历史。禁止只在数据库控制台手工改表后再反向猜测代码结构。
+- `drizzle-kit` 是 Workshop 的开发依赖。TypeScript table schema 是 Drizzle
+  能忠实表达的关系结构声明源；版本控制的 integrity SQL 拥有 PostgreSQL
+  functions、constraint triggers 与 deferred cross-row invariants；catalog
+  contract 另行盘点 owner、对象 ACL 与 default privileges。当前 SQL 不生成
+  `GRANT`/`REVOKE`，不得把它描述成另一套 role policy。
+  生成并提交 Git 的 SQL migration 是不可变部署历史。禁止只在数据库控制台
+  手工改表后再反向猜测代码结构。
+- Workshop 首次公开发布前的 migration 基线收敛已获得有条件的两环境执行授权，
+  详见
+  [`2026-07-27-workshop-prelaunch-database-rebaseline.md`](../decisions/2026-07-27-workshop-prelaunch-database-rebaseline.md)。
+  2026-07-27 09:41:06 UTC 的只读观察显示 Preview 已有 38 行分布在 19 张
+  Workshop 表；Production 的版本、journal 与行数仍未核验。两库内测数据已
+  获准丢弃，但任何外部重建都必须先完成事故凭据轮换和本地全门禁、冻结
+  writer，并在动作紧邻之前分环境重新只读核验身份、PostgreSQL version、
+  journal 与行数。先完成 Preview 全验收，再处理 Production；目标不符立即停止。
 - Next.js 运行时只读取 pooled 连接：Production 使用 `STORAGE_PROD_DATABASE_URL`，Preview 使用 `STORAGE_PREVIEW_DATABASE_URL`。数据库 client 必须通过普通的 lazy `getDb()` 工厂创建，不能在模块顶层因为缺少环境变量而让 `next build` 失败，也不使用 JavaScript `Proxy` 包装 client。
 - `VERCEL_ENV=development` 或未设置时只允许使用 Preview 连接；本地开发不得回退或动态选择 Production 数据库。
 - `drizzle-kit migrate` 只读取对应环境的 unpooled 连接：Production 使用 `STORAGE_PROD_DATABASE_URL_UNPOOLED`，Preview 使用 `STORAGE_PREVIEW_DATABASE_URL_UNPOOLED`。运行时请求不得读取 unpooled 凭证。
@@ -971,17 +988,46 @@ Workshop workspace 提供不可缓存的显式命令：
 ```text
 db:generate
 db:check
+db:verify-rebaseline
+db:verify-rebaseline:pg17
 db:migrate:preview
 db:migrate:production
 ```
 
-`db:generate` 根据 table schema 生成可审查 SQL；`db:check` 检查 migration history 冲突；两个 `db:migrate:*` 只把已提交 migration 应用到指定数据库。禁止使用 `drizzle-kit push` 修改 Production，也禁止在 `next build`、Vercel Build Command、应用启动、普通请求、`pnpm dev` 或 Turbo 可缓存任务中隐式执行 migration。
+`db:generate` 根据 table schema 生成可审查 SQL；`db:check` 检查 migration
+history 冲突；`db:verify-rebaseline` 从固定旧 commit 的独立临时目录重放并逐
+对象比较 initial baseline pair；`:pg17` 变体只使用本地预缓存、固定 digest
+的无网络 PostgreSQL 17 容器验证目标 major，绝不连接远端。两个
+`db:migrate:*` 只把已提交 migration 应用到指定数据库。禁止使用
+`drizzle-kit push` 修改 Production，也禁止在 `next build`、Vercel Build
+Command、应用启动、普通请求、`pnpm dev` 或 Turbo 可缓存任务中隐式执行
+migration。
 
-迁移顺序固定为：生成并审查 SQL、执行 Preview migration、验证 Preview、再由操作者显式执行 Production migration。Production 命令不得因 Git push 或 Vercel deployment 自动触发。迁移采用 forward-only 的 expand/contract 方式；删除列、重命名或增加无法立即满足的约束必须拆成兼容旧代码的多个 release，不依赖自动 down migration 回滚线上 schema。
+迁移顺序固定为：生成并审查 SQL、执行 Preview migration、验证 Preview、再由操作者显式执行 Production migration。Production 命令不得因 Git push 或 Vercel deployment 自动触发。迁移 runner 必须先核对目标 major、schema 与 journal lineage，持有 session advisory mutex，设置 lock/statement/idle-in-transaction timeout，并按单条 migration 事务提交；后续变更采用 forward-only 的 expand/backfill/validate/contract 方式。删除列、重命名或增加无法立即满足的约束必须拆成兼容旧代码的多个 release，不依赖自动 down migration 回滚线上 schema。
+
+四个 phase 的 statement ownership 固定为：
+
+- `expand` 只增加旧 writer 可忽略的 nullable column、新 table/index、兼容旧值的 `NOT VALID` constraint，以及尚未接管既有行为的新 function/trigger；
+- `backfill` 只补缺失值，必须保留并发或较新 writer 已写入的合法值；临时 disable/enable immutable trigger 只允许在同一事务和已冻结 writer 的维护窗口中成对出现；
+- `validate` 在旧 writer 已退出或保持冻结后增加严格 `NOT VALID` constraint、执行显式数据 precondition 和 `VALIDATE CONSTRAINT`，不得同时收紧 column nullability 或替换旧 constraint/trigger；
+- `contract` 才执行 `SET NOT NULL`、旧 constraint/trigger drop、validated replacement rename 与最终行为切换。
+
+Drizzle snapshot 只记录其格式能够表达的 table、column nullability、constraint
+名称/表达式和 index；当前 snapshot 格式没有 PostgreSQL `convalidated` 位，不能
+伪装成能够表达 `NOT VALID -> VALIDATE` 的过渡事实。该状态由版本控制 SQL、
+逐 phase PostgreSQL/PGlite upgrade tests 与最终 current-lineage catalog gate
+共同拥有；最终 lineage 必须保持 0 个未 validated constraint、0 个 disabled
+trigger 和 0 个 invalid/unready index。
+
+本次首次公开发布前已经授权的 drop/rebuild 仍可在同一 writer freeze 窗口连续
+执行全部 phase，但不能把它们重新合并为一个伪 `expand`。runner 在每个 phase
+后独立提交；后续 phase 失败时必须保持入口冻结，修正后从已验证 journal prefix
+继续，不能把中间状态开放给旧应用。session advisory mutex 只串行 migration
+runner，不代替应用、Cron、Workflow、maintenance 与 deployment freeze。
 
 Production 数据库使用 Neon Free 提供的时间点恢复，恢复窗口在 Neon 控制台中保持为免费方案允许的最大值。该能力的真实上限是“最多 6 小时或累计 1 GB 数据变更量，先达到者为准”，因此它只是 V1 的有限事故恢复手段，不是固定 6 小时的备份 SLA。V1 不增加付费定时快照、定期 `pg_dump` 或站外备份系统。
 
-Production 恢复只能由操作者在 Neon 控制台显式执行。误删数据或错误 migration 发生后，应先用 Neon 的恢复预览检查目标时间点和受影响数据，再决定恢复；Workshop 应用、构建、部署和 migration 命令均不得自动触发恢复。执行 Production migration 前，操作者必须确认时间点恢复仍已开启并理解当前有效窗口可能因 1 GB 变更上限而短于 6 小时。Preview 数据库只做尽力恢复，必要时允许重建，不承担 Production 恢复目标。
+Production 恢复只能由操作者在 Neon 控制台显式执行。误删数据或错误 migration 发生后，应先用 Neon 的恢复预览检查目标时间点和受影响数据，再决定恢复；Workshop 应用、构建、部署和 migration 命令均不得自动触发恢复。执行 Production migration 前，操作者必须确认时间点恢复仍已开启并理解当前有效窗口可能因 1 GB 变更上限而短于 6 小时。Preview 数据库只做尽力恢复，不承担 Production 恢复目标；即使灾难恢复最终选择重建，也必须先完成 fresh per-environment preflight、明确现有数据处置，并对该次破坏性操作取得单独授权。
 
 ### 12.3 Blob 对象存储
 

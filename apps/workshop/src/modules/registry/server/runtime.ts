@@ -1,26 +1,33 @@
 import 'server-only';
 
-import { publicationPublicOriginSchema } from '@/modules/publication/domain';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
+import {
+  registryContentBaseUrlSchema,
+} from '@/modules/registry/domain/snapshot-common';
 import {
   resolveWorkshopRuntimeDatabaseConfig,
+} from '@/platform/database/server/runtime-config';
+import {
   withWorkshopDb,
-} from '@/platform/database/server';
+  type WorkshopDatabaseTransaction,
+} from '@/platform/database/server/client';
 
 import { loadPublishedWorkshopRegistryCardCatalog } from './card-catalog';
 import { createDrizzleWorkshopRegistryPersistence } from './drizzle-persistence';
 import {
   createWorkshopRegistryService,
+  type WorkshopRegistryPublicationReadPort,
   type WorkshopRegistryService,
 } from './service';
+export type { WorkshopRegistryService } from './service';
 
 export function createWorkshopRegistryRuntime(
+  publication: WorkshopRegistryPublicationReadPort,
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): WorkshopRegistryService {
   const databaseConfig = resolveWorkshopRuntimeDatabaseConfig(environment);
-  const publicOrigin = publicationPublicOriginSchema.parse(
-    environment.DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN,
-  );
+  const publicOrigin = registryContentBaseUrlSchema.parse(
+    `${environment.DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN}/`,
+  ).slice(0, -1);
   return createWorkshopRegistryService<WorkshopDatabaseTransaction>({
     persistence: createDrizzleWorkshopRegistryPersistence(),
     runRead: (operation) => withWorkshopDb(
@@ -33,13 +40,6 @@ export function createWorkshopRegistryRuntime(
     loadCardCatalog: loadPublishedWorkshopRegistryCardCatalog,
     expectedEnvironment: databaseConfig.environment,
     publicOrigin,
+    publication,
   });
-}
-
-let runtime: WorkshopRegistryService | undefined;
-
-/** Resolves environment and opens database sessions only for enabled Registry requests. */
-export function getWorkshopRegistryService(): WorkshopRegistryService {
-  runtime ??= createWorkshopRegistryRuntime();
-  return runtime;
 }

@@ -6,7 +6,7 @@ import {
   WORKSHOP_REVIEW_BROWSER_RESPONSE_MAX_BYTES,
   WorkshopReviewError,
   type ReviewDecisionTransportV1,
-  type ReviewDiffMetadataTransportV1,
+  type ReviewDiffDataTransportV1,
   type ReviewQueueTransportV1,
   type ReviewSubmissionSectionTransportV1,
 } from '@/modules/review/domain';
@@ -53,7 +53,7 @@ const queuePath = '/workshop/api/review/submissions';
 const submissionPath = `${queuePath}/${ids.submissionId}`;
 const claimPath = `${submissionPath}/claim`;
 const decisionPath = `${submissionPath}/decisions`;
-const diffPath = `/workshop/api/submissions/${ids.submissionId}/diff`;
+const diffPath = `${submissionPath}/diff`;
 const rejectionPath = `/workshop/api/submissions/${ids.submissionId}/rejection`;
 const revisionPath = `/workshop/api/submissions/${ids.submissionId}/revisions`;
 const previewPath = `${submissionPath}/assets/${ids.assetId}/preview`;
@@ -108,7 +108,7 @@ const queue: ReviewQueueTransportV1 = {
   },
 };
 
-const diff: ReviewDiffMetadataTransportV1 = {
+const diff: ReviewDiffDataTransportV1 = {
   isInitialRelease: true,
   baselinePackage: null,
   currentPackage: {
@@ -119,12 +119,27 @@ const diff: ReviewDiffMetadataTransportV1 = {
     displayName: 'Snow',
     publisherId,
   },
+  packageChanges: [],
+  relationChanges: [],
+  entryChanges: [],
+  assetChanges: [],
+  readmeChange: null,
+  styleChanges: [],
   summary: {
     packageFieldChanges: 0,
     relationChanges: 0,
     entryChanges: 0,
     assetChanges: 0,
     textFileChanges: 0,
+  },
+  sections: {
+    packageChanges: { totalCount: 0, visibleCount: 0, truncated: false },
+    relationChanges: { totalCount: 0, visibleCount: 0, truncated: false },
+    entryChanges: { totalCount: 0, visibleCount: 0, truncated: false },
+    entryFieldChanges: { totalCount: 0, visibleCount: 0, truncated: false },
+    valueChanges: { totalCount: 0, visibleCount: 0, truncated: false },
+    assetChanges: { totalCount: 0, visibleCount: 0, truncated: false },
+    styleChanges: { totalCount: 0, visibleCount: 0, truncated: false },
   },
 };
 
@@ -888,6 +903,8 @@ describe('Workshop review HTTP handlers', () => {
       environment,
     );
     await expect(response.json()).resolves.toEqual({ schemaVersion: 1, data: diff });
+    expect(Number(response.headers.get('Content-Length')))
+      .toBeLessThanOrEqual(WORKSHOP_REVIEW_BROWSER_RESPONSE_MAX_BYTES);
     expectPrivateResponse(response);
   });
 

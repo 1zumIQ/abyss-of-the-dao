@@ -1,6 +1,7 @@
 import {
   type WorkshopTavernEnvironmentV1,
   type WorkshopTavernExternalRegexV1,
+  type WorkshopTavernInstallationSummaryV1,
   type WorkshopTavernObservableEntryV1,
   type WorkshopTavernSnapshotCoverageV1,
 } from '@daoyuan/catalog/embed/protocol';
@@ -119,6 +120,14 @@ export type LocalSnapshotV1 = Readonly<{
   raw: LocalJsonObject;
   projection: LocalCardProjectionV1;
   resourceUsage: LocalSnapshotResourceUsageV1;
+  tavern: Readonly<{
+    snapshotId: string;
+    installation: WorkshopTavernInstallationSummaryV1 | null;
+    worldbookSources: readonly Readonly<{
+      sourceId: string;
+      source: 'primary' | 'managed-additional';
+    }>[];
+  }> | null;
 }>;
 
 export const LOCAL_FILE_SNAPSHOT_COVERAGE_V1 =
@@ -299,6 +308,7 @@ function createSnapshot(document: BoundedLocalJsonDocument): LocalSnapshotV1 {
     raw: freezeJsonTree(document.value),
     projection,
     resourceUsage,
+    tavern: null,
   });
 }
 

@@ -1,4 +1,3 @@
-import { rmSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { withWorkflow } from 'workflow/next';
@@ -6,12 +5,6 @@ import { z } from 'zod';
 
 const projectRoot = dirname(fileURLToPath(import.meta.url));
 const monorepoRoot = resolve(projectRoot, '../..');
-const generatedWorkflowRoutes = resolve(
-  projectRoot,
-  'src/app/.well-known/workflow',
-);
-const workflowEnabled = process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true';
-
 const buildPublicKeyRegistrySchema = z.strictObject({
   schemaVersion: z.literal(1),
   data: z.strictObject({
@@ -59,7 +52,18 @@ function readCanonicalHttpsOrigin(raw) {
 }
 
 function readRegistryBuildTrustRoot() {
-  if (!workflowEnabled) {
+  const workshopZoneEnabled =
+    process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true';
+  const serializedRegistry =
+    process.env.DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY;
+  const serializedPublicOrigin =
+    process.env.DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN;
+  if (
+    !workshopZoneEnabled
+    &&
+    serializedRegistry === undefined
+    && serializedPublicOrigin === undefined
+  ) {
     return Object.freeze({ publicKeyRegistryJson: '', contentBaseUrl: '' });
   }
 
@@ -70,12 +74,12 @@ function readRegistryBuildTrustRoot() {
     ? 'production'
     : 'preview';
   const publicOrigin = readCanonicalHttpsOrigin(
-    process.env.DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN,
+    serializedPublicOrigin,
   );
   let parsedPublicKeyRegistry;
   try {
     parsedPublicKeyRegistry = buildPublicKeyRegistrySchema.safeParse(JSON.parse(
-      process.env.DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY ?? '',
+      serializedRegistry ?? '',
     ));
   } catch {
     parsedPublicKeyRegistry = { success: false };
@@ -186,18 +190,8 @@ const nextConfig = {
   },
 };
 
-const withEnabledWorkflow = workflowEnabled ? withWorkflow(nextConfig) : null;
+const withWorkshopWorkflow = withWorkflow(nextConfig);
 
 export default async function workshopConfig(phase, context) {
-  if (withEnabledWorkflow) return withEnabledWorkflow(phase, context);
-
-  if (
-    phase === 'phase-development-server'
-    || phase === 'phase-production-build'
-  ) {
-    // Workflow SDK materializes source routes. Remove a cached enabled-build
-    // output before a disabled build so the upstream remains fail closed.
-    rmSync(generatedWorkflowRoutes, { recursive: true, force: true });
-  }
-  return nextConfig;
+  return withWorkshopWorkflow(phase, context);
 }

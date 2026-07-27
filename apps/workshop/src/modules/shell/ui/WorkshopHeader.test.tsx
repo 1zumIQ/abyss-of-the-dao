@@ -15,6 +15,7 @@ import {
   encodeEmbedCookieProbeResponse,
 } from '@daoyuan/auth/contracts';
 import { usePathname } from 'next/navigation';
+import type { ReactNode } from 'react';
 import {
   afterEach,
   beforeEach,
@@ -26,44 +27,8 @@ import {
 } from 'vitest';
 
 import { WorkshopHeader } from './WorkshopHeader';
+import { WorkshopMobileShell } from './WorkshopMobileShell';
 import { WorkshopBrowserAuthProvider } from './useWorkshopBrowserAuth';
-
-const bridgeStub = vi.hoisted(() => ({
-  state: { status: 'unavailable' } as Readonly<{
-    status:
-      | 'unavailable'
-      | 'connecting'
-      | 'ready'
-      | 'invalidated';
-    releaseId?: string;
-    generation?: number;
-    reason?: string;
-  }>,
-}));
-
-vi.mock('@/modules/local-preview/client', async (importOriginal) => {
-  const actual = await importOriginal<
-    typeof import('@/modules/local-preview/client')
-  >();
-  return {
-    ...actual,
-    getBrowserWorkshopTavernBridgeClient: () => ({
-      connect: () => () => undefined,
-      getSnapshot: () => bridgeStub.state,
-      getServerSnapshot: () => bridgeStub.state,
-      subscribe: () => () => undefined,
-    }),
-    useWorkshopRuntimeEnvironment: () => {
-      const surface = window.parent === window ? 'independent' : 'embed';
-      return {
-        surface,
-        tavern: surface === 'embed'
-          ? bridgeStub.state
-          : { status: 'unavailable' },
-      };
-    },
-  };
-});
 
 vi.mock('next/navigation', () => ({
   usePathname: vi.fn(),
@@ -139,10 +104,19 @@ function getBroadcastChannel(name: string): TestBroadcastChannel {
   return channel;
 }
 
-function renderHeader() {
+function renderHeader(brandAccessory?: ReactNode) {
+  return render(
+    <WorkshopBrowserAuthProvider>
+      <WorkshopHeader brandAccessory={brandAccessory} />
+    </WorkshopBrowserAuthProvider>,
+  );
+}
+
+function renderWorkshopShell() {
   return render(
     <WorkshopBrowserAuthProvider>
       <WorkshopHeader />
+      <WorkshopMobileShell />
     </WorkshopBrowserAuthProvider>,
   );
 }
@@ -152,7 +126,6 @@ describe('WorkshopHeader', () => {
     mockUsePathname.mockReturnValue('/workshop/configurations');
     window.history.replaceState(null, '', '/workshop/configurations');
     TestBroadcastChannel.instances = [];
-    bridgeStub.state = { status: 'unavailable' };
   });
 
   afterEach(() => {
@@ -250,7 +223,7 @@ describe('WorkshopHeader', () => {
       name: 'Workshop 主导航',
     });
     const desktopGovernanceLink = within(desktopNavigation).getByRole('link', {
-      name: '管理中心',
+      name: '管理中心（在新窗口打开）',
     });
     expect(desktopGovernanceLink).toHaveAttribute('target', '_blank');
     expect(desktopGovernanceLink).toHaveAttribute('rel', 'noopener noreferrer');
@@ -264,7 +237,7 @@ describe('WorkshopHeader', () => {
       name: 'Workshop 移动端导航',
     });
     const mobileGovernanceLink = within(mobileNavigation).getByRole('link', {
-      name: '管理中心',
+      name: '管理中心（在新窗口打开）',
     });
     expect(mobileGovernanceLink).toHaveAttribute('target', '_blank');
     expect(mobileGovernanceLink).toHaveAttribute('rel', 'noopener noreferrer');
@@ -307,6 +280,79 @@ describe('WorkshopHeader', () => {
     expect(governanceLink).toHaveAttribute('aria-current', 'page');
     expect(governanceLink).not.toHaveAttribute('target');
     expect(governanceLink).not.toHaveAttribute('rel');
+  });
+
+  it('focuses a real dialog action and restores the desktop settings opener', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(sessionResponse({ authenticated: false })),
+    );
+    renderHeader();
+    const desktopNavigation = screen.getByRole('navigation', {
+      name: 'Workshop 主导航',
+    });
+    const settingsButton = within(desktopNavigation).getByRole('button', {
+      name: '设置',
+    });
+
+    fireEvent.click(settingsButton);
+
+    const dialog = await screen.findByRole('dialog');
+    const sectionMarker = within(dialog).getByText('账户');
+    expect(sectionMarker.tagName).toBe('SPAN');
+    expect(within(dialog).queryByRole('button', { name: '账户' })).not.toBeInTheDocument();
+    await waitFor(() => {
+      const realActions = [
+        within(dialog).getByRole('button', { name: '关闭' }),
+        ...within(dialog).queryAllByRole('button', { name: '使用 Discord 登录' }),
+      ];
+      expect(realActions).toContain(document.activeElement);
+    });
+
+    fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' });
+
+    await waitFor(() => expect(settingsButton).toHaveFocus());
+
+    fireEvent.click(settingsButton);
+    const reopenedDialog = await screen.findByRole('dialog');
+    fireEvent.click(within(reopenedDialog).getByRole('button', { name: '关闭' }));
+
+    await waitFor(() => expect(settingsButton).toHaveFocus());
+  });
+
+  it('restores focus to the real mobile menu trigger after either close path', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(sessionResponse({ authenticated: false })),
+    );
+    renderWorkshopShell();
+    const menuTrigger = screen.getByRole('button', {
+      name: '打开筛选与设置菜单',
+    });
+
+    fireEvent.pointerDown(menuTrigger, { button: 0, ctrlKey: false });
+    let menu = screen.getByRole('menu');
+    fireEvent.click(within(menu).getByRole('menuitem', { name: '账户设置' }));
+
+    let dialog = await screen.findByRole('dialog');
+    expect(screen.queryByRole('menuitem', { name: '账户设置' })).not.toBeInTheDocument();
+    await waitFor(() => {
+      const realActions = [
+        within(dialog).getByRole('button', { name: '关闭' }),
+        ...within(dialog).queryAllByRole('button', { name: '使用 Discord 登录' }),
+      ];
+      expect(realActions).toContain(document.activeElement);
+    });
+    fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' });
+    await waitFor(() => expect(menuTrigger).toHaveFocus());
+
+    fireEvent.pointerDown(menuTrigger, { button: 0, ctrlKey: false });
+    menu = screen.getByRole('menu');
+    fireEvent.click(within(menu).getByRole('menuitem', { name: '账户设置' }));
+    dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: '关闭' }));
+
+    await waitFor(() => expect(menuTrigger).toHaveFocus());
   });
 
   it('opens shared account settings from the mobile sidebar without an eager session request', async () => {
@@ -527,19 +573,18 @@ describe('WorkshopHeader', () => {
     expect(popups[1]?.location.replace).not.toHaveBeenCalled();
   });
 
-  it('shows a Tavern connection badge next to the brand when the bridge is live and hides it otherwise', () => {
-    // Independent site / unavailable: the badge is omitted entirely.
+  it('places a feature-owned connection accessory next to the brand', () => {
     renderHeader();
     expect(screen.queryByText('Tavern 已连接')).not.toBeInTheDocument();
-    expect(screen.queryByText('Tavern 已失效')).not.toBeInTheDocument();
 
-    // Once Tavern announces itself as ready, a concise badge appears adjacent
-    // to the brand symbol so users can see the live connection without needing
-    // to drop into the local-preview surface.
-    embedWindow();
-    bridgeStub.state = { status: 'ready', releaseId: 'release-1', generation: 1 };
-    renderHeader();
-
+    renderHeader((
+      <span
+        className="c-workshop-header__connection"
+        data-state="ready"
+      >
+        Tavern 已连接
+      </span>
+    ));
     const badge = screen.getByText('Tavern 已连接');
     expect(badge).toBeInTheDocument();
     expect(badge.closest('.c-workshop-header__connection'))

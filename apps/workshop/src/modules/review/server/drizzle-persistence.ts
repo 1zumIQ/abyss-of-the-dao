@@ -2,14 +2,16 @@ import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
-  hasWorkshopCapability,
+  hasWorkshopReviewCapability,
   workshopActorSchema,
   type WorkshopActor,
   type WorkshopRole,
 } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import { publicationBuildPlanReadCodec } from '@/modules/publication/domain';
-import { decodePersistedPublicationBuildPlan } from '@/modules/publication/server';
+import {
+  decodePersistedPublicationBuildPlan,
+} from '@/modules/publication/server/canonical';
 import {
   REVIEW_CLAIM_LEASE_MILLISECONDS,
   reviewClaimAuditCodec,
@@ -27,12 +29,13 @@ import {
 } from '@/modules/review/domain';
 import {
   submissionContentCodec,
+  submissionReviewQueueSummaryCodec,
   validationExecutionReportCodec,
 } from '@/modules/validation/domain';
 import {
   decodeValidationExecutionReport,
   decodeValidationSnapshot,
-} from '@/modules/validation/server';
+} from '@/modules/validation/server/canonical';
 import {
   workshopPackageAuditEvents,
   workshopPackageReleaseAssets,
@@ -98,10 +101,7 @@ function reviewerRoleFor(
   actor: WorkshopActor,
   packageType: 'dlc' | 'mod',
 ): WorkshopRole | null {
-  if (packageType === 'dlc') {
-    return hasWorkshopCapability(actor, 'manage_dlc') ? 'admin' : null;
-  }
-  if (!hasWorkshopCapability(actor, 'review_mod')) return null;
+  if (!hasWorkshopReviewCapability(actor, packageType)) return null;
   return actor.roles.includes('admin') ? 'admin' : 'moderator';
 }
 
@@ -687,7 +687,6 @@ async function listQueue(
     rulesetManifestHash: workshopSubmissions.rulesetManifestHash,
     reportHash: workshopSubmissions.reportHash,
     contentHash: workshopSubmissions.contentHash,
-    payloadBytes: workshopSubmissions.payloadBytes,
     packageId: workshopSubmissions.packageId,
     version: workshopSubmissions.version,
     submittedAt: sql<string>`to_char(
@@ -696,7 +695,7 @@ async function listQueue(
     )`,
     packageType: workshopPackages.type,
     ownerProfileId: workshopPackages.ownerProfileId,
-    contentEnvelope: workshopSubmissions.contentEnvelope,
+    reviewQueueSummaryEnvelope: workshopSubmissions.reviewQueueSummaryEnvelope,
     claimId: workshopSubmissionReviewClaims.claimId,
     claimSubmissionId: workshopSubmissionReviewClaims.submissionId,
     claimPackageRecordId: workshopSubmissionReviewClaims.packageRecordId,
@@ -742,22 +741,15 @@ async function listQueue(
 
   try {
     const items = rows.slice(0, query.limit).map((row): ReviewQueueItemV1 => {
-      if (hashPersistedReviewEnvelope(row.contentEnvelope) !== row.contentHash) {
-        throw new TypeError('Queue submission content hash is inconsistent');
-      }
+      const summary = submissionReviewQueueSummaryCodec.decode(
+        row.reviewQueueSummaryEnvelope,
+      ).data;
       if (
-        Buffer.byteLength(requireCanonicalJson(row.contentEnvelope), 'utf8')
-        !== row.payloadBytes
+        summary.packageId !== row.packageId
+        || summary.version !== row.version
+        || summary.packageType !== row.packageType
       ) {
-        throw new TypeError('Queue submission payload byte length is inconsistent');
-      }
-      const content = submissionContentCodec.decode(row.contentEnvelope).data;
-      if (
-        content.package.id !== row.packageId
-        || content.package.version !== row.version
-        || content.package.type !== row.packageType
-      ) {
-        throw new TypeError('Queue submission package identity is inconsistent');
+        throw new TypeError('Queue submission summary identity is inconsistent');
       }
       const lineage = reviewSubmissionLineageSchemaV1.parse({
         submissionId: row.submissionId,
@@ -790,7 +782,7 @@ async function listQueue(
       return reviewQueueItemSchemaV1.parse({
         ...lineage,
         packageType: row.packageType,
-        displayName: content.package.displayName,
+        displayName: summary.displayName,
         ownerProfileId: row.ownerProfileId,
         submittedAt: row.submittedAt,
         advisoryClaim: row.claimId === null ? null : {

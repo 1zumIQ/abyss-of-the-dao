@@ -62,6 +62,7 @@ describe('ReleaseGovernance', () => {
       availability: 'yanked',
       availabilityRevision: 1,
       availabilityUpdatedAt: '2026-07-20T01:00:00.000Z',
+      disabled: false,
       packageId,
       packageRecordId,
       releaseId,

@@ -37,6 +37,7 @@ import {
   projectWorkshopDymodRegexToTavernV1,
   projectWorkshopDymodWorldbookToTavernV1,
 } from './tavern-projector';
+import { isSafeWorkshopMarkdownExternalLink } from './markdown-link-policy';
 import {
   inspectWorkshopCssResources,
   inspectWorkshopMarkdownResources,
@@ -488,17 +489,6 @@ function assertManifestReleaseClosure(
   }
 }
 
-function isSafeExternalMarkdownLink(destination: string): boolean {
-  try {
-    const url = new URL(destination);
-    return url.protocol === 'http:'
-      || url.protocol === 'https:'
-      || url.protocol === 'mailto:';
-  } catch {
-    return false;
-  }
-}
-
 function assertResourceClosure(
   document: WorkshopReleaseDocumentV1,
   manifest: WorkshopDymodManifestV1,
@@ -566,7 +556,7 @@ function assertResourceClosure(
           referenced.add(assetId);
         } else if (
           reference.kind === 'image'
-          || !isSafeExternalMarkdownLink(reference.destination)
+          || !isSafeWorkshopMarkdownExternalLink(reference.destination)
         ) {
           fail();
         }

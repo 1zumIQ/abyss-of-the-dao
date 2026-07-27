@@ -1,6 +1,8 @@
 import { createHealthzHandler } from '@daoyuan/monitoring/server';
 
-import { isWorkshopMonitoringEnabled } from '@/modules/monitoring/server';
+import {
+  isWorkshopMonitoringEnabled,
+} from '@/modules/monitoring/server/enablement';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

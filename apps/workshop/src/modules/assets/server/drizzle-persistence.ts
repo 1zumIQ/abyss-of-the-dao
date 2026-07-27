@@ -5,6 +5,8 @@ import {
   WORKSHOP_ASSET_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_COVER_ASSET_PATH,
   WORKSHOP_COVER_IMAGE_NORMALIZER_VERSION,
+  WORKSHOP_IMAGE_NORMALIZATION_ACCOUNT_CONCURRENCY,
+  WORKSHOP_IMAGE_NORMALIZATION_GLOBAL_CONCURRENCY,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
   WorkshopImageError,
@@ -13,11 +15,10 @@ import {
   type WorkshopImageErrorCode,
 } from '@/modules/assets/domain';
 import {
-  decodeAuthoringDraftFromStorage,
-} from '@/modules/content/server';
-import { applyDraftUpdate } from '@/modules/authoring/server';
+  readMaterializedAuthoringDraft,
+} from '@/modules/content/server/drizzle-draft-slices';
 import {
-  hasWorkshopCapability,
+  hasWorkshopPackageMutationCapability,
   type WorkshopActor,
 } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
@@ -25,6 +26,7 @@ import type { ServerOwnedBlobPathname } from '@/platform/blob';
 import {
   workshopAuthoringDrafts,
   workshopDraftPrivateImageReferences,
+  workshopImageNormalizationPermits,
   workshopImageUploadIntents,
   workshopPackageVersionWorkflows,
   workshopPackageReleaseAssets,
@@ -46,6 +48,7 @@ import {
   sql,
 } from 'drizzle-orm';
 
+import type { WorkshopImageDraftUpdatePort } from './draft-update-port';
 import type {
   AttachImageRecord,
   BeginImageUploadRecord,
@@ -86,17 +89,6 @@ function success<Value>(value: Value): WorkshopImagePersistenceResult<Value> {
 function asServerOwnedPathname(pathname: string): ServerOwnedBlobPathname {
   // Every pathname read here has already passed a database path invariant.
   return pathname as ServerOwnedBlobPathname;
-}
-
-function canAccessPackage(
-  actor: WorkshopActor,
-  type: PackageType,
-  ownerProfileId: string | null,
-): boolean {
-  return type === 'mod'
-    ? ownerProfileId === actor.profileId
-      && hasWorkshopCapability(actor, 'edit_owned_mod')
-    : hasWorkshopCapability(actor, 'manage_dlc');
 }
 
 type EditableDraftScope = Readonly<{
@@ -146,7 +138,12 @@ async function lockEditableDraftScope(
     .for('update');
   if (
     !lockedPackage
-    || !canAccessPackage(actor, lockedPackage.packageType, lockedPackage.ownerProfileId)
+    || !hasWorkshopPackageMutationCapability(
+      actor,
+      lockedPackage.packageType,
+      lockedPackage.ownerProfileId,
+      'edit_owned_mod',
+    )
   ) {
     return null;
   }
@@ -180,6 +177,7 @@ async function lockEditableDraftScope(
 
 type UploadIntentRow = typeof workshopImageUploadIntents.$inferSelect;
 type PrivateObjectRow = typeof workshopPrivateImageObjects.$inferSelect;
+type NormalizationPermitRow = typeof workshopImageNormalizationPermits.$inferSelect;
 
 function mapIntent(row: UploadIntentRow): PersistedUploadIntent | null {
   if (row.packageRecordId === null || row.draftId === null) return null;
@@ -349,6 +347,98 @@ async function lockClaimIntent(
     ))
     .for('update');
   return intent ?? null;
+}
+
+async function lockNormalizationPermit(
+  transaction: WorkshopDatabaseTransaction,
+  claim: NormalizeImageClaim,
+  validAt?: Date,
+): Promise<NormalizationPermitRow | null> {
+  const [permit] = await transaction
+    .select()
+    .from(workshopImageNormalizationPermits)
+    .where(and(
+      eq(workshopImageNormalizationPermits.permitId, claim.leaseId),
+      eq(workshopImageNormalizationPermits.uploadIntentId, claim.uploadIntentId),
+      eq(workshopImageNormalizationPermits.ownerProfileId, claim.ownerProfileId),
+      eq(workshopImageNormalizationPermits.environment, claim.environment),
+      ...(validAt === undefined
+        ? []
+        : [
+            gt(workshopImageNormalizationPermits.expiresAt, validAt),
+            sql`${workshopImageNormalizationPermits.expiresAt} > current_timestamp`,
+          ]),
+    ))
+    .for('update');
+  return permit ?? null;
+}
+
+function firstOpenSlot(occupied: ReadonlySet<number>, maximum: number): number | null {
+  for (let slot = 1; slot <= maximum; slot += 1) {
+    if (!occupied.has(slot)) return slot;
+  }
+  return null;
+}
+
+async function acquireNormalizationPermit(
+  transaction: WorkshopDatabaseTransaction,
+  intent: UploadIntentRow,
+  record: Readonly<{
+    leaseId: string;
+    claimedAt: Date;
+    leaseExpiresAt: Date;
+  }>,
+): Promise<boolean> {
+  // Capacity must recover after process death without requiring the abandoned
+  // intent itself to be retried. Final writes remain fenced by the exact lease.
+  await transaction.delete(workshopImageNormalizationPermits).where(or(
+    lte(workshopImageNormalizationPermits.expiresAt, record.claimedAt),
+    sql`${workshopImageNormalizationPermits.expiresAt} <= current_timestamp`,
+  ));
+
+  // A conflicting insert can race after the capacity snapshot. The fixed,
+  // tiny slot set makes a bounded retry cheaper and clearer than a counter
+  // ledger, while unique constraints remain the authoritative admission gate.
+  for (
+    let attempt = 0;
+    attempt <= WORKSHOP_IMAGE_NORMALIZATION_GLOBAL_CONCURRENCY;
+    attempt += 1
+  ) {
+    const occupied = await transaction
+      .select({
+        ownerProfileId: workshopImageNormalizationPermits.ownerProfileId,
+        globalSlot: workshopImageNormalizationPermits.globalSlot,
+        ownerSlot: workshopImageNormalizationPermits.ownerSlot,
+      })
+      .from(workshopImageNormalizationPermits)
+      .where(eq(workshopImageNormalizationPermits.environment, intent.environment));
+    const globalSlot = firstOpenSlot(
+      new Set(occupied.map((permit) => permit.globalSlot)),
+      WORKSHOP_IMAGE_NORMALIZATION_GLOBAL_CONCURRENCY,
+    );
+    const ownerSlot = firstOpenSlot(
+      new Set(occupied
+        .filter((permit) => permit.ownerProfileId === intent.ownerProfileId)
+        .map((permit) => permit.ownerSlot)),
+      WORKSHOP_IMAGE_NORMALIZATION_ACCOUNT_CONCURRENCY,
+    );
+    if (globalSlot === null || ownerSlot === null) return false;
+
+    const [inserted] = await transaction.insert(workshopImageNormalizationPermits).values({
+      permitId: record.leaseId,
+      uploadIntentId: intent.uploadIntentId,
+      ownerProfileId: intent.ownerProfileId,
+      environment: intent.environment,
+      globalSlot,
+      ownerSlot,
+      acquiredAt: record.claimedAt,
+      expiresAt: record.leaseExpiresAt,
+    }).onConflictDoNothing().returning({
+      permitId: workshopImageNormalizationPermits.permitId,
+    });
+    if (inserted) return true;
+  }
+  return false;
 }
 
 async function lockUsage(
@@ -548,8 +638,9 @@ async function readAttachmentReplay(
   });
 }
 
-export function createDrizzleWorkshopImageAssetPersistence():
-WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
+export function createDrizzleWorkshopImageAssetPersistence(
+  draftUpdates: WorkshopImageDraftUpdatePort,
+): WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
     async beginUpload(transaction, record) {
       let usage: Awaited<ReturnType<typeof lockUsage>> | undefined;
@@ -875,14 +966,26 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
       ) {
         return failure('UPLOAD_INTENT_EXPIRED');
       }
-      await transaction.update(workshopImageUploadIntents).set({
+      if (!await acquireNormalizationPermit(transaction, intent, record)) {
+        return failure('NORMALIZATION_CAPACITY_EXCEEDED');
+      }
+      const [claimed] = await transaction.update(workshopImageUploadIntents).set({
         state: 'processing',
         leaseId: record.leaseId,
         leaseAcquiredAt: record.claimedAt,
         leaseExpiresAt: record.leaseExpiresAt,
         attemptCount: intent.attemptCount + 1,
         updatedAt: record.claimedAt,
-      }).where(eq(workshopImageUploadIntents.uploadIntentId, intent.uploadIntentId));
+      }).where(and(
+        eq(workshopImageUploadIntents.uploadIntentId, intent.uploadIntentId),
+        eq(workshopImageUploadIntents.state, intent.state),
+        ...(intent.leaseId === null
+          ? [isNull(workshopImageUploadIntents.leaseId)]
+          : [eq(workshopImageUploadIntents.leaseId, intent.leaseId)]),
+      )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
+      if (!claimed) {
+        throw new Error('Workshop normalization permit admission lost its intent lock');
+      }
 
       return success(Object.freeze({
         kind: 'claimed' as const,
@@ -908,6 +1011,9 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
 
     async planNormalizedImage(transaction, record) {
       if (!await lockClaimIntent(transaction, record.claim, false, record.plannedAt)) {
+        return failure('UPLOAD_INTENT_STATE_CONFLICT');
+      }
+      if (!await lockNormalizationPermit(transaction, record.claim, record.plannedAt)) {
         return failure('UPLOAD_INTENT_STATE_CONFLICT');
       }
       const [existing] = await transaction
@@ -955,6 +1061,9 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         record.renewedAt,
       );
       if (!intent) return failure('UPLOAD_INTENT_STATE_CONFLICT');
+      if (!await lockNormalizationPermit(transaction, record.claim, record.renewedAt)) {
+        return failure('UPLOAD_INTENT_STATE_CONFLICT');
+      }
       if (
         intent.expiresAt <= record.renewedAt
         || record.leaseExpiresAt > intent.expiresAt
@@ -970,7 +1079,74 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         eq(workshopImageUploadIntents.state, 'processing'),
         eq(workshopImageUploadIntents.leaseId, record.claim.leaseId),
       )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
-      return renewed ? success(undefined) : failure('UPLOAD_INTENT_STATE_CONFLICT');
+      if (!renewed) {
+        throw new Error('Workshop normalization lease changed while locked');
+      }
+      const [renewedPermit] = await transaction.update(
+        workshopImageNormalizationPermits,
+      ).set({
+        acquiredAt: record.renewedAt,
+        expiresAt: record.leaseExpiresAt,
+      }).where(and(
+        eq(workshopImageNormalizationPermits.permitId, record.claim.leaseId),
+        eq(
+          workshopImageNormalizationPermits.uploadIntentId,
+          record.claim.uploadIntentId,
+        ),
+      )).returning({ permitId: workshopImageNormalizationPermits.permitId });
+      if (!renewedPermit) {
+        throw new Error('Workshop normalization permit changed while locked');
+      }
+      return success(undefined);
+    },
+
+    async releaseNormalization(transaction, record) {
+      const [intent] = await transaction
+        .select()
+        .from(workshopImageUploadIntents)
+        .where(and(
+          eq(workshopImageUploadIntents.uploadIntentId, record.claim.uploadIntentId),
+          eq(workshopImageUploadIntents.privateObjectId, record.claim.privateObjectId),
+          eq(workshopImageUploadIntents.ownerProfileId, record.claim.ownerProfileId),
+          eq(workshopImageUploadIntents.packageRecordId, record.claim.packageRecordId),
+          eq(workshopImageUploadIntents.draftId, record.claim.draftId),
+          eq(workshopImageUploadIntents.environment, record.claim.environment),
+        ))
+        .for('update');
+      if (
+        intent?.state === 'processing'
+        && intent.leaseId === record.claim.leaseId
+      ) {
+        const [released] = await transaction.update(workshopImageUploadIntents).set({
+          state: 'uploaded',
+          leaseId: null,
+          leaseAcquiredAt: null,
+          leaseExpiresAt: null,
+          updatedAt: record.releasedAt,
+        }).where(and(
+          eq(workshopImageUploadIntents.uploadIntentId, record.claim.uploadIntentId),
+          eq(workshopImageUploadIntents.state, 'processing'),
+          eq(workshopImageUploadIntents.leaseId, record.claim.leaseId),
+        )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
+        if (!released) {
+          throw new Error('Workshop normalization release lost its intent lock');
+        }
+      }
+      await transaction.delete(workshopImageNormalizationPermits).where(and(
+        eq(workshopImageNormalizationPermits.permitId, record.claim.leaseId),
+        eq(
+          workshopImageNormalizationPermits.uploadIntentId,
+          record.claim.uploadIntentId,
+        ),
+        eq(
+          workshopImageNormalizationPermits.ownerProfileId,
+          record.claim.ownerProfileId,
+        ),
+        eq(
+          workshopImageNormalizationPermits.environment,
+          record.claim.environment,
+        ),
+      ));
     },
 
     async finalizeNormalization(transaction, record) {
@@ -989,6 +1165,9 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         record.completedAt,
       );
       if (!intent) return failure('UPLOAD_INTENT_STATE_CONFLICT');
+      if (!await lockNormalizationPermit(transaction, record.claim, record.completedAt)) {
+        return failure('UPLOAD_INTENT_STATE_CONFLICT');
+      }
       const [object] = await transaction
         .select()
         .from(workshopPrivateImageObjects)
@@ -1059,7 +1238,21 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         eq(workshopImageUploadIntents.state, 'processing'),
         eq(workshopImageUploadIntents.leaseId, record.claim.leaseId),
       )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
-      if (!ready) return failure('UPLOAD_INTENT_STATE_CONFLICT');
+      if (!ready) {
+        throw new Error('Workshop normalization finalization lost its intent lock');
+      }
+      const [releasedPermit] = await transaction.delete(
+        workshopImageNormalizationPermits,
+      ).where(and(
+        eq(workshopImageNormalizationPermits.permitId, record.claim.leaseId),
+        eq(
+          workshopImageNormalizationPermits.uploadIntentId,
+          record.claim.uploadIntentId,
+        ),
+      )).returning({ permitId: workshopImageNormalizationPermits.permitId });
+      if (!releasedPermit) {
+        throw new Error('Workshop normalization finalization lost its permit');
+      }
       return success(mapPrivateObject(activated).metadata);
     },
 
@@ -1074,6 +1267,9 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         record.failedAt,
       );
       if (!intent) return failure('UPLOAD_INTENT_STATE_CONFLICT');
+      if (!await lockNormalizationPermit(transaction, record.claim, record.failedAt)) {
+        return failure('UPLOAD_INTENT_STATE_CONFLICT');
+      }
       const [failed] = await transaction.update(workshopImageUploadIntents).set({
         state: 'failed',
         failureCode: record.failureCode,
@@ -1091,7 +1287,21 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         eq(workshopImageUploadIntents.state, 'processing'),
         eq(workshopImageUploadIntents.leaseId, record.claim.leaseId),
       )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
-      if (!failed) return failure('UPLOAD_INTENT_STATE_CONFLICT');
+      if (!failed) {
+        throw new Error('Workshop normalization failure lost its intent lock');
+      }
+      const [releasedPermit] = await transaction.delete(
+        workshopImageNormalizationPermits,
+      ).where(and(
+        eq(workshopImageNormalizationPermits.permitId, record.claim.leaseId),
+        eq(
+          workshopImageNormalizationPermits.uploadIntentId,
+          record.claim.uploadIntentId,
+        ),
+      )).returning({ permitId: workshopImageNormalizationPermits.permitId });
+      if (!releasedPermit) {
+        throw new Error('Workshop normalization failure lost its permit');
+      }
       const [plannedObject] = await transaction
         .select({ privateObjectId: workshopPrivateImageObjects.privateObjectId })
         .from(workshopPrivateImageObjects)
@@ -1149,7 +1359,7 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         record.actor.profileId,
         ...(preliminaryOldReference ? [preliminaryOldReference.ownerProfileId] : []),
       ];
-      const mutation = await applyDraftUpdate(transaction, {
+      const mutation = await draftUpdates.apply(transaction, {
         actor: record.actor,
         draftId: record.draftId,
         expectedRevision: record.expectedRevision,
@@ -1411,7 +1621,12 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
         .limit(1);
       if (
         !visible
-        || !canAccessPackage(record.actor, visible.packageType, visible.ownerProfileId)
+        || !hasWorkshopPackageMutationCapability(
+          record.actor,
+          visible.packageType,
+          visible.ownerProfileId,
+          'edit_owned_mod',
+        )
       ) {
         return failure('PRIVATE_IMAGE_NOT_FOUND');
       }
@@ -1431,12 +1646,16 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
 
     async getDraftAssetPreviewDescriptor(transaction, record) {
       const [draftRow] = await transaction.select({
+        draftId: workshopAuthoringDrafts.draftId,
+        revision: workshopAuthoringDrafts.revision,
         packageRecordId: workshopPackages.packageRecordId,
         packageType: workshopPackages.type,
         ownerProfileId: workshopPackages.ownerProfileId,
         contentEnvelope: workshopAuthoringDrafts.contentEnvelope,
         contentHash: workshopAuthoringDrafts.contentHash,
         payloadBytes: workshopAuthoringDrafts.payloadBytes,
+        baseContentHash: workshopAuthoringDrafts.baseContentHash,
+        basePayloadBytes: workshopAuthoringDrafts.basePayloadBytes,
       }).from(workshopAuthoringDrafts).innerJoin(
         workshopPackageVersionWorkflows,
         eq(
@@ -1455,15 +1674,17 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
       )).limit(1);
       if (
         !draftRow
-        || !canAccessPackage(record.actor, draftRow.packageType, draftRow.ownerProfileId)
+        || !hasWorkshopPackageMutationCapability(
+          record.actor,
+          draftRow.packageType,
+          draftRow.ownerProfileId,
+          'edit_owned_mod',
+        )
       ) {
         return failure('ASSET_NOT_FOUND');
       }
 
-      const draft = decodeAuthoringDraftFromStorage(draftRow.contentEnvelope, {
-        contentHash: draftRow.contentHash,
-        payloadBytes: draftRow.payloadBytes,
-      }).data;
+      const draft = (await readMaterializedAuthoringDraft(transaction, draftRow)).data;
       const draftAsset = draft.assets[record.assetId];
       if (!draftAsset) return failure('ASSET_NOT_FOUND');
       const assetRecordId = record.assetId.slice('asset_'.length);
@@ -1652,6 +1873,12 @@ WorkshopImageAssetPersistence<WorkshopDatabaseTransaction> {
             cleanupNextAttemptAt: intent.rawReconciledAt === null ? record.now : null,
             updatedAt: record.now,
           }).where(eq(workshopImageUploadIntents.uploadIntentId, intent.uploadIntentId));
+          await transaction.delete(workshopImageNormalizationPermits).where(
+            eq(
+              workshopImageNormalizationPermits.uploadIntentId,
+              intent.uploadIntentId,
+            ),
+          );
           effectiveIntentState = 'expired';
         }
 

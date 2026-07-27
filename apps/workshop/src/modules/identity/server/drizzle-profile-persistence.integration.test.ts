@@ -298,6 +298,245 @@ describe('Drizzle Workshop profile persistence', () => {
     expect(afterRejectedWrite.rows).toEqual([{ status: 'active' }]);
   });
 
+  it('keeps the common readActor and existing-actor GET paths lock-free inside the touch window', async () => {
+    const [activeKey] = deriveDiscordSubjectKeyCandidates(
+      session.principal.subject,
+      config,
+    );
+    const permanentPublisherId = `pub_v1_${'a'.repeat(32)}`;
+    const persistedAt = '2026-07-18T07:00:00Z';
+    const recentlySeenAt = '2026-07-18T07:50:00Z';
+    await testDatabase.database.exec(`
+      insert into workshop_publisher_profiles (
+        profile_id, discord_subject_key, publisher_id,
+        last_known_username, last_known_display_name, last_known_avatar_hash,
+        identity_snapshot_observed_at, created_at, updated_at, last_seen_at
+      ) values (
+        '${profileId}', '${activeKey!.discordSubjectKey}', '${permanentPublisherId}',
+        'snow', 'Snow', 'a_abcdef123456',
+        '${sessionObservedAt.toISOString()}', '${persistedAt}',
+        '${persistedAt}', '${recentlySeenAt}'
+      );
+      insert into workshop_role_grants (
+        role_grant_id, profile_id, role, grant_source
+      ) values ('${roleGrantId}', '${profileId}', 'admin', 'bootstrap');
+    `);
+    const queries: string[] = [];
+    const service = identityService(
+      [profileId],
+      createQueryLoggingExecutor(queries),
+      () => observedAt,
+    );
+
+    await expect(service.readActor(session, config)).resolves.toMatchObject({
+      profileId,
+      roles: ['admin'],
+    });
+    await expect(service.withExistingActor(
+      session,
+      config,
+      async (resolvedActor) => resolvedActor.publisherId,
+    )).resolves.toMatchObject({
+      actor: { profileId, roles: ['admin'] },
+      result: permanentPublisherId,
+    });
+
+    const profileReads = queries.filter((query) => (
+      /from "workshop_publisher_profiles"/iu.test(query)
+    ));
+    expect(profileReads).toHaveLength(2);
+    expect(profileReads).not.toEqual(expect.arrayContaining([
+      expect.stringMatching(/for update/iu),
+    ]));
+    expect(queries).not.toEqual(expect.arrayContaining([
+      expect.stringMatching(/update "workshop_publisher_profiles"/iu),
+    ]));
+
+    const persisted = await testDatabase.database.query<{
+      last_seen_at: Date;
+      updated_at: Date;
+    }>(`
+      select last_seen_at, updated_at
+      from workshop_publisher_profiles
+      where profile_id = $1
+    `, [profileId]);
+    expect(new Date(persisted.rows[0]!.last_seen_at).toISOString())
+      .toBe('2026-07-18T07:50:00.000Z');
+    expect(new Date(persisted.rows[0]!.updated_at).toISOString())
+      .toBe('2026-07-18T07:00:00.000Z');
+  });
+
+  it('advances last seen once across concurrent reads with a bounded database CAS', async () => {
+    const [activeKey] = deriveDiscordSubjectKeyCandidates(
+      session.principal.subject,
+      config,
+    );
+    const permanentPublisherId = `pub_v1_${'a'.repeat(32)}`;
+    const persistedAt = '2026-07-18T07:00:00Z';
+    await testDatabase.database.exec(`
+      insert into workshop_publisher_profiles (
+        profile_id, discord_subject_key, publisher_id,
+        last_known_username, last_known_display_name, last_known_avatar_hash,
+        identity_snapshot_observed_at, created_at, updated_at, last_seen_at
+      ) values (
+        '${profileId}', '${activeKey!.discordSubjectKey}', '${permanentPublisherId}',
+        'snow', 'Snow', 'a_abcdef123456',
+        '${sessionObservedAt.toISOString()}', '${persistedAt}',
+        '${persistedAt}', '${persistedAt}'
+      );
+      create table workshop_identity_update_audit (
+        audit_id bigint generated always as identity primary key
+      );
+      create function workshop_test_audit_last_seen_update()
+      returns trigger
+      language plpgsql
+      as $$
+      begin
+        if old.last_seen_at is distinct from new.last_seen_at then
+          insert into workshop_identity_update_audit default values;
+        end if;
+        return new;
+      end;
+      $$;
+      create trigger workshop_test_audit_last_seen_update
+      after update of last_seen_at on workshop_publisher_profiles
+      for each row execute function workshop_test_audit_last_seen_update();
+    `);
+    const queries: string[] = [];
+    const service = identityService(
+      [profileId],
+      createQueryLoggingExecutor(queries),
+      () => observedAt,
+    );
+
+    const actors = await Promise.all(
+      Array.from({ length: 24 }, () => service.readActor(session, config)),
+    );
+    expect(actors).toHaveLength(24);
+    expect(actors.every((resolvedActor) => resolvedActor?.profileId === profileId))
+      .toBe(true);
+
+    const updateQueries = queries.filter((query) => (
+      /update "workshop_publisher_profiles"/iu.test(query)
+    ));
+    expect(updateQueries.length).toBeGreaterThanOrEqual(1);
+    expect(updateQueries).toEqual(expect.arrayContaining([
+      expect.stringMatching(
+        /"last_seen_at" = .+where \("workshop_publisher_profiles"\."profile_id" = .+ and "workshop_publisher_profiles"\."last_seen_at" <= .+\)/iu,
+      ),
+    ]));
+    expect(updateQueries).not.toEqual(expect.arrayContaining([
+      expect.stringMatching(/"updated_at" =/iu),
+    ]));
+
+    const audit = await testDatabase.database.query<{ count: number }>(`
+      select count(*)::int as count from workshop_identity_update_audit
+    `);
+    expect(audit.rows).toEqual([{ count: 1 }]);
+    const persisted = await testDatabase.database.query<{
+      last_seen_at: Date;
+      updated_at: Date;
+    }>(`
+      select last_seen_at, updated_at
+      from workshop_publisher_profiles
+      where profile_id = $1
+    `, [profileId]);
+    expect(new Date(persisted.rows[0]!.last_seen_at).toISOString())
+      .toBe(observedAt.toISOString());
+    expect(new Date(persisted.rows[0]!.updated_at).toISOString())
+      .toBe('2026-07-18T07:00:00.000Z');
+
+    queries.length = 0;
+    const insideWindow = identityService(
+      [secondProfileId],
+      createQueryLoggingExecutor(queries),
+      () => new Date('2026-07-18T08:14:59.999Z'),
+    );
+    await expect(insideWindow.readActor(session, config)).resolves.toMatchObject({
+      profileId,
+    });
+    expect(queries).not.toEqual(expect.arrayContaining([
+      expect.stringMatching(/update "workshop_publisher_profiles"/iu),
+    ]));
+    const unchangedAudit = await testDatabase.database.query<{ count: number }>(`
+      select count(*)::int as count from workshop_identity_update_audit
+    `);
+    expect(unchangedAudit.rows).toEqual([{ count: 1 }]);
+  });
+
+  it('uses a short write transaction only for a new verified identity observation', async () => {
+    const [activeKey] = deriveDiscordSubjectKeyCandidates(
+      session.principal.subject,
+      config,
+    );
+    const permanentPublisherId = `pub_v1_${'a'.repeat(32)}`;
+    await testDatabase.database.exec(`
+      insert into workshop_publisher_profiles (
+        profile_id, discord_subject_key, publisher_id,
+        last_known_username, last_known_display_name, last_known_avatar_hash,
+        identity_snapshot_observed_at, created_at, updated_at, last_seen_at
+      ) values (
+        '${profileId}', '${activeKey!.discordSubjectKey}', '${permanentPublisherId}',
+        'snow', 'Snow', 'a_abcdef123456',
+        '${sessionObservedAt.toISOString()}', '2026-07-18T07:00:00Z',
+        '2026-07-18T07:00:00Z', '2026-07-18T07:50:00Z'
+      );
+    `);
+    const queries: string[] = [];
+    const service = identityService(
+      [profileId],
+      createQueryLoggingExecutor(queries),
+      () => observedAt,
+    );
+
+    await expect(service.readActor(updatedSession, config)).resolves.toMatchObject({
+      profileId,
+    });
+    const firstUpdates = queries.filter((query) => (
+      /update "workshop_publisher_profiles"/iu.test(query)
+    ));
+    expect(firstUpdates).toHaveLength(1);
+    expect(firstUpdates[0]).toMatch(/"identity_snapshot_observed_at" =/iu);
+    expect(firstUpdates[0]).toMatch(/"updated_at" =/iu);
+    expect(firstUpdates[0]).not.toMatch(/"last_seen_at" =/iu);
+    expect(queries).toEqual(expect.arrayContaining([
+      expect.stringMatching(
+        /from "workshop_publisher_profiles".+for update/iu,
+      ),
+    ]));
+
+    queries.length = 0;
+    await expect(service.readActor(updatedSession, config)).resolves.toMatchObject({
+      profileId,
+    });
+    expect(queries).not.toEqual(expect.arrayContaining([
+      expect.stringMatching(/for update/iu),
+    ]));
+    expect(queries).not.toEqual(expect.arrayContaining([
+      expect.stringMatching(/update "workshop_publisher_profiles"/iu),
+    ]));
+
+    const persisted = await testDatabase.database.query<{
+      identity_snapshot_observed_at: Date;
+      last_known_display_name: string;
+      last_seen_at: Date;
+      updated_at: Date;
+    }>(`
+      select identity_snapshot_observed_at, last_known_display_name,
+        last_seen_at, updated_at
+      from workshop_publisher_profiles
+      where profile_id = $1
+    `, [profileId]);
+    expect(persisted.rows).toHaveLength(1);
+    expect(persisted.rows[0]!.last_known_display_name).toBe('Snow New');
+    expect(new Date(persisted.rows[0]!.identity_snapshot_observed_at).toISOString())
+      .toBe(updatedSessionObservedAt.toISOString());
+    expect(new Date(persisted.rows[0]!.last_seen_at).toISOString())
+      .toBe('2026-07-18T07:50:00.000Z');
+    expect(new Date(persisted.rows[0]!.updated_at).toISOString())
+      .toBe(observedAt.toISOString());
+  });
+
   it('rolls back lookup rotation when an existing-actor query fails', async () => {
     const [, oldKey] = deriveDiscordSubjectKeyCandidates(
       session.principal.subject,

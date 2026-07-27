@@ -11,6 +11,21 @@ export type WidgetArtifactBuild = {
   manifest: ScriptReleaseManifest;
 };
 
+const ARCHITECTURE_BASELINE_DYMOD_PUBLIC_KEY_REGISTRY = Object.freeze({
+  schemaVersion: 1,
+  data: Object.freeze({
+    trustDomain: 'production',
+    keys: Object.freeze({
+      'architecture-baseline': Object.freeze({
+        algorithm: 'Ed25519',
+        format: 'raw',
+        encoding: 'base64url',
+        value: 'A'.repeat(43),
+      }),
+    }),
+  }),
+});
+
 export async function buildTemporaryWidgetArtifacts(
   projectRoot: string,
   datasetRoot: string,
@@ -29,10 +44,18 @@ export async function buildTemporaryWidgetArtifacts(
       canonicalOrigin: 'https://architecture-baseline.invalid',
       assetOrigin: 'https://assets.architecture-baseline.invalid',
       appOrigin: 'https://app.architecture-baseline.invalid',
+      dymodPublicKeyRegistry:
+        ARCHITECTURE_BASELINE_DYMOD_PUBLIC_KEY_REGISTRY,
       now: () => new Date('2000-01-01T00:00:00.000Z'),
     });
-  } catch {
-    throw new Error('Temporary widget asset build failed. Run pnpm build:script separately for diagnostics.');
+  } catch (error) {
+    const message = error instanceof Error
+      ? error.message
+      : 'Unknown widget build failure';
+    throw new Error(
+      `Temporary widget asset build failed: ${message}`,
+      { cause: error },
+    );
   }
   return {
     outputRoot,

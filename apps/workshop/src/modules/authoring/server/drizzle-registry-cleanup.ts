@@ -4,9 +4,13 @@ import { getDownloadUrl } from '@vercel/blob';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
-import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import { blobCleanupObjectUrlV2 } from '@/modules/publication/domain';
-import { decodePersistedPublicationBuildPlan } from '@/modules/publication/server';
+import {
+  decodePersistedPublicationBuildPlan,
+} from '@/modules/publication/server/canonical';
+import type {
+  WorkshopDatabaseTransaction,
+} from '@/platform/database/server/client';
 import {
   workshopBlobCleanupBatches,
   workshopBlobCleanupItems,

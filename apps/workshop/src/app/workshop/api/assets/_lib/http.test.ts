@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import { WORKSHOP_API_JSON_MAX_BYTES } from '@/app/workshop/api/_lib/http';
+import { WorkshopImageError } from '@/modules/assets/domain';
 
 import {
   WORKSHOP_ASSET_JSON_MAX_BYTES,
+  mapWorkshopAssetError,
   parseWorkshopAssetJson,
   workshopAssetHttpErrorSchemaV1,
 } from './http';
@@ -45,5 +47,22 @@ describe('Workshop asset HTTP compatibility', () => {
       schemaVersion: 2,
       data: { code: 'INVALID_REQUEST', message: 'Invalid' },
     }).success).toBe(false);
+  });
+
+  it('returns retryable HTTP capacity semantics without exposing permit details', async () => {
+    const response = mapWorkshopAssetError(new WorkshopImageError(
+      'NORMALIZATION_CAPACITY_EXCEEDED',
+      'internal slot detail',
+    ));
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get('Retry-After')).toBe('1');
+    await expect(response.json()).resolves.toEqual({
+      schemaVersion: 1,
+      data: {
+        code: 'NORMALIZATION_CAPACITY_EXCEEDED',
+        message: 'Image normalization is busy; retry shortly',
+      },
+    });
   });
 });
