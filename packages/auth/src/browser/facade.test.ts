@@ -512,18 +512,91 @@ describe('browser Auth facade characterization', () => {
     expect(results).toEqual([{ kind: 'redirected', intent: 'settings' }]);
   });
 
-  it('keeps the current Workshop document alive even when the browser prefers redirect', () => {
+  it('uses redirect for top-level Workshop when the browser prefers it', () => {
     const harness = createHarness();
     harness.setPrefersRedirect(true);
-    const { facade } = startFacade(harness, 'workshop-top-level');
+    const { facade, results } = startFacade(harness, 'workshop-top-level');
 
     facade.startLogin('prompt', { returnTo: '/workshop/dashboard?tab=drafts#current' });
 
+    expect(harness.storePendingRedirect).toHaveBeenCalledWith({
+      surface: 'prompt',
+      returnTo: '/workshop/dashboard?tab=drafts#current',
+    });
+    expect(harness.assign).toHaveBeenCalledWith(expect.stringContaining(
+      'surface=prompt&mode=redirect&returnTo=%2Fworkshop%2Fdashboard%3Ftab%3Ddrafts%23current',
+    ));
+    expect(harness.openPopup).not.toHaveBeenCalled();
+    expect(results).toEqual([{ kind: 'redirected', intent: 'prompt' }]);
+  });
+
+  it('keeps desktop Workshop login in a popup', () => {
+    const harness = createHarness();
+    const { facade } = startFacade(harness, 'workshop-top-level');
+
+    facade.startLogin('prompt', { returnTo: '/workshop/dashboard' });
+
     expect(harness.openPopup).toHaveBeenCalledWith(expect.stringContaining(
-      'surface=prompt&mode=popup&returnTo=%2Fworkshop%2Fdashboard%3Ftab%3Ddrafts%23current',
+      'surface=prompt&mode=popup&returnTo=%2Fworkshop%2Fdashboard',
     ));
     expect(harness.assign).not.toHaveBeenCalled();
-    expect(harness.storePendingRedirect).not.toHaveBeenCalled();
+  });
+
+  it('falls back to redirect when a top-level Workshop popup is unavailable', () => {
+    const harness = createHarness();
+    harness.openPopup.mockReturnValue(null);
+    const { facade, results } = startFacade(harness, 'workshop-top-level');
+
+    facade.startLogin('prompt', { returnTo: '/workshop/dashboard' });
+
+    expect(harness.storePendingRedirect).toHaveBeenCalledWith({
+      surface: 'prompt',
+      returnTo: '/workshop/dashboard',
+    });
+    expect(harness.assign).toHaveBeenCalledWith(expect.stringContaining(
+      'surface=prompt&mode=redirect&returnTo=%2Fworkshop%2Fdashboard',
+    ));
+    expect(results).toEqual([{ kind: 'redirected', intent: 'prompt' }]);
+  });
+
+  it('uses redirect for a top-level Workshop consumer login on mobile', async () => {
+    const harness = createHarness();
+    harness.setPrefersRedirect(true);
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    const { facade, results } = startFacade(harness, 'workshop-top-level');
+
+    facade.startConsumerLogin(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, {
+      returnTo: '/workshop/packages/example',
+    });
+    await flushMicrotasks();
+
+    expect(harness.reservePopup).not.toHaveBeenCalled();
+    expect(harness.storePendingRedirect).toHaveBeenCalledWith({
+      surface: 'prompt',
+      returnTo: '/workshop/packages/example',
+    });
+    expect(harness.assign).toHaveBeenCalledWith(expect.stringContaining(
+      'surface=prompt&mode=redirect&returnTo=%2Fworkshop%2Fpackages%2Fexample',
+    ));
+    expect(results).toEqual([{ kind: 'redirected', intent: 'prompt' }]);
+  });
+
+  it('falls back to redirect when a Workshop consumer popup is unavailable', async () => {
+    const harness = createHarness();
+    harness.reservePopup.mockReturnValue(null);
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    const { facade, results } = startFacade(harness, 'workshop-top-level');
+
+    facade.startConsumerLogin(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, {
+      returnTo: '/workshop/packages/example',
+    });
+    await flushMicrotasks();
+
+    expect(harness.navigatePopup).not.toHaveBeenCalled();
+    expect(harness.assign).toHaveBeenCalledWith(expect.stringContaining(
+      'surface=prompt&mode=redirect&returnTo=%2Fworkshop%2Fpackages%2Fexample',
+    ));
+    expect(results).toEqual([{ kind: 'redirected', intent: 'prompt' }]);
   });
 
   it('accepts a popup result only from the exact origin and popup source', async () => {

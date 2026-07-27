@@ -7,13 +7,13 @@ import type {
 function cookieNavigation(input: AuthPlanInput): 'popup' | 'redirect' | 'external-browser' {
   switch (input.surface) {
     case 'wiki-top-level':
+    case 'workshop-top-level':
       return input.preferredTopLevelNavigation;
     case 'wiki-iframe':
     case 'tauri-wiki-iframe':
       return input.capabilities.externalBrowser === 'available'
         ? 'external-browser'
         : 'popup';
-    case 'workshop-top-level':
     case 'workshop-tavern-iframe':
       return 'popup';
   }
