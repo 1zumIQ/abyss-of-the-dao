@@ -35,49 +35,66 @@ import {
   WorkshopRegistryHistoryAdoptionError,
   type WorkshopRegistryHistoryAdoptionCandidate,
   type WorkshopRegistryHistoryAdoptionEnvironment,
+  type WorkshopRegistryHistoryAdoptionOperatorStage,
   type WorkshopRegistryHistoryAdoptionSourcePort,
 } from '@/modules/registry/server/history-adoption';
 
 const pointerEtagSchema = publicationEtagSchema.max(512);
 const immutableCacheControl = 'public, max-age=31536000';
 
-function fail(cause?: unknown): never {
+function fail(
+  operatorStage: WorkshopRegistryHistoryAdoptionOperatorStage,
+  cause?: unknown,
+): never {
   throw new WorkshopRegistryHistoryAdoptionError(
     'REGISTRY_HISTORY_SOURCE_INVALID',
-    cause === undefined ? undefined : { cause },
+    cause === undefined
+      ? { operatorStage }
+      : { cause, operatorStage },
   );
 }
 
-async function rejectBlob(blob: WorkshopBlobRead): Promise<never> {
+async function rejectBlob(
+  blob: WorkshopBlobRead,
+  operatorStage: WorkshopRegistryHistoryAdoptionOperatorStage,
+): Promise<never> {
   try {
     await blob.stream.cancel();
   } catch {
     // The stable adoption error remains authoritative.
   }
-  return fail();
+  return fail(operatorStage);
 }
 
-function rawEd25519PublicKey(key: KeyObject): Uint8Array {
+function rawEd25519PublicKey(
+  key: KeyObject,
+  operatorStage: WorkshopRegistryHistoryAdoptionOperatorStage,
+): Uint8Array {
   try {
     const exported = key.export({ format: 'jwk' });
     const value = exported.x;
-    if (typeof value !== 'string') return fail();
+    if (typeof value !== 'string') return fail(operatorStage);
     const bytes = Buffer.from(value, 'base64url');
     if (
       bytes.byteLength !== 32
       || bytes.toString('base64url') !== value
     ) {
-      return fail();
+      return fail(operatorStage);
     }
     return Uint8Array.from(bytes);
   } catch (error) {
-    return fail(error);
+    return fail(operatorStage, error);
   }
 }
 
-function safeDate(input: unknown): Date {
+function safeDate(
+  input: unknown,
+  operatorStage: WorkshopRegistryHistoryAdoptionOperatorStage,
+): Date {
   const parsed = z.date().safeParse(input);
-  if (!parsed.success || !Number.isFinite(parsed.data.getTime())) return fail();
+  if (!parsed.success || !Number.isFinite(parsed.data.getTime())) {
+    return fail(operatorStage);
+  }
   return new Date(parsed.data);
 }
 
@@ -103,29 +120,37 @@ export function createWorkshopRegistryHistoryAdoptionSource(
     options.blob.environment !== options.environment
     || options.trustedPublicKeys.trustDomain !== options.environment
   ) {
-    return fail();
+    return fail('environment');
   }
 
   return Object.freeze({
     async readAuthenticatedEmptyCurrent() {
+      let operatorStage: WorkshopRegistryHistoryAdoptionOperatorStage =
+        'current-read';
       try {
         const current = await options.blob.readCurrentPointerFresh({
           bodyTimeoutMs: 30_000,
           signal: options.signal,
         });
-        if (current === null) return fail();
+        if (current === null) return fail(operatorStage);
+        operatorStage = 'current-metadata';
         if (
           current.metadata.pathname !== buildRegistryCurrentBlobPathname()
           || current.metadata.contentType !== 'application/json'
           || !pointerEtagSchema.safeParse(current.metadata.etag).success
         ) {
-          return rejectBlob(current);
+          return rejectBlob(current, operatorStage);
         }
-        const currentUploadedAt = safeDate(current.metadata.uploadedAt);
+        const currentUploadedAt = safeDate(
+          current.metadata.uploadedAt,
+          operatorStage,
+        );
+        operatorStage = 'current-body';
         const descriptorBytes = await readWorkshopBlobWithinLimit(
           current,
           REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
         );
+        operatorStage = 'descriptor';
         const verifiedDescriptor =
           await decodeRegistrySnapshotDescriptorCanonicalBytesV1(
             descriptorBytes,
@@ -134,23 +159,26 @@ export function createWorkshopRegistryHistoryAdoptionSource(
         const publicKey = options.trustedPublicKeys.getPublicKey(
           descriptor.signature.keyId,
         );
+        operatorStage = 'descriptor-trust';
         if (
           descriptor.trustDomain !== options.environment
           || descriptor.contentBaseUrl !== `${publicOrigin}/`
           || publicKey === undefined
         ) {
-          return fail();
+          return fail(operatorStage);
         }
+        operatorStage = 'descriptor-signature';
         await verifyRegistrySnapshotDescriptorSignaturePrimitiveV1(
           descriptor,
           {
             trustDomain: options.environment,
             keyId: descriptor.signature.keyId,
-            rawPublicKey: rawEd25519PublicKey(publicKey),
+            rawPublicKey: rawEd25519PublicKey(publicKey, operatorStage),
           },
         );
 
         const indexPathname = descriptor.indexPath as ServerOwnedBlobPathname;
+        operatorStage = 'index-read';
         const indexBlob = await options.blob.readPublicIndexFresh(
           indexPathname,
           {
@@ -158,7 +186,8 @@ export function createWorkshopRegistryHistoryAdoptionSource(
             signal: options.signal,
           },
         );
-        if (indexBlob === null) return fail();
+        if (indexBlob === null) return fail(operatorStage);
+        operatorStage = 'index-metadata';
         const expectedUrl = publicationObjectUrlSchema.parse(
           `${publicOrigin}/${descriptor.indexPath}`,
         );
@@ -174,26 +203,36 @@ export function createWorkshopRegistryHistoryAdoptionSource(
             indexBlob.metadata.downloadUrl,
           )
         ) {
-          return rejectBlob(indexBlob);
+          return rejectBlob(indexBlob, operatorStage);
         }
-        const indexUploadedAt = safeDate(indexBlob.metadata.uploadedAt);
+        const indexUploadedAt = safeDate(
+          indexBlob.metadata.uploadedAt,
+          operatorStage,
+        );
+        operatorStage = 'index-body';
         const indexBytes = await readWorkshopBlobWithinLimit(
           indexBlob,
           REGISTRY_INDEX_MAX_CANONICAL_BYTES,
         );
+        operatorStage = 'index-integrity';
         const verifiedIndex = await verifyRegistryIndexBytesAgainstDescriptorV1(
           descriptor,
           indexBytes,
         );
-        if (verifiedIndex.current.packages.length !== 0) return fail();
+        operatorStage = 'index-empty';
+        if (verifiedIndex.current.packages.length !== 0) {
+          return fail(operatorStage);
+        }
+        operatorStage = 'chronology';
         const descriptorCreatedAt = new Date(descriptor.createdAt);
         if (
           descriptorCreatedAt.getTime() > currentUploadedAt.getTime()
           || indexUploadedAt.getTime() > currentUploadedAt.getTime()
         ) {
-          return fail();
+          return fail(operatorStage);
         }
 
+        operatorStage = 'source-envelope';
         const sourceEnvelope = registrySnapshotPublicationSourceCodec.encode({
           kind: 'snapshot_renewal',
           indexIdentity: {
@@ -229,7 +268,7 @@ export function createWorkshopRegistryHistoryAdoptionSource(
         } satisfies WorkshopRegistryHistoryAdoptionCandidate);
       } catch (error) {
         if (error instanceof WorkshopRegistryHistoryAdoptionError) throw error;
-        return fail(error);
+        return fail(operatorStage, error);
       }
     },
   });

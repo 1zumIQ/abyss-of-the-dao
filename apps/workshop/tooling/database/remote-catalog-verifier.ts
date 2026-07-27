@@ -66,7 +66,9 @@ const journalRowSchema = z.object({
   createdAt: z.string().regex(/^[1-9][0-9]*$/u),
 }).strict();
 const ownershipPolicySchema = z.object({
+  databaseOwnedByCurrentRole: z.boolean(),
   namespaceOwnedByCurrentRole: z.boolean(),
+  namespaceOwnedByDatabaseOwner: z.boolean(),
   foreignOwnerCount: z.number().int().nonnegative(),
   publicWorkshopGrantCount: z.number().int().nonnegative(),
   foreignWorkshopGrantCount: z.number().int().nonnegative(),
@@ -98,11 +100,11 @@ SELECT to_regclass('drizzle.__workshop_migrations') IS NOT NULL AS "exists"
 
 const journalSql = `
 SELECT
-  id::text AS "id",
-  hash,
-  created_at::text AS "createdAt"
-FROM drizzle.__workshop_migrations
-ORDER BY id
+  migration.id::text AS "id",
+  migration.hash,
+  migration.created_at::text AS "createdAt"
+FROM drizzle.__workshop_migrations AS migration
+ORDER BY migration.id ASC
 `;
 
 const ownershipPolicySql = `
@@ -188,11 +190,15 @@ trigger_policy AS (
     AND trigger.tgenabled = 'D'
 )
 SELECT
-  namespace.nspowner = current_role.oid AS "namespaceOwnedByCurrentRole",
+  current_database_entry.datdba = active_role.oid
+    AS "databaseOwnedByCurrentRole",
+  namespace.nspowner = active_role.oid AS "namespaceOwnedByCurrentRole",
+  namespace.nspowner = database_owner_role.oid
+    AS "namespaceOwnedByDatabaseOwner",
   (
     SELECT count(*)::int
     FROM owned_objects
-    WHERE owner <> current_role.oid
+    WHERE owner <> active_role.oid
   ) AS "foreignOwnerCount",
   (
     SELECT count(*)::int
@@ -207,7 +213,7 @@ SELECT
   (
     SELECT count(*)::int
     FROM pg_catalog.pg_default_acl AS default_acl
-    WHERE default_acl.defaclrole = current_role.oid
+    WHERE default_acl.defaclrole = active_role.oid
       AND (
         default_acl.defaclnamespace = 0
         OR default_acl.defaclnamespace = namespace.oid
@@ -217,8 +223,12 @@ SELECT
   index_policy.invalid AS "invalidIndexCount",
   trigger_policy.disabled AS "disabledTriggerCount"
 FROM pg_catalog.pg_namespace AS namespace
-INNER JOIN pg_catalog.pg_roles AS current_role
-  ON current_role.rolname = current_user
+INNER JOIN pg_catalog.pg_roles AS active_role
+  ON active_role.rolname = current_user
+INNER JOIN pg_catalog.pg_roles AS database_owner_role
+  ON database_owner_role.rolname = 'pg_database_owner'
+INNER JOIN pg_catalog.pg_database AS current_database_entry
+  ON current_database_entry.datname = current_database()
 CROSS JOIN constraint_policy
 CROSS JOIN index_policy
 CROSS JOIN trigger_policy
@@ -235,14 +245,68 @@ function parseSingle<Schema extends z.ZodType>(
   return schema.parse(rows[0]);
 }
 
+export type WorkshopRemoteOwnershipPolicy = z.infer<typeof ownershipPolicySchema>;
+
+export function isWorkshopRemoteOwnershipPolicySafe(
+  policy: WorkshopRemoteOwnershipPolicy,
+): boolean {
+  return policy.databaseOwnedByCurrentRole
+    && (
+      policy.namespaceOwnedByCurrentRole
+      || policy.namespaceOwnedByDatabaseOwner
+    )
+    && policy.foreignOwnerCount === 0
+    && policy.publicWorkshopGrantCount === 0
+    && policy.foreignWorkshopGrantCount === 0
+    && policy.defaultPrivilegeCount === 0
+    && policy.invalidConstraintCount === 0
+    && policy.invalidIndexCount === 0
+    && policy.disabledTriggerCount === 0;
+}
+
 function sha256(value: string): string {
   return createHash('sha256').update(value).digest('hex');
 }
 
+function databaseErrorCode(error: unknown): string {
+  if (
+    typeof error === 'object'
+    && error !== null
+    && 'code' in error
+    && typeof error.code === 'string'
+    && /^[A-Z0-9_]+$/u.test(error.code)
+  ) {
+    return error.code;
+  }
+  return 'UNKNOWN';
+}
+
+async function queryRemoteCatalog(
+  session: RemoteCatalogSession,
+  stage: string,
+  sql: string,
+) {
+  try {
+    return await session.query(sql);
+  } catch (error) {
+    throw new Error(
+      `WORKSHOP_REMOTE_CATALOG_QUERY_FAILED:${stage}:${
+        databaseErrorCode(error)
+      }`,
+    );
+  }
+}
+
 function catalogPort(session: RemoteCatalogSession): WorkshopCatalogQueryPort {
+  let queryIndex = 0;
   return Object.freeze({
     query: async <Row extends Record<string, unknown>>(sql: string) => {
-      const result = await session.query(sql);
+      queryIndex += 1;
+      const result = await queryRemoteCatalog(
+        session,
+        `catalog-${queryIndex}`,
+        sql,
+      );
       return Object.freeze({ rows: result.rows as readonly Row[] });
     },
   });
@@ -261,7 +325,7 @@ export async function verifyWorkshopRemoteCatalog(
   const providerProjectId = providerProjectIdSchema.parse(input.providerProjectId);
   const identity = parseSingle(
     identitySchema,
-    (await session.query(identitySql)).rows,
+    (await queryRemoteCatalog(session, 'identity', identitySql)).rows,
   );
   if (
     identity.databaseName !== input.expectedDatabaseName
@@ -275,12 +339,14 @@ export async function verifyWorkshopRemoteCatalog(
   }
   const journalState = parseSingle(
     journalStateSchema,
-    (await session.query(journalStateSql)).rows,
+    (await queryRemoteCatalog(session, 'journal-state', journalStateSql)).rows,
   );
   if (!journalState.exists) {
     throw new Error('WORKSHOP_REMOTE_CATALOG_JOURNAL_MISSING');
   }
-  const journalRows = (await session.query(journalSql)).rows.map(
+  const journalRows = (
+    await queryRemoteCatalog(session, 'journal', journalSql)
+  ).rows.map(
     (row) => journalRowSchema.parse(row),
   );
   const reconciliation = reconcileWorkshopMigrationJournal(
@@ -296,19 +362,16 @@ export async function verifyWorkshopRemoteCatalog(
   const remotePolicy = verifyWorkshopCatalogPolicy(remoteCatalog);
   const ownershipPolicy = parseSingle(
     ownershipPolicySchema,
-    (await session.query(ownershipPolicySql)).rows,
+    (
+      await queryRemoteCatalog(session, 'ownership-policy', ownershipPolicySql)
+    ).rows,
   );
-  if (
-    !ownershipPolicy.namespaceOwnedByCurrentRole
-    || ownershipPolicy.foreignOwnerCount !== 0
-    || ownershipPolicy.publicWorkshopGrantCount !== 0
-    || ownershipPolicy.foreignWorkshopGrantCount !== 0
-    || ownershipPolicy.defaultPrivilegeCount !== 0
-    || ownershipPolicy.invalidConstraintCount !== 0
-    || ownershipPolicy.invalidIndexCount !== 0
-    || ownershipPolicy.disabledTriggerCount !== 0
-  ) {
-    throw new Error('WORKSHOP_REMOTE_CATALOG_SECURITY_POLICY_FAILED');
+  if (!isWorkshopRemoteOwnershipPolicySafe(ownershipPolicy)) {
+    throw new Error(
+      `WORKSHOP_REMOTE_CATALOG_SECURITY_POLICY_FAILED:${
+        JSON.stringify(ownershipPolicy)
+      }`,
+    );
   }
 
   const referenceManifest = createWorkshopCatalogManifest(
@@ -351,6 +414,32 @@ export async function verifyWorkshopRemoteCatalog(
 function parseTarget(value: string | undefined): RemoteCatalogTarget {
   if (value === 'preview' || value === 'production') return value;
   throw new Error('WORKSHOP_REMOTE_CATALOG_TARGET_INVALID');
+}
+
+function formatRemoteCatalogFailure(error: unknown): string {
+  if (
+    error instanceof Error
+    && error.message.startsWith('WORKSHOP_REMOTE_CATALOG_')
+  ) {
+    return error.message;
+  }
+  if (error instanceof z.ZodError) {
+    return `WORKSHOP_REMOTE_CATALOG_INVALID_RESULT:${
+      error.issues
+        .map(({ code, path }) => `${path.join('.') || '<root>'}:${code}`)
+        .join(',')
+    }`;
+  }
+  if (
+    typeof error === 'object'
+    && error !== null
+    && 'code' in error
+    && typeof error.code === 'string'
+    && /^[A-Z0-9_]+$/u.test(error.code)
+  ) {
+    return `WORKSHOP_REMOTE_CATALOG_DATABASE_ERROR:${error.code}`;
+  }
+  return 'WORKSHOP_REMOTE_CATALOG_UNCLASSIFIED_ERROR';
 }
 
 function adaptPoolClient(client: PoolClient): RemoteCatalogSession {
@@ -407,9 +496,13 @@ async function main(): Promise<void> {
       },
     );
     process.stdout.write(`${JSON.stringify(evidence, null, 2)}\n`);
-  } catch {
+  } catch (error) {
     failed = true;
-    process.stderr.write('Workshop remote catalog verification failed.\n');
+    process.stderr.write(
+      `Workshop remote catalog verification failed: ${
+        formatRemoteCatalogFailure(error)
+      }.\n`,
+    );
     process.exitCode = 1;
   } finally {
     client?.release(failed);

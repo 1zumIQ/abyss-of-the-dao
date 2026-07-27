@@ -148,6 +148,49 @@ describe('Vercel Blob adapter', () => {
     await privateRead?.stream.cancel();
   });
 
+  it('canonicalizes provider URL identities before exposing them', async () => {
+    const mocks = operationMocks();
+    const uppercaseUrl = 'https://BLOB.Example/object';
+    const uppercaseDownloadUrl = 'https://BLOB.Example/object?download=1';
+    mocks.get.mockResolvedValueOnce({
+      ...successfulGet(),
+      blob: {
+        ...headResult,
+        url: uppercaseUrl,
+        downloadUrl: uppercaseDownloadUrl,
+      },
+    } as GetBlobResult);
+    mocks.head.mockResolvedValueOnce({
+      ...headResult,
+      url: uppercaseUrl,
+      downloadUrl: uppercaseDownloadUrl,
+    });
+    mocks.put.mockResolvedValueOnce({
+      ...writeResult,
+      url: uppercaseUrl,
+      downloadUrl: uppercaseDownloadUrl,
+    });
+    const platform = createVercelBlobPlatform(config, mocks.operations);
+
+    const read = await platform.publicStore.get(pathname);
+    const metadata = await platform.publicStore.head(pathname);
+    const write = await platform.publicStore.put({
+      pathname,
+      body: Buffer.from([1, 2, 3]),
+      contentType: 'image/webp',
+      cacheControlMaxAge: 60,
+      maximumSizeInBytes: 3,
+    });
+
+    for (const result of [read?.metadata, metadata, write]) {
+      expect(result).toMatchObject({
+        url: 'https://blob.example/object',
+        downloadUrl: 'https://blob.example/object?download=1',
+      });
+    }
+    await read?.stream.cancel();
+  });
+
   it('makes every server write deterministic and non-overwriting', async () => {
     const mocks = operationMocks();
     const platform = createVercelBlobPlatform(config, mocks.operations);
@@ -472,9 +515,35 @@ describe('Vercel Blob adapter', () => {
 
   it('reads both Registry readiness objects with their exact token and no cache', async () => {
     const mocks = operationMocks();
+    const currentUploadedAt = new Date('2026-07-24T20:35:58.000Z');
+    const indexUploadedAt = new Date('2026-07-24T20:35:57.000Z');
+    mocks.head
+      .mockResolvedValueOnce({
+        ...headResult,
+        pathname: registryCurrentPathname,
+        contentType: 'application/json',
+        uploadedAt: currentUploadedAt,
+      })
+      .mockResolvedValueOnce({
+        ...headResult,
+        uploadedAt: indexUploadedAt,
+      });
     mocks.get
-      .mockResolvedValueOnce(successfulRegistryCurrentGet())
-      .mockResolvedValueOnce(successfulGet());
+      .mockResolvedValueOnce({
+        ...successfulRegistryCurrentGet(),
+        blob: {
+          ...successfulRegistryCurrentGet().blob,
+          cacheControl: 'no-store',
+          uploadedAt: new Date(),
+        },
+      } as GetBlobResult)
+      .mockResolvedValueOnce({
+        ...successfulGet(),
+        blob: {
+          ...successfulGet().blob,
+          uploadedAt: new Date(),
+        },
+      } as GetBlobResult);
     const readiness = createVercelRegistryReadinessBlobPort(
       config,
       mocks.operations,
@@ -484,11 +553,19 @@ describe('Vercel Blob adapter', () => {
     const index = await readiness.readPublicIndexFresh(pathname);
 
     expect(readiness.environment).toBe('preview');
+    expect(mocks.head).toHaveBeenNthCalledWith(1, registryCurrentPathname, {
+      token: 'private-token',
+      abortSignal: expect.any(AbortSignal),
+    });
     expect(mocks.get).toHaveBeenNthCalledWith(1, registryCurrentPathname, {
       access: 'private',
       token: 'private-token',
       useCache: false,
       headers: { 'accept-encoding': 'identity' },
+      abortSignal: expect.any(AbortSignal),
+    });
+    expect(mocks.head).toHaveBeenNthCalledWith(2, pathname, {
+      token: 'public-token',
       abortSignal: expect.any(AbortSignal),
     });
     expect(mocks.get).toHaveBeenNthCalledWith(2, pathname, {
@@ -499,12 +576,47 @@ describe('Vercel Blob adapter', () => {
       abortSignal: expect.any(AbortSignal),
     });
     expect(current?.metadata).not.toHaveProperty('downloadUrl');
+    expect(current?.metadata.cacheControl).toBe('no-store');
+    expect(current?.metadata.uploadedAt).toEqual(currentUploadedAt);
     expect(index?.metadata).toHaveProperty(
       'downloadUrl',
       'https://blob.example/object?download=1',
     );
+    expect(index?.metadata.uploadedAt).toEqual(indexUploadedAt);
     await current?.stream.cancel();
     await index?.stream.cancel();
+  });
+
+  it('rejects and cancels a Registry readiness head/get race', async () => {
+    const mocks = operationMocks();
+    const cancel = vi.fn<(reason?: unknown) => Promise<void>>(async () => undefined);
+    mocks.head.mockResolvedValueOnce({
+      ...headResult,
+      pathname: registryCurrentPathname,
+      contentType: 'application/json',
+      etag: 'head-etag',
+    });
+    mocks.get.mockResolvedValueOnce({
+      ...successfulRegistryCurrentGet(),
+      stream: new ReadableStream<Uint8Array>({ cancel }),
+      blob: {
+        ...successfulRegistryCurrentGet().blob,
+        etag: 'get-etag',
+      },
+    } as GetBlobResult);
+    const readiness = createVercelRegistryReadinessBlobPort(
+      config,
+      mocks.operations,
+    );
+
+    await expect(readiness.readCurrentPointerFresh()).rejects.toMatchObject({
+      code: 'WORKSHOP_BLOB_PROTOCOL_INVALID',
+      boundary: 'provider',
+    });
+    expect(cancel).toHaveBeenCalledWith(expect.objectContaining({
+      code: 'WORKSHOP_BLOB_PROTOCOL_INVALID',
+      boundary: 'provider',
+    }));
   });
 
   it('rejects and cancels a fresh Registry read whose provider response names another object', async () => {

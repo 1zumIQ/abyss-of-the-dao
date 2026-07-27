@@ -269,6 +269,7 @@ describe('Drizzle Registry current-history adoption', () => {
 
     await expect(service.prepare()).rejects.toMatchObject({
       code: 'REGISTRY_HISTORY_SOURCE_INVALID',
+      operatorStage: 'index-empty',
     });
     const counts = await testDatabase.database.query<{
       requests: number;
