@@ -1,6 +1,6 @@
 # ADR：Workshop 在首次公开发布前重建数据库迁移基线
 
-> 状态：Accepted / Local verified / External execution pending
+> 状态：Accepted / Local verified / External execution paused pending GitHub Quality
 >
 > 日期：2026-07-27
 >
@@ -23,7 +23,8 @@ Workshop 在八天内形成了 25 条、约 744 KiB 的内测 migration。2026-0
   `2026-07-26T03:10:29.698Z`；
 - 43 张 Workshop 表合计 38 行，其中 19 张非空；未读取任何行内容。
 
-该观察证明执行时不能假定空库，但不再阻止已获准的数据丢弃。全部本地门禁现已
+该观察证明执行时不能假定空库，但不再阻止已获准的数据丢弃。Registry
+adoption 后的最终 fresh build、数据库、WASM 与浏览器矩阵已在当前 HEAD
 通过。2026-07-28，用户明确取消事故涉及 Preview 凭据的轮换与旧值失效验证
 前置条件、接受仍有效凭据的剩余风险，并授权本任务所需 GitHub 操作及
 Preview/Production 部署。外部执行仍须先冻结所有
@@ -32,6 +33,11 @@ PostgreSQL version、journal 与 durable row-count preflight。
 Production 的 server major、journal 与 durable row counts 仍未核验；只有
 Preview 重建、migration、catalog parity、readiness 与关键流程全部通过后才能
 处理 Production。
+
+首次 GitHub Quality run `30285317330` 未越过 `pnpm check`，后续数据库、
+WASM、Playwright、Production build 与预算步骤没有执行。用户已暂停新的
+push、Vercel 部署和远端数据库重建；因此本 ADR 的外部执行必须继续等待
+稳定化变更获准 push 且 GitHub Quality 完整通过。
 
 旧 lineage 截止提交为 `95e73f91d5f27114c5b8d0049ad0f0344b8ffdd6`；
 末条 migration 为 `20260726031029_graceful_paladin.sql`，SHA-256 为
@@ -128,7 +134,8 @@ rebaseline 不能只运行一次 `drizzle-kit generate` 后删除旧文件。
 7. 本地变更通过 `db:check`、`db:verify-rebaseline`、
    `db:verify-current-lineage`、`db:verify:pg17`、Workshop unit/integration、
    module boundaries 与 Production build 后，才具备外部操作的必要条件；
-   这些检查本身不解除凭据轮换、writer freeze 与 fresh preflight 前置条件。
+   这些检查本身不解除 GitHub Quality、writer freeze 与 fresh preflight
+   前置条件。
 8. 外部重建顺序固定为：
    - 先暂停可能写库的 Workshop 入口、Cron、Workflow、maintenance 与部署；
    - 在同一冻结窗口内，分环境重新记录 database identifier、PostgreSQL major、
@@ -142,8 +149,9 @@ rebaseline 不能只运行一次 `drizzle-kit generate` 后删除旧文件。
    - 恢复入口。
 9. 当前整改任务已条件授权精确核验后的 Workshop Preview 与 Production
    数据库丢弃/重建；满足全部前置条件且目标身份完全匹配时无需重复请求同一
-   授权。该授权不包含 Blob、Redis、其它数据库、部署、release 或 push，也不
-   允许为绕过 Sensitive Environment Variable 而复制应用凭据。
+   授权。该数据库处置授权不包含 Blob、Redis 或其它数据库，也不允许为绕过
+   Sensitive Environment Variable 而复制应用凭据；push 与部署虽另有授权，
+   当前仍受首次 Quality 失败后的显式暂停约束。
 10. 两个数据库完成重建后，本 ADR 的 rebaseline 例外结束。新基线与所有后续
     migration 不可改写；后续变更使用短小的
     expand/backfill/validate/contract migration。
@@ -209,7 +217,7 @@ Draft，也不能只信 source hash。
   把固定旧 commit 提取到独立临时目录，完整回放旧 lineage，并只把新 journal
   的 initial baseline pair 作为候选；它逐对象比较并在失败时输出稳定 key 与
   row hash；catalog reader SHA-256 为
-  `6f63a22f856f9848d4ef20cdd7407e515c27ec923204d34ae63e52058ae28b00`；
+  `8a41f6fc2751815cc7cea517c4dcb868e3cd46b53b2e9c32b02284d350990d85`；
 - normalized catalog counts 为 namespace 1、enums 101、sequences 2、tables
   43、columns 647、constraints 484、indexes 200、functions 77、triggers
   86、default privileges 0；各类 hash 由版本控制 fixture 固定；
@@ -264,6 +272,10 @@ ADR 建立第二份证据账本。
 - 受影响 Preview 凭据轮换与旧值失效确认已由用户显式风险接受取代；writer
   freeze，以及 Preview/Production 的重建、迁移、readiness 与关键流程验收均
   未发生；
+- 首次 GitHub Quality run `30285317330` 仅在 Catalog 四个 timeout 上失败，
+  且后续数据库/WASM/Playwright/build/预算步骤未执行；CI 资源稳定化与三 zone
+  部署门禁已在本地提交 `958dd288` 验证，当前按用户要求不 push、不部署、
+  不 drop/rebuild；
 - 外部能力复核确认 Vercel 环境变量更新不改变既有 deployment；maintenance
   secret 的旧值失效至少需要一次 Preview redeploy。W7 当时明确禁止 deploy，
   且可用 connector/CLI 不提供 Neon/Blob rotate 操作，因此无法在当时授权内
@@ -310,4 +322,4 @@ ADR 建立第二份证据账本。
 | D-002 | 是否保留 25 条内测 migration | Rejected | 建立新的当前状态基线 |
 | D-003 | 是否只依赖 Drizzle generated SQL | Rejected | 另设最终 integrity migration |
 | D-004 | 是否原地改写已执行 migration | Rejected | 通过数据库重建切换到新 journal |
-| D-005 | 本 ADR 是否授权外部重建 | Accepted | 本任务已授权精确核验后的两库重建、GitHub 操作及 Preview/Production 部署；凭据轮换门禁已被显式风险接受取代，writer freeze、fresh preflight 与 Preview → Production 顺序仍是强制前置条件 |
+| D-005 | 本 ADR 是否授权外部重建 | Accepted / paused | 本任务已授权精确核验后的两库重建、GitHub 操作及 Preview/Production 部署；当前因 GitHub Quality 未完整通过而暂停外部动作，之后仍须 writer freeze、fresh preflight 与 Preview → Production 顺序 |

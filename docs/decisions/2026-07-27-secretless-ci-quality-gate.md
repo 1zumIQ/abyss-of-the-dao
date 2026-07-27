@@ -1,7 +1,7 @@
 # ADR：仓库使用零业务密钥的确定性 CI 门禁
 
-> 状态：Accepted（主 workflow 已落盘，尚未在 GitHub runner 验证；
-> Provider job 未实施且当前阻塞）
+> 状态：Accepted（首次 GitHub run 在高并发负载下 timeout；本地稳定化已通过，
+> push/部署暂停，完整远端复验待用户决定；Provider job 未实施）
 >
 > 日期：2026-07-27
 >
@@ -50,8 +50,8 @@ Next build、route/navigation 和 migration history 可以在本地未执行完�
 ### 3. Secretless Quality job，按需增加 trusted/manual Preview Provider job
 
 接受。主 CI 只安装工具链和依赖，调用仓库已有的无外部副作用命令。只有真实
-Provider suite 已实现、凭据事件完成轮换且变量类型已确认时，才允许另行实施
-一个独立、Preview-only 的 trusted/manual job；Vercel 继续拥有全部应用 env。
+Provider suite 已实现且变量类型已确认时，才允许另行实施一个独立、
+Preview-only 的 trusted/manual job；Vercel 继续拥有全部应用 env。
 该未来 job 不由 fork、pull request 或其它不可信事件触发。
 
 ## Decision
@@ -73,13 +73,13 @@ Provider suite 已实现、凭据事件完成轮换且变量类型已确认时�
    工具版本，不是应用 env。
 5. 第一版保持一个线性 job，避免重复安装和 cache 组合。它调用：
    - frozen `pnpm install`；
-   - `pnpm check`；
+   - `pnpm check:ci`；
    - Workshop `db:check`；
    - Workshop `db:verify-rebaseline`；
    - Workshop `db:verify-current-lineage`；
    - Workshop deterministic resolver WASM verify；
    - Workshop navigation Playwright；
-   - `pnpm build`；
+   - `pnpm build:ci`；
    - Workshop fresh Next build 的 root/public raw+gzip、Function trace 分类
      high-water/count 与 Sharp/Workflow 精确 owner budget verifier；
    - Workshop signed loopback Registry 上的真实 `next start` HTTP 语义 verifier；
@@ -125,6 +125,34 @@ Provider suite 已实现、凭据事件完成轮换且变量类型已确认时�
    status check 是外部仓库写入，必须在 workflow 首次成功后单独授权。
 10. CI 只验证，不运行 migration、admin bootstrap、Registry publication、
     release、deploy 或任何外部写操作。
+11. `check:ci` 与 `build:ci` 把 Turbo 并发固定为 2。`catalog-data` Vitest
+    使用单 worker、关闭 file parallelism；不设置全局 test timeout。仅
+    build-data integration、staged-version compile 和两个 published-manifest
+    生成调用点使用 300,000ms 的重测试预算，架构 owning test 锁定文件白名单
+    与恰好四个调用点。
+
+## First remote run and stabilization
+
+GitHub Quality run `30285317330` 的 `verify` job `90041542180` 首次执行失败。
+唯一失败 task 为 `@daoyuan/catalog-data#test`：build-data 与 staged compile
+分别越过原 30 秒预算，两个 manifest tests 越过原 5 秒预算；没有业务断言失败
+或生成物漂移。该 run 同时运行 34 个 Turbo tasks、Vitest forks 与 Rust 编译，
+`pnpm check` 失败后数据库、WASM、Playwright、Production build 和预算步骤均
+未执行，因此不能视为 Quality 通过。资源竞争是与该并发和超时形状一致的推定
+根因，不作为已证明因果。
+
+稳定化不靠全局放宽 timeout：Turbo 并发限制为 2，Catalog 文件与 worker
+并发限制为 1，只给上述四个已识别重调用点设置 5 分钟预算。本地串行重复测量
+为 staged compile 3.34–3.48s、build-data 2.06–2.13s、manifests
+1.00–1.10s；在实际 Turbo 并发 2 下分别为 4.367s、2.335s、1.826s。
+300 秒相对最慢本地观察仍有至少 68 倍余量，用于覆盖本机与 GitHub runner
+差异及有限的共享资源抖动。no-cache `pnpm check:ci` 34/34 tasks 通过，
+wall time 159.30s；Catalog 全套为 25 passed / 1 skipped files、
+270 passed / 1 skipped tests，13.31s。
+
+三 zone 部署策略与 CI 稳定化合并在本地提交 `958dd288`。在用户解除当前暂停前
+不 push、不触发 Vercel、不以部署试验门禁；下一次远端 run 必须实际执行并通过
+数据库、WASM、Playwright、Production build 与预算等全部后续步骤。
 
 ## Consequences
 
@@ -148,7 +176,7 @@ Provider suite 已实现、凭据事件完成轮换且变量类型已确认时�
 
 - 不向 GitHub 添加应用 Secrets/Variables；Provider job 只允许一个专用
   `VERCEL_TOKEN`；
-- Provider job 在凭据轮换与 Vercel 变量类型确认前不得实施或执行；
+- Provider job 在 suite、成本/cleanup 约束与 Vercel 变量类型确认前不得实施；
 - Provider token 只作为 `vercel --token` 参数展开，不进入 job/step env 或
   provider test 子进程；
 - Provider job 仅可信手动触发，禁止 fork/PR；日志不得输出环境值或凭据派生值；
@@ -165,6 +193,7 @@ Provider suite 已实现、凭据事件完成轮换且变量类型已确认时�
 | D-001 | 是否增加远程确定性门禁 | Accepted | PR 与 `main`、`dev` push 运行 |
 | D-002 | GitHub 是否保存应用 env/secrets | Rejected | 零业务 env，零应用 secrets |
 | D-003 | 第一版是否拆多 job/矩阵 | Rejected | 一个线性 job |
-| D-004 | 是否运行真实 provider canary | Accepted / Blocked | suite、凭据轮换与变量类型前置条件完成后，另行实施 trusted/manual Preview-only job；此前不预建 |
+| D-004 | 是否运行真实 provider canary | Accepted / Blocked | suite、成本/cleanup 与变量类型前置条件完成后，另行实施 trusted/manual Preview-only job；此前不预建 |
 | D-005 | 是否立即修改 branch protection | Pending | workflow 首次成功后另行授权 |
 | D-006 | Provider env 的事实源 | Accepted | Vercel；普通 encrypted env 才可由 trusted/manual `env run` 临时注入，Sensitive 类型不复制到 GitHub 并另行决策 |
+| D-007 | CI 资源与重测试预算 | Accepted / locally verified | Turbo 并发 2；Catalog 单 worker/单文件；仅四个重调用点 300 秒，不设置全局 timeout |
