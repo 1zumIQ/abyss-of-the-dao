@@ -96,7 +96,7 @@ turbo.json
 - `/*` 中未被更具体 zone 接管的路径。
 - `/api/auth/**`、`/api/v1/**` 与其它全局公开 API。
 - Catalog Gallery、Character Detail、Modal、Changelog、Publishing 与 Wiki 专属 UI。
-- 版本化 Catalog client-data 使用 Wiki app-local SWR provider、cache、key 与 fetcher；本阶段不得导入或复用 Workshop client-data，只有出现第二个真实交付单元消费者后才可提取共享 package。
+- 版本化 Catalog client-data 使用 Wiki app-local SWR provider、cache 与 fetcher；带内容 revision 的资源 URL 同时作为唯一 cache key，避免另维护一套平行身份。本阶段不得导入或复用 Workshop client-data，只有出现第二个真实交付单元消费者后才可提取共享 package。
 - Discord OAuth、session cookie 签发/清除、Embed Auth，以及短期 Tauri external attempt 状态机。
 - Applause、Sharing 等服务端 composition 与 Redis Repository。
 - `/embed/**`、`/share/**`、Markdown、sitemap、robots 和 llms 表达。

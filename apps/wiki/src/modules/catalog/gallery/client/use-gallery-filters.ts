@@ -367,6 +367,7 @@ export function useGalleryFilters({
     candidates,
     searchActive,
     searchIndexState: searchIndex.state,
+    preloadSearchIndex: searchIndex.preload,
     retrySearchIndex: searchIndex.retry,
     searchTextByCharacterId,
     activeFilterCount,

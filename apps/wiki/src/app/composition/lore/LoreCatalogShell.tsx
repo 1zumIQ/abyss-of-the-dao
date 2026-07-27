@@ -148,6 +148,7 @@ export function LoreCatalogShell({
         groups={groups}
         query={query}
         onQueryChange={setQuery}
+        onSearchIntent={searchIndex.preload}
         normalizedQuery={normalizedQuery}
         filteredGroups={filteredGroups}
         resultCount={filteredEntries.length}
@@ -187,6 +188,7 @@ export function LoreCatalogShell({
             version={version}
             query={query}
             onQueryChange={setQuery}
+            onSearchIntent={searchIndex.preload}
             normalizedQuery={normalizedQuery}
             filteredGroups={filteredGroups}
             resultCount={filteredEntries.length}

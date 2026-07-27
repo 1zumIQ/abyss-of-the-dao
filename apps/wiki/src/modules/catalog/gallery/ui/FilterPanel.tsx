@@ -48,6 +48,7 @@ import {
 export interface FilterPanelProps {
   query: string;
   onQueryChange: (value: string) => void;
+  onSearchIntent?: () => void;
   genders: Set<Gender>;
   onGendersChange: (value: Set<Gender>) => void;
   worlds: Set<World>;
@@ -152,6 +153,7 @@ export function FilterPanel(props: FilterPanelProps) {
         <SearchField
           query={props.query}
           onQueryChange={props.onQueryChange}
+          onSearchIntent={props.onSearchIntent}
           onReset={props.onResetFilters}
           showReset={activeFilterCount > 0}
         />
@@ -215,11 +217,18 @@ export function FilterPanel(props: FilterPanelProps) {
 interface SearchFieldProps {
   query: string;
   onQueryChange: (value: string) => void;
+  onSearchIntent?: () => void;
   onReset: () => void;
   showReset: boolean;
 }
 
-function SearchField({ query, onQueryChange, onReset, showReset }: SearchFieldProps) {
+function SearchField({
+  query,
+  onQueryChange,
+  onSearchIntent,
+  onReset,
+  showReset,
+}: SearchFieldProps) {
   return (
     <InputGroup className="c-filter-panel__search">
       <InputGroupInput
@@ -227,6 +236,7 @@ function SearchField({ query, onQueryChange, onReset, showReset }: SearchFieldPr
         role="searchbox"
         aria-label="搜索人物"
         value={query}
+        onFocus={onSearchIntent}
         onChange={(event) => onQueryChange(event.target.value)}
         placeholder="搜索姓名、别名、宗门/势力、设定..."
       />

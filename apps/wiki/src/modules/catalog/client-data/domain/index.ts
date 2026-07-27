@@ -17,7 +17,3 @@ export {
   type LoreSearchIndexData,
   type LoreSearchIndexEntry,
 } from './contracts';
-export {
-  wikiCatalogDataKeys,
-  type WikiCatalogDataKey,
-} from './keys';

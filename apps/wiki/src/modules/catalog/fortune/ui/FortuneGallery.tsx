@@ -40,6 +40,7 @@ export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSear
     query,
     setQuery,
     descriptions,
+    preloadDescriptions,
     retryDescriptions,
   } = useFortunePage();
   const [categorySheetOpen, setCategorySheetOpen] = useState(false);
@@ -97,6 +98,7 @@ export function FortuneGallery({ searchFortunes }: { searchFortunes: FortuneSear
           label: '搜索气运',
           value: query,
           onValueChange: setQuery,
+          onIntent: preloadDescriptions,
           placeholder: '搜索名称或效果',
         }}
         menu={{

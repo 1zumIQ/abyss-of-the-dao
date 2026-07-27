@@ -29,6 +29,7 @@ type LoreDirectoryProps = {
   groups: LoreCategoryGroup[];
   query?: string;
   onQueryChange?: (value: string) => void;
+  onSearchIntent?: () => void;
   normalizedQuery?: string;
   filteredGroups?: LoreCategoryGroup[];
   resultCount?: number;
@@ -40,6 +41,7 @@ type LoreMobileControlsProps = {
   version: VersionKey;
   query: string;
   onQueryChange: (value: string) => void;
+  onSearchIntent?: () => void;
   normalizedQuery: string;
   filteredGroups: LoreCategoryGroup[];
   resultCount: number;
@@ -52,6 +54,7 @@ export function LoreDirectory({
   groups,
   query,
   onQueryChange,
+  onSearchIntent,
   normalizedQuery: controlledNormalizedQuery,
   filteredGroups: controlledFilteredGroups,
   resultCount: controlledResultCount,
@@ -93,6 +96,7 @@ export function LoreDirectory({
         label="搜索设定"
         value={currentQuery}
         onValueChange={setCurrentQuery}
+        onSearchIntent={onSearchIntent}
         placeholder="搜索标题、关键词、正文"
         className="c-lore-directory__search"
       />
@@ -112,6 +116,7 @@ export function LoreMobileControls({
   version,
   query,
   onQueryChange,
+  onSearchIntent,
   normalizedQuery,
   filteredGroups,
   resultCount,
@@ -146,6 +151,7 @@ export function LoreMobileControls({
           label: '搜索设定',
           value: query,
           onValueChange: onQueryChange,
+          onIntent: onSearchIntent,
           placeholder: '搜索标题、关键词、正文',
         }}
         menu={{

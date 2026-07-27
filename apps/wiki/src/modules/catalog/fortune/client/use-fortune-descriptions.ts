@@ -5,7 +5,6 @@ import type { VersionKey } from '@daoyuan/catalog/versioning';
 import {
   fortuneDescriptionsCodec,
   fortuneDescriptionsPath,
-  wikiCatalogDataKeys,
 } from '@/modules/catalog/client-data/domain';
 import {
   isRetryableWikiCatalogDataError,
@@ -35,20 +34,20 @@ export function useFortuneDescriptions({
   enabled: boolean;
 }): {
   state: FortuneDescriptionsState;
+  preload: () => void;
   retry: () => void;
 } {
   const {
     data,
     error,
-    isValidating,
+    isLoading,
     mutate,
+    preload,
   } = useWikiCatalogData(
-    enabled
-      ? wikiCatalogDataKeys.fortuneDescriptions(version, revision)
-      : null,
     fortuneDescriptionsPath(version, revision),
     fortuneDescriptionsCodec,
     { sourceVersion: version, generatedAt, revision },
+    enabled,
   );
 
   const byFortuneId = useMemo(() => {
@@ -70,7 +69,7 @@ export function useFortuneDescriptions({
   const state = useMemo<FortuneDescriptionsState>(() => {
     if (!enabled) return { status: 'idle' };
     if (byFortuneId) return { status: 'ready', byFortuneId };
-    if ((error || hasInvalidClosure) && !isValidating) {
+    if ((error || hasInvalidClosure) && !isLoading) {
       return {
         status: 'error',
         recoverable: !hasInvalidClosure
@@ -78,7 +77,7 @@ export function useFortuneDescriptions({
       };
     }
     return { status: 'loading' };
-  }, [byFortuneId, enabled, error, hasInvalidClosure, isValidating]);
+  }, [byFortuneId, enabled, error, hasInvalidClosure, isLoading]);
 
-  return { state, retry };
+  return { state, preload, retry };
 }

@@ -12,14 +12,8 @@ describe('Wiki catalog SWR provider policy', () => {
     expect(firstProvider?.(new Map())).not.toBe(secondProvider?.(new Map()));
   });
 
-  it('keeps versioned catalog resources immutable by default', () => {
+  it('leaves immutable revalidation to useSWRImmutable and retries explicit', () => {
     expect(createWikiCatalogDataConfiguration()).toMatchObject({
-      refreshInterval: 0,
-      refreshWhenHidden: false,
-      refreshWhenOffline: false,
-      revalidateIfStale: false,
-      revalidateOnFocus: false,
-      revalidateOnReconnect: false,
       shouldRetryOnError: false,
     });
   });

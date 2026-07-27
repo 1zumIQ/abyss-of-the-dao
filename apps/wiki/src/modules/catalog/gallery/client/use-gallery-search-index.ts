@@ -5,7 +5,6 @@ import type { VersionKey } from '@daoyuan/catalog/versioning';
 import {
   gallerySearchIndexCodec,
   gallerySearchIndexPath,
-  wikiCatalogDataKeys,
 } from '@/modules/catalog/client-data/domain';
 import {
   isRetryableWikiCatalogDataError,
@@ -35,20 +34,20 @@ export function useGallerySearchIndex({
   enabled: boolean;
 }): {
   state: GallerySearchIndexState;
+  preload: () => void;
   retry: () => void;
 } {
   const {
     data,
     error,
-    isValidating,
+    isLoading,
     mutate,
+    preload,
   } = useWikiCatalogData(
-    enabled
-      ? wikiCatalogDataKeys.gallerySearchIndex(version, revision)
-      : null,
     gallerySearchIndexPath(version, revision),
     gallerySearchIndexCodec,
     { sourceVersion: version, generatedAt, revision },
+    enabled,
   );
 
   const searchTextByCharacterId = useMemo(() => {
@@ -75,7 +74,7 @@ export function useGallerySearchIndex({
     if (searchTextByCharacterId) {
       return { status: 'ready', searchTextByCharacterId };
     }
-    if ((error || hasInvalidClosure) && !isValidating) {
+    if ((error || hasInvalidClosure) && !isLoading) {
       return {
         status: 'error',
         recoverable: !hasInvalidClosure
@@ -87,9 +86,9 @@ export function useGallerySearchIndex({
     enabled,
     error,
     hasInvalidClosure,
-    isValidating,
+    isLoading,
     searchTextByCharacterId,
   ]);
 
-  return { state, retry };
+  return { state, preload, retry };
 }

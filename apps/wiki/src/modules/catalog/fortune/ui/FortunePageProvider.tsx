@@ -26,6 +26,7 @@ type FortunePageContextValue = {
   query: string;
   setQuery: (value: string) => void;
   descriptions: FortuneDescriptionsState;
+  preloadDescriptions: () => void;
   retryDescriptions: () => void;
 };
 
@@ -48,6 +49,7 @@ export function FortunePageProvider({ version, initialData, children }: FortuneP
   );
   const {
     state: descriptions,
+    preload: preloadDescriptions,
     retry: retryDescriptions,
   } = useFortuneDescriptions({
     version,
@@ -78,6 +80,7 @@ export function FortunePageProvider({ version, initialData, children }: FortuneP
       query,
       setQuery,
       descriptions,
+      preloadDescriptions,
       retryDescriptions,
     }),
     [
@@ -89,6 +92,7 @@ export function FortunePageProvider({ version, initialData, children }: FortuneP
       query,
       setQuery,
       descriptions,
+      preloadDescriptions,
       retryDescriptions,
     ],
   );

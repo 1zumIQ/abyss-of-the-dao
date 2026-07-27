@@ -107,7 +107,7 @@ export async function requestWikiCatalogData<
   try {
     response = await fetch(pathname, {
       cache: 'force-cache',
-      credentials: 'same-origin',
+      credentials: 'omit',
       headers: { Accept: 'application/json' },
     });
   } catch {

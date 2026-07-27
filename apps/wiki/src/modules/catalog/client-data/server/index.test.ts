@@ -56,6 +56,13 @@ describe('Wiki catalog projection server boundary', () => {
 
     expect(response.headers.get(WIKI_CATALOG_PROJECTION_REVISION_HEADER))
       .toBe(resource.revision);
+    expect(response.headers.get('Cache-Control')).toBe(
+      'public, max-age=31536000, s-maxage=31536000, immutable',
+    );
+    expect(response.headers.get('Content-Length')).toBe(
+      String(new TextEncoder().encode(JSON.stringify(resource.envelope)).byteLength),
+    );
+    expect(response.headers.get('ETag')).toBe(`W/"${resource.revision}"`);
     await expect(response.json()).resolves.toEqual(resource.envelope);
 
     const oversized = createWikiCatalogProjectionResource(
