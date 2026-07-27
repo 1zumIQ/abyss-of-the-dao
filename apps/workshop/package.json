@@ -41,6 +41,8 @@
     "db:bootstrap-admin": "NODE_OPTIONS=--conditions=react-server tsx tooling/identity/bootstrap-admin.ts",
     "db:grant-moderator": "NODE_OPTIONS=--conditions=react-server tsx tooling/identity/grant-role.ts --role moderator",
     "db:grant-admin": "NODE_OPTIONS=--conditions=react-server tsx tooling/identity/grant-role.ts --role admin",
+    "registry:adopt-current:preview": "NODE_OPTIONS=--conditions=react-server tsx tooling/registry/adopt-current-history.ts preview",
+    "registry:adopt-current:production": "NODE_OPTIONS=--conditions=react-server tsx tooling/registry/adopt-current-history.ts production",
     "publish:registry:preview": "tsx tooling/registry/publish-registry.ts preview",
     "publish:registry:prod": "tsx tooling/registry/publish-registry.ts prod",
     "sync:artifact:waf": "tsx tooling/firewall/sync-artifact-firewall.ts",

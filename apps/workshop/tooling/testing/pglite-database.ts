@@ -10,6 +10,8 @@ import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 
+import { readWorkshopMigrationPlan } from '../database/migration-contract';
+
 const migrationsFolder = resolve(
   dirname(fileURLToPath(import.meta.url)),
   '../../drizzle',
@@ -20,6 +22,16 @@ export type WorkshopPGliteTestDatabase = Readonly<{
   execute: WorkshopDatabaseExecutor;
   close: () => Promise<void>;
 }>;
+
+export function readWorkshopTestExpectedMigrationJournal() {
+  return Object.freeze(readWorkshopMigrationPlan().map((migration, index) => (
+    Object.freeze({
+      id: String(index + 1),
+      hash: migration.hash,
+      createdAt: String(migration.folderMillis),
+    })
+  )));
+}
 
 export async function createWorkshopPGliteTestDatabase(): Promise<
   WorkshopPGliteTestDatabase
