@@ -22,6 +22,7 @@ import type {
 import type { DraftCoordinatorSnapshot } from '../../state';
 
 import {
+  draftProjectionRevision,
   isDraftProjectionSafe,
   useValidationRunPolling,
 } from './hooks';
@@ -199,5 +200,7 @@ describe('revision-pinned Draft projections', () => {
     expect(isDraftProjectionSafe(snapshot('saving'))).toBe(false);
     expect(isDraftProjectionSafe(snapshot('reconciling'))).toBe(false);
     expect(isDraftProjectionSafe(snapshot('conflict'))).toBe(false);
+    expect(draftProjectionRevision(snapshot('clean'))).toBe(7);
+    expect(draftProjectionRevision(snapshot('dirty', 2, 1))).toBeNull();
   });
 });

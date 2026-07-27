@@ -16,6 +16,7 @@ import {
   buildPackageModerationMutation,
   canonicalizeAdministrationReason,
 } from './commands';
+import { administrationConflictPresentation } from './administration-conflict-presentation';
 import {
   ModerationActionNotice,
   type ModerationActionNoticeState,
@@ -35,6 +36,7 @@ export function PackageModerationAction({
   availability,
   availabilityRevision,
   availabilityUpdatedAt,
+  disabled = false,
   onReadModelChanged,
   packageId,
   packageRecordId,
@@ -42,6 +44,7 @@ export function PackageModerationAction({
   availability: 'available' | 'withdrawn';
   availabilityRevision: number;
   availabilityUpdatedAt: string;
+  disabled?: boolean;
   onReadModelChanged?: () => void | Promise<unknown>;
   packageId: string;
   packageRecordId: string;
@@ -56,7 +59,7 @@ export function PackageModerationAction({
   const reasonId = `package-reason-${packageRecordId}`;
 
   function changeOpen(next: boolean) {
-    if (pending) return;
+    if (disabled || pending) return;
     setOpen(next);
     setError(null);
     if (next) setNotice(null);
@@ -64,7 +67,7 @@ export function PackageModerationAction({
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pendingSubmission.current) return;
+    if (disabled || pendingSubmission.current) return;
     const form = event.currentTarget;
     const rawReason = new FormData(form).get('reason');
     if (typeof rawReason !== 'string') {
@@ -126,24 +129,19 @@ export function PackageModerationAction({
       setNotice({ message: '状态已登记，公开目录待同步。', tone: 'success' });
       await onReadModelChanged?.();
     } catch (mutationError) {
-      const conflict = mutationError instanceof WorkshopMutationError
-        && mutationError.status === 409;
-      const mutationIdConflict = mutationError instanceof WorkshopMutationError
-        && mutationError.code === 'MUTATION_ID_CONFLICT';
+      const conflict = administrationConflictPresentation(mutationError);
       const outcomeMismatch = mutationError instanceof WorkshopMutationError
         && mutationError.code === WORKSHOP_MUTATION_OUTCOME_MISMATCH;
       if (!(mutationError instanceof WorkshopMutationError && mutationError.outcomeUnknown)) {
         reusableIdentity.current = null;
       }
-      if (conflict || outcomeMismatch) {
+      if (conflict !== null || outcomeMismatch) {
         setOpen(false);
         setError(null);
         setNotice({
           message: outcomeMismatch
             ? mutationError.message
-            : mutationIdConflict
-              ? '请求标识已被其他操作使用，请重新确认后再次提交。'
-              : '页面状态已变化，请刷新后重新确认。',
+            : conflict!.message,
           tone: 'error',
         });
         await onReadModelChanged?.();
@@ -162,6 +160,7 @@ export function PackageModerationAction({
     <>
       <Button
         aria-label={`${action === 'soft-delete' ? '下架' : '恢复'} ${packageId}`}
+        disabled={disabled}
         onClick={() => changeOpen(true)}
         type="button"
         variant={action === 'soft-delete' ? 'destructive' : 'outline'}
@@ -175,7 +174,7 @@ export function PackageModerationAction({
         error={error}
         onOpenChange={changeOpen}
         onSubmit={(event) => { void submit(event); }}
-        open={open}
+        open={!disabled && open}
         pending={pending}
         pendingLabel="正在提交…"
         reasonDescription="提交时会核对页面读取时的内容状态；如果状态已被其他人改变，页面会刷新后请你重新确认。"

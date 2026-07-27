@@ -12,7 +12,7 @@ import {
   type ReviewJsonValueChangeV1,
   type ReviewRelationDiffV1,
   type ReviewTextFileDiffV1,
-} from '@/modules/review/domain';
+} from '@/modules/content-diff/domain';
 import type { SubmissionContentDataV1 } from '@/modules/validation/domain';
 
 import {

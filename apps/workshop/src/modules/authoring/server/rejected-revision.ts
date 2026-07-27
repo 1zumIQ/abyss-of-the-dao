@@ -10,7 +10,7 @@ import {
 } from '@/modules/authoring/domain';
 import { encodeAuthoringDraftForStorage } from '@/modules/content/server';
 import {
-  hasWorkshopCapability,
+  hasWorkshopPackageMutationCapability,
   type WorkshopActor,
 } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
@@ -88,14 +88,6 @@ export type CreateDraftFromRejectedSubmission = (
   record: CreateDraftFromRejectedSubmissionRecord,
 ) => Promise<CreateDraftFromRejectedSubmissionResult>;
 
-type LockedPackage = Readonly<{
-  packageRecordId: string;
-  packageId: string | null;
-  packageType: 'dlc' | 'mod';
-  ownerProfileId: string | null;
-  publisherId: string | null;
-}>;
-
 type PrivateSubmissionSource = Readonly<{
   assetId: string;
   privateObjectId: string;
@@ -128,14 +120,6 @@ const success = (
 const failure = (
   code: RejectedRevisionFailureCode,
 ): CreateDraftFromRejectedSubmissionResult => ({ ok: false, code });
-
-function canCreateRevision(actor: WorkshopActor, lockedPackage: LockedPackage): boolean {
-  if (lockedPackage.packageType === 'dlc') {
-    return hasWorkshopCapability(actor, 'manage_dlc');
-  }
-  return lockedPackage.ownerProfileId === actor.profileId
-    && hasWorkshopCapability(actor, 'edit_owned_mod');
-}
 
 function hashEnvelope(envelope: unknown): Readonly<{
   contentHash: string;
@@ -232,7 +216,12 @@ async function createDraftFromRejectedSubmissionInSavepoint(
     isNull(workshopPackages.deletedAt),
   )).for('update');
   if (!lockedPackage) return failure('SUBMISSION_NOT_FOUND');
-  if (!canCreateRevision(record.actor, lockedPackage)) {
+  if (!hasWorkshopPackageMutationCapability(
+    record.actor,
+    lockedPackage.packageType,
+    lockedPackage.ownerProfileId,
+    'edit_owned_mod',
+  )) {
     return failure('REJECTED_REVISION_FORBIDDEN');
   }
 
@@ -514,6 +503,8 @@ async function createDraftFromRejectedSubmissionInSavepoint(
     contentEnvelope: encodedDraft.envelope,
     contentHash: encodedDraft.contentHash,
     payloadBytes: encodedDraft.payloadBytes,
+    baseContentHash: encodedDraft.contentHash,
+    basePayloadBytes: encodedDraft.payloadBytes,
     createdByProfileId: record.actor.profileId,
     updatedByProfileId: record.actor.profileId,
   }).returning({ draftId: workshopAuthoringDrafts.draftId });

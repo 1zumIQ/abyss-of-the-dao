@@ -3,16 +3,19 @@
 import { Button } from '@daoyuan/ui/button';
 import {
   type ReactNode,
+  useEffect,
   useState,
   useSyncExternalStore,
 } from 'react';
 
 import {
   getBrowserWorkshopTavernBridgeClient,
-  presentWorkshopTavernActionError,
   type WorkshopTavernApplyStateV1,
   type WorkshopTavernPreparedApplyV1,
-} from '@/modules/local-preview/client';
+} from '@/modules/local-preview/client/tavern-bridge';
+import {
+  presentWorkshopTavernActionError,
+} from '@/modules/local-preview/client/tavern-action-error';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 
 import { WorkshopPreviewNotice } from './WorkshopPreviewNotice';
@@ -45,6 +48,7 @@ export function WorkshopTavernSnapshotPicker({
   const [applyState, setApplyState] =
     useState<WorkshopTavernApplyStateV1 | null>(null);
   const bridge = getBrowserWorkshopTavernBridgeClient();
+  useEffect(() => bridge.connect(), [bridge]);
   const state = useSyncExternalStore(
     bridge.subscribe,
     bridge.getSnapshot,

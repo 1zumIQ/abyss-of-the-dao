@@ -1,4 +1,6 @@
-import { workshopValidationHttpHandlers } from '../../../validation/_lib/runtime-handlers';
+import {
+  workshopValidationExecutionHttpHandlers,
+} from '../../../validation/_lib/execution-runtime-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -12,5 +14,8 @@ export function POST(
   request: Request,
   context: DraftSubmissionRouteContext,
 ): Promise<Response> {
-  return workshopValidationHttpHandlers.submitDraft(request, context.params);
+  return workshopValidationExecutionHttpHandlers.submitDraft(
+    request,
+    context.params,
+  );
 }

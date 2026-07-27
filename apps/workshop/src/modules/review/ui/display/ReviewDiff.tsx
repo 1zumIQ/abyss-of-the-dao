@@ -1,7 +1,11 @@
+import type { Route } from 'next';
+import Link from 'next/link';
+
 import type { PackageIdentityV1 } from '@/modules/content/domain';
 
 import { StructuredData } from './StructuredData';
 import { ReviewBadge as Badge } from './ReviewBadge';
+import { reviewSubmissionPagePath } from '../routes';
 
 export type EntryType = 'worldbook' | 'character' | 'regex';
 export type AuthorVisibleScalar = string | number | boolean | null;
@@ -21,6 +25,24 @@ export type AuthorVisibleValueChange =
       pointer: string;
       before: AuthorVisibleScalar;
       after: AuthorVisibleScalar;
+    }>;
+
+export type AuthorVisibleEntryFieldChange =
+  | Readonly<{
+      kind: 'added';
+      pointer: string;
+      after?: AuthorVisibleScalar;
+    }>
+  | Readonly<{
+      kind: 'removed';
+      pointer: string;
+      before?: AuthorVisibleScalar;
+    }>
+  | Readonly<{
+      kind: 'changed';
+      pointer: string;
+      before?: AuthorVisibleScalar;
+      after?: AuthorVisibleScalar;
     }>;
 
 export type AuthorVisibleRelationChange = Readonly<{
@@ -53,10 +75,7 @@ export type AuthorVisibleEntryChange =
       afterIndex: number;
       moved: boolean;
       fieldChangeCount: number;
-      fieldChanges: readonly Readonly<{
-        kind: 'added' | 'removed' | 'changed';
-        pointer: string;
-      }>[];
+      fieldChanges: readonly AuthorVisibleEntryFieldChange[];
       fieldChangesTruncated: boolean;
     }>;
 
@@ -139,6 +158,7 @@ export type ReviewDiffDisplayData = Readonly<{
 
 export interface ReviewDiffProps {
   diff: ReviewDiffDisplayData;
+  submissionId: string;
 }
 
 const changeLabels = {
@@ -147,9 +167,15 @@ const changeLabels = {
   changed: '修改',
 } as const;
 
-function renderJsonChange(change: AuthorVisibleValueChange) {
+function JsonChange({
+  anchorId,
+  change,
+}: Readonly<{
+  anchorId?: string;
+  change: AuthorVisibleValueChange;
+}>) {
   return (
-    <li className="c-review-change" key={`${change.kind}:${change.pointer}`}>
+    <li className="c-review-change" id={anchorId}>
       <div className="c-review-change__head">
         <Badge variant={change.kind === 'removed' ? 'destructive' : 'outline'}>
           {changeLabels[change.kind]}
@@ -170,6 +196,65 @@ function renderJsonChange(change: AuthorVisibleValueChange) {
           </div>
         ) : null}
       </div>
+      {anchorId ? (
+        <a
+          aria-label={`${change.pointer || '/'} 差异深链`}
+          href={`#${anchorId}`}
+        >
+          此项深链
+        </a>
+      ) : null}
+    </li>
+  );
+}
+
+function stablePointerAnchor(pointer: string) {
+  const token = Array.from(
+    new TextEncoder().encode(pointer),
+    (byte) => byte.toString(16).padStart(2, '0'),
+  ).join('');
+  return `review-diff-package-${token || 'root'}`;
+}
+
+function EntryFieldChange({
+  change,
+}: Readonly<{ change: AuthorVisibleEntryFieldChange }>) {
+  const hasBefore = 'before' in change && change.before !== undefined;
+  const hasAfter = 'after' in change && change.after !== undefined;
+  return (
+    <li className="c-review-change">
+      <div className="c-review-change__head">
+        <Badge variant={change.kind === 'removed' ? 'destructive' : 'outline'}>
+          {changeLabels[change.kind]}
+        </Badge>
+        <code className="c-mono">{change.pointer || '/'}</code>
+      </div>
+      {hasBefore || hasAfter ? (
+        <div className="c-review-before-after">
+          {hasBefore ? (
+            <div>
+              <span className="c-review-before-after__label">变更前</span>
+              <StructuredData
+                label={`${change.pointer} 变更前`}
+                value={change.before}
+              />
+            </div>
+          ) : null}
+          {hasAfter ? (
+            <div>
+              <span className="c-review-before-after__label">变更后</span>
+              <StructuredData
+                label={`${change.pointer} 变更后`}
+                value={change.after}
+              />
+            </div>
+          ) : null}
+        </div>
+      ) : (
+        <p className="c-review-note">
+          该字段是复杂结构或超过安全展示上限；请通过此条目的提交后正文核对。
+        </p>
+      )}
     </li>
   );
 }
@@ -239,7 +324,15 @@ function VisibilityNotice({
   ) : null;
 }
 
-export function ReviewDiff({ diff }: ReviewDiffProps) {
+function contentHref(
+  submissionId: string,
+  query: Parameters<typeof reviewSubmissionPagePath>[1],
+  target: string,
+): Route {
+  return `${reviewSubmissionPagePath(submissionId, query)}#${target}` as Route;
+}
+
+export function ReviewDiff({ diff, submissionId }: ReviewDiffProps) {
   const textChanges = [
     ...(diff.readmeChange === null ? [] : [diff.readmeChange]),
     ...diff.styleChanges,
@@ -252,7 +345,11 @@ export function ReviewDiff({ diff }: ReviewDiffProps) {
   };
 
   return (
-    <section className="c-panel c-review-section" aria-labelledby="review-diff-title">
+    <section
+      aria-labelledby="review-diff-title"
+      className="c-panel c-review-section"
+      id="review-section-diff"
+    >
       <div className="c-panel__head c-review-section__head">
         <h2 className="c-panel__title" id="review-diff-title">版本差异</h2>
         <Badge variant={diff.isInitialRelease ? 'secondary' : 'outline'}>
@@ -302,7 +399,17 @@ export function ReviewDiff({ diff }: ReviewDiffProps) {
           </div>
           {diff.packageChanges.length === 0 ? (
             <p className="c-review-empty">没有包字段变更。</p>
-          ) : <ol className="c-review-changes">{diff.packageChanges.map(renderJsonChange)}</ol>}
+          ) : (
+            <ol className="c-review-changes">
+              {diff.packageChanges.map((change) => (
+                <JsonChange
+                  anchorId={stablePointerAnchor(change.pointer)}
+                  change={change}
+                  key={`${change.kind}:${change.pointer}`}
+                />
+              ))}
+            </ol>
+          )}
           <VisibilityNotice section={diff.sections.packageChanges} subject="包字段变更" />
         </section>
 
@@ -318,13 +425,23 @@ export function ReviewDiff({ diff }: ReviewDiffProps) {
           ) : (
             <ul className="c-review-list">
               {diff.relationChanges.map((change) => (
-                <li className="c-review-list__row" key={`${change.relation}:${change.targetId}`}>
+                <li
+                  className="c-review-list__row"
+                  id={`review-diff-relation-${change.relation}-${change.targetId}`}
+                  key={`${change.relation}:${change.targetId}`}
+                >
                   <Badge variant={change.kind === 'removed' ? 'destructive' : 'outline'}>
                     {changeLabels[change.kind]}
                   </Badge>
                   <span>{change.relation === 'dependency' ? '依赖' : '冲突'}</span>
                   <code className="c-mono">{change.targetId}</code>
                   <code className="c-mono c-faint">{change.beforeRange ?? '∅'} → {change.afterRange ?? '∅'}</code>
+                  <a
+                    aria-label={`${change.targetId} 关系差异深链`}
+                    href={`#review-diff-relation-${change.relation}-${change.targetId}`}
+                  >
+                    此项深链
+                  </a>
                 </li>
               ))}
             </ul>
@@ -341,7 +458,11 @@ export function ReviewDiff({ diff }: ReviewDiffProps) {
           </div>
           <div className="c-review-subsection">
             {diff.entryChanges.map((change) => (
-              <article className="c-review-card" key={change.entryId}>
+              <article
+                className="c-review-card"
+                id={`review-diff-entry-${change.entryId}`}
+                key={change.entryId}
+              >
                 <header className="c-review-card__head">
                   <div>
                     <code className="c-mono">{change.entryId}</code>
@@ -369,17 +490,10 @@ export function ReviewDiff({ diff }: ReviewDiffProps) {
                     {change.fieldChanges.length > 0 ? (
                       <ol className="c-review-changes">
                         {change.fieldChanges.map((field, index) => (
-                          <li
-                            className="c-review-change"
+                          <EntryFieldChange
+                            change={field}
                             key={`${field.kind}:${field.pointer}:${index}`}
-                          >
-                            <div className="c-review-change__head">
-                              <Badge variant={field.kind === 'removed' ? 'destructive' : 'outline'}>
-                                {changeLabels[field.kind]}
-                              </Badge>
-                              <code className="c-mono">{field.pointer || '/'}</code>
-                            </div>
-                          </li>
+                          />
                         ))}
                       </ol>
                     ) : null}
@@ -390,6 +504,28 @@ export function ReviewDiff({ diff }: ReviewDiffProps) {
                     ) : null}
                   </>
                 )}
+                <div>
+                  <a
+                    aria-label={`${change.entryId} 差异深链`}
+                    href={`#review-diff-entry-${change.entryId}`}
+                  >
+                    此项深链
+                  </a>
+                  {change.kind === 'removed' ? null : (
+                    <>
+                      {' · '}
+                      <Link
+                        href={contentHref(
+                          submissionId,
+                          { kind: 'entry', entryId: change.entryId },
+                          `review-entry-${change.entryId}`,
+                        )}
+                      >
+                        打开提交后正文
+                      </Link>
+                    </>
+                  )}
+                </div>
               </article>
             ))}
             {diff.entryChanges.length === 0 ? (
@@ -417,7 +553,11 @@ export function ReviewDiff({ diff }: ReviewDiffProps) {
           </div>
           <div className="c-review-subsection">
             {diff.assetChanges.map((change) => (
-              <article className="c-review-card" key={change.assetId}>
+              <article
+                className="c-review-card"
+                id={`review-diff-asset-${change.assetId}`}
+                key={change.assetId}
+              >
                 <header className="c-review-card__head">
                   <code className="c-mono">{change.assetId}</code>
                   <Badge variant={change.kind === 'removed' ? 'destructive' : 'outline'}>
@@ -451,7 +591,12 @@ export function ReviewDiff({ diff }: ReviewDiffProps) {
                     ) : null}
                     {change.metadataChanges.length > 0 ? (
                       <ol className="c-review-changes">
-                        {change.metadataChanges.map(renderJsonChange)}
+                        {change.metadataChanges.map((metadataChange) => (
+                          <JsonChange
+                            change={metadataChange}
+                            key={`${metadataChange.kind}:${metadataChange.pointer}`}
+                          />
+                        ))}
                       </ol>
                     ) : null}
                     {change.metadataChangesTruncated ? (
@@ -462,6 +607,14 @@ export function ReviewDiff({ diff }: ReviewDiffProps) {
                     ) : null}
                   </>
                 )}
+                <div>
+                  <a
+                    aria-label={`${change.assetId} 差异深链`}
+                    href={`#review-diff-asset-${change.assetId}`}
+                  >
+                    此项深链
+                  </a>
+                </div>
               </article>
             ))}
             {diff.assetChanges.length === 0 ? (
@@ -491,7 +644,35 @@ export function ReviewDiff({ diff }: ReviewDiffProps) {
             差异响应只包含行数与 UTF-8 字节数;Markdown/CSS 正文不会进入 React tree。
           </p>
           <div className="c-review-subsection">
-            {textChanges.map(renderTextDiff)}
+            {textChanges.map((change) => (
+              <div id={`review-diff-file-${change.path}`} key={change.path}>
+                {renderTextDiff(change)}
+                <div>
+                  <a
+                    aria-label={`${change.path} 差异深链`}
+                    href={`#review-diff-file-${change.path}`}
+                  >
+                    此项深链
+                  </a>
+                  {change.kind === 'removed' ? null : (
+                    <>
+                      {' · '}
+                      <Link
+                        href={contentHref(
+                          submissionId,
+                          change.path === 'README.md'
+                            ? { kind: 'readme' }
+                            : { kind: 'style', path: change.path },
+                          `review-file-${change.path}`,
+                        )}
+                      >
+                        打开提交后正文
+                      </Link>
+                    </>
+                  )}
+                </div>
+              </div>
+            ))}
             {textChanges.length === 0 ? (
               <p className="c-review-empty">没有文本变更。</p>
             ) : null}

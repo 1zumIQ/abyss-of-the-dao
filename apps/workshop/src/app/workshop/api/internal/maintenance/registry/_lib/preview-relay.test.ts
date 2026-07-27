@@ -20,7 +20,7 @@ const environment = Object.freeze({
 });
 
 const execution = Object.freeze({
-  initialDrain: { succeededCount: 0, recoveredCount: 0 },
+  initialDrain: { succeededCount: 0, recoveredCount: 0, hasMore: false },
   action: { kind: 'none' as const, reason: 'descriptor_fresh' as const },
 });
 
@@ -45,9 +45,9 @@ describe('Workshop Preview Registry maintenance relay', () => {
     })).toThrow(WorkshopPreviewRegistryMaintenanceRelayError);
   });
 
-  it('uses the bounded no-store GET transport and decodes only Preview V1', async () => {
+  it('uses the bounded no-store GET transport and decodes Preview V2', async () => {
     const fetchImplementation = vi.fn<typeof fetch>(async () => jsonResponse({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
         environment: 'preview',
         local: execution,
@@ -72,17 +72,36 @@ describe('Workshop Preview Registry maintenance relay', () => {
     }));
   });
 
+  it('migrates a historical Preview V1 response before projection', async () => {
+    const relay = createWorkshopPreviewRegistryMaintenanceRelay({
+      environment,
+      fetchImplementation: async () => jsonResponse({
+        schemaVersion: 1,
+        data: {
+          environment: 'preview',
+          local: {
+            initialDrain: { succeededCount: 0, recoveredCount: 0 },
+            action: { kind: 'none', reason: 'descriptor_fresh' },
+          },
+          relayedPreview: null,
+        },
+      }),
+    });
+
+    await expect(relay()).resolves.toEqual(execution);
+  });
+
   it.each([
     {
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: { environment: 'preview', local: execution, relayedPreview: null },
     },
     {
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: { environment: 'production', local: execution, relayedPreview: null },
     },
     {
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: { environment: 'preview', local: execution, relayedPreview: execution },
     },
   ])('rejects future, cross-environment, and recursive relay payloads', async (body) => {

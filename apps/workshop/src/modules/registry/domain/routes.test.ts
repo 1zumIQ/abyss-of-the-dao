@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  decodeCanonicalWorkshopRouteSegment,
   registryArtifactDownloadApiPath,
   registryArtifactDownloadPathSchemaV1,
   registryExactReleaseApiPath,
@@ -22,6 +23,21 @@ const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const packageId = `mod:${publisherId}.snow`;
 
 describe('Workshop registry routes', () => {
+  it('decodes exactly one canonical dynamic-route segment layer', () => {
+    expect(decodeCanonicalWorkshopRouteSegment(packageId)).toBe(packageId);
+    expect(decodeCanonicalWorkshopRouteSegment(
+      encodeURIComponent(packageId),
+    )).toBe(packageId);
+    expect(decodeCanonicalWorkshopRouteSegment(
+      encodeURIComponent(encodeURIComponent(packageId)),
+    )).toBe(encodeURIComponent(packageId));
+
+    expect(decodeCanonicalWorkshopRouteSegment(
+      encodeURIComponent(packageId).replace('%3A', '%3a'),
+    )).toBeNull();
+    expect(decodeCanonicalWorkshopRouteSegment('%E0%A4%A')).toBeNull();
+  });
+
   it('uses one canonical encoded package identity across API and page routes', () => {
     const encodedPackageId = encodeURIComponent(packageId);
 

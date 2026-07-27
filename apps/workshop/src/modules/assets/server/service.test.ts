@@ -23,7 +23,10 @@ import type {
   ReservedImageClaim,
   WorkshopImageAssetPersistence,
 } from './persistence';
-import { createWorkshopImageAssetService } from './service';
+import {
+  createWorkshopImageAssetService,
+  type WorkshopImageNormalizer,
+} from './service';
 
 const claim: NormalizeImageClaim = Object.freeze({
   kind: 'claimed',
@@ -135,9 +138,13 @@ function serviceWith(
     'normalizeImage'
   ]>,
   maintenanceItemTimeoutMs?: number,
+  normalizationComputeTimeoutMs?: number,
 ) {
   return createWorkshopImageAssetService({
-    persistence: persistence as WorkshopImageAssetPersistence<void>,
+    persistence: {
+      releaseNormalization: vi.fn(async () => undefined),
+      ...persistence,
+    } as WorkshopImageAssetPersistence<void>,
     blobPlatform: platform,
     runTransaction: async (operation) => operation(undefined),
     uploadCallbackUrl:
@@ -145,6 +152,7 @@ function serviceWith(
     normalizeImage,
     now: () => new Date('2029-01-01T00:00:00.000Z'),
     maintenanceItemTimeoutMs,
+    normalizationComputeTimeoutMs,
   });
 }
 
@@ -250,15 +258,24 @@ describe('Workshop image normalization lease fencing', () => {
       ok: false as const,
       code: 'UPLOAD_INTENT_STATE_CONFLICT' as const,
     }));
+    const releaseNormalization = vi.fn(async () => undefined);
     const blob = blobPlatform();
-    const service = serviceWith({ failNormalization }, blob.platform, async () => {
-      throw new WorkshopImageError('SOURCE_DECODE_FAILED', 'invalid source');
-    });
+    const service = serviceWith(
+      { failNormalization, releaseNormalization },
+      blob.platform,
+      async () => {
+        throw new WorkshopImageError('SOURCE_DECODE_FAILED', 'invalid source');
+      },
+    );
 
     await expect(service.completeNormalization(claim)).rejects.toMatchObject({
       code: 'UPLOAD_INTENT_STATE_CONFLICT',
     });
     expect(failNormalization).toHaveBeenCalledTimes(1);
+    expect(releaseNormalization).toHaveBeenCalledWith(undefined, {
+      claim,
+      releasedAt: new Date('2029-01-01T00:00:00.000Z'),
+    });
     expect(blob.privateStore.delete).not.toHaveBeenCalled();
     expect(blob.privateStore.put).not.toHaveBeenCalled();
   });
@@ -272,9 +289,10 @@ describe('Workshop image normalization lease fencing', () => {
       ok: false as const,
       code: 'UPLOAD_INTENT_STATE_CONFLICT' as const,
     }));
+    const releaseNormalization = vi.fn(async () => undefined);
     const blob = blobPlatform();
     const service = serviceWith(
-      { planNormalizedImage, renewNormalizationLease },
+      { planNormalizedImage, renewNormalizationLease, releaseNormalization },
       blob.platform,
       async () => ({ bytes: normalizedBytes, metadata: normalizedMetadata }),
     );
@@ -283,6 +301,7 @@ describe('Workshop image normalization lease fencing', () => {
       code: 'UPLOAD_INTENT_STATE_CONFLICT',
     });
     expect(renewNormalizationLease).toHaveBeenCalledTimes(1);
+    expect(releaseNormalization).toHaveBeenCalledTimes(1);
     expect(blob.privateStore.put).not.toHaveBeenCalled();
     expect(blob.privateStore.delete).not.toHaveBeenCalled();
   });
@@ -293,9 +312,10 @@ describe('Workshop image normalization lease fencing', () => {
       value: undefined,
     }));
     const completeExpiredUpload = vi.fn(async () => true);
+    const releaseNormalization = vi.fn(async () => undefined);
     const blob = blobPlatform();
     const service = serviceWith(
-      { failNormalization, completeExpiredUpload },
+      { failNormalization, completeExpiredUpload, releaseNormalization },
       blob.platform,
       async () => {
         throw new WorkshopImageError('SOURCE_DECODE_FAILED', 'invalid source');
@@ -313,6 +333,7 @@ describe('Workshop image normalization lease fencing', () => {
       { signal: controller.signal, bodyTimeoutMs: 45_000 },
     );
     expect(failNormalization).toHaveBeenCalledTimes(1);
+    expect(releaseNormalization).not.toHaveBeenCalled();
     expect(blob.privateStore.delete).not.toHaveBeenCalled();
     expect(completeExpiredUpload).not.toHaveBeenCalled();
   });
@@ -327,6 +348,7 @@ describe('Workshop image normalization lease fencing', () => {
       const renewNormalizationLease = vi.fn();
       const finalizeNormalization = vi.fn();
       const attachImage = vi.fn();
+      const releaseNormalization = vi.fn(async () => undefined);
       const blob = blobPlatform();
       const service = serviceWith(
         {
@@ -335,6 +357,7 @@ describe('Workshop image normalization lease fencing', () => {
           renewNormalizationLease,
           finalizeNormalization,
           attachImage,
+          releaseNormalization,
         },
         blob.platform,
         async () => {
@@ -357,9 +380,95 @@ describe('Workshop image normalization lease fencing', () => {
       expect(planNormalizedImage).not.toHaveBeenCalled();
       expect(renewNormalizationLease).not.toHaveBeenCalled();
       expect(finalizeNormalization).not.toHaveBeenCalled();
+      expect(releaseNormalization).not.toHaveBeenCalled();
       expect(attachImage).not.toHaveBeenCalled();
       expect(blob.privateStore.put).not.toHaveBeenCalled();
       expect(blob.privateStore.delete).not.toHaveBeenCalled();
+    });
+
+  it('releases the database permit before a pre-aborted request returns', async () => {
+    const releaseNormalization = vi.fn(async () => undefined);
+    const normalizeImage = vi.fn(async () => ({
+      bytes: normalizedBytes,
+      metadata: normalizedMetadata,
+    }));
+    const blob = blobPlatform();
+    const service = serviceWith(
+      { releaseNormalization },
+      blob.platform,
+      normalizeImage,
+    );
+    const controller = new AbortController();
+    controller.abort(new DOMException('request closed', 'AbortError'));
+
+    await expect(service.completeNormalization(claim, {
+      signal: controller.signal,
+    })).rejects.toMatchObject({ name: 'AbortError' });
+    expect(blob.privateStore.get).not.toHaveBeenCalled();
+    expect(normalizeImage).not.toHaveBeenCalled();
+    expect(releaseNormalization).toHaveBeenCalledTimes(1);
+  });
+
+  it('releases the database permit after transient Blob and compute failures', async () => {
+    const releaseAfterBlobFailure = vi.fn(async () => undefined);
+    const blobFailure = blobPlatform({
+      get: vi.fn(async () => {
+        throw new Error('transient Blob outage');
+      }),
+    });
+    const blobFailureService = serviceWith(
+      { releaseNormalization: releaseAfterBlobFailure },
+      blobFailure.platform,
+      async () => ({ bytes: normalizedBytes, metadata: normalizedMetadata }),
+    );
+
+    await expect(blobFailureService.completeNormalization(claim))
+      .rejects.toThrow('transient Blob outage');
+    expect(releaseAfterBlobFailure).toHaveBeenCalledTimes(1);
+
+    const releaseAfterComputeFailure = vi.fn(async () => undefined);
+    const computeFailure = blobPlatform();
+    const computeFailureService = serviceWith(
+      { releaseNormalization: releaseAfterComputeFailure },
+      computeFailure.platform,
+      async () => {
+        throw new Error('transient Sharp worker failure');
+      },
+    );
+
+    await expect(computeFailureService.completeNormalization(claim))
+      .rejects.toThrow('transient Sharp worker failure');
+    expect(releaseAfterComputeFailure).toHaveBeenCalledTimes(1);
+  });
+
+  it('binds caller cancellation and one total compute deadline to the claimed permit',
+    async () => {
+      const releaseNormalization = vi.fn(async () => undefined);
+      const controller = new AbortController();
+      const normalizeImage = vi.fn<WorkshopImageNormalizer>(async (
+        _input,
+        options,
+      ): Promise<never> => {
+        expect(options).toEqual({
+          signal: controller.signal,
+          timeoutMs: 1_234,
+        });
+        throw new Error('compute stopped');
+      });
+      const blob = blobPlatform();
+      const service = serviceWith(
+        { releaseNormalization },
+        blob.platform,
+        normalizeImage,
+        undefined,
+        1_234,
+      );
+
+      await expect(service.completeNormalization(claim, {
+        signal: controller.signal,
+      })).rejects.toThrow('compute stopped');
+      expect(normalizeImage).toHaveBeenCalledTimes(1);
+      expect(releaseNormalization).toHaveBeenCalledTimes(1);
     });
 });
 

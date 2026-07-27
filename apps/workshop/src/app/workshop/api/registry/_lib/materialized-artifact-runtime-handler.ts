@@ -23,14 +23,16 @@ import {
   type MaterializedRegistryReader,
   type PrivateArtifactFactV1,
   type PrivateArtifactSigner,
-} from '@/modules/registry/server';
+} from '@/modules/registry/server/artifact-download-runtime';
 import {
   createVercelBlobPlatform,
+} from '@/platform/blob/server/vercel-blob-adapter';
+import {
   resolveWorkshopRuntimeBlobConfig,
-} from '@/platform/blob/server';
+} from '@/platform/blob/server/runtime-config';
 import {
   withWorkshopDb,
-} from '@/platform/database/server';
+} from '@/platform/database/server/client';
 
 import {
   createWorkshopPrivateArtifactHttpHandlers,

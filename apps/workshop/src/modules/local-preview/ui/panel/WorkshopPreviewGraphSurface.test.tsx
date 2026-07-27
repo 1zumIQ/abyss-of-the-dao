@@ -8,8 +8,9 @@ import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/
 import { WorkshopPreviewGraphSurface } from './WorkshopPreviewGraphSurface';
 
 const graphModuleLoaded = vi.hoisted(() => vi.fn());
+const componentsBarrelLoaded = vi.hoisted(() => vi.fn());
 
-vi.mock('@/modules/local-preview/ui/components', () => {
+vi.mock('@/modules/local-preview/ui/components/LocalPreviewGraphSurface', () => {
   graphModuleLoaded();
   return {
     LocalPreviewGraph: () => (
@@ -20,8 +21,13 @@ vi.mock('@/modules/local-preview/ui/components', () => {
   };
 });
 
+vi.mock('@/modules/local-preview/ui/components', () => {
+  componentsBarrelLoaded();
+  return {};
+});
+
 describe('WorkshopPreviewGraphSurface', () => {
-  it('does not load the React Flow graph while inactive', async () => {
+  it('loads the exact graph leaf only while active', async () => {
     const projection = createEmptyLocalPreviewProjectionV1();
     const { rerender } = render(
       <WorkshopPreviewGraphSurface active={false} projection={projection} />,
@@ -36,5 +42,6 @@ describe('WorkshopPreviewGraphSurface', () => {
     expect(await screen.findByRole('region', { name: '延迟依赖图' }))
       .toBeInTheDocument();
     expect(graphModuleLoaded).toHaveBeenCalledTimes(1);
+    expect(componentsBarrelLoaded).not.toHaveBeenCalled();
   });
 });

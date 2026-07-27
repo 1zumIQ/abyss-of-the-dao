@@ -5,7 +5,10 @@ import { usePathname } from 'next/navigation';
 import { useMemo, useState, type ReactNode } from 'react';
 
 import { EDITOR_SECTION_GROUPS, draftEditorPath, type DraftEditorSection } from '../routes';
-import { useDraftCoordinatorSnapshot } from '../state';
+import {
+  useDraftCoordinatorSelector,
+  type DraftCoordinatorSnapshot,
+} from '../state';
 import { useAuthoringValidation } from './AuthoringIssues';
 import { countIssuesBySection, sectionHasUnsavedChanges } from './issue-presentation';
 
@@ -13,6 +16,16 @@ function currentSection(pathname: string): DraftEditorSection {
   return EDITOR_SECTION_GROUPS
     .flatMap((group) => group.sections)
     .find(({ id }) => pathname.includes(`/${id}`))?.id ?? 'basic';
+}
+
+function selectUnsavedEditorSections(
+  snapshot: DraftCoordinatorSnapshot,
+): string {
+  return EDITOR_SECTION_GROUPS
+    .flatMap(({ sections }) => sections)
+    .filter(({ id }) => sectionHasUnsavedChanges(snapshot.sections, id))
+    .map(({ id }) => id)
+    .join('\0');
 }
 
 export interface EditorSectionNavProps {
@@ -62,7 +75,13 @@ export function EditorSectionNav({ draftId }: EditorSectionNavProps) {
   const pathname = usePathname();
   const selected = currentSection(pathname);
   const { issues } = useAuthoringValidation();
-  const coordinator = useDraftCoordinatorSnapshot();
+  const unsavedSectionIds = useDraftCoordinatorSelector(
+    selectUnsavedEditorSections,
+  );
+  const unsavedSections = useMemo(
+    () => new Set(unsavedSectionIds ? unsavedSectionIds.split('\0') : []),
+    [unsavedSectionIds],
+  );
   const issueCounts = useMemo(() => countIssuesBySection(issues), [issues]);
 
   return (
@@ -73,7 +92,7 @@ export function EditorSectionNav({ draftId }: EditorSectionNavProps) {
           <ul className="c-ed-nav__list">
             {group.sections.map(({ id, label }) => {
               const count = issueCounts[id] ?? 0;
-              const unsaved = sectionHasUnsavedChanges(coordinator.sections, id);
+              const unsaved = unsavedSections.has(id);
               return (
                 <li key={id}>
                   <EditorSectionLink

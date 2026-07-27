@@ -544,12 +544,21 @@
 /* ---- 移动端(<40rem):紧凑工具栏 ---- */
 @media (max-width: 40rem) {
   .c-ed-shell {
+    --ed-form-control-block-size: 2.75rem;
+
     gap: var(--space-2);
     padding-block-start: var(--space-2);
   }
 
   .c-ed-topbar {
+    --ed-topbar-control-block-size: 2.75rem;
+
     grid-template-columns: var(--ed-topbar-control-block-size) minmax(0, 1fr) auto auto;
+  }
+
+  .c-ed-shell .c-ed-content [data-slot="button"][data-size^="icon"] {
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
   }
 
   .c-ed-topbar__back {

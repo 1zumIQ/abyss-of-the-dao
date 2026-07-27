@@ -6,14 +6,16 @@ import {
   workshopImageBlurDataUrlSchema,
 } from '@/modules/assets/domain';
 import {
+  normalizedTextSchema,
+  sha256Schema,
+} from '@/modules/content/domain';
+import {
   dymodKeyIdSchema,
   dymodSignatureAlgorithmSchema,
   dymodSignatureValueSchema,
-  normalizedTextSchema,
   packageVersionSchema,
   publisherIdSchema,
   semverRangeSchema,
-  sha256Schema,
 } from '@/modules/content/domain';
 import { dymodTrustDomainSchema } from '@/modules/dymod/domain';
 import {
@@ -139,10 +141,13 @@ export const registryReleaseAvailabilitySchemaV1 = z.enum([
   'yanked',
 ]);
 
+export const REGISTRY_ARTIFACT_MEDIA_TYPE =
+  'application/vnd.daoyuan.dymod+zip' as const;
+
 export const registryArtifactIdentitySchemaV1 = z.strictObject({
   sha256: registrySha256Schema,
   byteLength: registryByteLengthSchema,
-  mediaType: z.literal('application/vnd.daoyuan.dymod+zip'),
+  mediaType: z.literal(REGISTRY_ARTIFACT_MEDIA_TYPE),
 });
 
 export const registryAvailableArtifactSchemaV1 = z.strictObject({

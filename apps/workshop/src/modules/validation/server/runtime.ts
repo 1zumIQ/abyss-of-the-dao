@@ -1,53 +1,37 @@
 import 'server-only';
 
-import {
-  workshopRequestIdentity,
-  type WorkshopDatabaseTransaction,
-} from '@/modules/identity/server';
-import { createDrizzleWorkshopTrustedPackageCatalogReadPort } from '@/modules/resolution/server';
-import {
-  resolveWorkshopRuntimeDatabaseConfig,
-  withWorkshopDb,
-} from '@/platform/database/server';
+import type {
+  WorkshopRequestIdentity,
+} from '@/modules/identity/server/request-actor';
+import type {
+  WorkshopDatabaseTransaction,
+} from '@/platform/database/server/client';
 
-import { activeWorkshopValidationRuleset } from './active-ruleset';
-import { createDrizzleWorkshopValidationPersistence } from './drizzle-persistence';
-import { createPublishedWorkshopValidationCatalogPort } from './published-catalog';
-import type { WorkshopValidationCatalogPort } from './catalog';
 import {
   createWorkshopValidationRequestService,
+  type WorkshopValidationExecutionDispatcher,
   type WorkshopValidationRequestService,
 } from './request-service';
-import { createWorkshopValidationService } from './service';
+import {
+  createDrizzleWorkshopValidationCatalogPort,
+  createWorkshopValidationExecutionService,
+  getWorkshopValidationExecutionService,
+} from './execution-runtime';
 
-export function createDrizzleWorkshopValidationCatalogPort():
-WorkshopValidationCatalogPort<WorkshopDatabaseTransaction> {
-  const trustedPackages = createDrizzleWorkshopTrustedPackageCatalogReadPort();
-  return createPublishedWorkshopValidationCatalogPort(
-    trustedPackages.loadTrustedPackages,
-  );
-}
+export {
+  createDrizzleWorkshopValidationCatalogPort,
+  createWorkshopValidationExecutionService,
+  getWorkshopValidationExecutionService,
+};
 
 export function createWorkshopValidationRuntime(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
+  requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
+  environment: Readonly<Record<string, string | undefined>>,
+  dispatcher: WorkshopValidationExecutionDispatcher,
 ): WorkshopValidationRequestService {
-  const { environment: blobEnvironment } = resolveWorkshopRuntimeDatabaseConfig(environment);
-  const service = createWorkshopValidationService<WorkshopDatabaseTransaction>({
-    persistence: createDrizzleWorkshopValidationPersistence({ blobEnvironment }),
-    catalog: createDrizzleWorkshopValidationCatalogPort(),
-    registry: activeWorkshopValidationRuleset,
-    runTransaction: (operation) => withWorkshopDb(
-      (database) => database.transaction(operation),
-      environment,
-    ),
-  });
-  return createWorkshopValidationRequestService(workshopRequestIdentity, service);
-}
-
-let runtime: WorkshopValidationRequestService | undefined;
-
-/** Runtime database and catalog clients are composed lazily for enabled requests. */
-export function getWorkshopValidationRequestService(): WorkshopValidationRequestService {
-  runtime ??= createWorkshopValidationRuntime();
-  return runtime;
+  return createWorkshopValidationRequestService(
+    requestIdentity,
+    createWorkshopValidationExecutionService(environment),
+    dispatcher,
+  );
 }

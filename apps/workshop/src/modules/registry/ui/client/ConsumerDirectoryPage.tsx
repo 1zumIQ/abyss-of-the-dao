@@ -12,37 +12,53 @@ import {
   DirectoryPagination,
   PackageDirectory,
 } from '@/modules/registry/ui';
+import type {
+  ConsumerRegistryActionSlots,
+} from '@/modules/registry/ui/ConsumerRegistryActionSlots';
 import { PageIntro } from '@/modules/shell/static-ui';
 
 import { ConsumerMissingContent } from './ConsumerMissingContent';
 import { DirectoryMobileChrome } from './DirectoryMobileChrome';
-import { DirectoryPackageIntentAction } from './PackageIntentActions';
 import { usePinnedDirectoryProjection } from './use-pinned-consumer-projection';
+import { useRegistryPaginationFocus } from './useRegistryPaginationFocus';
 
 export function ConsumerDirectoryPage({
+  actionSlots,
   initialProjection,
   query,
 }: Readonly<{
+  actionSlots: ConsumerRegistryActionSlots;
   initialProjection: unknown;
   query: PublicDirectoryQuery;
 }>) {
-  const workerQuery = useMemo(() => ({
+  const {
+    DirectoryPackageAction,
+    RegistryStatus,
+  } = actionSlots;
+  const registryQuery = useMemo(() => ({
     kind: 'directory' as const,
     query: packageListQueryCodec.encode({ ...query, limit: 30 }),
   }), [query]);
   const routeKey = workshopDirectoryPath(query);
   const pinned = usePinnedDirectoryProjection({
     initialProjection,
-    query: workerQuery,
+    query: registryQuery,
     routeKey,
   });
   const result = pinned.projection;
+  const paginationFocus = useRegistryPaginationFocus({
+    announcement: `下一页 ${result?.items.length ?? 0} 项目录结果已加载`,
+    currentPath: routeKey,
+    ready: result !== null,
+    targetId: 'workshop-directory-title',
+  });
   if (result === null) {
     return (
       <>
         <DirectoryMobileChrome query={query} />
         <ConsumerMissingContent
           checking={pinned.status === 'loading'}
+          onRetry={pinned.retry}
           unavailable={pinned.unavailable}
         />
       </>
@@ -54,6 +70,7 @@ export function ConsumerDirectoryPage({
     <div
       className="l-container l-stack l-stack--lg"
       data-registry-source={pinned.source}
+      onClickCapture={paginationFocus.onClickCapture}
     >
       <DirectoryMobileChrome query={query} />
       <PageIntro
@@ -61,10 +78,15 @@ export function ConsumerDirectoryPage({
         title="公开目录"
         description="浏览官方 DLC 和社区 MOD，选择后可查看它们与当前角色卡是否兼容。"
       />
+      <RegistryStatus
+        interactive={pinned.interactive}
+        onRetry={pinned.retry}
+        status={pinned.status}
+      />
       <DirectoryFilters key={routeKey} query={query} />
       <section className="l-stack" aria-labelledby="workshop-directory-title">
         <div className="c-pub-list-head">
-          <h2 id="workshop-directory-title">
+          <h2 id="workshop-directory-title" tabIndex={-1}>
             {hasActiveFilters ? '筛选结果' : '最新发布'}
           </h2>
           <span className="c-pub-list-head__count">{result.items.length} 项</span>
@@ -73,14 +95,19 @@ export function ConsumerDirectoryPage({
           items={result.items}
           hasActiveFilters={hasActiveFilters}
           renderAction={(item) => (
-            <DirectoryPackageIntentAction
+            <DirectoryPackageAction
               item={item}
               interactive={pinned.interactive}
-              status={pinned.status}
             />
           )}
         />
-        <DirectoryPagination query={query} nextCursor={result.nextCursor} />
+        <DirectoryPagination
+          query={query}
+          nextCursor={result.nextCursor}
+        />
+        <span aria-atomic="true" aria-live="polite" className="sr-only">
+          {paginationFocus.liveMessage}
+        </span>
       </section>
     </div>
   );

@@ -6,11 +6,14 @@ import {
   getBrowserWorkshopTavernBridgeClient,
   type WorkshopTavernBridgeState,
 } from './tavern-bridge';
-
-export type WorkshopRuntimeSurface = 'embed' | 'independent';
+import {
+  resolveWorkshopEmbedMode,
+  useWorkshopEmbedMode,
+  type WorkshopEmbedMode,
+} from '@/modules/shell/ui/useWorkshopEmbedMode';
 
 export type WorkshopRuntimeEnvironment = Readonly<{
-  surface: WorkshopRuntimeSurface;
+  surface: WorkshopEmbedMode;
   tavern: WorkshopTavernBridgeState;
 }>;
 
@@ -20,24 +23,6 @@ const SERVER_ENVIRONMENT: WorkshopRuntimeEnvironment = Object.freeze({
   surface: 'independent',
   tavern: UNAVAILABLE_TAVERN_STATE,
 });
-const noOpSubscribe = (): (() => void) => () => undefined;
-const getClientWorkshopRuntimeSurface = (): WorkshopRuntimeSurface => (
-  resolveWorkshopRuntimeSurface(
-    typeof window === 'undefined' ? undefined : window,
-  )
-);
-const getServerWorkshopRuntimeSurface = (): WorkshopRuntimeSurface => (
-  SERVER_ENVIRONMENT.surface
-);
-
-export function resolveWorkshopRuntimeSurface(
-  source: Pick<Window, 'parent'> | undefined,
-): WorkshopRuntimeSurface {
-  return source !== undefined && source.parent !== source
-    ? 'embed'
-    : 'independent';
-}
-
 /**
  * One normalized runtime-state boundary for both frame placement and Tavern
  * connectivity. An independent page can never advertise a Tavern connection.
@@ -46,7 +31,7 @@ export function resolveWorkshopRuntimeEnvironment(input: Readonly<{
   source: Pick<Window, 'parent'> | undefined;
   tavern: WorkshopTavernBridgeState;
 }>): WorkshopRuntimeEnvironment {
-  const surface = resolveWorkshopRuntimeSurface(input.source);
+  const surface = resolveWorkshopEmbedMode(input.source);
   return Object.freeze({
     surface,
     tavern: surface === 'embed' ? input.tavern : UNAVAILABLE_TAVERN_STATE,
@@ -67,11 +52,7 @@ export function getServerWorkshopRuntimeEnvironment(): WorkshopRuntimeEnvironmen
 
 export function useWorkshopRuntimeEnvironment(): WorkshopRuntimeEnvironment {
   const bridge = getBrowserWorkshopTavernBridgeClient();
-  const surface = useSyncExternalStore(
-    noOpSubscribe,
-    getClientWorkshopRuntimeSurface,
-    getServerWorkshopRuntimeSurface,
-  );
+  const surface = useWorkshopEmbedMode();
   const tavern = useSyncExternalStore(
     bridge.subscribe,
     bridge.getSnapshot,

@@ -25,7 +25,7 @@ vi.mock('next/navigation', () => ({
   usePathname: () => testState.pathname,
 }));
 
-vi.mock('@/modules/local-preview/ui/session', () => ({
+vi.mock('@/modules/local-preview/ui/session/WorkshopPreviewProvider', () => ({
   useWorkshopPreview: () => {
     if (!testState.preview) throw new Error('Missing preview fixture');
     return testState.preview;
@@ -63,6 +63,7 @@ function createPreview(
   const projection = createEmptyLocalPreviewProjectionV1(reason);
   return {
     actions: {
+      activateTavernBridge: vi.fn(async () => undefined),
       start: vi.fn(async () => true),
       importCardFile: vi.fn(async () => true),
       importTavernSnapshot: vi.fn(async () => true),
@@ -75,19 +76,6 @@ function createPreview(
       prepareTavernApply: vi.fn(async () => null),
       applyTavernPrepared: vi.fn(async () => true),
       cancelTavernPrepared: vi.fn(async () => undefined),
-    },
-    consumerRegistry: {
-      query: vi.fn(async () => {
-        throw new Error('Consumer registry is not used by this panel');
-      }),
-    },
-    releaseContent: {
-      open: vi.fn(async () => {
-        throw new Error('Release content is not used by this panel');
-      }),
-      query: vi.fn(async () => {
-        throw new Error('Release content is not used by this panel');
-      }),
     },
     localDetails: {
       loadNode: vi.fn(async () => {
@@ -141,7 +129,7 @@ describe('WorkshopPreviewPanel', () => {
     testState.graphCompactValues.length = 0;
   });
 
-  it('shares the Worker projection and does not invent a solver conclusion', () => {
+  it('loads details on first expansion and shares the Worker projection', async () => {
     render(<WorkshopPreviewPanel />);
 
     expect(screen.getByRole('region', { name: '预览' })).toBeInTheDocument();
@@ -152,10 +140,13 @@ describe('WorkshopPreviewPanel', () => {
     expect(controlledContent).toBeInTheDocument();
     expect(controlledContent).toHaveAttribute('hidden');
     expect(screen.queryByRole('region', { name: '共享依赖图' })).not.toBeInTheDocument();
+    expect(testState.preview?.actions.start).not.toHaveBeenCalled();
     fireEvent.click(toggle);
 
+    expect(testState.preview?.actions.start).toHaveBeenCalledTimes(1);
     expect(controlledContent).not.toHaveAttribute('hidden');
-    expect(screen.getByRole('region', { name: '共享依赖图' })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: '共享依赖图' }))
+      .toBeInTheDocument();
     expect(testState.graphProjections).toEqual([testState.preview?.state.projection]);
     expect(testState.graphCompactValues).toEqual([true]);
     expect(testState.graphHeaderStats).toEqual([[
@@ -192,13 +183,15 @@ describe('WorkshopPreviewPanel', () => {
     });
   });
 
-  it('runs dependency repair from the shared problem summary', () => {
+  it('runs dependency repair from the shared problem summary', async () => {
     testState.preview = createPreview('intent-updated', 'resolution-incomplete');
     render(<WorkshopPreviewPanel />);
     const expand = screen.queryByRole('button', { name: '展开预览' });
     if (expand) fireEvent.click(expand);
 
-    fireEvent.click(screen.getByRole('button', { name: '尝试自动处理' }));
+    fireEvent.click(await screen.findByRole('button', {
+      name: '尝试自动处理',
+    }));
 
     expect(testState.preview.actions.repair).toHaveBeenCalledTimes(1);
   });
@@ -227,7 +220,7 @@ describe('WorkshopPreviewPanel', () => {
     expect(testState.graphProjections).toEqual([]);
   });
 
-  it('opens the shared dependency preview from the leading mobile topbar action', () => {
+  it('opens the shared dependency preview from the leading mobile topbar action', async () => {
     render(
       <MobileShell tabs={[]} title="公开目录" linkComponent={TestLink}>
         <WorkshopPreviewPanel />
@@ -241,10 +234,12 @@ describe('WorkshopPreviewPanel', () => {
 
     fireEvent.click(trigger);
 
+    expect(testState.preview?.actions.start).toHaveBeenCalledTimes(1);
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveAccessibleName('依赖预览');
-    expect(screen.getByRole('region', { name: '共享依赖图' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '查看完整预览' }))
+    expect(await screen.findByRole('region', { name: '共享依赖图' }))
+      .toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: '查看完整预览' }))
       .toHaveAttribute('href', '/workshop/configurations');
   });
 });

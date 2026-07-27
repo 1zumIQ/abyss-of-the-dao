@@ -1,6 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import {
+  type KeyboardEvent,
+  useRef,
+  useState,
+} from 'react';
 
 import { ReviewBadge as Badge } from '@/modules/review/ui';
 import type {
@@ -12,6 +16,7 @@ import type {
   DiffSectionVisibility,
   ReviewDiffDisplayData,
 } from '@/modules/review/ui';
+import { resolveRovingFocusIndex } from '@/modules/shell/ui/roving-focus';
 
 type ChangeKind = 'added' | 'removed' | 'changed';
 
@@ -262,6 +267,25 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
   const [active, setActive] = useState<DiffTabId>(
     () => DIFF_TABS.find((tab) => counts[tab.id] > 0)?.id ?? 'package',
   );
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  function handleTabKeyDown(
+    event: KeyboardEvent<HTMLButtonElement>,
+    currentIndex: number,
+  ): void {
+    const nextIndex = resolveRovingFocusIndex(
+      event.key,
+      currentIndex,
+      DIFF_TABS.length,
+      'horizontal',
+    );
+    if (nextIndex === null) return;
+    const nextTab = DIFF_TABS[nextIndex];
+    if (!nextTab) return;
+    event.preventDefault();
+    setActive(nextTab.id);
+    tabRefs.current[nextIndex]?.focus({ preventScroll: true });
+  }
 
   return (
     <section aria-labelledby="review-compact-title" className="c-panel c-review-section c-review-compact">
@@ -280,8 +304,13 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
           <p>当前:<code className="c-mono">{diff.currentPackage.id}@{diff.currentPackage.version}</code></p>
         </div>
 
-        <div aria-label="差异分区" className="c-review-compact__tabs" role="tablist">
-          {DIFF_TABS.map((tab) => (
+        <div
+          aria-label="差异分区"
+          aria-orientation="horizontal"
+          className="c-review-compact__tabs"
+          role="tablist"
+        >
+          {DIFF_TABS.map((tab, index) => (
             <button
               aria-controls={`review-compact-panel-${tab.id}`}
               aria-selected={active === tab.id}
@@ -290,7 +319,12 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
               id={`review-compact-tab-${tab.id}`}
               key={tab.id}
               onClick={() => setActive(tab.id)}
+              onKeyDown={(event) => handleTabKeyDown(event, index)}
+              ref={(node) => {
+                tabRefs.current[index] = node;
+              }}
               role="tab"
+              tabIndex={active === tab.id ? 0 : -1}
               type="button"
             >
               {tab.label}
@@ -306,6 +340,7 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
           className="c-review-compact__panel"
           id={`review-compact-panel-${active}`}
           role="tabpanel"
+          tabIndex={0}
         >
           {active === 'package' ? (
             <>

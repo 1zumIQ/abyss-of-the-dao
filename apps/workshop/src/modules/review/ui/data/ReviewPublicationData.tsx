@@ -59,10 +59,14 @@ export function ReviewPublicationData({
     >
       {data ? (
         <PublicationStatus publication={data}>
-          <PublicationRetry
-            canRetry={data.canRetry}
-            releasePublicationId={data.releasePublicationId}
-          />
+          {data.canRetry ? (
+            <PublicationRetry
+              releasePublicationId={data.releasePublicationId}
+              targetLabel={`${data.packageId}@${
+                data.version
+              }（发布 ${data.releasePublicationId}）`}
+            />
+          ) : null}
         </PublicationStatus>
       ) : (
         <StatePanel

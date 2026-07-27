@@ -17,7 +17,7 @@ import {
 } from '@/modules/shell/ui';
 
 import { EDITOR_SECTIONS, editorSectionForLocator, validationLocatorPath } from '../routes';
-import { useDraftCoordinatorSnapshot } from '../state';
+import { useDraftCoordinatorSelector } from '../state';
 import { useAuthoringValidation, type AuthoringIssue } from './AuthoringIssues';
 import {
   isAuthoringValidationStale,
@@ -95,7 +95,7 @@ export interface AuthoringIssuesDrawerProps {
 /** 「N 个问题」入口 + 右侧问题抽屉，按编辑区分组展示。 */
 export function AuthoringIssuesDrawer({ draftId, compact = false }: AuthoringIssuesDrawerProps) {
   const [open, setOpen] = useState(false);
-  const coordinator = useDraftCoordinatorSnapshot();
+  const revision = useDraftCoordinatorSelector((snapshot) => snapshot.revision);
   const {
     issues,
     validation,
@@ -106,7 +106,7 @@ export function AuthoringIssuesDrawer({ draftId, compact = false }: AuthoringIss
     loadError,
     loadMoreFindings,
   } = useAuthoringValidation();
-  const stale = isAuthoringValidationStale(validation, coordinator.revision);
+  const stale = isAuthoringValidationStale(validation, revision);
   const triggerLabel = issues.length > 0 ? `${issues.length} 个问题` : '暂无问题';
   const groups = useMemo(
     () => EDITOR_SECTIONS
@@ -152,7 +152,7 @@ export function AuthoringIssuesDrawer({ draftId, compact = false }: AuthoringIss
         <WorkshopOverlayHeader>
           <WorkshopDrawerTitle>问题清单</WorkshopDrawerTitle>
           <WorkshopDrawerDescription>
-            {validationStatus(validation, coordinator.revision)}
+            {validationStatus(validation, revision)}
           </WorkshopDrawerDescription>
         </WorkshopOverlayHeader>
         <WorkshopOverlayBody className="c-ed-issues__body">

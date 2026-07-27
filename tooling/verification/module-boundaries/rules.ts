@@ -11,6 +11,7 @@ import { projectRelativePath } from './graph';
 export type BoundaryRuleId =
   | 'route-inbound-import'
   | 'file-cycle'
+  | 'module-cycle'
   | 'client-runtime-poisoning'
   | 'invalid-boundary-config'
   | 'retired-source-root'
@@ -75,6 +76,7 @@ export function evaluateModuleBoundaries(
 
   issues.push(...findRouteInboundImports(graph));
   issues.push(...findFileCycles(graph));
+  issues.push(...findModuleCycles(graph, config));
   issues.push(...findClientRuntimePoisoning(graph));
   if (configIssues.length === 0) {
     issues.push(...findStrictArchitectureIssues(graph, config));
@@ -84,6 +86,55 @@ export function evaluateModuleBoundaries(
     issues: sortIssues(deduplicateIssues(issues)),
     sourceFileCount: graph.nodes.size,
   };
+}
+
+function findModuleCycles(
+  graph: ImportGraph,
+  config: ModuleBoundaryConfig,
+): BoundaryIssue[] {
+  return (config.acyclicModuleRoots ?? []).flatMap((rawRoot) => {
+    const root = normalizeProjectPath(rawRoot);
+    const adjacency = new Map<string, Set<string>>();
+
+    for (const node of graph.nodes.values()) {
+      const sourcePath = projectRelativePath(graph, node.file);
+      const sourceModule = immediateModuleUnderRoot(sourcePath, root);
+      if (!sourceModule) continue;
+      if (!adjacency.has(sourceModule)) adjacency.set(sourceModule, new Set());
+
+      for (const edge of node.imports) {
+        if (edge.typeOnly || !edge.to) continue;
+        const targetModule = immediateModuleUnderRoot(
+          projectRelativePath(graph, edge.to),
+          root,
+        );
+        if (!targetModule || targetModule === sourceModule) continue;
+        adjacency.get(sourceModule)?.add(targetModule);
+      }
+    }
+
+    const runtimeAdjacency = new Map(
+      [...adjacency].map(([module, targets]) => [module, [...targets].sort()]),
+    );
+    return stronglyConnectedComponents(runtimeAdjacency)
+      .filter((component) => component.length > 1)
+      .map((component) => {
+        const modules = [...component].sort();
+        return {
+          rule: 'module-cycle' as const,
+          from: `${root}/${modules[0]}`,
+          to: `${root}/${modules.at(-1)}`,
+          message: `Runtime module strongly connected component: ${modules.join(', ')}.`,
+        };
+      });
+  });
+}
+
+function immediateModuleUnderRoot(file: string, root: string): string | null {
+  const prefix = `${root}/`;
+  if (!file.startsWith(prefix)) return null;
+  const [module] = file.slice(prefix.length).split('/');
+  return module || null;
 }
 
 function findRouteInboundImports(graph: ImportGraph): BoundaryIssue[] {
@@ -419,6 +470,7 @@ function validateAreaRuntime(
   }
   if (
     area.runtimeKind === 'client'
+    && isScriptModule(file)
     && area.publicEntries?.some(({ entryFile }) => entryFile === file)
     && !node.directives.has('use client')
   ) {
@@ -447,6 +499,10 @@ function validateAreaRuntime(
   return issues;
 }
 
+function isScriptModule(file: string): boolean {
+  return /\.[cm]?[jt]sx?$/u.test(file);
+}
+
 function validateConfig(graph: ImportGraph, config: ModuleBoundaryConfig): BoundaryIssue[] {
   const issues: BoundaryIssue[] = [];
   const publicEntries = config.publicEntries.flatMap(publicEntriesOf);
@@ -461,6 +517,8 @@ function validateConfig(graph: ImportGraph, config: ModuleBoundaryConfig): Bound
       .map((value) => `duplicate retired source root ${value}`),
     ...duplicates(config.srcTopLevelRoots.map(normalizeProjectPath))
       .map((value) => `duplicate src top-level root ${value}`),
+    ...duplicates((config.acyclicModuleRoots ?? []).map(normalizeProjectPath))
+      .map((value) => `duplicate acyclic module root ${value}`),
     ...duplicates(config.testSupportEntries.map((entry) => entry.id))
       .map((value) => `duplicate test support id ${value}`),
     ...duplicates(config.testSupportEntries.map((entry) => entry.importPath))
@@ -469,13 +527,23 @@ function validateConfig(graph: ImportGraph, config: ModuleBoundaryConfig): Bound
   for (const value of values) {
     issues.push({ rule: 'invalid-boundary-config', message: value });
   }
+  const sourcePaths = [...graph.nodes.values()]
+    .map((node) => projectRelativePath(graph, node.file));
+  for (const rawRoot of config.acyclicModuleRoots ?? []) {
+    const root = normalizeProjectPath(rawRoot);
+    if (!sourcePaths.some((file) => file.startsWith(`${root}/`))) {
+      issues.push({
+        rule: 'invalid-boundary-config',
+        message: `Unknown acyclic module root ${root}.`,
+      });
+    }
+  }
   const knownAreas = new Set([...config.publicEntries, ...config.privateAreas].map((area) => area.id));
   for (const edge of config.allowedEntryEdges) {
     if (!knownAreas.has(edge.from) || !knownAreas.has(edge.to)) {
       issues.push({ rule: 'invalid-boundary-config', message: `Unknown allowed edge ${edge.from} -> ${edge.to}.` });
     }
   }
-  void graph;
   return issues;
 }
 

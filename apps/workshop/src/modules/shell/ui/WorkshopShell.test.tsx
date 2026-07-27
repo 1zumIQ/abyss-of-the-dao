@@ -22,7 +22,13 @@ describe('WorkshopShell', () => {
     );
 
     expect(screen.getByRole('banner')).toHaveTextContent('创意工坊导航');
-    expect(screen.getByRole('main')).toHaveTextContent('页面内容');
+    const main = screen.getByRole('main');
+    expect(main).toHaveTextContent('页面内容');
+    expect(main).toHaveAttribute('id', 'workshop-main-content');
+    expect(main).toHaveAttribute('tabindex', '-1');
+    expect(screen.getByRole('link', { name: '跳到主要内容' }))
+      .toHaveAttribute('href', '#workshop-main-content');
+    expect(screen.getAllByRole('main')).toHaveLength(1);
     expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
   });
 });

@@ -1,3 +1,5 @@
+import Link from 'next/link';
+
 import { ReviewBadge as Badge } from './ReviewBadge';
 
 import type {
@@ -7,6 +9,7 @@ import type {
 
 import { LocatorLink } from './LocatorLink';
 import { SeverityBadge } from './SeverityBadge';
+import { reviewSubmissionPagePath } from '../routes';
 
 export interface ValidationReportProps {
   validation: ReviewSubmissionDetailTransportV1['validation'];
@@ -87,12 +90,15 @@ export function ValidationReport({
           <p className="c-review-empty">报告没有校验发现。</p>
         ) : findings === null ? (
           <div>
-            <a
+            <Link
               className="c-button c-button--outline"
-              href={`/workshop/review/submissions/${submissionId}?section=validation`}
+              href={reviewSubmissionPagePath(submissionId, {
+                kind: 'validation',
+                offset: 0,
+              })}
             >
               查看 {validation.findingCount} 项校验发现
-            </a>
+            </Link>
           </div>
         ) : (
           <ol className="c-review-findings">
@@ -122,12 +128,15 @@ export function ValidationReport({
         )}
         {findings?.nextOffset !== null && findings?.nextOffset !== undefined ? (
           <div className="c-review-pagination">
-            <a
+            <Link
               className="c-button c-button--outline"
-              href={`/workshop/review/submissions/${submissionId}?section=validation&offset=${findings.nextOffset}`}
+              href={reviewSubmissionPagePath(submissionId, {
+                kind: 'validation',
+                offset: findings.nextOffset,
+              })}
             >
               下一页校验发现
-            </a>
+            </Link>
           </div>
         ) : null}
       </div>

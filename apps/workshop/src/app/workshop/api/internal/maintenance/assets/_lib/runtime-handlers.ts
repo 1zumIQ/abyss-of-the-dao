@@ -1,6 +1,8 @@
 import 'server-only';
 
-import { getWorkshopImageAssetMaintenanceService } from '@/modules/assets/server';
+import {
+  getWorkshopImageAssetMaintenanceService,
+} from '@/app/workshop/api/_lib/image-asset-runtime';
 
 import { createWorkshopAssetMaintenanceHttpHandlers } from './handlers';
 import { createWorkshopPreviewMaintenanceRelay } from './preview-relay';

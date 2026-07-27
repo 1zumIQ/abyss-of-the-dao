@@ -294,3 +294,20 @@
     display: none;
   }
 }
+.c-workshop-skip-link {
+  position: fixed;
+  z-index: 100;
+  inset-block-start: var(--space-2);
+  inset-inline-start: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border: 0.0625rem solid var(--line-gold);
+  border-radius: var(--radius-md);
+  color: var(--primary-foreground);
+  background: var(--gold-bright);
+  box-shadow: var(--shadow-md);
+  transform: translateY(calc(-100% - var(--space-4)));
+}
+
+.c-workshop-skip-link:focus-visible {
+  transform: translateY(0);
+}

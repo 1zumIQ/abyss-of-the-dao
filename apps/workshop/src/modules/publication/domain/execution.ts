@@ -5,17 +5,17 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import { releasePublicationIdSchema } from '@/modules/review/domain';
-
 import {
   publicationExecutionFenceSchemaV1,
   type PublicationExecutionFenceV1,
 } from './attempt';
 import { publicationArtifactIdentitySchemaV1 } from './build';
+import { releasePublicationIdSchema } from './release-publication';
 import {
   packageReleaseIdSchema,
   publicationAttemptIdSchema,
   publicationFailureSchemaV1,
+  publicationObjectIdSchema,
   publicationPreClaimExecutionFailureClassificationSchema,
   publicationWorkflowRunIdSchema,
   PUBLICATION_MAX_ASSET_OBJECTS,
@@ -24,6 +24,7 @@ import {
 
 export const PublicationWorkflowInputSchemaVersion = 1 as const;
 export const PublicationWorkflowClaimedStepInputSchemaVersion = 1 as const;
+export const PublicationWorkflowAssetWorkStepInputSchemaVersion = 1 as const;
 export const PublicationWorkflowFailureStepInputSchemaVersion = 2 as const;
 export const PublicationWorkflowPublishRegistryStepInputSchemaVersion = 1 as const;
 export const PublicationWorkflowStepOutputSchemaVersion = 1 as const;
@@ -84,6 +85,25 @@ export const publicationWorkflowClaimedStepInputCodec = createVersionedEnvelopeC
     ? { ...persisted[0], generation: persisted[1] }
     : persisted.data,
 });
+
+export const publicationWorkflowAssetWorkStepInputDataSchemaV1 = z.object({
+  ...publicationWorkflowClaimedStepInputDataSchemaV1.shape,
+  objectId: publicationObjectIdSchema,
+});
+
+export const publicationWorkflowAssetWorkStepInputEnvelopeSchemaV1 =
+  createEnvelopeSchema(
+    PublicationWorkflowAssetWorkStepInputSchemaVersion,
+    publicationWorkflowAssetWorkStepInputDataSchemaV1,
+  );
+
+export const publicationWorkflowAssetWorkStepInputCodec =
+  createVersionedEnvelopeCodec({
+    schemaVersion: PublicationWorkflowAssetWorkStepInputSchemaVersion,
+    dataSchema: publicationWorkflowAssetWorkStepInputDataSchemaV1,
+    persistedSchema: publicationWorkflowAssetWorkStepInputEnvelopeSchemaV1,
+    migrate: (persisted) => persisted.data,
+  });
 
 /**
  * Core owns the original publication steps. The deprecated finalization phase
@@ -349,6 +369,21 @@ export const publicationWorkflowAssetResultSchema = z.strictObject({
     .safe(),
 });
 
+export const PUBLICATION_ASSET_WORK_CONCURRENCY = 2;
+
+export const publicationWorkflowAssetWorkResultSchema = z.strictObject({
+  objectIds: z.array(publicationObjectIdSchema)
+    .max(PUBLICATION_MAX_ASSET_OBJECTS)
+    .superRefine((objectIds, context) => {
+      if (new Set(objectIds).size !== objectIds.length) {
+        context.addIssue({
+          code: 'custom',
+          message: 'Publication asset work identities must be unique',
+        });
+      }
+    }),
+});
+
 export const publicationWorkflowArtifactResultSchema = z.strictObject({
   artifactSha256: publicationArtifactIdentitySchemaV1.shape.sha256,
   byteLength: publicationArtifactIdentitySchemaV1.shape.byteLength,
@@ -487,6 +522,15 @@ export const publicationWorkflowAssetStepOutputEnvelopeSchemaV1 =
   publicationWorkflowAssetStepOutputContract.envelopeSchema;
 export const publicationWorkflowAssetStepOutputCodec =
   publicationWorkflowAssetStepOutputContract.codec;
+
+const publicationWorkflowAssetWorkStepOutputContract =
+  createCurrentPublicationWorkflowStepOutputContract(
+    publicationWorkflowAssetWorkResultSchema,
+  );
+export const publicationWorkflowAssetWorkStepOutputEnvelopeSchemaV1 =
+  publicationWorkflowAssetWorkStepOutputContract.envelopeSchema;
+export const publicationWorkflowAssetWorkStepOutputCodec =
+  publicationWorkflowAssetWorkStepOutputContract.codec;
 
 const publicationWorkflowArtifactStepOutputContract =
   createPublicationWorkflowStepOutputContract(publicationWorkflowArtifactResultSchema);
@@ -641,6 +685,12 @@ export type PublicationWorkflowClaimedStepInputDataV1 = z.infer<
 export type PublicationWorkflowClaimedStepInputEnvelopeV1 = z.infer<
   typeof publicationWorkflowClaimedStepInputEnvelopeSchemaV1
 >;
+export type PublicationWorkflowAssetWorkStepInputDataV1 = z.infer<
+  typeof publicationWorkflowAssetWorkStepInputDataSchemaV1
+>;
+export type PublicationWorkflowAssetWorkStepInputEnvelopeV1 = z.infer<
+  typeof publicationWorkflowAssetWorkStepInputEnvelopeSchemaV1
+>;
 export type PublicationWorkflowFailureStepInputDataV1 = z.infer<
   typeof publicationWorkflowFailureStepInputDataSchemaV1
 >;
@@ -692,6 +742,9 @@ export type PublicationWorkflowPlanResult = z.infer<
 export type PublicationWorkflowAssetResult = z.infer<
   typeof publicationWorkflowAssetResultSchema
 >;
+export type PublicationWorkflowAssetWorkResult = z.infer<
+  typeof publicationWorkflowAssetWorkResultSchema
+>;
 export type PublicationWorkflowArtifactResult = z.infer<
   typeof publicationWorkflowArtifactResultSchema
 >;
@@ -718,6 +771,9 @@ export type PublicationWorkflowPlanStepOutputEnvelopeV1 = z.infer<
 >;
 export type PublicationWorkflowAssetStepOutputEnvelopeV1 = z.infer<
   typeof publicationWorkflowAssetStepOutputEnvelopeSchemaV1
+>;
+export type PublicationWorkflowAssetWorkStepOutputEnvelopeV1 = z.infer<
+  typeof publicationWorkflowAssetWorkStepOutputEnvelopeSchemaV1
 >;
 export type PublicationWorkflowArtifactStepOutputEnvelopeV1 = z.infer<
   typeof publicationWorkflowArtifactStepOutputEnvelopeSchemaV1
@@ -776,7 +832,13 @@ export interface WorkshopPublicationWorkflowStepService {
     address: PublicationWorkflowRunAddressV1,
   ): Promise<PublicationWorkflowClaimResult>;
   planObjects(fence: PublicationWorkflowFence): Promise<PublicationWorkflowPlanResult>;
-  publishAssets(fence: PublicationWorkflowFence): Promise<PublicationWorkflowAssetResult>;
+  listUnverifiedAssetObjectIds(
+    fence: PublicationWorkflowFence,
+  ): Promise<PublicationWorkflowAssetWorkResult>;
+  publishAsset(
+    fence: PublicationWorkflowFence,
+    objectId: string,
+  ): Promise<PublicationWorkflowAssetResult>;
   buildAndPublishArtifact(
     fence: PublicationWorkflowFence,
   ): Promise<PublicationWorkflowArtifactResult>;

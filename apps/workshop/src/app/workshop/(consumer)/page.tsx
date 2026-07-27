@@ -5,7 +5,9 @@ import {
   parseDirectorySearchParams,
   type DirectorySearchParams,
 } from '@/modules/registry/domain';
-import { ConsumerDirectoryPage } from '@/modules/registry/ui/client';
+import {
+  WorkshopPreviewConsumerDirectoryPage,
+} from '@/modules/local-preview/ui/session/WorkshopPreviewRegistryPages';
 
 import {
   isPublicRegistryNotFound,
@@ -47,5 +49,10 @@ export default async function WorkshopDirectoryPage({
     if (isPublicRegistryNotFound(error)) notFound();
     throw error;
   }
-  return <ConsumerDirectoryPage initialProjection={result} query={query} />;
+  return (
+    <WorkshopPreviewConsumerDirectoryPage
+      initialProjection={result}
+      query={query}
+    />
+  );
 }

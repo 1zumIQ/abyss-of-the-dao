@@ -3,8 +3,10 @@ import 'server-only';
 import { WorkshopIdentityError } from '@/modules/identity/domain';
 import {
   commitWorkshopProfileMutation,
-  type WorkshopRequestIdentity,
-} from '@/modules/identity/server';
+} from '@/modules/identity/server/profile-persistence';
+import type {
+  WorkshopRequestIdentity,
+} from '@/modules/identity/server/request-actor';
 import {
   acquireReviewClaimCommandSchemaV1,
   approveSubmissionCommandSchemaV1,
@@ -23,7 +25,7 @@ import {
   type ReleaseReviewClaimCommandV1,
   type ReviewClaimTransportV1,
   type ReviewDecisionTransportV1,
-  type ReviewDiffMetadataTransportV1,
+  type ReviewDiffDataTransportV1,
   type ReviewQueueTransportV1,
   type ReviewSubmissionDetailTransportV1,
   type ReviewSubmissionEntryRawTransportV1,
@@ -37,7 +39,7 @@ import {
   projectAuthorSubmissionRejectionTransport,
   projectReviewClaimTransport,
   projectReviewDecisionTransport,
-  projectReviewDiffMetadataTransport,
+  projectReviewDiffTransport,
   projectReviewQueueTransport,
   projectReviewSubmissionDetailTransport,
   projectReviewSubmissionSectionTransport,
@@ -128,7 +130,7 @@ export type WorkshopReviewRequestService = Readonly<{
     request: Request,
     command: GetReviewSubmissionCommandV1,
     environment?: WorkshopEnvironment,
-  ) => Promise<ReviewDiffMetadataTransportV1>;
+  ) => Promise<ReviewDiffDataTransportV1>;
   getRejection: (
     request: Request,
     command: GetReviewSubmissionCommandV1,
@@ -421,7 +423,7 @@ export function createWorkshopReviewRequestService<Transaction>(
     getDiff(request, command, environment) {
       return read(
         request,
-        async (actor, transaction) => projectReviewDiffMetadataTransport(
+        async (actor, transaction) => projectReviewDiffTransport(
           await review.getDiff(
             actor,
             transaction,

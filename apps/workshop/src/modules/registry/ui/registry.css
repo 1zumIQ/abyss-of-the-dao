@@ -383,6 +383,11 @@ a.c-pub-byline:hover strong {
   text-underline-offset: 0.2em;
 }
 
+.c-pub-registry-notice {
+  padding-block: var(--space-2);
+  color: var(--text-muted);
+}
+
 .c-pub-missing {
   margin-block: var(--space-8);
 }
@@ -416,6 +421,11 @@ a.c-pub-byline:hover strong {
 .c-pub-readme h5,
 .c-pub-readme h6 {
   margin: 1.75em 0 0.65em;
+  scroll-margin-block-start: calc(
+    var(--mobile-shell-topbar-size, 4rem)
+    + env(safe-area-inset-top, 0rem)
+    + 1rem
+  );
   font-family: var(--font-serif);
   line-height: 1.3;
 }
@@ -827,8 +837,25 @@ a.c-pub-byline:hover strong {
 
 /* ---- 响应式 ---- */
 @media (max-width: 40rem) {
-  /* 搜索/类型筛选迁移到移动端顶栏搜索按钮与折叠菜单 */
+  /*
+   * SSR keeps the native GET form usable without JavaScript. Hydration marks
+   * the page enhanced only after the mobile top-bar controls are operational.
+   */
   .c-pub-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+  }
+
+  .c-pub-filters__search {
+    grid-column: 1 / -1;
+  }
+
+  .c-pub-filters > .c-select {
+    width: 100%;
+  }
+
+  html[data-workshop-directory-enhanced="true"] .c-pub-filters {
     display: none;
   }
 
@@ -876,6 +903,23 @@ a.c-pub-byline:hover strong {
   .c-pub-filter-sheet__option svg {
     inline-size: 1.125rem;
     block-size: 1.125rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .c-pub-card,
+  .c-pub-profile,
+  .c-pub-inventory,
+  .c-pub-content__detail,
+  .c-pub-filter-sheet__option {
+    border-color: CanvasText;
+  }
+
+  .c-pub-filter-sheet__option[aria-checked="true"] {
+    color: HighlightText;
+    background: Highlight;
+    border-color: Highlight;
+    forced-color-adjust: none;
   }
 }
 

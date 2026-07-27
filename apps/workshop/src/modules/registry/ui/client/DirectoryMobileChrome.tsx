@@ -2,7 +2,12 @@
 
 import { Check } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import {
+  type KeyboardEvent,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import {
   MobileShellChrome,
@@ -16,12 +21,13 @@ import {
   WorkshopDrawerTitle,
   WorkshopOverlayBody,
   WorkshopOverlayHeader,
-} from '@/modules/shell/ui';
+} from '@/modules/shell/ui/WorkshopOverlay';
 
 import {
   workshopDirectoryPath,
   type PublicDirectoryQuery,
 } from '@/modules/registry/domain';
+import { resolveRovingFocusIndex } from '@/modules/shell/ui/roving-focus';
 
 const DIRECTORY_TYPE_OPTIONS = [
   { value: 'all', label: '全部类型' },
@@ -37,7 +43,20 @@ export function DirectoryMobileChrome({ query }: { query: PublicDirectoryQuery }
   const router = useRouter();
   const [searchDraft, setSearchDraft] = useState(query.query ?? '');
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+  const [filterTypeDraft, setFilterTypeDraft] = useState(query.type);
   const lastPushedQueryRef = useRef(query.query ?? '');
+  const filterReturnFocusRef = useRef<(() => void) | null>(null);
+  const filterRadioRefs = useRef(new Map<
+    (typeof DIRECTORY_TYPE_OPTIONS)[number]['value'],
+    HTMLButtonElement
+  >());
+
+  useEffect(() => {
+    document.documentElement.dataset.workshopDirectoryEnhanced = 'true';
+    return () => {
+      delete document.documentElement.dataset.workshopDirectoryEnhanced;
+    };
+  }, []);
 
   useEffect(() => {
     const urlQuery = query.query ?? '';
@@ -59,9 +78,13 @@ export function DirectoryMobileChrome({ query }: { query: PublicDirectoryQuery }
 
   const activeFilterCount = (query.query ? 1 : 0) + (query.type !== 'all' ? 1 : 0);
 
-  function selectType(type: (typeof DIRECTORY_TYPE_OPTIONS)[number]['value']): void {
+  function selectType(
+    type: (typeof DIRECTORY_TYPE_OPTIONS)[number]['value'],
+    close = true,
+  ): void {
+    setFilterTypeDraft(type);
     router.replace(workshopDirectoryPath({ query: query.query, type }));
-    setFilterSheetOpen(false);
+    if (close) setFilterSheetOpen(false);
   }
 
   function clearFilters(): void {
@@ -78,7 +101,11 @@ export function DirectoryMobileChrome({ query }: { query: PublicDirectoryQuery }
         activeFilterCount={activeFilterCount}
         ariaLabel="公开目录筛选操作"
         resetDisabled={activeFilterCount === 0}
-        onOpenFilters={() => setFilterSheetOpen(true)}
+        onOpenFilters={(restoreMenuTriggerFocus) => {
+          filterReturnFocusRef.current = restoreMenuTriggerFocus;
+          setFilterTypeDraft(query.type);
+          setFilterSheetOpen(true);
+        }}
         onResetFilters={clearFilters}
       />
     ),
@@ -104,6 +131,15 @@ export function DirectoryMobileChrome({ query }: { query: PublicDirectoryQuery }
         <WorkshopDrawerContent
           side="bottom"
           className="c-pub-filter-sheet"
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            filterRadioRefs.current.get(filterTypeDraft)?.focus({ preventScroll: true });
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            filterReturnFocusRef.current?.();
+            filterReturnFocusRef.current = null;
+          }}
         >
           <WorkshopOverlayHeader>
             <WorkshopDrawerTitle>公开目录筛选</WorkshopDrawerTitle>
@@ -116,17 +152,36 @@ export function DirectoryMobileChrome({ query }: { query: PublicDirectoryQuery }
             role="radiogroup"
             aria-label="内容类型"
           >
-            {DIRECTORY_TYPE_OPTIONS.map((option) => (
+            {DIRECTORY_TYPE_OPTIONS.map((option, index) => (
               <button
                 key={option.value}
                 type="button"
                 role="radio"
-                aria-checked={query.type === option.value}
+                aria-checked={filterTypeDraft === option.value}
                 className="c-pub-filter-sheet__option"
+                ref={(node) => {
+                  if (node) filterRadioRefs.current.set(option.value, node);
+                  else filterRadioRefs.current.delete(option.value);
+                }}
+                tabIndex={filterTypeDraft === option.value ? 0 : -1}
                 onClick={() => selectType(option.value)}
+                onKeyDown={(event: KeyboardEvent<HTMLButtonElement>) => {
+                  const nextIndex = resolveRovingFocusIndex(
+                    event.key,
+                    index,
+                    DIRECTORY_TYPE_OPTIONS.length,
+                    'both',
+                  );
+                  if (nextIndex === null) return;
+                  event.preventDefault();
+                  const next = DIRECTORY_TYPE_OPTIONS[nextIndex];
+                  if (!next) return;
+                  selectType(next.value, false);
+                  filterRadioRefs.current.get(next.value)?.focus({ preventScroll: true });
+                }}
               >
                 <span>{option.label}</span>
-                {query.type === option.value ? <Check aria-hidden="true" /> : null}
+                {filterTypeDraft === option.value ? <Check aria-hidden="true" /> : null}
               </button>
             ))}
           </WorkshopOverlayBody>

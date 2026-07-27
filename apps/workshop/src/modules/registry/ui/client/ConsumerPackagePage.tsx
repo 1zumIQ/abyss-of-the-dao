@@ -2,24 +2,30 @@
 
 import { useMemo } from 'react';
 
+import type {
+  ConsumerRegistryActionSlots,
+} from '@/modules/registry/ui/ConsumerRegistryActionSlots';
 import { ConsumerMissingContent } from './ConsumerMissingContent';
 import {
   ConsumerPackageWithoutInstallableReleaseView,
   ConsumerReleaseView,
 } from './ConsumerReleaseView';
-import {
-  ExactReleaseIntentActions,
-  UnavailablePackageIntentActions,
-} from './PackageIntentActions';
 import { usePinnedPackageProjection } from './use-pinned-consumer-projection';
 
 export function ConsumerPackagePage({
+  actionSlots,
   initialProjection,
   packageId,
 }: Readonly<{
+  actionSlots: ConsumerRegistryActionSlots;
   initialProjection: unknown | null;
   packageId: string;
 }>) {
+  const {
+    ExactReleaseAction,
+    RegistryStatus,
+    UnavailablePackageAction,
+  } = actionSlots;
   const query = useMemo(() => ({
     kind: 'latest-package' as const,
     packageId,
@@ -34,29 +40,35 @@ export function ConsumerPackagePage({
     return (
       <ConsumerMissingContent
         checking={pinned.status === 'loading'}
+        onRetry={pinned.retry}
         unavailable={pinned.unavailable}
       />
     );
   }
   const release = page.detail.latestRelease;
   const actions = release === null ? (
-    <UnavailablePackageIntentActions
+    <UnavailablePackageAction
       packageId={page.detail.packageId}
       interactive={pinned.interactive}
-      status={pinned.status}
     />
   ) : (
-    <ExactReleaseIntentActions
+    <ExactReleaseAction
       packageId={release.packageId}
       version={release.version}
       availability={release.availability}
       interactive={pinned.interactive}
-      status={pinned.status}
     />
   );
 
   return (
     <div data-registry-source={pinned.source}>
+      <div className="l-container">
+        <RegistryStatus
+          interactive={pinned.interactive}
+          onRetry={pinned.retry}
+          status={pinned.status}
+        />
+      </div>
       {release === null ? (
         <ConsumerPackageWithoutInstallableReleaseView
           actions={actions}

@@ -875,6 +875,9 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 5.9.3
+      undici:
+        specifier: 'catalog:'
+        version: 8.4.1
       vercel:
         specifier: 'catalog:'
         version: 56.2.1(@emnapi/core@1.11.1)(@emnapi/runtime@1.11.1)(encoding@0.1.13)(supports-color@8.1.1)

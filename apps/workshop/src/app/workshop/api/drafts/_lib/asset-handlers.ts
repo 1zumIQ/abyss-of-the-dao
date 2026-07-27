@@ -6,7 +6,9 @@ import {
   renameDraftAssetCommandSchemaV1,
   workshopDraftIdSchema,
 } from '@/modules/authoring/domain';
-import type { WorkshopAuthoringRequestService } from '@/modules/authoring/server';
+import type {
+  WorkshopAuthoringRequestService,
+} from '@/modules/authoring/server/request-service';
 import { assetIdSchema } from '@/modules/content/domain';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';

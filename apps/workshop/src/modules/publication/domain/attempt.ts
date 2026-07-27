@@ -4,8 +4,7 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import { releasePublicationIdSchema } from '@/modules/review/domain';
-
+import { releasePublicationIdSchema } from './release-publication';
 import {
   publicationAttemptIdSchema,
   publicationFailureDataSchemaV1,

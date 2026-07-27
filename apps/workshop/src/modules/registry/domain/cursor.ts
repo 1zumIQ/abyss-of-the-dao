@@ -5,7 +5,8 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import { publisherIdSchema, sha256Schema } from '@/modules/content/domain';
+import { publisherIdSchema } from '@/modules/content/domain';
+import { sha256Schema } from '@/modules/content/domain';
 import {
   packageIdSchemaV1,
   resolutionNodeIdSchemaV1,

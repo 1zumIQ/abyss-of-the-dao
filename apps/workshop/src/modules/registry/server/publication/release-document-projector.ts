@@ -2,24 +2,39 @@ import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
-import {
-  packageReleaseAuthoringSnapshotDataSchemaV1,
-  privateStoreIdentityForEnvironment,
-  publicationObjectLedgerDataSchemaV2,
-  type VerifiedPublicationObjectLedgerDataV2,
+import type {
+  PackageReleasePrivateDataV3,
+  PublicationBuildDataV1,
+  PublicationObjectLedgerDataV2,
+  VerifiedPublicationObjectLedgerDataV2,
 } from '@/modules/publication/domain';
-import {
-  decodePersistedPublicationBuild,
-  projectPackageRelease,
-  publicationCanonicalIdentity,
-  type PublicationFinalizationRead,
-} from '@/modules/publication/server';
+import type {
+  PublicationFinalizationRead,
+} from '@/modules/publication/server/persistence';
 import {
   ReleaseDocumentSchemaVersion,
   releaseDocumentWireSchemaV2,
   type ReleaseDocumentWireV2,
 } from '@/modules/registry/domain';
 import { cardComponentIdSchemaV1 } from '@/modules/resolution/domain';
+import type { SubmissionContentDataV1 } from '@/modules/validation/domain';
+
+export type RegistryReleaseDocumentPublicationPort = Readonly<{
+  decodeBuild(input: unknown, expectedHash: string): PublicationBuildDataV1;
+  canonicalIdentity(value: unknown): Readonly<{
+    sha256: string;
+    payloadBytes: number;
+  }>;
+  parseSubmissionContentEnvelope(input: unknown): SubmissionContentDataV1;
+  parseObjectLedger(input: unknown): PublicationObjectLedgerDataV2;
+  privateStoreIdentityForEnvironment(
+    environment: 'preview' | 'production',
+  ): string;
+  projectPackageRelease(
+    read: PublicationFinalizationRead,
+    publishedAt: string,
+  ): PackageReleasePrivateDataV3;
+}>;
 
 export class RegistryReleaseDocumentProjectionError extends Error {
   readonly code = 'REGISTRY_RELEASE_DOCUMENT_PROJECTION_INVALID' as const;
@@ -40,8 +55,9 @@ function equalCanonical(left: unknown, right: unknown): boolean {
 
 function parseVerifiedArtifact(
   input: PublicationFinalizationRead['artifact'],
+  publication: RegistryReleaseDocumentPublicationPort,
 ): PublicationFinalizationRead['artifact'] {
-  const ledger = publicationObjectLedgerDataSchemaV2.parse(input);
+  const ledger = publication.parseObjectLedger(input);
   if (
     ledger.status !== 'verified'
     || ledger.object.kind !== 'artifact'
@@ -57,8 +73,9 @@ function parseVerifiedArtifact(
 
 function parseVerifiedAsset(
   input: PublicationFinalizationRead['assets'][number],
+  publication: RegistryReleaseDocumentPublicationPort,
 ): PublicationFinalizationRead['assets'][number] {
-  const ledger = publicationObjectLedgerDataSchemaV2.parse(input);
+  const ledger = publication.parseObjectLedger(input);
   if (
     ledger.status !== 'verified'
     || ledger.object.kind !== 'asset'
@@ -79,16 +96,17 @@ function exactSet(left: readonly string[], right: readonly string[]): boolean {
 
 function requireFrozenPublicationFacts(
   read: PublicationFinalizationRead,
+  publication: RegistryReleaseDocumentPublicationPort,
 ): PublicationFinalizationRead {
-  const build = decodePersistedPublicationBuild(
+  const build = publication.decodeBuild(
     read.build.envelope,
     read.build.hash,
-  ).data;
+  );
   if (!equalCanonical(build, read.build.data)) return fail();
 
   const plan = build.buildPlan.data;
   const lineage = plan.sourceLineage;
-  const submissionIdentity = publicationCanonicalIdentity(
+  const submissionIdentity = publication.canonicalIdentity(
     read.submissionContent.envelope,
   );
   if (
@@ -98,14 +116,17 @@ function requireFrozenPublicationFacts(
   ) {
     return fail();
   }
-  const frozenSubmissionContent = packageReleaseAuthoringSnapshotDataSchemaV1
-    .shape.content.parse(read.submissionContent.envelope).data;
+  const frozenSubmissionContent = publication.parseSubmissionContentEnvelope(
+    read.submissionContent.envelope,
+  );
   if (!equalCanonical(frozenSubmissionContent, read.submissionContent.data)) {
     return fail();
   }
 
-  const artifact = parseVerifiedArtifact(read.artifact);
-  const assets = Object.freeze(read.assets.map(parseVerifiedAsset));
+  const artifact = parseVerifiedArtifact(read.artifact, publication);
+  const assets = Object.freeze(
+    read.assets.map((asset) => parseVerifiedAsset(asset, publication)),
+  );
   const ledgers: readonly VerifiedPublicationObjectLedgerDataV2[] = [
     ...assets,
     artifact,
@@ -147,7 +168,7 @@ function requireFrozenPublicationFacts(
       || ledger.storeIdentity !== (
         ledger.store === 'public'
           ? plan.publicStoreIdentity
-          : privateStoreIdentityForEnvironment(plan.environment)
+          : publication.privateStoreIdentityForEnvironment(plan.environment)
       )
       || ledger.publicOrigin !== plan.publicOrigin
     ) {
@@ -186,12 +207,16 @@ function requireFrozenPublicationFacts(
  */
 export function projectReleaseDocumentWireV2(
   read: PublicationFinalizationRead,
+  publication: RegistryReleaseDocumentPublicationPort,
 ): ReleaseDocumentWireV2 {
   try {
-    const frozen = requireFrozenPublicationFacts(read);
+    const frozen = requireFrozenPublicationFacts(read, publication);
     // This canonical projector closes manifest, authoring, relation, entry,
     // artifact, and asset inventories before any public field is selected.
-    const release = projectPackageRelease(frozen, frozen.build.data.builtAt);
+    const release = publication.projectPackageRelease(
+      frozen,
+      frozen.build.data.builtAt,
+    );
     const content = release.authoringSnapshot.data.content.data;
     const entriesById = new Map(release.entries.map((entry) => [entry.entryId, entry]));
     const assetsById = new Map(release.assets.map((asset) => [asset.assetId, asset]));

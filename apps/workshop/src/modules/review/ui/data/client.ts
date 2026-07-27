@@ -2,10 +2,12 @@
 
 import {
   reviewQueueTransportResponseSchemaV1,
+  reviewDiffDataTransportResponseSchemaV1,
   reviewSubmissionDetailTransportResponseSchemaV1,
   reviewSubmissionSectionTransportResponseSchemaV1,
   type ListReviewQueueQueryV1,
   type ReviewQueueTransportV1,
+  type ReviewDiffDataTransportV1,
   type ReviewSubmissionDetailTransportV1,
   type ReviewSubmissionSectionQueryV1,
   type ReviewSubmissionSectionTransportV1,
@@ -23,6 +25,7 @@ import {
 import {
   reviewPublicationApiPath,
   reviewQueueApiPath,
+  reviewSubmissionDiffApiPath,
   reviewSubmissionApiPath,
   reviewSubmissionSectionApiPath,
 } from './routes';
@@ -42,6 +45,15 @@ export async function getReviewSubmission(
   return (await requestWorkshopData(
     reviewSubmissionApiPath(submissionId),
     reviewSubmissionDetailTransportResponseSchemaV1,
+  )).data;
+}
+
+export async function getReviewSubmissionDiff(
+  submissionId: string,
+): Promise<ReviewDiffDataTransportV1> {
+  return (await requestWorkshopData(
+    reviewSubmissionDiffApiPath(submissionId),
+    reviewDiffDataTransportResponseSchemaV1,
   )).data;
 }
 

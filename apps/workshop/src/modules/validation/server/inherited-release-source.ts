@@ -1,8 +1,10 @@
 import 'server-only';
 
 import type { DraftAssetV1 } from '@/modules/content/domain';
-import { packageReleaseAuthoringSnapshotCodec } from '@/modules/publication/domain';
-import type { ValidationAssetSourceV1 } from '@/modules/validation/domain';
+import type {
+  SubmissionContentDataV1,
+  ValidationAssetSourceV1,
+} from '@/modules/validation/domain';
 
 import { sha256CanonicalJson } from './canonical';
 
@@ -47,12 +49,32 @@ export type InheritedReleaseValidationProjection = Readonly<{
   assetSources: Readonly<Record<string, ValidationAssetSourceV1>>;
 }>;
 
+export type ValidationReleaseAuthoringSnapshot = Readonly<{
+  releaseId: string;
+  packageRecordId: string;
+  packageId: string;
+  version: string;
+  sourceSubmissionId: string;
+  sourceContentHash: string;
+  environment: 'preview' | 'production';
+  content: Readonly<{
+    schemaVersion: 1;
+    data: SubmissionContentDataV1;
+  }>;
+}>;
+
+/**
+ * Publication owns the persisted snapshot codec. Validation consumes only this
+ * decoding port so its database adapter never reaches into publication.
+ */
+export interface ValidationReleaseAuthoringSnapshotDecoder {
+  decode(persisted: unknown): ValidationReleaseAuthoringSnapshot;
+}
+
 function sameReleasedAsset(
   assetId: string,
   release: ValidationBaseReleaseRow,
-  snapshotAsset: ReturnType<
-    typeof packageReleaseAuthoringSnapshotCodec.decode
-  >['data']['content']['data']['assets'][string],
+  snapshotAsset: SubmissionContentDataV1['assets'][string],
   row: ValidationBaseReleaseAssetRow,
 ): boolean {
   const source = snapshotAsset.source;
@@ -87,6 +109,7 @@ export function projectInheritedReleaseValidationSources(input: Readonly<{
   release: ValidationBaseReleaseRow;
   snapshot: ValidationBaseReleaseSnapshotRow;
   releaseAssets: readonly ValidationBaseReleaseAssetRow[];
+  releaseAuthoringSnapshotDecoder: ValidationReleaseAuthoringSnapshotDecoder;
 }>): InheritedReleaseValidationProjection | null {
   const {
     packageRecordId,
@@ -97,6 +120,7 @@ export function projectInheritedReleaseValidationSources(input: Readonly<{
     release,
     snapshot,
     releaseAssets,
+    releaseAuthoringSnapshotDecoder,
   } = input;
 
   try {
@@ -114,9 +138,9 @@ export function projectInheritedReleaseValidationSources(input: Readonly<{
       return null;
     }
 
-    const decoded = packageReleaseAuthoringSnapshotCodec.decode(
+    const decoded = releaseAuthoringSnapshotDecoder.decode(
       snapshot.snapshotEnvelope,
-    ).data;
+    );
     if (
       decoded.releaseId !== release.releaseId
       || decoded.packageRecordId !== packageRecordId

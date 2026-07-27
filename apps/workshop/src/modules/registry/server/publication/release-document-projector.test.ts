@@ -18,7 +18,10 @@ import {
   releaseAssetPathname,
   type FrozenPublicationPlanV2,
 } from '@/modules/publication/domain';
-import type { PublicationFinalizationRead } from '@/modules/publication/server';
+import {
+  workshopRegistryPublicationBusinessPort,
+  type PublicationFinalizationRead,
+} from '@/modules/publication/server';
 import {
   encodeRegistryCanonicalJson,
   releaseDocumentWireSchemaV2,
@@ -520,7 +523,10 @@ function fixture(): PublicationFinalizationRead {
 describe('ReleaseDocument publication projector', () => {
   it('projects the complete strict public wire deterministically', () => {
     const input = fixture();
-    const projected = projectReleaseDocumentWireV2(input);
+    const projected = projectReleaseDocumentWireV2(
+      input,
+      workshopRegistryPublicationBusinessPort,
+    );
     const reversedInput = { ...input, assets: [...input.assets].reverse() };
 
     expect(projected).toEqual({
@@ -586,7 +592,10 @@ describe('ReleaseDocument publication projector', () => {
     expect(releaseDocumentWireSchemaV2.parse(projected)).toEqual(projected);
     expect(encodeRegistryCanonicalJson(
       releaseDocumentWireSchemaV2,
-      projectReleaseDocumentWireV2(reversedInput),
+      projectReleaseDocumentWireV2(
+        reversedInput,
+        workshopRegistryPublicationBusinessPort,
+      ),
     ).canonicalJson).toBe(encodeRegistryCanonicalJson(
       releaseDocumentWireSchemaV2,
       projected,
@@ -645,7 +654,10 @@ describe('ReleaseDocument publication projector', () => {
       };
     }],
   ])('rejects a mutable %s that differs from the frozen envelope', (_label, mutate) => {
-    expect(() => projectReleaseDocumentWireV2(mutate(fixture())))
+    expect(() => projectReleaseDocumentWireV2(
+      mutate(fixture()),
+      workshopRegistryPublicationBusinessPort,
+    ))
       .toThrow(RegistryReleaseDocumentProjectionError);
   });
 
@@ -719,7 +731,10 @@ describe('ReleaseDocument publication projector', () => {
       },
     })],
   ])('fails closed on a %s mismatch', (_label, mutate) => {
-    expect(() => projectReleaseDocumentWireV2(mutate(fixture())))
+    expect(() => projectReleaseDocumentWireV2(
+      mutate(fixture()),
+      workshopRegistryPublicationBusinessPort,
+    ))
       .toThrow(RegistryReleaseDocumentProjectionError);
   });
 });

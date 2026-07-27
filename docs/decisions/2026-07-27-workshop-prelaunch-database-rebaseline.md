@@ -23,10 +23,10 @@ Workshop 在八天内形成了 25 条、约 744 KiB 的内测 migration。2026-0
   `2026-07-26T03:10:29.698Z`；
 - 43 张 Workshop 表合计 38 行，其中 19 张非空；未读取任何行内容。
 
-该观察证明执行时不能假定空库，但不再阻止已获准的数据丢弃。外部执行仍处于
-pending：必须先轮换事故涉及的 Preview 凭据并验证旧值失效，通过全部本地门禁，
-冻结所有 writer/Cron/Workflow/maintenance/deployment，再对每个目标做 fresh
-identity、PostgreSQL version、journal 与 durable row-count preflight。
+该观察证明执行时不能假定空库，但不再阻止已获准的数据丢弃。全部本地门禁现已
+通过；外部执行仍处于 pending：必须先轮换事故涉及的 Preview 凭据并验证旧值
+失效，冻结所有 writer/Cron/Workflow/maintenance/deployment，再对每个目标做
+fresh identity、PostgreSQL version、journal 与 durable row-count preflight。
 Production 的 server major、journal 与 durable row counts 仍未核验；只有
 Preview 重建、migration、catalog parity、readiness 与关键流程全部通过后才能
 处理 Production。
@@ -124,9 +124,9 @@ rebaseline 不能只运行一次 `drizzle-kit generate` 后删除旧文件。
    - 后续 migration 的真实 expand/contract upgrade。
    不删除仍能证明业务 invariant 的 integration tests。
 7. 本地变更通过 `db:check`、`db:verify-rebaseline`、
-   `db:verify-rebaseline:pg17`、Workshop unit/integration、module boundaries
-   与 Production build 后，才具备请求外部操作的必要条件；这些检查本身不解除
-   数据前置条件。
+   `db:verify-current-lineage`、`db:verify:pg17`、Workshop unit/integration、
+   module boundaries 与 Production build 后，才具备外部操作的必要条件；
+   这些检查本身不解除凭据轮换、writer freeze 与 fresh preflight 前置条件。
 8. 外部重建顺序固定为：
    - 先暂停可能写库的 Workshop 入口、Cron、Workflow、maintenance 与部署；
    - 在同一冻结窗口内，分环境重新记录 database identifier、PostgreSQL major、
@@ -136,14 +136,44 @@ rebaseline 不能只运行一次 `drizzle-kit generate` 后删除旧文件。
      动作有效；
    - 删除并重建 Preview；
    - 执行新 journal，验证 schema/readiness/关键流程；
-   - 再次请求用户确认；
    - 删除并重建 Production，执行同一 journal 并验证；
    - 恢复入口。
-9. 本 ADR 不授权删除数据库、修改远端环境变量、运行 Production migration 或
-   部署。每个外部破坏性动作仍需单独明确授权。
+9. 当前整改任务已条件授权精确核验后的 Workshop Preview 与 Production
+   数据库丢弃/重建；满足全部前置条件且目标身份完全匹配时无需重复请求同一
+   授权。该授权不包含 Blob、Redis、其它数据库、部署、release 或 push，也不
+   允许为绕过 Sensitive Environment Variable 而复制应用凭据。
 10. 两个数据库完成重建后，本 ADR 的 rebaseline 例外结束。新基线与所有后续
     migration 不可改写；后续变更使用短小的
     expand/backfill/validate/contract migration。
+
+### Post-baseline phase ownership
+
+Initial pair 后、首次远端重建前形成的 review queue projection、validation
+execution limits、image normalization permits 与 authoring Draft slices
+不进入 baseline/integrity。image permits 是只增加新 table/constraints/index
+且不重写历史行的独立 `expand`；其余需要历史数据收紧的变更不能把全表
+mutation、constraint validation、`SET NOT NULL` 和 trigger replacement 混入
+同一个 `expand`，必须按 `expand -> backfill -> validate -> contract` 连续记录。
+旧 constraint 保留到 contract，backfill 只补 `NULL` 且不覆盖较新 writer 值。
+Draft expand 的 insert initializer 兼容未提供 base identity 的旧 writer；
+contract 后同一 trigger 继续填充缺省值并强制 initial base identity 相等，不能
+以收紧列为由删除。当前获准的 freeze + rebuild 可以让这些 phase 在同一冻结
+窗口连续执行，但 phase 独立事务、timeout budget、失败后的精确 journal prefix
+和旧/新 writer compatibility 仍是发布契约。
+
+Drizzle snapshot 记录每个 phase 可表达的结构状态，包括 nullable、旧/新
+constraint 并存和最终 rename；其 metadata schema 不包含 PostgreSQL
+`convalidated`，因此 `NOT VALID -> VALIDATE` 的事实只由 migration SQL、逐 phase
+upgrade tests 和 final catalog policy gate 拥有。最终 catalog 必须拒绝任何未
+validated constraint、disabled trigger 或 invalid/unready index。
+
+Draft contract 的跨行事实不进入 Drizzle snapshot：父 row CAS 与 slice write
+使用 PostgreSQL 17 的 transaction identity fence；slice guard 以
+`parent.xmin = pg_current_xact_id()::xid` 证明当前事务拥有父 tuple，deferred
+current-revision trigger 再以父、slice `xmin` 直接比较证明提交闭包。Validation
+snapshot trigger 必须从 immutable base 按 owning addresses 物化 fixed、entry
+和 style slices，并解释 entry/style tombstone；不能再把 base JSON 当成当前
+Draft，也不能只信 source hash。
 
 ## Integrity SQL ownership
 
@@ -189,7 +219,7 @@ rebaseline 不能只运行一次 `drizzle-kit generate` 后删除旧文件。
   对应 snapshots SHA-256 分别为
   `8e18df62df78a1b79eb57a41bfcd1be9a07af523f4326493eb73d570b1fecde8`
   与 `47cb7f3bce84eb50f9129c22882a7b7e7a9aa1f8094607b50ab7914c3eb910bf`，
-  新 journal SHA-256 为
+  initial-pair-only journal SHA-256 为
   `0ce962cfb8dd3702e7e0e8f994a45bb024b4fe168d777e1a141c9d941afc0350`；
 - 本地官方 PostgreSQL 17.10 容器
   `postgres@sha256:a426e44bac0b759c95894d68e1a0ac03ecc20b619f498a91aae373bf06d8508d`
@@ -202,19 +232,27 @@ rebaseline 不能只运行一次 `drizzle-kit generate` 后删除旧文件。
   且差异为 0；最终为 43 tables、77 functions、86 triggers、0 个 PG18
   `contype = 'n'`，77/77 functions 为 invoker 且 search path 固定。验证器
   已清理自己创建的临时容器与目录。
+- current lineage 由 initial pair 加 13 条 forward-only phase migration 构成，
+  共 15 条；PGlite 与官方 PostgreSQL 17.10 均为 first apply 15、second apply
+  0，最终 catalog difference 0，包含 510 constraints、210 indexes、
+  86/86 hardened functions 与 95 triggers。官方 PG17 suite 还验证
+  fresh/current/replica/combined 路径与真实双连接竞争的 1 winner/1 loser，
+  并对 Draft slice WAL 设置自动预算。
 
 本地重现命令：
 
 ```sh
 pnpm --filter @daoyuan/workshop db:check
 pnpm --filter @daoyuan/workshop db:verify-rebaseline
+pnpm --filter @daoyuan/workshop db:verify-current-lineage
 # 需先显式缓存上面的固定 image digest；命令自身不拉取镜像、不联网
-pnpm --filter @daoyuan/workshop db:verify-rebaseline:pg17
+pnpm --filter @daoyuan/workshop db:verify:pg17
 ```
 
 数据库 focused suite 为 8 files / 75 tests 全部通过，Workshop
-production/test TypeScript 检查通过。本轮全量 unit 的数据库测试均通过；整仓
-最终门禁仍由总整改任务统一收口，不以本 ADR 替代。
+production/test TypeScript 检查通过。本轮全量 unit 的数据库测试及整仓最终
+门禁均已通过；最终命令和计数由总整改规格的 `E-ALL-001` 统一登记，不以本
+ADR 建立第二份证据账本。
 
 ### 外部证据与阻塞
 
@@ -264,4 +302,4 @@ production/test TypeScript 检查通过。本轮全量 unit 的数据库测试�
 | D-002 | 是否保留 25 条内测 migration | Rejected | 建立新的当前状态基线 |
 | D-003 | 是否只依赖 Drizzle generated SQL | Rejected | 另设最终 integrity migration |
 | D-004 | 是否原地改写已执行 migration | Rejected | 通过数据库重建切换到新 journal |
-| D-005 | 本 ADR 是否授权外部重建 | Accepted conditionally | 本任务已授权精确核验后的两库重建；凭据轮换、本地全门禁、writer freeze、fresh preflight 与 Preview → Production 顺序是强制前置条件 |
+| D-005 | 本 ADR 是否授权外部重建 | Accepted conditionally | 本任务已授权精确核验后的两库重建且本地全门禁已通过；凭据轮换/旧值失效确认、writer freeze、fresh preflight 与 Preview → Production 顺序仍是强制前置条件 |

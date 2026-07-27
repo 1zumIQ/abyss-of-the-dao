@@ -37,7 +37,8 @@ it('stops after a terminal publication claim', async () => {
   await expect(run.status).resolves.toBe('completed');
   expect(order).toEqual(['register_attempt']);
   expect(service.planObjects).not.toHaveBeenCalled();
-  expect(service.publishAssets).not.toHaveBeenCalled();
+  expect(service.listUnverifiedAssetObjectIds).not.toHaveBeenCalled();
+  expect(service.publishAsset).not.toHaveBeenCalled();
   expect(service.buildAndPublishArtifact).not.toHaveBeenCalled();
   expect(service.finalizePublication).not.toHaveBeenCalled();
   expect(registryService.prepareRegistryPublication).not.toHaveBeenCalled();

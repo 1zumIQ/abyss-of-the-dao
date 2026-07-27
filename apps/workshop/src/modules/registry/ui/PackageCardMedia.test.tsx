@@ -5,7 +5,10 @@ import { fireEvent, render } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { PackageCardMedia } from './PackageCardMedia';
+import {
+  PACKAGE_CARD_IMAGE_SIZES,
+  PackageCardMedia,
+} from './PackageCardMedia';
 
 type MockImageProps = ComponentProps<'img'> & Readonly<{
   blurDataURL?: string;
@@ -82,12 +85,19 @@ describe('PackageCardMedia', () => {
       quality: 75,
       placeholder: 'blur',
       blurDataURL: thumbnail.blurDataURL,
-      sizes: '(min-width: 64rem) 30vw, (min-width: 40rem) 46vw, 100vw',
+      sizes: PACKAGE_CARD_IMAGE_SIZES,
     });
     expect(mockedImage.props).not.toHaveProperty('unoptimized');
     expect(mockedImage.props).not.toHaveProperty('preload');
     expect(mockedImage.props).not.toHaveProperty('loading');
     expect(mockedImage.props).not.toHaveProperty('fetchPriority');
+    expect(PACKAGE_CARD_IMAGE_SIZES).toBe(
+      '(min-width: 64rem) '
+      + 'calc((min(76rem, 100vw - 2 * clamp(1rem, 3vw, 2rem)) - 2rem) / 3), '
+      + '(min-width: 40rem) '
+      + 'calc((100vw - 2 * clamp(1rem, 3vw, 2rem) - 1rem) / 2), '
+      + 'calc(100vw - 2 * clamp(1rem, 3vw, 2rem))',
+    );
 
     expect(image.hidden).toBe(false);
 

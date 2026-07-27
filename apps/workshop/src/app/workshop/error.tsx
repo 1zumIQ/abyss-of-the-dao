@@ -2,7 +2,7 @@
 
 import { Button } from '@daoyuan/ui/button';
 
-import { StatePanel } from '@/modules/shell/ui';
+import { StatePanel } from '@/modules/shell/static-ui';
 
 export default function WorkshopError({
   unstable_retry,

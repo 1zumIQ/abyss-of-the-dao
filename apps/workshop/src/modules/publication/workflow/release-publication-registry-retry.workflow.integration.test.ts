@@ -56,6 +56,8 @@ it('retries Registry publication within the same durable step identity', async (
     'register_attempt',
     'plan_objects',
     'publish_assets',
+    'publish_assets',
+    'publish_assets',
     'build_artifact',
     'prepare_registry_publication',
     'publish_registry_snapshot',

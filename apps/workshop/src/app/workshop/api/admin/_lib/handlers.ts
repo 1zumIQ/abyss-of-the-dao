@@ -20,7 +20,7 @@ import {
 } from '@/modules/identity/domain';
 import type {
   WorkshopPublisherAdministrationRequestService,
-} from '@/modules/identity/server';
+} from '@/modules/identity/server/publisher-administration-request-service';
 import { publisherIdSchema } from '@/modules/content/domain';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import {

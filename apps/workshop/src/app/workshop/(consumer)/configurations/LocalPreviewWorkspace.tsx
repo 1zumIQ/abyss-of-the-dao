@@ -1,8 +1,10 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 
-import { LocalPreviewUnifiedDiff } from '@/modules/local-preview/ui/components';
+import {
+  LocalPreviewUnifiedDiff,
+} from '@/modules/local-preview/ui/components/LocalPreviewUnifiedDiff';
 import {
   useEphemeralWorkshopPreviewFile,
   WorkshopPreviewFilePicker,
@@ -18,7 +20,7 @@ import {
 import {
   useWorkshopEmbedMode,
   type WorkshopEmbedMode,
-} from '@/modules/shell/ui';
+} from '@/modules/shell/ui/useWorkshopEmbedMode';
 
 import styles from './local-preview-workspace.module.css';
 
@@ -31,7 +33,12 @@ function LocalPreviewPageHeader({
     <header className={`c-page-head ${styles.pageHead}`}>
       <div className={`c-page-head__copy ${styles.pageHeadCopy}`}>
         <div className={styles.pageTitleRow}>
-          <h1 className={`c-page-head__title ${styles.pageTitle}`}>本地配置预览</h1>
+          <h1
+            className={`c-page-head__title ${styles.pageTitle}`}
+            id="local-preview-page-title"
+          >
+            本地配置预览
+          </h1>
           {action ? <div className={styles.pageTitleAction}>{action}</div> : null}
         </div>
         <p className="c-page-head__description">
@@ -84,12 +91,10 @@ function LocalPreviewWorkspaceLayout({
   return (
     <>
       <LocalPreviewPageHeader action={headerAction} />
-      <main className={styles.workspace}>
-        {preview.registrySnapshotSource === 'last-known-good' ? (
-          <WorkshopPreviewNotice role="status">
-            暂时无法检查更新，正在使用上次成功读取的内容。
-          </WorkshopPreviewNotice>
-        ) : null}
+      <section
+        aria-labelledby="local-preview-page-title"
+        className={styles.workspace}
+      >
         {setup ? <div className={styles.setupBar}>{setup}</div> : null}
         <div className={styles.projections}>
           {preview.error ? (
@@ -100,7 +105,7 @@ function LocalPreviewWorkspaceLayout({
           <WorkshopPreviewGraphExplorer busy={selection.importing} preview={preview} />
           <LocalPreviewUnifiedDiff diff={preview.state.projection.diff} />
         </div>
-      </main>
+      </section>
     </>
   );
 }
@@ -112,6 +117,10 @@ export function LocalPreviewWorkspaceView({
 }>) {
   const selection = useEphemeralWorkshopPreviewFile(preview.actions);
   const embedMode = useWorkshopEmbedMode();
+
+  useEffect(() => {
+    void preview.actions.start();
+  }, [preview.actions]);
 
   if (embedMode === 'embed') {
     return (

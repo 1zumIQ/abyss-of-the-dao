@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import * as workshopSchema from '@/platform/database/schema';
 import {
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
+import { drizzle } from 'drizzle-orm/pglite';
 
 import { createDrizzleWorkshopRegistryPersistence } from './drizzle-persistence';
 
@@ -157,6 +159,134 @@ async function seedRelease(input: Readonly<{
     ]);
   } catch (error) {
     throw new Error(`Failed to seed Registry release ${input.releaseId}`, { cause: error });
+  }
+}
+
+async function seedUnrelatedPublicReleases(count: number): Promise<void> {
+  await testDatabase.database.exec('set session_replication_role = replica');
+  try {
+    await testDatabase.database.query(`
+      insert into workshop_packages (
+        package_record_id, type, slug, owner_profile_id, publisher_id,
+        created_by_profile_id, first_published_at, deleted_at,
+        deleted_by_profile_id, availability_revision,
+        availability_updated_at, created_at, updated_at
+      )
+      select
+        (
+          '019b1022-8a8e-7a86-96e8-'
+          || lpad(to_hex(100000 + sequence), 12, '0')
+        )::uuid,
+        'mod',
+        'unrelated_' || sequence,
+        $1,
+        $2,
+        $1,
+        '2026-07-18T00:00:00Z',
+        null,
+        null,
+        0,
+        '2026-07-18T00:00:00Z',
+        '2026-07-18T00:00:00Z',
+        '2026-07-18T00:00:00Z'
+      from generate_series(1, $3::integer) as sequence
+    `, [ids.profileA, publisherA, count]);
+    await testDatabase.database.query(`
+      with unrelated_packages as (
+        select
+          package_record_id,
+          package_id,
+          substring(slug from 11)::integer as sequence
+        from workshop_packages
+        where slug like 'unrelated_%'
+      )
+      insert into workshop_package_releases (
+        release_id, release_publication_id, build_id, approval_decision_id,
+        submission_id, package_record_id, work_item_id, snapshot_id,
+        snapshot_hash, validation_run_id, ruleset_version,
+        ruleset_manifest_hash, report_hash, content_hash, package_id, version,
+        environment, build_plan_envelope, build_plan_hash, build_envelope,
+        build_hash, build_profile_hash, authoring_snapshot_hash,
+        manifest_envelope, manifest_hash, manifest_byte_length,
+        signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
+        artifact_store_identity, artifact_pathname, artifact_url,
+        artifact_download_url, artifact_etag, artifact_sha256,
+        artifact_byte_length, artifact_content_type, published_at,
+        display_name, summary
+      )
+      select
+        (
+          '019b1023-8a8e-7a86-96e8-'
+          || lpad(to_hex(1000000 + sequence), 12, '0')
+        )::uuid,
+        (
+          '019b1023-8a8e-7a86-96e8-'
+          || lpad(to_hex(2000000 + sequence), 12, '0')
+        )::uuid,
+        (
+          '019b1023-8a8e-7a86-96e8-'
+          || lpad(to_hex(3000000 + sequence), 12, '0')
+        )::uuid,
+        (
+          '019b1023-8a8e-7a86-96e8-'
+          || lpad(to_hex(4000000 + sequence), 12, '0')
+        )::uuid,
+        (
+          '019b1023-8a8e-7a86-96e8-'
+          || lpad(to_hex(5000000 + sequence), 12, '0')
+        )::uuid,
+        package_record_id,
+        (
+          '019b1023-8a8e-7a86-96e8-'
+          || lpad(to_hex(6000000 + sequence), 12, '0')
+        )::uuid,
+        (
+          '019b1023-8a8e-7a86-96e8-'
+          || lpad(to_hex(7000000 + sequence), 12, '0')
+        )::uuid,
+        repeat('1', 64),
+        (
+          '019b1023-8a8e-7a86-96e8-'
+          || lpad(to_hex(8000000 + sequence), 12, '0')
+        )::uuid,
+        'rules-v1',
+        repeat('2', 64),
+        repeat('3', 64),
+        repeat('4', 64),
+        package_id,
+        '1.0.0',
+        'preview',
+        '{"schemaVersion":2,"data":{"configuration":"configured"}}'::jsonb,
+        repeat('5', 64),
+        '{"schemaVersion":1,"data":{}}'::jsonb,
+        repeat('6', 64),
+        repeat('7', 64),
+        repeat('8', 64),
+        '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
+        repeat('9', 64),
+        1,
+        'Ed25519',
+        'preview-key',
+        'preview',
+        (
+          '019b1023-8a8e-7a86-96e8-'
+          || lpad(to_hex(9000000 + sequence), 12, '0')
+        )::uuid,
+        'workshop-preview-blob-public',
+        'packages/' || package_record_id::text || '/releases/1.0.0/artifact.dymod',
+        'https://public.example/unrelated/' || sequence || '/artifact.dymod',
+        'https://public.example/unrelated/' || sequence || '/artifact.dymod?download=1',
+        'etag-' || sequence,
+        repeat('a', 64),
+        4096,
+        'application/octet-stream',
+        '2026-07-18T10:00:00Z',
+        'Unrelated ' || sequence,
+        'Unrelated release ' || sequence
+      from unrelated_packages
+    `);
+  } finally {
+    await testDatabase.database.exec('set session_replication_role = origin');
   }
 }
 
@@ -406,6 +536,44 @@ describe('Drizzle Workshop Registry persistence', () => {
       version: '2.0.0',
       dependencies: { 'daoyuan.core': '^5.2.0' },
     }]);
+  });
+
+  it('targets only deduplicated public package IDs with more than 10,000 unrelated releases', async () => {
+    await seedUnrelatedPublicReleases(10_001);
+    const unrelatedReleaseCount = await testDatabase.database.query<{
+      count: number;
+    }>(`
+      select count(*)::integer as count
+      from workshop_package_releases
+      where package_id like $1
+    `, [`mod:${publisherA}.unrelated_%`]);
+    expect(unrelatedReleaseCount.rows).toEqual([{ count: 10_001 }]);
+
+    const queries: Array<Readonly<{ sql: string; parameters: unknown[] }>> = [];
+    const database = drizzle(testDatabase.database, {
+      schema: workshopSchema,
+      logger: {
+        logQuery(sql, parameters) {
+          queries.push({ sql, parameters });
+        },
+      },
+    });
+    const requestedIds = [
+      `mod:${publisherA}.unpublished`,
+      packageA,
+      `mod:${publisherA}.deleted`,
+      packageA,
+    ];
+    const result = await persistence.readAvailableTargetPackageIds(
+      database as unknown as WorkshopDatabaseTransaction,
+      requestedIds,
+    );
+
+    expect(result).toEqual([packageA]);
+    expect(queries).toHaveLength(1);
+    expect(queries[0]?.sql).toContain('from "workshop_packages"');
+    expect(queries[0]?.sql).not.toContain('workshop_package_releases');
+    expect(queries[0]?.parameters).toEqual([...new Set(requestedIds)].sort());
   });
 
   it('serves list, history, and targets without reading authoring snapshots', async () => {

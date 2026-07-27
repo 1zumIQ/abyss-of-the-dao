@@ -1,12 +1,16 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 
-import { useWorkshopPreview } from '@/modules/local-preview/ui/session';
 import type {
   WorkshopConsumerRegistryQueryResultV1,
   WorkshopConsumerRegistryQueryV1,
-} from '@/modules/local-preview/worker';
+} from '@/modules/registry/client';
 import {
   consumerDirectoryPageCodec,
   consumerExactReleasePageCodec,
@@ -22,6 +26,9 @@ import {
   readPinnedConsumerRoute,
   usePinnedConsumerRegistrySession,
 } from './pinned-consumer-registry-session';
+import {
+  useWorkshopConsumerRegistry,
+} from '@/modules/registry/ui/client/session';
 
 export type PinnedConsumerProjectionStatus =
   | 'loading'
@@ -31,15 +38,16 @@ export type PinnedConsumerProjectionStatus =
 
 export type PinnedConsumerProjection<Value> = Readonly<{
   projection: Value | null;
-  source: 'server' | 'worker' | 'none';
+  source: 'server' | 'registry' | 'none';
   status: PinnedConsumerProjectionStatus;
   interactive: boolean;
   unavailable: boolean;
+  retry: () => void;
 }>;
 
 type SettledProjection<Value> = Readonly<{
   cacheRevision: number | null;
-  owner: 'server' | 'worker' | 'closed';
+  owner: 'server' | 'registry' | 'closed';
   routeKey: string;
   projection: Value | null;
   status: 'ready' | 'failed' | 'not-found';
@@ -53,6 +61,43 @@ type PinnedProjectionOptions<Value> = Readonly<{
   decodeResult(result: WorkshopConsumerRegistryQueryResultV1): Value | null;
 }>;
 
+type RegistryRetryScheduler = Readonly<{
+  run(
+    retry: () => Promise<boolean>,
+    onStarted: () => void,
+    onSettled: (succeeded: boolean) => void,
+  ): void;
+}>;
+
+function createRegistryRetryScheduler(): RegistryRetryScheduler {
+  let pending: Promise<unknown> | null = null;
+  return Object.freeze({
+    run(
+      retry: () => Promise<boolean>,
+      onStarted: () => void,
+      onSettled: (succeeded: boolean) => void,
+    ): void {
+      if (pending) return;
+      let operation: Promise<boolean>;
+      try {
+        operation = retry();
+      } catch {
+        onStarted();
+        onSettled(false);
+        return;
+      }
+      onStarted();
+      const current = operation.then(
+        (succeeded) => onSettled(succeeded),
+        () => onSettled(false),
+      ).finally(() => {
+        if (pending === current) pending = null;
+      });
+      pending = current;
+    },
+  });
+}
+
 function usePinnedConsumerProjection<Value>({
   routeKey,
   query,
@@ -60,7 +105,12 @@ function usePinnedConsumerProjection<Value>({
   decodeInitial,
   decodeResult,
 }: PinnedProjectionOptions<Value>): PinnedConsumerProjection<Value> {
-  const { consumerRegistry, state } = useWorkshopPreview();
+  const {
+    consumerRegistry,
+    readOnly,
+    retry: retryRegistry,
+    status: registryStatus,
+  } = useWorkshopConsumerRegistry();
   const serverProjection = useMemo(() => (
     initialProjection === null ? null : decodeInitial(initialProjection)
   ), [decodeInitial, initialProjection]);
@@ -69,7 +119,23 @@ function usePinnedConsumerProjection<Value>({
     snapshot: pinnedSnapshot,
   } = usePinnedConsumerRegistrySession(consumerRegistry);
   const [settled, setSettled] = useState<SettledProjection<Value> | null>(null);
+  const [requestRevision, setRequestRevision] = useState(0);
+  const [retrying, setRetrying] = useState(false);
+  const [retryScheduler] = useState(createRegistryRetryScheduler);
   const current = settled?.routeKey === routeKey ? settled : null;
+
+  const retry = useCallback((): void => {
+    retryScheduler.run(
+      retryRegistry,
+      () => setRetrying(true),
+      (succeeded) => {
+        setRetrying(false);
+        if (succeeded || registryStatus === 'expired') {
+          setRequestRevision((currentRevision) => currentRevision + 1);
+        }
+      },
+    );
+  }, [registryStatus, retryRegistry, retryScheduler]);
 
   useEffect(() => {
     let currentRequest = true;
@@ -83,7 +149,7 @@ function usePinnedConsumerProjection<Value>({
       );
       setSettled(Object.freeze({
         cacheRevision: cached.revision,
-        owner: 'worker',
+        owner: 'registry',
         routeKey,
         projection,
         status: projection === null ? 'not-found' : 'ready',
@@ -97,7 +163,7 @@ function usePinnedConsumerProjection<Value>({
           : decodeResult(cached.result);
         setSettled(Object.freeze({
           cacheRevision: cached.revision,
-          owner: cached.status === 'closed' ? 'closed' : 'worker',
+          owner: cached.status === 'closed' ? 'closed' : 'registry',
           routeKey,
           projection,
           status: cached.status === 'not-found' ? 'not-found' : 'failed',
@@ -120,6 +186,7 @@ function usePinnedConsumerProjection<Value>({
     decodeResult,
     pinnedSession,
     query,
+    requestRevision,
     routeKey,
     serverProjection,
   ]);
@@ -130,17 +197,18 @@ function usePinnedConsumerProjection<Value>({
     query.kind,
   );
   if (
-    current?.owner === 'worker'
+    current?.owner === 'registry'
     && cached?.revision === current.cacheRevision
   ) {
     const ready = cached.status === 'ready';
     return Object.freeze({
       projection: current.projection,
-      source: current.projection === null ? 'none' : 'worker',
+      source: current.projection === null ? 'none' : 'registry',
       status: cached.status === 'not-found'
         ? 'not-found'
-        : ready ? 'ready' : 'failed',
-      interactive: ready && !state.readOnly,
+        : retrying ? 'loading' : ready ? 'ready' : 'failed',
+      interactive: ready && !readOnly && !retrying,
+      retry,
       unavailable: false,
     });
   }
@@ -153,19 +221,21 @@ function usePinnedConsumerProjection<Value>({
       return Object.freeze({
         projection: null,
         source: 'none',
-        status: 'failed',
+        status: retrying ? 'loading' : 'failed',
         interactive: false,
-        unavailable: true,
+        retry,
+        unavailable: !retrying,
       });
     }
     const cacheOnly = cached.status === 'ready';
     return Object.freeze({
       projection,
-      source: projection === null ? 'none' : 'worker',
+      source: projection === null ? 'none' : 'registry',
       status: cached.status === 'not-found'
         ? 'not-found'
-        : cacheOnly ? 'loading' : 'failed',
+        : retrying || cacheOnly ? 'loading' : 'failed',
       interactive: false,
+      retry,
       unavailable: false,
     });
   }
@@ -175,9 +245,10 @@ function usePinnedConsumerProjection<Value>({
     return Object.freeze({
       projection: null,
       source: 'none',
-      status: supersededServerFailure ? 'failed' : 'loading',
+      status: supersededServerFailure && !retrying ? 'failed' : 'loading',
       interactive: false,
-      unavailable: supersededServerFailure,
+      retry,
+      unavailable: supersededServerFailure && !retrying,
     });
   }
 
@@ -185,8 +256,9 @@ function usePinnedConsumerProjection<Value>({
     return Object.freeze({
       projection: current.projection,
       source: current.projection === null ? 'none' : 'server',
-      status: current.status,
+      status: retrying ? 'loading' : current.status,
       interactive: false,
+      retry,
       unavailable: false,
     });
   }
@@ -196,6 +268,7 @@ function usePinnedConsumerProjection<Value>({
     source: serverProjection === null ? 'none' : 'server',
     status: 'loading',
     interactive: false,
+    retry,
     unavailable: false,
   });
 }

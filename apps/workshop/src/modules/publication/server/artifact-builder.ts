@@ -51,6 +51,8 @@ import type {
   VerifiedPublicationEnvelope,
   VerifiedSizedPublicationEnvelope,
 } from './persistence';
+export { PublicationArtifactInputError } from './artifact-input-error';
+import { PublicationArtifactInputError } from './artifact-input-error';
 
 const utf8Encoder = new TextEncoder();
 
@@ -98,15 +100,6 @@ export type BuiltPublicationArtifact = Readonly<{
   manifestByteLength: number;
   get artifactBytes(): Uint8Array;
 }>;
-
-export class PublicationArtifactInputError extends Error {
-  readonly code = 'PUBLICATION_ARTIFACT_INPUT_INVALID';
-
-  constructor(options?: ErrorOptions) {
-    super('Frozen publication artifact inputs are inconsistent', options);
-    this.name = 'PublicationArtifactInputError';
-  }
-}
 
 function sha256(bytes: Uint8Array | string): string {
   return createHash('sha256').update(bytes).digest('hex');

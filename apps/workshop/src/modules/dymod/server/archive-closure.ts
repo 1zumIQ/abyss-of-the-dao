@@ -2,6 +2,7 @@ import 'server-only';
 
 import { createHash } from 'node:crypto';
 
+import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/catalog/embed/protocol/workshop-dymod/markdown-link-policy';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
@@ -186,15 +187,6 @@ function assertTextContent(path: string, bytes: Uint8Array): string {
   return result.data;
 }
 
-function isSafeExternalMarkdownLink(destination: string): boolean {
-  try {
-    const url = new URL(destination);
-    return url.protocol === 'http:' || url.protocol === 'https:' || url.protocol === 'mailto:';
-  } catch {
-    return false;
-  }
-}
-
 function assertResourceClosure(
   manifest: DymodManifestV1,
   entryDocuments: DymodEntryDocumentsV1,
@@ -290,7 +282,10 @@ function assertResourceClosure(
           referencedAssetIds.add(assetId);
           continue;
         }
-        if (reference.kind === 'image' || !isSafeExternalMarkdownLink(reference.destination)) {
+        if (
+          reference.kind === 'image'
+          || !isSafeWorkshopMarkdownExternalLink(reference.destination)
+        ) {
           throw new TypeError('README contains an unresolved or external image resource');
         }
       }

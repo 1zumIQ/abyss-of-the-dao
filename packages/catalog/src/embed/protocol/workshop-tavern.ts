@@ -2,10 +2,11 @@ import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
 // This protocol is the stable browser boundary shared by Workshop and Scripts.
-export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 3 as const;
+export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 4 as const;
 export const WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE =
   'daoyuan-workshop-frame' as const;
 export const WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE =
@@ -17,6 +18,7 @@ export const WORKSHOP_TAVERN_PROTOCOL_LIMITS = Object.freeze({
   entries: 4_096,
   identifier: 256,
   packages: 256,
+  snapshotBytes: 16 * 1_024 * 1_024,
   text: 512 * 1_024,
   worldbooks: 256,
 } as const);
@@ -50,6 +52,12 @@ const transferableBytesSchema = z.custom<Uint8Array>(
     && value.byteLength > 0
     && value.byteLength <= 128 * 1_024 * 1_024,
   'Expected bounded transferable bytes',
+);
+const transferableSnapshotBytesSchema = z.custom<Uint8Array>(
+  (value) => value instanceof Uint8Array
+    && value.byteLength > 0
+    && value.byteLength <= WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes,
+  'Expected bounded transferable snapshot bytes',
 );
 
 export const workshopTavernRegistryIdentitySchemaV1 = z.strictObject({
@@ -456,6 +464,47 @@ export const workshopTavernSnapshotSchemaV1 = z.strictObject({
   })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.diagnostics),
 });
 
+const utf8Encoder = new TextEncoder();
+const fatalUtf8Decoder = new TextDecoder('utf-8', { fatal: true });
+
+/**
+ * Canonicalizes and enforces the total snapshot budget in the Tavern sender
+ * before the value crosses a structured-clone boundary.
+ */
+export function encodeWorkshopTavernSnapshotBytesV1(
+  input: unknown,
+): Uint8Array {
+  const snapshot = workshopTavernSnapshotSchemaV1.parse(input);
+  const bytes = utf8Encoder.encode(canonicalizeJson(snapshot));
+  if (
+    bytes.byteLength === 0
+    || bytes.byteLength > WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes
+  ) {
+    throw new TypeError('Workshop Tavern snapshot exceeds its byte budget');
+  }
+  return bytes;
+}
+
+/** Decodes one transferred canonical snapshot exactly once at its owner. */
+export function decodeWorkshopTavernSnapshotBytesV1(
+  input: unknown,
+): WorkshopTavernSnapshotV1 {
+  const bytes = transferableSnapshotBytesSchema.parse(input);
+  let raw: unknown;
+  let canonical: string;
+  try {
+    canonical = fatalUtf8Decoder.decode(bytes);
+    raw = JSON.parse(canonical) as unknown;
+  } catch {
+    throw new TypeError('Workshop Tavern snapshot bytes are invalid');
+  }
+  const snapshot = workshopTavernSnapshotSchemaV1.parse(raw);
+  if (canonicalizeJson(snapshot) !== canonical) {
+    throw new TypeError('Workshop Tavern snapshot bytes are not canonical');
+  }
+  return snapshot;
+}
+
 export const workshopTavernPlanPackageSchemaV1 = z.strictObject({
   release: workshopTavernReleaseIdentitySchemaV1,
   entries: z.array(z.strictObject({
@@ -681,6 +730,42 @@ export const workshopTavernFrameMessageDataSchemaV3 =
   workshopTavernFrameMessageDataSchemaV2;
 export const workshopTavernHostMessageDataSchemaV3 =
   workshopTavernHostMessageDataSchemaV2;
+export const workshopTavernFrameMessageDataSchemaV4 =
+  workshopTavernFrameMessageDataSchemaV3;
+
+const workshopTavernHostReadyMessageSchemaV4 =
+  workshopTavernHostReadyMessageSchema.extend({
+    capabilities: workshopTavernHostReadyMessageSchema.shape.capabilities.extend({
+      transferableSnapshots: z.literal(true),
+    }),
+  });
+const workshopTavernHostSnapshotMessageSchemaV4 = z.strictObject({
+  ...hostMessageBase,
+  type: z.literal('snapshot'),
+  actionId: actionIdSchema,
+  snapshotId: opaqueIdSchema,
+  snapshotBytes: transferableSnapshotBytesSchema,
+});
+
+export const workshopTavernHostMessageDataSchemaV4 = z.discriminatedUnion(
+  'type',
+  [
+    workshopTavernHostReadyMessageSchemaV4,
+    workshopTavernHostSnapshotMessageSchemaV4,
+    workshopTavernHostPreparedMessageSchema,
+    workshopTavernHostApplyStateMessageSchema,
+    workshopTavernHostResultMessageSchema,
+    workshopTavernHostSessionInvalidatedMessageSchema,
+    z.strictObject({
+      ...hostMessageBase,
+      type: z.literal('failure'),
+      actionId: actionIdSchema,
+      code: workshopTavernFailureCodeSchemaV1,
+      partial: z.boolean(),
+      diagnostic: workshopTavernFailureDiagnosticSchemaV2.optional(),
+    }),
+  ],
+);
 
 const workshopTavernFrameMessageEnvelopeSchemaV1 = createEnvelopeSchema(
   1,
@@ -699,38 +784,76 @@ const workshopTavernHostMessageEnvelopeSchemaV2 = createEnvelopeSchema(
   workshopTavernHostMessageDataSchemaV2,
 );
 const workshopTavernFrameMessageEnvelopeSchemaV3 = createEnvelopeSchema(
-  WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
+  3,
   workshopTavernFrameMessageDataSchemaV3,
 );
 const workshopTavernHostMessageEnvelopeSchemaV3 = createEnvelopeSchema(
-  WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
+  3,
   workshopTavernHostMessageDataSchemaV3,
+);
+const workshopTavernFrameMessageEnvelopeSchemaV4 = createEnvelopeSchema(
+  WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
+  workshopTavernFrameMessageDataSchemaV4,
+);
+const workshopTavernHostMessageEnvelopeSchemaV4 = createEnvelopeSchema(
+  WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
+  workshopTavernHostMessageDataSchemaV4,
 );
 
 export const workshopTavernFrameMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
-  dataSchema: workshopTavernFrameMessageDataSchemaV3,
+  dataSchema: workshopTavernFrameMessageDataSchemaV4,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
     workshopTavernFrameMessageEnvelopeSchemaV1,
     workshopTavernFrameMessageEnvelopeSchemaV2,
     workshopTavernFrameMessageEnvelopeSchemaV3,
+    workshopTavernFrameMessageEnvelopeSchemaV4,
   ]),
   migrate: (
     persisted,
-  ): z.infer<typeof workshopTavernFrameMessageDataSchemaV3> => persisted.data,
+  ): z.infer<typeof workshopTavernFrameMessageDataSchemaV4> => persisted.data,
 });
 
 export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
-  dataSchema: workshopTavernHostMessageDataSchemaV3,
+  dataSchema: workshopTavernHostMessageDataSchemaV4,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
     workshopTavernHostMessageEnvelopeSchemaV1,
     workshopTavernHostMessageEnvelopeSchemaV2,
     workshopTavernHostMessageEnvelopeSchemaV3,
+    workshopTavernHostMessageEnvelopeSchemaV4,
   ]),
   migrate: (
     persisted,
-  ): z.infer<typeof workshopTavernHostMessageDataSchemaV3> => persisted.data,
+  ): z.infer<typeof workshopTavernHostMessageDataSchemaV4> => {
+    if (persisted.schemaVersion === WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION) {
+      return persisted.data;
+    }
+    if (persisted.data.type === 'ready') {
+      return {
+        ...persisted.data,
+        capabilities: {
+          ...persisted.data.capabilities,
+          transferableSnapshots: true,
+        },
+      };
+    }
+    if (persisted.data.type === 'snapshot') {
+      const snapshot = workshopTavernSnapshotSchemaV1.parse(
+        persisted.data.snapshot,
+      );
+      return {
+        source: persisted.data.source,
+        channelId: persisted.data.channelId,
+        sessionNonce: persisted.data.sessionNonce,
+        type: 'snapshot',
+        actionId: persisted.data.actionId,
+        snapshotId: snapshot.snapshotId,
+        snapshotBytes: encodeWorkshopTavernSnapshotBytesV1(snapshot),
+      };
+    }
+    return persisted.data;
+  },
 });
 
 export type WorkshopTavernRegistryIdentityV1 = z.infer<
@@ -773,8 +896,8 @@ export type WorkshopTavernFailureDiagnosticV2 = z.infer<
   typeof workshopTavernFailureDiagnosticSchemaV2
 >;
 export type WorkshopTavernFrameMessage = z.infer<
-  typeof workshopTavernFrameMessageDataSchemaV3
+  typeof workshopTavernFrameMessageDataSchemaV4
 >;
 export type WorkshopTavernHostMessage = z.infer<
-  typeof workshopTavernHostMessageDataSchemaV3
+  typeof workshopTavernHostMessageDataSchemaV4
 >;

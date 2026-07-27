@@ -3,6 +3,9 @@ import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { initSync, solve_json as solveJson } from '#resolver-wasm';
+import {
+  encodeWorkshopTavernSnapshotBytesV1,
+} from '@daoyuan/catalog/embed/protocol';
 
 import {
   createJsonLocalPreviewSolverKernelV1,
@@ -15,7 +18,6 @@ import {
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   encodeRegistryCanonicalJson,
   identifyRegistryIndex,
-  packageListQueryCodec,
   registrySnapshotDescriptorWireSchemaV1,
   releaseDocumentWireSchemaV1,
   verifyRegistryIndexBytesAgainstDescriptorV1,
@@ -25,21 +27,9 @@ import {
 } from '@/modules/registry/domain';
 
 import {
-  decodeWorkshopConsumerReleaseContentResponse,
-  encodeWorkshopConsumerReleaseContentRequest,
-  type WorkshopConsumerReleaseContentRequestV1,
-  type WorkshopConsumerReleaseContentResponseV1,
-} from './consumer-release-content-protocol';
-import {
-  decodeWorkshopConsumerRegistryResponse,
-  encodeWorkshopConsumerRegistryRequest,
-  type WorkshopConsumerRegistryQueryV1,
-  type WorkshopConsumerRegistryResponseV1,
-} from './consumer-registry-protocol';
-import {
   decodeWorkshopPreviewWorkerResponse,
   encodeWorkshopPreviewWorkerRequest,
-  type WorkshopPreviewWorkerRequestV4,
+  type WorkshopPreviewWorkerRequestV5,
   type WorkshopPreviewWorkerResponseV4,
 } from './protocol';
 import {
@@ -337,11 +327,11 @@ function createAcceptancePort(
       descriptor.wire,
       observedAtEpochMilliseconds,
     );
-    await verifyRegistryIndexBytesAgainstDescriptorV1(
+    const index = await verifyRegistryIndexBytesAgainstDescriptorV1(
       descriptor.wire,
       indexBytes,
     );
-    return Object.freeze({ descriptor: descriptor.wire });
+    return Object.freeze({ descriptor: descriptor.wire, index });
   };
 }
 
@@ -424,23 +414,11 @@ function createHarness(options: Readonly<{
   onResponse?(response: WorkshopPreviewWorkerResponseV4): void;
 }>) {
   const responses: WorkshopPreviewWorkerResponseV4[] = [];
-  const consumerResponses: WorkshopConsumerRegistryResponseV1[] = [];
-  const contentResponses: WorkshopConsumerReleaseContentResponseV1[] = [];
   const runtime = new WorkshopPreviewWorkerRuntime({
     postMessage(message) {
-      try {
-        const response = decodeWorkshopPreviewWorkerResponse(message);
-        responses.push(response);
-        options.onResponse?.(response);
-      } catch {
-        try {
-          contentResponses.push(
-            decodeWorkshopConsumerReleaseContentResponse(message),
-          );
-        } catch {
-          consumerResponses.push(decodeWorkshopConsumerRegistryResponse(message));
-        }
-      }
+      const response = decodeWorkshopPreviewWorkerResponse(message);
+      responses.push(response);
+      options.onResponse?.(response);
     },
     acceptRegistrySnapshotBytes: options.acceptance
       ?? createAcceptancePort(options.fixture),
@@ -455,8 +433,6 @@ function createHarness(options: Readonly<{
   return {
     runtime,
     responses,
-    consumerResponses,
-    contentResponses,
     async send(
       payload: WorkerRequestPayload,
       actionId = `action_${revision + 1}`,
@@ -467,7 +443,7 @@ function createHarness(options: Readonly<{
         ...payload,
         sessionRevision: revision,
         actionId,
-      } as WorkshopPreviewWorkerRequestV4));
+      } as WorkshopPreviewWorkerRequestV5));
       return [...responses];
     },
     request(
@@ -480,36 +456,15 @@ function createHarness(options: Readonly<{
         ...payload,
         sessionRevision: revision,
         actionId,
-      } as WorkshopPreviewWorkerRequestV4));
-    },
-    async query(
-      query: WorkshopConsumerRegistryQueryV1,
-      requestId = 'consumer_request',
-    ): Promise<WorkshopConsumerRegistryResponseV1[]> {
-      consumerResponses.length = 0;
-      await runtime.handleMessage(encodeWorkshopConsumerRegistryRequest({
-        channel: 'consumer-registry',
-        requestId,
-        query,
-      }));
-      return [...consumerResponses];
-    },
-    async content(
-      request: WorkshopConsumerReleaseContentRequestV1,
-    ): Promise<WorkshopConsumerReleaseContentResponseV1[]> {
-      contentResponses.length = 0;
-      await runtime.handleMessage(
-        encodeWorkshopConsumerReleaseContentRequest(request),
-      );
-      return [...contentResponses];
+      } as WorkshopPreviewWorkerRequestV5));
     },
     currentRevision: () => revision,
   };
 }
 
 type WorkerRequestPayload =
-  WorkshopPreviewWorkerRequestV4 extends infer Request
-    ? Request extends WorkshopPreviewWorkerRequestV4
+  WorkshopPreviewWorkerRequestV5 extends infer Request
+    ? Request extends WorkshopPreviewWorkerRequestV5
       ? Omit<Request, 'sessionRevision' | 'actionId'>
       : never
     : never;
@@ -521,423 +476,6 @@ function finalState(responses: readonly WorkshopPreviewWorkerResponseV4[]) {
 }
 
 describe('Workshop preview Worker runtime', () => {
-  it('lazily verifies and pages one exact public ReleaseDocument', async () => {
-    const fixture = await createSignedFixture();
-    const harness = createHarness({ fixture });
-    const beforeBootstrap = await harness.content({
-      channel: 'consumer-release-content',
-      requestId: 'content_before_bootstrap',
-      kind: 'open',
-      packageId,
-      version,
-    });
-    expect(beforeBootstrap).toEqual([expect.objectContaining({
-      status: 'error',
-      code: 'REGISTRY_NOT_READY',
-    })]);
-
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
-    const revision = harness.currentRevision();
-    const planResponses = await harness.content({
-      channel: 'consumer-release-content',
-      requestId: 'content_open',
-      kind: 'open',
-      packageId,
-      version,
-    });
-    const plan = planResponses[0];
-    expect(plan).toEqual(expect.objectContaining({
-      status: 'fetch',
-      resource: {
-        url: `${contentBaseUrl}packages/${packageRecordId}/releases/${version}`
-          + '/release-document.json',
-        byteLength: fixture.releaseDocumentBytes.byteLength,
-      },
-    }));
-    if (!plan || plan.status !== 'fetch') throw new TypeError('Expected fetch plan');
-    expect(harness.currentRevision()).toBe(revision);
-
-    const completed = await harness.content({
-      channel: 'consumer-release-content',
-      requestId: 'content_open',
-      kind: 'complete',
-      continuationId: plan.continuationId,
-      bytes: fixture.releaseDocumentBytes,
-    });
-    expect(completed).toEqual([expect.objectContaining({
-      status: 'success',
-      result: expect.objectContaining({ kind: 'overview' }),
-    })]);
-    expect(JSON.stringify(completed)).not.toContain('PRIVATE_RELEASE_BODY');
-    expect(JSON.stringify(completed)).not.toContain('PRIVATE_STYLE_BODY');
-    expect(JSON.stringify(completed)).not.toContain('pathname');
-
-    const detail = await harness.content({
-      channel: 'consumer-release-content',
-      requestId: 'content_detail',
-      kind: 'query',
-      packageId,
-      version,
-      view: { kind: 'entry-detail', entryId, offset: 0 },
-    });
-    expect(detail).toEqual([expect.objectContaining({
-      status: 'success',
-      result: expect.objectContaining({ kind: 'entry-detail' }),
-    })]);
-    expect(JSON.stringify(detail)).toContain('PRIVATE_RELEASE_BODY');
-
-    const styleDetail = await harness.content({
-      channel: 'consumer-release-content',
-      requestId: 'content_style_detail',
-      kind: 'query',
-      packageId,
-      version,
-      view: { kind: 'style-detail', path: stylePath, offset: 0 },
-    });
-    expect(styleDetail).toEqual([expect.objectContaining({
-      status: 'success',
-      result: expect.objectContaining({ kind: 'style-detail' }),
-    })]);
-    expect(JSON.stringify(styleDetail)).toContain('PRIVATE_STYLE_BODY');
-
-    const cached = await harness.content({
-      channel: 'consumer-release-content',
-      requestId: 'content_cached',
-      kind: 'open',
-      packageId,
-      version,
-    });
-    expect(cached[0]?.status).toBe('success');
-    expect(harness.currentRevision()).toBe(revision);
-
-    const replay = await harness.content({
-      channel: 'consumer-release-content',
-      requestId: 'content_open',
-      kind: 'complete',
-      continuationId: plan.continuationId,
-      bytes: fixture.releaseDocumentBytes,
-    });
-    expect(replay).toEqual([expect.objectContaining({
-      status: 'error',
-      code: 'RELEASE_DOCUMENT_INVALID',
-    })]);
-  });
-
-  it('bounds aggregate ReleaseDocument fetch plans by in-flight bytes', async () => {
-    const fixture = await createSignedFixture(9, 'x'.repeat(3_900_000));
-    const harness = createHarness({ fixture });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
-
-    for (let packageIndex = 0; packageIndex < 8; packageIndex += 1) {
-      const opened = await harness.content({
-        channel: 'consumer-release-content',
-        requestId: `large_content_${packageIndex}`,
-        kind: 'open',
-        packageId: fixturePackageId(packageIndex),
-        version,
-      });
-      expect(opened).toEqual([expect.objectContaining({ status: 'fetch' })]);
-    }
-
-    expect(await harness.content({
-      channel: 'consumer-release-content',
-      requestId: 'large_content_8',
-      kind: 'open',
-      packageId: fixturePackageId(8),
-      version,
-    })).toEqual([expect.objectContaining({
-      status: 'error',
-      code: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
-    })]);
-  });
-
-  it('expires pending and verifying content plans without a late success', async () => {
-    const fixture = await createSignedFixture();
-    let observedAt = Date.parse('2026-07-21T00:00:00.000Z');
-    const fakeTimer = createTimer();
-    const harness = createHarness({
-      fixture,
-      now: () => observedAt,
-      timer: fakeTimer.timer,
-    });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
-    const opened = await harness.content({
-      channel: 'consumer-release-content',
-      requestId: 'expires_while_verifying',
-      kind: 'open',
-      packageId,
-      version,
-    });
-    const plan = opened[0];
-    if (!plan || plan.status !== 'fetch') throw new TypeError('Expected fetch plan');
-
-    harness.contentResponses.length = 0;
-    const verifying = harness.runtime.handleMessage(
-      encodeWorkshopConsumerReleaseContentRequest({
-        channel: 'consumer-release-content',
-        requestId: 'expires_while_verifying',
-        kind: 'complete',
-        continuationId: plan.continuationId,
-        bytes: fixture.releaseDocumentBytes,
-      }),
-    );
-    await Promise.resolve();
-    observedAt = Date.parse(expiresAt);
-    fakeTimer.run();
-    await verifying;
-
-    expect(harness.contentResponses).toContainEqual(expect.objectContaining({
-      requestId: 'expires_while_verifying',
-      status: 'error',
-      code: 'SNAPSHOT_EXPIRED',
-    }));
-    expect(harness.contentResponses).not.toContainEqual(expect.objectContaining({
-      status: 'success',
-    }));
-
-    expect(await harness.content({
-      channel: 'consumer-release-content',
-      requestId: 'late_complete',
-      kind: 'complete',
-      continuationId: plan.continuationId,
-      bytes: fixture.releaseDocumentBytes,
-    })).toEqual([expect.objectContaining({
-      status: 'error',
-      code: 'SNAPSHOT_EXPIRED',
-    })]);
-  });
-
-  it('keeps verified cached content readable after snapshot expiry', async () => {
-    const fixture = await createSignedFixture();
-    let observedAt = Date.parse('2026-07-21T00:00:00.000Z');
-    const fakeTimer = createTimer();
-    const harness = createHarness({
-      fixture,
-      now: () => observedAt,
-      timer: fakeTimer.timer,
-    });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
-    const opened = await harness.content({
-      channel: 'consumer-release-content',
-      requestId: 'cache_before_expiry',
-      kind: 'open',
-      packageId,
-      version,
-    });
-    const plan = opened[0];
-    if (!plan || plan.status !== 'fetch') throw new TypeError('Expected fetch plan');
-    expect(await harness.content({
-      channel: 'consumer-release-content',
-      requestId: 'cache_before_expiry',
-      kind: 'complete',
-      continuationId: plan.continuationId,
-      bytes: fixture.releaseDocumentBytes,
-    })).toEqual([expect.objectContaining({ status: 'success' })]);
-
-    observedAt = Date.parse(expiresAt);
-    fakeTimer.run();
-
-    expect(await harness.content({
-      channel: 'consumer-release-content',
-      requestId: 'cached_after_expiry',
-      kind: 'open',
-      packageId,
-      version,
-    })).toEqual([expect.objectContaining({
-      status: 'success',
-      result: expect.objectContaining({ kind: 'overview' }),
-    })]);
-    expect(await harness.content({
-      channel: 'consumer-release-content',
-      requestId: 'cached_style_after_expiry',
-      kind: 'query',
-      packageId,
-      version,
-      view: { kind: 'style-detail', path: stylePath, offset: 0 },
-    })).toEqual([expect.objectContaining({
-      status: 'success',
-      result: expect.objectContaining({ kind: 'style-detail' }),
-    })]);
-    expect(await harness.content({
-      channel: 'consumer-release-content',
-      requestId: 'uncached_after_expiry',
-      kind: 'open',
-      packageId: 'dlc:daoyuan.not_cached',
-      version,
-    })).toEqual([expect.objectContaining({
-      status: 'error',
-      code: 'SNAPSHOT_EXPIRED',
-    })]);
-  });
-
-  it('consumes invalid ReleaseDocument continuations exactly once', async () => {
-    const fixture = await createSignedFixture();
-    const harness = createHarness({ fixture });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
-
-    for (const failure of ['wrong-length', 'wrong-continuation'] as const) {
-      const requestId = `content_${failure.replace('-', '_')}`;
-      const opened = await harness.content({
-        channel: 'consumer-release-content',
-        requestId,
-        kind: 'open',
-        packageId,
-        version,
-      });
-      const plan = opened[0];
-      if (!plan || plan.status !== 'fetch') {
-        throw new TypeError('Expected content fetch plan');
-      }
-      const invalid = await harness.content({
-        channel: 'consumer-release-content',
-        requestId,
-        kind: 'complete',
-        continuationId: failure === 'wrong-continuation'
-          ? 'rd_wrong'
-          : plan.continuationId,
-        bytes: failure === 'wrong-length'
-          ? fixture.releaseDocumentBytes.slice(0, -1)
-          : fixture.releaseDocumentBytes,
-      });
-      expect(invalid).toEqual([expect.objectContaining({
-        status: 'error',
-        code: 'RELEASE_DOCUMENT_INVALID',
-      })]);
-
-      const replay = await harness.content({
-        channel: 'consumer-release-content',
-        requestId,
-        kind: 'complete',
-        continuationId: plan.continuationId,
-        bytes: fixture.releaseDocumentBytes,
-      });
-      expect(replay).toEqual([expect.objectContaining({
-        status: 'error',
-        code: 'RELEASE_DOCUMENT_INVALID',
-      })]);
-    }
-  });
-
-  it('queries the pinned Index without claiming or changing the mutation lane', async () => {
-    const fixture = await createSignedFixture();
-    let finishMerge!: () => void;
-    const mergeStarted = new Promise<void>((resolve) => {
-      finishMerge = resolve;
-    });
-    let enterMerge!: () => void;
-    const enteredMerge = new Promise<void>((resolve) => {
-      enterMerge = resolve;
-    });
-    const harness = createHarness({
-      fixture,
-      onFirstCardMerge: async () => {
-        enterMerge();
-        await mergeStarted;
-      },
-    });
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
-    const mutation = harness.request({
-      kind: 'import-card',
-      cardBytes: createCardBytes(),
-    });
-    await enteredMerge;
-    const revisionWhileMutationRuns = harness.currentRevision();
-
-    const queryResponses = await harness.query({
-      kind: 'directory',
-      query: packageListQueryCodec.encode({
-        query: null,
-        type: 'all',
-        cursor: null,
-        limit: 30,
-      }),
-    }, 'directory_during_mutation');
-
-    expect(harness.currentRevision()).toBe(revisionWhileMutationRuns);
-    expect(queryResponses).toEqual([expect.objectContaining({
-      channel: 'consumer-registry',
-      requestId: 'directory_during_mutation',
-      status: 'success',
-      result: expect.objectContaining({
-        kind: 'directory',
-        projection: expect.objectContaining({
-          schemaVersion: 2,
-          data: expect.objectContaining({
-            items: [expect.objectContaining({ packageId })],
-          }),
-        }),
-      }),
-    })]);
-
-    finishMerge();
-    await mutation;
-    const state = finalState(harness.responses);
-    expect(state.transition).toBe('first-card-merged');
-    expect(state.card).not.toBeNull();
-  });
-
-  it('returns request-scoped readiness and not-found results without preview state', async () => {
-    const fixture = await createSignedFixture();
-    const harness = createHarness({ fixture });
-
-    expect(await harness.query({
-      kind: 'latest-package',
-      packageId,
-    }, 'before_bootstrap')).toEqual([{
-      channel: 'consumer-registry',
-      requestId: 'before_bootstrap',
-      status: 'error',
-      code: 'REGISTRY_NOT_READY',
-    }]);
-    expect(harness.responses).toHaveLength(0);
-
-    await harness.send({
-      kind: 'bootstrap-registry',
-      descriptorBytes: fixture.descriptorBytes,
-      indexBytes: fixture.indexBytes,
-    });
-    const bootstrapState = finalState(harness.responses);
-    const missingPackageId = 'dlc:daoyuan.not_in_pinned_index';
-    expect(await harness.query({
-      kind: 'exact-release',
-      packageId: missingPackageId,
-      version: '1.0.0',
-    }, 'missing_release')).toEqual([{
-      channel: 'consumer-registry',
-      requestId: 'missing_release',
-      status: 'success',
-      result: {
-        kind: 'not-found',
-        resource: 'package',
-      },
-    }]);
-    expect(finalState(harness.responses)).toEqual(bootstrapState);
-  });
-
   it('projects direct intent, preserves first-card intent, and resets only a committed replacement', async () => {
     const fixture = await createSignedFixture();
     const firstMerge = vi.fn();
@@ -1112,6 +650,65 @@ describe('Workshop preview Worker runtime', () => {
         ownerId: packageId,
         versions: { actual: version, proposed: version },
       }),
+    ]));
+  });
+
+  it('cancels a stale solve and coalesces a rapid clear to the committed intent', async () => {
+    const fixture = await createSignedFixture();
+    let rejectSolve: ((reason: Error) => void) | null = null;
+    let markSolveEntered!: () => void;
+    const solveEntered = new Promise<void>((resolve) => {
+      markSolveEntered = resolve;
+    });
+    let terminatedSolves = 0;
+    const cancelCurrent = vi.fn(() => {
+      if (rejectSolve) terminatedSolves += 1;
+      rejectSolve?.(new Error('superseded solve'));
+      rejectSolve = null;
+    });
+    const slowKernel: LocalPreviewSolverKernelV1 = Object.freeze({
+      solve: vi.fn(() => new Promise<unknown>((_resolve, reject) => {
+        rejectSolve = reject;
+        markSolveEntered();
+      })),
+      memoryByteLength: () => null,
+      cancelCurrent,
+    });
+    const harness = createHarness({ fixture, resolverKernel: slowKernel });
+    await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+    cancelCurrent.mockClear();
+
+    const stalePin = harness.request({
+      kind: 'set-package-intent',
+      packageId,
+      intent: { operation: 'add-unlocked' },
+    }, 'stale_pin');
+    await solveEntered;
+    harness.responses.length = 0;
+    const latestClear = harness.request({
+      kind: 'set-package-intent',
+      packageId,
+      intent: { operation: 'clear' },
+    }, 'latest_clear');
+
+    await latestClear;
+    await stalePin;
+
+    expect(cancelCurrent).toHaveBeenCalledTimes(2);
+    expect(terminatedSolves).toBe(1);
+    expect(slowKernel.solve).toHaveBeenCalledOnce();
+    expect(finalState(harness.responses)).toMatchObject({
+      transition: 'intent-updated',
+      packageIntents: [],
+      locks: 0,
+      exclusions: 0,
+    });
+    expect(harness.responses).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({ kind: 'error' }),
     ]));
   });
 
@@ -1306,37 +903,71 @@ describe('Workshop preview Worker runtime', () => {
     expect(JSON.stringify(imported)).not.toContain('PRIVATE_');
   });
 
+  it('rejects a caller-constructed frozen Index instead of trusting its shape', async () => {
+    const fixture = await createSignedFixture();
+    const accept = createAcceptancePort(fixture);
+    const accepted = await accept({
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+      observedAtEpochMilliseconds: Date.parse(createdAt),
+    });
+    const forgedIndex = Object.freeze({
+      sourceSchemaVersion: accepted.index.sourceSchemaVersion,
+      current: accepted.index.current,
+      identity: accepted.index.identity,
+    }) as typeof accepted.index;
+    const acceptance = vi.fn(async () => Object.freeze({
+      descriptor: accepted.descriptor,
+      index: forgedIndex,
+    }));
+    const harness = createHarness({ fixture, acceptance });
+
+    const responses = await harness.send({
+      kind: 'bootstrap-registry',
+      descriptorBytes: fixture.descriptorBytes,
+      indexBytes: fixture.indexBytes,
+    });
+
+    expect(acceptance).toHaveBeenCalledOnce();
+    expect(responses.at(-1)).toMatchObject({
+      kind: 'error',
+      code: 'REGISTRY_INVALID',
+    });
+  });
+
   it('imports structured Tavern snapshots and reports their captured coverage', async () => {
     const fixture = await createSignedFixture();
     const harness = createHarness({ fixture });
+    const snapshotBytes = encodeWorkshopTavernSnapshotBytesV1({
+      snapshotId: 'snapshot_0123456789',
+      cardName: 'Character',
+      installation: null,
+      worldbookEntries: [],
+      regexes: [],
+      externalRegexes: [],
+      coverage: {
+        primaryWorldbook: true,
+        managedWorldbooks: true,
+        characterRegexes: true,
+        globalRegexes: true,
+        presetRegexes: true,
+        runtime: true,
+        extensions: true,
+      },
+      environment: {
+        runtime: {
+          sillyTavernVersion: '1.18.0',
+          tavernHelperVersion: '4.8.19',
+        },
+        extensions: [],
+      },
+      diagnostics: [],
+    });
 
     const imported = await harness.send({
       kind: 'import-tavern-snapshot',
-      snapshot: {
-        snapshotId: 'snapshot_0123456789',
-        cardName: 'Character',
-        installation: null,
-        worldbookEntries: [],
-        regexes: [],
-        externalRegexes: [],
-        coverage: {
-          primaryWorldbook: true,
-          managedWorldbooks: true,
-          characterRegexes: true,
-          globalRegexes: true,
-          presetRegexes: true,
-          runtime: true,
-          extensions: true,
-        },
-        environment: {
-          runtime: {
-            sillyTavernVersion: '1.18.0',
-            tavernHelperVersion: '4.8.19',
-          },
-          extensions: [],
-        },
-        diagnostics: [],
-      },
+      snapshotId: 'snapshot_0123456789',
+      snapshotBytes,
     });
 
     expect(finalState(imported).card).toMatchObject({

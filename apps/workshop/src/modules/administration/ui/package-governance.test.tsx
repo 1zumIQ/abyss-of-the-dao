@@ -66,6 +66,7 @@ describe('PackageGovernance', () => {
       availability: 'available',
       availabilityRevision: 8,
       availabilityUpdatedAt: '2026-07-20T00:00:00.000Z',
+      disabled: false,
       packageId,
       packageRecordId,
     });

@@ -1,10 +1,11 @@
 import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
+  encodeWorkshopTavernSnapshotBytesV1,
   workshopTavernApplyPlanSchemaV1,
   workshopTavernArtifactTransferSchemaV1,
-  workshopTavernFrameMessageDataSchemaV3,
-  workshopTavernHostMessageDataSchemaV3,
+  workshopTavernFrameMessageDataSchemaV4,
+  workshopTavernHostMessageDataSchemaV4,
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernFailureDiagnosticV2,
@@ -831,7 +832,7 @@ export class WorkshopTavernController {
   }
 
   async handle(input: unknown, emit: Emit): Promise<void> {
-    const decoded = workshopTavernFrameMessageDataSchemaV3.safeParse(input);
+    const decoded = workshopTavernFrameMessageDataSchemaV4.safeParse(input);
     if (!decoded.success) return;
     const message = decoded.data;
     if (
@@ -857,6 +858,7 @@ export class WorkshopTavernController {
             prepareApply: true,
             applyPrepared: true,
             transferableArtifacts: true,
+            transferableSnapshots: true,
           },
         });
         return;
@@ -1026,7 +1028,8 @@ export class WorkshopTavernController {
       this.#emit(emit, {
         type: 'snapshot',
         actionId: message.actionId,
-        snapshot: capture.snapshot,
+        snapshotId: capture.snapshot.snapshotId,
+        snapshotBytes: encodeWorkshopTavernSnapshotBytesV1(capture.snapshot),
       });
     } catch (error) {
       this.#emitFailure(
@@ -1313,7 +1316,7 @@ export class WorkshopTavernController {
     emit: Emit,
     message: WorkshopTavernHostMessageBody,
   ): void {
-    emit(workshopTavernHostMessageDataSchemaV3.parse({
+    emit(workshopTavernHostMessageDataSchemaV4.parse({
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
       channelId: this.#channelId,
       sessionNonce: this.#sessionNonce,

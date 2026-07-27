@@ -1,6 +1,9 @@
 import { z } from 'zod';
 
-import { packageVersionSchema, publisherIdSchema } from '@/modules/content/domain';
+import {
+  packageVersionSchema,
+  publisherIdSchema,
+} from '@/modules/content/domain';
 import { packageIdSchemaV1 } from '@/modules/resolution/domain';
 
 export const WORKSHOP_REGISTRY_API_ROOT = '/workshop/api/registry' as const;
@@ -8,6 +11,23 @@ export const WORKSHOP_REGISTRY_PAGE_ROOT = '/workshop' as const;
 
 function encodeSegment(value: string): string {
   return encodeURIComponent(value);
+}
+
+/**
+ * Next page params may retain a canonical percent-encoded dynamic segment in
+ * production. Accept already-decoded values, or decode exactly one canonical
+ * layer before handing the identity to its owning schema.
+ */
+export function decodeCanonicalWorkshopRouteSegment(
+  value: string,
+): string | null {
+  if (!value.includes('%')) return value;
+  try {
+    const decoded = decodeURIComponent(value);
+    return encodeSegment(decoded) === value ? decoded : null;
+  } catch {
+    return null;
+  }
 }
 
 function packageId(value: string): string {

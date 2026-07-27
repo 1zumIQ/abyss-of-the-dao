@@ -19,9 +19,60 @@ import type {
 export function createWorkshopRegistryAvailabilityGovernanceProducer(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): RegistryAvailabilityGovernanceProducer<WorkshopDatabaseTransaction> {
-  const databaseConfig = resolveWorkshopRuntimeDatabaseConfig(environment);
-  return createDrizzleRegistryAvailabilityGovernanceProducer({
-    environment: databaseConfig.environment,
-    publication: createDrizzleRegistryPublicationPersistence(),
+  let producer:
+  RegistryAvailabilityGovernanceProducer<WorkshopDatabaseTransaction>
+  | undefined;
+
+  function getProducer():
+  RegistryAvailabilityGovernanceProducer<WorkshopDatabaseTransaction> {
+    if (producer) return producer;
+    const databaseConfig = resolveWorkshopRuntimeDatabaseConfig(environment);
+    producer = createDrizzleRegistryAvailabilityGovernanceProducer({
+      environment: databaseConfig.environment,
+      publication: createDrizzleRegistryPublicationPersistence(),
+    });
+    return producer;
+  }
+
+  const lazyProducer: RegistryAvailabilityGovernanceProducer<
+    WorkshopDatabaseTransaction
+  > = Object.freeze({
+    lockPackageWithdrawalReservation(
+      transaction: WorkshopDatabaseTransaction,
+      packageRecordId: string,
+    ) {
+      return getProducer().lockPackageWithdrawalReservation(
+        transaction,
+        packageRecordId,
+      );
+    },
+    prepareCurrentPackageAvailability(
+      transaction: WorkshopDatabaseTransaction,
+      packageRecordId: string,
+    ) {
+      return getProducer().prepareCurrentPackageAvailability(
+        transaction,
+        packageRecordId,
+      );
+    },
+    prepareCurrentReleaseAvailability(
+      transaction: WorkshopDatabaseTransaction,
+      input: Readonly<{ packageRecordId: string; releaseId: string }>,
+    ) {
+      return getProducer().prepareCurrentReleaseAvailability(
+        transaction,
+        input,
+      );
+    },
+    prepareCurrentPublisherProfile(
+      transaction: WorkshopDatabaseTransaction,
+      publisherId: string,
+    ) {
+      return getProducer().prepareCurrentPublisherProfile(
+        transaction,
+        publisherId,
+      );
+    },
   });
+  return lazyProducer;
 }

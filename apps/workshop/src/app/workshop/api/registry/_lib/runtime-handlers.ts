@@ -2,8 +2,10 @@ import 'server-only';
 
 import {
   createMaterializedRegistryPublicReader,
+} from '@/modules/registry/server/materialized-public-reader';
+import {
   getWorkshopMaterializedRegistryRuntime,
-} from '@/modules/registry/server';
+} from '@/modules/registry/server/materialized-runtime';
 
 import {
   createWorkshopRegistryHttpHandlers,

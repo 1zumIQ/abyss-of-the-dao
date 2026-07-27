@@ -1,14 +1,20 @@
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-  assertRegistrySnapshotDescriptorFreshAtV1,
-  decodeRegistrySnapshotDescriptorCanonicalBytesV1,
-  migrateRegistrySnapshotDescriptorWireToCurrent,
-  verifyRegistryIndexBytesAgainstDescriptorV1,
-  verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
-  type RegistryIndex,
-  type RegistrySnapshotDescriptor,
   type RegistryTrustDomain,
+} from '@/modules/registry/domain';
+import {
+  assertRegistrySnapshotDescriptorFreshAtV1,
+  migrateRegistrySnapshotDescriptorWireToCurrent,
+  RegistrySnapshotFreshnessError,
+  verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
+  type RegistrySnapshotDescriptor,
+  type VerifiedRegistryIndex,
+} from '@/modules/registry/domain';
+import type { RegistryIndex } from '@/modules/registry/domain';
+import {
+  decodeRegistrySnapshotDescriptorCanonicalBytesV1,
+  verifyRegistryIndexBytesAgainstDescriptorV1,
 } from '@/modules/registry/domain';
 
 import {
@@ -53,6 +59,7 @@ export type WorkshopRegistrySnapshotAcceptance = Readonly<{
 export type WorkshopRegistrySnapshotClient = Readonly<{
   /** One-shot per tab session. A second call returns the same fixed handle. */
   load: () => Promise<WorkshopRegistrySnapshotAcceptance>;
+  dispose?: () => void;
 }>;
 
 export type WorkshopRegistryFetch = (
@@ -84,6 +91,7 @@ export class WorkshopRegistrySnapshotUnavailableError extends Error {
 
 type VerifiedSnapshotBytes = Readonly<{
   handle: WorkshopRegistrySnapshotHandle;
+  index: VerifiedRegistryIndex;
   descriptorBytes: Uint8Array;
   descriptorSha256: string;
   indexBytes: Uint8Array;
@@ -243,10 +251,56 @@ async function verifyCompleteSnapshotBytes(
       descriptorBytes,
       indexBytes,
     ),
+    index: verifiedIndex,
     descriptorBytes: Uint8Array.from(descriptorBytes),
     descriptorSha256: verifiedDescriptor.descriptorSha256,
     indexBytes: Uint8Array.from(indexBytes),
   });
+}
+
+declare const verifiedSnapshotCapabilityBrand: unique symbol;
+
+/**
+ * Opaque proof that transferred bytes passed the build-root signature,
+ * freshness, descriptor linkage, and canonical Index checks in this realm.
+ */
+export type WorkshopRegistryVerifiedSnapshotCapability = object & Readonly<{
+  [verifiedSnapshotCapabilityBrand]: never;
+}>;
+
+export type WorkshopRegistryVerifiedSnapshotCapabilityValue = Readonly<{
+  descriptor: RegistrySnapshotDescriptor;
+  handle: WorkshopRegistrySnapshotHandle;
+  index: VerifiedRegistryIndex;
+}>;
+
+const verifiedSnapshotCapabilities = new WeakMap<
+  object,
+  WorkshopRegistryVerifiedSnapshotCapabilityValue
+>();
+
+function issueVerifiedSnapshotCapability(
+  snapshot: VerifiedSnapshotBytes,
+): WorkshopRegistryVerifiedSnapshotCapability {
+  const capability = Object.freeze({});
+  verifiedSnapshotCapabilities.set(capability, Object.freeze({
+    descriptor: snapshot.handle.descriptor,
+    handle: snapshot.handle,
+    index: snapshot.index,
+  }));
+  return capability as WorkshopRegistryVerifiedSnapshotCapability;
+}
+
+/** Performs only an O(1) identity lookup; it never re-parses public bytes. */
+export function readWorkshopRegistryVerifiedSnapshotCapability(
+  input: unknown,
+): WorkshopRegistryVerifiedSnapshotCapabilityValue {
+  if (typeof input !== 'object' || input === null) {
+    throw new WorkshopRegistrySnapshotUnavailableError();
+  }
+  const value = verifiedSnapshotCapabilities.get(input);
+  if (!value) throw new WorkshopRegistrySnapshotUnavailableError();
+  return value;
 }
 
 function resolveAuthenticatedIndexUrl(
@@ -277,13 +331,16 @@ async function tryReadVerifiedLkg(
   storage: WorkshopRegistryCacheStorage | null,
   observedAt: number,
   trustRoot: StableWorkshopRegistryBuildTrustRoot,
+  signal: AbortSignal,
 ): Promise<VerifiedCachedSnapshot | null> {
+  if (signal.aborted) throw new WorkshopRegistrySnapshotUnavailableError();
   if (!storage) return null;
   try {
     const stored = await readWorkshopRegistryLkgBytes(
       storage,
       trustRoot.trustDomain,
     );
+    if (signal.aborted) throw new WorkshopRegistrySnapshotUnavailableError();
     if (!stored) return null;
     const snapshot = await verifyCompleteSnapshotBytes(
       stored.descriptorBytes,
@@ -291,6 +348,7 @@ async function tryReadVerifiedLkg(
       observedAt,
       trustRoot,
     );
+    if (signal.aborted) throw new WorkshopRegistrySnapshotUnavailableError();
     if (
       stored.pointer.descriptorSha256 !== snapshot.descriptorSha256
       || stored.pointer.indexSha256 !== snapshot.handle.identity.indexSha256
@@ -299,6 +357,7 @@ async function tryReadVerifiedLkg(
     }
     return Object.freeze({ snapshot, pointer: stored.pointer });
   } catch {
+    if (signal.aborted) throw new WorkshopRegistrySnapshotUnavailableError();
     return null;
   }
 }
@@ -309,6 +368,7 @@ async function fetchCurrentSnapshot(
   cached: VerifiedCachedSnapshot | null,
   observedAt: number,
   trustRoot: StableWorkshopRegistryBuildTrustRoot,
+  lifetimeSignal: AbortSignal,
 ): Promise<Readonly<{
   snapshot: VerifiedSnapshotBytes;
   currentEtag: string;
@@ -319,6 +379,11 @@ async function fetchCurrentSnapshot(
     () => abortController.abort(),
     WORKSHOP_REGISTRY_NETWORK_DEADLINE_MILLISECONDS,
   );
+  const abortForLifetime = () => abortController.abort(lifetimeSignal.reason);
+  if (lifetimeSignal.aborted) abortForLifetime();
+  else {
+    lifetimeSignal.addEventListener('abort', abortForLifetime, { once: true });
+  }
   const signal = abortController.signal;
   try {
     const headers = new Headers({ Accept: 'application/json' });
@@ -395,6 +460,7 @@ async function fetchCurrentSnapshot(
     return Object.freeze({ snapshot, currentEtag, notModified: false });
   } finally {
     clearTimeout(deadline);
+    lifetimeSignal.removeEventListener('abort', abortForLifetime);
   }
 }
 
@@ -448,19 +514,36 @@ function resolveFetch(fetchOption: WorkshopRegistryFetch | undefined): WorkshopR
 export async function acceptWorkshopRegistrySnapshotBytes(
   input: WorkshopRegistrySnapshotBytesAcceptanceInput,
 ): Promise<WorkshopRegistrySnapshotHandle> {
+  return readWorkshopRegistryVerifiedSnapshotCapability(
+    await acceptWorkshopRegistrySnapshotBytesCapability(input),
+  ).handle;
+}
+
+export async function acceptWorkshopRegistrySnapshotBytesCapability(
+  input: WorkshopRegistrySnapshotBytesAcceptanceInput,
+): Promise<WorkshopRegistryVerifiedSnapshotCapability> {
   try {
     const trustRoot = snapshotWorkshopRegistryBuildTrustRoot(
       getWorkshopRegistryBuildTrustRoot(),
     );
-    return (await verifyCompleteSnapshotBytes(
+    return issueVerifiedSnapshotCapability(await verifyCompleteSnapshotBytes(
       input.descriptorBytes,
       input.indexBytes,
       input.observedAtEpochMilliseconds,
       trustRoot,
-    )).handle;
-  } catch {
+    ));
+  } catch (error) {
+    if (error instanceof RegistrySnapshotFreshnessError) throw error;
     throw new WorkshopRegistrySnapshotUnavailableError();
   }
+}
+
+export async function acceptWorkshopRegistrySnapshotBytesValue(
+  input: WorkshopRegistrySnapshotBytesAcceptanceInput,
+): Promise<WorkshopRegistryVerifiedSnapshotCapabilityValue> {
+  return readWorkshopRegistryVerifiedSnapshotCapability(
+    await acceptWorkshopRegistrySnapshotBytesCapability(input),
+  );
 }
 
 export function createWorkshopRegistrySnapshotClient(
@@ -475,11 +558,21 @@ export function createWorkshopRegistrySnapshotClient(
   const storage = options.cacheStorage === undefined
     ? getBrowserWorkshopRegistryCacheStorage()
     : options.cacheStorage;
+  const lifetimeController = new AbortController();
+  const lifetimeSignal = lifetimeController.signal;
 
   let fixedAcceptance: Promise<WorkshopRegistrySnapshotAcceptance> | null = null;
   const loadOnce = async (): Promise<WorkshopRegistrySnapshotAcceptance> => {
+    if (lifetimeSignal.aborted) {
+      throw new WorkshopRegistrySnapshotUnavailableError();
+    }
     const observedAt = requireObservedAt(now);
-    const cached = await tryReadVerifiedLkg(storage, observedAt, trustRoot);
+    const cached = await tryReadVerifiedLkg(
+      storage,
+      observedAt,
+      trustRoot,
+      lifetimeSignal,
+    );
     try {
       const current = await fetchCurrentSnapshot(
         currentUrl,
@@ -487,7 +580,11 @@ export function createWorkshopRegistrySnapshotClient(
         cached,
         observedAt,
         trustRoot,
+        lifetimeSignal,
       );
+      if (lifetimeSignal.aborted) {
+        throw new WorkshopRegistrySnapshotUnavailableError();
+      }
       current.snapshot.handle.assertFreshAt(requireObservedAt(now));
       if (!current.notModified) {
         void persistVerifiedSnapshotBestEffort(
@@ -498,6 +595,9 @@ export function createWorkshopRegistrySnapshotClient(
       }
       return Object.freeze({ handle: current.snapshot.handle, source: 'current' });
     } catch {
+      if (lifetimeSignal.aborted) {
+        throw new WorkshopRegistrySnapshotUnavailableError();
+      }
       if (cached) {
         try {
           cached.snapshot.handle.assertFreshAt(requireObservedAt(now));
@@ -515,8 +615,19 @@ export function createWorkshopRegistrySnapshotClient(
 
   return Object.freeze({
     load(): Promise<WorkshopRegistrySnapshotAcceptance> {
-      fixedAcceptance ??= loadOnce();
+      if (fixedAcceptance) return fixedAcceptance;
+
+      const pendingAcceptance = loadOnce();
+      fixedAcceptance = pendingAcceptance;
+      void pendingAcceptance.catch(() => {
+        if (fixedAcceptance === pendingAcceptance) {
+          fixedAcceptance = null;
+        }
+      });
       return fixedAcceptance;
+    },
+    dispose(): void {
+      lifetimeController.abort();
     },
   });
 }

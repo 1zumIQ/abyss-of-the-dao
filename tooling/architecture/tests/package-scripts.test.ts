@@ -366,6 +366,15 @@ describe('monorepo package scripts', () => {
     );
     expect(packageJson.scripts?.build).toBe('turbo run build');
     expect(packageJson.scripts?.build).not.toContain('publish:script');
+    expect(workshopPackageJson.scripts?.['verify:http-semantics']).toBe(
+      'tsx tooling/http/verify-public-route-semantics.ts',
+    );
+    expect(
+      workshopPackageJson.scripts?.['test:e2e:public-production'],
+    ).toBe(
+      'playwright test --config '
+      + 'tooling/browser-fixtures/public-production/playwright.config.ts',
+    );
   });
 
   it('fails resolver verification for tracked or untracked artifact drift', () => {
@@ -428,6 +437,15 @@ describe('monorepo package scripts', () => {
       .toBe(
         'drizzle-kit check --config=drizzle.config.ts'
         + ' && tsx tooling/database/check-migration-contract.ts',
+      );
+    expect(workshopPackageJson.scripts?.['db:verify-current-lineage'])
+      .toBe('tsx tooling/database/verify-current-lineage-catalog.ts');
+    expect(workshopPackageJson.scripts?.['db:verify-current-lineage:pg17'])
+      .toBe('tsx tooling/database/verify-current-lineage-postgres17.ts');
+    expect(workshopPackageJson.scripts?.['db:verify:pg17'])
+      .toBe(
+        'pnpm db:verify-rebaseline:pg17'
+        + ' && pnpm db:verify-current-lineage:pg17',
       );
     expect(workshopPackageJson.scripts?.['db:migrate:preview'])
       .toBe('tsx tooling/database/run-migrations.ts preview');

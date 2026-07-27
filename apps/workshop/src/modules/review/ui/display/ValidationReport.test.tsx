@@ -1,10 +1,17 @@
-import { describe, expect, it } from 'vitest';
+import type { ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   ValidationReport,
   type ValidationReportProps,
 } from './ValidationReport';
+
+vi.mock('next/link', () => ({
+  default: ({ children, ...props }: ComponentProps<'a'>) => (
+    <a data-next-link="" {...props}>{children}</a>
+  ),
+}));
 
 function renderReport(
   evidence: ValidationReportProps['validation']['evidence'],
@@ -57,5 +64,30 @@ describe('ValidationReport review semantics', () => {
     expect(markup).toContain('不会按新规则集重新运行校验，');
     expect(markup).toContain('也不会替换或改写这份已提交报告。');
     expect(markup).not.toContain('最终以批准时的复检为准');
+  });
+
+  it('uses client navigation when opening a section so the decision draft stays mounted', () => {
+    const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
+    const markup = renderToStaticMarkup(
+      <ValidationReport
+        submissionId={submissionId}
+        validation={{
+          rulesetVersion: 'workshop-v1',
+          summary: {
+            errorCount: 1,
+            warningCount: 0,
+            infoCount: 0,
+            gate: 'blocked',
+          },
+          findingCount: 1,
+          evidence: { isStale: false, staleReasons: [] },
+        }}
+      />,
+    );
+
+    expect(markup).toContain('data-next-link=""');
+    expect(markup).toContain(
+      `href="/workshop/review/submissions/${submissionId}?section=validation"`,
+    );
   });
 });

@@ -94,7 +94,9 @@ export function DraftEditorShell({ children, editor }: DraftEditorShellProps) {
               </footer>
             </div>
           </aside>
-          <main className="c-ed-content">{children}</main>
+          <section className="c-ed-content" aria-label="草稿编辑内容">
+            {children}
+          </section>
         </div>
       </AuthoringIssuesProvider>
     </DraftEditorProvider>

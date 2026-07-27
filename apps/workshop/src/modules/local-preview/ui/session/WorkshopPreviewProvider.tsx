@@ -1,9 +1,7 @@
 'use client';
 
 import {
-  workshopTavernSnapshotSchemaV1,
   type WorkshopTavernArtifactTransferV1,
-  type WorkshopTavernSnapshotV1,
 } from '@daoyuan/catalog/embed/protocol';
 import {
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
@@ -12,6 +10,7 @@ import {
 import type { BrowserAuthFacade } from '@daoyuan/auth/browser';
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -20,37 +19,42 @@ import {
   type ReactNode,
 } from 'react';
 
+import type {
+  WorkshopArtifactCapabilityFetch,
+  WorkshopPrivateArtifactClient,
+  WorkshopTavernApplyStateV1,
+  WorkshopTavernBridgeClient,
+  WorkshopTavernPreparedApplyV1,
+  WorkshopTavernCapturedSnapshotV1,
+  WorkshopPreviewCardFile,
+  WorkshopPreviewRegistrySnapshotSourceV1,
+  WorkshopPreviewSession,
+} from '@/modules/local-preview/client';
 import {
   WorkshopPreviewActionSupersededError,
   WorkshopPreviewSessionTerminatedError,
   WorkshopPreviewWorkerActionError,
   WorkshopPreviewWorkerProtocolError,
-  createWorkshopPrivateArtifactClient,
-  createWorkshopTavernApplyPreparation,
-  getBrowserWorkshopTavernBridgeClient,
-  type WorkshopPrivateArtifactClient,
-  type WorkshopArtifactCapabilityFetch,
-  type WorkshopPreviewCardFile,
-  type WorkshopPreviewRegistrySnapshotSourceV1,
-  type WorkshopPreviewSession,
-  type WorkshopTavernApplyStateV1,
-  type WorkshopTavernPreparedApplyV1,
-} from '@/modules/local-preview/client';
-import {
-  createEmptyWorkshopPreviewWorkerProjectionV2,
-  workshopPreviewWorkerViewStateSchemaV4,
-  type WorkshopConsumerRegistryQueryResultV1,
-  type WorkshopConsumerRegistryQueryV1,
-  type WorkshopPreviewWorkerViewStateV4,
+} from '@/modules/local-preview/client/workshop-preview-errors';
+import type {
+  WorkshopPreviewWorkerViewStateV4,
 } from '@/modules/local-preview/worker';
-import { useWorkshopBrowserAuth } from '@/modules/shell/ui';
-import { createBrowserWorkshopPreviewSession } from './create-workshop-preview-session';
+import {
+  createEmptyLocalPreviewProjectionV1,
+} from '@/modules/local-preview/ui/view-model/empty-projection';
+import {
+  useWorkshopConsumerRegistry,
+} from '@/modules/registry/ui/client/session';
+import {
+  useWorkshopBrowserAuth,
+} from '@/modules/shell/ui/useWorkshopBrowserAuth';
 
 export type WorkshopPreviewUiErrorCode =
   | 'card-invalid'
   | 'registry-unavailable'
   | 'snapshot-expired'
   | 'session-ended'
+  | 'apply-outcome-unknown'
   | 'check-incomplete';
 
 export type WorkshopPreviewUiError = Readonly<{
@@ -75,6 +79,7 @@ export type WorkshopPreviewPackageContentAction = Parameters<
 >[2];
 
 export type WorkshopPreviewActions = Readonly<{
+  activateTavernBridge(): Promise<void>;
   start(): Promise<boolean>;
   importCardFile(file: WorkshopPreviewCardFile): Promise<boolean>;
   importTavernSnapshot(snapshot: unknown): Promise<boolean>;
@@ -101,17 +106,6 @@ export type WorkshopPreviewActions = Readonly<{
   cancelTavernPrepared(): Promise<void>;
 }>;
 
-export type WorkshopConsumerRegistryClient = Readonly<{
-  query(
-    query: WorkshopConsumerRegistryQueryV1,
-  ): Promise<WorkshopConsumerRegistryQueryResultV1>;
-}>;
-
-export type WorkshopConsumerReleaseContentClient = Readonly<{
-  open: WorkshopPreviewSession['openConsumerReleaseContent'];
-  query: WorkshopPreviewSession['queryConsumerReleaseContent'];
-}>;
-
 export type WorkshopLocalPreviewDetailsClient = Readonly<{
   loadNode: WorkshopPreviewSession['loadLocalPreviewNodeDetail'];
   loadEntryContent: WorkshopPreviewSession['loadLocalPreviewEntryContentDetail'];
@@ -123,9 +117,25 @@ export type WorkshopPreviewContextValue = Readonly<{
   registrySnapshotSource: WorkshopPreviewRegistrySnapshotSourceV1 | null;
   error: WorkshopPreviewUiError | null;
   actions: WorkshopPreviewActions;
-  consumerRegistry: WorkshopConsumerRegistryClient;
-  releaseContent: WorkshopConsumerReleaseContentClient;
   localDetails: WorkshopLocalPreviewDetailsClient;
+}>;
+
+export type WorkshopPreviewClient = Readonly<{
+  actions: WorkshopPreviewActions;
+  localDetails: WorkshopLocalPreviewDetailsClient;
+}>;
+
+type WorkshopPreviewPackageIntentSummary =
+  WorkshopPreviewWorkerViewStateV4['packageIntents'][number];
+
+export type WorkshopPreviewPackageSelection = Readonly<{
+  actualVersion: string | null;
+  proposedVersion: string | null;
+  actual: boolean;
+  proposed: boolean;
+  hardPinned: boolean;
+  intent: WorkshopPreviewPackageIntentSummary | null;
+  unsupportedCard: boolean;
 }>;
 
 type WorkshopPreviewSessionPort = Readonly<{
@@ -134,6 +144,7 @@ type WorkshopPreviewSessionPort = Readonly<{
   getRegistrySnapshotSource(): WorkshopPreviewRegistrySnapshotSourceV1 | null;
   subscribe(listener: () => void): () => void;
   connect(): () => void;
+  dispose(): void;
   start(): Promise<WorkshopPreviewWorkerViewStateV4>;
   importCardFile(
     file: WorkshopPreviewCardFile,
@@ -142,7 +153,7 @@ type WorkshopPreviewSessionPort = Readonly<{
     bytes: Uint8Array,
   ): Promise<WorkshopPreviewWorkerViewStateV4>;
   importTavernSnapshot(
-    snapshot: WorkshopTavernSnapshotV1,
+    snapshot: WorkshopTavernCapturedSnapshotV1,
   ): Promise<WorkshopPreviewWorkerViewStateV4>;
   setPackageIntent(
     packageId: string,
@@ -162,21 +173,28 @@ type WorkshopPreviewSessionPort = Readonly<{
     operation: WorkshopPreviewPackageContentAction,
   ): Promise<WorkshopPreviewWorkerViewStateV4>;
   createTavernApplyPlan: WorkshopPreviewSession['createTavernApplyPlan'];
-  queryConsumerRegistry(
-    query: WorkshopConsumerRegistryQueryV1,
-  ): Promise<WorkshopConsumerRegistryQueryResultV1>;
-  openConsumerReleaseContent: WorkshopConsumerReleaseContentClient['open'];
-  queryConsumerReleaseContent: WorkshopConsumerReleaseContentClient['query'];
   loadLocalPreviewNodeDetail: WorkshopLocalPreviewDetailsClient['loadNode'];
   loadLocalPreviewEntryContentDetail:
     WorkshopLocalPreviewDetailsClient['loadEntryContent'];
 }>;
 
-export type WorkshopPreviewSessionFactory = () => WorkshopPreviewSessionPort;
+export type WorkshopPreviewSessionFactory =
+  () => WorkshopPreviewSessionPort | Promise<WorkshopPreviewSessionPort>;
 
 export type WorkshopPreviewArtifactAuthorizationPort = Readonly<{
   require(): Promise<boolean>;
   fetchCapability: WorkshopArtifactCapabilityFetch;
+}>;
+
+export type WorkshopPreviewPageLifecycleTarget = Readonly<{
+  addEventListener(
+    type: 'pagehide',
+    listener: (event: PageTransitionEvent) => void,
+  ): void;
+  removeEventListener(
+    type: 'pagehide',
+    listener: (event: PageTransitionEvent) => void,
+  ): void;
 }>;
 
 export function createWorkshopPreviewArtifactAuthorizationPort(input: Readonly<{
@@ -197,7 +215,7 @@ export function createWorkshopPreviewArtifactAuthorizationPort(input: Readonly<{
   });
 }
 
-const INITIAL_PREVIEW_STATE = workshopPreviewWorkerViewStateSchemaV4.parse({
+const INITIAL_PREVIEW_STATE: WorkshopPreviewWorkerViewStateV4 = {
   analysis: {
     status: 'no-verdict',
     verdict: null,
@@ -212,8 +230,8 @@ const INITIAL_PREVIEW_STATE = workshopPreviewWorkerViewStateSchemaV4.parse({
   undoDepth: 0,
   closure: null,
   transition: null,
-  projection: createEmptyWorkshopPreviewWorkerProjectionV2(),
-});
+  projection: createEmptyLocalPreviewProjectionV1(),
+};
 Object.freeze(INITIAL_PREVIEW_STATE.analysis);
 Object.freeze(INITIAL_PREVIEW_STATE.installedReleases);
 Object.freeze(INITIAL_PREVIEW_STATE.packageIntents);
@@ -226,11 +244,35 @@ type WorkshopPreviewReactSnapshot = Readonly<{
   registrySnapshotSource: WorkshopPreviewRegistrySnapshotSourceV1 | null;
 }>;
 
+type WorkshopTavernStoredPreparation = Readonly<{
+  preview: WorkshopTavernPreparedApplyV1;
+  sessionRevision: number;
+  bridgeReleaseId: string;
+  bridgeGeneration: number;
+  bridge: WorkshopTavernBridgeClient;
+}>;
+
 const INITIAL_REACT_SNAPSHOT: WorkshopPreviewReactSnapshot = Object.freeze({
   state: INITIAL_PREVIEW_STATE,
   revision: 0,
   registrySnapshotSource: null,
 });
+
+const EMPTY_PACKAGE_SELECTION: WorkshopPreviewPackageSelection = Object.freeze({
+  actualVersion: null,
+  proposedVersion: null,
+  actual: false,
+  proposed: false,
+  hardPinned: false,
+  intent: null,
+  unsupportedCard: false,
+});
+
+const UNSUPPORTED_EMPTY_PACKAGE_SELECTION: WorkshopPreviewPackageSelection =
+  Object.freeze({
+    ...EMPTY_PACKAGE_SELECTION,
+    unsupportedCard: true,
+  });
 
 const UI_ERRORS = Object.freeze({
   cardInvalid: Object.freeze({
@@ -249,6 +291,10 @@ const UI_ERRORS = Object.freeze({
     code: 'session-ended',
     message: '预览已结束，请刷新页面后重试。',
   }),
+  applyOutcomeUnknown: Object.freeze({
+    code: 'apply-outcome-unknown',
+    message: '应用结果未知，可能已部分写入；本次会话已失效，请重新加载 Tavern 后核对。',
+  }),
   checkIncomplete: Object.freeze({
     code: 'check-incomplete',
     message: '检查没有完成，请重试。',
@@ -257,6 +303,14 @@ const UI_ERRORS = Object.freeze({
 
 function toPrivacySafeError(error: unknown): WorkshopPreviewUiError | null {
   if (error instanceof WorkshopPreviewActionSupersededError) return null;
+  if (
+    typeof error === 'object'
+    && error !== null
+    && 'controllerCode' in error
+    && error.controllerCode === 'apply-outcome-unknown'
+  ) {
+    return UI_ERRORS.applyOutcomeUnknown;
+  }
   if (
     error instanceof WorkshopPreviewSessionTerminatedError
     || error instanceof WorkshopPreviewWorkerProtocolError
@@ -286,36 +340,45 @@ class WorkshopPreviewReactStore {
   readonly #setError: (error: WorkshopPreviewUiError | null) => void;
   readonly #artifactAuthorization:
     WorkshopPreviewArtifactAuthorizationPort | null;
+  readonly #lifecycleTarget: WorkshopPreviewPageLifecycleTarget | null;
+  readonly #listeners = new Set<() => void>();
+  readonly #packageListeners = new Map<string, Set<() => void>>();
   #actionGeneration = 0;
+  #documentActive = true;
   #mounted = false;
+  #pageActive = false;
+  #mountGeneration = 0;
   #session: WorkshopPreviewSessionPort | null = null;
+  #sessionPromise: Promise<WorkshopPreviewSessionPort> | null = null;
+  #disconnectSession: (() => void) | null = null;
+  #unsubscribeSession: (() => void) | null = null;
   #snapshot = INITIAL_REACT_SNAPSHOT;
-  #tavernSnapshot: WorkshopTavernSnapshotV1 | null = null;
-  #tavernPrepared: Readonly<{
-    preview: WorkshopTavernPreparedApplyV1;
-    sessionRevision: number;
-    bridgeReleaseId: string;
-    bridgeGeneration: number;
-  }> | null = null;
+  #packageSelections = new Map<string, WorkshopPreviewPackageSelection>();
+  #unsupportedCard = false;
+  #tavernSnapshotId: string | null = null;
+  #tavernPrepared: WorkshopTavernStoredPreparation | null = null;
+  #activeTavernBridge: WorkshopTavernBridgeClient | null = null;
+  #tavernBridgePromise: Promise<WorkshopTavernBridgeClient> | null = null;
   #artifactAbortController: AbortController | null = null;
   #artifactClient: WorkshopPrivateArtifactClient | null = null;
   readonly actions: WorkshopPreviewActions;
-  readonly consumerRegistry: WorkshopConsumerRegistryClient;
-  readonly releaseContent: WorkshopConsumerReleaseContentClient;
   readonly localDetails: WorkshopLocalPreviewDetailsClient;
 
   constructor(
     createSession: WorkshopPreviewSessionFactory,
     setError: (error: WorkshopPreviewUiError | null) => void,
     artifactAuthorization: WorkshopPreviewArtifactAuthorizationPort | null,
+    lifecycleTarget: WorkshopPreviewPageLifecycleTarget | null,
   ) {
     this.#createSession = createSession;
     this.#setError = setError;
     this.#artifactAuthorization = artifactAuthorization;
+    this.#lifecycleTarget = lifecycleTarget;
     this.actions = Object.freeze({
+      activateTavernBridge: () => this.#activateTavernBridge(),
       start: () => this.#runAction((session) => session.start()),
       importCardFile: (file) => {
-        this.#tavernSnapshot = null;
+        this.#tavernSnapshotId = null;
         return this.#runAction((session) => session.importCardFile(file));
       },
       importTavernSnapshot: (snapshot) => this.#importTavernSnapshot(snapshot),
@@ -343,75 +406,317 @@ class WorkshopPreviewReactStore {
       ),
       cancelTavernPrepared: () => this.#cancelTavernPrepared(),
     });
-    this.consumerRegistry = Object.freeze({
-      query: (query) => this.getSession().queryConsumerRegistry(query),
-    });
-    this.releaseContent = Object.freeze({
-      open: (packageId, version, options) => (
-        this.getSession().openConsumerReleaseContent(packageId, version, options)
+    this.localDetails = Object.freeze({
+      loadNode: async (input, options) => (
+        (await this.#getSession()).loadLocalPreviewNodeDetail(input, options)
       ),
-      query: (packageId, version, view, options) => (
-        this.getSession().queryConsumerReleaseContent(
-          packageId,
-          version,
-          view,
+      loadEntryContent: async (input, options) => (
+        (await this.#getSession()).loadLocalPreviewEntryContentDetail(
+          input,
           options,
         )
       ),
     });
-    this.localDetails = Object.freeze({
-      loadNode: (input, options) => (
-        this.getSession().loadLocalPreviewNodeDetail(input, options)
-      ),
-      loadEntryContent: (input, options) => (
-        this.getSession().loadLocalPreviewEntryContentDetail(input, options)
-      ),
-    });
   }
 
-  readonly getSnapshot = (): WorkshopPreviewReactSnapshot => {
-    if (!this.#session) return INITIAL_REACT_SNAPSHOT;
-    const state = this.#session.getSnapshot();
-    const revision = this.#session.getRevision();
-    const registrySnapshotSource = this.#session.getRegistrySnapshotSource();
-    if (
-      this.#snapshot.state !== state
-      || this.#snapshot.revision !== revision
-      || this.#snapshot.registrySnapshotSource !== registrySnapshotSource
-    ) {
-      this.#snapshot = Object.freeze({
-        state,
-        revision,
-        registrySnapshotSource,
-      });
-    }
-    return this.#snapshot;
-  };
+  readonly getSnapshot = (): WorkshopPreviewReactSnapshot => this.#snapshot;
 
   readonly getServerSnapshot = (): WorkshopPreviewReactSnapshot => (
     INITIAL_REACT_SNAPSHOT
   );
 
-  readonly subscribe = (listener: () => void): (() => void) => (
-    this.getSession().subscribe(listener)
-  );
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  };
 
-  getSession(): WorkshopPreviewSessionPort {
-    this.#session ??= this.#createSession();
-    return this.#session;
+  getPackageSelection(packageId: string): WorkshopPreviewPackageSelection {
+    return this.#packageSelections.get(packageId)
+      ?? (
+        this.#unsupportedCard
+          ? UNSUPPORTED_EMPTY_PACKAGE_SELECTION
+          : EMPTY_PACKAGE_SELECTION
+      );
   }
+
+  getServerPackageSelection(
+    _packageId: string,
+  ): WorkshopPreviewPackageSelection {
+    return EMPTY_PACKAGE_SELECTION;
+  }
+
+  subscribePackageSelection(
+    packageId: string,
+    listener: () => void,
+  ): () => void {
+    let listeners = this.#packageListeners.get(packageId);
+    if (!listeners) {
+      listeners = new Set();
+      this.#packageListeners.set(packageId, listeners);
+    }
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+      if (listeners.size === 0) this.#packageListeners.delete(packageId);
+    };
+  }
+
+  readonly #onPageHide = (_event: PageTransitionEvent): void => {
+    this.#documentActive = false;
+    this.#pageActive = false;
+    this.#actionGeneration += 1;
+    this.#scrubTavernStateInBackground({
+      clearSnapshot: true,
+      cancelPrepared: true,
+    });
+  };
 
   connect(): () => void {
     this.#mounted = true;
-    const disconnect = this.getSession().connect();
-    void this.actions.start();
+    this.#pageActive = this.#documentActive;
+    this.#mountGeneration += 1;
+    this.#lifecycleTarget?.addEventListener('pagehide', this.#onPageHide);
+    if (this.#session && !this.#disconnectSession) {
+      this.#disconnectSession = this.#session.connect();
+    }
+    let active = true;
     return () => {
+      if (!active) return;
+      active = false;
       this.#mounted = false;
+      this.#pageActive = false;
+      const unmountGeneration = ++this.#mountGeneration;
+      this.#lifecycleTarget?.removeEventListener('pagehide', this.#onPageHide);
       this.#actionGeneration += 1;
-      this.#tavernSnapshot = null;
-      this.#invalidateTavernPreparation();
-      disconnect();
+      this.#scrubTavernStateInBackground({
+        clearSnapshot: true,
+        cancelPrepared: true,
+      });
+      this.#disconnectSession?.();
+      this.#disconnectSession = null;
+      globalThis.queueMicrotask(() => {
+        if (
+          !this.#mounted
+          && this.#mountGeneration === unmountGeneration
+        ) {
+          this.#disposeSession();
+        }
+      });
     };
+  }
+
+  async #activateTavernBridge(): Promise<void> {
+    await this.#getActivatedTavernBridge();
+  }
+
+  async #getActivatedTavernBridge(): Promise<WorkshopTavernBridgeClient> {
+    if (this.#tavernBridgePromise) return this.#tavernBridgePromise;
+
+    const bridgePromise = import(
+      '@/modules/local-preview/client/tavern-bridge'
+    ).then((tavernBridge) => {
+      if (this.#documentActive) {
+        tavernBridge.activateBrowserWorkshopTavernBridgeForDocument();
+      }
+      return tavernBridge.getBrowserWorkshopTavernBridgeClient();
+    });
+    this.#tavernBridgePromise = bridgePromise;
+    try {
+      return await bridgePromise;
+    } catch (error) {
+      if (this.#tavernBridgePromise === bridgePromise) {
+        this.#tavernBridgePromise = null;
+      }
+      throw error;
+    }
+  }
+
+  #getSession(): Promise<WorkshopPreviewSessionPort> {
+    if (this.#session) return Promise.resolve(this.#session);
+    if (this.#sessionPromise) return this.#sessionPromise;
+
+    const sessionPromise = Promise.resolve()
+      .then(() => this.#createSession())
+      .then((session) => {
+        if (
+          !this.#mounted
+          || !this.#pageActive
+          || this.#sessionPromise !== sessionPromise
+        ) {
+          session.dispose();
+          throw new WorkshopPreviewSessionTerminatedError();
+        }
+        try {
+          this.#session = session;
+          this.#unsubscribeSession = session.subscribe(() => {
+            const { changed, changedPackageIds } = this.#syncSnapshot();
+            if (!this.#isSessionWritable(session)) {
+              this.#invalidateTerminalSession();
+            }
+            this.#notifyPackageSelections(changedPackageIds);
+            if (changed) this.#notify();
+          });
+          this.#disconnectSession = session.connect();
+          this.#sessionPromise = null;
+          const { changed, changedPackageIds } = this.#syncSnapshot();
+          if (!this.#isSessionWritable(session)) {
+            this.#invalidateTerminalSession();
+          }
+          this.#notifyPackageSelections(changedPackageIds);
+          if (changed) this.#notify();
+          return session;
+        } catch (error) {
+          this.#session = null;
+          this.#unsubscribeSession?.();
+          this.#unsubscribeSession = null;
+          session.dispose();
+          throw error;
+        }
+      });
+    this.#sessionPromise = sessionPromise;
+    void sessionPromise.catch(() => {
+      if (this.#sessionPromise === sessionPromise) {
+        this.#sessionPromise = null;
+      }
+    });
+    return sessionPromise;
+  }
+
+  #syncSnapshot(): Readonly<{
+    changed: boolean;
+    changedPackageIds: readonly string[];
+  }> {
+    const session = this.#session;
+    if (!session) return { changed: false, changedPackageIds: [] };
+    const state = session.getSnapshot();
+    const revision = session.getRevision();
+    const registrySnapshotSource = session.getRegistrySnapshotSource();
+    if (
+      this.#snapshot.state === state
+      && this.#snapshot.revision === revision
+      && this.#snapshot.registrySnapshotSource === registrySnapshotSource
+    ) {
+      return { changed: false, changedPackageIds: [] };
+    }
+    const changedPackageIds = this.#indexPackageSelections(state);
+    this.#snapshot = Object.freeze({
+      state,
+      revision,
+      registrySnapshotSource,
+    });
+    return { changed: true, changedPackageIds };
+  }
+
+  #indexPackageSelections(
+    state: WorkshopPreviewWorkerViewStateV4,
+  ): readonly string[] {
+    const nodesByPackageId = new Map<string, Readonly<{
+      actualVersion: string | null;
+      proposedVersion: string | null;
+      actual: boolean;
+      proposed: boolean;
+      hardPinned: boolean;
+    }>>();
+    for (const node of state.projection.graph.nodes) {
+      if (node.kind !== 'package') continue;
+      nodesByPackageId.set(node.ownerId, Object.freeze({
+        actualVersion: node.versions.actual,
+        proposedVersion: node.versions.proposed,
+        actual: node.membership.actual,
+        proposed: node.membership.proposed,
+        hardPinned: node.hardPinned,
+      }));
+    }
+    const intentsByPackageId = new Map(
+      state.packageIntents.map((intent) => [intent.packageId, intent] as const),
+    );
+    const unsupportedCard = state.card?.status === 'unsupported-card';
+    const packageIds = new Set([
+      ...this.#packageSelections.keys(),
+      ...nodesByPackageId.keys(),
+      ...intentsByPackageId.keys(),
+    ]);
+    if (unsupportedCard !== this.#unsupportedCard) {
+      for (const packageId of this.#packageListeners.keys()) {
+        packageIds.add(packageId);
+      }
+    }
+
+    const nextSelections = new Map<string, WorkshopPreviewPackageSelection>();
+    const changedPackageIds: string[] = [];
+    for (const packageId of packageIds) {
+      const node = nodesByPackageId.get(packageId);
+      const intent = intentsByPackageId.get(packageId) ?? null;
+      const previous = this.getPackageSelection(packageId);
+      const next: WorkshopPreviewPackageSelection = Object.freeze({
+        actualVersion: node?.actualVersion ?? null,
+        proposedVersion: node?.proposedVersion ?? null,
+        actual: node?.actual ?? false,
+        proposed: node?.proposed ?? false,
+        hardPinned: node?.hardPinned ?? false,
+        intent,
+        unsupportedCard,
+      });
+      const stable = equalPackageSelection(previous, next) ? previous : next;
+      if (stable !== previous) changedPackageIds.push(packageId);
+      if (node !== undefined || intent !== null) {
+        nextSelections.set(packageId, stable);
+      }
+    }
+    this.#packageSelections = nextSelections;
+    this.#unsupportedCard = unsupportedCard;
+    return changedPackageIds;
+  }
+
+  #isSessionWritable(session: WorkshopPreviewSessionPort): boolean {
+    const state = session.getSnapshot();
+    return !state.readOnly
+      && state.analysis.reason !== 'snapshot-expired'
+      && state.analysis.reason !== 'ended-reload-required';
+  }
+
+  #invalidateTerminalSession(): void {
+    this.#actionGeneration += 1;
+    this.#scrubTavernStateInBackground({
+      clearSnapshot: true,
+      cancelPrepared: true,
+    });
+  }
+
+  #assertActionCurrent(
+    generation: number,
+    session: WorkshopPreviewSessionPort,
+  ): void {
+    if (
+      !this.#mounted
+      || !this.#pageActive
+      || this.#actionGeneration !== generation
+      || this.#session !== session
+      || !this.#isSessionWritable(session)
+    ) {
+      throw new WorkshopPreviewActionSupersededError();
+    }
+  }
+
+  #notify(): void {
+    for (const listener of this.#listeners) listener();
+  }
+
+  #notifyPackageSelections(packageIds: readonly string[]): void {
+    for (const packageId of packageIds) {
+      for (const listener of this.#packageListeners.get(packageId) ?? []) {
+        listener();
+      }
+    }
+  }
+
+  #disposeSession(): void {
+    this.#disconnectSession?.();
+    this.#disconnectSession = null;
+    this.#unsubscribeSession?.();
+    this.#unsubscribeSession = null;
+    this.#session?.dispose();
+    this.#session = null;
   }
 
   async #runAction(
@@ -419,17 +724,24 @@ class WorkshopPreviewReactStore {
       session: WorkshopPreviewSessionPort,
     ) => Promise<WorkshopPreviewWorkerViewStateV4>,
   ): Promise<boolean> {
-    this.#invalidateTavernPreparation();
+    this.#scrubTavernStateInBackground({
+      clearSnapshot: false,
+      cancelPrepared: true,
+    });
     const generation = ++this.#actionGeneration;
-    if (this.#mounted) this.#setError(null);
+    if (this.#mounted && this.#pageActive) this.#setError(null);
     try {
-      await operation(this.getSession());
+      const session = await this.#getSession();
+      this.#assertActionCurrent(generation, session);
+      await operation(session);
+      this.#assertActionCurrent(generation, session);
       return true;
     } catch (actionError) {
       const safeError = toPrivacySafeError(actionError);
       if (
         safeError
         && this.#mounted
+        && this.#pageActive
         && this.#actionGeneration === generation
       ) {
         this.#setError(safeError);
@@ -439,82 +751,150 @@ class WorkshopPreviewReactStore {
   }
 
   async #importTavernSnapshot(snapshotInput: unknown): Promise<boolean> {
-    let snapshot: WorkshopTavernSnapshotV1;
-    try {
-      snapshot = workshopTavernSnapshotSchemaV1.parse(snapshotInput);
-    } catch {
+    if (
+      typeof snapshotInput !== 'object'
+      || snapshotInput === null
+      || !('snapshotId' in snapshotInput)
+      || typeof snapshotInput.snapshotId !== 'string'
+      || !('snapshotBytes' in snapshotInput)
+      || !(snapshotInput.snapshotBytes instanceof Uint8Array)
+    ) {
       if (this.#mounted) this.#setError(UI_ERRORS.cardInvalid);
       return false;
     }
+    const snapshot: WorkshopTavernCapturedSnapshotV1 = Object.freeze({
+      snapshotId: snapshotInput.snapshotId,
+      snapshotBytes: snapshotInput.snapshotBytes,
+    });
     const success = await this.#runAction(
       (session) => session.importTavernSnapshot(snapshot),
     );
-    if (success) this.#tavernSnapshot = snapshot;
+    if (success) this.#tavernSnapshotId = snapshot.snapshotId;
     return success;
   }
 
   async #prepareTavernApply():
     Promise<WorkshopTavernPreparedApplyV1 | null> {
-    this.#invalidateTavernPreparation();
+    this.#scrubTavernStateInBackground({
+      clearSnapshot: false,
+      cancelPrepared: true,
+    });
     const generation = ++this.#actionGeneration;
-    const snapshot = this.#tavernSnapshot;
-    const bridge = getBrowserWorkshopTavernBridgeClient();
-    const bridgeState = bridge.getSnapshot();
-    if (!snapshot || bridgeState.status !== 'ready') {
-      if (this.#mounted) this.#setError(UI_ERRORS.checkIncomplete);
+    const snapshotId = this.#tavernSnapshotId;
+    if (!snapshotId) {
+      if (this.#mounted && this.#pageActive) {
+        this.#setError(UI_ERRORS.checkIncomplete);
+      }
       return null;
     }
-    if (this.#mounted) this.#setError(null);
-    const session = this.getSession();
-    const sessionRevision = session.getRevision();
+    if (!this.#mounted || !this.#pageActive) return null;
+    this.#setError(null);
     const controller = new AbortController();
     this.#artifactAbortController = controller;
+    let bridge: WorkshopTavernBridgeClient | null = null;
     try {
-      const draft = await session.createTavernApplyPlan(snapshot.snapshotId);
-      this.#assertTavernPreparationCurrent(
+      const [
+        session,
+        activatedBridge,
+        { createWorkshopTavernApplyPreparation },
+      ] = await Promise.all([
+        this.#getSession(),
+        this.#getActivatedTavernBridge(),
+        import('@/modules/local-preview/client/tavern-apply-client'),
+      ]);
+      const sessionRevision = session.getRevision();
+      this.#assertTavernActionCurrent(
         generation,
+        session,
         sessionRevision,
+      );
+      bridge = activatedBridge;
+      this.#activeTavernBridge = bridge;
+      const bridgeState = bridge.getSnapshot();
+      if (bridgeState.status !== 'ready') {
+        throw new WorkshopPreviewWorkerProtocolError();
+      }
+      this.#assertTavernActionCurrent(
+        generation,
+        session,
+        sessionRevision,
+        bridge,
         bridgeState,
       );
-      const preparation = createWorkshopTavernApplyPreparation(
-        snapshot,
-        draft,
+      const draft = await session.createTavernApplyPlan(snapshotId);
+      this.#assertTavernActionCurrent(
+        generation,
+        session,
+        sessionRevision,
+        bridge,
+        bridgeState,
       );
+      const preparation = createWorkshopTavernApplyPreparation(draft);
       let artifactClient: WorkshopPrivateArtifactClient | null = null;
       if (preparation.downloads.length > 0) {
         const artifactAuthorization = this.#artifactAuthorization;
-        if (!artifactAuthorization || !await artifactAuthorization.require()) {
+        if (!artifactAuthorization) return null;
+        const authorized = await artifactAuthorization.require();
+        this.#assertTavernActionCurrent(
+          generation,
+          session,
+          sessionRevision,
+          bridge,
+          bridgeState,
+        );
+        if (!authorized) {
           return null;
         }
-        artifactClient = this.#artifactClient ??= createWorkshopPrivateArtifactClient({
-          fetchCapability: artifactAuthorization.fetchCapability,
-        });
+        const { createWorkshopPrivateArtifactClient } = await import(
+          '@/modules/local-preview/client/private-artifact-fetch'
+        );
+        this.#assertTavernActionCurrent(
+          generation,
+          session,
+          sessionRevision,
+          bridge,
+          bridgeState,
+        );
+        artifactClient = this.#artifactClient;
+        if (!artifactClient) {
+          artifactClient = createWorkshopPrivateArtifactClient({
+            fetchCapability: artifactAuthorization.fetchCapability,
+          });
+          this.#artifactClient = artifactClient;
+        }
       }
-      this.#assertTavernPreparationCurrent(
+      this.#assertTavernActionCurrent(
         generation,
+        session,
         sessionRevision,
+        bridge,
         bridgeState,
       );
       const artifacts: WorkshopTavernArtifactTransferV1[] = [];
       for (const download of preparation.downloads) {
         if (!artifactClient) throw new WorkshopPreviewWorkerProtocolError();
-        artifacts.push(await artifactClient.download({
+        const artifact = await artifactClient.download({
           ...download,
           signal: controller.signal,
-        }));
-        this.#assertTavernPreparationCurrent(
+        });
+        this.#assertTavernActionCurrent(
           generation,
+          session,
           sessionRevision,
+          bridge,
           bridgeState,
         );
+        artifacts.push(artifact);
       }
       const preview = await bridge.prepareApply(preparation.plan, artifacts);
-      this.#assertTavernPreparationCurrent(
+      this.#assertTavernActionCurrent(
         generation,
+        session,
         sessionRevision,
+        bridge,
         bridgeState,
       );
-      if (preview.snapshotId !== snapshot.snapshotId) {
+      if (preview.snapshotId !== snapshotId) {
         throw new WorkshopPreviewWorkerProtocolError();
       }
       this.#tavernPrepared = Object.freeze({
@@ -522,15 +902,18 @@ class WorkshopPreviewReactStore {
         sessionRevision,
         bridgeReleaseId: bridgeState.releaseId,
         bridgeGeneration: bridgeState.generation,
+        bridge,
       });
       return preview;
     } catch (error) {
-      await bridge.cancelPrepared().catch(() => undefined);
+      if (bridge) {
+        void bridge.cancelPrepared().catch(() => undefined);
+      }
       const safeError = toPrivacySafeError(error);
       if (
         safeError
-        &&
-        this.#mounted
+        && this.#mounted
+        && this.#pageActive
         && this.#actionGeneration === generation
       ) {
         this.#setError(safeError);
@@ -539,6 +922,9 @@ class WorkshopPreviewReactStore {
     } finally {
       if (this.#artifactAbortController === controller) {
         this.#artifactAbortController = null;
+      }
+      if (this.#activeTavernBridge === bridge) {
+        this.#activeTavernBridge = null;
       }
     }
   }
@@ -549,79 +935,163 @@ class WorkshopPreviewReactStore {
   ): Promise<boolean> {
     const generation = ++this.#actionGeneration;
     const prepared = this.#tavernPrepared;
-    const bridge = getBrowserWorkshopTavernBridgeClient();
-    const bridgeState = bridge.getSnapshot();
+    const session = this.#session;
     if (
       !prepared
+      || !session
       || prepared.preview.previewId !== previewId
-      || bridgeState.status !== 'ready'
-      || bridgeState.releaseId !== prepared.bridgeReleaseId
-      || bridgeState.generation !== prepared.bridgeGeneration
-      || this.getSession().getRevision() !== prepared.sessionRevision
+      || session.getRevision() !== prepared.sessionRevision
+      || !this.#isSessionWritable(session)
+      || !this.#mounted
+      || !this.#pageActive
     ) {
-      this.#invalidateTavernPreparation();
-      if (this.#mounted) this.#setError(UI_ERRORS.checkIncomplete);
+      this.#scrubTavernStateInBackground({
+        clearSnapshot: false,
+        cancelPrepared: true,
+      });
+      if (this.#mounted && this.#pageActive) {
+        this.#setError(UI_ERRORS.checkIncomplete);
+      }
       return false;
     }
-    if (this.#mounted) this.#setError(null);
+    this.#setError(null);
+    const bridge = prepared.bridge;
+    this.#activeTavernBridge = bridge;
     try {
-      const result = await bridge.applyPrepared(previewId, onState);
+      const bridgeState = bridge.getSnapshot();
+      if (
+        bridgeState.status !== 'ready'
+        || bridgeState.releaseId !== prepared.bridgeReleaseId
+        || bridgeState.generation !== prepared.bridgeGeneration
+      ) {
+        throw new WorkshopPreviewWorkerProtocolError();
+      }
+      this.#assertTavernActionCurrent(
+        generation,
+        session,
+        prepared.sessionRevision,
+        bridge,
+        bridgeState,
+        prepared,
+      );
+      const result = await bridge.applyPrepared(
+        previewId,
+        onState
+          ? (state) => {
+              try {
+                this.#assertTavernActionCurrent(
+                  generation,
+                  session,
+                  prepared.sessionRevision,
+                  bridge,
+                  bridgeState,
+                  prepared,
+                );
+                onState(state);
+              } catch {
+                // A stale apply must not publish progress into a new UI lifetime.
+              }
+            }
+          : undefined,
+      );
+      this.#assertTavernActionCurrent(
+        generation,
+        session,
+        prepared.sessionRevision,
+        bridge,
+        bridgeState,
+        prepared,
+      );
       if (result.snapshotId !== prepared.preview.snapshotId) {
         throw new WorkshopPreviewWorkerProtocolError();
       }
       this.#tavernPrepared = null;
-      this.#tavernSnapshot = null;
+      this.#tavernSnapshotId = null;
       return true;
     } catch (error) {
-      this.#tavernPrepared = null;
+      if (this.#tavernPrepared === prepared) {
+        this.#tavernPrepared = null;
+      }
+      void bridge.cancelPrepared().catch(() => undefined);
       const safeError = toPrivacySafeError(error);
       if (
         safeError
-        &&
-        this.#mounted
+        && this.#mounted
+        && this.#pageActive
         && this.#actionGeneration === generation
       ) {
         this.#setError(safeError);
       }
       return false;
+    } finally {
+      if (this.#activeTavernBridge === bridge) {
+        this.#activeTavernBridge = null;
+      }
     }
   }
 
   async #cancelTavernPrepared(): Promise<void> {
     this.#actionGeneration += 1;
-    this.#artifactAbortController?.abort();
-    this.#artifactAbortController = null;
-    this.#tavernPrepared = null;
-    await getBrowserWorkshopTavernBridgeClient()
-      .cancelPrepared()
-      .catch(() => undefined);
+    const cancellations = this.#scrubTavernState({
+      clearSnapshot: false,
+      cancelPrepared: true,
+    });
+    await Promise.allSettled(cancellations);
   }
 
-  #invalidateTavernPreparation(): void {
+  #scrubTavernState(options: Readonly<{
+    clearSnapshot: boolean;
+    cancelPrepared: boolean;
+  }>): readonly Promise<void>[] {
     this.#artifactAbortController?.abort();
     this.#artifactAbortController = null;
-    if (this.#tavernPrepared) {
-      void getBrowserWorkshopTavernBridgeClient()
-        .cancelPrepared()
-        .catch(() => undefined);
+    const bridges = new Set<WorkshopTavernBridgeClient>();
+    if (options.cancelPrepared) {
+      if (this.#activeTavernBridge) bridges.add(this.#activeTavernBridge);
+      if (this.#tavernPrepared) bridges.add(this.#tavernPrepared.bridge);
     }
+    this.#activeTavernBridge = null;
     this.#tavernPrepared = null;
+    if (options.clearSnapshot) this.#tavernSnapshotId = null;
+    return [...bridges].map((bridge) => (
+      bridge.cancelPrepared().catch(() => undefined)
+    ));
   }
 
-  #assertTavernPreparationCurrent(
+  #scrubTavernStateInBackground(options: Readonly<{
+    clearSnapshot: boolean;
+    cancelPrepared: boolean;
+  }>): void {
+    void Promise.allSettled(this.#scrubTavernState(options));
+  }
+
+  #assertTavernActionCurrent(
     generation: number,
+    session: WorkshopPreviewSessionPort,
     sessionRevision: number,
-    expectedBridge: Readonly<{
+    bridge?: WorkshopTavernBridgeClient,
+    expectedBridge?: Readonly<{
       status: 'ready';
       releaseId: string;
       generation: number;
     }>,
+    expectedPrepared?: WorkshopTavernStoredPreparation,
   ): void {
-    const currentBridge = getBrowserWorkshopTavernBridgeClient().getSnapshot();
     if (
-      this.#actionGeneration !== generation
-      || this.getSession().getRevision() !== sessionRevision
-      || currentBridge.status !== 'ready'
+      !this.#mounted
+      || !this.#pageActive
+      || this.#actionGeneration !== generation
+      || this.#session !== session
+      || session.getRevision() !== sessionRevision
+      || !this.#isSessionWritable(session)
+      || (expectedPrepared && this.#tavernPrepared !== expectedPrepared)
+    ) {
+      throw new WorkshopPreviewActionSupersededError();
+    }
+    if (!bridge || !expectedBridge) return;
+    const currentBridge = bridge.getSnapshot();
+    if (
+      currentBridge.status !== 'ready'
       || currentBridge.releaseId !== expectedBridge.releaseId
       || currentBridge.generation !== expectedBridge.generation
     ) {
@@ -630,14 +1100,33 @@ class WorkshopPreviewReactStore {
   }
 }
 
+function equalPackageSelection(
+  left: WorkshopPreviewPackageSelection,
+  right: WorkshopPreviewPackageSelection,
+): boolean {
+  return left.actualVersion === right.actualVersion
+    && left.proposedVersion === right.proposedVersion
+    && left.actual === right.actual
+    && left.proposed === right.proposed
+    && left.hardPinned === right.hardPinned
+    && left.unsupportedCard === right.unsupportedCard
+    && left.intent?.operation === right.intent?.operation
+    && left.intent?.version === right.intent?.version;
+}
+
 const WorkshopPreviewContext = createContext<WorkshopPreviewContextValue | null>(
   null,
 );
+const WorkshopPreviewClientContext =
+  createContext<WorkshopPreviewClient | null>(null);
+const WorkshopPreviewPackageStoreContext =
+  createContext<WorkshopPreviewReactStore | null>(null);
 
 type WorkshopPreviewSessionBoundaryProps = Readonly<{
   children: ReactNode;
   createSession: WorkshopPreviewSessionFactory;
   artifactAuthorization?: WorkshopPreviewArtifactAuthorizationPort;
+  lifecycleTarget?: WorkshopPreviewPageLifecycleTarget | null;
 }>;
 
 /** Internal injection seam used to verify the real session lifecycle. */
@@ -645,12 +1134,20 @@ export function WorkshopPreviewSessionBoundary({
   children,
   createSession,
   artifactAuthorization,
+  lifecycleTarget,
 }: WorkshopPreviewSessionBoundaryProps) {
   const [error, setError] = useState<WorkshopPreviewUiError | null>(null);
   const [store] = useState(() => new WorkshopPreviewReactStore(
     createSession,
     setError,
     artifactAuthorization ?? null,
+    lifecycleTarget === undefined
+      ? (
+          typeof window === 'undefined'
+            ? null
+            : window as unknown as WorkshopPreviewPageLifecycleTarget
+        )
+      : lifecycleTarget,
   ));
   const snapshot = useSyncExternalStore(
     store.subscribe,
@@ -662,19 +1159,25 @@ export function WorkshopPreviewSessionBoundary({
 
   const value = useMemo<WorkshopPreviewContextValue>(() => Object.freeze({
     actions: store.actions,
-    consumerRegistry: store.consumerRegistry,
     error,
-    releaseContent: store.releaseContent,
     localDetails: store.localDetails,
     revision: snapshot.revision,
     registrySnapshotSource: snapshot.registrySnapshotSource,
     state: snapshot.state,
   }), [error, snapshot, store]);
+  const client = useMemo<WorkshopPreviewClient>(() => Object.freeze({
+    actions: store.actions,
+    localDetails: store.localDetails,
+  }), [store]);
 
   return (
-    <WorkshopPreviewContext.Provider value={value}>
-      {children}
-    </WorkshopPreviewContext.Provider>
+    <WorkshopPreviewPackageStoreContext.Provider value={store}>
+      <WorkshopPreviewClientContext.Provider value={client}>
+        <WorkshopPreviewContext.Provider value={value}>
+          {children}
+        </WorkshopPreviewContext.Provider>
+      </WorkshopPreviewClientContext.Provider>
+    </WorkshopPreviewPackageStoreContext.Provider>
   );
 }
 
@@ -682,17 +1185,28 @@ export function WorkshopPreviewProvider({ children }: Readonly<{
   children: ReactNode;
 }>) {
   const auth = useWorkshopBrowserAuth();
+  const registry = useWorkshopConsumerRegistry();
   const artifactAuthorization = useMemo<
     WorkshopPreviewArtifactAuthorizationPort
   >(() => createWorkshopPreviewArtifactAuthorizationPort({
     facade: auth.facade,
     requestConsumerAuthorization: auth.requestConsumerAuthorization,
   }), [auth.facade, auth.requestConsumerAuthorization]);
+  const createSession = useMemo<WorkshopPreviewSessionFactory>(() => (
+    async () => {
+      const { createBrowserWorkshopPreviewSession } = await import(
+        './create-workshop-preview-session'
+      );
+      return createBrowserWorkshopPreviewSession(Object.freeze({
+        loadForWorker: registry.copyPinnedBytesForPreview,
+      }));
+    }
+  ), [registry.copyPinnedBytesForPreview]);
 
   return (
     <WorkshopPreviewSessionBoundary
       artifactAuthorization={artifactAuthorization}
-      createSession={createBrowserWorkshopPreviewSession}
+      createSession={createSession}
     >
       {children}
     </WorkshopPreviewSessionBoundary>
@@ -707,4 +1221,41 @@ export function useWorkshopPreview(): WorkshopPreviewContextValue {
     );
   }
   return value;
+}
+
+export function useWorkshopPreviewClient(): WorkshopPreviewClient {
+  const value = useContext(WorkshopPreviewClientContext);
+  if (!value) {
+    throw new Error(
+      'useWorkshopPreviewClient must be used within WorkshopPreviewProvider',
+    );
+  }
+  return value;
+}
+
+export function useWorkshopPreviewPackageSelection(
+  packageId: string,
+): WorkshopPreviewPackageSelection {
+  const store = useContext(WorkshopPreviewPackageStoreContext);
+  if (!store) {
+    throw new Error(
+      'useWorkshopPreviewPackageSelection must be used within WorkshopPreviewProvider',
+    );
+  }
+  const subscribe = useCallback(
+    (listener: () => void) => store.subscribePackageSelection(
+      packageId,
+      listener,
+    ),
+    [packageId, store],
+  );
+  const getSnapshot = useCallback(
+    () => store.getPackageSelection(packageId),
+    [packageId, store],
+  );
+  const getServerSnapshot = useCallback(
+    () => store.getServerPackageSelection(packageId),
+    [packageId, store],
+  );
+  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }

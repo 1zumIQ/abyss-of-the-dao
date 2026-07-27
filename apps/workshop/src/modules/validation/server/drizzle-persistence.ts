@@ -2,10 +2,11 @@ import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { workshopImageNormalizerVersionSchema } from '@/modules/assets/domain';
-import { decodeAuthoringDraftFromStorage } from '@/modules/content/server';
 import {
-  hasWorkshopCapability,
-  type WorkshopActor,
+  readMaterializedAuthoringDraft,
+} from '@/modules/content/server/drizzle-draft-slices';
+import {
+  hasWorkshopPackageMutationCapability,
 } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import { compareBinaryText } from '@/modules/resolution/domain';
@@ -29,12 +30,25 @@ import {
   workshopProfileUsage,
   workshopSubmissionPrivateImageReferences,
   workshopSubmissions,
+  workshopValidationAdmissionWindows,
   workshopValidationRules,
   workshopValidationRulesetRules,
   workshopValidationRulesets,
   workshopValidationRuns,
   workshopValidationSnapshotPrivateImageSources,
   workshopValidationSnapshots,
+  WORKSHOP_VALIDATION_ADMISSION_REQUESTS_PER_WINDOW,
+  WORKSHOP_VALIDATION_ADMISSION_WINDOW_SECONDS,
+  WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS,
+  WORKSHOP_VALIDATION_MAX_ACTIVE_RUNS_PER_PROFILE,
+  WORKSHOP_VALIDATION_MAX_ATTEMPTS,
+  WORKSHOP_VALIDATION_MAX_RETAINED_BYTES_PER_PROFILE,
+  WORKSHOP_VALIDATION_MAX_RETAINED_SNAPSHOTS_PER_PROFILE,
+  WORKSHOP_VALIDATION_MAX_SNAPSHOT_BYTES,
+  WORKSHOP_VALIDATION_RETENTION_CLEANUP_BATCH_SIZE,
+  WORKSHOP_VALIDATION_RETENTION_DAYS,
+  WORKSHOP_VALIDATION_RETENTION_TARGET_BYTES_PER_PROFILE,
+  WORKSHOP_VALIDATION_RETENTION_TARGET_SNAPSHOTS_PER_PROFILE,
 } from '@/platform/database/schema';
 import {
   and,
@@ -52,18 +66,27 @@ import {
 import {
   decodeValidationExecutionReport,
   decodeValidationSnapshot,
+  encodeSubmissionReviewQueueSummary,
   encodeValidationExecutionReport,
   encodeValidationSnapshot,
   sha256CanonicalJson,
 } from './canonical';
 import { loadInheritedReleaseValidationProjection } from './drizzle-inherited-release-source';
 import type {
+  ValidationReleaseAuthoringSnapshotDecoder,
+} from './inherited-release-source';
+import type {
+  AdmittedValidationRunPreparation,
   BeginValidationSubmissionResult,
   ClaimedValidationRun,
   EncodedSubmissionContent,
   LockedSubmissionTarget,
   PersistedValidationRunRead,
+  PreparedValidationRun,
   ValidationPersistenceResult,
+  ValidationRunPreparationAdmissionInput,
+  ValidationRunPreparationDecision,
+  ValidationRunPreparationIdentity,
   ValidationSubmissionCandidate,
   WorkshopValidationPersistence,
 } from './persistence';
@@ -74,25 +97,20 @@ import {
 
 export type DrizzleWorkshopValidationPersistenceOptions = Readonly<{
   blobEnvironment: 'preview' | 'production';
+  releaseAuthoringSnapshotDecoder: ValidationReleaseAuthoringSnapshotDecoder;
 }>;
 
 const failure = <Value = never>(
   code: WorkshopValidationErrorCode,
-): ValidationPersistenceResult<Value> => ({ ok: false, code });
+  retryAfterSeconds?: number,
+): ValidationPersistenceResult<Value> => ({
+  ok: false,
+  code,
+  ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }),
+});
 
 function success<Value>(value: Value): ValidationPersistenceResult<Value> {
   return { ok: true, value };
-}
-
-function canSubmitPackage(
-  actor: WorkshopActor,
-  packageType: 'dlc' | 'mod',
-  ownerProfileId: string | null,
-): boolean {
-  return packageType === 'mod'
-    ? ownerProfileId === actor.profileId
-      && hasWorkshopCapability(actor, 'submit_owned_mod')
-    : hasWorkshopCapability(actor, 'manage_dlc');
 }
 
 function exactCanonicalValue(left: unknown, right: unknown): boolean {
@@ -389,11 +407,341 @@ function sameTarget(
     && target.sourceDraftPayloadBytes === current.payloadBytes;
 }
 
+async function readReusableValidationRunCandidate(
+  transaction: WorkshopDatabaseTransaction,
+  identity: ValidationRunPreparationAdmissionInput,
+) {
+  const [candidate] = await transaction.select({
+    validationRunId: workshopValidationRuns.validationRunId,
+    packageType: workshopPackages.type,
+    ownerProfileId: workshopPackages.ownerProfileId,
+  }).from(workshopValidationRuns).innerJoin(
+    workshopValidationSnapshots,
+    eq(
+      workshopValidationSnapshots.snapshotId,
+      workshopValidationRuns.snapshotId,
+    ),
+  ).innerJoin(
+    workshopAuthoringDrafts,
+    and(
+      eq(workshopAuthoringDrafts.draftId, workshopValidationRuns.draftId),
+      eq(workshopAuthoringDrafts.workItemId, workshopValidationRuns.workItemId),
+    ),
+  ).innerJoin(
+    workshopPackageVersionWorkflows,
+    and(
+      eq(
+        workshopPackageVersionWorkflows.workItemId,
+        workshopValidationRuns.workItemId,
+      ),
+      eq(
+        workshopPackageVersionWorkflows.packageRecordId,
+        workshopValidationRuns.packageRecordId,
+      ),
+    ),
+  ).innerJoin(
+    workshopPackages,
+    eq(
+      workshopPackages.packageRecordId,
+      workshopValidationRuns.packageRecordId,
+    ),
+  ).where(and(
+    eq(workshopValidationRuns.draftId, identity.draftId),
+    eq(workshopValidationRuns.revision, identity.expectedRevision),
+    eq(workshopValidationRuns.rulesetVersion, identity.rulesetVersion),
+    eq(
+      workshopValidationRuns.rulesetManifestHash,
+      identity.rulesetManifestHash,
+    ),
+    inArray(workshopValidationRuns.status, ['queued', 'running', 'completed']),
+    eq(workshopAuthoringDrafts.revision, identity.expectedRevision),
+    eq(
+      workshopValidationSnapshots.sourceDraftHash,
+      workshopAuthoringDrafts.contentHash,
+    ),
+    isNull(workshopAuthoringDrafts.frozenAt),
+    eq(workshopPackageVersionWorkflows.status, 'draft'),
+    isNull(workshopPackages.deletedAt),
+    identity.catalogHash === undefined
+      ? undefined
+      : sql`${workshopValidationSnapshots.contentEnvelope}
+        #>> '{data,catalogHash}' = ${identity.catalogHash}`,
+  )).orderBy(desc(workshopValidationRuns.createdAt)).limit(1);
+  if (
+    !candidate
+    || !hasWorkshopPackageMutationCapability(
+      identity.actor,
+      candidate.packageType,
+      candidate.ownerProfileId,
+      'submit_owned_mod',
+    )
+  ) {
+    return null;
+  }
+  return candidate;
+}
+
+async function findExactReusableValidationRun(
+  transaction: WorkshopDatabaseTransaction,
+  identity: ValidationRunPreparationIdentity & Readonly<{ catalogHash: string }>,
+): Promise<ValidationPersistenceResult<PreparedValidationRun | null>> {
+  const candidate = await readReusableValidationRunCandidate(
+    transaction,
+    identity,
+  );
+  if (candidate === null) return success(null);
+  const run = await readRunRow(transaction, candidate.validationRunId);
+  if (!run) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+  const persisted = await decodePersistedRun(transaction, run);
+  if (
+    persisted === null
+    || persisted.catalogHash !== identity.catalogHash
+    || persisted.rulesetVersion !== identity.rulesetVersion
+    || persisted.rulesetManifestHash !== identity.rulesetManifestHash
+    || persisted.currentRevision !== identity.expectedRevision
+    || persisted.currentWorkflowStatus !== 'draft'
+    || persisted.draftFrozen
+  ) {
+    return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+  }
+  return success(Object.freeze({
+    validationRunId: persisted.validationRunId,
+    created: false,
+    run: persisted,
+  }));
+}
+
+function matchesValidationPreparationAdmission(
+  admission: AdmittedValidationRunPreparation,
+  identity: ValidationRunPreparationIdentity,
+): boolean {
+  return admission.actor.profileId === identity.actor.profileId
+    && admission.actor.publisherId === identity.actor.publisherId
+    && admission.draftId === identity.draftId
+    && admission.expectedRevision === identity.expectedRevision
+    && admission.rulesetVersion === identity.rulesetVersion
+    && admission.rulesetManifestHash === identity.rulesetManifestHash;
+}
+
+async function consumeValidationPreparationAdmission(
+  transaction: WorkshopDatabaseTransaction,
+  identity: ValidationRunPreparationIdentity,
+): Promise<ValidationPersistenceResult<void>> {
+  const admissionWindow = sql.raw(
+    `interval '${WORKSHOP_VALIDATION_ADMISSION_WINDOW_SECONDS} seconds'`,
+  );
+  const [admitted] = await transaction.update(
+    workshopValidationAdmissionWindows,
+  ).set({
+    windowStartedAt: sql`case
+      when ${workshopValidationAdmissionWindows.windowStartedAt}
+        <= statement_timestamp() - ${admissionWindow}
+      then statement_timestamp()
+      else ${workshopValidationAdmissionWindows.windowStartedAt}
+    end`,
+    acceptedCount: sql`case
+      when ${workshopValidationAdmissionWindows.windowStartedAt}
+        <= statement_timestamp() - ${admissionWindow}
+      then 1
+      else ${workshopValidationAdmissionWindows.acceptedCount} + 1
+    end`,
+    updatedAt: sql`statement_timestamp()`,
+  }).where(and(
+    eq(
+      workshopValidationAdmissionWindows.profileId,
+      identity.actor.profileId,
+    ),
+    sql`(
+      ${workshopValidationAdmissionWindows.windowStartedAt}
+        <= statement_timestamp() - ${admissionWindow}
+      or ${workshopValidationAdmissionWindows.acceptedCount} <
+        ${sql.raw(String(WORKSHOP_VALIDATION_ADMISSION_REQUESTS_PER_WINDOW))}
+    )`,
+  )).returning({
+    profileId: workshopValidationAdmissionWindows.profileId,
+  });
+  return admitted
+    ? success(undefined)
+    : failure('VALIDATION_INFRASTRUCTURE_FAILED', 60);
+}
+
+async function admitValidationPreparation(
+  transaction: WorkshopDatabaseTransaction,
+  identity: ValidationRunPreparationAdmissionInput,
+): Promise<ValidationPersistenceResult<ValidationRunPreparationDecision>> {
+  const { actor } = identity;
+  await transaction.insert(workshopValidationAdmissionWindows).values({
+    profileId: actor.profileId,
+  }).onConflictDoNothing();
+  const [window] = await transaction.select({
+    profileId: workshopValidationAdmissionWindows.profileId,
+  }).from(workshopValidationAdmissionWindows).where(eq(
+    workshopValidationAdmissionWindows.profileId,
+    actor.profileId,
+  )).for('update');
+  if (!window) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+
+  if (identity.catalogHash === undefined) {
+    const candidate = await readReusableValidationRunCandidate(
+      transaction,
+      identity,
+    );
+    if (candidate !== null) {
+      return success(Object.freeze({ kind: 'catalog_required' as const }));
+    }
+  } else {
+    const reusable = await findExactReusableValidationRun(
+      transaction,
+      identity as ValidationRunPreparationIdentity & { catalogHash: string },
+    );
+    if (!reusable.ok) return reusable;
+    if (reusable.value !== null) {
+      return success(Object.freeze({
+        kind: 'reused' as const,
+        prepared: reusable.value,
+      }));
+    }
+  }
+
+  const [retention] = await transaction.select({
+    count: sql<number>`count(*)::integer`,
+    payloadBytes: sql<number>`
+      coalesce(sum(${workshopValidationSnapshots.payloadBytes}), 0)::double precision
+    `,
+  }).from(workshopValidationSnapshots).where(eq(
+    workshopValidationSnapshots.createdByProfileId,
+    actor.profileId,
+  ));
+  let retainedCount = retention?.count ?? 0;
+  let retainedBytes = retention?.payloadBytes ?? 0;
+  const aboveRetentionTarget = retainedCount >=
+      WORKSHOP_VALIDATION_RETENTION_TARGET_SNAPSHOTS_PER_PROFILE
+    || retainedBytes + WORKSHOP_VALIDATION_MAX_SNAPSHOT_BYTES >
+      WORKSHOP_VALIDATION_RETENTION_TARGET_BYTES_PER_PROFILE;
+  const retentionAge = sql.raw(
+    `interval '${WORKSHOP_VALIDATION_RETENTION_DAYS} days'`,
+  );
+  const eligible = sql<boolean>`(
+    exists (
+      select 1
+      from workshop_authoring_drafts as retention_draft
+      join workshop_package_version_workflows as retention_workflow
+        on retention_workflow.work_item_id = retention_draft.work_item_id
+      where retention_draft.draft_id = ${workshopValidationSnapshots.draftId}
+        and retention_draft.frozen_at is null
+        and retention_workflow.status = 'draft'
+    )
+    and not exists (
+      select 1 from workshop_submissions as retained_submission
+      where retained_submission.snapshot_id =
+        ${workshopValidationSnapshots.snapshotId}
+    )
+    and not exists (
+      select 1 from workshop_validation_runs as retained_run
+      where retained_run.snapshot_id = ${workshopValidationSnapshots.snapshotId}
+        and retained_run.status in ('queued', 'running')
+    )
+  )`;
+  const candidates = await transaction.select({
+    snapshotId: workshopValidationSnapshots.snapshotId,
+    payloadBytes: workshopValidationSnapshots.payloadBytes,
+    expired: sql<boolean>`
+      ${workshopValidationSnapshots.createdAt}
+        <= statement_timestamp() - ${retentionAge}
+    `,
+  }).from(workshopValidationSnapshots).where(and(
+    eq(workshopValidationSnapshots.createdByProfileId, actor.profileId),
+    eligible,
+    aboveRetentionTarget
+      ? undefined
+      : lte(
+          workshopValidationSnapshots.createdAt,
+          sql`statement_timestamp() - ${retentionAge}`,
+        ),
+  )).orderBy(
+    asc(workshopValidationSnapshots.createdAt),
+    asc(workshopValidationSnapshots.snapshotId),
+  ).limit(WORKSHOP_VALIDATION_RETENTION_CLEANUP_BATCH_SIZE);
+
+  const deleteSnapshotIds: string[] = [];
+  for (const snapshot of candidates) {
+    const aboveTarget = retainedCount >=
+        WORKSHOP_VALIDATION_RETENTION_TARGET_SNAPSHOTS_PER_PROFILE
+      || retainedBytes + WORKSHOP_VALIDATION_MAX_SNAPSHOT_BYTES >
+        WORKSHOP_VALIDATION_RETENTION_TARGET_BYTES_PER_PROFILE;
+    if (!snapshot.expired && !aboveTarget) break;
+    deleteSnapshotIds.push(snapshot.snapshotId);
+    retainedCount -= 1;
+    retainedBytes -= snapshot.payloadBytes;
+  }
+  if (deleteSnapshotIds.length > 0) {
+    await transaction.delete(workshopValidationSnapshots).where(inArray(
+      workshopValidationSnapshots.snapshotId,
+      deleteSnapshotIds,
+    ));
+  }
+
+  const [active] = await transaction.select({
+    count: sql<number>`count(*)::integer`,
+  }).from(workshopValidationRuns).where(and(
+    eq(workshopValidationRuns.createdByProfileId, actor.profileId),
+    inArray(workshopValidationRuns.status, ['queued', 'running']),
+  ));
+  if (
+    (active?.count ?? WORKSHOP_VALIDATION_MAX_ACTIVE_RUNS_PER_PROFILE)
+      >= WORKSHOP_VALIDATION_MAX_ACTIVE_RUNS_PER_PROFILE
+    || retainedCount >= WORKSHOP_VALIDATION_MAX_RETAINED_SNAPSHOTS_PER_PROFILE
+    || retainedBytes + WORKSHOP_VALIDATION_MAX_SNAPSHOT_BYTES >
+      WORKSHOP_VALIDATION_MAX_RETAINED_BYTES_PER_PROFILE
+  ) {
+    return failure('VALIDATION_INFRASTRUCTURE_FAILED', 60);
+  }
+
+  const admissionWindow = sql.raw(
+    `interval '${WORKSHOP_VALIDATION_ADMISSION_WINDOW_SECONDS} seconds'`,
+  );
+  const [available] = await transaction.select({
+    profileId: workshopValidationAdmissionWindows.profileId,
+  }).from(workshopValidationAdmissionWindows).where(and(
+    eq(workshopValidationAdmissionWindows.profileId, actor.profileId),
+    sql`(
+      ${workshopValidationAdmissionWindows.windowStartedAt}
+        <= statement_timestamp() - ${admissionWindow}
+      or ${workshopValidationAdmissionWindows.acceptedCount} <
+        ${sql.raw(String(WORKSHOP_VALIDATION_ADMISSION_REQUESTS_PER_WINDOW))}
+    )`,
+  )).limit(1);
+  return available
+    ? success(Object.freeze({
+        kind: 'admitted' as const,
+        actor: identity.actor,
+        draftId: identity.draftId,
+        expectedRevision: identity.expectedRevision,
+        rulesetVersion: identity.rulesetVersion,
+        rulesetManifestHash: identity.rulesetManifestHash,
+      }))
+    : failure('VALIDATION_INFRASTRUCTURE_FAILED', 60);
+}
+
 export function createDrizzleWorkshopValidationPersistence(
   options: DrizzleWorkshopValidationPersistenceOptions,
 ): WorkshopValidationPersistence<WorkshopDatabaseTransaction> {
   const persistence: WorkshopValidationPersistence<WorkshopDatabaseTransaction> = {
+    admitRunPreparation: admitValidationPreparation,
+
     async prepareRun(transaction, record) {
+      const identity: ValidationRunPreparationIdentity = {
+        actor: record.actor,
+        draftId: record.draftId,
+        expectedRevision: record.expectedRevision,
+        rulesetVersion: record.registry.descriptor.rulesetVersion,
+        rulesetManifestHash: record.registry.descriptor.manifestHash,
+      };
+      if (
+        !matchesValidationPreparationAdmission(record.admission, identity)
+      ) {
+        return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+      }
       if (!await installSealedRuleset(transaction, record.registry)) {
         return failure('VALIDATION_INFRASTRUCTURE_FAILED');
       }
@@ -433,7 +781,12 @@ export function createDrizzleWorkshopValidationPersistence(
       )).for('update');
       if (
         !packageRow?.packageId
-        || !canSubmitPackage(record.actor, packageRow.packageType, packageRow.ownerProfileId)
+        || !hasWorkshopPackageMutationCapability(
+          record.actor,
+          packageRow.packageType,
+          packageRow.ownerProfileId,
+          'submit_owned_mod',
+        )
       ) {
         return failure('DRAFT_NOT_FOUND');
       }
@@ -452,10 +805,13 @@ export function createDrizzleWorkshopValidationPersistence(
       if (!workflow) return failure('DRAFT_NOT_FOUND');
 
       const [draft] = await transaction.select({
+        draftId: workshopAuthoringDrafts.draftId,
         revision: workshopAuthoringDrafts.revision,
         contentEnvelope: workshopAuthoringDrafts.contentEnvelope,
         contentHash: workshopAuthoringDrafts.contentHash,
         payloadBytes: workshopAuthoringDrafts.payloadBytes,
+        baseContentHash: workshopAuthoringDrafts.baseContentHash,
+        basePayloadBytes: workshopAuthoringDrafts.basePayloadBytes,
         frozenAt: workshopAuthoringDrafts.frozenAt,
       }).from(workshopAuthoringDrafts).where(and(
         eq(workshopAuthoringDrafts.draftId, record.draftId),
@@ -468,12 +824,9 @@ export function createDrizzleWorkshopValidationPersistence(
       if (draft.revision !== record.expectedRevision) {
         return failure('DRAFT_REVISION_CONFLICT');
       }
-      let decodedDraft: ReturnType<typeof decodeAuthoringDraftFromStorage>;
+      let decodedDraft: Awaited<ReturnType<typeof readMaterializedAuthoringDraft>>;
       try {
-        decodedDraft = decodeAuthoringDraftFromStorage(draft.contentEnvelope, {
-          contentHash: draft.contentHash,
-          payloadBytes: draft.payloadBytes,
-        });
+        decodedDraft = await readMaterializedAuthoringDraft(transaction, draft);
       } catch {
         return failure('SOURCE_BINDING_INVALID');
       }
@@ -491,6 +844,7 @@ export function createDrizzleWorkshopValidationPersistence(
             blobEnvironment: options.blobEnvironment,
             draftAssets: decodedDraft.data.assets,
           },
+          options.releaseAuthoringSnapshotDecoder,
         );
         if (!inherited) return failure('SOURCE_BINDING_INVALID');
         baseRelease = inherited.baseRelease;
@@ -589,6 +943,9 @@ export function createDrizzleWorkshopValidationPersistence(
       if (!snapshotParse.success) return failure('SOURCE_BINDING_INVALID');
       const encodedSnapshot = encodeValidationSnapshot(snapshotParse.data);
       const snapshotPayloadBytes = encodedSnapshot.payloadBytes;
+      if (snapshotPayloadBytes > WORKSHOP_VALIDATION_MAX_SNAPSHOT_BYTES) {
+        return failure('VALIDATION_INFRASTRUCTURE_FAILED', 60);
+      }
 
       const [existingSnapshot] = await transaction.select({
         snapshotId: workshopValidationSnapshots.snapshotId,
@@ -636,9 +993,29 @@ export function createDrizzleWorkshopValidationPersistence(
         ),
         inArray(workshopValidationRuns.status, ['queued', 'running', 'completed']),
       )).orderBy(desc(workshopValidationRuns.createdAt)).limit(1);
-      if (reusable) return success({ validationRunId: reusable.validationRunId });
+      if (reusable) {
+        const reusableRow = await readRunRow(
+          transaction,
+          reusable.validationRunId,
+        );
+        const reusableRun = reusableRow === undefined
+          ? null
+          : await decodePersistedRun(transaction, reusableRow);
+        return reusableRun === null
+          ? failure('VALIDATION_INFRASTRUCTURE_FAILED')
+          : success({
+              validationRunId: reusable.validationRunId,
+              created: false,
+              run: reusableRun,
+            });
+      }
 
-      await transaction.insert(workshopValidationRuns).values({
+      const consumed = await consumeValidationPreparationAdmission(
+        transaction,
+        identity,
+      );
+      if (!consumed.ok) return consumed;
+      const [insertedRun] = await transaction.insert(workshopValidationRuns).values({
         validationRunId: record.validationRunId,
         snapshotId,
         packageRecordId: packageRow.packageRecordId,
@@ -649,11 +1026,19 @@ export function createDrizzleWorkshopValidationPersistence(
         rulesetVersion: record.registry.descriptor.rulesetVersion,
         rulesetManifestHash: record.registry.descriptor.manifestHash,
         createdByProfileId: record.actor.profileId,
-      });
-      return success({ validationRunId: record.validationRunId });
+      }).returning();
+      if (!insertedRun) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+      const preparedRun = await decodePersistedRun(transaction, insertedRun);
+      return preparedRun === null
+        ? failure('VALIDATION_INFRASTRUCTURE_FAILED')
+        : success({
+            validationRunId: record.validationRunId,
+            created: true,
+            run: preparedRun,
+          });
     },
 
-    async claimRun(transaction, validationRunId, claimToken) {
+    async claimRun(transaction, validationRunId, workflowRunId, claimToken) {
       const run = await readRunRow(transaction, validationRunId, true);
       if (!run) return failure('VALIDATION_RUN_NOT_FOUND');
       if (run.status === 'completed' || run.status === 'failed') {
@@ -684,7 +1069,13 @@ export function createDrizzleWorkshopValidationPersistence(
         return failure('VALIDATION_INFRASTRUCTURE_FAILED');
       }
 
-      const nextGeneration = run.status === 'queued' ? 1 : run.claimGeneration + 1;
+      const exhausted = run.status === 'running'
+        && run.attemptCount >= WORKSHOP_VALIDATION_MAX_ATTEMPTS;
+      const nextGeneration = exhausted
+        ? run.claimGeneration
+        : run.status === 'queued'
+          ? 1
+          : run.claimGeneration + 1;
       const conditions = run.status === 'queued'
         ? and(
             eq(workshopValidationRuns.validationRunId, validationRunId),
@@ -696,56 +1087,78 @@ export function createDrizzleWorkshopValidationPersistence(
             eq(workshopValidationRuns.claimGeneration, run.claimGeneration),
             lte(workshopValidationRuns.claimExpiresAt, sql`statement_timestamp()`),
           );
+      const leaseInterval = sql.raw(
+        `interval '${WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS} seconds'`,
+      );
       const [claimed] = await transaction.update(workshopValidationRuns).set({
         status: 'running',
+        workflowRunId,
         claimToken,
         claimGeneration: nextGeneration,
         attemptCount: nextGeneration,
         claimAcquiredAt: sql`statement_timestamp()`,
-        claimExpiresAt: sql`statement_timestamp() + interval '45 seconds'`,
+        claimExpiresAt: sql`statement_timestamp() + ${leaseInterval}`,
         ...(run.status === 'queued' ? { startedAt: sql`statement_timestamp()` } : {}),
         updatedAt: sql`statement_timestamp()`,
-      }).where(conditions).returning({
-        claimGeneration: workshopValidationRuns.claimGeneration,
-      });
+      }).where(conditions).returning();
       if (!claimed) {
         if (run.status === 'running') {
           const active = await decodePersistedRun(transaction, run);
           return active
-            ? success({ kind: 'settled' as const, run: active })
+            ? success({
+                kind: 'busy' as const,
+                run: active,
+                retryAfterSeconds: WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS + 1,
+              })
             : failure('VALIDATION_INFRASTRUCTURE_FAILED');
         }
         return failure('VALIDATION_INFRASTRUCTURE_FAILED');
       }
 
+      const claimedRun = await decodePersistedRun(transaction, claimed);
+      if (claimedRun === null) {
+        return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+      }
       const value: ClaimedValidationRun = Object.freeze({
         claim: Object.freeze({
           validationRunId,
+          workflowRunId,
           claimToken,
           claimGeneration: claimed.claimGeneration,
         }),
+        run: claimedRun,
         snapshotId: run.snapshotId,
         snapshotHash: run.snapshotHash,
         rulesetVersion: run.rulesetVersion,
         rulesetManifestHash: run.rulesetManifestHash,
         snapshot,
+        attemptCount: claimed.attemptCount,
+        canRetry: claimed.attemptCount < WORKSHOP_VALIDATION_MAX_ATTEMPTS,
+        deadlineAt: run.deadlineAt,
       });
-      return success({ kind: 'claimed' as const, value });
+      return success({
+        kind: exhausted ? 'exhausted' as const : 'claimed' as const,
+        value,
+      });
     },
 
     async renewRunClaim(transaction, claim) {
+      const leaseInterval = sql.raw(
+        `interval '${WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS} seconds'`,
+      );
       const [renewed] = await transaction.update(workshopValidationRuns).set({
         claimAcquiredAt: sql`statement_timestamp()`,
-        claimExpiresAt: sql`statement_timestamp() + interval '45 seconds'`,
+        claimExpiresAt: sql`statement_timestamp() + ${leaseInterval}`,
         updatedAt: sql`statement_timestamp()`,
       }).where(and(
         eq(workshopValidationRuns.validationRunId, claim.validationRunId),
         eq(workshopValidationRuns.status, 'running'),
+        eq(workshopValidationRuns.workflowRunId, claim.workflowRunId),
         eq(workshopValidationRuns.claimToken, claim.claimToken),
         eq(workshopValidationRuns.claimGeneration, claim.claimGeneration),
         gt(workshopValidationRuns.claimExpiresAt, sql`statement_timestamp()`),
         sql`${workshopValidationRuns.claimExpiresAt}
-          < statement_timestamp() + interval '45 seconds'`,
+          < statement_timestamp() + ${leaseInterval}`,
       )).returning({
         validationRunId: workshopValidationRuns.validationRunId,
       });
@@ -758,11 +1171,31 @@ export function createDrizzleWorkshopValidationPersistence(
       }).from(workshopValidationRuns).where(and(
         eq(workshopValidationRuns.validationRunId, claim.validationRunId),
         eq(workshopValidationRuns.status, 'running'),
+        eq(workshopValidationRuns.workflowRunId, claim.workflowRunId),
         eq(workshopValidationRuns.claimToken, claim.claimToken),
         eq(workshopValidationRuns.claimGeneration, claim.claimGeneration),
         gt(workshopValidationRuns.claimExpiresAt, sql`statement_timestamp()`),
       )).limit(1);
       return active ? success(claim) : failure('VALIDATION_INFRASTRUCTURE_FAILED');
+    },
+
+    async releaseRunClaim(transaction, claim) {
+      const [released] = await transaction.update(workshopValidationRuns).set({
+        claimExpiresAt: sql`statement_timestamp()`,
+        updatedAt: sql`statement_timestamp()`,
+      }).where(and(
+        eq(workshopValidationRuns.validationRunId, claim.validationRunId),
+        eq(workshopValidationRuns.status, 'running'),
+        eq(workshopValidationRuns.workflowRunId, claim.workflowRunId),
+        eq(workshopValidationRuns.claimToken, claim.claimToken),
+        eq(workshopValidationRuns.claimGeneration, claim.claimGeneration),
+        gt(workshopValidationRuns.claimExpiresAt, sql`statement_timestamp()`),
+      )).returning({
+        validationRunId: workshopValidationRuns.validationRunId,
+      });
+      return released
+        ? success(claim)
+        : failure('VALIDATION_INFRASTRUCTURE_FAILED');
     },
 
     async finalizeRun(transaction, record) {
@@ -799,6 +1232,10 @@ export function createDrizzleWorkshopValidationPersistence(
           record.claim.validationRunId,
         ),
         eq(workshopValidationRuns.status, 'running'),
+        eq(
+          workshopValidationRuns.workflowRunId,
+          record.claim.workflowRunId,
+        ),
         eq(workshopValidationRuns.claimToken, record.claim.claimToken),
         eq(
           workshopValidationRuns.claimGeneration,
@@ -829,10 +1266,11 @@ export function createDrizzleWorkshopValidationPersistence(
       ));
       if (
         !visibility
-        || !canSubmitPackage(
+        || !hasWorkshopPackageMutationCapability(
           record.actor,
           visibility.packageType,
           visibility.ownerProfileId,
+          'submit_owned_mod',
         )
       ) {
         return failure('VALIDATION_RUN_NOT_FOUND');
@@ -875,7 +1313,12 @@ export function createDrizzleWorkshopValidationPersistence(
       )).for('update');
       if (
         !packageRow?.packageId
-        || !canSubmitPackage(record.actor, packageRow.packageType, packageRow.ownerProfileId)
+        || !hasWorkshopPackageMutationCapability(
+          record.actor,
+          packageRow.packageType,
+          packageRow.ownerProfileId,
+          'submit_owned_mod',
+        )
       ) {
         return failure('DRAFT_NOT_FOUND');
       }
@@ -1122,7 +1565,12 @@ export function createDrizzleWorkshopValidationPersistence(
         || packageRow.packageId !== record.target.packageId
         || packageRow.packageType !== record.target.packageType
         || packageRow.ownerProfileId !== record.target.ownerProfileId
-        || !canSubmitPackage(record.actor, packageRow.packageType, packageRow.ownerProfileId)
+        || !hasWorkshopPackageMutationCapability(
+          record.actor,
+          packageRow.packageType,
+          packageRow.ownerProfileId,
+          'submit_owned_mod',
+        )
       ) {
         return failure('DRAFT_NOT_FOUND');
       }
@@ -1235,6 +1683,7 @@ export function createDrizzleWorkshopValidationPersistence(
             blobEnvironment: options.blobEnvironment,
             draftAssets: record.candidate.snapshot.draft.data.assets,
           },
+          options.releaseAuthoringSnapshotDecoder,
         );
         if (
           !inherited
@@ -1341,6 +1790,9 @@ export function createDrizzleWorkshopValidationPersistence(
         contentEnvelope: record.content.envelope,
         contentHash: record.content.contentHash,
         payloadBytes: record.content.payloadBytes,
+        reviewQueueSummaryEnvelope: encodeSubmissionReviewQueueSummary(
+          verifiedContent.content,
+        ).envelope,
         version: verifiedContent.content.package.version,
         submittedByProfileId: record.actor.profileId,
       }).returning();

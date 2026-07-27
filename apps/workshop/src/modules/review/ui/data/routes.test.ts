@@ -12,6 +12,7 @@ import {
 import {
   reviewPublicationPagePath,
   reviewQueuePagePath,
+  reviewSubmissionDiffApiPath,
 } from './routes';
 import {
   parseReviewSubmissionSectionSearch,
@@ -65,6 +66,9 @@ describe('review client-data routes', () => {
       kind: 'relations',
       offset: 0,
     })).toBe(`/workshop/review/submissions/${ids.submission}?section=relations`);
+    expect(reviewSubmissionDiffApiPath(ids.submission)).toBe(
+      `/workshop/api/review/submissions/${ids.submission}/diff`,
+    );
   });
 
   it('parses only exact section-specific page query shapes', () => {

@@ -8,7 +8,7 @@ import {
 } from '@/modules/moderation/domain';
 import type {
   WorkshopPackageGovernanceRequestService,
-} from '@/modules/moderation/server';
+} from '@/modules/moderation/server/governance-request-service';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 
 import {

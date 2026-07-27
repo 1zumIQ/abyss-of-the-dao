@@ -1,6 +1,8 @@
 import { notFound } from 'next/navigation';
 
-import { releasePublicationIdSchema } from '@/modules/review/domain';
+import {
+  releasePublicationIdSchema,
+} from '@/modules/publication/domain/release-publication';
 import { ReviewPublicationData } from '@/modules/review/ui/data';
 
 interface ReviewPublicationPageProps {

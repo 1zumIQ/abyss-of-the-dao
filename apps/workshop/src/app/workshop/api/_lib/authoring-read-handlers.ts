@@ -15,10 +15,12 @@ import {
   workshopAuthoringValidationFindingsPageSchemaV1,
   workshopDraftIdSchema,
 } from '@/modules/authoring/domain';
+import type {
+  WorkshopAuthoringReadModelRequestService,
+} from '@/modules/authoring/server/read-model-request-service';
 import {
   WorkshopAuthoringReadModelError,
-  type WorkshopAuthoringReadModelRequestService,
-} from '@/modules/authoring/server';
+} from '@/modules/authoring/server/read-model';
 import { draftStylePathSchemaV1, entryIdSchema } from '@/modules/content/domain';
 import { WorkshopIdentityError } from '@/modules/identity/domain';
 import { z } from 'zod';

@@ -240,6 +240,10 @@ session、profile、RBAC、origin、CSRF、DPoP、limiter、CAS 与资源隐藏�
 排除 machine routes 只保留现有独立 credential，不获得用户准入能力。任何新增
 Workshop route 都必须在架构 drift test 中明确分类为 user-gated、framework
 asset、isolated machine 或 public external artifact，不能默认漏过。
+上述排除只针对临时 Production 用户准入；集中 Proxy 仍先对所有 Workshop
+surface（包括 `/.well-known/workflow/**`）严格检查
+`DAOYUAN_WORKSHOP_ZONE_ENABLED === "true"`，关闭时在任何 route、认证或 provider
+I/O 前返回 404。
 
 ### 5.3 集中实现约束
 

@@ -1,4 +1,6 @@
-import { workshopReviewHttpHandlers } from '../../../_lib/runtime-handlers';
+import {
+  workshopReviewDecisionHttpHandler,
+} from '../../../_lib/decision-runtime-handler';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -11,5 +13,5 @@ export function POST(
   request: Request,
   context: ReviewDecisionRouteContext,
 ): Promise<Response> {
-  return workshopReviewHttpHandlers.decide(request, context.params);
+  return workshopReviewDecisionHttpHandler(request, context.params);
 }

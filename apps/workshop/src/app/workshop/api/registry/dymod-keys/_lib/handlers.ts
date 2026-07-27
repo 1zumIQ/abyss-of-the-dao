@@ -2,10 +2,12 @@ import 'server-only';
 
 import {
   assertDymodPublicKeyRegistryCoversPublishedKeys,
+  type PublishedSigningKeyIdReader,
+} from '@/modules/dymod/server/published-key-preflight';
+import {
   readDymodPublicKeyRegistryDocument,
   type DymodPublicKeyRegistryDocument,
-  type PublishedSigningKeyIdReader,
-} from '@/modules/dymod/server';
+} from '@/modules/dymod/server/public-key-registry';
 import { assertWorkshopBrowserJsonByteLength } from '@/platform/browser-json';
 
 const PUBLIC_CORS_HEADERS = Object.freeze({

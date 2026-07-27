@@ -40,18 +40,22 @@ export function isDraftProjectionSafe(
     ));
 }
 
+/** Primitive selector: repeated input while already dirty must not fan out. */
+export function draftProjectionRevision(
+  snapshot: DraftCoordinatorSnapshot,
+): number | null {
+  return isDraftProjectionSafe(snapshot) ? snapshot.revision : null;
+}
+
 export function useDraftDiffProjection(
   draftId: string,
-  snapshot: DraftCoordinatorSnapshot,
+  revision: number | null,
 ) {
-  const enabled = isDraftProjectionSafe(snapshot);
   const state = useSWR(
-    enabled
-      ? workshopDataKeys.draftDiff(draftId, snapshot.revision)
-      : null,
+    revision === null ? null : workshopDataKeys.draftDiff(draftId, revision),
     async () => {
       const diff = await getDraftDiff(draftId);
-      if (diff.revision !== snapshot.revision) {
+      if (diff.revision !== revision) {
         throw new WorkshopDataError(
           'decode',
           '版本差异对应的草稿版本已变化',
@@ -73,16 +77,15 @@ export function useDraftDiffProjection(
 
 export function useDraftResolutionPreviewProjection(
   draftId: string,
-  snapshot: DraftCoordinatorSnapshot,
+  revision: number | null,
 ) {
-  const enabled = isDraftProjectionSafe(snapshot);
   const state = useSWR(
-    enabled
-      ? workshopDataKeys.draftResolutionPreview(draftId, snapshot.revision)
-      : null,
+    revision === null
+      ? null
+      : workshopDataKeys.draftResolutionPreview(draftId, revision),
     async () => {
       const preview = await getDraftResolutionPreview(draftId);
-      if (preview.revision !== snapshot.revision) {
+      if (preview.revision !== revision) {
         throw new WorkshopDataError(
           'decode',
           '依赖预览对应的草稿版本已变化',

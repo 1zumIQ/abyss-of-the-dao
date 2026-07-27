@@ -176,6 +176,8 @@ function serviceWith(
   };
   return {
     prepareValidationRun: unused,
+    executeValidationAttempt: unused,
+    settleValidationRun: unused,
     executeValidationRun: unused,
     readValidationRun: unused,
     promoteValidatedSubmission: unused,
@@ -184,6 +186,29 @@ function serviceWith(
 }
 
 describe('Workshop validation request service submit outcomes', () => {
+  it('surfaces Workflow enqueue failure after the queued run transaction commits', async () => {
+    const prepareValidationRun = vi.fn<
+      WorkshopValidationService<typeof transaction>['prepareValidationRun']
+    >(async () => ({
+      validationRunId,
+      created: true,
+      run: queuedRun,
+    }));
+    const enqueueValidationRun = vi.fn(async () => {
+      throw new Error('Workflow dispatcher unavailable');
+    });
+    const service = createWorkshopValidationRequestService(
+      requestIdentity(),
+      serviceWith({ prepareValidationRun }),
+      { enqueueValidationRun },
+    );
+
+    await expect(service.validateDraft(request, command, environment))
+      .rejects.toThrow('Workflow dispatcher unavailable');
+    expect(prepareValidationRun).toHaveBeenCalledOnce();
+    expect(enqueueValidationRun).toHaveBeenCalledWith(validationRunId);
+  });
+
   it.each([
     ['blocked', blockedRun, 'validation_blocked'],
     ['failed', failedRun, 'validation_failed'],
@@ -193,10 +218,10 @@ describe('Workshop validation request service submit outcomes', () => {
     async (_name, run, expectedOutcome) => {
       const prepareValidationRun = vi.fn<
         WorkshopValidationService<typeof transaction>['prepareValidationRun']
-      >(async () => ({ validationRunId }));
-      const executeValidationRun = vi.fn<
-        WorkshopValidationService<typeof transaction>['executeValidationRun']
-      >(async () => run);
+      >(async () => ({ validationRunId, created: true, run }));
+      const enqueueValidationRun = vi.fn(async () => ({
+        workflowRunId: `validation:${validationRunId}`,
+      }));
       const promoteValidatedSubmission = vi.fn<
         WorkshopValidationService<typeof transaction>['promoteValidatedSubmission']
       >(async () => {
@@ -209,9 +234,9 @@ describe('Workshop validation request service submit outcomes', () => {
         requestIdentity(),
         serviceWith({
           prepareValidationRun,
-          executeValidationRun,
           promoteValidatedSubmission,
         }),
+        { enqueueValidationRun },
       );
 
       const outcome = await service.submitDraft(request, command, environment);
@@ -230,7 +255,9 @@ describe('Workshop validation request service submit outcomes', () => {
         );
       }
       expect(prepareValidationRun).toHaveBeenCalledWith(actor, transaction, command);
-      expect(executeValidationRun).toHaveBeenCalledWith(validationRunId);
+      expect(enqueueValidationRun).toHaveBeenCalledTimes(
+        run.status === 'queued' ? 1 : 0,
+      );
       expect(promoteValidatedSubmission).toHaveBeenCalledTimes(1);
     },
   );
@@ -247,10 +274,14 @@ describe('Workshop validation request service submit outcomes', () => {
     const service = createWorkshopValidationRequestService(
       requestIdentity(),
       serviceWith({
-        prepareValidationRun: async () => ({ validationRunId }),
-        executeValidationRun: async () => passingRun,
+        prepareValidationRun: async () => ({
+          validationRunId,
+          created: true,
+          run: passingRun,
+        }),
         promoteValidatedSubmission,
       }),
+      { enqueueValidationRun: vi.fn() },
     );
 
     await expect(service.submitDraft(request, command, environment))
@@ -265,9 +296,13 @@ describe('Workshop validation request service submit outcomes', () => {
         promoteValidatedSubmission: async () => {
           throw new WorkshopValidationError('VALIDATION_BLOCKED', 'Blocked');
         },
-        prepareValidationRun: async () => ({ validationRunId }),
-        executeValidationRun: async () => blockedRun,
+        prepareValidationRun: async () => ({
+          validationRunId,
+          created: false,
+          run: blockedRun,
+        }),
       }),
+      { enqueueValidationRun: vi.fn() },
     );
 
     await expect(service.submitDraft(request, command, environment)).resolves.toEqual({
@@ -295,9 +330,13 @@ describe('Workshop validation request service submit outcomes', () => {
         promoteValidatedSubmission: async () => {
           throw new WorkshopValidationError('VALIDATION_RUN_STALE', 'Stale');
         },
-        prepareValidationRun: async () => ({ validationRunId }),
-        executeValidationRun: async () => staleRun,
+        prepareValidationRun: async () => ({
+          validationRunId,
+          created: false,
+          run: staleRun,
+        }),
       }),
+      { enqueueValidationRun: vi.fn() },
     );
 
     await expect(service.submitDraft(request, command, environment))

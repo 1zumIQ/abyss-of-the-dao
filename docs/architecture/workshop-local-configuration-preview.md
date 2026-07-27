@@ -280,7 +280,7 @@ HTTP 可以对后一个 URL 使用 Brotli `Content-Encoding`；`indexSha256` 始
 
 #### 发布触发与显式运维
 
-正式 PackageRelease 的 ReleasePublication Workflow 在 artifact、ReleaseDocument 与 Index 全部写入并验证后，直接调用串行 RegistrySnapshot publisher 完成本次目录 mutation；package/release 可见性变化和公开 publisher 投影变化进入同一持久化 metadata queue，由维护入口先排空。CardManifest 变化、首次初始化和 descriptor 续签也由该入口处理。所有来源最终共享同一套 reservation、单写者/CAS、确定性构建和原子 `current` 切换语义，不存在第二条“手工拼 Registry”路径。
+正式 PackageRelease 的 ReleasePublication Workflow 在 artifact、ReleaseDocument 与 Index 全部写入并验证后，直接调用串行 RegistrySnapshot publisher 完成本次目录 mutation；package/release 可见性变化和公开 publisher 投影变化进入同一持久化 metadata queue。维护入口每次最多完成四个 mutation，并在 V2 summary 中返回精确 `hasMore`，不会用 queue-limit 异常表示成功的满批。CardManifest 变化、首次初始化和 descriptor 续签也由该入口处理；只有 descriptor 进入续期窗且 Git CardManifest 与当前 Index 无 drift 时，续期才可在同一 writer/head fence 下越过等待中的 mutation，继续绑定当时已发布且完整验真的 Index。续期不能越过 active writer，pending mutation 彼此仍保持 FIFO；CardManifest drift 必须先完成兼容重算或失败关闭，不能借续期静默延长旧目录。所有来源最终共享同一套 reservation、单写者/CAS、确定性构建和原子 `current` 切换语义，不存在第二条“手工拼 Registry”路径。
 
 Production 的维护请求并行处理 Production，并通过固定内部 relay 处理稳定 Preview；Vercel Cron 只从 Production Deployment 发起。当前 Workshop 仍禁止 `main` 自动部署，因此在获得上线授权并恢复 Production Deployment 前，不应把自动 Cron 视为已经生效。需要显式初始化或维护时使用根命令：
 
@@ -397,13 +397,20 @@ ReleaseDocument 和单次预览闭包另有客户端 profile：
 | 当前检查所需 ReleaseDocument 累计已验证 bytes | 32 MiB |
 | closure 内 entries 总数 | 4,096 |
 
-不在当前 closure 的 ReleaseDocument 可以从应用内存释放，公共 HTTP cache 不受影响；图片独立惰性读取，不计入 32 MiB。超过 profile 返回 `CLIENT_PROFILE_LIMIT_EXCEEDED`，表示本客户端无法完成检查，而不是依赖冲突。发布门禁使用同一 profile，任何最小可行 closure 必然超限的 release 不得发布。
+不在当前 closure 的 ReleaseDocument 可以从应用内存释放，公共 HTTP cache 不受影响；图片独立惰性读取，不计入 32 MiB。主线程最多并发读取 6 个 ReleaseDocument，并在发起读取前按已认证的精确 `byteLength` 预留内存；`reserved + retained` 的实时高水位不得超过 32 MiB。读取结果的所有权直接转移给 Worker，主线程不保留第二份正文 bytes。超过 profile 返回 `CLIENT_PROFILE_LIMIT_EXCEEDED`，表示本客户端无法完成检查，而不是依赖冲突。发布门禁使用同一 profile，任何最小可行 closure 必然超限的 release 不得发布。
 
 ## 7. 浏览器本地依赖求解
 
 ### 7.1 两阶段 solve、hydrate 与 check
 
-Workshop 消费者标签页只建立一个共享会话：首次进入时获取、验签并固定 RegistrySnapshot，公开目录、Package/Release 详情、“预览”面板和配置完整视图都针对同一固定 Index 运行读取、检查与求解。服务端不接收求解输入，也不返回用户专属结果；只在正式发布门禁和 RegistrySnapshot 构建中针对公共目录运行同语义验证，不在用户打开或调整时现场求解。
+Workshop 消费者标签页建立两个共享但职责分离的生命周期。首次进入时，轻量
+`RegistrySession` 获取、验签并固定 RegistrySnapshot，公开目录与
+Package/Release 详情都针对同一固定 Index 读取；它不加载 Solver、Tavern 或
+本地角色卡能力。只有用户首次加入、锁定、导入角色卡、打开依赖预览或进入本地
+配置时，才建立 `PreviewSession` 与其 Worker，并从同一个
+`RegistrySession` 取得固定 snapshot bytes。服务端不接收求解输入，也不返回
+用户专属结果；只在正式发布门禁和 RegistrySnapshot 构建中针对公共目录运行
+同语义验证，不在用户打开或调整时现场求解。
 
 导入阶段先固定所有已识别 PackageRelease 精确版本并检查真实 `actual`，不运行会改变选择的版本搜索。用户可以在导入前先添加 package，但此时只产生 `pending-card-context` 的包间结果；首次导入后才与真实 `actual` 合并。只有用户添加、删除、升级、锁定/解锁版本、显式启用/停用或触发“修复依赖”后，才执行下面的拟议求解流程：
 
@@ -423,7 +430,7 @@ Index solve
 
 成功结果形成仅存在于当前内存中的临时 lock/closure，至少包含每个精确 `packageId + version + artifactSha256 + releaseDocumentSha256`、CardComponent 有效版本、依赖原因、冲突声明和确定性加载顺序。它不导出、不持久化，也不具有安装效果。
 
-每个会话变更分配单调 `sessionRevision` 和唯一 `actionId`。新的用户操作取消或废弃较旧的求解、ReleaseDocument hydrate 与内容检查；异步结果只有在 `trustDomain + generation + indexSha256 + sessionRevision + actionId` 全部仍匹配时才能原子提交。快速连续点击两个、三个 package 时，过时 Worker 结果不得覆盖新状态。
+每个会话变更分配单调 `sessionRevision` 和唯一 `actionId`。新的用户操作取消或废弃较旧的求解、ReleaseDocument hydrate 与内容检查；异步结果只有在 `trustDomain + generation + indexSha256 + sessionRevision + actionId` 全部仍匹配时才能原子提交。同步 WASM 求解运行在可抛弃的内层 module Worker：新 epoch 到达时必须终止旧 Worker realm，而不是等待其 5 秒 deadline 后只丢弃结果；最新操作的等待上界因此只包含自己的一次求解预算。针对同一 package 的连续 intent 先合并为最新 desired overlay；如果最新 intent 已等于最后提交状态，则取消旧求解后不再启动无效求解。快速连续点击两个、三个 package 时，过时 Worker 结果不得覆盖新状态。
 
 ### 7.2 求解语义与实现依赖
 
@@ -448,18 +455,43 @@ Daoyuan V1 只有“一个 package 选择一个 version”、硬合取 SemVer de
 - `apps/workshop/generated/resolver` 保存已提交的 browser artifact，普通 Next/Vercel build 不安装 Rust。显式 `build:resolver-wasm` 负责再生，`verify:resolver-wasm` 负责格式、Clippy、Rust tests、locked release rebuild 与 artifact drift 检查。
 - WASM 只在 module Worker 首次真正求解时惰性加载。synthetic conflict nodes 只存在于 bridge 内部，失败通过版本化领域 reason schema 返回，不暴露 panic、任意内部 model 或 derivation 实现细节。
 
+固定 Registry snapshot 被接受后，adapter 只编译一次静态 package/component catalog；每次操作只叠加 request overlay，并把从当前 roots 可达的依赖/冲突闭包编码到求解 wire，不能为每次点击重复遍历或复制完整 Index。内层 resolver Worker 在连续求解间复用已加载 WASM；初始化 Promise 失败后必须按 identity 清除，使下一次操作可以重新初始化。Worker 被终止或会话销毁时，其 WASM memory 也随 realm 一并回收。
+
 现有 `semver` 继续负责严格范围解析与比较，`@dagrejs/graphlib` 继续负责已选版本的最终图、循环和拓扑排序。求解器记录稳定 counters、耗时和单调 WebAssembly memory 的最终 byte length，并使用迭代数、deadline、取消与 Worker 生命周期作为 operational watchdog。用户取消、Worker 终止、资源耗尽或 malformed output 统一返回 `resolution-incomplete`，绝不能冒充 `invalid/unsatisfiable`。
 
 ### 7.3 浏览器交互会话与 Worker 边界
 
-每个 Workshop 消费者标签页只有一个长生命周期 `WorkshopPreviewWorker`，由覆盖公开目录、Package/Release 详情、“预览”面板和配置完整视图的客户端 layout 持有。它拥有该会话自行验签并固定的 Registry Index、按需 ReleaseDocument、本地原始 `LocalSnapshot`、`actual`、`proposed`、action provenance 与撤销历史。内部客户端导航复用同一 Worker；authoring、review 和 admin 路由不在该 provider 下，不得获得 LocalSnapshot 或用户调整。
+每个 Workshop 消费者标签页由 consumer layout 持有一个长生命周期
+`RegistrySession`。它拥有已验签并固定的 Registry handle、公开目录与
+Package/Release projection query，以及按需读取并验证的公开
+ReleaseDocument；内部客户端导航复用同一实例。它不包含 Solver、Tavern、
+`LocalSnapshot`、`actual/proposed` 或撤销历史，也不建立
+`WorkshopPreviewWorker`。
 
-公开 Server Component 仍可从服务端 RegistrySnapshot 输出首屏只读投影；Worker 验签完成后，浏览器从同一固定 Index 生成目录、筛选、Package/Release 详情和操作状态的有界 view model，替换首屏交互投影。不得把服务端 props、页面 Lease、URL generation、Cookie 或服务端 session 当作 Worker Registry 身份。
+首次真实预览操作才建立同一标签页唯一的 `PreviewSession` 与
+`WorkshopPreviewWorker`。它从 `RegistrySession` 复制同一固定 snapshot 的
+canonical bytes 并在 Worker 内重新接受，随后拥有本地原始
+`LocalSnapshot`、`actual`、`proposed`、action provenance 与撤销历史。
+内部 consumer 导航复用已经建立的 Worker；authoring、review 和 admin 路由
+不在该 provider 下，不得获得 LocalSnapshot 或用户调整。
 
-主线程只负责文件选择、受限公共 CDN 下载和把有界 view model 投影到 React；不得在主线程复制整份正文状态。
+公开 Server Component 仍可从服务端 RegistrySnapshot 输出首屏只读投影；
+`RegistrySession` 验签完成后，浏览器从同一固定 Index 生成目录、筛选与
+Package/Release 详情的有界 view model，替换首屏交互投影。不得把服务端
+props、页面 Lease、URL generation、Cookie 或服务端 session 当作浏览器
+Registry 身份。
+
+主线程负责文件选择、轻量公开 Index projection、受限公共 CDN 下载和把有界
+view model 投影到 React。它可以短期持有公开、已验证的 Registry Index 与
+ReleaseDocument，但不得持有或复制完整私有 `LocalSnapshot` 正文。当前不为
+公开查询预建第二个 Worker；若可重复 bundle/interaction 测量证明主线程查询
+超出预算，再在保持相同 RegistrySession contract 的前提下迁移执行位置。
 
 - 原始本地 bytes 只从文件选择器传给 Worker。网络 adapter 只接受 descriptor/Index 已认证的公共 locator，不能接收或序列化本地正文。
+- Registry Index 只能由 canonical verifier 签发 realm-private capability；后续消费者以 `WeakSet`/`WeakMap` identity 做 O(1) 验证，不重新读取 bytes、深遍历结构或接受冻结的结构仿冒。跨 Worker 的 bytes 在目标 realm 仍须重新完成完整验证，不能传递源 realm 的 capability。
+- Tavern host 在发送端把完整 snapshot 编码为 RFC 8785 canonical bytes，并在跨 `postMessage` 前执行 16 MiB 总量上限；当前 V4 wire 只转移 `snapshotBytes`，V1–V3 对象 wire 通过显式 migration 转换。目标 Worker 只解码一次，主线程仅保留 snapshot identity。
 - Worker 负责本地 Zod 解码、hash、CardManifest 精确名称匹配、SourceBinding 条目匹配、求解 adapter、内容检查和 diff；它不调用业务 API，也没有服务端求解 fallback。
+- `WorkshopPreviewWorkerRuntime` 只保留协议 dispatch、commit fence 与会话生命周期 facade；resolver intent overlay、锁定/排除和 stale-intent coalescing 由同目录私有 coordinator 负责，纯 action checkpoint/rollback 由第二个私有模块负责，两者都不进入公共 Worker barrel。architecture test 将 facade、checkpoint 与 coordinator 分别限制在 1,800、175 和 200 行以内，防止职责重新汇聚。
 - UI 默认只接收目录/详情摘要、依赖图节点与边、稳定 ID、状态和有界摘要；用户展开节点或条目时才请求对应正文 view model。原始正文、SourceBinding 实际值和完整 LocalSnapshot 不进入 React context。
 - V1 重新选择角色卡时，Worker 先使全部进行中结果失效，再清除 `actual/proposed`、pin/exclusion、action provenance 与撤销历史，然后从新文件完整重建；不能把旧卡调整迁移过去。
 - snapshot 到期时 Worker 立即使进行中结果失效并进入只读 `snapshot-expired`。consumer provider 卸载、页面刷新/关闭或 `pagehide` 时 terminate Worker，清除全部用户快照与临时方案；bfcache 恢复不得复活旧 LocalSnapshot。

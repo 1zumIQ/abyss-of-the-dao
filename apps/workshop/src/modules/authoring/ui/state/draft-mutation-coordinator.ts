@@ -92,7 +92,9 @@ function errorMessage(error: unknown): string {
 export class DraftMutationCoordinator {
   readonly #draftId: string;
   readonly #listeners = new Set<() => void>();
+  readonly #sectionListeners = new Map<string, Set<() => void>>();
   readonly #sections = new Map<string, MutableSection>();
+  readonly #pendingFlushes = new Map<string, Promise<void>>();
   #revision: number;
   #blocked = false;
   #activeSection: string | null = null;
@@ -114,6 +116,25 @@ export class DraftMutationCoordinator {
   subscribe = (listener: () => void): (() => void) => {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
+  };
+
+  getSectionSnapshot = <Value>(
+    sectionId: string,
+  ): DraftSectionSnapshot<Value> | undefined => (
+    this.#snapshot.sections[sectionId] as DraftSectionSnapshot<Value> | undefined
+  );
+
+  subscribeSection = (
+    sectionId: string,
+    listener: () => void,
+  ): (() => void) => {
+    const listeners = this.#sectionListeners.get(sectionId) ?? new Set<() => void>();
+    listeners.add(listener);
+    this.#sectionListeners.set(sectionId, listeners);
+    return () => {
+      listeners.delete(listener);
+      if (listeners.size === 0) this.#sectionListeners.delete(sectionId);
+    };
   };
 
   register<Value>(
@@ -154,14 +175,8 @@ export class DraftMutationCoordinator {
   }
 
   read<Value>(sectionId: string): DraftSectionSnapshot<Value> {
-    const section = this.#requireSection(sectionId);
-    return {
-      value: section.value as Value,
-      generation: section.generation,
-      savedGeneration: section.savedGeneration,
-      state: section.state,
-      message: section.message,
-    };
+    this.#requireSection(sectionId);
+    return this.getSectionSnapshot<Value>(sectionId)!;
   }
 
   update<Value>(sectionId: string, value: Value): void {
@@ -176,7 +191,17 @@ export class DraftMutationCoordinator {
   }
 
   async flush(sectionId: string): Promise<void> {
-    return this.#enqueue(async () => this.#flushNow(sectionId));
+    const pending = this.#pendingFlushes.get(sectionId);
+    if (pending) return pending;
+
+    const flushing = this.#enqueue(async () => this.#flushNow(sectionId));
+    this.#pendingFlushes.set(sectionId, flushing);
+    void flushing.finally(() => {
+      if (this.#pendingFlushes.get(sectionId) === flushing) {
+        this.#pendingFlushes.delete(sectionId);
+      }
+    }).catch(() => undefined);
+    return flushing;
   }
 
   async reconcile<Value>(sectionId: string): Promise<DraftSectionRead<Value>> {
@@ -426,24 +451,47 @@ export class DraftMutationCoordinator {
   }
 
   #createSnapshot(): DraftCoordinatorSnapshot {
+    const previousSections = this.#snapshot?.sections;
     return Object.freeze({
       revision: this.#revision,
       blocked: this.#blocked,
       activeSection: this.#activeSection,
       sections: Object.freeze(Object.fromEntries(
-        [...this.#sections].map(([sectionId, section]) => [sectionId, Object.freeze({
-          value: section.value,
-          generation: section.generation,
-          savedGeneration: section.savedGeneration,
-          state: section.state,
-          message: section.message,
-        })]),
+        [...this.#sections].map(([sectionId, section]) => {
+          const previous = previousSections?.[sectionId];
+          if (
+            previous
+            && Object.is(previous.value, section.value)
+            && previous.generation === section.generation
+            && previous.savedGeneration === section.savedGeneration
+            && previous.state === section.state
+            && previous.message === section.message
+          ) {
+            return [sectionId, previous];
+          }
+          return [sectionId, Object.freeze({
+            value: section.value,
+            generation: section.generation,
+            savedGeneration: section.savedGeneration,
+            state: section.state,
+            message: section.message,
+          })];
+        }),
       )),
     });
   }
 
   #publish(): void {
+    const previous = this.#snapshot;
     this.#snapshot = this.#createSnapshot();
     this.#listeners.forEach((listener) => listener());
+    const sectionIds = new Set([
+      ...Object.keys(previous.sections),
+      ...Object.keys(this.#snapshot.sections),
+    ]);
+    for (const sectionId of sectionIds) {
+      if (previous.sections[sectionId] === this.#snapshot.sections[sectionId]) continue;
+      this.#sectionListeners.get(sectionId)?.forEach((listener) => listener());
+    }
   }
 }

@@ -146,8 +146,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: 2.25rem;
-  block-size: 2.25rem;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
   padding: 0;
   color: var(--text, #f2ead8);
   cursor: pointer;
@@ -218,7 +218,10 @@
 
 .c-mobile-topbar__search-input {
   flex: 1 1 auto;
+  align-self: stretch;
   min-inline-size: 0;
+  min-block-size: 2.75rem;
+  block-size: 100%;
   padding: 0;
   font-size: 1rem;
   color: var(--text, #f2ead8);
@@ -240,8 +243,8 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  inline-size: 1.75rem;
-  block-size: 1.75rem;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
   padding: 0;
   color: var(--text-muted, #a89f8a);
   cursor: pointer;
@@ -265,14 +268,14 @@
 .c-mobile-topbar__search-action-slot {
   display: flex;
   flex: none;
-  inline-size: 2.25rem;
+  inline-size: 2.75rem;
 }
 
 .c-mobile-topbar__search-cancel {
   flex: none;
   inline-size: 100%;
   min-inline-size: 0;
-  min-block-size: 2.25rem;
+  min-block-size: 2.75rem;
   padding: 0;
   font-size: 0.9375rem;
   color: var(--gold-bright, #e4c878);
@@ -280,6 +283,30 @@
   background: none;
   border: none;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* 320px 视口只收紧非交互留白;所有控件仍保留至少 2.75rem 命中区。 */
+
+@media (max-width: 20rem) {
+  .c-mobile-topbar {
+    gap: 0.25rem;
+    padding-inline: 0.5rem;
+  }
+
+  .c-mobile-topbar__actions,
+  .c-mobile-topbar__leading-actions {
+    gap: 0.25rem;
+  }
+
+  .c-mobile-topbar__search-field {
+    gap: 0.25rem;
+    padding-inline: 0.5rem;
+  }
+
+  .c-mobile-topbar__search-icon {
+    inline-size: 0.875rem;
+    block-size: 0.875rem;
+  }
 }
 
 /* ---- 底部分段控件标签栏(iOS Segmented Control) ---- */
@@ -342,14 +369,6 @@
   white-space: nowrap;
 }
 
-/* 空间不足时只留图标 */
-
-@container (max-inline-size: 21rem) {
-  .c-mobile-tabbar__item-label {
-    display: none;
-  }
-}
-
 /* ---- 折叠菜单(iOS 局部 popover 菜单) ---- */
 
 .c-mobile-menu {
@@ -384,12 +403,6 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .c-mobile-menu {
-    animation: none;
-  }
-}
-
 .c-mobile-menu__label {
   padding: 0.375rem 0.625rem 0.25rem;
   font-size: 0.75rem;
@@ -411,7 +424,7 @@
   align-items: center;
   gap: 0.625rem;
   inline-size: 100%;
-  min-block-size: 2.5rem;
+  min-block-size: 2.75rem;
   padding: 0.5rem 0.625rem;
   overflow: hidden;
   font-size: 0.9375rem;
@@ -536,7 +549,7 @@
 
 .c-mobile-menu__filter-trigger {
   min-inline-size: 0;
-  min-block-size: 2.5rem;
+  min-block-size: 2.75rem;
   padding-inline: 0.375rem;
   font-family: inherit;
   background: transparent;
@@ -556,8 +569,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: 2.5rem;
-  block-size: 2.5rem;
+  inline-size: 2.75rem;
+  block-size: 2.75rem;
   padding: 0;
   color: var(--gold-bright, #e4c878);
   font-family: inherit;
@@ -583,4 +596,55 @@
 .c-mobile-menu__filter-reset svg {
   inline-size: 1.125rem;
   block-size: 1.125rem;
+}
+
+@media (forced-colors: active) {
+  .c-mobile-tabbar__item[aria-current="page"] {
+    color: HighlightText;
+    background: Highlight;
+    box-shadow: none;
+    outline: 0.125rem solid Highlight;
+    outline-offset: -0.1875rem;
+    forced-color-adjust: none;
+  }
+
+  .c-mobile-menu__switch {
+    background: Canvas;
+    border: 0.125rem solid CanvasText;
+    forced-color-adjust: none;
+  }
+
+  .c-mobile-menu__item[data-state="checked"] .c-mobile-menu__switch {
+    background: Highlight;
+    border-color: Highlight;
+  }
+
+  .c-mobile-menu__item[data-state="checked"] .c-mobile-menu__switch::after {
+    display: grid;
+    place-items: center;
+    color: Highlight;
+    font-size: 0.75rem;
+    font-weight: 700;
+    content: "✓";
+    background: HighlightText;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-mobile-topbar__action,
+  .c-mobile-tabbar__item,
+  .c-mobile-menu__switch,
+  .c-mobile-menu__switch::after,
+  .c-mobile-menu__filter-reset {
+    transition: none;
+  }
+
+  .c-mobile-topbar__action:active,
+  .c-mobile-tabbar__item:active {
+    transform: none;
+  }
+
+  .c-mobile-menu {
+    animation: none;
+  }
 }

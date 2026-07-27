@@ -11,7 +11,7 @@ const cronSecret = Buffer.from('production-maintenance-secret').toString('base64
 const previewSecret = Buffer.from('preview-maintenance-secret').toString('base64url');
 const bypassSecret = 'preview-protection-bypass-secret';
 const published = {
-  initialDrain: { succeededCount: 0, recoveredCount: 0 },
+  initialDrain: { succeededCount: 0, recoveredCount: 0, hasMore: false },
   action: {
     kind: 'card_manifests_changed',
     requestId: '019f83f0-fc2a-7d89-b529-67e854756631',
@@ -25,7 +25,7 @@ function maintenanceResponse(
   relayedPreview: typeof published | null,
 ): Response {
   return Response.json({
-    schemaVersion: 1,
+    schemaVersion: 2,
     data: { environment, local: published, relayedPreview },
   });
 }
@@ -64,7 +64,7 @@ describe('Workshop Registry publication CLI', () => {
     })).toThrow('preview credentials are invalid');
   });
 
-  it('publishes Preview with both private headers and validates its V1 response', async () => {
+  it('publishes Preview with both private headers and validates its V2 response', async () => {
     const fetchImplementation = vi.fn<typeof fetch>(async () => (
       maintenanceResponse('preview', null)
     ));
@@ -104,6 +104,34 @@ describe('Workshop Registry publication CLI', () => {
     )).rejects.toThrow('response target is invalid');
   });
 
+  it('migrates a historical V1 response through the owned CLI codec', async () => {
+    const configuration = resolveWorkshopRegistryPublishConfiguration('prod', {
+      CRON_SECRET: cronSecret,
+    });
+    const historicalExecution = {
+      initialDrain: { succeededCount: 1, recoveredCount: 0 },
+      action: { kind: 'none', reason: 'descriptor_fresh' },
+    } as const;
+
+    await expect(publishWorkshopRegistry(
+      configuration,
+      async () => Response.json({
+        schemaVersion: 1,
+        data: {
+          environment: 'production',
+          local: historicalExecution,
+          relayedPreview: historicalExecution,
+        },
+      }),
+    )).resolves.toMatchObject({
+      schemaVersion: 2,
+      data: {
+        local: { initialDrain: { hasMore: false } },
+        relayedPreview: { initialDrain: { hasMore: false } },
+      },
+    });
+  });
+
   it('rejects HTTP failures and unknown future responses', async () => {
     const configuration = resolveWorkshopRegistryPublishConfiguration('prod', {
       CRON_SECRET: cronSecret,
@@ -114,7 +142,7 @@ describe('Workshop Registry publication CLI', () => {
     )).rejects.toThrow('HTTP 503');
     await expect(publishWorkshopRegistry(
       configuration,
-      async () => Response.json({ schemaVersion: 2, data: {} }),
+      async () => Response.json({ schemaVersion: 3, data: {} }),
     )).rejects.toThrow('response is invalid');
   });
 
@@ -123,10 +151,16 @@ describe('Workshop Registry publication CLI', () => {
       'Preview: generation 1 (card_manifests_changed, committed)',
     );
     expect(formatWorkshopRegistryMaintenanceExecution('Production', {
-      initialDrain: { succeededCount: 2, recoveredCount: 1 },
+      initialDrain: { succeededCount: 2, recoveredCount: 1, hasMore: false },
       action: { kind: 'none', reason: 'descriptor_fresh' },
     })).toBe(
       'Production: no publication (descriptor_fresh); drained 2 queued change(s)',
+    );
+    expect(formatWorkshopRegistryMaintenanceExecution('Production', {
+      initialDrain: { succeededCount: 4, recoveredCount: 0, hasMore: true },
+      action: { kind: 'none', reason: 'backlog_remaining' },
+    })).toBe(
+      'Production: no publication (backlog_remaining); drained 4 queued change(s); more queued',
     );
   });
 });

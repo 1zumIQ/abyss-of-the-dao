@@ -15,9 +15,8 @@ import {
   type DymodManifestSignatureVerifier,
   type DymodManifestSigner,
 } from '@/modules/dymod/server';
-import {
-  hasWorkshopCapability,
-  type WorkshopActor,
+import type {
+  WorkshopActor,
 } from '@/modules/identity/domain';
 import {
   PUBLICATION_ARTIFACT_CONTENT_TYPE,
@@ -27,6 +26,7 @@ import {
   publicationExecutionFenceSchemaV1,
   publicationWorkflowArtifactResultSchema,
   publicationWorkflowAssetResultSchema,
+  publicationWorkflowAssetWorkResultSchema,
   publicationWorkflowClaimResultSchema,
   publicationWorkflowDispatchPreparationSchema,
   publicationWorkflowFailureRecordSchemaV1,
@@ -35,6 +35,7 @@ import {
   publicationWorkflowPlanResultSchema,
   publicationWorkflowRunAddressSchemaV1,
   publicationAttemptIdSchema,
+  publicationObjectIdSchema,
   publicationObjectUrl,
   type FrozenPublicationPlanV2,
   type PublicationBuildDataV1,
@@ -84,6 +85,9 @@ import {
   decodePersistedPublicationBuild,
   publicationCanonicalIdentity,
 } from './canonical';
+import {
+  requirePublicationReviewAccess,
+} from './publication-review-authorization';
 
 const PUBLICATION_CACHE_CONTROL_MAX_AGE = 365 * 24 * 60 * 60;
 
@@ -299,6 +303,114 @@ export function createWorkshopPublicationService<Transaction>(
     );
   }
 
+  async function readAssetWork(fence: PublicationFence) {
+    return runFencedOperation(
+      fence,
+      (transaction) => persistence.listUnverifiedAssetObjectIds(
+        transaction,
+        fence,
+      ),
+    );
+  }
+
+  async function publishAssetObject(
+    fence: PublicationFence,
+    objectId: string,
+  ): Promise<void> {
+    const tasks = await runFencedOperation(
+      fence,
+      (transaction) => persistence.listAssetTasks(
+        transaction,
+        fence,
+        [objectId],
+      ),
+    );
+    // A retry after the verified ledger write must not re-read either Blob.
+    if (tasks.length === 0) return;
+    const task = tasks[0];
+    if (tasks.length !== 1 || task === undefined || task.ledger.objectId !== objectId) {
+      throw publicationError('PUBLICATION_INPUT_INVALID', {
+        classification: 'source_integrity',
+        retryable: false,
+      });
+    }
+    if (task.ledger.environment !== blobPlatform.environment) {
+      throw publicationError('PUBLICATION_CONFIGURATION_INVALID', {
+        classification: 'configuration',
+        retryable: false,
+      });
+    }
+    const sourceStore = task.source.access === 'private'
+      ? blobPlatform.privateStore
+      : blobPlatform.publicStore;
+    const source = await readVerifiedPublicationSource(sourceStore, {
+      pathname: task.source.pathname,
+      etag: task.source.etag,
+      sha256: task.source.metadata.sha256,
+      byteLength: task.source.metadata.byteLength,
+      contentType: task.source.metadata.mimeType,
+    });
+    await verifyNormalizedPublicationImage(source.bytes, task.source.metadata);
+    await renewFence(fence);
+
+    const url = publicationObjectUrl(task.ledger.publicOrigin, task.ledger.pathname);
+    const destinationPathname = buildReleaseImageBlobPathname({
+      packageRecordId: task.ledger.owner.packageRecordId,
+      version: task.ledger.owner.version,
+      sha256: task.ledger.object.sha256,
+    });
+    if (destinationPathname !== task.ledger.pathname) {
+      throw publicationError('PUBLICATION_OBJECT_IDENTITY_CONFLICT', {
+        classification: 'object_verification',
+        retryable: false,
+      });
+    }
+    const verified = await putImmutablePublicationObject({
+      store: blobPlatform.publicStore,
+      identity: {
+        pathname: destinationPathname,
+        sha256: task.ledger.object.sha256,
+        byteLength: task.ledger.object.byteLength,
+        contentType: PUBLICATION_ASSET_CONTENT_TYPE,
+        url,
+        downloadUrl: getDownloadUrl(url),
+      },
+      body: source.bytes,
+      cacheControlMaxAge: PUBLICATION_CACHE_CONTROL_MAX_AGE,
+      validate: (readback) => verifyNormalizedPublicationImage(
+        readback,
+        task.ledger.object,
+      ),
+    });
+    const destination = {
+      store: 'public',
+      url: verified.destination.url,
+      downloadUrl: verified.destination.downloadUrl,
+      etag: verified.destination.etag,
+      contentType: PUBLICATION_ASSET_CONTENT_TYPE,
+    } as const;
+    if (task.ledger.status === 'planned') {
+      await runFencedOperation(
+        fence,
+        (transaction) => persistence.recordObjectWritten(transaction, {
+          fence,
+          objectId: task.ledger.objectId,
+          destination,
+          writtenAt: now(),
+        }),
+      );
+    }
+    await runFencedOperation(
+      fence,
+      (transaction) => persistence.recordObjectVerified(transaction, {
+        fence,
+        objectId: task.ledger.objectId,
+        destination,
+        verifiedAt: now(),
+      }),
+    );
+  }
+
   const stepService = Object.freeze<WorkshopPublicationStepService>({
     async registerAndClaimAttempt(rawAddress) {
       const address = publicationWorkflowRunAddressSchemaV1.parse(rawAddress);
@@ -334,91 +446,19 @@ export function createWorkshopPublicationService<Transaction>(
       });
     },
 
-    async publishAssets(rawFence) {
+    async listUnverifiedAssetObjectIds(rawFence) {
       const fence = publicationExecutionFenceSchemaV1.parse(rawFence);
-      const tasks = await runFencedOperation(
-        fence,
-        (transaction) => persistence.listAssetTasks(transaction, fence),
-      );
+      const work = await readAssetWork(fence);
+      return publicationWorkflowAssetWorkResultSchema.parse({
+        objectIds: work.objectIds,
+      });
+    },
 
-      for (const task of tasks) {
-        if (task.ledger.environment !== blobPlatform.environment) {
-          throw publicationError('PUBLICATION_CONFIGURATION_INVALID', {
-            classification: 'configuration',
-            retryable: false,
-          });
-        }
-        const sourceStore = task.source.access === 'private'
-          ? blobPlatform.privateStore
-          : blobPlatform.publicStore;
-        const source = await readVerifiedPublicationSource(sourceStore, {
-          pathname: task.source.pathname,
-          etag: task.source.etag,
-          sha256: task.source.metadata.sha256,
-          byteLength: task.source.metadata.byteLength,
-          contentType: task.source.metadata.mimeType,
-        });
-        await verifyNormalizedPublicationImage(source.bytes, task.source.metadata);
-        await renewFence(fence);
-
-        const url = publicationObjectUrl(task.ledger.publicOrigin, task.ledger.pathname);
-        const destinationPathname = buildReleaseImageBlobPathname({
-          packageRecordId: task.ledger.owner.packageRecordId,
-          version: task.ledger.owner.version,
-          sha256: task.ledger.object.sha256,
-        });
-        if (destinationPathname !== task.ledger.pathname) {
-          throw publicationError('PUBLICATION_OBJECT_IDENTITY_CONFLICT', {
-            classification: 'object_verification',
-            retryable: false,
-          });
-        }
-        const verified = await putImmutablePublicationObject({
-          store: blobPlatform.publicStore,
-          identity: {
-            pathname: destinationPathname,
-            sha256: task.ledger.object.sha256,
-            byteLength: task.ledger.object.byteLength,
-            contentType: PUBLICATION_ASSET_CONTENT_TYPE,
-            url,
-            downloadUrl: getDownloadUrl(url),
-          },
-          body: source.bytes,
-          cacheControlMaxAge: PUBLICATION_CACHE_CONTROL_MAX_AGE,
-          validate: (readback) => verifyNormalizedPublicationImage(
-            readback,
-            task.ledger.object,
-          ),
-        });
-        const destination = {
-          store: 'public',
-          url: verified.destination.url,
-          downloadUrl: verified.destination.downloadUrl,
-          etag: verified.destination.etag,
-          contentType: PUBLICATION_ASSET_CONTENT_TYPE,
-        } as const;
-        if (task.ledger.status === 'planned') {
-          await runFencedOperation(
-            fence,
-            (transaction) => persistence.recordObjectWritten(transaction, {
-              fence,
-              objectId: task.ledger.objectId,
-              destination,
-              writtenAt: now(),
-            }),
-          );
-        }
-        await runFencedOperation(
-          fence,
-          (transaction) => persistence.recordObjectVerified(transaction, {
-            fence,
-            objectId: task.ledger.objectId,
-            destination,
-            verifiedAt: now(),
-          }),
-        );
-      }
-      return publicationAssetResultSchema.parse({ verifiedCount: tasks.length });
+    async publishAsset(rawFence, rawObjectId) {
+      const fence = publicationExecutionFenceSchemaV1.parse(rawFence);
+      const objectId = publicationObjectIdSchema.parse(rawObjectId);
+      await publishAssetObject(fence, objectId);
+      return publicationAssetResultSchema.parse({ verifiedCount: 1 });
     },
 
     async buildAndPublishArtifact(rawFence) {
@@ -692,15 +732,7 @@ export function createWorkshopPublicationService<Transaction>(
         record.transaction,
         record.releasePublicationId,
       ));
-      const capability = status.packageId.startsWith('dlc:')
-        ? 'manage_dlc'
-        : 'review_mod';
-      if (!hasWorkshopCapability(record.actor, capability)) {
-        throw publicationError('PUBLICATION_NOT_FOUND', {
-          classification: 'publication_terminated',
-          retryable: false,
-        });
-      }
+      requirePublicationReviewAccess(record.actor, status.packageId);
       const retry: RegisterManualPublicationRetryRecord = {
         releasePublicationId: record.releasePublicationId,
         initiatedByProfileId: record.actor.profileId,

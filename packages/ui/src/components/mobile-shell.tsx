@@ -21,6 +21,7 @@ import {
   useState,
   type ComponentType,
   type ReactNode,
+  type Ref,
 } from 'react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -33,6 +34,8 @@ import { Badge } from '@daoyuan/ui/badge';
 export type MobileShellTab = {
   key: string;
   label: string;
+  /** Accessible name when the compact visible label is intentionally terse. */
+  ariaLabel?: string;
   icon: LucideIcon;
   href: string;
   active?: boolean;
@@ -82,6 +85,7 @@ export type MobileShellMenuItem =
       kind: 'action';
       key: string;
       label: ReactNode;
+      ariaLabel?: string;
       icon?: LucideIcon;
       trailing?: ReactNode;
       disabled?: boolean;
@@ -126,6 +130,7 @@ export type MobileShellLinkComponentProps = {
   href: string;
   className?: string;
   children?: ReactNode;
+  'aria-label'?: string;
   'aria-current'?: 'page' | undefined;
 };
 
@@ -145,6 +150,7 @@ type MobileShellStateValue = {
 
 type MobileShellDispatchValue = {
   registerChrome: (id: number, chrome: MobileShellChromeRegistration) => void;
+  restoreMenuTriggerFocus: () => void;
   unregisterChrome: (id: number) => void;
   setSearchOpen: (open: boolean) => void;
   setMenuOpen: (open: boolean) => void;
@@ -181,6 +187,8 @@ export type MobileShellProps = {
   hideChrome?: boolean;
   navigationLabel?: string;
   menuLabel?: string;
+  /** Receives the persistent menu trigger for focus restoration after nested overlays close. */
+  menuTriggerRef?: Ref<HTMLButtonElement>;
   /** Menu aria-label when the page registered no menu of its own. */
   menuTitle?: string;
   cancelLabel?: string;
@@ -197,6 +205,7 @@ export function MobileShell({
   hideChrome = false,
   navigationLabel = '标签导航',
   menuLabel = '打开筛选与设置菜单',
+  menuTriggerRef,
   menuTitle = '设置',
   cancelLabel = '取消',
   children,
@@ -205,6 +214,7 @@ export function MobileShell({
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [topBarActionsTarget, setTopBarActionsTarget] = useState<HTMLDivElement | null>(null);
+  const menuTriggerNodeRef = useRef<HTMLButtonElement | null>(null);
 
   const registerChrome = useCallback((id: number, next: MobileShellChromeRegistration) => {
     setChrome({ id, ...next });
@@ -212,6 +222,18 @@ export function MobileShell({
   const unregisterChrome = useCallback((id: number) => {
     setChrome((current) => (current?.id === id ? undefined : current));
   }, []);
+  const restoreMenuTriggerFocus = useCallback(() => {
+    if (!menuTriggerNodeRef.current?.isConnected) return;
+    menuTriggerNodeRef.current.focus({ preventScroll: true });
+  }, []);
+  const setMenuTriggerNode = useCallback((node: HTMLButtonElement | null) => {
+    menuTriggerNodeRef.current = node;
+    if (typeof menuTriggerRef === 'function') {
+      menuTriggerRef(node);
+    } else if (menuTriggerRef) {
+      menuTriggerRef.current = node;
+    }
+  }, [menuTriggerRef]);
 
   const hasMenu = Boolean(chrome?.menu) || menuFooterItems.length > 0;
 
@@ -233,8 +255,14 @@ export function MobileShell({
     [chrome, searchOpen, menuOpen],
   );
   const dispatchValue = useMemo<MobileShellDispatchValue>(
-    () => ({ registerChrome, unregisterChrome, setSearchOpen, setMenuOpen }),
-    [registerChrome, unregisterChrome],
+    () => ({
+      registerChrome,
+      restoreMenuTriggerFocus,
+      unregisterChrome,
+      setSearchOpen,
+      setMenuOpen,
+    }),
+    [registerChrome, restoreMenuTriggerFocus, unregisterChrome],
   );
 
   return (
@@ -248,6 +276,7 @@ export function MobileShell({
               scrollToTop={scrollToTop}
               menuFooterItems={menuFooterItems}
               menuLabel={menuLabel}
+              menuTriggerRef={setMenuTriggerNode}
               menuTitle={menuTitle}
               cancelLabel={cancelLabel}
               topBarActionsRef={setTopBarActionsTarget}
@@ -337,6 +366,7 @@ type MobileTopBarProps = {
   scrollToTop: boolean;
   menuFooterItems: readonly MobileShellMenuItem[];
   menuLabel: string;
+  menuTriggerRef?: Ref<HTMLButtonElement>;
   menuTitle: string;
   cancelLabel: string;
   topBarActionsRef: (node: HTMLDivElement | null) => void;
@@ -348,6 +378,7 @@ function MobileTopBar({
   scrollToTop,
   menuFooterItems,
   menuLabel,
+  menuTriggerRef,
   menuTitle,
   cancelLabel,
   topBarActionsRef,
@@ -362,6 +393,20 @@ function MobileTopBar({
   const menuOpen = state?.menuOpen ?? false;
   const showMenuButton = Boolean(menu) || menuFooterItems.length > 0;
   const resolvedTitle = chrome?.title ?? title;
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchTriggerRef = useRef<HTMLButtonElement>(null);
+  const restoreSearchFocusRef = useRef(false);
+
+  function closeSearch(): void {
+    restoreSearchFocusRef.current = true;
+    dispatch?.setSearchOpen(false);
+  }
+
+  useEffect(() => {
+    if (searchOpen || !restoreSearchFocusRef.current) return;
+    restoreSearchFocusRef.current = false;
+    searchTriggerRef.current?.focus({ preventScroll: true });
+  }, [searchOpen]);
 
   return (
     <header className="c-mobile-topbar">
@@ -370,6 +415,7 @@ function MobileTopBar({
           <div className="c-mobile-topbar__search-field">
             <Search aria-hidden="true" className="c-mobile-topbar__search-icon" />
             <input
+              ref={searchInputRef}
               autoFocus
               className="c-mobile-topbar__search-input"
               type="search"
@@ -379,7 +425,9 @@ function MobileTopBar({
               onFocus={search.onIntent}
               onChange={(event) => search.onValueChange(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === 'Escape') dispatch?.setSearchOpen(false);
+                if (event.key !== 'Escape') return;
+                event.preventDefault();
+                closeSearch();
               }}
             />
             {search.value.trim() ? (
@@ -391,6 +439,7 @@ function MobileTopBar({
                 onClick={() => {
                   if (search.onReset) search.onReset();
                   else search.onValueChange('');
+                  searchInputRef.current?.focus({ preventScroll: true });
                 }}
               >
                 <RotateCcw aria-hidden="true" />
@@ -412,7 +461,7 @@ function MobileTopBar({
           className="c-mobile-topbar__leading-actions"
           ref={topBarActionsRef}
         />
-        {scrollToTop ? <MobileShellScrollTopAction /> : null}
+        {scrollToTop && !searchOpen ? <MobileShellScrollTopAction /> : null}
         {chrome?.leadingActions}
         {search ? (
           <div className="c-mobile-topbar__search-action-slot">
@@ -420,12 +469,13 @@ function MobileTopBar({
               <button
                 type="button"
                 className="c-mobile-topbar__search-cancel"
-                onClick={() => dispatch?.setSearchOpen(false)}
+                onClick={closeSearch}
               >
                 {cancelLabel}
               </button>
             ) : (
               <button
+                ref={searchTriggerRef}
                 type="button"
                 className="c-mobile-topbar__action"
                 aria-label={search.label}
@@ -448,6 +498,7 @@ function MobileTopBar({
             badgeCount={menu?.badgeCount}
             items={menu?.items ?? []}
             footerItems={menuFooterItems}
+            triggerRef={menuTriggerRef}
           />
         ) : null}
       </div>
@@ -469,6 +520,7 @@ type MobileMenuProps = {
   badgeCount?: number;
   items: readonly MobileShellMenuItem[];
   footerItems: readonly MobileShellMenuItem[];
+  triggerRef?: Ref<HTMLButtonElement>;
 };
 
 function MobileMenu({
@@ -479,11 +531,17 @@ function MobileMenu({
   badgeCount,
   items,
   footerItems,
+  triggerRef,
 }: MobileMenuProps) {
   return (
     <DropdownMenuPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DropdownMenuPrimitive.Trigger asChild>
-        <button type="button" className="c-mobile-topbar__action" aria-label={triggerLabel}>
+        <button
+          ref={triggerRef}
+          type="button"
+          className="c-mobile-topbar__action"
+          aria-label={triggerLabel}
+        >
           <Ellipsis aria-hidden="true" />
           {badgeCount ? (
             <Badge variant="secondary" className="c-mobile-topbar__action-badge">
@@ -517,7 +575,7 @@ export type MobileShellFilterMenuActionsProps = {
   activeFilterCount?: number;
   ariaLabel?: string;
   filterLabel?: ReactNode;
-  onOpenFilters: () => void;
+  onOpenFilters: (restoreMenuTriggerFocus: () => void) => void;
   onResetFilters: () => void;
   resetDisabled?: boolean;
   resetLabel?: string;
@@ -540,7 +598,7 @@ export function MobileShellFilterMenuActions({
 
   function openFilters(): void {
     dispatch?.setMenuOpen(false);
-    onOpenFilters();
+    onOpenFilters(dispatch?.restoreMenuTriggerFocus ?? (() => undefined));
   }
 
   function resetFilters(): void {
@@ -661,6 +719,7 @@ function renderMobileMenuItem(item: MobileShellMenuItem): ReactNode {
         <DropdownMenuPrimitive.Item
           key={item.key}
           className="c-mobile-menu__item"
+          aria-label={item.ariaLabel}
           disabled={item.disabled}
           onSelect={() => item.onSelect?.()}
         >
@@ -704,6 +763,7 @@ function MobileTabBar({ tabs, linkComponent: Link, navigationLabel }: MobileTabB
               key={tab.key}
               className="c-mobile-tabbar__item"
               href={tab.href}
+              aria-label={tab.ariaLabel ?? tab.label}
               aria-current={tab.active ? 'page' : undefined}
               target={tab.target}
               rel={tab.rel}
@@ -718,6 +778,7 @@ function MobileTabBar({ tabs, linkComponent: Link, navigationLabel }: MobileTabB
             key={tab.key}
             href={tab.href}
             className="c-mobile-tabbar__item"
+            aria-label={tab.ariaLabel ?? tab.label}
             aria-current={tab.active ? 'page' : undefined}
           >
             {content}
@@ -765,7 +826,13 @@ export function MobileShellScrollTopAction() {
       className="c-mobile-topbar__action c-mobile-topbar__scroll-top"
       aria-label="返回顶部"
       title="返回顶部"
-      onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+      onClick={() => window.scrollTo({
+        top: 0,
+        behavior: typeof window.matchMedia === 'function'
+          && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          ? 'auto'
+          : 'smooth',
+      })}
     >
       <ArrowUpToLine aria-hidden="true" />
     </button>

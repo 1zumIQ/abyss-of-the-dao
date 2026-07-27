@@ -4,6 +4,7 @@ import {
   createRegistrySnapshotProtectedSignatureBytesV1,
   encodeRegistryCanonicalJson,
   identifyRegistryIndex,
+  RegistrySnapshotFreshnessError,
   registrySnapshotDescriptorWireSchemaV1,
   type RegistrySnapshotDescriptorWireV1,
 } from '@/modules/registry/domain';
@@ -18,7 +19,9 @@ import {
   WorkshopRegistrySnapshotUnavailableError,
   WORKSHOP_REGISTRY_NETWORK_DEADLINE_MILLISECONDS,
   acceptWorkshopRegistrySnapshotBytes,
+  acceptWorkshopRegistrySnapshotBytesCapability,
   createWorkshopRegistrySnapshotClient,
+  readWorkshopRegistryVerifiedSnapshotCapability,
   type WorkshopRegistryFetch,
 } from './snapshot-client';
 import {
@@ -328,8 +331,10 @@ describe('Workshop browser Registry snapshot acceptance', () => {
     const secondLoad = client.load();
     const first = await firstLoad;
     const second = await secondLoad;
+    const thirdLoad = client.load();
 
     expect(secondLoad).toBe(firstLoad);
+    expect(thirdLoad).toBe(firstLoad);
     expect(second).toBe(first);
     expect(first.source).toBe('current');
     expect(first.handle.identity).toEqual({
@@ -358,11 +363,100 @@ describe('Workshop browser Registry snapshot acceptance', () => {
     });
     expect(workerAccepted.identity).toEqual(first.handle.identity);
     expect(workerAccepted).not.toBe(first.handle);
+    const capability = await acceptWorkshopRegistrySnapshotBytesCapability({
+      descriptorBytes: first.handle.copyDescriptorBytes(),
+      indexBytes: first.handle.copyIndexBytes(),
+      observedAtEpochMilliseconds: observedAt,
+    });
+    const capabilityValue = readWorkshopRegistryVerifiedSnapshotCapability(
+      capability,
+    );
+    expect(capabilityValue.handle.identity).toEqual(first.handle.identity);
+    expect(capabilityValue.index.current).toEqual(first.handle.index);
+    expect(() => readWorkshopRegistryVerifiedSnapshotCapability(
+      Object.freeze({ descriptor: capabilityValue.descriptor }),
+    )).toThrow(WorkshopRegistrySnapshotUnavailableError);
     await expect(acceptWorkshopRegistrySnapshotBytes({
       descriptorBytes: new Uint8Array(64 * 1_024 + 1),
       indexBytes: first.handle.copyIndexBytes(),
       observedAtEpochMilliseconds: observedAt,
     })).rejects.toBeInstanceOf(WorkshopRegistrySnapshotUnavailableError);
+    await expect(acceptWorkshopRegistrySnapshotBytes({
+      descriptorBytes: first.handle.copyDescriptorBytes(),
+      indexBytes: first.handle.copyIndexBytes(),
+      observedAtEpochMilliseconds: Date.parse(chain.descriptor.expiresAt),
+    })).rejects.toEqual(
+      new RegistrySnapshotFreshnessError('REGISTRY_SNAPSHOT_EXPIRED'),
+    );
+  });
+
+  it('aborts an active network bootstrap when its client is disposed', async () => {
+    const chain = await createSignedChain();
+    let capturedSignal: AbortSignal | undefined;
+    const fetchRegistry = vi.fn<WorkshopRegistryFetch>(
+      async (_input, init) => new Promise<Response>((_resolve, reject) => {
+        capturedSignal = init?.signal ?? undefined;
+        capturedSignal?.addEventListener(
+          'abort',
+          () => reject(new DOMException('aborted', 'AbortError')),
+          { once: true },
+        );
+      }),
+    );
+    const client = createClient(chain, {
+      fetch: fetchRegistry,
+      storage: null,
+    });
+    const loading = client.load();
+    const rejected = expect(loading).rejects.toBeInstanceOf(
+      WorkshopRegistrySnapshotUnavailableError,
+    );
+    await vi.waitFor(() => expect(capturedSignal).toBeInstanceOf(AbortSignal));
+
+    client.dispose?.();
+
+    expect(capturedSignal?.aborted).toBe(true);
+    await rejected;
+  });
+
+  it('coalesces each attempt, retries after failure, and pins the first success', async () => {
+    const chain = await createSignedChain();
+    let currentAttempts = 0;
+    const fetchRegistry = vi.fn<WorkshopRegistryFetch>(async (input) => {
+      const url = input.toString();
+      if (url === currentUrl) {
+        currentAttempts += 1;
+        if (currentAttempts === 1) throw new TypeError('temporarily offline');
+        return bodyResponse(chain.descriptorBytes, { etag: chain.currentEtag });
+      }
+      if (url === chain.indexUrl) return bodyResponse(chain.indexBytes);
+      throw new Error(`Unexpected Registry URL: ${url}`);
+    });
+    const client = createClient(chain, { fetch: fetchRegistry, storage: null });
+
+    const failedFirst = client.load();
+    const failedSecond = client.load();
+    expect(failedSecond).toBe(failedFirst);
+    await expect(failedFirst).rejects.toBeInstanceOf(
+      WorkshopRegistrySnapshotUnavailableError,
+    );
+    await expect(failedSecond).rejects.toBeInstanceOf(
+      WorkshopRegistrySnapshotUnavailableError,
+    );
+
+    const retryFirst = client.load();
+    const retrySecond = client.load();
+    expect(retryFirst).not.toBe(failedFirst);
+    expect(retrySecond).toBe(retryFirst);
+    const accepted = await retryFirst;
+
+    expect(client.load()).toBe(retryFirst);
+    expect(accepted.handle.identity).toEqual({
+      trustDomain: 'preview',
+      generation: '42',
+      indexSha256: chain.descriptor.indexSha256,
+    });
+    expect(fetchRegistry).toHaveBeenCalledTimes(3);
   });
 
   it('writes immutable descriptor and Index bytes before switching the versioned LKG pointer', async () => {

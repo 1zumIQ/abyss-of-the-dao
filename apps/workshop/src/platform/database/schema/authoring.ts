@@ -6,6 +6,7 @@ import {
   index,
   jsonb,
   pgTable,
+  primaryKey,
   type PgTableExtraConfigValue,
   text,
   timestamp,
@@ -103,6 +104,8 @@ export const workshopAuthoringDrafts = pgTable('workshop_authoring_drafts', {
   contentEnvelope: jsonb('content_envelope').notNull().$type<unknown>(),
   contentHash: text('content_hash').notNull(),
   payloadBytes: bigint('payload_bytes', { mode: 'number' }).notNull(),
+  baseContentHash: text('base_content_hash').notNull(),
+  basePayloadBytes: bigint('base_payload_bytes', { mode: 'number' }).notNull(),
   createdByProfileId: uuid('created_by_profile_id').notNull().references(
     () => workshopPublisherProfiles.profileId,
     { onDelete: 'restrict' },
@@ -132,8 +135,66 @@ export const workshopAuthoringDrafts = pgTable('workshop_authoring_drafts', {
     'workshop_authoring_drafts_payload_bytes_nonnegative',
     jsSafeNonnegativeIntegerCheck(table.payloadBytes),
   ),
+  check(
+    'workshop_authoring_drafts_base_content_hash_format',
+    sql`${table.baseContentHash} ~ '^[0-9a-f]{64}$'`,
+  ),
+  check(
+    'workshop_authoring_drafts_base_payload_bytes_nonnegative',
+    jsSafeNonnegativeIntegerCheck(table.basePayloadBytes),
+  ),
   uniqueIndex('workshop_authoring_drafts_work_item_unique').on(table.workItemId),
   unique('workshop_authoring_drafts_draft_work_item_unique')
     .on(table.draftId, table.workItemId),
   index('workshop_authoring_drafts_updated_idx').on(table.updatedAt),
+]);
+
+export const workshopAuthoringDraftSlices = pgTable('workshop_authoring_draft_slices', {
+  draftId: uuid('draft_id').notNull().references(
+    () => workshopAuthoringDrafts.draftId,
+    { onDelete: 'cascade' },
+  ),
+  draftRevision: bigint('draft_revision', { mode: 'number' }).notNull(),
+  kind: text('kind').notNull().$type<
+    'basic' | 'relations' | 'readme' | 'ordering' | 'assets' | 'entry' | 'style'
+  >(),
+  itemKey: text('item_key').notNull().default(''),
+  valueEnvelope: jsonb('value_envelope').notNull().$type<unknown>(),
+  valueHash: text('value_hash').notNull(),
+  valueBytes: bigint('value_bytes', { mode: 'number' }).notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' }).notNull().defaultNow(),
+}, (table) => [
+  primaryKey({
+    name: 'workshop_authoring_draft_slices_pk',
+    columns: [table.draftId, table.kind, table.itemKey],
+  }),
+  check(
+    'workshop_authoring_draft_slices_revision_positive',
+    sql`${table.draftRevision} > 0 and ${jsSafeNonnegativeIntegerCheck(table.draftRevision)}`,
+  ),
+  check(
+    'workshop_authoring_draft_slices_address',
+    sql`(
+      ${table.kind} in ('basic', 'relations', 'readme', 'ordering', 'assets')
+      and ${table.itemKey} = ''
+    ) or (
+      ${table.kind} = 'entry'
+      and ${table.itemKey} ~ '^entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+    ) or (
+      ${table.kind} = 'style'
+      and ${table.itemKey} ~ '^assets/[a-z][a-z0-9_-]*\\.css$'
+    )`,
+  ),
+  check(
+    'workshop_authoring_draft_slices_value_envelope',
+    versionedObjectEnvelopeCheck(table.valueEnvelope),
+  ),
+  check(
+    'workshop_authoring_draft_slices_value_hash_format',
+    sql`${table.valueHash} ~ '^[0-9a-f]{64}$'`,
+  ),
+  check(
+    'workshop_authoring_draft_slices_value_bytes_nonnegative',
+    jsSafeNonnegativeIntegerCheck(table.valueBytes),
+  ),
 ]);

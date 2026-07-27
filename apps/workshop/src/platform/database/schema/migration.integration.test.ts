@@ -55,7 +55,7 @@ describe('Workshop PostgreSQL foundation', () => {
     const migrations = await database.query<{ count: number }>(`
       select count(*)::int as count from drizzle.__workshop_migrations
     `);
-    expect(migrations.rows[0]?.count).toBe(2);
+    expect(migrations.rows[0]?.count).toBe(15);
     const result = await database.query<{ package_id: string }>(
       'select package_id from workshop_packages where package_record_id = $1',
       [packageRecordId],
@@ -356,24 +356,33 @@ describe('Workshop PostgreSQL foundation', () => {
   it('enforces exact revision increments and freezes content permanently', async () => {
     await expect(database.exec(`
       update workshop_authoring_drafts
-      set content_envelope = '{"schemaVersion":1,"data":{"name":"changed"}}',
-          content_hash = '${'d'.repeat(64)}', payload_bytes = 45
+      set content_hash = '${'d'.repeat(64)}', payload_bytes = 45
       where draft_id = '${draftId}'
     `)).rejects.toThrow('must increment revision exactly once');
 
     await database.exec(`
+      begin;
       update workshop_authoring_drafts
       set revision = 1,
-          content_envelope = '{"schemaVersion":1,"data":{"name":"changed"}}',
           content_hash = '${'d'.repeat(64)}', payload_bytes = 45,
-          updated_at = now()
+          updated_at = updated_at + interval '1 second'
       where draft_id = '${draftId}';
+      insert into workshop_authoring_draft_slices (
+        draft_id, draft_revision, kind, item_key,
+        value_envelope, value_hash, value_bytes, updated_at
+      )
+      select
+        draft_id, revision, 'basic', '',
+        '{"schemaVersion":1,"data":{"present":true,"value":{"version":"1.0.0","displayName":"Changed","summary":"changed"}}}',
+        '${'d'.repeat(64)}', 128, updated_at
+      from workshop_authoring_drafts
+      where draft_id = '${draftId}';
+      commit;
       update workshop_authoring_drafts set frozen_at = now() where draft_id = '${draftId}';
     `);
     await expect(database.exec(`
       update workshop_authoring_drafts
       set revision = 2,
-          content_envelope = '{"schemaVersion":1,"data":{"name":"again"}}',
           content_hash = '${'e'.repeat(64)}', payload_bytes = 43,
           updated_at = now()
       where draft_id = '${draftId}'

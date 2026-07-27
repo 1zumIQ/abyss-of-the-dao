@@ -2,7 +2,9 @@
 
 import { useState } from 'react';
 
-import { LocalPreviewSelectedNodeInspector } from '@/modules/local-preview/ui/components';
+import {
+  LocalPreviewSelectedNodeInspector,
+} from '@/modules/local-preview/ui/components/LocalPreviewGraphSurface';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 
 import { workshopPreviewHeaderStats } from './presentation';

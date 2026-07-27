@@ -5,7 +5,10 @@ import {
   type BrowserAuthLoginResult,
 } from '@daoyuan/auth/browser';
 import type { ConsumerPolicyId } from '@daoyuan/auth/contracts';
-import { AccountSettingsDialog } from '@daoyuan/ui/account-settings-dialog';
+import {
+  AccountSettingsDialog,
+  type AccountSettingsDialogProps,
+} from '@daoyuan/ui/account-settings-dialog';
 import {
   useCallback,
   useEffect,
@@ -25,6 +28,7 @@ export type WorkshopAccountSettingsDialogProps = Readonly<{
   consumerPolicyId?: ConsumerPolicyId;
   initialError?: string;
   onConsumerAuthorized?(): void;
+  onCloseAutoFocus?: AccountSettingsDialogProps['onCloseAutoFocus'];
 }>;
 
 export function WorkshopAccountSettingsDialog({
@@ -34,6 +38,7 @@ export function WorkshopAccountSettingsDialog({
   consumerPolicyId,
   initialError,
   onConsumerAuthorized,
+  onCloseAutoFocus,
 }: WorkshopAccountSettingsDialogProps) {
   const { facade, snapshot } = useWorkshopBrowserAuth();
   const [error, setError] = useState<string | undefined>(initialError);
@@ -134,6 +139,7 @@ export function WorkshopAccountSettingsDialog({
         if (!nextOpen) facade.cancelLogin();
         onOpenChange(nextOpen);
       }}
+      onCloseAutoFocus={onCloseAutoFocus}
       providerLabel="Discord"
       loading={snapshot.status === 'unknown' || snapshot.status === 'loading'}
       account={session ? {

@@ -160,8 +160,20 @@ function displayedEntryLabels(container: HTMLElement): readonly string[] {
     .map((element) => element.textContent ?? '');
 }
 
+function entrySelectionButton(label: string): HTMLButtonElement {
+  const labelNode = screen.getAllByText(label).find((element) => (
+    element.classList.contains('c-entries-item__label')
+  ));
+  const button = labelNode?.closest('button');
+  if (!(button instanceof HTMLButtonElement)) {
+    throw new TypeError(`Missing entry selection button for ${label}`);
+  }
+  return button;
+}
+
 beforeEach(() => {
   window.history.replaceState({}, '', `/workshop/drafts/${draftId}/entries`);
+  api.convertEntry.mockResolvedValue({ revision: 2, changed: true });
   api.reorderEntries.mockResolvedValue({ revision: 2, changed: true });
   api.updateEntry.mockResolvedValue({ revision: 2, changed: true });
   api.getEntryList.mockResolvedValue(entryList(2));
@@ -173,6 +185,61 @@ afterEach(() => {
 });
 
 describe('EntryWorkspace ordering coordination', () => {
+  it('confirms destructive Character conversion, identifies lost fields, and restores focus on abort', async () => {
+    renderWorkspace({ initialEntry: characterEntryReadModel(entryB, 'B', 1) });
+    const trigger = screen.getByRole('button', { name: '转换为世界书' });
+    trigger.focus();
+    fireEvent.click(trigger);
+
+    const dialog = screen.getByRole('dialog', { name: '将角色转换为世界书？' });
+    expect(dialog).toHaveAccessibleDescription(
+      new RegExp(`目标：B（${entryB}）`, 'u'),
+    );
+    expect(dialog).toHaveAccessibleDescription(
+      /角色名称、主肖像和所有备用肖像都会从草稿中移除/u,
+    );
+    expect(dialog).toHaveAccessibleDescription(/不可撤销：转换完成后/u);
+    expect(api.convertEntry).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '取消' }));
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(api.convertEntry).not.toHaveBeenCalled();
+  });
+
+  it('converts a Character only after its explicit high-risk confirmation', async () => {
+    api.getEntryList.mockResolvedValue(entryList(2, initialEntries.map((item) => (
+      item.entryId === entryB ? { ...item, type: 'worldbook' as const } : item
+    ))));
+    api.getEntry.mockResolvedValue(entryReadModel(entryB, 'B', 2));
+    renderWorkspace({ initialEntry: characterEntryReadModel(entryB, 'B', 1) });
+
+    fireEvent.click(screen.getByRole('button', { name: '转换为世界书' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认转换为世界书' }));
+
+    await waitFor(() => expect(api.convertEntry).toHaveBeenCalledWith({
+      draftId,
+      entryId: entryB,
+      expectedRevision: 1,
+      targetType: 'worldbook',
+    }));
+  });
+
+  it('moves focus between the master list and loaded detail', async () => {
+    api.getEntry.mockResolvedValue(entryReadModel(entryB, 'B', 1));
+    renderWorkspace();
+
+    const entryButton = entrySelectionButton('B');
+    fireEvent.click(entryButton);
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'B' })).toHaveFocus();
+    });
+    expect(entryButton).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: '← 返回条目列表' }));
+    await waitFor(() => expect(entryButton).toHaveFocus());
+    expect(entryButton).toHaveAttribute('aria-pressed', 'false');
+  });
+
   it('uses author-facing copy for character portraits and their alternatives', async () => {
     vi.stubGlobal('ResizeObserver', class {
       observe() { /* jsdom 无布局,空实现即可。 */ }
@@ -448,6 +515,8 @@ describe('EntryWorkspace ordering coordination', () => {
     );
     await waitFor(() => expect(api.getEntryList).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryByText('删除条目？')).not.toBeInTheDocument());
+    // A was moved between B and C before deletion, so focus advances to C.
+    await waitFor(() => expect(entrySelectionButton('C')).toHaveFocus());
   });
 
   it('freezes drag ordering while delete reloads the structurally changed collection', async () => {

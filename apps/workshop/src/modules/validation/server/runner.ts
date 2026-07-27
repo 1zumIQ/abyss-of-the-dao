@@ -36,6 +36,8 @@ export const VALIDATION_RULE_TIMEOUT_MS = 5_000;
 export type ValidationRunnerOptions = Readonly<{
   /** Test seam; ignored outside NODE_ENV=test. */
   ruleTimeoutMs?: number;
+  /** Persisted wall-clock deadline shared by every retry of the durable job. */
+  aggregateDeadlineAt?: Date;
   /** Durable runners use this boundary to renew their database claim lease. */
   onRuleComplete?: (progress: Readonly<{
     ordinal: number;
@@ -208,12 +210,27 @@ export async function runValidationRuleset(
       retryable: false,
     });
   }
+  const aggregateDeadlineAt = options.aggregateDeadlineAt;
+  if (
+    aggregateDeadlineAt !== undefined
+    && Number.isNaN(aggregateDeadlineAt.getTime())
+  ) {
+    return failedReport(input, snapshot, {
+      code: 'runner_input_invalid',
+      message: 'The validation runner configuration is invalid',
+      retryable: false,
+    });
+  }
   for (const registered of input.registry.rules) {
     try {
+      const remainingMs = aggregateDeadlineAt === undefined
+        ? ruleTimeoutMs
+        : aggregateDeadlineAt.getTime() - Date.now();
+      if (remainingMs <= 0) throw new ValidationRuleTimeoutError();
       const ruleFindings = [...parseRuleFindings(
         await evaluateWithRuleDeadline(
           () => registered.definition.evaluate(snapshot),
-          ruleTimeoutMs,
+          Math.min(ruleTimeoutMs, remainingMs),
         ),
       )].sort(compareRuleFindings);
       if (findings.length + ruleFindings.length > MAX_VALIDATION_REPORT_FINDINGS) {
@@ -260,6 +277,16 @@ export async function runValidationRuleset(
     }
   }
 
+  if (
+    aggregateDeadlineAt !== undefined
+    && Date.now() >= aggregateDeadlineAt.getTime()
+  ) {
+    return failedReport(input, snapshot, {
+      code: 'rule_execution_timed_out',
+      message: 'The validation execution deadline was exceeded',
+      retryable: true,
+    });
+  }
   const errorCount = findings.filter(({ severity }) => severity === 'error').length;
   const warningCount = findings.filter(({ severity }) => severity === 'warning').length;
   const infoCount = findings.length - errorCount - warningCount;

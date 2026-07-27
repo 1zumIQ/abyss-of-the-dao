@@ -64,6 +64,17 @@ type CatalogNode = Readonly<{
   packageRecord: RegistryAvailablePackageV3 | null;
 }>;
 
+type CompiledManifest = Readonly<{
+  manifest: RegistryCardManifestV1;
+  componentNodes: ReadonlyMap<string, CatalogNode>;
+}>;
+
+type CompiledCatalog = Readonly<{
+  packageNodes: ReadonlyMap<string, CatalogNode>;
+  manifestsByCoreVersion: ReadonlyMap<string, CompiledManifest>;
+  nodeCount: number;
+}>;
+
 type CompiledSolverInput = Readonly<{
   wire: LocalPreviewSolverInputV1;
   nodes: ReadonlyMap<string, CatalogNode>;
@@ -89,6 +100,12 @@ export type LocalPreviewResolverV1 = LocalPreviewResolverPortV1 & Readonly<{
   resolveDetailed(
     request: LocalPreviewResolutionRequestV1,
   ): Promise<LocalPreviewResolverDetailedResultV1>;
+  compilationMetrics(): Readonly<{
+    catalogCompilations: 1;
+    resolutions: number;
+    catalogNodes: number;
+    reachableNodes: number;
+  }>;
 }>;
 
 class ResolverAdapterInputError extends Error {}
@@ -117,21 +134,20 @@ function relationKey(
 }
 
 function selectedManifest(
-  index: RegistryIndex,
+  catalog: CompiledCatalog,
   request: LocalPreviewResolutionRequestV1,
-): RegistryCardManifestV1 | null {
+): CompiledManifest | null {
   if (request.components.length === 0) return null;
   const coreVersions = new Set(request.components.map(({ version }) => version));
   if (coreVersions.size !== 1) {
     throw new ResolverAdapterInputError('Component versions must share one core version');
   }
   const coreVersion = request.components[0]?.version;
-  const manifest = index.cardManifests.find((candidate) => (
-    candidate.coreVersion === coreVersion
-  ));
-  if (!manifest) {
+  const compiledManifest = catalog.manifestsByCoreVersion.get(coreVersion ?? '');
+  if (!compiledManifest) {
     throw new ResolverAdapterInputError('Pinned Index has no matching CardManifest');
   }
+  const manifest = compiledManifest.manifest;
   const expectedIds = manifest.components.map(({ id }) => id).sort(compareBinaryText);
   const actualIds = request.components.map(({ componentId }) => componentId)
     .sort(compareBinaryText);
@@ -141,7 +157,7 @@ function selectedManifest(
   ) {
     throw new ResolverAdapterInputError('Proposal components do not match CardManifest');
   }
-  return manifest;
+  return compiledManifest;
 }
 
 function createPackageCatalogNode(
@@ -190,34 +206,83 @@ function createComponentCatalogNode(
   });
 }
 
-function collectReferencedNodeIds(
-  index: RegistryIndex,
-  manifest: RegistryCardManifestV1 | null,
+function compileCatalog(index: RegistryIndex): CompiledCatalog {
+  const packageNodes = new Map<string, CatalogNode>();
+  for (const pkg of index.packages) {
+    packageNodes.set(pkg.packageId, createPackageCatalogNode(pkg));
+  }
+  const manifestsByCoreVersion = new Map<string, CompiledManifest>();
+  for (const manifest of index.cardManifests) {
+    const componentNodes = new Map<string, CatalogNode>();
+    for (const component of manifest.components) {
+      componentNodes.set(
+        component.id,
+        createComponentCatalogNode(component, manifest.coreVersion),
+      );
+    }
+    manifestsByCoreVersion.set(manifest.coreVersion, Object.freeze({
+      manifest,
+      componentNodes,
+    }));
+  }
+  return Object.freeze({
+    packageNodes,
+    manifestsByCoreVersion,
+    nodeCount: packageNodes.size
+      + [...manifestsByCoreVersion.values()]
+          .reduce((sum, value) => sum + value.componentNodes.size, 0),
+  });
+}
+
+function unknownCatalogNode(nodeId: string): CatalogNode {
+  return Object.freeze({
+    nodeId,
+    kind: isComponentId(nodeId) ? 'component' : 'unknown-package',
+    versions: Object.freeze([]),
+    packageRecord: null,
+  });
+}
+
+function collectReachableCatalogNodes(
+  catalog: CompiledCatalog,
+  compiledManifest: CompiledManifest | null,
   request: LocalPreviewResolutionRequestV1,
-): string[] {
-  const nodeIds = new Set<string>([
-    ...index.packages.map(({ packageId }) => packageId),
-    ...request.packages.map(({ packageId }) => packageId),
-    ...request.hardExclusions,
-    ...(manifest?.components.map(({ id }) => id) ?? []),
-  ]);
-  const relationMaps = [
-    ...index.packages.flatMap(({ releases }) => releases.flatMap((release) => [
-      release.dependencies,
-      release.conflicts,
-    ])),
-    ...(manifest?.components.flatMap((component) => [
-      component.dependencies,
-      component.conflicts,
-    ]) ?? []),
+  disabledNodeIds: ReadonlySet<string>,
+  excludedPackageIds: ReadonlySet<string>,
+): ReadonlyMap<string, CatalogNode> {
+  const manifest = compiledManifest?.manifest ?? null;
+  const availableNode = (nodeId: string): CatalogNode => (
+    compiledManifest?.componentNodes.get(nodeId)
+    ?? catalog.packageNodes.get(nodeId)
+    ?? unknownCatalogNode(nodeId)
+  );
+  const roots = [
+    ...request.components.map(({ componentId }) => componentId),
+    ...request.packages
+      .filter((pkg) => (
+        !excludedPackageIds.has(pkg.packageId)
+        && (pkg.provenance !== 'solver' || pkg.hardPin !== null)
+      ))
+      .map(({ packageId }) => packageId),
   ];
-  for (const relations of relationMaps) {
-    for (const targetId of Object.keys(relations)) {
-      if (manifest === null && isComponentId(targetId)) continue;
-      nodeIds.add(targetId);
+  const nodes = new Map<string, CatalogNode>();
+  const pending = stableStrings(roots);
+  while (pending.length > 0) {
+    const nodeId = pending.shift();
+    if (nodeId === undefined || nodes.has(nodeId)) continue;
+    const node = availableNode(nodeId);
+    nodes.set(nodeId, node);
+    if (disabledNodeIds.has(nodeId) || excludedPackageIds.has(nodeId)) continue;
+    for (const version of node.versions) {
+      for (const relations of [version.dependencies, version.conflicts]) {
+        for (const targetNodeId of Object.keys(relations).sort(compareBinaryText)) {
+          if (manifest === null && isComponentId(targetNodeId)) continue;
+          if (!nodes.has(targetNodeId)) pending.push(targetNodeId);
+        }
+      }
     }
   }
-  return [...nodeIds].sort(compareBinaryText);
+  return nodes;
 }
 
 function candidateIdsForRange(
@@ -233,7 +298,7 @@ function candidateIdsForRange(
 }
 
 function compileSolverInput(
-  index: RegistryIndex,
+  catalog: CompiledCatalog,
   request: LocalPreviewResolutionRequestV1,
   limits: Readonly<{ maxSolverIterations: number; maxDurationMs: number }>,
   cancelRequested: boolean,
@@ -245,7 +310,8 @@ function compileSolverInput(
     throw new ResolverAdapterInputError('Ambiguous enabled state cannot enter resolution');
   }
 
-  const manifest = selectedManifest(index, request);
+  const compiledManifest = selectedManifest(catalog, request);
+  const manifest = compiledManifest?.manifest ?? null;
   const requestPackages = new Map(request.packages.map((pkg) => [pkg.packageId, pkg] as const));
   const requestComponents = new Map(request.components.map((component) => (
     [component.componentId, component] as const
@@ -259,22 +325,13 @@ function compileSolverInput(
   const excludedPackageIds = new Set(request.hardExclusions);
   const blockedTargets = new Set([...disabledNodeIds, ...excludedPackageIds]);
 
-  const nodes = new Map<string, CatalogNode>();
-  for (const pkg of index.packages) {
-    nodes.set(pkg.packageId, createPackageCatalogNode(pkg));
-  }
-  for (const component of manifest?.components ?? []) {
-    nodes.set(component.id, createComponentCatalogNode(component, manifest!.coreVersion));
-  }
-  for (const nodeId of collectReferencedNodeIds(index, manifest, request)) {
-    if (nodes.has(nodeId)) continue;
-    nodes.set(nodeId, Object.freeze({
-      nodeId,
-      kind: isComponentId(nodeId) ? 'component' : 'unknown-package',
-      versions: Object.freeze([]),
-      packageRecord: null,
-    }));
-  }
+  const nodes = collectReachableCatalogNodes(
+    catalog,
+    compiledManifest,
+    request,
+    disabledNodeIds,
+    excludedPackageIds,
+  );
 
   const relationRanges = new Map<string, string>();
   const wireNodes = [...nodes.values()]
@@ -647,10 +704,13 @@ export function createLocalPreviewResolverV1(input: Readonly<{
   isCancelled?: () => boolean;
 }>): LocalPreviewResolverV1 {
   const registryIndex = requireVerifiedPinnedRegistryIndexV1(input.registryIndex).current;
+  const catalog = compileCatalog(registryIndex);
   const limits = Object.freeze({
     maxSolverIterations: input.maxSolverIterations ?? DEFAULT_MAX_SOLVER_ITERATIONS,
     maxDurationMs: input.maxDurationMs ?? DEFAULT_MAX_DURATION_MS,
   });
+  let resolutions = 0;
+  let reachableNodes = 0;
 
   const resolveDetailed = async (
     requestInput: LocalPreviewResolutionRequestV1,
@@ -667,11 +727,13 @@ export function createLocalPreviewResolverV1(input: Readonly<{
     let compiled: CompiledSolverInput;
     try {
       compiled = compileSolverInput(
-        registryIndex,
+        catalog,
         request.data,
         limits,
         input.isCancelled?.() ?? false,
       );
+      resolutions += 1;
+      reachableNodes = compiled.nodes.size;
     } catch {
       return Object.freeze({
         result: incompleteResult('resolution-incomplete', ['RESOLUTION_RESULT_INVALID']),
@@ -753,5 +815,11 @@ export function createLocalPreviewResolverV1(input: Readonly<{
       (await resolveDetailed(request)).result
     ),
     resolveDetailed,
+    compilationMetrics: () => Object.freeze({
+      catalogCompilations: 1 as const,
+      resolutions,
+      catalogNodes: catalog.nodeCount,
+      reachableNodes,
+    }),
   }) as LocalPreviewResolverV1;
 }

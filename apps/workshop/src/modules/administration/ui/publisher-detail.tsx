@@ -72,6 +72,7 @@ function EmptyHistory({ children }: Readonly<{ children: string }>) {
 }
 
 export function PublisherDetail({
+  actionsDisabled = false,
   publisher,
   punishments,
   releases,
@@ -79,6 +80,7 @@ export function PublisherDetail({
   nextHrefs,
   onReadModelChanged,
 }: Readonly<{
+  actionsDisabled?: boolean;
   publisher: WorkshopPublisherDetailReadModelV1;
   punishments: WorkshopPublisherPunishmentHistoryReadModelV1;
   releases: WorkshopPublisherReleaseHistoryReadModelV1;
@@ -151,6 +153,7 @@ export function PublisherDetail({
             填写的原因会保存在操作记录中，不会在公开发布者页面展示。
           </p>
           <PublisherSecurityActions
+            disabled={actionsDisabled}
             onReadModelChanged={onReadModelChanged}
             publisher={publisher}
           />
@@ -209,6 +212,7 @@ export function PublisherDetail({
                       availability={group.availability}
                       availabilityRevision={group.availabilityRevision}
                       availabilityUpdatedAt={group.availabilityUpdatedAt}
+                      disabled={actionsDisabled}
                       onReadModelChanged={onReadModelChanged}
                       packageId={group.packageId}
                       packageRecordId={group.packageRecordId}

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  MAX_SUBMISSION_REVIEW_QUEUE_SUMMARY_BYTES,
   projectAuthoringDraftToSubmissionContent,
   projectValidationSnapshotToSubmissionContent,
   submissionContentEnvelopeSchemaV1,
+  submissionReviewQueueSummaryCodec,
   validationExecutionReportDataSchemaV1,
 } from '@/modules/validation/domain';
 import {
@@ -13,7 +15,10 @@ import {
 } from '@/modules/content/domain';
 
 import { activeWorkshopValidationRuleset } from './active-ruleset';
-import { encodeValidationSnapshot } from './canonical';
+import {
+  encodeSubmissionReviewQueueSummary,
+  encodeValidationSnapshot,
+} from './canonical';
 import { runValidationRuleset } from './runner';
 import { encodeValidatedSnapshotSubmissionCandidate } from './submission-projection';
 import {
@@ -183,6 +188,47 @@ describe('validation snapshot submission normalization', () => {
         },
       }).success).toBe(false);
     }
+  });
+
+  it('writes only the current bounded review queue summary envelope', () => {
+    const projected = projectValidationSnapshotToSubmissionContent(
+      createValidValidationSnapshot(),
+    );
+    if (!projected.success) throw new Error('Expected valid projection');
+
+    const encoded = encodeSubmissionReviewQueueSummary(projected.data);
+    expect(encoded.payloadBytes).toBeLessThanOrEqual(
+      MAX_SUBMISSION_REVIEW_QUEUE_SUMMARY_BYTES,
+    );
+    expect(encoded.envelope).toEqual({
+      schemaVersion: 1,
+      data: {
+        packageId: projected.data.package.id,
+        packageType: projected.data.package.type,
+        version: projected.data.package.version,
+        displayName: projected.data.package.displayName,
+      },
+    });
+    expect(submissionReviewQueueSummaryCodec.decode({
+      ...encoded.envelope,
+      additiveRoot: true,
+      data: {
+        ...encoded.envelope.data,
+        additiveData: true,
+      },
+    })).toEqual(encoded.envelope);
+    expect(() => submissionReviewQueueSummaryCodec.decode({
+      schemaVersion: 2,
+      data: encoded.envelope.data,
+    })).toThrow();
+    expect(() => submissionReviewQueueSummaryCodec.decode({
+      schemaVersion: 1,
+      data: {
+        ...encoded.envelope.data,
+        packageId: `dlc:daoyuan.${'a'.repeat(117)}`,
+        packageType: 'dlc',
+      },
+    })).toThrow();
   });
 
   it('projects and canonically encodes a passing run exactly once', async () => {

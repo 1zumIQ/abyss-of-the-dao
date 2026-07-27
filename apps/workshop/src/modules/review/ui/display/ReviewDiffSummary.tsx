@@ -1,10 +1,15 @@
 import { ReviewBadge as Badge } from './ReviewBadge';
+import type { ReactNode } from 'react';
 
 import type { ReviewDiffMetadataTransportV1 } from '@/modules/review/domain';
 
 export function ReviewDiffSummary({
+  action,
   diff,
-}: Readonly<{ diff: ReviewDiffMetadataTransportV1 }>) {
+}: Readonly<{
+  action?: ReactNode;
+  diff: ReviewDiffMetadataTransportV1;
+}>) {
   return (
     <section
       aria-labelledby="review-diff-title"
@@ -53,8 +58,9 @@ export function ReviewDiffSummary({
           </p>
         </div>
         <p className="c-review-note">
-          这里只展示变更数量,不展示具体正文;逐项内容请在「提交内容」分区核对。
+          首屏只展示变更数量；完整差异按需读取，正文通过对应提交内容深链单独核对。
         </p>
+        {action ? <div>{action}</div> : null}
       </div>
     </section>
   );
