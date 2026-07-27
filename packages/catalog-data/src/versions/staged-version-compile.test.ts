@@ -17,6 +17,7 @@ const GENERATED_MANIFEST_PATH = path.join(
   PROJECT_ROOT,
   'packages/catalog-data/generated/catalog/manifest.ts',
 );
+const STAGED_COMPILE_TIMEOUT_MS = 300_000;
 
 const GENERATED_INDEX_MAPS = ['datasetIndexLoaders'] as const;
 const GENERATED_DATASET_MAPS = [
@@ -50,7 +51,7 @@ describe('staged Catalog version compile contract', () => {
 
     const diagnostics = compileAppWithOverrides(overrides);
     expect(formatDiagnostics(diagnostics)).toEqual([]);
-  }, 30_000);
+  }, STAGED_COMPILE_TIMEOUT_MS);
 });
 
 function read(pathname: string): string {

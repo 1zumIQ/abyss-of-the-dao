@@ -1,6 +1,7 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { minimatch } from 'minimatch';
 
 type PackageJson = {
   scripts?: Record<string, string>;
@@ -62,6 +63,9 @@ const workshopTurboConfig = JSON.parse(
 const scriptsTurboConfig = JSON.parse(
   readFileSync(resolve(root, 'apps/scripts/turbo.json'), 'utf8'),
 ) as TurboConfig;
+const architectureTurboConfig = JSON.parse(
+  readFileSync(resolve(root, 'tooling/architecture/turbo.json'), 'utf8'),
+) as TurboConfig;
 const wikiVercelJson = JSON.parse(
   readFileSync(resolve(root, 'apps/wiki/vercel.json'), 'utf8'),
 ) as VercelJson;
@@ -71,6 +75,48 @@ const workshopVercelJson = JSON.parse(
 const scriptsVercelJson = JSON.parse(
   readFileSync(resolve(root, 'apps/scripts/vercel.json'), 'utf8'),
 ) as VercelJson;
+const catalogDataVitestConfig = readFileSync(
+  resolve(root, 'packages/catalog-data/vitest.config.ts'),
+  'utf8',
+);
+const catalogDataHeavyTests = [
+  {
+    pathname: 'packages/catalog-data/src/build/build-data.integration.test.ts',
+    timeoutName: 'DATASET_BUILD_TIMEOUT_MS',
+    callSites: 1,
+  },
+  {
+    pathname: 'packages/catalog-data/src/versions/staged-version-compile.test.ts',
+    timeoutName: 'STAGED_COMPILE_TIMEOUT_MS',
+    callSites: 1,
+  },
+  {
+    pathname:
+      'packages/catalog-data/src/workshop/card-manifests/build/'
+      + 'generate-published-manifests.test.ts',
+    timeoutName: 'MANIFEST_MATERIALIZATION_TIMEOUT_MS',
+    callSites: 2,
+  },
+].map((entry) => ({
+  ...entry,
+  source: readFileSync(resolve(root, entry.pathname), 'utf8'),
+}));
+const catalogDataFiveMinuteTimeoutOwners = readdirSync(
+  resolve(root, 'packages/catalog-data/src'),
+  { recursive: true, withFileTypes: true },
+).flatMap((entry) => {
+  if (
+    !entry.isFile()
+    || (!entry.name.endsWith('.test.ts') && !entry.name.endsWith('.test.tsx'))
+  ) {
+    return [];
+  }
+  const pathname = resolve(entry.parentPath, entry.name);
+  const source = readFileSync(pathname, 'utf8');
+  return [...source.matchAll(/\b300_000\b/gu)].map(() =>
+    pathname.slice(root.length + 1),
+  );
+}).sort();
 const wikiRedisProviderRunner = readFileSync(
   resolve(root, 'apps/wiki/tooling/applause/run-redis-provider-tests.ts'),
   'utf8',
@@ -357,6 +403,32 @@ describe('monorepo package scripts', () => {
     expect(workshopPackageJson.scripts?.test).toMatch(/test:unit.*&&.*test:workflow/u);
   });
 
+  it('bounds Catalog data CI concurrency and only widens identified heavy tests', () => {
+    expect(catalogDataVitestConfig).toContain('maxWorkers: 1');
+    expect(catalogDataVitestConfig).toContain('fileParallelism: false');
+    expect(catalogDataVitestConfig).not.toContain('testTimeout');
+    let callSites = 0;
+    for (const test of catalogDataHeavyTests) {
+      expect(test.source).toContain(
+        `const ${test.timeoutName} = 300_000;`,
+      );
+      const usages = [
+        ...test.source.matchAll(
+          new RegExp(`\\}, ${test.timeoutName}\\);`, 'gu'),
+        ),
+      ];
+      expect(usages).toHaveLength(test.callSites);
+      callSites += usages.length;
+    }
+    expect(callSites).toBe(4);
+    expect(catalogDataFiveMinuteTimeoutOwners).toEqual([
+      'packages/catalog-data/src/build/build-data.integration.test.ts',
+      'packages/catalog-data/src/versions/staged-version-compile.test.ts',
+      'packages/catalog-data/src/workshop/card-manifests/build/'
+        + 'generate-published-manifests.test.ts',
+    ]);
+  });
+
   it('keeps verification explicit and Vercel builds filtered to Wiki dependencies', () => {
     expect(packageJson.scripts?.['validate:module-boundaries']).toContain('@daoyuan/verification');
     expect(packageJson.scripts?.['validate:architecture-baselines']).toContain('@daoyuan/architecture');
@@ -365,6 +437,10 @@ describe('monorepo package scripts', () => {
       'pnpm --dir ../.. exec turbo run build --filter=@daoyuan/wiki...',
     );
     expect(packageJson.scripts?.build).toBe('turbo run build');
+    expect(packageJson.scripts?.['build:ci']).toBe(
+      'turbo run build --concurrency=2',
+    );
+    expect(architectureTurboConfig.tasks?.test).toEqual({ cache: false });
     expect(packageJson.scripts?.build).not.toContain('publish:script');
     expect(workshopPackageJson.scripts?.['verify:http-semantics']).toBe(
       'tsx tooling/http/verify-public-route-semantics.ts',
@@ -423,10 +499,38 @@ describe('monorepo package scripts', () => {
   it('keeps automatic Production deployment frozen while retaining dev Preview', () => {
     for (const vercelJson of [wikiVercelJson, workshopVercelJson, scriptsVercelJson]) {
       expect(vercelJson.git?.deploymentEnabled).toEqual({
-        '*': false,
+        '**': false,
+        'codex/workshop-release-hardening': false,
         dev: true,
         main: false,
       });
+    }
+  });
+
+  it('blocks slash-bearing and unspecified branches with Vercel minimatch semantics', () => {
+    const deploymentRules = [
+      wikiVercelJson,
+      workshopVercelJson,
+      scriptsVercelJson,
+    ].map((vercelJson) => vercelJson.git?.deploymentEnabled ?? {});
+    const deploymentEnabled = (
+      rules: Readonly<Record<string, boolean>>,
+      branch: string,
+    ): boolean => {
+      const matches = Object.entries(rules)
+        .filter(([pattern]) => minimatch(branch, pattern));
+      return matches.length === 0 || matches.some(([, enabled]) => enabled);
+    };
+
+    expect(minimatch('codex/workshop-release-hardening', '*')).toBe(false);
+    expect(minimatch('codex/workshop-release-hardening', '**')).toBe(true);
+
+    for (const rules of deploymentRules) {
+      expect(deploymentEnabled(rules, 'dev')).toBe(true);
+      expect(deploymentEnabled(rules, 'main')).toBe(false);
+      expect(deploymentEnabled(rules, 'feature/plain')).toBe(false);
+      expect(deploymentEnabled(rules, 'feature/nested/branch')).toBe(false);
+      expect(deploymentEnabled(rules, 'codex/workshop-release-hardening')).toBe(false);
     }
   });
 

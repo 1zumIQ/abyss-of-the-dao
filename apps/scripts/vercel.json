@@ -5,7 +5,8 @@
   "buildCommand": "pnpm --dir ../.. exec turbo run build --filter=@daoyuan/scripts...",
   "git": {
     "deploymentEnabled": {
-      "*": false,
+      "**": false,
+      "codex/workshop-release-hardening": false,
       "dev": true,
       "main": false
     }

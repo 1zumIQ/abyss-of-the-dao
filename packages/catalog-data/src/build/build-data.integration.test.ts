@@ -48,6 +48,7 @@ const source51JsonPath = path.join(root, 'data/catalog/versions/v51/source.json'
 const source52JsonPath = path.join(root, 'data/catalog/versions/v52/source.json');
 const manualOverlayPath = path.join(root, 'data/catalog/character-overrides.json');
 const extractionSettingPath = path.join(root, 'data/catalog/extraction-settings.json');
+const DATASET_BUILD_TIMEOUT_MS = 300_000;
 
 function readUnknownJson(filePath: string): unknown {
   return JSON.parse(fs.readFileSync(filePath, 'utf8')) as unknown;
@@ -435,5 +436,5 @@ describe('real data build', () => {
     } finally {
       fs.rmSync(testOutputRoot, { recursive: true, force: true });
     }
-  }, 30_000);
+  }, DATASET_BUILD_TIMEOUT_MS);
 });

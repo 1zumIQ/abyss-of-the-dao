@@ -19,7 +19,7 @@ export const workshopPrelaunchCatalogReference = {
   generator: {
     contract: 'workshop-catalog-parity-v2',
     sourcePath: 'apps/workshop/tooling/testing/database-catalog.ts',
-    sourceSha256: '6f63a22f856f9848d4ef20cdd7407e515c27ec923204d34ae63e52058ae28b00',
+    sourceSha256: '8a41f6fc2751815cc7cea517c4dcb868e3cd46b53b2e9c32b02284d350990d85',
     serialization:
       'query-ordered rows -> JSON.stringify -> LF join -> UTF-8 SHA-256',
     normalization: [
@@ -33,7 +33,7 @@ export const workshopPrelaunchCatalogReference = {
     drizzleOrm: '0.45.2',
     lockfilePath: 'pnpm-lock.yaml',
     lockfileSha256:
-      'e7f0d3e7f29ad766c8d6190cb37d85b8e41a4dfd65c96136d38dfd4890656e5a',
+      '41c53b2d47807521ba9a0aefe9f5a3be5f0c2a958b9af5249bf0b49f54781a42',
   },
   summary: {
     namespace: {
