@@ -1,8 +1,8 @@
 # ADR：仓库使用零业务密钥的确定性 CI 门禁
 
-> 状态：Accepted（两次 GitHub run 分别暴露 Catalog timeout 与 Workshop lint
-> heap OOM；两项稳定化均已本地通过，仅允许 push 当前整改分支复验，Vercel
-> 部署暂停；Provider job 未实施）
+> 状态：Accepted（前三次 GitHub run 分别暴露 Catalog timeout、Workshop
+> lint heap OOM 与 Workshop typecheck heap OOM；三项稳定化均已本地通过，
+> 仅允许 push 当前整改分支复验，Vercel 部署暂停；Provider job 未实施）
 >
 > 日期：2026-07-27
 >
@@ -126,29 +126,34 @@ Preview-only 的 trusted/manual job；Vercel 继续拥有全部应用 env。
    status check 是外部仓库写入，必须在 workflow 首次成功后单独授权。
 10. CI 只验证，不运行 migration、admin bootstrap、Registry publication、
     release、deploy 或任何外部写操作。
-11. `build:ci` 把 Turbo 并发固定为 2。`check:ci` 先隔离 Workshop type-aware
-    ESLint，并只给该进程设置 3,072 MiB V8 old-space；随后把其余 lint、
-    typecheck 与 test 拆为三个 Turbo 阶段，每阶段并发固定为 2，最后直接运行
-    module-boundary verifier。`catalog-data` Vitest 使用单 worker、关闭 file
-    parallelism；不设置全局 test timeout。仅 build-data integration、
-    staged-version compile 和两个 published-manifest 生成调用点使用
-    300,000ms 的重测试预算，架构 owning test 锁定进程预算、阶段、文件白名单
-    与恰好四个调用点。
+11. `build:ci` 把 Turbo 并发固定为 2。`check:ci` 分别隔离 Workshop
+    type-aware ESLint 与 production/test `tsc`，并只给这些已测量进程设置
+    3,072 MiB V8 old-space；其余 lint、typecheck 与 test 各自在独立 Turbo
+    阶段运行，每阶段并发固定为 2。test 阶段使用 `--only`，因为前一阶段已
+    显式覆盖全部 workspace typecheck，不再重复执行 parent tasks；最后直接
+    运行 module-boundary verifier。
+    `catalog-data` Vitest 使用单 worker、关闭 file parallelism；不设置全局
+    test timeout。仅 build-data integration、staged-version compile 和两个
+    published-manifest 生成调用点使用 300,000ms 的重测试预算，架构 owning
+    test 锁定进程预算、阶段、文件白名单与恰好四个调用点。
 
 ## Remote runs and stabilization
 
-前两次远端 Quality 分别暴露 Catalog 重测试在共享 runner 上的 timeout，以及
-Workshop type-aware ESLint 的单进程 V8 heap OOM；两次都在进入数据库、
-WASM、Playwright、Production build 与预算步骤前结束。资源竞争只作为与第一
-次失败形状一致的推定根因，不写成已证明因果。
+前三次远端 Quality 分别暴露 Catalog 重测试在共享 runner 上的 timeout、
+Workshop type-aware ESLint 的单进程 V8 heap OOM，以及 Workshop `tsc` 的
+单进程 V8 heap OOM；三次都在进入数据库、WASM、Playwright、Production build
+与预算步骤前结束。资源竞争只作为与第一次失败形状一致的推定根因，不写成已
+证明因果。
 
 对应决策是限制 Catalog worker/file 并发、只给四个已识别重调用点 5 分钟预算，
-以及隔离 Workshop lint 并为其设置 3,072 MiB old-space；不设置全局 timeout、
-job 级 `NODE_OPTIONS` 或 4 GiB heap，也不删减 type-aware lint。其余检查拆为
-并发 2 的独立阶段，避免多个高峰任务竞争。三 zone 门禁在第二次 push 上没有
-创建 Vercel check/deployment，后续仍不以实际部署试验配置。
+以及分别隔离 Workshop lint 与 typecheck 并为其设置 3,072 MiB old-space；
+不设置全局 timeout、job 级 `NODE_OPTIONS` 或 4 GiB heap，也不删减
+type-aware lint/TypeScript 范围。其余检查拆为并发 2 的独立阶段，test 在
+显式 typecheck 之后以 `--only` 跳过重复 parent tasks，避免多个高峰任务竞争。
+第二、三次 push 都没有创建 Vercel check/deployment，后续仍不以实际部署
+试验配置。
 
-两次 run/job、各失败形状、定向预算测量和本地无缓存复验的精确证据统一登记在
+三次 run/job、各失败形状、定向预算测量和本地无缓存复验的精确证据统一登记在
 living spec 的 `E-CI-001`，本 ADR 不建立第二份证据账本。
 
 用户当前只允许 push 当前整改分支触发下一次完整 GitHub Quality，明确禁止
@@ -198,4 +203,4 @@ Playwright、Production build 与预算等全部后续步骤；在此之前不�
 | D-004 | 是否运行真实 provider canary | Accepted / Blocked | suite、成本/cleanup 与变量类型前置条件完成后，另行实施 trusted/manual Preview-only job；此前不预建 |
 | D-005 | 是否立即修改 branch protection | Pending | workflow 首次成功后另行授权 |
 | D-006 | Provider env 的事实源 | Accepted | Vercel；普通 encrypted env 才可由 trusted/manual `env run` 临时注入，Sensitive 类型不复制到 GitHub 并另行决策 |
-| D-007 | CI 资源与重测试预算 | Accepted / locally verified | Workshop lint 独立使用 3,072 MiB old-space；其余 lint/typecheck/test 分阶段且 Turbo 并发 2；Catalog 单 worker/单文件；仅四个重调用点 300 秒，不设置全局 timeout |
+| D-007 | CI 资源与重测试预算 | Accepted / locally verified | Workshop lint/typecheck 分别独立使用 3,072 MiB old-space；其余 lint/typecheck/test 分阶段且 Turbo 并发 2；Catalog 单 worker/单文件；仅四个重调用点 300 秒，不设置全局 timeout |

@@ -53,7 +53,7 @@
     "typecheck": "pnpm typecheck:root && turbo run typecheck",
     "lint": "pnpm lint:root && turbo run lint",
     "check": "pnpm check:root && turbo run typecheck lint test validate:module-boundaries",
-    "check:ci": "pnpm check:root && pnpm --filter @daoyuan/workshop lint:ci && turbo run lint --filter='!@daoyuan/workshop' --concurrency=2 && turbo run typecheck --concurrency=2 && turbo run test --concurrency=2 && pnpm validate:module-boundaries",
+    "check:ci": "pnpm check:root && pnpm --filter @daoyuan/workshop lint:ci && turbo run lint --filter='!@daoyuan/workshop' --concurrency=2 && pnpm --filter @daoyuan/workshop typecheck:ci && turbo run typecheck --filter='!@daoyuan/workshop' --concurrency=2 && turbo run test --only --concurrency=2 && pnpm validate:module-boundaries",
     "check:affected": "pnpm check:root && turbo run typecheck lint test --affected && pnpm validate:module-boundaries",
     "prepare": "husky",
     "kill": "tsx tooling/dev/kill-port.ts",

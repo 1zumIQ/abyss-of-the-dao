@@ -119,8 +119,9 @@ describe('Quality workflow', () => {
       '"check:ci": "pnpm check:root'
       + ' && pnpm --filter @daoyuan/workshop lint:ci'
       + " && turbo run lint --filter='!@daoyuan/workshop' --concurrency=2"
-      + ' && turbo run typecheck --concurrency=2'
-      + ' && turbo run test --concurrency=2'
+      + ' && pnpm --filter @daoyuan/workshop typecheck:ci'
+      + " && turbo run typecheck --filter='!@daoyuan/workshop' --concurrency=2"
+      + ' && turbo run test --only --concurrency=2'
       + ' && pnpm validate:module-boundaries"',
     );
     expect(readFileSync(resolve(root, 'package.json'), 'utf8')).toContain(
