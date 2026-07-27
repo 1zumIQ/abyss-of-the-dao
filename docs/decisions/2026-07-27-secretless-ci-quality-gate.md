@@ -15,6 +15,10 @@
 
 用户决定暂时关闭 GitHub CI，后续如需恢复再单独设计。该决定不改变三 zone 的
 Vercel Git 部署门禁，也不授权 Vercel 部署、数据库迁移、Provider 写入或 release。
+2026-07-28 用户随后通过独立、明确的授权允许 Workshop rollout 与两个精确
+数据库 rebuild；该授权和已经完成的 Preview → Production 结果由
+[`workshop-prelaunch-database-rebaseline.md`](./2026-07-27-workshop-prelaunch-database-rebaseline.md)
+与 living spec 登记，不来自本 ADR，也不恢复 GitHub CI。
 
 ## 决定
 
@@ -32,7 +36,8 @@ Vercel Git 部署门禁，也不授权 Vercel 部署、数据库迁移、Provide
    当前整改分支 `false`、`dev: true`、`main: false`。当前工作只 push 整改分支，
    因此不会触发 Vercel Git deployment。
 7. 原先“GitHub Quality 全绿后才可重建远端数据库”的门禁不由本 ADR自动改写；
-   在用户明确以本地全门禁替代该外部前置条件前，Preview/Production 重建继续暂停。
+   用户后来明确以本地全门禁替代该外部前置并授权执行，Preview/Production
+   rebuild 已按独立 rebaseline ADR 完成；本 ADR 仍只拥有 CI 停用决策。
 
 ## 本地门禁
 
