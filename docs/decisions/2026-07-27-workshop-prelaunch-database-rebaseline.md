@@ -261,6 +261,11 @@ ADR 建立第二份证据账本。
 - Production 的 server version、journal、row preflight 均未知；
 - 受影响 Preview 凭据轮换、旧值失效确认、writer freeze，以及
   Preview/Production 的重建、迁移、readiness 与关键流程验收均未发生；
+- 外部能力复核确认 Vercel 环境变量更新不改变既有 deployment；maintenance
+  secret 的旧值失效至少需要一次 Preview redeploy。当前任务明确禁止 deploy，
+  且可用 connector/CLI 不提供 Neon/Blob rotate 操作，因此无法在现有授权内
+  满足数据库操作的凭据前置条件；本轮未连接项目、Provider 或数据库，也未形成
+  半完成轮换；
 - 数据删除和两库重建已有条件授权，不再重复询问；任一目标身份不符时立即停止。
 
 ## Consequences
