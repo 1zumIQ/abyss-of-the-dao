@@ -60,7 +60,7 @@ jobs:
         run: pnpm --filter @daoyuan/workshop test:e2e:navigation
 
       - name: Build production applications
-        run: pnpm build
+        run: pnpm build:ci
 
       - name: Verify Workshop production build budgets
         run: pnpm --filter @daoyuan/workshop verify:next-build-budgets

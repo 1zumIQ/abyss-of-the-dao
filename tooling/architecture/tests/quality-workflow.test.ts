@@ -51,7 +51,7 @@ const expectedRunCommands = [
   'pnpm --filter @daoyuan/workshop verify:resolver-wasm',
   'pnpm --filter @daoyuan/workshop exec playwright install --with-deps chromium',
   'pnpm --filter @daoyuan/workshop test:e2e:navigation',
-  'pnpm build',
+  'pnpm build:ci',
   'pnpm --filter @daoyuan/workshop verify:next-build-budgets',
   'pnpm --filter @daoyuan/workshop verify:http-semantics',
   'pnpm --filter @daoyuan/workshop test:e2e:public-production',
@@ -116,7 +116,10 @@ describe('Quality workflow', () => {
       .map((match) => match[1] ?? '');
     expect(runCommands).toEqual(expectedRunCommands);
     expect(readFileSync(resolve(root, 'package.json'), 'utf8')).toContain(
-      '"check:ci": "pnpm check:root && turbo run typecheck lint test validate:module-boundaries --concurrency=1"',
+      '"check:ci": "pnpm check:root && turbo run typecheck lint test validate:module-boundaries --concurrency=2"',
+    );
+    expect(readFileSync(resolve(root, 'package.json'), 'utf8')).toContain(
+      '"build:ci": "turbo run build --concurrency=2"',
     );
   });
 
