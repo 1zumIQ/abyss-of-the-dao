@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   createRedisArtifactDownloadAuthority,
+  probeArtifactRedisReadinessFromClient,
   type ArtifactRedisBoundary,
 } from './artifact-download-metrics';
 
@@ -209,5 +210,21 @@ describe('artifact download Redis authority', () => {
       }),
     ]);
     await expect(future.authority.counts.readSnapshot()).rejects.toThrow();
+  });
+});
+
+describe('artifact Redis readiness', () => {
+  it('accepts only the provider PONG response', async () => {
+    const ping = vi.fn().mockResolvedValueOnce('PONG');
+
+    await expect(probeArtifactRedisReadinessFromClient(
+      { ping },
+    )).resolves.toBeUndefined();
+    expect(ping).toHaveBeenCalledOnce();
+
+    ping.mockResolvedValueOnce('unexpected');
+    await expect(probeArtifactRedisReadinessFromClient(
+      { ping },
+    )).rejects.toThrow('Artifact Redis readiness response is invalid');
   });
 });

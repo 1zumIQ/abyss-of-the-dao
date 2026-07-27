@@ -468,6 +468,9 @@ importers:
       '@daoyuan/catalog-data':
         specifier: workspace:*
         version: link:../../packages/catalog-data
+      '@daoyuan/monitoring':
+        specifier: workspace:*
+        version: link:../../packages/monitoring
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../../packages/schema
@@ -670,6 +673,9 @@ importers:
       '@daoyuan/catalog-data':
         specifier: workspace:*
         version: link:../../packages/catalog-data
+      '@daoyuan/monitoring':
+        specifier: workspace:*
+        version: link:../../packages/monitoring
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../../packages/schema
@@ -1107,6 +1113,31 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 5.9.3
+
+  packages/monitoring:
+    dependencies:
+      server-only:
+        specifier: 'catalog:'
+        version: 0.0.1
+      zod:
+        specifier: 'catalog:'
+        version: 4.4.3
+    devDependencies:
+      '@daoyuan/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.19.20
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.5(jiti@2.7.0)
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.10(@edge-runtime/vm@3.2.0)(@types/node@22.19.20)(jsdom@29.1.1)(vite@8.1.5(@types/node@22.19.20)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.22.4)(yaml@2.9.0))
 
   packages/schema:
     dependencies:

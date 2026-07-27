@@ -4,9 +4,9 @@
 >
 > 决策日期：2026-07-16
 >
-> 最近更新：2026-07-23
+> 最近更新：2026-07-27
 >
-> 适用范围：Wiki、Workshop、Scripts、Catalog、Catalog Data、Auth、Redis、Widget、测试、tooling 与部署
+> 适用范围：Wiki、Workshop、Scripts、Catalog、Catalog Data、Auth、Monitoring、Redis、Widget、测试、tooling 与部署
 >
 > 决策依据：[`2026-07-16-monorepo-turborepo-multi-zone.md`](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md)、[`2026-07-19-vitest-and-workflow-testing.md`](../decisions/2026-07-19-vitest-and-workflow-testing.md)、[`2026-07-20-workshop-local-preview-and-registry-index.md`](../decisions/2026-07-20-workshop-local-preview-and-registry-index.md)、[`2026-07-20-workshop-local-resolver-backend-checkpoint.md`](../decisions/2026-07-20-workshop-local-resolver-backend-checkpoint.md)、[`2026-07-23-capability-driven-auth-flow.md`](../decisions/2026-07-23-capability-driven-auth-flow.md)
 >
@@ -65,6 +65,7 @@ packages/
 ├── catalog/
 ├── catalog-data/
 ├── config/
+├── monitoring/
 ├── schema/
 └── ui/
 
@@ -347,6 +348,29 @@ src/workshop/card-manifests/
 ```
 
 `workshop-card-manifests` 公开严格 CardManifest codec、JCS 内容哈希和精确发布 loader；不完整映射只能作为测试 fixture，不能进入 published registry。`apps/workshop` 的正式发布流程把这些 Git 事实与 Neon 已发布 PackageRelease 规范化为不可变 RegistrySnapshot；公开 SSR 与浏览器消费者会话读取同一套物化 Index schema 和发布事实，前者可按请求读取当时的当前 generation，后者在目录、详情、预览和配置间统一固定一代。任何路径都不能在请求时从 Git/Neon 动态拼装第二套公开投影。Neon、用户快照或 resolver 请求都不下沉到 `packages/catalog-data`，`generated/` 永不直接公开。
+
+### 6.6 `@daoyuan/monitoring`
+
+公开入口：
+
+```text
+@daoyuan/monitoring/server
+```
+
+这是 Wiki 与 Workshop 共同消费的最小 `server-only` HTTP 监控边界，只拥有
+`healthz`/Production `readyz` 的空响应、禁止缓存、组件标识和 Bearer
+鉴权语义。两个 Project 读取同一个
+`DAOYUAN_PRODUCTION_READINESS_SECRET`；该值是 canonical Base64URL 编码的
+32 字节随机值，在 Vercel 中使用普通 Environment Variable，不能启用
+Sensitive。共享 package 不拥有 Redis、Neon、Blob、Registry 或其它业务探针；
+具体只读探针仍由各 app 自己的 monitoring module 组合。
+
+`healthz` 只证明对应 zone 的进程可达且 enable flag 有效，不访问远端依赖。
+`readyz` 只在 Production 和配置完整时存在，未授权返回 `401`，硬依赖失败返回
+`503`，成功返回空 `204`。Flags、Workflow、Cron 与 Runtime Cache 不进入
+`readyz`；Workflow/Cron 应由独立 heartbeat、队列积压和非终态任务年龄监控，
+Flags 应由带测试账号的合成检查覆盖。当前监控矩阵与 Better Stack 手工配置见
+[`status-monitoring.md`](../operations/status-monitoring.md)。
 
 ## 7. Auth
 

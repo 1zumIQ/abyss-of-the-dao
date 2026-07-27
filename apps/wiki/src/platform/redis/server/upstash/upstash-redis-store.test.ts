@@ -4,7 +4,10 @@
 
 import { describe, expect, it, vi, type MockedFunction } from 'vitest';
 import { errors } from '@upstash/redis';
-import { createUpstashRedisStoreFromClient } from './upstash-redis-store';
+import {
+  createUpstashRedisStoreFromClient,
+  probeUpstashRedisReadinessFromClient,
+} from './upstash-redis-store';
 
 describe('createUpstashRedisStoreFromClient', () => {
   type RunRedisOperation = <T>(operation: () => Promise<T>) => Promise<T>;
@@ -97,5 +100,28 @@ describe('createUpstashRedisStoreFromClient', () => {
     expect(script.evalsha).toHaveBeenCalledTimes(1);
     expect(script.eval).toHaveBeenCalledTimes(1);
     expect(runOperation).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('probeUpstashRedisReadinessFromClient', () => {
+  it('accepts only the provider PONG response through the operation boundary', async () => {
+    type RunRedisReadinessOperation =
+      <T>(operation: () => Promise<T>) => Promise<T>;
+    const ping = vi.fn().mockResolvedValue('PONG');
+    const runOperation = vi.fn(
+      async (operation: () => Promise<unknown>) => operation(),
+    ) as unknown as MockedFunction<RunRedisReadinessOperation>;
+
+    await expect(probeUpstashRedisReadinessFromClient(
+      { ping },
+      runOperation,
+    )).resolves.toBeUndefined();
+    expect(ping).toHaveBeenCalledOnce();
+    expect(runOperation).toHaveBeenCalledOnce();
+
+    ping.mockResolvedValueOnce('unexpected');
+    await expect(probeUpstashRedisReadinessFromClient(
+      { ping },
+    )).rejects.toThrow('Redis readiness response is invalid');
   });
 });

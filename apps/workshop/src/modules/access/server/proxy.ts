@@ -14,6 +14,8 @@ export const WORKSHOP_ACCESS_GATE_DENIED_PATH =
   '/workshop/access-gate/denied';
 export const WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH =
   '/workshop/api/internal/blob/upload-completed';
+export const WORKSHOP_HEALTHZ_PATH = '/workshop/api/healthz';
+export const WORKSHOP_READINESS_ROOT_PATH = '/workshop/api/readyz';
 export const WORKSHOP_REGISTRY_DISCOVERY_PATH =
   '/workshop-static/registry/v1/current.json';
 
@@ -36,6 +38,7 @@ export type WorkshopAccessRouteClass =
   | 'outside'
   | 'user'
   | 'gate-display'
+  | 'monitoring-machine'
   | 'maintenance-machine'
   | 'blob-callback-machine'
   | 'registry-cors-preflight';
@@ -53,6 +56,12 @@ export function classifyWorkshopAccessRequest(
     || pathname === WORKSHOP_ACCESS_GATE_DENIED_PATH
   ) {
     return 'gate-display';
+  }
+  if (
+    pathname === WORKSHOP_HEALTHZ_PATH
+    || isPathOrDescendant(pathname, WORKSHOP_READINESS_ROOT_PATH)
+  ) {
+    return 'monitoring-machine';
   }
   if (isPathOrDescendant(pathname, WORKSHOP_MAINTENANCE_PATH)) {
     return 'maintenance-machine';

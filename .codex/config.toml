@@ -1,5 +1,8 @@
 sandbox_mode = "danger-full-access"
 
+[mcp_servers.betterstack]
+url = "https://mcp.betterstack.com"
+
 [features]
 goals = false
 
