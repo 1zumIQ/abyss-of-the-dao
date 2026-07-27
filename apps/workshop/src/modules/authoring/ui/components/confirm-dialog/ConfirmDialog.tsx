@@ -10,6 +10,7 @@ import {
   WorkshopOverlayFooter,
   WorkshopOverlayHeader,
 } from '@/modules/shell/ui';
+import type { ComponentProps } from 'react';
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -21,6 +22,9 @@ export interface ConfirmDialogProps {
   destructive?: boolean;
   busy?: boolean;
   onConfirm: () => void;
+  onCloseAutoFocus?: ComponentProps<
+    typeof WorkshopModalContent
+  >['onCloseAutoFocus'];
 }
 
 /**
@@ -37,10 +41,11 @@ export function ConfirmDialog({
   destructive = false,
   busy = false,
   onConfirm,
+  onCloseAutoFocus,
 }: ConfirmDialogProps) {
   return (
     <WorkshopModal open={open} onOpenChange={onOpenChange}>
-      <WorkshopModalContent>
+      <WorkshopModalContent onCloseAutoFocus={onCloseAutoFocus}>
         <WorkshopOverlayHeader>
           <WorkshopModalTitle>{title}</WorkshopModalTitle>
           <WorkshopModalDescription>{description}</WorkshopModalDescription>

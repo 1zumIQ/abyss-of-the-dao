@@ -507,7 +507,15 @@ apps/scripts
 
 Build Command 通过根 Turbo filter 构建目标 app 及 workspace 依赖。使用单一根 lockfile，不设置自定义 Next output directory。
 
-Wiki 与 Scripts 保持 `dev` 自动部署 Preview、`main` 自动部署 Production。Workshop 在生产目标尚未完成期间只保留 `dev` Preview，`apps/workshop/vercel.json` 必须显式禁止 `main` 自动部署。Registry、asset cleanup 与 publication cleanup 的 Vercel Cron 配置只会从 Production Deployment 运行；Production handler 再通过固定 relay 同时维护稳定 Preview。因此在 Workshop Production 尚未部署期间，Registry 初始化和维护依赖显式 Preview 命令，不能假定仓库中的 Cron 配置已经在远端运行。只有完成 Production migration、环境、主域路由与浏览器验收，并获得独立上线授权后，才能恢复该分支的自动生产部署。
+质量整改期间，Wiki、Workshop 与 Scripts 统一保留 `dev` 自动部署 Preview，
+并在各自 `vercel.json` 中显式禁止 `main` 自动部署 Production。该临时门禁
+只阻止后续 Git push 创建 Production deployment，不停止或回滚现有 deployment，
+也不暂停其 Cron 或其它运行时写入。恢复任一项目前，必须完成质量门禁；
+Workshop 还必须完成获准的数据库 rebaseline、环境、主域路由与浏览器验收，
+并由用户显式批准恢复。Registry、asset cleanup 与 publication cleanup 的
+Vercel Cron 只会从 Workshop Production Deployment 运行；在目标 deployment
+尚未存在或未运行时，Registry 初始化和维护依赖显式 Preview 命令，不能仅凭
+仓库中的 Cron 配置推断远端状态。
 
 三个 app 分别本地 `vercel link`；`.vercel/project.json` 不提交。启动前按 `AGENTS.md` 复用已运行的 3000 端口服务；`X-Daoyuan-Zone` 用于确认端口所有者和排查 rewrite。
 
@@ -517,7 +525,15 @@ Wiki 与 Scripts 保持 `dev` 自动部署 Preview、`main` 自动部署 Product
 
 Workshop publication Workflow 使用独立的 `vitest.workflow.config.ts` 和 `*.workflow.integration.test.ts`。该套件通过 `@workflow/vitest` 实际编译 `use workflow` 与六个 `use step` functions，并在隔离 Local World 中执行；只允许 mock `WorkshopPublicationWorkflowStepService` 业务端口，不得 mock Workflow runtime、workflow function 或 step module。成功、terminal claim、自动 retry、retry exhausted/safe failure 与非法 durable input 是最低场景矩阵。现有 PGlite、Blob、publication service、dispatcher 与 step execution tests 继续作为普通 Vitest tests，不能移入 Workflow runtime。
 
-Workshop 的 `test` 顺序聚合 `test:unit` 与 `test:workflow`，因此根 `pnpm test` 和 `pnpm check` 覆盖本地 Workflow integration；根 `test:workflow` 仅用于单独转发和调试。Local World 不访问真实 Vercel、Redis 或 Blob，可以随 Workshop `test` 缓存；真实 provider tests 继续显式执行且禁止缓存。本决策不增加 Vercel Preview/Vercel World canary、远程部署或 branch-protection 门禁，也不设置全局 coverage threshold。
+Workshop 的 `test` 顺序聚合 `test:unit` 与 `test:workflow`，因此根 `pnpm test` 和 `pnpm check` 覆盖本地 Workflow integration；根 `test:workflow` 仅用于单独转发和调试。Local World 不访问真实 Vercel、Redis 或 Blob，可以随 Workshop `test` 缓存；真实 provider tests 继续显式执行且禁止缓存。仓库按
+[`2026-07-27-secretless-ci-quality-gate.md`](../decisions/2026-07-27-secretless-ci-quality-gate.md)
+增加确定性远程验证，但主 Quality job 不保存或复制 Vercel、Neon、Blob、
+Flags、Redis 等应用环境变量或 secrets。只有真实 provider suite 已存在时，
+才允许独立 Preview-only job 保存一个专用 `VERCEL_TOKEN`，并通过
+`vercel env run -e preview` 临时注入 Vercel 中的权威配置；GitHub 不保存应用
+env，不允许该 job 读取 Production。
+本决策不增加 Vercel Preview/Vercel World canary、远程部署或全局 coverage
+threshold。把 workflow 设为 required check 仍是单独的外部仓库设置。
 
 Async Server Component 若能先 `await` 并断言已解析 JSX，继续使用 Vitest。依赖 `headers()`、`notFound()`、`redirect()`、parallel/intercepting routes 或真实 navigation history 的行为，优先把纯 resolver/composition 从 route adapter 提取；只有无法忠实脱离 Next runtime 验证时才增加 Playwright。测试迁移不得改变 URL、route ownership、modal/history、Auth、cache、DOM/CSS 或其他生产行为。
 

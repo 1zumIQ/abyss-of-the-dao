@@ -68,6 +68,9 @@ const wikiVercelJson = JSON.parse(
 const workshopVercelJson = JSON.parse(
   readFileSync(resolve(root, 'apps/workshop/vercel.json'), 'utf8'),
 ) as VercelJson;
+const scriptsVercelJson = JSON.parse(
+  readFileSync(resolve(root, 'apps/scripts/vercel.json'), 'utf8'),
+) as VercelJson;
 const wikiRedisProviderRunner = readFileSync(
   resolve(root, 'apps/wiki/tooling/applause/run-redis-provider-tests.ts'),
   'utf8',
@@ -365,6 +368,17 @@ describe('monorepo package scripts', () => {
     expect(packageJson.scripts?.build).not.toContain('publish:script');
   });
 
+  it('fails resolver verification for tracked or untracked artifact drift', () => {
+    const verifyResolver = workshopPackageJson.scripts?.['verify:resolver-wasm'];
+    expect(verifyResolver).toContain('cargo fmt --all --check');
+    expect(verifyResolver).toContain('cargo clippy --locked');
+    expect(verifyResolver).toContain('cargo test --locked');
+    expect(verifyResolver).toContain('cargo run --locked -p workshop-resolver-bindgen');
+    expect(verifyResolver).toContain(
+      'git status --porcelain=v1 --untracked-files=all -- ../generated/resolver',
+    );
+  });
+
   it('runs asset GC every 5 minutes and other Workshop maintenance every 15 minutes', () => {
     expect(workshopVercelJson.crons).toEqual([
       {
@@ -397,26 +411,31 @@ describe('monorepo package scripts', () => {
     );
   });
 
-  it('enables Workshop Production only from main while retaining Preview', () => {
-    expect(workshopVercelJson.git?.deploymentEnabled).toEqual({
-      '*': false,
-      dev: true,
-      main: true,
-    });
+  it('keeps automatic Production deployment frozen while retaining dev Preview', () => {
+    for (const vercelJson of [wikiVercelJson, workshopVercelJson, scriptsVercelJson]) {
+      expect(vercelJson.git?.deploymentEnabled).toEqual({
+        '*': false,
+        dev: true,
+        main: false,
+      });
+    }
   });
 
   it('keeps Workshop database migrations explicit and forward-only', () => {
     expect(workshopPackageJson.scripts?.['db:generate'])
       .toBe('drizzle-kit generate --config=drizzle.config.ts');
     expect(workshopPackageJson.scripts?.['db:check'])
-      .toBe('drizzle-kit check --config=drizzle.config.ts');
+      .toBe(
+        'drizzle-kit check --config=drizzle.config.ts'
+        + ' && tsx tooling/database/check-migration-contract.ts',
+      );
     expect(workshopPackageJson.scripts?.['db:migrate:preview'])
-      .toBe('drizzle-kit migrate --config=drizzle.preview.config.ts');
+      .toBe('tsx tooling/database/run-migrations.ts preview');
     expect(workshopPackageJson.scripts?.['db:migrate:production'])
-      .toBe('drizzle-kit migrate --config=drizzle.production.config.ts');
-    expect(Object.values(workshopPackageJson.scripts ?? {}).join(' ')).not.toContain(
-      'drizzle-kit push',
-    );
+      .toBe('tsx tooling/database/run-migrations.ts production');
+    const workshopScripts = Object.values(workshopPackageJson.scripts ?? {}).join(' ');
+    expect(workshopScripts).not.toContain('drizzle-kit migrate');
+    expect(workshopScripts).not.toContain('drizzle-kit push');
     expect(workshopPackageJson.scripts?.['db:bootstrap-admin'])
       .toBe(
         'NODE_OPTIONS=--conditions=react-server tsx tooling/identity/bootstrap-admin.ts',
@@ -424,6 +443,7 @@ describe('monorepo package scripts', () => {
     expect(workshopPackageJson.devDependencies?.tsx).toBe('catalog:');
     for (const script of ['build', 'dev', 'dev:vercel', 'preview']) {
       expect(workshopPackageJson.scripts?.[script]).not.toContain('db:migrate');
+      expect(workshopPackageJson.scripts?.[script]).not.toContain('run-migrations');
       expect(workshopPackageJson.scripts?.[script]).not.toContain('db:bootstrap-admin');
     }
   });

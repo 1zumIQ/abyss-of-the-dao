@@ -4,6 +4,10 @@
 >
 > 日期：2026-07-19
 >
+> 后续修订：本 ADR “不新增 GitHub Actions/远程阻塞门禁”的范围限制已由
+> [`2026-07-27-secretless-ci-quality-gate.md`](./2026-07-27-secretless-ci-quality-gate.md)
+> 取代；Vitest、Workflow Local World、测试分层与 provider test 边界保持有效
+>
 > 稳定规范：[`../architecture/project-structure.md`](../architecture/project-structure.md)
 >
 > 取代：[`2026-07-16-monorepo-turborepo-multi-zone.md`](./2026-07-16-monorepo-turborepo-multi-zone.md) 第 13 节中“测试框架保持 Jest”的决策；其余 monorepo、Multi-Zone、任务与部署决策不变

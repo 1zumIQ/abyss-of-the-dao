@@ -10,6 +10,12 @@
 >
 > 认证事实源：[`../architecture/discord-auth-spec.md`](../architecture/discord-auth-spec.md)
 
+> 2026-07-27 临时执行状态：质量整改期间，Wiki、Workshop 与 Scripts 均关闭
+> `main` 自动 Production。本文保留内测准入的目标设计，但发布序列与 D-013
+> 暂停执行；只有
+> [`workshop-quality-hardening.md`](../architecture/workshop-quality-hardening.md)
+> 的门禁完成并再次获得显式授权后才能恢复。现有 deployment 不受该配置变更影响。
+
 ## Context
 
 Workshop 当前有三层相互独立的上线门禁：
