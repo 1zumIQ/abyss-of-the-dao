@@ -120,6 +120,9 @@ async function runSharpOperation<Result>(
 }
 
 function sourceDecodeError(error: unknown): WorkshopImageError {
+  // Preserve the total-deadline error when the budget expires before libvips
+  // starts metadata decoding. It is a compute timeout, not corrupt input.
+  if (error instanceof WorkshopImageError) return error;
   const message = error instanceof Error ? error.message.toLowerCase() : '';
   if (message.includes('pixel limit')) {
     return new WorkshopImageError(

@@ -539,26 +539,18 @@ Vercel Cron 只会从 Workshop Production Deployment 运行；在目标 deployme
 
 Workshop publication Workflow 使用独立的 `vitest.workflow.config.ts` 和 `*.workflow.integration.test.ts`。该套件通过 `@workflow/vitest` 实际编译 `use workflow` 与六个 `use step` functions，并在隔离 Local World 中执行；只允许 mock `WorkshopPublicationWorkflowStepService` 业务端口，不得 mock Workflow runtime、workflow function 或 step module。成功、terminal claim、自动 retry、retry exhausted/safe failure 与非法 durable input 是最低场景矩阵。现有 PGlite、Blob、publication service、dispatcher 与 step execution tests 继续作为普通 Vitest tests，不能移入 Workflow runtime。
 
-Workshop 的 `test` 顺序聚合 `test:unit` 与 `test:workflow`，因此根 `pnpm test` 和 `pnpm check` 覆盖本地 Workflow integration；根 `test:workflow` 仅用于单独转发和调试。Local World 不访问真实 Vercel、Redis 或 Blob，可以随 Workshop `test` 缓存；真实 provider tests 继续显式执行且禁止缓存。仓库按
-[`2026-07-27-secretless-ci-quality-gate.md`](../decisions/2026-07-27-secretless-ci-quality-gate.md)
-增加确定性远程验证，但主 Quality job 不保存或复制 Vercel、Neon、Blob、
-Flags、Redis 等应用环境变量或 secrets。只有真实 provider suite 已存在时，
-才允许独立 Preview-only job 保存一个专用 `VERCEL_TOKEN`，并通过
-`vercel env run -e preview` 临时注入 Vercel 中的权威配置；GitHub 不保存应用
-env，不允许该 job 读取 Production。
-主 Quality 使用根 `check:ci` 与 `build:ci`。`build:ci` 固定 Turbo 并发为 2；
-`check:ci` 分别隔离 Workshop type-aware ESLint 与 production/test `tsc`，
-并只给这些已测量进程设置 3,072 MiB V8 old-space，再把其余 lint、typecheck、
-test 分阶段以 Turbo 并发 2 执行。该预算不扩散为 job 级 `NODE_OPTIONS`，
-也不删减 type-aware lint 或 TypeScript 检查范围。
-typecheck 已在前一阶段显式覆盖全部 workspace，因此 test 阶段使用 Turbo
-`--only` 跳过重复 parent typecheck tasks；它不跳过任何 workspace 的 test。
-`catalog-data` 关闭 Vitest file parallelism 并使用单 worker；全局测试 timeout
-保持默认，仅四个已实测的 dataset/staged/manifests 重调用点使用 300 秒预算。
-架构 owning tests 锁定这些进程预算、阶段、并发和 timeout 白名单，避免未来把
-放宽扩散到普通 unit tests。
-本决策不增加 Vercel Preview/Vercel World canary、远程部署或全局 coverage
-threshold。把 workflow 设为 required check 仍是单独的外部仓库设置。
+Workshop 的 `test` 顺序聚合 `test:unit` 与 `test:workflow`，因此根 `pnpm test` 和 `pnpm check` 覆盖本地 Workflow integration；根 `test:workflow` 仅用于单独转发和调试。Local World 不访问真实 Vercel、Redis 或 Blob，可以随 Workshop `test` 缓存；真实 provider tests 继续显式执行且禁止缓存。
+
+GitHub 自动 Quality 当前停用，仓库不保留 `check:ci`、`build:ci` 或只为共享
+runner 设置的 heap、单 worker 和 300 秒测试预算。push 前统一执行根
+`pnpm verify:local`：它依次覆盖 `pnpm check`、Workshop database
+contract/rebaseline/current-lineage 与官方 PostgreSQL 17、Resolver/WASM、
+Navigation Playwright、全仓 Production build、Next build budgets、真实 HTTP
+语义和 Production browser flows。Husky `pre-push` 强制调用该脚本。
+该本地门禁不安装依赖、不读取远端 Provider 配置，也不执行 migration、
+deployment、release 或其它外部写入。GitHub CI 若恢复，必须重新建立独立决策
+和资源预算；历史决定见
+[`2026-07-27-secretless-ci-quality-gate.md`](../decisions/2026-07-27-secretless-ci-quality-gate.md)。
 
 Async Server Component 若能先 `await` 并断言已解析 JSX，继续使用 Vitest。依赖 `headers()`、`notFound()`、`redirect()`、parallel/intercepting routes 或真实 navigation history 的行为，优先把纯 resolver/composition 从 route adapter 提取；只有无法忠实脱离 Next runtime 验证时才增加 Playwright。测试迁移不得改变 URL、route ownership、modal/history、Auth、cache、DOM/CSS 或其他生产行为。
 

@@ -35,7 +35,6 @@
     "update:architecture-baselines": "pnpm --filter @daoyuan/architecture update:architecture-baselines",
     "validate:agent-friendly": "pnpm --filter @daoyuan/wiki validate:agent-friendly",
     "build": "turbo run build",
-    "build:ci": "turbo run build --concurrency=2",
     "preview": "pnpm --filter @daoyuan/wiki preview",
     "test": "turbo run test",
     "test:workflow": "pnpm --filter @daoyuan/workshop test:workflow",
@@ -53,8 +52,8 @@
     "typecheck": "pnpm typecheck:root && turbo run typecheck",
     "lint": "pnpm lint:root && turbo run lint",
     "check": "pnpm check:root && turbo run typecheck lint test validate:module-boundaries",
-    "check:ci": "pnpm check:root && pnpm --filter @daoyuan/workshop lint:ci && turbo run lint --filter='!@daoyuan/workshop' --concurrency=2 && pnpm --filter @daoyuan/workshop typecheck:ci && turbo run typecheck --filter='!@daoyuan/workshop' --concurrency=2 && turbo run test --only --concurrency=2 && pnpm validate:module-boundaries",
     "check:affected": "pnpm check:root && turbo run typecheck lint test --affected && pnpm validate:module-boundaries",
+    "verify:local": "pnpm check && pnpm --filter @daoyuan/workshop db:check && pnpm --filter @daoyuan/workshop db:verify-rebaseline && pnpm --filter @daoyuan/workshop db:verify-current-lineage && pnpm --filter @daoyuan/workshop db:verify:pg17 && pnpm validate:architecture-baselines && pnpm --filter @daoyuan/workshop verify:resolver-wasm && pnpm --filter @daoyuan/workshop verify:image-normalizer-resources && pnpm --filter @daoyuan/workshop test:e2e:navigation && pnpm build && pnpm --filter @daoyuan/workshop verify:next-build-budgets && pnpm --filter @daoyuan/workshop verify:http-semantics && pnpm --filter @daoyuan/workshop test:e2e:public-production",
     "prepare": "husky",
     "kill": "tsx tooling/dev/kill-port.ts",
     "dev:clean": "pnpm kill 3000 && pnpm kill 3001 && pnpm kill 3002 && pnpm exec tsx tooling/dev/rotate-next-dev-cache.ts && pnpm dev"

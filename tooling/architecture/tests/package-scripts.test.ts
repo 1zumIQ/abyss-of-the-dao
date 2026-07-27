@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { minimatch } from 'minimatch';
@@ -63,9 +63,6 @@ const workshopTurboConfig = JSON.parse(
 const scriptsTurboConfig = JSON.parse(
   readFileSync(resolve(root, 'apps/scripts/turbo.json'), 'utf8'),
 ) as TurboConfig;
-const architectureTurboConfig = JSON.parse(
-  readFileSync(resolve(root, 'tooling/architecture/turbo.json'), 'utf8'),
-) as TurboConfig;
 const wikiVercelJson = JSON.parse(
   readFileSync(resolve(root, 'apps/wiki/vercel.json'), 'utf8'),
 ) as VercelJson;
@@ -75,48 +72,17 @@ const workshopVercelJson = JSON.parse(
 const scriptsVercelJson = JSON.parse(
   readFileSync(resolve(root, 'apps/scripts/vercel.json'), 'utf8'),
 ) as VercelJson;
+const prePushHook = readFileSync(resolve(root, '.husky/pre-push'), 'utf8').trim();
 const catalogDataVitestConfig = readFileSync(
   resolve(root, 'packages/catalog-data/vitest.config.ts'),
   'utf8',
 );
-const catalogDataHeavyTests = [
-  {
-    pathname: 'packages/catalog-data/src/build/build-data.integration.test.ts',
-    timeoutName: 'DATASET_BUILD_TIMEOUT_MS',
-    callSites: 1,
-  },
-  {
-    pathname: 'packages/catalog-data/src/versions/staged-version-compile.test.ts',
-    timeoutName: 'STAGED_COMPILE_TIMEOUT_MS',
-    callSites: 1,
-  },
-  {
-    pathname:
-      'packages/catalog-data/src/workshop/card-manifests/build/'
-      + 'generate-published-manifests.test.ts',
-    timeoutName: 'MANIFEST_MATERIALIZATION_TIMEOUT_MS',
-    callSites: 2,
-  },
-].map((entry) => ({
-  ...entry,
-  source: readFileSync(resolve(root, entry.pathname), 'utf8'),
-}));
-const catalogDataFiveMinuteTimeoutOwners = readdirSync(
-  resolve(root, 'packages/catalog-data/src'),
-  { recursive: true, withFileTypes: true },
-).flatMap((entry) => {
-  if (
-    !entry.isFile()
-    || (!entry.name.endsWith('.test.ts') && !entry.name.endsWith('.test.tsx'))
-  ) {
-    return [];
-  }
-  const pathname = resolve(entry.parentPath, entry.name);
-  const source = readFileSync(pathname, 'utf8');
-  return [...source.matchAll(/\b300_000\b/gu)].map(() =>
-    pathname.slice(root.length + 1),
-  );
-}).sort();
+const catalogDataCiTimeoutOwners = [
+  'packages/catalog-data/src/build/build-data.integration.test.ts',
+  'packages/catalog-data/src/versions/staged-version-compile.test.ts',
+  'packages/catalog-data/src/workshop/card-manifests/build/'
+    + 'generate-published-manifests.test.ts',
+].map((pathname) => readFileSync(resolve(root, pathname), 'utf8'));
 const wikiRedisProviderRunner = readFileSync(
   resolve(root, 'apps/wiki/tooling/applause/run-redis-provider-tests.ts'),
   'utf8',
@@ -403,50 +369,6 @@ describe('monorepo package scripts', () => {
     expect(workshopPackageJson.scripts?.test).toMatch(/test:unit.*&&.*test:workflow/u);
   });
 
-  it('bounds Catalog data CI concurrency and only widens identified heavy tests', () => {
-    expect(catalogDataVitestConfig).toContain('maxWorkers: 1');
-    expect(catalogDataVitestConfig).toContain('fileParallelism: false');
-    expect(catalogDataVitestConfig).not.toContain('testTimeout');
-    let callSites = 0;
-    for (const test of catalogDataHeavyTests) {
-      expect(test.source).toContain(
-        `const ${test.timeoutName} = 300_000;`,
-      );
-      const usages = [
-        ...test.source.matchAll(
-          new RegExp(`\\}, ${test.timeoutName}\\);`, 'gu'),
-        ),
-      ];
-      expect(usages).toHaveLength(test.callSites);
-      callSites += usages.length;
-    }
-    expect(callSites).toBe(4);
-    expect(catalogDataFiveMinuteTimeoutOwners).toEqual([
-      'packages/catalog-data/src/build/build-data.integration.test.ts',
-      'packages/catalog-data/src/versions/staged-version-compile.test.ts',
-      'packages/catalog-data/src/workshop/card-manifests/build/'
-        + 'generate-published-manifests.test.ts',
-    ]);
-  });
-
-  it('isolates the measured Workshop lint and typecheck heaps from other CI tasks', () => {
-    expect(workshopPackageJson.scripts?.['lint:ci']).toBe(
-      'NODE_OPTIONS=--max-old-space-size=3072 pnpm lint',
-    );
-    expect(workshopPackageJson.scripts?.['typecheck:ci']).toBe(
-      'NODE_OPTIONS=--max-old-space-size=3072 pnpm typecheck',
-    );
-    expect(packageJson.scripts?.['check:ci']).toBe(
-      'pnpm check:root'
-      + ' && pnpm --filter @daoyuan/workshop lint:ci'
-      + " && turbo run lint --filter='!@daoyuan/workshop' --concurrency=2"
-      + ' && pnpm --filter @daoyuan/workshop typecheck:ci'
-      + " && turbo run typecheck --filter='!@daoyuan/workshop' --concurrency=2"
-      + ' && turbo run test --only --concurrency=2'
-      + ' && pnpm validate:module-boundaries',
-    );
-  });
-
   it('keeps verification explicit and Vercel builds filtered to Wiki dependencies', () => {
     expect(packageJson.scripts?.['validate:module-boundaries']).toContain('@daoyuan/verification');
     expect(packageJson.scripts?.['validate:architecture-baselines']).toContain('@daoyuan/architecture');
@@ -455,10 +377,6 @@ describe('monorepo package scripts', () => {
       'pnpm --dir ../.. exec turbo run build --filter=@daoyuan/wiki...',
     );
     expect(packageJson.scripts?.build).toBe('turbo run build');
-    expect(packageJson.scripts?.['build:ci']).toBe(
-      'turbo run build --concurrency=2',
-    );
-    expect(architectureTurboConfig.tasks?.test).toEqual({ cache: false });
     expect(packageJson.scripts?.build).not.toContain('publish:script');
     expect(workshopPackageJson.scripts?.['verify:http-semantics']).toBe(
       'tsx tooling/http/verify-public-route-semantics.ts',
@@ -469,6 +387,36 @@ describe('monorepo package scripts', () => {
       'playwright test --config '
       + 'tooling/browser-fixtures/public-production/playwright.config.ts',
     );
+  });
+
+  it('runs the complete local release gate before push without automatic GitHub CI', () => {
+    expect(packageJson.scripts?.['verify:local']).toBe(
+      'pnpm check'
+      + ' && pnpm --filter @daoyuan/workshop db:check'
+      + ' && pnpm --filter @daoyuan/workshop db:verify-rebaseline'
+      + ' && pnpm --filter @daoyuan/workshop db:verify-current-lineage'
+      + ' && pnpm --filter @daoyuan/workshop db:verify:pg17'
+      + ' && pnpm validate:architecture-baselines'
+      + ' && pnpm --filter @daoyuan/workshop verify:resolver-wasm'
+      + ' && pnpm --filter @daoyuan/workshop verify:image-normalizer-resources'
+      + ' && pnpm --filter @daoyuan/workshop test:e2e:navigation'
+      + ' && pnpm build'
+      + ' && pnpm --filter @daoyuan/workshop verify:next-build-budgets'
+      + ' && pnpm --filter @daoyuan/workshop verify:http-semantics'
+      + ' && pnpm --filter @daoyuan/workshop test:e2e:public-production',
+    );
+    expect(prePushHook).toBe('pnpm verify:local');
+    expect(packageJson.scripts?.['check:ci']).toBeUndefined();
+    expect(packageJson.scripts?.['build:ci']).toBeUndefined();
+    expect(workshopPackageJson.scripts?.['lint:ci']).toBeUndefined();
+    expect(workshopPackageJson.scripts?.['typecheck:ci']).toBeUndefined();
+    expect(existsSync(resolve(root, '.github/workflows/quality.yml'))).toBe(false);
+    expect(existsSync(resolve(root, '.github/workflows/quality.yaml'))).toBe(false);
+    expect(catalogDataVitestConfig).not.toContain('maxWorkers');
+    expect(catalogDataVitestConfig).not.toContain('fileParallelism');
+    for (const source of catalogDataCiTimeoutOwners) {
+      expect(source).not.toContain('300_000');
+    }
   });
 
   it('fails resolver verification for tracked or untracked artifact drift', () => {

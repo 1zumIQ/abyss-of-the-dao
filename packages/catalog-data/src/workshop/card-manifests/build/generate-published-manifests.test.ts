@@ -13,8 +13,6 @@ import {
   buildReviewedCardManifestExactNameIndex,
 } from './generate-published-manifests';
 
-const MANIFEST_MATERIALIZATION_TIMEOUT_MS = 300_000;
-
 const EXPECTED_PUBLICATIONS = {
   '4.9.0': {
     catalogVersion: 'v49',
@@ -49,7 +47,7 @@ const EXPECTED_PUBLICATIONS = {
 describe('published built-in CardManifests', () => {
   it('keeps every checked-in projection synchronized with reviewed facts and source.json', () => {
     expect(assertPublishedCardManifestModulesCurrent).not.toThrow();
-  }, MANIFEST_MATERIALIZATION_TIMEOUT_MS);
+  });
 
   it('publishes all and only the four exact registered core versions', () => {
     expect(publishedCardCoreVersions).toEqual(Object.keys(EXPECTED_PUBLICATIONS));
@@ -70,7 +68,7 @@ describe('published built-in CardManifests', () => {
       { coreVersion: '5.1.0', kind: 'formal', name: '《道渊》v5.1' },
       { coreVersion: '5.2.0', kind: 'formal', name: '《道渊》v5.2' },
     ]);
-  }, MANIFEST_MATERIALIZATION_TIMEOUT_MS);
+  });
 
   it.each(Object.entries(EXPECTED_PUBLICATIONS))(
     'loads immutable, full-coverage core %s with a locked manifest hash',
