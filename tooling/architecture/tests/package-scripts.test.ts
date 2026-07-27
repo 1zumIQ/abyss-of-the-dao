@@ -429,16 +429,20 @@ describe('monorepo package scripts', () => {
     ]);
   });
 
-  it('isolates the measured Workshop lint heap from other CI tasks', () => {
+  it('isolates the measured Workshop lint and typecheck heaps from other CI tasks', () => {
     expect(workshopPackageJson.scripts?.['lint:ci']).toBe(
       'NODE_OPTIONS=--max-old-space-size=3072 pnpm lint',
+    );
+    expect(workshopPackageJson.scripts?.['typecheck:ci']).toBe(
+      'NODE_OPTIONS=--max-old-space-size=3072 pnpm typecheck',
     );
     expect(packageJson.scripts?.['check:ci']).toBe(
       'pnpm check:root'
       + ' && pnpm --filter @daoyuan/workshop lint:ci'
       + " && turbo run lint --filter='!@daoyuan/workshop' --concurrency=2"
-      + ' && turbo run typecheck --concurrency=2'
-      + ' && turbo run test --concurrency=2'
+      + ' && pnpm --filter @daoyuan/workshop typecheck:ci'
+      + " && turbo run typecheck --filter='!@daoyuan/workshop' --concurrency=2"
+      + ' && turbo run test --only --concurrency=2'
       + ' && pnpm validate:module-boundaries',
     );
   });

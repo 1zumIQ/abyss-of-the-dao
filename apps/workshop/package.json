@@ -16,6 +16,7 @@
     "build:resolver-wasm": "cd solver && cargo build --locked --release --target wasm32-unknown-unknown -p workshop-resolver && cargo run --locked -p workshop-resolver-bindgen",
     "preview": "next start --hostname 127.0.0.1 --port 3001",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "typecheck:ci": "NODE_OPTIONS=--max-old-space-size=3072 pnpm typecheck",
     "lint": "eslint src tooling vitest.config.ts vitest.workflow.config.ts drizzle.config.ts drizzle.preview.config.ts drizzle.production.config.ts next.config.mjs --max-warnings=0",
     "lint:ci": "NODE_OPTIONS=--max-old-space-size=3072 pnpm lint",
     "test": "pnpm test:resolver-wasm && pnpm test:unit && pnpm test:workflow",
