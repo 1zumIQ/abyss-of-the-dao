@@ -1,6 +1,10 @@
-import { loadEnvConfig } from '@next/env';
+import { createRequire } from 'node:module';
+
+import type * as NextEnv from '@next/env';
 import { defineConfig } from 'drizzle-kit';
 import { z } from 'zod';
+
+const { loadEnvConfig } = createRequire(import.meta.url)('@next/env') as typeof NextEnv;
 
 export type WorkshopMigrationEnvironmentVariable =
   | 'STORAGE_PREVIEW_DATABASE_URL_UNPOOLED'

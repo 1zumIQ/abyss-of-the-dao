@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 
-import type { PGlite } from '@electric-sql/pglite';
 import { z } from 'zod';
 
 export const workshopCatalogCategories = [
@@ -273,8 +272,14 @@ export const workshopCatalogQueries: Readonly<
   `,
 };
 
+export type WorkshopCatalogQueryPort = Readonly<{
+  query: <Row extends Record<string, unknown>>(
+    sql: string,
+  ) => Promise<Readonly<{ rows: readonly Row[] }>>;
+}>;
+
 export async function readWorkshopCatalog(
-  database: Pick<PGlite, 'query'>,
+  database: WorkshopCatalogQueryPort,
 ): Promise<WorkshopCatalog> {
   const readCategory = async (
     category: WorkshopCatalogCategory,
@@ -319,6 +324,40 @@ export async function readWorkshopCatalog(
     functions,
     triggers,
     defaultPrivileges,
+  };
+}
+
+/**
+ * Runtime providers assign their own database owner role. Structural parity
+ * compares the owned catalog independently from that provider-local identity;
+ * the remote verifier enforces exact ownership and grants as a separate policy.
+ */
+export function normalizeWorkshopCatalogRuntimeOwnership(
+  catalog: WorkshopCatalog,
+): WorkshopCatalog {
+  const normalized = Object.fromEntries(
+    workshopCatalogCategories.map((category) => [
+      category,
+      catalog[category].map((canonicalRow) => {
+        const row = catalogRowSchema.parse(JSON.parse(canonicalRow) as unknown);
+        return JSON.stringify(Object.fromEntries(
+          Object.entries(row).filter(([field]) =>
+            field !== 'owner_name' && field !== 'acl'),
+        ));
+      }),
+    ]),
+  );
+  return {
+    namespace: normalized.namespace ?? [],
+    enums: normalized.enums ?? [],
+    sequences: normalized.sequences ?? [],
+    tables: normalized.tables ?? [],
+    columns: normalized.columns ?? [],
+    constraints: normalized.constraints ?? [],
+    indexes: normalized.indexes ?? [],
+    functions: normalized.functions ?? [],
+    triggers: normalized.triggers ?? [],
+    defaultPrivileges: normalized.defaultPrivileges ?? [],
   };
 }
 

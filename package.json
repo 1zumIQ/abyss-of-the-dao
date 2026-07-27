@@ -52,6 +52,7 @@
     "typecheck": "pnpm typecheck:root && turbo run typecheck",
     "lint": "pnpm lint:root && turbo run lint",
     "check": "pnpm check:root && turbo run typecheck lint test validate:module-boundaries",
+    "check:ci": "pnpm check:root && turbo run typecheck lint test validate:module-boundaries --concurrency=1",
     "check:affected": "pnpm check:root && turbo run typecheck lint test --affected && pnpm validate:module-boundaries",
     "prepare": "husky",
     "kill": "tsx tooling/dev/kill-port.ts",

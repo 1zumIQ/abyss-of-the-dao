@@ -14,6 +14,7 @@ import {
 } from '@/modules/publication/server/runtime-config';
 import {
   assertRegistrySnapshotDescriptorFreshAtV1,
+  registrySnapshotDescriptorWireSchemaV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
   type RegistrySnapshotDescriptorWireV1,
 } from '@/modules/registry/domain/snapshot-descriptor';
@@ -40,16 +41,28 @@ import {
 } from '@/platform/blob/server/vercel-blob-adapter';
 
 import type { WorkshopMonitoringEnvironment } from './enablement';
+import {
+  createDrizzleRegistryReadinessDatabasePort,
+  type WorkshopRegistryReadinessDatabasePort,
+  type WorkshopRegistryReadinessDurableState,
+} from './registry-readiness-database';
 
 const REGISTRY_READINESS_DEADLINE_MILLISECONDS = 30_000;
 
 export type WorkshopRegistryReadinessProbeOptions = Readonly<{
-  blob: WorkshopRegistryReadinessBlobPort;
-  observedAtEpochMilliseconds: number;
+  blob?: WorkshopRegistryReadinessBlobPort;
+  database?: WorkshopRegistryReadinessDatabasePort;
+  observedAtEpochMilliseconds?: number;
 }>;
 
-function readinessDeadlineError(): TypeError {
-  return new TypeError('Workshop Registry readiness deadline exceeded');
+class WorkshopRegistryReadinessError extends TypeError {}
+
+function readinessError(message: string): WorkshopRegistryReadinessError {
+  return new WorkshopRegistryReadinessError(message);
+}
+
+function readinessDeadlineError(): WorkshopRegistryReadinessError {
+  return readinessError('Workshop Registry readiness deadline exceeded');
 }
 
 function settleWithinRegistryReadinessDeadline<Value>(
@@ -71,7 +84,7 @@ function settleWithinRegistryReadinessDeadline<Value>(
         signal.removeEventListener('abort', abort);
         reject(error instanceof Error
           ? error
-          : new TypeError('Workshop Registry readiness operation failed'));
+          : readinessError('Workshop Registry readiness operation failed'));
       },
     );
   });
@@ -80,7 +93,7 @@ function settleWithinRegistryReadinessDeadline<Value>(
 function rejectRegistryBlob(
   blob: WorkshopBlobRead,
 ): never {
-  const error = new TypeError('Workshop Registry readiness object is invalid');
+  const error = readinessError('Workshop Registry readiness object is invalid');
   try {
     void blob.stream.cancel(error).catch(() => undefined);
   } catch {
@@ -95,7 +108,7 @@ function decodeTrustedPublicKey(value: string): Uint8Array {
     bytes.byteLength !== 32
     || bytes.toString('base64url') !== value
   ) {
-    throw new TypeError('Workshop Registry readiness trust root is invalid');
+    throw readinessError('Workshop Registry readiness trust root is invalid');
   }
   return Uint8Array.from(bytes);
 }
@@ -111,10 +124,16 @@ function downloadUrlMatchesExpectedObject(
   }
 }
 
+type VerifiedCurrentRegistryPointer = Readonly<{
+  descriptor: RegistrySnapshotDescriptorWireV1;
+  descriptorHash: string;
+  currentEtag: string;
+}>;
+
 async function readCurrentRegistryDescriptor(
   blobPort: WorkshopRegistryReadinessBlobPort,
   signal: AbortSignal,
-): Promise<RegistrySnapshotDescriptorWireV1> {
+): Promise<VerifiedCurrentRegistryPointer> {
   const current = await settleWithinRegistryReadinessDeadline(
     blobPort.readCurrentPointerFresh({
       bodyTimeoutMs: REGISTRY_READINESS_DEADLINE_MILLISECONDS,
@@ -123,7 +142,7 @@ async function readCurrentRegistryDescriptor(
     signal,
   );
   if (current === null) {
-    throw new TypeError('Workshop Registry current pointer is unavailable');
+    throw readinessError('Workshop Registry current pointer is unavailable');
   }
   if (
     current.metadata.pathname !== buildRegistryCurrentBlobPathname()
@@ -138,15 +157,21 @@ async function readCurrentRegistryDescriptor(
     ),
     signal,
   );
-  return (await settleWithinRegistryReadinessDeadline(
+  const verified = await settleWithinRegistryReadinessDeadline(
     decodeRegistrySnapshotDescriptorCanonicalBytesV1(bytes),
     signal,
-  )).wire;
+  );
+  return Object.freeze({
+    descriptor: verified.wire,
+    descriptorHash: verified.identity.sha256,
+    currentEtag: current.metadata.etag,
+  });
 }
 
 async function readAuthenticatedRegistryIndex(
   blobPort: WorkshopRegistryReadinessBlobPort,
   descriptor: RegistrySnapshotDescriptorWireV1,
+  durableIndex: WorkshopRegistryReadinessDurableState['indexObject'],
   publicOrigin: string,
   signal: AbortSignal,
 ): Promise<Uint8Array> {
@@ -159,7 +184,7 @@ async function readAuthenticatedRegistryIndex(
     signal,
   );
   if (index === null) {
-    throw new TypeError('Workshop Registry Index is unavailable');
+    throw readinessError('Workshop Registry Index is unavailable');
   }
   const expectedUrl = publicationObjectUrlSchema.parse(
     `${publicOrigin}/${descriptor.indexPath}`,
@@ -169,6 +194,8 @@ async function readAuthenticatedRegistryIndex(
     || index.metadata.contentType !== 'application/json'
     || index.metadata.size !== descriptor.indexByteLength
     || index.metadata.url !== expectedUrl
+    || index.metadata.url !== durableIndex.url
+    || index.metadata.etag !== durableIndex.etag
     || !downloadUrlMatchesExpectedObject(
       expectedUrl,
       index.metadata.downloadUrl,
@@ -185,10 +212,75 @@ async function readAuthenticatedRegistryIndex(
   );
 }
 
+async function readDurableRegistryState(
+  database: WorkshopRegistryReadinessDatabasePort,
+  signal: AbortSignal,
+): Promise<WorkshopRegistryReadinessDurableState> {
+  const durable = await settleWithinRegistryReadinessDeadline(
+    database.readCurrentState({ signal }),
+    signal,
+  );
+  if (durable === null) {
+    throw readinessError('Workshop Registry durable head is unavailable');
+  }
+  return durable;
+}
+
+function assertDurableRegistryStateMatchesPointer(
+  durable: WorkshopRegistryReadinessDurableState,
+  pointer: VerifiedCurrentRegistryPointer,
+  environment: 'preview' | 'production',
+  trustDomain: 'preview' | 'production',
+  expectedIndexUrl: string,
+): void {
+  const { descriptor } = pointer;
+  let durableDescriptor: RegistrySnapshotDescriptorWireV1;
+  try {
+    durableDescriptor = registrySnapshotDescriptorWireSchemaV1.parse(
+      durable.snapshot.descriptorEnvelope,
+    );
+  } catch {
+    throw readinessError('Workshop Registry durable state is invalid');
+  }
+
+  if (
+    durable.head.environment !== environment
+    || durable.head.trustDomain !== trustDomain
+    || durable.snapshot.environment !== environment
+    || durable.snapshot.trustDomain !== trustDomain
+    || durable.indexObject.environment !== environment
+    || durable.indexObject.trustDomain !== trustDomain
+    || durable.head.snapshotId !== durable.snapshot.snapshotId
+    || durable.snapshot.indexObjectId !== durable.indexObject.objectId
+    || durable.snapshot.status !== 'current'
+    || durable.indexObject.kind !== 'index'
+    || durable.indexObject.status !== 'verified'
+    || durable.head.generation !== descriptor.generation
+    || durable.snapshot.generation !== descriptor.generation
+    || durable.head.descriptorHash !== pointer.descriptorHash
+    || durable.snapshot.descriptorHash !== pointer.descriptorHash
+    || JSON.stringify(durableDescriptor) !== JSON.stringify(descriptor)
+    || durable.head.currentEtag !== pointer.currentEtag
+    || durable.snapshot.currentEtag !== pointer.currentEtag
+    || durable.head.indexPathname !== descriptor.indexPath
+    || durable.snapshot.indexPathname !== descriptor.indexPath
+    || durable.indexObject.pathname !== descriptor.indexPath
+    || durable.head.indexSha256 !== descriptor.indexSha256
+    || durable.snapshot.indexSha256 !== descriptor.indexSha256
+    || durable.indexObject.canonicalSha256 !== descriptor.indexSha256
+    || durable.snapshot.indexByteLength !== descriptor.indexByteLength
+    || durable.indexObject.canonicalByteLength !== descriptor.indexByteLength
+    || durable.indexObject.url !== expectedIndexUrl
+    || durable.indexObject.etag === null
+  ) {
+    throw readinessError('Workshop Registry durable state is invalid');
+  }
+}
+
 /**
- * Reads one independent, uncached Registry generation through both provider
- * credentials. No verified snapshot cache or anonymous public URL participates
- * in this readiness decision.
+ * Reads one independent, uncached Registry generation through the durable
+ * database head and both provider credentials. No verified snapshot cache or
+ * anonymous public URL participates in this readiness decision.
  */
 export async function probeWorkshopRegistryReadiness(
   environment: WorkshopMonitoringEnvironment = process.env,
@@ -206,21 +298,29 @@ export async function probeWorkshopRegistryReadiness(
     const blobConfig = resolveWorkshopRuntimeBlobConfig(environment);
     const blobPort = options?.blob
       ?? createVercelRegistryReadinessBlobPort(blobConfig);
+    const databasePort = options?.database
+      ?? createDrizzleRegistryReadinessDatabasePort(environment);
     const observedAtEpochMilliseconds = options?.observedAtEpochMilliseconds
       ?? Date.now();
     const publicKeys = readDymodPublicKeyRegistry(environment).data;
     if (
       blobConfig.environment !== publication.environment
       || blobPort.environment !== publication.environment
+      || databasePort.environment !== publication.environment
       || publicKeys.trustDomain !== publication.trustDomain
     ) {
-      throw new TypeError('Workshop Registry readiness environment is invalid');
+      throw readinessError('Workshop Registry readiness environment is invalid');
     }
 
-    const descriptor = await readCurrentRegistryDescriptor(
+    const durable = await readDurableRegistryState(
+      databasePort,
+      controller.signal,
+    );
+    const pointer = await readCurrentRegistryDescriptor(
       blobPort,
       controller.signal,
     );
+    const { descriptor } = pointer;
     const expectedContentBaseUrl = `${publication.publicOrigin}/`;
     const trustedKey = publicKeys.keys[descriptor.signature.keyId];
     if (
@@ -228,7 +328,7 @@ export async function probeWorkshopRegistryReadiness(
       || descriptor.contentBaseUrl !== expectedContentBaseUrl
       || trustedKey === undefined
     ) {
-      throw new TypeError('Workshop Registry readiness trust boundary is invalid');
+      throw readinessError('Workshop Registry readiness trust boundary is invalid');
     }
     await settleWithinRegistryReadinessDeadline(
       verifyRegistrySnapshotDescriptorSignaturePrimitiveV1(
@@ -246,9 +346,21 @@ export async function probeWorkshopRegistryReadiness(
       observedAtEpochMilliseconds,
     );
 
+    const expectedIndexUrl = publicationObjectUrlSchema.parse(
+      `${publication.publicOrigin}/${descriptor.indexPath}`,
+    );
+    assertDurableRegistryStateMatchesPointer(
+      durable,
+      pointer,
+      publication.environment,
+      publication.trustDomain,
+      expectedIndexUrl,
+    );
+
     const indexBytes = await readAuthenticatedRegistryIndex(
       blobPort,
       descriptor,
+      durable.indexObject,
       publication.publicOrigin,
       controller.signal,
     );
@@ -259,6 +371,11 @@ export async function probeWorkshopRegistryReadiness(
       ),
       controller.signal,
     );
+  } catch (error) {
+    if (error instanceof WorkshopRegistryReadinessError) {
+      throw error;
+    }
+    throw readinessError('Workshop Registry readiness verification failed');
   } finally {
     clearTimeout(timeout);
   }

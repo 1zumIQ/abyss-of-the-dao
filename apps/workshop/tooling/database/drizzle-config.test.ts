@@ -1,3 +1,5 @@
+import { spawnSync } from 'node:child_process';
+
 import { describe, expect, it } from 'vitest';
 
 import { resolveWorkshopMigrationConnection } from './drizzle-config';
@@ -5,6 +7,36 @@ import { resolveWorkshopMigrationConnection } from './drizzle-config';
 const variableName = 'STORAGE_PREVIEW_DATABASE_URL_UNPOOLED' as const;
 
 describe('Workshop migration connection configuration', () => {
+  it('loads through the production Node ESM entrypoint', () => {
+    const result = spawnSync(
+      process.execPath,
+      [
+        '--import',
+        'tsx',
+        '--eval',
+        "await import('./tooling/database/drizzle-config.ts')",
+      ],
+      {
+        cwd: process.cwd(),
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          NODE_ENV: 'production',
+        },
+      },
+    );
+
+    expect({
+      status: result.status,
+      signal: result.signal,
+      stderr: result.stderr,
+    }).toEqual({
+      status: 0,
+      signal: null,
+      stderr: '',
+    });
+  });
+
   it('accepts an unpooled PostgreSQL URL and derives its expected database identity', () => {
     expect(resolveWorkshopMigrationConnection(variableName, {
       [variableName]: 'postgresql://operator:secret@ep-example.test/workshop_preview?sslmode=require',
