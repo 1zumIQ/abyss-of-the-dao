@@ -15,6 +15,9 @@ export type UpstashRedisStoreConfig = RedisRestConfig & {
 };
 
 type UpstashRedisClient = Pick<Redis, 'get' | 'set' | 'getdel' | 'hmget' | 'createScript'>;
+type UpstashRedisReadinessClient = Readonly<{
+  ping(): Promise<unknown>;
+}>;
 type RunRedisOperation = <T>(operation: () => Promise<T>) => Promise<T>;
 
 function validateExpiry(value: number): void {
@@ -67,7 +70,10 @@ export function createUpstashRedisStoreFromClient(
   };
 }
 
-export function createUpstashRedisStore(config: UpstashRedisStoreConfig): RedisStore {
+function createUpstashRedisRuntime(config: UpstashRedisStoreConfig): Readonly<{
+  redis: Redis;
+  runOperation: RunRedisOperation;
+}> {
   const deadline = config.operationDeadlineMs === undefined
     ? null
     : createRedisOperationDeadline(config.operationDeadlineMs);
@@ -83,9 +89,36 @@ export function createUpstashRedisStore(config: UpstashRedisStoreConfig): RedisS
   if (config.enableTelemetry !== undefined) redisConfig.enableTelemetry = config.enableTelemetry;
   if (deadline) redisConfig.signal = deadline.signal;
 
-  const redis = new Redis(redisConfig);
+  return Object.freeze({
+    redis: new Redis(redisConfig),
+    runOperation: deadline ? deadline.run : (operation) => operation(),
+  });
+}
+
+export async function probeUpstashRedisReadinessFromClient(
+  redis: UpstashRedisReadinessClient,
+  runOperation: RunRedisOperation = (operation) => operation(),
+): Promise<void> {
+  const response = await runOperation(() => redis.ping());
+  if (response !== 'PONG') {
+    throw new Error('Redis readiness response is invalid');
+  }
+}
+
+export async function probeUpstashRedisReadiness(
+  config: UpstashRedisStoreConfig,
+): Promise<void> {
+  const runtime = createUpstashRedisRuntime(config);
+  await probeUpstashRedisReadinessFromClient(
+    runtime.redis,
+    runtime.runOperation,
+  );
+}
+
+export function createUpstashRedisStore(config: UpstashRedisStoreConfig): RedisStore {
+  const runtime = createUpstashRedisRuntime(config);
   return createUpstashRedisStoreFromClient(
-    redis,
-    deadline ? deadline.run : undefined,
+    runtime.redis,
+    runtime.runOperation,
   );
 }

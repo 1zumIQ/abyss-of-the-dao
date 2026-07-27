@@ -301,10 +301,12 @@ export function createRedisArtifactDownloadAuthority(options: Readonly<{
   });
 }
 
-export function createUpstashArtifactRedisBoundary(config: Readonly<{
+type ArtifactRedisConfig = Readonly<{
   url: string;
   token: string;
-}>): ArtifactRedisBoundary {
+}>;
+
+function createUpstashArtifactRedisClient(config: ArtifactRedisConfig): Redis {
   const url = z.url().startsWith('https://').parse(config.url);
   const token = z.string().min(1).max(4_096).regex(/^\S+$/u).parse(config.token);
   return new Redis({
@@ -314,6 +316,29 @@ export function createUpstashArtifactRedisBoundary(config: Readonly<{
     enableAutoPipelining: false,
     enableTelemetry: false,
   });
+}
+
+export function createUpstashArtifactRedisBoundary(
+  config: ArtifactRedisConfig,
+): ArtifactRedisBoundary {
+  return createUpstashArtifactRedisClient(config);
+}
+
+export async function probeArtifactRedisReadinessFromClient(
+  redis: Readonly<{ ping(): Promise<unknown> }>,
+): Promise<void> {
+  const response = await withDeadline(redis.ping());
+  if (response !== 'PONG') {
+    throw new Error('Artifact Redis readiness response is invalid');
+  }
+}
+
+export async function probeUpstashArtifactRedisReadiness(
+  config: ArtifactRedisConfig,
+): Promise<void> {
+  await probeArtifactRedisReadinessFromClient(
+    createUpstashArtifactRedisClient(config),
+  );
 }
 
 export function readArtifactRedisConfig(

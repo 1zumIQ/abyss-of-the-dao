@@ -207,6 +207,26 @@
         "runtime": "nodejs"
       },
       "methods": [
+        "GET"
+      ],
+      "routePath": "/api/healthz"
+    },
+    {
+      "config": {
+        "dynamic": "force-dynamic",
+        "runtime": "nodejs"
+      },
+      "methods": [
+        "GET"
+      ],
+      "routePath": "/api/readyz/community"
+    },
+    {
+      "config": {
+        "dynamic": "force-dynamic",
+        "runtime": "nodejs"
+      },
+      "methods": [
         "GET",
         "HEAD",
         "POST",
@@ -584,9 +604,19 @@
       "routePath": "/api/fixture/status/[code]"
     },
     {
+      "appPath": "/api/healthz/route",
+      "kind": "route-handler",
+      "routePath": "/api/healthz"
+    },
+    {
       "appPath": "/api/og/route",
       "kind": "route-handler",
       "routePath": "/api/og"
+    },
+    {
+      "appPath": "/api/readyz/community/route",
+      "kind": "route-handler",
+      "routePath": "/api/readyz/community"
     },
     {
       "appPath": "/api/v1/catalog/[version]/characters/search-index/route",

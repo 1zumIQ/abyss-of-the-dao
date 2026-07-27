@@ -1185,6 +1185,30 @@ const schemaEntries: PublicEntryDefinition[] = [
   },
 ];
 
+const monitoringEntries: PublicEntryDefinition[] = [
+  {
+    id: 'monitoring.server',
+    sourceRoot: 'packages/monitoring/src/server.ts',
+    entryFile: 'packages/monitoring/src/server.ts',
+    importPath: '@daoyuan/monitoring/server',
+    runtimeKind: 'server',
+  },
+  {
+    id: 'wiki.monitoring.server',
+    sourceRoot: 'apps/wiki/src/modules/community-monitoring/server',
+    entryFile: 'apps/wiki/src/modules/community-monitoring/server/index.ts',
+    importPath: '@/modules/community-monitoring/server',
+    runtimeKind: 'server',
+  },
+  {
+    id: 'workshop.monitoring.server',
+    sourceRoot: 'apps/workshop/src/modules/monitoring/server',
+    entryFile: 'apps/workshop/src/modules/monitoring/server/index.ts',
+    importPath: '@/modules/monitoring/server',
+    runtimeKind: 'server',
+  },
+];
+
 const sharedAuthEntries: PublicEntryDefinition[] = [
   {
     id: 'shared-auth.browser',
@@ -1815,12 +1839,23 @@ const knownIds = new Set([
   ...migratedPrivateAreas.map(({ id }) => id),
   ...uiEntries.map(({ id }) => id),
   ...schemaEntries.map(({ id }) => id),
+  ...monitoringEntries.map(({ id }) => id),
   ...sharedAuthEntries.map(({ id }) => id),
   ...workshopEntries.map(({ id }) => id),
 ]);
 const uiAllowedEdges = [...migratedPublicEntries, ...uiEntries].flatMap(({ id: from }) => (
   uiEntries.map(({ id: to }) => ({ from, to }))
 ));
+const monitoringAllowedEdges: AllowedEntryEdge[] = [
+  { from: 'wiki.monitoring.server', to: 'catalog.applause.server' },
+  { from: 'wiki.monitoring.server', to: 'platform.redis.server' },
+  { from: 'workshop.monitoring.server', to: 'catalog.applause.protocol' },
+  { from: 'workshop.monitoring.server', to: 'shared-auth.session-config' },
+  { from: 'workshop.monitoring.server', to: 'workshop.blob' },
+  { from: 'workshop.monitoring.server', to: 'workshop.blob.server' },
+  { from: 'workshop.monitoring.server', to: 'workshop.database.server' },
+  { from: 'workshop.monitoring.server', to: 'workshop.registry.server' },
+];
 const termsUiAllowedEdges = [
   { from: 'catalog.character-detail.ui', to: 'catalog.terms.ui' },
   { from: 'catalog.modal.ui', to: 'catalog.terms.ui' },
@@ -2298,6 +2333,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'packages/catalog-data/src',
     'packages/catalog-data/generated',
     'packages/auth/src',
+    'packages/monitoring/src',
     'packages/schema/src',
     'packages/ui/src',
     'packages/config/testing',
@@ -2316,6 +2352,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
     'packages/catalog-data/src/workshop/card-manifests',
     'packages/catalog-data/generated',
     'packages/auth/src',
+    'packages/monitoring/src',
     'packages/schema/src',
     'packages/ui/src',
   ],
@@ -2323,6 +2360,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
   publicEntries: [
     ...migratedPublicEntries,
     ...schemaEntries,
+    ...monitoringEntries,
     ...sharedAuthEntries,
     ...uiEntries,
     ...workshopEntries,
@@ -2334,6 +2372,7 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
       knownIds.has(from) && knownIds.has(to)
     )),
     ...uiAllowedEdges,
+    ...monitoringAllowedEdges,
     ...termsUiAllowedEdges,
     ...wikiCatalogClientDataAllowedEdges,
     ...catalogDataAllowedEdges,

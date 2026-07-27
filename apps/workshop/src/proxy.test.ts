@@ -16,6 +16,8 @@ import {
   WORKSHOP_ACCESS_GATE_DENIED_PATH,
   WORKSHOP_ACCESS_GATE_PREPARING_PATH,
   WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH,
+  WORKSHOP_HEALTHZ_PATH,
+  WORKSHOP_READINESS_ROOT_PATH,
   WORKSHOP_REGISTRY_DISCOVERY_PATH,
   type WorkshopProductionAccessResult,
 } from '@/modules/access/server';
@@ -75,6 +77,8 @@ describe('Workshop access Proxy coverage', () => {
     ['/workshop', true],
     ['/workshop/create', true],
     ['/workshop/api/registry/packages', true],
+    [WORKSHOP_HEALTHZ_PATH, true],
+    [`${WORKSHOP_READINESS_ROOT_PATH}/registry`, true],
     [WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH, true],
     [WORKSHOP_REGISTRY_DISCOVERY_PATH, true],
     ['/workshop-static/chunks/app.js', false],
@@ -93,6 +97,9 @@ describe('Workshop access Proxy coverage', () => {
     ['/workshop', 'GET', 'user'],
     ['/workshop/api/admin/packages', 'POST', 'user'],
     [WORKSHOP_REGISTRY_DISCOVERY_PATH, 'GET', 'user'],
+    [WORKSHOP_HEALTHZ_PATH, 'GET', 'monitoring-machine'],
+    [`${WORKSHOP_HEALTHZ_PATH}/extra`, 'GET', 'user'],
+    [`${WORKSHOP_READINESS_ROOT_PATH}/registry`, 'GET', 'monitoring-machine'],
     ['/workshop/api/internal/maintenance/assets', 'POST', 'maintenance-machine'],
     [WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH, 'POST', 'blob-callback-machine'],
     [`${WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH}/extra`, 'POST', 'user'],
@@ -123,6 +130,8 @@ describe('Workshop access Proxy coverage', () => {
   });
 
   it.each([
+    [WORKSHOP_HEALTHZ_PATH, 'GET'],
+    [`${WORKSHOP_READINESS_ROOT_PATH}/registry`, 'GET'],
     ['/workshop/api/internal/maintenance/assets', 'POST'],
     [WORKSHOP_BLOB_UPLOAD_COMPLETED_PATH, 'POST'],
     ['/workshop/api/registry/dymod-keys', 'OPTIONS'],

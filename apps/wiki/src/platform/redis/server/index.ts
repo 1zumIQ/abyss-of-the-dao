@@ -19,5 +19,7 @@ export type { RedisStore } from './redis-store';
 export {
   createUpstashRedisStore,
   createUpstashRedisStoreFromClient,
+  probeUpstashRedisReadiness,
+  probeUpstashRedisReadinessFromClient,
   type UpstashRedisStoreConfig,
 } from './upstash/upstash-redis-store';
