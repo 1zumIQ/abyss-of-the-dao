@@ -2012,6 +2012,18 @@ const workshopEntries: PublicEntryDefinition[] = [
           '@/modules/registry/server/drizzle-published-signing-key-id-reader',
       },
       {
+        entryFile:
+          'apps/workshop/src/modules/registry/server/drizzle-history-adoption.ts',
+        importPath:
+          '@/modules/registry/server/drizzle-history-adoption',
+      },
+      {
+        entryFile:
+          'apps/workshop/src/modules/registry/server/history-adoption.ts',
+        importPath:
+          '@/modules/registry/server/history-adoption',
+      },
+      {
         entryFile: 'apps/workshop/src/modules/registry/server/governance/index.ts',
         importPath: '@/modules/registry/server/governance',
       },
