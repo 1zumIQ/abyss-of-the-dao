@@ -37,11 +37,17 @@ describe('AuthPlanPolicy', () => {
     });
   });
 
-  it('keeps the existing Wiki redirect and verified external navigation choices pure', () => {
+  it.each([
+    'wiki-top-level',
+    'workshop-top-level',
+  ] as const)('honors the preferred navigation for %s', (surface) => {
     expect(selectAuthPlan({
-      ...input('wiki-top-level'),
+      ...input(surface),
       preferredTopLevelNavigation: 'redirect',
     })).toMatchObject({ plan: { navigation: 'redirect', session: 'primary-cookie' } });
+  });
+
+  it('keeps the verified external navigation choice pure', () => {
     expect(selectAuthPlan(input('wiki-iframe', {
       ...AVAILABLE,
       externalBrowser: 'available',

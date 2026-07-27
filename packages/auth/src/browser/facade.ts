@@ -620,10 +620,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         externalBrowser: externalBridge ? 'available' : 'unavailable',
       },
       consumerPolicyId: null,
-      preferredTopLevelNavigation: surface === 'wiki-top-level'
-      && this.#ports.navigation.prefersRedirect()
-        ? 'redirect'
-        : 'popup',
+      preferredTopLevelNavigation: this.#preferredTopLevelNavigation(surface),
     });
 
     if (decision.kind !== 'selected') {
@@ -673,9 +670,14 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       ? 'tauri-wiki-iframe'
       : configuredSurface;
     const returnTo = this.#resolveReturnTo(surface, options.returnTo);
+    const preferredTopLevelNavigation = this.#preferredTopLevelNavigation(surface);
     const initialPlan: AuthPlan = {
       kind: 'cookie-session',
-      navigation: externalBridge ? 'external-browser' : 'popup',
+      navigation: externalBridge
+        ? 'external-browser'
+        : this.#isTopLevelSurface(surface)
+          ? preferredTopLevelNavigation
+          : 'popup',
       session: this.#isTopLevelSurface(surface) ? 'primary-cookie' : 'embed-cookie',
     };
     const initialMeta: FlowMeta = {
@@ -695,7 +697,9 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       return;
     }
 
-    const popup = externalBridge ? null : this.#ports.navigation.reservePopup();
+    const popup = initialPlan.navigation === 'popup'
+      ? this.#ports.navigation.reservePopup()
+      : null;
     const storageAccess = !externalBridge && initialMeta.protocolSurface === 'embed'
       ? this.#ports.storageAccess.request()
       : undefined;
@@ -712,7 +716,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           meta: initialMeta,
           popup,
           requestId: this.#ports.navigation.createRequestId(),
-          reserved: true,
+          reserved: initialPlan.navigation === 'popup',
           resultAccepted: false,
           ...(storageAccess ? { storageAccess } : {}),
         };
@@ -979,7 +983,9 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
             externalBrowser: 'unavailable',
           },
           consumerPolicyId,
-          preferredTopLevelNavigation: 'popup',
+          preferredTopLevelNavigation: initialMeta.plan.navigation === 'redirect'
+            ? 'redirect'
+            : 'popup',
         });
         if (decision.kind !== 'selected' || decision.plan.kind !== 'cookie-session') {
           flow.fail(unexpectedFailure('capability-probe'));
@@ -1276,7 +1282,23 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       this.#runExternalLogin(flow, attempt, meta, bridge);
       return;
     }
+    if (meta.plan.navigation === 'redirect') {
+      if (!this.#isTopLevelSurface(meta.surface)) {
+        flow.fail({
+          kind: 'terminal',
+          stage: 'navigation',
+          reason: 'navigation-unavailable',
+        });
+        return;
+      }
+      this.#startRedirect(flow, meta);
+      return;
+    }
     if (attempt.kind !== 'popup' || !attempt.popup) {
+      if (this.#isTopLevelSurface(meta.surface)) {
+        this.#startRedirect(flow, meta);
+        return;
+      }
       flow.fail({
         kind: 'terminal',
         stage: 'navigation',
@@ -1291,6 +1313,10 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       attempt.requestId,
     );
     if (!this.#ports.navigation.navigatePopup(attempt.popup, startUrl)) {
+      if (this.#isTopLevelSurface(meta.surface)) {
+        this.#startRedirect(flow, meta, attempt.popup);
+        return;
+      }
       flow.fail({
         kind: 'terminal',
         stage: 'navigation',
@@ -1485,26 +1511,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     const flow = this.#beginFlow(meta, 'authorizing');
     const { returnTo } = meta;
     if (meta.plan.navigation === 'redirect') {
-      try {
-        this.#ports.navigation.storePendingRedirect({
-          surface: meta.protocolSurface,
-          returnTo,
-        });
-        this.#ports.navigation.assign(
-          this.#ports.navigation.createStartUrl(
-            meta.protocolSurface,
-            'redirect',
-            returnTo,
-          ),
-        );
-        flow.complete({ kind: 'redirected', intent: meta.intent }, 'cancelled');
-      } catch {
-        flow.fail({
-          kind: 'terminal',
-          stage: 'navigation',
-          reason: 'navigation-unavailable',
-        });
-      }
+      this.#startRedirect(flow, meta);
       return;
     }
 
@@ -1521,27 +1528,8 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         requestId,
       ),
     );
-    if (!popup && meta.surface === 'wiki-top-level') {
-      try {
-        this.#ports.navigation.storePendingRedirect({
-          surface: meta.protocolSurface,
-          returnTo,
-        });
-        this.#ports.navigation.assign(
-          this.#ports.navigation.createStartUrl(
-            meta.protocolSurface,
-            'redirect',
-            returnTo,
-          ),
-        );
-        flow.complete({ kind: 'redirected', intent: meta.intent }, 'cancelled');
-      } catch {
-        flow.fail({
-          kind: 'terminal',
-          stage: 'navigation',
-          reason: 'navigation-unavailable',
-        });
-      }
+    if (!popup && this.#isTopLevelSurface(meta.surface)) {
+      this.#startRedirect(flow, meta);
       return;
     }
     if (!popup && meta.protocolSurface !== 'embed') {
@@ -1611,6 +1599,34 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       return;
     }
     this.#ports.navigation.focusPopup(popup);
+  }
+
+  #startRedirect(
+    flow: AuthFlowHandle<BrowserAuthLoginResult>,
+    meta: FlowMeta,
+    popup?: AuthPopupHandle | null,
+  ): void {
+    if (popup) this.#ports.navigation.closePopup(popup);
+    try {
+      this.#ports.navigation.storePendingRedirect({
+        surface: meta.protocolSurface,
+        returnTo: meta.returnTo,
+      });
+      this.#ports.navigation.assign(
+        this.#ports.navigation.createStartUrl(
+          meta.protocolSurface,
+          'redirect',
+          meta.returnTo,
+        ),
+      );
+      flow.complete({ kind: 'redirected', intent: meta.intent }, 'cancelled');
+    } catch {
+      flow.fail({
+        kind: 'terminal',
+        stage: 'navigation',
+        reason: 'navigation-unavailable',
+      });
+    }
   }
 
   #startExternalLogin(
@@ -1983,6 +1999,12 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
 
   #isTopLevelSurface(surface: AuthSurface): boolean {
     return surface === 'wiki-top-level' || surface === 'workshop-top-level';
+  }
+
+  #preferredTopLevelNavigation(surface: AuthSurface): 'popup' | 'redirect' {
+    return this.#isTopLevelSurface(surface) && this.#ports.navigation.prefersRedirect()
+      ? 'redirect'
+      : 'popup';
   }
 
   #resolveReturnTo(surface: AuthSurface, requested: string | undefined): string | null {
