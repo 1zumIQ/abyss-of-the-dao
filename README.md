@@ -24,6 +24,7 @@ Wiki 与 Scripts 只能通过 `@daoyuan/catalog-data/server` 或其它显式 pac
 ## 当前架构与规范
 
 - [Monorepo、Multi-Zone 与模块边界规范](./docs/architecture/project-structure.md)
+- [App Router 页面依赖与客户端边界 ADR（Frozen）](./docs/decisions/2026-07-28-route-owned-app-router-boundaries.md)
 - [pnpm Monorepo、Turborepo 与 Multi-Zones ADR](./docs/decisions/2026-07-16-monorepo-turborepo-multi-zone.md)
 - [模块化单体历史 ADR](./docs/decisions/2026-07-15-modular-monolith.md)
 - [Discord 账户认证与嵌入流程规格](./docs/architecture/discord-auth-spec.md)

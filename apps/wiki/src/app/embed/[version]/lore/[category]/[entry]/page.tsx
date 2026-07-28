@@ -1,6 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
 import { EMBED_MODAL_ROUTE_ADAPTER, EmbedModalBridge } from '@/modules/catalog/modal/embed/client';
-import { LoreModalShell } from '@/modules/catalog/modal/ui';
+import { LoreModalShell } from '@/modules/catalog/modal/lore/LoreModalShell';
 import { normalizeVersionKey } from '@daoyuan/catalog/versioning';
 import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '@daoyuan/catalog/lore/routes';
 import { getAllLoreEntryRouteParams } from '@/modules/catalog/lore/query';

@@ -10,7 +10,7 @@ import {
 import {
   GalleryClient, GalleryClientProvider, } from '@/modules/catalog/gallery/client';
 import { ModalInteractionProvider, useModalInteraction } from '@/modules/catalog/modal/client';
-import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui';
+import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { ToastProvider } from '@/shared/ui';
 import type {
