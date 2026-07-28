@@ -465,6 +465,7 @@
 }
 
 .c-changelog__update-media {
+  position: relative;
   flex-shrink: 0;
   width: 3.5rem;
   height: 4.5rem;
@@ -570,6 +571,7 @@
 }
 
 .c-changelog__compare-avatar {
+  position: relative;
   width: 2.5rem;
   height: 3.25rem;
   border-radius: 0.0625rem;

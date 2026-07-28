@@ -37,10 +37,6 @@ const character: DatasetCharacterFile['character'] = {
   realm: '玄仙初期',
   realmTier: '玄仙境',
   rawText: '人物资料',
-  image: 'https://example.com/lin.webp',
-  imageSize: { width: 1024, height: 1536 },
-  imageOg: 'https://example.com/lin-og.jpg',
-  imageOgSize: { width: 512, height: 768 },
   portraits: {
     default: [{
       url: 'https://example.com/lin.webp',
@@ -193,13 +189,32 @@ const artifactCases: readonly ArtifactCase[] = [
     encode: () => datasetCharacterCodec.encode(datasetCharacterData),
     decode: (value) => datasetCharacterCodec.decode(value),
     safeDecode: (value) => datasetCharacterCodec.safeDecode(value),
-    legacy: { schemaVersion: 1, ...datasetCharacterData },
+    legacy: {
+      schemaVersion: 3,
+      data: {
+        ...datasetCharacterData,
+        character: {
+          ...character,
+          image: 'https://example.com/lin.webp',
+          imageSize: { width: 1024, height: 1536 },
+          imageOg: 'https://example.com/lin-og.jpg',
+          imageOgSize: { width: 512, height: 768 },
+          portraitVariants: {
+            female: {
+              image: 'https://example.com/lin-female.webp',
+            },
+          },
+        },
+      },
+    },
     acceptsLegacy: false,
     acceptsAdditiveFields: false,
     malformed: {
-      schemaVersion: 1,
-      ...datasetCharacterData,
-      character: { ...character, realmTier: '未来境界' },
+      schemaVersion: DATASET_CHARACTER_SCHEMA_VERSION,
+      data: {
+        ...datasetCharacterData,
+        character: { ...character, realmTier: '未来境界' },
+      },
     },
     addUnknownFields: (current) => ({
       ...current,
@@ -300,5 +315,103 @@ describe.each(artifactCases)('$name artifact codec', (artifact) => {
       schemaVersion: artifact.currentVersion + 1,
     }).success).toBe(false);
     expect(artifact.safeDecode(artifact.malformed).success).toBe(false);
+  });
+});
+
+describe('catalog changelog migrations', () => {
+  const legacyEntry = {
+    version: 'v52' as const,
+    label: 'v52',
+    added: [{
+      name: '林若悠',
+      gender: '女',
+      realm: '玄仙初期',
+      realmTier: '玄仙境',
+      affiliation: '玉灵宫',
+      imageThumb: 'https://example.com/lin.thumb.webp',
+      imageThumbSize: { width: 240, height: 360 },
+    }],
+    removed: [{ name: '旧人物' }],
+    updated: [{
+      name: '韩立',
+      image: {
+        oldThumb: 'https://example.com/han.old.thumb.webp',
+        newThumb: 'https://example.com/han.new.thumb.webp',
+        newThumbSize: { width: 320, height: 480 },
+      },
+      settings: [],
+      textUpdatedFields: ['description'],
+      gender: '男',
+      realm: '化神初期',
+      realmTier: '化神期',
+      affiliation: '青元宫',
+      imageThumb: 'https://example.com/han.new.thumb.webp',
+      imageThumbSize: { width: 320, height: 480 },
+    }],
+  };
+  const migratedEntry = {
+    version: 'v52',
+    label: 'v52',
+    added: [{
+      name: '林若悠',
+      gender: '女',
+      realm: '玄仙初期',
+      realmTier: '玄仙境',
+      affiliation: '玉灵宫',
+      portrait: {
+        url: 'https://example.com/lin.thumb.webp',
+        width: 240,
+        height: 360,
+      },
+    }],
+    removed: [{ name: '旧人物' }],
+    updated: [{
+      name: '韩立',
+      image: {
+        oldPortrait: {
+          url: 'https://example.com/han.old.thumb.webp',
+        },
+        newPortrait: {
+          url: 'https://example.com/han.new.thumb.webp',
+          width: 320,
+          height: 480,
+        },
+      },
+      settings: [],
+      textUpdatedFields: ['description'],
+      gender: '男',
+      realm: '化神初期',
+      realmTier: '化神期',
+      affiliation: '青元宫',
+      portrait: {
+        url: 'https://example.com/han.new.thumb.webp',
+        width: 320,
+        height: 480,
+      },
+    }],
+  };
+
+  it('migrates v1 arrays while preserving URLs and known dimensions', () => {
+    expect(catalogChangelogCodec.decode([legacyEntry])).toEqual({
+      schemaVersion: 3,
+      data: { entries: [migratedEntry] },
+    });
+  });
+
+  it('migrates v2 Envelopes without inventing blur placeholders', () => {
+    expect(catalogChangelogCodec.decode({
+      schemaVersion: 2,
+      data: { entries: [legacyEntry] },
+    })).toEqual({
+      schemaVersion: 3,
+      data: { entries: [migratedEntry] },
+    });
+  });
+
+  it('fails closed for unknown future versions', () => {
+    expect(catalogChangelogCodec.safeDecode({
+      schemaVersion: 4,
+      data: { entries: [] },
+    }).success).toBe(false);
   });
 });

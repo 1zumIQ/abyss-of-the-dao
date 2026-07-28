@@ -6,6 +6,22 @@ import { PORTRAIT_STORAGE_KEY } from '@/modules/catalog/preferences/domain';
 import { StandaloneCharacterPage } from './StandaloneCharacterPage';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 
+function portrait(url: string) {
+  return {
+    url,
+    width: 900,
+    height: 1200,
+    blurDataURL: 'data:image/webp;base64,UklGRg==',
+    og: {
+      url: `${url}.jpg`,
+      width: 450,
+      height: 600,
+    },
+  };
+}
+
+const malePortrait = portrait('https://cdn.daoyuan.mayuworld.com/characters/images/v1/han-male.webp');
+const femalePortrait = portrait('https://cdn.daoyuan.mayuworld.com/characters/images/v1/han-female.webp');
 const han = {
   id: 1,
   name: '韩立',
@@ -18,13 +34,10 @@ const han = {
   realm: '炼气期',
   realmTier: '炼气期',
   rawText: '韩立 散修',
-  image: 'han-male.webp',
-  imageThumb: 'han-male-thumb.webp',
-  portraitVariants: {
-    female: {
-      image: 'han-female.webp',
-      imageThumb: 'han-female-thumb.webp',
-    },
+  portraits: {
+    default: [malePortrait],
+    female: [femalePortrait],
+    special: [],
   },
 } satisfies CharacterRecord;
 
@@ -49,8 +62,7 @@ describe('StandaloneCharacterPage', () => {
       </UserPreferencesProvider>,
     );
 
-    expect(html).not.toContain('han-male.webp');
-    expect(html).not.toContain('han-male-thumb.webp');
+    expect(html).not.toContain(malePortrait.url);
   });
 
   it('hydrates portrait=female to the female portrait before rendering a concrete image', async () => {
@@ -59,9 +71,9 @@ describe('StandaloneCharacterPage', () => {
     renderPage();
 
     await waitFor(() => {
-      expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', 'han-female.webp');
+      expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', femalePortrait.url);
     });
-    expect(screen.queryByRole('img', { name: '韩立' })).not.toHaveAttribute('src', 'han-male.webp');
+    expect(screen.queryByRole('img', { name: '韩立' })).not.toHaveAttribute('src', malePortrait.url);
     expect(screen.getByRole('switch', { name: '使用女版立绘' })).toHaveAttribute('aria-checked', 'true');
   });
 
@@ -72,9 +84,9 @@ describe('StandaloneCharacterPage', () => {
     renderPage();
 
     await waitFor(() => {
-      expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', 'han-female.webp');
+      expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', femalePortrait.url);
     });
-    expect(screen.queryByRole('img', { name: '韩立' })).not.toHaveAttribute('src', 'han-male.webp');
+    expect(screen.queryByRole('img', { name: '韩立' })).not.toHaveAttribute('src', malePortrait.url);
   });
 
   it('keeps the hero actions ordered as rank badge, applause, then share', async () => {

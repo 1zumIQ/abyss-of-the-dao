@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "data": {
     "sourceVersion": "v53",
     "character": {
@@ -24,16 +24,6 @@
       "realm": "化神后期",
       "realmTier": "化神期",
       "rawText": "## 角色信息\n  **名称:** 幽梦\n  **职位:** 万魂殿圣魂女\n  **境界:** 化神后期\n\n  ## 角色外观\n  **外貌描述:**\n    身高一米三八，身形娇小单薄，一袭哥特装束诡异神秘，是黑暗中灵与寂的极致化身。\n有着精致可爱的稚嫩容颜，一双大眼睛空洞无神，终日抱着破旧布偶，低声与虚空对话。\n气质纯真又诡谲，外表懵懂无害，与万魂殿的阴森死寂形成极致反差，神秘莫测。\n\n  ## 功法/能力\n  **特殊体质:** 先天通灵之体 - 天生就能看见并与魂体沟通，对神魂有极强的亲和力。\n  **神通:** [怨魂交响曲] - 能安抚、支配、甚至融合强大的怨魂为己用，被她操控的怨魂不会失去理智。\n\n  ## 宗门地位/事迹\n  **地位:** 秦浅月最珍视的人（当女儿看待），已视作未来的魂主培养\n  **事迹:**\n    - 在一处上古战场被魂主发现，当时她正与数万残魂一起玩耍。\n    - 她能轻易做到其他长老耗费数百年也无法完成的事情——让强大的怨魂心甘情愿地被封印和驱使。",
-      "image": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%A2%A6.image.af880800c2.webp",
-      "imageSize": {
-        "width": 600,
-        "height": 800
-      },
-      "imageOg": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%A2%A6.og.379cd4abfe.jpg",
-      "imageOgSize": {
-        "width": 512,
-        "height": 683
-      },
       "portraits": {
         "default": [
           {

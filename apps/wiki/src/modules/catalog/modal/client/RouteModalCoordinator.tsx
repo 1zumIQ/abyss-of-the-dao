@@ -3,10 +3,10 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useModalInteraction, type ModalInteractionState } from './ModalInteractionProvider';
-import type { ModalImageSize } from '@/modules/catalog/modal/contracts';
 import { cleanModalRoutePath } from '@/modules/catalog/modal/routes';
 import type { RouteModalTarget, ScopedModalRouteTarget } from '@/modules/catalog/modal/contracts';
-import { prefetchFullModalRoute, prefetchModalThumbnail } from './prefetch';
+import { prefetchFullModalRoute } from './prefetch';
+import type { WikiPortraitSource } from '@/modules/catalog/character/contracts';
 
 type RouteModalSource = 'gallery' | 'changelog' | 'share';
 type RouteModalNavigationMode = 'push' | 'replace';
@@ -17,29 +17,27 @@ type OpeningRouteModal = {
   href: import('next').Route;
   displayPath?: import('next').Route;
   backgroundPath: import('next').Route;
-  imageThumb?: string;
-  imageSize?: ModalImageSize;
+  portrait?: WikiPortraitSource;
   label: string;
 };
 
 export type RouteModalOpeningState = Pick<
   OpeningRouteModal,
-  'targetKind' | 'label' | 'imageThumb' | 'imageSize'
+  'targetKind' | 'label' | 'portrait'
 > & {
   onCancel: () => void;
 };
 
 type CancelledRouteModal = Pick<OpeningRouteModal, 'href' | 'displayPath'>;
 
-type OpenRouteModalInput = {
+export type OpenRouteModalInput = {
   source: RouteModalSource;
   targetRoute: ScopedModalRouteTarget;
   backgroundPath: import('next').Route;
   context: Partial<ModalInteractionState> | ((previous: ModalInteractionState) => Partial<ModalInteractionState>);
   navigate?: RouteModalNavigationMode;
   targetKind?: RouteModalTarget['kind'];
-  imageThumb?: string;
-  imageSize?: ModalImageSize;
+  portrait?: WikiPortraitSource;
   label?: string;
 };
 
@@ -130,29 +128,26 @@ export function RouteModalCoordinatorStateProvider({
       href: input.targetRoute.href,
       displayPath: input.targetRoute.displayPath,
       backgroundPath: input.backgroundPath,
-      imageThumb: input.imageThumb,
-      imageSize: input.imageSize,
+      portrait: input.portrait,
       label: input.label ?? routeModalOpeningLabel(input.targetKind ?? 'character'),
     };
 
     cancelledRef.current = null;
-    const openingImagePatch = {
-      openingImageThumb: input.imageThumb,
-      openingImageSize: input.imageSize,
+    const openingPortraitPatch = {
+      openingPortrait: input.portrait,
     };
     if (typeof input.context === 'function') {
       const contextFn = input.context;
       patchModalInteractionState((previous) => ({
         ...contextFn(previous),
-        ...openingImagePatch,
+        ...openingPortraitPatch,
       }));
     } else {
       patchModalInteractionState({
         ...input.context,
-        ...openingImagePatch,
+        ...openingPortraitPatch,
       });
     }
-    prefetchModalThumbnail(input.imageThumb);
     prefetchFullModalRoute(router, input.targetRoute.href);
     setOpeningState(nextOpening);
 
@@ -241,8 +236,7 @@ export function RouteModalCoordinatorStateProvider({
       ? {
         targetKind: opening.targetKind,
         label: opening.label,
-        imageThumb: opening.imageThumb,
-        imageSize: opening.imageSize,
+        portrait: opening.portrait,
         onCancel: cancelRouteModalOpen,
       }
       : null

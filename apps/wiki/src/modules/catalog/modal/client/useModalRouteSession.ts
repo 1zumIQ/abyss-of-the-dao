@@ -124,8 +124,7 @@ export function useModalRouteSession({
     );
     completeRouteModalOpen(modalRouteTarget.href, modalRouteTarget.displayPath);
     patchModalInteractionState({
-      openingImageThumb: undefined,
-      openingImageSize: undefined,
+      openingPortrait: undefined,
     });
 
     return releaseMountedRouteModal;

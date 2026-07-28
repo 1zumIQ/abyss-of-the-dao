@@ -30,9 +30,11 @@ const baseCharacter: CharacterRecord = {
   realm: '金丹期',
   realmTier: '金丹期',
   rawText: '林雪，广寒宫圣女。',
-  image: 'https://cdn.daoyuan.mayuworld.com/characters/images/linxue.webp',
-  imageThumb: 'https://cdn.daoyuan.mayuworld.com/characters/images/thumbs/linxue.webp',
-  imageThumbSize: { width: 240, height: 320 },
+  portraits: {
+    default: [],
+    female: [],
+    special: [],
+  },
 };
 
 const baseLore: LoreRecord = {
@@ -69,8 +71,6 @@ describe('buildTermIndex', () => {
       summary: '广寒宫圣女，天资极高。',
       href: 'https://preview.daoyuan.example.com/v52/characters/%E6%9E%97%E9%9B%AA',
       embedHref: 'https://preview.daoyuan.example.com/embed/v52/characters/%E6%9E%97%E9%9B%AA',
-      imageThumb: 'https://cdn.daoyuan.mayuworld.com/characters/images/thumbs/linxue.webp',
-      imageThumbSize: { width: 240, height: 320 },
       priority: 10,
     });
   });

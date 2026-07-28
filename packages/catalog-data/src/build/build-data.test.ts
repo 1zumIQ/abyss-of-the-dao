@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import type { CharacterData, CharacterRecord } from '@daoyuan/catalog/character/domain';
+import type { CharacterData } from '@daoyuan/catalog/character/domain';
 import { REGISTERED_VERSION_KEYS, type ConcreteVersionKey } from '@daoyuan/catalog/versioning';
 import { describe, expect, it } from 'vitest';
 
@@ -24,12 +24,31 @@ import {
   getSourcePathForVersion,
   selectLatestIsoTimestamp,
 } from './build-data';
+import type {
+  ExtractedCharacterData,
+  ExtractedCharacterRecord,
+} from './data-cleaner';
 
 const generatedAt = '2026-07-28T00:00:00.000Z';
 const profileFingerprint = createImageProfileFingerprint();
 const hash = 'a'.repeat(64);
 
-function character(name = '林若悠'): CharacterRecord {
+function portrait(url: string) {
+  return {
+    url,
+    width: 1024,
+    height: 1536,
+    blurDataURL: 'data:image/webp;base64,UklGRg==',
+    og: {
+      url: `${url}.jpg`,
+      width: 512,
+      height: 768,
+    },
+  };
+}
+
+function character(name = '林若悠'): ExtractedCharacterRecord {
+  const primaryPortrait = portrait('https://cdn.example/default.webp');
   return {
     id: 2,
     name,
@@ -43,13 +62,16 @@ function character(name = '林若悠'): CharacterRecord {
     realm: '玄仙初期',
     realmTier: '玄仙境',
     rawText: `姓名：${name}`,
-    image: 'https://source.example/default-1.png',
+    image: primaryPortrait.url,
   };
 }
 
-function data(version: ConcreteVersionKey, record = character()): CharacterData {
+function data(
+  version: ConcreteVersionKey,
+  record = character(),
+): ExtractedCharacterData {
   return {
-    schemaVersion: 3,
+    schemaVersion: 4,
     sourceVersion: version,
     generatedAt,
     stats: {
@@ -64,6 +86,34 @@ function data(version: ConcreteVersionKey, record = character()): CharacterData 
       missingImageCount: 0,
     },
     characters: [record],
+  };
+}
+
+function canonicalData(
+  version: ConcreteVersionKey,
+  primaryPortrait: ReturnType<typeof portrait>,
+): CharacterData {
+  return {
+    ...data(version),
+    characters: [{
+      id: 2,
+      name: '林若悠',
+      aliases: [],
+      enabled: true,
+      sourceComment: '详细人物:林若悠',
+      affiliation: '玉灵宫',
+      affiliations: ['玉灵宫'],
+      gender: '女',
+      world: '仙界',
+      realm: '玄仙初期',
+      realmTier: '玄仙境',
+      rawText: '姓名：林若悠',
+      portraits: {
+        default: [primaryPortrait],
+        female: [],
+        special: [],
+      },
+    }],
   };
 }
 
@@ -178,20 +228,21 @@ describe('image manifest projection', () => {
     )],
   ]);
 
-  it('projects ordered type arrays and first-item compatibility fields', () => {
+  it('projects ordered canonical portrait arrays without compatibility fields', () => {
     const result = applyImageAssetManifest(data('v53'), portraits, imageManifest(entries));
     const projected = result.characters[0]!;
 
-    expect(projected.portraits?.default).toHaveLength(2);
-    expect(projected.portraits?.female).toHaveLength(1);
-    expect(projected.portraits?.special).toHaveLength(1);
-    expect(projected.image).toBe(projected.portraits?.default[0]?.url);
-    expect(projected.imageOg).toBe(projected.portraits?.default[0]?.og.url);
-    expect(projected.portraitVariants?.female?.image)
-      .toBe(projected.portraits?.female[0]?.url);
-    expect(projected.portraits?.default[0]?.blurDataURL)
+    expect(projected.portraits.default).toHaveLength(2);
+    expect(projected.portraits.female).toHaveLength(1);
+    expect(projected.portraits.special).toHaveLength(1);
+    expect(projected.portraits.default[0]?.blurDataURL)
       .toBe('data:image/webp;base64,UklGRg==');
+    expect(projected).not.toHaveProperty('image');
+    expect(projected).not.toHaveProperty('imageSize');
+    expect(projected).not.toHaveProperty('imageOg');
+    expect(projected).not.toHaveProperty('imageOgSize');
     expect(projected).not.toHaveProperty('imageThumb');
+    expect(projected).not.toHaveProperty('portraitVariants');
   });
 
   it('fails closed when an exact usage is absent', () => {
@@ -213,17 +264,36 @@ describe('image manifest projection', () => {
 });
 
 describe('changelog generation', () => {
-  it('uses the main image when the current writer has no thumbnail field', () => {
+  it('writes complete canonical portraits for current and changed images', () => {
     const datasets = Object.fromEntries(REGISTERED_VERSION_KEYS.map((version) => [
       version,
-      data(version, {
-        ...character(),
-        image: `https://cdn.example/${version}.webp`,
-      }),
+      (() => {
+        const primaryPortrait = portrait(`https://cdn.example/${version}.webp`);
+        return canonicalData(version, primaryPortrait);
+      })(),
     ])) as Record<ConcreteVersionKey, CharacterData>;
 
     const entries = buildChangelog(datasets);
     const v53 = entries.find((entry) => entry.version === 'v53');
-    expect(v53?.updated[0]?.image?.newThumb).toBe('https://cdn.example/v53.webp');
+    expect(v53?.updated[0]?.portrait).toEqual({
+      url: 'https://cdn.example/v53.webp',
+      width: 1024,
+      height: 1536,
+      blurDataURL: 'data:image/webp;base64,UklGRg==',
+    });
+    expect(v53?.updated[0]?.image).toEqual({
+      oldPortrait: {
+        url: 'https://cdn.example/v52.webp',
+        width: 1024,
+        height: 1536,
+        blurDataURL: 'data:image/webp;base64,UklGRg==',
+      },
+      newPortrait: {
+        url: 'https://cdn.example/v53.webp',
+        width: 1024,
+        height: 1536,
+        blurDataURL: 'data:image/webp;base64,UklGRg==',
+      },
+    });
   });
 });

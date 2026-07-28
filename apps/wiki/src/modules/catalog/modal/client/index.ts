@@ -23,7 +23,6 @@ export {
   prefetchFullModalRoute,
   prefetchFullRoute,
   prefetchModalRoute,
-  prefetchModalThumbnail,
   prefetchRoute,
   resetPrefetchedRoutes,
   type RoutePrefetchKind,
@@ -51,5 +50,6 @@ export {
   RouteModalCoordinatorStateProvider,
   useRouteModalCoordinator,
   useRouteModalOpeningState,
+  type OpenRouteModalInput,
   type RouteModalOpeningState,
 } from './RouteModalCoordinator';

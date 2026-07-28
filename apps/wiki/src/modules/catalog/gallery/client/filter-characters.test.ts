@@ -13,7 +13,6 @@ const characters: GalleryCharacter[] = [
     world: '仙界',
     realm: '玄仙初期',
     realmTier: '玄仙境',
-    image: 'fresh.png',
     cardSummary: '玉灵宫圣女',
   },
   {
@@ -25,7 +24,6 @@ const characters: GalleryCharacter[] = [
     world: '玄天界',
     realm: '合体后期',
     realmTier: '合体期',
-    image: 'qiao.png',
     cardSummary: '阵天宗宗主',
   },
   {
@@ -37,7 +35,6 @@ const characters: GalleryCharacter[] = [
     world: '未知',
     realm: '',
     realmTier: '未知',
-    image: '',
     cardSummary: '',
   },
   {
@@ -50,7 +47,6 @@ const characters: GalleryCharacter[] = [
     world: '玄天界',
     realm: '金丹后期',
     realmTier: '金丹期',
-    image: '',
     cardSummary: '合欢宗暗子',
   },
   {
@@ -63,7 +59,6 @@ const characters: GalleryCharacter[] = [
     world: '玄天界',
     realm: '八阶初期妖帝',
     realmTier: '大乘期',
-    image: '',
     cardSummary: '五色孔雀族长',
   },
 ];

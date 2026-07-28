@@ -6,6 +6,20 @@ import {
   resolvePortraitRouteState,
 } from './portrait-route-state';
 
+function portrait(url: string) {
+  return {
+    url,
+    width: 800,
+    height: 1200,
+    blurDataURL: 'data:image/webp;base64,UklGRg==',
+    og: {
+      url: `${url}.jpg`,
+      width: 400,
+      height: 600,
+    },
+  };
+}
+
 const han = {
   id: 1,
   name: '韩立',
@@ -18,25 +32,30 @@ const han = {
   realm: '炼气期',
   realmTier: '炼气期',
   rawText: '韩立',
-  image: 'han-male.webp',
-  portraitVariants: {
-    female: {
-      image: 'han-female.webp',
-    },
+  portraits: {
+    default: [portrait('han-male.webp')],
+    female: [portrait('han-female.webp')],
+    special: [],
   },
 } satisfies CharacterRecord;
 
 const maleWithoutFemale = {
   ...han,
-  portraitVariants: undefined,
+  portraits: {
+    ...han.portraits,
+    female: [],
+  },
 } satisfies CharacterRecord;
 
 const femaleCharacter = {
   ...han,
   name: '林若悠',
   gender: '女',
-  image: 'lin.webp',
-  portraitVariants: undefined,
+  portraits: {
+    default: [portrait('lin.webp')],
+    female: [],
+    special: [],
+  },
 } satisfies CharacterRecord;
 
 describe('portraitRouteState', () => {

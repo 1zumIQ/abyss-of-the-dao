@@ -38,17 +38,30 @@ const character = {
   world: '玄天界',
   realm: '元婴期',
   realmTier: '元婴期',
-  image: 'https://cdn.daoyuan.mayuworld.com/characters/v51/images/林若悠.portrait.abcdef.webp',
-  imageThumb: 'https://cdn.daoyuan.mayuworld.com/characters/v51/images/林若悠.thumb.123456.webp',
+  portrait: {
+    url: '/portraits/lin.webp',
+    width: 1024,
+    height: 1536,
+    blurDataURL: 'data:image/webp;base64,UklGRg==',
+  },
   cardSummary: '玉灵宫圣女',
 } satisfies GalleryCharacter;
+
+function expectOptimizedPortrait(name: string, expectedUrl: string) {
+  const source = screen.getByRole('img', { name }).getAttribute('src') ?? '';
+  const parsed = new URL(source, window.location.origin);
+
+  expect(parsed.pathname).toBe('/_next/image');
+  expect(parsed.searchParams.get('url')).toBe(expectedUrl);
+  expect(parsed.searchParams.get('q')).toBe('75');
+}
 
 describe('CharacterCard', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it('uses imageThumb for gallery previews while preserving the full image on the record', () => {
+  it('uses the canonical portrait through responsive thumbnail delivery', () => {
     render(
       <CharacterCard
         character={character}
@@ -59,7 +72,7 @@ describe('CharacterCard', () => {
       />,
     );
 
-    expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', character.imageThumb);
+    expectOptimizedPortrait('林若悠', character.portrait.url);
   });
 
   it('keeps applause standalone until the weekly rank is available', () => {
@@ -116,12 +129,17 @@ describe('CharacterCard', () => {
       name: '韩立',
       aliases: [],
       gender: '男',
-      image: 'https://cdn.daoyuan.mayuworld.com/characters/v51/images/韩立.portrait.abcdef.webp',
-      imageThumb: 'https://cdn.daoyuan.mayuworld.com/characters/v51/images/韩立.thumb.123456.webp',
-      portraitVariants: {
-        female: {
-          image: 'https://cdn.daoyuan.mayuworld.com/characters/v51/images/韩立.portrait.fedcba.webp',
-        },
+      portrait: {
+        url: '/portraits/han.webp',
+        width: 1024,
+        height: 1536,
+        blurDataURL: 'data:image/webp;base64,UklGRg==',
+      },
+      femalePortrait: {
+        url: '/portraits/han-female.webp',
+        width: 1024,
+        height: 1536,
+        blurDataURL: 'data:image/webp;base64,UklGRg==',
       },
     } satisfies GalleryCharacter;
 
@@ -147,13 +165,17 @@ describe('CharacterCard', () => {
       name: '韩立',
       aliases: [],
       gender: '男',
-      image: 'han-male.webp',
-      imageThumb: 'han-male-thumb.webp',
-      portraitVariants: {
-        female: {
-          image: 'han-female.webp',
-          imageThumb: 'han-female-thumb.webp',
-        },
+      portrait: {
+        url: '/portraits/han-male.webp',
+        width: 900,
+        height: 1300,
+        blurDataURL: 'data:image/webp;base64,UklGRg==',
+      },
+      femalePortrait: {
+        url: '/portraits/han-female.webp',
+        width: 900,
+        height: 1300,
+        blurDataURL: 'data:image/webp;base64,UklGRg==',
       },
     } satisfies GalleryCharacter;
 
@@ -168,11 +190,11 @@ describe('CharacterCard', () => {
       />,
     );
 
-    expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', 'han-female-thumb.webp');
+    expectOptimizedPortrait('韩立', '/portraits/han-female.webp');
 
     fireEvent.error(screen.getByRole('img', { name: '韩立' }));
 
-    expect(screen.getByRole('img', { name: '韩立' })).toHaveAttribute('src', 'han-female.webp');
+    expect(screen.getByRole('img', { name: '韩立' })).toHaveTextContent('韩立');
   });
 
   it('falls back to the default portrait when female assets are requested but unsupported', () => {
@@ -187,10 +209,10 @@ describe('CharacterCard', () => {
       />,
     );
 
-    expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', character.imageThumb);
+    expectOptimizedPortrait('林若悠', character.portrait.url);
   });
 
-  it('falls back to the full portrait when the thumbnail fails', () => {
+  it('falls back to the text avatar when the canonical portrait fails', () => {
     render(
       <CharacterCard
         character={character}
@@ -203,10 +225,10 @@ describe('CharacterCard', () => {
 
     fireEvent.error(screen.getByRole('img', { name: '林若悠' }));
 
-    expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', character.image);
+    expect(screen.getByRole('img', { name: '林若悠' })).toHaveTextContent('林若');
   });
 
-  it('prefetches only after intent without observing the viewport or switching portraits', () => {
+  it('enables route prefetch only after intent without observing the viewport or switching portraits', () => {
     vi.stubGlobal('IntersectionObserver', vi.fn(function MockIntersectionObserver() {
       return {
         disconnect: vi.fn(),
@@ -218,8 +240,6 @@ describe('CharacterCard', () => {
         unobserve: vi.fn(),
       } as IntersectionObserver;
     }));
-    const prefetchMock = vi.fn();
-
     render(
       <CharacterCard
         character={character}
@@ -227,23 +247,20 @@ describe('CharacterCard', () => {
         favorite={false}
         onToggleFavorite={vi.fn()}
         onOpen={vi.fn()}
-        onIntentPrefetch={prefetchMock}
       />,
     );
 
     const link = screen.getByRole('link', { name: '查看 林若悠 详情' });
     expect(window.IntersectionObserver).not.toHaveBeenCalled();
     expect(link).toHaveAttribute('data-prefetch', 'false');
-    expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', character.imageThumb);
+    expectOptimizedPortrait('林若悠', character.portrait.url);
 
     fireEvent.mouseEnter(link);
     fireEvent.touchStart(link);
     fireEvent.focus(link);
 
     expect(link).toHaveAttribute('data-prefetch', 'null');
-    expect(prefetchMock).toHaveBeenCalledTimes(1);
-    expect(prefetchMock).toHaveBeenCalledWith(character);
-    expect(screen.getByRole('img', { name: '林若悠' })).toHaveAttribute('src', character.imageThumb);
+    expectOptimizedPortrait('林若悠', character.portrait.url);
   });
 
   it('can prefetch hidden modal routes while preserving the canonical browser href', () => {
@@ -268,14 +285,12 @@ describe('CharacterCard', () => {
   });
 
   it('waits for fresh intent when a reused card receives a new route target', () => {
-    const prefetchMock = vi.fn();
     const props = {
       character,
       version: 'v51' as const,
       favorite: false,
       onToggleFavorite: vi.fn(),
       onOpen: vi.fn(),
-      onIntentPrefetch: prefetchMock,
     };
     const { rerender } = render(
       <CharacterCard
@@ -306,6 +321,5 @@ describe('CharacterCard', () => {
     fireEvent.focus(updatedLink);
 
     expect(updatedLink).toHaveAttribute('data-prefetch', 'null');
-    expect(prefetchMock).toHaveBeenCalledTimes(2);
   });
 });

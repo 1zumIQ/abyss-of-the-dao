@@ -8,7 +8,6 @@ import {
   GENDERS,
   REALM_TIERS,
   WORLDS,
-  hasFemalePortraitVariant,
   type Affiliation,
   type Gender,
   type RealmTier,
@@ -16,6 +15,7 @@ import {
 } from '@daoyuan/catalog/character/domain';
 import {
   GALLERY_ORDER_MODES,
+  galleryHasFemalePortrait,
   type GalleryCharacter,
   type GalleryOrderMode,
 } from '@/modules/catalog/gallery/contracts';
@@ -326,7 +326,7 @@ export function useGalleryFilters({
     searchActive,
   ]);
   const isFilteredView = activeFilterCount > 0;
-  const hasPortraitVariants = useMemo(() => characters.some(hasFemalePortraitVariant), [characters]);
+  const hasPortraitVariants = useMemo(() => characters.some(galleryHasFemalePortrait), [characters]);
 
   const resetFilters = useCallback(() => {
     onResetModalBackgroundFilters?.(

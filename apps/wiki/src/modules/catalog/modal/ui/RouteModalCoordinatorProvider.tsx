@@ -19,8 +19,7 @@ function RouteModalOpeningStateView() {
   ) : (
     <CharacterModalLoadingState
       label={state.label}
-      imageThumb={state.imageThumb}
-      imageSize={state.imageSize}
+      portrait={state.portrait}
       onCancel={state.onCancel}
     />
   );

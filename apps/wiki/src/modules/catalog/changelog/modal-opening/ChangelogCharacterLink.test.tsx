@@ -80,8 +80,12 @@ function renderChangelogLink() {
         <ChangelogCharacterLink
           href="/changelog/(..)v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0"
           as="/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0"
-          imageThumb="https://cdn.example.com/lin.thumb.webp"
-          imageThumbSize={{ width: 720, height: 1080 }}
+          portrait={{
+            url: 'https://cdn.example.com/lin.webp',
+            width: 720,
+            height: 1080,
+            blurDataURL: 'data:image/webp;base64,UklGRg==',
+          }}
           label="正在打开 林若悠 详情"
         >
           林若悠
@@ -104,7 +108,7 @@ describe('ChangelogCharacterLink', () => {
     document.head.innerHTML = '';
   });
 
-  it('waits for user intent before enabling route and thumbnail prefetch', () => {
+  it('waits for user intent before enabling route prefetch without preloading an image', () => {
     const intersectionObserverMock = vi.fn();
     vi.stubGlobal('IntersectionObserver', intersectionObserverMock);
     renderChangelogLink();
@@ -118,16 +122,13 @@ describe('ChangelogCharacterLink', () => {
     fireEvent.mouseEnter(link);
 
     expect(link).toHaveAttribute('data-prefetch', 'null');
-    expect(document.head.querySelector('[data-daoyuan-modal-prefetch="image"]')).toHaveAttribute(
-      'href',
-      'https://cdn.example.com/lin.thumb.webp',
-    );
+    expect(document.head.querySelector('[data-daoyuan-modal-prefetch="image"]')).toBeNull();
     expect(prefetchMock).not.toHaveBeenCalled();
 
     fireEvent.touchStart(link);
     fireEvent.focus(link);
 
-    expect(document.head.querySelectorAll('[data-daoyuan-modal-prefetch="image"]')).toHaveLength(1);
+    expect(document.head.querySelectorAll('[data-daoyuan-modal-prefetch="image"]')).toHaveLength(0);
   });
 
   it('opens through the route modal coordinator on click so the optimistic shell appears immediately', () => {
@@ -150,7 +151,10 @@ describe('ChangelogCharacterLink', () => {
     });
     expect(document.querySelector('.c-character-modal__media-image--opening')).toHaveAttribute(
       'src',
-      'https://cdn.example.com/lin.thumb.webp',
+      'https://cdn.example.com/lin.webp',
     );
+    expect(document.querySelector('.c-character-modal__media-blur-bg')).toHaveStyle({
+      backgroundImage: 'url("data:image/webp;base64,UklGRg==")',
+    });
   });
 });

@@ -7,6 +7,7 @@ import {
   AFFILIATIONS,
   normalizeRealmTier,
   type CharacterData,
+  type CharacterPortraitAsset,
   type CharacterPortraitVariants,
   type CharacterRecord,
   type Gender,
@@ -42,6 +43,12 @@ type RawEntry = SourceBookEntry;
 type AffiliationMap = Record<string, string[]>;
 type GenderMap = Record<string, Gender>;
 export type TextReplacementMap = Record<string, string>;
+export type ExtractedCharacterRecord = Omit<CharacterRecord, 'portraits'>
+  & CharacterPortraitAsset
+  & { portraitVariants?: CharacterPortraitVariants };
+export type ExtractedCharacterData = Omit<CharacterData, 'characters'> & {
+  characters: ExtractedCharacterRecord[];
+};
 
 export type VersionedSourceImageOverrides =
   Partial<Record<ConcreteVersionKey, SourcePortraitOverrides>>;
@@ -212,7 +219,7 @@ export function buildCharacterData(
   sourceVersion: ConcreteVersionKey = 'v50',
   textReplacements: TextReplacementMap = {},
   config: CompiledExtractionConfig,
-): CharacterData {
+): ExtractedCharacterData {
   const entries = decodeSourceBookEntries(source).map((entry) =>
     applyEntryTextReplacements(entry, textReplacements),
   );
@@ -600,9 +607,9 @@ export function mergeCharacterOverlayMaps(...maps: CharacterOverlayMap[]): Chara
 }
 
 export function applyCharacterOverlay(
-  character: CharacterRecord,
+  character: ExtractedCharacterRecord,
   overlays: CharacterOverlayMap,
-): CharacterRecord {
+): ExtractedCharacterRecord {
   const overlay = overlays[character.name];
   if (!overlay) return character;
 
@@ -627,9 +634,9 @@ export function applyCharacterOverlay(
 }
 
 function applyFemalePortraitSource(
-  character: CharacterRecord,
+  character: ExtractedCharacterRecord,
   femalePortraits: SourcePortraits['female'],
-): CharacterRecord {
+): ExtractedCharacterRecord {
   const femaleImage = femalePortraits[character.name]?.[0]?.trim();
   if (!femaleImage) return character;
   return {
@@ -655,9 +662,9 @@ function mergeFemalePortraitVariant(
 }
 
 export function applyCharacterTextReplacements(
-  character: CharacterRecord,
+  character: ExtractedCharacterRecord,
   replacements: TextReplacementMap,
-): CharacterRecord {
+): ExtractedCharacterRecord {
   if (Object.keys(replacements).length === 0) return character;
 
   return {
@@ -697,7 +704,7 @@ export function parseCharacterEntry(
   affiliationMap: AffiliationMap = {},
   knownFactions: string[] = [],
   genderMap: GenderMap = {},
-): CharacterRecord {
+): ExtractedCharacterRecord {
   const content = normalizeText(entry.content ?? '');
   const fields = extractFields(content);
   const comment = normalizeInlineText(entry.comment ?? '');
@@ -733,11 +740,6 @@ export function parseCharacterEntry(
     realmTier: normalizeRealmTier(realm),
     rawText: content,
     image,
-    portraits: {
-      default: [],
-      female: [],
-      special: [],
-    },
   };
 }
 

@@ -182,7 +182,6 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
     getGalleryModalRouteScope,
     selectCharacter,
     buildCharacterRouteTarget,
-    prefetchCharacterThumbnail,
   } = useGalleryModalOpening({
     version,
     filteredCharacters: ordering.characters,
@@ -500,7 +499,6 @@ function GalleryClientContent({ initialData, initialVersion, initialShareToastMe
               favoriteNames={favoriteNames}
               onToggleFavorite={toggleFavorite}
               onOpen={selectCharacter}
-              onIntentPrefetch={prefetchCharacterThumbnail}
               portraitVariant={defaultPortraitVariant}
               getRouteTarget={buildCharacterRouteTarget}
               freezeMeasurements={freezeGridMeasurements}

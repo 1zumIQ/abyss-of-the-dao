@@ -22,7 +22,6 @@ function character(
     world: '玄天界',
     realm: realmTier,
     realmTier,
-    image: '',
     cardSummary: '',
     ...overrides,
   };

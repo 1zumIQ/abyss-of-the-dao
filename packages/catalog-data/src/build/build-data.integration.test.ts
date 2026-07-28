@@ -325,22 +325,30 @@ describe('real data build', () => {
         character: {
           name: '林若悠',
           aliases: ['玉灵宫圣女', '空明幻体'],
-          image: expect.stringContaining('https://'),
-          imageOg: expect.stringMatching(/\.og\.[a-f0-9]{10}\.jpg$/),
-          imageSize: {
-            width: expect.any(Number),
-            height: expect.any(Number),
-          },
-          imageOgSize: {
-            width: expect.any(Number),
-            height: expect.any(Number),
+          portraits: {
+            default: [{
+              url: expect.stringContaining('https://'),
+              width: expect.any(Number),
+              height: expect.any(Number),
+              blurDataURL: expect.stringMatching(/^data:image\/webp;base64,/u),
+              og: {
+                url: expect.stringMatching(/\.og\.[a-f0-9]{10}\.jpg$/),
+                width: expect.any(Number),
+                height: expect.any(Number),
+              },
+            }],
           },
         },
       });
+      expect(linCharacterFile.character).not.toHaveProperty('image');
+      expect(linCharacterFile.character).not.toHaveProperty('imageSize');
+      expect(linCharacterFile.character).not.toHaveProperty('imageOg');
+      expect(linCharacterFile.character).not.toHaveProperty('imageOgSize');
       expect(linCharacterFile.character).not.toHaveProperty('imageThumb');
+      expect(linCharacterFile.character).not.toHaveProperty('portraitVariants');
       expect(fs.existsSync(staleCharacterPath)).toBe(false);
-      expect(linCharacterFile.character.imageSize?.width).toBeGreaterThan(0);
-      expect(linCharacterFile.character.imageSize?.height).toBeGreaterThan(0);
+      expect(linCharacterFile.character.portraits.default[0]?.width).toBeGreaterThan(0);
+      expect(linCharacterFile.character.portraits.default[0]?.height).toBeGreaterThan(0);
 
       const linEntry = datasetIndex.characters.find((item) => item.name === '林若悠');
       expect(linEntry).toEqual({

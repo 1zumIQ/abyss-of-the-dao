@@ -152,37 +152,6 @@
   z-index: var(--z-local-bg);
 }
 
-.c-character-modal__portrait-fallback {
-  position: absolute;
-  inset: 0;
-  z-index: calc(var(--z-local-fg) + 3);
-  opacity: 1;
-  pointer-events: none;
-  transition: opacity 220ms ease;
-}
-
-.c-character-modal__portrait-fallback.is-releasing {
-  opacity: 0;
-}
-
-.c-character-modal__portrait-fallback-blur {
-  position: absolute;
-  inset: -10%;
-  z-index: var(--z-local-bg);
-  background-size: cover;
-  background-position: center;
-  filter: blur(1.5rem) brightness(0.6) saturate(1.2);
-}
-
-.c-character-modal__portrait-fallback-image {
-  position: absolute;
-  inset: 0;
-  z-index: var(--z-local-fg);
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
 .c-character-modal__media img,
 .c-character-modal__media .c-text-avatar--large {
   position: absolute;
@@ -191,42 +160,6 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
-}
-
-.c-character-modal__media .c-character-modal__media-image--thumb {
-  z-index: var(--z-local-fg);
-  transition: opacity 200ms ease;
-}
-
-.c-character-modal__media .c-character-modal__media-image--thumb.is-hidden {
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0s ease 180ms;
-}
-
-.c-character-modal__media .c-character-modal__media-image--large {
-  z-index: calc(var(--z-local-fg) + 1);
-  opacity: 0;
-  transition: opacity 200ms ease;
-}
-
-.c-character-modal__media .c-character-modal__media-image--large.is-loaded {
-  opacity: 1;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .c-character-modal__portrait-fallback {
-    transition: none;
-  }
-
-  .c-character-modal__media .c-character-modal__media-image--thumb,
-  .c-character-modal__media .c-character-modal__media-image--large {
-    transition: none;
-  }
-
-  .c-character-modal.is-portrait-switching:not(.is-collapsed) .c-character-modal__media {
-    transition: none;
-  }
 }
 
 .c-character-modal__media .c-text-avatar--large {
